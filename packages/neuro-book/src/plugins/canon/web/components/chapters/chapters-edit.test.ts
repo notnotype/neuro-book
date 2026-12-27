@@ -4,7 +4,7 @@ import {describe, expect, it} from "bun:test";
 
 import type {BinderNode, ChapterItem} from "@notnotype/nb-canon/schema";
 
-import {dropOn, nameProblem, stepMove, volumesIn} from "./chapters-edit";
+import {dropOn, nameProblem, orderedChaptersIn, stepChapters, stepMove, volumesIn, wouldChangeOutline} from "./chapters-edit";
 import {buildOutline} from "./chapters-outline";
 
 const chapter = (id: string): BinderNode => ({kind: "chapter", id});
@@ -95,5 +95,42 @@ describe("拖动的落点", () => {
         expect(volumesIn(nested).map((item) => [item.title, item.volume])).toEqual([["上部", 0], ["甲", 1], ["乙", 2], ["下部", 3]]);
         expect(dropOn(nested, "group:group:/上部/甲", "chapter:2", inLower)?.move).toEqual({kind: "volume", volume: 1, place: {after: 2}});
         expect(dropOn(nested, "group:group:/上部/甲", "chapter:3", inLower)).toBeNull();
+    });
+
+    it("多选章拖拽：倒序传入也按原目录阅读相对序保序，连续章原地放下为 null，分散章拖到已选章旁可聚拢且锚点合法", () => {
+        // 倒序传入 [chapter:5, chapter:2]，拖入空卷 -> 保序 [2, 5]
+        expect(dropOn(outline, ["chapter:5", "chapter:2"], empty, inUpper)).toEqual({
+            how: "into",
+            target: empty,
+            move: {kind: "chapters", chapters: ["2", "5"], place: {volume: 2}},
+        });
+        // 连续相邻章 [2, 3] 拖到自己或卷一末尾 -> 整树无变化，返回 null
+        expect(dropOn(outline, ["chapter:2", "chapter:3"], "chapter:2", inUpper)).toBeNull();
+        expect(dropOn(outline, ["chapter:2", "chapter:3"], "chapter:3", inLower)).toBeNull();
+        expect(dropOn(outline, ["chapter:2", "chapter:3"], one, inUpper)).toBeNull();
+        // 分散多选 [1, 4, 6] 拖到已选的 chapter:4 下半边：聚拢到卷二且后端锚点取非选中的 chapter:5，绝不自指
+        const gathered = dropOn(outline, ["chapter:6", "chapter:1", "chapter:4"], "chapter:4", inLower);
+        expect(gathered).toEqual({
+            how: "after",
+            target: "chapter:4",
+            move: {kind: "chapters", chapters: ["1", "4", "6"], place: {before: "5"}},
+        });
+        expect(wouldChangeOutline(outline, ["1", "4", "6"], {before: "5"})).toBe(true);
+        expect(orderedChaptersIn(outline, new Set(["6", "2", "1"]))).toEqual(["1", "2", "6"]);
+    });
+
+    it("多选章批量上下移：同卷保持相对次序整体移一格，跨卷返回 cross-volume", () => {
+        const vol = buildOutline(items(4), [group("卷一", [chapter("1"), chapter("2"), chapter("3"), chapter("4")])]);
+        expect(stepChapters(vol, ["3", "2"], -1)).toEqual({
+            status: "ok",
+            move: {kind: "chapters", chapters: ["2", "3"], place: {before: "1"}},
+        });
+        expect(stepChapters(vol, ["2", "3"], 1)).toEqual({
+            status: "ok",
+            move: {kind: "chapters", chapters: ["2", "3"], place: {after: "4"}},
+        });
+        expect(stepChapters(vol, ["1", "2"], -1)).toEqual({status: "edge"});
+        expect(stepChapters(vol, ["3", "4"], 1)).toEqual({status: "edge"});
+        expect(stepChapters(outline, ["2", "4"], -1)).toEqual({status: "cross-volume"});
     });
 });

@@ -569,6 +569,10 @@
             "name": "Books",
             "description": "The bookshelf; creating and opening books."
         },
+        "nbook-radar": {
+            "name": "Rank Radar",
+            "description": "Cross-book web-fiction chart and newcomer library collection, anti-scraping font decoding, deterministic analytics, and corpus export, extensible with new platform sources."
+        },
         "nbook-roleplay": {
             "name": "Roleplay (experimental)",
             "description": "Import text-only character cards, play scene by scene with a host, then turn the best rounds into chapters or lore in the current book."
@@ -620,6 +624,14 @@
         "nbook-web": {
             "name": "Web Tools",
             "description": "Web search and page reading for the writing assistant, through the DeepSeek or Tavily search API."
+        },
+        "nbook-workflow": {
+            "name": "Workflow",
+            "description": "Durably runs multi-step and streaming workflows registered by plugins, with budget tracking, pause/resume and candidate snapshot selection."
+        },
+        "nbook-writing": {
+            "name": "Writing Pipeline",
+            "description": "Agile chapter drafting and optional bounded review: fast single-pass streaming by default, dual-ruler span refinement on demand, and explicit adoption."
         }
     }
 }

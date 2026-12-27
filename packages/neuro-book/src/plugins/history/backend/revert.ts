@@ -80,6 +80,8 @@ type VersionText = {readonly ok: true; readonly text: string} | {readonly ok: fa
 type RestoreResult = {readonly ok: true; readonly status: "restored" | "unchanged"} | {readonly ok: false; readonly code: "not-found" | "content-missing"} | {readonly ok: false; readonly code: "conflict"} | {readonly ok: false; readonly code: "failed"; readonly reason: string};
 
 const plainSave = (source: ChangeSource): boolean => source.kind === "user" && source.restore !== true;
+const isRevertibleAiActor = (actor: OperationLogEntry["actor"]): boolean =>
+    actor.kind === "agent" || (actor.kind === "system" && actor.source === "nbook.writing");
 
 /** 版本按文本列出与对照：不是 UTF-8 的（图片）当没有。BOM 留着，恢复要逐字节相同。 */
 function textOf(bytes: Uint8Array | null): string | null {
@@ -115,13 +117,13 @@ export class Reverter {
         return {available: true, groups: groupChanges(entries)};
     }
 
-    /** 这份文件最近一次还没撤回的 AI 改动（不含新建的那一次）；工具的写入都在组里，不在组里的不算。 */
+    /** 这份文件最近一次还没撤回的 AI 改动（含 Agent 会话与写作管线分组落盘，不含新建的那一次）；工具的写入都在组里，不在组里的不算。 */
     async latest(path: string): Promise<Changes> {
         const timeline = await this.#history.timeline(path, {followRenames: true, limit: TIMELINE_LIMIT});
         const own = new Set<number>();
         const candidates: string[] = [];
         for (const {entry} of timeline.toReversed()) {
-            if (entry.actor.kind !== "agent" || entry.operation.type !== "file.edit" || entry.group === undefined || entry.group === null) continue;
+            if (!isRevertibleAiActor(entry.actor) || entry.operation.type !== "file.edit" || entry.group === undefined || entry.group === null) continue;
             own.add(entry.id);
             if (!candidates.includes(entry.group.id)) candidates.push(entry.group.id);
         }

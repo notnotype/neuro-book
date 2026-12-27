@@ -14,6 +14,7 @@ import {homedir, userInfo} from "node:os";
 import {dirname, isAbsolute, join, resolve} from "node:path";
 
 import type {InstanceInfo} from "nbook/server/instance";
+import {RUN_FORM_ENV} from "nbook/shared/run-form";
 
 import {probeInstance} from "./instance";
 import {CliFailure} from "./output";
@@ -168,6 +169,7 @@ StartLimitIntervalSec=300
 StartLimitBurst=5
 
 [Service]
+Environment=${RUN_FORM_ENV}=service
 ExecStart=${exec}
 Restart=on-failure
 RestartSec=5
@@ -331,8 +333,8 @@ export async function serviceStatus(context: ServiceContext): Promise<void> {
         lines.push(reason);
     } else if (!active && hello !== null) {
         // 同一状态根上谁先认领谁跑：已有实例（桌面版，或手动运行的 nbook start）时服务里的 nbook start 只报告它并以 0 退出，单元显示未运行。
-        // hello 分不出实例是桌面壳起的还是 nbook 起的（桌面壳起的服务端对 nbook 是同种类的实例，cli.md“边界与兼容”），所以两种都写。
-        reason = `单元没有在运行：状态根上已有实例（pid ${String(hello.pid)}，可能是桌面版，或手动运行的 nbook start），服务里的 nbook start 只报告了它就退出了`;
+        const holder = hello.runForm === "desktop" ? "桌面版" : hello.runForm === "cli" ? "手动运行的 nbook start" : "可能是桌面版，或手动运行的 nbook start";
+        reason = `单元没有在运行：状态根上已有实例（pid ${String(hello.pid)}，${holder}），服务里的 nbook start 只报告了它就退出了`;
         lines.push(reason);
     } else if (!active && state.Result !== undefined && state.Result !== "success") {
         reason = `单元没有在运行（${state.Result}）；看日志：journalctl --user -u ${unit.name}`;

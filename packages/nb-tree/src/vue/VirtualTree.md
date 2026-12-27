@@ -32,7 +32,7 @@
 1. 在行上按下，鼠标与笔移动 6px、触摸按住 200ms 后经 `startDrag` 问宿主能不能拖；能拖时捕获指针，根上带 `data-tree-dragging`。
 2. 每帧找指针下的目标：一行（行 id、指针在行里的纵向比例、相对行左边的横向像素）、树里最后一行之下的空白，或树外（树的滚动元素、指针处最上层的元素与指针，宿主据此认自己的树外落点）。目标经 `resolveDrop` 换成宿主的落点与此刻的动作（null 是没有落点），经 `drag-hover` 同步交出（边缘滚动中松手时，“发布”和“放下”在同一个调用栈里，宿主比较的最后显示的动作要在放下之前写好）。
 3. 宿主把动作写回 `drag`，树按 `feedback(action)` 画：浅底（那一行连同展开的子孙，`[data-tree-drop-band]`）、`header` 时那一行再深一档、插入线（那一行的下沿、缩进到给的层，左端空心圆，`[data-tree-drop-line]`）。反馈层 `[data-tree-drop]` 与行同一坐标系，跟着行滚动；浅底在行的下面、插入线在行的上面。
-4. 拖影挂在 `body` 上，在指针右侧偏下（右 12px、下 4px），写 `describeDrag` 给的被拖的东西与动作（`[data-tree-drag-ghost]`）；动作另经隐藏的 `aria-live` 区域（`[data-tree-drop-live]`）播报。被拖的行带 `data-tree-drag-source`，图标与文字淡化，缩进参考线不淡。
+4. 拖影由同包的 [`TreeDragGhost`](./TreeDragGhost.md) 挂在 `body` 上，在指针右侧偏下（右 12px、下 4px），写 `describeDrag` 给的被拖的东西与动作（`[data-tree-drag-ghost]`）；动作另经隐藏的 `aria-live` 区域（`[data-tree-drop-live]`）播报。被拖的行带 `data-tree-drag-source`，图标与文字淡化，缩进参考线不淡。
 5. 指针停在 `expandOnHover` 给的那一行上 600ms 发出 `drag-expand`；要展开的那一行换了重新计时，计时里那一行带 `data-expand-pending`，箭头（行里的 `[data-tree-twisty] > span`）匀速转到朝下。
 6. 指针在树的横向范围内、离上下边缘不到 24px 时逐帧滚动。用户自己滚动或行变了而指针没动时撤下落点，原地松手不提交。
 7. 松手时按同一份规则重判，`actionKey` 与最后显示的相同才发 `drag-drop`；`actionKey` 为 null（没有动作）时不提交。能拖的树要给 `actionKey`：缺省一律 null，什么都不提交（不按整个动作比较，动作里常有每帧都变的字段）。Escape、指针取消、失去捕获、窗口失焦、页面隐藏、放在没有动作处发出 `drag-cancel`；`drag` 变为 null（宿主那边取消了）时手势随之收场。拖动结束吞掉末尾的 click。

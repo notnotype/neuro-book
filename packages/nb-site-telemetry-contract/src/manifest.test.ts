@@ -435,6 +435,7 @@ describe("收集清单：使用档 3（名单加一起开书与扮演）", () =>
 
     it("相对版本 2 只在 owner 的名单里多了两个自带插件，码仍只有 other，变更种类是只加取值；别的字段、分档与事件不变", () => {
         expect(U3.change).toBe("values");
+        expect(U3.version).toBe(3);
         const [second, third] = [errorsOf(U2), errorsOf(U3)];
         expect(valuesOf(third.item.fields.owner)).toEqual(sorted([...valuesOf(second.item.fields.owner), "nbook.book-opening", "nbook.roleplay"]));
         const code = dependentField(third.item.fields.code);
@@ -472,7 +473,7 @@ describe("收集清单：使用档 3（名单加一起开书与扮演）", () =>
     });
 });
 
-describe("收集清单：使用档 4（名单加作品导出）", () => {
+describe("收集清单：使用档 4（名单加作品导出、扫榜情报、全书查找、工作流与章节写作管线）", () => {
     const U3 = USAGE_MANIFESTS.get(3)!;
     const U4 = USAGE_MANIFESTS.get(4)!;
 
@@ -482,11 +483,11 @@ describe("收集清单：使用档 4（名单加作品导出）", () => {
         return errors;
     }
 
-    it("相对版本 3 只在 owner 的名单里多了 nbook.export，码仍只有 other，变更种类是只加取值；别的字段、分档与事件不变", () => {
+    it("相对版本 3 只在 owner 的名单里多了五个自带插件，码仍只有 other，变更种类是只加取值；别的字段、分档与事件不变", () => {
         expect(U4.change).toBe("values");
         expect(LATEST_USAGE_MANIFEST.version).toBe(4);
         const [third, fourth] = [errorsOf(U3), errorsOf(U4)];
-        expect(valuesOf(fourth.item.fields.owner)).toEqual(sorted([...valuesOf(third.item.fields.owner), "nbook.export"]));
+        expect(valuesOf(fourth.item.fields.owner)).toEqual(sorted([...valuesOf(third.item.fields.owner), "nbook.export", "nbook.radar", "nbook.search", "nbook.workflow", "nbook.writing"]));
         const code = dependentField(fourth.item.fields.code);
         expect(Object.fromEntries(Object.entries(code.valuesBy).map(([owner, values]) => [owner, Object.keys(values)]))).toEqual(
             Object.fromEntries(valuesOf(fourth.item.fields.owner).map((owner) => [owner, ["other"]])),
@@ -500,7 +501,7 @@ describe("收集清单：使用档 4（名单加作品导出）", () => {
         expect([U4.countBuckets, U4.event]).toEqual([U3.countBuckets, U3.event]);
     });
 
-    it("新拥有者 nbook.export 的错误过版本 4、不过版本 3", () => {
+    it("五个新拥有者的错误过版本 4、不过版本 3", () => {
         const report = (usage: number) => ({
             manifest: {anonymous: 2, usage},
             reportId: "r8fQx2_kLm9-Zp4Tq7Wv1b",
@@ -515,7 +516,17 @@ describe("收集清单：使用档 4（名单加作品导出）", () => {
             installWeek: "2026-W52",
             noticeSeen: "wizard",
             usageEnabled: true,
-            usage: {errors: [{owner: "nbook.export", code: "other", count: "1"}], crashes: "0", upgrade: "none"},
+            usage: {
+                errors: [
+                    {owner: "nbook.export", code: "other", count: "1"},
+                    {owner: "nbook.radar", code: "other", count: "1"},
+                    {owner: "nbook.search", code: "other", count: "1"},
+                    {owner: "nbook.workflow", code: "other", count: "1"},
+                    {owner: "nbook.writing", code: "other", count: "1"},
+                ],
+                crashes: "0",
+                upgrade: "none",
+            },
         });
         expect(Value.Check(dailyReportSchema(LATEST_ANONYMOUS_MANIFEST, U4), report(4))).toBe(true);
         expect(Value.Check(dailyReportSchema(LATEST_ANONYMOUS_MANIFEST, U3), report(3))).toBe(false);

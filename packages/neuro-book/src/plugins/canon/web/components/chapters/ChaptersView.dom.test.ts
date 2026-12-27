@@ -80,12 +80,22 @@ describe("长书只重画变了的行", () => {
         expect(await cost(() => wrapper.setProps({digests: {...digests, "250": {beats: 5, written: 1, line: "新的微摘"}}}))).toBeLessThan(few);
         expect(row("250").attributes("data-progress")).toBe("writing");
         expect(await cost(() => wrapper.setProps({active: "250"}))).toBeLessThan(few);
-        expect(row("250").attributes("aria-selected")).toBe("true");
+        expect(row("250").attributes("aria-current")).toBe("true");
+        expect(row("250").attributes("aria-selected")).toBe("false");
         expect(row("250").get("[data-chapter-digest]").text()).toContain("新的微摘");
-        expect(row("1").attributes("aria-selected")).toBe("false");
+        expect(row("1").attributes("aria-current")).toBeUndefined();
         expect(row("1").find("[data-chapter-digest]").exists()).toBe(false);
         expect(await cost(() => wrapper.setProps({outline: long("改过的名字")}))).toBeLessThan(few);
         expect(row("250").text()).toContain("改过的名字");
+
+        // 500 章多选性能红线：Ctrl 点选与 Shift 扩选只重画选中状态翻转的那几行，不重画整棵 500 章树
+        expect(await cost(() => row("10").trigger("click", {ctrlKey: true}))).toBeLessThan(few);
+        expect(row("10").attributes("aria-selected")).toBe("true");
+        expect(row("250").attributes("aria-current")).toBe("true");
+        expect(await cost(() => row("15").trigger("click", {shiftKey: true}))).toBeLessThan(250);
+        expect(row("12").attributes("aria-selected")).toBe("true");
+        expect(await cost(() => wrapper.get("[role='tree']").trigger("keydown", {key: "Escape"}))).toBeLessThan(250);
+        expect(row("10").attributes("aria-selected")).toBe("false");
     });
 
     it("别的都变过、没重画过的行，换语言时照样换", async () => {
@@ -167,14 +177,49 @@ describe("ChaptersView", () => {
         expect(row("group:/卷一").attributes("aria-expanded")).toBe("true");
     });
 
-    it("当前章高亮：aria-selected 与 aria-current 落在那一行，换章时跟着换", async () => {
+    it("当前章（aria-current）与目录多选（aria-selected）正交：多选不切当前章，普通单击清空多选并打开", async () => {
         const {wrapper, row} = view({active: "2"});
-        expect(row("chapter:2").attributes("aria-selected")).toBe("true");
+        expect(wrapper.get("[role='tree']").attributes("aria-multiselectable")).toBe("true");
         expect(row("chapter:2").attributes("aria-current")).toBe("true");
-        expect(row("chapter:1").attributes("aria-selected")).toBe("false");
-        await wrapper.setProps({active: "3"});
         expect(row("chapter:2").attributes("aria-selected")).toBe("false");
+        expect(row("chapter:1").attributes("aria-selected")).toBe("false");
+
+        // Ctrl 点选第 1、3 章：不发 open，第 2 章仍是当前章
+        await row("chapter:1").trigger("click", {ctrlKey: true});
+        await row("chapter:3").trigger("click", {ctrlKey: true});
+        expect(wrapper.emitted("open")).toBeUndefined();
+        expect(row("chapter:1").attributes("aria-selected")).toBe("true");
         expect(row("chapter:3").attributes("aria-selected")).toBe("true");
+        expect(row("chapter:2").attributes("aria-current")).toBe("true");
+        expect(row("chapter:2").attributes("aria-selected")).toBe("false");
+
+        // Ctrl 点选当前编辑章（chapter:2）：同时具备 aria-current="true" 与 aria-selected="true" 叠态，不触发 open；再点一次移出多选集
+        await row("chapter:2").trigger("click", {ctrlKey: true});
+        expect(wrapper.emitted("open")).toBeUndefined();
+        expect(row("chapter:2").attributes("aria-current")).toBe("true");
+        expect(row("chapter:2").attributes("aria-selected")).toBe("true");
+        await row("chapter:2").trigger("click", {ctrlKey: true});
+        expect(row("chapter:2").attributes("aria-current")).toBe("true");
+        expect(row("chapter:2").attributes("aria-selected")).toBe("false");
+
+        // Shift 跨过当前章连选（从 chapter:1 到 chapter:3）：第 2 章同样进入叠态（aria-current="true" 且 aria-selected="true"）
+        await row("chapter:1").trigger("click", {ctrlKey: true});
+        await row("chapter:1").trigger("click", {ctrlKey: true});
+        await row("chapter:3").trigger("click", {shiftKey: true});
+        expect(row("chapter:2").attributes("aria-current")).toBe("true");
+        expect(row("chapter:2").attributes("aria-selected")).toBe("true");
+        expect(wrapper.emitted("open")).toBeUndefined();
+
+        // 普通单击第 3 章：清空多选集并发 open
+        await row("chapter:3").trigger("click");
+        expect(wrapper.emitted("open")).toEqual([["3"]]);
+        expect(row("chapter:1").attributes("aria-selected")).toBe("false");
+        expect(row("chapter:2").attributes("aria-selected")).toBe("false");
+        expect(row("chapter:3").attributes("aria-selected")).toBe("false");
+
+        await wrapper.setProps({active: "3"});
+        expect(row("chapter:2").attributes("aria-current")).toBeUndefined();
+        expect(row("chapter:3").attributes("aria-current")).toBe("true");
         await wrapper.setProps({active: null});
         expect(wrapper.findAll("[aria-current='true']")).toHaveLength(0);
     });
@@ -339,8 +384,9 @@ function editor(answer: (call: string) => ChapterEditOutcome = () => ({ok: true}
     };
     const given: ChaptersEditor = {
         blocked,
-        createChapter: record("createChapter"), renameChapter: record("renameChapter"), moveChapter: record("moveChapter"), deleteChapter: record("deleteChapter"),
+        createChapter: record("createChapter"), renameChapter: record("renameChapter"), moveChapter: record("moveChapter"), moveChapters: record("moveChapters"), deleteChapter: record("deleteChapter"),
         createVolume: record("createVolume"), renameVolume: record("renameVolume"), moveVolume: record("moveVolume"), deleteVolume: record("deleteVolume"),
+        undo: record("undo"), redo: record("redo"),
     };
     return {calls, given};
 }
@@ -573,5 +619,157 @@ describe("ChaptersView 的改动", () => {
         await row("chapter:1").trigger("contextmenu", {button: 2});
         const usable = [...document.querySelectorAll<HTMLButtonElement>("[role='menu'] [role='menuitem']")].filter((item) => !item.disabled && item.getAttribute("aria-disabled") !== "true");
         expect(usable.map((item) => item.textContent!.trim().slice(0, 2))).toEqual(["打开", "在侧"]);
+    });
+
+    it("Shift 跨卷连选自动跳过卷头、倒序点选保相对阅读序批量移到某卷，目录焦点内 Ctrl+Z 单步撤销且阻断事件穿透", async () => {
+        const twoVols = buildOutline(
+            chapters(5),
+            [
+                {kind: "group", title: "卷一", children: [{kind: "chapter", id: "1"}, {kind: "chapter", id: "2"}]},
+                {kind: "group", title: "卷二", children: [{kind: "chapter", id: "3"}, {kind: "chapter", id: "4"}]},
+                {kind: "group", title: "空卷", children: []},
+                {kind: "chapter", id: "5"},
+            ],
+        );
+        const {calls, given} = editor((name) => (name === "undo" ? {ok: true, chapters: ["1", "3"]} : {ok: true}));
+        const {wrapper, row} = view({outline: twoVols, editor: given, active: "1"});
+        const tree = wrapper.get("[role='tree']");
+
+        // Shift 从当前锚点 chapter:1 跨卷连选到 chapter:4：跳过中间的「卷二」卷头，只选入 4 章
+        await row("chapter:4").trigger("click", {shiftKey: true});
+        expect(["chapter:1", "chapter:2", "chapter:3", "chapter:4"].map((id) => row(id).attributes("aria-selected"))).toEqual(["true", "true", "true", "true"]);
+        expect(row("group:/卷二").attributes("aria-selected")).toBe("false");
+
+        // Escape 清空多选；倒序 Ctrl 点选 chapter:4 再点 chapter:1
+        await tree.trigger("keydown", {key: "Escape"});
+        expect(row("chapter:4").attributes("aria-selected")).toBe("false");
+        await row("chapter:4").trigger("click", {ctrlKey: true});
+        await row("chapter:1").trigger("click", {ctrlKey: true});
+
+        // 在已选章上右键：保留多选集合，显示批量菜单（隐藏打开/重命名/新建，跨卷上下移置灰带说明，支持「移动 2 章到 ▸ 空卷」）
+        await row("chapter:4").trigger("contextmenu", {button: 2});
+        expect(row("chapter:1").attributes("aria-selected")).toBe("true");
+        expect(row("chapter:4").attributes("aria-selected")).toBe("true");
+        const labels = menuLabels();
+        expect(labels).toContain("移动 2 章到");
+        expect(labels).not.toContain("打开");
+        expect(labels).not.toContain("重命名");
+        expect(labels).not.toContain("在后面新建章");
+        const moveUpBtn = [...document.querySelectorAll<HTMLButtonElement>("[role='menu'] [role='menuitem']")].find((el) => el.textContent!.includes("上移"))!;
+        expect(moveUpBtn.disabled || moveUpBtn.getAttribute("aria-disabled") === "true").toBe(true);
+        expect(moveUpBtn.title).toContain("跨卷多选");
+
+        // 键盘 Alt+↑ 跨卷报错提示；同卷多选 Alt+↑ 批量上移（倒序先选 3 后选 2 仍保阅读相对序 ["2", "3"]）
+        document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await flushPromises();
+        await tree.trigger("keydown", {key: "ArrowUp", altKey: true});
+        expect(wrapper.emitted("refused")?.at(-1)?.[1]).toContain("跨卷多选");
+
+        const threeInVol = buildOutline(chapters(3), [{kind: "group", title: "卷一", children: [{kind: "chapter", id: "1"}, {kind: "chapter", id: "2"}, {kind: "chapter", id: "3"}]}]);
+        await wrapper.setProps({outline: threeInVol});
+        await tree.trigger("keydown", {key: "Escape"});
+        await row("chapter:3").trigger("click", {ctrlKey: true});
+        await row("chapter:2").trigger("click", {ctrlKey: true});
+        await tree.trigger("keydown", {key: "ArrowUp", altKey: true});
+        await flushPromises();
+        expect(calls).toEqual([["moveChapters", ["2", "3"], {before: "1"}]]);
+
+        // 键盘 Shift+ArrowDown 与 Ctrl+Space 多选，全空章批量删除弹确认框
+        await tree.trigger("keydown", {key: "Escape"});
+        await tree.trigger("keydown", {key: "Home"});
+        await tree.trigger("keydown", {key: "ArrowDown"});
+        await tree.trigger("keydown", {key: " ", ctrlKey: true});
+        await tree.trigger("keydown", {key: "ArrowDown", shiftKey: true});
+        expect(row("chapter:1").attributes("aria-selected")).toBe("true");
+        expect(row("chapter:2").attributes("aria-selected")).toBe("true");
+        await tree.trigger("keydown", {key: "Delete"});
+        await flushPromises();
+        const dialog = document.querySelector<HTMLElement>("[role='alertdialog']");
+        expect(dialog?.textContent).toContain("删除选中的 2 个空章？");
+        [...dialog!.querySelectorAll("button")].find((btn) => btn.textContent!.trim() === "取消")!.click();
+        await flushPromises();
+
+        // 目录聚焦按 Ctrl+Z 与 Ctrl+Shift+Z：调用 undo/redo 并阻止冒泡与默认行为（防穿透误撤编辑器正文）
+        let bubbled = false;
+        wrapper.element.addEventListener("keydown", () => {
+            bubbled = true;
+        });
+        const undoEvent = new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true, cancelable: true});
+        tree.element.dispatchEvent(undoEvent);
+        await flushPromises();
+        expect(undoEvent.defaultPrevented).toBe(true);
+        expect(bubbled).toBe(false);
+        expect(calls.at(-1)).toEqual(["undo"]);
+
+        const redoEvent = new KeyboardEvent("keydown", {key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true});
+        tree.element.dispatchEvent(redoEvent);
+        await flushPromises();
+        expect(redoEvent.defaultPrevented).toBe(true);
+        expect(bubbled).toBe(false);
+        expect(calls.at(-1)).toEqual(["redo"]);
+    });
+
+    it("批量挪章与撤销的 RPC 早于目录刷新返回时，等新目录到达后再展开目标卷并恢复多选与落点", async () => {
+        const beforeOutline = buildOutline(
+            chapters(4),
+            [
+                {kind: "group", title: "卷一", children: [{kind: "chapter", id: "1"}, {kind: "chapter", id: "2"}, {kind: "chapter", id: "3"}]},
+                {kind: "group", title: "卷二", children: [{kind: "chapter", id: "4"}]},
+            ],
+        );
+        const afterMoveOutline = buildOutline(
+            chapters(4),
+            [
+                {kind: "group", title: "卷一", children: [{kind: "chapter", id: "3"}]},
+                {kind: "group", title: "卷二", children: [{kind: "chapter", id: "4"}, {kind: "chapter", id: "1"}, {kind: "chapter", id: "2"}]},
+            ],
+        );
+        const {given} = editor((name) => (name === "moveChapters" || name === "undo" ? {ok: true, chapters: ["1", "2"]} : {ok: true}));
+        const {wrapper, row} = view({outline: beforeOutline, collapsed: ["group:/卷二"], editor: given, active: "3"});
+
+        // 选中卷一的章 1、2，通过右键菜单批量移入收起的卷二（先调用批量移入，RPC 立即返回，但目录刷新晚一步）
+        await row("chapter:1").trigger("click", {ctrlKey: true});
+        await row("chapter:2").trigger("click", {ctrlKey: true});
+        await row("chapter:2").trigger("contextmenu", {button: 2});
+        const moveToItem = [...document.querySelectorAll<HTMLElement>("[role='menu'] [role='menuitem']")].find((el) => el.textContent!.includes("移动 2 章到"))!;
+        moveToItem.dispatchEvent(new MouseEvent("pointerenter", {bubbles: true}));
+        moveToItem.click();
+        await flushPromises();
+        const subItems = [...document.querySelectorAll<HTMLButtonElement>("[role='menu'] [role='menuitem']")];
+        const vol2Item = subItems.find((el) => el.textContent!.trim() === "卷二");
+        expect(vol2Item).toBeDefined();
+        vol2Item!.click();
+        await flushPromises();
+
+        // 此时新目录尚未到达：不应在旧树上提前结算（不标 data-landed，也不提前清空 landing）
+        expect(wrapper.emitted("update:collapsed")).toBeUndefined();
+        expect(row("chapter:1").attributes("data-landed")).toBeUndefined();
+
+        // 模拟宿主收到目录刷新，新树到达：应自动展开卷二并在新树上落点高亮 + 恢复多选集
+        await wrapper.setProps({outline: afterMoveOutline});
+        await flushPromises();
+        expect(wrapper.emitted("update:collapsed")).toEqual([[[]]]);
+        await wrapper.setProps({collapsed: []});
+        await flushPromises();
+        expect(row("chapter:1").attributes("data-landed")).toBe("");
+        expect(row("chapter:2").attributes("data-landed")).toBe("");
+        expect(row("chapter:1").attributes("aria-selected")).toBe("true");
+        expect(row("chapter:2").attributes("aria-selected")).toBe("true");
+
+        // 再收起卷一，在目录聚焦按 Ctrl+Z 撤销（RPC 同样早于新目录返回）：等旧结构回传后展开卷一并恢复选区
+        await wrapper.setProps({collapsed: ["group:/卷一"]});
+        await flushPromises();
+        const tree = wrapper.get("[role='tree']");
+        tree.element.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true, cancelable: true}));
+        await flushPromises();
+        expect(wrapper.emitted("update:collapsed")).toHaveLength(1);
+
+        await wrapper.setProps({outline: beforeOutline});
+        await flushPromises();
+        expect(wrapper.emitted("update:collapsed")?.at(-1)).toEqual([[]]);
+        await wrapper.setProps({collapsed: []});
+        await flushPromises();
+        expect(row("chapter:1").attributes("aria-selected")).toBe("true");
+        expect(row("chapter:2").attributes("aria-selected")).toBe("true");
     });
 });

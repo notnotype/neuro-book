@@ -37,6 +37,7 @@ describe("单元文件内容", () => {
         expect(content.indexOf("[Unit]")).toBeLessThan(content.indexOf("[Service]"));
         expect(content.indexOf("[Service]")).toBeLessThan(content.indexOf("[Install]"));
         expect(content).toContain("StartLimitIntervalSec=300\nStartLimitBurst=5\n");
+        expect(content).toContain("Environment=NBOOK_RUN_FORM=service\n");
         expect(content).toContain("Restart=on-failure\nRestartSec=5\n");
         expect(content).toContain("WantedBy=default.target");
         expect(content).toContain(`ExecStart=/opt/bun/bin/bun /opt/nbook/server/nbook.js start --no-open --state-root ${DEFAULT_ROOT}\n`);

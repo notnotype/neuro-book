@@ -18,7 +18,7 @@ provideCanonText(props.scene);
 const subject = useLabSubject<typeof ChaptersView>(() => props.input, ["open", "open-aside", "refused", "retry"]);
 
 const accept = () => Promise.resolve({ok: true as const});
-const editable: ChaptersEditor = {blocked: null, createChapter: accept, renameChapter: accept, moveChapter: accept, deleteChapter: accept, createVolume: accept, renameVolume: accept, moveVolume: accept, deleteVolume: accept};
+const editable: ChaptersEditor = {blocked: null, createChapter: accept, renameChapter: accept, moveChapter: accept, moveChapters: accept, deleteChapter: accept, createVolume: accept, renameVolume: accept, moveVolume: accept, deleteVolume: accept, undo: accept, redo: accept};
 const EDITORS: Readonly<Record<string, ChaptersEditor>> = {
     "editable": editable,
     "editable-blocked": {...editable, blocked: "世界只读"},

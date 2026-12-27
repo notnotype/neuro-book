@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 
-import type {ModelPort, ModelRequest, ModelResponse} from "@notnotype/nb-harness/kernel/contracts";
+import type {ModelCallMeta, ModelPort, ModelRequest, ModelResponse} from "@notnotype/nb-harness/kernel/contracts";
 
 import {descriptor} from "../plugin";
 import {remoteCheckModels} from "./check-models";
@@ -15,17 +15,19 @@ const RESPONSE: ModelResponse = {content: [], toolCalls: [{id: "c", tool: "plot.
 function port(result: Partial<ModelResponse> = {}, refuse?: string) {
     const roles: (string | undefined)[] = [];
     const requests: ModelRequest[] = [];
+    const metas: Array<ModelCallMeta | undefined> = [];
     const value: ModelPort = {resolve: (query) => {
         roles.push(query.role);
         if (refuse !== undefined) return {ok: false, code: refuse as "role-unbound"};
-        return {ok: true, info: INFO, call: (request) => {
+        return {ok: true, info: INFO, call: (request, _signal, _onDelta, meta) => {
             requests.push(request);
+            metas.push(meta);
             return Promise.resolve({...RESPONSE, ...result});
         }};
     }};
-    return {value, roles, requests};
+    return {value, roles, requests, metas};
 }
-const ASK = {role: "ledger", system: "系统", user: "问题", answer: "yesNo", maxTokens: 2000} as const;
+const ASK = {project: "book-1", role: "ledger", system: "系统", user: "问题", answer: "yesNo", maxTokens: 2000} as const;
 const context = {signal: new AbortController().signal};
 const self = {plugin: descriptor.id};
 
@@ -52,11 +54,17 @@ describe("nbook.plot/model 的提供方", () => {
         const impl = plotModelImplementation(fake.value, self);
         expect(await impl.methods.ask(ASK, context)).toEqual({ok: true, value: {outcome: "answer", answer: {answer: "no", quotes: []}, usage: {input: 1, output: 2, cacheRead: 0, cacheWrite: 0, cost: null}}});
         const [request] = fake.requests;
-        expect(request).toMatchObject({purpose: "background", model: "p/m", params: {maxTokens: 500}, toolChoice: {tool: "plot.answer"}});
+        expect(request).toMatchObject({purpose: "background", model: "p/m", params: {maxTokens: 500, cacheRetention: "short"}, toolChoice: {tool: "plot.answer"}});
         expect(request!.tools.map((tool) => tool.id)).toEqual(["plot.answer"]);
         expect(request!.tools[0]!.parameters).toMatchObject({type: "object"});
         await impl.methods.ask({...ASK, role: "reader"}, context);
-        expect(fake.roles.at(-1)).toBe("fast");
+        await impl.methods.ask({...ASK, project: "book-2", role: "ledger"}, context);
+        expect(fake.roles.at(-2)).toBe("fast");
+        expect(fake.metas).toEqual([
+            {session: "nb:plot:book-1:ledger"},
+            {session: "nb:plot:book-1:blind-reader"},
+            {session: "nb:plot:book-2:ledger"},
+        ]);
     });
 
     test("ask 的几种结局：错误只传类别，不传文字；撞上输出上限、取消、没调工具各自区分", async () => {

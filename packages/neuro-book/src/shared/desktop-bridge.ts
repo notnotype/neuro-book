@@ -12,8 +12,53 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
-/** 关窗的原因：`quit` 是关掉以后自有服务端会停止（最后一次关闭）。 */
-export type CloseReason = "window" | "quit";
+import {RunningWorkReportSchema} from "./running-work";
+
+/** 关窗的原因：`quit` 是关掉以后自有服务端会停止（最后一次关闭）；`external-server` 是连着外部启动的服务端时关掉最后一个桌面窗口。 */
+export const CloseReasonSchema = Type.Union([
+    Type.Literal("window"),
+    Type.Literal("quit"),
+    Type.Literal("external-server"),
+]);
+export type CloseReason = Static<typeof CloseReasonSchema>;
+
+/** 页面对关闭前询问的回答：`allow-and-stop-server` 只在 `external-server` 下表示关掉最后一个窗口并一并有序停止外部服务端。 */
+export const CloseAnswerSchema = Type.Union([
+    Type.Literal("allow"),
+    Type.Literal("allow-and-stop-server"),
+    Type.Literal("deny"),
+]);
+export type CloseAnswer = Static<typeof CloseAnswerSchema>;
+
+/** 桌面壳当前的服务端归属模式：自有托管、附着外部已运行实例，或自有服务端崩溃后用户选了“稍后”（未附着任何实例）。 */
+export const ServerOwnershipModeSchema = Type.Union([
+    Type.Literal("owned"),
+    Type.Literal("external"),
+    Type.Literal("abandoned"),
+]);
+export type ServerOwnershipMode = Static<typeof ServerOwnershipModeSchema>;
+
+export interface ServerOwnershipInfo {
+    readonly owned: boolean;
+    readonly mode: ServerOwnershipMode;
+    readonly targetRunId: string | null;
+}
+
+/** 桌面壳接管外部同版本服务端（`adopt-server`）的结果。 */
+export const AdoptServerResultSchema = Type.Union([
+    Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}),
+    Type.Object({
+        ok: Type.Literal(false),
+        code: Type.Union([Type.Literal("already-owned"), Type.Literal("instance-changed"), Type.Literal("failed")]),
+        detail: Type.Optional(Type.String({maxLength: 1000})),
+    }, {additionalProperties: false}),
+    Type.Object({
+        ok: Type.Literal(false),
+        code: Type.Literal("work-running"),
+        work: RunningWorkReportSchema,
+    }, {additionalProperties: false}),
+]);
+export type AdoptServerResult = Static<typeof AdoptServerResultSchema>;
 
 /** 壳在页面里派发的事件名。 */
 export const DESKTOP_EVENT = "nbook-desktop";
@@ -142,7 +187,7 @@ export const ManualUpdateCheckResultSchema = Type.Union([
 export type ManualUpdateCheckResult = Static<typeof ManualUpdateCheckResultSchema>;
 
 const ShellMessageSchema = Type.Union([
-    Type.Object({type: Type.Literal("close-query"), generation: Generation, reason: Type.Union([Type.Literal("window"), Type.Literal("quit")])}),
+    Type.Object({type: Type.Literal("close-query"), generation: Generation, reason: CloseReasonSchema}),
     Type.Object({type: Type.Literal("close-end"), generation: Generation}),
     /**
      * 壳的当前更新提示交给这个窗口；同一个 `id` 可能再来（转交、刷新后重发）。`tray` 为真时关掉最后一个窗口会留在系统托盘
@@ -155,6 +200,15 @@ const ShellMessageSchema = Type.Union([
     Type.Object({type: Type.Literal("window-state"), maximized: Type.Boolean()}),
     /** 这次运行的安装事实；壳在这个窗口每次 `page-ready` 时发。 */
     Type.Object({type: Type.Literal("install-facts"), facts: InstallFactsSchema}),
+    /** 壳当前连接的服务端是不是壳自己拉起的自有服务端；每次 `page-ready` 及接管状态变化时发。 */
+    Type.Object({
+        type: Type.Literal("server-ownership"),
+        owned: Type.Boolean(),
+        mode: Type.Optional(ServerOwnershipModeSchema),
+        targetRunId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+    }),
+    /** 页面请求“切换为桌面托管”（`adopt-server`）的完成结果。 */
+    Type.Object({type: Type.Literal("adopt-server-result"), requestId: Generation, result: AdoptServerResultSchema}),
     /**
      * 把 `nbook` 放上 PATH 没成功（desktop-shell 输出 41“失败的反馈”）：壳每次运行至多发一条，页面发成一条工作台通知。`reason` 是
      * 给人看的原因（英文诊断原文），`directory` 是可以手动加进 PATH 的目录。
@@ -167,12 +221,12 @@ const ShellMessageSchema = Type.Union([
 ]);
 
 /**
- * 页面能发给壳的消息：关闭前询问的两种回答；更新提示的选择、“已显示”，页面就绪与离开就绪（壳据此交付、转交提示，
- * desktop-update 输出 3）；窗口按钮与窗口状态的查询；加上预加载脚本自己发的标题与新窗口请求。
+ * 页面能发给壳的消息：关闭前询问的回答；更新提示的选择、“已显示”，页面就绪与离开就绪（壳据此交付、转交提示，
+ * desktop-update 输出 3）；窗口按钮与窗口状态的查询；接管外部服务端请求；加上预加载脚本自己发的标题与新窗口请求。
  */
 const PageMessageSchema = Type.Union([
     Type.Object({type: Type.Literal("close-ack"), generation: Generation}),
-    Type.Object({type: Type.Literal("close-answer"), generation: Generation, answer: Type.Union([Type.Literal("allow"), Type.Literal("deny")])}),
+    Type.Object({type: Type.Literal("close-answer"), generation: Generation, answer: CloseAnswerSchema}),
     Type.Object({type: Type.Literal("update-choice"), id: Generation, choice: UpdateChoiceSchema}),
     Type.Object({type: Type.Literal("update-hint-shown"), id: Generation}),
     /** 页面在“关于”页主动点击检查更新；不传更新源地址，由壳按内置更新源检查。 */
@@ -187,6 +241,13 @@ const PageMessageSchema = Type.Union([
     Type.Object({type: Type.Literal("window-appearance"), dark: Type.Boolean()}),
     /** 用系统的文件管理器打开这次运行的状态根（首次启动向导第四步，desktop-shell 输出 34）；壳自己知道路径，页面不给路径。 */
     Type.Object({type: Type.Literal("open-state-root")}, {additionalProperties: false}),
+    /** 连着外部同版本服务端时，请壳温和停止它并在原端口拉起桌面自有服务端接管。 */
+    Type.Object({
+        type: Type.Literal("adopt-server"),
+        requestId: Generation,
+        force: Type.Optional(Type.Boolean()),
+        expectedRunId: Type.Optional(Type.String({minLength: 1})),
+    }, {additionalProperties: false}),
     Type.Object({type: Type.Literal("title"), title: Type.String()}),
     Type.Object({type: Type.Literal("open-window"), url: Type.String()}),
 ]);

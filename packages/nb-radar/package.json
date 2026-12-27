@@ -1,0 +1,29 @@
+{
+    "name": "@notnotype/nb-radar",
+    "version": "0.1.0",
+    "private": true,
+    "description": "AI 扫榜采集层、零原生依赖反爬字体解码、本地 SQLite 时序快照、三级评论零 PII 脱敏、确定性统计聚合与 nb-stylelab-corpus-v1 语料导出核心包",
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "engines": {
+        "bun": ">=1.3.14"
+    },
+    "exports": {
+        ".": "./src/index.ts",
+        "./contracts": "./src/contracts/index.ts",
+        "./bun-sqlite": "./src/bun-sqlite/index.ts"
+    },
+    "scripts": {
+        "test": "bun test",
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
+    },
+    "dependencies": {
+        "@notnotype/nb-flock": "workspace:*",
+        "typebox": "^1.3.6"
+    },
+    "devDependencies": {
+        "@notnotype/neuro-book-test-support": "workspace:*",
+        "@types/bun": "^1.3.14",
+        "typescript": "^6.0.3"
+    }
+}

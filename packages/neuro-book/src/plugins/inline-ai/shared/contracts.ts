@@ -44,6 +44,8 @@ const InlineRequestSchema = Type.Object({
     previous: Type.String({maxLength: INLINE_SELECTION_MAX * 3}),
     /** 为真是在上一版上按 `instruction` 接着改（“继续微调”），为假是照原来的要求另写一版。 */
     refine: Type.Boolean(),
+    /** 绑定窗口所属作品 id：仅用于隔离提示词缓存分片键；未绑定作品时省略，不跨无项目窗口共享。 */
+    project: Type.Optional(Type.String({minLength: 1, maxLength: 200})),
 }, {additionalProperties: false});
 export type InlineRequest = Static<typeof InlineRequestSchema>;
 

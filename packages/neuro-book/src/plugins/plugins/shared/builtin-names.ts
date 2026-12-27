@@ -33,6 +33,7 @@ export const BUILTIN_PLUGIN_IDS = [
     "nbook.plot",
     "nbook.plugins",
     "nbook.projects",
+    "nbook.radar",
     "nbook.roleplay",
     "nbook.search",
     "nbook.settings",
@@ -45,6 +46,8 @@ export const BUILTIN_PLUGIN_IDS = [
     "nbook.theme-study",
     "nbook.web",
     "nbook.workbench",
+    "nbook.workflow",
+    "nbook.writing",
     "runtime.diagnostics",
 ] as const;
 

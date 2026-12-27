@@ -25,7 +25,7 @@ import {isPositionFailure} from "../core/change-index";
 import {beatCheckDiagnostics, causalCheckMatches} from "../core/beats/checks";
 import {foreshadowDiagnostics, ledger} from "../core/foreshadowing";
 import {beforeWriting} from "../core/before-writing";
-import {composeBrief} from "../core/brief";
+import {composeBrief, composePipelineBrief} from "../core/brief";
 import {decisionDiagnostics, involvedDecisions} from "../core/decisions";
 import {goalDiagnostics} from "../core/goal-checks";
 import {guardDiagnostics} from "../core/guards";
@@ -162,6 +162,10 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const result = composeBrief({view: main, chapter: input.chapter, outline: input.outline, targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
                 return typeof result === "string" ? fail(result) : fitted({version: main.version, ...result});
             }),
+            pipelineBrief: (input) => withView((main) => {
+                const result = composePipelineBrief({view: main, chapter: input.chapter, outline: input.outline, targetWords: input.targetWords, pluginVersion: descriptor.version, digest, instruction: instructions?.get(input.chapter), ...(input.limits === undefined ? {} : {limits: input.limits})});
+                return typeof result === "string" ? fail(result) : fitted({version: main.version, ...result});
+            }),
             openViewpoint: async (input) => {
                 // 线：写了用写的，不写按活页夹上限那一章讲的线。
                 const snapshot = await canon.snapshot();
@@ -255,7 +259,7 @@ export const plotProjectPlugin: PluginDefinition = {
                 warn,
             });
             canon.register({compute: {...knowingDiagnostics(), ...foreshadowDiagnostics(), ...goalDiagnostics(), ...decisionDiagnostics(), ...guardDiagnostics(digest), ...beatCheckDiagnostics(), ...(usable ? {...instructionDiagnostics(instructions), ...checkDiagnostics(source, digest)} : {})}, dataVersion: store.dataVersion});
-            const checks = createChecks({canon, store, instructions, selfReports, checks: records, dependencies: dependencyTable, models: remoteCheckModels(context.remote.use(plotModelContract)), digest, pluginVersion: descriptor.version, dependenciesOf: (view, chapter, followUps, concerned) => source.dependencies(view, chapter, followUps, concerned) ?? "", changed: report, stop: context.signal, warn});
+            const checks = createChecks({canon, store, instructions, selfReports, checks: records, dependencies: dependencyTable, models: remoteCheckModels(context.remote.use(plotModelContract), undefined, currentProject.id), digest, pluginVersion: descriptor.version, dependenciesOf: (view, chapter, followUps, concerned) => source.dependencies(view, chapter, followUps, concerned) ?? "", changed: report, stop: context.signal, warn});
             context.scope.register({kind: "plot-checks", label: `${descriptor.id} checks`, value: checks, release: (value) => value.release()});
             // 每个调用方一份：它打开的视角记在这里，调用方实例失效时关掉对应的内核视图。
             const owned = new WeakMap<object, Viewpoints>();

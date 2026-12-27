@@ -30,10 +30,12 @@ export interface ChaptersTree {
     readonly placeholder: Readonly<Ref<string>>;
     /** 刚改好名字、新目录还没读回来的那一项：先显示新名字，不闪回旧的。 */
     readonly renamed: Readonly<Ref<{readonly id: string; readonly title: string} | null>>;
-    /** 正在拖的那一项的 id。 */
-    readonly dragged: Readonly<Ref<string | null>>;
-    /** 刚放下、刚建好的那一项：亮一下。 */
-    readonly landed: Readonly<Ref<string | null>>;
+    /** 目录多选集合（行 id，正交于编辑器当前章 `active`；供 `v-memo` 只读 `has(id)` 布尔值）。 */
+    readonly selectedSet: Readonly<Ref<ReadonlySet<string>>>;
+    /** 正在被拖拽的一批行 id 集合。 */
+    readonly draggedSet: Readonly<Ref<ReadonlySet<string>>>;
+    /** 刚放下、刚建好或刚撤销归位的行 id 集合：亮一下。 */
+    readonly landedSet: Readonly<Ref<ReadonlySet<string>>>;
     /** 右键菜单开着时它针对的那一行：指针进了菜单，这一行仍亮着。 */
     readonly menuFor: Readonly<Ref<string | null>>;
     /** `enter` 是按了 Enter，`blur` 是点到了别处。 */
@@ -41,7 +43,7 @@ export interface ChaptersTree {
     cancelName(): void;
     expanded(key: string): boolean;
     domId(row: string): string;
-    press(row: string): void;
+    press(row: string, event: MouseEvent): void;
 }
 
 /** 卷头与底栏的合计：一万起按语言的大单位写（11.4万字、114k words），以下写完整的数。 */

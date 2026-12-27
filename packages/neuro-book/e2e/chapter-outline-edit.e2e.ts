@@ -66,7 +66,8 @@ const outline = (page: Page): Locator => page.locator("[data-chapters-view]");
 const chapter = (page: Page, id: string): Locator => outline(page).locator(`[data-chapter="${id}"]`);
 const volume = (page: Page, title: string): Locator => outline(page).locator(`[data-group="${title}"]`);
 const nameInput = (page: Page): Locator => outline(page).locator("[data-outline-name]");
-const live = (page: Page): Locator => page.locator("[data-outline-live]");
+const live = (page: Page): Locator => page.locator("[data-tree-drop-live]");
+const ghost = (page: Page): Locator => page.locator("[data-tree-drag-ghost]");
 const activeTab = (page: Page): Locator => page.locator("[data-editor-tab][aria-selected=\"true\"] [data-editor-tab-label]");
 /** 目录从上到下的行：卷写卷名，章写 id。 */
 const rows = async (page: Page): Promise<string[]> => outline(page).locator("[role=treeitem]").evaluateAll((items) => items.map((item) => item.getAttribute("data-group") ?? item.getAttribute("data-chapter") ?? ""));
@@ -169,10 +170,10 @@ test("拖动：同卷里排、挪到别的卷的两章之间、放进空卷、�
     await open(page);
     await dragOver(page, chapter(page, "1"), chapter(page, "2"), 0.8);
     await expect(live(page)).toHaveText(/后面$/u);
-    await expect(page.locator("[data-outline-ghost]")).toBeVisible();
+    await expect(ghost(page)).toBeVisible();
     await expect(outline(page).locator("[data-outline-drop] > *")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.locator("[data-outline-ghost]")).toHaveCount(0);
+    await expect(ghost(page)).toHaveCount(0);
     await page.mouse.up();
     expect(await listed()).toEqual(["卷一 入学", "1", "2", "3", "卷二 回家", "4", "5", "6", "卷三 出海"]);
 
@@ -234,11 +235,74 @@ test("删除：有正文的章不删并写原因；删掉开着的空章，标�
     await expectOrder(page, ["卷三 出海", "卷一 入学", "2", "1", "卷二 回家", "4", "3", "5"]);
     await expect(page.locator("[data-editor-tab]").filter({hasText: "临时起意"})).toHaveCount(0);
     await expect(activeTab(page)).toHaveText("用钱说话");
-    await expect(outline(page).locator("[data-chapter][aria-selected=\"true\"]")).toHaveAttribute("data-chapter", "2");
+    await expect(outline(page).locator("[data-chapter][aria-current=\"true\"]")).toHaveAttribute("data-chapter", "2");
     expect((await readdir(binder)).filter((name) => name.startsWith("00006"))).toEqual([]);
 
     await volume(page, "卷三 出海").click({button: "right"});
     await page.getByRole("menuitem", {name: "删除"}).click();
     await dialog.getByRole("button", {name: "删除"}).click();
     await expectOrder(page, ["卷一 入学", "2", "1", "卷二 回家", "4", "3", "5"]);
+});
+
+test("多选挪章与单步撤销：正交双态不切当前章，多源拖拽显示“移动 N 章”保阅读序，批量“移到”与目录 Ctrl+Z 一步恢复且不误撤正文", async ({page}) => {
+    await open(page);
+    const baseline = ["卷一 入学", "2", "1", "卷二 回家", "4", "3", "5"];
+    await expectOrder(page, baseline);
+
+    // 打开第 2 章并在正文敲入未保存的新句子，验证后续多选与目录 Ctrl+Z 绝不干扰或误撤正文
+    await chapter(page, "2").click();
+    await expect(activeTab(page)).toHaveText("用钱说话");
+    await expect(chapter(page, "2")).toHaveAttribute("aria-current", "true");
+    await expect(chapter(page, "2")).toHaveAttribute("aria-selected", "false");
+
+    const editor = page.locator('[data-editor-control="markdown"] .ProseMirror');
+    await editor.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("这句正在写的正文绝不被目录撤销吃掉。");
+    await expect(editor).toContainText("这句正在写的正文绝不被目录撤销吃掉。");
+
+    // 1. 倒序跨卷 Control 点选第 5 章、第 1 章：右侧编辑器仍停在第 2 章
+    await chapter(page, "5").click({modifiers: ["Control"]});
+    await chapter(page, "1").click({modifiers: ["Control"]});
+    await expect(activeTab(page)).toHaveText("用钱说话");
+    await expect(chapter(page, "2")).toHaveAttribute("aria-current", "true");
+    await expect(chapter(page, "2")).toHaveAttribute("aria-selected", "false");
+    await expect(chapter(page, "1")).toHaveAttribute("aria-selected", "true");
+    await expect(chapter(page, "5")).toHaveAttribute("aria-selected", "true");
+
+    // 按住已选的第 5 章拖到第 4 章上半边：拖影显示“移动 2 章”，放下后按原阅读相对序 [1, 5] 排在 4 前面
+    await dragOver(page, chapter(page, "5"), chapter(page, "4"), 0.2);
+    await expect(ghost(page)).toContainText("移动 2 章");
+    await expect(live(page)).toHaveText("放在 新账 前面");
+    await page.mouse.up();
+    await expectOrder(page, ["卷一 入学", "2", "卷二 回家", "1", "5", "4", "3"]);
+
+    // 目录聚焦态按一次 Control+Z：一步整体恢复两章原位，且右侧编辑器未保存正文完好无损
+    await outline(page).locator("[role=tree]").focus();
+    await page.keyboard.press("Control+z");
+    await expectOrder(page, baseline);
+    await expect(editor).toContainText("这句正在写的正文绝不被目录撤销吃掉。");
+
+    // 2. Shift 跨卷范围连选（从第 1 章 Shift 点到第 4 章，自动跳过中间的「卷二 回家」卷头）+ 右键批量「移动 2 章到 ▸ 卷一 入学」
+    await page.keyboard.press("Escape");
+    await chapter(page, "1").click({modifiers: ["Control"]});
+    await chapter(page, "4").click({modifiers: ["Shift"]});
+    await expect(volume(page, "卷二 回家")).toHaveAttribute("aria-selected", "false");
+    await expect(chapter(page, "1")).toHaveAttribute("aria-selected", "true");
+    await expect(chapter(page, "4")).toHaveAttribute("aria-selected", "true");
+
+    await chapter(page, "4").click({button: "right"});
+    await page.getByRole("menuitem", {name: "移动 2 章到"}).hover();
+    await page.getByRole("menuitem", {name: "卷一 入学"}).click();
+    await expectOrder(page, ["卷一 入学", "2", "1", "4", "卷二 回家", "3", "5"]);
+
+    // 再按一次 Control+Z 单步恢复，再按 Control+Shift+Z 单步重做，最后恢复基线
+    await outline(page).locator("[role=tree]").focus();
+    await page.keyboard.press("Control+z");
+    await expectOrder(page, baseline);
+    await page.keyboard.press("Control+Shift+Z");
+    await expectOrder(page, ["卷一 入学", "2", "1", "4", "卷二 回家", "3", "5"]);
+    await page.keyboard.press("Control+z");
+    await expectOrder(page, baseline);
+    await expect(editor).toContainText("这句正在写的正文绝不被目录撤销吃掉。");
 });

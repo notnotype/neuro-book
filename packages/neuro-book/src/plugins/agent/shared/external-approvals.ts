@@ -33,6 +33,12 @@ export type ExternalApprovalItem = Static<typeof ItemSchema>;
 
 const ById = {id: Type.String({minLength: 1, maxLength: 64})};
 const None = Type.Object({}, {additionalProperties: false});
+const DecisionSchema = Type.Union([Type.Literal("allow"), Type.Literal("allow-session"), Type.Literal("allow-always"), Type.Literal("deny")]);
+const ResolveEntrySchema = Type.Object({...ById, decision: DecisionSchema, note: Type.Optional(Type.String({maxLength: 20_000}))}, {additionalProperties: false});
+const ResolveOutputSchema = Type.Object({
+    ruleSaved: Type.Optional(Type.Boolean()),
+    ruleError: Type.Optional(Type.String()),
+}, {additionalProperties: false});
 
 const methods = {
     list: {input: None, output: Type.Object({items: Type.Array(ItemSchema)}, {additionalProperties: false}), effect: "read"},
@@ -43,8 +49,14 @@ const methods = {
         errors: {"unknown-interaction": NoDetail, "result-too-large": NoDetail},
     },
     resolve: {
-        input: Type.Object({...ById, decision: Type.Union([Type.Literal("allow"), Type.Literal("allow-session"), Type.Literal("deny")]), note: Type.Optional(Type.String({maxLength: 20_000}))}, {additionalProperties: false}),
-        output: None,
+        input: ResolveEntrySchema,
+        output: ResolveOutputSchema,
+        effect: "write",
+        errors: {"unknown-interaction": NoDetail, "invalid-answer": NoDetail},
+    },
+    resolveBatch: {
+        input: Type.Object({items: Type.Array(ResolveEntrySchema, {minItems: 1, maxItems: 64})}, {additionalProperties: false}),
+        output: ResolveOutputSchema,
         effect: "write",
         errors: {"unknown-interaction": NoDetail, "invalid-answer": NoDetail},
     },

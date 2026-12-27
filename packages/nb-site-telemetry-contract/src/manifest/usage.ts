@@ -16,7 +16,7 @@
  * - 第 2 版（2026-12-19，w00070 t06）：第 1 版已随 0.19.2 发出，应用新带的 `nbook.account`、`nbook.onboarding` 只能进新版本。
  *   2026-12-22（w00048 t01）在第 2 版上补了 `nbook.history`、2026-12-22（w00072 t01）补了 `nbook.mcp-server`、2026-12-23 补了 `nbook.inline-ai`：已随 0.21.1 发出，之后冻结不改。
  * - 第 3 版（2026-12-23）：第 2 版已随 0.21.1 发出，新带的一起开书（`nbook.book-opening`）与扮演（`nbook.roleplay`）进第 3 版（变更种类 `values`）。
- * - 第 4 版（2026-12-26）：第 3 版已随 0.21.4 发出，新带的作品导出（`nbook.export`）进第 4 版（变更种类 `values`）。
+ * - 第 4 版（2026-12-26）：第 3 版已随 0.21.4 发出，新带的作品导出（`nbook.export`）、扫榜情报（`nbook.radar`）、全书查找（`nbook.search`）、工作流（`nbook.workflow`）与章节写作管线（`nbook.writing`）进第 4 版（变更种类 `values`）。
  */
 
 import {deepFreeze, dependentField, enumField, groupField, listField} from "./fields";
@@ -239,11 +239,15 @@ const USAGE_V3: UsageManifest = deepFreeze({
     usage: {...USAGE_V2.usage, fields: {...USAGE_V2.usage.fields, errors: errorsWithOwners(USAGE_V2.usage.fields.errors, OWNERS_V3, ERROR_CODES_V3)}},
 });
 
-/** 应用随发行构建带的插件（第 4 版）：第 3 版的名单加上作品导出。 */
+/** 应用随发行构建带的插件（第 4 版）：第 3 版已随 0.21.4 发出，新增作品导出、扫榜情报、全书查找、工作流宿主与章节写作管线进第 4 版。 */
 const {other: UNLISTED_OWNER_V3, ...BUILT_IN_OWNERS_V3} = OWNERS_V3;
 const OWNERS_V4: ValueTable = {
     ...BUILT_IN_OWNERS_V3,
     "nbook.export": {"zh-CN": "作品导出", "en-US": "Book export"},
+    "nbook.radar": {"zh-CN": "扫榜情报", "en-US": "Rank radar"},
+    "nbook.search": {"zh-CN": "全书查找", "en-US": "Book search"},
+    "nbook.workflow": {"zh-CN": "工作流", "en-US": "Workflows"},
+    "nbook.writing": {"zh-CN": "章节写作管线", "en-US": "Writing pipeline"},
     // 表外的一项留在最后：收集项说明按这里的顺序列。
     other: UNLISTED_OWNER_V3!,
 };
@@ -251,7 +255,7 @@ const OWNERS_V4: ValueTable = {
 /** 第 4 版的码表：与第 3 版一样，每个 `owner` 名下只有 `other`。 */
 const ERROR_CODES_V4: Readonly<Record<string, ValueTable>> = Object.fromEntries(Object.keys(OWNERS_V4).map((owner) => [owner, {other: UNLISTED_CODE}]));
 
-/** 版本 4：`owner` 的名单加了作品导出（变更种类 `values`，应用升级后照发、不再次告知）。收集的内容与第 3 版相同。 */
+/** 版本 4：`owner` 的名单加了作品导出、扫榜情报、全书查找、工作流与章节写作管线（变更种类 `values`，应用升级后照发、不再次告知）。收集的内容与第 3 版相同。 */
 const USAGE_V4: UsageManifest = deepFreeze({
     ...USAGE_V3,
     version: 4,

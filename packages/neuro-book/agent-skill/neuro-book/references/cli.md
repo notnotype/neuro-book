@@ -12,7 +12,8 @@
 
 | 命令 | 作用 |
 |---|---|
-| `nbook status` | NeuroBook 有没有在运行，版本与地址；没有运行也以 0 退出（`running: false`） |
+| `nbook status` | NeuroBook 有没有在运行，版本、启动来源与地址；没有运行也以 0 退出（`running: false`） |
+| `nbook stop [--yes]` | 有序停止状态根上运行的实例（仅在用户明确要求停止 CLI 服务时使用；有在跑的工作时无 `--yes` 以 2 退出、码 `confirmation-required`） |
 | `nbook context` | 打印作品目录、规则文件（地址、本机路径与内容）与工作、写作指引；开工先读 |
 | `nbook session` | 建立或找回外部会话，打印会话 id、作品与是否新建 |
 | `nbook tool list [--group <组>]` | 能调用的工具，带读写等级与所属插件 |
@@ -41,6 +42,7 @@
 |---|---|
 | `nbook project check [<引用或目录>] [--fix]` | 检查作品的目录结构与内容文件；没有运行的 NeuroBook（或它不应答）时只跑内置检查项，结果里没有 `callId`、`session`。有 `error` 级问题时以 1 退出、码 `check-failed`。`--fix` 要 NeuroBook 在运行且作品已登记，修完仍剩 `error` 级问题时同样以 1 退出 |
 | `nbook integrate <claude\|codex> [--dir <目录>] [--force]` | 把这份 Skill 装进 `~/.claude/skills/neuro-book` 或 `~/.agents/skills/neuro-book`（`--dir` 装到 `<目录>/neuro-book`） |
+| `nbook start [--no-open] [--watch-stdin]` | 前台启动本地服务（已有实例时报告它并退出）；被父进程托管且希望随父进程结束自动停服时加 `--watch-stdin` |
 
 ## 常见失败码
 

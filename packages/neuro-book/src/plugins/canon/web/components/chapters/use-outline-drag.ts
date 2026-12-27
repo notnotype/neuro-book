@@ -17,9 +17,12 @@ export interface OutlineDragOptions {
     readonly outline: () => readonly OutlineNode[];
     /** 此刻能不能拖。 */
     readonly movable: () => boolean;
+    /** 按在一行上时推导本次拖动的有序源行 id 列表（单卷、单章或多选章）。 */
+    readonly sourcesOf: (pressedId: string) => readonly string[];
     readonly collapsed: (key: string) => boolean;
     readonly expand: (key: string) => void;
-    readonly commit: (drop: OutlineDrop, source: string) => void;
+    readonly commit: (drop: OutlineDrop, sources: readonly string[]) => void;
+    readonly onCancel?: (info: {readonly sources: readonly string[]; readonly point: {readonly x: number; readonly y: number}}) => void;
 }
 
 /** 反馈的几何，相对滚动内容的左上角：滚动时会话先撤下落点，不会用到过期的位置。 */
@@ -42,12 +45,12 @@ export function useOutlineDrag(options: OutlineDragOptions) {
     };
     const blockOf = (root: HTMLElement, id: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-outline-node="${CSS.escape(id)}"]`);
 
-    function resolve(root: HTMLElement, source: string, top: Element | null, y: number): Marked | null {
+    function resolve(root: HTMLElement, sources: readonly string[], top: Element | null, y: number): Marked | null {
         if (top === null || !root.contains(top)) return null;
         const row = rowUnder(root, top);
         // 只有最后一项之下才是空白；卷与卷之间的缝、行两侧的留白没有落点，免得闪到末尾去。
         if (row === null && y < root.querySelector("[data-outline-rows]")!.getBoundingClientRect().bottom) return null;
-        const drop = dropOn(options.outline(), source, row?.dataset["treeId"] ?? null, (id) => {
+        const drop = dropOn(options.outline(), sources, row?.dataset["treeId"] ?? null, (id) => {
             const box = blockOf(root, id)?.getBoundingClientRect();
             return box !== undefined && y < box.top + box.height / 2;
         });
@@ -64,17 +67,30 @@ export function useOutlineDrag(options: OutlineDragOptions) {
         return {drop, band: null, line: {top: Math.max(LINE_INSET.top, topIn + (drop.how === "before" ? 0 : box.height)), left: Math.max(LINE_INSET.left, left)}};
     }
 
-    const {session, state} = useDragSession<string, Marked>(options.scroller, (root) => ({
+    const {session, state} = useDragSession<readonly string[], Marked>(options.scroller, (root) => ({
         scroll: "withdraw",
         autoScroll: {containers: () => [root]},
-        sourceAt: (target) => (options.movable() && target.closest("input, button") === null ? rowUnder(root, target)?.dataset["treeId"] ?? null : null),
+        sourceAt: (target) => {
+            if (!options.movable() || target.closest("input, button") !== null) return null;
+            const id = rowUnder(root, target)?.dataset["treeId"] ?? null;
+            if (id === null) return null;
+            const sources = options.sourcesOf(id);
+            return sources.length === 0 ? null : sources;
+        },
         resolve: ({source, top, point}) => resolve(root, source, top, point.y),
         actionKey: (marked) => dropKey(marked.drop),
-        commit: (marked, source) => options.commit(marked.drop, source),
+        commit: (marked, sources) => options.commit(marked.drop, sources),
+        onEnd: (end, last) => {
+            if (end.kind === "committed") return;
+            if (end.kind === "no-action" || end.reason !== "disposed") {
+                options.onCancel?.({sources: last.source, point: last.point});
+            }
+        },
         onActiveChange: (active) => root.toggleAttribute("data-outline-dragging", active),
     }));
 
-    const dragged = computed(() => state.value?.source ?? null);
+    const dragged = computed<readonly string[]>(() => state.value?.source ?? []);
+    const draggedSet = computed<ReadonlySet<string>>(() => new Set(dragged.value));
     const mark = computed(() => state.value?.drop ?? null);
     const point = computed(() => state.value?.point ?? null);
 
@@ -96,5 +112,5 @@ export function useOutlineDrag(options: OutlineDragOptions) {
     });
     onBeforeUnmount(stop);
 
-    return {dragged, mark, point};
+    return {dragged, draggedSet, mark, point};
 }

@@ -97,6 +97,12 @@
             "title": "This text will be lost",
             "body": "These files have unsaved text that can't be recovered after the window closes:"
         },
+        "externalServer": {
+            "title": "Connected to a command-line service",
+            "body": "Closing this window leaves the command-line service running in the background, or you can stop the service as well.",
+            "closeWindow": "Close window only",
+            "stopServer": "Close and stop service"
+        },
         "work": {
             "title": "Closing will stop the NeuroBook service",
             "body": "The following work will be interrupted:",

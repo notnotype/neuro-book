@@ -25,6 +25,7 @@
             "@notnotype/nb-plugin-sdk/commands": ["./src/sdk/commands.ts"],
             "@notnotype/nb-plugin-sdk/agent": ["./src/sdk/agent.ts"],
             "@notnotype/nb-plugin-sdk/agent/jsx-runtime": ["./src/sdk/agent-jsx-runtime.ts"],
+            "@notnotype/nb-plugin-sdk/radar": ["./src/sdk/radar.ts"],
             "@notnotype/nb-plugin-sdk/workbench": ["./src/sdk/workbench.ts"],
             "@notnotype/nb-plugin-sdk/components": ["./src/sdk/components.ts"]
         }

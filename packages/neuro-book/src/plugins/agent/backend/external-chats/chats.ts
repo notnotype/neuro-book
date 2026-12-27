@@ -1,10 +1,10 @@
 /**
- * 外部对话（docs/specs/agent/external-sessions.md）：全部对话共用一个 `codex app-server` 进程，一场对话一个线程。
+ * 外部对话（docs/specs/agent/external-sessions.md）：编排层按每场对话的 `runtime`（`"codex"` 或 `"antigravity"`）分发给各自的官方引擎驱动，
+ * 两个引擎的子进程按需独立起停、满 10 分钟空闲各自关闭、互不串流。
  *
  * - 一轮从 `send` 开始，在 `#finish` 结束，只有这两处改 `running`。`Turn` 对象就是这一轮的身份：每个异步步骤回来都先核对
  *   `live.turn === turn`，停止、崩溃已经收掉的那一轮，晚到的结果不起作用。
- * - 通知按 `threadId` 分路。没登记的线程是 Codex 自己派的子代理，整个忽略。
- * - 凭据（`credentials`）按线程每次开或续重新发，进程没了一起作废。
+ * - 凭据（`credentials`）按会话每次开或续重新发，停止超时、所属引擎进程没了或对话删除时一起作废。
  */
 
 import {randomBytes} from "node:crypto";
@@ -12,77 +12,119 @@ import {homedir} from "node:os";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {CHAT_PAGE_BYTES, CHAT_TITLE_LIMIT, resolveRuntime} from "../../shared/external-chats";
-import type {ApprovalOutcome, ChatEvent, ChatFailure, ChatItem, ChatRecordItem, CodexCatalog, CodexOverview, CodexUsage, RuntimePick, TurnOutcome} from "../../shared/external-chats";
+import {CHAT_PAGE_BYTES, CHAT_TITLE_LIMIT} from "../../shared/external-chats";
+import type {
+    ApprovalOutcome,
+    ChatEvent,
+    ChatFailure,
+    ChatImageAttachment,
+    ChatItem,
+    ChatRecordItem,
+    CodexCatalog,
+    CodexOverview,
+    ExternalRuntime,
+    RuntimePick,
+    TurnOutcome,
+} from "../../shared/external-chats";
 import type {ExternalCallResult} from "../../shared/contracts";
 import {headOf} from "../external/text";
-import {accountOf, answer, bounded, catalogModel, configuredPick, itemCompleted, itemStarted, limitResetsAt, MCP_SERVER, requestFailure, threadParams, TOOL_TEXT_BYTES, turnFailure, usageOf} from "./codex";
-import {locateCodex, startCodex} from "./process";
-import type {CodexProcess} from "./process";
-import {asObject} from "./rpc";
-import type {JsonObject} from "./rpc";
-import {createChat, loadChats, pickPatch} from "./store";
+import {AntigravityAcpDriver} from "./antigravity-driver";
+import {bounded, CodexRuntimeDriver, TOOL_TEXT_BYTES} from "./codex";
+import type {ExternalRuntimeDriver, TurnSink} from "./driver";
+import {
+    clearChatDraftStaging,
+    prepareUserTurnMedia,
+    snapshotToolImages,
+    sweepExternalChatStaging,
+} from "./media";
+import type {TurnInputPart} from "./media";
+import {ChatWriteError, createChat, loadChats, pickPatch} from "./store";
 import type {ChatHeader, ChatRecord} from "./store";
 
-/** 没有一场在跑满这么久就关掉 Codex。 */
+/** 某个引擎没有一场在跑满这么久就关掉它的进程。 */
 export const IDLE_MS = 10 * 60_000;
-/** 请 Codex 中断后等多久；还没收口就按已停止记下。 */
+/** 请引擎中断后等多久；还没收口就按已停止记下。 */
 export const STOP_WAIT_MS = 10_000;
 /** 增量攒多久写一条。 */
 const FLUSH_MS = 100;
-/** 开线程要等 Codex 把用户自己配的 MCP 也连一遍。 */
-const THREAD_MS = 90_000;
-const REQUEST_MS = 30_000;
 const TITLE_FROM_TEXT = 40;
-/** 模型清单至多翻这么多页：对方一直给下一页时不会没完。 */
-const MODEL_PAGES = 10;
 const NO_PICK: RuntimePick = {model: null, effort: null};
 
+const DELIVERED_TURN_EVENTS: ReadonlySet<ChatEvent["type"]> = new Set([
+    "turn-started",
+    "text",
+    "assistant",
+    "thinking",
+    "thought",
+    "tool-started",
+    "tool-called",
+    "tool-result",
+]);
+
 export type Report = (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+
+export type ProjectBindingResult =
+    | {readonly kind: "bound"; readonly path: string}
+    | {readonly kind: "unregistered"}
+    | {readonly kind: "unavailable"; readonly detail: string};
 
 export interface ExternalChatsOptions {
     /** 对话目录的父目录。 */
     readonly root: string;
     readonly clock: RuntimeClock;
     readonly env: NodeJS.ProcessEnv;
-    /** 设置里写的可执行文件，没写为空串。 */
+    /** 设置里写的 Codex 可执行文件，没写为空串。 */
     readonly executable: () => string;
-    /** 设置里新对话默认用的模型与思考等级。 */
+    /** 设置里 Codex 新对话默认用的模型与思考等级。 */
     readonly defaults: () => RuntimePick;
+    /** 设置里写的 Antigravity（`agy`）可执行文件，没写为空串。 */
+    readonly antigravityExecutable?: () => string;
+    /** 设置里 Antigravity 新对话默认用的模型与思考等级。 */
+    readonly antigravityDefaults?: () => RuntimePick;
     /** NeuroBook 的 MCP 入口此刻的地址；服务端还没在听时为 null。 */
     readonly endpoint: () => string | null;
     readonly toolTimeoutSeconds: number;
     /** 已登记作品的 id → 短名。 */
     readonly projectNames: () => Promise<ReadonlyMap<string, string>>;
-    /** 已登记作品的目录；作品已移出书架、登记表读不了时为 null。 */
-    readonly projectPath: (project: string) => Promise<string | null>;
+    /** 已登记作品的目录（旧测试入口）；给出 `resolveProject` 时优先走 `resolveProject`。 */
+    readonly projectPath?: (project: string) => Promise<string | null>;
+    /** 区分作品正常在架、已移出书架（退回主目录）与目录损坏或 `.nbook/` 身份冲突（拒绝在本轮乱跑）。 */
+    readonly resolveProject?: (project: string) => Promise<ProjectBindingResult>;
     /** 撤下这场对话在等的审批。 */
     readonly cancelApprovals: (chat: string) => void;
     readonly waiting: (chat: string) => boolean;
     readonly report: Report;
 }
 
-interface Connection {
-    readonly process: CodexProcess;
-    readonly executable: string;
-    /** 启动时读一次，看全貌时重读。 */
-    catalog: CodexCatalog;
-    /** 线程 id → 对话 id。 */
-    readonly threads: Map<string, string>;
+interface PendingMcpCall {
+    readonly item: string;
+    readonly toolName: string;
+    readonly args: unknown;
 }
 
-/** 一轮。`id` 是 Codex 的轮 id，交话的应答或 `turn/started` 先到的那个给出。 */
 interface Turn {
-    id: string | null;
     stopping: boolean;
     cancelTimer: () => void;
-    /** 已经由自己的 MCP 写下结果的条目：Codex 随后报的同一个结果不再写。 */
+    /** 接纳这一轮时同步拍下的对话选择与设置默认，避免启动期间并发 `configure` 或改设置篡改本轮或被本轮反写覆盖。 */
+    readonly frozenChatPick: RuntimePick;
+    readonly frozenDefaults: RuntimePick;
+    readonly hadExplicitModel: boolean;
+    readonly hadExplicitEffort: boolean;
+    /** 已经由自己的 MCP 写下结果的条目：引擎随后报的同一个结果不再写。 */
     readonly answered: Set<string>;
+    /** 引擎侧已发出 `tool-started`、尚未配对到 MCP 请求的在途 NeuroBook 工具调用。 */
+    readonly pendingMcpCalls: PendingMcpCall[];
+    /** 收口写入 `turn-finished` 前必须先落定的工具图片异步快照任务。 */
+    readonly pendingTasks: Set<Promise<void>>;
 }
 
 interface Live {
     readonly record: ChatRecord;
     turn: Turn | null;
+    /** 上一轮因停止超时在本地强制收口：下一轮必须轮换凭据并隔离重开远端会话。 */
+    forceReopenNext: boolean;
+    /** 条目 id → 发起它的那一轮引用，防止已停止旧轮在后台跑完的 MCP 工具结果串写进新一轮。 */
+    readonly itemTurns: Map<string, Turn>;
     /** 正在写收口（可能要先问一次限额何时恢复）：这时还不收新的话，免得新一轮的状态被这次收口盖掉。 */
     closing: boolean;
     /** 攒着还没写的增量；同一刻只有一段在说。 */
@@ -90,48 +132,103 @@ interface Live {
     cancelFlush: () => void;
 }
 
-type Prepared = {readonly ok: true; readonly connection: Connection} | {readonly ok: false; readonly failure: ChatFailure};
+interface CredentialEntry {
+    readonly chatId: string;
+    readonly runtime: ExternalRuntime;
+    readonly client: string;
+}
+
 type Refusal<Code extends string> = {readonly ok: false; readonly code: Code};
 type Done<Code extends string> = {readonly ok: true} | Refusal<Code>;
 
 const NOT_FOUND = {ok: false, code: "not-found"} as const;
+const WRITE_FAILED = {ok: false, code: "write-failed"} as const;
 const DONE = {ok: true} as const;
-
-/** `missing`：要登录而没登录。用自己的模型服务、不需要登录的配置没有账号，也不算没登录。 */
-async function readAccount(codex: CodexProcess): Promise<{readonly account: CodexOverview["account"]; readonly missing: boolean}> {
-    const response = await codex.rpc.request("account/read", {refreshToken: false}, REQUEST_MS);
-    const account = accountOf(response);
-    return {account, missing: account === null && response["requiresOpenaiAuth"] === true};
-}
 
 export class ExternalChats {
     readonly #live = new Map<string, Live>();
-    readonly #credentials = new Map<string, string>();
+    readonly #credentials = new Map<string, CredentialEntry>();
     readonly #changed = new Set<() => void>();
     readonly #log = new Map<string, Set<(item: ChatRecordItem) => void>>();
-    #connecting: Promise<Prepared> | null = null;
-    #connection: Connection | null = null;
-    /** 最近一次起来的那个程序是什么版本：没登录时进程已经关了，设置页照样写得出。 */
-    #version: {readonly executable: string; readonly version: string | null} | null = null;
-    #cancelIdle: () => void = () => undefined;
+    readonly #drivers: ReadonlyMap<ExternalRuntime, ExternalRuntimeDriver>;
     #stopped: Promise<void> | null = null;
 
-    private constructor(private readonly options: ExternalChatsOptions) {}
+    private constructor(private readonly options: ExternalChatsOptions) {
+        const hasBusyFor = (runtime: ExternalRuntime): boolean => [...this.#live.values()].some((live) => live.record.header.runtime === runtime && busy(live));
+        const codex = new CodexRuntimeDriver({
+            clock: options.clock,
+            env: options.env,
+            idleMs: IDLE_MS,
+            executable: options.executable,
+            hasBusyChats: () => hasBusyFor("codex"),
+            onProcessLost: (activeChatIds) => this.#onDriverLost("codex", activeChatIds),
+            report: options.report,
+        });
+        const antigravity = new AntigravityAcpDriver({
+            clock: options.clock,
+            env: options.env,
+            idleMs: IDLE_MS,
+            executable: options.antigravityExecutable ?? (() => ""),
+            hasBusyChats: () => hasBusyFor("antigravity"),
+            onProcessLost: (activeChatIds) => this.#onDriverLost("antigravity", activeChatIds),
+            onSessionsEvicted: (evictedChatIds) => {
+                for (const chatId of evictedChatIds) this.#revokeChat(chatId);
+            },
+            report: options.report,
+        });
+        this.#drivers = new Map<ExternalRuntime, ExternalRuntimeDriver>([
+            ["codex", codex],
+            ["antigravity", antigravity],
+        ]);
+    }
 
-    /** 读出全部对话；上次运行在一轮中间没了的，补记中断。 */
+    /** 读出全部对话；按 `events.jsonl` 实际末尾幂等修复崩溃残留的运行态，不重复补记中断。 */
     static async open(options: ExternalChatsOptions): Promise<ExternalChats> {
+        await sweepExternalChatStaging(options.root, options.clock.now());
         const chats = new ExternalChats(options);
         for (const record of await loadChats(options.root, options.report)) {
             const live = chats.#add(record);
             if (!record.header.running) continue;
-            await record.events();
-            await chats.#finish(live, "interrupted");
+            const events = await record.events();
+            if (record.eventsUnreadable) continue;
+            const last = events.at(-1);
+            if (!record.wasTruncated && last?.event.type === "turn-finished") {
+                await record.saveHeader({running: false, outcome: last.event.outcome, finished: last.seq});
+            } else {
+                await chats.#finish(live, "interrupted");
+            }
         }
         return chats;
     }
 
     get stopping(): boolean {
         return this.#stopped !== null;
+    }
+
+    hasChat(chat: string): boolean {
+        return this.#live.has(chat);
+    }
+
+    canUploadToChat(chat: string): "ok" | "not-found" | "archived" {
+        const live = this.#live.get(chat);
+        if (live === undefined) return "not-found";
+        return live.record.header.archived ? "archived" : "ok";
+    }
+
+    #driver(runtime: ExternalRuntime = "codex"): ExternalRuntimeDriver {
+        return this.#drivers.get(runtime) ?? this.#drivers.get("codex")!;
+    }
+
+    #defaults(runtime: ExternalRuntime): RuntimePick {
+        if (runtime === "antigravity") return this.options.antigravityDefaults?.() ?? NO_PICK;
+        return this.options.defaults();
+    }
+
+    async #resolveProjectBinding(project: string | null): Promise<ProjectBindingResult> {
+        if (project === null) return {kind: "unregistered"};
+        if (this.options.resolveProject !== undefined) return this.options.resolveProject(project);
+        const path = this.options.projectPath === undefined ? null : await this.options.projectPath(project);
+        return path === null ? {kind: "unregistered"} : {kind: "bound", path};
     }
 
     // ─── 列表与管理 ─────────────────────────────────────────────────────
@@ -154,16 +251,24 @@ export class ExternalChats {
         }));
     }
 
-    /** `project` 是已登记作品的 id。 */
-    async create(project: string | null, pick: RuntimePick = NO_PICK): Promise<string> {
-        const record = createChat(this.options.root, {project, pick, now: this.options.clock.now()}, this.options.report);
+    /** `project` 是已登记作品的 id；落盘失败抛 `ChatWriteError`，不在内存里留幽灵会话。 */
+    async create(project: string | null, pick: RuntimePick = NO_PICK, runtime: ExternalRuntime = "codex"): Promise<string> {
+        const record = await createChat(this.options.root, {project, runtime, pick, now: this.options.clock.now()}, this.options.report);
         this.#add(record);
-        await record.flush();
         this.#notify();
         return record.header.id;
     }
 
-    async rename(chat: string, title: string): Promise<Done<"not-found" | "invalid-title">> {
+    async createChecked(project: string | null, pick: RuntimePick = NO_PICK, runtime: ExternalRuntime = "codex"): Promise<{readonly ok: true; readonly chat: string} | Refusal<"write-failed">> {
+        try {
+            return {ok: true, chat: await this.create(project, pick, runtime)};
+        } catch (error) {
+            if (error instanceof ChatWriteError) return WRITE_FAILED;
+            throw error;
+        }
+    }
+
+    async rename(chat: string, title: string): Promise<Done<"not-found" | "invalid-title" | "write-failed">> {
         const live = this.#live.get(chat);
         if (live === undefined) return NOT_FOUND;
         const trimmed = title.trim();
@@ -171,13 +276,13 @@ export class ExternalChats {
         return this.#update(live, {title: trimmed});
     }
 
-    /** 在跑的那一轮不受影响：模型与思考等级随下一句话交给 Codex。 */
-    async configure(chat: string, pick: RuntimePick): Promise<Done<"not-found">> {
+    /** 在跑的那一轮不受影响：模型与思考等级随下一句话交给外部引擎。 */
+    async configure(chat: string, pick: RuntimePick): Promise<Done<"not-found" | "write-failed">> {
         const live = this.#live.get(chat);
         return live === undefined ? NOT_FOUND : this.#update(live, pickPatch(pick));
     }
 
-    async archive(chat: string, archived: boolean): Promise<Done<"not-found" | "running">> {
+    async archive(chat: string, archived: boolean): Promise<Done<"not-found" | "running" | "write-failed">> {
         const live = this.#live.get(chat);
         if (live === undefined) return NOT_FOUND;
         if (busy(live)) return {ok: false, code: "running"};
@@ -189,14 +294,17 @@ export class ExternalChats {
         if (live === undefined) return NOT_FOUND;
         if (busy(live)) return {ok: false, code: "running"};
         this.#live.delete(chat);
-        this.#revoke(chat);
-        this.#forgetThread(chat);
-        await live.record.remove();
+        this.#revokeChat(chat);
+        this.#driver(live.record.header.runtime).forgetChat(chat);
+        await Promise.all([
+            live.record.remove(),
+            clearChatDraftStaging(this.options.root, chat),
+        ]);
         this.#notify();
         return DONE;
     }
 
-    async seen(chat: string, seq: number): Promise<Done<"not-found">> {
+    async seen(chat: string, seq: number): Promise<Done<"not-found" | "write-failed">> {
         const live = this.#live.get(chat);
         if (live === undefined) return NOT_FOUND;
         const {header} = live.record;
@@ -211,7 +319,8 @@ export class ExternalChats {
         const events = await live.record.events();
         const items: ChatRecordItem[] = [];
         let bytes = 0;
-        for (const item of events.slice(after)) {
+        for (let index = Math.max(0, after); index < events.length; index += 1) {
+            const item = events[index]!;
             bytes += Buffer.byteLength(JSON.stringify(item));
             if (items.length > 0 && bytes > CHAT_PAGE_BYTES) return {ok: true, items, done: false};
             items.push(item);
@@ -240,66 +349,72 @@ export class ExternalChats {
 
     // ─── 一轮 ───────────────────────────────────────────────────────────
 
-    async prepare(): Promise<{readonly ok: true; readonly catalog: CodexCatalog} | {readonly ok: false; readonly failure: ChatFailure}> {
-        const prepared = await this.#ready();
-        return prepared.ok ? {ok: true, catalog: prepared.connection.catalog} : prepared;
+    prepare(runtime: ExternalRuntime = "codex"): Promise<{readonly ok: true; readonly catalog: CodexCatalog} | {readonly ok: false; readonly failure: ChatFailure}> {
+        return this.#driver(runtime).prepare();
     }
 
-    /** 程序、账号、模型清单与额度，都现问 Codex。额度走它自己的 `account/rateLimits/read`，NeuroBook 不碰登录凭据。 */
-    async overview(reconnect: boolean): Promise<CodexOverview> {
-        if (reconnect) this.#closeWhenIdle();
-        const prepared = await this.#ready();
-        const executable = prepared.ok ? prepared.connection.executable : (await locateCodex(this.options.executable(), this.options.env)).executable;
-        const at = this.options.clock.now();
-        const unusable = (failure: ChatFailure): CodexOverview => ({
-            executable, version: this.#version?.executable === executable ? this.#version.version : null,
-            failure, account: null, catalog: {models: [], configured: NO_PICK}, usage: {state: "none"}, at,
-        });
-        if (!prepared.ok) return unusable(prepared.failure);
-        const {connection} = prepared;
-        try {
-            const {account} = await readAccount(connection.process);
-            const [catalog, usage] = await Promise.all([readCatalog(connection.process, account !== null), readUsage(connection.process, account)]);
-            // 清单这次没取到时留着上次的，免得选好的模型一下子没了。
-            if (catalog.models.length > 0 || account === null) connection.catalog = catalog;
-            return {executable, version: connection.process.version, failure: null, account, catalog: connection.catalog, usage, at};
-        } catch (error) {
-            return unusable({code: "start-failed", detail: error instanceof Error ? error.message : String(error)});
-        }
+    /** 程序、账号、模型清单与额度，按所选引擎现查，不碰登录凭据文件。 */
+    overview(reconnect: boolean, runtime: ExternalRuntime = "codex"): Promise<CodexOverview> {
+        return this.#driver(runtime).overview(reconnect);
     }
 
-    /** 现在能不能用。开着的进程也要核对：启动之后用户可能退出了登录，或在设置里换了程序的位置。 */
-    async #ready(): Promise<Prepared> {
-        const running = this.#connection;
-        if (running !== null) {
-            const [login, {executable}] = await Promise.all([readAccount(running.process).catch(() => null), locateCodex(this.options.executable(), this.options.env)]);
-            const missing = login?.missing === true;
-            // 退出了登录的也关：登录回来之后要新起的进程才认。
-            if (this.#connection === running && (missing || executable !== running.executable)) this.#closeWhenIdle();
-            if (missing) return {ok: false, failure: {code: "not-logged-in"}};
-        }
-        const prepared = await this.#connect();
-        if (prepared.ok) this.#scheduleIdle();
-        return prepared;
-    }
-
-    async send(chat: string, text: string): Promise<Done<"not-found" | "running" | "archived" | "agent-stopping">> {
+    async send(
+        chat: string,
+        text: string,
+        attachments?: readonly ChatImageAttachment[],
+    ): Promise<Done<"not-found" | "running" | "archived" | "agent-stopping" | "invalid-attachment" | "write-failed">> {
         const live = this.#live.get(chat);
         if (live === undefined) return NOT_FOUND;
-        await live.record.events();
+        const existingEvents = await live.record.events();
+        if (live.record.eventsUnreadable) return WRITE_FAILED;
         if (this.stopping) return {ok: false, code: "agent-stopping"};
         const {header} = live.record;
         if (!this.#live.has(chat)) return NOT_FOUND;
         if (header.archived) return {ok: false, code: "archived"};
         if (busy(live)) return {ok: false, code: "running"};
-        const turn: Turn = {id: null, stopping: false, cancelTimer: () => undefined, answered: new Set()};
+
+        const media = await prepareUserTurnMedia(this.options.root, chat, text, attachments);
+        if (!media.ok) return media;
+        if (this.stopping) return {ok: false, code: "agent-stopping"};
+        if (!this.#live.has(chat)) return NOT_FOUND;
+        if (live.record.header.archived) return {ok: false, code: "archived"};
+        if (busy(live)) return {ok: false, code: "running"};
+
+        const currentHeader = live.record.header;
+        const turn: Turn = {
+            stopping: false,
+            cancelTimer: () => undefined,
+            frozenChatPick: pickOf(currentHeader),
+            frozenDefaults: this.#defaults(currentHeader.runtime),
+            hadExplicitModel: currentHeader.model !== undefined,
+            hadExplicitEffort: currentHeader.effort !== undefined,
+            answered: new Set(),
+            pendingMcpCalls: [],
+            pendingTasks: new Set(),
+        };
         live.turn = turn;
-        this.#cancelIdle();
-        live.record.update({running: true, updatedAt: this.options.clock.now(), ...(header.title === "" ? {title: titleOf(text)} : {})});
-        await this.#append(live, {type: "user", text});
-        await live.record.flush();
+        this.#driver(currentHeader.runtime).cancelIdle();
+
+        const userEvent: ChatEvent = {
+            type: "user",
+            text: media.value.storedText,
+            ...(media.value.storedAttachments.length === 0 ? {} : {attachments: media.value.storedAttachments}),
+        };
+        const patch: Partial<ChatHeader> = {
+            running: true,
+            updatedAt: this.options.clock.now(),
+            ...(currentHeader.title === "" ? {title: titleOf(media.value.titleText)} : {}),
+        };
+        const committed = await live.record.commitUserEvent(existingEvents, this.options.clock.now(), userEvent, patch);
+        if (committed === null) {
+            live.turn = null;
+            this.#driver(currentHeader.runtime).scheduleIdle();
+            return WRITE_FAILED;
+        }
+        for (const listener of [...(this.#log.get(currentHeader.id) ?? [])]) listener(committed);
+        await media.value.cleanupStaging();
         this.#notify();
-        void this.#start(live, turn, text);
+        void this.#start(live, turn, media.value.storedText, media.value.parts);
         return DONE;
     }
 
@@ -311,236 +426,159 @@ export class ExternalChats {
         turn.stopping = true;
         this.options.cancelApprovals(chat);
         turn.cancelTimer = this.options.clock.schedule(() => {
-            if (live.turn === turn) void this.#finish(live, "stopped");
+            if (live.turn !== turn) return;
+            live.forceReopenNext = true;
+            this.#revokeChat(chat);
+            this.#driver(live.record.header.runtime).abandonTurn(chat, live.record.header.thread);
+            void this.#finish(live, "stopped");
         }, STOP_WAIT_MS);
-        // 轮 id 还没到：`#start` 交完话会看到 `stopping`，由它来中断。
-        if (turn.id !== null) this.#interrupt(live, turn.id);
+        this.#driver(live.record.header.runtime).interruptTurn(chat, live.record.header.thread);
         return DONE;
     }
 
-    #interrupt(live: Live, turnId: string): void {
-        // 中断不成（多半是刚好说完）不用管：收口由 `turn/completed` 或上面的计时给出。
-        void this.#connection?.process.rpc.request("turn/interrupt", {threadId: live.record.header.thread, turnId}, REQUEST_MS).catch(() => undefined);
-    }
-
-    async #start(live: Live, turn: Turn, text: string): Promise<void> {
+    async #start(live: Live, turn: Turn, text: string, parts: readonly TurnInputPart[]): Promise<void> {
         const gone = (): boolean => live.turn !== turn;
-        const prepared = await this.#connect();
-        if (gone()) return;
-        if (!prepared.ok) return this.#finish(live, "failed", prepared.failure);
-        const {connection} = prepared;
-        let step: "thread" | "turn" = "thread";
-        try {
-            const thread = await this.#thread(live, connection);
-            if (gone()) return;
-            if (typeof thread !== "string") return await this.#finish(live, "failed", thread);
-            if (turn.stopping) return await this.#finish(live, "stopped");
-            const {model, effort} = this.#runtime(live, connection);
-            // 第一次用上的就定下来：之后改默认值只影响新对话。清单为空时没有核对过，不定。
-            if (connection.catalog.models.length > 0) live.record.update(pickPatch({model: live.record.header.model ?? model, effort: live.record.header.effort ?? effort}));
-            await this.#append(live, {type: "turn-started", model});
-            step = "turn";
-            // 模型与等级每一轮都写：Codex 把它们当作“这一轮与之后”的值，不写就是沿用上一轮的。
-            const started = await connection.process.rpc.request("turn/start", {threadId: thread, input: [{type: "text", text, text_elements: []}], ...(model === null ? {} : {model}), ...(effort === null ? {} : {effort})}, REQUEST_MS);
-            if (gone()) return;
-            const id = asObject(started["turn"])["id"];
-            if (typeof id === "string") turn.id = id;
-            if (turn.stopping && turn.id !== null) this.#interrupt(live, turn.id);
-        } catch (error) {
-            if (gone()) return;
-            await this.#finish(live, turn.stopping ? "stopped" : "failed", turn.stopping ? undefined : requestFailure(error, step));
-        }
-    }
-
-    /** 这场对话的下一轮用什么。 */
-    #runtime(live: Live, connection: Connection): RuntimePick {
-        return resolveRuntime(connection.catalog, [pickOf(live.record.header), this.options.defaults()]);
-    }
-
-    /** 这场对话的线程：已经开着就用它，否则开或续一个并关掉它的记忆。 */
-    async #thread(live: Live, connection: Connection): Promise<string | ChatFailure> {
         const {header} = live.record;
-        if (header.thread !== null && connection.threads.get(header.thread) === header.id) return header.thread;
-        const endpoint = this.options.endpoint();
-        if (endpoint === null) return {code: "tools-unavailable"};
-        const {rpc} = connection.process;
-        this.#revoke(header.id);
-        const credential = randomBytes(32).toString("base64url");
-        this.#credentials.set(credential, header.id);
-        // 在作品目录里干活，没有作品的在用户主目录（external-sessions.md 输出 4）。每次开或续都重算：作品可能搬过地方。
-        const cwd = (header.project === null ? null : await this.options.projectPath(header.project)) ?? homedir();
-        const params = threadParams({cwd, model: this.#runtime(live, connection).model, endpoint, credential, toolTimeoutSeconds: this.options.toolTimeoutSeconds});
-        const start = (): Promise<JsonObject> => rpc.request("thread/start", params, THREAD_MS);
-        const opened = header.thread === null ? await start() : await rpc.request("thread/resume", {...params, threadId: header.thread, excludeTurns: true}, THREAD_MS).catch(async (error: unknown) => {
-            // Codex 一句话都没说过的线程可能还没存盘：续不上也没丢什么，开一个新的。
-            const talked = (await live.record.events()).some(({event}) => event.type === "text" || event.type === "assistant");
-            if (talked || requestFailure(error, "thread").code !== "thread-gone") throw error;
-            return start();
-        });
-        const thread = asObject(opened["thread"])["id"];
-        if (typeof thread !== "string") return {code: "failed", detail: "Codex did not return a thread id"};
-        try {
-            await rpc.request("thread/memoryMode/set", {threadId: thread, mode: "disabled"}, REQUEST_MS);
-        } catch (error) {
-            return {code: "memory-not-isolated", detail: error instanceof Error ? error.message : String(error)};
+        const driver = this.#driver(header.runtime);
+
+        const binding = await this.#resolveProjectBinding(header.project);
+        if (gone()) return;
+        if (binding.kind === "unavailable") {
+            await this.#finish(live, "failed", {code: "project-unavailable", detail: binding.detail});
+            return;
         }
-        connection.threads.set(thread, header.id);
-        if (header.thread !== thread) live.record.update({thread});
-        return thread;
+        const cwd = binding.kind === "bound" ? binding.path : homedir();
+        const cwdKind = binding.kind === "bound" ? "project" : "home";
+
+        const hasDeliveredTurn = (await live.record.events()).some(({event}) => DELIVERED_TURN_EVENTS.has(event.type));
+        if (gone()) return;
+
+        const forceReopen = live.forceReopenNext;
+        const opened = await driver.openSession({
+            chatId: header.id,
+            existingSessionId: header.thread,
+            hasDeliveredTurn,
+            cwd,
+            cwdKind,
+            forceReopen,
+            chatPick: turn.frozenChatPick,
+            defaults: turn.frozenDefaults,
+            toolTimeoutSeconds: this.options.toolTimeoutSeconds,
+            acquireMcpAccess: () => {
+                const currentEndpoint = this.options.endpoint();
+                if (currentEndpoint === null) return null;
+                this.#revokeChat(header.id);
+                const credential = randomBytes(32).toString("base64url");
+                this.#credentials.set(credential, {chatId: header.id, runtime: header.runtime, client: driver.clientName});
+                return {endpoint: currentEndpoint, credential};
+            },
+        });
+        if (gone()) return;
+        if (!opened.ok) {
+            await this.#finish(live, "failed", opened.failure);
+            return;
+        }
+        live.forceReopenNext = false;
+        if (live.record.header.thread !== opened.sessionId) live.record.update({thread: opened.sessionId});
+        if (turn.stopping) {
+            await this.#finish(live, "stopped");
+            return;
+        }
+        const {model, effort} = opened.pick;
+        // 第一次用上的就定下来：若启动期间用户调过 `configure` 明确换了值，绝不反写覆盖用户的最新选择。
+        if (opened.catalog.models.length > 0) {
+            const nextModel = turn.hadExplicitModel || live.record.header.model !== undefined ? live.record.header.model ?? null : model;
+            const nextEffort = turn.hadExplicitEffort || live.record.header.effort !== undefined ? live.record.header.effort ?? null : effort;
+            live.record.update(pickPatch({model: nextModel, effort: nextEffort}));
+        }
+        await this.#append(live, {type: "turn-started", model});
+        if (gone()) return;
+
+        const sink: TurnSink = {
+            active: () => live.turn === turn,
+            stopping: () => turn.stopping,
+            answered: turn.answered,
+            registerMcpToolCall: (item, toolName, args) => {
+                if (live.turn !== turn) return;
+                live.itemTurns.set(item, turn);
+                turn.pendingMcpCalls.push({item, toolName, args});
+            },
+            onModelRerouted: (reroutedModel) => {
+                if (live.turn === turn) void this.#append(live, {type: "turn-started", model: reroutedModel});
+            },
+            onToolFinishedWithImages: (event, images) => {
+                if (live.turn !== turn) return;
+                const task = (async () => {
+                    const savedImages = await snapshotToolImages(this.options.root, live.record.header.id, images);
+                    if (live.turn !== turn && !live.closing) return;
+                    await this.#append(live, savedImages.length === 0 ? event : {...event, images: savedImages});
+                })();
+                turn.pendingTasks.add(task);
+                void task.finally(() => turn.pendingTasks.delete(task));
+            },
+            onDelta: (type, item, delta) => {
+                if (live.turn === turn) this.#delta(live, type, item, delta);
+            },
+            onEvent: (event) => {
+                if (live.turn === turn) void this.#append(live, event);
+            },
+            onFinished: (outcome, failure) => {
+                if (live.turn === turn) void this.#finish(live, outcome, failure);
+            },
+        };
+        await driver.startTurn({chatId: live.record.header.id, sessionId: opened.sessionId, text, parts, pick: opened.pick, sink});
     }
 
     /** 这一轮的唯一出口。 */
     async #finish(live: Live, outcome: TurnOutcome, failure?: ChatFailure): Promise<void> {
         const {turn} = live;
+        const driver = this.#driver(live.record.header.runtime);
         live.turn = null;
         live.closing = true;
         turn?.cancelTimer();
-        if (turn !== null) this.options.cancelApprovals(live.record.header.id);
-        const resetsAt = failure?.code === "usage-limit" ? await this.#limitResetsAt() : null;
+        if (turn !== null) {
+            if (turn.pendingTasks.size > 0) await Promise.allSettled([...turn.pendingTasks]);
+            this.options.cancelApprovals(live.record.header.id);
+            for (const [itemId, owner] of [...live.itemTurns]) {
+                if (owner === turn) live.itemTurns.delete(itemId);
+            }
+        }
+        const resetsAt = failure?.code === "usage-limit" ? await driver.limitResetsAt() : null;
         const {seq} = await this.#append(live, {type: "turn-finished", outcome, ...(failure === undefined ? {} : {failure: {...failure, ...(resetsAt === null ? {} : {resetsAt})}})});
         live.record.update({running: false, outcome, finished: seq, updatedAt: this.options.clock.now()});
         live.closing = false;
         await live.record.flush();
         this.#notify();
-        this.#scheduleIdle();
-        // 运行着的进程未必会重新读登录状态：关掉它，用户在终端里登录之后再发就是新的。
-        if (failure?.code === "not-logged-in") this.#closeWhenIdle();
+        driver.scheduleIdle();
+        if (failure?.code === "not-logged-in") driver.closeWhenIdle();
     }
 
-    async #limitResetsAt(): Promise<number | null> {
-        const response = await this.#connection?.process.rpc.request("account/rateLimits/read", {}, REQUEST_MS).catch(() => undefined);
-        return response === undefined ? null : limitResetsAt(response);
-    }
-
-    // ─── Codex 进程 ─────────────────────────────────────────────────────
-
-    #connect(): Promise<Prepared> {
-        if (this.#connection !== null) return Promise.resolve({ok: true, connection: this.#connection});
-        return (this.#connecting ??= this.#open().finally(() => {
-            this.#connecting = null;
-        }));
-    }
-
-    async #open(): Promise<Prepared> {
-        const failed = (failure: ChatFailure): Prepared => ({ok: false, failure});
-        const located = await locateCodex(this.options.executable(), this.options.env);
-        if (located.executable === null) return failed({code: located.failure});
-        const {executable} = located;
-        const threads = new Map<string, string>();
-        let codex: CodexProcess;
-        try {
-            codex = await startCodex(executable, {cwd: homedir(), env: this.options.env, clock: this.options.clock, onNotification: (method, params) => this.#notified(threads, method, params), onRequest: answer});
-        } catch (error) {
-            const detail = error instanceof Error ? error.message : String(error);
-            this.options.report("codex-start-failed", "the Codex process did not start", {message: detail});
-            return failed({code: "start-failed", detail});
+    /** 某个引擎进程没了（崩溃，或空闲、停止时关掉）：只作废该引擎的凭据，只把已在该进程上跑着的对话按中断收口。 */
+    #onDriverLost(runtime: ExternalRuntime, activeChatIds: ReadonlySet<string>): void {
+        for (const [token, entry] of [...this.#credentials]) {
+            if (entry.runtime === runtime) this.#credentials.delete(token);
         }
-        this.#version = {executable, version: codex.version};
-        let connection: Connection;
-        try {
-            const {account, missing} = await readAccount(codex);
-            if (missing) {
-                await codex.terminate();
-                return failed({code: "not-logged-in"});
-            }
-            connection = {process: codex, executable, catalog: await readCatalog(codex, account !== null), threads};
-        } catch (error) {
-            await codex.terminate();
-            return failed({code: "start-failed", detail: error instanceof Error ? error.message : String(error)});
-        }
-        // 等握手的这会儿应用开始停止了：`stop` 看不到还没登记的进程，由这里收掉。
-        if (this.stopping) {
-            await codex.terminate();
-            return failed({code: "start-failed"});
-        }
-        this.#connection = connection;
-        // 登记之后才挂：握手刚完就没了的进程也走这里，不会留下一个死连接。
-        void codex.ended.then(() => this.#lost(connection));
-        return {ok: true, connection};
-    }
-
-    /** 进程没了（崩溃，或空闲、停止时自己关的）：在跑的都按中断收口，线程与凭据作废。 */
-    #lost(connection: Connection): void {
-        if (this.#connection !== connection) return;
-        this.#connection = null;
-        this.#cancelIdle();
-        this.#credentials.clear();
-        for (const live of this.#live.values()) {
-            const {turn} = live;
-            // 还在等 `#connect` 的那一轮会自己重连，只收已经交给这个进程的。
-            if (turn !== null && live.record.header.thread !== null && connection.threads.has(live.record.header.thread)) void this.#finish(live, turn.stopping ? "stopped" : "interrupted");
+        for (const chatId of activeChatIds) {
+            const live = this.#live.get(chatId);
+            const {turn} = live ?? {turn: null};
+            if (live !== undefined && turn !== null) void this.#finish(live, turn.stopping ? "stopped" : "interrupted");
         }
     }
 
-    #scheduleIdle(): void {
-        this.#cancelIdle();
-        this.#cancelIdle = this.options.clock.schedule(() => this.#closeWhenIdle(), IDLE_MS);
-    }
-
-    #closeWhenIdle(): void {
-        const connection = this.#connection;
-        if (connection === null || [...this.#live.values()].some(busy)) return;
-        this.#lost(connection);
-        void connection.process.terminate();
-    }
-
-    /** 应用停止：在跑的记成中断，等 Codex 的整棵进程树结束。 */
+    /** 应用停止：在跑的记成中断，等所有已启动外部引擎的整棵进程树结束。 */
     stopAll(): Promise<void> {
         return (this.#stopped ??= (async () => {
-            const connection = this.#connection;
-            const connecting = this.#connecting;
-            this.#connection = null;
-            this.#cancelIdle();
+            for (const driver of this.#drivers.values()) driver.cancelIdle();
             await Promise.all([...this.#live.values()].filter((live) => live.turn !== null).map((live) => this.#finish(live, "interrupted")));
-            this.#cancelIdle();
-            await connection?.process.terminate();
-            await connecting;
+            for (const driver of this.#drivers.values()) driver.cancelIdle();
+            await Promise.all([...this.#drivers.values()].map((driver) => driver.stop()));
             await Promise.all([...this.#live.values()].map((live) => live.record.flush()));
         })());
     }
 
-    // ─── Codex 的通知 ───────────────────────────────────────────────────
+    // ─── 流式增量缓冲 ───────────────────────────────────────────────────
 
-    #notified(threads: ReadonlyMap<string, string>, method: string, params: JsonObject): void {
-        const chat = typeof params["threadId"] === "string" ? threads.get(params["threadId"]) : undefined;
-        const live = chat === undefined ? undefined : this.#live.get(chat);
-        const turn = live?.turn ?? null;
-        if (live === undefined || turn === null) return;
-        // 上一轮等不到收口、已按停止记下之后，它剩下的条目带着旧的轮 id。
-        const turnId = params["turnId"] ?? asObject(params["turn"])["id"];
-        if (typeof turnId === "string") {
-            if (turn.id === null) turn.id = turnId;
-            else if (turn.id !== turnId) return;
-        }
-        switch (method) {
-            case "item/agentMessage/delta": return this.#delta(live, "text", params);
-            case "item/reasoning/summaryTextDelta":
-            case "item/reasoning/textDelta": return this.#delta(live, "thinking", params);
-            case "item/started": {
-                const event = itemStarted(asObject(params["item"]));
-                if (event !== null) void this.#append(live, event);
-                return;
-            }
-            case "item/completed": {
-                const item = asObject(params["item"]);
-                if (item["server"] === MCP_SERVER && turn.answered.has(String(item["id"]))) return;
-                const event = itemCompleted(item);
-                if (event !== null) void this.#append(live, event);
-                return;
-            }
-            case "turn/completed": {
-                const {status, error} = asObject(params["turn"]);
-                const outcome = turn.stopping || status === "interrupted" ? "stopped" : status === "failed" ? "failed" : "completed";
-                void this.#finish(live, outcome, outcome === "failed" ? turnFailure(asObject(error)) : undefined);
-                return;
-            }
-            default: return;
-        }
-    }
-
-    #delta(live: Live, type: "text" | "thinking", params: JsonObject): void {
-        const {itemId, delta} = params;
-        if (typeof itemId !== "string" || typeof delta !== "string") return;
+    #delta(live: Live, type: "text" | "thinking", itemId: string, delta: string): void {
         if (live.pending !== null && (live.pending.type !== type || live.pending.item !== itemId)) this.#flushDelta(live);
         if (live.pending === null) {
             live.pending = {type, item: itemId, delta};
@@ -559,34 +597,52 @@ export class ExternalChats {
     // ─── 经 MCP 进来的调用 ──────────────────────────────────────────────
 
     /** 凭据属于哪场对话；认不出、已作废为 null。 */
-    credential(token: string): {readonly id: string; readonly project: string | null} | null {
-        const id = this.#credentials.get(token);
-        const live = id === undefined ? undefined : this.#live.get(id);
-        return live === undefined ? null : {id: live.record.header.id, project: live.record.header.project};
+    credential(token: string): {readonly id: string; readonly project: string | null; readonly client: string} | null {
+        const entry = this.#credentials.get(token);
+        const live = entry === undefined ? undefined : this.#live.get(entry.chatId);
+        return entry === undefined || live === undefined ? null : {id: live.record.header.id, project: live.record.header.project, client: entry.client};
     }
 
-    called(chat: string, item: string | null, tool: string, args: unknown): void {
+    /** 记录一次 MCP 工具调用并返回关联后的条目 id（请求未带 `_meta.callId` 时按同轮同名且参数匹配配对在途 NeuroBook 条目）。 */
+    called(chat: string, item: string | null, tool: string, args: unknown): string | null {
         const live = this.#live.get(chat);
-        if (item !== null && live !== undefined && live.turn !== null) void this.#append(live, {type: "tool-called", item, tool, args: bounded(args) ?? {}});
+        const turn = live?.turn ?? null;
+        if (live === undefined || turn === null) return null;
+        const resolved = item ?? claimPendingMcpCall(turn.pendingMcpCalls, tool, args) ?? `mcp_${crypto.randomUUID()}`;
+        live.itemTurns.set(resolved, turn);
+        void this.#append(live, {type: "tool-called", item: resolved, tool, args: bounded(args) ?? {}});
+        return resolved;
     }
 
-    answered(chat: string, item: string | null, result: ExternalCallResult): void {
+    async answered(chat: string, item: string | null, result: ExternalCallResult): Promise<void> {
         const live = this.#live.get(chat);
-        if (item === null || live === undefined || live.turn === null) return;
-        live.turn.answered.add(item);
+        const turn = live?.turn ?? null;
+        if (item === null || live === undefined || turn === null || live.itemTurns.get(item) !== turn) return;
+        turn.answered.add(item);
+        const savedImages = result.images !== undefined && result.images.length > 0
+            ? await snapshotToolImages(this.options.root, chat, result.images)
+            : [];
+        if (live.turn !== turn) return;
         const text = headOf(result.text, TOOL_TEXT_BYTES);
         const details = result.details === undefined ? undefined : bounded(result.details);
-        void this.#append(live, {
-            type: "tool-result", item, ok: result.status === "ok", text,
+        await this.#append(live, {
+            type: "tool-result",
+            item,
+            ok: result.status === "ok",
+            text,
             ...(result.code === undefined ? {} : {code: result.code}),
             ...(details === undefined ? {} : {details}),
             ...(text === result.text && result.truncated !== true ? {} : {truncated: true}),
+            ...(savedImages.length === 0 ? {} : {images: savedImages}),
         });
     }
 
     approvalEnded(chat: string, item: string | null, tool: string, outcome: ApprovalOutcome, note?: string): void {
         const live = this.#live.get(chat);
-        if (live !== undefined) void this.#append(live, {type: "approval", item, tool, outcome, ...(note === undefined ? {} : {note})});
+        const turn = live?.turn ?? null;
+        if (live === undefined || turn === null) return;
+        if (item !== null && live.itemTurns.get(item) !== turn) return;
+        void this.#append(live, {type: "approval", item, tool, outcome, ...(note === undefined ? {} : {note})});
     }
 
     /** 在等的审批多了或少了：列表上的“等你”跟着变。 */
@@ -597,14 +653,22 @@ export class ExternalChats {
     // ─── 内部 ───────────────────────────────────────────────────────────
 
     #add(record: ChatRecord): Live {
-        const live: Live = {record, turn: null, closing: false, pending: null, cancelFlush: () => undefined};
+        const live: Live = {
+            record,
+            turn: null,
+            forceReopenNext: false,
+            itemTurns: new Map(),
+            closing: false,
+            pending: null,
+            cancelFlush: () => undefined,
+        };
         this.#live.set(record.header.id, live);
         return live;
     }
 
-    async #update(live: Live, patch: Parameters<ChatRecord["update"]>[0]): Promise<{readonly ok: true}> {
-        live.record.update(patch);
-        await live.record.flush();
+    async #update(live: Live, patch: Parameters<ChatRecord["update"]>[0]): Promise<Done<"write-failed">> {
+        const ok = await live.record.saveHeader(patch);
+        if (!ok) return WRITE_FAILED;
         this.#notify();
         return DONE;
     }
@@ -622,12 +686,10 @@ export class ExternalChats {
         return item;
     }
 
-    #revoke(chat: string): void {
-        for (const [token, id] of [...this.#credentials]) if (id === chat) this.#credentials.delete(token);
-    }
-
-    #forgetThread(chat: string): void {
-        for (const [thread, id] of [...(this.#connection?.threads ?? [])]) if (id === chat) this.#connection!.threads.delete(thread);
+    #revokeChat(chat: string): void {
+        for (const [token, entry] of [...this.#credentials]) {
+            if (entry.chatId === chat) this.#credentials.delete(token);
+        }
     }
 
     #notify(): void {
@@ -645,22 +707,55 @@ function titleOf(text: string): string {
 
 const pickOf = ({model, effort}: ChatHeader): RuntimePick => ({model: model ?? null, effort: effort ?? null});
 
-/** 模型清单与用户 Codex 配置里写的那一份。不是 OpenAI 账号（自己配的服务商）时没有清单可核对。 */
-async function readCatalog(codex: CodexProcess, account: boolean): Promise<CodexCatalog> {
-    const configured = configuredPick(await codex.rpc.request("config/read", {includeLayers: false}, REQUEST_MS).catch((): JsonObject => ({})));
-    const models: CodexCatalog["models"] = [];
-    let cursor: string | null = null;
-    for (let page = 0; account && page < MODEL_PAGES; page += 1) {
-        const listed: JsonObject = await codex.rpc.request("model/list", cursor === null ? {} : {cursor}, REQUEST_MS).catch((): JsonObject => ({}));
-        if (Array.isArray(listed["data"])) models.push(...listed["data"].map(catalogModel).filter((model) => model !== null));
-        cursor = typeof listed["nextCursor"] === "string" ? listed["nextCursor"] : null;
-        if (cursor === null) break;
-    }
-    return {models, configured};
+function canonicalJson(value: unknown): string {
+    if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "undefined";
+    if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+    const entries = Object.entries(value as Record<string, unknown>)
+        .filter(([, entryValue]) => entryValue !== undefined)
+        .sort(([left], [right]) => left.localeCompare(right));
+    return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalJson(entryValue)}`).join(",")}}`;
 }
 
-/** 只有 ChatGPT 账号有套餐额度；取不到不影响别的，照实说没取到。 */
-async function readUsage(codex: CodexProcess, account: CodexOverview["account"]): Promise<CodexUsage> {
-    if (account?.kind !== "chatgpt") return {state: "none"};
-    return codex.rpc.request("account/rateLimits/read", {}, REQUEST_MS).then(usageOf, (error: unknown) => ({state: "failed", detail: headOf(error instanceof Error ? error.message : String(error), 2048)}));
+function isEmptyArgsObject(value: unknown): boolean {
+    return typeof value === "object" && value !== null && !Array.isArray(value) && Object.keys(value).length === 0;
+}
+
+function matchesToolName(fullToolId: string, candidateName: string): boolean {
+    const slash = fullToolId.lastIndexOf("/");
+    const rawTool = (slash >= 0 ? fullToolId.slice(slash + 1) : fullToolId).replaceAll(".", "_");
+    const subSlash = candidateName.lastIndexOf("/");
+    const normalizedName = (subSlash >= 0 ? candidateName.slice(subSlash + 1) : candidateName).replaceAll(".", "_");
+    return rawTool === normalizedName
+        || rawTool.endsWith(`_${normalizedName}`)
+        || (normalizedName === "edit" && (rawTool === "edit-replace" || rawTool.endsWith("_edit-replace")));
+}
+
+/**
+ * 按工具名与参数认领一条在途的 NeuroBook MCP 调用条目：
+ * - 绝不跨不同工具名配对（避免把 `read` 的回图挂到未带 `_meta.callId` 的另一个工具卡上）；
+ * - 同一工具仅有单条在途时直接配对；多条同名调用并发时按归一化参数精确匹配，无法唯一确定时退回独立卡片。
+ */
+export function claimPendingMcpCall(queue: PendingMcpCall[], fullToolId: string, mcpArgs: unknown): string | null {
+    if (queue.length === 0) return null;
+    const matchingIndices: number[] = [];
+    for (let index = 0; index < queue.length; index += 1) {
+        if (matchesToolName(fullToolId, queue[index]!.toolName)) matchingIndices.push(index);
+    }
+    if (matchingIndices.length === 0) return null;
+    if (matchingIndices.length === 1) {
+        const [claimed] = queue.splice(matchingIndices[0]!, 1);
+        return claimed?.item ?? null;
+    }
+    const targetJson = canonicalJson(mcpArgs);
+    const exactIndex = matchingIndices.find((index) => canonicalJson(queue[index]!.args) === targetJson);
+    if (exactIndex !== undefined) {
+        const [claimed] = queue.splice(exactIndex, 1);
+        return claimed?.item ?? null;
+    }
+    const emptyArgsIndices = matchingIndices.filter((index) => isEmptyArgsObject(queue[index]!.args));
+    if (emptyArgsIndices.length === 1) {
+        const [claimed] = queue.splice(emptyArgsIndices[0]!, 1);
+        return claimed?.item ?? null;
+    }
+    return null;
 }

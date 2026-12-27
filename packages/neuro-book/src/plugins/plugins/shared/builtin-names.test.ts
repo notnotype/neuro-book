@@ -38,6 +38,7 @@ const LEGACY: Readonly<Record<string, {readonly name: Record<string, string>; re
     "nbook.plot": {name: {"zh-CN": "剧情", "en-US": "Story"}, description: {"zh-CN": "知识点与知情、伏笔、角色的目标：在世界引擎之上算出谁知道什么、伏笔走到了哪一步。", "en-US": "Knowledge, foreshadowing and character goals on top of the world engine: who knows what, and how far each setup has come."}},
     "nbook.plugins": {name: {"zh-CN": "插件管理", "en-US": "Plugin Manager"}, description: {"zh-CN": "安装、启用、禁用与卸载插件。", "en-US": "Installs, enables, disables and uninstalls plugins."}},
     "nbook.projects": {name: {"zh-CN": "作品", "en-US": "Books"}, description: {"zh-CN": "书架、作品的新建与打开。", "en-US": "The bookshelf; creating and opening books."}},
+    "nbook.radar": {name: {"zh-CN": "扫榜情报", "en-US": "Rank Radar"}, description: {"zh-CN": "跨作品的网文排行榜与潜力新书采集、反爬字体解码、确定性统计与语料导出，支持插件扩展新平台。", "en-US": "Cross-book web-fiction chart and newcomer library collection, anti-scraping font decoding, deterministic analytics, and corpus export, extensible with new platform sources."}},
     "nbook.search": {name: {"zh-CN": "全书查找", "en-US": "Book Search"}, description: {"zh-CN": "按阅读序在整本书的正文卷章、设定条目与剧情伏笔里查找，并在正文里安全批量替换、一键撤回。", "en-US": "Searches chapters in reading order, canon entries and plot beats across the book, with safe batch replace and one-step undo in chapters."}},
     "nbook.settings": {name: {"zh-CN": "设置", "en-US": "Settings"}, description: {"zh-CN": "设置窗口与设置项的读写。", "en-US": "The settings window and setting values."}},
     "nbook.state": {name: {"zh-CN": "公开状态", "en-US": "Public State"}, description: {"zh-CN": "插件之间共享的界面状态。", "en-US": "UI state shared between plugins."}},
@@ -50,6 +51,8 @@ const LEGACY: Readonly<Record<string, {readonly name: Record<string, string>; re
     "nbook.theme-study": {name: {"zh-CN": "书房主题", "en-US": "Study Theme"}, description: {"zh-CN": "白天窗边、夜里台灯的一套外观。", "en-US": "A look for writing: a window by day, a desk lamp by night."}},
     "nbook.web": {name: {"zh-CN": "网页工具", "en-US": "Web Tools"}, description: {"zh-CN": "给写作助手的网页搜索与读取，经 DeepSeek 或 Tavily 的搜索接口。", "en-US": "Web search and page reading for the writing assistant, through the DeepSeek or Tavily search API."}},
     "nbook.workbench": {name: {"zh-CN": "工作台", "en-US": "Workbench"}, description: {"zh-CN": "工作台的外壳：侧栏、面板、标题栏与状态栏。", "en-US": "The workbench shell: sidebars, panel, title bar and status bar."}},
+    "nbook.workflow": {name: {"zh-CN": "工作流", "en-US": "Workflow"}, description: {"zh-CN": "持久执行插件登记的分步与流式流程：预算记账、停下与接着做、按候选版本早停选稿。", "en-US": "Durably runs multi-step and streaming workflows registered by plugins, with budget tracking, pause/resume and candidate snapshot selection."}},
+    "nbook.writing": {name: {"zh-CN": "章节写作管线", "en-US": "Writing Pipeline"}, description: {"zh-CN": "整章与大节的敏捷起草与可选有界审修：默认极速直出，按需开启承重墙与去 AI 味双尺局部精修，显式采纳后落盘。", "en-US": "Agile chapter drafting and optional bounded review: fast single-pass streaming by default, dual-ruler span refinement on demand, and explicit adoption."}},
     "runtime.diagnostics": {name: {"zh-CN": "诊断", "en-US": "Diagnostics"}, description: {"zh-CN": "运行日志与诊断记录。", "en-US": "Runtime logs and diagnostic records."}},
 };
 

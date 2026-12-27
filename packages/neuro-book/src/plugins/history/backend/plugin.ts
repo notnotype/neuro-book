@@ -44,6 +44,7 @@ export const historyProjectPlugin: PluginDefinition = {
                     services: [provideService(historyInspectionKey, {available: () => false, recordedPathsInGroup: async () => new Set()})],
                     remote: [provideRemote(historyProjectContract, () => ({
                         methods: {
+                            status: (_input, call) => call.ok({available: false, reason: opened.reason}),
                             changes: (_input, call) => call.ok({available: false, groups: []}),
                             latest: (_input, call) => call.ok({available: false, groups: []}),
                             versions: (_input, call) => call.ok({available: false, versions: []}),
@@ -73,6 +74,7 @@ export const historyProjectPlugin: PluginDefinition = {
                 })],
                 remote: [provideRemote(historyProjectContract, () => ({
                     methods: {
+                        status: (_input, call) => call.ok({available: true}),
                         changes: async ({selector}, call) => call.ok(await reverter.changes(selector)),
                         latest: async ({path}, call) => call.ok(await reverter.latest(path)),
                         versions: async ({path}, call) => call.ok(await reverter.versions(path, dialects)),

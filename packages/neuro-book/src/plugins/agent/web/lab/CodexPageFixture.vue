@@ -1,7 +1,8 @@
 <script setup lang="ts">
-/** 设置里 Codex 一段的 Lab 夹具：按场景给一份全貌（`codex-samples.ts`），重新检查与刷新过一会儿再交回同一份。 */
+/** 设置里外部引擎管理分区（Codex / Antigravity）的 Lab 夹具：按场景给一份全貌（`codex-samples.ts`），重新检查与刷新过一会儿再交回同一份。 */
 import {onBeforeUnmount} from "vue";
 
+import type {ExternalRuntime} from "nbook/plugins/agent/shared/external-chats";
 import CodexPage from "nbook/plugins/agent/web/components/CodexPage.vue";
 import {createCodexStatus} from "nbook/plugins/agent/web/codex-status";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
@@ -10,11 +11,14 @@ import type {SettingsService} from "nbook/shared/settings";
 import {codexOverviewSample, sampleMoment} from "./codex-samples";
 import type {CodexSample} from "./codex-samples";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     context: SettingsPageContext;
     settings: SettingsService;
     sample: CodexSample | "checking";
-}>();
+    runtime?: ExternalRuntime;
+}>(), {
+    runtime: "codex",
+});
 const emit = defineEmits<{guide: []}>();
 
 const LATENCY_MS = 600;
@@ -29,10 +33,10 @@ const codex = createCodexStatus({
         answers += 1;
         timer = setTimeout(() => resolve({ok: true, value: codexOverviewSample(sample)} as never), answers === 1 ? 0 : LATENCY_MS);
     }),
-}, () => undefined);
+}, () => undefined, props.runtime);
 onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
-    <CodexPage :context="context" :settings="settings" :codex="codex" :format-time="sampleMoment" @guide="emit('guide')" />
+    <CodexPage :context="context" :settings="settings" :codex="codex" :runtime="runtime" :format-time="sampleMoment" @guide="emit('guide')" />
 </template>

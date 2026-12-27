@@ -3,15 +3,88 @@
         "nbook": {
             "mcp-server": {
                 "title": "外部 Agent",
-                "description": "让 Codex、Claude Code 用 NeuroBook 的工具读写作品"
+                "description": "让 Codex、Antigravity、Claude Code 用 NeuroBook 的工具读写作品"
             }
         }
     },
     "keywords": {
         "codex": "Codex",
+        "antigravity": "Antigravity",
         "claudeCode": "Claude Code",
         "connect": "接入外部 Agent",
-        "mcp": "MCP"
+        "mcp": "MCP",
+        "service": "本地服务、后台服务、多实例、端口、PID、停止服务、命令行 CLI"
+    },
+    "localService": {
+        "pageTitle": "本地服务",
+        "pageDescription": "当前连接的本地服务与本机其它运行中的 NeuroBook 实例",
+        "title": "本地服务",
+        "loading": "正在读取本地服务状态…",
+        "loadFailed": "没有读到本地服务状态，点击重试",
+        "staleError": "最近一次刷新失败，当前显示的是上次读取的状态",
+        "retry": "重试",
+        "refresh": "刷新",
+        "forms": {
+            "desktop": "桌面版托管服务",
+            "cli": "命令行启动的服务",
+            "service": "系统后台服务",
+            "development": "开发服务"
+        },
+        "meta": {
+            "pid": "PID {{pid}}",
+            "uptimeJustNow": "已运行不到 1 分钟",
+            "uptimeMinutes": "已运行 {{minutes}} 分钟",
+            "uptimeHours": "已运行 {{hours}} 小时 {{minutes}} 分",
+            "uptimeDays": "已运行 {{days}} 天 {{hours}} 小时",
+            "starting": "正在启动",
+            "stopping": "正在停止",
+            "noHttp": "仅内部连接",
+            "stateRoot": "数据 {{label}}",
+            "portShifted": "默认端口组（4217/4218）被占用，已顺延",
+            "externalNote": "关闭桌面窗口不会自动停止此服务"
+        },
+        "actions": {
+            "adopt": "切换为桌面托管",
+            "restart": "重启服务",
+            "stop": "停止服务",
+            "openPage": "打开页面",
+            "stopOther": "停止"
+        },
+        "restartDisabled": {
+            "notSupervised": "直接启动的进程不支持原地重启，请停止后重新运行",
+            "safeMode": "安全模式下不能原地重启"
+        },
+        "status": {
+            "restarting": "服务正在重启，窗口稍后自动重连…",
+            "stoppingCurrent": "服务正在停止；重新运行 nbook start 或打开桌面版即可恢复连接",
+            "adoptFailed": "没能切换为桌面托管，请稍后重试",
+            "instanceChanged": "目标服务已变更，已刷新最新状态，请确认后再试",
+            "restartFailed": "服务现在无法原地重启",
+            "stopFailed": "没能停止当前服务，请稍后重试",
+            "otherStopUnsupported": "该实例版本较旧，不支持远程停止，请在对应终端按 Ctrl+C 结束",
+            "otherStopTimeout": "该实例正在排空退出，尚未完全释放，请稍后刷新确认",
+            "otherStopFailed": "没能停止该实例，请刷新状态后再试"
+        },
+        "others": {
+            "title": "本机其它运行中的实例"
+        },
+        "confirm": {
+            "stopCurrentBrowserTitle": "停止当前本地服务？",
+            "stopCurrentBrowserBody": "停止后当前浏览器页面会断开连接，直到再次运行 nbook start 或打开桌面版。",
+            "stopCurrentDesktopTitle": "停止当前命令行服务？",
+            "stopCurrentServiceTitle": "停止当前系统后台服务？",
+            "stopCurrentDesktopBody": "停止后当前桌面窗口会断开连接；想继续使用桌面版可取消并点“切换为桌面托管”。",
+            "stopCurrentConfirm": "停止服务",
+            "workRunningIntro": "以下工作正在运行，继续操作会中断它们：",
+            "workFailedNote": "另有部分打开中的作品暂时无法读取运行状态。",
+            "adoptWorkTitle": "切换为桌面托管？",
+            "adoptWorkConfirm": "仍然切换",
+            "restartWorkTitle": "重启当前本地服务？",
+            "restartWorkConfirm": "仍然重启",
+            "stopOtherWorkTitle": "停止端口 {{port}} 上的实例？",
+            "stopOtherWorkTitleNoPort": "停止该运行中的实例？",
+            "stopOtherWorkConfirm": "仍然停止"
+        }
     },
     "page": {
         "title": "怎么接进来",
@@ -23,11 +96,20 @@
         "connection": {
             "title": "怎么连",
             "address": "地址",
-            "command": "nbook 命令"
+            "command": "nbook 命令",
+            "target": "当前地址指向：{{service}}",
+            "portShifted": "默认端口组（4217/4218）被占用，当前已顺延至 {{origin}}；改选“nbook 命令”可自动跟随端口变化",
+            "portShiftedCustomRoot": "默认端口组（4217/4218）被占用，当前已顺延至 {{origin}}；若改用“nbook 命令”，命令会自动带上当前数据目录",
+            "customStateRoot": "当前服务使用独立数据目录，命令已附带 --state-root",
+            "customStateRootFailed": "没能读取当前服务的数据目录，请先使用地址连接"
         },
         "codex": {
             "title": "Codex",
             "where": "加进 ~/.codex/config.toml"
+        },
+        "antigravity": {
+            "title": "Antigravity CLI",
+            "where": "在终端里运行"
         },
         "claudeCode": {
             "title": "Claude Code",

@@ -28,6 +28,7 @@ const methods = {
     available: {input: Type.Object({}), output: Type.Object({problem: Type.Union([Type.String(), Type.Null()])}), effect: "read", errors},
     ask: {
         input: Type.Object({
+            project: Type.String({minLength: 1, maxLength: 200}),
             role: Type.Union([Type.Literal("ledger"), Type.Literal("reader")]),
             system: Type.String(),
             user: Type.String(),

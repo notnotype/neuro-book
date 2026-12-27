@@ -3,7 +3,7 @@
  * Home、End、翻页、左右（展开收起、跳到上级与第一个下级）、Space、Ctrl（Meta）加 A、开菜单的两个键；Enter、Delete、F2、复制
  * 粘贴这些归宿主（返回 null，宿主接着判）。带 Alt 的键一律不是导航键、返回 null，宿主可以拿去用（资源管理器的 Alt 加上下是上移下移）。
  *
- * `selectOnMove`：方向键同时移动焦点与选择（资源管理器），还是只移焦点、Enter 才打开（设定树）。移到一个能聚焦、不能选中的行
+ * `selectOnMove`：方向键同时移动焦点与选择（资源管理器），还是只移焦点、Enter 才打开（设定树、章节目录）。移到一个能聚焦、不能选中的行
  * （“再显示”）时只移焦点。Ctrl（Meta）加方向键总是只移焦点，再用 Space 切换选择；Shift 是范围。
  */
 
@@ -31,8 +31,12 @@ export interface NavOptions<R extends TreeRow = TreeRow> {
     readonly selectOnMove: boolean;
     /** 能多选：Shift 范围、Space 切换、Ctrl（Meta）加 A。缺省 true。 */
     readonly multiple?: boolean;
-    /** Ctrl（Meta）加 A 选入哪些行；缺省全部能选中的行。 */
+    /** Shift 连选与 Space 切选允许纳入哪些行（如跨卷连选只选章、跳过卷头）；缺省全部 `isSelectable` 行。 */
+    readonly rangeRows?: (row: R) => boolean;
+    /** Ctrl（Meta）加 A 选入哪些行；缺省同 `rangeRows`（再缺省为全部能选中的行）。 */
     readonly selectAllRows?: (row: R) => boolean;
+    /** 不带 Ctrl/Meta 的 Space 是否直接切换选中；缺省 true。设为 false 时无修饰 Space 交回宿主，Ctrl/Meta+Space 切换选中。 */
+    readonly plainSpaceToggles?: boolean;
 }
 
 const NONE: NavEffect = {kind: "none"};
@@ -49,7 +53,9 @@ export function navigate<R extends TreeRow>(rows: ReadonlyArray<R>, selection: S
         if (ids.length === 0) return NONE;
         const row = order[Math.max(0, Math.min(ids.length - 1, index))]!;
         const id = row.id;
-        if (key.shift && multiple && isSelectable(row)) return {kind: "select", selection: range(selection, rows, id, key.toggle)};
+        if (key.shift && multiple && (isSelectable(row) || options.rangeRows !== undefined)) {
+            return {kind: "select", selection: range(selection, rows, id, key.toggle, options.rangeRows)};
+        }
         if (key.toggle || !options.selectOnMove || !isSelectable(row)) return {kind: "select", selection: {...selection, focus: id}};
         return {kind: "select", selection: {selected: [id], focus: id, anchor: id}};
     };
@@ -80,14 +86,18 @@ export function navigate<R extends TreeRow>(rows: ReadonlyArray<R>, selection: S
         }
         case " ":
             if (key.shift || focused === null || !multiple || !isSelectable(focused)) return key.shift ? NONE : null;
-            return {kind: "select", selection: toggleFocused(selection)};
+            if (options.plainSpaceToggles === false && !key.toggle) return null;
+            if (options.rangeRows !== undefined && !options.rangeRows(focused)) return null;
+            return {kind: "select", selection: toggleFocused(selection, rows, options.rangeRows)};
         case "F10":
             return key.shift && focused !== null ? {kind: "menu", id: focused.id} : null;
         case "ContextMenu":
             return focused === null ? NONE : {kind: "menu", id: focused.id};
         case "a":
         case "A":
-            return key.toggle && !key.shift && multiple ? {kind: "select", selection: selectAll(selection, rows, options.selectAllRows)} : null;
+            return key.toggle && !key.shift && multiple
+                ? {kind: "select", selection: selectAll(selection, rows, options.selectAllRows ?? options.rangeRows)}
+                : null;
         default:
             return null;
     }

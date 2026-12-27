@@ -93,12 +93,17 @@ function progressOf(path: readonly LogEvent[], runId: string): {startedAt?: numb
     return {startedAt: path[start]!.at, tools, ...(step === undefined ? {} : {step})};
 }
 
-/** 审批请求里的长字符串（`write` 的整份正文）截到这么多字：停靠区的预览另经 `approvalPreview` 取，这里只要看得出是什么。 */
+/** 审批请求里的长字符串（`write` 的整份正文）与长数组截到这么多：停靠区的预览另经 `approvalPreview` 取，这里只要看得出是什么并明确提示截断。 */
 const REQUEST_STRING_CHARS = 2_000;
+const REQUEST_ARRAY_ITEMS = 100;
 
 export function trimRequest(value: JsonValue): JsonValue {
     if (typeof value === "string") return [...value].length <= REQUEST_STRING_CHARS ? value : `${[...value].slice(0, REQUEST_STRING_CHARS).join("")}…（已截断，共 ${String([...value].length)} 字）`;
-    if (Array.isArray(value)) return value.map(trimRequest);
+    if (Array.isArray(value)) {
+        return value.length <= REQUEST_ARRAY_ITEMS
+            ? value.map(trimRequest)
+            : [...value.slice(0, REQUEST_ARRAY_ITEMS).map(trimRequest), `…（已截断，共 ${String(value.length)} 项）`];
+    }
     if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, trimRequest(item)]));
     return value;
 }

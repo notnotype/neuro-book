@@ -229,6 +229,10 @@ export function remoteBeatsPlacement(store: PlacementStore, binder?: BinderManag
                 const mgr = requireBinder();
                 return mgr === null ? missingBinder() : fromBinder(await mgr.moveChapter(input));
             },
+            moveChapters: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.moveChapters(input));
+            },
             deleteChapter: async (input) => {
                 const mgr = requireBinder();
                 return mgr === null ? missingBinder() : fromBinder(await mgr.deleteChapter(input.chapterId));

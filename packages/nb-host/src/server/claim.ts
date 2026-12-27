@@ -11,8 +11,8 @@
  *
  * 套接字上的协议是一行一个 JSON：客户端发 `{"type":"hello"}`，实例回一行 `InstanceInfo` 后关闭连接。认领一成功
  * 就应答（`starting`），已认领、还没监听 HTTP 的窗口里第二次启动也能找到这个实例。认领者可以另登记别的请求类型
- * （`ClaimOptions.requests`，例如桌面壳的开窗转交）：处理器同步交回应答，副作用在同一个同步段里做完，不存在“应答超时
- * 之后处理器才做完”的情形。连上之后 3 秒内收不完一行请求就断开（绝对截止，收到数据不重置）。
+ * （`ClaimOptions.requests`，例如桌面壳的开窗转交、服务端的重启与停止）：处理器同步或异步交回应答，抛错或拒绝时记诊断、不回应答
+ * 直接断开。连上之后 3 秒内收不完一行请求就断开（绝对截止，收到数据不重置）。
  *
  * 哪个应用、哪一种认领由认领档案（`defineClaimProfile`）给出：套接字名前缀（Windows 命名管道）、套接字文件名（Unix，
  * 缺省 `server`，即 `server.sock` 与 `server.claim.lock`）、版本、应答里应用自己的字段、一条消息的字节上限。同一个状态根上
@@ -27,7 +27,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 
 import {Type} from "typebox";
-import type {Static, TObject, TProperties} from "typebox";
+import type {Static, TObject, TOptional, TProperties, TSchema} from "typebox";
 import {Value} from "typebox/value";
 
 import {holdLock} from "@notnotype/nb-file-lock";
@@ -50,8 +50,17 @@ const BASE_FIELDS = {
 type BaseInfo = Static<TObject<typeof BASE_FIELDS>>;
 export type InstanceStatus = BaseInfo["status"];
 
-/** `hello` 的应答：基础字段加应用的字段，应用的字段还没就绪为 null。读者按档案完整校验：对端可能是旧版本、损坏的进程或同一用户的别的程序。 */
-export type InstanceInfo<E extends TProperties> = BaseInfo & {readonly [K in keyof E]: Static<E[K]> | null};
+type RequiredFieldKeys<E extends TProperties> = {[K in keyof E]-?: E[K] extends TOptional<TSchema> ? never : K}[keyof E];
+type OptionalFieldKeys<E extends TProperties> = {[K in keyof E]-?: E[K] extends TOptional<TSchema> ? K : never}[keyof E];
+
+type NullableFields<E extends TProperties> = {
+    readonly [K in RequiredFieldKeys<E>]: Static<E[K]> | null;
+} & {
+    readonly [K in OptionalFieldKeys<E>]?: Static<E[K]> | null;
+};
+
+/** `hello` 的应答：基础字段加应用的字段，应用的字段还没就绪为 null；可选应用字段在旧版实例的应答中可缺省。读者按档案完整校验：对端可能是旧版本、损坏的进程或同一用户的别的程序。 */
+export type InstanceInfo<E extends TProperties> = BaseInfo & NullableFields<E>;
 
 /** 认领档案：哪个应用在认领。经 `defineClaimProfile` 建出，不直接写字面量。 */
 export interface ClaimProfile<E extends TProperties> {
@@ -78,7 +87,14 @@ export function defineClaimProfile<E extends TProperties>(profile: {readonly soc
     if (!/^[a-z][a-z0-9-]*$/u.test(socketName)) throw new Error(`claim profile socketName must be a lowercase file name: ${socketName}`);
     const messageLimit = profile.messageLimit ?? MESSAGE_LIMIT;
     if (!Number.isInteger(messageLimit) || messageLimit < 1024) throw new Error(`claim profile messageLimit must be an integer of at least 1024 bytes: ${String(messageLimit)}`);
-    const nullable = Object.fromEntries(Object.entries(profile.fields).map(([key, schema]) => [key, Type.Union([schema, Type.Null()])]));
+    const nullable = Object.fromEntries(
+        Object.entries(profile.fields).map(([key, schema]) => {
+            const optional = Type.IsOptional(schema);
+            const inner = optional ? Type.Required(Type.Object({value: schema})).properties.value : schema;
+            const union = Type.Union([inner, Type.Null()]);
+            return [key, optional ? Type.Optional(union) : union];
+        }),
+    );
     return {socketPrefix: profile.socketPrefix, socketName, messageLimit, version: profile.version, fields: profile.fields, answer: Type.Object({...BASE_FIELDS, ...nullable}), extra: Type.Object(profile.fields)};
 }
 
@@ -114,10 +130,10 @@ export interface ClaimOptions<E extends TProperties> {
     /** 收尾时的次要错误（锁、连接写入、删除套接字文件）记诊断；事件名由本模块给出。 */
     readonly report: (event: string, error: unknown) => void;
     /**
-     * `hello` 之外的请求：类型 → 处理器。处理器同步交回应答（会被 JSON 编码后写回），要做的副作用在里面同步做完；抛错时
-     * 记诊断、不回应答直接断开（对方看到的是没有应答）。
+     * `hello` 之外的请求：类型 → 处理器。处理器同步或异步交回应答（会被 JSON 编码后写回）；抛错或拒绝时记诊断、
+     * 不回应答直接断开（对方看到的是没有应答）。
      */
-    readonly requests?: Readonly<Record<string, (request: unknown) => unknown>>;
+    readonly requests?: Readonly<Record<string, (request: unknown) => unknown | Promise<unknown>>>;
     /** 不认识的请求类型的应答，缺省 `{error: "unknown-request"}`。 */
     readonly unknownReply?: unknown;
 }
@@ -284,7 +300,7 @@ async function closeAndUnlink(server: Server, address: string, identity: {readon
  * 字节上限的连接直接断开。对方已断开时写入会出错（被暂停后恢复的实例常见），只记诊断，不能拖垮进程。`reply` 抛错时记诊断、
  * 不回应答直接断开；应答编码后超过上限同样断开并记诊断。
  */
-function answer(socket: Socket, reply: (type: string | null, request: unknown) => unknown, limit: number, report: ClaimOptions<TProperties>["report"]): void {
+function answer(socket: Socket, reply: (type: string | null, request: unknown) => unknown | Promise<unknown>, limit: number, report: ClaimOptions<TProperties>["report"]): void {
     socket.on("error", (error) => report("instance.socket.client-error", error));
     const deadline = setTimeout(() => socket.destroy(), HELLO_TIMEOUT_MS);
     socket.once("close", () => clearTimeout(deadline));
@@ -312,20 +328,31 @@ function answer(socket: Socket, reply: (type: string | null, request: unknown) =
             parsed = null;
         }
         const type = typeof parsed === "object" && parsed !== null && "type" in parsed && typeof parsed.type === "string" ? parsed.type : null;
-        let encoded: string;
-        try {
-            encoded = `${JSON.stringify(reply(type, parsed))}\n`;
-        } catch (error) {
-            report("instance.socket.request-failed", error);
-            socket.destroy();
-            return;
-        }
-        if (Buffer.byteLength(encoded) > limit + 1) {
-            report("instance.socket.reply-too-large", new Error(`reply to ${type ?? "an unknown request"} exceeds ${String(limit)} bytes`));
-            socket.destroy();
-            return;
-        }
-        socket.end(encoded);
+        void Promise.resolve()
+            .then(() => reply(type, parsed))
+            .then(
+                (value) => {
+                    if (socket.destroyed) return;
+                    let encoded: string;
+                    try {
+                        encoded = `${JSON.stringify(value)}\n`;
+                    } catch (error) {
+                        report("instance.socket.request-failed", error);
+                        socket.destroy();
+                        return;
+                    }
+                    if (Buffer.byteLength(encoded) > limit + 1) {
+                        report("instance.socket.reply-too-large", new Error(`reply to ${type ?? "an unknown request"} exceeds ${String(limit)} bytes`));
+                        socket.destroy();
+                        return;
+                    }
+                    socket.end(encoded);
+                },
+                (error: unknown) => {
+                    report("instance.socket.request-failed", error);
+                    socket.destroy();
+                },
+            );
     });
 }
 

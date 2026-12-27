@@ -196,7 +196,7 @@ describe("远程", () => {
             if (!listed.ok) throw new Error(listed.code);
             return listed.value.map((entry) => `${entry.id}:${entry.status}`);
         };
-        expect(await ids()).toEqual(["user.style-guide:ready"]);
+        expect(await ids()).toEqual(["user.style-guide:ready", "builtin.radar-market-analyst:ready"]);
 
         await write("lore-check");
         // 目录的重扫按宿主时钟防抖，场地的时钟是手动的：等文件事件到的同时推时钟。
@@ -204,7 +204,7 @@ describe("远程", () => {
             w.settings.clock.advance(1_000);
             return events > 0 || undefined;
         }, {timeoutMs: 10_000});
-        expect(await ids()).toEqual(["user.lore-check:ready", "user.style-guide:ready"]);
+        expect(await ids()).toEqual(["user.lore-check:ready", "user.style-guide:ready", "builtin.radar-market-analyst:ready"]);
     }, 20_000);
 });
 

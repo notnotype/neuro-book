@@ -772,3 +772,33 @@ describe("AgentConversationComposer 追问一件活", () => {
         plain.unmount();
     });
 });
+
+describe("仅图片附件与 sendBlockedReason", () => {
+    const actionsOf = (view: ReturnType<typeof mountComposer>) => (view.findComponent(AgentConversationComposer).emitted("action") ?? []).map((args) => args[0]);
+
+    it("canRegisterImages 开启图片文件框（限制常见图片格式），sendBlockedReason 挡住发送但保留输入与模型切换可用", async () => {
+        const view = mountComposer({
+            injectedEditor: true,
+            ctx: ctx({
+                interaction: {canSend: true, canRegisterImages: true, canRegisterAttachments: false, canChangeRuntime: true},
+                composer: {
+                    draft: {text: "看看这张图 ![image #1](extchat-media://c1/a.png)", version: 1},
+                    models: [{key: "m1", label: "Text Model", supportsImages: false}],
+                    modelKey: "m1",
+                    sendBlockedReason: "当前模型不支持看图",
+                },
+            }),
+        });
+        const fileInput = view.get("input[type='file']");
+        expect(fileInput.attributes("accept")).toBe("image/png,image/jpeg,image/gif,image/webp");
+        expect(view.get("[data-agent-composer]").attributes("data-readonly")).toBeUndefined();
+        expect(view.get("[data-model-picker]").attributes("disabled")).toBeUndefined();
+        const sendBtn = view.get(".acv-composer__primary");
+        expect(sendBtn.attributes("disabled")).toBeDefined();
+        expect(sendBtn.attributes("title")).toBe("当前模型不支持看图");
+        await sendBtn.trigger("click");
+        await view.get("textarea").trigger("keydown", {key: "Enter"});
+        expect(actionsOf(view).filter((item) => (item as {type?: string}).type === "composer.submit")).toEqual([]);
+        view.unmount();
+    });
+});

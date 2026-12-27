@@ -668,13 +668,13 @@ export const chapterDigestsKey: ServiceKey<ChapterDigests> = defineServiceKey<Ch
 
 export {BINDER_DIR, BINDER_NAME_MAX_BYTES, binderNameBytes, binderPathVisible, chapterFileName, chapterFilePrefix, chapterOfFile, chapterTitleOfFile, freeOrdinalName, sameBinderName} from "./binder-files";
 
-/** 章节目录里一次改动的结果：`chapter`、`volume` 是新建或改动的那一项；被拒时 `reason` 是给作者看的原因。 */
+/** 章节目录里一次改动的结果：`chapter`、`chapters`、`volume` 是新建或改动的那一项（或那一批）；树未变化或空栈撤销时 `noop` 为真；被拒时 `reason` 是给作者看的原因。 */
 export type ChapterEditOutcome =
-    | {readonly ok: true; readonly chapter?: string; readonly volume?: number}
+    | {readonly ok: true; readonly chapter?: string; readonly chapters?: readonly string[]; readonly volume?: number; readonly noop?: boolean}
     | {readonly ok: false; readonly reason: string};
 
-/** 一章放在哪：某一章的前面或后面，或某一卷的末尾。卷用 `volume`，即活页夹里从上到下（含嵌套）数的第几卷，从 0 起。 */
-export type ChapterPlace = {readonly before: string} | {readonly after: string} | {readonly volume: number};
+/** 一章（或一批章）放在哪：某一章的前面或后面、某一卷的末尾，或活页夹根级末尾。卷用 `volume`，即活页夹里从上到下（含嵌套）数的第几卷，从 0 起。 */
+export type ChapterPlace = {readonly before: string} | {readonly after: string} | {readonly volume: number} | {readonly root: true};
 
 /** 一卷紧挨着哪一卷（同一层），序号的数法同 `ChapterPlace`；null 是全书末尾。 */
 export type VolumePlace = {readonly before: number} | {readonly after: number} | null;
@@ -689,6 +689,8 @@ export interface ChapterEditSource {
     createChapter(title: string, place: ChapterPlace | null): Promise<ChapterEditOutcome>;
     renameChapter(chapter: string, title: string): Promise<ChapterEditOutcome>;
     moveChapter(chapter: string, place: ChapterPlace): Promise<ChapterEditOutcome>;
+    /** 单次原子批量挪章：按当前阅读相对序保序插入目标位置，树未变时 `noop: true` 不消耗撤销步数。 */
+    moveChapters(chapters: readonly string[], place: ChapterPlace): Promise<ChapterEditOutcome>;
     /** 有正文、或有写进正文的拍时拒绝。 */
     deleteChapter(chapter: string): Promise<ChapterEditOutcome>;
     createVolume(title: string, place: VolumePlace): Promise<ChapterEditOutcome>;
@@ -696,6 +698,10 @@ export interface ChapterEditSource {
     moveVolume(volume: number, place: VolumePlace): Promise<ChapterEditOutcome>;
     /** 卷里还有章时拒绝。 */
     deleteVolume(volume: number): Promise<ChapterEditOutcome>;
+    /** 撤销最近一步活页夹或剧情编排改动；栈为空时返回 `{ok: true, noop: true}`。 */
+    undo(): Promise<ChapterEditOutcome>;
+    /** 重做最近一步已撤销的改动；栈为空时返回 `{ok: true, noop: true}`。 */
+    redo(): Promise<ChapterEditOutcome>;
 }
 
 /** 章卷改动的登记处：canon 只读活页夹，没有来源时目录是只读的。返回撤掉它的函数。 */

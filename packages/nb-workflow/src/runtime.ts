@@ -152,6 +152,18 @@ export class Runtime {
                 activity,
             ),
             signal: this.signal,
+            emitDelta: (delta) => {
+                if (!delta.text) return;
+                emitWorkflowEvent(this.env, {
+                    type: "activity_delta",
+                    runId: this.run.runId,
+                    key,
+                    path,
+                    seq,
+                    channel: delta.channel ?? "default",
+                    text: delta.text,
+                });
+            },
         });
         this.assertRunning();
         const encodedResult = await this.values.encode(result);

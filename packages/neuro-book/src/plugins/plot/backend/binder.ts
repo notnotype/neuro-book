@@ -679,6 +679,138 @@ export class BinderManager {
         });
     }
 
+    /**
+     * 单次原子批量挪章（docs/specs/plot/beats.md 输出 17）：
+     * - 校验非空、无重复编号、唯一明确落点且锚点不在移动集合内；目标或任一源章缺失时拒绝 `not-found`，不退化追加到根末；
+     * - 在原树上先序摘除所选章以保持当前阅读相对次序（不因倒序点选打乱），一次性插入目标锚点或卷末；
+     * - 比较整树序列化结果（含卷归属而不仅看扁平章序）：树未变化时返回 `noop: true`，零磁盘写入、零世界同步。
+     */
+    async moveChapters(input: {
+        readonly chapterIds: readonly string[];
+        readonly volumeIndex?: number | null;
+        readonly beforeChapterId?: string | null;
+        readonly afterChapterId?: string | null;
+        readonly appendRoot?: boolean;
+    }): Promise<BinderResult<BinderMutationResult>> {
+        if (input.chapterIds.length === 0) {
+            return {ok: false, code: "invalid-input", detail: "至少选择一章"};
+        }
+        const selected = new Set<string>();
+        for (const id of input.chapterIds) {
+            if (id.trim() === "") return {ok: false, code: "invalid-input", detail: "章节编号不能为空"};
+            if (selected.has(id)) return {ok: false, code: "invalid-input", detail: `章节编号 ${id} 重复`};
+            selected.add(id);
+        }
+        const hasBefore = input.beforeChapterId !== undefined && input.beforeChapterId !== null && input.beforeChapterId !== "";
+        const hasAfter = input.afterChapterId !== undefined && input.afterChapterId !== null && input.afterChapterId !== "";
+        const hasVolume = input.volumeIndex !== undefined && input.volumeIndex !== null;
+        const hasRoot = input.appendRoot === true;
+        if (Number(hasBefore) + Number(hasAfter) + Number(hasVolume) + Number(hasRoot) !== 1) {
+            return {ok: false, code: "invalid-input", detail: "落点必须且只能指定一处"};
+        }
+        if (hasBefore && selected.has(input.beforeChapterId!)) {
+            return {ok: false, code: "invalid-input", detail: `落点锚点第 ${input.beforeChapterId!} 章不能在移动集合内`};
+        }
+        if (hasAfter && selected.has(input.afterChapterId!)) {
+            return {ok: false, code: "invalid-input", detail: `落点锚点第 ${input.afterChapterId!} 章不能在移动集合内`};
+        }
+        if (hasVolume && (!Number.isInteger(input.volumeIndex!) || input.volumeIndex! < 0)) {
+            return {ok: false, code: "invalid-input", detail: "卷序号无效"};
+        }
+
+        return this.#withLock(async () => {
+            const raw = await this.#readManifestRaw();
+            if (!raw.ok) return raw;
+            const parsed = parseDoc(raw.value);
+            if (!parsed.ok) return parsed;
+            const doc = parsed.value;
+            const canonicalBeforeXml = serializeDoc(doc);
+
+            const present = new Set(collectChapters(doc.items).map((chapter) => chapter.id));
+            for (const id of selected) {
+                if (!present.has(id)) {
+                    return {ok: false, code: "not-found", detail: `找不到第 ${id} 章`};
+                }
+            }
+
+            let targetGroup: BinderGroupNode | null = null;
+            if (hasVolume) {
+                const groups = collectGroups(doc.items);
+                const group = groups[input.volumeIndex!];
+                if (group === undefined) {
+                    return {ok: false, code: "not-found", detail: `找不到第 ${String(input.volumeIndex! + 1)} 卷`};
+                }
+                targetGroup = group;
+            } else if (hasBefore && !present.has(input.beforeChapterId!)) {
+                return {ok: false, code: "not-found", detail: `找不到第 ${input.beforeChapterId!} 章`};
+            } else if (hasAfter && !present.has(input.afterChapterId!)) {
+                return {ok: false, code: "not-found", detail: `找不到第 ${input.afterChapterId!} 章`};
+            }
+
+            const extracted: BinderChapterNode[] = [];
+            const extractInPreOrder = (list: BinderItem[]): void => {
+                let write = 0;
+                for (let read = 0; read < list.length; read += 1) {
+                    const item = list[read]!;
+                    if (item.kind === "chapter") {
+                        if (selected.has(item.id)) {
+                            extracted.push(item);
+                            continue;
+                        }
+                    } else {
+                        extractInPreOrder(item.children);
+                    }
+                    list[write] = item;
+                    write += 1;
+                }
+                list.length = write;
+            };
+            extractInPreOrder(doc.items);
+
+            if (targetGroup !== null) {
+                targetGroup.children.push(...extracted);
+            } else if (hasBefore) {
+                const target = findChapterLocation(doc.items, input.beforeChapterId!);
+                if (target === null) return {ok: false, code: "not-found", detail: `找不到第 ${input.beforeChapterId!} 章`};
+                target.list.splice(target.index, 0, ...extracted);
+            } else if (hasAfter) {
+                const target = findChapterLocation(doc.items, input.afterChapterId!);
+                if (target === null) return {ok: false, code: "not-found", detail: `找不到第 ${input.afterChapterId!} 章`};
+                target.list.splice(target.index + 1, 0, ...extracted);
+            } else {
+                doc.items.push(...extracted);
+            }
+
+            const orderedIds = extracted.map((node) => node.id);
+            const afterXml = serializeDoc(doc);
+            if (raw.value !== null && afterXml === canonicalBeforeXml) {
+                return {
+                    ok: true,
+                    value: {
+                        ...(orderedIds.length === 1 ? {chapterId: orderedIds[0]!} : {}),
+                        chapterIds: orderedIds,
+                        beforeXml: raw.value,
+                        afterXml: raw.value,
+                        noop: true,
+                    },
+                };
+            }
+
+            const written = await this.#writeManifestRaw(afterXml);
+            if (!written.ok) return written;
+            await this.#syncCanon();
+            return {
+                ok: true,
+                value: {
+                    ...(orderedIds.length === 1 ? {chapterId: orderedIds[0]!} : {}),
+                    chapterIds: orderedIds,
+                    beforeXml: raw.value,
+                    afterXml,
+                },
+            };
+        });
+    }
+
     async deleteChapter(chapterId: string): Promise<BinderResult<BinderMutationResult>> {
         return this.#withLock(async () => {
             const raw = await this.#readManifestRaw();
