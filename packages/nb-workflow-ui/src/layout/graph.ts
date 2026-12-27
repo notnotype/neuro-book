@@ -208,9 +208,12 @@ export function layoutWorkflowGraph(snapshot: WorkflowGraphSnapshot, options: La
         const members = new Set(loop.members);
         for (let index = loop.first; index <= loop.last; index += 1) {
             let floor = well.y + well.height + M.laneGap;
-            for (const slot of columns[index]!) {
-                const box = boxes.get(slot.id)!;
-                if (members.has(slot.id) || !overlaps(box, well)) continue;
+            let moved = false;
+            // 按此刻的上下顺序走：前一个井可能已经把靠前的卡片挪到了后面。
+            const outside = columns[index]!.filter((slot) => !members.has(slot.id)).map((slot) => boxes.get(slot.id)!).sort((a, b) => a.y - b.y);
+            for (const box of outside) {
+                if (!overlaps(box, well) && !(moved && box.y < floor)) continue;
+                moved = true;
                 box.y = floor;
                 floor += box.height + M.laneGap;
             }

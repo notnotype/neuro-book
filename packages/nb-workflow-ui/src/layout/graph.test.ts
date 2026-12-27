@@ -35,6 +35,14 @@ const CASES: Readonly<Record<string, WorkflowGraphSnapshot>> = {
         [edge("a", "l1", "fork"), edge("l1", "l2"), edge("l2", "l1", "loop_back"), edge("a", "side", "fork"), edge("l2", "z", "join"), edge("side", "z", "join"), edge("a", "z")],
         {loopStates: [{stageId: "l", label: "循环", loopKind: "tick", currentRound: 1, maxRounds: 3}]},
     ),
+    ...Object.fromEntries([2, 3].map((count) => {
+        const sides = Array.from({length: count}, (_, index) => `side${String(index)}`);
+        return [`循环外 ${String(count)} 路并行`, snapshot(
+            [node("pre"), node("l1", {stageId: "l", round: 1}), ...sides.map((id) => node(id)), node("post")],
+            [edge("pre", "l1", "fork"), edge("l1", "post", "join"), ...sides.flatMap((id) => [edge("pre", id, "fork"), edge(id, "post", "join")])],
+            {loopStates: [{stageId: "l", label: "循环", loopKind: "tick" as const, currentRound: 1, maxRounds: 3}]},
+        )];
+    })),
     "有环的不合规输入": snapshot([node("a"), node("b"), node("c")], [edge("a", "b"), edge("b", "c"), edge("c", "b")]),
 };
 
@@ -46,6 +54,11 @@ describe("拓扑图布局", () => {
             expect(layoutWorkflowGraph(structuredClone(graph))).toEqual(layout);
         });
     }
+
+    it("循环外的并行都排在井外", () => {
+        const layout = layoutWorkflowGraph(CASES["循环外 3 路并行"]!);
+        for (const id of ["side0", "side1", "side2"]) expect({id, overlap: overlap(find(layout, id), layout.loops[0]!)}).toEqual({id, overlap: false});
+    });
 
     it("空快照给一张空图", () => {
         expect(layoutWorkflowGraph(snapshot([], []))).toEqual({width: 0, height: 0, columnCount: 0, nodes: [], edges: [], loops: []});

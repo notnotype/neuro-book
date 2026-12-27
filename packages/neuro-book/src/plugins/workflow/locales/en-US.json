@@ -45,7 +45,9 @@
         "status": "Check workflow run",
         "starting": "Starting",
         "refused": "Not started",
-        "elsewhere": "In another work"
+        "elsewhere": "In another work",
+        "missing": "Run not found",
+        "offline": "Can't connect right now"
     },
     "errors": {
         "stop": "Couldn't stop this run",

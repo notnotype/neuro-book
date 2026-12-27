@@ -55,7 +55,7 @@ const until = (world: Awaited<ReturnType<typeof workflowWorld>>, name: string, c
     return check();
 });
 
-async function scene(): Promise<{readonly world: Awaited<ReturnType<typeof workflowWorld>>; readonly store: RunsStore; readonly refused: string[]; start(id: string): Promise<string>; readonly stopWindow: () => void}> {
+async function scene(): Promise<{readonly streams: {open: number; opened: number}; readonly world: Awaited<ReturnType<typeof workflowWorld>>; readonly store: RunsStore; readonly refused: string[]; start(id: string): Promise<string>; readonly stopWindow: () => void}> {
     const world = await workflowWorld(await createTestTmpRoot("nbook-workflow", "runs"));
     cleanups.push(() => world.close());
     const {flows} = await world.owner("writer");
@@ -65,9 +65,22 @@ async function scene(): Promise<{readonly world: Awaited<ReturnType<typeof workf
     cleanups.push(() => ending.abort());
     const refused: string[] = [];
     let commands = 0;
-    const store = createRunsStore({remote: page.runs, project: "P", signal: ending.signal, commandId: () => `c${String(commands += 1)}`, refused: (action) => refused.push(action), report: () => undefined});
+    const streams = {open: 0, opened: 0};
+    const {stream} = page.runs.events;
+    const subscribe: typeof stream.subscribe = async (...args) => {
+        const result = await stream.subscribe(...args);
+        if (!result.ok) return result;
+        streams.open += 1;
+        streams.opened += 1;
+        return {...result, value: {...result.value, release: () => {
+            streams.open -= 1;
+            result.value.release();
+        }}};
+    };
+    const remote = {...page.runs, list: page.runs.list, events: {...page.runs.events, stream: {...stream, subscribe}}} as typeof page.runs;
+    const store = createRunsStore({remote, project: "P", signal: ending.signal, commandId: () => `c${String(commands += 1)}`, refused: (action) => refused.push(action), report: () => undefined});
     return {
-        world, store, refused, stopWindow: () => ending.abort(),
+        streams, world, store, refused, stopWindow: () => ending.abort(),
         start: async (id) => {
             const started = await flows.start({flow: flow.id, project: "book", requestId: id, concurrencyKey: id, input: {id}});
             if (!started.ok) throw new Error(started.detail);
@@ -132,6 +145,27 @@ describe("Spec workflow.host 窗口里的运行视图", () => {
         await second.stop();
         await until(world, "图上没有在走的节点", () => second.graph.value !== null && second.graph.value.activeNodeIds.length === 0);
         expect(second.summary.value?.state).toBe("paused");
+    });
+
+    it("停下的运行放开它的推送、图与摘要还在；接着做时重新接上，跟到写完再放开", async () => {
+        const {world, store, streams, start} = await scene();
+        world.model.queue(typingThenHanging("一"));
+        const run = await start("rest");
+        const handle = store.track(run);
+        await until(world, "在跑，接着推送", () => handle.state.value === "ready" && handle.graph.value?.status === "running");
+        expect(streams).toEqual({open: 1, opened: 1});
+        await handle.stop();
+        await until(world, "停下后放开", () => streams.open === 0);
+        expect(handle.summary.value?.state).toBe("paused");
+        expect(handle.graph.value?.nodes.length).toBeGreaterThan(0);
+
+        world.model.queue(streamed(["写完了"]));
+        await handle.resume();
+        await until(world, "写完了", () => handle.summary.value?.state === "completed" && handle.graph.value?.status === "completed");
+        await until(world, "写完后放开", () => streams.open === 0);
+        expect(streams.opened).toBeGreaterThan(1);
+        handle.release();
+        expect(streams.open).toBe(0);
     });
 
     it("不是这部作品的运行写没有；写完的运行接着做不了，告诉用户一次", async () => {

@@ -95,7 +95,15 @@ describe("对话里的卡片", () => {
         expect(opened).toEqual([[WAITING_RUN, null]]);
     });
 
-    it("正在启动、没能启动、在别的作品里：各写一句，都不能打开", () => {
+    it("没连上时写暂时连不上，仍能打开：视图里可以重试", () => {
+        const session = sampleRuns({record: () => undefined});
+        cleanups.push(provideRunCardEnv({project: SAMPLE_PROJECT, track: (run) => ({...session.track(run), state: ref("failed")}), open: () => undefined}));
+        const wrapper = card({result: {details: {run: "offline", flow: "ops.triage", project: SAMPLE_PROJECT}}});
+        expect(wrapper.text()).toContain("暂时连不上");
+        expect(wrapper.find("[data-workflow-open]").exists()).toBe(true);
+    });
+
+    it("正在启动、没能启动、在别的作品里、已经清掉的：各写一句，都不能打开", () => {
         provideEnv();
         const starting = card({status: "running"});
         const refused = card({status: "error", error: "这部作品里已经有一次在跑"});
@@ -103,6 +111,8 @@ describe("对话里的卡片", () => {
         expect(starting.text()).toContain("正在启动");
         expect(refused.text()).toContain("这部作品里已经有一次在跑");
         expect(elsewhere.text()).toContain("在另一部作品里");
-        for (const wrapper of [starting, refused, elsewhere]) expect(wrapper.find("[data-workflow-open]").exists()).toBe(false);
+        const gone = card({result: {details: {run: "swept", flow: "ops.triage", project: SAMPLE_PROJECT}}});
+        expect(gone.text()).toContain("找不到这次运行");
+        for (const wrapper of [starting, refused, elsewhere, gone]) expect(wrapper.find("[data-workflow-open]").exists()).toBe(false);
     });
 });

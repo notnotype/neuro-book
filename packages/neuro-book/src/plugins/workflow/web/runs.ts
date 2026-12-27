@@ -4,6 +4,7 @@
  * - 清单只有一条 `changed` 订阅，入口启动就挂上；推送是整份清单，直接换掉。
  * - 被跟踪的运行各一条 `stream` 订阅，几处同时跟踪同一次运行时共用，最后一处放开才退订。先订阅再读图；流里的图与读到的图按 `updatedAt`
  *   取新的，读得慢也不会把画面退回去。
+ * - 运行停下、图也到了最后一张，就放开它的 `stream`：长对话里每张卡片都跟踪一次运行，不放会一直攒着。清单说它又在走了再接上。
  * - 断线重连后（`onResync`）整份重读：中间漏掉的增量补不回来，正在写的文字清掉，从下一截起算作缺头。
  */
 
@@ -23,6 +24,7 @@ import type {
     WorkflowRunHandle,
     workflowRunsContract,
 } from "../shared/contracts";
+import {isLive} from "./run-state";
 
 /** 正在写的文字最多留这么多字；整章放得下，再长只留末尾。 */
 export const LIVE_TEXT_MAX = 60_000;
@@ -69,6 +71,7 @@ export interface RunsStoreOptions {
 interface Tracker {
     readonly handle: Omit<WorkflowRunHandle, "release">;
     holders: number;
+    takeSummary(summary: FlowRunSummary): void;
     close(): void;
 }
 
@@ -95,7 +98,7 @@ export function createRunsStore(options: RunsStoreOptions): RunsStore {
         loaded.value = true;
         for (const [run, tracker] of trackers) {
             const summary = next.find((item) => item.run === run);
-            if (summary !== undefined) (tracker.handle.summary as ShallowRef<FlowRunSummary | null>).value = summary;
+            if (summary !== undefined) tracker.takeSummary(summary);
         }
     };
 
@@ -131,9 +134,26 @@ export function createRunsStore(options: RunsStoreOptions): RunsStore {
         let closed = false;
         let generation = 0;
         let unsubscribe: (() => void) | null = null;
+        /** 运行已经停下，`stream` 放开了。 */
+        let resting = false;
 
+        /** 停下了、图也写着停下了才放：清单可能比最后一张图先到。 */
+        const rest = (): void => {
+            if (unsubscribe === null || state.value !== "ready" || summary.value === null || isLive(summary.value)) return;
+            if (graph.value === null || graph.value.status === "running" || graph.value.status === "waiting") return;
+            generation += 1;
+            unsubscribe();
+            unsubscribe = null;
+            resting = true;
+        };
+        const takeSummary = (next: FlowRunSummary): void => {
+            summary.value = next;
+            if (resting && !closed && isLive(next)) connect();
+            else rest();
+        };
         const takeGraph = (next: WorkflowGraphSnapshot): void => {
             if (graph.value === null || next.updatedAt >= graph.value.updatedAt) graph.value = next;
+            rest();
         };
         const onFrame = ({frame}: StreamEnvelope): void => {
             if (frame.kind === "graph") takeGraph(frame.graph);
@@ -143,16 +163,18 @@ export function createRunsStore(options: RunsStoreOptions): RunsStore {
         const connect = (): void => {
             if (project === null) return;
             const mine = ++generation;
+            resting = false;
             unsubscribe?.();
             unsubscribe = null;
             const current = (): boolean => !closed && mine === generation;
             const read = async (): Promise<void> => {
                 const [found, drawn] = await Promise.all([remote.get(at), remote.graph(at)]);
                 if (!current()) return;
-                if (found.ok) summary.value = found.value.summary;
+                if (found.ok) takeSummary(found.value.summary);
                 if (drawn.ok) takeGraph(drawn.value);
                 if (found.ok && drawn.ok) {
                     state.value = "ready";
+                    rest();
                     return;
                 }
                 const code = found.ok ? (drawn.ok ? "" : drawn.code) : found.code;
@@ -195,6 +217,7 @@ export function createRunsStore(options: RunsStoreOptions): RunsStore {
 
         return {
             holders: 0,
+            takeSummary,
             close: () => {
                 closed = true;
                 generation += 1;
@@ -243,7 +266,7 @@ export function createRunsStore(options: RunsStoreOptions): RunsStore {
                     stopping.value = true;
                     try {
                         const result = await remote.stop(at);
-                        if (result.ok) summary.value = result.value;
+                        if (result.ok) takeSummary(result.value);
                         else {
                             report(`workflow: stop ${run} failed: ${result.code}`);
                             options.refused("stop", summary.value);
@@ -255,7 +278,7 @@ export function createRunsStore(options: RunsStoreOptions): RunsStore {
                 resume: async () => {
                     const result = await remote.resume(at);
                     if (result.ok) {
-                        summary.value = result.value;
+                        takeSummary(result.value);
                         return;
                     }
                     report(`workflow: resume ${run} failed: ${result.code}`);

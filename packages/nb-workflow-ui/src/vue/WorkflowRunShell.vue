@@ -29,7 +29,7 @@ const props = withDefaults(defineProps<{
     costUsd?: number | null;
     selected?: string | null;
     view?: WorkflowRunView;
-    /** 展开还是只留胶囊；不给时单步的流程收起、其余展开，之后跟着用户点的走。 */
+    /** 展开还是只留胶囊；不给时单步的流程收起、其余展开，指定了节点就展开，之后跟着用户点的走。 */
     expanded?: boolean;
     detail?: WorkflowGraphNodeDetail | null;
     detailState?: WorkflowDetailState;
@@ -69,6 +69,10 @@ const view = computed(() => props.view ?? ownView.value);
 /** 没有循环、分支、批处理与人工门的短流程，一行就说完了；出错的除外，要看得到坏在哪一步。 */
 const singleStep = computed(() => props.tone !== "failed" && props.graph.nodes.length <= 6 && (props.graph.loopStates?.length ?? 0) === 0 && props.graph.nodes.every((node) => node.kind !== "human_gate" && node.kind !== "batch") && props.graph.edges.every((edge) => edge.kind === "normal"));
 const expanded = computed(() => props.expanded ?? ownExpanded.value ?? !singleStep.value);
+// 宿主指定了节点（从卡片或胶囊的进度链点进来）：展开才看得到它。记成展开过，关掉检视器时图不跟着收起。
+watch(() => props.selected ?? null, (id) => {
+    if (id !== null) ownExpanded.value = true;
+}, {immediate: true});
 
 function select(id: string | null): void {
     ownSelected.value = id;

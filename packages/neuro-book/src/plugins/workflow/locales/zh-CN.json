@@ -45,7 +45,9 @@
         "status": "查看工作流运行",
         "starting": "正在启动",
         "refused": "没有启动",
-        "elsewhere": "在另一部作品里"
+        "elsewhere": "在另一部作品里",
+        "missing": "找不到这次运行",
+        "offline": "暂时连不上"
     },
     "errors": {
         "stop": "没能停下这次运行",

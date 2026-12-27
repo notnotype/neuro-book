@@ -52,6 +52,18 @@ describe("WorkflowRunShell", () => {
         expect(wrapper.find('[data-workflow-inspector="write"]').exists()).toBe(true);
     });
 
+    it("宿主带着节点打开单步流程：图与检视器都在；关掉检视器图不收，收起后再指定一个又展开", async () => {
+        const wrapper = await shell({graph: SINGLE, selected: "write"});
+        expect(wrapper.find("[data-workflow-graph]").exists()).toBe(true);
+        expect(wrapper.find('[data-workflow-inspector="write"]').exists()).toBe(true);
+        await wrapper.setProps({selected: null});
+        expect(wrapper.find("[data-workflow-graph]").exists()).toBe(true);
+        await wrapper.get("[data-workflow-toggle]").trigger("click");
+        expect(wrapper.find("[data-workflow-graph]").exists()).toBe(false);
+        await wrapper.setProps({selected: "read"});
+        expect(wrapper.find('[data-workflow-inspector="read"]').exists()).toBe(true);
+    });
+
     it("出错的单步流程缺省展开：坏在哪一步要看得到", async () => {
         expect((await shell({graph: SINGLE, tone: "failed"})).find("[data-workflow-graph]").exists()).toBe(true);
     });
