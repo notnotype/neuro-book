@@ -11,7 +11,7 @@ owners:
 
 ## 目标与非目标
 
-`nb-tree` 的 `VirtualTree` 给宿主（资源管理器、设定树）一棵能放几千行的树：只画看得见的行，焦点留在树上，按键交给宿主，拖动排序与移动的手势、落点反馈与拖影，结构变化的动画。宿主写行长什么样、按键做什么、落点的规则与放下后写什么；同一套手势与反馈不在两处各写一份。
+`nb-tree` 的 `VirtualTree` 给宿主（资源管理器、设定树）一棵能放几千行的树：只画看得见的行，焦点留在树上，按键交给宿主，拖动排序与移动的手势、落点反馈与拖影，结构变化的动画。同包导出的多选状态机与拖影浮层（`useTreeSelection`、`TreeDragGhost`）也可供变高流式树宿主（如章节目录）单独复用。宿主写行长什么样、按键做什么、落点的规则与放下后写什么；同一套选择、手势与反馈不在多处各写一份。
 
 不承诺：
 
@@ -45,6 +45,7 @@ owners:
 11. **放下与取消。** 松手时按同一份规则重判，动作键与最后显示的相同才提交；动作键为 null（没有动作，宿主没给键时总是这样）时不提交。用户自己滚动或行变了而指针没动时撤下落点，原地松手不提交。取消（Escape、指针取消、失去捕获、窗口失焦、页面隐藏、放在没有动作处）时拖影从松手处回到第一个源行再淡出；宿主把拖动状态置空时手势随之收场。拖动结束吞掉末尾的 click。
 12. **动画。** 时长取 `--motion-fast`、`--motion-base` 与 `--motion-move`（位移）；系统减少动态效果时 `--motion-move` 为 0，位移类的都不放，拖影只淡入。滚动时窗口两端进出的行不动画；展开或收起让某一行下面的一段连续子树出现或消失时，子项滑动并淡入淡出，后续行同步让位；子项只画在父行与后续行之间，不盖住邻居。一次变化不止这样一段（例如几处目录同时收起）时直接换，不放进出动画。动画中又开合、滚动或行高变了，这段动画立即结束，退场中的行不能交互。认出宿主预告的结构变化之后的一段时间里，新出现的行从上方滑下并淡入、离开的行反向、其余行让位。预告的移动：新位置的行从原位置滑过来并亮一下，原位置的行直接隐去；换了 id 的移动（资源管理器的搬动、改名）新位置所在的上级收起时，最近的可见上级亮一下，id 不变的移动（设定树）新位置看不见时不亮。预告的新增亮一下，删除放离场动画。预告一秒内认不出的不放。
 13. **离底距离。** 树发出离最后一行底部的像素（内容不够一屏时是 0）：挂上、滚动、行数或视口高度变了各发一次；一批行追加后仍不够一屏时同样再发。树还没量到自己的尺寸时（没进布局、停放着）不发，量到后补发。宿主据此分批加载。
+14. **共享多选与拖影原语。** 变高流式树宿主可不经等高虚拟窗口，单独消费同套选择与拖影原语：范围连选可按宿主谓词跳过不可选的分组头行、只选可见目标行；起拖源推导在按中已选行时按当前可见阅读相对序交出全部选中项（不因点选先后乱序），按中未选行时单拖该行，并支持最外层父子去重或同构校验；正交激活树（当前打开项与多选集解耦）在普通单击时清空多选集并触发激活、修饰键点击只改多选集、`Escape` 清空多选集，且与 [ui.layout-drag](layout-drag.md) 起拖吞末尾 `click` 对齐（在已选行上起拖过门槛不提前清空多选）；共享拖影胶囊、取消回飞与隐藏 `aria-live` 播报使用同一组 `data-tree-drag-ghost`、`data-tree-drag-action`、`data-tree-drag-return`、`data-tree-drop-live` 标记。
 
 ## 状态与转换
 
@@ -77,17 +78,18 @@ Smoke：`files-explorer.e2e.ts`。
 
 ## 实现合同
 
-- **公开入口**：`@notnotype/nb-tree`（行的字段 `TreeRow`；窗口 `renderedRows`、`revealTop`、`clampTop`；选择 `click`、`range`、`contextSelect`、`selectAll`、`toggleFocused`、`prune`；按键 `navigate`；按字母跳转 `findByPrefix`；几何 `rowIndent`、`levelX`、`depthAt`；动画预告 `MotionNote`）与 `@notnotype/nb-tree/vue`（`VirtualTree`，类型 `TreeDropTarget`、`TreeDropFeedback`、`TreeRowBind`、`TreeRowSlot`）。
+- **公开入口**：`@notnotype/nb-tree`（行的字段 `TreeRow`；窗口 `renderedRows`、`revealTop`、`clampTop`；选择 `click`、`range`、`contextSelect`、`selectAll`、`toggleFocused`、`prune`、`resolveDragSources`；按键 `navigate`；按字母跳转 `findByPrefix`；几何 `rowIndent`、`levelX`、`depthAt`；动画预告 `MotionNote`）与 `@notnotype/nb-tree/vue`（`VirtualTree`、`TreeDragGhost`、`useTreeSelection`、`modifiersOf`，类型 `TreeDropTarget`、`TreeDropFeedback`、`TreeRowBind`、`TreeRowSlot`、`TreeDragReturnInput`）。
 - **owner 与依赖方向**：包 `nb-tree`。核心不依赖任何包（只许 `import type` 自 vue）；Vue 层只依赖 vue、nb-ui 的公开入口与 nb-layout 的拖动会话；两层都不引用宿主（资源管理器、canon 插件）。
 - **关键不变量**：
   - 包的依赖边界：[`boundary.test.ts`](../../../packages/nb-tree/src/boundary.test.ts)。
   - 窗口只渲染视口与上下各 10 行，另加要保持挂载的行：[`core.test.ts`](../../../packages/nb-tree/src/core.test.ts)“只渲染视口与上下各 10 行余量，另加要保持挂载的行”。
   - 行刷新后焦点按“能聚焦”留、选择与锚点按“能选中”留：同文件“行刷新了、焦点停在能聚焦不能选中的“再显示”上”。
   - 缩进、参考线、插入线与按横向位置选层用同一套几何：同文件“第 d 层的行内容缩进、展开箭头中线与按横向位置选层是同一套”。
+  - 范围连选过滤谓词跳过分组头行、多源起拖按可见阅读次序保序：同文件“Shift 范围支持过滤谓词”与“起拖源推导”。
 
 ## 证据
 
-- 批准依据：开发者 2026-12-01 选“抽共用树组件”、新包 `nb-tree`（w00039 t50 README 与 [`plan.md`](../../../.agents/works/w00039-novel-writing-plugins/tasks/t50-entry-tree-shared/plan.md)）。
-- 实现入口：[`index.ts`](../../../packages/nb-tree/src/index.ts)、[`VirtualTree.vue`](../../../packages/nb-tree/src/vue/VirtualTree.vue)
-- 合同测试：[`core.test.ts`](../../../packages/nb-tree/src/core.test.ts)、[`VirtualTree.dom.test.ts`](../../../packages/nb-tree/src/vue/VirtualTree.dom.test.ts)；两个宿主上的 [`ExplorerTree.dom.test.ts`](../../../packages/neuro-book/src/plugins/explorer/web/components/ExplorerTree.dom.test.ts)、[`EntryTree.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/components/entries/EntryTree.dom.test.ts)
+- 批准依据：开发者 2026-12-01 选“抽共用树组件”、新包 `nb-tree`（w00039 t50 README 与 [`plan.md`](../../../.agents/works/w00039-novel-writing-plugins/tasks/t50-entry-tree-shared/plan.md)）；GitHub Issue #290 Phase 1（共享多选多拖原语抽离与章节目录接入）。
+- 实现入口：[`index.ts`](../../../packages/nb-tree/src/index.ts)、[`VirtualTree.vue`](../../../packages/nb-tree/src/vue/VirtualTree.vue)、[`useTreeSelection.ts`](../../../packages/nb-tree/src/vue/useTreeSelection.ts)、[`TreeDragGhost.vue`](../../../packages/nb-tree/src/vue/TreeDragGhost.vue)
+- 合同测试：[`core.test.ts`](../../../packages/nb-tree/src/core.test.ts)、[`VirtualTree.dom.test.ts`](../../../packages/nb-tree/src/vue/VirtualTree.dom.test.ts)、[`TreeDragGhost.dom.test.ts`](../../../packages/nb-tree/src/vue/TreeDragGhost.dom.test.ts)；宿主上的 [`ExplorerTree.dom.test.ts`](../../../packages/neuro-book/src/plugins/explorer/web/components/ExplorerTree.dom.test.ts)、[`EntryTree.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/components/entries/EntryTree.dom.test.ts)、[`ChaptersView.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/components/chapters/ChaptersView.dom.test.ts)
 - Smoke：[`files-explorer.e2e.ts`](../../../packages/neuro-book/e2e/files-explorer.e2e.ts)；设定树的拖动是 [`canon-entry-tree-drag.e2e.ts`](../../../packages/neuro-book/e2e/canon-entry-tree-drag.e2e.ts)
