@@ -120,6 +120,11 @@ export interface GridContentInput {
      * （离开的叶留着缩回、或降到零）时，库用它最后一次的渲染留到过渡结束，宿主不用自己留数据。
      */
     readonly leave?: "unmount" | "retain";
+    /**
+     * 没选中而停放时仍让浏览器留着它的排版（不加 `content-visibility: hidden`）。给来回切换频繁、内容大的项（编辑器标签）：
+     * 跳过排版的话，选中的那一下要现排。代价是整页级的样式重算仍算它。缺省 false。
+     */
+    readonly keepLaidOut?: boolean;
 }
 
 /**
@@ -154,6 +159,8 @@ export interface GridContentPlacement {
     readonly rect: GridRect | null;
     /** 所属的叶的矩形（含面板头），找不到叶时为 null。过渡中叶从零长出来、缩到零时内容按它摆（见 `NestedGrid` 的内容层）。 */
     readonly leafRect: GridRect | null;
+    /** 宿主给了 `keepLaidOut`。 */
+    readonly keepLaidOut?: true;
     /** 宿主给了 `leave: "retain"`。 */
     readonly retain?: true;
     /** 宿主已经去掉、库留到过渡结束的内容项（输出 155）：不在宿主的 `contents` 里，插槽停在最后一次渲染。 */
@@ -283,6 +290,7 @@ export function placeContents<R>(items: ReadonlyArray<GridPlacementItem<R>>, con
             insetTop: inset,
             active: content.active,
             ...(content.leave === "retain" ? {retain: true as const} : {}),
+            ...(content.keepLaidOut === true ? {keepLaidOut: true as const} : {}),
             rect: leaf === undefined ? null : {x: leaf.x, y: leaf.y + Math.min(inset, leaf.height), width: leaf.width, height: Math.max(0, leaf.height - inset)},
             leafRect: leaf ?? null,
         };

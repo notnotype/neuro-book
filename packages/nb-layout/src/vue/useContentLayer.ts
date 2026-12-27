@@ -161,7 +161,8 @@ export function useContentLayer(options: {
         // 被盖住的内容马上不可交互，但过渡结束才隐藏：最大化的面板还没长过来时它们要还在。缩回去的叶（离开的、降到零的）里的内容同样，外框裁着它缩到零。
         // 落地的卡片下面原来显示着的内容也一样，卡片长满它的叶之前还在。
         const showing = options.moving() && ((item.active && (options.obscuredLeaves().has(item.leaf) || options.outgoingLeaves().has(item.leaf))) || options.held().has(item.key));
-        const hidden: Record<string, string> = isParked(item) && !showing ? {...PARKED_STYLE} : {};
+        const warm = item.keepLaidOut === true && !item.active;
+        const hidden: Record<string, string> = isParked(item) && !showing ? {...PARKED_STYLE, ...(warm ? {contentVisibility: ""} : {})} : {};
         if (byLeafRect(item)) {
             const rect = options.growing.value.get(startKey(item)) ?? (item.leafRect as GridRect);
             return {...gridRectStyle(rect), "--nb-layout-grid-inset": `${item.insetTop}px`, clipPath: byLeafClip(item), ...hidden};

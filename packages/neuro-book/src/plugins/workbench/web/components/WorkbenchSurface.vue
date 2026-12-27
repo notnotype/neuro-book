@@ -212,7 +212,11 @@ const contents = computed(() => {
     // 只给垫底的：别的收起的分节外框只有标题行高，被拉开时内容在拖动中就出现（输出 12）。
     const fillers = props.projection.fillers;
     const laid = layoutContents(props.doc, (panel) => editorHeadHeights.value[panel] ?? EDITOR_HEAD_ONE_ROW, headless.value);
-    return fillers.size === 0 ? laid : laid.map((item) => (fillers.has(item.leaf) ? {...item, active: false} : item));
+    // 编辑器标签切得勤、正文大：没选中时也留着排版，选中那一下不现排（`ui/nested-grid` 的停放）。
+    return laid.map((item) => {
+        const keepLaidOut = props.doc.panels[item.leaf]?.role === "editor" ? {keepLaidOut: true} : {};
+        return {...item, ...keepLaidOut, ...(fillers.has(item.leaf) ? {active: false} : {})};
+    });
 });
 /** 工具面板的头高（输出 52 的“岛顶行”）：头自己按 `--workbench-panel-head-height` 画。 */
 const headHeightOf = computed(() => panelHeadHeights(props.doc));

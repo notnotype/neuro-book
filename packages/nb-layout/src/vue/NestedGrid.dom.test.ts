@@ -1611,6 +1611,13 @@ describe("NestedGrid 内容层", () => {
         }
     });
 
+    it("keepLaidOut 的项没选中时只隐藏、不跳过排版；叶找不到时照样跳过", async () => {
+        const wrapper = mountContents([{key: "x", leaf: "a", insetTop: 32, active: false, keepLaidOut: true}, {key: "y", leaf: "gone", insetTop: 32, active: true, keepLaidOut: true}]);
+        const styleOf = (key: string) => (wrapper.get(`[data-content='${key}']`).element as HTMLElement).style;
+        expect([styleOf("x").visibility, styleOf("x").contentVisibility]).toEqual(["hidden", ""]);
+        expect([styleOf("y").visibility, styleOf("y").contentVisibility]).toEqual(["hidden", "hidden"]);
+    });
+
     it("内容要被停放而焦点在里面时发 content-parked，这时焦点还在；焦点在别处不发", async () => {
         const wrapper = mountContents([{key: "x", leaf: "a", insetTop: 32, active: true}, {key: "y", leaf: "b", insetTop: 32, active: true}]);
         (wrapper.get("[data-inside='x']").element as HTMLElement).focus();
