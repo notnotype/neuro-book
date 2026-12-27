@@ -9,11 +9,37 @@ import type {Static} from "typebox";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 
 export const CHAT_ID_PATTERN = "^chat-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
+export const DRAFT_SCOPE_PATTERN = "^draft-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
+export const EXTERNAL_MEDIA_SCHEME = "extchat-media";
 export const CHAT_TEXT_LIMIT = 200_000;
 export const CHAT_TITLE_LIMIT = 200;
+export const CHAT_IMAGE_LIMIT = 8;
+
+/** 外部对话支持的官方引擎（docs/specs/agent/external-sessions.md“术语与参与者”）。 */
+export const externalRuntimes = ["codex", "antigravity"] as const;
+export type ExternalRuntime = (typeof externalRuntimes)[number];
+export const ExternalRuntimeSchema = Type.Unsafe<ExternalRuntime>(Type.Union(externalRuntimes.map((runtime) => Type.Literal(runtime))));
+
+export const externalAccountKinds = ["chatgpt", "google", "gcp", "api-key", "other"] as const;
+export type ExternalAccountKind = (typeof externalAccountKinds)[number];
+const ExternalAccountKindSchema = Type.Unsafe<ExternalAccountKind>(Type.Union(externalAccountKinds.map((kind) => Type.Literal(kind))));
 
 /** `prepare` 的失败与一轮出错的原因用同一组码（失败与恢复的表）。 */
-export const chatFailures = ["not-installed", "invalid-path", "not-logged-in", "usage-limit", "model-unavailable", "tools-unavailable", "memory-not-isolated", "thread-gone", "network", "start-failed", "failed"] as const;
+export const chatFailures = [
+    "not-installed",
+    "invalid-path",
+    "not-logged-in",
+    "usage-limit",
+    "model-unavailable",
+    "tools-unavailable",
+    "memory-not-isolated",
+    "thread-gone",
+    "network",
+    "start-failed",
+    "failed",
+    "image-unsupported",
+    "project-unavailable",
+] as const;
 export type ChatFailureCode = (typeof chatFailures)[number];
 
 const FailureSchema = Type.Object({
@@ -27,8 +53,15 @@ export type ChatFailure = {readonly code: ChatFailureCode; readonly detail?: str
 
 const Nullable = Type.Union([Type.Null(), Type.String()]);
 
-/** 账号用得了的一个模型。`efforts` 是它支持的思考等级（照 Codex 给的次序），不支持思考等级的是空数组。 */
-const CodexModelSchema = Type.Object({id: Type.String(), name: Type.String(), efforts: Type.Array(Type.String()), defaultEffort: Nullable, isDefault: Type.Boolean()}, {additionalProperties: false});
+/** 账号用得了的一个模型。`efforts` 是它支持的思考等级（照 Codex 给的次序），不支持思考等级的是空数组；`supportsImages` 未知时可省或为 null。 */
+const CodexModelSchema = Type.Object({
+    id: Type.String(),
+    name: Type.String(),
+    efforts: Type.Array(Type.String()),
+    defaultEffort: Nullable,
+    isDefault: Type.Boolean(),
+    supportsImages: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+}, {additionalProperties: false});
 export type CodexModel = Static<typeof CodexModelSchema>;
 
 /** 选了哪个模型、哪一档思考等级；null 是没有选，跟着后面的来源。 */
@@ -75,8 +108,8 @@ const CodexOverviewSchema = Type.Object({
     version: Nullable,
     /** 用不了的原因；能用时为 null。用不了时下面几项都是空的。 */
     failure: Type.Union([Type.Null(), FailureSchema]),
-    /** `email` 与 `plan` 是 Codex 报的，只给用户自己看，不存盘、不进诊断。 */
-    account: Type.Union([Type.Null(), Type.Object({kind: Type.Union([Type.Literal("chatgpt"), Type.Literal("api-key"), Type.Literal("other")]), email: Nullable, plan: Nullable}, {additionalProperties: false})]),
+    /** `email` 与 `plan` 是外部程序报的，只给用户自己看，不存盘、不进诊断。 */
+    account: Type.Union([Type.Null(), Type.Object({kind: ExternalAccountKindSchema, email: Nullable, plan: Nullable}, {additionalProperties: false})]),
     catalog: CodexCatalogSchema,
     usage: CodexUsageSchema,
     /** 什么时候取的（毫秒）。 */
@@ -87,22 +120,41 @@ export type CodexOverview = Static<typeof CodexOverviewSchema>;
 export type TurnOutcome = "completed" | "stopped" | "failed" | "interrupted";
 export type ApprovalOutcome = "allowed" | "denied" | "expired" | "cancelled" | "stopping" | "disabled";
 
+export const ChatImageAttachmentSchema = Type.Object({
+    uri: Type.String({minLength: 1, maxLength: 512}),
+    kind: Type.Optional(Type.Literal("image")),
+    name: Type.Optional(Type.String({maxLength: 512})),
+    mime: Type.Optional(Type.String({minLength: 1, maxLength: 64})),
+    bytes: Type.Optional(Type.Integer({minimum: 0})),
+    width: Type.Optional(Type.Integer({minimum: 1})),
+    height: Type.Optional(Type.Integer({minimum: 1})),
+    from: Type.Optional(Type.Integer({minimum: 0})),
+    to: Type.Optional(Type.Integer({minimum: 0})),
+}, {additionalProperties: false});
+export type ChatImageAttachment = Static<typeof ChatImageAttachmentSchema>;
+
+export interface ChatToolImage {
+    readonly uri: string;
+    readonly mime: string;
+    readonly name?: string;
+}
+
 /**
- * 一条记录。`item` 是 Codex 的条目 id。`text`、`thinking` 是增量，`assistant`、`thought` 是说完时的全文，以全文为准。
- * NeuroBook 自己的工具有两个来源：Codex 报的 `tool-started`、`tool-finished`，与经 MCP 进来的 `tool-called`、`tool-result`（带真实的工具 id、
- * 失败码与结构化值）；两边到达的先后不定，同一个 `item` 合成一张卡。
+ * 一条记录。`item` 是外部引擎的条目 id。`text`、`thinking` 是增量，`assistant`、`thought` 是说完时的全文，以全文为准。
+ * NeuroBook 自己的工具有两个来源：引擎报的 `tool-started`、`tool-finished`，与经 MCP 进来的 `tool-called`、`tool-result`（带真实的工具 id、
+ * 失败码、结构化值与工具图片快照）；两边到达的先后不定，同一个 `item` 合成一张卡。
  */
 export type ChatEvent =
-    | {readonly type: "user"; readonly text: string}
+    | {readonly type: "user"; readonly text: string; readonly attachments?: readonly ChatImageAttachment[]}
     | {readonly type: "turn-started"; readonly model: string | null}
     | {readonly type: "text"; readonly item: string; readonly delta: string}
     | {readonly type: "assistant"; readonly item: string; readonly text: string}
     | {readonly type: "thinking"; readonly item: string; readonly delta: string}
     | {readonly type: "thought"; readonly item: string; readonly text: string}
     | {readonly type: "tool-started"; readonly item: string; readonly name: string; readonly args: unknown}
-    | {readonly type: "tool-finished"; readonly item: string; readonly ok: boolean; readonly text: string}
+    | {readonly type: "tool-finished"; readonly item: string; readonly ok: boolean; readonly text: string; readonly truncated?: true; readonly images?: readonly ChatToolImage[]}
     | {readonly type: "tool-called"; readonly item: string; readonly tool: string; readonly args: unknown}
-    | {readonly type: "tool-result"; readonly item: string; readonly ok: boolean; readonly text: string; readonly code?: string; readonly details?: unknown; readonly truncated?: true}
+    | {readonly type: "tool-result"; readonly item: string; readonly ok: boolean; readonly text: string; readonly code?: string; readonly details?: unknown; readonly truncated?: true; readonly images?: readonly ChatToolImage[]}
     | {readonly type: "approval"; readonly item: string | null; readonly tool: string; readonly outcome: ApprovalOutcome; readonly note?: string}
     | {readonly type: "turn-finished"; readonly outcome: TurnOutcome; readonly failure?: ChatFailure};
 
@@ -114,7 +166,7 @@ export interface ChatRecordItem {
 
 const ChatItemSchema = Type.Object({
     id: Type.String(),
-    runtime: Type.Literal("codex"),
+    runtime: ExternalRuntimeSchema,
     title: Type.String(),
     /** 绑定的作品：`name` 是短名，登记表里已没有时为 null。 */
     project: Type.Union([Type.Null(), Type.Object({id: Type.String(), name: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false})]),
@@ -137,42 +189,50 @@ const Chat = {chat: Type.String({pattern: CHAT_ID_PATTERN})};
 const ById = Type.Object(Chat, {additionalProperties: false});
 const NotFound = {"not-found": NoDetail} as const;
 const Stopping = {"agent-stopping": NoDetail} as const;
+const WriteFailed = {"write-failed": NoDetail} as const;
 /** 模型与等级的名字以后会有新的，只限长度；有没有、支不支持在用的时候按清单核对。 */
 const PickName = Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 200})]);
 const PickInput = Type.Object({model: PickName, effort: PickName}, {additionalProperties: false});
 const RecordItem = Type.Unsafe<ChatRecordItem>(Type.Object({}, {additionalProperties: true}));
 
+const RuntimeInput = Type.Object({runtime: Type.Optional(ExternalRuntimeSchema)}, {additionalProperties: false});
+const SendInput = Type.Object({
+    ...Chat,
+    text: Type.String({maxLength: CHAT_TEXT_LIMIT}),
+    attachments: Type.Optional(Type.Array(ChatImageAttachmentSchema, {maxItems: CHAT_IMAGE_LIMIT})),
+}, {additionalProperties: false});
+
 const methods = {
-    /** 找到并启动 Codex、核对登录。失败也是结果，不是合同失败。 */
+    /** 找到并启动所选外部程序、核对登录。失败也是结果，不是合同失败。 */
     prepare: {
-        input: None,
+        input: RuntimeInput,
         output: Type.Union([Type.Object({ok: Type.Literal(true), catalog: CodexCatalogSchema}, {additionalProperties: false}), Type.Object({ok: Type.Literal(false), failure: FailureSchema}, {additionalProperties: false})]),
         effect: "write",
         errors: Stopping,
     },
-    /** 设置页与额度弹层看的全貌。`reconnect`：没有对话在跑时先重启 Codex，刚装的版本、刚换的账号才认得到。 */
-    overview: {input: Type.Object({reconnect: Type.Boolean()}, {additionalProperties: false}), output: CodexOverviewSchema, effect: "write", errors: Stopping},
+    /** 设置页与额度弹层看的全貌。`reconnect`：该引擎没有对话在跑时先重启进程，刚装的版本、刚换的账号才认得到。 */
+    overview: {input: Type.Object({reconnect: Type.Boolean(), runtime: Type.Optional(ExternalRuntimeSchema)}, {additionalProperties: false}), output: CodexOverviewSchema, effect: "write", errors: Stopping},
     list: {input: None, output: Type.Object({items: Type.Array(ChatItemSchema)}, {additionalProperties: false}), effect: "read"},
     create: {
-        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), pick: Type.Optional(PickInput)}, {additionalProperties: false}),
+        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput)}, {additionalProperties: false}),
         output: ById,
         effect: "write",
-        errors: {...Stopping, "project-not-found": NoDetail},
+        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail},
     },
     send: {
-        input: Type.Object({...Chat, text: Type.String({minLength: 1, maxLength: CHAT_TEXT_LIMIT, pattern: "\\S"})}, {additionalProperties: false}),
+        input: SendInput,
         output: None,
         effect: "write",
-        errors: {...NotFound, ...Stopping, running: NoDetail, archived: NoDetail},
+        errors: {...NotFound, ...Stopping, ...WriteFailed, "running": NoDetail, "archived": NoDetail, "invalid-attachment": NoDetail},
     },
     /** 换这场对话的模型与思考等级，下一轮起用；在跑时也能换。 */
-    configure: {input: Type.Object({...Chat, pick: PickInput}, {additionalProperties: false}), output: None, effect: "write", errors: NotFound},
+    configure: {input: Type.Object({...Chat, pick: PickInput}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, ...WriteFailed}},
     stop: {input: ById, output: None, effect: "write", errors: NotFound},
-    rename: {input: Type.Object({...Chat, title: Type.String({maxLength: 2000})}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, "invalid-title": NoDetail}},
-    archive: {input: Type.Object({...Chat, archived: Type.Boolean()}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, running: NoDetail}},
+    rename: {input: Type.Object({...Chat, title: Type.String({maxLength: 2000})}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, ...WriteFailed, "invalid-title": NoDetail}},
+    archive: {input: Type.Object({...Chat, archived: Type.Boolean()}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, ...WriteFailed, running: NoDetail}},
     remove: {input: ById, output: None, effect: "write", errors: {...NotFound, running: NoDetail}},
     /** 看到了 `seq` 为止；比已记的小时什么也不做。 */
-    seen: {input: Type.Object({...Chat, seq: Type.Integer({minimum: 0})}, {additionalProperties: false}), output: None, effect: "write", errors: NotFound},
+    seen: {input: Type.Object({...Chat, seq: Type.Integer({minimum: 0})}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, ...WriteFailed}},
     /** `seq` 大于 `after` 的记录，一页不超过 `CHAT_PAGE_BYTES`；`done` 为假时从最后一条接着读。 */
     read: {
         input: Type.Object({...Chat, after: Type.Integer({minimum: 0})}, {additionalProperties: false}),
@@ -192,4 +252,4 @@ const events = {
     log: {filter: ById, payload: RecordItem},
 } as const;
 
-export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 1, provider: "server", callers: ["browser"], methods, events});
+export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 2, provider: "server", callers: ["browser"], methods, events});

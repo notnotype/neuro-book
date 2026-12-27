@@ -14,17 +14,18 @@ export interface ExternalChatsRemoteOptions {
 export function externalChatsRemote({chats, findProject}: ExternalChatsRemoteOptions): RemoteImplementation<typeof externalChatsContract> {
     return {
         methods: {
-            prepare: async (_input, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.prepare())),
-            overview: async ({reconnect}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.overview(reconnect))),
+            prepare: async ({runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.prepare(runtime))),
+            overview: async ({reconnect, runtime}, context) => (chats.stopping ? context.fail("agent-stopping") : context.ok(await chats.overview(reconnect, runtime))),
             list: async (_input, context) => context.ok({items: await chats.list()}),
-            create: async ({project, pick}, context) => {
+            create: async ({project, runtime, pick}, context) => {
                 if (chats.stopping) return context.fail("agent-stopping");
                 const id = project === null ? null : await findProject(project);
                 if (project !== null && id === null) return context.fail("project-not-found");
-                return context.ok({chat: await chats.create(id, pick)});
+                const created = await chats.createChecked(id, pick, runtime);
+                return created.ok ? context.ok({chat: created.chat}) : context.fail(created.code);
             },
-            send: async ({chat, text}, context) => {
-                const result = await chats.send(chat, text);
+            send: async ({chat, text, attachments}, context) => {
+                const result = await chats.send(chat, text, attachments);
                 return result.ok ? context.ok({}) : context.fail(result.code);
             },
             configure: async ({chat, pick}, context) => {

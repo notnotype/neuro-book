@@ -10,11 +10,13 @@ import type {PluginDescriptor} from "@notnotype/nb-runtime/plugins";
 import {descriptor as canon} from "./plugins/canon/plugin";
 import {descriptor as history} from "./plugins/history/plugin";
 import {descriptor as plot} from "./plugins/plot/plugin";
+import {descriptor as search} from "./plugins/search/plugin";
 import {descriptor as commands} from "./plugins/commands/plugin";
 import {descriptor as desktop} from "./plugins/desktop/plugin";
 import {descriptor as diagnostics} from "./plugins/diagnostics/plugin";
 import {descriptor as editor} from "./plugins/editor/plugin";
 import {descriptor as explorer} from "./plugins/explorer/plugin";
+import {descriptor as bookExport} from "./plugins/export/plugin";
 import {descriptor as network} from "./plugins/network/plugin";
 import {descriptor as files} from "./plugins/files/plugin";
 import {descriptor as htmlPreview} from "./plugins/html-preview/plugin";
@@ -43,6 +45,7 @@ import {descriptor as themeStudy} from "./plugins/theme-study/plugin";
 import {descriptor as web} from "./plugins/web-tools/plugin";
 import {descriptor as pageAgent} from "./plugins/page-agent/plugin";
 import {descriptor as mcpServer} from "./plugins/mcp-server/plugin";
+import {descriptor as radar} from "./plugins/radar/plugin";
 import {descriptor as workbench} from "./plugins/workbench/plugin";
 import {descriptor as workflow} from "./plugins/workflow/plugin";
 import {descriptor as writing} from "./plugins/writing/plugin";
@@ -53,7 +56,7 @@ import {descriptor as writing} from "./plugins/writing/plugin";
  */
 export type {PluginDescriptor};
 
-export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, mcpServer, plugins, workbench, projects, files, history, explorer, inlineAi, markdown, editor, imageViewer, htmlPreview, canon, plot, roleplay, themeStudy, desktop, telemetry, feedback, account, onboarding, bookOpening, workflow, writing];
+export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, mcpServer, radar, plugins, workbench, projects, files, history, explorer, inlineAi, markdown, editor, imageViewer, htmlPreview, canon, plot, search, roleplay, bookExport, themeStudy, desktop, telemetry, feedback, account, onboarding, bookOpening, workflow, writing];
 
 export {definitionAt, pluginsAt, thirdPartyDefinition, thirdPartyDefinitionAt} from "./plugin-platform/shared/definitions";
 export type {EntryLoader} from "./plugin-platform/shared/definitions";

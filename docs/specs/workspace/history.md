@@ -39,11 +39,12 @@ owners:
 ## 输入与前置条件
 
 - 远程合同 `nbook.history/project`（提供方：项目实例；调用方：浏览器）：
+  - `status({})`：本实例是否接管了这本作品的账本（`{available: true}`，或 `{available: false, reason: "locked" | "format" | "failed"}`，输出 12）；
   - `changes({selector})`：`selector` 是 `{session, entries?}`（会话 id 与工具调用的 `invocation` 列表，不给 `entries` 时列出这个会话的全部条目）或 `{groups}`（操作分组 id 列表）；
-  - `revert({entries})`：`entries` 是 `changes` 交回的条目 id 列表，至少一个、至多 1000 个；
+  - `revert({entries, skipConflicts?})` 或 `revert({groups, skipConflicts?})`：`entries` 是 `changes` 交回的条目 id 列表（至少一个、至多 1000 个），`groups` 是操作分组 id 列表（至少一个、至多 1000 个，组内条目数在账本内直接解析、不受 1000 个条目上限限制）；可选 `skipConflicts: true` 在预检遇到冲突或缺失文件时跳过受阻文件、仅提交其余可撤回文件（输出 23）；
   - `latest({path})`：`path` 是一个文件在作品里的路径；
   - `versions({path})`：一份文件的版本；`version({path, ref})`：一版的全文，`ref` 为 null 是磁盘上现在的正文；`restore({path, ref})`：改回这一版。`ref` 是 `versions` 交回的 `{entry, side}`。
-- 浏览器服务 `historyRevertKey`：`revert(selector)`，`selector` 只接受 `{session, entries}`（`entries` 必填）与 `{groups}`；`latest(address)`，`address` 是作品文件的地址；`restore(address, ref)`。
+- 浏览器服务 `historyRevertKey`：`revert(selector, options?)`，`selector` 只接受 `{session, entries}`（`entries` 必填）与 `{groups}`，`options` 可给 `{skipConflicts?: boolean}`；`latest(address)`，`address` 是作品文件的地址；`restore(address, ref)`。
 - 命令 `nbook.history.open-versions`（参数 `{address?}` 或 `{addresses?}`，都不给时是编辑器里当前的文档；不对 Agent 开放）打开版本历史窗口。
 - 前置：项目实例在运行；本实例接管了账本（输出 12）。
 
@@ -71,7 +72,7 @@ owners:
 
 ### 不接管与浏览器侧
 
-12. 本实例没有接管账本时 `available` 为 `false`，`revert` 得 `history-unavailable`；文件写入照常、不记账。不接管的情形：这本书的账本锁被另一个进程持有（同一本书在另一个 NeuroBook 里开着）、账本的格式版本比本程序新、账本打不开。旧版程序留下的、没有格式版本的账本在第一次打开时补齐字段后照常使用，已有的记录保留。
+12. 本实例没有接管账本时 `available` 为 `false`，`revert` 得 `history-unavailable`；文件写入照常、不记账。不接管的情形由 `status` 的 `reason` 区分：这本书的账本锁被另一个进程持有（`locked`，同一本书在另一个 NeuroBook 实例里开着，工作台状态栏据此按需提示改动历史暂未记录）、账本的格式版本比本程序新（`format`）、账本打不开（`failed`）。旧版程序留下的、没有格式版本的账本在第一次打开时补齐字段后照常使用，已有的记录保留。
 13. 同一个项目实例里的撤回逐个执行，后到的等前一个完成。
 14. `historyRevertKey.revert` 先取得这一次的条目与涉及的文件；窗口里开着这些文件、有未保存修改的文档先保存，再挡住它们的新保存（编辑器的文档协调服务）直到撤回结束；保存之后又有新输入时重来，至多 3 次。保存失败、有未裁决输入、写不出或磁盘冲突时交回 `blocked` 与这些文档，不发出撤回。撤回无论成功、失败或断线，都放开对文档保存的阻挡。
 15. 撤回落盘后，窗口里开着且没有未保存修改的文档按 [`workbench.editor`](../workbench/editor.md) 输出 16 显示撤回后的正文。
@@ -85,6 +86,7 @@ owners:
 20. **恢复**：`historyRevertKey.restore` 先照输出 14 结算窗口里开着的这份文档（没保存的字因此先成为一版），再以带还原标记的用户来源把整份内容换成那一版，不合并；文件已经不在时重新建出来。文档挡着时是 `documents-blocked`，不写。写入时撞上别处的改动就重读再写，至多 3 次，仍不行为 `conflict`。已经是那一版时为 `unchanged`，不写。
 21. 恢复自己也是一条改动：列表最上面多一版，来源写“恢复”，恢复前的内容仍在列表里，能再恢复回来，所以不弹确认。编辑器照输出 15 显示恢复后的正文。
 22. **入口**：编辑区标题右端的“⋯”（文稿开着时一直在）、正文工具栏、编辑器标签右键、资源管理器里 `.md` 文件的右键、“章节”视图里章的右键，以及命令面板。当前没有打开文稿时命令写明原因。窗口里读不到、还没有版本、账本由别的窗口接管（输出 12）各有一种说法。
+23. **按组直撤与跳过冲突的部分撤回**：`revert` 以 `{groups}` 调用时，项目实例直接在账本内取出这些分组的全部未撤回条目（组内超过 1000 个文件也可一次撤回；分组在账本中没有任何条目时返回 `nothing`）。当 `skipConflicts: true` 时，预检遇到读取失败、`conflict`、`missing` 或 `unavailable` 的文件不阻断整批：若全部涉及文件均受阻仍返回 `blocked`、一个文件都不写；若至少有一个文件可撤回，则只提交可撤回的文件并只把成功撤回的文件条目登记为已撤回，受阻文件保持磁盘原状与未撤回状态，整次返回 `partial`（全部文件均无受阻且提交成功时仍为 `reverted`）。
 
 ## 状态与转换
 
@@ -126,9 +128,10 @@ owners:
 7. 改一章并保存、AI 再改一次：版本有三个（AI 改动、保存、最初的样子），各自的全文逐字节正确；连着保存两次只多一版。
 8. 编辑器里有没保存的字时恢复旧的一版：磁盘与编辑器都是旧的一版，没保存的字在列表里自成一版，再恢复它一个字不少。文档与磁盘冲突时不恢复。
 9. 真实浏览器：从编辑区标题的“⋯”打开版本历史，看对照，恢复，稿纸显示恢复后的正文；从章节右键与命令面板打开的是同一个窗口。
+10. 一个操作分组改动超过 1000 个文件（如 1050 章批量替换）：经 `{groups: [groupId]}` 一次撤回全部还原；一组改动涉及多份文件、作者事后在其中 1 份文件的同一行又写了字时，缺省撤回返回 `blocked` 且所有文件不动，带 `skipConflicts: true` 撤回返回 `partial`，其余文件还原、冲突的那 1 份文件磁盘内容不变且在账本中仍为未撤回。
 
 Smoke：开发服务打开样例作品，用 Agent 改一处，经 `historyRevertKey` 撤回，核对磁盘与编辑器。
 
 ## 证据
 
-- 批准依据：开发者 2026-10-30 在 [w00032 t13](../../../.agents/works/w00032-agent-integration/tasks/t13-history/README.md) 的“定稿”；[文件访问与改动记账](../../proposals/file-access-and-history.md)（2026-11-02 `accepted`）第 3 阶段；开发者 2026-12-22 经协调者派 [w00048 t01](../../../.agents/works/w00048-history-integration/tasks/t01-impl/README.md) 先做“AI 的一次改动能整个还原、不丢字”，细节按 [t01 计划](../../../.agents/works/w00048-history-integration/tasks/t01-impl/plan.md)第二稿，四项待确认待开发者追认。
+- 批准依据：开发者 2026-10-30 在 [w00032 t13](../../../.agents/works/w00032-agent-integration/tasks/t13-history/README.md) 的“定稿”；[文件访问与改动记账](../../proposals/file-access-and-history.md)（2026-11-02 `accepted`）第 3 阶段；开发者 2026-12-22 经协调者派 [w00048 t01](../../../.agents/works/w00048-history-integration/tasks/t01-impl/README.md) 先做“AI 的一次改动能整个还原、不丢字”，细节按 [t01 计划](../../../.agents/works/w00048-history-integration/tasks/t01-impl/plan.md)第二稿，四项待确认待开发者追认；输出 23 与场景 10 依据 [NeuroBook 全书智能查找与替换系统](../../proposals/book-search-and-replace.md)（2026-12-26 `accepted`）。

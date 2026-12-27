@@ -86,7 +86,11 @@ const trailingButtons = computed(() => toolbarButtons.value.filter((button) => b
 const plusMenu = computed<DropdownMenuItemData[]>(() => {
     if (inline.value) return [];
     return [
-        ...(acceptFiles.value ? [{id: "attach", label: t("composer.attach"), iconClass: "i-lucide-paperclip"}] : []),
+        ...(acceptFiles.value
+            ? [{id: "attach", label: t("composer.attach"), iconClass: "i-lucide-paperclip"}]
+            : acceptImages.value
+                ? [{id: "attach", label: t("composer.attachImage"), iconClass: "i-lucide-image-plus"}]
+                : []),
         ...(triggers.value.includes("@") ? [{id: "@", label: t("composer.plusReference"), iconClass: "i-lucide-at-sign"}] : []),
         ...(triggers.value.includes("$") ? [{id: "$", label: t("composer.plusSkill"), iconClass: "i-lucide-sparkles"}] : []),
         ...(triggers.value.includes("/") ? [{id: "/", label: t("composer.plusCommand"), iconClass: "i-lucide-slash"}] : []),
@@ -202,7 +206,7 @@ const blockedReason = computed(() => {
     switch (sendBlockedReason(liveAttachments.value, attachmentStates.value)) {
         case "failed": return t("composer.blockedFailed");
         case "uploading": return t("composer.blockedUploading");
-        case null: return null;
+        case null: return composer.value.sendBlockedReason === undefined ? null : text(composer.value.sendBlockedReason);
     }
 });
 
@@ -404,13 +408,17 @@ function descriptionOf(id: string): string {
 
 // 缺省的普通文本框收不了附件（host.ts 的 plainEditor）；追问时只发文字，也不收。
 const acceptFiles = computed(() => !followingUp.value && props.ctx.interaction.canRegisterAttachments && !renderers.value.plainEditor);
-/** 不按模型能力拒绝：模型不能看图时发送的时候换成一行字（docs/specs/harness/runtime.md 输出 61），要是在这里拦，角色与跟随默认都会被误拒。 */
-const acceptImages = acceptFiles;
+/**
+ * 允许登记全部附件时图片一起放行（模型不能看图时由内核换成一行说明，见 docs/specs/harness/runtime.md 输出 61）；
+ * 外部对话只允许图片附件、不允许任意文件时设 `interaction.canRegisterImages: true`。
+ */
+const acceptImages = computed(() => !followingUp.value && (props.ctx.interaction.canRegisterImages ?? props.ctx.interaction.canRegisterAttachments) && !renderers.value.plainEditor);
+const fileInputAccept = computed(() => (acceptFiles.value ? undefined : acceptImages.value ? "image/png,image/jpeg,image/gif,image/webp" : undefined));
 
 // ─── 单行版式 ───────────────────────────────────────────────────────────
 
-/** 单行版式没有附件条的位置：宿主收附件时退回两层。 */
-const inline = computed(() => props.layout === "inline" && !acceptFiles.value);
+/** 单行版式没有附件条的位置：宿主收附件或收图片时退回两层。 */
+const inline = computed(() => props.layout === "inline" && !acceptFiles.value && !acceptImages.value);
 /** 上下文大小只在单行版式里画（两层版式的宿主由状态栏显示用量）；不知道窗口或还没有用量时不画。 */
 const contextMeter = computed(() => {
     const {contextTokens, contextLimit} = props.ctx.usage;
@@ -674,7 +682,7 @@ defineExpose({
                         @mousedown="button.popover === undefined ? undefined : $event.preventDefault()"
                         @click="onToolbarButton(button, $event)"
                     />
-                    <input ref="fileInputRef" type="file" multiple class="acv-composer__file-input" tabindex="-1" aria-hidden="true" @change="onFilesChosen">
+                    <input ref="fileInputRef" type="file" multiple :accept="fileInputAccept" class="acv-composer__file-input" tabindex="-1" aria-hidden="true" @change="onFilesChosen">
                     <span class="sr-only" aria-live="polite">{{ modeAnnouncement }}</span>
                     <button
                         v-if="currentMode !== null"
@@ -744,7 +752,7 @@ defineExpose({
                         :groups="composer.groups ?? []"
                         :anchor="frameRef"
                         :disabled="runtimeDisabled"
-                        :show-image-support="acceptFiles"
+                        :show-image-support="acceptFiles || acceptImages"
                         :can-manage="props.ctx.interaction.canManageModels"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"
@@ -759,7 +767,7 @@ defineExpose({
                         :thinking="composer.thinking"
                         :disabled="runtimeDisabled"
                         :disabled-reason="props.ctx.availability.title ?? null"
-                        :show-image-support="acceptFiles"
+                        :show-image-support="acceptFiles || acceptImages"
                         :can-manage="props.ctx.interaction.canManageModels"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"

@@ -6,7 +6,7 @@
  * id `agent:<会话>:<invocation>` 去重，`invocation` 是 `<外部会话>:<callId>`，所以两个会话用同一个调用号也不撞。
  */
 
-import type {ApproveHook, JsonValue, ModelCaller, ToolContext, ToolDeclaration, ToolEffect, ToolImage} from "@notnotype/nb-harness/kernel/contracts";
+import type {ApproveHook, JsonValue, ModelCaller, ToolContext, ToolDeclaration, ToolEffect, ToolImage, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 import {normalizeToolResult, toolArgumentProblems, toolEffect, toolInfo} from "@notnotype/nb-harness/kernel/tool-call";
 
 import type {SettingsService} from "nbook/shared/settings";
@@ -31,6 +31,8 @@ export interface ExternalCallOptions {
     /** 与会话里的工具调用同一个审批钩子（permissions.md 输出 31）。 */
     readonly approve: ApproveHook;
     readonly approvals: ExternalApprovals;
+    /** 拍下内置文件写入工具的目标文件指纹，供审批等待结束、真正执行前检测并发外部改动。 */
+    readonly fileBaseline?: (context: ToolSessionContext, toolId: string, args: Readonly<Record<string, unknown>>, signal: AbortSignal) => Promise<string | null>;
     /** 排障诊断（info 级）：只在放行写调用并执行完时记一条，不含参数与结果。 */
     readonly record: (event: string, message: string, data: Readonly<Record<string, unknown>>) => void;
     /** warn 级：声明了 `external` 却不满足开放判据。 */
@@ -115,19 +117,33 @@ export class ExternalCalls {
      * 没有别的持有者，不会白等；存在的外部会话上，这样的调用只会是持有它的句柄的客户端自己发的。
      */
     async call(input: CallInput, options: CallOptions): Promise<CallOutcome> {
-        const first = await this.#round(input, options.signal, false);
-        if (first.kind === "done") return first.outcome;
-        options.onWaiting?.();
-        const end = await this.options.approvals.request(first.request, options.signal);
-        options.onApprovalEnded?.(first.request.tool, end);
-        if (end.kind !== "allowed") return this.#notApproved(first.request, input, end);
-        const second = await this.#round(input, options.signal, true);
-        if (second.kind === "ask") throw new Error("an approved external call asked again");
-        return second.outcome;
+        let round = await this.#round(input, options.signal, false, null);
+        let staleAttempts = 0;
+        while (round.kind === "ask") {
+            options.onWaiting?.();
+            const end = await this.options.approvals.request(round.request, options.signal);
+            options.onApprovalEnded?.(round.request.tool, end);
+            if (end.kind !== "allowed") return this.#notApproved(round.request, input, end);
+            const expectedBaseline = end.baseline ?? round.request.baseline ?? null;
+            staleAttempts += 1;
+            if (staleAttempts > 3) {
+                return {
+                    ok: true,
+                    value: {
+                        status: "error",
+                        code: "edit-stale",
+                        text: `The target file of ${input.tool} kept changing on disk while waiting for approval; the write was aborted to avoid overwriting concurrent edits.`,
+                        effect: round.request.effect,
+                    },
+                };
+            }
+            round = await this.#round(input, options.signal, true, expectedBaseline);
+        }
+        return round.outcome;
     }
 
-    /** 取锁、校验、判定，能执行的当场执行。`approved`：用户已经批准，不再判。 */
-    async #round(input: CallInput, signal: AbortSignal, approved: boolean): Promise<Round> {
+    /** 取锁、校验、判定，能执行的当场执行。`approved`：用户已经批准，但若等待期间目标文件已被改写则重新出卡确认最新差异。 */
+    async #round(input: CallInput, signal: AbortSignal, approved: boolean, expectedBaseline: string | null): Promise<Round> {
         const done = (outcome: CallOutcome): Round => ({kind: "done", outcome});
         const checked = await this.#check(input);
         if (!checked.ok) return done(checked);
@@ -138,7 +154,7 @@ export class ExternalCalls {
             const held = await this.options.sessions.lease(input.session);
             if (!held.ok) return done(held);
             try {
-                return await this.#run(held.lease, tool, input, signal, approved);
+                return await this.#run(held.lease, tool, input, signal, approved, expectedBaseline);
             } finally {
                 held.lease.release();
             }
@@ -175,7 +191,7 @@ export class ExternalCalls {
         }
     }
 
-    async #run(lease: SessionLease, tool: ExternalTool, input: CallInput, signal: AbortSignal, approved: boolean): Promise<Round> {
+    async #run(lease: SessionLease, tool: ExternalTool, input: CallInput, signal: AbortSignal, approved: boolean, expectedBaseline: string | null): Promise<Round> {
         const failed = (code: string, text: string): Round => ({kind: "done", outcome: {ok: true, value: {status: "error", code, text, effect}}});
         // 先激活提供方：读写等级可能由实现按参数求（`varies`），没激活时算出来的是声明里最保守的那个。激活失败交给包装，执行时得 `tool-unavailable`。
         await this.options.tools.current(tool.id).catch(() => null);
@@ -195,6 +211,26 @@ export class ExternalCalls {
                 return input.resend === true && effect !== "read" ? failed("unknown-outcome", resentText(input.tool, verdict.text)) : failed(verdict.code, verdict.text);
             }
             if (verdict.kind === "ask") return verdict;
+        } else if (expectedBaseline !== null && this.options.fileBaseline !== undefined) {
+            const currentBaseline = await this.options.fileBaseline(lease.context, declaration.id, input.args, signal).catch(() => null);
+            if (currentBaseline !== null && currentBaseline !== expectedBaseline) {
+                return {
+                    kind: "ask",
+                    request: {
+                        session: lease.session,
+                        client: this.options.sessions.clientOf(lease.session) ?? "",
+                        ...(input.chat === undefined ? {} : {chat: input.chat}),
+                        project: lease.context.project === undefined ? null : await this.options.sessions.project(lease.context.project),
+                        callId: input.callId,
+                        tool: declaration.id,
+                        args: input.args,
+                        effect,
+                        reason: "等待批准期间目标文件已被修改，请核对最新差异后再批准",
+                        remember: false,
+                        baseline: currentBaseline,
+                    },
+                };
+            }
         }
         const output = await this.#execute(lease, tool, declaration, input, signal, effect);
         if (effect !== "read") {
@@ -222,6 +258,9 @@ export class ExternalCalls {
                 const reason = verdict.rejection.params?.reason;
                 return {kind: "denied", code: verdict.rejection.code, text: `The call to ${input.tool} was denied (${verdict.rejection.code}).${typeof reason === "string" ? ` ${reason}` : ""}`};
             }
+            const baseline = this.options.fileBaseline === undefined
+                ? null
+                : await this.options.fileBaseline(context, declaration.id, input.args, signal).catch(() => null);
             return {kind: "ask", request: {
                 session,
                 client: this.options.sessions.clientOf(session) ?? "",
@@ -234,6 +273,7 @@ export class ExternalCalls {
                 ...(verdict.reason === undefined ? {} : {reason: verdict.reason}),
                 ...(verdict.cause === undefined ? {} : {cause: verdict.cause as JsonValue}),
                 ...(verdict.remember === undefined ? {} : {remember: verdict.remember as JsonValue}),
+                ...(baseline === null ? {} : {baseline}),
             }};
         } catch (error) {
             if (!signal.aborted) this.options.report("external-approval-failed", `the approval hook threw for ${declaration.id}; the external call is denied: ${error instanceof Error ? error.message : String(error)}`, {session, tool: declaration.id});

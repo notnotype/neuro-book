@@ -9,7 +9,7 @@ import type {SettingDefinition} from "nbook/shared/settings";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {NB_AGENT_UI_CATALOGS} from "@notnotype/nb-agent-ui/locales";
 
-import type {CodexOverview} from "../../shared/external-chats";
+import type {CodexOverview, ExternalRuntime} from "../../shared/external-chats";
 import {agentSettings} from "../../shared/settings";
 import {createCodexStatus} from "../codex-status";
 import {codexOverviewSample} from "../lab/codex-samples";
@@ -18,7 +18,7 @@ import CodexPage from "./CodexPage.vue";
 import CodexUsagePopover from "./CodexUsagePopover.vue";
 
 const port = testTextPort("zh-CN", {"nbook.agent": agentCatalogs, "nbook.settings": settingsCatalogs, "nb-agent-ui": {source: "zh-CN", catalogs: NB_AGENT_UI_CATALOGS}});
-const {codexPath, codexModel, codexEffort} = agentSettings.settings;
+const {codexPath, codexModel, codexEffort, antigravityPath, antigravityModel, antigravityEffort} = agentSettings.settings;
 const formatTime = (at: number): string => `@${String(at)}`;
 
 const cleanup: Array<() => void> = [];
@@ -27,7 +27,7 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-async function open(first: CodexOverview | string, values: Record<string, unknown> = {}) {
+async function open(first: CodexOverview | string, values: Record<string, unknown> = {}, runtime: ExternalRuntime = "codex") {
     let next = first;
     const asked: boolean[] = [];
     // 服务端是边界：这里按合同交回全貌，真实的一侧见 `external-chats-view.test.ts`。
@@ -37,9 +37,10 @@ async function open(first: CodexOverview | string, values: Record<string, unknow
             asked.push(reconnect);
             return (typeof next === "string" ? {ok: false, code: next} : {ok: true, value: next}) as never;
         },
-    }, () => undefined);
-    const scene = createSettingsPageScene({plugin: "nbook.agent", settings: [codexPath, codexModel, codexEffort] as unknown as ReadonlyArray<SettingDefinition<unknown>>, strict: true, user: {values}});
-    const wrapper = mount(CodexPage, {props: {context: scene.context, settings: scene.settings, codex, formatTime}, global: {provide: provideText(port)}, attachTo: document.body});
+    }, () => undefined, runtime);
+    const defs = runtime === "antigravity" ? [antigravityPath, antigravityModel, antigravityEffort] : [codexPath, codexModel, codexEffort];
+    const scene = createSettingsPageScene({plugin: "nbook.agent", settings: defs as unknown as ReadonlyArray<SettingDefinition<unknown>>, strict: true, user: {values}});
+    const wrapper = mount(CodexPage, {props: {context: scene.context, settings: scene.settings, codex, runtime, formatTime}, global: {provide: provideText(port)}, attachTo: document.body});
     cleanup.push(() => {
         wrapper.unmount();
         scene.host.dispose();
@@ -142,5 +143,77 @@ describe("CodexUsagePopover", () => {
         expect(wrapper.emitted("close")).toHaveLength(1);
         outside.focus();
         expect(wrapper.emitted("close")).toEqual([["escape"], ["blur"]]);
+    });
+
+    it("runtime=antigravity：显示 Antigravity 额度标题与双模型组进度条", async () => {
+        const wrapper = mount(CodexUsagePopover, {
+            props: {overview: codexOverviewSample("antigravity-ready"), loading: false, runtime: "antigravity", formatTime},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanup.push(() => wrapper.unmount());
+        await flushPromises();
+        expect(wrapper.text()).toContain("Antigravity 额度");
+        expect(wrapper.findAll("[data-codex-usage-window]")).toHaveLength(4);
+        expect(wrapper.text()).toContain("Gemini Models · 5 小时");
+        expect(wrapper.text()).toContain("Claude and GPT models · 每周");
+    });
+
+    it("未登录或后端未连通时如实提示原因，不说成“没有给出额度”也不卡在骨架；load 与 prepare 交错时 loading 必归零", async () => {
+        const loggedOutPopover = mount(CodexUsagePopover, {
+            props: {overview: codexOverviewSample("logged-out"), loading: false, formatTime},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanup.push(() => loggedOutPopover.unmount());
+        await flushPromises();
+        expect(loggedOutPopover.get("[data-codex-usage-note]").text()).toContain("codex login");
+        expect(loggedOutPopover.text()).not.toContain("没有给出这个账号的额度");
+
+        const unreachablePopover = mount(CodexUsagePopover, {
+            props: {overview: null, loading: false, unreachable: "rpc-down", formatTime},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanup.push(() => unreachablePopover.unmount());
+        await flushPromises();
+        expect(unreachablePopover.get("[data-codex-usage]").attributes("aria-busy")).toBe("false");
+        expect(unreachablePopover.get("[data-codex-usage-note]").text()).toContain("没有查到状态（rpc-down）");
+
+        let finishLoad: ((value: unknown) => void) | null = null;
+        const status = createCodexStatus({
+            prepare: async () => ({ok: true, value: {ok: true, catalog: codexOverviewSample().catalog}}) as never,
+            overview: () => new Promise((resolve) => {
+                finishLoad = resolve;
+            }) as never,
+        }, () => undefined, "codex");
+        const pendingLoad = status.load();
+        expect(status.loading.value).toBe(true);
+        await status.prepare();
+        finishLoad!({ok: true, value: codexOverviewSample()});
+        await pendingLoad;
+        expect(status.loading.value).toBe(false);
+        expect(status.overview.value).not.toBeNull();
+    });
+});
+
+describe("CodexPage (Antigravity 分区)", () => {
+    it("展示 agy 版本、Google AI Ultra 套餐、双组额度；选 Orchestrator 停用思考等级并写入 antigravity* 设置；未登录提示 agy login", async () => {
+        const {wrapper, choose, values, answer} = await open(codexOverviewSample("antigravity-ready"), {}, "antigravity");
+        expect(wrapper.attributes("data-codex-page")).toBe("antigravity");
+        expect(wrapper.get("[data-codex-program]").text()).toContain("版本 1.6.4");
+        expect(wrapper.get("[data-codex-account]").text()).toContain("Google AI Ultra");
+        expect(wrapper.findAll("[data-codex-usage-window]")).toHaveLength(4);
+        expect(wrapper.get("[data-codex-model]").text()).toContain("跟随 Antigravity（Gemini Neon）");
+
+        await choose("[data-codex-model]", "Orchestrator (Neon)");
+        expect(values()).toEqual({[antigravityModel.key]: "gemini-pro-orchestrator-neon"});
+        expect(wrapper.get("[data-codex-effort]").attributes("disabled")).toBeDefined();
+
+        answer(codexOverviewSample("antigravity-logged-out"));
+        await wrapper.get("[data-codex-recheck]").trigger("click");
+        await flushPromises();
+        expect(wrapper.get("[data-codex-state]").text()).toBe("Antigravity 还没有登录");
+        expect(wrapper.get("[data-codex-program]").text()).toContain("agy login");
     });
 });

@@ -39,6 +39,8 @@ import {tasksBrowserPlugin} from "nbook/plugins/tasks/web/plugin";
 import {tasksCatalogs} from "nbook/plugins/tasks/web/text";
 import {mcpServerBrowserPlugin} from "nbook/plugins/mcp-server/web/plugin";
 import {mcpServerCatalogs} from "nbook/plugins/mcp-server/web/text";
+import {radarBrowserPlugin} from "nbook/plugins/radar/web/plugin";
+import {radarCatalogs} from "nbook/plugins/radar/web/text";
 import {agentBrowserPlugin} from "nbook/plugins/agent/web/plugin";
 import {roleplayBrowserPlugin} from "nbook/plugins/roleplay/web/plugin";
 import {roleplayCatalogs} from "nbook/plugins/roleplay/web/text";
@@ -55,6 +57,8 @@ import {feedbackCatalogs} from "nbook/plugins/feedback/web/text";
 import {historyCatalogs} from "nbook/plugins/history/web/text";
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import {explorerBrowserPlugin} from "nbook/plugins/explorer/web/plugin";
+import {exportBrowserPlugin} from "nbook/plugins/export/web/plugin";
+import {exportCatalogs} from "nbook/plugins/export/web/text";
 import {canonCatalogs} from "nbook/plugins/canon/web/text";
 import {explorerCatalogs} from "nbook/plugins/explorer/web/text";
 import {filesCatalogs} from "nbook/plugins/files/web/text";
@@ -65,6 +69,8 @@ import {historyBrowserPlugin} from "nbook/plugins/history/web/plugin";
 import {canonBrowserPlugin} from "nbook/plugins/canon/web/plugin";
 import {plotBrowserPlugin} from "nbook/plugins/plot/web/plugin";
 import {plotCatalogs} from "nbook/plugins/plot/web/text";
+import {searchBrowserPlugin} from "nbook/plugins/search/web/plugin";
+import {searchCatalogs} from "nbook/plugins/search/web/text";
 import {pluginsBrowserPlugin} from "nbook/plugins/plugins/web/plugin";
 import {pluginsCatalogs} from "nbook/plugins/plugins/web/text";
 import {projectsBrowserPlugin} from "nbook/plugins/projects/web/plugin";
@@ -104,6 +110,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.stats": statsWindowPlugin,
     "nbook.files": filesBrowserPlugin,
     "nbook.explorer": explorerBrowserPlugin,
+    "nbook.export": exportBrowserPlugin,
     "nbook.inline-ai": inlineAiBrowserPlugin,
     "nbook.markdown": markdownBrowserPlugin,
     "nbook.editor": editorBrowserPlugin,
@@ -112,6 +119,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.html-preview": htmlPreviewBrowserPlugin,
     "nbook.canon": canonBrowserPlugin,
     "nbook.plot": plotBrowserPlugin,
+    "nbook.search": searchBrowserPlugin,
     "nbook.models": modelsBrowserPlugin,
     "nbook.network": networkBrowserPlugin,
     "nbook.web": webBrowserPlugin,
@@ -119,6 +127,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.tasks": tasksBrowserPlugin,
     "nbook.agent": agentBrowserPlugin,
     "nbook.mcp-server": mcpServerBrowserPlugin,
+    "nbook.radar": radarBrowserPlugin,
     "nbook.roleplay": roleplayBrowserPlugin,
     "nbook.stickers": stickersBrowserPlugin,
     "nbook.bots": botsBrowserPlugin,
@@ -149,15 +158,18 @@ export interface BuiltinCatalogs {
 export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = {
     "nbook.agent": agentCatalogs,
     "nbook.mcp-server": mcpServerCatalogs,
+    "nbook.radar": radarCatalogs,
     "nbook.bots": botsCatalogs,
     "nbook.canon": canonCatalogs,
     "nbook.plot": plotCatalogs,
+    "nbook.search": searchCatalogs,
     "nbook.desktop": desktopCatalogs,
     "nbook.account": accountCatalogs,
     "nbook.onboarding": onboardingCatalogs,
     "nbook.book-opening": bookOpeningCatalogs,
     "nbook.editor": editorCatalogs,
     "nbook.explorer": explorerCatalogs,
+    "nbook.export": exportCatalogs,
     "nbook.files": filesCatalogs,
     "nbook.html-preview": htmlPreviewCatalogs,
     "nbook.image-viewer": imageViewerCatalogs,

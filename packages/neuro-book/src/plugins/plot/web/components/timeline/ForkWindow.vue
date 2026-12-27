@@ -8,6 +8,7 @@ import {Button, Checkbox, Field, FloatingWindow, Input, NumberInput, SearchSelec
 
 import type {CreateForkCommand, UpdateForkCommand} from "../../../core/beats/beats";
 import type {WorldLineSummary} from "../../beats/canon-bridge";
+import {useHubWindow} from "../../hub-pane";
 import {useCarryFields} from "../../timeline/carry";
 import {landingOf} from "../../timeline/day-layout";
 import type {TimelineDesk} from "../../timeline/desk";
@@ -188,6 +189,7 @@ const missing = computed(() => {
 });
 const status = computed(() => (error.value !== "" ? error.value : tried.value && missing.value !== null ? t(`time.fork.missing.${missing.value}`) : ""));
 const dirty = computed(() => target.value !== null && (JSON.stringify(form.value) !== JSON.stringify(opened.value) || carryTouched.value || copied.value.size > 0));
+const shown = useHubWindow({tab: "timeline", open: () => target.value !== null, dirty: () => dirty.value || saving.value, close: () => (desk.fork.value = null)});
 async function save(): Promise<void> {
     tried.value = true;
     error.value = "";
@@ -213,7 +215,7 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-    <FloatingWindow :open="target !== null" :title="editing === null ? t('time.fork.create') : t('time.fork.edit')" :busy="saving" :dirty="dirty" :initial-focus="initialFocus" @update:open="(open: boolean) => { if (!open) desk.fork.value = null; }">
+    <FloatingWindow :open="shown" :title="editing === null ? t('time.fork.create') : t('time.fork.edit')" :busy="saving" :dirty="dirty" :initial-focus="initialFocus" @update:open="(open: boolean) => { if (!open) desk.fork.value = null; }">
         <form v-if="target !== null" class="tlf" data-tl-fork @submit.prevent="save">
             <SegmentedControl :model-value="form.type" :options="typeOptions" :aria-label="t('time.fork.kind')" full-width :disabled="saving" @update:model-value="(value) => (form.type = value as LineType)" />
             <Field size="sm" :label="t('time.fork.name')" :error="tried && missing === 'name' ? t('time.fork.missing.name') : ''" required>

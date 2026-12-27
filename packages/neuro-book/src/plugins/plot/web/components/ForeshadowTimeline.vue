@@ -578,6 +578,9 @@ watch(
     background: var(--status-warning);
     animation: fs-breathe 2.6s var(--ease-loop) infinite;
 }
+:where([inert]) .fs-breath {
+    animation-play-state: paused;
+}
 @keyframes fs-breathe {
     0%,
     100% {

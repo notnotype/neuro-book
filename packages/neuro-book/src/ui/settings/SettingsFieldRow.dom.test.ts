@@ -108,4 +108,43 @@ describe("SettingsFieldRow", () => {
         const cell = await open({}, {variant: "cell"});
         expect([cell.wrapper.text().includes("安静"), cell.wrapper.find("[role='switch']").exists()]).toEqual([true, true]);
     });
+
+    it("存着旧版 replacedBy 值时显示映射后的新档位，再点一次该档位就能把新值写进设置", async () => {
+        const mode = defineSetting({
+            plugin: "example.rows",
+            name: "mode",
+            schema: Type.Union([Type.Literal("yolo"), Type.Literal("ask"), Type.Literal("allow-writes")]),
+            default: "yolo",
+            title: {"zh-CN": "审批模式", "en-US": "Approval mode"},
+            choices: [
+                {value: "yolo", title: {"zh-CN": "都放手", "en-US": "Never ask"}},
+                {value: "ask", title: {"zh-CN": "执行前先问", "en-US": "Ask first"}},
+                {value: "allow-writes", title: {"zh-CN": "执行前先问", "en-US": "Ask first"}, replacedBy: "ask"},
+            ],
+        });
+        const scene = createSettingsPageScene({
+            plugin: "example.rows",
+            settings: [mode] as unknown as ReadonlyArray<SettingDefinition<unknown>>,
+            strict: true,
+            user: {values: {[mode.key]: "allow-writes"}},
+        });
+        const wrapper = mount(SettingsFieldRow as never, {
+            props: {context: scene.context, settings: scene.settings, setting: mode} as never,
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanup.push(() => {
+            wrapper.unmount();
+            scene.host.dispose();
+        });
+        await flushPromises();
+        const radios = wrapper.findAll("[role='radio']");
+        expect(radios.map((item) => [item.text(), item.attributes("aria-checked")])).toEqual([
+            ["都放手", "false"],
+            ["执行前先问", "true"],
+        ]);
+        await radios[1]!.trigger("click");
+        await flushPromises();
+        expect(scene.host.user.values()).toEqual({[mode.key]: "ask"});
+    });
 });

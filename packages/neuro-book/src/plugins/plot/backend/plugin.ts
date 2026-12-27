@@ -15,6 +15,7 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 
 import {BINDER_DIR, CANON_BUDGET_BYTES, canonProjectKey, encodedBytes} from "nbook/plugins/canon/shared/contracts";
 import {projectFilesContract, workspaceFilesKey} from "nbook/plugins/files/shared/contracts";
+import {BEATS_SEARCH_PROVIDER_ID, SEARCH_PROVIDERS_POINT} from "nbook/plugins/search/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 import {clockKey} from "nbook/shared/host";
@@ -52,6 +53,7 @@ import {createChecks, writeBackDependencies} from "./checks";
 import {BinderManager} from "./binder";
 import {followBinderFiles} from "./binder-follow";
 import {PlacementStore, remoteBeatsPlacement} from "./placement";
+import {createPlotBeatsSearchProvider, PLOT_SEARCH_DECLARATION} from "./search-provider";
 import {PlotStore, type ChapterTable} from "./store";
 
 
@@ -209,6 +211,7 @@ export const plotProjectPlugin: PluginDefinition = {
         activationEvents: ["onStartup"],
         dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}, {key: currentProjectKey}, {key: clockKey}, {key: workspaceFilesKey, required: false}],
         remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract],
+        contributions: [{capability: SEARCH_PROVIDERS_POINT, id: BEATS_SEARCH_PROVIDER_ID, declaration: PLOT_SEARCH_DECLARATION}],
         activate: async (context) => {
             const canon = context.services.require(canonProjectKey);
             const diagnostics = context.services.require(diagnosticsKey);
@@ -356,7 +359,10 @@ export const plotProjectPlugin: PluginDefinition = {
             }));
             const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon));
             const beatsRemote = provideRemote(plotBeatsContract, () => remoteBeatsPlacement(placementStore, binderManager));
-            return {remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote]};
+            return {
+                remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote],
+                contributions: {[SEARCH_PROVIDERS_POINT]: {[BEATS_SEARCH_PROVIDER_ID]: createPlotBeatsSearchProvider(canon)}},
+            };
         },
     })],
 };

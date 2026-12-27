@@ -46,7 +46,7 @@ export interface Props {
 ```
 
 - slots：`pick`（宿主注入就地挑一拍输入框）。
-- expose：`focusField(field: "text" | "time"): Promise<void>`、`flush(): void`、`restoreDraft(field: "text" | "description" | "place", value: string): void`。
+- expose：`focusField(field: "text" | "time"): Promise<void>`、`flush(): void`、`restoreDraft(field: "text" | "description" | "place", value: string): void`、`deactivate(): void`（切离所在页签时提交未落盘草稿并收起内部浮层）。
 - attrs：不透传（根节点为 `FloatingWindow`）。
 
 ## 状态
@@ -56,7 +56,7 @@ export interface Props {
 
 ## 隐藏通道理由
 
-- `env:portal`：由 `FloatingWindow` 的 `teleport-target` 传送到宿主预留的 `dock` 选择器容器内，避免受画布 `overflow: hidden` 裁切；若目标容器未挂载则不打开。
+- `env:portal`：主窗口由 `FloatingWindow` 的 `teleport-target` 传送到宿主预留的 `dock` 选择器容器内，避免受画布 `overflow: hidden` 裁切（若目标容器未挂载则不打开）；标签芯片的轻量编辑弹层经 `AnchoredPopover` 传送到 `document.body`，窗口关闭或宿主调用 `deactivate()` 时立即收起。
 
 ## 不支持
 

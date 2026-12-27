@@ -23,9 +23,16 @@ const XINGXIA = {id: "0b7c2f4e-8d51-4a8e-9f3a-2c6d1e5b7a90", title: "星瑕"};
 
 type Props = {
     enabled?: boolean;
+    origin?: string;
     current?: {id: string; title: string} | null;
     projects?: ReadonlyArray<{id: string; title: string}> | null;
     copyResult?: boolean;
+    preferCommand?: boolean;
+    defaultStateRoot?: boolean;
+    commandStateRoot?: string | null;
+    loadCommandTarget?: () => Promise<string | null>;
+    portShifted?: boolean;
+    serviceLabel?: string | null;
 };
 
 async function render(options: Props = {}) {
@@ -38,8 +45,14 @@ async function render(options: Props = {}) {
         attachTo: document.body,
         props: {
             enabled: options.enabled ?? true,
-            origin: "http://127.0.0.1:4217",
+            origin: options.origin ?? "http://127.0.0.1:4217",
             current: options.current === undefined ? XINGXIA : options.current,
+            preferCommand: options.preferCommand ?? false,
+            defaultStateRoot: options.defaultStateRoot ?? true,
+            commandStateRoot: options.commandStateRoot ?? null,
+            loadCommandTarget: options.loadCommandTarget,
+            portShifted: options.portShifted ?? false,
+            serviceLabel: options.serviceLabel ?? null,
             loadProjects: async () => options.projects === undefined ? [XINGXIA] : options.projects,
             copy: async (text: string) => {
                 copied.push(text);
@@ -63,27 +76,30 @@ describe("外部 Agent 设置页", () => {
         expect(document.querySelectorAll("[data-mcp-config], [data-mcp-project]")).toHaveLength(0);
         await wrapper.setProps({enabled: true});
         await flushPromises();
-        expect(document.querySelectorAll("[data-mcp-config]")).toHaveLength(2);
+        expect(document.querySelectorAll("[data-mcp-config]")).toHaveLength(3);
         expect(document.querySelectorAll("[data-mcp-project]")).toHaveLength(1);
     });
 
     it("缺省绑窗口打开的作品；没有打开作品时配置里不带作品", async () => {
         await render();
         expect(config("codex")).toContain(`project=${XINGXIA.id}`);
+        expect(config("antigravity")).toContain(`project=${XINGXIA.id}`);
         expect(config("claude-code")).toContain(`project=${XINGXIA.id}`);
         mounted.splice(0).forEach((wrapper) => wrapper.unmount());
         await render({current: null});
         expect(config("codex")).not.toContain("project=");
         expect(config("codex")).toContain("client=codex");
+        expect(config("antigravity")).toContain("client=antigravity");
     });
 
-    it("换成 nbook 命令，两段配置都换成命令", async () => {
+    it("换成 nbook 命令，三段配置都换成命令", async () => {
         await render();
         const command = [...document.querySelectorAll<HTMLElement>("[data-mcp-connection] [role=radio]")].find((radio) => radio.textContent?.includes("nbook"))!;
         command.click();
         await flushPromises();
         expect(config("codex")).toContain(`command = "nbook"`);
         expect(config("codex")).not.toContain("url =");
+        expect(config("antigravity")).toContain(`-- nbook mcp --client antigravity --project ${XINGXIA.id}`);
         expect(config("claude-code")).toContain(`-- nbook mcp --client claude-code --project ${XINGXIA.id}`);
     });
 
@@ -112,5 +128,58 @@ describe("外部 Agent 设置页", () => {
         await render({projects: null});
         expect(document.querySelector("[data-mcp-server-page]")?.textContent).toContain("读不到书架上的作品");
         expect(config("codex")).toContain(`project=${XINGXIA.id}`);
+    });
+
+    it("preferCommand 为真时默认选中 nbook 命令；地址档遇到端口顺延时提醒改用 nbook 命令", async () => {
+        await render({preferCommand: true});
+        expect(config("codex")).toContain(`command = "nbook"`);
+        expect(config("claude-code")).toContain("nbook mcp --client claude-code");
+
+        mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+        await render({origin: "http://127.0.0.1:4317", portShifted: true});
+        expect(document.querySelector("[data-mcp-server-page]")?.textContent).toContain("默认端口组（4217/4218）被占用");
+        const command = [...document.querySelectorAll<HTMLElement>("[data-mcp-connection] [role=radio]")].find((radio) => radio.textContent?.includes("nbook"))!;
+        command.click();
+        await flushPromises();
+        expect(document.querySelector("[data-mcp-server-page]")?.textContent).not.toContain("默认端口组（4217/4218）被占用");
+    });
+
+    it("非缺省状态根：默认保留地址连接；切到 nbook 命令时按需读取状态根并显式带上 --state-root，读取失败绝不退化为指向缺省根的裸命令", async () => {
+        let targetLoads = 0;
+        await render({
+            origin: "http://127.0.0.1:4517",
+            preferCommand: true,
+            defaultStateRoot: false,
+            loadCommandTarget: async () => {
+                targetLoads += 1;
+                return "/tmp/books/custom root";
+            },
+        });
+        // 初始即使 preferCommand=true 也保持地址档，且未主动请求完整路径
+        expect(targetLoads).toBe(0);
+        expect(config("codex")).toContain("http://127.0.0.1:4517");
+
+        const commandRadio = () =>
+            [...document.querySelectorAll<HTMLElement>("[data-mcp-connection] [role=radio]")].find((radio) => radio.textContent?.includes("nbook"))!;
+        commandRadio().click();
+        await flushPromises();
+        expect(targetLoads).toBe(1);
+        expect(config("codex")).toContain('"--state-root", "/tmp/books/custom root", "mcp"');
+        expect(config("antigravity")).toContain('-- nbook --state-root "/tmp/books/custom root" mcp --client antigravity');
+        expect(config("claude-code")).toContain('-- nbook --state-root "/tmp/books/custom root" mcp --client claude-code');
+        expect(document.querySelector("[data-mcp-server-page]")?.textContent).toContain("--state-root");
+
+        // 读不到状态根路径时保留在地址档并给出错误提示，绝不生成裸 nbook mcp
+        mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+        await render({
+            origin: "http://127.0.0.1:4517",
+            defaultStateRoot: false,
+            loadCommandTarget: async () => null,
+        });
+        commandRadio().click();
+        await flushPromises();
+        expect(config("codex")).toContain("url = \"http://127.0.0.1:4517");
+        expect(config("codex")).not.toContain('command = "nbook"');
+        expect(document.querySelector("[data-mcp-server-page]")?.textContent).toContain("没能读取当前服务的数据目录");
     });
 });

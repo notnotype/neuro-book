@@ -4,10 +4,29 @@
  */
 
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
 export const BOOK_OPENING_PLUGIN = "nbook.book-opening";
+
+/** 外部插件（如扫榜采风）将赛道分类与作者本人方向手记合入开书草稿的浏览器服务合同（严格保护 `by: "human"` 手写字段，零竞品书名污染）。 */
+export interface BookOpeningDraftHandoffInput {
+    readonly recommendedGenre: string | null;
+    readonly subGenreCapsules: readonly string[];
+    readonly seedNote: string;
+}
+
+export type BookOpeningHandoffResult =
+    | {readonly ok: true}
+    | {readonly ok: false; readonly message: string};
+
+export interface BookOpeningHandoffService {
+    applyDraftHandoff(input: BookOpeningDraftHandoffInput): Promise<BookOpeningHandoffResult>;
+}
+
+export const bookOpeningHandoffKey: ServiceKey<BookOpeningHandoffService> = defineServiceKey<BookOpeningHandoffService>("nbook.book-opening/handoff");
 
 const Locale = Type.Union([Type.Literal("zh-CN"), Type.Literal("en-US")]);
 const Short = Type.String({maxLength: 200});

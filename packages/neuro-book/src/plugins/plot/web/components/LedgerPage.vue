@@ -9,6 +9,7 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {PlotAuthorClient} from "../author";
 import {useForeshadowLedger} from "../foreshadow-ledger";
+import {useHubActive} from "../hub-pane";
 import type {LedgerPageState} from "../pages";
 import {usePlotText} from "../text";
 import ForeshadowBoard from "./ForeshadowBoard.vue";
@@ -34,8 +35,9 @@ state.attention ??= false;
 state.query ??= "";
 state.volume ??= null;
 const PageHead = props.reads.PageHead;
+const active = useHubActive("ledger");
 
-const ledger = useForeshadowLedger({reads: props.reads, client: props.client, position: () => state.position, planned: () => state.planned});
+const ledger = useForeshadowLedger({reads: props.reads, client: props.client, position: () => state.position, planned: () => state.planned, active: () => active.value});
 </script>
 
 <template>

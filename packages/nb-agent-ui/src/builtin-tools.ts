@@ -56,8 +56,16 @@ function hasReplacement(call: ToolCallView): boolean {
     return argString(call, "old_string") !== "" || argString(call, "new_string") !== "";
 }
 
+function applyPatchFiles(call: ToolCallView): string[] {
+    const parsed = parsePatchChanges(argString(call, "patch")).map((change) => change.path);
+    if (parsed.length > 0) return parsed;
+    return argArray(call, "files").flatMap((item) => (typeof item === "string" && item !== "" ? [item] : []));
+}
+
 function applyPatchEffects(call: ToolCallView): ToolEffects {
-    return {read: [], changed: parsePatchChanges(argString(call, "patch"))};
+    const parsed = parsePatchChanges(argString(call, "patch"));
+    if (parsed.length > 0) return {read: [], changed: parsed};
+    return {read: [], changed: applyPatchFiles(call).map((path) => ({path, added: null, removed: null}))};
 }
 
 /** 参数还在流式生成、要画的那一段还没到：给不出 diff，详情先显示原始参数，不显示“内容为空”。 */
@@ -101,8 +109,9 @@ function editDiff(call: ToolCallView): CodeLine[] | null {
 }
 
 function applyPatchDiff(call: ToolCallView): CodeLine[] | null {
-    if (pending(call, "patch")) return null;
-    return splitLines(argString(call, "patch")).map(patchLine);
+    const patch = argString(call, "patch");
+    if (patch === "") return null;
+    return splitLines(patch).map(patchLine);
 }
 
 /** 参数还在流式生成时适配器给的字数（一章要写几分钟）：先让人看到在写哪个文件、写了多少。 */
@@ -123,6 +132,12 @@ export const builtinToolRenderers: readonly ToolRendererEntry[] = [
     {
         id: "read", toolNames: ["read"], category: "explore", icon: "i-lucide-file-text",
         label: agentRef("tool.read"), summary: (call) => argString(call, "path"),
+        groupPhrase: (calls) => (agentRef("toolGroup.read", {count: calls.length})),
+        effects: readEffects, presentation: "line",
+    },
+    {
+        id: "view_image", toolNames: ["view_image"], category: "explore", icon: "i-lucide-image",
+        label: agentRef("tool.viewImage"), summary: (call) => argString(call, "path"),
         groupPhrase: (calls) => (agentRef("toolGroup.read", {count: calls.length})),
         effects: readEffects, presentation: "line",
     },
@@ -165,7 +180,7 @@ export const builtinToolRenderers: readonly ToolRendererEntry[] = [
     {
         id: "apply_patch", toolNames: ["apply_patch"], category: "mutate", icon: "i-lucide-file-diff",
         label: agentRef("tool.applyPatch"),
-        summary: (call) => parsePatchChanges(argString(call, "patch")).map((change) => change.path).join(", "),
+        summary: (call) => applyPatchFiles(call).join(", "),
         effects: applyPatchEffects, diff: applyPatchDiff, presentation: "line",
     },
     // interact

@@ -90,4 +90,50 @@ describe("AgentToolDetail 的放行来源", () => {
         expect(view.get("[data-tool-approved-by]").element.closest(".nb-collapsible-content")?.getAttribute("data-state")).toBe("open");
         view.unmount();
     });
+
+    it("read、view_image 与通用工具结果带图片时渲染缩略图，点击发出 image.preview", async () => {
+        const services = {resolveAttachmentUrl: (locator: string) => `/media/${encodeURIComponent(locator)}`};
+        const readCall: ToolCallView = {
+            id: "img-read",
+            name: "read",
+            status: "success",
+            args: {path: "project://cover.png"},
+            result: {
+                text: "Read image file [image/png]",
+                truncated: false,
+                images: [{locator: "extchat-media://chat-1/abc.png", mimeType: "image/png", name: "cover.png"}],
+            },
+        };
+        const readView = mount(AgentToolDetail, {props: {call: readCall, ctx, services, registry}, attachTo: document.body});
+        const thumb = readView.get("[data-tool-image]");
+        expect(thumb.get("img").attributes("src")).toBe("/media/extchat-media%3A%2F%2Fchat-1%2Fabc.png");
+        await thumb.trigger("click");
+        expect(readView.emitted("action")?.[0]?.[0]).toEqual({
+            type: "image.preview",
+            image: {locator: "extchat-media://chat-1/abc.png", name: "cover.png"},
+        });
+        readView.unmount();
+
+        const genericView = mount(AgentToolDetail, {
+            props: {
+                call: {
+                    id: "img-generic",
+                    name: "mcp.screenshot",
+                    status: "success",
+                    args: {},
+                    result: {
+                        text: "",
+                        truncated: false,
+                        images: [{locator: "extchat-media://chat-1/shot.webp", mimeType: "image/webp"}],
+                    },
+                },
+                ctx,
+                services,
+                registry,
+            },
+            attachTo: document.body,
+        });
+        expect(genericView.get("[data-tool-image] img").attributes("src")).toContain("shot.webp");
+        genericView.unmount();
+    });
 });

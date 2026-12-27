@@ -34,7 +34,7 @@ import {projectsKey, windowProjectKey} from "nbook/shared/projects";
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {historyProjectContract} from "./shared/contracts";
-import type {Changes, ChangeSelector, RevertResult} from "./shared/contracts";
+import type {Changes, ChangeSelector, HistoryStatus, RevertResult} from "./shared/contracts";
 
 type Remote = ActivationContext["remote"];
 
@@ -65,6 +65,7 @@ interface Scene {
     agent(session: string, invocation: string): ReturnType<ReturnType<typeof sessionResources>["call"]>;
     /** 以写作管线（`nbook.writing`）或其它系统插件的分组写入写作品文件。 */
     systemGroupWrite(plugin: "nbook.writing" | "nbook.other", path: string, content: string, title: string): Promise<void>;
+    status(): Promise<HistoryStatus>;
     changes(selector: ChangeSelector): Promise<Changes>;
     latest(path: string): Promise<Changes>;
     revert(entries: number[]): Promise<RevertResult | {readonly code: string}>;
@@ -142,6 +143,11 @@ async function scene(options: {readonly prepare?: (book: string) => Promise<void
                 expect(await scoped.write(addr, content, {expect: read.ok ? read.value.baseline : "absent"})).toMatchObject({ok: true});
             });
         },
+        status: async () => {
+            const result = await client.status({});
+            if (!result.ok) throw new Error(`status 失败：${result.code}`);
+            return result.value;
+        },
         changes: async (selector) => {
             const result = await client.changes({selector});
             if (!result.ok) throw new Error(`changes 失败：${result.code}`);
@@ -211,6 +217,7 @@ describe("Spec workspace.history 撤回 AI 的一轮改动", () => {
         expect(await s.agent("s1", "inv-2").write("project://三.md", "AI 新写\n", {expect: "absent"})).toMatchObject({ok: true});
 
         const turn = await s.changes({session: "s1", entries: ["inv-1"]});
+        expect(await s.status()).toEqual({available: true});
         expect(turn.available).toBe(true);
         expect(turn.groups).toHaveLength(1);
         expect(turn.groups[0]!.source).toEqual({kind: "agent", session: "s1", entry: "inv-1"});
@@ -286,6 +293,7 @@ describe("Spec workspace.history 撤回 AI 的一轮改动", () => {
             expect(lock).not.toBeNull();
             expect(await s.agent("s1", "inv-1").write("project://a.md", "写了\n", {expect: "absent"})).toMatchObject({ok: true});
             expect(await s.text("a.md")).toBe("写了\n");
+            expect(await s.status()).toEqual({available: false, reason: "locked"});
             expect(await s.changes({session: "s1"})).toEqual({available: false, groups: []});
             expect(await s.latest("a.md")).toEqual({available: false, groups: []});
             expect(await s.revert([1])).toEqual({code: "history-unavailable"});

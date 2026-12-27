@@ -15,6 +15,7 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {AuthorOutputs, PlotAuthorClient} from "./author";
 import {foreshadowWrites} from "./foreshadow-writes";
 import type {EntryOption} from "./foreshadow-writes";
+import {useKeptHubRead} from "./hub-pane";
 import {chapterIndex} from "./labels";
 import {pagedNames} from "./page-shell";
 import {usePlotText} from "./text";
@@ -27,15 +28,18 @@ export interface ForeshadowLedgerOptions {
     readonly position: () => string;
     /** 按计划读：只读。 */
     readonly planned: () => boolean;
+    /** 在因果景枢纽里是否处于前台；后台时释放读取层句柄并保留上次结果。 */
+    readonly active?: () => boolean;
 }
 
 export function useForeshadowLedger(options: ForeshadowLedgerOptions) {
     const {reads, client} = options;
+    const isActive = options.active ?? (() => true);
     const text = usePlotText();
     const port = useText();
 
     const position = reads.usePosition(options.position);
-    const chaptersRead = reads.useRead("chapters", () => ({}));
+    const chaptersRead = useKeptHubRead(reads.useRead("chapters", () => (isActive() ? {} : null)));
     const chapters = computed(() => chaptersRead.value?.data?.items ?? []);
     const binder = computed(() => chaptersRead.value?.data?.groups ?? []);
     /** 所选位置所在章的序号；0 是还没到第一章。 */
@@ -46,24 +50,25 @@ export function useForeshadowLedger(options: ForeshadowLedgerOptions) {
     const mode = computed(() => (options.planned() ? "planned" as const : "actual" as const));
 
     type Page = AuthorOutputs["ledger"];
-    const list = reads.useExternalList<{readonly position: NonNullable<typeof position.value>["position"]; readonly mode: "actual" | "planned"; readonly segment: "all"}, Page>(
+    const rawList = reads.useExternalList<{readonly position: NonNullable<typeof position.value>["position"]; readonly mode: "actual" | "planned"; readonly segment: "all"}, Page>(
         "ledger",
-        () => (position.value === null ? null : {position: position.value.position, mode: mode.value, segment: "all"}),
+        () => (!isActive() || position.value === null ? null : {position: position.value.position, mode: mode.value, segment: "all"}),
         (input, cursor, limit) => client.call("ledger", {...input, ...(cursor === undefined ? {} : {cursor}), limit}),
         200,
     );
+    const listState = useKeptHubRead(() => rawList.state.value);
     // 要一次看全：有下一页就接着读。
     watch(
-        [() => list.state.value?.more === true, () => list.state.value?.loading === true],
-        ([more, loading]) => {
-            if (more && !loading) list.more();
+        [() => rawList.state.value?.more === true, () => rawList.state.value?.loading === true, isActive],
+        ([more, loading, active]) => {
+            if (active && more && !loading) rawList.more();
         },
         {immediate: true},
     );
-    const names = computed(() => pagedNames(list.state.value));
+    const names = computed(() => pagedNames(listState.value));
 
     const snapshot = computed<PopoverSnapshot | null>(() => {
-        const stamp = list.state.value?.data;
+        const stamp = listState.value?.data;
         if (stamp === undefined || position.value === null) return null;
         return {version: stamp.version, inputDigest: stamp.inputDigest, line: stamp.line, position: options.position(), mode: mode.value};
     });
@@ -89,10 +94,10 @@ export function useForeshadowLedger(options: ForeshadowLedgerOptions) {
         chapters,
         binder,
         now,
-        rows: computed(() => list.state.value?.items ?? []),
+        rows: computed(() => listState.value?.items ?? []),
         names,
-        loading: computed(() => list.state.value === null || list.state.value.loading),
-        failure: computed(() => list.state.value?.error ?? null),
+        loading: computed(() => listState.value === null || listState.value.loading),
+        failure: computed(() => listState.value?.error ?? null),
         snapshot,
         blockedReason,
         writer,

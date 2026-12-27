@@ -54,6 +54,7 @@ const emit = defineEmits<{
     (event: "open", id: string): void;
     (event: "open-new-window", id: string): void;
     (event: "edit", id: string): void;
+    (event: "export", id: string): void;
     (event: "remove", id: string): void;
     (event: "create"): void;
     /** 点了“一起开书”。 */
@@ -195,6 +196,7 @@ defineExpose({focusShelf, focusOpening});
                         @open="emit('open', $event)"
                         @open-new-window="emit('open-new-window', $event)"
                         @edit="emit('edit', $event)"
+                        @export="emit('export', $event)"
                         @remove="emit('remove', $event)"
                         @create="emit('create')"
                         @add-existing="emit('add-existing')"
@@ -209,6 +211,7 @@ defineExpose({focusShelf, focusOpening});
                         @open="emit('open', $event)"
                         @open-new-window="emit('open-new-window', $event)"
                         @edit="emit('edit', $event)"
+                        @export="emit('export', $event)"
                         @remove="emit('remove', $event)"
                         @create="emit('create')"
                     />

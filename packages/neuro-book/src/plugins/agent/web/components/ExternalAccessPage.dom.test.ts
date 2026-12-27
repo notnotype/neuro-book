@@ -3,7 +3,10 @@
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
+import {DESKTOP_PLUGIN, desktopSettings} from "nbook/plugins/desktop/shared/contracts";
+import {desktopCatalogs} from "nbook/plugins/desktop/web/text";
 import {createSettingsPageScene} from "nbook/plugins/settings/web/lab/page-scene";
+import {createSettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
 import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
@@ -12,7 +15,7 @@ import {agentSettings} from "../../shared/settings";
 import {agentCatalogs} from "../text";
 import ExternalAccessPage from "./ExternalAccessPage.vue";
 
-const port = testTextPort("zh-CN", {"nbook.agent": agentCatalogs, "nbook.settings": settingsCatalogs});
+const port = testTextPort("zh-CN", {"nbook.agent": agentCatalogs, [DESKTOP_PLUGIN]: desktopCatalogs, "nbook.settings": settingsCatalogs});
 const {externalCalls, externalApprovalMode} = agentSettings.settings;
 
 const cleanup: Array<() => void> = [];
@@ -54,5 +57,46 @@ describe("ExternalAccessPage", () => {
         expect(modes().every((mode) => mode.attributes("disabled") === undefined)).toBe(true);
         expect(row(externalCalls.key).attributes("data-settings-row-modified")).toBeUndefined();
         expect(row(externalApprovalMode.key).attributes("data-settings-row-modified")).toBe("");
+    });
+
+    it("桌面壳窗口传入 desktopSettings 时一并显示关窗留托盘与终端 nbook 命令开关，并写回 nbook.desktop 用户层", async () => {
+        const host = createSettingsHost({
+            settings: [
+                {plugin: "nbook.agent", definition: externalCalls as SettingDefinition<unknown>},
+                {plugin: "nbook.agent", definition: externalApprovalMode as SettingDefinition<unknown>},
+                {plugin: DESKTOP_PLUGIN, definition: desktopSettings.closeLastWindow as SettingDefinition<unknown>},
+                {plugin: DESKTOP_PLUGIN, definition: desktopSettings.terminalCommand as SettingDefinition<unknown>},
+            ],
+            sections: [],
+            strict: true,
+            notify: () => undefined,
+            report: () => undefined,
+        });
+        const baseScene = createSettingsPageScene({
+            plugin: "nbook.agent",
+            settings: [externalCalls, externalApprovalMode] as unknown as ReadonlyArray<SettingDefinition<unknown>>,
+        });
+        const wrapper = mount(ExternalAccessPage, {
+            props: {
+                context: baseScene.context,
+                settings: host.service("nbook.agent"),
+                desktopSettings: host.service(DESKTOP_PLUGIN),
+                showTerminalCommand: true,
+            },
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanup.push(() => {
+            wrapper.unmount();
+            baseScene.host.dispose();
+            host.dispose();
+        });
+        await flushPromises();
+
+        expect(wrapper.find(`[data-settings-row="${desktopSettings.closeLastWindow.key}"]`).exists()).toBe(true);
+        const terminalRow = wrapper.get(`[data-settings-row="${desktopSettings.terminalCommand.key}"]`);
+        await terminalRow.get("[role='switch']").trigger("click");
+        await flushPromises();
+        expect(host.user.values()[desktopSettings.terminalCommand.key]).toBe(true);
     });
 });

@@ -88,14 +88,14 @@ export const CONVERSATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaratio
     ],
 };
 
-/** 外部 Agent 能不能调用、写入要不要先问：“外部 Agent”页的中间一段，页面自己画（`ExternalAccessPage.vue`），下面是 `nbook.mcp-server` 的接法。 */
+/** 后台运行、桌面托盘常驻、终端 `nbook` 命令与外部 Agent 读写权限：排在“外部 Agent”页本地服务总控台下方（`ExternalAccessPage.vue`）。 */
 export const EXTERNAL_SECTION = "nbook.agent.external";
 export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     description: agentText("settingsPages.external.description"),
     icon: "i-lucide-square-terminal",
     category: "ai",
     place: "external",
-    order: 10,
+    order: 2,
     layers: ["user"],
     ownHeadings: true,
     settingRows: true,
@@ -114,6 +114,20 @@ export const CODEX_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     ownHeadings: true,
     settingRows: true,
     keywords: [agentText("settingsPages.codex.keywords.usage"), agentText("settingsPages.codex.keywords.model"), agentText("settingsPages.codex.keywords.account")],
+};
+
+/** Antigravity（ACP）能不能用、账号、默认模型与额度：紧挨在 Codex 一段下面，同样由 `CodexPage.vue` 按引擎画。 */
+export const ANTIGRAVITY_SECTION = "nbook.agent.antigravity";
+export const ANTIGRAVITY_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: agentText("settingsPages.antigravity.description"),
+    icon: "i-lucide-rocket",
+    category: "ai",
+    place: "external",
+    order: 6,
+    layers: ["user"],
+    ownHeadings: true,
+    settingRows: true,
+    keywords: [agentText("settingsPages.antigravity.keywords.usage"), agentText("settingsPages.antigravity.keywords.model"), agentText("settingsPages.antigravity.keywords.account")],
 };
 
 /** 模型请求记录与重复调用的阈值：页面自己画（`RequestTracePage.vue`），放在“高级”页。 */
@@ -292,6 +306,33 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.codexEffort.title"),
         layers: ["user"],
         section: CODEX_SECTION,
+        order: 30,
+    },
+    /** 外部对话用的 Antigravity CLI（`agy`）（external-sessions.md“输入与前置条件”）；空时在 `PATH` 里找。 */
+    antigravityPath: {
+        schema: Type.String({maxLength: 4096}),
+        default: "",
+        title: agentText("settings.antigravityPath.title"),
+        description: agentText("settings.antigravityPath.description"),
+        layers: ["user"],
+        section: ANTIGRAVITY_SECTION,
+        order: 10,
+    },
+    /** Antigravity 新对话默认用的模型与思考等级（external-sessions.md 输出 6）：空串是没有定。 */
+    antigravityModel: {
+        schema: Type.String({maxLength: 200}),
+        default: "",
+        title: agentText("settings.antigravityModel.title"),
+        layers: ["user"],
+        section: ANTIGRAVITY_SECTION,
+        order: 20,
+    },
+    antigravityEffort: {
+        schema: Type.String({maxLength: 200}),
+        default: "",
+        title: agentText("settings.antigravityEffort.title"),
+        layers: ["user"],
+        section: ANTIGRAVITY_SECTION,
         order: 30,
     },
     // 子代理与任务中心的上限（subagents.md、jobs.md）：缺省值与硬上限是 t14 第 27 条定的。

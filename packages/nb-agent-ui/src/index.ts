@@ -15,7 +15,7 @@ export type {
     PendingModeSwitchView, RunSpanView,
     CompactionView, PendingQuestionView, PluginAgentViewAction,
     Cause, ResumeState, RunStatus, RunView, SessionView, SubmitDelivery, SystemMessageSource, SystemMessageView, ToolCallStatus, ToolCallView,
-    ToolResultView, TriggerMenu, TriggerMenuContext, TriggerMenuItem, UsageSummaryView, UsageView, UserMessageView,
+    ToolResultImageView, ToolResultView, TriggerMenu, TriggerMenuContext, TriggerMenuItem, UsageSummaryView, UsageView, UserMessageView,
     WorkflowView, WorkspaceChangeGroupView, WorkspaceChangesView, AgentWelcomeView,
 } from "./types";
 export type {

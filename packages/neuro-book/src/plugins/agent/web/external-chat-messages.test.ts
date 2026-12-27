@@ -81,4 +81,44 @@ describe("外部对话的消息", () => {
         expect(transcript.messages()[0]).toBe(before[0]!);
         expect(transcript.messages()[1]).toBe(before[1]!);
     });
+
+    it("工具回图与截断标记透传，多段思考以空行分隔，乱序迟到的全文替换就地更新原消息而不重复开新气泡", () => {
+        const transcript = fold(
+            {type: "user", text: "看图", attachments: [{uri: "extchat-media://c1/u.png", name: "u.png", mime: "image/png", bytes: 68}]},
+            started,
+            {type: "thinking", item: "th1", delta: "第一段思考"},
+            {type: "thinking", item: "th2", delta: "第二段思考"},
+            {type: "text", item: "m1", delta: "先说"},
+            {type: "tool-started", item: "t1", name: "shell", args: {command: "cat big.log"}},
+            {type: "tool-finished", item: "t1", ok: true, text: "日志片段", truncated: true, images: [{uri: "extchat-media://c1/out.png", mime: "image/png", name: "out.png"}]},
+            {type: "text", item: "m2", delta: "后说"},
+            // m1 的全文完成事件迟到在 m2 之后：应原位更新第 1 条助手消息，不额外新建第 3 条消息。
+            {type: "assistant", item: "m1", text: "先说完整。"},
+            {type: "turn-finished", outcome: "completed"},
+        );
+        const all = transcript.messages();
+        expect(all[0]).toMatchObject({
+            kind: "user",
+            blocks: [
+                {kind: "text", text: "看图"},
+                {kind: "attachment", locator: "extchat-media://c1/u.png", name: "u.png", mimeType: "image/png", bytes: 68},
+            ],
+        });
+        const [first, second, third] = assistants(all);
+        expect(third).toBeUndefined();
+        expect(first).toMatchObject({
+            thinking: "第一段思考\n\n第二段思考",
+            text: "先说完整。",
+            toolCalls: [{
+                id: "t1",
+                status: "success",
+                result: {
+                    text: "日志片段",
+                    truncated: true,
+                    images: [{locator: "extchat-media://c1/out.png", mimeType: "image/png", name: "out.png"}],
+                },
+            }],
+        });
+        expect(second).toMatchObject({text: "后说", status: "done"});
+    });
 });

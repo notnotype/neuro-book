@@ -5,7 +5,7 @@
  * 按主要角色分组列出进行/受挫目标（含隐秘标记、对称冲突、前提知识点与动过章数），支持“也列达成与放弃的”开关、
  * 按持有者筛选、`+ 新建目标` 对话框与快照绑定的锚定浮层就地编辑。
  */
-import {computed, nextTick, onBeforeUnmount, shallowRef} from "vue";
+import {computed, nextTick, onBeforeUnmount, shallowRef, watch} from "vue";
 import type {Component} from "vue";
 
 import type {EntryOp} from "@notnotype/nb-canon/schema";
@@ -21,7 +21,7 @@ import type {AuthorOutputs, PlotAuthorClient} from "../author";
 import {chapterIndex} from "../labels";
 import {pagedNames} from "../page-shell";
 import type {GoalsPageState} from "../pages";
-import {useHubWindow} from "../hub-pane";
+import {useHubActive, useHubWindow, useKeptHubRead} from "../hub-pane";
 import {usePlotText} from "../text";
 import {formatCanonFailure, useBoundPopover} from "../write-queue";
 import type {PopoverSnapshot} from "../write-queue";
@@ -46,22 +46,24 @@ const emit = defineEmits<{
 const text = usePlotText();
 const port = useText();
 const state = props.state;
+const active = useHubActive("goals");
 const PageHead = props.reads.PageHead;
 const position = props.reads.usePosition(() => state.position);
-const chaptersRead = props.reads.useRead("chapters", () => ({}));
+const chaptersRead = useKeptHubRead(props.reads.useRead("chapters", () => (active.value ? {} : null)));
 const chapters = computed(() => chapterIndex(chaptersRead.value?.data?.items));
 const mode = computed(() => (state.planned ? "planned" as const : "actual" as const));
 
 type Page = AuthorOutputs["goals"];
 const list = props.reads.useExternalList<{readonly position: NonNullable<typeof position.value>["position"]; readonly mode: "actual" | "planned"; readonly finished: boolean}, Page>(
     "goals",
-    () => (position.value === null ? null : {position: position.value.position, mode: mode.value, finished: state.finished}),
+    () => (!active.value || position.value === null ? null : {position: position.value.position, mode: mode.value, finished: state.finished}),
     (input, cursor, limit) => props.client.call("goals", {...input, ...(cursor === undefined ? {} : {cursor}), limit}),
     50,
 );
-const data = computed(() => list.state.value?.data);
-const allGroups = computed(() => list.state.value?.items ?? []);
-const names = computed(() => pagedNames(list.state.value));
+const listState = useKeptHubRead(() => list.state.value);
+const data = computed(() => listState.value?.data);
+const allGroups = computed(() => listState.value?.items ?? []);
+const names = computed(() => pagedNames(listState.value));
 const nameOf = (id: string): string => names.value[id]?.name ?? id;
 const ALL = "all";
 const holders = computed(() => [{value: ALL, label: text("goals.all")}, ...allGroups.value.map((group) => ({value: group.holder, label: nameOf(group.holder)}))]);
@@ -105,7 +107,7 @@ const jumpTo = async (id: string): Promise<void> => {
 onBeforeUnmount(() => {
     if (highlightTimer !== null) clearTimeout(highlightTimer);
 });
-const failure = computed(() => list.state.value?.error ?? null);
+const failure = computed(() => listState.value?.error ?? null);
 
 const blockedReason = computed(() => {
     if (state.planned) return text("charGoals.plannedReadOnly");
@@ -135,6 +137,9 @@ const popover = useBoundPopover<AuthorGoal>(
     () => currentSnapshot.value,
     (target) => allGroups.value.some((g) => g.goals.some((item) => item.id === target.id)),
 );
+watch(active, (now) => {
+    if (!now && !popover.saving.value) popover.close();
+});
 const editName = shallowRef("");
 const editStatus = shallowRef<GoalStatus>("active");
 const editWeight = shallowRef<"major" | "minor">("major");
@@ -331,8 +336,8 @@ const submitCreate = async (): Promise<void> => {
                         <PageHead v-if="props.hub" bare :title="text('hub.tabs.goals')" :position="state.position" :planned="state.planned" @update:position="setPosition" @update:planned="setPlanned" />
                         <span v-if="groups.length > 0" class="gp-total" data-goals-total>{{ text("goals.total", {people: groups.length, goals: goalCount}) }}</span>
                     </div>
-                    <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="gp-note">{{ text("page.loading") }}</p>
-                    <template v-else-if="list.state.value.data !== undefined">
+                    <p v-if="listState === null || listState.loading" role="status" aria-busy="true" class="gp-note">{{ text("page.loading") }}</p>
+                    <template v-else-if="listState.data !== undefined">
                         <p v-if="groups.length === 0" class="gp-note">{{ text("goals.empty") }}</p>
                         <div v-else class="gp-sheet">
                             <GoalGroup
@@ -353,7 +358,7 @@ const submitCreate = async (): Promise<void> => {
                                 @edit-goal="openEditGoal"
                             />
                         </div>
-                        <Button v-if="list.state.value.more" class="self-start" size="sm" variant="ghost" @click="list.more()">{{ text("page.moreUnknown") }}</Button>
+                        <Button v-if="listState.more" class="self-start" size="sm" variant="ghost" @click="list.more()">{{ text("page.moreUnknown") }}</Button>
                     </template>
                     <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
                     <ReadFailure v-if="failure !== null" :failure="failure" @retry="props.reads.retry()" />

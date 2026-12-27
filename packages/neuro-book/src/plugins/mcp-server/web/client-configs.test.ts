@@ -28,13 +28,27 @@ describe("Codex 的配置", () => {
         expect(server["command"]).toBeUndefined();
     });
 
-    it("经 nbook 命令：不指定作品时参数里没有 --project", () => {
+    it("经 nbook 命令：不指定作品时参数里没有 --project；非缺省状态根自动前置 --state-root", () => {
         const parsed = Bun.TOML.parse(clientConfig({client: "codex", connection: "command", origin: ORIGIN, project: null})) as {mcp_servers: Record<string, Record<string, unknown>>};
         const server = parsed.mcp_servers["neurobook"]!;
         expect(server["command"]).toBe("nbook");
         expect(server["args"]).toEqual(["mcp", "--client", "codex"]);
         expect(server["default_tools_approval_mode"]).toBe("approve");
         expect(server["url"]).toBeUndefined();
+
+        const customRoot = "/tmp/my books/state \"b\"";
+        const parsedCustom = Bun.TOML.parse(
+            clientConfig({client: "codex", connection: "command", origin: ORIGIN, project: PROJECT, stateRoot: customRoot}),
+        ) as {mcp_servers: Record<string, Record<string, unknown>>};
+        expect(parsedCustom.mcp_servers["neurobook"]!["args"]).toEqual([
+            "--state-root",
+            customRoot,
+            "mcp",
+            "--client",
+            "codex",
+            "--project",
+            PROJECT,
+        ]);
     });
 });
 
@@ -48,8 +62,94 @@ describe("Claude Code 的命令", () => {
         expect(words).toHaveLength(9);
     });
 
-    it("经 nbook 命令：-- 之后是 nbook mcp 与作品", () => {
+    it("经 nbook 命令：-- 之后是 nbook mcp 与作品；非缺省状态根（含空格或特殊字符）安全转义且不被 shell 展开", () => {
         const words = shellWords(clientConfig({client: "claude-code", connection: "command", origin: ORIGIN, project: PROJECT}));
         expect(words.slice(words.indexOf("--") + 1)).toEqual(["nbook", "mcp", "--client", "claude-code", "--project", PROJECT]);
+
+        const winWords = shellWords(
+            clientConfig({
+                client: "claude-code",
+                connection: "command",
+                origin: ORIGIN,
+                project: null,
+                stateRoot: "C:\\Users\\Alice Smith\\AppData\\Local\\NeuroBook",
+            }),
+        );
+        expect(winWords.slice(winWords.indexOf("--") + 1)).toEqual([
+            "nbook",
+            "--state-root",
+            "C:\\Users\\Alice Smith\\AppData\\Local\\NeuroBook",
+            "mcp",
+            "--client",
+            "claude-code",
+        ]);
+
+        if (process.platform !== "win32") {
+            const trickyRoot = "/tmp/writer's $HOME `book`/state";
+            const cmd = clientConfig({
+                client: "claude-code",
+                connection: "command",
+                origin: ORIGIN,
+                project: PROJECT,
+                stateRoot: trickyRoot,
+            });
+            const split = Bun.spawnSync(["/bin/sh", "-c", `set -- ${cmd}; printf '%s\\0' "$@"`]);
+            expect(split.exitCode).toBe(0);
+            const argv = split.stdout.toString("utf8").split("\0").slice(0, -1);
+            expect(argv).toEqual([
+                "claude",
+                "mcp",
+                "add",
+                "--scope",
+                "user",
+                "neurobook",
+                "--",
+                "nbook",
+                "--state-root",
+                trickyRoot,
+                "mcp",
+                "--client",
+                "claude-code",
+                "--project",
+                PROJECT,
+            ]);
+        }
+    });
+});
+
+describe("Antigravity CLI 的命令", () => {
+    it("直连：flags 在服务名前面，HTTP 传输，地址带 antigravity 与作品", () => {
+        const words = shellWords(clientConfig({client: "antigravity", connection: "address", origin: ORIGIN, project: PROJECT}));
+        expect(words.slice(0, 6)).toEqual(["agy", "mcp", "add", "--type", "http", "neurobook"]);
+        const url = new URL(words[6]!);
+        expect(Object.fromEntries(url.searchParams)).toEqual({client: "antigravity", project: PROJECT});
+        expect(words).toHaveLength(7);
+    });
+
+    it("经 nbook 命令：-- 之后是 nbook mcp --client antigravity；非缺省状态根安全转义前置 --state-root", () => {
+        const words = shellWords(clientConfig({client: "antigravity", connection: "command", origin: ORIGIN, project: PROJECT}));
+        expect(words.slice(0, 4)).toEqual(["agy", "mcp", "add", "neurobook"]);
+        expect(words[4]).toBe("--");
+        expect(words.slice(5)).toEqual(["nbook", "mcp", "--client", "antigravity", "--project", PROJECT]);
+
+        const customWords = shellWords(
+            clientConfig({
+                client: "antigravity",
+                connection: "command",
+                origin: ORIGIN,
+                project: PROJECT,
+                stateRoot: "/tmp/books/custom root",
+            }),
+        );
+        expect(customWords.slice(customWords.indexOf("--") + 1)).toEqual([
+            "nbook",
+            "--state-root",
+            "/tmp/books/custom root",
+            "mcp",
+            "--client",
+            "antigravity",
+            "--project",
+            PROJECT,
+        ]);
     });
 });

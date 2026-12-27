@@ -17,6 +17,7 @@ import type {PlotAuthorClient} from "../../author";
 import {leadingMark, useActorLens} from "../../beats/actor-lens";
 import type {ActorSecret, BeatActorNote} from "../../beats/actor-lens";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
+import {useHubActive} from "../../hub-pane";
 import {degreeLabel} from "../../labels";
 import type {CausalNetPageState} from "../../pages";
 import {usePlotText} from "../../text";
@@ -36,6 +37,7 @@ const props = defineProps<{
 
 const text = usePlotText();
 const port = useText();
+const hubActive = useHubActive("net");
 
 onMounted(() => {
     if (props.reads.connection.value !== "no-project") {
@@ -71,10 +73,13 @@ const lens = props.client === undefined ? null : useActorLens({
     line: () => windowLine.value,
     person,
     chapters: () => props.beatsStore.snapshot.value?.chapters ?? [],
-    active: () => props.hub === true && props.beatsStore.snapshot.value !== null,
+    active: () => props.hub === true && hubActive.value && props.beatsStore.snapshot.value !== null,
 });
 const NOBODY = "none";
 const lensOpen = shallowRef(false);
+watch(hubActive, (now) => {
+    if (!now) lensOpen.value = false;
+});
 const personName = computed(() => (person.value === null ? null : (lens?.candidates.value.find((item) => item.id === person.value)?.name ?? null)));
 const lensItems = computed<DropdownMenuItemData[]>(() => [
     {id: NOBODY, type: "radio", group: "actor", label: text("hub.actor.nobody"), checked: personName.value === null},
@@ -137,6 +142,7 @@ const isReadonly = computed(() => readonlyReason.value !== null);
                     :readonly="isReadonly"
                     :readonly-reason="readonlyReason"
                     :hub="props.hub"
+                    :active="hubActive"
                     :line="windowLine"
                     :actor="actor"
                     @update:world="onWorld"

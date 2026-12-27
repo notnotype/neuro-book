@@ -221,6 +221,20 @@ describe("约束与选项名取自描述", () => {
         mounted.push(sizes);
         expect(sizes.findAll("[role='radiogroup'] [role='radio']").map((option) => option.text())).toEqual(["12", "14", "true"]);
     });
+
+    it("unpinned 为真时再点当前映射高亮的那一档也照样发出 update:modelValue；缺省为假时不重复发", async () => {
+        const modeSchema = Type.Union([Type.Literal("yolo"), Type.Literal("ask")]);
+        const hints = {choices: [{value: "yolo", label: "都放手"}, {value: "ask", label: "执行前先问"}]};
+        const pinned = mount(SchemaField, {attachTo: document.body, props: {schema: modeSchema, hints, modelValue: "ask", locale: "zh-CN", bare: true, labelledby: "x"}});
+        mounted.push(pinned);
+        await pinned.findAll("[role='radio']")[1]!.trigger("click");
+        expect(pinned.emitted("update:modelValue")).toBeUndefined();
+
+        const unpinned = mount(SchemaField, {attachTo: document.body, props: {schema: modeSchema, hints, modelValue: "ask", unpinned: true, locale: "zh-CN", bare: true, labelledby: "x"}});
+        mounted.push(unpinned);
+        await unpinned.findAll("[role='radio']")[1]!.trigger("click");
+        expect(unpinned.emitted("update:modelValue")).toEqual([["ask"]]);
+    });
 });
 
 describe("describeIssues", () => {
