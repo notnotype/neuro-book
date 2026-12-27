@@ -4,7 +4,8 @@
  * - 清单只有一条 `changed` 订阅，入口启动就挂上；推送是整份清单，直接换掉。
  * - 被跟踪的运行各一条 `stream` 订阅，几处同时跟踪同一次运行时共用，最后一处放开才退订。先订阅再读图；流里的图与读到的图按 `updatedAt`
  *   取新的，读得慢也不会把画面退回去。
- * - 运行停下、图也到了最后一张，就放开它的 `stream`：长对话里每张卡片都跟踪一次运行，不放会一直攒着。清单说它又在走了再接上。
+ * - 运行停下、图也到了最后一张，就放开它的 `stream`：长对话里每张卡片都跟踪一次运行，不放会一直攒着。清单说它又在走了再接上；
+ *   停着时采用、放弃也会改图，清单里的修订号一变就补读一次图。
  * - 断线重连后（`onResync`）整份重读：中间漏掉的增量补不回来，正在写的文字清掉，从下一截起算作缺头。
  */
 
@@ -146,14 +147,26 @@ export function createRunsStore(options: RunsStoreOptions): RunsStore {
             unsubscribe = null;
             resting = true;
         };
-        const takeSummary = (next: FlowRunSummary): void => {
-            summary.value = next;
-            if (resting && !closed && isLive(next)) connect();
-            else rest();
-        };
         const takeGraph = (next: WorkflowGraphSnapshot): void => {
             if (graph.value === null || next.updatedAt >= graph.value.updatedAt) graph.value = next;
             rest();
+        };
+        let redraws = 0;
+        /** `stream` 放开以后图变了：补读一次。连着变几次只认最后一次读到的，期间重新接上了就交给新的订阅。 */
+        const redraw = async (): Promise<void> => {
+            const mine = ++redraws;
+            const since = generation;
+            const drawn = await remote.graph(at);
+            if (closed || mine !== redraws || since !== generation) return;
+            if (drawn.ok) takeGraph(drawn.value);
+            else report(`workflow: rereading graph of ${run} failed: ${drawn.code}`);
+        };
+        const takeSummary = (next: FlowRunSummary): void => {
+            const before = summary.value;
+            summary.value = next;
+            if (!resting || closed) rest();
+            else if (isLive(next)) connect();
+            else if (before?.revision !== next.revision || before.selectedSnapshotId !== next.selectedSnapshotId) void redraw();
         };
         const onFrame = ({frame}: StreamEnvelope): void => {
             if (frame.kind === "graph") takeGraph(frame.graph);

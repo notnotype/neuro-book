@@ -168,6 +168,23 @@ describe("Spec workflow.host 窗口里的运行视图", () => {
         expect(streams.open).toBe(0);
     });
 
+    it("写完放开推送以后再采用：打开着的图跟着写“已采用”，不为此重新接上推送", async () => {
+        const {world, store, streams, start} = await scene();
+        world.model.queue(streamed(["写完了"]));
+        const run = await start("adopt");
+        const handle = store.track(run);
+        await until(world, "写完并放开", () => handle.summary.value?.state === "completed" && handle.graph.value?.status === "completed" && streams.opened > 0 && streams.open === 0);
+        const terminal = () => handle.graph.value?.nodes.find((node) => node.kind === "terminal");
+        expect(terminal()?.label).not.toContain("已采用");
+        const {opened} = streams;
+
+        expect(await handle.select(`${run}:v0`)).toMatchObject({ok: true});
+        await until(world, "图上写着采用了哪一稿", () => terminal()?.label === "已采用 v0");
+        expect(handle.graph.value?.edges.some((edge) => edge.label === "已采纳")).toBe(true);
+        expect(handle.summary.value?.selectedSnapshotId).toBe(`${run}:v0`);
+        expect(streams).toEqual({open: 0, opened});
+    });
+
     it("不是这部作品的运行写没有；写完的运行接着做不了，告诉用户一次", async () => {
         const {world, store, refused, start} = await scene();
         const missing = store.track("nope");
