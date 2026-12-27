@@ -74,7 +74,7 @@ owners:
 
 ## 边界与兼容
 
-公开接口只有贡献 `nbook.bots.main`（`agent.sessionOwners`）。阶段 ① 的 bot 视图（`nbook.bots.chat`）删掉：它没有随发布版本带出去，开发者本机布局里留着的标签按 [`workbench/views.md`](../workbench/views.md) 输出 7 的占位关掉。
+公开接口只有贡献 `nbook.bots.main`（`agent.sessionOwners`）。阶段 ① 的 bot 视图（`nbook.bots.chat`）删掉：它没有随发布版本带出去，布局记录里留着的标签按 [`workbench/views.md`](../workbench/views.md) 输出 20 在恢复时直接摘掉。
 
 ## 验收与 Smoke
 

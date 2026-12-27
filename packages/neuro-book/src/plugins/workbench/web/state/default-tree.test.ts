@@ -231,6 +231,40 @@ describe("被取代的旧视图（views.md 输出 20）", () => {
     });
 });
 
+describe("已下线的内置视图（views.md 输出 20）", () => {
+    /** 老版本存下的布局：`nbook.bots.chat` 与会话列表挂在底部面板、侧栏，旁边还有一个没启用的第三方插件视图。 */
+    const old: ViewCatalog = new Map([
+        ...CATALOG,
+        ["nbook.bots.chat", VIEW("panel", 1)],
+        ["nbook.agent.sessions", VIEW("sidebar", 9)],
+        ["acme.notes.list", VIEW("panel", 2)],
+    ]);
+    const retired = ["nbook.bots.chat", "nbook.agent.sessions"];
+
+    for (const [where, place] of [
+        ["底部面板", (doc: LayoutDoc) => doc],
+        ["拖进侧栏的容器", (doc: LayoutDoc) => {
+            const target = sectionLanding(doc, "sidebar", GROUP);
+            if (target === null) throw new Error("侧栏不用容器");
+            return settleContainers(must(moveTabToEdge(doc, {tab: "view:nbook.bots.chat", target, container: GROUP}, createLayoutPolicy())));
+        }],
+    ] as const) {
+        it(`${where}里的旧视图标签与入口直接摘掉，不留占位；其余照旧，第三方视图缺声明仍留着`, () => {
+            const stored = place(defaultLayoutDoc(old, CONTAINERS));
+            expect(findTab(stored, "view:nbook.bots.chat")).not.toBeNull();
+            const after = reconcileViews(stored, CATALOG, CONTAINERS);
+            for (const id of retired) {
+                expect(findTab(after, `view:${id}`)).toBeNull();
+                expect(Object.values(after.panels).flatMap((panel) => panel.entries ?? [])).not.toContain(`view:${id}`);
+                expect(Object.values(after.panels).map((panel) => panel.activeContainer)).not.toContain(`view:${id}`);
+            }
+            expect(findTab(after, "view:acme.notes.list")).not.toBeNull();
+            for (const id of CATALOG.keys()) expect(findTab(after, `view:${id}`)).not.toBeNull();
+            expect(validateLayoutDoc(after).ok).toBe(true);
+        });
+    }
+});
+
 describe("后来才出现的视图（输出 4）", () => {
     const without = (...ids: string[]): ViewCatalog => new Map([...CATALOG].filter(([id]) => !ids.includes(id)));
 
