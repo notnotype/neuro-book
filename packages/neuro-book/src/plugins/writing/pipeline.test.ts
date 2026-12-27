@@ -1398,6 +1398,26 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
             extractCandidates: true,
         });
         expect(staleTrigger).toMatchObject({ok: false, code: "commit-stale"});
+
+        // 5. 章节开头有属性时，采用只换正文：属性一个字节不动。
+        const head = "---\ntitle: 新雪\nstatus: draft\n---\n\n";
+        const hashOf = (value: string): string => createHash("sha256").update(value, "utf8").digest("hex");
+        await writeFile(bookPath, `${head}旧稿第一句。\n`);
+        const withHead = await writingRemote.commitDraft({
+            mode: "server_file_commit",
+            project: h.project.id,
+            runId: toolStart.value.runId,
+            chapterId: "ch1",
+            chapterPath: "manuscripts.binder/ch1.md",
+            snapshotId,
+            expectedBaselineHash: hashOf(`${head}旧稿第一句。\n`),
+        });
+        if (!withHead.ok) throw new Error(JSON.stringify(withHead));
+        const saved = await readFile(bookPath, "utf8");
+        expect(saved.startsWith("---\ntitle: 新雪\nstatus: draft\n---\n")).toBe(true);
+        expect(saved.endsWith(newDraftText)).toBe(true);
+        expect(saved).not.toContain("旧稿第一句");
+        expect(withHead.value.savedBytesHash).toBe(hashOf(saved));
     });
 });
 

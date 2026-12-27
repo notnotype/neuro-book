@@ -34,6 +34,8 @@ import {modelsBrowserPlugin} from "nbook/plugins/models/web/plugin";
 import {webBrowserPlugin} from "nbook/plugins/web-tools/web/plugin";
 import {workflowBrowserPlugin} from "nbook/plugins/workflow/web/plugin";
 import {workflowCatalogs} from "nbook/plugins/workflow/web/text";
+import {writingBrowserPlugin} from "nbook/plugins/writing/web/plugin";
+import {writingCatalogs} from "nbook/plugins/writing/web/text";
 import {pageAgentWebPlugin} from "nbook/plugins/page-agent/web/plugin";
 import {webCatalogs} from "nbook/plugins/web-tools/web/text";
 import {modelsCatalogs} from "nbook/plugins/models/web/text";
@@ -128,6 +130,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.page-agent": pageAgentWebPlugin,
     "nbook.tasks": tasksBrowserPlugin,
     "nbook.workflow": workflowBrowserPlugin,
+    "nbook.writing": writingBrowserPlugin,
     "nbook.agent": agentBrowserPlugin,
     "nbook.mcp-server": mcpServerBrowserPlugin,
     "nbook.radar": radarBrowserPlugin,
@@ -182,6 +185,7 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.web": webCatalogs,
     "nbook.tasks": tasksCatalogs,
     "nbook.workflow": workflowCatalogs,
+    "nbook.writing": writingCatalogs,
     "nbook.plugins": pluginsCatalogs,
     "nbook.projects": projectsCatalogs,
     "nbook.settings": settingsCatalogs,

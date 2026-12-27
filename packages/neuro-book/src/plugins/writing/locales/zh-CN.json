@@ -1,0 +1,78 @@
+{
+    "commands": {
+        "draft": {
+            "title": "写这一章",
+            "noChapter": "先打开一章正文"
+        }
+    },
+    "titleItems": {
+        "draft": "写这一章"
+    },
+    "state": {
+        "canDraft": {
+            "reason": "先打开一章正文"
+        }
+    },
+    "tier": {
+        "fast": "直出",
+        "quality": "审修",
+        "refine": "精修"
+    },
+    "capsule": {
+        "stop": "停在这一稿",
+        "view": "看稿",
+        "ready": "稿子写好了",
+        "stopped": "停在这一稿",
+        "dismiss": "收起"
+    },
+    "start": {
+        "title": "写这一章",
+        "outline": "这一章写什么",
+        "outlinePlaceholder": "谁在哪里，发生什么，停在哪一刻",
+        "tier": "写法",
+        "fast": "直出初稿",
+        "quality": "写完再审修",
+        "words": "目标字数",
+        "submit": "开始写"
+    },
+    "draft": {
+        "versions": "看哪一稿",
+        "first": "{{label}} 初稿",
+        "rolledBack": "{{label}} 已回退",
+        "changes_other": "改了 {{count}} 处",
+        "same": "没有改动",
+        "keep": "留",
+        "keeps_other": "留住 {{count}} 句",
+        "needsReview": "没审完，要你过目",
+        "keepTitle": "审校时留住的原句",
+        "writing": "正在写",
+        "loading": "正在读取候选稿",
+        "failed": "没能读到候选稿",
+        "retry": "重试",
+        "folded_other": "{{count}} 段没有改动"
+    },
+    "actions": {
+        "adopt": "采用当前稿",
+        "adopted": "已采用",
+        "refine": "再精修一轮",
+        "restoreFirst": "撤回至初稿"
+    },
+    "adopt": {
+        "changedTitle": "换掉这一章现在的正文？",
+        "changed": "写稿期间正文改过。采用后，现在的正文会换成 {{label}}；原来的留在版本历史里。",
+        "confirm": "换成这一稿",
+        "done": "{{label}} 已写进正文"
+    },
+    "errors": {
+        "role-unbound": "审校要用的模型角色还没有设置",
+        "no-model": "还没有能用的模型",
+        "no-credentials": "模型的密钥没有填好",
+        "context-insufficient": "模型的上下文放不下这一章",
+        "invalid-style-slots": "这部作品的文风设置写不成一份",
+        "hard-gate-failed": "这一稿没有通过校验，不能采用",
+        "baseline-changed": "正文刚被改过，请再采用一次",
+        "already-active": "这一章正在写",
+        "documents-blocked": "正文还有没保存好的改动，先处理它们",
+        "other": "没有办成，请重试"
+    }
+}

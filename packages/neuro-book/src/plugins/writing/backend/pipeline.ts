@@ -32,6 +32,7 @@ import type {
     WorkflowStageUnit,
 } from "nbook/plugins/workflow/shared/contracts";
 import type {ProjectsService} from "nbook/shared/projects";
+import {markdownBodyOffset} from "nbook/shared/prose-spans";
 
 import {
     ContractOverridesSchema,
@@ -413,9 +414,13 @@ export class WritingPipelineCore implements WritingPipelineService {
             }
         }
 
+        // 候选只有正文：章节开头的属性（标题、状态、标签）不归模型写，原样留下；候选自己带了一份就按候选的。
+        const before = current.ok ? new TextDecoder("utf-8", {ignoreBOM: true}).decode(current.value.bytes) : "";
+        const head = before.slice(0, markdownBodyOffset(before));
+        const text = head !== "" && markdownBodyOffset(snapshot.text) === 0 ? head + snapshot.text : snapshot.text;
         const title = input.groupTitle ?? `写作管线定稿（${snapshot.label}）`;
         const written = await files.group({title}, async (scoped, group) => {
-            const res = await scoped.write(address, snapshot.text, {
+            const res = await scoped.write(address, text, {
                 expect: expectedBaselineHash === "absent" ? "absent" : {hash: expectedBaselineHash},
                 createParents: true,
             });
