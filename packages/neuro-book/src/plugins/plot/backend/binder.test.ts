@@ -507,3 +507,166 @@ describe("章讲哪条线（plot.beats 输出 26）", () => {
         expect(await readFile(join(fx.binderDir, "binder.xml"), "utf8")).toBe(kept);
     });
 });
+
+describe("单次原子批量挪章与单步撤销（Issue #290 Phase 1，plot.beats 输出 17）", () => {
+    test("倒序点选按阅读相对序保序：甲[1,2,3] 乙[4,5] 先选 4 后选 2 放到 5 后 -> 甲[1,3] 乙[5,2,4]，一次撤销恢复原树", async () => {
+        const xml = `<binder nextId="6">
+  <group title="甲">
+    <chapter id="1" title="一"/>
+    <chapter id="2" title="二" line="r1">
+      <segment from="3" line="main"/>
+    </chapter>
+    <chapter id="3" title="三"/>
+  </group>
+  <group title="乙">
+    <chapter id="4" title="四"/>
+    <chapter id="5" title="五"/>
+  </group>
+</binder>\n`;
+        const files = {
+            "00001-一.md": "第一章正文",
+            "00002-二.md": "第二章正文\n第二段\n第三段",
+            "00003-三.md": "第三章正文",
+            "乙/00004-四.md": "子文件夹里的第四章正文",
+            "00005-五.md": "第五章正文",
+        };
+        const fx = await openBinderFixture("batch-reverse-order", xml, {});
+        await mkdir(join(fx.binderDir, "乙"), {recursive: true});
+        for (const [rel, body] of Object.entries(files)) {
+            await writeFile(join(fx.binderDir, rel), body, "utf8");
+        }
+        await fx.service.setChapters(
+            ["1", "2", "3", "4", "5"],
+            new Map([["2", [{from: 1, line: "r1"}, {from: 3, line: "main"}]]]),
+            chapterTitles(fx.projectRoot),
+            (await readBinder(fx.projectRoot)).ok ? (await readBinder(fx.projectRoot) as {ok: true; groups: ReturnType<typeof fx.service.chapters>["groups"]}).groups : undefined,
+        );
+
+        const moved = await fx.manager.moveChapters({chapterIds: ["4", "2"], afterChapterId: "5"});
+        expect(moved.ok).toBe(true);
+        if (!moved.ok) return;
+        expect(moved.value.noop).toBeUndefined();
+        expect(moved.value.chapterIds).toEqual(["2", "4"]);
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "3", "5", "2", "4"]);
+        expect(await volumes(fx.projectRoot)).toEqual({"甲": ["1", "3"], "乙": ["5", "2", "4"]});
+
+        // 正文文件字节与子文件夹路径不变，世界线与 segment 不变
+        for (const [rel, body] of Object.entries(files)) {
+            expect(await readFile(join(fx.binderDir, rel), "utf8")).toBe(body);
+        }
+        const reparsed = parseBinder(await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8"));
+        expect(reparsed.ok).toBe(true);
+        if (reparsed.ok) {
+            expect(reparsed.lines.get("2")).toEqual([{from: 1, line: "r1"}, {from: 3, line: "main"}]);
+        }
+
+        // 单步原子撤销完整还原原树
+        expect((await fx.manager.restoreBinder(moved.value.beforeXml)).ok).toBe(true);
+        expect(await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8")).toBe(xml);
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "2", "3", "4", "5"]);
+        expect(await volumes(fx.projectRoot)).toEqual({"甲": ["1", "2", "3"], "乙": ["4", "5"]});
+    });
+
+    test("15 个跨卷不连续章（含嵌套同名卷、空卷与根级散章）一次移入空卷并一步撤销恢复", async () => {
+        const xml = `<binder nextId="21">
+  <chapter id="1" title="楔子"/>
+  <group title="第一卷">
+    <chapter id="2"/><chapter id="3"/><chapter id="4"/><chapter id="5"/><chapter id="6"/>
+    <group title="番外">
+      <chapter id="7"/><chapter id="8"/>
+    </group>
+  </group>
+  <group title="空卷"/>
+  <group title="第二卷">
+    <chapter id="9"/><chapter id="10"/><chapter id="11"/><chapter id="12"/><chapter id="13"/><chapter id="14"/>
+    <group title="番外">
+      <chapter id="15"/><chapter id="16"/><chapter id="17"/>
+    </group>
+  </group>
+  <chapter id="18"/><chapter id="19"/><chapter id="20"/>
+</binder>\n`;
+        const files = Object.fromEntries(Array.from({length: 20}, (_, idx) => [`${String(idx + 1).padStart(5, "0")}-章.md`, `正文-${String(idx + 1)}`]));
+        const fx = await openBinderFixture("batch-15-chapters", xml, files);
+        const shape = () => {
+            type Node = ReturnType<typeof fx.service.chapters>["groups"][number];
+            const walk = (nodes: readonly Node[]): unknown[] => nodes.map((node) => (node.kind === "chapter" ? node.id : [node.title, ...walk(node.children)]));
+            return walk(fx.service.chapters().groups);
+        };
+
+        // 打乱顺序传入 15 个分散在根级、主卷与两个同名子卷「番外」中的章，移入先序下标为 2 的「空卷」（0:第一卷, 1:第一卷/番外, 2:空卷）
+        const pickedReversed = ["20", "18", "17", "15", "14", "12", "11", "9", "8", "7", "6", "5", "3", "2", "1"];
+        expect(pickedReversed).toHaveLength(15);
+        const expectedInOrder = ["1", "2", "3", "5", "6", "7", "8", "9", "11", "12", "14", "15", "17", "18", "20"];
+
+        const moved = await fx.manager.moveChapters({chapterIds: pickedReversed, volumeIndex: 2});
+        expect(moved.ok).toBe(true);
+        if (!moved.ok) return;
+        expect(moved.value.chapterIds).toEqual(expectedInOrder);
+        expect(shape()).toEqual([
+            ["第一卷", "4", ["番外"]],
+            ["空卷", ...expectedInOrder],
+            ["第二卷", "10", "13", ["番外", "16"]],
+            "19",
+        ]);
+
+        // 一次 restoreBinder 恢复全部 20 章与嵌套结构
+        expect((await fx.manager.restoreBinder(moved.value.beforeXml)).ok).toBe(true);
+        expect(await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8")).toBe(xml);
+    });
+
+    test("父级卷改变但扁平阅读序不变时仍正常落盘；整树无变化时返回 noop:true 且不改写磁盘", async () => {
+        const fx = await openBinderFixture("batch-parent-vs-noop", TWO_VOLUMES, TWO_VOLUME_FILES);
+        const normalized = await fx.manager.moveChapters({chapterIds: ["1", "2"], volumeIndex: 0});
+        expect(normalized.ok).toBe(true);
+        if (normalized.ok) expect(normalized.value.noop).toBe(true);
+        expect(await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8")).toBe(TWO_VOLUMES);
+
+        // 把卷一末尾的第 2 章挪到卷二第 3 章之前：扁平章序仍是 [1, 2, 3]（世界 version 不变），但卷归属变了 -> 必须落盘且非 noop
+        const verBefore = fx.service.status().version;
+        const crossGroupSameFlat = await fx.manager.moveChapters({chapterIds: ["2"], beforeChapterId: "3"});
+        expect(crossGroupSameFlat.ok).toBe(true);
+        if (!crossGroupSameFlat.ok) return;
+        expect(crossGroupSameFlat.value.noop).toBeUndefined();
+        expect(fx.service.status().version).toBe(verBefore);
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "2", "3"]);
+        expect(await volumes(fx.projectRoot)).toEqual({"第一卷": ["1"], "第二卷": ["2", "3"]});
+
+        // 已经在第 3 章之前，再挪一次属于整树无变化 -> noop: true，不重写文件
+        const xmlAfterCross = await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8");
+        const repeatNoop = await fx.manager.moveChapters({chapterIds: ["2"], beforeChapterId: "3"});
+        expect(repeatNoop.ok).toBe(true);
+        if (repeatNoop.ok) expect(repeatNoop.value.noop).toBe(true);
+        expect(await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8")).toBe(xmlAfterCross);
+    });
+
+    test("无效输入与失效落点严格拒绝，绝不静默退化到活页夹根末", async () => {
+        const fx = await openBinderFixture("batch-reject", TWO_VOLUMES, TWO_VOLUME_FILES);
+        const before = await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8");
+
+        const invalidCases = [
+            await fx.manager.moveChapters({chapterIds: [], volumeIndex: 0}),
+            await fx.manager.moveChapters({chapterIds: ["1", "1"], volumeIndex: 1}),
+            await fx.manager.moveChapters({chapterIds: ["1"]}),
+            await fx.manager.moveChapters({chapterIds: ["1"], beforeChapterId: "3", volumeIndex: 1}),
+            await fx.manager.moveChapters({chapterIds: ["1", "2"], beforeChapterId: "2"}),
+            await fx.manager.moveChapters({chapterIds: ["1", "2"], afterChapterId: "1"}),
+            await fx.manager.moveChapters({chapterIds: ["1"], volumeIndex: -1}),
+        ];
+        for (const res of invalidCases) {
+            expect(res).toMatchObject({ok: false, code: "invalid-input"});
+        }
+
+        const missingCases = [
+            await fx.manager.moveChapters({chapterIds: ["1", "99"], volumeIndex: 1}),
+            await fx.manager.moveChapters({chapterIds: ["1"], beforeChapterId: "99"}),
+            await fx.manager.moveChapters({chapterIds: ["1"], afterChapterId: "99"}),
+            await fx.manager.moveChapters({chapterIds: ["1"], volumeIndex: 5}),
+        ];
+        for (const res of missingCases) {
+            expect(res).toMatchObject({ok: false, code: "not-found"});
+        }
+
+        expect(await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8")).toBe(before);
+        expect(await volumes(fx.projectRoot)).toEqual({"第一卷": ["1", "2"], "第二卷": ["3"]});
+    });
+});

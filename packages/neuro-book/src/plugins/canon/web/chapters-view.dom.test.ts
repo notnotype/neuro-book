@@ -367,7 +367,7 @@ function source(log: string[], result: Awaited<ReturnType<ChapterEditSource["del
         log.push(name);
         return Promise.resolve(result);
     };
-    return {want: () => undefined, createChapter: refuse, moveChapter: refuse, createVolume: refuse, renameVolume: refuse, moveVolume: refuse, deleteVolume: refuse, renameChapter: write("改名"), deleteChapter: write("删章")};
+    return {want: () => undefined, createChapter: refuse, moveChapter: refuse, moveChapters: refuse, createVolume: refuse, renameVolume: refuse, moveVolume: refuse, deleteVolume: refuse, undo: refuse, redo: refuse, renameChapter: write("改名"), deleteChapter: write("删章")};
 }
 /** 编辑器的文档协调器：只记先后。真的那一个在 e2e 里验（`e2e/chapter-outline-edit.e2e.ts`）。 */
 function documents(log: string[], blocked = false): DocumentCoordinator {

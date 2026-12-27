@@ -5,7 +5,7 @@
 
 import type {ChapterEditOutcome, ChapterEditSource, ChapterPlace, VolumePlace} from "nbook/plugins/canon/shared/contracts";
 
-import type {BinderWriteOutcome, BinderWriteRequest, PlotBeatsSharedStore} from "./shared-store";
+import type {BinderWriteOutcome, BinderWriteRequest, PlotBeatsSharedStore, UndoStep} from "./shared-store";
 import {bt} from "./beat-text";
 
 const ORIGIN = "chapter-outline";
@@ -16,15 +16,18 @@ function outcomeOf(result: BinderWriteOutcome): ChapterEditOutcome {
     const volume = /^vol-(\d+)$/u.exec(result.volumeId ?? "")?.[1];
     return {
         ok: true,
+        ...(result.noop === true ? {noop: true} : {}),
         ...(result.chapterId === undefined ? {} : {chapter: result.chapterId}),
+        ...(result.chapterIds === undefined ? {} : {chapters: result.chapterIds}),
         ...(volume === undefined ? {} : {volume: Number(volume) - 1}),
     };
 }
 
-function placeInput(place: ChapterPlace): {beforeChapterId: string} | {afterChapterId: string} | {volumeIndex: number} {
+function placeInput(place: ChapterPlace): {beforeChapterId: string} | {afterChapterId: string} | {volumeIndex: number} | {appendRoot: true} {
     if ("before" in place) return {beforeChapterId: place.before};
     if ("after" in place) return {afterChapterId: place.after};
-    return {volumeIndex: place.volume};
+    if ("volume" in place) return {volumeIndex: place.volume};
+    return {appendRoot: true};
 }
 
 const volumeInput = (place: VolumePlace): {beforeVolumeIndex: number | null; afterVolumeIndex: number | null} => ({
@@ -32,19 +35,67 @@ const volumeInput = (place: VolumePlace): {beforeVolumeIndex: number | null; aft
     afterVolumeIndex: place !== null && "after" in place ? place.after : null,
 });
 
-export function chapterEditSource(store: Pick<PlotBeatsSharedStore, "runBinderWrite" | "deleteChapterPaired">): ChapterEditSource {
-    const write = async (label: string, run: BinderWriteRequest["run"], chapterId?: string): Promise<ChapterEditOutcome> =>
-        outcomeOf(await store.runBinderWrite({label, origin: ORIGIN, ...(chapterId === undefined ? {} : {chapterId}), run}));
+function stepOutcome(step: UndoStep | null): ChapterEditOutcome {
+    const detail = step?.detail;
+    if (detail !== null && typeof detail === "object") {
+        const chapters = (detail as {readonly chapters?: unknown}).chapters;
+        const chapter = (detail as {readonly chapter?: unknown}).chapter;
+        if (Array.isArray(chapters) && chapters.every((id): id is string => typeof id === "string")) {
+            return {ok: true, chapters, ...(chapters.length === 1 ? {chapter: chapters[0]!} : {})};
+        }
+        if (typeof chapter === "string") {
+            return {ok: true, chapter, chapters: [chapter]};
+        }
+    }
+    return {ok: true};
+}
+
+export type ChapterEditStorePort = Pick<
+    PlotBeatsSharedStore,
+    "runBinderWrite" | "deleteChapterPaired" | "notice" | "undo" | "redo" | "onHistory"
+>;
+
+export function chapterEditSource(store: ChapterEditStorePort): ChapterEditSource {
+    const write = async (label: string, run: BinderWriteRequest["run"], chapterId?: string, chapterIds?: readonly string[]): Promise<ChapterEditOutcome> =>
+        outcomeOf(await store.runBinderWrite({
+            label,
+            origin: ORIGIN,
+            ...(chapterId === undefined ? {} : {chapterId}),
+            ...(chapterIds === undefined ? {} : {chapterIds}),
+            ...(chapterIds !== undefined ? {detail: {chapters: chapterIds}} : chapterId !== undefined ? {detail: {chapter: chapterId}} : {}),
+            run,
+        }));
+    const runHistory = async (kind: "undo" | "redo"): Promise<ChapterEditOutcome> => {
+        const prevNoticeId = store.notice.value?.id ?? -1;
+        let handled: UndoStep | null = null;
+        const off = store.onHistory((eventKind, step) => {
+            if (eventKind === kind) handled = step;
+        });
+        try {
+            const ok = kind === "undo" ? await store.undo(ORIGIN) : await store.redo(ORIGIN);
+            if (ok) return stepOutcome(handled);
+            const currentNotice = store.notice.value;
+            if (currentNotice !== null && currentNotice.id !== prevNoticeId && currentNotice.tone === "warn") {
+                return {ok: false, reason: currentNotice.text};
+            }
+            return {ok: true, noop: true};
+        } finally {
+            off();
+        }
+    };
     const titled = (title: string): {title?: string} => (title.trim() === "" ? {} : {title: title.trim()});
     return {
         want: () => undefined,
         createChapter: (title, place) => write(bt("newChapter"), (client) => client.beats("createChapter", {...titled(title), ...(place === null ? {} : placeInput(place))})),
         renameChapter: (chapterId, title) => write(bt("renameChapter"), (client) => client.beats("renameChapter", {chapterId, title}), chapterId),
         moveChapter: (chapterId, place) => write(bt("reorderChapters"), (client) => client.beats("moveChapter", {chapterId, ...placeInput(place)}), chapterId),
-        deleteChapter: async (chapterId) => outcomeOf(await store.deleteChapterPaired(chapterId, ORIGIN)),
+        moveChapters: (chapterIds, place) => write(bt("reorderChapters"), (client) => client.beats("moveChapters", {chapterIds: [...chapterIds], ...placeInput(place)}), undefined, chapterIds),
+        deleteChapter: async (chapterId) => outcomeOf(await store.deleteChapterPaired(chapterId, ORIGIN, {chapter: chapterId})),
         createVolume: (title, place) => write(bt("newVolume"), (client) => client.beats("createVolume", {...titled(title), ...volumeInput(place)})),
         renameVolume: (volumeIndex, title) => write(bt("renameVolume"), (client) => client.beats("renameVolume", {volumeIndex, title})),
         moveVolume: (volumeIndex, place) => write(bt("reorderVolumes"), (client) => client.beats("moveVolume", {volumeIndex, ...volumeInput(place)})),
         deleteVolume: (volumeIndex) => write(bt("deleteVolume"), (client) => client.beats("deleteVolume", {volumeIndex})),
+        undo: () => runHistory("undo"),
+        redo: () => runHistory("redo"),
     };
 }

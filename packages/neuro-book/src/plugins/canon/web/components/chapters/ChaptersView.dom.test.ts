@@ -339,8 +339,9 @@ function editor(answer: (call: string) => ChapterEditOutcome = () => ({ok: true}
     };
     const given: ChaptersEditor = {
         blocked,
-        createChapter: record("createChapter"), renameChapter: record("renameChapter"), moveChapter: record("moveChapter"), deleteChapter: record("deleteChapter"),
+        createChapter: record("createChapter"), renameChapter: record("renameChapter"), moveChapter: record("moveChapter"), moveChapters: record("moveChapters"), deleteChapter: record("deleteChapter"),
         createVolume: record("createVolume"), renameVolume: record("renameVolume"), moveVolume: record("moveVolume"), deleteVolume: record("deleteVolume"),
+        undo: record("undo"), redo: record("redo"),
     };
     return {calls, given};
 }

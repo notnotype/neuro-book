@@ -158,9 +158,11 @@ export type BinderFileUndo = Static<typeof BinderFileUndoSchema>;
 
 export const BinderMutationResultSchema = Type.Object({
     chapterId: Type.Optional(Type.String()),
+    chapterIds: Type.Optional(Type.Array(Type.String({minLength: 1}))),
     volumeId: Type.Optional(Type.String()),
     beforeXml: Type.Union([Type.String(), Type.Null()]),
     afterXml: Type.String(),
+    noop: Type.Optional(Type.Boolean()),
     fileUndo: Type.Optional(BinderFileUndoSchema),
     fileRedo: Type.Optional(BinderFileUndoSchema),
 }, {additionalProperties: false});
@@ -261,6 +263,19 @@ const methods = {
             volumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
             beforeChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
             afterChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+        }, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 单次原子批量挪章：按当前阅读相对序保序插入目标位置，只改活页夹清单与派生章序，树未变时 `noop: true` 不落盘。 */
+    moveChapters: {
+        input: Type.Object({
+            chapterIds: Type.Array(Type.String({minLength: 1}), {minItems: 1}),
+            volumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
+            beforeChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+            afterChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+            appendRoot: Type.Optional(Type.Boolean()),
         }, {additionalProperties: false}),
         output: BinderMutationResultSchema,
         effect: "write",

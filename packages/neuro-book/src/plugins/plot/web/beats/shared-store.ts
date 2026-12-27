@@ -129,12 +129,13 @@ export interface BinderWriteRequest {
     readonly label: string;
     readonly origin: BeatSurfaceOrigin;
     readonly chapterId?: string;
+    readonly chapterIds?: readonly string[];
     readonly detail?: unknown;
     readonly run: (client: PlotAuthorClient) => Promise<CanonResult<BinderMutationResult>>;
 }
 
 export type BinderWriteOutcome =
-    | {readonly ok: true; readonly chapterId?: string; readonly volumeId?: string}
+    | {readonly ok: true; readonly chapterId?: string; readonly chapterIds?: readonly string[]; readonly volumeId?: string; readonly noop?: boolean}
     | {readonly ok: false; readonly code: string; readonly reason: string; readonly partial?: boolean};
 
 export interface EditWindowState {
@@ -326,12 +327,19 @@ export function createPlotBeatsSharedStore(
         clearNotice();
     }
 
-    function markChapterPending(chapterId: string | undefined, active: boolean) {
-        if (!chapterId) return;
+    function markChaptersPending(ids: readonly (string | undefined)[], active: boolean) {
+        const valid = ids.filter((id): id is string => Boolean(id));
+        if (valid.length === 0) return;
         const next = new Set(pendingChapterOps.value);
-        if (active) next.add(chapterId);
-        else next.delete(chapterId);
+        for (const id of valid) {
+            if (active) next.add(id);
+            else next.delete(id);
+        }
         pendingChapterOps.value = next;
+    }
+
+    function markChapterPending(chapterId: string | undefined, active: boolean) {
+        markChaptersPending([chapterId], active);
     }
 
     function reconcileSelectionAfterSnapshot(next: WorldBeatsSnapshot) {
@@ -589,16 +597,36 @@ export function createPlotBeatsSharedStore(
 
     async function runBinderWrite(req: BinderWriteRequest): Promise<BinderWriteOutcome> {
         dropStickyOnNextUserAction();
-        markChapterPending(req.chapterId, true);
+        const pendingIds = req.chapterIds ?? (req.chapterId === undefined ? [] : [req.chapterId]);
+        markChaptersPending(pendingIds, true);
         return enqueue(async (): Promise<BinderWriteOutcome> => {
             try {
                 const res = await req.run(client);
                 if (!res.ok) {
                     return {ok: false, code: res.failure.code, reason: formatBeatFailure(res.failure, snapshot.value)};
                 }
+                if (res.value.noop === true) {
+                    return {
+                        ok: true,
+                        noop: true,
+                        ...(res.value.chapterId === undefined ? {} : {chapterId: res.value.chapterId}),
+                        ...(res.value.chapterIds === undefined ? {} : {chapterIds: res.value.chapterIds}),
+                        ...(res.value.volumeId === undefined ? {} : {volumeId: res.value.volumeId}),
+                    };
+                }
                 const prevVersion = snapshot.value?.version ?? null;
                 if (prevVersion !== null) skipShapeBumpForVersion = prevVersion + 1;
                 await ensureLoaded(true);
+                if (skipShapeBumpForVersion !== null && snapshot.value?.version !== skipShapeBumpForVersion) {
+                    skipShapeBumpForVersion = null;
+                }
+                const autoDetail = req.detail !== undefined
+                    ? req.detail
+                    : res.value.chapterIds !== undefined
+                        ? {chapters: res.value.chapterIds}
+                        : res.value.chapterId !== undefined
+                            ? {chapter: res.value.chapterId}
+                            : undefined;
                 pushUndo({
                     kind: "binder",
                     label: req.label,
@@ -609,15 +637,16 @@ export function createPlotBeatsSharedStore(
                         ...(res.value.fileUndo === undefined ? {} : {fileUndo: res.value.fileUndo}),
                         ...(res.value.fileRedo === undefined ? {} : {fileRedo: res.value.fileRedo}),
                     },
-                    detail: req.detail,
+                    ...(autoDetail === undefined ? {} : {detail: autoDetail}),
                 });
                 return {
                     ok: true,
                     ...(res.value.chapterId === undefined ? {} : {chapterId: res.value.chapterId}),
+                    ...(res.value.chapterIds === undefined ? {} : {chapterIds: res.value.chapterIds}),
                     ...(res.value.volumeId === undefined ? {} : {volumeId: res.value.volumeId}),
                 };
             } finally {
-                markChapterPending(req.chapterId, false);
+                markChaptersPending(pendingIds, false);
             }
         });
     }
