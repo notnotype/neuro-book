@@ -17,7 +17,14 @@ import type {
     ModelResponse,
     ToolDeclaration,
 } from "@notnotype/nb-harness/kernel/contracts";
-import type {WorkflowCandidateSnapshotRef} from "@notnotype/nb-workflow/protocol";
+import {
+    summarizeGraphPreview,
+    WORKFLOW_GRAPH_DETAIL_PREVIEW_MAX_CHARS,
+} from "@notnotype/nb-workflow/protocol";
+import type {
+    WorkflowCandidateSnapshotRef,
+    WorkflowGraphNodeKind,
+} from "@notnotype/nb-workflow/protocol";
 
 import type {ProjectsService} from "nbook/shared/projects";
 
@@ -29,10 +36,16 @@ import type {
     FlowFindingInput,
     FlowModelReply,
     FlowModelRequest,
+    FlowSubagentExecutor,
+    FlowSubagentReply,
+    FlowSubagentRequest,
     JsonValue,
     ModelStepContext,
     StepContext,
+    SubagentStepContext,
 } from "../shared/contracts";
+import {flowGraphStorage} from "./graph";
+import type {RunGraphRecorder} from "./graph";
 import type {CallUsage} from "./store";
 import {ThinkTagStreamStripper} from "./think-stripper";
 import type {WorkflowStreamHub} from "./stream-hub";
@@ -46,6 +59,8 @@ const RESEND_WAIT_CAP_MS = 60_000;
 export const PAUSED = "host:paused";
 export const INTERRUPTED = "host:interrupted";
 export const SELECTED = "host:selected";
+/** 直接通过 `flow.subagent(...)` 调起受控子代理时使用的内部保留步骤名。 */
+export const INLINE_SUBAGENT_STEP = "__subagent__";
 const DETAIL_LIMIT = 8 * 1024;
 
 const ANSWER_TOOL = `${descriptor.id}.answer`;
@@ -56,17 +71,34 @@ export interface StepServices {
     readonly clock: RuntimeClock;
     readonly projects: ProjectsService;
     readonly models: ModelPort | null;
+    readonly subagentExecutor?: FlowSubagentExecutor | null;
 }
 
 export interface ExecutionHooks {
-    /** 同步串行预占一次模型调用：越过 `calls` 或显式 `cost` 上限时立即抛 `FlowError("limit-reached")`。 */
+    /** 同步串行预占一次模型/子代理调用：越过 `calls` 或显式 `cost` 上限时立即抛 `FlowError("limit-reached")`。 */
     reserveCall(): void;
     closeCall(usage: CallUsage): void;
     writeStarted(key: string): void;
     writeSettled(key: string): void;
     currentUnsettledWriteKey(): string | null;
     putSnapshot(snapshot: CandidateSnapshotInput): WorkflowCandidateSnapshotRef | null;
+    readonly graph: RunGraphRecorder;
+    emitGraph(persist?: boolean): void;
     streamHub: WorkflowStreamHub;
+}
+
+function nodeKindOfStep(kind: "read" | "write" | "model" | "tool" | "subagent"): WorkflowGraphNodeKind {
+    switch (kind) {
+        case "model":
+            return "model";
+        case "tool":
+            return "tool";
+        case "subagent":
+            return "subagent";
+        case "read":
+        case "write":
+            return "action";
+    }
 }
 
 export class Execution {
@@ -80,6 +112,7 @@ export class Execution {
         readonly run: string,
         readonly project: string,
         readonly flow: FlowDefinition,
+        readonly origin: string | null,
         private readonly hooks: ExecutionHooks,
     ) {}
 
@@ -115,23 +148,51 @@ export class Execution {
 
     async step(services: StepServices, name: string, input: JsonValue, key: string): Promise<JsonValue> {
         if (this.#stopped !== null) throw this.#stopped;
-        const step = this.flow.steps[name];
-        if (step === undefined) throw new FlowError("step-failed", `the flow has no step "${name}"`);
+        const inlineSubagent = name === INLINE_SUBAGENT_STEP;
+        const step = inlineSubagent ? undefined : this.flow.steps[name];
+        if (!inlineSubagent && step === undefined) throw new FlowError("step-failed", `the flow has no step "${name}"`);
+
+        const stepKind = inlineSubagent ? "subagent" : step!.kind;
+        if (stepKind === "subagent" && this.flow.capabilities?.subagent !== true) {
+            throw new FlowError(
+                "capability-denied",
+                `flow "${this.flow.id}" does not declare capabilities.subagent: true`,
+            );
+        }
+        if (stepKind === "tool" && this.flow.capabilities?.tool !== true) {
+            throw new FlowError(
+                "capability-denied",
+                `flow "${this.flow.id}" does not declare capabilities.tool: true`,
+            );
+        }
 
         const previousUnsettled = this.hooks.currentUnsettledWriteKey();
         const reconcilingWriteKey =
-            step.kind === "write" && previousUnsettled !== null && previousUnsettled === key
+            stepKind === "write" && previousUnsettled !== null && previousUnsettled === key
                 ? previousUnsettled
                 : null;
-        if (step.kind === "write" && previousUnsettled !== null && previousUnsettled !== key) {
+        if (stepKind === "write" && previousUnsettled !== null && previousUnsettled !== key) {
             throw new FlowError("busy", "a previous unsettled write step must reconcile before starting another write");
         }
+
+        const scope = flowGraphStorage.getStore();
+        const stepMeta = scope?.currentStepMeta;
+        const round = stepMeta?.round ?? scope?.round ?? 0;
+        const nodeId = stepMeta?.nodeId ?? key;
+        const inlineReq = inlineSubagent ? (input as unknown as FlowSubagentRequest) : null;
+        const label = stepMeta?.label ?? inlineReq?.label ?? step?.label ?? name;
+        const actorTag = stepMeta?.actorTag ?? inlineReq?.actorTag ?? step?.actorTag ?? scope?.actorTag;
+        const stageId = stepMeta?.stageId ?? step?.stageId ?? scope?.stageId;
+        const branchKey = stepMeta?.branchKey ?? scope?.branchKey;
+        const nodeKind = nodeKindOfStep(stepKind);
+        const inBatch = scope?.batch !== undefined;
+        const redactPreview = step?.redactPreview === true;
 
         const controller = new AbortController();
         const abort = (reason: FlowError): void => controller.abort(reason);
         this.#aborts.add(abort);
         const cancelTimeout =
-            step.kind === "model"
+            stepKind === "model" || stepKind === "subagent"
                 ? () => undefined
                 : services.clock.schedule(
                     () => abort(new FlowError("step-timeout", `step "${name}" took longer than ${String(STEP_TIMEOUT_MS)} ms`)),
@@ -139,13 +200,39 @@ export class Execution {
                 );
         const {signal} = controller;
         const startedAt = services.clock.now();
+        let lastResolvedModel: string | undefined;
+
+        if (!inBatch) {
+            this.hooks.graph.startNode({
+                nodeId,
+                stepKey: key,
+                stepName: inlineSubagent ? `subagent:${inlineReq?.profile ?? "default"}` : name,
+                label,
+                kind: nodeKind,
+                round,
+                ...(stageId === undefined ? {} : {stageId}),
+                ...(branchKey === undefined ? {} : {branchKey}),
+                ...(actorTag === undefined ? {} : {actorTag}),
+                startedAt,
+                ...(redactPreview ? {} : {inputPreview: summarizeGraphPreview(input, WORKFLOW_GRAPH_DETAIL_PREVIEW_MAX_CHARS)}),
+                ...(scope === undefined ? {} : {frontier: scope.frontier}),
+            });
+            this.hooks.emitGraph(false);
+        }
 
         this.hooks.streamHub.emit(this.run, {
             kind: "step",
             runId: this.run,
             stepKey: key,
-            round: 0,
-            state: step.kind === "model" && !("stream" in step) ? "preparing" : "preparing",
+            nodeId,
+            stepName: inlineSubagent ? `subagent:${inlineReq?.profile ?? "default"}` : name,
+            label,
+            nodeKind,
+            round,
+            ...(stageId === undefined ? {} : {stageId}),
+            ...(branchKey === undefined ? {} : {branchKey}),
+            ...(actorTag === undefined ? {} : {actorTag}),
+            state: "preparing",
         });
 
         const baseContext: StepContext = {
@@ -162,10 +249,28 @@ export class Execution {
                 }
                 const saved = this.hooks.putSnapshot(snapshot);
                 if (saved === null) throw this.#stopped ?? new FlowError(SELECTED);
+                if (!inBatch) {
+                    this.hooks.graph.attachSnapshot(nodeId, saved, services.clock.now());
+                    this.hooks.emitGraph(true);
+                }
                 return saved;
             },
             emitFinding: (finding: FlowFindingInput) => {
                 if (this.#sealed) return;
+                if (!inBatch) {
+                    this.hooks.graph.attachFinding(
+                        nodeId,
+                        {
+                            findingId: finding.findingId,
+                            round: finding.round,
+                            severity: finding.severity,
+                            category: finding.category,
+                            verified: finding.verified,
+                            summary: finding.summary,
+                        },
+                        services.clock.now(),
+                    );
+                }
                 this.hooks.streamHub.emit(this.run, {
                     kind: "finding",
                     runId: this.run,
@@ -182,21 +287,82 @@ export class Execution {
 
         try {
             let work: Promise<JsonValue>;
-            if (step.kind === "model") {
+            if (inlineSubagent) {
+                work = this.#invokeSubagent(services, key, nodeId, inBatch, inlineReq!, signal, (m) => {
+                    lastResolvedModel = m;
+                }) as unknown as Promise<JsonValue>;
+            } else if (step!.kind === "model") {
                 const modelContext: ModelStepContext = {
                     ...baseContext,
                     resolveRole: (roles) => resolveRoles(services.models, this.flow.id, roles),
-                    generate: (request) => this.#generate(services, key, request, signal),
+                    generate: (request) =>
+                        this.#generate(
+                            services,
+                            key,
+                            nodeId,
+                            round,
+                            inBatch,
+                            {stepName: name, label, nodeKind, stageId, branchKey, actorTag},
+                            request,
+                            signal,
+                            (m) => {
+                                lastResolvedModel = m;
+                            },
+                        ),
                 };
-                work = step.run(input, modelContext);
+                work = step!.run(input, modelContext);
+            } else if (step!.kind === "subagent") {
+                const subagentContext: SubagentStepContext = {
+                    ...baseContext,
+                    invokeSubagent: (request) =>
+                        this.#invokeSubagent(services, key, nodeId, inBatch, request, signal, (m) => {
+                            lastResolvedModel = m;
+                        }),
+                };
+                work = step!.run(input, subagentContext);
             } else {
-                if (step.kind === "write") {
+                if (step!.kind === "write") {
                     this.hooks.writeStarted(key);
                 }
-                work = step.run(input, baseContext);
+                work = step!.run(input, baseContext);
             }
 
-            if (step.kind === "write") {
+            const finalizeSuccess = (value: JsonValue): JsonValue => {
+                const endedAt = services.clock.now();
+                const durationMs = Math.max(0, endedAt - startedAt);
+                if (!inBatch) {
+                    const existing = this.hooks.graph.nodeDetail(nodeId);
+                    const finalStatus = existing?.node.status === "rolled_back" ? "rolled_back" : "completed";
+                    this.hooks.graph.finishNode({
+                        nodeId,
+                        status: finalStatus,
+                        endedAt,
+                        durationMs,
+                        ...(lastResolvedModel === undefined ? {} : {resolvedModel: lastResolvedModel}),
+                        ...(redactPreview ? {} : {outputPreview: summarizeGraphPreview(value, WORKFLOW_GRAPH_DETAIL_PREVIEW_MAX_CHARS)}),
+                    });
+                    this.hooks.emitGraph(true);
+                }
+                this.hooks.streamHub.emit(this.run, {
+                    kind: "step",
+                    runId: this.run,
+                    stepKey: key,
+                    nodeId,
+                    stepName: inlineSubagent ? `subagent:${inlineReq?.profile ?? "default"}` : name,
+                    label,
+                    nodeKind,
+                    round,
+                    ...(stageId === undefined ? {} : {stageId}),
+                    ...(branchKey === undefined ? {} : {branchKey}),
+                    ...(actorTag === undefined ? {} : {actorTag}),
+                    ...(lastResolvedModel === undefined ? {} : {resolvedModel: lastResolvedModel}),
+                    state: "succeeded",
+                    durationMs,
+                });
+                return value;
+            };
+
+            if (stepKind === "write") {
                 let completedWithoutAbort = false;
                 const tracked = work.then(
                     (val) => {
@@ -219,52 +385,135 @@ export class Execution {
                 this.#unsettledWrite = settled;
                 const value = await untilGivenUp(tracked, signal, services.clock);
                 signal.throwIfAborted();
-                this.hooks.streamHub.emit(this.run, {
-                    kind: "step",
-                    runId: this.run,
-                    stepKey: key,
-                    round: 0,
-                    state: "succeeded",
-                    durationMs: Math.max(0, services.clock.now() - startedAt),
-                });
-                return value;
+                return finalizeSuccess(value);
             }
 
             const value = await untilGivenUp(work, signal, services.clock);
             signal.throwIfAborted();
-            this.hooks.streamHub.emit(this.run, {
-                kind: "step",
-                runId: this.run,
-                stepKey: key,
-                round: 0,
-                state: "succeeded",
-                durationMs: Math.max(0, services.clock.now() - startedAt),
-            });
-            return value;
+            return finalizeSuccess(value);
         } catch (error) {
+            const endedAt = services.clock.now();
+            const durationMs = Math.max(0, endedAt - startedAt);
+            const failure = coded(error);
+            if (!inBatch) {
+                this.hooks.graph.finishNode({
+                    nodeId,
+                    status: signal.aborted ? "cancelled" : "failed",
+                    endedAt,
+                    durationMs,
+                    ...(lastResolvedModel === undefined ? {} : {resolvedModel: lastResolvedModel}),
+                    error: failure.detail,
+                });
+                this.hooks.emitGraph(true);
+            }
             if (!this.#sealed) {
                 this.hooks.streamHub.emit(this.run, {
                     kind: "step",
                     runId: this.run,
                     stepKey: key,
-                    round: 0,
+                    nodeId,
+                    stepName: inlineSubagent ? `subagent:${inlineReq?.profile ?? "default"}` : name,
+                    label,
+                    nodeKind,
+                    round,
+                    ...(stageId === undefined ? {} : {stageId}),
+                    ...(branchKey === undefined ? {} : {branchKey}),
+                    ...(actorTag === undefined ? {} : {actorTag}),
+                    ...(lastResolvedModel === undefined ? {} : {resolvedModel: lastResolvedModel}),
                     state: signal.aborted ? "skipped" : "failed",
-                    durationMs: Math.max(0, services.clock.now() - startedAt),
+                    durationMs,
                 });
             }
             if (signal.aborted) throw signal.reason;
-            throw coded(error);
+            throw failure;
         } finally {
             cancelTimeout();
             this.#aborts.delete(abort);
         }
     }
 
+    async #invokeSubagent(
+        services: StepServices,
+        stepKey: string,
+        nodeId: string,
+        inBatch: boolean,
+        request: FlowSubagentRequest,
+        signal: AbortSignal,
+        onModel: (resolvedModel: string) => void,
+    ): Promise<FlowSubagentReply> {
+        if (this.flow.capabilities?.subagent !== true) {
+            throw new FlowError(
+                "capability-denied",
+                `flow "${this.flow.id}" does not declare capabilities.subagent: true`,
+            );
+        }
+        const executor = services.subagentExecutor ?? null;
+        if (executor === null) {
+            throw new FlowError(
+                "subagent-unavailable",
+                "workflow host has no subagent executor configured",
+            );
+        }
+        signal.throwIfAborted();
+        if (this.#sealed) throw this.#stopped ?? new FlowError(SELECTED);
+        // 与模型步共享同一同步串行调用额度与预算上限预占。
+        this.hooks.reserveCall();
+        let reply: FlowSubagentReply;
+        try {
+            reply = await executor.invoke({
+                runId: this.run,
+                project: this.project,
+                flowId: this.flow.id,
+                stepKey,
+                origin: this.origin,
+                request,
+                signal,
+            });
+        } catch (error) {
+            this.hooks.closeCall({input: 0, cached: 0, output: 0, cost: null, complete: false});
+            throw error;
+        }
+        const usage: CallUsage = reply.usage ?? {input: 0, cached: 0, output: 0, cost: null, complete: false};
+        this.hooks.closeCall(usage);
+        if (reply.resolvedModel !== undefined) {
+            onModel(reply.resolvedModel);
+            if (!inBatch) this.hooks.graph.updateNodeModel(nodeId, reply.resolvedModel, services.clock.now());
+        }
+        if (!inBatch) {
+            this.hooks.graph.addNodeUsage(
+                nodeId,
+                {
+                    inputTokens: usage.input,
+                    cachedTokens: usage.cached,
+                    outputTokens: usage.output,
+                    costUsd: usage.cost,
+                    costComplete: usage.complete,
+                },
+                services.clock.now(),
+            );
+        }
+        signal.throwIfAborted();
+        if (this.#sealed) throw this.#stopped ?? new FlowError(SELECTED);
+        return reply;
+    }
+
     async #generate(
         services: StepServices,
         stepKey: string,
+        nodeId: string,
+        stepRound: number,
+        inBatch: boolean,
+        meta: {
+            readonly stepName: string;
+            readonly label: string;
+            readonly nodeKind: WorkflowGraphNodeKind;
+            readonly stageId?: string;
+            readonly branchKey?: string;
+            readonly actorTag?: string;
+        },
         request: FlowModelRequest,
         signal: AbortSignal,
+        onModel: (resolvedModel: string) => void,
     ): Promise<FlowModelReply> {
         const candidateRoles = request.roles !== undefined && request.roles.length > 0
             ? request.roles
@@ -277,6 +526,12 @@ export class Execution {
         const cacheKey = `nb:wf:${this.project}:${this.flow.id}:${request.cacheScope ?? resolvedRole}`;
         const streamOpts = request.stream;
         const stripThink = streamOpts?.stripThinkTags !== false;
+        const effectiveRound = streamOpts?.round ?? stepRound;
+
+        onModel(resolution.info.id);
+        if (!inBatch) {
+            this.hooks.graph.updateNodeModel(nodeId, resolution.info.id, services.clock.now());
+        }
 
         let activeStream =
             streamOpts === undefined
@@ -284,7 +539,7 @@ export class Execution {
                 : this.hooks.streamHub.openDeltaStream({
                     runId: this.run,
                     stepKey,
-                    round: streamOpts.round ?? 0,
+                    round: effectiveRound,
                     channel: streamOpts.channel ?? "main",
                     attemptId: `${this.#id}:0`,
                     streamId: `${stepKey}:0`,
@@ -307,7 +562,14 @@ export class Execution {
                         kind: "step",
                         runId: this.run,
                         stepKey,
-                        round: streamOpts.round ?? 0,
+                        nodeId,
+                        stepName: meta.stepName,
+                        label: meta.label,
+                        nodeKind: meta.nodeKind,
+                        round: effectiveRound,
+                        ...(meta.stageId === undefined ? {} : {stageId: meta.stageId}),
+                        ...(meta.branchKey === undefined ? {} : {branchKey: meta.branchKey}),
+                        ...(meta.actorTag === undefined ? {} : {actorTag: meta.actorTag}),
                         state: "streaming",
                         resolvedModel: resolution.info.id,
                     });
@@ -322,7 +584,10 @@ export class Execution {
                             if (activeStream === null || this.#sealed || signal.aborted) return;
                             if (delta.part !== "text" || delta.text === "") return;
                             const clean = stripThink ? stripper.push(delta.text) : delta.text;
-                            if (clean !== "") activeStream.push(clean);
+                            if (clean !== "") {
+                                activeStream.push(clean);
+                                if (!inBatch) this.hooks.graph.appendNodeStream(nodeId, clean, services.clock.now());
+                            }
                         },
                         {session: cacheKey},
                     );
@@ -333,13 +598,27 @@ export class Execution {
 
                 const {usage} = response;
                 const cachedTokens = usage.cacheRead;
+                const totalInput = usage.input + usage.cacheRead + usage.cacheWrite;
                 this.hooks.closeCall({
-                    input: usage.input + usage.cacheRead + usage.cacheWrite,
+                    input: totalInput,
                     cached: cachedTokens,
                     output: usage.output,
                     cost: usage.cost,
                     complete: usage.complete,
                 });
+                if (!inBatch) {
+                    this.hooks.graph.addNodeUsage(
+                        nodeId,
+                        {
+                            inputTokens: totalInput,
+                            cachedTokens,
+                            outputTokens: usage.output,
+                            costUsd: usage.cost,
+                            costComplete: usage.complete,
+                        },
+                        services.clock.now(),
+                    );
+                }
 
                 signal.throwIfAborted();
                 if (this.#sealed) throw this.#stopped ?? new FlowError(SELECTED);
@@ -354,7 +633,10 @@ export class Execution {
                     if (stripThink) {
                         if (activeStream !== null) {
                             const tailResult = stripper.finish();
-                            if (tailResult.tail !== "") activeStream.push(tailResult.tail);
+                            if (tailResult.tail !== "") {
+                                activeStream.push(tailResult.tail);
+                                if (!inBatch) this.hooks.graph.appendNodeStream(nodeId, tailResult.tail, services.clock.now());
+                            }
                             activeStream.flush();
                         }
                         // 对完整文本用同一状态机统一清洗并核验是否存在未闭合/孤立 `<think>` 泄漏。
@@ -367,13 +649,19 @@ export class Execution {
                         activeStream.flush();
                     }
 
+                    const finalModel = response.model || resolution.info.id;
+                    onModel(finalModel);
+                    if (!inBatch) {
+                        this.hooks.graph.updateNodeModel(nodeId, finalModel, services.clock.now());
+                    }
+
                     return {
                         text: finalText,
                         answer: (response.toolCalls.find((call) => call.tool === ANSWER_TOOL)?.args as JsonValue | undefined) ?? null,
                         stopReason: response.stopReason,
                         thinkLeak,
                         resolvedRole,
-                        resolvedModel: response.model || resolution.info.id,
+                        resolvedModel: finalModel,
                     };
                 }
 

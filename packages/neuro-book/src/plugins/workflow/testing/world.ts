@@ -5,11 +5,16 @@
 
 import {join} from "node:path";
 
+import type {JsonValue, RunResult, ToolContext, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import type {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ActivationContext, ContributionHandle, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {definitionAt} from "nbook/manifest";
+import {agentKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
+import type {AgentService, AgentToolImplementation} from "nbook/plugins/agent/shared/contracts";
+import {toolsPoint} from "nbook/plugins/agent/shared/points";
+import type {AgentToolDeclaration} from "nbook/plugins/agent/shared/points";
 import {modelsKey} from "nbook/plugins/models/shared/contracts";
 import {settingsWorld} from "nbook/plugins/settings/testing/world";
 import type {SettingsWorld} from "nbook/plugins/settings/testing/world";
@@ -93,28 +98,188 @@ const clientOf = (context: ActivationContext) => ({
 });
 export type WorkflowClient = ReturnType<typeof clientOf>;
 
+export type SubagentResponder = (input: {
+    readonly profile: string;
+    readonly prompt: string;
+    readonly project?: string;
+    readonly signal: AbortSignal;
+}) => Promise<{
+    readonly text: string;
+    readonly value?: JsonValue;
+    readonly cost?: number;
+}>;
+
+export interface ScriptedSubagents {
+    readonly calls: Array<{readonly profile: string; readonly prompt: string; readonly project?: string}>;
+    readonly abortedSessions: string[];
+    queue(...responders: readonly SubagentResponder[]): void;
+    fallback: SubagentResponder;
+}
+
+function scriptedSubagents(): {readonly control: ScriptedSubagents; readonly service: AgentService} {
+    const queue: SubagentResponder[] = [];
+    const controllers = new Map<string, AbortController>();
+    let seq = 0;
+    const control: ScriptedSubagents = {
+        calls: [],
+        abortedSessions: [],
+        queue: (...responders) => void queue.push(...responders),
+        fallback: async ({profile}) => ({text: `subagent:${profile}:ok`, value: {profile, ok: true}, cost: 0.02}),
+    };
+    const unused = (): never => {
+        throw new Error("unused fake agent service method");
+    };
+    const service: AgentService = {
+        create: unused,
+        session: (id) => ({
+            abort: async () => {
+                control.abortedSessions.push(id);
+                controllers.get(id)?.abort(new Error("aborted"));
+                return {ok: true};
+            },
+        }) as unknown as ReturnType<AgentService["session"]>,
+        hold: unused,
+        header: unused,
+        list: unused,
+        profiles: () => [],
+        toolCatalog: () => [],
+        onProfilesChanged: () => () => undefined,
+        running: () => [],
+        entry: unused,
+        onSessionsChanged: () => () => undefined,
+        activity: () => [],
+        onActivityChanged: () => () => undefined,
+        onSessionOpened: () => () => undefined,
+        isOpen: () => false,
+        retire: unused,
+        stopDescendants: unused,
+        changeProfile: unused,
+        startTask: async (options) => {
+            seq += 1;
+            const sessionId = `sub-session-${String(seq)}`;
+            const runId = `sub-run-${String(seq)}`;
+            const controller = new AbortController();
+            controllers.set(sessionId, controller);
+            const prompt = options.input.text;
+            control.calls.push({profile: options.profile, prompt, ...(options.project === undefined ? {} : {project: options.project})});
+            const responder = queue.shift() ?? control.fallback;
+            const result: Promise<RunResult> = responder({
+                profile: options.profile,
+                prompt,
+                ...(options.project === undefined ? {} : {project: options.project}),
+                signal: controller.signal,
+            }).then((res): RunResult => ({
+                runId,
+                reason: "completed",
+                stopReason: "stop",
+                text: res.text,
+                result: res.value === undefined ? null : {via: "text", value: res.value, valid: true},
+                error: null,
+                usage: {
+                    input: 60,
+                    cacheRead: 10,
+                    cacheWrite: 0,
+                    output: 40,
+                    cost: res.cost ?? 0.02,
+                    complete: true,
+                },
+                entries: {first: 1, last: 2},
+            }));
+            return {ok: true, sessionId, runId, result};
+        },
+    };
+    return {control, service};
+}
+
+export interface CapturedAgentTool {
+    readonly id: string;
+    readonly declaration: AgentToolDeclaration;
+    readonly implementation: AgentToolImplementation;
+    call(
+        args: Readonly<Record<string, unknown>>,
+        session?: {readonly sessionId?: string; readonly project?: string},
+    ): Promise<ToolResult>;
+}
+
 export interface WorkflowWorld {
     readonly settings: SettingsWorld;
     readonly clock: ManualClock;
     readonly model: ScriptedModel;
+    readonly subagents: ScriptedSubagents | null;
     readonly projects: FakeProjects;
     readonly storePath: string;
+    readonly agentTools: ReadonlyMap<string, CapturedAgentTool>;
     owner(id: string): Promise<{readonly flows: WorkflowHost; stop(): Promise<void>}>;
     window(id: string): Promise<WorkflowClient>;
     close(): Promise<void>;
 }
 
-export async function workflowWorld(root: string, options: {readonly clock?: ManualClock} = {}): Promise<WorkflowWorld> {
+export async function workflowWorld(
+    root: string,
+    options: {readonly clock?: ManualClock; readonly withSubagents?: boolean} = {},
+): Promise<WorkflowWorld> {
     const model = scriptedModel();
     const projects = fakeProjects();
+    const subagentRig = options.withSubagents === true ? scriptedSubagents() : null;
+    const capturedTools = new Map<string, CapturedAgentTool>();
+
+    const agentReceiverPlugin: PluginDefinition = {
+        id: "test.agent-receiver",
+        contributionPoints: [toolsPoint],
+        entries: [
+            defineEntry({
+                id: "server",
+                location: "server",
+                activationEvents: ["onStartup"],
+                receives: [TOOLS_POINT],
+                activate: () => ({
+                    receivers: {
+                        [TOOLS_POINT]: {
+                            published: (handle: ContributionHandle<AgentToolDeclaration, AgentToolImplementation>) => {
+                                const impl = handle.implementation();
+                                capturedTools.set(handle.id, {
+                                    id: handle.id,
+                                    declaration: handle.declaration,
+                                    implementation: impl,
+                                    call: async (args, session) => {
+                                        const instance = await impl.create(
+                                            {
+                                                sessionId: session?.sessionId ?? "sess-test",
+                                                project: session?.project ?? "P",
+                                            } as unknown as Parameters<AgentToolImplementation["create"]>[0],
+                                            {} as unknown as Parameters<AgentToolImplementation["create"]>[1],
+                                        );
+                                        const res = await instance.execute(args, {
+                                            invocation: "inv-test",
+                                            signal: new AbortController().signal,
+                                        } as unknown as ToolContext);
+                                        return typeof res === "string" ? {text: res} : res;
+                                    },
+                                });
+                            },
+                            revoke: (handle: ContributionHandle<AgentToolDeclaration, AgentToolImplementation>) => {
+                                capturedTools.delete(handle.id);
+                            },
+                        },
+                    },
+                }),
+            }),
+        ],
+    };
+
     const settings = await settingsWorld(
         root,
-        [definitionAt("server", tasksDescriptor, tasksBackendPlugin), definitionAt("server", descriptor, workflowBackendPlugin)],
+        [
+            agentReceiverPlugin,
+            definitionAt("server", tasksDescriptor, tasksBackendPlugin),
+            definitionAt("server", descriptor, workflowBackendPlugin),
+        ],
         {
             ...(options.clock === undefined ? {} : {clock: options.clock}),
             hubCapabilities: [
                 {id: "test.projects", key: projectsKey, create: () => projects.service},
                 {id: "test.models", key: modelsKey, create: () => model.service},
+                ...(subagentRig === null ? [] : [{id: "test.agent", key: agentKey, create: () => subagentRig.service}]),
             ],
         },
     );
@@ -122,8 +287,10 @@ export async function workflowWorld(root: string, options: {readonly clock?: Man
         settings,
         clock: settings.clock,
         model,
+        subagents: subagentRig?.control ?? null,
         projects,
         storePath: join(root, "state", "workflow", "runs.sqlite"),
+        agentTools: capturedTools,
         owner: async (id) => {
             const plugin = `test.${id}`;
             let taken: WorkflowHost | null = null;

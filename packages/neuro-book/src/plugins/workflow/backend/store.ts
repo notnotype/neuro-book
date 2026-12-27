@@ -23,7 +23,9 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {CandidateSnapshotInput, FlowLimits, FlowRunSummary, FlowSpend, JsonValue} from "../shared/contracts";
 
-const STORE_VERSION = 1;
+import type {StoredRunGraph} from "./graph";
+
+const STORE_VERSION = 2;
 const BUSY_TIMEOUT_MS = 5000;
 /** 每部作品每条流程保留的已结束运行条数（输出 13）。 */
 export const KEPT_ENDED_RUNS = 10;
@@ -86,11 +88,18 @@ const CREATE = [
         byte_size INTEGER NOT NULL,
         gate_passed INTEGER NOT NULL,
         status TEXT NOT NULL,
+        branch_id TEXT,
+        artifact_kind TEXT,
         metadata_json TEXT,
         created_at INTEGER NOT NULL,
         PRIMARY KEY (run_id, snapshot_id)
     )`,
     "CREATE INDEX flow_snapshots_by_run ON flow_snapshots (run_id, seq)",
+    `CREATE TABLE flow_run_graphs (
+        run_id TEXT PRIMARY KEY,
+        graph_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+    )`,
     `CREATE TABLE flow_request_receipts (
         project TEXT NOT NULL,
         flow TEXT NOT NULL,
@@ -204,6 +213,8 @@ interface StoredSnapshotRow {
     readonly byte_size: number;
     readonly gate_passed: number;
     readonly status: "ready" | "rolled_back" | "needs_review";
+    readonly branch_id: string | null;
+    readonly artifact_kind: string | null;
     readonly metadata_json: string | null;
     readonly created_at: number;
 }
@@ -231,11 +242,22 @@ export class RunStore {
         const db = new Database(path, {create: true, strict: true});
         try {
             db.run(`PRAGMA busy_timeout = ${String(BUSY_TIMEOUT_MS)}`);
-            const fresh = recognize(db);
+            const mode = recognize(db);
             db.run("PRAGMA journal_mode = WAL");
-            if (fresh) {
+            if (mode === "fresh") {
                 db.transaction(() => {
                     for (const statement of CREATE) db.run(statement);
+                    db.run(`PRAGMA user_version = ${String(STORE_VERSION)}`);
+                }).immediate();
+            } else if (mode === "upgrade-v1") {
+                db.transaction(() => {
+                    db.run("ALTER TABLE flow_snapshots ADD COLUMN branch_id TEXT");
+                    db.run("ALTER TABLE flow_snapshots ADD COLUMN artifact_kind TEXT");
+                    db.run(`CREATE TABLE IF NOT EXISTS flow_run_graphs (
+                        run_id TEXT PRIMARY KEY,
+                        graph_json TEXT NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    )`);
                     db.run(`PRAGMA user_version = ${String(STORE_VERSION)}`);
                 }).immediate();
             }
@@ -387,8 +409,8 @@ export class RunStore {
             this.db.query(
                 `INSERT OR REPLACE INTO flow_snapshots (
                     run_id, seq, snapshot_id, parent_snapshot_id, round, label,
-                    content_hash, byte_size, gate_passed, status, metadata_json, created_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+                    content_hash, byte_size, gate_passed, status, branch_id, artifact_kind, metadata_json, created_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
             ).run(
                 run,
                 nextSeq,
@@ -400,6 +422,8 @@ export class RunStore {
                 byteSize,
                 snapshot.gatePassed ? 1 : 0,
                 snapshot.status,
+                snapshot.branchId ?? null,
+                snapshot.artifactKind ?? null,
                 snapshot.metadata === undefined ? null : JSON.stringify(snapshot.metadata),
                 at,
             );
@@ -418,6 +442,8 @@ export class RunStore {
                     byteSize,
                     gatePassed: snapshot.gatePassed,
                     status: snapshot.status,
+                    ...(snapshot.branchId === undefined ? {} : {branchId: snapshot.branchId}),
+                    ...(snapshot.artifactKind === undefined ? {} : {artifactKind: snapshot.artifactKind}),
                     createdAt: new Date(at).toISOString(),
                 },
             };
@@ -541,8 +567,41 @@ export class RunStore {
         return this.#row(run);
     }
 
+    saveGraph(run: string, graph: StoredRunGraph, at: number): void {
+        this.db.query(
+            `INSERT INTO flow_run_graphs (run_id, graph_json, updated_at)
+            VALUES (?1, ?2, ?3)
+            ON CONFLICT (run_id) DO UPDATE SET
+                graph_json = excluded.graph_json,
+                updated_at = excluded.updated_at`,
+        ).run(run, JSON.stringify(graph), at);
+    }
+
+    loadGraph(run: string): StoredRunGraph | null {
+        const row = this.db.query<{readonly graph_json: string}, [string]>(
+            "SELECT graph_json FROM flow_run_graphs WHERE run_id = ?1",
+        ).get(run);
+        if (row === null) return null;
+        return JSON.parse(row.graph_json) as StoredRunGraph;
+    }
+
+    allGraphs(): Map<string, StoredRunGraph> {
+        const result = new Map<string, StoredRunGraph>();
+        for (const row of this.db.query<{readonly run_id: string; readonly graph_json: string}, []>(
+            "SELECT run_id, graph_json FROM flow_run_graphs",
+        ).all()) {
+            try {
+                result.set(row.run_id, JSON.parse(row.graph_json) as StoredRunGraph);
+            } catch {
+                // 跳过损坏图谱条目，不阻断运行恢复
+            }
+        }
+        return result;
+    }
+
     forget(run: string): void {
         this.db.transaction(() => {
+            this.db.query("DELETE FROM flow_run_graphs WHERE run_id = ?1").run(run);
             this.db.query("DELETE FROM flow_snapshots WHERE run_id = ?1").run(run);
             this.db.query("DELETE FROM flow_runs WHERE run_id = ?1").run(run);
             this.#sweepSnapshotBlobs();
@@ -584,14 +643,15 @@ export class RunStore {
     }
 }
 
-function recognize(db: Database): boolean {
+function recognize(db: Database): "fresh" | "ready" | "upgrade-v1" {
     const version = db.query<{readonly user_version: number}, []>("PRAGMA user_version").get()?.user_version ?? 0;
-    if (version === STORE_VERSION) return false;
+    if (version === STORE_VERSION) return "ready";
+    if (version === 1) return "upgrade-v1";
     const tables = db.query<{readonly count: number}, []>("SELECT count(*) AS count FROM sqlite_master").get()?.count ?? 0;
     if (version !== 0 || tables > 0) {
         throw new RunStoreFormatError(`the file is not a run store this build can read (version ${String(version)}, ${String(tables)} tables)`);
     }
-    return true;
+    return "fresh";
 }
 
 function toSnapshotRef(row: StoredSnapshotRow): WorkflowCandidateSnapshotRef {
@@ -604,6 +664,8 @@ function toSnapshotRef(row: StoredSnapshotRow): WorkflowCandidateSnapshotRef {
         byteSize: row.byte_size,
         gatePassed: row.gate_passed === 1,
         status: row.status,
+        ...(row.branch_id === null ? {} : {branchId: row.branch_id}),
+        ...(row.artifact_kind === null ? {} : {artifactKind: row.artifact_kind}),
         createdAt: new Date(row.created_at).toISOString(),
     };
 }

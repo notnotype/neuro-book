@@ -57,6 +57,8 @@ export function createFacades(core: WorkflowHostCore): {
                         : listed;
                 },
                 get: (run) => own(run, () => core.get(run)),
+                graph: (run) => own(run, () => core.graph(run)),
+                nodeDetail: (input) => own(input.run, () => core.nodeDetail(input)),
                 readSnapshot: (input) => own(input.run, () => core.readSnapshot(input)),
                 records: (run) => own(run, () => core.records(run)),
                 settled: (run, signal) => own(run, () => core.settled(run, signal)),

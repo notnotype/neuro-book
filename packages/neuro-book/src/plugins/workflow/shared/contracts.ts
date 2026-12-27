@@ -11,6 +11,19 @@ import type {Text} from "@notnotype/nb-ui/text";
 import type {
     ExecutionDurabilityMode,
     WorkflowCandidateSnapshotRef,
+    WorkflowGraphBatchItem,
+    WorkflowGraphBatchSummary,
+    WorkflowGraphEdge,
+    WorkflowGraphEdgeKind,
+    WorkflowGraphLoopState,
+    WorkflowGraphNode,
+    WorkflowGraphNodeDetail,
+    WorkflowGraphNodeFinding,
+    WorkflowGraphNodeKind,
+    WorkflowGraphNodeStatus,
+    WorkflowGraphNodeUsage,
+    WorkflowGraphSnapshot,
+    WorkflowLoopKind,
     WorkflowSelectionReceipt,
     WorkflowStageUnit,
     WorkflowStepState,
@@ -24,12 +37,33 @@ export type {
     ExecutionDurabilityMode,
     JsonValue,
     WorkflowCandidateSnapshotRef,
+    WorkflowGraphBatchItem,
+    WorkflowGraphBatchSummary,
+    WorkflowGraphEdge,
+    WorkflowGraphEdgeKind,
+    WorkflowGraphLoopState,
+    WorkflowGraphNode,
+    WorkflowGraphNodeDetail,
+    WorkflowGraphNodeFinding,
+    WorkflowGraphNodeKind,
+    WorkflowGraphNodeStatus,
+    WorkflowGraphNodeUsage,
+    WorkflowGraphSnapshot,
+    WorkflowLoopKind,
     WorkflowSelectionReceipt,
     WorkflowStageUnit,
     WorkflowStepState,
     WorkflowStreamDelta,
     WorkflowStreamFrame,
 };
+
+/** `nbook.workflow` 贡献给 `nbook.agent` 的四个一等工具 ID。 */
+export const WORKFLOW_TOOL_IDS = {
+    list: "nbook.workflow.list",
+    run: "nbook.workflow.run",
+    status: "nbook.workflow.status",
+    stop: "nbook.workflow.stop",
+} as const;
 
 /** 宿主技术防死循环的默认请求次数上限；`cost` 缺省为 `null`（只记账显示，不设拦截）。 */
 export const DEFAULT_FLOW_MAX_CALLS = 32;
@@ -57,6 +91,8 @@ export interface CandidateSnapshotInput {
     readonly contentHash: string;
     readonly gatePassed: boolean;
     readonly status: "ready" | "rolled_back" | "needs_review";
+    readonly branchId?: string;
+    readonly artifactKind?: string;
     readonly metadata?: JsonValue;
 }
 
@@ -133,9 +169,175 @@ export interface ModelStepContext extends StepContext {
     generate(request: FlowModelRequest): Promise<FlowModelReply>;
 }
 
+export interface FlowCapabilities {
+    /** 是否允许该工作流调用受控 `subagent` 步骤（默认 `false`）。 */
+    readonly subagent?: boolean;
+    /** 是否允许该工作流调用受控 `tool` 步骤（默认 `false`）。 */
+    readonly tool?: boolean;
+}
+
+export type FlowAgentAccess = "none" | "approval" | "allowed";
+
+export interface FlowCatalogPreparedStart {
+    readonly input: JsonValue;
+    readonly concurrencyKey?: string;
+    readonly durability?: ExecutionDurabilityMode;
+    readonly limits?: {
+        readonly calls?: number;
+        readonly cost?: number | null;
+    };
+}
+
+export interface FlowCatalogMetadata {
+    readonly title?: Text | string;
+    readonly summary: string;
+    readonly whenToUse?: string;
+    readonly inputSchema?: Readonly<Record<string, unknown>>;
+    readonly agentAccess: FlowAgentAccess;
+    /** 可选：统一目录经 Agent 启动前的输入归一化、模型/槽位预检及并发键/档位派生。 */
+    readonly prepareStart?: (input: {
+        readonly project: string;
+        readonly requestId: string;
+        readonly input: JsonValue;
+        readonly origin?: string;
+    }) => Promise<FlowOutcome<FlowCatalogPreparedStart>>;
+}
+
+export interface FlowCatalogEntry {
+    readonly flow: string;
+    readonly version: number;
+    readonly title: string;
+    readonly summary: string;
+    readonly whenToUse?: string;
+    readonly inputSchema?: Readonly<Record<string, unknown>>;
+    readonly agentAccess: Exclude<FlowAgentAccess, "none">;
+    readonly capabilities: {
+        readonly subagent: boolean;
+        readonly tool: boolean;
+    };
+}
+
+export interface FlowSubagentRequest {
+    readonly profile: string;
+    readonly prompt: string;
+    readonly label?: string;
+    readonly actorTag?: string;
+    readonly input?: JsonValue;
+    readonly maxTurns?: number;
+    readonly outputSchema?: TSchema;
+}
+
+export interface FlowSubagentReply {
+    readonly text: string;
+    readonly output: JsonValue;
+    readonly sessionId?: string;
+    readonly resolvedModel?: string;
+    readonly usage?: {
+        readonly input: number;
+        readonly cached: number;
+        readonly output: number;
+        readonly cost: number | null;
+        readonly complete: boolean;
+    };
+}
+
+export interface SubagentStepContext extends StepContext {
+    /** 在共享预算、运行取消信号与活态图谱遥测下调用宿主注入的受控子代理执行器。 */
+    invokeSubagent(request: FlowSubagentRequest): Promise<FlowSubagentReply>;
+}
+
+export interface FlowSubagentExecutor {
+    invoke(input: {
+        readonly runId: string;
+        readonly project: string;
+        readonly flowId: string;
+        readonly stepKey: string;
+        readonly origin: string | null;
+        readonly request: FlowSubagentRequest;
+        readonly signal: AbortSignal;
+    }): Promise<FlowSubagentReply>;
+}
+
+interface FlowStepMeta {
+    readonly label?: string;
+    readonly actorTag?: string;
+    readonly stageId?: string;
+    /** 为真时不把输入/输出写入图谱预览（用于含敏感或超大上下文的备料步）。 */
+    readonly redactPreview?: boolean;
+}
+
 export type FlowStep =
-    | {readonly kind: "read" | "write"; run(input: JsonValue, context: StepContext): Promise<JsonValue>}
-    | {readonly kind: "model"; run(input: JsonValue, context: ModelStepContext): Promise<JsonValue>};
+    | (FlowStepMeta & {readonly kind: "read" | "write" | "tool"; run(input: JsonValue, context: StepContext): Promise<JsonValue>})
+    | (FlowStepMeta & {readonly kind: "model"; run(input: JsonValue, context: ModelStepContext): Promise<JsonValue>})
+    | (FlowStepMeta & {readonly kind: "subagent"; run(input: JsonValue, context: SubagentStepContext): Promise<JsonValue>});
+
+export interface FlowStepCallMeta {
+    readonly label?: string;
+    readonly actorTag?: string;
+    readonly stageId?: string;
+    readonly branchKey?: string;
+    readonly round?: number;
+}
+
+export interface FlowAllOptions {
+    readonly label?: string;
+    readonly stageId?: string;
+    readonly branchLabels?: readonly string[];
+}
+
+export interface FlowMapOptions<TItem = unknown, TResult = unknown> {
+    readonly id?: string;
+    readonly label?: string;
+    readonly concurrency?: number;
+    readonly actorTag?: string;
+    readonly stageId?: string;
+    readonly itemLabel?: (item: TItem, index: number) => string;
+    readonly itemActorTag?: (item: TItem, index: number) => string | undefined;
+    /** 判定单个批处理子项是否需要标记待人工复核（计入 `batchSummary.flagged`）。 */
+    readonly isFlagged?: (result: TResult, item: TItem, index: number) => boolean;
+    /** 缺省为 `true`（遇错即中断并记入失败计数）；为 `false` 时跑完全部子项记录每个失败项后再抛出首个错误。 */
+    readonly failFast?: boolean;
+}
+
+export interface FlowLoopOptions<TSnapshot> {
+    readonly id: string;
+    readonly label: string;
+    readonly maxRounds: number;
+    readonly hardCap?: number;
+    readonly loopKind?: WorkflowLoopKind;
+    readonly initialSnapshot: TSnapshot;
+}
+
+export interface FlowLoopRoundOutcome<TSnapshot, TReport> {
+    readonly snapshot: TSnapshot;
+    readonly report: TReport;
+    readonly converged: boolean;
+    readonly regressed?: boolean;
+    /** 进入下一轮时标注在 `loop_back` 回边上的简短原因。 */
+    readonly loopBackLabel?: string;
+}
+
+export interface FlowLoopRoundRecord<TSnapshot, TReport> {
+    readonly round: number;
+    readonly snapshot: TSnapshot;
+    readonly report: TReport;
+    readonly converged: boolean;
+    readonly regressed: boolean;
+    readonly loopBackLabel?: string;
+}
+
+export type FlowLoopStopReason =
+    | "zero_rounds"
+    | "converged"
+    | "regressed_rolled_back"
+    | "max_rounds_reached";
+
+export interface FlowLoopResult<TSnapshot, TReport> {
+    readonly activeSnapshot: TSnapshot;
+    readonly roundsExecuted: number;
+    readonly stopReason: FlowLoopStopReason;
+    readonly history: readonly FlowLoopRoundRecord<TSnapshot, TReport>[];
+}
 
 export interface FlowAsk {
     readonly answer: TSchema;
@@ -144,11 +346,25 @@ export interface FlowAsk {
 }
 
 export interface FlowContext {
-    step<T = JsonValue>(name: string, input: JsonValue): Promise<T>;
-    /** 并行执行固定数量的子步骤分支（结果按输入元组顺序精确对齐）。 */
+    step<T = JsonValue>(name: string, input: JsonValue, meta?: FlowStepCallMeta): Promise<T>;
+    /** 并行执行固定数量的子步骤分支（结果按输入元组顺序精确对齐，并在活态图中发射 `fork`/`join` 边）。 */
     all<const Branches extends readonly (() => Promise<unknown>)[]>(
         branches: Branches,
+        options?: FlowAllOptions,
     ): Promise<{ -readonly [K in keyof Branches]: Awaited<ReturnType<Branches[K]>> }>;
+    /** 受控并发扇出：`<= 4` 项自然展开并行分支 + `fork/join` 边，`> 4` 项自动折叠为单个 `batch` 叠卡节点。 */
+    map<TItem, TResult>(
+        items: readonly TItem[],
+        fn: (item: TItem, index: number) => Promise<TResult>,
+        options?: FlowMapOptions<TItem, TResult>,
+    ): Promise<TResult[]>;
+    /** 宿主托管的有界循环：自动注入真实 `round`（1-based）、发射 `loop_back` 回边与退出边，并记录 `exitReason`。 */
+    loop<TSnapshot, TReport = JsonValue>(
+        options: FlowLoopOptions<TSnapshot>,
+        fn: (input: {readonly round: number; readonly currentSnapshot: TSnapshot}) => Promise<FlowLoopRoundOutcome<TSnapshot, TReport>>,
+    ): Promise<FlowLoopResult<TSnapshot, TReport>>;
+    /** 直接以受控子代理步骤执行（须在 `FlowDefinition.capabilities.subagent` 显式声明为 `true`）。 */
+    subagent(request: FlowSubagentRequest, meta?: FlowStepCallMeta): Promise<FlowSubagentReply>;
     ask<T = JsonValue>(name: string, shown: JsonValue): Promise<T>;
     phase(key: string): void;
 }
@@ -162,6 +378,10 @@ export interface FlowDefinition {
     readonly hideSucceeded?: boolean;
     readonly defaultDurability?: ExecutionDurabilityMode;
     readonly defaultMaxCalls?: number;
+    /** 能力策略声明（默认全部关闭，不向无需求的高频直出流开放子代理）。 */
+    readonly capabilities?: FlowCapabilities;
+    /** 可选目录元数据：仅声明 `agentAccess !== "none"` 时对统一 Agent 工作流工具可见。 */
+    readonly catalog?: FlowCatalogMetadata;
     readonly stages?: readonly WorkflowStageUnit[];
     readonly phases: Readonly<Record<string, Text>>;
     readonly steps: Readonly<Record<string, FlowStep>>;
@@ -215,7 +435,135 @@ export const CandidateSnapshotRefSchema = Type.Object({
     byteSize: Type.Integer({minimum: 0}),
     gatePassed: Type.Boolean(),
     status: Type.Union([Type.Literal("ready"), Type.Literal("rolled_back"), Type.Literal("needs_review")]),
+    branchId: Type.Optional(Type.String({minLength: 1})),
+    artifactKind: Type.Optional(Type.String({minLength: 1})),
     createdAt: Type.String(),
+}, {additionalProperties: false});
+
+export const WorkflowGraphBatchSummarySchema = Type.Object({
+    total: Type.Integer({minimum: 0}),
+    completed: Type.Integer({minimum: 0}),
+    running: Type.Integer({minimum: 0}),
+    failed: Type.Integer({minimum: 0}),
+    flagged: Type.Integer({minimum: 0}),
+}, {additionalProperties: false});
+
+export const WorkflowGraphNodeStatusSchema = Type.Union([
+    Type.Literal("pending"),
+    Type.Literal("running"),
+    Type.Literal("completed"),
+    Type.Literal("failed"),
+    Type.Literal("cancelled"),
+    Type.Literal("rolled_back"),
+    Type.Literal("skipped"),
+]);
+
+export const WorkflowGraphNodeKindSchema = Type.Union([
+    Type.Literal("stage"),
+    Type.Literal("action"),
+    Type.Literal("model"),
+    Type.Literal("tool"),
+    Type.Literal("subagent"),
+    Type.Literal("human_gate"),
+    Type.Literal("batch"),
+    Type.Literal("terminal"),
+]);
+
+export const WorkflowGraphNodeSchema = Type.Object({
+    nodeId: Type.String({minLength: 1}),
+    stepKey: Type.Optional(Type.String()),
+    stepName: Type.Optional(Type.String()),
+    label: Type.String({minLength: 1}),
+    kind: WorkflowGraphNodeKindSchema,
+    status: WorkflowGraphNodeStatusSchema,
+    round: Type.Integer({minimum: 0}),
+    stageId: Type.Optional(Type.String()),
+    branchKey: Type.Optional(Type.String()),
+    actorTag: Type.Optional(Type.String()),
+    startedAt: Type.Optional(Type.Number()),
+    endedAt: Type.Optional(Type.Number()),
+    durationMs: Type.Optional(Type.Number({minimum: 0})),
+    resolvedModel: Type.Optional(Type.String()),
+    cacheHit: Type.Optional(Type.Boolean()),
+    batchSummary: Type.Optional(WorkflowGraphBatchSummarySchema),
+    snapshotId: Type.Optional(Type.String()),
+    ioPreview: Type.Optional(Type.String()),
+}, {additionalProperties: false});
+
+export const WorkflowGraphEdgeSchema = Type.Object({
+    id: Type.String({minLength: 1}),
+    from: Type.String({minLength: 1}),
+    to: Type.String({minLength: 1}),
+    kind: Type.Union([
+        Type.Literal("normal"),
+        Type.Literal("fork"),
+        Type.Literal("join"),
+        Type.Literal("loop_back"),
+    ]),
+    round: Type.Optional(Type.Integer({minimum: 0})),
+    label: Type.Optional(Type.String()),
+}, {additionalProperties: false});
+
+export const WorkflowGraphLoopStateSchema = Type.Object({
+    stageId: Type.String({minLength: 1}),
+    label: Type.String({minLength: 1}),
+    loopKind: Type.Union([Type.Literal("reflect"), Type.Literal("tick")]),
+    currentRound: Type.Integer({minimum: 0}),
+    maxRounds: Type.Integer({minimum: 0}),
+    exitReason: Type.Optional(Type.String()),
+}, {additionalProperties: false});
+
+export const WorkflowGraphSnapshotSchema = Type.Object({
+    runId: Type.String({minLength: 1}),
+    flow: Type.String({minLength: 1}),
+    status: Type.String({minLength: 1}),
+    activeNodeIds: Type.Array(Type.String()),
+    nodes: Type.Array(WorkflowGraphNodeSchema),
+    edges: Type.Array(WorkflowGraphEdgeSchema),
+    loopStates: Type.Optional(Type.Array(WorkflowGraphLoopStateSchema)),
+    updatedAt: Type.Number(),
+}, {additionalProperties: false});
+
+export const WorkflowGraphNodeUsageSchema = Type.Object({
+    inputTokens: Type.Number({minimum: 0}),
+    cachedTokens: Type.Number({minimum: 0}),
+    outputTokens: Type.Number({minimum: 0}),
+    costUsd: Nullable(Type.Number({minimum: 0})),
+    costComplete: Type.Boolean(),
+}, {additionalProperties: false});
+
+export const WorkflowGraphNodeFindingSchema = Type.Object({
+    findingId: Type.String({minLength: 1}),
+    round: Type.Integer({minimum: 0}),
+    severity: Type.Union([Type.Literal("blocker"), Type.Literal("major"), Type.Literal("minor")]),
+    category: Type.String({minLength: 1}),
+    verified: Type.Boolean(),
+    summary: Type.String(),
+}, {additionalProperties: false});
+
+export const WorkflowGraphBatchItemSchema = Type.Object({
+    index: Type.Integer({minimum: 0}),
+    key: Type.String({minLength: 1}),
+    label: Type.String({minLength: 1}),
+    status: WorkflowGraphNodeStatusSchema,
+    actorTag: Type.Optional(Type.String()),
+    durationMs: Type.Optional(Type.Number({minimum: 0})),
+    error: Type.Optional(Type.String()),
+    flagged: Type.Optional(Type.Boolean()),
+    ioPreview: Type.Optional(Type.String()),
+}, {additionalProperties: false});
+
+export const WorkflowGraphNodeDetailSchema = Type.Object({
+    runId: Type.String({minLength: 1}),
+    node: WorkflowGraphNodeSchema,
+    inputPreview: Type.Optional(Type.String()),
+    outputPreview: Type.Optional(Type.String()),
+    streamPreview: Type.Optional(Type.String()),
+    error: Type.Optional(Type.String()),
+    usage: Type.Optional(WorkflowGraphNodeUsageSchema),
+    snapshotRef: Type.Optional(CandidateSnapshotRefSchema),
+    findings: Type.Optional(Type.Array(WorkflowGraphNodeFindingSchema)),
+    batchItems: Type.Optional(Type.Array(WorkflowGraphBatchItemSchema)),
 }, {additionalProperties: false});
 
 export const SelectionReceiptSchema = Type.Object({
@@ -293,6 +641,9 @@ export type FlowFailureCode =
     | "not-waiting"
     | "stale-revision"
     | "unknown-snapshot"
+    | "unknown-node"
+    | "capability-denied"
+    | "subagent-unavailable"
     | "busy"
     | "not-resumable"
     | "ended"
@@ -362,6 +713,8 @@ export interface WorkflowHost {
     raiseLimits(input: FlowRaiseLimitsInput): Promise<FlowOutcome<FlowRunSummary>>;
     list(project: string): Promise<FlowOutcome<readonly FlowRunSummary[]>>;
     get(run: string): Promise<FlowOutcome<FlowRun>>;
+    graph(run: string): Promise<FlowOutcome<WorkflowGraphSnapshot>>;
+    nodeDetail(input: {readonly run: string; readonly nodeId: string}): Promise<FlowOutcome<WorkflowGraphNodeDetail>>;
     readSnapshot(input: FlowReadSnapshotInput): Promise<FlowOutcome<SnapshotSlice>>;
     records(run: string): Promise<FlowOutcome<readonly FlowRecord[]>>;
     settled(run: string, signal: AbortSignal): Promise<FlowOutcome<FlowRunSummary>>;
@@ -390,6 +743,21 @@ const methods = {
         output: FlowRunSchema,
         effect: "read",
         errors: common,
+    },
+    graph: {
+        input: RunInput,
+        output: WorkflowGraphSnapshotSchema,
+        effect: "read",
+        errors: common,
+    },
+    nodeDetail: {
+        input: Type.Object({
+            ...ByRun,
+            nodeId: Type.String({minLength: 1}),
+        }, {additionalProperties: false}),
+        output: WorkflowGraphNodeDetailSchema,
+        effect: "read",
+        errors: {...common, "unknown-node": Detail},
     },
     readSnapshot: {
         input: Type.Object({

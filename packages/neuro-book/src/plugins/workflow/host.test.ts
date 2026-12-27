@@ -14,7 +14,7 @@ import {Type} from "typebox";
 
 import {ABORT_GRACE_MS} from "./backend/steps";
 import {DELTA_COALESCE_WINDOW_MS} from "./backend/stream-hub";
-import {FlowError} from "./shared/contracts";
+import {FlowError, WORKFLOW_TOOL_IDS} from "./shared/contracts";
 import type {FlowDefinition, StreamEnvelope} from "./shared/contracts";
 import {failed, hanging, replied, streamed} from "./testing/model";
 import {workflowWorld} from "./testing/world";
@@ -26,9 +26,9 @@ afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function createWorld(existingRoot?: string) {
+async function createWorld(existingRoot?: string, options?: {readonly withSubagents?: boolean}) {
     const root = existingRoot ?? (await createTestTmpRoot("nbook-workflow", "host"));
-    const world = await workflowWorld(root);
+    const world = await workflowWorld(root, options);
     cleanups.push(() => world.close());
     return {root, world};
 }
@@ -951,5 +951,514 @@ describe("Spec workflow.host 真实子进程崩溃恢复、未决写围栏、版
             return res.ok ? res.value : null;
         });
         expect(abandonedClean.state).toBe("abandoned");
+    });
+});
+
+describe("Spec workflow.host Phase 1.5：活态图谱 IR、flow.map/loop、受控 subagent 与统一 Agent 目录工具", () => {
+    it("输出 15、16 与场景 6：flow.map（<=4 展开并行 fork/join + >4 折叠 batch 叠卡含失败与待核计数）与 graph/nodeDetail RPC 及流帧", async () => {
+        const {world} = await createWorld();
+        const {flows} = await world.owner("batch");
+        const win = await world.window("w1");
+
+        const mapFlow: FlowDefinition = {
+            id: "test.batch.inspect",
+            version: 1,
+            title: {"zh-CN": "并行与批量巡检", "en-US": "Parallel & Batch Inspect"},
+            phases: {},
+            asks: {},
+            steps: {
+                seed: {
+                    kind: "read",
+                    label: "初始化清单",
+                    run: async (input) => input,
+                },
+                checkItem: {
+                    kind: "read",
+                    label: "检查单项",
+                    run: async (input) => {
+                        const item = input as {id: string; fail?: boolean; flag?: boolean};
+                        if (item.fail === true) throw new FlowError("step-failed", `item ${item.id} exploded`);
+                        return {id: item.id, flagged: item.flag === true};
+                    },
+                },
+                summarize: {
+                    kind: "read",
+                    label: "汇总结论",
+                    run: async (input) => input,
+                },
+            },
+            run: async (flow, input) => {
+                const {items, failFast} = input as {
+                    readonly items: readonly {id: string; fail?: boolean; flag?: boolean}[];
+                    readonly failFast?: boolean;
+                };
+                await flow.step("seed", {count: items.length});
+                const checked = await flow.map(
+                    items,
+                    async (item) => flow.step<{id: string; flagged: boolean}>("checkItem", item),
+                    {
+                        id: "inspect-map",
+                        label: "批量巡检",
+                        concurrency: 2,
+                        itemLabel: (item) => `章 ${item.id}`,
+                        itemActorTag: (item) => `视角-${item.id}`,
+                        isFlagged: (res) => res.flagged,
+                        ...(failFast === undefined ? {} : {failFast}),
+                    },
+                );
+                return await flow.step("summarize", {total: checked.length});
+            },
+        };
+        flows.register(mapFlow);
+
+        // 1. <= 4 项：在活态图中自然展开并行支线与 fork / join 边，并带真实 actorTag。
+        const smallStart = await flows.start({
+            flow: mapFlow.id,
+            project: "book",
+            requestId: "req-map-small",
+            concurrencyKey: "map-small",
+            input: {items: [{id: "a"}, {id: "b"}, {id: "c"}]},
+        });
+        if (!smallStart.ok) throw new Error(smallStart.detail);
+        const smallFrames: StreamEnvelope[] = [];
+        const stopStream = flows.onStream(smallStart.value.run, (env) => smallFrames.push(env), 0);
+        const smallSettled = await flows.settled(smallStart.value.run, new AbortController().signal);
+        stopStream();
+        expect(smallSettled.ok && smallSettled.value.state).toBe("completed");
+        expect(smallFrames.some((f) => f.frame.kind === "graph")).toBe(true);
+
+        const smallGraphRes = await win.runs.graph({project: "book", run: smallStart.value.run});
+        expect(smallGraphRes.ok).toBe(true);
+        if (!smallGraphRes.ok) throw new Error(JSON.stringify(smallGraphRes));
+        const smallGraph = smallGraphRes.value;
+        expect(smallGraph.nodes.filter((n) => n.kind === "batch")).toHaveLength(0);
+        expect(smallGraph.edges.filter((e) => e.kind === "fork").length).toBe(3);
+        expect(smallGraph.edges.filter((e) => e.kind === "join").length).toBe(3);
+        expect(smallGraph.nodes.some((n) => n.actorTag === "视角-b")).toBe(true);
+
+        // 跨作品读取 graph 严格返回 unknown-run；不存在节点返回 unknown-node。
+        expect(await win.runs.graph({project: "Q", run: smallStart.value.run})).toMatchObject({ok: false, code: "unknown-run"});
+        expect(await win.runs.nodeDetail({project: "book", run: smallStart.value.run, nodeId: "nonexistent"})).toMatchObject({ok: false, code: "unknown-node"});
+
+        // 2. > 4 项（含 1 项待核 flagged 与 1 项失败，failFast: false）：自动折叠为单张 batch 叠卡节点，nodeDetail 返回完整子项。
+        const bigStart = await flows.start({
+            flow: mapFlow.id,
+            project: "book",
+            requestId: "req-map-big-fail",
+            concurrencyKey: "map-big",
+            input: {
+                failFast: false,
+                items: [
+                    {id: "1"},
+                    {id: "2", flag: true},
+                    {id: "3", fail: true},
+                    {id: "4"},
+                    {id: "5", flag: true},
+                    {id: "6"},
+                ],
+            },
+        });
+        if (!bigStart.ok) throw new Error(bigStart.detail);
+        const bigSettled = await flows.settled(bigStart.value.run, new AbortController().signal);
+        expect(bigSettled.ok && bigSettled.value.state).toBe("failed");
+
+        const bigGraphRes = await win.runs.graph({project: "book", run: bigStart.value.run});
+        expect(bigGraphRes.ok).toBe(true);
+        if (!bigGraphRes.ok) throw new Error(JSON.stringify(bigGraphRes));
+        const batchNodes = bigGraphRes.value.nodes.filter((n) => n.kind === "batch");
+        expect(batchNodes).toHaveLength(1);
+        expect(batchNodes[0]!.status).toBe("failed");
+        expect(batchNodes[0]!.batchSummary).toEqual({
+            total: 6,
+            completed: 5,
+            running: 0,
+            failed: 1,
+            flagged: 2,
+        });
+
+        const detailRes = await win.runs.nodeDetail({
+            project: "book",
+            run: bigStart.value.run,
+            nodeId: batchNodes[0]!.nodeId,
+        });
+        expect(detailRes.ok).toBe(true);
+        if (!detailRes.ok) throw new Error(JSON.stringify(detailRes));
+        expect(detailRes.value.batchItems).toHaveLength(6);
+        expect(detailRes.value.batchItems?.filter((item) => item.status === "failed")).toHaveLength(1);
+        expect(detailRes.value.batchItems?.filter((item) => item.flagged === true)).toHaveLength(2);
+    });
+
+    it("输出 15、16 与场景 6：flow.loop 注入真实 round 与 loop_back 回边，durable 重启重放后图谱节点与边零重复", async () => {
+        const root = await createTestTmpRoot("nbook-workflow", "loop-replay");
+        const {world: w1} = await createWorld(root);
+        const {flows: flows1} = await w1.owner("sim");
+
+        let round1Executions = 0;
+        const makeLoopFlow = (): FlowDefinition => ({
+            id: "test.sim.world-tick",
+            version: 1,
+            title: {"zh-CN": "世界推演循环", "en-US": "World Tick Loop"},
+            phases: {},
+            asks: {
+                confirm: {
+                    answer: Type.Object({continueSim: Type.Boolean()}),
+                    title: {"zh-CN": "确认继续推演", "en-US": "Confirm next tick"},
+                },
+            },
+            steps: {
+                tickStep: {
+                    kind: "model",
+                    label: "推演步",
+                    actorTag: "世界裁判",
+                    run: async (input, ctx) => {
+                        const {tick} = input as {tick: number};
+                        if (tick === 1) round1Executions += 1;
+                        const reply = await ctx.generate({role: "main", system: "sim", user: `tick-${String(tick)}`, maxTokens: 128});
+                        return {tick, text: reply.text};
+                    },
+                },
+            },
+            run: async (flow) => {
+                const result = await flow.loop(
+                    {
+                        id: "world-loop",
+                        label: "多 Tick 世界推演",
+                        maxRounds: 2,
+                        hardCap: 3,
+                        loopKind: "tick",
+                        initialSnapshot: {tick: 0},
+                    },
+                    async ({round}) => {
+                        const stepOut = await flow.step<{tick: number; text: string}>("tickStep", {tick: round});
+                        if (round === 1) {
+                            await flow.ask("confirm", {tick: round});
+                            return {
+                                snapshot: {tick: round},
+                                report: stepOut,
+                                converged: false,
+                                loopBackLabel: "Tick 1 → 2",
+                            };
+                        }
+                        return {snapshot: {tick: round}, report: stepOut, converged: true};
+                    },
+                );
+                return result as unknown as Record<string, never>;
+            },
+        });
+
+        flows1.register(makeLoopFlow());
+        w1.model.queue(replied("tick-1-state"), replied("tick-2-state"));
+        const started = await flows1.start({
+            flow: "test.sim.world-tick",
+            project: "book",
+            requestId: "req-tick-1",
+            input: {},
+        });
+        if (!started.ok) throw new Error(started.detail);
+        const waiting = await flows1.settled(started.value.run, new AbortController().signal);
+        expect(waiting.ok && waiting.value.state).toBe("waiting");
+        if (!waiting.ok || waiting.value.ask === null) throw new Error("expected waiting ask");
+
+        // 重启服务端实例：验证 durable 图谱从 SQLite 恢复且 round 1 节点与 human_gate 完整可见。
+        await w1.close();
+        cleanups.pop();
+        const {world: w2} = await createWorld(root);
+        const {flows: flows2} = await w2.owner("sim");
+        const win2 = await w2.window("w2");
+        flows2.register(makeLoopFlow());
+        w2.model.queue(replied("tick-2-state"));
+
+        const graphBeforeResume = await win2.runs.graph({project: "book", run: started.value.run});
+        expect(graphBeforeResume.ok).toBe(true);
+        if (!graphBeforeResume.ok) throw new Error(JSON.stringify(graphBeforeResume));
+        expect(graphBeforeResume.value.nodes.some((n) => n.kind === "model" && n.round === 1)).toBe(true);
+        expect(graphBeforeResume.value.nodes.some((n) => n.kind === "human_gate" && n.status === "running")).toBe(true);
+
+        // 回答人工门进入第 2 轮：round 1 走缓存重放不重跑，round 2 生成 loop_back 回边与出口边，无重复节点。
+        const answered = await win2.runs.answer({
+            project: "book",
+            run: started.value.run,
+            ask: waiting.value.ask.id,
+            answer: {continueSim: true},
+        });
+        expect(answered.ok).toBe(true);
+        const done = await flows2.settled(started.value.run, new AbortController().signal);
+        expect(done.ok && done.value.state).toBe("completed");
+        expect(round1Executions).toBe(1);
+
+        const finalGraphRes = await win2.runs.graph({project: "book", run: started.value.run});
+        expect(finalGraphRes.ok).toBe(true);
+        if (!finalGraphRes.ok) throw new Error(JSON.stringify(finalGraphRes));
+        const finalGraph = finalGraphRes.value;
+        const tickNodes = finalGraph.nodes.filter((n) => n.stepName === "tickStep");
+        expect(tickNodes).toHaveLength(2);
+        expect(tickNodes.map((n) => n.round)).toEqual([1, 2]);
+        expect(tickNodes[0]!.cacheHit).toBe(true);
+        expect(finalGraph.edges.some((e) => e.kind === "loop_back" && e.round === 1 && e.label === "Tick 1 → 2")).toBe(true);
+        expect(finalGraph.loopStates).toEqual([
+            {
+                stageId: "world-loop",
+                label: "多 Tick 世界推演",
+                loopKind: "tick",
+                currentRound: 2,
+                maxRounds: 2,
+                exitReason: "converged",
+            },
+        ]);
+        expect(finalGraph.nodes.some((n) => n.kind === "terminal" && n.status === "completed")).toBe(true);
+    });
+
+    it("输出 17 与场景 7：受控 subagent 能力门默认拒绝，声明放行后共享预算预占与 AbortSignal 取消联动", async () => {
+        // 1. 未声明 capabilities.subagent：直接被 capability-denied 拒绝。
+        const {world: wNoSub} = await createWorld(undefined, {withSubagents: false});
+        const {flows: fNoSub} = await wNoSub.owner("cap");
+        fNoSub.register({
+            id: "test.cap.denied",
+            version: 1,
+            title: {"zh-CN": "未授权子代理", "en-US": "Denied Subagent"},
+            phases: {},
+            asks: {},
+            steps: {},
+            run: async (flow) => {
+                await flow.subagent({profile: "analyst", prompt: "do work"});
+                return {};
+            },
+        });
+        const deniedStart = await fNoSub.start({flow: "test.cap.denied", project: "book", requestId: "req-denied", input: {}});
+        if (!deniedStart.ok) throw new Error(deniedStart.detail);
+        const deniedSettled = await fNoSub.settled(deniedStart.value.run, new AbortController().signal);
+        expect(deniedSettled.ok && deniedSettled.value).toMatchObject({state: "failed", error: "capability-denied"});
+
+        // 2. 声明 capabilities.subagent: true 但宿主未配执行器：返回 subagent-unavailable。
+        fNoSub.register({
+            id: "test.cap.noexec",
+            version: 1,
+            title: {"zh-CN": "无执行器", "en-US": "No Executor"},
+            capabilities: {subagent: true},
+            phases: {},
+            asks: {},
+            steps: {},
+            run: async (flow) => {
+                await flow.subagent({profile: "analyst", prompt: "do work"});
+                return {};
+            },
+        });
+        const noExecStart = await fNoSub.start({flow: "test.cap.noexec", project: "book", requestId: "req-noexec", input: {}});
+        if (!noExecStart.ok) throw new Error(noExecStart.detail);
+        const noExecSettled = await fNoSub.settled(noExecStart.value.run, new AbortController().signal);
+        expect(noExecSettled.ok && noExecSettled.value).toMatchObject({state: "failed", error: "subagent-unavailable"});
+
+        // 3. 声明 capabilities.subagent: true + 有执行器：共享预算预占 + 活态图 kind: "subagent" + stop() 联动取消子代理！
+        const {world} = await createWorld(undefined, {withSubagents: true});
+        const {flows} = await world.owner("agentflow");
+        const win = await world.window("w1");
+
+        flows.register({
+            id: "test.agentflow.mixed",
+            version: 1,
+            title: {"zh-CN": "模型与子代理协同", "en-US": "Model + Subagent"},
+            capabilities: {subagent: true},
+            phases: {},
+            asks: {},
+            steps: {
+                m1: {
+                    kind: "model",
+                    label: "初步整理",
+                    run: async (_in, ctx) => (await ctx.generate({role: "main", system: "s", user: "u", maxTokens: 64})).text,
+                },
+            },
+            run: async (flow, input) => {
+                const {extraSubagent} = input as {extraSubagent?: boolean};
+                await flow.step("m1", null);
+                const first = await flow.subagent({
+                    profile: "nbook.agent.adhoc",
+                    prompt: "核查角色动机",
+                    label: "星瑕视角推演",
+                    actorTag: "星瑕视角",
+                });
+                if (extraSubagent === true) {
+                    await flow.subagent({profile: "nbook.agent.adhoc", prompt: "超预算调用"});
+                }
+                return {text: first.text};
+            },
+        });
+
+        // 预算 limits.calls = 2：1 次 model + 1 次 subagent = 2 刚好成功；第 2 次 subagent（总第 3 次）被 limit-reached 拦下！
+        const overBudget = await flows.start({
+            flow: "test.agentflow.mixed",
+            project: "book",
+            requestId: "req-sub-budget",
+            concurrencyKey: "sub-budget",
+            limits: {calls: 2},
+            input: {extraSubagent: true},
+        });
+        if (!overBudget.ok) throw new Error(overBudget.detail);
+        const overSettled = await flows.settled(overBudget.value.run, new AbortController().signal);
+        expect(overSettled.ok && overSettled.value).toMatchObject({state: "failed", error: "limit-reached"});
+        expect(world.subagents!.calls).toHaveLength(1);
+
+        const subGraph = await win.runs.graph({project: "book", run: overBudget.value.run});
+        expect(subGraph.ok).toBe(true);
+        if (!subGraph.ok) throw new Error(JSON.stringify(subGraph));
+        expect(subGraph.value.nodes.some((n) => n.kind === "subagent" && n.actorTag === "星瑕视角" && n.status === "completed")).toBe(true);
+
+        // 取消联动：子代理挂起时调用 flows.stop()，AbortSignal 透传并中止子代理会话！
+        let enteredHangingSubagent = false;
+        world.subagents!.queue(({signal}) => new Promise((_resolve, reject) => {
+            enteredHangingSubagent = true;
+            signal.addEventListener("abort", () => reject(new Error("subagent cancelled")), {once: true});
+        }));
+        const cancelRun = await flows.start({
+            flow: "test.agentflow.mixed",
+            project: "book",
+            requestId: "req-sub-cancel",
+            concurrencyKey: "sub-cancel",
+            limits: {calls: 4},
+            input: {extraSubagent: false},
+        });
+        if (!cancelRun.ok) throw new Error(cancelRun.detail);
+        await waitUntil("子代理已启动并进入挂起等待", () => enteredHangingSubagent);
+        const stopped = await flows.stop(cancelRun.value.run);
+        expect(stopped.ok && stopped.value.state).toBe("paused");
+        expect(world.subagents!.abortedSessions.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("输出 18 与场景 8：4 个一等 Agent 工具遵守目录可见性、审批边界与禁止越权落盘/代答/提预算红线", async () => {
+        const {world} = await createWorld();
+        const {flows} = await world.owner("cat");
+
+        // 1. 核对只暴露了 4 个受控工具（无 commit / answer / select / raiseLimits）。
+        expect([...world.agentTools.keys()].sort()).toEqual([
+            WORKFLOW_TOOL_IDS.list,
+            WORKFLOW_TOOL_IDS.run,
+            WORKFLOW_TOOL_IDS.status,
+            WORKFLOW_TOOL_IDS.stop,
+        ]);
+
+        // 2. 注册 3 条分别对应 none / approval / allowed 的工作流。
+        flows.register({
+            id: "test.cat.hidden",
+            version: 1,
+            title: {"zh-CN": "隐藏内部流", "en-US": "Hidden Internal"},
+            catalog: {summary: "不对外暴露", agentAccess: "none"},
+            phases: {},
+            asks: {},
+            steps: {},
+            run: async () => ({ok: true}),
+        });
+        let holdGate = false;
+        flows.register({
+            id: "test.cat.approval",
+            version: 1,
+            title: {"zh-CN": "需审批流", "en-US": "Approval Flow"},
+            catalog: {
+                summary: "需要用户审批才可触发的业务流",
+                whenToUse: "正式起草或高成本分析",
+                agentAccess: "approval",
+            },
+            phases: {work: {"zh-CN": "执行中", "en-US": "Working"}},
+            asks: {
+                authorGate: {
+                    answer: Type.Object({ok: Type.Boolean()}),
+                    title: {"zh-CN": "等待作者拍板", "en-US": "Wait for author"},
+                },
+            },
+            steps: {
+                work: {
+                    kind: "model",
+                    label: "模型步",
+                    run: async (_in, ctx) => {
+                        const r = await ctx.generate({role: "main", system: "s", user: "u", maxTokens: 64});
+                        await ctx.putSnapshot({
+                            snapshotId: `${ctx.run}:v0`,
+                            parentSnapshotId: null,
+                            round: 0,
+                            label: "v0",
+                            content: r.text,
+                            contentHash: "h-cat-v0",
+                            gatePassed: true,
+                            status: "ready",
+                        });
+                        return {text: r.text};
+                    },
+                },
+            },
+            run: async (flow) => {
+                flow.phase("work");
+                await flow.step("work", null);
+                if (holdGate) {
+                    await flow.ask("authorGate", {hint: "请确认"});
+                }
+                return {done: true};
+            },
+        });
+        flows.register({
+            id: "test.cat.allowed",
+            version: 1,
+            title: {"zh-CN": "免审批查询流", "en-US": "Allowed Flow"},
+            catalog: {summary: "低成本只读流", agentAccess: "allowed"},
+            phases: {},
+            asks: {},
+            steps: {
+                ping: {kind: "read", run: async () => ({pong: true})},
+            },
+            run: async (flow) => flow.step("ping", null),
+        });
+
+        const listTool = world.agentTools.get(WORKFLOW_TOOL_IDS.list)!;
+        const runTool = world.agentTools.get(WORKFLOW_TOOL_IDS.run)!;
+        const statusTool = world.agentTools.get(WORKFLOW_TOOL_IDS.status)!;
+        const stopTool = world.agentTools.get(WORKFLOW_TOOL_IDS.stop)!;
+
+        // 目录可见性：hidden（agentAccess: "none"）绝不出现，approval 与 allowed 可见。
+        const listed = await listTool.call({});
+        expect(listed.status).toBeUndefined();
+        const listedFlows = (listed.details as {flows: Array<{flow: string; agentAccess: string}>}).flows;
+        expect(listedFlows.map((f) => f.flow)).toEqual(["test.cat.allowed", "test.cat.approval"]);
+
+        // 动态审批边界：approval 走 "write"（触发审批门），allowed 走 "read"，隐藏流走保守 "write" 且运行期拒为 unknown-flow。
+        expect(runTool.implementation.effect?.({flow: "test.cat.approval"})).toBe("write");
+        expect(runTool.implementation.effect?.({flow: "test.cat.allowed"})).toBe("read");
+        expect(runTool.implementation.effect?.({flow: "test.cat.hidden"})).toBe("write");
+
+        const hiddenRun = await runTool.call({flow: "test.cat.hidden", input: {}});
+        expect(hiddenRun).toMatchObject({status: "error", code: "unknown-flow"});
+
+        // workflow_run 参数 schema 严禁 limits / commit / answer 字段。
+        const runProps = Object.keys((runTool.declaration.parameters as {properties: Record<string, unknown>}).properties);
+        expect(runProps).not.toContain("limits");
+        expect(runProps).not.toContain("commit");
+        expect(runProps).not.toContain("answer");
+
+        // 启动带人工门的 approval 流：origin 绑定会话，workflow_status 返回活态图摘要、候选快照与等待人工门，并遵守 concurrencyKey 互斥。
+        holdGate = true;
+        const started = await runTool.call({flow: "test.cat.approval", input: {}}, {sessionId: "sess-star", project: "book"});
+        expect(started.status).toBeUndefined();
+        const runId = (started.details as {run: string}).run;
+        await flows.settled(runId, new AbortController().signal);
+
+        const statusRes = await statusTool.call({run: runId}, {sessionId: "sess-star", project: "book"});
+        expect(statusRes.status).toBeUndefined();
+        expect(statusRes.details).toMatchObject({
+            run: runId,
+            state: "waiting",
+            waitingGate: {name: "authorGate"},
+        });
+        expect((statusRes.details as {graphSummary: {totalNodes: number}}).graphSummary.totalNodes).toBeGreaterThanOrEqual(2);
+        expect(statusRes.text).toContain("工具不可代答");
+
+        // 同流程仍在 waiting，再次 workflow_run 被 already-active 拦下。
+        const dupStart = await runTool.call({flow: "test.cat.approval", input: {}}, {sessionId: "sess-star", project: "book"});
+        expect(dupStart).toMatchObject({status: "error", code: "already-active"});
+
+        // workflow_stop 可停止正在运行的流（先验证挂起流能被 workflow_stop 中止）。
+        holdGate = false;
+        world.model.queue(hanging);
+        const runningApproval = await runTool.call({flow: "test.cat.allowed", input: {}}, {sessionId: "sess-star", project: "book"});
+        expect(runningApproval.status).toBeUndefined();
+        const allowedRunId = (runningApproval.details as {run: string}).run;
+        await flows.settled(allowedRunId, new AbortController().signal);
+        const stopOk = await stopTool.call({run: allowedRunId}, {sessionId: "sess-star", project: "book"});
+        expect(stopOk.status).toBeUndefined();
     });
 });

@@ -10,10 +10,45 @@ import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
 import {PushThrottle} from "nbook/shared/push-throttle";
 
-import type {FlowOutcome, FlowRunSummary, workflowRunsContract} from "../shared/contracts";
+import type {
+    FlowOutcome,
+    FlowRunSummary,
+    WorkflowGraphNodeDetail,
+    WorkflowGraphSnapshot,
+    workflowRunsContract,
+} from "../shared/contracts";
 import type {HostDiagnostic, WorkflowHostCore} from "./host";
 
 export const PUSH_INTERVAL_MS = 250;
+
+const mutableGraph = (graph: WorkflowGraphSnapshot) => {
+    const {loopStates, activeNodeIds, nodes, edges, ...rest} = graph;
+    return {
+        ...rest,
+        activeNodeIds: [...activeNodeIds],
+        nodes: nodes.map((node) => ({
+            ...node,
+            ...(node.batchSummary === undefined ? {} : {batchSummary: {...node.batchSummary}}),
+        })),
+        edges: edges.map((edge) => ({...edge})),
+        ...(loopStates === undefined ? {} : {loopStates: loopStates.map((loop) => ({...loop}))}),
+    };
+};
+
+const mutableNodeDetail = (detail: WorkflowGraphNodeDetail) => {
+    const {node, usage, snapshotRef, findings, batchItems, ...rest} = detail;
+    return {
+        ...rest,
+        node: {
+            ...node,
+            ...(node.batchSummary === undefined ? {} : {batchSummary: {...node.batchSummary}}),
+        },
+        ...(usage === undefined ? {} : {usage: {...usage}}),
+        ...(snapshotRef === undefined ? {} : {snapshotRef: {...snapshotRef}}),
+        ...(findings === undefined ? {} : {findings: findings.map((finding) => ({...finding}))}),
+        ...(batchItems === undefined ? {} : {batchItems: batchItems.map((item) => ({...item}))}),
+    };
+};
 
 const answer = <T>(result: FlowOutcome<T>) =>
     result.ok
@@ -46,6 +81,16 @@ export function workflowRemote(
                 return listed.ok ? ok([...listed.value]) : fail("store-unavailable", {detail: listed.detail});
             },
             get: (input) => own(input, () => core.get(input.run)),
+            graph: (input) =>
+                own(input, async () => {
+                    const res = await core.graph(input.run);
+                    return res.ok ? {ok: true, value: mutableGraph(res.value)} : res;
+                }),
+            nodeDetail: (input) =>
+                own(input, async () => {
+                    const res = await core.nodeDetail(input);
+                    return res.ok ? {ok: true, value: mutableNodeDetail(res.value)} : res;
+                }),
             readSnapshot: (input) => own(input, () => core.readSnapshot(input)),
             answer: (input) => own(input, () => core.answer(input, "window")),
             select: (input) => own(input, () => core.select(input)),
