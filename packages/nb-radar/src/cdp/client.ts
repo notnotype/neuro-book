@@ -103,6 +103,23 @@ export function parseDevToolsActivePortFile(content: string): {readonly port: nu
     return {port, wsUrl, httpBaseUrl};
 }
 
+/** 单个 CDP 调用的上限：浏览器挂死时调用不能永远不返回。 */
+const CDP_RPC_TIMEOUT_MS = 30_000;
+
+/** 等共享的启动结果；`signal` 只放弃这一个调用方的等待。 */
+function waitForLaunch(launch: Promise<string>, signal: AbortSignal | undefined): Promise<string> {
+    if (signal === undefined) return launch;
+    return new Promise<string>((resolve, reject) => {
+        const onAbort = (): void => reject(new RadarError("cdp-unavailable", "aborted while waiting for dedicated Chrome CDP startup"));
+        if (signal.aborted) {
+            onAbort();
+            return;
+        }
+        signal.addEventListener("abort", onAbort, {once: true});
+        launch.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+    });
+}
+
 export class CdpBrowserManager implements RadarCdpPageExecutor {
     private readonly radarDir: string;
     private externalEndpoint: string | number | null;
@@ -353,6 +370,8 @@ export class CdpBrowserManager implements RadarCdpPageExecutor {
         }
     }
 
+    private launching: Promise<string> | null = null;
+
     private async ensureBrowserDebuggerWsUrl(signal?: AbortSignal, forceManagedLaunch: boolean = false): Promise<string> {
         if (!forceManagedLaunch && this.externalEndpoint !== null) {
             const parsed = validateLoopbackCdpEndpoint(this.externalEndpoint);
@@ -380,6 +399,15 @@ export class CdpBrowserManager implements RadarCdpPageExecutor {
             return this.managedDynamicEndpoint.wsUrl;
         }
 
+        // 单飞：并发的第二次启动会覆盖 managedProcess，先起的那个进程就再也关不掉了。
+        // 启动不绑某一个调用方的 signal：它取消只放弃自己的等待，启动照常完成给别人用。
+        this.launching ??= this.launchManagedBrowser(forceManagedLaunch).finally(() => {
+            this.launching = null;
+        });
+        return waitForLaunch(this.launching, signal);
+    }
+
+    private async launchManagedBrowser(forceManagedLaunch: boolean): Promise<string> {
         if (!forceManagedLaunch && !this.autoLaunch) {
             throw new RadarError("cdp-unavailable", "managed Chrome CDP is not running and autoLaunch is disabled");
         }
@@ -398,6 +426,17 @@ export class CdpBrowserManager implements RadarCdpPageExecutor {
         }
 
         const activePortFile = join(profileDir, "DevToolsActivePort");
+        // 应用崩溃后同一 Profile 的 Chrome 可能还活着：这时再启动只会把新进程并进旧的然后退出，直接复用。
+        if (existsSync(activePortFile)) {
+            const previous = parseDevToolsActivePortFile(readFileSync(activePortFile, "utf8"));
+            if (previous !== null) {
+                const probed = await this.tryFetchVersion(previous.httpBaseUrl);
+                if (probed?.webSocketDebuggerUrl !== undefined) {
+                    validateLoopbackCdpEndpoint(probed.webSocketDebuggerUrl);
+                    return probed.webSocketDebuggerUrl;
+                }
+            }
+        }
         try {
             rmSync(activePortFile, {force: true});
         } catch {
@@ -418,9 +457,6 @@ export class CdpBrowserManager implements RadarCdpPageExecutor {
         this.managedProcess = spawned;
 
         for (let attempt = 0; attempt < 30; attempt += 1) {
-            if (signal?.aborted) {
-                throw new RadarError("cdp-unavailable", "aborted while waiting for dedicated Chrome CDP startup");
-            }
             if (!spawned.isAlive()) {
                 throw new RadarError("cdp-unavailable", "spawned Chrome process exited before writing DevToolsActivePort");
             }
@@ -434,7 +470,7 @@ export class CdpBrowserManager implements RadarCdpPageExecutor {
                         }
                         validateLoopbackCdpEndpoint(parsedActive.wsUrl);
                         // 若 /json/version 可用则优先取精确 ws URL，否则直接采用 DevToolsActivePort 第二行完整路径
-                        const probed = await this.tryFetchVersion(parsedActive.httpBaseUrl, signal);
+                        const probed = await this.tryFetchVersion(parsedActive.httpBaseUrl);
                         const finalWsUrl = probed?.webSocketDebuggerUrl ?? parsedActive.wsUrl;
                         validateLoopbackCdpEndpoint(finalWsUrl);
                         this.managedDynamicEndpoint = {
@@ -448,9 +484,11 @@ export class CdpBrowserManager implements RadarCdpPageExecutor {
                     if (err instanceof RadarError) throw err;
                 }
             }
-            await this.clock.sleep(100, signal);
+            await this.clock.sleep(100);
         }
 
+        spawned.kill();
+        this.managedProcess = null;
         throw new RadarError("cdp-unavailable", `timed out waiting for DevToolsActivePort in ${profileDir}`);
     }
 
@@ -654,9 +692,13 @@ async function connectCdpRpc(
                     }
                 };
                 callSignal?.addEventListener("abort", onCallAbort, {once: true});
-                const cleanupAbort = callSignal !== undefined
-                    ? () => callSignal.removeEventListener("abort", onCallAbort)
-                    : undefined;
+                const timer = setTimeout(() => {
+                    if (pending.delete(id)) reject(new RadarError("cdp-unavailable", `CDP RPC ${method} timed out`));
+                }, CDP_RPC_TIMEOUT_MS);
+                const cleanupAbort = (): void => {
+                    clearTimeout(timer);
+                    callSignal?.removeEventListener("abort", onCallAbort);
+                };
 
                 pending.set(id, {
                     resolve: (val) => resolve(val as T),

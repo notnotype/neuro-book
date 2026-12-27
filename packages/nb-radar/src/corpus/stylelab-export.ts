@@ -13,7 +13,7 @@
 
 import {spawnSync} from "node:child_process";
 import {createHash, randomUUID} from "node:crypto";
-import {existsSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync} from "node:fs";
+import {existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync} from "node:fs";
 import {basename, dirname, join, parse, resolve, sep} from "node:path";
 
 import {
@@ -263,6 +263,30 @@ export function previewStyleLabCorpus(
     };
 }
 
+const BUNDLE_FILES = ["manifest.json", "works.jsonl", "chapters.jsonl", "para_comments.jsonl", "book_reviews.jsonl"] as const;
+
+/** 目标只能是：不存在、空目录，或者只装着本格式语料包的目录。 */
+function assertReplaceableExportDir(targetDir: string): void {
+    if (!existsSync(targetDir)) return;
+    const refuse = (): never => {
+        throw new RadarError(
+            "unsafe-export-path",
+            `refusing to overwrite "${targetDir}": it already exists and is not a corpus bundle`,
+        );
+    };
+    if (!statSync(targetDir).isDirectory()) refuse();
+    const names = readdirSync(targetDir);
+    if (names.length === 0) return;
+    if (names.some((name) => !(BUNDLE_FILES as readonly string[]).includes(name)) || !names.includes("manifest.json")) refuse();
+    let schemaVersion: unknown = null;
+    try {
+        schemaVersion = (JSON.parse(readFileSync(join(targetDir, "manifest.json"), "utf8")) as {schema_version?: unknown}).schema_version;
+    } catch {
+        refuse();
+    }
+    if (schemaVersion !== STYLELAB_CORPUS_SCHEMA_VERSION) refuse();
+}
+
 function serializeJsonl<T>(rows: readonly T[]): {
     readonly content: Uint8Array;
     readonly sha256: string;
@@ -297,9 +321,11 @@ export function exportStyleLabCorpus(
         .digest("hex")
         .slice(0, 12);
     const exportId = options.exportId ?? `corpus-${combinedDigest}`;
+    // 自定义目录只当父目录用：语料包总是落在它下面的 `<exportId>/`，不改动目录里已有的东西。
     const targetDir = options.outDir !== undefined && options.outDir.trim() !== ""
-        ? assertSafeStyleLabExportDir(options.outDir)
+        ? assertSafeStyleLabExportDir(join(assertSafeStyleLabExportDir(options.outDir), exportId))
         : resolve(options.radarDir, "exports", exportId);
+    assertReplaceableExportDir(targetDir);
 
     const exportedAt = options.exportedAt ?? new Date().toISOString();
     const filterRecord: StyleLabManifest["filter"] = {
@@ -364,7 +390,9 @@ export function exportStyleLabCorpus(
             throw err;
         }
         if (targetExisted && existsSync(backupDir)) {
-            rmSync(backupDir, {recursive: true, force: true});
+            // 只删本格式的文件；目录里在检查之后冒出别的东西时 rmdir 失败，备份原样留下。
+            for (const name of BUNDLE_FILES) rmSync(join(backupDir, name), {force: true});
+            if (readdirSync(backupDir).length === 0) rmdirSync(backupDir);
         }
         return manifest;
     } catch (err) {

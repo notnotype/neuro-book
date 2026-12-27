@@ -298,6 +298,12 @@ export interface RadarStoragePort extends StyleLabCorpusSource {
         readonly targetBoardsHash: string;
         readonly startedAt: string;
     }): boolean;
+    /** 撤销还没有运行结果的当日认领，让之后的 tick 可以重试。 */
+    releaseScheduleTrigger(input: {
+        readonly scheduleId: string;
+        readonly plannedAt: string;
+        readonly targetBoardsHash: string;
+    }): void;
     completeScheduleTrigger(input: {
         readonly scheduleId: string;
         readonly plannedAt: string;

@@ -10,7 +10,7 @@
  *   向 `agent.permissions` 交出结构化 `subjects`，并拦截外部未授权 VIP 深采（`vip-auth-not-granted`）与自定义导出路径（`export-path-disallowed-for-external`）。
  */
 
-import {createHash, randomUUID} from "node:crypto";
+import {createHash} from "node:crypto";
 
 import {
     INTRO_SNIPPET_DEFAULT_CODEPOINTS,
@@ -19,6 +19,7 @@ import {
     OVERVIEW_MARKDOWN_MAX_CHARS,
     RadarError,
 } from "@notnotype/nb-radar";
+import type {NormalizedWork} from "@notnotype/nb-radar/contracts";
 import type {JsonValue, ToolContext, ToolResult, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 
 import {agentTool, EXTERNAL_PROFILE} from "nbook/plugins/agent/shared/contracts";
@@ -317,6 +318,25 @@ function errorToolResult(err: unknown): ToolResult {
     };
 }
 
+/**
+ * 模型与外部 MCP 能看到的作品字段（radar.dashboard 私密手记）。按白名单列出：
+ * 盯盘星标、备注、基线切片这些用户研究字段不在其中，以后新增字段也默认不外送。
+ */
+function projectWorkForTools(work: NormalizedWork): Partial<NormalizedWork> {
+    const {
+        workUid, platform, platformWorkId, canonicalWorkId, title, formerTitles, authorRaw, authorNorm, authorTier,
+        authorWorkCount, genderChannel, mainCategory, subCategory, tags, honorBadges, serialStatus, wordCount,
+        chapterCount, vipStartChapter, firstPublishedAt, introText, sourceUrl, latestChapterTitle, latestUpdatedAt,
+        primaryMetricKey, primaryMetricValue, extraMetrics,
+    } = work;
+    return {
+        workUid, platform, platformWorkId, canonicalWorkId, title, formerTitles, authorRaw, authorNorm, authorTier,
+        authorWorkCount, genderChannel, mainCategory, subCategory, tags, honorBadges, serialStatus, wordCount,
+        chapterCount, vipStartChapter, firstPublishedAt, introText, sourceUrl, latestChapterTitle, latestUpdatedAt,
+        primaryMetricKey, primaryMetricValue, extraMetrics,
+    };
+}
+
 function resolveOperationKey(rawKey: unknown, context: ToolContext): string {
     if (rawKey !== undefined && rawKey !== null && rawKey !== "") {
         if (typeof rawKey !== "string" || !OPERATION_KEY_RE.test(rawKey)) {
@@ -324,9 +344,8 @@ function resolveOperationKey(rawKey: unknown, context: ToolContext): string {
         }
         return rawKey;
     }
-    const rawCallId = (context as unknown as {readonly toolCallId?: unknown}).toolCallId;
-    const callSeed = typeof rawCallId === "string" ? rawCallId : randomUUID();
-    const digest = createHash("sha256").update(callSeed, "utf8").digest("hex").slice(0, 24);
+    // 缺省键按单次调用的身份派生：同一次调用重试时复用，不同调用互不相同。
+    const digest = createHash("sha256").update(context.invocation, "utf8").digest("hex").slice(0, 24);
     return `auto_${digest}`;
 }
 
@@ -633,7 +652,7 @@ export function createRadarToolImplementations(getService: () => RadarService): 
                         }
                         return enforceReadEnvelopeBudget(
                             lines.join("\n"),
-                            {sliceIds, ...(report as unknown as Record<string, unknown>)},
+                            {sliceIds, ...(report as unknown as Record<string, unknown>), work: projectWorkForTools(report.work)},
                             "points",
                         );
                     } catch (err) {
@@ -855,7 +874,9 @@ export function createRadarToolImplementations(getService: () => RadarService): 
                 const target = Array.isArray(args.platforms) && args.platforms.length > 0
                     ? args.platforms.map(String).join(",")
                     : "all-platforms";
-                return [{kind: "radar-export", value: target}];
+                // 写到哪里要让批准的人看见。
+                const outDir = typeof args.outDir === "string" && args.outDir.trim() !== "" ? args.outDir.trim() : null;
+                return [{kind: "radar-export", value: outDir === null ? target : `${target} → ${outDir}`}];
             },
             create: (sessionContext: ToolSessionContext) => ({
                 execute: async (args, context: ToolContext): Promise<ToolResult> => {

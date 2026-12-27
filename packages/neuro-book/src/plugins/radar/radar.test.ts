@@ -908,7 +908,6 @@ describe("@notnotype/nb-plugin-sdk/radar 异构第 6 源、冲突冻结、CDP �
 
         const unconfirmedRun = await radarClient.collect({
             boardIds: ["sixth_ao3:anomaly_board"],
-            snapshotDate: "2026-12-26",
             allowCdp: true,
         });
         expect(unconfirmedRun.ok).toBe(false);
@@ -930,7 +929,6 @@ describe("@notnotype/nb-plugin-sdk/radar 异构第 6 源、冲突冻结、CDP �
         // 4. 发起全平台第六源采集（含分页超预算榜）：命中验证码时核对 nbook.tasks 行进入 waiting 且带 open 命令 nbook.radar.open-run-status
         const collecting = radarClient.collect({
             boardIds: ["sixth_ao3:anomaly_board", "sixth_ao3:pure_rank", "sixth_ao3:paged_capped"],
-            snapshotDate: "2026-12-26",
             allowCdp: true,
         });
         await captchaHit.promise;
@@ -956,7 +954,7 @@ describe("@notnotype/nb-plugin-sdk/radar 异构第 6 源、冲突冻结、CDP �
         if (sub.ok) sub.value.release();
 
         // 5. 验证异构第 6 源看板查询：倒序主指标升序排位、派生比率 kudos_per_10k 物化、双轨 seat-penetration 与 `/radar` 斜杠命令
-        const dashAfter = await radarClient.queryDashboardOverview({platform: "sixth_ao3", snapshotDate: "2026-12-26"});
+        const dashAfter = await radarClient.queryDashboardOverview({platform: "sixth_ao3"});
         expect(dashAfter.ok).toBe(true);
         if (!dashAfter.ok) throw new Error(dashAfter.code);
         expect(dashAfter.value.overview?.genres[0]?.newBookRatioQualification.basis).toBe("seat-penetration");
@@ -1369,8 +1367,7 @@ describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四
         // SF-4：执行新一轮 collect 不会绕过两阶段确认静默物理删除超期历史快照（2025-01-01 切片在 previewCleanup 中仍完整存在待确认）
         const nextDayCollect = await radarClient.collect({
             boardIds: ["sixth_ao3:pure_rank"],
-            snapshotDate: "2026-12-27",
-            allowCdp: false,
+                        allowCdp: false,
         });
         expect(nextDayCollect.ok).toBe(true);
         const cleanupPreviewBeforeConfirm = await radarClient.previewCleanup({cutoffDate: "2026-01-01"});

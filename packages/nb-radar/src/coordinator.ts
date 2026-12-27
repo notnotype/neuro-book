@@ -280,6 +280,14 @@ function assertUnderRpcFrameLimit<T>(payload: T, label: string): T {
     return payload;
 }
 
+/** 手工快照里决定“写到哪、写什么”的那些参数；缺省值按预演实际采用的取。 */
+function manualBindingKey(input: ManualSnapshotPreviewInput, preview: ManualSnapshotPreviewResponse): string {
+    return JSON.stringify([
+        input.rawContent, preview.platform, preview.boardId, preview.snapshotDate,
+        preview.genderChannel, preview.coverageKind, input.primaryMetricKey ?? null,
+    ]);
+}
+
 export class RadarCoordinator {
     readonly radarDir: string;
     readonly store: RadarStoragePort;
@@ -292,8 +300,10 @@ export class RadarCoordinator {
     private readonly onDiagnostic?: (entry: RadarDiagnosticEntry) => void;
     private readonly onSlicesUpdated?: (event: {readonly runId: string; readonly sliceIds: readonly string[]; readonly platforms: readonly PlatformId[]}) => void;
     private readonly stopRegistryWatch: () => void;
+    private writeChain: Promise<void> = Promise.resolve();
+    private activeWrites = 0;
     private readonly inFlightByPlatform = new Map<PlatformId, Set<InFlightPlatformTask>>();
-    private readonly manualPreviewCache = new Map<string, ManualSnapshotPreviewInput>();
+    private readonly manualPreviewCache = new Map<string, string>();
 
     constructor(options: RadarCoordinatorOptions) {
         this.radarDir = options.radarDir;
@@ -335,11 +345,23 @@ export class RadarCoordinator {
         });
     }
 
-    private syncAllRegistrationsToStore(): void {
+    /** 单个来源落库失败只影响它自己；返回失败的平台与原因。 */
+    private syncAllRegistrationsToStore(): ReadonlyMap<PlatformId, string> {
         const activeIds = new Set<PlatformId>();
+        const failed = new Map<PlatformId, string>();
         for (const entry of this.registry.listEntries()) {
             activeIds.add(entry.provider.platform);
-            this.syncSingleRegistrationToStore(entry);
+            try {
+                this.syncSingleRegistrationToStore(entry);
+            } catch (err) {
+                // 数据库本身不可用时逐个重试没有意义，照常上抛。
+                if (!isRadarError(err) || err.code !== "platform-owner-mismatch") throw err;
+                failed.set(entry.provider.platform, err.message);
+                this.emitDiagnostic("warn", "radar.platform-owner-mismatch", "skipped a source that cannot own its stored platform", {
+                    platform: entry.provider.platform,
+                    error: err.message,
+                });
+            }
         }
         if (this.store.isInitialized()) {
             for (const stored of this.store.listStoredPlatforms()) {
@@ -347,6 +369,30 @@ export class RadarCoordinator {
                     this.store.setPlatformActive(stored.declaration.platform, false);
                 }
             }
+        }
+        return failed;
+    }
+
+    /** 写操作排队逐个执行：进程内写租约可重入，不排队的话定时、手动采集会互相穿插。 */
+    private async runExclusiveWrite<T>(signal: AbortSignal | undefined, operation: () => Promise<T>): Promise<T> {
+        const previous = this.writeChain;
+        let release!: () => void;
+        const current = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        this.writeChain = previous.then(() => current);
+        this.activeWrites += 1;
+        try {
+            // 排队中被取消时不再等前一个：operation 自己按已取消收尾。
+            await new Promise<void>((resolve) => {
+                if (signal?.aborted) resolve();
+                signal?.addEventListener("abort", () => resolve(), {once: true});
+                void previous.then(resolve);
+            });
+            return await operation();
+        } finally {
+            this.activeWrites -= 1;
+            release();
         }
     }
 
@@ -568,9 +614,21 @@ export class RadarCoordinator {
     }
 
     async collectBoards(options: CollectBoardsOptions = {}): Promise<RadarRunRecord> {
+        return this.runExclusiveWrite(options.signal, () => this.collectBoardsExclusive(options));
+    }
+
+    private async collectBoardsExclusive(options: CollectBoardsOptions): Promise<RadarRunRecord> {
         const snapshotDate = options.snapshotDate ?? this.todayStamp();
         if (!/^\d{4}-\d{2}-\d{2}$/u.test(snapshotDate)) {
             throw new RadarError("invalid-filter", `invalid snapshotDate "${snapshotDate}"`);
+        }
+        // 实时抓到的是此刻的榜单，记到别的日期就是伪造时序（radar.data-layer 禁止补采）。
+        // 定时直采的日期由调度器按它自己配置的时区从当前时刻算出。
+        if (options.triggerKind !== "schedule" && snapshotDate !== this.todayStamp()) {
+            throw new RadarError(
+                "invalid-filter",
+                `live collection can only be recorded on today (${this.todayStamp()}), not "${snapshotDate}"`,
+            );
         }
 
         const unattended = options.unattended === true;
@@ -583,7 +641,7 @@ export class RadarCoordinator {
         const writeLease = this.store.acquireWriteSession?.();
         try {
         // 首次进入写路径：持有本批次写租约并将活动数据源声明与所有者代次落库（同时核验 platform-owner-mismatch）
-        this.syncAllRegistrationsToStore();
+        const unsyncable = this.syncAllRegistrationsToStore();
 
         const perPlatformPlans = new Map<PlatformId, {readonly entry: RegisteredRadarSource; readonly boards: RadarBoardDescriptor[]}>();
         let totalPlannedBoards = 0;
@@ -650,11 +708,31 @@ export class RadarCoordinator {
         const runPlatformPipeline = async (planGroup: {
             readonly entry: RegisteredRadarSource;
             readonly boards: readonly RadarBoardDescriptor[];
-        }): Promise<readonly RadarRunItemRecord[]> => {
+        }, items: RadarRunItemRecord[]): Promise<void> => {
             const {entry, boards} = planGroup;
             const {provider, ownerPluginId, ownerGeneration} = entry;
             const platform = provider.platform;
-            const items: RadarRunItemRecord[] = [];
+            const unsyncableReason = unsyncable.get(platform);
+            if (unsyncableReason !== undefined) {
+                for (const board of boards) {
+                    completedBoards += 1;
+                    items.push({
+                        boardId: board.boardId,
+                        platform,
+                        sliceId: null,
+                        modeUsed: board.preferredMode,
+                        degradedFrom: null,
+                        status: "failed",
+                        reasonCode: "schema-drift",
+                        skipCode: "schema-drift",
+                        itemCount: 0,
+                        coveredDepth: 0,
+                        fieldCompleteness: 0,
+                        diagnosticDetail: unsyncableReason,
+                    });
+                }
+                return;
+            }
             const {task, release} = this.trackPlatformTask(platform, options.signal);
 
             try {
@@ -1069,11 +1147,13 @@ export class RadarCoordinator {
             } finally {
                 release();
             }
-            return items;
         };
 
-        const groupedResults = await Promise.all([...perPlatformPlans.values()].map(runPlatformPipeline));
-        const runItems = groupedResults.flat();
+        // 某个平台抛错时其余平台还在写：全部落定、写下终态运行记录之后才能释放写租约。
+        const plans = [...perPlatformPlans.values()].map((plan) => ({plan, items: [] as RadarRunItemRecord[]}));
+        const settled = await Promise.allSettled(plans.map(({plan, items}) => runPlatformPipeline(plan, items)));
+        const pipelineFailure = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
+        const runItems = plans.flatMap((p) => p.items);
 
         const okOrPartialCount = runItems.filter((i) => i.status === "ok" || i.status === "partial").length;
         const allSkipped = runItems.length > 0 && runItems.every((i) => i.status === "skipped");
@@ -1081,6 +1161,8 @@ export class RadarCoordinator {
         let status: RadarRunStatus;
         if (options.signal?.aborted) {
             status = "cancelled";
+        } else if (pipelineFailure !== undefined) {
+            status = publishedSliceIds.length > 0 ? "partial" : "failed";
         } else if (okOrPartialCount === 0) {
             status = "failed";
         } else if (runItems.every((item) => item.status === "ok" && item.degradedFrom === null)) {
@@ -1111,6 +1193,7 @@ export class RadarCoordinator {
                 platforms: [...touchedPlatforms],
             });
         }
+        if (pipelineFailure !== undefined) throw pipelineFailure.reason;
         return runRecord;
         } finally {
             writeLease?.release();
@@ -1132,7 +1215,7 @@ export class RadarCoordinator {
                 : undefined,
         });
 
-        this.manualPreviewCache.set(preview.previewToken, normalizedInput);
+        this.manualPreviewCache.set(preview.previewToken, manualBindingKey(normalizedInput, preview));
         while (this.manualPreviewCache.size > PREVIEW_CACHE_MAX_ENTRIES) {
             const oldestKey = this.manualPreviewCache.keys().next().value;
             if (oldestKey === undefined) break;
@@ -1147,14 +1230,20 @@ export class RadarCoordinator {
         readonly slice: BoardSlice;
         readonly payload: FetchedBoardPayload;
     } {
-        if (input.previewToken !== undefined) {
-            const cached = this.manualPreviewCache.get(input.previewToken);
-            if (cached !== undefined && cached.platform !== input.platform) {
-                throw new RadarError("invalid-snapshot", "previewToken platform mismatch");
-            }
+        // previewToken 绑定用户看过的那一版内容与榜单、日期等参数：对不上就要求重新预演。
+        // 缓存里的参数要在下面这次预演之前取，它会按同一内容摘要覆盖缓存。
+        const previewed = input.previewToken === undefined ? undefined : this.manualPreviewCache.get(input.previewToken);
+        if (input.previewToken !== undefined && previewed === undefined) {
+            throw new RadarError("invalid-snapshot", "previewToken is unknown or expired; preview the content again");
         }
 
         const preview = this.previewManualSnapshot(input);
+        if (previewed !== undefined && (
+            preview.previewToken !== input.previewToken
+            || previewed !== this.manualPreviewCache.get(preview.previewToken)
+        )) {
+            throw new RadarError("invalid-snapshot", "content or board settings changed since the preview; preview again");
+        }
         if (preview.validCount === 0) {
             throw new RadarError("invalid-snapshot", "manual snapshot contains 0 valid non-duplicate entries");
         }
@@ -1486,6 +1575,10 @@ export class RadarCoordinator {
     }
 
     async collectChapters(options: CollectChaptersOptions): Promise<CollectChaptersSummary> {
+        return this.runExclusiveWrite(options.signal, () => this.collectChaptersExclusive(options));
+    }
+
+    private async collectChaptersExclusive(options: CollectChaptersOptions): Promise<CollectChaptersSummary> {
         if (!this.store.isInitialized()) {
             throw new RadarError("work-not-found", `work "${options.workUid}" is not registered in radar_works`);
         }
@@ -1667,9 +1760,10 @@ export class RadarCoordinator {
                         });
                         chapter = {
                             ...chapter,
-                            chapterCommentCount: bundle.totalChapterCommentCount ?? chapter.chapterCommentCount ?? chapterComments.length,
+                            chapterCommentCount: bundle.totalChapterCommentCount ?? chapter.chapterCommentCount
+                                ?? (bundle.chapterCommentsVisibility === "complete" ? chapterComments.length : null),
                             visibility: {
-                                body: {status: "complete", capturedAt, reasonCode: null},
+                                body: chapter.visibility?.body ?? {status: "complete", capturedAt, reasonCode: null},
                                 paraCounts: {
                                     status: bundle.paraCountsVisibility,
                                     capturedAt,
@@ -1694,7 +1788,7 @@ export class RadarCoordinator {
                         chapter = {
                             ...chapter,
                             visibility: {
-                                body: {status: "complete", capturedAt, reasonCode: null},
+                                body: chapter.visibility?.body ?? {status: "complete", capturedAt, reasonCode: null},
                                 paraCounts: {status: "unavailable", capturedAt, reasonCode: commentsOut.code},
                                 paraDetails: {status: "unavailable", capturedAt, reasonCode: commentsOut.code},
                                 chapterComments: {status: "unavailable", capturedAt, reasonCode: commentsOut.code},
@@ -3900,6 +3994,9 @@ export class RadarCoordinator {
     }
 
     executeCleanup(cutoffDate: string) {
+        if (this.activeWrites > 0) {
+            throw new RadarError("database-locked", "a collection is still writing; run cleanup after it finishes");
+        }
         return this.store.executeCleanup(cutoffDate);
     }
 

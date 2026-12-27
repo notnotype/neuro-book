@@ -247,7 +247,8 @@ export class QimaoProvider implements RadarSourceProvider {
                 if (pageRes.kind === "cancelled") {
                     return {status: "cancelled", code: null, message: pageRes.message, retryableWithCdp: false};
                 }
-                if (pagesRead === 0) {
+                // 限流与验证码不降级成残榜：立即停手并原样上报。
+                if (pagesRead === 0 || pageRes.kind === "rate-limited" || pageRes.kind === "challenge") {
                     return mapHttpFailureOutcome(pageRes.kind, pageRes.message);
                 }
                 stoppedEarlyOnPageError = true;

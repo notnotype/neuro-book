@@ -38,11 +38,15 @@ export interface RadarDirectSchedulerOptions {
         timezone?(): string;
     };
     readonly checkIntervalMs?: number;
+    /** 定时采集失败；`attempt` 是今天第几次失败（读写数据库就抛错时为 0）。 */
+    readonly onError?: (error: unknown, attempt: number) => void;
 }
+
+const MAX_DAILY_ATTEMPTS = 3;
 
 export interface ScheduleTickResult {
     readonly triggered: boolean;
-    readonly reason: "disabled" | "before_scheduled_time" | "already_executed_today" | "running" | "executed";
+    readonly reason: "disabled" | "before_scheduled_time" | "already_executed_today" | "running" | "executed" | "failed";
     readonly plannedAt: string | null;
     readonly observedAt: string | null;
     readonly run: RadarRunRecord | null;
@@ -97,11 +101,15 @@ export class RadarDirectScheduler {
     private readonly clock: {now(): number; timezone?(): string};
     private readonly checkIntervalMs: number;
     private timer: ReturnType<typeof setInterval> | null = null;
+    private readonly onError: RadarDirectSchedulerOptions["onError"];
     private inFlight: Promise<ScheduleTickResult> | null = null;
+    /** 每个当日认领失败过几次；只在进程内记，重启后重新给机会。 */
+    private readonly failures = new Map<string, number>();
     private abortController: AbortController | null = null;
 
     constructor(options: RadarDirectSchedulerOptions) {
         this.store = options.store;
+        this.onError = options.onError;
         this.runner = options.runner;
         this.clock = options.clock ?? {now: () => Date.now()};
         this.checkIntervalMs = Math.max(5_000, options.checkIntervalMs ?? 60_000);
@@ -143,7 +151,8 @@ export class RadarDirectScheduler {
         if (this.timer !== null) return;
         this.abortController = new AbortController();
         this.timer = setInterval(() => {
-            void this.tick();
+            // tick 读写数据库本身也可能抛错（例如别的进程持锁），不能成为无人处理的 rejection。
+            void this.tick().catch((err: unknown) => this.onError?.(err, 0));
         }, this.checkIntervalMs);
         this.timer.unref?.();
     }
@@ -196,17 +205,29 @@ export class RadarDirectScheduler {
             const observedMs = this.clock.now();
             const observedIso = new Date(observedMs).toISOString();
             const realSnapshotDate = getZonedDateTimeParts(observedMs, config.timezone).dateStamp;
-            const run = await this.runner.collectBoards({
-                platforms: config.platforms.length > 0 ? config.platforms : undefined,
-                boardIds: config.boardIds.length > 0 ? config.boardIds : undefined,
-                snapshotDate: realSnapshotDate,
-                observedAt: observedIso,
-                plannedAt,
-                allowCdp: false,
-                unattended: true,
-                triggerKind: "schedule",
-                signal: this.abortController?.signal,
-            });
+            let run;
+            try {
+                run = await this.runner.collectBoards({
+                    platforms: config.platforms.length > 0 ? config.platforms : undefined,
+                    boardIds: config.boardIds.length > 0 ? config.boardIds : undefined,
+                    snapshotDate: realSnapshotDate,
+                    observedAt: observedIso,
+                    plannedAt,
+                    allowCdp: false,
+                    unattended: true,
+                    triggerKind: "schedule",
+                    signal: this.abortController?.signal,
+                });
+            } catch (err) {
+                const key = `${config.scheduleId}:${plannedAt}:${targetBoardsHash}`;
+                const attempts = (this.failures.get(key) ?? 0) + 1;
+                this.failures.set(key, attempts);
+                if (attempts < MAX_DAILY_ATTEMPTS) {
+                    this.store.releaseScheduleTrigger({scheduleId: config.scheduleId, plannedAt, targetBoardsHash});
+                }
+                this.onError?.(err, attempts);
+                return {triggered: false, reason: "failed", plannedAt, observedAt: observedIso, run: null};
+            }
             const publishedIso = new Date(this.clock.now()).toISOString();
             this.store.completeScheduleTrigger({
                 scheduleId: config.scheduleId,

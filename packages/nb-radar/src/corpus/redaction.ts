@@ -21,15 +21,63 @@ import type {
 } from "../contracts";
 
 export const MAX_COMMENT_CODEPOINTS = 2_000;
-export const REDACTION_RULE_VERSION = "radar-redaction-v2" as const;
+export const REDACTION_RULE_VERSION = "radar-redaction-v3" as const;
 export const SAMPLING_POLICY_VERSION = "radar-dual-bucket-v2" as const;
 
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gu;
-const SOCIAL_CONTACT_RE = /(?:QQ|qq|扣扣|微信|微信号|vx|VX|v信|V信)\s*(?:号|[:：])?\s*[A-Za-z0-9_-]{5,24}/gu;
+// 这些规则在 NFKC 归一后的文本上匹配（全角数字、字母、标点都能命中），替换落在原文上。
+const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:[.。][A-Za-z0-9-]+)*[.。][A-Za-z]{2,}/gu;
+const SOCIAL_CONTACT_RE = /(?:扣扣|企鹅号|微信号?|薇信|威信|[vV]信|抖音号?|(?<![A-Za-z])(?:qq|wx|vx|weixin))\s*(?:号)?\s*:?\s*[A-Za-z0-9_-]{5,24}/giu;
+const SHORT_Q_RE = /(?:(?<![A-Za-z])q\s*:|加(?:我)?\s*q\s*:?)\s*\d{5,12}/giu;
+const UID_RE = /(?<![A-Za-z])uid\s*[:=]?\s*\d{5,20}/giu;
+const ID_CARD_RE = /(?<!\d)\d{17}[\dXx](?!\d)/gu;
 const HOMOPHONE_GROUP_RE = /(?:群|裙|羊群|企鹅|扣扣)[^\d\n]{0,6}\d{6,11}/gu;
-const MAINLAND_MOBILE_RE = /(?:^|(?<!\d))1[3-9]\d{9}(?!\d)/gu;
-const NO_AT_REPLY_RE = /(?:回复|引用)\s*[^\s:：@]{1,20}\s*[:：]/gu;
-const AT_MENTION_RE = /@([^\s@，。！？、：；,.!?:;()（）【】[\]"'“”‘’「」『』《》<>]{1,24})/gu;
+const MAINLAND_MOBILE_RE = /(?<!\d)(?:(?:\+\s?86|86)[\s-]?)?1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?!\d)/gu;
+const NO_AT_REPLY_RE = /(?:回复|引用)\s*[^\s:@]{1,20}\s*:/gu;
+/** 没有冒号时只认“昵称 + 说 / 的话 / 逗号”，并避开“回复很快”“回复评论”这类普通说法。 */
+const BARE_REPLY_RE = /(?:回复|引用)(?!一下|一个|很|太|了|的|区|数|率|速度|评论|作者|楼主|@)\s*[^\s:@,.!?。、]{2,8}?(?=说|的话|,)/gu;
+const AT_MENTION_RE = /@([^\s@,。!?、:;.()【】[\]"'“”‘’「」『』《》<>]{1,24})/gu;
+
+const REDACTED = "[已脱敏]";
+
+const REDACTION_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+    [EMAIL_RE, REDACTED],
+    [SOCIAL_CONTACT_RE, REDACTED],
+    [SHORT_Q_RE, REDACTED],
+    [UID_RE, REDACTED],
+    [ID_CARD_RE, REDACTED],
+    [HOMOPHONE_GROUP_RE, REDACTED],
+    [MAINLAND_MOBILE_RE, REDACTED],
+    [NO_AT_REPLY_RE, "回复 @读者："],
+    [BARE_REPLY_RE, "回复 @读者"],
+    [AT_MENTION_RE, "@读者"],
+];
+
+/** 按 NFKC 视图匹配 `pattern`，只改原文里命中的那几段，其余字符（含中文全角标点）原样保留。 */
+function replaceNormalized(text: string, pattern: RegExp, replacement: string): string {
+    let normalized = "";
+    const starts: number[] = [];
+    const ends: number[] = [];
+    let offset = 0;
+    for (const char of text) {
+        const folded = char.normalize("NFKC");
+        for (let i = 0; i < folded.length; i += 1) {
+            starts.push(offset);
+            ends.push(offset + char.length);
+        }
+        normalized += folded;
+        offset += char.length;
+    }
+    let out = "";
+    let copied = 0;
+    for (const match of normalized.matchAll(pattern)) {
+        const from = starts[match.index]!;
+        const to = ends[match.index + match[0].length - 1]!;
+        if (from < copied) continue;
+        out += text.slice(copied, from) + replacement;
+        copied = to;
+    }
+    return out + text.slice(copied);
+}
 
 function formatDateBucketInZone(date: Date, timeZone?: string): string {
     try {
@@ -111,28 +159,15 @@ export function hashCommentIdentity(
 }
 
 /**
- * 加固版评论正文脱敏（radar.corpus 输出 6）：
- * 固定顺序：
- * 1. 邮箱、QQ/微信联系号与网文谐音书友群号 → `[已脱敏]`；
- * 2. 严格非数字词边界 11 位手机号 → `[已脱敏]`（豁免尾部连续 `>= 6` 个零的整亿/千万级小说战力、寿元、金币数值，如 `13800000000`）；
- * 3. 无 `@` 回复引用前缀 `回复 李四：` → `回复 @读者：`；
- * 4. `@<非空白昵称>` → `@读者`。
+ * 评论正文脱敏（radar.corpus 输出 6）：邮箱、各类社交账号与书友群号、身份证号、手机号换成 `[已脱敏]`，
+ * 回复前缀与 `@昵称` 换成 `@读者`。宁可误伤小说里的长数字，也不放过真实号码。
  */
 export function redactCommentText(rawText: string): string {
-    const cleaned = rawText
-        .replace(/\r\n?/gu, "\n")
-        .replace(EMAIL_RE, "[已脱敏]")
-        .replace(SOCIAL_CONTACT_RE, "[已脱敏]")
-        .replace(HOMOPHONE_GROUP_RE, "[已脱敏]")
-        .replace(MAINLAND_MOBILE_RE, (matched) => {
-            if (/0{6,}$/u.test(matched)) {
-                return matched;
-            }
-            return "[已脱敏]";
-        })
-        .replace(NO_AT_REPLY_RE, "回复 @读者：")
-        .replace(AT_MENTION_RE, "@读者")
-        .trim();
+    let cleaned = rawText.replace(/\r\n?/gu, "\n");
+    for (const [pattern, replacement] of REDACTION_RULES) {
+        cleaned = replaceNormalized(cleaned, pattern, replacement);
+    }
+    cleaned = cleaned.trim();
 
     const codepoints = Array.from(cleaned);
     if (codepoints.length <= MAX_COMMENT_CODEPOINTS) return cleaned;
@@ -161,6 +196,8 @@ export function toCreatedAtDateBucket(raw: string | number | null | undefined, t
         return toCreatedAtDateBucket(Number(text), timeZone);
     }
 
+    // 缺年份的写法（"05-12"、"12-27 08:00"）交给 Date 会被补成 2001 年：没有四位年份就当未观测。
+    if (!/(?<!\d)(?:19|20)\d{2}(?!\d)/u.test(text)) return null;
     const parsed = new Date(text);
     if (!Number.isNaN(parsed.getTime())) {
         return formatDateBucketInZone(parsed, timeZone);

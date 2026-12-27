@@ -152,6 +152,22 @@ function normalizeWorkTitleKey(title: string): string {
     return title.normalize("NFKC").trim().toLowerCase();
 }
 
+/** 逐项合并可见性：已经 `complete` 的项不被后来的不完整观测顶掉。 */
+function keepCompleteVisibility(
+    stored: ChapterObservationVisibility,
+    next: ChapterObservationVisibility,
+): ChapterObservationVisibility {
+    const pick = <K extends keyof ChapterObservationVisibility>(key: K): ChapterObservationVisibility[K] =>
+        stored[key]?.status === "complete" && next[key]?.status !== "complete" ? stored[key] : next[key];
+    return {
+        body: pick("body"),
+        paraCounts: pick("paraCounts"),
+        paraDetails: pick("paraDetails"),
+        chapterComments: pick("chapterComments"),
+        bookReviews: pick("bookReviews"),
+    };
+}
+
 export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore {
     const strictReadOnly = options.readOnly === true;
     const lazy = options.lazy === true;
@@ -933,6 +949,23 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
         return protectedSet;
     };
 
+    // 清理预览与实际删除共用这两组条件，两边的数字才对得上。
+    const expiredChapterWhere = `work_uid IN (SELECT work_uid FROM radar_works WHERE is_starred = 0) AND captured_at < ?`;
+    /** 过期且删完旧切片后不再被任何切片引用、也没有用户手记的作品。 */
+    const expiredWorkPredicate = (cutoffDate: string, protectedSlices: ReadonlySet<string>) => ({
+        where: `is_starred = 0
+            AND last_seen_at < ?
+            AND watch_note IS NULL
+            AND NOT EXISTS (SELECT 1 FROM radar_study_notes n WHERE n.work_uid = radar_works.work_uid)
+            AND NOT EXISTS (
+                SELECT 1 FROM radar_slice_entries e
+                JOIN radar_board_slices s ON s.slice_id = e.slice_id
+                WHERE e.work_uid = radar_works.work_uid
+                  AND (s.snapshot_date >= ? OR s.slice_id IN (SELECT value FROM json_each(?)))
+            )`,
+        params: [`${cutoffDate}T00:00:00.000Z`, cutoffDate, JSON.stringify([...protectedSlices])] as [string, string, string],
+    });
+
     const store: RadarSqliteStore = {
         dbPath,
         lockPath,
@@ -1067,23 +1100,14 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             ).get();
 
             const expiredChapters = conn.query<{readonly cnt: number; readonly bytes: number | null}, [string]>(`
-                SELECT COUNT(*) AS cnt, SUM(LENGTH(COALESCE(c.body_text, '')) + LENGTH(COALESCE(c.author_ps_text, ''))) AS bytes
-                FROM radar_chapters c
-                JOIN radar_works w ON w.work_uid = c.work_uid
-                WHERE w.is_starred = 0 AND c.captured_at < ? AND c.body_text IS NOT NULL;
+                SELECT COUNT(*) AS cnt, SUM(LENGTH(COALESCE(body_text, '')) + LENGTH(COALESCE(author_ps_text, ''))) AS bytes
+                FROM radar_chapters WHERE ${expiredChapterWhere};
             `).get(`${cutoffDate}T00:00:00.000Z`);
 
-            const orphanWorks = conn.query<{readonly cnt: number}, [string, string]>(`
-                SELECT COUNT(*) AS cnt
-                FROM radar_works w
-                WHERE w.is_starred = 0
-                  AND w.last_seen_at < ?
-                  AND NOT EXISTS (
-                      SELECT 1 FROM radar_slice_entries e
-                      JOIN radar_board_slices s ON s.slice_id = e.slice_id
-                      WHERE e.work_uid = w.work_uid AND s.snapshot_date >= ?
-                  );
-            `).get(`${cutoffDate}T00:00:00.000Z`, cutoffDate);
+            const expiredWorks = expiredWorkPredicate(cutoffDate, protectedSlices);
+            const orphanWorks = conn.query<{readonly cnt: number}, [string, string, string]>(
+                `SELECT COUNT(*) AS cnt FROM radar_works WHERE ${expiredWorks.where};`,
+            ).get(...expiredWorks.params);
 
             const sliceEst = affectedSliceIds.length * 4096;
             const chEst = Number(expiredChapters?.bytes ?? 0);
@@ -1116,20 +1140,21 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                         const r = conn.query("DELETE FROM radar_board_slices WHERE slice_id = ?;").run(sliceId);
                         deletedSlices += r.changes;
                     }
-                    const chRes = conn.query(`
-                        DELETE FROM radar_chapters
-                        WHERE work_uid IN (SELECT work_uid FROM radar_works WHERE is_starred = 0)
-                          AND captured_at < ?;
+                    // radar_comments 只外键到作品：删章节前在同一事务里删掉这些章节的评论正文。
+                    conn.query(`
+                        DELETE FROM radar_comments
+                        WHERE chapter_id IS NOT NULL AND EXISTS (
+                            SELECT 1 FROM radar_chapters c
+                            WHERE c.work_uid = radar_comments.work_uid AND c.chapter_id = radar_comments.chapter_id
+                              AND c.work_uid IN (SELECT work_uid FROM radar_works WHERE is_starred = 0) AND c.captured_at < ?
+                        );
                     `).run(`${cutoffDate}T00:00:00.000Z`);
+                    const chRes = conn.query(`DELETE FROM radar_chapters WHERE ${expiredChapterWhere};`)
+                        .run(`${cutoffDate}T00:00:00.000Z`);
                     deletedChapters = chRes.changes;
 
-                    const wRes = conn.query(`
-                        DELETE FROM radar_works
-                        WHERE is_starred = 0
-                          AND last_seen_at < ?
-                          AND NOT EXISTS (SELECT 1 FROM radar_slice_entries e WHERE e.work_uid = radar_works.work_uid)
-                          AND NOT EXISTS (SELECT 1 FROM radar_study_notes n WHERE n.work_uid = radar_works.work_uid);
-                    `).run(`${cutoffDate}T00:00:00.000Z`);
+                    const expiredWorks = expiredWorkPredicate(cutoffDate, new Set(preview.protectedLockedSliceIds));
+                    const wRes = conn.query(`DELETE FROM radar_works WHERE ${expiredWorks.where};`).run(...expiredWorks.params);
                     deletedWorks = wRes.changes;
 
                     // 同步清理超过 7 天的旧 operationKey 账本
@@ -1162,7 +1187,8 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                     "SELECT owner_plugin_id FROM radar_platforms WHERE platform = ?;",
                 ).get(declaration.platform);
 
-                if (existing !== null && existing.owner_plugin_id !== ownerPluginId) {
+                // 手工导入占下的平台允许之后装上的插件接管（radar.data-layer 输出 1）。
+                if (existing !== null && existing.owner_plugin_id !== ownerPluginId && existing.owner_plugin_id !== "nbook.radar.manual") {
                     throw new RadarError(
                         "platform-owner-mismatch",
                         `platform "${declaration.platform}" belongs to plugin "${existing.owner_plugin_id}" and cannot be taken over by "${ownerPluginId}"`,
@@ -1178,6 +1204,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                             homepage_url, primary_heat_metric, metrics_json, capabilities_json, is_active, updated_at
                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(platform) DO UPDATE SET
+                            owner_plugin_id = excluded.owner_plugin_id,
                             owner_generation = excluded.owner_generation,
                             display_name = excluded.display_name,
                             literal_snapshot_json = excluded.literal_snapshot_json,
@@ -1336,7 +1363,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             // Mode C 相同内容重复导入幂等去重：直接返回已落盘切片，不重复叠加（radar.data-layer 输出 7）
             if (input.contentHash !== undefined && input.contentHash !== null) {
                 const dup = conn.query<Record<string, unknown>, [string, string, string, string, string]>(
-                    "SELECT * FROM radar_board_slices WHERE platform = ? AND board_id = ? AND snapshot_date = ? AND coverage_kind = ? AND content_hash = ? LIMIT 1;",
+                    "SELECT * FROM radar_board_slices WHERE platform = ? AND board_id = ? AND snapshot_date = ? AND coverage_kind = ? AND content_hash = ? AND status <> 'superseded' LIMIT 1;",
                 ).get(payload.platform, payload.boardId, payload.snapshotDate, coverageKind, input.contentHash);
                 if (dup !== null) {
                     return rowToSlice(dup);
@@ -1349,12 +1376,29 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             const maxRank = payload.entries.reduce((m, e) => Math.max(m, e.rankPos), 0);
             const coveredDepth = payload.coveredDepth ?? Math.max(payload.entries.length, maxRank);
             const plannedDepth = payload.plannedDepth ?? board.plannedDepth ?? null;
-            const status: BoardSliceStatus = coverageKind === "manual_excerpt" ? "excerpt_only" : "active";
+            // 残缺或更浅的整榜不得顶掉当日既有的完整榜（radar.data-layer 输出 7、14）：新切片照常落库留痕，
+            // 直接记为 superseded，查询仍读原来那份。
+            const incumbent = coverageKind === "full_board"
+                ? conn.query<{readonly quality_status: string; readonly item_count: number; readonly covered_depth: number}, [string, string, string, string]>(`
+                    SELECT quality_status, item_count, covered_depth FROM radar_board_slices
+                    WHERE platform = ? AND snapshot_date = ? AND board_id = ? AND sub_genre_key = ? AND status = 'active'
+                    ORDER BY item_count DESC LIMIT 1;
+                `).get(payload.platform, payload.snapshotDate, payload.boardId, subGenreKey)
+                : null;
+            const demoted = incumbent !== null && (
+                (qualityStatus !== "ok" && incumbent.quality_status === "ok")
+                || payload.entries.length < incumbent.item_count
+                || coveredDepth < incumbent.covered_depth
+            );
+            if (demoted) {
+                warnings.push("kept the earlier fuller slice of the day; this shallower result was not promoted");
+            }
+            const status: BoardSliceStatus = coverageKind === "manual_excerpt" ? "excerpt_only" : demoted ? "superseded" : "active";
             const sliceId = `sl_${payload.platform}_${payload.snapshotDate.replace(/-/gu, "")}_${randomUUID().slice(0, 10)}`;
 
             conn.transaction(() => {
                 // 仅完整有效切片（`full_board`）替换同日同榜此前 `active` 切片为 `superseded`；`manual_excerpt` 绝不冲掉完整好榜（radar.data-layer 输出 7、14）。
-                if (coverageKind === "full_board") {
+                if (coverageKind === "full_board" && !demoted) {
                     conn.query(`
                         UPDATE radar_board_slices
                         SET status = 'superseded'
@@ -1688,10 +1732,10 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                 const existingBaseline = (existing.watch_baseline_slice_id as string | null) ?? null;
 
                 if (!input.starred) {
+                    // 手写备注保留：移出盯盘池是易误点的开关，清空备注只由用户清空输入框触发。
                     conn.query(`
                         UPDATE radar_works
                         SET is_starred = 0,
-                            watch_note = NULL,
                             watch_baseline_slice_id = NULL,
                             starred_at = NULL
                         WHERE work_uid = ?;
@@ -2511,9 +2555,21 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             let staleComments = 0;
 
             conn.transaction(() => {
-                const prev = conn.query<{readonly content_sha256: string | null}, [string, string]>(
-                    "SELECT content_sha256 FROM radar_chapters WHERE work_uid = ? AND chapter_id = ?;",
+                const prev = conn.query<{readonly content_sha256: string | null; readonly visibility_json: string}, [string, string]>(
+                    "SELECT content_sha256, visibility_json FROM radar_chapters WHERE work_uid = ? AND chapter_id = ?;",
                 ).get(chapter.workUid, chapter.chapterId);
+
+                // 重采不得把已经完整的观测降级（radar.corpus）：正文这次没拿全就整章不写；
+                // 正文没变时，评论这次没拿全就保留旧的可见性和段评统计。
+                const stored = prev === null ? null : parseJsonSafe<ChapterObservationVisibility | null>(prev.visibility_json, null);
+                if (stored?.body.status === "complete" && baseVisibility.body.status !== "complete") return;
+                const sameContent = prev !== null && prev.content_sha256 === chapter.contentSha256;
+                const visibility = sameContent && stored !== null
+                    ? keepCompleteVisibility(stored, baseVisibility)
+                    : baseVisibility;
+                const keepParaStats = sameContent
+                    && (paragraphStats.length === 0 || visibility.paraCounts !== baseVisibility.paraCounts);
+                const freshStats = keepParaStats ? [] : paragraphStats;
 
                 const oldParas = prev !== null && prev.content_sha256 !== null && prev.content_sha256 !== chapter.contentSha256
                     ? conn.query<{readonly para_index: number; readonly para_id: string; readonly para_sha256: string}, [string, string]>(
@@ -2564,38 +2620,41 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                     chapter.charCount,
                     chapter.contentSha256,
                     chapter.chapterCommentCount,
-                    JSON.stringify(baseVisibility),
+                    JSON.stringify(visibility),
                     nowIso,
                 );
 
-                // 重建零冗余段落偏移表（无 text 列），级联清理旧段评统计行
-                conn.query("DELETE FROM radar_chapter_paragraphs WHERE work_uid = ? AND chapter_id = ?;").run(
-                    chapter.workUid,
-                    chapter.chapterId,
-                );
-
-                const insertPara = conn.query(`
-                    INSERT INTO radar_chapter_paragraphs (
-                        work_uid, chapter_id, para_index, para_id,
-                        char_start, char_end, para_char_len, para_sha256,
-                        dialogue_char_ratio, is_dialogue, is_stat_panel, is_short_or_tail_meme
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-                `);
-                for (const p of chapter.paragraphs) {
-                    insertPara.run(
+                // 正文没变且本次没有可用段评时，段落表和段评统计原样保留（删段落会级联删统计）。
+                if (!keepParaStats) {
+                    // 重建零冗余段落偏移表（无 text 列），级联清理旧段评统计行
+                    conn.query("DELETE FROM radar_chapter_paragraphs WHERE work_uid = ? AND chapter_id = ?;").run(
                         chapter.workUid,
                         chapter.chapterId,
-                        p.paraIndex,
-                        p.paraId,
-                        p.charStart,
-                        p.charEnd,
-                        p.paraCharLen,
-                        p.paraSha256,
-                        p.dialogueCharRatio,
-                        p.isDialogue ? 1 : 0,
-                        p.isStatPanel ? 1 : 0,
-                        p.isShortOrTailMeme ? 1 : 0,
                     );
+
+                    const insertPara = conn.query(`
+                        INSERT INTO radar_chapter_paragraphs (
+                            work_uid, chapter_id, para_index, para_id,
+                            char_start, char_end, para_char_len, para_sha256,
+                            dialogue_char_ratio, is_dialogue, is_stat_panel, is_short_or_tail_meme
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    `);
+                    for (const p of chapter.paragraphs) {
+                        insertPara.run(
+                            chapter.workUid,
+                            chapter.chapterId,
+                            p.paraIndex,
+                            p.paraId,
+                            p.charStart,
+                            p.charEnd,
+                            p.paraCharLen,
+                            p.paraSha256,
+                            p.dialogueCharRatio,
+                            p.isDialogue ? 1 : 0,
+                            p.isStatPanel ? 1 : 0,
+                            p.isShortOrTailMeme ? 1 : 0,
+                        );
+                    }
                 }
 
                 // 章节改稿重采时的旧段评精确重锚或标记 `stale_revision = 1`（radar.corpus 输出 9）：绝不按旧 para_index 盲贴！
@@ -2705,7 +2764,7 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                         captured_at = excluded.captured_at;
                 `);
 
-                for (const st of paragraphStats) {
+                for (const st of freshStats) {
                     insertStat.run(
                         chapter.workUid,
                         chapter.chapterId,
@@ -2814,9 +2873,10 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                     chapterComments: patch.chapterComments ?? current.chapterComments,
                     bookReviews: patch.bookReviews ?? current.bookReviews,
                 };
+                const kept = keepCompleteVisibility(current, merged);
                 conn.query(
                     "UPDATE radar_chapters SET visibility_json = ?, captured_at = COALESCE(?, captured_at) WHERE work_uid = ? AND chapter_id = ?;",
-                ).run(JSON.stringify(merged), capturedAt ?? null, workUid, chapterId);
+                ).run(JSON.stringify(kept), capturedAt ?? null, workUid, chapterId);
             });
         },
 
@@ -3558,6 +3618,8 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                             for (const p of pRows) {
                                 const paraIdx = Number(p.para_index);
                                 const st = statByIdx.get(paraIdx);
+                                // 没有统计行就是没观测到：不导出成零评论。
+                                if (st === undefined) continue;
                                 paraComments.push({
                                     work_uid: work.workUid,
                                     platform: work.platform,
@@ -3580,10 +3642,10 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                                     has_author_reply: Number(st?.has_author_reply ?? 0) === 1,
                                     para_char_len: Number(p.para_char_len ?? 0),
                                     comments_per_100_chars: Number(st?.comments_per_100_chars ?? 0),
-                                    chapter_para_percentile: st !== undefined && typeof st.chapter_para_percentile === "number" ? st.chapter_para_percentile : 0,
-                                    chapter_median_ratio: st !== undefined && typeof st.chapter_median_ratio === "number" ? st.chapter_median_ratio : 0,
+                                    chapter_para_percentile: typeof st.chapter_para_percentile === "number" ? st.chapter_para_percentile : null,
+                                    chapter_median_ratio: typeof st.chapter_median_ratio === "number" ? st.chapter_median_ratio : null,
                                     median_baseline_zero: Number(st?.median_baseline_zero ?? 1) === 1,
-                                    chapter_mean_ratio: st !== undefined && typeof st.chapter_mean_ratio === "number" ? st.chapter_mean_ratio : 1,
+                                    chapter_mean_ratio: typeof st.chapter_mean_ratio === "number" ? st.chapter_mean_ratio : null,
                                     is_short_or_tail_meme: Number(p.is_short_or_tail_meme ?? 0) === 1,
                                     top_comments: paraCommentsByIdx.get(paraIdx) ?? [],
                                     captured_at: String(st?.captured_at ?? chapterCapturedAt),
@@ -3747,6 +3809,13 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
                     VALUES (?, ?, ?, ?, ?);
                 `).run(dedupKey, input.scheduleId, input.plannedAt, input.targetBoardsHash, input.startedAt);
                 return res.changes > 0;
+            });
+        },
+
+        releaseScheduleTrigger(input): void {
+            withWriteDb((conn) => {
+                const dedupKey = `${input.scheduleId}:${input.plannedAt}:${input.targetBoardsHash}`;
+                conn.query("DELETE FROM radar_schedule_runs WHERE dedup_key = ? AND run_id IS NULL;").run(dedupKey);
             });
         },
 

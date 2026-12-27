@@ -464,6 +464,10 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                     if (schedulerInstance === null) {
                         schedulerInstance = new RadarDirectScheduler({
                             store: coordinator.store,
+                            onError: (error, attempt) => recordDiagnostic("warn", "radar.schedule-failed", "scheduled collection failed", {
+                                attempt,
+                                error: error instanceof Error ? error.message : String(error),
+                            }),
                             clock: {
                                 now: () => runtimeClock.now(),
                                 timezone: () => radarClock.timezone?.() ?? "Asia/Shanghai",
@@ -708,10 +712,10 @@ export function createRadarBackendPlugin(options: CreateRadarBackendPluginOption
                         if (retryableBoards.length === 0) {
                             return previous;
                         }
+                        // 重抓到的是今天的榜单，只能记在今天：不带原运行的日期。
                         return service.collect(
                             {
                                 boardIds: retryableBoards,
-                                snapshotDate: previous.snapshotDate,
                                 allowCdp: input.allowCdp ?? true,
                             },
                             signal,

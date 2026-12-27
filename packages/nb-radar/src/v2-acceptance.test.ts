@@ -666,7 +666,7 @@ describe("Wave 1 双顾问 P0 / P1 / 4 项减法全量契约验收（data-layer 
             }
             expect(isRadarError(paywallErr, "auth-required")).toBe(true);
 
-            // 2. 加固脱敏：无 @ 回复引用、谐音企鹅裙、手机号被脱敏，而百亿战力数值与知名作者名完好保留
+            // 2. 加固脱敏：无 @ 回复引用、谐音企鹅裙、手机号形状的数字一律脱敏，知名作者名完好保留
             const redactedSample = redactCommentText(
                 "回复 李四：企鹅裙：87654321 进来催更，手机 13812345678，这段辰东味太正了，战力直接飙到 13800000000！",
             );
@@ -675,7 +675,7 @@ describe("Wave 1 双顾问 P0 / P1 / 4 项减法全量契约验收（data-layer 
             expect(redactedSample).not.toContain("87654321");
             expect(redactedSample).not.toContain("13812345678");
             expect(redactedSample).toContain("辰东");
-            expect(redactedSample).toContain("13800000000");
+            expect(redactedSample).not.toContain("13800000000");
 
             // 3. 12 段章节（3 段有评 + 9 段零评负样本 + 面板段 + 短尾玩梗段 + replyCount=2 不进争议桶）
             store.upsertWork({
@@ -837,7 +837,7 @@ describe("Wave 1 双顾问 P0 / P1 / 4 项减法全量契约验收（data-layer 
             const ignoredExportDir = join(gitRepo, "ignored-corpus", "v1");
             const manifest = coordinator.exportStyleLab({outDir: ignoredExportDir});
             expect(manifest.row_counts.para_comments).toBe(12);
-            const exportedParaLines = readFileSync(join(ignoredExportDir, "para_comments.jsonl"), "utf8").trim().split("\n");
+            const exportedParaLines = readFileSync(join(manifest.out_dir!, "para_comments.jsonl"), "utf8").trim().split("\n");
             expect(exportedParaLines).toHaveLength(12);
             const zeroCommentRows = exportedParaLines.map((l) => JSON.parse(l) as {comment_count: number}).filter((r) => r.comment_count === 0);
             expect(zeroCommentRows).toHaveLength(9);

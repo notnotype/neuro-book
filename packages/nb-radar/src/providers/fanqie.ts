@@ -500,7 +500,9 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
             const state = parseFanqieInitialState(htmlRes.data);
             const rankState = (typeof state.rank === "object" && state.rank !== null ? state.rank : {}) as Record<string, unknown>;
             const rankVersion = extractRankVersion(htmlRes.data, rankState);
-            const categories = extractFanqieCategories(state, spec.entryCategoryId);
+            const listedCategories = extractFanqieCategories(state, spec.genderParam);
+            // 读不到分类表时只剩入口分类这一页：名字不编，整榜记 partial。
+            const categories = listedCategories.length > 0 ? listedCategories : [{id: spec.entryCategoryId, name: "未分类"}];
             const initialBooks = extractFanqieRawBooks(state);
 
             const initialSamples = collectPuaBookAnchorSamples(initialBooks, 3);
@@ -517,6 +519,9 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
 
             const allEntries: NormalizedRankEntry[] = [];
             const warnings: string[] = [];
+            if (listedCategories.length === 0) {
+                warnings.push("Fanqie category list is missing from the rank page; only the entry category was read");
+            }
 
             for (const cat of selectedCategories) {
                 if (ctx.signal.aborted) {
@@ -533,10 +538,26 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                         apiUrl,
                         {headers: {Referer: entryUrl}, allowedHosts, signal: ctx.signal},
                     );
-                    if (listRes.ok && listRes.data?.code === 0) {
+                    // 限流、验证码、取消：立即停手并原样上报，不再请求后面的分类。
+                    if (!listRes.ok && listRes.kind === "cancelled") {
+                        return {status: "cancelled", code: null, message: listRes.message, retryableWithCdp: false};
+                    }
+                    if (!listRes.ok && (listRes.kind === "rate-limited" || listRes.kind === "challenge")) {
+                        return {
+                            status: "failed",
+                            code: mapHttpFailureReason(listRes.kind),
+                            message: listRes.message,
+                            retryableWithCdp: listRes.kind === "challenge",
+                        };
+                    }
+                    if (!listRes.ok || listRes.data?.code !== 0) {
+                        warnings.push(`Fanqie category ${cat.name} failed: ${listRes.ok ? `code ${String(listRes.data?.code)}` : listRes.message}`);
+                    } else {
                         const arr = listRes.data.data?.book_list ?? listRes.data.data?.bookList ?? [];
                         rawBooks = arr.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null);
                     }
+                } else {
+                    warnings.push(`Fanqie rank version is missing; category ${cat.name} was not requested`);
                 }
 
                 if (rawBooks.length === 0 && cat.id === spec.entryCategoryId && initialBooks.length > 0) {
@@ -580,6 +601,9 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                 }
             }
 
+            if (ctx.signal.aborted) {
+                return {status: "cancelled", code: null, message: "cancelled during Fanqie category crawl", retryableWithCdp: false};
+            }
             const quality = evaluateBoardQuality(allEntries, {board: spec.descriptor});
             if (!quality.ok) {
                 return {
@@ -863,25 +887,28 @@ function extractRankVersion(html: string, rankState: Record<string, unknown>): s
     return m?.[1] ?? "";
 }
 
-function extractFanqieCategories(state: Record<string, unknown>, fallbackId: string): readonly {readonly id: string; readonly name: string}[] {
+/**
+ * 公开榜页面的分类表在 `rank.rankCategoryTypeList.{male,female}`（`{id, name}`），单书的 `category` 字段是空的，
+ * 书的分类只能取自它所在的分类榜。`category_list` 是旧页面结构。
+ */
+function extractFanqieCategories(state: Record<string, unknown>, genderParam: 0 | 1): readonly {readonly id: string; readonly name: string}[] {
+    const rank = typeof state.rank === "object" && state.rank !== null ? (state.rank as Record<string, unknown>) : {};
+    const byGender = typeof rank.rankCategoryTypeList === "object" && rank.rankCategoryTypeList !== null
+        ? (rank.rankCategoryTypeList as Record<string, unknown>)[genderParam === 1 ? "male" : "female"]
+        : undefined;
+    const rawList = [byGender, rank.category_list, rank.categoryList].find(Array.isArray) as unknown[] | undefined;
+
     const out: {readonly id: string; readonly name: string}[] = [];
     const seen = new Set<string>();
-    const rank = typeof state.rank === "object" && state.rank !== null ? (state.rank as Record<string, unknown>) : {};
-    const rawList = (Array.isArray(rank.category_list) ? rank.category_list : Array.isArray(rank.categoryList) ? rank.categoryList : []) as unknown[];
-
-    for (const item of rawList) {
+    for (const item of rawList ?? []) {
         if (typeof item !== "object" || item === null) continue;
         const row = item as Record<string, unknown>;
-        const id = String(row.category_id ?? row.categoryId ?? "").trim();
-        const name = stripCipherCodepoints(String(row.category_name ?? row.categoryName ?? row.name ?? "").trim());
+        const id = String(row.id ?? row.category_id ?? row.categoryId ?? "").trim();
+        const name = stripCipherCodepoints(String(row.name ?? row.category_name ?? row.categoryName ?? "").trim());
         if (id !== "" && name !== "" && !seen.has(id)) {
             seen.add(id);
             out.push({id, name});
         }
-    }
-
-    if (out.length === 0) {
-        out.push({id: fallbackId, name: "默认分类"});
     }
     return out;
 }

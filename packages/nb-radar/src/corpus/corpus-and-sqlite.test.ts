@@ -169,6 +169,8 @@ describe("包分层边界、可扩展数据源、SQLite 时序库、零 PII 语�
         expect(isRadarError(dupErr, "duplicate-platform")).toBe(true);
 
         const coordinator = new RadarCoordinator({
+            // 实时采集只能记在“今天”：用固定时钟让用例里的日期就是今天。
+            clock: createManualRadarClock(),
             radarDir,
             store,
             registry,
@@ -386,6 +388,8 @@ describe("包分层边界、可扩展数据源、SQLite 时序库、零 PII 语�
         registry.register(createQidianProvider());
 
         const coordinator = new RadarCoordinator({
+            // 实时采集只能记在“今天”：用固定时钟让用例里的日期就是今天。
+            clock: createManualRadarClock(),
             radarDir,
             store,
             registry,
@@ -693,8 +697,8 @@ describe("包分层边界、可扩展数据源、SQLite 时序库、零 PII 语�
             expect(manifest1.row_counts).toEqual({works: 1, chapters: 2, para_comments: 11, book_reviews: 1});
 
             for (const fileName of ["works.jsonl", "chapters.jsonl", "para_comments.jsonl", "book_reviews.jsonl"] as const) {
-                const bytes1 = readFileSync(join(safeOut1, fileName));
-                const bytes2 = readFileSync(join(safeOut2, fileName));
+                const bytes1 = readFileSync(join(manifest1.out_dir!, fileName));
+                const bytes2 = readFileSync(join(manifest2.out_dir!, fileName));
                 const actualSha = createHash("sha256").update(bytes1).digest("hex");
                 expect(actualSha).toBe(manifest1.files[fileName].sha256);
                 expect(bytes1.equals(bytes2)).toBe(true);

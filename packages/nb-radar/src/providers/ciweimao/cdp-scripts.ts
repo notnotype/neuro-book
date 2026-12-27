@@ -31,6 +31,8 @@ export interface CiweimaoCdpChapterAndTsukkomiRawResult {
     readonly wordCountReported: number | null;
     readonly publishedAtText: string | null;
     readonly paragraphs: readonly CiweimaoCdpParagraphRawItem[];
+    /** 页面上见到过任一间帖气泡或计数属性。 */
+    readonly countBadgeObserved?: boolean;
     readonly message?: string;
 }
 
@@ -126,6 +128,7 @@ export function buildCiweimaoChapterAndTsukkomiCdpScript(): string {
 
     // 2. 收集页面中已加载/挂载的间帖（tsukkomi）列表，按 nativeParagraphId 归档
     var tsukkomiByPid = {};
+    var countBadgeObserved = false;
     function pushTsukkomi(pid, item) {
         if (!pid || !item || !item.text) return;
         if (!tsukkomiByPid[pid]) tsukkomiByPid[pid] = [];
@@ -223,6 +226,7 @@ export function buildCiweimaoChapterAndTsukkomiCdpScript(): string {
         // 读取气泡吐槽数：属性优先，其次段尾间帖气泡元素
         var countAttr = p.getAttribute("data-tsukkomi-count") || p.getAttribute("data-count");
         var bubbleEl = p.querySelector(".tsukkomi-num, .J_Tsukkomi, i.num, span.tsukkomi-count, a.tsukkomi-btn");
+        if (countAttr !== null || bubbleEl) countBadgeObserved = true;
         var commentCount = 0;
         if (countAttr !== null && /^\\d+$/.test(countAttr.trim())) {
             commentCount = parseInt(countAttr.trim(), 10);
@@ -278,6 +282,7 @@ export function buildCiweimaoChapterAndTsukkomiCdpScript(): string {
         authorPsText: authorNotes.length > 0 ? authorNotes.join("\\n") : null,
         wordCountReported: wordMatch ? parseInt(wordMatch[1], 10) : null,
         publishedAtText: pubMatch ? pubMatch[1] : null,
+        countBadgeObserved: countBadgeObserved,
         paragraphs: paragraphs
     };
 })()`;

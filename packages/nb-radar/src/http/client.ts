@@ -234,9 +234,16 @@ export class DirectHttpClient implements RadarHttpExecutor {
         });
         const chained = prev.then(() => currentGate);
         this.hostQueues.set(hostname, chained);
+        // chained 要等前面的请求放行后才完成：排队中被取消时只能放开自己的门，不能提前删掉队尾，
+        // 否则下一个请求会绕过仍在排队的前一个。
+        void chained.then(() => {
+            if (this.hostQueues.get(hostname) === chained) {
+                this.hostQueues.delete(hostname);
+            }
+        });
 
-        await waitForPromiseOrAbort(prev, signal);
         try {
+            await waitForPromiseOrAbort(prev, signal);
             if (signal?.aborted) throw createAbortError();
             const lastAt = this.hostLastRequestAt.get(hostname);
             if (lastAt !== undefined && this.minIntervalMs > 0) {
@@ -253,9 +260,6 @@ export class DirectHttpClient implements RadarHttpExecutor {
             this.hostLastRequestAt.set(hostname, this.clock.now());
         } finally {
             releaseGate();
-            if (this.hostQueues.get(hostname) === chained) {
-                this.hostQueues.delete(hostname);
-            }
         }
     }
 

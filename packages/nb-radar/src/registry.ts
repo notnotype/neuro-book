@@ -43,6 +43,14 @@ export class RadarSourceRegistry {
                 `provider declaration for "${provider.platform}" failed schema or metric/board consistency validation`,
             );
         }
+        // 榜单定义按 boardId 为主键落库：不带本平台前缀的 id 能改写别的平台的定义。
+        const foreignBoard = provider.boards.find((board) => !board.boardId.startsWith(`${provider.platform}:`));
+        if (foreignBoard !== undefined) {
+            throw new RadarError(
+                "invalid-filter",
+                `board "${foreignBoard.boardId}" of "${provider.platform}" must be prefixed with "${provider.platform}:"`,
+            );
+        }
         if (this.frozenConflicts.has(provider.platform) || this.entries.has(provider.platform)) {
             throw new RadarError(
                 "duplicate-platform",

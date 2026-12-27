@@ -765,7 +765,9 @@ export function normalizeCiweimaoChapterAndTsukkomiBundle(
         raw.publishedAtText && !Number.isNaN(Date.parse(raw.publishedAtText))
             ? new Date(Date.parse(raw.publishedAtText)).toISOString()
             : null;
-    const totalTsukkomiInChapter = raw.paragraphs.reduce((acc, p) => acc + p.commentCount, 0);
+    // 页面上一个间帖气泡都没看到时分不清“零间帖”和选择器失效：记为未采集，不落零。
+    const countsObserved = raw.countBadgeObserved ?? raw.paragraphs.some((p) => p.commentCount > 0);
+    const totalTsukkomiInChapter = countsObserved ? raw.paragraphs.reduce((acc, p) => acc + p.commentCount, 0) : null;
 
     const nativeParaIds = raw.paragraphs.map((p) => p.nativeParagraphId);
     const chapterPayload = buildFetchedChapterPayload({
@@ -820,7 +822,7 @@ export function normalizeCiweimaoChapterAndTsukkomiBundle(
     });
 
     const commentsBundle: FetchedChapterCommentsBundle = {
-        paraCountsVisibility: "complete",
+        paraCountsVisibility: countsObserved ? "complete" : "uncollected",
         paraDetailsVisibility: hasAnyLoadedDetails ? "partial" : "uncollected",
         chapterCommentsVisibility: "unavailable",
         countIncludesReplies: false,

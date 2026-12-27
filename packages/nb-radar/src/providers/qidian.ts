@@ -1016,6 +1016,7 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                     async (page) => {
                         return page.evaluateJson<{
                             readonly enumeratedAllSegments?: boolean;
+                            readonly countBadgeObserved?: boolean;
                             readonly chapterComments: readonly RawCommentInput[];
                             readonly paragraphBundles: readonly RawParagraphCommentBundleInput[];
                         }>(
@@ -1025,10 +1026,12 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                                 }
                                 var pEls = Array.from(document.querySelectorAll('[data-segid], main p, .read-content p'));
                                 var bundles = [];
+                                var badgeSeen = false;
                                 pEls.forEach(function(el, idx){
                                     var segId = el.getAttribute('data-segid');
                                     var badge = el.querySelector('.review-count, .seg-count, [data-review-count]');
                                     var countText = badge ? (badge.getAttribute('data-review-count') || badge.textContent || '') : (el.getAttribute('data-count') || '');
+                                    if (badge || el.getAttribute('data-count') !== null) badgeSeen = true;
                                     var cnt = parseInt(String(countText).replace(/\\D+/g, ''), 10) || 0;
                                     if (cnt > 0) {
                                         bundles.push({
@@ -1039,7 +1042,7 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                                         });
                                     }
                                 });
-                                return { enumeratedAllSegments: pEls.length > 0, chapterComments: [], paragraphBundles: bundles };
+                                return { enumeratedAllSegments: pEls.length > 0, countBadgeObserved: badgeSeen, chapterComments: [], paragraphBundles: bundles };
                             })())`,
                             ctx.signal,
                         );
@@ -1058,7 +1061,10 @@ export function createQidianProvider(options: QidianProviderOptions = {}): Radar
                     status: "ok",
                     modeUsed: "cdp",
                     data: {
-                        paraCountsVisibility: extracted.enumeratedAllSegments !== false ? "complete" : "partial",
+                        // 一个角标都没看到时分不清“零评论”和选择器失效：记为未采集，不落零。
+                        paraCountsVisibility: extracted.countBadgeObserved === false || (extracted.countBadgeObserved === undefined && validBundles.length === 0)
+                            ? "uncollected"
+                            : extracted.enumeratedAllSegments !== false ? "complete" : "partial",
                         paraDetailsVisibility: hasDetailComments ? "partial" : "uncollected",
                         chapterCommentsVisibility: extracted.chapterComments.length > 0 ? "partial" : "uncollected",
                         countIncludesReplies: true,
