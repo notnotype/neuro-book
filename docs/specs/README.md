@@ -328,7 +328,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 一个 bot 的几场聊天 | [`bots/chats.md`](bots/chats.md) | 主聊天与副聊天的身份、聊天记录、新开（中途被杀接着做）、收起、打开与空闲关闭、按索引数的未读与各自的“看到”、删除、bot 一层的合计、写记忆的授权、与删除 bot 的先后；待晋升 |
 | 日程与周期任务 | [`bots/schedule.md`](bots/schedule.md) | `nbook.schedule`：条目与 cron（croner，夏令时规则）、三种排法与确认、到点发宿主消息、快照与幂等、目标忙时跳过、守卫停着不发、发送失败、错过与补发、日程抽屉 |
 | 敏捷章节写作管线 | [`writing/pipeline.md`](writing/pipeline.md) | `nbook.writing`：5 大领域合同、默认单写手预览直出与有界 1–2 轮双尺局部精修、共同确定性硬门、邻段聚类逆序补丁与 `keepSpans` 核验、末版复核回滚、单一写者落稿、窄投影零出站私密便签与定稿后显式 `Write-After-Verify` |
-| 工作流运行与工序视图 | [`ui/workflow-view.md`](ui/workflow-view.md) | `@notnotype/nb-workflow-ui`：领域无关受控运行视图、含 `BatchGroup` 叠卡舱的结构化书案工序轨、所见即所认选稿动作、窄屏列表-详情切换与令牌门禁（待 3 席视觉盲评定调后实装） |
+| 工作流运行视图 | [`ui/workflow-view.md`](ui/workflow-view.md) | `@notnotype/nb-workflow-ui`：只认图快照的活态拓扑图、耗时时间线、节点检视器、胶囊与对话卡片，领域内容由宿主放进插槽；待晋升 |
 | 扮演：导入酒馆卡 | [`roleplay/card-import.md`](roleplay/card-import.md) | 三种载体与上限、动态成分的识别、检查报告、内容的去处与“触发”模块、常驻放不下时的说明、导成一部新作品 |
 | 扮演：一轮 | [`roleplay/rounds.md`](roleplay/rounds.md) | 开局、主持收到的设定与状态、按触发词带设定与上限、每轮自动记账与核对、新出现的人和物、看得见随时能改、说下一句才写进世界、花费 |
 | 扮演：重来、存档与读档 | [`roleplay/saves.md`](roleplay/saves.md) | 重来最后一轮不动世界、走向的末尾与分叉、存档与读档、局的列表、对话不在本机时 |

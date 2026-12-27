@@ -51,6 +51,14 @@ owners:
 11. **定稿后显式 `Write-After-Verify`。** 写后跨章深度检查（[`plot.checks`](../plot/checks.md)）与设定/状态候选提取仅在存在有效 `DraftCommitted`（文件后续被改或撤回即标过期）且作者显式触发时运行，独立展示预算与取消。提取结果只生成带原句出处的候选差异，须经 [`canon.revisions`](../canon/revisions.md) 既有预览与浏览器作者确认后发布；入账失败不重写正文、不重跑写章。
 12. **统一工作流目录、活态拓扑图投影与对话遥控边界。** `nbook.writing.fast`、`nbook.writing.quality` 与 `nbook.writing.refine-snapshot` 均显式声明 `capabilities: { subagent: false, tool: false }`（坚守单章无会话快路径）、补齐真实 `stages`（含 `loopKind: "reflect"` 与审尺 `actorTag`）并经 `nbook.workflow` 统一目录以 `agentAccess: "approval"` 向 Agent 开放：Agent 可经 `workflow_list` / `workflow_run` / `workflow_status` / `workflow_stop` 发现、经审批启动、追踪活态图进度与停止写作任务（以及复用 `executeToolAction` 紧凑回执）；工具、MCP 与模型均不得绕过作者确认直接落稿、代答人工门或调高预算上限。运行中发射的活态拓扑图如实呈现 L0 直出、L1 双尺并行（`fork` / `join`）、反思回环（`loop_back`、真实 `round`）与退化回滚出口，且备料与图谱预览中私密便签 0 泄漏。
 
+### 窗口里的写作
+
+13. **入口。** 打开一章正文时，编辑器标题的“更多”菜单与命令面板有“写这一章”。窗口里填这一章写什么、选“直出初稿”或“写完再审修”、填字数；大纲先填上这一章还没写的拍，作者动过就不再替他填；大纲空着不能开始。窗口不挡页面，填的时候能看稿子；写过大纲再关先问。这一章正在写时，“写这一章”直接打开那次运行。
+14. **安静时什么都没有。** 这一章没有在写、也没有写好待采用的稿子时，稿面上没有任何生成的入口或提示。在写、停下或写好还没采用时，稿面上缘浮出一枚胶囊（[`workbench.editor`](../workbench/editor.md) 输出 84），不占正文的高度：写名字、走到哪、已用时与档位，在写时能停下，写好了能“看稿”。采用以后、点了收起、或停下超过一天，就不再出现；失败而没有稿子的一次也能收起。
+15. **看稿。** 候选稿在运行图下面。还没有稿子时跟着模型出字。写好后缺省看最后一份能用的稿子和它上一稿的对照：删掉的字划掉、留在原位，补上的字标出；整句重写时先写完整的旧句再写完整的新句；没改的段折起来，有留住的原句的除外。审校时留住的原句标出来，句尾一枚“留”字印。能在各稿之间换着看；被回退的稿子写明已回退，没审完或修到上限仍有硬伤的写明要作者过目。
+16. **三个动作。** “采用当前稿”按输出 9 锁定作者看着的这一稿并写进这一章，换掉的是章节属性以下的正文，属性原样留着。“再精修一轮”从这一稿另起一次运行并打开它。“撤回至初稿”只把画面换回初稿，不动正文。采用一次以后写“已采用”，不能再点。
+17. **不悄悄盖掉作者的字。** 开始与采用前，先把编辑器里没保存的字存好，存不了就不继续并写原因。采用时正文和开写时不一样（或已经不知道开写时是什么样），先问；取消什么都不动，确认才换掉，换之前的在版本历史里。选定了却没写进去的运行，胶囊与“采用”留着，再点一次接着写。
+
 ## 状态与转换
 
 ```text
@@ -95,8 +103,14 @@ owners:
 3. Given `v0` 合格且第 4 段、第 5 段各有 1 处实锤病灶、第 5 段另含 1 句不重叠 `keepSpan`、第 10 段含重复出现的短句，When 执行 Level 1 精修，Then 第 4–5 段合并为单窗口逆序拼回（即使拆成 3 段也不影响后续段落坐标），`keepSpan` 逐字保留，未修改段逐字节不变；若 `Tune` 删改了 `keepSpan` 或 `v1` 增量复核引入新 `blocker`，自动回退至 `v0`。
 4. Given `v0` 已出、后台正在跑第 1 轮精修且即将完成 `v1`，When 作者盯着 `v0` 点“采用初稿”或两个窗口并发抢选，Then 严格锁定 `v0` 并中止在途请求，采纳仅经唯一写者写入一次并支持一步撤回；定稿后后台发出 `0` 次自动体检请求。
 
-Smoke：服务端与项目子进程集成测试跑通场景 1 到 4；界面落位待独立视图盲评合入后补浏览器 E2E。
+5. Given 有属性的一章，When 作者从标题菜单直出一稿并采用，Then 采用前磁盘上的正文一字不变，采用后正文是候选稿、属性原样，胶囊消失。
+6. Given 写手的初稿有一处硬伤与一句留住的原句，When 走完一轮审修，Then 运行图画出循环与局部修补，候选稿对照上一稿，留住的原句带印；作者在这期间改过正文时，采用先问，取消不动磁盘，确认后换掉。
+
+Smoke：服务端与项目子进程集成测试跑通场景 1 到 4；场景 5、6 在真实浏览器与假模型端点上运行 `e2e/writing-draft.e2e.ts`。
 
 ## 证据
 
 - 批准依据：[提案：`nb-workflow` 重构与敏捷写作管线实现方案](../../proposals/workflow-ui-and-writing-pipeline.md)（开发者 2026-12-26 接受）。
+- 实现入口：[`writing/backend/pipeline.ts`](../../../packages/neuro-book/src/plugins/writing/backend/pipeline.ts)、[`writing/web/plugin.ts`](../../../packages/neuro-book/src/plugins/writing/web/plugin.ts)、[`writing/web/session.ts`](../../../packages/neuro-book/src/plugins/writing/web/session.ts)
+- 合同测试：[`writing/pipeline.test.ts`](../../../packages/neuro-book/src/plugins/writing/pipeline.test.ts)（输出 1 到 12）；窗口里的写作（输出 13 到 17）为 [`web/session.test.ts`](../../../packages/neuro-book/src/plugins/writing/web/session.test.ts)、[`web/draft-view.test.ts`](../../../packages/neuro-book/src/plugins/writing/web/draft-view.test.ts)、[`writing.dom.test.ts`](../../../packages/neuro-book/src/plugins/writing/web/components/writing.dom.test.ts)
+- Smoke：[`e2e/writing-draft.e2e.ts`](../../../packages/neuro-book/e2e/writing-draft.e2e.ts)（场景 5、6）
