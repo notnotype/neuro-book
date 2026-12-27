@@ -29,6 +29,7 @@ const emit = defineEmits<{
     (event: "open", id: string): void;
     (event: "open-new-window", id: string): void;
     (event: "edit", id: string): void;
+    (event: "export", id: string): void;
     (event: "remove", id: string): void;
     (event: "create"): void;
     (event: "add-existing"): void;
@@ -139,6 +140,7 @@ function onPick(id: string): void {
             @open="emit('open', $event)"
             @open-new-window="emit('open-new-window', $event)"
             @edit="emit('edit', $event)"
+            @export="emit('export', $event)"
             @remove="emit('remove', $event)"
         />
         <!-- 末尾的“新建作品”是列表框的最后一个选项：和书卡同一个网格流，方向键走得到，回车新建；它不是作品，不会被选中。 -->

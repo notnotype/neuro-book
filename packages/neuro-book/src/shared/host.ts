@@ -10,7 +10,7 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
 import type {PluginProblem} from "nbook/plugin-platform/shared/types";
-import type {AdoptServerResult, CloseReason, DesktopSettingValues, InstallFacts, ServerOwnershipInfo} from "nbook/shared/desktop-bridge";
+import type {AdoptServerResult, CloseReason, DesktopSettingValues, InstallFacts, ManualUpdateCheckResult, ServerOwnershipInfo, UpdateChoice, UpdateHint} from "nbook/shared/desktop-bridge";
 import type {DisplayText} from "nbook/shared/localized-text";
 import type {InstanceRunForm} from "nbook/shared/run-form";
 import type {RunningWorkReport} from "nbook/shared/running-work";
@@ -202,6 +202,13 @@ export interface UpdateOutcome {
     readonly version: string;
 }
 
+/** 桌面壳当前交来的活跃更新提示（可供“关于”页同步展示状态与触发下载）。 */
+export interface DesktopActiveUpdateHint {
+    readonly id: number;
+    readonly hint: UpdateHint;
+    readonly tray: boolean;
+}
+
 /**
  * 桌面壳（docs/specs/runtime/browser-host.md 输出 11）：窗口在不在桌面壳里，插件经壳能做的唯一一件事（把桌面专属设置的有效值
  * 交给壳），以及壳交来的这次运行的安装事实（docs/specs/runtime/desktop-shell.md 输出 34，只读）与升级结果。浏览器里 `available` 为
@@ -238,6 +245,14 @@ export interface WindowDesktop {
     onServerOwnership?(listener: (info: ServerOwnershipInfo) => void): () => void;
     /** 连着外部同版本服务端时，请求桌面壳温和停止该实例并在原来源拉起自有服务端接管；普通浏览器里不提供。 */
     adoptServer?(options?: {readonly force?: boolean; readonly expectedRunId?: string}): Promise<AdoptServerResult>;
+    /** 桌面壳此刻的活跃更新提示；没有或浏览器里为 null。 */
+    currentUpdateHint?(): DesktopActiveUpdateHint | null;
+    /** 活跃更新提示变化时通知；返回取消订阅。 */
+    onUpdateHint?(listener: (hint: DesktopActiveUpdateHint | null) => void): () => void;
+    /** 对当前更新提示提交用户选择（下载、重试、打开下载页）。 */
+    chooseUpdate?(id: number, choice: UpdateChoice): void;
+    /** 主动向桌面壳请求检查一次更新；浏览器或未接通更新器时返回 `unavailable`。 */
+    checkForUpdates?(): Promise<ManualUpdateCheckResult>;
 }
 
 export const windowDesktopKey: ServiceKey<WindowDesktop> = defineServiceKey<WindowDesktop>("nbook/window-desktop");

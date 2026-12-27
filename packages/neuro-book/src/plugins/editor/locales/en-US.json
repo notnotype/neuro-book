@@ -699,6 +699,7 @@
         "lineUnsupported": "The active editor does not support line navigation",
         "lineOutOfRangeOf": "Line {{line}} is out of range ({{total}} lines)",
         "lineOutOfRange": "Line {{line}} is out of range",
+        "invalidRevealRange": "The hit range is invalid",
         "editingUnsupported": "The active editor does not support this action",
         "editingUnavailable": "This action is not available here"
     },

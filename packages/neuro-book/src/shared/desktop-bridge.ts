@@ -175,6 +175,17 @@ export type InstallFacts = Static<typeof InstallFactsSchema>;
 export const UpdateChoiceSchema = Type.Union([Type.Literal("download"), Type.Literal("retry"), Type.Literal("open-page"), Type.Literal("later")]);
 export type UpdateChoice = Static<typeof UpdateChoiceSchema>;
 
+/** 页面在“关于”页手动触发检查更新的结果：不接受外部地址，由壳自己的更新器核对。 */
+export const ManualUpdateCheckResultSchema = Type.Union([
+    Type.Object({status: Type.Literal("up-to-date"), version: Type.String({minLength: 1})}, {additionalProperties: false}),
+    Type.Object({status: Type.Literal("available"), version: Type.String({minLength: 1})}, {additionalProperties: false}),
+    Type.Object({status: Type.Literal("notify-only"), version: Type.String({minLength: 1})}, {additionalProperties: false}),
+    Type.Object({status: Type.Literal("downloaded"), version: Type.String({minLength: 1})}, {additionalProperties: false}),
+    Type.Object({status: Type.Literal("failed")}, {additionalProperties: false}),
+    Type.Object({status: Type.Literal("unavailable")}, {additionalProperties: false}),
+]);
+export type ManualUpdateCheckResult = Static<typeof ManualUpdateCheckResultSchema>;
+
 const ShellMessageSchema = Type.Union([
     Type.Object({type: Type.Literal("close-query"), generation: Generation, reason: CloseReasonSchema}),
     Type.Object({type: Type.Literal("close-end"), generation: Generation}),
@@ -205,6 +216,8 @@ const ShellMessageSchema = Type.Union([
     Type.Object({type: Type.Literal("terminal-command-failed"), reason: Type.String({maxLength: 1000}), directory: Type.String({maxLength: 1000})}),
     /** 一条外部链接（`nbook://…`，`APP_LINK_SCHEME`）：壳已粗检；页面一侧收下前仍过 `isAppLinkCandidate`，认哪些链接由插件管理严格解析。 */
     Type.Object({type: Type.Literal("link"), link: Type.String({maxLength: APP_LINK_MAX})}),
+    /** 页面手动请求检查更新的回执；`requestId` 对应发起时的请求编号。 */
+    Type.Object({type: Type.Literal("update-check-result"), requestId: Generation, result: ManualUpdateCheckResultSchema}, {additionalProperties: false}),
 ]);
 
 /**
@@ -216,6 +229,8 @@ const PageMessageSchema = Type.Union([
     Type.Object({type: Type.Literal("close-answer"), generation: Generation, answer: CloseAnswerSchema}),
     Type.Object({type: Type.Literal("update-choice"), id: Generation, choice: UpdateChoiceSchema}),
     Type.Object({type: Type.Literal("update-hint-shown"), id: Generation}),
+    /** 页面在“关于”页主动点击检查更新；不传更新源地址，由壳按内置更新源检查。 */
+    Type.Object({type: Type.Literal("update-check"), requestId: Generation}, {additionalProperties: false}),
     Type.Object({type: Type.Literal("page-ready")}),
     Type.Object({type: Type.Literal("page-gone")}),
     Type.Object({type: Type.Literal("window-control"), action: WindowControlSchema}),

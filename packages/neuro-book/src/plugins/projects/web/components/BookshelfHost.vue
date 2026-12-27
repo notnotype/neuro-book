@@ -10,6 +10,7 @@ import {textOf} from "nbook/shared/localized-text";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref} from "vue";
 import type {Component} from "vue";
 
+import {EXPORT_BOOK_COMMAND} from "nbook/plugins/export/shared/contracts";
 import {ONBOARDING_COMMAND} from "nbook/plugins/onboarding/shared/contracts";
 import {TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 
@@ -324,6 +325,7 @@ async function confirmRemove(): Promise<void> {
             @open="page.open"
             @open-new-window="page.openInNewWindow"
             @edit="startEdit"
+            @export="(id: string) => page.runCommand(EXPORT_BOOK_COMMAND, {projectId: id})"
             @remove="askRemove"
             @create="startCreate"
             @start-opening="startOpening"

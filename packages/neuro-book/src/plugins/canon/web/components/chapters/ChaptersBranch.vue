@@ -362,6 +362,10 @@ const memoOf = (node: Item, at: number): unknown[] => {
     background: var(--bg-subtle);
 }
 
+:where([inert]) .chapters-row__pending::after {
+    animation-play-state: paused;
+}
+
 .chapters-row__digest {
     grid-column: 3 / -1;
     min-width: 0;

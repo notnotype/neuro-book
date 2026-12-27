@@ -631,6 +631,13 @@ async function main(): Promise<void> {
             case "update-hint-shown":
                 shell.updates?.shown(message.id);
                 return;
+            case "update-check":
+                void (shell.updates === null ? Promise.resolve({status: "unavailable" as const}) : shell.updates.checkNow()).then((result) => {
+                    if (windows.get(id)?.win !== win) return;
+                    shell.windows.claimUpdateHint(id);
+                    dispatch(win, {type: "update-check-result", requestId: message.requestId, result});
+                });
+                return;
         }
     };
 

@@ -152,9 +152,9 @@ let resize: ResizeObserver | null = null;
 onMounted(() => {
     const el = viewportRef.value;
     if (!el) return;
-    viewH.value = el.clientHeight;
+    if (el.clientHeight > 0) viewH.value = el.clientHeight;
     resize = new ResizeObserver(() => {
-        viewH.value = el.clientHeight;
+        if (el.clientHeight > 0) viewH.value = el.clientHeight;
     });
     resize.observe(el);
 });

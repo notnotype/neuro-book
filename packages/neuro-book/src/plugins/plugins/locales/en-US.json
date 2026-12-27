@@ -501,6 +501,10 @@
             "name": "Explorer",
             "description": "The file tree of your book in the sidebar."
         },
+        "nbook-export": {
+            "name": "Book Export",
+            "description": "Exports your book in manuscript order as EPUB 3, Markdown or TXT, and accepts new export formats from plugins."
+        },
         "nbook-feedback": {
             "name": "Feedback",
             "description": "Surveys published by the official site and the feedback you write to the developers: fetching the survey list, inviting you to take part, storing and sending your answers and feedback, and reviewing the feedback drafts the Agent writes for you."
@@ -568,6 +572,10 @@
         "nbook-roleplay": {
             "name": "Roleplay (experimental)",
             "description": "Import text-only character cards, play scene by scene with a host, then turn the best rounds into chapters or lore in the current book."
+        },
+        "nbook-search": {
+            "name": "Book Search",
+            "description": "Searches chapters in reading order, canon entries and plot beats across the book, with safe batch replace and one-step undo in chapters."
         },
         "nbook-settings": {
             "name": "Settings",
