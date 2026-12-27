@@ -121,8 +121,8 @@ export interface GridContentInput {
      */
     readonly leave?: "unmount" | "retain";
     /**
-     * 没选中而停放时仍让浏览器留着它的排版（不加 `content-visibility: hidden`）。给来回切换频繁、内容大的项（编辑器标签）：
-     * 跳过排版的话，选中的那一下要现排。代价是整页级的样式重算仍算它。缺省 false。
+     * 在显示着的叶里被切走时仍让浏览器留着它的排版（不加 `content-visibility: hidden`）。给来回切换频繁、内容大的项（编辑器标签）：
+     * 跳过排版的话，选中的那一下要现排。代价是整页级的样式重算仍算它。随叶一起藏起来的照样跳过。缺省 false。
      */
     readonly keepLaidOut?: boolean;
 }

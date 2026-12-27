@@ -93,6 +93,8 @@ export function useContentLayer(options: {
     /** 最后的矩形与非零尺寸：停放时保持，重新有尺寸时不用重排；叶暂时找不到时外层也留在原处。 */
     const memory = new Map<string, {rect: GridRect; size: GridExtent}>();
     const zero = shallowRef<ReadonlySet<string>>(new Set());
+    /** 停放着、浏览器可以整棵跳过的项（`PARKED_STYLE` 的 `content-visibility`）。 */
+    const skipped = new Set<string>();
     const parkedBefore = new Set<string>();
 
     const isLifted = (item: GridContentPlacement): boolean => options.lifted()?.key === item.contentKey;
@@ -112,6 +114,11 @@ export function useContentLayer(options: {
         for (const item of placements.value) {
             alive.add(item.key);
             const parked = isParked(item);
+            // `keepLaidOut` 的项在显示着的叶里被切走时保留排版。随叶一起藏起来的照样跳过，叶回来时没选中的仍跳过（不在切场景、切模式的
+            // 那一下补排），选中时才现排一次。
+            const switchedAway = item.keepLaidOut === true && !item.active && item.rect !== null && hasSize(item.rect) && !options.parkedLeaves.value.has(item.leaf);
+            if (!parked) skipped.delete(item.key);
+            else if (!switchedAway) skipped.add(item.key);
             if (parked && !parkedBefore.has(item.key)) {
                 parkedBefore.add(item.key);
                 if (options.holdsFocus(item.key)) options.onParked(item.contentKey);
@@ -126,6 +133,9 @@ export function useContentLayer(options: {
         }
         for (const key of parkedBefore) {
             if (!alive.has(key)) parkedBefore.delete(key);
+        }
+        for (const key of skipped) {
+            if (!alive.has(key)) skipped.delete(key);
         }
     }
 
@@ -161,8 +171,7 @@ export function useContentLayer(options: {
         // 被盖住的内容马上不可交互，但过渡结束才隐藏：最大化的面板还没长过来时它们要还在。缩回去的叶（离开的、降到零的）里的内容同样，外框裁着它缩到零。
         // 落地的卡片下面原来显示着的内容也一样，卡片长满它的叶之前还在。
         const showing = options.moving() && ((item.active && (options.obscuredLeaves().has(item.leaf) || options.outgoingLeaves().has(item.leaf))) || options.held().has(item.key));
-        const warm = item.keepLaidOut === true && !item.active;
-        const hidden: Record<string, string> = isParked(item) && !showing ? {...PARKED_STYLE, ...(warm ? {contentVisibility: ""} : {})} : {};
+        const hidden: Record<string, string> = isParked(item) && !showing ? {...PARKED_STYLE, ...(skipped.has(item.key) ? {} : {contentVisibility: ""})} : {};
         if (byLeafRect(item)) {
             const rect = options.growing.value.get(startKey(item)) ?? (item.leafRect as GridRect);
             return {...gridRectStyle(rect), "--nb-layout-grid-inset": `${item.insetTop}px`, clipPath: byLeafClip(item), ...hidden};

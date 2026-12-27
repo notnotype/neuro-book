@@ -26,7 +26,7 @@
 
 ### 内容的停放与 content-parked
 
-内容层的项在下面这些情况下停放（`visibility: hidden`、`opacity: 0`、`content-visibility: hidden` 加 `inert`，不卸载，实例、滚动位置与状态都留着；宿主内容自己写 `visibility: visible` 也不会露出来，浏览器也不再为停放的子树算样式、排版与绘制）。内容项给了 `keepLaidOut` 时，没选中（`active: false`）期间不加 `content-visibility`：切换频繁的大内容（编辑器标签）选中时不用现排：
+内容层的项在下面这些情况下停放（`visibility: hidden`、`opacity: 0`、`content-visibility: hidden` 加 `inert`，不卸载，实例、滚动位置与状态都留着；宿主内容自己写 `visibility: visible` 也不会露出来，浏览器也不再为停放的子树算样式、排版与绘制）。内容项给了 `keepLaidOut` 时，它在显示着的叶里被切走（`active: false`）不加 `content-visibility`，切换频繁的大内容（编辑器标签）选中时不用现排；随叶一起藏起来过的照样跳过，直到它再次被选中：
 
 - 宿主把它的 `active` 改成 `false`（例如切到同一编组的另一个标签）；
 - 它的 `leaf` 既不在树里、也不在 `floats` 里；

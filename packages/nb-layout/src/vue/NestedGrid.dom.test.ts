@@ -1611,11 +1611,30 @@ describe("NestedGrid 内容层", () => {
         }
     });
 
-    it("keepLaidOut 的项没选中时只隐藏、不跳过排版；叶找不到时照样跳过", async () => {
-        const wrapper = mountContents([{key: "x", leaf: "a", insetTop: 32, active: false, keepLaidOut: true}, {key: "y", leaf: "gone", insetTop: 32, active: true, keepLaidOut: true}]);
-        const styleOf = (key: string) => (wrapper.get(`[data-content='${key}']`).element as HTMLElement).style;
-        expect([styleOf("x").visibility, styleOf("x").contentVisibility]).toEqual(["hidden", ""]);
-        expect([styleOf("y").visibility, styleOf("y").contentVisibility]).toEqual(["hidden", "hidden"]);
+    it("keepLaidOut 的项在显示着的叶里被切走时只隐藏、不跳过排版；随叶藏起来过的一直跳过到再次选中", async () => {
+        const item = {key: "x", leaf: "a", insetTop: 32, keepLaidOut: true};
+        // test-lint-allow spy: 内容一换网格会重新量容器，happy-dom 量出零，叶就成了看不见的叶
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => CONTAINER.width);
+        // test-lint-allow spy: 同上，桩布局盒的高
+        const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => CONTAINER.height);
+        onTestFinished(() => {
+            width.mockRestore();
+            height.mockRestore();
+        });
+        const wrapper = mountContents([{...item, active: true}]);
+        const visibility = () => {
+            const style = (wrapper.get("[data-content='x']").element as HTMLElement).style;
+            return [style.visibility, style.contentVisibility];
+        };
+        await wrapper.setProps({contents: [{...item, active: false}]});
+        expect(visibility()).toEqual(["hidden", ""]);
+        await wrapper.setProps({contents: [{...item, leaf: "gone", active: false}]});
+        expect(visibility()).toEqual(["hidden", "hidden"]);
+        await wrapper.setProps({contents: [{...item, active: false}]});
+        expect(visibility()).toEqual(["hidden", "hidden"]);
+        await wrapper.setProps({contents: [{...item, active: true}]});
+        await wrapper.setProps({contents: [{...item, active: false}]});
+        expect(visibility()).toEqual(["hidden", ""]);
     });
 
     it("内容要被停放而焦点在里面时发 content-parked，这时焦点还在；焦点在别处不发", async () => {
