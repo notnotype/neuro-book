@@ -10,6 +10,8 @@
 import {randomUUID} from "node:crypto";
 
 import {
+    SuspendSignal,
+    WorkflowCancelledError,
     WorkflowRunner,
     assertJsonValue,
     canonicalJson,
@@ -81,13 +83,17 @@ import {
     RunGraphRecorder,
 } from "./graph";
 import type {FlowGraphScope, GraphFrontier} from "./graph";
-import {Execution, INLINE_SUBAGENT_STEP, INTERRUPTED, PAUSED, SELECTED} from "./steps";
+import {Execution, INLINE_SUBAGENT_STEP, INTERRUPTED, nodeKindOfStep, PAUSED, SELECTED} from "./steps";
 import type {StepServices} from "./steps";
 import {KEPT_ENDED_RUNS, RunStore} from "./store";
 import type {RunRow} from "./store";
 import {WorkflowStreamHub} from "./stream-hub";
 
 const INLINE_VALUE_BYTES = 4 * 1024;
+/** 与远程 `PUSH_INTERVAL_MS` 对齐的高频批处理图谱合帧节流间隔。 */
+const GRAPH_EMIT_THROTTLE_MS = 250;
+/** `flow.map` 最大并发上限（与 `nb-workflow` `WorkflowRunner` 默认 `maxConcurrency = 16` 对齐）。 */
+const MAX_MAP_CONCURRENCY = 16;
 
 export type HostDiagnostic = (
     event: "store-failed" | "run-failed" | "listener-failed",
@@ -155,6 +161,7 @@ export class WorkflowHostCore {
     readonly #active = new Map<string, Active>();
     readonly #unsettledInMemory = new Set<string>();
     readonly #listeners = new Set<(summary: FlowRunSummary) => void>();
+    readonly #graphThrottle = new Map<string, {lastEmitAt: number; cancel: (() => void) | null}>();
     readonly #streamHub: WorkflowStreamHub;
     #runner: WorkflowRunner | null = null;
     #opening: Promise<RunStore | null> | null = null;
@@ -175,6 +182,8 @@ export class WorkflowHostCore {
         for (const {execution} of this.#active.values()) execution.stop(INTERRUPTED);
         await Promise.all([...this.#active.values()].map(({done}) => done));
         await this.#opening?.catch(() => undefined);
+        for (const state of this.#graphThrottle.values()) state.cancel?.();
+        this.#graphThrottle.clear();
         this.#listeners.clear();
         this.#streamHub.clear();
         this.#store?.close();
@@ -465,6 +474,8 @@ export class WorkflowHostCore {
     }
 
     async stop(run: string): Promise<FlowOutcome<FlowRunSummary>> {
+        // 运行已在内存活跃时先同步触发中止信号，避免异步查库间隙让循环步入下一轮。
+        this.#active.get(run)?.execution.stop(PAUSED);
         const found = await this.#find(run);
         if (!found.ok) return found;
         await this.#halt(run);
@@ -913,6 +924,7 @@ export class WorkflowHostCore {
             entry.rootFrontier = rootScope.frontier;
             const context = this.#buildFlowContext(entry, flow, rootScope, {
                 durable: false,
+                signal: active.execution.runSignal,
                 runStep: async (name, stepInput) => {
                     const key = `${run}:ephemeral:${String(stepCounter++)}:${name}`;
                     return await active.execution.step(this.options, name, stepInput, key);
@@ -1046,6 +1058,7 @@ export class WorkflowHostCore {
             try {
                 await store.remove(row.run);
                 this.#entries.delete(row.run);
+                this.#clearGraphThrottle(row.run);
                 this.#streamHub.removeRun(row.run);
             } catch (error) {
                 this.#storeFailed(error);
@@ -1141,21 +1154,57 @@ export class WorkflowHostCore {
         };
     }
 
-    #emitGraph(entry: Entry, persist: boolean): void {
-        const status = this.#state(entry);
-        entry.graph.setStatus(status, this.options.clock.now());
-        this.#streamHub.emit(entry.row.run, {
-            kind: "graph",
-            runId: entry.row.run,
-            graph: entry.graph.compactSnapshot(status),
-        });
-        if (persist && this.#store !== null && this.#entries.has(entry.row.run)) {
-            try {
-                this.#store.saveGraph(entry.row.run, entry.graph.serialize(), this.options.clock.now());
-            } catch {
-                // 图谱快照持久化失败不覆盖主运行结局
+    #clearGraphThrottle(runId: string): void {
+        const state = this.#graphThrottle.get(runId);
+        if (state === undefined) return;
+        state.cancel?.();
+        this.#graphThrottle.delete(runId);
+    }
+
+    #emitGraph(entry: Entry, persist: boolean, options: {readonly throttled?: boolean} = {}): void {
+        const runId = entry.row.run;
+        const now = this.options.clock.now();
+        let throttle = this.#graphThrottle.get(runId);
+        if (throttle === undefined) {
+            throttle = {lastEmitAt: Number.NEGATIVE_INFINITY, cancel: null};
+            this.#graphThrottle.set(runId, throttle);
+        }
+
+        const emitNow = (): void => {
+            throttle.cancel?.();
+            throttle.cancel = null;
+            throttle.lastEmitAt = this.options.clock.now();
+            const status = this.#state(entry);
+            entry.graph.setStatus(status, throttle.lastEmitAt);
+            this.#streamHub.emit(runId, {
+                kind: "graph",
+                runId,
+                graph: entry.graph.compactSnapshot(status),
+            });
+            if (persist && this.#store !== null && this.#entries.has(runId)) {
+                try {
+                    this.#store.saveGraph(runId, entry.graph.serialize(), throttle.lastEmitAt);
+                } catch {
+                    // 图谱快照持久化失败不覆盖主运行结局
+                }
+            }
+        };
+
+        if (!persist && options.throttled === true) {
+            const elapsed = now - throttle.lastEmitAt;
+            if (elapsed < GRAPH_EMIT_THROTTLE_MS) {
+                if (throttle.cancel === null) {
+                    const remaining = Math.max(1, GRAPH_EMIT_THROTTLE_MS - elapsed);
+                    throttle.cancel = this.options.clock.schedule(() => {
+                        throttle.cancel = null;
+                        if (this.#entries.has(runId)) emitNow();
+                    }, remaining);
+                }
+                return;
             }
         }
+
+        emitNow();
     }
 
     #settleGraphForState(entry: Entry, state: FlowRunState, at: number): void {
@@ -1291,6 +1340,26 @@ export class WorkflowHostCore {
                 if (entry.row.outcome === null && isCompleted(entry)) {
                     entry.row = store.end(entry.row.run, "completed", entry.engine.updatedAt);
                 }
+                // SF-01：重启恢复后收敛持久化图谱中残留的历史 running 节点；
+                // 启动期流尚未登记，需以底层引擎状态判定是否正等待人工门（保留 human_gate，其余 running 节点收敛）。
+                const isEngineWaiting =
+                    entry.row.outcome === null
+                    && entry.row.durability === "durable"
+                    && entry.engine.status === "waiting";
+                const isEngineFailed =
+                    entry.row.outcome === null
+                    && ((entry.row.durability === "ephemeral-stream" && entry.row.ephemeralStatus === "failed")
+                        || (entry.row.durability === "durable"
+                            && entry.engine.status === "failed"
+                            && entry.engine.error !== PAUSED
+                            && entry.engine.error !== INTERRUPTED
+                            && entry.engine.error !== SELECTED));
+                entry.graph.settleRunningNodes(
+                    isEngineFailed ? "failed" : "cancelled",
+                    entry.row.updatedAt,
+                    isEngineWaiting,
+                );
+                entry.graph.setStatus(this.#state(entry), entry.row.updatedAt);
                 this.#entries.set(entry.row.run, entry);
             }
         } catch (error) {
@@ -1388,8 +1457,10 @@ export class WorkflowHostCore {
                 if (entry === undefined) {
                     throw new Error(`no host entry for durable run ${rootScope.runId}`);
                 }
+                const active = this.#active.get(rootScope.runId);
                 const context = this.#buildFlowContext(entry, flow, rootScope, {
                     durable: true,
+                    ...(active === undefined ? {} : {signal: active.execution.runSignal}),
                     runStep: async (name, stepInput) =>
                         await wf.callAction(stepReference(flow, name), stepInput as EngineJson) as JsonValue,
                     runAll: async (branches) =>
@@ -1422,6 +1493,7 @@ export class WorkflowHostCore {
         rootScope: FlowGraphScope,
         adapter: {
             readonly durable: boolean;
+            readonly signal?: AbortSignal;
             runStep(name: string, input: JsonValue): Promise<JsonValue>;
             runAll(branches: readonly (() => Promise<unknown>)[]): Promise<unknown[]>;
             runMap<TItem, TResult>(
@@ -1435,29 +1507,47 @@ export class WorkflowHostCore {
     ): FlowContext {
         const recorder = entry.graph;
         const clock = this.options.clock;
-        const emitGraph = (persist = false): void => this.#emitGraph(entry, persist);
+        const emitGraph = (persist = false, throttled = false): void =>
+            this.#emitGraph(entry, persist, {throttled});
 
         const stepImpl = async <T = JsonValue>(name: string, input: JsonValue, meta?: FlowStepCallMeta): Promise<T> => {
             const scope = flowGraphStorage.getStore() ?? rootScope;
             const nodeId = nextScopedNodeId(scope, name);
-            if (adapter.durable && scope.batch === undefined && recorder.hasCompletedNode(nodeId)) {
-                const replayed = await adapter.runStep(name, input);
-                recorder.markReplayed(nodeId, scope.frontier, clock.now());
-                return replayed as T;
-            }
+            const stepMeta: NonNullable<FlowGraphScope["currentStepMeta"]> = {
+                nodeId,
+                ...(meta?.label === undefined ? {} : {label: meta.label}),
+                ...(meta?.actorTag === undefined ? {} : {actorTag: meta.actorTag}),
+                ...(meta?.stageId === undefined ? {} : {stageId: meta.stageId}),
+                ...(meta?.branchKey === undefined ? {} : {branchKey: meta.branchKey}),
+                round: meta?.round ?? scope.round,
+                executed: false,
+            };
             const stepScope: FlowGraphScope = {
                 ...scope,
                 currentStepNodeId: nodeId,
-                currentStepMeta: {
-                    nodeId,
-                    ...(meta?.label === undefined ? {} : {label: meta.label}),
-                    ...(meta?.actorTag === undefined ? {} : {actorTag: meta.actorTag}),
-                    ...(meta?.stageId === undefined ? {} : {stageId: meta.stageId}),
-                    ...(meta?.branchKey === undefined ? {} : {branchKey: meta.branchKey}),
-                    round: meta?.round ?? scope.round,
-                },
+                currentStepMeta: stepMeta,
             };
-            return await flowGraphStorage.run(stepScope, () => adapter.runStep(name, input)) as T;
+            // MF-02：始终在 `stepScope` 内执行 `adapter.runStep`；仅当 `Execution.step` 未实际执行（即确认命中 `nb-workflow` 账本缓存重放）时标记 `cacheHit`。
+            const value = await flowGraphStorage.run(stepScope, () => adapter.runStep(name, input));
+            if (adapter.durable && scope.batch === undefined && !stepMeta.executed) {
+                const defStep = name === INLINE_SUBAGENT_STEP ? undefined : flow.steps[name];
+                const kind = name === INLINE_SUBAGENT_STEP ? "subagent" : defStep === undefined ? "action" : nodeKindOfStep(defStep.kind);
+                recorder.markReplayedOrEnsure(
+                    {
+                        nodeId,
+                        stepName: name,
+                        label: stepMeta.label ?? defStep?.label ?? name,
+                        kind,
+                        round: stepMeta.round,
+                        ...(stepMeta.stageId ?? defStep?.stageId ? {stageId: stepMeta.stageId ?? defStep?.stageId} : {}),
+                        ...(stepMeta.branchKey === undefined ? {} : {branchKey: stepMeta.branchKey}),
+                        ...(stepMeta.actorTag ?? defStep?.actorTag ? {actorTag: stepMeta.actorTag ?? defStep?.actorTag} : {}),
+                    },
+                    scope.frontier,
+                    clock.now(),
+                );
+            }
+            return value as T;
         };
 
         return {
@@ -1535,9 +1625,10 @@ export class WorkflowHostCore {
                 if (items.length === 0) return [];
                 const parentScope = flowGraphStorage.getStore() ?? rootScope;
                 const mapId = options?.id ? `${parentScope.path}/${options.id}` : nextScopedNodeId(parentScope, "map");
-                const concurrency = Math.max(1, Math.min(options?.concurrency ?? 4, items.length));
+                const concurrency = normalizeMapConcurrency(options?.concurrency, items.length);
+                const failFast = options?.failFast !== false;
 
-                // 扇出项数 <= 4：自然展开并行支线与 fork/join 边。
+                // 扇出项数 <= 4：自然展开并行支线与 fork/join 边，同样尊重 `failFast: false` 与控制流中断分类。
                 if (items.length <= MAP_BATCH_FOLD_THRESHOLD && parentScope.batch === undefined) {
                     const forkSources = [...parentScope.frontier.prevNodeIds];
                     const entryEdgeKind: WorkflowGraphEdgeKind =
@@ -1564,41 +1655,63 @@ export class WorkflowHostCore {
                         };
                     });
 
+                    const smallFailures: Array<{readonly index: number; readonly error: unknown}> = [];
                     const results = await adapter.runMap(
                         items,
                         async (item, index) => {
+                            adapter.signal?.throwIfAborted();
                             const child = childScopes[index]!;
                             const beforeSeq = child.seq;
                             const itemStartedAt = clock.now();
-                            const value = await flowGraphStorage.run(child, () => fn(item, index));
-                            // 若回调内部未调用任何 `flow.step`，为该并行支线补建轻量动作节点以保证 fork/join 边可见。
-                            if (child.seq === beforeSeq) {
-                                const syntheticId = `${child.path}/item`;
-                                if (adapter.durable && recorder.hasCompletedNode(syntheticId)) {
-                                    recorder.markReplayed(syntheticId, child.frontier, clock.now());
-                                } else {
-                                    recorder.startNode({
-                                        nodeId: syntheticId,
-                                        label: options?.itemLabel?.(item, index) ?? `${options?.label ?? "分支"} #${String(index + 1)}`,
-                                        kind: "action",
-                                        round: child.round,
-                                        ...(child.stageId === undefined ? {} : {stageId: child.stageId}),
-                                        ...(child.branchKey === undefined ? {} : {branchKey: child.branchKey}),
-                                        ...(child.actorTag === undefined ? {} : {actorTag: child.actorTag}),
-                                        startedAt: itemStartedAt,
-                                        inputPreview: summarizeGraphPreview(item, 160),
-                                        frontier: child.frontier,
-                                    });
-                                    recorder.finishNode({
-                                        nodeId: syntheticId,
-                                        status: "completed",
-                                        endedAt: clock.now(),
-                                        outputPreview: summarizeGraphPreview(value, 160),
-                                    });
-                                    emitGraph(false);
+                            try {
+                                const value = await flowGraphStorage.run(child, () => fn(item, index));
+                                // 若回调内部未调用任何 `flow.step`，为该并行支线补建轻量动作节点以保证 fork/join 边可见。
+                                if (child.seq === beforeSeq) {
+                                    const syntheticId = `${child.path}/item`;
+                                    if (adapter.durable && recorder.hasCompletedNode(syntheticId)) {
+                                        recorder.markReplayedOrEnsure(
+                                            {
+                                                nodeId: syntheticId,
+                                                label: options?.itemLabel?.(item, index) ?? `${options?.label ?? "分支"} #${String(index + 1)}`,
+                                                kind: "action",
+                                                round: child.round,
+                                                ...(child.stageId === undefined ? {} : {stageId: child.stageId}),
+                                                ...(child.branchKey === undefined ? {} : {branchKey: child.branchKey}),
+                                                ...(child.actorTag === undefined ? {} : {actorTag: child.actorTag}),
+                                            },
+                                            child.frontier,
+                                            clock.now(),
+                                        );
+                                    } else {
+                                        recorder.startNode({
+                                            nodeId: syntheticId,
+                                            label: options?.itemLabel?.(item, index) ?? `${options?.label ?? "分支"} #${String(index + 1)}`,
+                                            kind: "action",
+                                            round: child.round,
+                                            ...(child.stageId === undefined ? {} : {stageId: child.stageId}),
+                                            ...(child.branchKey === undefined ? {} : {branchKey: child.branchKey}),
+                                            ...(child.actorTag === undefined ? {} : {actorTag: child.actorTag}),
+                                            startedAt: itemStartedAt,
+                                            inputPreview: summarizeGraphPreview(item, 160),
+                                            frontier: child.frontier,
+                                        });
+                                        recorder.finishNode({
+                                            nodeId: syntheticId,
+                                            status: "completed",
+                                            endedAt: clock.now(),
+                                            outputPreview: summarizeGraphPreview(value, 160),
+                                        });
+                                        emitGraph(false, true);
+                                    }
                                 }
+                                return value;
+                            } catch (error) {
+                                const interruption = classifyControlInterruption(error);
+                                if (interruption !== null) throw error;
+                                if (failFast) throw error;
+                                smallFailures.push({index, error});
+                                return undefined as unknown as TResult;
                             }
-                            return value;
                         },
                         concurrency,
                     );
@@ -1610,14 +1723,19 @@ export class WorkflowHostCore {
                         delete parentScope.frontier.nextEdgeRound;
                     }
                     emitGraph(true);
+                    if (smallFailures.length > 0) {
+                        smallFailures.sort((left, right) => left.index - right.index);
+                        throw smallFailures[0]!.error;
+                    }
                     return results;
                 }
 
                 // 扇出项数 > 4：自动折叠为单张 `batch` 叠卡节点，逐项统计进度、失败数与待核标记。
                 if (adapter.durable && parentScope.batch === undefined && recorder.hasCompletedNode(mapId)) {
+                    let anyItemExecuted = false;
                     const replayed = await adapter.runMap(
                         items,
-                        (item, index) => {
+                        async (item, index) => {
                             const child: FlowGraphScope = {
                                 runId: parentScope.runId,
                                 path: `${mapId}:item${String(index)}`,
@@ -1628,11 +1746,27 @@ export class WorkflowHostCore {
                                 frontier: {prevNodeIds: [], nextEdgeKind: "normal"},
                                 seq: 0,
                             };
-                            return flowGraphStorage.run(child, () => fn(item, index));
+                            const beforeUpdated = recorder.snapshot().updatedAt;
+                            const val = await flowGraphStorage.run(child, () => fn(item, index));
+                            if (recorder.snapshot().updatedAt !== beforeUpdated) anyItemExecuted = true;
+                            return val;
                         },
                         concurrency,
                     );
-                    recorder.markReplayed(mapId, parentScope.frontier, clock.now());
+                    if (!anyItemExecuted) {
+                        recorder.markReplayedOrEnsure(
+                            {
+                                nodeId: mapId,
+                                label: options?.label ?? `批量处理 ×${String(items.length)}`,
+                                kind: "batch",
+                                round: parentScope.round,
+                                ...(options?.stageId ?? parentScope.stageId ? {stageId: options?.stageId ?? parentScope.stageId} : {}),
+                                ...(options?.actorTag ?? parentScope.actorTag ? {actorTag: options?.actorTag ?? parentScope.actorTag} : {}),
+                            },
+                            parentScope.frontier,
+                            clock.now(),
+                        );
+                    }
                     return replayed;
                 }
 
@@ -1661,16 +1795,16 @@ export class WorkflowHostCore {
                         batchItems,
                         frontier: parentScope.frontier,
                     });
-                    emitGraph(false);
+                    emitGraph(true);
                 }
 
-                const failFast = options?.failFast !== false;
                 const failures: Array<{readonly index: number; readonly error: unknown}> = [];
                 const runItem = async (item: TItem, index: number): Promise<TResult> => {
+                    adapter.signal?.throwIfAborted();
                     const itemStart = clock.now();
                     if (parentScope.batch === undefined) {
                         recorder.updateBatchItem(mapId, index, {status: "running"}, itemStart);
-                        emitGraph(false);
+                        emitGraph(false, true);
                     }
                     const child: FlowGraphScope = {
                         runId: parentScope.runId,
@@ -1701,11 +1835,32 @@ export class WorkflowHostCore {
                                 },
                                 itemEnd,
                             );
-                            emitGraph(false);
+                            emitGraph(false, true);
                         }
                         return result;
                     } catch (error) {
                         const itemEnd = clock.now();
+                        const interruption = classifyControlInterruption(error);
+                        if (interruption === "suspend") {
+                            // 挂起等待人工门不是失败，原样抛出让内核挂起。
+                            throw error;
+                        }
+                        if (interruption === "cancel") {
+                            if (parentScope.batch === undefined) {
+                                recorder.updateBatchItem(
+                                    mapId,
+                                    index,
+                                    {
+                                        status: "cancelled",
+                                        durationMs: Math.max(0, itemEnd - itemStart),
+                                    },
+                                    itemEnd,
+                                );
+                                emitGraph(false, true);
+                            }
+                            // 取消/暂停/早停必须无视 `failFast` 立即中止剩余派发。
+                            throw error;
+                        }
                         if (parentScope.batch === undefined) {
                             recorder.updateBatchItem(
                                 mapId,
@@ -1717,7 +1872,7 @@ export class WorkflowHostCore {
                                 },
                                 itemEnd,
                             );
-                            emitGraph(false);
+                            emitGraph(false, true);
                         }
                         if (failFast) throw error;
                         failures.push({index, error});
@@ -1742,13 +1897,18 @@ export class WorkflowHostCore {
                     }
                     return results;
                 } catch (error) {
+                    const interruption = classifyControlInterruption(error);
+                    if (interruption === "suspend") {
+                        if (parentScope.batch === undefined) emitGraph(true);
+                        throw error;
+                    }
                     if (parentScope.batch === undefined) {
                         recorder.finishNode({
                             nodeId: mapId,
-                            status: "failed",
+                            status: interruption === "cancel" ? "cancelled" : "failed",
                             endedAt: clock.now(),
                             durationMs: Math.max(0, clock.now() - batchStartedAt),
-                            error: messageOf(error),
+                            ...(interruption === "cancel" ? {} : {error: messageOf(error)}),
                         });
                         emitGraph(true);
                     }
@@ -1778,6 +1938,7 @@ export class WorkflowHostCore {
                     initialSnapshot: options.initialSnapshot,
                     maxRounds: options.maxRounds,
                     hardCap,
+                    ...(adapter.signal === undefined ? {} : {signal: adapter.signal}),
                     onRoundStart: ({round}) => {
                         recorder.upsertLoopState(
                             {
@@ -1839,7 +2000,19 @@ export class WorkflowHostCore {
                 const nodeId = nextScopedNodeId(scope, `ask:${name}`);
                 if (adapter.durable && scope.batch === undefined && recorder.hasCompletedNode(nodeId)) {
                     const replayed = await adapter.runAsk(name, shown);
-                    recorder.markReplayed(nodeId, scope.frontier, clock.now());
+                    recorder.markReplayedOrEnsure(
+                        {
+                            nodeId,
+                            stepName: name,
+                            label: textTitleOf(flow.asks[name]?.title, name),
+                            kind: "human_gate",
+                            round: scope.round,
+                            ...(scope.stageId === undefined ? {} : {stageId: scope.stageId}),
+                            ...(scope.branchKey === undefined ? {} : {branchKey: scope.branchKey}),
+                        },
+                        scope.frontier,
+                        clock.now(),
+                    );
                     return replayed as T;
                 }
                 const askStartedAt = clock.now();
@@ -1878,6 +2051,25 @@ export class WorkflowHostCore {
 }
 
 /* ---------- 引擎适配 ---------- */
+
+function classifyControlInterruption(error: unknown): "suspend" | "cancel" | null {
+    if (error instanceof SuspendSignal) return "suspend";
+    if (error instanceof WorkflowCancelledError) return "cancel";
+    if (error instanceof FlowError && (error.code === PAUSED || error.code === INTERRUPTED || error.code === SELECTED)) {
+        return "cancel";
+    }
+    return null;
+}
+
+function normalizeMapConcurrency(requested: number | undefined, itemCount: number): number {
+    if (requested === undefined) {
+        return Math.max(1, Math.min(4, MAX_MAP_CONCURRENCY, itemCount));
+    }
+    if (!Number.isSafeInteger(requested) || requested < 1) {
+        throw new FlowError("invalid-input", `flow.map concurrency must be a positive integer, got ${String(requested)}`);
+    }
+    return Math.max(1, Math.min(requested, MAX_MAP_CONCURRENCY, itemCount));
+}
 
 const stepReference = (flow: FlowDefinition, name: string): string => `${flow.id}/${name}@${String(flow.version)}`;
 const stepName = (reference: string): string => reference.slice(reference.indexOf("/") + 1, reference.lastIndexOf("@"));

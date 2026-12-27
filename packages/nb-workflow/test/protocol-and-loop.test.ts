@@ -201,16 +201,77 @@ describe("非日志化流式增量 emitDelta 与 runBoundedLoop 组合子", () =
         expect(branchedSnapshot.branchId).toBe("if-line-a");
         expect(branchedSnapshot.artifactKind).toBe("world_tick_plan");
 
-        // 预览裁剪自动剥离含 private/secret/token/apiKey 的键并按码点截断。
+        // 预览裁剪自动剥离含 private/secret/token/apiKey/api_key/access_key/authorization/cookie 的键并按码点截断。
         const preview = summarizeGraphPreview({
             chapterId: "ch01",
             privateNotes: "绝密哨兵不可外泄",
             apiKey: "sk-secret",
+            api_key: "sk-snake",
+            access_key: "ak-secret",
+            authorization: "Bearer secret",
+            cookie: "sid=secret",
             note: "正常摘要内容".repeat(50),
         }, 80);
         expect(preview).not.toContain("绝密哨兵不可外泄");
         expect(preview).not.toContain("sk-secret");
+        expect(preview).not.toContain("sk-snake");
+        expect(preview).not.toContain("ak-secret");
+        expect(preview).not.toContain("Bearer secret");
+        expect(preview).not.toContain("sid=secret");
         expect([...preview].length).toBeLessThanOrEqual(80);
+
+        // MF-04：200 节点 + 300 条边的超大中文图即使剥离 ioPreview 仍超 48 KiB，须折叠早期节点并裁剪悬空边至严格 <= 48 KiB。
+        const megaNodes = Array.from({length: 200}, (_, idx) => ({
+            nodeId: `root/loop[world-sim]:r${String(Math.floor(idx / 4) + 1)}/branch-${String(idx % 4)}/node-${String(idx)}`,
+            stepKey: `key-${String(idx)}-${"x".repeat(32)}`,
+            stepName: `worldActorStep_${String(idx)}`,
+            label: `世界推演第 ${String(Math.floor(idx / 4) + 1)} 轮角色行动节点编号 ${String(idx)}`,
+            kind: idx === 199 ? ("terminal" as const) : ("subagent" as const),
+            status: idx === 198 ? ("running" as const) : ("completed" as const),
+            round: Math.floor(idx / 4) + 1,
+            stageId: "world-sim",
+            branchKey: `branch-${String(idx % 4)}`,
+            actorTag: `星瑕角色视角-${String(idx % 4)}`,
+            startedAt: 1_700_000_000_000 + idx * 100,
+            endedAt: 1_700_000_000_050 + idx * 100,
+            durationMs: 50,
+            resolvedModel: "gemini/fake-model-long-name",
+            ioPreview: "超长中文节点摘要内容".repeat(12),
+        }));
+        const megaEdges = Array.from({length: 300}, (_, idx) => ({
+            id: `edge-${String(idx)}`,
+            from: megaNodes[idx % 199]!.nodeId,
+            to: megaNodes[Math.min(199, (idx % 199) + 1)]!.nodeId,
+            kind: idx % 7 === 0 ? ("loop_back" as const) : ("normal" as const),
+            round: Math.floor(idx / 4) + 1,
+            label: `边说明-${String(idx)}`,
+        }));
+        const megaGraph: WorkflowGraphSnapshot = {
+            runId: "run-mega-200",
+            flow: "demo.world-sim",
+            status: "running",
+            activeNodeIds: [megaNodes[198]!.nodeId],
+            nodes: megaNodes,
+            edges: megaEdges,
+            loopStates: [
+                {stageId: "world-sim", label: "多 Tick 世界推演", loopKind: "tick", currentRound: 50, maxRounds: 50},
+            ],
+            updatedAt: 1_700_000_099_999,
+        };
+        const megaBudget = 48 * 1024;
+        expect(utf8ByteLength(JSON.stringify({kind: "graph", runId: megaGraph.runId, graph: megaGraph}))).toBeGreaterThan(megaBudget);
+        const compactedMega = compactGraphSnapshotForFrame(megaGraph, megaBudget);
+        expect(utf8ByteLength(JSON.stringify({kind: "graph", runId: megaGraph.runId, graph: compactedMega}))).toBeLessThanOrEqual(megaBudget);
+        expect(compactedMega.activeNodeIds).toEqual([megaNodes[198]!.nodeId]);
+        expect(compactedMega.nodes.some((n) => n.nodeId === megaNodes[198]!.nodeId)).toBe(true);
+        expect(compactedMega.nodes.some((n) => n.kind === "terminal")).toBe(true);
+        expect(compactedMega.nodes.some((n) => n.nodeId === "run-mega-200:folded" && n.kind === "batch")).toBe(true);
+        expect(compactedMega.loopStates?.[0]?.loopKind).toBe("tick");
+        const survivingIds = new Set(compactedMega.nodes.map((n) => n.nodeId));
+        for (const edge of compactedMega.edges) {
+            expect(survivingIds.has(edge.from)).toBe(true);
+            expect(survivingIds.has(edge.to)).toBe(true);
+        }
 
         // graph 帧超预算时自动压缩 ioPreview，确保 JSON 编码体积严格受控且保持拓扑完整。
         const hugeGraph: WorkflowGraphSnapshot = {

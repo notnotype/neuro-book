@@ -239,6 +239,11 @@ export interface FlowSubagentReply {
         readonly cost: number | null;
         readonly complete: boolean;
     };
+    /** 子代理执行失败时携带错误，确保宿主在抛错前先将已发生的真实 `usage` 结算入账。 */
+    readonly error?: {
+        readonly code: string;
+        readonly message: string;
+    };
 }
 
 export interface SubagentStepContext extends StepContext {

@@ -5,7 +5,7 @@
 
 import {join} from "node:path";
 
-import type {JsonValue, RunResult, ToolContext, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
+import type {JsonValue, ModelErrorKind, RunResult, ToolContext, ToolResult, Usage} from "@notnotype/nb-harness/kernel/contracts";
 import type {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, ContributionHandle, PluginDefinition} from "@notnotype/nb-runtime/plugins";
@@ -107,6 +107,8 @@ export type SubagentResponder = (input: {
     readonly text: string;
     readonly value?: JsonValue;
     readonly cost?: number;
+    readonly usage?: Partial<Usage>;
+    readonly error?: {readonly kind: ModelErrorKind; readonly code?: string; readonly message?: string};
 }>;
 
 export interface ScriptedSubagents {
@@ -170,11 +172,11 @@ function scriptedSubagents(): {readonly control: ScriptedSubagents; readonly ser
                 signal: controller.signal,
             }).then((res): RunResult => ({
                 runId,
-                reason: "completed",
-                stopReason: "stop",
+                reason: res.error !== undefined ? "error" : "completed",
+                stopReason: res.error !== undefined ? "error" : "stop",
                 text: res.text,
                 result: res.value === undefined ? null : {via: "text", value: res.value, valid: true},
-                error: null,
+                error: res.error ?? null,
                 usage: {
                     input: 60,
                     cacheRead: 10,
@@ -182,6 +184,7 @@ function scriptedSubagents(): {readonly control: ScriptedSubagents; readonly ser
                     output: 40,
                     cost: res.cost ?? 0.02,
                     complete: true,
+                    ...res.usage,
                 },
                 entries: {first: 1, last: 2},
             }));
@@ -242,10 +245,11 @@ export async function workflowWorld(
                                     declaration: handle.declaration,
                                     implementation: impl,
                                     call: async (args, session) => {
+                                        const hasProject = session !== undefined && "project" in session;
                                         const instance = await impl.create(
                                             {
                                                 sessionId: session?.sessionId ?? "sess-test",
-                                                project: session?.project ?? "P",
+                                                project: hasProject ? session.project : "P",
                                             } as unknown as Parameters<AgentToolImplementation["create"]>[0],
                                             {} as unknown as Parameters<AgentToolImplementation["create"]>[1],
                                         );

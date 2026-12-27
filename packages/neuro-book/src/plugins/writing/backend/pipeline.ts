@@ -14,6 +14,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {join} from "node:path";
 
 import type {ModelPort} from "@notnotype/nb-harness/kernel/contracts";
+import {Value} from "typebox/value";
 
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {PipelineInvariant} from "nbook/plugins/plot/shared/contracts";
@@ -33,6 +34,7 @@ import type {
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {
+    ContractOverridesSchema,
     WRITING_REVIEW_DEFAULT_ROUNDS,
     WRITING_REVIEW_HARD_CAP,
 } from "../shared/contracts";
@@ -1322,22 +1324,49 @@ export class WritingPipelineCore implements WritingPipelineService {
             if (normalizedPath === null) {
                 return {ok: false, code: "invalid-input", detail: `invalid chapterPath: ${chapterPathRaw}`};
             }
-            const targetWords =
-                typeof raw.targetWords === "number" && Number.isSafeInteger(raw.targetWords)
-                    ? raw.targetWords
-                    : 3000;
-            const rawMaxRounds =
-                typeof raw.maxRounds === "number" && Number.isSafeInteger(raw.maxRounds)
-                    ? raw.maxRounds
-                    : WRITING_REVIEW_DEFAULT_ROUNDS;
-            const maxRounds =
-                preset === "fast_single"
-                    ? 0
-                    : Math.min(WRITING_REVIEW_HARD_CAP, Math.max(1, rawMaxRounds));
-            const contractOverrides =
-                raw.contractOverrides !== undefined && raw.contractOverrides !== null && typeof raw.contractOverrides === "object"
-                    ? (raw.contractOverrides as ContractOverrides)
-                    : undefined;
+            let targetWords = 3000;
+            if (raw.targetWords !== undefined) {
+                if (
+                    typeof raw.targetWords !== "number"
+                    || !Number.isSafeInteger(raw.targetWords)
+                    || raw.targetWords < 100
+                    || raw.targetWords > 50_000
+                ) {
+                    return {ok: false, code: "invalid-input", detail: "targetWords must be an integer in [100, 50000]"};
+                }
+                targetWords = raw.targetWords;
+            }
+            let maxRounds: number;
+            if (preset === "fast_single") {
+                maxRounds = 0;
+            } else if (raw.maxRounds === undefined) {
+                maxRounds = WRITING_REVIEW_DEFAULT_ROUNDS;
+            } else if (
+                typeof raw.maxRounds !== "number"
+                || !Number.isSafeInteger(raw.maxRounds)
+                || raw.maxRounds < 1
+                || raw.maxRounds > WRITING_REVIEW_HARD_CAP
+            ) {
+                return {
+                    ok: false,
+                    code: "invalid-input",
+                    detail: `maxRounds must be an integer in [1, ${String(WRITING_REVIEW_HARD_CAP)}]`,
+                };
+            } else {
+                maxRounds = raw.maxRounds;
+            }
+            let contractOverrides: ContractOverrides | undefined;
+            if (raw.contractOverrides !== undefined) {
+                if (
+                    raw.contractOverrides === null
+                    || typeof raw.contractOverrides !== "object"
+                    || Array.isArray(raw.contractOverrides)
+                    || !Value.Check(ContractOverridesSchema, raw.contractOverrides)
+                ) {
+                    return {ok: false, code: "invalid-input", detail: "contractOverrides does not match ContractOverridesSchema"};
+                }
+                contractOverrides = raw.contractOverrides;
+            }
             const explicitReviewerRole =
                 typeof raw.explicitReviewerRole === "string" && raw.explicitReviewerRole.trim() !== ""
                     ? raw.explicitReviewerRole.trim()

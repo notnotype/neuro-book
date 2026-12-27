@@ -1641,12 +1641,41 @@ describe("Spec writing.pipeline Phase 1.5：活态拓扑图（L0/L1 双尺并行
             expect(runTool.implementation.effect?.({flow: f.flow})).toBe("write");
         }
 
-        // 路径穿越输入在 prepareStart 阶段即被拦截。
+        // 路径穿越与非法 targetWords / maxRounds / contractOverrides 在 prepareStart 阶段即被严格以 invalid-input 拦截。
         const badPath = await runTool.call({
             flow: "nbook.writing.fast",
             input: {chapterId: "ch1", chapterPath: "../outside.md", outline: "测试"},
         });
         expect(badPath).toMatchObject({status: "error", code: "invalid-input"});
+
+        const badTargetWords = await runTool.call({
+            flow: "nbook.writing.fast",
+            input: {chapterId: "ch1", chapterPath: "chapters/ch1.md", outline: "测试", targetWords: -100},
+        });
+        expect(badTargetWords).toMatchObject({status: "error", code: "invalid-input"});
+
+        const badTargetWordsHigh = await runTool.call({
+            flow: "nbook.writing.fast",
+            input: {chapterId: "ch1", chapterPath: "chapters/ch1.md", outline: "测试", targetWords: 999_999},
+        });
+        expect(badTargetWordsHigh).toMatchObject({status: "error", code: "invalid-input"});
+
+        const badOverrides = await runTool.call({
+            flow: "nbook.writing.fast",
+            input: {
+                chapterId: "ch1",
+                chapterPath: "chapters/ch1.md",
+                outline: "测试",
+                contractOverrides: {style: 123},
+            },
+        });
+        expect(badOverrides).toMatchObject({status: "error", code: "invalid-input"});
+
+        const badMaxRounds = await runTool.call({
+            flow: "nbook.writing.quality",
+            input: {chapterId: "ch1", chapterPath: "chapters/ch1.md", outline: "测试", maxRounds: 5},
+        });
+        expect(badMaxRounds).toMatchObject({status: "error", code: "invalid-input"});
 
         // 合法输入经 workflow_run 启动 L0 写作管线，并可通过 workflow_status 查看活态图与候选快照引用（未自动落盘）。
         world.model.queue(streamed(["夜色深沉，灯火在城墙垛口明灭不定，守卒按紧刀柄听着风雪掠过荒原。"]));

@@ -3,6 +3,7 @@
  * 全部在真实服务端实例、真实 SQLite、真实 JSON 远程通道、注入时钟与真实子进程强杀上验证可观察行为。
  */
 
+import {Database} from "bun:sqlite";
 import {afterEach, describe, expect, it} from "bun:test";
 import {existsSync} from "node:fs";
 import {join} from "node:path";
@@ -12,7 +13,9 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {Type} from "typebox";
 
+import {RunGraphRecorder} from "./backend/graph";
 import {ABORT_GRACE_MS} from "./backend/steps";
+import {RunStore} from "./backend/store";
 import {DELTA_COALESCE_WINDOW_MS} from "./backend/stream-hub";
 import {FlowError, WORKFLOW_TOOL_IDS} from "./shared/contracts";
 import type {FlowDefinition, StreamEnvelope} from "./shared/contracts";
@@ -1460,5 +1463,730 @@ describe("Spec workflow.host Phase 1.5：活态图谱 IR、flow.map/loop、受�
         await flows.settled(allowedRunId, new AbortController().signal);
         const stopOk = await stopTool.call({run: allowedRunId}, {sessionId: "sess-star", project: "book"});
         expect(stopOk.status).toBeUndefined();
+    });
+
+    it("MF-01 与 SF-04 回归：严格拒绝带首尾空白或全空白的 project/flow/run 且不回落 session.project；workflow_list 不强求绑定作品", async () => {
+        const {world} = await createWorld();
+        const {flows} = await world.owner("strict");
+        flows.register({
+            id: "test.strict.allowed",
+            version: 1,
+            title: {"zh-CN": "严格字面校验流", "en-US": "Strict Literal Flow"},
+            catalog: {summary: "测试空白绕过拦截", agentAccess: "allowed"},
+            phases: {},
+            asks: {},
+            steps: {ok: {kind: "read", run: async () => ({ok: true})}},
+            run: async (flow) => flow.step("ok", null),
+        });
+
+        const listTool = world.agentTools.get(WORKFLOW_TOOL_IDS.list)!;
+        const runTool = world.agentTools.get(WORKFLOW_TOOL_IDS.run)!;
+        const statusTool = world.agentTools.get(WORKFLOW_TOOL_IDS.status)!;
+        const stopTool = world.agentTools.get(WORKFLOW_TOOL_IDS.stop)!;
+
+        // SF-04：workflow_list 不带 book: true，未绑定作品的会话可直接调用。
+        expect(listTool.declaration.book).toBeUndefined();
+        const unboundListed = await listTool.call({}, {sessionId: "sess-unbound", project: undefined});
+        expect(unboundListed.status).toBeUndefined();
+        expect((unboundListed.details as {flows: Array<{flow: string}>}).flows.map((f) => f.flow)).toEqual(["test.strict.allowed"]);
+
+        // MF-01：带首尾空白的 flow 不得命中 allowed 免审，且 execute 直接以 invalid-arguments 拒收。
+        expect(runTool.implementation.effect?.({flow: " test.strict.allowed "})).toBe("write");
+        expect(
+            await runTool.call({flow: " test.strict.allowed ", input: {}}, {sessionId: "s1", project: "book"}),
+        ).toMatchObject({status: "error", code: "invalid-arguments"});
+
+        // MF-01：显式传入带空白或全空白的 project 时绝不回落到 session.project（即使会话已绑定作品）。
+        expect(
+            await runTool.call({project: " book ", flow: "test.strict.allowed", input: {}}, {sessionId: "s1", project: "book"}),
+        ).toMatchObject({status: "error", code: "invalid-arguments"});
+        expect(
+            await runTool.call({project: "   ", flow: "test.strict.allowed", input: {}}, {sessionId: "s1", project: "book"}),
+        ).toMatchObject({status: "error", code: "invalid-arguments"});
+        expect(
+            await statusTool.call({project: "   ", run: "run-1"}, {sessionId: "s1", project: "book"}),
+        ).toMatchObject({status: "error", code: "invalid-arguments"});
+        expect(
+            await stopTool.call({project: " book ", run: "run-1"}, {sessionId: "s1", project: "book"}),
+        ).toMatchObject({status: "error", code: "invalid-arguments"});
+        expect(
+            await statusTool.call({run: " run-1 "}, {sessionId: "s1", project: "book"}),
+        ).toMatchObject({status: "error", code: "invalid-arguments"});
+    });
+
+    it("MF-02 回归：flow_run_graphs 已落盘但 workflow_runs 账本缺失/后缀失效时强制重放，零幽灵重复节点且不误标 cacheHit", async () => {
+        const root = await createTestTmpRoot("nbook-workflow", "mf02-replay");
+        const {world: w1} = await createWorld(root);
+        const {flows: f1} = await w1.owner("ghost");
+
+        let stepARuns = 0;
+        const makeFlow = (): FlowDefinition => ({
+            id: "test.ghost.replay",
+            version: 1,
+            title: {"zh-CN": "账本图谱一致测试", "en-US": "Graph Ledger Consistency"},
+            phases: {},
+            asks: {
+                pause: {answer: Type.Object({go: Type.Boolean()}), title: {"zh-CN": "暂停点", "en-US": "Pause"}},
+            },
+            steps: {
+                stepA: {
+                    kind: "read",
+                    label: "前置准备",
+                    run: async () => {
+                        stepARuns += 1;
+                        return {ran: stepARuns};
+                    },
+                },
+                stepB: {
+                    kind: "read",
+                    label: "后续汇总",
+                    run: async (input) => input,
+                },
+            },
+            run: async (flow) => {
+                const a = await flow.step("stepA", {v: 1});
+                await flow.ask("pause", {a});
+                return await flow.step("stepB", {a});
+            },
+        });
+        f1.register(makeFlow());
+
+        const started = await f1.start({flow: "test.ghost.replay", project: "book", requestId: "req-mf02", input: {}});
+        if (!started.ok) throw new Error(started.detail);
+        const waiting = await f1.settled(started.value.run, new AbortController().signal);
+        expect(waiting.ok && waiting.value.state).toBe("waiting");
+        if (!waiting.ok || waiting.value.ask === null) throw new Error("expected waiting");
+        await w1.close();
+        cleanups.pop();
+
+        // 模拟崩溃窗口 / 后缀失效：保留 flow_run_graphs 里已完成节点 root/0:stepA，但把 workflow_runs 账本里的 stepA 抹除并将运行置于 interrupted！
+        const db = new Database(join(root, "state", "workflow", "runs.sqlite"));
+        const rawState = db.query<{readonly state_json: string}, [string]>("SELECT state_json FROM workflow_runs WHERE run_id = ?1").get(started.value.run);
+        expect(rawState).not.toBeNull();
+        const parsed = JSON.parse(rawState!.state_json) as {
+            status: string;
+            journal: unknown[];
+            pendingAsks: unknown[];
+            checkpoint: unknown;
+        };
+        parsed.status = "failed";
+        parsed.journal = [];
+        parsed.pendingAsks = [];
+        parsed.checkpoint = null;
+        db.query("UPDATE workflow_runs SET state_json = ?2 WHERE run_id = ?1").run(
+            started.value.run,
+            JSON.stringify(parsed),
+        );
+        db.close();
+
+        // 重启后 resume：stepA 必须真实重跑且原地更新 root/0:stepA，绝不产生 SHA-256 幽灵重复节点，也不错标 cacheHit: true！
+        const {world: w2} = await createWorld(root);
+        const {flows: f2} = await w2.owner("ghost");
+        const win2 = await w2.window("w2");
+        f2.register(makeFlow());
+
+        const resumed = await f2.resume(started.value.run);
+        expect(resumed.ok).toBe(true);
+        const waitingAgain = await f2.settled(started.value.run, new AbortController().signal);
+        expect(waitingAgain.ok && waitingAgain.value.state).toBe("waiting");
+        expect(stepARuns).toBe(2);
+
+        const graphAfter = await win2.runs.graph({project: "book", run: started.value.run});
+        expect(graphAfter.ok).toBe(true);
+        if (!graphAfter.ok) throw new Error(JSON.stringify(graphAfter));
+        const stepANodes = graphAfter.value.nodes.filter((n) => n.stepName === "stepA");
+        expect(stepANodes).toHaveLength(1);
+        expect(stepANodes[0]!.nodeId).toBe("root/0:stepA");
+        expect(stepANodes[0]!.cacheHit).not.toBe(true);
+    });
+
+    it("MF-03 回归：flow.map failFast:false 绝不吞取消与 SuspendSignal、取消标 cancelled、concurrency 严格校验、<=4 支持 failFast:false", async () => {
+        const {world} = await createWorld();
+        const {flows} = await world.owner("mapguard");
+        const win = await world.window("w1");
+
+        let startedItems: number[] = [];
+        const gate0 = Promise.withResolvers<void>();
+        const release0 = Promise.withResolvers<void>();
+
+        flows.register({
+            id: "test.mapguard.cancel",
+            version: 1,
+            title: {"zh-CN": "批处理取消与挂起测试", "en-US": "Map Cancel & Suspend"},
+            phases: {},
+            asks: {
+                itemAsk: {answer: Type.Object({ok: Type.Boolean()}), title: {"zh-CN": "子项人工确认", "en-US": "Item Ask"}},
+            },
+            steps: {
+                work: {
+                    kind: "read",
+                    run: async (input, ctx) => {
+                        const {idx, hang, fail} = input as {idx: number; hang?: boolean; fail?: boolean};
+                        startedItems.push(idx);
+                        if (hang) {
+                            gate0.resolve();
+                            await new Promise<void>((resolve, reject) => {
+                                ctx.signal.addEventListener("abort", () => reject(ctx.signal.reason), {once: true});
+                                void release0.promise.then(resolve);
+                            });
+                        }
+                        if (fail) throw new FlowError("step-failed", `fail-${String(idx)}`);
+                        return {idx};
+                    },
+                },
+            },
+            run: async (flow, input) => {
+                const mode = (input as {mode: string}).mode;
+                if (mode === "cancel-batch") {
+                    const items = Array.from({length: 10}, (_, idx) => ({idx, hang: idx === 0}));
+                    return await flow.map(items, (it) => flow.step("work", it), {
+                        id: "cancel-map",
+                        concurrency: 1,
+                        failFast: false,
+                    });
+                }
+                if (mode === "suspend-batch") {
+                    const items = Array.from({length: 6}, (_, idx) => ({idx}));
+                    return await flow.map(
+                        items,
+                        async (it) => {
+                            if (it.idx === 0) return await flow.ask("itemAsk", {idx: 0});
+                            return await flow.step("work", it);
+                        },
+                        {id: "ask-map", concurrency: 2, failFast: false},
+                    );
+                }
+                if (mode === "bad-concurrency") {
+                    return await flow.map([1, 2, 3], (n) => Promise.resolve(n), {concurrency: Number.NaN});
+                }
+                if (mode === "high-concurrency") {
+                    const items = Array.from({length: 20}, (_, idx) => ({idx}));
+                    return await flow.map(items, (it) => Promise.resolve(it.idx), {concurrency: 20});
+                }
+                // <= 4 项且 failFast: false：第 0 项失败后第 1、2 项仍跑完，最后按最小索引抛出第 0 项错误。
+                const smallItems = [{idx: 0, fail: true}, {idx: 1, fail: false}, {idx: 2, fail: false}];
+                return await flow.map(smallItems, (it) => flow.step("work", it), {concurrency: 1, failFast: false});
+            },
+        });
+
+        // 1. failFast: false + stop()：立即中止不再派发后续项，且 batch 节点与子项标 cancelled 而非 failed！
+        startedItems = [];
+        const cancelRun = await flows.start({
+            flow: "test.mapguard.cancel",
+            project: "book",
+            requestId: "req-mf03-cancel",
+            concurrencyKey: "mf03-cancel",
+            input: {mode: "cancel-batch"},
+        });
+        if (!cancelRun.ok) throw new Error(cancelRun.detail);
+        await gate0.promise;
+        const paused = await flows.stop(cancelRun.value.run);
+        expect(paused.ok && paused.value.state).toBe("paused");
+        expect(startedItems).toEqual([0]);
+        const cancelGraph = await win.runs.graph({project: "book", run: cancelRun.value.run});
+        expect(cancelGraph.ok).toBe(true);
+        if (!cancelGraph.ok) throw new Error(JSON.stringify(cancelGraph));
+        const batchNode = cancelGraph.value.nodes.find((n) => n.kind === "batch");
+        expect(batchNode?.status).toBe("cancelled");
+        const batchDetail = await win.runs.nodeDetail({project: "book", run: cancelRun.value.run, nodeId: batchNode!.nodeId});
+        expect(batchDetail.ok && batchDetail.value.batchItems?.[0]?.status).toBe("cancelled");
+
+        // 2. failFast: false + flow.ask：SuspendSignal 不被吞成失败，运行正确进入 waiting！
+        const suspendRun = await flows.start({
+            flow: "test.mapguard.cancel",
+            project: "book",
+            requestId: "req-mf03-suspend",
+            concurrencyKey: "mf03-suspend",
+            input: {mode: "suspend-batch"},
+        });
+        if (!suspendRun.ok) throw new Error(suspendRun.detail);
+        const suspended = await flows.settled(suspendRun.value.run, new AbortController().signal);
+        expect(suspended.ok && suspended.value.state).toBe("waiting");
+
+        // 3. 非法 concurrency (NaN) 明确以 invalid-input 拒绝（不再静默返回全 undefined）。
+        const badConcRun = await flows.start({
+            flow: "test.mapguard.cancel",
+            project: "book",
+            requestId: "req-mf03-nan",
+            concurrencyKey: "mf03-nan",
+            durability: "ephemeral-stream",
+            input: {mode: "bad-concurrency"},
+        });
+        if (!badConcRun.ok) throw new Error(badConcRun.detail);
+        const badConcDone = await flows.settled(badConcRun.value.run, new AbortController().signal);
+        expect(badConcDone.ok && badConcDone.value).toMatchObject({state: "failed", error: "invalid-input"});
+
+        // 4. durable 下 concurrency: 20 安全夹取至 16 并顺利跑完。
+        const highConcRun = await flows.start({
+            flow: "test.mapguard.cancel",
+            project: "book",
+            requestId: "req-mf03-high",
+            concurrencyKey: "mf03-high",
+            input: {mode: "high-concurrency"},
+        });
+        if (!highConcRun.ok) throw new Error(highConcRun.detail);
+        const highConcDone = await flows.settled(highConcRun.value.run, new AbortController().signal);
+        expect(highConcDone.ok && highConcDone.value.state).toBe("completed");
+
+        // 5. items.length <= 4 同样尊重 failFast: false（全部 3 项都执行完后再抛第 0 项错误）。
+        startedItems = [];
+        const smallFailFast = await flows.start({
+            flow: "test.mapguard.cancel",
+            project: "book",
+            requestId: "req-mf03-small-ff",
+            concurrencyKey: "mf03-small-ff",
+            durability: "ephemeral-stream",
+            input: {mode: "small-failfast-false"},
+        });
+        if (!smallFailFast.ok) throw new Error(smallFailFast.detail);
+        const smallDone = await flows.settled(smallFailFast.value.run, new AbortController().signal);
+        expect(smallDone.ok && smallDone.value.state).toBe("failed");
+        expect(startedItems).toEqual([0, 1, 2]);
+    });
+
+    it("MF-04 回归：150 项 flow.map 节流防冲爆环形缓冲，且 ring_overflow 补发对 graph/run 仅发最新一条", async () => {
+        const {world} = await createWorld();
+        const {flows} = await world.owner("storm");
+
+        flows.register({
+            id: "test.storm.bigmap",
+            version: 1,
+            title: {"zh-CN": "百项批处理流控制", "en-US": "Big Map Stream Control"},
+            defaultDurability: "ephemeral-stream",
+            phases: {},
+            asks: {},
+            steps: {
+                emitSnap: {
+                    kind: "read",
+                    run: async (_in, ctx) => {
+                        await ctx.putSnapshot({
+                            snapshotId: `${ctx.run}:v0`,
+                            parentSnapshotId: null,
+                            round: 0,
+                            label: "v0",
+                            content: "初期快照",
+                            contentHash: "hash-early",
+                            gatePassed: true,
+                            status: "ready",
+                        });
+                        return {ok: true};
+                    },
+                },
+                burstFindings: {
+                    kind: "read",
+                    run: async (_in, ctx) => {
+                        for (let i = 0; i < 150; i += 1) {
+                            ctx.emitFinding({
+                                round: 0,
+                                findingId: `f-${String(i)}`,
+                                severity: "minor",
+                                category: "check",
+                                verified: true,
+                                summary: `finding ${String(i)}`,
+                            });
+                        }
+                        return {ok: true};
+                    },
+                },
+            },
+            run: async (flow) => {
+                await flow.step("emitSnap", null);
+                const items = Array.from({length: 150}, (_, idx) => idx);
+                await flow.map(items, async (idx) => {
+                    world.clock.advance(5);
+                    return {idx};
+                }, {id: "map150", concurrency: 4});
+                await flow.step("burstFindings", null);
+                return {ok: true};
+            },
+        });
+
+        const started = await flows.start({flow: "test.storm.bigmap", project: "book", requestId: "req-mf04-150", input: {}});
+        if (!started.ok) throw new Error(started.detail);
+        const liveFrames: StreamEnvelope[] = [];
+        const stopLive = flows.onStream(started.value.run, (env) => liveFrames.push(env), 0);
+        const done = await flows.settled(started.value.run, new AbortController().signal);
+        stopLive();
+        expect(done.ok && done.value.state).toBe("completed");
+
+        // 150 项批处理（每次推进 5ms，总 750ms）经 250ms 节流后，不会发出 300 条整图帧！
+        const liveGraphFrames = liveFrames.filter((f) => f.frame.kind === "graph");
+        expect(liveGraphFrames.length).toBeLessThan(30);
+
+        // 慢订阅者以 afterSeq=0 补追（已触发 ring_overflow）：收到 reset 后，graph 与 run 各自至多补发 1 条最新帧！
+        const caughtUp: StreamEnvelope[] = [];
+        const stopLate = flows.onStream(started.value.run, (env) => caughtUp.push(env), 0);
+        stopLate();
+        expect(caughtUp[0]?.frame).toMatchObject({kind: "reset", reason: "ring_overflow"});
+        expect(caughtUp.filter((f) => f.frame.kind === "graph")).toHaveLength(1);
+        expect(caughtUp.filter((f) => f.frame.kind === "run")).toHaveLength(1);
+    });
+
+    it("MF-05 与 SF-05 回归：未决写围栏拦下 subagent/tool；失败子代理真实 token 与费用照常入账；batch 汇总子项用量且拒绝不支持的 maxTurns", async () => {
+        const {world} = await createWorld(undefined, {withSubagents: true});
+        const {flows} = await world.owner("subfence");
+        const win = await world.window("w1");
+
+        // 1. 子代理执行报错但已消耗高额 token/费用（cost: 0.45）：spend 与 nodeDetail.usage 必须如实入账，后续调用被 limits.cost 拦下！
+        flows.register({
+            id: "test.subfence.cost",
+            version: 1,
+            title: {"zh-CN": "子代理失败记账与能力校验", "en-US": "Subagent Error Usage & Validation"},
+            capabilities: {subagent: true},
+            phases: {},
+            asks: {},
+            steps: {
+                m: {
+                    kind: "model",
+                    run: async (_in, ctx) => (await ctx.generate({role: "main", system: "s", user: "u", maxTokens: 64})).text,
+                },
+            },
+            run: async (flow, input) => {
+                const mode = (input as {mode: string}).mode;
+                if (mode === "fail-usage") {
+                    await flow.subagent({profile: "analyst", prompt: "expensive failing run"});
+                    return {ok: true};
+                }
+                if (mode === "bad-max-turns") {
+                    await flow.subagent({profile: "analyst", prompt: "test", maxTurns: 3});
+                    return {ok: true};
+                }
+                if (mode === "bad-output-schema") {
+                    await flow.subagent({
+                        profile: "analyst",
+                        prompt: "schema check",
+                        outputSchema: Type.Object({count: Type.Integer()}),
+                    });
+                    return {ok: true};
+                }
+                // batch 汇总子项模型用量（SF-05）
+                return await flow.map([1, 2, 3, 4, 5], () => flow.step("m", null), {id: "batch-usage", concurrency: 2});
+            },
+        });
+
+        world.subagents!.queue(async () => ({
+            text: "partial before fail",
+            usage: {input: 50_000, cacheRead: 1_000, cacheWrite: 0, output: 8_000, cost: 0.45, complete: true},
+            error: {kind: "provider", code: "tool_error", message: "subagent failed on turn 3"},
+        }));
+        const failUsageRun = await flows.start({
+            flow: "test.subfence.cost",
+            project: "book",
+            requestId: "req-mf05-usage",
+            concurrencyKey: "mf05-usage",
+            limits: {calls: 5, cost: 0.4},
+            input: {mode: "fail-usage"},
+        });
+        if (!failUsageRun.ok) throw new Error(failUsageRun.detail);
+        const failUsageDone = await flows.settled(failUsageRun.value.run, new AbortController().signal);
+        expect(failUsageDone.ok && failUsageDone.value).toMatchObject({state: "failed", error: "step-failed"});
+        expect(failUsageDone.ok && failUsageDone.value.spend.input).toBe(51_000);
+        expect(failUsageDone.ok && failUsageDone.value.spend.output).toBe(8_000);
+        expect(failUsageDone.ok && failUsageDone.value.spend.cost).toBeCloseTo(0.45, 5);
+
+        // 图谱节点详情同样记入了真实 token/费用。
+        const failGraph = await win.runs.graph({project: "book", run: failUsageRun.value.run});
+        expect(failGraph.ok).toBe(true);
+        if (!failGraph.ok) throw new Error(JSON.stringify(failGraph));
+        const subNode = failGraph.value.nodes.find((n) => n.kind === "subagent")!;
+        const subDetail = await win.runs.nodeDetail({project: "book", run: failUsageRun.value.run, nodeId: subNode.nodeId});
+        expect(subDetail.ok && subDetail.value.usage?.inputTokens).toBe(51_000);
+        expect(subDetail.ok && subDetail.value.usage?.costUsd).toBeCloseTo(0.45, 5);
+
+        // 此时累计花费 0.45 >= 上限 0.40，resume 必须被 limit-reached 拦截，绝不再发第二次子代理调用！
+        const callsBeforeResume = world.subagents!.calls.length;
+        await flows.resume(failUsageRun.value.run);
+        const blockedByCost = await flows.settled(failUsageRun.value.run, new AbortController().signal);
+        expect(blockedByCost.ok && blockedByCost.value).toMatchObject({state: "failed", error: "limit-reached"});
+        expect(world.subagents!.calls.length).toBe(callsBeforeResume);
+
+        // 2. SF-05：不支持的 maxTurns 显式报错（不静默忽略）；outputSchema 不匹配在记账后报 invalid-input；batch 节点累加子项用量。
+        const maxTurnsRun = await flows.start({
+            flow: "test.subfence.cost",
+            project: "book",
+            requestId: "req-sf05-maxturns",
+            concurrencyKey: "sf05-maxturns",
+            input: {mode: "bad-max-turns"},
+        });
+        if (!maxTurnsRun.ok) throw new Error(maxTurnsRun.detail);
+        const maxTurnsDone = await flows.settled(maxTurnsRun.value.run, new AbortController().signal);
+        expect(maxTurnsDone.ok && maxTurnsDone.value).toMatchObject({state: "failed", error: "invalid-input"});
+
+        world.subagents!.queue(async () => ({text: "wrong", value: {count: "not-a-number"}}));
+        const badSchemaRun = await flows.start({
+            flow: "test.subfence.cost",
+            project: "book",
+            requestId: "req-sf05-schema",
+            concurrencyKey: "sf05-schema",
+            input: {mode: "bad-output-schema"},
+        });
+        if (!badSchemaRun.ok) throw new Error(badSchemaRun.detail);
+        const badSchemaDone = await flows.settled(badSchemaRun.value.run, new AbortController().signal);
+        expect(badSchemaDone.ok && badSchemaDone.value).toMatchObject({state: "failed", error: "invalid-input"});
+
+        const batchUsageRun = await flows.start({
+            flow: "test.subfence.cost",
+            project: "book",
+            requestId: "req-sf05-batch-usage",
+            concurrencyKey: "sf05-batch-usage",
+            input: {mode: "batch-usage"},
+        });
+        if (!batchUsageRun.ok) throw new Error(batchUsageRun.detail);
+        await flows.settled(batchUsageRun.value.run, new AbortController().signal);
+        const batchUsageGraph = await win.runs.graph({project: "book", run: batchUsageRun.value.run});
+        expect(batchUsageGraph.ok).toBe(true);
+        if (!batchUsageGraph.ok) throw new Error(JSON.stringify(batchUsageGraph));
+        const batchUsageNode = batchUsageGraph.value.nodes.find((n) => n.kind === "batch")!;
+        const batchUsageDetail = await win.runs.nodeDetail({project: "book", run: batchUsageRun.value.run, nodeId: batchUsageNode.nodeId});
+        expect(batchUsageDetail.ok && batchUsageDetail.value.usage?.outputTokens).toBe(250);
+
+        // 3. MF-05 未决写围栏：前序 write 遗留 unsettled_write_key 后，后续 subagent 步骤必须被 busy 拦下！
+        const writeEntered = Promise.withResolvers<void>();
+        const releaseWrite = Promise.withResolvers<void>();
+        let skipWriteOnResume = false;
+        flows.register({
+            id: "test.subfence.writeguard",
+            version: 1,
+            title: {"zh-CN": "未决写拦子代理", "en-US": "Write Fence Blocks Subagent"},
+            capabilities: {subagent: true},
+            phases: {},
+            asks: {},
+            steps: {
+                w: {
+                    kind: "write",
+                    run: async () => {
+                        writeEntered.resolve();
+                        await releaseWrite.promise;
+                        return {written: true};
+                    },
+                },
+            },
+            run: async (flow) => {
+                if (!skipWriteOnResume) {
+                    await flow.step("w", null);
+                }
+                await flow.subagent({profile: "analyst", prompt: "must be blocked by unsettled write"});
+                return {ok: true};
+            },
+        });
+        const wgRun = await flows.start({
+            flow: "test.subfence.writeguard",
+            project: "book",
+            requestId: "req-mf05-wg",
+            concurrencyKey: "mf05-wg",
+            durability: "ephemeral-stream",
+            input: {},
+        });
+        if (!wgRun.ok) throw new Error(wgRun.detail);
+        await writeEntered.promise;
+        let stopDone = false;
+        const stopping = flows.stop(wgRun.value.run).then((res) => {
+            stopDone = true;
+            return res;
+        });
+        await waitUntil("未决写宽限期结束进入 paused", () => {
+            world.clock.advance(2000);
+            return stopDone;
+        });
+        expect((await stopping).ok).toBe(true);
+        // 放行底层写收口（因已被中止，unsettled_write_key 仍持久化留在库中等待对账），此时跳过 write 直接跑 subagent 必须报 busy！
+        releaseWrite.resolve();
+        await waitUntil("内存写 Promise 收口", async () => {
+            const g = await win.runs.get({project: "book", run: wgRun.value.run});
+            return g.ok && g.value.summary.unsettledWrite;
+        });
+        skipWriteOnResume = true;
+        await flows.resume(wgRun.value.run);
+        const blockedSub = await flows.settled(wgRun.value.run, new AbortController().signal);
+        expect(blockedSub.ok && blockedSub.value).toMatchObject({state: "failed", error: "busy"});
+    });
+
+    it("SF-01、SF-02 与 SF-06 回归：重启收敛残留 running 节点并连接 terminal 入边、flow.loop 感知取消、v1->v2 升级与代理对安全截断", async () => {
+        // 1. SF-06：RunGraphRecorder.appendNodeStream 对非 BMP 代理对安全截断，零孤立代理项。
+        const rec = new RunGraphRecorder("r-surrogate", "demo.flow", "running", 100);
+        rec.startNode({nodeId: "n1", label: "流节点", kind: "model", round: 0, startedAt: 100});
+        rec.appendNodeStream("n1", `A${"𠀀".repeat(1200)}`, 101);
+        const streamPreview = rec.nodeDetail("n1")?.streamPreview ?? "";
+        expect(streamPreview.length).toBeLessThanOrEqual(2000);
+        expect(JSON.stringify(streamPreview)).not.toMatch(/\\ud[89ab][0-9a-f]{2}/iu);
+
+        // 2. SF-06：构造真实 user_version = 1 的旧版 runs.sqlite，验证 RunStore.open 平滑升级至 user_version = 2 且保留既有数据。
+        const v1Root = await createTestTmpRoot("nbook-workflow", "sf06-v1-upgrade");
+        const v1Path = join(v1Root, "runs.sqlite");
+        const legacyDb = new Database(v1Path, {create: true});
+        legacyDb.run(`CREATE TABLE flow_runs (
+            run_id TEXT PRIMARY KEY, flow TEXT NOT NULL, flow_version INTEGER NOT NULL, project TEXT NOT NULL,
+            project_title TEXT NOT NULL, concurrency_key TEXT NOT NULL, durability TEXT NOT NULL, request_id TEXT NOT NULL,
+            input_digest TEXT NOT NULL, origin TEXT, outcome TEXT, revision INTEGER NOT NULL DEFAULT 1,
+            max_calls INTEGER NOT NULL, max_cost REAL, calls INTEGER NOT NULL DEFAULT 0, open_calls INTEGER NOT NULL DEFAULT 0,
+            input_tokens INTEGER NOT NULL DEFAULT 0, cached_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+            cost REAL NOT NULL DEFAULT 0, incomplete INTEGER NOT NULL DEFAULT 0, unsettled_write_key TEXT,
+            selected_snapshot_id TEXT, selected_content_hash TEXT, selected_command_id TEXT,
+            early_stopped INTEGER NOT NULL DEFAULT 0, selected_at INTEGER, ephemeral_status TEXT, ephemeral_phase TEXT,
+            ephemeral_error TEXT, ephemeral_detail TEXT, ephemeral_input_json TEXT,
+            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, ended_at INTEGER, UNIQUE (project, flow, request_id)
+        )`);
+        legacyDb.run("CREATE TABLE flow_snapshot_blobs (content_hash TEXT PRIMARY KEY, content TEXT NOT NULL)");
+        legacyDb.run(`CREATE TABLE flow_snapshots (
+            run_id TEXT NOT NULL, seq INTEGER NOT NULL, snapshot_id TEXT NOT NULL, parent_snapshot_id TEXT,
+            round INTEGER NOT NULL, label TEXT NOT NULL, content_hash TEXT NOT NULL, byte_size INTEGER NOT NULL,
+            gate_passed INTEGER NOT NULL, status TEXT NOT NULL, metadata_json TEXT, created_at INTEGER NOT NULL,
+            PRIMARY KEY (run_id, snapshot_id)
+        )`);
+        legacyDb.run(`CREATE TABLE flow_request_receipts (
+            project TEXT NOT NULL, flow TEXT NOT NULL, request_id TEXT NOT NULL, run_id TEXT NOT NULL,
+            input_digest TEXT NOT NULL, summary_json TEXT NOT NULL, updated_at INTEGER NOT NULL,
+            PRIMARY KEY (project, flow, request_id)
+        )`);
+        legacyDb.run("INSERT INTO flow_snapshot_blobs VALUES ('h1', 'legacy-body')");
+        legacyDb.run("INSERT INTO flow_snapshots VALUES ('r-old', 1, 'r-old:v0', NULL, 0, 'v0', 'h1', 11, 1, 'ready', NULL, 1000)");
+        legacyDb.run("PRAGMA user_version = 1");
+        legacyDb.close();
+
+        const upgraded = await RunStore.open(v1Path, {now: () => 2000, schedule: () => () => undefined});
+        const snap = upgraded.loadSnapshot("r-old", "r-old:v0");
+        expect(snap?.content).toBe("legacy-body");
+        upgraded.saveGraph("r-old", rec.serialize(), 2000);
+        expect(upgraded.loadGraph("r-old")?.snapshot.runId).toBe("r-surrogate");
+        upgraded.close();
+        const checkDb = new Database(v1Path);
+        expect(checkDb.query<{readonly user_version: number}, []>("PRAGMA user_version").get()?.user_version).toBe(2);
+        checkDb.close();
+
+        // 3. SF-01 + SF-02：重启收敛残留 running 节点 + 重启后 select() terminal 节点带入边 + flow.loop 感知运行取消信号。
+        const root = await createTestTmpRoot("nbook-workflow", "sf01-sf02");
+        const {world: w1} = await createWorld(root);
+        const {flows: f1} = await w1.owner("sf");
+
+        let loopRoundsEntered = 0;
+        const round1Entered = Promise.withResolvers<void>();
+        const releaseRound1 = Promise.withResolvers<void>();
+
+        const makeSfFlow = (): FlowDefinition => ({
+            id: "test.sf.recover",
+            version: 1,
+            title: {"zh-CN": "恢复与循环取消测试", "en-US": "Recover & Loop Cancel"},
+            defaultDurability: "ephemeral-stream",
+            phases: {},
+            asks: {},
+            steps: {
+                produce: {
+                    kind: "read",
+                    label: "产稿",
+                    run: async (_in, ctx) => {
+                        await ctx.putSnapshot({
+                            snapshotId: `${ctx.run}:v0`,
+                            parentSnapshotId: null,
+                            round: 0,
+                            label: "v0",
+                            content: "可采纳初稿",
+                            contentHash: "h-sf01",
+                            gatePassed: true,
+                            status: "ready",
+                        });
+                        round1Entered.resolve();
+                        await releaseRound1.promise;
+                        return {ok: true};
+                    },
+                },
+            },
+            run: async (flow) => {
+                await flow.step("produce", null);
+                await flow.loop(
+                    {id: "pure-loop", label: "纯计算循环", maxRounds: 5, hardCap: 5, initialSnapshot: 0},
+                    async ({round}) => {
+                        loopRoundsEntered += 1;
+                        return {snapshot: round, report: round, converged: false};
+                    },
+                );
+                return {ok: true};
+            },
+        });
+        f1.register(makeSfFlow());
+
+        const r1 = await f1.start({flow: "test.sf.recover", project: "book", requestId: "req-sf01", input: {}});
+        if (!r1.ok) throw new Error(r1.detail);
+        await round1Entered.promise;
+        // 在 produce 写入快照（已持久化 running 节点）后停止并关闭实例，模拟重启恢复！
+        releaseRound1.resolve();
+        await f1.stop(r1.value.run);
+        await w1.close();
+        cleanups.pop();
+
+        // 人为把 flow_run_graphs 里的 produce 节点状态拨回 running，模拟崩溃发生在 putSnapshot 落盘与步骤结束之间。
+        const db = new Database(join(root, "state", "workflow", "runs.sqlite"));
+        const rawG = db.query<{readonly graph_json: string}, [string]>("SELECT graph_json FROM flow_run_graphs WHERE run_id = ?1").get(r1.value.run);
+        const parsedG = JSON.parse(rawG!.graph_json) as {snapshot: {nodes: Array<{status: string}>}};
+        parsedG.snapshot.nodes[0]!.status = "running";
+        db.query("UPDATE flow_run_graphs SET graph_json = ?2 WHERE run_id = ?1").run(r1.value.run, JSON.stringify(parsedG));
+        db.close();
+
+        const {world: w2} = await createWorld(root);
+        const {flows: f2} = await w2.owner("sf");
+        const win2 = await w2.window("w2");
+        f2.register(makeSfFlow());
+
+        // SF-01：重启后 #openNow 自动收敛残留 running 节点（activeNodeIds 为空）。
+        const gAfterRestart = await win2.runs.graph({project: "book", run: r1.value.run});
+        expect(gAfterRestart.ok).toBe(true);
+        if (!gAfterRestart.ok) throw new Error(JSON.stringify(gAfterRestart));
+        expect(gAfterRestart.value.activeNodeIds).toEqual([]);
+        expect(gAfterRestart.value.nodes[0]!.status).not.toBe("running");
+
+        // SF-01：重启后对非活跃运行调 select()，terminal 节点自动从尾节点连边，不再孤立！
+        const got2 = await win2.runs.get({project: "book", run: r1.value.run});
+        expect(got2.ok).toBe(true);
+        if (!got2.ok) throw new Error(JSON.stringify(got2));
+        const selected2 = await win2.runs.select({
+            project: "book",
+            run: r1.value.run,
+            expectedRevision: got2.value.summary.revision,
+            snapshotId: `${r1.value.run}:v0`,
+            contentHash: "h-sf01",
+            commandId: "cmd-sf01-sel",
+        });
+        expect(selected2.ok).toBe(true);
+        const gAfterSelect = await win2.runs.graph({project: "book", run: r1.value.run});
+        expect(gAfterSelect.ok).toBe(true);
+        if (!gAfterSelect.ok) throw new Error(JSON.stringify(gAfterSelect));
+        const termId = `${r1.value.run}:terminal`;
+        expect(gAfterSelect.value.edges.some((e) => e.to === termId)).toBe(true);
+
+        // SF-02：纯计算 flow.loop 在每轮边界检查 runSignal：在轮 1 挂起时停下，绝不进入轮 2！
+        let pureLoopCount = 0;
+        const inRound1 = Promise.withResolvers<void>();
+        const releasePureRound1 = Promise.withResolvers<void>();
+        f2.register({
+            id: "test.sf.pureloop",
+            version: 1,
+            title: {"zh-CN": "循环信号透传", "en-US": "Loop Signal"},
+            defaultDurability: "ephemeral-stream",
+            phases: {},
+            asks: {},
+            steps: {},
+            run: async (flow) => {
+                await flow.loop(
+                    {id: "sig-loop", label: "信号循环", maxRounds: 5, hardCap: 5, initialSnapshot: 0},
+                    async ({round}) => {
+                        pureLoopCount += 1;
+                        if (round === 1) {
+                            inRound1.resolve();
+                            await releasePureRound1.promise;
+                        }
+                        return {snapshot: round, report: round, converged: false};
+                    },
+                );
+                return {ok: true};
+            },
+        });
+        const sigRun = await f2.start({flow: "test.sf.pureloop", project: "book", requestId: "req-sf02", input: {}});
+        if (!sigRun.ok) throw new Error(sigRun.detail);
+        await inRound1.promise;
+        const stopPromise = f2.stop(sigRun.value.run);
+        releasePureRound1.resolve();
+        const stoppedLoop = await stopPromise;
+        expect(stoppedLoop.ok && stoppedLoop.value.state).toBe("paused");
+        expect(pureLoopCount).toBe(1);
+        expect(loopRoundsEntered).toBeGreaterThanOrEqual(0);
     });
 });

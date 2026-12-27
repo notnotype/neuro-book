@@ -32,19 +32,16 @@ const listToolDecl = agentTool(WORKFLOW_TOOL_IDS.list, {
     providerName: "workflow_list",
     group: "工作流",
     summary: {"zh-CN": "列出可调用的工作流目录", "en-US": "Lists workflows exposed in the agent catalog."},
-    description: "列出当前已登记且对 Agent 可见的工作流目录（flow id、标题、摘要、适用时机、输入 schema 与审批要求 agentAccess）。只读，不启动任何流程。",
+    description: "列出当前已登记且对 Agent 可见的工作流目录（flow id、标题、摘要、适用时机、输入 schema 与审批要求 agentAccess）。只读，不启动任何流程，未绑定作品的会话也可调用。",
     parameters: {
         type: "object",
-        properties: {
-            project: OPTIONAL_PROJECT,
-        },
+        properties: {},
         additionalProperties: false,
     },
     version: "1",
     effect: "read",
     concurrency: "shared",
     defaultForAll: true,
-    book: true,
 });
 
 const runToolDecl = agentTool(WORKFLOW_TOOL_IDS.run, {
@@ -134,13 +131,42 @@ const failed = (code: string, text: string, details?: Readonly<Record<string, Js
     ...(details === undefined ? {} : {details}),
 });
 
+/**
+ * 严守 `shared/book-ref.ts` 字面一致铁律：绝不做 `.trim()` 隐式归一化，防止审批钩子 `subjects`/`effect`
+ * 与 `execute` 看到不同字面值从而绕过按作品或按工作流配置的拒绝规则。
+ */
+function parseStrictLiteral(
+    raw: unknown,
+    field: string,
+): {readonly ok: true; readonly value: string} | {readonly ok: false; readonly result: ToolResult} {
+    if (typeof raw !== "string" || raw === "" || raw !== raw.trim()) {
+        return {
+            ok: false,
+            result: failed(
+                "invalid-arguments",
+                `${field} 必须是非空且不含首尾空白的字符串字面值。`,
+                {field},
+            ),
+        };
+    }
+    return {ok: true, value: raw};
+}
+
 function resolveTargetProject(
     session: {readonly project?: string | undefined},
     args: Readonly<Record<string, unknown>>,
-): string | null {
-    if (typeof args["project"] === "string" && args["project"].trim() !== "") return args["project"].trim();
-    if (typeof session.project === "string" && session.project.trim() !== "") return session.project.trim();
-    return null;
+): {readonly ok: true; readonly value: string} | {readonly ok: false; readonly result: ToolResult} {
+    // 显式传入 project 时严格校验字面值，绝不回落到 session.project（MF-01 / book-ref.ts 铁律）。
+    if (args["project"] !== undefined) {
+        return parseStrictLiteral(args["project"], "project");
+    }
+    if (typeof session.project === "string" && session.project !== "" && session.project === session.project.trim()) {
+        return {ok: true, value: session.project};
+    }
+    return {
+        ok: false,
+        result: failed("invalid-arguments", "当前会话未绑定作品，请显式传入非空且无首尾空白的 project 参数。"),
+    };
 }
 
 function summarizeGraphForAgent(graph: WorkflowGraphSnapshot): JsonValue {
@@ -214,7 +240,6 @@ function canAgentAccessRun(
 
 export function workflowAgentTools(core: WorkflowHostCore): Readonly<Record<string, AgentToolImplementation>> {
     const listImpl: AgentToolImplementation = {
-        subjects: bookSubjects,
         create: () => ({
             execute: async (): Promise<ToolResult> => {
                 const items = core.catalog();
@@ -231,24 +256,24 @@ export function workflowAgentTools(core: WorkflowHostCore): Readonly<Record<stri
     const runImpl: AgentToolImplementation = {
         subjects: (args) => [
             ...bookSubjects(args),
-            ...(typeof args["flow"] === "string" ? [{kind: "workflow", value: args["flow"]}] : []),
+            ...(args["flow"] !== undefined ? [{kind: "workflow", value: typeof args["flow"] === "string" ? args["flow"] : String(args["flow"])}] : []),
         ],
         effect: (args): ToolEffect => {
-            const flowId = typeof args["flow"] === "string" ? args["flow"] : "";
-            const found = core.catalogFlow(flowId);
+            const rawFlow = args["flow"];
+            if (typeof rawFlow !== "string" || rawFlow === "" || rawFlow !== rawFlow.trim()) {
+                return "write";
+            }
+            const found = core.catalogFlow(rawFlow);
             // `agentAccess === "allowed"` 允许免写审批；`"approval"` 或未命中目录一律按 `"write"` 走审批门。
             return found?.entry.agentAccess === "allowed" ? "read" : "write";
         },
         create: (session) => ({
             execute: async (args): Promise<ToolResult> => {
-                const project = resolveTargetProject(session, args);
-                if (project === null) {
-                    return failed("invalid-arguments", "当前会话未绑定作品，请显式传入 project 参数。");
-                }
-                const flowId = typeof args["flow"] === "string" ? args["flow"].trim() : "";
-                if (flowId === "") {
-                    return failed("invalid-arguments", "flow 参数不能为空。");
-                }
+                const projectRes = resolveTargetProject(session, args);
+                if (!projectRes.ok) return projectRes.result;
+                const flowRes = parseStrictLiteral(args["flow"], "flow");
+                if (!flowRes.ok) return flowRes.result;
+                const flowId = flowRes.value;
                 const catalogEntry = core.catalogFlow(flowId);
                 if (catalogEntry === null) {
                     return failed(
@@ -257,15 +282,19 @@ export function workflowAgentTools(core: WorkflowHostCore): Readonly<Record<stri
                         {flow: flowId},
                     );
                 }
-                const requestId =
-                    typeof args["requestId"] === "string" && args["requestId"].trim() !== ""
-                        ? args["requestId"].trim()
-                        : `agent:${session.sessionId}:${randomUUID()}`;
+                let requestId: string;
+                if (args["requestId"] !== undefined) {
+                    const reqRes = parseStrictLiteral(args["requestId"], "requestId");
+                    if (!reqRes.ok) return reqRes.result;
+                    requestId = reqRes.value;
+                } else {
+                    requestId = `agent:${session.sessionId}:${randomUUID()}`;
+                }
                 const input = (args["input"] ?? null) as JsonValue;
 
                 const started = await core.startFromCatalog({
                     flow: flowId,
-                    project,
+                    project: projectRes.value,
                     requestId,
                     input,
                     origin: session.sessionId,
@@ -298,15 +327,14 @@ export function workflowAgentTools(core: WorkflowHostCore): Readonly<Record<stri
         subjects: bookSubjects,
         create: (session) => ({
             execute: async (args): Promise<ToolResult> => {
-                const project = resolveTargetProject(session, args);
-                if (project === null) {
-                    return failed("invalid-arguments", "当前会话未绑定作品，请显式传入 project 参数。");
-                }
-                const runId = typeof args["run"] === "string" ? args["run"].trim() : "";
-                if (runId === "") return failed("invalid-arguments", "run 参数不能为空。");
+                const projectRes = resolveTargetProject(session, args);
+                if (!projectRes.ok) return projectRes.result;
+                const runRes = parseStrictLiteral(args["run"], "run");
+                if (!runRes.ok) return runRes.result;
+                const runId = runRes.value;
 
                 const [projectId, found] = await Promise.all([
-                    core.normalizeProjectRef(project),
+                    core.normalizeProjectRef(projectRes.value),
                     core.find(runId),
                 ]);
                 if (!found.ok || found.value.project !== projectId || !canAgentAccessRun(core, found.value, session.sessionId)) {
@@ -341,15 +369,14 @@ export function workflowAgentTools(core: WorkflowHostCore): Readonly<Record<stri
         subjects: bookSubjects,
         create: (session) => ({
             execute: async (args): Promise<ToolResult> => {
-                const project = resolveTargetProject(session, args);
-                if (project === null) {
-                    return failed("invalid-arguments", "当前会话未绑定作品，请显式传入 project 参数。");
-                }
-                const runId = typeof args["run"] === "string" ? args["run"].trim() : "";
-                if (runId === "") return failed("invalid-arguments", "run 参数不能为空。");
+                const projectRes = resolveTargetProject(session, args);
+                if (!projectRes.ok) return projectRes.result;
+                const runRes = parseStrictLiteral(args["run"], "run");
+                if (!runRes.ok) return runRes.result;
+                const runId = runRes.value;
 
                 const [projectId, found] = await Promise.all([
-                    core.normalizeProjectRef(project),
+                    core.normalizeProjectRef(projectRes.value),
                     core.find(runId),
                 ]);
                 if (!found.ok || found.value.project !== projectId || !canAgentAccessRun(core, found.value, session.sessionId)) {

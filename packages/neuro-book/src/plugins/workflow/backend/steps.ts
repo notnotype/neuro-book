@@ -26,6 +26,8 @@ import type {
     WorkflowGraphNodeKind,
 } from "@notnotype/nb-workflow/protocol";
 
+import {Value} from "typebox/value";
+
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
@@ -87,7 +89,7 @@ export interface ExecutionHooks {
     streamHub: WorkflowStreamHub;
 }
 
-function nodeKindOfStep(kind: "read" | "write" | "model" | "tool" | "subagent"): WorkflowGraphNodeKind {
+export function nodeKindOfStep(kind: "read" | "write" | "model" | "tool" | "subagent"): WorkflowGraphNodeKind {
     switch (kind) {
         case "model":
             return "model";
@@ -103,6 +105,7 @@ function nodeKindOfStep(kind: "read" | "write" | "model" | "tool" | "subagent"):
 
 export class Execution {
     readonly #id = randomUUID();
+    readonly #runController = new AbortController();
     #stopped: FlowError | null = null;
     #sealed = false;
     #unsettledWrite: Promise<unknown> | null = null;
@@ -118,6 +121,11 @@ export class Execution {
 
     get id(): string {
         return this.#id;
+    }
+
+    /** 随运行停下、中断或早停选稿触发的运行级取消信号（供 `flow.loop` 等编排原语感知取消）。 */
+    get runSignal(): AbortSignal {
+        return this.#runController.signal;
     }
 
     get stopping(): boolean {
@@ -138,6 +146,7 @@ export class Execution {
         }
         if (this.#stopped !== null) return;
         this.#stopped = new FlowError(code);
+        this.#runController.abort(this.#stopped);
         for (const abort of [...this.#aborts]) abort(this.#stopped);
     }
 
@@ -171,12 +180,20 @@ export class Execution {
             stepKind === "write" && previousUnsettled !== null && previousUnsettled === key
                 ? previousUnsettled
                 : null;
-        if (stepKind === "write" && previousUnsettled !== null && previousUnsettled !== key) {
-            throw new FlowError("busy", "a previous unsettled write step must reconcile before starting another write");
+        if (
+            (stepKind === "write" || stepKind === "subagent" || stepKind === "tool")
+            && previousUnsettled !== null
+            && previousUnsettled !== key
+        ) {
+            throw new FlowError("busy", "a previous unsettled write step must reconcile before starting another mutating step");
         }
 
         const scope = flowGraphStorage.getStore();
         const stepMeta = scope?.currentStepMeta;
+        if (stepMeta !== undefined) {
+            // 标记本次 `flow.step` 真实进入了执行器（而非命中 `nb-workflow` 账本缓存重放）。
+            stepMeta.executed = true;
+        }
         const round = stepMeta?.round ?? scope?.round ?? 0;
         const nodeId = stepMeta?.nodeId ?? key;
         const inlineReq = inlineSubagent ? (input as unknown as FlowSubagentRequest) : null;
@@ -186,6 +203,7 @@ export class Execution {
         const branchKey = stepMeta?.branchKey ?? scope?.branchKey;
         const nodeKind = nodeKindOfStep(stepKind);
         const inBatch = scope?.batch !== undefined;
+        const usageTargetNodeId = scope?.batch?.batchNodeId ?? nodeId;
         const redactPreview = step?.redactPreview === true;
 
         const controller = new AbortController();
@@ -288,7 +306,7 @@ export class Execution {
         try {
             let work: Promise<JsonValue>;
             if (inlineSubagent) {
-                work = this.#invokeSubagent(services, key, nodeId, inBatch, inlineReq!, signal, (m) => {
+                work = this.#invokeSubagent(services, key, nodeId, usageTargetNodeId, inBatch, inlineReq!, signal, (m) => {
                     lastResolvedModel = m;
                 }) as unknown as Promise<JsonValue>;
             } else if (step!.kind === "model") {
@@ -300,6 +318,7 @@ export class Execution {
                             services,
                             key,
                             nodeId,
+                            usageTargetNodeId,
                             round,
                             inBatch,
                             {stepName: name, label, nodeKind, stageId, branchKey, actorTag},
@@ -315,7 +334,7 @@ export class Execution {
                 const subagentContext: SubagentStepContext = {
                     ...baseContext,
                     invokeSubagent: (request) =>
-                        this.#invokeSubagent(services, key, nodeId, inBatch, request, signal, (m) => {
+                        this.#invokeSubagent(services, key, nodeId, usageTargetNodeId, inBatch, request, signal, (m) => {
                             lastResolvedModel = m;
                         }),
                 };
@@ -436,6 +455,7 @@ export class Execution {
         services: StepServices,
         stepKey: string,
         nodeId: string,
+        usageTargetNodeId: string,
         inBatch: boolean,
         request: FlowSubagentRequest,
         signal: AbortSignal,
@@ -470,7 +490,19 @@ export class Execution {
                 signal,
             });
         } catch (error) {
-            this.hooks.closeCall({input: 0, cached: 0, output: 0, cost: null, complete: false});
+            const fallbackUsage = extractUsageFromError(error) ?? {input: 0, cached: 0, output: 0, cost: null, complete: false};
+            this.hooks.closeCall(fallbackUsage);
+            this.hooks.graph.addNodeUsage(
+                usageTargetNodeId,
+                {
+                    inputTokens: fallbackUsage.input,
+                    cachedTokens: fallbackUsage.cached,
+                    outputTokens: fallbackUsage.output,
+                    costUsd: fallbackUsage.cost,
+                    costComplete: fallbackUsage.complete,
+                },
+                services.clock.now(),
+            );
             throw error;
         }
         const usage: CallUsage = reply.usage ?? {input: 0, cached: 0, output: 0, cost: null, complete: false};
@@ -479,21 +511,25 @@ export class Execution {
             onModel(reply.resolvedModel);
             if (!inBatch) this.hooks.graph.updateNodeModel(nodeId, reply.resolvedModel, services.clock.now());
         }
-        if (!inBatch) {
-            this.hooks.graph.addNodeUsage(
-                nodeId,
-                {
-                    inputTokens: usage.input,
-                    cachedTokens: usage.cached,
-                    outputTokens: usage.output,
-                    costUsd: usage.cost,
-                    costComplete: usage.complete,
-                },
-                services.clock.now(),
-            );
-        }
+        this.hooks.graph.addNodeUsage(
+            usageTargetNodeId,
+            {
+                inputTokens: usage.input,
+                cachedTokens: usage.cached,
+                outputTokens: usage.output,
+                costUsd: usage.cost,
+                costComplete: usage.complete,
+            },
+            services.clock.now(),
+        );
         signal.throwIfAborted();
         if (this.#sealed) throw this.#stopped ?? new FlowError(SELECTED);
+        if (reply.error !== undefined) {
+            throw new FlowError(reply.error.code, reply.error.message);
+        }
+        if (request.outputSchema !== undefined && !Value.Check(request.outputSchema, reply.output)) {
+            throw new FlowError("invalid-input", "subagent output did not match requested outputSchema");
+        }
         return reply;
     }
 
@@ -501,6 +537,7 @@ export class Execution {
         services: StepServices,
         stepKey: string,
         nodeId: string,
+        usageTargetNodeId: string,
         stepRound: number,
         inBatch: boolean,
         meta: {
@@ -606,19 +643,17 @@ export class Execution {
                     cost: usage.cost,
                     complete: usage.complete,
                 });
-                if (!inBatch) {
-                    this.hooks.graph.addNodeUsage(
-                        nodeId,
-                        {
-                            inputTokens: totalInput,
-                            cachedTokens,
-                            outputTokens: usage.output,
-                            costUsd: usage.cost,
-                            costComplete: usage.complete,
-                        },
-                        services.clock.now(),
-                    );
-                }
+                this.hooks.graph.addNodeUsage(
+                    usageTargetNodeId,
+                    {
+                        inputTokens: totalInput,
+                        cachedTokens,
+                        outputTokens: usage.output,
+                        costUsd: usage.cost,
+                        costComplete: usage.complete,
+                    },
+                    services.clock.now(),
+                );
 
                 signal.throwIfAborted();
                 if (this.#sealed) throw this.#stopped ?? new FlowError(SELECTED);
@@ -782,6 +817,21 @@ function sleep(clock: RuntimeClock, ms: number, signal: AbortSignal): Promise<vo
     if (signal.aborted) onAbort();
     else signal.addEventListener("abort", onAbort, {once: true});
     return promise.finally(() => signal.removeEventListener("abort", onAbort));
+}
+
+function extractUsageFromError(error: unknown): CallUsage | null {
+    if (error === null || typeof error !== "object") return null;
+    const raw = (error as {usage?: unknown}).usage;
+    if (raw === null || typeof raw !== "object") return null;
+    const u = raw as Record<string, unknown>;
+    if (typeof u.input !== "number" || typeof u.output !== "number") return null;
+    return {
+        input: u.input,
+        cached: typeof u.cached === "number" ? u.cached : 0,
+        output: u.output,
+        cost: typeof u.cost === "number" ? u.cost : null,
+        complete: u.complete === true,
+    };
 }
 
 function coded(error: unknown): FlowError {

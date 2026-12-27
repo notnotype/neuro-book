@@ -439,7 +439,7 @@ export interface WritingPipelineService {
     commitDraft(input: CommitDraftInput): Promise<WritingOutcome<DraftCommittedReceipt>>;
     verifyCommitStatus(project: string, commitId: string): Promise<WritingOutcome<{readonly commit: DraftCommittedReceipt; readonly stale: boolean}>>;
     triggerPostVerify(input: PostVerifyInput): Promise<WritingOutcome<WriteAfterVerify>>;
-    /** 供助手工具 `writing_pipeline` 调用的受限遥控接口（仅允许启动、查看与停止，严禁直接写盘、代答人工门或调高预算）。 */
+    /** 供受限遥控回执（及旧入口测试）调用的写作管线动作接口（写作管线已接入 `nbook.workflow` 统一目录，仅允许启动、查看与停止，严禁直接写盘、代答人工门或调高预算）。 */
     executeToolAction(
         input:
             | ({readonly action: "start"} & StartWritingInput)

@@ -69,6 +69,8 @@ export interface FlowGraphScope {
         readonly stageId?: string;
         readonly branchKey?: string;
         readonly round: number;
+        /** 仅当 `Execution.step` 真实执行（而非命中 `nb-workflow` 账本缓存重放）时置为 `true`。 */
+        executed: boolean;
     };
 }
 
@@ -183,17 +185,55 @@ export class RunGraphRecorder {
         return record !== undefined && (record.node.status === "completed" || record.node.status === "rolled_back");
     }
 
-    /** 重放命中已持久化步骤时，不新建节点也不重复边，仅标记 `cacheHit: true` 并推进作用域前沿。 */
-    markReplayed(nodeId: string, frontier: GraphFrontier, at: number): boolean {
-        const record = this.#nodes.get(nodeId);
-        if (record === undefined) return false;
-        record.node = {...record.node, cacheHit: true};
-        this.#updatedAt = Math.max(this.#updatedAt, at);
-        frontier.prevNodeIds = [nodeId];
+    /**
+     * 确认命中 `nb-workflow` 账本缓存重放时调用：
+     * - 节点已存在：原地标记 `cacheHit: true` 并推进作用域前沿（零重复节点、零重复边）；
+     * - 节点缺失（例如 `flow_run_graphs` 落后于 `workflow_runs`）：补建最小 `completed + cacheHit: true` 节点并接入前沿。
+     */
+    markReplayedOrEnsure(
+        fallback: {
+            readonly nodeId: string;
+            readonly stepName?: string;
+            readonly label: string;
+            readonly kind: WorkflowGraphNodeKind;
+            readonly round: number;
+            readonly stageId?: string;
+            readonly branchKey?: string;
+            readonly actorTag?: string;
+        },
+        frontier: GraphFrontier,
+        at: number,
+    ): void {
+        const record = this.#nodes.get(fallback.nodeId);
+        if (record !== undefined) {
+            record.node = {...record.node, status: record.node.status === "rolled_back" ? "rolled_back" : "completed", cacheHit: true};
+            this.#updatedAt = Math.max(this.#updatedAt, at);
+            frontier.prevNodeIds = [fallback.nodeId];
+            frontier.nextEdgeKind = "normal";
+            delete frontier.nextEdgeLabel;
+            delete frontier.nextEdgeRound;
+            return;
+        }
+        const node: WorkflowGraphNode = {
+            nodeId: fallback.nodeId,
+            ...(fallback.stepName === undefined ? {} : {stepName: fallback.stepName}),
+            label: fallback.label,
+            kind: fallback.kind,
+            status: "completed",
+            round: fallback.round,
+            ...(fallback.stageId === undefined ? {} : {stageId: fallback.stageId}),
+            ...(fallback.branchKey === undefined ? {} : {branchKey: fallback.branchKey}),
+            ...(fallback.actorTag === undefined ? {} : {actorTag: fallback.actorTag}),
+            cacheHit: true,
+        };
+        this.#nodeOrder.push(fallback.nodeId);
+        this.#nodes.set(fallback.nodeId, {node, findings: []});
+        this.#connectFromFrontier(frontier, fallback.nodeId);
+        frontier.prevNodeIds = [fallback.nodeId];
         frontier.nextEdgeKind = "normal";
         delete frontier.nextEdgeLabel;
         delete frontier.nextEdgeRound;
-        return true;
+        this.#updatedAt = Math.max(this.#updatedAt, at);
     }
 
     startNode(input: {
@@ -305,10 +345,15 @@ export class RunGraphRecorder {
         const record = this.#nodes.get(nodeId);
         if (record === undefined || text === "") return;
         const combined = (record.streamPreview ?? "") + text;
-        record.streamPreview =
-            combined.length <= MAX_STREAM_PREVIEW_CHARS
-                ? combined
-                : combined.slice(-MAX_STREAM_PREVIEW_CHARS);
+        if (combined.length <= MAX_STREAM_PREVIEW_CHARS) {
+            record.streamPreview = combined;
+        } else {
+            // 按 UTF-16 截尾时若落点恰在非 BMP 代理对的低代理项上，前进 1 码元以避免产生孤立代理项。
+            let start = combined.length - MAX_STREAM_PREVIEW_CHARS;
+            const code = combined.charCodeAt(start);
+            if (code >= 0xdc00 && code <= 0xdfff) start += 1;
+            record.streamPreview = combined.slice(start);
+        }
         this.#updatedAt = Math.max(this.#updatedAt, at);
     }
 
@@ -414,26 +459,47 @@ export class RunGraphRecorder {
         } else {
             existing.node = node;
         }
-        if (input.frontier !== undefined && input.frontier.prevNodeIds.length > 0) {
+        const frontierPrevs = input.frontier?.prevNodeIds.filter((id) => id !== nodeId) ?? [];
+        const fallbackPrevs = frontierPrevs.length > 0 ? frontierPrevs : this.#sinkPredecessors(nodeId);
+        if (fallbackPrevs.length > 0) {
             const kind: WorkflowGraphEdgeKind =
-                input.frontier.prevNodeIds.length > 1 ? "join" : input.frontier.nextEdgeKind;
-            const label = input.edgeLabel ?? input.frontier.nextEdgeLabel;
-            for (const from of input.frontier.prevNodeIds) {
+                fallbackPrevs.length > 1
+                    ? "join"
+                    : (input.frontier !== undefined && frontierPrevs.length > 0 ? input.frontier.nextEdgeKind : "normal");
+            const label = input.edgeLabel ?? input.frontier?.nextEdgeLabel;
+            for (const from of fallbackPrevs) {
                 if (from === nodeId) continue;
                 this.addEdge({
                     from,
                     to: nodeId,
                     kind,
                     ...(label === undefined ? {} : {label}),
-                    ...(input.frontier.nextEdgeRound === undefined ? {} : {round: input.frontier.nextEdgeRound}),
+                    ...(input.frontier?.nextEdgeRound === undefined ? {} : {round: input.frontier.nextEdgeRound}),
                 });
             }
-            input.frontier.prevNodeIds = [nodeId];
-            input.frontier.nextEdgeKind = "normal";
-            delete input.frontier.nextEdgeLabel;
-            delete input.frontier.nextEdgeRound;
+            if (input.frontier !== undefined) {
+                input.frontier.prevNodeIds = [nodeId];
+                input.frontier.nextEdgeKind = "normal";
+                delete input.frontier.nextEdgeLabel;
+                delete input.frontier.nextEdgeRound;
+            }
         }
         this.#updatedAt = Math.max(this.#updatedAt, input.at);
+    }
+
+    /** 重启后内存前沿丢失时，回退选取图中所有无出边的非终态尾节点（全有出边时取最后一个非终态节点）。 */
+    #sinkPredecessors(terminalNodeId: string): string[] {
+        const nonTerminalIds = this.#nodeOrder.filter((id) => {
+            if (id === terminalNodeId) return false;
+            return this.#nodes.get(id)?.node.kind !== "terminal";
+        });
+        if (nonTerminalIds.length === 0) return [];
+        const hasOutgoing = new Set<string>();
+        for (const edge of this.#edges.values()) {
+            if (edge.to !== terminalNodeId) hasOutgoing.add(edge.from);
+        }
+        const sinks = nonTerminalIds.filter((id) => !hasOutgoing.has(id));
+        return sinks.length > 0 ? sinks : [nonTerminalIds[nonTerminalIds.length - 1]!];
     }
 
     /** 中止/中断时把残留 `running` 节点收敛为 `cancelled`（或保持 `human_gate` 等待态）。 */

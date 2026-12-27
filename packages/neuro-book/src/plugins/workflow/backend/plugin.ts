@@ -40,6 +40,12 @@ function createAgentSubagentExecutor(agent: AgentService): FlowSubagentExecutor 
     return {
         invoke: async ({project, request, signal}): Promise<FlowSubagentReply> => {
             signal.throwIfAborted();
+            if (request.maxTurns !== undefined) {
+                throw new FlowError(
+                    "invalid-input",
+                    "agent.startTask subagent executor does not support maxTurns; omit maxTurns or configure turn limits on the target profile",
+                );
+            }
             const taskId = randomUUID();
             const promptText =
                 request.input === undefined
@@ -76,24 +82,32 @@ function createAgentSubagentExecutor(agent: AgentService): FlowSubagentExecutor 
                 }
                 const runResult = await started.result;
                 signal.throwIfAborted();
-                if (runResult.error !== null) {
-                    throw new FlowError(
-                        "step-failed",
-                        runResult.error.message ?? runResult.error.code ?? runResult.error.kind,
-                    );
-                }
                 const {usage} = runResult;
+                const mappedUsage = {
+                    input: usage.input + usage.cacheRead + usage.cacheWrite,
+                    cached: usage.cacheRead,
+                    output: usage.output,
+                    cost: usage.cost,
+                    complete: usage.complete,
+                };
+                if (runResult.error !== null) {
+                    // 先把真实已发生的 token 与费用交回步骤执行器结算入账，再由步骤执行器统一抛出 FlowError。
+                    return {
+                        text: runResult.text,
+                        output: null,
+                        sessionId: started.sessionId,
+                        usage: mappedUsage,
+                        error: {
+                            code: "step-failed",
+                            message: runResult.error.message ?? runResult.error.code ?? runResult.error.kind,
+                        },
+                    };
+                }
                 return {
                     text: runResult.text,
                     output: runResult.result !== null ? runResult.result.value : runResult.text,
                     sessionId: started.sessionId,
-                    usage: {
-                        input: usage.input + usage.cacheRead + usage.cacheWrite,
-                        cached: usage.cacheRead,
-                        output: usage.output,
-                        cost: usage.cost,
-                        complete: usage.complete,
-                    },
+                    usage: mappedUsage,
                 };
             } finally {
                 signal.removeEventListener("abort", onAbort);

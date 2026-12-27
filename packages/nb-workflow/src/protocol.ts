@@ -396,7 +396,7 @@ function sanitizeForPreview(value: unknown, depth: number): unknown {
     const entries = Object.entries(value as Record<string, unknown>);
     let kept = 0;
     for (const [key, entryValue] of entries) {
-        if (/(?:private|secret|token|password|credential|apiKey)/iu.test(key)) {
+        if (/(?:private|secret|token|password|credential|api[-_]?key|access[-_]?key|authorization|cookie)/iu.test(key)) {
             continue;
         }
         if (kept >= 8) {
@@ -458,8 +458,13 @@ export function isWorkflowGraphSnapshot(value: unknown): value is WorkflowGraphS
 }
 
 /**
- * 在保证拓扑结构（节点、边、循环状态）完整的前提下，按 UTF-8 字节预算裁剪 `WorkflowGraphSnapshot` 以适配 `kind: "graph"` 流帧。
- * 先尝试原样返回；超预算时依次缩短或剥离 `ioPreview`，确保连同外层帧包络仍远低于 RPC 单帧红线。
+ * 在保证关键拓扑结构（活跃节点、终态节点、循环状态与最近窗口）完整的前提下，按 UTF-8 字节预算逐级裁剪 `WorkflowGraphSnapshot`：
+ * 1. 原样尝试；
+ * 2. 缩短 `ioPreview` 至 48 码点；
+ * 3. 剥离全部 `ioPreview`；
+ * 4. 剥离非结构遥测字段（`stepKey`/`stepName`/`branchKey`/`resolvedModel`/时间戳/`cacheHit` 与边标签）；
+ * 5. 若仍超 `maxBytes`，保留 `activeNodeIds`、`terminal` 节点与最近窗口，将更早已完成节点折叠为单张合成 `batch` 摘要节点并裁剪悬空边，
+ *    循环收缩直至严格满足 `utf8ByteLength(JSON.stringify({ kind: "graph", runId, graph })) <= maxBytes`。
  */
 export function compactGraphSnapshotForFrame(
     snapshot: WorkflowGraphSnapshot,
@@ -480,13 +485,149 @@ export function compactGraphSnapshotForFrame(
     };
     if (fits(trimmedPreview)) return trimmedPreview;
 
-    return {
+    const noPreview: WorkflowGraphSnapshot = {
         ...snapshot,
         nodes: snapshot.nodes.map((node) => {
             if (node.ioPreview === undefined) return node;
             const {ioPreview: _dropped, ...rest} = node;
             return rest;
         }),
+    };
+    if (fits(noPreview)) return noPreview;
+
+    const structuralNodes: WorkflowGraphNode[] = noPreview.nodes.map((node) => ({
+        nodeId: node.nodeId,
+        label: summarizeGraphPreview(node.label, 48),
+        kind: node.kind,
+        status: node.status,
+        round: node.round,
+        ...(node.stageId === undefined ? {} : {stageId: node.stageId}),
+        ...(node.actorTag === undefined ? {} : {actorTag: summarizeGraphPreview(node.actorTag, 24)}),
+        ...(node.batchSummary === undefined ? {} : {batchSummary: node.batchSummary}),
+        ...(node.snapshotId === undefined ? {} : {snapshotId: node.snapshotId}),
+    }));
+    const structuralEdges: WorkflowGraphEdge[] = noPreview.edges.map((edge) => ({
+        id: edge.id,
+        from: edge.from,
+        to: edge.to,
+        kind: edge.kind,
+        ...(edge.round === undefined ? {} : {round: edge.round}),
+    }));
+    const structural: WorkflowGraphSnapshot = {
+        ...noPreview,
+        nodes: structuralNodes,
+        edges: structuralEdges,
+    };
+    if (fits(structural)) return structural;
+
+    const activeSet = new Set(structural.activeNodeIds);
+    const buildFolded = (keepRecent: number, includeEdges: boolean, includeLoops: boolean): WorkflowGraphSnapshot => {
+        const total = structuralNodes.length;
+        const recentStart = Math.max(0, total - keepRecent);
+        const keptNodes: WorkflowGraphNode[] = [];
+        let foldedCount = 0;
+        let foldedCompleted = 0;
+        let foldedFailed = 0;
+        const foldedIds = new Set<string>();
+
+        for (let idx = 0; idx < total; idx += 1) {
+            const node = structuralNodes[idx]!;
+            const mustKeep = activeSet.has(node.nodeId) || node.kind === "terminal" || idx >= recentStart;
+            if (mustKeep) {
+                keptNodes.push(node);
+            } else {
+                foldedIds.add(node.nodeId);
+                foldedCount += 1;
+                if (node.status === "failed") foldedFailed += 1;
+                else if (node.status === "completed" || node.status === "rolled_back") foldedCompleted += 1;
+            }
+        }
+
+        const foldedNodeId = `${snapshot.runId}:folded`;
+        const finalNodes: WorkflowGraphNode[] =
+            foldedCount > 0
+                ? [
+                    {
+                        nodeId: foldedNodeId,
+                        label: `已折叠更早 ${String(foldedCount)} 个节点`,
+                        kind: "batch",
+                        status: foldedFailed > 0 ? "failed" : "completed",
+                        round: 0,
+                        batchSummary: {
+                            total: foldedCount,
+                            completed: foldedCompleted,
+                            running: 0,
+                            failed: foldedFailed,
+                            flagged: 0,
+                        },
+                    },
+                    ...keptNodes,
+                ]
+                : keptNodes;
+
+        const keptIdSet = new Set(finalNodes.map((n) => n.nodeId));
+        const finalEdges: WorkflowGraphEdge[] = [];
+        if (includeEdges) {
+            const seenEdgeIds = new Set<string>();
+            for (const edge of structuralEdges) {
+                const from = foldedIds.has(edge.from) ? foldedNodeId : edge.from;
+                const to = foldedIds.has(edge.to) ? foldedNodeId : edge.to;
+                if (from === to || !keptIdSet.has(from) || !keptIdSet.has(to)) continue;
+                const id = `${from}->${to}:${edge.kind}`;
+                if (seenEdgeIds.has(id)) continue;
+                seenEdgeIds.add(id);
+                finalEdges.push({
+                    id,
+                    from,
+                    to,
+                    kind: edge.kind,
+                    ...(edge.round === undefined ? {} : {round: edge.round}),
+                });
+            }
+        }
+
+        const {loopStates, ...base} = structural;
+        return {
+            ...base,
+            activeNodeIds: structural.activeNodeIds.filter((id) => keptIdSet.has(id)),
+            nodes: finalNodes,
+            edges: finalEdges,
+            ...(includeLoops && loopStates !== undefined ? {loopStates} : {}),
+        };
+    };
+
+    let keepRecent = Math.min(structuralNodes.length, 48);
+    while (keepRecent > 0) {
+        const candidate = buildFolded(keepRecent, true, true);
+        if (fits(candidate)) return candidate;
+        keepRecent = Math.floor(keepRecent / 2);
+    }
+
+    for (const candidate of [
+        buildFolded(0, true, true),
+        buildFolded(0, false, true),
+        buildFolded(0, false, false),
+    ]) {
+        if (fits(candidate)) return candidate;
+    }
+
+    // 极端微小预算兜底：仅保留折叠摘要节点（不超 maxBytes）。
+    return {
+        runId: snapshot.runId,
+        flow: snapshot.flow,
+        status: snapshot.status,
+        activeNodeIds: [],
+        nodes: structuralNodes.length === 0
+            ? []
+            : [{
+                nodeId: `${snapshot.runId}:folded`,
+                label: `共 ${String(structuralNodes.length)} 节点`,
+                kind: "batch",
+                status: "completed",
+                round: 0,
+            }],
+        edges: [],
+        updatedAt: snapshot.updatedAt,
     };
 }
 

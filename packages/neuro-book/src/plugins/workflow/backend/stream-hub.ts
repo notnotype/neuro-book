@@ -185,11 +185,19 @@ export class WorkflowStreamHub {
                     reason: "ring_overflow",
                 },
             });
-            // 补发环内仍存活的控制帧（artifact / gate / finding / step / run），避免慢订阅者漏掉终态摘要或人工门。
+            // 补发环内仍存活的控制帧：全量快照类帧（graph / run）仅补发最新一条，避免重连时一次性倾泻上百份历史整图。
+            let latestGraphSeq = -1;
+            let latestRunSeq = -1;
             for (const item of channel.ring) {
-                if (item.seq > afterSeq && item.frame.kind !== "delta" && item.frame.kind !== "reset") {
-                    listener(item);
-                }
+                if (item.seq <= afterSeq) continue;
+                if (item.frame.kind === "graph") latestGraphSeq = item.seq;
+                else if (item.frame.kind === "run") latestRunSeq = item.seq;
+            }
+            for (const item of channel.ring) {
+                if (item.seq <= afterSeq || item.frame.kind === "delta" || item.frame.kind === "reset") continue;
+                if (item.frame.kind === "graph" && item.seq !== latestGraphSeq) continue;
+                if (item.frame.kind === "run" && item.seq !== latestRunSeq) continue;
+                listener(item);
             }
         } else {
             for (const item of channel.ring) {

@@ -46,7 +46,13 @@ export function createFacades(core: WorkflowHostCore): {
                     owns(input.flow) ? core.start(input) : {ok: false, code: "unknown-flow", detail: `no flow ${input.flow}`},
                 answer: (input) => own(input.run, () => core.answer(input, "owner")),
                 select: (input) => own(input.run, () => core.select(input)),
-                stop: (run) => own(run, () => core.stop(run)),
+                stop(run) {
+                    const immediate = core.summarySync(run);
+                    if (immediate !== null) {
+                        return owns(immediate.flow) ? core.stop(run) : Promise.resolve(unknownRun(run));
+                    }
+                    return own(run, () => core.stop(run));
+                },
                 resume: (run) => own(run, () => core.resume(run)),
                 abandon: (run) => own(run, () => core.abandon(run)),
                 raiseLimits: (input) => own(input.run, () => core.raiseLimits(input)),
