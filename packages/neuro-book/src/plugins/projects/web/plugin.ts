@@ -160,8 +160,8 @@ export const projectsBrowserPlugin: PluginDefinition = {
                         navigation,
                         notifications,
                         cover: coverTransport(),
-                        commands: {execute: async (id) => {
-                            const result = await commands.execute(id, undefined, {source: "user"});
+                        commands: {execute: async (id, args) => {
+                            const result = await commands.execute(id, args, {source: "user"});
                             return result.ok ? {ok: true} : {ok: false, reason: text.t(result.reason)};
                         }},
                         report: (event, message) => diagnostics.record({level: "warn", event, message, source: {plugin: descriptor.id}}),

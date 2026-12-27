@@ -17,6 +17,7 @@
 import {join} from "node:path";
 
 import {startupEnv} from "nbook/server/startup-env";
+import {SUPERVISOR_PID_ENV} from "nbook/shared/run-form";
 
 import type {Output} from "./output";
 
@@ -45,11 +46,13 @@ export interface ChildHandle {
     requestStop(): void;
 }
 
-/** 父进程接触外部世界的两处：拉子进程、收停止信号。测试换成可控的替身，真实进程的行为由 `cli.test.ts` 覆盖。 */
+/** 父进程接触外部世界的三处：拉子进程、收停止信号、可选监听自身标准输入关闭。测试换成可控的替身，真实进程的行为由 `cli.test.ts` 覆盖。 */
 export interface SuperviseEnvironment {
     spawn(args: readonly string[]): ChildHandle;
     /** 登记停止信号的处理器，交回取消登记的函数。 */
     onSignals(handler: () => void): () => void;
+    /** 登记父进程自身标准输入结束的处理器（`--watch-stdin`），交回取消登记的函数。 */
+    onStdinEnd?(handler: () => void): () => void;
 }
 
 export interface SuperviseOptions {
@@ -60,6 +63,8 @@ export interface SuperviseOptions {
     readonly rpcPort: number | undefined;
     readonly open: boolean;
     readonly safeMode: boolean;
+    /** 为 true 时，父进程自身的标准输入关闭即触发有序停止（供外部工具把服务寿命绑在管道上）。 */
+    readonly watchStdin?: boolean;
 }
 
 interface Ports {
@@ -111,10 +116,16 @@ export async function supervise(options: SuperviseOptions, output: Output, envir
             }
             current = child;
             if (!restarted) {
-                unsubscribe = environment.onSignals(() => {
+                const requestStop = (): void => {
                     stopRequested = true;
                     current?.requestStop();
-                });
+                };
+                const offSignals = environment.onSignals(requestStop);
+                const offStdin = options.watchStdin === true && environment.onStdinEnd !== undefined ? environment.onStdinEnd(requestStop) : (): void => undefined;
+                unsubscribe = () => {
+                    offSignals();
+                    offStdin();
+                };
             }
             const code = await child.exited;
             current = null;
@@ -151,7 +162,7 @@ const systemEnvironment: SuperviseEnvironment = {
         let ready: ReadyReport | null = null;
         // `Bun.main` 是 nbook 的入口脚本：应用包里是 `server/nbook.js`，源码运行时是 `cli/main.ts`。
         const child = Bun.spawn([process.execPath, Bun.main, ...args], {
-            env: {...startupEnv},
+            env: {...startupEnv, [SUPERVISOR_PID_ENV]: String(process.pid)},
             stdin: "pipe",
             stdout: "inherit",
             stderr: "inherit",
@@ -189,6 +200,32 @@ const systemEnvironment: SuperviseEnvironment = {
         }
         return () => {
             for (const name of registered) process.off(name, handler);
+        };
+    },
+    onStdinEnd(handler) {
+        if (process.stdin.readableEnded || process.stdin.destroyed) {
+            queueMicrotask(handler);
+            return () => undefined;
+        }
+        let fired = false;
+        const once = (): void => {
+            if (fired) return;
+            fired = true;
+            handler();
+        };
+        const discard = (): void => undefined;
+        process.stdin.on("data", discard);
+        process.stdin.on("end", once);
+        process.stdin.on("close", once);
+        process.stdin.on("error", once);
+        process.stdin.resume();
+        return () => {
+            process.stdin.off("data", discard);
+            process.stdin.off("end", once);
+            process.stdin.off("close", once);
+            process.stdin.off("error", once);
+            process.stdin.pause();
+            process.stdin.unref?.();
         };
     },
 };

@@ -57,6 +57,13 @@ const EDIT = editorText("categories.edit");
 const NO_ARGS = Type.Object({}, {additionalProperties: false});
 const when = (...names: ReadonlyArray<keyof typeof editorState.declarations & string>) => ({requires: names.map((name) => editorState.key(name))});
 
+const HIT_REVEAL_ARGS = Type.Object({
+    rawStart: Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER}),
+    rawEnd: Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER}),
+    matchedText: Type.Optional(Type.String()),
+    matchCase: Type.Optional(Type.Boolean()),
+}, {additionalProperties: false});
+
 const OPEN_ARGS = Type.Object({
     address: Type.String(),
     mode: Type.Union([Type.Literal("preview"), Type.Literal("permanent")]),
@@ -64,6 +71,8 @@ const OPEN_ARGS = Type.Object({
     editor: Type.Optional(Type.String({minLength: 1})),
     /** 打开后把焦点交给正文（docs/specs/workbench/editor.md 输出 29）：`end` 光标放到末尾，`cursor` 放回这个标签记着的位置。 */
     reveal: Type.Optional(Type.Union([Type.Literal("end"), Type.Literal("cursor")])),
+    /** 打开后定位到源码 UTF-16 半开区间对应的正文命中（输出 81）；与 `reveal` 并列以保持命令参数可由 nb-form 结构化编辑。 */
+    revealHit: Type.Optional(HIT_REVEAL_ARGS),
     /** 在哪一组打开：组 id，或 `side`（活动组右侧）；缺省活动组（输出 35）。 */
     group: Type.Optional(Type.String({minLength: 1})),
 }, {additionalProperties: false});
@@ -230,8 +239,10 @@ export function editorCommands(area: Readonly<ShallowRef<EditorArea | null>>, so
     };
     return {
         [OPEN_COMMAND]: run((current, args) => {
-            const {address, mode, editor, reveal, group} = args as Static<typeof OPEN_ARGS>;
-            return fromAction(current.open(address, {mode, ...(editor === undefined ? {} : {editor}), ...(reveal === undefined ? {} : {reveal}), ...(group === undefined ? {} : {group})}));
+            const {address, mode, editor, reveal, revealHit, group} = args as Static<typeof OPEN_ARGS>;
+            if (revealHit !== undefined && revealHit.rawEnd < revealHit.rawStart) return invalidArgs(editorText("refusal.invalidRevealRange"));
+            const effectiveReveal = revealHit !== undefined ? ({kind: "hit", ...revealHit} as const) : reveal;
+            return fromAction(current.open(address, {mode, ...(editor === undefined ? {} : {editor}), ...(effectiveReveal === undefined ? {} : {reveal: effectiveReveal}), ...(group === undefined ? {} : {group})}));
         }),
         [OPEN_PAGE_COMMAND]: run((current, args) => {
             const {id, arg, group} = args as Static<typeof OPEN_PAGE_ARGS>;

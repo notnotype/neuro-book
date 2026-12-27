@@ -47,7 +47,7 @@ owners:
 
 - 插件 `nbook.editor` 只有浏览器入口；依赖 `nbook.files` 的文件客户端、命令服务、Storage、窗口的项目绑定、配置、宿主时钟与宿主的抢救能力（[runtime.browser-host](../runtime/browser-host.md)）。
 - 编辑器槽：工作台的贡献点 `workbench.editor-area`（[ui.workbench-layout](../ui/workbench-layout.md) 的“边界与兼容”）。
-- 打开：命令 `nbook.editor.open {address, mode: "preview" | "permanent", editor?: string, reveal?: "end", group?: string}`；`editor` 是编辑器 id，缺省按输出 37 的顺序选；`reveal: "end"` 打开后把光标放到末尾（输出 29）；`group` 见输出 35。
+- 打开：命令 `nbook.editor.open {address, mode: "preview" | "permanent", editor?: string, reveal?: "end" | "cursor", revealHit?: {rawStart: number, rawEnd: number, matchedText?: string, matchCase?: boolean}, group?: string}`；`editor` 是编辑器 id，缺省按输出 37 的顺序选；`reveal: "end"` 打开后把光标放到末尾（输出 29），`revealHit` 定位到源码区间对应的正文命中（输出 81）；`group` 见输出 35。
 - 页面贡献点 `editor.pages`（输出 33，只接受浏览器入口）：声明 `{title, icon, openOnFirstVisit?}`，实现 `{load(): Promise<Component>}`，组件收到 `{context: {recent}}`（`recent` 是输出 31 的最近打开）。页面 id 的规则与视图相同。声明另可写 `instances?: true`、`restore?: true`；实现另可给 `title(arg)`、`icon(arg)`、`initialState(arg)`、`breadcrumbs(arg)`；组件收到的 `context` 每个标签一份，另带 `arg` 与 `state`（planned，见输出 33 的“带参数与可恢复的页面”）。
 - 页面的实现另可给 `uncommitted(arg): boolean` 与 `commit(arg): Promise<void>`（planned，输出 68）。
 - 编辑器贡献点 `editor.editors`（输出 36–41，只接受浏览器入口）：
@@ -138,6 +138,8 @@ owners:
       translate(address: string, token: string): string;
       /** 用户确认删除并删除成功后：关闭这些地址及其后代的标签、丢弃正文。 */
       close(addresses: ReadonlyArray<string>): void;
+      /** 同步刷入已打开文档的视图缓冲并读取只读快照（全书查找用于本窗口脏稿覆盖，输出 83）。 */
+      snapshots?(addresses?: ReadonlyArray<string>): ReadonlyArray<{address: string; documentId: string; generation: number; revision: number; baselineHash: string | null; text: string; dirty: boolean; state: "clean" | "dirty" | "saving" | "unresolved" | "unrepresentable" | "conflict"}>;
   }
   interface Lease {
       /** moved 给出成功项的实际目标，文档随之改地址；unknown 时租约保持，直到再次 end。 */
@@ -356,6 +358,9 @@ owners:
     - Escape 收起，焦点回正文并选中正看着的那一处。
     - **让位**：焦点在编辑组之外的对话框，或自己有查找的画布（节拍画布）里时，两条命令不可用。焦点进了命令面板时照打开面板之前算：在正文上打开就搜得到它们，在设置窗口或节拍画布上打开就没有。
 80. **正文没读出来时先敲的字**：点开一份文件以后马上能打字；正文到了以后，先敲的字接在光标处，不被读出来的正文盖掉，正文到之前也不写盘。连着点开两份时，先敲的字各归各的文件，焦点在后点的那份。作者等待期间去了别处打字的，打开以后不抢焦点。
+81. **按命中区间定位（`revealHit`）**：`nbook.editor.open` 带 `revealHit: {rawStart, rawEnd, matchedText?, matchCase?}`（编辑器区内部归一为 `reveal: {kind: "hit", ...}`）打开文件时，沿用输出 29 的就绪等待与取消规则（等待期间切标签、关标签、移走焦点或窗口停止即取消）：源码编辑器把 UTF-16 偏移 `[rawStart, rawEnd)` 换算为模型的起止行列、选中并滚到视野中间、聚焦；Markdown 富文本编辑器将剥离 BOM 与 frontmatter 后的偏移映射至正文块内位置、选中并滚至视野约 `35%` 处、聚焦，且当给了非空字面 `matchedText` 时点亮章内查找装饰而不打开右上角查找框（[`search.book`](../search/search.md) 输出 19）。位置超出正文长度时夹到有效范围内。
+82. **无查找框时的章内查找步进与清除**：Markdown 富文本编辑器里已有非空章内查找状态（例如由输出 81 注入高亮装饰）但右上角查找框未打开时，焦点在正文内按 `F3` / `Shift+F3` 照常跳到下一处/上一处命中并滚入视野，按不带修饰键的 `Escape`（且未被菜单或卡片先行消费）清除查找装饰、保持焦点在正文。
+83. **打开文档的只读快照（`snapshots`）**：`documentCoordinatorKey.snapshots(addresses?)` 先同步刷入匹配（省略参数时为本窗口全部已就绪文本引用）文档的视图缓冲，不触发写盘保存，返回每份已就绪文本文档的地址、文档身份、当前修订、磁盘基线哈希、当前正文、是否 `dirty` 与结算状态，供同窗口全书检索做整章脏稿覆盖（[`search.book`](../search/search.md) 输出 10）。
 
 ## 状态与转换
 
@@ -481,6 +486,7 @@ Smoke：产品页 e2e `e2e/editor-area.e2e.ts`（生产构建、本机 Chrome、
 60. Given 一章里“灯塔”出现三次，When 在正文里按 Ctrl+F 输入“灯塔”，Then 写着第 1 处、共 3 处，上一处绕到第 3 处；When 替换一处再全部替换、按 Escape、按 Ctrl+Z，Then 焦点在正文、全部替换的那几处一次还原。When 在正文上从命令面板搜“查找”“替换”并执行，Then 查找框打开、焦点在里面；When 面板开着时按 Ctrl+F，Then 查找框不打开；When 在设置窗口上打开面板，Then 没有这两条。
 61. Given 替换过两处，When 在查找框里连按 Ctrl+Z，Then 一次还原一处，都还原以后正文与两个输入框里的字都不再变；When 又打了字再按，Then 撤的是框里的字。
 62. Given 一章还没打开过，When 点开它马上打字，Then 正文到了以后原文与先敲的字都在，保存后文件里也都在。
+63. Given 一份含 frontmatter 与多段正文的 Markdown 文件，When 以 `nbook.editor.open` 携带 `reveal: {kind: "hit", rawStart, rawEnd, matchedText, matchCase: false}` 打开，Then 编辑器聚焦、选区落在目标命中处、右上角查找框未弹出而查找高亮已点亮；When 在正文按 `F3`、`Shift+F3` 再按 `Escape`，Then 依次跳到下一处、回到上一处，最后清除查找装饰；When 文档有未保存修改时调 `documentCoordinatorKey.snapshots()`，Then 不写盘即可读出最新 `dirty: true` 正文与修订。
 
 ## 实现合同
 
@@ -507,6 +513,8 @@ Smoke：产品页 e2e `e2e/editor-area.e2e.ts`（生产构建、本机 Chrome、
   - 关窗结算（输出 66）只在 `closeWindow` 里做：先结算全部视图输入、等在途保存，再按输出 26 的判据找文档，开着自动保存时先存能存的；“不保存”只同意、不丢弃不还原，后来被取消时文档与标签照旧；询问被 `signal` 结束或编辑器区释放时收起、不同意，与关标签的询问同时来时旧的按取消收掉（`window-close.test.ts`，`e2e/desktop-close.e2e.ts`）。
 
 ## 证据
+
+- 批准依据：输出 81–83 与场景 63（结构化命中定位、无查找框 `F3`/`Escape` 装饰步进、只读打开文档快照），依据 [NeuroBook 全书智能查找与替换系统](../../proposals/book-search-and-replace.md)（2026-12-26 `accepted`）。
 
 - 批准依据：输出 78 与场景 58（标签写章名）、输出 60 的整段收起与场景 59，依据 w00066 t11 定稿（r10）的标签规则与协调者 2026-12-19 的返工要求（[w00066 t14](../../../.agents/works/w00066-workbench-redesign/tasks/t14-t14-workbench-home-impl/README.md)）。
 - 批准依据：输出 70–73 与场景 49–53 依据开发者 2026-11-27 在 [w00058 t01](../../../.agents/works/w00058-agent-resources-in-workbench/tasks/t01-resources-design/README.md) 的“决定”（编辑器打开 Agent 的文件、全局地址）与 [t01 计划](../../../.agents/works/w00058-agent-resources-in-workbench/tasks/t01-resources-design/plan.md)的“关键设计”。

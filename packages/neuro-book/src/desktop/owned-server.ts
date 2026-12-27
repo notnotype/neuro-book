@@ -23,7 +23,7 @@ import {readServerConfig} from "../server/config";
 import {queryNeuroBook} from "../server/instance";
 import type {InstanceInfo} from "../server/instance";
 import {STATE_MIGRATION_EXIT} from "../server/state-migrations/exit-codes";
-import {RUN_FORM_ENV} from "../shared/run-form";
+import {RUN_FORM_ENV, SUPERVISOR_PID_ENV} from "../shared/run-form";
 import {at, stopDeadlineMs, systemClock} from "./deadline";
 import type {DeadlineClock} from "./deadline";
 import {drainInto, rotatingLog} from "./rotating-log";
@@ -54,6 +54,8 @@ export interface OwnedServerOptions {
     readonly webRoot: string | null;
     /** 服务端继承的环境变量。 */
     readonly env: Readonly<Record<string, string | undefined>>;
+    /** 接管或重启时保持与上一代相同的监听主机（如 `127.0.0.1`、`localhost`、`::1`）；第一次拉起不给，走服务端缺省。 */
+    readonly host?: string;
     /** 重新启动时给上一次的两个端口（输出 6、21）；第一次拉起不给，用缺省与顺延。 */
     readonly ports?: {readonly http: number; readonly rpc: number};
     /**
@@ -68,7 +70,7 @@ export interface OwnedServerOptions {
 }
 
 export type StartOutcome =
-    | {readonly kind: "ready"; readonly url: string; readonly ports: {readonly http: number; readonly rpc: number}; readonly pid: number}
+    | {readonly kind: "ready"; readonly url: string; readonly host: string; readonly ports: {readonly http: number; readonly rpc: number}; readonly pid: number}
     /** 自己的服务端没认领到，状态根上是别人的实例（例如抢先的 `nbook start`）。 */
     | {readonly kind: "taken"; readonly instance: InstanceInfo}
     /** 就绪前退出，或者根本没拉起来。 */
@@ -89,9 +91,10 @@ export interface OwnedServer {
 
 export function startOwnedServer(options: OwnedServerOptions): OwnedServer {
     const clock = options.clock ?? systemClock;
-    // 运行形态只用来给遥测分组（`shared/run-form.ts`），不放行任何东西。
-    const env: Record<string, string | undefined> = {...options.env, NBOOK_STATE_ROOT: options.stateRoot, [RUN_FORM_ENV]: "desktop"};
+    // 运行形态供遥测分组与本地服务管理识别启动来源（`shared/run-form.ts`），不放行任何权限。
+    const env: Record<string, string | undefined> = {...options.env, NBOOK_STATE_ROOT: options.stateRoot, [RUN_FORM_ENV]: "desktop", [SUPERVISOR_PID_ENV]: String(process.pid)};
     if (options.webRoot !== null) env.NBOOK_WEB_ROOT = options.webRoot;
+    if (options.host !== undefined) env.NBOOK_HOST = options.host;
     if (options.ports !== undefined) {
         env.NBOOK_PORT = String(options.ports.http);
         env.NBOOK_RPC_PORT = String(options.ports.rpc);
@@ -140,7 +143,9 @@ export function startOwnedServer(options: OwnedServerOptions): OwnedServer {
             if (found.state === "running" && found.instance.pid === pid && found.instance.status === "ready" && found.instance.url !== null) {
                 if (stopping) return {kind: "failed", exitCode: null, detail: "就绪前已请求停止"};
                 running = true;
-                return {kind: "ready", url: found.instance.url, ports: portsOf(found.instance), pid};
+                const rawHost = new URL(found.instance.url).hostname;
+                const host = rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
+                return {kind: "ready", url: found.instance.url, host, ports: portsOf(found.instance), pid};
             }
             if (exited) {
                 const outcome = await ended;

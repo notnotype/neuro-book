@@ -247,4 +247,104 @@ test("因果景：没有左栏，五个页签来回切不丢选中；选中一�
 
     await tab("伏笔轴").click();
     await expect(pane("ledger").locator("[data-fs-lane]").first()).toBeVisible();
+    // 滚动伏笔轴并进入时间轴打开带草稿的分叉浮窗，再依次刷过其余页签回到因果网
+    await pane("ledger").locator("[data-fs-timeline]").evaluate((el) => {
+        el.scrollTop = 120;
+    });
+    const ledgerScrollBefore = await pane("ledger").locator("[data-fs-timeline]").evaluate((el) => el.scrollTop);
+
+    await tab("时间轴").click();
+    await expect(pane("timeline").locator("[data-tl-canvas]")).toBeVisible();
+    await pane("timeline").locator("[data-tl-canvas]").evaluate((el) => {
+        el.scrollTop = 160;
+    });
+    const timelineScrollBefore = await pane("timeline").locator("[data-tl-canvas]").evaluate((el) => el.scrollTop);
+
+    // 拖动时间轴 Splitter 分隔线加宽右栏，验证切走停放为 display:none 再切回后右栏宽度不会退回默认 320px
+    const tlSide = pane("timeline").locator("[data-tl-side]");
+    const tlSash = pane("timeline").locator('.tlp-split [role="separator"]');
+    await expect(tlSide).toBeVisible();
+    const sideWidthInitial = (await tlSide.boundingBox())!.width;
+    const sashBox = (await tlSash.boundingBox())!;
+    await page.mouse.move(sashBox.x + sashBox.width / 2, sashBox.y + sashBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(sashBox.x + sashBox.width / 2 - 64, sashBox.y + sashBox.height / 2, {steps: 6});
+    await page.mouse.up();
+    const sideWidthDragged = (await tlSide.boundingBox())!.width;
+    expect(sideWidthDragged).toBeGreaterThan(sideWidthInitial + 40);
+
+    // 打开分叉浮窗并输入未保存草稿：切回因果网时浮窗必须收起、不叠在因果网画布上
+    if (await pane("timeline").locator("button[data-tl-fork]").isVisible()) {
+        await pane("timeline").locator("button[data-tl-fork]").click();
+    } else {
+        await pane("timeline").locator("[data-tl-line]").click();
+        await page.getByRole("menuitem", {name: "建分叉"}).click();
+    }
+    const forkInput = page.locator("[data-tl-fork-name] input, input[data-tl-fork-name]").first();
+    await expect(forkInput).toBeVisible();
+    await forkInput.fill("试探支线");
+
+    await tab("因果网").click();
+    await expect(forkInput).toBeHidden();
+
+    // 切回因果网后，已访问过的四个后台页签均退为 display:none，后台页签内无运行中的无限动画，且因果网保持宽版与流畅平移缩放
+    await expect.poll(async () => page.evaluate(() => {
+        const keys = ["ledger", "secrets", "goals", "timeline"];
+        return keys.every((key) => {
+            const el = document.querySelector<HTMLElement>(`[data-causal-hub-pane="${key}"]`);
+            return el !== null && getComputedStyle(el).display === "none";
+        });
+    })).toBe(true);
+    const hiddenRunningAnims = await page.evaluate(() =>
+        document.getAnimations().filter((anim) => {
+            const target = (anim.effect as KeyframeEffect | null)?.target;
+            return anim.playState === "running" && target instanceof Element && target.closest("[data-causal-hub-pane]:not(.is-on)") !== null;
+        }).length,
+    );
+    expect(hiddenRunningAnims).toBe(0);
+    await expect(beatNet(page)).not.toHaveClass(/is-narrow/);
+
+    const canvasBox = (await page.locator("[data-bn-canvas]").boundingBox())!;
+    const zoomBefore = Number(await beatNet(page).getAttribute("data-zoom"));
+    await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
+    await page.mouse.wheel(0, -120);
+    await expect.poll(async () => Number(await beatNet(page).getAttribute("data-zoom"))).toBeGreaterThan(zoomBefore);
+
+    // 在因果网当前可视区内双击一张拍卡打开停靠编辑窗，并点开标签芯片的 AnchoredPopover（传送到 body、拦截外部点击）：切到伏笔轴时该浮层必须收起不残留
+    const visibleCards = beatNet(page).locator("[data-node-id] article, [data-scene-row]");
+    const visibleTotal = await visibleCards.count();
+    let targetCard: Locator | null = null;
+    for (let i = 0; i < visibleTotal; i += 1) {
+        const cb = await visibleCards.nth(i).boundingBox();
+        if (!cb) continue;
+        const cx = cb.x + cb.width / 2;
+        const cy = cb.y + cb.height / 2;
+        if (cx > canvasBox.x + 60 && cx < canvasBox.x + canvasBox.width - 60 && cy > canvasBox.y + 60 && cy < canvasBox.y + canvasBox.height - 90) {
+            targetCard = visibleCards.nth(i);
+            break;
+        }
+    }
+    expect(targetCard).not.toBeNull();
+    await targetCard!.dblclick();
+    const dockedEdit = page.locator("[data-bn-edit]");
+    await expect(dockedEdit).toBeVisible();
+    const tagField = dockedEdit.locator("[data-bn-edit-tag-input] input, input[data-bn-edit-tag-input]").first();
+    await tagField.fill("暗线");
+    await tagField.press("Enter");
+    const tagChipBtn = dockedEdit.locator('[data-edit-tag="暗线"] .bne-tag-btn');
+    await expect(tagChipBtn).toBeVisible();
+    await tagChipBtn.click();
+    await expect(page.locator("[data-bn-tag-popover]")).toBeVisible();
+
+    // 再次切回伏笔轴与时间轴：标签浮层收起，display:none 停放期间记下的滚动偏移、时间轴右栏拖宽尺寸与分叉浮窗未保存草稿都原样恢复
+    await tab("伏笔轴").click();
+    await expect(page.locator("[data-bn-tag-popover]")).toHaveCount(0);
+    await expect(pane("ledger").locator("[data-fs-lane]").first()).toBeVisible();
+    await expect.poll(() => pane("ledger").locator("[data-fs-timeline]").evaluate((el) => el.scrollTop)).toBe(ledgerScrollBefore);
+
+    await tab("时间轴").click();
+    await expect(pane("timeline").locator("[data-tl-canvas]")).toBeVisible();
+    await expect.poll(() => pane("timeline").locator("[data-tl-canvas]").evaluate((el) => el.scrollTop)).toBe(timelineScrollBefore);
+    await expect.poll(async () => Math.round((await tlSide.boundingBox())?.width ?? 0)).toBeCloseTo(Math.round(sideWidthDragged), 0);
+    await expect(forkInput).toHaveValue("试探支线");
 });

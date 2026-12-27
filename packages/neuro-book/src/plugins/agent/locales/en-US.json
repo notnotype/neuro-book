@@ -750,11 +750,11 @@
     "settingsPages": {
         "external": {
             "title": "External agents",
-            "description": "Whether programs such as Codex, Antigravity and Claude Code can read and write your books",
-            "access": "Access to your books",
+            "description": "Background tray mode, terminal command and book access for programs such as Codex, Antigravity and Claude Code",
+            "access": "Background running and external access",
             "off": "This has no effect while Codex, Antigravity and Claude Code are not allowed to use your projects",
             "keywords": {
-                "calls": "allow external Agent calls, writes by external agents, approval mode, ask every time, command line, subscription"
+                "calls": "allow external Agent calls, writes by external agents, approval mode, ask every time, command line, subscription, system tray, background running, nbook command"
             }
         },
         "antigravity": {

@@ -43,5 +43,5 @@ type ForeshadowIdeasEmits = {
 ## 隐藏通道理由
 
 - `env:portal`：浮笺经 nb-ui `Popover` 传送（目标同 `Popover`）。
-- `state:inject`：界面文字经注入的文字端口取。
+- `state:inject`：界面文字经注入的文字端口取，并在因果景枢纽页签退居后台时收起浮笺。
 - `state:local`：展开状态、每条改过的章号、进行中的那一条与失败原因。

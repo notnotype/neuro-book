@@ -9,6 +9,7 @@ import {useActiveSlide} from "@notnotype/nb-ui/composables";
 import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 
+import {PRODUCT_VERSION} from "nbook/shared/product";
 import type {SettingLayer} from "nbook/shared/settings";
 import HighlightedText from "nbook/ui/settings/HighlightedText.vue";
 
@@ -207,6 +208,7 @@ defineExpose({
                         <span v-if="item.id === model.place.value" class="settings-side__pill" aria-hidden="true"></span>
                         <SettingsPlaceTile :place="item.place" :icon="item.icon" />
                         <span class="settings-side__text">{{ item.title }}</span>
+                        <span v-if="item.place === 'about'" class="settings-side__version" data-settings-nav-version>v{{ PRODUCT_VERSION }}</span>
                     </button>
                 </Tooltip>
             </div>
@@ -396,6 +398,19 @@ defineExpose({
     text-overflow: ellipsis;
 }
 
+.settings-side__version {
+    margin-left: auto;
+    flex: none;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-normal);
+}
+
+.settings-side__item[aria-current] .settings-side__version {
+    color: color-mix(in srgb, var(--text-inverse) 82%, transparent);
+}
+
 .settings-side__hits {
     display: flex;
     margin: 0;
@@ -524,6 +539,10 @@ defineExpose({
     .settings-side__item:not(.settings-side__item--hit) {
         width: auto;
         padding-right: 12px;
+    }
+
+    .settings-side__version {
+        display: none;
     }
 
     .settings-side__results {

@@ -208,15 +208,53 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof WorkbenchStatusBar>({
         component: "WorkbenchStatusBar",
         scenes: [
-            {id: "no-project", label: "未打开项目", input: {props: {project: null, panelHidden: false, panelToggleDisabled: false, problems: []}}},
+            {id: "no-project", label: "未打开项目（单实例正常态：无服务胶囊）", input: {props: {project: null, panelHidden: false, panelToggleDisabled: false, problems: []}}},
             {id: "project", label: "项目名", input: {props: {project: "长篇小说《雾港》第二部", panelHidden: false, panelToggleDisabled: false, problems: []}}},
             {id: "unsaved", label: "布局未保存", input: {props: {project: "雾港", panelHidden: false, panelToggleDisabled: false, problems: [{record: "customizations", kind: "unsaved", code: "unavailable"}]}}},
             {id: "unread", label: "布局未读取", input: {props: {project: "雾港", panelHidden: false, panelToggleDisabled: false, problems: [{record: "side", kind: "unread", code: "corrupt"}]}}},
             {id: "hidden", label: "面板已隐藏、按钮不可用", input: {props: {project: null, panelHidden: true, panelToggleDisabled: true, problems: []}}},
             {id: "bell-unread", label: "铃铛：有 2 条没看过的通知", input: {props: {project: "雾港", panelHidden: true, panelToggleDisabled: false, problems: [], unreadNotifications: 2}}},
+            {
+                id: "external-cli",
+                label: "按需胶囊：桌面连着命令行服务（点开看接管浮层）",
+                input: {
+                    props: {
+                        project: "雾港",
+                        panelHidden: false,
+                        panelToggleDisabled: false,
+                        problems: [],
+                        localService: {
+                            kind: "external-cli",
+                            label: "命令行服务 :4217",
+                            title: "当前连接着命令行启动的服务",
+                            summary: "地址 127.0.0.1:4217 · PID 26104。关闭桌面窗口不会自动停止此服务，可切换为桌面托管以恢复系统托盘。",
+                            canAdopt: true,
+                        },
+                    },
+                },
+            },
+            {
+                id: "multi-instance",
+                label: "按需胶囊：本机多实例运行中",
+                input: {
+                    props: {
+                        project: "雾港",
+                        panelHidden: false,
+                        panelToggleDisabled: false,
+                        problems: [],
+                        localService: {
+                            kind: "multi-instance",
+                            label: "2 个服务运行中",
+                            title: "本机有 2 个 NeuroBook 服务运行中",
+                            summary: "当前窗口连接 127.0.0.1:4317，本机另有 1 个活跃实例，可在设置中查看或停止。",
+                            canAdopt: false,
+                        },
+                    },
+                },
+            },
         ],
         // 场景 `hidden` 一直是英文界面，id 被引用，所以点名。
-        load: async () => withWorkbenchText(createSubjectFixture<typeof WorkbenchStatusBar>((await import("nbook/plugins/workbench/web/components/WorkbenchStatusBar.vue")).default, {events: ["toggle-panel", "retry", "discard"], class: "w-full"}), ["hidden"]),
+        load: async () => withWorkbenchText(createSubjectFixture<typeof WorkbenchStatusBar>((await import("nbook/plugins/workbench/web/components/WorkbenchStatusBar.vue")).default, {events: ["toggle-panel", "retry", "discard", "adopt-local-service", "open-local-service-settings"], class: "w-full"}), ["hidden"]),
     }),
     defineLabFixture<typeof WorkbenchTitleBar>({
         component: "WorkbenchTitleBar",

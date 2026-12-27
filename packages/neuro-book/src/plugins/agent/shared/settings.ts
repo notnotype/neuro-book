@@ -88,14 +88,14 @@ export const CONVERSATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaratio
     ],
 };
 
-/** 外部 Agent 能不能调用、写入要不要先问：“外部 Agent”页的中间一段，页面自己画（`ExternalAccessPage.vue`），下面是 `nbook.mcp-server` 的接法。 */
+/** 后台运行、桌面托盘常驻、终端 `nbook` 命令与外部 Agent 读写权限：排在“外部 Agent”页本地服务总控台下方（`ExternalAccessPage.vue`）。 */
 export const EXTERNAL_SECTION = "nbook.agent.external";
 export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     description: agentText("settingsPages.external.description"),
     icon: "i-lucide-square-terminal",
     category: "ai",
     place: "external",
-    order: 10,
+    order: 2,
     layers: ["user"],
     ownHeadings: true,
     settingRows: true,

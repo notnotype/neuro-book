@@ -23,6 +23,7 @@ const emit = defineEmits<{
     (event: "open", id: string): void;
     (event: "open-new-window", id: string): void;
     (event: "edit", id: string): void;
+    (event: "export", id: string): void;
     (event: "remove", id: string): void;
     (event: "create"): void;
 }>();
@@ -52,6 +53,7 @@ function menu(): DropdownMenuItemData[] {
     return [
         {id: "open-new-window", label: text("shelfList.openNewWindow")},
         {id: "edit", label: text("shelfList.edit")},
+        {id: "export", label: text("shelfList.export")},
         {id: "remove", label: text("shelfList.remove"), tone: "danger"},
     ];
 }
@@ -59,6 +61,7 @@ function menu(): DropdownMenuItemData[] {
 function onMenu(item: ShelfItem, value: string): void {
     if (value === "open-new-window") emit("open-new-window", item.id);
     else if (value === "edit") emit("edit", item.id);
+    else if (value === "export") emit("export", item.id);
     else if (value === "remove") emit("remove", item.id);
 }
 </script>

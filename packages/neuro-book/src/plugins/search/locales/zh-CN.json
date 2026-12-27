@@ -1,0 +1,42 @@
+{
+    "commands": {
+        "category": "搜索",
+        "open": {
+            "title": "在全书中查找"
+        },
+        "open-replace": {
+            "title": "在全书中替换"
+        },
+        "next-hit": {
+            "title": "下一处全书命中"
+        },
+        "previous-hit": {
+            "title": "上一处全书命中"
+        }
+    },
+    "editorPages": {
+        "page": {
+            "title": "全书查找"
+        }
+    },
+    "searchProviders": {
+        "chapters": {
+            "title": "正文卷章"
+        }
+    },
+    "state": {
+        "unbound": "先打开一部作品再查找",
+        "noSession": "先执行一次全书查找"
+    },
+    "page": {
+        "heading": "全书查找",
+        "empty": "输入关键词以检索正文卷章、设定条目与剧情拍点。"
+    },
+    "replace": {
+        "groupTitle": "全书替换：{{query}} → {{replacement}}"
+    },
+    "errors": {
+        "invalidTarget": "无法打开不受支持的检索目标",
+        "noHits": "当前没有可步进的检索命中"
+    }
+}

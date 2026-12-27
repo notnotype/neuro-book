@@ -39,7 +39,7 @@ export const fixtures: LabFixture[] = [
             {id: "settings-open", label: "设置窗口开着：齿轮按下", input: {props: {...page, settingsOpen: true}, model: {view: "cards", sort: "recent", activeId: first.id}}},
             {id: "opening", label: "装着开书引导：多一颗“一起开书”", input: {props: {...page, opening: true}, model: {view: "cards", sort: "recent", activeId: first.id}}},
         ],
-        load: async () => withProjectsText(createSubjectFixture<typeof BookshelfPage>((await import("nbook/plugins/projects/web/components/BookshelfPage.vue")).default, {events: ["continue", "open", "open-new-window", "edit", "remove", "create", "create-sample", "add-existing", "retry", "open-settings", "start-opening"], class: "h-full w-full", runtimeProps: await covers()})),
+        load: async () => withProjectsText(createSubjectFixture<typeof BookshelfPage>((await import("nbook/plugins/projects/web/components/BookshelfPage.vue")).default, {events: ["continue", "open", "open-new-window", "edit", "export", "remove", "create", "create-sample", "add-existing", "retry", "open-settings", "start-opening"], class: "h-full w-full", runtimeProps: await covers()})),
     }),
     defineLabFixture<typeof ShelfDesk>({
         component: "ShelfDesk",
@@ -62,7 +62,7 @@ export const fixtures: LabFixture[] = [
             {id: "empty-installing", label: "样书正在装入", input: {props: {items: [], now: SHELF_NOW, library: "/home/writer/Documents/NeuroBook", sample: true, sampleBusy: true}, model: {activeId: null}}},
             {id: "empty-no-sample", label: "没有样书时两张卡", input: {props: {items: [], now: SHELF_NOW, library: "/home/writer/Documents/NeuroBook"}, model: {activeId: null}}},
         ],
-        load: async () => withProjectsText(createSubjectFixture<typeof ShelfCards>((await import("nbook/plugins/projects/web/components/ShelfCards.vue")).default, {events: ["open", "open-new-window", "edit", "remove", "create", "create-sample", "add-existing"], class: "w-full", runtimeProps: await covers()})),
+        load: async () => withProjectsText(createSubjectFixture<typeof ShelfCards>((await import("nbook/plugins/projects/web/components/ShelfCards.vue")).default, {events: ["open", "open-new-window", "edit", "export", "remove", "create", "create-sample", "add-existing"], class: "w-full", runtimeProps: await covers()})),
     }),
     defineLabFixture<typeof BookCard>({
         component: "BookCard",
@@ -72,7 +72,7 @@ export const fixtures: LabFixture[] = [
             {id: "none", label: "尚未统计、没有简介", input: {props: {item: SHELF_ITEMS[3]!, now: SHELF_NOW, coverSrc: null, active: false}}},
             {id: "long", label: "长书名", input: {props: {item: long, now: SHELF_NOW, coverSrc: null, active: false}}},
         ],
-        load: async () => withProjectsText(createSubjectFixture<typeof BookCard>((await import("nbook/plugins/projects/web/components/BookCard.vue")).default, {events: ["pick", "open", "open-new-window", "edit", "remove"], class: "w-full max-w-[360px]"})),
+        load: async () => withProjectsText(createSubjectFixture<typeof BookCard>((await import("nbook/plugins/projects/web/components/BookCard.vue")).default, {events: ["pick", "open", "open-new-window", "edit", "export", "remove"], class: "w-full max-w-[360px]"})),
     }),
     defineLabFixture<typeof WelcomePage>({
         component: "WelcomePage",
@@ -111,7 +111,7 @@ export const fixtures: LabFixture[] = [
             {id: "books", label: "几部作品", input: {props: {items: SHELF_ITEMS, now: SHELF_NOW}}},
             {id: "english", label: "英文界面", input: {props: {items: SHELF_ITEMS, now: SHELF_NOW}}},
         ],
-        load: async () => withProjectsText(createSubjectFixture<typeof ShelfList>((await import("nbook/plugins/projects/web/components/ShelfList.vue")).default, {events: ["open", "open-new-window", "edit", "remove", "create"], class: "w-full", runtimeProps: await covers()})),
+        load: async () => withProjectsText(createSubjectFixture<typeof ShelfList>((await import("nbook/plugins/projects/web/components/ShelfList.vue")).default, {events: ["open", "open-new-window", "edit", "export", "remove", "create"], class: "w-full", runtimeProps: await covers()})),
     }),
     defineLabFixture<typeof ProjectInfoDialog>({
         component: "ProjectInfoDialog",

@@ -57,21 +57,13 @@ const SKILL_PAGE_ENTRIES: readonly SkillEntry[] = [
 export const fixtures: LabFixture[] = [
     defineLabFixture<SettingsPageSubject<typeof ExternalAccessPage>>({
         component: "ExternalAccessPage",
-        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
         scenes: [
-            {id: "default", label: "缺省：能读写，写入都放手"},
-            {id: "off", label: "总开关关着：写入的审批方式停用"},
-            {id: "off-english", label: "英文界面：总开关关着"},
+            {id: "default", label: "缺省（浏览器）：能读写，写入都放手", input: {props: {showTerminalCommand: false}}},
+            {id: "desktop", label: "桌面版：含关窗留系统托盘与终端 nbook 命令", input: {props: {showTerminalCommand: true}}},
+            {id: "off", label: "总开关关着：写入的审批方式停用", input: {props: {showTerminalCommand: false}}},
+            {id: "off-english", label: "英文界面：总开关关着", input: {props: {showTerminalCommand: false}}},
         ],
-        load: async () => (await import("nbook/plugins/settings/web/lab/page-fixture")).createSettingsPageFixture((await import("nbook/plugins/agent/web/components/ExternalAccessPage.vue")).default, {
-            plugin: "nbook.agent",
-            catalogs: agentCatalogs,
-            settings: Object.values(agentSettings.settings) as ReadonlyArray<SettingDefinition<unknown>>,
-            layers: {
-                off: {user: {values: {[agentSettings.settings.externalCalls.key]: false}}},
-                "off-english": {user: {values: {[agentSettings.settings.externalCalls.key]: false}}},
-            },
-        }),
+        load: async () => (await import("./ExternalAccessPageFixture.vue")).default,
     }),
     defineLabFixture<SettingsPageSubject<typeof RequestTracePage>>({
         component: "RequestTracePage",

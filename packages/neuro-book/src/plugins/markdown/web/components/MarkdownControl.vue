@@ -7,7 +7,7 @@ import {computed, inject, markRaw, nextTick, onBeforeUnmount, onMounted, ref, sh
 
 import "@notnotype/nb-markdown/markdown.css";
 
-import {closeInlineDraft, createMarkdownEditorExtensions, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFrontmatterEol} from "@notnotype/nb-markdown/editor";
+import {clearFind, closeInlineDraft, createMarkdownEditorExtensions, findState, FRONTMATTER_REQUEST, listComments, markdownEditingActions, MarkdownProperties, markShownComment, REFRESH_REFERENCE_LINKS, releaseSelection, setFind, setFrontmatterEol} from "@notnotype/nb-markdown/editor";
 import type {MarkdownViewHost} from "@notnotype/nb-markdown/editor";
 import {markdownViewContext, useMarkdownText} from "@notnotype/nb-markdown/host";
 import {STICKER_PREVIEW_MIN_SIZE} from "@notnotype/nb-markdown";
@@ -20,6 +20,7 @@ import {editorEdgeTakenKey, editorImmersiveKey, editorMarginSheetKey, editorMenu
 import type {EditorControlHandle, EditorEditing, EditorOutline, TextEditorBinding, ViewStateSlot} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlEmits} from "nbook/plugins/editor/web/control";
 import type {DisplayLocale} from "nbook/shared/localized-text";
+import {describeRawHitInProse} from "nbook/shared/prose-spans";
 
 import {NBOOK_IMAGE_MISSING, nbookChips} from "../host";
 import {markdownMediaKey} from "../media";
@@ -453,6 +454,7 @@ const leave = (binding: TextEditorBinding): void => {
         // 没采纳的 AI 改稿只是画在正文上的，换回来不续：它盖着的原文可能已经被别处改了。
         closeInlineDraft(editor);
         findBar.value?.hide(false);
+        clearFind(editor);
         view.state = editor.state;
         view.scroll = scroller.value?.scrollTop ?? 0;
     }
@@ -679,6 +681,28 @@ watch(shell, (element) => {
 }, {flush: "post"});
 onBeforeUnmount(() => shellObserver?.disconnect());
 
+const HIT_REVEAL_AT = 0.35;
+const HIT_REVEAL_EDGE = 24;
+const FIND_FILLER = "\u{FFFC}";
+
+function textblockStringOf(block: EditorState["doc"]): string {
+    let out = "";
+    block.forEach((child) => {
+        if (child.isText) out += child.text ?? "";
+        else if (child.isLeaf) out += FIND_FILLER.repeat(child.nodeSize);
+        else out += FIND_FILLER + textblockStringOf(child) + FIND_FILLER;
+    });
+    return out;
+}
+
+function scrollPosToComfort(current: Editor, box: HTMLElement | null, pos: number): void {
+    if (box === null || box.clientHeight <= 0) return;
+    const area = box.getBoundingClientRect();
+    const caret = current.view.coordsAtPos(Math.max(0, Math.min(pos, current.state.doc.content.size)));
+    if (caret.top >= area.top + HIT_REVEAL_EDGE && caret.bottom <= area.bottom - HIT_REVEAL_EDGE) return;
+    box.scrollTop += caret.top - area.top - area.height * HIT_REVEAL_AT;
+}
+
 const handle: EditorControlHandle = {
     editing,
     // 没有菜单层（Lab、组件测试不经插件挂控件）就没有页边，也不交出批注条数（编辑区标题的“批注 N”据此出现）。
@@ -723,6 +747,82 @@ const handle: EditorControlHandle = {
         editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(doc.resolve(clamp(from)), doc.resolve(clamp(to)))).scrollIntoView());
         editor.view.focus();
     },
+    revealHit: ({rawStart, rawEnd, matchedText, matchCase}) => {
+        if (editor === null || bound === null) return;
+        const doc = editor.state.doc;
+        const rawText = bound.text.value;
+        const described = describeRawHitInProse(rawText, rawStart, Math.max(rawStart, rawEnd), matchedText, matchCase ?? false);
+        const fold = (value: string): string => ((matchCase ?? false) ? value : [...value].map((ch) => {
+            const lower = ch.toLowerCase();
+            return lower.length === ch.length ? lower : ch;
+        }).join(""));
+
+        let chosenFrom = -1;
+        let chosenTo = -1;
+        if (described.needle !== "" && !described.needle.includes(FIND_FILLER)) {
+            const foldedNeedle = fold(described.needle);
+            const candidates: Array<{readonly from: number; readonly to: number; readonly cumulative: number}> = [];
+            let cumulative = 0;
+            doc.descendants((node, pos) => {
+                if (!node.isTextblock) return true;
+                const rawBlock = textblockStringOf(node);
+                const hay = fold(rawBlock);
+                for (let at = hay.indexOf(foldedNeedle); at !== -1; at = hay.indexOf(foldedNeedle, at + foldedNeedle.length)) {
+                    const from = pos + 1 + at;
+                    candidates.push({from, to: from + described.needle.length, cumulative: cumulative + at});
+                }
+                cumulative += rawBlock.replaceAll(FIND_FILLER, "").length + 1;
+                return false;
+            });
+            const exact = candidates[described.occurrenceIndex];
+            const picked = exact ?? candidates.reduce<typeof candidates[number] | undefined>((best, item) => (
+                best === undefined || Math.abs(item.cumulative - described.cumulativeVisibleOffset) < Math.abs(best.cumulative - described.cumulativeVisibleOffset) ? item : best
+            ), undefined);
+            if (picked !== undefined) {
+                chosenFrom = picked.from;
+                chosenTo = picked.to;
+            }
+        }
+
+        if (chosenFrom < 0) {
+            let remaining = described.cumulativeVisibleOffset;
+            let fallbackPos = Selection.atStart(doc).from;
+            doc.descendants((node, pos) => {
+                if (!node.isTextblock) return true;
+                const rawBlock = textblockStringOf(node);
+                const visibleLen = rawBlock.replaceAll(FIND_FILLER, "").length;
+                if (remaining <= visibleLen) {
+                    let seen = 0;
+                    let local = 0;
+                    while (local < rawBlock.length && seen < remaining) {
+                        if (rawBlock[local] !== FIND_FILLER) seen += 1;
+                        local += 1;
+                    }
+                    fallbackPos = Math.min(doc.content.size, pos + 1 + local);
+                    remaining = -1;
+                    return false;
+                }
+                remaining -= visibleLen + 1;
+                fallbackPos = Math.min(doc.content.size, pos + 1 + rawBlock.length);
+                return false;
+            });
+            if (remaining >= 0 && doc.content.size > 0) fallbackPos = Selection.atEnd(doc).to;
+            chosenFrom = Math.max(0, Math.min(fallbackPos, doc.content.size));
+            chosenTo = chosenFrom;
+        }
+
+        const selection = chosenFrom === chosenTo
+            ? Selection.near(doc.resolve(chosenFrom))
+            : TextSelection.create(doc, Math.max(0, Math.min(chosenFrom, doc.content.size)), Math.max(0, Math.min(chosenTo, doc.content.size)));
+        editor.view.dispatch(editor.state.tr.setSelection(selection).setMeta("addToHistory", false));
+        const highlightQuery = matchedText ?? described.needle;
+        if (highlightQuery !== "" && !highlightQuery.includes(FIND_FILLER)) {
+            setFind(editor, {query: highlightQuery, matchCase: matchCase ?? false}, selection.from);
+        }
+        scrollPosToComfort(editor, scroller.value, selection.from);
+        editor.view.focus();
+        editor.commands.focus(null, {scrollIntoView: false});
+    },
 };
 
 /**
@@ -761,7 +861,7 @@ const onFindLeave = (to: Element | null): void => {
     commitNow();
     emit("leave");
 };
-/** 查找框开着时，焦点在正文里也能用 F3 跳、用 Esc 收起；别的处理先接了 Esc（菜单、卡片）就不管。 */
+/** 查找框开着或已有无框查找装饰（全书查找跳章，editor.md 输出 81、82）时，焦点在正文里也能用 F3 跳、用 Esc 收起或清高亮；别的处理先接了 Esc（菜单、卡片）就不管。 */
 const onFindKeys = (event: KeyboardEvent): void => {
     const bar = findBar.value;
     // Mac 的 ⌘H 是系统的“隐藏窗口”，替换另有这一个键。
@@ -771,10 +871,16 @@ const onFindKeys = (event: KeyboardEvent): void => {
         void bar.show(true);
         return;
     }
-    if (bar === null || !bar.open || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === "F3") bar.step(event.shiftKey ? -1 : 1);
-    else if (event.key === "Escape" && !event.shiftKey) bar.hide(root.value?.contains(document.activeElement) === true);
-    else return;
+    const activeFind = editor !== null && findState(editor).query !== "";
+    if (bar === null || (!bar.open && !activeFind) || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === "F3") {
+        bar.step(event.shiftKey ? -1 : 1);
+    } else if (event.key === "Escape" && !event.shiftKey) {
+        if (bar.open) bar.hide(root.value?.contains(document.activeElement) === true);
+        else if (editor !== null) clearFind(editor);
+    } else {
+        return;
+    }
     event.preventDefault();
     event.stopPropagation();
 };

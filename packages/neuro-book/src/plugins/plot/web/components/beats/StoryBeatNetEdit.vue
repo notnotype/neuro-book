@@ -3,7 +3,7 @@
  * 编辑一拍的共用停靠窗口（docs/specs/plot/beat-editor.md 输出 5、6、8、13）：
  * 因果网图与章节编排共用同一组件，只画与发事件，真实世界写入与撤销栈由宿主（`beat-edit-host.ts`）驱动。
  */
-import {computed, nextTick, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 
 import {
     AnchoredPopover,
@@ -318,11 +318,43 @@ function commitTagRename() {
     }
 }
 
+let tagMenuTimer: number | null = null;
+function clearTagMenuTimer() {
+    if (tagMenuTimer !== null) {
+        window.clearTimeout(tagMenuTimer);
+        tagMenuTimer = null;
+    }
+}
+
 function closeTagMenuSoon() {
-    window.setTimeout(() => {
+    clearTagMenuTimer();
+    tagMenuTimer = window.setTimeout(() => {
+        tagMenuTimer = null;
         tagInputOpen.value = false;
     }, 160);
 }
+
+function closePopovers() {
+    clearTagMenuTimer();
+    if (editingTag.value !== null) {
+        commitTagRename();
+        editingTag.value = null;
+    }
+    tagInputOpen.value = false;
+}
+
+function deactivate() {
+    flushNow();
+    closePopovers();
+}
+
+watch(
+    () => props.open,
+    (open) => {
+        if (!open) closePopovers();
+    },
+);
+onBeforeUnmount(clearTagMenuTimer);
 
 const timeRef = ref<InstanceType<typeof StoryBeatNetTimeField> | null>(null);
 const bodyRef = ref<HTMLElement | null>(null);
@@ -351,7 +383,7 @@ const headerStateText = computed(() => {
     return bt("saved");
 });
 
-defineExpose({focusField, flush: flushNow, restoreDraft});
+defineExpose({focusField, flush: flushNow, restoreDraft, deactivate});
 </script>
 
 <template>
@@ -675,7 +707,7 @@ defineExpose({focusField, flush: flushNow, restoreDraft});
         </div>
 
         <AnchoredPopover
-            :open="Boolean(editingTag && editingTagObj)"
+            :open="props.open && Boolean(editingTag && editingTagObj)"
             :anchor="editingTag?.anchor ?? null"
             side="bottom"
             align="start"
