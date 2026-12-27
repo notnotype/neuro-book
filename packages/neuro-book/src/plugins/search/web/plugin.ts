@@ -3,30 +3,41 @@
  * - 提供 `searchClientKey`（`SearchClient`）；
  * - 发布公开状态 `nbook.search/projectBound` 与 `nbook.search/hasSession`；
  * - 注册 `search` 命令域下的 4 条命令（`expose.agent: "never"`，`nbook.search.open` 默认键位 `Mod+Shift+F`，避开 `Mod+Shift+H`）；
- * - 登记常驻检索页面 `nbook.search.page`（Phase 1 底座占位，Phase 2 3 席盲评定调后挂载完整双栏与侧栏视图）。
+ * - 挂载 `workbench.overlays` 居中双栏光学大浮窗（`SearchDialog`）与 `editor.pages` 独立侧边对照检索页（`SearchPage`，`nbook.search.page`），两者共享同一会话控制器；
+ * - 向标题栏“编辑”菜单与写作景/IDE“章节”视图标题栏贡献检索入口。
  */
 
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import {useText} from "@notnotype/nb-ui/text-port";
 import {Type} from "typebox";
 import {computed, defineComponent, h} from "vue";
 
-import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID} from "nbook/plugins/canon/shared/contracts";
+import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
 import type {WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {documentCoordinatorKey, EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
+import {documentCoordinatorKey, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {filesKey} from "nbook/plugins/files/shared/contracts";
 import {historyRevertKey} from "nbook/plugins/history/shared/contracts";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
+import {
+    WORKBENCH_OVERLAYS_POINT,
+    WORKBENCH_TITLEBAR_MENU_POINT,
+    WORKBENCH_VIEW_TITLE_POINT,
+} from "nbook/plugins/workbench/shared/contracts";
+import type {
+    OverlayDeclaration,
+    TitlebarMenuItemDeclaration,
+    ViewTitleItemDeclaration,
+} from "nbook/plugins/workbench/shared/contracts";
+import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
 import {
-    SEARCH_HAS_SESSION_KEY,
     SEARCH_NEXT_HIT_COMMAND,
     SEARCH_OPEN_COMMAND,
     SEARCH_OPEN_REPLACE_COMMAND,
@@ -37,7 +48,13 @@ import {
     searchProjectContract,
 } from "../shared/contracts";
 import {createBrowserSearchClient} from "./client";
+import {createSearchController} from "./search-controller";
 import {searchText} from "./text";
+
+export const SEARCH_DIALOG_OVERLAY = "nbook.search.dialog";
+export const SEARCH_MENU_FIND_ITEM = "nbook.search.menu.find";
+export const SEARCH_MENU_REPLACE_ITEM = "nbook.search.menu.replace";
+export const SEARCH_CHAPTERS_VIEW_ITEM = "nbook.search.view.chapters";
 
 const searchPublicState = definePublicState(descriptor.id, {
     projectBound: {type: "boolean", unready: false, reason: searchText("state.unbound")},
@@ -74,7 +91,7 @@ const STEP_DECLARATION = (description: string): WrittenCommandDeclaration => ({
     description,
     args: Type.Object({}, {additionalProperties: false}),
     effect: "read",
-    when: {requires: [SEARCH_PROJECT_BOUND_KEY, SEARCH_HAS_SESSION_KEY]},
+    when: {requires: [SEARCH_PROJECT_BOUND_KEY, searchPublicState.key("hasSession")]},
     expose: {agent: "never"},
 });
 
@@ -83,26 +100,32 @@ const SEARCH_PAGE_DECLARATION: Written<EditorPageDeclaration, "title"> = {
     restore: true,
 };
 
-const SearchPagePlaceholder = defineComponent({
-    name: "SearchPagePlaceholder",
-    inheritAttrs: false,
-    setup: () => {
-        const text = useText();
-        return () =>
-            h(
-                "section",
-                {
-                    "class": "flex h-full flex-col gap-2 p-6 text-[var(--text-secondary)]",
-                    "data-search-page": "",
-                    "data-page-rendered": "",
-                },
-                [
-                    h("h1", {class: "text-[length:var(--text-base)] font-medium text-[var(--text-primary)]"}, text.t(searchText("page.heading"))),
-                    h("p", {class: "text-[length:var(--text-sm)]"}, text.t(searchText("page.empty"))),
-                ],
-            );
+const TITLEBAR_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: TitlebarMenuItemDeclaration}> = [
+    {
+        id: SEARCH_MENU_FIND_ITEM,
+        declaration: {group: "edit", section: "3_search", order: 1, command: SEARCH_OPEN_COMMAND},
     },
-});
+    {
+        id: SEARCH_MENU_REPLACE_ITEM,
+        declaration: {group: "edit", section: "3_search", order: 2, command: SEARCH_OPEN_REPLACE_COMMAND},
+    },
+];
+
+const VIEW_TITLE_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: ViewTitleItemDeclaration}> = [
+    {
+        id: SEARCH_CHAPTERS_VIEW_ITEM,
+        declaration: {
+            view: CANON_CHAPTERS_VIEW_ID,
+            section: "1_search",
+            order: 1,
+            command: SEARCH_OPEN_COMMAND,
+            icon: "i-lucide-search",
+            placement: "inline",
+        },
+    },
+];
+
+const OVERLAY_DECLARATION: OverlayDeclaration = {};
 
 export const searchBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
@@ -126,6 +149,9 @@ export const searchBrowserPlugin: PluginDefinition = {
             {capability: COMMANDS_POINT, id: SEARCH_NEXT_HIT_COMMAND, declaration: STEP_DECLARATION("Jump to the next hit in the active book search session.")},
             {capability: COMMANDS_POINT, id: SEARCH_PREVIOUS_HIT_COMMAND, declaration: STEP_DECLARATION("Jump to the previous hit in the active book search session.")},
             {capability: EDITOR_PAGES_POINT, id: SEARCH_PAGE_ID, declaration: SEARCH_PAGE_DECLARATION},
+            ...TITLEBAR_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
+            ...VIEW_TITLE_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_VIEW_TITLE_POINT, id, declaration})),
+            {capability: WORKBENCH_OVERLAYS_POINT, id: SEARCH_DIALOG_OVERLAY, declaration: OVERLAY_DECLARATION},
         ],
         activate: async (context) => {
             const bound = context.services.require(windowProjectKey).project !== null;
@@ -136,22 +162,60 @@ export const searchBrowserPlugin: PluginDefinition = {
                 context.services.resolve(historyRevertKey),
             ]);
 
+            const commands = commandsRes.status === "resolved" ? commandsRes.instance : null;
+
             const created = createBrowserSearchClient({
                 remote: context.remote.use(searchProjectContract),
                 bound,
                 documents: documentsRes.status === "resolved" ? documentsRes.instance : null,
                 files: filesRes.status === "resolved" ? filesRes.instance : null,
-                commands: commandsRes.status === "resolved" ? commandsRes.instance : null,
+                commands,
                 historyRevert: historyRes.status === "resolved" ? historyRes.instance : null,
+            });
+
+            const controller = createSearchController({
+                client: created.client,
+                openSidePage: async () => {
+                    if (commands === null) return;
+                    await commands.execute(OPEN_PAGE_COMMAND, {
+                        id: SEARCH_PAGE_ID,
+                        group: "side",
+                    });
+                },
+            });
+
+            context.scope.register({
+                kind: "search-controller",
+                label: `${descriptor.id} controller`,
+                value: controller,
+                release: (value) => value.dispose(),
             });
 
             const stateBindings = bindingsOf(searchPublicState, {
                 projectBound: computed(() => bound),
-                hasSession: created.hasSession,
+                hasSession: computed(() => created.hasSession.value || controller.hits.value.length > 0),
             });
 
+            const overlayImpl: WorkbenchOverlayImplementation = {
+                // `.vue` 仅在 load() 内动态导入，避免 bun test 导入本文件时解析 `.vue`。
+                load: async () => {
+                    const SearchDialog = (await import("./components/SearchDialog.vue")).default;
+                    return defineComponent({
+                        name: "SearchDialogOverlay",
+                        setup: () => () => h(SearchDialog, {controller}),
+                    });
+                },
+            };
+
             const pageImpl: EditorPageImplementation = {
-                load: async () => SearchPagePlaceholder,
+                load: async () => {
+                    const SearchPage = (await import("./components/SearchPage.vue")).default;
+                    return defineComponent({
+                        name: "SearchPageHost",
+                        inheritAttrs: false,
+                        setup: () => () => h(SearchPage, {controller}),
+                    });
+                },
             };
 
             return {
@@ -159,11 +223,15 @@ export const searchBrowserPlugin: PluginDefinition = {
                 contributions: {
                     [PUBLIC_STATE_POINT]: Object.fromEntries(stateBindings.bindings),
                     [EDITOR_PAGES_POINT]: {[SEARCH_PAGE_ID]: pageImpl},
+                    [WORKBENCH_OVERLAYS_POINT]: {[SEARCH_DIALOG_OVERLAY]: overlayImpl},
+                    [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(TITLEBAR_MENU_ITEMS),
+                    [WORKBENCH_VIEW_TITLE_POINT]: menuImplementations(VIEW_TITLE_ITEMS),
                     [COMMANDS_POINT]: {
                         [SEARCH_OPEN_COMMAND]: {
                             run: (args: unknown) => {
                                 const given = (args ?? {}) as {readonly query?: string; readonly replace?: boolean; readonly domain?: string};
                                 created.openSession({query: given.query, replace: given.replace, domain: given.domain});
+                                controller.openOverlay({query: given.query, replace: given.replace, domain: given.domain});
                                 return {ok: true, value: created.client.session()};
                             },
                         },
@@ -171,23 +239,28 @@ export const searchBrowserPlugin: PluginDefinition = {
                             run: (args: unknown) => {
                                 const given = (args ?? {}) as {readonly query?: string};
                                 created.openSession({query: given.query, replace: true});
+                                controller.openOverlay({query: given.query, replace: true});
                                 return {ok: true, value: created.client.session()};
                             },
                         },
                         [SEARCH_NEXT_HIT_COMMAND]: {
                             run: async () => {
                                 const stepped = await created.client.stepHit(1);
-                                return stepped.ok
-                                    ? {ok: true, value: stepped.value}
-                                    : {ok: false, code: "unavailable", reason: searchText("errors.noHits")};
+                                if (stepped.ok) {
+                                    await controller.selectHit(stepped.value.hitId);
+                                    return {ok: true, value: stepped.value};
+                                }
+                                return {ok: false, code: "unavailable", reason: searchText("errors.noHits")};
                             },
                         },
                         [SEARCH_PREVIOUS_HIT_COMMAND]: {
                             run: async () => {
                                 const stepped = await created.client.stepHit(-1);
-                                return stepped.ok
-                                    ? {ok: true, value: stepped.value}
-                                    : {ok: false, code: "unavailable", reason: searchText("errors.noHits")};
+                                if (stepped.ok) {
+                                    await controller.selectHit(stepped.value.hitId);
+                                    return {ok: true, value: stepped.value};
+                                }
+                                return {ok: false, code: "unavailable", reason: searchText("errors.noHits")};
                             },
                         },
                     },
