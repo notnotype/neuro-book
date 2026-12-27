@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t02-wave1-shell-p0-and-editor
-status: active
+status: done
 updated: 2026-12-27
 ---
 
