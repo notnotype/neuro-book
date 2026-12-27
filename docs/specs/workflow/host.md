@@ -11,31 +11,34 @@ owners:
 
 ## 目标与非目标
 
-内置插件 `nbook.workflow` 让别的服务端插件登记一条分步或单步流式的流程，由它受控地持久运行：未启动时不建库；启动时先落盘去重与互斥凭据，每步做完记账，停在等人看的地方可以跨重启保持，支持实时流式增量推送、按明确快照身份抢占选稿（早停）、停下与接着做，并对模型请求次数做串行预占保护、对花费做实时记账与可选上限拦截。它完全领域无关，不认识小说；具体业务流程由登记它的插件定义（如 [`writing.pipeline`](../writing/pipeline.md)）。
+内置插件 `nbook.workflow` 让别的服务端插件登记一条分步或单步流式的流程，由它受控地持久运行：未启动时不建库；启动时先落盘去重与互斥凭据，每步做完记账并自动投影零猜测的活态拓扑图（Live Graph IR），停在等人看的地方可以跨重启保持，支持实时流式增量与拓扑图帧推送、按明确快照身份抢占选稿（早停）、停下与接着做，并对模型与受控子代理调用次数做统一串行预占保护、对花费做实时记账与可选上限拦截；同时提供统一工作流目录与面向 Agent 的一等发现、启动、查询、停止工具。它完全领域无关，不认识小说；具体业务流程由登记它的插件定义（如 [`writing.pipeline`](../writing/pipeline.md)）。
 
 不承诺：
 
-- 作者自由画连线编程、第三方插件绕过登记直接执行任意动态脚本，或按时间自动触发。
-- 流程步骤内部嵌套开启 Agent 会话，或在流程内等待会话工具审批。
+- 作者自由画连线编程、第三方插件绕过登记或绕过审批直接同进程执行任意脚本，或按时间自动触发。
+- 未显式声明能力位（`capabilities.subagent: true`）的流程在步骤内部调用子代理（高频写作管线默认关闭，保持无会话单次调用快路径）；任何 Agent 工具亦不承诺代作者落盘正文、代答人工门或私自调高预算上限。
 - 恰好执行一次（Exactly-Once）：进程在一步执行途中被强行结束时，恢复后该步会再执行一次；有外部写入副作用的步骤由宿主提供持久化未决写围栏与稳定幂等键，由登记方按幂等键对账去重。
 - 跨机器同步：运行记录位于本机状态根，复制作品目录时不随作品迁移。
 - 应用升级改变流程版本号后继续接着跑旧版本在途运行（输出 9）。
 
 ## 术语与参与者
 
-- **流程**：登记方给出的一份定义，含流程 id、正整数版本、步骤表、提问表、阶段表与可选的成功免列任务标记。
+- **流程**：登记方给出的一份定义，含流程 id、正整数版本、步骤表、提问表、阶段表（`stages`，支持 `loopKind?: "reflect" | "tick"` 与 `actorTag`）、可选能力声明（`capabilities`）、可选目录元数据（`catalog`）与可选的成功免列任务标记。
 - **运行**：一条流程在一部作品名下的一次执行，拥有关联的**并发互斥键**（`concurrencyKey`，缺省等于流程 id）与**持久模式**（`durable` 分步持久或 `ephemeral-stream` 单步流式快路径）。
-- **步骤**：`read`（读取）、`model`（无会话单次模型请求，支持流式文本或强制结构化返回）、`write`（写入）三类。
-- **候选快照**：流程在运行边界登记的一份不可变阶段产物（带唯一 `snapshotId`、轮次、`contentHash` 与大值引用），供窗口预览或按快照身份显式选定。
+- **步骤**：`read`（读取）、`model`（无会话单次模型请求，支持流式文本或强制结构化返回）、`write`（写入），以及按流程能力位受控放行的 `subagent`（受控子代理）与 `tool`（工具步骤）。
+- **活态拓扑图（Live Graph IR）**：由宿主随执行自动生成并持久化的结构化执行图快照（`WorkflowGraphSnapshot`：节点含真实 `round`、`actorTag`、`batchSummary`、有界 `ioPreview`；边含 `normal / fork / join / loop_back`；`loopStates`）及单节点检视详情（`WorkflowGraphNodeDetail`）。
+- **候选快照**：流程在运行边界登记的一份不可变阶段产物（带唯一 `snapshotId`、轮次、`contentHash`、可选多分支锚点 `branchId` / `artifactKind` 与大值引用），供窗口预览或按快照身份显式选定。
 - **提问**：流程停下来等待人类回答的门禁点，每个提问有名字、完整回答 schema 与可选的窗口受限回答 schema。
+- **工作流目录与 Agent 工具**：经 `catalog`（`agentAccess: "approval" | "allowed"`）向 Agent 开放的只读/受控目录入口，由 `nbook.workflow` 统一向 `nbook.agent` 贡献 `workflow_list`、`workflow_run`、`workflow_status`、`workflow_stop` 四个一等工具。
 
 ## 输入与前置条件
 
-- 登记：流程 id 必须以登记方插件 id 加 `.` 开头；版本为正整数；每个提问提供 TypeBox schema。同一流程 id 重复登记同步拒绝。
+- 登记：流程 id 必须以登记方插件 id 加 `.` 开头；版本为正整数；每个提问提供 TypeBox schema。同一流程 id 重复登记同步拒绝。`capabilities.subagent` 与 `capabilities.tool` 缺省均为 `false`；`catalog` 缺省不向 Agent 暴露（等价 `agentAccess: "none"`）。
 - 启动：`{flow, project, requestId, concurrencyKey?, durability?, input, origin?, limits?}`。`limits` 为 `{calls?: 正整数, cost?: 正数美元}`；缺省 `calls` 采用流程或宿主技术防死循环上限，`cost` 缺省不设拦截上限（只记账显示）。
 - 回答：`{project, run, ask, answer}`，`ask` 为运行当前等待的提问标识。
 - 选稿（含抢占早停）：`{project, run, expectedRevision, snapshotId, contentHash, commandId}`。
-- 能登记与按服务端门面操作运行的，仅限拥有该流程前缀的服务端插件；窗口远程合同 `nbook.workflow/runs` 每次调用均须传入 `project` 并核对运行归属。
+- 活态图查询：`graph({project, run})` 与 `nodeDetail({project, run, nodeId})`。
+- 能登记与按服务端门面操作运行的，仅限拥有该流程前缀的服务端插件；窗口远程合同 `nbook.workflow/runs` 每次调用均须传入 `project` 并核对运行归属；Agent 工具仅能发现、启动、查询、停止声明了 `agentAccess !== "none"` 的目录工作流（且不可覆盖预算上限）。
 
 ## 输出与可观察行为
 
@@ -53,6 +56,11 @@ owners:
 12. **后台任务同步投影与关停提示。** 宿主向 [`workbench.background-tasks`](../workbench/background-tasks.md) 同步零 I/O 交出内存镜像行（活跃运行优先，总行数不超过 `100`、已结束历史不超过 `50`；声明 `hideSucceeded` 的已完成运行不列）；`running` 行 `stoppable` 为真，`waiting` 行状态为“等你处理”且 `stoppable` 为假；关停工作提示只报告 `running` 运行。
 13. **保留与清扫。** 未结束运行持久保留；已结束运行每部作品每条流程保留最近 `10` 条，淘汰旧运行时同步清扫无活跃运行及快照引用的孤儿大值，但保留限期请求去重瘦回执。
 14. **未用无痕。** 从未启动过任何运行时，不创建 `<状态根>/workflow/runs.sqlite`，后台任务清单无行。
+15. **活态拓扑图谱与节点检视。** 宿主自动捕获每个步骤的真实 `round`、`nodeId`、`stepName`、`label`、`kind`、`stageId`、`branchKey`、`actorTag`、起止时间、耗时、解析模型、缓存命中、用量、关联快照/发现项及有界脱敏 `ioPreview`（绝不向主图塞入超长正文或敏感私密键）。`graph` 返回完整 `WorkflowGraphSnapshot`，`nodeDetail` 返回点击检视器所需的输入/输出/流式预览、用量、快照、发现项与批处理子项列表；流订阅同步推送经 UTF-8 预算压缩的 `kind: "graph"` 帧。`durable` 运行的图谱随执行持久化，重启或缓存重放后不丢节点、不重复节点/边。
+16. **通用编排原语（`flow.map` 与 `flow.loop`）。** `flow.map(items, fn, opts)` 在受控并发度下扇出执行：项数 `<= 4` 时在活态图中自然展开为并行分支并生成 `fork` / `join` 边；项数 `> 4` 时自动聚合为单个 `batch` 叠卡节点，实时统计 `total / completed / running / failed / flagged` 并在 `nodeDetail.batchItems` 中保留逐项状态与错误信息。`flow.loop(opts, fn)` 驱动受硬上限保护的有界循环（支持 `loopKind: "reflect" | "tick"`），自动为循环内全部步骤注入真实 `round`（1-based），进入下一轮时生成带简短原因标签的 `loop_back` 回边，收敛、退化回退或达上限时记录 `exitReason` 并生成清晰出口边。
+17. **按能力位受控开放 `subagent`（及可选 `tool`）步骤。** 仅当流程显式声明 `capabilities.subagent: true` 时允许调用 `subagent` 步骤或 `flow.subagent(...)`；未声明能力位时直接拒绝为 `capability-denied`，宿主未配置执行器时拒绝为 `subagent-unavailable`。受控 `subagent` 步骤与模型步骤共享同一同步串行调用额度与花费预占、绑定运行 `AbortSignal` 一键停止，并在活态图中投影为 `kind: "subagent"` 节点（支持 `actorTag`）。
+18. **统一工作流目录与一等 Agent 工具面。** `nbook.workflow` 向 `nbook.agent` 贡献 `workflow_list`、`workflow_run`、`workflow_status`、`workflow_stop` 四个工具：`workflow_list` 仅返回声明了 `catalog.agentAccess !== "none"` 的流程；`workflow_run` 写入 `origin` 关联调用会话，对 `agentAccess === "approval"` 走写级审批门、对 `"allowed"` 放行直启，复用流程 `prepareStart` 校验并严守并发互斥、预算预占与人工门，禁止覆盖预算上限；`workflow_status` 返回状态、活态图摘要、候选快照引用与等待中的人工门；`workflow_stop` 请求中止在途运行。四个工具均严禁落盘正文、代答人工门、抢选快照或调高预算。
+19. **Agent 动态脚本编排（`workflow_orchestrate`）（planned）。** 在 Phase 2.5 复用隔离 Bun 子进程基础设施与白名单 `wf.*` 异步 RPC 代理（`step / tool / model / subagent / all / map / loop / ask / snapshot`），每次调用强制人工审批并受调用硬顶与进程组强杀约束，运行态与确定性复用流共用同一账本、预算水表与活态拓扑图（契约冻结见提案第九节）。
 
 ## 状态与转换
 
@@ -89,6 +97,9 @@ owners:
 | `not-waiting` | 当前未处在该提问等待态（已答过或状态已变） | 重读运行最新状态 |
 | `stale-revision` | 选稿携带的 `expectedRevision` 或快照哈希与当前不符 | 重读最新可选快照集由作者重新确认 |
 | `unknown-snapshot` | 指定的 `snapshotId` 在该运行中不存在或未通过门槛 | 重读可选快照列表 |
+| `unknown-node` | 指定的 `nodeId` 在该运行的活态图中不存在 | 重读 `graph` 快照 |
+| `capability-denied` | 流程未在 `capabilities` 中声明 `subagent` 或 `tool` 权限 | 保持无会话快路径或由流程作者显式声明能力位 |
+| `subagent-unavailable` | 宿主未配置受控子代理执行器或子代理无法启动 | 检查 Agent 服务状态后重试 |
 | `busy` | 运行正在执行、正在停下或存在未收口写入 | 等待当前动作结算后再试 |
 | `not-resumable` | 当前状态不允许接着做 | 按当前状态展示 |
 | `ended` | 运行已处于完成或已放弃终态 | 只读查看 |
@@ -99,7 +110,7 @@ owners:
 
 ## 边界与兼容
 
-- 公开接口：服务端按调用方插件前缀隔离的 `workflowHostKey` 服务；面向浏览器窗口的远程合同 `nbook.workflow/runs`（列出、读取、分片读快照、回答、按版本选稿、停下、接着做、放弃、调高上限及摘要/增量流事件）；通用零 `node:*` 协议类型位于 `@notnotype/nb-workflow/protocol`。
+- 公开接口：服务端按调用方插件前缀隔离的 `workflowHostKey` 服务；面向浏览器窗口的远程合同 `nbook.workflow/runs`（列出、读取、读活态图 `graph`、读节点详情 `nodeDetail`、分片读快照、回答、按版本选稿、停下、接着做、放弃、调高上限及摘要/增量/图谱流事件）；面向 Agent 的四个一等目录工具（`workflow_list`、`workflow_run`、`workflow_status`、`workflow_stop`）；通用零 `node:*` 协议类型位于 `@notnotype/nb-workflow/protocol`（含活态图谱 IR 与 `actorTag` / `loopKind` / `branchId` / `artifactKind` 世界推演锚点）。
 - 登记方义务：改变步骤拓扑、提问名或端口语义时递增流程整数 `version`；写入步骤使用宿主传入的确定性幂等键去重；可由业务分支消化的人工冲突（如章节基线已变）作为结构化返回值入账，不抛系统异常。
 
 ## 验收与 Smoke
@@ -109,22 +120,26 @@ owners:
 3. Given 调用次数上限为 `2`、已用 `1` 次且接下来有两路并行模型步骤同时发起，When 执行到并行块，Then 串行预占只放行其中 `1` 路发出 HTTP 请求，另一路在发出前以 `limit-reached` 拦下，总发出请求严格不超过 `2` 次。
 4. Given `v0` 快照已登记、后台正在流式生成 `v1`，When 窗口携带 `v0` 的 `snapshotId + contentHash + expectedRevision + commandId` 调用 `select`，Then 服务端原子选定 `v0` 并中止 `v1` 在途请求，迟到回调不覆盖 `selectedSnapshotId`；若传入过期修订则返回 `stale-revision`。
 5. Given 模型流连续输出含大量控制字符与多字节中文的长文本，When 窗口订阅流事件，Then 首块立即到达、每帧 JSON 编码后字节数均低于预算上限，终态快照与完整原文逐字节一致。
+6. Given 某流程使用 `flow.map`（分别传入 `<= 4` 项与 `> 4` 项含失败项）与 `flow.loop`（跨多轮并经历中断重启重放），When 窗口经 `graph` 与 `nodeDetail` 查询，Then `<= 4` 项呈现 `fork`/`join` 并行支线、`> 4` 项折叠为带失败与待核计数的 `batch` 叠卡节点、`loop` 呈现真实 `round` 与 `loop_back` 回边及 `exitReason`，且重启重放后节点不重复不丢失。
+7. Given 两条分别声明 `capabilities.subagent: false` 与 `true` 的流程，When 触发子代理步骤、超出共享调用上限或中止运行，Then 未声明能力位返回 `capability-denied`，声明后共享预算预占并在运行中止时联动取消子代理。
+8. Given 目录中同时登记了 `agentAccess: "none"`、`"approval"` 与 `"allowed"` 三类流程，When Agent 调用 `workflow_list` / `workflow_run` / `workflow_status` / `workflow_stop`，Then 仅可见后两类、遵守审批与互斥预算边界，且无法通过工具落盘、代答人工门或调高预算。
 
-Smoke：插件集成测试在真实服务端与子进程上运行场景 1 到 5。
+Smoke：插件集成测试在真实服务端与子进程上运行场景 1 到 8。
 
 ## 实现合同
 
-- **公开入口**：`packages/neuro-book/src/plugins/workflow/shared/contracts.ts`（`workflowHostKey`、`workflowRunsContract`、`FlowError` 及类型与 schema）与 `@notnotype/nb-workflow/protocol`（零 `node:*`/`bun:*` 跨端通用流式与快照协议）。
-- **owner 与依赖方向**：`nbook.workflow`（只有服务端入口），单向依赖 `@notnotype/nb-workflow`（`.`、`./protocol`、`./bun-sqlite`）、`@notnotype/nb-runtime`、`nbook.models`、`nbook.tasks` 与宿主能力（`stateRootKey`、`clockKey`、`projectsKey`、`runningWorkKey`），零小说领域依赖。
+- **公开入口**：`packages/neuro-book/src/plugins/workflow/shared/contracts.ts`（`workflowHostKey`、`workflowRunsContract`、`WORKFLOW_TOOL_IDS`、`FlowError` 及类型与 schema）与 `@notnotype/nb-workflow/protocol`（零 `node:*`/`bun:*` 跨端通用流式、活态图谱 IR 与快照协议）。
+- **owner 与依赖方向**：`nbook.workflow`（只有服务端入口），单向依赖 `@notnotype/nb-workflow`（`.`、`./protocol`、`./bun-sqlite`）、`@notnotype/nb-runtime`、`nbook.models`、`nbook.tasks`、可选 `nbook.agent`（仅用于工具贡献与受控子代理桥接）与宿主能力（`stateRootKey`、`clockKey`、`projectsKey`、`runningWorkKey`），零小说领域依赖。
 - **关键内部不变量**：
   1. 首包前持久受理与 `(project, concurrency_key) WHERE outcome IS NULL` 唯一活跃索引由 SQLite 事务守卫；瘦请求回执表 `flow_request_receipts` 独立于 10 条历史运行清扫周期保留，防止旧 `requestId` 重发重复扣费。
-  2. 模型调用预占在同一同步临界区内原子核对并递增 `calls` 与 `open_calls`，杜绝并行分支同拍越过额度上限。
+  2. 模型调用与受控子代理调用共享同一同步临界区原子核对并递增 `calls` 与 `open_calls`，杜绝并行分支同拍越过额度上限。
   3. 候选快照正文存于独立于引擎 `workflow_values` 清扫周期的内容寻址表 `flow_snapshot_blobs`，内部步骤推进不改变选稿 CAS `revision`，`select` 单事务锁定快照并立即封闭在途分支。
   4. `write` 步骤执行前持久化写入 `unsettled_write_key`，仅在正常收口后清除，确保超时或崩溃后重入必先按同一幂等键对账。
+  5. 活态图谱节点 ID 按作用域路径确定性生成并随 `durable` 执行持久化至 `flow_run_graphs`，确保重启与缓存重放零重复节点/边，主图与 `kind: "graph"` 帧严格受 UTF-8 字节预算裁剪。
 
 ## 证据
 
-- 批准依据：[提案：`nb-workflow` 重构与敏捷写作管线实现方案](../../proposals/workflow-ui-and-writing-pipeline.md)（开发者 2026-12-26 接受）。
-- 实现入口：[`workflow/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/plugin.ts)、[`workflow/backend/host.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/host.ts)、[`workflow/backend/store.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/store.ts)、[`workflow/backend/steps.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/steps.ts)、[`workflow/backend/stream-hub.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/stream-hub.ts)、[`protocol.ts`](../../../packages/nb-workflow/src/protocol.ts)
-- 合同测试：[`workflow/host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts)（输出 1 到 14、验收场景 1 到 5）、[`protocol-and-loop.test.ts`](../../../packages/nb-workflow/test/protocol-and-loop.test.ts)
+- 批准依据：[提案：`nb-workflow` 重构与敏捷写作管线实现方案](../../proposals/workflow-ui-and-writing-pipeline.md)（开发者 2026-12-26 接受，2026-12-27 全局拉远修订）。
+- 实现入口：[`workflow/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/plugin.ts)、[`workflow/backend/host.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/host.ts)、[`workflow/backend/graph.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/graph.ts)、[`workflow/backend/agent-tools.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/agent-tools.ts)、[`workflow/backend/store.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/store.ts)、[`workflow/backend/steps.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/steps.ts)、[`workflow/backend/stream-hub.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/stream-hub.ts)、[`protocol.ts`](../../../packages/nb-workflow/src/protocol.ts)
+- 合同测试：[`workflow/host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts)（输出 1 到 18、验收场景 1 到 8）、[`protocol-and-loop.test.ts`](../../../packages/nb-workflow/test/protocol-and-loop.test.ts)
 - Smoke：[`workflow/host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts)（含真实子进程强杀恢复验收）

@@ -49,7 +49,7 @@ owners:
 9. **所见即所认早停与写作景不滚走动作位。** 运行或待采纳期间，在编辑器滚动区外层顶缘显示不占文档流高度的轻浮动作条：未出合格稿前只可“停下”；已有合格稿且后台审修中时，按钮明示“采用初稿 / 采用第 1 稿”并按 [`workflow.host`](../workflow/host.md) 输出 6 原子锁定作者所见 `snapshotId`、中止后台分支；审校详情并入写作景右缘互斥面板。
 10. **单一写者落稿、撤回认领与定稿交棒。** 采纳仅由单一写者提交：① 绑定窗口编辑器内采纳时，等输入组字结束并结算视图后，以单次 `closeHistory` 事务写入并经编辑器同一保存队列落盘（`Ctrl+Z` 一步撤回）；② 经协调器结算冻结后的受控文件提交，核对磁盘 `baselineHash`（若原稿已被手改冲突则转入对照预览逐处选择，绝不盲写），带操作分组写入并由 [`workspace.history`](../workspace/history.md) 输出 16 认领点亮纸顶“助手改过 · 撤回这一轮”。两条路径绝不双写。收到真实保存成功回执后才登记 `DraftCommitted`，同时候选版本切换封存只读，后续回退交棒给 `Ctrl+Z`、纸顶撤回与版本历史。
 11. **定稿后显式 `Write-After-Verify`。** 写后跨章深度检查（[`plot.checks`](../plot/checks.md)）与设定/状态候选提取仅在存在有效 `DraftCommitted`（文件后续被改或撤回即标过期）且作者显式触发时运行，独立展示预算与取消。提取结果只生成带原句出处的候选差异，须经 [`canon.revisions`](../canon/revisions.md) 既有预览与浏览器作者确认后发布；入账失败不重写正文、不重跑写章。
-12. **对话遥控与安全边界。** 助手工具 `writing_pipeline` 仅能启动、查看或停止已获授权的章节任务，并在对话流内渲染固化终态摘要的紧凑回执卡（提供“去看稿”跳转）；工具、MCP 与模型均不得绕过作者确认直接落稿、答人工门或调高预算上限。
+12. **统一工作流目录、活态拓扑图投影与对话遥控边界。** `nbook.writing.fast`、`nbook.writing.quality` 与 `nbook.writing.refine-snapshot` 均显式声明 `capabilities: { subagent: false, tool: false }`（坚守单章无会话快路径）、补齐真实 `stages`（含 `loopKind: "reflect"` 与审尺 `actorTag`）并经 `nbook.workflow` 统一目录以 `agentAccess: "approval"` 向 Agent 开放：Agent 可经 `workflow_list` / `workflow_run` / `workflow_status` / `workflow_stop` 发现、经审批启动、追踪活态图进度与停止写作任务（以及复用 `executeToolAction` 紧凑回执）；工具、MCP 与模型均不得绕过作者确认直接落稿、代答人工门或调高预算上限。运行中发射的活态拓扑图如实呈现 L0 直出、L1 双尺并行（`fork` / `join`）、反思回环（`loop_back`、真实 `round`）与退化回滚出口，且备料与图谱预览中私密便签 0 泄漏。
 
 ## 状态与转换
 
@@ -85,7 +85,7 @@ owners:
 
 ## 边界与兼容
 
-- 公开接口：`nbook.writing` 远程合同 `nbook.writing/pipeline`（启动、从快照精修、按版本选稿、登记保存回执、显式触发设定候选提取及流事件）与给助手的工具 `writing_pipeline`。
+- 公开接口：`nbook.writing` 远程合同 `nbook.writing/pipeline`（启动、从快照精修、按版本选稿、登记保存回执、显式触发设定候选提取及流事件），以及登记在 `nbook.workflow` 统一目录中的三条写作工作流（供 Agent 经 `workflow_list` / `workflow_run` / `workflow_status` / `workflow_stop` 受控触发）。
 - 跨插件边界：只经 `nbook.workflow`、`nbook.plot`、`nbook.models`、`nbook.files`、`nbook.history`、`nbook.canon` 各自 `shared/contracts.ts` 公开合同协作，不深引内部模块。
 
 ## 验收与 Smoke

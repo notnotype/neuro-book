@@ -316,3 +316,61 @@ adrs: []
   3. **独立 UI 包命名与边界**：命名为 `@notnotype/nb-workflow-ui`（`private: true`, `AGPL-3.0-only`），剥离一切小说专属字段回 `nbook.writing` 注册表注入，采用含 `BatchGroup` 叠卡舱的零依赖结构化书案工序轨；砍掉 `LayoutEnginePort`（`elkjs`）、重型连线编排画布与 `nbpipe1:` 第三市场口令。
   4. **旧分支处置与既有拍板继承**：不整支合入 `w70-t03-workflow` / `w70-t07-book-start-ui`；`nb-canon` 5 条还原依赖修复链独立审计；干净移植 `nbook.workflow` 宿主租约与持久化写未决围栏精华并继承 2026-12-20 已拍板规则（花费默认只记不拦、`manual` 隐藏稿纸新生成入口但保留后台任务处置与显式命令且未用不建库、严禁无作者新消息/点击擅自代答人工门）；正式归档废止 `writing.book-start`。
   5. **推进顺序**：先行冻结 P0 安全回执与正式 Spec、落地 Phase 1 后端引擎底座与硬回归单测，同时独立派发 `@notnotype/nb-workflow-ui` 的 3 席同题视觉盲评，待盲评定调与 `@notnotype/nb-style-distiller` 对齐后依次推进 UI 实装与稿纸端到端接线。
+
+- **2026-12-27 · 开发者决定（Item #160 全局拉远修订）**：基于全仓拉远架构审计，对 4 项顶层架构取舍全选推荐方案 A（详见第九节），保留 `master` Phase 1 扎实底座并新增 **Phase 1.5 通用化收口**，同步修订并解除旧版“永久禁止受控 `subagent` 步骤”与“仅限竖向工序列表”的局部过窄约束，冻结 Phase 2.5 `workflow_orchestrate` 动态编排契约。
+
+---
+
+## 九、2026-12-27 全局拉远修订（Phase 1.5 通用化与双入口统一）
+
+### 9.1 四项顶层架构拍板结论
+
+1. **保留 Phase 1 底座 + 补齐轻量 Phase 1.5 通用化收口**：不回滚 Phase 1 底座（SQLite 持久受理与瘦回执、`concurrencyKey` 细粒度互斥、串行预算预占、持久化未决写围栏、UTF-8 帧切分、`omp.ts` 跨协议单次尝试拦截、`nbook.writing` 硬门与逆序补丁），直接在之上补齐通用活态图谱数据面、`flow.map` / `flow.loop`、统一目录与 Agent 一等工具面、受控 `subagent` 能力位与 4 个轻量世界推演锚点。
+2. **双触发入口 + 动态编排两步走**：
+   - **Phase 1.5（立即落地）**：打通「统一工作流目录（`FlowDefinition.catalog`）+ 4 个 Agent 一等工具（`workflow_list`、`workflow_run`、`workflow_status`、`workflow_stop`）」，实现确定性复用流（含写作管线 `nbook.writing.*`）的 App UI 与 Agent 双入口触发，并严守 Agent 工具不得代落盘正文、不得代答人工门、不得擅自提预算的铁律；
+   - **Phase 2.5（本节冻结契约，紧跟 UI 盲评与写作闭环落地）**：补齐 Agent 临时脚本动态编排 `workflow_orchestrate`（Code-as-Workflow），与轻量本地数据处理工具 `nbook.agent.eval` 形成清晰分层。
+3. **按工作流策略开放受控 `subagent` 能力**：高频单章写作管线（`nbook.writing`）继续坚守 `capabilities: { subagent: false, tool: false }` 的无会话单次模型调用快路径与缓存命中优势；`nbook.workflow` 宿主层不再永久自阉，改为按 `FlowDefinition.capabilities.subagent` 显式声明放行受控 `subagent` 步骤，并与模型步共享同一同步预算预占、运行 `AbortSignal` 一键停止、审批透传与活态图谱遥测。
+4. **全面对齐通用活态拓扑图数据面与世界推演锚点**：
+   - `@notnotype/nb-workflow/protocol` 导出零 `node:*` 的通用活态图谱 IR（`WorkflowGraphNode`、`WorkflowGraphEdge` 含 `normal / fork / join / loop_back`、`WorkflowGraphSnapshot`、`WorkflowGraphNodeDetail`、`kind: "graph"` 有界流帧）；
+   - `nbook.workflow` 宿主暴露 `graph({ project, run })` 与 `nodeDetail({ project, run, nodeId })` RPC，持久化 `durable` 运行图谱确保重启/重放零丢失，修复 `round` 真实注入并补齐 `flow.map`（`<= 4` 展开并行 + `fork/join`、`> 4` 折叠 `batch` 叠卡节点）与 `flow.loop`（真实 `round`、`loop_back` 回边与退出原因）；
+   - 预留 4 个轻量世界推演与多域锚点：`WorkflowGraphNode.actorTag?`、`WorkflowStageUnit(bounded_loop).loopKind?: "reflect" | "tick"`、`WorkflowCandidateSnapshotRef.branchId?` / `artifactKind?`、受控 `subagent` 能力位。后续 `@notnotype/nb-workflow-ui` 盲评转向「纸墨风原生 SVG 活态拓扑图 + 点击节点检视器 + 轻量领域插槽」，强制用写作管线、头脑风暴/Agent 编排、世界推演/批量巡检三类异构夹具同场验收。
+
+### 9.2 正式冻结：Phase 2.5 `workflow_orchestrate` 动态编排契约与安全红线
+
+为避免 Agent 临时多步编排继续割裂在瞬态 `eval` 与对话手搓 `agent_spawn` 之间，同时根绝旧版同进程 `new Function` 的安全与崩溃风险，正式冻结 Phase 2.5 `workflow_orchestrate` 的执行契约如下：
+
+1. **工具入口与参数边界**：
+   - 工具 ID：`nbook.workflow.orchestrate`（`providerName: "workflow_orchestrate"`，`effect: "write"`，`book: true`，不开放无审批自动放行）。
+   - 输入形状：
+     ```ts
+     interface WorkflowOrchestrateInput {
+       readonly project?: string;
+       readonly requestId?: string;
+       /** 给人看的本次编排标题（进后台任务清单与活态图标题）。 */
+       readonly title: string;
+       /** 编排目标与结构摘要（展示在强制审批卡首屏，供作者一眼看懂将执行什么）。 */
+       readonly summary: string;
+       /** 受控 ESM 异步编排脚本体：接收白名单 `wf` 与只读 `input`，返回最终结构化摘要。 */
+       readonly script: string;
+       /** 传给脚本的只读 JSON 输入。 */
+       readonly input?: JsonValue;
+       /** 建议调用次数上限（宿主按全局硬顶向下夹取，不可突破安全上限）。 */
+       readonly maxCalls?: number;
+       /** 声明拟调用的白名单工具名与子代理 Profile 名（用于审批卡预检与运行期白名单锁定）。 */
+       readonly declaredTools?: readonly string[];
+       readonly declaredProfiles?: readonly string[];
+     }
+     ```
+2. **强制进程级隔离沙箱（复用 `eval/kernels.ts` 基础设施）**：
+   - 编排脚本**严禁**在服务端主进程以 `new Function` / `eval` 同进程执行；必须复用 [`packages/neuro-book/src/plugins/agent/backend/eval/kernels.ts`](../../packages/neuro-book/src/plugins/agent/backend/eval/kernels.ts) 已验证的独立 Bun 子进程进程组隔离基础设施（`detached: true`、`--no-env-file`、进程组 `SIGKILL` 整组回收、看门狗自收、双向 IPC + 双管道排空与严格握手超时）。
+   - 隔离进程仅注入只读 `input` 与白名单异步 RPC 代理对象 `wf`（不注入宿主机凭据、不开放直连模型 SDK、不提供 `process.env` 敏感密钥）：
+     - `wf.step(label, fn)`：确定性编排记录点（自动落盘重放账本并生成 `action` 节点）；
+     - `wf.tool(name, args)`：经宿主 IPC 转发至 `nb-harness` 既有工具执行链，受 `declaredTools` 锁定与会话原审批规则约束；
+     - `wf.model(label, req)`：经宿主 `nbook.workflow` 同步串行预占预算、固定作品缓存键与跨 chunk 剥离器发起单次模型调用；
+     - `wf.subagent(label, { profile, prompt, input?, outputSchema? })`：仅允许调用 `declaredProfiles` 白名单内的 Profile，共享同一运行预算、取消信号与审批透传；
+     - `wf.all(branches)`、`wf.map(items, fn, { concurrency?, label?, actorTag? })`、`wf.loop({ id, label, maxRounds, hardCap?, loopKind? }, fn)`、`wf.ask(spec)`、`wf.snapshot(artifact)`。
+   - **零手工埋点成图**：脚本无需任何手写绘图指令，上述 `wf.*` 调用自动由 `nbook.workflow` 宿主实时投影为标准 `WorkflowGraphSnapshot`（含 `fork / join / loop_back` 边、`BatchGroup` 叠卡节点、真实 `round` 与节点 I/O 检视详情），与确定性复用流共用 100% 同一套活态图视图。
+3. **不可逾越的安全与信任红线**：
+   - **每次强制审批**：`workflow_orchestrate` 每次调用一律进入用户审批门（绝不支持 `agentAccess: "allowed"` 免审），审批卡固定展示 `title`、`summary`、`declaredTools` / `declaredProfiles`、有效调用次数上限与脚本文本预览。
+   - **硬顶护栏**：运行默认 `durability: "durable"`，写入 `origin: sessionId`；调用总次数受宿主硬顶夹取（即使脚本请求更大 `maxCalls` 亦强制截断），单次运行受总时长看门狗与 `AbortSignal` 整组进程强杀保护。
+   - **严禁越权落盘与代答**：脚本与 `wf.*` 代理永远不提供绕过作者确认的静默正文写盘、代答 `wf.ask` 人工门或自我调高预算上限的接口；需要修改作品文件时必须走 `wf.tool` 正常写审批链或产出候选快照供作者在界面采纳。
