@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NeuroBook 12-20 ~ 12-27 全部设计评审稿总对照板</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg-main, #edeae2);
+    color: var(--text-main, #1f1d1a);
+    font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1620px; margin: 0 auto; padding: 20px 24px 48px; display: flex; flex-direction: column; gap: 18px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+  .sub { margin: 5px 0 0; font-size: 13px; color: var(--text-secondary, #5a554c); line-height: 1.5; }
+  .panel {
+    background: var(--bg-panel, #fdfbf7);
+    border: 1px solid var(--border-color, #dcd6ca);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .nav-wrap { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--border-color, #dcd6ca); }
+  .nav-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .nav-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary, #6b655b); min-width: 138px; }
+  .nav-row { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+  .nav-pill {
+    border: 1px solid var(--border-color, #dcd6ca);
+    background: transparent;
+    color: var(--text-secondary, #4d4942);
+    border-radius: 8px;
+    padding: 5px 11px;
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background .14s ease, border-color .14s ease, color .14s ease;
+  }
+  .nav-pill:hover { background: var(--bg-hover, #ece7dd); color: var(--text-main, #1f1d1a); }
+  .nav-pill[aria-current="true"] {
+    background: var(--accent-main, #2b5f7e);
+    border-color: var(--accent-main, #2b5f7e);
+    color: #fff;
+    font-weight: 500;
+  }
+  .nav-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; }
+  .stage-bar {
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--bg-subtle, #f4f0e8);
+    border-bottom: 1px solid var(--border-color, #dcd6ca);
+  }
+  .stage-title { font-size: 14px; font-weight: 600; }
+  .stage-note { font-size: 12.5px; color: var(--text-secondary, #5a554c); margin-left: 10px; }
+  .btn {
+    border: 1px solid var(--border-color, #d5cfc3);
+    background: var(--bg-panel, #fdfbf7);
+    color: inherit;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .btn:hover { background: var(--bg-hover, #e9e4da); }
+  .btn-primary { background: var(--accent-main, #2b5f7e); border-color: var(--accent-main, #2b5f7e); color: #fff; }
+  .btn-primary:hover { opacity: .92; background: var(--accent-main, #2b5f7e); }
+  #stage-mount { width: 100%; min-height: 860px; background: #edeae2; }
+  .section-head { padding: 14px 16px 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border-color, #dcd6ca); }
+  .gtabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .gtab {
+    border: 1px solid var(--border-color, #dcd6ca);
+    background: transparent;
+    color: var(--text-secondary, #4d4942);
+    border-radius: 8px;
+    padding: 5px 12px;
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .gtab[aria-current="true"] { background: var(--bg-subtle, #ece7dd); color: var(--text-main, #1f1d1a); border-color: var(--accent-main, #2b5f7e); font-weight: 600; }
+  .gpane { padding: 14px 16px 18px; }
+  .gpane[hidden] { display: none; }
+  .gdesc { margin: 0 0 12px; font-size: 12.5px; color: var(--text-secondary, #5a554c); line-height: 1.55; }
+  .ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+  .gcard {
+    margin: 0;
+    border: 1px solid var(--border-color, #dcd6ca);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--bg-subtle, #f6f3ec);
+    cursor: zoom-in;
+    transition: border-color .14s ease, transform .14s ease;
+  }
+  .gcard:hover { border-color: var(--accent-main, #2b5f7e); transform: translateY(-1px); }
+  .gcard img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; background: #fff; }
+  .gcard figcaption { padding: 8px 11px; font-size: 12.5px; color: var(--text-main, #1f1d1a); border-top: 1px solid var(--border-color, #e3ddd2); }
+  details.idx { padding: 12px 16px; }
+  details.idx summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+  table.tbl { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
+  table.tbl th, table.tbl td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border-color, #e3ddd2); }
+  table.tbl th { color: var(--text-secondary, #5a554c); font-weight: 600; }
+  .link-a, .link-btn { color: var(--accent-main, #2b5f7e); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
+  #lightbox {
+    position: fixed; inset: 0; z-index: 9999;
+    background: rgba(15, 14, 12, 0.84);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  #lightbox.open { display: flex; }
+  #lightbox img { max-width: 96vw; max-height: 86vh; border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,.45); background: #fff; }
+  #lightbox .lcap { color: #f4f1ea; margin-top: 10px; font-size: 13px; }
+  .qa-box { padding: 14px 16px; }
+  .qa-note { width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fff); color: inherit; font: inherit; font-size: 13px; resize: vertical; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main>
+  <header>
+    <div>
+      <h1>NeuroBook 12-20 ~ 12-27 全部设计评审稿总对照板</h1>
+      <p class="sub">上方为 <strong>15 份完整可交互 HTML 活原型</strong>（单舞台按需加载，不卡顿，可随时点「全屏对照」与 <code>127.0.0.1:4217</code> 真机 1:1 比对）；下方为 <strong>12-26 ~ 12-27 离岗期四场盲评定案高清图集</strong>（点击任意图可放大）。另有 12-25 时间轴 × 世界线 3 席活原型已在同面板 <code>w00039 / t65</code> 直接可看。</p>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button type="button" class="btn btn-primary" onclick="openCurrentFullscreen()">全屏对照当前原型</button>
+    </div>
+  </header>
+
+  <section class="panel">
+    <div class="nav-wrap">
+      <div class="nav-group"><div class="nav-label">五景终稿 (12-22)</div><div class="nav-row"><button type="button" class="nav-pill" data-proto="scenes-writing" onclick="selectProto('scenes-writing')"><span class="dot"></span><span>写作景（含本章剧情 & 此刻与设定）</span></button><button type="button" class="nav-pill" data-proto="scenes-canon" onclick="selectProto('scenes-canon')"><span class="dot"></span><span>设定景（目录树 + 活页设定）</span></button><button type="button" class="nav-pill" data-proto="scenes-causal" onclick="selectProto('scenes-causal')"><span class="dot"></span><span>因果景（真因果网图 × 伏笔 × 知情）</span></button><button type="button" class="nav-pill" data-proto="scenes-arrange" onclick="selectProto('scenes-arrange')"><span class="dot"></span><span>编排景（章节编排 + 伏笔丝弦）</span></button><button type="button" class="nav-pill" data-proto="scenes-agent" onclick="selectProto('scenes-agent')"><span class="dot"></span><span>Agent 景（同步 Bot r6）</span></button></div></div><div class="nav-group"><div class="nav-label">Bot & 控件 (12-20~22)</div><div class="nav-row"><button type="button" class="nav-pill" data-proto="bot-delegates" onclick="selectProto('bot-delegates')"><span class="dot"></span><span>Bot 聊天 / 委托单切换终稿 (r6)</span></button><button type="button" class="nav-pill" data-proto="ui-kit-plot" onclick="selectProto('ui-kit-plot')"><span class="dot"></span><span>全站控件展示台 & 伏笔脉络轴 (t17 r3)</span></button><button type="button" class="nav-pill" data-proto="canon-entry" onclick="selectProto('canon-entry')"><span class="dot"></span><span>剧情设定条目页活页卡 (t17)</span></button><button type="button" class="nav-pill" data-proto="ide-bots" onclick="selectProto('ide-bots')"><span class="dot"></span><span>IDE 右栏 Bot 终稿 (t15)</span></button><button type="button" class="nav-pill" data-proto="ide-settings" onclick="selectProto('ide-settings')"><span class="dot"></span><span>IDE 设置窗其余页终稿 (t15)</span></button><button type="button" class="nav-pill" data-proto="ide-nomodel" onclick="selectProto('ide-nomodel')"><span class="dot"></span><span>无模型空态终稿 (t15)</span></button></div></div><div class="nav-group"><div class="nav-label">12-23 四赛道终稿</div><div class="nav-row"><button type="button" class="nav-pill" data-proto="track1-canon-rpg" onclick="selectProto('track1-canon-rpg')"><span class="dot"></span><span>赛道 1：RPG 角色档案卡终稿</span></button><button type="button" class="nav-pill" data-proto="track2-rp-v1" onclick="selectProto('track2-rp-v1')"><span class="dot"></span><span>赛道 2：RP 模式一期终稿</span></button><button type="button" class="nav-pill" data-proto="track3-inline-ai" onclick="selectProto('track3-inline-ai')"><span class="dot"></span><span>赛道 3：行内 AI（FB-2）终稿</span></button><button type="button" class="nav-pill" data-proto="track4-book-start" onclick="selectProto('track4-book-start')"><span class="dot"></span><span>赛道 4：星空开书引导终稿</span></button></div></div>
+    </div>
+    <div class="stage-bar">
+      <div>
+        <span class="stage-title" id="stage-title">加载中…</span>
+        <span class="stage-note" id="stage-note"></span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <a id="stage-raw" href="prototypes/scenes-writing/index.html" target="_blank" class="btn">新标签打开</a>
+        <button type="button" class="btn btn-primary" onclick="openCurrentFullscreen()">全屏体验</button>
+      </div>
+    </div>
+    <div id="stage-mount" data-nbdev-embed="prototypes/scenes-writing/index.html" data-height="860" data-title="写作景（含本章剧情 & 此刻与设定）"></div>
+  </section>
+
+  <section class="panel">
+    <div class="section-head">
+      <div style="font-size:14.5px;font-weight:600;">12-26 ~ 12-27 离岗期盲评定案高清图集（工作流 R2 · 扫榜看板 · 全书查找替换 · 导出 &amp; 对话 OS）</div>
+      <div class="gtabs"><button type="button" class="gtab" data-gal="wf-r2" aria-current="true" onclick="selectGal('wf-r2')">工作流 nb-workflow-ui R2 盲评定案（12-27）</button><button type="button" class="gtab" data-gal="radar-r1" aria-current="false" onclick="selectGal('radar-r1')">AI 扫榜看板 R1 盲评定案（12-26）</button><button type="button" class="gtab" data-gal="search-r1" aria-current="false" onclick="selectGal('search-r1')">全书智能查找与替换 R1 盲评定案（12-27）</button><button type="button" class="gtab" data-gal="export-dialogue" aria-current="false" onclick="selectGal('export-dialogue')">作品导出 & 对话原生 OS 定案（12-26）</button></div>
+    </div>
+    <div class="gpane" data-gpane="wf-r2"><p class="gdesc">拍板配方：以方案丙为底（横向单轨卷轴 + 1:1 微缩点链），吸甲的点阵/缩放微控/绿矢量闪电与因果高亮 + 乙的阶段分组时间线与「裁」印。注：原 HTML 因离岗期建在临时 child worktree 未及时入 nbdev 而随容器回收丢失，此处补全高清定案图对照真机。</p><div class="ggrid"><figure class="gcard" onclick="openLightbox('galleries/wf-c-01.webp', this.dataset.cap)" data-cap="方案丙（底座）· 写作管线 L0/L1 亮色"><img src="galleries/wf-c-01.webp" alt="方案丙（底座）· 写作管线 L0/L1 亮色" loading="lazy" /><figcaption>方案丙（底座）· 写作管线 L0/L1 亮色</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/wf-c-02.webp', this.dataset.cap)" data-cap="方案丙（底座）· Agent 编排与 320px 聊天气泡卡"><img src="galleries/wf-c-02.webp" alt="方案丙（底座）· Agent 编排与 320px 聊天气泡卡" loading="lazy" /><figcaption>方案丙（底座）· Agent 编排与 320px 聊天气泡卡</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/wf-c-03.webp', this.dataset.cap)" data-cap="方案丙（底座）· 世界引擎多 Tick 与 BatchGroup"><img src="galleries/wf-c-03.webp" alt="方案丙（底座）· 世界引擎多 Tick 与 BatchGroup" loading="lazy" /><figcaption>方案丙（底座）· 世界引擎多 Tick 与 BatchGroup</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/wf-c-04.webp', this.dataset.cap)" data-cap="方案丙（底座）· 暗色耗时时间线"><img src="galleries/wf-c-04.webp" alt="方案丙（底座）· 暗色耗时时间线" loading="lazy" /><figcaption>方案丙（底座）· 暗色耗时时间线</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/wf-a-01.webp', this.dataset.cap)" data-cap="方案甲（吸纳点阵/缩放/绿闪电/因果高亮）· 写作管线"><img src="galleries/wf-a-01.webp" alt="方案甲（吸纳点阵/缩放/绿闪电/因果高亮）· 写作管线" loading="lazy" /><figcaption>方案甲（吸纳点阵/缩放/绿闪电/因果高亮）· 写作管线</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/wf-b-04.webp', this.dataset.cap)" data-cap="方案乙（吸纳阶段分组时间线 + 「裁」印）· 暗色时间线"><img src="galleries/wf-b-04.webp" alt="方案乙（吸纳阶段分组时间线 + 「裁」印）· 暗色时间线" loading="lazy" /><figcaption>方案乙（吸纳阶段分组时间线 + 「裁」印）· 暗色时间线</figcaption></figure></div></div><div class="gpane" data-gpane="radar-r1" hidden><p class="gdesc">拍板配方：以甲（观风志）为骨架与主视觉，吸丙的右侧三段上下文/迷你走势/异动热词/斜纹垄断标，吸乙的 StyleLab 导出预览与争议评标识。</p><div class="ggrid"><figure class="gcard" onclick="openLightbox('galleries/radar-a-01.webp', this.dataset.cap)" data-cap="方案甲（主视觉底座）· 亮色番茄总览"><img src="galleries/radar-a-01.webp" alt="方案甲（主视觉底座）· 亮色番茄总览" loading="lazy" /><figcaption>方案甲（主视觉底座）· 亮色番茄总览</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/radar-a-02.webp', this.dataset.cap)" data-cap="方案甲（主视觉底座）· 起点单书与段评突刺"><img src="galleries/radar-a-02.webp" alt="方案甲（主视觉底座）· 起点单书与段评突刺" loading="lazy" /><figcaption>方案甲（主视觉底座）· 起点单书与段评突刺</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/radar-a-03.webp', this.dataset.cap)" data-cap="方案甲（主视觉底座）· 暗色刺猬猫"><img src="galleries/radar-a-03.webp" alt="方案甲（主视觉底座）· 暗色刺猬猫" loading="lazy" /><figcaption>方案甲（主视觉底座）· 暗色刺猬猫</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/radar-c-02.webp', this.dataset.cap)" data-cap="方案丙（吸纳右侧三段上下文）· 起点单书"><img src="galleries/radar-c-02.webp" alt="方案丙（吸纳右侧三段上下文）· 起点单书" loading="lazy" /><figcaption>方案丙（吸纳右侧三段上下文）· 起点单书</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/radar-b-02.webp', this.dataset.cap)" data-cap="方案乙（吸纳 StyleLab 导出与争议评）· 起点单书"><img src="galleries/radar-b-02.webp" alt="方案乙（吸纳 StyleLab 导出与争议评）· 起点单书" loading="lazy" /><figcaption>方案乙（吸纳 StyleLab 导出与争议评）· 起点单书</figcaption></figure></div></div><div class="gpane" data-gpane="search-r1" hidden><p class="gdesc">拍板配方：以方案丙（Seat-3）为主视觉，吸方案乙（Seat-2）扁平引语分段过滤与别名上下文标注。</p><div class="ggrid"><figure class="gcard" onclick="openLightbox('galleries/search-c-01.webp', this.dataset.cap)" data-cap="方案丙（主视觉）· 亮色双栏浮窗"><img src="galleries/search-c-01.webp" alt="方案丙（主视觉）· 亮色双栏浮窗" loading="lazy" /><figcaption>方案丙（主视觉）· 亮色双栏浮窗</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/search-c-02.webp', this.dataset.cap)" data-cap="方案丙（主视觉）· 安全替换 Diff"><img src="galleries/search-c-02.webp" alt="方案丙（主视觉）· 安全替换 Diff" loading="lazy" /><figcaption>方案丙（主视觉）· 安全替换 Diff</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/search-c-03.webp', this.dataset.cap)" data-cap="方案丙（主视觉）· 侧边分屏页"><img src="galleries/search-c-03.webp" alt="方案丙（主视觉）· 侧边分屏页" loading="lazy" /><figcaption>方案丙（主视觉）· 侧边分屏页</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/search-c-04.webp', this.dataset.cap)" data-cap="方案丙（主视觉）· 暗色纸墨"><img src="galleries/search-c-04.webp" alt="方案丙（主视觉）· 暗色纸墨" loading="lazy" /><figcaption>方案丙（主视觉）· 暗色纸墨</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/search-b-01.webp', this.dataset.cap)" data-cap="方案乙（吸纳引语过滤与别名标注）· 亮色双栏"><img src="galleries/search-b-01.webp" alt="方案乙（吸纳引语过滤与别名标注）· 亮色双栏" loading="lazy" /><figcaption>方案乙（吸纳引语过滤与别名标注）· 亮色双栏</figcaption></figure></div></div><div class="gpane" data-gpane="export-dialogue" hidden><p class="gdesc">作品导出终稿（丙）与第三维度对话原生工作台 R4 提案终稿（桌面 + 移动）。</p><div class="ggrid"><figure class="gcard" onclick="openLightbox('galleries/export-c-01.webp', this.dataset.cap)" data-cap="导出弹窗（方案丙）· EPUB 亮色"><img src="galleries/export-c-01.webp" alt="导出弹窗（方案丙）· EPUB 亮色" loading="lazy" /><figcaption>导出弹窗（方案丙）· EPUB 亮色</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/export-c-03.webp', this.dataset.cap)" data-cap="导出弹窗（方案丙）· 暗色完成态"><img src="galleries/export-c-03.webp" alt="导出弹窗（方案丙）· 暗色完成态" loading="lazy" /><figcaption>导出弹窗（方案丙）· 暗色完成态</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/diag-r4-d1.webp', this.dataset.cap)" data-cap="对话 OS R4 · 桌面静谧首屏"><img src="galleries/diag-r4-d1.webp" alt="对话 OS R4 · 桌面静谧首屏" loading="lazy" /><figcaption>对话 OS R4 · 桌面静谧首屏</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/diag-r4-d3.webp', this.dataset.cap)" data-cap="对话 OS R4 · 桌面双窗对照"><img src="galleries/diag-r4-d3.webp" alt="对话 OS R4 · 桌面双窗对照" loading="lazy" /><figcaption>对话 OS R4 · 桌面双窗对照</figcaption></figure><figure class="gcard" onclick="openLightbox('galleries/diag-r4-m1.webp', this.dataset.cap)" data-cap="对话 OS R4 · 移动首屏"><img src="galleries/diag-r4-m1.webp" alt="对话 OS R4 · 移动首屏" loading="lazy" /><figcaption>对话 OS R4 · 移动首屏</figcaption></figure></div></div>
+  </section>
+
+  <section class="panel">
+    <details class="idx">
+      <summary>全部 15 份交互原型索引与对照要点（点击可直达）</summary>
+      <table class="tbl">
+        <thead><tr><th>日期</th><th>原型</th><th>重点对照问题</th><th>打开</th></tr></thead>
+        <tbody><tr><td>12-22</td><td><strong>写作景（含本章剧情 & 此刻与设定）</strong></td><td>重点对照真机图 #9（本章剧情 / 此刻与设定）、精装目录紧凑/含细纲切换</td><td><a href="prototypes/scenes-writing/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('scenes-writing', true)">舞台加载</button></td></tr><tr><td>12-22</td><td><strong>设定景（目录树 + 活页设定）</strong></td><td>对照设定树结构、层级与状态动效</td><td><a href="prototypes/scenes-canon/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('scenes-canon', true)">舞台加载</button></td></tr><tr><td>12-22</td><td><strong>因果景（真因果网图 × 伏笔 × 知情）</strong></td><td>对照因果景顶栏、过滤与零挤压抽屉</td><td><a href="prototypes/scenes-causal/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('scenes-causal', true)">舞台加载</button></td></tr><tr><td>12-22</td><td><strong>编排景（章节编排 + 伏笔丝弦）</strong></td><td>重点对照真机图 #13（章节编排底部跨章伏笔在 IDE 里的双重底栏问题）</td><td><a href="prototypes/scenes-arrange/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('scenes-arrange', true)">舞台加载</button></td></tr><tr><td>12-22</td><td><strong>Agent 景（同步 Bot r6）</strong></td><td>重点对照真机图 #1（场景切回穿帮）与 Bot 三层侧栏</td><td><a href="prototypes/scenes-agent/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('scenes-agent', true)">舞台加载</button></td></tr><tr><td>12-22</td><td><strong>Bot 聊天 / 委托单切换终稿 (r6)</strong></td><td>重点对照真机图 #11（聊天/委托单切换丑）、图 #10（侧栏收展态）</td><td><a href="prototypes/bot-delegates/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('bot-delegates', true)">舞台加载</button></td></tr><tr><td>12-21</td><td><strong>全站控件展示台 & 伏笔脉络轴 (t17 r3)</strong></td><td>重点对照真机图 #3/#4/#5（圆角过圆膨胀成胶囊）、控件尺寸与伏笔轴</td><td><a href="prototypes/ui-kit-plot/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('ui-kit-plot', true)">舞台加载</button></td></tr><tr><td>12-21</td><td><strong>剧情设定条目页活页卡 (t17)</strong></td><td>对照 1 活页卡 = 1 真实模块、横向时光书签带与右侧悬浮抽屉</td><td><a href="prototypes/canon-entry/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('canon-entry', true)">舞台加载</button></td></tr><tr><td>12-20</td><td><strong>IDE 右栏 Bot 终稿 (t15)</strong></td><td>对照真机图 #6（右栏视图堆积）、图 #7（会话列表）、图 #10</td><td><a href="prototypes/ide-bots/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('ide-bots', true)">舞台加载</button></td></tr><tr><td>12-20</td><td><strong>IDE 设置窗其余页终稿 (t15)</strong></td><td>对照设置窗排版、控件圆角与分组</td><td><a href="prototypes/ide-settings/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('ide-settings', true)">舞台加载</button></td></tr><tr><td>12-20</td><td><strong>无模型空态终稿 (t15)</strong></td><td>对照简约空态标准（无多余背景插画）</td><td><a href="prototypes/ide-nomodel/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('ide-nomodel', true)">舞台加载</button></td></tr><tr><td>12-23</td><td><strong>赛道 1：RPG 角色档案卡终稿</strong></td><td>12-23 终稿（此前未进 nbdev，本次补入）</td><td><a href="prototypes/track1-canon-rpg/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('track1-canon-rpg', true)">舞台加载</button></td></tr><tr><td>12-23</td><td><strong>赛道 2：RP 模式一期终稿</strong></td><td>12-23 终稿（此前未进 nbdev，本次补入）</td><td><a href="prototypes/track2-rp-v1/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('track2-rp-v1', true)">舞台加载</button></td></tr><tr><td>12-23</td><td><strong>赛道 3：行内 AI（FB-2）终稿</strong></td><td>12-23 终稿（此前未进 nbdev，本次补入）</td><td><a href="prototypes/track3-inline-ai/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('track3-inline-ai', true)">舞台加载</button></td></tr><tr><td>12-23</td><td><strong>赛道 4：星空开书引导终稿</strong></td><td>12-23 终稿（此前未进 nbdev，本次补入）</td><td><a href="prototypes/track4-book-start/index.html" target="_blank" class="link-a">直接打开</a> · <button type="button" class="link-btn" onclick="selectProto('track4-book-start', true)">舞台加载</button></td></tr></tbody>
+      </table>
+    </details>
+  </section>
+
+  <section class="panel qa-box" data-nbdev-question="audit-notes" data-nbdev-type="text" data-nbdev-label="对照后补充指出的未还原点（选填，可在右侧栏直接附截图提交）">
+    <div style="font-size:13.5px;font-weight:600;">对照真机后的补充批注（选填）</div>
+    <p class="sub" style="margin-top:3px;">你可以直接在这块写下比对出的具体偏差（或在面板右侧栏贴图 / 聊天里继续发图），提交后我会立刻并入整修清单。</p>
+    <textarea id="audit-note-input" class="qa-note" rows="4" placeholder="例如：写作景的本章剧情应还原 r4-writing 的……；Bot 顶栏切换应还原 r6-final 的……"></textarea>
+  </section>
+</main>
+
+<div id="lightbox" onclick="closeLightbox()">
+  <img id="lb-img" src="" alt="" />
+  <div class="lcap" id="lb-cap"></div>
+</div>
+
+<script>
+const PROTOS = [{"id": "scenes-writing", "group": "五景终稿 (12-22)", "title": "写作景（含本章剧情 & 此刻与设定）", "date": "12-22", "note": "重点对照真机图 #9（本章剧情 / 此刻与设定）、精装目录紧凑/含细纲切换", "url": "prototypes/scenes-writing/index.html"}, {"id": "scenes-canon", "group": "五景终稿 (12-22)", "title": "设定景（目录树 + 活页设定）", "date": "12-22", "note": "对照设定树结构、层级与状态动效", "url": "prototypes/scenes-canon/index.html"}, {"id": "scenes-causal", "group": "五景终稿 (12-22)", "title": "因果景（真因果网图 × 伏笔 × 知情）", "date": "12-22", "note": "对照因果景顶栏、过滤与零挤压抽屉", "url": "prototypes/scenes-causal/index.html"}, {"id": "scenes-arrange", "group": "五景终稿 (12-22)", "title": "编排景（章节编排 + 伏笔丝弦）", "date": "12-22", "note": "重点对照真机图 #13（章节编排底部跨章伏笔在 IDE 里的双重底栏问题）", "url": "prototypes/scenes-arrange/index.html"}, {"id": "scenes-agent", "group": "五景终稿 (12-22)", "title": "Agent 景（同步 Bot r6）", "date": "12-22", "note": "重点对照真机图 #1（场景切回穿帮）与 Bot 三层侧栏", "url": "prototypes/scenes-agent/index.html"}, {"id": "bot-delegates", "group": "Bot & 控件 (12-20~22)", "title": "Bot 聊天 / 委托单切换终稿 (r6)", "date": "12-22", "note": "重点对照真机图 #11（聊天/委托单切换丑）、图 #10（侧栏收展态）", "url": "prototypes/bot-delegates/index.html"}, {"id": "ui-kit-plot", "group": "Bot & 控件 (12-20~22)", "title": "全站控件展示台 & 伏笔脉络轴 (t17 r3)", "date": "12-21", "note": "重点对照真机图 #3/#4/#5（圆角过圆膨胀成胶囊）、控件尺寸与伏笔轴", "url": "prototypes/ui-kit-plot/index.html"}, {"id": "canon-entry", "group": "Bot & 控件 (12-20~22)", "title": "剧情设定条目页活页卡 (t17)", "date": "12-21", "note": "对照 1 活页卡 = 1 真实模块、横向时光书签带与右侧悬浮抽屉", "url": "prototypes/canon-entry/index.html"}, {"id": "ide-bots", "group": "Bot & 控件 (12-20~22)", "title": "IDE 右栏 Bot 终稿 (t15)", "date": "12-20", "note": "对照真机图 #6（右栏视图堆积）、图 #7（会话列表）、图 #10", "url": "prototypes/ide-bots/index.html"}, {"id": "ide-settings", "group": "Bot & 控件 (12-20~22)", "title": "IDE 设置窗其余页终稿 (t15)", "date": "12-20", "note": "对照设置窗排版、控件圆角与分组", "url": "prototypes/ide-settings/index.html"}, {"id": "ide-nomodel", "group": "Bot & 控件 (12-20~22)", "title": "无模型空态终稿 (t15)", "date": "12-20", "note": "对照简约空态标准（无多余背景插画）", "url": "prototypes/ide-nomodel/index.html"}, {"id": "track1-canon-rpg", "group": "12-23 四赛道终稿", "title": "赛道 1：RPG 角色档案卡终稿", "date": "12-23", "note": "12-23 终稿（此前未进 nbdev，本次补入）", "url": "prototypes/track1-canon-rpg/index.html"}, {"id": "track2-rp-v1", "group": "12-23 四赛道终稿", "title": "赛道 2：RP 模式一期终稿", "date": "12-23", "note": "12-23 终稿（此前未进 nbdev，本次补入）", "url": "prototypes/track2-rp-v1/index.html"}, {"id": "track3-inline-ai", "group": "12-23 四赛道终稿", "title": "赛道 3：行内 AI（FB-2）终稿", "date": "12-23", "note": "12-23 终稿（此前未进 nbdev，本次补入）", "url": "prototypes/track3-inline-ai/index.html"}, {"id": "track4-book-start", "group": "12-23 四赛道终稿", "title": "赛道 4：星空开书引导终稿", "date": "12-23", "note": "12-23 终稿（此前未进 nbdev，本次补入）", "url": "prototypes/track4-book-start/index.html"}];
+const BY_ID = Object.fromEntries(PROTOS.map(p => [p.id, p]));
+let currentId = "scenes-writing";
+
+function renderBar(p) {
+  document.getElementById("stage-title").textContent = p.title + " (" + p.date + ")";
+  document.getElementById("stage-note").textContent = p.note;
+  document.getElementById("stage-raw").setAttribute("href", p.url);
+  document.querySelectorAll(".nav-pill[data-proto]").forEach(el => {
+    el.setAttribute("aria-current", el.dataset.proto === p.id ? "true" : "false");
+  });
+}
+
+function selectProto(id, scrollTop) {
+  const p = BY_ID[id];
+  if (!p) return;
+  currentId = id;
+  renderBar(p);
+  const mount = document.getElementById("stage-mount");
+  mount.innerHTML = "";
+  if (window.nbdev && typeof window.nbdev.embed === "function") {
+    window.nbdev.embed(mount, p.url, { height: 860, title: p.title });
+  } else {
+    const ifr = document.createElement("iframe");
+    ifr.src = p.url;
+    ifr.style.cssText = "width:100%;height:860px;border:0;display:block;";
+    mount.appendChild(ifr);
+  }
+  if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function openCurrentFullscreen() {
+  const p = BY_ID[currentId];
+  if (!p) return;
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
+    window.nbdev.stage.openFullscreen(p.url, p.title);
+  } else {
+    window.open(p.url, "_blank");
+  }
+}
+
+function selectGal(gid) {
+  document.querySelectorAll(".gtab[data-gal]").forEach(b => {
+    b.setAttribute("aria-current", b.dataset.gal === gid ? "true" : "false");
+  });
+  document.querySelectorAll(".gpane[data-gpane]").forEach(p => {
+    p.hidden = p.dataset.gpane !== gid;
+  });
+}
+
+function openLightbox(src, cap) {
+  document.getElementById("lb-img").src = src;
+  document.getElementById("lb-cap").textContent = cap || "";
+  document.getElementById("lightbox").classList.add("open");
+}
+function closeLightbox() {
+  document.getElementById("lightbox").classList.remove("open");
+}
+window.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeLightbox();
+});
+
+window.addEventListener("DOMContentLoaded", () => {
+  renderBar(BY_ID[currentId]);
+  const ta = document.getElementById("audit-note-input");
+  if (ta) {
+    ta.addEventListener("input", () => {
+      if (window.nbdev && window.nbdev.draft) {
+        window.nbdev.draft.set("audit-notes", ta.value || null);
+      }
+    });
+  }
+});
+</script>
+</body>
+</html>

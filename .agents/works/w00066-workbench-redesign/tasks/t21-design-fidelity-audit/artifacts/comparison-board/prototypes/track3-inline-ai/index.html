@@ -1,0 +1,4351 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light" data-ai-assist="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>NeuroBook · 《星瑕》写作景</title>
+<style>
+/* ==========================================================================
+ * L1 · NeuroBook nbook 主题令牌（严格对齐 packages/nb-ui/themes/nbook/）
+ * 宣纸白（亮色）与纸墨夜（暗色）双色系，零组件内硬编码色值
+ * ========================================================================== */
+:root[data-nb-theme="nbook"] {
+  /* 亮色：宣纸白（暖桌 #edeae2 · 象牙纸 #fdfbf7 · 青黛 #2b5f7e） */
+  --color-scheme: light;
+  --bg-main: #edeae2;
+  --bg-panel: #fdfbf7;
+  --bg-sidebar: #f5f2eb;
+  --bg-subtle: #f1ede4;
+  --bg-input: #fdfbf7;
+  --bg-hover: #e6e1d7;
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #605b52;
+  --text-inverse: #fdfbf7;
+  --border-color: #dcd6ca;
+  --border-strong: #c3bcb0;
+  --border-accent: color-mix(in srgb, #2b5f7e 46%, #dcd6ca);
+  --accent-main: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.11);
+  --accent-text: #235370;
+  --selection-bg: rgba(43, 95, 126, 0.20);
+  --status-info: #1d637d;
+  --status-info-bg: rgba(29, 99, 125, 0.10);
+  --status-info-border: rgba(29, 99, 125, 0.24);
+  --status-success: #256d3d;
+  --status-success-bg: rgba(37, 109, 61, 0.10);
+  --status-success-border: rgba(37, 109, 61, 0.25);
+  --status-warning: #8b5413;
+  --status-warning-bg: rgba(139, 84, 19, 0.10);
+  --status-warning-border: rgba(139, 84, 19, 0.26);
+  --status-danger: #b4372d;
+  --status-danger-bg: rgba(180, 55, 45, 0.09);
+  --status-danger-border: rgba(180, 55, 45, 0.24);
+  --shadow-color: #352f27;
+
+  /* 字体栈：拉丁在前、CJK 在后；严禁中文斜体，强调/心声统一走楷体 */
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Noto Serif CJK TC", "Songti SC", "STSong", "SimSun", serif;
+  --font-emphasis: "Kaiti SC", KaiTi, STKaiti, "楷体", "AR PL UKai CN", "Noto Serif CJK SC", serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+  /* 字号与几何刻度 */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13.5px;
+  --text-md: 14px;
+  --leading-ui: 1.5;
+  --reading-size: 17px;
+  --reading-measure: 34em;
+  --markdown-padding-bottom: 120px;
+
+  --control-h-sm: 28px;
+  --control-h-md: 34px;
+  --menu-item-h: 32px;
+  --menu-pad: 4px;
+
+  /* 同心圆角层级 */
+  --shell-gap: 8px;
+  --shell-card-radius: 12px;
+  --radius-panel: 16px;
+  --radius-menu: 14px;
+  --radius-menu-inner: 9px;
+  --radius-control: 12px;
+  --radius-button-sm: 10px;
+  --radius-button-md: 12px;
+  --radius-tag: 6px;
+  --radius-inline: 3px;
+  --radius-pill: 999px;
+
+  /* 表面与材质 */
+  --page-surface: var(--bg-panel);
+  --page-ink: var(--text-main);
+  --page-rule: color-mix(in srgb, var(--page-ink) 12%, transparent);
+  --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --control-outline: color-mix(in srgb, var(--text-main) 15%, transparent);
+  --control-outline-hover: color-mix(in srgb, var(--text-main) 28%, transparent);
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  --overlay-surface-solid: var(--bg-panel);
+  --overlay-blur: blur(10px) saturate(135%);
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 8%, transparent);
+  --glass-border: color-mix(in srgb, var(--text-main) 10%, transparent);
+
+  /* 阴影档位（区分停靠面与浮层档） */
+  --shell-island-shadow:
+    0 0 0 1px var(--border-color),
+    0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
+  --elevation-docked:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
+    0 2px 8px -2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+    0 8px 20px -8px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+  --elevation-popover:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    0 2px 6px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+    0 10px 28px -6px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+  --elevation-menu:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 15%, transparent),
+    0 4px 12px -2px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+    0 14px 32px -8px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+  --focus-ring:
+    0 0 0 2px color-mix(in srgb, var(--accent-main) 80%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--accent-main) 18%, transparent);
+
+  /* 纸面原生字级 Diff 语义令牌 */
+  --diff-mist-bg: color-mix(in srgb, var(--bg-subtle) 56%, transparent);
+  --diff-del-bg: color-mix(in srgb, var(--status-danger) 10%, transparent);
+  --diff-del-text: color-mix(in srgb, var(--status-danger) 78%, var(--text-main));
+  --diff-del-strike: color-mix(in srgb, var(--status-danger) 68%, transparent);
+  --diff-add-bg: color-mix(in srgb, var(--status-success) 12%, transparent);
+  --diff-add-text: color-mix(in srgb, var(--status-success) 74%, var(--text-main));
+  --diff-rejected-bg: color-mix(in srgb, var(--text-muted) 8%, transparent);
+
+  /* 动效令牌 */
+  --motion-fast: 100ms;
+  --motion-base: 160ms;
+  --motion-layout: 240ms;
+  --ease-layout: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 布局尺寸 */
+  --topbar-h: 44px;
+  --sidebar-w: 224px;
+  --right-island-w: 284px;
+  --zhupi-w: 264px;
+}
+
+:root[data-nb-theme="nbook"][data-nb-appearance="dark"] {
+  --color-scheme: dark;
+  --bg-main: #181614;
+  --bg-panel: #26231f;
+  --bg-sidebar: #201d1a;
+  --bg-subtle: #221f1c;
+  --bg-input: #272420;
+  --bg-hover: #332f2a;
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #a49c91;
+  --text-inverse: #181614;
+  --border-color: #38332d;
+  --border-strong: #4b453e;
+  --border-accent: color-mix(in srgb, #6da4c4 46%, #38332d);
+  --accent-main: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --accent-text: #7eb5d6;
+  --selection-bg: rgba(109, 164, 196, 0.28);
+  --status-info: #6bc4d8;
+  --status-info-bg: rgba(107, 196, 216, 0.14);
+  --status-info-border: rgba(107, 196, 216, 0.30);
+  --status-success: #52bd77;
+  --status-success-bg: rgba(82, 189, 119, 0.14);
+  --status-success-border: rgba(82, 189, 119, 0.30);
+  --status-warning: #e3a247;
+  --status-warning-bg: rgba(227, 162, 71, 0.14);
+  --status-warning-border: rgba(227, 162, 71, 0.30);
+  --status-danger: #ed877c;
+  --status-danger-bg: rgba(237, 135, 124, 0.14);
+  --status-danger-border: rgba(237, 135, 124, 0.30);
+  --shadow-color: #000000;
+
+  --overlay-surface: color-mix(in srgb, #322e29 88%, transparent);
+  --overlay-surface-solid: #322e29;
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --glass-border: color-mix(in srgb, var(--text-main) 12%, transparent);
+
+  --shell-island-shadow:
+    0 0 0 1px var(--border-color),
+    0 2px 6px color-mix(in srgb, var(--shadow-color) 42%, transparent);
+  --elevation-docked:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+    0 4px 14px -2px color-mix(in srgb, var(--shadow-color) 45%, transparent);
+  --elevation-popover:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent),
+    0 8px 24px -4px color-mix(in srgb, var(--shadow-color) 52%, transparent),
+    0 20px 44px -8px color-mix(in srgb, var(--shadow-color) 42%, transparent);
+  --elevation-menu:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 11%, transparent),
+    0 8px 24px -4px color-mix(in srgb, var(--shadow-color) 55%, transparent);
+
+  --diff-mist-bg: rgba(237, 231, 220, 0.042);
+  --diff-del-bg: rgba(237, 135, 124, 0.16);
+  --diff-del-text: #f3a69d;
+  --diff-del-strike: rgba(243, 166, 157, 0.72);
+  --diff-add-bg: rgba(82, 189, 119, 0.15);
+  --diff-add-text: #8cd8a5;
+  --diff-rejected-bg: color-mix(in srgb, var(--text-muted) 12%, transparent);
+}
+
+/* ==========================================================================
+ * Base Reset & Global Discipline
+ * ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  line-height: var(--leading-ui);
+  -webkit-font-smoothing: antialiased;
+  color-scheme: var(--color-scheme);
+}
+
+/* 严禁中文斜体：强制兜底 */
+em, i, cite, var {
+  font-style: normal;
+  font-family: var(--font-emphasis);
+}
+
+button, input, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  user-select: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+ * Shell Architecture: 44px Topbar + Workbench Floating Islands
+ * ========================================================================== */
+.nb-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  background: var(--bg-main);
+}
+
+/* 44px 统一顶栏（落于暖桌底面，无底边框线） */
+.nb-topbar {
+  height: var(--topbar-h);
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 10px;
+  gap: 8px;
+  user-select: none;
+  position: relative;
+  z-index: 40;
+}
+
+.topbar-left,
+.topbar-center,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.topbar-center {
+  justify-content: center;
+}
+
+.topbar-right {
+  justify-content: flex-end;
+}
+
+.icon-btn {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-button-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  flex-shrink: 0;
+}
+.icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.icon-btn.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.65;
+}
+
+.book-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 2px 4px;
+}
+
+.book-crest {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.book-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.worldline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--bg-sidebar) 76%, transparent);
+  box-shadow: 0 0 0 1px var(--divider);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.worldline-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-main);
+}
+
+/* 中央五景导航 */
+.scene-nav {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+  gap: 2px;
+}
+
+.scene-tab {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-menu-inner);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  white-space: nowrap;
+}
+.scene-tab svg {
+  width: 13.5px;
+  height: 13.5px;
+  stroke-width: 1.7;
+  opacity: 0.78;
+}
+.scene-tab:hover {
+  color: var(--text-main);
+}
+.scene-tab.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 500;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+}
+.scene-tab.active svg {
+  opacity: 1;
+  color: var(--accent-text);
+}
+
+/* 顶栏右侧：单钮下拉 AI 辅助度 + 朱批 + 本章剧情 + 明暗 + 场景|IDE */
+.assist-dropdown-wrap {
+  position: relative;
+}
+
+.topbar-chip-btn {
+  height: var(--control-h-sm);
+  padding: 0 10px;
+  border-radius: var(--radius-button-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  background: transparent;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+  white-space: nowrap;
+}
+.topbar-chip-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.topbar-chip-btn.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+.topbar-chip-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.7;
+}
+
+.assist-trigger {
+  background: color-mix(in srgb, var(--bg-panel) 65%, transparent);
+  box-shadow: 0 0 0 1px var(--divider);
+  color: var(--text-main);
+}
+.assist-trigger:hover {
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+
+.assist-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+[data-ai-assist="manual"] .assist-dot { background: var(--text-muted); opacity: 0.55; }
+[data-ai-assist="light"] .assist-dot { background: var(--accent-main); }
+[data-ai-assist="deep"] .assist-dot { background: var(--status-success); }
+
+.zhupi-count {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.topbar-chip-btn.active .zhupi-count {
+  background: var(--status-danger);
+  color: var(--text-inverse);
+}
+
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-button-sm);
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+  height: var(--control-h-sm);
+}
+.mode-switch-opt {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.mode-switch-opt.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 500;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 9%, transparent);
+}
+
+/* 通用光学毛玻璃菜单 */
+.nb-menu-surface {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 224px;
+  padding: var(--menu-pad);
+  border-radius: var(--radius-menu);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-menu);
+  z-index: 80;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.985);
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+.nb-menu-surface.open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.nb-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-menu-inner);
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.nb-menu-item:hover,
+.nb-menu-item[data-highlighted="true"] {
+  background: var(--overlay-item-active);
+}
+.nb-menu-check {
+  width: 14px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+.nb-menu-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.nb-menu-item-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-main);
+  line-height: 18px;
+}
+.nb-menu-item-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 16px;
+}
+
+/* ==========================================================================
+ * Workbench Islands Container
+ * ========================================================================== */
+.nb-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--shell-gap);
+  padding: 0 var(--shell-gap) var(--shell-gap) var(--shell-gap);
+  position: relative;
+}
+
+/* 左侧书卷目录岛 */
+.nb-sidebar-island {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-radius: var(--shell-card-radius);
+  box-shadow: var(--shell-island-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  transition: width var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout), margin var(--motion-layout) var(--ease-layout);
+}
+.nb-sidebar-island.collapsed {
+  width: 0;
+  opacity: 0;
+  margin-right: calc(-1 * var(--shell-gap));
+  pointer-events: none;
+  box-shadow: none;
+}
+
+.sidebar-tabs {
+  display: flex;
+  padding: 10px 10px 6px;
+  gap: 4px;
+}
+.sidebar-seg {
+  display: flex;
+  width: 100%;
+  padding: 2px;
+  border-radius: var(--radius-button-sm);
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+.sidebar-seg-btn {
+  flex: 1;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.sidebar-seg-btn.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 500;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+}
+
+.sidebar-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 8px 12px;
+}
+
+.sidebar-group-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.chapter-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.chapter-row:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.chapter-row.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 500;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+}
+.chapter-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chapter-row-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.chapter-row.active .chapter-row-meta {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.sidebar-divider {
+  height: 1px;
+  background: var(--divider);
+  margin: 12px 10px 4px;
+}
+
+.sidebar-footer {
+  padding: 10px 14px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+/* 纯手搓模式彻底隐藏拍卡进度 */
+[data-ai-assist="manual"] .sidebar-footer {
+  display: none;
+}
+
+/* ==========================================================================
+ * Center Manuscript Paper Island
+ * ========================================================================== */
+.nb-paper-island {
+  flex: 1;
+  min-width: 0;
+  background: var(--page-surface);
+  border-radius: var(--shell-card-radius);
+  box-shadow: var(--shell-island-shadow);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 纸顶静默微栏（无教学说明字，仅章名 + nbook.history 安全网芯片 + 字数） */
+.paper-topbar {
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  gap: 12px;
+  user-select: none;
+  position: relative;
+  z-index: 25;
+}
+
+.paper-crumb {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.paper-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.paper-wordcount {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* 已落盘批量改稿（nbook.history）纸顶静默安全网芯片（Seat 3 精华） */
+.history-safetynet-wrap {
+  position: relative;
+}
+.history-safetynet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 5px 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  box-shadow: 0 0 0 1px var(--border-color);
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.history-safetynet-chip.hidden {
+  display: none;
+}
+.history-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-success);
+  flex-shrink: 0;
+}
+.history-safetynet-chip.reverted .history-dot {
+  background: var(--status-warning);
+}
+.history-chip-btn {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  color: var(--text-main);
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--divider);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.history-chip-btn:hover {
+  background: var(--bg-hover);
+}
+.history-chip-link {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.history-chip-link:hover,
+.history-chip-link.active {
+  color: var(--text-main);
+  background: var(--overlay-item-active);
+}
+
+/* 改稿安全网明细浮层 */
+.safetynet-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 296px;
+  padding: 12px 13px;
+  border-radius: var(--radius-panel);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-popover);
+  z-index: 70;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+.safetynet-popover.open {
+  display: flex;
+}
+.safetynet-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.safetynet-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.safetynet-badge {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--status-success-bg);
+  color: var(--status-success);
+  font-weight: 500;
+}
+.safetynet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.safetynet-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-button-sm);
+  background: var(--bg-subtle);
+  font-size: 12px;
+}
+.safetynet-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.safetynet-row-label {
+  color: var(--text-main);
+  font-weight: 500;
+}
+.safetynet-row-sub {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.safetynet-row-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.safetynet-row-tag.ai {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.safetynet-row-tag.manual {
+  background: var(--status-success-bg);
+  color: var(--status-success);
+}
+.safetynet-guard {
+  padding: 8px 10px;
+  border-radius: var(--radius-button-sm);
+  background: var(--status-success-bg);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.safetynet-guard strong {
+  color: var(--status-success);
+  font-weight: 600;
+}
+.safetynet-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+/* ==========================================================================
+ * Paper Scrollable Stage & 34em Strict Typography + In-Stage 264px Zhupi Margin
+ * ========================================================================== */
+.paper-stage {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  scroll-padding-top: 48px;
+  scroll-padding-bottom: 136px;
+}
+
+.paper-stage::-webkit-scrollbar {
+  width: 6px;
+}
+.paper-stage::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-main) 14%, transparent);
+  border-radius: 999px;
+}
+
+.stage-layout {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  padding: 20px 28px var(--markdown-padding-bottom);
+  gap: 0;
+  transition: padding var(--motion-layout) var(--ease-layout);
+}
+
+/* 当右侧朱批展开时，保持 34em 正文与 264px 页边朱批同台并排滚动，同时预留右下角星璃避让安全区 */
+.nb-paper-island.zhupi-open .stage-layout {
+  gap: 24px;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+/* 核心 34em 版心：严格绑定在 17px 正文字号容器上（34 * 17 = 578px） */
+.manuscript-column {
+  font-family: var(--font-display);
+  font-size: var(--reading-size);
+  line-height: 2.0;
+  width: var(--reading-measure);
+  max-width: 100%;
+  flex-shrink: 0;
+  color: var(--page-ink);
+  position: relative;
+  user-select: text;
+}
+
+.chapter-header {
+  margin-bottom: 26px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--page-rule);
+}
+
+.chapter-eyebrow {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  user-select: none;
+}
+
+.chapter-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--page-ink);
+  letter-spacing: 0.03em;
+}
+
+/* 正文段落区块（含深度共创左页边铅笔水印 + 右页边极淡手改印记） */
+.para-block {
+  position: relative;
+  margin-bottom: 1.15em;
+}
+
+.para-text {
+  margin: 0;
+  text-indent: 2em;
+  letter-spacing: 0.01em;
+  outline: none;
+  border-radius: 6px;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+/* 深度共创态左页边极浅无框拍卡铅笔锚标（Seat 4 精华） */
+.beat-anchor {
+  display: none;
+  position: absolute;
+  right: calc(100% + 26px);
+  top: 7px;
+  width: 126px;
+  text-align: right;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--text-muted) 68%, transparent);
+  user-select: none;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-ai-assist="deep"] .beat-anchor {
+  display: block;
+}
+/* 窄桌面或朱批打开导致左余白不足时，自动收敛免挤出视野 */
+@media (max-width: 1320px) {
+  .nb-paper-island.zhupi-open .beat-anchor,
+  .nb-workspace.has-right-island .beat-anchor {
+    display: none;
+  }
+}
+
+/* 右页边极淡无框手改印记（Seat 2 精华，绝不塞进正文） */
+.manual-edit-note {
+  position: absolute;
+  left: calc(100% + 20px);
+  top: 7px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 18px;
+  color: color-mix(in srgb, var(--text-muted) 65%, transparent);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+/* 朱批页边展开时，第 1 段手改印记优雅左移至左页边空白，与右翼朱批及安全网零冲突 */
+.nb-paper-island.zhupi-open .manual-edit-note {
+  left: auto;
+  right: calc(100% + 22px);
+}
+
+/* 选区保活高亮（MarkdownHeldSelection） */
+.held-selection-mark {
+  background: var(--selection-bg);
+  border-radius: var(--radius-inline);
+  padding: 2px 0;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.held-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.12em;
+  background: var(--accent-main);
+  vertical-align: -0.18em;
+  margin-left: 1px;
+  border-radius: 1px;
+}
+
+/* 正文朱批三色细下划线 */
+.zhupi-span {
+  border-bottom: 1.5px solid transparent;
+  padding-bottom: 1px;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+.zhupi-span[data-tone="danger"] {
+  border-bottom-color: color-mix(in srgb, var(--status-danger) 56%, transparent);
+}
+.zhupi-span[data-tone="info"] {
+  border-bottom-color: color-mix(in srgb, var(--status-info) 44%, transparent);
+}
+.zhupi-span[data-tone="warning"] {
+  border-bottom-color: color-mix(in srgb, var(--status-warning) 48%, transparent);
+}
+.zhupi-span.active[data-tone="danger"] {
+  background: var(--status-danger-bg);
+  border-bottom-color: var(--status-danger);
+  border-radius: 2px 2px 0 0;
+}
+.zhupi-span.active[data-tone="info"] {
+  background: var(--status-info-bg);
+  border-bottom-color: var(--status-info);
+  border-radius: 2px 2px 0 0;
+}
+.zhupi-span.resolved {
+  border-bottom-color: transparent;
+  background: transparent;
+  cursor: text;
+}
+/* 纯手搓模式隐藏所有朱批下划线 */
+[data-ai-assist="manual"] .zhupi-span {
+  border-bottom-color: transparent;
+  background: transparent;
+  cursor: text;
+}
+
+/* 移动端段尾朱批微胶囊（桌面隐藏，390px 显示） */
+.mobile-zhupi-pill {
+  display: none;
+  margin-top: 6px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 18px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+}
+.mobile-zhupi-pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-danger);
+}
+.mobile-zhupi-pill .sep {
+  opacity: 0.4;
+}
+.mobile-zhupi-pill .act {
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+/* ==========================================================================
+ * State A · 选区轻浮条（Seat 1 极轻单行，不抢焦点）
+ * ========================================================================== */
+.selection-pill-bar {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 34px;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-popover);
+  font-family: var(--font-ui);
+  z-index: 35;
+  user-select: none;
+}
+.selection-pill-bar.open {
+  display: inline-flex;
+}
+.sel-pill-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.sel-pill-btn:hover {
+  background: var(--overlay-item-active);
+}
+.sel-pill-btn.lead {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+.sel-pill-kbd {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+}
+.sel-pill-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--divider);
+  margin: 0 2px;
+}
+
+/* ==========================================================================
+ * State B · 原地顺流 3 行光学毛玻璃浮笺（Seat 4 顺流 + Seat 2 可开关上下文胶囊）
+ * 严禁遮挡下一段正文！
+ * ========================================================================== */
+.inline-prompt-card {
+  display: none;
+  margin: 12px -14px 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-panel);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-docked);
+  font-family: var(--font-ui);
+  flex-direction: column;
+  gap: 9px;
+  user-select: none;
+}
+.inline-prompt-card.open {
+  display: flex;
+}
+
+/* Row 1: 单行指令框 + 唯一实底主按钮 */
+.prompt-row-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prompt-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-h-md);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  border: 1px solid var(--control-outline);
+  font-size: 13.5px;
+  color: var(--text-main);
+  transition: border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.prompt-input:hover {
+  border-color: var(--control-outline-hover);
+}
+.prompt-input:focus {
+  border-color: var(--accent-main);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+.prompt-input::placeholder {
+  color: var(--text-muted);
+}
+
+/* 按钮体系：全屏至多 1 枚 .btn-primary */
+.btn-primary {
+  height: var(--control-h-md);
+  padding: 0 14px;
+  border-radius: var(--radius-button-md);
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: filter var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+.btn-primary:hover {
+  filter: brightness(1.07);
+}
+.btn-primary:active {
+  transform: scale(0.985);
+}
+.btn-primary.sm {
+  height: var(--control-h-sm);
+  padding: 0 12px;
+  border-radius: var(--radius-button-sm);
+  font-size: 12.5px;
+}
+
+.btn-secondary {
+  height: var(--control-h-sm);
+  padding: 0 11px;
+  border-radius: var(--radius-button-sm);
+  background: var(--bg-sidebar);
+  color: var(--text-main);
+  box-shadow: 0 0 0 1px var(--border-color);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.btn-secondary:hover {
+  background: var(--bg-hover);
+}
+
+.btn-ghost {
+  height: var(--control-h-sm);
+  padding: 0 9px;
+  border-radius: var(--radius-button-sm);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.btn-ghost:hover {
+  background: var(--overlay-item-active);
+  color: var(--text-main);
+}
+.btn-ghost.accent {
+  color: var(--accent-text);
+}
+
+/* Row 2: 3 枚可开关上下文胶囊 + 转交星璃 + 取消 */
+.prompt-row-ctx {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ctx-pills-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ctx-pill {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--border-color);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.ctx-pill:hover {
+  color: var(--text-main);
+}
+.ctx-pill .ctx-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  opacity: 0.45;
+}
+.ctx-pill.on {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.ctx-pill.on .ctx-dot {
+  opacity: 1;
+  background: var(--accent-main);
+}
+.ctx-pill.on[data-ctx="redline"] .ctx-dot {
+  background: var(--status-warning);
+}
+.ctx-pill.on[data-ctx="foreshadow"] .ctx-dot {
+  background: var(--status-info);
+}
+
+.prompt-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* Row 3: 单行白话红线提醒 */
+.prompt-redline-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--status-warning);
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+.prompt-redline-line.muted {
+  color: var(--text-muted);
+}
+.redline-dot {
+  width: 5px;
+  height: 5px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+ * State C · 纸面原生无框字级红绿 Diff（Seat 2 视觉 + Seat 4 标点规整 LCS）
+ * 彻底取消外框卡片盒与顶栏！
+ * ========================================================================== */
+.native-diff-wrap {
+  display: none;
+  position: relative;
+}
+.native-diff-wrap.open {
+  display: block;
+}
+
+/* 仅用极淡暖雾轻托，零边框，文本与 34em 正文列严丝合缝对齐 */
+.native-diff-prose {
+  margin: 0 -14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--diff-mist-bg);
+  text-indent: 2em;
+  font-family: var(--font-display);
+  font-size: var(--reading-size);
+  line-height: 2.0;
+  color: var(--page-ink);
+}
+
+.diff-del {
+  background: var(--diff-del-bg);
+  color: var(--diff-del-text);
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-del-strike);
+  text-decoration-thickness: 1px;
+  border-radius: var(--radius-inline);
+  padding: 0 2px;
+}
+
+.diff-add {
+  background: var(--diff-add-bg);
+  color: var(--diff-add-text);
+  border-radius: var(--radius-inline);
+  padding: 0 2px;
+}
+
+/* 心理描写/心声显式走楷体，绝不用斜体 */
+.diff-kaiti {
+  font-family: var(--font-emphasis);
+  font-style: normal;
+}
+
+/* Hunk 被单块拒绝时，恢复原文态 */
+.diff-hunk.rejected .diff-del {
+  background: transparent;
+  color: var(--page-ink);
+  text-decoration: none;
+  padding: 0;
+}
+.diff-hunk.rejected .diff-add {
+  display: none;
+}
+
+/* 绑末字防孤立折行 + 微缩连体 ✓|✕ 胶囊 */
+.hunk-tail-anchor {
+  white-space: nowrap;
+}
+.hunk-micro-ctrl {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: 1px;
+  margin-left: 6px;
+  margin-right: 3px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--overlay-surface-solid);
+  box-shadow: 0 0 0 1px var(--border-color);
+  overflow: hidden;
+  font-family: var(--font-ui);
+  opacity: 0.92;
+  transition: opacity var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+  user-select: none;
+}
+.diff-hunk:hover .hunk-micro-ctrl,
+.hunk-micro-ctrl:focus-within {
+  opacity: 1;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.hunk-micro-btn {
+  width: 24px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-muted);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.hunk-micro-btn + .hunk-micro-btn {
+  border-left: 1px solid var(--divider);
+}
+.hunk-micro-btn.accept.active {
+  background: var(--status-success-bg);
+  color: var(--status-success);
+  font-weight: 600;
+}
+.hunk-micro-btn.reject.active {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  font-weight: 600;
+}
+.hunk-micro-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+/* 单 Hunk 自动隐藏行内 ✓|✕ */
+.native-diff-prose[data-hunk-count="1"] .hunk-micro-ctrl {
+  display: none;
+}
+
+/* 下方顺流极简审阅尾条（与上方暖雾 Diff 严丝合缝左右齐平，绝不遮挡下一段正文） */
+.diff-review-bar {
+  margin: 10px -14px 4px;
+  padding: 10px 14px;
+  border-radius: var(--radius-menu);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-docked);
+  font-family: var(--font-ui);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+}
+
+.diff-review-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.diff-review-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* 惰性多版本翻页器（仅生成 ≥2 版时显现） */
+.variant-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.variant-pager.hidden {
+  display: none;
+}
+.pager-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+.pager-btn:hover {
+  background: var(--overlay-item-active);
+  color: var(--text-main);
+}
+.variant-name {
+  margin-left: 3px;
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.diff-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.diff-stat-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--status-success);
+}
+
+.diff-review-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.diff-review-refine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--divider);
+}
+.refine-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-button-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--divider);
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+.refine-input:focus {
+  border-color: var(--accent-main);
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.refine-input::placeholder {
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+ * State E · 文末空行 / 与 、 向下弹出斜杠拍卡菜单（Seat 2）
+ * ========================================================================== */
+.slash-caret-row {
+  position: relative;
+  min-height: 34px;
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: var(--reading-size);
+  line-height: 2.0;
+}
+
+.slash-line-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: var(--font-display);
+  font-size: var(--reading-size);
+  line-height: 2.0;
+  text-indent: 2em;
+  color: var(--page-ink);
+  padding: 0;
+}
+.slash-line-input:focus {
+  box-shadow: none;
+}
+.slash-line-input::placeholder {
+  color: color-mix(in srgb, var(--text-muted) 42%, transparent);
+}
+[data-ai-assist="manual"] .slash-line-input::placeholder {
+  color: transparent;
+}
+
+.slash-trigger-token {
+  display: none;
+  margin-left: 2em;
+  padding: 1px 8px;
+  border-radius: var(--radius-tag);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 24px;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+}
+.slash-trigger-token.open {
+  display: inline-flex;
+}
+
+/* 向下弹出、同心圆角、总高 ≤ 300px */
+.slash-menu {
+  display: none;
+  margin-top: 8px;
+  margin-left: 2em;
+  width: min(468px, calc(100% - 2em));
+  max-height: 300px;
+  overflow-y: auto;
+  padding: var(--menu-pad);
+  border-radius: var(--radius-menu);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-menu);
+  font-family: var(--font-ui);
+  user-select: none;
+  position: relative;
+  z-index: 30;
+}
+.slash-menu.open {
+  display: block;
+}
+
+.slash-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 6px;
+  border-bottom: 1px solid var(--divider);
+  margin-bottom: 4px;
+}
+.slash-filter-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--text-main);
+  outline: none;
+}
+.slash-filter-input:focus {
+  box-shadow: none;
+}
+.slash-filter-input::placeholder {
+  color: var(--text-muted);
+}
+.slash-esc-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.slash-group-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 9px 3px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.slash-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--menu-item-h);
+  padding: 5px 9px;
+  border-radius: var(--radius-menu-inner);
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.slash-item[data-highlighted="true"],
+.slash-item:hover {
+  background: var(--overlay-item-active);
+}
+.slash-item-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+.slash-item[data-highlighted="true"] .slash-item-icon {
+  color: var(--accent-text);
+}
+.slash-item-title {
+  font-size: 13px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slash-item-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
+  white-space: nowrap;
+}
+.slash-item-badge.redline {
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+}
+.slash-item-badge.muted {
+  color: var(--text-muted);
+}
+
+/* 按拍生稿原地绿色预览区 */
+.beat-draft-preview {
+  display: none;
+  margin-top: 8px;
+}
+.beat-draft-preview.open {
+  display: block;
+}
+
+/* ==========================================================================
+ * 底部 120px 预留区：仅承接文末续写 / 8 秒单事务原子撤回条（严格互斥，绝不叠罗汉）
+ * ========================================================================== */
+.bottom-120-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 22;
+  padding: 0 24px;
+}
+
+/* 纯手搓模式 0px 噪音，底部续写全部隐藏 */
+[data-ai-assist="manual"] .bottom-continue-pill,
+[data-ai-assist="manual"] .bottom-deep-beat-strip {
+  display: none !important;
+}
+
+/* 轻量协作态：极淡居中微胶囊 */
+.bottom-continue-pill {
+  pointer-events: auto;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-docked);
+  font-size: 12px;
+  color: var(--text-secondary);
+  user-select: none;
+}
+[data-ai-assist="light"] .bottom-continue-pill.visible {
+  display: inline-flex;
+}
+.bottom-pill-act {
+  font-size: 12px;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bottom-pill-act:hover {
+  color: var(--text-main);
+}
+.bottom-pill-act.accent {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+.bottom-pill-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--divider);
+}
+
+/* 深度共创态：单行「下一未写拍卡 + 知情红线」按拍续写带 */
+.bottom-deep-beat-strip {
+  pointer-events: auto;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: min(578px, 100%);
+  padding: 8px 10px 8px 14px;
+  border-radius: var(--radius-menu);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-docked);
+  user-select: none;
+}
+[data-ai-assist="deep"] .bottom-deep-beat-strip.visible {
+  display: flex;
+}
+.deep-beat-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.deep-beat-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--status-success-bg);
+  color: var(--status-success);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.deep-beat-title {
+  color: var(--text-main);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.deep-beat-redline {
+  font-size: 11.5px;
+  color: var(--status-warning);
+  white-space: nowrap;
+}
+.deep-beat-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 未落盘行内单次改稿（closeHistory 单事务）8 秒瞬时撤回提示条 */
+.transient-undo-bar {
+  pointer-events: auto;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 8px 0 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-popover);
+  font-size: 12.5px;
+  color: var(--text-main);
+  user-select: none;
+}
+.transient-undo-bar.visible {
+  display: inline-flex;
+}
+.transient-undo-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-success);
+}
+.transient-undo-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+ * 书房朱批页边（Seat 3 灵魂：264px 舞台内嵌同步滚动，无左边框色条、无白卡片墙）
+ * 起草态默认收起
+ * ========================================================================== */
+.zhupi-margin {
+  display: none;
+  width: var(--zhupi-w);
+  flex-shrink: 0;
+  padding-top: 64px;
+  padding-bottom: 56px;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--font-ui);
+  user-select: none;
+  transition: padding-top var(--motion-layout) var(--ease-layout);
+}
+.nb-paper-island.zhupi-open .zhupi-margin {
+  display: flex;
+}
+/* 当纸顶安全网明细浮层展开时，朱批列顺滑下移对齐批注锚点，确保与浮层 0px² 重叠 */
+.nb-paper-island.zhupi-open.safetynet-open .zhupi-margin {
+  padding-top: 282px;
+}
+
+.zhupi-margin-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.zhupi-margin-title {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.zhupi-card {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--bg-sidebar);
+  box-shadow: 0 0 0 1px var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.zhupi-card:hover {
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+.zhupi-card.active {
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-docked);
+}
+.zhupi-card.resolved {
+  opacity: 0.68;
+}
+
+.zhupi-card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.zhupi-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+.zhupi-kind-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.zhupi-kind[data-tone="danger"] { color: var(--status-danger); }
+.zhupi-kind[data-tone="danger"] .zhupi-kind-dot { background: var(--status-danger); }
+.zhupi-kind[data-tone="info"] { color: var(--status-info); }
+.zhupi-kind[data-tone="info"] .zhupi-kind-dot { background: var(--status-info); }
+.zhupi-kind[data-tone="warning"] { color: var(--status-warning); }
+.zhupi-kind[data-tone="warning"] .zhupi-kind-dot { background: var(--status-warning); }
+.zhupi-kind[data-tone="success"] { color: var(--status-success); }
+.zhupi-kind[data-tone="success"] .zhupi-kind-dot { background: var(--status-success); }
+
+.zhupi-loc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.zhupi-summary {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-main);
+}
+.zhupi-card:not(.active) .zhupi-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.zhupi-detail {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+.zhupi-card.active .zhupi-detail {
+  display: flex;
+}
+
+.zhupi-basis {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.zhupi-mini-diff {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-main);
+}
+
+.zhupi-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+.zhupi-actions .zhupi-ignore {
+  margin-left: auto;
+}
+
+/* 铁律：正文展开行内 Diff 时，朱批自动折叠重复 Diff 并降级按钮，杜绝双份 Diff 与双主按钮 */
+.nb-paper-island.inline-diff-active .zhupi-mini-diff {
+  display: none;
+}
+
+/* ==========================================================================
+ * Right Workbench Islands (本章剧情右岛 / 展开态 FA-1 星璃 — 严格互斥)
+ * ========================================================================== */
+.nb-right-island {
+  width: var(--right-island-w);
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-radius: var(--shell-card-radius);
+  box-shadow: var(--shell-island-shadow);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+}
+.nb-right-island.open {
+  display: flex;
+}
+.nb-right-island.fa1-panel {
+  width: 308px;
+}
+
+.right-island-hd {
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--divider);
+}
+.right-island-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.right-island-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.plot-sec-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.beat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.beat-item {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: start;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.beat-item-mark {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.beat-item.done .beat-item-mark {
+  color: var(--status-success);
+}
+.beat-item.done .beat-item-text {
+  color: var(--text-secondary);
+}
+.beat-item-sub {
+  font-size: 11px;
+  color: var(--status-warning);
+  margin-top: 2px;
+}
+.beat-draft-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--border-color);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.beat-draft-btn:hover {
+  color: var(--accent-text);
+  box-shadow: 0 0 0 1px var(--border-accent);
+}
+
+/* 在场人物知情红线：淡暖底块，严禁左边框色条 */
+.redline-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--status-warning-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.redline-card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--status-warning);
+}
+.redline-card-tag {
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--status-warning) 14%, transparent);
+}
+.redline-card-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+/* 伏笔三组：两列工整对齐 */
+.foreshadow-grid {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 8px 10px;
+  align-items: start;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.foreshadow-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  padding: 1px 5px;
+  border-radius: 5px;
+  text-align: center;
+}
+.foreshadow-text {
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+ * FA-1 星璃写作搭子：收起态胶囊锚定主稿纸岛右下角（自动左避右岛，零重叠）
+ * ========================================================================== */
+.fa1-capsule {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  height: 36px;
+  padding: 0 12px 0 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-popover);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-main);
+  z-index: 26;
+  transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+}
+.fa1-capsule:hover {
+  transform: translateY(-1px);
+}
+.fa1-capsule.hidden {
+  display: none;
+}
+.fa1-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 纯手搓模式：星璃胶囊退隐为极淡小圆点 */
+[data-ai-assist="manual"] .fa1-capsule {
+  padding: 0 6px;
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+  opacity: 0.42;
+}
+[data-ai-assist="manual"] .fa1-capsule:hover {
+  opacity: 0.92;
+}
+[data-ai-assist="manual"] .fa1-capsule-label {
+  display: none;
+}
+
+/* FA-1 展开态面板聊天区 + insertIntoComposer 引用芯片 */
+.fa1-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  user-select: text;
+}
+.fa1-msg {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.fa1-msg.bot {
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--divider);
+  color: var(--text-main);
+}
+.fa1-msg.user {
+  background: var(--accent-bg);
+  color: var(--text-main);
+  align-self: flex-end;
+  max-width: 90%;
+}
+.fa1-composer-wrap {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-sidebar);
+}
+.fa1-quote-chip {
+  display: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--border-color);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.fa1-quote-chip.open {
+  display: flex;
+}
+.fa1-quote-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.45;
+}
+.fa1-textarea {
+  width: 100%;
+  min-height: 62px;
+  max-height: 120px;
+  resize: none;
+  padding: 8px 10px;
+  border-radius: var(--radius-button-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--control-outline);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+.fa1-textarea:focus {
+  border-color: var(--accent-main);
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.fa1-composer-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* 读屏状态播报区（无视觉占位） */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==========================================================================
+ * 1280px 紧凑桌面自适应防碰撞微调（保障 34em、右岛、朱批、FA-1 胶囊严格 0px² 重叠）
+ * ========================================================================== */
+@media (max-width: 1360px) and (min-width: 901px) {
+  :root[data-nb-theme="nbook"] {
+    --sidebar-w: 196px;
+    --right-island-w: 268px;
+  }
+  .nb-paper-island.zhupi-open .stage-layout {
+    justify-content: flex-start;
+    padding-left: 36px;
+    padding-right: 112px;
+    gap: 18px;
+  }
+  .nb-workspace.has-right-island .stage-layout {
+    justify-content: flex-start;
+    padding-left: 36px;
+    padding-right: 112px;
+  }
+}
+
+/* 1440px 下朱批或右岛开启时，保持版面平衡且确保星璃胶囊位于安全留白内不碰正文/朱批 */
+@media (min-width: 1361px) {
+  .nb-paper-island.zhupi-open .stage-layout {
+    padding-right: 48px;
+    padding-left: 48px;
+    gap: 28px;
+  }
+  .nb-paper-island.zhupi-open .bottom-120-dock {
+    padding-right: 316px;
+  }
+  .nb-workspace.has-right-island .stage-layout {
+    padding-right: 108px;
+    padding-left: 48px;
+  }
+}
+
+/* ==========================================================================
+ * 390px 移动端极致精修（单行顶栏、零溢出、段尾朱批轻胶囊、行内交互时自动退隐星璃）
+ * ========================================================================== */
+@media (max-width: 768px) {
+  .nb-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .worldline-pill,
+  .topbar-center,
+  .mode-switch,
+  .topbar-chip-label-desktop {
+    display: none;
+  }
+  .nb-workspace {
+    padding: 0 6px 6px 6px;
+    gap: 0;
+  }
+  .nb-sidebar-island {
+    position: fixed;
+    top: var(--topbar-h);
+    left: 6px;
+    bottom: 6px;
+    width: 264px;
+    z-index: 65;
+    box-shadow: var(--elevation-popover);
+  }
+  .nb-sidebar-island.collapsed {
+    display: none;
+  }
+  .nb-right-island.open {
+    position: fixed;
+    top: var(--topbar-h);
+    right: 6px;
+    bottom: 6px;
+    width: calc(100vw - 12px);
+    max-width: 378px;
+    z-index: 65;
+    box-shadow: var(--elevation-popover);
+  }
+  .nb-paper-island.zhupi-open .zhupi-margin {
+    display: none;
+  }
+  .paper-topbar {
+    height: 34px;
+    padding: 0 14px;
+  }
+  .stage-layout {
+    padding: 8px 16px 84px !important;
+  }
+  .manuscript-column {
+    width: 100%;
+    max-width: 100%;
+    font-size: 15px;
+    line-height: 1.74;
+  }
+  .chapter-header {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+  }
+  .chapter-eyebrow {
+    font-size: 11px;
+    margin-bottom: 2px;
+  }
+  .chapter-title {
+    font-size: 20px;
+  }
+  .para-block {
+    margin-bottom: 0.72em;
+  }
+  .mobile-zhupi-pill {
+    margin-top: 6px;
+    margin-bottom: 4px;
+    height: 24px;
+    font-size: 11.5px;
+  }
+  .beat-anchor,
+  .manual-edit-note {
+    display: none !important;
+  }
+  .mobile-zhupi-pill.visible {
+    display: inline-flex;
+  }
+  .native-diff-prose {
+    margin: 0 -8px;
+    padding: 9px 10px;
+    font-size: 15.5px;
+    line-height: 1.82;
+  }
+  .inline-prompt-card {
+    margin: 8px 0 4px;
+    padding: 10px 11px;
+    gap: 7px;
+  }
+  .diff-review-bar {
+    margin: 8px 0 4px;
+    padding: 9px 11px;
+  }
+  .prompt-row-input {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .prompt-input {
+    height: 34px;
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .prompt-row-ctx {
+    gap: 6px;
+  }
+  .prompt-row-actions {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+    padding-top: 2px;
+  }
+  .ctx-pills-group {
+    gap: 5px;
+  }
+  .ctx-pill {
+    height: 22px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  .prompt-redline-line {
+    font-size: 11.5px;
+    line-height: 16px;
+    padding-top: 7px;
+  }
+  .redline-dot {
+    margin-top: 5px;
+  }
+  .prompt-row-input .btn-primary {
+    width: 100%;
+    height: 34px;
+  }
+  .diff-review-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .diff-review-actions {
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+  .slash-menu {
+    margin-left: 0;
+    width: 100%;
+  }
+  .slash-trigger-token {
+    margin-left: 0;
+  }
+  .safetynet-popover {
+    width: calc(100vw - 32px);
+    right: -6px;
+  }
+  .bottom-deep-beat-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .deep-beat-redline {
+    display: none;
+  }
+  /* 移动端行内浮笺、Diff 或斜杠菜单打开时，自动退隐右下角星璃胶囊绝不压字 */
+  .nb-paper-island.inline-busy .fa1-capsule {
+    display: none !important;
+  }
+  .fa1-capsule {
+    right: 12px;
+    bottom: 12px;
+    height: 34px;
+    padding: 0 10px 0 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="nb-app" id="nbApp">
+  <!-- 44px 统一顶栏 -->
+  <header class="nb-topbar" role="banner">
+    <div class="topbar-left">
+      <button class="icon-btn" id="btnToggleSidebar" aria-label="展开或收起目录栏" title="目录栏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg>
+      </button>
+      <div class="book-identity">
+        <span class="book-crest" aria-hidden="true">瑕</span>
+        <span class="book-title">《星瑕》</span>
+        <span class="worldline-pill"><span class="worldline-dot"></span>主世界线 · 归途</span>
+      </div>
+    </div>
+
+    <nav class="topbar-center" aria-label="工作台场景">
+      <div class="scene-nav" role="tablist">
+        <button class="scene-tab active" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span>写作</span>
+        </button>
+        <button class="scene-tab" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          <span>设定</span>
+        </button>
+        <button class="scene-tab" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.2 7.2 10.8 15.8M15.8 7.2 13.2 15.8"/></svg>
+          <span>因果</span>
+        </button>
+        <button class="scene-tab" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/></svg>
+          <span>编排</span>
+        </button>
+        <button class="scene-tab" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg>
+          <span>Agent</span>
+        </button>
+      </div>
+    </nav>
+
+    <div class="topbar-right">
+      <!-- 单钮下拉三档 AI 辅助度 -->
+      <div class="assist-dropdown-wrap">
+        <button class="topbar-chip-btn assist-trigger" id="btnAssistMenu" aria-haspopup="menu" aria-expanded="false">
+          <span class="assist-dot" aria-hidden="true"></span>
+          <span id="assistLabel">轻量协作</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;opacity:.68"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="nb-menu-surface" id="assistDropdown" role="menu">
+          <button class="nb-menu-item" role="menuitemradio" data-assist-opt="manual" aria-checked="false">
+            <span class="nb-menu-check"></span>
+            <span class="nb-menu-item-body">
+              <span class="nb-menu-item-title">纯手搓</span>
+              <span class="nb-menu-item-desc">隐藏全部主动提示与续写带，仅留纯净稿纸</span>
+            </span>
+          </button>
+          <button class="nb-menu-item" role="menuitemradio" data-assist-opt="light" aria-checked="true">
+            <span class="nb-menu-check">✓</span>
+            <span class="nb-menu-item-body">
+              <span class="nb-menu-item-title">轻量协作</span>
+              <span class="nb-menu-item-desc">按需选字唤起改写，文末保留极轻续写入口</span>
+            </span>
+          </button>
+          <button class="nb-menu-item" role="menuitemradio" data-assist-opt="deep" aria-checked="false">
+            <span class="nb-menu-check"></span>
+            <span class="nb-menu-item-body">
+              <span class="nb-menu-item-title">深度共创</span>
+              <span class="nb-menu-item-desc">左页边显现拍卡铅笔锚标，文末浮现下一拍续写带</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 高频槽：朱批 / 本章剧情 -->
+      <button class="topbar-chip-btn" id="btnToggleZhupi" aria-pressed="false" title="页边朱批">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg>
+        <span class="topbar-chip-label-desktop">朱批</span>
+        <span class="zhupi-count tabular-nums" id="zhupiCountBadge">3</span>
+      </button>
+
+      <button class="topbar-chip-btn" id="btnTogglePlot" aria-pressed="false" title="本章剧情">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+        <span class="topbar-chip-label-desktop">本章剧情</span>
+      </button>
+
+      <button class="icon-btn" id="btnToggleTheme" aria-label="切换明暗主题" title="切换宣纸白 / 纸墨夜">
+        <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+
+      <div class="mode-switch" role="group" aria-label="工作台视图模式">
+        <button class="mode-switch-opt active" data-ws-mode="scene">场景</button>
+        <button class="mode-switch-opt" data-ws-mode="ide">IDE</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主工作台浮岛区 -->
+  <div class="nb-workspace" id="nbWorkspace">
+    <!-- 左岛：章节与设定手记 -->
+    <aside class="nb-sidebar-island" id="sidebarIsland" aria-label="书卷目录">
+      <div class="sidebar-tabs">
+        <div class="sidebar-seg" role="tablist">
+          <button class="sidebar-seg-btn active" role="tab" aria-selected="true">章节</button>
+          <button class="sidebar-seg-btn" role="tab" aria-selected="false">设定参考</button>
+        </div>
+      </div>
+      <div class="sidebar-scroll">
+        <div class="sidebar-group-hd">
+          <span>卷一 · 归途</span>
+          <span class="tabular-nums">4 章</span>
+        </div>
+        <button class="chapter-row">
+          <span class="chapter-row-title">第 1 章 早餐与滤镜</span>
+          <span class="chapter-row-meta tabular-nums">3,420</span>
+        </button>
+        <button class="chapter-row active">
+          <span class="chapter-row-title">第 2 章 用钱说话</span>
+          <span class="chapter-row-meta tabular-nums" id="sidebarWordCount">2,186</span>
+        </button>
+        <button class="chapter-row">
+          <span class="chapter-row-title">第 3 章 雨檐回溯</span>
+          <span class="chapter-row-meta">细纲</span>
+        </button>
+        <button class="chapter-row">
+          <span class="chapter-row-title">第 4 章 魔法少女部的来信</span>
+          <span class="chapter-row-meta">计划</span>
+        </button>
+
+        <div class="sidebar-divider"></div>
+        <div class="sidebar-group-hd">
+          <span>资料手记</span>
+        </div>
+        <button class="chapter-row">
+          <span class="chapter-row-title">彗的「好哥哥」五条建议</span>
+          <span class="chapter-row-meta">手记</span>
+        </button>
+        <button class="chapter-row">
+          <span class="chapter-row-title">星瑕三身份知情边界</span>
+          <span class="chapter-row-meta">设定</span>
+        </button>
+      </div>
+      <div class="sidebar-footer">
+        <span>本章拍卡进度</span>
+        <span class="tabular-nums" id="beatProgressText">2 / 5 拍</span>
+      </div>
+    </aside>
+
+    <!-- 中央主稿纸岛 -->
+    <main class="nb-paper-island" id="paperIsland" aria-label="正文稿纸">
+      <!-- 静默纸顶微栏：绝无教学字 -->
+      <div class="paper-topbar">
+        <span class="paper-crumb">第 2 章 · 用钱说话</span>
+        <div class="paper-topbar-right">
+          <!-- 已落盘批量朱批 / Agent 改稿（nbook.history）三方合并安全网微芯片 -->
+          <div class="history-safetynet-wrap" id="historySafetyWrap">
+            <div class="history-safetynet-chip hidden" id="historySafetyChip">
+              <span class="history-dot" aria-hidden="true"></span>
+              <span id="historySafetyLabel" class="tabular-nums">本轮 AI 改稿 1 处</span>
+              <button class="history-chip-btn" id="btnHistoryRevert">撤回本轮</button>
+              <button class="history-chip-link" id="btnHistoryDetail" aria-expanded="false">详情</button>
+            </div>
+            <!-- 改稿安全网明细浮层 -->
+            <div class="safetynet-popover" id="safetynetPopover" role="dialog" aria-label="本轮 AI 改稿安全网明细">
+              <div class="safetynet-hd">
+                <span class="safetynet-title">本轮 AI 改稿安全网</span>
+                <span class="safetynet-badge">手改受保护</span>
+              </div>
+              <div class="safetynet-list" id="safetynetList">
+                <div class="safetynet-row">
+                  <div class="safetynet-row-main">
+                    <span class="safetynet-row-label">第 3 段 · 掏钱节奏微调</span>
+                    <span class="safetynet-row-sub">来自书房朱批改写</span>
+                  </div>
+                  <span class="safetynet-row-tag ai">AI 改稿</span>
+                </div>
+                <div class="safetynet-row">
+                  <div class="safetynet-row-main">
+                    <span class="safetynet-row-label">第 1 段 · 伞沿与滤镜细节</span>
+                    <span class="safetynet-row-sub">作者手改段落 · 撤回时不受影响</span>
+                  </div>
+                  <span class="safetynet-row-tag manual">保留手改</span>
+                </div>
+              </div>
+              <div class="safetynet-guard">
+                <strong>手改内容安全保留</strong>：撤回本轮 AI 改稿时，只还原 AI 改过的句子，你在第 1 段的手动修改会原样留下，随时可重做。
+              </div>
+              <div class="safetynet-actions">
+                <button class="btn-ghost" id="btnCloseSafetyPopover">关闭</button>
+                <button class="btn-secondary" id="btnSafetyRevertAction">撤回本轮 AI 改稿</button>
+              </div>
+            </div>
+          </div>
+
+          <span class="paper-wordcount tabular-nums" id="paperWordCount">2,186 字</span>
+        </div>
+      </div>
+
+      <!-- 滚动舞台：34em 宣纸版心 + 内嵌同步滚动 264px 书房朱批页边 -->
+      <div class="paper-stage" id="paperStage">
+        <div class="stage-layout" id="stageLayout">
+          <article class="manuscript-column" id="manuscriptColumn">
+            <header class="chapter-header">
+              <div class="chapter-eyebrow">卷一 · 归途 · 第 2 章</div>
+              <h1 class="chapter-title">用钱说话</h1>
+            </header>
+
+            <!-- 第 1 段：含作者非相邻手改（右页边极淡无框「已手改」） -->
+            <section class="para-block" data-para="1">
+              <span class="beat-anchor">拍 2.1 · 商业街</span>
+              <p class="para-text" id="para1" contenteditable="true" spellcheck="false">午后的细雨把联邦商业街的青石板浇得发亮。星瑕撑着那把买得偏大的深灰长柄伞，刻意放慢半步，让伞沿偏向星瑾那一侧。维持「哥哥」轮廓的认知滤镜已经在太阳穴后隐隐发紧，像一根绷得过直的细弦。</p>
+              <span class="manual-edit-note" id="manualEditMarginNote">已手改</span>
+            </section>
+
+            <!-- 第 2 段：含伏笔照应下划线 -->
+            <section class="para-block" data-para="2">
+              <span class="beat-anchor">拍 2.2 · 彗的忠告</span>
+              <p class="para-text" id="para2" contenteditable="true" spellcheck="false">临出门前，他反复翻过彗发来的<span class="zhupi-span" data-zhupi="z2" data-tone="info">那几条备忘</span>——第二条写得最笃定：“用钱说话，用行动办事，别光站在门口干道歉。”听起来再清楚不过了，只要在她开口之前把想要的东西都买下来，总比笨拙地找话题强。</p>
+              <button class="mobile-zhupi-pill visible" id="mobileZhupiPill2" style="background:var(--status-info-bg);color:var(--status-info);">
+                <span class="dot" style="background:var(--status-info);"></span>
+                <span>朱批 · 伏笔照应</span>
+                <span class="sep">|</span>
+                <span class="act">查看建议</span>
+              </button>
+            </section>
+
+            <!-- 第 3 段：核心行内改稿示范段（支持 State A 选区轻浮条 / State B 顺流 3 行浮笺 / State C 无框原生 Diff） -->
+            <section class="para-block" data-para="3" id="paraBlock3">
+              <span class="beat-anchor">拍 2.2 · 掏钱买单</span>
+
+              <!-- State A：选区轻浮条（松手弹出，不抢焦点） -->
+              <div class="selection-pill-bar" id="selectionPillBar" role="toolbar" aria-label="选区行内操作">
+                <button class="sel-pill-btn lead" id="btnPillRewrite">改写 <span class="sel-pill-kbd">⌘J</span></button>
+                <span class="sel-pill-sep"></span>
+                <button class="sel-pill-btn" data-quick-intent="扩写这段的动作细节，放慢星瑾的停顿节奏">扩写</button>
+                <button class="sel-pill-btn" data-quick-intent="换更克制冷淡的语气，收掉多余解释">换语气</button>
+                <span class="sel-pill-sep"></span>
+                <button class="sel-pill-btn" id="btnPillToFa1">转交星璃</button>
+              </div>
+
+              <!-- 正常/保活选区段落视图 -->
+              <p class="para-text" id="para3" contenteditable="true" spellcheck="false">文具区柜台前，星瑾的目光在一支银灰钢笔上只停了两秒，星瑕便一步迈上前，从大衣内袋掏出一整叠连号联邦币拍在玻璃上。“包起来。旁边那套精装的也一起算。”他语气平板，甚至没看标价牌，只盯着店员等找零。</p>
+
+              <!-- State C：纸面原生无框字级 Diff 视图（绝不套外框卡片盒） -->
+              <div class="native-diff-wrap" id="nativeDiffWrap3">
+                <div class="native-diff-prose" id="nativeDiffProse3" data-hunk-count="2"></div>
+                <div class="diff-review-bar" id="diffReviewBar3">
+                  <div class="diff-review-top">
+                    <div class="diff-review-meta">
+                      <div class="variant-pager" id="variantPager">
+                        <button class="pager-btn" id="btnPrevVariant" aria-label="上一版">‹</button>
+                        <span class="tabular-nums" id="variantCounter">2 / 3</span>
+                        <button class="pager-btn" id="btnNextVariant" aria-label="下一版">›</button>
+                        <span class="variant-name" id="variantStyleName">克制留白</span>
+                      </div>
+                      <span class="diff-stat">
+                        <span class="diff-stat-dot" aria-hidden="true"></span>
+                        <span id="diffStatText" class="tabular-nums">红线通过 · 拟采纳 2 / 2 处</span>
+                      </span>
+                    </div>
+                    <div class="diff-review-actions">
+                      <button class="btn-ghost" id="btnDiffReject">拒绝</button>
+                      <button class="btn-secondary" id="btnDiffRegen">换一版</button>
+                      <button class="btn-primary sm" id="btnDiffAccept">采纳</button>
+                    </div>
+                  </div>
+                  <div class="diff-review-refine">
+                    <input class="refine-input" id="diffRefineInput" type="text" placeholder="继续微调，如：语气再收淡一点，心声短半句…" />
+                    <button class="btn-ghost accent" id="btnDiffToFa1">转交星璃</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- State B：顺流 3 行光学毛玻璃浮笺（严格不遮挡下一段正文） -->
+              <div class="inline-prompt-card" id="inlinePromptCard" role="region" aria-label="行内改稿指令">
+                <div class="prompt-row-input">
+                  <input class="prompt-input" id="inlinePromptInput" type="text" value="加强掏钱的笨拙感，补星瑾指尖一僵与心声" placeholder="告诉 NeuroBook 怎么改这一段…" />
+                  <button class="btn-primary" id="btnGenerateRewrite">生成改稿</button>
+                </div>
+                <div class="prompt-row-ctx">
+                  <div class="ctx-pills-group" role="group" aria-label="挂载上下文">
+                    <button class="ctx-pill on" data-ctx="beat" aria-pressed="true"><span class="ctx-dot"></span>拍卡 · 掏钱买单</button>
+                    <button class="ctx-pill on" data-ctx="redline" aria-pressed="true"><span class="ctx-dot"></span>知情红线 · 星瑾不知情</button>
+                    <button class="ctx-pill on" data-ctx="foreshadow" aria-pressed="true"><span class="ctx-dot"></span>伏笔 · 连号联邦币</button>
+                  </div>
+                  <div class="prompt-row-actions">
+                    <button class="btn-ghost accent" id="btnPromptToFa1">转交星璃</button>
+                    <button class="btn-ghost" id="btnPromptCancel">取消</button>
+                  </div>
+                </div>
+                <div class="prompt-redline-line" id="promptRedlineLine">
+                  <span class="redline-dot" aria-hidden="true"></span>
+                  <span>红线：星瑾仅知「哥哥」身份，改写绝不泄露魔力消耗、认知滤镜或魔法少女经历。</span>
+                </div>
+              </div>
+            </section>
+
+            <!-- 第 4 段：含朱批「知情红线」高光穿帮点 + 移动端段尾朱批轻胶囊 -->
+            <section class="para-block" data-para="4" id="paraBlock4">
+              <span class="beat-anchor">拍 2.2 · 冷脸拒收</span>
+              <p class="para-text" id="para4" contenteditable="true" spellcheck="false">星瑾垂下眼，把刚碰到笔盒的手指收回校服袖口，声音平得听不出起伏：“不用了，我自己带了零花钱。你失联这么多年，一回来就拿<span class="zhupi-span" data-zhupi="z1" data-tone="danger">魔法少女部给的津贴</span>打发我？”柜台玻璃上那叠崭新的联邦币被顶灯照得发白，像一张谁也没有签收的赔礼单。</p>
+
+              <!-- 第 4 段正文对照（单 Hunk，自动隐藏行内 ✓|✕） -->
+              <div class="native-diff-wrap" id="nativeDiffWrap4">
+                <div class="native-diff-prose" id="nativeDiffProse4" data-hunk-count="1"></div>
+                <div class="diff-review-bar">
+                  <div class="diff-review-top">
+                    <div class="diff-review-meta">
+                      <span class="diff-stat">
+                        <span class="diff-stat-dot" aria-hidden="true"></span>
+                        <span>朱批正文对照 · 修正知情红线越界</span>
+                      </span>
+                    </div>
+                    <div class="diff-review-actions">
+                      <button class="btn-ghost" id="btnDiff4Reject">拒绝</button>
+                      <button class="btn-primary sm" id="btnDiff4Accept">采纳改写</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 移动端优雅退化：段尾朱批轻胶囊（Seat 3） -->
+              <button class="mobile-zhupi-pill visible" id="mobileZhupiPill">
+                <span class="dot"></span>
+                <span>朱批 · 知情红线</span>
+                <span class="sep">|</span>
+                <span class="act">查看建议</span>
+              </button>
+            </section>
+
+            <!-- 文末新起行：支持 / 与 、 向下弹出拍卡菜单 -->
+            <section class="para-block" id="slashBlock">
+              <div class="slash-caret-row">
+                <input class="slash-line-input" id="slashLineInput" type="text" placeholder="" aria-label="文末起稿行" />
+                <span class="slash-trigger-token" id="slashTriggerToken">/ 拍卡</span>
+              </div>
+
+              <!-- 向下弹出同心圆角斜杠菜单（支持拼音首字母、↑↓/Enter/Esc、IME 防护） -->
+              <div class="slash-menu" id="slashMenu" role="listbox" aria-label="按拍卡起稿菜单">
+                <div class="slash-search-row">
+                  <input class="slash-filter-input" id="slashFilterInput" type="text" placeholder="拼音首字母或关键词筛选（支持 / 与 、）…" autocomplete="off" />
+                  <span class="slash-esc-hint">↑↓ ↵ Esc</span>
+                </div>
+                <div id="slashMenuBody"></div>
+              </div>
+
+              <!-- 按拍生稿原地绿色预览 -->
+              <div class="beat-draft-preview" id="beatDraftPreview">
+                <div class="native-diff-prose" id="beatDraftProse" data-hunk-count="1"></div>
+                <div class="diff-review-bar">
+                  <div class="diff-review-top">
+                    <div class="diff-review-meta">
+                      <span class="diff-stat">
+                        <span class="diff-stat-dot" aria-hidden="true"></span>
+                        <span id="beatDraftStat">拍卡 2.4 起稿预览 · 红线通过</span>
+                      </span>
+                    </div>
+                    <div class="diff-review-actions">
+                      <button class="btn-ghost" id="btnBeatDraftDiscard">放弃</button>
+                      <button class="btn-secondary" id="btnBeatDraftRegen">换一版</button>
+                      <button class="btn-primary sm" id="btnBeatDraftAccept">采纳落纸</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </article>
+
+          <!-- 书房朱批页边（264px 舞台内嵌同步滚动，起草态默认收起，无左边框色条） -->
+          <aside class="zhupi-margin" id="zhupiMargin" aria-label="页边朱批">
+            <div class="zhupi-margin-hd">
+              <span class="zhupi-margin-title">书房朱批</span>
+              <span class="tabular-nums" id="zhupiMarginCount">3 条</span>
+            </div>
+
+            <!-- 朱批 1：知情红线（默认展开） -->
+            <div class="zhupi-card active" data-zhupi-card="z1" id="zhupiCard1">
+              <div class="zhupi-card-hd">
+                <span class="zhupi-kind" data-tone="danger"><span class="zhupi-kind-dot"></span>知情红线</span>
+                <span class="zhupi-loc tabular-nums">第 4 段</span>
+              </div>
+              <p class="zhupi-summary">星瑾此处点破「魔法少女部」越界：设定里她此刻不知道哥哥曾做过魔法少女，也不知软禁内幕。</p>
+              <div class="zhupi-detail">
+                <div class="zhupi-basis">依据：人物知情表 · 星瑾对「星瑕魔法少女身份」「软禁真相」均为未知。</div>
+                <div class="zhupi-mini-diff">
+                  “……一回来就拿<span class="diff-del">魔法少女部给的津贴</span><span class="diff-add">一叠莫名其妙的钞票</span>打发我？”
+                </div>
+                <div class="zhupi-actions">
+                  <button class="btn-primary sm" id="btnZhupi1Apply">采纳改写</button>
+                  <button class="btn-secondary" id="btnZhupi1Compare">正文对照</button>
+                  <button class="btn-ghost zhupi-ignore" data-ignore-zhupi="z1">忽略</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 朱批 2：伏笔照应 -->
+            <div class="zhupi-card" data-zhupi-card="z2" id="zhupiCard2">
+              <div class="zhupi-card-hd">
+                <span class="zhupi-kind" data-tone="info"><span class="zhupi-kind-dot"></span>伏笔照应</span>
+                <span class="zhupi-loc tabular-nums">第 2 段</span>
+              </div>
+              <p class="zhupi-summary">彗的「五条备忘」已在第 1 章阳台埋设，可顺手带一句纸条折痕，增强连贯照应。</p>
+              <div class="zhupi-detail">
+                <div class="zhupi-basis">依据：伏笔台账 · 《如何做个好哥哥》与彗的便签在第 1 章已出场。</div>
+                <div class="zhupi-mini-diff">
+                  他反复翻过彗发来的<span class="diff-del">那几条备忘</span><span class="diff-add">那几条翻得起毛的备忘</span>——
+                </div>
+                <div class="zhupi-actions">
+                  <button class="btn-secondary" id="btnZhupi2Apply">采纳改写</button>
+                  <button class="btn-ghost zhupi-ignore" data-ignore-zhupi="z2">忽略</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 朱批 3：节奏打磨（已处理示例，与历史安全网呼应） -->
+            <div class="zhupi-card resolved" data-zhupi-card="z3" id="zhupiCard3">
+              <div class="zhupi-card-hd">
+                <span class="zhupi-kind" data-tone="warning"><span class="zhupi-kind-dot"></span>节奏微调</span>
+                <span class="zhupi-loc tabular-nums">第 3 段 · 已采纳</span>
+              </div>
+              <p class="zhupi-summary">掏钱拍柜台的动作偏快，若放慢星瑾手指微僵的一拍，兄妹隔阂感会更沉。</p>
+              <div class="zhupi-detail">
+                <div class="zhupi-basis">建议在正文第 3 段直接用 ⌘J 行内改写细磨动作与心声。</div>
+                <div class="zhupi-actions">
+                  <button class="btn-secondary" id="btnZhupi3Jump">跳至第 3 段</button>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- 底部 120px 预留区：专职文末续写 / 8 秒单事务瞬时撤回（严格互斥，绝不叠罗汉） -->
+      <div class="bottom-120-dock" id="bottom120Dock">
+        <!-- 轻量协作态微胶囊 -->
+        <div class="bottom-continue-pill visible" id="bottomLightPill">
+          <button class="bottom-pill-act" id="btnBottomLightRewrite">继续写这一幕</button>
+          <span class="bottom-pill-sep"></span>
+          <button class="bottom-pill-act accent" id="btnBottomLightCmdJ">⌘J 行内续写</button>
+          <span class="bottom-pill-sep"></span>
+          <button class="bottom-pill-act" id="btnBottomLightSlash">/ 拍卡起稿</button>
+        </div>
+
+        <!-- 深度共创态单行下一拍续写带 -->
+        <div class="bottom-deep-beat-strip visible" id="bottomDeepStrip">
+          <div class="deep-beat-info">
+            <span class="deep-beat-tag">下一拍 2.4</span>
+            <span class="deep-beat-title">离开书店，兄妹在雨檐下短暂僵持</span>
+            <span class="deep-beat-redline">· 红线：仅以普通哥哥身份</span>
+          </div>
+          <div class="deep-beat-actions">
+            <button class="btn-ghost" id="btnDeepPickBeat">换一拍 /</button>
+            <button class="btn-primary sm" id="btnDeepDraftNow">按拍续写</button>
+          </div>
+        </div>
+
+        <!-- 未落盘单次改稿 8 秒瞬时撤回条 -->
+        <div class="transient-undo-bar" id="transientUndoBar" role="status" aria-live="polite">
+          <span class="transient-undo-dot" aria-hidden="true"></span>
+          <span>已采纳行内改稿</span>
+          <span class="transient-undo-sub">· ⌘Z 可一步撤回</span>
+          <button class="btn-secondary" id="btnTransientUndo" style="height:24px;padding:0 9px;font-size:12px;">撤回</button>
+          <button class="btn-ghost" id="btnTransientClose" aria-label="关闭提示" style="height:24px;width:24px;padding:0;">×</button>
+        </div>
+      </div>
+
+      <!-- FA-1 星璃收起态胶囊：锚定主稿纸岛右下角，右岛展开时自动左避，零跨岛碰撞 -->
+      <button class="fa1-capsule" id="fa1Capsule" aria-label="打开写作搭子星璃">
+        <span class="fa1-avatar" aria-hidden="true">星</span>
+        <span class="fa1-capsule-label">星璃</span>
+      </button>
+    </main>
+
+    <!-- 右岛 A：本章剧情（与朱批、展开态 FA-1 严格三者互斥） -->
+    <aside class="nb-right-island" id="plotIsland" aria-label="本章剧情">
+      <div class="right-island-hd">
+        <span class="right-island-title">本章剧情 · 第 2 章</span>
+        <button class="icon-btn" data-close-right aria-label="收起本章剧情">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="right-island-body">
+        <section>
+          <div class="plot-sec-hd">
+            <span>本章拍卡</span>
+            <span class="tabular-nums" id="plotBeatCount">2 / 5 已写</span>
+          </div>
+          <div class="beat-list">
+            <div class="beat-item done">
+              <span class="beat-item-mark">✓</span>
+              <div><div class="beat-item-text">2.1 雨天商业街同行，滤镜隐隐发紧</div></div>
+              <span></span>
+            </div>
+            <div class="beat-item done">
+              <span class="beat-item-mark">✓</span>
+              <div><div class="beat-item-text">2.2 照搬彗的“用钱说话”，直接拍钱买单</div></div>
+              <span></span>
+            </div>
+            <div class="beat-item">
+              <span class="beat-item-mark">○</span>
+              <div>
+                <div class="beat-item-text">2.3 补足星瑕掏钱笨拙与星瑾冷脸收回手</div>
+                <div class="beat-item-sub">红线：勿露魔力与滤镜</div>
+              </div>
+              <button class="beat-draft-btn" data-draft-beat="2.3">起稿</button>
+            </div>
+            <div class="beat-item">
+              <span class="beat-item-mark">○</span>
+              <div>
+                <div class="beat-item-text">2.4 离开书店，兄妹在雨檐下短暂僵持</div>
+                <div class="beat-item-sub">红线：仅以普通哥哥身份</div>
+              </div>
+              <button class="beat-draft-btn" data-draft-beat="2.4">起稿</button>
+            </div>
+            <div class="beat-item">
+              <span class="beat-item-mark">○</span>
+              <div>
+                <div class="beat-item-text">2.5 回家关滤镜，翻《如何做个好哥哥》复盘</div>
+              </div>
+              <button class="beat-draft-btn" data-draft-beat="2.5">起稿</button>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <div class="plot-sec-hd"><span>在场人物知情红线</span></div>
+          <div class="redline-card">
+            <div class="redline-card-hd">
+              <span>星瑾 · 不知情</span>
+              <span class="redline-card-tag">防剧透</span>
+            </div>
+            <p class="redline-card-body">仅认识「哥哥」身份；严禁在她的视线与对话中出现性转原身、魔法少女经历、对策局或魔力消耗。她以为哥哥只是攒了些工资。</p>
+          </div>
+        </section>
+
+        <section>
+          <div class="plot-sec-hd"><span>伏笔三组</span></div>
+          <div class="foreshadow-grid">
+            <span class="foreshadow-label">埋设</span>
+            <span class="foreshadow-text">整叠连号联邦币（隐退存款从 41,800 骤降）</span>
+            <span class="foreshadow-label">呼应</span>
+            <span class="foreshadow-text">彗的“用钱说话”被低情商照字面执行</span>
+            <span class="foreshadow-label">久未提</span>
+            <span class="foreshadow-text">《如何做个好哥哥》· 第 1 章阳台</span>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- 右岛 B：FA-1 星璃写作搭子（严格遵守 insertIntoComposer，绝不自动发送、绝不直改正文） -->
+    <aside class="nb-right-island fa1-panel" id="fa1Island" aria-label="写作搭子星璃">
+      <div class="right-island-hd">
+        <span class="right-island-title">
+          <span class="fa1-avatar" style="width:20px;height:20px;font-size:11px;">星</span>
+          <span>星璃 · 写作搭子</span>
+        </span>
+        <button class="icon-btn" data-close-right aria-label="收起星璃">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="fa1-messages" id="fa1Messages">
+        <div class="fa1-msg bot">
+          这一幕的反差感很准——星瑕把彗的「用钱说话」当成了字面任务，反倒让星瑾觉得他在拿钱划清界限。想拆哪一段的动机或对白节奏，随时把片段丢给我聊。
+        </div>
+      </div>
+      <div class="fa1-composer-wrap">
+        <div class="fa1-quote-chip" id="fa1QuoteChip">
+          <div class="fa1-quote-text" id="fa1QuoteText"></div>
+          <button class="btn-ghost" id="btnRemoveFa1Quote" aria-label="移除引用" style="height:20px;width:20px;padding:0;">×</button>
+        </div>
+        <textarea class="fa1-textarea" id="fa1Composer" placeholder="和星璃讨论剧情、人物动机或桥段拆解…"></textarea>
+        <div class="fa1-composer-ft">
+          <span>仅作讨论，不改动稿纸正文</span>
+          <button class="btn-secondary" id="btnFa1Send" style="height:26px;padding:0 10px;font-size:12px;">发送</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="sr-only" id="srLiveRegion" role="status" aria-live="polite"></div>
+</div>
+
+<script>
+(() => {
+  /* =========================================================================
+   * 标点规整中文 LCS 字级 Diff 引擎（Seat 4 规整算法 + Seat 2 分块微控）
+   * ========================================================================= */
+  const PUNCT_RE = /^[，。！？、；：“”‘’（）《》—…·.,!?;:'"()\s]$/;
+
+  function computeCharLCS(oldStr, newStr) {
+    const a = Array.from(oldStr);
+    const b = Array.from(newStr);
+    const m = a.length, n = b.length;
+    const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const ops = [];
+    let i = 0, j = 0;
+    while (i < m && j < n) {
+      if (a[i] === b[j]) {
+        ops.push({ type: 'eq', text: a[i++] }); j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        ops.push({ type: 'del', text: a[i++] });
+      } else {
+        ops.push({ type: 'add', text: b[j++] });
+      }
+    }
+    while (i < m) ops.push({ type: 'del', text: a[i++] });
+    while (j < n) ops.push({ type: 'add', text: b[j++] });
+
+    // 合并同类相邻段
+    const merged = [];
+    for (const op of ops) {
+      const prev = merged[merged.length - 1];
+      if (prev && prev.type === op.type) prev.text += op.text;
+      else merged.push({ ...op });
+    }
+    // 标点规整：若两个变更之间仅夹杂单字孤立标点，规整为连贯先删后增块，减少视觉碎片
+    const normalized = [];
+    for (let k = 0; k < merged.length; k++) {
+      const cur = merged[k];
+      if (
+        cur.type === 'eq' &&
+        cur.text.length <= 1 &&
+        PUNCT_RE.test(cur.text) &&
+        normalized.length > 0 &&
+        k + 1 < merged.length &&
+        normalized[normalized.length - 1].type !== 'eq' &&
+        merged[k + 1].type !== 'eq'
+      ) {
+        normalized.push({ type: 'del', text: cur.text });
+        normalized.push({ type: 'add', text: cur.text });
+      } else {
+        normalized.push(cur);
+      }
+    }
+    // 再次合并并保证同块内先删后增
+    const finalOps = [];
+    for (const op of normalized) {
+      const prev = finalOps[finalOps.length - 1];
+      if (prev && prev.type === op.type) {
+        prev.text += op.text;
+      } else if (prev && prev.type === 'add' && op.type === 'del') {
+        finalOps.pop();
+        const before = finalOps[finalOps.length - 1];
+        if (before && before.type === 'del') before.text += op.text;
+        else finalOps.push(op);
+        finalOps.push(prev);
+      } else {
+        finalOps.push(op);
+      }
+    }
+    return finalOps;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  /* =========================================================================
+   * 真实文学变体数据（P3 三版改稿 + 楷体心声 + P4 朱批修正 + 拍卡起稿）
+   * ========================================================================= */
+  const P3_ORIG = '文具区柜台前，星瑾的目光在一支银灰钢笔上只停了两秒，星瑕便一步迈上前，从大衣内袋掏出一整叠连号联邦币拍在玻璃上。“包起来。旁边那套精装的也一起算。”他语气平板，甚至没看标价牌，只盯着店员等找零。';
+
+  const P3_VARIANTS = [
+    {
+      name: '克制留白',
+      hunks: [
+        {
+          id: 'h1',
+          prefix: '文具区柜台前，星瑾的目光在一支银灰钢笔上',
+          oldText: '只停了两秒，星瑕便一步迈上前，从大衣内袋掏出一整叠连号联邦币拍在玻璃上。',
+          newText: '才停了半拍，星瑕便上前一步，从大衣内袋抽出一整叠新钞，轻而重地压在玻璃柜台上。',
+          kaitiPart: ''
+        },
+        {
+          id: 'h2',
+          prefix: '“包起来。旁边那套精装的也一起算。”他',
+          oldText: '语气平板，甚至没看标价牌，只盯着店员等找零。',
+          newText: '垂眼核对钞票边角，没看标价牌——总比笨拙地找话题强。玻璃映出星瑾微僵的指节，店内一时只剩雨声。',
+          kaitiPart: '总比笨拙地找话题强。'
+        }
+      ]
+    },
+    {
+      name: '动作细腻',
+      hunks: [
+        {
+          id: 'h1',
+          prefix: '文具区柜台前，星瑾的目光在一支银灰钢笔上',
+          oldText: '只停了两秒，星瑕便一步迈上前，从大衣内袋掏出一整叠连号联邦币拍在玻璃上。',
+          newText: '刚停了半拍，星瑕便立刻迈上前，从大衣内袋摸出一整叠折角都未压平的联邦币，认真地推到玻璃台面中央。',
+          kaitiPart: ''
+        },
+        {
+          id: 'h2',
+          prefix: '“包起来。旁边那套精装的也一起算。”他',
+          oldText: '语气平板，甚至没看标价牌，只盯着店员等找零。',
+          newText: '把钞票理成整齐的一摞，甚至没低头看一眼标价牌——按彗写的，付钱要干脆，不能显得小气。店员愣住半秒，星瑾伸向笔盒的指尖在半空轻轻一僵。',
+          kaitiPart: '按彗写的，付钱要干脆，不能显得小气。'
+        }
+      ]
+    },
+    {
+      name: '冷硬收束',
+      hunks: [
+        {
+          id: 'h1',
+          prefix: '文具区柜台前，星瑾的目光在一支银灰钢笔上',
+          oldText: '只停了两秒，星瑕便一步迈上前，从大衣内袋掏出一整叠连号联邦币拍在玻璃上。',
+          newText: '刚落定一秒，星瑕已掏出一叠连号联邦币按在玻璃上，动作干脆得近乎生硬。',
+          kaitiPart: ''
+        },
+        {
+          id: 'h2',
+          prefix: '“包起来。旁边那套精装的也一起算。”他',
+          oldText: '语气平板，甚至没看标价牌，只盯着店员等找零。',
+          newText: '目不斜视地盯着店员，连标价签都没扫一眼。星瑾正要抬起的手背顿在原处，缓缓收了回去。',
+          kaitiPart: ''
+        }
+      ]
+    }
+  ];
+
+  const P4_ZHUPI_OLD = '魔法少女部给的津贴';
+  const P4_ZHUPI_NEW = '一叠莫名其妙的钞票';
+
+  const SLASH_ITEMS = [
+    {
+      group: 'beat',
+      id: 'b23',
+      title: '拍卡 2.3 · 补足掏钱笨拙与星瑾收回手',
+      pinyin: 'pk23 bztqbz xjshs',
+      badge: '红线：勿露魔力',
+      badgeType: 'redline',
+      draft: '星瑕一时没接上话。那叠联邦币还整整齐齐压在玻璃上，他下意识想把钞票往妹妹那边再推半寸，指节刚碰到纸角，又想起彗在备忘末尾画的那道红线——别显得像在强买强卖。'
+    },
+    {
+      group: 'beat',
+      id: 'b24',
+      title: '拍卡 2.4 · 离开书店，兄妹在雨檐下短暂僵持',
+      pinyin: 'pk24 lksd xmzyyx dzjc',
+      badge: '未写 · 下一拍',
+      badgeType: 'muted',
+      draft: '推开文具店的玻璃门时，雨势比方才密了些。屋檐滴水在青石阶上敲出断续的冷响。星瑕撑开深灰长柄伞，伞柄往星瑾肩头倾斜了大半，自己半侧大衣肩线很快洇出深色水痕。星瑾站在台阶边没立刻迈步，只盯着伞骨上滑落的水珠，轻声问：“这几年，你到底去哪了？”'
+    },
+    {
+      group: 'beat',
+      id: 'b25',
+      title: '拍卡 2.5 · 回家关滤镜，翻《如何做个好哥哥》复盘',
+      pinyin: 'pk25 hjglj rhzghgg fp',
+      badge: '呼应第 1 章',
+      badgeType: 'muted',
+      draft: '傍晚回到公寓，客厅灯还没开。星瑕反手合上门锁，才终于把绷了一整天的认知滤镜卸下来。太阳穴后那根弦一松，微凉的倦意便沿着脊背漫开。他从桌角翻出那本页脚卷起的《如何做个好哥哥》，在第二条旁边极轻地划掉了一个勾。'
+    },
+    {
+      group: 'cmd',
+      id: 'c_cont',
+      title: '按当前语境续写一段',
+      pinyin: 'adqyj xxy',
+      badge: '⌘J',
+      badgeType: 'muted',
+      draft: '店员捧着刚装好的纸袋站在一旁，递也不是，收也不是。顶灯冷白的光落下来，把兄妹两人之间的那半步距离拉得很长。'
+    },
+    {
+      group: 'cmd',
+      id: 'c_kaiti',
+      title: '插入一句星瑕心声（楷体）',
+      pinyin: 'cryj xx xs kt',
+      badge: '楷体心声',
+      badgeType: 'muted',
+      draft: '原来用钱说话，也会把想靠近的人推得更远。',
+      isKaiti: true
+    },
+    {
+      group: 'cmd',
+      id: 'c_review',
+      title: 'AI 审读本章（打开书房朱批）',
+      pinyin: 'aisd bz zp',
+      badge: '朱批 3',
+      badgeType: 'muted',
+      action: 'open-zhupi'
+    }
+  ];
+
+  /* =========================================================================
+   * 核心状态机（保证稿纸内四互斥 + 右缘三者互斥 + 双层撤回严格分离）
+   * ========================================================================= */
+  const state = {
+    appearance: 'light',       // 'light' | 'dark'
+    aiAssist: 'light',         // 'manual' | 'light' | 'deep'
+    sidebarOpen: true,
+    rightEdge: 'none',         // 'none' | 'comments' | 'plot' | 'fa1'
+    inlineMode: 'idle',        // 'idle' | 'pill' | 'prompt' | 'diff3' | 'diff4' | 'slash' | 'beatDraft'
+    variantIdx: 1,             // 当前展示第 2 版（索引 1）
+    variantCountGenerated: 2,  // 已生成版本数（>=2 时惰性显现翻页器）
+    hunkDecisions: { h1: 'accept', h2: 'accept' },
+    // Layer 1：未落盘行内单次改稿（ProseMirror closeHistory 单事务）
+    localUndoSnapshot: null,
+    transientUndoTimer: null,
+    // Layer 2：已落盘批量朱批 / Agent 改稿（nbook.history 三方合并）
+    persistedHistoryGroup: {
+      visible: false,
+      reverted: false,
+      count: 1,
+      popoverOpen: false
+    },
+    zhupi1Applied: false,
+    zhupi2Applied: false,
+    slashQuery: '',
+    slashHighlightIdx: 0,
+    isComposing: false,
+    activeBeatDraft: null,
+    fa1Quote: null
+  };
+
+  /* DOM 引用 */
+  const root = document.documentElement;
+  const workspace = document.getElementById('nbWorkspace');
+  const sidebarIsland = document.getElementById('sidebarIsland');
+  const paperIsland = document.getElementById('paperIsland');
+  const plotIsland = document.getElementById('plotIsland');
+  const fa1Island = document.getElementById('fa1Island');
+  const fa1Capsule = document.getElementById('fa1Capsule');
+
+  const btnAssistMenu = document.getElementById('btnAssistMenu');
+  const assistDropdown = document.getElementById('assistDropdown');
+  const assistLabel = document.getElementById('assistLabel');
+  const btnToggleZhupi = document.getElementById('btnToggleZhupi');
+  const btnTogglePlot = document.getElementById('btnTogglePlot');
+  const btnToggleTheme = document.getElementById('btnToggleTheme');
+  const themeIconSun = document.getElementById('themeIconSun');
+  const themeIconMoon = document.getElementById('themeIconMoon');
+
+  const para3 = document.getElementById('para3');
+  const para4 = document.getElementById('para4');
+  const selectionPillBar = document.getElementById('selectionPillBar');
+  const inlinePromptCard = document.getElementById('inlinePromptCard');
+  const inlinePromptInput = document.getElementById('inlinePromptInput');
+  const promptRedlineLine = document.getElementById('promptRedlineLine');
+
+  const nativeDiffWrap3 = document.getElementById('nativeDiffWrap3');
+  const nativeDiffProse3 = document.getElementById('nativeDiffProse3');
+  const variantPager = document.getElementById('variantPager');
+  const variantCounter = document.getElementById('variantCounter');
+  const variantStyleName = document.getElementById('variantStyleName');
+  const diffStatText = document.getElementById('diffStatText');
+  const btnDiffAccept = document.getElementById('btnDiffAccept');
+
+  const nativeDiffWrap4 = document.getElementById('nativeDiffWrap4');
+  const nativeDiffProse4 = document.getElementById('nativeDiffProse4');
+
+  const slashLineInput = document.getElementById('slashLineInput');
+  const slashTriggerToken = document.getElementById('slashTriggerToken');
+  const slashMenu = document.getElementById('slashMenu');
+  const slashFilterInput = document.getElementById('slashFilterInput');
+  const slashMenuBody = document.getElementById('slashMenuBody');
+  const beatDraftPreview = document.getElementById('beatDraftPreview');
+  const beatDraftProse = document.getElementById('beatDraftProse');
+  const beatDraftStat = document.getElementById('beatDraftStat');
+
+  const bottomLightPill = document.getElementById('bottomLightPill');
+  const bottomDeepStrip = document.getElementById('bottomDeepStrip');
+  const transientUndoBar = document.getElementById('transientUndoBar');
+
+  const historySafetyChip = document.getElementById('historySafetyChip');
+  const historySafetyLabel = document.getElementById('historySafetyLabel');
+  const btnHistoryRevert = document.getElementById('btnHistoryRevert');
+  const btnHistoryDetail = document.getElementById('btnHistoryDetail');
+  const safetynetPopover = document.getElementById('safetynetPopover');
+  const btnSafetyRevertAction = document.getElementById('btnSafetyRevertAction');
+
+  const fa1QuoteChip = document.getElementById('fa1QuoteChip');
+  const fa1QuoteText = document.getElementById('fa1QuoteText');
+  const fa1Composer = document.getElementById('fa1Composer');
+  const fa1Messages = document.getElementById('fa1Messages');
+  const srLiveRegion = document.getElementById('srLiveRegion');
+
+  function announce(msg) {
+    srLiveRegion.textContent = '';
+    requestAnimationFrame(() => { srLiveRegion.textContent = msg; });
+  }
+
+  /* =========================================================================
+   * 渲染与同步（严格守卫：单主按钮、零叠罗汉、右缘三者互斥）
+   * ========================================================================= */
+  function setAppearance(mode) {
+    state.appearance = mode;
+    root.setAttribute('data-nb-appearance', mode);
+    themeIconSun.style.display = mode === 'light' ? 'block' : 'none';
+    themeIconMoon.style.display = mode === 'dark' ? 'block' : 'none';
+  }
+
+  function setAiAssist(level) {
+    state.aiAssist = level;
+    root.setAttribute('data-ai-assist', level);
+    const map = { manual: '纯手搓', light: '轻量协作', deep: '深度共创' };
+    assistLabel.textContent = map[level];
+    assistDropdown.querySelectorAll('[data-assist-opt]').forEach(el => {
+      const active = el.getAttribute('data-assist-opt') === level;
+      el.setAttribute('aria-checked', String(active));
+      el.querySelector('.nb-menu-check').textContent = active ? '✓' : '';
+    });
+    if (level === 'manual') {
+      if (state.inlineMode === 'pill' || state.inlineMode === 'slash') {
+        setInlineMode('idle');
+      }
+      if (state.rightEdge === 'comments') {
+        setRightEdge('none');
+      }
+    }
+    syncUI();
+    announce(`已切换至${map[level]}模式`);
+  }
+
+  function setRightEdge(edge) {
+    state.rightEdge = edge;
+    paperIsland.classList.toggle('zhupi-open', edge === 'comments');
+    plotIsland.classList.toggle('open', edge === 'plot');
+    fa1Island.classList.toggle('open', edge === 'fa1');
+    workspace.classList.toggle('has-right-island', edge === 'plot' || edge === 'fa1');
+
+    btnToggleZhupi.classList.toggle('active', edge === 'comments');
+    btnToggleZhupi.setAttribute('aria-pressed', String(edge === 'comments'));
+    btnTogglePlot.classList.toggle('active', edge === 'plot');
+    btnTogglePlot.setAttribute('aria-pressed', String(edge === 'plot'));
+
+    // 展开态 FA-1 开启时隐藏收起态星璃胶囊；其他状态胶囊驻留主稿纸岛右下角
+    fa1Capsule.classList.toggle('hidden', edge === 'fa1');
+    syncPrimaryButtons();
+  }
+
+  function setInlineMode(mode) {
+    state.inlineMode = mode;
+
+    // 1. 恢复 P3 显示（是否保活选区高亮）
+    if (mode === 'pill' || mode === 'prompt') {
+      para3.style.display = 'block';
+      para3.innerHTML = `<span class="held-selection-mark">${escapeHtml(P3_ORIG)}</span><span class="held-caret" aria-hidden="true"></span>`;
+    } else if (mode === 'diff3') {
+      para3.style.display = 'none';
+    } else {
+      para3.style.display = 'block';
+      para3.textContent = para3.dataset.committedText || P3_ORIG;
+    }
+
+    // 2. 恢复 P4 显示
+    para4.style.display = mode === 'diff4' ? 'none' : 'block';
+
+    // 3. 四互斥显隐
+    selectionPillBar.classList.toggle('open', mode === 'pill');
+    inlinePromptCard.classList.toggle('open', mode === 'prompt');
+    nativeDiffWrap3.classList.toggle('open', mode === 'diff3');
+    nativeDiffWrap4.classList.toggle('open', mode === 'diff4');
+    slashMenu.classList.toggle('open', mode === 'slash');
+    slashTriggerToken.classList.toggle('open', mode === 'slash');
+    slashLineInput.style.display = mode === 'slash' ? 'none' : 'block';
+    beatDraftPreview.classList.toggle('open', mode === 'beatDraft');
+
+    const isDiffActive = mode === 'diff3' || mode === 'diff4' || mode === 'beatDraft';
+    paperIsland.classList.toggle('inline-diff-active', isDiffActive);
+    paperIsland.classList.toggle('inline-busy', mode !== 'idle');
+
+    if (mode === 'diff3') renderNativeDiff3();
+    if (mode === 'diff4') renderNativeDiff4();
+    if (mode === 'slash') renderSlashMenu();
+
+    syncUI();
+  }
+
+  /* 全屏至多 1 枚 primary 主按钮守卫 */
+  function syncPrimaryButtons() {
+    const hasInlinePrimary = ['prompt', 'diff3', 'diff4', 'beatDraft'].includes(state.inlineMode);
+    const zhupiApplyBtn = document.getElementById('btnZhupi1Apply');
+    const deepDraftBtn = document.getElementById('btnDeepDraftNow');
+
+    if (zhupiApplyBtn) {
+      const shouldBePrimary = state.rightEdge === 'comments' && !hasInlinePrimary && !state.zhupi1Applied;
+      zhupiApplyBtn.className = shouldBePrimary ? 'btn-primary sm' : 'btn-secondary';
+    }
+    if (deepDraftBtn) {
+      const shouldBePrimary = state.aiAssist === 'deep' && state.inlineMode === 'idle' && state.rightEdge !== 'comments' && !transientUndoBar.classList.contains('visible');
+      deepDraftBtn.className = shouldBePrimary ? 'btn-primary sm' : 'btn-secondary';
+    }
+  }
+
+  function syncUI() {
+    // 底部 120px 预留区互斥守卫：行内有焦点交互或瞬时撤回条亮起时，底部续写胶囊/下一拍带自动隐退
+    const transientVisible = transientUndoBar.classList.contains('visible');
+    const showBottomContinue = state.inlineMode === 'idle' && !transientVisible && state.aiAssist !== 'manual';
+
+    bottomLightPill.classList.toggle('visible', showBottomContinue && state.aiAssist === 'light');
+    bottomDeepStrip.classList.toggle('visible', showBottomContinue && state.aiAssist === 'deep');
+
+    // 已落盘历史安全网芯片同步
+    const hg = state.persistedHistoryGroup;
+    historySafetyChip.classList.toggle('hidden', !hg.visible);
+    historySafetyChip.classList.toggle('reverted', hg.reverted);
+    historySafetyLabel.textContent = hg.reverted ? '已撤回本轮 AI 改稿' : `本轮 AI 改稿 ${hg.count} 处`;
+    btnHistoryRevert.textContent = hg.reverted ? '重做本轮' : '撤回本轮';
+    btnSafetyRevertAction.textContent = hg.reverted ? '重做本轮 AI 改稿' : '撤回本轮 AI 改稿';
+    const safetyOpen = hg.visible && hg.popoverOpen;
+    safetynetPopover.classList.toggle('open', safetyOpen);
+    paperIsland.classList.toggle('safetynet-open', safetyOpen);
+    btnHistoryDetail.classList.toggle('active', hg.popoverOpen);
+    btnHistoryDetail.setAttribute('aria-expanded', String(hg.popoverOpen));
+
+    // 朱批角标同步
+    const remaining = (state.zhupi1Applied ? 0 : 1) + (state.zhupi2Applied ? 0 : 1) + 1;
+    document.getElementById('zhupiCountBadge').textContent = String(remaining);
+    document.getElementById('zhupiMarginCount').textContent = `${remaining} 条`;
+    document.getElementById('mobileZhupiPill').classList.toggle('visible', !state.zhupi1Applied && state.aiAssist !== 'manual');
+    const mp2 = document.getElementById('mobileZhupiPill2');
+    if (mp2) mp2.classList.toggle('visible', !state.zhupi2Applied && state.aiAssist !== 'manual');
+
+    syncPrimaryButtons();
+  }
+
+  /* =========================================================================
+   * 纸面原生字级 Diff 渲染（标点规整 LCS + 楷体心声 + 绑末字微型 ✓|✕）
+   * ========================================================================= */
+  function renderDiffHtml(oldText, newText, kaitiPart) {
+    const ops = computeCharLCS(oldText, newText);
+    return ops.map(op => {
+      if (op.type === 'eq') return escapeHtml(op.text);
+      if (op.type === 'del') return `<span class="diff-del">${escapeHtml(op.text)}</span>`;
+      // 新增文本若包含心声片段，显式渲染楷体
+      if (kaitiPart && op.text.includes(kaitiPart)) {
+        const idx = op.text.indexOf(kaitiPart);
+        const before = op.text.slice(0, idx);
+        const after = op.text.slice(idx + kaitiPart.length);
+        return `<span class="diff-add">${escapeHtml(before)}<span class="diff-kaiti">${escapeHtml(kaitiPart)}</span>${escapeHtml(after)}</span>`;
+      }
+      return `<span class="diff-add">${escapeHtml(op.text)}</span>`;
+    }).join('');
+  }
+
+  function renderNativeDiff3() {
+    const variant = P3_VARIANTS[state.variantIdx];
+    const hunks = variant.hunks;
+    nativeDiffProse3.setAttribute('data-hunk-count', String(hunks.length));
+
+    let html = '';
+    hunks.forEach(h => {
+      const dec = state.hunkDecisions[h.id] || 'accept';
+      const diffCore = renderDiffHtml(h.oldText, h.newText, h.kaitiPart);
+      // 绑末字防孤立折行
+      const microCtrl = `
+        <span class="hunk-micro-ctrl" data-hunk-ctrl="${h.id}">
+          <button class="hunk-micro-btn accept ${dec === 'accept' ? 'active' : ''}" data-hunk-act="accept" data-hunk-id="${h.id}" aria-label="采纳此处改动" title="采纳此块">✓</button>
+          <button class="hunk-micro-btn reject ${dec === 'reject' ? 'active' : ''}" data-hunk-act="reject" data-hunk-id="${h.id}" aria-label="保留此处原文" title="保留原文">✕</button>
+        </span>`;
+      html += `${escapeHtml(h.prefix)}<span class="diff-hunk ${dec === 'reject' ? 'rejected' : ''}" data-hunk="${h.id}">${diffCore}<span class="hunk-tail-anchor">${microCtrl}</span></span>`;
+    });
+    nativeDiffProse3.innerHTML = html;
+
+    // 惰性版本翻页器
+    variantPager.classList.toggle('hidden', state.variantCountGenerated < 2);
+    variantCounter.textContent = `${state.variantIdx + 1} / ${P3_VARIANTS.length}`;
+    variantStyleName.textContent = variant.name;
+
+    // 更新拟采纳计数与主按钮文案
+    const acceptedCount = hunks.filter(h => (state.hunkDecisions[h.id] || 'accept') === 'accept').length;
+    diffStatText.textContent = `红线通过 · 拟采纳 ${acceptedCount} / ${hunks.length} 处`;
+    if (acceptedCount === hunks.length) {
+      btnDiffAccept.textContent = '采纳';
+    } else if (acceptedCount === 0) {
+      btnDiffAccept.textContent = '保留原文';
+    } else {
+      btnDiffAccept.textContent = `采纳已选 (${acceptedCount}/${hunks.length})`;
+    }
+  }
+
+  function renderNativeDiff4() {
+    const prefix = '星瑾垂下眼，把刚碰到笔盒的手指收回校服袖口，声音平得听不出起伏：“不用了，我自己带了零花钱。你失联这么多年，一回来就拿';
+    const suffix = '打发我？”柜台玻璃上那叠崭新的联邦币被顶灯照得发白，像一张谁也没有签收的赔礼单。';
+    nativeDiffProse4.setAttribute('data-hunk-count', '1');
+    nativeDiffProse4.innerHTML = `${escapeHtml(prefix)}<span class="diff-del">${escapeHtml(P4_ZHUPI_OLD)}</span><span class="diff-add">${escapeHtml(P4_ZHUPI_NEW)}</span>${escapeHtml(suffix)}`;
+  }
+
+  /* =========================================================================
+   * 向下 / 与 、 斜杠拍卡菜单（拼音过滤 + 全键盘导航 + 失焦防护）
+   * ========================================================================= */
+  function getFilteredSlashItems() {
+    const q = state.slashQuery.trim().toLowerCase();
+    return SLASH_ITEMS.filter(item => {
+      if (state.aiAssist === 'manual' && item.group === 'beat') return false;
+      if (!q) return true;
+      return item.title.toLowerCase().includes(q) || item.pinyin.toLowerCase().includes(q);
+    });
+  }
+
+  function renderSlashMenu() {
+    const items = getFilteredSlashItems();
+    if (state.slashHighlightIdx >= items.length) state.slashHighlightIdx = 0;
+
+    const beats = items.filter(x => x.group === 'beat');
+    const cmds = items.filter(x => x.group === 'cmd');
+
+    let idx = 0;
+    const renderItem = (item) => {
+      const curIdx = idx++;
+      const hi = curIdx === state.slashHighlightIdx;
+      const icon = item.group === 'beat'
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="14" height="14"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h5"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="14" height="14"><path d="M12 5v14M5 12h14"/></svg>';
+      return `
+        <button class="slash-item" role="option" data-slash-idx="${curIdx}" data-slash-id="${item.id}" data-highlighted="${hi}">
+          <span class="slash-item-icon">${icon}</span>
+          <span class="slash-item-title">${escapeHtml(item.title)}</span>
+          <span class="slash-item-badge ${item.badgeType}">${escapeHtml(item.badge)}</span>
+        </button>`;
+    };
+
+    let html = '';
+    if (beats.length) {
+      html += `<div class="slash-group-label"><span>本章未写拍卡</span><span class="tabular-nums">${beats.length} 拍待写</span></div>`;
+      html += beats.map(renderItem).join('');
+    }
+    if (cmds.length) {
+      html += `<div class="slash-group-label" style="margin-top:4px;"><span>行内起草</span></div>`;
+      html += cmds.map(renderItem).join('');
+    }
+    if (!items.length) {
+      html = `<div class="slash-group-label" style="padding:12px;justify-content:center;">无匹配拍卡或起草指令</div>`;
+    }
+    slashMenuBody.innerHTML = html;
+  }
+
+  function executeSlashItem(item) {
+    if (!item) return;
+    if (item.action === 'open-zhupi') {
+      setInlineMode('idle');
+      setRightEdge('comments');
+      announce('已打开书房朱批');
+      return;
+    }
+    state.activeBeatDraft = item;
+    beatDraftStat.textContent = `${item.title.split('·')[0].trim()} 起稿预览 · 红线通过`;
+    const cls = item.isKaiti ? 'diff-add diff-kaiti' : 'diff-add';
+    beatDraftProse.innerHTML = `<span class="${cls}">${escapeHtml(item.draft)}</span>`;
+    setInlineMode('beatDraft');
+    announce('已生成按拍起稿预览');
+  }
+
+  /* =========================================================================
+   * Layer 1：未落盘行内单次改稿原子事务（closeHistory + 8 秒瞬时撤回提示）
+   * ========================================================================= */
+  function showTransientLocalUndo(message) {
+    if (state.transientUndoTimer) clearTimeout(state.transientUndoTimer);
+    transientUndoBar.querySelector('span:nth-child(2)').textContent = message;
+    transientUndoBar.classList.add('visible');
+    syncUI();
+    state.transientUndoTimer = setTimeout(() => {
+      transientUndoBar.classList.remove('visible');
+      syncUI();
+    }, 8000);
+  }
+
+  function commitInlineDiff3() {
+    const variant = P3_VARIANTS[state.variantIdx];
+    state.localUndoSnapshot = { target: 'p3', prevText: para3.dataset.committedText || P3_ORIG };
+    const merged = variant.hunks.map(h => {
+      const dec = state.hunkDecisions[h.id] || 'accept';
+      return h.prefix + (dec === 'accept' ? h.newText : h.oldText);
+    }).join('');
+    para3.dataset.committedText = merged;
+    para3.textContent = merged;
+    setInlineMode('idle');
+    showTransientLocalUndo('已采纳行内改稿');
+    announce('已采纳第 3 段行内改稿，可按 ⌘Z 一步撤回');
+  }
+
+  function undoLocalInlineTransaction() {
+    if (!state.localUndoSnapshot) return;
+    if (state.localUndoSnapshot.target === 'p3') {
+      para3.dataset.committedText = state.localUndoSnapshot.prevText;
+      para3.textContent = state.localUndoSnapshot.prevText;
+    }
+    state.localUndoSnapshot = null;
+    transientUndoBar.classList.remove('visible');
+    syncUI();
+    announce('已撤回本处行内改稿');
+  }
+
+  /* =========================================================================
+   * Layer 2：已落盘批量朱批（本轮 AI 改稿安全网）
+   * ========================================================================= */
+  function applyZhupi1Persisted() {
+    state.zhupi1Applied = true;
+    const span = para4.querySelector('[data-zhupi="z1"]');
+    if (span) {
+      span.textContent = P4_ZHUPI_NEW;
+      span.classList.add('resolved');
+    }
+    const card1 = document.getElementById('zhupiCard1');
+    card1.classList.add('resolved');
+    document.getElementById('btnZhupi1Apply').textContent = '已采纳';
+    state.persistedHistoryGroup.visible = true;
+    state.persistedHistoryGroup.reverted = false;
+    state.persistedHistoryGroup.count = 2;
+    if (state.inlineMode === 'diff4') setInlineMode('idle');
+    syncUI();
+    announce('已采纳朱批改写并记录至本轮改稿安全网');
+  }
+
+  function togglePersistedHistoryRevert() {
+    const hg = state.persistedHistoryGroup;
+    hg.reverted = !hg.reverted;
+    const span = para4.querySelector('[data-zhupi="z1"]');
+    const card3 = document.getElementById('zhupiCard3');
+    if (hg.reverted) {
+      if (state.zhupi1Applied && span) {
+        span.textContent = P4_ZHUPI_OLD;
+        span.classList.remove('resolved');
+        state.zhupi1Applied = false;
+        document.getElementById('zhupiCard1').classList.remove('resolved');
+        document.getElementById('btnZhupi1Apply').textContent = '采纳改写';
+      }
+      if (card3) card3.classList.remove('resolved');
+      announce('已撤回本轮 AI 改稿，保留第 1 段作者手改');
+    } else {
+      if (card3) card3.classList.add('resolved');
+      announce('已重做本轮 AI 改稿');
+    }
+    syncUI();
+  }
+
+  /* =========================================================================
+   * FA-1 insertIntoComposer 严格转交协议（只填入引用片与草稿并聚焦，绝不自动发送）
+   * ========================================================================= */
+  function handoffToFa1(quoteText, draftPrompt) {
+    setInlineMode('idle');
+    setRightEdge('fa1');
+    state.fa1Quote = quoteText;
+    fa1QuoteText.textContent = `引用 · ${quoteText}`;
+    fa1QuoteChip.classList.add('open');
+    fa1Composer.value = draftPrompt || '';
+    fa1Composer.focus();
+    announce('已将选中片段填入星璃输入框，等待你确认发送');
+  }
+
+  /* =========================================================================
+   * 事件绑定
+   * ========================================================================= */
+  document.getElementById('btnToggleSidebar').addEventListener('click', () => {
+    state.sidebarOpen = !state.sidebarOpen;
+    sidebarIsland.classList.toggle('collapsed', !state.sidebarOpen);
+  });
+
+  btnAssistMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = !assistDropdown.classList.contains('open');
+    assistDropdown.classList.toggle('open', open);
+    btnAssistMenu.setAttribute('aria-expanded', String(open));
+  });
+  assistDropdown.querySelectorAll('[data-assist-opt]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setAiAssist(btn.getAttribute('data-assist-opt'));
+      assistDropdown.classList.remove('open');
+      btnAssistMenu.setAttribute('aria-expanded', 'false');
+    });
+  });
+
+  btnToggleZhupi.addEventListener('click', () => {
+    setRightEdge(state.rightEdge === 'comments' ? 'none' : 'comments');
+  });
+  btnTogglePlot.addEventListener('click', () => {
+    setRightEdge(state.rightEdge === 'plot' ? 'none' : 'plot');
+  });
+  fa1Capsule.addEventListener('click', () => {
+    setRightEdge('fa1');
+    requestAnimationFrame(() => fa1Composer.focus());
+  });
+  document.querySelectorAll('[data-close-right]').forEach(btn => {
+    btn.addEventListener('click', () => setRightEdge('none'));
+  });
+
+  btnToggleTheme.addEventListener('click', () => {
+    setAppearance(state.appearance === 'light' ? 'dark' : 'light');
+  });
+
+  document.querySelectorAll('.mode-switch-opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.mode-switch-opt').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  // 选区触发（在 P3 上点击/选字松手先弹轻量选区浮条）
+  para3.addEventListener('mouseup', () => {
+    if (state.aiAssist === 'manual') return;
+    const sel = window.getSelection()?.toString().trim();
+    if (sel && sel.length >= 2 && state.inlineMode === 'idle') {
+      setInlineMode('pill');
+    }
+  });
+
+  document.getElementById('btnPillRewrite').addEventListener('click', () => {
+    setInlineMode('prompt');
+    requestAnimationFrame(() => inlinePromptInput.focus());
+  });
+  selectionPillBar.querySelectorAll('[data-quick-intent]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      inlinePromptInput.value = btn.getAttribute('data-quick-intent');
+      setInlineMode('diff3');
+    });
+  });
+  document.getElementById('btnPillToFa1').addEventListener('click', () => {
+    handoffToFa1(P3_ORIG, '这段掏钱买单的节奏我想再斟酌一下，怎么让星瑕的笨拙感更自然？');
+  });
+
+  // Prompt 浮笺上下文胶囊开关
+  inlinePromptCard.querySelectorAll('.ctx-pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+      const on = !pill.classList.contains('on');
+      pill.classList.toggle('on', on);
+      pill.setAttribute('aria-pressed', String(on));
+      if (pill.getAttribute('data-ctx') === 'redline') {
+        promptRedlineLine.classList.toggle('muted', !on);
+        promptRedlineLine.querySelector('span:last-child').textContent = on
+          ? '红线：星瑾仅知「哥哥」身份，改写绝不泄露魔力消耗、认知滤镜或魔法少女经历。'
+          : '已暂停自动挂接知情红线校验（可随时重新点亮）。';
+      }
+    });
+  });
+
+  document.getElementById('btnGenerateRewrite').addEventListener('click', () => {
+    state.hunkDecisions = { h1: 'accept', h2: 'accept' };
+    setInlineMode('diff3');
+  });
+  inlinePromptInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      state.hunkDecisions = { h1: 'accept', h2: 'accept' };
+      setInlineMode('diff3');
+    }
+  });
+  document.getElementById('btnPromptCancel').addEventListener('click', () => setInlineMode('idle'));
+  document.getElementById('btnPromptToFa1').addEventListener('click', () => {
+    handoffToFa1(P3_ORIG, inlinePromptInput.value);
+  });
+
+  // Native Diff 逐块 ✓|✕ 委托
+  nativeDiffProse3.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-hunk-act]');
+    if (!btn) return;
+    const id = btn.getAttribute('data-hunk-id');
+    const act = btn.getAttribute('data-hunk-act');
+    state.hunkDecisions[id] = act;
+    renderNativeDiff3();
+  });
+
+  document.getElementById('btnPrevVariant').addEventListener('click', () => {
+    state.variantIdx = (state.variantIdx - 1 + P3_VARIANTS.length) % P3_VARIANTS.length;
+    renderNativeDiff3();
+  });
+  document.getElementById('btnNextVariant').addEventListener('click', () => {
+    state.variantIdx = (state.variantIdx + 1) % P3_VARIANTS.length;
+    renderNativeDiff3();
+  });
+  document.getElementById('btnDiffRegen').addEventListener('click', () => {
+    state.variantCountGenerated = Math.min(P3_VARIANTS.length, state.variantCountGenerated + 1);
+    state.variantIdx = (state.variantIdx + 1) % P3_VARIANTS.length;
+    renderNativeDiff3();
+  });
+  document.getElementById('btnDiffReject').addEventListener('click', () => setInlineMode('idle'));
+  btnDiffAccept.addEventListener('click', commitInlineDiff3);
+  document.getElementById('btnDiffToFa1').addEventListener('click', () => {
+    handoffToFa1(P3_ORIG, '刚试改了两版还差一点火候，帮我拆一下星瑕此刻心理边界？');
+  });
+  document.getElementById('diffRefineInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && e.target.value.trim()) {
+      e.preventDefault();
+      state.variantCountGenerated = 3;
+      state.variantIdx = (state.variantIdx + 1) % P3_VARIANTS.length;
+      e.target.value = '';
+      renderNativeDiff3();
+    }
+  });
+
+  // P4 朱批正文对照操作
+  document.getElementById('btnDiff4Reject').addEventListener('click', () => setInlineMode('idle'));
+  document.getElementById('btnDiff4Accept').addEventListener('click', applyZhupi1Persisted);
+
+  // 朱批卡片交互
+  document.querySelectorAll('[data-zhupi-card]').forEach(card => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      document.querySelectorAll('[data-zhupi-card]').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      const id = card.getAttribute('data-zhupi-card');
+      document.querySelectorAll('.zhupi-span').forEach(s => s.classList.toggle('active', s.getAttribute('data-zhupi') === id));
+    });
+  });
+  document.querySelectorAll('.zhupi-span').forEach(span => {
+    span.addEventListener('click', () => {
+      if (state.aiAssist === 'manual') return;
+      setRightEdge('comments');
+      const id = span.getAttribute('data-zhupi');
+      document.querySelectorAll('[data-zhupi-card]').forEach(c => c.classList.toggle('active', c.getAttribute('data-zhupi-card') === id));
+      document.querySelectorAll('.zhupi-span').forEach(s => s.classList.toggle('active', s.getAttribute('data-zhupi') === id));
+    });
+  });
+  document.getElementById('btnZhupi1Apply').addEventListener('click', applyZhupi1Persisted);
+  document.getElementById('btnZhupi1Compare').addEventListener('click', () => setInlineMode('diff4'));
+  document.getElementById('btnZhupi2Apply').addEventListener('click', () => {
+    state.zhupi2Applied = true;
+    const span = document.querySelector('[data-zhupi="z2"]');
+    if (span) { span.textContent = '那几条翻得起毛的备忘'; span.classList.add('resolved'); }
+    document.getElementById('zhupiCard2').classList.add('resolved');
+    state.persistedHistoryGroup.visible = true;
+    state.persistedHistoryGroup.count = state.zhupi1Applied ? 2 : 1;
+    syncUI();
+  });
+  document.getElementById('btnZhupi3Jump').addEventListener('click', () => setInlineMode('prompt'));
+  document.getElementById('mobileZhupiPill').addEventListener('click', () => setInlineMode('diff4'));
+  document.getElementById('mobileZhupiPill2')?.addEventListener('click', () => setInlineMode('diff4'));
+
+  // 纸顶安全网按钮与明细浮层
+  btnHistoryRevert.addEventListener('click', togglePersistedHistoryRevert);
+  btnSafetyRevertAction.addEventListener('click', togglePersistedHistoryRevert);
+  btnHistoryDetail.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.persistedHistoryGroup.popoverOpen = !state.persistedHistoryGroup.popoverOpen;
+    syncUI();
+  });
+  document.getElementById('btnCloseSafetyPopover').addEventListener('click', () => {
+    state.persistedHistoryGroup.popoverOpen = false;
+    syncUI();
+  });
+
+  // 瞬时单事务撤回条
+  document.getElementById('btnTransientUndo').addEventListener('click', undoLocalInlineTransaction);
+  document.getElementById('btnTransientClose').addEventListener('click', () => {
+    transientUndoBar.classList.remove('visible');
+    syncUI();
+  });
+
+  // 文末 / 与 、 斜杠触发 + IME 防护
+  slashLineInput.addEventListener('compositionstart', () => { state.isComposing = true; });
+  slashLineInput.addEventListener('compositionend', () => { state.isComposing = false; });
+  slashLineInput.addEventListener('input', () => {
+    if (state.isComposing) return;
+    const v = slashLineInput.value;
+    if (v === '/' || v === '、') {
+      slashLineInput.value = '';
+      state.slashQuery = '';
+      state.slashHighlightIdx = 0;
+      slashFilterInput.value = '';
+      setInlineMode('slash');
+      requestAnimationFrame(() => slashFilterInput.focus());
+    }
+  });
+
+  slashFilterInput.addEventListener('compositionstart', () => { state.isComposing = true; });
+  slashFilterInput.addEventListener('compositionend', () => {
+    state.isComposing = false;
+    state.slashQuery = slashFilterInput.value;
+    state.slashHighlightIdx = 0;
+    renderSlashMenu();
+  });
+  slashFilterInput.addEventListener('input', () => {
+    if (state.isComposing) return;
+    state.slashQuery = slashFilterInput.value;
+    state.slashHighlightIdx = 0;
+    renderSlashMenu();
+  });
+  slashFilterInput.addEventListener('keydown', (e) => {
+    if (state.isComposing) return;
+    const items = getFilteredSlashItems();
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      state.slashHighlightIdx = items.length ? (state.slashHighlightIdx + 1) % items.length : 0;
+      renderSlashMenu();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      state.slashHighlightIdx = items.length ? (state.slashHighlightIdx - 1 + items.length) % items.length : 0;
+      renderSlashMenu();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      executeSlashItem(items[state.slashHighlightIdx]);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setInlineMode('idle');
+      requestAnimationFrame(() => slashLineInput.focus());
+    }
+  });
+  slashMenuBody.addEventListener('click', (e) => {
+    const btn = e.target.closest('.slash-item');
+    if (!btn) return;
+    const id = btn.getAttribute('data-slash-id');
+    executeSlashItem(SLASH_ITEMS.find(x => x.id === id));
+  });
+
+  document.getElementById('btnBeatDraftDiscard').addEventListener('click', () => setInlineMode('idle'));
+  document.getElementById('btnBeatDraftRegen').addEventListener('click', () => {
+    const alt = SLASH_ITEMS.find(x => x.id === 'b23');
+    executeSlashItem(alt);
+  });
+  document.getElementById('btnBeatDraftAccept').addEventListener('click', () => {
+    if (state.activeBeatDraft) {
+      const p = document.createElement('section');
+      p.className = 'para-block';
+      p.innerHTML = `<p class="para-text ${state.activeBeatDraft.isKaiti ? 'diff-kaiti' : ''}">${escapeHtml(state.activeBeatDraft.draft)}</p>`;
+      document.getElementById('slashBlock').before(p);
+      document.getElementById('beatProgressText').textContent = '3 / 5 拍';
+      document.getElementById('plotBeatCount').textContent = '3 / 5 已写';
+    }
+    setInlineMode('idle');
+    showTransientLocalUndo('已落纸新拍卡段落');
+  });
+
+  // 底部 120px 续写入口
+  document.getElementById('btnBottomLightRewrite').addEventListener('click', () => setInlineMode('prompt'));
+  document.getElementById('btnBottomLightCmdJ').addEventListener('click', () => setInlineMode('prompt'));
+  document.getElementById('btnBottomLightSlash').addEventListener('click', () => {
+    state.slashQuery = '';
+    state.slashHighlightIdx = 0;
+    setInlineMode('slash');
+    requestAnimationFrame(() => slashFilterInput.focus());
+  });
+  document.getElementById('btnDeepPickBeat').addEventListener('click', () => {
+    state.slashQuery = '';
+    state.slashHighlightIdx = 1;
+    setInlineMode('slash');
+    requestAnimationFrame(() => slashFilterInput.focus());
+  });
+  document.getElementById('btnDeepDraftNow').addEventListener('click', () => {
+    executeSlashItem(SLASH_ITEMS.find(x => x.id === 'b24'));
+  });
+  document.querySelectorAll('[data-draft-beat]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const map = { '2.3': 'b23', '2.4': 'b24', '2.5': 'b25' };
+      executeSlashItem(SLASH_ITEMS.find(x => x.id === map[btn.getAttribute('data-draft-beat')]));
+    });
+  });
+
+  // FA-1 星璃输入与发送（仅作者手动发送）
+  document.getElementById('btnRemoveFa1Quote').addEventListener('click', () => {
+    state.fa1Quote = null;
+    fa1QuoteChip.classList.remove('open');
+  });
+  document.getElementById('btnFa1Send').addEventListener('click', () => {
+    const txt = fa1Composer.value.trim();
+    if (!txt) return;
+    const msg = document.createElement('div');
+    msg.className = 'fa1-msg user';
+    msg.textContent = txt;
+    fa1Messages.appendChild(msg);
+    fa1Composer.value = '';
+    fa1QuoteChip.classList.remove('open');
+    setTimeout(() => {
+      const reply = document.createElement('div');
+      reply.className = 'fa1-msg bot';
+      reply.textContent = '可以把星瑕的动作拆成「先理齐钞票、再推过去」，少一点霸气，多一点照着攻略打卡的生涩感，这样星瑾收回手时的落差会更扎心。';
+      fa1Messages.appendChild(reply);
+      fa1Messages.scrollTop = fa1Messages.scrollHeight;
+    }, 280);
+  });
+
+  // 全局键盘闭环（严格避让 ⌘K，不劫持 contentEditable 正文 ⌘Z）
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    const mod = e.metaKey || e.ctrlKey;
+
+    if (mod && e.key.toLowerCase() === 'j') {
+      e.preventDefault();
+      if (state.inlineMode === 'prompt') setInlineMode('idle');
+      else {
+        setInlineMode('prompt');
+        requestAnimationFrame(() => inlinePromptInput.focus());
+      }
+      return;
+    }
+
+    if (mod && e.key === 'Enter') {
+      if (state.inlineMode === 'diff3') { e.preventDefault(); commitInlineDiff3(); }
+      else if (state.inlineMode === 'diff4') { e.preventDefault(); applyZhupi1Persisted(); }
+      else if (state.inlineMode === 'beatDraft') { e.preventDefault(); document.getElementById('btnBeatDraftAccept').click(); }
+      return;
+    }
+
+    if (mod && (e.key === '[' || e.key === ']') && state.inlineMode === 'diff3') {
+      e.preventDefault();
+      state.variantIdx = (state.variantIdx + (e.key === ']' ? 1 : -1) + P3_VARIANTS.length) % P3_VARIANTS.length;
+      renderNativeDiff3();
+      return;
+    }
+
+    // Layer 1 单事务 ⌘Z：严禁劫持正在打字的 INPUT / TEXTAREA / contentEditable！
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'z' && state.localUndoSnapshot) {
+      const ae = document.activeElement;
+      const isEditingText = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable);
+      if (!isEditingText) {
+        e.preventDefault();
+        undoLocalInlineTransaction();
+      }
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (assistDropdown.classList.contains('open')) {
+        assistDropdown.classList.remove('open');
+        return;
+      }
+      if (state.persistedHistoryGroup.popoverOpen) {
+        state.persistedHistoryGroup.popoverOpen = false;
+        syncUI();
+        return;
+      }
+      if (state.inlineMode !== 'idle') {
+        setInlineMode('idle');
+      }
+    }
+  });
+
+  // 点外面收起下拉/明细浮层
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.assist-dropdown-wrap')) {
+      assistDropdown.classList.remove('open');
+      btnAssistMenu.setAttribute('aria-expanded', 'false');
+    }
+    if (!e.target.closest('#historySafetyWrap') && state.persistedHistoryGroup.popoverOpen) {
+      state.persistedHistoryGroup.popoverOpen = false;
+      syncUI();
+    }
+  });
+
+  /* =========================================================================
+   * 演示态路由（方便评审直达 6 组核心画面，同时保留 100% 真实可交互能力）
+   * ========================================================================= */
+  window.__nbApplyScene = function(scene) {
+    // 清理基础状态
+    state.persistedHistoryGroup.visible = false;
+    state.persistedHistoryGroup.popoverOpen = false;
+    state.persistedHistoryGroup.reverted = false;
+    transientUndoBar.classList.remove('visible');
+    if (window.innerWidth <= 768) {
+      state.sidebarOpen = false;
+      sidebarIsland.classList.add('collapsed');
+    } else {
+      state.sidebarOpen = true;
+      sidebarIsland.classList.remove('collapsed');
+    }
+
+    switch (scene) {
+      case 'selection-prompt':
+        setAppearance('light');
+        setAiAssist('light');
+        setRightEdge('none');
+        setInlineMode('prompt');
+        break;
+      case 'native-diff-light':
+        setAppearance('light');
+        setAiAssist('light');
+        setRightEdge('none');
+        state.variantCountGenerated = 3;
+        state.variantIdx = 1;
+        state.hunkDecisions = { h1: 'accept', h2: 'accept' };
+        setInlineMode('diff3');
+        break;
+      case 'native-diff-dark':
+        setAppearance('dark');
+        setAiAssist('light');
+        setRightEdge('none');
+        state.variantCountGenerated = 3;
+        state.variantIdx = 1;
+        state.hunkDecisions = { h1: 'accept', h2: 'accept' };
+        setInlineMode('diff3');
+        break;
+      case 'zhupi-safetynet':
+        setAppearance('light');
+        setAiAssist('light');
+        setInlineMode('idle');
+        setRightEdge('comments');
+        // 激活 P4 朱批锚点高亮 + 展示已落盘安全网明细浮层
+        document.querySelectorAll('.zhupi-span').forEach(s => s.classList.toggle('active', s.getAttribute('data-zhupi') === 'z1'));
+        state.persistedHistoryGroup.visible = true;
+        state.persistedHistoryGroup.popoverOpen = true;
+        state.persistedHistoryGroup.reverted = false;
+        syncUI();
+        break;
+      case 'deep-slash':
+        setAppearance('light');
+        setAiAssist('deep');
+        setRightEdge('none');
+        state.slashQuery = '';
+        state.slashHighlightIdx = 1;
+        setInlineMode('slash');
+        break;
+      case 'mobile':
+        setAppearance('light');
+        setAiAssist('light');
+        setRightEdge('none');
+        state.sidebarOpen = false;
+        sidebarIsland.classList.add('collapsed');
+        setInlineMode('prompt');
+        break;
+      case 'plot':
+        setAppearance('light');
+        setAiAssist('deep');
+        setInlineMode('idle');
+        setRightEdge('plot');
+        break;
+      case 'fa1':
+        setAppearance('light');
+        setAiAssist('light');
+        handoffToFa1(P3_ORIG, '这段掏钱的节奏想再收淡一点，怎么避免显得刻意？');
+        break;
+      case 'manual':
+        setAppearance('light');
+        setAiAssist('manual');
+        setRightEdge('none');
+        setInlineMode('idle');
+        break;
+      default:
+        setAppearance('light');
+        setAiAssist('light');
+        setRightEdge('none');
+        setInlineMode('prompt');
+    }
+  };
+
+  // 初始化默认状态或读取 ?demo=
+  const params = new URLSearchParams(window.location.search);
+  const demo = params.get('demo') || (window.innerWidth <= 768 ? 'mobile' : 'selection-prompt');
+  window.__nbApplyScene(demo);
+})();
+</script>
+</body>
+</html>
