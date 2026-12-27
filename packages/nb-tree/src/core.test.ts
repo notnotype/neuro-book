@@ -1,11 +1,11 @@
 /**
- * 核心的纯函数（docs/specs/ui/virtual-tree.md）：窗口、选择、导航键、按字母跳转。行按一棵小树手写：
+ * 核心的纯函数（docs/specs/ui/virtual-tree.md）：窗口、选择、起拖集合推导、导航键、按字母跳转。行按一棵小树手写：
  * 人物（展开）→ 星瑕（展开）→ 哥哥；人物 → 星瑾；组织（收起）；再显示（能聚焦、不能选中）；读取中（不能聚焦）。
  */
 
 import {describe, expect, it} from "bun:test";
 
-import {clampTop, click, contextSelect, depthAt, EMPTY_SELECTION, findByPrefix, levelX, navigate, prune, range, renderedRows, revealTop, rowIndent, selectAll} from "./index";
+import {clampTop, click, contextSelect, depthAt, EMPTY_SELECTION, findByPrefix, levelX, navigate, prune, range, renderedRows, resolveDragSources, revealTop, rowIndent, selectAll} from "./index";
 import type {NavOptions, Selection, TreeKey, TreeRow} from "./index";
 
 const row = (id: string, depth: number, parent: string | null, extra: Partial<TreeRow> = {}): TreeRow => ({id, depth, parent, expandable: false, expanded: false, ...extra});
@@ -22,6 +22,17 @@ const key = (name: string, extra: Partial<TreeKey> = {}): TreeKey => ({key: name
 const at = (focus: string, selected: string[] = [focus]): Selection => ({selected, focus, anchor: focus});
 const FILES: NavOptions = {selectOnMove: true};
 const ENTRIES: NavOptions = {selectOnMove: false, multiple: false};
+
+type OutlineSampleRow = TreeRow & {readonly kind: "group" | "chapter"};
+const OUTLINE_ROWS: OutlineSampleRow[] = [
+    {...row("group:1", 0, null, {expandable: true, expanded: true}), kind: "group"},
+    {...row("ch:1", 1, "group:1"), kind: "chapter"},
+    {...row("ch:2", 1, "group:1"), kind: "chapter"},
+    {...row("group:2", 0, null, {expandable: true, expanded: true}), kind: "group"},
+    {...row("ch:3", 1, "group:2"), kind: "chapter"},
+    {...row("ch:4", 1, "group:2"), kind: "chapter"},
+];
+const isChapter = (item: OutlineSampleRow): boolean => item.kind === "chapter";
 
 describe("窗口", () => {
     it("只渲染视口与上下各 10 行余量，另加要保持挂载的行", () => {
@@ -67,6 +78,14 @@ describe("选择", () => {
         expect(range(at("星瑾"), ROWS, "组织", false).selected).toEqual(["星瑾", "组织"]);
         expect(click(at("人物"), ROWS, "星瑾", {toggle: false, range: true}).selected).toEqual(["人物", "星瑕", "哥哥", "星瑾"]);
     });
+    it("Shift 范围支持过滤谓词：跨卷连选自动跳过中间的卷头行，保持锚点不变", () => {
+        const forward = range({selected: ["ch:1"], focus: "ch:1", anchor: "ch:1"}, OUTLINE_ROWS, "ch:4", false, isChapter);
+        expect(forward).toEqual({selected: ["ch:1", "ch:2", "ch:3", "ch:4"], focus: "ch:4", anchor: "ch:1"});
+        const backward = range({selected: ["ch:4"], focus: "ch:4", anchor: "ch:4"}, OUTLINE_ROWS, "ch:1", false, isChapter);
+        expect(backward).toEqual({selected: ["ch:1", "ch:2", "ch:3", "ch:4"], focus: "ch:1", anchor: "ch:4"});
+        const extended = range({selected: ["ch:1"], focus: "ch:3", anchor: "ch:3"}, OUTLINE_ROWS, "ch:4", true, isChapter);
+        expect(extended).toEqual({selected: ["ch:1", "ch:3", "ch:4"], focus: "ch:4", anchor: "ch:3"});
+    });
     it("全选按宿主给的条件筛，不选不能选中的行", () => {
         expect(selectAll(EMPTY_SELECTION, ROWS, (item) => item.depth > 0).selected).toEqual(["星瑕", "哥哥", "星瑾"]);
     });
@@ -83,6 +102,21 @@ describe("选择", () => {
         const state: Selection = {selected: ["星瑾", "新条目"], focus: "新条目", anchor: "新条目"};
         expect(prune(state, ROWS, ROWS, () => "人物", (id) => id === "新条目")).toEqual(state);
         expect(prune(state, ROWS, ROWS, () => "人物")).toEqual({selected: ["星瑾"], focus: "人物", anchor: null});
+    });
+    it("起拖源推导：按在已选行上时按可见阅读次序返回全部选中项（不因倒序点选乱序），按在未选行上时单拖该行", () => {
+        const reversed: Selection = {selected: ["ch:4", "ch:1", "ch:3"], focus: "ch:3", anchor: "ch:3"};
+        expect(resolveDragSources(reversed, OUTLINE_ROWS, "ch:3")).toEqual(["ch:1", "ch:3", "ch:4"]);
+        expect(resolveDragSources(reversed, OUTLINE_ROWS, "ch:2")).toEqual(["ch:2"]);
+        expect(resolveDragSources(reversed, OUTLINE_ROWS, "group:1")).toEqual(["group:1"]);
+        expect(resolveDragSources(reversed, OUTLINE_ROWS, "missing")).toEqual([]);
+    });
+    it("起拖源推导：支持 outermost 父子去重与 canDrag/validate 校验", () => {
+        const nested: Selection = {selected: ["哥哥", "人物", "组织"], focus: "组织", anchor: "组织"};
+        expect(resolveDragSources(nested, ROWS, "哥哥", {outermost: true})).toEqual(["人物", "组织"]);
+        expect(resolveDragSources(nested, ROWS, "哥哥", {canDrag: (item) => item.id !== "哥哥"})).toEqual([]);
+        expect(resolveDragSources({selected: ["group:1", "ch:2"], focus: "ch:2", anchor: "ch:2"}, OUTLINE_ROWS, "ch:2", {
+            validate: (chosen) => chosen.every((item) => item.kind === chosen[0]?.kind),
+        })).toEqual([]);
     });
 });
 
@@ -106,6 +140,24 @@ describe("导航键", () => {
         expect(navigate(ROWS, at("人物"), key(" "), 10, ENTRIES)).toBeNull();
         expect(navigate(ROWS, at("人物"), key("a", {toggle: true}), 10, ENTRIES)).toBeNull();
         expect(navigate(ROWS, at("人物"), key("Enter"), 10, FILES)).toBeNull();
+    });
+    it("多选但不跟随移动选中（章节目录）：Shift+方向键跨过卷头只连选章，plainSpaceToggles=false 时仅 Ctrl+Space 切选", () => {
+        const outlineNav: NavOptions<OutlineSampleRow> = {selectOnMove: false, multiple: true, rangeRows: isChapter, plainSpaceToggles: false};
+        let state: Selection = {selected: [], focus: "ch:2", anchor: "ch:2"};
+        const step1 = navigate(OUTLINE_ROWS, state, key("ArrowDown", {shift: true}), 10, outlineNav);
+        expect(step1).toEqual({kind: "select", selection: {selected: ["ch:2"], focus: "group:2", anchor: "ch:2"}});
+        if (step1?.kind === "select") state = step1.selection;
+        const step2 = navigate(OUTLINE_ROWS, state, key("ArrowDown", {shift: true}), 10, outlineNav);
+        expect(step2).toEqual({kind: "select", selection: {selected: ["ch:2", "ch:3"], focus: "ch:3", anchor: "ch:2"}});
+        expect(navigate(OUTLINE_ROWS, {selected: ["ch:2"], focus: "ch:4", anchor: "ch:2"}, key(" "), 10, outlineNav)).toBeNull();
+        expect(navigate(OUTLINE_ROWS, {selected: ["ch:2"], focus: "ch:4", anchor: "ch:2"}, key(" ", {toggle: true}), 10, outlineNav)).toEqual({
+            kind: "select",
+            selection: {selected: ["ch:2", "ch:4"], focus: "ch:4", anchor: "ch:4"},
+        });
+        expect(navigate(OUTLINE_ROWS, state, key("a", {toggle: true}), 10, outlineNav)).toEqual({
+            kind: "select",
+            selection: {...state, selected: ["ch:1", "ch:2", "ch:3", "ch:4"]},
+        });
     });
     it("菜单键与 Shift+F10 在焦点行上开菜单", () => {
         expect(navigate(ROWS, at("星瑾"), key("ContextMenu"), 10, ENTRIES)).toEqual({kind: "menu", id: "星瑾"});

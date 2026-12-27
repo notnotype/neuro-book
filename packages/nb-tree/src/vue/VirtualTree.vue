@@ -15,9 +15,10 @@ import {isFocusable, isSelectable} from "../rows";
 import type {TreeRow} from "../rows";
 import type {Modifiers} from "../selection";
 import {clampTop, renderedRows, revealTop} from "../window";
-import {resolveTreeTarget, treeSourceAt} from "./tree-drag";
-import type {TreeDropTarget} from "./tree-drag";
-import type {TreeDropFeedback, TreeRowSlot} from "./tree-types";
+import { resolveTreeTarget, treeSourceAt } from "./tree-drag";
+import type { TreeDropTarget } from "./tree-drag";
+import TreeDragGhost from "./TreeDragGhost.vue";
+import type { TreeDropFeedback, TreeRowSlot } from "./tree-types";
 
 const props = withDefaults(defineProps<{
     rows: ReadonlyArray<R>;
@@ -607,34 +608,19 @@ const rowMotionStyle = (id: string): Record<string, string> => {
 };
 onBeforeUnmount(() => {
     finishFolderMotion();
-    for (const timer of [movingTimer, pendingTimer, glowTimer, returnTimer]) if (timer !== null) clearTimeout(timer);
+    for (const timer of [movingTimer, pendingTimer, glowTimer]) if (timer !== null) clearTimeout(timer);
 });
 
-/**
- * 取消时飞回原行的拖影（docs/specs/ui/virtual-tree.md 的“动画”）：从松手处移到第一个源行再淡出，之后卸载。源行不在渲染范围里
- * 时原地淡出。在拖影被收起之前（取消与放下的回调里）调用。
- */
-const returning = ref<{readonly what: string; x: number; y: number; flying: boolean} | null>(null);
-let returnTimer: ReturnType<typeof setTimeout> | null = null;
+const ghostRef = ref<InstanceType<typeof TreeDragGhost> | null>(null);
 function flyBack(at: {readonly x: number; readonly y: number}): void {
-    const from = ghostAt(at);
-    const duration = motionMs("--motion-base");
+    const words = dragText.value;
     const first = props.drag?.sources[0];
-    // 飞回是位移：系统减少动态效果时不飞，拖影随拖动收场直接卸载（看 `--motion-move`，见 motionMs）。
-    if (from === null || motionMs("--motion-move") <= 0 || root.value === null || first === undefined) return;
+    if (words === null || words.what === "" || root.value === null || first === undefined) return;
     const element = root.value.querySelector<HTMLElement>(`[data-tree-row="${CSS.escape(first)}"]`);
     const rect = element?.getBoundingClientRect();
     const depth = props.rows.find((row) => row.id === first)?.depth ?? 0;
-    const to = rect === undefined ? {x: from.x, y: from.y} : {x: rect.left + levelX(depth) + 12, y: rect.top};
-    returning.value = {what: from.what, x: from.x, y: from.y, flying: false};
-    void nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (returning.value !== null) returning.value = {...returning.value, ...to, flying: true};
-    })));
-    if (returnTimer !== null) clearTimeout(returnTimer);
-    returnTimer = setTimeout(() => {
-        returning.value = null;
-        returnTimer = null;
-    }, Math.max(duration * 2, motionMs("--motion-move")) + MOTION_SLACK_MS);
+    const to = rect === undefined ? null : {x: rect.left + levelX(depth) + 12, y: rect.top};
+    ghostRef.value?.flyBack({from: at, to, what: words.what, motionRoot: root.value});
 }
 
 // 宿主结束了这场拖动（切换显示、源或落点失效）：手势随之收场。
@@ -676,14 +662,6 @@ const dragText = computed(() => {
     const drag = props.drag;
     return drag == null ? null : props.describeDrag?.(drag.sources, drag.action) ?? null;
 });
-
-/** 拖影：指针右侧偏下的小浮块，写被拖的东西与动作；贴近指针，又不挡住指针所指那一行的名字开头。 */
-const ghostAt = (at: {readonly x: number; readonly y: number}) => {
-    const words = dragText.value;
-    if (words === null || words.what === "") return null;
-    return {x: at.x + 12, y: at.y + 4, what: words.what, action: words.action};
-};
-const ghost = computed(() => (pointer.value === null ? null : ghostAt(pointer.value)));
 
 const dragSources = computed(() => new Set(props.drag?.sources ?? []));
 
@@ -752,24 +730,13 @@ defineExpose({focus: focusTree});
                 <div v-if="dropMarks.header" class="nb-virtual-tree__header" :style="{top: `${dropMarks.header.top}px`, height: `${dropMarks.header.height}px`}"></div>
                 <div v-if="dropMarks.line" class="nb-virtual-tree__line" :style="{top: `${dropMarks.line.top - 1}px`, left: `${dropMarks.line.left}px`}" data-tree-drop-line></div>
             </div>
-            <Teleport to="body">
-                <div v-if="ghost" class="nb-virtual-tree-ghost" :style="{left: `${ghost.x}px`, top: `${ghost.y}px`}" aria-hidden="true" data-tree-drag-ghost>
-                    <div class="nb-virtual-tree-ghost__what">{{ ghost.what }}</div>
-                    <div v-if="ghost.action" class="nb-virtual-tree-ghost__action" data-tree-drag-action>{{ ghost.action }}</div>
-                </div>
-                <div
-                    v-if="returning"
-                    class="nb-virtual-tree-ghost nb-virtual-tree-ghost--returning"
-                    :data-flying="returning.flying ? '' : undefined"
-                    :style="{left: `${returning.x}px`, top: `${returning.y}px`}"
-                    aria-hidden="true"
-                    data-tree-drag-return
-                >
-                    <div class="nb-virtual-tree-ghost__what">{{ returning.what }}</div>
-                </div>
-                <!-- 读屏播报落点动作：反馈层自己的标签不用（说明画在拖影里），播报放在这里。 -->
-                <span class="nb-virtual-tree-live" aria-live="polite" aria-atomic="true" data-tree-drop-live>{{ drag && dragText ? dragText.action : "" }}</span>
-            </Teleport>
+            <TreeDragGhost
+                ref="ghostRef"
+                :point="pointer"
+                :what="dragText?.what ?? ''"
+                :action="dragText?.action ?? ''"
+                :active="drag !== null && dragText !== null"
+            />
         </div>
         <OverlayScrollbar :target="root" />
     </div>
@@ -886,65 +853,6 @@ defineExpose({focus: focusTree});
     background: var(--bg-panel, var(--bg-app));
 }
 
-.nb-virtual-tree-live {
-    position: fixed;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-}
-
-/* 拖影：跟着指针、不挡指针下的命中，画在最上层。 */
-.nb-virtual-tree-ghost {
-    position: fixed;
-    z-index: 9500;
-    max-width: 260px;
-    padding: 4px 8px;
-    border-radius: var(--radius-control);
-    border: var(--border-w) solid var(--panel-outline);
-    background: var(--bg-panel);
-    box-shadow: var(--elevation-menu, var(--elevation-popover));
-    color: var(--text-main);
-    font-size: var(--text-xs);
-    line-height: 1.5;
-    pointer-events: none;
-    animation: nb-virtual-tree-ghost-in var(--motion-fast) var(--ease-layout);
-}
-
-.nb-virtual-tree-ghost__what,
-.nb-virtual-tree-ghost__action {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.nb-virtual-tree-ghost__what {
-    font-weight: 500;
-}
-
-.nb-virtual-tree-ghost__action {
-    color: var(--text-muted);
-}
-
-/* 起拖：拖影从略小放大并淡入。 */
-@keyframes nb-virtual-tree-ghost-in {
-    from {
-        opacity: 0;
-        transform: scale(0.96);
-    }
-}
-
-/* 取消：拖影移回第一个源行，到了再淡出。 */
-.nb-virtual-tree-ghost--returning {
-    animation: none;
-}
-
-.nb-virtual-tree-ghost--returning[data-flying] {
-    opacity: 0;
-    transition: left var(--motion-move) var(--ease-layout), top var(--motion-move) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout) var(--motion-base);
-}
-
 .nb-virtual-tree[data-motion]:not([data-folder-motion]) .nb-virtual-tree__row {
     transition: top var(--motion-move) var(--ease-layout), opacity var(--motion-base) var(--ease-layout), transform var(--motion-move) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
@@ -988,14 +896,5 @@ defineExpose({focus: focusTree});
 .nb-virtual-tree[data-guides="hover"]:hover,
 .nb-virtual-tree[data-guides="hover"]:focus-within {
     --tree-guide-opacity: 1;
-}
-
-/* 减弱动效：拖影只淡入，不缩放（nb-ui 设计语言“六、无障碍”）。 */
-@media (prefers-reduced-motion: reduce) {
-    @keyframes nb-virtual-tree-ghost-in {
-        from {
-            opacity: 0;
-        }
-    }
 }
 </style>

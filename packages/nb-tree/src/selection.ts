@@ -20,9 +20,19 @@ export interface Modifiers {
     readonly range: boolean;
 }
 
-/** 单击：带 Shift 是范围，带 Ctrl（Meta）是加减一项，都不带是只选它。单选的树由宿主只传不带修饰的点击。 */
-export function click(state: Selection, rows: ReadonlyArray<TreeRow>, id: string, modifiers: Modifiers): Selection {
-    if (modifiers.range) return range(state, rows, id, modifiers.toggle);
+/** 单击：带 Shift 是范围，带 Ctrl（Meta）是加减一项，都不带是只选它。`filter` 可限制能进入选择集的行（如跳过卷头）。 */
+export function click<R extends TreeRow>(
+    state: Selection,
+    rows: ReadonlyArray<R>,
+    id: string,
+    modifiers: Modifiers,
+    filter: (row: R) => boolean = () => true,
+): Selection {
+    if (modifiers.range) return range(state, rows, id, modifiers.toggle, filter);
+    const row = rows.find((candidate) => candidate.id === id);
+    if (row !== undefined && (!isSelectable(row) || !filter(row))) {
+        return {...state, focus: id};
+    }
     if (modifiers.toggle) {
         const selected = state.selected.includes(id) ? state.selected.filter((item) => item !== id) : [...state.selected, id];
         return {selected, focus: id, anchor: id};
@@ -30,14 +40,30 @@ export function click(state: Selection, rows: ReadonlyArray<TreeRow>, id: string
     return {selected: [id], focus: id, anchor: id};
 }
 
-/** 锚点到 `id` 的可见范围；`extend` 时并入已有选择。 */
-export function range(state: Selection, rows: ReadonlyArray<TreeRow>, id: string, extend: boolean): Selection {
-    const ids = rows.filter(isSelectable).map((row) => row.id);
-    const anchor = state.anchor !== null && ids.includes(state.anchor) ? state.anchor : id;
-    const from = ids.indexOf(anchor);
-    const to = ids.indexOf(id);
-    if (from < 0 || to < 0) return {selected: [id], focus: id, anchor: id};
-    const span = ids.slice(Math.min(from, to), Math.max(from, to) + 1);
+/** 锚点到 `id` 的可见范围；`extend` 时并入已有选择，`filter` 可在跨分组连选时跳过卷头等非目标行。 */
+export function range<R extends TreeRow>(
+    state: Selection,
+    rows: ReadonlyArray<R>,
+    id: string,
+    extend: boolean,
+    filter: (row: R) => boolean = () => true,
+): Selection {
+    const eligible = (row: R): boolean => isSelectable(row) && filter(row);
+    const toIndex = rows.findIndex((row) => row.id === id);
+    if (toIndex < 0) return {selected: [id], focus: id, anchor: id};
+    const findAnchor = (candidate: string | null): number =>
+        candidate === null ? -1 : rows.findIndex((row) => row.id === candidate && eligible(row));
+    const anchorIndex = state.anchor !== null ? findAnchor(state.anchor) : findAnchor(state.focus);
+    if (anchorIndex < 0) {
+        const target = rows[toIndex]!;
+        if (!eligible(target)) return {...state, focus: id};
+        const selected = extend ? (state.selected.includes(id) ? state.selected : [...state.selected, id]) : [id];
+        return {selected, focus: id, anchor: id};
+    }
+    const anchor = rows[anchorIndex]!.id;
+    const lo = Math.min(anchorIndex, toIndex);
+    const hi = Math.max(anchorIndex, toIndex);
+    const span = rows.slice(lo, hi + 1).filter(eligible).map((row) => row.id);
     const selected = extend ? [...state.selected, ...span.filter((item) => !state.selected.includes(item))] : span;
     return {selected, focus: id, anchor};
 }
@@ -52,10 +78,59 @@ export function selectAll<R extends TreeRow>(state: Selection, rows: ReadonlyArr
     return {...state, selected: rows.filter((row) => isSelectable(row) && include(row)).map((row) => row.id)};
 }
 
-export function toggleFocused(state: Selection): Selection {
+export function toggleFocused<R extends TreeRow>(
+    state: Selection,
+    rows?: ReadonlyArray<R>,
+    filter: (row: R) => boolean = () => true,
+): Selection {
     if (state.focus === null) return state;
+    if (rows !== undefined) {
+        const focused = rows.find((row) => row.id === state.focus);
+        if (focused !== undefined && (!isSelectable(focused) || !filter(focused))) return state;
+    }
     const has = state.selected.includes(state.focus);
     return {...state, selected: has ? state.selected.filter((item) => item !== state.focus) : [...state.selected, state.focus], anchor: state.focus};
+}
+
+export interface ResolveDragSourcesOptions<R extends TreeRow = TreeRow> {
+    /** 单行是否允许起拖；任一候选行不满足时返回空数组。 */
+    readonly canDrag?: (row: R) => boolean;
+    /** 整组候选是否同构合法（例如禁止混选不同种类）；不满足时返回空数组。 */
+    readonly validate?: (chosen: ReadonlyArray<R>) => boolean;
+    /** 父与子孙同在选中集时只保留最外层祖先；默认 false。 */
+    readonly outermost?: boolean;
+}
+
+/**
+ * 起拖源集合推导：按在已选行上时按 `rows` 的可见阅读次序返回全部已选行（不因倒序点选乱序），按在未选行上时单拖该行。
+ * `pressedId` 不在可见行里或校验不通过时返回空数组。
+ */
+export function resolveDragSources<R extends TreeRow>(
+    selection: Selection,
+    rows: ReadonlyArray<R>,
+    pressedId: string,
+    options: ResolveDragSourcesOptions<R> = {},
+): string[] {
+    const pressed = rows.find((row) => row.id === pressedId);
+    if (pressed === undefined) return [];
+    const selectedSet = new Set(selection.selected);
+    const chosenBase: R[] = selectedSet.has(pressedId) ? rows.filter((row) => selectedSet.has(row.id)) : [pressed];
+    if (chosenBase.length === 0) return [];
+    if (options.canDrag !== undefined && chosenBase.some((row) => !options.canDrag!(row))) return [];
+    if (options.validate !== undefined && !options.validate(chosenBase)) return [];
+    if (options.outermost !== true || chosenBase.length <= 1) {
+        return chosenBase.map((row) => row.id);
+    }
+    const chosenIds = new Set(chosenBase.map((row) => row.id));
+    const parentById = new Map(rows.map((row) => [row.id, row.parent]));
+    return chosenBase
+        .filter((row) => {
+            for (let parent = row.parent; parent !== null; parent = parentById.get(parent) ?? null) {
+                if (chosenIds.has(parent)) return false;
+            }
+            return true;
+        })
+        .map((row) => row.id);
 }
 
 /**
