@@ -1,19 +1,24 @@
 <script setup lang="ts">
 /**
- * 顶栏的状态槽（同名 .md）：状态点、最要紧的一条提示；点开看全部提示与各项状态。槽的宽度固定，提示出现与消失时顶栏和
- * 页面都不移动。
+ * 顶栏的状态槽（同名 .md）：默认槽宽固定并显示最要紧的一条提示；`compact` 模式收成单个图标按钮，
+ * 把待处理通知、“代码已更新”与状态详情合并进同一气泡（产物页单条顶栏）。
  */
-import {Button, Popover} from "@notnotype/nb-ui/components";
-import {computed} from "vue";
+import {Button, IconButton, Popover, Tooltip} from "@notnotype/nb-ui/components";
+import {computed, ref} from "vue";
 
 export type StatusLine = {label: string; text: string; ok: boolean};
 export type ShellNotice = {key: string; tone: "info" | "warning" | "danger"; icon: string; text: string; dismiss?: () => void; action?: {label: string; run: () => void}};
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     lines: readonly StatusLine[];
     notices: readonly ShellNotice[];
-}>();
+    compact?: boolean;
+    attention?: number;
+}>(), {compact: false, attention: 0});
 
+const emit = defineEmits<{navigate: [href: string]}>();
+
+const open = ref(false);
 const RANK: Record<ShellNotice["tone"], number> = {danger: 0, warning: 1, info: 2};
 const TONE_TEXT: Record<ShellNotice["tone"], string> = {danger: "text-[var(--status-danger)]", warning: "text-[var(--status-warning)]", info: "text-[var(--status-info)]"};
 const sorted = computed(() => [...props.notices].sort((left, right) => RANK[left.tone] - RANK[right.tone]));
@@ -23,25 +28,54 @@ const problem = computed(() => props.lines.find((line) => !line.ok) ?? null);
 const headline = computed(() => top.value?.text ?? (problem.value ? `${problem.value.label}${problem.value.text}` : ""));
 const dot = computed(() => {
     if (top.value?.tone === "danger") return "bg-[var(--status-danger)]";
-    if (top.value?.tone === "warning" || problem.value) return "bg-[var(--status-warning)]";
+    if (top.value?.tone === "warning" || problem.value || (props.compact && props.attention > 0)) return "bg-[var(--status-warning)]";
     return top.value ? "bg-[var(--status-info)]" : "bg-[var(--status-success)]";
 });
-const label = computed(() => `状态：${headline.value || "正常"}${sorted.value.length > 1 ? `（共 ${sorted.value.length} 条提示）` : ""}`);
+/** 紧凑图标上只在有提示、待处理通知或状态异常时挂右上角状态点，常态保持干净。 */
+const compactDot = computed(() => {
+    if (top.value?.tone === "danger") return "bg-[var(--status-danger)]";
+    if (top.value?.tone === "warning" || problem.value || props.attention > 0) return "bg-[var(--status-warning)]";
+    if (top.value) return "bg-[var(--status-info)]";
+    return null;
+});
+const label = computed(() => {
+    if (props.compact) {
+        const parts: string[] = [];
+        if (props.attention > 0) parts.push(`${props.attention} 条待处理通知`);
+        if (headline.value !== "") parts.push(headline.value);
+        if (sorted.value.length > 1) parts.push(`共 ${sorted.value.length} 条提示`);
+        return parts.length > 0 ? `通知与状态：${parts.join("；")}` : "通知与状态：正常";
+    }
+    return `状态：${headline.value || "正常"}${sorted.value.length > 1 ? `（共 ${sorted.value.length} 条提示）` : ""}`;
+});
+function goNotify(): void {
+    open.value = false;
+    emit("navigate", "/live/sessions?view=notify");
+}
 </script>
 
 <template>
-    <div class="shell-status flex w-12 shrink-0 justify-end xl:w-72" data-shell="status">
+    <div :class="compact ? 'inline-flex shrink-0 items-center' : 'shell-status flex w-12 shrink-0 justify-end xl:w-72'" data-shell="status">
         <!-- 两个播报区一直挂着：出错立即播报，其余等当前朗读完。 -->
         <span class="sr-only" role="alert">{{ top?.tone === "danger" ? top.text : "" }}</span>
         <span class="sr-only" role="status">{{ top !== null && top.tone !== "danger" ? top.text : "" }}</span>
-        <Popover side="bottom" align="end" content-class="w-[min(28rem,92vw)] max-h-[70vh] overflow-y-auto">
+        <Popover v-model:open="open" side="bottom" align="end" content-class="relative w-[min(28rem,92vw)] max-h-[70vh] overflow-y-auto">
             <template #trigger>
-                <button type="button" class="nbdev-status nbdev-hit flex min-h-6 min-w-6 max-w-full items-center justify-end gap-1.5 rounded-[var(--radius-control)] px-1.5 py-1" :aria-label="label">
+                <Tooltip v-if="compact" :text="label" :disabled="open">
+                    <IconButton size="sm" icon-class="i-lucide-bell" :aria-label="label" class="relative">
+                        <span v-if="compactDot" class="pointer-events-none absolute right-1 top-1 size-2 rounded-full ring-2 ring-[var(--toolbar-surface,var(--bg-main))]" :class="compactDot" aria-hidden="true" />
+                    </IconButton>
+                </Tooltip>
+                <button v-else type="button" class="nbdev-status nbdev-hit flex min-h-6 min-w-6 max-w-full items-center justify-end gap-1.5 rounded-[var(--radius-control)] px-1.5 py-1" :aria-label="label">
                     <span class="size-2 shrink-0 rounded-full" :class="dot" aria-hidden="true" />
                     <span v-if="headline !== ''" class="min-w-0 truncate max-xl:hidden" :class="top?.tone === 'danger' ? 'nbdev-danger' : top?.tone === 'info' ? '' : 'nbdev-warn'">{{ headline }}</span>
                     <span v-if="sorted.length > 1" class="shrink-0 tabular-nums nbdev-secondary">+{{ sorted.length - 1 }}</span>
                 </button>
             </template>
+            <div v-if="compact && attention > 0" class="mb-2 flex items-center justify-between gap-2 border-b border-[var(--divider)] pb-2 nbdev-small">
+                <span class="nbdev-warn flex items-center gap-1.5 font-medium"><span class="i-lucide-bell size-3.5 shrink-0" aria-hidden="true" />{{ attention }} 条通知待处理</span>
+                <Button size="sm" variant="secondary" @click="goNotify">去会话页</Button>
+            </div>
             <ul v-if="sorted.length > 0" class="mb-2 flex flex-col gap-3 border-b border-[var(--divider)] pb-2 nbdev-small">
                 <li v-for="notice in sorted" :key="notice.key" class="flex items-start gap-2" :data-shell-notice="notice.key">
                     <span class="mt-0.5 size-3.5 shrink-0" :class="[notice.icon, TONE_TEXT[notice.tone]]" aria-hidden="true" />

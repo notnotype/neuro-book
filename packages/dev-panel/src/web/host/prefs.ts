@@ -85,13 +85,21 @@ export function writeAnswerPanelWidth(value: number): void {
     write("answer-panel-width", String(Math.round(value)));
 }
 
-/** 产物页答题栏是否收起（t23）：收起时页面下面一条提交栏。 */
-export function readAnswerPanelCollapsed(): boolean {
-    return read("answer-panel-collapsed") === "true";
+/**
+ * 产物页答题栏是否收起（t23、t27）：按产物记录开发者显式开合过的值；
+ * 没有显式记录时返回 null，由产物页按“没有待答的题、也没有草稿时缺省收起”决定。
+ */
+export function readAnswerPanelCollapsed(target?: string): boolean | null {
+    const key = target ? `answer-panel-collapsed:${target}` : "answer-panel-collapsed";
+    const value = read(key);
+    if (value === "true") return true;
+    if (value === "false") return false;
+    return null;
 }
 
-export function writeAnswerPanelCollapsed(value: boolean): void {
-    write("answer-panel-collapsed", String(value));
+export function writeAnswerPanelCollapsed(value: boolean, target?: string): void {
+    const key = target ? `answer-panel-collapsed:${target}` : "answer-panel-collapsed";
+    write(key, String(value));
 }
 
 /** 左栏是否收起（决定点 8：完全收起，顶栏左侧给展开按钮）。 */

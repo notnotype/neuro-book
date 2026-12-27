@@ -7,8 +7,9 @@ import {ARTIFACT_VIEWPORTS, pinPopoverPosition, stageClickPercent, stageFrameSty
 export type {ArtifactViewport};
 
 /**
- * 产物的原页画布（t15 抽出，t25 升级舞台工具条与全屏预览层）：
- * - 顶部一条极克制的舞台工具条（视口模拟、图钉批注开关、全屏画布）；
+ * 产物的原页画布（t15 抽出，t25 升级舞台工具条与全屏预览层，t27 支持贴边无框与受控顶栏）：
+ * - 产物页传 `toolbar=false`、`framed=false`，由单条顶栏受控驱动 `viewport`、`fullscreen`；
+ * - 速览面板（TaskPage）可保留内置轻量工具条；
  * - 主沙箱 iframe 保持原地挂载，全屏切换不重载；
  * - 响应宿主传入的 `fullscreenSubpage`，弹出同产物子页全屏交互预览层。
  * 契约见同名 .md。
@@ -19,18 +20,24 @@ const props = withDefaults(
         title: string;
         note?: string | null;
         toolbar?: boolean;
+        framed?: boolean;
         pinnable?: boolean;
         pins?: readonly BridgePin[];
         fullscreenSubpage?: {url: string; title: string} | null;
     }>(),
     {
-        note: "页面是当前版本（磁盘上的）",
+        note: null,
         toolbar: true,
+        framed: true,
         pinnable: false,
         pins: () => [],
         fullscreenSubpage: null,
     },
 );
+
+const viewport = defineModel<ArtifactViewport>("viewport", {default: "auto"});
+const fullscreen = defineModel<boolean>("fullscreen", {default: false});
+const pinMode = defineModel<boolean>("pinMode", {default: false});
 
 const emit = defineEmits<{
     "add-pin": [pin: {xPct: number; yPct: number; label: string; note: string}];
@@ -42,10 +49,7 @@ const frame = ref<HTMLIFrameElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const pinNoteInput = ref<HTMLInputElement | null>(null);
 
-const fullscreen = ref(false);
-const viewport = ref<ArtifactViewport>("auto");
 const subpageViewport = ref<ArtifactViewport>("auto");
-const pinMode = ref(false);
 const pendingPin = ref<{xPct: number; yPct: number} | null>(null);
 const pinLabel = ref("");
 const pinNote = ref("");
@@ -59,6 +63,13 @@ const showBar = computed(() => props.toolbar || Boolean(props.note));
 watch(() => props.pinnable, (allowed) => {
     if (!allowed) {
         pinMode.value = false;
+        pendingPin.value = null;
+        selectedPinId.value = null;
+    }
+});
+
+watch(pinMode, (active) => {
+    if (!active) {
         pendingPin.value = null;
         selectedPinId.value = null;
     }
@@ -148,13 +159,18 @@ defineExpose({contentWindow: (): Window | null => frame.value?.contentWindow ?? 
 
 <template>
     <section
-        class="nbdev-stack-tight flex min-h-0 min-w-0 flex-1 flex-col"
-        :class="fullscreen ? 'nbdev-stage-fullscreen fixed inset-0 z-40 p-3' : undefined"
+        class="flex min-h-0 min-w-0 flex-1 flex-col"
+        :class="[
+            showBar ? 'gap-1' : undefined,
+            fullscreen ? 'nbdev-stage-fullscreen fixed inset-0 z-40' : undefined,
+            fullscreen && framed ? 'p-3' : undefined,
+        ]"
         :data-stage-fullscreen="fullscreen ? 'true' : undefined"
     >
         <div
             v-if="showBar"
-            class="nbdev-stage-bar flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--divider)] px-2.5 py-1"
+            class="nbdev-stage-bar flex shrink-0 flex-wrap items-center justify-between gap-2 border-[var(--divider)] px-2.5 py-1"
+            :class="framed ? 'rounded-[var(--radius-control)] border' : 'border-b'"
         >
             <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <p v-if="note" class="nbdev-note flex items-center gap-1.5">
@@ -164,7 +180,7 @@ defineExpose({contentWindow: (): Window | null => frame.value?.contentWindow ?? 
                     <span class="i-lucide-crosshair size-3.5" aria-hidden="true" />点击画布插图钉 · Esc 退出
                 </span>
                 <span v-else-if="pins.length > 0" class="nbdev-note nbdev-num flex items-center gap-1">
-                    <span class="i-lucide-map-pin size-3.5" aria-hidden="true" />{{ pins.length }} 条图钉已同步进草稿备注
+                    <span class="i-lucide-map-pin size-3.5" aria-hidden="true" />{{ pins.length }} 条图钉
                 </span>
             </div>
             <div v-if="toolbar" class="ml-auto flex flex-wrap items-center gap-1.5">
@@ -210,8 +226,11 @@ defineExpose({contentWindow: (): Window | null => frame.value?.contentWindow ?? 
         </div>
 
         <div
-            class="relative flex min-h-0 flex-1 overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--divider)]"
-            :class="viewport === 'auto' ? undefined : 'nbdev-stage-tray justify-center p-3'"
+            class="relative flex min-h-0 flex-1 overflow-x-auto"
+            :class="[
+                framed ? 'rounded-[var(--radius-panel)] border border-[var(--divider)]' : undefined,
+                viewport === 'auto' ? undefined : 'nbdev-stage-tray justify-center p-3',
+            ]"
             :data-stage-viewport-current="viewport"
         >
             <div
@@ -293,12 +312,12 @@ defineExpose({contentWindow: (): Window | null => frame.value?.contentWindow ?? 
                             type="text"
                             maxlength="500"
                             required
-                            placeholder="写一句批注，自动同步到草稿备注"
+                            placeholder="写一句批注"
                             class="nbdev-pin-input w-full rounded-[var(--radius-control)] border border-[var(--control-outline)] px-2 py-1 text-[var(--text-xs)]"
                         >
                         <div class="flex items-center justify-end gap-1.5">
                             <Button size="sm" variant="ghost" type="button" @click="cancelPin">取消</Button>
-                            <Button size="sm" variant="primary" type="submit" :disabled="pinNote.trim() === ''">添加图钉</Button>
+                            <Button size="sm" variant="primary" type="submit" :disabled="pinNote.trim() === ''">添加</Button>
                         </div>
                     </form>
                 </div>
@@ -308,15 +327,15 @@ defineExpose({contentWindow: (): Window | null => frame.value?.contentWindow ?? 
         <!-- `window.nbdev.stage.openFullscreen` 触发的同产物子页全屏预览层。 -->
         <div
             v-if="fullscreenSubpage"
-            class="nbdev-stage-fullscreen fixed inset-0 z-40 flex flex-col gap-2 p-3"
+            class="nbdev-stage-fullscreen fixed inset-0 z-40 flex flex-col"
             role="dialog"
             aria-modal="true"
             :aria-label="fullscreenSubpage.title"
             data-stage-subpage-modal="true"
         >
-            <header class="nbdev-stage-bar flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--divider)] px-3 py-1.5">
+            <header class="nbdev-stage-bar flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--divider)] px-3">
                 <h2 class="nbdev-card-title min-w-0 flex-1 truncate">{{ fullscreenSubpage.title }}</h2>
-                <div class="flex flex-wrap items-center gap-1.5">
+                <div class="flex shrink-0 items-center gap-1.5">
                     <div class="nbdev-stage-group inline-flex items-center rounded-[var(--radius-control)] border border-[var(--divider)] p-0.5" role="group" aria-label="预览视口">
                         <button
                             v-for="item in VIEWPORTS"
@@ -335,7 +354,7 @@ defineExpose({contentWindow: (): Window | null => frame.value?.contentWindow ?? 
                 </div>
             </header>
             <div
-                class="relative flex min-h-0 flex-1 overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--divider)]"
+                class="relative flex min-h-0 flex-1 overflow-x-auto"
                 :class="subpageViewport === 'auto' ? undefined : 'nbdev-stage-tray justify-center p-3'"
             >
                 <iframe
@@ -357,7 +376,7 @@ defineExpose({contentWindow: (): Window | null => frame.value?.contentWindow ?? 
     background: var(--bg-main);
 }
 .nbdev-stage-bar {
-    background: var(--strip-surface, var(--bg-subtle));
+    background: var(--toolbar-surface, var(--bg-main));
 }
 .nbdev-stage-group {
     background: var(--bg-panel);
