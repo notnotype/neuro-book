@@ -15,10 +15,12 @@ updated: 2026-12-27
 
 ## 当前状态
 
-等开发者看[还原稿](artifacts/gap-board/index.html)：绿 15 处做得到、蓝 29 处要加功能、红 24 处稿子没考虑好，标注源在 `gap-board.marks.mjs`。第一版[还原清单](fidelity.md)与[并排图](artifacts/fidelity-list/index.html)开发者嫌纯文字难读，留给实装与验收逐项对。没有改产品代码，也没有改 Spec。没核对到的画面写在清单开头。
+开发者 2026-12-27 已同意还原稿的蓝、红两类建议。现在写好[融合清单](fusion.md)，等他定五条要讨论的；上板等 [w00022 t27](../../../w00022-dev-panel/tasks/t27-review-canvas-annotate/README.md) 的评审画布。
+
+[还原稿](artifacts/gap-board/index.html)：绿 15 处做得到、蓝 29 处要加功能、红 24 处稿子没考虑好，标注源在 `gap-board.marks.mjs`。第一版[还原清单](fidelity.md)与[并排图](artifacts/fidelity-list/index.html)开发者嫌纯文字难读，留给实装与验收逐项对。没有改产品代码，也没有改 Spec。没核对到的画面写在清单开头。
 
 ## 下一步
 
-1. 开发者看还原稿，定红、蓝两类；照答复改清单里的“处理”、表 2（K1 至 K10、E1 至 E10）和 F2 的状态颜色。
+1. 开发者看融合清单，定五条；照答复改清单里的“处理”、表 2（K1 至 K10、E1 至 E10）和 F2 的状态颜色。
 2. 按表 3 的顺序一批一批做，第 1 批是聊天页与头部，不缺后端。
 3. 左侧图标行、右栏底角与 t05 对齐后再做第 2 批。
