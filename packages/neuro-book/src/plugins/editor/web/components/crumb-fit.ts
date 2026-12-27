@@ -61,7 +61,9 @@ export function useCrumbFit(options: CrumbFitOptions): Readonly<Ref<CrumbFit>> {
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     watch(options.nav, (nav, _previous, onCleanup) => {
         if (nav === null) return;
-        measure();
+        // 有 `ResizeObserver` 时不在这里量：`observe` 会在这一帧绘制前自己回调一次。这里同步量要在 Vue 改到一半时强制算样式与排版
+        // （切场景挂载编辑组时，一次就是几百上千个元素）。
+        if (observer === null) measure();
         // 排版条晚到、收走时整行的宽不变，所以也看它的槽。
         const line = nav.closest<HTMLElement>("[data-crumb-room]");
         const watched = line === null ? [nav] : [line, ...line.querySelectorAll<HTMLElement>("[data-editor-toolbar-slot]")];
@@ -69,8 +71,9 @@ export function useCrumbFit(options: CrumbFitOptions): Readonly<Ref<CrumbFit>> {
         onCleanup(() => watched.forEach((element) => observer?.unobserve(element)));
     }, {flush: "post", immediate: true});
     watch(options.content, measure, {flush: "post"});
-    // 字体晚到时字宽会变，行宽不变，观察器不会叫。
-    void globalThis.document?.fonts?.ready.then(measure);
+    // 字体晚到时字宽会变，行宽不变，观察器不会叫。字体早就装好的不用补量。
+    const fonts = globalThis.document?.fonts;
+    if (fonts !== undefined && fonts.status !== "loaded") void fonts.ready.then(measure);
     onBeforeUnmount(() => observer?.disconnect());
     return fit;
 }
