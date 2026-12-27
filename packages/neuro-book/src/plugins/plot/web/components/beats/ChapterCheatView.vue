@@ -38,8 +38,10 @@ const props = withDefaults(defineProps<{
     beatsStore: PlotBeatsSharedStore;
     /** 当前活动编辑器文件地址（来自 `nbook.editor/activeDocument`）。 */
     activeDocument: Readonly<Ref<string>>;
-    /** 展开全书剧情大画布浮层。 */
-    onOpenCanvas: (options?: {readonly mode?: "causal-net" | "arrange"; readonly beatId?: string; readonly chapterId?: string}) => void;
+    /** 在稿面旁边打开因果网并定位这一拍；编辑一拍里要挑拍时也走它。 */
+    onOpenCausalNet: (beatId: string) => void;
+    /** 在章节编排里看这一章。 */
+    onOpenArrange: (chapterId: string) => void;
     /** 右分屏打开章节编排并定位本章。 */
     onOpenArrangeSplit: (chapterId?: string) => void;
     /** 打开一章的正文。 */
@@ -199,7 +201,7 @@ watch(chapterId, (next, previous) => {
 const readonlyReason = computed(() => {
     const blocked = props.reads.writeBlocked.value;
     if (blocked !== null) return port.t(blocked);
-    if (props.reads.connection.value !== "online") return text("overlay.offlineReadonly");
+    if (props.reads.connection.value !== "online") return text("cheat.offlineReadonly");
     return null;
 });
 const isReadonly = computed(() => readonlyReason.value !== null);
@@ -224,9 +226,9 @@ const editHost = useRealBeatEditHost({
     view: editWorldView,
     times: editTimes,
     onStartPick: (_kind, beatId) => {
-        // 需要挑拍操作时无缝切入 F-1 因果网大画布继续操作
+        // 挑拍要在图上点：关掉这里的编辑窗，到因果网接着做
         props.beatsStore.closeBeatEditor();
-        props.onOpenCanvas({mode: "causal-net", beatId});
+        props.onOpenCausalNet(beatId);
     },
     onGoBeat: (targetBeatId) => {
         props.beatsStore.select(targetBeatId, "chapter-cheat");
@@ -245,13 +247,12 @@ function editBeat(item: CheatBeat): void {
 }
 function locateInNet(item: CheatBeat): void {
     selectBeat(item);
-    props.onOpenCanvas({mode: "causal-net", beatId: item.beat.id});
+    props.onOpenCausalNet(item.beat.id);
 }
 function locateInArrange(item: CheatBeat): void {
     selectBeat(item);
-    props.onOpenCanvas({mode: "arrange", chapterId: item.telling.chapterId});
+    props.onOpenArrange(item.telling.chapterId);
 }
-const openCanvas = (): void => props.onOpenCanvas({mode: "causal-net", ...(chapterId.value === null ? {} : {chapterId: chapterId.value})});
 
 /** 没有章可看时给几章直接选。 */
 const quickChapters = computed(() => beatState.value.chapters.filter((item) => item.order > 0).slice(0, 8));
@@ -448,12 +449,10 @@ const headAt = computed(() => {
                 <OverlayScrollbar :target="scroller" />
             </div>
 
-            <footer class="ccv-foot" data-cheat-footer>
+            <footer v-if="pane === 'foreshadow' || (pane === 'people' && props.onOpenSecrets !== undefined) || props.follow === null" class="ccv-foot" data-cheat-footer>
                 <Button v-if="pane === 'foreshadow'" size="xs" variant="ghost" data-cheat-open-ledger @click="props.onOpenLedger()">{{ text("cheat.openLedger") }}</Button>
                 <Button v-else-if="pane === 'people' && props.onOpenSecrets !== undefined" size="xs" variant="ghost" data-cheat-open-secrets @click="props.onOpenSecrets()">{{ text("cheat.stageOpenSecrets") }}</Button>
                 <Button v-else-if="props.follow === null" size="xs" variant="ghost" data-cheat-split-arrange @click="props.onOpenArrangeSplit(chapterId ?? undefined)">{{ text("cheat.splitArrange") }}</Button>
-                <span v-else />
-                <Button size="xs" variant="ghost" data-cheat-open-canvas @click="openCanvas">{{ text("cheat.openCanvas") }}</Button>
             </footer>
 
             <!-- 共用编辑一拍浮窗 -->

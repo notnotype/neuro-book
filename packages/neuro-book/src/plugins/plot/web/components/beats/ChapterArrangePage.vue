@@ -41,8 +41,7 @@ const props = withDefaults(defineProps<{
     chapterWords?: ChapterWordCounts | null;
     island?: ArrangeIslandController | null;
     openEntry?: ((id: string) => void) | undefined;
-    openCausalNet?: (beatId: string | null) => void;
-}>(), {client: null, chapterWords: null, island: null, openEntry: undefined, openCausalNet: undefined});
+}>(), {client: null, chapterWords: null, island: null, openEntry: undefined});
 
 const text = usePlotText();
 const port = useText();
@@ -133,10 +132,6 @@ onBeforeUnmount(() => {
     if (props.island?.page.value === islandPage) props.island.page.value = null;
     props.chapterWords?.want([]);
 });
-
-function handleOpenCausalNet(beatId: string | null) {
-    props.openCausalNet?.(beatId);
-}
 </script>
 
 <template>
@@ -176,7 +171,6 @@ function handleOpenCausalNet(beatId: string | null) {
                     @update:layout="(l) => (props.state.layout = l)"
                     @update:side-open="(open) => (props.state.sideOpen = open)"
                     @update:rhythm-open="(open) => (props.state.rhythm = open)"
-                    @open-causal-net="handleOpenCausalNet"
                 >
                     <template #rhythm="{axis, beats}">
                         <ArrangeRhythm :axis="axis" :words="wordsOf" :beats="beats" :nodes="nodesOf" :now="nowChapter" />

@@ -211,16 +211,12 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         const store = createPlotBeatsSharedStore(reads, client);
         cleanups.push(() => store.dispose());
 
-        const openedCausalNet: Array<string | null> = [];
         const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: null});
         const wrapper = mount(ChapterArrangePage, {
             props: {
                 reads,
                 beatsStore: store,
                 state,
-                openCausalNet: (beatId: string | null) => {
-                    openedCausalNet.push(beatId);
-                },
             },
             global: {provide: provideText(port)},
             attachTo: document.body,
@@ -259,12 +255,12 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         await waitUntil("讲述卡画出 b2", () => wrapper.find(`[data-ba-beat="${b2}"]`).exists(), {timeoutMs: 10_000});
         expect((wrapper.find(`[data-ba-beat="${b2}"]`).element as HTMLElement).style.getPropertyValue("--row-tag-hue")).toBe(shownHue);
 
-        // 2. 选中讲述行并点击顶栏「因果网」按钮：把当前选中拍传给因果网跳转
+        // 2. 选中讲述行：共享 store 记下这一拍（因果网读同一份选中）
         const b1Row = wrapper.find(`[data-ba-beat="${b1}"]`);
         await b1Row.trigger("click");
         expect(store.selection.value?.beatId).toBe(b1);
-        await wrapper.find("[data-ba-open-net]").trigger("click");
-        expect(openedCausalNet).toEqual([b1]);
+        // 顶栏不另放“因果网”按钮：视图列表里已经有入口
+        expect(wrapper.find("[data-ba-open-net]").exists()).toBe(false);
 
         // 3. 双击讲述行打开「编辑这一拍」窗口，核对「再讲一次到…」可见并修改一句话
         await b1Row.trigger("dblclick");

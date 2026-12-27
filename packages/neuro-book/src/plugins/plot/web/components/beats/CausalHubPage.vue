@@ -46,6 +46,13 @@ const state = props.state;
 const hosted = computed(() => props.hub.hosted.value);
 const tab = computed<CausalHubTab>(() => (hosted.value ? (state.tab ?? "net") : "net"));
 provide(HUB_TAB_KEY, tab);
+// 页面只在它是所在组的活动标签时挂着：挂着就报告前面是哪个页签，卸下清掉。
+watch(tab, (now) => {
+    props.hub.front.value = now;
+}, {immediate: true});
+onBeforeUnmount(() => {
+    props.hub.front.value = null;
+});
 const options = computed(() => CAUSAL_HUB_TABS.map((value) => ({value, label: text(`hub.tabs.${value}`)})));
 
 state.ledger ??= newLedgerState();

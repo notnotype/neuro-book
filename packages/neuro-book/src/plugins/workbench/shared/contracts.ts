@@ -21,7 +21,7 @@ import {workbenchText} from "./text";
  * 浏览器合同在 `web/contracts.ts`。
  */
 
-export {OPEN_VIEW_COMMAND, PROJECT_VIEW_CONTAINER, WORKBENCH_VIEW_CONTAINERS_POINT, WORKBENCH_VIEWS_POINT} from "./views";
+export {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, PROJECT_VIEW_CONTAINER, WORKBENCH_VIEW_CONTAINERS_POINT, WORKBENCH_VIEWS_POINT} from "./views";
 export type {ViewContainerDeclaration, ViewDeclaration, ViewLocation} from "./views";
 export {AGENT_SCENE_ID, CANON_SCENE_ID, DEFAULT_SCENE_ID, LAUNCH_SCENE_PARAM, SCENE_AUX_VIEW_STATE, SCENE_SIDEBAR_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_SCENES_POINT, WRITING_SCENE_ID} from "./scenes";
 export type {SceneActionDecl, SceneAgentMode, SceneDeclaration, SceneTabScope, ScenePanelMode, ScenePrimaryRegion, WorkbenchMode, WrittenSceneDeclaration} from "./scenes";

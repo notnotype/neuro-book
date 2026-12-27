@@ -108,6 +108,7 @@ owners:
   | `nbook.editor.save-all` | `{}` | 无 | write | confirm | — |
   | `nbook.editor.revert` | `{}` | `active` | write | never | — |
   | `nbook.editor.close` | `{tabId?}` | `active` | read | auto | Ctrl+W |
+  | `nbook.editor.close-page` | `{id}`（页面贡献的 id）：关掉这个页面的标签，没开着时什么也不做 | 无 | read | never（不进命令面板） | — |
   | `nbook.editor.close-others` | `{tabId?}` | `active` | read | auto | — |
   | `nbook.editor.close-to-right` | `{tabId?}` | `active` | read | auto | — |
   | `nbook.editor.close-saved` | `{tabId?}` | `active` | read | auto | — |

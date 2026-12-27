@@ -257,7 +257,7 @@ it("因果、编排每次进入都落在自己的画布；同插件的页面就�
     expect(win.seen()).toEqual([ARRANGE]);
 });
 
-it("编排景里双屏对照先开因果再开编排：留在编排景，两张画布并排，只有主画布那一组没有标签条；关掉主画布会再打开", async () => {
+it("编排景里全书剧情双视图先开因果再开编排：留在编排景，两张画布并排，只有主画布那一组没有标签条；关掉主画布会再打开", async () => {
     const win = await openWindow();
     win.scenes.actions.selectScene(ARRANGE_SCENE_ID);
     const arrange = win.open(ARRANGE);

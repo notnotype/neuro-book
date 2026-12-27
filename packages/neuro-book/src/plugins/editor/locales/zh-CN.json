@@ -333,6 +333,9 @@
         "open-page": {
             "title": "打开页面"
         },
+        "close-page": {
+            "title": "关闭页面"
+        },
         "save": {
             "title": "保存"
         },

@@ -6,7 +6,7 @@
 import {SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 import type {SceneDeclaration} from "nbook/plugins/workbench/shared/contracts";
 
-import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, OPEN_DECISIONS_COMMAND, OPEN_DUAL_VIEW_COMMAND} from "./sidebar";
+import {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, CHAPTER_CHEAT_VIEW, DECISIONS_PAGE, DUAL_VIEW_SHOWN_STATE, OPEN_DECISIONS_COMMAND, TOGGLE_DUAL_VIEW_COMMAND} from "./sidebar";
 import {plotText} from "./text";
 
 export const CAUSAL_SCENE_ID = "nbook.scene.causal";
@@ -41,7 +41,7 @@ export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
         order: 25,
         stageSurface: CAUSAL_NET_PAGE,
         titlebarActions: [
-            {id: "dual-view", title: plotText("scenes.causal.actions.dualView"), icon: "i-lucide-columns-2", command: {id: OPEN_DUAL_VIEW_COMMAND}},
+            {id: "dual-view", title: plotText("titleItems.dualView"), icon: "i-lucide-columns-2", command: {id: TOGGLE_DUAL_VIEW_COMMAND}, toggled: DUAL_VIEW_SHOWN_STATE},
             {id: "decisions", title: plotText("scenes.causal.actions.decisions"), icon: "i-lucide-circle-help", command: {id: OPEN_DECISIONS_COMMAND}, toggled: {key: ACTIVE_PAGE_STATE, value: DECISIONS_PAGE}},
         ],
     },
@@ -54,7 +54,7 @@ export const PLOT_SCENES: Readonly<Record<string, SceneDeclaration>> = {
         stageSurface: CHAPTER_ARRANGE_PAGE,
         onDemandAuxViews: [CHAPTER_CHEAT_VIEW],
         titlebarActions: [
-            {id: "dual-view", title: plotText("scenes.arrange.actions.dualView"), icon: "i-lucide-columns-2", command: {id: OPEN_DUAL_VIEW_COMMAND}},
+            {id: "dual-view", title: plotText("titleItems.dualView"), icon: "i-lucide-columns-2", command: {id: TOGGLE_DUAL_VIEW_COMMAND}, toggled: DUAL_VIEW_SHOWN_STATE},
             {
                 id: "cheat",
                 title: plotText("scenes.arrange.actions.cheat"),

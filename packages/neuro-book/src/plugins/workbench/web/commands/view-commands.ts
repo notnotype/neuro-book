@@ -15,21 +15,22 @@ import type {DisplayText} from "nbook/shared/localized-text";
 
 import type {QuickPick} from "../../shared/contracts";
 import {workbenchText} from "../../shared/text";
-import {OPEN_VIEW_COMMAND, VIEW_LOCATIONS} from "../../shared/views";
+import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, VIEW_LOCATIONS} from "../../shared/views";
 import type {ViewLocation} from "../../shared/views";
-import {regionSections} from "../state/containers";
+import {regionAnchor, regionContainers, regionSections} from "../state/containers";
 import type {LayoutDocStore, MoveViewTarget} from "../state/layout-doc-store";
 import {moveTargetsOf, viewKey} from "../state/layout-present";
 import type {MoveTarget} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
+import {sceneAuxView} from "../state/scene-store";
 import {AGENT_CONVERSATION_CONTAINER, projectSceneLayout} from "../state/scene-projection";
 import type {SceneProjectionSpec} from "../state/scene-projection";
 import type {SceneStore} from "../state/scene-store";
-import {presentInScene} from "./part-commands";
+import {partCommands, presentInScene, SET_PART_HIDDEN_COMMAND} from "./part-commands";
 import {AGENT_CONVERSATION_VIEW_ID} from "./scene-commands";
 
 export const MOVE_VIEW_COMMAND = "nbook.view.move-view";
-export {OPEN_VIEW_COMMAND};
+export {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND};
 
 const Id = Type.String({minLength: 1, maxLength: 160});
 
@@ -41,6 +42,15 @@ export const VIEW_COMMAND_DECLARATIONS = {
         args: Type.Object({viewId: Type.Optional(Id)}, {additionalProperties: false}),
         effect: "write",
         expose: {agent: "never"},
+        when: {requires: [workbenchState.key("layoutReady")]},
+    },
+    [HIDE_VIEW_COMMAND]: {
+        category: workbenchText("categories.view"),
+        description: "Hide a shown view: close its on-demand island in a scene, otherwise hide the area it is in.",
+        args: Type.Object({viewId: Id}, {additionalProperties: false}),
+        effect: "write",
+        // 只给“再点一次收起”的开关按钮用：在命令面板里没有“收起哪个视图”可说。
+        expose: {human: false, agent: "never"},
         when: {requires: [workbenchState.key("layoutReady")]},
     },
     [MOVE_VIEW_COMMAND]: {
@@ -197,6 +207,48 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
     return revealed;
 }
 
+/**
+ * 收起一个正在显示的视图（docs/specs/workbench/views.md 输出 14）。视图的位置由作者决定（可以移到任何区域或浮出来），所以按它
+ * 此刻在哪儿收：场景里按需展开的右岛收回；浮动窗停靠回原区域；其余收起所在区域（与“切换区域显隐”同一条路径）。
+ */
+async function hideView(store: LayoutDocStore, quickPick: QuickPick, viewId: string, scenes?: SceneStore | null): Promise<CommandResult<unknown>> {
+    if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
+    const scene = scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null;
+    const wasAux = scene !== null && sceneAuxView(scene, scenes!.state.ephemeral) === viewId;
+    if (wasAux) scenes!.actions.setAuxView(scene!.id, null);
+    const hit = findTab(store.actions.document(), viewKey(viewId));
+    if (hit === null) return DONE;
+    if (isFloating(store.actions.document(), hit.panel)) return closeFloating(store, quickPick, hit.panel, viewId, scenes);
+    if (wasAux) return DONE;
+    const region = regionOf(store.actions.document(), hit.panel);
+    if (region === null) return DONE;
+    return partCommands(() => store, quickPick, scenes)[SET_PART_HIDDEN_COMMAND].run({part: region, hidden: true});
+}
+
+/**
+ * 浮动窗没有“关掉”这个状态，只能停靠回去。停靠会让目标区域显示并切到这个视图，所以停靠后把区域还原成浮着时的样子：原来收着
+ * 就收起，原来在看别的容器就切回去，作者正在看的东西不受影响。
+ */
+async function closeFloating(store: LayoutDocStore, quickPick: QuickPick, floating: string, viewId: string, scenes?: SceneStore | null): Promise<CommandResult<unknown>> {
+    const before = new Map((["sidebar", "auxiliarybar", "panel"] as const).map((region) => {
+        const doc = store.actions.document();
+        const anchor = regionAnchor(doc, region);
+        return [region, {visible: store.actions.partVisible(region), container: anchor === null ? null : doc.panels[anchor]?.activeContainer ?? null}] as const;
+    }));
+    const docked = await store.actions.dockFloat(floating);
+    if (!docked.ok) return resultOf(docked);
+    const doc = store.actions.document();
+    const hit = findTab(doc, viewKey(viewId));
+    const region = hit === null ? null : regionOf(doc, hit.panel);
+    if (hit === null || region === null) return DONE;
+    const previous = before.get(region)!;
+    if (previous.visible && previous.container !== null && previous.container !== doc.panels[hit.panel]?.container
+        && regionContainers(doc, region).some((container) => container.id === previous.container)) {
+        return resultOf(store.actions.showContainer(previous.container));
+    }
+    return partCommands(() => store, quickPick, scenes)[SET_PART_HIDDEN_COMMAND].run({part: region, hidden: true});
+}
+
 /** 按给定的场景与临时覆写投影之后，这个视图有没有画出来（纯算，不等外壳下一次投影）。 */
 function shownInScene(doc: LayoutDoc, spec: SceneProjectionSpec, width: number, viewId: string): boolean {
     const projected = projectSceneLayout(doc, spec, width);
@@ -228,6 +280,13 @@ export function viewCommands(layout: () => LayoutDocStore | null, quickPick: Qui
                 if (store === null) return {ok: false, code: "unavailable", reason: TEXT.noLayout};
                 const {viewId} = raw as {readonly viewId?: string};
                 return viewId === undefined ? pickAndOpen(store, quickPick, scenes, companionAvailable) : openView(store, viewId, scenes, companionAvailable);
+            },
+        },
+        [HIDE_VIEW_COMMAND]: {
+            run: (raw) => {
+                const store = layout();
+                if (store === null) return {ok: false, code: "unavailable", reason: TEXT.noLayout};
+                return hideView(store, quickPick, (raw as {readonly viewId: string}).viewId, scenes);
             },
         },
         [MOVE_VIEW_COMMAND]: {

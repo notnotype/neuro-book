@@ -116,7 +116,7 @@ export const beatFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./CausalHubFixture.vue")).default,
     }),
-    defineLabFixture<BeatPartOf<typeof ChapterArrangePage, "reads" | "beatsStore" | "openCausalNet">>({
+    defineLabFixture<BeatPartOf<typeof ChapterArrangePage, "reads" | "beatsStore">>({
         component: "ChapterArrangePage",
         scenes: (() => {
             const input = {props: {state: {direction: "auto" as const, layout: "single" as const, sideOpen: null}}};
@@ -131,7 +131,7 @@ export const beatFixtures: LabFixture[] = [
                 {id: "failed-english", label: "读不到、英文界面", input},
             ];
         })(),
-        load: async () => (await import("./beat-fixtures")).pageFixture((await import("../components/beats/ChapterArrangePage.vue")).default, "openCausalNet"),
+        load: async () => (await import("./beat-fixtures")).pageFixture((await import("../components/beats/ChapterArrangePage.vue")).default),
     }),
     defineLabFixture<BeatPartOf<typeof StoryBeatNet, "store">>({
         component: "StoryBeatNet",
@@ -159,7 +159,7 @@ export const beatFixtures: LabFixture[] = [
             {id: "read-only", label: "只读", input: {props: {initialDirection: "horizontal", readonly: true, readonlyReason: "别的窗口正在改这个世界"}, model: {}}},
             {id: "empty", label: "还没有章", input: {props: {initialDirection: "horizontal"}, model: {}}},
         ],
-        load: async () => (await import("./beat-fixtures")).surfaceFixture((await import("../components/beats/StoryBeatArrange.vue")).default, ["update:direction", "update:layout", "update:side-open", "open-causal-net"]),
+        load: async () => (await import("./beat-fixtures")).surfaceFixture((await import("../components/beats/StoryBeatArrange.vue")).default, ["update:direction", "update:layout", "update:side-open"]),
     }),
 
     defineLabFixture<BeatPartOf<typeof ArrangeRhythm, "words" | "beats" | "nodes">>({

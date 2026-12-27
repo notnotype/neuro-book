@@ -29,12 +29,12 @@ import {
     CANON_SCENE_ID,
     WRITING_SCENE_ID,
 } from "../../shared/scenes";
-import {PROJECT_VIEW_CONTAINER} from "../../shared/views";
+import {HIDE_VIEW_COMMAND, PROJECT_VIEW_CONTAINER} from "../../shared/views";
 import {layoutDocStoreFor} from "../state/layout-doc-store";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
-import {buildSceneCatalog, sceneAuxFloat, sceneMarginSheet, sceneStoreFor} from "../state/scene-store";
-import type {SceneStore} from "../state/scene-store";
+import {buildSceneCatalog, sceneAuxFloat, sceneAuxView, sceneMarginSheet, sceneStoreFor} from "../state/scene-store";
+import type {SceneEntry, SceneStore} from "../state/scene-store";
 import type {ContainerCatalog} from "../state/containers";
 import type {ViewCatalog} from "../views/registry";
 import {
@@ -190,6 +190,25 @@ describe("场景与双维命令与 Storage 持久化", () => {
         const docked = layout.actions.document();
         const dockedHit = findTab(docked, viewKey(AGENT_CONVERSATION_VIEW_ID));
         expect(dockedHit !== null && isFloating(docked, dockedHit.panel)).toBe(false);
+    });
+
+    it("收起视图：场景按需打开的右岛收回，画成轻浮窗时也一样，布局文档不动（views.md 输出 14）", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes} = await openSceneWindow(world, "w1");
+        const commands = viewCommands(() => layout, {} as never, scenes);
+        const viewId = "nbook.plot.chapter-cheat";
+        const scene = (): SceneEntry => scenes.state.activeScene!;
+        const before = JSON.stringify(layout.actions.document());
+
+        for (const floating of [false, true]) {
+            scenes.actions.setAuxView(scene().id, viewId);
+            scenes.actions.setAuxFloating(scene().id, floating);
+            expect(await commands[HIDE_VIEW_COMMAND].run({viewId})).toEqual({ok: true, value: null});
+            expect(sceneAuxView(scene(), scenes.state.ephemeral)).toBeNull();
+        }
+        expect(JSON.stringify(layout.actions.document())).toBe(before);
     });
 
     it("命令打开视图：场景画得出就留在场景里，画不出（侧栏白名单外、搭子出错卸下）就换到 IDE 模式，不报空的成功", async () => {

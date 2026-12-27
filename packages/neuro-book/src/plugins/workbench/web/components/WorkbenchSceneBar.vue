@@ -141,7 +141,7 @@ function onMode(value: unknown): void {
             :title="sidebar === null ? text('titlebar.noSidebar') : text('titlebar.toggle.sidebar')"
             :aria-pressed="sidebar?.open ?? false"
             :disabled="sidebar === null || sidebar.disabled"
-            class="scene-bar__icon"
+            class="scene-bar__icon nbook-toggle"
             data-titlebar-scene-sidebar
             @click="emit('toggle-sidebar')"
         />
@@ -208,7 +208,7 @@ function onMode(value: unknown): void {
                 v-for="action in actions"
                 :key="action.id"
                 type="button"
-                class="scene-bar__action nb-ui-focus-ring"
+                class="scene-bar__action nb-ui-focus-ring nbook-toggle"
                 :class="{'scene-bar__action--icon': tier !== 'wide'}"
                 :aria-label="actionTitle(action)"
                 :title="actionTitle(action)"
@@ -225,7 +225,7 @@ function onMode(value: unknown): void {
         </template>
         <IconButton size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="scene-bar__icon" data-titlebar-appearance @click="emit('toggle-appearance')" />
         <!-- 最窄一档放不下，进作品菜单（那里任何宽度都有）。 -->
-        <IconButton v-if="settings !== null && tier !== 'narrow'" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.settings')" :title="text('titlebar.settings')" :aria-pressed="settings.open" class="scene-bar__icon" data-titlebar-settings @click="emit('toggle-settings')" />
+        <IconButton v-if="settings !== null && tier !== 'narrow'" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.settings')" :title="text('titlebar.settings')" :aria-pressed="settings.open" class="scene-bar__icon nbook-toggle" data-titlebar-settings @click="emit('toggle-settings')" />
         <button v-if="tier === 'narrow'" type="button" class="scene-bar__ide nb-ui-focus-ring" :aria-label="text('titlebar.modes.switchToIde')" :title="text('titlebar.modes.switchToIde')" data-titlebar-mode-switch @click="emit('set-mode', 'ide')">
             {{ text("titlebar.modes.ide") }}
         </button>
@@ -302,8 +302,7 @@ function onMode(value: unknown): void {
     color: var(--text-main);
 }
 
-:is(.scene-bar__work, .scene-bar__scene)[data-state="open"],
-.scene-bar__action[aria-pressed="true"] {
+:is(.scene-bar__work, .scene-bar__scene)[data-state="open"] {
     background: var(--workbench-wash-selected);
     color: var(--text-main);
 }
@@ -496,9 +495,4 @@ function onMode(value: unknown): void {
     }
 }
 
-@media (forced-colors: active) {
-    .scene-bar__action[aria-pressed="true"] {
-        outline: 1px solid Highlight;
-    }
-}
 </style>

@@ -105,10 +105,10 @@ const headAt = computed(() => {
             </Teleport>
             <span class="flex-1"></span>
             <Teleport :to="headAt?.end ?? 'body'" :disabled="headAt === null">
-                <IconButton ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" data-entries-find @click="toggleFind" />
+                <IconButton ref="findButton" size="xs" icon-class="i-lucide-search" :aria-pressed="props.finding" :aria-label="text('entriesPanel.find')" :title="text('entriesPanel.find')" class="nbook-toggle" data-entries-find @click="toggleFind" />
                 <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[22rem]">
                     <template #trigger>
-                        <IconButton size="xs" icon-class="i-lucide-list-filter" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" data-entries-filter />
+                        <IconButton size="xs" icon-class="i-lucide-list-filter" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" class="nbook-toggle" data-entries-filter />
                     </template>
                     <template #header-extra>
                         <span v-if="props.total !== null" data-entries-hits>{{ text("entriesPanel.hits", {count: props.hits ?? props.total, total: props.total}) }}</span>

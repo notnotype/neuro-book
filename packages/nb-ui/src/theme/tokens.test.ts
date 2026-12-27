@@ -33,6 +33,11 @@ describe("nb-ui design tokens", () => {
         expect(readTokensCss()).toContain("--radius-menu: var(--radius-panel)");
     });
 
+    it("registers the tooltip radius as a design token that follows the control radius by default", () => {
+        expect(nbRadiusTokens).toContain("--radius-tooltip");
+        expect(readTokensCss()).toContain("--radius-tooltip: var(--radius-control)");
+    });
+
     it("registers the button radii and the inline radius with a 3px baseline", () => {
         expect(nbRadiusTokens).toEqual(expect.arrayContaining(["--radius-button-sm", "--radius-button-md", "--radius-button-lg", "--radius-inline"]));
         expect(readTokensCss()).toContain("--radius-inline: 3px");

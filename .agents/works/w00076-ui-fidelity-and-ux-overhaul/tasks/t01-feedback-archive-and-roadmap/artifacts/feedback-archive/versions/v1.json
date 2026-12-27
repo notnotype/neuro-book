@@ -1,0 +1,33 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t01-feedback-archive-and-roadmap",
+    "artifactId": "feedback-archive",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "report",
+    "title": "全量原始反馈档案（文字原文 + 14 张原图）与 12 步 UI 还原排期总表",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "26434df201b849e7de650cef104af46f0593a07d4fce7d23fbf3f86775c00f78",
+    "files": [
+        "images/img-01.jpg",
+        "images/img-02.png",
+        "images/img-03.png",
+        "images/img-04.png",
+        "images/img-05.png",
+        "images/img-06.png",
+        "images/img-07.png",
+        "images/img-08.png",
+        "images/img-09.png",
+        "images/img-10.png",
+        "images/img-11.png",
+        "images/img-12.png",
+        "images/img-13.png",
+        "images/img-14.jpg",
+        "index.html"
+    ],
+    "questions": [],
+    "publishedAt": "2026-12-27T12:51:28.328Z"
+}
