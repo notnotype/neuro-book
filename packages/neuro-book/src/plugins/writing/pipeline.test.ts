@@ -38,10 +38,11 @@ import {tasksBackendPlugin} from "nbook/plugins/tasks/backend/plugin";
 import {descriptor as tasksDescriptor} from "nbook/plugins/tasks/plugin";
 import {workflowBackendPlugin} from "nbook/plugins/workflow/backend/plugin";
 import {descriptor as workflowDescriptor} from "nbook/plugins/workflow/plugin";
-import {workflowHostKey} from "nbook/plugins/workflow/shared/contracts";
+import {workflowHostKey, WORKFLOW_TOOL_IDS} from "nbook/plugins/workflow/shared/contracts";
 import type {WorkflowHost} from "nbook/plugins/workflow/shared/contracts";
 import {hanging, replied, scriptedModel, streamed, truncated} from "nbook/plugins/workflow/testing/model";
 import type {ScriptedModel} from "nbook/plugins/workflow/testing/model";
+import {workflowWorld} from "nbook/plugins/workflow/testing/world";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
 import type {ProjectHarness} from "nbook/server/testing/projects";
 import {projectsKey, windowProjectKey} from "nbook/shared/projects";
@@ -1397,5 +1398,278 @@ describe("Spec writing.pipeline 验收场景 4：单一写者落稿、history.la
             extractCandidates: true,
         });
         expect(staleTrigger).toMatchObject({ok: false, code: "commit-stale"});
+    });
+});
+
+describe("Spec writing.pipeline Phase 1.5：活态拓扑图（L0/L1 双尺并行、反思回环、回滚出口、零私密泄漏）与统一目录", () => {
+    it("L0 直出与 L1 2 轮反思循环及退化回滚：输出真实 fork/join/loop_back 边、真实 round、actorTag，且图谱与节点详情 0 私密泄漏", async () => {
+        const PRIVATE_SENTINEL = "PRIVATE_GRAPH_ZERO_LEAK_XYZ_7788";
+        const scene = await createLightweightScene({
+            prepareBook: async (bookDir) => {
+                await mkdir(join(bookDir, ".nbook", "writing"), {recursive: true});
+                await writeFile(
+                    join(bookDir, ".nbook", "writing", "notes-private.json"),
+                    JSON.stringify({items: [{id: "priv-graph", text: PRIVATE_SENTINEL}]}),
+                );
+                await writeFile(
+                    join(bookDir, ".nbook", "writing", "notes-ai.json"),
+                    JSON.stringify({items: [{id: "ai-1", text: "风雪拍打城楼铁门。"}]}),
+                );
+            },
+        });
+
+        // 1. Level 0（fast_single）活态拓扑图：线性节点、写手 actorTag、chapter_draft 产物类型、零私密泄漏。
+        const v0Text = [
+            "雪夜寒风吹过城门石阶，灯笼摇曳出碎裂的昏黄光影，守城士兵缩了缩衣领。",
+            "城下黑影停在石桥尽头，手里提着一盏熄灭已久的旧铜灯，抬头望向垛口。",
+            "更鼓敲过三声，铁门门闩微微发颤，仿佛有某种看不见的重量压在门板外。",
+        ].join("\n\n");
+        scene.model.queue(streamed([v0Text]));
+        const l0Start = await scene.pipeline.start({
+            project: "P",
+            requestId: "req-graph-l0",
+            chapterId: "ch-graph-l0",
+            chapterPath: "chapters/ch-l0.md",
+            outline: "雪夜城门试探",
+            preset: "fast_single",
+        });
+        expect(l0Start.ok).toBe(true);
+        if (!l0Start.ok) throw new Error(l0Start.detail);
+        const l0Settled = await scene.workflow.settled(l0Start.value.run, new AbortController().signal);
+        expect(l0Settled.ok && l0Settled.value.state).toBe("completed");
+        expect(l0Settled.ok && l0Settled.value.snapshots[0]?.artifactKind).toBe("chapter_draft");
+
+        const l0Graph = await scene.workflow.graph(l0Start.value.run);
+        expect(l0Graph.ok).toBe(true);
+        if (!l0Graph.ok) throw new Error(l0Graph.detail);
+        expect(l0Graph.value.nodes.some((n) => n.stepName === "writeDraft" && n.actorTag === "写手" && n.kind === "model")).toBe(true);
+        expect(l0Graph.value.nodes.some((n) => n.kind === "terminal" && n.status === "completed")).toBe(true);
+        expect(JSON.stringify(l0Graph.value)).not.toContain(PRIVATE_SENTINEL);
+        for (const node of l0Graph.value.nodes) {
+            const detail = await scene.workflow.nodeDetail({run: l0Start.value.run, nodeId: node.nodeId});
+            expect(detail.ok).toBe(true);
+            expect(JSON.stringify(detail)).not.toContain(PRIVATE_SENTINEL);
+        }
+
+        // 2. Level 1（quality_review，maxRounds: 2）：第 1 轮修掉 1 个 blocker 剩 1 个进入第 2 轮，第 2 轮彻底清零收敛！
+        const p1 = "雪夜城门紧闭，寒风卷起积雪砸在铁门上发出闷响，守军不敢大意。";
+        const p2Bad = "他心里涌起一股难以言喻的复杂情绪，仿佛命运的齿轮此刻悄然转动。";
+        const p3Bad = "空气中弥漫着一种诡异的压抑氛围，令人不由自主地感到阵阵寒意。";
+        const draft2Rounds = [p1, p2Bad, p3Bad].join("\n\n");
+        const p2Fixed = "他把指节抵在刀鞘铜环上，掌心冷汗很快被风吹成一层薄霜。";
+        const p3Fixed = "门缝漏进一缕带铁锈味的冷风，灯芯晃了三下，差点灭在灯罩里。";
+
+        scene.model.queue(
+            streamed([draft2Rounds]),
+            // 第 1 轮审稿：2 个 blocker（分别在 p2Bad、p3Bad）
+            replied({invariantViolations: [], spanIssues: []}),
+            replied({
+                spanIssues: [
+                    {category: "ai_cliche", severity: "blocker", paraId: "p_002", quote: "命运的齿轮此刻悄然转动", summary: "AI 套话 1", fixInstruction: "改为具象动作"},
+                    {category: "ai_cliche", severity: "blocker", paraId: "p_003", quote: "空气中弥漫着一种诡异的压抑氛围", summary: "AI 套话 2", fixInstruction: "改为感官细节"},
+                ],
+                keepSpans: [],
+            }),
+            // 第 1 轮修补：仅先修好 p2，保留 p3 仍为套话以触发第 2 轮 loop_back
+            replied({replacement: `${p2Fixed}\n\n${p3Bad}`}),
+            // 第 1 轮增量复核：只剩 1 个 blocker（严格下降 2 -> 1，触发回修第 2 轮！）
+            replied({invariantViolations: [], spanIssues: []}),
+            replied({
+                spanIssues: [
+                    {category: "ai_cliche", severity: "blocker", paraId: "p_003", quote: "空气中弥漫着一种诡异的压抑氛围", summary: "AI 套话 2", fixInstruction: "改为感官细节"},
+                ],
+                keepSpans: [],
+            }),
+            // 第 2 轮修补（复用第 1 轮增量复核的 cachedVerdict，只剩 p3）
+            replied({replacement: p3Fixed}),
+            // 第 2 轮增量复核：0 blocker 收敛！
+            replied({invariantViolations: [], spanIssues: []}),
+            replied({spanIssues: [], keepSpans: []}),
+        );
+
+        const l1Start = await scene.pipeline.start({
+            project: "P",
+            requestId: "req-graph-l1-2r",
+            chapterId: "ch-graph-l1-2r",
+            chapterPath: "chapters/ch-l1.md",
+            outline: "雪夜对峙两轮精修",
+            preset: "quality_review",
+            maxRounds: 2,
+        });
+        expect(l1Start.ok).toBe(true);
+        if (!l1Start.ok) throw new Error(l1Start.detail);
+        const l1Settled = await scene.workflow.settled(l1Start.value.run, new AbortController().signal);
+        expect(l1Settled.ok && l1Settled.value.state).toBe("completed");
+
+        const l1GraphRes = await scene.workflow.graph(l1Start.value.run);
+        expect(l1GraphRes.ok).toBe(true);
+        if (!l1GraphRes.ok) throw new Error(l1GraphRes.detail);
+        const l1Graph = l1GraphRes.value;
+
+        // 真实 fork / join 边、真实 loop_back 回边、真实 round (1 和 2)、双尺 actorTag、零私密哨兵泄漏！
+        expect(l1Graph.edges.some((e) => e.kind === "fork")).toBe(true);
+        expect(l1Graph.edges.some((e) => e.kind === "join")).toBe(true);
+        expect(l1Graph.edges.some((e) => e.kind === "loop_back" && e.round === 1)).toBe(true);
+        expect(l1Graph.nodes.some((n) => n.round === 1 && n.actorTag === "剧情尺")).toBe(true);
+        expect(l1Graph.nodes.some((n) => n.round === 1 && n.actorTag === "文风尺")).toBe(true);
+        expect(l1Graph.nodes.some((n) => n.round === 2 && n.actorTag === "局部修补")).toBe(true);
+        expect(l1Graph.loopStates).toEqual([
+            {
+                stageId: "review-loop",
+                label: "双尺审修循环",
+                loopKind: "reflect",
+                currentRound: 2,
+                maxRounds: 2,
+                exitReason: "converged",
+            },
+        ]);
+        expect(JSON.stringify(l1Graph)).not.toContain(PRIVATE_SENTINEL);
+        for (const node of l1Graph.nodes) {
+            const detail = await scene.workflow.nodeDetail({run: l1Start.value.run, nodeId: node.nodeId});
+            expect(detail.ok).toBe(true);
+            expect(JSON.stringify(detail)).not.toContain(PRIVATE_SENTINEL);
+        }
+
+        // 3. Level 1 退化回滚：图谱 loopStates 记录 exitReason: "regressed_rolled_back"，终态节点标明退化回退。
+        scene.model.queue(
+            streamed([draft2Rounds]),
+            replied({invariantViolations: [], spanIssues: []}),
+            replied({
+                spanIssues: [
+                    {category: "ai_cliche", severity: "blocker", paraId: "p_002", quote: "命运的齿轮此刻悄然转动", summary: "套话", fixInstruction: "改写"},
+                ],
+                keepSpans: [],
+            }),
+            replied({replacement: "他忽然抬起头，直呼对方真名并且说出更糟糕的套话。"}),
+            replied({
+                invariantViolations: [],
+                spanIssues: [
+                    {category: "plot_break", severity: "blocker", paraId: "p_002", quote: "直呼对方真名", summary: "新引入硬伤", fixInstruction: "回退"},
+                ],
+            }),
+            replied({spanIssues: [], keepSpans: []}),
+        );
+
+        const rbStart = await scene.pipeline.start({
+            project: "P",
+            requestId: "req-graph-l1-rb",
+            chapterId: "ch-graph-l1-rb",
+            chapterPath: "chapters/ch-rb.md",
+            outline: "雪夜退化回滚测试",
+            preset: "quality_review",
+            maxRounds: 1,
+        });
+        if (!rbStart.ok) throw new Error(rbStart.detail);
+        await scene.workflow.settled(rbStart.value.run, new AbortController().signal);
+        const rbGraphRes = await scene.workflow.graph(rbStart.value.run);
+        expect(rbGraphRes.ok).toBe(true);
+        if (!rbGraphRes.ok) throw new Error(rbGraphRes.detail);
+        expect(rbGraphRes.value.loopStates?.[0]).toMatchObject({
+            stageId: "review-loop",
+            loopKind: "reflect",
+            exitReason: "regressed_rolled_back",
+        });
+        expect(rbGraphRes.value.nodes.some((n) => n.kind === "terminal" && n.status === "rolled_back")).toBe(true);
+    });
+
+    it("统一工作流目录：nbook.writing 三条管线以 agentAccess=approval 与 capabilities.subagent=false 暴露给 Agent 工具并校验输入", async () => {
+        seq += 1;
+        const caseRoot = join(tmpRoot, `case-catalog-${String(seq)}`);
+        const bookDir = join(caseRoot, "book");
+        await mkdir(bookDir, {recursive: true});
+
+        const world = await workflowWorld(join(caseRoot, "world"));
+        cleanups.push(() => world.close());
+        // 让 fake projects 的 "book" 指向真实临时目录以便 readNarrowWritingAssets 读取
+        const baseResolve = world.projects.service.resolve;
+        world.projects.service.resolve = async (ref) => {
+            const res = await baseResolve(ref);
+            if (res.ok && res.value !== null) {
+                return {ok: true, value: {...res.value, path: bookDir}};
+            }
+            return res;
+        };
+
+        const {flows: writingFlows} = await world.owner("writing-unused");
+        void writingFlows;
+        // 以真实 nbook.writing 插件身份取门面并挂载 WritingPipelineCore
+        let writingHost: WorkflowHost | null = null;
+        const writingOwnerPlugin: PluginDefinition = {
+            id: "nbook.writing",
+            entries: [
+                defineEntry({
+                    id: "server",
+                    location: "server",
+                    dependencies: [{key: workflowHostKey}],
+                    activate: (ctx) => {
+                        writingHost = ctx.services.require(workflowHostKey);
+                        return {};
+                    },
+                }),
+            ],
+        };
+        const scope = world.settings.hub.root.createChild("nbook.writing");
+        world.settings.hub.plugins.register(writingOwnerPlugin, {scope});
+        expect((await world.settings.hub.plugins.activate({plugin: "nbook.writing", entry: "server"})).status).toBe("activated");
+        const pipeline = new WritingPipelineCore({
+            workflow: writingHost!,
+            projects: world.projects.service,
+            models: world.model.service.port(),
+            files: null,
+            plotBrief: null,
+            now: () => world.clock.now(),
+        });
+        cleanups.push(async () => {
+            pipeline.dispose();
+            await scope.close();
+        });
+
+        const listTool = world.agentTools.get(WORKFLOW_TOOL_IDS.list)!;
+        const runTool = world.agentTools.get(WORKFLOW_TOOL_IDS.run)!;
+        const statusTool = world.agentTools.get(WORKFLOW_TOOL_IDS.status)!;
+
+        const listed = await listTool.call({});
+        const flows = (listed.details as {flows: Array<{flow: string; agentAccess: string; capabilities: {subagent: boolean; tool: boolean}}>}).flows;
+        expect(flows.map((f) => f.flow)).toEqual([
+            "nbook.writing.fast",
+            "nbook.writing.quality",
+            "nbook.writing.refine-snapshot",
+        ]);
+        for (const f of flows) {
+            expect(f.agentAccess).toBe("approval");
+            expect(f.capabilities).toEqual({subagent: false, tool: false});
+            expect(runTool.implementation.effect?.({flow: f.flow})).toBe("write");
+        }
+
+        // 路径穿越输入在 prepareStart 阶段即被拦截。
+        const badPath = await runTool.call({
+            flow: "nbook.writing.fast",
+            input: {chapterId: "ch1", chapterPath: "../outside.md", outline: "测试"},
+        });
+        expect(badPath).toMatchObject({status: "error", code: "invalid-input"});
+
+        // 合法输入经 workflow_run 启动 L0 写作管线，并可通过 workflow_status 查看活态图与候选快照引用（未自动落盘）。
+        world.model.queue(streamed(["夜色深沉，灯火在城墙垛口明灭不定，守卒按紧刀柄听着风雪掠过荒原。"]));
+        const started = await runTool.call(
+            {
+                flow: "nbook.writing.fast",
+                input: {chapterId: "ch-agent-1", chapterPath: "chapters/ch-agent-1.md", outline: "雪夜巡墙"},
+            },
+            {sessionId: "sess-agent-writer", project: "book"},
+        );
+        expect(started.status).toBeUndefined();
+        const runId = (started.details as {run: string}).run;
+        await writingHost!.settled(runId, new AbortController().signal);
+
+        const statusRes = await statusTool.call({run: runId}, {sessionId: "sess-agent-writer", project: "book"});
+        expect(statusRes.status).toBeUndefined();
+        expect(statusRes.details).toMatchObject({
+            run: runId,
+            flow: "nbook.writing.fast",
+            state: "completed",
+        });
+        expect((statusRes.details as {snapshots: Array<{label: string; artifactKind?: string}>}).snapshots).toMatchObject([
+            {label: "v0", artifactKind: "chapter_draft"},
+        ]);
     });
 });

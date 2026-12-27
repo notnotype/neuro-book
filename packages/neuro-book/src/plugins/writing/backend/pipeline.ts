@@ -13,13 +13,13 @@
 import {createHash, randomUUID} from "node:crypto";
 import {join} from "node:path";
 
-import {runBoundedLoop} from "@notnotype/nb-workflow";
 import type {ModelPort} from "@notnotype/nb-harness/kernel/contracts";
 
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {PipelineInvariant} from "nbook/plugins/plot/shared/contracts";
 import {FlowError} from "nbook/plugins/workflow/shared/contracts";
 import type {
+    FlowCatalogMetadata,
     FlowDefinition,
     FlowOutcome,
     FlowRunSummary,
@@ -28,6 +28,7 @@ import type {
     StepContext,
     WorkflowCandidateSnapshotRef,
     WorkflowHost,
+    WorkflowStageUnit,
 } from "nbook/plugins/workflow/shared/contracts";
 import type {ProjectsService} from "nbook/shared/projects";
 
@@ -695,6 +696,9 @@ export class WritingPipelineCore implements WritingPipelineService {
     #registerFlows(): void {
         const prepareStep = {
             kind: "read" as const,
+            label: "备料与保密围栏",
+            stageId: "prepare",
+            redactPreview: true,
             run: async (_rawInput: JsonValue, ctx: StepContext): Promise<JsonValue> => {
                 // 由 nb-workflow 将返回值单次锁存外置到 SqliteValueStore（state_json 仅存 ~80B ValueRef），
                 // 保证暂停/限额/崩溃重启后即使作品子进程处于 stopped 无租约态，resume 重放也能精确还原同一份 invariants 与文风快照。
@@ -705,6 +709,9 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         const writeDraftStep = {
             kind: "model" as const,
+            label: "起草初稿",
+            actorTag: "写手",
+            stageId: "draft",
             run: async (_rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
                 const prepared = await this.#ensurePreparedInStep(ctx);
                 const writerRole = ctx.resolveRole(["main"]);
@@ -770,6 +777,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                     contentHash,
                     gatePassed: gate.hardPassed,
                     status: gate.hardPassed ? "ready" : "rolled_back",
+                    artifactKind: "chapter_draft",
                     metadata: {snapshot: {...snapshot, text: ""}, verdict: null} as unknown as JsonValue,
                 });
 
@@ -796,6 +804,9 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         const plotRulerStep = {
             kind: "model" as const,
+            label: "剧情承重墙尺",
+            actorTag: "剧情尺",
+            stageId: "dual-rulers",
             run: async (rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
                 const {snapshotId} = rawInput as {readonly snapshotId: string};
                 const [prepared, snapshot] = await Promise.all([
@@ -839,6 +850,9 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         const styleRulerStep = {
             kind: "model" as const,
+            label: "文风去 AI 味尺",
+            actorTag: "文风尺",
+            stageId: "dual-rulers",
             run: async (rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
                 const {snapshotId} = rawInput as {readonly snapshotId: string};
                 const [prepared, snapshot] = await Promise.all([
@@ -878,6 +892,9 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         const tuneAndPatchStep = {
             kind: "model" as const,
+            label: "局部修补",
+            actorTag: "局部修补",
+            stageId: "patch",
             run: async (rawInput: JsonValue, ctx: ModelStepContext): Promise<JsonValue> => {
                 const {baseSnapshotId, round} = rawInput as {
                     readonly baseSnapshotId: string;
@@ -981,6 +998,8 @@ export class WritingPipelineCore implements WritingPipelineService {
 
         const commitRoundSnapshotStep = {
             kind: "read" as const,
+            label: "轮次快照定格",
+            stageId: "settle",
             run: async (rawInput: JsonValue, ctx: StepContext): Promise<JsonValue> => {
                 const {snapshotId, regressed, finalNeedsReview} = rawInput as {
                     readonly snapshotId: string;
@@ -1003,6 +1022,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                     contentHash: snapshot.contentHash,
                     gatePassed: snapshot.gate.hardPassed && !regressed,
                     status,
+                    artifactKind: "chapter_draft",
                     metadata: {snapshot: {...snapshot, text: ""}, verdict} as unknown as JsonValue,
                 });
                 this.#pendingSnapshots.delete(snapshotId);
@@ -1018,16 +1038,36 @@ export class WritingPipelineCore implements WritingPipelineService {
             round: number,
             phase: "review" | "reverify",
         ): Promise<ReviewVerdict> => {
-            const [plotRes, styleRes] = await flow.all([
-                () => flow.step<{status: RulerStatus; violations: Array<Record<string, unknown>>; spanIssues: Array<Record<string, unknown>>}>(
-                    "plotRuler",
-                    {snapshotId: handle.snapshotId, round, phase},
-                ),
-                () => flow.step<{status: RulerStatus; spanIssues: Array<Record<string, unknown>>; keepSpans: Array<Record<string, unknown>>}>(
-                    "styleRuler",
-                    {snapshotId: handle.snapshotId, round, phase},
-                ),
-            ]);
+            const stageId = phase === "reverify" ? "verify" : "dual-rulers";
+            const [plotRes, styleRes] = await flow.all(
+                [
+                    () => flow.step<{status: RulerStatus; violations: Array<Record<string, unknown>>; spanIssues: Array<Record<string, unknown>>}>(
+                        "plotRuler",
+                        {snapshotId: handle.snapshotId, round, phase},
+                        {
+                            label: phase === "reverify" ? "剧情尺复核" : "剧情承重墙尺",
+                            actorTag: "剧情尺",
+                            stageId,
+                            branchKey: "plot-ruler",
+                        },
+                    ),
+                    () => flow.step<{status: RulerStatus; spanIssues: Array<Record<string, unknown>>; keepSpans: Array<Record<string, unknown>>}>(
+                        "styleRuler",
+                        {snapshotId: handle.snapshotId, round, phase},
+                        {
+                            label: phase === "reverify" ? "文风尺复核" : "文风去 AI 味尺",
+                            actorTag: "文风尺",
+                            stageId,
+                            branchKey: "style-ruler",
+                        },
+                    ),
+                ],
+                {
+                    label: phase === "reverify" ? "双尺增量复核" : "双尺并行审校",
+                    stageId,
+                    branchLabels: ["plot-ruler", "style-ruler"],
+                },
+            );
 
             const snapshot = await this.#loadSnapshotForStep(handle.projectId, handle.runId, handle.snapshotId);
 
@@ -1098,11 +1138,16 @@ export class WritingPipelineCore implements WritingPipelineService {
             let cachedVerdict: ReviewVerdict | null = null;
 
             try {
-                const loopResult = await runBoundedLoop<SnapshotHandle, ReviewVerdict>({
-                    initialSnapshot: initialHandle,
-                    maxRounds,
-                    hardCap: WRITING_REVIEW_HARD_CAP,
-                    executeRound: async ({round, currentSnapshot}) => {
+                const loopResult = await flow.loop<SnapshotHandle, ReviewVerdict>(
+                    {
+                        id: "review-loop",
+                        label: "双尺审修循环",
+                        maxRounds,
+                        hardCap: WRITING_REVIEW_HARD_CAP,
+                        loopKind: "reflect",
+                        initialSnapshot: initialHandle,
+                    },
+                    async ({round, currentSnapshot}) => {
                         flow.phase("review");
                         const verdict =
                             cachedVerdict !== null && cachedVerdict.round === round
@@ -1127,10 +1172,14 @@ export class WritingPipelineCore implements WritingPipelineService {
                             readonly patched: boolean;
                             readonly manualConflicts: readonly string[];
                             readonly candidate: DraftSnapshot | null;
-                        }>("tuneAndPatch", {
-                            baseSnapshotId: currentSnapshot.snapshotId,
-                            round,
-                        });
+                        }>(
+                            "tuneAndPatch",
+                            {
+                                baseSnapshotId: currentSnapshot.snapshotId,
+                                round,
+                            },
+                            {label: "局部修补", actorTag: "局部修补", stageId: "patch"},
+                        );
                         this.#stagedRoundVerdicts.delete(`${currentSnapshot.runId}:r${String(round)}`);
 
                         if (!tuned.patched || tuned.candidate === null) {
@@ -1198,9 +1247,12 @@ export class WritingPipelineCore implements WritingPipelineService {
                             snapshot: candidateHandle,
                             report: postVerdict,
                             converged,
+                            ...(!converged && round < maxRounds
+                                ? {loopBackLabel: `回修第 ${String(round)}/${String(maxRounds)} 轮 · 剩 ${String(postVerdict.blockerCount)} 处硬伤`}
+                                : {}),
                         };
                     },
-                });
+                );
 
                 return {
                     activeSnapshotId: loopResult.activeSnapshot.snapshotId,
@@ -1211,12 +1263,143 @@ export class WritingPipelineCore implements WritingPipelineService {
             }
         };
 
+        const reviewLoopStage: WorkflowStageUnit = {
+            type: "bounded_loop",
+            id: "review-loop",
+            label: "双尺审修循环",
+            maxRounds: WRITING_REVIEW_HARD_CAP,
+            loopKind: "reflect",
+            body: [
+                {
+                    type: "parallel",
+                    id: "dual-rulers",
+                    label: "双尺并行审校",
+                    branches: [
+                        {type: "action", id: "plotRuler", label: "剧情承重墙尺", kind: "model", actorTag: "剧情尺"},
+                        {type: "action", id: "styleRuler", label: "文风去 AI 味尺", kind: "model", actorTag: "文风尺"},
+                    ],
+                },
+                {type: "action", id: "patch", label: "局部修补", kind: "model", actorTag: "局部修补"},
+                {
+                    type: "parallel",
+                    id: "verify",
+                    label: "增量复核与硬门",
+                    branches: [
+                        {type: "action", id: "plotRulerVerify", label: "剧情尺复核", kind: "model", actorTag: "剧情尺"},
+                        {type: "action", id: "styleRulerVerify", label: "文风尺复核", kind: "model", actorTag: "文风尺"},
+                    ],
+                },
+            ],
+        };
+
+        const writingStartInputSchema: Readonly<Record<string, unknown>> = {
+            type: "object",
+            properties: {
+                chapterId: {type: "string", minLength: 1, description: "目标章节稳定 ID"},
+                chapterPath: {type: "string", minLength: 1, description: "章节相对路径（如 chapters/ch01.md）"},
+                outline: {type: "string", description: "本章细纲与节拍要点"},
+                targetWords: {type: "integer", minimum: 100, maximum: 50_000, description: "目标字数（默认 3000）"},
+                maxRounds: {type: "integer", minimum: 1, maximum: WRITING_REVIEW_HARD_CAP, description: "精修循环最大轮数（1..2）"},
+            },
+            required: ["chapterId", "chapterPath", "outline"],
+            additionalProperties: true,
+        };
+
+        const prepareCatalogWritingStart = (
+            preset: WritingPresetId,
+        ): NonNullable<FlowCatalogMetadata["prepareStart"]> => async ({input}) => {
+            if (input === null || typeof input !== "object" || Array.isArray(input)) {
+                return {ok: false, code: "invalid-input", detail: "writing workflow input must be a JSON object"};
+            }
+            const raw = input as Record<string, unknown>;
+            const chapterId = typeof raw.chapterId === "string" ? raw.chapterId.trim() : "";
+            const chapterPathRaw = typeof raw.chapterPath === "string" ? raw.chapterPath : "";
+            const outline = typeof raw.outline === "string" ? raw.outline : "";
+            if (chapterId === "" || chapterPathRaw.trim() === "") {
+                return {ok: false, code: "invalid-input", detail: "chapterId and chapterPath are required"};
+            }
+            const normalizedPath = normalizeChapterRelativePath(chapterPathRaw);
+            if (normalizedPath === null) {
+                return {ok: false, code: "invalid-input", detail: `invalid chapterPath: ${chapterPathRaw}`};
+            }
+            const targetWords =
+                typeof raw.targetWords === "number" && Number.isSafeInteger(raw.targetWords)
+                    ? raw.targetWords
+                    : 3000;
+            const rawMaxRounds =
+                typeof raw.maxRounds === "number" && Number.isSafeInteger(raw.maxRounds)
+                    ? raw.maxRounds
+                    : WRITING_REVIEW_DEFAULT_ROUNDS;
+            const maxRounds =
+                preset === "fast_single"
+                    ? 0
+                    : Math.min(WRITING_REVIEW_HARD_CAP, Math.max(1, rawMaxRounds));
+            const contractOverrides =
+                raw.contractOverrides !== undefined && raw.contractOverrides !== null && typeof raw.contractOverrides === "object"
+                    ? (raw.contractOverrides as ContractOverrides)
+                    : undefined;
+            const explicitReviewerRole =
+                typeof raw.explicitReviewerRole === "string" && raw.explicitReviewerRole.trim() !== ""
+                    ? raw.explicitReviewerRole.trim()
+                    : undefined;
+            const lockedParagraphTexts = Array.isArray(raw.lockedParagraphTexts)
+                ? raw.lockedParagraphTexts.filter((item): item is string => typeof item === "string")
+                : [];
+
+            const precheck = this.#precheckModelsAndSlots(
+                contractOverrides,
+                preset,
+                maxRounds,
+                explicitReviewerRole,
+                outline.length,
+            );
+            if (!precheck.ok) {
+                return {ok: false, code: "invalid-input", detail: `${precheck.code}: ${precheck.detail}`};
+            }
+
+            const durability = preset === "fast_single" ? "ephemeral-stream" : "durable";
+            const maxCalls = preset === "fast_single" ? 2 : 1 + maxRounds * 8;
+            return {
+                ok: true,
+                value: {
+                    concurrencyKey: `writing:chapter:${chapterId}`,
+                    durability,
+                    limits: {calls: maxCalls, cost: null},
+                    input: {
+                        chapterId,
+                        chapterPath: normalizedPath,
+                        outline,
+                        targetWords,
+                        maxRounds,
+                        contractOverrides: (contractOverrides ?? {}) as unknown as JsonValue,
+                        explicitReviewerRole: explicitReviewerRole ?? null,
+                        lockedParagraphTexts,
+                    },
+                },
+            };
+        };
+
         const fastFlow: FlowDefinition = {
             id: FAST_WRITING_FLOW_ID,
             version: FLOW_VERSION,
             title: {"zh-CN": "章节极速起草", "en-US": "Fast Chapter Draft"},
             defaultDurability: "ephemeral-stream",
             defaultMaxCalls: 2,
+            capabilities: {subagent: false, tool: false},
+            catalog: {
+                title: {"zh-CN": "章节极速起草（Level 0）", "en-US": "Fast Chapter Draft (Level 0)"},
+                summary: "单次无会话模型流式直出整章初稿并过确定性硬门，产出未落盘候选快照 v0 供作者审阅采纳。",
+                whenToUse: "需要快速起草一章完整正文初稿、不开启多轮审修时使用。",
+                inputSchema: writingStartInputSchema,
+                agentAccess: "approval",
+                prepareStart: prepareCatalogWritingStart("fast_single"),
+            },
+            stages: [
+                {type: "action", id: "prepare", label: "备料与保密围栏", kind: "deterministic"},
+                {type: "action", id: "draft", label: "起草初稿", kind: "model", actorTag: "写手"},
+                {type: "action", id: "hard_gate", label: "0-Token 硬门校验", kind: "deterministic"},
+                {type: "action", id: "settle", label: "候选快照定格", kind: "deterministic"},
+            ],
             phases: {
                 prepare: {"zh-CN": "备料", "en-US": "Preparing"},
                 write: {"zh-CN": "起草初稿", "en-US": "Drafting"},
@@ -1244,6 +1427,22 @@ export class WritingPipelineCore implements WritingPipelineService {
             title: {"zh-CN": "章节精修起草", "en-US": "Quality Reviewed Chapter Draft"},
             defaultDurability: "durable",
             defaultMaxCalls: 17,
+            capabilities: {subagent: false, tool: false},
+            catalog: {
+                title: {"zh-CN": "章节精修起草（Level 1）", "en-US": "Quality Reviewed Chapter Draft (Level 1)"},
+                summary: "流式起草初稿并通过确定性硬门后，进入 1–2 轮剧情尺/文风尺并行审校、局部修补与增量复核回滚闭环，产出候选快照等待作者采纳。",
+                whenToUse: "需要高质量成章并进行剧情承重墙与去 AI 味双尺审修时使用。",
+                inputSchema: writingStartInputSchema,
+                agentAccess: "approval",
+                prepareStart: prepareCatalogWritingStart("quality_review"),
+            },
+            stages: [
+                {type: "action", id: "prepare", label: "备料与保密围栏", kind: "deterministic"},
+                {type: "action", id: "draft", label: "起草初稿", kind: "model", actorTag: "写手"},
+                {type: "action", id: "hard_gate", label: "0-Token 硬门校验", kind: "deterministic"},
+                reviewLoopStage,
+                {type: "action", id: "settle", label: "候选快照定格", kind: "deterministic"},
+            ],
             phases: {
                 prepare: {"zh-CN": "备料", "en-US": "Preparing"},
                 write: {"zh-CN": "起草初稿", "en-US": "Drafting"},
@@ -1281,6 +1480,72 @@ export class WritingPipelineCore implements WritingPipelineService {
             title: {"zh-CN": "既有初稿精修", "en-US": "Refine Existing Snapshot"},
             defaultDurability: "durable",
             defaultMaxCalls: 16,
+            capabilities: {subagent: false, tool: false},
+            catalog: {
+                title: {"zh-CN": "既有初稿前向精修", "en-US": "Refine Existing Draft Snapshot"},
+                summary: "基于既有合格候选快照直接进入 1–2 轮双尺并行审校与邻段聚类局部修补，不重跑写手初稿。",
+                whenToUse: "已有合格初稿快照（如 Level 0 v0）需要进一步双尺精修时使用。",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        sourceRunId: {type: "string", minLength: 1},
+                        sourceSnapshotId: {type: "string", minLength: 1},
+                        chapterId: {type: "string", minLength: 1},
+                        chapterPath: {type: "string", minLength: 1},
+                        outline: {type: "string"},
+                        targetWords: {type: "integer", minimum: 100, maximum: 50_000},
+                        maxRounds: {type: "integer", minimum: 1, maximum: WRITING_REVIEW_HARD_CAP},
+                    },
+                    required: ["sourceRunId", "sourceSnapshotId", "chapterId", "chapterPath", "outline"],
+                    additionalProperties: true,
+                },
+                agentAccess: "approval",
+                prepareStart: async ({project, input}) => {
+                    if (input === null || typeof input !== "object" || Array.isArray(input)) {
+                        return {ok: false, code: "invalid-input", detail: "refine input must be a JSON object"};
+                    }
+                    const raw = input as Record<string, unknown>;
+                    const sourceRunId = typeof raw.sourceRunId === "string" ? raw.sourceRunId.trim() : "";
+                    const sourceSnapshotId = typeof raw.sourceSnapshotId === "string" ? raw.sourceSnapshotId.trim() : "";
+                    if (sourceRunId === "" || sourceSnapshotId === "") {
+                        return {ok: false, code: "invalid-input", detail: "sourceRunId and sourceSnapshotId are required"};
+                    }
+                    const base = await prepareCatalogWritingStart("quality_review")({
+                        project,
+                        requestId: "catalog-refine",
+                        input,
+                    });
+                    if (!base.ok) return base;
+                    const loaded = await this.inspectSnapshot(project, sourceRunId, sourceSnapshotId);
+                    if (!loaded.ok) {
+                        return {ok: false, code: "unknown-snapshot", detail: loaded.detail};
+                    }
+                    if (!loaded.value.ref.gatePassed || loaded.value.ref.status === "rolled_back" || !loaded.value.snapshot.gate.hardPassed) {
+                        return {ok: false, code: "invalid-input", detail: `source snapshot "${sourceSnapshotId}" did not pass hard gate`};
+                    }
+                    const baseObj = base.value.input as Record<string, JsonValue>;
+                    const maxRounds = Number(baseObj.maxRounds ?? WRITING_REVIEW_DEFAULT_ROUNDS);
+                    return {
+                        ok: true,
+                        value: {
+                            concurrencyKey: base.value.concurrencyKey,
+                            durability: "durable",
+                            limits: {calls: maxRounds * 8, cost: null},
+                            input: {
+                                ...baseObj,
+                                sourceRunId,
+                                sourceSnapshotId: loaded.value.snapshot.snapshotId,
+                            },
+                        },
+                    };
+                },
+            },
+            stages: [
+                {type: "action", id: "prepare", label: "备料与保密围栏", kind: "deterministic"},
+                {type: "action", id: "seed", label: "加载既有基稿", kind: "deterministic"},
+                reviewLoopStage,
+                {type: "action", id: "settle", label: "候选快照定格", kind: "deterministic"},
+            ],
             phases: {
                 prepare: {"zh-CN": "备料", "en-US": "Preparing"},
                 review: {"zh-CN": "双尺审校", "en-US": "Dual-ruler review"},
@@ -1292,6 +1557,8 @@ export class WritingPipelineCore implements WritingPipelineService {
                 prepare: prepareStep,
                 seedInitialSnapshot: {
                     kind: "read",
+                    label: "加载既有基稿",
+                    stageId: "seed",
                     run: async (rawInput, ctx) => {
                         const {sourceRunId, sourceSnapshotId} = rawInput as {
                             readonly sourceRunId: string;
@@ -1337,6 +1604,7 @@ export class WritingPipelineCore implements WritingPipelineService {
                             contentHash,
                             gatePassed: gate.hardPassed,
                             status: gate.hardPassed ? "ready" : "rolled_back",
+                            artifactKind: "chapter_draft",
                             metadata: {snapshot: {...snapshot, text: ""}, verdict: null} as unknown as JsonValue,
                         });
                         if (!gate.hardPassed) {
