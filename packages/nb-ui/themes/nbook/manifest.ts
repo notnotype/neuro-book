@@ -228,7 +228,7 @@ export const manifest: NbThemeManifest = {
         {
             name: "--editor-tab-sheet",
             fallback: "var(--bg-subtle)",
-            description: "没选中的标签的底色，比标签栏深一点。",
+            description: "没选中的标签悬停与按下底色的调色基准，两态由它混出；静止的标签不铺底色。",
         },
         {
             name: "--editor-tab-sheet-hover",
