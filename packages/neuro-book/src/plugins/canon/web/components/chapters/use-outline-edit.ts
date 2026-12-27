@@ -54,8 +54,8 @@ const WRAPPING_VOLUME = "正文";
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
 type Landing =
-    | {readonly chapters: readonly string[]; readonly reveal: boolean; readonly restoreSelection?: boolean}
-    | {readonly volume: number; readonly title: string; readonly from: string | null};
+    | {readonly chapters: readonly string[]; readonly reveal: boolean; readonly restoreSelection?: boolean; readonly beforeOutline?: readonly OutlineNode[]}
+    | {readonly volume: number; readonly title: string; readonly from: string | null; readonly beforeOutline?: readonly OutlineNode[]};
 
 type DeletingTarget =
     | {readonly kind: "single"; readonly node: OutlineNode}
@@ -119,20 +119,27 @@ export function useOutlineEdit(options: OutlineEditOptions) {
     function settle(): void {
         const target = landing;
         if (target === null) return;
+        // 移动与撤销操作的是旧树上本就存在的节点：若 RPC 先于目录刷新返回，留在 landing 等新目录引用到达后再结算，避免在旧树上误展开或错恢复选区。
+        if (target.beforeOutline !== undefined && options.outline() === target.beforeOutline) return;
         if ("chapters" in target) {
             const rowIds = target.chapters.map(chapterRowId);
             if (rowIds.length === 0 || rowIds.some((id) => spot(id) === null)) return;
-            landing = null;
             const firstId = rowIds[0]!;
             const allAncestors = [...new Set(rowIds.flatMap((id) => ancestors(id)))];
             const closed = ancestors(firstId).find((key) => options.collapsed().includes(key));
             if (closed !== undefined && !target.reveal) {
+                landing = null;
                 show([closed]);
                 return;
             }
-            expand(allAncestors);
+            // 目标章所在卷仍收起时先发展开，待受控 collapsed 刷新、章节真正进入可见行后再恢复多选与落点。
+            if (allAncestors.some((key) => options.collapsed().includes(key))) {
+                expand(allAncestors);
+                return;
+            }
+            landing = null;
             if (target.restoreSelection === true) {
-                void nextTick(() => options.setSelectedChapters(target.chapters, target.chapters[0] ?? null));
+                options.setSelectedChapters(target.chapters, target.chapters[0] ?? null);
             }
             show(rowIds, firstId);
             return;
@@ -155,6 +162,9 @@ export function useOutlineEdit(options: OutlineEditOptions) {
         const current = edit.value;
         const anchor = current?.mode === "rename" ? current.id : current?.after ?? current?.parent ?? null;
         if (anchor !== null && !working.value && spot(anchor) === null) edit.value = null;
+    }, {flush: "post"});
+    watch(options.collapsed, () => {
+        settle();
     }, {flush: "post"});
     function land(next: Landing): void {
         landing = next;
@@ -265,12 +275,13 @@ export function useOutlineEdit(options: OutlineEditOptions) {
     async function move(next: OutlineMove, id: string, reveal: boolean): Promise<void> {
         const editor = writable();
         if (editor === null) return;
+        const beforeOutline = options.outline();
         if (next.kind === "chapters") {
             const result = await run(() => editor.moveChapters(next.chapters, next.place));
             if (!result.ok) {
                 options.refused(text("chapterOutline.moveManyFailed", {count: next.chapters.length}), result.reason);
             } else if (!result.noop) {
-                land({chapters: result.chapters ?? next.chapters, reveal, restoreSelection: next.chapters.length > 1});
+                land({chapters: result.chapters ?? next.chapters, reveal, restoreSelection: next.chapters.length > 1, beforeOutline});
             }
             return;
         }
@@ -278,8 +289,8 @@ export function useOutlineEdit(options: OutlineEditOptions) {
         if (node === undefined) return;
         const result = await run(() => (next.kind === "chapter" ? editor.moveChapter(next.chapter, next.place) : editor.moveVolume(next.volume, next.place)));
         if (!result.ok) options.refused(text("chapterOutline.moveFailed", {name: nameOf(node)}), result.reason);
-        else if (!result.noop && node.kind === "chapter") land({chapters: [node.chapter], reveal});
-        else if (!result.noop && node.kind === "group" && result.volume !== undefined) land({volume: result.volume, title: node.title, from: null});
+        else if (!result.noop && node.kind === "chapter") land({chapters: [node.chapter], reveal, beforeOutline});
+        else if (!result.noop && node.kind === "group" && result.volume !== undefined) land({volume: result.volume, title: node.title, from: null, beforeOutline});
     }
     function step(id: string, direction: -1 | 1): void {
         const batch = options.selectedChapters();
@@ -298,6 +309,7 @@ export function useOutlineEdit(options: OutlineEditOptions) {
     async function historyStep(kind: "undo" | "redo"): Promise<void> {
         const editor = writable();
         if (editor === null) return;
+        const beforeOutline = options.outline();
         const result = await run(() => (kind === "undo" ? editor.undo() : editor.redo()));
         if (!result.ok) {
             options.refused(text(kind === "undo" ? "chapterOutline.undoFailed" : "chapterOutline.redoFailed"), result.reason);
@@ -306,7 +318,7 @@ export function useOutlineEdit(options: OutlineEditOptions) {
         if (result.noop) return;
         const chapters = result.chapters ?? (result.chapter === undefined ? [] : [result.chapter]);
         if (chapters.length > 0) {
-            land({chapters, reveal: true, restoreSelection: chapters.length > 1});
+            land({chapters, reveal: true, restoreSelection: chapters.length > 1, beforeOutline});
         }
     }
     const undo = (): Promise<void> => historyStep("undo");
@@ -505,6 +517,7 @@ export function useOutlineEdit(options: OutlineEditOptions) {
         writable, rename, createChapter, createVolume, commitName, cancelName, move, step, undo, redo, remove, menuItems, nameOf,
         deleteOpen, deleteDialog, confirmDelete,
         dispose: () => {
+            landing = null;
             if (landedTimer !== null) clearTimeout(landedTimer);
         },
     };

@@ -23,7 +23,15 @@ function outcomeOf(result: BinderWriteOutcome): ChapterEditOutcome {
     };
 }
 
-function placeInput(place: ChapterPlace): {beforeChapterId: string} | {afterChapterId: string} | {volumeIndex: number} | {appendRoot: true} {
+/** `createChapter` 与 `moveChapter` 的远程 schema 声明了 `additionalProperties: false` 且不含 `appendRoot`（无位置字段时单章挪动即追加到根末）。 */
+function singlePlaceInput(place: ChapterPlace): {beforeChapterId: string} | {afterChapterId: string} | {volumeIndex: number} | Record<string, never> {
+    if ("before" in place) return {beforeChapterId: place.before};
+    if ("after" in place) return {afterChapterId: place.after};
+    if ("volume" in place) return {volumeIndex: place.volume};
+    return {};
+}
+
+function batchPlaceInput(place: ChapterPlace): {beforeChapterId: string} | {afterChapterId: string} | {volumeIndex: number} | {appendRoot: true} {
     if ("before" in place) return {beforeChapterId: place.before};
     if ("after" in place) return {afterChapterId: place.after};
     if ("volume" in place) return {volumeIndex: place.volume};
@@ -86,10 +94,10 @@ export function chapterEditSource(store: ChapterEditStorePort): ChapterEditSourc
     const titled = (title: string): {title?: string} => (title.trim() === "" ? {} : {title: title.trim()});
     return {
         want: () => undefined,
-        createChapter: (title, place) => write(bt("newChapter"), (client) => client.beats("createChapter", {...titled(title), ...(place === null ? {} : placeInput(place))})),
+        createChapter: (title, place) => write(bt("newChapter"), (client) => client.beats("createChapter", {...titled(title), ...(place === null ? {} : singlePlaceInput(place))})),
         renameChapter: (chapterId, title) => write(bt("renameChapter"), (client) => client.beats("renameChapter", {chapterId, title}), chapterId),
-        moveChapter: (chapterId, place) => write(bt("reorderChapters"), (client) => client.beats("moveChapter", {chapterId, ...placeInput(place)}), chapterId),
-        moveChapters: (chapterIds, place) => write(bt("reorderChapters"), (client) => client.beats("moveChapters", {chapterIds: [...chapterIds], ...placeInput(place)}), undefined, chapterIds),
+        moveChapter: (chapterId, place) => write(bt("reorderChapters"), (client) => client.beats("moveChapter", {chapterId, ...singlePlaceInput(place)}), chapterId),
+        moveChapters: (chapterIds, place) => write(bt("reorderChapters"), (client) => client.beats("moveChapters", {chapterIds: [...chapterIds], ...batchPlaceInput(place)}), undefined, chapterIds),
         deleteChapter: async (chapterId) => outcomeOf(await store.deleteChapterPaired(chapterId, ORIGIN, {chapter: chapterId})),
         createVolume: (title, place) => write(bt("newVolume"), (client) => client.beats("createVolume", {...titled(title), ...volumeInput(place)})),
         renameVolume: (volumeIndex, title) => write(bt("renameVolume"), (client) => client.beats("renameVolume", {volumeIndex, title})),

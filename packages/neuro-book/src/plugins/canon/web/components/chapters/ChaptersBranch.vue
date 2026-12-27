@@ -201,7 +201,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
     color: var(--text-secondary);
     cursor: default;
     user-select: none;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 /* 悬停比右键菜单开着的那一行浅一档，都是中性色；选中的带主题色，三者挨着也分得开。 */
@@ -284,7 +284,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
     user-select: none;
     content-visibility: auto;
     contain-intrinsic-height: auto 32px;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .chapters-row:hover {
@@ -327,6 +327,19 @@ const memoOf = (node: Item, at: number): unknown[] => {
 .chapters-row[aria-current="true"]:hover {
     background-color: var(--accent-bg);
     color: var(--accent-text);
+}
+
+/* 当前编辑章同时被选入多选集：保留实强调底与粗字重，叠加一圈 1px 强调色内描边（无左边框色条）区分“已入批”；失焦时同步淡化，键盘焦点环由末尾规则覆盖。 */
+.chapters-row[aria-current="true"][aria-selected="true"] {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 50%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .chapters-row[aria-current="true"][aria-selected="true"] {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 58%, transparent);
+}
+
+[role="tree"]:not(:focus-within):not([data-menu-active]) .chapters-row[aria-current="true"][aria-selected="true"] {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 32%, transparent);
 }
 
 /* 进度微标：实心小点是写了，半满是还有拍没写进正文，虚线圈是没有正文；形状不同，不靠颜色分。 */
