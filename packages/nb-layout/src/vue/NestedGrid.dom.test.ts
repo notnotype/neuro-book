@@ -1602,6 +1602,8 @@ describe("NestedGrid 内容层", () => {
         for (const key of ["x", "y"]) {
             const element = wrapper.get(`[data-content='${key}']`).element as HTMLElement;
             expect(element.style.visibility).toBe("hidden");
+            // 后代自己写 visibility: visible 能盖过继承来的 hidden，透明度盖不过。
+            expect(element.style.opacity).toBe("0");
             expect(element.hasAttribute("inert")).toBe(true);
             expect(wrapper.find(`[data-inside='${key}']`).exists()).toBe(true);
         }

@@ -25,6 +25,12 @@ export function liftedRectStyle(rect: GridRect): Record<string, string> {
 }
 
 /**
+ * 停放内容的样式。只写 `visibility: hidden` 不够：它会被后代的 `visibility: visible` 盖掉（按分页显隐的页面常这么写），画布与工具栏就透到盖在上面的
+ * 内容后面。`opacity: 0` 对整棵子树生效，后代盖不掉；命中另由 `inert` 挡。两样都不动尺寸，停放的内容照旧保持布局与滚动位置。
+ */
+export const PARKED_STYLE: Readonly<Record<string, string>> = {visibility: "hidden", opacity: "0"};
+
+/**
  * 过渡中外框露出、盖住保持尺寸的内层时（`keptSizeStarts` 的叶），外框按宿主画的卡片裁：露出来的一截始终是一张完整的卡片，不动的那边也留着缝、
  * 角也是圆的。按外框自己的直角矩形裁时，卡片在那边被直着切掉，缝没了、角是尖的。裁切是外框自身的，每一帧按外框此刻的盒算，不另带过渡。
  */
@@ -153,7 +159,7 @@ export function useContentLayer(options: {
         // 被盖住的内容马上不可交互，但过渡结束才隐藏：最大化的面板还没长过来时它们要还在。缩回去的叶（离开的、降到零的）里的内容同样，外框裁着它缩到零。
         // 落地的卡片下面原来显示着的内容也一样，卡片长满它的叶之前还在。
         const showing = options.moving() && ((item.active && (options.obscuredLeaves().has(item.leaf) || options.outgoingLeaves().has(item.leaf))) || options.held().has(item.key));
-        const hidden: Record<string, string> = isParked(item) && !showing ? {visibility: "hidden"} : {};
+        const hidden: Record<string, string> = isParked(item) && !showing ? {...PARKED_STYLE} : {};
         if (byLeafRect(item)) {
             const rect = options.growing.value.get(startKey(item)) ?? (item.leafRect as GridRect);
             return {...gridRectStyle(rect), "--nb-layout-grid-inset": `${item.insetTop}px`, clipPath: byLeafClip(item), ...hidden};

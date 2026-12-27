@@ -348,3 +348,35 @@ test("因果景：没有左栏，五个页签来回切不丢选中；选中一�
     await expect.poll(async () => Math.round((await tlSide.boundingBox())?.width ?? 0)).toBeCloseTo(Math.round(sideWidthDragged), 0);
     await expect(forkInput).toHaveValue("试探支线");
 });
+
+test("场景与模式来回切：Agent 景里看不见因果网的工具条与拍卡（停放的内容里后代自己写 visible 也不显示）", async ({page}) => {
+    const shell = page.locator("[data-workbench-shell]");
+    await page.goto(new URL("/?project=book", server.url).href);
+    await expect(shell).toHaveAttribute("data-workbench-mode-ready", "true");
+    const scene = async (name: string): Promise<void> => {
+        await page.locator(`[data-titlebar-scene-switch] [data-value="nbook.scene.${name}"]`).click();
+        await expect(shell).toHaveAttribute("data-workbench-scene", `nbook.scene.${name}`);
+    };
+    /** 因果网里此刻画得出来的元素个数：透明或 `visibility: hidden` 的不算。 */
+    const drawn = () => page.locator("[data-beat-net], [data-beat-net] :is(button, [data-node-id], [data-scene-row])").evaluateAll(
+        (elements) => elements.filter((element) => element.checkVisibility({opacityProperty: true, visibilityProperty: true})).length,
+    );
+
+    await scene("writing");
+    await scene("causal");
+    await expect(beatNet(page)).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
+    expect(await drawn()).toBeGreaterThan(0);
+    await scene("arrange");
+    await scene("agent");
+    await expect.poll(drawn).toBe(0);
+
+    // IDE 里把因果网开成当前标签，再回 Agent 景。
+    await enterIdeMode(page);
+    if (!(await sidebarNav(page).isVisible())) await storyEntry(page).click();
+    await sidebarNav(page).getByRole("button", {name: "因果网", exact: true}).click();
+    await expect.poll(drawn).toBeGreaterThan(0);
+    await page.locator('[data-titlebar-mode-switch] [data-value="scene"], button[data-titlebar-mode-switch]').first().click();
+    await expect(shell).toHaveAttribute("data-workbench-mode", "scene");
+    await scene("agent");
+    await expect.poll(drawn).toBe(0);
+});
