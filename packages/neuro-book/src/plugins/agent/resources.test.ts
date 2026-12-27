@@ -357,9 +357,18 @@ describe("各方案对 Agent 的权限", () => {
         const listed = await waitUntil("Skill 出现在根里", async () => {
             w.settings.clock.advance(1_000);
             const result = await resources.list("skills://");
-            return result.ok && "kind" in result.value && result.value.entries.length > 0 ? result.value : undefined;
+            // 内置 Skill 一开始就在根里，要等到用户这一个出现。
+            return result.ok && "kind" in result.value && result.value.entries.some((entry) => entry.address === address) ? result.value : undefined;
         }, {timeoutMs: 10_000});
-        expect(listed.entries).toEqual([{name: `user.${name}`, title: name, origin: "user", address, meta: {status: "可用", description: "按本书的文风改写", invoke: "不在白名单"}}]);
+        expect(listed.entries).toContainEqual({name: `user.${name}`, title: name, origin: "user", address, meta: {status: "可用", description: "按本书的文风改写", invoke: "不在白名单"}});
+        // 内置 Skill 与用户的并列列出、同样标出能不能 $；清单随版本增减，这里只认形状。
+        const others = listed.entries.filter((entry) => entry.address !== address);
+        expect(others.length).toBeGreaterThan(0);
+        for (const entry of others) {
+            // 地址先断言：Bun 的 toMatchObject 会把匹配器写回被比较的对象。
+            expect(entry.address).toBe(`skills://${entry.name}`);
+            expect(entry).toMatchObject({name: expect.stringMatching(/^builtin\./u), origin: "builtin", meta: {status: "可用", invoke: "不在白名单"}});
+        }
         // 来源只给界面分列用，读根得到的文字里没有。
         const rendered = await textOf(resources.read("skills://"));
         expect(rendered).toContain(address);
