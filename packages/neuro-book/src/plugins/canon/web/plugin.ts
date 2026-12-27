@@ -425,7 +425,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             const holdTyping = (): EditorTypingHold => (typing.status === "resolved" ? typing.instance.hold() : {expect: () => undefined, release: () => undefined});
             /** 上一次要焦点的打开。连着点两章时按点的先后打开：地址谁先查到不一定，最后停在后点的那一章。 */
             let opening: Promise<unknown> = Promise.resolve();
-            const openChapter = async (chapter: string, aside = false, focus = true, held: EditorTypingHold | null = null): Promise<boolean> => {
+            const openChapter = async (chapter: string, aside = false, focus = true, held: EditorTypingHold | null = null, mode: "preview" | "permanent" = "permanent"): Promise<boolean> => {
                 const hold = held ?? (focus ? holdTyping() : null);
                 const before = opening;
                 const settled = Promise.withResolvers<null>();
@@ -435,7 +435,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     if (focus) await before;
                     if (address === null) return false;
                     hold?.expect(address);
-                    const opened = await commands?.execute(EDITOR_OPEN_COMMAND, {address, mode: "permanent", ...(focus ? {reveal: "cursor"} : {}), ...(aside ? {group: "side"} : {})});
+                    const opened = await commands?.execute(EDITOR_OPEN_COMMAND, {address, mode, ...(focus ? {reveal: "cursor"} : {}), ...(aside ? {group: "side"} : {})});
                     return opened?.ok !== false;
                 } finally {
                     hold?.release();
@@ -507,7 +507,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 load: async () => createChaptersViewHost((await import("./components/chapters/ChaptersView.vue")).default, {
                     world: worldOf(),
                     state: chaptersState,
-                    open: openChapter,
+                    open: (chapter, aside, focus, mode) => openChapter(chapter, aside, focus, null, mode),
                     addressOf: chapterAddress,
                     versions: (address) => execute(OPEN_VERSIONS_COMMAND, {address}),
                     edits: chapterEdits,

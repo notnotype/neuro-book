@@ -44,6 +44,7 @@ export interface ChaptersTree {
     expanded(key: string): boolean;
     domId(row: string): string;
     press(row: string, event: MouseEvent): void;
+    keep(row: string, event: MouseEvent): void;
 }
 
 /** 卷头与底栏的合计：一万起按语言的大单位写（11.4万字、114k words），以下写完整的数。 */

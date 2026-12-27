@@ -168,6 +168,16 @@ describe("ChaptersView", () => {
         expect(wrapper.emitted("open")).toEqual([["2"]]);
     });
 
+    it("双击章行发 keep；带修饰键的双击是在改选择，不发", async () => {
+        const {wrapper, row} = view();
+        await row("chapter:2").trigger("click");
+        await row("chapter:2").trigger("click");
+        await row("chapter:2").trigger("dblclick");
+        expect(wrapper.emitted("keep")).toEqual([["2"]]);
+        await row("chapter:1").trigger("dblclick", {ctrlKey: true});
+        expect(wrapper.emitted("keep")).toEqual([["2"]]);
+    });
+
     it("折叠的卷只剩一行，下面的章不画；展开又回来", async () => {
         const {wrapper, rows, row} = view({collapsed: ["group:/卷一"]});
         expect(rows().map((item) => item.attributes("data-tree-id"))).toEqual(["group:/卷一", "chapter:3"]);
@@ -233,7 +243,7 @@ describe("ChaptersView", () => {
         expect(wrapper.emitted("open")).toBeUndefined();
         expect(tree.attributes("aria-activedescendant")).toBe(row("chapter:2").attributes("id"));
         await tree.trigger("keydown", {key: "Enter"});
-        expect(wrapper.emitted("open")).toEqual([["2"]]);
+        expect(wrapper.emitted("keep")).toEqual([["2"]]);
         await tree.trigger("keydown", {key: "ArrowUp"});
         await tree.trigger("keydown", {key: "ArrowUp"});
         await tree.trigger("keydown", {key: "Enter"});
@@ -308,7 +318,7 @@ describe("ChaptersView", () => {
         await input.setValue("卷一");
         expect(ids()).toEqual(["group:/卷一", "chapter:1", "chapter:2"]);
         await input.trigger("keydown", {key: "Enter"});
-        expect(wrapper.emitted("open")).toEqual([["1"]]);
+        expect(wrapper.emitted("keep")).toEqual([["1"]]);
         await input.setValue("没有的");
         expect(wrapper.get("[data-chapters-none]").text()).toBe("没有名字里带“没有的”的章");
         await input.trigger("keydown", {key: "Escape"});
@@ -409,7 +419,7 @@ describe("ChaptersView 的改动", () => {
         expect(row("chapter:1").attributes("data-menu-open")).toBe("");
         await pick("打开");
         expect(wrapper.find("[data-menu-open]").exists()).toBe(false);
-        expect(wrapper.emitted("open")).toEqual([["1"]]);
+        expect(wrapper.emitted("keep")).toEqual([["1"]]);
         await wrapper.get("[role='tree']").trigger("keydown", {key: "F2"});
         expect(wrapper.find("[data-outline-name]").exists()).toBe(false);
     });

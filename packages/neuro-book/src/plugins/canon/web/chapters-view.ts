@@ -47,7 +47,7 @@ export interface ChaptersViewHostOptions {
     readonly world: CanonWorld | null;
     readonly state: ChaptersViewState;
     /** 打开这一章的正文（`web/plugin.ts` 的 `openChapter`）；`focus` 缺省为真，正文读出来后焦点交过去。找不到正文文件时为 false。 */
-    readonly open: (chapter: string, aside?: boolean, focus?: boolean) => Promise<boolean>;
+    readonly open: (chapter: string, aside?: boolean, focus?: boolean, mode?: "preview" | "permanent") => Promise<boolean>;
     /** 这一章的正文文件的地址；没有文件时为 null。 */
     readonly addressOf?: (chapter: string) => Promise<string | null>;
     /** 打开这份正文的版本历史；不给时章的菜单里没有这一项。 */
@@ -114,8 +114,8 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
             const head = props.context === undefined ? null : viewHeadOf(props.context);
 
             // 点一章就是要写它，焦点去正文；点的已经是当前章时没有东西要打开，焦点留在目录（接着按 F2 改名、Delete 删除）。
-            const open = async (chapter: string, aside = false, focus = aside || chapter !== active.value): Promise<void> => {
-                if (await options.open(chapter, aside, focus)) return;
+            const open = async (chapter: string, aside = false, focus = aside || chapter !== active.value, mode: "preview" | "permanent" = "permanent"): Promise<void> => {
+                if (await options.open(chapter, aside, focus, mode)) return;
                 options.failed?.(text("chapterOutline.openFailed"), text("chapterOutline.openFailedHint"));
             };
 
@@ -157,7 +157,7 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                 if (!result.ok) return result;
                 if (from !== null) options.documents?.close([from]);
                 // 焦点留在目录：连着按 Delete 时不能落进换上来的那一章的正文里。
-                if (wasActive && neighbour !== undefined) void open(neighbour, false, false);
+                if (wasActive && neighbour !== undefined) void open(neighbour, false, false, "preview");
                 return result;
             };
             const editor = computed<ChaptersEditor | null>(() => {
@@ -197,7 +197,9 @@ export function createChaptersViewHost(view: Component, options: ChaptersViewHos
                     state.collapsed.value = value;
                 },
                 editor: editor.value,
-                onOpen: (chapter: string) => void open(chapter),
+                onOpen: (chapter: string) => void open(chapter, false, chapter !== active.value, "preview"),
+                // 留下一章就是要接着写它：点的已经是当前章（双击的第二下）也把焦点交给正文。
+                onKeep: (chapter: string) => void open(chapter, false, true),
                 onOpenAside: (chapter: string) => void open(chapter, true),
                 versions: options.versions !== undefined,
                 onVersions: (chapter: string) => void versions(chapter),

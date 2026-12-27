@@ -153,6 +153,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
                 :data-landed="tree.landedSet.value.has(chapterRowId(node.chapter)) ? '' : undefined"
                 :data-menu-open="tree.menuFor.value === chapterRowId(node.chapter) ? '' : undefined"
                 @click="tree.press(chapterRowId(node.chapter), $event)"
+                @dblclick="tree.keep(chapterRowId(node.chapter), $event)"
             >
                 <span class="chapters-row__glyph" :role="progressText(progressOf(node)) === undefined ? undefined : 'img'" :aria-label="progressText(progressOf(node))" :title="progressText(progressOf(node))"></span>
                 <span class="chapters-row__index">{{ node.index }}</span>

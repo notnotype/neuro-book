@@ -47,7 +47,10 @@ const props = withDefaults(defineProps<{
 }>(), {digests: () => ({}), outlined: false, active: null, todayAdded: null, disconnected: false, editor: null, versions: false, headSlots: null});
 
 const emit = defineEmits<{
+    /** 单击：先看看（编辑器开 preview 标签）。 */
     (event: "open", chapter: string): void;
+    /** 双击、Enter 与菜单“打开”：开常驻标签。 */
+    (event: "keep", chapter: string): void;
     (event: "open-aside", chapter: string): void;
     (event: "versions", chapter: string): void;
     /** 改动没有做成：标题与原因，由宿主发通知。起名与删除的原因写在输入框下、确认框里，不经这里。 */
@@ -143,15 +146,21 @@ const toggle = (id: string): void => {
     if (searching.value) return;
     emit("update:collapsed", props.collapsed.includes(id) ? props.collapsed.filter((key) => key !== id) : [...props.collapsed, id]);
 };
-const activateRow = (id: string): void => {
+const activateRow = (id: string, keep = false): void => {
     const row = rowById.value.get(id);
     if (row === undefined) return;
-    if (row.kind === "chapter") emit("open", row.chapter);
-    else toggle(id);
+    if (row.kind !== "chapter") toggle(id);
+    else if (keep) emit("keep", row.chapter);
+    else emit("open", row.chapter);
 };
 const press = (id: string, event: MouseEvent): void => {
     const outcome = treeSelection.press(id, modifiersOf(event));
     if (outcome === "activate") activateRow(id);
+};
+/** 双击章行。两下单击已经各走过一次 `press`，这里只把它留下；带修饰键的双击是在改选择。 */
+const keepRow = (id: string, event: MouseEvent): void => {
+    const {toggle: toggled, range} = modifiersOf(event);
+    if (!toggled && !range) activateRow(id, true);
 };
 
 /* ---------- 改动：起名、新建、挪动、删除（use-outline-edit.ts），拖动（use-outline-drag.ts） ---------- */
@@ -178,7 +187,7 @@ const editing = useOutlineEdit({
     },
     focusTree,
     reveal: (id) => reveal(id),
-    open: (chapter, aside) => (aside ? emit("open-aside", chapter) : emit("open", chapter)),
+    open: (chapter, aside) => (aside ? emit("open-aside", chapter) : emit("keep", chapter)),
     versions: () => (props.versions ? (chapter) => emit("versions", chapter) : null),
     refused: (title, message) => emit("refused", title, message),
 });
@@ -322,7 +331,7 @@ function onKeydown(event: KeyboardEvent): void {
         if (current === null) return;
         event.preventDefault();
         treeSelection.clearSelection();
-        activateRow(current);
+        activateRow(current, true);
         return;
     }
     const page = Math.max(1, Math.floor((scroller.value?.clientHeight ?? 0) / 32) - 1);
@@ -361,7 +370,7 @@ function closeFind(): void {
 /** 查找框里回车打开第一个命中的章。 */
 function openFirst(): void {
     const first = rows.value.find((row) => row.kind === "chapter");
-    if (searching.value && first?.kind === "chapter") emit("open", first.chapter);
+    if (searching.value && first?.kind === "chapter") emit("keep", first.chapter);
 }
 
 /** 当前章所在的每一层卷；不在目录里为 null。 */
@@ -400,6 +409,7 @@ provide(chaptersTreeKey, {
     expanded: (key) => !closed.value.includes(key),
     domId,
     press,
+    keep: keepRow,
     edit,
     name: editing.name,
     nameError: editing.nameError,
