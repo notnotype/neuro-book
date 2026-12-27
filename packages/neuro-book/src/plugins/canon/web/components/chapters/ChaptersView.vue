@@ -5,13 +5,13 @@
  * 不用共用的 `VirtualTree`：它要求行高相同，而这里卷头、带微摘的章、不带微摘的章三种高度，微摘还要展开收起。几百章全画出来，
  * 没进视野的行由 `content-visibility` 免掉排版。
  */
-import {computed, nextTick, onBeforeUnmount, provide, shallowRef, toRef, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, toRef, useId, watch} from "vue";
 
 import {AlertDialog, Button, ContextMenu, IconButton, Input, OverlayScrollbar} from "@notnotype/nb-ui/components";
 import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 import {useDelayedVisibility} from "@notnotype/nb-ui/composables";
-import {navigate, prune} from "@notnotype/nb-tree";
 import type {TreeKey} from "@notnotype/nb-tree";
+import {modifiersOf, TreeDragGhost, useTreeSelection} from "@notnotype/nb-tree/vue";
 
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
@@ -19,10 +19,10 @@ import type {ChapterDigest} from "../../../shared/contracts";
 import type {WordCount} from "../../chapter-words";
 import {useCanonText} from "../../text";
 import ChaptersBranch from "./ChaptersBranch.vue";
-import {spotOf} from "./chapters-edit";
+import {orderedChaptersIn, spotOf} from "./chapters-edit";
 import type {ChaptersEditor, OutlineDrop} from "./chapters-edit";
 import {chapterRowId, countChapters, filterOutline, formatCount, outlineRows, outlineTotals} from "./chapters-outline";
-import type {OutlineNode} from "./chapters-outline";
+import type {OutlineRow, OutlineNode} from "./chapters-outline";
 import {chaptersTreeKey, wordsSum} from "./chapters-tree";
 import {slideRows} from "./outline-motion";
 import {useOutlineDrag} from "./use-outline-drag";
@@ -90,14 +90,25 @@ const today = computed(() => {
     return text("chapterOutline.today", {words: text("chapterOutline.words", {count: size, value: `${added < 0 ? "−" : ""}${formatCount(size)}`})});
 });
 
-/* ---------- 焦点：键盘焦点所在的行归这里；行没了回到最近的仍在的上级。 ---------- */
+/* ---------- 焦点与正交多选：共用 `@notnotype/nb-tree/vue` `useTreeSelection` ---------- */
 
 const scroller = shallowRef<HTMLElement | null>(null);
-const focus = shallowRef<string | null>(null);
-watch(rows, (next, previous) => {
-    if (focus.value === null) return;
-    const parents = new Map(previous.map((row) => [row.id, row.parent]));
-    focus.value = prune({selected: [], focus: focus.value, anchor: null}, next, previous, (id) => parents.get(id) ?? null).focus;
+const ghostRef = ref<InstanceType<typeof TreeDragGhost> | null>(null);
+const treeSelection = useTreeSelection<OutlineRow>({
+    rows: () => rows.value,
+    selectOnPlainClick: false,
+    selectableRow: (row) => row.kind === "chapter",
+    selectAllRow: (row) => !searching.value && row.kind === "chapter",
+});
+const {focus, selectedSet} = treeSelection;
+const selectedChapters = computed<readonly string[]>(() => {
+    if (treeSelection.selection.value.selected.length === 0) return [];
+    const picked = new Set<string>();
+    for (const rowId of treeSelection.selection.value.selected) {
+        const row = rowById.value.get(rowId);
+        if (row?.kind === "chapter") picked.add(row.chapter);
+    }
+    return picked.size === 0 ? [] : orderedChaptersIn(props.outline, picked);
 });
 
 const domId = (row: string): string => `${uid}-${encodeURIComponent(row)}`;
@@ -113,7 +124,7 @@ function reveal(row: string, block: "nearest" | "center" = "nearest"): void {
     else if (inner.bottom > outer.bottom) box.scrollTop += inner.bottom - outer.bottom + 8;
 }
 
-// 当前章换了：焦点跟过去，用 Tab 进树时从它开始；它在收起的卷里时焦点不动。
+// 当前章换了：焦点跟过去（多选集为空时同步连选锚点），用 Tab 进树时从它开始；它在收起的卷里时焦点不动。
 const activeRow = computed(() => {
     if (props.active === null) return null;
     const id = chapterRowId(props.active);
@@ -121,23 +132,26 @@ const activeRow = computed(() => {
 });
 watch([activeRow, scroller], ([id, box], [previous]) => {
     if (id === null) return;
-    if (id !== previous || focus.value === null) focus.value = id;
+    if (id !== previous || focus.value === null) treeSelection.setFocus(id, {syncAnchorWhenEmpty: true});
     if (box !== null) reveal(id);
 }, {immediate: true, flush: "post"});
 const onFocus = (): void => {
-    if (focus.value === null) focus.value = rows.value[0]?.id ?? null;
+    if (focus.value === null) treeSelection.setFocus(rows.value[0]?.id ?? null, {syncAnchorWhenEmpty: true});
 };
 
 const toggle = (id: string): void => {
     if (searching.value) return;
     emit("update:collapsed", props.collapsed.includes(id) ? props.collapsed.filter((key) => key !== id) : [...props.collapsed, id]);
 };
-const press = (id: string): void => {
+const activateRow = (id: string): void => {
     const row = rowById.value.get(id);
     if (row === undefined) return;
-    focus.value = id;
     if (row.kind === "chapter") emit("open", row.chapter);
     else toggle(id);
+};
+const press = (id: string, event: MouseEvent): void => {
+    const outcome = treeSelection.press(id, modifiersOf(event));
+    if (outcome === "activate") activateRow(id);
 };
 
 /* ---------- 改动：起名、新建、挪动、删除（use-outline-edit.ts），拖动（use-outline-drag.ts） ---------- */
@@ -154,6 +168,14 @@ const editing = useOutlineEdit({
     searching,
     closeFind: () => setFinding(false),
     focus,
+    setFocus: (id) => treeSelection.setFocus(id, {syncAnchorWhenEmpty: true}),
+    selectedChapters: () => selectedChapters.value,
+    setSelectedChapters: (chapters, focusChapter) => {
+        treeSelection.setSelected(
+            chapters.map(chapterRowId),
+            focusChapter == null ? undefined : chapterRowId(focusChapter),
+        );
+    },
     focusTree,
     reveal: (id) => reveal(id),
     open: (chapter, aside) => (aside ? emit("open-aside", chapter) : emit("open", chapter)),
@@ -163,19 +185,40 @@ const editing = useOutlineEdit({
 const {edit, deleteOpen, deleteDialog, confirmDelete} = editing;
 onBeforeUnmount(editing.dispose);
 
-const drag = useOutlineDrag({
-    scroller,
-    outline: () => props.outline,
-    movable: () => !searching.value && edit.value === null && editing.writable() !== null,
-    collapsed: (key) => closed.value.includes(key),
-    expand: (key) => toggle(key),
-    commit: (drop, source) => void editing.move(drop.move, source, false),
-});
 /** 一项的名字；不在目录里时为空串。 */
 const nameAt = (id: string): string => {
     const node = spotOf(props.outline, id)?.node;
     return node === undefined ? "" : editing.nameOf(node);
 };
+const dragWhatOf = (sources: readonly string[]): string => {
+    if (sources.length === 0) return "";
+    if (sources.length === 1) return nameAt(sources[0]!);
+    return text("chapterOutline.dragChapters", {count: sources.length});
+};
+
+const drag = useOutlineDrag({
+    scroller,
+    outline: () => props.outline,
+    movable: () => !searching.value && edit.value === null && editing.writable() !== null,
+    sourcesOf: (pressedId) => {
+        const row = rowById.value.get(pressedId);
+        if (row === undefined) return [];
+        if (row.kind === "group") return [pressedId];
+        return treeSelection.dragSources(pressedId, {canDrag: (item) => item.kind === "chapter"});
+    },
+    collapsed: (key) => closed.value.includes(key),
+    expand: (key) => toggle(key),
+    commit: (drop, sources) => void editing.move(drop.move, sources[0]!, false),
+    onCancel: ({sources, point}) => {
+        const first = sources[0];
+        const what = dragWhatOf(sources);
+        if (first === undefined || what === "" || scroller.value === null) return;
+        const el = scroller.value.querySelector<HTMLElement>(`[id="${CSS.escape(domId(first))}"]`);
+        const rect = el?.getBoundingClientRect();
+        const to = rect === undefined ? null : {x: rect.left + 12, y: rect.top};
+        ghostRef.value?.flyBack({from: point, to, what, motionRoot: scroller.value});
+    },
+});
 const DROP_TEXT = {into: "chapterOutline.dropInto", before: "chapterOutline.dropBefore", after: "chapterOutline.dropAfter"} as const;
 const dropText = (drop: OutlineDrop): string => text(DROP_TEXT[drop.how], {name: nameAt(drop.target)});
 
@@ -211,7 +254,7 @@ function onContextMenu(event: MouseEvent): void {
     const target = event.target as Element;
     const pressed = target.closest<HTMLElement>("[data-tree-id]")?.dataset["treeId"] ?? null;
     if (pressed !== null) {
-        focus.value = pressed;
+        treeSelection.context(pressed);
         openMenu(pressed, event.clientX, event.clientY);
         return;
     }
@@ -251,8 +294,24 @@ function editKey(event: KeyboardEvent, id: string): boolean {
     return true;
 }
 
-/** 方向键只移焦点（单选、不跟着选中），左右收起展开卷，Enter、Space 打开章或开合卷。 */
+/** 方向键只移焦点（Shift+方向键跨卷连选章，Ctrl+Space 切选，Escape 清空多选），Enter、Space 打开章或开合卷，Mod+Z 撤销目录改动并阻断穿透正文。 */
 function onKeydown(event: KeyboardEvent): void {
+    if (event.target !== scroller.value) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+        const lower = event.key.toLowerCase();
+        if (lower === "z" && !event.shiftKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (props.editor !== null) void editing.undo();
+            return;
+        }
+        if ((lower === "z" && event.shiftKey) || (lower === "y" && !event.shiftKey)) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (props.editor !== null) void editing.redo();
+            return;
+        }
+    }
     const key: TreeKey = {key: event.key, shift: event.shiftKey, alt: event.altKey, toggle: event.ctrlKey || event.metaKey};
     const current = focus.value;
     if (current !== null && editKey(event, current)) {
@@ -262,17 +321,25 @@ function onKeydown(event: KeyboardEvent): void {
     if ((key.key === "Enter" || (key.key === " " && !key.shift)) && !key.alt && !key.toggle) {
         if (current === null) return;
         event.preventDefault();
-        press(current);
+        treeSelection.clearSelection();
+        activateRow(current);
         return;
     }
     const page = Math.max(1, Math.floor((scroller.value?.clientHeight ?? 0) / 32) - 1);
-    const effect = navigate(rows.value, {selected: activeRow.value === null ? [] : [activeRow.value], focus: current, anchor: null}, key, page, {selectOnMove: false, multiple: false});
+    const effect = treeSelection.handleKey(key, page);
     if (effect === null) return;
     event.preventDefault();
     if (effect.kind === "select") {
-        focus.value = effect.selection.focus;
-        if (focus.value !== null) reveal(focus.value);
-    } else if (effect.kind === "expand" || effect.kind === "collapse") toggle(effect.id);
+        if (effect.selection.focus !== null) reveal(effect.selection.focus);
+    } else if (effect.kind === "expand" || effect.kind === "collapse") {
+        toggle(effect.id);
+    } else if (effect.kind === "menu") {
+        const row = scroller.value?.querySelector(`[id="${CSS.escape(domId(effect.id))}"]`) ?? null;
+        if (row !== null) {
+            const box = row.getBoundingClientRect();
+            openMenu(effect.id, box.left + 24, box.bottom);
+        }
+    }
 }
 
 /* ---------- 查找与定位 ---------- */
@@ -280,8 +347,12 @@ function onKeydown(event: KeyboardEvent): void {
 const findInput = shallowRef<HTMLElement | null>(null);
 function setFinding(open: boolean): void {
     finding.value = open;
-    if (open) void nextTick(() => findInput.value?.querySelector("input")?.focus());
-    else query.value = "";
+    if (open) {
+        treeSelection.clearSelection();
+        void nextTick(() => findInput.value?.querySelector("input")?.focus());
+    } else {
+        query.value = "";
+    }
 }
 function closeFind(): void {
     setFinding(false);
@@ -314,7 +385,7 @@ async function locate(): Promise<void> {
     if (finding.value) setFinding(false);
     if (volumes.some((key) => props.collapsed.includes(key))) emit("update:collapsed", props.collapsed.filter((key) => !volumes.includes(key)));
     await nextTick();
-    focus.value = chapterRowId(chapter);
+    treeSelection.setFocus(chapterRowId(chapter), {syncAnchorWhenEmpty: true});
     reveal(chapterRowId(chapter), "center");
     scroller.value?.focus({preventScroll: true});
 }
@@ -325,6 +396,7 @@ provide(chaptersTreeKey, {
     active: toRef(props, "active"),
     outlined: toRef(props, "outlined"),
     focus,
+    selectedSet,
     expanded: (key) => !closed.value.includes(key),
     domId,
     press,
@@ -334,9 +406,9 @@ provide(chaptersTreeKey, {
     naming: editing.naming,
     placeholder: editing.placeholder,
     renamed: editing.renamed,
-    landed: editing.landed,
+    landedSet: editing.landedSet,
     menuFor: computed(() => menu.value?.row ?? null),
-    dragged: drag.dragged,
+    draggedSet: drag.draggedSet,
     commitName: (via) => void editing.commitName(via),
     cancelName: editing.cancelName,
 });
@@ -446,8 +518,10 @@ const headAt = computed(() => {
                     class="chapters-view__scroll"
                     role="tree"
                     tabindex="0"
+                    aria-multiselectable="true"
                     :aria-label="text('chapterOutline.label')"
                     :aria-activedescendant="focus !== null && rowById.has(focus) ? domId(focus) : undefined"
+                    :data-menu-active="menu !== null ? '' : undefined"
                     data-tree
                     @focus="onFocus"
                     @keydown="onKeydown"
@@ -488,13 +562,13 @@ const headAt = computed(() => {
             :run="confirmDelete"
             data-chapters-delete
         />
-        <Teleport to="body">
-            <div v-if="drag.dragged.value !== null && drag.point.value !== null" class="chapters-ghost" aria-hidden="true" data-drag-feedback data-outline-ghost :style="{left: `${drag.point.value.x + 12}px`, top: `${drag.point.value.y + 4}px`}">
-                <div class="chapters-ghost__name">{{ nameAt(drag.dragged.value) }}</div>
-                <div v-if="drag.mark.value !== null" class="chapters-ghost__action">{{ dropText(drag.mark.value.drop) }}</div>
-            </div>
-            <span class="chapters-live" aria-live="polite" aria-atomic="true" data-outline-live>{{ drag.mark.value === null ? "" : dropText(drag.mark.value.drop) }}</span>
-        </Teleport>
+        <TreeDragGhost
+            ref="ghostRef"
+            :active="drag.dragged.value.length > 0"
+            :point="drag.point.value"
+            :what="dragWhatOf(drag.dragged.value)"
+            :action="drag.mark.value === null ? '' : dropText(drag.mark.value.drop)"
+        />
 
         <!-- 断开的提示叠在底部边缘，不进文档流：出现与消失不顶动目录。 -->
         <Transition name="chapters-edge">
@@ -601,52 +675,6 @@ const headAt = computed(() => {
     border: 2px solid var(--accent-main);
     border-radius: 50%;
     background: var(--bg-panel);
-}
-
-.chapters-ghost {
-    position: fixed;
-    z-index: 9500;
-    max-width: 260px;
-    padding: 4px 8px;
-    border: var(--border-w) solid var(--panel-outline);
-    border-radius: var(--radius-control);
-    background: var(--bg-panel);
-    box-shadow: var(--elevation-menu, var(--elevation-popover));
-    color: var(--text-main);
-    font-size: var(--text-xs);
-    line-height: 1.5;
-    pointer-events: none;
-    animation: chapters-ghost-in var(--motion-fast) var(--ease-layout);
-}
-
-.chapters-ghost__name,
-.chapters-ghost__action {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.chapters-ghost__name {
-    font-weight: var(--weight-medium);
-}
-
-.chapters-ghost__action {
-    color: var(--text-muted);
-}
-
-@keyframes chapters-ghost-in {
-    from {
-        opacity: 0;
-    }
-}
-
-.chapters-live {
-    position: fixed;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
 }
 
 .chapters-view__none {

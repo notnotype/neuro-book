@@ -74,7 +74,16 @@ const memoOf = (node: Item, at: number): unknown[] => {
     const place = [port.locale.value, at, items.value.length, props.depth];
     if (node.kind === "draft") return [...place, node.of];
     const id = nodeId(node);
-    const marks = [tree.focus.value === id, tree.dragged.value === id, tree.landed.value === id, tree.menuFor.value === id, renaming(node), renamedTo(node)];
+    // 450–1500 章性能红线：只放布尔值（`.has(id)` / `=== id`），严禁将数组或 Set 对象引用放入 `v-memo`。
+    const marks = [
+        tree.focus.value === id,
+        tree.selectedSet.value.has(id),
+        tree.draggedSet.value.has(id),
+        tree.landedSet.value.has(id),
+        tree.menuFor.value === id,
+        renaming(node),
+        renamedTo(node),
+    ];
     if (node.kind === "group") return [...place, ...marks, node, tree.expanded(node.key), statsOf(node), draftedOf(node), holdsActive(node.children)];
     const count = tree.counts.value[node.chapter];
     const digest = tree.digests.value[node.chapter];
@@ -108,10 +117,10 @@ const memoOf = (node: Item, at: number): unknown[] => {
                     :data-group="node.title"
                     :data-holds-active="holdsActive(node.children) ? '' : undefined"
                     :data-focused="tree.focus.value === node.key ? '' : undefined"
-                    :data-dragged="tree.dragged.value === node.key ? '' : undefined"
-                    :data-landed="tree.landed.value === node.key ? '' : undefined"
+                    :data-dragged="tree.draggedSet.value.has(node.key) ? '' : undefined"
+                    :data-landed="tree.landedSet.value.has(node.key) ? '' : undefined"
                     :data-menu-open="tree.menuFor.value === node.key ? '' : undefined"
-                    @click="tree.press(node.key)"
+                    @click="tree.press(node.key, $event)"
                 >
                     <span class="chapters-volume__twisty i-lucide-chevron-right" data-tree-toggle aria-hidden="true"></span>
                     <OutlineNameInput v-if="renaming(node)" class="chapters-volume__naming" kind="volume" :creating="false" />
@@ -134,16 +143,16 @@ const memoOf = (node: Item, at: number): unknown[] => {
                 :aria-level="props.depth + 1"
                 :aria-setsize="items.length"
                 :aria-posinset="at + 1"
-                :aria-selected="node.chapter === tree.active.value"
+                :aria-selected="tree.selectedSet.value.has(chapterRowId(node.chapter))"
                 :aria-current="node.chapter === tree.active.value ? 'true' : undefined"
                 :data-tree-id="chapterRowId(node.chapter)"
                 :data-chapter="node.chapter"
                 :data-progress="progressOf(node)"
                 :data-focused="tree.focus.value === chapterRowId(node.chapter) ? '' : undefined"
-                :data-dragged="tree.dragged.value === chapterRowId(node.chapter) ? '' : undefined"
-                :data-landed="tree.landed.value === chapterRowId(node.chapter) ? '' : undefined"
+                :data-dragged="tree.draggedSet.value.has(chapterRowId(node.chapter)) ? '' : undefined"
+                :data-landed="tree.landedSet.value.has(chapterRowId(node.chapter)) ? '' : undefined"
                 :data-menu-open="tree.menuFor.value === chapterRowId(node.chapter) ? '' : undefined"
-                @click="tree.press(chapterRowId(node.chapter))"
+                @click="tree.press(chapterRowId(node.chapter), $event)"
             >
                 <span class="chapters-row__glyph" :role="progressText(progressOf(node)) === undefined ? undefined : 'img'" :aria-label="progressText(progressOf(node))" :title="progressText(progressOf(node))"></span>
                 <span class="chapters-row__index">{{ node.index }}</span>
@@ -291,8 +300,31 @@ const memoOf = (node: Item, at: number): unknown[] => {
     background-color: transparent;
 }
 
-.chapters-row[aria-selected="true"],
-.chapters-row[aria-selected="true"]:hover {
+/* 正交双态：目录多选集（aria-selected）用淡强调底与常规字重，当前编辑章（aria-current）用实强调底、强调文字色与粗字重。 */
+.chapters-row[aria-selected="true"]:not([aria-current="true"]) {
+    background-color: color-mix(in srgb, var(--accent-main) 11%, transparent);
+    color: var(--text-main);
+}
+
+.chapters-row[aria-selected="true"]:not([aria-current="true"]):hover {
+    background-color: color-mix(in srgb, var(--accent-main) 15%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .chapters-row[aria-selected="true"]:not([aria-current="true"]) {
+    background-color: color-mix(in srgb, var(--accent-main) 15%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .chapters-row[aria-selected="true"]:not([aria-current="true"]):hover {
+    background-color: color-mix(in srgb, var(--accent-main) 20%, transparent);
+}
+
+[role="tree"]:not(:focus-within):not([data-menu-active]) .chapters-row[aria-selected="true"]:not([aria-current="true"]) {
+    background-color: color-mix(in srgb, var(--text-main) 8%, var(--bg-hover));
+    color: var(--text-main);
+}
+
+.chapters-row[aria-current="true"],
+.chapters-row[aria-current="true"]:hover {
     background-color: var(--accent-bg);
     color: var(--accent-text);
 }
@@ -337,11 +369,11 @@ const memoOf = (node: Item, at: number): unknown[] => {
     white-space: nowrap;
 }
 
-.chapters-row:is([data-progress="outline"], [data-progress="blank"]):not([aria-selected="true"]) .chapters-row__name {
+.chapters-row:is([data-progress="outline"], [data-progress="blank"]):not([aria-current="true"]):not([aria-selected="true"]) .chapters-row__name {
     color: var(--text-secondary);
 }
 
-.chapters-row[aria-selected="true"] .chapters-row__name {
+.chapters-row[aria-current="true"] .chapters-row__name {
     font-weight: var(--weight-strong);
 }
 
@@ -381,8 +413,8 @@ const memoOf = (node: Item, at: number): unknown[] => {
     font-variant-numeric: tabular-nums;
 }
 
-/* 选中行的底色上，次级色不够 4.5:1：随行的文字色。 */
-.chapters-row[aria-selected="true"] :is(.chapters-row__glyph, .chapters-row__index, .chapters-row__words, .chapters-row__digest-line) {
+/* 当前编辑章的底色上，次级色不够 4.5:1：随行的文字色。 */
+.chapters-row[aria-current="true"] :is(.chapters-row__glyph, .chapters-row__index, .chapters-row__words, .chapters-row__digest-line) {
     color: inherit;
 }
 
@@ -403,7 +435,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
 }
 
 .chapters-volume__head[data-holds-active] .chapters-volume__naming,
-.chapters-row[aria-selected="true"] .chapters-row__naming {
+.chapters-row[aria-current="true"] .chapters-row__naming {
     font-weight: var(--weight-strong);
 }
 

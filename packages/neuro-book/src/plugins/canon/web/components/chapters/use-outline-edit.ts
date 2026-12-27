@@ -15,10 +15,10 @@ import type {ChapterDigest, ChapterEditOutcome, ChapterPlace, VolumePlace} from 
 import type {WordCount} from "../../chapter-words";
 import type {useCanonText} from "../../text";
 import {freeOrdinalName} from "../../../shared/binder-files";
-import {nameProblem, siblingNames, spotOf, stepMove, volumesIn} from "./chapters-edit";
+import {nameProblem, siblingNames, spotOf, stepChapters, stepMove, volumesIn, wouldChangeOutline} from "./chapters-edit";
 import type {ChaptersEditor, OutlineMove, Spot} from "./chapters-edit";
 import {chapterRowId, countChapters} from "./chapters-outline";
-import type {OutlineNode} from "./chapters-outline";
+import type {OutlineChapter, OutlineNode} from "./chapters-outline";
 import type {OutlineEdit} from "./chapters-tree";
 
 export interface OutlineEditOptions {
@@ -31,7 +31,11 @@ export interface OutlineEditOptions {
     readonly setCollapsed: (keys: string[]) => void;
     readonly searching: ComputedRef<boolean>;
     readonly closeFind: () => void;
-    readonly focus: ShallowRef<string | null>;
+    readonly focus: Readonly<Ref<string | null>>;
+    readonly setFocus: (id: string | null) => void;
+    /** 当前按先序排列的已多选章 id 列表。 */
+    readonly selectedChapters: () => readonly string[];
+    readonly setSelectedChapters: (chapters: readonly string[], focusChapter?: string | null) => void;
     readonly focusTree: () => void;
     readonly reveal: (id: string) => void;
     readonly open: (chapter: string, aside: boolean) => void;
@@ -47,15 +51,23 @@ const LANDED_MS = 1500;
 /** 全书只有散章时建卷，后端先把它们收进的那一卷的名字（docs/specs/plot/beats.md 输出 17）。 */
 const WRAPPING_VOLUME = "正文";
 
-type Landing = {readonly chapter: string; readonly reveal: boolean} | {readonly volume: number; readonly title: string; readonly from: string | null};
+const EMPTY_SET: ReadonlySet<string> = new Set();
+
+type Landing =
+    | {readonly chapters: readonly string[]; readonly reveal: boolean; readonly restoreSelection?: boolean}
+    | {readonly volume: number; readonly title: string; readonly from: string | null};
+
+type DeletingTarget =
+    | {readonly kind: "single"; readonly node: OutlineNode}
+    | {readonly kind: "batch"; readonly chapters: readonly OutlineChapter[]};
 
 export function useOutlineEdit(options: OutlineEditOptions) {
-    const {text, focus} = options;
+    const {text, setFocus} = options;
     const edit = shallowRef<OutlineEdit | null>(null);
     const name = shallowRef("");
     const nameError = shallowRef<string | null>(null);
     const renamed = shallowRef<{readonly id: string; readonly title: string} | null>(null);
-    const landed = shallowRef<string | null>(null);
+    const landedSet = shallowRef<ReadonlySet<string>>(EMPTY_SET);
     /** 有一次改动在路上：目录里的卷按序号认，新目录没回来之前不接着改。 */
     const working = shallowRef(false);
     let submit: (title: string) => Promise<ChapterEditOutcome> = () => Promise.resolve({ok: false, reason: ""});
@@ -85,14 +97,16 @@ export function useOutlineEdit(options: OutlineEditOptions) {
 
     /* ---------- 改完以后：焦点与亮一下 ---------- */
 
-    function show(id: string): void {
-        focus.value = id;
-        landed.value = id;
+    function show(ids: readonly string[], primary?: string): void {
+        if (ids.length === 0) return;
+        const head = primary ?? ids[0]!;
+        setFocus(head);
+        landedSet.value = new Set(ids);
         if (landedTimer !== null) clearTimeout(landedTimer);
         landedTimer = setTimeout(() => {
-            landed.value = null;
+            landedSet.value = EMPTY_SET;
         }, LANDED_MS);
-        void nextTick(() => options.reveal(id));
+        void nextTick(() => options.reveal(head));
     }
     const expand = (keys: readonly string[]): void => {
         if (keys.some((key) => options.collapsed().includes(key))) options.setCollapsed(options.collapsed().filter((key) => !keys.includes(key)));
@@ -105,17 +119,22 @@ export function useOutlineEdit(options: OutlineEditOptions) {
     function settle(): void {
         const target = landing;
         if (target === null) return;
-        if ("chapter" in target) {
-            const id = chapterRowId(target.chapter);
-            if (spot(id) === null) return;
+        if ("chapters" in target) {
+            const rowIds = target.chapters.map(chapterRowId);
+            if (rowIds.length === 0 || rowIds.some((id) => spot(id) === null)) return;
             landing = null;
-            const closed = ancestors(id).find((key) => options.collapsed().includes(key));
+            const firstId = rowIds[0]!;
+            const allAncestors = [...new Set(rowIds.flatMap((id) => ancestors(id)))];
+            const closed = ancestors(firstId).find((key) => options.collapsed().includes(key));
             if (closed !== undefined && !target.reveal) {
-                show(closed);
+                show([closed]);
                 return;
             }
-            expand(ancestors(id));
-            show(id);
+            expand(allAncestors);
+            if (target.restoreSelection === true) {
+                void nextTick(() => options.setSelectedChapters(target.chapters, target.chapters[0] ?? null));
+            }
+            show(rowIds, firstId);
             return;
         }
         const group = volumesIn(options.outline()).find((item) => item.volume === target.volume && item.title === target.title);
@@ -127,7 +146,7 @@ export function useOutlineEdit(options: OutlineEditOptions) {
             const carried = options.collapsed().map((key) => (key === from || key.startsWith(`${from}/`) ? group.key + key.slice(from.length) : key));
             if (carried.some((key, at) => key !== options.collapsed()[at])) options.setCollapsed(carried);
         }
-        show(group.key);
+        show([group.key]);
     }
     watch(options.outline, () => {
         renamed.value = null;
@@ -167,10 +186,11 @@ export function useOutlineEdit(options: OutlineEditOptions) {
         edit.value = next;
     }
     function rename(id: string): void {
+        if (options.selectedChapters().length > 1) return;
         const editor = writable();
         const node = spot(id)?.node;
         if (editor === null || node === undefined) return;
-        focus.value = id;
+        setFocus(id);
         const title = nameOf(node);
         if (node.kind === "chapter") startName({mode: "rename", kind: "chapter", id, title}, title, (next) => editor.renameChapter(node.chapter, next));
         else startName({mode: "rename", kind: "volume", id, title}, title, (next) => editor.renameVolume(node.volume, next));
@@ -237,28 +257,64 @@ export function useOutlineEdit(options: OutlineEditOptions) {
             if (node !== undefined && nameOf(node) !== title) renamed.value = {id: current.id, title};
         }
         if (result.volume !== undefined) land({volume: result.volume, title, from: current.mode === "rename" ? current.id : null});
-        else if (creating && result.chapter !== undefined) land({chapter: result.chapter, reveal: true});
+        else if (creating && result.chapter !== undefined) land({chapters: [result.chapter], reveal: true});
     }
 
-    /* ---------- 挪动 ---------- */
+    /* ---------- 挪动与撤销 ---------- */
 
     async function move(next: OutlineMove, id: string, reveal: boolean): Promise<void> {
         const editor = writable();
+        if (editor === null) return;
+        if (next.kind === "chapters") {
+            const result = await run(() => editor.moveChapters(next.chapters, next.place));
+            if (!result.ok) {
+                options.refused(text("chapterOutline.moveManyFailed", {count: next.chapters.length}), result.reason);
+            } else if (!result.noop) {
+                land({chapters: result.chapters ?? next.chapters, reveal, restoreSelection: next.chapters.length > 1});
+            }
+            return;
+        }
         const node = spot(id)?.node;
-        if (editor === null || node === undefined) return;
+        if (node === undefined) return;
         const result = await run(() => (next.kind === "chapter" ? editor.moveChapter(next.chapter, next.place) : editor.moveVolume(next.volume, next.place)));
         if (!result.ok) options.refused(text("chapterOutline.moveFailed", {name: nameOf(node)}), result.reason);
-        else if (node.kind === "chapter") land({chapter: node.chapter, reveal});
-        else if (result.volume !== undefined) land({volume: result.volume, title: node.title, from: null});
+        else if (!result.noop && node.kind === "chapter") land({chapters: [node.chapter], reveal});
+        else if (!result.noop && node.kind === "group" && result.volume !== undefined) land({volume: result.volume, title: node.title, from: null});
     }
     function step(id: string, direction: -1 | 1): void {
+        const batch = options.selectedChapters();
+        if (batch.length > 1) {
+            const planned = stepChapters(options.outline(), batch, direction);
+            if (planned.status === "ok") void move(planned.move, id, true);
+            else if (planned.status === "cross-volume") {
+                options.refused(text("chapterOutline.moveManyFailed", {count: batch.length}), text("chapterOutline.moveCrossVolumeDisabled"));
+            }
+            return;
+        }
         const next = stepMove(options.outline(), id, direction);
         if (next !== null) void move(next, id, true);
     }
 
+    async function historyStep(kind: "undo" | "redo"): Promise<void> {
+        const editor = writable();
+        if (editor === null) return;
+        const result = await run(() => (kind === "undo" ? editor.undo() : editor.redo()));
+        if (!result.ok) {
+            options.refused(text(kind === "undo" ? "chapterOutline.undoFailed" : "chapterOutline.redoFailed"), result.reason);
+            return;
+        }
+        if (result.noop) return;
+        const chapters = result.chapters ?? (result.chapter === undefined ? [] : [result.chapter]);
+        if (chapters.length > 0) {
+            land({chapters, reveal: true, restoreSelection: chapters.length > 1});
+        }
+    }
+    const undo = (): Promise<void> => historyStep("undo");
+    const redo = (): Promise<void> => historyStep("redo");
+
     /* ---------- 删除：只删空章与空卷，先问一次 ---------- */
 
-    const deleting = shallowRef<OutlineNode | null>(null);
+    const deleting = shallowRef<DeletingTarget | null>(null);
     const deleteOpen = shallowRef(false);
     /** 不能删的原因；能删（或要等后端看过才知道）为 null。 */
     function undeletable(node: OutlineNode): string | null {
@@ -266,20 +322,55 @@ export function useOutlineEdit(options: OutlineEditOptions) {
         const count = options.counts()[node.chapter];
         return count?.kind === "ready" && count.words > 0 ? text("chapterOutline.chapterNotEmpty") : null;
     }
+    function batchChapterNodes(chapters: readonly string[]): OutlineChapter[] {
+        return chapters
+            .map((ch) => spot(chapterRowId(ch))?.node)
+            .filter((node): node is OutlineChapter => node !== undefined && node.kind === "chapter");
+    }
+    function batchUndeletable(nodes: readonly OutlineChapter[]): string | null {
+        return nodes.some((node) => {
+            const count = options.counts()[node.chapter];
+            return count?.kind === "ready" && count.words > 0;
+        })
+            ? text("chapterOutline.chaptersNotEmpty")
+            : null;
+    }
     function remove(id: string): void {
+        if (writable() === null) return;
+        const batch = options.selectedChapters();
+        if (batch.length > 1) {
+            const nodes = batchChapterNodes(batch);
+            if (nodes.length === 0) return;
+            const reason = batchUndeletable(nodes);
+            if (reason !== null) {
+                options.refused(text("chapterOutline.deleteManyFailed", {count: nodes.length}), reason);
+                return;
+            }
+            deleting.value = {kind: "batch", chapters: nodes};
+            deleteOpen.value = true;
+            return;
+        }
         const node = spot(id)?.node;
-        if (writable() === null || node === undefined) return;
+        if (node === undefined) return;
         const reason = undeletable(node);
         if (reason !== null) {
             options.refused(text("chapterOutline.deleteFailed", {name: nameOf(node)}), reason);
             return;
         }
-        deleting.value = node;
+        deleting.value = {kind: "single", node};
         deleteOpen.value = true;
     }
     const deleteDialog = computed(() => {
-        const node = deleting.value;
-        if (node === null) return {title: "", description: ""};
+        const target = deleting.value;
+        if (target === null) return {title: "", description: ""};
+        if (target.kind === "batch") {
+            const beats = target.chapters.reduce((sum, ch) => sum + (options.digests()[ch.chapter]?.beats ?? 0), 0);
+            return {
+                title: text("chapterOutline.deleteChapters", {count: target.chapters.length}),
+                description: beats === 0 ? "" : text("chapterOutline.deleteChaptersBeats", {count: beats}),
+            };
+        }
+        const {node} = target;
         const beats = node.kind === "chapter" ? options.digests()[node.chapter]?.beats ?? 0 : 0;
         return {
             title: text(node.kind === "chapter" ? "chapterOutline.deleteChapter" : "chapterOutline.deleteVolume", {name: nameOf(node)}),
@@ -287,14 +378,77 @@ export function useOutlineEdit(options: OutlineEditOptions) {
         };
     });
     async function confirmDelete(): Promise<string | null> {
-        const node = deleting.value;
+        const target = deleting.value;
         const editor = writable();
-        if (node === null || editor === null) return blocked.value ?? text("chapterOutline.unexpected");
+        if (target === null || editor === null) return blocked.value ?? text("chapterOutline.unexpected");
+        if (target.kind === "batch") {
+            return run(async () => {
+                for (const ch of target.chapters) {
+                    const res = await editor.deleteChapter(ch.chapter);
+                    if (!res.ok) return res;
+                }
+                return {ok: true};
+            }).then((res) => (res.ok ? null : res.reason));
+        }
+        const {node} = target;
         const result = await run(() => (node.kind === "chapter" ? editor.deleteChapter(node.chapter) : editor.deleteVolume(node.volume)));
         return result.ok ? null : result.reason;
     }
 
     /* ---------- 菜单 ---------- */
+
+    function batchMenuItems(id: string, chapters: readonly string[]): ContextMenuItem[] {
+        if (!editable.value) return [];
+        const nodes = batchChapterNodes(chapters);
+        if (nodes.length <= 1) return [];
+        const reason = blocked.value;
+        const locked = reason === null ? {} : {disabled: true, title: reason};
+        const item = (label: string, iconClass: string, action: () => void, more: Partial<ContextMenuItem> = {}): ContextMenuItem => ({
+            label,
+            iconClass,
+            action,
+            ...more,
+            ...locked,
+        });
+        const stuck = batchUndeletable(nodes);
+        const allVolumes = volumesIn(options.outline());
+        const stepOption = (direction: -1 | 1): Partial<ContextMenuItem> => {
+            const planned = stepChapters(options.outline(), chapters, direction);
+            return {
+                shortcut: direction < 0 ? "Alt+↑" : "Alt+↓",
+                ...(planned.status === "ok"
+                    ? {}
+                    : {
+                        disabled: true,
+                        ...(planned.status === "cross-volume" ? {title: text("chapterOutline.moveCrossVolumeDisabled")} : {}),
+                    }),
+            };
+        };
+        const separator: ContextMenuItem = {separator: true};
+        const moveEntries: ContextMenuItem[] = options.searching.value ? [] : [
+            item(text("chapterOutline.moveUp"), "i-lucide-arrow-up", () => step(id, -1), stepOption(-1)),
+            item(text("chapterOutline.moveDown"), "i-lucide-arrow-down", () => step(id, 1), stepOption(1)),
+            ...(allVolumes.length === 0 ? [] : [{
+                label: text("chapterOutline.moveManyTo", {count: nodes.length}),
+                iconClass: "i-lucide-folder-input",
+                children: allVolumes.map((group) => ({
+                    label: group.title,
+                    disabled: !wouldChangeOutline(options.outline(), chapters, {volume: group.volume}),
+                    action: () => void move({kind: "chapters", chapters, place: {volume: group.volume}}, id, true),
+                })),
+                ...locked,
+            }]),
+            separator,
+        ];
+        return [
+            ...moveEntries,
+            item(text("chapterOutline.delete"), "i-lucide-trash-2", () => remove(id), {
+                tone: "danger",
+                shortcut: "Delete",
+                ...(stuck === null ? {} : {disabled: true, title: stuck}),
+            }),
+        ];
+    }
 
     function menuItems(id: string | null): ContextMenuItem[] {
         const reason = blocked.value;
@@ -305,6 +459,10 @@ export function useOutlineEdit(options: OutlineEditOptions) {
             return editable.value
                 ? [item("chapterOutline.newChapter", "i-lucide-file-plus", () => createChapter(null)), item("chapterOutline.newVolume", "i-lucide-folder-plus", () => createVolume(null))]
                 : [];
+        }
+        const batch = options.selectedChapters();
+        if (found.node.kind === "chapter" && batch.length > 1 && batch.includes(found.node.chapter)) {
+            return batchMenuItems(id, batch);
         }
         const {node, parent} = found;
         const versions = options.versions();
@@ -343,8 +501,8 @@ export function useOutlineEdit(options: OutlineEditOptions) {
     }
 
     return {
-        edit, name, nameError, naming: working as Readonly<Ref<boolean>>, placeholder, renamed, landed, editable, blocked,
-        writable, rename, createChapter, createVolume, commitName, cancelName, move, step, remove, menuItems, nameOf,
+        edit, name, nameError, naming: working as Readonly<Ref<boolean>>, placeholder, renamed, landedSet, editable, blocked,
+        writable, rename, createChapter, createVolume, commitName, cancelName, move, step, undo, redo, remove, menuItems, nameOf,
         deleteOpen, deleteDialog, confirmDelete,
         dispose: () => {
             if (landedTimer !== null) clearTimeout(landedTimer);
