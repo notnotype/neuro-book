@@ -16,6 +16,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {shallowRef} from "@vue/reactivity";
 
+import {findTab, isFloating} from "@notnotype/nb-workbench-layout";
+
 import type {ContextKeySource} from "nbook/plugins/commands/shared/context-keys";
 import {createCommandRegistry} from "nbook/plugins/commands/shared/registry";
 import {storageWorld} from "nbook/plugins/storage/testing/world";
@@ -26,6 +28,7 @@ import type {ViewDeclaration, ViewLocation} from "../../shared/views";
 import {regionContainers, regionSections, viewSection} from "../state/containers";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {workbenchStateBindings} from "../state/public-state";
+import {viewKey} from "../state/layout-present";
 import {openLayoutDoc} from "../testing/layout-doc";
 import type {ViewCatalog} from "../views/registry";
 import {HIDE_VIEW_COMMAND} from "../../shared/views";
@@ -111,6 +114,39 @@ describe("收起视图", () => {
         expect(shown()).toBeNull();
         expect(store.state.doc.panels.sidebar?.hidden).toBe(sidebarHidden);
         expect(await hide("test.nowhere")).toMatchObject({ok: false, code: "invalid-args"});
+    });
+});
+
+describe("收起浮着的视图", () => {
+    it("停靠回原区域后还原区域浮着时的样子：收着就收起，在看别的容器就切回去（views.md 输出 14）", async () => {
+        counter += 1;
+        const w = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(w);
+        const catalog: ViewCatalog = new Map([...CATALOG, ["test.x", view("X", "auxiliarybar")], ["test.y", view("Y", "auxiliarybar")]]);
+        const store = (await openLayoutDoc(w, "w", "c", false, catalog)).store;
+        const commands = viewCommands(() => store, picker(() => ({kind: "cancelled"})));
+        const floated = (viewId: string): boolean => {
+            const doc = store.actions.document();
+            return isFloating(doc, findTab(doc, viewKey(viewId))!.panel);
+        };
+        const hidden = (): boolean => !store.actions.partVisible("auxiliarybar");
+
+        await commands[OPEN_VIEW_COMMAND].run({viewId: "test.y"});
+        await commands[OPEN_VIEW_COMMAND].run({viewId: "test.x"});
+        await store.actions.floatTab(viewKey("test.x"));
+        await commands[OPEN_VIEW_COMMAND].run({viewId: "test.y"});
+        expect(floated("test.x")).toBe(true);
+        expect(await commands[HIDE_VIEW_COMMAND].run({viewId: "test.x"})).toEqual({ok: true, value: null});
+        expect(floated("test.x")).toBe(false);
+        expect(hidden()).toBe(false);
+        expect(activeContainer(store, "auxiliarybar")).toBe("view:test.y");
+
+        await commands[OPEN_VIEW_COMMAND].run({viewId: "test.x"});
+        await store.actions.floatTab(viewKey("test.x"));
+        store.actions.setPartHidden("auxiliarybar", true);
+        await commands[HIDE_VIEW_COMMAND].run({viewId: "test.x"});
+        expect(floated("test.x")).toBe(false);
+        expect(hidden()).toBe(true);
     });
 });
 

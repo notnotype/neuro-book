@@ -17,7 +17,7 @@ import type {QuickPick} from "../../shared/contracts";
 import {workbenchText} from "../../shared/text";
 import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, VIEW_LOCATIONS} from "../../shared/views";
 import type {ViewLocation} from "../../shared/views";
-import {regionSections} from "../state/containers";
+import {regionAnchor, regionContainers, regionSections} from "../state/containers";
 import type {LayoutDocStore, MoveViewTarget} from "../state/layout-doc-store";
 import {moveTargetsOf, viewKey} from "../state/layout-present";
 import type {MoveTarget} from "../state/layout-present";
@@ -208,26 +208,44 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
 }
 
 /**
- * 收起一个正在显示的视图。视图的位置由作者决定（可以移到任何区域或浮出来），所以按它此刻在哪儿收：场景里按需展开的右岛收回；
- * 浮动窗先停靠回原区域；其余收起所在区域（与“切换区域显隐”同一条路径，场景里只改场景的临时状态）。
+ * 收起一个正在显示的视图（docs/specs/workbench/views.md 输出 14）。视图的位置由作者决定（可以移到任何区域或浮出来），所以按它
+ * 此刻在哪儿收：场景里按需展开的右岛收回；浮动窗停靠回原区域；其余收起所在区域（与“切换区域显隐”同一条路径）。
  */
 async function hideView(store: LayoutDocStore, quickPick: QuickPick, viewId: string, scenes?: SceneStore | null): Promise<CommandResult<unknown>> {
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
     const scene = scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null;
-    if (scene !== null && sceneAuxView(scene, scenes!.state.ephemeral) === viewId) {
-        scenes!.actions.setAuxView(scene.id, null);
-        return DONE;
-    }
+    const wasAux = scene !== null && sceneAuxView(scene, scenes!.state.ephemeral) === viewId;
+    if (wasAux) scenes!.actions.setAuxView(scene!.id, null);
     const hit = findTab(store.actions.document(), viewKey(viewId));
     if (hit === null) return DONE;
-    let panel = hit.panel;
-    if (isFloating(store.actions.document(), panel)) {
-        const docked = await store.actions.dockFloat(panel);
-        if (!docked.ok) return resultOf(docked);
-        panel = findTab(store.actions.document(), viewKey(viewId))?.panel ?? panel;
-    }
-    const region = regionOf(store.actions.document(), panel);
+    if (isFloating(store.actions.document(), hit.panel)) return closeFloating(store, quickPick, hit.panel, viewId, scenes);
+    if (wasAux) return DONE;
+    const region = regionOf(store.actions.document(), hit.panel);
     if (region === null) return DONE;
+    return partCommands(() => store, quickPick, scenes)[SET_PART_HIDDEN_COMMAND].run({part: region, hidden: true});
+}
+
+/**
+ * 浮动窗没有“关掉”这个状态，只能停靠回去。停靠会让目标区域显示并切到这个视图，所以停靠后把区域还原成浮着时的样子：原来收着
+ * 就收起，原来在看别的容器就切回去，作者正在看的东西不受影响。
+ */
+async function closeFloating(store: LayoutDocStore, quickPick: QuickPick, floating: string, viewId: string, scenes?: SceneStore | null): Promise<CommandResult<unknown>> {
+    const before = new Map((["sidebar", "auxiliarybar", "panel"] as const).map((region) => {
+        const doc = store.actions.document();
+        const anchor = regionAnchor(doc, region);
+        return [region, {visible: store.actions.partVisible(region), container: anchor === null ? null : doc.panels[anchor]?.activeContainer ?? null}] as const;
+    }));
+    const docked = await store.actions.dockFloat(floating);
+    if (!docked.ok) return resultOf(docked);
+    const doc = store.actions.document();
+    const hit = findTab(doc, viewKey(viewId));
+    const region = hit === null ? null : regionOf(doc, hit.panel);
+    if (hit === null || region === null) return DONE;
+    const previous = before.get(region)!;
+    if (previous.visible && previous.container !== null && previous.container !== doc.panels[hit.panel]?.container
+        && regionContainers(doc, region).some((container) => container.id === previous.container)) {
+        return resultOf(store.actions.showContainer(previous.container));
+    }
     return partCommands(() => store, quickPick, scenes)[SET_PART_HIDDEN_COMMAND].run({part: region, hidden: true});
 }
 

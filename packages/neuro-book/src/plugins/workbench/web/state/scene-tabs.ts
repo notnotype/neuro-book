@@ -11,7 +11,7 @@
  * - 没有标签条的场景（因果、编排）换到认领它的场景，没有场景认领时换到 IDE 模式。
  *
  * “明确打开”经 `wrap` 过的结构操作认出来（编辑器只经它们改结构）；自己做的激活用 `own` 排除。换场景的决定推迟一个宏任务：
- * 一条命令会连着打开两张页面（双屏对照先开因果、再开编排），只看最后的结果。
+ * 一条命令会连着打开两张页面（全书剧情双视图先开因果、再开编排），只看最后的结果。
  */
 
 import {computed, shallowRef, watch} from "@vue/reactivity";
@@ -312,7 +312,7 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
             routeTo(target, key);
             return;
         }
-        // 主画布还画着（双屏对照）就不换场景。
+        // 主画布还画着（全书剧情双视图）就不换场景。
         const staged = treeEditors(doc).some((id) => {
             const active = activeOf(doc, id);
             return active !== null && addressOf(active) === `${PAGE_SCHEME}${stageSurface}`;
