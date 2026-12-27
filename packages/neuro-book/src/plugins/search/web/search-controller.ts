@@ -241,15 +241,35 @@ export function createSearchController(options: SearchControllerOptions): Search
     let replaceTimer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
 
-    const clearTimers = (): void => {
+    const clearQueryTimer = (): void => {
         if (queryTimer !== null) {
             clearTimeout(queryTimer);
             queryTimer = null;
         }
+    };
+
+    const clearReplaceTimer = (): void => {
         if (replaceTimer !== null) {
             clearTimeout(replaceTimer);
             replaceTimer = null;
         }
+    };
+
+    const clearTimers = (): void => {
+        clearQueryTimer();
+        clearReplaceTimer();
+    };
+
+    /** 立即作废当前替换计划与在途预演请求，杜绝条件变更后的防抖/异步竞态误执行旧计划。 */
+    const invalidateReplacePlan = (): void => {
+        replaceSeq += 1;
+        clearReplaceTimer();
+        replacePlan.value = null;
+        preparingReplace.value = false;
+        replaceErrorCode.value = null;
+        replaceErrorDetail.value = "";
+        blockedDocuments.value = [];
+        conflictChapters.value = [];
     };
 
     const entityCard = computed<SearchEntityCardModel | null>(() => matchedEntity.value);
@@ -470,6 +490,8 @@ export function createSearchController(options: SearchControllerOptions): Search
 
     const runSearch = async (runOptions?: {readonly jumpToChapterId?: string; readonly keepActive?: boolean}): Promise<void> => {
         if (disposed) return;
+        // 立即取消尚未触发的防抖计时器，防止快打字后立即 Enter 或点击热力柱被滞后定时器覆盖结果。
+        clearQueryTimer();
         const seq = ++searchSeq;
         const rawQuery = query.value;
         const trimmed = rawQuery.trim();
@@ -488,9 +510,7 @@ export function createSearchController(options: SearchControllerOptions): Search
             lastEntityId = null;
             excludedAliases.value = new Set();
             knownAliasCounts.value = {};
-            replacePlan.value = null;
-            replaceErrorCode.value = null;
-            replaceErrorDetail.value = "";
+            invalidateReplacePlan();
             elapsedMs.value = null;
             return;
         }
@@ -657,21 +677,28 @@ export function createSearchController(options: SearchControllerOptions): Search
     };
 
     const openOverlay = (opts?: {readonly query?: string; readonly replace?: boolean; readonly domain?: string}): void => {
-        const hadQuery = query.value;
+        const queryChanged = opts?.query !== undefined && opts.query !== query.value;
         const nextReplace = opts?.replace ?? replaceMode.value;
-        if (opts?.query !== undefined && opts.query !== hadQuery) {
+        const replaceChanged = opts?.replace !== undefined && nextReplace !== replaceMode.value;
+        if (queryChanged && opts?.query !== undefined) {
             query.value = opts.query;
         }
         if (opts?.domain !== undefined) {
             activeDomain.value = normalizeDomainFilter(opts.domain);
         }
-        if (opts?.replace !== undefined) {
+        if (replaceChanged) {
             replaceMode.value = nextReplace;
+        }
+        if (queryChanged || replaceChanged) {
+            excludedChapterIds.value = new Set();
+            excludedHitIds.value = new Set();
+            invalidateReplacePlan();
         }
         open.value = true;
         openSeq.value += 1;
-        if (query.value.trim().length > 0 && (opts?.query !== undefined || hits.value.length === 0)) {
-            void runSearch({keepActive: opts?.query === undefined});
+        if (query.value.trim().length > 0 && (queryChanged || replaceChanged || hits.value.length === 0)) {
+            // 切入替换态或换词时必须重查：若此前开启了别名扩展，切入替换态会剔除只读别名命中并重新预演替换计划。
+            void runSearch({keepActive: !queryChanged});
         } else if (replaceMode.value && query.value.trim().length > 0 && replacePlan.value === null) {
             void prepareReplaceNow();
         }
@@ -697,9 +724,9 @@ export function createSearchController(options: SearchControllerOptions): Search
         query.value = value;
         excludedChapterIds.value = new Set();
         excludedHitIds.value = new Set();
-        conflictChapters.value = [];
+        invalidateReplacePlan();
         if (immediate) {
-            if (queryTimer !== null) clearTimeout(queryTimer);
+            clearQueryTimer();
             void runSearch();
         } else {
             scheduleSearch();
@@ -709,6 +736,7 @@ export function createSearchController(options: SearchControllerOptions): Search
     const setReplacement = (value: string): void => {
         if (replacement.value === value) return;
         replacement.value = value;
+        invalidateReplacePlan();
         if (replaceMode.value && query.value.trim().length > 0) {
             schedulePrepareReplace();
         }
@@ -717,10 +745,7 @@ export function createSearchController(options: SearchControllerOptions): Search
     const setReplaceMode = (enabled: boolean): void => {
         if (replaceMode.value === enabled) return;
         replaceMode.value = enabled;
-        replaceErrorCode.value = null;
-        replaceErrorDetail.value = "";
-        blockedDocuments.value = [];
-        conflictChapters.value = [];
+        invalidateReplacePlan();
         if (enabled) {
             // 展开替换时切回字面/正则精确查询（自动护住马甲别名，不让异名混入替换计划）。
             excludedChapterIds.value = new Set();
@@ -728,11 +753,8 @@ export function createSearchController(options: SearchControllerOptions): Search
             if (query.value.trim().length > 0) {
                 void runSearch({keepActive: true});
             }
-        } else {
-            replacePlan.value = null;
-            if (query.value.trim().length > 0) {
-                void runSearch({keepActive: true});
-            }
+        } else if (query.value.trim().length > 0) {
+            void runSearch({keepActive: true});
         }
     };
 
@@ -753,6 +775,7 @@ export function createSearchController(options: SearchControllerOptions): Search
         quoteMode.value = mode;
         excludedChapterIds.value = new Set();
         excludedHitIds.value = new Set();
+        invalidateReplacePlan();
         if (query.value.trim().length > 0) {
             void runSearch();
         }
@@ -762,6 +785,7 @@ export function createSearchController(options: SearchControllerOptions): Search
         scopeGroupPath.value = groupPath === null || groupPath.length === 0 ? null : [...groupPath];
         excludedChapterIds.value = new Set();
         excludedHitIds.value = new Set();
+        invalidateReplacePlan();
         if (query.value.trim().length > 0) {
             void runSearch();
         }
@@ -784,6 +808,7 @@ export function createSearchController(options: SearchControllerOptions): Search
         }
         excludedChapterIds.value = new Set();
         excludedHitIds.value = new Set();
+        invalidateReplacePlan();
         if (query.value.trim().length > 0) {
             void runSearch();
         }
@@ -817,6 +842,9 @@ export function createSearchController(options: SearchControllerOptions): Search
         regex.value = false;
         strictPunctuation.value = false;
         excludedAliases.value = new Set();
+        excludedChapterIds.value = new Set();
+        excludedHitIds.value = new Set();
+        invalidateReplacePlan();
         if (query.value.trim().length > 0) {
             void runSearch();
         }
@@ -987,12 +1015,7 @@ export function createSearchController(options: SearchControllerOptions): Search
 
     const executeBatchReplace = async (): Promise<boolean> => {
         if (disposed || executingReplace.value) return false;
-        if (replacePlan.value === null) {
-            await prepareReplaceNow();
-        }
-        const plan = replacePlan.value;
-        if (plan === null) return false;
-
+        // 立刻置执行锁再准备计划，防止 replacePlan 为空期间并发重入。
         executingReplace.value = true;
         replaceErrorCode.value = null;
         replaceErrorDetail.value = "";
@@ -1000,11 +1023,18 @@ export function createSearchController(options: SearchControllerOptions): Search
         conflictChapters.value = [];
         undoState.value = {status: "idle", message: "", conflictPaths: []};
 
-        const executedQuery = query.value;
-        const executedReplacement = replacement.value;
-        const requestId = generateRequestId();
-
         try {
+            clearReplaceTimer();
+            if (replacePlan.value === null) {
+                await prepareReplaceNow();
+            }
+            const plan = replacePlan.value;
+            if (disposed || plan === null) return false;
+
+            const executedQuery = query.value;
+            const executedReplacement = replacement.value;
+            const requestId = generateRequestId();
+
             const res = await client.executeReplace({
                 planId: plan.planId,
                 requestId,
@@ -1022,7 +1052,7 @@ export function createSearchController(options: SearchControllerOptions): Search
             lastReport.value = res.value;
             lastReplaceQuery.value = executedQuery;
             lastReplaceText.value = executedReplacement;
-            replacePlan.value = null;
+            invalidateReplacePlan();
             excludedChapterIds.value = new Set();
             excludedHitIds.value = new Set();
             // 替换完成后重查最新正文（若替换词非空则继续保留当前视图并刷新结果）。
@@ -1037,36 +1067,29 @@ export function createSearchController(options: SearchControllerOptions): Search
         if (disposed || executingReplace.value || !hit.replaceable || hit.meta.kind !== "chapter" || hit.meta.chapterId === undefined) {
             return false;
         }
-        if (replacePlan.value === null) {
-            await prepareReplaceNow();
-        }
-        const plan = replacePlan.value;
-        if (plan === null) return false;
-        const targetChapterId = hit.meta.chapterId;
-        const targetAnchor = hit.meta.replaceHitId ?? hit.hitId;
-
-        const otherChapterIds = plan.chapters
-            .filter((ch) => ch.chapterId !== targetChapterId)
-            .map((ch) => ch.chapterId);
-        const targetChapter = plan.chapters.find((ch) => ch.chapterId === targetChapterId);
-        const otherHitIds = (targetChapter?.edits ?? [])
-            .filter((edit) => edit.hitId !== targetAnchor)
-            .map((edit) => edit.hitId);
-
+        // 立刻置执行锁，并在后端通过显式 onlyHitId 白名单精确只替本处，杜绝预览截断误替。
         executingReplace.value = true;
         replaceErrorCode.value = null;
         replaceErrorDetail.value = "";
         blockedDocuments.value = [];
         conflictChapters.value = [];
+        undoState.value = {status: "idle", message: "", conflictPaths: []};
 
-        const executedQuery = query.value;
-        const executedReplacement = replacement.value;
         try {
+            clearReplaceTimer();
+            if (replacePlan.value === null) {
+                await prepareReplaceNow();
+            }
+            const plan = replacePlan.value;
+            if (disposed || plan === null) return false;
+            const targetAnchor = hit.meta.replaceHitId ?? hit.hitId;
+
+            const executedQuery = query.value;
+            const executedReplacement = replacement.value;
             const res = await client.executeReplace({
                 planId: plan.planId,
                 requestId: generateRequestId(),
-                ...(otherChapterIds.length > 0 ? {excludedChapterIds: otherChapterIds} : {}),
-                ...(otherHitIds.length > 0 ? {excludedHitIds: otherHitIds} : {}),
+                onlyHitId: targetAnchor,
             });
             if (disposed) return false;
             if (!res.ok) {
@@ -1079,7 +1102,7 @@ export function createSearchController(options: SearchControllerOptions): Search
             lastReport.value = res.value;
             lastReplaceQuery.value = executedQuery;
             lastReplaceText.value = executedReplacement;
-            replacePlan.value = null;
+            invalidateReplacePlan();
             await runSearch({keepActive: false});
             return true;
         } finally {
@@ -1088,13 +1111,26 @@ export function createSearchController(options: SearchControllerOptions): Search
     };
 
     const undoLastReplace = async (undoOptions?: {readonly skipConflicts?: boolean}): Promise<RevertOutcome | null> => {
+        if (disposed || undoState.value.status === "reverting") return null;
         const groupId = lastReport.value?.historyGroupId;
         if (groupId === null || groupId === undefined) return null;
         undoState.value = {status: "reverting", message: "", conflictPaths: []};
-        const outcome = await client.revertReplaceGroup(
-            groupId,
-            undoOptions?.skipConflicts === true ? {skipConflicts: true} : undefined,
-        );
+        let outcome: RevertOutcome;
+        try {
+            outcome = await client.revertReplaceGroup(
+                groupId,
+                undoOptions?.skipConflicts === true ? {skipConflicts: true} : undefined,
+            );
+        } catch (err) {
+            if (!disposed) {
+                undoState.value = {
+                    status: "failed",
+                    message: err instanceof Error ? err.message : String(err),
+                    conflictPaths: [],
+                };
+            }
+            return null;
+        }
         if (disposed) return outcome;
 
         if (outcome.status === "reverted") {

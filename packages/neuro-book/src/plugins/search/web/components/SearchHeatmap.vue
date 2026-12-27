@@ -311,7 +311,7 @@ function barAriaLabel(bar: HeatmapChapterBar): string {
     height: 100%;
     padding: 0;
     border: 0;
-    border-radius: 2px;
+    border-radius: var(--radius-inline);
     background: transparent;
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout);
@@ -355,7 +355,7 @@ function barAriaLabel(bar: HeatmapChapterBar): string {
 
 .search-heatmap__fill {
     width: 100%;
-    border-radius: 2px;
+    border-radius: var(--radius-inline);
     background: color-mix(in srgb, var(--text-muted) 22%, transparent);
     transition:
         height var(--motion-base) var(--ease-layout),

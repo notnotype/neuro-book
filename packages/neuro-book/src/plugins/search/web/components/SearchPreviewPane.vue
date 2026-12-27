@@ -156,7 +156,7 @@ const snippetSegments = computed(() =>
                 </div>
 
                 <div class="search-preview__actions">
-                    <span v-if="!narrowBackVisible && totalHits > 0" class="search-preview__counter tabular-nums">
+                    <span v-if="totalHits > 0" class="search-preview__counter search-preview__counter--desktop tabular-nums" data-search-hit-counter>
                         {{ hitIndex + 1 }} / {{ totalHits }}
                     </span>
                     <button

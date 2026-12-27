@@ -47,6 +47,7 @@ const emit = defineEmits<{
 const text = useSearchText();
 const uid = useId();
 const replaceDisabledId = `${uid}-replace-disabled`;
+const panelRootRef = ref<HTMLElement | null>(null);
 const queryInputRef = ref<HTMLInputElement | null>(null);
 const replaceInputRef = ref<HTMLInputElement | null>(null);
 const impactsExpanded = ref(false);
@@ -285,9 +286,69 @@ function chapterCheck(chapterHits: ReadonlyArray<SearchHit>) {
     return chapterReplaceCheckState(chapterHits, c.value.excludedChapterIds.value, c.value.excludedHitIds.value);
 }
 
+function volumeChapterIds(vol: GroupedVolumeBucket): ReadonlyArray<string> {
+    const ids = new Set<string>();
+    for (const ch of vol.chapters) {
+        if (ch.chapterId !== null) ids.add(ch.chapterId);
+    }
+    // 跨分页大书下，一并合并 replacePlan 与全书分布槽位中属于同一卷分组前缀的全部章节 ID。
+    if (vol.groupPath.length > 0) {
+        const matchesVol = (gp: ReadonlyArray<string>): boolean =>
+            gp.length === vol.groupPath.length && gp.every((seg, idx) => seg === vol.groupPath[idx]);
+        for (const ch of c.value.replacePlan.value?.chapters ?? []) {
+            if (matchesVol(ch.groupPath)) ids.add(ch.chapterId);
+        }
+        for (const slot of c.value.distribution.value?.chapters ?? []) {
+            if (slot.count > 0 && matchesVol(slot.groupPath)) ids.add(slot.chapterId);
+        }
+    }
+    return [...ids];
+}
+
 function volumeCheck(vol: GroupedVolumeBucket) {
     const allHits = vol.chapters.flatMap((ch) => ch.hits);
-    return chapterReplaceCheckState(allHits, c.value.excludedChapterIds.value, c.value.excludedHitIds.value);
+    const loadedState = chapterReplaceCheckState(allHits, c.value.excludedChapterIds.value, c.value.excludedHitIds.value);
+    const fullIds = volumeChapterIds(vol);
+    if (fullIds.length <= vol.chapters.length) return loadedState;
+
+    // 跨分页时把计划或分布中尚未载入列表的同卷章节也纳入整卷勾选计数与三态。
+    const loadedIds = new Set(vol.chapters.map((ch) => ch.chapterId).filter((id): id is string => id !== null));
+    const planByChapter = new Map((c.value.replacePlan.value?.chapters ?? []).map((ch) => [ch.chapterId, ch]));
+    const slotByChapter = new Map((c.value.distribution.value?.chapters ?? []).map((s) => [s.chapterId, s]));
+    let extraReplaceable = 0;
+    let extraSelected = 0;
+    for (const id of fullIds) {
+        if (loadedIds.has(id)) continue;
+        const count = planByChapter.get(id)?.editCount ?? slotByChapter.get(id)?.count ?? 0;
+        if (count <= 0) continue;
+        extraReplaceable += count;
+        if (!c.value.excludedChapterIds.value.has(id)) extraSelected += count;
+    }
+    const replaceable = loadedState.replaceable + extraReplaceable;
+    const selected = loadedState.selected + extraSelected;
+    if (replaceable === 0 || selected === 0) return {state: "unchecked" as const, selected, replaceable};
+    if (selected === replaceable) return {state: "checked" as const, selected, replaceable};
+    return {state: "indeterminate" as const, selected, replaceable};
+}
+
+function isPlotDangerBadge(
+    meta: Extract<SearchHit["meta"], {kind: "plot-beat"}>,
+    badgeIndex: number,
+    totalShown: number,
+): boolean {
+    const dangerTailCount =
+        (meta.longSilenceChapters !== undefined && meta.longSilenceChapters > 0 ? 1 : 0) +
+        (meta.payoffUnplanned === true ? 1 : 0);
+    if (dangerTailCount > 0 && badgeIndex >= totalShown - dangerTailCount) return true;
+    // `dropped` 位于基础阶段徽章之后（索引 1）。
+    if (meta.dropped === true && badgeIndex === 1) return true;
+    return false;
+}
+
+function formatConflictFiles(paths: ReadonlyArray<string>): string {
+    const names = paths.map((p) => p.split(/[\\/]/u).pop() || p);
+    if (names.length <= 3) return names.join("、");
+    return `${names.slice(0, 3).join("、")} 等 ${names.length} 份`;
 }
 
 function aliasAnnotationOfHit(hit: SearchHit) {
@@ -312,7 +373,11 @@ async function onHitClick(hit: SearchHit): Promise<void> {
     await c.value.selectHit(hit.hitId);
     if (props.mode === "split") {
         await c.value.openHitTarget(hit.target, {closeModal: false});
-    } else {
+        return;
+    }
+    // 仅在实际窄屏容器（<= 720px）内切入单栏详情态，避免宽屏桌面端误置 narrowDetailOpen。
+    const width = panelRootRef.value?.clientWidth ?? 0;
+    if (width > 0 && width <= 720) {
         narrowDetailOpen.value = true;
     }
 }
@@ -365,6 +430,7 @@ function onJumpChapter(chapterId: string): void {
 
 <template>
     <div
+        ref="panelRootRef"
         class="search-panel"
         :class="[
             mode === 'split' ? 'search-panel--split' : 'search-panel--modal',
@@ -639,26 +705,50 @@ function onJumpChapter(chapterId: string): void {
                 <div
                     v-if="c.lastReport.value !== null"
                     class="search-panel__batch-banner"
-                    :class="{'search-panel__batch-banner--warn': c.lastReport.value.status === 'partial'}"
+                    :class="{
+                        'search-panel__batch-banner--warn':
+                            c.lastReport.value.status === 'partial' || c.lastReport.value.revertibility !== 'full',
+                    }"
                     data-search-batch-banner
                 >
                     <div class="search-panel__batch-left">
-                        <span class="i-lucide-check-circle-2 h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span class="tabular-nums">
-                            {{
-                                c.lastReport.value.status === "completed"
-                                    ? text("ui.batchDone", {
-                                          chapters: c.lastReport.value.writtenChapters,
-                                          edits: c.lastReport.value.totalReplacements,
-                                          query: c.lastReplaceQuery.value,
-                                          replacement: c.lastReplaceText.value,
-                                      })
-                                    : text("ui.batchPartial", {
-                                          chapters: c.lastReport.value.writtenChapters,
-                                          edits: c.lastReport.value.totalReplacements,
-                                      })
-                            }}
-                        </span>
+                        <span
+                            :class="
+                                c.lastReport.value.status === 'partial' || c.lastReport.value.revertibility !== 'full'
+                                    ? 'i-lucide-alert-triangle'
+                                    : 'i-lucide-check-circle-2'
+                            "
+                            class="h-4 w-4 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <div class="search-panel__batch-copy">
+                            <span class="tabular-nums">
+                                {{
+                                    c.lastReport.value.status === "completed"
+                                        ? text("ui.batchDone", {
+                                              chapters: c.lastReport.value.writtenChapters,
+                                              edits: c.lastReport.value.totalReplacements,
+                                              query: c.lastReplaceQuery.value,
+                                              replacement: c.lastReplaceText.value,
+                                          })
+                                        : text("ui.batchPartial", {
+                                              chapters: c.lastReport.value.writtenChapters,
+                                              edits: c.lastReport.value.totalReplacements,
+                                          })
+                                }}
+                            </span>
+                            <span
+                                v-if="c.lastReport.value.revertibility !== 'full'"
+                                class="search-panel__batch-note"
+                                data-search-revertibility-warn
+                            >
+                                {{
+                                    c.lastReport.value.revertibility === "partial"
+                                        ? text("ui.batchRevertPartial")
+                                        : text("ui.batchRevertUnavailable")
+                                }}
+                            </span>
+                        </div>
                     </div>
                     <div class="search-panel__batch-actions">
                         <button
@@ -695,9 +785,18 @@ function onJumpChapter(chapterId: string): void {
                     class="search-panel__batch-banner search-panel__batch-banner--warn"
                     data-search-undo-blocked
                 >
-                    <span class="tabular-nums">
-                        {{ text("ui.undoBlocked", {count: c.undoState.value.conflictPaths.length}) }}
-                    </span>
+                    <div class="search-panel__batch-copy">
+                        <span class="tabular-nums">
+                            {{ text("ui.undoBlocked", {count: c.undoState.value.conflictPaths.length}) }}
+                        </span>
+                        <span
+                            v-if="c.undoState.value.conflictPaths.length > 0"
+                            class="search-panel__batch-note"
+                            data-search-undo-conflicts
+                        >
+                            {{ text("ui.undoConflictFiles", {files: formatConflictFiles(c.undoState.value.conflictPaths)}) }}
+                        </span>
+                    </div>
                     <button
                         type="button"
                         class="search-panel__undo-btn nb-ui-focus-ring"
@@ -711,14 +810,43 @@ function onJumpChapter(chapterId: string): void {
                 <div
                     v-else-if="c.undoState.value.status === 'reverted' || c.undoState.value.status === 'partial'"
                     class="search-panel__batch-banner"
+                    :class="{'search-panel__batch-banner--warn': c.undoState.value.status === 'partial'}"
                     data-search-undo-done
                 >
+                    <div class="search-panel__batch-copy">
+                        <span>
+                            {{
+                                c.undoState.value.status === "reverted"
+                                    ? text("ui.undoReverted")
+                                    : text("ui.undoPartial", {count: c.undoState.value.conflictPaths.length})
+                            }}
+                        </span>
+                        <span
+                            v-if="c.undoState.value.status === 'partial' && c.undoState.value.conflictPaths.length > 0"
+                            class="search-panel__batch-note"
+                            data-search-undo-conflicts
+                        >
+                            {{ text("ui.undoConflictFiles", {files: formatConflictFiles(c.undoState.value.conflictPaths)}) }}
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        class="search-panel__clear-btn nb-ui-focus-ring"
+                        :aria-label="text('ui.dismissBanner')"
+                        @click="c.dismissReport()"
+                    >
+                        <span class="i-lucide-x h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                </div>
+
+                <div
+                    v-else-if="c.undoState.value.status === 'failed'"
+                    class="search-panel__alert"
+                    role="alert"
+                    data-search-undo-failed
+                >
                     <span>
-                        {{
-                            c.undoState.value.status === "reverted"
-                                ? text("ui.undoReverted")
-                                : text("ui.undoPartial", {count: c.undoState.value.conflictPaths.length})
-                        }}
+                        {{ text("ui.undoFailed", {reason: c.undoState.value.message || "unknown"}) }}
                     </span>
                     <button
                         type="button"
@@ -855,7 +983,7 @@ function onJumpChapter(chapterId: string): void {
                     </div>
 
                     <!-- 检索结果树 -->
-                    <template v-else>
+                    <div v-else role="listbox" :aria-label="text('ui.resultsListLabel')">
                         <!-- 1. 正文卷章按阅读序分组 -->
                         <div
                             v-for="vol in chapterVolumes"
@@ -876,7 +1004,7 @@ function onJumpChapter(chapterId: string): void {
                                         :data-search-vol-check="vol.title ?? vol.key"
                                         @change="
                                             c.toggleVolumeExclusion(
-                                                vol.chapters.map((ch) => ch.chapterId).filter((id): id is string => id !== null),
+                                                volumeChapterIds(vol),
                                                 vol.chapters.flatMap((ch) => ch.hits),
                                             )
                                         "
@@ -1102,10 +1230,16 @@ function onJumpChapter(chapterId: string): void {
                                         <span class="search-panel__chap-title">{{ hit.title }}</span>
                                         <template v-if="hit.meta.kind === 'plot-beat'">
                                             <span
-                                                v-for="badge in hit.meta.badges.slice(0, 3)"
+                                                v-for="(badge, bIdx) in hit.meta.badges.slice(0, 3)"
                                                 :key="badge"
                                                 class="search-panel__meta-tag"
-                                                :class="{'search-panel__meta-tag--danger': badge.includes('未提及') || badge.includes('未排回收')}"
+                                                :class="{
+                                                    'search-panel__meta-tag--danger': isPlotDangerBadge(
+                                                        hit.meta,
+                                                        bIdx,
+                                                        hit.meta.badges.length,
+                                                    ),
+                                                }"
                                             >
                                                 {{ badge }}
                                             </span>
@@ -1157,7 +1291,7 @@ function onJumpChapter(chapterId: string): void {
                                 {{ c.loadingMore.value ? text("ui.loadingMore") : text("ui.loadMore") }}
                             </Button>
                         </div>
-                    </template>
+                    </div>
                 </div>
             </section>
 
@@ -1597,6 +1731,18 @@ function onJumpChapter(chapterId: string): void {
     gap: var(--space-3);
     min-width: 0;
     color: var(--status-success);
+}
+
+.search-panel__batch-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.search-panel__batch-note {
+    font-size: var(--text-2xs);
+    color: var(--text-secondary);
 }
 
 .search-panel__batch-banner--warn .search-panel__batch-left {
@@ -2110,6 +2256,10 @@ function onJumpChapter(chapterId: string): void {
 
     .search-panel--modal.search-panel--narrow-detail :deep(.search-preview__narrow-bar) {
         display: flex;
+    }
+
+    .search-panel--modal.search-panel--narrow-detail :deep(.search-preview__counter--desktop) {
+        display: none;
     }
 }
 

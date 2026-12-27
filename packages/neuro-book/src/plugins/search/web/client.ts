@@ -364,11 +364,15 @@ export function createBrowserSearchClient(options: SearchClientOptions): Created
 
             const targetSpec = preparedTargetsByPlan.get(input.planId);
             const excludedSet = new Set(input.excludedChapterIds ?? []);
+            const onlyChapterMatch = input.onlyHitId === undefined ? null : /^(?:rp|ch):([^:]+):/u.exec(input.onlyHitId);
+            const onlyChapterId = onlyChapterMatch?.[1] ?? null;
             const settleTargets = targetSpec === undefined
                 ? [BINDER_ADDRESS_PREFIX]
                 : targetSpec.kind === "binder-prefix"
                   ? [BINDER_ADDRESS_PREFIX]
-                  : targetSpec.chapters.filter((ch) => !excludedSet.has(ch.chapterId)).map((ch) => ch.address);
+                  : onlyChapterId !== null
+                    ? targetSpec.chapters.filter((ch) => ch.chapterId === onlyChapterId && !excludedSet.has(ch.chapterId)).map((ch) => ch.address)
+                    : targetSpec.chapters.filter((ch) => !excludedSet.has(ch.chapterId)).map((ch) => ch.address);
             const settled = settleTargets.length === 0
                 ? {ok: true as const, lease: null}
                 : await settleDocumentsForBatch(documents, settleTargets);

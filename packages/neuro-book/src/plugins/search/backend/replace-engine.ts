@@ -652,6 +652,9 @@ export class ProjectReplaceEngine {
 
         const excludedChapters = new Set(input.excludedChapterIds ?? []);
         const excludedHits = normalizeExcludedHitSet(input.excludedHitIds);
+        const onlyHitTarget = input.onlyHitId === undefined
+            ? null
+            : (toReplaceHitIdFromAnyHitId(input.onlyHitId) ?? input.onlyHitId);
         const selectedChapters: Array<{
             readonly planned: PlannedChapter;
             readonly edits: ReadonlyArray<StoredPlannedEdit>;
@@ -660,9 +663,14 @@ export class ProjectReplaceEngine {
 
         for (const chapter of plan.chapters) {
             if (excludedChapters.has(chapter.descriptor.chapterId)) continue;
-            const activeEdits = excludedHits.size === 0
-                ? chapter.edits
-                : chapter.edits.filter((edit) => !excludedHits.has(edit.hitId));
+            let activeEdits: ReadonlyArray<StoredPlannedEdit>;
+            if (onlyHitTarget !== null) {
+                activeEdits = chapter.edits.filter((edit) => edit.hitId === onlyHitTarget && !excludedHits.has(edit.hitId));
+            } else {
+                activeEdits = excludedHits.size === 0
+                    ? chapter.edits
+                    : chapter.edits.filter((edit) => !excludedHits.has(edit.hitId));
+            }
             if (activeEdits.length === 0) continue;
 
             const afterRawText = activeEdits.length === chapter.edits.length

@@ -506,6 +506,8 @@ export type PrepareReplaceOutput = Static<typeof PrepareReplaceOutputSchema>;
 export const ExecuteReplaceInputSchema = Type.Object({
     planId: Type.String({minLength: 1}),
     requestId: Type.String({minLength: 1, maxLength: 128}),
+    /** 仅替换单处命中时的显式白名单锚点（支持 `rp:...` 或 `ch:...`）；设置后仅执行该唯一处，避免预览截断时反推排除列表误替。 */
+    onlyHitId: Type.Optional(Type.String({minLength: 1, maxLength: 512})),
     excludedChapterIds: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 5000})),
     excludedHitIds: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: 20_000})),
 }, {additionalProperties: false});
