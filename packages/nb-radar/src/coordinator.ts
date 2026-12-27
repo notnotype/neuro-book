@@ -1109,8 +1109,11 @@ export class RadarCoordinator {
                                 timezone: outcome.data.timezone ?? timezone,
                             });
 
-                            publishedSliceIds.push(slice.sliceId);
-                            touchedPlatforms.add(platform);
+                            const keptEarlier = slice.status === "superseded";
+                            if (!keptEarlier) {
+                                publishedSliceIds.push(slice.sliceId);
+                                touchedPlatforms.add(platform);
+                            }
                             completedBoards += 1;
                             items.push({
                                 boardId: board.boardId,
@@ -1118,9 +1121,9 @@ export class RadarCoordinator {
                                 sliceId: slice.sliceId,
                                 modeUsed: outcome.modeUsed,
                                 degradedFrom: outcome.degradedFrom ?? null,
-                                status: effectiveStatus,
-                                reasonCode: null,
-                                skipCode: null,
+                                status: keptEarlier ? "partial" : effectiveStatus,
+                                reasonCode: keptEarlier ? "kept-fuller-slice" : null,
+                                skipCode: keptEarlier ? "kept-fuller-slice" : null,
                                 itemCount: slice.itemCount,
                                 coveredDepth: slice.coveredDepth,
                                 fieldCompleteness: slice.fieldCompleteness,

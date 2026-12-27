@@ -478,10 +478,11 @@
         "stylelabExportNext": "The files are in the folder below. Open them in a text editor or feed them to a style tool.",
         "stylelabCopyPath": "Copy path",
         "stylelabPathCopied": "Path copied",
-        "stylelabFrozenWorks": "{{platform}}: sampled chapters of {{count}} selected books"
+        "stylelabFrozenWorks": "{{platform}}: sampled chapters of {{count}} selected books",
+        "genesisGeneralCategory": "General"
     },
     "common": {
-        "loading": "Reading local rank slices…",
+        "loading": "Loading ranking data…",
         "errorTitle": "Failed to Read Rank Radar Data",
         "retry": "Retry",
         "closeDrawer": "Close book dossier drawer",
@@ -535,7 +536,10 @@
         "slice-expired": "This snapshot was cleaned up. Switch to the latest.",
         "slice-not-found": "Snapshot not found",
         "work-not-found": "No record of this book",
-        "handoff-target-unavailable": "The opening draft is unavailable; the note was copied to your clipboard"
+        "handoff-target-unavailable": "The opening draft is unavailable; the note was copied to your clipboard",
+        "auth-expired": "Your sign-in expired. Sign in again in the radar browser, then retry",
+        "source-revoked": "This source's plugin was disabled, so nothing was saved",
+        "kept-fuller-slice": "This result was smaller than today's existing board, which is still shown"
     },
     "collect": {
         "boardFailed": "{{board}}: {{reason}}",

@@ -188,6 +188,8 @@ export const ReasonCodeSchema = Type.Union([
     Type.Literal("network-error"),
     Type.Literal("budget-exceeded"),
     Type.Literal("source-revoked"),
+    /** 这次的结果比当日已有的榜残或浅，已落库但没有生效。 */
+    Type.Literal("kept-fuller-slice"),
 ]);
 export type ReasonCode = Static<typeof ReasonCodeSchema>;
 export type RadarSkipCode = ReasonCode;
@@ -213,6 +215,7 @@ export function recoveryActionForReason(reason: ReasonCode | null): ReasonRecove
         case "app-only-skipped":
         case "platform-chapter-centric":
         case "source-revoked":
+        case "kept-fuller-slice":
             return "none";
         case "auth-required":
         case "auth-expired":

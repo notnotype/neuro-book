@@ -129,7 +129,7 @@ export interface RadarRemoteAdapter {
     }): Promise<RadarRpcOutcome<ManualSnapshotPreviewResponse>>;
     commitManualSnapshot(input: CommitManualSnapshotRpcInput): Promise<RadarRpcOutcome<CommitManualSnapshotRpcOutput>>;
     collect(input: CollectBoardsInput, options?: {readonly signal?: AbortSignal}): Promise<RadarRpcOutcome<RadarRunRecord>>;
-    retryFailedRunItems(input: RetryFailedRunItemsInput): Promise<RadarRpcOutcome<RadarRunRecord>>;
+    retryFailedRunItems(input: RetryFailedRunItemsInput, options?: {readonly signal?: AbortSignal}): Promise<RadarRpcOutcome<RadarRunRecord>>;
     collectChapters(input: CollectChaptersInput, options?: {readonly signal?: AbortSignal}): Promise<RadarRpcOutcome<CollectChaptersOutput>>;
     openDedicatedLoginWindow(input: OpenDedicatedLoginInput): Promise<RadarRpcOutcome<OpenDedicatedLoginOutput>>;
     confirmExternalCdpTarget(): Promise<RadarRpcOutcome<{readonly confirmed: boolean; readonly browserVersion: string | null}>>;
@@ -207,7 +207,9 @@ export function createBrowserClientAdapter(client: RadarBrowserClient): RadarRem
         collect: async (input, options) => unwrapRemoteResult(
             await client.collect(input, options?.signal ? {signal: options.signal} : undefined),
         ),
-        retryFailedRunItems: async (input) => unwrapRemoteResult(await client.retryFailedRunItems(input)),
+        retryFailedRunItems: async (input, options) => unwrapRemoteResult(
+            await client.retryFailedRunItems(input, options?.signal ? {signal: options.signal} : undefined),
+        ),
         collectChapters: async (input, options) => unwrapRemoteResult(
             await client.collectChapters(input, options?.signal ? {signal: options.signal} : undefined),
         ),
@@ -1696,14 +1698,18 @@ export function createRadarDashboardController(
             (item.status === "failed" || item.status === "partial" || item.status === "skipped")
             && item.reasonCode !== "app-only-skipped"
             && item.reasonCode !== "platform-chapter-centric"
+            // 重抓只会得到同样的浅榜
+            && item.reasonCode !== "kept-fuller-slice"
         ));
     });
 
     function summarizeRunFailure(run: RadarRunRecord): string | null {
         const published = run.publishedSliceIds?.length ?? run.items.filter((i) => i.sliceId !== null && i.sliceId !== undefined).length;
-        if (published > 0 && run.status !== "failed") return null;
-        const details = run.items
-            .filter((i) => i.status !== "ok")
+        // 没生效的榜单即使别的榜都成功也要说出来，否则看起来像已经更新了。
+        const kept = run.items.filter((i) => i.reasonCode === "kept-fuller-slice");
+        const succeeded = published > 0 && run.status !== "failed";
+        if (succeeded && kept.length === 0) return null;
+        const details = (succeeded ? kept : run.items.filter((i) => i.status !== "ok"))
             .map((i) => {
                 const board = resolveBoardDisplayName(i.boardId, boards.value, overviewData.value?.literalSnapshot ?? null, locale.value);
                 return message("collect.boardFailed", {board, reason: describeError(i.reasonCode ?? i.status)});
@@ -1769,7 +1775,7 @@ export function createRadarDashboardController(
     async function retryRecoverableRunItems(): Promise<void> {
         const runId = channelStatusReport.value?.latestRun?.runId;
         if (!runId) return;
-        await runCollect(() => remote.retryFailedRunItems({runId, allowCdp: true}));
+        await runCollect((signal) => remote.retryFailedRunItems({runId, allowCdp: true}, {signal}));
     }
 
     async function openDedicatedChromeLogin(): Promise<void> {
@@ -2199,7 +2205,7 @@ export function createRadarDashboardController(
         genesisUserPickedMainGenre.value = false;
 
         genesisDraft.sourcePlatform = selectedPlatform.value;
-        genesisDraft.sourceCategory = mainCat || "综合";
+        genesisDraft.sourceCategory = mainCat || message("dialogs.genesisGeneralCategory");
         genesisDraft.sourceSubCategory = subCat;
         genesisDraft.sourceTags = tags;
         genesisDraft.referenceWorkUids = refWorks.map((w) => w.workUid).slice(0, 4);

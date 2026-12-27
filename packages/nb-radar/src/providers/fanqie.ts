@@ -45,6 +45,8 @@ import {evaluateBoardQuality} from "../http/drift";
 import {normalizeAuthorName, normalizeSerialStatus, parseChineseCountNumber} from "../manual/parser";
 
 const FANQIE_BASE_URL = "https://fanqienovel.com";
+/** 分类接口连续这么多次请求失败就整榜中止。 */
+const MAX_CONSECUTIVE_CATEGORY_FAILURES = 3;
 const FANQIE_ALLOWED_HOSTS = [
     "fanqienovel.com",
     "www.fanqienovel.com",
@@ -519,6 +521,7 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
 
             const allEntries: NormalizedRankEntry[] = [];
             const warnings: string[] = [];
+            let consecutiveNetworkFailures = 0;
             if (listedCategories.length === 0) {
                 warnings.push("Fanqie category list is missing from the rank page; only the entry category was read");
             }
@@ -549,6 +552,11 @@ export function createFanqieProvider(options: FanqieProviderOptions = {}): Radar
                             message: listRes.message,
                             retryableWithCdp: listRes.kind === "challenge",
                         };
+                    }
+                    // 接口整个不通时，逐个分类吃满超时会长时间占着写队列。
+                    consecutiveNetworkFailures = listRes.ok ? 0 : consecutiveNetworkFailures + 1;
+                    if (!listRes.ok && consecutiveNetworkFailures >= MAX_CONSECUTIVE_CATEGORY_FAILURES) {
+                        return {status: "failed", code: mapHttpFailureReason(listRes.kind), message: listRes.message, retryableWithCdp: true};
                     }
                     if (!listRes.ok || listRes.data?.code !== 0) {
                         warnings.push(`Fanqie category ${cat.name} failed: ${listRes.ok ? `code ${String(listRes.data?.code)}` : listRes.message}`);

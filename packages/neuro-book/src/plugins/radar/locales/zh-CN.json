@@ -478,10 +478,11 @@
         "stylelabExportNext": "语料在下面的文件夹里，可以用文本编辑器查看，或交给文风分析工具。",
         "stylelabCopyPath": "复制路径",
         "stylelabPathCopied": "路径已复制",
-        "stylelabFrozenWorks": "{{platform}}：所选 {{count}} 本的已采章节"
+        "stylelabFrozenWorks": "{{platform}}：所选 {{count}} 本的已采章节",
+        "genesisGeneralCategory": "综合"
     },
     "common": {
-        "loading": "正在读取本地扫榜切片…",
+        "loading": "正在读取扫榜数据…",
         "errorTitle": "读取扫榜数据失败",
         "retry": "重新读取",
         "closeDrawer": "关闭单书伴读抽屉",
@@ -535,7 +536,10 @@
         "slice-expired": "这份榜单已被清理，请切换到最新",
         "slice-not-found": "找不到这份榜单",
         "work-not-found": "找不到这部作品的记录",
-        "handoff-target-unavailable": "开书草稿现在打不开，寄语已复制到剪贴板"
+        "handoff-target-unavailable": "开书草稿现在打不开，寄语已复制到剪贴板",
+        "auth-expired": "登录过期了。打开扫榜专用浏览器重新登录后再试",
+        "source-revoked": "这个数据来源的插件已停用，没有写入结果",
+        "kept-fuller-slice": "这次抓到的比今天已有的榜单少，仍显示原来那份"
     },
     "collect": {
         "boardFailed": "{{board}}：{{reason}}",

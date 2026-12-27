@@ -431,7 +431,9 @@ export class CdpBrowserManager implements RadarCdpPageExecutor {
             const previous = parseDevToolsActivePortFile(readFileSync(activePortFile, "utf8"));
             if (previous !== null) {
                 const probed = await this.tryFetchVersion(previous.httpBaseUrl);
-                if (probed?.webSocketDebuggerUrl !== undefined) {
+                // 端口可能已被别的浏览器占用：浏览器端点路径（含实例标识）对得上才是原来那个。
+                if (probed?.webSocketDebuggerUrl !== undefined
+                    && new URL(probed.webSocketDebuggerUrl).pathname === new URL(previous.wsUrl).pathname) {
                     validateLoopbackCdpEndpoint(probed.webSocketDebuggerUrl);
                     return probed.webSocketDebuggerUrl;
                 }

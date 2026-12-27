@@ -111,6 +111,9 @@ import {
 
 export {RADAR_DB_SCHEMA_VERSION, SAFE_DISK_FREE_BYTES_DEFAULT};
 
+/** 请求深度低于既有完整榜的这个比例才算“更浅”；番茄按分类数算深度，源站增减一个分类不算。 */
+const SHALLOWER_DEPTH_RATIO = 0.8;
+
 export interface OpenRadarStoreOptions {
     readonly radarDir: string;
     readonly readOnly?: boolean;
@@ -1376,20 +1379,23 @@ export function openRadarStore(options: OpenRadarStoreOptions): RadarSqliteStore
             const maxRank = payload.entries.reduce((m, e) => Math.max(m, e.rankPos), 0);
             const coveredDepth = payload.coveredDepth ?? Math.max(payload.entries.length, maxRank);
             const plannedDepth = payload.plannedDepth ?? board.plannedDepth ?? null;
-            // 残缺或更浅的整榜不得顶掉当日既有的完整榜（radar.data-layer 输出 7、14）：新切片照常落库留痕，
-            // 直接记为 superseded，查询仍读原来那份。
-            const incumbent = coverageKind === "full_board"
-                ? conn.query<{readonly quality_status: string; readonly item_count: number; readonly covered_depth: number}, [string, string, string, string]>(`
-                    SELECT quality_status, item_count, covered_depth FROM radar_board_slices
+            // 实时采集的残榜或浅榜不顶掉当日既有的榜（radar.data-layer 输出 7、14）：新切片照常落库留痕，
+            // 直接记为 superseded，查询仍读原来那份。手工导入是作者的明确动作，总是生效。
+            // 完整结果只比请求深度：源站当天榜单少几本书是真实变化，较早的残榜条目再多也不能挡住它。
+            const incumbent = coverageKind === "full_board" && modeUsed !== "manual"
+                ? conn.query<{readonly quality_status: string; readonly item_count: number; readonly covered_depth: number; readonly planned_depth: number | null}, [string, string, string, string]>(`
+                    SELECT quality_status, item_count, covered_depth, planned_depth FROM radar_board_slices
                     WHERE platform = ? AND snapshot_date = ? AND board_id = ? AND sub_genre_key = ? AND status = 'active'
                     ORDER BY item_count DESC LIMIT 1;
                 `).get(payload.platform, payload.snapshotDate, payload.boardId, subGenreKey)
                 : null;
-            const demoted = incumbent !== null && (
-                (qualityStatus !== "ok" && incumbent.quality_status === "ok")
-                || payload.entries.length < incumbent.item_count
-                || coveredDepth < incumbent.covered_depth
-            );
+            const demoted = incumbent !== null && (qualityStatus === "ok"
+                ? incumbent.quality_status === "ok"
+                    && plannedDepth !== null && incumbent.planned_depth !== null
+                    && plannedDepth < incumbent.planned_depth * SHALLOWER_DEPTH_RATIO
+                : incumbent.quality_status === "ok"
+                    || payload.entries.length < incumbent.item_count
+                    || coveredDepth < incumbent.covered_depth);
             if (demoted) {
                 warnings.push("kept the earlier fuller slice of the day; this shallower result was not promoted");
             }

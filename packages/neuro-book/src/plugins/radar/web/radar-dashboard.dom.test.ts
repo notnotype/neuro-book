@@ -1140,6 +1140,36 @@ describe("radar.dashboard-ui：加固后的行为", () => {
         expect(notices[0]).toContain("已取消采集");
     });
 
+    it("取消重试失败榜单时，取消信号送达适配器", async () => {
+        const base = createMockRadarRemote();
+        let signal: AbortSignal | undefined;
+        let release: (() => void) | null = null;
+        const remote: RadarRemoteAdapter = {
+            ...base,
+            async status(input) {
+                const res = await base.status(input);
+                if (!res.ok) return res;
+                return {ok: true, value: {...res.value, latestRun: {
+                    runId: "run_failed", snapshotDate: "2026-12-26", startedAt: "2026-12-26T16:00:00Z", finishedAt: "2026-12-26T16:00:01Z",
+                    triggerKind: "manual", status: "failed", items: [],
+                }}};
+            },
+            async retryFailedRunItems(_input, options) {
+                signal = options?.signal;
+                await new Promise<void>((resolve) => { release = resolve; });
+                return {ok: false, errorCode: "cancelled", message: "cancelled"};
+            },
+        };
+        const {controller} = mountDashboard({}, {}, "zh-CN", remote);
+        await controller.bootstrap("fanqie");
+        await controller.openChannelPopover();
+        const retrying = controller.retryRecoverableRunItems();
+        controller.cancelCollect();
+        expect(signal?.aborted).toBe(true);
+        release!();
+        await retrying;
+    });
+
     it("对照窗只认最后一次打开的响应，手记按打开时的榜单保存", async () => {
         const base = createMockRadarRemote();
         const releases: Array<() => void> = [];

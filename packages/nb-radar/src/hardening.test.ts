@@ -81,10 +81,34 @@ describe("发布与数据安全", () => {
         const partial = w.store.publishBoardSlice({
             payload: rankPayload(w, 5), board, runId: "r2", modeUsed: "direct", qualityStatus: "partial",
         });
-        const shallow = w.store.publishBoardSlice({payload: rankPayload(w, 1), board, runId: "r3", modeUsed: "direct"});
+        const shallow = w.store.publishBoardSlice({
+            payload: {...rankPayload(w, 1), plannedDepth: 10}, board, runId: "r3", modeUsed: "direct",
+        });
 
         expect([partial.status, shallow.status]).toEqual(["superseded", "superseded"]);
         expect(w.coordinator.overview({platform: "fanqie", snapshotDate: w.today}).sliceIds).toEqual([full.sliceId]);
+    });
+
+    it("删掉错行后重新手工导入即生效，即使条目更少", async () => {
+        const w = await world();
+        importBoard(w, ["甲", "乙", "错行"]);
+        const fixed = importBoard(w, ["甲", "乙"]);
+
+        expect(fixed.slice.status).toBe("active");
+        expect(w.coordinator.overview({platform: "fanqie", snapshotDate: w.today}).sliceIds).toEqual([fixed.slice.sliceId]);
+    });
+
+    it("完整结果不被较早的大份残榜挡住，源站当天少几本书也照常生效", async () => {
+        const w = await world();
+        w.registry.register(createFanqieProvider());
+        const board = createFanqieProvider().boards[0]!;
+        const publish = (count: number, runId: string, qualityStatus: "ok" | "partial") => w.store.publishBoardSlice({
+            payload: rankPayload(w, count), board, runId, modeUsed: "direct", qualityStatus,
+        });
+        publish(8, "r1", "partial");
+
+        expect(publish(5, "r2", "ok").status).toBe("active");
+        expect(publish(4, "r3", "ok").status).toBe("active");
     });
 
     it("同一内容在被别的内容替换后重新导入，生效的是它本身", async () => {
@@ -131,6 +155,22 @@ describe("发布与数据安全", () => {
         const hijack = {...provider, platform: "other", boards: provider.boards.map((b) => ({...b, platform: "other"}))};
 
         expect(() => new RadarSourceRegistry().register(hijack)).toThrow(/prefixed/u);
+    });
+
+    it("实时结果没顶掉已有的完整榜时，运行项带原因码而不是报 ok", async () => {
+        const w = await world();
+        let quality: "ok" | "partial" = "ok";
+        w.registry.register({
+            ...createFanqieProvider(),
+            fetchBoard: async () => ({status: quality, modeUsed: "direct", data: rankPayload(w, 3), warnings: []}),
+        });
+        const collect = () => w.coordinator.collectBoards({platforms: ["fanqie"], boardIds: ["fanqie:male:read"]});
+        await collect();
+        quality = "partial";
+        const run = await collect();
+
+        expect(run.items.map((i) => [i.status, i.reasonCode])).toEqual([["partial", "kept-fuller-slice"]]);
+        expect(run.publishedSliceIds).toEqual([]);
     });
 
     it("实时采集拒绝记到今天以外的日期", async () => {
@@ -327,6 +367,7 @@ describe("番茄公开榜解析", () => {
 describe("评论脱敏", () => {
     it.each([
         ["+8613812345678", "13812345678"],
+        ["打 138.1234.5678 找我", "5678"],
         ["8613812345678", "13812345678"],
         ["打 138 1234 5678 找我", "5678"],
         ["打 138-1234-5678 找我", "5678"],
@@ -347,6 +388,9 @@ describe("评论脱敏", () => {
 
     it("没命中的文字连同全角标点原样保留", () => {
         expect(redactCommentText("这段写得好，真的！（回复很快）")).toBe("这段写得好，真的！（回复很快）");
+        for (const plain of ["他没回复我们,就走了", "回复大家的话都看了"]) {
+            expect(redactCommentText(plain)).toBe(plain);
+        }
     });
 
     it("缺年份的时间不猜年份", () => {
