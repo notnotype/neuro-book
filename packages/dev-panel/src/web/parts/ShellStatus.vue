@@ -14,7 +14,8 @@ const props = withDefaults(defineProps<{
     notices: readonly ShellNotice[];
     compact?: boolean;
     attention?: number;
-}>(), {compact: false, attention: 0});
+    suppressTooltip?: boolean;
+}>(), {compact: false, attention: 0, suppressTooltip: false});
 
 const emit = defineEmits<{navigate: [href: string]}>();
 
@@ -61,7 +62,7 @@ function goNotify(): void {
         <span class="sr-only" role="status">{{ top !== null && top.tone !== "danger" ? top.text : "" }}</span>
         <Popover v-model:open="open" side="bottom" align="end" content-class="relative w-[min(28rem,92vw)] max-h-[70vh] overflow-y-auto">
             <template #trigger>
-                <Tooltip v-if="compact" :text="label" :disabled="open">
+                <Tooltip v-if="compact" :text="label" :disabled="open || suppressTooltip">
                     <IconButton size="sm" icon-class="i-lucide-bell" :aria-label="label" class="relative">
                         <span v-if="compactDot" class="pointer-events-none absolute right-1 top-1 size-2 rounded-full ring-2 ring-[var(--toolbar-surface,var(--bg-main))]" :class="compactDot" aria-hidden="true" />
                     </IconButton>

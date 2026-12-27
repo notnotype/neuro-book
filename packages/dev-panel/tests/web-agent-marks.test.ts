@@ -149,4 +149,69 @@ describe("页面内 Agent 标注渲染、分类开关、联动与回复（t27 �
         expect(redLabel.classList.contains("is-replied")).toBe(true);
         expect(page.document.querySelector('#fig-b .nbdev-mk-item[data-nbdev-mark-key="红1"] .nbdev-mk-reply-chip')?.textContent).toBe("回复：不改");
     });
+
+    test("横图窄于 1238px 时列表移到图下分 2–3 列，竖图保持列表在右边（t27）", async () => {
+        const files: Record<string, MarksDocument> = {
+            "http://127.0.0.1:4491/a/p/main/artifacts/board/marks/wide.json": DOC_B,
+            "http://127.0.0.1:4491/a/p/main/artifacts/board/marks/tall.json": DOC_B,
+        };
+        const fakeFetch = (async (input: string | URL | Request) => {
+            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+            const doc = files[url];
+            return doc ? new Response(JSON.stringify(doc), {status: 200, headers: {"Content-Type": "application/json"}}) : new Response("not found", {status: 404});
+        }) as unknown as typeof fetch;
+
+        const html = [
+            '<figure id="fig-wide" data-nbdev-marks="marks/wide.json"><img src="img/chat.webp" alt="聊天"></figure>',
+            '<figure id="fig-tall" data-nbdev-marks="marks/tall.json"><img src="img/side.webp" alt="侧栏"></figure>',
+        ].join("\n");
+
+        const shell = new JSDOM("<!doctype html><body></body>", {url: "http://127.0.0.1:4490/"}).window;
+        const page = new JSDOM(`<!doctype html><body>${html}</body>`, {url: "http://127.0.0.1:4491/a/p/main/artifacts/board/index.html", runScripts: "outside-only"}).window;
+        Object.defineProperty(page, "parent", {configurable: true, get: () => shell});
+        Object.defineProperty(page, "fetch", {configurable: true, value: fakeFetch});
+        shell.postMessage = (() => undefined) as typeof shell.postMessage;
+
+        const figWide = page.document.querySelector<HTMLElement>("#fig-wide")!;
+        const imgWide = figWide.querySelector<HTMLImageElement>("img")!;
+        const figTall = page.document.querySelector<HTMLElement>("#fig-tall")!;
+        const imgTall = figTall.querySelector<HTMLImageElement>("img")!;
+
+        let wideWidth = 984;
+        let tallWidth = 700;
+        const setRect = (el: Element, getW: () => number) => {
+            Object.defineProperty(el, "getBoundingClientRect", {
+                configurable: true,
+                value: () => ({left: 0, top: 0, width: getW(), height: 600, right: getW(), bottom: 600, x: 0, y: 0, toJSON: () => ({})}),
+            });
+        };
+        setRect(figWide, () => wideWidth);
+        setRect(figTall, () => tallWidth);
+        Object.defineProperty(imgWide, "naturalWidth", {configurable: true, value: 2000});
+        Object.defineProperty(imgWide, "naturalHeight", {configurable: true, value: 1250});
+        Object.defineProperty(imgTall, "naturalWidth", {configurable: true, value: 310});
+        Object.defineProperty(imgTall, "naturalHeight", {configurable: true, value: 860});
+
+        page.eval(script);
+        await until(() => page.document.querySelectorAll(".nbdev-mk-layout").length, (n) => n === 2, 2_000, "两张图完成挂载");
+
+        const wideLayout = figWide.querySelector<HTMLElement>(".nbdev-mk-layout")!;
+        const wideList = figWide.querySelector<HTMLElement>(".nbdev-mk-list")!;
+        const tallLayout = figTall.querySelector<HTMLElement>(".nbdev-mk-layout")!;
+
+        // 1. 横图在 984px（答题栏打开时）：列表收到底部 3 列；竖图在 700px：列表仍在右边。
+        expect([wideLayout.classList.contains("is-stacked"), wideLayout.classList.contains("is-portrait"), wideList.style.getPropertyValue("--nb-mk-cols")]).toEqual([true, false, "3"]);
+        expect([tallLayout.classList.contains("is-stacked"), tallLayout.classList.contains("is-portrait")]).toEqual([false, true]);
+
+        // 2. 横图缩到 680px → 2 列；拉宽到 1360px（答题栏收起时）→ 列表回右边；竖图缩到 390px → 收到底部 1 列。
+        wideWidth = 680;
+        tallWidth = 390;
+        page.dispatchEvent(new page.Event("resize"));
+        expect([wideLayout.classList.contains("is-stacked"), wideList.style.getPropertyValue("--nb-mk-cols")]).toEqual([true, "2"]);
+        expect(tallLayout.classList.contains("is-stacked")).toBe(true);
+
+        wideWidth = 1360;
+        page.dispatchEvent(new page.Event("resize"));
+        expect(wideLayout.classList.contains("is-stacked")).toBe(false);
+    });
 });

@@ -116,8 +116,22 @@ figure[data-nbdev-marks] {
     gap: 18px;
     align-items: start;
 }
-.nbdev-mk-layout.has-list:not(.is-stacked) {
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+.nbdev-mk-layout.has-list:not(.is-stacked):not(.is-portrait) {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+}
+.nbdev-mk-layout.has-list.is-portrait:not(.is-stacked) {
+    grid-template-columns: clamp(220px, 52%, 420px) minmax(240px, 1fr);
+}
+.nbdev-mk-layout.has-list.is-stacked .nbdev-mk-list {
+    display: grid;
+    grid-template-columns: repeat(var(--nb-mk-cols, 1), minmax(0, 1fr));
+    gap: 8px 20px;
+    padding-top: 10px;
+    border-top: 1px solid var(--nb-mk-line, rgba(128, 120, 108, 0.22));
+}
+.nbdev-mk-layout.has-list.is-stacked .nbdev-mk-item {
+    border-top: 0;
+    padding: 6px 8px;
 }
 .nbdev-mk-stage {
     position: relative;
@@ -597,10 +611,27 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
         }
     }
 
+    // 横图把列表放右边需要预留 320px 列表 + 18px 间距；剩余不足 900px（图容器 < 1238px）时改为图下 2–3 列。
+    // 竖图（高明显大于宽，如 310×860 的侧栏）默认把列表放右边，仅在极窄视口（< 520px）下收到底部。
+    const LANDSCAPE_SIDE_THRESHOLD = 1238;
+    const PORTRAIT_STACK_THRESHOLD = 520;
+
     function layoutFigure(entry: MountedFigure): void {
         const figWidth = entry.figure.getBoundingClientRect().width;
+        const natW = entry.img.naturalWidth;
+        const natH = entry.img.naturalHeight;
+        const isPortrait = natW > 0 && natH > 0 && natH > natW * 1.1;
+
         if (entry.hasList) {
-            entry.layoutEl.classList.toggle("is-stacked", figWidth > 0 && figWidth < 740);
+            entry.layoutEl.classList.toggle("is-portrait", isPortrait);
+            const stacked = figWidth > 0 && (isPortrait ? figWidth < PORTRAIT_STACK_THRESHOLD : figWidth < LANDSCAPE_SIDE_THRESHOLD);
+            entry.layoutEl.classList.toggle("is-stacked", stacked);
+            if (stacked && entry.listEl) {
+                const cols = figWidth >= 820 ? 3 : figWidth >= 540 ? 2 : 1;
+                entry.listEl.style.setProperty("--nb-mk-cols", String(cols));
+            } else if (entry.listEl) {
+                entry.listEl.style.removeProperty("--nb-mk-cols");
+            }
         }
 
         const stageRect = entry.stageEl.getBoundingClientRect();

@@ -17,9 +17,10 @@ import {useAnswerUploads} from "../host/answer-uploads.js";
 import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, useArtifactBridge} from "../host/artifact-bridge.js";
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
 import {currentTheme} from "../host/theme.js";
-import {answerText, chosenQuestions, groupQuestions, hasDraftContent} from "../host/answers.js";
+import {answerText, chosenQuestions, groupQuestions} from "../host/answers.js";
 import {readAnswerPanelCollapsed, readAnswerPanelWidth, writeAnswerPanelCollapsed, writeAnswerPanelWidth} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
+import {useTopbarTooltips} from "../host/topbar-tooltips.js";
 import {failureNotice, successNotice, useWrite, type Notice} from "../host/writes.js";
 import AnnotationList from "../parts/AnnotationList.vue";
 import AnswerForm from "../parts/AnswerForm.vue";
@@ -51,9 +52,12 @@ const version = ref<number | null>(null);
 const viewport = ref<ArtifactViewport>("auto");
 const fullscreen = ref(false);
 const annotateMode = ref(false);
+const annotateOpenedByKeyboard = ref(false);
 const searchOpen = ref(false);
 const searchInputWrap = ref<HTMLElement | null>(null);
 const annotateBtnWrap = ref<HTMLElement | null>(null);
+const topbarEl = ref<HTMLElement | null>(null);
+const topbarTooltips = useTopbarTooltips(topbarEl);
 
 const fullscreenSubpage = ref<{url: string; title: string; page: string} | null>(null);
 const lightbox = ref<{gallery: LightboxImageItem[]; activeIndex: number} | null>(null);
@@ -178,7 +182,9 @@ const bridge = useArtifactBridge({
     },
     onAnnotateExit() {
         annotateMode.value = false;
-        void nextTick(() => annotateBtnWrap.value?.querySelector("button")?.focus());
+        const restore = annotateOpenedByKeyboard.value;
+        annotateOpenedByKeyboard.value = false;
+        if (restore) void nextTick(() => annotateBtnWrap.value?.querySelector("button")?.focus());
     },
     onLightboxOpen(payload) {
         lightbox.value = {gallery: payload.gallery, activeIndex: payload.activeIndex};
@@ -188,6 +194,7 @@ const bridge = useArtifactBridge({
 function toggleAnnotateMode(viaKeyboard = false): void {
     if (!canAnnotate.value) return;
     const next = !annotateMode.value;
+    annotateOpenedByKeyboard.value = next && viaKeyboard;
     if (next) {
         if (!wide.value) mobileView.value = "page";
         frame.value?.focusFrame();
@@ -346,13 +353,18 @@ const userToggledAnswer = ref(savedCollapsed !== null);
 const answerCollapsed = ref(savedCollapsed ?? true);
 const mobileView = ref<"page" | "answer" | null>(null);
 
-const hasUnsavedDraft = computed(() => hasDraftContent(answerDraft.value));
-
-/** 没有待答的题、没有草稿也没有刚提交的结果提示时，答题栏缺省收起；开发者手动开合过就照他的选择。 */
-watch([() => data.value, hasUnsavedDraft, () => notice.value !== null], ([current, hasDraft, hasNotice]) => {
+/**
+ * 答题栏缺省收起规则（t27）：
+ * - 产物有页面、且全部待答题都能在页面里答（`origin === "markup" && page !== null`）时缺省收起，把画布宽度留给图文；
+ * - 只有存在页面外 `ask` 登记的待答题时才默认展开；
+ * - 开发者手动开合过就照他的选择；有草稿时不自动弹出打断浏览，顶栏按钮切换为实色“提交 N”。
+ */
+watch([() => data.value, () => notice.value !== null], ([current, hasNotice]) => {
     if (!current) return;
-    const pending = groupQuestions(current.questions).pending.length;
-    const shouldCollapse = pending === 0 && !hasDraft && !hasNotice;
+    const pendingList = groupQuestions(current.questions).pending;
+    const askOnlyPending = pendingList.filter((state) => state.question.origin !== "markup" || state.question.page === null).length;
+    const canAnswerInPage = Boolean(current.pageUrl) && askOnlyPending === 0;
+    const shouldCollapse = (pendingList.length === 0 || canAnswerInPage) && !hasNotice;
     if (!userToggledAnswer.value) answerCollapsed.value = shouldCollapse;
     if (mobileView.value === null) mobileView.value = shouldCollapse ? "page" : "answer";
 }, {immediate: true});
@@ -388,7 +400,21 @@ function onAnswerGestureEnd(state: SplitterGestureState): void {
 const changedCount = computed(() => (data.value ? chosenQuestions(data.value.questions, answerDraft.value).length : 0));
 const annotationCount = computed(() => draftAnnotations.value.length);
 const hasDraftNote = computed(() => answerDraft.value.note.trim() !== "" || answerDraft.value.attachments.some((attachment) => attachment.questionId === null));
-const sidebarBadgeCount = computed(() => (changedCount.value + annotationCount.value > 0 ? changedCount.value + annotationCount.value : pendingCount.value));
+const draftActionCount = computed(() => changedCount.value + annotationCount.value);
+const hasDraftAction = computed(() => draftActionCount.value > 0 || hasDraftNote.value);
+const sidebarButtonText = computed(() => {
+    if (!answerHidden.value) return "收起";
+    return hasDraftAction.value ? "提交" : "答题";
+});
+const sidebarButtonCount = computed(() => {
+    if (!answerHidden.value) return 0;
+    return hasDraftAction.value ? draftActionCount.value : pendingCount.value;
+});
+const sidebarButtonTooltip = computed(() => {
+    if (!answerHidden.value) return "收起答题栏";
+    if (hasDraftAction.value) return draftActionCount.value > 0 ? `打开答题栏核对并提交（${draftActionCount.value} 项）` : "打开答题栏核对并提交";
+    return pendingCount.value > 0 ? `展开答题栏（待答 ${pendingCount.value} 题）` : "展开答题栏";
+});
 
 function reveal(id: string): void {
     if (!wide.value) mobileView.value = "page";
@@ -490,7 +516,8 @@ const statusTag = computed<{text: string; title: string; tone: "neutral" | "warn
     if (current.unpublishedChanges) return {text: "有改动", title: "磁盘文件相对最新一版有未发布的改动", tone: "warning"};
     return null;
 });
-const showBottomReminder = computed(() => answerHidden.value && ((showForm.value && (pendingCount.value > 0 || changedCount.value > 0 || hasDraftNote.value)) || annotationCount.value > 0));
+// 宽屏下顶栏已有“答题 N / 实色提交 N”，去掉重复底部条把高度还给内容；仅窄屏（含 390px）保留底部提交条。
+const showBottomReminder = computed(() => !wide.value && answerHidden.value && ((showForm.value && (pendingCount.value > 0 || changedCount.value > 0 || hasDraftNote.value)) || annotationCount.value > 0));
 const reminderActionLabel = computed(() => {
     if (changedCount.value > 0 && annotationCount.value > 0) return `去提交 ${changedCount.value} 题与 ${annotationCount.value} 条标注`;
     if (changedCount.value > 0) return `去提交 ${changedCount.value} 题`;
@@ -523,7 +550,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         :data-canvas-fullscreen="fullscreen ? 'true' : undefined"
     >
         <!-- 唯一一条顶栏，严格单行 44px（≤48px），无双层堆叠。 -->
-        <header class="nbdev-canvas-bar nbdev-divider flex h-11 shrink-0 items-center gap-1 border-b px-2 select-none" data-canvas-topbar="true">
+        <header
+            ref="topbarEl"
+            class="nbdev-canvas-bar nbdev-divider flex h-11 shrink-0 items-center gap-1 border-b px-2 select-none"
+            data-canvas-topbar="true"
+            @click="topbarTooltips.onHeaderClick"
+            @pointerover="topbarTooltips.onHeaderPointerOver"
+            @pointerleave="topbarTooltips.onHeaderPointerLeave"
+            @focusin="topbarTooltips.onHeaderFocusIn"
+        >
             <div class="flex min-w-0 flex-1 items-center gap-1">
                 <IconButton
                     v-if="shell && shell.narrow.value && !fullscreen"
@@ -533,7 +568,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                     data-shell="open-nav"
                     @click="shell.openDrawer()"
                 />
-                <Tooltip v-else-if="shell && shell.navFolded.value && !fullscreen" text="展开左栏">
+                <Tooltip v-else-if="shell && shell.navFolded.value && !fullscreen" text="展开左栏" :disabled="topbarTooltips.suppressed.value">
                     <IconButton
                         size="sm"
                         icon-class="i-lucide-panel-left-open"
@@ -542,7 +577,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                         @click="shell.expandNav()"
                     />
                 </Tooltip>
-                <Tooltip :text="upLabel">
+                <Tooltip :text="upLabel" :disabled="topbarTooltips.suppressed.value">
                     <IconButton
                         size="sm"
                         icon-class="i-lucide-arrow-left"
@@ -587,7 +622,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             <div class="flex shrink-0 items-center gap-1">
                 <template v-if="data?.pageUrl">
                     <span ref="annotateBtnWrap" class="inline-flex">
-                        <Tooltip :text="canAnnotate ? (annotateMode ? '退出标注（Esc）' : '标注页面') : (bridgeDisabledReason ?? '当前只读，不能标注')">
+                        <Tooltip :text="canAnnotate ? (annotateMode ? '退出标注（Esc）' : '标注页面') : (bridgeDisabledReason ?? '当前只读，不能标注')" :disabled="topbarTooltips.suppressed.value">
                             <Button
                                 v-if="!compactViewport"
                                 size="sm"
@@ -623,7 +658,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                         @update:model-value="(value) => (viewport = value as ArtifactViewport)"
                     />
 
-                    <Tooltip v-if="!compactViewport" :text="fullscreen ? '退出全屏（Esc）' : '全屏画布'">
+                    <Tooltip v-if="!compactViewport" :text="fullscreen ? '退出全屏（Esc）' : '全屏画布'" :disabled="topbarTooltips.suppressed.value">
                         <IconButton
                             size="sm"
                             :variant="fullscreen ? 'accent' : 'default'"
@@ -636,24 +671,24 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                     </Tooltip>
                 </template>
 
-                <Tooltip v-if="data?.pageUrl" :text="answerHidden ? '展开答题栏' : '收起答题栏'">
+                <Tooltip v-if="data?.pageUrl" :text="sidebarButtonTooltip" :disabled="topbarTooltips.suppressed.value">
                     <Button
                         size="sm"
-                        :variant="!answerHidden ? 'secondary' : changedCount > 0 || annotationCount > 0 || hasDraftNote ? 'primary' : 'ghost'"
-                        :icon-class="answerHidden ? 'i-lucide-panel-right-open' : 'i-lucide-panel-right-close'"
+                        :variant="!answerHidden ? 'secondary' : hasDraftAction ? 'primary' : 'ghost'"
+                        :icon-class="answerHidden ? (hasDraftAction ? 'i-lucide-send-horizontal' : 'i-lucide-panel-right-open') : 'i-lucide-panel-right-close'"
                         :aria-expanded="!answerHidden"
                         aria-controls="nbdev-answer"
-                        :aria-label="answerHidden ? '展开答题栏' : '收起答题栏'"
+                        :aria-label="sidebarButtonTooltip"
                         data-canvas-action="toggle-sidebar"
                         @click="toggleSidebar"
                     >
-                        <span v-if="!compactViewport">{{ answerHidden ? "答题" : "收起" }}</span>
-                        <span v-if="sidebarBadgeCount > 0" class="nbdev-num">{{ sidebarBadgeCount }}</span>
+                        <template v-if="!compactViewport || hasDraftAction">{{ sidebarButtonText }}<template v-if="sidebarButtonCount > 0">{{ " " }}<span class="nbdev-num">{{ sidebarButtonCount }}</span></template></template>
+                        <span v-else-if="sidebarButtonCount > 0" class="nbdev-num">{{ sidebarButtonCount }}</span>
                     </Button>
                 </Tooltip>
 
                 <DropdownMenu v-if="moreItems.length > 0" :items="moreItems" align="end" @select="onMoreSelect">
-                    <Tooltip text="更多">
+                    <Tooltip text="更多" :disabled="topbarTooltips.suppressed.value">
                         <IconButton size="sm" icon-class="i-lucide-ellipsis" aria-label="更多操作" data-canvas-action="more" />
                     </Tooltip>
                 </DropdownMenu>
@@ -662,7 +697,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             <div v-if="shell && !compactViewport" class="nbdev-divider ml-0.5 flex shrink-0 items-center gap-0.5 border-l pl-1.5">
                 <Popover v-model:open="searchOpen" side="bottom" align="end" content-class="w-80 p-2">
                     <template #trigger>
-                        <Tooltip text="全局搜索（/ 或 Ctrl+K）" :disabled="searchOpen">
+                        <Tooltip text="全局搜索（/ 或 Ctrl+K）" :disabled="searchOpen || topbarTooltips.suppressed.value">
                             <IconButton size="sm" icon-class="i-lucide-search" aria-label="全局搜索（/ 或 Ctrl+K）" data-canvas-action="search" />
                         </Tooltip>
                     </template>
@@ -677,10 +712,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                     :lines="shell.statusLines.value"
                     :notices="shell.notices.value"
                     :attention="shell.attention.value"
+                    :suppress-tooltip="topbarTooltips.suppressed.value"
                     @navigate="navigate"
                 />
 
-                <Tooltip :text="shell.appearanceLabel.value">
+                <Tooltip :text="shell.appearanceLabel.value" :disabled="topbarTooltips.suppressed.value">
                     <IconButton
                         size="sm"
                         :icon-class="shell.appearance.value === 'dark' ? 'i-lucide-moon' : shell.appearance.value === 'light' ? 'i-lucide-sun' : 'i-lucide-sun-moon'"

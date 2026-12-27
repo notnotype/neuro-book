@@ -405,6 +405,124 @@ describe("页面里的答题控件与统一标注", () => {
             {type: "nbdev:comment", id: "layout", text: ""},
         ]);
     });
+
+    test("data-nbdev-option 选项元素直接可选，题末只留“其他”、说明、附图；内部链接与按钮不误触发选中（t27）", () => {
+        const html = `
+            <div class="q" data-nbdev-question="tray" data-nbdev-type="single" data-nbdev-recommend="line">
+                <h3>1. 托盘里的“看一件”拿掉，行吗</h3>
+                <div data-nbdev-option="line"><h4>拿掉，只留一行</h4><p>说明 <a id="inner-link" href="#detail">看图</a></p><button id="inner-btn" type="button">试一下</button></div>
+                <div data-nbdev-option="keep"><h4>留着，能就地看</h4><p>第二项</p></div>
+            </div>
+            <div class="q" data-nbdev-question="tags" data-nbdev-type="multi" data-nbdev-recommend="a">
+                <h3>2. 多选</h3>
+                <div data-nbdev-option="a"><h4>甲</h4></div>
+                <div data-nbdev-option="b"><h4>乙</h4></div>
+            </div>
+        `;
+        const {send, block, drafts, sent, page} = mount({html});
+        send(state([
+            question("tray", "single", {
+                options: [{value: "line", label: "拿掉，只留一行"}, {value: "keep", label: "留着，能就地看"}],
+                recommend: ["line"],
+            }),
+            question("tags", "multi", {
+                options: [{value: "a", label: "甲"}, {value: "b", label: "乙"}],
+                recommend: ["a"],
+            }),
+        ]));
+
+        const trayQ = page.document.querySelector<HTMLElement>('[data-nbdev-question="tray"]')!;
+        const optLine = trayQ.querySelector<HTMLElement>('[data-nbdev-option="line"]')!;
+        const optKeep = trayQ.querySelector<HTMLElement>('[data-nbdev-option="keep"]')!;
+        const trayFoot = block("tray")!;
+
+        // 1. 读屏角色与推荐标记直接挂在选项元素上，题末不再重复列一遍选项。
+        expect([trayQ.getAttribute("role"), optLine.getAttribute("role"), optKeep.getAttribute("role")]).toEqual(["radiogroup", "radio", "radio"]);
+        expect([optLine.tabIndex, optKeep.tabIndex]).toEqual([0, -1]);
+        expect(optLine.querySelector(".nbdev-opt-rec")?.textContent).toBe("推荐");
+        expect(optKeep.querySelector(".nbdev-opt-rec")).toBeNull();
+        expect([...trayFoot.querySelectorAll<HTMLInputElement>("input")].map((i) => i.value)).toEqual(["__other__"]);
+        expect(trayFoot.querySelector("button.comment-toggle")?.textContent).toBe("说明");
+        expect(trayFoot.querySelector("button.attach")?.textContent).toBe("附图片");
+
+        // 2. 选项里的链接与按钮照常工作，不当成选中。
+        let btnClicks = 0;
+        const innerBtn = optLine.querySelector<HTMLButtonElement>("#inner-btn")!;
+        innerBtn.addEventListener("click", () => { btnClicks += 1; });
+        innerBtn.click();
+        optLine.querySelector<HTMLAnchorElement>("#inner-link")!.click();
+        expect([btnClicks, drafts().length, optLine.getAttribute("aria-checked")]).toEqual([1, 0, "false"]);
+
+        // 3. 点击选项元素选中并同步发草稿；键盘方向键切到下一项并选中。
+        optLine.click();
+        expect([optLine.getAttribute("aria-checked"), optLine.getAttribute("data-nbdev-selected"), optKeep.getAttribute("aria-checked")]).toEqual(["true", "true", "false"]);
+        optLine.dispatchEvent(new page.KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
+        expect([optKeep.getAttribute("aria-checked"), optKeep.tabIndex, optLine.tabIndex]).toEqual(["true", 0, -1]);
+        expect(drafts()).toEqual([
+            {type: "nbdev:draft", id: "tray", value: "line"},
+            {type: "nbdev:draft", id: "tray", value: "keep"},
+        ]);
+
+        // 4. 点题末“其他”选中 __other__ 并展开说明框，取消选中页面选项。
+        const otherInput = trayFoot.querySelector<HTMLInputElement>("input.other-toggle")!;
+        otherInput.checked = true;
+        otherInput.dispatchEvent(new page.Event("change"));
+        const commentWrap = trayFoot.querySelector<HTMLElement>(".inline-comment")!;
+        const commentTa = commentWrap.querySelector<HTMLTextAreaElement>("textarea.other-input")!;
+        expect([commentWrap.hidden, optKeep.getAttribute("aria-checked")]).toEqual([false, "false"]);
+        commentTa.value = "折中做";
+        commentTa.dispatchEvent(new page.Event("input"));
+        commentTa.dispatchEvent(new page.Event("blur"));
+        expect(sent.slice(-2)).toEqual([
+            {type: "nbdev:draft", id: "tray", value: "__other__"},
+            {type: "nbdev:comment", id: "tray", text: "折中做"},
+        ]);
+
+        // 5. 多选题：role="checkbox"，空格与点击切换多选状态，全取消发 null。
+        const optA = page.document.querySelector<HTMLElement>('[data-nbdev-question="tags"] [data-nbdev-option="a"]')!;
+        const optB = page.document.querySelector<HTMLElement>('[data-nbdev-question="tags"] [data-nbdev-option="b"]')!;
+        expect([optA.getAttribute("role"), optB.getAttribute("role")]).toEqual(["checkbox", "checkbox"]);
+        optA.click();
+        optB.dispatchEvent(new page.KeyboardEvent("keydown", {key: " ", bubbles: true, cancelable: true}));
+        optA.click();
+        optB.click();
+        expect(drafts().filter((m) => m.id === "tags").map((m) => m.value)).toEqual([["a"], ["a", "b"], ["b"], null]);
+    });
+
+    test("标注元素滚出视口或被顶部导航遮住时不画框与编号，也不报缺失；滚回后恢复显示（t27）", () => {
+        const html = `<nav id="top-nav" style="position:sticky;top:0">导航</nav><section><h2 id="sec">融合后</h2></section>`;
+        const {sent, send, page} = mount({html});
+        const nav = page.document.querySelector("#top-nav")!;
+        const sec = page.document.querySelector("#sec")!;
+        mockRect(nav, {left: 0, top: 0, width: 1024, height: 38});
+        mockRect(sec, {left: 20, top: 120, width: 300, height: 32});
+
+        const ann: AnswerAnnotation = {
+            id: "ann-sec",
+            target: {page: null, selector: "#sec", tag: "h2", excerpt: "融合后", box: null, mark: null, markId: null},
+            note: "这里再紧凑点",
+        };
+        send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [ann], canAnnotate: true});
+        const overlay = page.document.querySelector("[data-nbdev-overlay-host]")!.shadowRoot!;
+        expect([overlay.querySelectorAll(".ann-box").length, overlay.querySelectorAll(".ann-pill").length]).toEqual([1, 1]);
+
+        // 向上滚出画面（rect.bottom = -168 < 0）：框与编号均不画，且不算 missingIds。
+        mockRect(sec, {left: 20, top: -200, width: 300, height: 32});
+        send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [ann], canAnnotate: true});
+        expect([overlay.querySelectorAll(".ann-box").length, overlay.querySelectorAll(".ann-pill").length]).toEqual([0, 0]);
+        const latestMissing = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:annotation-status"}> => m.type === "nbdev:annotation-status").at(-1);
+        expect(latestMissing?.missingIds ?? []).toEqual([]);
+
+        // 元素刚好藏在 38px 顶部导航后面（top=2, bottom=34 <= 38）：同样不画编号贴在导航上。
+        mockRect(sec, {left: 20, top: 2, width: 300, height: 32});
+        send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [ann], canAnnotate: true});
+        expect([overlay.querySelectorAll(".ann-box").length, overlay.querySelectorAll(".ann-pill").length]).toEqual([0, 0]);
+
+        // 滚回可见区：重新画出框与编号。
+        mockRect(sec, {left: 20, top: 160, width: 300, height: 32});
+        send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [ann], canAnnotate: true});
+        expect([overlay.querySelectorAll(".ann-box").length, overlay.querySelectorAll(".ann-pill").length]).toEqual([1, 1]);
+    });
 });
 
 /**

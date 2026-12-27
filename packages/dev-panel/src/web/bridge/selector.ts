@@ -44,7 +44,7 @@ function isUniqueSelector(doc: Document, selector: string, target: Element): boo
 
 export function isBridgeElement(el: Element | null): boolean {
     if (!el) return false;
-    return el.closest(`[${OVERLAY_ATTR}], [${ANSWER_ATTR}], [data-nbdev-marks-popover], .nbdev-mk-overlay`) !== null;
+    return el.closest(`[${OVERLAY_ATTR}], [${ANSWER_ATTR}], [data-nbdev-marks-popover], [data-nbdev-opt-ui], .nbdev-mk-overlay`) !== null;
 }
 
 /**
@@ -174,7 +174,7 @@ export function extractElementExcerpt(el: Element): string {
         if (node.nodeType !== 1) return "";
         const element = node as Element;
         const name = element.tagName.toLowerCase();
-        if (name === "script" || name === "style" || name === "noscript" || element.hasAttribute(OVERLAY_ATTR) || element.hasAttribute(ANSWER_ATTR)) return "";
+        if (name === "script" || name === "style" || name === "noscript" || element.hasAttribute(OVERLAY_ATTR) || element.hasAttribute(ANSWER_ATTR) || element.hasAttribute("data-nbdev-opt-ui")) return "";
         let out = "";
         for (const child of element.childNodes) {
             out += cloneText(child);

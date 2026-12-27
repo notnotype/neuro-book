@@ -102,6 +102,18 @@ export function writeAnswerPanelCollapsed(value: boolean, target?: string): void
     write(key, String(value));
 }
 
+/** 放大看图的对比模式（t27）：默认单图铺满，开发者切换到并排或叠图后记住这次选择。 */
+export type LightboxCompareMode = "single" | "side" | "overlay";
+
+export function readLightboxCompareMode(): LightboxCompareMode {
+    const value = read("lightbox-compare-mode");
+    return value === "side" || value === "overlay" || value === "single" ? value : "single";
+}
+
+export function writeLightboxCompareMode(value: LightboxCompareMode): void {
+    write("lightbox-compare-mode", value);
+}
+
 /** 左栏是否收起（决定点 8：完全收起，顶栏左侧给展开按钮）。 */
 export function readNavCollapsed(): boolean {
     return read("nav-collapsed") === "true";

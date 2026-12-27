@@ -5,6 +5,7 @@ import {answerBridgeScript} from "../src/server/artifact-bridge.js";
 import type {LightboxImageItem, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
 import {emptyAnswerDraft, type AnswerDraft} from "../src/web/host/answers.js";
 import {useArtifactBridge} from "../src/web/host/artifact-bridge.js";
+import {readLightboxCompareMode, writeLightboxCompareMode} from "../src/web/host/prefs.js";
 import {useWebEnv} from "./web-env.js";
 
 const script = await answerBridgeScript();
@@ -126,5 +127,15 @@ describe("放大看图与 data-nbdev-compare 触发器（t27 阶段 4）", () =>
 
         bridge.notifyLightboxClosed();
         expect(frameSent.at(-1)).toEqual({type: "nbdev:lightbox-closed"});
+    });
+
+    test("放大看图对比模式偏好：缺省“单图”铺满，切换并排或叠图后记住选择", () => {
+        expect(readLightboxCompareMode()).toBe("single");
+        writeLightboxCompareMode("side");
+        expect(readLightboxCompareMode()).toBe("side");
+        writeLightboxCompareMode("overlay");
+        expect(readLightboxCompareMode()).toBe("overlay");
+        writeLightboxCompareMode("single");
+        expect(readLightboxCompareMode()).toBe("single");
     });
 });

@@ -42,10 +42,22 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         return [...question.options, {value: OTHER_VALUE, label: OTHER_LABEL}];
     }
 
+    type InlineOptionBinding = {
+        target: HTMLElement;
+        question: BridgeQuestion;
+        disabled: boolean;
+        options: Map<string, HTMLElement>;
+        order: string[];
+        cleanup: () => void;
+    };
+
     type Block = {
         host: HTMLElement;
         root: ShadowRoot;
         shape: string;
+        inlineMode: boolean;
+        commentOpen: boolean;
+        inline: InlineOptionBinding | null;
         pendingText: {timer: ReturnType<typeof setTimeout>; value: string} | null;
         pendingComment: {timer: ReturnType<typeof setTimeout>; value: string} | null;
     };
@@ -253,35 +265,171 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         return target.closest('[data-nbdev-ui="custom"]') !== null;
     }
 
+    const INLINE_OPTION_STYLE = `
+:root {
+    --nb-opt-accent: #1d5fd1;
+    --nb-opt-hover-bg: rgba(29, 95, 209, 0.05);
+    --nb-opt-hover-ring: rgba(29, 95, 209, 0.36);
+    --nb-opt-sel-bg: rgba(29, 95, 209, 0.09);
+    --nb-opt-rec-bg: rgba(29, 95, 209, 0.11);
+    --nb-opt-border: rgba(120, 114, 102, 0.55);
+}
+:root[data-nb-appearance="dark"] {
+    --nb-opt-accent: #5b9bff;
+    --nb-opt-hover-bg: rgba(91, 155, 255, 0.08);
+    --nb-opt-hover-ring: rgba(91, 155, 255, 0.45);
+    --nb-opt-sel-bg: rgba(91, 155, 255, 0.15);
+    --nb-opt-rec-bg: rgba(91, 155, 255, 0.18);
+    --nb-opt-border: rgba(180, 176, 168, 0.52);
+}
+:where([data-nbdev-option][data-nbdev-opt-mode]) {
+    position: relative;
+    border-radius: 8px;
+    margin-block: 4px;
+    transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+[data-nbdev-question] [data-nbdev-option][data-nbdev-opt-pad="true"] {
+    padding-inline-start: 36px;
+    padding-inline-end: 12px;
+}
+[data-nbdev-option][data-nbdev-opt-mode]:not([aria-disabled="true"]) {
+    cursor: pointer;
+}
+[data-nbdev-option][data-nbdev-opt-mode]:not([aria-disabled="true"]):hover {
+    background-color: var(--nb-opt-hover-bg);
+    box-shadow: inset 0 0 0 1px var(--nb-opt-hover-ring);
+}
+[data-nbdev-option][data-nbdev-opt-mode][data-nbdev-selected="true"] {
+    background-color: var(--nb-opt-sel-bg);
+    box-shadow: inset 0 0 0 1.5px var(--nb-opt-accent);
+}
+[data-nbdev-option][data-nbdev-opt-mode]:focus-visible {
+    outline: 2px solid var(--nb-opt-accent);
+    outline-offset: 2px;
+}
+[data-nbdev-option][data-nbdev-opt-mode][aria-disabled="true"] {
+    cursor: default;
+}
+.nbdev-opt-dot {
+    position: absolute;
+    left: 11px;
+    top: var(--nb-opt-top, 11px);
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--nb-opt-border);
+    background: transparent;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    transition: border-color 120ms ease, background-color 120ms ease;
+}
+[data-nbdev-opt-mode="single"] > .nbdev-opt-dot {
+    border-radius: 999px;
+}
+[data-nbdev-opt-mode="multi"] > .nbdev-opt-dot {
+    border-radius: 4px;
+}
+[data-nbdev-option][data-nbdev-opt-mode]:not([aria-disabled="true"]):hover > .nbdev-opt-dot {
+    border-color: var(--nb-opt-accent);
+}
+[data-nbdev-option][data-nbdev-selected="true"] > .nbdev-opt-dot {
+    border-color: var(--nb-opt-accent);
+    background: var(--nb-opt-accent);
+}
+[data-nbdev-opt-mode="single"][data-nbdev-selected="true"] > .nbdev-opt-dot::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #fff;
+}
+[data-nbdev-opt-mode="multi"][data-nbdev-selected="true"] > .nbdev-opt-dot::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    border-left: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(-45deg) translate(0.5px, -1px);
+    box-sizing: border-box;
+}
+.nbdev-opt-rec {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 8px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--nb-opt-rec-bg);
+    color: var(--nb-opt-accent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.45;
+    vertical-align: 1px;
+    letter-spacing: 0.01em;
+}
+.nbdev-opt-rec-block {
+    margin-left: 0;
+    margin-bottom: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+    :where([data-nbdev-option][data-nbdev-opt-mode]),
+    .nbdev-opt-dot { transition: none; }
+}
+`;
+
+    function injectInlineOptionStyle(): void {
+        if (document.querySelector("style[data-nbdev-options-style]")) return;
+        const style = document.createElement("style");
+        style.setAttribute("data-nbdev-options-style", "true");
+        style.textContent = INLINE_OPTION_STYLE;
+        (document.head ?? document.documentElement).append(style);
+    }
+
     const STYLE = `
-:host { all: initial; display: block; margin: 12px 0 4px; }
+:host { all: initial; display: block; margin: 10px 0 4px; --nb-bg: #fbfaf6; --nb-bg-2: #fff; --nb-hover: #f0ece3; --nb-border: #cfc9bd; --nb-input-border: #b9b2a5; --nb-ink: #1d1b17; --nb-muted: #5c574e; --nb-accent: #0b63c5; --nb-accent-soft: #eef4fb; --nb-tag-bg: #fbe7c6; --nb-tag-ink: #6d4300; --nb-opt-tag-bg: #efece5; --nb-danger: #a12a1f; }
+:host([data-theme="dark"]) { --nb-bg: #222326; --nb-bg-2: #2b2d31; --nb-hover: #32353b; --nb-border: #3d4046; --nb-input-border: #4a4e57; --nb-ink: #eceae4; --nb-muted: #a29d93; --nb-accent: #5b9bff; --nb-accent-soft: rgba(91, 155, 255, 0.16); --nb-tag-bg: rgba(245, 180, 65, 0.2); --nb-tag-ink: #f7c772; --nb-opt-tag-bg: #2e3036; --nb-danger: #ff7b89; }
 * { box-sizing: border-box; }
-.box { margin: 0; padding: 10px 12px 12px; border: 1px solid #cfc9bd; border-radius: 8px; background: #fbfaf6; color: #1d1b17; font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; outline: 2px dashed transparent; outline-offset: 3px; transition: outline-color 120ms ease, background-color 120ms ease; }
-.box[data-dragging] { outline-color: #0b63c5; background: #eef4fb; }
-@media (prefers-reduced-motion: reduce) { .box { transition: none; } }
-.status.error { color: #a12a1f; }
-.images { color: #0a5aa8; }
-legend { padding: 0 4px; font-weight: 600; font-size: 13px; color: #3b3832; }
-.tag { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #fbe7c6; color: #6d4300; }
-.tag.opt-tag { background: #efece5; color: #5c574e; font-weight: 400; }
+.box { margin: 0; padding: 10px 12px 12px; border: 1px solid var(--nb-border); border-radius: 8px; background: var(--nb-bg); color: var(--nb-ink); font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; outline: 2px dashed transparent; outline-offset: 3px; transition: outline-color 120ms ease, background-color 120ms ease; }
+.box[data-dragging], .inline-foot[data-dragging] { outline-color: var(--nb-accent); background: var(--nb-accent-soft); }
+@media (prefers-reduced-motion: reduce) { .box, .inline-foot { transition: none; } }
+.status.error { color: var(--nb-danger); }
+.images { color: var(--nb-accent); }
+legend { padding: 0 4px; font-weight: 600; font-size: 13px; color: var(--nb-ink); }
+.tag { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--nb-tag-bg); color: var(--nb-tag-ink); }
+.tag.opt-tag { background: var(--nb-opt-tag-bg); color: var(--nb-muted); font-weight: 400; }
 .opts { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .opts.row { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; }
 label.opt { display: flex; align-items: flex-start; gap: 8px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
-label.opt:hover { background: #f0ece3; }
-label.opt input { margin: 4px 0 0; accent-color: #0b63c5; width: 16px; height: 16px; flex: none; }
-.rec { margin-left: 4px; font-size: 12px; color: #0a5aa8; }
+label.opt:hover { background: var(--nb-hover); }
+label.opt input { margin: 4px 0 0; accent-color: var(--nb-accent); width: 16px; height: 16px; flex: none; }
+.rec { margin-left: 4px; font-size: 12px; color: var(--nb-accent); }
 .other-wrap { margin-top: 6px; padding-left: 24px; }
 .other-wrap[hidden] { display: none; }
-textarea { width: 100%; min-height: 4.5em; margin-top: 4px; padding: 6px 8px; border: 1px solid #b9b2a5; border-radius: 6px; background: #fff; color: inherit; font: inherit; resize: vertical; }
-textarea.other-input { min-height: 3.4em; margin-top: 0; }
-textarea:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid #0b63c5; outline-offset: 2px; }
-.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: #5c574e; }
-.changed { color: #0a5aa8; font-weight: 500; }
-button { padding: 2px 10px; border: 1px solid #b9b2a5; border-radius: 6px; background: #fff; color: #1d1b17; font: inherit; font-size: 13px; cursor: pointer; }
-button:hover { background: #f0ece3; }
+textarea { width: 100%; min-height: 4.5em; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--nb-input-border); border-radius: 6px; background: var(--nb-bg-2); color: inherit; font: inherit; resize: vertical; }
+textarea.other-input { min-height: 3.2em; margin-top: 0; }
+textarea:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--nb-accent); outline-offset: 2px; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--nb-muted); }
+.changed { color: var(--nb-accent); font-weight: 500; }
+button { padding: 2px 10px; border: 1px solid var(--nb-input-border); border-radius: 6px; background: var(--nb-bg-2); color: var(--nb-ink); font: inherit; font-size: 13px; cursor: pointer; }
+button:hover { background: var(--nb-hover); }
+button:disabled { opacity: 0.5; cursor: default; }
 .answer { font-weight: 500; overflow-wrap: anywhere; }
-.reason { margin: 4px 0 0; font-size: 13px; color: #5c574e; }
+.reason { margin: 4px 0 0; font-size: 13px; color: var(--nb-muted); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.inline-foot { padding: 4px 4px 2px 10px; border-radius: 6px; color: var(--nb-ink); font: 13.5px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; outline: 2px dashed transparent; outline-offset: 2px; transition: outline-color 120ms ease, background-color 120ms ease; }
+.inline-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.opt-inline { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; border-radius: 6px; cursor: pointer; color: var(--nb-ink); font-size: 13px; }
+.opt-inline:hover { background: var(--nb-hover); }
+.opt-inline input { margin: 0; accent-color: var(--nb-accent); width: 15px; height: 15px; flex: none; }
+.opt-inline[data-disabled="true"] { opacity: 0.55; cursor: default; }
+.chip-btn { padding: 2px 9px; border: 1px solid var(--nb-border); border-radius: 6px; background: transparent; color: var(--nb-muted); font-size: 12.5px; line-height: 1.5; }
+.chip-btn:hover:not(:disabled) { background: var(--nb-hover); color: var(--nb-ink); }
+.chip-btn[aria-expanded="true"] { border-color: var(--nb-accent); color: var(--nb-accent); }
+.inline-comment { margin-top: 6px; }
+.inline-comment[hidden] { display: none; }
+.inline-answered { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 13px; color: var(--nb-muted); }
+.inline-answered .answer { color: var(--nb-ink); }
 @keyframes nbdev-flash { from { box-shadow: 0 0 0 4px rgba(11, 99, 197, 0.45); } to { box-shadow: 0 0 0 4px rgba(11, 99, 197, 0); } }
 .flash { animation: nbdev-flash 1.6s ease-out; }
 `;
@@ -293,14 +441,44 @@ button:hover { background: #f0ece3; }
         return node;
     }
 
+    function findInlineOptionElements(target: HTMLElement, question: BridgeQuestion): Map<string, HTMLElement> {
+        const result = new Map<string, HTMLElement>();
+        if (question.type !== "single" && question.type !== "multi") return result;
+        const allowed = new Set(question.options.map((opt) => opt.value));
+        for (const el of target.querySelectorAll<HTMLElement>("[data-nbdev-option]")) {
+            if (el.closest("[data-nbdev-question]") !== target) continue;
+            const val = el.getAttribute("data-nbdev-option")?.trim() ?? "";
+            if (val !== "" && allowed.has(val) && !result.has(val)) result.set(val, el);
+        }
+        return result;
+    }
+
+    function isInteractiveDescendant(eventTarget: EventTarget | null, optionEl: HTMLElement): boolean {
+        if (!(eventTarget instanceof Element)) return false;
+        const hit = eventTarget.closest(
+            'a[href], button, input, textarea, select, summary, label, [contenteditable="true"], [role="button"], [role="link"], [role="menuitem"], [data-nbdev-no-select]',
+        );
+        return hit !== null && hit !== optionEl && optionEl.contains(hit);
+    }
+
+    function teardownInline(block: Block): void {
+        if (!block.inline) return;
+        block.inline.cleanup();
+        block.inline = null;
+    }
+
     function blockFor(id: string, target: HTMLElement): Block {
         const existing = blocks.get(id);
         if (existing && existing.host.isConnected && existing.host.parentElement === target) return existing;
-        existing?.host.remove();
+        if (existing) {
+            teardownInline(existing);
+            existing.host.remove();
+        }
         const host = element("div", {"data-nbdev-answer": id});
+        host.dataset.theme = currentContext.theme;
         const root = host.attachShadow({mode: "open"});
         target.append(host);
-        const block: Block = {host, root, shape: "", pendingText: null, pendingComment: null};
+        const block: Block = {host, root, shape: "", inlineMode: false, commentOpen: false, inline: null, pendingText: null, pendingComment: null};
         blocks.set(id, block);
         return block;
     }
@@ -321,7 +499,357 @@ button:hover { background: #f0ece3; }
         post({type: "nbdev:comment", id, text: value});
     }
 
+    function bindDropAndPaste(zone: HTMLElement, id: string, block: Block): void {
+        let depth = 0;
+        const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") === true;
+        zone.addEventListener("paste", (event) => {
+            const files = imageFiles(event.clipboardData);
+            if (files.length === 0) return;
+            event.preventDefault();
+            attachFromBlock(id, block, files);
+        });
+        zone.addEventListener("dragenter", (event) => {
+            if (!carriesFiles(event)) return;
+            event.preventDefault();
+            depth += 1;
+            zone.setAttribute("data-dragging", "");
+        });
+        zone.addEventListener("dragover", (event) => {
+            if (carriesFiles(event)) event.preventDefault();
+        });
+        zone.addEventListener("dragleave", (event) => {
+            if (!carriesFiles(event)) return;
+            depth = Math.max(0, depth - 1);
+            if (depth === 0) zone.removeAttribute("data-dragging");
+        });
+        zone.addEventListener("drop", (event) => {
+            depth = 0;
+            zone.removeAttribute("data-dragging");
+            if (!carriesFiles(event)) return;
+            event.preventDefault();
+            attachFromBlock(id, block, imageFiles(event.dataTransfer));
+        });
+    }
+
+    function readSelectedSet(question: BridgeQuestion): Set<string> {
+        return new Set(
+            Array.isArray(question.value)
+                ? question.value.map(String)
+                : question.value === null || question.value === undefined
+                    ? []
+                    : [String(question.value)],
+        );
+    }
+
+    function readInlineSelectedSet(block: Block): Set<string> {
+        const selected = new Set<string>();
+        if (block.inline) {
+            for (const [val, el] of block.inline.options) {
+                if (el.getAttribute("aria-checked") === "true") selected.add(val);
+            }
+        }
+        const otherInput = block.root.querySelector<HTMLInputElement>("input.other-toggle");
+        if (otherInput?.checked) selected.add(otherInput.value);
+        return selected;
+    }
+
+    function applyInlineSelectionToDom(block: Block, question: BridgeQuestion, selected: Set<string>): void {
+        if (!block.inline) return;
+        const single = question.type === "single";
+        const firstVal = block.inline.order[0] ?? null;
+        const hasCheckedPageOption = block.inline.order.some((val) => selected.has(val));
+        for (const [val, el] of block.inline.options) {
+            const checked = selected.has(val);
+            el.setAttribute("aria-checked", checked ? "true" : "false");
+            if (checked) el.setAttribute("data-nbdev-selected", "true");
+            else el.removeAttribute("data-nbdev-selected");
+            if (single) {
+                el.tabIndex = block.inline.disabled ? -1 : checked || (!hasCheckedPageOption && val === firstVal) ? 0 : -1;
+            } else {
+                el.tabIndex = block.inline.disabled ? -1 : 0;
+            }
+        }
+        const otherInput = block.root.querySelector<HTMLInputElement>("input.other-toggle");
+        if (otherInput) otherInput.checked = selected.has(otherInput.value) || selected.has(OTHER_VALUE);
+    }
+
+    function buildInlineOptions(block: Block, target: HTMLElement, question: BridgeQuestion, optionEls: Map<string, HTMLElement>, disabledReason: string | null): void {
+        injectInlineOptionStyle();
+        teardownInline(block);
+
+        const disabled = disabledReason !== null || question.state === "answered";
+        const single = question.type === "single";
+        const order = [...optionEls.keys()];
+        const cleanups: Array<() => void> = [];
+
+        const prevRole = target.getAttribute("role");
+        const prevAriaLabel = target.getAttribute("aria-label");
+        if (!prevRole) target.setAttribute("role", single ? "radiogroup" : "group");
+        if (!prevAriaLabel) target.setAttribute("aria-label", question.label);
+        cleanups.push(() => {
+            if (!prevRole) target.removeAttribute("role");
+            if (!prevAriaLabel) target.removeAttribute("aria-label");
+        });
+
+        const selectValue = (optValue: string, focusNextEl?: HTMLElement): void => {
+            if (disabled || annotate.isModeActive()) return;
+            const current = readInlineSelectedSet(block);
+            let nextValue: unknown;
+            let nextSet: Set<string>;
+            if (single) {
+                nextValue = optValue;
+                nextSet = new Set([optValue]);
+            } else {
+                nextSet = new Set(current);
+                if (nextSet.has(optValue)) nextSet.delete(optValue);
+                else nextSet.add(optValue);
+                nextValue = nextSet.size === 0 ? null : [...nextSet];
+            }
+            applyInlineSelectionToDom(block, question, nextSet);
+            if (focusNextEl) focusNextEl.focus();
+            // 若显式选项本身是 value="other"，选中时同步展开说明框方便直接写内容。
+            if (optValue === "other" && nextSet.has("other")) {
+                block.commentOpen = true;
+                const wrap = block.root.querySelector<HTMLElement>(".inline-comment");
+                const toggleBtn = block.root.querySelector<HTMLButtonElement>("button.comment-toggle");
+                if (wrap) {
+                    const wasHidden = wrap.hidden;
+                    wrap.hidden = false;
+                    toggleBtn?.setAttribute("aria-expanded", "true");
+                    if (wasHidden) wrap.querySelector<HTMLTextAreaElement>("textarea.other-input")?.focus();
+                }
+            }
+            const clearBtn = block.root.querySelector<HTMLButtonElement>("button.clear");
+            const commentVal = block.root.querySelector<HTMLTextAreaElement>("textarea.other-input")?.value ?? "";
+            if (clearBtn) clearBtn.hidden = nextSet.size === 0 && commentVal.trim() === "";
+            post({type: "nbdev:draft", id: question.id, value: nextValue});
+        };
+
+        for (let idx = 0; idx < order.length; idx += 1) {
+            const val = order[idx]!;
+            const el = optionEls.get(val)!;
+            const prevOptRole = el.getAttribute("role");
+            const prevTabIndex = el.getAttribute("tabindex");
+            const prevInlineTop = el.style.getPropertyValue("--nb-opt-top");
+
+            el.setAttribute("data-nbdev-opt-mode", single ? "single" : "multi");
+            el.setAttribute("role", single ? "radio" : "checkbox");
+            el.setAttribute("aria-checked", "false");
+            if (disabled) el.setAttribute("aria-disabled", "true");
+            else el.removeAttribute("aria-disabled");
+
+            let pt = 8;
+            let pl = 0;
+            if (typeof window.getComputedStyle === "function") {
+                const cs = window.getComputedStyle(el);
+                pt = Number.parseFloat(cs.paddingTop) || 0;
+                pl = Number.parseFloat(cs.paddingLeft) || 0;
+            }
+            if (pl < 34) el.setAttribute("data-nbdev-opt-pad", "true");
+            el.style.setProperty("--nb-opt-top", `${Math.max(8, Math.round(pt + 3))}px`);
+
+            const dot = element("span", {class: "nbdev-opt-dot", "data-nbdev-skip": "", "data-nbdev-opt-ui": "true", "aria-hidden": "true"});
+            el.prepend(dot);
+
+            let recEl: HTMLElement | null = null;
+            if (question.recommend.includes(val)) {
+                recEl = element("span", {class: "nbdev-opt-rec", "data-nbdev-skip": "", "data-nbdev-opt-ui": "true"}, "推荐");
+                const heading = el.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6");
+                if (heading && !isInteractiveDescendant(heading, el)) {
+                    heading.append(recEl);
+                } else {
+                    recEl.classList.add("nbdev-opt-rec-block");
+                    dot.after(recEl);
+                }
+            }
+
+            const onClick = (event: MouseEvent) => {
+                if (disabled || event.defaultPrevented || annotate.isModeActive()) return;
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (isInteractiveDescendant(event.target, el)) return;
+                const sel = window.getSelection?.();
+                if (sel && !sel.isCollapsed && sel.toString().trim() !== "") return;
+                selectValue(val);
+            };
+
+            const onKeydown = (event: KeyboardEvent) => {
+                if (disabled || event.defaultPrevented || annotate.isModeActive()) return;
+                if (isInteractiveDescendant(event.target, el)) return;
+                if (event.key === " " || event.key === "Enter") {
+                    event.preventDefault();
+                    selectValue(val);
+                    return;
+                }
+                if (single && (event.key === "ArrowDown" || event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "ArrowLeft")) {
+                    event.preventDefault();
+                    const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
+                    const nextVal = order[(idx + step + order.length) % order.length]!;
+                    const nextEl = optionEls.get(nextVal)!;
+                    selectValue(nextVal, nextEl);
+                }
+            };
+
+            el.addEventListener("click", onClick);
+            el.addEventListener("keydown", onKeydown);
+
+            cleanups.push(() => {
+                el.removeEventListener("click", onClick);
+                el.removeEventListener("keydown", onKeydown);
+                dot.remove();
+                recEl?.remove();
+                el.removeAttribute("data-nbdev-opt-mode");
+                el.removeAttribute("data-nbdev-opt-pad");
+                el.removeAttribute("data-nbdev-selected");
+                el.removeAttribute("aria-checked");
+                el.removeAttribute("aria-disabled");
+                if (prevOptRole === null) el.removeAttribute("role");
+                else el.setAttribute("role", prevOptRole);
+                if (prevTabIndex === null) el.removeAttribute("tabindex");
+                else el.setAttribute("tabindex", prevTabIndex);
+                if (prevInlineTop === "") el.style.removeProperty("--nb-opt-top");
+                else el.style.setProperty("--nb-opt-top", prevInlineTop);
+            });
+        }
+
+        block.inline = {
+            target,
+            question,
+            disabled,
+            options: optionEls,
+            order,
+            cleanup: () => {
+                for (const fn of cleanups) fn();
+            },
+        };
+
+        // 题末轻量 Shadow DOM 条：不重复选项，只留“其他”、说明、附图、清除。
+        const {root} = block;
+        root.replaceChildren(element("style", {}, STYLE));
+        const footWrap = element("div", {class: "inline-foot"});
+        if (question.state === "answered") {
+            const line = element("div", {class: "inline-answered"});
+            line.append(element("span", {}, "已答："), element("span", {class: "answer"}, question.answerText ?? ""), element("span", {}, "（要改答，打开答题栏点“改答”）"));
+            footWrap.append(line);
+            root.append(footWrap);
+            return;
+        }
+
+        const row = element("div", {class: "inline-row"});
+        const hasExplicitOtherOnPage = optionEls.has("other");
+        const otherVal = otherValueOf(question);
+
+        if (!hasExplicitOtherOnPage && otherVal !== null) {
+            const label = element("label", {class: "opt-inline"});
+            if (disabledReason !== null) label.setAttribute("data-disabled", "true");
+            const input = element("input", {
+                type: single ? "radio" : "checkbox",
+                class: "other-toggle",
+                name: `nbdev-other-${question.id}`,
+                value: otherVal,
+            });
+            if (disabledReason !== null) input.disabled = true;
+            input.addEventListener("change", () => {
+                if (disabledReason !== null) return;
+                const current = readInlineSelectedSet(block);
+                let nextValue: unknown;
+                let nextSet: Set<string>;
+                if (single) {
+                    nextValue = input.checked ? otherVal : null;
+                    nextSet = input.checked ? new Set([otherVal]) : new Set();
+                } else {
+                    nextSet = new Set(current);
+                    if (input.checked) nextSet.add(otherVal);
+                    else nextSet.delete(otherVal);
+                    nextValue = nextSet.size === 0 ? null : [...nextSet];
+                }
+                applyInlineSelectionToDom(block, question, nextSet);
+                post({type: "nbdev:draft", id: question.id, value: nextValue});
+                if (input.checked) {
+                    block.commentOpen = true;
+                    const wrap = root.querySelector<HTMLElement>(".inline-comment");
+                    const toggleBtn = root.querySelector<HTMLButtonElement>("button.comment-toggle");
+                    if (wrap) {
+                        const wasHidden = wrap.hidden;
+                        wrap.hidden = false;
+                        toggleBtn?.setAttribute("aria-expanded", "true");
+                        if (wasHidden) wrap.querySelector<HTMLTextAreaElement>("textarea.other-input")?.focus();
+                    }
+                }
+                const clearBtn = root.querySelector<HTMLButtonElement>("button.clear");
+                const commentVal = root.querySelector<HTMLTextAreaElement>("textarea.other-input")?.value ?? "";
+                if (clearBtn) clearBtn.hidden = nextSet.size === 0 && commentVal.trim() === "";
+            });
+            label.append(input, element("span", {}, OTHER_LABEL));
+            row.append(label);
+        }
+
+        const commentWrap = element("div", {class: "inline-comment"});
+        commentWrap.hidden = !block.commentOpen;
+        const commentInput = element("textarea", {
+            class: "other-input",
+            rows: "2",
+            "aria-label": `${question.label}：说明`,
+            placeholder: "补充说明或其他想法（可选）",
+        });
+        if (disabledReason !== null) commentInput.disabled = true;
+        commentInput.addEventListener("input", () => {
+            if (block.pendingComment) clearTimeout(block.pendingComment.timer);
+            block.pendingComment = {value: commentInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
+        });
+        commentInput.addEventListener("blur", () => flushComment(question.id, block));
+        commentWrap.append(commentInput);
+
+        const commentBtn = element("button", {type: "button", class: "chip-btn comment-toggle", "aria-expanded": String(block.commentOpen)}, "说明");
+        if (disabledReason !== null) commentBtn.disabled = true;
+        commentBtn.addEventListener("click", () => {
+            block.commentOpen = !block.commentOpen;
+            commentWrap.hidden = !block.commentOpen;
+            commentBtn.setAttribute("aria-expanded", String(block.commentOpen));
+            if (block.commentOpen) commentInput.focus();
+        });
+        row.append(commentBtn);
+
+        if (disabledReason === null) {
+            const attachBtn = element("button", {type: "button", class: "chip-btn attach"}, "附图片");
+            attachBtn.addEventListener("click", () => {
+                const picker = element("input", {type: "file", accept: IMAGE_TYPES.join(","), multiple: ""});
+                picker.addEventListener("change", () => attachFromBlock(question.id, block, [...(picker.files ?? [])]), {once: true});
+                picker.click();
+            });
+            row.append(attachBtn);
+            bindDropAndPaste(footWrap, question.id, block);
+        }
+
+        const clearBtn = element("button", {type: "button", class: "chip-btn clear"}, "清除");
+        if (disabledReason !== null) clearBtn.disabled = true;
+        clearBtn.hidden = true;
+        clearBtn.addEventListener("click", () => {
+            if (block.pendingComment) {
+                clearTimeout(block.pendingComment.timer);
+                block.pendingComment = null;
+            }
+            const hadComment = commentInput.value.trim() !== "";
+            commentInput.value = "";
+            block.commentOpen = false;
+            commentWrap.hidden = true;
+            commentBtn.setAttribute("aria-expanded", "false");
+            applyInlineSelectionToDom(block, question, new Set());
+            clearBtn.hidden = true;
+            post({type: "nbdev:draft", id: question.id, value: null});
+            if (hadComment) post({type: "nbdev:comment", id: question.id, text: ""});
+        });
+        row.append(clearBtn);
+
+        if (question.required) row.append(element("span", {class: "tag"}, "必答"));
+        row.append(element("span", {class: "status", role: "status"}), element("span", {class: "images"}));
+
+        footWrap.append(row, commentWrap);
+        if (disabledReason !== null) footWrap.append(element("p", {class: "reason"}, disabledReason));
+        root.append(footWrap);
+    }
+
     function build(block: Block, question: BridgeQuestion, disabledReason: string | null): void {
+        teardownInline(block);
         const {root} = block;
         root.replaceChildren(element("style", {}, STYLE));
         if (question.state === "answered") {
@@ -402,35 +930,7 @@ button:hover { background: #f0ece3; }
                 picker.click();
             });
             foot.append(attach);
-            let depth = 0;
-            const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") === true;
-            box.addEventListener("paste", (event) => {
-                const files = imageFiles(event.clipboardData);
-                if (files.length === 0) return;
-                event.preventDefault();
-                attachFromBlock(question.id, block, files);
-            });
-            box.addEventListener("dragenter", (event) => {
-                if (!carriesFiles(event)) return;
-                event.preventDefault();
-                depth += 1;
-                box.setAttribute("data-dragging", "");
-            });
-            box.addEventListener("dragover", (event) => {
-                if (carriesFiles(event)) event.preventDefault();
-            });
-            box.addEventListener("dragleave", (event) => {
-                if (!carriesFiles(event)) return;
-                depth = Math.max(0, depth - 1);
-                if (depth === 0) box.removeAttribute("data-dragging");
-            });
-            box.addEventListener("drop", (event) => {
-                depth = 0;
-                box.removeAttribute("data-dragging");
-                if (!carriesFiles(event)) return;
-                event.preventDefault();
-                attachFromBlock(question.id, block, imageFiles(event.dataTransfer));
-            });
+            bindDropAndPaste(box, question.id, block);
         }
         if (question.type !== "text") {
             const clear = element("button", {type: "button", class: "clear"}, "清除 / 跳过");
@@ -462,14 +962,42 @@ button:hover { background: #f0ece3; }
     }
 
     function sync(block: Block, question: BridgeQuestion): void {
+        block.host.dataset.theme = currentContext.theme;
         if (question.state === "answered") return;
         const {root} = block;
+        if (block.inlineMode && block.inline) {
+            const selected = readSelectedSet(question);
+            applyInlineSelectionToDom(block, question, selected);
+            const otherVal = otherValueOf(question);
+            const pickedOther = otherVal !== null && (selected.has(otherVal) || selected.has(OTHER_VALUE));
+            const comment = typeof question.comment === "string" ? question.comment : "";
+            const commentWrap = root.querySelector<HTMLElement>(".inline-comment");
+            const commentBtn = root.querySelector<HTMLButtonElement>("button.comment-toggle");
+            const commentInput = commentWrap?.querySelector<HTMLTextAreaElement>("textarea.other-input") ?? null;
+            if (commentInput && root.activeElement !== commentInput && block.pendingComment === null && commentInput.value !== comment) {
+                commentInput.value = comment;
+            }
+            const shouldOpen = block.commentOpen || pickedOther || comment.trim() !== "";
+            block.commentOpen = shouldOpen;
+            if (commentWrap) commentWrap.hidden = !shouldOpen;
+            commentBtn?.setAttribute("aria-expanded", String(shouldOpen));
+            const clear = root.querySelector<HTMLButtonElement>("button.clear");
+            if (clear) clear.hidden = selected.size === 0 && comment.trim() === "";
+            const status = root.querySelector(".status");
+            if (status) {
+                status.className = question.changed ? "status changed" : "status";
+                status.textContent = question.changed ? "已选" : "";
+            }
+            const images = root.querySelector(".images");
+            if (images) images.textContent = (question.attachments ?? 0) > 0 ? `已附 ${question.attachments} 张图` : "";
+            return;
+        }
         if (question.type === "text") {
             const textarea = root.querySelector("textarea");
             const value = typeof question.value === "string" ? question.value : "";
             if (textarea && root.activeElement !== textarea && block.pendingText === null && textarea.value !== value) textarea.value = value;
         } else {
-            const selected = new Set(Array.isArray(question.value) ? question.value.map(String) : question.value === null || question.value === undefined ? [] : [String(question.value)]);
+            const selected = readSelectedSet(question);
             for (const input of root.querySelectorAll<HTMLInputElement>("input")) input.checked = selected.has(input.value);
             const otherVal = otherValueOf(question);
             const otherWrap = root.querySelector<HTMLElement>(".other-wrap");
@@ -521,13 +1049,21 @@ button:hover { background: #f0ece3; }
             if (!target || isCustomUi(target)) continue;
             seen.add(question.id);
             const block = blockFor(question.id, target);
-            const shape = JSON.stringify([question.type, question.options, question.recommend, question.required, question.state, question.answerText, message.disabledReason]);
+            const inlineOptionEls = findInlineOptionElements(target, question);
+            const inlineMode = inlineOptionEls.size > 0;
+            const inlineKeys = inlineMode ? [...inlineOptionEls.keys()] : [];
+            const shape = JSON.stringify([question.type, question.options, question.recommend, question.required, question.state, question.answerText, message.disabledReason, inlineKeys]);
             if (block.shape !== shape) {
                 if (block.pendingText) clearTimeout(block.pendingText.timer);
                 if (block.pendingComment) clearTimeout(block.pendingComment.timer);
                 block.pendingText = null;
                 block.pendingComment = null;
-                build(block, question, message.disabledReason);
+                block.inlineMode = inlineMode;
+                if (inlineMode) {
+                    buildInlineOptions(block, target, question, inlineOptionEls, message.disabledReason);
+                } else {
+                    build(block, question, message.disabledReason);
+                }
                 block.shape = shape;
             }
             sync(block, question);
@@ -536,6 +1072,7 @@ button:hover { background: #f0ece3; }
             if (seen.has(id)) continue;
             if (block.pendingText) clearTimeout(block.pendingText.timer);
             if (block.pendingComment) clearTimeout(block.pendingComment.timer);
+            teardownInline(block);
             block.host.remove();
             blocks.delete(id);
         }
@@ -552,6 +1089,7 @@ button:hover { background: #f0ece3; }
             devUrls: Array.isArray(context.devUrls) ? context.devUrls.filter((entry): entry is string => typeof entry === "string") : [],
         };
         document.documentElement.dataset.nbAppearance = currentContext.theme;
+        for (const block of blocks.values()) block.host.dataset.theme = currentContext.theme;
         annotate.setTheme(currentContext.theme);
         agentMarks.setTheme(currentContext.theme);
         notifyContext();

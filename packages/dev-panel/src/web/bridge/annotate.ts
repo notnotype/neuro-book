@@ -506,6 +506,57 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
         const missing: string[] = [];
         const nodes: HTMLElement[] = [];
 
+        const vw = window.innerWidth || document.documentElement?.clientWidth || 1024;
+        const vh = window.innerHeight || document.documentElement?.clientHeight || 768;
+
+        // 收集当前贴在视口顶部的 sticky/fixed 导航条，避免元素滚进导航条后面时编号贴在导航上。
+        const topBars: Array<{el: Element; bottom: number}> = [];
+        if (typeof window.getComputedStyle === "function" && document.body) {
+            for (const candidate of document.querySelectorAll("nav, header, [data-sticky], body > *")) {
+                if (isBridgeElement(candidate)) continue;
+                const pos = window.getComputedStyle(candidate).position;
+                if (pos !== "sticky" && pos !== "fixed") continue;
+                const r = candidate.getBoundingClientRect();
+                if (r.top <= 2 && r.bottom > 0 && r.bottom <= 120 && r.width >= vw * 0.5) {
+                    topBars.push({el: candidate, bottom: r.bottom});
+                }
+            }
+        }
+
+        const visibleBoundsFor = (element: Element): {left: number; top: number; right: number; bottom: number} => {
+            let left = 0;
+            let top = 0;
+            let right = vw;
+            let bottom = vh;
+            if (typeof window.getComputedStyle === "function") {
+                let ancestor: Element | null = element.parentElement;
+                while (ancestor && ancestor !== document.body && ancestor !== document.documentElement) {
+                    const cs = window.getComputedStyle(ancestor);
+                    const clipsX = cs.overflowX === "hidden" || cs.overflowX === "auto" || cs.overflowX === "scroll" || cs.overflowX === "clip";
+                    const clipsY = cs.overflowY === "hidden" || cs.overflowY === "auto" || cs.overflowY === "scroll" || cs.overflowY === "clip";
+                    if (clipsX || clipsY) {
+                        const ar = ancestor.getBoundingClientRect();
+                        if (ar.width > 0 || ar.height > 0) {
+                            if (clipsX) {
+                                left = Math.max(left, ar.left);
+                                right = Math.min(right, ar.right);
+                            }
+                            if (clipsY) {
+                                top = Math.max(top, ar.top);
+                                bottom = Math.min(bottom, ar.bottom);
+                            }
+                        }
+                    }
+                    ancestor = ancestor.parentElement;
+                }
+            }
+            for (const bar of topBars) {
+                if (bar.el === element || bar.el.contains(element) || element.contains(bar.el)) continue;
+                top = Math.max(top, bar.bottom);
+            }
+            return {left, top, right, bottom};
+        };
+
         const draw = (ann: AnswerAnnotation, index: number, readonly: boolean) => {
             // 回复 Agent 标注的条目已由 `agent-marks` 在图上标出“已回复”状态；平时不重复叠蓝框，只在侧栏点定位闪烁时高亮。
             if (ann.target.markId !== null && flashedId !== ann.id) {
@@ -517,14 +568,22 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
                 if (!readonly) missing.push(ann.id);
                 return;
             }
-            const {rect} = resolved;
+            const {rect, element} = resolved;
+            const clip = visibleBoundsFor(element);
+            const visLeft = Math.max(rect.left, clip.left);
+            const visTop = Math.max(rect.top, clip.top);
+            const visRight = Math.min(rect.left + rect.width, clip.right);
+            const visBottom = Math.min(rect.top + rect.height, clip.bottom);
+            // 元素滚出视口或被顶部固定导航遮住时，框与编号均不画（但不算缺失元素）。
+            if (visRight - visLeft < 2 || visBottom - visTop < 2) return;
+
             const boxEl = document.createElement("div");
             boxEl.className = `ann-box${readonly ? " readonly" : ""}${flashedId === ann.id ? " flash" : ""}`;
             boxEl.dataset.annId = ann.id;
-            boxEl.style.left = `${rect.left}px`;
-            boxEl.style.top = `${rect.top}px`;
-            boxEl.style.width = `${rect.width}px`;
-            boxEl.style.height = `${rect.height}px`;
+            boxEl.style.left = `${visLeft}px`;
+            boxEl.style.top = `${visTop}px`;
+            boxEl.style.width = `${visRight - visLeft}px`;
+            boxEl.style.height = `${visBottom - visTop}px`;
             nodes.push(boxEl);
 
             if (!readonly || flashedId === ann.id) {
@@ -534,8 +593,9 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
                 pill.textContent = ann.target.mark ?? String(index + 1);
                 pill.title = `${ann.target.mark ?? `#${index + 1}`}：${ann.note}`;
                 pill.setAttribute("aria-label", `标注 ${ann.target.mark ?? index + 1}：${ann.note}`);
-                const pillTop = rect.top >= 24 ? rect.top - 22 : Math.max(2, rect.top + 2);
-                const pillLeft = Math.min(Math.max(2, rect.left), Math.max(2, (window.innerWidth || 1024) - 48));
+                const rawPillTop = rect.top >= clip.top + 24 ? rect.top - 22 : visTop + 2;
+                const pillTop = Math.max(clip.top + 2, Math.min(rawPillTop, Math.max(clip.top + 2, clip.bottom - 24)));
+                const pillLeft = Math.min(Math.max(clip.left + 2, visLeft), Math.max(clip.left + 2, clip.right - 48));
                 pill.style.left = `${pillLeft}px`;
                 pill.style.top = `${pillTop}px`;
                 if (!readonly && canAnnotate) {

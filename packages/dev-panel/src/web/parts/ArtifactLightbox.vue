@@ -4,16 +4,18 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {MAX_ANNOTATION_NOTE_LENGTH, type AnswerAnnotation, type PercentBox} from "../../core/annotations.js";
 import {layoutMarkLabels, type PlacedLabel} from "../bridge/marks-layout.js";
 import type {BridgeAnnotationInput, LightboxImageItem, LightboxMark} from "../bridge/protocol.js";
+import {readLightboxCompareMode, writeLightboxCompareMode, type LightboxCompareMode} from "../host/prefs.js";
+import {useTopbarTooltips} from "../host/topbar-tooltips.js";
 
 /**
  * 评审画布的全窗图片放大预览层（t27 阶段 4）：
  * - 滚轮围绕光标缩放（1x..6x）、拖拽平移、双击切换适应/2x、左右键翻页、Esc 逐层关闭；
  * - 同步渲染并缩放 Agent 标注（实时自动避让）与用户草稿标注，放大时可直接回复 Agent 标注或拖拽新建标注；
- * - 支持 `data-nbdev-compare` 两张对比图的并排（同步缩放平移）与叠图（拖拽/键盘分割线）模式。
+ * - 缺省“单图”铺满窗口，`data-nbdev-compare` 两张对比图可一键切“并排”“叠图”并记住上次选择。
  * 契约见同名 .md。
  */
 
-type CompareMode = "side" | "overlay" | "single";
+type CompareMode = LightboxCompareMode;
 
 type ComposerState =
     | {kind: "mark"; item: LightboxImageItem; mark: LightboxMark; existing: AnswerAnnotation | null}
@@ -37,6 +39,8 @@ const emit = defineEmits<{
 }>();
 
 const rootEl = ref<HTMLElement | null>(null);
+const lbTopbarEl = ref<HTMLElement | null>(null);
+const lbTooltips = useTopbarTooltips(lbTopbarEl);
 const stageHostEl = ref<HTMLElement | null>(null);
 const composerInputWrap = ref<HTMLElement | null>(null);
 
@@ -44,7 +48,7 @@ const scale = ref(1);
 const panX = ref(0);
 const panY = ref(0);
 const splitPct = ref(50);
-const compareMode = ref<CompareMode>("side");
+const compareMode = ref<CompareMode>(readLightboxCompareMode());
 const annotateMode = ref(false);
 const composer = ref<ComposerState | null>(null);
 const composerNote = ref("");
@@ -72,10 +76,16 @@ const comparePair = computed<{left: LightboxImageItem; right: LightboxImageItem}
 const effectiveMode = computed<CompareMode>(() => (comparePair.value ? compareMode.value : "single"));
 
 const compareOptions: SegmentedControlOption[] = [
+    {value: "single", label: "单图", iconClass: "i-lucide-image", title: "单图铺满查看"},
     {value: "side", label: "并排", iconClass: "i-lucide-columns-2", title: "并排同步对比"},
     {value: "overlay", label: "叠图", iconClass: "i-lucide-sliders-horizontal", title: "叠图拖动分割线对比"},
-    {value: "single", label: "单图", iconClass: "i-lucide-image", title: "只看当前图"},
 ];
+
+function selectCompareMode(val: unknown): void {
+    if (val !== "single" && val !== "side" && val !== "overlay") return;
+    compareMode.value = val;
+    writeLightboxCompareMode(val);
+}
 
 function resetTransform(): void {
     scale.value = 1;
@@ -97,11 +107,7 @@ watch(() => props.open, (isOpen) => {
     splitPct.value = 50;
     annotateMode.value = false;
     composer.value = null;
-    if (comparePair.value) {
-        compareMode.value = window.innerWidth < 768 ? "overlay" : "side";
-    } else {
-        compareMode.value = "single";
-    }
+    compareMode.value = readLightboxCompareMode();
     void nextTick(() => {
         measureViewport();
         rootEl.value?.focus({preventScroll: true});
@@ -111,9 +117,6 @@ watch(() => props.open, (isOpen) => {
 watch(activeIndex, () => {
     resetTransform();
     composer.value = null;
-    if (comparePair.value && compareMode.value === "single") {
-        compareMode.value = window.innerWidth < 768 ? "overlay" : "side";
-    }
 });
 
 watch(compareMode, () => {
@@ -178,8 +181,8 @@ function naturalDims(item: LightboxImageItem): {w: number; h: number} {
 /** 计算给定图片在当前窗格里 `scale=1` 时的适配尺寸（像素）。 */
 function fitSize(item: LightboxImageItem, paneCount: 1 | 2): {w: number; h: number} {
     const nat = naturalDims(item);
-    const padX = paneCount === 2 ? 40 : 32;
-    const padY = paneCount === 2 ? 56 : 32;
+    const padX = paneCount === 2 ? 28 : 16;
+    const padY = paneCount === 2 ? 40 : 16;
     const availW = Math.max(160, (viewportSize.value.w - padX) / paneCount);
     const availH = Math.max(120, viewportSize.value.h - padY);
     const ratio = Math.min(availW / nat.w, availH / nat.h);
@@ -519,8 +522,15 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
         class="nbdev-lb fixed inset-0 z-50 flex flex-col outline-none select-none"
         data-nbdev-lightbox="true"
     >
-        <!-- 单行 44px 顶栏：标题与计数、并排/叠图/单图切换、缩放、标注、翻页、关闭。 -->
-        <header class="nbdev-lb-bar nbdev-divider flex h-11 shrink-0 items-center justify-between gap-2 border-b px-2.5">
+        <!-- 单行 44px 顶栏：标题与计数、单图/并排/叠图切换、缩放、标注、翻页、关闭。 -->
+        <header
+            ref="lbTopbarEl"
+            class="nbdev-lb-bar nbdev-divider flex h-11 shrink-0 items-center justify-between gap-2 border-b px-2.5"
+            @click="lbTooltips.onHeaderClick"
+            @pointerover="lbTooltips.onHeaderPointerOver"
+            @pointerleave="lbTooltips.onHeaderPointerLeave"
+            @focusin="lbTooltips.onHeaderFocusIn"
+        >
             <div class="flex min-w-0 flex-1 items-center gap-2">
                 <span class="min-w-0 truncate text-[length:var(--text-sm)] font-semibold text-[var(--text-main)]">
                     {{ activeItem.caption || activeItem.alt || "图片" }}
@@ -537,23 +547,23 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                 :options="compareOptions"
                 aria-label="对比模式"
                 data-lightbox-compare-mode="true"
-                @update:model-value="(val) => (compareMode = val as CompareMode)"
+                @update:model-value="selectCompareMode"
             />
 
             <div class="flex shrink-0 items-center gap-1">
                 <div class="hidden items-center gap-0.5 sm:flex">
-                    <Tooltip text="缩小（-）">
+                    <Tooltip text="缩小（-）" :disabled="lbTooltips.suppressed.value">
                         <IconButton size="sm" icon-class="i-lucide-zoom-out" aria-label="缩小" :disabled="scale <= MIN_SCALE" @click="zoomBy(1 / 1.25)" />
                     </Tooltip>
                     <Button size="sm" variant="ghost" class="nbdev-num min-w-12 px-1.5" title="重置为适应窗口（0）" @click="resetTransform">
                         {{ zoomPercent }}
                     </Button>
-                    <Tooltip text="放大（+）">
+                    <Tooltip text="放大（+）" :disabled="lbTooltips.suppressed.value">
                         <IconButton size="sm" icon-class="i-lucide-zoom-in" aria-label="放大" :disabled="scale >= MAX_SCALE" @click="zoomBy(1.25)" />
                     </Tooltip>
                 </div>
 
-                <Tooltip v-if="canAnnotate" :text="annotateMode ? '退出放大标注（Esc）' : '在放大图上拖拽框选标注'">
+                <Tooltip v-if="canAnnotate" :text="annotateMode ? '退出放大标注（Esc）' : '在放大图上拖拽框选标注'" :disabled="lbTooltips.suppressed.value">
                     <Button
                         size="sm"
                         :variant="annotateMode ? 'primary' : 'ghost'"
@@ -567,15 +577,15 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                 </Tooltip>
 
                 <template v-if="gallery.length > 1">
-                    <Tooltip text="上一张（←）">
+                    <Tooltip text="上一张（←）" :disabled="lbTooltips.suppressed.value">
                         <IconButton size="sm" icon-class="i-lucide-chevron-left" aria-label="上一张" data-lightbox-action="prev" @click="stepGallery(-1)" />
                     </Tooltip>
-                    <Tooltip text="下一张（→）">
+                    <Tooltip text="下一张（→）" :disabled="lbTooltips.suppressed.value">
                         <IconButton size="sm" icon-class="i-lucide-chevron-right" aria-label="下一张" data-lightbox-action="next" @click="stepGallery(1)" />
                     </Tooltip>
                 </template>
 
-                <Tooltip text="关闭（Esc）">
+                <Tooltip text="关闭（Esc）" :disabled="lbTooltips.suppressed.value">
                     <IconButton size="sm" icon-class="i-lucide-x" aria-label="关闭放大预览" data-lightbox-action="close" @click="emit('close')" />
                 </Tooltip>
             </div>
@@ -696,7 +706,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             <!-- 2. 叠图拖动分割线模式 -->
             <div
                 v-else-if="effectiveMode === 'overlay' && comparePair"
-                class="relative flex h-full w-full items-center justify-center overflow-hidden p-3"
+                class="relative flex h-full w-full items-center justify-center overflow-hidden p-2"
                 :class="annotateMode ? 'cursor-crosshair' : panning ? 'cursor-grabbing' : 'cursor-grab'"
                 data-lightbox-view="overlay"
                 @wheel="onWheel"
@@ -818,7 +828,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             <!-- 3. 单图模式 -->
             <div
                 v-else
-                class="relative flex h-full w-full items-center justify-center overflow-hidden p-3"
+                class="relative flex h-full w-full items-center justify-center overflow-hidden p-2"
                 :class="annotateMode ? 'cursor-crosshair' : panning ? 'cursor-grabbing' : 'cursor-grab'"
                 data-lightbox-view="single"
                 @wheel="onWheel"

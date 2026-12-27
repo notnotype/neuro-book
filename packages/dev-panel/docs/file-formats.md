@@ -255,7 +255,7 @@ artifacts/<artifactId>/
 | `data-nbdev-question="<题号>"` | 一道题的范围，放在包住这道题的元素上，必须写显式的结束标签。题号 `^[a-z0-9][a-z0-9-]{0,62}$`；题意变了就换题号 |
 | `data-nbdev-type` | 必填：`single`、`multi`、`text`、`confirm`（答复是 `true` 或 `false`） |
 | `data-nbdev-label` | 题目；没有时取范围内第一个 `h1` 到 `h6` 的文字（不进入选项元素）。最长 200 字 |
-| `data-nbdev-option="<值>"` | 选项元素。选项名依次取它的 `data-nbdev-label`、它里面第一个标题、它自己的文字；最长 80 字 |
+| `data-nbdev-option="<值>"` | 选项元素。选项名依次取它的 `data-nbdev-label`、它里面第一个标题、它自己的文字；最长 80 字。在面板里直接可点击与键盘选中，题末只留“其他”、说明、附图（不重复列选项） |
 | `data-nbdev-options` | 题上的一行写法：若干个 `值:名称`，用竖线分隔（没有名称时名称就是值）；或 `@review`（改 `fix`、不改 `skip`、要讨论 `discuss`）。不与 `data-nbdev-option` 混用 |
 | `data-nbdev-required` | 必答：只给不定下来就做不下去的题；题缺省是选答（开发者 11-05）。已发布的页面上留着的 `data-nbdev-optional` 不再有含义，照常是选答 |
 | `data-nbdev-recommend="<值>[,<值>]"` | 推荐的选项 |
@@ -263,7 +263,7 @@ artifacts/<artifactId>/
 | `data-nbdev-ui="custom"` | 标在题元素或其祖先上：页面自绘交互控件并调 `window.nbdev.draft.set`，跳过默认 Shadow DOM 答题块（侧栏照常同步并负责提交） |
 | `data-nbdev-embed="<相对路径>"` | 声明式内嵌同产物交互原型子页（可配 `data-height`、`data-title`）；发布时自动纳入文件集 |
 | `data-nbdev-marks="<相对路径>"` | 写在包住 `<img>` 的 `<figure>` 上，指向同产物内的 Agent 标注 JSON 文件（t27）；发布时自动纳入文件集并逐条校验，页面由平台自动绘制框、连续编号、避让标签、旁侧列表与分类开关 |
-| `data-nbdev-compare` | 包住两张对比图（如定稿与真机），点击其中任一张放大时提供并排与叠图滑块对比（t27） |
+| `data-nbdev-compare` | 包住两张对比图（如定稿与真机），点击放大缺省单图铺满，可一键切换并排与叠图滑块对比并记住选择（t27） |
 | `data-nbdev-no-zoom` | 标在图片或其容器上，显式禁止平台默认的点击放大预览（t27） |
 
 - 前缀用 `data-nbdev-`：`data-nb-` 已被 nb-ui 用了十几种属性。
