@@ -1,6 +1,7 @@
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES} from "../../core/attachments.js";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE} from "../../core/questions.js";
+import {createAgentMarksController} from "./agent-marks.js";
 import {createAnnotateOverlay} from "./annotate.js";
 import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
 
@@ -98,6 +99,17 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
             }
             post({type: "nbdev:annotate-exit"});
         },
+    });
+
+    const agentMarks = createAgentMarksController({
+        onReply(annotation) {
+            const page = annotation.target.page ?? currentSubpage;
+            post({type: "nbdev:annotation-add", annotation: {...annotation, target: {...annotation.target, page}}});
+        },
+        onRemoveReply(id) {
+            post({type: "nbdev:annotation-remove", id});
+        },
+        isAnnotateMode: () => annotate.isModeActive(),
     });
 
     function imageProblem(file: Blob): string | null {
@@ -484,6 +496,7 @@ button:hover { background: #f0ece3; }
         const ownDraft = currentAnnotations.filter((ann) => ann.target.page === currentSubpage);
         const ownSubmitted = currentSubmittedAnnotations.filter((ann) => ann.target.page === currentSubpage);
         annotate.setAnnotations(ownDraft, ownSubmitted, currentCanAnnotate);
+        agentMarks.setDraftAnnotations(ownDraft, currentCanAnnotate);
         for (const [iframe, info] of [...embeddedIframes]) {
             if (!iframe.isConnected) {
                 embeddedIframes.delete(iframe);
@@ -530,6 +543,7 @@ button:hover { background: #f0ece3; }
         };
         document.documentElement.dataset.nbAppearance = currentContext.theme;
         annotate.setTheme(currentContext.theme);
+        agentMarks.setTheme(currentContext.theme);
         notifyContext();
     }
 
@@ -806,10 +820,14 @@ button:hover { background: #f0ece3; }
         post({type: "nbdev:ready"});
     }
 
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", autoMountEmbeds, {once: true});
-    } else {
+    const onDomReady = () => {
         autoMountEmbeds();
+        void agentMarks.init();
+    };
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", onDomReady, {once: true});
+    } else {
+        onDomReady();
     }
 
     if (typeof CustomEvent === "function") {

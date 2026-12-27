@@ -471,6 +471,11 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
         const nodes: HTMLElement[] = [];
 
         const draw = (ann: AnswerAnnotation, index: number, readonly: boolean) => {
+            // 回复 Agent 标注的条目已由 `agent-marks` 在图上标出“已回复”状态；平时不重复叠蓝框，只在侧栏点定位闪烁时高亮。
+            if (ann.target.markId !== null && flashedId !== ann.id) {
+                const escaped = ann.target.markId.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"');
+                if (document.querySelector(`[data-nbdev-mark-id="${escaped}"]`) !== null) return;
+            }
             const resolved = resolveAnnotationRect(ann.target, document);
             if (!resolved) {
                 if (!readonly) missing.push(ann.id);

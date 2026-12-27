@@ -1,4 +1,4 @@
-import {lstat} from "node:fs/promises";
+import {lstat, readFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {
@@ -21,6 +21,7 @@ import {
     readArtifact,
     readArtifactVersion,
     RECORD_ID_PATTERN,
+    resolveReference,
     unackedAnswers,
     versionPath,
     versionSeeds,
@@ -41,6 +42,7 @@ import {
     type VersionQuestion,
 } from "./artifacts.js";
 import {parseAnnotations, serializeAnnotation, type AnswerAnnotation} from "./annotations.js";
+import {validateMarksDocument, type MarkProblem} from "./marks.js";
 import {attachmentLocalPath, attachmentExists} from "./answer-attachments.js";
 import {attachmentKey, attachmentName, imageProblemText, inspectImage, MAX_ATTACHMENTS_PER_ANSWER, type AnswerAttachment} from "./attachments.js";
 import {NbdevError, systemErrorCode, type Warning} from "./errors.js";
@@ -320,6 +322,43 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
             seen.set(question.id, question.page);
         }
         if (problems.length > 0) throw new NbdevError("invalid_questions", `页面里的提问标记有 ${problems.length} 处不合规，没有发布`, {details: {problems}});
+
+        // 校验页面通过 `data-nbdev-marks` 引用的全部 Agent 标注 JSON：文件缺失、JSON 语法错或字段不合规一律逐条报出并拒绝发布。
+        const markProblems: MarkProblem[] = [];
+        const checkedMarkFiles = new Set<string>();
+        for (const {markup: parsed} of fileSet.pages) {
+            for (const refEntry of parsed.marksReferences) {
+                const resolved = resolveReference(refEntry.page, refEntry.target);
+                const refWhere = refEntry.line === null ? refEntry.page : `${refEntry.page}:${refEntry.line}`;
+                if (resolved.kind !== "local") {
+                    markProblems.push({file: refEntry.target, path: refWhere, code: "marks_outside_artifact", message: "data-nbdev-marks 必须指向产物目录内的本地 JSON 文件"});
+                    continue;
+                }
+                if (checkedMarkFiles.has(resolved.path)) continue;
+                checkedMarkFiles.add(resolved.path);
+                let rawText: string;
+                try {
+                    rawText = await readFile(resolve(mainRoot, dir, resolved.path), "utf8");
+                } catch (error) {
+                    if (systemErrorCode(error) === "ENOENT" || systemErrorCode(error) === "ENOTDIR") {
+                        markProblems.push({file: resolved.path, path: refWhere, code: "marks_missing", message: `找不到标注文件：${resolved.path}`});
+                        continue;
+                    }
+                    throw error;
+                }
+                let parsedJson: unknown;
+                try {
+                    parsedJson = JSON.parse(rawText);
+                } catch (error) {
+                    const detail = error instanceof Error ? error.message : String(error);
+                    markProblems.push({file: resolved.path, path: "$", code: "marks_invalid_json", message: `JSON 解析失败：${detail}`});
+                    continue;
+                }
+                const checked = validateMarksDocument(parsedJson, resolved.path);
+                if (checked.problems.length > 0) markProblems.push(...checked.problems);
+            }
+        }
+        if (markProblems.length > 0) throw new NbdevError("invalid_marks", `标注文件有 ${markProblems.length} 处不合规，没有发布`, {details: {problems: markProblems}});
 
         const kind = input.kind ?? previous?.kind;
         if (kind === undefined) throw new NbdevError("usage", "第一次发布要给 --kind（design、report、review）", {details: {artifactId: input.artifactId}});

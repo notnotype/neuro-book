@@ -266,6 +266,22 @@ export {
     type PercentBox,
 } from "./core/annotations.js";
 export {
+    MARK_CATEGORY_ID_PATTERN,
+    MARK_COLOR_PRESETS,
+    MAX_MARKS_CATEGORIES,
+    MAX_MARKS_PER_FILE,
+    computeMarksNumbering,
+    resolveMarkColor,
+    validateMarksDocument,
+    type AgentMarkItem,
+    type CategorySummary,
+    type MarkCategory,
+    type MarkProblem,
+    type MarksDocument,
+    type MarksNumberingMode,
+    type NumberedAgentMark,
+} from "./core/marks.js";
+export {
     ATTACHMENT_KEY_PATTERN,
     ATTACHMENT_TYPES,
     MAX_ATTACHMENT_BYTES,

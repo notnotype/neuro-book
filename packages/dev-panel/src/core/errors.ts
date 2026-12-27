@@ -10,6 +10,7 @@ export const ERROR_EXIT_CODES = {
     caller_unknown: 2,
     invalid_artifact_id: 2,
     invalid_questions: 2,
+    invalid_marks: 2,
     invalid_answer: 2,
     invalid_attachment: 2,
     unsafe_host: 2,
