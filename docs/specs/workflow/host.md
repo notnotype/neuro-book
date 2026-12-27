@@ -62,6 +62,14 @@ owners:
 18. **统一工作流目录与一等 Agent 工具面。** `nbook.workflow` 向 `nbook.agent` 贡献 `workflow_list`、`workflow_run`、`workflow_status`、`workflow_stop` 四个工具：`workflow_list` 仅返回声明了 `catalog.agentAccess !== "none"` 的流程；`workflow_run` 写入 `origin` 关联调用会话，对 `agentAccess === "approval"` 走写级审批门、对 `"allowed"` 放行直启，复用流程 `prepareStart` 校验并严守并发互斥、预算预占与人工门，禁止覆盖预算上限；`workflow_status` 返回状态、活态图摘要、候选快照引用与等待中的人工门；`workflow_stop` 请求中止在途运行。四个工具均严禁落盘正文、代答人工门、抢选快照或调高预算。
 19. **Agent 动态脚本编排（`workflow_orchestrate`）（planned）。** 在 Phase 2.5 复用隔离 Bun 子进程基础设施与白名单 `wf.*` 异步 RPC 代理（`step / tool / model / subagent / all / map / loop / ask / snapshot`），每次调用强制人工审批并受调用硬顶与进程组强杀约束，运行态与确定性复用流共用同一账本、预算水表与活态拓扑图（契约冻结见提案第九节）。
 
+### 窗口里的运行视图
+
+20. **“工作流”视图。** 侧栏有“工作流”视图，列出当前作品的运行，新的在前，写名字、状态与已用时；点一行看它的运行图（[`ui.workflow-view`](../ui/workflow-view.md)），返回箭头回到列表。没有打开作品、没有运行、运行不在当前作品里、没连上，各写一句，没连上的能重试。
+21. **跟着走。** 打开着的运行，图、状态与正在写的文字随推送更新；断线重连后整份重读，漏掉开头的文字不冒充完整。还在走的每秒更新一次已用时，停下就不走。停下的运行不再占用推送，接着做时重新跟上。
+22. **能做什么。** 在跑的能停下；持久运行停下、中断或失败后能接着做，直出的流程没有中间步骤、不给。失败的写一句原因：没选模型、模型没给出能用的回答、用完上限，或有一步没做完，细节在那个节点的检视器里。等人处理而流程主人没给动作时，写去发起它的地方处理。
+23. **流程主人补自己的内容。** 浏览器插件经 `workflowRunsUiKey` 按流程 id 登记组件，放进运行图的三个位置：胶囊旁、图下面的产物、底边的动作。没登记的流程只有图。别的插件也能用它打开一次运行、跟踪一次运行；用完要放开。
+24. **对话里的卡片。** `workflow_run` 与 `workflow_status` 在对话里是一张两行的卡片：名字、状态、进度与已用时，随运行更新；启动的那张在这一轮结束、过程收起后仍露出，“查看运行图”打开输出 20 的视图。正在启动、没能启动、属于另一部作品、已经清掉的运行各写一句，不能打开；没连上的写一句，仍能打开重试。
+
 ## 状态与转换
 
 | 状态 | 怎样进入 | 允许的操作 |
@@ -124,12 +132,14 @@ owners:
 7. Given 两条分别声明 `capabilities.subagent: false` 与 `true` 的流程，When 触发子代理步骤、超出共享调用上限或中止运行，Then 未声明能力位返回 `capability-denied`，声明后共享预算预占并在运行中止时联动取消子代理。
 8. Given 目录中同时登记了 `agentAccess: "none"`、`"approval"` 与 `"allowed"` 三类流程，When Agent 调用 `workflow_list` / `workflow_run` / `workflow_status` / `workflow_stop`，Then 仅可见后两类、遵守审批与互斥预算边界，且无法通过工具落盘、代答人工门或调高预算。
 
-Smoke：插件集成测试在真实服务端与子进程上运行场景 1 到 8。
+9. Given 对话里的 Agent 启动了一条要审批的流程，When 作者放行并点卡片上的“查看运行图”，Then 侧栏打开同一次运行，看到它的图与流程主人给的产物。
+
+Smoke：插件集成测试在真实服务端与子进程上运行场景 1 到 8；场景 9 在 `e2e/writing-draft.e2e.ts`。
 
 ## 实现合同
 
 - **公开入口**：`packages/neuro-book/src/plugins/workflow/shared/contracts.ts`（`workflowHostKey`、`workflowRunsContract`、`WORKFLOW_TOOL_IDS`、`FlowError` 及类型与 schema）与 `@notnotype/nb-workflow/protocol`（零 `node:*`/`bun:*` 跨端通用流式、活态图谱 IR 与快照协议）。
-- **owner 与依赖方向**：`nbook.workflow`（只有服务端入口），单向依赖 `@notnotype/nb-workflow`（`.`、`./protocol`、`./bun-sqlite`）、`@notnotype/nb-runtime`、`nbook.models`、`nbook.tasks`、可选 `nbook.agent`（仅用于工具贡献与受控子代理桥接）与宿主能力（`stateRootKey`、`clockKey`、`projectsKey`、`runningWorkKey`），零小说领域依赖。
+- **owner 与依赖方向**：`nbook.workflow`，单向依赖 `@notnotype/nb-workflow`（`.`、`./protocol`、`./bun-sqlite`）、`@notnotype/nb-runtime`、`nbook.models`、`nbook.tasks`、可选 `nbook.agent`（仅用于工具贡献与受控子代理桥接）与宿主能力（`stateRootKey`、`clockKey`、`projectsKey`、`runningWorkKey`），零小说领域依赖。
 - **关键内部不变量**：
   1. 首包前持久受理与 `(project, concurrency_key) WHERE outcome IS NULL` 唯一活跃索引由 SQLite 事务守卫；瘦请求回执表 `flow_request_receipts` 独立于 10 条历史运行清扫周期保留，防止旧 `requestId` 重发重复扣费。
   2. 模型调用与受控子代理调用共享同一同步临界区原子核对并递增 `calls` 与 `open_calls`，杜绝并行分支同拍越过额度上限。
@@ -140,6 +150,6 @@ Smoke：插件集成测试在真实服务端与子进程上运行场景 1 到 8�
 ## 证据
 
 - 批准依据：[提案：`nb-workflow` 重构与敏捷写作管线实现方案](../../proposals/workflow-ui-and-writing-pipeline.md)（开发者 2026-12-26 接受，2026-12-27 全局拉远修订）。
-- 实现入口：[`workflow/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/plugin.ts)、[`workflow/backend/host.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/host.ts)、[`workflow/backend/graph.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/graph.ts)、[`workflow/backend/agent-tools.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/agent-tools.ts)、[`workflow/backend/store.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/store.ts)、[`workflow/backend/steps.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/steps.ts)、[`workflow/backend/stream-hub.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/stream-hub.ts)、[`protocol.ts`](../../../packages/nb-workflow/src/protocol.ts)
-- 合同测试：[`workflow/host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts)（输出 1 到 18、验收场景 1 到 8）、[`protocol-and-loop.test.ts`](../../../packages/nb-workflow/test/protocol-and-loop.test.ts)
-- Smoke：[`workflow/host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts)（含真实子进程强杀恢复验收）
+- 实现入口：[`workflow/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/plugin.ts)、[`workflow/backend/host.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/host.ts)、[`workflow/backend/graph.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/graph.ts)、[`workflow/backend/agent-tools.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/agent-tools.ts)、[`workflow/backend/store.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/store.ts)、[`workflow/backend/steps.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/steps.ts)、[`workflow/backend/stream-hub.ts`](../../../packages/neuro-book/src/plugins/workflow/backend/stream-hub.ts)、[`protocol.ts`](../../../packages/nb-workflow/src/protocol.ts)、[`workflow/web/plugin.ts`](../../../packages/neuro-book/src/plugins/workflow/web/plugin.ts)
+- 合同测试：[`workflow/host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts)（输出 1 到 18、验收场景 1 到 8）、[`protocol-and-loop.test.ts`](../../../packages/nb-workflow/test/protocol-and-loop.test.ts)；窗口里的部分（输出 20 到 24）为 [`workflow/web/runs.test.ts`](../../../packages/neuro-book/src/plugins/workflow/web/runs.test.ts)（真实服务端与远程链路）与 [`workflow.dom.test.ts`](../../../packages/neuro-book/src/plugins/workflow/web/components/workflow.dom.test.ts)
+- Smoke：[`workflow/host.test.ts`](../../../packages/neuro-book/src/plugins/workflow/host.test.ts)（含真实子进程强杀恢复验收）、[`e2e/writing-draft.e2e.ts`](../../../packages/neuro-book/e2e/writing-draft.e2e.ts)（场景 9）

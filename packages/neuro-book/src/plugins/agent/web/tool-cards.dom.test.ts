@@ -46,6 +46,15 @@ describe("接收者", () => {
         expect(reports).toEqual([]);
     });
 
+    it("`outcome` 只对常显的卡片有效", () => {
+        const cards = createToolCards(() => undefined);
+        const receiver = cards.receiver();
+        const declared = (presentation: "node" | "card") => handle({id: `nbook.feedback.${presentation}`, declaration: {tool: `nbook.feedback.${presentation}`, presentation, outcome: true}});
+        receiver.published?.(declared("node") as never, undefined as never);
+        receiver.published?.(declared("card") as never, undefined as never);
+        expect(cards.entries.value.map((entry) => [entry.presentation, entry.outcome === true])).toEqual([["card", false], ["node", true]]);
+    });
+
     it("不合格的贡献不生效并写诊断：别人的工具、非内置插件", () => {
         const reports: string[] = [];
         const cards = createToolCards((code, message) => reports.push(`${code}:${message}`));

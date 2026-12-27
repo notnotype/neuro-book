@@ -8,7 +8,7 @@ import {Database} from "bun:sqlite";
 import {existsSync, mkdirSync} from "node:fs";
 import {dirname} from "node:path";
 
-import type {DraftCommittedReceipt} from "../shared/contracts";
+import type {CommittedDraft, DraftCommittedReceipt} from "../shared/contracts";
 
 export const MAX_COMMIT_RECEIPTS = 500;
 const BUSY_TIMEOUT_MS = 5000;
@@ -62,6 +62,27 @@ export class WritingCommitStore {
         } catch {
             return null;
         }
+    }
+
+    /** 一部作品里每次运行最近的一次提交；从没提交过时不建库文件。 */
+    latestByRun(project: string): readonly CommittedDraft[] {
+        let receipts: readonly DraftCommittedReceipt[];
+        if (this.dbPath === null) receipts = [...this.#memory.values()].filter((receipt) => receipt.project === project);
+        else {
+            const db = existsSync(this.dbPath) ? this.#openDb() : null;
+            if (db === null) return [];
+            receipts = db
+                .query<{receipt_json: string}, [string]>("SELECT receipt_json FROM writing_commits WHERE project = ? ORDER BY committed_at_ms, rowid")
+                .all(project)
+                .flatMap((row) => {
+                    try {
+                        return [JSON.parse(row.receipt_json) as DraftCommittedReceipt];
+                    } catch {
+                        return [];
+                    }
+                });
+        }
+        return [...new Map(receipts.map((receipt) => [receipt.runId, {run: receipt.runId, snapshotId: receipt.snapshotId}])).values()];
     }
 
     close(): void {

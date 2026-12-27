@@ -1,0 +1,86 @@
+{
+    "commands": {
+        "draft": {
+            "title": "Draft This Chapter",
+            "noChapter": "Open a chapter first"
+        }
+    },
+    "titleItems": {
+        "draft": "Draft this chapter"
+    },
+    "state": {
+        "canDraft": {
+            "reason": "Open a chapter first"
+        }
+    },
+    "tier": {
+        "fast": "Direct",
+        "quality": "Reviewed",
+        "refine": "Refine"
+    },
+    "capsule": {
+        "stop": "Stop here",
+        "stopEmpty": "Stop",
+        "view": "Read draft",
+        "ready": "Draft ready",
+        "needsReview": "Draft needs your review",
+        "stopped": "Stopped here",
+        "dismiss": "Dismiss"
+    },
+    "start": {
+        "title": "Draft this chapter",
+        "outline": "What happens in this chapter",
+        "outlinePlaceholder": "Who is where, what happens, and the moment it ends on",
+        "tier": "How to write",
+        "fast": "First draft only",
+        "quality": "Draft, then review",
+        "words": "Target length",
+        "submit": "Start writing"
+    },
+    "draft": {
+        "versions": "Which draft",
+        "first": "{{label}} first draft",
+        "rolledBack": "{{label}} rolled back",
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes",
+        "same": "No changes",
+        "keep": "Kept",
+        "keeps_one": "{{count}} line kept",
+        "keeps_other": "{{count}} lines kept",
+        "needsReview": "Review incomplete — please check",
+        "keepTitle": "A line the review kept as written",
+        "writing": "Writing",
+        "loading": "Reading the draft",
+        "failed": "Couldn't read the draft",
+        "retry": "Retry",
+        "folded_one": "{{count}} unchanged paragraph",
+        "folded_other": "{{count}} unchanged paragraphs"
+    },
+    "actions": {
+        "adopt": "Use this draft",
+        "adoptFirstNow": "Use first draft, stop review",
+        "adoptRoundNow": "Use draft {{round}}, stop review",
+        "adopted": "In use",
+        "refine": "Refine once more",
+        "restoreFirst": "Back to first draft"
+    },
+    "adopt": {
+        "changedTitle": "Replace this chapter's current text?",
+        "changed": "The text changed while the draft was being written. Using {{label}} replaces it; the current text stays in version history.",
+        "confirm": "Replace with this draft",
+        "done": "{{label}} is now in the chapter"
+    },
+    "errors": {
+        "role-unbound": "The model role used for review isn't set up",
+        "no-model": "No model is set up yet",
+        "no-credentials": "The model's key isn't filled in",
+        "context-insufficient": "This chapter doesn't fit in the model's context",
+        "invalid-style-slots": "This work's style settings conflict",
+        "hard-gate-failed": "This draft didn't pass checks and can't be used",
+        "baseline-changed": "The text just changed. Try using the draft again",
+        "already-active": "This chapter is being written",
+        "chapter-moved": "This chapter's file was renamed or deleted. Check it before going on",
+        "documents-blocked": "The chapter has unsaved changes that need attention first",
+        "other": "That didn't work. Try again"
+    }
+}

@@ -95,6 +95,7 @@ neuro-book/
 │   ├── nb-memory/                  # episode、facts 与主体注册表
 │   ├── nb-history/                 # 操作日志、事件溯源与内容寻址快照
 │   ├── nb-workflow/                # 可重放的脚本化 Workflow Kernel
+│   ├── nb-workflow-ui/             # 工作流运行的通用视图：核心纯 TS（拓扑布局、因果路径、时间线），Vue 层用 nb-ui，领域内容由宿主经插槽给
 │   ├── nb-ui/                      # 共享 Vue UI 基础组件
 │   ├── nb-form/                    # 按数据 schema 画表单：核心只依赖 TypeBox，Vue 层用 nb-ui（w00027）
 │   ├── nb-layout/                  # 布局工具：核心纯 TS（布局树、尺寸求解、落点），Vue 层用 nb-ui（w00026）

@@ -34,6 +34,7 @@ import MarkdownFindBar from "./find/MarkdownFindBar.vue";
 import MarkdownMenus from "./menus/MarkdownMenus.vue";
 import MarkdownToolbar from "./menus/MarkdownToolbar.vue";
 import {markdownAssetsKey} from "../parts/asset-urls";
+import {markdownPaperEdgeKey} from "../parts/paper-edge";
 import {markdownReportKey} from "../parts/report";
 import {markdownStickersKey} from "../parts/stickers";
 import {syntaxCatalogKey} from "../syntax-catalog";
@@ -99,6 +100,8 @@ const describeProperty = inject(markdownPropertiesDescribeKey, undefined);
 /** 插图能力（输出 54 到 58）：没有提供时（Lab、不带编辑器区的场景）粘贴照原来的粘贴、插图卡片只能插网址。 */
 const media = inject(markdownMediaKey, null);
 const report = inject(markdownReportKey, null);
+/** 别的插件放在稿面上缘的浮层；没有注入时（Lab）没有。 */
+const paperEdge = inject(markdownPaperEdgeKey, null);
 
 /**
  * 打开链接（输出 53）：作品里的文件、用户资产与挂载方案里的文件在编辑器区打开；外部网址在新标签页打开（用临时的 `<a>`：`window.open` 打开
@@ -964,8 +967,11 @@ onBeforeUnmount(() => {
                 <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
             </Transition>
         </Teleport>
-        <!-- 不占高度：查找框排在工具栏下面、盖在正文上。 -->
+        <!-- 不占高度：别的插件的浮层与查找框排在工具栏下面、盖在正文上；查找框在最上面。 -->
         <div class="relative h-0 w-full shrink-0">
+            <template v-if="paperEdge !== null && props.visible && props.binding !== null">
+                <component :is="item" v-for="(item, index) in paperEdge" :key="index" :address="props.binding.address.value" />
+            </template>
             <MarkdownFindBar ref="findBar" :editor="currentEditor" :scroller="scroller" :readonly="props.readonly" @leave="onFindLeave" />
         </div>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>

@@ -11,7 +11,7 @@ import {EditorState} from "@tiptap/pm/state";
 import {mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {computed, defineComponent, h, nextTick, ref, shallowRef} from "vue";
-import type {Ref} from "vue";
+import type {Component, Ref} from "vue";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
@@ -34,6 +34,7 @@ import type {EditorArea} from "nbook/plugins/editor/web/area";
 import type {WindowText} from "nbook/shared/window-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 import {createAssetUrls, markdownAssetsKey} from "../parts/asset-urls";
+import {markdownPaperEdgeKey} from "../parts/paper-edge";
 import {markdownStickersKey} from "../parts/stickers";
 import {SyntaxCatalog, syntaxCatalogKey} from "../syntax-catalog";
 import {memoryPropertiesOpen, markdownPropertiesOpenKey} from "../properties-open";
@@ -71,7 +72,7 @@ interface Opened {
 }
 
 /** 打开 `a.md`（正文 `text`），挂一个 Markdown 控件到活动组。 */
-async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly stickers?: StickerResolver; readonly sheet?: Ref<EditorMarginSheet | null>} = {}): Promise<Opened> {
+async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly stickers?: StickerResolver; readonly sheet?: Ref<EditorMarginSheet | null>; readonly paperEdge?: Ref<readonly Component[]>} = {}): Promise<Opened> {
     const memory = area?.memory ?? createMemoryFiles({project: [["a.md", text]], user: []});
     const editorArea = area?.area ?? createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, report: (error) => {
         throw error;
@@ -98,7 +99,7 @@ async function opened(text: string, area?: {readonly area: EditorArea; readonly 
     const wrapper = mount(MarkdownControl, {props: {binding, host, readonly: false, visible: true, label: "a.md", onReady: (ready: EditorControlHandle | null) => {
         handle = ready;
         editorArea.registerTabHandle(tabId, MARKDOWN_EDITOR, ready);
-    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.immersive === undefined ? {} : {[editorImmersiveKey as symbol]: options.immersive}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.sheet === undefined ? {} : {[editorMarginSheetKey as symbol]: options.sheet}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
+    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.immersive === undefined ? {} : {[editorImmersiveKey as symbol]: options.immersive}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.sheet === undefined ? {} : {[editorMarginSheetKey as symbol]: options.sheet}), ...(options.paperEdge === undefined ? {} : {[markdownPaperEdgeKey as symbol]: options.paperEdge}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
     cleanups.push(() => wrapper.unmount());
     const editor = (host.state as {editor: Editor}).editor;
     return {area: editorArea, memory, binding, editor, handle: handle as unknown as EditorControlHandle, groupId, text: windowText, wrapper, propertiesOpen};
@@ -117,6 +118,26 @@ function endOfBlock(editor: Editor, index: number): number {
     });
     return end;
 }
+
+describe("稿面上缘（editor 输出 84）", () => {
+    const edge = (name: string): Component => defineComponent({props: {address: {type: String, default: null}}, setup: (props) => () => h("p", {"data-edge": name}, props.address ?? "")});
+    const drawn = (): string[] => [...document.querySelectorAll("[data-edge]")].map((item) => `${item.getAttribute("data-edge")!} ${item.textContent}`);
+
+    it("登记的浮层拿到正在编辑的文件，按登记的先后画，撤下就没了；看不见的标签不挂它", async () => {
+        const paperEdge = shallowRef<readonly Component[]>([edge("甲")]);
+        const {wrapper} = await opened("正文\n", undefined, undefined, {paperEdge});
+        expect(drawn()).toEqual(["甲 project://a.md"]);
+        paperEdge.value = [...paperEdge.value, edge("乙")];
+        await nextTick();
+        expect(drawn()).toEqual(["甲 project://a.md", "乙 project://a.md"]);
+        await wrapper.setProps({visible: false});
+        expect(drawn()).toEqual([]);
+        await wrapper.setProps({visible: true});
+        paperEdge.value = [];
+        await nextTick();
+        expect(drawn()).toEqual([]);
+    });
+});
 
 describe("沉浸写作（workbench-shell 输出 46）", () => {
     it("沉浸时正文画成稿纸，退出沉浸后换回平常的版式", async () => {

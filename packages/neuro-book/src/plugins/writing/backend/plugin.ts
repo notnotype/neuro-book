@@ -38,10 +38,28 @@ function createRemote(core: WritingPipelineCore): RemoteImplementation<typeof wr
             start: async (input) => toRemoteResult(await core.start(input)),
             refineFromSnapshot: async (input) => toRemoteResult(await core.refineFromSnapshot(input)),
             commitDraft: async (input) => toRemoteResult(await core.commitDraft(input)),
+            listCommitted: async ({project}) => {
+                const resolved = await core.projectIdOf(project);
+                return toRemoteResult(resolved.ok ? {ok: true, value: [...core.committedDrafts(resolved.value)]} : resolved);
+            },
             verifyCommitStatus: async ({project, commitId}) => toRemoteResult(await core.verifyCommitStatus(project, commitId)),
             triggerPostVerify: async (input) => toRemoteResult(await core.triggerPostVerify(input)),
         },
-        events: {},
+        events: {
+            committed: {
+                async subscribe({project}, sink, context) {
+                    const resolved = await core.projectIdOf(project);
+                    if (context.signal.aborted || !resolved.ok) return;
+                    const push = (): void => void sink.next([...core.committedDrafts(resolved.value)]);
+                    // 先挂监听再交第一份：两者之间提交的不会漏。
+                    const stop = core.onCommitted((changed) => {
+                        if (changed === resolved.value) push();
+                    });
+                    context.signal.addEventListener("abort", stop, {once: true});
+                    push();
+                },
+            },
+        },
     };
 }
 

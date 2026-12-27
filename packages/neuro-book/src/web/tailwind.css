@@ -23,6 +23,7 @@
 @import "@notnotype/nb-agent-ui/tailwind.css";
 @import "@notnotype/nb-reader/tailwind.css";
 @import "@notnotype/nb-markdown/tailwind.css";
+@import "@notnotype/nb-workflow-ui/tailwind.css";
 
 @source "../";
 @source not "../**/*.test.ts";

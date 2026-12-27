@@ -9,6 +9,7 @@ import type {Text} from "@notnotype/nb-ui/text";
 
 import type {ProvidedRow, RowState, TaskProvider} from "nbook/plugins/tasks/shared/contracts";
 
+import {OPEN_RUN_COMMAND} from "../shared/contracts";
 import type {FlowDefinition, FlowRunState, FlowRunSummary} from "../shared/contracts";
 import type {WorkflowHostCore} from "./host";
 
@@ -90,5 +91,6 @@ function rowOf(summary: FlowRunSummary, flow: FlowDefinition | null, projectTitl
         startedAt: summary.createdAt,
         endedAt: live ? null : summary.endedAt ?? summary.updatedAt,
         stoppable: state === "running",
+        open: {command: OPEN_RUN_COMMAND, args: {run: summary.run}},
     };
 }
