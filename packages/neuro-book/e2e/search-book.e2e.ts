@@ -190,8 +190,11 @@ test("Ctrl+Shift+F 双栏快查、平铺引号过滤、断档热力直跳、别�
     // 连续断档提醒（第 3–6 章连续 4 章未提）
     await expect(dialog.locator("[data-search-heatmap-gap]")).toContainText("4");
 
-    // 验证右栏三段书页语境渲染
+    // 验证右栏三段书页语境与桌面命中计数渲染（F5：点击左栏命中后右上 X / N 计数不消失）
     await expect(dialog.locator("[data-search-context-focus]")).toBeVisible();
+    await dialog.locator("[data-search-hit]").nth(1).click();
+    await expect(dialog.locator("[data-search-hit-counter]")).toBeVisible();
+    await expect(dialog.locator("[data-search-hit-counter]")).toContainText("2 /");
 
     // 3. 点击热力条第 12 章直跳目标章
     await dialog.locator('[data-search-heatmap-chapter="12"]').click();

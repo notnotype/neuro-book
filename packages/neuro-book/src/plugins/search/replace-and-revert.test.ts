@@ -912,4 +912,72 @@ describe("Spec search.book 输出 14–18 与验收 4：28 章安全替换故障
             ],
         });
     });
+
+    it("F1 回归：单章超 40 处发生预览截断时，executeReplace({onlyHitId}) 仅精确替换该唯一处，其余处与其他章零误替", async () => {
+        const ch1Lines = Array.from({length: 55}, (_, idx) => `第${String(idx + 1).padStart(2, "0")}行林白提剑入雪。`);
+        const ch2Original = "第2章林白驻足回望。\n\n再见林白旧影。\n";
+        const ch3Original = "第3章风雪中林白独行。\n";
+
+        const world = await createReplaceWorld({
+            "manuscripts.binder/binder.xml": [
+                "<binder>",
+                '  <chapter id="1" />',
+                '  <chapter id="2" />',
+                '  <chapter id="3" />',
+                "</binder>",
+            ].join("\n"),
+            "manuscripts.binder/00001-第一章.md": `${ch1Lines.join("\n\n")}\n`,
+            "manuscripts.binder/00002-第二章.md": ch2Original,
+            "manuscripts.binder/00003-第三章.md": ch3Original,
+        });
+
+        const prep = await world.search.prepareReplace({
+            query: "林白",
+            replacement: "林青",
+        });
+        expect(prep.ok).toBe(true);
+        if (!prep.ok) return;
+
+        // 第 1 章 55 处命中触发单章 40 条预览截断
+        expect(prep.value.previewTruncated).toBe(true);
+        expect(prep.value.totalChapters).toBe(3);
+        expect(prep.value.totalEdits).toBe(58);
+        const ch1Preview = prep.value.chapters.find((c) => c.chapterId === "1");
+        expect(ch1Preview?.editCount).toBe(55);
+        expect(ch1Preview?.edits.length).toBe(40);
+
+        // 从 query 获取超出前 40 条预览窗口的第 52 处命中锚点
+        const qRes = await world.search.query({query: "林白", limit: 60});
+        expect(qRes.ok).toBe(true);
+        if (!qRes.ok) return;
+        const ch1Hits = qRes.value.hits.filter((h) => h.meta.kind === "chapter" && h.meta.chapterId === "1");
+        expect(ch1Hits.length).toBe(55);
+        const target52 = ch1Hits[51]!;
+        const targetAnchor = target52.meta.kind === "chapter" ? target52.meta.replaceHitId : undefined;
+        expect(targetAnchor).toBeDefined();
+
+        // 显式 onlyHitId 白名单执行单处替换
+        const exec = await world.search.executeReplace({
+            planId: prep.value.planId,
+            requestId: "req-f1-only-hit-52",
+            onlyHitId: targetAnchor!,
+        });
+        expect(exec.ok).toBe(true);
+        if (!exec.ok) return;
+        expect(exec.value.status).toBe("completed");
+        expect(exec.value.writtenChapters).toBe(1);
+        expect(exec.value.totalReplacements).toBe(1);
+
+        // 校验磁盘：仅第 1 章第 52 行被替换，其余 54 处及第 2、3 章纹丝未动
+        const ch1Disk = await world.disk("manuscripts.binder/00001-第一章.md");
+        const ch2Disk = await world.disk("manuscripts.binder/00002-第二章.md");
+        const ch3Disk = await world.disk("manuscripts.binder/00003-第三章.md");
+        expect(ch1Disk.match(/林青/gu)?.length ?? 0).toBe(1);
+        expect(ch1Disk.match(/林白/gu)?.length ?? 0).toBe(54);
+        expect(ch1Disk).toContain("第52行林青提剑入雪。");
+        expect(ch1Disk).toContain("第41行林白提剑入雪。");
+        expect(ch1Disk).toContain("第55行林白提剑入雪。");
+        expect(ch2Disk).toBe(ch2Original);
+        expect(ch3Disk).toBe(ch3Original);
+    });
 });

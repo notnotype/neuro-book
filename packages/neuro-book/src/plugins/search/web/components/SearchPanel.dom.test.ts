@@ -9,6 +9,7 @@
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
+import type {RevertOutcome} from "nbook/plugins/history/shared/contracts";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {
@@ -23,6 +24,7 @@ import type {
     PrepareReplaceOutput,
     ReplaceExecutionReport,
     SearchClient,
+    SearchHit,
     SearchOpenTarget,
     SearchQueryRequest,
 } from "../../shared/contracts";
@@ -533,7 +535,7 @@ describe("SearchDialog 与 SearchPanel 核心交互", () => {
         controller.dispose();
     });
 
-    it("英文界面目录完整渲染且无缺失键", async () => {
+    it("英文界面目录完整渲染且无缺失键，且伏笔危险样式按结构化字段判定（F6）", async () => {
         const controller = createLabSearchController("english");
         const wrapper = mount(SearchPanel, {
             global: globalEn,
@@ -546,6 +548,333 @@ describe("SearchDialog 与 SearchPanel 核心交互", () => {
         expect(wrapper.text()).toContain("In Quotes (Dialogue)");
         expect(wrapper.text()).toContain("Open in Side Split");
         expect(wrapper.text()).toContain("Jump to Prose");
+        expect(wrapper.find('[role="listbox"]').exists()).toBe(true);
+        // 剧情伏笔即使在英文界面/非中文徽章文案下，仍按 longSilenceChapters / payoffUnplanned 标红
+        expect(wrapper.findAll('[data-search-domain-group="plot"] .search-panel__meta-tag--danger').length).toBeGreaterThan(0);
+        controller.dispose();
+    });
+
+    it("F1–F5 硬回归：截断计划单处替换透传 onlyHitId、条件变化立即作废旧计划、撤回失败/部分入账渲染、重入锁与桌面计数保留", async () => {
+        const executedInputs: ExecuteReplaceInput[] = [];
+        let queryCalls: SearchQueryRequest[] = [];
+        let revertCalls = 0;
+        let resolvePrepare: (() => void) | null = null;
+        const pendingRevert: {resolve: ((v: RevertOutcome) => void) | null} = {resolve: null};
+        let revertMode: "failed" | "partial" | "deferred" = "failed";
+        let reportRevertibility: "full" | "partial" | "unavailable" = "partial";
+
+        const baseHitCh2: SearchHit = {
+            hitId: "ch:2:10:13",
+            providerId: CHAPTERS_SEARCH_PROVIDER_ID,
+            domain: SEARCH_DOMAIN_CHAPTERS,
+            title: "第 2 章 · 寒渊旧约",
+            snippet: "太虚剑宗首徒苏清寒执剑而立",
+            matchRanges: [{start: 6, end: 9}],
+            replaceable: true,
+            target: {kind: "document", address: "project://manuscripts.binder/00002.md"},
+            meta: {
+                kind: "chapter",
+                inBinder: true,
+                chapterId: "2",
+                chapterNumber: 2,
+                chapterTitle: "寒渊旧约",
+                groupPath: ["卷一"],
+                address: "project://manuscripts.binder/00002.md",
+                path: "manuscripts.binder/00002.md",
+                blockIndex: 1,
+                rawStart: 10,
+                rawEnd: 13,
+                matchedText: "苏清寒",
+                dirty: false,
+                replaceHitId: "rp:2:10:13",
+                quoteKind: "outside-quotes",
+            },
+        };
+        const aliasOnlyHit: SearchHit = {
+            hitId: "ch:2:0:3",
+            providerId: CHAPTERS_SEARCH_PROVIDER_ID,
+            domain: SEARCH_DOMAIN_CHAPTERS,
+            title: "第 2 章 · 寒渊旧约",
+            snippet: "自称苏阿七的青衣女子",
+            matchRanges: [{start: 2, end: 5}],
+            replaceable: false,
+            target: {kind: "document", address: "project://manuscripts.binder/00002.md"},
+            meta: {
+                kind: "chapter",
+                inBinder: true,
+                chapterId: "2",
+                chapterNumber: 2,
+                chapterTitle: "寒渊旧约",
+                groupPath: ["卷一"],
+                address: "project://manuscripts.binder/00002.md",
+                path: "manuscripts.binder/00002.md",
+                blockIndex: 0,
+                rawStart: 0,
+                rawEnd: 3,
+                matchedText: "苏阿七",
+                dirty: false,
+                nonReplaceableReason: "alias-expansion",
+                quoteKind: "outside-quotes",
+            },
+        };
+        const canonHit: SearchHit = {
+            hitId: "canon:su",
+            providerId: ENTITIES_SEARCH_PROVIDER_ID,
+            domain: SEARCH_DOMAIN_ENTITIES,
+            title: "苏清寒",
+            snippet: "太虚剑宗首徒",
+            matchRanges: [],
+            replaceable: false,
+            target: {kind: "canon-entry", entryId: "entry_su"},
+            meta: {
+                kind: "canon-entry",
+                entryId: "entry_su",
+                entryName: "苏清寒",
+                entryKind: "character",
+                matchedField: "name",
+                aliases: ["苏阿七"],
+                appeared: true,
+            },
+        };
+
+        let planCounter = 0;
+        const client: SearchClient = {
+            providers: async () => ({ok: true, value: []}),
+            query: async (req) => {
+                queryCalls.push(req);
+                const hasAlias = (req.aliasTerms?.length ?? 0) > 1;
+                return {
+                    ok: true,
+                    value: {
+                        hits: hasAlias ? [aliasOnlyHit, baseHitCh2, canonHit] : [baseHitCh2, canonHit],
+                        inlineContexts: [{
+                            hitId: baseHitCh2.hitId,
+                            beforeParagraph: "上段铺垫。",
+                            currentParagraph: "太虚剑宗首徒苏清寒执剑而立",
+                            afterParagraph: "下段收束。",
+                            matchRanges: [{start: 6, end: 9}],
+                            truncated: false,
+                        }],
+                        distribution: {
+                            totalBinderHits: hasAlias ? 2 : 1,
+                            unarrangedHits: 0,
+                            hasCappedChapter: false,
+                            countsComplete: true,
+                            groups: [{groupPath: ["卷一"], chapterCount: 2, hitCount: hasAlias ? 2 : 1, capped: false}],
+                            chapters: [
+                                {chapterId: "2", chapterNumber: 2, chapterTitle: "寒渊旧约", groupPath: ["卷一"], count: 1, capped: false, missingFile: false, dirty: false},
+                                {chapterId: "3", chapterNumber: 3, chapterTitle: "第二页章", groupPath: ["卷一"], count: 2, capped: false, missingFile: false, dirty: false},
+                            ],
+                            aliasCounts: {"苏清寒": 1, "苏阿七": 1},
+                        },
+                        providerStatuses: [
+                            {providerId: CHAPTERS_SEARCH_PROVIDER_ID, domain: SEARCH_DOMAIN_CHAPTERS, status: "ok", totalHits: hasAlias ? 2 : 1, hasMore: true},
+                            {providerId: ENTITIES_SEARCH_PROVIDER_ID, domain: SEARCH_DOMAIN_ENTITIES, status: "ok", totalHits: 1, hasMore: false},
+                        ],
+                        nextCursor: "page2",
+                        unsettledDocuments: [],
+                    },
+                };
+            },
+            readContext: async () => ({ok: true, value: []}),
+            openTarget: async () => ({ok: true, value: null}),
+            prepareReplace: async () => {
+                if (resolvePrepare !== null) {
+                    await new Promise<void>((r) => {
+                        const prev = resolvePrepare;
+                        resolvePrepare = () => {
+                            prev?.();
+                            r();
+                        };
+                    });
+                }
+                planCounter += 1;
+                return {
+                    ok: true,
+                    value: {
+                        planId: `plan_trunc_${planCounter}`,
+                        totalChapters: 5,
+                        totalEdits: 80,
+                        skippedNonReplaceable: 0,
+                        // 刻意模拟后端截断（chapters 少于 totalChapters 且 edits 为空数组）
+                        previewTruncated: true,
+                        chapters: [{
+                            chapterId: "2",
+                            chapterNumber: 2,
+                            chapterTitle: "寒渊旧约",
+                            groupPath: ["卷一"],
+                            address: "project://manuscripts.binder/00002.md",
+                            path: "manuscripts.binder/00002.md",
+                            baselineHash: "h2",
+                            editCount: 55,
+                            skippedNonReplaceableCount: 0,
+                            edits: [],
+                        }, {
+                            chapterId: "3",
+                            chapterNumber: 3,
+                            chapterTitle: "第二页章",
+                            groupPath: ["卷一"],
+                            address: "project://manuscripts.binder/00003.md",
+                            path: "manuscripts.binder/00003.md",
+                            baselineHash: "h3",
+                            editCount: 2,
+                            skippedNonReplaceableCount: 0,
+                            edits: [],
+                        }],
+                        tellingImpacts: [],
+                        entityHints: [{entryId: "entry_su", entryName: "苏清寒", entryKind: "character", matchedField: "name", aliases: ["苏阿七"]}],
+                    },
+                };
+            },
+            executeReplace: async (input) => {
+                executedInputs.push(input);
+                return {
+                    ok: true,
+                    value: {
+                        requestId: input.requestId,
+                        planId: input.planId,
+                        status: "completed",
+                        historyGroupId: reportRevertibility === "unavailable" ? null : "grp_reg_1",
+                        revertibility: reportRevertibility,
+                        writtenChapters: 1,
+                        totalReplacements: 1,
+                        chapters: [{
+                            chapterId: "2",
+                            address: "project://manuscripts.binder/00002.md",
+                            path: "manuscripts.binder/00002.md",
+                            status: "written",
+                            editsApplied: 1,
+                            ledgerRecorded: reportRevertibility !== "unavailable",
+                        }],
+                    },
+                };
+            },
+            replaceOutcome: async () => ({ok: true, value: null}),
+            revertReplaceGroup: async () => {
+                revertCalls += 1;
+                if (revertMode === "deferred") {
+                    return await new Promise<RevertOutcome>((r) => {
+                        pendingRevert.resolve = r;
+                    });
+                }
+                if (revertMode === "failed") {
+                    return {status: "failed", code: "history-unavailable"};
+                }
+                return {
+                    status: "partial",
+                    files: [
+                        {path: "manuscripts.binder/00002.md", result: "reverted"},
+                        {path: "manuscripts.binder/00003.md", result: "conflict"},
+                    ],
+                };
+            },
+            session: () => ({open: true, query: "苏清寒", replaceMode: false, activeDomain: "all", hits: [], activeIndex: -1, lastHistoryGroupId: null}),
+            stepHit: async () => ({ok: false, code: "no-hits", detail: ""}),
+        };
+
+        const controller = createSearchController({client, debounceMs: 50});
+        const wrapper = mount(SearchPanel, {
+            global: globalZh,
+            props: {controller, mode: "modal"},
+            attachTo: document.body,
+        });
+        mounted.push(wrapper);
+
+        // F4：先在浏览态搜「苏清寒」拿到别名扩展命中（含只读别名 苏阿七）
+        controller.setQuery("苏清寒", true);
+        await flushPromises();
+        expect(controller.hits.value.some((h) => h.hitId === aliasOnlyHit.hitId)).toBe(true);
+
+        // F5：宽屏桌面端点击左栏命中，右栏顶部命中计数 X / N 必须持续可见不消失！
+        await wrapper.get(`[data-search-hit="${baseHitCh2.hitId}"]`).trigger("click");
+        await flushPromises();
+        expect(wrapper.find("[data-search-hit-counter]").exists()).toBe(true);
+        expect(wrapper.get("[data-search-hit-counter]").text()).toContain("/ 3");
+
+        // F4：关闭浮窗再经 openOverlay({replace: true}) 打开，必须自动重查剔除只读别名命中并准备替换计划
+        controller.closeOverlay();
+        controller.openOverlay({replace: true});
+        await flushPromises();
+        expect(controller.hits.value.some((h) => h.hitId === aliasOnlyHit.hitId)).toBe(false);
+        expect(controller.replacePlan.value?.planId).toBe("plan_trunc_1");
+
+        // F6：跨分页卷级勾选应一并排除尚未载入列表的同卷第 3 章
+        await wrapper.get('[data-search-vol-check="卷一"]').trigger("change");
+        await flushPromises();
+        expect(controller.excludedChapterIds.value.has("2")).toBe(true);
+        expect(controller.excludedChapterIds.value.has("3")).toBe(true);
+        // 还原勾选
+        await wrapper.get('[data-search-vol-check="卷一"]').trigger("change");
+        await flushPromises();
+        expect(controller.excludedChapterIds.value.size).toBe(0);
+
+        // F2：修改替换词立即作废旧 replacePlan（防抖窗口内 replacePlan 必须为 null，不会执行旧计划）
+        controller.setReplacement("苏清歌");
+        expect(controller.replacePlan.value).toBeNull();
+        await controller.prepareReplaceNow();
+        expect(controller.replacePlan.value?.planId).toBe("plan_trunc_2");
+
+        // F1：截断计划下调用 replaceSingleHit，必须只发送 onlyHitId，不发送残缺反选 excludedChapterIds / excludedHitIds
+        const singleOk = await controller.replaceSingleHit(baseHitCh2);
+        await flushPromises();
+        expect(singleOk).toBe(true);
+        expect(executedInputs).toHaveLength(1);
+        expect(executedInputs[0]!.onlyHitId).toBe("rp:2:10:13");
+        expect(executedInputs[0]!.excludedChapterIds).toBeUndefined();
+        expect(executedInputs[0]!.excludedHitIds).toBeUndefined();
+
+        // F3：revertibility === "partial" 必须显示警告样式与降级提示
+        expect(wrapper.find("[data-search-revertibility-warn]").exists()).toBe(true);
+        expect(wrapper.get("[data-search-batch-banner]").classes()).toContain("search-panel__batch-banner--warn");
+
+        // F3：撤回失败必须渲染 role="alert" 的 [data-search-undo-failed]
+        revertMode = "failed";
+        await wrapper.get("[data-search-undo-batch]").trigger("click");
+        await flushPromises();
+        expect(wrapper.find("[data-search-undo-failed]").exists()).toBe(true);
+        expect(wrapper.get("[data-search-undo-failed]").text()).toContain("history-unavailable");
+
+        // F3：并发撤回防重入守卫 + partial 撤回使用警告样式并列出冲突文件名
+        revertCalls = 0;
+        revertMode = "deferred";
+        const p1 = controller.undoLastReplace();
+        const p2 = controller.undoLastReplace();
+        expect(revertCalls).toBe(1);
+        pendingRevert.resolve?.({
+            status: "partial",
+            files: [
+                {path: "manuscripts.binder/00002.md", result: "reverted"},
+                {path: "manuscripts.binder/00003.md", result: "conflict"},
+            ],
+        });
+        await Promise.all([p1, p2]);
+        await flushPromises();
+        expect(wrapper.get("[data-search-undo-done]").classes()).toContain("search-panel__batch-banner--warn");
+        expect(wrapper.get("[data-search-undo-conflicts]").text()).toContain("00003.md");
+
+        // F3：executeBatchReplace 在 replacePlan === null 时提前加锁防重入
+        controller.setReplacement("苏清羽");
+        expect(controller.replacePlan.value).toBeNull();
+        resolvePrepare = () => {};
+        reportRevertibility = "unavailable";
+        const b1 = controller.executeBatchReplace();
+        const b2 = controller.executeBatchReplace();
+        expect(controller.executingReplace.value).toBe(true);
+        resolvePrepare();
+        await Promise.all([b1, b2]);
+        await flushPromises();
+        expect(executedInputs).toHaveLength(2);
+        // revertibility === "unavailable" 时隐藏撤回按钮并渲染不可撤回提醒
+        expect(wrapper.find("[data-search-undo-batch]").exists()).toBe(false);
+        expect(wrapper.get("[data-search-revertibility-warn]").text()).toContain("无法一键撤回");
+
+        // F2：快打字防抖期间立即 runSearch 会取消挂起的 queryTimer
+        queryCalls = [];
+        controller.setQuery("长河", false);
+        await controller.runSearch({jumpToChapterId: "2"});
+        expect(queryCalls).toHaveLength(1);
+        expect(queryCalls[0]!.jumpToChapterId).toBe("2");
+
         controller.dispose();
     });
 });
