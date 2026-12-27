@@ -216,8 +216,13 @@ html:has(.nb-workbench-page) {
  *   而不是 fixed：fixed 自成层叠上下文，页面根里自己 fixed 的浮层（通知、离线横幅）会被压到 body 下的模态与命令面板之下。
  * - 页面根的整屏高度用 `--nb-viewport-block`（缺省是 100vh 或 100dvh），这里改成 100%，即 `#app` 的高度。页面不各自减去标题栏。
  * - 拖动区域不看层叠：盖在标题栏上的浮层不写 no-drag，点它就是拖窗口（w00046 t03 的探针）。经 Portal 挂到 body 下的浮层
- *   （对话框与遮罩、菜单、提示、浮动窗口、命令面板）一律 no-drag，值会被后代继承。模态开着时整个窗口因此不能拖。通知在页面根里
- *   自己 fixed 定位，在右下角，碰不到标题栏。
+ *   （对话框与遮罩、菜单、提示、浮动窗口、命令面板）一律 no-drag。模态开着时整个窗口因此不能拖。通知在页面根里自己 fixed
+ *   定位，在右下角，碰不到标题栏。
+ * - `app-region` 会被后代继承，浏览器又给每个值不是 none 的盒子各上报一个矩形（Chromium 的
+ *   `LayoutObject::AddDraggableRegions`）；矩形清单一变，WebView2 就重摆它的非客户区子窗口，清单大且常变时窗口失去响应
+ *   （issue #291）。所以只让划区域的那个盒子带值，它的后代一律写 `initial`：盒子的矩形已经盖住后代，命中结果不变。
+ *   只能写 `initial`，不能写 `none`：Chromium 把显式的 `none` 当作 `no-drag`，照样上报矩形。
+ *   body 下的浮层根因此必须是有实际尺寸的盒子；0 高的外壳套着 fixed 内容时，内容得不到 no-drag。
  */
 /* 侧面板（SidePanel）从工作台的标题栏下面开始：搜索、菜单与右侧栏的开关在面板开着时照样看得见、点得到。桌面窗口另有外框，见下面。 */
 html:has([data-workbench-titlebar]) {
@@ -271,7 +276,8 @@ html[data-desktop-frame] {
 /*
  * 页面自己画的标题栏（`data-desktop-titlebar`，工作台标题栏与书架顶端那一行）就是窗口的拖动区域（ui/workbench-shell.md 输出 28，
  * browser-host 的“窗口外框”）：空白处 drag，拖动、双击最大化、贴边分屏由 WebView2 交给系统；有点击或悬停行为的一切 no-drag，
- * 否则点下去就是拖窗口。普通浏览器里 app-region 不生效。写在这里而不是某个页面的组件里：书架首页不加载工作台的样式；也不用 scoped，
+ * 否则点下去就是拖窗口。成组的控件放进一个 `data-desktop-nodrag` 容器、整组划一个矩形；下面按元素种类的那一条只兜住
+ * 没进组的控件。普通浏览器里 app-region 不生效。写在这里而不是某个页面的组件里：书架首页不加载工作台的样式；也不用 scoped，
  * scoped 选择器命不中子组件内部渲染的元素（nb-ui Menubar 里 reka 的菜单触发器）。无命令的条目也有悬停提示，一并 no-drag。
  */
 [data-desktop-titlebar] {
@@ -279,7 +285,12 @@ html[data-desktop-frame] {
     app-region: drag;
 }
 
-[data-desktop-titlebar] :is(button, a[href], input, select, textarea, [role="menubar"], [role="menuitem"], [role="button"], [tabindex]:not([tabindex="-1"]), [data-workbench-item]) {
+[data-desktop-titlebar] * {
+    -webkit-app-region: initial;
+    app-region: initial;
+}
+
+[data-desktop-titlebar] :is([data-desktop-nodrag], :is(button, a[href], input, select, textarea, [role="menubar"], [role="menuitem"], [role="button"], [tabindex]:not([tabindex="-1"]), [data-workbench-item]):not([data-desktop-nodrag] *)) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
 }
@@ -342,6 +353,12 @@ html[data-desktop-frame] #app {
 html[data-desktop-frame] body > :not(#app, [data-desktop-frame-root]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
+}
+
+/* 浮层里切页、滚动、换内容都不改矩形清单（见本节开头）。 */
+html[data-desktop-frame] body > :not(#app, [data-desktop-frame-root]) * {
+    -webkit-app-region: initial;
+    app-region: initial;
 }
 
 /* 离线横幅不盖住窗口按钮；它不接受指针，盖住的标题栏照样能拖。 */

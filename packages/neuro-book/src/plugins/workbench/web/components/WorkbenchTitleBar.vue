@@ -465,41 +465,43 @@ onBeforeUnmount(() => {
         />
         <template v-else>
             <div class="workbench-titlebar__start">
-                <!--
-                    标志：有“回到书架”命令时是回书架的按钮，否则只是图案。两种都包在同一个盒子里，内边距等于原来标志的左右外边距之和，
-                    盒子宽度与测量层量的一样，让位的切换点不变。
-                -->
-                <component
-                    :is="shelf == null ? 'span' : 'button'"
-                    class="workbench-titlebar__brand-box"
-                    :class="[showLockup ? 'workbench-titlebar__brand-box--lockup' : 'workbench-titlebar__brand-box--mark', shelf == null ? '' : 'workbench-titlebar__brand-button nb-ui-focus-ring']"
-                    v-bind="shelf == null ? {} : {type: 'button', 'aria-label': shelf, title: shelf}"
-                    data-titlebar-brand
-                    @pointerdown="shelf == null ? undefined : onBrandPointerdown($event)"
-                    @click="shelf == null ? undefined : onBrandClick($event)"
-                >
-                    <NeuroBookLockup v-if="showLockup" class="workbench-titlebar__brand" />
-                    <NeuroBookMark v-else class="workbench-titlebar__mark" />
-                </component>
-                <DropdownMenu v-if="project !== null" :items="projectItems" align="start" @select="select">
-                    <Button variant="ghost" size="sm" class="workbench-titlebar__button workbench-titlebar__project" :title="project" :aria-label="text('titlebar.projectButton', {name: project})" data-titlebar-project>
+                <div class="workbench-titlebar__group" data-desktop-nodrag>
+                    <!--
+                        标志：有“回到书架”命令时是回书架的按钮，否则只是图案。两种都包在同一个盒子里，内边距等于原来标志的左右外边距之和，
+                        盒子宽度与测量层量的一样，让位的切换点不变。
+                    -->
+                    <component
+                        :is="shelf == null ? 'span' : 'button'"
+                        class="workbench-titlebar__brand-box"
+                        :class="[showLockup ? 'workbench-titlebar__brand-box--lockup' : 'workbench-titlebar__brand-box--mark', shelf == null ? '' : 'workbench-titlebar__brand-button nb-ui-focus-ring']"
+                        v-bind="shelf == null ? {} : {type: 'button', 'aria-label': shelf, title: shelf}"
+                        data-titlebar-brand
+                        @pointerdown="shelf == null ? undefined : onBrandPointerdown($event)"
+                        @click="shelf == null ? undefined : onBrandClick($event)"
+                    >
+                        <NeuroBookLockup v-if="showLockup" class="workbench-titlebar__brand" />
+                        <NeuroBookMark v-else class="workbench-titlebar__mark" />
+                    </component>
+                    <DropdownMenu v-if="project !== null" :items="projectItems" align="start" @select="select">
+                        <Button variant="ghost" size="sm" class="workbench-titlebar__button workbench-titlebar__project" :title="project" :aria-label="text('titlebar.projectButton', {name: project})" data-titlebar-project>
+                            <span class="i-lucide-book-open workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
+                            <span v-if="showProjectName" class="workbench-titlebar__project-name">{{ project }}</span>
+                            <span class="i-lucide-chevron-down workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
+                        </Button>
+                    </DropdownMenu>
+                    <Button v-else variant="ghost" size="sm" class="workbench-titlebar__button" :title="text('titlebar.openProject')" :aria-label="text('titlebar.openProject')" data-titlebar-project @click="emit('open-project')">
                         <span class="i-lucide-book-open workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                        <span v-if="showProjectName" class="workbench-titlebar__project-name">{{ project }}</span>
-                        <span class="i-lucide-chevron-down workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
+                        <span v-if="showProjectName">{{ text('titlebar.openProject') }}</span>
                     </Button>
-                </DropdownMenu>
-                <Button v-else variant="ghost" size="sm" class="workbench-titlebar__button" :title="text('titlebar.openProject')" :aria-label="text('titlebar.openProject')" data-titlebar-project @click="emit('open-project')">
-                    <span class="i-lucide-book-open workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                    <span v-if="showProjectName">{{ text('titlebar.openProject') }}</span>
-                </Button>
-                <span class="workbench-titlebar__divider" aria-hidden="true"></span>
-                <Menubar v-if="showMenubar" v-model="menubarOpen" :menus="menubar" size="sm" variant="flat" class="workbench-titlebar__menubar" data-titlebar-menu-entry @select="(item) => select(item.id)" />
-                <DropdownMenu v-else :items="compactItems" align="start" @select="select" @update:open="(open: boolean) => { dropdownOpen = open; }">
-                    <IconButton size="sm" icon-class="i-lucide-menu" :aria-label="text('titlebar.menuButton')" :title="text('titlebar.menuButton')" class="workbench-titlebar__button" data-titlebar-menu-entry />
-                </DropdownMenu>
+                    <span class="workbench-titlebar__divider" aria-hidden="true"></span>
+                    <Menubar v-if="showMenubar" v-model="menubarOpen" :menus="menubar" size="sm" variant="flat" class="workbench-titlebar__menubar" data-titlebar-menu-entry @select="(item) => select(item.id)" />
+                    <DropdownMenu v-else :items="compactItems" align="start" @select="select" @update:open="(open: boolean) => { dropdownOpen = open; }">
+                        <IconButton size="sm" icon-class="i-lucide-menu" :aria-label="text('titlebar.menuButton')" :title="text('titlebar.menuButton')" class="workbench-titlebar__button" data-titlebar-menu-entry />
+                    </DropdownMenu>
+                </div>
             </div>
 
-            <div class="workbench-titlebar__center">
+            <div class="workbench-titlebar__center" data-desktop-nodrag>
                 <Button
                     variant="secondary"
                     size="sm"
@@ -515,51 +517,53 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="workbench-titlebar__end">
-                <template v-if="showLayout">
-                    <IconButton
-                        v-for="part in PARTS"
-                        :key="part"
-                        size="sm"
-                        :icon-class="PART_ICONS[part]"
-                        :aria-label="text(TOGGLE_KEYS[part])"
-                        :title="text(TOGGLE_KEYS[part])"
-                        :aria-pressed="layout[part].pressed"
-                        :disabled="layout[part].disabled"
-                        class="workbench-titlebar__layout"
-                        :data-titlebar-layout="part"
-                        @click="emit('toggle-part', part)"
-                    />
-                </template>
+                <div class="workbench-titlebar__group" data-desktop-nodrag>
+                    <template v-if="showLayout">
+                        <IconButton
+                            v-for="part in PARTS"
+                            :key="part"
+                            size="sm"
+                            :icon-class="PART_ICONS[part]"
+                            :aria-label="text(TOGGLE_KEYS[part])"
+                            :title="text(TOGGLE_KEYS[part])"
+                            :aria-pressed="layout[part].pressed"
+                            :disabled="layout[part].disabled"
+                            class="workbench-titlebar__layout"
+                            :data-titlebar-layout="part"
+                            @click="emit('toggle-part', part)"
+                        />
+                    </template>
 
-                <WorkbenchItemStrip v-if="trailingItems.length > 0" class="workbench-titlebar__items" :entries="trailingItems" :item-height="28" align="end" @run="(id) => emit('run-item', id)" />
+                    <WorkbenchItemStrip v-if="trailingItems.length > 0" class="workbench-titlebar__items" :entries="trailingItems" :item-height="28" align="end" @run="(id) => emit('run-item', id)" />
 
-                <!-- 场景 | IDE 双维切换 -->
-                <template v-if="hasModeSwitch">
-                    <span v-if="!compactModeSwitch" class="workbench-titlebar__divider" aria-hidden="true"></span>
-                    <Button
-                        v-if="compactModeSwitch"
-                        variant="secondary"
-                        size="sm"
-                        class="workbench-titlebar__mode-compact"
-                        :aria-label="text('titlebar.modes.switchToScene')"
-                        :title="text('titlebar.modes.switchToScene')"
-                        data-titlebar-mode-switch
-                        @click="emit('set-mode', 'scene')"
-                    >
-                        <span>{{ text('titlebar.modes.scene') }}</span>
-                    </Button>
-                    <SegmentedControl
-                        v-else
-                        class="workbench-titlebar__mode-control"
-                        size="xs"
-                        item-class="h-[22px] px-[9px] text-[length:var(--text-xs)]"
-                        :aria-label="text('titlebar.modes.label')"
-                        :model-value="mode ?? 'ide'"
-                        :options="modeOptions"
-                        data-titlebar-mode-switch
-                        @update:model-value="onModeModelUpdate"
-                    />
-                </template>
+                    <!-- 场景 | IDE 双维切换 -->
+                    <template v-if="hasModeSwitch">
+                        <span v-if="!compactModeSwitch" class="workbench-titlebar__divider" aria-hidden="true"></span>
+                        <Button
+                            v-if="compactModeSwitch"
+                            variant="secondary"
+                            size="sm"
+                            class="workbench-titlebar__mode-compact"
+                            :aria-label="text('titlebar.modes.switchToScene')"
+                            :title="text('titlebar.modes.switchToScene')"
+                            data-titlebar-mode-switch
+                            @click="emit('set-mode', 'scene')"
+                        >
+                            <span>{{ text('titlebar.modes.scene') }}</span>
+                        </Button>
+                        <SegmentedControl
+                            v-else
+                            class="workbench-titlebar__mode-control"
+                            size="xs"
+                            item-class="h-[22px] px-[9px] text-[length:var(--text-xs)]"
+                            :aria-label="text('titlebar.modes.label')"
+                            :model-value="mode ?? 'ide'"
+                            :options="modeOptions"
+                            data-titlebar-mode-switch
+                            @update:model-value="onModeModelUpdate"
+                        />
+                    </template>
+                </div>
             </div>
         </template>
 
@@ -622,8 +626,10 @@ onBeforeUnmount(() => {
     user-select: none;
 }
 
+/* `__group` 是左右两栏里实际装控件的盒子：桌面窗口里整组划一个不可拖动的矩形，栏里剩下的空白照常拖动。 */
 .workbench-titlebar__start,
 .workbench-titlebar__end,
+.workbench-titlebar__group,
 .workbench-titlebar__measure-group {
     display: flex;
     align-items: center;
