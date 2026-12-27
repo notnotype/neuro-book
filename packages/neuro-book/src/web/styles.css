@@ -140,8 +140,13 @@ html:not([data-window-backdrop])::view-transition-new(root) {
     overflow: hidden;
 }
 
-/* 工作台页占满视口、自己不滚动：根上不预留滚动条位置，否则右缘空出一条（ui/workbench-shell.md 输出 38）。 */
-html:has(.nb-workbench-page) {
+/*
+ * 工作台页占满视口、自己不滚动：根上不预留滚动条位置，否则右缘空出一条（ui/workbench-shell.md 输出 38）。
+ *
+ * `html` 上的 `:has()` 只沿固定的子路径写（`> body > #app > …`）：写成后代选择器时，页面里任何节点增删都让浏览器重新搜整棵树，
+ * 切场景时占掉可观的样式计算时间。
+ */
+html:has(> body > #app > .nb-workbench-page) {
     scrollbar-gutter: auto;
 }
 
@@ -220,7 +225,8 @@ html:has(.nb-workbench-page) {
  *   自己 fixed 定位，在右下角，碰不到标题栏。
  */
 /* 侧面板（SidePanel）从工作台的标题栏下面开始：搜索、菜单与右侧栏的开关在面板开着时照样看得见、点得到。桌面窗口另有外框，见下面。 */
-html:has([data-workbench-titlebar]) {
+/* 不是首页的工作台页（`data-workbench-home`）才有工作台标题栏。 */
+html:has(> body > #app > .nb-workbench-page:not([data-workbench-home])) {
     --nb-side-panel-inset-top: 44px;
 }
 
@@ -240,7 +246,7 @@ html[data-desktop-frame] {
 }
 
 /* 窗口按钮与页面的标题栏同高：按钮竖直居中在那一行里。 */
-html[data-desktop-frame]:has([data-workbench-titlebar]) {
+html[data-desktop-frame]:has(> body > #app > .nb-workbench-page:not([data-workbench-home])) {
     --nb-window-frame-height: 44px;
 }
 
