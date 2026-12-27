@@ -225,8 +225,8 @@ function pick(key: string): void {
 
 <style scoped>
 /*
- * 两种摆法同一套纸样（输出 54、75）：标签从 7px 处开始、每张 33px，最后一行正好接到下面那张纸。标签并排，互不压着；选中那张的两脚只占
- * 邻居底边的 8px，不到它的字与图标。
+ * 两种摆法同一套外观（输出 54、75）：标签从 7px 处开始、每张 33px，最后一行正好接到下面那张纸。标签首尾相接，没选中的不铺底色，
+ * 相邻两张之间一段短竖线分开；选中那张的两脚只占邻居底边的 8px，不到它的字与图标。
  */
 .editor-tabs {
     --editor-tab-h: 33px;
@@ -361,30 +361,26 @@ function pick(key: string): void {
     color: var(--text-main);
 }
 
-/* 一张纸。两边各收 1px，相邻两张之间露出 2px 底色，边线不叠在一起。 */
+/* 悬停、按下与拖着时的底色。静止的标签不铺底色，直接坐在标签栏上；只换底色、不挪位置。 */
 .editor-tabs :deep(.nb-tab-frame)::before {
     content: "";
     position: absolute;
-    inset: 4px 1px 0;
+    inset: 4px 0 0;
     z-index: -1;
-    border: 1px solid var(--editor-tab-rim);
-    border-bottom: 0;
-    border-radius: 10px 10px 0 0;
-    background: var(--editor-tab-sheet);
-    transition: background-color var(--motion-fast) ease-out, top min(var(--motion-base), var(--motion-move)) var(--ease-layout);
+    border-radius: 8px 8px 0 0;
+    background: transparent;
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .editor-tabs :deep(.nb-tab-frame:hover)::before {
-    top: 2px;
     background: var(--editor-tab-sheet-hover);
 }
 
 .editor-tabs :deep(.nb-tab-frame:has(> .nb-tab:active))::before {
-    top: 5px;
     background: var(--editor-tab-sheet-press);
 }
 
-/* 拖着的那张盖在邻居上。 */
+/* 拖着的那张盖在邻居上，要不透明。 */
 .editor-tabs :deep(.nb-tab-frame.nb-tab-frame--placeholder)::before {
     background: var(--editor-tab-sheet-hover);
     box-shadow: 0 0 8px color-mix(in srgb, var(--shadow-color) 14%, transparent);
@@ -392,6 +388,29 @@ function pick(key: string): void {
 
 .editor-tabs :deep(.nb-tab-frame.is-active)::before {
     visibility: hidden;
+}
+
+/*
+ * 相邻两张之间的短竖线，画在后一张的左缘、不占位置。行首没有；线两边任一张是选中或悬停的时候淡掉，那时底色已经分得清。
+ */
+.editor-tabs :deep(.nb-tab-frame)::after {
+    content: "";
+    position: absolute;
+    top: 12px;
+    bottom: 9px;
+    left: 0;
+    z-index: -1;
+    width: 1px;
+    background: var(--editor-tab-rim);
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.editor-tabs :deep(.nb-tab-frame:first-child)::after,
+.editor-tabs :deep(.nb-tab-frame.is-active)::after,
+.editor-tabs :deep(.nb-tab-frame:hover)::after,
+.editor-tabs :deep(.nb-tab-frame.is-active + .nb-tab-frame)::after,
+.editor-tabs :deep(.nb-tab-frame:hover + .nb-tab-frame)::after {
+    opacity: 0;
 }
 
 /* 选中的那张（`TabStrip` 的选中块，换标签时从旧的滑到新的）：两脚以反圆角接到下面。 */

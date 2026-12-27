@@ -440,7 +440,7 @@ test("三组 A | B | C：拖 B | C 往左，B 到最小宽度后推着 A 走；�
     await closeAll(page);
 });
 
-test("标签栏的样子：活动标签是与正文同色的一张纸、没有彩色边，别的是后面的纸；关闭按钮按标签显示；标题动作一直看得见；固定标签排在最前并随刷新保留", async ({page}) => {
+test("标签栏的样子：活动标签是与正文同色的一张纸、没有彩色边，别的首尾相接、不铺底色，中间一段短竖线；关闭按钮按标签显示；标题动作一直看得见；固定标签排在最前并随刷新保留", async ({page}) => {
     // 四个标签都要露面。
     await page.setViewportSize({width: 1920, height: 900});
     await open(page);
@@ -455,7 +455,7 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
             probe.style.background = value;
             return getComputedStyle(probe).backgroundColor;
         };
-        const [panel, sheet] = [colorOf("var(--panel-surface)"), colorOf("var(--editor-tab-sheet)")];
+        const panel = colorOf("var(--panel-surface)");
         probe.remove();
         const strip = group.querySelector("[data-editor-tabs]")!;
         const frames = [...strip.querySelectorAll("[data-editor-tab]")].map((tab) => tab.parentElement!);
@@ -463,9 +463,10 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
         return {
             page: getComputedStyle(frames[3]!.querySelector(".nb-tab-marker")!).backgroundColor === panel,
             pages: frames.map((frame) => frame.querySelector(".nb-tab-marker") !== null),
-            sheets: getComputedStyle(frames[1]!, "::before").backgroundColor === sheet,
-            // 并排，互不压着：每张的纸都收在自己的外框里。
-            inside: frames.every((frame) => ["left", "right"].every((side) => Number.parseFloat(getComputedStyle(frame, "::before").getPropertyValue(side)) >= 0)),
+            bare: getComputedStyle(frames[1]!, "::before").backgroundColor === "rgba(0, 0, 0, 0)",
+            // 首尾相接，中间不留缝；没选中的两张之间有竖线，选中那张的左缘没有。
+            joined: frames.slice(1).every((frame, index) => Math.abs(frame.getBoundingClientRect().left - frames[index]!.getBoundingClientRect().right) <= 0.5),
+            dividers: [getComputedStyle(frames[1]!, "::after").opacity, getComputedStyle(frames[3]!, "::after").opacity],
             italic: frames.some((frame) => getComputedStyle(frame.querySelector("[data-editor-tab-label]")!).fontStyle !== "normal"),
             closes: frames.map(reveal),
             actions: getComputedStyle(group.querySelector("[data-editor-title-actions]")!).opacity,
@@ -473,7 +474,7 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
     });
     await page.locator("[data-editor-group-active] [data-editor-content]").hover();
     const shown = await style();
-    expect(shown).toMatchObject({page: true, pages: [false, false, false, true], sheets: true, inside: true, italic: false});
+    expect(shown).toMatchObject({page: true, pages: [false, false, false, true], bare: true, joined: true, dividers: ["1", "0"], italic: false});
     expect(shown.closes).toEqual(["hidden", "hidden", "hidden", "visible"]);
     await expect.poll(async () => (await style()).actions).toBe("1");
     await page.locator("[data-editor-tab]").filter({hasText: "b.md"}).hover();
