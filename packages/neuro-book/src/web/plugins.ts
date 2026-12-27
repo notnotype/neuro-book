@@ -55,6 +55,8 @@ import {feedbackCatalogs} from "nbook/plugins/feedback/web/text";
 import {historyCatalogs} from "nbook/plugins/history/web/text";
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import {explorerBrowserPlugin} from "nbook/plugins/explorer/web/plugin";
+import {exportBrowserPlugin} from "nbook/plugins/export/web/plugin";
+import {exportCatalogs} from "nbook/plugins/export/web/text";
 import {canonCatalogs} from "nbook/plugins/canon/web/text";
 import {explorerCatalogs} from "nbook/plugins/explorer/web/text";
 import {filesCatalogs} from "nbook/plugins/files/web/text";
@@ -106,6 +108,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.stats": statsWindowPlugin,
     "nbook.files": filesBrowserPlugin,
     "nbook.explorer": explorerBrowserPlugin,
+    "nbook.export": exportBrowserPlugin,
     "nbook.inline-ai": inlineAiBrowserPlugin,
     "nbook.markdown": markdownBrowserPlugin,
     "nbook.editor": editorBrowserPlugin,
@@ -162,6 +165,7 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.book-opening": bookOpeningCatalogs,
     "nbook.editor": editorCatalogs,
     "nbook.explorer": explorerCatalogs,
+    "nbook.export": exportCatalogs,
     "nbook.files": filesCatalogs,
     "nbook.html-preview": htmlPreviewCatalogs,
     "nbook.image-viewer": imageViewerCatalogs,

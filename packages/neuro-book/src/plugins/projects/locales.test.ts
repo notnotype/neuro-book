@@ -246,10 +246,12 @@ const STUDIO_PREFIX = "studio.";
 const OPENING_KEY = "bookshelfPage.opening";
 /** 目录选择器输入路径后的“前往”：迁移之后新增。 */
 const PICKER_GO_KEY = "pathPicker.go";
+/** 书卡与列表“更多”菜单的“导出作品…”：迁移之后新增。 */
+const EXPORT_MENU_KEYS = new Set(["bookCard.export", "shelfList.export"]);
 /** 失败码补全之后新增的键（w00031 t08）：不在旧表里，由失败码表那条用例核对两边一致。 */
 const FAILURE_PREFIXES = ["errors.", "metadataRules."];
 /** 不在旧表里、另有用例核对的键。 */
-const notLegacy = (key: string): boolean => (LEGACY[key] === undefined && FAILURE_PREFIXES.some((prefix) => key.startsWith(prefix))) || key.startsWith(RETRY_PREFIX) || key.startsWith(METRICS_PREFIX) || key.startsWith(STUDIO_PREFIX) || key === OPENING_KEY || key === PICKER_GO_KEY;
+const notLegacy = (key: string): boolean => (LEGACY[key] === undefined && FAILURE_PREFIXES.some((prefix) => key.startsWith(prefix))) || key.startsWith(RETRY_PREFIX) || key.startsWith(METRICS_PREFIX) || key.startsWith(STUDIO_PREFIX) || key === OPENING_KEY || key === PICKER_GO_KEY || EXPORT_MENU_KEYS.has(key);
 
 /** 复数形 `<键>_<类别>` 归到 `<键>`。 */
 const baseKey = (key: string): string => key.replace(/_(?:zero|one|two|few|many|other)$/u, "");

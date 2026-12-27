@@ -1,11 +1,12 @@
 import {defineLabFixture, defineSubjectFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import {SETTINGS_PLACES} from "nbook/plugins/settings/shared/contracts";
+import type AboutSettingsPage from "nbook/plugins/settings/web/components/AboutSettingsPage.vue";
 import type SettingsPlaceTile from "nbook/plugins/settings/web/components/SettingsPlaceTile.vue";
 import type SettingsScopeCover from "nbook/plugins/settings/web/components/SettingsScopeCover.vue";
 import type SettingsWindow from "nbook/plugins/settings/web/components/SettingsWindow.vue";
 import {SETTINGS_WINDOW_SCENES} from "./scene-settings";
 
-/** 固定的十一页在场景名里的叫法。 */
+/** 固定的十二页在场景名里的叫法。 */
 const PLACE_NAMES: Readonly<Record<(typeof SETTINGS_PLACES)[number], string>> = {
     appearance: "外观",
     writing: "写作与编辑",
@@ -18,6 +19,7 @@ const PLACE_NAMES: Readonly<Record<(typeof SETTINGS_PLACES)[number], string>> = 
     privacy: "统计与隐私",
     plugins: "插件",
     advanced: "高级",
+    about: "关于",
 };
 
 /**
@@ -48,5 +50,36 @@ export const fixtures: LabFixture[] = [
         ],
         frame: "p-2",
         subject: () => import("nbook/plugins/settings/web/components/SettingsScopeCover.vue"),
+    }),
+    defineLabFixture<typeof AboutSettingsPage>({
+        component: "AboutSettingsPage",
+        scenes: [
+            {
+                id: "desktop-idle",
+                label: "桌面端：当前版本、GitHub 主入口与环境诊断复制",
+                input: {props: {environment: {version: "0.21.4", stage: "canary", runtimeMode: "desktop", os: "linux", locale: "zh-CN"}}},
+            },
+            {
+                id: "desktop-available",
+                label: "桌面端：发现新版本可下载",
+                input: {props: {environment: {version: "0.21.4", stage: "canary", runtimeMode: "desktop", os: "windows", locale: "zh-CN"}}},
+            },
+            {
+                id: "desktop-download-failed",
+                label: "桌面端：下载未完成可重试",
+                input: {props: {environment: {version: "0.21.4", stage: "canary", runtimeMode: "desktop", os: "macos", locale: "zh-CN"}}},
+            },
+            {
+                id: "web-cli",
+                label: "网页 / 命令行模式：无报错展示发行页入口",
+                input: {props: {environment: {version: "0.21.4", stage: "canary", runtimeMode: "web-cli", os: "linux", locale: "zh-CN"}}},
+            },
+            {
+                id: "desktop-english",
+                label: "英文界面（en-US）：桌面端有可用更新",
+                input: {props: {environment: {version: "0.21.4", stage: "canary", runtimeMode: "desktop", os: "macos", locale: "en-US"}}},
+            },
+        ],
+        load: async () => (await import("./AboutSettingsPageFixture.vue")).default,
     }),
 ];

@@ -8,8 +8,11 @@ import {computed, defineComponent, h, ref} from "vue";
 import {settingsChoicesEvent, settingsPageEvent} from "nbook/plugins/settings/shared/contracts";
 import type {Component} from "vue";
 
-import {APPEARANCE_SECTION, APPEARANCE_SECTION_DECLARATION, localeSetting} from "nbook/plugins/settings/shared/contracts";
+import {ABOUT_SECTION, APPEARANCE_SECTION, APPEARANCE_SECTION_DECLARATION, displayLocale, localeSetting} from "nbook/plugins/settings/shared/contracts";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
+import {ABOUT_PAGE_DECLARATION} from "nbook/plugins/settings/web/plugin";
+import {readAboutEnvironment} from "nbook/plugins/settings/web/about-environment";
+import AboutSettingsPage from "nbook/plugins/settings/web/components/AboutSettingsPage.vue";
 import {appearanceSetting, THEME_SETTINGS_PAGE} from "nbook/plugins/workbench/shared/contracts";
 import {workbenchText} from "nbook/plugins/workbench/shared/text";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
@@ -85,6 +88,15 @@ const LONG_TITLE_SECTIONS: ReadonlyArray<HostSection> = [
     {id: "example.snippets.long-en", plugin: "example.snippets", kind: "page", declaration: {title: {"zh-CN": "Manuscript Export Presets and Templates", "en-US": "Manuscript Export Presets and Templates"}, icon: "i-lucide-file-output", category: "plugins"}},
 ];
 
+const ABOUT_HOST_SECTIONS: ReadonlyArray<HostSection> = [
+    {
+        id: ABOUT_SECTION,
+        plugin: "nbook.settings",
+        kind: "page",
+        declaration: {...ABOUT_PAGE_DECLARATION, title: {"zh-CN": "关于 NeuroBook", "en-US": "About NeuroBook"}},
+    },
+];
+
 const BOOK = {values: {"nbook.workbench/appearance": "light"}} satisfies HostLayer;
 
 const SPECS: Readonly<Record<SettingsWindowSceneId, SceneSpec>> = {
@@ -110,6 +122,7 @@ const SPECS: Readonly<Record<SettingsWindowSceneId, SceneSpec>> = {
     "page-column": {user: {values: {"example.snippets/items": [{name: "旁白", text: "雾从港口漫上来。"}, {name: "落款", text: "——写于雾港"}]}}, project: {values: {"example.snippets/autoInsert": true}}, section: SNIPPETS_SECTION},
     "page-fill": {user: {values: {"example.models/effort": "high", "example.models/providers": SAMPLE_PROVIDERS, "example.models/defaultModel": modelChoice("deepseek", "deepseek-chat")}}, project: BOOK, section: MODELS_SECTION},
     "long-titles": {project: BOOK, section: APPEARANCE_SECTION, extraSections: LONG_TITLE_SECTIONS},
+    "about": {project: BOOK, section: ABOUT_SECTION, extraSections: ABOUT_HOST_SECTIONS},
 };
 
 /** 页面组件：插件的页面在自己的激活里拿到自己的配置服务，这里同样在交付时绑定。 */
@@ -172,6 +185,16 @@ export function createSettingsScene(id: SettingsWindowSceneId, notify: (input: N
     else host.publishChoices(TEMPLATES_PROVIDER, templates);
     const deliver = (): void => {
         host.publish(SNIPPETS_SECTION, async () => page(SampleSnippetsPage, host.service("example.snippets")));
+        if (id === "about") {
+            const settings = host.service("nbook.settings");
+            host.publish(ABOUT_SECTION, async () => defineComponent({
+                name: "LabAboutPage",
+                setup: () => () => h(AboutSettingsPage, {
+                    environment: readAboutEnvironment({desktop: false, locale: displayLocale(settings), navigator: {platform: "Linux x86_64"}}),
+                    updater: null,
+                }),
+            }));
+        }
         // 模型服务的入口只在打开它的分区（或要它的选项）时才激活，见上面的触发。
     };
     host.pluginEntry("example.models", "registered");
