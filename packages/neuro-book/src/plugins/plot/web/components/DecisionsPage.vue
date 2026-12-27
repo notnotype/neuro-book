@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
  * 「待定与约束」完整可写页（docs/specs/plot/author-ui.md 输出 14–15）：
+ * - 每项带编号（点击复制）；页头即时搜索，在当前分段里筛；
  * - 分段切换：待定（按到期紧迫度排序，已到期标警告色）/ 已定（展示结论、理由、约束清单与挂点）/ 已放弃与被取代 / 全部；
  * - 页头 `+ 新建待定` 弹窗；
  * - 行内点击操作打开快照绑定的 `DecisionPopover`，受保护状态转换携带 `authorConfirm: {previewVersion}` 经宿主签发。
  */
-import {computed, shallowRef} from "vue";
+import {computed, onScopeDispose, shallowRef, watch} from "vue";
 
 import type {Decision} from "@notnotype/nb-canon/schema";
 import {Badge, Button, FloatingWindow, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
@@ -15,6 +16,7 @@ import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {AuthorDecisionItem, AuthorDecisionSegment} from "../../core/author/decisions";
 import type {AuthorOutputs, PlotAuthorClient} from "../author";
+import {searchDecisions} from "../decision-search";
 import {chapterIndex, chapterLabel} from "../labels";
 import {pagedNames} from "../page-shell";
 import type {DecisionsPageState} from "../pages";
@@ -43,16 +45,61 @@ const chapters = computed(() => chapterIndex(chapterItems.value));
 const mode = computed(() => (state.planned ? "planned" as const : "actual" as const));
 
 type Page = AuthorOutputs["decisions"];
-const list = props.reads.useExternalList<{readonly position?: NonNullable<typeof position.value>["position"]; readonly segment: AuthorDecisionSegment}, Page>(
+// 总是读全部分段、读完所有页：搜索要覆盖每一项，分段在这里筛，切换分段不重读。
+const list = props.reads.useExternalList<{readonly position?: NonNullable<typeof position.value>["position"]}, Page>(
     "decisions",
-    () => (position.value === null ? null : {position: position.value.position, segment: state.segment}),
-    (input, cursor, limit) => props.client.call("decisions", {...input, ...(cursor === undefined ? {} : {cursor}), limit}),
+    () => (position.value === null ? null : {position: position.value.position}),
+    (input, cursor, limit) => props.client.call("decisions", {...input, segment: "all", ...(cursor === undefined ? {} : {cursor}), limit}),
     100,
 );
+// 读失败时停下，由底部的“重试”重读。
+watch(list.state, (value) => {
+    if (value !== null && value.more && !value.loading && value.error === null) list.more();
+}, {immediate: true});
 const data = computed(() => list.state.value?.data);
 const items = computed(() => list.state.value?.items ?? []);
 const names = computed(() => pagedNames(list.state.value));
 const nameOf = (id: string): string => names.value[id]?.name ?? id;
+
+/* ---------- 分段与搜索 ---------- */
+const inSegment = (item: AuthorDecisionItem, segment: AuthorDecisionSegment): boolean => {
+    if (segment === "all") return true;
+    if (segment === "closed") return item.status === "dropped" || item.status === "superseded";
+    return item.status === segment;
+};
+const searchNames = {
+    entry: nameOf,
+    chapter: (id: string): string => {
+        const title = chapterItems.value.find((chapter) => chapter.id === id)?.title ?? "";
+        return `${chapterLabel(id, chapters.value, text)} ${title}`;
+    },
+};
+const segmentItems = computed(() => items.value.filter((item) => inSegment(item, state.segment)));
+const searching = computed(() => state.query.trim() !== "");
+const shown = computed(() => searchDecisions(segmentItems.value, state.query, searchNames));
+/** 当前分段没命中时，别的分段里有几项命中。 */
+const hitsElsewhere = computed(() => (searching.value && shown.value.length === 0 ? searchDecisions(items.value, state.query, searchNames).length : 0));
+const loadingMore = computed(() => list.state.value?.more === true && list.state.value.error === null);
+const clearSearch = (event?: KeyboardEvent): void => {
+    if (state.query === "") return;
+    event?.stopPropagation();
+    state.query = "";
+};
+
+/* ---------- 编号 ---------- */
+// 编号列按最长的编号定宽，各行的正文对齐；数全部项，切分段、搜索时列宽不跳。
+const idWidth = computed(() => `calc(${Math.max(3, ...items.value.map((item) => item.id.length))}ch + 1.25rem)`);
+const copiedId = shallowRef("");
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+const copyId = async (id: string): Promise<void> => {
+    // 写不进剪贴板（没有权限）时不显示“已复制”。
+    const copied = await navigator.clipboard?.writeText(id).then(() => true, () => false);
+    if (copied !== true) return;
+    copiedId.value = id;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copiedId.value = ""), 1500);
+};
+onScopeDispose(() => clearTimeout(copiedTimer));
 
 const SEGMENTS = {
     pending: "decisions.segments.pending",
@@ -218,77 +265,116 @@ const submitCreate = async (): Promise<void> => {
                 <template v-else-if="list.state.value.data !== undefined">
                     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <SegmentedControl size="sm" wrap :aria-label="text('decisions.segments.label')" :options="segments" :model-value="state.segment" @update:model-value="(value) => (state.segment = value as AuthorDecisionSegment)" />
-                        <Button size="sm" variant="secondary" :disabled="!canWrite" :title="blockedReason || undefined" data-decisions-create @click="openCreate">
-                            <span class="i-lucide-plus size-3.5" aria-hidden="true" />
-                            <span>{{ text("decisions.create") }}</span>
-                        </Button>
+                        <div class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+                            <span v-if="searching" class="tabular-nums text-[length:var(--text-xs)] text-[var(--text-muted)]" role="status" data-decisions-hits>{{ text("decisions.searchHits", {hits: shown.length, total: segmentItems.length}) }}</span>
+                            <Input
+                                class="w-56 max-w-full"
+                                size="sm"
+                                icon-class="i-lucide-search"
+                                clearable
+                                :clear-label="text('decisions.searchClear')"
+                                :placeholder="text('decisions.searchPlaceholder')"
+                                :aria-label="text('decisions.searchLabel')"
+                                :model-value="state.query"
+                                data-decisions-search
+                                @update:model-value="(value: string) => (state.query = value)"
+                                @keydown.esc="clearSearch"
+                            />
+                            <Button size="sm" variant="secondary" :disabled="!canWrite" :title="blockedReason || undefined" data-decisions-create @click="openCreate">
+                                <span class="i-lucide-plus size-3.5" aria-hidden="true" />
+                                <span>{{ text("decisions.create") }}</span>
+                            </Button>
+                        </div>
                     </div>
-                    <p v-if="items.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("decisions.empty") }}</p>
+                    <p v-if="shown.length === 0 && loadingMore" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
+                    <div v-else-if="shown.length === 0 && searching" class="flex flex-col items-center gap-3 border-y border-[var(--divider)] py-10 text-center text-[length:var(--text-sm)] text-[var(--text-muted)]" data-decisions-no-match>
+                        <p>{{ text("decisions.noMatch", {query: state.query.trim()}) }}</p>
+                        <div class="flex flex-wrap justify-center gap-2">
+                            <Button size="sm" variant="secondary" data-decisions-clear-filter @click="clearSearch()">{{ text("decisions.clearFilter") }}</Button>
+                            <Button v-if="hitsElsewhere > 0" size="sm" variant="ghost" data-decisions-search-all @click="state.segment = 'all'">{{ text("decisions.searchAll", {count: hitsElsewhere}) }}</Button>
+                        </div>
+                    </div>
+                    <p v-else-if="shown.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("decisions.empty") }}</p>
                     <ul v-else class="divide-y divide-[var(--divider)] border-y border-[var(--divider)] text-[length:var(--text-sm)]" data-decisions-list>
-                        <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5 py-3" :data-decision-row="item.id" :data-decision-status="item.status">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <Badge size="sm" :tone="statusTone(item)">{{ statusLabel(item) }}</Badge>
-                                <span v-if="item.status === 'pending' && dueText(item) !== null" class="tabular-nums text-[length:var(--text-xs)]" :class="item.overdue ? 'font-medium text-[var(--status-danger)]' : 'text-[var(--status-warning)]'" data-decision-due>
-                                    {{ dueText(item) }}
-                                </span>
-                                <span class="min-w-0 flex-1 font-medium text-[var(--text-main)]">{{ item.text }}</span>
-                                <div v-if="item.status !== 'superseded'" class="flex shrink-0 items-center gap-1">
-                                    <Button
-                                        v-if="item.status === 'pending'"
-                                        size="sm"
-                                        variant="secondary"
-                                        :data-decision-decide="item.id"
-                                        @click="openAction(item, 'decide', $event)"
-                                    >{{ text("decisions.actionDecide") }}</Button>
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        :data-decision-manage="item.id"
-                                        @click="openAction(item, item.status === 'pending' ? 'edit-pending' : item.status === 'decided' ? 'edit-decided' : 'reopen', $event)"
-                                    >{{ text(item.status === "dropped" ? "decisions.actionReopen" : "decisions.actionManage") }}</Button>
+                        <li v-for="item in shown" :key="item.id" class="grid items-start gap-x-3 py-3" :style="{gridTemplateColumns: `${idWidth} minmax(0, 1fr)`}" :data-decision-row="item.id" :data-decision-status="item.status">
+                            <button
+                                type="button"
+                                class="flex min-h-7 items-center gap-1 rounded-[var(--radius-control)] text-left font-mono text-[length:var(--text-xs)] tabular-nums text-[var(--text-secondary)] hover:text-[var(--accent-text)] nb-ui-focus-ring"
+                                :aria-label="text('decisions.copyId', {id: item.id})"
+                                :title="text('decisions.copyId', {id: item.id})"
+                                :data-decision-id-copy="item.id"
+                                @click="copyId(item.id)"
+                            >
+                                <span data-decision-id>{{ item.id }}</span>
+                                <span v-if="copiedId === item.id" class="i-lucide-check size-3 text-[var(--status-success)]" aria-hidden="true" data-decision-id-copied />
+                            </button>
+                            <div class="flex min-w-0 flex-col gap-1.5">
+                                <!-- 按首行对齐：标题换行时状态、按钮仍与左侧编号在同一行。 -->
+                                <div class="flex flex-wrap items-start gap-2">
+                                    <div class="flex h-7 shrink-0 items-center gap-2">
+                                        <Badge size="sm" :tone="statusTone(item)">{{ statusLabel(item) }}</Badge>
+                                        <span v-if="item.status === 'pending' && dueText(item) !== null" class="tabular-nums text-[length:var(--text-xs)]" :class="item.overdue ? 'font-medium text-[var(--status-danger)]' : 'text-[var(--status-warning)]'" data-decision-due>
+                                            {{ dueText(item) }}
+                                        </span>
+                                    </div>
+                                    <span class="min-w-[min(14rem,100%)] flex-1 py-1 font-medium leading-5 text-[var(--text-main)]">{{ item.text }}</span>
+                                    <div v-if="item.status !== 'superseded'" class="ml-auto flex h-7 shrink-0 items-center gap-1">
+                                        <Button
+                                            v-if="item.status === 'pending'"
+                                            size="sm"
+                                            variant="secondary"
+                                            :data-decision-decide="item.id"
+                                            @click="openAction(item, 'decide', $event)"
+                                        >{{ text("decisions.actionDecide") }}</Button>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            :data-decision-manage="item.id"
+                                            @click="openAction(item, item.status === 'pending' ? 'edit-pending' : item.status === 'decided' ? 'edit-decided' : 'reopen', $event)"
+                                        >{{ text(item.status === "dropped" ? "decisions.actionReopen" : "decisions.actionManage") }}</Button>
+                                    </div>
                                 </div>
-                            </div>
 
-                            <p v-if="item.conclusion" class="text-[var(--text-main)]" data-decision-conclusion-text>{{ item.conclusion }}</p>
-                            <p v-if="item.reason" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">{{ item.reason }}</p>
-                            <ul v-if="item.constraints.length > 0" class="flex flex-wrap gap-1.5" data-decision-constraints-list>
-                                <li v-for="(c, idx) in item.constraints" :key="idx">
-                                    <Badge size="sm" tone="neutral">{{ c }}</Badge>
-                                </li>
-                            </ul>
-                            <p v-if="item.status === 'pending' && item.candidates.length > 0" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
-                                <span class="text-[var(--text-muted)]">{{ text("decisions.candidatesHeading") }}</span>{{ item.candidates.join(text("fmt.listSemi")) }}
-                            </p>
-                            <p v-if="item.groups.length > 0" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]" data-decision-groups>
-                                <span class="text-[var(--text-muted)]">{{ text("decisions.groupsHeading") }}</span>{{ item.groups.map((g) => text("decisions.groupBeats", {label: g.label, count: g.changes.length})).join(text("fmt.listSemi")) }}
-                            </p>
-                            <p v-if="item.status === 'pending' && item.suggestion !== null" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
-                                <span class="text-[var(--text-muted)]">{{ text("decisions.suggestionHeading") }}</span>{{ item.suggestion.conclusion }}
-                            </p>
-                            <p v-if="item.status === 'superseded' && item.supersededBy !== null" class="text-[length:var(--text-xs)] text-[var(--text-muted)]">
-                                {{ text("decisions.supersededBy", {id: item.supersededBy}) }}
-                            </p>
-                            <div v-if="item.about.length > 0" class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
-                                <template v-for="(about, idx) in item.about" :key="idx">
-                                    <button
-                                        v-if="about.kind === 'entry'"
-                                        type="button"
-                                        class="text-[var(--accent-main)] hover:underline nb-ui-focus-ring"
-                                        @click="props.open(about.id)"
-                                    >{{ nameOf(about.id) }}</button>
-                                    <button
-                                        v-else-if="about.kind === 'address'"
-                                        type="button"
-                                        class="text-[var(--accent-main)] hover:underline nb-ui-focus-ring"
-                                        @click="props.open(about.entry)"
-                                    >{{ nameOf(about.entry) }}.{{ about.path }}</button>
-                                    <span v-else-if="about.kind === 'chapter'" class="text-[var(--text-muted)]">{{ chapterLabel(about.id, chapters, text) }}</span>
-                                    <span v-else class="text-[var(--text-muted)]">{{ about.id }}</span>
-                                </template>
+                                <p v-if="item.conclusion" class="text-[var(--text-main)]" data-decision-conclusion-text>{{ item.conclusion }}</p>
+                                <p v-if="item.reason" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">{{ item.reason }}</p>
+                                <ul v-if="item.constraints.length > 0" class="flex flex-wrap gap-1.5" data-decision-constraints-list>
+                                    <li v-for="(c, idx) in item.constraints" :key="idx">
+                                        <Badge size="sm" tone="neutral">{{ c }}</Badge>
+                                    </li>
+                                </ul>
+                                <p v-if="item.status === 'pending' && item.candidates.length > 0" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                                    <span class="text-[var(--text-muted)]">{{ text("decisions.candidatesHeading") }}</span>{{ item.candidates.join(text("fmt.listSemi")) }}
+                                </p>
+                                <p v-if="item.groups.length > 0" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]" data-decision-groups>
+                                    <span class="text-[var(--text-muted)]">{{ text("decisions.groupsHeading") }}</span>{{ item.groups.map((g) => text("decisions.groupBeats", {label: g.label, count: g.changes.length})).join(text("fmt.listSemi")) }}
+                                </p>
+                                <p v-if="item.status === 'pending' && item.suggestion !== null" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                                    <span class="text-[var(--text-muted)]">{{ text("decisions.suggestionHeading") }}</span>{{ item.suggestion.conclusion }}
+                                </p>
+                                <p v-if="item.status === 'superseded' && item.supersededBy !== null" class="text-[length:var(--text-xs)] text-[var(--text-muted)]">
+                                    {{ text("decisions.supersededBy", {id: item.supersededBy}) }}
+                                </p>
+                                <div v-if="item.about.length > 0" class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
+                                    <template v-for="(about, idx) in item.about" :key="idx">
+                                        <button
+                                            v-if="about.kind === 'entry'"
+                                            type="button"
+                                            class="text-[var(--accent-main)] hover:underline nb-ui-focus-ring"
+                                            @click="props.open(about.id)"
+                                        >{{ nameOf(about.id) }}</button>
+                                        <button
+                                            v-else-if="about.kind === 'address'"
+                                            type="button"
+                                            class="text-[var(--accent-main)] hover:underline nb-ui-focus-ring"
+                                            @click="props.open(about.entry)"
+                                        >{{ nameOf(about.entry) }}.{{ about.path }}</button>
+                                        <span v-else-if="about.kind === 'chapter'" class="text-[var(--text-muted)]">{{ chapterLabel(about.id, chapters, text) }}</span>
+                                        <span v-else class="text-[var(--text-muted)]">{{ about.id }}</span>
+                                    </template>
+                                </div>
                             </div>
                         </li>
                     </ul>
-                    <Button v-if="list.state.value.more" class="mt-3" size="sm" variant="ghost" @click="list.more()">{{ text("page.moreUnknown") }}</Button>
                 </template>
                 <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
                 <ReadFailure v-if="list.state.value?.error" class="mt-4" :failure="list.state.value.error" @retry="props.reads.retry()" />

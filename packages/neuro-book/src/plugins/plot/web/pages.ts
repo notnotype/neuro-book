@@ -63,6 +63,8 @@ export interface DecisionsPageState {
     position: string;
     planned: boolean;
     segment: AuthorDecisionSegment;
+    /** 页头搜索框里的字。 */
+    query: string;
 }
 
 /** 因果网图标签的状态（docs/specs/plot/causal-net.md）。 */

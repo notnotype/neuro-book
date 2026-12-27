@@ -766,7 +766,15 @@
         "confirmReopen": "I've decided: put it back as pending",
         "confirmSupersede": "I've decided: replace it with the new one",
         "confirmFirst": "Tick the confirmation above first",
-        "recheckFirst": "Look over the latest change first"
+        "recheckFirst": "Look over the latest change first",
+        "searchLabel": "Search decisions and constraints",
+        "searchPlaceholder": "ID, keyword, chapter",
+        "searchClear": "Clear search",
+        "searchHits": "{{hits}} / {{total}}",
+        "noMatch": "Nothing matches “{{query}}”",
+        "clearFilter": "Clear filter",
+        "searchAll": "See {{count}} in All",
+        "copyId": "Copy ID {{id}}"
     },
     "scenes": {
         "causal": {

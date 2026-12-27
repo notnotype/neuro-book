@@ -766,7 +766,15 @@
         "confirmReopen": "我想好了，放回待定",
         "confirmSupersede": "我想好了，用新的取代它",
         "confirmFirst": "先勾选上面的确认",
-        "recheckFirst": "先看一遍刚才的改动"
+        "recheckFirst": "先看一遍刚才的改动",
+        "searchLabel": "搜索待定与约束",
+        "searchPlaceholder": "编号、关键词、章节",
+        "searchClear": "清除搜索",
+        "searchHits": "{{hits}} / {{total}}",
+        "noMatch": "没有匹配“{{query}}”的项",
+        "clearFilter": "清除筛选",
+        "searchAll": "在全部里看 {{count}} 项",
+        "copyId": "复制编号 {{id}}"
     },
     "scenes": {
         "causal": {

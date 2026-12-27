@@ -653,7 +653,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             open,
                             openChapter: (chapter: string) => execute(OPEN_ARRANGE_COMMAND, {chapter}),
                         }),
-                        [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), () => ({position: "", planned: false, segment: "pending"}), {reads, client, open}),
+                        [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), () => ({position: "", planned: false, segment: "pending", query: ""}), {reads, client, open}),
                         [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), newGoalsState, {reads, client, open}),
                     },
                     [WORKBENCH_VIEWS_POINT]: {[CHAPTER_CHEAT_VIEW]: chapterCheatView},
