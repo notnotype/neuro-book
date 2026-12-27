@@ -192,6 +192,18 @@ describe("审批向导", () => {
         view.unmount();
     });
 
+    it("同批里既有“本会话都批准”又有改回“拒绝”的同工具项：提交时拒绝排在放行之前", async () => {
+        const view = wizard([approval("a"), approval("c")]);
+        await view.get("[data-approval-decision='allow-session']").trigger("click");
+        // 切到第 2 项单独改成拒绝。
+        await view.get("[data-approval-step='next']").trigger("click");
+        expect(view.get("[data-wizard-count]").text()).toBe("第 2 / 2 个");
+        await view.get("[data-approval-decision='deny']").trigger("click");
+        await view.get("[data-approval-submit]").trigger("click");
+        expect(submitted(view).map((action) => [action.batchKey, (action.resolutions as {decision: string}).decision])).toEqual([["c", "deny"], ["a", "allow-session"]]);
+        view.unmount();
+    });
+
     it("附言写了字：批准不可点，拒绝把这段话带上；全部拒绝带一段附言", async () => {
         const view = wizard([approval("a"), approval("b")]);
         await view.get("[data-approval-note] textarea, textarea[data-approval-note]").setValue("这段不要改");

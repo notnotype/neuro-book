@@ -170,7 +170,7 @@ describe("模型用量（stats/local.md 输出 9）", () => {
         }})]};
         await s.w.settings.project(1, [caller]);
         if (captured === null) throw new Error("the plot caller did not activate");
-        const asked = await (captured as ActivationContext).remote.use(plotModelContract).ask({role: "ledger", system: "只回答是或否。", user: "下雨了吗？", answer: "yesNo", maxTokens: 16});
+        const asked = await (captured as ActivationContext).remote.use(plotModelContract).ask({project: "1", role: "ledger", system: "只回答是或否。", user: "下雨了吗？", answer: "yesNo", maxTokens: 16});
         expect(asked).toMatchObject({ok: true, value: {usage: {input: 12, output: 3}}});
         expect(await usage(s)).toEqual(answered(1));
     });

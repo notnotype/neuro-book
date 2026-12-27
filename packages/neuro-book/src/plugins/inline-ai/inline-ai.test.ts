@@ -7,7 +7,7 @@ import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
-import type {ModelDelta, ModelPort, ModelRequest, ModelResponse} from "@notnotype/nb-harness/kernel/contracts";
+import type {ModelCallMeta, ModelDelta, ModelPort, ModelRequest, ModelResponse} from "@notnotype/nb-harness/kernel/contracts";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
@@ -35,12 +35,14 @@ type Script = (request: ModelRequest, signal: AbortSignal, onDelta: (delta: Mode
 
 async function world(script: Script, bound: readonly string[] = ["fast", "main"]) {
     const requests: ModelRequest[] = [];
+    const metas: Array<ModelCallMeta | undefined> = [];
     const roles: string[] = [];
     const port: ModelPort = {resolve: ({role}) => {
         if (role === undefined || !bound.includes(role)) return {ok: false, code: "role-unbound"};
         roles.push(role);
-        return {ok: true, info: {id: `p/${role}`, contextWindow: 10_000, maxOutput: 500, capabilities: {vision: false, thinking: false}, efforts: []}, call: async (request, signal, onDelta) => {
+        return {ok: true, info: {id: `p/${role}`, contextWindow: 10_000, maxOutput: 500, capabilities: {vision: false, thinking: false}, efforts: []}, call: async (request, signal, onDelta, meta) => {
             requests.push(request);
+            metas.push(meta);
             return {content: [], toolCalls: [], stopReason: "stop", usage: USAGE, model: request.model, ...(await script(request, signal, onDelta))};
         }};
     }};
@@ -57,7 +59,7 @@ async function world(script: Script, bound: readonly string[] = ["fast", "main"]
         return {};
     }})]};
     await instance.window("w", [definitionAt("browser", descriptor, inlineAiBrowserPlugin), definitionAt("browser", onboardingDescriptor, {id: onboardingDescriptor.id, entries: []}), page], {bound: false});
-    return {service: service as unknown as InlineAiService, requests, roles};
+    return {service: service as unknown as InlineAiService, requests, metas, roles};
 }
 const text = (value: string): Partial<ModelResponse> => ({content: [{kind: "text", text: value}] as unknown as ModelResponse["content"]});
 const never = (): AbortSignal => new AbortController().signal;
@@ -76,6 +78,21 @@ describe("写一次", () => {
         const sent = JSON.stringify(requests[0]!.messages);
         for (const part of [REQUEST.instruction, REQUEST.selection, REQUEST.before, REQUEST.after, ...REQUEST.beats, ...REQUEST.knowing]) expect(sent).toContain(part);
         expect(requests[0]!.params.maxTokens).toBe(500);
+        expect(requests[0]!.params.cacheRetention).toBe("short");
+    });
+
+    test("提示词缓存键按作品与实际解析角色隔离；未绑定作品时不共享全局键", async () => {
+        const {service, metas} = await world(async () => text("好。"));
+        await service.generate(REQUEST, {signal: never(), onText: () => undefined});
+        expect(metas[0]).toBeUndefined();
+        await service.generate({...REQUEST, project: "book-alpha"}, {signal: never(), onText: () => undefined});
+        await service.generate({...REQUEST, task: "continue", project: "book-alpha"}, {signal: never(), onText: () => undefined});
+        await service.generate({...REQUEST, project: "book-beta"}, {signal: never(), onText: () => undefined});
+        expect(metas.slice(1)).toEqual([
+            {session: "nb:inline:book-alpha:fast"},
+            {session: "nb:inline:book-alpha:main"},
+            {session: "nb:inline:book-beta:fast"},
+        ]);
     });
 
     test("取消：模型那边的请求跟着停，交回 aborted", async () => {

@@ -97,7 +97,15 @@ export function useActorLens(options: {
     const loaded: ShallowRef<Loaded | null> = shallowRef(null);
     const failed = shallowRef(false);
     let round = 0;
+    let loadedKey: string | null = null;
+    const keyOf = (): string => {
+        const last = options.chapters().at(-1)?.id ?? "";
+        const line = options.line() || MAIN_LINE;
+        return `${String(options.reads.version.value ?? "")}|${line}|${options.person.value ?? ""}|${last}`;
+    };
     const load = async (): Promise<void> => {
+        const key = keyOf();
+        if (!failed.value && loaded.value !== null && loadedKey === key) return;
         const mine = (round += 1);
         const person = options.person.value;
         const last = options.chapters().at(-1)?.id;
@@ -120,6 +128,7 @@ export function useActorLens(options: {
             cursor = page.value.cursor;
         } while (cursor !== undefined);
         failed.value = false;
+        loadedKey = key;
         loaded.value = {person, rows, names, candidates};
     };
     watch(

@@ -1,6 +1,6 @@
 # 实施计划：工作流宿主与“一起开书”
 
-2026-12-19 起草，待协调者与开发者看过。现状与依据见 [`evidences/survey.md`](evidences/survey.md)；行为合同见两份 planned 草案：[`workflow.host`](../../../../../docs/specs/workflow/host.md)、[`writing.book-start`](../../../../../docs/specs/writing/book-start.md)。
+2026-12-19 起草，待协调者与开发者看过。现状与依据见 [`evidences/survey.md`](evidences/survey.md)；行为合同见两份 planned 草案：[`workflow.host`](../../../../../docs/specs/workflow/host.md)、[`writing.book-start`](../../../../../docs/archived/specs/writing/book-start.md)。
 
 ## Context
 

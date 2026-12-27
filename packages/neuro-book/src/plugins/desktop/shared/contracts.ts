@@ -15,6 +15,7 @@ import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/sha
 import {CloseLastWindowSchema, WindowBackdropSchema, ZoomLevelSchema} from "nbook/shared/desktop-bridge";
 import type {ZoomLevel} from "nbook/shared/desktop-bridge";
 import {defineSettings} from "nbook/shared/settings";
+import type {SettingsService} from "nbook/shared/settings";
 
 import {desktopText} from "./text";
 
@@ -169,3 +170,9 @@ export interface DesktopOnboarding {
 }
 
 export const desktopOnboardingKey: ServiceKey<DesktopOnboarding> = defineServiceKey<DesktopOnboarding>("nbook.desktop/onboarding");
+
+/**
+ * 桌面插件自身持有的配置门面：设置的写入权限按声明方插件核对（`settings/shared/layers.ts`），设置窗口“外部 Agent”页首屏整合
+ * 桌面关窗留托盘与终端 `nbook` 命令两项开关时，经此服务写入 `nbook.desktop` 的用户层配置。
+ */
+export const desktopPreferencesKey: ServiceKey<SettingsService> = defineServiceKey<SettingsService>("nbook.desktop/preferences");

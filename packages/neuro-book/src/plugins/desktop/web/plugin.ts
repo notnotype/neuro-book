@@ -9,7 +9,7 @@
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
-import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {Type} from "typebox";
 import {watch} from "vue";
@@ -24,7 +24,7 @@ import {windowDesktopKey} from "nbook/shared/host";
 import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
-import {desktopSettings} from "../shared/contracts";
+import {desktopPreferencesKey, desktopSettings} from "../shared/contracts";
 import {onboardingEntry} from "./onboarding-entry";
 import {desktopState} from "./state";
 import {createZoomController, zoomKeyAction} from "./zoom";
@@ -59,6 +59,7 @@ export const desktopEntry = defineEntry({
     id: "browser",
     location: "browser",
     activationEvents: ["onStartup"],
+    provides: [desktopPreferencesKey],
     dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: windowDesktopKey, required: false}, {key: notificationsKey, required: false}],
     contributions: [...desktopState.contributions, ...ZOOM_COMMANDS.map(({id, declaration}) => ({capability: COMMANDS_POINT, id, declaration}))],
     activate: async (context) => {
@@ -134,6 +135,7 @@ export const desktopEntry = defineEntry({
         }
         const published = bindingsOf(desktopState, {inDesktop: {value: desktop !== null}});
         return {
+            services: [provideService(desktopPreferencesKey, settings)],
             contributions: {
                 [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),
                 [COMMANDS_POINT]: Object.fromEntries(ZOOM_COMMANDS.map(({id, action}) => [id, {run: () => {

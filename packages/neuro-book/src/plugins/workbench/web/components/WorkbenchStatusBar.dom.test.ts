@@ -1,7 +1,7 @@
 /** WorkbenchStatusBar（同名 .md）：项目名、问题提示的优先与可读原因、重试与放弃、面板按钮的文字与落点、界面语言、通知铃铛。 */
 
-import {mount} from "@vue/test-utils";
-import {describe, expect, it} from "vitest";
+import {flushPromises, mount} from "@vue/test-utils";
+import {afterEach, describe, expect, it} from "vitest";
 
 import {provideText} from "nbook/shared/testing/text-port";
 
@@ -10,6 +10,11 @@ import {workbenchTestText} from "../../testing/text";
 import WorkbenchStatusBar from "./WorkbenchStatusBar.vue";
 
 describe("WorkbenchStatusBar", () => {
+    const mounted: Array<{unmount(): void}> = [];
+    afterEach(() => {
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+        document.body.innerHTML = "";
+    });
     it("铃铛一直在：没有没看过的时名称“通知”、不带点；有时带点、名称写条数；点了发 open-notifications（notifications.md 输出 17）", async () => {
         const wrapper = mount(WorkbenchStatusBar, {props: {project: "雾港", panelHidden: true}, global: {provide: provideText(workbenchTestText("zh-CN"))}});
         const bell = wrapper.get("[data-status-notifications]");
@@ -65,5 +70,52 @@ describe("WorkbenchStatusBar", () => {
         expect(wrapper.text()).toContain("No project open");
         expect(wrapper.text()).toContain("Layout not saved: conflicts with another window");
         expect(wrapper.text()).toContain("Show Panel");
+    });
+
+    it("按需本地服务胶囊：localService 为 null 时零渲染；非空时点开 AnchoredPopover 快捷操作，按 Escape 关闭并归还焦点", async () => {
+        const wrapper = mount(WorkbenchStatusBar, {
+            attachTo: document.body,
+            props: {project: "雾港", panelHidden: false, localService: null},
+            global: {provide: provideText(workbenchTestText("zh-CN"))},
+        });
+        mounted.push(wrapper);
+        expect(wrapper.find("[data-status-local-service]").exists()).toBe(false);
+
+        await wrapper.setProps({
+            localService: {
+                kind: "external-cli",
+                label: "命令行服务 :4217",
+                title: "当前连接着命令行启动的服务",
+                summary: "地址 127.0.0.1:4217 · PID 26104。",
+                canAdopt: true,
+            },
+        });
+        await flushPromises();
+
+        const trigger = wrapper.get("[data-status-local-service]");
+        expect(trigger.text()).toContain("命令行服务 :4217");
+        expect(trigger.attributes("aria-expanded")).toBe("false");
+
+        await trigger.trigger("click");
+        await flushPromises();
+        expect(trigger.attributes("aria-expanded")).toBe("true");
+        const popover = document.querySelector("[data-status-local-service-popover]");
+        expect(popover?.textContent).toContain("当前连接着命令行启动的服务");
+
+        document.querySelector<HTMLButtonElement>("[data-status-adopt-service]")!.click();
+        await flushPromises();
+        expect(wrapper.emitted("adopt-local-service")).toHaveLength(1);
+
+        document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await flushPromises();
+        expect(trigger.attributes("aria-expanded")).toBe("false");
+        expect(document.activeElement).toBe(trigger.element);
+
+        await trigger.trigger("click");
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[data-status-open-service-settings]")!.click();
+        await flushPromises();
+        expect(wrapper.emitted("open-local-service-settings")).toHaveLength(1);
+        expect(trigger.attributes("aria-expanded")).toBe("false");
     });
 });

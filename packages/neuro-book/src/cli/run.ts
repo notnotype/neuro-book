@@ -57,12 +57,13 @@ function program(): Command {
         .option("--rpc-port <端口>", "内核 RPC 端口（缺省跟着 --port 加 1，都不给时是 4218）", portOption)
         .option("--no-open", "不打开浏览器")
         .option("--safe-mode", "安全模式：不加载第三方插件")
+        .option("--watch-stdin", "标准输入关闭时自动有序停止（供父进程或脚本绑定服务寿命）")
         // 内部选项（不进帮助）：父进程拉起的服务端子进程，与为一次说好的重启再拉起的那一轮（cli.md 输出 14）。
         .addOption(new Option("--serve-child").hideHelp())
         .addOption(new Option("--restarted").hideHelp())
         // 拼错的子命令会被当成缺省的 start 的参数：收下它们，在下面报“不认识的命令”。
         .allowExcessArguments()
-        .action(async (options: {port?: number; rpcPort?: number; open: boolean; safeMode?: boolean; serveChild?: boolean; restarted?: boolean}, command: Command) => {
+        .action(async (options: {port?: number; rpcPort?: number; open: boolean; safeMode?: boolean; watchStdin?: boolean; serveChild?: boolean; restarted?: boolean}, command: Command) => {
             const [unknown] = command.args;
             if (unknown !== undefined) throw new CliFailure("usage", {zh: `不认识的命令 ${unknown}；可用的命令：${nbook.commands.map((each) => each.name()).join("、")}（nbook --help 查看用法）`, en: `Unknown command ${unknown}; available: ${nbook.commands.map((each) => each.name()).join(", ")}`}, 2);
             if (options.restarted === true && options.serveChild !== true) throw new CliFailure("usage", {zh: "--restarted 只能与 --serve-child 一起用", en: "--restarted only combines with --serve-child"}, 2);
@@ -83,7 +84,16 @@ function program(): Command {
             const {awaitFreeStateRoot} = await import("./existing-instance");
             if (await awaitFreeStateRoot(context, startOptions, () => Promise.resolve({taken: true as const})) === null) return;
             const {supervise} = await import("./supervise");
-            process.exit(await supervise({stateRoot, json: globals.json === true, ...startOptions}, context.output));
+            process.exit(await supervise({stateRoot, json: globals.json === true, watchStdin: options.watchStdin === true, ...startOptions}, context.output));
+        });
+    nbook
+        .command("stop")
+        .description("有序停止状态根上正在运行的服务端，等它释放状态根后退出")
+        .option("--yes", "有在跑的工作时也停止（会打断它们）")
+        .action(async (options: {yes?: boolean}, command: Command) => {
+            const globals = command.optsWithGlobals<GlobalOptions>();
+            const {stop} = await import("./stop");
+            await stop({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)}, {yes: options.yes === true});
         });
     nbook
         .command("restart")

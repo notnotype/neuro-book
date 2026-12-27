@@ -24,33 +24,35 @@ const MAX_TOKENS = 8000;
 const REASONS: Readonly<Record<string, InlineFailure>> = {auth: "auth", quota: "quota", rate_limit: "rate-limit", network: "network"};
 
 function resolveModel(port: ModelPort, task: InlineRequest["task"]) {
-    for (const role of task === "rewrite" ? ["fast", "main"] : ["main", "fast"]) {
+    for (const role of task === "rewrite" ? (["fast", "main"] as const) : (["main", "fast"] as const)) {
         const resolution = port.resolve({settings: SETTINGS, purpose: "background", profile: descriptor.id, role});
-        if (resolution.ok) return resolution;
+        if (resolution.ok) return {resolution, role};
     }
     return null;
 }
 
 /** 写一次；`onDelta` 收到新来的一截与它的起点。不抛错。 */
 export async function writeInline(port: ModelPort | null, request: InlineRequest, signal: AbortSignal, onDelta: (at: number, text: string) => void): Promise<InlineResult> {
-    const model = port === null ? null : resolveModel(port, request.task);
-    if (model === null) return {outcome: "failed", reason: "unconfigured"};
+    const resolved = port === null ? null : resolveModel(port, request.task);
+    if (resolved === null) return {outcome: "failed", reason: "unconfigured"};
+    const {resolution: model, role} = resolved;
     const prompt = inlinePrompt(request);
     const draft: ModelRequest = {
         purpose: "background",
         model: model.info.id,
-        params: {maxTokens: Math.min(MAX_TOKENS, model.info.maxOutput ?? MAX_TOKENS)},
+        params: {maxTokens: Math.min(MAX_TOKENS, model.info.maxOutput ?? MAX_TOKENS), cacheRetention: "short"},
         headers: {},
         system: [{kind: "text", text: prompt.system, origin: ORIGIN}],
         messages: [{role: "user", content: [{kind: "text", text: prompt.user, origin: ORIGIN}]}],
         tools: [],
     };
+    const meta = request.project === undefined ? undefined : {session: `nb:inline:${request.project}:${role}`};
     let length = 0;
     const response: ModelResponse = await model.call(draft, signal, (delta) => {
         if (delta.part !== "text" || delta.text === "") return;
         onDelta(length, delta.text);
         length += delta.text.length;
-    });
+    }, meta);
     if (signal.aborted || response.stopReason === "aborted") return {outcome: "aborted"};
     if (response.stopReason === "error") return {outcome: "failed", reason: REASONS[response.error?.kind ?? ""] ?? "provider"};
     const text = response.content.map((block) => (block.kind === "text" ? block.text : "")).join("");

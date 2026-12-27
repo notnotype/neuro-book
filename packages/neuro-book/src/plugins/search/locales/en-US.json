@@ -1,0 +1,42 @@
+{
+    "commands": {
+        "category": "Search",
+        "open": {
+            "title": "Find in Book"
+        },
+        "open-replace": {
+            "title": "Replace in Book"
+        },
+        "next-hit": {
+            "title": "Next Search Hit"
+        },
+        "previous-hit": {
+            "title": "Previous Search Hit"
+        }
+    },
+    "editorPages": {
+        "page": {
+            "title": "Book Search"
+        }
+    },
+    "searchProviders": {
+        "chapters": {
+            "title": "Chapters"
+        }
+    },
+    "state": {
+        "unbound": "Open a work before searching",
+        "noSession": "Run a book search first"
+    },
+    "page": {
+        "heading": "Book Search",
+        "empty": "Enter a query to search chapters, canon entries, and plot beats."
+    },
+    "replace": {
+        "groupTitle": "Book replace: {{query}} → {{replacement}}"
+    },
+    "errors": {
+        "invalidTarget": "Cannot open an unsupported search target",
+        "noHits": "There are no search hits to step through"
+    }
+}

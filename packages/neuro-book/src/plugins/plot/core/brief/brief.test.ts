@@ -3,7 +3,7 @@ import {describe, expect, test} from "bun:test";
 import {COMPONENT_IDS, MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import type {InstructionSnapshot} from "../../shared/instructions";
 import {addRow, chapter, drafts, PlotWorld, present} from "../../testing/world";
-import {composeBrief, type BriefInput, type BriefResult} from "./index";
+import {composeBrief, composePipelineBrief, type BriefInput, type BriefResult} from "./index";
 import * as fixed from "./fixed";
 
 const CHAPTERS = Array.from({length: 20}, (_, index) => `ch${String(index + 1)}`);
@@ -791,5 +791,60 @@ describe("plot.brief（审查补二）：线、冲突写名字、已删除的条
         expect(result.text).not.toContain("勇者是王子");
         expect(result.text).not.toContain("男爵说");
         expect(section(result, "appearance")).toContain(fixed.WITHHELD_BLOCK);
+    });
+});
+
+describe("composePipelineBrief：敏捷写作管线无自陈投影与已遮挡 ChapterInvariant[]", () => {
+    test("剥离三栏自陈与重复指示/目标字数段，并在同一 Gate 遮挡下导出称谓禁直呼、绝密遮挡、结尾锚点与禁写话题不变量", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const [guard, hero, butler] = [w.person("卫兵"), w.person("勇者"), w.person("管家")];
+        const mask = w.person("旅人", {sameAs: hero});
+        const trait = w.point("勇者特征", hero, {保密: "secret"});
+        const killer = w.point("管家是凶手", butler, {保密: "topSecret", 表现: "神色如常"});
+        w.change(chapter("ch2"), {patches: [addRow(hero, trait, {程度: "knows"}), addRow(butler, killer, {程度: "knows"})]});
+        w.change(chapter("ch4"), {
+            kind: "plan",
+            text: "卫兵盘问戴兜帽的人，管家旁观",
+            cast: [{who: guard, role: "present"}, {who: hero, role: "present", as: mask}, {who: butler, role: "present"}],
+        });
+
+        const projected = composePipelineBrief({
+            view: w.view(),
+            chapter: "ch4",
+            outline: "细纲：城门夜查",
+            targetWords: 3200,
+            pluginVersion: "test",
+            digest,
+            instruction: instruction("ch4", {
+                pov: {kind: "entry", id: guard},
+                povMode: "limited",
+                ending: "风吹灭了灯笼",
+                avoid: ["现代网络黑话"],
+            }),
+        });
+        if (typeof projected === "string") throw new Error(projected);
+
+        expect(projected.text).not.toContain(fixed.BRIEF_PARTS.selfReport);
+        expect(projected.text).not.toContain(fixed.SELF_REPORT);
+        expect(projected.text).not.toContain(`## ${fixed.TITLES.instruction}`);
+        expect(projected.text).not.toContain(`## ${fixed.TITLES.target}`);
+        expect(projected.text).toContain("细纲：城门夜查");
+        // 未揭晓的 topSecret 底牌既不能进投影文本，也不能泄漏进 invariants 或 forbiddenTerms。
+        expect(projected.text).not.toContain("管家是凶手");
+        expect(JSON.stringify(projected.invariants)).not.toContain("管家是凶手");
+
+        expect(projected.invariants).toContainEqual(expect.objectContaining({
+            kind: "address_rule",
+            forbiddenTerms: ["勇者"],
+        }));
+        expect(projected.invariants).toContainEqual(expect.objectContaining({
+            kind: "ending_anchor",
+            statement: fixed.ending("风吹灭了灯笼"),
+        }));
+        expect(projected.invariants).toContainEqual(expect.objectContaining({
+            kind: "forbid_topic",
+            forbiddenTerms: ["现代网络黑话"],
+        }));
+        expect(projected.invariants.some((inv) => inv.kind === "secrecy_gate" && inv.statement.includes("有一件涉及管家的绝密设定"))).toBe(true);
     });
 });

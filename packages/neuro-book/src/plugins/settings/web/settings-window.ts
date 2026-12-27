@@ -409,7 +409,13 @@ function arrange(sections: ReadonlyArray<CatalogSection>, own: ReadonlyArray<Cat
         .filter((section) => section.place === null && section.category === category)
         .sort(sectionOrder)
         .map((section): CatalogPlace => ({id: section.id, place: null, title: section.title, icon: section.icon, group: category, sections: [section]})));
-    const places = [...fixed.filter((place) => place.sections.length > 0), ...alone];
+    // “关于”页固定排在左栏最底部（包括各自占一页的插件分区之后）；没有贡献该分区时不列。
+    const populated = fixed.filter((place) => place.sections.length > 0);
+    const places = [
+        ...populated.filter((place) => place.place !== "about"),
+        ...alone,
+        ...populated.filter((place) => place.place === "about"),
+    ];
     return {
         places,
         byId: new Map(places.map((place) => [place.id, place])),
@@ -430,6 +436,7 @@ const PLACE_ICONS: Readonly<Record<SettingsPlace, string>> = {
     privacy: "i-lucide-chart-column",
     plugins: "i-lucide-puzzle",
     advanced: "i-lucide-settings",
+    about: "i-lucide-info",
 };
 
 /** 占满整块、自己滚动：叠不进内容列。 */

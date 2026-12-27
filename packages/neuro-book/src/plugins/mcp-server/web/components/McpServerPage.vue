@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 设置窗口“外部 Agent”页里怎么接进来的那一段（同名 .md；docs/specs/agent/mcp-server.md 输出 12）。 */
 import {Button, Collapsible, SegmentedControl, Select} from "@notnotype/nb-ui/components";
-import {computed, onMounted, ref} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
@@ -12,15 +12,31 @@ import {useMcpServerText} from "../text";
 
 type Project = {readonly id: string; readonly title: string};
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     enabled: boolean;
     origin: string;
     current: Project | null;
     loadProjects: () => Promise<ReadonlyArray<Project> | null>;
     copy: (text: string) => Promise<boolean>;
+    preferCommand?: boolean;
+    portShifted?: boolean;
+    serviceLabel?: string | null;
+    /** 当前服务是否使用平台缺省状态根；为假时命令方式需附带 `--state-root`。 */
+    defaultStateRoot?: boolean;
+    /** 已解析出的非缺省状态根路径（测试与夹具可直接传入）；未传时在切换到命令方式时经 `loadCommandTarget` 按需读取。 */
+    commandStateRoot?: string | null;
+    loadCommandTarget?: () => Promise<string | null>;
     /** 设置窗口给每页的上下文：这一页用不到，声明它免得落成根元素上的属性。 */
     context?: unknown;
-}>();
+}>(), {
+    preferCommand: false,
+    portShifted: false,
+    serviceLabel: null,
+    defaultStateRoot: true,
+    commandStateRoot: null,
+    loadCommandTarget: undefined,
+    context: undefined,
+});
 
 const text = useMcpServerText();
 
@@ -35,17 +51,104 @@ onMounted(async () => {
 });
 const projectOptions = computed(() => [{value: "", label: text("page.project.none")}, ...projects.value.map(({id, title}) => ({value: id, label: title}))]);
 
-const connection = ref<Connection>("address");
+const fetchedStateRoot = ref<string | null>(null);
+const targetFailed = ref(false);
+let selectSeq = 0;
+
+/**
+ * 空串表示已确认为平台缺省状态根（命令无需 `--state-root`）；非空字符串表示需附带的状态根路径；
+ * `null` 表示非缺省状态根尚未取得路径，此时绝不渲染裸命令。
+ */
+const effectiveCommandRoot = computed((): string | null => {
+    if (props.defaultStateRoot) return "";
+    if (props.commandStateRoot !== null && props.commandStateRoot !== "") return props.commandStateRoot;
+    return fetchedStateRoot.value;
+});
+
+watch(() => props.origin, () => {
+    fetchedStateRoot.value = null;
+    targetFailed.value = false;
+});
+
+const connection = ref<Connection>(props.preferCommand && effectiveCommandRoot.value !== null ? "command" : "address");
+const userPickedConnection = ref(false);
+watch([() => props.preferCommand, () => props.defaultStateRoot], ([preferred]) => {
+    if (props.defaultStateRoot) targetFailed.value = false;
+    if (!userPickedConnection.value) {
+        connection.value = preferred && effectiveCommandRoot.value !== null ? "command" : "address";
+    }
+});
+
+const activeConnection = computed((): Connection =>
+    connection.value === "command" && effectiveCommandRoot.value !== null ? "command" : "address",
+);
+
+async function selectConnection(next: Connection): Promise<void> {
+    const seq = ++selectSeq;
+    userPickedConnection.value = true;
+    targetFailed.value = false;
+    if (next === "address") {
+        connection.value = "address";
+        return;
+    }
+    if (effectiveCommandRoot.value !== null) {
+        connection.value = "command";
+        return;
+    }
+    if (props.loadCommandTarget === undefined) {
+        targetFailed.value = true;
+        connection.value = "address";
+        return;
+    }
+    const loaded = await props.loadCommandTarget();
+    if (seq !== selectSeq) return;
+    if (loaded === null) {
+        targetFailed.value = true;
+        connection.value = "address";
+        return;
+    }
+    fetchedStateRoot.value = loaded;
+    connection.value = "command";
+}
+
 const connectionOptions = computed(() => [
     {value: "address", label: text("page.connection.address")},
     {value: "command", label: text("page.connection.command")},
 ]);
 
-const clients = computed(() => ([["codex", "codex"], ["claude-code", "claudeCode"]] as const).map(([client, key]) => ({
+const connectionStatus = computed((): {readonly text: string | null; readonly tone: "info" | "muted" | "danger"} => {
+    if (targetFailed.value) {
+        return {text: text("page.connection.customStateRootFailed"), tone: "danger"};
+    }
+    if (activeConnection.value === "command") {
+        if (!props.defaultStateRoot && effectiveCommandRoot.value !== null && effectiveCommandRoot.value !== "") {
+            return {text: text("page.connection.customStateRoot"), tone: "info"};
+        }
+        return {text: null, tone: "muted"};
+    }
+    if (props.portShifted) {
+        return {
+            text: text(props.defaultStateRoot ? "page.connection.portShifted" : "page.connection.portShiftedCustomRoot", {origin: props.origin}),
+            tone: "info",
+        };
+    }
+    if (props.serviceLabel !== null && props.serviceLabel !== "") {
+        return {text: text("page.connection.target", {service: props.serviceLabel}), tone: "muted"};
+    }
+    return {text: null, tone: "muted"};
+});
+
+const clients = computed(() => ([["codex", "codex"], ["antigravity", "antigravity"], ["claude-code", "claudeCode"]] as const).map(([client, key]) => ({
     client,
     title: text(`page.${key}.title`),
     where: text(`page.${key}.where`),
-    config: clientConfig({client, connection: connection.value, origin: props.origin, project: project.value === "" ? null : project.value}),
+    config: clientConfig({
+        client,
+        connection: activeConnection.value,
+        origin: props.origin,
+        project: project.value === "" ? null : project.value,
+        stateRoot: effectiveCommandRoot.value === "" ? null : effectiveCommandRoot.value,
+    }),
 })));
 
 /** 最近一次复制：配置变了就不再算“已复制”。 */
@@ -67,8 +170,8 @@ const outcome = (client: ClientId, config: string): "copied" | "failed" | null =
                 <SettingsActionRow v-slot="action" :title="text('page.project.title')" :status="projectsFailed ? text('page.project.failed') : null" tone="danger">
                     <Select v-model="project" :options="projectOptions" :width="240" :aria-label="text('page.project.title')" :aria-describedby="action.describedby" data-mcp-project />
                 </SettingsActionRow>
-                <SettingsActionRow v-slot="action" :title="text('page.connection.title')">
-                    <SegmentedControl :model-value="connection" :options="connectionOptions" size="sm" :aria-label="text('page.connection.title')" :describedby="action.describedby" data-mcp-connection @update:model-value="(value) => connection = value as Connection" />
+                <SettingsActionRow v-slot="action" :title="text('page.connection.title')" :status="connectionStatus.text" :tone="connectionStatus.tone">
+                    <SegmentedControl :model-value="activeConnection" :options="connectionOptions" size="sm" :aria-label="text('page.connection.title')" :describedby="action.describedby" data-mcp-connection @update:model-value="(value) => void selectConnection(value as Connection)" />
                 </SettingsActionRow>
             </SettingsGroup>
 

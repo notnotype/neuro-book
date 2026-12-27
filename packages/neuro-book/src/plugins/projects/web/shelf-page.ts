@@ -102,8 +102,8 @@ export interface ShelfPageHost {
     readonly navigation: WindowNavigation;
     readonly notifications: Notifications;
     readonly cover: CoverTransport;
-    /** 执行一条命令（标题栏的设置菜单）；失败给出原因。 */
-    readonly commands: {execute(id: string): Promise<{readonly ok: true} | {readonly ok: false; readonly reason: string}>};
+    /** 执行一条命令（标题栏的设置菜单或书卡导出等）；失败给出原因。 */
+    readonly commands: {execute(id: string, args?: unknown): Promise<{readonly ok: true} | {readonly ok: false; readonly reason: string}>};
     /** 记诊断：取数失败、设置写失败这类用户已经看到提示的事。 */
     readonly report: (event: string, message: string) => void;
 }
@@ -158,8 +158,8 @@ export interface ShelfPage {
     addExisting(path: string): Promise<ShelfActionOutcome>;
     /** 移出成功后选中相邻的一部。 */
     remove(id: string): Promise<ShelfActionOutcome>;
-    /** 标题栏设置菜单的命令；失败发通知。 */
-    runCommand(id: string): Promise<void>;
+    /** 标题栏设置菜单或书卡动作的命令；失败发通知。 */
+    runCommand(id: string, args?: unknown): Promise<void>;
     dispose(): void;
 }
 
@@ -509,8 +509,8 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
             }
             return {ok: false, message: notified("error", "shelf.removeFailed", {reason: reason(result.code)}, failureDetail(result.detail))};
         },
-        runCommand: async (id) => {
-            const result = await host.commands.execute(id);
+        runCommand: async (id, args) => {
+            const result = await host.commands.execute(id, args);
             if (!result.ok) notified("error", "shelf.commandFailed", {reason: result.reason});
         },
         dispose: () => {

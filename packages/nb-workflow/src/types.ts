@@ -5,7 +5,9 @@
  * 类型属于兼容 Extension，不是所有 Workflow 的必需状态。
  */
 
-export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+import type { JsonValue, ValueRef } from "./protocol";
+
+export type { JsonPrimitive, JsonValue, ValueRef } from "./protocol";
 
 export type BackendDurability = "memory" | "durable" | "distributed";
 
@@ -84,13 +86,6 @@ export type InvokeOptions = {
     input?: JsonValue;
     /** Run 取消信号；AgentPort 应将它绑定到本次精确 invocation。 */
     signal?: AbortSignal;
-};
-
-export type ValueRef = {
-    key: string;
-    hash: string;
-    byteSize: number;
-    mediaType: "application/json";
 };
 
 export type WorkflowValue =

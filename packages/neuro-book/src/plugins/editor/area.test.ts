@@ -2052,4 +2052,34 @@ describe("Spec workbench.editor 输出 74：重新打开回到原处", () => {
         expect(await restored.area.close(idle.id)).toBe("closed");
         expect(restored.positions.get(A)).toEqual({address: A, editor: MARKDOWN_EDITOR, top: 3});
     });
+
+    it("输出 81：按命中区间打开（reveal hit）忽略旧记忆位置并在控件就绪后调用 revealHit，中途切标签则取消", async () => {
+        const at = await world();
+        at.positions.set(A, {address: A, editor: MARKDOWN_EDITOR, cursor: {offset: 2}, top: 4});
+        const revealed: Array<{rawStart: number; rawEnd: number; matchedText?: string; matchCase?: boolean}> = [];
+        expect(at.area.open(A, {mode: "permanent", reveal: {kind: "hit", rawStart: 6, rawEnd: 8, matchedText: "雾", matchCase: true}})).toMatchObject({ok: true});
+        const tabId = activeTabId(at);
+        await ready(at);
+        expect(view(at)).toMatchObject({cursor: null, top: null});
+        at.area.registerTabHandle(tabId, MARKDOWN_EDITOR, {
+            focus: () => undefined,
+            flushPendingChange: () => undefined,
+            revealHit: (target) => revealed.push(target),
+        });
+        at.clock.advance(0);
+        expect(revealed).toEqual([{rawStart: 6, rawEnd: 8, matchedText: "雾", matchCase: true}]);
+
+        // 打开另一份文件还在等句柄时用户切走：迟到的句柄不调用 revealHit。
+        const late: unknown[] = [];
+        expect(at.area.open("project://b.md", {mode: "permanent", reveal: {kind: "hit", rawStart: 0, rawEnd: 1}})).toMatchObject({ok: true});
+        const bTab = activeTabId(at);
+        expect(at.area.activate(tabId)).toMatchObject({ok: true});
+        at.area.registerTabHandle(bTab, MARKDOWN_EDITOR, {
+            focus: () => undefined,
+            flushPendingChange: () => undefined,
+            revealHit: (target) => late.push(target),
+        });
+        at.clock.advance(0);
+        expect(late).toEqual([]);
+    });
 });

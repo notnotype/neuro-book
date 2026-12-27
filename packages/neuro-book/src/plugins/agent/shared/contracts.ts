@@ -33,6 +33,9 @@ export type {AgentToolImplementation} from "./points";
 /** 别的内置插件贡献扩展（`agent.extensions`）用的助手与实现类型（contributions.md 输出 1、2）：助手同时交回要写进入口的激活事件。 */
 export {agentExtension, EXTENSIONS_POINT} from "./points";
 export type {AgentExtensionImplementation} from "./points";
+/** 别的内置插件在扩展里交回斜杠命令界面效果用（conversation.md 输出 69）。 */
+export {isSlashEffect, slashNotice, slashOpenSession, slashSubmit} from "./slash-effect";
+export type {SlashEffect, SlashNoticeText} from "./slash-effect";
 export type {AgentToolServices} from "./resources";
 /** 归属插件登记单数地址与自有根（resources.md 输出 22）：声明写在插件描述的顶层，点与声明类型只从这里取。 */
 export {OWNER_ROOTS_POINT, ownerRootsPoint} from "./owner-roots";
@@ -64,7 +67,7 @@ export const EXTERNAL_PROFILE = "nbook.agent.external";
  */
 export const MAIN_PROFILE_TOOLS: NonNullable<AgentProfileDeclaration["tools"]> = {
     required: ["nbook.agent.read", "nbook.agent.write", "nbook.agent.grep", "nbook.agent.glob", "nbook.agent.switch-mode"],
-    optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.ask-form", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs", "nbook.feedback.feedback_draft", "nbook.projects.create", "nbook.projects.add", "nbook.projects.fix"],
+    optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.ask-form", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs", "nbook.feedback.feedback_draft", "nbook.projects.create", "nbook.projects.add", "nbook.projects.fix", "nbook.radar.collect", "nbook.radar.collect_chapters", "nbook.radar.export_stylelab"],
 };
 
 /**
@@ -364,8 +367,8 @@ export interface ExternalAgentService {
     /** 能调的工具；`project` 是作品 id，没有作品时为 null。 */
     tools(project: string | null): Promise<readonly ExternalToolItem[]>;
     guide(project: ExternalProject | null, signal: AbortSignal): Promise<ExternalGuide>;
-    /** 凭据属于哪场外部对话（external-sessions.md 输出 10）；认不出或已作废为 null。`project` 是它绑定的作品 id。 */
-    chat(credential: string): {readonly id: string; readonly project: string | null} | null;
+    /** 凭据属于哪场外部对话（external-sessions.md 输出 10）；认不出或已作废为 null。`project` 是它绑定的作品 id，`client` 是审批卡上显示的引擎名。 */
+    chat(credential: string): {readonly id: string; readonly project: string | null; readonly client?: string} | null;
     /** 在（客户端名、作品）的外部会话里调一次工具，会话没有就建；带 `chat` 时用那场对话自己的外部会话。每次都是新的调用，没有重发。`onWaiting`：开始等用户批准。 */
     call(input: {readonly client: string; readonly project: string | null; readonly tool: string; readonly args: Readonly<Record<string, unknown>>; readonly chat?: ExternalCallChat}, options: {readonly signal: AbortSignal; readonly onWaiting?: () => void}): Promise<ExternalCallResult>;
 }

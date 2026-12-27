@@ -34,6 +34,7 @@ type Emits = {
     open: [id: string];
     "open-new-window": [id: string];
     edit: [id: string];
+    export: [id: string];
     remove: [id: string];
     create: [];
     "create-sample": [];

@@ -20,10 +20,18 @@ describe("改文件工具的 diff", () => {
         ]);
     });
 
-    it("apply_patch 去掉行首符号并按符号着色，文件头淡色", () => {
+    it("apply_patch 去掉行首符号并按符号着色，文件头淡色；只有 files 没有 patch 时退回原始参数展示并照列变更文件", () => {
         const lines = diffOf(call("apply_patch", {patch: "*** Update File: a.md\n-旧\n+新\n 不变"}));
         expect(lines?.map((line) => `${line.tone ?? "plain"}:${line.text}`)).toEqual([
             "muted:*** Update File: a.md", "removed:旧", "added:新", "plain:不变",
+        ]);
+        const withoutPatch = call("apply_patch", {files: ["chapter1.md", "chapter2.md"]});
+        expect(diffOf(withoutPatch)).toBeNull();
+        const renderer = registry.resolveTool("apply_patch");
+        expect(renderer.summary(withoutPatch)).toBe("chapter1.md, chapter2.md");
+        expect(renderer.effects?.(withoutPatch).changed).toEqual([
+            {path: "chapter1.md", added: null, removed: null},
+            {path: "chapter2.md", added: null, removed: null},
         ]);
     });
 
@@ -120,10 +128,13 @@ describe("NeuroBook 的内置工具", () => {
         expect(write.summary(callWith("write", {path: "project://一.md", content: "全文"}))).toBe("project://一.md");
     });
 
-    it("read 的结果：去掉头一行与行号前缀，行号取自前缀，说明单独一行；目录原样", () => {
+    it("read 的结果：去掉头一行与行号前缀，行号取自前缀，说明单独一行；目录原样；view_image 归为探索并展示图片路径", () => {
         const read = callWith("read", {path: "project://a.md"}, {result: {text: "[project://a.md#ab12]\n7:一\n8:二\n（第 7 到 8 行，共 20 行；用 offset 接着读）", truncated: false}});
         expect(fileContentLines(read)).toEqual({startLine: 7, lines: [{text: "一"}, {text: "二"}, {text: "（第 7 到 8 行，共 20 行；用 offset 接着读）", tone: "muted"}]});
         const directory = callWith("read", {path: "project://"}, {result: {text: "[project://] 目录，2 项\n正文/\n设定/", truncated: false}});
         expect(fileContentLines(directory).lines.map((line) => line.text)).toEqual(["[project://] 目录，2 项", "正文/", "设定/"]);
+        const viewImg = entry("view_image");
+        expect(viewImg.category).toBe("explore");
+        expect(viewImg.summary(callWith("view_image", {path: "assets/cover.png"}))).toBe("assets/cover.png");
     });
 });

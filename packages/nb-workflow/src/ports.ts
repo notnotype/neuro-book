@@ -209,11 +209,18 @@ export interface ChildWorkflowStore {
     cancelForParent(parentRunId: string): Promise<void>;
 }
 
+export type ActivityDeltaPayload = {
+    channel?: string;
+    text: string;
+};
+
 export type ActivityExecutionContext = {
     runId: string;
     activity: ActivityIdentity;
     idempotencyKey: string;
     signal: AbortSignal;
+    /** 非日志化实时流式增量出口：仅在真实执行期间向观察通道广播，不写入 SQLite journal，缓存重放时不触发。 */
+    emitDelta?: (delta: ActivityDeltaPayload) => void;
 };
 
 export type ActivityExecutionRequest = {

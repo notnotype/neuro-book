@@ -64,7 +64,7 @@ export function plotModelImplementation(port: ModelPort | null, consumer: Pick<C
                 const problem = (["ledger", "reader"] as const).map(resolve).find((resolution) => !resolution.ok);
                 return {ok: true as const, value: {problem: problem === undefined ? null : (problem as {code: string}).code}};
             },
-            ask: async (input: {role: CheckRole; system: string; user: string; answer: AnswerKind; maxTokens: number}, context: {signal: AbortSignal}) => {
+            ask: async (input: {project: string; role: CheckRole; system: string; user: string; answer: AnswerKind; maxTokens: number}, context: {signal: AbortSignal}) => {
                 if (consumer.plugin !== descriptor.id) return fail("wrong-caller");
                 const resolution = resolve(input.role);
                 if (!resolution.ok) return {ok: true as const, value: {outcome: "failed", kind: resolution.code, retryable: false, usage: ZERO_USAGE} satisfies AskOutcome};
@@ -73,14 +73,15 @@ export function plotModelImplementation(port: ModelPort | null, consumer: Pick<C
                 const request: ModelRequest = {
                     purpose: "background",
                     model: resolution.info.id,
-                    params: {maxTokens: Math.min(input.maxTokens, limit)},
+                    params: {maxTokens: Math.min(input.maxTokens, limit), cacheRetention: "short"},
                     headers: {},
                     system: [{kind: "text", text: input.system, origin: ORIGIN}],
                     messages: [{role: "user", content: [{kind: "text", text: input.user, origin: ORIGIN}]}],
                     tools: [tool],
                     toolChoice: {tool: TOOL_ID},
                 };
-                const response = await resolution.call(request, context.signal, () => undefined);
+                const cacheRole = input.role === "reader" ? "blind-reader" : "ledger";
+                const response = await resolution.call(request, context.signal, () => undefined, {session: `nb:plot:${input.project}:${cacheRole}`});
                 const usage = usageOf(response);
                 const outcome: AskOutcome =
                     response.stopReason === "aborted" ? {outcome: "aborted", usage}

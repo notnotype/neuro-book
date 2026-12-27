@@ -66,6 +66,7 @@ import WorkbenchSceneFloat from "./WorkbenchSceneFloat.vue";
 import WorkbenchRegionStrip from "./WorkbenchRegionStrip.vue";
 import type {RegionStripEntry} from "./WorkbenchRegionStrip.vue";
 import WorkbenchStatusBar from "./WorkbenchStatusBar.vue";
+import type {StatusBarLocalService} from "./WorkbenchStatusBar.vue";
 import WorkbenchSurface from "./WorkbenchSurface.vue";
 import WorkbenchTitleBar from "./WorkbenchTitleBar.vue";
 import type {TitleBarSceneItem} from "./WorkbenchTitleBar.vue";
@@ -109,6 +110,12 @@ const props = defineProps<{
     appearance?: "light" | "dark";
     /** 通知中心里没看过的条数（状态栏铃铛的点）；没有通知服务时不给。 */
     unreadNotifications?: number;
+    /** 状态栏按需显示的本地服务或多实例提示；单实例正常态为 null。 */
+    localService?: StatusBarLocalService | null;
+    /** 点了状态栏本地服务浮层里的“切换为桌面托管”。 */
+    onAdoptLocalService?: () => void;
+    /** 点了状态栏本地服务浮层里的“本地服务设置…”。 */
+    onOpenLocalServiceSettings?: () => void;
     /** 拖动时画不画落点分区（设置 `nbook.workbench/dropSectors`）；缺省画。 */
     dropSectors?: boolean;
     /** 拖动的手感（设置 `nbook.workbench/dragFeel`）；缺省实时布局。 */
@@ -1575,9 +1582,12 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                         :panel-toggle-disabled="!state.ready"
                         :problems="statusProblems"
                         :items="chrome?.statusEntries(resolver) ?? []"
+                        :local-service="localService ?? null"
                         @run-item="(id) => chrome?.runItem(id)"
                         :unread-notifications="unreadNotifications ?? 0"
                         @open-notifications="run(OPEN_VIEW_COMMAND, {viewId: NOTIFICATIONS_VIEW})"
+                        @adopt-local-service="onAdoptLocalService?.()"
+                        @open-local-service-settings="onOpenLocalServiceSettings?.()"
                         @toggle-panel="run(SET_PART_HIDDEN_COMMAND, {part: 'panel', hidden: panelVisible})"
                         @retry="layout.actions.retry()"
                         @discard="layout.actions.discard()"

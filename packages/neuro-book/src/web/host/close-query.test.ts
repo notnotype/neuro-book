@@ -28,7 +28,7 @@ import type {RunningWorkReport} from "nbook/shared/running-work";
 
 import {browserPluginDefinitions, builtinBrowserPlugins} from "../plugins";
 import {createCloseQuery, NOT_CLOSED_MS, WORK_TIMEOUT_MS} from "./close-query";
-import type {ClosePrompt} from "./close-query";
+import type {ClosePrompt, ClosePromptChoice} from "./close-query";
 import {createConnection} from "./connection";
 import {createBrowserWindow} from "./window";
 
@@ -103,7 +103,7 @@ interface World {
     readonly reports: DiagnosticInput[];
     readonly clock: ManualClock;
     /** 宿主提问的作答：按 kind 取，没有就一直不答（直到被收起）。 */
-    readonly answers: Partial<Record<ClosePrompt["kind"], "close" | "cancel">>;
+    readonly answers: Partial<Record<ClosePrompt["kind"], ClosePromptChoice>>;
     shell(message: unknown): void;
     readonly browserWindow: ReturnType<typeof createBrowserWindow>;
     readonly query: ReturnType<typeof createCloseQuery>;
@@ -463,6 +463,45 @@ describe("关闭前询问：页面一侧", () => {
         w.clock.advance(NOT_CLOSED_MS);
         expect(layer).toEqual(["show", "hide"]);
         query.dispose();
+        await w.stop();
+    });
+
+    it("external-server：先问外部服务关闭选择；选仅关闭窗口回 allow、不取工作；选一并停止服务时核查在跑工作，通过后回 allow-and-stop-server", async () => {
+        let workFetched = 0;
+        let report: RunningWorkReport = {items: [], failed: []};
+        const w = world([], {fetchWork: async () => {
+            workFetched += 1;
+            return report;
+        }});
+        await w.browserWindow.start();
+
+        // 选“取消”：回 deny
+        w.answers["external-server"] = "cancel";
+        w.shell({type: "close-query", generation: 1, reason: "external-server"});
+        await waitUntil("取消回答", () => answered(w));
+        expect(answered(w)).toEqual({type: "close-answer", generation: 1, answer: "deny"});
+        expect(workFetched).toBe(0);
+
+        // 选“仅关闭窗口”：回 allow，不查服务端在跑工作
+        w.sent.length = 0;
+        w.answers["external-server"] = "close";
+        w.shell({type: "close-query", generation: 2, reason: "external-server"});
+        await waitUntil("仅关窗回答", () => answered(w));
+        expect(answered(w)).toEqual({type: "close-answer", generation: 2, answer: "allow"});
+        expect(workFetched).toBe(0);
+        w.shell({type: "close-end", generation: 2});
+
+        // 选“一并停止服务”，且有在跑工作：继续弹 work 确认，确认后回 allow-and-stop-server
+        w.sent.length = 0;
+        w.prompts.length = 0;
+        report = {items: [{plugin: "nbook.agent", project: null, text: "外部会话运行中"}], failed: []};
+        w.answers["external-server"] = "stop-server";
+        w.answers.work = "close";
+        w.shell({type: "close-query", generation: 3, reason: "external-server"});
+        await waitUntil("一并停止回答", () => answered(w));
+        expect(answered(w)).toEqual({type: "close-answer", generation: 3, answer: "allow-and-stop-server"});
+        expect(workFetched).toBe(1);
+        expect(w.prompts.map((p) => p.kind)).toEqual(["external-server", "work"]);
         await w.stop();
     });
 });

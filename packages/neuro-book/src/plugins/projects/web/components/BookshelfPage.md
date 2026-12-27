@@ -47,7 +47,7 @@ type Props = {
 };
 type Emits = {
     "update:view": [view]; "update:sort": [sort]; "update:activeId": [id: string];
-    continue: [id: string]; open: [id: string]; "open-new-window": [id: string]; edit: [id: string]; remove: [id: string];
+    continue: [id: string]; open: [id: string]; "open-new-window": [id: string]; edit: [id: string]; export: [id: string]; remove: [id: string];
     create: []; "create-sample": []; "add-existing": []; guide: []; retry: [];
     /** 点了“一起开书”。 */
     "start-opening": [];

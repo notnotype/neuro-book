@@ -16,7 +16,7 @@
 
 import {createHash} from "node:crypto";
 
-import type {UpdateChoice, UpdateHint, UpdateHintKind} from "../shared/desktop-bridge";
+import type {ManualUpdateCheckResult, UpdateChoice, UpdateHint, UpdateHintKind} from "../shared/desktop-bridge";
 
 import {at} from "./deadline";
 import type {DeadlineClock} from "./deadline";
@@ -190,6 +190,50 @@ export class UpdateController {
 
     get current(): CurrentHint | null {
         return this.#delivered;
+    }
+
+    /**
+     * 页面在“关于”页主动点击检查更新：与后台定时检查串行排队。若发现用户此前点过“以后”的新版本，主动检查解除本轮忽略并重新提示。
+     */
+    checkNow(): Promise<ManualUpdateCheckResult> {
+        if (this.#phase !== "running" || this.#state?.attempt != null) {
+            return Promise.resolve({status: "unavailable"});
+        }
+        return new Promise<ManualUpdateCheckResult>((resolve) => {
+            this.#enqueue(async () => {
+                if (this.#phase !== "running" || this.#state?.attempt != null) {
+                    resolve({status: "unavailable"});
+                    return;
+                }
+                const remote = await this.#options.updater.check();
+                if (this.#currentPhase() !== "running") {
+                    resolve({status: "unavailable"});
+                    return;
+                }
+                const local = this.#options.updater.local;
+                if (!remote.ok || !isStableVersion(remote.version)) {
+                    this.#evaluate(remote);
+                    this.#emit(true);
+                    resolve({status: "failed"});
+                    return;
+                }
+                const order = Bun.semver.order(remote.version, local.version);
+                this.#options.report("desktop.update.checked", `remote=${remote.version} local=${local.version} result=${order === 1 ? "newer" : order === 0 ? "same" : "older"}`);
+                this.#later.delete(remote.version);
+                const downloaded = this.#state === null ? null : usableDownload(this.#state, local, isNewer);
+                this.#evaluate(remote);
+                this.#emit(true);
+                if (downloaded !== null && isNewer(downloaded.version, local.version) && !isNewer(remote.version, downloaded.version)) {
+                    resolve({status: "downloaded", version: downloaded.version});
+                    return;
+                }
+                if (isNewer(remote.version, local.version)) {
+                    resolve({status: this.#options.mode.kind === "auto" ? "available" : "notify-only", version: remote.version});
+                    return;
+                }
+                resolve({status: "up-to-date", version: local.version});
+            });
+        });
     }
 
     /** “以后”与“打开下载页”：这次运行不再提示这个版本；中心里留下的动作照样能点（场景 7），所以 `#latest` 不变。 */

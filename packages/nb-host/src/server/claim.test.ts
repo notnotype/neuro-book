@@ -256,7 +256,7 @@ describe("状态根的实例认领（同进程）", () => {
 describe("同一状态根上的另一种认领（桌面壳的锁）", () => {
     /** 桌面壳那样的认领：自己的套接字名、64 KB 上限、没有应用字段；`hello` 之外还收 `open-window`。 */
     const DESKTOP = defineClaimProfile({socketPrefix: "acme-desktop", socketName: "desktop", messageLimit: 64 * 1024, version: "9.9.9", fields: {}});
-    const desktopClaim = (stateRoot: string, requests: Record<string, (request: unknown) => unknown> = {}) =>
+    const desktopClaim = (stateRoot: string, requests: Record<string, (request: unknown) => unknown | Promise<unknown>> = {}) =>
         claimStateRoot({stateRoot, kind: "product", profile: DESKTOP, report: () => undefined, requests, unknownReply: {ok: false, code: "unknown-request"}});
     /** 发一行原始字节，读到连接关闭为止，交回收到的文字（被断开时是空串）。 */
     async function raw(address: string, bytes: Uint8Array | string, dripMs = 0): Promise<{text: string; closedAfterMs: number}> {
@@ -298,7 +298,7 @@ describe("同一状态根上的另一种认领（桌面壳的锁）", () => {
         await server.claim.release();
     });
 
-    it("登记的请求由同步处理器应答；不认识的类型回 unknownReply；处理器抛错时不回应答", async () => {
+    it("登记的请求由同步或异步处理器应答；不认识的类型回 unknownReply；处理器抛错或拒绝时不回应答", async () => {
         const root = nextRoot();
         const seen: unknown[] = [];
         const claimed = await desktopClaim(root, {
@@ -306,20 +306,57 @@ describe("同一状态根上的另一种认领（桌面壳的锁）", () => {
                 seen.push(request);
                 return {ok: true};
             },
+            "async-stop": async (request) => {
+                await Promise.resolve();
+                seen.push(request);
+                return {ok: true, stopped: true};
+            },
             broken: () => {
                 throw new Error("boom");
+            },
+            "async-broken": async () => {
+                await Promise.resolve();
+                throw new Error("async-boom");
             },
         });
         if (!claimed.ok) throw new Error(claimed.reason);
         expect(await sendRequest(root, DESKTOP, {type: "open-window"})).toEqual({state: "answered", reply: {ok: true}});
-        expect(seen).toEqual([{type: "open-window"}]);
+        expect(await sendRequest(root, DESKTOP, {type: "async-stop"})).toEqual({state: "answered", reply: {ok: true, stopped: true}});
+        expect(seen).toEqual([{type: "open-window"}, {type: "async-stop"}]);
         // 继承自 Object.prototype 的名字也是不认识的请求，不当作处理器调用。
         for (const type of ["nope", "constructor", "toString", "__proto__", "hasOwnProperty"]) {
             expect(await sendRequest(root, DESKTOP, {type})).toEqual({state: "answered", reply: {ok: false, code: "unknown-request"}});
         }
         expect(await sendRequest(root, DESKTOP, {type: "broken"})).toMatchObject({state: "unresponsive"});
+        expect(await sendRequest(root, DESKTOP, {type: "async-broken"})).toMatchObject({state: "unresponsive"});
         await claimed.claim.release();
         expect(await sendRequest(root, DESKTOP, {type: "open-window"})).toEqual({state: "none"});
+    });
+
+    it("可选的应用字段：旧版本实例的 hello 应答未携带该字段时仍按 running 解析，不误判为没有应答", async () => {
+        const root = nextRoot();
+        await mkdir(root, {recursive: true});
+        const v2 = defineClaimProfile({
+            socketPrefix: "acme",
+            version: "2.0.0",
+            fields: {modules: Type.Object({count: Type.Integer()}), runId: Type.Optional(Type.String())},
+        });
+        const sockets: Socket[] = [];
+        const oldServer = createServer((socket) => {
+            sockets.push(socket);
+            socket.end(`${JSON.stringify({schema: 1, pid: 42, version: "1.0.0", kind: "product", status: "ready", url: "http://127.0.0.1:4217/", rpcUrl: "ws://127.0.0.1:4218/", modules: {count: 1}})}\n`);
+        });
+        await new Promise<void>((resolve) => oldServer.listen(join(root, "server.sock"), resolve));
+        try {
+            const queried = await queryInstance(root, v2);
+            expect(queried).toEqual({
+                state: "running",
+                instance: {schema: 1, pid: 42, version: "1.0.0", kind: "product", status: "ready", url: "http://127.0.0.1:4217/", rpcUrl: "ws://127.0.0.1:4218/", modules: {count: 1}},
+            });
+        } finally {
+            for (const socket of sockets) socket.destroy();
+            await new Promise<void>((resolve) => oldServer.close(() => resolve()));
+        }
     });
 
     it("请求首行按 UTF-8 字节计上限：65536 字节应答，65537 字节断开；多字节字符按字节算", async () => {

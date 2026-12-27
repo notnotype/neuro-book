@@ -21,20 +21,34 @@ function page(send?: (message: unknown) => void): BridgeGlobal & {dispatch(detai
 describe("桌面桥", () => {
     it("壳的消息：询问与结束收下；别的形状、负数与小数的代次、未知原因丢弃", () => {
         expect(parseShellMessage({type: "close-query", generation: 3, reason: "quit"})).toEqual({type: "close-query", generation: 3, reason: "quit"});
+        expect(parseShellMessage({type: "close-query", generation: 4, reason: "external-server"})).toEqual({type: "close-query", generation: 4, reason: "external-server"});
         expect(parseShellMessage({type: "close-end", generation: 0})).toEqual({type: "close-end", generation: 0});
         for (const bad of [null, "close-query", {type: "close-query", generation: 1}, {type: "close-query", generation: -1, reason: "window"}, {type: "close-end", generation: 1.5}, {type: "close-query", generation: 1, reason: "reload"}, {type: "open-window", url: "x"}]) {
             expect(parseShellMessage(bad)).toBeNull();
         }
     });
 
-    it("页面的消息：两种回答、标题与新窗口收下；回答缺代次或不认识的回答丢弃", () => {
+    it("页面的消息：三种回答、标题与新窗口收下；回答缺代次或不认识的回答丢弃", () => {
         expect(parsePageMessage({type: "close-ack", generation: 2})).toEqual({type: "close-ack", generation: 2});
         expect(parsePageMessage({type: "close-answer", generation: 2, answer: "deny"})).toEqual({type: "close-answer", generation: 2, answer: "deny"});
+        expect(parsePageMessage({type: "close-answer", generation: 2, answer: "allow-and-stop-server"})).toEqual({type: "close-answer", generation: 2, answer: "allow-and-stop-server"});
         expect(parsePageMessage({type: "title", title: ""})).toEqual({type: "title", title: ""});
         expect(parsePageMessage({type: "open-window", url: "http://127.0.0.1:4517/?project=a"})).not.toBeNull();
         for (const bad of [{type: "close-answer", generation: 2, answer: "maybe"}, {type: "close-ack"}, {type: "shell-ready"}, {type: "title", title: 1}]) {
             expect(parsePageMessage(bad)).toBeNull();
         }
+    });
+
+    it("服务端归属与接管请求：server-ownership、adopt-server 与 adopt-server-result 各形态校验通过，非法字段丢弃", () => {
+        expect(parseShellMessage({type: "server-ownership", owned: true})).toEqual({type: "server-ownership", owned: true});
+        expect(parseShellMessage({type: "server-ownership", owned: "yes"})).toBeNull();
+        expect(parsePageMessage({type: "adopt-server", requestId: 1})).toEqual({type: "adopt-server", requestId: 1});
+        expect(parsePageMessage({type: "adopt-server", requestId: 2, force: true})).toEqual({type: "adopt-server", requestId: 2, force: true});
+        expect(parsePageMessage({type: "adopt-server", requestId: -1})).toBeNull();
+        expect(parsePageMessage({type: "adopt-server", requestId: 1, extra: 1})).toBeNull();
+        expect(parseShellMessage({type: "adopt-server-result", requestId: 1, result: {ok: true}})).toEqual({type: "adopt-server-result", requestId: 1, result: {ok: true}});
+        expect(parseShellMessage({type: "adopt-server-result", requestId: 2, result: {ok: false, code: "work-running", work: {items: [{plugin: "nbook.agent", project: null, text: "运行中"}], failed: []}}})).not.toBeNull();
+        expect(parseShellMessage({type: "adopt-server-result", requestId: 3, result: {ok: false, code: "unknown"}})).toBeNull();
     });
 
     it("更新提示的消息：七种提示、选择、已显示与页面就绪收下；不认识的种类、选择与缺版本号丢弃", () => {
@@ -48,10 +62,17 @@ describe("桌面桥", () => {
         }
         for (const choice of ["download", "retry", "open-page", "later"]) expect(parsePageMessage({type: "update-choice", id: 3, choice})).not.toBeNull();
         expect(parsePageMessage({type: "update-hint-shown", id: 3})).toEqual({type: "update-hint-shown", id: 3});
+        expect(parsePageMessage({type: "update-check", requestId: 4})).toEqual({type: "update-check", requestId: 4});
+        expect(parseShellMessage({type: "update-check-result", requestId: 4, result: {status: "up-to-date", version: "0.21.4"}})).toEqual({type: "update-check-result", requestId: 4, result: {status: "up-to-date", version: "0.21.4"}});
+        expect(parseShellMessage({type: "update-check-result", requestId: 5, result: {status: "available", version: "0.22.0"}})).not.toBeNull();
+        expect(parseShellMessage({type: "update-check-result", requestId: 6, result: {status: "failed"}})).toEqual({type: "update-check-result", requestId: 6, result: {status: "failed"}});
         expect(parsePageMessage({type: "page-ready"})).toEqual({type: "page-ready"});
         expect(parsePageMessage({type: "page-gone"})).toEqual({type: "page-gone"});
-        for (const bad of [{type: "update-choice", id: 3, choice: "install"}, {type: "update-choice", choice: "later"}, {type: "update-hint-shown", id: -1}]) {
+        for (const bad of [{type: "update-choice", id: 3, choice: "install"}, {type: "update-choice", choice: "later"}, {type: "update-hint-shown", id: -1}, {type: "update-check", requestId: -1}, {type: "update-check", url: "https://evil.test"}]) {
             expect(parsePageMessage(bad)).toBeNull();
+        }
+        for (const bad of [{type: "update-check-result", requestId: 1, result: {status: "up-to-date"}}, {type: "update-check-result", requestId: -1, result: {status: "failed"}}]) {
+            expect(parseShellMessage(bad)).toBeNull();
         }
     });
 

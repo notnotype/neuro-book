@@ -180,7 +180,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | Agent 的会话服务 | [`agent/sessions.md`](agent/sessions.md) | 会话存放与句柄寿命、远程合同与失败码、帧的合并与补齐、大小上限、`startTask` 的幂等、停止的收口；交给后台任务清单的会话行（输出 30） |
 | 外部 Agent 调用工具 | [`agent/external.md`](agent/external.md) | 终端里的外部 Agent 经 `nbook` 调用开放工具：外部会话的 id 与归属、远程合同 `nbook.agent/external` 的五个方法、调用号与调用标识、开放工具的判据、读写锁、大结果成产物、重发不重复写、设置 `externalCalls`、写入的审批与审批卡、失败码 |
 | 外部 Agent 经 MCP 使用工具 | [`agent/mcp-server.md`](agent/mcp-server.md) | 应用端口上的 MCP 入口与 `nbook mcp` 转发，连接的身份与绑定、工具清单与结果在 MCP 里的样子、网页拦截、会话凭据的位置、设置页 |
-| 外部对话（Codex） | [`agent/external-sessions.md`](agent/external-sessions.md) | 在 NeuroBook 里和本机的 Codex 对话：进程与线程、自己的记录与列表、停止与续聊、记忆隔离、工具卡与审批的作用域、出错的说法 |
+| 外部对话（Codex 与 Antigravity） | [`agent/external-sessions.md`](agent/external-sessions.md) | 在 NeuroBook 里和本机的 Codex 或 Antigravity 对话：按引擎托管进程与会话、自己的记录与统一列表、停止与续聊、工具卡与审批的作用域、额度读取与出错的说法 |
 | Agent 的运行保护 | [`agent/run-guards.md`](agent/run-guards.md) | `nbook.agent` 默认装上的扩展：费用告警与上限、重复工具调用的提醒与停止；重发次数与卡死超时的设置、设置分区 |
 | Agent 的内置工具 | [`agent/builtin-tools.md`](agent/builtin-tools.md) | `nbook.agent` 交出的 `read`、`write`、`edit`（hashline 与 replace）、`grep`、`glob`、`shell`、`ask`：参数、输出、上限、失败码、全局地址、`shell` 的地址替换与全文、审批预览 |
 | Agent 的对话界面 | [`agent/conversation.md`](agent/conversation.md) | 对话视图接新内核：工作台位置、会话面板、发送与运行控制、审批与提问向导、状态栏、新建会话先选 Profile 的次序 |
@@ -285,6 +285,12 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 官方站：插件市场 | [`site/market.md`](site/market.md) | 发布者名与仓库登记、来源钉住、拉取 Release 收录与自动检查、首发与来源变更的人工批准、撤下下架封禁、外链与副本两种下载模式、索引与签名文件、应急命令行 |
 | 官方站：插件市场网页 | [`site/market-web.md`](site/market-web.md) | 公开浏览（精选、分类、搜索筛选、详情、作者主页与 `nbook://` 安装入口）、作者控制台、管理区（待批准、精选槽位板、封禁与处置）、会话六态与失败呈现、含点插件 id 的两段路径 |
 | 扮演：实验版 | [`roleplay/trial.md`](roleplay/trial.md) | 先上线试用的一版：导入文字卡、开局与一回合、按触发词带设定、重来改写分叉、存档读档、整理成章或设定；没有自动记账与世界线 |
+| 作品导出与格式扩展 | [`export/export.md`](export/export.md) | `nbook.export` 的 `export.formats` 开放格式扩展点、书稿顺序与批注私密便签零泄漏净化、内置 EPUB 3 / Markdown / TXT（单文件与分章 ZIP）、四处入口与动态导出对话框 |
+| 扫榜情报：可扩展数据源、三模采集与整榜版本切片时序库 | [`radar/data-layer.md`](radar/data-layer.md) | 公开 SDK 子路径 `@notnotype/nb-plugin-sdk/radar` 与贡献点 `radar.sources`、逐榜 `RadarBoardDescriptor` 与声明式 `MetricDescriptor`（含周期重置与安全派生比率）、三模受控路由与动态 `0` 端口托管 Chrome CDP（配单站熔断与 `TaskProvider` 等待行）、无模型确定性定时直采、整榜版本切片 `BoardSlice` 原子发布与增量回收 SQLite 时序库 |
+| 扫榜情报：一等章节正文、观测可见性、三级评论脱敏与 StyleLab 语料契约 | [`radar/content-comments-and-corpus.md`](radar/content-comments-and-corpus.md) | 付费残页前置拦截与 `author_ps_text` 作话物理剥离、零冗余偏移段落索引与抗改稿 `paraId`、五部位独立观测可见性与真零/平滑突刺信号、加固版入库级零 PII 脱敏、三层内容权限与真实 Git 忽略护栏、`nb-stylelab-corpus-v1` 全量段落四表幂等导出，以及 `nb-reader` / `nb-story` 安全桥接不变量 |
+| 扫榜情报：确定性统计聚合引擎与 Agent / MCP 工具契约 | [`radar/analytics-and-tools.md`](radar/analytics-and-tools.md) | 双轨新书友好度（热度中位比与新锐席位渗透率）与诚实长篇集中提示、周期重置榜跨期防假暴跌与同书换样分离、二元组合词热度溢价与同龄章节可见互动对比，以及「五读三写」`operationKey` 幂等工具集、防整章外泄双限、内置 Skill 与 `/radar` 扩展命令 |
+| 扫榜情报：融合采风看板、黄金三章对照与立项交接 | [`radar/dashboard-ui.md`](radar/dashboard-ui.md) | 四大 `< 1 MiB` 有界看板读合同与零静默联网护栏、「甲底 + 丙 + 乙」融合一尺一图布局与四项减法、合并涨跌迷你走势列与三档防挤压容器、七组边界降级态、个人盯盘池与历史日期回拨、2–4 本黄金三章并排对照及零竞品污染的立项开书与 `notes-private.json` 隔离交接 |
+| 工作流宿主 | [`workflow/host.md`](workflow/host.md) | `nbook.workflow`：分步或流式流程的持久受理与瘦回执去重、`(project, concurrencyKey)` 互斥、串行调用预占与花费记账、UTF-8 有界流推送、按快照身份抢占选稿、未决写围栏与后台任务同步投影 |
 
 ## 待实现规范
 
@@ -300,7 +306,8 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 插件运行期启用与禁用 | [`runtime/plugin-hot-plug.md`](runtime/plugin-hot-plug.md) | 热插拔三档、引用账本与转发器、三步停止、在途调用结算 |
 | 插件安装与升级 | [`runtime/plugin-install.md`](runtime/plugin-install.md) | 本地文件夹安装、卸载、重启生效的升级、兼容与安全模式；操作在下一次启动生效 |
 | 插件代码的装载与回收 | [`runtime/plugin-code-loading.md`](runtime/plugin-code-loading.md) | 服务端装载与缓存回收、浏览器宿主模块表、纯度检查、插件文件端点 |
-| 改动记账与撤回 | [`workspace/history.md`](workspace/history.md) | `nbook.history`：每本书的账本、按轮或按组撤回 AI 的改动、三方合并与预检、撤回前结算编辑器文档（w00048 第一片） |
+| 改动记账与撤回 | [`workspace/history.md`](workspace/history.md) | `nbook.history`：每本书的账本、按轮或按组撤回 AI 与批量操作的改动（支持超千章按组撤回与跳过冲突部分撤回）、三方合并与预检、撤回前结算编辑器文档 |
+| 全书多域查找与安全替换 | [`search/search.md`](search/search.md) | `nbook.search`：多域检索扩展点 `search.providers`、正文卷章阅读序/设定别名/剧情伏笔三域检索、可见散文跨度与宽容折叠、单段引号过滤、计数与游标物化解耦、整章脏稿覆盖、逐章条件替换、讲述失联/错绑预检与收据对账 |
 | 插件公开 API | [`runtime/plugin-api.md`](runtime/plugin-api.md) | 远程形态约束、激活上下文、错误码、worker 池、私有存储、配置与密钥 |
 | 主线程卡死看门狗 | [`runtime/stall-watchdog.md`](runtime/stall-watchdog.md) | 卡死检测、报告、退出码 76、Manager 自动重启与桌面呈现、提示禁用与自动安全模式 |
 | Component Lab 时间线回放 | [`ui/component-lab-timeline.md`](ui/component-lab-timeline.md) | fixture 声明时间线、虚拟时钟、可复现定位与播放控件 |
@@ -320,8 +327,8 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 剧情：章节编排 | [`plot/chapter-arrange.md`](plot/chapter-arrange.md) | 每章一列的讲述卡、写没写与补叙、分场、拖动讲进与挪讲述、因果浮条、侧栏的还没讲的拍与视角、多视角与视角线、按标签穿线、章与卷、章号条、长书速度 |
 | 一个 bot 的几场聊天 | [`bots/chats.md`](bots/chats.md) | 主聊天与副聊天的身份、聊天记录、新开（中途被杀接着做）、收起、打开与空闲关闭、按索引数的未读与各自的“看到”、删除、bot 一层的合计、写记忆的授权、与删除 bot 的先后；待晋升 |
 | 日程与周期任务 | [`bots/schedule.md`](bots/schedule.md) | `nbook.schedule`：条目与 cron（croner，夏令时规则）、三种排法与确认、到点发宿主消息、快照与幂等、目标忙时跳过、守卫停着不发、发送失败、错过与补发、日程抽屉 |
-| 工作流宿主 | [`workflow/host.md`](workflow/host.md) | `nbook.workflow`：别的服务端插件登记的分步流程怎样持久运行、等人回答、停下与接着做、重启与版本对不上、花费上限、后台任务里的行。草案，待批准 |
-| 一起开书 | [`writing/book-start.md`](writing/book-start.md) | `nbook.book-start`：一句想法到世界观与人物、大纲、第一章草稿，三段各自确认后写进作品，重来与接着做、三档协助程度、对话里的入口。草案，待批准 |
+| 敏捷章节写作管线 | [`writing/pipeline.md`](writing/pipeline.md) | `nbook.writing`：5 大领域合同、默认单写手预览直出与有界 1–2 轮双尺局部精修、共同确定性硬门、邻段聚类逆序补丁与 `keepSpans` 核验、末版复核回滚、单一写者落稿、窄投影零出站私密便签与定稿后显式 `Write-After-Verify` |
+| 工作流运行与工序视图 | [`ui/workflow-view.md`](ui/workflow-view.md) | `@notnotype/nb-workflow-ui`：领域无关受控运行视图、含 `BatchGroup` 叠卡舱的结构化书案工序轨、所见即所认选稿动作、窄屏列表-详情切换与令牌门禁（待 3 席视觉盲评定调后实装） |
 | 扮演：导入酒馆卡 | [`roleplay/card-import.md`](roleplay/card-import.md) | 三种载体与上限、动态成分的识别、检查报告、内容的去处与“触发”模块、常驻放不下时的说明、导成一部新作品 |
 | 扮演：一轮 | [`roleplay/rounds.md`](roleplay/rounds.md) | 开局、主持收到的设定与状态、按触发词带设定与上限、每轮自动记账与核对、新出现的人和物、看得见随时能改、说下一句才写进世界、花费 |
 | 扮演：重来、存档与读档 | [`roleplay/saves.md`](roleplay/saves.md) | 重来最后一轮不动世界、走向的末尾与分叉、存档与读档、局的列表、对话不在本机时 |

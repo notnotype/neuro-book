@@ -1,11 +1,12 @@
 <script setup lang="ts">
-/** 外部对话的列表（同名 `.md`）：会话面板加上改名的小浮层与删除的确认框。放在对话标题的下拉里。 */
-import {nextTick, ref} from "vue";
+/** 外部对话的列表（同名 `.md`）：会话面板加上按外部引擎过滤、改名的小浮层与删除的确认框。放在对话标题的下拉里。 */
+import {computed, nextTick, ref} from "vue";
 
 import {AgentSessionPanel} from "@notnotype/nb-agent-ui/vue";
 import type {AgentViewAction} from "@notnotype/nb-agent-ui";
 import {AlertDialog, Button, Input, Popover} from "@notnotype/nb-ui/components";
 
+import {CODEX_NAME, EXTERNAL_RUNTIME_META} from "./external-chats";
 import type {ExternalChats} from "./external-chats";
 import {useAgentPageText} from "./text";
 
@@ -30,6 +31,7 @@ const renameAnchor = ref<HTMLElement | null>(null);
 
 const removing = ref<{id: string; title: string} | null>(null);
 const removeOpen = ref(false);
+const removingAgent = computed(() => (removing.value === null ? CODEX_NAME : EXTERNAL_RUNTIME_META[props.chats.runtimeOf(removing.value.id)].name));
 
 function onAction(action: AgentViewAction): void {
     if (action.type === "session.rename") {
@@ -72,6 +74,7 @@ function confirmRemove(): void {
         :now="props.chats.ctx.value.now"
         :query="list.query.value"
         :scope="list.scope.value"
+        :profiles="list.profiles.value"
         :show-archived="list.showArchived.value"
         :loading="list.loading.value"
         :error="list.error.value"
@@ -79,6 +82,7 @@ function confirmRemove(): void {
         @action="onAction"
         @update:query="list.query.value = $event"
         @update:scope="list.setScope($event)"
+        @toggle-profile="list.toggleProfile($event)"
         @update:show-archived="list.showArchived.value = $event"
     />
     <Popover v-model:open="renameOpen" :anchor="renameAnchor" side="bottom" align="start" :label="t('conversation.renameTitle')" content-class="w-72">
@@ -93,7 +97,7 @@ function confirmRemove(): void {
     <AlertDialog
         v-model:open="removeOpen"
         :title="t('externalChats.removeTitle', {title: removing?.title ?? ''})"
-        :description="t('externalChats.removeDescription')"
+        :description="t('externalChats.removeDescription', {agent: removingAgent})"
         :confirm-label="t('externalChats.remove')"
         :cancel-label="t('conversation.cancel')"
         data-external-chat-remove

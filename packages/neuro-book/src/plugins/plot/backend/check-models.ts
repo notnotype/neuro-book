@@ -27,7 +27,11 @@ const RETRY_AFTER_CAP_MS = 60 * 1000;
 /** 中止时 reject。 */
 export type RetryWaiter = (ms: number, signal: AbortSignal) => Promise<unknown>;
 
-export function remoteCheckModels(use: RemoteUse<typeof plotModelContract>, wait: RetryWaiter = (ms, signal) => delay(ms, undefined, {signal})): CheckModels {
+export function remoteCheckModels(
+    use: RemoteUse<typeof plotModelContract>,
+    wait: RetryWaiter = (ms, signal) => delay(ms, undefined, {signal}),
+    project = "local",
+): CheckModels {
     return {
         available: async (signal) => {
             const result = await use.available({}, {signal, timeout: AVAILABLE_TIMEOUT_MS});
@@ -35,7 +39,7 @@ export function remoteCheckModels(use: RemoteUse<typeof plotModelContract>, wait
             return result.value.problem;
         },
         ask: async (role, request, signal): Promise<AskResult> => {
-            const result = await use.ask({role, system: request.system, user: request.user, answer: request.answer, maxTokens: request.maxTokens}, {signal});
+            const result = await use.ask({project, role, system: request.system, user: request.user, answer: request.answer, maxTokens: request.maxTokens}, {signal});
             if (!result.ok) {
                 if (result.code === "cancelled") return {ok: false, failure: "cancelled", kind: "cancelled", usage: ZERO_USAGE};
                 return {ok: false, failure: NOT_THERE.has(result.code) ? "fatal" : "retryable", kind: result.code, usage: ZERO_USAGE};

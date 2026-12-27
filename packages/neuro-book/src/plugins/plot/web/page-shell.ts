@@ -26,7 +26,8 @@ export function useContainerWidth(root: Ref<HTMLElement | null>): Readonly<Shall
         if (root.value.clientWidth > 0) width.value = root.value.clientWidth;
         if (typeof ResizeObserver === "undefined") return;
         observer = new ResizeObserver((entries) => {
-            width.value = entries[0]?.contentRect.width ?? width.value;
+            const next = entries[0]?.contentRect.width;
+            if (next !== undefined && next > 0) width.value = next;
         });
         observer.observe(root.value);
     });

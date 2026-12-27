@@ -85,6 +85,7 @@ export function instructionsFor(project: ExternalProject | null, missing: string
         "开工前先调 guide。",
         "用户把审批设成先问时，写入会停在 NeuroBook 的窗口里等批准，最长 5 分钟；被拒绝时照用户的话改，不要换个写法重试。",
         "写代码、运行命令、读写文件用你自己的工具就好。改世界设定与剧情账优先用这里的工具：账本前后一致，改动的来源也记得下来。",
+        "不要直接修改作品的 `.nbook/` 目录：里面是 NeuroBook 的控制数据，改坏了作品可能打不开。",
     ].join("\n");
 }
 
