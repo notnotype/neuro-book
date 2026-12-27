@@ -173,16 +173,14 @@ test("星瑕样本完整章节编排流程：未讲拍讲进章、编辑一拍�
     await renameInput.press("Enter");
     await expect(page.locator("[data-ba-chapter-head]", {hasText: "临时插章"})).toBeVisible({timeout: 10_000});
 
-    // 6. 与因果网联动：选中修改过的那条讲述后点顶栏「因果网」，应切到因果网并同步选中该拍
-    await toldRow.click();
-    await page.locator("[data-ba-open-net]").click();
+    // 6. 切到因果网：同一份世界，拍都在
+    await sidebarNav(page).getByRole("button", {name: "因果网", exact: true}).click();
     await expect(activeTabLabel(page)).toHaveText("因果网");
     const beatNet = page.locator("[data-beat-net]");
     await expect(beatNet).toBeVisible();
     await expect(beatNet).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
-    await expect(beatNet).toHaveAttribute("data-selected", firstPoolBeatId!);
 
-    // 在因果网打开该拍的「编辑这一拍」，点讲述章号跳回章节编排
+    // 再从侧栏回到章节编排
     await sidebarNav(page).getByRole("button", {name: "章节编排", exact: true}).click();
     await expect(activeTabLabel(page)).toHaveText("章节编排");
     await expect(arrangeRoot(page)).toBeVisible();
@@ -242,7 +240,7 @@ test("第一次打开：1600 宽时横排、侧栏收着，点开侧栏方向不
     await expectLook("horizontal", false);
 });
 
-test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对齐；全书压缩不跟着滚；抽屉不挤画布；拍从右岛拖进章里；双屏对照时右岛让位（输出 27 到 29）", async ({page}) => {
+test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对齐；全书压缩不跟着滚；抽屉不挤画布；拍从右岛拖进章里；开剧情双视图时右岛让位（输出 27 到 29）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(new URL("/?project=book", server.url).href);
     await page.locator('[data-titlebar-scene-switch] [data-value="nbook.scene.arrange"]').click();
@@ -311,7 +309,7 @@ test("编排景：字数柱、珠子与章列的中心对齐，横滚后仍对�
     await expect(island.locator(`[data-ba-pool-row="${beat}"]`)).toHaveCount(0, {timeout: 10_000});
     await expect(target.locator("[data-ba-row]")).toHaveCount(rows + 1);
 
-    await page.getByRole("button", {name: "双屏对照", exact: true}).click();
+    await page.getByRole("button", {name: "全书剧情双视图", exact: true}).click();
     await expect(page.locator("[data-beat-net]")).toBeVisible();
     await expect(root).toBeVisible();
     // 收起的视图停放在 DOM 里，不销毁。

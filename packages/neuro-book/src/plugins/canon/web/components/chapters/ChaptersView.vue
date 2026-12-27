@@ -452,7 +452,7 @@ const headAt = computed(() => {
                         :aria-pressed="props.outlined"
                         :aria-label="text(props.outlined ? 'chapterOutline.hideDigests' : 'chapterOutline.showDigests')"
                         :title="text(props.outlined ? 'chapterOutline.hideDigests' : 'chapterOutline.showDigests')"
-                        data-chapters-density
+                        class="nbook-toggle" data-chapters-density
                         @click="emit('update:outlined', !props.outlined)"
                     />
                     <IconButton
@@ -461,7 +461,7 @@ const headAt = computed(() => {
                         :aria-pressed="finding"
                         :aria-label="text('chapterOutline.find')"
                         :title="text('chapterOutline.find')"
-                        data-chapters-find
+                        class="nbook-toggle" data-chapters-find
                         @click="finding ? closeFind() : setFinding(true)"
                     />
                 </template>

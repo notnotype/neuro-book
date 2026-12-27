@@ -296,6 +296,9 @@ export const editorMenusKey: InjectionKey<EditorMenus> = Symbol("nbook.editor/me
 /** 按 id 打开一个页面（同一页面在窗口里只开一个，已开就切过去）。 */
 export const OPEN_PAGE_COMMAND = "nbook.editor.open-page";
 
+/** 按 id 关掉一个开着的页面（`{id}`），没开着什么也不做。供“再点一次收起”的开关按钮用，不进命令面板。 */
+export const CLOSE_PAGE_COMMAND = "nbook.editor.close-page";
+
 /**
  * 页面的声明（docs/specs/workbench/editor.md 输出 33）。`openOnFirstVisit` 的页面在这部作品第一次在本窗口打开（还没有编辑器
  * 会话记录）时自动打开。`instances` 的页面按参数开多个标签（`open-page {id, arg}`）；`restore` 的页面刷新后恢复，别的页面

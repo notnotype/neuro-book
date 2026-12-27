@@ -28,6 +28,7 @@ import type {LayoutDocStore} from "../state/layout-doc-store";
 import {workbenchStateBindings} from "../state/public-state";
 import {openLayoutDoc} from "../testing/layout-doc";
 import type {ViewCatalog} from "../views/registry";
+import {HIDE_VIEW_COMMAND} from "../../shared/views";
 import {MOVE_VIEW_COMMAND, moveTargetsFor, OPEN_VIEW_COMMAND, VIEW_COMMAND_DECLARATIONS, viewCommands} from "./view-commands";
 import {completedCommand} from "../../testing/declarations";
 import {failureText, workbenchTestText} from "../../testing/text";
@@ -83,6 +84,35 @@ function placeOf(store: LayoutDocStore, viewId: string): {readonly region: ViewL
     return {region: section.region, container: section.container, panel: section.panel};
 }
 const activeContainer = (store: LayoutDocStore, region: ViewLocation): string | null | undefined => store.state.doc.panels[region]?.activeContainer;
+
+describe("收起视图", () => {
+    it("开关按钮的一轮：打开、收起、打开后换到右栏别的视图、再切回、收起；收起不影响别的区域（views.md 输出 14）", async () => {
+        counter += 1;
+        const w = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(w);
+        const catalog: ViewCatalog = new Map([...CATALOG, ["test.x", view("X", "auxiliarybar")], ["test.y", view("Y", "auxiliarybar")]]);
+        const store = (await openLayoutDoc(w, "w", "c", false, catalog)).store;
+        const commands = viewCommands(() => store, picker(() => ({kind: "cancelled"})));
+        const open = (viewId: string) => commands[OPEN_VIEW_COMMAND].run({viewId});
+        const hide = (viewId: string) => commands[HIDE_VIEW_COMMAND].run({viewId});
+        const shown = () => (store.state.doc.panels.auxiliarybar?.hidden === true ? null : activeContainer(store, "auxiliarybar"));
+        const sidebarHidden = store.state.doc.panels.sidebar?.hidden;
+
+        await open("test.x");
+        expect(shown()).toBe("view:test.x");
+        expect(await hide("test.x")).toEqual({ok: true, value: null});
+        expect(shown()).toBeNull();
+        await open("test.x");
+        await open("test.y");
+        expect(shown()).toBe("view:test.y");
+        await open("test.x");
+        expect(shown()).toBe("view:test.x");
+        await hide("test.x");
+        expect(shown()).toBeNull();
+        expect(store.state.doc.panels.sidebar?.hidden).toBe(sidebarHidden);
+        expect(await hide("test.nowhere")).toMatchObject({ok: false, code: "invalid-args"});
+    });
+});
 
 describe("移动视图", () => {
     it("位置限制（views.md 输出 22）：受限视图没有一个会被收下的目标，不进第一步；别的视图的目标表里没有它的容器，菜单读同一份", async () => {

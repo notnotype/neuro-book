@@ -313,6 +313,9 @@
         "open-page": {
             "title": "Open Page"
         },
+        "close-page": {
+            "title": "Close Page"
+        },
         "save": {
             "title": "Save"
         },

@@ -1,14 +1,17 @@
 {
     "commands": {
         "category": "Plot",
-        "open-canvas": {
-            "title": "Open Plot Canvas"
-        },
         "open-chapter-cheat": {
             "title": "Open Chapter Plot"
         },
+        "toggle-chapter-cheat": {
+            "title": "Toggle Chapter Plot"
+        },
         "open-dual-view": {
             "title": "Open Dual Plot View"
+        },
+        "toggle-dual-view": {
+            "title": "Toggle Dual Plot View"
         },
         "reveal-in-arrange": {
             "title": "Reveal Chapter in Arrange"
@@ -47,26 +50,12 @@
         }
     },
     "titleItems": {
-        "canvas": "Plot Canvas",
         "cheat": "Chapter Plot",
         "dualView": "Dual Plot View"
     },
     "explorerItems": {
         "arrange": "Reveal in Chapter Arrange",
         "causalNet": "Reveal in Causal Net"
-    },
-    "overlay": {
-        "title": "Plot Canvas",
-        "modeSwitch": "Switch view",
-        "modeCausalNet": "Causal Net",
-        "modeArrange": "Chapter Arrange",
-        "modeDual": "Dual View",
-        "moveToTab": "Move to Tab",
-        "splitRight": "Split Right",
-        "close": "Close",
-        "closeHint": "Close (Esc)",
-        "offlineReadonly": "World service unavailable; read-only",
-        "staleSnapshot": "Failed to fetch latest world data; showing last snapshot"
     },
     "cheat": {
         "beatCount": "{{written}} / {{total}} written",
@@ -96,7 +85,6 @@
         "stageReaderUnaware": "Character knows · reader unaware",
         "stageRedline": "Secrecy redline",
         "stageOpenSecrets": "Open Who Knows What",
-        "openCanvas": "Plot canvas",
         "splitArrange": "Open arrange beside",
         "notChapterFile": "Selected file is not a binder chapter",
         "title": "Chapter Plot",
@@ -121,7 +109,8 @@
         "nothingToWatch": "Nothing to watch for",
         "readFailed": "Couldn't be read",
         "openLedger": "Open the ledger",
-        "actorEveryone": "Everyone present"
+        "actorEveryone": "Everyone present",
+        "offlineReadonly": "World service unavailable; read-only"
     },
     "sidebarItems": {
         "causal-net": {
@@ -781,7 +770,6 @@
             "title": "Causality",
             "description": "The whole screen for causes and effects; foreshadowing, who knows what and goals are one tab away",
             "actions": {
-                "dualView": "Compare chapters",
                 "decisions": "Open decisions"
             }
         },
@@ -789,7 +777,6 @@
             "title": "Arrange",
             "description": "Place story beats into chapters across the whole screen, with the chapter plot panel on demand",
             "actions": {
-                "dualView": "Side by side",
                 "cheat": "Plot and beats"
             }
         }
@@ -2027,7 +2014,6 @@
         "chooseTags": "Choose tags",
         "undoCtrlZ": "Undo (Ctrl+Z)",
         "redoCtrlShiftZ": "Redo (Ctrl+Shift+Z)",
-        "openOrSwitchToCausalNet": "Open or switch to Causal Net",
         "collapseSidePanel": "Collapse side panel",
         "openSidePanel": "Open side panel",
         "openSidePanelUntold": "Open side panel ({{n}} untold)",

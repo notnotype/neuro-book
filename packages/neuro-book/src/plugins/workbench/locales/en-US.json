@@ -154,6 +154,9 @@
                 "open": {
                     "title": "Open View"
                 },
+                "hide": {
+                    "title": "Hide View"
+                },
                 "move-view": {
                     "title": "Move View"
                 },

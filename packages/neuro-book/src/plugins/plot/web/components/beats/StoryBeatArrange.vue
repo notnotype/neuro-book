@@ -144,10 +144,6 @@ const props = withDefaults(
         initialLegend?: boolean;
         readonly?: boolean;
         readonlyReason?: string | null;
-        /** 嵌入 `PlotCanvasOverlay` 单视图浮层：顶栏承接 `#head-start`/`#head-end` 融合为单层 44px。 */
-        embedded?: boolean;
-        /** 双视图对照模式下的轻条顶栏（34px 透明底），降低多顶栏叠层视觉重量。 */
-        compactHead?: boolean;
         /** 节奏带开着没有；画什么由 `#rhythm` 插槽给，没给插槽时没有这一条，也没有开关。 */
         rhythmOpen?: boolean;
         /** 编排景的右岛（`beats/arrange-island.ts`）：`hosted` 时侧栏的内容放进右岛，自己不留侧栏。 */
@@ -165,8 +161,6 @@ const props = withDefaults(
         initialLegend: false,
         readonly: false,
         readonlyReason: null,
-        embedded: false,
-        compactHead: false,
         rhythmOpen: false,
         island: null,
     },
@@ -177,13 +171,10 @@ const emit = defineEmits<{
     (event: "update:layout", layout: ArrangeLayout): void;
     /** 侧栏被打开或收起（不含挂载时按宽度定的那一次），宿主存下来，下次挂载经 `initialSideOpen` 交回。 */
     (event: "update:side-open", open: boolean): void;
-    (event: "open-causal-net", beatId: string | null): void;
     (event: "update:rhythm-open", open: boolean): void;
 }>();
 
 const slots = defineSlots<{
-    "head-start"?(): unknown;
-    "head-end"?(): unknown;
     /** 章号条与章列之间的一条（节奏带），只在横排有章时画。 */
     rhythm?(scope: {readonly axis: ArrangeAxis; readonly beats: (chapter: string) => number}): unknown;
     /** 画布底边（跨章伏笔）。 */
@@ -3754,7 +3745,7 @@ function onChapterHeadClick(chapterId: string) {
         class="sba"
         :class="[
             `is-${dir}`,
-            {'is-narrow': narrow, 'is-ultra-narrow': ultraNarrow, 'is-dragging': Boolean(drag), 'is-kbd-mode': kbdMode, 'is-embedded': props.embedded, 'is-compact-head': props.compactHead},
+            {'is-narrow': narrow, 'is-ultra-narrow': ultraNarrow, 'is-dragging': Boolean(drag), 'is-kbd-mode': kbdMode},
         ]"
         tabindex="-1"
         data-story-beat-arrange
@@ -3763,13 +3754,9 @@ function onChapterHeadClick(chapterId: string) {
         @pointerdown.capture="onRootPointerDown"
     >
         <!-- 顶栏三组（承袭旧版 .sa-head：左组在看什么、中组怎么看、右组动作；不足 1080 宽时中组收进“视图”） -->
-        <header class="sba-head" data-ba-region="head" :data-plot-canvas-head="props.embedded ? '' : undefined">
-            <!-- 左组：浮层前置插槽 + 返回键 + 章导航 + 静态计数（截图点击点） -->
+        <header class="sba-head" data-ba-region="head">
+            <!-- 左组：返回键 + 章导航 + 静态计数（截图点击点） -->
             <div class="sba-head-group is-context">
-                <template v-if="$slots['head-start']">
-                    <slot name="head-start" />
-                    <span class="sba-head-sep" aria-hidden="true" />
-                </template>
                 <Transition name="sba-fade">
                     <Button
                         v-if="returnStack.length > 0"
@@ -3855,7 +3842,7 @@ function onChapterHeadClick(chapterId: string) {
                         focus-ring="inset"
                         icon-class="i-lucide-git-commit-vertical"
                         :aria-pressed="showPovLine"
-                        data-ba-povline-toggle
+                        class="nbook-toggle" data-ba-povline-toggle
                         @click="showPovLine = !showPovLine"
                         >{{ bt("povLines") }}</Button
                     >
@@ -3867,7 +3854,7 @@ function onChapterHeadClick(chapterId: string) {
                         icon-class="i-lucide-chart-column"
                         :aria-pressed="props.rhythmOpen"
                         :title="bt('wordsBeatsAndForeshadowingPer')"
-                        data-ba-rhythm-toggle
+                        class="nbook-toggle" data-ba-rhythm-toggle
                         @click="emit('update:rhythm-open', !props.rhythmOpen)"
                         >{{ bt("rhythmBand") }}</Button
                     >
@@ -3952,7 +3939,7 @@ function onChapterHeadClick(chapterId: string) {
                                     focus-ring="inset"
                                     icon-class="i-lucide-git-commit-vertical"
                                     :aria-pressed="showPovLine"
-                                    data-ba-povline-toggle
+                                    class="nbook-toggle" data-ba-povline-toggle
                                     @click="showPovLine = !showPovLine"
                                     >{{ showPovLine ? bt("on2") : bt("off") }}</Button
                                 >
@@ -3965,7 +3952,7 @@ function onChapterHeadClick(chapterId: string) {
                                     focus-ring="inset"
                                     icon-class="i-lucide-chart-column"
                                     :aria-pressed="props.rhythmOpen"
-                                    data-ba-rhythm-toggle
+                                    class="nbook-toggle" data-ba-rhythm-toggle
                                     @click="emit('update:rhythm-open', !props.rhythmOpen)"
                                     >{{ props.rhythmOpen ? bt("on2") : bt("off") }}</Button
                                 >
@@ -4023,20 +4010,10 @@ function onChapterHeadClick(chapterId: string) {
                 </span>
             </div>
 
-            <!-- 右组：撤销、重做、因果网、新建、侧栏开关（最右固定） -->
+            <!-- 右组：撤销、重做、新建、侧栏开关（最右固定） -->
             <div class="sba-head-group is-actions">
                 <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-undo-2" :aria-label="bt('undo2')" :title="bt('undoCtrlZ')" :disabled="!canUndo" data-ba-undo @click="doUndo" />
                 <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-redo-2" :aria-label="bt('redo')" :title="bt('redoCtrlShiftZ')" :disabled="!canRedo" data-ba-redo @click="doRedo" />
-                <Button
-                    size="xs"
-                    variant="ghost"
-                    focus-ring="inset"
-                    icon-class="i-lucide-network"
-                    :title="bt('openOrSwitchToCausalNet')"
-                    data-ba-open-net
-                    @click="emit('open-causal-net', selectedBeatId)"
-                    >{{ narrow ? "" : bt("causalNet") }}</Button
-                >
                 <DropdownMenu :items="newMenuItems" align="end" @select="onNewMenuSelect">
                     <Button size="xs" variant="secondary" focus-ring="inset" icon-class="i-lucide-plus" :disabled="props.readonly" :aria-label="narrow ? bt('create') : undefined" data-ba-new>{{ narrow ? "" : bt("create") }}</Button>
                 </DropdownMenu>
@@ -4048,13 +4025,9 @@ function onChapterHeadClick(chapterId: string) {
                     :aria-label="sideOpen ? bt('collapseSidePanel') : bt('openSidePanel')"
                     :title="sideOpen ? bt('collapseSidePanel') : bt('openSidePanelUntold', {n: data.untold.length})"
                     :aria-pressed="sideOpen"
-                    data-ba-side-toggle
+                    class="nbook-toggle" data-ba-side-toggle
                     @click="sideOpen = !sideOpen"
                 />
-                <template v-if="$slots['head-end']">
-                    <span class="sba-head-sep" aria-hidden="true" />
-                    <slot name="head-end" />
-                </template>
             </div>
         </header>
 
@@ -5011,17 +4984,6 @@ function onChapterHeadClick(chapterId: string) {
     background: var(--shell-tool-surface, var(--bg-panel));
     border-bottom: var(--border-w) solid var(--divider);
     z-index: 10;
-}
-.sba.is-embedded .sba-head {
-    padding-left: var(--pco-head-start-pad, 232px);
-    padding-right: var(--pco-head-end-pad, 108px);
-}
-.sba.is-compact-head .sba-head {
-    height: 34px;
-    gap: 6px;
-    padding: 0 10px;
-    background: transparent;
-    border-bottom-color: color-mix(in srgb, var(--divider) 70%, transparent);
 }
 .sba-head-sep {
     width: var(--border-w);

@@ -116,7 +116,7 @@ const redoLabel = computed(() => desk.store.future.value.at(-1)?.label ?? "");
         <span class="tlt-sep" aria-hidden="true" />
         <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-undo-2" :disabled="desk.store.past.value.length === 0 || desk.blocked.value !== null" :title="t('time.undo', {label: undoLabel})" :aria-label="t('time.undo', {label: undoLabel})" data-tl-undo @click="desk.store.undo('timeline')" />
         <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-redo-2" :disabled="desk.store.future.value.length === 0 || desk.blocked.value !== null" :title="t('time.redo', {label: redoLabel})" :aria-label="t('time.redo', {label: redoLabel})" data-tl-redo @click="desk.store.redo('timeline')" />
-        <IconButton size="sm" focus-ring="inset" :icon-class="sideBelow ? 'i-lucide-panel-bottom' : 'i-lucide-panel-right'" :aria-pressed="sideOpen" :title="sideOpen ? t('time.side.close') : t('time.side.open')" :aria-label="sideOpen ? t('time.side.close') : t('time.side.open')" data-tl-side-toggle @click="emit('update:sideOpen', !sideOpen)" />
+        <IconButton size="sm" focus-ring="inset" :icon-class="sideBelow ? 'i-lucide-panel-bottom' : 'i-lucide-panel-right'" :aria-pressed="sideOpen" :title="sideOpen ? t('time.side.close') : t('time.side.open')" :aria-label="sideOpen ? t('time.side.close') : t('time.side.open')" class="nbook-toggle" data-tl-side-toggle @click="emit('update:sideOpen', !sideOpen)" />
     </header>
 </template>
 

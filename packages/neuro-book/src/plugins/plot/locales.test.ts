@@ -3,6 +3,8 @@
  */
 
 import {describe, expect, it} from "bun:test";
+import {readFile} from "node:fs/promises";
+import {join} from "node:path";
 
 import {flattenCatalog} from "@notnotype/nb-ui/text";
 
@@ -21,5 +23,19 @@ describe("nbook.plot 的目录", () => {
         const slots = (value: string) => [...new Set([...value.matchAll(/\{\{(\w+)\}\}/gu)].map((match) => match[1]))].sort();
         for (const key of Object.keys(en)) expect({key, slots: slots(en[key]!)}).toEqual({key, slots: slots(zh[bare(key)]!)});
         expect(PLOT_TEXT_NAMESPACE).toBe(descriptor.id);
+    });
+
+    it("两张全书画布的对照全站只叫“全书剧情双视图”（英文 Dual Plot View），没有旧叫法", async () => {
+        const root = join(import.meta.dir, "..");
+        const banned = /双屏对照|对照编排|双视图对照|剧情画布|dual[- ]screen|side-by-side view|plot canvas|\bdual view\b/iu;
+        const hits: string[] = [];
+        for await (const file of new Bun.Glob("*/locales/*.json").scan({cwd: root})) {
+            for (const [key, value] of Object.entries(flattenCatalog(JSON.parse(await readFile(join(root, file), "utf8"))))) {
+                if (banned.test(value)) hits.push(`${file} ${key}: ${value}`);
+            }
+        }
+        expect(hits).toEqual([]);
+        expect(flattenCatalog(zhCN)["titleItems.dualView"]).toBe("全书剧情双视图");
+        expect(flattenCatalog(enUS)["titleItems.dualView"]).toBe("Dual Plot View");
     });
 });

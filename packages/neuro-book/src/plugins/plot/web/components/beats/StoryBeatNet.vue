@@ -221,8 +221,6 @@ const props = withDefaults(
         /** 只读模式（世界断开、只读或别人独占时为真）。 */
         readonly?: boolean;
         readonlyReason?: string | null;
-        /** 嵌入 `PlotCanvasOverlay` 单视图浮层：顶栏承接 `#head-start`/`#head-end` 融合为单层 44px。 */
-        embedded?: boolean;
         /** 因果景的枢纽里：岛头左边留给五个页签（`--hub-start-pad`），工具按宽度收进“更多”，右边另给 `hub-tools` 插槽。 */
         hub?: boolean;
         /** 在枢纽里是否处于前台；退居后台时推迟重排与跟随选中，并收起传送到顶层的临时浮层。 */
@@ -231,8 +229,6 @@ const props = withDefaults(
         line?: string | null;
         /** 演员视角：选中的人与他在有关的拍上知道多少（`beats/actor-lens.ts`）；没选为 null。 */
         actor?: {readonly name: string; readonly marks: ActorMarks; readonly note: (marks: readonly ActorSecret[]) => BeatActorNote | null; readonly describe: (mark: ActorSecret) => {readonly name: string; readonly label: string}} | null;
-        /** 双视图对照模式下的轻条顶栏（34px 透明底），降低多顶栏叠层视觉重量。 */
-        compactHead?: boolean;
     }>(),
     {
         initialWorld: null,
@@ -257,8 +253,6 @@ const props = withDefaults(
         initialSwitchWorld: null,
         readonly: false,
         readonlyReason: null,
-        embedded: false,
-        compactHead: false,
         hub: false,
         active: true,
         line: null,
@@ -5912,7 +5906,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         data-own-find
         ref="rootRef"
         class="bn"
-        :class="{'is-narrow': narrow, 'is-embedded': props.embedded, 'is-compact-head': props.compactHead}"
+        :class="{'is-narrow': narrow}"
         :style="rootStyle"
         data-beat-net
         :data-dir="drawing?.layout.dir ?? dir"
@@ -6029,10 +6023,10 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     focus-ring="inset"
                     icon-class="i-lucide-panel-right"
                     :aria-pressed="sideOpen && sideTab === 'beat'"
-                    data-bn-side-toggle
+                    class="nbook-toggle" data-bn-side-toggle
                     @click="sideOpen && sideTab === 'beat' ? closeSide() : openSide('beat')"
                 >{{ bt("thisBeat") }}</Button>
-                <IconButton v-else size="sm" focus-ring="inset" icon-class="i-lucide-panel-right" :aria-label="sideOpen ? bt('closeDrawer') : bt('openDrawer')" :title="sideOpen ? bt('closeDrawer') : bt('openDrawer')" :aria-pressed="sideOpen" data-bn-side-toggle @click="toggleSide" />
+                <IconButton v-else size="sm" focus-ring="inset" icon-class="i-lucide-panel-right" :aria-label="sideOpen ? bt('closeDrawer') : bt('openDrawer')" :title="sideOpen ? bt('closeDrawer') : bt('openDrawer')" :aria-pressed="sideOpen" class="nbook-toggle" data-bn-side-toggle @click="toggleSide" />
                 <template v-if="rootW >= 1120">
                     <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-undo" :aria-label="bt('undo2')" :title="bt('undoCtrlZ')" :disabled="props.readonly || past.length === 0" data-bn-undo @click="undo" />
                     <IconButton size="sm" focus-ring="inset" icon-class="i-lucide-redo" :aria-label="bt('redo')" :title="bt('redoCtrlShiftZ')" :disabled="props.readonly || future.length === 0" data-bn-redo @click="redo" />
@@ -6049,12 +6043,8 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                 </template>
             </div>
         </header>
-        <header v-else class="bn-head" data-bn-region="head" :data-plot-canvas-head="props.embedded ? '' : undefined">
+        <header v-else class="bn-head" data-bn-region="head">
             <div class="bn-head-group is-start">
-                <template v-if="$slots['head-start']">
-                    <slot name="head-start" />
-                    <span class="bn-sep" aria-hidden="true" />
-                </template>
                 <DropdownMenu v-model:open="worldMenuOpen" :items="worldMenuItems" align="start" @select="(id: string) => goToWorld(id, null)">
                     <Button size="sm" variant="ghost" focus-ring="inset" icon-class="i-lucide-git-branch" :title="bt('worldLine', {world: activeWorld?.name ?? worldId})" :aria-label="bt('worldLine', {world: activeWorld?.name ?? worldId})" data-bn-world>
                         <span class="bn-world-name">{{ activeWorld?.name ?? worldId }}</span>
@@ -6144,13 +6134,9 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     :aria-label="sideOpen ? bt('collapseSidePanel') : bt('openSidePanel')"
                     :title="sideOpen ? bt('collapseSidePanel') : bt('openSidePanel')"
                     :aria-pressed="sideOpen"
-                    data-bn-side-toggle
+                    class="nbook-toggle" data-bn-side-toggle
                     @click="toggleSide"
                 />
-                <template v-if="$slots['head-end']">
-                    <span class="bn-sep" aria-hidden="true" />
-                    <slot name="head-end" />
-                </template>
             </div>
         </header>
 
@@ -6866,20 +6852,6 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     background: var(--shell-tool-surface, var(--bg-panel));
     border-bottom: var(--border-w) solid var(--divider);
     flex-shrink: 0;
-}
-
-.bn.is-embedded .bn-head {
-    padding-left: var(--pco-head-start-pad, 232px);
-    padding-right: var(--pco-head-end-pad, 108px);
-}
-
-.bn.is-compact-head .bn-head {
-    height: 34px;
-    min-height: 34px;
-    gap: 6px;
-    padding: 0 10px;
-    background: transparent;
-    border-bottom-color: color-mix(in srgb, var(--divider) 70%, transparent);
 }
 
 /* 因果景的枢纽：岛头与页签同一条 46px，底线两端缩进（不像工具栏那样通到边） */
