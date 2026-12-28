@@ -1,5 +1,6 @@
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import {computeMarksNumbering, validateMarksDocument, type CategorySummary, type MarksDocument, type NumberedAgentMark} from "../../core/marks.js";
+import {applyCropGeometry, computeMarkCropBox, injectCropStyles} from "./crop.js";
 import {layoutMarkLabels, type LabelLayoutItem} from "./marks-layout.js";
 import type {BridgeAnnotationInput} from "./protocol.js";
 import {buildElementSelector} from "./selector.js";
@@ -26,6 +27,17 @@ export type ImageAgentMarksSnapshot = {
     hiddenCategories: string[];
 };
 
+/** 从 `data-nbdev-marks-view="cards"` 局部大图卡打开整屏原图时提供的元信息（t29 第 2 批）。 */
+export type CardLightboxMeta = {
+    sourceImg: HTMLImageElement;
+    caption: string | null;
+    marks: NumberedAgentMark[];
+    hiddenCategories: string[];
+    partnerImg: HTMLImageElement | null;
+    partnerRole: "left" | "right" | null;
+    focusMarkId: string;
+};
+
 export type AgentMarksController = {
     init: () => Promise<void>;
     setDraftAnnotations: (annotations: readonly AnswerAnnotation[], canAnnotate: boolean) => void;
@@ -33,6 +45,7 @@ export type AgentMarksController = {
     isReplyOpen: () => boolean;
     closeReply: () => void;
     getMarksForImage: (img: HTMLImageElement) => ImageAgentMarksSnapshot | null;
+    getCardLightboxMeta: (img: HTMLImageElement) => CardLightboxMeta | null;
     toggleCategory: (categoryId: string) => void;
     relayoutAll: () => void;
 };
@@ -51,6 +64,16 @@ type MountedFigure = {
     labelById: Map<string, HTMLButtonElement>;
     itemById: Map<string, HTMLLIElement>;
     hasList: boolean;
+};
+
+type MountedCardEntry = {
+    cardEl: HTMLElement;
+    disagreeBtn: HTMLButtonElement;
+    noteHost: HTMLDivElement;
+    noteTextEl: HTMLSpanElement;
+    primaryFigure: {img: HTMLImageElement};
+    primaryMark: NumberedAgentMark;
+    matchMarkIds: string[];
 };
 
 const PAGE_STYLE = `
@@ -331,6 +354,284 @@ figure[data-nbdev-marks] {
     font: 13px/1.5 system-ui, sans-serif;
     margin-top: 8px;
 }
+
+/* ---- 声明式局部大图直配文字卡（data-nbdev-marks-view="cards"，t29 第 2 批）：说明在图上方，不用编号 ---- */
+.nbdev-mc-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-family: var(--font-ui, -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif);
+}
+.nbdev-mc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-items: start;
+    font-family: var(--font-ui, -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif);
+}
+.nbdev-mc-card {
+    border-radius: var(--radius-panel, 12px);
+    border: 1px solid var(--border-color, #dcd6ca);
+    background: var(--bg-panel, #fdfbf7);
+    color: var(--text-main, #1f1d1a);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 110ms ease, box-shadow 110ms ease;
+}
+.nbdev-mc-card.is-wide {
+    grid-column: 1 / -1;
+}
+.nbdev-mc-card.is-objected {
+    border-color: var(--accent-main, #2b5f7e);
+    box-shadow: 0 0 0 1px var(--accent-main, #2b5f7e);
+}
+[data-nb-appearance="dark"] .nbdev-mc-card {
+    border-color: var(--border-color, #38332d);
+    background: var(--bg-panel, #26231f);
+    color: var(--text-main, #ede7dc);
+}
+[data-nb-appearance="dark"] .nbdev-mc-card.is-objected {
+    border-color: var(--accent-main, #6da4c4);
+    box-shadow: 0 0 0 1px var(--accent-main, #6da4c4);
+}
+.nbdev-mc-head-split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--bg-sidebar, #f5f2eb);
+    border-bottom: 1px solid var(--divider, rgba(31, 29, 26, 0.09));
+}
+[data-nb-appearance="dark"] .nbdev-mc-head-split,
+[data-nb-appearance="dark"] .nbdev-mc-head-single {
+    background: var(--bg-sidebar, #201d1a);
+    border-bottom-color: var(--divider, rgba(237, 231, 220, 0.09));
+}
+.nbdev-mc-head-half {
+    padding: 7px 10px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+.nbdev-mc-head-half + .nbdev-mc-head-half {
+    border-left: 1px solid var(--divider, rgba(31, 29, 26, 0.09));
+}
+[data-nb-appearance="dark"] .nbdev-mc-head-half + .nbdev-mc-head-half {
+    border-left-color: var(--divider, rgba(237, 231, 220, 0.09));
+}
+.nbdev-mc-head-single {
+    padding: 7px 10px;
+    background: var(--bg-sidebar, #f5f2eb);
+    border-bottom: 1px solid var(--divider, rgba(31, 29, 26, 0.09));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+}
+.nbdev-mc-head-inline {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    min-width: 0;
+    flex: 1;
+}
+.nbdev-mc-copy {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.nbdev-mc-title-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+.nbdev-mc-side-tag {
+    flex: none;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--bg-hover, #e6e1d7);
+    color: var(--text-secondary, #4d4942);
+}
+[data-nb-appearance="dark"] .nbdev-mc-side-tag {
+    background: var(--bg-hover, #332f2a);
+    color: var(--text-secondary, #c2bab0);
+}
+.nbdev-mc-title {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-main, #1f1d1a);
+    word-break: break-word;
+}
+[data-nb-appearance="dark"] .nbdev-mc-title {
+    color: var(--text-main, #ede7dc);
+}
+.nbdev-mc-desc {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-secondary, #4d4942);
+    word-break: break-word;
+}
+[data-nb-appearance="dark"] .nbdev-mc-desc {
+    color: var(--text-secondary, #c2bab0);
+}
+.nbdev-mc-sug {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.45;
+    color: var(--accent-text, #235370);
+    word-break: break-word;
+}
+[data-nb-appearance="dark"] .nbdev-mc-sug {
+    color: var(--accent-text, #85bad8);
+}
+.nbdev-mc-disagree {
+    flex: none;
+    width: 78px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--control-outline, rgba(31, 29, 26, 0.17));
+    background: var(--bg-panel, #fdfbf7);
+    color: var(--text-secondary, #4d4942);
+    font: 500 12px/1 inherit;
+    text-align: center;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 90ms ease, color 90ms ease, border-color 90ms ease;
+}
+.nbdev-mc-disagree:hover:not(:disabled) {
+    background: var(--bg-hover, #e6e1d7);
+    color: var(--text-main, #1f1d1a);
+    border-color: var(--control-outline-hover, rgba(31, 29, 26, 0.32));
+}
+.nbdev-mc-disagree.is-objected {
+    background: var(--accent-main, #2b5f7e);
+    color: var(--text-inverse, #fdfbf7);
+    border-color: transparent;
+}
+.nbdev-mc-disagree:focus-visible {
+    outline: 2px solid var(--accent-main, #2b5f7e);
+    outline-offset: 2px;
+}
+[data-nb-appearance="dark"] .nbdev-mc-disagree {
+    background: var(--bg-panel, #26231f);
+    color: var(--text-secondary, #c2bab0);
+    border-color: var(--control-outline, rgba(237, 231, 220, 0.16));
+}
+[data-nb-appearance="dark"] .nbdev-mc-disagree:hover:not(:disabled) {
+    background: var(--bg-hover, #332f2a);
+    color: var(--text-main, #ede7dc);
+}
+[data-nb-appearance="dark"] .nbdev-mc-disagree.is-objected {
+    background: var(--accent-main, #6da4c4);
+    color: var(--text-inverse, #181614);
+    border-color: transparent;
+}
+.nbdev-mc-imgs-split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: var(--bg-subtle, #f1ede4);
+}
+[data-nb-appearance="dark"] .nbdev-mc-imgs-split {
+    background: var(--bg-subtle, #221f1c);
+}
+.nbdev-mc-imgs-split > .nbdev-crop-viewport + .nbdev-crop-viewport {
+    border-left: 1px solid var(--divider, rgba(31, 29, 26, 0.09));
+}
+[data-nb-appearance="dark"] .nbdev-mc-imgs-split > .nbdev-crop-viewport + .nbdev-crop-viewport {
+    border-left-color: var(--divider, rgba(237, 231, 220, 0.09));
+}
+.nbdev-mc-card .nbdev-crop-viewport {
+    border-radius: 0;
+    max-height: 260px;
+}
+.nbdev-mc-img-badge {
+    position: absolute;
+    top: 6px;
+    left: 8px;
+    z-index: 5;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgba(253, 251, 247, 0.9);
+    border: 1px solid rgba(31, 29, 26, 0.12);
+    color: var(--text-secondary, #4d4942);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+    pointer-events: none;
+}
+[data-nb-appearance="dark"] .nbdev-mc-img-badge {
+    background: rgba(32, 29, 26, 0.9);
+    border-color: rgba(237, 231, 220, 0.14);
+    color: var(--text-secondary, #c2bab0);
+}
+.nbdev-mc-focus-box {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1.5px dashed var(--accent-main, #2b5f7e);
+    border-radius: 4px;
+    pointer-events: none;
+    z-index: 4;
+}
+[data-nb-appearance="dark"] .nbdev-mc-focus-box {
+    border-color: var(--accent-main, #6da4c4);
+}
+.nbdev-mc-user-note {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--accent-bg, rgba(43, 95, 126, 0.1));
+    border-top: 1px solid var(--divider, rgba(31, 29, 26, 0.09));
+    font-size: 12px;
+    color: var(--accent-text, #235370);
+}
+[data-nb-appearance="dark"] .nbdev-mc-user-note {
+    background: var(--accent-bg, rgba(109, 164, 196, 0.16));
+    border-top-color: var(--divider, rgba(237, 231, 220, 0.09));
+    color: var(--accent-text, #85bad8);
+}
+.nbdev-mc-user-note[hidden] {
+    display: none;
+}
+.nbdev-mc-edit-btn {
+    flex: none;
+    height: 22px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font: 500 12px/1 inherit;
+    cursor: pointer;
+}
+.nbdev-mc-edit-btn:hover {
+    background: rgba(128, 120, 108, 0.15);
+}
+@media (max-width: 779px) {
+    .nbdev-mc-grid,
+    .nbdev-mc-head-split,
+    .nbdev-mc-imgs-split {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .nbdev-mc-head-half + .nbdev-mc-head-half,
+    .nbdev-mc-imgs-split > .nbdev-crop-viewport + .nbdev-crop-viewport {
+        border-left: 0;
+        border-top: 1px solid var(--divider, rgba(31, 29, 26, 0.09));
+    }
+}
 `;
 
 const POPOVER_STYLE = `
@@ -389,6 +690,8 @@ function measureLabelWidths(btn: HTMLButtonElement, mark: NumberedAgentMark): {f
 export function createAgentMarksController(callbacks: AgentMarksCallbacks): AgentMarksController {
     const mounted: MountedFigure[] = [];
     const byImage = new WeakMap<HTMLImageElement, MountedFigure>();
+    const cardEntries: MountedCardEntry[] = [];
+    const cardLightboxByImg = new WeakMap<HTMLImageElement, CardLightboxMeta>();
     const hiddenCategories = new Set<string>();
     let categories: CategorySummary[] = [];
     let draftByMarkId = new Map<string, AnswerAnnotation>();
@@ -408,7 +711,7 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
     let popSaveBtn: HTMLButtonElement | null = null;
     let popDeleteBtn: HTMLButtonElement | null = null;
     let popReadonlyNote: HTMLParagraphElement | null = null;
-    let activeReply: {figure: MountedFigure; mark: NumberedAgentMark; triggerEl: HTMLElement | null} | null = null;
+    let activeReply: {figure: {img: HTMLImageElement}; mark: NumberedAgentMark; triggerEl: HTMLElement | null; hideBadge?: boolean} | null = null;
 
     function injectPageStyle(): void {
         if (document.querySelector("style[data-nbdev-marks-style]")) return;
@@ -550,14 +853,15 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
         });
     }
 
-    function openPopover(figure: MountedFigure, mark: NumberedAgentMark, triggerEl: HTMLElement): void {
+    function openPopover(figure: {img: HTMLImageElement}, mark: NumberedAgentMark, triggerEl: HTMLElement, opts: {hideBadge?: boolean} = {}): void {
         if (callbacks.isAnnotateMode()) return;
         ensurePopover();
         if (!popForm || !popBadge || !popTitle || !popDetail || !popTextarea || !popKeepBtn || !popSaveBtn || !popDeleteBtn || !popReadonlyNote) return;
 
-        activeReply = {figure, mark, triggerEl};
+        activeReply = {figure, mark, triggerEl, hideBadge: opts.hideBadge};
         const existing = draftByMarkId.get(mark.markId) ?? null;
 
+        popBadge.hidden = opts.hideBadge === true;
         popBadge.textContent = mark.key;
         popBadge.style.background = mark.color;
         popTitle.textContent = mark.label;
@@ -728,6 +1032,19 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
                         existingChip?.remove();
                     }
                 }
+            }
+        }
+        for (const card of cardEntries) {
+            const reply = card.matchMarkIds.map((id) => draftByMarkId.get(id)).find((entry) => entry !== undefined) ?? null;
+            card.cardEl.classList.toggle("is-objected", reply !== null);
+            card.disagreeBtn.classList.toggle("is-objected", reply !== null);
+            card.disagreeBtn.textContent = reply ? "已写意见" : "不同意";
+            card.disagreeBtn.setAttribute("aria-pressed", String(reply !== null));
+            if (reply) {
+                card.noteTextEl.textContent = `你的意见：${reply.note}`;
+                card.noteHost.hidden = false;
+            } else {
+                card.noteHost.hidden = true;
             }
         }
     }
@@ -947,6 +1264,342 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
         layoutFigure(entry);
     }
 
+    function captionOfFigure(figure: HTMLElement, img: HTMLImageElement, fallback: string): string {
+        const cap = figure.querySelector("figcaption")?.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+        if (cap !== "") return cap;
+        const alt = img.getAttribute("alt")?.replace(/\s+/gu, " ").trim() ?? "";
+        return alt !== "" ? alt : fallback;
+    }
+
+    function createCardCropViewport(
+        sourceImg: HTMLImageElement,
+        mark: NumberedAgentMark,
+        caption: string,
+        meta: Omit<CardLightboxMeta, "focusMarkId">,
+    ): HTMLDivElement {
+        const crop = computeMarkCropBox(mark.box);
+        const viewport = document.createElement("div");
+        viewport.className = "nbdev-crop-viewport";
+        viewport.setAttribute("data-nbdev-crop-viewport", "true");
+        viewport.setAttribute("data-nbdev-mark-card-crop", mark.markId);
+        viewport.tabIndex = 0;
+        viewport.setAttribute("role", "button");
+        viewport.setAttribute("aria-haspopup", "dialog");
+        viewport.setAttribute("aria-label", `点击查看整屏原图：${caption} · ${mark.label}`);
+
+        const canvas = document.createElement("div");
+        canvas.className = "nbdev-crop-canvas";
+
+        const cloneImg = document.createElement("img");
+        cloneImg.src = sourceImg.getAttribute("src") ?? sourceImg.currentSrc;
+        cloneImg.alt = `${caption}：${mark.label}`;
+        cloneImg.draggable = false;
+        cloneImg.tabIndex = -1;
+        canvas.append(cloneImg);
+        viewport.append(canvas);
+
+        // 标注范围明显小于局部视口时，只补一条极轻虚线框提示焦点区域，不压编号文字。
+        if (mark.box.w < crop.w * 0.65 && mark.box.h < crop.h * 0.65) {
+            const focusBox = document.createElement("div");
+            focusBox.className = "nbdev-mc-focus-box";
+            focusBox.setAttribute("aria-hidden", "true");
+            focusBox.style.left = `${((mark.box.x - crop.x) / crop.w) * 100}%`;
+            focusBox.style.top = `${((mark.box.y - crop.y) / crop.h) * 100}%`;
+            focusBox.style.width = `${(mark.box.w / crop.w) * 100}%`;
+            focusBox.style.height = `${(mark.box.h / crop.h) * 100}%`;
+            viewport.append(focusBox);
+        }
+
+        applyCropGeometry(viewport, canvas, cloneImg, crop);
+        cardLightboxByImg.set(cloneImg, {...meta, focusMarkId: mark.markId});
+        return viewport;
+    }
+
+    function createCardFooterNote(figure: {img: HTMLImageElement}, mark: NumberedAgentMark): {noteHost: HTMLDivElement; noteTextEl: HTMLSpanElement} {
+        const noteHost = document.createElement("div");
+        noteHost.className = "nbdev-mc-user-note";
+        noteHost.hidden = true;
+        const noteTextEl = document.createElement("span");
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "nbdev-mc-edit-btn";
+        editBtn.textContent = "修改";
+        editBtn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            openPopover(figure, mark, editBtn, {hideBadge: true});
+        });
+        noteHost.append(noteTextEl, editBtn);
+        return {noteHost, noteTextEl};
+    }
+
+    function mountSingleCards(figure: HTMLElement, marks: NumberedAgentMark[]): void {
+        const sourceImg = figure.querySelector("img");
+        if (!sourceImg || marks.length === 0) return;
+        injectCropStyles();
+        const figCaption = captionOfFigure(figure, sourceImg, "截图");
+        const grid = document.createElement("div");
+        grid.className = "nbdev-mc-grid";
+        grid.setAttribute("data-nbdev-marks-cards", "true");
+
+        for (const mark of marks) {
+            const crop = computeMarkCropBox(mark.box);
+            const card = document.createElement("article");
+            card.className = `nbdev-mc-card${crop.w >= 62 ? " is-wide" : ""}`;
+            card.setAttribute("data-nbdev-mark-card", mark.markId);
+
+            const head = document.createElement("div");
+            head.className = "nbdev-mc-head-single";
+
+            const copy = document.createElement("div");
+            copy.className = "nbdev-mc-copy";
+            const titleEl = document.createElement("div");
+            titleEl.className = "nbdev-mc-title";
+            titleEl.textContent = mark.label;
+            copy.append(titleEl);
+            if (mark.reason) {
+                const descEl = document.createElement("div");
+                descEl.className = "nbdev-mc-desc";
+                descEl.textContent = mark.reason;
+                copy.append(descEl);
+            }
+            if (mark.suggestion) {
+                const sugEl = document.createElement("div");
+                sugEl.className = "nbdev-mc-sug";
+                sugEl.textContent = mark.suggestion;
+                copy.append(sugEl);
+            }
+
+            const disagreeBtn = document.createElement("button");
+            disagreeBtn.type = "button";
+            disagreeBtn.className = "nbdev-mc-disagree";
+            disagreeBtn.textContent = "不同意";
+            disagreeBtn.setAttribute("data-nbdev-mark-disagree", mark.markId);
+            disagreeBtn.setAttribute("aria-pressed", "false");
+            disagreeBtn.addEventListener("click", (event) => {
+                event.stopPropagation();
+                openPopover({img: sourceImg}, mark, disagreeBtn, {hideBadge: true});
+            });
+
+            head.append(copy, disagreeBtn);
+
+            const viewport = createCardCropViewport(sourceImg, mark, figCaption, {
+                sourceImg,
+                caption: figCaption,
+                marks,
+                hiddenCategories: [],
+                partnerImg: null,
+                partnerRole: null,
+            });
+            const {noteHost, noteTextEl} = createCardFooterNote({img: sourceImg}, mark);
+
+            card.append(head, viewport, noteHost);
+            grid.append(card);
+            cardEntries.push({
+                cardEl: card,
+                disagreeBtn,
+                noteHost,
+                noteTextEl,
+                primaryFigure: {img: sourceImg},
+                primaryMark: mark,
+                matchMarkIds: [mark.markId],
+            });
+        }
+
+        // 原图藏在原 figure 里保持 naturalWidth/selector 有效，不重复显示两份图。
+        sourceImg.setAttribute("data-nbdev-marks-source", "cards");
+        sourceImg.style.display = "none";
+        figure.append(grid);
+    }
+
+    function mountPairedCards(
+        compareEl: HTMLElement,
+        left: {figure: HTMLElement; marks: NumberedAgentMark[]},
+        right: {figure: HTMLElement; marks: NumberedAgentMark[]},
+    ): void {
+        const leftImg = left.figure.querySelector("img");
+        const rightImg = right.figure.querySelector("img");
+        if (!leftImg || !rightImg) return;
+        const count = Math.max(left.marks.length, right.marks.length);
+        if (count === 0) return;
+
+        injectCropStyles();
+        const leftCaption = captionOfFigure(left.figure, leftImg, "定稿");
+        const rightCaption = captionOfFigure(right.figure, rightImg, "真机");
+        const stack = document.createElement("div");
+        stack.className = "nbdev-mc-stack";
+        stack.setAttribute("data-nbdev-marks-cards", "paired");
+
+        const singleSided = left.marks.length === 0 || right.marks.length === 0;
+
+        for (let i = 0; i < count; i += 1) {
+            const leftMark = left.marks[i] ?? null;
+            const rightMark = right.marks[i] ?? null;
+            const primaryMark = (leftMark && (leftMark.reason || leftMark.suggestion))
+                ? leftMark
+                : (rightMark && (rightMark.reason || rightMark.suggestion))
+                    ? rightMark
+                    : (leftMark ?? rightMark)!;
+            const primaryImg = primaryMark === rightMark ? rightImg : leftImg;
+            const matchMarkIds = [leftMark?.markId, rightMark?.markId].filter((id): id is string => Boolean(id));
+
+            const card = document.createElement("article");
+            card.className = "nbdev-mc-card";
+            card.setAttribute("data-nbdev-mark-card", primaryMark.markId);
+
+            let head: HTMLElement;
+            let disagreeBtn: HTMLButtonElement;
+
+            if (singleSided) {
+                head = document.createElement("div");
+                head.className = "nbdev-mc-head-single";
+                const inline = document.createElement("div");
+                inline.className = "nbdev-mc-head-inline";
+                const titleEl = document.createElement("span");
+                titleEl.className = "nbdev-mc-title";
+                titleEl.textContent = primaryMark.label;
+                inline.append(titleEl);
+                if (primaryMark.reason) {
+                    const descEl = document.createElement("span");
+                    descEl.className = "nbdev-mc-desc";
+                    descEl.textContent = primaryMark.reason;
+                    inline.append(descEl);
+                }
+                if (primaryMark.suggestion) {
+                    const sugEl = document.createElement("span");
+                    sugEl.className = "nbdev-mc-sug";
+                    sugEl.textContent = primaryMark.suggestion;
+                    inline.append(sugEl);
+                }
+                disagreeBtn = document.createElement("button");
+                disagreeBtn.type = "button";
+                disagreeBtn.className = "nbdev-mc-disagree";
+                disagreeBtn.textContent = "不同意";
+                disagreeBtn.setAttribute("data-nbdev-mark-disagree", primaryMark.markId);
+                disagreeBtn.setAttribute("aria-pressed", "false");
+                disagreeBtn.addEventListener("click", (event) => {
+                    event.stopPropagation();
+                    openPopover({img: primaryImg}, primaryMark, disagreeBtn, {hideBadge: true});
+                });
+                head.append(inline, disagreeBtn);
+            } else {
+                head = document.createElement("div");
+                head.className = "nbdev-mc-head-split";
+
+                const makeHalf = (tagText: string, mark: NumberedAgentMark | null, withDisagree: boolean): HTMLDivElement => {
+                    const half = document.createElement("div");
+                    half.className = "nbdev-mc-head-half";
+                    const copy = document.createElement("div");
+                    copy.className = "nbdev-mc-copy";
+                    const titleRow = document.createElement("div");
+                    titleRow.className = "nbdev-mc-title-row";
+                    const tagEl = document.createElement("span");
+                    tagEl.className = "nbdev-mc-side-tag";
+                    tagEl.textContent = tagText;
+                    titleRow.append(tagEl);
+                    if (mark) {
+                        const titleEl = document.createElement("span");
+                        titleEl.className = "nbdev-mc-title";
+                        titleEl.textContent = mark.label;
+                        titleRow.append(titleEl);
+                    }
+                    copy.append(titleRow);
+                    if (mark?.reason) {
+                        const descEl = document.createElement("div");
+                        descEl.className = "nbdev-mc-desc";
+                        descEl.textContent = mark.reason;
+                        copy.append(descEl);
+                    }
+                    if (mark?.suggestion) {
+                        const sugEl = document.createElement("div");
+                        sugEl.className = "nbdev-mc-sug";
+                        sugEl.textContent = mark.suggestion;
+                        copy.append(sugEl);
+                    }
+                    half.append(copy);
+                    if (withDisagree) {
+                        const btn = document.createElement("button");
+                        btn.type = "button";
+                        btn.className = "nbdev-mc-disagree";
+                        btn.textContent = "不同意";
+                        btn.setAttribute("data-nbdev-mark-disagree", primaryMark.markId);
+                        btn.setAttribute("aria-pressed", "false");
+                        btn.addEventListener("click", (event) => {
+                            event.stopPropagation();
+                            openPopover({img: primaryImg}, primaryMark, btn, {hideBadge: true});
+                        });
+                        half.append(btn);
+                    }
+                    return half;
+                };
+
+                const leftHalf = makeHalf(leftCaption, leftMark, false);
+                const rightHalf = makeHalf(rightCaption, rightMark, true);
+                disagreeBtn = rightHalf.querySelector<HTMLButtonElement>(".nbdev-mc-disagree")!;
+                head.append(leftHalf, rightHalf);
+            }
+
+            const imgsRow = document.createElement("div");
+            imgsRow.className = "nbdev-mc-imgs-split";
+            const leftBoxMark = leftMark ?? rightMark;
+            const rightBoxMark = rightMark ?? leftMark;
+            if (leftBoxMark) {
+                const vp = createCardCropViewport(leftImg, leftBoxMark, leftCaption, {
+                    sourceImg: leftImg,
+                    caption: leftCaption,
+                    marks: left.marks,
+                    hiddenCategories: [],
+                    partnerImg: rightImg,
+                    partnerRole: "left",
+                });
+                if (singleSided) {
+                    const badge = document.createElement("span");
+                    badge.className = "nbdev-mc-img-badge";
+                    badge.textContent = leftCaption;
+                    badge.setAttribute("aria-hidden", "true");
+                    vp.append(badge);
+                }
+                imgsRow.append(vp);
+            }
+            if (rightBoxMark) {
+                const vp = createCardCropViewport(rightImg, rightBoxMark, rightCaption, {
+                    sourceImg: rightImg,
+                    caption: rightCaption,
+                    marks: right.marks,
+                    hiddenCategories: [],
+                    partnerImg: leftImg,
+                    partnerRole: "right",
+                });
+                if (singleSided) {
+                    const badge = document.createElement("span");
+                    badge.className = "nbdev-mc-img-badge";
+                    badge.textContent = rightCaption;
+                    badge.setAttribute("aria-hidden", "true");
+                    vp.append(badge);
+                }
+                imgsRow.append(vp);
+            }
+
+            const {noteHost, noteTextEl} = createCardFooterNote({img: primaryImg}, primaryMark);
+            card.append(head, imgsRow, noteHost);
+            stack.append(card);
+            cardEntries.push({
+                cardEl: card,
+                disagreeBtn,
+                noteHost,
+                noteTextEl,
+                primaryFigure: {img: primaryImg},
+                primaryMark,
+                matchMarkIds,
+            });
+        }
+
+        left.figure.setAttribute("data-nbdev-marks-source", "cards");
+        right.figure.setAttribute("data-nbdev-marks-source", "cards");
+        left.figure.style.display = "none";
+        right.figure.style.display = "none";
+        compareEl.append(stack);
+    }
+
     async function init(): Promise<void> {
         const figures = [...document.querySelectorAll<HTMLElement>("[data-nbdev-marks]")];
         if (figures.length === 0) return;
@@ -956,7 +1609,7 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
             resizeObserver = new ResizeObserver(() => relayoutAll());
         }
 
-        const loaded: Array<{figure: HTMLElement; file: string; document: MarksDocument}> = [];
+        const loaded: Array<{figure: HTMLElement; file: string; document: MarksDocument; cardsView: boolean}> = [];
         for (const figure of figures) {
             if (figure.getAttribute("data-nbdev-marks-mounted") === "true") continue;
             const rawSrc = figure.getAttribute("data-nbdev-marks")?.trim() ?? "";
@@ -972,7 +1625,12 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
                     const summary = checked.problems.slice(0, 3).map((p) => `${p.path} ${p.message}`).join("；");
                     throw new Error(summary);
                 }
-                loaded.push({figure, file: rawSrc, document: checked.document});
+                loaded.push({
+                    figure,
+                    file: rawSrc,
+                    document: checked.document,
+                    cardsView: figure.getAttribute("data-nbdev-marks-view") === "cards",
+                });
             } catch (error) {
                 const errEl = document.createElement("div");
                 errEl.className = "nbdev-mk-error";
@@ -985,10 +1643,63 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
         const numbered = computeMarksNumbering(loaded.map(({file, document: doc}) => ({file, document: doc})));
         categories = numbered.categories;
 
+        // 识别在同一个 `data-nbdev-compare` 容器内成对出现的 `cards` 视图标注图，自动双拼为左右对照卡。
+        const handledIndices = new Set<number>();
+        const classicFigures: HTMLElement[] = [];
         for (let i = 0; i < loaded.length; i += 1) {
-            mountFigure(loaded[i]!.figure, loaded[i]!.file, numbered.figures[i]!.marks);
+            if (handledIndices.has(i)) continue;
+            const current = loaded[i]!;
+            const currentMarks = numbered.figures[i]!.marks;
+            if (!current.cardsView) {
+                mountFigure(current.figure, current.file, currentMarks);
+                classicFigures.push(current.figure);
+                continue;
+            }
+            const compareParent = current.figure.closest<HTMLElement>("[data-nbdev-compare]");
+            let partnerIndex = -1;
+            if (compareParent) {
+                for (let j = i + 1; j < loaded.length; j += 1) {
+                    if (handledIndices.has(j)) continue;
+                    if (loaded[j]!.cardsView && loaded[j]!.figure.closest("[data-nbdev-compare]") === compareParent) {
+                        partnerIndex = j;
+                        break;
+                    }
+                }
+            }
+            if (compareParent && partnerIndex >= 0) {
+                handledIndices.add(i);
+                handledIndices.add(partnerIndex);
+                mountPairedCards(
+                    compareParent,
+                    {figure: current.figure, marks: currentMarks},
+                    {figure: loaded[partnerIndex]!.figure, marks: numbered.figures[partnerIndex]!.marks},
+                );
+            } else if (compareParent) {
+                // 同一个 data-nbdev-compare 内只有一侧写了 marks JSON 时，另一侧普通 figure 按相同局部框自动同步并排对比。
+                const siblingFigures = [...compareParent.querySelectorAll<HTMLElement>("figure")].filter(
+                    (el) => el.closest("[data-nbdev-compare]") === compareParent && el !== current.figure && !el.hasAttribute("data-nbdev-marks") && el.querySelector("img") !== null,
+                );
+                const sibling = siblingFigures[0] ?? null;
+                handledIndices.add(i);
+                if (sibling) {
+                    const isCurrentFirst = Boolean(current.figure.compareDocumentPosition(sibling) & Node.DOCUMENT_POSITION_FOLLOWING);
+                    if (isCurrentFirst) {
+                        mountPairedCards(compareParent, {figure: current.figure, marks: currentMarks}, {figure: sibling, marks: []});
+                    } else {
+                        mountPairedCards(compareParent, {figure: sibling, marks: []}, {figure: current.figure, marks: currentMarks});
+                    }
+                } else {
+                    mountSingleCards(current.figure, currentMarks);
+                }
+            } else {
+                handledIndices.add(i);
+                mountSingleCards(current.figure, currentMarks);
+            }
         }
-        renderLegendBar(loaded[0]!.figure);
+
+        if (classicFigures.length > 0) {
+            renderLegendBar(classicFigures[0]!);
+        }
         syncRepliedMarkers();
 
         window.addEventListener("resize", relayoutAll, {passive: true});
@@ -1015,6 +1726,14 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
             if (!entry) return null;
             return {
                 marks: entry.marks,
+                hiddenCategories: [...hiddenCategories],
+            };
+        },
+        getCardLightboxMeta(img) {
+            const meta = cardLightboxByImg.get(img);
+            if (!meta) return null;
+            return {
+                ...meta,
                 hiddenCategories: [...hiddenCategories],
             };
         },

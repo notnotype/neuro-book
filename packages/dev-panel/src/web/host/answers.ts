@@ -112,6 +112,13 @@ export function chosenQuestions(
     return editable.filter((state) => ownFlag(draft.touched, state.question.id) || isClearedEditedAnswer(state, draft) || ownString(draft.comments, state.question.id).trim() !== "" || withImages.has(state.question.id));
 }
 
+/** 判断题目标题开头是否已经自带序号（如“1. ”、“1、”、“1）”、“1) ”、“Q1 ”、“第 1 题”），避免界面再重复加一遍题号。 */
+const LEADING_QUESTION_NUMBER_RE = /^(?:Q\s*\d+(?:\s*\/\s*\d+)?(?:[\s.、:：)\]-]|$)|第\s*\d+\s*题(?:[\s.、:：)\]-]|$)|\d+\s*(?:\.(?!\d)|[、)）:：]))/iu;
+
+export function hasLeadingQuestionNumber(label: string): boolean {
+    return LEADING_QUESTION_NUMBER_RE.test(label.trimStart());
+}
+
 /** 这一版新加的题：第一次出现在最新一版，而且不是第一版（第一版的题都是新的，不标）。 */
 export function isNewQuestion(question: Pick<VersionQuestion, "since">, latestVersion: number): boolean {
     return latestVersion > 1 && question.since === latestVersion;

@@ -1,22 +1,23 @@
-import type {ImageAgentMarksSnapshot} from "./agent-marks.js";
+import type {CardLightboxMeta, ImageAgentMarksSnapshot} from "./agent-marks.js";
 import type {LightboxImageItem, LightboxMark} from "./protocol.js";
 import {buildElementSelector, isBridgeElement} from "./selector.js";
 
 /**
- * 评审板页内图片放大触发器（t27 阶段 4）：
- * - 普通图片缺省可点、也可按键盘回车/空格放大；
+ * 评审板页内图片放大触发器（t27 阶段 4、t29 第 2 批）：
+ * - 普通图片与局部裁切视口（`data-nbdev-crop`、`data-nbdev-marks-view="cards"`）缺省可点、也可按回车/空格直开整屏原图；
  * - 绝不抢页面自己处理的点击：链接、按钮、选项、`onclick`、`data-nbdev-no-zoom` 的图片一律跳过；页面用事件委托处理点击时
  *   平台事先看不出来，所以点击后等一会儿再决定：页面调了 `preventDefault()`、打开了 `<dialog>`、换掉了这张图，
  *   或在图上盖了东西（自己的看图层），就让开；
  * - 页面自己的看图层里的图不再套一层平台的放大层；
- * - 自动识别 `data-nbdev-compare` 包住的两张对比图（如定稿与真机）并关联同伴索引；
- * - 收集整页可放大画廊（含每张图上的 Agent 标注）发给宿主弹出全窗 Lightbox，关闭后还焦点给原图。
+ * - 自动识别 `data-nbdev-compare` 包住的两张对比图（含直配局部大图卡）并关联同伴索引，同时附带所属 `[data-nbdev-question]` 题号；
+ * - 收集整页去重后的整屏画廊（含每张图上的 Agent 标注）发给宿主弹出全窗 Lightbox，关闭后还焦点给原触发元素。
  */
 
 export type LightboxTriggerOptions = {
     getSubpage: () => string | null;
     isAnnotateMode: () => boolean;
     getMarksForImage: (img: HTMLImageElement) => ImageAgentMarksSnapshot | null;
+    getCardLightboxMeta?: (img: HTMLImageElement) => CardLightboxMeta | null;
     onOpen: (gallery: LightboxImageItem[], activeIndex: number) => void;
 };
 
@@ -64,6 +65,15 @@ export function isZoomableImage(img: HTMLImageElement): boolean {
     if (rawSrc === "") return false;
     if (isBridgeElement(img)) return false;
     if (img.onclick !== null || img.hasAttribute("onclick")) return false;
+    // 局部裁图视口自带 role="button" 以便键盘触发，不应被 INTERACTIVE_ANCESTOR 排除。
+    const cropViewport = img.closest<HTMLElement>("[data-nbdev-crop-viewport]");
+    if (cropViewport) {
+        if (cropViewport.closest(INTERACTIVE_ANCESTOR) !== null && cropViewport.closest(INTERACTIVE_ANCESTOR) !== cropViewport) return false;
+        const parentCheck = cropViewport.parentElement?.closest(INTERACTIVE_ANCESTOR);
+        if (parentCheck !== null) return false;
+        return !insidePageOverlay(img);
+    }
+    if (img.getAttribute("data-nbdev-marks-source") === "cards" || img.closest('[data-nbdev-marks-source="cards"]') !== null) return false;
     if (img.closest(INTERACTIVE_ANCESTOR) !== null) return false;
     if (insidePageOverlay(img)) return false;
 
@@ -101,9 +111,13 @@ function resolveImageSrc(img: HTMLImageElement): string {
     }
 }
 
+function questionIdForNode(node: Element): string | null {
+    const q = node.closest<HTMLElement>("[data-nbdev-question]")?.getAttribute("data-nbdev-question")?.trim() ?? "";
+    return q !== "" ? q : null;
+}
+
 export function createLightboxTrigger(options: LightboxTriggerOptions): LightboxTriggerController {
-    let lastTriggerImg: HTMLImageElement | null = null;
-    let openDialogsBeforeClick = 0;
+    let lastTriggerEl: HTMLElement | null = null;
     let initialized = false;
 
     function injectStyle(): void {
@@ -117,6 +131,7 @@ export function createLightboxTrigger(options: LightboxTriggerOptions): Lightbox
     function refreshZoomableHints(): void {
         const images = [...document.querySelectorAll<HTMLImageElement>("img")];
         for (const img of images) {
+            if (img.closest("[data-nbdev-crop-viewport]")) continue;
             const zoomable = isZoomableImage(img);
             if (zoomable) {
                 img.setAttribute("data-nbdev-zoomable", "true");
@@ -130,30 +145,35 @@ export function createLightboxTrigger(options: LightboxTriggerOptions): Lightbox
     }
 
     function buildGallery(clicked: HTMLImageElement): {gallery: LightboxImageItem[]; activeIndex: number} | null {
-        const images = [...document.querySelectorAll<HTMLImageElement>("img")].filter(isZoomableImage);
-        const activeIndex = images.indexOf(clicked);
-        if (activeIndex < 0) return null;
+        const allImages = [...document.querySelectorAll<HTMLImageElement>("img")].filter(isZoomableImage);
+        if (!allImages.includes(clicked)) return null;
 
-        const indexOfImg = new Map<HTMLImageElement, number>();
-        images.forEach((img, idx) => indexOfImg.set(img, idx));
+        type SourceEntry = {
+            img: HTMLImageElement;
+            caption: string | null;
+            marks: LightboxMark[];
+            hiddenCategories: string[];
+            questionId: string | null;
+            partnerImg: HTMLImageElement | null;
+            partnerRole: "left" | "right" | null;
+        };
 
-        // 识别每个 `data-nbdev-compare` 容器内的前两张可放大图，建立左右同伴关系。
-        const comparePairs = new Map<number, {partner: number; role: "left" | "right"}>();
-        for (const container of document.querySelectorAll<HTMLElement>("[data-nbdev-compare]")) {
-            const members = [...container.querySelectorAll<HTMLImageElement>("img")].filter((img) => indexOfImg.has(img));
-            if (members.length < 2) continue;
-            const leftIdx = indexOfImg.get(members[0]!)!;
-            const rightIdx = indexOfImg.get(members[1]!)!;
-            if (!comparePairs.has(leftIdx) && !comparePairs.has(rightIdx)) {
-                comparePairs.set(leftIdx, {partner: rightIdx, role: "left"});
-                comparePairs.set(rightIdx, {partner: leftIdx, role: "right"});
-            }
-        }
+        const sources: SourceEntry[] = [];
+        const indexOfSourceImg = new Map<HTMLImageElement, number>();
+        const clickedCardMeta = options.getCardLightboxMeta?.(clicked) ?? null;
+        const targetSourceImg = clickedCardMeta ? clickedCardMeta.sourceImg : clicked;
 
-        const subpage = options.getSubpage();
-        const gallery: LightboxImageItem[] = images.map((img, idx) => {
-            const marksSnap = options.getMarksForImage(img);
-            const agentMarks: LightboxMark[] = (marksSnap?.marks ?? []).map((m) => ({
+        const addSource = (entry: SourceEntry): number => {
+            const existing = indexOfSourceImg.get(entry.img);
+            if (existing !== undefined) return existing;
+            const idx = sources.length;
+            indexOfSourceImg.set(entry.img, idx);
+            sources.push(entry);
+            return idx;
+        };
+
+        const mapMarks = (marks: readonly {markId: string; key: string; category: {id: string}; color: string; box: LightboxMark["box"]; label: string; reason: string | null; suggestion: string | null}[]): LightboxMark[] =>
+            marks.map((m) => ({
                 markId: m.markId,
                 key: m.key,
                 categoryId: m.category.id,
@@ -163,29 +183,106 @@ export function createLightboxTrigger(options: LightboxTriggerOptions): Lightbox
                 reason: m.reason,
                 suggestion: m.suggestion,
             }));
+
+        for (const img of allImages) {
+            const cardMeta = options.getCardLightboxMeta?.(img) ?? null;
+            if (cardMeta) {
+                addSource({
+                    img: cardMeta.sourceImg,
+                    caption: cardMeta.caption,
+                    marks: mapMarks(cardMeta.marks),
+                    hiddenCategories: cardMeta.hiddenCategories,
+                    questionId: questionIdForNode(cardMeta.sourceImg) ?? questionIdForNode(img),
+                    partnerImg: cardMeta.partnerImg,
+                    partnerRole: cardMeta.partnerRole,
+                });
+                continue;
+            }
+            const marksSnap = options.getMarksForImage(img);
+            addSource({
+                img,
+                caption: captionForImage(img),
+                marks: mapMarks(marksSnap?.marks ?? []),
+                hiddenCategories: marksSnap?.hiddenCategories ?? [],
+                questionId: questionIdForNode(img),
+                partnerImg: null,
+                partnerRole: null,
+            });
+        }
+
+        const activeIndex = indexOfSourceImg.get(targetSourceImg) ?? -1;
+        if (activeIndex < 0) return null;
+
+        // 识别每个 `data-nbdev-compare` 容器内的前两张可放大原图，建立左右同伴关系；卡片视图已自带配对则直接复用。
+        const comparePairs = new Map<number, {partner: number; role: "left" | "right"}>();
+        for (let idx = 0; idx < sources.length; idx += 1) {
+            const src = sources[idx]!;
+            if (src.partnerImg && src.partnerRole) {
+                const partnerIdx = indexOfSourceImg.get(src.partnerImg);
+                if (partnerIdx !== undefined && partnerIdx !== idx) {
+                    comparePairs.set(idx, {partner: partnerIdx, role: src.partnerRole});
+                }
+            }
+        }
+        for (const container of document.querySelectorAll<HTMLElement>("[data-nbdev-compare]")) {
+            const members = [...container.querySelectorAll<HTMLImageElement>("img")]
+                .map((img) => {
+                    const meta = options.getCardLightboxMeta?.(img);
+                    return meta ? meta.sourceImg : img;
+                })
+                .filter((img, i, arr) => indexOfSourceImg.has(img) && arr.indexOf(img) === i);
+            if (members.length < 2) continue;
+            const leftIdx = indexOfSourceImg.get(members[0]!)!;
+            const rightIdx = indexOfSourceImg.get(members[1]!)!;
+            if (!comparePairs.has(leftIdx) && !comparePairs.has(rightIdx)) {
+                comparePairs.set(leftIdx, {partner: rightIdx, role: "left"});
+                comparePairs.set(rightIdx, {partner: leftIdx, role: "right"});
+            }
+        }
+
+        const subpage = options.getSubpage();
+        const gallery: LightboxImageItem[] = sources.map((entry, idx) => {
+            const img = entry.img;
             const pair = comparePairs.get(idx) ?? null;
             return {
                 src: resolveImageSrc(img),
                 alt: img.getAttribute("alt") ?? "",
-                caption: captionForImage(img),
+                caption: entry.caption,
                 selector: buildElementSelector(img, document),
                 page: subpage,
                 naturalWidth: img.naturalWidth || Math.round(img.getBoundingClientRect().width) || 0,
                 naturalHeight: img.naturalHeight || Math.round(img.getBoundingClientRect().height) || 0,
-                agentMarks,
-                hiddenCategories: marksSnap?.hiddenCategories ?? [],
+                agentMarks: entry.marks,
+                hiddenCategories: entry.hiddenCategories,
                 comparePartnerIndex: pair ? pair.partner : null,
                 compareRole: pair ? pair.role : null,
+                questionId: entry.questionId,
+                ...(idx === activeIndex && clickedCardMeta ? {initialMarkId: clickedCardMeta.focusMarkId} : {}),
             };
         });
 
         return {gallery, activeIndex};
     }
 
-    function triggerFor(img: HTMLImageElement): void {
+    function resolveTargetImage(target: EventTarget | null): {img: HTMLImageElement; focusEl: HTMLElement} | null {
+        if (target instanceof HTMLImageElement) {
+            const viewport = target.closest<HTMLElement>("[data-nbdev-crop-viewport]");
+            return {img: target, focusEl: viewport ?? target};
+        }
+        if (target instanceof HTMLElement) {
+            const viewport = target.closest<HTMLElement>("[data-nbdev-crop-viewport]");
+            if (viewport) {
+                const img = viewport.querySelector<HTMLImageElement>("img");
+                if (img) return {img, focusEl: viewport};
+            }
+        }
+        return null;
+    }
+
+    function triggerFor(img: HTMLImageElement, focusEl: HTMLElement = img): void {
         const built = buildGallery(img);
         if (!built) return;
-        lastTriggerImg = img;
+        lastTriggerEl = focusEl;
         options.onOpen(built.gallery, built.activeIndex);
     }
 
@@ -206,8 +303,9 @@ export function createLightboxTrigger(options: LightboxTriggerOptions): Lightbox
         document.addEventListener("click", (event) => {
             if (event.defaultPrevented || options.isAnnotateMode()) return;
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            if (!(event.target instanceof HTMLImageElement)) return;
-            const img = event.target;
+            const resolved = resolveTargetImage(event.target);
+            if (!resolved) return;
+            const {img, focusEl} = resolved;
             if (!isZoomableImage(img)) return;
             const {clientX, clientY} = event;
             const {dialogs, hit} = before;
@@ -217,19 +315,20 @@ export function createLightboxTrigger(options: LightboxTriggerOptions): Lightbox
                 // `stopPropagation` 挡不住这里，但 `preventDefault` 可能是排在后面的监听调的。
                 if (event.defaultPrevented || options.isAnnotateMode() || !img.isConnected) return;
                 if (document.querySelectorAll("dialog[open]").length > dialogs) return;
-                if (hit === img && hitAt(clientX, clientY) !== img) return;
-                triggerFor(img);
+                if ((hit === img || hit === focusEl) && hitAt(clientX, clientY) !== hit) return;
+                triggerFor(img, focusEl);
             }, TAKEOVER_CHECK_MS);
         }, false);
 
         document.addEventListener("keydown", (event) => {
             if (event.defaultPrevented || options.isAnnotateMode()) return;
             if (event.key !== "Enter" && event.key !== " ") return;
-            if (!(event.target instanceof HTMLImageElement)) return;
-            const img = event.target;
+            const resolved = resolveTargetImage(event.target);
+            if (!resolved) return;
+            const {img, focusEl} = resolved;
             if (!isZoomableImage(img)) return;
             event.preventDefault();
-            triggerFor(img);
+            triggerFor(img, focusEl);
         }, false);
 
         if (typeof MutationObserver !== "undefined" && document.body) {
@@ -242,7 +341,7 @@ export function createLightboxTrigger(options: LightboxTriggerOptions): Lightbox
         init,
         refreshZoomableHints,
         restoreFocus() {
-            if (lastTriggerImg?.isConnected) lastTriggerImg.focus({preventScroll: true});
+            if (lastTriggerEl?.isConnected) lastTriggerEl.focus({preventScroll: true});
         },
     };
 }
