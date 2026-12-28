@@ -14,6 +14,7 @@ import {provideAgentView} from "../host";
 import AgentConversationComposer from "./AgentConversationComposer.vue";
 import AgentModelPicker from "./AgentModelPicker.vue";
 import AgentRoleModelPicker from "./AgentRoleModelPicker.vue";
+import agentRoleModelPickerSource from "./AgentRoleModelPicker.vue?raw";
 import PlainPromptEditor from "../fallback/PlainPromptEditor.vue";
 import {defineComponent, h, nextTick, shallowRef} from "vue";
 import type {PropType} from "vue";
@@ -123,6 +124,16 @@ describe("AgentRoleModelPicker", () => {
         const byModel = mount(AgentRoleModelPicker, {props: {roles, models, modelKey: "o/g", effectiveModel: "GPT", thinkingLevels: [], thinking: null}});
         expect(byModel.get("[data-model-picker]").attributes("title")).toBe("GPT");
         byModel.unmount();
+    });
+
+    it("M1/S6：页签文案为“按角色 / 全部模型”、专门组写“专门用途”，且页签容器不写死 124px 防截断", async () => {
+        const picker = await open();
+        const tabLabels = [...panel().querySelectorAll<HTMLElement>("[data-model-picker-pages] button[role='radio']")].map((button) => button.textContent?.trim());
+        expect(tabLabels).toEqual(["按角色", "全部模型"]);
+        expect(panel().textContent).toContain("专门用途");
+        expect(panel().textContent).not.toContain("专门的活");
+        expect(agentRoleModelPickerSource).not.toMatch(/\.acv-role-picker__pages\s*\{[^}]*width:\s*124px/u);
+        picker.unmount();
     });
 
     it("选角色不关面板，没绑定的也能选；选模型关面板，用不了的不能选", async () => {
