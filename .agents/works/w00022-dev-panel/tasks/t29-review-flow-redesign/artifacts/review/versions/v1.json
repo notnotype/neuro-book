@@ -1,0 +1,119 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00022-dev-panel",
+    "taskId": "t29-review-flow-redesign",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "nbdev 评审流程：答题栏退成兜底",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "00bc27d940e52fe9dd462aac3ca2b28220820fe228ab9412db6153a991cb4fc0",
+    "files": [
+        "index.html",
+        "prototype/app.js",
+        "prototype/board-data.js",
+        "prototype/img/canon-real.webp",
+        "prototype/img/canon.webp",
+        "prototype/img/chat-real.webp",
+        "prototype/img/chat.webp",
+        "prototype/img/choice-real.webp",
+        "prototype/img/choice.webp",
+        "prototype/img/detail-real.webp",
+        "prototype/img/detail.webp",
+        "prototype/img/diff-real.webp",
+        "prototype/img/diff.webp",
+        "prototype/img/done-real.webp",
+        "prototype/img/done.webp",
+        "prototype/img/home-real.webp",
+        "prototype/img/home.webp",
+        "prototype/img/memory-real.webp",
+        "prototype/img/memory.webp",
+        "prototype/img/sched.webp",
+        "prototype/img/settings-real.webp",
+        "prototype/img/settings.webp",
+        "prototype/img/side-real.webp",
+        "prototype/img/side.webp",
+        "prototype/img/why-draft.webp",
+        "prototype/img/why-real.webp",
+        "prototype/index.html",
+        "prototype/styles.css"
+    ],
+    "questions": [
+        {
+            "id": "sheet-overlay-vs-split",
+            "type": "single",
+            "label": "1. 右侧核对单打开时，浮在画布上还是继续挤压分栏？",
+            "options": [
+                {
+                    "value": "overlay",
+                    "label": "浮在画布右边，不挤动大图"
+                },
+                {
+                    "value": "split",
+                    "label": "保持左右分栏，画布跟着缩窄"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "overlay"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "dock-placement",
+            "type": "single",
+            "label": "2. 审阅进度与提交入口，放底部悬浮条还是收回顶栏？",
+            "options": [
+                {
+                    "value": "bottom-dock",
+                    "label": "放底部悬浮条（可收折到角落）"
+                },
+                {
+                    "value": "top-only",
+                    "label": "收回顶栏，底边完全留空"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bottom-dock"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "home-recent-section",
+            "type": "single",
+            "label": "3. 首页要不要加“最近交过”，直接看 Agent 接住了没有？",
+            "options": [
+                {
+                    "value": "add-recent",
+                    "label": "要，放在「等你拍板」下面"
+                },
+                {
+                    "value": "keep-minimal",
+                    "label": "不要，首页只留待审和 Work"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "add-recent"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T02:10:36.108Z"
+}
