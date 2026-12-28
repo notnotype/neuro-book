@@ -5489,7 +5489,7 @@ window.__NB_ASSETS__ = {"icons": {"codex": {"kind": "image", "src": "data:image/
 })();
 
 </script>
-<script>addEventListener("message",async e=>{const d=e.data;if(!d||d.type!=="board:go")return;const y=document.createElement("style");y.textContent="[class^=demo],[class*=\" demo\"],[class*=demo-]{opacity:0!important;pointer-events:none!important}";document.head.append(y);for(const [s,t] of d.acts){if(s==="hash"){location.hash=t;await new Promise(r=>setTimeout(r,350));continue}const el=[...document.querySelectorAll(s)].find(x=>(!t||x.textContent.trim().includes(t)));if(el)el.click();else console.error("board: 找不到",s,t);await new Promise(r=>setTimeout(r,250))}parent.postMessage({type:"board:done"},"*")});addEventListener("load",()=>setTimeout(()=>parent.postMessage({type:"board:ready"},"*"),350))</script></body>
+<script>addEventListener("message",async e=>{const d=e.data;if(!d||d.type!=="board:go")return;const y=document.createElement("style");y.textContent="[class^=demo],[class*=\" demo\"],[class*=demo-]{opacity:0!important;pointer-events:none!important}";document.head.append(y);for(const [s,t] of d.acts){if(s==="hash"){location.hash=t;await new Promise(r=>setTimeout(r,350));continue}let el;for(let i=0;i<20&&!el;i++){el=[...document.querySelectorAll(s)].find(x=>(!t||x.textContent.trim().includes(t)));if(!el)await new Promise(r=>setTimeout(r,120))}if(el)el.click();else console.error("board: 找不到",s,t);await new Promise(r=>setTimeout(r,250))}parent.postMessage({type:"board:done"},"*")});addEventListener("load",()=>setTimeout(()=>parent.postMessage({type:"board:ready"},"*"),350))</script></body>
 </html>
 
 </html>
