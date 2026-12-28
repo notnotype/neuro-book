@@ -163,18 +163,69 @@ describe("AgentConversationView", () => {
         };
         const roles = (view: ReturnType<typeof mountView>) => ({assistant: view.get('[data-role="assistant"] .acv-role').text(), user: view.get('[data-role="user"] .acv-role').text()});
 
-        it("会话档与 bot 档的助手一侧写会话的 Profile 名、有头像时画圆角方头像；用户一侧写“我”；模型标签与轮末用量保留供悬停与键盘聚焦显现", () => {
-            const plain = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃"})});
+        it("会话档与 bot 档的助手一侧写会话的 Profile 名、有头像时画圆角方头像；用户一侧仅留读屏“我”、时间显示时分悬停看完整时间；模型标签与轮末用量保留供悬停与键盘聚焦显现", () => {
+            const atUser = new Date(2026, 9, 20, 16, 40, 23).getTime();
+            const atBot = new Date(2026, 9, 20, 16, 41, 9).getTime();
+            const timed = (ctx: AgentConversationContext): AgentConversationContext => ({
+                ...ctx,
+                messages: [
+                    {...ctx.messages[0]!, timestamp: atUser},
+                    {...ctx.messages[1]!, timestamp: atBot},
+                ],
+            });
+            const plain = mountView("zh-CN", {}, {ctx: timed(turnCtx({profileName: "星璃"}))});
             expect(roles(plain)).toEqual({assistant: "星璃", user: "我"});
+            expect(plain.get('[data-role="user"] .acv-role').classes()).toContain("sr-only");
+            expect(plain.get('[data-role="user"] time.acv-meta').text()).toBe("16:40");
+            expect(plain.get('[data-role="user"] time.acv-meta').attributes("title")).toContain("16:40:23");
+            expect(plain.get('[data-role="assistant"] time.acv-meta').text()).toBe("16:41");
+            expect(plain.get('[data-role="assistant"] time.acv-meta').attributes("title")).toContain("16:41:09");
             expect(plain.find('[data-role="assistant"] [data-turn-avatar]').exists()).toBe(false);
             plain.unmount();
-            const bot = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃", identity: {name: "小星", avatar: "/api/nbook.bots/avatar/xiaoxing"}, avatar: "/api/nbook.bots/avatar/xiaoxing"}, {placement: "dock", canCreate: false})});
+
+            const bot = mountView("zh-CN", {}, {ctx: timed(turnCtx({profileName: "星璃", identity: {name: "小星", avatar: "/api/nbook.bots/avatar/xiaoxing"}, avatar: "/api/nbook.bots/avatar/xiaoxing"}, {placement: "dock", canCreate: false}))});
             expect(roles(bot)).toEqual({assistant: "星璃", user: "我"});
+            expect(bot.get('[data-role="user"] .acv-role').classes()).toContain("sr-only");
             expect(bot.get('[data-role="assistant"]').text()).not.toContain("小星");
             expect(bot.get('[data-role="assistant"] [data-turn-avatar]').attributes("src")).toBe("/api/nbook.bots/avatar/xiaoxing");
             expect(bot.find('[data-role="assistant"] .acv-badge--model').text()).toBe("deepseek-chat");
             expect(bot.get(".acv-usage").attributes("tabindex")).toBe("0");
             bot.unmount();
+
+            // 来自父 Agent 的消息（带 author）不是用户自己，角色名照常可见（不带 sr-only）。
+            const parentCtx = turnCtx({profileName: "核查员"});
+            parentCtx.messages = [
+                {kind: "user", id: "u-parent", timestamp: atUser, intent: "normal", blocks: [{kind: "text", text: "去查一下"}], contentOmitted: false, author: {label: "星璃", icon: "i-lucide-sparkles"}},
+                parentCtx.messages[1]!,
+            ];
+            const fromParent = mountView("zh-CN", {}, {ctx: parentCtx});
+            expect(fromParent.get('[data-role="user"] .acv-role').text()).toBe("星璃");
+            expect(fromParent.get('[data-role="user"] .acv-role').classes()).not.toContain("sr-only");
+            fromParent.unmount();
+        });
+
+        it("提问工具的常显节点带正常字体类（acv-node-card--prose），避免中文题目落进等宽字体", () => {
+            const ctx = context();
+            ctx.run = {status: "waiting", phase: ""};
+            ctx.messages = [
+                ctx.messages[0]!,
+                {
+                    kind: "assistant",
+                    id: "a-ask",
+                    timestamp: 2,
+                    status: "streaming",
+                    text: "",
+                    thinking: "",
+                    model: "m",
+                    toolCalls: [{id: "c-ask", name: "ask", status: "running", args: {questions: [{question: "第 42 章末尾收尾语气定哪一种？"}]}}],
+                    contentOmitted: false,
+                },
+            ];
+            const view = mountView("zh-CN", {}, {ctx});
+            const card = view.get("[data-node] .nb-collapsible-card");
+            expect(card.classes()).toContain("acv-node-card--prose");
+            expect(card.text()).toContain("第 42 章末尾收尾语气定哪一种？");
+            view.unmount();
         });
 
         it("Profile 名为空写“助手”；英文界面里写英文的缺省名", () => {

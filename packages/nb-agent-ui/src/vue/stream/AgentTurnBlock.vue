@@ -78,6 +78,11 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
 function nodeSubtitle(step: ToolStep): string {
     return props.ctx.workflows[step.id]?.currentAction || rendererOf(step).summary(step.call);
 }
+
+/** 人机交互类节点（提问、切换模式）的副标题是自然语言句子，用正常界面字体，不用等宽字体。 */
+function isProseNode(step: ToolStep): boolean {
+    return rendererOf(step).category === "interact";
+}
 </script>
 
 <template>
@@ -125,6 +130,7 @@ function nodeSubtitle(step: ToolStep): string {
             <CollapsibleCard
                 v-for="step in props.block.steps"
                 :key="step.id"
+                :class="{'acv-node-card--prose': isProseNode(step)}"
                 :running-label="t('turn.running')"
                 :icon="rendererOf(step).icon"
                 :title="text(rendererLabel(rendererOf(step), step.call))"
@@ -152,6 +158,7 @@ function nodeSubtitle(step: ToolStep): string {
         </RenderGuard>
         <CollapsibleCard
             v-else
+            :class="{'acv-node-card--prose': isProseNode(props.block.step)}"
             :running-label="t('turn.running')"
             :icon="rendererOf(props.block.step).icon"
             :title="text(rendererLabel(rendererOf(props.block.step), props.block.step.call))"
@@ -226,6 +233,12 @@ function nodeSubtitle(step: ToolStep): string {
 .acv-block {
     min-width: 0;
     margin-left: var(--nb-agent-block-indent, 24px);
+}
+
+/* 提问等自然语言交互节点用正常界面字体，避免中文在等宽字体下字距发散。 */
+.acv-node-card--prose :deep(.nb-collapsible-card__subtitle) {
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
 }
 
 .acv-prose {

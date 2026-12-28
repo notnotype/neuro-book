@@ -170,7 +170,8 @@ function onSummaryClick(): void {
     padding: 0 10px 0 12px;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
-    background: var(--bg-subtle);
+    /* 比 --bg-subtle 更轻且在暗色下相对白纸微微提亮，贴合定稿的轻盈色阶。 */
+    background: color-mix(in srgb, var(--bg-hover) 35%, var(--panel-surface));
     color: var(--text-secondary);
     text-align: start;
     cursor: pointer;
@@ -179,7 +180,7 @@ function onSummaryClick(): void {
 
 .acv-work__bar:hover {
     border-color: var(--border-color);
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--bg-hover) 70%, var(--panel-surface));
     color: var(--text-main);
 }
 

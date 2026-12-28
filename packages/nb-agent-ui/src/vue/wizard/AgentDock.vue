@@ -220,7 +220,8 @@ const summary = computed(() => {
     padding: 0 10px 0 12px;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
-    background: var(--bg-subtle);
+    /* 与 AgentWorkTray 同一套轻底色阶，暗色下相对白纸微微提亮。 */
+    background: color-mix(in srgb, var(--bg-hover) 35%, var(--panel-surface));
     font-size: var(--text-xs);
     text-align: left;
 }
@@ -232,7 +233,7 @@ const summary = computed(() => {
 
 .acv-dock__bar--interactive:hover {
     border-color: color-mix(in srgb, var(--status-warning) 35%, var(--divider));
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--bg-hover) 70%, var(--panel-surface));
 }
 
 .acv-dock__bar b {

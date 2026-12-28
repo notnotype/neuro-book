@@ -98,6 +98,9 @@ describe("WorkbenchPanelHead 的标题区", () => {
         expect(document.querySelector("[data-panel-head-end] [data-probe-more]")).not.toBeNull();
         handle().click();
         expect(activated).toEqual([TAB.id]);
+        // 标题容器与按钮都在盒模型内裁切，不因 100% 宽叠加正外边距把右端下拉箭头顶到“⋯”上。
+        expect(handle().closest(".workbench-panel-head__view-title")).not.toBeNull();
+        expect(document.querySelector(".workbench-panel-head__view-handle")?.querySelector("[data-panel-head-title]")).not.toBeNull();
     });
 
     it("内容区的名称来自隐藏的声明标题，与按钮写什么无关", async () => {

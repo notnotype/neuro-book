@@ -559,6 +559,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 .workbench-panel-head--view-start .workbench-panel-head__view-title {
     flex: 0 1 auto;
     min-width: 0;
+    overflow: hidden;
 }
 
 .workbench-panel-head--view-start:not(:has(.workbench-panel-head__view-after:not(:empty))) .workbench-panel-head__view-title {
@@ -571,14 +572,15 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 }
 
 .workbench-panel-head--view-start:not(:has(.workbench-panel-head__view-after:not(:empty))) .workbench-panel-head__view-handle {
-    /* 没有紧挨标题的切换控件时占满中间：视图把控件放在左端、标题留空时，中间的空白照样能拿起面板。 */
+    /* 没有紧挨标题的切换控件时占满中间：只用内边距留空、不叠加外边距，避免 100% 宽把下拉箭头顶到右端“⋯”上。 */
     width: 100%;
-    padding-inline: 0;
-    margin-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-2));
+    margin-inline-start: 0;
+    padding-inline: var(--space-1);
 }
 
-.workbench-panel-head--view-start .workbench-panel-head__view-side:has(.workbench-panel-head__fold) + .workbench-panel-head__view-title .workbench-panel-head__view-handle {
-    margin-inline-start: var(--space-1);
+/* 左侧没有折叠箭头也没有视图起始按钮时，岛顶行的左内边距对齐到展开标记竖线。 */
+.workbench-panel-head--view-start:not(:has(.workbench-panel-head__view-after:not(:empty))) .workbench-panel-head__view-side:not(:has(.workbench-panel-head__fold)):not(:has(.workbench-panel-head__view-start:not(:empty))) + .workbench-panel-head__view-title .workbench-panel-head__view-handle {
+    padding-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-2));
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-handle:not([aria-haspopup]):hover {
@@ -626,6 +628,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 
 .workbench-panel-head__view-title {
     min-width: 0;
+    overflow: hidden;
     margin: 0;
     font: inherit;
 }
@@ -633,9 +636,12 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 .workbench-panel-head__view-handle {
     display: flex;
     align-items: center;
+    box-sizing: border-box;
+    min-width: 0;
     max-width: 100%;
     height: var(--control-h-sm);
     padding-inline: var(--space-2);
+    overflow: hidden;
     border-radius: var(--radius-control);
     color: var(--text-main);
     font-size: var(--text-sm);
@@ -654,6 +660,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     white-space: nowrap;
 }

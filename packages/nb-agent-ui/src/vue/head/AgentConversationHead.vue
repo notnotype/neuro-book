@@ -265,12 +265,14 @@ const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.e
 }
 
 .acv-head__name {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     color: var(--text-main);
     font-size: var(--text-sm);
     font-weight: 600;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 @container (max-width: 420px) {

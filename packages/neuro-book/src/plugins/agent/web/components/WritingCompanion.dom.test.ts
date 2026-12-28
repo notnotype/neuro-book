@@ -6,8 +6,9 @@
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
-import {defineComponent, h, ref, shallowRef} from "vue";
-import type {Ref} from "vue";
+import {defineComponent, h, ref, shallowRef, Teleport} from "vue";
+import type {PropType, Ref} from "vue";
+import type {ViewHead} from "nbook/plugins/workbench/shared/contracts";
 
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 
@@ -26,13 +27,24 @@ import WritingCompanion from "./WritingCompanion.vue";
  * 暴露 `focusComposer` 与 `insertIntoComposer`；真对话要整套宿主与服务才能挂，在 e2e。
  */
 const Conversation = defineComponent({
-    props: {close: {type: Function, default: null}, escape: {type: Function, default: null}},
+    props: {
+        head: {type: Object as PropType<ViewHead | null>, default: null},
+        close: {type: Function, default: null},
+        escape: {type: Function, default: null},
+    },
     setup(props, {expose}) {
         expose({focusComposer: () => void (document.body.dataset.composerFocused = "yes"), insertIntoComposer: () => true});
-        return () => h("div", {"data-fake-conversation": ""}, [
-            props.close === null ? null : h("button", {type: "button", "data-fake-close": "", onClick: () => (props.close as () => void)()}, "关闭"),
-            h("button", {type: "button", "data-fake-escape": "", onClick: () => (props.escape as (() => void) | null)?.()}, "Esc"),
-        ]);
+        return () => {
+            const slots = props.head?.slots.value ?? null;
+            const placed = slots !== null;
+            return h("div", {"data-fake-conversation": ""}, [
+                placed ? h(Teleport, {to: slots.title as HTMLElement}, [h("span", {"data-fake-head-title": ""}, "重复名字")]) : null,
+                placed && slots.afterTitle ? h(Teleport, {to: slots.afterTitle as HTMLElement}, [h("div", {"data-fake-delegates-switch": ""}, "聊天/委托单")]) : null,
+                placed ? h(Teleport, {to: slots.end as HTMLElement}, [h("button", {type: "button", "data-fake-more": ""}, "⋯")]) : null,
+                props.close === null ? null : h("button", {type: "button", "data-fake-close": "", onClick: () => (props.close as () => void)()}, "关闭"),
+                h("button", {type: "button", "data-fake-escape": "", onClick: () => (props.escape as (() => void) | null)?.()}, "Esc"),
+            ]);
+        };
     },
 });
 
@@ -374,5 +386,24 @@ describe("写作搭子", () => {
         expect(lyra.querySelector(".wc-avatar")?.textContent?.trim()).toBe("L");
         expect(chip("vega").querySelector(".wc-avatar")?.textContent?.trim()).toBe("V");
         expect(dockButton().getAttribute("aria-label")).toBe("Dock to the right");
+    });
+
+    it("单层合并头：对话的聊天/委托单与更多菜单并进搭子头，选中 bot 时隐藏对话自己的标题槽位不留重复头像名字", async () => {
+        const {host} = setup();
+        await flushPromises();
+        const head = document.querySelector("[data-companion-head]")!;
+        expect(head.querySelector("[data-companion-head-after] [data-fake-delegates-switch]")).not.toBeNull();
+        expect(head.querySelector("[data-companion-head-end] [data-fake-more]")).not.toBeNull();
+        expect(head.querySelector("[data-companion-dock]")).not.toBeNull();
+        expect(head.querySelector("[data-companion-collapse]")).not.toBeNull();
+
+        await host.open("bot-lyra");
+        await flushPromises();
+        const titleSlot = head.querySelector<HTMLElement>("[data-companion-head-title]")!;
+        expect(titleSlot.style.display).toBe("none");
+        // 打开普通非 bot 会话（没有选中任何 bot 芯片，也不盖层）时，标题兜底槽位可见。
+        await host.open("plain-1");
+        await flushPromises();
+        expect(titleSlot.style.display).not.toBe("none");
     });
 });

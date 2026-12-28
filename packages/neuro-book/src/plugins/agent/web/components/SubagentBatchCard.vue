@@ -242,7 +242,8 @@ function openDetail(row: BatchRow): void {
     max-width: 620px;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    background: var(--bg-subtle);
+    /* 比 --bg-subtle 更轻盈，暗色下相对白纸 --panel-surface 微微提亮。 */
+    background: color-mix(in srgb, var(--bg-hover) 35%, var(--panel-surface));
     overflow: hidden;
 }
 
@@ -264,7 +265,7 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__trigger:hover {
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--bg-hover) 70%, var(--panel-surface));
     color: var(--text-main);
 }
 
@@ -392,7 +393,7 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__item:not(:disabled):hover {
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--bg-hover) 70%, var(--panel-surface));
     color: var(--text-main);
 }
 

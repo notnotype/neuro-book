@@ -128,7 +128,7 @@ describe("SubagentBatchCard", () => {
             {id: "c1", name: "agent_spawn", status: "success", invocation: "inv-1", args: {name: "校对人名"}, result: {text: "", truncated: false, details: {sessionId: "w1", runId: "r1", status: "running"}}},
         ];
         const tree: TreeItem[] = [
-            {id: "w1", parent: "root", callId: "c1", invocation: "inv-1", forked: false, profile: null, name: "校对人名", state: "question", runId: "r1", runs: [], question: {text: "苏晴改名吗？"}},
+            {id: "w1", parent: "root", callId: "c1", invocation: "inv-1", forked: false, profile: null, name: "校对人名", state: "question", runId: "r1", runs: [], question: {id: "q1", text: "苏晴改名吗？"}},
         ];
         const wrapper = mountBatch(calls, tree);
         expect(wrapper.get("[data-subagent-batch]").attributes("data-tone")).toBe("running");

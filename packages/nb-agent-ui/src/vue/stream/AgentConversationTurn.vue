@@ -20,7 +20,7 @@ import AgentRetryNotice from "./AgentRetryNotice.vue";
 import AgentTurnBlock from "./AgentTurnBlock.vue";
 import AgentUserContent from "./AgentUserContent.vue";
 import {describeTurn, describeUsage} from "../../process-summary";
-import {formatClock} from "../../format";
+import {formatClockMinute, formatFullTimestamp} from "../../format";
 import {useBrokenAvatar} from "../broken-avatar";
 import {useAgentRenderers, useAgentText} from "../host";
 import type {ViewAction} from "../view-action";
@@ -216,12 +216,12 @@ function bare(message: UserMessageView): boolean {
 </script>
 
 <template>
-    <article class="acv-turn" :data-turn-status="turn.status" :data-inserted-turn="turn.inserted !== null || undefined">
+    <article class="acv-turn" :data-turn-status="turn.status" :data-inserted-turn="turn.inserted !== null || undefined" :data-continued="turn.continued || undefined">
         <div v-if="turn.user" class="acv-message" data-role="user" :data-self="turn.user.author === undefined ? 'true' : undefined">
             <header class="acv-message__head">
                 <span v-if="turn.user.author !== undefined" class="acv-avatar" :data-tone="userRole.tone" aria-hidden="true"><span :class="userRole.icon" /></span>
-                <span class="acv-role">{{ text(userRole.label) }}</span>
-                <time class="acv-meta">{{ formatClock(turn.user.timestamp, locale) }}</time>
+                <span class="acv-role" :class="{'sr-only': turn.user.author === undefined}">{{ text(userRole.label) }}</span>
+                <time class="acv-meta" :title="formatFullTimestamp(turn.user.timestamp, locale)">{{ formatClockMinute(turn.user.timestamp, locale) }}</time>
                 <template v-if="turn.user.delivery === 'pending'">
                     <!-- 合并留着的话发出的那一条：前面别人的话先跑，写还有几条，免得看着像卡住（ui/agent-conversation-view.md）。 -->
                     <Spinner size="sm" :label="pendingLabel(turn.user)" />
@@ -295,7 +295,7 @@ function bare(message: UserMessageView): boolean {
                 <img v-if="assistantAvatar !== null" :src="assistantAvatar" alt="" class="acv-avatar-img" draggable="false" data-turn-avatar @error="onAssistantAvatarError">
                 <span v-else class="acv-avatar" :data-tone="assistantRole.tone" aria-hidden="true"><span :class="assistantIcon" /></span>
                 <span class="acv-role" :title="assistantName">{{ assistantName }}</span>
-                <time v-if="lastAssistant" class="acv-meta acv-meta--reply-time">{{ formatClock(lastAssistant.timestamp, locale) }}</time>
+                <time v-if="lastAssistant" class="acv-meta acv-meta--reply-time" :title="formatFullTimestamp(lastAssistant.timestamp, locale)">{{ formatClockMinute(lastAssistant.timestamp, locale) }}</time>
                 <span v-if="lastAssistant?.model" class="acv-badge acv-badge--model" :title="lastAssistant.model">{{ lastAssistant.model }}</span>
                 <Spinner v-if="turn.status === 'running'" size="sm" :label="statusLabel" />
                 <span v-if="statusLabel" class="acv-badge acv-badge--state" :data-status="turn.status">{{ statusLabel }}</span>
@@ -418,16 +418,26 @@ function bare(message: UserMessageView): boolean {
 .acv-turn {
     display: flex;
     flex-direction: column;
-    gap: 18px;
-    margin-bottom: 22px;
+    gap: 12px;
+    margin-bottom: 16px;
     /* 内容相对角色行的缩进；AgentTurnBlock 与 AgentChainBlock 读它，整轮展开的过程容器里改小。 */
     --nb-agent-block-indent: 33px;
     --nb-agent-bubble-radius: var(--radius-panel);
 }
 
+/* 只有悬停用量行的轮末已自带约 16px 隐形高度，收紧底边距让相邻两条消息的视觉间隔贴近 18px 节奏，悬停显现用量时不抖动版面。 */
+.acv-turn:has(.acv-turn-end--usage-only) {
+    margin-bottom: 2px;
+}
+
+/* 同一助手连说两段时再收紧一点，避免中间空出过大断层。 */
+.acv-turn[data-continued] {
+    margin-top: -2px;
+}
+
 /* 插进来的消息只有一行：与前后的轮挨得近一些，连着几条也不隔开一大段。 */
 .acv-turn[data-inserted-turn] {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .acv-message {
@@ -437,32 +447,27 @@ function bare(message: UserMessageView): boolean {
     container-type: inline-size;
 }
 
-/* 用户自己的发言：靠右温润气泡，元信息轻放其下。 */
+/* 用户自己的发言：靠右温润气泡，元信息轻放其下（“我”只留给读屏，视觉只显示时分）。 */
 .acv-message[data-self="true"] {
     align-items: flex-end;
 }
 
 .acv-message__head {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 9px;
     min-width: 0;
-    min-height: 26px;
-    margin-bottom: 6px;
+    min-height: 24px;
+    margin-bottom: 4px;
 }
 
 .acv-message[data-self="true"] .acv-message__head {
     order: 2;
     justify-content: flex-end;
     gap: 6px;
-    min-height: 22px;
+    min-height: 18px;
     margin: 4px 2px 0 0;
-}
-
-.acv-message[data-self="true"] .acv-role {
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    font-weight: var(--weight-normal, 400);
 }
 
 .acv-message[data-self="true"] .acv-message__actions {
@@ -633,7 +638,8 @@ function bare(message: UserMessageView): boolean {
     padding: 11px 16px;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: 16px 16px 5px 16px;
-    background: var(--bg-subtle);
+    /* 相比 --bg-subtle 更轻盈，且在暗色下相对白纸 --panel-surface 微微提亮而非下沉。 */
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
     color: var(--text-main);
     font-size: var(--text-md);
     line-height: 1.65;
@@ -706,6 +712,7 @@ function bare(message: UserMessageView): boolean {
 
 .acv-turn-end--usage-only {
     margin-top: 2px;
+    line-height: 1.2;
 }
 
 /* 用量（耗时、token、费用）平时安静隐藏，悬停或键盘聚焦该条消息时显现，且自身可聚焦。 */
