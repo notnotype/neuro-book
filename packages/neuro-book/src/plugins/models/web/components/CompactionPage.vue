@@ -79,6 +79,7 @@ function onModeKeydown(event: KeyboardEvent, index: number, disabled: boolean, w
                         :aria-checked="row.value.mode === option.value ? 'true' : 'false'"
                         :tabindex="row.value.mode === option.value ? 0 : -1"
                         :disabled="row.disabled"
+                        :data-label="option.label"
                         @click="row.write(STARTING[option.value as Mode])"
                         @keydown="onModeKeydown($event, index, row.disabled, row.write)"
                     >{{ option.label }}</button>
@@ -123,7 +124,10 @@ function onModeKeydown(event: KeyboardEvent, index: number, disabled: boolean, w
 }
 
 .compaction__option {
+    display: inline-grid;
     height: var(--control-h-sm);
+    align-content: center;
+    justify-items: center;
     padding: 0 11px;
     border: 0;
     border-radius: 8px;
@@ -136,6 +140,17 @@ function onModeKeydown(event: KeyboardEvent, index: number, disabled: boolean, w
     white-space: nowrap;
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+/* 按粗体预先占宽：切换选中时字重变粗不改变自身与旁边每一项的左边位置与宽度。 */
+.compaction__option::after {
+    content: attr(data-label);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--weight-strong);
+    pointer-events: none;
+    user-select: none;
 }
 
 .compaction__option:hover:not(:disabled):not(.compaction__option--active) {

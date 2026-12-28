@@ -71,6 +71,7 @@ function toggleFlag(key: FlagKey): void {
                         :class="{'models-filter__pill--active': filters.brand === brand}"
                         :aria-pressed="filters.brand === brand"
                         :data-filter-brand="brand"
+                        :data-label="brandLabel(brand)"
                         @click="selectBrand(brand)"
                     >{{ brandLabel(brand) }}</button>
                 </div>
@@ -87,6 +88,7 @@ function toggleFlag(key: FlagKey): void {
                         :class="{'models-filter__pill--active': filters[flag.key]}"
                         :aria-pressed="filters[flag.key]"
                         :data-filter-flag="flag.key"
+                        :data-label="text(flag.labelKey)"
                         @click="toggleFlag(flag.key)"
                     >{{ text(flag.labelKey) }}</button>
                 </div>
@@ -150,9 +152,10 @@ function toggleFlag(key: FlagKey): void {
 }
 
 .models-filter__pill {
-    display: inline-flex;
+    display: inline-grid;
     height: 28px;
-    align-items: center;
+    align-content: center;
+    justify-items: center;
     padding: 0 10px;
     border: 0;
     border-radius: 8px;
@@ -163,6 +166,16 @@ function toggleFlag(key: FlagKey): void {
     color: var(--text-secondary);
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.models-filter__pill::after {
+    content: attr(data-label);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--weight-strong);
+    pointer-events: none;
+    user-select: none;
 }
 
 .models-filter__pill:hover:not(.models-filter__pill--active) {

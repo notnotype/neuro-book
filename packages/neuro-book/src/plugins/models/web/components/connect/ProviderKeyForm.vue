@@ -129,6 +129,7 @@ defineExpose({
                     :class="{'keyform__choice--active': draft.local === option.value}"
                     :aria-checked="draft.local === option.value ? 'true' : 'false'"
                     :tabindex="draft.local === option.value ? 0 : -1"
+                    :data-label="option.label"
                     @click="set('local', option.value)"
                     @keydown="onChoiceKeydown($event, index, localOptions, (value) => set('local', value))"
                 >{{ option.label }}</button>
@@ -145,6 +146,7 @@ defineExpose({
                     :class="{'keyform__choice--active': (draft.region ?? '') === option.value}"
                     :aria-checked="(draft.region ?? '') === option.value ? 'true' : 'false'"
                     :tabindex="(draft.region ?? '') === option.value ? 0 : -1"
+                    :data-label="option.label"
                     @click="set('region', option.value)"
                     @keydown="onChoiceKeydown($event, index, regionOptions, (value) => set('region', value))"
                 >{{ option.label }}</button>
@@ -244,7 +246,10 @@ defineExpose({
     padding: 2px;
 }
 .keyform__choice {
+    display: inline-grid;
     height: var(--control-h-sm);
+    align-content: center;
+    justify-items: center;
     padding: 0 11px;
     border: 0;
     border-radius: 8px;
@@ -257,6 +262,15 @@ defineExpose({
     white-space: nowrap;
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.keyform__choice::after {
+    content: attr(data-label);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--weight-strong);
+    pointer-events: none;
+    user-select: none;
 }
 .keyform__choice:hover:not(.keyform__choice--active) {
     background: color-mix(in srgb, var(--text-main) 6%, transparent);

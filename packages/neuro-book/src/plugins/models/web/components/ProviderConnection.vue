@@ -8,8 +8,6 @@ import {isCustomProxyAddress} from "nbook/plugins/network/shared/contracts";
 import {fullTime} from "nbook/shared/short-time";
 
 import type {CheckState} from "../models-store";
-import {readModelsPolishVariant} from "../polish-variant";
-import type {ModelsPolishVariant} from "../polish-variant";
 import {isProviderKeyReady, providerNeedsConnectionAttention, providerStatusOf} from "../provider-status";
 import {useModelsText} from "../text";
 import ApiDetectResults from "./ApiDetectResults.vue";
@@ -18,10 +16,9 @@ import HeadersEditor from "./HeadersEditor.vue";
 
 /**
  * 服务商连接区（同名 .md，docs/specs/models/settings-pages.md 输出 4、5、20、21、23）：
- * 支持评审期双方案（`?variant=a` 缺省 / `?variant=b`）：
- * - 平时态：方案 A 零副行，由头部“连接设置”触发；方案 B 呈现 1 张 40px 安静人话状态条，不暴露裸网址、协议或打码密钥。
+ * - 平时态：服务商名下零副行，由头部“连接设置”开关触发展开（独立预览无头部时给出紧凑按钮）。
  * - 展开/故障态：统一 2 列严丝合缝对齐表单，清除/保存/取消/眼睛落进密钥框尾，还原落进地址框尾，接口格式与检测协议合框；
- *   认证、代理、请求头与模型名单直接呈现实时值（方案 A 横向实时属性条，方案 B 纵向键值行），点哪项改哪项。
+ *   认证、代理、请求头与模型名单一行一项常驻呈现实时值，点哪行原地展开哪项编辑器；拉取失败时只在顶部故障横幅写一次。
  */
 export type ProviderProxy = {mode: "system"} | {mode: "direct"} | {mode: "custom"; url: string};
 export type ProviderPatch = {
@@ -48,9 +45,7 @@ const props = withDefaults(defineProps<{
     loginLink?: string;
     loginNotice?: string;
     loginBusy?: "login" | "logout" | null;
-    /** 界面画法：`"a"` 缺省（头部入口 + 横向实时属性条）；`"b"`（人话状态卡 + 纵向键值行）。 */
-    variant?: ModelsPolishVariant;
-    /** 方案 A 下由头部承载收起态触发按钮，本组件收起时不渲染额外行。 */
+    /** 由头部承载收起态触发按钮时为真，本组件收起时不渲染额外行。 */
     hideSummary?: boolean;
 }>(), {
     template: null,
@@ -62,7 +57,6 @@ const props = withDefaults(defineProps<{
     loginLink: "",
     loginNotice: "",
     loginBusy: null,
-    variant: () => readModelsPolishVariant(),
     hideSummary: false,
 });
 
@@ -153,23 +147,11 @@ const accessKind = computed<"login" | "keyless" | "env" | "apiKey">(() => {
 
 const accessIcon = computed(() => {
     if (accessKind.value === "login") return "i-lucide-user-round-check";
-    if (accessKind.value === "keyless") return "i-lucide-cpu";
+    if (accessKind.value === "keyless") return "i-lucide-monitor";
     return "i-lucide-key-round";
 });
 
 const cardTitle = computed(() => text(`connection.cardTitle.${accessKind.value}`));
-
-// 方案 B 平时态的一句人话状态：讲清接法与健康态，绝不裸排网址、协议或打码密钥。
-const plainSummaryText = computed(() => {
-    if (login.value !== null) {
-        return login.value.account === null
-            ? text("connection.plain.signedInNoAccount")
-            : text("connection.plain.signedIn", {account: login.value.account});
-    }
-    if (keyless.value || props.provider.key.kind === "keyless") return text("connection.plain.keyless");
-    if (props.provider.key.kind === "env") return text("connection.plain.env", {name: props.provider.key.name});
-    return props.provider.proxy?.mode === "custom" ? text("connection.plain.storedProxy") : text("connection.plain.stored");
-});
 
 // ---- 模型列表来源（service.md“模型来源”）----
 const source = computed(() => props.provider.source);
@@ -191,11 +173,13 @@ const sourceLine = computed((): {text: string; error: boolean} => {
     return {text: blank.value ? text("models.source.none") : text("models.source.catalog"), error: false};
 });
 
-/** 登录型服务商在报错条旁是否直给登录/重新登录按钮。 */
+/** 顶部故障横幅是否已呈现本次模型名单拉取失败或未受理原因：为真时下方不再重复写一遍“拉取失败”与“重新拉取”。 */
+const sourceErrorInBanner = computed(() => props.sourceError !== "" || sourceLine.value.error);
+
+/** 登录型服务商在报错条旁直给重新登录按钮（仅在有拉取鉴权失败等故障条出现时随横幅一起呈现）。 */
 const loginAlertAction = computed((): string | null => {
-    if (login.value === null || login.value.state === "pending") return null;
-    if (source.value.error?.reason === "auth" || login.value.state === "expired") return text("connection.login.relogin");
-    if (login.value.state === "signed-out") return text("connection.login.start");
+    if (login.value === null) return null;
+    if (login.value.state === "expired" || source.value.error?.reason === "auth") return text("connection.login.relogin");
     return null;
 });
 
@@ -549,61 +533,56 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
 
 <template>
     <section
-        v-if="expanded || !(variant === 'a' && hideSummary)"
+        v-if="expanded || !hideSummary"
         ref="root"
         class="provider-conn"
-        :class="`provider-conn--${variant}`"
         :data-conn-open="expanded ? '' : undefined"
-        :data-conn-variant="variant"
     >
-        <!-- 健康默认态（方案 B 或独立预览）：1 张 40px 安静人话状态条，不裸排地址、协议与打码密钥 -->
-        <button
+        <!-- 独立预览无头部时给一枚紧凑开关；真实页面由 ProviderHeader 右端承载 -->
+        <Button
             v-if="!expanded"
-            type="button"
-            class="provider-conn__plain-card nb-ui-focus-ring"
+            size="xs"
+            variant="ghost"
+            icon-class="i-lucide-sliders-horizontal"
             aria-expanded="false"
             data-conn-summary
             @click="expandFromSummary"
-        >
-            <span class="provider-conn__plain-left">
-                <span class="provider-conn__plain-badge" aria-hidden="true">
-                    <span :class="accessIcon" class="provider-conn__plain-badge-icon" />
-                </span>
-                <span class="provider-conn__plain-text">{{ plainSummaryText }}</span>
-            </span>
-            <span class="provider-conn__plain-action">
-                <span>{{ text("connection.edit") }}</span>
-                <span class="i-lucide-chevron-right provider-conn__plain-chevron" aria-hidden="true" />
-            </span>
-        </button>
+        >{{ text("connection.open") }}</Button>
 
         <!-- 展开态：故障自动展开或手动点击展开 -->
         <div v-else class="provider-conn__panel" data-conn-expanded>
-            <!-- 展开卡抬头：标明接入方式；方案 B 或无头部按钮时右端给“完成 / 收起” -->
+            <!-- 展开卡抬头：标明接入方式；无头部按钮时右端给“收起” -->
             <div class="provider-conn__head">
                 <span class="provider-conn__head-title">
                     <span :class="accessIcon" class="provider-conn__head-icon" aria-hidden="true" />
                     <span>{{ cardTitle }}</span>
                 </span>
                 <Button
-                    v-if="canCollapse && !(variant === 'a' && hideSummary)"
+                    v-if="canCollapse && !hideSummary"
                     size="xs"
                     variant="ghost"
                     data-conn-collapse
                     @click="collapseFromButton"
-                >{{ variant === "b" ? text("connection.done") : text("connection.collapse") }}</Button>
+                >{{ text("connection.collapse") }}</Button>
             </div>
 
-            <!-- 故障横幅：报错旁直接放“换一把 / 重新登录”与“重新拉取” -->
-            <div v-if="alertBanner !== null" class="provider-conn__alert" :class="`provider-conn__alert--${alertBanner.tone}`" role="alert" data-conn-alert>
+            <!-- 故障横幅：报错旁直接放“换一把 / 重新登录”与“重新拉取”；拉取失败时以此为唯一出处，下方不重复 -->
+            <div
+                v-if="alertBanner !== null"
+                class="provider-conn__alert"
+                :class="`provider-conn__alert--${alertBanner.tone}`"
+                role="alert"
+                data-conn-alert
+                :data-source-status="sourceErrorInBanner ? '' : undefined"
+            >
                 <span class="provider-conn__alert-main">
                     <span :class="alertBanner.tone === 'danger' ? 'i-lucide-circle-alert' : 'i-lucide-triangle-alert'" class="provider-conn__alert-icon" aria-hidden="true" />
-                    <span data-source-problem>{{ alertBanner.message }}</span>
+                    <span data-source-problem :data-source-error="sourceError !== '' ? '' : undefined">{{ alertBanner.message }}</span>
                 </span>
                 <span class="provider-conn__alert-actions">
                     <Button v-if="loginAlertAction !== null" size="xs" variant="secondary" icon-class="i-lucide-log-in" :disabled="disabled || loginBusy !== null" data-conn-relogin @click="emit('login')">{{ loginAlertAction }}</Button>
                     <Button v-if="login === null && !keyless" size="xs" variant="secondary" :disabled="disabled" data-conn-fix-key @click="focusKey">{{ text("connection.key.replace") }}</Button>
-                    <Button v-if="keyReady" size="xs" variant="secondary" icon-class="i-lucide-refresh-cw" :disabled="disabled" data-conn-pull @click="emit('refresh-source')">{{ text("models.source.refresh") }}</Button>
+                    <Button v-if="keyReady" size="xs" variant="secondary" icon-class="i-lucide-refresh-cw" :disabled="disabled" data-conn-pull :data-source-refresh="sourceErrorInBanner ? '' : undefined" @click="emit('refresh-source')">{{ text("models.source.refresh") }}</Button>
                 </span>
             </div>
 
@@ -800,124 +779,8 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
                 </template>
             </div>
 
-            <!-- 第 5 处 · 方案 A：横向实时属性条（不点开就能看见各项当前值，点哪项在下方原地展开那一项） -->
-            <div v-if="variant === 'a'" class="provider-conn__attrs-a" data-conn-attrs>
-                <div class="provider-conn__strip">
-                    <button
-                        v-if="login === null"
-                        type="button"
-                        class="provider-conn__attr-pill nb-ui-focus-ring"
-                        :class="{'provider-conn__attr-pill--active': activeAttr === 'auth'}"
-                        :aria-expanded="activeAttr === 'auth' ? 'true' : 'false'"
-                        data-conn-attr="auth"
-                        @click="toggleAttr('auth')"
-                    >
-                        <span class="provider-conn__attr-k">{{ text("connection.auth.shortLabel") }}</span>
-                        <span class="provider-conn__attr-v">{{ authSummary }}</span>
-                        <span :class="activeAttr === 'auth' ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="provider-conn__attr-caret" aria-hidden="true" />
-                    </button>
-
-                    <button
-                        type="button"
-                        class="provider-conn__attr-pill nb-ui-focus-ring"
-                        :class="{'provider-conn__attr-pill--active': activeAttr === 'proxy'}"
-                        :aria-expanded="activeAttr === 'proxy' ? 'true' : 'false'"
-                        data-conn-attr="proxy"
-                        @click="toggleAttr('proxy')"
-                    >
-                        <span class="provider-conn__attr-k">{{ text("connection.proxy.label") }}</span>
-                        <span class="provider-conn__attr-v">{{ proxySummary }}</span>
-                        <span :class="activeAttr === 'proxy' ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="provider-conn__attr-caret" aria-hidden="true" />
-                    </button>
-
-                    <button
-                        v-if="login === null"
-                        type="button"
-                        class="provider-conn__attr-pill nb-ui-focus-ring"
-                        :class="{'provider-conn__attr-pill--active': activeAttr === 'headers'}"
-                        :aria-expanded="activeAttr === 'headers' ? 'true' : 'false'"
-                        data-conn-attr="headers"
-                        @click="toggleAttr('headers')"
-                    >
-                        <span class="provider-conn__attr-k">{{ text("connection.headers.label") }}</span>
-                        <span class="provider-conn__attr-v">{{ headersSummary }}</span>
-                        <span :class="activeAttr === 'headers' ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="provider-conn__attr-caret" aria-hidden="true" />
-                    </button>
-                </div>
-
-                <!-- 模型名单独立占一行：左对齐标签与状态，右对齐重新拉取，避免长文案折行悬空。 -->
-                <div class="provider-conn__strip-source" data-source-status>
-                    <span class="provider-conn__strip-source-main">
-                        <span class="provider-conn__strip-source-k">{{ text("models.source.title") }}</span>
-                        <span class="provider-conn__strip-source-text" :class="{'provider-conn__hint--error': sourceLine.error}" aria-live="polite">{{ sourceLine.text }}</span>
-                    </span>
-                    <button
-                        type="button"
-                        class="provider-conn__strip-refresh nb-ui-focus-ring"
-                        :disabled="disabled || !keyReady"
-                        data-source-refresh
-                        @click="emit('refresh-source')"
-                    >
-                        <span class="i-lucide-refresh-cw provider-conn__strip-refresh-icon" aria-hidden="true" />
-                        <span>{{ text("models.source.refresh") }}</span>
-                    </button>
-                </div>
-
-                <p v-if="!keyReady" class="provider-conn__strip-note" data-source-needs-key>{{ login === null ? text("models.source.needsKey") : text("models.source.needsLogin") }}</p>
-                <p v-if="sourceError !== ''" class="provider-conn__strip-note provider-conn__hint--error" role="alert" data-source-error>{{ sourceError }}</p>
-
-                <!-- 点中哪项就在条下方原地展开那一项，仍守 92px + 1fr 对齐网格 -->
-                <div v-if="activeAttr !== null" class="provider-conn__attr-editor" :data-conn-attr-editor="activeAttr">
-                    <div v-if="activeAttr === 'auth' && login === null" class="provider-conn__grid-row">
-                        <span class="provider-conn__label">{{ text("connection.auth.label") }}<InfoTip :text="text('connection.auth.hint')" data-auth-hint /></span>
-                        <div class="provider-conn__control-slot">
-                            <Select :model-value="provider.auth" :options="authOptions" size="sm" :disabled="disabled" :aria-label="text('connection.auth.label')" data-auth-select @update:model-value="(value: string) => emit('update', {auth: value as ProviderPatch['auth']})" />
-                        </div>
-                    </div>
-
-                    <div v-else-if="activeAttr === 'proxy'" class="provider-conn__block">
-                        <div class="provider-conn__grid-row">
-                            <span class="provider-conn__label">{{ text("connection.proxy.label") }}</span>
-                            <div class="provider-conn__control-slot">
-                                <Select :model-value="proxyMode" :options="proxyOptions" size="sm" :disabled="disabled" :aria-label="text('connection.proxy.label')" data-proxy-select @update:model-value="changeProxyMode" />
-                            </div>
-                        </div>
-                        <Collapsible :open="proxyMode === 'custom'">
-                            <div class="provider-conn__grid-row provider-conn__row--nested">
-                                <label class="provider-conn__label" :for="`${id}-proxy`">{{ text("connection.proxy.url") }}</label>
-                                <div class="provider-conn__control-slot">
-                                    <Input
-                                        :id="`${id}-proxy`"
-                                        v-model="proxyDraft"
-                                        size="sm"
-                                        :placeholder="text('connection.proxy.placeholder')"
-                                        :disabled="disabled"
-                                        :invalid="proxyProblem !== ''"
-                                        :aria-describedby="proxyProblem !== '' ? `${id}-proxy-problem` : undefined"
-                                        data-proxy-input
-                                        @vue:mounted="proxyInputMounted"
-                                        @focusin="proxyField.focus"
-                                        @focusout="commitProxy(); proxyField.blur()"
-                                        @keydown.enter="commitProxy"
-                                        @keydown.esc.prevent.stop="proxyField.reset(); proxyProblem = ''"
-                                    />
-                                </div>
-                            </div>
-                        </Collapsible>
-                        <p v-if="proxyProblem !== ''" :id="`${id}-proxy-problem`" class="provider-conn__hint provider-conn__hint--error" role="alert" data-proxy-problem>{{ proxyProblem }}</p>
-                    </div>
-
-                    <div v-else-if="activeAttr === 'headers' && login === null" class="provider-conn__grid-row provider-conn__grid-row--top">
-                        <span class="provider-conn__label">{{ text("connection.headers.label") }}<InfoTip :text="text('connection.headers.hint')" data-headers-hint /></span>
-                        <div class="provider-conn__control-slot">
-                            <HeadersEditor :key="resetToken" :headers="provider.headers" :disabled="disabled" @commit="(headers) => emit('update', {headers})" />
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- 第 5 处 · 方案 B：ide-settings 同款纵向键值行，实时值始终可见，点哪一行原地展开哪一行 -->
-            <div v-else class="provider-conn__attrs-b" data-conn-attrs>
+            <!-- 认证、代理、请求头与模型名单：一行一项常驻显示实时值，点哪一行原地展开哪一项编辑器 -->
+            <div class="provider-conn__attrs" data-conn-attrs>
                 <!-- 认证方式 -->
                 <div v-if="login === null" class="provider-conn__kv-row" :class="{'provider-conn__kv-row--editing': activeAttr === 'auth'}">
                     <span class="provider-conn__label">{{ text("connection.auth.label") }}<InfoTip :text="text('connection.auth.hint')" data-auth-hint /></span>
@@ -1006,17 +869,15 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
                     </div>
                 </div>
 
-                <!-- 模型名单来源（常驻展示状态 + 直接可点重新拉取） -->
-                <div class="provider-conn__block">
-                    <div class="provider-conn__kv-row" data-source-status>
-                        <span class="provider-conn__label">{{ text("models.source.title") }}</span>
-                        <div class="provider-conn__field provider-conn__field--source">
-                            <p class="provider-conn__source-text" :class="{'provider-conn__hint--error': sourceLine.error}" aria-live="polite">{{ sourceLine.text }}</p>
-                            <Button size="xs" variant="secondary" icon-class="i-lucide-refresh-cw" :disabled="disabled || !keyReady" data-source-refresh @click="emit('refresh-source')">{{ text("models.source.refresh") }}</Button>
-                        </div>
+                <!-- 模型名单来源：拉取失败或未受理原因已在顶部故障横幅给出时不再重复写一遍；缺密钥/未登录提示并进同一行。 -->
+                <div v-if="!sourceErrorInBanner" class="provider-conn__kv-row" data-source-status>
+                    <span class="provider-conn__label">{{ text("models.source.title") }}</span>
+                    <div class="provider-conn__field provider-conn__field--source">
+                        <p class="provider-conn__source-text" aria-live="polite">
+                            <span>{{ sourceLine.text }}</span><span v-if="!keyReady" data-source-needs-key>{{ login === null ? text("models.source.needsKeyInline") : text("models.source.needsLoginInline") }}</span>
+                        </p>
+                        <Button size="xs" variant="secondary" icon-class="i-lucide-refresh-cw" :disabled="disabled || !keyReady" data-source-refresh @click="emit('refresh-source')">{{ text("models.source.refresh") }}</Button>
                     </div>
-                    <p v-if="!keyReady" class="provider-conn__hint" data-source-needs-key>{{ login === null ? text("models.source.needsKey") : text("models.source.needsLogin") }}</p>
-                    <p v-if="sourceError !== ''" class="provider-conn__hint provider-conn__hint--error" role="alert" data-source-error>{{ sourceError }}</p>
                 </div>
             </div>
         </div>
@@ -1028,94 +889,12 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
     flex: none;
 }
 
-/* 方案 B 平时态：40px 暖白人话状态条，与下方模型分组卡同材质，零裸地址/协议/打码密钥。 */
-.provider-conn__plain-card {
-    display: flex;
-    width: 100%;
-    min-height: 40px;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: 6px 12px 6px 10px;
-    border: 0;
-    border-radius: var(--radius-panel);
-    background: var(--panel-surface);
-    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 8%, transparent);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
-}
-
-.provider-conn__plain-card:hover {
-    background: color-mix(in srgb, var(--panel-surface) 94%, var(--text-main) 3%);
-    box-shadow: 0 0 0 var(--border-w) color-mix(in srgb, var(--text-main) 18%, var(--divider)), 0 1px 3px color-mix(in srgb, var(--shadow-color) 10%, transparent);
-}
-
-.provider-conn__plain-left {
-    display: flex;
-    min-width: 0;
-    flex: 1;
-    align-items: center;
-    gap: 10px;
-}
-
-.provider-conn__plain-badge {
-    display: inline-flex;
-    width: 24px;
-    height: 24px;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-secondary);
-}
-
-.provider-conn__plain-badge-icon {
-    width: 13px;
-    height: 13px;
-}
-
-.provider-conn__plain-text {
-    min-width: 0;
-    overflow: hidden;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    line-height: 18px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--text-secondary);
-}
-
-.provider-conn__plain-action {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 3px;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    color: var(--text-muted);
-    white-space: nowrap;
-    transition: color var(--motion-fast) var(--ease-layout);
-}
-
-.provider-conn__plain-chevron {
-    width: 13px;
-    height: 13px;
-}
-
-.provider-conn__plain-card:hover .provider-conn__plain-action,
-.provider-conn__plain-card:focus-visible .provider-conn__plain-action {
-    color: var(--accent-text);
-}
-
 /* 展开态：标准 SettingsGroup 同款暖白分组卡（圆角 12px、四边完整阴影描边）。 */
 .provider-conn__panel {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 14px 18px 14px;
+    gap: 9px;
+    padding: 11px 16px 12px;
     border-radius: var(--radius-panel);
     background: var(--panel-surface);
     box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
@@ -1123,7 +902,7 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
 
 .provider-conn__head {
     display: flex;
-    min-height: 24px;
+    min-height: 20px;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
@@ -1193,7 +972,7 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
 .provider-conn__form {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
 }
 
 .provider-conn__block {
@@ -1413,65 +1192,13 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
     text-underline-offset: 2px;
 }
 
-/* 方案 A：横向实时属性条 */
-.provider-conn__attrs-a {
+/* 一行一项实时键值区 */
+.provider-conn__attrs {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 10px;
+    gap: 2px;
+    padding-top: 8px;
     border-top: var(--border-w) solid color-mix(in srgb, var(--divider) 72%, transparent);
-}
-
-.provider-conn__strip {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-}
-
-.provider-conn__attr-pill {
-    display: inline-flex;
-    height: 26px;
-    max-width: 100%;
-    align-items: center;
-    gap: 5px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--text-main) 4%, transparent);
-    font: inherit;
-    font-size: var(--text-xs);
-    line-height: 18px;
-    cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
-}
-
-.provider-conn__attr-pill:hover {
-    background: color-mix(in srgb, var(--text-main) 8%, transparent);
-}
-
-.provider-conn__attr-pill--active {
-    background: color-mix(in srgb, var(--accent-main) 12%, transparent);
-}
-
-.provider-conn__attr-k {
-    color: var(--text-muted);
-    white-space: nowrap;
-}
-
-.provider-conn__attr-v {
-    max-width: 160px;
-    overflow: hidden;
-    font-weight: var(--weight-medium);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--text-main);
-}
-
-.provider-conn__attr-pill--active .provider-conn__attr-k,
-.provider-conn__attr-pill--active .provider-conn__attr-v,
-.provider-conn__attr-pill--active .provider-conn__attr-caret {
-    color: var(--accent-text);
 }
 
 .provider-conn__attr-caret {
@@ -1481,106 +1208,14 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
     color: var(--text-muted);
 }
 
-.provider-conn__strip-source {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-top: 2px;
-    font-size: var(--text-xs);
-    line-height: 18px;
-    color: var(--text-muted);
-}
-
-.provider-conn__strip-source-main {
-    display: inline-flex;
-    min-width: 0;
-    flex: 1;
-    align-items: center;
-    gap: 8px;
-}
-
-.provider-conn__strip-source-k {
-    flex: none;
-    font-weight: var(--weight-medium);
-    color: var(--text-secondary);
-    user-select: none;
-}
-
-.provider-conn__strip-source-text {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    user-select: text;
-}
-
-.provider-conn__strip-refresh {
-    display: inline-flex;
-    height: 24px;
-    flex: none;
-    align-items: center;
-    gap: 4px;
-    padding: 0 7px;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: transparent;
-    font: inherit;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    color: var(--text-secondary);
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
-}
-
-.provider-conn__strip-refresh:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-main);
-}
-
-.provider-conn__strip-refresh:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-
-.provider-conn__strip-refresh-icon {
-    width: 12px;
-    height: 12px;
-}
-
-.provider-conn__strip-note {
-    margin: 0;
-    font-size: var(--text-xs);
-    line-height: 18px;
-    color: var(--text-muted);
-    user-select: text;
-}
-
-.provider-conn__attr-editor {
-    padding-top: 8px;
-    border-top: var(--border-w) dashed color-mix(in srgb, var(--divider) 72%, transparent);
-}
-
-/* 方案 B：ide-settings 同款纵向键值行 */
-.provider-conn__attrs-b {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-top: 10px;
-    border-top: var(--border-w) solid color-mix(in srgb, var(--divider) 72%, transparent);
-}
-
 .provider-conn__kv-row {
-    min-height: 32px;
+    min-height: 28px;
 }
 
 .provider-conn__kv-trigger {
     display: flex;
     width: calc(100% + 9px);
-    height: 30px;
+    height: 28px;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -1629,12 +1264,6 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
 
     .provider-conn__hint {
         padding-left: 0;
-    }
-
-    .provider-conn__strip-source {
-        width: 100%;
-        justify-content: space-between;
-        margin-left: 0;
     }
 }
 </style>

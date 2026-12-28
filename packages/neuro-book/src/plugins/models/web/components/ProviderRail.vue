@@ -13,13 +13,13 @@ import ProviderIcon from "./ProviderIcon.vue";
 
 /**
  * 服务商安静内侧栏（同名 .md，docs/specs/models/settings-pages.md 输出 1、11、12）：宽容器下左栏 184px，窄容器（≤ 740px）自动
- * 收成顶部 nb-ui Select 切换条 + “接一家”。支持右键菜单与上下键/Home/End/Delete 键盘导航。
+ * 收成顶部 nb-ui Select 切换条 + “添加服务商”。支持右键菜单与上下键/Home/End/Delete 键盘导航。
  */
 const props = withDefaults(defineProps<{
     providers: readonly SnapshotProvider[];
     /** 当前选中项：服务商 id、`"all"` 表示全部模型，或 `"sub:<id>"` 表示左栏顶部的子视图。 */
     selected: string;
-    /** 方案 A 左栏常驻并列的子视图（如“谁来做”“保护与压缩”），与“全部模型”一起排在服务商上方。 */
+    /** 左栏常驻并列的子视图（如“默认模型”“保护与压缩”），与“全部模型”一起排在服务商上方。 */
     subViews?: readonly SettingsSubViewItem[];
     checks?: ReadonlyMap<string, CheckState>;
     disabled?: boolean;

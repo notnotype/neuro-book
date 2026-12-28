@@ -122,14 +122,9 @@
         "noResults": "没有“{{query}}”",
         "back": "返回 {{title}}",
         "modelsTabs": {
-            "label": "服务商与模型分区",
             "providers": "服务商",
-            "roles": "谁来做",
-            "protection": "保护与压缩",
-            "costLimit": "花费上限 ${{amount}}",
-            "costWarn": "花费提醒 ${{amount}}",
-            "costUnlimited": "不限花费",
-            "retries": "失败重试 {{count}} 次"
+            "roles": "默认模型",
+            "protection": "保护与压缩"
         },
         "resetConfirm": {
             "title": "把这 {{count}} 项都还原？",

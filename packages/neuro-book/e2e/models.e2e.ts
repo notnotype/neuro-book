@@ -121,22 +121,17 @@ const model = (page: Page, id: string): Locator => page.locator(`[data-model-row
 const picked = (page: Page, id: string): Locator => model(page, id).getByRole("switch");
 const pick = (page: Page, id: string): Promise<void> => picked(page, id).click();
 
-/** 切到“服务商 / 谁来做 / 保护与压缩”（兼容方案 A 左栏常驻、窄屏下拉与方案 B 页内钻入返回）。 */
+/** 切到“服务商 / 默认模型 / 保护与压缩”（宽窗用左栏常驻项，窄窗用顶部下拉）。 */
 async function switchTab(page: Page, name: string, returnProvider?: string): Promise<void> {
-    if (name === "谁来做" || name === "保护与压缩") {
-        const key = name === "谁来做" ? "roles" : "protection";
-        const direct = page.locator(`[data-models-nav="${key}"]:visible, [data-models-entry="${key}"]:visible`).first();
+    if (name === "默认模型" || name === "保护与压缩") {
+        const key = name === "默认模型" ? "roles" : "protection";
+        const direct = page.locator(`[data-models-nav="${key}"]:visible`).first();
         if (await direct.count() > 0) {
             await direct.click();
             return;
         }
         await page.locator("[data-provider-narrow-select]:visible").first().click();
         await page.getByRole("option", {name: new RegExp(name, "u")}).click();
-        return;
-    }
-    const back = page.locator("[data-settings-heading-back]");
-    if (await back.isVisible()) {
-        await back.click();
         return;
     }
     if (returnProvider !== undefined) {
@@ -217,10 +212,10 @@ async function finishWithWindow(page: Page, others: readonly Page[] = []): Promi
 test("验收 1：接上一家中转站、换密钥与 Esc 不关窗、env:、重新拉取、补字段后启用、测试失败看原因、绑主力、停用先确认、去掉后焦点与角色", async ({page}) => {
     await launch();
     await openModels(page);
-    // 一家都没有：“接一家”自己开着，没有“先不接”；切到“谁来做”也能看到角色表。
+    // 一家都没有：“添加服务商”自己开着，没有“暂不添加”；切到“默认模型”也能看到默认模型表。
     await expect(page.locator("[data-connect-page='pick']")).toBeVisible();
     await expect(page.locator("[data-connect-leave]")).toHaveCount(0);
-    await switchTab(page, "谁来做");
+    await switchTab(page, "默认模型");
     await expect(page.locator("[data-role-row='main']")).toBeVisible();
     await switchTab(page, "服务商");
     await connectTo(page, "relay", "sk-e2e-not-real-0001");
@@ -290,8 +285,8 @@ test("验收 1：接上一家中转站、换密钥与 Esc 不关窗、env:、重
     await failure.getByRole("button", {name: "再试一次"}).click();
     await expect(model(page, "story-model-a").locator("[data-check-ok]")).toBeVisible();
 
-    // 顶部分段切到“谁来做”：给主力绑这个模型。
-    await switchTab(page, "谁来做");
+    // 左栏切到“默认模型”：给主力选这个模型。
+    await switchTab(page, "默认模型");
     const main = page.locator("[data-role-row='main']");
     const mainModel = main.locator("[data-role-model]").getByRole("combobox");
     await mainModel.click();
@@ -427,15 +422,16 @@ test("验收 3：窄窗口里侧栏收成下拉照样能改；写不进去时窗
     const firstBrand = detail(page).locator(".provider-detail__series-title").first();
     await firstBrand.click();
     const scroller = detail(page).locator("[data-models-scroll]");
-    const box = await scroller.boundingBox();
-    if (box === null) throw new Error("量不到模型表滚动容器");
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // 指针落在模型表可见区域内再滚轮（展开连接卡后 scroller 下半段可能超出外层滚动视口，取刚点过的分组头确保指针在可见区内）。
+    const brandBox = await firstBrand.boundingBox();
+    if (brandBox === null) throw new Error("量不到模型表分组头");
+    await page.mouse.move(brandBox.x + brandBox.width / 2, brandBox.y + brandBox.height / 2);
     await page.mouse.wheel(0, 320);
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await expect(detail(page).locator("[data-models-manage]")).toBeDisabled();
 
-    // 切“谁来做”再切回“服务商”：保持选中 OpenRouter 与滚动位置（F6）。
-    await switchTab(page, "谁来做");
+    // 切“默认模型”再切回“服务商”：保持选中 OpenRouter 与滚动位置（F6）。
+    await switchTab(page, "默认模型");
     await expect(page.locator("[data-models-roles-page]")).toBeVisible();
     await switchTab(page, "服务商", "openrouter");
     await expect(page.locator("[data-provider-detail='openrouter']")).toBeVisible();
@@ -560,11 +556,11 @@ test("验收 4：改名、复制一份、上传图标；模型搜索与粗品牌
     await expect(detail(page).locator("[data-model-row]").first()).toBeVisible();
     for (const id of await detail(page).locator("[data-model-row]").evaluateAll((items) => items.map((item) => item.getAttribute("data-model-row") ?? ""))) expect(id.toLowerCase()).toContain("claude");
 
-    // 390 宽：服务商与谁来做两个分段都没有横向溢出。
+    // 390 宽：服务商与默认模型两个视图都没有横向溢出。
     await page.setViewportSize({width: 390, height: 800});
     const provOverflow = await page.evaluate(() => [document.documentElement, document.querySelector("[data-models-providers-page]")].map((element) => (element === null ? -1 : element.scrollWidth - element.clientWidth)));
     expect(provOverflow).toEqual([0, 0]);
-    await switchTab(page, "谁来做");
+    await switchTab(page, "默认模型");
     await expect(page.locator("[data-models-roles-page]")).toBeVisible();
     const rolesOverflow = await page.evaluate(() => [document.documentElement, document.querySelector("[data-models-roles-page]")].map((element) => (element === null ? -1 : element.scrollWidth - element.clientWidth)));
     expect(rolesOverflow).toEqual([0, 0]);
@@ -590,7 +586,7 @@ test("验收 6：接上这台电脑上的模型：没说一次能读多少的当
     await expect(page.locator("[data-connect-page='pick-model']")).toBeVisible({timeout: 30_000});
     await panel.locator("[data-connect-use]").click();
 
-    // 接好：收起“接一家”，选中这一家；检查启用的与缺窗口的模型，再切“谁来做”看只绑了主力。
+    // 接好：收起“添加服务商”，选中这一家；检查启用的与缺窗口的模型，再切“默认模型”看只选了主力。
     await expect(panel).toHaveCount(0);
     const local = providers(page).first();
     await expect(toggle(local)).toHaveAttribute("aria-expanded", "true");
@@ -607,7 +603,7 @@ test("验收 6：接上这台电脑上的模型：没说一次能读多少的当
     await expect(edit).toHaveCount(0);
     await expect(picked(page, "story-model-b")).toBeEnabled();
 
-    await switchTab(page, "谁来做");
+    await switchTab(page, "默认模型");
     await expect(page.locator("[data-role-row='main'] [data-role-unbound]")).toHaveCount(0);
     const roleRows = page.locator("[data-role-row]");
     await expect(page.locator("[data-role-row] [data-role-unbound]")).toHaveCount(await roleRows.count() - 1);

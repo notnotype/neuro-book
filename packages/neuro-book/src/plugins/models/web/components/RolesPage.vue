@@ -19,8 +19,8 @@ import {hasRoleAttention} from "../provider-status";
 import {failureDetail, failureReason, roleDescription, roleName, useModelsText} from "../text";
 
 /**
- * “谁来做”这一分段（docs/specs/models/settings-pages.md 输出 13 到 18）：顶部一行未绑定报错规则说明，下面按“梯度”与“专精”
- * 列出角色，每行选一个模型与默认思考档（立即写）；未绑定的标红，绑定的模型不可用时写原因。一家服务商都没有时同样画出 5 个内置角色。
+ * “默认模型”子视图（docs/specs/models/settings-pages.md 输出 13 到 18）：顶部一行规则说明，下面按“按轻重分”与“专门的活”
+ * 列出默认模型，每行选一个模型与默认思考档（立即写）；没选模型的标红，所选模型不可用时写原因。一家服务商都没有时同样画出 5 个内置项。
  */
 const props = withDefaults(defineProps<{
     store: ModelsStore;
@@ -40,7 +40,7 @@ const chrome = usePageChrome();
 const snapshot = props.store.snapshot;
 const disabled = computed(() => !props.store.available.value || !props.writable);
 
-// 停在“谁来做”页改绑定时即时更新顶部分段的红点提醒。
+// 停在“默认模型”页改选时即时更新左栏对应项的红点提醒。
 watchEffect(() => {
     const alert = snapshot.value !== null && hasRoleAttention(snapshot.value, props.store.checks) ? text("roles.attentionAlert") : null;
     chrome?.setSectionAlert(ROLES_SECTION, alert);
@@ -464,10 +464,10 @@ function problem(role: SnapshotRole): string {
     width: 216px;
 }
 
-/* 放宽思考档下拉宽度，避免“这个模型不会思考”“跟着模型”截断。 */
+/* 放宽思考档下拉宽度，避免“思考：按模型默认”“不支持思考”截断。 */
 .roles-page__effort {
     display: flex;
-    width: 156px;
+    width: 176px;
     align-items: center;
     gap: var(--space-1);
 }
@@ -499,7 +499,7 @@ function problem(role: SnapshotRole): string {
     }
 
     .roles-page__effort {
-        width: 148px;
+        width: 164px;
     }
 }
 </style>

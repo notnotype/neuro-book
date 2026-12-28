@@ -249,6 +249,7 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnect
                             :class="{'provider-header__tab--active': tab === item.value}"
                             :aria-selected="tab === item.value ? 'true' : 'false'"
                             :tabindex="tab === item.value ? 0 : -1"
+                            :data-label="item.label"
                             @click="tab = item.value"
                             @keydown="onIconTabKeydown($event, index)"
                         >{{ item.label }}</button>
@@ -565,7 +566,10 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnect
 }
 
 .provider-header__tab {
+    display: inline-grid;
     height: 28px;
+    align-content: center;
+    justify-items: center;
     padding: 0 10px;
     border: 0;
     border-radius: 8px;
@@ -576,6 +580,16 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnect
     color: var(--text-secondary);
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.provider-header__tab::after {
+    content: attr(data-label);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--weight-strong);
+    pointer-events: none;
+    user-select: none;
 }
 
 .provider-header__tab:hover:not(.provider-header__tab--active) {

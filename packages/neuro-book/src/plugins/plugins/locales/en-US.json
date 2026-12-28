@@ -539,7 +539,7 @@
         },
         "nbook-models": {
             "name": "Model Service",
-            "description": "Providers and models, keys and model roles; supplies models to the writing assistant."
+            "description": "Providers and models, keys and default models; supplies models to the writing assistant."
         },
         "nbook-network": {
             "name": "Network",

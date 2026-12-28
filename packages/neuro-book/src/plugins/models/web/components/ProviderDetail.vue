@@ -21,8 +21,6 @@ import {
 import type {ModelBrand, ModelFilters} from "../model-brands";
 import type {CheckRun, CheckState} from "../models-store";
 import {checkKey} from "../models-store";
-import {readModelsPolishVariant} from "../polish-variant";
-import type {ModelsPolishVariant} from "../polish-variant";
 import {isProviderKeyReady} from "../provider-status";
 import {useModelsText} from "../text";
 import type {ApiDetectState} from "./ApiDetectResults.vue";
@@ -53,8 +51,6 @@ const props = withDefaults(defineProps<{
     loginLink?: string;
     loginNotice?: string;
     loginBusy?: "login" | "logout" | null;
-    /** 评审期画法切换：`"a"` 缺省，`"b"` 备选。 */
-    variant?: ModelsPolishVariant;
 }>(), {
     rows: () => [],
     rowsLoading: false,
@@ -71,7 +67,6 @@ const props = withDefaults(defineProps<{
     loginLink: "",
     loginNotice: "",
     loginBusy: null,
-    variant: () => readModelsPolishVariant(),
 });
 
 const emit = defineEmits<{
@@ -99,7 +94,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-    /** 粘性头部（`ProviderHeader`），传入连接区当前开合态与切换方法供方案 A 头部开关复用。 */
+    /** 粘性头部（`ProviderHeader`），传入连接区当前开合态与切换方法供头部开关复用。 */
     identity?(slotProps: {readonly connectionOpen: boolean; readonly canToggleConnection: boolean; readonly toggleConnection: () => void}): unknown;
 }>();
 
@@ -330,8 +325,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                 :login-link="loginLink"
                 :login-notice="loginNotice"
                 :login-busy="loginBusy"
-                :variant="variant"
-                :hide-summary="variant === 'a' && $slots.identity !== undefined"
+                :hide-summary="$slots.identity !== undefined"
                 @set-key="(value) => emit('set-key', value)"
                 @clear-key="emit('clear-key')"
                 @update="(patch) => emit('update', patch)"
@@ -664,7 +658,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     cursor: pointer;
 }
 
-/* 模型区本身是一张与“外观”“谁来做”同款的 SettingsGroup 暖白分组卡（圆角 12px、柔影、零分割线）。 */
+/* 模型区本身是一张与“外观”“默认模型”同款的 SettingsGroup 暖白分组卡（圆角 12px、柔影、零分割线）。 */
 .provider-detail__table {
     --model-cols: minmax(0, 1fr) 34px 40px 76px 50px 32px;
 

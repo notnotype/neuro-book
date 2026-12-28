@@ -14,8 +14,6 @@ import {ROLES_SECTION} from "../../shared/settings";
 import type {ConnectPanelState} from "../connect/panel-state";
 import {CHECK_CONCURRENCY, CHECK_CONFIRM_ABOVE, detailText} from "../models-store";
 import type {ModelsFailure, ModelsRemote, ModelsStore} from "../models-store";
-import {readModelsPolishVariant} from "../polish-variant";
-import type {ModelsPolishVariant} from "../polish-variant";
 import {hasRoleAttention, providerStatusOf} from "../provider-status";
 import {failureDetail, failureReason, roleName, useModelsText} from "../text";
 import AllModelsView from "./AllModelsView.vue";
@@ -51,9 +49,7 @@ const props = withDefaults(defineProps<{
     takeFocus?: () => string | null;
     /** 在系统浏览器里打开授权页，交回是否被拦下；不给时一律当作被拦下并显示链接。 */
     openExternal?: (href: string) => "opened" | "blocked";
-    /** 评审期画法：缺省读网址参数 `?variant=b`（缺省 `"a"`），测试可显式传入。 */
-    variant?: ModelsPolishVariant;
-}>(), {setDirty: () => undefined, focus: null, takeFocus: () => null, openExternal: () => "blocked" as const, variant: () => readModelsPolishVariant()});
+}>(), {setDirty: () => undefined, focus: null, takeFocus: () => null, openExternal: () => "blocked" as const});
 
 const text = useModelsText();
 const port = useText();
@@ -71,7 +67,7 @@ function accessCueOf(provider: SnapshotProvider): {readonly label: string; reado
         return {label, icon: "i-lucide-user-round-check"};
     }
     if (provider.auth === "none" || provider.key.kind === "keyless") {
-        return {label: text("connection.access.keyless"), icon: "i-lucide-cpu"};
+        return {label: text("connection.access.keyless"), icon: "i-lucide-monitor"};
     }
     if (provider.key.kind === "env") {
         return {label: text("connection.access.env"), icon: "i-lucide-key-round"};
@@ -79,42 +75,23 @@ function accessCueOf(provider: SnapshotProvider): {readonly label: string; reado
     return {label: text("connection.access.apiKey"), icon: "i-lucide-key-round"};
 }
 
-// 任一角色未绑定或绑定的模型/服务商不可用时，在“谁来做”入口显示红点提醒，并同步现状摘要（主力模型与已配档位）给方案 B 入口卡。
+// 任一默认模型没选或所选模型/服务商不可用时，在左栏“默认模型”项显示红点提醒。
 watchEffect(() => {
     const now = snapshot.value;
     const alert = now !== null && hasRoleAttention(now, props.store.checks) ? text("roles.attentionAlert") : null;
     chrome?.setSectionAlert(ROLES_SECTION, alert);
-    if (now === null) {
-        chrome?.setSectionSummary(ROLES_SECTION, null);
-        return;
-    }
-    const list = now.roles;
-    const bound = list.filter((role) => role.model !== null).length;
-    const main = list.find((role) => role.id === "main") ?? list[0] ?? null;
-    if (main?.model !== null && main?.model !== undefined) {
-        const slash = main.model.indexOf("/");
-        const pid = slash > 0 ? main.model.slice(0, slash) : "";
-        const mid = slash > 0 ? main.model.slice(slash + 1) : main.model;
-        const cached = pid === "" ? undefined : props.store.rowsOf(pid).rows.find((row) => row.id === mid);
-        const shortName = cached?.name ?? mid.slice(mid.lastIndexOf("/") + 1);
-        chrome?.setSectionSummary(ROLES_SECTION, text("list.rolesSummaryMain", {model: shortName, bound: String(bound), total: String(list.length)}));
-    } else {
-        chrome?.setSectionSummary(ROLES_SECTION, text("list.rolesSummaryUnbound", {bound: String(bound), total: String(list.length)}));
-    }
 });
 
 const subView = computed(() => chrome?.subView.value ?? null);
-const railMode = computed(() => subView.value?.mode === "rail");
-const drillMode = computed(() => subView.value?.mode === "drill");
-const externalSubView = computed(() => railMode.value && subView.value !== null && subView.value.active.value !== "providers");
-const railSubViews = computed(() => (railMode.value && subView.value !== null ? subView.value.items.value : []));
+const externalSubView = computed(() => subView.value !== null && subView.value.active.value !== "providers");
+const railSubViews = computed(() => subView.value?.items.value ?? []);
 
 const subViewInner = ref<HTMLElement | null>(null);
 let detachSubView: (() => void) | null = null;
 watch([subViewInner, subView], ([el, channel]) => {
     detachSubView?.();
     detachSubView = null;
-    if (el !== null && channel !== null && channel.mode === "rail") {
+    if (el !== null && channel !== null) {
         detachSubView = channel.attachSubViewTarget(el);
     }
 }, {immediate: true});
@@ -815,42 +792,6 @@ async function onRemoveClosed(): Promise<void> {
         <p v-if="!store.available.value" class="providers-page__notice" role="status">{{ text("readOnly") }}</p>
         <p v-if="snapshot === null && store.available.value" class="providers-page__loading">{{ text("connection.key.loading") }}</p>
 
-        <!-- 方案 B（drill）：打开即是服务商，顶部放两张展示实时现状的入口卡，点进下一层 -->
-        <div
-            v-if="snapshot !== null && drillMode && subView !== null && subView.items.value.length > 0"
-            class="providers-page__entries"
-            data-models-entries
-        >
-            <button
-                v-for="item in subView.items.value"
-                :key="item.id"
-                type="button"
-                class="providers-page__entry-card nb-ui-focus-ring"
-                :aria-label="item.alert ? `${item.label}, ${item.alert}` : item.label"
-                :title="item.alert ?? undefined"
-                :data-models-entry="item.id"
-                @click="subView.select(item.id)"
-            >
-                <span class="providers-page__entry-icon-box" aria-hidden="true">
-                    <span :class="item.icon" class="providers-page__entry-icon" />
-                </span>
-                <span class="providers-page__entry-body">
-                    <span class="providers-page__entry-title-row">
-                        <span class="providers-page__entry-title">{{ item.label }}</span>
-                        <span
-                            v-if="item.alert"
-                            class="providers-page__entry-dot"
-                            data-tone="danger"
-                            data-nav-alert-dot
-                            aria-hidden="true"
-                        />
-                    </span>
-                    <span class="providers-page__entry-summary">{{ item.summary || item.alert || "" }}</span>
-                </span>
-                <span class="i-lucide-chevron-right providers-page__entry-arrow" aria-hidden="true" />
-            </button>
-        </div>
-
         <!-- 0 家空态与有服务商共用同一块 workspace 里的 ConnectPanel，避免首次接通（0→1）或回滚（1→0）重建面板丢焦点 -->
         <div v-if="snapshot !== null" class="providers-page__split" :class="{'providers-page__split--empty': providers.length === 0 && railSubViews.length === 0 && !externalSubView}">
             <ProviderRail
@@ -873,7 +814,7 @@ async function onRemoveClosed(): Promise<void> {
             />
 
             <div key="workspace" class="providers-page__workspace">
-                <!-- 方案 A（rail）：左栏常驻时，“谁来做 / 保护与压缩”直接经 Teleport 挂进右侧工作区 -->
+                <!-- 左栏常驻，“默认模型 / 保护与压缩”经 Teleport 挂进右侧工作区 -->
                 <div
                     v-show="externalSubView"
                     class="providers-page__subview-host"
@@ -888,7 +829,7 @@ async function onRemoveClosed(): Promise<void> {
                     </div>
                 </div>
 
-                <!-- 方案 A 切到“谁来做 / 保护与压缩”时只用 v-show 藏起已挂的详情，保留模型表滚动位置与展开状态；冷启动直跳时 selected 为空，这里不挂载、不发请求（B-04）。 -->
+                <!-- 切到“默认模型 / 保护与压缩”时只用 v-show 藏起已挂的详情，保留模型表滚动位置与展开状态；冷启动直跳时 selected 为空，这里不挂载、不发请求（B-04）。 -->
                 <div
                     v-else-if="!connecting && (selected === ALL || current !== null)"
                     v-show="!externalSubView"
@@ -928,7 +869,6 @@ async function onRemoveClosed(): Promise<void> {
                         :login-link="loginLinks.get(active.id) ?? ''"
                         :login-notice="loginNotices.get(active.id) ?? ''"
                         :login-busy="loginBusy.get(active.id) ?? null"
-                        :variant="variant"
                         @login="startLogin(active)"
                         @cancel-login="cancelLogin(active)"
                         @logout="logout(active)"
@@ -959,9 +899,9 @@ async function onRemoveClosed(): Promise<void> {
                                 :taken-names="takenNamesBut(active.id)"
                                 :builtin-keys="builtinKeys"
                                 :status="currentStatus"
-                                :access-label="variant === 'a' ? accessCueOf(active).label : ''"
-                                :access-icon="variant === 'a' ? accessCueOf(active).icon : ''"
-                                :connection-action="variant === 'a' ? {open: connectionOpen, canCollapse: canToggleConnection} : null"
+                                :access-label="accessCueOf(active).label"
+                                :access-icon="accessCueOf(active).icon"
+                                :connection-action="{open: connectionOpen, canCollapse: canToggleConnection}"
                                 show-more
                                 :disabled="disabled"
                                 :icon-busy="iconBusy.has(active.id)"
@@ -1127,113 +1067,6 @@ async function onRemoveClosed(): Promise<void> {
     max-width: 760px;
     flex-direction: column;
     gap: 28px;
-}
-
-/* 方案 B（drill）：顶部并排两张带现状摘要的入口卡，零底槽、四边留出阴影安全边距。 */
-.providers-page__entries {
-    display: grid;
-    flex: none;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 12px;
-    padding: 2px 4px 2px;
-}
-
-.providers-page__entry-card {
-    display: flex;
-    min-height: 52px;
-    min-width: 0;
-    align-items: center;
-    gap: 11px;
-    padding: 8px 12px;
-    border: 0;
-    border-radius: var(--radius-panel);
-    background: var(--panel-surface);
-    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 8%, transparent);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
-}
-
-.providers-page__entry-card:hover {
-    background: color-mix(in srgb, var(--panel-surface) 94%, var(--text-main) 3%);
-    box-shadow: 0 0 0 var(--border-w) color-mix(in srgb, var(--text-main) 18%, var(--divider)), 0 1px 4px color-mix(in srgb, var(--shadow-color) 11%, transparent);
-}
-
-.providers-page__entry-icon-box {
-    display: inline-flex;
-    width: 28px;
-    height: 28px;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--text-main) 5.5%, transparent);
-    color: var(--text-secondary);
-}
-
-.providers-page__entry-icon {
-    width: 15px;
-    height: 15px;
-}
-
-.providers-page__entry-body {
-    display: flex;
-    min-width: 0;
-    flex: 1;
-    flex-direction: column;
-    gap: 1px;
-}
-
-.providers-page__entry-title-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.providers-page__entry-title {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    line-height: 18px;
-    color: var(--text-main);
-}
-
-.providers-page__entry-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-pill);
-    background: var(--status-danger);
-    flex: none;
-}
-
-.providers-page__entry-summary {
-    overflow: hidden;
-    font-size: var(--text-xs);
-    line-height: 17px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--text-muted);
-}
-
-.providers-page__entry-arrow {
-    width: 14px;
-    height: 14px;
-    flex: none;
-    color: var(--text-muted);
-    transition: color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
-}
-
-.providers-page__entry-card:hover .providers-page__entry-arrow {
-    color: var(--accent-text);
-    transform: translateX(1px);
-}
-
-@container (max-width: 560px) {
-    .providers-page__entries {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 8px;
-    }
 }
 
 .providers-page__split--empty .providers-page__workspace {

@@ -99,7 +99,7 @@ function openFile(): void {
 /** 哪个分区替换了标题（打开了自己的下一级）：同页别的分区这时收起、不卸载，退回来还在原处。 */
 const claimed = ref<string | null>(null);
 
-/** 进到了下一级：页面登记的标题替换（输出 19）、叠在一页里的整块分区，或“服务商与模型”方案 B 钻入的子页。 */
+/** 进到了下一级：页面登记的标题替换（输出 19），或叠在一页里的整块分区。 */
 const replacement = computed((): SettingsSectionReplacement | null => {
     const view = current.value;
     if (view === null) return null;
@@ -111,10 +111,6 @@ const replacement = computed((): SettingsSectionReplacement | null => {
     if (view.inside !== null) {
         return {title: view.inside.title, backLabel: view.title, backName: text("window.back", {title: view.title})};
     }
-    const active = activeModelsTab.value;
-    if (modelsEntryMode.value === "drill" && active !== null && active.id !== "providers") {
-        return {title: text(active.labelKey), backLabel: view.title, backName: text("window.back", {title: view.title})};
-    }
     return null;
 });
 
@@ -124,17 +120,7 @@ function back(): void {
         claim.back();
         return;
     }
-    if (current.value?.inside !== null) {
-        model.leaveInside();
-        return;
-    }
-    if (modelsEntryMode.value === "drill" && activeModelsTab.value !== null && activeModelsTab.value.id !== "providers") {
-        const returnEntry = lastDrilledEntry ?? activeModelsTab.value.id;
-        setModelsTab("providers");
-        void nextTick(() => {
-            root.value?.querySelector<HTMLElement>(`[data-models-entry="${CSS.escape(returnEntry)}"]`)?.focus();
-        });
-    }
+    if (current.value?.inside !== null) model.leaveInside();
 }
 
 const badge = computed(() => {
@@ -177,9 +163,7 @@ const blocks = computed<ReadonlyArray<Block>>(() => {
 const alone = computed(() => current.value !== null && (current.value.inside !== null || current.value.parts.length === 1));
 
 // ── “服务商与模型”页内子视图导航（docs/specs/models/settings-pages.md 输出 1）──
-// 页顶不再放横向切换条，改由两种进入方式对比（评审期 `?variant=b` 为方案 B，缺省方案 A）：
-// - 方案 A（rail）：左栏名单一直在，“谁来做”“保护与压缩”与“全部模型”并列在名单顶部，点击仅替换右侧。
-// - 方案 B（drill）：打开即是服务商，页内放两张带现状摘要的入口卡，点进去进到下一层、标题左端返回原位。
+// 左栏名单始终留在页面上，“默认模型”“保护与压缩”与“全部模型”并列在名单顶部，点击仅把对应子视图 Teleport 到右侧工作区。
 type ModelsTabId = "providers" | "roles" | "protection";
 const MODELS_TAB_DEFS: ReadonlyArray<{
     readonly id: ModelsTabId;
@@ -188,17 +172,10 @@ const MODELS_TAB_DEFS: ReadonlyArray<{
     readonly sections: ReadonlySet<string>;
 }> = [
     {id: "providers", labelKey: "window.modelsTabs.providers", icon: "i-lucide-server", sections: new Set(["nbook.models.providers"])},
-    {id: "roles", labelKey: "window.modelsTabs.roles", icon: "i-lucide-users-round", sections: new Set(["nbook.models.roles"])},
+    {id: "roles", labelKey: "window.modelsTabs.roles", icon: "i-lucide-cpu", sections: new Set(["nbook.models.roles"])},
     {id: "protection", labelKey: "window.modelsTabs.protection", icon: "i-lucide-shield", sections: new Set(["nbook.agent.reliability", "nbook.models.compaction"])},
 ];
 const modelsTab = ref<ModelsTabId>("providers");
-let lastDrilledEntry: ModelsTabId | null = null;
-const modelsEntryMode = computed<"rail" | "drill">(() => {
-    if (typeof window === "undefined") return "rail";
-    const params = new URLSearchParams(window.location.search);
-    const raw = (params.get("variant") ?? params.get("conn") ?? "").trim().toLowerCase();
-    return raw === "b" ? "drill" : "rail";
-});
 const modelsTabs = computed(() => {
     const view = current.value;
     if (view === null || view.id !== "models" || view.inside !== null || view.parts.length <= 1) return [];
@@ -212,64 +189,31 @@ const tabForModelsSection = (sectionId: string | null): ModelsTabId | null => {
     return modelsTabs.value.find((tab) => tab.sections.has(sectionId))?.id ?? null;
 };
 
-/** 方案 B “保护与压缩”入口卡的实时现状摘要：直接从窗口当前分区里的设置定义读取花费上限与失败重试，无跨插件依赖。 */
-const protectionSummary = computed((): string | null => {
-    const view = current.value;
-    if (view === null) return null;
-    const part = view.parts.find((item) => item.kind === "list" && item.id === "nbook.agent.reliability");
-    if (part === undefined || part.kind !== "list") return null;
-    const allSettings = part.groups.flatMap((group) => group.settings);
-    const readNumber = (key: string): number | null => {
-        const found = allSettings.find((setting) => setting.definition.key === key);
-        if (found === undefined) return null;
-        const val = model.editing.get(found.definition);
-        return typeof val === "number" ? val : null;
-    };
-    const parts: string[] = [];
-    const maxCost = readNumber("nbook.agent/maxCost");
-    const warnCost = readNumber("nbook.agent/warnCost");
-    if (maxCost !== null && maxCost > 0) parts.push(text("window.modelsTabs.costLimit", {amount: String(maxCost)}));
-    else if (warnCost !== null && warnCost > 0) parts.push(text("window.modelsTabs.costWarn", {amount: String(warnCost)}));
-    else if (maxCost !== null || warnCost !== null) parts.push(text("window.modelsTabs.costUnlimited"));
-    const retries = readNumber("nbook.agent/modelRetries");
-    if (retries !== null) parts.push(text("window.modelsTabs.retries", {count: String(retries)}));
-    return parts.length > 0 ? parts.join(" · ") : null;
-});
-
 const modelsSubViewItems = computed<ReadonlyArray<SettingsSubViewItem>>(() => modelsTabs.value
     .filter((tab) => tab.id !== "providers")
     .map((tab) => {
         let alert: string | null = null;
-        let summary: string | null = null;
         for (const sectionId of tab.sections) {
             if (alert === null) alert = chrome.sectionAlerts.value.get(sectionId) ?? null;
-            if (summary === null) summary = chrome.sectionSummaries.value.get(sectionId) ?? null;
-        }
-        if (summary === null && tab.id === "protection") summary = protectionSummary.value;
-        if (summary === null) {
-            const firstPart = current.value?.parts.find((part) => tab.sections.has(part.id));
-            summary = firstPart?.kind === "entry" ? firstPart.description : null;
         }
         return {
             id: tab.id,
             label: text(tab.labelKey),
             icon: tab.icon,
             alert,
-            summary,
         };
     }));
 
 const subViewTarget = shallowRef<HTMLElement | null>(null);
-const railHosted = computed(() => modelsEntryMode.value === "rail" && subViewTarget.value !== null);
+const railHosted = computed(() => subViewTarget.value !== null);
 
-watch([modelsTabs, modelsEntryMode], ([tabs, mode]) => {
+watch(modelsTabs, (tabs) => {
     if (tabs.length < 2) {
         chrome.setSubView(null);
         subViewTarget.value = null;
         return;
     }
     chrome.setSubView({
-        mode,
         active: computed(() => activeModelsTab.value?.id ?? "providers"),
         items: modelsSubViewItems,
         select: (id: string) => setModelsTab(id),
@@ -286,12 +230,10 @@ watch([modelsTabs, modelsEntryMode], ([tabs, mode]) => {
 watch([() => current.value?.id, open], ([placeId, isOpen], [prevPlace, prevOpen]) => {
     if ((prevPlace !== undefined && placeId !== prevPlace) || (!isOpen && prevOpen === true)) {
         chrome.clearSectionAlerts();
-        chrome.clearSectionSummaries();
-        lastDrilledEntry = null;
     }
 });
 
-// 不含分段 id：在“服务商 / 谁来做 / 保护与压缩”间切换时，已访问的分段保持挂载（v-show），选中服务商、筛选、折叠、滚动与编辑窗口均保留；
+// 不含子视图 id：在“服务商 / 默认模型 / 保护与压缩”间切换时，已访问的子视图保持挂载（v-show），选中服务商、筛选、折叠、滚动与编辑窗口均保留；
 // 未访问的分段延迟到首次点到时再挂载，避免首开或冷跳某一分段时把别的分段一并挂起多发请求。
 const placeKey = computed(() => (current.value === null ? null : `${current.value.id}\n${current.value.inside?.id ?? ""}`));
 const visitedModelsTabs = ref(new Set<ModelsTabId>());
@@ -353,26 +295,18 @@ function isBlockVisible(block: Block): boolean {
 const activeTabBlockCount = computed(() => (activeModelsTab.value === null ? blocks.value.length : blocks.value.filter(isBlockInActiveTab).length));
 const firstActiveTabBlockKey = computed(() => (activeModelsTab.value === null ? null : blocks.value.find(isBlockInActiveTab)?.key ?? null));
 const isBlockAlone = (block: Block): boolean => alone.value || (activeModelsTab.value !== null && activeTabBlockCount.value === 1 && isBlockInActiveTab(block));
-const effectiveFill = computed(() => {
-    if (current.value?.fill === true) return true;
-    if (activeModelsTab.value === null) return false;
-    if (modelsEntryMode.value === "rail") return true;
-    return activeModelsTab.value.id === "providers";
-});
-const effectiveAlone = computed(() => alone.value || (activeModelsTab.value !== null && activeTabBlockCount.value === 1));
+const effectiveFill = computed(() => current.value?.fill === true || activeModelsTab.value !== null);
 
 function isBlockMounted(block: Block): boolean {
     if (activeModelsTab.value === null || block.kind !== "part") return true;
-    // 方案 A（rail）：左栏始终留在页面上，因此挂起主页面外壳（仅画左栏，非服务商视图时不拉模板和模型行）；
-    // 方案 B（drill）：冷跳“谁来做 / 保护与压缩”时完全不挂“服务商”页，点返回才按需挂载。
-    if (modelsEntryMode.value === "rail" && block.part.id === "nbook.models.providers") return true;
+    // 左栏始终留在页面上，因此挂起主页面外壳（非服务商子视图时只画左栏，不拉模板表和模型行）；其余子视图首次点到才挂载。
+    if (block.part.id === "nbook.models.providers") return true;
     const owner = modelsTabs.value.find((tab) => tab.sections.has(block.part.id));
     return owner === undefined || visitedModelsTabs.value.has(owner.id);
 }
 
 function setModelsTab(next: unknown): void {
     if (next !== "providers" && next !== "roles" && next !== "protection") return;
-    if (modelsEntryMode.value === "drill" && next !== "providers") lastDrilledEntry = next;
     modelsTab.value = next;
     if (open.value && !visitedModelsTabs.value.has(next)) {
         const updated = new Set(visitedModelsTabs.value);
@@ -490,7 +424,7 @@ function seek(target: SettingsSpotlight): void {
         light(found);
         return;
     }
-    if (!effectiveAlone.value) bring(part, false);
+    if (!alone.value) bring(part, false);
     if (key === null) return;
     seeking = new MutationObserver(() => {
         const late = row();
@@ -628,7 +562,7 @@ function onLeaveOpen(open: boolean): void {
             <div class="settings-window__split">
                 <SettingsSide ref="side" :window="model" />
                 <div v-if="current === null" class="settings-window__main"><p class="settings-window__empty">{{ text('window.empty') }}</p></div>
-                <div v-else class="settings-window__main" :data-settings-place="current.id" :data-settings-inside="current.inside?.id" :data-fill="effectiveFill ? '' : undefined" :data-settings-tab="activeModelsTab?.id" :data-models-entry-mode="modelsTabs.length > 0 ? modelsEntryMode : undefined">
+                <div v-else class="settings-window__main" :data-settings-place="current.id" :data-settings-inside="current.inside?.id" :data-fill="effectiveFill ? '' : undefined" :data-settings-tab="activeModelsTab?.id">
                     <SettingsSectionHeading
                         :title="current.title"
                         :badge="badge"

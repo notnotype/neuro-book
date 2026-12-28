@@ -134,7 +134,7 @@ type Matcher =
 ### `auto` 模式逻辑
 
 - `read` 放行；纯写入工具（非命令、无路径外其他判定对象）且所有写路径均落在自有目录或 `autoWrites`（有主项目时为 `["project://"]`）内直接放行（`cause: {kind: "auto-writes"}`）。
-- 其余交审批模型（`purpose: "approval"`，默认走 `fast` 模型角色，未配则用对话模型，超时 **30 秒**）。
+- 其余交审批模型（`purpose: "approval"`，默认走 `fast` 默认模型，未选则用对话模型，超时 **30 秒**）。
 - **审批模型隔离视角**：只看用户亲手输入的文字、历史工具调用与本次调用；**不看助手回复文字、工具结果与附件内容**（防止提示词注入说服审批模型）。注：按发出者细分四类材料（`userAuthored`）在 Spec 中标注为**规划中**。
 - 模型未合法调用判定工具、超时、报错或无可用模型时一律降级为询问用户（`cause: {kind: "reviewer", outcome: "failed"}`）并写诊断 `permission-auto-failed`。
 

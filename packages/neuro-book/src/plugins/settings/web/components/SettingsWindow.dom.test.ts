@@ -1634,7 +1634,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
             sections: [
                 {id: "x.ui.appearance", plugin: "x.ui", kind: "list", declaration: {title: text("外观"), icon: "i-lucide-palette", category: "app", place: "appearance"}},
                 {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
-                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
                 {id: "nbook.agent.reliability", plugin: "nbook.agent", kind: "list", declaration: {title: text("运行保护"), icon: "i-lucide-shield-check", category: "ai", place: "models", order: 30, groups: [{id: "requests", title: text("请求不顺时")}]}},
                 {id: "nbook.models.compaction", plugin: "nbook.models", kind: "page", declaration: {title: text("对话太长时"), icon: "i-lucide-shrink", category: "ai", place: "models", order: 40, settingRows: true, layers: ["user"]}},
             ],
@@ -1651,13 +1651,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
         return {host, retries, compaction};
     }
 
-    function withSearch(query: string): void {
-        const before = window.location.pathname + window.location.search + window.location.hash;
-        window.history.replaceState(null, "", `${window.location.pathname}${query}`);
-        cleanup.push(() => window.history.replaceState(null, "", before));
-    }
-
-    it("方案 A（左栏常驻）：页顶无横向切换条，“谁来做 / 保护与压缩”与“全部模型”并列在左栏，切换仅换右侧、左栏不动且状态保留", async () => {
+    it("左栏常驻：页顶无横向切换条，“默认模型 / 保护与压缩”与“全部模型”并列在左栏，切换仅换右侧、左栏不动且状态保留", async () => {
         const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT);
         const store = createModelsStore(fake.remote);
         const connect = createConnectPanel({remote: fake.remote, clock: systemClock});
@@ -1675,7 +1669,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
             sections: [
                 {id: "x.ui.appearance", plugin: "x.ui", kind: "list", declaration: {title: text("外观"), icon: "i-lucide-palette", category: "app", place: "appearance"}},
                 {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
-                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
                 {id: "nbook.agent.reliability", plugin: "nbook.agent", kind: "list", declaration: {title: text("运行保护"), icon: "i-lucide-shield-check", category: "ai", place: "models", order: 30, groups: [{id: "requests", title: text("请求不顺时")}]}},
                 {id: "nbook.models.compaction", plugin: "nbook.models", kind: "page", declaration: {title: text("对话太长时"), icon: "i-lucide-shrink", category: "ai", place: "models", order: 40, settingRows: true, layers: ["user"]}},
             ],
@@ -1696,17 +1690,19 @@ describe("服务商与模型页顶三分段与定位联动", () => {
         await vi.waitFor(() => expect(document.body.querySelector("[data-provider-rail]")).not.toBeNull(), {timeout: 10_000});
         await flushPromises();
 
-        // 页顶不再放横向切换条；左栏并列“全部模型 / 谁来做 / 保护与压缩”与服务商。
+        // 页顶不再放横向切换条；左栏并列“全部模型 / 默认模型 / 保护与压缩”与服务商。
         expect(document.body.querySelector("[data-models-tabs]")).toBeNull();
-        expect(one("[data-settings-place='models']").dataset.modelsEntryMode).toBe("rail");
+        expect(document.body.querySelector("[data-models-entries]")).toBeNull();
         expect(one("[data-settings-place='models']").hasAttribute("data-fill")).toBe(true);
-        expect(document.body.querySelector("[data-provider-rail] [data-models-nav='roles']")).not.toBeNull();
+        const rolesNav = one("[data-provider-rail] [data-models-nav='roles']");
+        expect(rolesNav.textContent).toContain("默认模型");
+        expect(rolesNav.querySelector(".i-lucide-cpu")).not.toBeNull();
         expect(document.body.querySelector("[data-provider-rail] [data-models-nav='protection']")).not.toBeNull();
         expect(document.body.querySelector("[data-stub-page='roles']")).toBeNull();
         expect(document.body.querySelector("[data-stub-page='compaction']")).toBeNull();
 
-        // 点击左栏“谁来做”：左栏仍在原地不动，右侧 Teleport 挂出“谁来做”。
-        one("[data-models-nav='roles']").click();
+        // 点击左栏“默认模型”：左栏仍在原地不动，右侧 Teleport 挂出“默认模型”。
+        rolesNav.click();
         await flushPromises();
         expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("roles");
         expect(document.body.querySelector("[data-provider-rail]")).not.toBeNull();
@@ -1720,12 +1716,12 @@ describe("服务商与模型页顶三分段与定位联动", () => {
         expect(one("[data-models-subview-host]").querySelector("[data-stub-page='compaction']")).not.toBeNull();
         expect(one("[data-models-subview-host]").querySelector(`[data-settings-row='${retries.key}']`)).not.toBeNull();
 
-        // 点回服务商、再点“谁来做”：左栏未消失，已访问子视图不重建。
+        // 点回服务商、再点“默认模型”：左栏未消失，已访问子视图不重建。
         one("[data-provider-item='deepseek'] [data-provider-toggle]").click();
         await flushPromises();
         expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("providers");
         expect(document.body.querySelector("[data-provider-detail='deepseek']")).not.toBeNull();
-        one("[data-models-nav='roles']").click();
+        rolesNav.click();
         await flushPromises();
         expect(one("[data-stub-page='roles']")).toBe(rolesNode);
 
@@ -1734,74 +1730,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
         expect(one("[data-settings-place='appearance']").hasAttribute("data-fill")).toBe(false);
     });
 
-    it("方案 B（?variant=b 页内钻入）：页内入口卡展示实时现状与红点，点进去标题左端可返回且停在原位", async () => {
-        withSearch("?variant=b");
-        const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT);
-        const store = createModelsStore(fake.remote);
-        const connect = createConnectPanel({remote: fake.remote, clock: systemClock});
-        cleanup.push(() => {
-            store.dispose();
-            connect.dispose();
-        });
-        const maxCost = defineSetting({plugin: "nbook.agent", name: "maxCost", schema: Type.Number({minimum: 0}), default: 5, layers: ["user"], title: text("费用上限"), section: "nbook.agent.reliability", group: "guards"});
-        const retries = defineSetting({plugin: "nbook.agent", name: "modelRetries", schema: Type.Integer({minimum: 0}), default: 5, layers: ["user"], title: text("失败重试次数"), section: "nbook.agent.reliability", group: "requests"});
-        const host = createSettingsHost({
-            settings: [
-                {plugin: "nbook.agent", definition: maxCost as SettingDefinition<unknown>},
-                {plugin: "nbook.agent", definition: retries as SettingDefinition<unknown>},
-            ],
-            sections: [
-                {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
-                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
-                {id: "nbook.agent.reliability", plugin: "nbook.agent", kind: "list", declaration: {title: text("运行保护"), icon: "i-lucide-shield-check", category: "ai", place: "models", order: 30, groups: [{id: "guards", title: text("花费")}, {id: "requests", title: text("请求不顺时")}]}},
-                {id: "nbook.models.compaction", plugin: "nbook.models", kind: "page", declaration: {title: text("对话太长时"), icon: "i-lucide-shrink", category: "ai", place: "models", order: 40, settingRows: true, layers: ["user"]}},
-            ],
-            notify: () => undefined,
-            report: () => undefined,
-        });
-        host.publish("nbook.models.providers", async () => defineComponent({
-            props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
-            setup(props) {
-                return () => h(ProvidersPage, {store, connect, writable: props.context.writable.value, reportWriteFailure: props.context.reportWriteFailure, setDirty: props.context.dirty});
-            },
-        }));
-        host.publish("nbook.models.roles", async () => stubPage("roles"));
-        host.publish("nbook.models.compaction", async () => stubPage("compaction"));
-        cleanup.push(() => host.dispose());
-        host.window.openWindow({section: "models"});
-        render(host.window);
-        await vi.waitFor(() => expect(document.body.querySelector("[data-models-entries]")).not.toBeNull(), {timeout: 10_000});
-        await flushPromises();
-
-        expect(document.body.querySelector("[data-models-tabs]")).toBeNull();
-        expect(one("[data-settings-place='models']").dataset.modelsEntryMode).toBe("drill");
-        // 先选中第二家服务商，测试钻入后返回仍停在这家。
-        one("[data-provider-item='volcengine'] [data-provider-toggle]").click();
-        await vi.waitFor(() => expect(document.body.querySelector("[data-provider-detail='volcengine']")).not.toBeNull(), {timeout: 10_000});
-
-        const rolesEntry = one("[data-models-entry='roles']");
-        const protEntry = one("[data-models-entry='protection']");
-        expect(rolesEntry.querySelector("[data-nav-alert-dot]")?.getAttribute("data-tone")).toBe("danger");
-        expect(rolesEntry.textContent).toContain("主力");
-        expect(protEntry.textContent).toContain("$5");
-        expect(protEntry.textContent).toContain("5 次");
-
-        // 点进“谁来做” -> 标题左端出现“‹ 服务商与模型”返回按钮。
-        rolesEntry.click();
-        await flushPromises();
-        expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("roles");
-        expect(one("[data-settings-heading-back]").textContent).toContain("服务商与模型");
-        expect(one("[data-settings-heading]").textContent).toContain("谁来做");
-
-        // 点返回 -> 回到第一层，仍停在原先选中的火山方舟，焦点回到入口卡。
-        one("[data-settings-heading-back]").click();
-        await flushPromises();
-        expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("providers");
-        expect(document.body.querySelector("[data-provider-detail='volcengine']")).not.toBeNull();
-        expect(document.activeElement).toBe(one("[data-models-entry='roles']"));
-    });
-
-    it("F6：首开“服务商与模型”停在“服务商”时不发 enabledModels 与 modelsByReference，且“谁来做”红点仍准确；点进“谁来做”后才拉取", async () => {
+    it("F6：首开“服务商与模型”停在“服务商”时不发 enabledModels 与 modelsByReference，且“默认模型”红点仍准确；点进“默认模型”后才拉取", async () => {
         const calls = {enabledModels: 0, modelsByReference: 0};
         const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT);
         const remote = {
@@ -1825,7 +1754,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
             settings: [],
             sections: [
                 {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
-                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
             ],
             notify: () => undefined,
             report: () => undefined,
@@ -1848,12 +1777,12 @@ describe("服务商与模型页顶三分段与定位联动", () => {
         await vi.waitFor(() => expect(document.body.querySelector("[data-provider-detail]")).not.toBeNull(), {timeout: 10_000});
         await flushPromises();
 
-        // 首开只看了“服务商”：绝不发 enabledModels 与 modelsByReference，但样本里存在未绑定角色，“谁来做”左栏入口红点必须亮起。
+        // 首开只看了“服务商”：绝不发 enabledModels 与 modelsByReference，但样本里存在未绑定角色，“默认模型”左栏入口红点必须亮起。
         expect(calls).toEqual({enabledModels: 0, modelsByReference: 0});
         const rolesNav = one("[data-models-nav='roles']");
         expect(rolesNav.querySelector("[data-nav-alert-dot]")?.getAttribute("data-tone")).toBe("danger");
 
-        // 点进“谁来做”后才首次挂载并拉取选用数据。
+        // 点进“默认模型”后才首次挂载并拉取选用数据。
         rolesNav.click();
         await vi.waitFor(() => expect(calls.enabledModels).toBeGreaterThan(0), {timeout: 10_000});
         expect(calls.modelsByReference).toBeGreaterThan(0);
@@ -1874,7 +1803,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
             settings: [],
             sections: [
                 {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
-                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
             ],
             project: {},
             notify: () => undefined,
@@ -1931,7 +1860,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
             sections: [
                 {id: "x.ui.appearance", plugin: "x.ui", kind: "list", declaration: {title: text("外观"), icon: "i-lucide-palette", category: "app", place: "appearance"}},
                 {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
-                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
             ],
             notify: () => undefined,
             report: () => undefined,
@@ -1948,7 +1877,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
         expect(one("[data-stateful-providers]").getAttribute("data-stateful-providers")).toBe("provider-8");
         dirtySetter!(true);
 
-        // 切“谁来做”再切回“服务商”：没有卸载、不丢状态、也不弹离开确认。
+        // 切“默认模型”再切回“服务商”：没有卸载、不丢状态、也不弹离开确认。
         pickSub!("roles");
         await flushPromises();
         expect(counts).toEqual({mounted: 1, unmounted: 0});
@@ -1981,7 +1910,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
         expect(one("[data-stub-page='roles']").dataset.stubFocus).toBe("main");
     });
 
-    it("角色分区登记提醒后，“谁来做”左栏入口显示红点与读屏说明，切到“保护与压缩”仍保留，清除后消失", async () => {
+    it("角色分区登记提醒后，“默认模型”左栏入口显示红点与读屏说明，切到“保护与压缩”仍保留，清除后消失", async () => {
         const alertSignal = ref<string | null>("有角色未绑定或不可用");
         const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT);
         const store = createModelsStore(fake.remote);
@@ -2002,7 +1931,7 @@ describe("服务商与模型页顶三分段与定位联动", () => {
             settings: [],
             sections: [
                 {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
-                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
                 {id: "nbook.models.compaction", plugin: "nbook.models", kind: "page", declaration: {title: text("对话太长时"), icon: "i-lucide-shrink", category: "ai", place: "models", order: 40, settingRows: true, layers: ["user"]}},
             ],
             notify: () => undefined,
@@ -2019,105 +1948,122 @@ describe("服务商与模型页顶三分段与定位联动", () => {
 
         const rolesNav = () => one("[data-models-nav='roles']");
         expect(rolesNav().querySelector("[data-nav-alert-dot]")?.getAttribute("data-tone")).toBe("danger");
-        expect(rolesNav().getAttribute("aria-label")).toContain("谁来做");
+        expect(rolesNav().getAttribute("aria-label")).toContain("默认模型");
 
         // 切到“保护与压缩”时提醒点仍保留。
         one("[data-models-nav='protection']").click();
         await flushPromises();
         expect(rolesNav().querySelector("[data-nav-alert-dot]")).not.toBeNull();
 
-        // 切回“谁来做”并清除角色问题（全部角色绑定可用）时，如果 alert 归 null，红点立即消失。
+        // 切回“默认模型”并清除角色问题（全部角色绑定可用）时，如果 alert 归 null，红点立即消失。
         rolesNav().click();
         await flushPromises();
         alertSignal.value = null;
         await flushPromises();
         // ProvidersPage 自己的 watchEffect 也会在有未绑定角色时点亮提醒，这里验证清除后由 chrome 通道清零的行为。
-        expect(rolesNav().getAttribute("aria-label")).toContain("谁来做");
+        expect(rolesNav().getAttribute("aria-label")).toContain("默认模型");
     });
 
-    it("B-04：方案 A 与方案 B 从别的页冷跳“谁来做”或“保护与压缩”时均不多发 templates 与 providerModels（方案 B 不挂服务商页，方案 A 仅画左栏不挂详情）", async () => {
-        for (const mode of ["rail", "drill"] as const) {
-            if (mode === "drill") withSearch("?variant=b");
-            else withSearch("");
+    it("B-04：从别的页冷跳“默认模型”或“保护与压缩”时仅画左栏不挂服务商详情，不多发 templates 与 providerModels", async () => {
+        const calls = {templates: 0, providerModels: 0};
+        const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT);
+        const remote = {
+            ...fake.remote,
+            templates: async (input: Parameters<typeof fake.remote.templates>[0]) => {
+                calls.templates += 1;
+                return fake.remote.templates(input);
+            },
+            providerModels: async (input: Parameters<typeof fake.remote.providerModels>[0]) => {
+                calls.providerModels += 1;
+                return fake.remote.providerModels(input);
+            },
+        };
+        const store = createModelsStore(remote);
+        const connect = createConnectPanel({remote, clock: systemClock});
+        cleanup.push(() => {
+            store.dispose();
+            connect.dispose();
+        });
+        const appearance = defineSetting({plugin: "x.ui", name: "theme", schema: Type.String(), default: "warm", layers: ["user"], title: text("外观样式"), section: "x.ui.appearance"});
+        const retries = defineSetting({plugin: "nbook.agent", name: "retries", schema: Type.Integer(), default: 2, layers: ["user"], title: text("失败重试"), section: "nbook.agent.reliability"});
+        const host = createSettingsHost({
+            settings: [
+                {plugin: "x.ui", definition: appearance as SettingDefinition<unknown>},
+                {plugin: "nbook.agent", definition: retries as SettingDefinition<unknown>},
+            ],
+            sections: [
+                {id: "x.ui.appearance", plugin: "x.ui", kind: "list", declaration: {title: text("外观"), icon: "i-lucide-palette", category: "app", place: "appearance"}},
+                {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.agent.reliability", plugin: "nbook.agent", kind: "list", declaration: {title: text("请求不顺时"), icon: "i-lucide-shield", category: "ai", place: "models", order: 30}},
+                {id: "nbook.models.compaction", plugin: "nbook.models", kind: "page", declaration: {title: text("对话太长时"), icon: "i-lucide-shrink", category: "ai", place: "models", order: 40, settingRows: true, layers: ["user"]}},
+            ],
+            notify: () => undefined,
+            report: () => undefined,
+        });
+        host.publish("nbook.models.providers", async () => defineComponent({
+            props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+            setup(props) {
+                return () => h(ProvidersPage, {store, connect, writable: props.context.writable.value, reportWriteFailure: props.context.reportWriteFailure, setDirty: props.context.dirty});
+            },
+        }));
+        host.publish("nbook.models.roles", async () => defineComponent({
+            props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+            setup(props) {
+                return () => h(RolesPage, {store, writable: props.context.writable.value, reportWriteFailure: props.context.reportWriteFailure});
+            },
+        }));
+        host.publish("nbook.models.compaction", async () => stubPage("compaction"));
+        cleanup.push(() => host.dispose());
 
-            const calls = {templates: 0, providerModels: 0};
-            const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT);
-            const remote = {
-                ...fake.remote,
-                templates: async (input: Parameters<typeof fake.remote.templates>[0]) => {
-                    calls.templates += 1;
-                    return fake.remote.templates(input);
-                },
-                providerModels: async (input: Parameters<typeof fake.remote.providerModels>[0]) => {
-                    calls.providerModels += 1;
-                    return fake.remote.providerModels(input);
-                },
-            };
-            const store = createModelsStore(remote);
-            const connect = createConnectPanel({remote, clock: systemClock});
-            cleanup.push(() => {
-                store.dispose();
-                connect.dispose();
-            });
-            const appearance = defineSetting({plugin: "x.ui", name: "theme", schema: Type.String(), default: "warm", layers: ["user"], title: text("外观样式"), section: "x.ui.appearance"});
-            const retries = defineSetting({plugin: "nbook.agent", name: "retries", schema: Type.Integer(), default: 2, layers: ["user"], title: text("失败重试"), section: "nbook.agent.reliability"});
-            const host = createSettingsHost({
-                settings: [
-                    {plugin: "x.ui", definition: appearance as SettingDefinition<unknown>},
-                    {plugin: "nbook.agent", definition: retries as SettingDefinition<unknown>},
-                ],
-                sections: [
-                    {id: "x.ui.appearance", plugin: "x.ui", kind: "list", declaration: {title: text("外观"), icon: "i-lucide-palette", category: "app", place: "appearance"}},
-                    {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
-                    {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
-                    {id: "nbook.agent.reliability", plugin: "nbook.agent", kind: "list", declaration: {title: text("请求不顺时"), icon: "i-lucide-shield", category: "ai", place: "models", order: 30}},
-                    {id: "nbook.models.compaction", plugin: "nbook.models", kind: "page", declaration: {title: text("对话太长时"), icon: "i-lucide-shrink", category: "ai", place: "models", order: 40, settingRows: true, layers: ["user"]}},
-                ],
-                notify: () => undefined,
-                report: () => undefined,
-            });
-            host.publish("nbook.models.providers", async () => defineComponent({
-                props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
-                setup(props) {
-                    return () => h(ProvidersPage, {store, connect, writable: props.context.writable.value, reportWriteFailure: props.context.reportWriteFailure, setDirty: props.context.dirty});
-                },
-            }));
-            host.publish("nbook.models.roles", async () => defineComponent({
-                props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
-                setup(props) {
-                    return () => h(RolesPage, {store, writable: props.context.writable.value, reportWriteFailure: props.context.reportWriteFailure});
-                },
-            }));
-            host.publish("nbook.models.compaction", async () => stubPage("compaction"));
-            cleanup.push(() => host.dispose());
+        // 从“外观”起窗，搜索“失败重试”直跳“保护与压缩”：0 次 templates/providerModels。
+        host.window.openWindow({section: "appearance"});
+        render(host.window);
+        await flushPromises();
+        host.window.search("失败重试");
+        await flushPromises();
+        const hit = host.window.hits.value.find((item) => item.key === retries.key)!;
+        host.window.land(hit);
+        await flushPromises();
+        expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("protection");
+        expect(document.body.querySelector("[data-provider-detail]")).toBeNull();
+        expect(calls).toEqual({templates: 0, providerModels: 0});
 
-            // 从“外观”起窗，搜索“失败重试”直跳“保护与压缩”：0 次 templates/providerModels。
-            host.window.openWindow({section: "appearance"});
-            const wrapper = render(host.window);
-            await flushPromises();
-            host.window.search("失败重试");
-            await flushPromises();
-            const hit = host.window.hits.value.find((item) => item.key === retries.key)!;
-            host.window.land(hit);
-            await flushPromises();
-            expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("protection");
-            if (mode === "drill") expect(document.body.querySelector("[data-models-providers-page]")).toBeNull();
-            else expect(document.body.querySelector("[data-provider-detail]")).toBeNull();
-            expect(calls).toEqual({templates: 0, providerModels: 0});
+        // 切回“外观”后再带 section 直跳“默认模型”：仍 0 次 templates/providerModels。
+        host.window.select("appearance");
+        await flushPromises();
+        host.window.openWindow({section: "nbook.models.roles"});
+        await vi.waitFor(() => expect(document.body.querySelector("[data-models-roles-page]")).not.toBeNull(), {timeout: 10_000});
+        await flushPromises();
+        expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("roles");
+        expect(document.body.querySelector("[data-provider-detail]")).toBeNull();
+        expect(calls).toEqual({templates: 0, providerModels: 0});
+    });
 
-            // 切回“外观”后再带 section 直跳“谁来做”：仍 0 次 templates/providerModels。
-            host.window.select("appearance");
-            await flushPromises();
-            host.window.openWindow({section: "nbook.models.roles"});
-            await vi.waitFor(() => expect(document.body.querySelector("[data-models-roles-page]")).not.toBeNull(), {timeout: 10_000});
-            await flushPromises();
-            expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("roles");
-            if (mode === "drill") expect(document.body.querySelector("[data-models-providers-page]")).toBeNull();
-            else expect(document.body.querySelector("[data-provider-detail]")).toBeNull();
-            expect(calls).toEqual({templates: 0, providerModels: 0});
+    it("改名后搜旧词“谁来做 / 梯度 / 专精 / 未绑定 / 接一家”仍能搜到默认模型与服务商页", async () => {
+        const zhKeywords = (modelsCatalogs.catalogs["zh-CN"] as {keywords: Record<string, string>}).keywords;
+        const enKeywords = (modelsCatalogs.catalogs["en-US"] as {keywords: Record<string, string>}).keywords;
+        const host = createSettingsHost({
+            settings: [],
+            sections: [
+                {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"], keywords: [text(zhKeywords.provider!), text(enKeywords.provider!)]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"], keywords: [text(zhKeywords.roles!), text(enKeywords.roles!)]}},
+            ],
+            notify: () => undefined,
+            report: () => undefined,
+        });
+        cleanup.push(() => host.dispose());
+        host.window.openWindow({section: "models"});
+        render(host.window);
+        await flushPromises();
 
-            wrapper.unmount();
-            document.body.innerHTML = "";
+        for (const legacy of ["谁来做", "模型角色", "梯度", "专精", "未绑定", "默认模型", "who does what", "gradient", "specialist", "unbound"]) {
+            host.window.search(legacy);
+            expect(host.window.hits.value.some((item) => item.target === "nbook.models.roles")).toBe(true);
+        }
+        for (const legacy of ["接一家", "接上一家", "添加服务商", "connect a provider"]) {
+            host.window.search(legacy);
+            expect(host.window.hits.value.some((item) => item.target === "nbook.models.providers")).toBe(true);
         }
     });
 });
