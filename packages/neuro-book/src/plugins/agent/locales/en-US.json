@@ -559,8 +559,23 @@
         "delegates": {
             "chat": "Chat",
             "delegates": "Delegated",
+            "files": "Memory & Files",
             "switch": "Chat and delegated work",
             "failed": "Could not load the delegated work ({{code}})."
+        },
+        "botFiles": {
+            "label": "Memory and files",
+            "listLabel": "Persona and memory files",
+            "personaGroup": "Persona",
+            "personaFile": "Persona notes",
+            "memoryGroup": "Memory",
+            "memoryEmpty": "No memory files yet",
+            "reveal": "Reveal in explorer",
+            "openInEditor": "Open in editor",
+            "loading": "Loading…",
+            "retry": "Retry",
+            "readFailed": "Could not read this file ({{code}}).",
+            "emptyContent": "This file is empty."
         },
         "lesson": {
             "label": "Learn the basics, step {{index}} of {{total}}",

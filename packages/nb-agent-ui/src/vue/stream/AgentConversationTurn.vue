@@ -481,7 +481,7 @@ function bare(message: UserMessageView): boolean {
     width: 24px;
     height: 24px;
     border: var(--border-w, 1px) solid var(--divider);
-    border-radius: 7px;
+    border-radius: 8px;
     object-fit: cover;
 }
 
@@ -493,7 +493,7 @@ function bare(message: UserMessageView): boolean {
     width: 24px;
     height: 24px;
     border: var(--border-w, 1px) solid var(--divider);
-    border-radius: 7px;
+    border-radius: 8px;
     background: var(--bg-subtle);
     color: var(--text-muted);
 }
@@ -532,7 +532,7 @@ function bare(message: UserMessageView): boolean {
     flex-shrink: 0;
     padding: 1px 6px;
     border: var(--border-w, 1px) solid var(--border-color);
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-tag);
     background: var(--bg-subtle);
     color: var(--text-muted);
     font-size: var(--text-2xs);

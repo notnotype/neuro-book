@@ -213,6 +213,7 @@ const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.e
 
 .acv-head__start,
 .acv-head__end {
+    --radius-button-sm: 7px;
     display: flex;
     align-items: center;
     gap: var(--space-1);
@@ -235,7 +236,7 @@ const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.e
     height: var(--control-h-sm);
     padding-inline: var(--space-2);
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: max(6px, calc(var(--radius-control) - 3px));
     background: none;
     color: inherit;
     font: inherit;
@@ -253,7 +254,7 @@ const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.e
     width: 24px;
     height: 24px;
     border: var(--border-w, 1px) solid var(--divider);
-    border-radius: var(--radius-control);
+    border-radius: 7px;
     object-fit: cover;
 }
 

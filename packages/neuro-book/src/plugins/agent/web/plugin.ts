@@ -82,6 +82,8 @@ import {collectVisibleBotKeys, createVisibilityTracker, resolveWaitingChatSessio
 import {createChatTrees} from "./chat-trees";
 import {createDelegates} from "./delegates";
 import type {Delegates} from "./delegates";
+import {createBotFiles} from "./bot-files";
+import type {BotFiles} from "./bot-files";
 import {createWorkViews} from "./work-detail";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {externalApprovalsContract} from "../shared/external-approvals";
@@ -1265,6 +1267,24 @@ export const agentBrowserPlugin: PluginDefinition = {
             context.signal.addEventListener("abort", () => {
                 for (const delegates of delegatesByPosition.values()) delegates.dispose();
             }, {once: true});
+            const botFilesByPosition = new Map<ConversationPosition, BotFiles>();
+            const botFilesAt = (position: ConversationPosition, host: SessionHost): BotFiles | null => {
+                if (position === "desk") return null;
+                let entry = botFilesByPosition.get(position);
+                if (entry !== undefined) return entry;
+                entry = createBotFiles({
+                    host,
+                    providerOf,
+                    files,
+                    t: agentT,
+                    openFile: chatTreesHost.openFile,
+                });
+                botFilesByPosition.set(position, entry);
+                return entry;
+            };
+            context.signal.addEventListener("abort", () => {
+                for (const entry of botFilesByPosition.values()) entry.dispose();
+            }, {once: true});
             /** 名单里点了一件活：消息视图换到那位 bot（已经是它就不动开着的聊天），委托单盖上、摊开这一件。 */
             async function showDelegate(contact: string, sessionId: string, workId: string): Promise<void> {
                 const host = hostAt("view");
@@ -1338,6 +1358,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 lesson: position === "view" ? lesson() : null,
                 workTray: workTrayAt(position, host),
                 delegates: delegatesAt(position, host),
+                botFiles: botFilesAt(position, host),
             });
 
             const conversationComponent = async (position: "view" | "page"): Promise<Component> => {
@@ -1480,8 +1501,9 @@ export const agentBrowserPlugin: PluginDefinition = {
                             });
                             return () => {
                                 const host = hostAt("view");
+                                // 写作景浮窗保持已通过的“聊天 | 委托单”单层合并头，不追加第三格挤占 400px 窄头。
                                 return focusable("view", h(WritingCompanion, {
-                                    conversation: conversationProps("view", host, registry.value, services.value, renderers),
+                                    conversation: {...conversationProps("view", host, registry.value, services.value, renderers), botFiles: null},
                                     host,
                                     opener: messagesOpener(),
                                     providers: providers.value,

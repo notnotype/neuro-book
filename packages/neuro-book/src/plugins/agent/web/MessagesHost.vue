@@ -216,8 +216,9 @@ watch([focusWanted, cover], ([wanted, current]) => {
 
 function openContact(key: string): void {
     stageAutoOpened = null;
-    // 盖着委托单时点它就是要看聊天，已经开着那一场也一样。
+    // 盖着委托单或记忆文件时点它就是要看聊天，已经开着那一场也一样。
     props.conversation.delegates?.hide();
+    props.conversation.botFiles?.hide();
     void model.openContact(key);
     void revealAndFocus();
 }
@@ -226,6 +227,7 @@ function openContact(key: string): void {
 function openChat(sessionId: string): void {
     stageAutoOpened = null;
     props.conversation.delegates?.hide();
+    props.conversation.botFiles?.hide();
     // 认出是哪一场之前聊天区还是上一场，那时给的焦点会跟着旧的输入框丢掉。
     void revealAndFocus(model.openChat(sessionId));
 }

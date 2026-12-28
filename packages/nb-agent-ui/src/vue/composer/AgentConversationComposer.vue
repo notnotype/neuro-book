@@ -916,12 +916,12 @@ defineExpose({
     display: flex;
     min-height: 0;
     flex-direction: column;
-    border: var(--border-w) solid var(--control-outline);
+    border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-panel);
     background: var(--bg-input);
     box-shadow:
-        0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
-        0 6px 20px -8px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 5%, transparent),
+        0 6px 22px -6px color-mix(in srgb, var(--shadow-color) 8%, transparent);
     transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
@@ -930,10 +930,10 @@ defineExpose({
 }
 
 .acv-composer__frame:focus-within {
-    border-color: var(--focus-outline);
+    border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
     box-shadow:
-        0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
-        0 0 0 3px color-mix(in srgb, var(--accent-main) 14%, transparent);
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--accent-main) 10%, transparent);
 }
 
 .acv-composer__frame.is-readonly {
@@ -995,6 +995,7 @@ defineExpose({
 
 /* 发送是这一行唯一的主操作：可发时用强调色，空输入时退回浅灰不抢注意力；停止用危险色。 */
 .acv-composer__primary {
+    border-radius: var(--radius-button-sm);
     background: var(--accent-main);
     color: var(--text-inverse);
 }
@@ -1028,7 +1029,7 @@ defineExpose({
     margin-left: -4px;
     padding: 0;
     border: 0;
-    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    border-radius: 0 var(--radius-button-sm) var(--radius-button-sm) 0;
     background: var(--status-danger);
     box-shadow: inset 1px 0 0 color-mix(in srgb, var(--text-inverse) 32%, transparent);
     color: var(--text-inverse);
@@ -1060,11 +1061,11 @@ defineExpose({
 .acv-composer__chip {
     display: inline-flex;
     flex: none;
-    height: 26px;
+    height: 27px;
     align-items: center;
-    gap: 4px;
-    padding: 0 6px;
-    border-radius: var(--radius-control);
+    gap: 5px;
+    padding: 0 9px;
+    border-radius: max(6px, calc(var(--radius-control) - 3px));
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);

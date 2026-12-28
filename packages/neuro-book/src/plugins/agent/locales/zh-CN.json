@@ -559,8 +559,23 @@
         "delegates": {
             "chat": "聊天",
             "delegates": "委托单",
+            "files": "记忆与文件",
             "switch": "聊天与委托单",
             "failed": "读不到委托单（{{code}}）。"
+        },
+        "botFiles": {
+            "label": "记忆与文件",
+            "listLabel": "人设与记忆清单",
+            "personaGroup": "人设",
+            "personaFile": "人设说明",
+            "memoryGroup": "记忆",
+            "memoryEmpty": "还没有记忆文件",
+            "reveal": "在资源管理器中查看",
+            "openInEditor": "在编辑器中打开",
+            "loading": "正在读取…",
+            "retry": "重试",
+            "readFailed": "读不到这份文件（{{code}}）。",
+            "emptyContent": "这份文件还是空的。"
         },
         "lesson": {
             "label": "学一遍，第 {{index}} 步，共 {{total}} 步",

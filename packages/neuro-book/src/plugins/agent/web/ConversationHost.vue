@@ -24,8 +24,10 @@ import type {RunResults, SeenErrors} from "./subagents-panel";
 import {WORKBENCH_REFERENCE_DROP} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewHead, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
 import {useDropTarget} from "@notnotype/nb-layout/vue";
-import {SegmentedControl} from "@notnotype/nb-ui/components";
-import type {SegmentedControlValue} from "@notnotype/nb-ui/components";
+import BotFaceSwitch from "./components/BotFaceSwitch.vue";
+import type {BotFaceOption} from "./components/BotFaceSwitch.vue";
+import BotFilesPane from "./components/BotFilesPane.vue";
+import type {BotFiles} from "./bot-files";
 import {referenceText} from "./mentions";
 import type {WorkTray} from "./work-tray";
 import type {Delegates} from "./delegates";
@@ -76,25 +78,52 @@ const props = defineProps<{
     workTray?: WorkTray | null;
     /** 委托单（bots/delegates.md，`delegates.ts`）：开着 bot 的聊天时头上多一个“聊天、委托单”的切换，委托单盖在聊天上。 */
     delegates?: Delegates | null;
+    /** 记忆与文件（`bot-files.ts`）：开着带文件能力的 bot 时头上多出“记忆与文件”，切过来浏览并打开真实文件。 */
+    botFiles?: BotFiles | null;
 }>();
 
 const t = useAgentPageText();
 
-// ─── 委托单 ──────────────────────────────────────────────────────────────
+// ─── 委托单与记忆文件 ────────────────────────────────────────────────────
 
 const delegatesView = computed(() => props.delegates?.view.value ?? null);
 const delegatesShown = computed(() => props.delegates?.shown.value === true);
-const faces = computed(() => {
+const botFilesView = computed(() => props.botFiles?.view.value ?? null);
+const botFilesShown = computed(() => props.botFiles?.shown.value === true);
+const activeFace = computed(() => (delegatesShown.value ? "delegates" : botFilesShown.value ? "files" : "chat"));
+const covered = computed(() => delegatesShown.value || botFilesShown.value);
+const faces = computed<readonly BotFaceOption[]>(() => {
     const waiting = props.delegates?.waiting.value ?? 0;
-    return [
-        {value: "chat", label: t("conversation.delegates.chat")},
-        {value: "delegates", label: t("conversation.delegates.delegates"), ...(waiting > 0 ? {count: waiting} : {})},
+    const list: BotFaceOption[] = [
+        {value: "chat", label: t("conversation.delegates.chat"), iconClass: "i-lucide-message-square"},
+        {value: "delegates", label: t("conversation.delegates.delegates"), iconClass: "i-lucide-clipboard-list", ...(waiting > 0 ? {count: waiting} : {})},
     ];
+    if (botFilesView.value !== null) {
+        list.push({
+            value: "files",
+            label: t("conversation.delegates.files"),
+            iconClass: "i-lucide-book-open",
+            ...(props.botFiles?.attention.value === true ? {attention: true} : {}),
+        });
+    }
+    return list;
 });
-function showFace(face: SegmentedControlValue): void {
-    if (face === "delegates") props.delegates?.show();
-    else props.delegates?.hide();
+function showFace(face: string): void {
+    if (face === "delegates") {
+        props.botFiles?.hide();
+        props.delegates?.show();
+    } else if (face === "files") {
+        props.delegates?.hide();
+        props.botFiles?.show();
+    } else {
+        props.delegates?.hide();
+        props.botFiles?.hide();
+    }
 }
+// 外部入口（如批活条或名单点一件活）直接展开委托单时，同步收起“记忆与文件”盖层。
+watch(delegatesShown, (shown) => {
+    if (shown) props.botFiles?.hide();
+});
 
 /** bot 的主对话（开着的会话有归属）：子代理入口不画，派出去的活在输入框上面管（输出 43、83）。 */
 const ownedChat = computed(() => props.workTray != null && props.host.owner.value != null);
@@ -258,7 +287,7 @@ defineExpose({
         :closable="typeof props.close === 'function'"
         :attention="props.lesson?.attention.value ?? null"
         :tray="props.workTray?.tray.value ?? null"
-        :covered="delegatesShown"
+        :covered="covered"
         @update:sessions-open="(open: boolean) => (sessionsOpen = open)"
         @action="onAction"
         @close="props.close?.()"
@@ -278,15 +307,26 @@ defineExpose({
                 />
             </Transition>
         </template>
-        <template v-if="delegatesView !== null" #cover>
+        <template v-if="delegatesView !== null || botFilesView !== null" #cover>
             <Transition name="delegates-fade">
-                <div v-if="delegatesShown" class="delegates-cover">
+                <div v-if="delegatesShown && delegatesView !== null" class="delegates-cover">
                     <AgentDelegates :view="delegatesView" :renderers="props.renderers" @action="(action) => props.delegates?.handle(action)" />
+                </div>
+                <div v-else-if="botFilesShown && botFilesView !== null" class="delegates-cover">
+                    <BotFilesPane
+                        :view="botFilesView"
+                        :renderers="props.renderers"
+                        @select="(address) => props.botFiles?.select(address)"
+                        @open="(kind, address) => props.botFiles?.openInEditor(kind, address)"
+                        @reveal="props.botFiles?.revealFolder()"
+                        @retry="props.botFiles?.retry()"
+                    />
                 </div>
             </Transition>
         </template>
         <template v-if="delegatesView !== null" #head-after>
-            <SegmentedControl class="shrink-0" size="xs" :model-value="delegatesShown ? 'delegates' : 'chat'" :options="faces" :aria-label="t('conversation.delegates.switch')" data-delegates-switch @update:model-value="showFace" />
+            <span class="delegates-head-sep" aria-hidden="true" />
+            <BotFaceSwitch :model-value="activeFace" :options="faces" :label="t('conversation.delegates.switch')" @update:model-value="showFace" />
         </template>
         <template v-if="!ownedChat" #head-trailing>
             <SubagentsEntry
@@ -309,6 +349,14 @@ defineExpose({
 </template>
 
 <style scoped>
+.delegates-head-sep {
+    flex: 0 0 auto;
+    width: 1px;
+    height: 16px;
+    margin-inline: 2px 4px;
+    background: var(--divider);
+}
+
 /* 委托单盖在聊天上，交叠淡入淡出：聊天不卸载，切回来滚动位置与草稿都在。 */
 .delegates-cover {
     position: absolute;

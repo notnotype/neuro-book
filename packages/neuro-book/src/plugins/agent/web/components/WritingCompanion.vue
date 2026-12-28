@@ -262,6 +262,7 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
 
 <template>
     <FloatingShell
+        class="wc-shell"
         :mode="props.mode"
         :position="props.position"
         :top-inset="props.topInset"
@@ -395,6 +396,16 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
 </template>
 
 <style scoped>
+/* 仅在写作浮窗作用域内统一稿子圆角层级，不改单层合并头排布，也不改 nb-ui 全局圆角。 */
+.wc-shell {
+    --radius-window: 16px;
+    --radius-panel: 16px;
+    --radius-menu: 14px;
+    --radius-control: 12px;
+    --radius-button-md: 12px;
+    --radius-button-sm: 10px;
+}
+
 /* 单层合并头：bot 头像 chip、“聊天 | 委托单”、更多菜单与停靠/收起排在一行，整条空白处仍是 FloatingShell 的拖动把手。 */
 .wc-head {
     display: flex;
@@ -573,10 +584,12 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
 }
 
 .wc-actions {
+    --radius-button-sm: 7px;
     display: flex;
     flex: none;
     align-items: center;
     gap: var(--space-1);
+    margin-inline-start: auto;
 }
 
 /* 正文：背景透明，透出外壳的毛玻璃；盖层与对话是兄弟元素。 */

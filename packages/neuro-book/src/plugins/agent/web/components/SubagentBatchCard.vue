@@ -378,7 +378,7 @@ function openDetail(row: BatchRow): void {
     min-height: 30px;
     padding: 4px 8px;
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: max(6px, calc(var(--radius-control) - 4px));
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
