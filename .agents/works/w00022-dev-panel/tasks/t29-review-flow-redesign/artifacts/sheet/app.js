@@ -4,7 +4,7 @@
  * - 左栏：选项按钮版（all-open），直接消费 window.CASES 与 b/img/*.webp
  * - 右栏：单选圈版（radio-row），取回 b/index.html 以 srcdoc 嵌入，样子不动
  * - 顶部唯一情形切换与明暗切换，同时同步左右两边
- * - 本题 sheet-look（all-open / radio-row / __other__）双向同步 window.nbdev.draft
+ * - 本题 sheet-pick（all-open / radio-row / __other__）双向同步 window.nbdev.draft
  * ============================================================================ */
 (() => {
     "use strict";
@@ -123,7 +123,7 @@
     }
 
     /* ========================================================================
-     * Board Top Choice (sheet-look) + window.nbdev SDK Bidirectional Sync
+     * Board Top Choice (sheet-pick) + window.nbdev SDK Bidirectional Sync
      * ======================================================================== */
     function renderBoardChoice() {
         document.querySelectorAll(".choice-card").forEach((card) => {
@@ -146,12 +146,12 @@
         if (!api) return;
         try {
             if (appState.boardSelection) {
-                api.set?.("sheet-look", appState.boardSelection);
+                api.set?.("sheet-pick", appState.boardSelection);
             }
             if (appState.boardSelection === OTHER_VAL) {
-                api.comment?.("sheet-look", appState.boardOtherText);
+                api.comment?.("sheet-pick", appState.boardOtherText);
             } else {
-                api.comment?.("sheet-look", "");
+                api.comment?.("sheet-pick", "");
             }
         } catch {
             // Standalone preview without host bridge
@@ -1068,13 +1068,13 @@
 
         const applyHostDraft = (draft) => {
             if (!draft) return;
-            const val = draft.values?.["sheet-look"];
+            const val = draft.values?.["sheet-pick"];
             if (val === "all-open" || val === "radio-row" || val === OTHER_VAL) {
                 appState.boardSelection = val;
             } else if (val === undefined || val === null) {
                 appState.boardSelection = null;
             }
-            const comment = draft.comments?.["sheet-look"];
+            const comment = draft.comments?.["sheet-pick"];
             const otherInput = document.getElementById("board-other-input");
             if (document.activeElement !== otherInput) {
                 if (typeof comment === "string") {
