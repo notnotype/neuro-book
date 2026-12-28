@@ -17,27 +17,26 @@
 1. **高级页底部的审批规则**：去掉裸露的英文 `nbook.agent` 标题，归进中文分组“审批与写入保护”，补回审批规则的可读列表（查看、删除、手动添一条），保留现有两档模式。
 2. **上网查资料：不切换也能配别家**：保留单卡风格，把“正在用谁搜”与“正在改哪家配置”拆开，两家标出是否已填密钥并提供独立的“设为当前”按钮，先配好并测通备选引擎再切换。
 3. **窄窗口自动收起设置左栏**：现有设置窗口的窄窗门槛是 `600px`，720px 分屏时窗口宽约 622px 刚好没触发、左栏死守 236px 把右边挤断；把容器断点放宽到 `740px`，分屏即收成顶部横排。
-4. **Bot 页的岗位少推屏**：岗位不再在 Bot 卡下原地展开长手风琴把状态栏和表情包推离屏幕；改成顶部岗位横条（或左栏+右卡，窄窗收成下拉），每次只在固定区域查看当前选中的岗位。
+4. **Bot 页的岗位少推屏**：岗位不再在 Bot 卡下原地展开长手风琴把状态栏和表情包推离屏幕；和“服务商”页用同一种排法：左边岗位名单，右边只看选中的那个，窄窗收成下拉；工具名单默认收起。
 
 ## 分批
 
 | 批 | 做什么 | 碰哪些文件 | 验收看什么 |
 | --- | --- | --- | --- |
 | 1 | **“服务商与模型”主页面重排**：页顶三分区切换、安静服务商侧栏（窄窗收下拉）、1 行连接摘要与故障自动展开、清除密钥与退出键修复、1 排模型工具条加筛选弹层、单行模型恢复能力图标/窗口/单价与常驻测改按钮、头部 `⋯` 菜单放删除；同步补回“谁来做”顶部规则与放宽思考档 | `packages/neuro-book/src/plugins/models/web/`（`plugin.ts`、`ProvidersPage.vue`、`ProviderDetail.vue`、`ModelRow.vue`、`ProviderHeader.vue`、`RolesPage.vue`、`CompactionPage.vue` 及新增内部子组件）、`models/locales/`、`settings/web/components/SettingsWindow.vue`、`docs/specs/models/settings-pages.md` | 1440 宽灌入 8 家（含 80 模型中转站、401 失效、缺环境变量、ChatGPT 登录、空态），一屏可见 10 行以上且无截断；亮暗两色与“外观/写作”页控件完全同风格；零原生 `<select>`，6 条常用操作步数达标 |
-| 2 | **“接一家”合并目录与离线先保存**：空态与顶部留住直连推荐、读 10 万字约 2 毛、代理提醒和“模型是什么？”；一进门可搜全部两列目录，补回模型数、已添与“再添一份”、4 种空白模板；新增“先保存，稍后再配”，测不过不删商不清空输入 | `packages/neuro-book/src/plugins/models/shared/connector.ts`、`plugins/models/web/components/connect/`（`ConnectPanel.vue`、`PickProvider.vue`、`AllProviders.vue`、`ProviderKeyForm.vue`）、`models/locales/`、`docs/specs/models/connect.md` | 0 家空态与已有 8 家点“接一家”都能直达推荐与全目录搜索；断网或填错密钥点连接不清空输入，点“先保存”落进侧栏并自动展开连接区；同一家可“再添一份” |
+| 2 | **“接一家”合并目录与离线先保存**：空态与顶部留住直连推荐、读 10 万字约 2 毛、代理提醒和“模型是什么？”；一进门可搜全部两列目录，ChatGPT 订阅登录与 DeepSeek 并排放最上面，补回模型数、已添与“再添一份”、4 种空白模板；新增“先保存，稍后再配”，测不过不删商不清空输入 | `packages/neuro-book/src/plugins/models/shared/connector.ts`、`plugins/models/web/components/connect/`（`ConnectPanel.vue`、`PickProvider.vue`、`AllProviders.vue`、`ProviderKeyForm.vue`）、`models/locales/`、`docs/specs/models/connect.md` | 0 家空态与已有 8 家点“接一家”都能直达推荐与全目录搜索；断网或填错密钥点连接不清空输入，点“先保存”落进侧栏并自动展开连接区；同一家可“再添一份” |
 | 3 | **其它设置页 4 处补齐**：调宽窄窗断点（600→740px）、收拢高级页审批规则、上网查资料支持不切换先配别家、Bot 岗位改单选切换不推屏 | `packages/neuro-book/src/plugins/settings/web/components/{SettingsWindow,SettingsSide,SettingsSectionHeading}.vue`、`plugins/agent/{shared/settings.ts,web/components/ProfileSettingsPage.vue}`（及审批规则视图）、`plugins/web-tools/web/components/SearchSettingsPage.vue`、`docs/specs/settings/settings-window.md`、`docs/specs/web/settings-page.md` | 720px 分屏设置左栏自动收顶且无裁切；高级页底无英文分组且可增删规则；上网查资料配完 Tavily 并测通时 DeepSeek 保持启用；展开 43 工具的岗位不推走状态栏与表情包 |
 
-## 要开发者定的事
+## 开发者已定（2026-12-28）
 
-1. **“保护与压缩”和内置角色按真实后端口径落，不新造后端没有的项？**
-   原型里多画了两样后端没有的：自动压缩的“关闭 / 保留最近轮次”和内置梯度角色“视觉”。现有后端实际是三档压缩（留出余量 / 按比例 / 定死长度）、5 个内置角色（轻量 / 快速 / 主力 / 深度 + 压缩），以及已挂在“服务商与模型”页里的 6 项可靠性设置（重试、首包/流超时、费用提醒/上限、OpenRouter 署名）。
-   - **推荐**：直接承接真实后端的 5 个内置角色、三档压缩与 6 项可靠性设置，不做那两项虚构设置。
-2. **模型行启用控件用开关（`Switch`）还是保留复选框（`Checkbox`）？**
-   改版前和原型用开关，现版改成了复选框。设置窗口里即时生效的开关通常用 `Switch`，挑模型弹窗里的批量勾选才用 `Checkbox`。
-   - **推荐**：用现有 `nb-ui` `Switch`（`size="sm"`），一眼区分“列表里立刻启用”与“挑模型弹窗里批量勾选”。
-3. **“没测通先保存”只开在设置窗口，还是连聊天旁的新手接入也一起开？**
-   设置页的“接一家”与聊天侧/新手引导的“接上模型”共用同一套接入流程。
-   - **推荐**：只给设置窗口的“接一家”放“先保存，稍后再配”；聊天侧与新手引导仍默认测通才用（测不过保留输入不清空密钥，但不留半成品污染聊天模型下拉）。
+- 照这份清单开工。
+- “先保存，稍后再配”只放在设置窗口。聊天旁和新手引导仍要测通才算接好，没测通时填过的内容留着；否则聊天的模型下拉里会出现用不了的服务商。
+
+## 其它已定
+
+- 原型多画了后端没有的三样：自动压缩的“关闭”、“保留最近轮次”、内置角色“视觉”。不做，照现有的三档压缩和 5 个内置角色来。
+- 模型行用开关，不用勾选框：开发者选的新原型就是开关；“挑模型”窗口里成批选仍用勾选框。
+- 比原型多一处：“ChatGPT 订阅登录”从目录底部提到最上面，和 DeepSeek 并排推荐。开发者说过 Codex 更推荐直接用 OAuth 登录。
 
 ---
 
@@ -90,7 +89,7 @@
 | 4 | **页顶标题区与关闭钮** | 46px 矮条 + 1px 底线 + 15.5px 标题 + 内置关闭叉 | `SettingsSectionHeading.vue`：72px 浮动无底线标题区（滚过后渐显 `--settings-window-surface` 淡底），标题 `--text-xl`（20px / 28px 行高、`--weight-strong`），两侧 `--settings-inset: 56px`；关闭钮由 `FloatingWindow` 外框画在右上角 | **用现有**（`SettingsSectionHeading` + `FloatingWindow`） |
 | 5 | **页内分段切换** | 手写 `.nb-seg`（24px 项、5px 圆角） | `nb-ui` `SegmentedControl`（`packages/nb-ui/src/components/controls/SegmentedControl.vue`，`size="sm"`，消费 `--radius-control: 7px` 与同心纸片槽 `.nb-ui-trough`） | **用现有 `SegmentedControl`**（见下方壳层说明） |
 | 6 | **按钮与图标钮** | 手写 `.nb-btn` / `xs` 24px / 虚线添加钮 + 手写内联 SVG | `nb-ui` `Button`（`size="sm"` 高 28px、`--radius-button-sm: 7px`、`variant="primary\|secondary\|ghost\|danger-ghost"`）与 `IconButton`（`size="xs\|sm"`）；图标一律用 UnoCSS `i-lucide-*`（`packages/nb-ui/src/components/controls/`） | **用现有 `Button` / `IconButton` + `i-lucide-*`**（“接一家”用 `variant="secondary"`，不用虚线边框） |
-| 7 | **开关与勾选** | 手写 `.nb-switch`（28×16） | `nb-ui` `Switch`（`controls/Switch.vue`，`size="sm"`）与 `Checkbox`（`form/Checkbox.vue`） | **用现有 `nb-ui` `Switch`（或 `Checkbox`，见待定第 2 条）** |
+| 7 | **开关与勾选** | 手写 `.nb-switch`（28×16） | `nb-ui` `Switch`（`controls/Switch.vue`，`size="sm"`）与 `Checkbox`（`form/Checkbox.vue`） | **模型行用现有 `Switch`，“挑模型”窗口用 `Checkbox`** |
 | 8 | **输入框与数字框** | 手写 `.nb-input`（12.5px）+ 手写搜索清除叉 + 手写步进器 | `nb-ui` `Input`（`form/Input.vue`，`size="sm"`，`icon-class="i-lucide-search"`，`clearable`）与 `NumberInput`（`form/NumberInput.vue`） | **用现有 `Input` / `NumberInput`** |
 | 9 | **下拉、搜索选择与弹层** | 自写 `.nb-select-trigger` + `.nb-popover` | `nb-ui` `Select`（`popup/Select.vue`）、`SearchSelect`（`form/SearchSelect.vue`，`RolesPage.vue:280` 已用）、`DropdownMenu`（`popup/DropdownMenu.vue`，用于头部 `⋯`）、`ContextMenu`（`popup/ContextMenu.vue`，用于侧栏右键）、`Popover`（`feedback/Popover.vue`，用于筛选弹层与报错详情）；统一消费 `--glass-bg`、`--glass-lens`、`--radius-menu: 10px`、`--menu-item-h: 30px`、`--elevation-menu`（`vars.css:103-146`） | **全部用现有 `nb-ui` 浮层组件** |
 | 10 | **卡片、窗口底色与单作品横幅** | 8–10px 圆角 + 实线 `#dcd6ca` 边框；全宽顶栏式横幅 | `SettingsWindow.vue:467` 窗口底 `--settings-window-surface`；`SettingsGroup.vue:96` 卡片 `--panel-surface`、`--radius-panel: 12px`、外描边 `box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent)`；单作品横幅用 `.settings-window__share`（`SettingsWindow.vue:517`） | **用现有 `SettingsGroup` 与窗口底色/横幅** |

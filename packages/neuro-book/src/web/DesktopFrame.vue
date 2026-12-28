@@ -101,6 +101,13 @@ const layer = {zIndex: NB_Z_INDEX.desktopFrame};
     app-region: no-drag;
 }
 
+/* 两个盒子各划一个矩形，后代不再单独上报（styles.css 的“桌面窗口的外框”一节开头）。 */
+.desktop-frame__bar :deep(*),
+.desktop-frame__controls :deep(*) {
+    -webkit-app-region: initial;
+    app-region: initial;
+}
+
 /*
  * 与标题栏里“项目切换与菜单之间”的分隔同款，把窗口按钮与左边的布局按钮分成两组。占 styles.css 的 --nb-window-controls-lead：
  * 线宽定为 1px（不取主题的 --border-w，否则组宽会随主题变），线在这一段里居中。主题加载前没有 --divider，用加载页文字色的淡版，

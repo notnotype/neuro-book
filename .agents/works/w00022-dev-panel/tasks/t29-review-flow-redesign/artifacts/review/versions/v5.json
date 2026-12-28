@@ -1,0 +1,251 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00022-dev-panel",
+    "taskId": "t29-review-flow-redesign",
+    "artifactId": "review",
+    "version": 5,
+    "supersedes": 4,
+    "action": "publish",
+    "kind": "design",
+    "title": "nbdev 评审新设计：题、图、标注在一起",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "4c06cc94e5366ab7d705a2cbb74597e91567a1c5b045a884c04a6372bff9ca2a",
+    "files": [
+        "index.html",
+        "prototype/app.js",
+        "prototype/board-data.js",
+        "prototype/img/canon-real.webp",
+        "prototype/img/canon.webp",
+        "prototype/img/chat-real.webp",
+        "prototype/img/chat.webp",
+        "prototype/img/choice-real.webp",
+        "prototype/img/choice.webp",
+        "prototype/img/detail-real.webp",
+        "prototype/img/detail.webp",
+        "prototype/img/diff-real.webp",
+        "prototype/img/diff.webp",
+        "prototype/img/done-real.webp",
+        "prototype/img/done.webp",
+        "prototype/img/home-real.webp",
+        "prototype/img/home.webp",
+        "prototype/img/memory-real.webp",
+        "prototype/img/memory.webp",
+        "prototype/img/sched.webp",
+        "prototype/img/settings-real.webp",
+        "prototype/img/settings.webp",
+        "prototype/img/side-real.webp",
+        "prototype/img/side.webp",
+        "prototype/img/why-draft.webp",
+        "prototype/img/why-real.webp",
+        "prototype/index.html",
+        "prototype/styles.css"
+    ],
+    "questions": [
+        {
+            "id": "sheet-overlay-vs-split",
+            "type": "single",
+            "label": "1. 右侧核对单打开时，浮在画布上还是继续挤压分栏？",
+            "options": [
+                {
+                    "value": "overlay",
+                    "label": "浮在画布右边，不挤动大图"
+                },
+                {
+                    "value": "split",
+                    "label": "保持左右分栏，画布跟着缩窄"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "overlay"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "dock-placement",
+            "type": "single",
+            "label": "2. 审阅进度与提交入口，放底部悬浮条还是收回顶栏？",
+            "options": [
+                {
+                    "value": "bottom-dock",
+                    "label": "放底部悬浮条（可收折到角落）"
+                },
+                {
+                    "value": "top-only",
+                    "label": "收回顶栏，底边完全留空"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bottom-dock"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "home-recent-section",
+            "type": "single",
+            "label": "3. 首页要不要加“最近交过”，直接看 Agent 接住了没有？",
+            "options": [
+                {
+                    "value": "add-recent",
+                    "label": "要，放在「等你拍板」下面"
+                },
+                {
+                    "value": "keep-minimal",
+                    "label": "不要，首页只留待审和 Work"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "add-recent"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "mark-group-signoff",
+            "type": "single",
+            "label": "没有对应题目的标注，怎么问你？",
+            "options": [
+                {
+                    "value": "exception",
+                    "label": "一起看，只点出不同意的"
+                },
+                {
+                    "value": "radio-per-group",
+                    "label": "每组都单独问一题"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "exception"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "dock-and-sheet",
+            "type": "single",
+            "label": "提交和核对放在哪？",
+            "options": [
+                {
+                    "value": "dock-overlay",
+                    "label": "底部一条，核对单从右边滑出"
+                },
+                {
+                    "value": "top-split",
+                    "label": "放回顶栏，核对时分成两栏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "dock-overlay"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "home-recent-adopt",
+            "type": "single",
+            "label": "首页要不要加“最近交过”？",
+            "options": [
+                {
+                    "value": "add-recent",
+                    "label": "要，放在“等你拍板”下面"
+                },
+                {
+                    "value": "keep-simple",
+                    "label": "不要，首页保持短"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "add-recent"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "sheet-style",
+            "type": "single",
+            "label": "核对单选哪种画法？",
+            "options": [
+                {
+                    "value": "drawer",
+                    "label": "宣纸贴边抽屉"
+                },
+                {
+                    "value": "slip",
+                    "label": "悬浮纸签卡片"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "drawer"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 5,
+            "outcome": null
+        },
+        {
+            "id": "r3-overall",
+            "type": "single",
+            "label": "整体这一版行不行？",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "可以，照这版做"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要改的地方"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 5,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T03:41:43.750Z"
+}
