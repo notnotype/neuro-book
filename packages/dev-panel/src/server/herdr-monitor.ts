@@ -54,6 +54,8 @@ export class HerdrMonitor {
     private state: HerdrState;
     private subscription: HerdrSubscription | null = null;
     private subscribedPanes = "";
+    private connecting: HerdrSubscription | null = null;
+    private connectingKey = "";
     private readonly watches = new Set<Watch>();
     private attempts = 0;
     private seq = new Map<string, number>();
@@ -121,6 +123,9 @@ export class HerdrMonitor {
         if (this.pollTimer) clearInterval(this.pollTimer);
         if (this.retryTimer) clearTimeout(this.retryTimer);
         if (this.stableTimer) clearTimeout(this.stableTimer);
+        this.connecting?.close();
+        this.connecting = null;
+        this.connectingKey = "";
         this.subscription?.close();
         this.subscription = null;
         for (const watch of this.watches) watch.intact = false;
@@ -184,14 +189,23 @@ export class HerdrMonitor {
 
     /** pane 集合变了就换一条订阅连接：新的回 `subscription_started` 之后才关旧的，再对账一次补上换线期间的变化。 */
     private ensureSubscription(): void {
-        if (!this.client || this.stopped) return;
+        // 正在退避等待时（例如订阅断开前发出的快照晚回来）不再发起重连，交给退避定时器到点再试。
+        if (!this.client || this.stopped || this.retryTimer !== null) return;
         const agentPanes = this.state.panes.filter((pane) => pane.agent !== null).map((pane) => pane.paneId).sort();
         const key = agentPanes.join(",");
         if (this.subscription && key === this.subscribedPanes) return;
+        if (this.connecting && key === this.connectingKey) return;
         const subscriptions = [...GLOBAL_EVENTS.map((type) => ({type})), ...agentPanes.map((paneId) => ({type: "pane.agent_status_changed", pane_id: paneId}))];
         const next = this.client.subscribe(subscriptions, (event) => this.onEvent(event), (line) => this.log(`herdr 订阅里有一行读不懂，已跳过：${line.slice(0, 200)}`));
+        this.connecting = next;
+        this.connectingKey = key;
         next.ready.then(() => {
-            if (this.stopped) {
+            const superseded = this.connecting !== next;
+            if (!superseded) {
+                this.connecting = null;
+                this.connectingKey = "";
+            }
+            if (this.stopped || this.retryTimer !== null || superseded) {
                 next.close();
                 return;
             }
@@ -209,6 +223,10 @@ export class HerdrMonitor {
             }, this.timings.stableMs);
             void this.refresh();
         }, (error: unknown) => {
+            if (this.connecting === next) {
+                this.connecting = null;
+                this.connectingKey = "";
+            }
             this.log(`herdr 订阅没有开始：${error instanceof Error ? error.message : String(error)}`);
             this.update({mode: this.state.available ? "polling" : "unavailable"});
         });

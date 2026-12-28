@@ -770,6 +770,37 @@ describe("herdr 的常驻状态", () => {
         expect(gaps[4]!).toBeGreaterThanOrEqual(600);
     }, 20_000);
 
+    test("订阅刚断开时上一次快照晚回来：不绕过退避等待立即重新订阅", async () => {
+        const fixture = await createFixture("panel-monitor-late-snapshot");
+        const fake = await startFakeHerdr(fixture.root, [claudePane("w9:p1", randomUUID())]);
+        closers.push(() => fake.close());
+        let snapshotCalls = 0;
+        let releaseLateSnapshot: (() => void) | null = null;
+        fake.intercept = (request, respondNow) => {
+            if (request.method !== "session.snapshot") return false;
+            snapshotCalls += 1;
+            // 第 1 次快照建立初始订阅；第 2 次是订阅就绪后的对账快照，故意扣住到断线之后再放行。
+            if (snapshotCalls === 2) {
+                releaseLateSnapshot = respondNow;
+                return true;
+            }
+            return false;
+        };
+        const timings = {reconcileMs: 60_000, pollMs: 500, pendingPollMs: 15_000, backoffInitialMs: 400, backoffMaxMs: 5_000, stableMs: 10_000};
+        const monitor = new HerdrMonitor(createHerdrClient({socketPath: fake.socketPath, allow: HERDR_PANEL_READ_METHODS}), () => undefined, () => undefined, timings);
+        closers.push(async () => monitor.stop());
+        monitor.start();
+        const subscribes = () => fake.requests.filter((request) => request.method === "events.subscribe").map((request) => request.at);
+        await waitUntil("初始订阅连上且对账快照发出", () => monitor.current().mode === "subscribed" && releaseLateSnapshot !== null, {timeoutMs: 5_000});
+        const droppedAt = Date.now();
+        fake.dropSubscribers();
+        await waitUntil("监控器感知断线进入退避", () => monitor.current().reconnects === 1 && monitor.current().mode === "polling", {timeoutMs: 5_000});
+        releaseLateSnapshot!();
+        await waitUntil("退避后重新订阅成功", () => subscribes().length >= 2 && monitor.current().mode === "subscribed", {timeoutMs: 5_000});
+        // 退避初值 400ms（含 0~20% 抖动）：不能在晚到的快照刚回来时立刻重新订阅。
+        expect(subscribes()[1]! - droppedAt).toBeGreaterThanOrEqual(350);
+    }, 15_000);
+
     test("订阅断开后重连并对账；对账发现状态序号变了而没收到事件，计一次漏事件；pane 增减时换订阅连接", async () => {
         const fixture = await createFixture("panel-monitor");
         const fake = await startFakeHerdr(fixture.root, [claudePane("w9:p1", randomUUID(), {state_change_seq: 1})]);
