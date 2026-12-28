@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "batch1-review",
+    "ackId": "20261228T071732872Z-cc9bd430",
+    "answers": [
+        "20261228T071558335Z-2f5b9ed7"
+    ],
+    "through": "20261228T071558335Z-2f5b9ed7",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t07-fidelity-bot-chat-delegates/README.md"
+    ],
+    "ackedAt": "2026-12-28T07:17:32.872Z"
+}
