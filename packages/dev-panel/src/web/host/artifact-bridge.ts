@@ -5,7 +5,7 @@ import {MAX_TEXT_ANSWER_LENGTH, validateAnswerValue} from "../../core/questions.
 import {problemText} from "../../core/problem-text.js";
 import {controlCharProblem} from "../../core/text-rules.js";
 import type {BridgeContext, BridgeQuestion, LightboxImageItem, PageMessage, ShellMessage} from "../bridge/protocol.js";
-import {answerText, groupQuestions, isBlankAnswer, setDraftValue, type AnswerDraft} from "./answers.js";
+import {answerText, groupQuestions, isBlankAnswer, ownFlag, ownString, ownValue, setDraftValue, type AnswerDraft} from "./answers.js";
 import type {QuestionState} from "./types.js";
 
 /**
@@ -45,13 +45,13 @@ export function bridgeQuestions(questions: readonly QuestionState[], draft: Answ
     const {pending, answered} = groupQuestions(questions);
     const entry = (state: QuestionState, kind: BridgeQuestion["state"]): BridgeQuestion => {
         const {id, type, label, options, required, recommend} = state.question;
-        const changed = kind === "pending" && draft.touched[id] === true;
+        const changed = kind === "pending" && ownFlag(draft.touched, id);
         return {
             id, type, label, options, required, recommend, state: kind,
-            value: changed ? draft.values[id] ?? null : null,
+            value: changed ? ownValue(draft.values, id) ?? null : null,
             changed,
             answerText: kind === "answered" ? answerText(state.question, state.answer?.value) : null,
-            comment: draft.comments[id] ?? "",
+            comment: ownString(draft.comments, id),
             attachments: draft.attachments.filter((attachment) => attachment.questionId === id).length,
         };
     };

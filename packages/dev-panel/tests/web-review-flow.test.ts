@@ -295,6 +295,93 @@ describe("ReviewSheet 交互（M7、S1–S5、S7、N3、S11）", () => {
         await nextTick();
         expect(host.textContent).toContain("没有改答案");
     });
+
+    test("R1：已答必答题在核对单里点“写一句”或“附图片”后，不显示“必答”警告、底栏也不报“第 1 题必答”", async () => {
+        const ReviewSheet = (await import("../src/web/parts/ReviewSheet.vue")).default;
+        const qReqAnswered = makeState(makeQ("req-done", {label: "核心方向", required: true}), "answered", "a");
+        const draft = ref<AnswerDraft>(emptyAnswerDraft());
+        const host = mountApp(defineComponent({
+            render: () => h(ReviewSheet, {
+                open: true,
+                view: "form",
+                questions: [qReqAnswered],
+                answers: [],
+                acks: [],
+                latestVersion: 1,
+                pending: false,
+                slowText: "",
+                disabledReason: null,
+                errors: {},
+                draft: draft.value,
+                "onUpdate:draft": (next: AnswerDraft) => (draft.value = next),
+            }),
+        }));
+
+        // 点“写一句”进入改答但未重选选项：题卡应标“改答中”而不是“必答”，底栏应保持“1 题都答了”。
+        host.querySelector<HTMLButtonElement>('[data-q-card="req-done"] [data-q-action="open-note"]')!.click();
+        await nextTick();
+        const cardHead = host.querySelector('[data-q-card="req-done"] .nbdev-open-title-wrap')?.textContent ?? "";
+        expect(cardHead).toContain("改答中");
+        expect(cardHead).not.toContain("必答");
+        expect(host.querySelector(".nbdev-sheet-status")?.textContent).toBe("1 题都答了");
+    });
+
+    test("R3：核对单遇到合法题号 constructor（无报错）与带坏值的历史答复时正常渲染且不报假错误", async () => {
+        const ReviewSheet = (await import("../src/web/parts/ReviewSheet.vue")).default;
+        const ctorState = makeState(makeQ("constructor", {label: "构造器题", required: false}), "open");
+        const badHistory: AnswerRecord = {
+            answerId: "20261228T000000000Z-bad00001",
+            artifactVersion: 1,
+            submittedAt: "2026-12-28T00:00:00.000Z",
+            submittedBy: {kind: "developer", device: "local"},
+            values: {constructor: "a", missing: {toString: null, valueOf: null}},
+            comments: {},
+            note: null,
+        };
+        const view = ref<"form" | "history">("form");
+        const host = mountApp(defineComponent({
+            render: () => h(ReviewSheet, {
+                open: true,
+                view: view.value,
+                questions: [ctorState],
+                answers: [badHistory],
+                acks: [],
+                latestVersion: 1,
+                pending: false,
+                slowText: "",
+                disabledReason: null,
+                errors: {},
+                draft: emptyAnswerDraft(),
+            }),
+        }));
+        expect(host.querySelector('[data-q-card="constructor"] [role="alert"]')).toBeNull();
+        view.value = "history";
+        await nextTick();
+        expect(host.textContent).toContain("构造器题");
+    });
+
+    test("R6：WriteResult 的 retryDisabled 为真时隐藏重试按钮、为假时点击触发 retry", async () => {
+        const WriteResult = (await import("../src/web/parts/WriteResult.vue")).default;
+        const disabled = ref(false);
+        let retries = 0;
+        const host = mountApp(defineComponent({
+            render: () => h(WriteResult, {
+                notice: {outcome: "failure", title: "答复没有提交", message: "等锁超时", items: [], notes: [], retry: true},
+                retryDisabled: disabled.value,
+                onRetry: () => {
+                    retries += 1;
+                },
+            }),
+        }));
+        const retryBtn = host.querySelector<HTMLButtonElement>("[data-notification-action]");
+        expect(retryBtn?.textContent?.trim()).toBe("重试");
+        retryBtn!.click();
+        expect(retries).toBe(1);
+
+        disabled.value = true;
+        await nextTick();
+        expect(host.querySelector("[data-notification-action]")).toBeNull();
+    });
 });
 
 describe("RecentSubmittedList 交互（S9、S11）", () => {
@@ -651,5 +738,87 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         } finally {
             release();
         }
+    });
+
+    test("R2：提交进行中收起核对单并点开画布大图 ArtifactLightbox，提交失败弹回核对单时先关大图避免层序倒置", async () => {
+        const target = "w00022-dev-panel/t29-review/review";
+        writeAnswerDraft(target, setDraftValue(emptyAnswerDraft(), "q1", "a", false));
+        const submitGate = gate();
+        const {host} = await mountArtifactPage({
+            artifact: () => artifactFixture(),
+            onAnswerPost: () => ({
+                wait: submitGate.promise,
+                status: 503,
+                errors: [{code: "lock_timeout", message: "等锁超时"}],
+            }),
+        });
+
+        host.querySelector<HTMLButtonElement>('[data-dock-action="open-sheet"]')!.click();
+        await nextTick();
+        host.querySelector<HTMLButtonElement>('[data-sheet-action="submit"]')!.click();
+        await nextTick();
+        host.querySelector<HTMLButtonElement>('[data-sheet-action="close"]')!.click();
+        await nextTick();
+
+        // 提交在途期间，模拟画布 iframe 触发打开全窗放大看图 ArtifactLightbox。
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;
+        window.dispatchEvent(new MessageEvent("message", {
+            source: iframe.contentWindow,
+            data: {
+                type: "nbdev:lightbox-open",
+                activeIndex: 0,
+                gallery: [{
+                    src: "http://127.0.0.1:4491/a/p/main/artifacts/review/shot.png",
+                    alt: "截图",
+                    caption: "截图",
+                    selector: "img",
+                    page: null,
+                    naturalWidth: 100,
+                    naturalHeight: 80,
+                    agentMarks: [],
+                    hiddenCategories: [],
+                    comparePartnerIndex: null,
+                    compareRole: null,
+                }],
+            },
+        }));
+        await waitUntil("画布大图打开", () => document.body.querySelector('[data-nbdev-lightbox="true"]') !== null, {timeoutMs: 2_000});
+
+        // 提交失败：必须先关掉画布大图再弹出核对单，让报错直接可见且返回层序不倒置。
+        submitGate.open();
+        await waitUntil("失败后自动弹回核对单", () => host.querySelector('[data-review-sheet="true"]') !== null, {timeoutMs: 2_000});
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') === null).toBe(true);
+        expect(host.querySelector('[data-review-sheet="true"]')?.textContent).toContain("答复没有提交");
+    });
+
+    test("R6（M5 副路径）：在默认收起核对单的 0 历史板上关闭评审成功后，自动弹出核对单展示“评审关了”结果并清草稿", async () => {
+        const target = "w00022-dev-panel/t29-review/review";
+        writeAnswerDraft(target, setDraftValue(emptyAnswerDraft(), "q1", "a", false));
+        let current = artifactFixture();
+        const {host} = await mountArtifactPage({
+            artifact: () => current,
+            onClosePost: () => {
+                current = artifactFixture({
+                    state: "closed",
+                    questions: [makeState(makeQ("q1", {label: "第一题", outcome: {kind: "withdrawn", in: 1, reason: "closed"}}), "withdrawn")],
+                });
+                return {
+                    data: {changed: true, commit: {committed: true, sha: "cafe12345678", paths: [], viaOtherCommit: false}},
+                };
+            },
+        });
+
+        expect(host.querySelector('[data-review-sheet="true"]')).toBeNull();
+        // 打开顶栏“更多”菜单 -> 点“关闭评审” -> 在确认框点“关闭评审”。
+        host.querySelector<HTMLButtonElement>('[data-canvas-action="more"]')!.click();
+        await waitUntil("更多菜单展开", () => [...document.body.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent?.includes("关闭评审")), {timeoutMs: 2_000});
+        const closeMenuItem = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.includes("关闭评审"))!;
+        closeMenuItem.click();
+        await waitUntil("关闭确认框打开", () => document.body.querySelector('[role="alertdialog"]') !== null, {timeoutMs: 2_000});
+        const confirmBtn = [...document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((btn) => btn.textContent?.includes("关闭评审"))!;
+        confirmBtn.click();
+
+        await waitUntil("关闭评审后自动弹出核对单展示成功通知", () => host.querySelector('[data-review-sheet="true"]')?.textContent?.includes("评审关了") === true, {timeoutMs: 2_000});
+        expect(readAnswerDraftSummary(target)).toBeNull();
     });
 });

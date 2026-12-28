@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {DropdownMenu, type DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
-import {activeQuestionsInOrder, chosenQuestions, groupQuestions, isQuestionFilledInDraft, isQuestionOnPage, type AnswerDraft} from "../host/answers.js";
+import {activeQuestionsInOrder, chosenQuestions, groupQuestions, isQuestionFilledInDraft, isQuestionOnPage, ownFlag, type AnswerDraft} from "../host/answers.js";
 import type {QuestionState} from "../host/types.js";
 
 /**
@@ -63,7 +63,7 @@ const jumpMenuItems = computed<DropdownMenuItemData[]>(() => activeQuestions.val
     const onPage = isQuestionOnPage(state.question);
     const cues: string[] = [];
     if (!onPage) cues.push("页外");
-    if (state.state === "answered" && !props.draft.editing[state.question.id]) cues.push("已答");
+    if (state.state === "answered" && !ownFlag(props.draft.editing, state.question.id)) cues.push("已答");
     else if (filled) cues.push("已填");
     else if (state.question.required) cues.push("必答");
     return {
