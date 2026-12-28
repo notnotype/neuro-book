@@ -821,4 +821,127 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         await waitUntil("关闭评审后自动弹出核对单展示成功通知", () => host.querySelector('[data-review-sheet="true"]')?.textContent?.includes("评审关了") === true, {timeoutMs: 2_000});
         expect(readAnswerDraftSummary(target)).toBeNull();
     });
+
+    test("题目标题开头已有编号（如“1. 选模型”）时，核对单与底条跳题菜单不再重复加题号（t29 第 2 批）", async () => {
+        const {host} = await mountArtifactPage({
+            artifact: () => artifactFixture({
+                questions: [
+                    makeState(makeQ("q1", {label: "1. 选模型配置"}), "open"),
+                    makeState(makeQ("q2", {label: "配色主题用哪套"}), "open"),
+                ],
+            }),
+        });
+
+        // 1. 核对单：第一题直接显示“1. 选模型配置”（不出现“1 1.”），第二题正常显示“2 配色主题用哪套”。
+        host.querySelector<HTMLButtonElement>('[data-dock-action="open-sheet"]')!.click();
+        await nextTick();
+        const q1Title = host.querySelector('[data-q-card="q1"] .nbdev-open-q')?.textContent?.replace(/\s+/gu, " ").trim();
+        const q2Title = host.querySelector('[data-q-card="q2"] .nbdev-open-q')?.textContent?.replace(/\s+/gu, " ").trim();
+        expect(q1Title).toBe("1. 选模型配置");
+        expect(q2Title).toBe("2 配色主题用哪套");
+        host.querySelector<HTMLButtonElement>('[data-sheet-action="close"]')!.click();
+        await nextTick();
+
+        // 2. 底条跳题菜单同样不重复编号。
+        host.querySelector<HTMLButtonElement>('[data-dock-action="progress"]')!.click();
+        await waitUntil("跳题菜单打开", () => document.body.querySelectorAll('[role="menuitem"]').length >= 2, {timeoutMs: 2_000});
+        const menuTexts = [...document.body.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent?.replace(/\s+/gu, " ").trim() ?? "");
+        expect(menuTexts.some((t) => t.includes("1. 选模型配置") && !t.includes("1. 1."))).toBe(true);
+        expect(menuTexts.some((t) => t.includes("2. 配色主题用哪套"))).toBe(true);
+    });
+
+    test("放大看图：100% 态点图直接关、标注显隐与步进、底栏快捷作答与“按我说的来”实时同步到核对单（t29 第 2 批）", async () => {
+        const {host} = await mountArtifactPage({
+            artifact: () => artifactFixture({
+                questions: [makeState(makeQ("q1", {label: "1. 顶栏布局"}), "open")],
+            }),
+        });
+
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;
+        const openLightbox = () => window.dispatchEvent(new MessageEvent("message", {
+            source: iframe.contentWindow,
+            data: {
+                type: "nbdev:lightbox-open",
+                activeIndex: 0,
+                gallery: [{
+                    src: "http://127.0.0.1:4491/a/p/main/artifacts/review/shot.png",
+                    alt: "截图",
+                    caption: "顶栏原图",
+                    selector: "img",
+                    page: null,
+                    naturalWidth: 1440,
+                    naturalHeight: 900,
+                    agentMarks: [
+                        {markId: "m#0", key: "绿1", categoryId: "g", color: "#0b7a53", box: {x: 10, y: 10, w: 20, h: 15}, label: "顶栏成组", reason: null, suggestion: "收成一行"},
+                        {markId: "m#1", key: "红1", categoryId: "r", color: "#c2203f", box: {x: 50, y: 20, w: 20, h: 15}, label: "颜色过重", reason: null, suggestion: "用次要色"},
+                    ],
+                    hiddenCategories: [],
+                    comparePartnerIndex: null,
+                    compareRole: null,
+                    questionId: "q1",
+                    initialMarkId: "m#1",
+                }],
+            },
+        }));
+
+        openLightbox();
+        await waitUntil("放大看图打开", () => document.body.querySelector('[data-nbdev-lightbox="true"]') !== null, {timeoutMs: 2_000});
+
+        const lb = document.body.querySelector<HTMLElement>('[data-nbdev-lightbox="true"]')!;
+        // 1. 初始聚焦 initialMarkId="m#1"（2/2），点上一处切到 1/2；眼形按钮切换标注显隐。
+        expect(lb.querySelector('[data-lightbox-step="open"]')?.textContent).toContain("颜色过重");
+        expect(lb.querySelector('[data-lightbox-step="open"]')?.textContent).toContain("2/2");
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-step="prev"]')!.click();
+        await nextTick();
+        expect(lb.querySelector('[data-lightbox-step="open"]')?.textContent).toContain("顶栏成组");
+        expect(lb.querySelector('[data-lightbox-step="open"]')?.textContent).toContain("1/2");
+
+        const toggleMarksBtn = lb.querySelector<HTMLButtonElement>('[data-lightbox-action="toggle-marks"]')!;
+        toggleMarksBtn.click();
+        await nextTick();
+        expect(lb.querySelectorAll(".nbdev-lb-mark").length).toBe(0);
+        toggleMarksBtn.click();
+        await nextTick();
+        expect(lb.querySelectorAll(".nbdev-lb-mark").length).toBe(2);
+
+        // 2. 底栏快捷作答：先选“按我说的来”并写自由说明，验证同步写入草稿且不关闭放大层。
+        const otherBtn = lb.querySelector<HTMLButtonElement>('[data-lightbox-option="__other__"]')!;
+        expect(otherBtn.getAttribute("aria-label")).toBe("其他，按我说的来");
+        otherBtn.click();
+        await nextTick();
+        const otherInput = lb.querySelector<HTMLInputElement>('[data-lightbox-other-input="true"]')!;
+        expect(otherInput !== null).toBe(true);
+        otherInput.value = "在放大图里直接写的方案";
+        otherInput.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') !== null).toBe(true);
+
+        // 3. 在 100% 适配态下点一下图片本身直接关闭放大看图。
+        const stageImg = lb.querySelector<HTMLImageElement>('[data-lightbox-view="single"] img')!;
+        stageImg.dispatchEvent(new MouseEvent("pointerdown", {button: 0, clientX: 200, clientY: 200, bubbles: true}));
+        stageImg.dispatchEvent(new MouseEvent("click", {button: 0, clientX: 200, clientY: 200, bubbles: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') === null).toBe(true);
+
+        // 4. 打开核对单验证放大图里选的“按我说的来”与文字已经同步就位。
+        host.querySelector<HTMLButtonElement>('[data-dock-action="open-sheet"]')!.click();
+        await nextTick();
+        const sheetOtherInput = host.querySelector<HTMLTextAreaElement>('[data-other-input="q1"]');
+        expect(sheetOtherInput?.value).toBe("在放大图里直接写的方案");
+    });
+
+    test("页面自绘脚本发出 nbdev:page-error 后，底条亮“页面控件出错”直达核对单（t29 第 2 批）", async () => {
+        const {host} = await mountArtifactPage({artifact: () => artifactFixture()});
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;
+        window.dispatchEvent(new MessageEvent("message", {
+            source: iframe.contentWindow,
+            data: {type: "nbdev:page-error", message: "ReferenceError: cardRender is not defined"},
+        }));
+        await nextTick();
+        const errBtn = host.querySelector<HTMLButtonElement>('[data-dock-action="page-error-fallback"]');
+        expect(errBtn !== null).toBe(true);
+        errBtn!.click();
+        await nextTick();
+        expect(host.querySelector('[data-review-sheet="true"]') !== null).toBe(true);
+    });
 });

@@ -10,6 +10,7 @@ import {
     evaluateAnswerDraft,
     formatSubmitLabel,
     groupQuestions,
+    hasLeadingQuestionNumber,
     isBlankAnswer,
     isNewQuestion,
     isQuestionFilledInDraft,
@@ -251,5 +252,14 @@ describe("核对单与底条共享逻辑（t29 第 1 批）", () => {
         expect(() => answerText(question("q1", {type: "single"}), badVal)).not.toThrow();
         expect(() => answerText(question("q2", {type: "confirm", options: []}), badVal)).not.toThrow();
         expect(() => answerText(question("q3", {type: "text", options: []}), badVal)).not.toThrow();
+    });
+
+    test("hasLeadingQuestionNumber：标题开头已有编号时不重复加题号，小数与数量词不误判（t29 第 2 批）", () => {
+        for (const numbered of ["1. 选模型", "2、版式怎么选", "3) 颜色方案", "4）交互方式", "5: 细节", "Q1 选模型", "q2. 顶栏布局", "第 1 题 选模型", "第2题：按钮位置"]) {
+            expect(hasLeadingQuestionNumber(numbered)).toBe(true);
+        }
+        for (const plain of ["选模型", "1.5 倍行距好不好", "2 个方案怎么选", "100% 宽度铺满", "390px 手机端布局"]) {
+            expect(hasLeadingQuestionNumber(plain)).toBe(false);
+        }
     });
 });

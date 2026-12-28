@@ -523,6 +523,105 @@ describe("页面里的答题控件与统一标注", () => {
         send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [ann], canAnnotate: true});
         expect([overlay.querySelectorAll(".ann-box").length, overlay.querySelectorAll(".ann-pill").length]).toEqual([1, 1]);
     });
+
+    test("data-nbdev-layout=ribbon 单行题条：单行呈现、自动补“其他，按我说的来”、已有编号不重复、视觉选项容器不被藏（t29 第 2 批）", () => {
+        const html = `
+            <section id="sec-ribbon" data-nbdev-question="layout" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-recommend="a">
+                <h2 id="orig-h2">1. 顶栏布局选哪版？</h2>
+                <p id="orig-desc" data-nbdev-desc>推荐 A：把纵向高度留给画面。</p>
+                <div id="visual-opt" data-nbdev-option="a" data-nbdev-label="A 单行"><img src="a.webp" alt="A"></div>
+                <div id="text-opt" data-nbdev-option="b" data-nbdev-label="B 双行">B 双行</div>
+            </section>
+            <section id="sec-classic" data-nbdev-question="classic" data-nbdev-type="single">
+                <h2>经典旧板题目</h2>
+            </section>
+        `;
+        const {send, sent, page} = mount({html});
+        send(state([
+            question("layout", "single", {
+                label: "1. 顶栏布局选哪版？",
+                options: [{value: "a", label: "A 单行"}, {value: "b", label: "B 双行"}],
+                recommend: ["a"],
+            }),
+            question("classic", "single", {label: "经典旧板题目"}),
+        ]));
+
+        const secRibbon = page.document.querySelector<HTMLElement>("#sec-ribbon")!;
+        const ribbonHost = secRibbon.firstElementChild as HTMLElement;
+        expect(ribbonHost.getAttribute("data-nbdev-answer")).toBe("layout");
+        const rbRoot = ribbonHost.shadowRoot!;
+
+        // 1. 已有前导编号“1. ”时不额外生成 .rb-num；纯文字原标题/desc/纯文字选项隐藏，但包含图片的视觉选项容器保留显示！
+        expect(rbRoot.querySelector(".rb-num") === null).toBe(true);
+        expect(rbRoot.querySelector(".rb-title")?.textContent).toBe("1. 顶栏布局选哪版？");
+        expect(rbRoot.querySelector(".rb-desc")?.textContent).toBe("推荐 A：把纵向高度留给画面。");
+        expect(page.document.querySelector("#orig-h2")?.getAttribute("data-nbdev-ribbon-hidden")).toBe("true");
+        expect(page.document.querySelector("#orig-desc")?.getAttribute("data-nbdev-ribbon-hidden")).toBe("true");
+        expect(page.document.querySelector("#text-opt")?.getAttribute("data-nbdev-ribbon-hidden")).toBe("true");
+        expect(page.document.querySelector("#visual-opt")?.hasAttribute("data-nbdev-ribbon-hidden")).toBe(false);
+
+        // 2. 选项自动补“按我说的来”（无障碍名“其他，按我说的来”）；未填时清除钮占槽但 data-empty="true"。
+        const optBtns = [...rbRoot.querySelectorAll<HTMLButtonElement>("button.rb-opt")];
+        expect(optBtns.map((b) => [b.getAttribute("data-opt-val"), b.querySelector(".rb-opt-label")?.textContent])).toEqual([
+            ["a", "A 单行"],
+            ["b", "B 双行"],
+            ["__other__", "按我说的来"],
+        ]);
+        expect(optBtns[2]?.getAttribute("aria-label")).toBe("其他，按我说的来");
+        const clearBtn = rbRoot.querySelector<HTMLButtonElement>("button.clear")!;
+        expect(clearBtn.getAttribute("data-empty")).toBe("true");
+
+        // 3. 点“按我说的来”自动展开输入行，写字后发出 __other__ 与 comment。
+        optBtns[2]!.click();
+        expect(clearBtn.getAttribute("data-empty")).toBe("false");
+        const extra = rbRoot.querySelector<HTMLElement>(".rb-extra")!;
+        expect(extra.hidden).toBe(false);
+        const ta = extra.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input")!;
+        ta.value = "按我说的改成更紧一点";
+        ta.dispatchEvent(new page.Event("input"));
+        ta.dispatchEvent(new page.Event("blur"));
+        expect(sent.slice(-2)).toEqual([
+            {type: "nbdev:draft", id: "layout", value: "__other__"},
+            {type: "nbdev:comment", id: "layout", text: "按我说的改成更紧一点"},
+        ]);
+
+        // 4. 经典旧板仍挂在 section 末尾的传统答题盒里，不受单行题条影响。
+        const secClassic = page.document.querySelector<HTMLElement>("#sec-classic")!;
+        expect(secClassic.lastElementChild?.getAttribute("data-nbdev-answer")).toBe("classic");
+        expect(secClassic.lastElementChild?.shadowRoot?.querySelector(".box") !== null).toBe(true);
+    });
+
+    test("底部审阅条让位：页底预留空位，输入框被底部 96px 挡住时聚焦自动往上滚；页面抛错通知宿主（t29 第 2 批）", async () => {
+        const html = `<section data-nbdev-question="q1" data-nbdev-type="single"><h2>第一题</h2></section>`;
+        const {send, sent, page, block} = mount({html});
+        send(state([question("q1", "single")]));
+
+        // 1. 注入了页底空位（>= 96px）与 scroll-padding-bottom 样式。
+        expect(Number.parseFloat(page.document.body.style.paddingBottom)).toBeGreaterThanOrEqual(96);
+        expect(page.document.querySelector("style[data-nbdev-dock-clearance-style]") !== null).toBe(true);
+
+        // 2. 选中“其他”展开 textarea，模拟 1440x900 视口下 textarea 底边落在 880px（被底部审阅条挡住）。
+        Object.defineProperty(page, "innerHeight", {configurable: true, value: 900});
+        const scrollCalls: Array<{top: number}> = [];
+        page.scrollBy = ((opts: ScrollToOptions | number, y?: number) => {
+            scrollCalls.push({top: typeof opts === "number" ? (y ?? 0) : (opts.top ?? 0)});
+        }) as typeof page.scrollBy;
+
+        const root = block("q1")!;
+        const otherRadio = root.querySelectorAll<HTMLInputElement>('input[type="radio"]')[2]!;
+        const otherTa = root.querySelector<HTMLTextAreaElement>("textarea.other-input")!;
+        mockRect(otherTa, {left: 40, top: 820, width: 400, height: 60});
+        otherRadio.checked = true;
+        otherRadio.dispatchEvent(new page.Event("change"));
+        await until(() => scrollCalls.length, (n) => n >= 1, 1_000, "输入框自动滚到审阅条上方");
+        // 880 - (900 - 96) + 12 = 88px，至少滚出底部审阅条高度。
+        expect(scrollCalls.at(-1)!.top).toBeGreaterThanOrEqual(80);
+
+        // 3. 页面脚本未捕获错误 -> 发送 nbdev:page-error 通知宿主亮起核对单降级入口。
+        page.dispatchEvent(new page.ErrorEvent("error", {message: "TypeError: broken custom card"}));
+        const pageErr = sent.find((m): m is Extract<PageMessage, {type: "nbdev:page-error"}> => m.type === "nbdev:page-error");
+        expect(pageErr?.message).toContain("broken custom card");
+    });
 });
 
 /**
