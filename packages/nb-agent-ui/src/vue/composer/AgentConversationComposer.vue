@@ -917,7 +917,7 @@ defineExpose({
     min-height: 0;
     flex-direction: column;
     border: var(--border-w) solid var(--control-outline);
-    border-radius: 16px;
+    border-radius: var(--radius-panel);
     background: var(--bg-input);
     box-shadow:
         0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),

@@ -209,6 +209,7 @@ function openDetail(row: BatchRow): void {
 
 <style scoped>
 .sb-batch {
+    container-type: inline-size;
     max-width: 620px;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
@@ -239,7 +240,8 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__title {
-    min-width: 0;
+    flex-shrink: 0;
+    max-width: 65%;
     overflow: hidden;
     color: var(--text-main);
     font-weight: var(--weight-medium);
@@ -249,10 +251,20 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__meta {
-    flex-shrink: 0;
+    min-width: 0;
+    overflow: hidden;
     color: var(--text-muted);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@container (max-width: 340px) {
+    .sb-batch__trigger {
+        gap: 6px;
+        padding: 6px 10px;
+    }
 }
 
 .sb-batch__chev {

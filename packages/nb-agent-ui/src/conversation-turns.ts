@@ -300,12 +300,18 @@ export function startsTurnGroup(message: MessageView): boolean {
  */
 export function splitIntoTurnGroups(messages: readonly MessageView[]): MessageView[][] {
     const groups: MessageView[][] = [];
+    let splitNext = false;
     for (const message of messages) {
-        // 已并入批活条目的回执等系统条目在分轮视图里隐藏（不拆轮、不单画），原始视图仍保留。
-        if (message.kind === "system" && message.hiddenInTurns === true) continue;
+        // 已并入批活条目的回执等系统条目在分轮视图里不单画，但仍保留轮次边界：
+        // 回执之后被唤起的续接回复另起一组，免得把派活那一轮的正文回复吞进折叠的“过程”里。
+        if (message.kind === "system" && message.hiddenInTurns === true) {
+            if (groups.length > 0) splitNext = true;
+            continue;
+        }
         const current = groups.at(-1);
-        if (startsTurnGroup(message) || current === undefined || isInserted(current[0]!)) {
+        if (splitNext || startsTurnGroup(message) || current === undefined || isInserted(current[0]!)) {
             groups.push([message]);
+            splitNext = false;
         } else {
             current.push(message);
         }
@@ -328,7 +334,7 @@ export function assignTurnKeys(groups: readonly (readonly MessageView[])[], prev
     let before: readonly MessageView[] | undefined;
     for (const group of groups) {
         const head = group[0]!;
-        if (before !== undefined && isInserted(before[0]!) && !isInserted(head) && !(head.kind === "user" && head.intent === "normal")) {
+        if (before !== undefined && !isInserted(head) && !(head.kind === "user" && head.intent === "normal")) {
             keys.set(head.id, `${keys.get(before[0]!.id)!}:after`);
         } else {
             const kept = group.find((message) => previous.has(message.id));

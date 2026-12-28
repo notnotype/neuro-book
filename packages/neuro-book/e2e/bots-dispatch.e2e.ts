@@ -177,7 +177,7 @@ test("看一件、追问、停掉；没成的写原因，再试一次后做完",
     await delegates(page).locator("[data-delegate-again]").click();
     await expect(delegates(page).locator("[data-delegate-again]")).toHaveCount(0);
     await delegates(page).locator("[data-delegate-back]").click();
-    await expect(delegateRow(page, "查宋代的计时")).toHaveAttribute("data-delegate-state", "done");
+    await expect(delegateRow(page, "查宋代的计时")).toHaveAttribute("data-work-state", "done");
 
     // 在做的那件：在详情里追问，发出去插进它这一轮；放行它手上这次模型请求后，追问写进经过，接着做完。
     await delegateRow(page, "慢慢查").click();
@@ -188,14 +188,14 @@ test("看一件、追问、停掉；没成的写原因，再试一次后做完",
     await releaseHeld("慢慢查");
     await expect(delegates(page).locator("[data-delegate-steps]")).toContainText("只看第一章");
     await delegates(page).locator("[data-delegate-back]").click();
-    await expect(delegateRow(page, "慢慢查")).toHaveAttribute("data-delegate-state", "done");
+    await expect(delegateRow(page, "慢慢查")).toHaveAttribute("data-work-state", "done");
 
     // 停掉：另一件的运行停下，状态是停掉。
     await delegateRow(page, "等着停").click();
     await delegates(page).locator("[data-delegate-stop]").click();
     await expect(delegates(page).locator("[data-delegate-stop]")).toHaveCount(0);
     await delegates(page).locator("[data-delegate-back]").click();
-    await expect(delegateRow(page, "等着停")).toHaveAttribute("data-delegate-state", "stop");
+    await expect(delegateRow(page, "等着停")).toHaveAttribute("data-work-state", "stop");
     await releaseHeld("等着停");
 });
 
