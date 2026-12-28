@@ -66,6 +66,9 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         inlineMode: boolean;
         ribbonMode: boolean;
         commentOpen: boolean;
+        manualCommentHeight: number | null;
+        syncCommentHeight: (() => void) | null;
+        cleanupCommentResize: (() => void) | null;
         inline: InlineOptionBinding | null;
         ribbon: RibbonBinding | null;
         pendingText: {timer: ReturnType<typeof setTimeout>; value: string} | null;
@@ -570,7 +573,7 @@ label.opt input { margin: 4px 0 0; }
 .other-wrap { margin-top: 6px; padding-left: 24px; }
 .other-wrap[hidden] { display: none; }
 textarea { width: 100%; min-height: 4.5em; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--nb-input-border); border-radius: 6px; background: var(--nb-bg-2); color: inherit; font: inherit; resize: vertical; }
-textarea.other-input { min-height: 3.2em; margin-top: 0; }
+textarea.other-input { min-height: 94px; max-height: 55vh; margin-top: 0; padding: 6px 10px; line-height: 20px; resize: vertical; }
 textarea:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--nb-accent); outline-offset: 2px; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--nb-muted); }
 .changed { color: var(--nb-accent); font-weight: 500; }
@@ -822,8 +825,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     visibility: hidden;
     pointer-events: none;
 }
-.rb-text-input,
-.rb-comment-input {
+.rb-text-input {
     width: 100%;
     min-height: 34px;
     padding: 6px 10px;
@@ -834,15 +836,39 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     font-family: inherit;
     font-size: 13px;
     line-height: 1.4;
-    resize: none;
+    resize: vertical;
+}
+.rb-comment-input {
+    width: 100%;
+    min-height: 94px;
+    max-height: 55vh;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--nb-border);
+    background: var(--nb-bg-2);
+    color: var(--nb-ink);
+    font-family: inherit;
+    font-size: 13.5px;
+    line-height: 20px;
+    resize: vertical;
 }
 .rb-extra {
     grid-column: 1 / -1;
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
     padding-top: 8px;
     border-top: 1px solid var(--nb-divider);
+}
+.rb-extra-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.rb-extra-meta:empty {
+    display: none;
 }
 .rb-extra[hidden] {
     display: none;
@@ -939,7 +965,101 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         return hit !== null && hit !== optionEl && optionEl.contains(hit);
     }
 
+    const COMMENT_LINE_HEIGHT_PX = 20;
+    const COMMENT_MIN_LINES = 4;
+    const COMMENT_VERT_CHROME_PX = 14;
+    const COMMENT_MIN_HEIGHT_PX = COMMENT_MIN_LINES * COMMENT_LINE_HEIGHT_PX + COMMENT_VERT_CHROME_PX;
+
+    function commentMaxAutoHeight(): number {
+        const vh = typeof window !== "undefined" && window.innerHeight > 0 ? window.innerHeight : 900;
+        const target = Math.floor(vh * 0.4);
+        if (target <= COMMENT_MIN_HEIGHT_PX) return COMMENT_MIN_HEIGHT_PX;
+        const maxLines = Math.max(COMMENT_MIN_LINES, Math.floor((target - COMMENT_VERT_CHROME_PX) / COMMENT_LINE_HEIGHT_PX));
+        return maxLines * COMMENT_LINE_HEIGHT_PX + COMMENT_VERT_CHROME_PX;
+    }
+
+    /**
+     * 给“按我说的来 / 补一句 / 说明”输入框绑定 4 行起步、最高视口约四成自动长高，
+     * 并监听右下角拖拽调高：用户手动拖过后记住本次高度，后续输入与收起再开都不再覆盖。
+     */
+    function bindResizableCommentTextarea(ta: HTMLTextAreaElement, block: Block): () => void {
+        block.cleanupCommentResize?.();
+        let syncing = false;
+        let lastAutoHeight: number | null = null;
+
+        const syncHeight = (): void => {
+            if (block.manualCommentHeight !== null) {
+                syncing = true;
+                ta.style.height = `${block.manualCommentHeight}px`;
+                ta.style.overflowY = "auto";
+                syncing = false;
+                return;
+            }
+            const maxH = commentMaxAutoHeight();
+            syncing = true;
+            ta.style.height = `${COMMENT_MIN_HEIGHT_PX}px`;
+            const rawScroll = ta.scrollHeight;
+            const contentHeight = rawScroll > 0
+                ? rawScroll + 2
+                : Math.max(COMMENT_MIN_LINES, ta.value.split("\n").length) * COMMENT_LINE_HEIGHT_PX + COMMENT_VERT_CHROME_PX;
+            const nextH = Math.min(maxH, Math.max(COMMENT_MIN_HEIGHT_PX, contentHeight));
+            const scrollable = contentHeight > maxH + 1;
+            ta.style.height = `${nextH}px`;
+            ta.style.overflowY = scrollable ? "auto" : "hidden";
+            lastAutoHeight = nextH;
+            syncing = false;
+        };
+
+        const captureManual = (): void => {
+            if (syncing || ta.closest("[hidden]")) return;
+            const inlineH = Number.parseFloat(ta.style.height);
+            const measured = Number.isFinite(inlineH) && inlineH > 0 ? Math.round(inlineH) : Math.round(ta.getBoundingClientRect().height);
+            if (measured <= 0) return;
+            const baseline = block.manualCommentHeight ?? lastAutoHeight;
+            if (baseline !== null && Math.abs(measured - baseline) <= 2) return;
+            const clamped = Math.max(COMMENT_MIN_HEIGHT_PX, measured);
+            block.manualCommentHeight = clamped;
+            syncing = true;
+            ta.style.height = `${clamped}px`;
+            ta.style.overflowY = "auto";
+            syncing = false;
+        };
+
+        const onPaste = () => queueMicrotask(syncHeight);
+        ta.addEventListener("input", syncHeight);
+        ta.addEventListener("paste", onPaste);
+        ta.addEventListener("compositionupdate", syncHeight);
+        ta.addEventListener("compositionend", syncHeight);
+        ta.addEventListener("mouseup", captureManual);
+        ta.addEventListener("pointerup", captureManual);
+
+        let ro: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== "undefined") {
+            ro = new ResizeObserver(() => captureManual());
+            ro.observe(ta);
+        }
+
+        block.syncCommentHeight = syncHeight;
+        block.cleanupCommentResize = () => {
+            ta.removeEventListener("input", syncHeight);
+            ta.removeEventListener("paste", onPaste);
+            ta.removeEventListener("compositionupdate", syncHeight);
+            ta.removeEventListener("compositionend", syncHeight);
+            ta.removeEventListener("mouseup", captureManual);
+            ta.removeEventListener("pointerup", captureManual);
+            ro?.disconnect();
+            if (block.syncCommentHeight === syncHeight) block.syncCommentHeight = null;
+        };
+        syncHeight();
+        return syncHeight;
+    }
+
     function teardownInline(block: Block): void {
+        if (block.cleanupCommentResize) {
+            block.cleanupCommentResize();
+            block.cleanupCommentResize = null;
+        }
+        block.syncCommentHeight = null;
         if (block.inline) {
             block.inline.cleanup();
             block.inline = null;
@@ -966,7 +1086,21 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         const root = host.attachShadow({mode: "open"});
         if (prepend) target.prepend(host);
         else target.append(host);
-        const block: Block = {host, root, shape: "", inlineMode: false, ribbonMode: false, commentOpen: false, inline: null, ribbon: null, pendingText: null, pendingComment: null};
+        const block: Block = {
+            host,
+            root,
+            shape: "",
+            inlineMode: false,
+            ribbonMode: false,
+            commentOpen: false,
+            manualCommentHeight: null,
+            syncCommentHeight: null,
+            cleanupCommentResize: null,
+            inline: null,
+            ribbon: null,
+            pendingText: null,
+            pendingComment: null,
+        };
         blocks.set(id, block);
         return block;
     }
@@ -1104,6 +1238,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                     const wasHidden = wrap.hidden;
                     wrap.hidden = false;
                     toggleBtn?.setAttribute("aria-expanded", "true");
+                    block.syncCommentHeight?.();
                     const ta = wrap.querySelector<HTMLTextAreaElement>("textarea.other-input");
                     if (wasHidden && ta) {
                         ta.focus();
@@ -1264,6 +1399,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                         const wasHidden = wrap.hidden;
                         wrap.hidden = false;
                         toggleBtn?.setAttribute("aria-expanded", "true");
+                        block.syncCommentHeight?.();
                         const ta = wrap.querySelector<HTMLTextAreaElement>("textarea.other-input");
                         if (wasHidden && ta) {
                             ta.focus();
@@ -1283,11 +1419,12 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         commentWrap.hidden = !block.commentOpen;
         const commentInput = element("textarea", {
             class: "other-input",
-            rows: "2",
+            rows: "4",
             "aria-label": `${question.label}：说明`,
-            placeholder: "补充说明或其他想法（可选）",
+            placeholder: "补充说明或其他想法（可选，可拖右下角调高）",
         });
         if (disabledReason !== null) commentInput.disabled = true;
+        bindResizableCommentTextarea(commentInput, block);
         commentInput.addEventListener("input", () => {
             if (block.pendingComment) clearTimeout(block.pendingComment.timer);
             block.pendingComment = {value: commentInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1302,6 +1439,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             commentWrap.hidden = !block.commentOpen;
             commentBtn.setAttribute("aria-expanded", String(block.commentOpen));
             if (block.commentOpen) {
+                block.syncCommentHeight?.();
                 commentInput.focus();
                 scrollEditableAboveDock(commentInput);
             }
@@ -1391,6 +1529,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                             const pickedOther = Array.isArray(nextValue) ? nextValue.includes(otherVal) : nextValue === otherVal;
                             const wasHidden = wrap.hidden;
                             wrap.hidden = !pickedOther;
+                            if (pickedOther) block.syncCommentHeight?.();
                             const ta = wrap.querySelector<HTMLTextAreaElement>("textarea.other-input");
                             if (pickedOther && wasHidden && ta) {
                                 ta.focus();
@@ -1410,10 +1549,11 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 otherWrap.hidden = true;
                 const otherInput = element("textarea", {
                     class: "other-input",
-                    rows: "2",
+                    rows: "4",
                     "aria-label": `${question.label}：其他说明`,
-                    placeholder: "请填写其他想法或补充说明（可选）",
+                    placeholder: "请填写其他想法或补充说明（可选，可拖右下角调高）",
                 });
+                bindResizableCommentTextarea(otherInput, block);
                 otherInput.addEventListener("input", () => {
                     if (block.pendingComment) clearTimeout(block.pendingComment.timer);
                     block.pendingComment = {value: otherInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1598,6 +1738,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                     const wasHidden = extra.hidden;
                     extra.hidden = false;
                     toggleBtn?.setAttribute("aria-expanded", "true");
+                    block.syncCommentHeight?.();
                     if (wasHidden && ta) {
                         ta.focus();
                         scrollEditableAboveDock(ta);
@@ -1674,11 +1815,12 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
 
         const commentInput = element("textarea", {
             class: "rb-comment-input rb-input",
-            rows: "1",
+            rows: "4",
             "aria-label": `${question.label}：补充说明`,
-            placeholder: "补一句想法或理由（可选）",
+            placeholder: "补一句想法或理由（可选，可拖右下角调高）",
         });
         if (disabled) commentInput.disabled = true;
+        bindResizableCommentTextarea(commentInput, block);
         commentInput.addEventListener("input", () => {
             if (block.pendingComment) clearTimeout(block.pendingComment.timer);
             block.pendingComment = {value: commentInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1693,6 +1835,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             extra.hidden = !block.commentOpen;
             commentBtn.setAttribute("aria-expanded", String(block.commentOpen));
             if (block.commentOpen) {
+                block.syncCommentHeight?.();
                 commentInput.focus();
                 scrollEditableAboveDock(commentInput);
             }
@@ -1740,9 +1883,11 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         actions.append(clearBtn);
         rb.append(actions);
 
+        const extraMeta = element("div", {class: "rb-extra-meta"});
         const imagesSpan = element("span", {class: "rb-meta images"});
         const statusSpan = element("span", {class: "rb-meta status", role: "status"});
-        extra.append(commentInput, imagesSpan, statusSpan);
+        extraMeta.append(imagesSpan, statusSpan);
+        extra.append(commentInput, extraMeta);
         rb.append(extra);
 
         if (disabledReason !== null) {
@@ -1782,7 +1927,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             const commentBtn = root.querySelector<HTMLButtonElement>("button.comment-toggle");
             const commentInput = extra?.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input") ?? null;
             if (commentInput) {
-                commentInput.placeholder = pickedOther ? "写下你的想法，按你说的来…" : "补一句想法或理由（可选）";
+                commentInput.placeholder = pickedOther ? "写下你的想法，按你说的来…" : "补一句想法或理由（可选，可拖右下角调高）";
                 if (root.activeElement !== commentInput && block.pendingComment === null && commentInput.value !== comment) {
                     commentInput.value = comment;
                 }
@@ -1791,6 +1936,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             const shouldOpen = block.commentOpen || pickedOther || comment.trim() !== "" || hasImages;
             block.commentOpen = shouldOpen;
             if (extra) extra.hidden = !shouldOpen;
+            if (shouldOpen) block.syncCommentHeight?.();
             commentBtn?.setAttribute("aria-expanded", String(shouldOpen));
             const clearBtn = root.querySelector<HTMLButtonElement>("button.clear");
             const hasText = question.type === "text" && typeof question.value === "string" && question.value.trim() !== "";
@@ -1815,6 +1961,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             const shouldOpen = block.commentOpen || pickedOther || comment.trim() !== "";
             block.commentOpen = shouldOpen;
             if (commentWrap) commentWrap.hidden = !shouldOpen;
+            if (shouldOpen) block.syncCommentHeight?.();
             commentBtn?.setAttribute("aria-expanded", String(shouldOpen));
             const clear = root.querySelector<HTMLButtonElement>("button.clear");
             if (clear) clear.hidden = selected.size === 0 && comment.trim() === "";
@@ -1844,6 +1991,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 if (otherInput && root.activeElement !== otherInput && block.pendingComment === null && otherInput.value !== comment) {
                     otherInput.value = comment;
                 }
+                if (pickedOther) block.syncCommentHeight?.();
             }
             const clear = root.querySelector<HTMLButtonElement>("button.clear");
             if (clear) clear.hidden = selected.size === 0;
@@ -2221,6 +2369,9 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     });
 
     if (inFrame) {
+        window.addEventListener("resize", () => {
+            for (const block of blocks.values()) block.syncCommentHeight?.();
+        });
         window.addEventListener("pagehide", () => {
             for (const [id, block] of blocks) {
                 flushText(id, block);

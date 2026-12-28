@@ -153,7 +153,7 @@ describe("发布", () => {
 
     test("场景 6：800 KB 的图片照常发布并警告；Task 合计超过 5 MiB（含还没跟踪的新图）也警告；引用产物目录之外的给警告", async () => {
         const {fixture, context} = await setup("publish-images");
-        await fixture.write(`${DIR}/index.html`, page({}, '<img src="big.png"><a href="../../README.md">记录</a><a href="index.html?x=1#top">自己</a>'));
+        await fixture.write(`${DIR}/index.html`, page({}, '<a href="../../README.md">记录</a><a href="index.html?x=1#top">自己</a>').replace("</section>", '<img src="big.png"></section>'));
         await writeFile(join(fixture.main, DIR, "big.png"), randomBytes(800 * 1024));
         for (let index = 0; index < 6; index += 1) {
             await fixture.write(`${TASK_DIR}/evidences/shot-${index}.png`, "");
