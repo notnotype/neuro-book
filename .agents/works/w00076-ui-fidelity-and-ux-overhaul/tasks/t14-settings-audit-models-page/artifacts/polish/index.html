@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>服务商与模型：返工后的两种</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:12px 18px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1500px;margin:0 auto;display:grid;gap:26px}
+h2{font-size:18px;margin:0}p{margin:0}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
+figure{margin:0;min-width:0}figcaption{font-size:13px;margin:0 0 6px;font-weight:600}figcaption span{font-weight:400;opacity:.72;margin-left:8px}
+img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+.tabs{display:flex;gap:4px;margin-top:8px}
+.tabs button{font:inherit;font-size:13px;padding:4px 12px;border:0;border-radius:9px;background:none;color:inherit;opacity:.72;cursor:pointer;display:grid}
+.tabs button::after{content:attr(data-t);height:0;visibility:hidden;font-weight:600;overflow:hidden}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+@media(max-width:900px){.pair{grid-template-columns:1fr}}
+</style></head><body><main>
+<section data-nbdev-question="p2-nav" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="left:左边一直在|deeper:进到里面一层" data-nbdev-recommend="left" data-nbdev-label="谁来做、保护与压缩放哪">
+<h2>“谁来做”和“保护与压缩”放哪？</h2><p data-nbdev-desc>都是真机截图。推荐左边一直在：点哪个都不丢服务商名单，模型列表也最高。</p>
+<div class="tabs"><button type="button" class="on" data-t="平时" data-v="healthy">平时</button><button type="button" data-t="点了“谁来做”" data-v="roles">点了“谁来做”</button><button type="button" data-t="点了“保护与压缩”" data-v="protection">点了“保护与压缩”</button></div>
+<div class="pair"><figure><figcaption>左边一直在<span>和服务商排在同一列</span></figcaption><img id="ia" src="img/a-healthy-light.webp" alt="左边一直在"></figure><figure><figcaption>进到里面一层<span>页顶两个入口，标题左边能退回</span></figcaption><img id="ib" src="img/b-healthy-light.webp" alt="进到里面一层"></figure></div>
+</section>
+<section data-nbdev-question="p2-conn" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="chips:横排小块|rows:一行一项" data-nbdev-recommend="rows" data-nbdev-label="认证、代理、请求头怎么改">
+<h2>展开连接后，认证、代理、请求头怎么改？</h2><p data-nbdev-desc>两张都是点开了“代理”。推荐一行一项：点哪行就在哪行改；横排小块要到卡片最底下去改。两边的框都对齐了，“清除”也放进了框里。</p>
+<div class="pair"><figure><figcaption>横排小块</figcaption><img src="img/a-editing-attr-open-light.webp" alt="横排小块" data-nbdev-crop="41,10,57,45"></figure><figure><figcaption>一行一项</figcaption><img src="img/b-editing-attr-open-light.webp" alt="一行一项" data-nbdev-crop="41,18,57,47"></figure></div>
+</section>
+</main><script>
+const F={healthy:["a-healthy-light","b-healthy-light"],roles:["a-roles-light","b-roles-drilled-light"],protection:["a-protection-light","b-protection-drilled-light"]};
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.stopPropagation();document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));const [a,c]=F[b.dataset.v];ia.src=`img/${a}.webp`;ib.src=`img/${c}.webp`});
+</script></body></html>

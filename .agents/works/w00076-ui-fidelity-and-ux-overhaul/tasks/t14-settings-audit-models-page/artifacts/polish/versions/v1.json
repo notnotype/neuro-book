@@ -1,0 +1,72 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "polish",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "服务商与模型：返工后的两种",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "46f145fc17780f429a94dde23756b782eb8d775499d3317f56abc0dcaf7cd0d0",
+    "files": [
+        "img/a-editing-attr-open-light.webp",
+        "img/a-healthy-light.webp",
+        "img/b-editing-attr-open-light.webp",
+        "img/b-healthy-light.webp",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "p2-nav",
+            "type": "single",
+            "label": "谁来做、保护与压缩放哪",
+            "options": [
+                {
+                    "value": "left",
+                    "label": "左边一直在"
+                },
+                {
+                    "value": "deeper",
+                    "label": "进到里面一层"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "left"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "p2-conn",
+            "type": "single",
+            "label": "认证、代理、请求头怎么改",
+            "options": [
+                {
+                    "value": "chips",
+                    "label": "横排小块"
+                },
+                {
+                    "value": "rows",
+                    "label": "一行一项"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "rows"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T11:09:36.797Z"
+}
