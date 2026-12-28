@@ -25,11 +25,12 @@ describe("答复草稿", () => {
     test("填了选项、文字、说明、备注与贴的图，离开再回来都还在；另一块评审看不到", async () => {
         const page = openPage(REVIEW);
         const image = {uploadId: "d".repeat(32), questionId: "pick", name: "截图.png", mime: "image/png", size: 182, width: 4, height: 3, key: "upload-1"};
+        const ann = {id: "ann-1", target: {page: null, selector: "#title", excerpt: "标题", tag: "h1", box: null, mark: null, markId: null}, note: "收短一点"};
         page.draft.value = {...page.draft.value, values: {pick: "b", words: "第二段太长"}, touched: {pick: true, words: true}};
-        page.draft.value = {...page.draft.value, comments: {pick: "倾向乙"}, commenting: {pick: true}, note: "整体可以", attachments: [image]};
+        page.draft.value = {...page.draft.value, comments: {pick: "倾向乙"}, commenting: {pick: true}, note: "整体可以", attachments: [image], annotations: [ann]};
         await nextTick();
 
-        expect(openPage(REVIEW).draft.value).toEqual({values: {pick: "b", words: "第二段太长"}, touched: {pick: true, words: true}, comments: {pick: "倾向乙"}, commenting: {pick: true}, editing: {}, note: "整体可以", fromPage: {}, attachments: [image]});
+        expect(openPage(REVIEW).draft.value).toEqual({values: {pick: "b", words: "第二段太长"}, touched: {pick: true, words: true}, comments: {pick: "倾向乙"}, commenting: {pick: true}, editing: {}, note: "整体可以", fromPage: {}, attachments: [image], annotations: [ann]});
         expect(openPage("w00022-dev-panel/t21-panel-answer-drafts/other").draft.value).toEqual(emptyAnswerDraft());
     });
 
@@ -59,7 +60,15 @@ describe("答复草稿", () => {
         expect(openPage(REVIEW).draft.value.editing).toEqual({pick: true});
     });
 
-    test("t21 存下的草稿没有“页面里填的”标记、也没有图：照常读回，两样补成空的", () => {
+    test("只有标注、没有答案与备注也保留草稿（t27）", async () => {
+        const page = openPage(REVIEW);
+        const ann = {id: "ann-only", target: {page: null, selector: "#x", excerpt: "按钮", tag: "button", box: null, mark: null, markId: null}, note: "换位置"};
+        page.draft.value = {...page.draft.value, annotations: [ann]};
+        await nextTick();
+        expect(openPage(REVIEW).draft.value.annotations).toEqual([ann]);
+    });
+
+    test("t21 存下的草稿没有“页面里填的”标记、图与标注：照常读回，均补成空的", () => {
         localStorage.setItem(`nbdev-panel:answer-draft:${REVIEW}`, JSON.stringify({values: {words: "旧的"}, touched: {words: true}, comments: {}, commenting: {}, editing: {}, note: ""}));
         expect(openPage(REVIEW).draft.value).toEqual({...emptyAnswerDraft(), values: {words: "旧的"}, touched: {words: true}});
     });

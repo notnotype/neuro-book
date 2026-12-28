@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "gap-board",
+    "ackId": "20261228T025710427Z-27fbb14e",
+    "answers": [
+        "20261228T025631094Z-7a896b17"
+    ],
+    "through": "20261228T025631094Z-7a896b17",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t07-fidelity-bot-chat-delegates/README.md"
+    ],
+    "ackedAt": "2026-12-28T02:57:10.427Z"
+}
