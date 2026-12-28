@@ -215,6 +215,7 @@ svg { display: block; flex-shrink: 0; }
   flex-direction: column;
   gap: 12px;
 }
+.q-stage + .q-section,
 .q-section + .q-section {
   padding-top: 24px;
   border-top: 1px solid var(--border-color);
@@ -2119,7 +2120,7 @@ svg { display: block; flex-shrink: 0; }
 
     <div class="opt-grid-3">
       <div data-nbdev-option="adopt-main" data-nbdev-label="按主方案定稿">
-        <h4>按主方案定稿 <span class="rec-tag" data-nbdev-skip>推荐</span></h4>
+        <h4>按主方案定稿</h4>
         <p>单对话界面 + 单混合列表 + 统一模型下拉，直接进融合清单。</p>
       </div>
       <div data-nbdev-option="minor-tweak" data-nbdev-label="大框架定，按批注微调">
@@ -2135,6 +2136,8 @@ svg { display: block; flex-shrink: 0; }
       <textarea placeholder="写下你希望怎么调整整体方案…"></textarea>
     </div>
 
+  </section>
+  <div class="q-stage">
     <!-- 活交互原型舞台（无 iframe，所有画面、三种宽度、明暗两色当场可点） -->
     <div class="stage-shell" id="mainStage" data-nbdev-skip>
       <div class="stage-bar">
@@ -2166,19 +2169,12 @@ svg { display: block; flex-shrink: 0; }
 
       <div class="app-stage" id="appStage"></div>
     </div>
-  </section>
+  </div>
 
   <!-- ======================================================================
        第 2 题（对比 1）：额度放哪（左右同屏实时对比，点击“额度”弹出真实弹层）
        ====================================================================== -->
-  <section
-    class="q-section"
-    id="q2"
-    data-nbdev-question="quota-placement"
-    data-nbdev-type="single"
-    data-nbdev-label="外部程序的额度入口放哪"
-    data-nbdev-recommend="status-bar"
-  >
+  <div class="q-section" id="q2">
     <div class="q-head">
       <h2>2. 外部程序的“额度”入口放哪？</h2>
       <p class="q-sub">只在点开时现取额度（不后台轮询）；以下两处均可直接点击试看弹层，选完后也可切回上方主原型体验。</p>
@@ -2204,9 +2200,9 @@ svg { display: block; flex-shrink: 0; }
         </div>
       </div>
 
-      <div class="opt-stack">
+      <section class="opt-stack" data-nbdev-question="quota-placement" data-nbdev-type="single" data-nbdev-label="外部程序的额度入口放哪" data-nbdev-recommend="status-bar">
         <div data-nbdev-option="status-bar" data-nbdev-label="A. 放底部状态栏右侧">
-          <h4>A. 放底部状态栏右侧 <span class="rec-tag" data-nbdev-skip>推荐</span></h4>
+          <h4>A. 放底部状态栏右侧</h4>
           <p>顶替 API 对话的 Token/费用位，360 窄栏不挤输入框按钮，左“本机直跑”右“额度”刚好对齐。</p>
         </div>
         <div data-nbdev-option="composer-toolbar" data-nbdev-label="B. 留在输入框左下工具栏">
@@ -2220,21 +2216,14 @@ svg { display: block; flex-shrink: 0; }
         <div class="local-other-box" data-local-other="quota-placement" data-nbdev-skip>
           <textarea placeholder="写下你希望把额度放哪里…"></textarea>
         </div>
-      </div>
+      </section>
     </div>
-  </section>
+  </div>
 
   <!-- ======================================================================
        第 3 题（对比 2）：Bot 聊天里不能选外部程序时怎么表现
        ====================================================================== -->
-  <section
-    class="q-section"
-    id="q3"
-    data-nbdev-question="bot-chat-external"
-    data-nbdev-type="single"
-    data-nbdev-label="Bot 聊天里模型下拉如何处理外部程序"
-    data-nbdev-recommend="footer-link"
-  >
+  <div class="q-section" id="q3">
     <div class="q-head">
       <h2>3. 在 Bot 聊天（如星璃）里打开模型下拉时，怎么处理外部程序？</h2>
       <p class="q-sub">外部程序不当 Bot、不接 Bot 记忆，这里不能选；差别只在底部留不留一行跳转退路。</p>
@@ -2260,9 +2249,9 @@ svg { display: block; flex-shrink: 0; }
         </div>
       </div>
 
-      <div class="opt-stack">
+      <section class="opt-stack" data-nbdev-question="bot-chat-external" data-nbdev-type="single" data-nbdev-label="Bot 聊天里模型下拉如何处理外部程序" data-nbdev-recommend="footer-link">
         <div data-nbdev-option="footer-link" data-nbdev-label="A. 列表隐藏，底部留“新开独立对话”">
-          <h4>A. 列表隐藏，底部留“新开独立对话” <span class="rec-tag" data-nbdev-skip>推荐</span></h4>
+          <h4>A. 列表隐藏，底部留“新开独立对话”</h4>
           <p>列表只留 API 角色与模型，不占空间；顺手找 Codex 的人点底部一行即可新开独立对话。</p>
         </div>
         <div data-nbdev-option="hide-completely" data-nbdev-label="B. 彻底不出现">
@@ -2276,9 +2265,9 @@ svg { display: block; flex-shrink: 0; }
         <div class="local-other-box" data-local-other="bot-chat-external" data-nbdev-skip>
           <textarea placeholder="写下你希望 Bot 聊天里怎么表现…"></textarea>
         </div>
-      </div>
+      </section>
     </div>
-  </section>
+  </div>
 
   <!-- ======================================================================
        只作备查的折叠记录（排在最后一题之后，默认收起，不用答）
