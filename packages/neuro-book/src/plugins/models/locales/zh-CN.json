@@ -6,7 +6,7 @@
         },
         "roles": {
             "title": "默认模型",
-            "description": "不同的活默认用哪个模型"
+            "description": "不同用途默认用哪个模型"
         },
         "streamFirstEventTimeoutSeconds": {
             "title": "发出去以后，最多等第一个字",
@@ -34,7 +34,7 @@
         },
         "roles": {
             "title": "默认模型",
-            "description": "给轻量、快速、主力、深度和专门的活选默认模型"
+            "description": "给轻量、快速、主力、深度和专门用途选默认模型"
         },
         "compaction": {
             "title": "对话太长时",
@@ -56,14 +56,13 @@
         "llm": "大模型",
         "provider": "添加服务商、接上一家、接一家",
         "check": "检测模型、检测协议、管理模型、全部模型",
-        "roles": "默认模型、谁来做、模型角色、思考档、按轻重分、专门的活、梯度、专精、绑定、未绑定",
+        "roles": "默认模型、谁来做、模型角色、思考档、按轻重分、专门用途、专门的活、梯度、专精、绑定、未绑定",
         "compaction": "自动压缩的触发点、上下文压缩"
     },
     "readOnly": "模型服务没有运行，暂时只能查看。",
     "list": {
         "title": "服务商",
         "all": "全部模型",
-        "back": "回到服务商",
         "add": "添加服务商",
         "keyMissing": "没有密钥",
         "keyStored": "密钥已存",
@@ -81,11 +80,10 @@
         "selectLabel": "切换服务商"
     },
     "remove": {
-        "button": "去掉 {{name}}…",
-        "title": "去掉 {{name}}？",
+        "title": "删除 {{name}}？",
         "roles": "下面这些用途会变成没选模型：{{roles}}，需要重新选过才能接着用。",
-        "confirm": "去掉",
-        "models_other": "它的 {{count}} 个模型从列表里去掉，存着的密钥一起删掉。"
+        "confirm": "删除",
+        "models_other": "它的 {{count}} 个模型会从列表里移出，存着的密钥一起删掉。"
     },
     "connection": {
         "collapse": "收起",
@@ -108,9 +106,9 @@
             "hint": "只存在这台电脑上，不进设置文件，也不会再显示出来。写 env:变量名 时从启动时的环境变量读。",
             "loading": "读取中",
             "empty": "贴到这里，或写 env:变量名",
-            "stored": "贴上新的",
             "storedPlaceholder": "已存在这台电脑上，粘贴新密钥或 env:变量名 替换",
             "saved": "存在这台电脑上",
+            "fill": "填密钥",
             "replace": "换一把",
             "save": "保存",
             "cancel": "取消",
@@ -130,7 +128,6 @@
         "api": {
             "label": "接口格式"
         },
-        "advanced": "更多",
         "auth": {
             "label": "密钥怎么带",
             "hint": "密钥放在哪个请求头里。缺省按接口格式：OpenAI 系是 Authorization: Bearer，Anthropic 是 x-api-key",
@@ -238,14 +235,6 @@
         "add": "手动加",
         "checkAll": "测全部",
         "cancelChecks": "不测了",
-        "columns": {
-            "enable": "启用",
-            "model": "模型",
-            "capabilities": "能力",
-            "window": "窗口",
-            "price": "单价",
-            "actions": "操作"
-        },
         "filter": {
             "button": "筛选",
             "brands": "模型系列",
@@ -439,19 +428,19 @@
     },
     "roles": {
         "title": "默认模型",
-        "rule": "不同的活默认用哪个模型。聊天里没另选时，用“主力”。没选模型的，用到时会报错，不会自动换别的。",
+        "rule": "不同用途默认用哪个模型。聊天里没另选时，用“主力”。没选模型的，用到时会报错，不会自动换别的。",
         "attentionAlert": "有默认模型还没选或不可用",
         "gradient": "按轻重分",
         "description": "说明",
         "choose": "选一个模型",
-        "none": "没选模型",
+        "none": "不选模型",
         "unbound": "没选模型",
         "status": {
             "unknown-model": "选的模型 {{model}} 用不了：列表里没有或已停用",
             "no-credentials": "选的模型 {{model}} 所属服务商还没有密钥",
             "no-login": "选的模型 {{model}} 所属服务商还没登录"
         },
-        "add": "加一种活",
+        "add": "加一种用途",
         "newName": "新用途",
         "remove": "删掉：{{name}}",
         "nameOf": "名字：{{name}}",
@@ -463,7 +452,7 @@
             },
             "fast": {
                 "name": "快速",
-                "description": "判断要不要问你、要快的后台活"
+                "description": "判断要不要问你、要快的后台任务"
             },
             "main": {
                 "name": "主力",
@@ -471,14 +460,14 @@
             },
             "deep": {
                 "name": "深度",
-                "description": "要想得深的活"
+                "description": "需要想得深的任务"
             },
             "compaction": {
                 "name": "压缩",
                 "description": "对话太长时写摘要"
             }
         },
-        "specialist": "专门的活",
+        "specialist": "专门用途",
         "unavailable": "用不了",
         "effort": {
             "follow": "思考：按模型默认",
@@ -702,10 +691,10 @@
         "more": {
             "proxy": "代理",
             "proxies": {
-                "app": "跟随应用设置",
+                "app": "跟随应用代理",
                 "system": "跟随系统",
                 "custom": "自己填",
-                "direct": "不用代理"
+                "direct": "不走代理"
             },
             "proxyUrl": "代理地址",
             "proxyHint": "只支持 HTTP 代理",

@@ -260,7 +260,9 @@ test("验收 1：接上一家中转站、换密钥与 Esc 不关窗、env:、重
     const manage = page.locator("[data-manage-models-dialog]");
     const unknown = manage.locator("[data-manage-group='unknown']");
     await expect(unknown).toContainText("类型不明");
-    await unknown.getByRole("button", {name: "加入 story-embedding"}).click();
+    await expect(unknown.getByRole("checkbox", {name: "加入 story-embedding"})).not.toBeChecked();
+    await unknown.locator("[data-manage-item='story-embedding'] [data-manage-toggle]").click();
+    await expect(unknown.getByRole("checkbox", {name: "移出 story-embedding"})).toBeChecked();
     await manage.getByRole("button", {name: "完成"}).click();
     await expect(manage).toHaveCount(0);
     await expect(model(page, "story-embedding")).toContainText("缺上下文窗口");
@@ -303,11 +305,11 @@ test("验收 1：接上一家中转站、换密钥与 Esc 不关窗、env:、重
     await confirm.getByRole("button", {name: "取消"}).click();
     await expect(picked(page, "story-model-a")).toBeChecked();
 
-    // 去掉这家：从头部 ⋯ 菜单触发，确认框写明受影响的角色；去掉后回到“接一家”，焦点在它的第一个选项。
+    // 删除这家：从头部 ⋯ 菜单触发，确认框写明受影响的用途；删掉后回到“先添加一家服务商”，焦点在它的第一个选项。
     await pickHeaderMenu(page, "删除这家服务商…");
     const alert = page.getByRole("alertdialog");
     await expect(alert).toContainText("主力");
-    await alert.getByRole("button", {name: "去掉"}).click();
+    await alert.getByRole("button", {name: "删除"}).click();
     await expect(providers(page)).toHaveCount(0);
     await expect(page.locator("[data-connect-provider]").first()).toBeFocused();
 });
@@ -381,7 +383,7 @@ test("验收 2：两个窗口同开“服务商与模型”，一处接上、改
         await expect(detail(b).locator("[data-url-input] input, input[data-url-input]").first()).toHaveValue("http://127.0.0.1:1/v1");
 
         await pickHeaderMenu(a, "删除这家服务商…");
-        await a.getByRole("alertdialog").getByRole("button", {name: "去掉"}).click();
+        await a.getByRole("alertdialog").getByRole("button", {name: "删除"}).click();
         await expect(providers(b)).toHaveCount(0);
     } finally {
         await a.close();
@@ -455,13 +457,13 @@ test("去掉一家与焦点：取消后回到头部更多按钮；去掉中间�
     await page.getByRole("alertdialog").getByRole("button", {name: "取消"}).click();
     await expect(detail(page).locator("[data-provider-more]")).toBeFocused();
     await pickHeaderMenu(page, "删除这家服务商…");
-    await page.getByRole("alertdialog").getByRole("button", {name: "去掉"}).click();
+    await page.getByRole("alertdialog").getByRole("button", {name: "删除"}).click();
     await expect(provider(page, "yi")).toHaveCount(0);
     await expect(toggle(provider(page, "bing"))).toBeFocused();
 
     await selectProvider(page, "bing");
     await pickHeaderMenu(page, "删除这家服务商…");
-    await page.getByRole("alertdialog").getByRole("button", {name: "去掉"}).click();
+    await page.getByRole("alertdialog").getByRole("button", {name: "删除"}).click();
     await expect(toggle(provider(page, "jia"))).toBeFocused();
 });
 

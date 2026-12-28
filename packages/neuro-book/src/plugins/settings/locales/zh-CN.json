@@ -122,7 +122,6 @@
         "noResults": "没有“{{query}}”",
         "back": "返回 {{title}}",
         "modelsTabs": {
-            "providers": "服务商",
             "roles": "默认模型",
             "protection": "保护与压缩"
         },

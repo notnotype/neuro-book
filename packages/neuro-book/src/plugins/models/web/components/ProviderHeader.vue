@@ -231,117 +231,130 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnect
 
 <template>
     <header ref="root" class="provider-header" :class="{'provider-header--bar': showMore}" data-provider-header>
-        <div class="provider-header__left">
-            <Popover v-model:open="iconOpen" side="bottom" align="start" content-class="provider-header__panel">
-                <template #trigger>
-                    <button type="button" class="provider-header__icon nb-ui-focus-ring" :aria-label="text('header.icon.button', {name: provider.name})" :disabled="disabled" data-provider-icon-button>
-                        <ProviderIcon :icon="provider.icon" :template="provider.template" :name="provider.name" :size="22" />
-                    </button>
-                </template>
-                <div class="provider-header__popover" data-provider-icon-panel>
-                    <div class="provider-header__tabs" role="tablist" :aria-label="text('header.icon.title')">
-                        <button
-                            v-for="(item, index) in tabs"
-                            :key="item.value"
-                            type="button"
-                            role="tab"
-                            class="provider-header__tab nb-ui-focus-ring"
-                            :class="{'provider-header__tab--active': tab === item.value}"
-                            :aria-selected="tab === item.value ? 'true' : 'false'"
-                            :tabindex="tab === item.value ? 0 : -1"
-                            :data-label="item.label"
-                            @click="tab = item.value"
-                            @keydown="onIconTabKeydown($event, index)"
-                        >{{ item.label }}</button>
+        <div class="provider-header__row">
+            <div class="provider-header__left">
+                <Popover v-model:open="iconOpen" side="bottom" align="start" content-class="provider-header__panel">
+                    <template #trigger>
+                        <button type="button" class="provider-header__icon nb-ui-focus-ring" :aria-label="text('header.icon.button', {name: provider.name})" :disabled="disabled" data-provider-icon-button>
+                            <ProviderIcon :icon="provider.icon" :template="provider.template" :name="provider.name" :size="22" />
+                        </button>
+                    </template>
+                    <div class="provider-header__popover" data-provider-icon-panel>
+                        <div class="provider-header__tabs" role="tablist" :aria-label="text('header.icon.title')">
+                            <button
+                                v-for="(item, index) in tabs"
+                                :key="item.value"
+                                type="button"
+                                role="tab"
+                                class="provider-header__tab nb-ui-focus-ring"
+                                :class="{'provider-header__tab--active': tab === item.value}"
+                                :aria-selected="tab === item.value ? 'true' : 'false'"
+                                :tabindex="tab === item.value ? 0 : -1"
+                                :data-label="item.label"
+                                @click="tab = item.value"
+                                @keydown="onIconTabKeydown($event, index)"
+                            >{{ item.label }}</button>
+                        </div>
+                        <div class="provider-header__panel-body">
+                            <template v-if="tab === 'builtin'">
+                                <Input v-model="search" size="sm" icon-class="i-lucide-search" :placeholder="text('header.icon.search')" :aria-label="text('header.icon.search')" :disabled="disabled || iconBusy" data-icon-search />
+                                <ul v-if="keys.length > 0" class="provider-header__grid">
+                                    <li v-for="key in keys" :key="key">
+                                        <button type="button" class="provider-header__choice nb-ui-focus-ring" :title="key" :aria-label="key" :disabled="disabled || iconBusy" :data-icon-choice="key" @click="choose({kind: 'builtin', key})">
+                                            <ProviderIcon :icon="null" :template="key" :name="key" :size="22" />
+                                        </button>
+                                    </li>
+                                </ul>
+                                <p v-else class="provider-header__muted">{{ text("header.icon.none") }}</p>
+                            </template>
+                            <template v-else-if="tab === 'upload'">
+                                <Button class="provider-header__upload" size="sm" variant="secondary" icon-class="i-lucide-upload" :disabled="disabled || iconBusy || uploading" data-icon-choose @click="fileInput?.click()">{{ uploading || iconBusy ? text("header.icon.uploading") : text("header.icon.chooseFile") }}</Button>
+                                <!-- 文件框藏起来、由上面的按钮打开：键盘只有一个停靠点，焦点环画在按钮上。 -->
+                                <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden :disabled="disabled || iconBusy || uploading" data-icon-file @change="onFile">
+                                <p class="provider-header__muted">{{ text("header.icon.uploadHint") }}</p>
+                            </template>
+                            <template v-else>
+                                <Button class="provider-header__initial" size="sm" variant="secondary" :disabled="disabled || iconBusy" data-icon-initial @click="choose({kind: 'initial'})">
+                                    <ProviderIcon :icon="{kind: 'initial'}" :template="provider.template" :name="provider.name" :size="18" /> {{ provider.name }}
+                                </Button>
+                            </template>
+                        </div>
+                        <p v-if="shownError !== ''" class="provider-header__error" role="alert" data-icon-error>{{ shownError }}</p>
+                        <Button v-if="customIcon" size="sm" variant="ghost" icon-class="i-lucide-rotate-ccw" :disabled="disabled || iconBusy" data-icon-restore @click="choose(null)">{{ text("header.icon.restore") }}</Button>
                     </div>
-                    <div class="provider-header__panel-body">
-                        <template v-if="tab === 'builtin'">
-                            <Input v-model="search" size="sm" icon-class="i-lucide-search" :placeholder="text('header.icon.search')" :aria-label="text('header.icon.search')" :disabled="disabled || iconBusy" data-icon-search />
-                            <ul v-if="keys.length > 0" class="provider-header__grid">
-                                <li v-for="key in keys" :key="key">
-                                    <button type="button" class="provider-header__choice nb-ui-focus-ring" :title="key" :aria-label="key" :disabled="disabled || iconBusy" :data-icon-choice="key" @click="choose({kind: 'builtin', key})">
-                                        <ProviderIcon :icon="null" :template="key" :name="key" :size="22" />
-                                    </button>
-                                </li>
-                            </ul>
-                            <p v-else class="provider-header__muted">{{ text("header.icon.none") }}</p>
-                        </template>
-                        <template v-else-if="tab === 'upload'">
-                            <Button class="provider-header__upload" size="sm" variant="secondary" icon-class="i-lucide-upload" :disabled="disabled || iconBusy || uploading" data-icon-choose @click="fileInput?.click()">{{ uploading || iconBusy ? text("header.icon.uploading") : text("header.icon.chooseFile") }}</Button>
-                            <!-- 文件框藏起来、由上面的按钮打开：键盘只有一个停靠点，焦点环画在按钮上。 -->
-                            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden :disabled="disabled || iconBusy || uploading" data-icon-file @change="onFile">
-                            <p class="provider-header__muted">{{ text("header.icon.uploadHint") }}</p>
-                        </template>
-                        <template v-else>
-                            <Button class="provider-header__initial" size="sm" variant="secondary" :disabled="disabled || iconBusy" data-icon-initial @click="choose({kind: 'initial'})">
-                                <ProviderIcon :icon="{kind: 'initial'}" :template="provider.template" :name="provider.name" :size="18" /> {{ provider.name }}
-                            </Button>
-                        </template>
-                    </div>
-                    <p v-if="shownError !== ''" class="provider-header__error" role="alert" data-icon-error>{{ shownError }}</p>
-                    <Button v-if="customIcon" size="sm" variant="ghost" icon-class="i-lucide-rotate-ccw" :disabled="disabled || iconBusy" data-icon-restore @click="choose(null)">{{ text("header.icon.restore") }}</Button>
-                </div>
-            </Popover>
+                </Popover>
 
-            <div class="provider-header__name">
-                <span v-if="!editing" class="provider-header__title" :class="{'provider-header__title--readonly': disabled}" data-provider-name @click="startEditing">{{ provider.name }}</span>
-                <div v-else class="provider-header__edit">
-                    <Input ref="nameInput" v-model="draft" size="sm" :aria-label="text('header.nameLabel')" :disabled="disabled" :invalid="nameProblem !== ''" data-provider-name-input @keydown.enter="onEnter" @keydown.esc.prevent.stop="cancel" @blur="commit" />
-                    <p v-if="nameProblem !== ''" class="provider-header__error" role="alert" data-name-problem>{{ nameProblem }}</p>
+                <div class="provider-header__identity">
+                    <div class="provider-header__name">
+                        <span v-if="!editing" class="provider-header__title" :class="{'provider-header__title--readonly': disabled}" :title="provider.name" data-provider-name @click="startEditing">{{ provider.name }}</span>
+                        <div v-else class="provider-header__edit">
+                            <Input ref="nameInput" v-model="draft" size="sm" :aria-label="text('header.nameLabel')" :disabled="disabled" :invalid="nameProblem !== ''" data-provider-name-input @keydown.enter="onEnter" @keydown.esc.prevent.stop="cancel" @blur="commit" />
+                            <p v-if="nameProblem !== ''" class="provider-header__error" role="alert" data-name-problem>{{ nameProblem }}</p>
+                        </div>
+                    </div>
+
+                    <!-- 状态与接法紧跟服务商名称，宽屏单行不挤压接法标签，窄容器自动折到名称下方对齐；改名铅笔悬停显现、绝不推动状态位置。 -->
+                    <div v-if="!editing" class="provider-header__meta">
+                        <span v-if="status !== null" class="provider-header__status" :class="`provider-header__status--${status.tone}`" :data-tone="status.tone" data-provider-status>
+                            <span class="provider-header__dot" aria-hidden="true" />
+                            <span>{{ status.text }}</span>
+                        </span>
+
+                        <span v-if="accessLabel !== ''" class="provider-header__access" data-provider-access>
+                            <span v-if="accessIcon !== ''" :class="accessIcon" class="provider-header__access-icon" aria-hidden="true" />
+                            <span class="provider-header__access-text" :title="accessLabel">{{ accessLabel }}</span>
+                        </span>
+
+                        <Tooltip :text="text('header.rename')">
+                            <IconButton class="provider-header__rename-btn" size="xs" icon-class="i-lucide-pencil" :aria-label="text('header.rename')" :disabled="disabled" data-provider-rename @click="startEditing" />
+                        </Tooltip>
+                    </div>
                 </div>
             </div>
 
-            <!-- 状态紧跟服务商名称，不给隐藏的改名铅笔留空位；铅笔在状态之后悬停显现，绝不推动状态位置。 -->
-            <span v-if="status !== null && !editing" class="provider-header__status" :class="`provider-header__status--${status.tone}`" :data-tone="status.tone" data-provider-status>
-                <span class="provider-header__dot" aria-hidden="true" />
-                <span>{{ status.text }}</span>
-            </span>
-
-            <span v-if="accessLabel !== '' && !editing" class="provider-header__access" data-provider-access>
-                <span v-if="accessIcon !== ''" :class="accessIcon" class="provider-header__access-icon" aria-hidden="true" />
-                <span>{{ accessLabel }}</span>
-            </span>
-
-            <Tooltip v-if="!editing" :text="text('header.rename')">
-                <IconButton class="provider-header__rename-btn" size="xs" icon-class="i-lucide-pencil" :aria-label="text('header.rename')" :disabled="disabled" data-provider-rename @click="startEditing" />
-            </Tooltip>
-        </div>
-
-        <div class="provider-header__right">
-            <button
-                v-if="connectionAction !== null && !connectionAction.open"
-                type="button"
-                class="provider-header__conn-btn nb-ui-focus-ring"
-                aria-expanded="false"
-                data-conn-summary
-                @click="emit('toggle-connection')"
-            >
-                <span class="i-lucide-sliders-horizontal provider-header__conn-icon" aria-hidden="true" />
-                <span>{{ text("connection.open") }}</span>
-            </button>
-            <button
-                v-else-if="connectionAction !== null && connectionAction.canCollapse"
-                type="button"
-                class="provider-header__conn-btn provider-header__conn-btn--open nb-ui-focus-ring"
-                aria-expanded="true"
-                data-conn-collapse
-                @click="emit('toggle-connection')"
-            >
-                <span class="i-lucide-chevron-up provider-header__conn-icon" aria-hidden="true" />
-                <span>{{ text("connection.close") }}</span>
-            </button>
-            <DropdownMenu v-if="showMore" :items="moreItems" align="end" :return-focus="() => !editing && !iconOpen" @select="onMoreSelect">
-                <IconButton size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('header.more')" :title="text('header.more')" data-provider-more />
-            </DropdownMenu>
-            <Tooltip v-else :text="text('header.duplicateTip')">
-                <Button size="sm" variant="secondary" :disabled="disabled || duplicating" data-provider-duplicate @click="emit('duplicate')">{{ text("header.duplicate") }}</Button>
-            </Tooltip>
+            <div class="provider-header__right">
+                <button
+                    v-if="connectionAction !== null && !connectionAction.open"
+                    type="button"
+                    class="provider-header__conn-btn nb-ui-focus-ring"
+                    aria-expanded="false"
+                    data-conn-summary
+                    @click="emit('toggle-connection')"
+                >
+                    <span class="i-lucide-sliders-horizontal provider-header__conn-icon" aria-hidden="true" />
+                    <span>{{ text("connection.open") }}</span>
+                </button>
+                <button
+                    v-else-if="connectionAction !== null && connectionAction.canCollapse"
+                    type="button"
+                    class="provider-header__conn-btn provider-header__conn-btn--open nb-ui-focus-ring"
+                    aria-expanded="true"
+                    data-conn-collapse
+                    @click="emit('toggle-connection')"
+                >
+                    <span class="i-lucide-chevron-up provider-header__conn-icon" aria-hidden="true" />
+                    <span>{{ text("connection.close") }}</span>
+                </button>
+                <DropdownMenu v-if="showMore" :items="moreItems" align="end" :return-focus="() => !editing && !iconOpen" @select="onMoreSelect">
+                    <IconButton size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('header.more')" :title="text('header.more')" data-provider-more />
+                </DropdownMenu>
+                <Tooltip v-else :text="text('header.duplicateTip')">
+                    <Button size="sm" variant="secondary" :disabled="disabled || duplicating" data-provider-duplicate @click="emit('duplicate')">{{ text("header.duplicate") }}</Button>
+                </Tooltip>
+            </div>
         </div>
     </header>
 </template>
 
 <style scoped>
 .provider-header {
+    width: 100%;
+    min-width: 0;
+    flex: none;
+    container-type: inline-size;
+}
+
+.provider-header__row {
     display: flex;
     min-height: 36px;
     align-items: center;
@@ -350,16 +363,31 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnect
     padding: 0;
 }
 
-.provider-header--bar {
-    flex: none;
+.provider-header--bar .provider-header__row {
     min-height: 32px;
-    padding: 0;
 }
 
 .provider-header__left {
     display: flex;
     min-width: 0;
     flex: 1;
+    align-items: center;
+    gap: 10px;
+}
+
+.provider-header__identity {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+}
+
+.provider-header__meta {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 280px;
+    flex: 0 0 auto;
     align-items: center;
     gap: 10px;
 }
@@ -391,6 +419,7 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnect
 .provider-header__name {
     display: flex;
     min-width: 0;
+    flex: 0 1 auto;
     align-items: center;
     gap: var(--space-1);
 }
@@ -486,19 +515,18 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnect
 .provider-header__access {
     display: inline-flex;
     min-width: 0;
+    flex: 0 1 auto;
     align-items: center;
     gap: 4px;
     font-size: var(--text-xs);
     line-height: 18px;
     color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     user-select: none;
 }
 
 .provider-header__access::before {
     content: "·";
+    flex: none;
     margin-right: 2px;
     opacity: 0.65;
 }
@@ -508,6 +536,14 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnect
     height: 12px;
     flex: none;
     opacity: 0.85;
+}
+
+/* text-overflow 只在块/内联块文本节点上生效，单独落到内层 span 上避免 flex 容器把汉字硬切半字。 */
+.provider-header__access-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .provider-header__conn-btn {
@@ -658,5 +694,41 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnect
     margin: 0;
     font-size: var(--text-xs);
     color: var(--status-danger);
+}
+
+/* 窄容器（含 700px 视口右栏约 358px 及 390px 窄窗）下把状态与接法折到名称正下方，保证名称与接法完整可读不切半字。 */
+@container (max-width: 480px) {
+    .provider-header__row {
+        align-items: flex-start;
+    }
+
+    .provider-header__left {
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .provider-header__icon {
+        margin-top: -1px;
+    }
+
+    .provider-header__identity {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+    }
+
+    .provider-header__name {
+        max-width: 100%;
+    }
+
+    .provider-header__meta {
+        flex: 0 1 auto;
+        max-width: 100%;
+        gap: 8px;
+    }
+
+    .provider-header__access::before {
+        margin-right: 0;
+    }
 }
 </style>

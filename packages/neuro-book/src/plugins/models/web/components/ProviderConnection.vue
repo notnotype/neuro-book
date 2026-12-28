@@ -176,6 +176,9 @@ const sourceLine = computed((): {text: string; error: boolean} => {
 /** 顶部故障横幅是否已呈现本次模型名单拉取失败或未受理原因：为真时下方不再重复写一遍“拉取失败”与“重新拉取”。 */
 const sourceErrorInBanner = computed(() => props.sourceError !== "" || sourceLine.value.error);
 
+/** 顶部故障横幅是否已呈现环境变量密钥缺失：为真时密钥框下方不再重复写第二遍相同告警（M5）。 */
+const envMissingInBanner = computed(() => !sourceErrorInBanner.value && props.provider.key.kind === "env" && !props.provider.key.found);
+
 /** 登录型服务商在报错条旁直给重新登录按钮（仅在有拉取鉴权失败等故障条出现时随横幅一起呈现）。 */
 const loginAlertAction = computed((): string | null => {
     if (login.value === null) return null;
@@ -479,11 +482,12 @@ const authOptions = computed(() => [
     {value: "none", label: text("connection.auth.none")},
 ]);
 
-// ---- 认证、代理与请求头的实时值摘要（无需展开折叠区即可直接看见）----
+// ---- 认证、代理与请求头的实时值摘要（无需展开折叠区即可直接看见，严格反映已保存值不泄漏未保存草稿）----
 const authSummary = computed(() => authOptions.value.find((option) => option.value === props.provider.auth)?.label ?? text("connection.auth.default"));
+const savedProxyMode = computed(() => props.provider.proxy?.mode ?? "app");
 const proxySummary = computed(() => {
-    if (proxyMode.value === "custom" && proxyCurrent.value !== "") return proxyCurrent.value.replace(/^https?:\/\//u, "");
-    return proxyOptions.value.find((option) => option.value === proxyMode.value)?.label ?? text("connection.proxy.modes.app");
+    if (props.provider.proxy?.mode === "custom" && props.provider.proxy.url !== "") return props.provider.proxy.url.replace(/^https?:\/\//u, "");
+    return proxyOptions.value.find((option) => option.value === savedProxyMode.value)?.label ?? text("connection.proxy.modes.app");
 });
 const headersCount = computed(() => Object.keys(props.provider.headers).length);
 const headersSummary = computed(() => (headersCount.value === 0 ? text("connection.headers.none") : text("connection.headers.count", {count: headersCount.value})));
@@ -491,6 +495,22 @@ const headersSummary = computed(() => (headersCount.value === 0 ? text("connecti
 function toggleAttr(key: AttrKey): void {
     activeAttr.value = activeAttr.value === key ? null : key;
 }
+
+async function closeAttr(key: AttrKey): Promise<void> {
+    if (activeAttr.value !== key) return;
+    activeAttr.value = null;
+    await nextTick();
+    root.value?.querySelector<HTMLElement>(`[data-conn-attr="${key}"]`)?.focus();
+}
+
+// 离开代理编辑行（收起或切去别的属性行）时清掉未保存的“自己填”临时草稿与校验错误，避免收起后摘要撒谎或重开残留旧错。
+watch(activeAttr, (next, prev) => {
+    if (prev === "proxy" && next !== "proxy") {
+        choosingCustom.value = false;
+        proxyProblem.value = "";
+        proxyField.reset();
+    }
+});
 
 watch(() => props.disabled, (off) => {
     if (!off) return;
@@ -577,11 +597,16 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
             >
                 <span class="provider-conn__alert-main">
                     <span :class="alertBanner.tone === 'danger' ? 'i-lucide-circle-alert' : 'i-lucide-triangle-alert'" class="provider-conn__alert-icon" aria-hidden="true" />
-                    <span data-source-problem :data-source-error="sourceError !== '' ? '' : undefined">{{ alertBanner.message }}</span>
+                    <span
+                        :id="envMissingInBanner ? `${id}-key-problem` : undefined"
+                        :data-key-problem="envMissingInBanner ? '' : undefined"
+                        data-source-problem
+                        :data-source-error="sourceError !== '' ? '' : undefined"
+                    >{{ alertBanner.message }}</span>
                 </span>
                 <span class="provider-conn__alert-actions">
                     <Button v-if="loginAlertAction !== null" size="xs" variant="secondary" icon-class="i-lucide-log-in" :disabled="disabled || loginBusy !== null" data-conn-relogin @click="emit('login')">{{ loginAlertAction }}</Button>
-                    <Button v-if="login === null && !keyless" size="xs" variant="secondary" :disabled="disabled" data-conn-fix-key @click="focusKey">{{ text("connection.key.replace") }}</Button>
+                    <Button v-if="login === null && !keyless" size="xs" variant="secondary" :disabled="disabled" data-conn-fix-key @click="focusKey">{{ text(provider.key.kind === "none" ? "connection.key.fill" : "connection.key.replace") }}</Button>
                     <Button v-if="keyReady" size="xs" variant="secondary" icon-class="i-lucide-refresh-cw" :disabled="disabled" data-conn-pull :data-source-refresh="sourceErrorInBanner ? '' : undefined" @click="emit('refresh-source')">{{ text("models.source.refresh") }}</Button>
                 </span>
             </div>
@@ -686,7 +711,7 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
                             </Input>
                         </div>
                     </div>
-                    <p v-if="keyProblem !== ''" :id="`${id}-key-problem`" class="provider-conn__hint provider-conn__hint--error" role="alert" data-key-problem>{{ keyProblem }}</p>
+                    <p v-if="keyProblem !== '' && !envMissingInBanner" :id="`${id}-key-problem`" class="provider-conn__hint provider-conn__hint--error" role="alert" data-key-problem>{{ keyProblem }}</p>
                     <p v-else-if="keyNote !== ''" class="provider-conn__hint">{{ keyNote }}</p>
                 </div>
 
@@ -782,29 +807,34 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
             <!-- 认证、代理、请求头与模型名单：一行一项常驻显示实时值，点哪一行原地展开哪一项编辑器 -->
             <div class="provider-conn__attrs" data-conn-attrs>
                 <!-- 认证方式 -->
-                <div v-if="login === null" class="provider-conn__kv-row" :class="{'provider-conn__kv-row--editing': activeAttr === 'auth'}">
-                    <span class="provider-conn__label">{{ text("connection.auth.label") }}<InfoTip :text="text('connection.auth.hint')" data-auth-hint /></span>
-                    <div class="provider-conn__control-slot">
-                        <button
-                            v-if="activeAttr !== 'auth'"
-                            type="button"
-                            class="provider-conn__kv-trigger nb-ui-focus-ring"
-                            aria-expanded="false"
-                            data-conn-attr="auth"
-                            @click="toggleAttr('auth')"
-                        >
-                            <span class="provider-conn__kv-val">{{ authSummary }}</span>
-                            <span class="i-lucide-chevron-down provider-conn__attr-caret" aria-hidden="true" />
-                        </button>
-                        <div v-else class="provider-conn__kv-editor" data-conn-attr-editor="auth">
-                            <Select :model-value="provider.auth" :options="authOptions" size="sm" :disabled="disabled" :aria-label="text('connection.auth.label')" data-auth-select @update:model-value="(value: string) => emit('update', {auth: value as ProviderPatch['auth']})" />
+                <div v-if="login === null" class="provider-conn__block">
+                    <div class="provider-conn__kv-row">
+                        <span class="provider-conn__label">{{ text("connection.auth.label") }}<InfoTip :text="text('connection.auth.hint')" data-auth-hint /></span>
+                        <div class="provider-conn__control-slot">
+                            <button
+                                v-if="activeAttr !== 'auth'"
+                                type="button"
+                                class="provider-conn__kv-trigger nb-ui-focus-ring"
+                                aria-expanded="false"
+                                data-conn-attr="auth"
+                                @click="toggleAttr('auth')"
+                            >
+                                <span class="provider-conn__kv-val">{{ authSummary }}</span>
+                                <span class="i-lucide-chevron-down provider-conn__attr-caret" aria-hidden="true" />
+                            </button>
+                            <div v-else class="provider-conn__kv-editor" data-conn-attr-editor="auth">
+                                <Select :model-value="provider.auth" :options="authOptions" size="sm" :disabled="disabled" :aria-label="text('connection.auth.label')" data-auth-select @update:model-value="(value: string) => emit('update', {auth: value as ProviderPatch['auth']})" />
+                            </div>
                         </div>
+                    </div>
+                    <div v-if="activeAttr === 'auth'" class="provider-conn__kv-actions">
+                        <button type="button" class="provider-conn__kv-close nb-ui-focus-ring" data-conn-attr-close="auth" @click="closeAttr('auth')">{{ text("connection.collapse") }}</button>
                     </div>
                 </div>
 
                 <!-- 代理 -->
                 <div class="provider-conn__block">
-                    <div class="provider-conn__kv-row" :class="{'provider-conn__kv-row--editing': activeAttr === 'proxy'}">
+                    <div class="provider-conn__kv-row">
                         <span class="provider-conn__label">{{ text("connection.proxy.label") }}</span>
                         <div class="provider-conn__control-slot">
                             <button
@@ -846,26 +876,34 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
                         </div>
                     </Collapsible>
                     <p v-if="activeAttr === 'proxy' && proxyProblem !== ''" :id="`${id}-proxy-problem`" class="provider-conn__hint provider-conn__hint--error" role="alert" data-proxy-problem>{{ proxyProblem }}</p>
+                    <div v-if="activeAttr === 'proxy'" class="provider-conn__kv-actions">
+                        <button type="button" class="provider-conn__kv-close nb-ui-focus-ring" data-conn-attr-close="proxy" @click="closeAttr('proxy')">{{ text("connection.collapse") }}</button>
+                    </div>
                 </div>
 
                 <!-- 自定义请求头 -->
-                <div v-if="login === null" class="provider-conn__kv-row" :class="{'provider-conn__kv-row--top': activeAttr === 'headers', 'provider-conn__kv-row--editing': activeAttr === 'headers'}">
-                    <span class="provider-conn__label">{{ text("connection.headers.label") }}<InfoTip :text="text('connection.headers.hint')" data-headers-hint /></span>
-                    <div class="provider-conn__control-slot">
-                        <button
-                            v-if="activeAttr !== 'headers'"
-                            type="button"
-                            class="provider-conn__kv-trigger nb-ui-focus-ring"
-                            aria-expanded="false"
-                            data-conn-attr="headers"
-                            @click="toggleAttr('headers')"
-                        >
-                            <span class="provider-conn__kv-val">{{ headersSummary }}</span>
-                            <span class="i-lucide-chevron-down provider-conn__attr-caret" aria-hidden="true" />
-                        </button>
-                        <div v-else class="provider-conn__kv-editor" data-conn-attr-editor="headers">
-                            <HeadersEditor :key="resetToken" :headers="provider.headers" :disabled="disabled" @commit="(headers) => emit('update', {headers})" />
+                <div v-if="login === null" class="provider-conn__block">
+                    <div class="provider-conn__kv-row" :class="{'provider-conn__kv-row--top': activeAttr === 'headers'}">
+                        <span class="provider-conn__label">{{ text("connection.headers.label") }}<InfoTip :text="text('connection.headers.hint')" data-headers-hint /></span>
+                        <div class="provider-conn__control-slot">
+                            <button
+                                v-if="activeAttr !== 'headers'"
+                                type="button"
+                                class="provider-conn__kv-trigger nb-ui-focus-ring"
+                                aria-expanded="false"
+                                data-conn-attr="headers"
+                                @click="toggleAttr('headers')"
+                            >
+                                <span class="provider-conn__kv-val">{{ headersSummary }}</span>
+                                <span class="i-lucide-chevron-down provider-conn__attr-caret" aria-hidden="true" />
+                            </button>
+                            <div v-else class="provider-conn__kv-editor" data-conn-attr-editor="headers">
+                                <HeadersEditor :key="resetToken" :headers="provider.headers" :disabled="disabled" @commit="(headers) => emit('update', {headers})" />
+                            </div>
                         </div>
+                    </div>
+                    <div v-if="activeAttr === 'headers'" class="provider-conn__kv-actions">
+                        <button type="button" class="provider-conn__kv-close nb-ui-focus-ring" data-conn-attr-close="headers" @click="closeAttr('headers')">{{ text("connection.collapse") }}</button>
                     </div>
                 </div>
 
@@ -991,12 +1029,10 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
     font-size: var(--text-sm);
 }
 
-.provider-conn__grid-row--top,
 .provider-conn__kv-row--top {
     align-items: start;
 }
 
-.provider-conn__grid-row--top > .provider-conn__label,
 .provider-conn__kv-row--top > .provider-conn__label {
     padding-top: 6px;
 }
@@ -1245,6 +1281,33 @@ defineExpose({focusKey, openAdvanced, toggleFromHeader});
 
 .provider-conn__kv-editor {
     width: 100%;
+}
+
+/* 属性编辑行底部独立的“收起”操作：放在控件下方不挤压框宽，保证全表左右 0px 对齐。 */
+.provider-conn__kv-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 2px;
+}
+
+.provider-conn__kv-close {
+    display: inline-flex;
+    height: 24px;
+    align-items: center;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    font: inherit;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.provider-conn__kv-close:hover {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
 }
 
 .sr-only {

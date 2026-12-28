@@ -3055,7 +3055,7 @@ describe("中断、设置与模型（输出 7–9）", () => {
         expect(await h.host.create(PROFILE)).not.toBeNull();
         h.host.act({type: "model.set", modelKey: "role:deep"});
         await until("出卡", () => h.ctx().availability.status === "profile-unavailable");
-        expect(h.ctx().availability).toMatchObject({title: "“深度”还没选模型", message: "测试默认用“深度”这一项的模型对话。", actions: [{id: "bind-role", label: "去选模型"}]});
+        expect(h.ctx().availability).toMatchObject({title: "“深度”还没选模型", message: "测试默认用“深度”的模型对话。", actions: [{id: "bind-role", label: "去选模型"}]});
         h.host.act({type: "availability.act", action: "bind-role"});
         expect(h.settingsOpened.at(-1)).toEqual({section: ROLES_SECTION, focus: "deep", layer: "user"});
 

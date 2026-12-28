@@ -63,7 +63,6 @@
     "list": {
         "title": "Providers",
         "all": "All models",
-        "back": "Back to providers",
         "add": "Add provider",
         "keyMissing": "No key",
         "keyStored": "Key saved",
@@ -82,10 +81,9 @@
         "selectLabel": "Switch provider"
     },
     "remove": {
-        "button": "Remove {{name}}…",
-        "title": "Remove {{name}}?",
+        "title": "Delete {{name}}?",
         "roles": "These will have no model chosen: {{roles}}. Pick a model for them to use them again.",
-        "confirm": "Remove",
+        "confirm": "Delete",
         "models_one": "Its model is removed from the list and its saved key is deleted.",
         "models_other": "Its {{count}} models are removed from the list and its saved key is deleted."
     },
@@ -110,9 +108,9 @@
             "hint": "Stays on this computer, not in the settings file, and is never shown again. Write env:NAME to read it from a startup environment variable.",
             "loading": "Loading",
             "empty": "Paste here, or write env:NAME",
-            "stored": "Paste a new one",
             "storedPlaceholder": "Saved on this computer; paste a new key or env:NAME",
             "saved": "Saved on this computer",
+            "fill": "Enter key",
             "replace": "Replace",
             "save": "Save",
             "cancel": "Cancel",
@@ -132,7 +130,6 @@
         "api": {
             "label": "API format"
         },
-        "advanced": "More",
         "auth": {
             "label": "How the key is sent",
             "hint": "Which header carries the key. By default it follows the API format: Authorization: Bearer for OpenAI-style APIs, x-api-key for Anthropic",
@@ -241,14 +238,6 @@
         "add": "Add",
         "checkAll": "Test all",
         "cancelChecks": "Stop testing",
-        "columns": {
-            "enable": "On",
-            "model": "Model",
-            "capabilities": "Caps",
-            "window": "Window",
-            "price": "Price",
-            "actions": "Actions"
-        },
         "filter": {
             "button": "Filter",
             "brands": "Series",
@@ -447,7 +436,7 @@
         "gradient": "By workload",
         "description": "Description",
         "choose": "Choose a model",
-        "none": "No model chosen",
+        "none": "No model",
         "unbound": "No model chosen",
         "status": {
             "unknown-model": "The chosen model {{model}} is unavailable: not in the list or disabled",
@@ -562,7 +551,7 @@
         "more": "More actions",
         "advanced": "Auth, proxy & headers",
         "advancedLogin": "Proxy & model source",
-        "remove": "Remove provider…",
+        "remove": "Delete provider…",
         "nameLabel": "Provider name",
         "nameTaken": "A provider with this name already exists",
         "duplicate": "Duplicate",
@@ -705,7 +694,7 @@
         "more": {
             "proxy": "Proxy",
             "proxies": {
-                "app": "Follow app settings",
+                "app": "Follow app proxy",
                 "system": "Follow system",
                 "custom": "Custom",
                 "direct": "No proxy"

@@ -22,6 +22,8 @@ import {checkKey, createModelsStore} from "../models-store";
 import type {ModelsRemote} from "../models-store";
 import {modelsCatalogs} from "../text";
 import ProvidersPage from "./ProvidersPage.vue";
+import providersPageSource from "./ProvidersPage.vue?raw";
+import providerConnectionSource from "./ProviderConnection.vue?raw";
 
 const global = {provide: provideText(testTextPort("zh-CN", {[MODELS_TEXT_NAMESPACE]: modelsCatalogs}))};
 const mounted: Array<{unmount(): void}> = [];
@@ -170,12 +172,20 @@ describe("连接区折叠、Esc 取消与常驻清除密钥", () => {
             document.body.removeEventListener("keydown", onWindowEsc);
         }
 
-        // 缺密钥的服务商（openai）连接区自动展开，且故障条旁直给“换一把”。
+        // 缺密钥的服务商（openai）连接区自动展开，且故障条旁直给“填密钥”（S6）。
         await selectProvider("openai");
         expect(document.querySelector("[data-conn-expanded]")).not.toBeNull();
         expect(document.querySelector("[data-conn-alert]")).not.toBeNull();
-        expect(document.querySelector("[data-conn-fix-key]")).not.toBeNull();
+        expect(query("[data-conn-fix-key]").textContent?.trim()).toBe("填密钥");
         expect(store.snapshot.value?.providers.find((p) => p.id === "openai")?.key.kind).toBe("none");
+
+        // M5：环境变量密钥缺失（anthropic）展开连接区里只写 1 遍告警且只有 1 个 role="alert"，并保留 [data-key-problem]。
+        await selectProvider("anthropic");
+        const envExpanded = query("[data-conn-expanded]");
+        expect(envExpanded.textContent?.match(/环境变量 ANTHROPIC_API_KEY 没有设置/gu)).toHaveLength(1);
+        expect(envExpanded.querySelectorAll("[role='alert']")).toHaveLength(1);
+        expect(envExpanded.querySelector("[data-key-problem]")?.textContent).toContain("ANTHROPIC_API_KEY");
+        expect(query("[data-conn-fix-key]").textContent?.trim()).toBe("换一把");
     });
 
     it("F1：输入密钥、点眼睛、换家、失焦，另一家不带草稿且绝不收到 setKey；输入中这家被删，下一家绝不收到 setKey", async () => {
@@ -416,8 +426,9 @@ describe("去掉一家", () => {
         await waitUntil("焦点回到更多按钮", () => document.activeElement?.matches("[data-provider-more]") === true);
         expect(items()[0]).toBe(first);
         await askRemove();
+        expect(confirmDialog()!.textContent).toContain("删除 DeepSeek？");
         expect(confirmDialog()!.textContent).toContain("存着的密钥一起删掉");
-        answer("去掉");
+        answer("删除");
         await waitUntil("焦点到下一家", () => focusedToggle() === second, {timeoutMs: 10_000});
         expect(store.snapshot.value?.providers.some((provider) => provider.id === first)).toBe(false);
     });
@@ -425,7 +436,7 @@ describe("去掉一家", () => {
     it("去掉最后一家：换成“先添加一家服务商”，焦点在第一个选项", async () => {
         await render({}, undefined, {...SAMPLE_SNAPSHOT, providers: [SAMPLE_SNAPSHOT.providers[0]!]});
         await askRemove();
-        answer("去掉");
+        answer("删除");
         await waitUntil("焦点在第一个选项", () => document.activeElement?.closest("[data-connect-provider]") != null, {timeoutMs: 10_000});
         expect(items()).toEqual([]);
         expect(query("[data-connect-page]").textContent).toContain("先添加一家服务商");
@@ -438,7 +449,7 @@ describe("去掉一家", () => {
         target.focus();
         target.dispatchEvent(new KeyboardEvent("keydown", {key: "Delete", bubbles: true, cancelable: true}));
         await waitUntil("确认框", () => confirmDialog() !== null);
-        answer("去掉");
+        answer("删除");
         await waitUntil("volcengine 已删", () => !items().includes("volcengine"), {timeoutMs: 10_000});
         expect(selected()).toBe("deepseek");
         expect(query("[data-provider-detail]").getAttribute("data-provider-detail")).toBe("deepseek");
@@ -586,11 +597,36 @@ describe("模型来源（service.md“模型来源”）", () => {
         expect(unknown.textContent).toContain("类型不明");
         expect(unknown.querySelector("[data-manage-item='house-router']")).not.toBeNull();
         expect(unknown.querySelector("[data-manage-item='doubao-seed-2-0-mini']")).toBeNull();
-        query<HTMLButtonElement>("[data-manage-item='house-router'] [data-manage-toggle]").click();
+        // S10：挑模型窗口每行改为多选框（input[type="checkbox"]），不再用 +/- 图标按钮。
+        const routerCheckbox = query<HTMLInputElement>("[data-manage-item='house-router'] [data-manage-toggle] input[type='checkbox']");
+        expect(routerCheckbox.checked).toBe(false);
+        expect(document.querySelector("[data-manage-models-dialog] .i-lucide-plus")).toBeNull();
+        expect(document.querySelector("[data-manage-models-dialog] .i-lucide-minus")).toBeNull();
+        routerCheckbox.click();
         await flushPromises();
+        expect(routerCheckbox.checked).toBe(true);
         [...document.querySelectorAll<HTMLButtonElement>("[data-manage-models-dialog] button")].find((button) => button.textContent?.trim() === "完成")!.click();
         await waitUntil("加入了", () => store.rowsOf("volcengine").rows.some((row) => row.id === "house-router"), {timeoutMs: 10_000});
         expect(store.rowsOf("volcengine").rows.find((row) => row.id === "house-router")?.enabled).toBe(false);
+    });
+
+    it("S10：挑模型多选框取消勾选被默认模型占用的模型时，先出行内确认且复选框保持勾选，确认后才取消并归还焦点", async () => {
+        await render();
+        query<HTMLButtonElement>("[data-models-manage]").click();
+        await waitUntil("挑模型列出 DeepSeek Flash", () => document.querySelector("[data-manage-item='deepseek-flash']") !== null, {timeoutMs: 10_000});
+        const flashBox = () => query<HTMLInputElement>("[data-manage-item='deepseek-flash'] [data-manage-toggle] input[type='checkbox']");
+        expect(flashBox().checked).toBe(true);
+        flashBox().click();
+        await flushPromises();
+        // 被“快速 / 压缩”占用：行内弹出确认条，确认前多选框摆回勾选态。
+        const confirm = query("[data-manage-item='deepseek-flash'] [role='alert']");
+        expect(confirm.textContent).toContain("快速");
+        expect(flashBox().checked).toBe(true);
+        confirm.querySelector<HTMLButtonElement>("button")!.click();
+        await flushPromises();
+        expect(document.querySelector("[data-manage-item='deepseek-flash'] [role='alert']")).toBeNull();
+        expect(flashBox().checked).toBe(false);
+        expect(document.activeElement).toBe(flashBox());
     });
 
     it("没有密钥时“重新拉取”停用，且“先填密钥才能拉取”并进上一行不另起一段", async () => {
@@ -822,6 +858,52 @@ describe("服务商的代理（高级）", () => {
         saved.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
         await waitUntil("退回已保存的地址", () => saved.value === "http://127.0.0.1:7890");
         expect(proxyOf(store)).toEqual({mode: "custom", url: "http://127.0.0.1:7890"});
+    });
+
+    it("M6：一行一项点开后可收起回摘要并归还焦点；代理选“自己填”未保存即收起或切行后摘要不撒谎", async () => {
+        const {wrapper} = await render();
+        const select = await openProxySelect(wrapper);
+        // 选“自己填”但不保存地址，再点收起按钮：焦点回代理行，摘要必须忠实显示“跟随应用代理”。
+        select.vm.$emit("update:modelValue", "custom");
+        await waitUntil("地址框出现", () => document.querySelector("[data-proxy-input]") !== null);
+        query<HTMLButtonElement>("[data-conn-attr-close='proxy']").click();
+        await waitUntil("代理行收起且焦点归还", () => document.activeElement?.matches("[data-conn-attr='proxy']") === true);
+        expect(query("[data-conn-attr='proxy']").textContent).toContain("跟随应用代理");
+        expect(query("[data-conn-attr='proxy']").textContent).not.toContain("自己填");
+
+        // 再次点开选“自己填”但不保存，直接点“密钥怎么带”切行：代理摘要同样必须是“跟随应用代理”，且密钥怎么带也能收起。
+        const selectAgain = await openProxySelect(wrapper);
+        selectAgain.vm.$emit("update:modelValue", "custom");
+        await waitUntil("地址框再次出现", () => document.querySelector("[data-proxy-input]") !== null);
+        query<HTMLButtonElement>("[data-conn-attr='auth']").click();
+        await waitUntil("切到认证方式", () => document.querySelector("[data-conn-attr-editor='auth']") !== null);
+        expect(query("[data-conn-attr='proxy']").textContent).toContain("跟随应用代理");
+        expect(query("[data-conn-attr='proxy']").textContent).not.toContain("自己填");
+        query<HTMLButtonElement>("[data-conn-attr-close='auth']").click();
+        await waitUntil("认证方式收起且焦点归还", () => document.activeElement?.matches("[data-conn-attr='auth']") === true);
+
+        // 请求头行同样可展开后收起。
+        await openAttr("headers");
+        query<HTMLButtonElement>("[data-conn-attr-close='headers']").click();
+        await waitUntil("请求头收起且焦点归还", () => document.activeElement?.matches("[data-conn-attr='headers']") === true);
+    });
+
+    it("S1/S6：清理死 CSS 与孤儿词条，接服务商代理文案与连接区统一", () => {
+        expect(providersPageSource).not.toContain("providers-page__empty-wrap");
+        expect(providerConnectionSource).not.toContain("provider-conn__grid-row--top");
+        expect(providerConnectionSource).not.toContain("provider-conn__kv-row--editing");
+        const zh = modelsCatalogs.catalogs["zh-CN"] as Record<string, Record<string, unknown>>;
+        const en = modelsCatalogs.catalogs["en-US"] as Record<string, Record<string, unknown>>;
+        for (const catalog of [zh, en]) {
+            expect("columns" in (catalog.models as Record<string, unknown>)).toBe(false);
+            expect("back" in (catalog.list as Record<string, unknown>)).toBe(false);
+            expect("button" in (catalog.remove as Record<string, unknown>)).toBe(false);
+            expect("advanced" in (catalog.connection as Record<string, unknown>)).toBe(false);
+            expect("stored" in ((catalog.connection as {key: Record<string, unknown>}).key)).toBe(false);
+        }
+        const connectProxiesZh = ((zh.connect as {more: {proxies: Record<string, string>}}).more).proxies;
+        expect(connectProxiesZh.app).toBe("跟随应用代理");
+        expect(connectProxiesZh.direct).toBe("不走代理");
     });
 });
 

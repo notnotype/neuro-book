@@ -98,7 +98,7 @@ export function providerNeedsConnectionAttention(
 }
 
 /**
- * “谁来做”分段是否需要显示提醒点：任一角色未绑定或不可用，或绑定的服务商处于连接/凭据异常态。
+ * “默认模型”入口是否需要显示提醒点：任一用途没选模型或不可用，或所选服务商处于连接/凭据异常态。
  */
 export function hasRoleAttention(
     snapshot: ModelsSnapshot,

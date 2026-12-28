@@ -10,8 +10,10 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {generatedRows, SAMPLE_PROVIDERS} from "nbook/plugins/models/web/lab/sample";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {MODELS_TEXT_NAMESPACE} from "../../shared/text";
+import type {CheckState} from "../models-store";
 import {modelsCatalogs} from "../text";
 import ModelRow from "./ModelRow.vue";
 import modelRowSource from "./ModelRow.vue?raw";
@@ -194,5 +196,56 @@ describe("单行信息与交互", () => {
         } finally {
             globalThis.ResizeObserver = OriginalRO;
         }
+    });
+
+    it("M4/S1/S3/S5：告警文字允许省略号防半字裁切、长模型名不压碎标签、暗色次要列对比度不低于 AA、清理冗余样式", () => {
+        const warnRow = render(row({id: "old-model", name: "Old Model", status: "missing", contextWindow: 128_000, enabled: true, usable: false}));
+        const warn = warnRow.get(".model-row__warn");
+        expect(warn.attributes("title")).toBe("服务商已不再提供");
+        // M4 #2：告警文字允许按省略号收窄，不再 flex-shrink: 0 被外层一刀切半字。
+        expect(modelRowSource).toMatch(/\.model-row__warn\s*\{[^}]*text-overflow:\s*ellipsis/u);
+        // S3：单枚小标保持完整，标签容器不与长模型名抢收缩（由 max-width 守住名称最小宽度）。
+        expect(modelRowSource).toMatch(/\.model-row__tags\s*\{[^}]*flex:\s*0\s+0\s+auto/u);
+        expect(modelRowSource).toMatch(/\.model-row__tags\s*\{[^}]*max-width:/u);
+        // S5：取消低于 AA 的 52% / 68% / 72% 透明稀释。
+        expect(modelRowSource).not.toContain("52%, transparent");
+        expect(modelRowSource).not.toContain("68%, transparent");
+        expect(modelRowSource).not.toContain("72%, transparent");
+        // S1：冗余的 .model-row__window--empty 已移除。
+        expect(modelRowSource).not.toContain("model-row__window--empty");
+    });
+
+    it("S4：单模型检测状态从 running 变为 done（checks.size 不变）时，ProviderDetail 重新测量短 id 显隐", async () => {
+        const detail = mount(ProviderDetail, {
+            global,
+            props: {
+                provider: SAMPLE_PROVIDERS[0]!,
+                rows: [row({id: "deepseek-pro", name: "DeepSeek Pro", enabled: true, contextWindow: 128_000, status: "ok", usable: true})],
+                checks: new Map<string, CheckState>([["deepseek/deepseek-pro", {status: "done", at: 0, result: {ok: true}}]]),
+            },
+            attachTo: document.body,
+        });
+        mounted.push(detail);
+        await flushPromises();
+
+        const root = detail.element as HTMLElement;
+        const ident = root.querySelector<HTMLElement>(".model-row__ident")!;
+        const name = root.querySelector<HTMLElement>(".model-row__name")!;
+        const idNode = root.querySelector<HTMLElement>("[data-model-id]")!;
+        const statusEl = root.querySelector<HTMLElement>(".model-row__status")!;
+        Object.defineProperty(ident, "clientWidth", {value: 200, configurable: true});
+        Object.defineProperty(name, "scrollWidth", {value: 90, configurable: true});
+        Object.defineProperty(idNode, "offsetWidth", {value: 70, configurable: true});
+        let statusWidth = 60;
+        Object.defineProperty(statusEl, "offsetWidth", {get: () => statusWidth, configurable: true});
+
+        // done -> running（Map.size 始终为 1）：状态较宽（60px），总需 90+6+70+60+4=230 > 199，应触发重测并隐藏短 id。
+        await detail.setProps({checks: new Map<string, CheckState>([["deepseek/deepseek-pro", {status: "running"}]])});
+        await waitUntil("running 触发重测隐藏短 id", () => idNode.classList.contains("model-row__id--hidden"));
+
+        // running -> done（Map.size 仍为 1）：状态变窄（20px），总需 190 <= 199，应再次触发重测并解除隐藏。
+        statusWidth = 20;
+        await detail.setProps({checks: new Map<string, CheckState>([["deepseek/deepseek-pro", {status: "done", at: 1, result: {ok: true}}]])});
+        await waitUntil("done 触发重测恢复短 id", () => !idNode.classList.contains("model-row__id--hidden"));
     });
 });

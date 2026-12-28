@@ -147,8 +147,8 @@ function goToKey(): void {
                         <span v-if="model.unlisted" class="model-row__tag model-row__tag--info" data-model-unlisted>{{ text("models.unlisted") }}</span>
                     </Transition>
                 </span>
-                <span v-if="missing" class="model-row__warn">{{ text("models.missing") }}</span>
-                <span v-else-if="unsupported" class="model-row__warn" data-model-unsupported>{{ text("models.unsupported") }}</span>
+                <span v-if="missing" class="model-row__warn" :title="text('models.missing')">{{ text("models.missing") }}</span>
+                <span v-else-if="unsupported" class="model-row__warn" :title="text('models.unsupported')" data-model-unsupported>{{ text("models.unsupported") }}</span>
                 <!-- 缺窗口的行里就地补：点了打开编辑对话框、焦点在“上下文窗口”（settings-pages.md 输出 22）。 -->
                 <Button v-else-if="incomplete" size="xs" variant="accent" icon-class="i-lucide-triangle-alert" class="model-row__fill" :aria-label="text('models.incompleteOf', {name: model.name})" :disabled="disabled" data-model-fill-window @click="emit('edit')">{{ text("models.incomplete") }}</Button>
                 <span v-if="check !== undefined" class="model-row__status">
@@ -186,7 +186,7 @@ function goToKey(): void {
                 <CapabilityIcons :vision="model.vision" :reasoning="model.reasoning" :efforts="model.efforts" />
             </div>
 
-            <span class="model-row__window" :class="{'model-row__window--empty': model.contextWindow === null}" data-model-window>{{ windowLabel }}</span>
+            <span class="model-row__window" data-model-window>{{ windowLabel }}</span>
 
             <span class="model-row__price" data-model-price>{{ priceColumn }}</span>
 
@@ -310,17 +310,17 @@ function goToKey(): void {
     font-size: var(--text-2xs);
     line-height: 18px;
     white-space: nowrap;
-    color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+    color: color-mix(in srgb, var(--text-muted) 88%, transparent);
     transition: color var(--motion-fast) var(--ease-layout);
 }
 
 .model-row:hover .model-row__id,
 .model-row:focus-within .model-row__id {
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 .model-row--off .model-row__id {
-    color: color-mix(in srgb, var(--text-muted) 56%, transparent);
+    color: color-mix(in srgb, var(--text-muted) 82%, transparent);
 }
 
 .model-row__id--hidden {
@@ -335,11 +335,12 @@ function goToKey(): void {
     display: block;
 }
 
-/* 角色与属性小标一律用克制中性墨灰底，不以彩色胶囊做分类（house-style.md 第 8 条）；窄栏下整体收缩截断让位给模型名。 */
+/* 角色与属性小标一律用克制中性墨灰底（house-style.md 第 8 条）；单枚小标保持完整不被长模型名压碎，多标签超过 45% 才收缩以保住模型名最小宽度。 */
 .model-row__tags {
     display: inline-flex;
     min-width: 0;
-    flex: 0 2 auto;
+    max-width: 45%;
+    flex: 0 0 auto;
     align-items: center;
     gap: var(--space-2);
     overflow: hidden;
@@ -384,7 +385,10 @@ function goToKey(): void {
 }
 
 .model-row__warn {
-    flex-shrink: 0;
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: var(--text-xs);
     color: var(--status-warning);
     white-space: nowrap;
@@ -478,13 +482,9 @@ button.model-row__result {
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     text-align: right;
-    color: color-mix(in srgb, var(--text-muted) 68%, transparent);
+    color: var(--text-muted);
     white-space: nowrap;
     transition: color var(--motion-fast) var(--ease-layout);
-}
-
-.model-row__window--empty {
-    color: color-mix(in srgb, var(--text-muted) 68%, transparent);
 }
 
 .model-row__price {
@@ -494,7 +494,7 @@ button.model-row__result {
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: color-mix(in srgb, var(--text-muted) 68%, transparent);
+    color: var(--text-muted);
     transition: color var(--motion-fast) var(--ease-layout);
 }
 
@@ -507,7 +507,7 @@ button.model-row__result {
 
 .model-row--off .model-row__window,
 .model-row--off .model-row__price {
-    color: color-mix(in srgb, var(--text-muted) 52%, transparent);
+    color: color-mix(in srgb, var(--text-muted) 84%, transparent);
 }
 
 /* 测试与编辑：桌面精细指针平时隐退，悬停或键盘聚焦时平滑显现；触屏常显。 */

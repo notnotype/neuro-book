@@ -57,11 +57,6 @@ const emit = defineEmits<{
 
 defineOptions({name: "SettingsSectionHeading"});
 
-defineSlots<{
-    /** 页内分段切换（仅“服务商与模型”等分栏页传入，其余页不占 DOM）。 */
-    tabs?(): unknown;
-}>();
-
 const chrome = usePageChrome();
 const actions = ref<HTMLElement | null>(null);
 let detach: (() => void) | null = null;
@@ -75,16 +70,13 @@ onBeforeUnmount(() => detach?.());
 
 <template>
     <!-- 设置窗口没有标题栏：标题区的空白处与文字是拖动窗口的地方（按钮除外），见 nb-ui Dialog 的拖动区域。 -->
-    <header class="settings-section-heading" :class="{'settings-section-heading--tabbed': replacement === null && $slots.tabs !== undefined}" :data-scrolled="scrolled ? '' : undefined" data-settings-heading data-dialog-drag>
+    <header class="settings-section-heading" :data-scrolled="scrolled ? '' : undefined" data-settings-heading data-dialog-drag>
         <button v-if="replacement !== null" type="button" class="settings-section-heading__back nb-ui-focus-ring" data-settings-heading-back :aria-label="replacement.backName" @click="emit('back')">
             <span class="i-lucide-chevron-left settings-section-heading__back-icon" aria-hidden="true"></span>
             <span class="settings-section-heading__back-text">{{ replacement.backLabel }}</span>
         </button>
         <h2 class="settings-section-heading__title">{{ replacement === null ? title : replacement.title }}</h2>
         <span v-if="badge !== null" class="settings-section-heading__badge" data-settings-only-book>{{ badge }}</span>
-        <div v-if="replacement === null && $slots.tabs !== undefined" class="settings-section-heading__tabs" data-settings-heading-tabs>
-            <slot name="tabs" />
-        </div>
         <div class="settings-section-heading__side">
             <Tooltip v-if="notice?.kind === 'invalid'" side="bottom">
                 <SettingsNotice as="button" class="settings-section-heading__warning" data-settings-layer-notice="invalid" data-settings-open-file @click="emit('open-file')">
@@ -257,18 +249,6 @@ onBeforeUnmount(() => detach?.());
     align-items: center;
 }
 
-.settings-section-heading__tabs {
-    display: flex;
-    min-width: 0;
-    flex: 0 1 auto;
-    align-items: center;
-}
-
-/* 有页内分段的标题区右端留足关闭按钮空位；窄容器里自动拆成两行不截断。 */
-.settings-section-heading--tabbed {
-    padding-right: max(var(--settings-inset), 52px);
-}
-
 /* 没有页面级操作时不占位，否则右侧的间距让层的警告离内容右缘多出一格。Teleport 进来的按钮是它的子节点。 */
 .settings-section-heading__actions:empty {
     display: none;
@@ -298,23 +278,6 @@ onBeforeUnmount(() => detach?.());
 @container (max-width: 600px) {
     .settings-section-heading {
         height: 52px;
-    }
-}
-
-/* 放在 max-width: 600px 之后并提高特异性，防止 720px/390px 窄容器里被压成 52px 截断折行后的分段。 */
-@container (max-width: 620px) {
-    .settings-section-heading.settings-section-heading--tabbed {
-        height: auto;
-        min-height: 72px;
-        flex-wrap: wrap;
-        align-content: center;
-        row-gap: var(--space-2);
-        padding-block: 10px 8px;
-    }
-
-    .settings-section-heading.settings-section-heading--tabbed .settings-section-heading__tabs {
-        order: 3;
-        flex-basis: 100%;
     }
 }
 </style>

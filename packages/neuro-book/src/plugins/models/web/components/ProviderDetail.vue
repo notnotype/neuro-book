@@ -286,8 +286,19 @@ onBeforeUnmount(() => {
     tableObserver = null;
 });
 
+// 同家单模型测试从 running 变为 done（Map.size 不变）时状态文字宽度会变化，需一并触发短 id 显隐重测。
+const checkSignature = computed(() => {
+    const prefix = `${props.provider.id}/`;
+    let sig = "";
+    for (const [key, state] of props.checks) {
+        if (!key.startsWith(prefix)) continue;
+        sig += `${key}:${state.status}:${state.status === "done" ? (state.result.ok ? "1" : "0") : ""};`;
+    }
+    return sig;
+});
+
 watch(
-    [() => props.provider.id, grouped, brandGroups, flatRows, () => props.roleUsage, () => props.checks.size],
+    [() => props.provider.id, grouped, brandGroups, flatRows, () => props.roleUsage, checkSignature],
     () => scheduleMeasure(),
     {flush: "post"},
 );

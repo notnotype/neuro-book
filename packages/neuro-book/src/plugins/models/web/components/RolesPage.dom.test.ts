@@ -16,6 +16,7 @@ import {MODELS_TEXT_NAMESPACE} from "../../shared/text";
 import {createModelsStore} from "../models-store";
 import {modelsCatalogs} from "../text";
 import RolesPage from "./RolesPage.vue";
+import rolesPageSource from "./RolesPage.vue?raw";
 
 const global = {provide: provideText(testTextPort("zh-CN", {[MODELS_TEXT_NAMESPACE]: modelsCatalogs}))};
 const mounted: Array<{unmount(): void}> = [];
@@ -145,14 +146,44 @@ describe("角色绑定的模型没有凭据", () => {
 });
 
 describe("空服务商与规则说明", () => {
-    it("一家服务商都没有时照常画出 5 个内置项、顶部规则说明与按轻重分/专门的活分组", async () => {
+    it("一家服务商都没有时照常画出 5 个内置项、顶部规则说明与按轻重分/专门用途分组", async () => {
         const emptyRoles = SAMPLE_SNAPSHOT.roles.filter((role) => role.builtin).map((role) => ({...role, model: null, status: "unbound" as const}));
         await render({...SAMPLE_SNAPSHOT, providers: [], roles: emptyRoles}, {});
-        expect(document.querySelector("[data-roles-rule]")?.textContent).toContain("不同的活默认用哪个模型");
-        expect(document.querySelector("[data-roles-rule]")?.textContent).toContain("不会自动换别的");
+        const rule = document.querySelector("[data-roles-rule]")?.textContent ?? "";
+        expect(rule).toContain("不同用途默认用哪个模型");
+        expect(rule).toContain("不会自动换别的");
+        expect(rule).not.toContain("活");
         expect(document.querySelectorAll("[data-role-row]")).toHaveLength(emptyRoles.length);
         const headings = [...document.querySelectorAll(".settings-group__title")].map((el) => el.textContent?.trim());
-        expect(headings).toEqual(["按轻重分", "专门的活"]);
+        expect(headings).toEqual(["按轻重分", "专门用途"]);
+        expect(document.querySelector("[data-role-add]")?.textContent?.trim()).toBe("加一种用途");
+    });
+
+    it("S6：未选模型时“没选模型”只出现一次（下拉显示占位“选一个模型”）；已选模型时下拉首项为“不选模型”可清空", async () => {
+        const {store} = await render();
+        const tinyRow = document.querySelector("[data-role-row='tiny']")!;
+        const tinyInput = tinyRow.querySelector<HTMLInputElement>("[data-role-model] input")!;
+        // 整行中“没选模型”只在状态胶囊出现 1 次，下拉框里不重复出现。
+        expect(tinyRow.textContent?.match(/没选模型/gu)).toHaveLength(1);
+        expect(tinyInput.value).toBe("");
+        expect(tinyInput.placeholder).toBe("选一个模型");
+
+        // 已选模型的行（main）：打开下拉首项为“不选模型”，点击后清空所选模型。
+        const mainInput = document.querySelector<HTMLInputElement>("[data-role-row='main'] [data-role-model] input")!;
+        mainInput.dispatchEvent(new FocusEvent("focus", {bubbles: true}));
+        mainInput.click();
+        await flushPromises();
+        const options = [...document.body.querySelectorAll<HTMLElement>("[role='option']")];
+        expect(options[0]?.textContent?.trim()).toBe("不选模型");
+        choose(options[0]!);
+        await waitUntil("清空主力模型", () => store.snapshot.value?.roles.find((role) => role.id === "main")?.model === null, {timeoutMs: 10_000});
+    });
+
+    it("S2/M4：1440px 单行断点收紧至 520px 以下，窄容器去掉 42px 左缩进并竖排控件避免模型下拉被压扁", () => {
+        expect(rolesPageSource).not.toMatch(/@container\s*\(max-width:\s*600px\)/u);
+        expect(rolesPageSource).toMatch(/@container\s*\(max-width:\s*520px\)/u);
+        expect(rolesPageSource).not.toContain("padding-left: calc(30px + var(--space-5))");
+        expect(rolesPageSource).toMatch(/flex-direction:\s*column/u);
     });
 
     it("S-02：只读态（writable 切为 false）时编辑中自建角色失焦也不发出 updateRole", async () => {

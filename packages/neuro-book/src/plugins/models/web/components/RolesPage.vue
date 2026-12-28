@@ -19,7 +19,7 @@ import {hasRoleAttention} from "../provider-status";
 import {failureDetail, failureReason, roleDescription, roleName, useModelsText} from "../text";
 
 /**
- * “默认模型”子视图（docs/specs/models/settings-pages.md 输出 13 到 18）：顶部一行规则说明，下面按“按轻重分”与“专门的活”
+ * “默认模型”子视图（docs/specs/models/settings-pages.md 输出 13 到 18）：顶部一行规则说明，下面按“按轻重分”与“专门用途”
  * 列出默认模型，每行选一个模型与默认思考档（立即写）；没选模型的标红，所选模型不可用时写原因。一家服务商都没有时同样画出 5 个内置项。
  */
 const props = withDefaults(defineProps<{
@@ -68,9 +68,12 @@ const filtered = computed(() => {
     return list.slice(0, MENU_LIMIT);
 });
 
-/** 一行的选项：绑着的模型不在这一批里（被搜索截掉、停用了、不可用）时补一个项，下拉仍显示绑的是谁。 */
+/** 清空已选模型的哨兵值：避免与空串 `""` 撞车导致未选态输入框重复显示“没选模型”。 */
+const CLEAR_MODEL = "__clear__";
+
+/** 一行的选项：已选模型时首项放“不选模型”用于清空，未选时不放（输入框展示占位“选一个模型”）；已选但不在前 100 项里时补上该项。 */
 function optionsFor(role: SnapshotRole) {
-    const base = [{value: "", label: text("roles.none")}, ...filtered.value];
+    const base = role.model === null ? [...filtered.value] : [{value: CLEAR_MODEL, label: text("roles.none")}, ...filtered.value];
     if (role.model === null || base.some((option) => option.value === role.model)) return base;
     const known = modelsByRef.value.get(role.model);
     // 还没取到（`undefined`）时只显示引用，不先说它不可用。
@@ -135,7 +138,7 @@ function report(role: SnapshotRole, failure: ModelsFailure): void {
 
 async function bind(role: SnapshotRole, model: string): Promise<void> {
     if (disabled.value) return;
-    const next = model === "" ? null : model;
+    const next = model === "" || model === CLEAR_MODEL ? null : model;
     if (next === role.model) return;
     const result = await props.store.call("setRole", {id: role.id, model: next});
     if (!result.ok) report(role, result.failure);
@@ -387,10 +390,10 @@ function problem(role: SnapshotRole): string {
 
 .roles-page__row {
     display: flex;
-    min-height: 60px;
+    min-height: 56px;
     align-items: center;
-    gap: var(--space-5);
-    padding-block: var(--space-4);
+    gap: 12px;
+    padding-block: 12px;
 }
 
 .roles-page__tile {
@@ -457,17 +460,17 @@ function problem(role: SnapshotRole): string {
     display: flex;
     flex: none;
     align-items: center;
-    gap: var(--space-4);
+    gap: 8px;
 }
 
 .roles-page__model {
-    width: 216px;
+    width: 184px;
 }
 
-/* 放宽思考档下拉宽度，避免“思考：按模型默认”“不支持思考”截断。 */
+/* 1440px 卡片宽约 588px 时保持每项单行排布；152px 足以完整显示“思考：按模型默认”“不支持思考”。 */
 .roles-page__effort {
     display: flex;
-    width: 176px;
+    width: 152px;
     align-items: center;
     gap: var(--space-1);
 }
@@ -477,19 +480,20 @@ function problem(role: SnapshotRole): string {
     flex: 1;
 }
 
-/* 卡片不够宽时两个下拉换到名字下面，一行排满。 */
-@container (max-width: 600px) {
+/* 低于 520px 才折两行并去掉 42px 左缩进，把整行宽度交还给模型下拉。 */
+@container (max-width: 520px) {
     .roles-page__row {
         flex-wrap: wrap;
+        row-gap: 8px;
     }
 
     .roles-page__label {
-        flex-basis: calc(100% - 30px - var(--space-5));
+        flex-basis: calc(100% - 30px - 12px);
     }
 
     .roles-page__controls {
         width: 100%;
-        padding-left: calc(30px + var(--space-5));
+        padding-left: 0;
     }
 
     .roles-page__model {
@@ -499,7 +503,22 @@ function problem(role: SnapshotRole): string {
     }
 
     .roles-page__effort {
-        width: 164px;
+        width: 152px;
+    }
+}
+
+/* 700px 视口右栏（约 326px）与 390px 窄窗下两个下拉上下叠放并拉满整行，模型名与思考档均完整可读且两端齐平。 */
+@container (max-width: 420px) {
+    .roles-page__controls {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+    }
+
+    .roles-page__model,
+    .roles-page__effort {
+        width: 100%;
+        flex: none;
     }
 }
 </style>

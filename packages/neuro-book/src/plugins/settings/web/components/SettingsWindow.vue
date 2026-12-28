@@ -167,11 +167,11 @@ const alone = computed(() => current.value !== null && (current.value.inside !==
 type ModelsTabId = "providers" | "roles" | "protection";
 const MODELS_TAB_DEFS: ReadonlyArray<{
     readonly id: ModelsTabId;
-    readonly labelKey: "window.modelsTabs.providers" | "window.modelsTabs.roles" | "window.modelsTabs.protection";
+    readonly labelKey?: "window.modelsTabs.roles" | "window.modelsTabs.protection";
     readonly icon: string;
     readonly sections: ReadonlySet<string>;
 }> = [
-    {id: "providers", labelKey: "window.modelsTabs.providers", icon: "i-lucide-server", sections: new Set(["nbook.models.providers"])},
+    {id: "providers", icon: "i-lucide-server", sections: new Set(["nbook.models.providers"])},
     {id: "roles", labelKey: "window.modelsTabs.roles", icon: "i-lucide-cpu", sections: new Set(["nbook.models.roles"])},
     {id: "protection", labelKey: "window.modelsTabs.protection", icon: "i-lucide-shield", sections: new Set(["nbook.agent.reliability", "nbook.models.compaction"])},
 ];
@@ -190,18 +190,18 @@ const tabForModelsSection = (sectionId: string | null): ModelsTabId | null => {
 };
 
 const modelsSubViewItems = computed<ReadonlyArray<SettingsSubViewItem>>(() => modelsTabs.value
-    .filter((tab) => tab.id !== "providers")
-    .map((tab) => {
+    .flatMap((tab) => {
+        if (tab.labelKey === undefined) return [];
         let alert: string | null = null;
         for (const sectionId of tab.sections) {
             if (alert === null) alert = chrome.sectionAlerts.value.get(sectionId) ?? null;
         }
-        return {
+        return [{
             id: tab.id,
             label: text(tab.labelKey),
             icon: tab.icon,
             alert,
-        };
+        }];
     }));
 
 const subViewTarget = shallowRef<HTMLElement | null>(null);
@@ -657,6 +657,7 @@ function onLeaveOpen(open: boolean): void {
     min-height: 0;
     border-radius: inherit;
     background: var(--settings-window-surface);
+    container-name: settings-window;
     container-type: inline-size;
     /* 自成一层：标题区滚动时垫的底不盖住外框画的关闭按钮。 */
     isolation: isolate;
@@ -738,12 +739,8 @@ function onLeaveOpen(open: boolean): void {
  * “服务商与模型”页：整块模式（data-fill）把标题区与下方双栏做流式纵排，两侧内缩收紧为 24px 把横向空间留给双栏与模型表；
  * 标题区右端仍保留 56px（与其余分区一致），给窗口右上角悬浮的关闭按钮留空，避免“改过 N 项 / 全部还原”贴近或压住 ×；
  * 窗口缩到 600px 以下时关闭按钮上移到左栏顶行，标题区右端恢复为 `--settings-inset`。其余 11 页不受影响。
+ * 不在 `__main` 上再声明 `container-type: inline-size`，以免劫持内部 `SettingsSectionHeading` 与下方 `@container (max-width: 600px)` 对 `.settings-window` 宽度的判定。
  */
-.settings-window__main[data-settings-place="models"] {
-    container-name: settings-models-main;
-    container-type: inline-size;
-}
-
 .settings-window__main[data-settings-place="models"][data-fill] {
     --settings-inset: 24px;
 
@@ -773,7 +770,7 @@ function onLeaveOpen(open: boolean): void {
     margin-top: 0;
 }
 
-@container settings-models-main (max-width: 620px) {
+@container settings-window (max-width: 840px) {
     .settings-window__main[data-settings-place="models"]:not([data-fill]) .settings-window__scroll {
         padding-top: 72px;
         padding-inline: 16px;

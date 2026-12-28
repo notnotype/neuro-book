@@ -239,7 +239,7 @@
             },
             "roleUnbound": {
                 "title": "“{{role}}”还没选模型",
-                "body": "{{profile}}默认用“{{role}}”这一项的模型对话。",
+                "body": "{{profile}}默认用“{{role}}”的模型对话。",
                 "action": "去选模型"
             },
             "noCredentials": {
@@ -905,7 +905,7 @@
             "unavailable": "不可用",
             "serviceUnavailable": "模型服务不可用",
             "modelGone": "这个模型现在用不了",
-            "roleGone": "这项默认模型已经不在了",
+            "roleGone": "这项用途已经不在了",
             "roleUnbound": "“{{role}}”还没选模型",
             "roleBroken": "“{{role}}”选的模型现在用不了"
         },

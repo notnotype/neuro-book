@@ -492,10 +492,10 @@ function checkError(provider: SnapshotProvider): string {
 // ---- 接一家（第 1 批接现有 ConnectPanel 流程）----
 const connectView = computed(() => props.connect.view.value);
 const mainBound = computed(() => (roles.value.find((role) => role.id === "main")?.model ?? null) !== null);
-watch([snapshot, () => providers.value.length], ([now, count], prev) => {
+watch([snapshot, () => providers.value.length, externalSubView], ([now, count, ext], prev) => {
     if (now === null) return;
     if (count === 0) {
-        connecting.value = true;
+        if (!ext) connecting.value = true;
     } else if (prev !== undefined && prev[1] === 0 && connecting.value && connectView.value.page === "pick") {
         // 另一个窗口刚接上了第一家：停在空态首屏的窗口立刻切到新服务商详情，不再滞留在引导面板里。
         connecting.value = false;
@@ -1004,7 +1004,6 @@ async function onRemoveClosed(): Promise<void> {
     color: var(--text-muted);
 }
 
-.providers-page__empty-wrap,
 .providers-page__connect-wrap {
     display: flex;
     min-height: 0;

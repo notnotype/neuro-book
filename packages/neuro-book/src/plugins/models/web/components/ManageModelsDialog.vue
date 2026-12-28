@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {seriesOf} from "@notnotype/nb-models/config";
-import {Badge, Button, FloatingWindow, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
+import {Badge, Button, Checkbox, FloatingWindow, Input} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {useModelsText} from "../text";
@@ -110,10 +110,11 @@ async function toggle(item: ModelCandidate): Promise<void> {
     } else next.add(item.id);
     confirming.value = null;
     added.value = next;
-    // 从确认条里移出：确认条随之消失，焦点回到这一行的加入/移出按钮，不掉到对话框面板上。
+    // 从确认条里移出：确认条随之消失，焦点回到这一行的原生多选框，不掉到对话框面板上。
     if (!confirmed) return;
     await nextTick();
-    list.value?.querySelector<HTMLElement>(`[data-manage-item="${CSS.escape(item.id)}"] [data-manage-toggle]`)?.focus();
+    const row = list.value?.querySelector<HTMLElement>(`[data-manage-item="${CSS.escape(item.id)}"]`);
+    (row?.querySelector<HTMLElement>("[data-manage-toggle] input") ?? row?.querySelector<HTMLElement>("[data-manage-toggle]"))?.focus();
 }
 
 function done(): void {
@@ -158,19 +159,17 @@ function done(): void {
                     <ul>
                         <li v-for="item in group.items" :key="item.id" class="manage-models__item" :data-manage-item="item.id">
                             <div class="manage-models__row">
+                                <Checkbox
+                                    size="sm"
+                                    :model-value="added.has(item.id)"
+                                    :aria-label="added.has(item.id) ? text('manage.remove', {name: item.name}) : text('manage.add', {name: item.name})"
+                                    :disabled="busy"
+                                    data-manage-toggle
+                                    @update:model-value="toggle(item)"
+                                />
                                 <span class="manage-models__name">{{ item.name }}<span v-if="item.name !== item.id" class="manage-models__id">{{ item.id }}</span></span>
                                 <Badge v-if="item.incomplete" size="sm" variant="soft" tone="warning">{{ text("manage.incomplete") }}</Badge>
                                 <CapabilityIcons :vision="item.vision" :reasoning="item.reasoning" />
-                                <Tooltip :text="added.has(item.id) ? text('manage.removeTip') : text('manage.addTip')">
-                                    <IconButton
-                                        size="xs"
-                                        :icon-class="added.has(item.id) ? 'i-lucide-minus' : 'i-lucide-plus'"
-                                        :aria-label="added.has(item.id) ? text('manage.remove', {name: item.name}) : text('manage.add', {name: item.name})"
-                                        :disabled="busy"
-                                        data-manage-toggle
-                                        @click="toggle(item)"
-                                    />
-                                </Tooltip>
                             </div>
                             <p v-if="confirming === item.id" class="manage-models__confirm" role="alert">
                                 {{ text("manage.confirmRemove", {roles: (roleUsage.get(item.id) ?? []).join("、")}) }}

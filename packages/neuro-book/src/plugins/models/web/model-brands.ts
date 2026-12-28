@@ -29,8 +29,6 @@ export const EMPTY_MODEL_FILTERS: ModelFilters = {
 export const MODEL_FLAT_LIMIT = 12;
 /** 这么多以上出现行内搜索框（改版前阈值）。 */
 export const MODEL_SEARCH_THRESHOLD = 8;
-/** 这么多以上出现筛选弹层按钮。 */
-export const MODEL_FILTER_THRESHOLD = 5;
 /** 这么多以内粗品牌组默认展开，超过它默认收起以保几百个模型时不卡顿。 */
 export const MODEL_AUTO_OPEN_LIMIT = 200;
 /** 搜索或平铺时单次至多渲染的行数。 */

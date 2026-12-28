@@ -39,7 +39,10 @@ import {settingsTestText} from "../../testing/text";
 import type {SettingsPageContext} from "../contracts";
 import type {SettingsWindow as SettingsWindowModel} from "../settings-window";
 import {settingsCatalogs} from "../text";
+import SettingsPartSource from "./SettingsPart.vue?raw";
+import SettingsSectionHeadingSource from "./SettingsSectionHeading.vue?raw";
 import SettingsWindow from "./SettingsWindow.vue";
+import SettingsWindowSource from "./SettingsWindow.vue?raw";
 
 /** 窗口里固定的文字取自 `nbook.settings` 的目录（经测试端口）；断言也经目录解析，不在测试里重复写一份文案。 */
 const textPort = (locale: "zh-CN" | "en-US" = "zh-CN") => testTextPort(locale, {"nbook.settings": settingsCatalogs, "nbook.workbench": workbenchCatalogs, [MODELS_TEXT_NAMESPACE]: modelsCatalogs});
@@ -2065,5 +2068,119 @@ describe("服务商与模型页顶三分段与定位联动", () => {
             host.window.search(legacy);
             expect(host.window.hits.value.some((item) => item.target === "nbook.models.providers")).toBe(true);
         }
+    });
+
+    it("M2/S1：单作品只读态下嵌套子视图不叠加双层透明；已清除 #tabs 残留与 window.modelsTabs.providers 孤儿词条", async () => {
+        const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT);
+        const store = createModelsStore(fake.remote);
+        const connect = createConnectPanel({remote: fake.remote, clock: systemClock});
+        cleanup.push(() => {
+            store.dispose();
+            connect.dispose();
+        });
+        const host = createSettingsHost({
+            settings: [],
+            project: {},
+            sections: [
+                {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.compaction", plugin: "nbook.models", kind: "page", declaration: {title: text("对话太长时"), icon: "i-lucide-shrink", category: "ai", place: "models", order: 40, settingRows: true, layers: ["user"]}},
+            ],
+            notify: () => undefined,
+            report: () => undefined,
+        });
+        host.publish("nbook.models.providers", async () => defineComponent({
+            props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+            setup(props) {
+                return () => h(ProvidersPage, {store, connect, writable: props.context.writable.value, reportWriteFailure: props.context.reportWriteFailure});
+            },
+        }));
+        host.publish("nbook.models.roles", async () => defineComponent({
+            props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+            setup(props) {
+                return () => h(RolesPage, {store, writable: props.context.writable.value, reportWriteFailure: props.context.reportWriteFailure});
+            },
+        }));
+        host.publish("nbook.models.compaction", async () => stubPage("compaction"));
+        cleanup.push(() => host.dispose());
+
+        host.window.openWindow({section: "models", layer: "project"});
+        render(host.window);
+        await vi.waitFor(() => expect(document.body.querySelector("[data-models-nav='roles']")).not.toBeNull(), {timeout: 10_000});
+        one("[data-models-nav='roles']").click();
+        await vi.waitFor(() => expect(document.body.querySelector("[data-models-roles-page]")).not.toBeNull(), {timeout: 10_000});
+
+        // 内层 RolesPage 的 SettingsPart 落在外层已锁定的 .settings-part__body[data-locked] 内。
+        const subHost = one("[data-models-subview-host]");
+        const innerBody = subHost.querySelector("[data-settings-section='nbook.models.roles'] > .settings-part__body");
+        expect(innerBody?.hasAttribute("data-locked")).toBe(true);
+        // M2：SettingsPart 必须显式把嵌套在 [data-locked] 里的内层 [data-locked] 置为 opacity: 1，禁止 0.55×0.55=0.3025 叠加。
+        expect(SettingsPartSource).toMatch(/\.settings-part__body\[data-locked\]\s+\.settings-part__body\[data-locked\]\s*\{[^}]*opacity:\s*1/u);
+
+        // S1：SettingsSectionHeading 不再留 #tabs 插槽或 data-settings-heading-tabs；settings 语言包不再留 window.modelsTabs.providers。
+        expect(SettingsSectionHeadingSource).not.toContain("data-settings-heading-tabs");
+        expect(SettingsSectionHeadingSource).not.toContain("settings-section-heading--tabbed");
+        const zhTabs = (settingsCatalogs.catalogs["zh-CN"] as {window: {modelsTabs: Record<string, string>}}).window.modelsTabs;
+        const enTabs = (settingsCatalogs.catalogs["en-US"] as {window: {modelsTabs: Record<string, string>}}).window.modelsTabs;
+        expect("providers" in zhTabs).toBe(false);
+        expect("providers" in enTabs).toBe(false);
+        // .settings-window__main[data-settings-place="models"] 不另设 container-type，以免 700px 视口劫持标题区 @container (max-width: 600px) 导致“全部还原”压住关闭按钮 ×。
+        expect(SettingsWindowSource).not.toMatch(/\.settings-window__main\[data-settings-place="models"\]\s*\{[^}]*container-type/su);
+    });
+
+    it("M3：0 家服务商时切去“默认模型”再经全局搜索回到“服务商”，右侧恢复“先添加一家服务商”引导而不空白", async () => {
+        const emptySnapshot = {
+            ...SAMPLE_SNAPSHOT,
+            providers: [],
+            roles: SAMPLE_SNAPSHOT.roles.map((role) => ({...role, model: null, status: "unbound" as const})),
+        };
+        const fake = createFakeModelsRemote(emptySnapshot);
+        const store = createModelsStore(fake.remote);
+        const connect = createConnectPanel({remote: fake.remote, clock: systemClock});
+        cleanup.push(() => {
+            store.dispose();
+            connect.dispose();
+        });
+        const host = createSettingsHost({
+            settings: [],
+            sections: [
+                {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"], keywords: [text("添加服务商、接一家")]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("默认模型"), icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+            ],
+            notify: () => undefined,
+            report: () => undefined,
+        });
+        host.publish("nbook.models.providers", async () => defineComponent({
+            props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+            setup(props) {
+                return () => h(ProvidersPage, {store, connect, writable: props.context.writable.value, reportWriteFailure: props.context.reportWriteFailure});
+            },
+        }));
+        host.publish("nbook.models.roles", async () => defineComponent({
+            props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+            setup(props) {
+                return () => h(RolesPage, {store, writable: props.context.writable.value, reportWriteFailure: props.context.reportWriteFailure});
+            },
+        }));
+        cleanup.push(() => host.dispose());
+
+        host.window.openWindow({section: "models"});
+        render(host.window);
+        await vi.waitFor(() => expect(document.body.querySelector("[data-connect-page='pick']")).not.toBeNull(), {timeout: 10_000});
+
+        // 切去“默认模型”
+        one("[data-models-nav='roles']").click();
+        await vi.waitFor(() => expect(document.body.querySelector("[data-models-roles-page]")).not.toBeNull(), {timeout: 10_000});
+        expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("roles");
+
+        // 经全局搜索“接一家”并点命中项回到“服务商”：必须重新画出 ConnectPanel，右侧绝不空白。
+        host.window.search("接一家");
+        await flushPromises();
+        const hit = host.window.hits.value.find((item) => item.target === "nbook.models.providers");
+        expect(hit).toBeDefined();
+        host.window.land(hit!);
+        await flushPromises();
+        expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("providers");
+        await vi.waitFor(() => expect(document.body.querySelector("[data-connect-page='pick']")).not.toBeNull(), {timeout: 10_000});
     });
 });

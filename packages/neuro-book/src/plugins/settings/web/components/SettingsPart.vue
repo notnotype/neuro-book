@@ -154,6 +154,15 @@ onBeforeUnmount(() => detach?.());
     opacity: 0.55;
 }
 
+/* 嵌套在已锁定（0.55）的宿主分区内（如“服务商与模型”经 Teleport 挂入的子视图）时，外层已降淡，内层不再叠加成 0.30。 */
+.settings-part__body[data-locked] .settings-part__body[data-locked] {
+    opacity: 1;
+}
+
+.settings-part__body[data-locked] .settings-part__body[data-shared-in-groups] :deep(:is(.settings-group__actions, .settings-group__card)) {
+    opacity: 1;
+}
+
 /* 说明写在组标题右边时，标题那一行照常清楚（同列表分区），只把操作与卡片写淡。 */
 .settings-part__body[data-locked][data-shared-in-groups] {
     opacity: 1;
