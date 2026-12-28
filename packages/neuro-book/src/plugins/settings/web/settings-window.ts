@@ -731,9 +731,10 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
                 if (value) dirtyVisits.add(token);
                 else dirtyVisits.delete(token);
             };
-            // 只有一层的页面总是拿到自己那一层：看着一本书时它显示的是所有作品共用的那份（窗口让它操作不了）。
+            // 只有一层的页面总是拿到自己那一层：看着一本书时它显示的是所有作品共用的那份（不能写，只读展示）。
             const declared = catalog().sections.get(id)?.section.layers ?? LAYERS;
             const pageLayer = computed<SettingLayer>(() => (declared.includes(layer.value) ? layer.value : declared[0]!));
+            const pageWritable = computed(() => writable.value && declared.includes(layer.value));
             const reportWriteFailure = (subject: string, failure: SettingsPageWriteFailure): void => notifyNotSaved(subject, failure.reason, failure.uncertain === true, failure.detail);
             const focus = computed(() => (pendingFocus.value?.section === id ? pendingFocus.value.focus : null));
             const takeFocus = (): string | null => {
@@ -745,7 +746,7 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
             const leave = (): void => {
                 if (open.value && visits.get(id)?.token === token) requestLeave({kind: "close"});
             };
-            visit = {token, context: markRaw({id, layer: pageLayer, projectTitle: projectTitle as Readonly<Ref<string | null>>, writable, options: source.options(), dirty, reportWriteFailure, focus, takeFocus, leave})};
+            visit = {token, context: markRaw({id, layer: pageLayer, projectTitle: projectTitle as Readonly<Ref<string | null>>, writable: pageWritable, options: source.options(), dirty, reportWriteFailure, focus, takeFocus, leave})};
             visits.set(id, visit);
         }
         return visit.context;

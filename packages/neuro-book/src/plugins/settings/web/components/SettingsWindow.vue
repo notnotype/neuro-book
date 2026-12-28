@@ -171,12 +171,32 @@ const modelsTabs = computed(() => {
     const available = MODELS_TAB_DEFS.filter((def) => [...def.sections].some((id) => present.has(id)));
     return available.length >= 2 ? available : [];
 });
-const modelsTabOptions = computed(() => modelsTabs.value.map((tab) => ({value: tab.id, label: text(tab.labelKey)})));
+const modelsTabOptions = computed(() => modelsTabs.value.map((tab) => {
+    let alert: string | undefined;
+    for (const sectionId of tab.sections) {
+        const found = chrome.sectionAlerts.value.get(sectionId);
+        if (found !== undefined) {
+            alert = found;
+            break;
+        }
+    }
+    return {
+        value: tab.id,
+        label: text(tab.labelKey),
+        ...(alert === undefined ? {} : {indicator: {tone: "danger" as const, label: alert}}),
+    };
+}));
 const activeModelsTab = computed(() => modelsTabs.value.find((tab) => tab.id === modelsTab.value) ?? modelsTabs.value[0] ?? null);
 const tabForModelsSection = (sectionId: string | null): ModelsTabId | null => {
     if (sectionId === null) return null;
     return modelsTabs.value.find((tab) => tab.sections.has(sectionId))?.id ?? null;
 };
+
+watch([() => current.value?.id, open], ([placeId, isOpen], [prevPlace, prevOpen]) => {
+    if ((prevPlace !== undefined && placeId !== prevPlace) || (!isOpen && prevOpen === true)) {
+        chrome.clearSectionAlerts();
+    }
+});
 
 /**
  * 全局搜索命中（spotlight）或外部经 section/focus 打开时，同步切到目标分区所在的顶部分段，
@@ -201,14 +221,18 @@ watch([() => current.value?.id, () => model.section.value, () => model.spotlight
     }
 }, {immediate: true, flush: "sync"});
 
-const shownBlocks = computed<ReadonlyArray<Block>>(() => {
+function isBlockInActiveTab(block: Block): boolean {
     const tab = activeModelsTab.value;
-    if (tab === null) return blocks.value;
-    return blocks.value.filter((block) => block.kind === "part" && tab.sections.has(block.part.id));
-});
+    if (tab === null) return true;
+    return block.kind === "part" && tab.sections.has(block.part.id);
+}
+const activeTabBlockCount = computed(() => (activeModelsTab.value === null ? blocks.value.length : blocks.value.filter(isBlockInActiveTab).length));
+const firstActiveTabBlockKey = computed(() => (activeModelsTab.value === null ? null : blocks.value.find(isBlockInActiveTab)?.key ?? null));
+const isBlockAlone = (block: Block): boolean => alone.value || (activeModelsTab.value !== null && activeTabBlockCount.value === 1 && isBlockInActiveTab(block));
 const effectiveFill = computed(() => (current.value?.fill === true) || activeModelsTab.value?.fill === true);
-const effectiveAlone = computed(() => alone.value || (activeModelsTab.value !== null && shownBlocks.value.length === 1));
-const placeKey = computed(() => (current.value === null ? null : `${current.value.id}\n${current.value.inside?.id ?? ""}\n${activeModelsTab.value?.id ?? ""}`));
+const effectiveAlone = computed(() => alone.value || (activeModelsTab.value !== null && activeTabBlockCount.value === 1));
+// 不含分段 id：在“服务商 / 谁来做 / 保护与压缩”间切换时整页保持挂载（v-show），选中服务商、筛选、折叠、滚动与编辑窗口均保留。
+const placeKey = computed(() => (current.value === null ? null : `${current.value.id}\n${current.value.inside?.id ?? ""}`));
 
 function setModelsTab(next: unknown): void {
     if (next === "providers" || next === "roles" || next === "protection") modelsTab.value = next;
@@ -220,6 +244,41 @@ const scrolled = ref(false);
 function onScroll(): void {
     scrolled.value = (scroller.value?.scrollTop ?? 0) > 4;
 }
+
+// Chromium 对 display: none 子树里的滚动容器会归零 scrollTop，切换分段前先记下外层与内层滚动位置，切回后恢复。
+const tabScroll = new Map<ModelsTabId, {outer: number; inner: Array<readonly [HTMLElement, number]>}>();
+let lastSpotlightToken = -1;
+watch([placeKey, open], () => {
+    tabScroll.clear();
+});
+watch(activeModelsTab, (_next, prev) => {
+    if (prev === null || prev === undefined) return;
+    const inner: Array<readonly [HTMLElement, number]> = [];
+    for (const sectionId of prev.sections) {
+        const sectionEl = content.value?.querySelector<HTMLElement>(`[data-settings-section="${CSS.escape(sectionId)}"]`);
+        if (sectionEl === null || sectionEl === undefined) continue;
+        for (const el of sectionEl.querySelectorAll<HTMLElement>("[data-models-scroll], .provider-detail__body, .provider-rail__list, .all-models__scroll")) {
+            if (el.scrollTop > 0) inner.push([el, el.scrollTop] as const);
+        }
+    }
+    tabScroll.set(prev.id, {outer: scroller.value?.scrollTop ?? 0, inner});
+}, {flush: "sync"});
+watch(activeModelsTab, (next, prev) => {
+    if (next === null || prev === null || prev === undefined || next.id === prev.id) return;
+    const spot = model.spotlight.value;
+    if (spot !== null && spot.token !== lastSpotlightToken) {
+        lastSpotlightToken = spot.token;
+        return;
+    }
+    const saved = tabScroll.get(next.id);
+    if (scroller.value !== null) scroller.value.scrollTop = saved?.outer ?? 0;
+    scrolled.value = (scroller.value?.scrollTop ?? 0) > 4;
+    if (saved !== undefined) {
+        for (const [el, top] of saved.inner) {
+            if (el.isConnected) el.scrollTop = top;
+        }
+    }
+}, {flush: "post"});
 
 const positionNow = (): {readonly row: number; readonly layer: number} => ({
     row: model.nav.value.flatMap((group) => group.items).findIndex((item) => item.id === model.place.value),
@@ -455,18 +514,28 @@ function onLeaveOpen(open: boolean): void {
                                 <Button v-if="current.notice === 'shared'" size="sm" variant="secondary" data-settings-to-everywhere @click="model.setLayer('user')">{{ text('window.toEverywhere') }}</Button>
                                 <Button v-else-if="model.bound.value" size="sm" variant="secondary" data-settings-to-book @click="model.setLayer('project')">{{ model.projectTitle.value === null ? text('window.toBookUntitled') : text('window.toBook', {title: model.projectTitle.value}) }}</Button>
                             </div>
-                            <template v-for="block in shownBlocks" :key="block.key">
+                            <template v-for="block in blocks" :key="block.key">
                                 <SettingsPart
                                     v-if="block.kind === 'part'"
-                                    v-show="claimed === null || claimed === block.part.id"
+                                    v-show="(claimed === null || claimed === block.part.id) && isBlockInActiveTab(block)"
                                     class="settings-window__block"
+                                    :data-tab-hidden="isBlockInActiveTab(block) ? undefined : ''"
+                                    :data-tab-first="firstActiveTabBlockKey === block.key ? '' : undefined"
                                     :window="model"
                                     :part="block.part"
-                                    :alone="effectiveAlone"
+                                    :alone="isBlockAlone(block)"
                                     :quiet="current.notice === 'shared'"
+                                    :allow-browse-when-locked="block.part.id === 'nbook.models.providers'"
                                     @claimed="(value: boolean) => { claimed = value ? block.part.id : null; }"
                                 />
-                                <SettingsGroup v-else v-show="claimed === null" class="settings-window__block" bare>
+                                <SettingsGroup
+                                    v-else
+                                    v-show="claimed === null && isBlockInActiveTab(block)"
+                                    class="settings-window__block"
+                                    :data-tab-hidden="isBlockInActiveTab(block) ? undefined : ''"
+                                    :data-tab-first="firstActiveTabBlockKey === block.key ? '' : undefined"
+                                    bare
+                                >
                                     <SettingsPageList
                                         class="settings-window__entries"
                                         :items="block.entries.map((entry) => ({id: entry.id, title: entry.name, ...(entry.description === null ? {} : {description: entry.description})}))"
@@ -561,6 +630,15 @@ function onLeaveOpen(open: boolean): void {
     margin-top: 28px;
 }
 
+/* 同一页里别的分段用 v-show 保留挂载：隐藏的兄弟不给当前分段首块加顶距，共用提示条后照旧留 28px。 */
+.settings-window__block[data-tab-hidden] + .settings-window__block {
+    margin-top: 0;
+}
+
+.settings-window__share ~ .settings-window__block[data-tab-first] {
+    margin-top: 28px;
+}
+
 /* 整块的分区：不封顶、外层不滚动，高度由窗口给。 */
 .settings-window__main[data-fill] .settings-window__scroll {
     overflow: hidden;
@@ -619,7 +697,8 @@ function onLeaveOpen(open: boolean): void {
     margin-bottom: var(--space-3);
 }
 
-.settings-window__main[data-settings-place="models"][data-fill] .settings-window__share + .settings-window__block {
+.settings-window__main[data-settings-place="models"][data-fill] .settings-window__share + .settings-window__block,
+.settings-window__main[data-settings-place="models"][data-fill] .settings-window__share ~ .settings-window__block[data-tab-first] {
     margin-top: 0;
 }
 

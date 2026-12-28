@@ -275,6 +275,7 @@
         "unlisted": "Not in latest list",
         "unsupported": "Not usable as a chat model",
         "priceUnknown": "Price unknown",
+        "priceIncluded": "Included in plan",
         "free": "Free",
         "price": "${{input}} / ${{output}}",
         "confirmDisable": "After disabling, these cannot use it: {{roles}}.",
@@ -306,6 +307,10 @@
                 "no-credentials": "no usable key",
                 "storage": "the list could not be saved",
                 "proxy": "the proxy setting is invalid"
+            },
+            "reasonsLogin": {
+                "auth": "sign-in expired",
+                "no-credentials": "not signed in"
             }
         },
         "search": "Search model name or id",
@@ -334,10 +339,12 @@
         "failedAt": "Test failed · {{time}}",
         "retry": "Try again",
         "goToKey": "Replace key",
+        "goToRelogin": "Sign in again",
         "kinds": {
             "network": "Could not reach the provider, or the request was interrupted.",
             "rate_limit": "Rate limited; try again later.",
             "auth": "Authentication failed: the provider rejected the key. Check it, or use a key that can access this model.",
+            "authLogin": "Sign-in expired. Sign in again and try once more.",
             "quota": "Quota exhausted.",
             "context_overflow": "The request exceeded the context window.",
             "provider": "The provider returned an error.",
@@ -429,6 +436,7 @@
     "roles": {
         "title": "Who does what",
         "rule": "Chats without a chosen model use Main. Unbound roles fail when used instead of silently falling back.",
+        "attentionAlert": "Some roles are unbound or unavailable",
         "gradient": "Tiers",
         "description": "Description",
         "choose": "Choose a model",

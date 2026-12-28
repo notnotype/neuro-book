@@ -214,4 +214,33 @@ describe("用 ChatGPT 登录（输出 23）", () => {
         await waitUntil("回到失效", () => loginState() === "expired", {timeoutMs: 10_000});
         expect(store.snapshot.value?.providers.find((item) => item.id === "chatgpt-work")?.key).toMatchObject({state: "expired", account: "team@example.com"});
     });
+
+    it("登录型服务商拉取名单鉴权失败：写“拉取失败：登录已失效”（不写“密钥被拒绝”），旁给“重新登录”直达按钮；模型单价写“订阅包含”且保留套餐额度提示", async () => {
+        const authFailed: SnapshotProvider = {
+            ...SAMPLE_LOGIN_PROVIDERS[0]!,
+            id: "chatgpt-source-auth",
+            name: "ChatGPT（拉取鉴权失败）",
+            key: {kind: "login", state: "expired", account: "writer@example.com", error: null, limited: false},
+            source: {state: "none", refreshing: false, checkedAt: null, error: {reason: "auth", message: "401 unauthorized"}},
+        };
+        const {external} = await render("blocked", [authFailed]);
+        await expand("chatgpt-source-auth");
+        const alert = query("[data-conn-alert]");
+        expect(alert.textContent).toContain("拉取失败：登录已失效");
+        expect(alert.textContent).not.toContain("密钥被拒绝");
+        expect(document.querySelector("[data-login-hint]")).not.toBeNull();
+
+        const relogin = query<HTMLButtonElement>("[data-conn-relogin]");
+        expect(relogin.textContent).toContain("重新登录");
+        relogin.click();
+        await waitUntil("点重新登录发起登录", () => external.length === 1 && loginState() === "pending", {timeoutMs: 10_000});
+
+        // 取消登录以免影响后续，并核对单价列写“订阅包含”。
+        query<HTMLButtonElement>("[data-login-cancel]").click();
+        await waitUntil("回到失效", () => loginState() === "expired", {timeoutMs: 10_000});
+        const prices = [...document.querySelectorAll("[data-model-price]")].map((el) => el.textContent?.trim());
+        if (prices.length > 0) {
+            expect(prices.every((price) => price === "订阅包含")).toBe(true);
+        }
+    });
 });

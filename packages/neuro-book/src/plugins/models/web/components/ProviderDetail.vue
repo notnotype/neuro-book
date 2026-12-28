@@ -141,8 +141,8 @@ const showSearch = computed(() => props.rows.length > MODEL_SEARCH_THRESHOLD);
 
 const brandLabel = (brand: ModelBrand): string => (brand === "other" ? text("models.filter.otherBrand") : brand);
 
-/** 当前是否按 6 大粗品牌分组：模型超过 12 个、未搜索、未锁定单一品牌。 */
-const grouped = computed(() => props.rows.length > MODEL_FLAT_LIMIT && needle.value === "" && filters.value.brand === "all");
+/** 当前是否按 6 大粗品牌分组：模型超过 12 个、未搜索且未启用任何筛选条件（输出 6：搜索或筛选后平铺显示）。 */
+const grouped = computed(() => props.rows.length > MODEL_FLAT_LIMIT && needle.value === "" && filterCount.value === 0);
 const defaultBrandOpen = computed(() => props.rows.length <= MODEL_AUTO_OPEN_LIMIT);
 
 function isBrandOpen(brand: ModelBrand): boolean {
@@ -286,8 +286,8 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     <div class="provider-detail__actions">
                         <span class="sr-only" role="status" data-models-check-announce>{{ checkAnnouncement }}</span>
                         <span v-if="checkRun !== null" class="provider-detail__progress" data-models-check-progress>{{ text("models.checkProgress", {done: String(checkRun.done), total: String(checkRun.total)}) }}</span>
-                        <Button size="sm" variant="ghost" :disabled="disabled" data-models-manage @click="emit('manage')">{{ text("models.manage") }}</Button>
-                        <Button size="sm" variant="ghost" :disabled="disabled" data-models-add @click="emit('add-model')">{{ text("models.add") }}</Button>
+                        <Button size="sm" variant="secondary" :disabled="disabled" data-models-manage @click="emit('manage')">{{ text("models.manage") }}</Button>
+                        <Button size="sm" variant="secondary" :disabled="disabled" data-models-add @click="emit('add-model')">{{ text("models.add") }}</Button>
                         <Button v-if="checking" size="sm" variant="secondary" data-models-cancel @click="emit('cancel-checks')">{{ text("models.cancelChecks") }}</Button>
                         <Button v-else size="sm" variant="secondary" :disabled="disabled || enabledCount === 0" data-models-check-all @click="emit('check-all')">{{ text("models.checkAll") }}</Button>
                     </div>
@@ -352,10 +352,12 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                                 <ul v-if="group.open" class="provider-detail__list">
                                     <ModelRow
                                         v-for="model in group.rows"
-                                        :key="model.id"
+                                        :key="`${provider.id}/${model.id}`"
                                         :model="model"
                                         :check="checks.get(checkKey(provider.id, model.id))"
                                         :roles="roleUsage.get(model.id) ?? []"
+                                        :included-in-plan="login !== null"
+                                        :is-login="login !== null"
                                         :disabled="disabled"
                                         @toggle="(enabled) => emit('toggle-model', model.id, enabled)"
                                         @check="emit('check', model.id)"
@@ -370,10 +372,12 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                         <ul v-else class="provider-detail__list">
                             <ModelRow
                                 v-for="model in flatRows"
-                                :key="model.id"
+                                :key="`${provider.id}/${model.id}`"
                                 :model="model"
                                 :check="checks.get(checkKey(provider.id, model.id))"
                                 :roles="roleUsage.get(model.id) ?? []"
+                                :included-in-plan="login !== null"
+                                :is-login="login !== null"
                                 :disabled="disabled"
                                 @toggle="(enabled) => emit('toggle-model', model.id, enabled)"
                                 @check="emit('check', model.id)"
@@ -406,8 +410,8 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     min-height: 0;
     flex: 1;
     flex-direction: column;
-    gap: var(--space-3);
-    padding-top: var(--space-3);
+    gap: var(--space-5);
+    padding-top: var(--space-4);
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: thin;
@@ -421,7 +425,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     min-height: min(300px, 100%);
     flex: 1 0 300px;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--space-4);
     overflow: hidden;
 }
 
@@ -431,7 +435,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     flex: none;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-4) var(--space-3);
 }
 
 .provider-detail__count-box {
@@ -470,7 +474,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     flex: none;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
     margin-left: auto;
 }
 

@@ -2,7 +2,7 @@
 import type {SnapshotProvider} from "@notnotype/nb-models/contract";
 import {Button, DropdownMenu, IconButton, Input, Popover, SegmentedControl, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
-import {computed, nextTick, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 
 import {composing} from "../composing";
 import {IconScaleError, scaleIcon} from "../icon-scale";
@@ -48,6 +48,10 @@ const emit = defineEmits<{
 }>();
 
 const text = useModelsText();
+let unmounted = false;
+onBeforeUnmount(() => {
+    unmounted = true;
+});
 
 // ---- 名称 ----
 const editing = ref(false);
@@ -69,7 +73,7 @@ async function startEditing(): Promise<void> {
 }
 
 function commit(): void {
-    if (!editing.value) return;
+    if (unmounted || !editing.value) return;
     const value = draft.value.trim();
     if (value === "" || value === props.provider.name) {
         editing.value = false;
@@ -148,12 +152,15 @@ async function onFile(event: Event): Promise<void> {
     uploadError.value = "";
     uploading.value = true;
     try {
-        choose({kind: "upload", png: await scaleIcon(file, props.codec)});
+        const png = await scaleIcon(file, props.codec);
+        if (unmounted) return;
+        choose({kind: "upload", png});
     } catch (error) {
+        if (unmounted) return;
         const reason = error instanceof IconScaleError ? error.reason : "read-failed";
         uploadError.value = reason === "svg" ? text("header.icon.errors.svg") : reason === "not-image" ? text("header.icon.errors.notImage") : reason === "too-large" ? text("header.icon.errors.tooLarge") : text("header.icon.errors.readFailed");
     } finally {
-        uploading.value = false;
+        if (!unmounted) uploading.value = false;
     }
 }
 const shownError = computed(() => (uploadError.value !== "" ? uploadError.value : props.iconError));

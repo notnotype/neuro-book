@@ -10,7 +10,7 @@
 - **名称与标签**：模型名（`--text-sm`）与等宽 id（`--text-xs`，与名称不同时展示；窄容器自动隐藏），悬停 `Tooltip` 展示完整 `id · 窗口 · 单价 · 能力`（`data-model-facts`）；后跟角色小标、“已改”（`data-model-edited`）、“手动添加”（`data-model-manual`）、“未在最新名单”（`data-model-unlisted`）、“服务商已不再提供”或“不能当对话模型用”。
 - **缺上下文窗口**：行内按钮（`data-model-fill-window`，可访问名称“缺上下文窗口：模型名”），点了发 `edit`，打开编辑窗口并聚焦“上下文窗口”；补完后按钮摘掉，焦点由 `ProvidersPage` 落到本行开关。
 - **测试状态**：“正在试”（`data-check-cancel`，点它取消）、“能用”（`data-check-ok`）、“用不了”（`data-check-failed`，点开 `Popover` 看归类原因、服务商原文、“再试一次”及鉴权失败时的“去换密钥”）、“结果未知”（`data-check-unknown`）。
-- **能力、窗口、单价与操作**：复用的 [`CapabilityIcons`](CapabilityIcons.md)（看图与推理）、右对齐上下文窗口（`tabular-nums`）、右对齐单价（免费写“免费”，未知列中写“—”并在提示里写“单价未知”）、常驻可见的测一下与编辑图标按钮（静止态 0.68 透明度，悬停或聚焦为 1）。
+- **能力、窗口、单价与操作**：复用的 [`CapabilityIcons`](CapabilityIcons.md)（看图与推理）、右对齐上下文窗口（`tabular-nums`）、右对齐单价（登录型订阅服务商写“订阅包含”，免费写“免费”，未知列中写“—”并在提示里写“单价未知”）、常驻可见的测一下与编辑图标按钮（静止态 0.68 透明度，悬停或聚焦为 1）。
 - 停用被角色用着的模型时，行下方展开确认条（列出受影响角色），确认后才发 `toggle(false)`。
 
 ## 数据
@@ -20,6 +20,8 @@ defineProps<{
     model: ModelRow;              // 模型行（`providerModels` 读到的）
     check?: CheckState;           // 检测状态，缺省没有检测过
     roles?: readonly string[];    // 绑着它的角色名，缺省 []
+    includedInPlan?: boolean;     // 所属服务商为登录型订阅账号时单价写“订阅包含”，缺省 false
+    isLogin?: boolean;            // 所属服务商为登录型时鉴权失败改写登录失效与“去重新登录”，缺省 false
     disabled?: boolean;           // 只读时停用全部控件，缺省 false
 }>();
 defineEmits<{

@@ -10,8 +10,8 @@
 ## 布局
 
 - 占满父容器高度（由设置窗口在“服务商”分段启用 `fill` 布局），各自内部独立滚动。
-- **0 家空态**：居中呈现 [`ConnectPanel`](connect/ConnectPanel.md)（`inline`、不可“先不接”），保留直连推荐、成本感受、代理提醒与“模型是什么？”。
-- **有服务商时**：左边是安静内侧栏 [`ProviderRail`](ProviderRail.md)（184px 透明底 + 细竖线，顶项“全部模型”，底部唯一“接一家”按钮；父容器不宽于 740px 时自动收成顶部下拉切换条），右边是当前选中服务商的 [`ProviderDetail`](ProviderDetail.md)（顶部粘性 [`ProviderHeader`](ProviderHeader.md) 带 `⋯` 更多菜单）、[`AllModelsView`](AllModelsView.md) 或内嵌 [`ConnectPanel`](connect/ConnectPanel.md)。
+- **0 家空态与有服务商共用同一个工作区内的 [`ConnectPanel`](connect/ConnectPanel.md)**：0 家时隐藏内侧栏居中展示（`leavable` 为假，保留直连推荐、成本感受、代理提醒与“模型是什么？”）；首次接通（0→1）或回滚（1→0）不重建面板，焦点与表单折叠态保持不动。
+- **有服务商时**：左边是安静内侧栏 [`ProviderRail`](ProviderRail.md)（184px 透明底 + 细竖线，顶项“全部模型”，底部唯一“接一家”按钮；父容器不宽于 740px 时自动收成顶部下拉切换条），右边按服务商 id 独立挂载当前选中服务商的 [`ProviderDetail`](ProviderDetail.md)（顶部粘性 [`ProviderHeader`](ProviderHeader.md) 带 `⋯` 更多菜单，切家不串草稿/确认条/异步写入）、[`AllModelsView`](AllModelsView.md) 或内嵌 [`ConnectPanel`](connect/ConnectPanel.md)。
 
 ## 交互
 
@@ -22,7 +22,8 @@
 - 用 ChatGPT 登录（输出 23）：从“别的接法”点“ChatGPT 账号”直接添加并选中、展开登录区并聚焦登录按钮。
 - “编辑模型”“手动加”打开 [`ModelEditDialog`](ModelEditDialog.md)（补完上下文窗口后焦点回到本行 `Switch`）；“挑模型”打开 [`ManageModelsDialog`](ManageModelsDialog.md)。两个都是不挡页面的浮动窗口，各只有一个实例。
 - “测全部”超过 20 个模型时先在按钮旁弹出确认 `Popover`；协议检测等在途连接写入完成后再测。
-- 删除服务商先经 `AlertDialog` 确认（写明影响的角色与本地密钥），删后焦点落到下一家/上一家或 0 家空态首项；取消则回到触发的头部 `⋯` 或侧栏项。
+- 删除服务商先经 `AlertDialog` 确认（写明影响的角色与本地密钥）：删掉当前正在看的那家后焦点落到下一家/上一家或 0 家空态首项；在侧栏删掉非当前家时右侧保持当前选中不动，焦点落到被删项的相邻侧栏项；取消则回到触发的头部 `⋯` 或侧栏项。
+- 向设置窗口标题区通道同步“谁来做”分段的红点提醒（`hasRoleAttention`），并把浮动编辑模型/挑模型窗口的 `dirty` 状态经 `setDirty` 报给设置窗口，防止离开本页或关闭设置窗口时悄悄丢改动。
 - 定向聚焦（输出 18）：`focus === "add"` 打开“接一家”；服务商 id 选中这家、展开连接区并聚焦密钥框或登录按钮。
 
 ## 数据
@@ -33,6 +34,7 @@ defineProps<{
     connect: ConnectPanelState;
     writable: boolean;
     reportWriteFailure: SettingsPageContext["reportWriteFailure"];
+    setDirty?: (value: boolean) => void;
     focus?: string | null;
     takeFocus?: () => string | null;
     openExternal?: (href: string) => "opened" | "blocked";

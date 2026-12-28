@@ -371,8 +371,8 @@ test("验收 2：两个窗口同开“服务商与模型”，一处接上、改
     }
 });
 
-test("验收 3：窄窗口里侧栏收成下拉照样能改；写不进去时窗口发通知、控件回到实际值；看着一本书时这一页只能看，写明在“所有作品”里改", async ({page}) => {
-    await launch([custom("relay", "窄窗口")]);
+test("验收 3：窄窗口里侧栏收成下拉照样能改；写不进去时窗口发通知、控件回到实际值；看着一本书时这一页写淡、写控件停用，仍可滚动与换家查看，一个按钮回到“所有作品”", async ({page}) => {
+    await launch([custom("relay", "窄窗口"), fromTemplate("openrouter", "OpenRouter")]);
     await page.setViewportSize({width: 720, height: 700});
     await openModels(page);
     await expect(page.locator("[data-provider-narrow-bar]")).toBeVisible();
@@ -390,15 +390,37 @@ test("验收 3：窄窗口里侧栏收成下拉照样能改；写不进去时窗
         await chmod(join(stateRoot, "settings.json"), 0o644);
     }
 
-    // 绑定作品的窗口：看着这本书时，这一页所有作品共用，拨不动；一个按钮回到“所有作品”。
+    // 绑定作品的窗口：看着这本书时，“服务商”整块写淡、写控件停用，但仍可换家查看并滚轮滚动模型表；点“去改所有作品的”恢复可写。
     await page.setViewportSize({width: 1280, height: 800});
     await openModels(page, "/?project=book");
     await page.locator("[data-settings-tabs]").getByRole("radio").nth(1).click();
     await gotoSettings(page, "models");
     await expect(page.locator("[data-settings-nav='models']")).toHaveAttribute("data-settings-nav-shared", "");
-    await expect(settingsSection(page, "nbook.models.providers").locator(".settings-part__body")).toHaveAttribute("inert", "");
+    const providersBody = settingsSection(page, "nbook.models.providers").locator(".settings-part__body");
+    await expect(providersBody).toHaveAttribute("data-locked", "");
+    await expect(page.locator("[data-provider-add]:visible").first()).toBeDisabled();
+    // F8：看着一本书时仍可换到 OpenRouter 查看并滚动它的模型列表，同时其写控件保持停用。
+    await selectProvider(page, "openrouter");
+    const firstBrand = detail(page).locator(".provider-detail__series-title").first();
+    await firstBrand.click();
+    const scroller = detail(page).locator("[data-models-scroll]");
+    const box = await scroller.boundingBox();
+    if (box === null) throw new Error("量不到模型表滚动容器");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 320);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect(detail(page).locator("[data-models-manage]")).toBeDisabled();
+
+    // 切“谁来做”再切回“服务商”：保持选中 OpenRouter 与滚动位置（F6）。
+    await switchTab(page, "谁来做");
+    await expect(page.locator("[data-models-roles-page]")).toBeVisible();
+    await switchTab(page, "服务商");
+    await expect(page.locator("[data-provider-detail='openrouter']")).toBeVisible();
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
     await page.locator("[data-settings-to-everywhere]").click();
-    await expect(settingsSection(page, "nbook.models.providers").locator(".settings-part__body")).not.toHaveAttribute("inert", "");
+    await expect(providersBody).not.toHaveAttribute("data-locked", "");
+    await expect(page.locator("[data-provider-add]:visible").first()).toBeEnabled();
 });
 
 test("去掉一家与焦点：取消后回到头部更多按钮；去掉中间一家，焦点到下一家那一行；去掉最后一家，焦点到上一家", async ({page}) => {

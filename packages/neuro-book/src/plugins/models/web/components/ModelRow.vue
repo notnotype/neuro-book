@@ -17,8 +17,12 @@ const props = withDefaults(defineProps<{
     check?: CheckState;
     /** 绑着这个模型的角色名。 */
     roles?: readonly string[];
+    /** 所属服务商是登录型订阅账号（`key.kind === "login"`）：单价列与提示写“订阅包含”。 */
+    includedInPlan?: boolean;
+    /** 所属服务商是登录型：测模型鉴权失败时改写登录失效与“去重新登录”。 */
+    isLogin?: boolean;
     disabled?: boolean;
-}>(), {check: undefined, roles: () => [], disabled: false});
+}>(), {check: undefined, roles: () => [], includedInPlan: false, isLogin: false, disabled: false});
 
 const emit = defineEmits<{
     (e: "toggle", enabled: boolean): void;
@@ -40,14 +44,17 @@ const unsupported = computed(() => props.model.status === "unsupported");
 
 const showId = computed(() => props.model.id !== props.model.name);
 const windowLabel = computed(() => (props.model.contextWindow === null ? "—" : tokensText(props.model.contextWindow)));
-/** 单价列：未知在列里写短横线保持整洁，悬停提示写“单价未知”。 */
-const priceColumn = computed(() => (props.model.price === null ? "—" : priceText(text, props.model.price)));
+/** 单价列：登录型订阅服务商写“订阅包含”；按量计费时未知写短横线保持整洁，悬停提示写“单价未知”。 */
+const priceColumn = computed(() => {
+    if (props.includedInPlan) return text("models.priceIncluded");
+    return props.model.price === null ? "—" : priceText(text, props.model.price);
+});
 
 /** 名字的提示：id、上下文窗口、单价、能力；窗口不明的不写那一段。 */
 const facts = computed(() => [
     props.model.id,
     props.model.contextWindow === null ? null : tokensText(props.model.contextWindow),
-    priceText(text, props.model.price),
+    props.includedInPlan ? text("models.priceIncluded") : priceText(text, props.model.price),
     props.model.vision ? text("caps.vision") : null,
     props.model.reasoning ? text("caps.reasoning") : null,
 ].filter((part) => part !== null).join(" · "));
@@ -72,6 +79,7 @@ const failedReason = computed(() => {
     // 网络出口选不出路：比“本机这边的问题”具体，告诉用户去改代理（docs/specs/network/egress.md）。
     const code = failed.value.code;
     if (kind === "local" && (code === "proxy-unsupported" || code === "proxy-invalid" || code === "proxy-unreadable")) return text(`check.proxy.${code}`);
+    if (kind === "auth" && props.isLogin) return text("check.kinds.authLogin");
     return ["network", "rate_limit", "auth", "quota", "context_overflow", "provider", "local"].includes(kind) ? text(`check.kinds.${kind}` as "check.kinds.other") : text("check.kinds.other");
 });
 const checkedAt = computed(() => (props.check?.status === "done" ? new Date(props.check.at).toLocaleTimeString() : ""));
@@ -157,8 +165,8 @@ function goToKey(): void {
                             <p>{{ failedReason }}</p>
                             <code v-if="failed.raw !== ''">{{ failed.raw }}</code>
                             <div class="model-row__detail-actions">
-                                <Button size="sm" variant="secondary" icon-class="i-lucide-play" @click="retry">{{ text("check.retry") }}</Button>
-                                <Button v-if="failed.kind === 'auth'" size="sm" variant="ghost" @click="goToKey">{{ text("check.goToKey") }}</Button>
+                                <Button size="sm" variant="secondary" icon-class="i-lucide-play" :disabled="disabled" @click="retry">{{ text("check.retry") }}</Button>
+                                <Button v-if="failed.kind === 'auth'" size="sm" variant="ghost" :disabled="disabled" @click="goToKey">{{ text(isLogin ? "check.goToRelogin" : "check.goToKey") }}</Button>
                             </div>
                         </div>
                     </Popover>

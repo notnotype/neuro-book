@@ -3,7 +3,8 @@
  * 侧栏、窄屏下拉、粘性头部与连接区共用同一份判定，避免“侧栏写 N 个模型在用、详情里却报错没有密钥”的矛盾。
  */
 
-import type {SnapshotProvider} from "@notnotype/nb-models/contract";
+import {splitReference} from "@notnotype/nb-models/config";
+import type {ModelsSnapshot, SnapshotProvider} from "@notnotype/nb-models/contract";
 
 import type {CheckState} from "./models-store";
 import type {ModelsText} from "./text";
@@ -92,6 +93,24 @@ export function providerNeedsConnectionAttention(
         if (state.status === "done" && !state.result.ok && (state.result.kind === "auth" || state.result.kind === "network" || state.result.kind === "quota")) {
             return true;
         }
+    }
+    return false;
+}
+
+/**
+ * “谁来做”分段是否需要显示提醒点：任一角色未绑定或不可用，或绑定的服务商处于连接/凭据异常态。
+ */
+export function hasRoleAttention(
+    snapshot: ModelsSnapshot,
+    checks: ReadonlyMap<string, CheckState>,
+): boolean {
+    const byId = new Map(snapshot.providers.map((provider) => [provider.id, provider] as const));
+    for (const role of snapshot.roles) {
+        if (role.status !== "ok") return true;
+        if (role.model === null) return true;
+        const providerId = splitReference(role.model)?.provider;
+        const provider = providerId === undefined ? undefined : byId.get(providerId);
+        if (provider === undefined || providerNeedsConnectionAttention(provider, "", checks)) return true;
     }
     return false;
 }

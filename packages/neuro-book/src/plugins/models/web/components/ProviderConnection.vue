@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type {SnapshotProvider, Template} from "@notnotype/nb-models/contract";
-import {Button, Collapsible, IconButton, Input, Select, Tooltip} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, IconButton, InfoTip, Input, Select, Tooltip} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, nextTick, ref, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 
 import {isCustomProxyAddress} from "nbook/plugins/network/shared/contracts";
 import {fullTime} from "nbook/shared/short-time";
@@ -87,8 +87,19 @@ watch(() => props.detect.status, (detectStatus) => {
 });
 const expanded = computed(() => manualExpanded.value ?? needsAttention.value);
 
-function toggleExpanded(): void {
-    manualExpanded.value = !expanded.value;
+async function expandFromSummary(): Promise<void> {
+    manualExpanded.value = true;
+    await nextTick();
+    const target = root.value?.querySelector<HTMLElement>(
+        "[data-key-input] input, input[data-key-input], [data-login-start], [data-login-logout], [data-login-cancel], [data-url-input] input, input[data-url-input], [data-provider-advanced], [data-conn-collapse]",
+    );
+    target?.focus();
+}
+
+async function collapseFromButton(): Promise<void> {
+    manualExpanded.value = false;
+    await nextTick();
+    root.value?.querySelector<HTMLElement>("[data-conn-summary]")?.focus();
 }
 
 // ---- 模型列表来源（service.md“模型来源”）----
@@ -99,12 +110,24 @@ const sourceLine = computed((): {text: string; error: boolean} => {
     const state = source.value;
     if (state.refreshing) return {text: text("models.source.refreshing"), error: false};
     if (state.error !== null) {
-        const reason = text(`models.source.reasons.${state.error.reason}`);
+        const reasonKey = state.error.reason;
+        // 登录型服务商没有密钥：鉴权/无凭据失败改写登录失效或未登录，通用给 ChatGPT 与后续登录型服务商。
+        const reason = login.value !== null && (reasonKey === "auth" || reasonKey === "no-credentials")
+            ? text(`models.source.reasonsLogin.${reasonKey}`)
+            : text(`models.source.reasons.${reasonKey}`);
         return {text: state.checkedAt === null ? text("models.source.failed", {reason}) : text("models.source.failedKept", {reason, time: timeOf(state.checkedAt)}), error: true};
     }
     if (state.state === "changed") return {text: text("models.source.changed"), error: false};
     if (state.state === "ok" && state.checkedAt !== null) return {text: text("models.source.ok", {time: timeOf(state.checkedAt)}), error: false};
     return {text: blank.value ? text("models.source.none") : text("models.source.catalog"), error: false};
+});
+
+/** 登录型服务商在报错条旁是否直给登录/重新登录按钮。 */
+const loginAlertAction = computed((): string | null => {
+    if (login.value === null || login.value.state === "pending") return null;
+    if (source.value.error?.reason === "auth" || login.value.state === "expired") return text("connection.login.relogin");
+    if (login.value.state === "signed-out") return text("connection.login.start");
+    return null;
 });
 
 /** 故障条文案：优先展示拉取失败 / 未受理原因，其次登录或环境变量/密钥问题。 */
@@ -192,13 +215,18 @@ const keyProblem = computed(() => (props.provider.key.kind === "env" && !props.p
 const keyNote = computed(() => (props.provider.key.kind === "env" && props.provider.key.found ? text("connection.key.envFound", {name: props.provider.key.name}) : ""));
 const keyHasSaved = computed(() => props.provider.key.kind === "stored" || props.provider.key.kind === "env");
 
-/** 跳过本次失焦提交（用户点了“取消”“清除”或“明文切换”按钮时）。 */
-let skipKeyBlurCommit = false;
-function markSkipKeyBlur(): void {
-    skipKeyBlurCommit = true;
+const keyRow = ref<HTMLElement | null>(null);
+let unmounting = false;
+onBeforeUnmount(() => {
+    unmounting = true;
+});
+
+function focusKeyInput(): void {
+    document.getElementById(`${id}-key`)?.focus();
 }
 
 function commitKey(): void {
+    if (unmounting) return;
     const value = keyDraft.value.trim();
     if (value === "" || !keyField.claim(value)) return;
     emit("set-key", value);
@@ -209,14 +237,15 @@ function commitKey(): void {
     }
 }
 
-function onKeyBlur(event: FocusEvent): void {
-    if (skipKeyBlurCommit) {
-        skipKeyBlurCommit = false;
-        keyField.blur();
-        return;
-    }
+/**
+ * 焦点离开整条密钥控件行（含保存、取消、显示密钥、清除）才提交：
+ * Tab 顺序经过行内按钮不提前提交、不丢焦点；切去别的家或组件正在卸载时不自动保存，也不把草稿带到别家。
+ */
+function onKeyRowFocusOut(event: FocusEvent): void {
+    if (unmounting) return;
     const next = event.relatedTarget;
-    if (next instanceof Element && next.closest("[data-key-cancel], [data-key-clear], [data-key-toggle-show]") !== null) {
+    if (next instanceof Node && keyRow.value?.contains(next) === true) return;
+    if (next instanceof Element && next.closest("[data-provider-rail], [data-provider-narrow-bar]") !== null) {
         keyField.blur();
         return;
     }
@@ -224,22 +253,35 @@ function onKeyBlur(event: FocusEvent): void {
     keyField.blur();
 }
 
-function submitKey(): void {
+async function submitKey(): Promise<void> {
+    const fromAction = document.activeElement?.closest("[data-key-save]") !== null;
     commitKey();
+    if (fromAction) {
+        await nextTick();
+        focusKeyInput();
+    }
 }
 
 /** Esc 与“取消”：只取消本次密钥输入、恢复原值，阻止事件冒泡，绝不关闭设置窗口。 */
-function cancelKeyEdit(): void {
-    skipKeyBlurCommit = false;
+async function cancelKeyEdit(): Promise<void> {
+    const fromAction = document.activeElement?.closest("[data-key-cancel]") !== null;
     keyField.reset();
     showKeyDraft.value = false;
+    if (fromAction) {
+        await nextTick();
+        focusKeyInput();
+    }
 }
 
-function clearKey(): void {
-    skipKeyBlurCommit = false;
+async function clearKey(): Promise<void> {
+    const fromAction = document.activeElement?.closest("[data-key-clear]") !== null;
     keyField.reset();
     showKeyDraft.value = false;
     emit("clear-key");
+    if (fromAction) {
+        await nextTick();
+        focusKeyInput();
+    }
 }
 
 // ---- 接口地址、地区、格式与代理 ----
@@ -260,6 +302,7 @@ const overridden = computed(() => !blank.value && props.provider.baseUrl !== nul
 const requestUrl = computed(() => `${effectiveUrl.value.replace(/\/$/u, "")}${ENDPOINT[props.provider.api ?? ""] ?? ""}`);
 
 function commitUrl(): void {
+    if (unmounting) return;
     const value = urlDraft.value.trim();
     if (value === "") {
         urlProblem.value = "";
@@ -327,6 +370,7 @@ function proxyInputMounted(): void {
     requestAnimationFrame(() => document.getElementById(`${id}-proxy`)?.focus());
 }
 function commitProxy(): void {
+    if (unmounting) return;
     const value = proxyDraft.value.trim();
     if (value === "") {
         proxyProblem.value = "";
@@ -413,7 +457,7 @@ defineExpose({focusKey, openAdvanced});
             class="provider-conn__summary nb-ui-focus-ring"
             aria-expanded="false"
             data-conn-summary
-            @click="toggleExpanded"
+            @click="expandFromSummary"
         >
             <span class="provider-conn__summary-items">
                 <span class="provider-conn__summary-auth">{{ summaryAuth }}</span>
@@ -437,6 +481,7 @@ defineExpose({focusKey, openAdvanced});
                     <span data-source-problem>{{ alertBanner.message }}</span>
                 </span>
                 <span class="provider-conn__alert-actions">
+                    <Button v-if="loginAlertAction !== null" size="xs" variant="secondary" icon-class="i-lucide-log-in" :disabled="disabled || loginBusy !== null" data-conn-relogin @click="emit('login')">{{ loginAlertAction }}</Button>
                     <Button v-if="login === null && !keyless" size="xs" variant="secondary" :disabled="disabled" data-conn-fix-key @click="focusKey">{{ text("connection.key.replace") }}</Button>
                     <Button v-if="keyReady" size="xs" variant="secondary" icon-class="i-lucide-refresh-cw" :disabled="disabled" data-conn-pull @click="emit('refresh-source')">{{ text("models.source.refresh") }}</Button>
                 </span>
@@ -445,7 +490,7 @@ defineExpose({focusKey, openAdvanced});
             <!-- ChatGPT 登录型 -->
             <div v-if="login !== null" class="provider-conn__block" :data-login-state="login.state">
                 <div class="provider-conn__row">
-                    <span class="provider-conn__label">{{ text("connection.login.label") }}</span>
+                    <span class="provider-conn__label">{{ text("connection.login.label") }}<InfoTip :text="text('connection.login.hint')" data-login-hint /></span>
                     <div class="provider-conn__field provider-conn__field--login">
                         <p class="provider-conn__login-status" aria-live="polite" data-login-status>
                             <template v-if="loginBusy === 'logout'">{{ text("connection.login.signingOut") }}</template>
@@ -481,8 +526,8 @@ defineExpose({focusKey, openAdvanced});
             <!-- API 密钥行：常驻可贴、常驻“清除”，Esc 仅取消本次输入不关窗 -->
             <div v-else-if="!keyless" class="provider-conn__block">
                 <div class="provider-conn__row">
-                    <label class="provider-conn__label" :for="`${id}-key`">{{ text("connection.key.label") }}</label>
-                    <div class="provider-conn__field">
+                    <span class="provider-conn__label"><label :for="`${id}-key`">{{ text("connection.key.label") }}</label><InfoTip :text="text('connection.key.hint')" data-key-hint /></span>
+                    <div ref="keyRow" class="provider-conn__field" data-key-row @focusout="onKeyRowFocusOut">
                         <span v-if="provider.key.kind === 'stored'" class="sr-only" data-key-stored>{{ text("connection.key.saved") }}</span>
                         <Input
                             :id="`${id}-key`"
@@ -497,13 +542,12 @@ defineExpose({focusKey, openAdvanced});
                             :aria-describedby="keyProblem !== '' ? `${id}-key-problem` : undefined"
                             data-key-input
                             @focusin="keyField.focus"
-                            @focusout="onKeyBlur"
                             @keydown.enter="submitKey"
                             @keydown.esc.prevent.stop="cancelKeyEdit"
                         />
                         <template v-if="keyDirty">
                             <Button size="sm" variant="primary" :disabled="disabled" data-key-save @mousedown.prevent @click="submitKey">{{ text("connection.key.save") }}</Button>
-                            <Button size="sm" variant="ghost" data-key-cancel @mousedown.prevent="markSkipKeyBlur" @click="cancelKeyEdit">{{ text("connection.key.cancel") }}</Button>
+                            <Button size="sm" variant="ghost" data-key-cancel @mousedown.prevent @click="cancelKeyEdit">{{ text("connection.key.cancel") }}</Button>
                         </template>
                         <Tooltip v-if="keyDraft !== '' && !keyDraft.startsWith('env:')" :text="text(showKeyDraft ? 'connection.key.hide' : 'connection.key.show')">
                             <IconButton
@@ -511,7 +555,7 @@ defineExpose({focusKey, openAdvanced});
                                 :icon-class="showKeyDraft ? 'i-lucide-eye-off' : 'i-lucide-eye'"
                                 :aria-label="text(showKeyDraft ? 'connection.key.hide' : 'connection.key.show')"
                                 data-key-toggle-show
-                                @mousedown.prevent="markSkipKeyBlur"
+                                @mousedown.prevent
                                 @click="showKeyDraft = !showKeyDraft"
                             />
                         </Tooltip>
@@ -521,7 +565,7 @@ defineExpose({focusKey, openAdvanced});
                             variant="danger-ghost"
                             :disabled="disabled"
                             data-key-clear
-                            @mousedown.prevent="markSkipKeyBlur"
+                            @mousedown.prevent
                             @click="clearKey"
                         >{{ text("connection.key.clear") }}</Button>
                     </div>
@@ -534,14 +578,13 @@ defineExpose({focusKey, openAdvanced});
             <template v-if="login === null">
                 <div class="provider-conn__block">
                     <div class="provider-conn__row">
-                        <label class="provider-conn__label" :for="`${id}-url`">{{ text("connection.url.label") }}</label>
+                        <span class="provider-conn__label"><label :for="`${id}-url`">{{ text("connection.url.label") }}</label><InfoTip :text="text('connection.url.hint', {url: requestUrl})" data-url-hint /></span>
                         <div class="provider-conn__field">
                             <Input
                                 :id="`${id}-url`"
                                 v-model="urlDraft"
                                 class="provider-conn__input-grow"
                                 size="sm"
-                                :title="text('connection.url.hint', {url: requestUrl})"
                                 :disabled="disabled"
                                 :invalid="urlProblem !== ''"
                                 :aria-describedby="urlProblem !== '' ? `${id}-url-problem` : undefined"
@@ -604,13 +647,13 @@ defineExpose({focusKey, openAdvanced});
                     <span :class="advancedOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" aria-hidden="true" />
                     <span>{{ login === null ? text("connection.advancedSection") : text("connection.advancedSectionLogin") }}</span>
                 </button>
-                <Button v-if="!needsAttention" size="xs" variant="ghost" icon-class="i-lucide-chevron-up" data-conn-collapse @click="toggleExpanded">{{ text("connection.collapse") }}</Button>
+                <Button v-if="!needsAttention" size="xs" variant="ghost" icon-class="i-lucide-chevron-up" data-conn-collapse @click="collapseFromButton">{{ text("connection.collapse") }}</Button>
             </div>
 
             <Collapsible :open="advancedOpen">
                 <div class="provider-conn__adv">
                     <div v-if="login === null" class="provider-conn__row">
-                        <span class="provider-conn__label">{{ text("connection.auth.label") }}</span>
+                        <span class="provider-conn__label">{{ text("connection.auth.label") }}<InfoTip :text="text('connection.auth.hint')" data-auth-hint /></span>
                         <div class="provider-conn__field">
                             <div class="provider-conn__select">
                                 <Select :model-value="provider.auth" :options="authOptions" size="sm" :disabled="disabled" :aria-label="text('connection.auth.label')" @update:model-value="(value: string) => emit('update', {auth: value as ProviderPatch['auth']})" />
@@ -654,7 +697,7 @@ defineExpose({focusKey, openAdvanced});
                     </div>
 
                     <div v-if="login === null" class="provider-conn__row provider-conn__row--top">
-                        <span class="provider-conn__label">{{ text("connection.headers.label") }}</span>
+                        <span class="provider-conn__label">{{ text("connection.headers.label") }}<InfoTip :text="text('connection.headers.hint')" data-headers-hint /></span>
                         <div class="provider-conn__field provider-conn__field--wide">
                             <HeadersEditor :key="resetToken" :headers="provider.headers" :disabled="disabled" @commit="(headers) => emit('update', {headers})" />
                         </div>
@@ -829,8 +872,11 @@ defineExpose({focusKey, openAdvanced});
 }
 
 .provider-conn__label {
-    width: 88px;
+    display: inline-flex;
+    width: 108px;
     flex: none;
+    align-items: center;
+    gap: 2px;
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
     white-space: nowrap;
@@ -893,7 +939,7 @@ defineExpose({focusKey, openAdvanced});
 
 .provider-conn__hint {
     margin: 0;
-    padding-left: calc(88px + var(--space-4));
+    padding-left: calc(108px + var(--space-4));
     font-size: var(--text-xs);
     line-height: 18px;
     color: var(--text-muted);

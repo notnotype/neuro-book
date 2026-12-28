@@ -1642,29 +1642,96 @@ describe("服务商与模型页顶三分段与定位联动", () => {
         return {host, retries, compaction};
     }
 
-    it("默认停在“服务商”并启用 fill；手点分段切换“谁来做”与“保护与压缩”；切到外观页时无分段且非 fill", async () => {
+    it("默认停在“服务商”并启用 fill；手点分段切换“谁来做”与“保护与压缩”且保持挂载不重建；切到外观页时无分段且非 fill", async () => {
         const {host} = await mountModelsWindow();
+        const isShown = (selector: string): boolean => {
+            const el = document.body.querySelector<HTMLElement>(selector);
+            if (el === null) return false;
+            const part = el.closest<HTMLElement>("[data-settings-section]");
+            return part !== null && part.style.display !== "none";
+        };
         const tabs = all("[data-models-tabs] [role='radio']");
         expect(tabs.map((el) => el.textContent?.trim())).toEqual(["服务商", "谁来做", "保护与压缩"]);
         expect(one("[data-settings-place='models']").hasAttribute("data-fill")).toBe(true);
-        expect(document.body.querySelector("[data-stub-page='providers']")).not.toBeNull();
-        expect(document.body.querySelector("[data-stub-page='roles']")).toBeNull();
+        expect(isShown("[data-stub-page='providers']")).toBe(true);
+        expect(isShown("[data-stub-page='roles']")).toBe(false);
 
+        const providersNode = one("[data-stub-page='providers']");
         tabs[1]!.click();
         await flushPromises();
         expect(one("[data-settings-place='models']").hasAttribute("data-fill")).toBe(false);
-        expect(document.body.querySelector("[data-stub-page='roles']")).not.toBeNull();
-        expect(document.body.querySelector("[data-stub-page='providers']")).toBeNull();
+        expect(isShown("[data-stub-page='roles']")).toBe(true);
+        expect(isShown("[data-stub-page='providers']")).toBe(false);
 
         tabs[2]!.click();
         await flushPromises();
-        expect(document.body.querySelector("[data-settings-section='nbook.agent.reliability']")).not.toBeNull();
-        expect(document.body.querySelector("[data-stub-page='compaction']")).not.toBeNull();
+        expect(isShown("[data-settings-section='nbook.agent.reliability']")).toBe(true);
+        expect(isShown("[data-stub-page='compaction']")).toBe(true);
+
+        // 切回“服务商”：同一个 DOM 实例仍在，未重建。
+        tabs[0]!.click();
+        await flushPromises();
+        expect(isShown("[data-stub-page='providers']")).toBe(true);
+        expect(one("[data-stub-page='providers']")).toBe(providersNode);
 
         host.window.select("appearance");
         await flushPromises();
         expect(document.body.querySelector("[data-models-tabs]")).toBeNull();
         expect(one("[data-settings-place='appearance']").hasAttribute("data-fill")).toBe(false);
+    });
+
+    it("F6：切分段不丢“服务商”页本地状态且不卸载，页面报 dirty 后切去别的设置页先弹放弃确认", async () => {
+        const counts = {mounted: 0, unmounted: 0};
+        let dirtySetter: ((v: boolean) => void) | null = null;
+        const StatefulProviders = defineComponent({
+            props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+            setup(props) {
+                const draft = ref("provider-4");
+                dirtySetter = props.context.dirty;
+                onMounted(() => void (counts.mounted += 1));
+                onUnmounted(() => void (counts.unmounted += 1));
+                return () => h("div", {"data-stateful-providers": draft.value}, [
+                    h("button", {"data-pick-four": "", onClick: () => { draft.value = "provider-8"; }}, "pick"),
+                ]);
+            },
+        });
+        const appearance = defineSetting({plugin: "x.ui", name: "theme", schema: Type.String(), default: "warm", layers: ["user"], title: text("外观样式"), section: "x.ui.appearance"});
+        const host = createSettingsHost({
+            settings: [{plugin: "x.ui", definition: appearance as SettingDefinition<unknown>}],
+            sections: [
+                {id: "x.ui.appearance", plugin: "x.ui", kind: "list", declaration: {title: text("外观"), icon: "i-lucide-palette", category: "app", place: "appearance"}},
+                {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+            ],
+            notify: () => undefined,
+            report: () => undefined,
+        });
+        host.publish("nbook.models.providers", async () => StatefulProviders);
+        host.publish("nbook.models.roles", async () => stubPage("roles"));
+        cleanup.push(() => host.dispose());
+        host.window.openWindow({section: "models"});
+        render(host.window);
+        await flushPromises();
+
+        one("[data-pick-four]").click();
+        await flushPromises();
+        expect(one("[data-stateful-providers]").getAttribute("data-stateful-providers")).toBe("provider-8");
+        dirtySetter!(true);
+
+        // 切“谁来做”再切回“服务商”：没有卸载、不丢状态、也不弹离开确认。
+        all("[data-models-tabs] [role='radio']")[1]!.click();
+        await flushPromises();
+        expect(counts).toEqual({mounted: 1, unmounted: 0});
+        expect(document.body.querySelector("[role='alertdialog']")).toBeNull();
+        all("[data-models-tabs] [role='radio']")[0]!.click();
+        await flushPromises();
+        expect(counts).toEqual({mounted: 1, unmounted: 0});
+        expect(one("[data-stateful-providers]").getAttribute("data-stateful-providers")).toBe("provider-8");
+
+        // 切到别的页（外观）：报了 dirty，必须先弹未保存确认框。
+        one("[data-settings-nav='appearance']").click();
+        await flushPromises();
+        expect(document.body.querySelector("[role='alertdialog']")).not.toBeNull();
     });
 
     it("全局搜索命中可靠性或压缩、外部带 section 与 focus 打开角色页时自动切到对应分段并传焦", async () => {
@@ -1682,5 +1749,51 @@ describe("服务商与模型页顶三分段与定位联动", () => {
         await flushPromises();
         expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("roles");
         expect(one("[data-stub-page='roles']").dataset.stubFocus).toBe("main");
+    });
+
+    it("角色分区登记提醒后，“谁来做”分段显示红点与读屏说明，切到“保护与压缩”仍保留，清除后消失", async () => {
+        const alertSignal = ref<string | null>("有角色未绑定或不可用");
+        const alertPage = (label: string) => defineComponent({
+            props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+            setup() {
+                const chrome = usePageChrome();
+                watch(alertSignal, (note) => chrome?.setSectionAlert("nbook.models.roles", note), {immediate: true});
+                return () => h("div", {"data-stub-page": label}, label);
+            },
+        });
+        const host = createSettingsHost({
+            settings: [],
+            sections: [
+                {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.compaction", plugin: "nbook.models", kind: "page", declaration: {title: text("对话太长时"), icon: "i-lucide-shrink", category: "ai", place: "models", order: 40, settingRows: true, layers: ["user"]}},
+            ],
+            notify: () => undefined,
+            report: () => undefined,
+        });
+        host.publish("nbook.models.providers", async () => alertPage("providers"));
+        host.publish("nbook.models.roles", async () => alertPage("roles"));
+        host.publish("nbook.models.compaction", async () => stubPage("compaction"));
+        cleanup.push(() => host.dispose());
+        host.window.openWindow({section: "models"});
+        render(host.window);
+        await flushPromises();
+
+        const rolesTab = () => all("[data-models-tabs] [role='radio']")[1]!;
+        expect(rolesTab().querySelector("[data-segmented-indicator-dot]")?.getAttribute("data-tone")).toBe("danger");
+        expect(rolesTab().getAttribute("aria-label")).toBe("谁来做，有角色未绑定或不可用");
+
+        // 切到“保护与压缩”时提醒点仍保留。
+        all("[data-models-tabs] [role='radio']")[2]!.click();
+        await flushPromises();
+        expect(rolesTab().querySelector("[data-segmented-indicator-dot]")).not.toBeNull();
+
+        // 切回“谁来做”并清除提醒后红点立即消失。
+        rolesTab().click();
+        await flushPromises();
+        alertSignal.value = null;
+        await flushPromises();
+        expect(rolesTab().querySelector("[data-segmented-indicator-dot]")).toBeNull();
+        expect(rolesTab().getAttribute("aria-label")).toBe("谁来做");
     });
 });

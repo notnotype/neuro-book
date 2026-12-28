@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, Popover, Switch} from "@notnotype/nb-ui/components";
+import {Button, InfoTip, Popover, Switch} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {activeFilterCount} from "../model-brands";
@@ -93,7 +93,7 @@ function toggleFlag(key: FlagKey): void {
             </div>
 
             <div class="models-filter__follow">
-                <span class="models-filter__follow-label">{{ text("models.follow.label") }}</span>
+                <span class="models-filter__follow-label">{{ text("models.follow.label") }}<InfoTip :text="text('models.follow.hint')" data-follow-hint /></span>
                 <Switch
                     size="sm"
                     :model-value="followSource"
@@ -186,8 +186,11 @@ function toggleFlag(key: FlagKey): void {
 }
 
 .models-filter__follow-label {
+    display: inline-flex;
     min-width: 0;
     flex: 1;
+    align-items: center;
+    gap: 2px;
 }
 
 .models-filter__foot {

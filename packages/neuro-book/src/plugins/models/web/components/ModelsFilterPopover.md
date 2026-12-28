@@ -4,7 +4,7 @@
 
 # ModelsFilterPopover
 
-模型工具条里的单枚“筛选”按钮与弹层（[`models/settings-pages.md`](../../../../../../../docs/specs/models/settings-pages.md) 输出 6）：把粗品牌单选、状态与能力多选（仅已启用 / 能看图 / 支持推理 / 待补窗口）和“服务商新出的模型自动加入”开关收进一个 nb-ui `Popover`，有筛选生效时在按钮上标出计数，由父组件在工具条下方画出可移除的已选芯片条。
+模型工具条里的单枚“筛选”按钮与弹层（[`models/settings-pages.md`](../../../../../../../docs/specs/models/settings-pages.md) 输出 6）：把粗品牌单选、状态与能力多选（仅已启用 / 能看图 / 支持推理 / 待补窗口）和带 `InfoTip` 说明的“服务商新出的模型自动加入”开关收进一个 nb-ui `Popover`，有筛选生效时在按钮上标出计数，由父组件在工具条下方画出可移除的已选芯片条。
 
 ## 数据
 

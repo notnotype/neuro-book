@@ -273,6 +273,7 @@
         "unlisted": "未在最新名单",
         "unsupported": "不能当对话模型用",
         "priceUnknown": "单价未知",
+        "priceIncluded": "订阅包含",
         "free": "免费",
         "price": "${{input}} / ${{output}}",
         "confirmDisable": "停用后这几档用不了它：{{roles}}。",
@@ -304,6 +305,10 @@
                 "no-credentials": "没有可用的密钥",
                 "storage": "列表存不下来",
                 "proxy": "代理设置无效"
+            },
+            "reasonsLogin": {
+                "auth": "登录已失效",
+                "no-credentials": "还没有登录"
             }
         },
         "search": "搜索模型名或 id",
@@ -332,10 +337,12 @@
         "failedAt": "没通过 · {{time}}",
         "retry": "再试一次",
         "goToKey": "去换密钥",
+        "goToRelogin": "去重新登录",
         "kinds": {
             "network": "连不上服务商或请求中断。",
             "rate_limit": "被限流了，稍后再试。",
             "auth": "鉴权失败：服务商说密钥无效。核对密钥，或换一个有这个模型权限的密钥。",
+            "authLogin": "登录已失效，请重新登录后再试。",
             "quota": "额度用完了。",
             "context_overflow": "请求超过了上下文窗口。",
             "provider": "服务商返回了错误。",
@@ -427,6 +434,7 @@
     "roles": {
         "title": "谁来做",
         "rule": "对话里没选模型时用“主力”。未绑定的角色用到时会报错，不会自动换用别的模型。",
+        "attentionAlert": "有角色未绑定或不可用",
         "gradient": "梯度",
         "description": "说明",
         "choose": "选一个模型",

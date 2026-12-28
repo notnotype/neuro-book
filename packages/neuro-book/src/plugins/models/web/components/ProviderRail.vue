@@ -2,7 +2,7 @@
 import type {SnapshotProvider} from "@notnotype/nb-models/contract";
 import {Button, ContextMenu, Select, Tooltip} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem, SelectOption} from "@notnotype/nb-ui/components";
-import {computed, nextTick, ref} from "vue";
+import {computed, nextTick, ref, useId} from "vue";
 
 import type {CheckState} from "../models-store";
 import {providerStatusOf} from "../provider-status";
@@ -33,6 +33,7 @@ const emit = defineEmits<{
 
 const ALL_ID = "all";
 const text = useModelsText();
+const uid = useId();
 const root = ref<HTMLElement | null>(null);
 
 const totalEnabled = computed(() => props.providers.reduce((sum, provider) => sum + provider.enabledCount, 0));
@@ -142,7 +143,7 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
         focusItem(nextId);
         return;
     }
-    if ((event.key === "Delete" || event.key === "Backspace") && id !== ALL_ID && !props.disabled) {
+    if (event.key === "Delete" && id !== ALL_ID && !props.disabled) {
         event.preventDefault();
         emit("remove", id);
         return;
@@ -179,44 +180,43 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
                         class="provider-rail__item nb-ui-focus-ring-inset"
                         :class="{'provider-rail__item--active': selected === ALL_ID}"
                         :aria-current="selected === ALL_ID ? 'true' : undefined"
+                        :aria-describedby="`${uid}-all-status`"
                         data-provider-all
                         @click="emit('select', ALL_ID)"
                         @keydown="onItemKeydown($event, ALL_ID)"
                     >
                         <span class="i-lucide-layers provider-rail__all-icon" aria-hidden="true" />
                         <span class="provider-rail__name">{{ text("list.all") }}</span>
-                        <span class="provider-rail__count">{{ totalEnabled }}</span>
+                        <span class="provider-rail__count" aria-hidden="true">{{ totalEnabled }}</span>
                     </button>
+                    <span :id="`${uid}-all-status`" class="sr-only">{{ text("list.using", {count: totalEnabled}) }}</span>
                 </div>
                 <div class="provider-rail__sep" role="separator" />
                 <div v-for="provider in providers" :key="provider.id" role="listitem" class="provider-rail__entry" :data-provider-item="provider.id">
-                    <button
-                        type="button"
-                        class="provider-rail__item nb-ui-focus-ring-inset"
-                        :class="{'provider-rail__item--active': selected === provider.id}"
-                        :aria-current="selected === provider.id ? 'true' : undefined"
-                        :aria-expanded="selected === provider.id ? 'true' : 'false'"
-                        :aria-describedby="statuses.get(provider.id)?.troubled ? `rail-status-${provider.id}` : undefined"
-                        data-provider-toggle
-                        @click="emit('select', provider.id)"
-                        @contextmenu.prevent="openContextMenu($event, provider.id)"
-                        @keydown="onItemKeydown($event, provider.id)"
-                    >
-                        <ProviderIcon :icon="provider.icon" :template="provider.template" :name="provider.name" :size="18" />
-                        <span class="provider-rail__name">{{ provider.name }}</span>
-                        <template v-for="status in [statuses.get(provider.id)!]" :key="provider.id">
+                    <template v-for="status in [statuses.get(provider.id)!]" :key="provider.id">
+                        <button
+                            type="button"
+                            class="provider-rail__item nb-ui-focus-ring-inset"
+                            :class="{'provider-rail__item--active': selected === provider.id}"
+                            :aria-current="selected === provider.id ? 'true' : undefined"
+                            :aria-expanded="selected === provider.id ? 'true' : 'false'"
+                            :aria-describedby="`${uid}-status-${provider.id}`"
+                            data-provider-toggle
+                            @click="emit('select', provider.id)"
+                            @contextmenu.prevent="openContextMenu($event, provider.id)"
+                            @keydown="onItemKeydown($event, provider.id)"
+                        >
+                            <ProviderIcon :icon="provider.icon" :template="provider.template" :name="provider.name" :size="18" />
+                            <span class="provider-rail__name">{{ provider.name }}</span>
                             <Tooltip v-if="status.troubled" :text="status.text" side="right">
                                 <span
-                                    :id="`rail-status-${provider.id}`"
                                     class="provider-rail__meta"
                                     :class="`provider-rail__meta--${status.tone}`"
                                     :data-tone="status.tone"
                                     data-provider-rail-status
-                                    data-settings-disclosure-status
-                                    :aria-label="status.text"
+                                    aria-hidden="true"
                                 >
                                     <span :class="status.tone === 'error' ? 'i-lucide-circle-alert' : 'i-lucide-triangle-alert'" aria-hidden="true" />
-                                    <span class="sr-only">{{ status.text }}</span>
                                 </span>
                             </Tooltip>
                             <span
@@ -224,10 +224,16 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
                                 class="provider-rail__count"
                                 :data-tone="status.tone"
                                 data-provider-rail-status
-                                data-settings-disclosure-status
+                                aria-hidden="true"
                             >{{ provider.enabledCount }}</span>
-                        </template>
-                    </button>
+                        </button>
+                        <span
+                            :id="`${uid}-status-${provider.id}`"
+                            class="sr-only"
+                            :data-tone="status.tone"
+                            data-settings-disclosure-status
+                        >{{ status.troubled ? status.text : text("list.using", {count: provider.enabledCount}) }}</span>
+                    </template>
                 </div>
             </div>
             <div class="provider-rail__foot">

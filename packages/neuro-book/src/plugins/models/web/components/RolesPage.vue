@@ -4,15 +4,18 @@ import type {RoleConfig} from "@notnotype/nb-models/config";
 import type {ModelRow, SnapshotRole} from "@notnotype/nb-models/contract";
 import {Button, DropdownMenu, IconButton, Input, SearchSelect, Select, Tooltip} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import {ROLE_ICON_KEYS, ROLE_ICONS, roleIconClass} from "nbook/ui/role-icons";
+import {usePageChrome} from "nbook/ui/settings/page-chrome";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
 import {requestEffort} from "nbook/plugins/models/shared/contracts";
 
+import {ROLES_SECTION} from "../../shared/settings";
 import type {ModelsFailure, ModelsStore} from "../models-store";
+import {hasRoleAttention} from "../provider-status";
 import {failureDetail, failureReason, roleDescription, roleName, useModelsText} from "../text";
 
 /**
@@ -33,8 +36,15 @@ const props = withDefaults(defineProps<{
 
 const text = useModelsText();
 const port = useText();
+const chrome = usePageChrome();
 const snapshot = props.store.snapshot;
 const disabled = computed(() => !props.store.available.value || !props.writable);
+
+// 停在“谁来做”页改绑定时即时更新顶部分段的红点提醒。
+watchEffect(() => {
+    const alert = snapshot.value !== null && hasRoleAttention(snapshot.value, props.store.checks) ? text("roles.attentionAlert") : null;
+    chrome?.setSectionAlert(ROLES_SECTION, alert);
+});
 
 onMounted(() => void props.store.start());
 

@@ -118,6 +118,19 @@ describe("服务商侧栏与键盘导航", () => {
         toggle.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowUp", bubbles: true, cancelable: true}));
         await waitUntil("上键切到上一家", () => selected() === "anthropic");
         const active = query<HTMLButtonElement>("[data-provider-item='anthropic'] [data-provider-toggle]");
+        // Backspace 不触发删除确认，Delete 才触发；读屏描述含“个模型在用”且不重复念故障原因。
+        active.dispatchEvent(new KeyboardEvent("keydown", {key: "Backspace", bubbles: true, cancelable: true}));
+        await flushPromises();
+        expect(document.querySelector("[role=alertdialog]")).toBeNull();
+        const deepseekToggle = query<HTMLButtonElement>("[data-provider-item='deepseek'] [data-provider-toggle]");
+        const deepseekDescId = deepseekToggle.getAttribute("aria-describedby")!;
+        expect(document.getElementById(deepseekDescId)?.textContent).toContain("个模型在用");
+        const openaiToggle = query<HTMLButtonElement>("[data-provider-item='openai'] [data-provider-toggle]");
+        const openaiDescId = openaiToggle.getAttribute("aria-describedby")!;
+        // 故障原因只放进 aria-describedby，不在按钮里重复一份读屏文字。
+        expect(openaiToggle.textContent).not.toContain("没有密钥");
+        expect(document.getElementById(openaiDescId)?.textContent).toContain("没有密钥");
+
         active.dispatchEvent(new KeyboardEvent("keydown", {key: "Delete", bubbles: true, cancelable: true}));
         await waitUntil("Delete 弹出确认框", () => document.querySelector("[role=alertdialog]") !== null);
     });
@@ -157,6 +170,140 @@ describe("连接区折叠、Esc 取消与常驻清除密钥", () => {
         expect(document.querySelector("[data-conn-fix-key]")).not.toBeNull();
         expect(store.snapshot.value?.providers.find((p) => p.id === "openai")?.key.kind).toBe("none");
     });
+
+    it("F1：输入密钥、点眼睛、换家、失焦，另一家不带草稿且绝不收到 setKey；输入中这家被删，下一家绝不收到 setKey", async () => {
+        const setKeyCalls: Array<{provider: string; value: string}> = [];
+        const {store} = await render({}, (remote) => ({
+            ...remote,
+            setKey: async (input) => {
+                setKeyCalls.push(input);
+                return remote.setKey(input);
+            },
+        }));
+
+        // 路径 1：在 DeepSeek 输入密钥 -> 点眼睛 -> 点侧栏火山方舟 -> 火山方舟失焦。
+        await expandConnection();
+        const keyInput = query<HTMLInputElement>("[data-key-input] input, input[data-key-input]");
+        keyInput.focus();
+        await type(keyInput, "sk-SECRET-DEEPSEEK");
+        query<HTMLButtonElement>("[data-key-toggle-show]").click();
+        await flushPromises();
+        expect(keyInput.type).toBe("text");
+        const volcToggle = query<HTMLButtonElement>("[data-provider-item='volcengine'] [data-provider-toggle]");
+        keyInput.dispatchEvent(new FocusEvent("focusout", {bubbles: true, relatedTarget: volcToggle}));
+        await selectProvider("volcengine");
+        await expandConnection();
+        const volcKey = query<HTMLInputElement>("[data-key-input] input, input[data-key-input]");
+        expect(volcKey.value).toBe("");
+        volcKey.focus();
+        volcKey.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(setKeyCalls).toEqual([]);
+
+        // 路径 2：在 DeepSeek 输入密钥中途，别处删掉 DeepSeek -> 切到下一家（anthropic）失焦，绝不收到 setKey。
+        await selectProvider("deepseek");
+        await expandConnection();
+        const dsKey = query<HTMLInputElement>("[data-key-input] input, input[data-key-input]");
+        dsKey.focus();
+        await type(dsKey, "sk-DELETED-PROVIDER");
+        await store.call("removeProvider", {id: "deepseek"});
+        await waitUntil("自动落到下一家", () => selected() !== "deepseek" && selected() !== null, {timeoutMs: 10_000});
+        await expandConnection();
+        const nextKey = query<HTMLInputElement>("[data-key-input] input, input[data-key-input]");
+        // 下一家是 Anthropic，框里只显示它自己的 env 引用，绝不带进 DeepSeek 的密钥草稿。
+        expect(nextKey.value).toBe("env:ANTHROPIC_API_KEY");
+        expect(nextKey.value).not.toContain("sk-DELETED-PROVIDER");
+        nextKey.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(setKeyCalls).toEqual([]);
+    });
+
+    it("F2：停用确认条与不合法接口地址草稿按服务商隔离，不串到副本", async () => {
+        const upsertCalls: Array<{provider: string; id: string; enabled: boolean}> = [];
+        await render({}, (remote) => ({
+            ...remote,
+            upsertModel: async (input) => {
+                upsertCalls.push({provider: input.provider, id: input.model.id, enabled: input.model.enabled});
+                return remote.upsertModel(input);
+            },
+        }));
+        await pickHeaderMenu("复制一份");
+        await waitUntil("副本选中", () => selected() === "deepseek-copy", {timeoutMs: 10_000});
+        await waitUntil("副本模型行画出", () => document.querySelector("[data-model-row='deepseek-flash']") !== null, {timeoutMs: 10_000});
+
+        // 切回 DeepSeek：触发停用确认条，并输入非法接口地址；切去副本后两者均不残留。
+        await selectProvider("deepseek");
+        await waitUntil("原家模型行画出", () => document.querySelector("[data-model-row='deepseek-flash']") !== null, {timeoutMs: 10_000});
+        query<HTMLButtonElement>("[data-model-row='deepseek-flash'] [data-model-switch]").click();
+        await waitUntil("弹出停用确认", () => document.querySelector("[data-model-confirm]") !== null);
+        await expandConnection();
+        const url = query<HTMLInputElement>("[data-url-input] input, input[data-url-input]");
+        await type(url, "not-a-valid-url");
+        url.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(document.querySelector("[data-url-problem]")).not.toBeNull();
+
+        await selectProvider("deepseek-copy");
+        expect(document.querySelector("[data-model-confirm]")).toBeNull();
+        await expandConnection();
+        expect(document.querySelector("[data-url-problem]")).toBeNull();
+        expect(upsertCalls).toEqual([]);
+    });
+
+    it("F3/F5/F10：Tab 到保存/取消/眼睛不提前提交，点过眼睛后正常失焦仍提交；展开/收起连接区焦点不掉到 body；5 条 InfoTip 提示存在", async () => {
+        const setKeyCalls: Array<{provider: string; value: string}> = [];
+        await render({}, (remote) => ({
+            ...remote,
+            setKey: async (input) => {
+                setKeyCalls.push(input);
+                return remote.setKey(input);
+            },
+        }));
+
+        // F5：点摘要条展开，焦点落到展开区内部（不掉到 body）；点收起焦点回到摘要条。
+        const summary = query<HTMLButtonElement>("[data-conn-summary]");
+        summary.focus();
+        summary.click();
+        await waitUntil("连接区展开", () => document.querySelector("[data-conn-expanded]") !== null);
+        expect(document.activeElement).not.toBe(document.body);
+        expect(query("[data-conn-expanded]").contains(document.activeElement)).toBe(true);
+
+        // F10：密钥（只存在这台电脑上）、接口地址、认证头、请求头、自动加入的 InfoTip 均存在。
+        expect(document.querySelector("[data-key-hint]")).not.toBeNull();
+        expect(document.querySelector("[data-url-hint]")).not.toBeNull();
+        await openAdvanced();
+        expect(document.querySelector("[data-auth-hint]")).not.toBeNull();
+        expect(document.querySelector("[data-headers-hint]")).not.toBeNull();
+        query<HTMLButtonElement>("[data-models-filter]").click();
+        await waitUntil("筛选弹层", () => document.querySelector("[data-follow-hint]") !== null);
+        query<HTMLButtonElement>("[data-models-filter]").click();
+        await flushPromises();
+
+        // F3：输入半截密钥 -> Tab 到保存/取消/眼睛均不提前提交，点过眼睛后正常失焦才提交。
+        const keyInput = query<HTMLInputElement>("[data-key-input] input, input[data-key-input]");
+        keyInput.focus();
+        await type(keyInput, "sk-tab-test-0123");
+        const saveBtn = query<HTMLButtonElement>("[data-key-save]");
+        const cancelBtn = query<HTMLButtonElement>("[data-key-cancel]");
+        const eyeBtn = query<HTMLButtonElement>("[data-key-toggle-show]");
+        keyInput.dispatchEvent(new FocusEvent("focusout", {bubbles: true, relatedTarget: saveBtn}));
+        await flushPromises();
+        expect(setKeyCalls).toEqual([]);
+        expect(document.querySelector("[data-key-save]")).not.toBeNull();
+        saveBtn.dispatchEvent(new FocusEvent("focusout", {bubbles: true, relatedTarget: cancelBtn}));
+        await flushPromises();
+        expect(setKeyCalls).toEqual([]);
+        eyeBtn.click();
+        await flushPromises();
+        // 点过眼睛后真正离开密钥行失焦 -> 正常提交。
+        keyInput.dispatchEvent(new FocusEvent("focusout", {bubbles: true, relatedTarget: null}));
+        await waitUntil("离开密钥行提交", () => setKeyCalls.length === 1);
+        expect(setKeyCalls[0]).toEqual({provider: "deepseek", value: "sk-tab-test-0123"});
+
+        // F5：点“收起”焦点回到摘要条。
+        query<HTMLButtonElement>("[data-conn-collapse]").click();
+        await waitUntil("连接区收起且焦点回摘要条", () => document.activeElement?.matches("[data-conn-summary]") === true);
+    });
 });
 
 describe("接一家", () => {
@@ -182,11 +329,15 @@ describe("接一家", () => {
         expect(document.querySelector("[data-connect-page]")).toBeNull();
     });
 
-    it("一家都没有：直接开着、没有“先不接”；接到选模型那一页时这家已经在侧栏，面板不收，点“开始用”绑上主力才收起", async () => {
+    it("一家都没有：直接开着、没有“先不接”；接到选模型那一页时这家已经在侧栏，面板不收且 ConnectPanel 实例不重建，点“开始用”绑上主力才收起", async () => {
         const {store} = mountPage(createFakeModelsRemote(NOTHING).remote);
+        await waitUntil("选一家", () => document.querySelector("[data-connect-page='pick']") !== null, {timeoutMs: 10_000});
+        const panelHostBefore = query("[data-connect-page]").parentElement;
         await connectWithKey("zai");
         await waitUntil("停在选模型", () => document.querySelector("[data-connect-page='pick-model']") !== null, {timeoutMs: 10_000});
         await flushPromises();
+        // F11：0→1 过渡期间 ConnectPanel 宿主节点保持同一实例，不重建。
+        expect(query("[data-connect-page]").parentElement).toBe(panelHostBefore);
         expect(items()).toEqual(["z.ai"]);
         expect(document.querySelector("[data-connect-page='pick-model']")).not.toBeNull();
         query<HTMLButtonElement>("[data-connect-use]").click();
@@ -233,6 +384,19 @@ describe("去掉一家", () => {
         await waitUntil("焦点在第一个选项", () => document.activeElement?.closest("[data-connect-provider]") != null, {timeoutMs: 10_000});
         expect(items()).toEqual([]);
         expect(query("[data-connect-page]").textContent).toContain("先接上一家模型");
+    });
+
+    it("F4：在侧栏删掉不是当前查看的那家时，右侧保持当前选中的服务商不动", async () => {
+        await render();
+        expect(selected()).toBe("deepseek");
+        const target = query<HTMLButtonElement>("[data-provider-item='volcengine'] [data-provider-toggle]");
+        target.focus();
+        target.dispatchEvent(new KeyboardEvent("keydown", {key: "Delete", bubbles: true, cancelable: true}));
+        await waitUntil("确认框", () => confirmDialog() !== null);
+        answer("去掉");
+        await waitUntil("volcengine 已删", () => !items().includes("volcengine"), {timeoutMs: 10_000});
+        expect(selected()).toBe("deepseek");
+        expect(query("[data-provider-detail]").getAttribute("data-provider-detail")).toBe("deepseek");
     });
 });
 
@@ -321,6 +485,17 @@ describe("粗品牌分组、筛选弹层与几百个模型", () => {
         await flushPromises();
         expect(document.querySelectorAll("[data-model-row]").length).toBe(0);
         expect(document.querySelectorAll("[data-model-brand-group]").length).toBeGreaterThanOrEqual(1);
+        // F9：超过 200 个模型默认收起时，勾“仅已启用”自动平铺展开命中项，不藏在收起的品牌组里。
+        query<HTMLButtonElement>("[data-models-filter]").click();
+        await waitUntil("筛选弹层打开", () => document.querySelector("[data-filter-flag='enabled']") !== null);
+        query<HTMLButtonElement>("[data-filter-flag='enabled']").click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-model-brand-group]").length).toBe(0);
+        expect(document.querySelectorAll("[data-model-row]").length).toBeGreaterThan(0);
+        query<HTMLButtonElement>("[data-remove-filter='enabled']").click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-model-row]").length).toBe(0);
+
         query<HTMLButtonElement>(".provider-detail__series-title").click();
         await flushPromises();
         expect(document.querySelectorAll("[data-model-row]").length).toBeGreaterThan(0);

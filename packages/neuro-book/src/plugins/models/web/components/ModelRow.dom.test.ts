@@ -101,4 +101,28 @@ describe("单行信息与交互", () => {
         await flushPromises();
         expect(wrapper.emitted("replace-key")).toHaveLength(1);
     });
+
+    it("登录型订阅服务商：单价列与提示写“订阅包含”；鉴权测试失败写“登录已失效”并给“去重新登录”", async () => {
+        const wrapper = render(
+            row({id: "gpt-5.4", name: "GPT-5.4", enabled: true, contextWindow: 400_000, price: [2.5, 10, 0, 0], status: "ok", usable: true}),
+            {
+                includedInPlan: true,
+                isLogin: true,
+                check: {status: "done", at: 0, result: {ok: false, kind: "auth", code: "401", raw: "401 token expired"}},
+            },
+        );
+        expect(wrapper.get("[data-model-price]").text()).toBe("订阅包含");
+        expect(wrapper.get("[data-model-price]").text()).not.toContain("$");
+
+        await wrapper.get("[data-check-failed]").trigger("click");
+        await flushPromises();
+        const detail = document.body.querySelector("[data-check-detail]")!;
+        expect(detail.textContent).toContain("登录已失效");
+        expect(detail.textContent).not.toContain("密钥无效");
+        const relogin = [...detail.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "去重新登录");
+        expect(relogin).toBeDefined();
+        relogin!.click();
+        await flushPromises();
+        expect(wrapper.emitted("replace-key")).toHaveLength(1);
+    });
 });

@@ -4,15 +4,17 @@ import type {ModelConfig} from "@notnotype/nb-models/config";
 import type {ModelRow, SnapshotProvider, Template} from "@notnotype/nb-models/contract";
 import {AlertDialog, Button, Popover} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import {PROVIDER_ICON_FILES} from "nbook/ui/provider-icons";
+import {usePageChrome} from "nbook/ui/settings/page-chrome";
 
+import {ROLES_SECTION} from "../../shared/settings";
 import type {ConnectPanelState} from "../connect/panel-state";
 import {CHECK_CONCURRENCY, CHECK_CONFIRM_ABOVE, detailText} from "../models-store";
 import type {ModelsFailure, ModelsRemote, ModelsStore} from "../models-store";
-import {providerStatusOf} from "../provider-status";
+import {hasRoleAttention, providerStatusOf} from "../provider-status";
 import {failureDetail, failureReason, roleName, useModelsText} from "../text";
 import AllModelsView from "./AllModelsView.vue";
 import type {ApiDetectState} from "./ApiDetectResults.vue";
@@ -39,20 +41,29 @@ const props = withDefaults(defineProps<{
     writable: boolean;
     /** 写失败交给窗口通知（页面上下文的 `reportWriteFailure`）。 */
     reportWriteFailure: SettingsPageContext["reportWriteFailure"];
+    /** 向设置窗口报告浮动编辑/挑模型窗口是否有未保存改动（`context.dirty`）。 */
+    setDirty?: (value: boolean) => void;
     /** 打开设置时要定位到的东西（页面上下文的 `focus`，settings-pages.md 输出 18）；数据到了再经 `takeFocus` 取走。 */
     focus?: string | null;
     /** 取走 `focus` 并清空（页面上下文的 `takeFocus`）。写成函数类型，避免开发模式下运行时校验报类型不符。 */
     takeFocus?: () => string | null;
     /** 在系统浏览器里打开授权页，交回是否被拦下；不给时一律当作被拦下并显示链接。 */
     openExternal?: (href: string) => "opened" | "blocked";
-}>(), {focus: null, takeFocus: () => null, openExternal: () => "blocked" as const});
+}>(), {setDirty: () => undefined, focus: null, takeFocus: () => null, openExternal: () => "blocked" as const});
 
 const text = useModelsText();
 const port = useText();
+const chrome = usePageChrome();
 const snapshot = props.store.snapshot;
 const providers = computed(() => snapshot.value?.providers ?? []);
 const roles = computed(() => snapshot.value?.roles ?? []);
 const disabled = computed(() => !props.store.available.value || !props.writable);
+
+// 任一角色未绑定或绑定的模型/服务商不可用时，在“谁来做”顶部分段显示红点提醒。
+watchEffect(() => {
+    const alert = snapshot.value !== null && hasRoleAttention(snapshot.value, props.store.checks) ? text("roles.attentionAlert") : null;
+    chrome?.setSectionAlert(ROLES_SECTION, alert);
+});
 
 onMounted(() => {
     void props.store.start();
@@ -79,8 +90,17 @@ watch(snapshot, (now, before) => {
 
 const page = ref<HTMLElement | null>(null);
 const rail = ref<InstanceType<typeof ProviderRail> | null>(null);
-const detailRef = ref<InstanceType<typeof ProviderDetail> | null>(null);
-const headerRef = ref<InstanceType<typeof ProviderHeader> | null>(null);
+// 详情与头部按服务商 id 各自独立挂载，ref 按 id 存 Map 避免切换时旧组件卸载覆盖新组件引用。
+const detailRefs = new Map<string, InstanceType<typeof ProviderDetail>>();
+const headerRefs = new Map<string, InstanceType<typeof ProviderHeader>>();
+function bindDetailRef(id: string, instance: unknown): void {
+    if (instance !== null && instance !== undefined) detailRefs.set(id, instance as InstanceType<typeof ProviderDetail>);
+    else detailRefs.delete(id);
+}
+function bindHeaderRef(id: string, instance: unknown): void {
+    if (instance !== null && instance !== undefined) headerRefs.set(id, instance as InstanceType<typeof ProviderHeader>);
+    else headerRefs.delete(id);
+}
 
 function selectTarget(id: string): void {
     connecting.value = false;
@@ -122,28 +142,35 @@ const templateOf = (provider: SnapshotProvider): Template | null => templates.va
 const builtinKeys = computed(() => [...new Set((templates.value ?? []).flatMap((template) => (template.logo !== null && template.logo in PROVIDER_ICON_FILES ? [template.logo] : [])))].sort());
 const takenNamesBut = (id: string): Set<string> => new Set(providers.value.filter((provider) => provider.id !== id).map((provider) => provider.name.trim().toLowerCase()));
 
-// ---- 名字、图标、复制与右键菜单快捷入口 ----
-const iconBusy = ref(false);
-const iconError = ref("");
-const duplicating = ref(false);
-watch(selected, () => {
-    iconError.value = "";
-});
+// ---- 名字、图标、复制与右键菜单快捷入口（异步写入态按服务商 id 隔离，切家不串台）----
+const iconBusy = ref(new Set<string>());
+const iconErrors = ref(new Map<string, string>());
+const duplicating = ref(new Set<string>());
+
+function setFlag(setRef: {value: Set<string>}, id: string, on: boolean): void {
+    const next = new Set(setRef.value);
+    if (on) next.add(id);
+    else next.delete(id);
+    setRef.value = next;
+}
 
 async function renameProvider(provider: SnapshotProvider, name: string): Promise<void> {
     await updateProvider(provider, {name});
 }
 async function setIcon(provider: SnapshotProvider, icon: Parameters<ModelsRemote["setIcon"]>[0]["icon"]): Promise<void> {
-    iconBusy.value = true;
-    iconError.value = "";
+    setFlag(iconBusy, provider.id, true);
+    setEntry(iconErrors, provider.id, null);
     const result = await props.store.call("setIcon", {provider: provider.id, icon});
-    iconBusy.value = false;
-    if (!result.ok) iconError.value = result.failure.code === "icon-rejected" ? text("header.icon.errors.rejected", {detail: detailText(result.failure.detail)}) : failureReason(port, result.failure);
+    setFlag(iconBusy, provider.id, false);
+    if (!result.ok) {
+        const message = result.failure.code === "icon-rejected" ? text("header.icon.errors.rejected", {detail: detailText(result.failure.detail)}) : failureReason(port, result.failure);
+        setEntry(iconErrors, provider.id, message);
+    }
 }
 async function duplicateProvider(provider: SnapshotProvider): Promise<void> {
-    duplicating.value = true;
+    setFlag(duplicating, provider.id, true);
     const result = await props.store.call("duplicateProvider", {id: provider.id});
-    duplicating.value = false;
+    setFlag(duplicating, provider.id, false);
     if (!result.ok) {
         if (result.failure.code === "partially-applied") {
             const id = (result.failure.detail as {id?: string}).id;
@@ -155,7 +182,7 @@ async function duplicateProvider(provider: SnapshotProvider): Promise<void> {
             props.reportWriteFailure(subjectOf(provider), {reason: text("header.keyNotCopied", {name: copy}), uncertain: false});
             return;
         }
-        report(subjectOf(provider), result.failure);
+        report(subjectOf(provider), result.failure, provider.id);
         return;
     }
     await openProvider(result.value.id);
@@ -185,13 +212,13 @@ function untilProviders(ready: (list: readonly SnapshotProvider[]) => boolean): 
 async function onRailRename(id: string): Promise<void> {
     selectTarget(id);
     await nextTick();
-    await headerRef.value?.startRename();
+    await headerRefs.get(id)?.startRename();
 }
 
 async function onRailChangeIcon(id: string): Promise<void> {
     selectTarget(id);
     await nextTick();
-    headerRef.value?.openIconPicker();
+    headerRefs.get(id)?.openIconPicker();
 }
 
 function onRailDuplicate(id: string): void {
@@ -202,14 +229,18 @@ function onRailDuplicate(id: string): void {
 async function onRailOpenAdvanced(id: string): Promise<void> {
     selectTarget(id);
     await nextTick();
-    await detailRef.value?.openAdvanced();
+    await detailRefs.get(id)?.openAdvanced();
 }
 
 // ---- 写入 ----
-const resetToken = ref(0);
-function report(subject: string, failure: ModelsFailure): void {
+const resetTokens = ref(new Map<string, number>());
+function report(subject: string, failure: ModelsFailure, providerId?: string): void {
     props.reportWriteFailure(subject, {reason: failureReason(port, failure), ...failureDetail(failure), uncertain: failure.code === "unknown-outcome"});
-    resetToken.value += 1;
+    if (providerId !== undefined) {
+        const next = new Map(resetTokens.value);
+        next.set(providerId, (next.get(providerId) ?? 0) + 1);
+        resetTokens.value = next;
+    }
 }
 const subjectOf = (provider: SnapshotProvider): string => text("subject.provider", {name: provider.name});
 
@@ -231,12 +262,12 @@ function tracked<T>(work: Promise<T>): Promise<T> {
 
 async function setKey(provider: SnapshotProvider, value: string): Promise<void> {
     const result = await tracked(props.store.call("setKey", {provider: provider.id, value}));
-    if (!result.ok) report(text("subject.key", {provider: provider.name}), result.failure);
+    if (!result.ok) report(text("subject.key", {provider: provider.name}), result.failure, provider.id);
 }
 
 async function clearKey(provider: SnapshotProvider): Promise<void> {
     const result = await tracked(props.store.call("clearKey", {provider: provider.id}));
-    if (!result.ok) report(text("subject.key", {provider: provider.name}), result.failure);
+    if (!result.ok) report(text("subject.key", {provider: provider.name}), result.failure, provider.id);
 }
 
 // ---- 用 ChatGPT 登录（输出 23）----
@@ -288,7 +319,7 @@ async function logout(provider: SnapshotProvider): Promise<void> {
 
 async function updateProvider(provider: SnapshotProvider, patch: ProviderPatch): Promise<void> {
     const result = await tracked(props.store.call("updateProvider", {id: provider.id, patch}));
-    if (!result.ok) report(subjectOf(provider), result.failure);
+    if (!result.ok) report(subjectOf(provider), result.failure, provider.id);
 }
 
 // ---- 协议检测（输出 21）----
@@ -439,7 +470,7 @@ async function signInChatgpt(): Promise<void> {
     props.connect.reset();
     selected.value = id;
     await nextTick();
-    await detailRef.value?.focusKey();
+    await detailRefs.get(id)?.focusKey();
 }
 
 async function leaveConnect(): Promise<void> {
@@ -568,6 +599,14 @@ async function applyManage(provider: SnapshotProvider, change: {add: ModelCandid
     managing.value = false;
 }
 
+// 浮动编辑模型或挑模型窗口有未保存改动时告知设置窗口，避免离开“服务商与模型”或关闭设置窗口时悄悄丢改动。
+watchEffect(() => {
+    const dirty = (editTarget.value !== null && editWindow.value?.dirty === true)
+        || (managing.value && manageWindow.value?.dirty === true);
+    props.setDirty(dirty);
+});
+onBeforeUnmount(() => props.setDirty(false));
+
 // ---- 删除服务商 ----
 const removing = ref(false);
 const removeId = ref<string | null>(null);
@@ -608,10 +647,10 @@ watch([() => props.focus, snapshot], async ([focus, now]) => {
     connecting.value = false;
     selected.value = target;
     await nextTick();
-    await detailRef.value?.focusKey();
+    await detailRefs.get(target)?.focusKey();
 }, {immediate: true, flush: "post"});
 
-let removal: Promise<string | null> | null = null;
+let removal: Promise<{readonly neighbour: string; readonly wasSelected: boolean} | null> | null = null;
 
 function removeProvider(): void {
     const provider = removeTarget.value;
@@ -619,13 +658,14 @@ function removeProvider(): void {
     const others = providers.value.filter((item) => item.id !== provider.id);
     const index = providers.value.findIndex((item) => item.id === provider.id);
     const neighbour = index < 0 ? others[0] ?? null : others[index] ?? others[index - 1] ?? null;
+    const wasSelected = selected.value === provider.id;
     removal = (async () => {
         const result = await props.store.call("removeProvider", {id: provider.id});
         if (!result.ok) {
-            report(subjectOf(provider), result.failure);
+            report(subjectOf(provider), result.failure, provider.id);
             return null;
         }
-        return neighbour?.id ?? "add";
+        return {neighbour: neighbour?.id ?? "add", wasSelected};
     })();
 }
 
@@ -636,21 +676,22 @@ async function onRemoveClosed(): Promise<void> {
     removal = null;
     removeId.value = null;
     removeOpenedWith = null;
-    const target = pending === null ? null : await pending;
-    if (target === null) {
+    const outcome = pending === null ? null : await pending;
+    if (outcome === null) {
         await nextTick();
-        if (origin === "header" && removed !== undefined && selected.value === removed) headerRef.value?.focusMore();
+        if (origin === "header" && removed !== undefined && selected.value === removed) headerRefs.get(removed)?.focusMore();
         else if (removed !== undefined) rail.value?.focusItem(removed);
         return;
     }
     if (removed !== undefined) await untilProviders((list) => !list.some((provider) => provider.id === removed));
-    if (target === "add") {
+    if (outcome.neighbour === "add") {
         await openConnect();
         return;
     }
-    selected.value = target;
+    // 删掉不是当前查看的那家时，保持右侧当前选中的服务商不动，只把焦点移到被删项的相邻侧栏项。
+    if (outcome.wasSelected) selected.value = outcome.neighbour;
     await nextTick();
-    rail.value?.focusItem(target);
+    rail.value?.focusItem(outcome.neighbour);
 }
 </script>
 
@@ -659,16 +700,11 @@ async function onRemoveClosed(): Promise<void> {
         <p v-if="!store.available.value" class="providers-page__notice" role="status">{{ text("readOnly") }}</p>
         <p v-if="snapshot === null && store.available.value" class="providers-page__loading">{{ text("connection.key.loading") }}</p>
 
-        <!-- 0 家空态：完整保留现版直连推荐、成本感受、代理提醒与“模型是什么？” -->
-        <div v-else-if="snapshot !== null && providers.length === 0" class="providers-page__empty-wrap">
-            <div class="providers-page__empty-card">
-                <ConnectPanel inline :leavable="false" :panel="connect" :chatgpt="chatgpt" @leave="leaveConnect" @sign-in="signInChatgpt" />
-            </div>
-        </div>
-
-        <!-- 有服务商：安静内侧栏（窄屏收成顶部下拉） + 右侧工作区 -->
-        <div v-else-if="snapshot !== null" class="providers-page__split">
+        <!-- 0 家空态与有服务商共用同一块 workspace 里的 ConnectPanel，避免首次接通（0→1）或回滚（1→0）重建面板丢焦点 -->
+        <div v-else-if="snapshot !== null" class="providers-page__split" :class="{'providers-page__split--empty': providers.length === 0}">
             <ProviderRail
+                v-if="providers.length > 0"
+                key="rail"
                 ref="rail"
                 :providers="providers"
                 :selected="connecting ? '' : selected"
@@ -683,8 +719,8 @@ async function onRemoveClosed(): Promise<void> {
                 @remove="(id) => openRemove(id, 'rail')"
             />
 
-            <div class="providers-page__workspace">
-                <div v-if="connecting" class="providers-page__connect-wrap">
+            <div key="workspace" class="providers-page__workspace">
+                <div v-if="connecting" class="providers-page__connect-wrap" :inert="disabled || undefined">
                     <div class="providers-page__empty-card">
                         <ConnectPanel inline :leavable="providers.length > 0" :panel="connect" :chatgpt="chatgpt" @leave="leaveConnect" @sign-in="signInChatgpt" />
                     </div>
@@ -702,66 +738,71 @@ async function onRemoveClosed(): Promise<void> {
                     @load="(id) => store.loadRows(id)"
                 />
 
-                <ProviderDetail
-                    v-else-if="current !== null"
-                    ref="detailRef"
-                    :provider="current"
-                    :rows="store.rowsOf(current.id).rows"
-                    :rows-loading="store.rowsOf(current.id).loading"
-                    :rows-failure="rowsFailureOf(current)"
-                    :template="templateOf(current)"
-                    :checks="store.checks"
-                    :role-usage="roleUsage(current)"
-                    :disabled="disabled"
-                    :reset-token="resetToken"
-                    :check-error="checkError(current)"
-                    :check-run="store.checkRuns.get(current.id) ?? null"
-                    :detect="detectState(current)"
-                    :source-error="sourceErrors.get(current.id) ?? ''"
-                    :login-link="loginLinks.get(current.id) ?? ''"
-                    :login-notice="loginNotices.get(current.id) ?? ''"
-                    :login-busy="loginBusy.get(current.id) ?? null"
-                    @login="startLogin(current)"
-                    @cancel-login="cancelLogin(current)"
-                    @logout="logout(current)"
-                    @reload-rows="store.loadRows(current.id)"
-                    @set-key="(value) => setKey(current!, value)"
-                    @clear-key="clearKey(current)"
-                    @update="(patch) => updateProvider(current!, patch)"
-                    @toggle-model="(id, enabled) => toggleModel(current!, id, enabled)"
-                    @check="(id) => store.check(current!.id, id)"
-                    @check-all="checkAll(current)"
-                    @detect="(model) => detectApi(current!, model)"
-                    @cancel-detect="stopDetect"
-                    @adopt="(api, connection) => adoptApi(current!, api, connection)"
-                    @cancel-checks="store.cancel(current.id)"
-                    @cancel-check="(id) => store.cancel(current!.id, id)"
-                    @edit-model="(id) => void openEdit(current!.id, id)"
-                    @add-model="void openEdit(current!.id, null)"
-                    @manage="void openManage(current)"
-                    @refresh-source="refreshSource(current)"
-                    @remove="openRemove(current.id, 'header')"
-                >
-                    <template #identity>
-                        <ProviderHeader
-                            ref="headerRef"
-                            :provider="current"
-                            :taken-names="takenNamesBut(current.id)"
-                            :builtin-keys="builtinKeys"
-                            :status="currentStatus"
-                            show-more
-                            :disabled="disabled"
-                            :icon-busy="iconBusy"
-                            :icon-error="iconError"
-                            :duplicating="duplicating"
-                            @rename="(name) => renameProvider(current!, name)"
-                            @set-icon="(icon) => setIcon(current!, icon)"
-                            @duplicate="duplicateProvider(current)"
-                            @open-advanced="detailRef?.openAdvanced()"
-                            @remove="openRemove(current.id, 'header')"
-                        />
-                    </template>
-                </ProviderDetail>
+                <!-- 按服务商 id 各自独立挂载并把回调绑定在 active 上，切换或被删时草稿/确认条/异步写绝不串到另一家 -->
+                <template v-else-if="current !== null">
+                    <ProviderDetail
+                        v-for="active in [current]"
+                        :key="active.id"
+                        :ref="(el) => bindDetailRef(active.id, el)"
+                        :provider="active"
+                        :rows="store.rowsOf(active.id).rows"
+                        :rows-loading="store.rowsOf(active.id).loading"
+                        :rows-failure="rowsFailureOf(active)"
+                        :template="templateOf(active)"
+                        :checks="store.checks"
+                        :role-usage="roleUsage(active)"
+                        :disabled="disabled"
+                        :reset-token="resetTokens.get(active.id) ?? 0"
+                        :check-error="checkError(active)"
+                        :check-run="store.checkRuns.get(active.id) ?? null"
+                        :detect="detectState(active)"
+                        :source-error="sourceErrors.get(active.id) ?? ''"
+                        :login-link="loginLinks.get(active.id) ?? ''"
+                        :login-notice="loginNotices.get(active.id) ?? ''"
+                        :login-busy="loginBusy.get(active.id) ?? null"
+                        @login="startLogin(active)"
+                        @cancel-login="cancelLogin(active)"
+                        @logout="logout(active)"
+                        @reload-rows="store.loadRows(active.id)"
+                        @set-key="(value) => setKey(active, value)"
+                        @clear-key="clearKey(active)"
+                        @update="(patch) => updateProvider(active, patch)"
+                        @toggle-model="(id, enabled) => toggleModel(active, id, enabled)"
+                        @check="(id) => store.check(active.id, id)"
+                        @check-all="checkAll(active)"
+                        @detect="(model) => detectApi(active, model)"
+                        @cancel-detect="stopDetect"
+                        @adopt="(api, connection) => adoptApi(active, api, connection)"
+                        @cancel-checks="store.cancel(active.id)"
+                        @cancel-check="(id) => store.cancel(active.id, id)"
+                        @edit-model="(id) => void openEdit(active.id, id)"
+                        @add-model="void openEdit(active.id, null)"
+                        @manage="void openManage(active)"
+                        @refresh-source="refreshSource(active)"
+                        @remove="openRemove(active.id, 'header')"
+                    >
+                        <template #identity>
+                            <ProviderHeader
+                                :key="active.id"
+                                :ref="(el) => bindHeaderRef(active.id, el)"
+                                :provider="active"
+                                :taken-names="takenNamesBut(active.id)"
+                                :builtin-keys="builtinKeys"
+                                :status="currentStatus"
+                                show-more
+                                :disabled="disabled"
+                                :icon-busy="iconBusy.has(active.id)"
+                                :icon-error="iconErrors.get(active.id) ?? ''"
+                                :duplicating="duplicating.has(active.id)"
+                                @rename="(name) => renameProvider(active, name)"
+                                @set-icon="(icon) => setIcon(active, icon)"
+                                @duplicate="duplicateProvider(active)"
+                                @open-advanced="detailRefs.get(active.id)?.openAdvanced()"
+                                @remove="openRemove(active.id, 'header')"
+                            />
+                        </template>
+                    </ProviderDetail>
+                </template>
             </div>
         </div>
 
@@ -884,6 +925,11 @@ async function onRemoveClosed(): Promise<void> {
     flex-direction: column;
     padding-left: var(--space-5);
     overflow: hidden;
+}
+
+.providers-page__split--empty .providers-page__workspace {
+    padding-left: 0;
+    padding-top: 0;
 }
 
 .providers-page__check-confirm {
