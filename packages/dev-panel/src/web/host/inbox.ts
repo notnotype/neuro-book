@@ -12,6 +12,8 @@ export type InboxArtifact = {
     artifactId: string;
     title: string | null;
     questions: InboxQuestion[];
+    /** 本产物待答题里标了必答的题数。 */
+    requiredCount: number;
     /** 提问的会话，去重；同一个会话只要有一道题的租约还在就算在。 */
     askers: Array<{key: string; active: boolean | null}>;
 };
@@ -28,11 +30,12 @@ export function groupInbox(items: readonly InboxItem[]): InboxRow[] {
         const key = `${item.workId}/${item.taskId}/${item.artifactId}`;
         let row = byKey.get(key);
         if (!row) {
-            row = {kind: "artifact", key, workId: item.workId, taskId: item.taskId, artifactId: item.artifactId, title: item.artifactTitle, questions: [], askers: []};
+            row = {kind: "artifact", key, workId: item.workId, taskId: item.taskId, artifactId: item.artifactId, title: item.artifactTitle, questions: [], requiredCount: 0, askers: []};
             byKey.set(key, row);
             rows.push(row);
         }
         row.questions.push(item);
+        if (item.required === true) row.requiredCount += 1;
         if (item.askedBy === null) continue;
         const asker = row.askers.find((entry) => entry.key === item.askedBy);
         if (!asker) row.askers.push({key: item.askedBy, active: item.askerActive});

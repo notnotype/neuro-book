@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {IconButton, ModalDialog} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
+import {useBackLayer} from "../host/back-layers.js";
 
 /** 答复里图片的缩略图条：上传中、已暂存、失败三种格子，点开看原图，能删的给去掉按钮。契约见同名 .md。 */
 export type AttachmentTile = {
@@ -23,6 +24,7 @@ const emit = defineEmits<{remove: [key: string]}>();
 const broken = ref<Record<string, boolean>>({});
 const previewKey = ref<string | null>(null);
 const preview = computed(() => props.items.find((item) => item.key === previewKey.value && item.src !== null) ?? null);
+useBackLayer(() => preview.value !== null, () => (previewKey.value = null));
 const failures = computed(() => props.items.filter((item) => item.state === "failed"));
 
 function sizeText(bytes: number | null): string {
