@@ -9,16 +9,16 @@
 
 ## 布局与交互
 
-- 顶行（`data-messages-head`）：宿主给了 `headTarget`（侧轨展开时顶行右端那一格）就送进去，没给（浮动窗的右边缘）时画在名单最上面（`is-inline`）。平时右对齐两个按钮：搜索（放大镜，联系人多于 8 个才有，`data-messages-search-open`）与加号（`data-messages-add-bot`，宿主给了 `addBot` 才有）。
-- 搜索：点了搜索整行换成搜索框（提示“搜索”，`data-messages-search`）与右端的叉（`data-messages-search-close`），顶行标 `data-rail-head-wide`，侧轨据此让它占满顶行、入口带让开；焦点进框。按名字筛（大小写不分）。框里 `Esc`：有字先清空；已空时换回按钮并发 `escape-search`，宿主把焦点交回聊天输入框。点叉清空并换回按钮。联系人减到不多于 8 个、框里也没字时换回按钮。
-- 加号：点了出浮层（nb-ui `Popover`，贴着按钮右对齐），内容是 `AgentAddBot`；开合经 `add-bot-open` 交宿主，`addBot.open` 受控。
+- 顶部（`data-messages-head`）：画在名单最上面，包含两行：
+  - 常驻搜索框（`data-messages-search`）：圆角浅底输入框，提示“搜索 Bot 或聊天”，实时按 Bot 名字与聊天标题筛选（大小写不分；Bot 名字未命中但子聊天命中时自动展开显示命中项）。有字时右端显示清空按钮（`data-messages-search-close`）。框里 `Esc`：有字先清空；已空时发 `escape-search`，宿主把焦点交回聊天输入框。
+  - `Bots` 分组标题行：左端写“Bots”，右端是加号（`data-messages-add-bot`，宿主给了 `addBot` 才有），点了出浮层（nb-ui `Popover`，贴着按钮右对齐），内容是 `AgentAddBot`；开合经 `add-bot-open` 交宿主，`addBot.open` 受控。
 - 一行一个联系人：
-  - 头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）、名字、时间（`last.at`，同会话列表的时间列）；
-  - 第二行：联系人带 `status` 时写它（`data-messages-status`，`data-activity` 是 `waiting` 或 `running`：等你点头是警示色，在做是蓝字），没有时写最后一句话（`last.text`），都没有写淡色的“还没有消息”。写什么由宿主按 docs/specs/bots/view.md 输出 2 的次序定；
-  - 右边是未读数（正整数才写）；
-  - 选中的行底色同会话面板的当前行，`aria-current`；
-  - 置顶的行（`pinnedAt` 不为空）在时间前面画一个淡色的小图钉，行上写 `data-contact-pinned`；图钉出现与消失淡入淡出（`opacity`，`--motion-fast`）。行的读屏文字多一段只给读屏的“已置顶”，不写 `aria-label`：行的读屏名由名字、时间、第二行、未读拼成，写了会把它们盖掉；
-  - 悬停或聚焦在这一行（`:focus-within`）时，时间的位置露出“更多”按钮（`data-messages-contact-more`，同会话面板的行，按钮与行是并列的兄弟），菜单开着时也露着；藏着时不接指针，点在那里的是这一行。没有悬停的设备（`@media (hover: none)`，触屏）上“更多”一直露着，能置顶的行的时间与图钉一直让位。
+  - 34×34 圆角方头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）、名字、时间（`last.at`，同会话列表的时间列）；
+  - 第二行：联系人带 `status` 时写它（`data-messages-status`，`data-activity` 是 `waiting` 或 `running`：等你点头是警示色，在做是强调色），没有时写最后一句话（`last.text`），都没有写淡色的“还没有消息”。写什么由宿主按 docs/specs/bots/view.md 输出 2 的次序定；
+  - 右边是未读数胶囊（正整数才写）；
+  - 选中的行底色轻暖凸显，`aria-current`；
+  - 置顶的行（`pinnedAt` 不为空）在名字后面画一个淡色的小图钉，行上写 `data-contact-pinned`；图钉出现与消失淡入淡出（`opacity`，`--motion-fast`）。行的读屏文字多一段只给读屏的“已置顶”，不写 `aria-label`：行的读屏名由名字、时间、第二行、未读拼成，写了会把它们盖掉；
+  - 悬停或聚焦在这一行（`:focus-within`）时，时间的位置露出操作组（支持树时带一步新开聊天 `+` `data-messages-contact-new-chat`、能置顶时带“更多” `data-messages-contact-more`，按钮与行是并列的兄弟），菜单开着时也露着；藏着时不接指针，点在那里的是这一行。没有悬停的设备（`@media (hover: none)`，触屏）上操作组一直露着，时间一直让位。
 - 联系人带 `tree` 时行尾多一个箭头（`data-messages-tree-toggle`，`aria-expanded`），点了发 `tree`（`tree.toggle`）；展开着时行下面是 `AgentChatTree`（几场聊天、派出去的活、人设与记忆），当前的底色标在里面开着的那一场上，联系人这一行只加重名字。点联系人的行照旧发 `open-contact`，不展开。搜索中也能展开。
 - 联系人的 `othersUnread` 为真（副聊天有新话）时头像右下角一个柔和的点（`data-messages-others-unread`），不并进未读数；出现与消失淡入淡出。
 - 置顶菜单（docs/specs/agent/conversation.md 输出 53 的“置顶入口”）：在行上按右键、`ContextMenu` 键或 Shift+F10，或点“更多”，出 nb-ui 的 `ContextMenu`，只有一项：没置顶时是“置顶”，置顶了是“取消置顶”（按菜单开着时联系人的 `pinnedAt` 写）。选了发 `pin-contact`（联系人 key、目标值与 `settled`），不改本地的次序：宿主调置顶，按新次序交回 `sections`，这次置顶有了结果（成功、失败、没有变化）时调 `settled`，成功的在调之前已交回新次序。搜索中的行同样有。菜单开着时这个联系人从 `sections` 里没了，菜单关掉。键盘打开时菜单在行的左下，“更多”打开时在按钮下面，右键在指针处。联系人的 `pinnable` 为 false（宿主的贡献方不支持置顶）时这一行没有菜单：不画“更多”，时间不让位，右键与按键不拦。
@@ -68,13 +68,13 @@ type AgentMessagesListEmits = {
 };
 ```
 
-类型 `MessagesContactSection`、`MessagesContact`、`MessagesAddBot` 见 `src/types.ts`。expose `focusSearch()`：有搜索按钮时打开搜索并聚焦框，没有时聚焦第一行。attrs 透传到根元素。
+类型 `MessagesContactSection`、`MessagesContact`、`MessagesAddBot` 见 `src/types.ts`。expose `focusSearch()`：直接聚焦并选中搜索框。attrs 透传到根元素。
 
 ## 状态
 
 见上面“布局与交互”的加载中、失败、空、没有命中。
 
-过渡（减少动效时行都直接换位）：图钉出现与消失淡入淡出（`--motion-fast`）；行换位置走移动的过渡（`--motion-move`、`--ease-layout`），行的集合变了、在搜索、第一次有最后一句话时直接换位（新出现与消失的行和别的行一起动会让人看不出谁是新的；启动时数完未读的那一次是一次整理，不是“谁收到了消息”）；“更多”按钮露出与藏起淡入淡出（`opacity`，`--motion-fast`），时间同时让位；置顶菜单出现与消失用 nb-ui `ContextMenu` 自己的进出过渡（组件一直挂着、只切 `open`，离场过渡中菜单项不跟着置顶的结果换字）；搜索框与按钮互换淡入淡出（`--motion-fast`）。减少动效时令牌为 0，都直接换。
+过渡（减少动效时行都直接换位）：图钉出现与消失淡入淡出（`--motion-fast`）；行换位置走移动的过渡（`--motion-move`、`--ease-layout`），行的集合变了、在搜索、第一次有最后一句话时直接换位（新出现与消失的行和别的行一起动会让人看不出谁是新的；启动时数完未读的那一次是一次整理，不是“谁收到了消息”）；行尾操作组（新开聊天与“更多”）露出与藏起淡入淡出（`opacity`，`--motion-fast`），时间同时让位；置顶菜单出现与消失用 nb-ui `ContextMenu` 自己的进出过渡（组件一直挂着、只切 `open`，离场过渡中菜单项不跟着置顶的结果换字）。减少动效时令牌为 0，都直接换。
 
 ## 不支持
 
@@ -84,4 +84,4 @@ type AgentMessagesListEmits = {
 
 ## 隐藏通道理由
 
-`state:inject`：翻译端口（`provideAgentText`），同包里的其它组件。`state:local`：宿主不绑 `botQuery` 时的搜索词；搜索框开着没有；置顶菜单开在哪一行、从哪个元素打开、离场过渡中画的项；等着滚进视野的那一行。`env:portal`：置顶菜单（nb-ui `ContextMenu`）渲染到 `body`；顶行 Teleport 进宿主给的元素；加号的浮层（nb-ui `Popover`）渲染到 `body`。`env:global`：列表挂着时在 `document` 上监听外部点击与按键（`ContextMenu` 一直挂着，它自己的监听，菜单关着时不动作，卸载时解除）。
+`state:inject`：翻译端口（`provideAgentText`），同包里的其它组件。`state:local`：宿主不绑 `botQuery` 时的搜索词；置顶菜单开在哪一行、从哪个元素打开、离场过渡中画的项；等着滚进视野的那一行。`env:portal`：置顶菜单（nb-ui `ContextMenu`）渲染到 `body`；加号的浮层（nb-ui `Popover`）渲染到 `body`。`env:global`：列表挂着时在 `document` 上监听外部点击与按键（`ContextMenu` 一直挂着，它自己的监听，菜单关着时不动作，卸载时解除）。

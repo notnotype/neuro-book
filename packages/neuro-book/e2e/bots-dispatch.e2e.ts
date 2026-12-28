@@ -263,20 +263,20 @@ test("加号添 bot：建好打开；到 12 个时顶行有搜索、按名字筛
     const toggle = rail(page).locator("[data-rail-toggle]");
     await toggle.click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
-    const head = railSegment(page, "head");
-    const rows = page.locator("[data-messages-list-panel] [data-messages-contact]");
+    const list = page.locator("[data-messages-list-panel]");
+    const rows = list.locator("[data-messages-contact]");
     await expect(rows).toHaveCount(1);
     for (let made = 1; made < 12; made += 1) {
-        await head.locator("[data-messages-add-bot]").click();
+        await list.locator("[data-messages-add-bot]").click();
         // 用“助手”预设：建出来的都叫这个名字，下面按“星璃”搜才只剩她一个。
         await page.locator("[data-add-bot-preset]", {hasText: "助手"}).click();
         await expect(rows).toHaveCount(made + 1);
         // 建好打开它（bots/view.md 输出 10）。
         await expect(title(page)).toHaveText("助手");
     }
-    // 第 9 个起顶行有搜索。
-    await head.locator("[data-messages-search-open]").click();
-    const search = head.locator("[data-messages-search] input");
+    // 名单顶部常驻搜索框，直接按名字与聊天标题筛。
+    const search = list.locator("[data-messages-search] input");
+    await search.click();
     await expect(search).toBeFocused();
     await page.keyboard.type("星璃");
     await expect(rows).toHaveCount(1);

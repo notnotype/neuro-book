@@ -105,8 +105,10 @@ const placement = computed((): MessagesSegmentPlacement => {
 const expanded = computed(() => rail?.expanded.value === true);
 /** 停靠着、区域隐藏或拖到零（视图此刻不可见）：“当前”退成弱描边。 */
 const weak = computed(() => placement.value.kind === "rail" && !props.context.visible.value);
-/** 名单的搜索词：视图段收起时列表拿掉，留在这里。 */
+/** 名单的搜索词：视图段收起时列表拿掉，留在这里；同步给 `chat-trees` 让搜索框同时搜聊天标题。 */
 const botQuery = ref("");
+watch(botQuery, (query) => props.trees.setSearchQuery(query), {immediate: true});
+onBeforeUnmount(() => props.trees.setSearchQuery(""));
 
 // ─── 联系人、选择与“看到”（`messages-model.ts`） ─────────────────────────
 

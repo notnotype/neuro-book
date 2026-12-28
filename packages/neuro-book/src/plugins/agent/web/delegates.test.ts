@@ -114,8 +114,8 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
         refuse: (code: string | null) => {
             refuse = code;
         },
-        chatTrees: () => {
-            const made = createChatTrees({providers: () => [{plugin: "nbook.bots", provider: gated}], trees: fakeTrees, remote, views, files: {list, watch}, t, newId});
+        chatTrees: (storage?: Parameters<typeof createChatTrees>[0]["storage"]) => {
+            const made = createChatTrees({providers: () => [{plugin: "nbook.bots", provider: gated}], trees: fakeTrees, remote, views, files: {list, watch}, t, newId, ...(storage === undefined ? {} : {storage})});
             const did: string[] = [];
             const host: ChatTreesHost = {
                 openChat: (id) => void did.push(`open ${id}`),
@@ -124,7 +124,7 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
                 stopWork: (id, work) => void did.push(`stop ${id} ${work}`),
                 openFile: (file, address) => void did.push(`${file} ${address}`),
             };
-            return {did, tree: () => made.treeOf("nbook.bots", gated, gated.contacts.value[0]!)!, handle: (action: Parameters<typeof made.handle>[1]) => made.handle(KEY, action, host), dispose: made.dispose};
+            return {did, tree: () => made.treeOf("nbook.bots", gated, gated.contacts.value[0]!)!, handle: (action: Parameters<typeof made.handle>[1]) => made.handle(KEY, action, host), setSearchQuery: made.setSearchQuery, dispose: made.dispose};
         },
         delegates: (viewInSessions?: (root: string, workId: string) => void) => createDelegates({
             host: {sessionId, owner: owner as never, act: (action) => void selected.push(action)},
@@ -166,6 +166,45 @@ describe("名单的三层", () => {
         await settle();
         expect([world.chatCalls.at(-1), world.borrowed]).toEqual(["leave lyra", []]);
         expect(setup({chatty: false}).chatTrees().tree()).toBeNull();
+    });
+
+    test("展开状态持久化：默认收起，手动展开后写回本地存储，刷新后恢复展开态；搜索副聊天时临时跟踪并展露命中聊天，清空恢复原态", async () => {
+        let saved: {bots: string[]; chats: string[]; files: string[]; memories: string[]} | null = null;
+        const storage = {
+            read: async () => saved,
+            write: (next: {bots: string[]; chats: string[]; files: string[]; memories: string[]}) => {
+                saved = next;
+            },
+        };
+        const world1 = setup();
+        const first = world1.chatTrees(storage);
+        expect(first.tree().open).toBe(false);
+        first.handle({type: "tree.toggle", open: true});
+        first.handle({type: "chat.toggle", sessionId: MAIN, open: true});
+        await settle();
+        expect(saved).toEqual({bots: [KEY], chats: [MAIN], files: [], memories: []});
+        first.dispose();
+
+        // 模拟刷新重建：恢复已保存的展开态。
+        const world2 = setup();
+        const second = world2.chatTrees(storage);
+        await settle();
+        expect(second.tree().open).toBe(true);
+        expect(second.tree().chats.find((entry) => entry.sessionId === MAIN)?.open).toBe(true);
+        second.handle({type: "tree.toggle", open: false});
+        await settle();
+        expect(second.tree().open).toBe(false);
+
+        // 收起态下搜索副聊天标题：临时跟踪并返回命中聊天；清空搜索回到收起态并停止跟踪。
+        second.setSearchQuery("大纲");
+        await settle();
+        expect(second.tree().open).toBe(true);
+        expect(second.tree().chats.map((entry) => entry.title)).toEqual(["第二卷大纲"]);
+        second.setSearchQuery("");
+        await settle();
+        expect(second.tree().open).toBe(false);
+        expect(world2.chatCalls.at(-1)).toBe("leave lyra");
+        second.dispose();
     });
 
     test("新开成了就打开它，没成把原因写在名单里；改名改的是会话的标题，没成同样写出来", async () => {

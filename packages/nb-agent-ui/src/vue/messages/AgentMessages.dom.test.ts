@@ -166,29 +166,27 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
         wrapper.unmount();
     });
 
-    it("展开：中段是名单、顶行（加号）送进 head；宿主请求展开之后调 focusSearch，名单挂上就聚焦第一行；底段的按钮展开时也在", async () => {
+    it("展开：中段是名单（顶部常驻搜索框与 Bots 标题加号）；宿主请求展开之后调 focusSearch 直接聚焦搜索框；底段的按钮展开时也在", async () => {
         const {wrapper, expanded, frame, targets} = mountFrame();
         frame().focusSearch();
         expanded.value = true;
         await nextTick();
         await nextTick();
+        await nextTick();
         expect($("[data-messages-segment]")!.getAttribute("data-messages-segment-state")).toBe("expanded");
-        expect(targets.head.querySelector("[data-messages-add-bot]")).not.toBeNull();
-        // 不到 9 个没有搜索按钮：焦点给第一行。
-        expect(targets.head.querySelector("[data-messages-search-open]")).toBeNull();
-        expect(document.activeElement).toBe($("[data-messages-contact='nbook.bots/lyra']"));
+        expect(targets.main.querySelector("[data-messages-add-bot]")).not.toBeNull();
+        const searchInput = targets.main.querySelector<HTMLInputElement>("[data-messages-search] input");
+        expect(searchInput).not.toBeNull();
+        expect(document.activeElement).toBe(searchInput);
         expect(targets.foot.querySelector<HTMLElement>("[data-rail-toggle]")!.closest<HTMLElement>(".acv-segment__foot")!.hidden).toBe(false);
         wrapper.unmount();
     });
 
-    it("12 个 bot：顶行有搜索按钮，点了整行换成搜索框（标 data-rail-head-wide）；Esc 有字先清空、已空收起并发 escape-search；搜索词留在宿主", async () => {
+    it("常驻搜索框：不限人数直接可用，支持搜 Bot 与聊天标题；Esc 有字先清空、已空发 escape-search；搜索词留在宿主", async () => {
         const {wrapper, expanded, targets, botQuery, events} = mountFrame({sections: MANY, expanded: true});
         await nextTick();
-        targets.head.querySelector<HTMLElement>("[data-messages-search-open]")!.click();
-        await nextTick();
-        expect(targets.head.querySelector("[data-rail-head-wide]")).not.toBeNull();
-        const input = () => targets.head.querySelector<HTMLInputElement>("[data-messages-search] input, input[data-messages-search]")!;
-        expect(document.activeElement).toBe(input());
+        const input = () => targets.main.querySelector<HTMLInputElement>("[data-messages-search] input")!;
+        input().focus();
         input().value = "天";
         input().dispatchEvent(new Event("input", {bubbles: true}));
         await nextTick();
@@ -199,12 +197,9 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
         input().dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
         await nextTick();
         expect(events).toEqual([["escape-search"]]);
-        expect(targets.head.querySelector("[data-messages-search]")).toBeNull();
-        expect(targets.head.querySelector("[data-messages-search-open]")).not.toBeNull();
+        expect(targets.main.querySelector("[data-messages-search]")).not.toBeNull();
 
         // 收起再展开：搜索词在宿主那边，留着。
-        targets.head.querySelector<HTMLElement>("[data-messages-search-open]")!.click();
-        await nextTick();
         input().value = "璃";
         input().dispatchEvent(new Event("input", {bubbles: true}));
         expanded.value = false;
@@ -220,7 +215,7 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
         const {wrapper, expanded, targets, events, addBot} = mountFrame();
         expanded.value = true;
         await nextTick();
-        targets.head.querySelector<HTMLElement>("[data-messages-add-bot]")!.click();
+        targets.main.querySelector<HTMLElement>("[data-messages-add-bot]")!.click();
         await flushPromises();
         expect(events).toEqual([["add-bot-open", true]]);
         addBot.value = {...ADD, open: true};
@@ -236,10 +231,10 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
         wrapper.unmount();
     });
 
-    it("宿主不给加号（addBot 为 null）：顶行没有加号", async () => {
+    it("宿主不给加号（addBot 为 null）：分组头没有加号", async () => {
         const {wrapper, targets} = mountFrame({expanded: true, addBot: null});
         await nextTick();
-        expect(targets.head.querySelector("[data-messages-add-bot]")).toBeNull();
+        expect(targets.main.querySelector("[data-messages-add-bot]")).toBeNull();
         wrapper.unmount();
     });
 
@@ -309,8 +304,7 @@ describe("AgentMessagesList", () => {
         attachTo: document.body,
     });
     const search = async (wrapper: ReturnType<typeof list>, value: string) => {
-        if (!wrapper.find("[data-messages-search]").exists()) await wrapper.get("[data-messages-search-open]").trigger("click");
-        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue(value);
+        await wrapper.get("[data-messages-search] input").setValue(value);
     };
 
     it("一个 bot 一行：第二行有 status 写它（等你点头是警示、在做是蓝字），没有写最后一句话，都没有写还没有消息；未读数；选中的行；没有“Bot / 会话”两个标签", () => {
@@ -355,15 +349,39 @@ describe("AgentMessagesList", () => {
         wrapper.unmount();
     });
 
-    it("顶行没有那一格时画在名单最上面；搜索按名字筛、没有命中写没有匹配；加载中、失败（重试发 retry-contacts）、空写“还没有 bot”", async () => {
-        const wrapper = list(MANY);
-        expect(wrapper.get("[data-messages-head]").classes()).toContain("is-inline");
+    it("搜索按 Bot 名字与聊天标题筛、没有命中写没有匹配；清空按钮复原列表；加载中、失败（重试发 retry-contacts）、空写“还没有 bot”", async () => {
+        const withTree: MessagesContactSection[] = [{
+            key: "nbook.bots",
+            state: {kind: "ready"},
+            contacts: [
+                {
+                    ...MANY[0]!.contacts[0]!,
+                    tree: {
+                        open: false,
+                        state: {kind: "ready"},
+                        chats: [
+                            {sessionId: "main", main: true, title: "主聊天", at: NOW, unread: 0, activity: "idle", unavailable: null, works: [], open: false},
+                            {sessionId: "side", main: false, title: "第二卷时间线考据", at: NOW, unread: 0, activity: "idle", unavailable: null, works: [], open: false},
+                        ],
+                        creating: false,
+                        problem: null,
+                        files: null,
+                    },
+                },
+                ...MANY[0]!.contacts.slice(1),
+            ],
+        }];
+        const wrapper = list(withTree);
+        expect(wrapper.find("[data-messages-head]").exists()).toBe(true);
         await search(wrapper, "璃");
         expect(wrapper.findAll("[data-messages-contact]")).toHaveLength(1);
+        await search(wrapper, "时间线考据");
+        expect(wrapper.findAll("[data-messages-contact]")).toHaveLength(1);
+        expect(wrapper.find("[data-chat='side']").exists()).toBe(true);
         await search(wrapper, "不存在");
         expect(wrapper.find("[data-messages-no-match]").exists()).toBe(true);
         await wrapper.get("[data-messages-search-close]").trigger("click");
-        expect([wrapper.find("[data-messages-search]").exists(), wrapper.findAll("[data-messages-contact]").length]).toEqual([false, 9]);
+        expect([wrapper.find("[data-messages-search]").exists(), wrapper.findAll("[data-messages-contact]").length]).toEqual([true, 9]);
 
         expect(list([{key: "a", state: {kind: "loading"}, contacts: []}]).find("[data-messages-loading]").exists()).toBe(true);
         const failed = list([{key: "a", state: {kind: "failed", message: "读不到 bot 列表（disconnected）。"}, contacts: []}]);

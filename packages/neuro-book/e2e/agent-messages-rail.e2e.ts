@@ -234,22 +234,21 @@ test("展开：名单一个 bot 一行，没有页签与底部导航；顶行右
     await expect(listPanel(page).getByRole("tab")).toHaveCount(0);
     await expect(page.locator("[data-messages-nav]")).toHaveCount(0);
 
-    const head = railSegment(page, "head");
-    await expect(head.locator("[data-messages-add-bot]")).toBeVisible();
-    await expect(head.locator("[data-messages-search-open]")).toHaveCount(0);
-    // 顶行在名单上面。
-    expect((await boxOf(head)).y + (await boxOf(head)).height).toBeLessThanOrEqual((await boxOf(listPanel(page))).y + 1);
+    await expect(listPanel(page).locator("[data-messages-add-bot]")).toBeVisible();
+    await expect(listPanel(page).locator("[data-messages-search] input")).toBeVisible();
+    // 顶部搜索与 Bots 标题在名单行上面。
+    expect((await boxOf(listPanel(page).locator("[data-messages-head]"))).y + (await boxOf(listPanel(page).locator("[data-messages-head]"))).height).toBeLessThanOrEqual((await boxOf(row)).y + 4);
     // 收起按钮：同一个元素，在底段、名单下面。
     await expect(railSegment(page, "foot").locator("[data-rail-toggle]")).toBeVisible();
     await expect(expandButton(page)).toHaveAttribute("aria-expanded", "true");
     expect((await boxOf(expandButton(page))).y).toBeGreaterThanOrEqual((await boxOf(row)).y + (await boxOf(row)).height);
 
     // 加号开出预设（bots/view.md 输出 10）；Esc 关上、焦点回加号。建 bot 在 bots-dispatch.e2e.ts，这里不改共用的状态根。
-    await head.locator("[data-messages-add-bot]").click();
+    await listPanel(page).locator("[data-messages-add-bot]").click();
     await expect(page.locator("[data-add-bot-preset]").first()).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("[data-add-bot]")).toHaveCount(0);
-    await expect(head.locator("[data-messages-add-bot]")).toBeFocused();
+    await expect(listPanel(page).locator("[data-messages-add-bot]")).toBeFocused();
 });
 
 // 覆盖 conversation.md 输出 57“打开”：右栏隐藏时点右轨里的 bot，显示右栏、打开她的主对话，打开之后焦点交给聊天输入框。
@@ -456,7 +455,7 @@ test("展开时的版式：顶行左边入口带、右边加号；只剩消息�
     await expandButton(page).click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
     await expect(band(page)).toBeHidden();
-    await expect(head.locator("[data-messages-add-bot]")).toBeVisible();
+    await expect(listPanel(page).locator("[data-messages-add-bot]")).toBeVisible();
     // 底段在展开时不藏：收起按钮就在里面。
     await expect(railSegment(page, "foot")).toBeVisible();
     await expect(expandButton(page)).toBeVisible();

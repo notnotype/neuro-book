@@ -79,7 +79,7 @@ import {contactStatusText} from "./work-text";
 import {createWorkTray} from "./work-tray";
 import type {WorkTray} from "./work-tray";
 import {collectVisibleBotKeys, createVisibilityTracker, resolveWaitingChatSession, selectWaitingOtherBot} from "./waiting-bot";
-import {createChatTrees} from "./chat-trees";
+import {ChatTreeExpandedSchema, createChatTrees} from "./chat-trees";
 import {createDelegates} from "./delegates";
 import type {Delegates} from "./delegates";
 import {createBotFiles} from "./bot-files";
@@ -237,6 +237,8 @@ const agentState = definePublicState(descriptor.id, {
 const RecentSchema = Type.Object({id: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false});
 /** 按位置（视图、页面）分键；作品范围按作品分区，没有打开作品时放用户层（输出：当前会话）。 */
 const DRAFTS_RECORD = defineRecord({key: "agent.drafts", scope: "user", locality: "local", version: 1, keyed: true, schema: DraftsSchema});
+/** Bot 名单的展开状态（默认全部收起，展开后刷新记住）。 */
+const CHAT_TREE_EXPANDED_RECORD = defineRecord({key: "agent.chat-tree-expanded", scope: "user", locality: "local", version: 1, schema: ChatTreeExpandedSchema});
 /** 外部对话的新对话选好、还没发出去的模型与思考等级；和它的草稿（`agent.drafts` 的 `chat-new`）同一个范围。 */
 const EXTERNAL_PICK_RECORD = defineRecord({key: "agent.external-pick", scope: "user", locality: "local", version: 1, schema: RuntimePickSchema});
 const ExternalDraftStateSchema = Type.Object({
@@ -1236,7 +1238,28 @@ export const agentBrowserPlugin: PluginDefinition = {
                 now: () => clock.now(),
             });
             /** 名单里联系人下面的一层（bots/delegates.md“名单的三层”）：插件级一份，视图重挂时展开着的照旧。 */
-            const chatTrees = createChatTrees({providers: () => providers.value, trees: dispatchTrees, remote, views: workViews, files, t: agentT, newId: () => crypto.randomUUID()});
+            const chatTrees = createChatTrees({
+                providers: () => providers.value,
+                trees: dispatchTrees,
+                remote,
+                views: workViews,
+                files,
+                t: agentT,
+                newId: () => crypto.randomUUID(),
+                storage: {
+                    read: async () => {
+                        const opened = await storage.open(CHAT_TREE_EXPANDED_RECORD);
+                        if (!opened.ok) return null;
+                        const snapshot = await opened.handle.read();
+                        return snapshot.status === "ok" ? snapshot.value : null;
+                    },
+                    write: (value) => {
+                        void storage.open(CHAT_TREE_EXPANDED_RECORD)
+                            .then((opened) => (opened.ok ? opened.handle.update(() => value) : undefined))
+                            .catch((error: unknown) => report("chat-tree-expanded-save-failed", String(error)));
+                    },
+                },
+            });
             context.signal.addEventListener("abort", () => chatTrees.dispose(), {once: true});
             /** 各对话位置的委托单（bots/delegates.md）：随宿主建一份、随插件停。 */
             const delegatesByPosition = new Map<ConversationPosition, Delegates>();
