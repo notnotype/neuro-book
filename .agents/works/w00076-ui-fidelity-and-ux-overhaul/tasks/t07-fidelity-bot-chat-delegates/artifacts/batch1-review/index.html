@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Bot 面板第 1 批：稿子和真机并排</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:20px 28px 60px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#f6f3ea);color:var(--nb-text-1,#2b2822)}
+main{max-width:1700px;margin:0 auto;display:grid;gap:40px}
+h2{font-size:18px;margin:0 0 2px}p{margin:0 0 10px;opacity:.78}
+img{display:block;width:100%;height:auto;border-radius:10px}
+.stack{display:grid;gap:12px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px;max-width:760px}
+[data-nbdev-option]{padding:9px 12px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:9px;cursor:pointer}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.nar{display:grid;grid-template-columns:360px 360px;gap:20px;align-items:start}
+figure{margin:0}figcaption{margin:0 0 6px;font-size:13px;opacity:.78}
+</style></head><body><main>
+<div><section data-nbdev-question="t07b1-chat" data-nbdev-type="single" data-nbdev-label="聊天页像不像稿子">
+<h2>1. 聊天页这样行吗？</h2><p>左边是稿子，右边是真机；下面一张是把派出去的活点开。左侧名单、主页和“立为交办”在后面几批，这一批没做。</p>
+<div class="opts"><div data-nbdev-option="ok">行</div><div data-nbdev-option="other">有地方要改，我来写</div></div></section>
+<div class="stack"><img src="img/chat-light.webp" alt="聊天页，左稿右真机"><img src="img/running-light.webp" alt="派出去的活点开，左稿右真机"></div></div>
+
+<div><section data-nbdev-question="t07b1-ask" data-nbdev-type="single" data-nbdev-label="等你批准和回答">
+<h2>2. 要你批准或回答时，这样行吗？</h2><p>都是真机：在输入框上面当场看改动、当场答。</p>
+<div class="opts"><div data-nbdev-option="ok">行</div><div data-nbdev-option="other">有地方要改，我来写</div></div></section>
+<div class="two"><img src="img/approval.webp" alt="批准改稿，真机"><img src="img/question.webp" alt="回答选择题，真机"></div></div>
+
+<div><section data-nbdev-question="t07b1-float" data-nbdev-type="single" data-nbdev-label="写作时的浮窗">
+<h2>3. 写作时的浮窗，两层头合成一层，行吗？</h2><p>都是真机：左边浮着，右边停靠。切换搭子、聊天和委托单、更多、停靠、收起都还在。</p>
+<div class="opts"><div data-nbdev-option="ok">行</div><div data-nbdev-option="other">有地方要改，我来写</div></div></section>
+<img src="img/writing-companion-head-light.webp" alt="写作浮窗，真机"></div>
+
+<div><section data-nbdev-question="t07b1-narrow" data-nbdev-type="single" data-nbdev-label="右栏窄宽度">
+<h2>4. IDE 右边的窄栏行吗？</h2>
+<div class="opts"><div data-nbdev-option="ok">行</div><div data-nbdev-option="other">有地方要改，我来写</div></div></section>
+<div class="nar"><figure><figcaption>Bot 聊天</figcaption><img src="img/narrow.webp" alt="窄栏 Bot 聊天，真机"></figure><figure><figcaption>Codex 对话，共用同一套外观</figcaption><img src="img/external.webp" alt="窄栏外部对话，真机"></figure></div></div>
+
+<details data-nbdev-skip><summary>备查：暗色</summary><img src="img/chat-dark.webp" alt="暗色聊天页" style="margin-top:12px"></details>
+</main></body></html>

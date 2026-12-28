@@ -1,0 +1,104 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "外部 Agent 并进对话界面",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f24737f1143b0f28547a801c1659b1cc50e667e1a374b5705f631c6a503e53e5",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "overall-merge",
+            "type": "single",
+            "label": "Codex 与 Antigravity 并进主对话的整体方案",
+            "options": [
+                {
+                    "value": "adopt-main",
+                    "label": "按主方案定稿"
+                },
+                {
+                    "value": "minor-tweak",
+                    "label": "大框架定，按批注微调"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "adopt-main"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "quota-placement",
+            "type": "single",
+            "label": "外部程序的额度入口放哪",
+            "options": [
+                {
+                    "value": "status-bar",
+                    "label": "A. 放底部状态栏右侧"
+                },
+                {
+                    "value": "composer-toolbar",
+                    "label": "B. 留在输入框左下工具栏"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "status-bar"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "bot-chat-external",
+            "type": "single",
+            "label": "Bot 聊天里模型下拉如何处理外部程序",
+            "options": [
+                {
+                    "value": "footer-link",
+                    "label": "A. 列表隐藏，底部留“新开独立对话”"
+                },
+                {
+                    "value": "hide-completely",
+                    "label": "B. 彻底不出现"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "footer-link"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T06:39:34.894Z"
+}

@@ -1,0 +1,27 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "review",
+    "answerId": "20261228T072703633Z-154663c3",
+    "artifactVersion": 4,
+    "contentHash": "5dc188ff00f38cafd6aea7ea2c329d55280f16ecf43120b254b31ec0c70656ba",
+    "submittedAt": "2026-12-28T07:27:03.530Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r2-model-picker": "other",
+        "r2-handoff-flow": "other",
+        "r2-bot-external-understand": "other",
+        "r2-catalog-cache": "other"
+    },
+    "comments": {
+        "r2-model-picker": "太复杂了，我要做到简约而不简单，你知道吗？你参考一下之前的那一些评审稿，把这个规则加上去吧。等一下，我又每次都跟你说一遍，你可以看一下目前开的这一个评审稿。这些稿件是之前我都通过的，觉得他们做得还是比较好的。\n你去看一下当时我是怎么做的，把这些规则提取出来，不然每次都要跟你说调这个 UI 风格，就比较麻烦。\nhttp://127.0.0.1:4400/artifact/w00066-workbench-redesign/t21-design-fidelity-audit/comparison-board\n目前我看你这里太复杂了，而且也不是很好看，设计感比较低，UI 规范也没有遵循。你可以查看之前做这些时候的设定，要找出原因来。\n\n比如说，这里很明显就有一个 UI 规范没有遵循：当我改“思考低中高”，或者改“全部角色 API codex antigravity”这一行的时候，会导致整个对话框高度发生变化，这就违反了一个 UI 规则。\n\n你反思一下吧，深度反思一下。这一版不论是UI还是UX都是比较垃圾的",
+        "r2-handoff-flow": "不好看，感觉有点垃圾啊，特别是你这张卡片太丑了，我早就对它不满意了。特别是一开始没有配置 API 时候的那张卡片也比较丑。\n\n感觉从这个切换到 Claude OPS 这种卡片，不如直接搞个弹窗",
+        "r2-bot-external-understand": "关于这个外部 Agent，注意：我们并不是想要用这个外部 Agent 本身，而是采用它的模型。\n\n所以一切原则都要基于此：我们只用到他们的模型，其他外部功能都不要。\n\n因此，在这里切换 BOT，或者直接拿外部 Agent 当 BOT 的话，也是要有 BOT 的记忆的。",
+        "r2-catalog-cache": "这个你参考一下 orca 吧，orca 好像是集中管理的。\n我们这里也可以作为集中管理，包括额度、权限，还有模型列表清单，它们是集中管理的吧。"
+    },
+    "note": null
+}

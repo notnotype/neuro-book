@@ -128,9 +128,28 @@ describe("答复（场景 1、2）", () => {
         const posted = await panel.send("POST", "/api/answers", {workId: "w00001-seed", taskId: "t01-seed", artifactId: "review", version: 1, values: {layout: "cards", approve: true}, comments: {layout: "卡片更直观"}, note: null});
         expect([posted.status, posted.body.errors]).toEqual([200, []]);
         expect(posted.body.revisions.records).toBeGreaterThan(before);
-        // 回应一到，收件箱就不该再挂着刚答完的题。
-        expect((await panel.get("/api/overview")).body.data.inbox).toEqual([]);
-        const answer = posted.body.data.answer as {answerId: string; submittedBy: unknown; values: unknown};
+        // 回应一到，收件箱就不该再挂着刚答完的题；「最近交过」立刻能看到这次提交与未采纳状态（经局部刷新，不靠全量扫描），且只含界面用到的字段。
+        const afterOverview = (await panel.get("/api/overview")).body.data as {
+            inbox: unknown[];
+            recentSubmitted: Array<{artifactId: string; adoption: string; lastAnswer: {version: number; submittedAt: string; valueCount: number; items: Array<{label: string; answer: string}>; ackedAt: string | null}}>;
+        };
+        expect(afterOverview.inbox).toEqual([]);
+        const answer = posted.body.data.answer as {answerId: string; submittedAt: string; submittedBy: unknown; values: unknown};
+        expect(afterOverview.recentSubmitted).toHaveLength(1);
+        expect(afterOverview.recentSubmitted[0]).toMatchObject({
+            artifactId: "review",
+            adoption: "waiting",
+            lastAnswer: {
+                version: 1,
+                submittedAt: answer.submittedAt,
+                valueCount: 2,
+                ackedAt: null,
+                items: [
+                    {label: "版式", answer: "卡片"},
+                    {label: "批准", answer: "同意"},
+                ],
+            },
+        });
         expect([answer.submittedBy, answer.values]).toEqual([{kind: "developer", device: "local"}, {layout: "cards", approve: true}]);
         expect((await git(fixture.main, "show", "--name-only", "--format=%s", "HEAD")).split("\n")).toEqual(["docs(w00001): t01 面板记下 review 的答复", "", `${ARTIFACT_DIR}/answers/${answer.answerId}.json`]);
         const view = await panel.get("/api/artifact/w00001-seed/t01-seed/review");
@@ -199,6 +218,82 @@ describe("答复（场景 1、2）", () => {
         expect([noteOnly.status, noteOnly.body.errors]).toEqual([200, []]);
         const skipAll = await panel.send("POST", "/api/answers", {...base, values: {}, note: null});
         expect([skipAll.status, skipAll.body.errors]).toEqual([200, []]);
+    }, 30_000);
+
+    test("S9：/api/overview 的 recentSubmitted 由服务端限条数（保留全部待采纳 + 补足至上限），且只下发界面真用得到的字段", async () => {
+        const fixture = await createFixture("write-overview-recent-cap");
+        // 构造 24 块已答产物：前 22 块已采纳（acked），最后 2 块未采纳（waiting），其中一块时间较早但仍未采纳。
+        for (let i = 1; i <= 24; i += 1) {
+            const id = `board-${String(i).padStart(2, "0")}`;
+            const dir = `${TASK_DIR}/artifacts/${id}`;
+            const day = String(Math.min(28, i)).padStart(2, "0");
+            const iso = `2026-12-${day}T10:00:00.000Z`;
+            const hex = i.toString(16).padStart(8, "0");
+            const answerId = `202612${day}T100000000Z-${hex}`;
+            const ackId = `20261228T110000000Z-${hex}`;
+            await fixture.write(`${dir}/index.html`, page());
+            await fixture.write(`${dir}/versions/v1.json`, `${JSON.stringify({
+                schema: "nbdev.artifact-version/v1",
+                workId: "w00001-seed",
+                taskId: "t01-seed",
+                artifactId: id,
+                version: 1,
+                supersedes: null,
+                action: "publish",
+                kind: "design",
+                title: `评审板 ${i}`,
+                entry: "index.html",
+                publishedAt: "2026-12-01T00:00:00.000Z",
+                state: "open",
+                files: ["index.html"],
+                contentHash: "0".repeat(64),
+                questions: [{id: "layout", type: "single", label: "版式", options: [{value: "cards", label: "卡片"}], required: true, recommend: [], origin: "markup", page: "index.html", about: null, since: 1, outcome: null}],
+            }, null, 2)}\n`);
+            await fixture.write(`${dir}/answers/${answerId}.json`, `${JSON.stringify({
+                schema: "nbdev.answer/v1",
+                workId: "w00001-seed",
+                taskId: "t01-seed",
+                artifactId: id,
+                answerId,
+                artifactVersion: 1,
+                contentHash: null,
+                submittedAt: iso,
+                submittedBy: {kind: "developer", device: "local"},
+                values: {layout: "cards"},
+                comments: {},
+                note: null,
+            }, null, 2)}\n`);
+            // board-01（最早）和 board-24（最新）留作 waiting，其余 22 块标已采纳。
+            if (i !== 1 && i !== 24) {
+                await fixture.write(`${dir}/answers/ack-${ackId}.json`, `${JSON.stringify({
+                    schema: "nbdev.answer-ack/v1",
+                    workId: "w00001-seed",
+                    taskId: "t01-seed",
+                    artifactId: id,
+                    ackId,
+                    answers: [answerId],
+                    through: answerId,
+                    included: [answerId],
+                    ackedAt: "2026-12-28T11:00:00.000Z",
+                }, null, 2)}\n`);
+            }
+        }
+        await fixture.commit("seed 24 answered boards");
+        const panel = await startPanel(fixture);
+        const overview = (await panel.get("/api/overview")).body.data as {recentSubmitted: Array<Record<string, unknown>>};
+        const list = overview.recentSubmitted;
+
+        // 上限 20 条，且最早那条未采纳（board-01）必须保留，最新（board-24）排第一。
+        expect(list).toHaveLength(20);
+        expect(list[0]?.artifactId).toBe("board-24");
+        expect(list.some((item) => item.artifactId === "board-01")).toBe(true);
+        // 只下发界面真用得到的字段：不含 workTitle/taskTitle/version/state/answerId/questionId。
+        const sample = list[0]!;
+        expect(Object.keys(sample).sort()).toEqual(["adoption", "artifactId", "lastAnswer", "taskId", "title", "waiting", "workId"]);
+        const last = sample.lastAnswer as Record<string, unknown>;
+        expect(Object.keys(last).sort()).toEqual(["ackedAt", "annotationCount", "attachmentCount", "items", "noteExcerpt", "submittedAt", "submittedBy", "valueCount", "version"]);
+        const firstItem = (last.items as Array<Record<string, unknown>>)[0]!;
+        expect(Object.keys(firstItem).sort()).toEqual(["answer", "label"]);
     }, 30_000);
 });
 

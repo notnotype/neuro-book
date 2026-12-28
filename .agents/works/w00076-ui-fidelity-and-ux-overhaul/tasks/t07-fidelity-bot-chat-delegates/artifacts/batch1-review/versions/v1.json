@@ -1,0 +1,116 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "batch1-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "Bot 面板第 1 批：稿子和真机并排",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "292f494d47dcac9f7094ba705534b6f7511df462bac6298949f2583e571a5197",
+    "files": [
+        "img/approval.webp",
+        "img/chat-dark.webp",
+        "img/chat-light.webp",
+        "img/external.webp",
+        "img/narrow.webp",
+        "img/question.webp",
+        "img/running-light.webp",
+        "img/writing-companion-head-light.webp",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t07b1-chat",
+            "type": "single",
+            "label": "聊天页像不像稿子",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行"
+                },
+                {
+                    "value": "other",
+                    "label": "有地方要改，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t07b1-ask",
+            "type": "single",
+            "label": "等你批准和回答",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行"
+                },
+                {
+                    "value": "other",
+                    "label": "有地方要改，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t07b1-float",
+            "type": "single",
+            "label": "写作时的浮窗",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行"
+                },
+                {
+                    "value": "other",
+                    "label": "有地方要改，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t07b1-narrow",
+            "type": "single",
+            "label": "右栏窄宽度",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行"
+                },
+                {
+                    "value": "other",
+                    "label": "有地方要改，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T07:12:27.585Z"
+}

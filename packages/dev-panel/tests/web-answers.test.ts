@@ -1,5 +1,23 @@
 import {describe, expect, test} from "bun:test";
-import {answerText, clearDraftQuestion, editingValue, emptyAnswerDraft, groupQuestions, isBlankAnswer, isNewQuestion, setDraftValue, submittedValue} from "../src/web/host/answers.js";
+import {
+    activeQuestionsInOrder,
+    answerText,
+    buildAnswerSubmission,
+    cancelEditDraftQuestion,
+    clearDraftQuestion,
+    editingValue,
+    emptyAnswerDraft,
+    evaluateAnswerDraft,
+    formatSubmitLabel,
+    groupQuestions,
+    isBlankAnswer,
+    isNewQuestion,
+    isQuestionFilledInDraft,
+    nextUnansweredQuestion,
+    setDraftValue,
+    startEditDraftQuestion,
+    submittedValue,
+} from "../src/web/host/answers.js";
 import type {QuestionState, VersionQuestion} from "../src/web/host/types.js";
 
 /** 产物页侧栏的分组（t15 阶段 4 第 1 批）：待答、已答、之前几版的题、已取代与撤回。 */
@@ -74,5 +92,113 @@ describe("清空了的题回到没答（t19、t26）", () => {
             attachments: [image("b".repeat(32), "b"), image("c".repeat(32), null)],
             annotations: [],
         });
+    });
+});
+
+describe("核对单与底条共享逻辑（t29 第 1 批）", () => {
+    test("activeQuestionsInOrder 保留题表自然顺序并排除撤回、取代与之前几版的题", () => {
+        const list = [
+            state(question("q1", {required: false}), "open"),
+            state(question("old", {page: null}), "answered", "a"),
+            state(question("q2", {required: true}), "answered", "b"),
+            state(question("gone", {outcome: {kind: "withdrawn", in: 2, reason: "explicit"}}), "withdrawn"),
+            state(question("q3", {origin: "ask", page: null, required: false}), "open"),
+        ];
+        expect(activeQuestionsInOrder(list).map((entry) => entry.question.id)).toEqual(["q1", "q2", "q3"]);
+    });
+
+    test("nextUnansweredQuestion 按自然顺序找下一道未答题，到尾回绕，全答完返回 null", () => {
+        const list = [
+            state(question("q1", {required: false}), "open"),
+            state(question("q2", {required: false}), "answered", "a"),
+            state(question("q3", {origin: "ask", page: null, required: false}), "open"),
+            state(question("q4", {required: false}), "open"),
+        ];
+        let draft = emptyAnswerDraft();
+        expect(nextUnansweredQuestion(list, draft, null)?.question.id).toBe("q1");
+        expect(nextUnansweredQuestion(list, draft, "q1")?.question.id).toBe("q3");
+        expect(nextUnansweredQuestion(list, draft, "q3")?.question.id).toBe("q4");
+        expect(nextUnansweredQuestion(list, draft, "q4")?.question.id).toBe("q1");
+
+        draft = setDraftValue(draft, "q1", "a", true);
+        expect(isQuestionFilledInDraft(list[0]!, draft)).toBe(true);
+        expect(nextUnansweredQuestion(list, draft, "q4")?.question.id).toBe("q3");
+
+        draft = setDraftValue(draft, "q3", "__other__", false);
+        draft = setDraftValue(draft, "q4", "b", true);
+        expect(nextUnansweredQuestion(list, draft, "q1")).toBeNull();
+    });
+
+    test("startEditDraftQuestion 与 cancelEditDraftQuestion 对称进出改答，未动过的已答题不进提交载荷", () => {
+        const q1 = state(question("q1", {required: false}), "answered", "a");
+        const q2 = state(question("q2", {required: false}), "answered", "b");
+        const list = [q1, q2];
+        let draft = emptyAnswerDraft();
+        expect(evaluateAnswerDraft(list, draft, false).ready).toBe(false);
+
+        draft = startEditDraftQuestion(draft, q1);
+        draft = setDraftValue(draft, "q1", "__other__", false);
+        draft = {...draft, comments: {...draft.comments, q1: "按我说的来"}};
+
+        const eval1 = evaluateAnswerDraft(list, draft, false);
+        expect(eval1.ready).toBe(true);
+        expect(eval1.chosen.map((entry) => entry.question.id)).toEqual(["q1"]);
+        expect(formatSubmitLabel(eval1, draft.note, 2)).toBe("提交 1 题");
+
+        const payload = buildAnswerSubmission(list, draft);
+        expect(payload.values).toEqual({q1: "__other__"});
+        expect(payload.comments).toEqual({q1: "按我说的来"});
+
+        const reverted = cancelEditDraftQuestion(draft, "q1");
+        expect(evaluateAnswerDraft(list, reverted, false).chosen).toEqual([]);
+        expect(reverted.editing).toEqual({});
+    });
+
+    test("必答题只写说明或只附图未选值时不算已填，“下一题”不跳过它；带非法草稿值的题也不算已填（S1）", () => {
+        const req = state(question("r1", {required: true}), "open");
+        const opt = state(question("o1", {required: false}), "open");
+        const list = [req, opt];
+
+        const commentOnly = {...emptyAnswerDraft(), comments: {r1: "先留个言"}};
+        expect(isQuestionFilledInDraft(req, commentOnly)).toBe(false);
+        expect(nextUnansweredQuestion(list, commentOnly, null)?.question.id).toBe("r1");
+
+        const imageOnly = {...emptyAnswerDraft(), attachments: [{uploadId: "a".repeat(32), questionId: "r1", name: "a.png", mime: "image/png", size: 10, width: 4, height: 3}]};
+        expect(isQuestionFilledInDraft(req, imageOnly)).toBe(false);
+        expect(nextUnansweredQuestion(list, imageOnly, null)?.question.id).toBe("r1");
+
+        // 选答题发新版删掉旧选项：草稿里留着无效旧值时不算已填。
+        const staleOpt = setDraftValue(emptyAnswerDraft(), "o1", "deleted-opt", false);
+        expect(isQuestionFilledInDraft(opt, staleOpt)).toBe(false);
+
+        // 选答题未动取值但写了说明算已填。
+        const optComment = {...emptyAnswerDraft(), comments: {o1: "只写说明"}};
+        expect(isQuestionFilledInDraft(opt, optComment)).toBe(true);
+    });
+
+    test("已答多选/文字题带旧说明，进入改答后清空取值：报错禁止提交且绝不静默回交旧答案；未清空只改说明则照常提交（S4）", () => {
+        const multi = state(question("m1", {type: "multi", required: false}), "answered", ["a"]);
+        multi.answer!.comment = "旧说明";
+        const text = state(question("t1", {type: "text", options: [], required: false}), "answered", "旧文字");
+        text.answer!.comment = "旧备注";
+
+        // 1. 只改说明不改取值：照常提交原值与新说明。
+        const editCommentOnly = {...startEditDraftQuestion(emptyAnswerDraft(), multi), comments: {m1: "新说明"}};
+        expect(evaluateAnswerDraft([multi], editCommentOnly, false).ready).toBe(true);
+        expect(buildAnswerSubmission([multi], editCommentOnly)).toMatchObject({values: {m1: ["a"]}, comments: {m1: "新说明"}});
+
+        // 2. 多选取消勾选全部选项：必须报错并禁用提交，且 buildAnswerSubmission 不回交旧值 ["a"]。
+        const clearedMulti = setDraftValue(startEditDraftQuestion(emptyAnswerDraft(), multi), "m1", [], false);
+        const multiEval = evaluateAnswerDraft([multi], clearedMulti, false);
+        expect(multiEval.ready).toBe(false);
+        expect(multiEval.problems.m1).toBeTruthy();
+        expect(buildAnswerSubmission([multi], clearedMulti).values).not.toHaveProperty("m1");
+
+        // 3. 文字题删空：同样报错并禁止提交，不回交 "旧文字"。
+        const clearedText = setDraftValue(startEditDraftQuestion(emptyAnswerDraft(), text), "t1", "   ", false);
+        const textEval = evaluateAnswerDraft([text], clearedText, false);
+        expect(textEval.ready).toBe(false);
+        expect(textEval.problems.t1).toBeTruthy();
+        expect(buildAnswerSubmission([text], clearedText).values).not.toHaveProperty("t1");
     });
 });

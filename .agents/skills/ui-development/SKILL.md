@@ -12,6 +12,7 @@ description: 指导 NeuroBook 与 nb-ui 的前端与 UI 开发、组件设计与
 | 关注事项 | 唯一真相源 | 说明 |
 |---|---|---|
 | **视觉判据与设计哲学** | [`packages/nb-ui/docs/design-language.md`](../../../packages/nb-ui/docs/design-language.md) | 视觉判据、设计取舍与踩过的坑。 |
+| **开发者点过头的样子** | [`design-review/house-style.md`](../design-review/house-style.md) | 照哪份通过稿画、最常被打回的几条、交稿前怎么并排看和量外框。先读这一份。 |
 | **工程标准** | [`packages/nb-ui/docs/ui-development-spec.md`](../../../packages/nb-ui/docs/ui-development-spec.md) | 跨组件的工程合同：取值消费、浮层外框、弹出列表、滚动条、自检清单。单个组件的参数在同名 `.md`。 |
 | **组件连接与契约约束** | [`docs/standards/code/components.md`](../../../docs/standards/code/components.md) | 明面/隐藏通道划分、frontmatter 标签、同名 `.md` 规范、5 配方与 4 禁止规则。 |
 | **前端工程与存储边界** | [`docs/standards/code/frontend.md`](../../../docs/standards/code/frontend.md) | 客户端存储分层（严禁裸写 localStorage）、Tailwind/CSS 变量、390px 窄屏适配。 |

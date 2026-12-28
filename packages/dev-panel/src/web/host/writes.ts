@@ -56,14 +56,16 @@ export function useWrite(): WriteRun {
     const pending = ref(false);
     const slowText = ref("");
     let timer: ReturnType<typeof setTimeout> | null = null;
-    /** 当前这一次写；换了（结束、又发了一次）之后，之前那次的查询结果不再用。 */
-    let current: string | null = null;
-    const clear = () => {
+    /** 当前在途的写请求 id（单飞守卫）；非空时拒绝并发重入，结束或 scope 销毁时清空。 */
+    let activeWriteId: string | null = null;
+    const stopTimer = () => {
         if (timer) clearTimeout(timer);
         timer = null;
-        current = null;
     };
-    onScopeDispose(clear);
+    onScopeDispose(() => {
+        stopTimer();
+        activeWriteId = null;
+    });
     const poll = async (writeId: string) => {
         let waiting = false;
         try {
@@ -72,7 +74,7 @@ export function useWrite(): WriteRun {
             // 问不到只影响提示的措辞，写请求自己会报连接问题。
             if (!(error instanceof ApiError)) throw error;
         }
-        if (current !== writeId) return;
+        if (activeWriteId !== writeId) return;
         slowText.value = waiting ? "在等别的写入完成…" : "正在保存…";
         timer = setTimeout(() => void poll(writeId), WAIT_POLL_MS);
     };
@@ -80,13 +82,28 @@ export function useWrite(): WriteRun {
         pending,
         slowText,
         async run(send) {
-            clear();
+            if (activeWriteId !== null) {
+                return {
+                    ok: false,
+                    failure: {
+                        code: "already_pending",
+                        message: "上一次写入还没有结束，请稍候",
+                        details: {},
+                        data: null,
+                        warnings: [],
+                        action: "none",
+                        writtenPaths: [],
+                    },
+                };
+            }
+            stopTimer();
             // 面板可能走 http 的局域网地址，那里没有 `crypto.randomUUID`。
             const writeId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-            current = writeId;
+            activeWriteId = writeId;
             pending.value = true;
             slowText.value = "";
             timer = setTimeout(() => {
+                if (activeWriteId !== writeId) return;
                 slowText.value = "正在保存…";
                 void poll(writeId);
             }, SLOW_MS);
@@ -96,9 +113,12 @@ export function useWrite(): WriteRun {
                 if (!(error instanceof ApiError)) console.error("写请求失败", error);
                 return {ok: false, failure: describeFailure(error)};
             } finally {
-                clear();
-                pending.value = false;
-                slowText.value = "";
+                if (activeWriteId === writeId) {
+                    stopTimer();
+                    activeWriteId = null;
+                    pending.value = false;
+                    slowText.value = "";
+                }
             }
         },
     };

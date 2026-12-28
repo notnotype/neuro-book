@@ -745,7 +745,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         const footWrap = element("div", {class: "inline-foot"});
         if (question.state === "answered") {
             const line = element("div", {class: "inline-answered"});
-            line.append(element("span", {}, "已答："), element("span", {class: "answer"}, question.answerText ?? ""), element("span", {}, "（要改答，打开答题栏点“改答”）"));
+            line.append(element("span", {}, "已答："), element("span", {class: "answer"}, question.answerText ?? ""), element("span", {}, "（要改答，打开右下核对单直接改）"));
             footWrap.append(line);
             root.append(footWrap);
             return;
@@ -873,7 +873,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             const box = element("div", {class: "box", role: "group", "aria-label": `答题：${question.label}`});
             const line = element("div", {class: "foot"});
             line.append(element("span", {}, "已答："), element("span", {class: "answer"}, question.answerText ?? ""));
-            box.append(line, element("p", {class: "reason"}, "要改答，在右边侧栏点“改答”。"));
+            box.append(line, element("p", {class: "reason"}, "要改答，在右下核对单里直接改。"));
             root.append(box);
             return;
         }
@@ -1033,10 +1033,10 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         const status = root.querySelector(".status");
         if (status) {
             status.className = question.changed ? "status changed" : "status";
-            status.textContent = question.changed ? "已填，还没提交：在右边侧栏提交" : "";
+            status.textContent = question.changed ? "已填，还没提交：在右下核对单提交" : "";
         }
         const images = root.querySelector(".images");
-        if (images) images.textContent = (question.attachments ?? 0) > 0 ? `已附 ${question.attachments} 张图片，在右边侧栏看` : "";
+        if (images) images.textContent = (question.attachments ?? 0) > 0 ? `已附 ${question.attachments} 张图片，在右下核对单看` : "";
     }
 
     function applyState(message: Extract<ShellMessage, {type: "nbdev:state"}>): void {

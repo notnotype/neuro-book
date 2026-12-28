@@ -1,5 +1,5 @@
 import {onScopeDispose, watch} from "vue";
-import type {Router} from "vue-router";
+import type {RouteLocationRaw, Router} from "vue-router";
 
 /**
  * 返回键先关最上面那层（t27）：盖在页面上的层（放大看图、铺满、抽屉……）每开一层，就在浏览器历史里垫一条同地址的记录。
@@ -39,26 +39,37 @@ export type BackLayers = {
     popped: () => void;
     /** 层数没变也重新对齐一次：路由切页结束、页面刚装上。 */
     reconcile: () => void;
+    /**
+     * 离开当前页前清掉垫层：0 层直接 `goTo(false)`（push）；1 层清空层栈并 `goTo(true)`（replace 就地覆盖垫层记录）；
+     * 多于 1 层先退到 depth=1 再 `goTo(true)`，不留按了没反应的死记录。
+     */
+    leave: (goTo: (replace: boolean) => void) => void;
 };
 
 export function createBackLayers(history: BackLayerHistory): BackLayers {
     const layers: Array<{close: () => void}> = [];
-    let scheduled = false;
+    let scheduledCancel: (() => void) | null = null;
     /** 正在等自己发出的 `go`；值是取消超时的函数。 */
     let traversing: (() => void) | null = null;
+    /** 多层离开时挂起的替换导航：等 `go(-(actual - 1))` 落地后用 `replace` 覆掉最后一层。 */
+    let pendingLeave: ((replace: boolean) => void) | null = null;
     let lastPosition = history.position();
     let movingForward = false;
 
+    function cancelScheduled(): void {
+        scheduledCancel?.();
+        scheduledCancel = null;
+    }
+
     function reconcile(): void {
         // 等一拍：同一次点击里关一层又开一层、关掉浮层紧接着切页，都只看最后的结果。
-        if (scheduled) return;
-        scheduled = true;
-        history.later(apply, 0);
+        if (scheduledCancel !== null || pendingLeave !== null) return;
+        scheduledCancel = history.later(apply, 0);
     }
 
     function apply(): void {
-        scheduled = false;
-        if (traversing || history.navigating()) return;
+        scheduledCancel = null;
+        if (traversing || pendingLeave !== null || history.navigating()) return;
         const actual = history.depth();
         const wanted = layers.length;
         if (actual < wanted) {
@@ -94,6 +105,14 @@ export function createBackLayers(history: BackLayerHistory): BackLayers {
             const own = traversing !== null;
             traversing?.();
             traversing = null;
+            if (pendingLeave !== null) {
+                const finish = pendingLeave;
+                pendingLeave = null;
+                movingForward = false;
+                lastPosition = position;
+                finish(true);
+                return;
+            }
             if (!own) {
                 movingForward = position > lastPosition;
                 // 先从表里摘掉再关：`close` 触发的登记注销因此什么都不做。
@@ -103,6 +122,29 @@ export function createBackLayers(history: BackLayerHistory): BackLayers {
             reconcile();
         },
         reconcile,
+        leave(goTo) {
+            cancelScheduled();
+            layers.length = 0;
+            movingForward = false;
+            const actual = history.depth();
+            if (actual <= 0) {
+                goTo(false);
+                return;
+            }
+            if (actual === 1) {
+                goTo(true);
+                return;
+            }
+            traversing?.();
+            pendingLeave = goTo;
+            traversing = history.later(() => {
+                traversing = null;
+                const finish = pendingLeave;
+                pendingLeave = null;
+                finish?.(true);
+            }, TRAVERSAL_TIMEOUT_MS);
+            history.go(-(actual - 1));
+        },
     };
 }
 
@@ -168,4 +210,28 @@ export function useBackLayer(isOpen: () => boolean, close: () => void): void {
 /** 页面里的浮层由消息驱动，不是一个开合状态：直接开层。没装时返回空的登记。 */
 export function openBackLayer(close: () => void): () => void {
     return installed?.open(close) ?? (() => undefined);
+}
+
+/**
+ * 带着可能打开的返回层导航到别的路由：目标与当前不同且此刻有垫层时，退掉多余垫层并用 `router.replace`
+ * 覆盖最后一层，不在浏览器历史里留下按了没反应的死记录。
+ */
+export function navigateFromLayers(router: Router, to: RouteLocationRaw): void {
+    const resolved = router.resolve(to);
+    if (!installed || resolved.fullPath === router.currentRoute.value.fullPath) {
+        void router.push(to);
+        return;
+    }
+    installed.leave((replace) => {
+        if (!replace) {
+            void router.push(to);
+            return;
+        }
+        // vue-router 的 replace 会把旧 history.state 浅拷贝到新记录上，必须显式把 nbdevLayer 归 0，
+        // 否则 afterEach 的 reconcile 会以为新页面仍垫着一层而触发 history.go(-1) 弹回原页。
+        const target = typeof to === "string"
+            ? {path: resolved.path, query: resolved.query, hash: resolved.hash, state: {nbdevLayer: 0}}
+            : {...to, state: {...(to.state ?? {}), nbdevLayer: 0}};
+        void router.replace(target);
+    });
 }
