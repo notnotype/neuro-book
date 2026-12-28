@@ -599,7 +599,35 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__end {
+    position: relative;
     margin-inline-start: auto;
+}
+
+/*
+ * 标题靠左的接管头（如 Bot 聊天与外部 Agent 窄栏）：平时看不见的框架按钮不占右端宽度，让视图的“⋯”紧贴面板最右缘；
+ * 悬停或键盘聚焦时，框架按钮在“⋯”紧左侧原位淡入覆盖空白，不推动标题、切换控件或“⋯”。
+ * 按下态（最大化后的还原）与触屏设备保持在常规流里常显。
+ */
+@media (hover: hover) {
+    .workbench-panel-head--view-start .workbench-panel-head__end > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
+        position: absolute;
+        top: 50%;
+        right: 0;
+        z-index: 2;
+        padding-inline-start: var(--space-1);
+        border-radius: var(--radius-button-sm, var(--radius-control));
+        background: var(--panel-surface);
+        box-shadow: -8px 0 10px var(--panel-surface);
+        transform: translateY(-50%);
+    }
+
+    .workbench-panel-head--view-start .workbench-panel-head__end:has(> .workbench-panel-head__view-end:not(:empty)) > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
+        right: calc(100% + var(--space-1));
+    }
+
+    :global([data-hover-actions-scope]:not(:hover):not(:focus-within):not([data-hover-actions-active])) .workbench-panel-head--view-start .workbench-panel-head__end > .workbench-panel-head__actions[data-hover-actions="frame"]:not([data-nb-agent-reveal]):not(:has([aria-expanded="true"], [data-state="open"], [aria-pressed="true"])) {
+        pointer-events: none;
+    }
 }
 
 /* 接管标题区时单独的展开标记。 */
