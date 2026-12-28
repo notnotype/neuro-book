@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "batch1",
+    "ackId": "20261228T084653277Z-ce1cd19b",
+    "answers": [
+        "20261228T084529556Z-7563a888"
+    ],
+    "through": "20261228T084529556Z-7563a888",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t14-settings-audit-models-page/README.md"
+    ],
+    "ackedAt": "2026-12-28T08:46:53.277Z"
+}
