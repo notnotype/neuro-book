@@ -1,6 +1,6 @@
 import {mount} from "@vue/test-utils";
 import {nextTick} from "vue";
-import {describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import type {PendingApprovalView, PendingInputView} from "../../types";
 import AgentWizard from "./AgentWizard.vue";
@@ -319,6 +319,90 @@ describe("收起与焦点", () => {
         const answers = {f: [{selected: [], form: {a: 1}, formInvalid: true}, {selected: ["甲"]}]};
         const view = wizard(pending, {collapsed: false, step: 1, approvals: {}, notes: {}, answers} as never);
         expect(view.get("[data-question-submit]").attributes("disabled")).toBeDefined();
+        view.unmount();
+    });
+});
+
+describe("第 5 项：批准与提问卡视觉与安全边界", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("隐藏原始 URI 前缀：路径芯片和对比头只露可读路径，完整原始 URI 保留在 title", () => {
+        const view = wizard([{
+            ...approval("a", "edit"),
+            args: {path: "projects://starflaw/正文/第42章_残炉.md"},
+            preview: {state: "ready", files: [{address: "projects://starflaw/正文/第42章_残炉.md", kind: "diff", before: "霜渡", after: "断霜津"}]},
+        }]);
+        const detail = view.get("[data-wizard-detail]");
+        expect(detail.text()).toBe("正文 / 第42章_残炉.md");
+        expect(detail.text()).not.toContain("projects://");
+        expect(detail.attributes("title")).toBe("projects://starflaw/正文/第42章_残炉.md");
+        view.unmount();
+    });
+
+    it("预览失败保护：按真实 code 直说原因，批准按钮降级（非 primary），且按回车不会批准", async () => {
+        const view = wizard([{
+            ...approval("fail-np", "write"),
+            args: {path: "project://正文/第42章.md", content: "测试正文"},
+            preview: {state: "ready", files: [{address: "project://正文/第42章.md", kind: "failed", code: "no-project"}]},
+        }]);
+        expect(view.text()).toContain("还没有绑定作品");
+        expect(view.find("[data-approval-degraded-hint]").exists()).toBe(true);
+        const allow = view.get("[data-approval-decision='allow']");
+        expect(allow.attributes("data-preview-degraded")).toBe("");
+        // 降级后不是深色主按钮（primary 按钮在 nb-ui 里带 accent 背景类，secondary 不带）
+        expect(allow.classes().join(" ")).not.toContain("bg-[var(--accent-main)]");
+        // 按回车不会触发批准
+        const enterEvent = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true});
+        allow.element.dispatchEvent(enterEvent);
+        expect(enterEvent.defaultPrevented).toBe(true);
+        expect(submitted(view)).toEqual([]);
+        // 显式点击依然可决策
+        await allow.trigger("click");
+        expect(submitted(view)).toHaveLength(1);
+        view.unmount();
+    });
+
+    it("单题单选：点选或按数字键 1–9 即定并留 3 秒缓冲，可撤销、改选或在其它框打字取消倒计时，到期自动提交", async () => {
+        vi.useFakeTimers();
+        const single: PendingInputView = {
+            kind: "question",
+            id: "q1",
+            toolCallId: "c-q1",
+            questions: [{
+                question: "更偏向哪组地名？",
+                options: [
+                    {label: "断霜津", description: "偏古渡苍凉"},
+                    {label: "寒铁渡", description: "硬朗克制"},
+                ],
+            }],
+        };
+        const view = wizard([single]);
+        // 按数字键 1 选中第一项并开始倒计时
+        await view.get("[data-agent-wizard]").trigger("keydown", {key: "1"});
+        await nextTick();
+        expect(view.get("[data-question-confirming]").text()).toContain("断霜津");
+        expect(submitted(view)).toEqual([]);
+
+        // 点撤销：取消倒计时并清空
+        await view.get("[data-question-undo]").trigger("click");
+        await nextTick();
+        expect(view.find("[data-question-confirming]").exists()).toBe(false);
+        vi.advanceTimersByTime(5000);
+        expect(submitted(view)).toEqual([]);
+
+        // 点击选项 2 后等 3 秒自动提交
+        await view.get("[data-question-option='2']").trigger("click");
+        await nextTick();
+        expect(view.get("[data-question-confirming]").text()).toContain("寒铁渡");
+        vi.advanceTimersByTime(3000);
+        await nextTick();
+        expect(submitted(view)).toEqual([{
+            type: "input.submit",
+            batchKey: "q1",
+            resolutions: {kind: "question", answer: {text: "更偏向哪组地名？ 寒铁渡", data: {answers: [{selected: ["寒铁渡"]}]}}},
+        }]);
         view.unmount();
     });
 });

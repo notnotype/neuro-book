@@ -15,7 +15,9 @@
 
 怎么画按 `item.toolId` 判：内置的 `nbook.agent.edit`、`nbook.agent.write`、`nbook.agent.edit-replace` 显示预览，`nbook.agent.shell` 显示命令；显示名只是工具 id 的末一段，插件的工具可以叫 `shell`、`write`，它们按“别的工具”画（标题写“调用工具 write”，列参数）。没有 `toolId` 的宿主才按显示名判（`approvalDrawing`）。
 
-`edit`、`write`（内置）显示预览（`DiffView`，多文件按文件分节），过大或读不了的写明原因并列出参数；`shell` 显示命令、工作目录与超时；别的工具列参数。附言框写了字就是拒绝：批准不可点，有提示。
+`edit`、`write`（内置）显示正文字体改动对比（`AgentDiffView`，多文件按文件分节，隐藏内部 URI 前缀并在悬停提示里保留原值）；过大或读不了的按真实 `code` 直说原因并列出参数；`shell` 显示命令、工作目录与超时；别的工具列参数。附言框写了字就是拒绝：批准不可点，有提示。
+
+预览不可用保护（加载中、查询失败、存在过大/读失败文件、或文件改写工具没有任何 diff）：提示条说明原因，“批准”退为次要按钮（`secondary`，不再用深色主按钮，标 `data-preview-degraded`），且在批准类按钮上按回车不会触发批准，需核对后显式点击。
 
 代码里调的工具（事项带 `within`，例如 eval 里的 `tool.write`）：标题前写明是哪个工具里的调用（“eval 里的调用：修改文件”）；预览、按钮、批量与“第几个”照旧。
 

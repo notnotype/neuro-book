@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
  * 审批向导内使用的文本 Diff 视图（原 nb-ui `DiffView` 下沉至此；纯文本算法仍来自 `@notnotype/nb-ui/diff`）。
+ * 面向长篇写作：采用出版正文字体与柔和增删底色，隐藏内部 URI 前缀（完整地址放悬停提示）。
  */
 import {computed, ref, watch} from "vue";
 
@@ -8,6 +9,8 @@ import {SegmentedControl} from "@notnotype/nb-ui/components";
 import {diffRows, foldRows, hunkTexts} from "@notnotype/nb-ui/diff";
 import type {DiffHunk, DiffPiece, DiffRow} from "@notnotype/nb-ui/diff";
 import {useUiText} from "@notnotype/nb-ui/text-port";
+
+import {formatDisplayAddress} from "./display-address";
 
 const props = withDefaults(defineProps<{
     before: string;
@@ -29,6 +32,7 @@ const text = useUiText();
 const result = computed(() => diffRows(props.before, props.after));
 const groups = computed(() => foldRows(result.value.rows, props.foldContext));
 const unchanged = computed(() => result.value.hunks.length === 0);
+const displayLabel = computed(() => formatDisplayAddress(props.label));
 const hunkScopes = computed(() => result.value.hunks.map((hunk) => ({hunk, ...hunkTexts(result.value.rows, hunk.index)})));
 const modeOptions = computed(() => [
     {value: "inline", label: text("diffView.inline")},
@@ -56,7 +60,7 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 <template>
     <div class="nb-diff" :data-mode="mode">
         <div class="nb-diff__bar">
-            <span v-if="props.label" class="nb-diff__label" :title="props.label">{{ props.label }}</span>
+            <span v-if="displayLabel !== ''" class="nb-diff__label" :title="props.label">{{ displayLabel }}</span>
             <span v-if="unchanged" class="nb-diff__note">{{ text("diffView.unchanged") }}</span>
             <span v-else class="nb-diff__stat">
                 <b class="nb-diff__added">+{{ result.stat.added }}</b>
@@ -112,8 +116,10 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     overflow: clip;
     border: var(--border-w, 1px) solid var(--border-color);
     border-radius: var(--radius-control);
-    font-size: var(--text-xs);
-    line-height: 1.6;
+    background: var(--panel-surface);
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    line-height: 1.72;
 }
 
 .nb-diff__bar {
@@ -123,17 +129,20 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 28px;
-    padding: 2px 8px;
-    border-bottom: var(--border-w, 1px) solid var(--border-color);
-    background: var(--bg-subtle);
+    min-height: 30px;
+    padding: 3px 10px;
+    border-bottom: var(--border-w, 1px) solid var(--divider);
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
     color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
 }
 
 .nb-diff__label {
     min-width: 0;
     overflow: hidden;
-    color: var(--text-secondary);
+    color: var(--text-main);
+    font-weight: var(--weight-medium);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -142,6 +151,7 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     display: inline-flex;
     flex-shrink: 0;
     gap: 6px;
+    font-variant-numeric: tabular-nums;
 }
 
 .nb-diff__stat b {
@@ -171,7 +181,7 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 
 .nb-diff__cell {
     display: flex;
-    padding: 1px 8px;
+    padding: 3px 12px;
     color: var(--text-secondary);
 }
 
@@ -183,7 +193,8 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 .nb-diff__prefix {
     flex-shrink: 0;
     width: 1ch;
-    margin-right: 6px;
+    margin-right: 8px;
+    font-family: var(--font-ui);
     user-select: none;
 }
 
@@ -194,12 +205,12 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 }
 
 .nb-diff__row:not([data-kind="same"]) .nb-diff__cell[data-side="left"]:not([data-empty]) {
-    background: color-mix(in srgb, var(--status-danger) 8%, transparent);
+    background: var(--diff-del-bg);
     color: var(--text-main);
 }
 
 .nb-diff__row:not([data-kind="same"]) .nb-diff__cell[data-side="right"]:not([data-empty]) {
-    background: color-mix(in srgb, var(--status-success) 9%, transparent);
+    background: var(--diff-add-bg);
     color: var(--text-main);
 }
 
@@ -217,22 +228,25 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 }
 
 .nb-diff__row[data-kind="change"] del {
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--status-danger) 28%, transparent);
+    padding: 0 2px;
+    border-radius: 3px;
+    background: var(--diff-del-mark);
     text-decoration: line-through;
 }
 
 .nb-diff__row[data-kind="change"] ins {
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--status-success) 30%, transparent);
+    padding: 0 2px;
+    border-radius: 3px;
+    background: var(--diff-add-mark);
 }
 
 .nb-diff__chars {
     margin: 0 2px;
-    padding: 0 4px;
+    padding: 0 5px;
     border: 0;
-    border-radius: 3px;
-    font: inherit;
+    border-radius: var(--radius-tag);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
     background: var(--bg-subtle);
     color: var(--text-muted);
     cursor: pointer;
@@ -245,11 +259,11 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 .nb-diff__fold {
     display: block;
     width: 100%;
-    padding: 1px 8px;
+    padding: 3px 12px;
     border: 0;
-    background: var(--bg-subtle);
+    background: color-mix(in srgb, var(--bg-hover) 35%, var(--panel-surface));
     color: var(--text-muted);
-    font: inherit;
+    font-family: var(--font-ui);
     font-size: var(--text-2xs);
     text-align: left;
     cursor: pointer;
@@ -263,11 +277,11 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     display: flex;
     justify-content: flex-end;
     gap: 6px;
-    padding: 2px 8px;
+    padding: 3px 10px;
     border-bottom: var(--border-w, 1px) solid var(--divider);
 }
 
-@container (min-width: 700px) {
+@container (min-width: 580px) {
     .nb-diff__modes {
         display: inline-flex;
     }
@@ -283,11 +297,11 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     }
 
     [data-mode="split"] .nb-diff__cell[data-empty] {
-        background: var(--bg-subtle);
+        background: color-mix(in srgb, var(--bg-hover) 28%, var(--panel-surface));
     }
 
     [data-mode="split"] .nb-diff__cell[data-side="left"] {
-        border-right: var(--border-w, 1px) solid var(--border-color);
+        border-right: var(--border-w, 1px) solid var(--divider);
     }
 }
 </style>

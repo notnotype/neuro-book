@@ -2,6 +2,9 @@
 /**
  * 审批向导（docs/specs/agent/conversation.md 输出 11、12）：一条回复要批准的调用是一批，一步一个，全部选完才能提交。
  * 不加“全部批准”，开发者第 3 轮定的。选了的只在界面状态里，由 `AgentWizard` 管。
+ *
+ * 预览失败降级保护：当预览加载中、查询失败、存在过大/读失败文件或文件修改工具拿不到改动对比时，直说真实原因，
+ * 不把“批准”画成深色主按钮，且按回车不会触发批准，防误批看不见的改动。
  */
 import {computed, ref, watch} from "vue";
 import {Button, CodeBlock, CollapsibleRow, Textarea} from "@notnotype/nb-ui/components";
@@ -12,6 +15,7 @@ import type {ApprovalDecision, WizardState} from "../../wizard";
 import {useAgentText} from "../host";
 import AgentDiffView from "./AgentDiffView.vue";
 import AgentWizardFrame from "./AgentWizardFrame.vue";
+import {formatDisplayAddress} from "./display-address";
 
 const props = defineProps<{
     items: readonly PendingApprovalView[];
@@ -41,6 +45,15 @@ const isShell = computed(() => drawing.value === "shell");
 const command = computed(() => (typeof args.value.command === "string" ? args.value.command : ""));
 const files = computed(() => (item.value.preview.state === "ready" ? item.value.preview.files : []));
 const hasPreview = computed(() => files.value.length > 0);
+
+/** 拿不到改动对比（加载中、查询失败、单文件过大或读失败、文件改写工具没有任何 diff）：降级批准按钮并禁回车批准。 */
+const previewUnavailable = computed(() => {
+    if (isShell.value) return false;
+    if (item.value.preview.state !== "ready") return true;
+    if (files.value.some((file) => file.kind !== "diff")) return true;
+    return drawing.value === "edit" && files.value.length === 0;
+});
+
 /** 算不出来、读不了时把参数也列出来：用户总得知道批的是什么。 */
 const showArgs = computed(() => !isShell.value && (item.value.preview.state !== "loading") && (!hasPreview.value || files.value.some((file) => file.kind !== "diff")));
 /** 宿主给了一句话时，原始参数收进“详情”（不删）：用户先读句子，要核对再展开；换一个事项时收回去。 */
@@ -64,12 +77,34 @@ const tall = computed(() => files.value.some((file) => file.kind === "diff" && f
 const argEntries = computed(() => Object.entries(args.value).map(([key, value]) => ({key, text: typeof value === "string" ? value : JSON.stringify(value)})));
 const codeLines = (text: string) => text.split("\n").map((line) => ({text: line}));
 
+function fileFailedReason(code: string | undefined): string {
+    switch (code) {
+        case "no-project": return t("wizard.approval.reasons.noProject");
+        case "not-found": return t("wizard.approval.reasons.notFound");
+        case "not-text": return t("wizard.approval.reasons.notText");
+        case "invalid-address":
+        case "unknown-scheme": return t("wizard.approval.reasons.invalidAddress");
+        case "permission-denied":
+        case "forbidden": return t("wizard.approval.reasons.permissionDenied");
+        case "edit-stale":
+        case "no-match":
+        case "ambiguous": return t("wizard.approval.reasons.editStale");
+        default: return code !== undefined && code !== "" ? t("wizard.approval.reasons.withCode", {code}) : t("wizard.approval.fileFailed");
+    }
+}
+
 /** 外部 Agent 没有用户看得到的会话：它的放行记到应用重启为止（docs/specs/agent/external.md 输出 20）。 */
 const allowSessionLabel = computed(() => {
     const external = item.value.source?.kind === "external";
     const remember = item.value.remember;
     if (remember === undefined || remember === false) return t(external ? "wizard.approval.allowRun" : "wizard.approval.allowSession");
     return t(external ? "wizard.approval.allowRunRule" : "wizard.approval.allowSessionRule", {rule: remember.label});
+});
+
+/** 预览不可用时，不把“批准”做成深色主按钮，退为次要按钮（批量时保持已选高亮或次要）。 */
+const allowVariant = computed(() => {
+    if (previewUnavailable.value) return "secondary";
+    return chosen.value?.decision === "allow" || !batch.value ? "primary" : "subtle";
 });
 
 function setNote(value: string): void {
@@ -83,6 +118,15 @@ function pick(decision: ApprovalDecision): void {
     const following = nextUnchosen(next, props.items, step.value);
     emit("update:state", {...next, step: following ?? step.value});
     if (!batch.value) emit("submit");
+}
+
+/** 预览不可用时，按回车不批准：必须核对后用指针点击。 */
+function onAllowKeydown(event: KeyboardEvent): void {
+    if (!previewUnavailable.value) return;
+    if (event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+    }
 }
 
 function go(delta: number): void {
@@ -102,12 +146,24 @@ function go(delta: number): void {
             </div>
         </template>
         <template v-else>
-            <p v-if="item.preview.state === 'loading'" class="acv-approval__note" role="status">{{ t("wizard.approval.previewLoading") }}</p>
-            <p v-else-if="item.preview.state === 'failed'" class="acv-approval__note">{{ t("wizard.approval.previewFailed") }}</p>
+            <p v-if="item.preview.state === 'loading'" class="acv-approval__alert" role="status" data-approval-preview-alert>
+                <span class="i-lucide-loader-circle animate-spin acv-approval__alert-icon" aria-hidden="true" />
+                <span>{{ t("wizard.approval.previewLoading") }}</span>
+            </p>
+            <p v-else-if="item.preview.state === 'failed'" class="acv-approval__alert acv-approval__alert--warn" role="status" data-approval-preview-alert>
+                <span class="i-lucide-triangle-alert acv-approval__alert-icon" aria-hidden="true" />
+                <span>{{ t("wizard.approval.previewFailed") }}</span>
+            </p>
             <div v-for="file in files" :key="file.address" class="acv-approval__file" :data-preview-file="file.kind">
                 <AgentDiffView v-if="file.kind === 'diff'" :before="file.before" :after="file.after" :label="files.length > 1 ? file.address : ''" />
-                <p v-else-if="file.kind === 'too-large'" class="acv-approval__note"><code>{{ file.address }}</code> {{ t("wizard.approval.tooLarge") }}</p>
-                <p v-else class="acv-approval__note"><code>{{ file.address }}</code> {{ t("wizard.approval.fileFailed") }}</p>
+                <p v-else-if="file.kind === 'too-large'" class="acv-approval__alert acv-approval__alert--warn">
+                    <span class="i-lucide-triangle-alert acv-approval__alert-icon" aria-hidden="true" />
+                    <span><strong class="acv-approval__file-name" :title="file.address">{{ formatDisplayAddress(file.address) }}</strong> {{ t("wizard.approval.tooLarge") }}</span>
+                </p>
+                <p v-else class="acv-approval__alert acv-approval__alert--warn" :data-preview-error-code="file.code">
+                    <span class="i-lucide-triangle-alert acv-approval__alert-icon" aria-hidden="true" />
+                    <span><strong class="acv-approval__file-name" :title="file.address">{{ formatDisplayAddress(file.address) }}</strong> {{ fileFailedReason(file.code) }}</span>
+                </p>
             </div>
             <CollapsibleRow v-if="showArgs && hasSummary" v-model:expanded="detailsOpen" icon="i-lucide-braces" :label="t('wizard.approval.details')" data-approval-details>
                 <dl class="acv-approval__args">
@@ -135,10 +191,37 @@ function go(delta: number): void {
                 @update:model-value="setNote($event)"
             />
             <p v-if="noted" class="acv-approval__hint">{{ t("wizard.approval.noteHint") }}</p>
-            <div class="acv-approval__actions">
-                <Button size="sm" :variant="chosen?.decision === 'allow' || !batch ? 'primary' : 'subtle'" :disabled="noted" data-approval-decision="allow" @click="pick('allow')">{{ t("wizard.approval.allow") }}</Button>
-                <Button v-if="item.remember !== false" size="sm" :variant="chosen?.decision === 'allow-session' ? 'primary' : 'subtle'" :disabled="noted" data-approval-decision="allow-session" @click="pick('allow-session')">{{ allowSessionLabel }}</Button>
-                <Button v-if="item.remember !== false && item.always !== false" size="sm" :variant="chosen?.decision === 'allow-always' ? 'primary' : 'subtle'" :disabled="noted" :title="t('wizard.approval.allowAlwaysHint')" data-approval-decision="allow-always" @click="pick('allow-always')">{{ t("wizard.approval.allowAlways") }}</Button>
+            <p v-else-if="previewUnavailable" class="acv-approval__hint acv-approval__hint--warn" data-approval-degraded-hint>{{ t("wizard.approval.degradedHint") }}</p>
+            <div class="acv-approval__actions" :data-preview-degraded="previewUnavailable ? '' : undefined">
+                <Button
+                    size="sm"
+                    :variant="allowVariant"
+                    :disabled="noted"
+                    data-approval-decision="allow"
+                    :data-preview-degraded="previewUnavailable ? '' : undefined"
+                    @keydown="onAllowKeydown"
+                    @click="pick('allow')"
+                >{{ t("wizard.approval.allow") }}</Button>
+                <Button
+                    v-if="item.remember !== false"
+                    size="sm"
+                    :variant="chosen?.decision === 'allow-session' && !previewUnavailable ? 'primary' : 'subtle'"
+                    :disabled="noted"
+                    data-approval-decision="allow-session"
+                    @keydown="onAllowKeydown"
+                    @click="pick('allow-session')"
+                >{{ allowSessionLabel }}</Button>
+                <Button
+                    v-if="item.remember !== false && item.always !== false"
+                    size="sm"
+                    :variant="chosen?.decision === 'allow-always' && !previewUnavailable ? 'primary' : 'subtle'"
+                    :disabled="noted"
+                    :title="t('wizard.approval.allowAlwaysHint')"
+                    data-approval-decision="allow-always"
+                    @keydown="onAllowKeydown"
+                    @click="pick('allow-always')"
+                >{{ t("wizard.approval.allowAlways") }}</Button>
+                <span v-if="!batch" class="acv-approval__spacer" />
                 <Button size="sm" :variant="chosen?.decision === 'deny' ? 'primary' : 'subtle'" data-approval-decision="deny" @click="pick('deny')">{{ t("wizard.approval.deny") }}</Button>
             </div>
             <div v-if="batch" class="acv-approval__actions">
@@ -154,22 +237,27 @@ function go(delta: number): void {
 
 <style scoped>
 .acv-approval__reason,
-.acv-approval__note,
 .acv-approval__hint {
     margin: 0 0 6px;
     color: var(--text-muted);
     font-size: var(--text-xs);
+    line-height: 1.5;
 }
 
 .acv-approval__hint {
     margin: 0;
 }
 
-/* 一句话是这张卡的主角：比“为什么问”的淡色小字醒目，仍随卡的字号。 */
+.acv-approval__hint--warn {
+    color: var(--status-warning);
+}
+
+/* 一句话是这张卡的主角：用正文字体写清要改什么。 */
 .acv-approval__summary {
     margin: 0 0 6px;
     color: var(--text-main);
     font-size: var(--text-sm);
+    line-height: 1.55;
     overflow-wrap: anywhere;
 }
 
@@ -177,11 +265,45 @@ function go(delta: number): void {
     overflow-wrap: anywhere;
 }
 
+.acv-approval__alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 0 8px;
+    padding: 9px 12px;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-hover) 40%, var(--panel-surface));
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.55;
+}
+
+.acv-approval__alert--warn {
+    border-color: color-mix(in srgb, var(--status-warning) 30%, transparent);
+    background: color-mix(in srgb, var(--status-warning) 8%, var(--panel-surface));
+    color: var(--text-main);
+}
+
+.acv-approval__alert-icon {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+    color: var(--status-warning);
+}
+
+.acv-approval__file-name {
+    font-weight: var(--weight-strong);
+    margin-inline-end: 4px;
+}
+
 .acv-approval__command {
     display: block;
-    padding: 8px 10px;
+    padding: 9px 12px;
+    border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    background: var(--bg-subtle);
+    background: color-mix(in srgb, var(--bg-hover) 40%, var(--panel-surface));
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: 1.6;

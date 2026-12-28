@@ -7,12 +7,13 @@ import {computed, inject} from "vue";
 import {IconButton} from "@notnotype/nb-ui/components";
 
 import {useAgentText} from "../host";
+import {formatDisplayAddress} from "./display-address";
 import {dockFrameKey, sourceLine} from "./dock-frame";
 
 const props = defineProps<{
     icon: string;
     title: string;
-    /** 标题后面的等宽小字，例如文件地址。 */
+    /** 标题后面的路径或对象名（自动隐藏内部 scheme 前缀，完整原值留在悬停提示里）。 */
     detail?: string;
     /** “第 1 / 3 个”；只有一个时不给。 */
     count?: string;
@@ -31,6 +32,7 @@ const dock = inject(dockFrameKey, null);
 const docked = computed(() => dock?.value ?? null);
 const icon = computed(() => docked.value?.source?.icon ?? props.icon);
 const title = computed(() => (docked.value?.source === undefined ? props.title : sourceLine(t, docked.value.source, props.title)));
+const displayDetail = computed(() => (props.detail === undefined ? "" : formatDisplayAddress(props.detail)));
 /** 停靠区里两个计数都写：第几个事项、这个事项的第几题（提问有几题时）。 */
 const count = computed(() => (docked.value === null ? props.count : [docked.value.count, props.count].filter((part) => part !== undefined && part !== "").join(" · ") || undefined));
 </script>
@@ -38,25 +40,25 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
 <template>
     <div class="acv-wizard-frame nb-ui-popover-surface" :class="{'is-large': props.large, 'is-docked': docked !== null}">
         <div class="acv-wizard-frame__scroll">
-        <div class="acv-wizard-frame__head">
-            <span :class="[icon, 'acv-wizard-frame__icon']" aria-hidden="true" />
-            <span class="acv-wizard-frame__title" :title="title">{{ title }}</span>
-            <code v-if="props.detail" class="acv-wizard-frame__detail" :title="props.detail">{{ props.detail }}</code>
-            <span class="acv-wizard-frame__spacer" />
-            <span v-if="count" class="acv-wizard-frame__count" data-wizard-count>{{ count }}</span>
-            <template v-if="docked !== null && docked.count !== undefined">
-                <IconButton icon-class="i-lucide-chevron-left" size="sm" :disabled="docked.previous === undefined" :title="t('wizard.previousItem')" :aria-label="t('wizard.previousItem')" data-dock-step="previous" @click="docked.previous?.()" />
-                <IconButton icon-class="i-lucide-chevron-right" size="sm" :disabled="docked.next === undefined" :title="t('wizard.nextItem')" :aria-label="t('wizard.nextItem')" data-dock-step="next" @click="docked.next?.()" />
-            </template>
-            <IconButton v-if="docked?.open" icon-class="i-lucide-square-arrow-out-up-right" size="sm" :title="t('dock.openSession')" :aria-label="t('dock.openSession')" data-dock-open @click="docked.open()" />
-            <IconButton icon-class="i-lucide-chevron-down" size="sm" :title="t('wizard.collapse')" :aria-label="t('wizard.collapse')" data-wizard-collapse @click="emit('collapse')" />
-        </div>
-        <div class="acv-wizard-frame__body" :class="{'is-tall': props.tall}">
-            <slot />
-        </div>
-        <div class="acv-wizard-frame__foot">
-            <slot name="foot" />
-        </div>
+            <div class="acv-wizard-frame__head">
+                <span :class="[icon, 'acv-wizard-frame__icon']" aria-hidden="true" />
+                <span class="acv-wizard-frame__title" :title="title">{{ title }}</span>
+                <span v-if="displayDetail !== ''" class="acv-wizard-frame__detail" :title="props.detail" data-wizard-detail>{{ displayDetail }}</span>
+                <span class="acv-wizard-frame__spacer" />
+                <span v-if="count" class="acv-wizard-frame__count" data-wizard-count>{{ count }}</span>
+                <template v-if="docked !== null && docked.count !== undefined">
+                    <IconButton icon-class="i-lucide-chevron-left" size="sm" :disabled="docked.previous === undefined" :title="t('wizard.previousItem')" :aria-label="t('wizard.previousItem')" data-dock-step="previous" @click="docked.previous?.()" />
+                    <IconButton icon-class="i-lucide-chevron-right" size="sm" :disabled="docked.next === undefined" :title="t('wizard.nextItem')" :aria-label="t('wizard.nextItem')" data-dock-step="next" @click="docked.next?.()" />
+                </template>
+                <IconButton v-if="docked?.open" icon-class="i-lucide-square-arrow-out-up-right" size="sm" :title="t('dock.openSession')" :aria-label="t('dock.openSession')" data-dock-open @click="docked.open()" />
+                <IconButton icon-class="i-lucide-chevron-down" size="sm" :title="t('wizard.collapse')" :aria-label="t('wizard.collapse')" data-wizard-collapse @click="emit('collapse')" />
+            </div>
+            <div class="acv-wizard-frame__body" :class="{'is-tall': props.tall}">
+                <slot />
+            </div>
+            <div class="acv-wizard-frame__foot">
+                <slot name="foot" />
+            </div>
         </div>
     </div>
 </template>
@@ -68,29 +70,33 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
 
 /* 滚动不加在浮层外框上（styles.css 的“浮层内部的滚动区”）：滚动条会画在圆角里。固定部分放不下时（很矮的视图）里面这层整个滚动。 */
 .acv-wizard-frame {
-    --nb-popover-pad: 10px;
+    --nb-popover-pad: 14px;
     display: flex;
     max-height: 60cqh;
     overflow: hidden;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-panel);
+    background: var(--panel-surface);
+    font-family: var(--font-ui);
 }
 
 .acv-wizard-frame__scroll {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
     overflow-y: auto;
-    padding: var(--nb-popover-pad) 12px;
+    padding: 14px 16px;
 }
 
 .acv-wizard-frame__head {
-    /* 标题与计数是框架：同步向导在消息流里，不写会继承消息流的可选；标题行里的详情自己放开（nb-ui 规范的“文字能否选中”）。 */
+    /* 标题与计数是框架：同步向导在消息流里，不写会继承消息流的可选；标题行里的路径芯片自己放开（nb-ui 规范的“文字能否选中”）。 */
     user-select: none;
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
 }
 
@@ -98,7 +104,7 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
     flex-shrink: 0;
     width: 16px;
     height: 16px;
-    color: var(--accent-text);
+    color: var(--status-warning);
 }
 
 /* 标题放不下时省略号截断，计数与按钮固定在右边（Spec“输入框与待处理区”）。 */
@@ -106,7 +112,10 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
     flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
-    font-weight: var(--weight-medium);
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: 1.45;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -122,12 +131,15 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
 
 .acv-wizard-frame__detail {
     min-width: 0;
-    /* 详情是要改的路径或要跑的命令，要能复制。 */
     user-select: text;
     overflow: hidden;
+    padding: 2px 8px;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-secondary);
-    font-family: var(--font-mono);
+    font-family: var(--font-ui);
     font-size: var(--text-xs);
+    line-height: 1.4;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -140,6 +152,7 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
     flex-shrink: 0;
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
 }
 
 .acv-wizard-frame__body {
@@ -161,6 +174,6 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
     display: flex;
     flex-shrink: 0;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
 }
 </style>
