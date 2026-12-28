@@ -76,6 +76,20 @@ export async function sendJson<T>(method: "POST" | "PUT", path: string, body: un
     return readEnvelope<T>(response);
 }
 
+/** 切板或卸载时的保活通知（如释放 Lab 租约）：带 CSRF 头并开 `keepalive`，忽略网络错误。 */
+export function sendJsonKeepalive(method: "POST", path: string, body: unknown): void {
+    try {
+        void fetch(path, {
+            method,
+            keepalive: true,
+            headers: {"Content-Type": "application/json", Accept: "application/json", "X-Nbdev-Csrf": csrfToken()},
+            body: JSON.stringify(body),
+        }).catch(() => undefined);
+    } catch {
+        // 卸载期忽略
+    }
+}
+
 /**
  * 暂存一张贴进答复草稿的图（`POST /api/answer-uploads`）：请求体就是文件本身，原文件名 URI 编码后放进 `X-Nbdev-Filename`。
  * 剪贴板里的图有时没有类型，这时按 `application/octet-stream` 发，服务端按文件头认。

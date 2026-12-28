@@ -264,6 +264,7 @@ artifacts/<artifactId>/
 | `data-nbdev-layout="ribbon"` | 标在题元素或其祖先上（t29 第 2 批）：在题顶生成单行紧凑题条（标题、一行 `data-nbdev-desc`、选项含“按我说的来”、补一句、附图、清除），收起纯文字原标题/原选项，把高度还给下方大图或活原型 |
 | `data-nbdev-desc` | 写在 `data-nbdev-layout="ribbon"` 题内的一句补充推荐理由，收进单行题条标题下方显示 |
 | `data-nbdev-embed="<相对路径>"` | 声明式内嵌同产物交互原型子页（可配 `data-height`、`data-title`）；发布时自动纳入文件集 |
+| `data-nbdev-lab="<组件名>"` | 声明式直嵌真实 Component Lab 裸舞台画布（t30 Phase 1）：可配 `data-scene`、`data-checkout`（缺省取所属 Task 执行 checkout）、`data-vp`（如 `480x240` / `free`）、`data-theme`（默认 `nbook`）、`data-cw`（`auto` 跟随面板亮暗，或 `light`/`dark`）、`data-backdrop`（`panel`/`page`/`checker`）、`data-height`、`data-min-height`、`data-controls="auto\|none"`；不作为本地静态文件纳入文件集，且被结构检查视为合法视觉材料 |
 | `data-nbdev-crop="x,y,w,h"` | 写在 `<img>` 上（t29 第 2 批，百分比坐标）：零切图直接裁出局部大图视口；点局部图直开整屏原图并保留 `data-nbdev-compare` 与所属题号 |
 | `data-nbdev-marks="<相对路径>"` | 写在包住 `<img>` 的 `<figure>` 上，指向同产物内的 Agent 标注 JSON 文件（t27）；发布时自动纳入文件集并逐条校验，默认在整图上绘制虚线框、连续编号、避让标签、旁侧列表与分类开关 |
 | `data-nbdev-marks-view="cards"` | 配合 `data-nbdev-marks` 写在 `<figure>` 上（t29 第 2 批）：改为“局部大图配文字，不用编号”的直配卡片视图，说明直接写在每处 1:1 局部放大图上方，右上角配“不同意”按钮，点局部图直开整屏原图并聚焦该处标注；在 `data-nbdev-compare` 里自动并排呈现两张图的同一局部 |

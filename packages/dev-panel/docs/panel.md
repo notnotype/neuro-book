@@ -22,20 +22,24 @@
   - 当题元素或其祖先标了 `data-nbdev-layout="ribbon"`（t29 第 2 批）时，自动把题目、一行 `data-nbdev-desc`、全部选项（单选/多选自动附“按我说的来”，无障碍名“其他，按我说的来”）、“补一句”、“附图”与固定槽位的“清除”合进题目顶部一条 52–74px 的单行题条（Shadow DOM），收起纯文字原标题与原选项元素，把纵向高度还给下方大图或活原型；标题开头已有编号时不重复加序号；展开的“按我说的来 / 补一句”输入框打开即给 4 行起步并占满题条宽度，随内容长高到视口约四成后框内滚动，支持右下角竖向拖高并记住手动高度（内联/传统题块的说明框同此规则）；
   - 未标 `data-nbdev-layout="ribbon"` 时沿用既有渲染：当单选/多选题的选项本身是页面里的 `[data-nbdev-option]` 元素时，直接让这些选项元素自己可选（带选中与“推荐”样式，单选按 `radiogroup`/`radio` + 方向键，多选按 `group`/`checkbox`，选项内部的链接、按钮与输入框照常工作、不误触发选中），题末的 Shadow DOM 轻量条只留“其他”（页面已显式定义 `data-nbdev-option="other"` 时不重复）、“说明”、“附图片”与“清除”，避免同一道题的选项在页面里重复列出；
   - `data-nbdev-options` 一行写法、文字题与确认题仍沿用题末的完整 Shadow DOM 控件，标必答与推荐；已答的题只写答案与“要改答，在右下核对单里直接改。”；页面上没有元素的题（`ask` 登记的）不画；只读时禁用并写原因；题表里没有了的题拿掉控件与选项绑定。再收到 `state` 时就地更新，正在输入的文字框不被改写。`nbdev:reveal` 把那道题滚进视口并闪一下。改了取值发 `nbdev:draft`（`{id, value}`，清空发 `null`；文字题攒 300 毫秒或离开文字框时发）。页面里没有提交按钮。待答的题的控件里还能贴图（事项 #86）：粘贴截图、把图片拖进来或点“附图片”，图经 `nbdev:attach` 交给外壳。
-- **外壳一侧**（`host/artifact-bridge.ts`）：只认 `event.source` 是产物页这个 iframe 的消息（沙箱 iframe 是不透明来源，`event.origin` 总是 `"null"`，认不出是谁）；收到 `ready` 之后才发题表，之后题表、草稿、只读原因一变就重发。`nbdev:draft` 要题号是这一版里待答的题（已答的题在侧栏“改答”）、表单不是只读（看的不是最新一版、产物已关闭、主工作区不能写、正在提交），取值按核心的 `validateAnswerValue`（`null` 与空白是清空）；通过才写进草稿并记“页面里填的”，不通过就丢掉、写一条警告，并重发一份题表让页面回到草稿的样子。往页面发消息的 `targetOrigin` 只能写 `*`。
-- **已知风险**：页面能读到推给它的草稿（包括还没提交的文字）。产物来源的 CSP 没有限制 `connect-src`，页面脚本理论上能把它发出去；这和页面现在能做的事同一量级，没有收紧。iframe 被点进外站后，外站也可能冒充页面发 `ready` 读到草稿；只在开发者自己点了页面里的外链之后才会发生。
+- **外壳一侧**（`host/artifact-bridge.ts`）：只认 `event.source` 是产物页这个 iframe 的消息；收到 `ready` 之后才发题表，之后题表、草稿、只读原因一变就重发。`nbdev:draft` 要题号是这一版里待答的题（已答的题在侧栏“改答”）、表单不是只读（看的不是最新一版、产物已关闭、主工作区不能写、正在提交），取值按核心的 `validateAnswerValue`（`null` 与空白是清空）；通过才写进草稿并记“页面里填的”，不通过就丢掉、写一条警告，并重发一份题表让页面回到草稿的样子。往页面发消息的 `targetOrigin` 写 `*`。
+- **已知风险**：页面能读到推给它的草稿（包括还没提交的文字）。产物来源的 CSP 已在 t30 升级为严格回环白名单（仅允许 `'self'` 与 `127.0.0.1:*` / `localhost:*`，禁绝一切非回环公网外连），跨端口同源策略叠加登录 cookie、`Sec-Fetch-Site: same-origin`、`Origin` 与 `X-Nbdev-Csrf` 四重拦截确保产物页无法直接访问面板的 `/api/*` 或写接口。iframe 被点进外站后，外站也可能冒充页面发 `ready` 读到草稿；只在开发者自己点了页面里的外链之后才会发生。
 - 页面贴的图（`nbdev:attach`，`{id, name, mime, data}`，`data` 是随消息转移的 `ArrayBuffer`，`id` 为 null 是附在备注上）：外壳只收附在这一版里待答的题或备注上的、表单不是只读时的，种类按声明先查一道（PNG、JPEG、WebP、GIF）、大小不超过 10 MiB（`acceptPageAttachment`），然后与侧栏贴的图走同一条路：上传到面板暂存（服务端按文件头再认一遍），传好的进草稿，提交仍在侧栏。页面能伪造这条消息，最多往草稿里塞图，开发者提交前看得见、能去掉。
 - 消息的形状见 `src/web/bridge/protocol.ts`。传统表单模板见 [`examples/review-board.html`](examples/review-board.html)，高表现力交互模板见 [`examples/review-board-expressive.html`](examples/review-board-expressive.html) 与 design-review Skill。
 
 ## 评审板表现力与交互 SDK（t25）
 
-在不放松“页面只改草稿、提交权归宿主、不放开 `allow-same-origin`”安全底线的前提下，产物来源与产物页外壳开放以下能力，让评审板直接以视觉方案与可交互原型为主，不再重复拷贝依赖或堆砌文字表单：
+在不放松“页面只改草稿、提交权归宿主、产物页跨端口隔离无法直接碰面板 `/api/*`”安全底线的前提下，产物来源与产物页外壳开放以下能力，让评审板直接以视觉方案与可交互原型为主，不再重复拷贝依赖或堆砌文字表单：
 
 - **共享离线前端库（`/_nbdev/libs/`）**：产物来源在 `/a/<前缀>/_nbdev/libs/<名>` 下提供三份离线只读静态资源（其它名字回 404）：
   - `tailwind.js`：Tailwind v4 浏览器运行时（本地 `packages/dev-panel/vendor/tailwind-browser.js`，带 SHA-256 校验，零外网请求、零产物 Git 膨胀）。
   - `nb-ui-tokens.css`：直接读取 `packages/nb-ui/src/tokens.css`、`theme.css` 与 `nbook` 默认纸墨主题明暗色板变量，响应 `:root[data-nb-appearance="light"|"dark"]` 与系统暗色偏好。
   - `icons.js`：基于已安装 `@iconify-json/lucide` 的离线 SVG 图标助手，自动把 `<span data-nb-icon="sparkles"></span>` 渲染为内联 SVG（`MutationObserver` 监听动态节点，并暴露 `window.nbdevIcons`）。
   - HTML 回应在服务端自动把属性里的 `"/_nbdev/libs/` 或 `'/_nbdev/libs/` 重写为带当前随机前缀的实际地址，磁盘原文件与 `contentHash` 不变。页面里只需直接写 `<script src="/_nbdev/libs/tailwind.js"></script>` 等虚拟路径；发布与引用检查把 `/_nbdev/` 视为合法平台引用，不进文件集，也不报 `missing_reference` 或 `reference_outside_artifact`。
+- **直嵌真实 Component Lab 画布（`data-nbdev-lab` / `window.nbdev.embedLab`，t30 Phase 1）**：评审板可用声明式 `<div data-nbdev-lab="SettingsFieldRow" data-scene="modified" data-vp="480x240" data-cw="auto"></div>` 或编程式 `window.nbdev.embedLab(el, options)` 直接挂载真机 Vue Component Lab 画布，无需离线截图。
+  - **按需唤醒与受管进程池（`PanelDevPool`）**：桥接脚本通过 `IntersectionObserver`（`rootMargin: "600px 0px"`，并发初始化上限 2）发 `nbdev:lab-ensure` 给外壳，外壳代为向同源 `POST /api/lab/ensure`（走登录、`Sec-Fetch-Site: same-origin`、`Origin` 与 `X-Nbdev-Csrf` 四重鉴权）请求解析执行 checkout 并按需拉起开发服务。`PanelDevPool` 优先复用目标 checkout 上已在跑的服务；自己拉起的受管实例标记 `startedBy.key = "panel:dev-pool"`，默认单活（`MAX_PANEL_MANAGED_DEVS = 1`，同 `pageSessionId` 双 checkout 真机对比临时上限 2），切板时严格串行换班（先停无租约旧受管实例再启新实例），绝不误杀活跃 Agent CLI 监管的进程；启动前读 `/proc/meminfo` 的 `MemAvailable`（低于 2.2 GiB 先清理闲置，仍低于 1.5 GiB 返回 `mem_low` 并支持卡片上的“仍然启动”手动覆盖）；页面可见时每 30 秒发 `POST /api/lab/lease` 心跳，切板或卸载立即释放，无心跳 10 分钟（`NBDEV_DEV_IDLE_MS`）自动优雅休眠；面板停止时 `stopAll()` 全量回收。
+  - **裸舞台轻量短路与防浮层裁切**：子帧加载目标开发服务的 `/lab?embed=1&c=...&s=...&vp=...&theme=...&cw=...&bg=...&embedId=...`（`packages/neuro-book` 在 `DEV` 入口短路跳过应用 boot 与后端 4218 RPC，仅挂载目标单个 fixture，生产构建零泄漏）；子帧向父帧发 `nb-lab:ready` / `nb-lab:resize`（综合舞台正文、居中弹窗保底 560px 与 Reka Popper 浮层底边 + 16px）/ `nb-lab:error` / `nb-lab:escape`，并接收 `nb-lab:set-state` 跟随面板亮暗毫秒级无刷新切换。
+  - **交互隔离与标注兼容**：宿主容器自动标 `data-nbdev-no-select` 防在 `[data-nbdev-option]` 选卡内点击组件误触选项；右上角提供轻量悬浮工具胶囊（多场景快切、重载、全屏舞台、`在 Lab 打开`）；进入标注模式（`A`）时自动激活 `.nbdev-lab-annotate-shield` 透明捕获护罩支持拖拽框选记录百分比坐标，退出后恢复原真机点击。
 - **同产物交互原型内嵌（`nbdev.embed` / `data-nbdev-embed`）**：外层产物 iframe 受 `sandbox` 与 `frame-ancestors` 约束，不能直接用 `<iframe src="r2/demo.html">` 嵌同产物子页。SDK 提供 `window.nbdev.embed(targetEl, relativePath, options?)` 与声明式 `<div data-nbdev-embed="r2/demo.html" data-height="680"></div>` 自动挂载：通过同服务 CORS `fetch` 读同产物 HTML，注入指向该子页真实 URL 的 `<base href="...">` 后写入 `<iframe sandbox="allow-scripts allow-forms allow-popups" srcdoc="...">`。子页仍受同等沙箱隔离，且其相对资源、`/_nbdev/libs/` 与上下文主题均可正常工作；发布时 `data-nbdev-embed` 作为 HTML 引用自动把目标子页及其依赖收入文件集。
 - **`window.nbdev` 富交互 SDK**（与 `answer-bridge.js` 一同注入，独立打开页面时也可用，但仅在面板 iframe 里与宿主通信）：
   - `window.nbdev.draft.attach(questionId | null, file, name?)`（事项 #86）：把一张图附进草稿（null 附在备注上），返回的 Promise 在发给外壳后 resolve；不是 PNG、JPEG、WebP、GIF 或超过 10 MiB 时 reject。`getState()` 另有 `attachments`（各题已传好的张数）与 `noteAttachments`。
@@ -88,7 +92,7 @@
    - `/ws` 与 `/ws/terminal` 的升级要求 `Origin` 是面板自己的来源（缺失与 `null` 都拒绝）。浏览器的 WebSocket 不能带自定义头，CSRF 由 `Origin` 加 `SameSite=Strict` 的 cookie 挡。
 5. 产物来源只接受 `GET`、`HEAD`（405）。
 
-响应头：面板来源的页面带 `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: <产物来源>; connect-src 'self' ws://<host>; frame-src <产物来源>; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'`；产物来源带 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups; frame-ancestors <面板来源>`。两边都带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。
+响应头：面板来源的页面带 `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: <产物来源>; connect-src 'self' ws://<host>; frame-src <产物来源> http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'`；产物来源带 `Content-Security-Policy: sandbox allow-scripts allow-same-origin allow-forms allow-popups; default-src 'self' data: blob: http://127.0.0.1:* http://localhost:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:* http://localhost:*; style-src 'self' 'unsafe-inline' http://127.0.0.1:* http://localhost:*; img-src 'self' data: blob: http://127.0.0.1:* http://localhost:*; font-src 'self' data: http://127.0.0.1:* http://localhost:*; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; frame-src 'self' http://127.0.0.1:* http://localhost:*; form-action 'self' http://127.0.0.1:* http://localhost:*; base-uri 'self'; object-src 'none'; frame-ancestors <面板来源>`（t30 升级：放开 `allow-same-origin` 以承载回环 Lab 嵌套并确保 Vite 模块请求有正常 origin，同时以严格回环 CSP 禁绝一切公网外连，并靠跨端口同源策略 + 面板四重鉴权守住写隔离）。两边都带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。
 
 ## 路径守卫
 
@@ -162,6 +166,8 @@
 | `POST /api/works/:workId/tasks/:taskId/status` | `setTaskStatus` | 同上 | 4 KiB |
 | `PUT /api/files?path=` | `editRecordFile` | `{content, baseHash, includeUncommitted?}` | 2 MiB（内容 1 MiB） |
 | `POST /api/preview/work`、`/api/preview/task` | `previewCreateWork`、`previewCreateTask`（不取锁、不写文件） | 同新建；`/task` 另带 `workId`；字段可以不全 | 16 KiB |
+| `POST /api/lab/ensure` | `PanelDevPool.ensure`（运行时，不入库、不取记录锁） | `{workId, taskId?, checkout?, pageSessionId, forceLowMem?, retry?}` | 4 KiB |
+| `POST /api/lab/lease` | `PanelDevPool.lease`（运行时，前台可见租约心跳/释放） | `{pageSessionId, checkouts, action: "heartbeat" \| "release"}` | 4 KiB |
 
 **每个写请求的校验**（在“请求校验”第 4 条之后，失败一律 4xx，不进核心函数）：`Content-Type` 必须是 `application/json`（415 `unsupported_media_type`）；请求体按上表限长，读到上限就停（413 `payload_too_large`）；必须是 JSON 对象，只收列出的字段（多出的、拼错的字段名 400 `usage`，`details.field`），类型不对、缺必填 400；路径参数与请求体里的 `workId`、`taskId`、`artifactId` 只接受缓存里存在的值（404）；题号按题号格式校验、存进无原型的对象。写进记录的文字拒绝 C0 控制字符（允许制表符），换行只在正文类字段（目标、说明、备注、文字答复、编辑内容）里允许（核心的规则，命令行一致）：标题报 `invalid_title`，其余报 `invalid_text`。
 

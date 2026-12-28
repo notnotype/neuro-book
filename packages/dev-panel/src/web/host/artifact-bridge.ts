@@ -5,7 +5,7 @@ import {MAX_MARKS_PER_FILE, MAX_MARK_LABEL_LENGTH, MAX_MARK_TEXT_LENGTH, resolve
 import {MAX_TEXT_ANSWER_LENGTH, validateAnswerValue} from "../../core/questions.js";
 import {problemText} from "../../core/problem-text.js";
 import {controlCharProblem} from "../../core/text-rules.js";
-import type {BridgeContext, BridgeQuestion, LightboxImageItem, LightboxMark, PageMessage, ShellMessage} from "../bridge/protocol.js";
+import type {BridgeContext, BridgeQuestion, LabStatusMessage, LightboxImageItem, LightboxMark, PageMessage, ShellMessage} from "../bridge/protocol.js";
 import {answerText, groupQuestions, isBlankAnswer, ownFlag, ownString, ownValue, setDraftValue, type AnswerDraft} from "./answers.js";
 import type {QuestionState} from "./types.js";
 
@@ -315,6 +315,52 @@ export function resolveArtifactSubpageUrl(pageUrl: string, relativePath: string)
     return resolved.href;
 }
 
+/**
+ * 校验页面请求全屏打开的 Lab 地址：只允许本机回环显式端口（`http://127.0.0.1:<port>/lab...` 或 `http://localhost:<port>/lab...`），
+ * 拒绝凭据段、跨公网域名、非 HTTP 协议、非 `/lab` 路径以及面板自身端口。
+ */
+export function sanitizeLabFullscreenUrl(rawUrl: unknown, options: {disallowedPorts?: readonly string[]} = {}): string | null {
+    if (typeof rawUrl !== "string") return null;
+    const trimmed = rawUrl.trim();
+    if (trimmed === "" || trimmed.length > 2048) return null;
+    let parsed: URL;
+    try {
+        parsed = new URL(trimmed);
+    } catch {
+        return null;
+    }
+    if (parsed.protocol !== "http:") return null;
+    if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") return null;
+    if (parsed.username !== "" || parsed.password !== "") return null;
+    if (parsed.port === "") return null;
+    const blockedPorts = new Set<string>(options.disallowedPorts ?? []);
+    if (typeof window !== "undefined" && window.location?.port) {
+        blockedPorts.add(window.location.port);
+    }
+    if (blockedPorts.has(parsed.port)) return null;
+    if (parsed.pathname !== "/lab") return null;
+    return parsed.href;
+}
+
+/**
+ * 向处于全屏 Lab 舞台的 iframe 同步明暗主题（仅在 `kind === "lab"` 且未锁死 `cw` 时发送 `nb-lab:set-state`）。
+ */
+export function syncLabFullscreenTheme(
+    targetWindow: Window | null,
+    subpage: {url: string; kind?: "subpage" | "lab"; followTheme?: boolean} | null,
+    theme: "light" | "dark",
+): boolean {
+    if (!targetWindow || !subpage || subpage.kind !== "lab" || !subpage.followTheme) return false;
+    let embedId = "";
+    try {
+        embedId = new URL(subpage.url).searchParams.get("embedId") ?? "";
+    } catch {
+        return false;
+    }
+    targetWindow.postMessage({type: "nb-lab:set-state", embedId, cw: theme}, "*");
+    return true;
+}
+
 export type ArtifactBridgeOptions = {
     /** 产物页主 iframe 的窗口；还没挂上时是 null。 */
     frame: () => Window | null;
@@ -345,6 +391,16 @@ export type ArtifactBridgeOptions = {
     onLightboxOpen?: (payload: {gallery: LightboxImageItem[]; activeIndex: number}) => void;
     /** 页面自绘脚本抛错或未捕获拒绝（t29 第 2 批），供底条亮轻提示直达核对单。 */
     onPageError?: (message: string) => void;
+    /** 页面请求解析/按需唤醒 Lab 开发服务（t30）：宿主调 `POST /api/lab/ensure` 并通过 `reply` 回推状态。 */
+    onLabEnsure?: (payload: {
+        requestId: string;
+        checkout: string | null;
+        forceLowMem: boolean;
+        retry: boolean;
+        reply: (status: Omit<LabStatusMessage, "type">) => void;
+    }) => void;
+    /** 页面请求弹出 Lab 全屏舞台（t30）。 */
+    onLabFullscreen?: (payload: {url: string; title: string | null; openExternalUrl: string | null; followTheme: boolean}) => void;
     /** 把页面里开着的一层垫进返回键（`host/back-layers.ts` 的 `openBackLayer`）；返回值是这层自己关掉时的注销。 */
     openLayer?: (close: () => void) => () => void;
 };
@@ -591,6 +647,30 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
         if (data.type === "nbdev:lightbox-open") {
             const sanitized = sanitizeLightboxGallery(data.gallery, data.activeIndex, isSub ? sub!.page : null);
             if (sanitized) options.onLightboxOpen?.(sanitized);
+            return;
+        }
+
+        if (data.type === "nbdev:lab-ensure") {
+            const requestId = typeof data.requestId === "string" ? data.requestId.trim() : "";
+            if (requestId === "" || requestId.length > 64) return;
+            const checkout = typeof data.checkout === "string" && data.checkout.trim() !== "" ? data.checkout.trim().slice(0, 128) : null;
+            const targetWin = isMain ? mainWin : sub!.window;
+            options.onLabEnsure?.({
+                requestId,
+                checkout,
+                forceLowMem: data.forceLowMem === true,
+                retry: data.retry === true,
+                reply: (status) => postTo(targetWin, {type: "nbdev:lab-status", ...status}),
+            });
+            return;
+        }
+
+        if (data.type === "nbdev:lab-fullscreen") {
+            const safeUrl = sanitizeLabFullscreenUrl(data.url);
+            if (!safeUrl) return;
+            const openExternalUrl = sanitizeLabFullscreenUrl(data.openExternalUrl);
+            const title = typeof data.title === "string" && data.title.trim() !== "" ? data.title.trim().slice(0, 120) : null;
+            options.onLabFullscreen?.({url: safeUrl, title, openExternalUrl, followTheme: data.followTheme === true});
             return;
         }
 

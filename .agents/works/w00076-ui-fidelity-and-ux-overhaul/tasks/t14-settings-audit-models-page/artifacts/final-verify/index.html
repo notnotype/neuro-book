@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>服务商与模型：终版真机验收</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1520px;margin:0 auto;display:grid;gap:24px}
+h2{font-size:18px;margin:0}
+h3{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.desc{opacity:.78;margin-top:4px;max-width:960px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.tabs button{font:inherit;font-size:13px;padding:5px 12px;border:0;border-radius:9px;background:none;color:inherit;opacity:.74;cursor:pointer}
+.tabs button:hover{opacity:1;background:color-mix(in srgb,currentColor 6%,transparent)}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+figure{margin:0;min-width:0}
+figcaption{font-size:13px;margin:0 0 6px;font-weight:600}
+figcaption span{font-weight:400;opacity:.74;margin-left:8px}
+img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+.note{font-size:13px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);margin-top:8px;opacity:.88}
+@media(max-width:960px){.pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<section data-nbdev-question="t14-merge" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="merge:通过，合入本地主分支|revise:还有要改的，我来写" data-nbdev-recommend="merge" data-nbdev-label="服务商与模型终版真机图可以合入本地主分支吗？">
+  <h2>服务商与模型 · 终版真机截图（复查 6 项必改 + 10 项小修已全修完）</h2>
+  <p class="desc" data-nbdev-desc>两轮独立复查的必改与小修均已完成并重测通过（卡片四边、表单对齐、700 窄窗不压关闭键、真暗色对比度 ≥ 4.94:1、挑模型换多选框、大白话文案）。点击任意截图可放大细看。</p>
+  <div class="tabs" id="main-tabs">
+    <button type="button" class="on" data-src="img/rail-provider-1440-light.webp" data-cap="服务商主视图 · 1440 亮色（左栏常驻 + 卡片四边完整）">服务商主视图</button>
+    <button type="button" data-src="img/rail-default-models-1440-light.webp" data-cap="默认模型 · 1440 亮色（已改大白话：按轻重分 / 专门用途，5 项单行）">默认模型</button>
+    <button type="button" data-src="img/rail-all-models-1440-light.webp" data-cap="全部模型 · 1440 亮色">全部模型</button>
+    <button type="button" data-src="img/rail-protection-1440-light.webp" data-cap="保护与压缩 · 1440 亮色">保护与压缩</button>
+    <button type="button" data-src="img/main-1440-dark.webp" data-cap="主视图 · 1440 暗色（次要列对比度 ≥ 4.94:1）">暗色 1440</button>
+    <button type="button" data-src="img/main-700-light.webp" data-cap="窄窗 · 700px 亮色（服务商收下拉，全部还原与关闭键不重叠）">窄窗 700px</button>
+  </div>
+  <figure>
+    <figcaption id="main-cap">服务商主视图 · 1440 亮色（左栏常驻 + 卡片四边完整）</figcaption>
+    <img id="main-img" src="img/rail-provider-1440-light.webp" alt="服务商主视图">
+  </figure>
+</section>
+
+<section>
+  <h3>连接展开与失败态</h3>
+  <div class="pair">
+    <figure>
+      <figcaption>连接设置展开<span>一行一项，代理展开后带“收起”，“清除”在框内</span></figcaption>
+      <img src="img/connection-expanded-1440-light.webp" alt="连接设置展开">
+    </figure>
+    <figure>
+      <figcaption>拉取失败状态<span>单处横幅提示，不再重复报两条</span></figcaption>
+      <img src="img/fetch-failed-1440-light.webp" alt="拉取失败">
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h3>挑模型弹窗与对话选模型菜单</h3>
+  <div class="pair">
+    <figure>
+      <figcaption>挑模型弹窗<span>每行已换多选框，去掉了 +/- 图标按钮</span></figcaption>
+      <img src="img/manage-models-dialog-1440-light.webp" alt="挑模型弹窗">
+    </figure>
+    <figure>
+      <figcaption>对话选模型菜单<span>先接上了按角色 / 全部模型数据</span></figcaption>
+      <img src="img/model-picker-menu-1440-light.webp" alt="对话选模型菜单">
+      <div class="note">说明：这里先把“按角色 / 全部模型”和“默认模型”数据接通；菜单里的旧分段条、“跟随默认”单独一行以及“思考”控件样式，会在“外部 Agent 与选模型”那条线里按你定好的整套换掉。</div>
+    </figure>
+  </div>
+</section>
+</main>
+<script>
+const tabs=document.getElementById("main-tabs");
+const img=document.getElementById("main-img");
+const cap=document.getElementById("main-cap");
+tabs.addEventListener("click",e=>{
+  const b=e.target.closest("button");
+  if(!b)return;
+  e.stopPropagation();
+  tabs.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
+  img.src=b.dataset.src;
+  cap.textContent=b.dataset.cap;
+});
+</script>
+</body>
+</html>

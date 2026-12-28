@@ -515,4 +515,37 @@ describe("发布时的结构检查（只警告、绝不阻断发布）", () => {
         expect(res.stderr).toContain("警告 [duplicate_marks]");
         expect(res.stderr).toContain("  marks/a.marks.json (marks[1]) ");
     });
+
+    test("9. data-nbdev-lab 活画布适配（t30 Phase 1）：视为视觉材料、不报 missing_reference、换组件或场景沿用已答旧题号触发 reused_question_id", async () => {
+        const fixture = await createFixture("lint-lab-embed");
+        await fixture.write(`${DIR}/index.html`, [
+            "<!doctype html><title>Lab 活画布评审板</title>",
+            '<section data-nbdev-question="row-look" data-nbdev-type="single" data-nbdev-options="ok:定稿|tweak:再调">',
+            "  <h2>设置行真机样式行吗</h2>",
+            '  <div data-nbdev-lab="SettingsFieldRow" data-scene="modified" data-vp="480x240" data-cw="auto"></div>',
+            "</section>",
+        ].join("\n"));
+
+        const v1 = await fixture.cli(["artifact", "publish", "w00001", "t01", "review", "--kind", "design", "--as", "bob", "--json"]);
+        expect(v1.exitCode).toBe(0);
+        const v1Warnings = warningCodes(v1.json);
+        expect(v1Warnings).not.toContain("question_far_from_visual");
+        expect(v1Warnings).not.toContain("missing_reference");
+        expect(v1Warnings).not.toContain("reference_outside_artifact");
+
+        // 回答后再把场景从 modified 换成 error 却沿用旧题号 -> 必须提醒 reused_question_id。
+        expect((await fixture.cli(["answers", "record", "w00001", "t01", "review", "--set", "row-look=ok", "--as", "bob", "--json"])).exitCode).toBe(0);
+        await fixture.write(`${DIR}/index.html`, [
+            "<!doctype html><title>Lab 活画布评审板 v2</title>",
+            '<section data-nbdev-question="row-look" data-nbdev-type="single" data-nbdev-options="ok:定稿|tweak:再调">',
+            "  <h2>设置行真机样式行吗</h2>",
+            '  <div data-nbdev-lab="SettingsFieldRow" data-scene="error" data-vp="480x240" data-cw="auto"></div>',
+            "</section>",
+        ].join("\n"));
+        const v2 = await fixture.cli(["artifact", "publish", "w00001", "t01", "review", "--as", "bob", "--json"]);
+        expect(v2.exitCode).toBe(0);
+        expect(warningItems(v2.json, "reused_question_id")).toEqual([
+            expect.objectContaining({file: "index.html", line: 2, questionId: "row-look"}),
+        ]);
+    });
 });
