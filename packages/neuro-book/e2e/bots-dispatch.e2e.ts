@@ -136,17 +136,20 @@ test("一场聊天派 14 件：聊天内合成一条批活、输入框上一行�
     await expect(chat(page).locator("[data-subagent-card]")).toHaveCount(0);
     await expect(chat(page).locator("[data-subagent-batch-trigger]")).toContainText("派出去的活 · 14 路");
 
-    // 13 件做完后点一行汇总：派出去的 write 审批直接进委托单详情。
+    // 13 件做完后写半句草稿再点一行汇总：派出去的 write 审批直接进委托单详情。
     await expect.poll(async () => (await summary(page).textContent()) ?? "").not.toMatch(/在做/u);
+    await input(page).click();
+    await page.keyboard.type("写一半的草稿");
     await summary(page).click();
     await expect(delegates(page)).toBeVisible();
     await expect(delegates(page).locator("[data-delegate-detail]")).toContainText("改人物卡");
 
-    // 在委托单详情的确认卡批准，切回聊天后汇总写“14 件都完了”和“收走”。
+    // 在委托单详情的确认卡批准，点“返回”直接回聊天原位置（草稿还在），汇总写“14 件都完了”和“收走”。
     await delegates(page).locator("[data-delegate-asks] [data-approval-decision='allow']").click();
     await expect(delegates(page).locator("[data-delegate-result]")).toContainText("改好了");
-    await face(page, "chat").click();
+    await delegates(page).locator("[data-delegate-back]").click();
     await expect(delegates(page)).toHaveCount(0);
+    await expect(input(page)).toContainText("写一半的草稿");
     await expect(summary(page)).toContainText("14 件都完了");
     await tray(page).locator("[data-work-dismiss]").click();
     await expect(summary(page)).toHaveCount(0);

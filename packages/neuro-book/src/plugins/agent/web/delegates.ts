@@ -183,7 +183,9 @@ export function createDelegates(deps: DelegatesDeps): Delegates {
                 },
             };
         });
+        let returnToChat = false;
         const hide = (): void => {
+            returnToChat = false;
             wanted.value = false;
             item.show(null);
         };
@@ -193,16 +195,25 @@ export function createDelegates(deps: DelegatesDeps): Delegates {
             shown: computed(() => wanted.value && list.value !== null),
             waiting: computed(() => entries.value.filter((entry) => entry.work.state === "wait").length),
             show: () => {
+                returnToChat = false;
                 wanted.value = true;
             },
             hide,
             showWork: (id) => {
+                if (!wanted.value) returnToChat = true;
                 wanted.value = true;
                 item.show(id);
             },
             handle: (action) => {
                 switch (action.type) {
                     case "work.show":
+                        if (action.id === null) {
+                            if (returnToChat) {
+                                hide();
+                                return;
+                            }
+                            returnToChat = false;
+                        }
                         item.show(action.id);
                         return;
                     case "work.stop":

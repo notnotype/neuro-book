@@ -78,6 +78,7 @@ import {contactStatusOf, createDispatchTrees, worksOf} from "./dispatch";
 import {contactStatusText} from "./work-text";
 import {createWorkTray} from "./work-tray";
 import type {WorkTray} from "./work-tray";
+import {resolveWaitingChatSession, selectWaitingOtherBot} from "./waiting-bot";
 import {createChatTrees} from "./chat-trees";
 import {createDelegates} from "./delegates";
 import type {Delegates} from "./delegates";
@@ -1763,7 +1764,12 @@ export const agentBrowserPlugin: PluginDefinition = {
                     ensureStarted();
                     const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
                     if (!shown.ok) return shown;
-                    if (target.sessionId !== null) await messagesOpener().openSession(target.sessionId);
+                    let sessionId = target.sessionId;
+                    if (sessionId === null) {
+                        const provider = providers.value.find((entry) => entry.plugin === target.plugin)?.provider;
+                        if (provider !== undefined) sessionId = await resolveWaitingChatSession(provider, target.contactId, () => activity.items.value);
+                    }
+                    if (sessionId !== null) await messagesOpener().openSession(sessionId);
                     else await messagesOpener().openContact(target.key);
                     return done;
                 }},
@@ -1840,24 +1846,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             });
 
             /** 第一个正在等你处理、且此刻不在屏幕上的 Bot（按联系人顺序），顶栏状态点据此点亮并点击切换。 */
-            const waitingOtherBot = computed<{readonly key: string; readonly sessionId: string | null} | null>(() => {
-                const items = activity.items.value;
-                const visible = visibleBotKeys.value;
-                for (const {plugin, provider} of providers.value) {
-                    for (const contact of orderContacts(provider.contacts.value)) {
-                        const key = contactKey({plugin, id: contact.id});
-                        if (visible.has(key)) continue;
-                        if (contact.sessionId !== null && items.some((entry) => entry.root === contact.sessionId && entry.state === "waiting")) {
-                            return {key, sessionId: contact.sessionId};
-                        }
-                        if (provider.chatty) {
-                            const waitingChat = provider.chats.of(contact.id).items.find((chat) => chat.activity === "waiting" || items.some((entry) => entry.root === chat.sessionId && entry.state === "waiting"));
-                            if (waitingChat !== undefined) return {key, sessionId: waitingChat.sessionId};
-                        }
-                    }
-                }
-                return null;
-            });
+            const waitingOtherBot = computed(() => selectWaitingOtherBot(providers.value, activity.items.value, visibleBotKeys.value));
 
             const published = bindingsOf(agentState, {
                 active: activity.active,

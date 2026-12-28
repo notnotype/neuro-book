@@ -4971,6 +4971,10 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
             };
             if (key === "enqueue") return async (input: {commandId: string; mode: unknown}) => {
                 enqueues.push(input);
+                if (lose) {
+                    lose = false;
+                    return {ok: false, code: "unknown-outcome"};
+                }
                 return target.enqueue(input as never);
             };
             if (key !== "send") return Reflect.get(target, key, receiver);
@@ -4999,10 +5003,15 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         expect(sends.slice(-2).map((input) => input.settlePending)).toEqual([undefined, undefined]);
         expect(sends.at(-1)!.commandId).toBe(sends.at(-2)!.commandId);
 
-        // 等审批时发话走 enqueue(followup)，不走 send(settlePending)。
+        // 等审批时发话结果未知（F1）：不能静默丢掉，应标出未确认消息，重发沿用同一 commandId 且不带 settlePending。
+        lose = true;
         h.host.act({type: "composer.submit", text: "先聊聊大纲", delivery: "prompt"});
-        await until("进排队", () => h.ctx().composer.queued.some((item) => item.text === "先聊聊大纲"));
-        expect(enqueues.at(-1)?.mode).toBe("followup");
+        await until("排队发话结果未知", () => h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown"));
+        const unknownQueued = h.ctx().messages.find((message) => (message as {delivery?: string}).delivery === "unknown")!;
+        h.host.act({type: "message.resend", messageId: unknownQueued.id});
+        await until("重发后进排队", () => h.ctx().composer.queued.some((item) => item.text === "先聊聊大纲"));
+        expect(sends.slice(-2).map((input) => [input.mode, input.settlePending])).toEqual([["followup", undefined], ["followup", undefined]]);
+        expect(sends.at(-1)!.commandId).toBe(sends.at(-2)!.commandId);
         expect(approvals(h.ctx())).toHaveLength(1);
 
         // 显式拒绝后，排队的话接着送到。
@@ -5010,7 +5019,78 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         h.host.act({type: "input.submit", batchKey: pendingId, resolutions: {kind: "approval", decision: "deny"}});
         await until("拒绝后排队的话送到", () => h.ctx().pendingInputs.length === 0 && assistants(h.ctx().messages).at(-1)?.text === "那就聊聊大纲");
         await idle(h);
+
+        // 挂着同步提问时发话同样进排队不拒绝（F12），答完提问后送到。
+        endpoint.script({tool: "ask", args: {questions: [{question: "选哪种节奏？", options: [{label: "快"}, {label: "慢"}]}]}}, "按快节奏写", "顺手把结尾也改了");
+        h.host.act({type: "composer.submit", text: "帮我定节奏", delivery: "prompt"});
+        await until("等提问", () => h.ctx().pendingInputs.some((item) => item.kind === "question"));
+        h.host.act({type: "composer.submit", text: "顺便改下结尾", delivery: "prompt"});
+        await until("提问期间排队", () => h.ctx().composer.queued.some((item) => item.text === "顺便改下结尾"));
+        expect(h.ctx().pendingInputs.filter((item) => item.kind === "question")).toHaveLength(1);
+        const qItem = h.ctx().pendingInputs.find((item) => item.kind === "question")!;
+        h.host.act({type: "input.submit", batchKey: qItem.id, resolutions: {kind: "question", answer: {text: "快", data: {answers: [{selected: ["快"]}]}}}});
+        await until("答完后排队的话送到", () => h.ctx().pendingInputs.length === 0 && assistants(h.ctx().messages).at(-1)?.text === "顺手把结尾也改了");
+        await idle(h);
+
+        // 运行中插话遇结果未知（F1）：同样保留未确认消息并按同一 commandId + steer 重发，不静默丢话。
+        const held = endpoint.hold();
+        endpoint.script("前一句好了", "收到插话了");
+        h.host.act({type: "composer.submit", text: "开始长任务", delivery: "prompt"});
+        await held.arrived;
+        await until("运行中", () => h.ctx().run.status === "running");
+        lose = true;
+        h.host.act({type: "composer.submit", text: "运行中补一句", delivery: "steer"});
+        await until("运行中插话结果未知", () => h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown"));
+        const unknownSteer = h.ctx().messages.find((message) => (message as {delivery?: string}).delivery === "unknown")!;
+        h.host.act({type: "message.resend", messageId: unknownSteer.id});
+        await until("运行中重发进队", () => h.ctx().composer.queued.some((item) => item.text === "运行中补一句"));
+        expect(sends.slice(-2).map((input) => [input.mode, input.settlePending])).toEqual([["steer", undefined], ["steer", undefined]]);
+        expect(sends.at(-1)!.commandId).toBe(sends.at(-2)!.commandId);
+        held.release();
+        await until("插话回复", () => assistants(h.ctx().messages).at(-1)?.text === "收到插话了");
+        await idle(h);
         expect(rewrites).toEqual([]);
+    });
+
+    test("F3：有归属会话里只折叠对应本会话子代理批活的回执；后台命令、插件任务、混装回执与短回执照旧显示", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const base = await harness(w);
+        const syntheticPath = new Proxy(base.client, {get(target, key, receiver) {
+            if (key === "snapshot") return async (input: {sessionId: string}) => {
+                const real = await target.snapshot(input as never);
+                if (!real.ok) return real;
+                return {ok: true as const, value: {...real.value, leaf: "e-rc-short"}};
+            };
+            if (key !== "pathPage") return Reflect.get(target, key, receiver);
+            return async () => {
+                const by = {kind: "host", source: {plugin: "nbook.agent", label: "后台任务"}};
+                const extra = [
+                    {id: "e-u1", seq: 1, at: 1_000, type: "input", data: {id: "i1", input: {text: "开工"}}},
+                    {id: "e-a1", seq: 2, at: 2_000, type: "assistant", data: {content: [], toolCalls: [
+                        {id: "c-sub", tool: "nbook.agent.spawn", args: {name: "查旧俗"}},
+                        {id: "c-sh", tool: "nbook.agent.shell", args: {command: "echo hi"}},
+                    ], model: "m"}},
+                    {id: "e-r1", seq: 3, at: 2_100, type: "toolResult", data: {callId: "c-sub", status: "ok", text: "ok", details: {sessionId: "sub-1", jobId: "job-sub-1", status: "running"}}},
+                    {id: "e-r2", seq: 4, at: 2_200, type: "toolResult", data: {callId: "c-sh", status: "ok", text: "ok", details: {jobId: "job-sh-1", status: "running"}}},
+                    {id: "e-rc-sub", seq: 5, at: 3_000, type: "hostNotice", data: {by, text: "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。\n\n【子代理 job-sub-1：查旧俗｜完成】\n查完了。"}},
+                    {id: "e-rc-sh", seq: 6, at: 3_100, type: "hostNotice", data: {by, text: "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。\n\n【后台命令 job-sh-1：echo hi｜完成】\nhi"}},
+                    {id: "e-rc-plug", seq: 7, at: 3_200, type: "hostNotice", data: {by, text: "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。\n\n【采集 job-plug-1：扫榜｜失败】\n超时"}},
+                    {id: "e-rc-mix", seq: 8, at: 3_300, type: "hostNotice", data: {by, text: "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。\n\n【子代理 job-sub-1：查旧俗｜完成】\n查完了。\n\n【后台命令 job-sh-1：echo hi｜完成】\nhi"}},
+                    {id: "e-rc-short", seq: 9, at: 3_400, type: "hostNotice", data: {by, text: "还有 2 件后台任务的回执没放下：job-sub-1、job-sh-1。用 wait 取（给 jobs 参数只取这几件）。"}},
+                ];
+                return {ok: true as const, value: {items: extra.map((event) => ({kind: "event", event})), next: null}};
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: syntheticPath, owners: await ownersFor(w)});
+        await h.host.open(ownedId);
+        await until("载入回执", () => h.ctx().messages.some((message) => message.id === "e-rc-short"));
+        const hiddenOf = (id: string) => (h.ctx().messages.find((message) => message.id === id) as {hiddenInTurns?: boolean} | undefined)?.hiddenInTurns;
+        expect(hiddenOf("e-rc-sub")).toBe(true);
+        expect(hiddenOf("e-rc-sh")).toBeUndefined();
+        expect(hiddenOf("e-rc-plug")).toBeUndefined();
+        expect(hiddenOf("e-rc-mix")).toBeUndefined();
+        expect(hiddenOf("e-rc-short")).toBeUndefined();
     });
 
     test("恢复在读“最近的会话”时用户点开了别的：让给用户点的，恢复不把它盖掉", async () => {

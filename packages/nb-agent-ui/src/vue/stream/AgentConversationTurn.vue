@@ -106,6 +106,10 @@ const activeList = computed(() => props.ctx.activeCalls);
 const activeCalls = computed(() => new Set(activeList.value ?? []));
 const expanded = computed(() => !turn.value.foldable || (manualExpanded.value ?? defaultTurnExpanded(turn.value, latestSpoken.value, activeCalls.value)));
 const processBlocks = computed(() => turn.value.blocks.slice(0, turn.value.outcomeStart));
+/** 批活条始终独立挂载在过程容器之外，轮次结束自动收起或手动切换过程时不重挂，展开态与内部焦点不丢。 */
+const pinnedIds = computed(() => new Set(turn.value.pinnedGroups.map((block) => block.id)));
+const collapsibleProcessBlocks = computed(() => processBlocks.value.filter((block) => !pinnedIds.value.has(block.id)));
+const showSummary = computed(() => turn.value.foldable && collapsibleProcessBlocks.value.length > 0);
 const outcomeBlocks = computed(() => turn.value.blocks.slice(turn.value.outcomeStart));
 
 const summaryRef = ref<InstanceType<typeof AgentChainSummary> | null>(null);
@@ -310,7 +314,7 @@ function bare(message: UserMessageView): boolean {
             <div class="acv-blocks">
                 <!-- 已结束的轮次：过程收成一行摘要，翻看历史时只看结果与轮末汇总 -->
                 <AgentChainSummary
-                    v-if="turn.foldable"
+                    v-if="showSummary"
                     ref="summaryRef"
                     class="acv-turn-summary"
                     :expanded="expanded"
@@ -332,9 +336,23 @@ function bare(message: UserMessageView): boolean {
                     :last="false"
                     @action="emit('action', $event)"
                 />
-                <!-- 批活折叠条：即使整轮收起也留在正文旁，原地更新进度与完成摘要（展开时它就在过程里，不重复画） -->
+                <div v-if="expanded && collapsibleProcessBlocks.length > 0" ref="processRef" class="acv-process" :data-foldable="showSummary || undefined">
+                    <AgentTurnBlock
+                        v-for="(block, index) in collapsibleProcessBlocks"
+                        :key="block.id"
+                        :block="block"
+                        :ctx="props.ctx"
+                        :services="props.services"
+                        :registry="props.registry"
+                        :turn-status="turn.status"
+                        :live="live"
+                        :last="index === collapsibleProcessBlocks.length - 1 && turn.pinnedGroups.length === 0 && outcomeBlocks.length === 0"
+                        @action="emit('action', $event)"
+                    />
+                </div>
+                <!-- 批活折叠条：始终留在同一挂载点，过程收起或展开时不重挂，保持展开态与焦点 -->
                 <AgentTurnBlock
-                    v-for="block in (expanded ? [] : turn.pinnedGroups)"
+                    v-for="block in turn.pinnedGroups"
                     :key="block.id"
                     :block="block"
                     :ctx="props.ctx"
@@ -344,20 +362,6 @@ function bare(message: UserMessageView): boolean {
                     :last="false"
                     @action="emit('action', $event)"
                 />
-                <div v-if="expanded && processBlocks.length > 0" ref="processRef" class="acv-process" :data-foldable="turn.foldable || undefined">
-                    <AgentTurnBlock
-                        v-for="(block, index) in processBlocks"
-                        :key="block.id"
-                        :block="block"
-                        :ctx="props.ctx"
-                        :services="props.services"
-                        :registry="props.registry"
-                        :turn-status="turn.status"
-                        :live="live"
-                        :last="index === turn.blocks.length - 1"
-                        @action="emit('action', $event)"
-                    />
-                </div>
                 <AgentTurnBlock
                     v-for="block in outcomeBlocks"
                     :key="block.id"
@@ -554,23 +558,38 @@ function bare(message: UserMessageView): boolean {
     color: var(--status-warning);
 }
 
-/* 操作条平时安静隐藏，有分支切换、悬停或键盘聚焦该条消息时显现。 */
+/* 操作条平时安静隐藏且不可点，避免误触；有分支切换、悬停或键盘聚焦该条消息时显现并可点。 */
 .acv-message__actions {
     flex-shrink: 0;
     margin-left: auto;
     color: var(--text-muted);
     opacity: 0;
+    pointer-events: none;
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .acv-message__actions.is-pinned,
+.acv-message:hover .acv-message__actions,
+.acv-message:focus-within .acv-message__actions {
+    opacity: 1;
+    pointer-events: auto;
+}
+
 .acv-message:hover .acv-badge--model,
 .acv-message:focus-within .acv-badge--model,
-.acv-message:hover .acv-message__actions,
-.acv-message:focus-within .acv-message__actions,
 .acv-message:hover .acv-usage,
 .acv-message:focus-within .acv-usage {
     opacity: 1;
+}
+
+/* 无悬停设备（触屏）上模型、用量与操作条直接可见可点，不要求盲点触发。 */
+@media (hover: none) {
+    .acv-badge--model,
+    .acv-message__actions,
+    .acv-usage {
+        opacity: 1;
+        pointer-events: auto;
+    }
 }
 
 /* 窄屏（300-400px）仍保留时间，只压模型标签宽度。 */

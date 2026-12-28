@@ -69,30 +69,38 @@ const rows = computed<readonly BatchRow[]>(() => {
     return ordered;
 });
 
-const isRunning = (state: CardState): boolean => state === "running" || state === "preparing";
-const isWaiting = (state: CardState): boolean => state === "waiting" || state === "question";
+const isRunning = (state: CardState): boolean => state === "running" || state === "preparing" || state === "question";
+/** 只算真在等用户处理的事项；子代理问父 Agent（`question`）归在做，不计进“等你”（与 `dispatch.ts` 同口径）。 */
+const isWaiting = (state: CardState): boolean => state === "waiting";
 const isFailed = (state: CardState): boolean => state === "failed" || state === "dispatch-failed" || state === "denied" || state === "invalid";
-const isDone = (state: CardState): boolean => state === "done" || state === "aborted" || state === "interrupted";
+const isDone = (state: CardState): boolean => state === "done";
 
 const counts = computed(() => {
     let waiting = 0;
     let running = 0;
     let failed = 0;
+    let stopped = 0;
+    let interrupted = 0;
+    let unknown = 0;
     let done = 0;
     for (const row of rows.value) {
         const {state} = row.model;
         if (isWaiting(state)) waiting += 1;
         else if (isRunning(state)) running += 1;
         else if (isFailed(state)) failed += 1;
+        else if (state === "aborted") stopped += 1;
+        else if (state === "interrupted") interrupted += 1;
+        else if (state === "unknown") unknown += 1;
         else if (isDone(state)) done += 1;
     }
-    return {waiting, running, failed, done};
+    return {waiting, running, failed, stopped, interrupted, unknown, done};
 });
 
-const batchTone = computed<"running" | "waiting" | "failed" | "done">(() => {
+const batchTone = computed<"running" | "waiting" | "failed" | "muted" | "done">(() => {
     if (counts.value.running > 0) return "running";
     if (counts.value.waiting > 0) return "waiting";
     if (counts.value.failed > 0) return "failed";
+    if (counts.value.stopped > 0 || counts.value.interrupted > 0 || counts.value.unknown > 0) return "muted";
     return "done";
 });
 
@@ -109,6 +117,9 @@ const summary = computed(() => {
     if (counts.value.waiting > 0) parts.push(t("conversation.subagent.batchWaiting", {count: counts.value.waiting}));
     if (counts.value.running > 0) parts.push(t("conversation.subagent.batchRunning", {count: counts.value.running}));
     if (counts.value.failed > 0) parts.push(t("conversation.subagent.batchFailed", {count: counts.value.failed}));
+    if (counts.value.stopped > 0) parts.push(t("conversation.subagent.batchStopped", {count: counts.value.stopped}));
+    if (counts.value.interrupted > 0) parts.push(t("conversation.subagent.batchInterrupted", {count: counts.value.interrupted}));
+    if (counts.value.unknown > 0) parts.push(t("conversation.subagent.batchUnknown", {count: counts.value.unknown}));
     if (counts.value.done > 0 && (parts.length === 0 || counts.value.done < rows.value.length)) {
         parts.push(t("conversation.subagent.batchDone", {count: counts.value.done}));
     }
@@ -148,15 +159,33 @@ function rowDetail(row: BatchRow): string {
     }
 }
 
-function rowTag(row: BatchRow): {readonly text: string; readonly tone: "wait" | "run" | "fail" | "done"} {
+function rowDotTone(state: CardState): "waiting" | "failed" | "muted" | "done" {
+    if (isWaiting(state)) return "waiting";
+    if (isFailed(state)) return "failed";
+    if (isDone(state)) return "done";
+    return "muted";
+}
+
+function rowTag(row: BatchRow): {readonly text: string; readonly tone: "wait" | "run" | "fail" | "muted" | "done"} {
     const {state, startedAt} = row.model;
-    if (isWaiting(state)) return {text: t("conversation.subagent.waiting"), tone: "wait"};
-    if (isRunning(state)) {
-        const elapsed = startedAt !== undefined ? duration((store?.now.value ?? props.ctx.now) - startedAt) : "";
-        return {text: elapsed === "" ? t("conversation.subagent.running") : elapsed, tone: "run"};
+    switch (state) {
+        case "waiting": return {text: t("conversation.subagent.waiting"), tone: "wait"};
+        case "question": return {text: t("conversation.subagent.questionTag"), tone: "run"};
+        case "running":
+        case "preparing": {
+            const elapsed = startedAt !== undefined ? duration((store?.now.value ?? props.ctx.now) - startedAt) : "";
+            return {text: elapsed === "" ? t("conversation.subagent.running") : elapsed, tone: "run"};
+        }
+        case "failed":
+        case "dispatch-failed":
+        case "denied":
+        case "invalid":
+            return {text: t("conversation.subagent.failedNoLine"), tone: "fail"};
+        case "aborted": return {text: t("conversation.subagent.aborted"), tone: "muted"};
+        case "interrupted": return {text: t("conversation.subagent.interruptedTag"), tone: "muted"};
+        case "unknown": return {text: t("conversation.subagent.unknown"), tone: "muted"};
+        case "done": return {text: t("conversation.subagent.done"), tone: "done"};
     }
-    if (isFailed(state)) return {text: t("conversation.subagent.failedNoLine"), tone: "fail"};
-    return {text: t("conversation.subagent.done"), tone: "done"};
 }
 
 function openDetail(row: BatchRow): void {
@@ -194,7 +223,7 @@ function openDetail(row: BatchRow): void {
                         @click="openDetail(row)"
                     >
                         <span v-if="isRunning(row.model.state)" class="sb-batch__spin" aria-hidden="true" />
-                        <span v-else class="sb-batch__dot" :data-tone="isWaiting(row.model.state) ? 'waiting' : isFailed(row.model.state) ? 'failed' : 'done'" aria-hidden="true" />
+                        <span v-else class="sb-batch__dot" :data-tone="rowDotTone(row.model.state)" aria-hidden="true" />
                         <span class="sb-batch__item-main">
                             <span class="sb-batch__item-name">{{ row.model.name }}</span>
                             <span class="sb-batch__item-line">{{ rowDetail(row) }}</span>

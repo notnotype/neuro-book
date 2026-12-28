@@ -454,6 +454,11 @@
             "batchRunning": "{{count}} running",
             "batchDone": "{{count}} done",
             "batchFailed": "{{count}} failed",
+            "batchStopped": "{{count}} stopped",
+            "batchInterrupted": "{{count}} interrupted",
+            "batchUnknown": "{{count}} unknown",
+            "interruptedTag": "Interrupted",
+            "questionTag": "Asking parent",
             "batchOpenDetail": "Open task details"
         },
         "eval": {

@@ -969,7 +969,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 return true;
             case "inputQueued": {
                 const item = queuedOf(data, {state: data.state});
-                if (item !== null) queue = [...queue, item];
+                if (item !== null) {
+                    queue = [...queue, item];
+                    // 结果未知的排队发话若实已进队（回复丢了、帧先到或重连补上），撤掉未确认的乐观消息，由排队区显示。
+                    if (item.commandId !== undefined) optimistic = optimistic.filter((entry) => !(entry.commandId === item.commandId && entry.view.delivery === "unknown"));
+                }
                 return true;
             }
             case "inputEdited": {
@@ -1198,6 +1202,8 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 return queued === null ? [] : [queued];
             }) : [];
             dropOptimisticFor(queue.filter((item) => item.state === "held"));
+            const queuedIds = new Set(queue.flatMap((item) => (item.commandId === undefined ? [] : [item.commandId])));
+            if (queuedIds.size > 0) optimistic = optimistic.filter((entry) => !(entry.view.delivery === "unknown" && queuedIds.has(entry.commandId)));
             notices = Array.isArray(snapshot.notices) ? snapshot.notices.flatMap((item) => {
                 const notice = noticeOf(item);
                 return notice === null ? [] : [notice];

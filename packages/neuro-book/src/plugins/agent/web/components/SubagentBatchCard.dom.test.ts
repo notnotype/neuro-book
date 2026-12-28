@@ -95,4 +95,50 @@ describe("SubagentBatchCard", () => {
         await wrapper.get("[data-subagent-batch-trigger]").trigger("click");
         expect(wrapper.get("[data-subagent-batch-item='w1']").text()).toContain("共发现 2 处日期前后矛盾。");
     });
+
+    it("F2：已停止、已中断、状态未知绝不显示成已完成或绿点，且各用真实状态与计数", async () => {
+        const calls: ToolCallView[] = [
+            {id: "c1", name: "agent_spawn", status: "success", invocation: "inv-1", args: {name: "活一"}, result: {text: "", truncated: false, details: {sessionId: "w1", runId: "r1", status: "running"}}},
+            {id: "c2", name: "agent_spawn", status: "success", invocation: "inv-2", args: {name: "活二"}, result: {text: "", truncated: false, details: {sessionId: "w2", runId: "r2", status: "running"}}},
+            {id: "c3", name: "agent_spawn", status: "unknown", invocation: "inv-3", args: {name: "活三"}},
+        ];
+        const tree: TreeItem[] = [
+            {id: "w1", parent: "root", callId: "c1", invocation: "inv-1", forked: false, profile: null, name: "活一", state: "idle", runs: [{runId: "r1", reason: "aborted", endedAt: 60_000}]},
+            {id: "w2", parent: "root", callId: "c2", invocation: "inv-2", forked: false, profile: null, name: "活二", state: "idle", runs: [{runId: "r2", reason: "interrupted", endedAt: 60_000}]},
+        ];
+        const wrapper = mountBatch(calls, tree);
+        expect(wrapper.get("[data-subagent-batch]").attributes("data-tone")).not.toBe("done");
+        const summary = wrapper.get("[data-subagent-batch-summary]").text();
+        expect(summary).not.toContain("已完成");
+        expect(summary).toContain("1 件已停止");
+        expect(summary).toContain("1 件已中断");
+        expect(summary).toContain("1 件状态未知");
+
+        await wrapper.get("[data-subagent-batch-trigger]").trigger("click");
+        const items = wrapper.findAll("[data-subagent-batch-item]");
+        expect(items.map((item) => item.get(".sb-batch__item-tag").text())).toEqual(["已停止", "已中断", "状态未知"]);
+        for (const item of items) {
+            expect(item.get(".sb-batch__dot").attributes("data-tone")).not.toBe("done");
+            expect(item.get(".sb-batch__item-tag").attributes("data-tone")).not.toBe("done");
+        }
+    });
+
+    it("F4：子代理在问父 Agent（question）不算“等你处理”，计进在做并标明在问父 Agent", async () => {
+        const calls: ToolCallView[] = [
+            {id: "c1", name: "agent_spawn", status: "success", invocation: "inv-1", args: {name: "校对人名"}, result: {text: "", truncated: false, details: {sessionId: "w1", runId: "r1", status: "running"}}},
+        ];
+        const tree: TreeItem[] = [
+            {id: "w1", parent: "root", callId: "c1", invocation: "inv-1", forked: false, profile: null, name: "校对人名", state: "question", runId: "r1", runs: [], question: {text: "苏晴改名吗？"}},
+        ];
+        const wrapper = mountBatch(calls, tree);
+        expect(wrapper.get("[data-subagent-batch]").attributes("data-tone")).toBe("running");
+        expect(wrapper.get("[data-subagent-batch-summary]").text()).toBe("1 件在做");
+        expect(wrapper.get("[data-subagent-batch-summary]").text()).not.toContain("等你");
+
+        await wrapper.get("[data-subagent-batch-trigger]").trigger("click");
+        const row = wrapper.get("[data-subagent-batch-item='w1']");
+        expect(row.get(".sb-batch__item-tag").text()).toBe("在问父 Agent");
+        expect(row.get(".sb-batch__item-tag").attributes("data-tone")).not.toBe("wait");
+        expect(row.text()).toContain("在问父 Agent：苏晴改名吗？");
+    });
 });

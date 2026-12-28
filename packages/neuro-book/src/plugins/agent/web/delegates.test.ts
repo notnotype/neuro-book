@@ -110,6 +110,7 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
     const newId = (): string => `c${++ids}`;
     return {
         folders, listing, watchers, items, state, trees, push, borrowed, calls, chatCalls, removal, creation, sessionId, owner, openedChats, selected,
+        provider: gated, fakeTrees, remote, views, newId,
         refuse: (code: string | null) => {
             refuse = code;
         },
@@ -355,5 +356,77 @@ describe("委托单", () => {
         expect(delegates.view.value?.detail?.actions.viewInSessions).toBe(true);
         delegates.handle({type: "work.viewInSessions", id: "查旧俗"});
         expect(viewed).toEqual([[SIDE, "查旧俗"]]);
+    });
+
+    test("F7：从聊天（托盘/批活条/左侧树）直达详情时，按返回直接回聊天；从委托单清单进详情时，按返回回清单", () => {
+        const world = setup();
+        const delegates = world.delegates();
+        world.push(MAIN, [item("查旧俗", MAIN)]);
+        // 从聊天直达详情：返回应直接收起委托单、回到聊天。
+        expect(delegates.shown.value).toBe(false);
+        delegates.showWork("查旧俗");
+        expect([delegates.shown.value, delegates.view.value?.detail?.id]).toEqual([true, "查旧俗"]);
+        delegates.handle({type: "work.show", id: null});
+        expect(delegates.shown.value).toBe(false);
+
+        // 从委托单清单进入详情：返回应留在委托单清单。
+        delegates.show();
+        delegates.handle({type: "work.show", id: "查旧俗"});
+        expect([delegates.shown.value, delegates.view.value?.detail?.id]).toEqual([true, "查旧俗"]);
+        delegates.handle({type: "work.show", id: null});
+        expect([delegates.shown.value, delegates.view.value?.detail]).toEqual([true, null]);
+    });
+
+    test("F12：详情追问（在做时 steer、空闲时不带 settlePending）、再试与接着做（resume{keep} / start）和打开会话", async () => {
+        const activity = shallowRef<readonly {readonly id: string; readonly state: "running" | "waiting" | "held"; readonly root: string}[]>([]);
+        const world = setup();
+        const delegates = createDelegates({
+            host: {sessionId: world.sessionId, owner: world.owner as never, act: (action) => void world.selected.push(action)},
+            providerOf: () => world.provider,
+            trees: world.fakeTrees,
+            remote: world.remote,
+            views: world.views,
+            activity: () => activity.value,
+            profiles: () => [],
+            card: undefined,
+            translate: (value) => port.t(value),
+            rememberRules: async () => ({ok: true}) as never,
+            t,
+            now: () => 10_000,
+            newId: world.newId,
+            openChat: (id) => void world.openedChats.push(id),
+            report: () => undefined,
+        });
+        world.push(MAIN, [item("查旧俗", MAIN, {state: "running", runId: "ra", runs: []})]);
+        delegates.showWork("查旧俗");
+        await settle();
+        delegates.handle({type: "work.followUp", text: "顺便查立冬"});
+        await settle();
+        expect(world.calls.find(([name]) => name === "send")?.[1]).toMatchObject({sessionId: "查旧俗", input: {text: "顺便查立冬"}, mode: "steer"});
+
+        // 空闲时追问开一轮，不带 mode 与 settlePending。
+        world.push(MAIN, [item("查旧俗", MAIN, {state: "idle", runs: [{runId: "ra", reason: "completed", endedAt: 2}]})]);
+        delegates.handle({type: "work.followUp", text: "再看一遍"});
+        await settle();
+        const lastSend = world.calls.filter(([name]) => name === "send").at(-1)?.[1];
+        expect(lastSend).not.toHaveProperty("mode");
+        expect(lastSend).not.toHaveProperty("settlePending");
+
+        // 失败无留话 -> start；停止且有留话（held） -> resume{keep}；打开会话 -> session.select。
+        world.push(MAIN, [item("查旧俗", MAIN, {state: "idle", runs: [{runId: "ra", reason: "error", endedAt: 3}]})]);
+        expect(delegates.view.value?.detail?.actions.again).toBe("retry");
+        delegates.handle({type: "work.again", id: "查旧俗"});
+        await settle();
+        expect(world.calls.find(([name]) => name === "start")?.[1]).toMatchObject({sessionId: "查旧俗"});
+
+        world.push(MAIN, [item("查旧俗", MAIN, {state: "idle", runs: [{runId: "ra", reason: "aborted", endedAt: 4}]})]);
+        activity.value = [{id: "查旧俗", state: "held", root: MAIN}];
+        expect(delegates.view.value?.detail?.actions.again).toBe("continue");
+        delegates.handle({type: "work.again", id: "查旧俗"});
+        await settle();
+        expect(world.calls.find(([name]) => name === "resume")?.[1]).toMatchObject({sessionId: "查旧俗", mode: "keep"});
+
+        delegates.handle({type: "work.openSession", id: "查旧俗"});
+        expect(world.selected).toContainEqual({type: "session.select", sessionId: "查旧俗"});
     });
 });

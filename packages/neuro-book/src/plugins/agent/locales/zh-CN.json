@@ -454,6 +454,11 @@
             "batchRunning": "{{count}} 件在做",
             "batchDone": "{{count}} 件已完成",
             "batchFailed": "{{count}} 件出错",
+            "batchStopped": "{{count}} 件已停止",
+            "batchInterrupted": "{{count}} 件已中断",
+            "batchUnknown": "{{count}} 件状态未知",
+            "interruptedTag": "已中断",
+            "questionTag": "在问父 Agent",
             "batchOpenDetail": "点击查看这件活的详情"
         },
         "eval": {

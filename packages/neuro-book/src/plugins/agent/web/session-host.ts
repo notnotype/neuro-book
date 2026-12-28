@@ -73,6 +73,8 @@ type PendingSend = {
     readonly commandId: string;
     readonly input: {readonly text: string; readonly attachments?: readonly UploadedAttachment[]};
     readonly replaces?: readonly {readonly id: string; readonly edits: number}[];
+    /** 运行中或等批准/提问挂着时的投递方式（重发沿用同一指令 id 与方式，不带 settlePending）。 */
+    readonly mode?: "steer" | "followup";
     /** 恢复方式不是合并、写了字时的放行方式。 */
     readonly release?: "keep" | "followups";
     readonly typed?: string | null;
@@ -700,16 +702,44 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     }
 
     const RECEIPT_PREFIX = "以下是你启动的后台任务的回执";
-    const SHORT_RECEIPT = /^还有 \d+ 件后台任务的回执没放下/u;
-    const isBackgroundReceipt = (message: MessageView): boolean => message.kind === "system" && message.source === "custom" && (message.text.startsWith(RECEIPT_PREFIX) || SHORT_RECEIPT.test(message.text));
+    const RECEIPT_SECTION_JOB = /\n\n【[^】]*?\s([^\s：:】]+)[：:][^】]+】/gu;
+    const SUBAGENT_TOOLS = new Set(["agent_spawn", "agent_send", "agent_answer", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer"]);
+
+    /** 收集当前会话所有子代理工具调用对应的后台任务 jobId，仅这些任务的回执才由批活折叠条承接（conversation.md 输出 83）。 */
+    function subagentJobIds(all: readonly MessageView[]): ReadonlySet<string> {
+        const ids = new Set<string>();
+        for (const message of all) {
+            if (message.kind !== "assistant") continue;
+            for (const call of message.toolCalls) {
+                if (!SUBAGENT_TOOLS.has(call.name) && (call.toolId === undefined || !SUBAGENT_TOOLS.has(call.toolId))) continue;
+                const jobId = (call.result?.details as {readonly jobId?: unknown} | undefined)?.jobId;
+                if (typeof jobId === "string" && jobId !== "") ids.add(jobId);
+            }
+        }
+        return ids;
+    }
+
+    /** 只隐藏整条回执的每一段都属于本会话子代理批活的回执；后台命令、插件任务、混装回执与短回执照旧显示。 */
+    function isFoldableSubagentReceipt(message: MessageView, jobIds: ReadonlySet<string>): boolean {
+        if (jobIds.size === 0 || message.kind !== "system" || message.source !== "custom" || !message.text.startsWith(RECEIPT_PREFIX)) return false;
+        RECEIPT_SECTION_JOB.lastIndex = 0;
+        let sections = 0;
+        for (const match of message.text.matchAll(RECEIPT_SECTION_JOB)) {
+            sections += 1;
+            const jobId = match[1]?.trim() ?? "";
+            if (jobId === "" || !jobIds.has(jobId)) return false;
+        }
+        return sections > 0;
+    }
 
     /** 上次切出的那一段：消息、起点与是否折叠回执都没变就给同一个数组，视图不因此重算。 */
     let visible: {readonly all: readonly MessageView[]; readonly from: number; readonly foldReceipts: boolean; readonly shown: readonly MessageView[]} | null = null;
     function visibleMessages(all: readonly MessageView[], from: number, foldReceipts: boolean): readonly MessageView[] {
         if (visible?.all !== all || visible.from !== from || visible.foldReceipts !== foldReceipts) {
             const sliced = from === 0 ? all : all.slice(from);
-            const shown = foldReceipts && sliced.some(isBackgroundReceipt)
-                ? sliced.map((message) => (isBackgroundReceipt(message) ? {...message, hiddenInTurns: true as const} : message))
+            const jobIds = foldReceipts ? subagentJobIds(all) : null;
+            const shown = jobIds !== null && jobIds.size > 0 && sliced.some((message) => isFoldableSubagentReceipt(message, jobIds))
+                ? sliced.map((message) => (isFoldableSubagentReceipt(message, jobIds) ? {...message, hiddenInTurns: true as const} : message))
                 : sliced;
             visible = {all, from, foldReceipts, shown};
         }
@@ -1609,25 +1639,16 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
      * （插件命令发的话不动输入框，conversation.md 输出 69）。
      */
     async function deliver(target: Current, input: PendingSend["input"], delivery: "prompt" | "steer" | "followup", typed: string | null, restore: () => void): Promise<void> {
-        // 等批准或同步提问挂着时发话不算拒绝：统一进排队（followup），批完或答完后自动送到（conversation.md 输出 52）。
+        // 等批准或同步提问挂着时发话不算拒绝：统一以 followup 进排队，不带 settlePending，批完或答完后自动送到（conversation.md 输出 52）。
+        // 所有发话路径统一走 send + 乐观消息 + settleSend：结果未知（断线、超时、重启）时保留消息、附件与重发按钮，同一 commandId 幂等重发，不静默丢话（输出 6、52）。
         const hasPendingSync = pendingSyncCount(target) > 0;
-        if (delivery === "prompt" && !hasPendingSync) {
-            const id = commandId();
-            const optimisticId = `optimistic-${id}`;
-            target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
-            bump();
-            const sent: PendingSend = {commandId: id, input, restore, typed};
-            settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input}));
-            return;
-        }
-        const mode: "steer" | "followup" = hasPendingSync || delivery === "prompt" ? "followup" : delivery;
-        const queued = await remote.enqueue({sessionId: target.id, commandId: commandId(), input, mode});
-        if (!queued.ok && !UNKNOWN_OUTCOME.has(queued.code) && current === target) {
-            if (typed !== null) setDraft(typed);
-            restore();
-            notice = agentText("conversation.reject.other", {code: queued.code});
-            bump();
-        }
+        const mode: "steer" | "followup" | undefined = hasPendingSync ? "followup" : delivery === "prompt" ? undefined : delivery;
+        const id = commandId();
+        const optimisticId = `optimistic-${id}`;
+        target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
+        bump();
+        const sent: PendingSend = {commandId: id, input, restore, typed, ...(mode === undefined ? {} : {mode})};
+        settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, ...(mode === undefined ? {} : {mode})}));
     }
 
     /** 继续进行中（含两步之间）：头行的“继续”与发送键不可用（conversation.md 输出 50）。 */
@@ -2446,7 +2467,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 const sent = unknownSends.get(action.messageId);
                 if (sent === undefined || target === null) return;
                 unknownSends.delete(action.messageId);
-                settleSend(target, action.messageId, sent, await remote.send({sessionId: target.id, commandId: sent.commandId, input: sent.input, ...(sent.replaces === undefined ? {} : {replaces: sent.replaces}), ...(sent.release === undefined ? {} : {release: sent.release})}));
+                settleSend(target, action.messageId, sent, await remote.send({sessionId: target.id, commandId: sent.commandId, input: sent.input, ...(sent.mode === undefined ? {} : {mode: sent.mode}), ...(sent.replaces === undefined ? {} : {replaces: sent.replaces}), ...(sent.release === undefined ? {} : {release: sent.release})}));
                 return;
             }
             case "message.dismiss":

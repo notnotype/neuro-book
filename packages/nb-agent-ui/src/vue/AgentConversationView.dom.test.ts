@@ -1760,4 +1760,95 @@ describe("插进来的消息（t49 切片 3）", () => {
         expect(usageText({...withMessages(...messages), runSpans: spans})).not.toContain("5:00");
         expect(usageText(withMessages(...messages))).toContain("5:00");
     });
+
+    it("F5：轮次结束自动收起或手动切换过程时，批活条保持同一实例不重挂，展开状态与内部焦点不丢", async () => {
+        let mounts = 0;
+        const BatchStub = defineComponent({
+            props: {calls: {type: Array, required: true}, ctx: {type: Object, required: true}},
+            setup() {
+                mounts += 1;
+                const open = ref(false);
+                return () => h("div", {"data-batch-probe": ""}, [
+                    h("button", {type: "button", "data-batch-toggle": "", "aria-expanded": String(open.value), onClick: () => { open.value = !open.value; }}, "批活"),
+                    open.value ? h("button", {type: "button", "data-batch-item": ""}, "明细") : null,
+                ]);
+            },
+        });
+        const customRegistry = createAgentViewRegistry([
+            builtinRolesContribution,
+            builtinToolsContribution,
+            builtinMessageActionsContribution,
+            builtinComposerContribution,
+            {
+                source: "test.batch",
+                tools: [{
+                    id: "test.spawn",
+                    toolNames: ["agent_spawn"],
+                    label: "派活",
+                    icon: "i-lucide-bot",
+                    category: "other",
+                    presentation: "node",
+                    node: BatchStub,
+                    groupOf: (_call, {placement}) => (placement === "dock" ? "batch" : null),
+                    groupNode: BatchStub,
+                    summary: () => "",
+                }],
+            },
+        ]);
+        const runningCtx: AgentConversationContext = {
+            ...context(),
+            interaction: {...context().interaction, placement: "dock"},
+            run: {status: "running", phase: ""},
+            messages: [
+                user("u1", 1),
+                {
+                    kind: "assistant",
+                    id: "a1",
+                    timestamp: 2,
+                    status: "streaming",
+                    text: "",
+                    thinking: "",
+                    model: "m",
+                    contentOmitted: false,
+                    toolCalls: [
+                        {id: "t-read", name: "read", status: "success", args: {path: "a.md"}},
+                        {id: "t-sub", name: "agent_spawn", status: "success", args: {name: "查旧俗"}},
+                    ],
+                },
+            ],
+        };
+        const view = mountView("zh-CN", {}, {ctx: runningCtx, registry: customRegistry});
+        await view.get("[data-batch-toggle]").trigger("click");
+        const itemBtn = view.get("[data-batch-item]").element as HTMLButtonElement;
+        itemBtn.focus();
+        expect(document.activeElement).toBe(itemBtn);
+        expect(mounts).toBe(1);
+
+        // 轮次结束：过程收起成摘要，批活条不得卸载重挂，展开状态与焦点必须原样保留。
+        await view.setProps({
+            ctx: {
+                ...runningCtx,
+                run: {status: "idle", phase: ""},
+                messages: [
+                    user("u1", 1),
+                    {...runningCtx.messages[1] as Extract<AgentConversationContext["messages"][number], {kind: "assistant"}>, status: "done"},
+                    assistant("a2", 3, "派出去查了。"),
+                ],
+            },
+        });
+        await nextTick();
+        expect(view.get("[data-turn-summary]").attributes("aria-expanded")).toBe("false");
+        expect(mounts).toBe(1);
+        expect(view.get("[data-batch-toggle]").attributes("aria-expanded")).toBe("true");
+        expect(document.activeElement).toBe(itemBtn);
+
+        // 手动展开再收起过程摘要，同样不重挂批活条。
+        await view.get("[data-turn-summary]").trigger("click");
+        await nextTick();
+        await view.get("[data-turn-summary]").trigger("click");
+        await nextTick();
+        expect(mounts).toBe(1);
+        expect(view.get("[data-batch-toggle]").attributes("aria-expanded")).toBe("true");
+        view.unmount();
+    });
 });
