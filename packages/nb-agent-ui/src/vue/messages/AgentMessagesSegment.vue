@@ -524,6 +524,11 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
 }
 
 .acv-segment--inline {
+    /* 画在浮动窗右边缘或 Lab 时宿主面是工具面板底，不沿用文档根上的活动栏皮肤色。 */
+    --skin-activitybar-surface: initial;
+    --skin-activitybar-foreground: initial;
+    --skin-activitybar-active: initial;
+    --skin-activitybar-hover: initial;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -689,7 +694,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
 }
 
 .acv-segment__item--more {
-    color: var(--text-secondary);
+    color: var(--skin-activitybar-foreground, var(--text-secondary));
     font-size: var(--text-xs);
     font-weight: 600;
 }

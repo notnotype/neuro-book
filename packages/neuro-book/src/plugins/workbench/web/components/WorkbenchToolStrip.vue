@@ -679,6 +679,11 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
 }
 
 .workbench-tool-strip[data-rail-state="expanded"] {
+    /* 展开后整块变成名单面板（输出 50），不再走 48px 书脊/活动栏皮肤色，免得深木书脊底吞掉名单正文与顶行图标。 */
+    --skin-activitybar-surface: initial;
+    --skin-activitybar-foreground: initial;
+    --skin-activitybar-active: initial;
+    --skin-activitybar-hover: initial;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 1fr) auto;
