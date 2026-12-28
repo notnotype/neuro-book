@@ -26,14 +26,13 @@ updated: 2026-12-28
 ### 三期实施计划
 - **Phase 1（最小真机直嵌闭环，已开工）**：`neuro-book` DEV `embed=1` 短路与 `LabEmbedStage.vue`（含 Reka Popper / Modal 防裁切托底、无刷新主题同步）+ `dev-panel` 4401 CSP 升级、`PanelDevPool`、`data-nbdev-lab` SDK 与标注透明护罩。做完即用于 `w00076` 现有三批真机验收。
 - **Phase 2（Vue 自由设计体系与工作流切轨）**：`drafts/index.ts` 二级子目录扫描、`defineDraftFixture` 免 `.md` 轻量登记、更新 `component-lab.md` 与 `design-review/*` 技能簇。
-- **Phase 3（历史归档海报与存量旧草稿清理）**：`nbdev artifact freeze` 自动留 `_posters/` 兜底历史回看、面板顶栏受管服务状态与一键休眠、清退 `master` 积压的 21 个已结项旧草稿目录。
+- **Phase 3（升级版，已开工）**：真机直嵌纯前端 Vite 轻模式提速 + 直嵌/全屏画布预设宽度（全宽/1024/700/390）与自由拖拽调尺寸 + `nbdev artifact freeze` 归档海报 `_posters/` + 顶栏受管服务状态与一键休眠 + 清退 `master` 积压的 21 个已结项旧草稿 + 将「整体大组件优先」写入规范。
 
 ## 当前状态
 
-- 2026-12-28：Carbon 拉远整体审查通过并完成计划修订；Phase 1（`notnotype/w22-t30-phase1-lab-embed`）经独立只读安全与代码复查修复全部 10 项并终审 PASS，已按主人批准合入本地 `master`（`b8e65b800b`），重启 `nbdev-panel-neuro-book.service` 生效。
-- 2026-12-28：已同步派出 Phase 2（分支 `notnotype/w22-t30-phase2-vue-drafts`），并将 `w00076` 待验三批（`t14` / `t15` / `t07`）全部搬上真机直嵌 Lab 评审板。
+- 2026-12-28：Phase 1（`b8e65b800b`）与 Phase 2 均经独立审查 PASS 并合入本地 `master`，重启 `nbdev-panel-neuro-book.service` 生效。
+- 2026-12-28：已启动升级版 Phase 3（分支 `notnotype/w22-t30-phase3-finish`）。
 
 ## 下一步
 
-1. 跟进 Phase 2 落地、独立复查与合入；
-2. 跟进 Phase 3（归档海报 `_posters/`、顶栏受管状态条与清退 `master` 积压的 21 个旧草稿）。
+完成 Phase 3 独立复查并合入本地 `master`，实现全链路收口。
