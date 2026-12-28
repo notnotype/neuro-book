@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>场景切换动画多版本模拟评审板</title>
+<title>场景切换动画多版本模拟评审板（v2 · 零跳动精修）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
 <style>
 /* ===== 完整离线令牌回退（与 nb-ui nbook 宣纸白 / 纸墨夜一致，独立打开与 nbdev 面板同效） ===== */
@@ -108,11 +108,11 @@ button:focus-visible {
     outline-offset: 2px;
 }
 
-/* ===== 评审板整体版心（单屏可见核心舞台 + 说明 + 决策题） ===== */
+/* ===== 评审板版心 ===== */
 .board {
-    max-width: 1400px;
+    max-width: 1420px;
     margin: 0 auto;
-    padding: 14px 18px 28px;
+    padding: 12px 18px 26px;
 }
 
 .review-section {
@@ -132,7 +132,6 @@ button:focus-visible {
     font-size: 18px;
     font-weight: 600;
     line-height: 1.35;
-    letter-spacing: 0;
     color: var(--text-main);
 }
 
@@ -142,30 +141,43 @@ button:focus-visible {
     color: var(--text-secondary);
 }
 
-/* ===== 顶层控制条：无底槽浮纸方案切换 + 播放与环境工具 ===== */
-.board-toolbar {
+/* ===== 顶层双区控制条（全无底槽浮纸，零水平跳宽） ===== */
+.board-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.board-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px 10px;
-    padding: 2px 0;
+    gap: 6px 12px;
 }
 
-.variant-tabs {
+.variant-tabs,
+.speed-tabs,
+.tool-group {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 3px;
 }
 
-/* 无底槽浮纸按钮：伪元素预留粗体宽度，切换时相邻项 0px 跳动 */
+.tool-group {
+    gap: 6px;
+}
+
+/* 无底槽浮纸按钮：固定字重 + 选中用微描边加粗，相邻项严格 0.00px 不跳动 */
 .paper-tab {
     position: relative;
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     height: 30px;
-    padding: 0 8px;
+    padding: 0 9px;
     border-radius: 8px;
     font-size: 12.5px;
     font-weight: 400;
@@ -177,24 +189,6 @@ button:focus-visible {
         box-shadow 90ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.paper-tab__inner {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    grid-area: 1 / 1;
-}
-
-.paper-tab::after {
-    content: attr(data-reserve);
-    grid-area: 1 / 1;
-    font-weight: 600;
-    height: 0;
-    visibility: hidden;
-    overflow: hidden;
-    pointer-events: none;
-    padding-right: 4px;
-}
-
 .paper-tab:hover {
     background: var(--bg-hover);
     color: var(--text-main);
@@ -204,16 +198,24 @@ button:focus-visible {
 .paper-tab.is-active {
     background: var(--bg-panel);
     color: var(--text-main);
-    font-weight: 600;
+    -webkit-text-stroke: 0.35px currentColor;
     box-shadow: var(--paper-float-shadow);
+}
+
+.paper-tab--speed {
+    height: 28px;
+    padding: 0 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
 }
 
 .paper-tab__ms {
     font-family: var(--font-mono);
     font-size: 11px;
-    font-weight: 400;
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
+    -webkit-text-stroke: 0;
 }
 
 .paper-tab.is-active .paper-tab__ms {
@@ -223,6 +225,7 @@ button:focus-visible {
 .paper-tab__rec {
     font-size: 11px;
     font-weight: 500;
+    -webkit-text-stroke: 0;
     color: var(--accent-text);
     background: var(--accent-bg);
     padding: 0 5px;
@@ -230,18 +233,24 @@ button:focus-visible {
     line-height: 17px;
 }
 
-.tool-group {
-    display: flex;
-    flex-wrap: wrap;
+.speed-bar {
+    display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+}
+
+.speed-bar__label {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-right: 2px;
+    white-space: nowrap;
 }
 
 .tool-btn {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 30px;
+    height: 28px;
     padding: 0 10px;
     border-radius: 8px;
     font-size: 12.5px;
@@ -383,11 +392,12 @@ button:focus-visible {
     text-overflow: ellipsis;
 }
 
-/* ===== 模拟工作台内部外壳（nbook 岛式外壳） ===== */
+/* ===== 模拟工作台（nbook 岛式外壳，常规场景侧栏恒定 244px 零跳宽） ===== */
 .mock-wb {
+    --sb-w: 244px;
     display: flex;
     flex-direction: column;
-    height: 452px;
+    height: 444px;
     background: var(--bg-main);
     padding: 0 8px 8px;
     user-select: none;
@@ -395,10 +405,10 @@ button:focus-visible {
 }
 
 .stages-grid.is-compare .mock-wb {
-    height: 422px;
+    --sb-w: 192px;
+    height: 416px;
 }
 
-/* 模拟顶栏：严格无灰底分段槽，纯浮纸选中态 */
 .mock-topbar {
     height: 42px;
     flex: none;
@@ -478,7 +488,7 @@ button:focus-visible {
     min-width: 0;
 }
 
-/* E 方案专用：顶栏 FLIP 浮纸书签滑块（无底槽，只在选中态背后漂浮） */
+/* C / E 方案顶栏 FLIP 浮纸滑块（无底槽，只在当前场景背后平滑滑移） */
 .mock-flip-paper {
     position: absolute;
     top: 0;
@@ -490,18 +500,18 @@ button:focus-visible {
     pointer-events: none;
     opacity: 0;
     z-index: 0;
-    will-change: transform, width;
 }
 
-.mock-wb[data-variant="e"] .mock-flip-paper.is-ready {
+.mock-wb[data-flip-topbar="true"] .mock-flip-paper.is-ready {
     opacity: 1;
 }
 
 .mock-scene-btn {
     position: relative;
     z-index: 1;
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     height: 26px;
     padding: 0 8px;
     border-radius: 7px;
@@ -517,23 +527,6 @@ button:focus-visible {
     font-size: 11.5px;
 }
 
-.mock-scene-btn__content {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    grid-area: 1 / 1;
-}
-
-.mock-scene-btn::after {
-    content: attr(data-reserve);
-    grid-area: 1 / 1;
-    font-weight: 600;
-    height: 0;
-    visibility: hidden;
-    overflow: hidden;
-    padding-left: 18px;
-}
-
 .mock-scene-btn:hover {
     background: var(--bg-hover);
     color: var(--text-main);
@@ -542,7 +535,6 @@ button:focus-visible {
 .mock-scene-btn.is-active {
     background: var(--bg-panel);
     color: var(--text-main);
-    font-weight: 400;
     -webkit-text-stroke: 0.35px currentColor;
     box-shadow: var(--paper-float-shadow);
 }
@@ -551,8 +543,7 @@ button:focus-visible {
     color: var(--accent-text);
 }
 
-/* E 方案启用滑块时，按钮自身保持透明，由 FLIP 浮纸承托 */
-.mock-wb[data-variant="e"] .mock-scene-btn.is-active {
+.mock-wb[data-flip-topbar="true"] .mock-scene-btn.is-active {
     background: transparent;
     box-shadow: none;
 }
@@ -566,8 +557,9 @@ button:focus-visible {
 }
 
 .mock-mode-btn {
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     height: 24px;
     padding: 0 8px;
     border-radius: 6px;
@@ -578,19 +570,6 @@ button:focus-visible {
     transition: background-color 90ms ease, color 90ms ease, box-shadow 90ms ease;
 }
 
-.mock-mode-btn__label {
-    grid-area: 1 / 1;
-}
-
-.mock-mode-btn::after {
-    content: attr(data-reserve);
-    grid-area: 1 / 1;
-    font-weight: 600;
-    height: 0;
-    visibility: hidden;
-    overflow: hidden;
-}
-
 .mock-mode-btn:hover {
     background: var(--bg-hover);
     color: var(--text-main);
@@ -599,19 +578,17 @@ button:focus-visible {
 .mock-mode-btn.is-active {
     background: var(--bg-panel);
     color: var(--text-main);
-    font-weight: 400;
     -webkit-text-stroke: 0.35px currentColor;
     box-shadow: var(--paper-float-shadow);
 }
 
-/* ===== 模拟工作台主体区（绝对/弹性坐标由引擎精确驱动） ===== */
+/* ===== 模拟工作台主体结构 ===== */
 .mock-shell {
     position: relative;
     flex: 1 1 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 0;
     overflow: clip;
 }
 
@@ -621,11 +598,11 @@ button:focus-visible {
     min-height: 0;
     display: flex;
     align-items: stretch;
-    gap: 0;
     overflow: clip;
+    padding: 1px; /* 为 1px 外描边留足呼吸边，绝不被外层 overflow:clip 削掉 */
 }
 
-/* IDE 活动栏（仅 IDE 模式显示） */
+/* IDE 活动栏 */
 .mock-activity {
     flex: 0 0 auto;
     width: 0;
@@ -655,42 +632,42 @@ button:focus-visible {
     box-shadow: inset 0 0 0 1px var(--accent-main);
 }
 
-/* 左侧边栏岛 */
+/*
+ * 左侧边栏岛：底色与描边只画在外框上；内部内容层完全透明底且宽度锁死为 var(--sb-w)。
+ * 同宽切换时外框 0.00px 纹丝不动，新旧两层真正同框叠加交叉；
+ * 有↔无收展时内容锁死宽不被压扁，外框按单条平滑曲线裁剪。
+ */
 .mock-sidebar-shell {
     position: relative;
     flex: 0 0 auto;
-    width: 236px;
+    width: var(--sb-w);
     margin-right: 8px;
+    opacity: 1;
     border-radius: var(--shell-card-radius);
     background: var(--bg-sidebar);
     box-shadow: var(--shell-island-shadow);
     overflow: clip;
-    will-change: width, opacity;
+    contain: layout paint;
 }
 
-.mock-sidebar-shell.is-hidden {
-    box-shadow: none;
-}
-
-/* 左侧栏内容层（允许存在退场影子层与进场新层） */
 .mock-sidebar-layer {
     position: absolute;
-    inset: 0;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--sb-w);
     display: flex;
     flex-direction: column;
     padding: 10px 10px 12px;
     gap: 8px;
     overflow: hidden;
-    background: var(--bg-sidebar);
+    background: transparent;
 }
 
-/* 现行做法 rightAnchored 模拟：内容按最终宽贴在右缘，外框从 0 展开时向右推出 */
+/* 抽屉收展（D 方案与现行对照）时内容贴右缘：像整张抽屉平滑推出/收入左边界，绝不压扁内部块 */
 .mock-sidebar-layer.is-right-anchored {
-    inset: auto;
-    top: 0;
-    bottom: 0;
-    right: 0;
     left: auto;
+    right: 0;
 }
 
 .mock-sidebar-layer.is-ghost {
@@ -702,7 +679,12 @@ button:focus-visible {
     z-index: 2;
 }
 
-/* 主区（含主纸面岛 + IDE 底栏） */
+/* F 方案幕帘揭页时，新层带柔化背景覆盖旧层（外框底色一致，揭开边界自然无硬边） */
+.mock-sidebar-layer.is-curtain-surface {
+    background: var(--bg-sidebar);
+}
+
+/* 主区 */
 .mock-center-col {
     position: relative;
     flex: 1 1 0;
@@ -720,6 +702,7 @@ button:focus-visible {
     background: var(--bg-panel);
     box-shadow: var(--shell-island-shadow);
     overflow: clip;
+    contain: layout paint;
 }
 
 .mock-main-layer {
@@ -740,7 +723,7 @@ button:focus-visible {
     z-index: 2;
 }
 
-/* 右侧轻量辅助岛（RP 状态条 / 写作轻批注 / IDE 右辅助栏） */
+/* 右侧轻量辅助岛（RP 状态条 / IDE 右辅助栏） */
 .mock-right-shell {
     position: relative;
     flex: 0 0 auto;
@@ -755,12 +738,19 @@ button:focus-visible {
 
 .mock-right-layer {
     position: absolute;
-    inset: 0;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 164px;
     padding: 10px;
     display: flex;
     flex-direction: column;
     gap: 8px;
     overflow: hidden;
+}
+
+.stages-grid.is-compare .mock-right-layer {
+    width: 128px;
 }
 
 /* IDE 底部面板 */
@@ -800,7 +790,7 @@ button:focus-visible {
     color: var(--text-muted);
 }
 
-/* ===== 精致骨架原语（清晰辨识度、温润纸墨感、无花哨装饰） ===== */
+/* ===== 精致矩形骨架原语 ===== */
 .sk-head {
     display: flex;
     align-items: center;
@@ -814,7 +804,6 @@ button:focus-visible {
     font-size: 11.5px;
     font-weight: 600;
     color: var(--text-secondary);
-    letter-spacing: 0.01em;
     white-space: nowrap;
 }
 
@@ -838,7 +827,6 @@ button:focus-visible {
 .sk-bar--thin { height: 6px; border-radius: 3px; }
 .sk-bar--tall { height: 12px; border-radius: 5px; }
 
-/* 写作：左栏目录行 */
 .sk-chapter {
     display: flex;
     align-items: center;
@@ -867,7 +855,6 @@ button:focus-visible {
     flex: none;
 }
 
-/* 写作：主区居中稿纸 + 右缘轻批注条 */
 .sk-writing-stage {
     flex: 1;
     display: flex;
@@ -948,7 +935,6 @@ button:focus-visible {
     margin-left: 18px;
 }
 
-/* 设定：左栏顶部浮纸切换 + 树形层级缩进 */
 .sk-view-switch {
     display: flex;
     gap: 4px;
@@ -996,7 +982,6 @@ button:focus-visible {
     background: var(--accent-main);
 }
 
-/* 设定：主区卡片网格 */
 .sk-canon-stage {
     flex: 1;
     padding: 14px 16px;
@@ -1067,7 +1052,6 @@ button:focus-visible {
     border-radius: 50%;
 }
 
-/* 因果：全宽网图节点画布 */
 .sk-causal-stage {
     position: relative;
     flex: 1;
@@ -1143,7 +1127,6 @@ button:focus-visible {
     flex: none;
 }
 
-/* 编排：左栏故事线色点 + 主区多列泳道 */
 .sk-strand-row {
     display: flex;
     flex-direction: column;
@@ -1199,7 +1182,6 @@ button:focus-visible {
     gap: 6px;
 }
 
-/* Agent：左栏头像双行会话 + 主区气泡流 + 底部输入框 */
 .sk-agent-item {
     display: flex;
     align-items: center;
@@ -1298,7 +1280,6 @@ button:focus-visible {
     opacity: 0.85;
 }
 
-/* RP：左栏角色卡块 + 主区沉浸对白 + 右侧状态条块 */
 .sk-rp-card {
     display: flex;
     gap: 8px;
@@ -1380,7 +1361,6 @@ button:focus-visible {
     border-radius: 999px;
 }
 
-/* IDE 模式：多 Tab 编辑区 */
 .sk-ide-tabs {
     height: 32px;
     padding: 0 8px;
@@ -1414,19 +1394,19 @@ button:focus-visible {
     gap: 9px;
 }
 
-/* ===== 同屏方案说明 + 快捷场景跳转（紧贴舞台正下方，仅 2 行） ===== */
+/* ===== 同屏方案说明 + 快捷场景跳转（紧贴舞台正下方） ===== */
 .spec-strip {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px 18px;
+    gap: 10px 16px;
     padding: 10px 14px;
     border-radius: 12px;
     background: var(--bg-panel);
     box-shadow: var(--shell-island-shadow);
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1020px) {
     .spec-strip {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -1477,12 +1457,12 @@ button:focus-visible {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
 }
 
 .jump-btn {
-    height: 27px;
-    padding: 0 9px;
+    height: 28px;
+    padding: 0 10px;
     border-radius: 7px;
     font-size: 12px;
     color: var(--text-secondary);
@@ -1518,42 +1498,52 @@ button:focus-visible {
 <main class="board">
   <section
     class="review-section"
-    data-nbdev-question="scene-anim"
+    data-nbdev-question="scene-anim-v2"
     data-nbdev-type="single"
     data-nbdev-layout="ribbon"
-    data-nbdev-options="a:A · 静默瞬切|b:B · 纸页轻掀|c:C · 顺向微滑|d:D · 壳层呼吸|e:E · 书签聚焦|f:F · 书匣幕帘|other:其他组合想法，我来写"
+    data-nbdev-options="a:A · 纯净交叉淡化|b:B · 纸页轻掀|c:C · 同向轻滑|d:D · 丝滑抽屉|e:E · 书签聚焦|f:F · 幕帘揭页|other:其他组合想法，我来写"
     data-nbdev-recommend="d"
-    data-nbdev-label="场景模式切换动画（左侧边栏与工作台转场）更倾向哪一版？"
+    data-nbdev-label="v2 零跳动精修：场景模式切换动画（左侧边栏与工作台转场）更倾向哪一版？"
   >
     <div class="review-head">
-      <h2>场景模式切换动画（左侧边栏与工作台转场）更倾向哪一版？</h2>
-      <p data-nbdev-desc>推荐 D 壳层呼吸：先让旧内容快退、再变形侧栏宽与显隐，特别化解「因果↔编排」拉扯与「有↔有」重长闪空；偏好零位移极速选 A，重方位感选 C，可开「并排对照」配 0.4× 慢放同频试。</p>
+      <h2>v2 零跳动精修：场景模式切换动画（左侧边栏与工作台转场）更倾向哪一版？</h2>
+      <p data-nbdev-desc>已根治 v1 左侧栏跳动：常规场景统一锁宽 244px、新旧双层透明重叠交叉、统一 WAAPI 时钟同步支持 0.1× 极慢放与重播。推荐 D 丝滑抽屉（同宽静淡、有↔无无挤压推拉），或切 0.1× 逐帧对比各版手感。</p>
     </div>
 
-    <!-- 顶层控制条：无底槽浮纸方案标签 + 并排/慢放/巡游/IDE/深色 -->
-    <div class="board-toolbar" data-nbdev-skip>
-      <div class="variant-tabs" id="variantTabs" role="toolbar" aria-label="动画方案切换"></div>
-      <div class="tool-group">
-        <button type="button" class="tool-btn" id="btnCompare" aria-pressed="false" title="左屏固定现行做法，右屏显示当前所选方案，同步触发对比">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
-          <span>并排对照</span>
-        </button>
-        <button type="button" class="tool-btn" id="btnSlow" aria-pressed="false" title="在 1× 常速与 0.4× 慢放之间切换">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-          <span id="slowLabel">1× 常速</span>
-        </button>
-        <button type="button" class="tool-btn tool-btn--primary" id="btnTour" aria-pressed="false" title="自动依次巡游 写作→设定→因果→编排→Agent→RP">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-          <span id="tourLabel">一键巡游</span>
-        </button>
-        <button type="button" class="tool-btn" id="btnIde" aria-pressed="false" title="测试场景模式与 IDE 全功能模式的整壳切换">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="9" y1="15" x2="21" y2="15"/></svg>
-          <span id="ideLabel">切 IDE</span>
-        </button>
-        <button type="button" class="tool-btn" id="btnTheme" aria-pressed="false" title="切换宣纸白 / 纸墨夜配色">
-          <svg class="icon" id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-          <span id="themeLabel">深色</span>
-        </button>
+    <!-- 顶层控制条：第一行方案选择，第二行 4 档倍速 + 重播 + 并排/巡游/IDE/深色 -->
+    <div class="board-controls" data-nbdev-skip>
+      <div class="board-row">
+        <div class="variant-tabs" id="variantTabs" role="toolbar" aria-label="动画方案切换"></div>
+        <div class="speed-bar" role="toolbar" aria-label="倍速切换">
+          <span class="speed-bar__label">倍速</span>
+          <div class="speed-tabs" id="speedTabs"></div>
+        </div>
+      </div>
+      <div class="board-row">
+        <div class="tool-group">
+          <button type="button" class="tool-btn" id="btnReplay" title="按当前倍速原地重播刚才这次切换">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            <span id="replayLabel">重播 写作→设定</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnCompare" aria-pressed="false" title="左屏固定现行做法，右屏显示当前方案，同步触发对比">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            <span>并排对照</span>
+          </button>
+          <button type="button" class="tool-btn tool-btn--primary" id="btnTour" aria-pressed="false" title="自动依次巡游 写作→设定→因果→编排→Agent→RP">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <span id="tourLabel">一键巡游</span>
+          </button>
+        </div>
+        <div class="tool-group">
+          <button type="button" class="tool-btn" id="btnIde" aria-pressed="false" title="测试场景模式与 IDE 全功能模式的整壳切换">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="9" y1="15" x2="21" y2="15"/></svg>
+            <span id="ideLabel">切 IDE</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnTheme" aria-pressed="false" title="切换宣纸白 / 纸墨夜配色">
+            <svg class="icon" id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span id="themeLabel">深色</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -1564,9 +1554,9 @@ button:focus-visible {
     <div class="spec-strip" data-nbdev-skip>
       <div class="spec-info" id="specInfo"></div>
       <div class="quick-jumps" aria-label="典型切换快捷测试">
-        <button type="button" class="jump-btn" data-jump="has-has">有↔有 · 写作↔设定</button>
-        <button type="button" class="jump-btn" data-jump="causal-arrange">无↔有 · 设定→因果→编排</button>
-        <button type="button" class="jump-btn" data-jump="width-shift">宽↔窄 · 编排→Agent→RP</button>
+        <button type="button" class="jump-btn" data-jump="same-width">同宽切换：写作 ↔ 设定 ↔ 编排</button>
+        <button type="button" class="jump-btn" data-jump="toggle-sb">收展切换：设定 → 因果(无侧栏) → 编排</button>
+        <button type="button" class="jump-btn" data-jump="mode-ide">模式切换：写作 ↔ IDE</button>
       </div>
     </div>
   </section>
@@ -1574,245 +1564,267 @@ button:focus-visible {
 
 <script>
 (() => {
-    // ===== 1. 场景定义（覆盖 有↔有 / 宽↔窄 / 有↔无 三类典型侧栏变化 + IDE） =====
+    // ===== 1. 场景定义（所有常规有侧栏场景统一锁定 244px，彻底消除同宽切换跳宽；仅因果为无侧栏 0px） =====
+    const SIDEBAR_CONST_W = 244;
+    const SIDEBAR_COMPARE_W = 192;
+
     const SCENES = [
         {
             id: "writing",
             title: "写作",
-            sidebarWidth: 236,
+            hasSidebar: true,
             rightWidth: 0,
             icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>',
         },
         {
             id: "canon",
             title: "设定",
-            sidebarWidth: 248,
+            hasSidebar: true,
             rightWidth: 0,
             icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M10 2v7l2.5-1.5L15 9V2"/></svg>',
         },
         {
             id: "causal",
             title: "因果",
-            sidebarWidth: 0,
+            hasSidebar: false,
             rightWidth: 0,
             icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>',
         },
         {
             id: "arrange",
             title: "编排",
-            sidebarWidth: 220,
+            hasSidebar: true,
             rightWidth: 0,
             icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>',
         },
         {
             id: "agent",
             title: "Agent",
-            sidebarWidth: 260,
+            hasSidebar: true,
             rightWidth: 0,
             icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></svg>',
         },
         {
             id: "rp",
             title: "RP",
-            sidebarWidth: 220,
+            hasSidebar: true,
             rightWidth: 164,
             icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-4 5-6 8-6s6.4 2 8 6"/></svg>',
         },
     ];
+    const SCENE_MAP = Object.fromEntries(SCENES.map((s, index) => [s.id, {...s, index}]));
 
-    const SCENE_MAP = Object.fromEntries(SCENES.map((s, idx) => [s.id, {...s, index: idx}]));
+    const SPEEDS = [
+        {rate: 1, label: "1×"},
+        {rate: 0.4, label: "0.4×"},
+        {rate: 0.2, label: "0.2×"},
+        {rate: 0.1, label: "0.1×"},
+    ];
 
-    // ===== 2. 7 套动画方案配置（1 个忠实复刻的现行对照 + 6 个差异化新方向） =====
+    // ===== 2. 7 套动画方案（1 套忠实现行对照 + 6 套零跳动精修方案） =====
     const VARIANTS = [
         {
             id: "current",
             short: "对照 现行",
             name: "对照 · 现行做法（实测源码还原）",
             msLabel: "470ms",
-            meta: "侧栏外框 470ms cubic-bezier(0.23,1,0.32,1) · 主区内容 140ms 淡入",
-            what: "真实代码里场景切换未走 regionSwap：有↔有切换时旧侧栏 0ms 闪空、新侧栏从 0px 贴右重长 470ms；无↔有与切 IDE 时全壳 470ms 缓慢挤压重排。",
-            feel: "左栏会先空一下再缓慢滑出，主区跟着反复拉伸，节奏拖沓且和 140ms 内容淡入脱节。",
-            cost: "当前问题基准对照，用来直观看出新方案改善了什么。",
+            meta: "侧栏 470ms 从 0px 贴右重长 · 主区内容 140ms 淡入（节奏脱节）",
+            what: "真实代码里场景切换未走 regionSwap：同宽有↔有切换时旧侧栏 0ms 闪空、新侧栏从 0px 贴右重长 470ms；无↔有与切 IDE 时全壳 470ms 缓慢挤压。",
+            feel: "左栏会先闪空再慢悠悠滑出，主区反复拉伸且和 140ms 内容淡入割裂。",
+            cost: "当前问题基准，开 0.1× 并排对照一眼看出差距。",
             isBaseline: true,
+            flipTopbar: false,
         },
         {
             id: "a",
-            short: "A 静默瞬切",
-            name: "A · 静默瞬切（零位移快淡）",
-            msLabel: "100ms",
-            meta: "100ms · cubic-bezier(0.2,0,0,1) · 零位移纯淡切",
-            what: "侧栏外框稳住不重长，仅内部内容 100ms 柔和交叉淡化；有/无侧栏与切 IDE 也走 105ms 干脆收展。",
-            feel: "极速零晕眩、零拖尾，像精密开关一样指哪打哪，高频连切毫无负担。",
-            cost: "几乎没有方向与空间提示，跨场景结构变化的存在感最弱。",
+            short: "A 纯净交叉淡化",
+            name: "A · 纯净交叉淡化（Crossfade）",
+            msLabel: "120ms",
+            meta: "同宽 0px 稳框 · 120ms 双层真重叠交叉淡化 · 有↔无 180ms 轻推",
+            what: "同宽切换时侧栏外框 0px 纹丝不动，新旧透明内容层同框 120ms 交叉淡入淡出（无空白帧、无位移）；有↔无用锁宽平移 + 淡化补偿。",
+            feel: "最纯粹安静、零晕眩零抖动，高频切来切去像精密光学快门。",
+            cost: "同宽切换没有方向与物理动作提示，存在感偏克制。",
+            flipTopbar: false,
         },
         {
             id: "b",
             short: "B 纸页轻掀",
-            name: "B · 纸页轻掀（轻纵移 + 微错峰）",
-            msLabel: "160ms",
-            meta: "160ms · 6px 轻上浮 + 15ms 条目微错峰 · 主区 150ms 静淡",
-            what: "侧栏容器稳住，内部矩形条目带 6px 克制上浮与 15ms 微错峰显影；主区安静淡入不抢戏。",
-            feel: "像翻过一页新目录，纸墨韵味最足，内容层级一眼读清。",
-            cost: "快速连续横扫多个场景时，条目错峰略带节奏感（已支持随时打断）。",
+            name: "B · 纸页轻掀（微距纵移 + 柔和淡化）",
+            msLabel: "180ms",
+            meta: "同宽 0px 稳框 · 旧层上退 6px · 新层下起 8px 柔落 180ms",
+            what: "侧栏外框锁死不动，旧层轻上退 6px 淡出、新层同时从下 8px 轻柔落位（cubic-bezier(0.22,1,0.36,1)），双层透明重叠绝不闪空。",
+            feel: "像轻轻掀过一页宣纸目录，节奏温润、书卷气息最自然。",
+            cost: "纵向轻掀不区分布局左右顺序，偏阅读器质感。",
+            flipTopbar: false,
         },
         {
             id: "c",
-            short: "C 顺向微滑",
-            name: "C · 顺向微滑（按景序 12px 平移）",
-            msLabel: "170ms",
-            meta: "170ms · 按顶栏左右景序 ±12px 同向轻滑 · 旧项 -8px 快退",
-            what: "依据目标场景在顶栏的左/右位置决定滑动方向，侧栏内容与主区同向微滑 12px 交叉淡化，外框稳定平顺让位。",
-            feel: "方位感最强，眼睛自然知道是往右推进还是往左退回，幅度克制绝不甩屏。",
-            cost: "远距离跨景或来回折返时仍有轻度横向流动感。",
+            short: "C 同向轻滑",
+            name: "C · 同向轻滑（双层同向 14px + 顶栏滑移）",
+            msLabel: "200ms",
+            meta: "同宽 0px 稳框 · 按景序 ±14px 双层轻滑 200ms · 顶栏浮纸同向滑",
+            what: "按顶栏场景左右顺序，旧层反向滑出 14px 淡出、新层同向滑入 14px 淡入，顶栏浮纸同步滑移，外框纹丝不动绝不甩飞。",
+            feel: "方位感最连贯丝滑，眼睛顺着顶栏落点自然跟到内容区。",
+            cost: "跨多个场景来回折返时仍有轻度横向流动感。",
+            flipTopbar: true,
         },
         {
             id: "d",
-            short: "D 壳层呼吸",
-            name: "D · 壳层呼吸（宽度/收展 Morph + 退现分离）",
-            msLabel: "200ms",
-            meta: "旧内容 65ms 先退 → 外框 185ms Morph → 新内容 115ms 轻显",
-            what: "把壳层变形与内容切换拆成前后拍：旧内容先快退，外框平滑变形到目标宽或隐入，到位后新内容轻显。",
-            feel: "变形中绝不挤压文字，「因果(无)↔编排(220px)」与宽窄侧栏衔接最自然从容。",
-            cost: "总周期 200ms 略慢于瞬切，连点时需依赖立即打断并合并目标尺寸。",
+            short: "D 丝滑抽屉",
+            name: "D · 丝滑抽屉（有↔无无挤压推拉 + 同宽静淡）",
+            msLabel: "240ms",
+            meta: "同宽 120ms 纯净静淡 · 有↔无 240ms 锁宽 244px 弹簧推拉零挤压",
+            what: "同宽切换外框 0px 纹丝不动、内容 120ms 静淡；有↔无侧栏（因果↔编排）锁死内部 244px 宽贴右缘，用单条物理阻尼曲线同步推动侧栏与主区。",
+            feel: "同宽极静、收展如真书匣抽屉滑出，文字与矩形块全程 0 挤压 0 回跳。",
+            cost: "同宽切换偏克制，重点把体验亮点留在「有↔无侧栏」和「场景↔IDE」。",
             recommended: true,
+            flipTopbar: false,
         },
         {
             id: "e",
             short: "E 书签聚焦",
-            name: "E · 书签聚焦（顶栏浮纸 FLIP + 内容微缩聚焦）",
-            msLabel: "140ms",
-            meta: "顶栏浮纸 190ms FLIP 滑移 · 下方 140ms scale(0.992→1) 聚焦",
-            what: "动感全部收束到顶栏选中浮纸的顺滑滑移，下方侧栏与主区极干脆地做 0.992→1 微聚焦淡入。",
-            feel: "动静分工最利落，视线锚点明确、工作区稳重不晃眼。",
-            cost: "有/无侧栏切换时结构形变较克制，偏简洁实用取向。",
+            name: "E · 书签聚焦（顶栏 FLIP + 微景深 0.985→1）",
+            msLabel: "170ms",
+            meta: "顶栏 200ms FLIP 滑移 · 旧层 0.985 后退 · 新层 1.01→1 清晰落焦 170ms",
+            what: "外框锁死，动感收束在顶栏浮纸 FLIP 滑移；旧侧栏轻微后退至 0.985 淡出，新侧栏从 1.01 柔和收束至 1 清晰对焦。",
+            feel: "像光学镜头切焦，稳重高级、层次干净且没有位移拉扯感。",
+            cost: "缩放幅度极克制（1%–1.5%），高速 1× 下偏细腻内敛。",
+            flipTopbar: true,
         },
         {
             id: "f",
-            short: "F 书匣幕帘",
-            name: "F · 书匣幕帘（左栏独立微推裁切 + 主区瞬淡）",
-            msLabel: "170ms",
-            meta: "左栏 170ms clip-path 幕帘 + 10px 轻推 · 主区 110ms 独立瞬淡",
-            what: "左栏像书匣抽屉做轻盈 clip-path 展开与微推，收起时向左轻隐；主区完全解耦，仅 110ms 原地瞬淡。",
-            feel: "明确区分「左栏换装」与「主区稳如稿纸」，左栏触感有辨识度而主区不抢戏。",
-            cost: "左栏动感比主区略显眼，对喜欢两侧完全等速的人来说层次稍强。",
+            short: "F 幕帘揭页",
+            name: "F · 幕帘揭页（clip-path 柔和揭开 + 双层叠加）",
+            msLabel: "220ms",
+            meta: "同宽 0px 稳框 · 旧层底面淡退 · 新层 220ms 柔和幕帘揭覆",
+            what: "外框锁死零位移，旧层稳在底面柔退，新层用 clip-path 由上至下（有↔无时自左至右）顺滑揭开覆盖，全程零平移零缩放。",
+            feel: "独具纸墨器物感，完全不晃眼、边界如掀开薄宣纸般服帖。",
+            cost: "揭开式转场辨识度高，偏好极简瞬切的用户可能觉得略带仪式感。",
+            flipTopbar: false,
         },
     ];
-
     const VARIANT_MAP = Object.fromEntries(VARIANTS.map((v) => [v.id, v]));
 
     // ===== 3. 全局状态 =====
     const state = {
         variant: "d",
+        speed: 1, // 1 | 0.4 | 0.2 | 0.1
         compare: false,
-        slow: false,
         scene: "writing",
-        mode: "scene", // "scene" | "ide"
+        mode: "scene",
         theme: "light",
+        lastPair: {fromScene: "writing", fromMode: "scene", toScene: "canon", toMode: "scene"},
         tourTimer: null,
         jumpTimers: [],
     };
 
-    const stages = []; // StageController instances
+    const stages = [];
 
-    // ===== 4. 模拟矩形骨架生成器（每个场景一眼可辨，且带 data-stagger 供 B 方案错峰） =====
+    function pairLabel(pair) {
+        const fromT = pair.fromMode === "ide" ? "IDE" : SCENE_MAP[pair.fromScene].title;
+        const toT = pair.toMode === "ide" ? "IDE" : SCENE_MAP[pair.toScene].title;
+        return `${fromT}→${toT}`;
+    }
+
+    // ===== 4. 矩形骨架生成器（与各场景一一对应，辨识度清晰） =====
     function renderSidebarHTML(sceneId, mode) {
         if (mode === "ide") {
             return `
-                <div class="sk-head" data-stagger="0"><span class="sk-head__title">作品文件</span><span class="sk-head__pill"></span></div>
-                <div class="sk-tree-row" data-stagger="1"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:52%"></div></div>
-                <div class="sk-tree-row is-on" style="padding-left:18px" data-stagger="1"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--accent" style="width:62%"></div></div>
-                <div class="sk-tree-row" style="padding-left:18px" data-stagger="2"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:54%"></div></div>
-                <div class="sk-tree-row" style="padding-left:18px" data-stagger="2"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:46%"></div></div>
-                <div class="sk-tree-row" data-stagger="3"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:40%"></div></div>
-                <div class="sk-tree-row" style="padding-left:18px" data-stagger="3"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:58%"></div></div>
-                <div class="sk-tree-row" style="padding-left:18px" data-stagger="4"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:48%"></div></div>
-                <div class="sk-tree-row" data-stagger="4"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:36%"></div></div>
+                <div class="sk-head"><span class="sk-head__title">作品文件 · 244px</span><span class="sk-head__pill"></span></div>
+                <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:52%"></div></div>
+                <div class="sk-tree-row is-on" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--accent" style="width:62%"></div></div>
+                <div class="sk-tree-row" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:54%"></div></div>
+                <div class="sk-tree-row" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:46%"></div></div>
+                <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:40%"></div></div>
+                <div class="sk-tree-row" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:58%"></div></div>
+                <div class="sk-tree-row" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:48%"></div></div>
+                <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:36%"></div></div>
             `;
         }
         switch (sceneId) {
             case "writing":
                 return `
-                    <div class="sk-head" data-stagger="0"><span class="sk-head__title">章节目录 · 236px</span><span class="sk-head__pill"></span></div>
-                    <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:36%;margin:2px 8px 0" data-stagger="0"></div>
-                    <div class="sk-chapter" data-stagger="1"><div class="sk-bar" style="width:58%"></div><span class="sk-chapter__word"></span></div>
-                    <div class="sk-chapter" data-stagger="1"><div class="sk-bar" style="width:66%"></div><span class="sk-chapter__word"></span></div>
-                    <div class="sk-chapter is-on" data-stagger="2"><div class="sk-bar" style="width:64%"></div><span class="sk-chapter__word" style="background:var(--accent-main);opacity:.38"></span></div>
-                    <div class="sk-chapter" data-stagger="2"><div class="sk-bar" style="width:52%"></div><span class="sk-chapter__word"></span></div>
-                    <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:32%;margin:6px 8px 0" data-stagger="3"></div>
-                    <div class="sk-chapter" data-stagger="3"><div class="sk-bar sk-bar--soft" style="width:60%"></div><span class="sk-chapter__word"></span></div>
-                    <div class="sk-chapter" data-stagger="4"><div class="sk-bar sk-bar--soft" style="width:48%"></div><span class="sk-chapter__word"></span></div>
-                    <div class="sk-chapter" data-stagger="4"><div class="sk-bar sk-bar--soft" style="width:56%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-head"><span class="sk-head__title">章节目录 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:36%;margin:2px 8px 0"></div>
+                    <div class="sk-chapter"><div class="sk-bar" style="width:58%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-chapter"><div class="sk-bar" style="width:66%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-chapter is-on"><div class="sk-bar" style="width:64%"></div><span class="sk-chapter__word" style="background:var(--accent-main);opacity:.38"></span></div>
+                    <div class="sk-chapter"><div class="sk-bar" style="width:52%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:32%;margin:6px 8px 0"></div>
+                    <div class="sk-chapter"><div class="sk-bar sk-bar--soft" style="width:60%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-chapter"><div class="sk-bar sk-bar--soft" style="width:48%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-chapter"><div class="sk-bar sk-bar--soft" style="width:56%"></div><span class="sk-chapter__word"></span></div>
                 `;
             case "canon":
                 return `
-                    <div class="sk-head" data-stagger="0"><span class="sk-head__title">设定树 · 248px</span><span class="sk-head__pill"></span></div>
-                    <div class="sk-view-switch" data-stagger="0">
+                    <div class="sk-head"><span class="sk-head__title">设定树 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-view-switch">
                         <div class="sk-view-chip sk-view-chip--on"><div class="sk-bar sk-bar--strong sk-bar--thin" style="width:48%"></div></div>
                         <div class="sk-view-chip"><div class="sk-bar sk-bar--soft sk-bar--thin" style="width:48%"></div></div>
                     </div>
-                    <div class="sk-tree-row" data-stagger="1"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:42%"></div></div>
-                    <div class="sk-tree-row is-on" style="padding-left:20px" data-stagger="1"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--accent" style="width:56%"></div></div>
-                    <div class="sk-tree-row" style="padding-left:20px" data-stagger="2"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:48%"></div></div>
-                    <div class="sk-tree-row" style="padding-left:34px" data-stagger="2"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:52%"></div></div>
-                    <div class="sk-tree-row" data-stagger="3"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:38%"></div></div>
-                    <div class="sk-tree-row" style="padding-left:20px" data-stagger="3"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:62%"></div></div>
-                    <div class="sk-tree-row" style="padding-left:20px" data-stagger="4"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:44%"></div></div>
-                    <div class="sk-tree-row" data-stagger="4"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:34%"></div></div>
+                    <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:42%"></div></div>
+                    <div class="sk-tree-row is-on" style="padding-left:20px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--accent" style="width:56%"></div></div>
+                    <div class="sk-tree-row" style="padding-left:20px"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:48%"></div></div>
+                    <div class="sk-tree-row" style="padding-left:34px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:52%"></div></div>
+                    <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:38%"></div></div>
+                    <div class="sk-tree-row" style="padding-left:20px"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:62%"></div></div>
+                    <div class="sk-tree-row" style="padding-left:20px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:44%"></div></div>
+                    <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:34%"></div></div>
                 `;
             case "causal":
                 return "";
             case "arrange":
                 return `
-                    <div class="sk-head" data-stagger="0"><span class="sk-head__title">故事线 · 220px</span><span class="sk-head__pill"></span></div>
-                    <div class="sk-strand-row" data-stagger="1">
+                    <div class="sk-head"><span class="sk-head__title">故事线 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-strand-row">
                         <div class="sk-strand-top"><span class="sk-dot" style="background:var(--accent-main)"></span><div class="sk-bar sk-bar--strong" style="width:62%"></div></div>
                         <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:84%"></div>
                     </div>
-                    <div class="sk-strand-row" data-stagger="2">
+                    <div class="sk-strand-row">
                         <div class="sk-strand-top"><span class="sk-dot" style="background:var(--status-warning)"></span><div class="sk-bar sk-bar--strong" style="width:54%"></div></div>
                         <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:72%"></div>
                     </div>
-                    <div class="sk-strand-row" data-stagger="3">
+                    <div class="sk-strand-row">
                         <div class="sk-strand-top"><span class="sk-dot" style="background:var(--status-info)"></span><div class="sk-bar sk-bar--strong" style="width:48%"></div></div>
                         <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:66%"></div>
                     </div>
-                    <div class="sk-strand-row" data-stagger="4">
+                    <div class="sk-strand-row">
                         <div class="sk-strand-top"><span class="sk-dot" style="background:var(--status-success)"></span><div class="sk-bar sk-bar--strong" style="width:58%"></div></div>
                         <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:52%"></div>
                     </div>
                 `;
             case "agent":
                 return `
-                    <div class="sk-head" data-stagger="0"><span class="sk-head__title">搭子会话 · 260px</span><span class="sk-head__pill"></span></div>
-                    <div class="sk-agent-item is-on" data-stagger="1">
+                    <div class="sk-head"><span class="sk-head__title">搭子会话 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-agent-item is-on">
                         <div class="sk-agent-avatar"></div>
                         <div class="sk-agent-lines"><div class="sk-bar sk-bar--strong" style="width:58%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:86%"></div></div>
                     </div>
-                    <div class="sk-agent-item" data-stagger="2">
+                    <div class="sk-agent-item">
                         <div class="sk-agent-avatar"></div>
                         <div class="sk-agent-lines"><div class="sk-bar" style="width:50%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:78%"></div></div>
                     </div>
-                    <div class="sk-agent-item" data-stagger="3">
+                    <div class="sk-agent-item">
                         <div class="sk-agent-avatar"></div>
                         <div class="sk-agent-lines"><div class="sk-bar" style="width:62%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:70%"></div></div>
                     </div>
-                    <div class="sk-agent-item" data-stagger="4">
+                    <div class="sk-agent-item">
                         <div class="sk-agent-avatar"></div>
                         <div class="sk-agent-lines"><div class="sk-bar" style="width:44%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:82%"></div></div>
                     </div>
                 `;
             case "rp":
                 return `
-                    <div class="sk-head" data-stagger="0"><span class="sk-head__title">角色卡 · 220px</span><span class="sk-head__pill"></span></div>
-                    <div class="sk-rp-card is-on" data-stagger="1">
+                    <div class="sk-head"><span class="sk-head__title">角色卡 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-rp-card is-on">
                         <div class="sk-rp-portrait" style="background:var(--accent-bg);box-shadow:inset 0 0 0 1px var(--accent-main)"></div>
                         <div class="sk-agent-lines"><div class="sk-bar sk-bar--strong" style="width:66%"></div><div class="sk-bar sk-bar--thin" style="width:84%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:56%"></div></div>
                     </div>
-                    <div class="sk-rp-card" data-stagger="2">
+                    <div class="sk-rp-card">
                         <div class="sk-rp-portrait"></div>
                         <div class="sk-agent-lines"><div class="sk-bar" style="width:58%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:80%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:48%"></div></div>
                     </div>
-                    <div class="sk-rp-card" data-stagger="3">
+                    <div class="sk-rp-card">
                         <div class="sk-rp-portrait"></div>
                         <div class="sk-agent-lines"><div class="sk-bar" style="width:62%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:74%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:54%"></div></div>
                     </div>
@@ -2038,7 +2050,7 @@ button:focus-visible {
         return "";
     }
 
-    // ===== 5. 单舞台控制器（每个舞台独立运行精确的动画编排，支持中断、0.4× 慢放与双栏同播） =====
+    // ===== 5. 单舞台 WAAPI 统一时钟引擎（零跳动核心：外框无变化绝不触碰，有变化单条平滑曲线直达目标静态样式） =====
     function createStage(container, {variantId, roleLabel, isBaselineCard}) {
         const card = document.createElement("div");
         card.className = "stage-card";
@@ -2051,9 +2063,9 @@ button:focus-visible {
                     <span class="stage-banner__name">${v.name}</span>
                     <span class="stage-banner__tag ${isBaselineCard ? "stage-banner__tag--warn" : "stage-banner__tag--accent"}">${roleLabel || v.msLabel}</span>
                 </span>
-                <span class="stage-banner__telemetry" data-telemetry>写作 (236px)</span>
+                <span class="stage-banner__telemetry" data-telemetry>写作 · 244px</span>
             </div>
-            <div class="mock-wb" data-variant="${variantId}">
+            <div class="mock-wb" data-variant="${variantId}" data-flip-topbar="${v.flipTopbar ? "true" : "false"}">
                 <div class="mock-topbar">
                     <div class="mock-topbar__left">
                         <button type="button" class="mock-sidebar-btn" data-toggle-sb title="此场景左侧边栏状态" aria-label="侧栏">
@@ -2067,14 +2079,14 @@ button:focus-visible {
                     <div class="mock-topbar__center" data-scene-bar>
                         <div class="mock-flip-paper" data-flip-paper aria-hidden="true"></div>
                         ${SCENES.map((s) => `
-                            <button type="button" class="mock-scene-btn" data-scene-id="${s.id}" data-reserve="${s.title}">
-                                <span class="mock-scene-btn__content">${s.icon}<span>${s.title}</span></span>
+                            <button type="button" class="mock-scene-btn" data-scene-id="${s.id}">
+                                ${s.icon}<span>${s.title}</span>
                             </button>
                         `).join("")}
                     </div>
                     <div class="mock-topbar__right">
-                        <button type="button" class="mock-mode-btn" data-mode-id="scene" data-reserve="场景"><span class="mock-mode-btn__label">场景</span></button>
-                        <button type="button" class="mock-mode-btn" data-mode-id="ide" data-reserve="IDE"><span class="mock-mode-btn__label">IDE</span></button>
+                        <button type="button" class="mock-mode-btn" data-mode-id="scene">场景</button>
+                        <button type="button" class="mock-mode-btn" data-mode-id="ide">IDE</button>
                     </div>
                 </div>
                 <div class="mock-shell">
@@ -2124,64 +2136,149 @@ button:focus-visible {
         let currentScene = state.scene;
         let currentMode = state.mode;
         let animSeq = 0;
-        let pendingTimers = [];
-        let runningAnims = [];
+        let activeAnims = new Set();
 
-        function widthScale() {
-            return state.compare ? 0.76 : 1;
+        function sidebarPx() {
+            return state.compare ? SIDEBAR_COMPARE_W : SIDEBAR_CONST_W;
         }
 
         function targetMetrics(sceneId, mode) {
-            const k = widthScale();
+            const sbW = sidebarPx();
             if (mode === "ide") {
                 return {
-                    activityW: Math.round(40 * k),
-                    sidebarW: Math.round(216 * k),
-                    rightW: Math.round(176 * k),
+                    activityW: state.compare ? 32 : 40,
+                    sidebarW: sbW,
+                    rightW: state.compare ? 128 : 164,
                     bottomH: 82,
                     statusH: 22,
-                    rawSidebarW: 216,
+                    hasSidebar: true,
                 };
             }
             const sc = SCENE_MAP[sceneId];
             return {
                 activityW: 0,
-                sidebarW: Math.round(sc.sidebarWidth * k),
-                rightW: Math.round(sc.rightWidth * k),
+                sidebarW: sc.hasSidebar ? sbW : 0,
+                rightW: sc.rightWidth > 0 ? (state.compare ? 128 : sc.rightWidth) : 0,
                 bottomH: 0,
                 statusH: 0,
-                rawSidebarW: sc.sidebarWidth,
+                hasSidebar: sc.hasSidebar,
             };
         }
 
-        function cancelAll() {
-            animSeq += 1;
-            for (const t of pendingTimers) clearTimeout(t);
-            pendingTimers = [];
-            for (const a of runningAnims) {
-                try { a.cancel(); } catch {}
+        /** 统一 WAAPI 播放：所有动效共享同一个 playbackRate，切 1×/0.4×/0.2×/0.1× 时实时全同步缩放。 */
+        function play(el, keyframes, opts) {
+            const anim = el.animate(keyframes, opts);
+            anim.playbackRate = state.speed;
+            activeAnims.add(anim);
+            const cleanup = () => activeAnims.delete(anim);
+            anim.addEventListener("finish", cleanup, {once: true});
+            anim.addEventListener("cancel", cleanup, {once: true});
+            return anim;
+        }
+
+        function setPlaybackRate(rate) {
+            for (const anim of activeAnims) {
+                try { anim.playbackRate = rate; } catch {}
             }
-            runningAnims = [];
-            // 移除残留影子层
+        }
+
+        /** 中断进行中的壳层动画时，先把当前实测几何写回内联，再取消动画，确保中途折返 0px 跳变。 */
+        function freezeShells() {
+            const shells = [activityEl, sidebarShell, rightShell, bottomShell, statusbar];
+            const snapshots = shells.map((el) => {
+                const cs = getComputedStyle(el);
+                return {
+                    el,
+                    width: cs.width,
+                    height: cs.height,
+                    marginRight: cs.marginRight,
+                    marginLeft: cs.marginLeft,
+                    marginTop: cs.marginTop,
+                    opacity: cs.opacity,
+                };
+            });
+            animSeq += 1;
+            for (const anim of [...activeAnims]) {
+                try { anim.cancel(); } catch {}
+            }
+            activeAnims.clear();
+            for (const s of snapshots) {
+                if (s.el === activityEl || s.el === sidebarShell) {
+                    s.el.style.width = s.width;
+                    s.el.style.marginRight = s.marginRight;
+                    s.el.style.opacity = s.opacity;
+                } else if (s.el === rightShell) {
+                    s.el.style.width = s.width;
+                    s.el.style.marginLeft = s.marginLeft;
+                    s.el.style.opacity = s.opacity;
+                } else {
+                    s.el.style.height = s.height;
+                    s.el.style.marginTop = s.marginTop;
+                    s.el.style.opacity = s.opacity;
+                }
+            }
             sidebarShell.querySelectorAll(".is-ghost").forEach((n) => n.remove());
             mainShell.querySelectorAll(".is-ghost").forEach((n) => n.remove());
         }
 
-        function trackAnim(anim) {
-            if (anim) runningAnims.push(anim);
-            return anim;
+        /**
+         * 单条 WAAPI 驱动壳层属性变化（`fill: "none"` + 先设终态内联样式）：
+         * - 若起点与终点无差异（差 < 0.05px），完全不触碰该元素，保证同宽切换严格 0.00px 静止；
+         * - 动画结束自然回落到相同终态内联样式，绝无尾帧 1px 回跳。
+         */
+        function animateHorizontalShell(el, marginProp, toW, toMargin, toOp, dur, easing, opacityMidFrames) {
+            const cs = getComputedStyle(el);
+            const fromW = parseFloat(cs.width) || 0;
+            const fromM = parseFloat(cs[marginProp]) || 0;
+            const fromOp = parseFloat(cs.opacity);
+            const startOp = Number.isFinite(fromOp) ? fromOp : 1;
+
+            if (Math.abs(fromW - toW) < 0.05 && Math.abs(fromM - toMargin) < 0.05 && Math.abs(startOp - toOp) < 0.01) {
+                return null;
+            }
+
+            el.style.width = `${toW}px`;
+            el.style[marginProp] = `${toMargin}px`;
+            el.style.opacity = String(toOp);
+
+            if (dur <= 0) return null;
+
+            const frames = opacityMidFrames
+                ? opacityMidFrames({fromW, toW, fromM, toMargin, startOp, toOp, marginProp})
+                : [
+                    {width: `${fromW}px`, [marginProp]: `${fromM}px`, opacity: startOp},
+                    {width: `${toW}px`, [marginProp]: `${toMargin}px`, opacity: toOp},
+                ];
+            return play(el, frames, {duration: dur, easing, fill: "none"});
         }
 
-        function after(ms, fn) {
-            const seq = animSeq;
-            const id = setTimeout(() => {
-                if (seq === animSeq) fn();
-            }, ms);
-            pendingTimers.push(id);
+        function animateVerticalShell(el, toH, toMarginTop, toOp, dur, easing) {
+            const cs = getComputedStyle(el);
+            const fromH = parseFloat(cs.height) || 0;
+            const fromM = parseFloat(cs.marginTop) || 0;
+            const fromOp = parseFloat(cs.opacity);
+            const startOp = Number.isFinite(fromOp) ? fromOp : 1;
+
+            if (Math.abs(fromH - toH) < 0.05 && Math.abs(fromM - toMarginTop) < 0.05 && Math.abs(startOp - toOp) < 0.01) {
+                return null;
+            }
+
+            el.style.height = `${toH}px`;
+            el.style.marginTop = `${toMarginTop}px`;
+            el.style.opacity = String(toOp);
+
+            if (dur <= 0) return null;
+            return play(el, [
+                {height: `${fromH}px`, marginTop: `${fromM}px`, opacity: startOp},
+                {height: `${toH}px`, marginTop: `${toMarginTop}px`, opacity: toOp},
+            ], {duration: dur, easing, fill: "none"});
         }
 
-        function ms(base) {
-            return Math.round(base * (state.slow ? 2.5 : 1));
+        function syncOtherShells(m, dur, easing) {
+            animateHorizontalShell(activityEl, "marginRight", m.activityW, m.activityW > 0 ? 8 : 0, m.activityW > 0 ? 1 : 0, dur, easing);
+            animateHorizontalShell(rightShell, "marginLeft", m.rightW, m.rightW > 0 ? 8 : 0, m.rightW > 0 ? 1 : 0, dur, easing);
+            animateVerticalShell(bottomShell, m.bottomH, m.bottomH > 0 ? 8 : 0, m.bottomH > 0 ? 1 : 0, dur, easing);
+            animateVerticalShell(statusbar, m.statusH, m.statusH > 0 ? 4 : 0, m.statusH > 0 ? 1 : 0, dur, easing);
         }
 
         function updateTopbarButtons(sceneId, mode, animateFlip) {
@@ -2189,38 +2286,34 @@ button:focus-visible {
             const prevRect = prevBtn ? prevBtn.getBoundingClientRect() : null;
 
             sceneBar.querySelectorAll(".mock-scene-btn").forEach((btn) => {
-                const active = mode === "scene" && btn.dataset.sceneId === sceneId;
-                btn.classList.toggle("is-active", active);
+                btn.classList.toggle("is-active", mode === "scene" && btn.dataset.sceneId === sceneId);
             });
             card.querySelectorAll(".mock-mode-btn").forEach((btn) => {
                 btn.classList.toggle("is-active", btn.dataset.modeId === mode);
             });
 
-            const sc = SCENE_MAP[sceneId];
-            sbToggle.disabled = mode === "scene" && sc.sidebarWidth === 0;
+            sbToggle.disabled = mode === "scene" && !SCENE_MAP[sceneId].hasSidebar;
 
-            // E 方案：顶栏 FLIP 浮纸书签滑移
+            const useFlip = VARIANT_MAP[currentVariant].flipTopbar;
+            wb.dataset.flipTopbar = useFlip ? "true" : "false";
             const nextBtn = sceneBar.querySelector(".mock-scene-btn.is-active");
-            if (currentVariant === "e" && nextBtn && mode === "scene") {
+
+            if (useFlip && nextBtn && mode === "scene") {
                 const barRect = sceneBar.getBoundingClientRect();
                 const nextRect = nextBtn.getBoundingClientRect();
                 const endX = nextRect.left - barRect.left;
                 const endW = nextRect.width;
                 flipPaper.classList.add("is-ready");
+                flipPaper.style.transform = `translateX(${endX}px)`;
+                flipPaper.style.width = `${endW}px`;
+
                 if (animateFlip && prevRect && prevBtn !== nextBtn) {
                     const startX = prevRect.left - barRect.left;
                     const startW = prevRect.width;
-                    flipPaper.style.transition = "none";
-                    flipPaper.style.transform = `translateX(${startX}px)`;
-                    flipPaper.style.width = `${startW}px`;
-                    void flipPaper.offsetWidth;
-                    flipPaper.style.transition = `transform ${ms(190)}ms cubic-bezier(0.22, 1, 0.36, 1), width ${ms(190)}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-                    flipPaper.style.transform = `translateX(${endX}px)`;
-                    flipPaper.style.width = `${endW}px`;
-                } else {
-                    flipPaper.style.transition = "none";
-                    flipPaper.style.transform = `translateX(${endX}px)`;
-                    flipPaper.style.width = `${endW}px`;
+                    play(flipPaper, [
+                        {transform: `translateX(${startX}px)`, width: `${startW}px`},
+                        {transform: `translateX(${endX}px)`, width: `${endW}px`},
+                    ], {duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "none"});
                 }
             } else {
                 flipPaper.classList.remove("is-ready");
@@ -2228,9 +2321,6 @@ button:focus-visible {
         }
 
         function setShellInstant(m) {
-            [activityEl, sidebarShell, rightShell, bottomShell, statusbar].forEach((el) => {
-                el.style.transition = "none";
-            });
             activityEl.style.width = `${m.activityW}px`;
             activityEl.style.marginRight = m.activityW > 0 ? "8px" : "0px";
             activityEl.style.opacity = m.activityW > 0 ? "1" : "0";
@@ -2238,7 +2328,6 @@ button:focus-visible {
             sidebarShell.style.width = `${m.sidebarW}px`;
             sidebarShell.style.marginRight = m.sidebarW > 0 ? "8px" : "0px";
             sidebarShell.style.opacity = m.sidebarW > 0 ? "1" : "0";
-            sidebarShell.classList.toggle("is-hidden", m.sidebarW === 0);
 
             rightShell.style.width = `${m.rightW}px`;
             rightShell.style.marginLeft = m.rightW > 0 ? "8px" : "0px";
@@ -2248,51 +2337,19 @@ button:focus-visible {
             bottomShell.style.marginTop = m.bottomH > 0 ? "8px" : "0px";
             bottomShell.style.opacity = m.bottomH > 0 ? "1" : "0";
 
-            statusbar.style.height = `${m.statusH}px`;
-            statusbar.style.marginTop = m.statusH > 0 ? "4px" : "0px";
-            statusbar.style.opacity = m.statusH > 0 ? "1" : "0";
-        }
-
-        function transitionShell(m, durMs, easing, {fadeSidebarShell = false} = {}) {
-            const ease = easing || "cubic-bezier(0.23, 1, 0.32, 1)";
-            const t = `${durMs}ms ${ease}`;
-            activityEl.style.transition = `width ${t}, margin-right ${t}, opacity ${t}`;
-            activityEl.style.width = `${m.activityW}px`;
-            activityEl.style.marginRight = m.activityW > 0 ? "8px" : "0px";
-            activityEl.style.opacity = m.activityW > 0 ? "1" : "0";
-
-            sidebarShell.style.transition = fadeSidebarShell
-                ? `width ${t}, margin-right ${t}, opacity ${Math.round(durMs * 0.72)}ms ${ease}`
-                : `width ${t}, margin-right ${t}`;
-            sidebarShell.style.width = `${m.sidebarW}px`;
-            sidebarShell.style.marginRight = m.sidebarW > 0 ? "8px" : "0px";
-            sidebarShell.style.opacity = m.sidebarW > 0 ? "1" : (fadeSidebarShell ? "0" : "1");
-            sidebarShell.classList.toggle("is-hidden", m.sidebarW === 0);
-
-            rightShell.style.transition = `width ${t}, margin-left ${t}, opacity ${t}`;
-            rightShell.style.width = `${m.rightW}px`;
-            rightShell.style.marginLeft = m.rightW > 0 ? "8px" : "0px";
-            rightShell.style.opacity = m.rightW > 0 ? "1" : "0";
-
-            bottomShell.style.transition = `height ${t}, margin-top ${t}, opacity ${t}`;
-            bottomShell.style.height = `${m.bottomH}px`;
-            bottomShell.style.marginTop = m.bottomH > 0 ? "8px" : "0px";
-            bottomShell.style.opacity = m.bottomH > 0 ? "1" : "0";
-
-            statusbar.style.transition = `height ${t}, margin-top ${t}, opacity ${t}`;
             statusbar.style.height = `${m.statusH}px`;
             statusbar.style.marginTop = m.statusH > 0 ? "4px" : "0px";
             statusbar.style.opacity = m.statusH > 0 ? "1" : "0";
         }
 
         function mountInstant(sceneId, mode) {
-            cancelAll();
+            freezeShells();
             currentScene = sceneId;
             currentMode = mode;
             const m = targetMetrics(sceneId, mode);
             setShellInstant(m);
 
-            sidebarShell.innerHTML = m.sidebarW > 0
+            sidebarShell.innerHTML = m.hasSidebar
                 ? `<div class="mock-sidebar-layer is-current">${renderSidebarHTML(sceneId, mode)}</div>`
                 : "";
             mainShell.innerHTML = `<div class="mock-main-layer is-current">${renderMainHTML(sceneId, mode)}</div>`;
@@ -2301,8 +2358,9 @@ button:focus-visible {
                 : "";
 
             updateTopbarButtons(sceneId, mode, false);
-            const label = mode === "ide" ? "IDE 全壳 (活动条+216px)" : `${SCENE_MAP[sceneId].title} (${m.rawSidebarW > 0 ? m.rawSidebarW + "px" : "无左栏"})`;
-            telemetry.textContent = label;
+            telemetry.textContent = mode === "ide"
+                ? "IDE 全壳 · 244px"
+                : `${SCENE_MAP[sceneId].title} · ${m.hasSidebar ? "244px" : "无左栏"}`;
         }
 
         function setVariant(nextVariantId) {
@@ -2317,13 +2375,21 @@ button:focus-visible {
             updateTopbarButtons(currentScene, currentMode, false);
         }
 
-        // ===== 核心：7 套方案的差异化状态切换编排 =====
+        function removeWhenDone(el, anim, seq) {
+            if (!anim) { el.remove(); return; }
+            anim.finished.then(() => {
+                if (seq === animSeq) el.remove();
+            }).catch(() => {});
+        }
+
+        // ===== 核心：7 套方案的精确无跳动转场编排 =====
         function transitionTo(nextScene, nextMode) {
             const prevScene = currentScene;
             const prevMode = currentMode;
             if (nextScene === prevScene && nextMode === prevMode) return;
 
-            cancelAll();
+            freezeShells();
+            const seq = animSeq;
 
             const prevM = targetMetrics(prevScene, prevMode);
             const nextM = targetMetrics(nextScene, nextMode);
@@ -2334,297 +2400,385 @@ button:focus-visible {
             currentScene = nextScene;
             currentMode = nextMode;
 
-            // 更新遥测读数
-            const fromText = prevMode === "ide" ? "IDE" : `${SCENE_MAP[prevScene].title}(${prevM.rawSidebarW > 0 ? prevM.rawSidebarW + "px" : "无"})`;
-            const toText = nextMode === "ide" ? "IDE(216px)" : `${SCENE_MAP[nextScene].title}(${nextM.rawSidebarW > 0 ? nextM.rawSidebarW + "px" : "无"})`;
+            const fromText = prevMode === "ide" ? "IDE" : `${SCENE_MAP[prevScene].title}(${prevM.hasSidebar ? "244px" : "无"})`;
+            const toText = nextMode === "ide" ? "IDE(244px)" : `${SCENE_MAP[nextScene].title}(${nextM.hasSidebar ? "244px" : "无"})`;
             telemetry.textContent = `${fromText} → ${toText}`;
 
             updateTopbarButtons(nextScene, nextMode, true);
 
-            // 更新右辅助栏内容
             if (nextM.rightW > 0) {
                 rightShell.innerHTML = `<div class="mock-right-layer">${renderRightHTML(nextScene, nextMode)}</div>`;
             }
 
             const oldSb = sidebarShell.querySelector(".mock-sidebar-layer.is-current");
             const oldMain = mainShell.querySelector(".mock-main-layer.is-current");
-
-            const newSb = nextM.sidebarW > 0 ? document.createElement("div") : null;
+            const newSb = nextM.hasSidebar ? document.createElement("div") : null;
             if (newSb) {
                 newSb.className = "mock-sidebar-layer is-current";
                 newSb.innerHTML = renderSidebarHTML(nextScene, nextMode);
             }
-
             const newMain = document.createElement("div");
             newMain.className = "mock-main-layer is-current";
             newMain.innerHTML = renderMainHTML(nextScene, nextMode);
 
-            // ---------- 分方案执行 ----------
+            const sameWidth = prevM.hasSidebar && nextM.hasSidebar;
+            const openingSb = !prevM.hasSidebar && nextM.hasSidebar;
+            const closingSb = prevM.hasSidebar && !nextM.hasSidebar;
+
+            // ---------- 对照 · 现行做法（忠实还原真实代码 470ms 从 0px 重长） ----------
             if (currentVariant === "current") {
-                // 忠实还原真实代码（WorkbenchShell + NestedGrid 470ms + EditorGroup 140ms）：
-                // 1) 有↔有：旧侧栏 0ms 消失（无 regionSwap、!closesUp），新侧栏按 grownRect 从 width:0 贴右展开 470ms！
-                // 2) 无↔有 / IDE：470ms 外框缓慢挤压展开/收缩
-                // 3) 主区内容：140ms opacity 淡入（与 470ms 外框节奏割裂）
-                const layoutDur = ms(470);
+                const layoutDur = 470;
                 const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
-                const hadSb = prevM.sidebarW > 0;
-                const hasSb = nextM.sidebarW > 0;
+                syncOtherShells(nextM, layoutDur, ease);
 
                 if (oldMain) oldMain.remove();
                 mainShell.appendChild(newMain);
-                trackAnim(newMain.animate([{opacity: 0}, {opacity: 1}], {duration: ms(140), easing: ease, fill: "both"}));
+                play(newMain, [{opacity: 0}, {opacity: 1}], {duration: 140, easing: ease, fill: "backwards"});
 
-                if (hadSb && hasSb) {
-                    // 真实痛点：旧侧栏立即没了，新侧栏从 0px 重长 470ms，内部 rightAnchored 贴右滑出！
+                if (sameWidth) {
+                    // 真实代码痛点：无 regionSwap，旧侧栏 0ms 消失，新侧栏从 0px 贴右重长 470ms
                     sidebarShell.innerHTML = "";
                     newSb.classList.add("is-right-anchored");
-                    newSb.style.width = `${nextM.sidebarW}px`;
                     sidebarShell.appendChild(newSb);
-
-                    sidebarShell.style.transition = "none";
-                    sidebarShell.style.width = "0px";
-                    sidebarShell.style.marginRight = "0px";
+                    sidebarShell.style.width = `${nextM.sidebarW}px`;
+                    sidebarShell.style.marginRight = "8px";
                     sidebarShell.style.opacity = "1";
-                    sidebarShell.classList.remove("is-hidden");
-                    void sidebarShell.offsetWidth;
-
-                    transitionShell(nextM, layoutDur, ease, {fadeSidebarShell: false});
-                    after(layoutDur + 20, () => {
-                        newSb.classList.remove("is-right-anchored");
-                        newSb.style.width = "";
-                    });
-                } else if (hadSb && !hasSb) {
-                    // 收起：旧内容贴右被左缘裁掉 470ms
+                    const a = play(sidebarShell, [
+                        {width: "0px", marginRight: "0px", opacity: 1},
+                        {width: `${nextM.sidebarW}px`, marginRight: "8px", opacity: 1},
+                    ], {duration: layoutDur, easing: ease, fill: "none"});
+                    a.finished.then(() => {
+                        if (seq === animSeq) newSb.classList.remove("is-right-anchored");
+                    }).catch(() => {});
+                } else if (closingSb) {
                     if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
                         oldSb.classList.add("is-right-anchored");
-                        oldSb.style.width = `${prevM.sidebarW}px`;
                     }
-                    transitionShell(nextM, layoutDur, ease, {fadeSidebarShell: false});
-                    after(layoutDur + 20, () => { sidebarShell.innerHTML = ""; });
-                } else if (!hadSb && hasSb) {
-                    // 展开：从 0 长到目标宽 470ms
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, layoutDur, ease, ({fromW, fromM}) => [
+                        {width: `${fromW}px`, marginRight: `${fromM}px`, opacity: 1, offset: 0},
+                        {width: `${Math.round(fromW * 0.08)}px`, marginRight: "1px", opacity: 1, offset: 0.92},
+                        {width: "0px", marginRight: "0px", opacity: 0, offset: 1},
+                    ]);
+                    if (oldSb) removeWhenDone(oldSb, a, seq);
+                } else if (openingSb) {
                     sidebarShell.innerHTML = "";
                     newSb.classList.add("is-right-anchored");
-                    newSb.style.width = `${nextM.sidebarW}px`;
                     sidebarShell.appendChild(newSb);
-                    sidebarShell.style.transition = "none";
-                    sidebarShell.style.width = "0px";
-                    sidebarShell.style.opacity = "1";
-                    sidebarShell.classList.remove("is-hidden");
-                    void sidebarShell.offsetWidth;
-
-                    transitionShell(nextM, layoutDur, ease, {fadeSidebarShell: false});
-                    after(layoutDur + 20, () => {
-                        newSb.classList.remove("is-right-anchored");
-                        newSb.style.width = "";
-                    });
-                } else {
-                    transitionShell(nextM, layoutDur, ease, {fadeSidebarShell: false});
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, layoutDur, ease, ({toW}) => [
+                        {width: "0px", marginRight: "0px", opacity: 0, offset: 0},
+                        {width: `${Math.round(toW * 0.12)}px`, marginRight: "2px", opacity: 1, offset: 0.08},
+                        {width: `${toW}px`, marginRight: "8px", opacity: 1, offset: 1},
+                    ]);
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
                 }
                 return;
             }
 
+            // 抽屉外框柔和透明度边界（避免 0px 处出现 1px 描边突闪）
+            const drawerCloseFrames = ({fromW, fromM}) => [
+                {width: `${fromW}px`, marginRight: `${fromM}px`, opacity: 1, offset: 0},
+                {width: `${Math.round(fromW * 0.25)}px`, marginRight: "2px", opacity: 0.85, offset: 0.72},
+                {width: "0px", marginRight: "0px", opacity: 0, offset: 1},
+            ];
+            const drawerOpenFrames = ({toW}) => [
+                {width: "0px", marginRight: "0px", opacity: 0, offset: 0},
+                {width: `${Math.round(toW * 0.25)}px`, marginRight: "3px", opacity: 0.92, offset: 0.22},
+                {width: `${toW}px`, marginRight: "8px", opacity: 1, offset: 1},
+            ];
+
+            // ---------- A · 纯净交叉淡化（120ms 同宽真交叉淡化 + 180ms 有↔无轻推） ----------
             if (currentVariant === "a") {
-                // A · 静默瞬切（零位移快淡，100ms）
-                const dur = ms(100);
+                const dur = 120;
+                const shellDur = 180;
                 const ease = "cubic-bezier(0.2, 0, 0, 1)";
-                transitionShell(nextM, ms(105), ease, {fadeSidebarShell: true});
+                const shellEase = "cubic-bezier(0.22, 1, 0.36, 1)";
+                syncOtherShells(nextM, shellDur, shellEase);
 
-                if (oldSb) {
-                    oldSb.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldSb.animate([{opacity: 1}, {opacity: 0}], {duration: dur, easing: ease, fill: "forwards"}));
-                    after(dur + 20, () => oldSb.remove());
-                }
-                if (newSb) {
+                if (sameWidth) {
+                    // 外框 0.00px 纹丝不动，新旧透明层真正同框交叉淡化
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [{opacity: 1}, {opacity: 0}], {duration: dur, easing: ease, fill: "forwards"}), seq);
+                    }
                     sidebarShell.appendChild(newSb);
-                    trackAnim(newSb.animate([{opacity: 0}, {opacity: 1}], {duration: dur, easing: ease, fill: "both"}));
+                    play(newSb, [{opacity: 0}, {opacity: 1}], {duration: dur, easing: ease, fill: "backwards"});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, shellDur, shellEase, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        play(oldSb, [{opacity: 1, transform: "translateX(0)"}, {opacity: 0, transform: "translateX(-16px)"}], {duration: shellDur, easing: shellEase, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    sidebarShell.appendChild(newSb);
+                    animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, shellDur, shellEase, drawerOpenFrames);
+                    play(newSb, [{opacity: 0, transform: "translateX(-16px)"}, {opacity: 1, transform: "translateX(0)"}], {duration: shellDur, easing: shellEase, fill: "backwards"});
                 }
 
                 if (oldMain) {
                     oldMain.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldMain.animate([{opacity: 1}, {opacity: 0}], {duration: dur, easing: ease, fill: "forwards"}));
-                    after(dur + 20, () => oldMain.remove());
+                    removeWhenDone(oldMain, play(oldMain, [{opacity: 1}, {opacity: 0}], {duration: dur, easing: ease, fill: "forwards"}), seq);
                 }
                 mainShell.appendChild(newMain);
-                trackAnim(newMain.animate([{opacity: 0}, {opacity: 1}], {duration: dur, easing: ease, fill: "both"}));
+                play(newMain, [{opacity: 0}, {opacity: 1}], {duration: dur, easing: ease, fill: "backwards"});
                 return;
             }
 
+            // ---------- B · 纸页轻掀（180ms 微距纵移 8px + 柔和淡化，双层重叠无空白帧） ----------
             if (currentVariant === "b") {
-                // B · 纸页轻掀（侧栏条目 6px 轻纵移 + 15ms 微错峰，160ms）
-                const dur = ms(160);
-                const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
-                transitionShell(nextM, dur, ease, {fadeSidebarShell: true});
-
-                if (oldSb) {
-                    oldSb.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldSb.animate([{opacity: 1, transform: "translateY(0)"}, {opacity: 0, transform: "translateY(-4px)"}], {duration: ms(95), easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards"}));
-                    after(ms(110), () => oldSb.remove());
-                }
-                if (newSb) {
-                    sidebarShell.appendChild(newSb);
-                    const items = newSb.querySelectorAll("[data-stagger]");
-                    items.forEach((el) => {
-                        const idx = Number(el.dataset.stagger) || 0;
-                        trackAnim(el.animate(
-                            [{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "translateY(0)"}],
-                            {duration: dur, delay: ms(idx * 15), easing: ease, fill: "both"},
-                        ));
-                    });
-                }
-
-                if (oldMain) {
-                    oldMain.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldMain.animate([{opacity: 1}, {opacity: 0}], {duration: ms(100), easing: ease, fill: "forwards"}));
-                    after(ms(115), () => oldMain.remove());
-                }
-                mainShell.appendChild(newMain);
-                trackAnim(newMain.animate([{opacity: 0, transform: "translateY(4px)"}, {opacity: 1, transform: "translateY(0)"}], {duration: ms(150), easing: ease, fill: "both"}));
-                return;
-            }
-
-            if (currentVariant === "c") {
-                // C · 顺向微滑（按景序 ±12px 克制平移，170ms）
-                const dur = ms(170);
-                const outDur = ms(105);
-                const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
-                const inX = dir * 12;
-                const outX = dir * -8;
-
-                transitionShell(nextM, dur, ease, {fadeSidebarShell: true});
-
-                if (oldSb) {
-                    oldSb.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldSb.animate([{opacity: 1, transform: "translateX(0)"}, {opacity: 0, transform: `translateX(${outX}px)`}], {duration: outDur, easing: ease, fill: "forwards"}));
-                    after(outDur + 20, () => oldSb.remove());
-                }
-                if (newSb) {
-                    sidebarShell.appendChild(newSb);
-                    trackAnim(newSb.animate([{opacity: 0, transform: `translateX(${inX}px)`}, {opacity: 1, transform: "translateX(0)"}], {duration: dur, easing: ease, fill: "both"}));
-                }
-
-                if (oldMain) {
-                    oldMain.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldMain.animate([{opacity: 1, transform: "translateX(0)"}, {opacity: 0, transform: `translateX(${outX}px)`}], {duration: outDur, easing: ease, fill: "forwards"}));
-                    after(outDur + 20, () => oldMain.remove());
-                }
-                mainShell.appendChild(newMain);
-                trackAnim(newMain.animate([{opacity: 0, transform: `translateX(${inX}px)`}, {opacity: 1, transform: "translateX(0)"}], {duration: dur, easing: ease, fill: "both"}));
-                return;
-            }
-
-            if (currentVariant === "d") {
-                // D · 壳层呼吸（旧内容 65ms 先退 → 外框 185ms Morph 不挤文字 → 新内容 115ms 轻显）
-                const outDur = ms(65);
-                const morphDelay = ms(18);
-                const morphDur = ms(185);
-                const inDelay = ms(85);
-                const inDur = ms(115);
+                const dur = 180;
+                const outDur = 135;
+                const shellDur = 210;
                 const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+                const outEase = "cubic-bezier(0.4, 0, 0.8, 0.5)";
+                syncOtherShells(nextM, shellDur, ease);
 
-                // 第 1 拍：旧内容原地快退（锁住旧宽，绝不在外框缩窄时被挤压折行）
-                if (oldSb) {
-                    oldSb.classList.replace("is-current", "is-ghost");
-                    oldSb.style.width = `${prevM.sidebarW}px`;
-                    trackAnim(oldSb.animate([{opacity: 1}, {opacity: 0}], {duration: outDur, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards"}));
-                    after(outDur + 15, () => oldSb.remove());
+                if (sameWidth) {
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [
+                            {opacity: 1, transform: "translateY(0)"},
+                            {opacity: 0, transform: "translateY(-6px)"},
+                        ], {duration: outDur, easing: outEase, fill: "forwards"}), seq);
+                    }
+                    sidebarShell.appendChild(newSb);
+                    play(newSb, [
+                        {opacity: 0, transform: "translateY(8px)"},
+                        {opacity: 1, transform: "translateY(0)"},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, shellDur, ease, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        oldSb.classList.add("is-right-anchored");
+                        play(oldSb, [{opacity: 1, transform: "translateY(0)"}, {opacity: 0, transform: "translateY(-6px)"}], {duration: 150, easing: outEase, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, shellDur, ease, drawerOpenFrames);
+                    play(newSb, [{opacity: 0, transform: "translateY(8px)"}, {opacity: 1, transform: "translateY(0)"}], {duration: shellDur, easing: ease, fill: "backwards"});
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
                 }
+
                 if (oldMain) {
                     oldMain.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldMain.animate([{opacity: 1}, {opacity: 0}], {duration: ms(85), easing: ease, fill: "forwards"}));
-                    after(ms(95), () => oldMain.remove());
+                    removeWhenDone(oldMain, play(oldMain, [{opacity: 1, transform: "translateY(0)"}, {opacity: 0, transform: "translateY(-4px)"}], {duration: 120, easing: outEase, fill: "forwards"}), seq);
                 }
-
-                // 第 2 拍：外框平滑 Morph 到目标尺寸（无↔有同时淡隐外框）
-                after(morphDelay, () => {
-                    transitionShell(nextM, morphDur, ease, {fadeSidebarShell: true});
-                });
-
-                // 第 3 拍：外框基本落定后，新内容柔和浮现
-                if (newSb) {
-                    newSb.style.opacity = "0";
-                    sidebarShell.appendChild(newSb);
-                    trackAnim(newSb.animate(
-                        [{opacity: 0, transform: "translateY(3px)"}, {opacity: 1, transform: "translateY(0)"}],
-                        {duration: inDur, delay: inDelay, easing: ease, fill: "both"},
-                    ));
-                }
-                newMain.style.opacity = "0";
                 mainShell.appendChild(newMain);
-                trackAnim(newMain.animate(
-                    [{opacity: 0, transform: "translateY(2px)"}, {opacity: 1, transform: "translateY(0)"}],
-                    {duration: ms(125), delay: ms(60), easing: ease, fill: "both"},
-                ));
+                play(newMain, [{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "translateY(0)"}], {duration: 165, easing: ease, fill: "backwards"});
                 return;
             }
 
+            // ---------- C · 同向轻滑（200ms 双层同向 ±14px 滑移 + 顶栏浮纸同向滑移） ----------
+            if (currentVariant === "c") {
+                const dur = 200;
+                const outDur = 160;
+                const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+                const inX = dir * 14;
+                const outX = dir * -14;
+                syncOtherShells(nextM, dur, ease);
+
+                if (sameWidth) {
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [
+                            {opacity: 1, transform: "translateX(0)"},
+                            {opacity: 0, transform: `translateX(${outX}px)`},
+                        ], {duration: outDur, easing: ease, fill: "forwards"}), seq);
+                    }
+                    sidebarShell.appendChild(newSb);
+                    play(newSb, [
+                        {opacity: 0, transform: `translateX(${inX}px)`},
+                        {opacity: 1, transform: "translateX(0)"},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, dur, ease, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        oldSb.classList.add("is-right-anchored");
+                        play(oldSb, [{opacity: 1}, {opacity: 0}], {duration: outDur, easing: ease, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, dur, ease, drawerOpenFrames);
+                    play(newSb, [{opacity: 0}, {opacity: 1}], {duration: dur, easing: ease, fill: "backwards"});
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
+                }
+
+                if (oldMain) {
+                    oldMain.classList.replace("is-current", "is-ghost");
+                    removeWhenDone(oldMain, play(oldMain, [
+                        {opacity: 1, transform: "translateX(0)"},
+                        {opacity: 0, transform: `translateX(${outX}px)`},
+                    ], {duration: outDur, easing: ease, fill: "forwards"}), seq);
+                }
+                mainShell.appendChild(newMain);
+                play(newMain, [
+                    {opacity: 0, transform: `translateX(${inX}px)`},
+                    {opacity: 1, transform: "translateX(0)"},
+                ], {duration: dur, easing: ease, fill: "backwards"});
+                return;
+            }
+
+            // ---------- D · 丝滑抽屉（有↔无 240ms 锁宽 244px 弹簧收展零挤压 + 同宽 120ms 纯净静淡） ----------
+            if (currentVariant === "d") {
+                const fadeDur = 120;
+                const drawerDur = 240;
+                const fadeEase = "cubic-bezier(0.2, 0, 0, 1)";
+                const springEase = "cubic-bezier(0.2, 0.9, 0.28, 1)";
+                syncOtherShells(nextM, drawerDur, springEase);
+
+                if (sameWidth) {
+                    // 同宽：外框 0.00px 绝对静止，安静 120ms 交叉淡化
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [{opacity: 1}, {opacity: 0}], {duration: fadeDur, easing: fadeEase, fill: "forwards"}), seq);
+                    }
+                    sidebarShell.appendChild(newSb);
+                    play(newSb, [{opacity: 0}, {opacity: 1}], {duration: fadeDur, easing: fadeEase, fill: "backwards"});
+                } else if (closingSb) {
+                    // 有→无：内部锁定 244px 宽贴右缘随抽屉平滑收入左边界，绝不压扁
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, drawerDur, springEase, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        oldSb.classList.add("is-right-anchored");
+                        play(oldSb, [{opacity: 1}, {opacity: 0.25}], {duration: drawerDur, easing: springEase, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    // 无→有：内部锁定 244px 宽贴右缘随抽屉平滑滑出并柔和显现
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, drawerDur, springEase, drawerOpenFrames);
+                    play(newSb, [{opacity: 0.2}, {opacity: 1}], {duration: drawerDur, easing: springEase, fill: "backwards"});
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
+                }
+
+                if (oldMain) {
+                    oldMain.classList.replace("is-current", "is-ghost");
+                    removeWhenDone(oldMain, play(oldMain, [{opacity: 1}, {opacity: 0}], {duration: sameWidth ? fadeDur : 150, easing: fadeEase, fill: "forwards"}), seq);
+                }
+                mainShell.appendChild(newMain);
+                play(newMain, [{opacity: 0}, {opacity: 1}], {duration: sameWidth ? fadeDur : 165, easing: fadeEase, fill: "backwards"});
+                return;
+            }
+
+            // ---------- E · 书签聚焦（顶栏 FLIP 200ms + 侧栏微景深 0.985 / 1.01→1 对焦 170ms） ----------
             if (currentVariant === "e") {
-                // E · 书签聚焦（顶栏 FLIP 滑移 + 下方 140ms scale(0.992 → 1) 微聚焦淡入）
-                const dur = ms(140);
-                const ease = "cubic-bezier(0.2, 0, 0, 1)";
-                transitionShell(nextM, dur, ease, {fadeSidebarShell: true});
+                const dur = 170;
+                const outDur = 140;
+                const shellDur = 200;
+                const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+                syncOtherShells(nextM, shellDur, ease);
 
-                if (oldSb) {
-                    oldSb.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldSb.animate([{opacity: 1, transform: "scale(1)"}, {opacity: 0, transform: "scale(0.992)"}], {duration: ms(85), easing: ease, fill: "forwards"}));
-                    after(ms(95), () => oldSb.remove());
-                }
-                if (newSb) {
+                if (sameWidth) {
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [
+                            {opacity: 1, transform: "scale(1)"},
+                            {opacity: 0, transform: "scale(0.985)"},
+                        ], {duration: outDur, easing: ease, fill: "forwards"}), seq);
+                    }
                     sidebarShell.appendChild(newSb);
-                    trackAnim(newSb.animate([{opacity: 0, transform: "scale(0.992)"}, {opacity: 1, transform: "scale(1)"}], {duration: dur, easing: ease, fill: "both"}));
+                    play(newSb, [
+                        {opacity: 0, transform: "scale(1.01)"},
+                        {opacity: 1, transform: "scale(1)"},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, shellDur, ease, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        oldSb.classList.add("is-right-anchored");
+                        play(oldSb, [{opacity: 1, transform: "scale(1)"}, {opacity: 0, transform: "scale(0.985)"}], {duration: outDur, easing: ease, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, shellDur, ease, drawerOpenFrames);
+                    play(newSb, [{opacity: 0, transform: "scale(1.01)"}, {opacity: 1, transform: "scale(1)"}], {duration: shellDur, easing: ease, fill: "backwards"});
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
                 }
 
                 if (oldMain) {
                     oldMain.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldMain.animate([{opacity: 1, transform: "scale(1)"}, {opacity: 0, transform: "scale(0.994)"}], {duration: ms(85), easing: ease, fill: "forwards"}));
-                    after(ms(95), () => oldMain.remove());
+                    removeWhenDone(oldMain, play(oldMain, [
+                        {opacity: 1, transform: "scale(1)"},
+                        {opacity: 0, transform: "scale(0.992)"},
+                    ], {duration: outDur, easing: ease, fill: "forwards"}), seq);
                 }
                 mainShell.appendChild(newMain);
-                trackAnim(newMain.animate([{opacity: 0, transform: "scale(0.992)"}, {opacity: 1, transform: "scale(1)"}], {duration: dur, easing: ease, fill: "both"}));
+                play(newMain, [
+                    {opacity: 0, transform: "scale(1.006)"},
+                    {opacity: 1, transform: "scale(1)"},
+                ], {duration: dur, easing: ease, fill: "backwards"});
                 return;
             }
 
+            // ---------- F · 幕帘揭页（220ms clip-path 柔和揭开 + 双层叠加，零位移零缩放） ----------
             if (currentVariant === "f") {
-                // F · 书匣幕帘（左栏 170ms clip-path 展开 + -10px 微推，主区 110ms 独立静淡）
-                const sbDur = ms(170);
-                const mainDur = ms(110);
-                const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
+                const dur = 220;
+                const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+                syncOtherShells(nextM, dur, ease);
 
-                transitionShell(nextM, sbDur, ease, {fadeSidebarShell: true});
-
-                if (oldSb) {
-                    oldSb.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldSb.animate(
-                        [
-                            {opacity: 1, transform: "translateX(0)", clipPath: "inset(0 0% 0 0 round 10px)"},
-                            {opacity: 0, transform: "translateX(-8px)", clipPath: "inset(0 16% 0 0 round 10px)"},
-                        ],
-                        {duration: ms(115), easing: ease, fill: "forwards"},
-                    ));
-                    after(ms(125), () => oldSb.remove());
-                }
-                if (newSb) {
+                if (sameWidth) {
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [
+                            {opacity: 1, offset: 0},
+                            {opacity: 0.35, offset: 0.7},
+                            {opacity: 0, offset: 1},
+                        ], {duration: dur, easing: ease, fill: "forwards"}), seq);
+                    }
+                    newSb.classList.add("is-curtain-surface");
                     sidebarShell.appendChild(newSb);
-                    trackAnim(newSb.animate(
-                        [
-                            {opacity: 0, transform: "translateX(-10px)", clipPath: "inset(0 18% 0 0 round 10px)"},
-                            {opacity: 1, transform: "translateX(0)", clipPath: "inset(0 0% 0 0 round 10px)"},
-                        ],
-                        {duration: sbDur, easing: ease, fill: "both"},
-                    ));
+                    const revealAnim = play(newSb, [
+                        {clipPath: "inset(0 0 100% 0)", opacity: 0.45},
+                        {clipPath: "inset(0 0 0% 0)", opacity: 1},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
+                    revealAnim.finished.then(() => {
+                        if (seq === animSeq) newSb.classList.remove("is-curtain-surface");
+                    }).catch(() => {});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, dur, ease, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        play(oldSb, [
+                            {clipPath: "inset(0 0% 0 0)", opacity: 1},
+                            {clipPath: "inset(0 100% 0 0)", opacity: 0.2},
+                        ], {duration: dur, easing: ease, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    sidebarShell.appendChild(newSb);
+                    animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, dur, ease, drawerOpenFrames);
+                    play(newSb, [
+                        {clipPath: "inset(0 100% 0 0)", opacity: 0.35},
+                        {clipPath: "inset(0 0% 0 0)", opacity: 1},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
                 }
 
                 if (oldMain) {
                     oldMain.classList.replace("is-current", "is-ghost");
-                    trackAnim(oldMain.animate([{opacity: 1}, {opacity: 0}], {duration: mainDur, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards"}));
-                    after(mainDur + 15, () => oldMain.remove());
+                    removeWhenDone(oldMain, play(oldMain, [{opacity: 1}, {opacity: 0}], {duration: 150, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards"}), seq);
                 }
                 mainShell.appendChild(newMain);
-                trackAnim(newMain.animate([{opacity: 0}, {opacity: 1}], {duration: mainDur, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "both"}));
+                play(newMain, [{opacity: 0}, {opacity: 1}], {duration: 160, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "backwards"});
             }
         }
 
-        // 舞台内点击事件广播给所有舞台（并排模式下两侧同频触发）
+        // 舞台内点击事件广播给所有舞台（并排模式下两侧严格同帧同步）
         sceneBar.addEventListener("click", (e) => {
             const btn = e.target.closest(".mock-scene-btn");
             if (!btn) return;
@@ -2645,19 +2799,20 @@ button:focus-visible {
             el: card,
             get variantId() { return currentVariant; },
             setVariant,
+            setPlaybackRate,
             transitionTo,
             mountInstant,
-            relayout: () => mountInstant(currentScene, currentMode),
         };
     }
 
     // ===== 6. 顶层 UI 渲染与联动 =====
     const variantTabsEl = document.getElementById("variantTabs");
+    const speedTabsEl = document.getElementById("speedTabs");
     const stagesGridEl = document.getElementById("stagesGrid");
     const specInfoEl = document.getElementById("specInfo");
+    const btnReplay = document.getElementById("btnReplay");
+    const replayLabel = document.getElementById("replayLabel");
     const btnCompare = document.getElementById("btnCompare");
-    const btnSlow = document.getElementById("btnSlow");
-    const slowLabel = document.getElementById("slowLabel");
     const btnTour = document.getElementById("btnTour");
     const tourLabel = document.getElementById("tourLabel");
     const btnIde = document.getElementById("btnIde");
@@ -2671,10 +2826,17 @@ button:focus-visible {
             const active = state.variant === v.id;
             const rec = v.recommended ? '<span class="paper-tab__rec">推荐</span>' : "";
             return `
-                <button type="button" class="paper-tab ${active ? "is-active" : ""}" data-variant-id="${v.id}" data-reserve="${v.short} ${v.msLabel}${v.recommended ? " 推荐" : ""}" aria-pressed="${active}">
-                    <span class="paper-tab__inner"><span>${v.short}</span><span class="paper-tab__ms">${v.msLabel}</span>${rec}</span>
+                <button type="button" class="paper-tab ${active ? "is-active" : ""}" data-variant-id="${v.id}" aria-pressed="${active}">
+                    <span>${v.short}</span><span class="paper-tab__ms">${v.msLabel}</span>${rec}
                 </button>
             `;
+        }).join("");
+    }
+
+    function renderSpeedTabs() {
+        speedTabsEl.innerHTML = SPEEDS.map((sp) => {
+            const active = state.speed === sp.rate;
+            return `<button type="button" class="paper-tab paper-tab--speed ${active ? "is-active" : ""}" data-speed="${sp.rate}" aria-pressed="${active}">${sp.label}</button>`;
         }).join("");
     }
 
@@ -2693,13 +2855,16 @@ button:focus-visible {
         `;
     }
 
+    function updateReplayLabel() {
+        replayLabel.textContent = `重播 ${pairLabel(state.lastPair)}`;
+    }
+
     function rebuildStages() {
         stagesGridEl.innerHTML = "";
         stages.length = 0;
         stagesGridEl.classList.toggle("is-compare", state.compare);
 
         if (state.compare) {
-            // 并排对照：左屏固定现行做法，右屏为当前选中新方案
             const rightVariant = state.variant === "current" ? "d" : state.variant;
             if (state.variant === "current") {
                 state.variant = rightVariant;
@@ -2713,13 +2878,37 @@ button:focus-visible {
         }
     }
 
-    function broadcastState(nextScene, nextMode) {
+    function syncIdeButton(mode) {
+        btnIde.classList.toggle("is-on", mode === "ide");
+        btnIde.setAttribute("aria-pressed", String(mode === "ide"));
+        ideLabel.textContent = mode === "ide" ? "回场景" : "切 IDE";
+    }
+
+    function broadcastState(nextScene, nextMode, recordPair = true) {
+        if (nextScene === state.scene && nextMode === state.mode) return;
+        if (recordPair) {
+            state.lastPair = {fromScene: state.scene, fromMode: state.mode, toScene: nextScene, toMode: nextMode};
+            updateReplayLabel();
+        }
         state.scene = nextScene;
         state.mode = nextMode;
-        btnIde.classList.toggle("is-on", nextMode === "ide");
-        btnIde.setAttribute("aria-pressed", String(nextMode === "ide"));
-        ideLabel.textContent = nextMode === "ide" ? "回场景" : "切 IDE";
+        syncIdeButton(nextMode);
         for (const st of stages) st.transitionTo(nextScene, nextMode);
+    }
+
+    function replayLastPair() {
+        stopAutoSequences();
+        const {fromScene, fromMode, toScene, toMode} = state.lastPair;
+        state.scene = fromScene;
+        state.mode = fromMode;
+        syncIdeButton(fromMode);
+        for (const st of stages) st.mountInstant(fromScene, fromMode);
+        // 双帧后触发，确保起始态已完整光栅化，再按当前倍速重播
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                broadcastState(toScene, toMode, false);
+            });
+        });
     }
 
     function stopAutoSequences() {
@@ -2735,6 +2924,10 @@ button:focus-visible {
         document.querySelectorAll(".jump-btn.is-running").forEach((b) => b.classList.remove("is-running"));
     }
 
+    function stepGapMs() {
+        return Math.round(520 / state.speed) + 260;
+    }
+
     function startTour() {
         stopAutoSequences();
         btnTour.classList.add("is-on");
@@ -2748,17 +2941,16 @@ button:focus-visible {
             broadcastState(order[idx], "scene");
         };
         step();
-        const interval = state.slow ? 1700 : 880;
-        state.tourTimer = setInterval(step, interval);
+        state.tourTimer = setInterval(step, stepGapMs());
     }
 
     function runJumpSequence(btn, steps) {
         stopAutoSequences();
         btn.classList.add("is-running");
-        const gap = state.slow ? 1450 : 720;
-        steps.forEach((sc, i) => {
+        const gap = stepGapMs();
+        steps.forEach((stepItem, i) => {
             const id = setTimeout(() => {
-                broadcastState(sc, "scene");
+                broadcastState(stepItem.scene, stepItem.mode);
                 if (i === steps.length - 1) {
                     const doneId = setTimeout(() => btn.classList.remove("is-running"), Math.round(gap * 0.7));
                     state.jumpTimers.push(doneId);
@@ -2786,7 +2978,6 @@ button:focus-visible {
         if (!btn) return;
         const nextId = btn.dataset.variantId;
         if (state.compare && nextId === "current") {
-            // 在并排模式点「对照 · 现行」时切回单屏看现行
             state.compare = false;
             btnCompare.classList.remove("is-on");
             btnCompare.setAttribute("aria-pressed", "false");
@@ -2804,12 +2995,21 @@ button:focus-visible {
         } else if (stages.length === 1) {
             stages[0].setVariant(nextId);
         }
-        // 切换方案后自动触发一次典型切换演示（如果当前在因果就切编排，否则切因果或下一个），让手感立即可见
-        const demoNext = state.scene === "causal" ? "arrange" : (state.scene === "writing" ? "canon" : "causal");
-        if (state.mode === "scene") {
-            broadcastState(demoNext, "scene");
-        }
+        // 不擅自打乱当前所在场景；切方案后可随时点任意场景或「重播」原地对比同一对切换
     });
+
+    speedTabsEl.addEventListener("click", (e) => {
+        const btn = e.target.closest(".paper-tab--speed");
+        if (!btn) return;
+        const nextRate = Number(btn.dataset.speed);
+        if (!Number.isFinite(nextRate) || nextRate <= 0) return;
+        state.speed = nextRate;
+        renderSpeedTabs();
+        for (const st of stages) st.setPlaybackRate(nextRate);
+        if (state.tourTimer !== null) startTour();
+    });
+
+    btnReplay.addEventListener("click", replayLastPair);
 
     btnCompare.addEventListener("click", () => {
         stopAutoSequences();
@@ -2817,14 +3017,6 @@ button:focus-visible {
         btnCompare.classList.toggle("is-on", state.compare);
         btnCompare.setAttribute("aria-pressed", String(state.compare));
         rebuildStages();
-    });
-
-    btnSlow.addEventListener("click", () => {
-        state.slow = !state.slow;
-        btnSlow.classList.toggle("is-on", state.slow);
-        btnSlow.setAttribute("aria-pressed", String(state.slow));
-        slowLabel.textContent = state.slow ? "0.4× 慢放" : "1× 常速";
-        if (state.tourTimer !== null) startTour();
     });
 
     btnTour.addEventListener("click", () => {
@@ -2844,17 +3036,25 @@ button:focus-visible {
     document.querySelectorAll(".jump-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
             const key = btn.dataset.jump;
-            if (key === "has-has") {
-                runJumpSequence(btn, state.scene === "writing" ? ["canon", "writing"] : ["writing", "canon"]);
-            } else if (key === "causal-arrange") {
-                runJumpSequence(btn, ["canon", "causal", "arrange"]);
-            } else if (key === "width-shift") {
-                runJumpSequence(btn, ["arrange", "agent", "rp"]);
+            if (key === "same-width") {
+                const steps = state.scene === "writing" && state.mode === "scene"
+                    ? [{scene: "canon", mode: "scene"}, {scene: "arrange", mode: "scene"}, {scene: "writing", mode: "scene"}]
+                    : [{scene: "writing", mode: "scene"}, {scene: "canon", mode: "scene"}, {scene: "arrange", mode: "scene"}];
+                runJumpSequence(btn, steps);
+            } else if (key === "toggle-sb") {
+                const steps = state.scene === "canon" && state.mode === "scene"
+                    ? [{scene: "causal", mode: "scene"}, {scene: "arrange", mode: "scene"}]
+                    : [{scene: "canon", mode: "scene"}, {scene: "causal", mode: "scene"}, {scene: "arrange", mode: "scene"}];
+                runJumpSequence(btn, steps);
+            } else if (key === "mode-ide") {
+                const steps = state.mode === "ide"
+                    ? [{scene: "writing", mode: "scene"}, {scene: "writing", mode: "ide"}]
+                    : [{scene: "writing", mode: "ide"}, {scene: "writing", mode: "scene"}];
+                runJumpSequence(btn, steps);
             }
         });
     });
 
-    // 同步 nbdev 宿主明暗变化（默认仍保持宣纸白，仅宿主显式切暗时跟随）
     if (window.nbdev && typeof window.nbdev.onContextChange === "function") {
         window.nbdev.onContextChange((ctx) => {
             if (ctx && (ctx.theme === "light" || ctx.theme === "dark")) {
@@ -2863,9 +3063,11 @@ button:focus-visible {
         });
     }
 
-    // 初始化：默认宣纸白 + 方案 D + 写作景
+    // 初始化
     renderVariantTabs();
+    renderSpeedTabs();
     renderSpecStrip();
+    updateReplayLabel();
     rebuildStages();
 })();
 </script>
