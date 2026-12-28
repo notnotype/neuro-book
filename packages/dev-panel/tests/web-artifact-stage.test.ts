@@ -11,11 +11,10 @@ describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27）", ()
         expect(stageFrameStyle("390")).toEqual({"color-scheme": "light", background: "#fff", width: "390px", minWidth: "390px"});
     });
 
-    test("ArtifactFrame.vue 保持沙箱安全边界不放开 allow-same-origin，移除旧图钉遮罩，保留全屏子页标注入口与同名 .md 一致", () => {
+    test("ArtifactFrame.vue 按 t30 升级沙箱配合严格回环 CSP，移除旧图钉遮罩，保留全屏子页与 Lab 舞台入口且与同名 .md 一致", () => {
         const vue = readFileSync(join(import.meta.dir, "../src/web/parts/ArtifactFrame.vue"), "utf8");
         const doc = readFileSync(join(import.meta.dir, "../src/web/parts/ArtifactFrame.md"), "utf8");
-        expect(vue).not.toContain("allow-same-origin");
-        expect(vue).toContain('sandbox="allow-scripts allow-forms allow-popups"');
+        expect(vue).toContain('sandbox="allow-scripts allow-same-origin allow-forms allow-popups"');
         expect(vue).toContain('data-stage-action="fullscreen"');
         expect(vue).toContain('data-stage-action="subpage-annotate"');
         expect(vue).not.toContain("data-stage-pin-layer");

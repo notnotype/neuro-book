@@ -5,6 +5,7 @@ import {hasLeadingQuestionNumber} from "../host/answers.js";
 import {createAgentMarksController} from "./agent-marks.js";
 import {createAnnotateOverlay} from "./annotate.js";
 import {mountDeclarativeCrops} from "./crop.js";
+import {createLabEmbedController} from "./lab-embed.js";
 import {createLightboxTrigger} from "./lightbox-trigger.js";
 import {createPageLayers} from "./page-layers.js";
 import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
@@ -120,12 +121,20 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
             post({type: "nbdev:annotation-status", page: currentSubpage, missingIds});
         },
         onExitMode() {
+            labEmbed.setAnnotateMode(false);
             for (const iframe of embeddedIframes.keys()) {
                 iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: false} satisfies ShellMessage, "*");
             }
             post({type: "nbdev:annotate-exit"});
         },
         onComposerChange: () => pageLayers.refresh(),
+    });
+
+    const labEmbed = createLabEmbedController({
+        postToHost: (message) => post(message),
+        getTheme: () => currentContext.theme,
+        isInFrame: () => inFrame,
+        getDevUrls: () => currentContext.devUrls,
     });
 
     const agentMarks = createAgentMarksController({
@@ -2082,6 +2091,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         for (const block of blocks.values()) block.host.dataset.theme = currentContext.theme;
         annotate.setTheme(currentContext.theme);
         agentMarks.setTheme(currentContext.theme);
+        labEmbed.setTheme(currentContext.theme);
         notifyContext();
     }
 
@@ -2288,6 +2298,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             },
         },
         embed,
+        embedLab: labEmbed.embedLab,
     };
 
     pageGlobal.nbdev = sdk;
@@ -2306,8 +2317,14 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 annotate.refresh();
             } else if (data.type === "nbdev:annotate-mode") {
                 annotate.setMode(data.active === true, data.focus === true, data.silent === true);
+                labEmbed.setAnnotateMode(data.active === true);
                 for (const [iframe] of embeddedIframes) {
                     iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: data.active === true, silent: true} satisfies ShellMessage, "*");
+                }
+            } else if (data.type === "nbdev:lab-status") {
+                labEmbed.handleLabStatus(data);
+                for (const [iframe] of embeddedIframes) {
+                    iframe.contentWindow?.postMessage(data, "*");
                 }
             } else if (data.type === "nbdev:reveal-annotation" && typeof data.id === "string") {
                 revealAnnotation(data.id);
@@ -2361,7 +2378,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             });
             return;
         }
-        if (data.type === "nbdev:draft" || data.type === "nbdev:comment" || data.type === "nbdev:stage-fullscreen" || data.type === "nbdev:annotation-update" || data.type === "nbdev:annotation-remove") {
+        if (data.type === "nbdev:draft" || data.type === "nbdev:comment" || data.type === "nbdev:stage-fullscreen" || data.type === "nbdev:annotation-update" || data.type === "nbdev:annotation-remove" || data.type === "nbdev:lab-ensure" || data.type === "nbdev:lab-fullscreen") {
             post(data);
         } else if (data.type === "nbdev:attach" && data.data instanceof ArrayBuffer) {
             post(data, [data.data]);
@@ -2400,6 +2417,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     const onDomReady = () => {
         if (document.querySelector("details[data-nbdev-archive]")) injectPageLayoutStyle();
         autoMountEmbeds();
+        labEmbed.scanAndMount();
         mountDeclarativeCrops();
         void agentMarks.init().then(() => lightboxTrigger.refreshZoomableHints());
         lightboxTrigger.refreshZoomableHints();

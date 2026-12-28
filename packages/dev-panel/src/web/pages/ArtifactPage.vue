@@ -4,12 +4,12 @@ import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from
 import {useRoute, useRouter} from "vue-router";
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import {taskLabel, workLabel} from "../host/format.js";
-import {sendJson} from "../host/api.js";
+import {sendJson, sendJsonKeepalive} from "../host/api.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import {artifactHref, taskHref} from "../host/routes.js";
 import {useNotifyActions} from "../host/notify-actions.js";
 import type {ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../host/types.js";
-import type {BridgeAnnotationInput, BridgeContext, LightboxImageItem} from "../bridge/protocol.js";
+import type {BridgeAnnotationInput, BridgeContext, LabEnsureStatus, LabStatusMessage, LightboxImageItem} from "../bridge/protocol.js";
 import {useAnswerDraft} from "../host/answer-draft.js";
 import {useAnswerUploads} from "../host/answer-uploads.js";
 import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, useArtifactBridge} from "../host/artifact-bridge.js";
@@ -78,14 +78,164 @@ function syncLayerOrder(name: "sheet" | "fullscreen", open: boolean): void {
 watch(sheetOpen, (open) => syncLayerOrder("sheet", open));
 watch(fullscreen, (open) => syncLayerOrder("fullscreen", open));
 
-const fullscreenSubpage = ref<{url: string; title: string; page: string} | null>(null);
+const fullscreenSubpage = ref<{url: string; title: string; page: string; kind?: "subpage" | "lab"; openExternalUrl?: string} | null>(null);
 const lightbox = ref<{gallery: LightboxImageItem[]; activeIndex: number} | null>(null);
 const pageScriptError = ref<string | null>(null);
 const knownSubpages = new Set<string>();
 const missingByPage = ref<Record<string, string[]>>({});
 const missingAnnotationIds = computed(() => new Set(Object.values(missingByPage.value).flat()));
 
+// ——— Lab 真机嵌入租约与按需唤醒（t30） ———
+const LAB_POLL_INTERVAL_MS = 800;
+const LAB_HEARTBEAT_INTERVAL_MS = 30_000;
+let labSessionSeq = 0;
+const newLabSessionId = () => `lab-${Date.now().toString(36)}-${++labSessionSeq}-${Math.random().toString(36).slice(2, 8)}`;
+let labPageSessionId = newLabSessionId();
+const activeLabCheckouts = new Set<string>();
+const labPollTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+type LabEnsureApiResponse = {
+    status: LabEnsureStatus;
+    checkoutKey: string;
+    baseUrl: string | null;
+    availableMiB?: number;
+    message?: string;
+};
+
+function normalizeLabBaseUrl(rawUrl: string | null): string | null {
+    if (!rawUrl) return null;
+    try {
+        const parsed = new URL(rawUrl);
+        if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+            parsed.hostname = window.location.hostname;
+        }
+        return parsed.origin;
+    } catch {
+        return rawUrl;
+    }
+}
+
+function clearLabPolls(): void {
+    for (const timer of labPollTimers.values()) clearTimeout(timer);
+    labPollTimers.clear();
+}
+
+function releaseLabLeases(keepalive = false): void {
+    clearLabPolls();
+    if (activeLabCheckouts.size === 0) return;
+    const sessionId = labPageSessionId;
+    activeLabCheckouts.clear();
+    const payload = {pageSessionId: sessionId, checkouts: [] as string[], action: "release" as const};
+    if (keepalive) {
+        sendJsonKeepalive("POST", "/api/lab/lease", payload);
+    } else {
+        void sendJson("POST", "/api/lab/lease", payload).catch(() => undefined);
+    }
+}
+
+function sendLabHeartbeat(): void {
+    if (unmounted || document.visibilityState !== "visible" || activeLabCheckouts.size === 0) return;
+    void sendJson("POST", "/api/lab/lease", {
+        pageSessionId: labPageSessionId,
+        checkouts: [...activeLabCheckouts],
+        action: "heartbeat",
+    }).catch(() => undefined);
+}
+
+const labHeartbeatTimer = setInterval(sendLabHeartbeat, LAB_HEARTBEAT_INTERVAL_MS);
+const onLabVisibilityChange = () => {
+    if (document.visibilityState === "visible") sendLabHeartbeat();
+};
+const onLabPageHide = () => releaseLabLeases(true);
+onMounted(() => {
+    document.addEventListener("visibilitychange", onLabVisibilityChange);
+    window.addEventListener("pagehide", onLabPageHide);
+});
+onBeforeUnmount(() => {
+    clearInterval(labHeartbeatTimer);
+    document.removeEventListener("visibilitychange", onLabVisibilityChange);
+    window.removeEventListener("pagehide", onLabPageHide);
+    releaseLabLeases(true);
+});
+
+function handleLabEnsureRequest(payload: {
+    requestId: string;
+    checkout: string | null;
+    forceLowMem: boolean;
+    retry: boolean;
+    reply: (status: Omit<LabStatusMessage, "type">) => void;
+}): void {
+    const existingTimer = labPollTimers.get(payload.requestId);
+    if (existingTimer !== undefined) {
+        clearTimeout(existingTimer);
+        labPollTimers.delete(payload.requestId);
+    }
+    const capturedSessionId = labPageSessionId;
+    const capturedWorkId = props.workId;
+    const capturedTaskId = props.taskId === "-" ? null : props.taskId;
+
+    const runOnce = async (forceLowMem: boolean, retry: boolean) => {
+        if (unmounted || labPageSessionId !== capturedSessionId) return;
+        try {
+            const response = await sendJson<LabEnsureApiResponse>("POST", "/api/lab/ensure", {
+                workId: capturedWorkId,
+                taskId: capturedTaskId,
+                checkout: payload.checkout,
+                pageSessionId: capturedSessionId,
+                ...(forceLowMem ? {forceLowMem: true} : {}),
+                ...(retry ? {retry: true} : {}),
+            });
+            if (unmounted || labPageSessionId !== capturedSessionId) return;
+            const res = response.data;
+            const normalizedUrl = normalizeLabBaseUrl(res.baseUrl);
+            if ((res.status === "ready" || res.status === "starting") && res.checkoutKey) {
+                activeLabCheckouts.add(res.checkoutKey);
+            }
+            payload.reply({
+                requestId: payload.requestId,
+                checkout: payload.checkout,
+                checkoutKey: res.checkoutKey,
+                status: res.status,
+                baseUrl: normalizedUrl,
+                ...(res.availableMiB === undefined ? {} : {availableMiB: res.availableMiB}),
+                ...(res.message === undefined ? {} : {message: res.message}),
+            });
+            if (res.status === "starting") {
+                const timer = setTimeout(() => {
+                    labPollTimers.delete(payload.requestId);
+                    void runOnce(false, false);
+                }, LAB_POLL_INTERVAL_MS);
+                labPollTimers.set(payload.requestId, timer);
+            }
+        } catch (error) {
+            if (unmounted || labPageSessionId !== capturedSessionId) return;
+            payload.reply({
+                requestId: payload.requestId,
+                checkout: payload.checkout,
+                checkoutKey: payload.checkout ?? "",
+                status: "failed",
+                baseUrl: null,
+                message: error instanceof Error ? error.message : String(error),
+            });
+        }
+    };
+
+    void runOnce(payload.forceLowMem, payload.retry);
+}
+
+function openLabFullscreen(payload: {url: string; title: string | null; openExternalUrl: string | null}): void {
+    fullscreenSubpage.value = {
+        url: payload.url,
+        title: payload.title ?? "Lab 真机舞台",
+        page: "",
+        kind: "lab",
+        ...(payload.openExternalUrl ? {openExternalUrl: payload.openExternalUrl} : {}),
+    };
+}
+
 watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
+    releaseLabLeases(false);
+    labPageSessionId = newLabSessionId();
     version.value = null;
     viewport.value = "auto";
     fullscreen.value = false;
@@ -334,6 +484,8 @@ const bridge = useArtifactBridge({
     onPageError(message) {
         pageScriptError.value = message;
     },
+    onLabEnsure: handleLabEnsureRequest,
+    onLabFullscreen: openLabFullscreen,
     openLayer: openBackLayer,
 });
 

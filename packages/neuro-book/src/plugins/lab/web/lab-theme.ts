@@ -63,11 +63,16 @@ const writer = createDocumentThemeWriter();
  * Lab 的主题写在文档根（原因见 `createDocumentThemeWriter`）。`/lab` 是整页路由，页面上没有产品界面，写文档根不会
  * 影响到用户看得见的东西；离开页面时 clearLabTheme 复原。
  */
-export function applyLabTheme(themeId: string, colorwayId: string): void {
+export function applyLabTheme(themeId: string, colorwayId: string, options?: {immediate?: boolean}): void {
     if (typeof document === "undefined") {
         return;
     }
-    writer.apply({themeId, appearance: labColorwayMeta[colorwayId]?.appearance ?? "dark", vars: labColorways[colorwayId]});
+    writer.apply({
+        themeId,
+        appearance: labColorwayMeta[colorwayId]?.appearance ?? "dark",
+        vars: labColorways[colorwayId],
+        immediate: options?.immediate,
+    });
 }
 
 export function clearLabTheme(): void {

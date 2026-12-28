@@ -24,7 +24,7 @@ const props = withDefaults(
         annotateMode?: boolean;
         canAnnotate?: boolean;
         annotationCount?: number;
-        fullscreenSubpage?: {url: string; title: string; page: string} | null;
+        fullscreenSubpage?: {url: string; title: string; page: string; kind?: "subpage" | "lab"; openExternalUrl?: string} | null;
     }>(),
     {
         note: null,
@@ -74,8 +74,23 @@ function onWindowKeydown(event: KeyboardEvent): void {
     }
 }
 
-onMounted(() => window.addEventListener("keydown", onWindowKeydown));
-onBeforeUnmount(() => window.removeEventListener("keydown", onWindowKeydown));
+function onWindowMessage(event: MessageEvent): void {
+    if (!props.fullscreenSubpage || props.fullscreenSubpage.kind !== "lab") return;
+    if (event.source !== subpageFrame.value?.contentWindow) return;
+    const data = event.data as {type?: unknown} | null;
+    if (data && typeof data === "object" && data.type === "nb-lab:escape") {
+        emit("close-fullscreen-subpage");
+    }
+}
+
+onMounted(() => {
+    window.addEventListener("keydown", onWindowKeydown);
+    window.addEventListener("message", onWindowMessage);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener("keydown", onWindowKeydown);
+    window.removeEventListener("message", onWindowMessage);
+});
 
 const frameStyle = stageFrameStyle;
 
@@ -159,7 +174,7 @@ defineExpose({
                     :key="src"
                     ref="frame"
                     :src="src"
-                    sandbox="allow-scripts allow-forms allow-popups"
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
                     referrerpolicy="no-referrer"
                     class="min-h-0 flex-1 border-0"
                     :class="viewport === 'auto' ? 'w-full' : 'rounded-[var(--radius-control)] shadow-sm'"
@@ -182,7 +197,7 @@ defineExpose({
                 <h2 class="nbdev-card-title min-w-0 flex-1 truncate">{{ fullscreenSubpage.title }}</h2>
                 <div class="flex shrink-0 items-center gap-1.5">
                     <Button
-                        v-if="canAnnotate"
+                        v-if="canAnnotate && fullscreenSubpage.kind !== 'lab'"
                         size="sm"
                         :variant="annotateMode ? 'primary' : 'ghost'"
                         icon-class="i-lucide-highlighter"
@@ -192,6 +207,17 @@ defineExpose({
                     >
                         标注<template v-if="annotationCount > 0"> <span class="nbdev-num">{{ annotationCount }}</span></template>
                     </Button>
+                    <a
+                        v-if="fullscreenSubpage.kind === 'lab' && fullscreenSubpage.openExternalUrl"
+                        :href="fullscreenSubpage.openExternalUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="nbdev-stage-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--divider)] px-2 py-1 text-[var(--text-xs)] no-underline"
+                        data-stage-action="open-lab-external"
+                    >
+                        <span>在 Lab 打开</span>
+                        <span class="i-lucide-external-link size-3.5" aria-hidden="true" />
+                    </a>
                     <div class="nbdev-stage-group hidden items-center rounded-[var(--radius-control)] border border-[var(--divider)] p-0.5 sm:inline-flex" role="group" aria-label="预览视口">
                         <button
                             v-for="item in VIEWPORTS"
@@ -217,7 +243,7 @@ defineExpose({
                     :key="fullscreenSubpage.url"
                     ref="subpageFrame"
                     :src="fullscreenSubpage.url"
-                    sandbox="allow-scripts allow-forms allow-popups"
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
                     referrerpolicy="no-referrer"
                     class="min-h-0 border-0"
                     :class="subpageViewport === 'auto' ? 'w-full flex-1' : 'h-full shrink-0 rounded-[var(--radius-control)] shadow-sm'"

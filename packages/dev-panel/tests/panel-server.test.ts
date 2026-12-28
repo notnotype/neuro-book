@@ -181,7 +181,15 @@ describe("面板服务（场景）", () => {
         const page = new URL(body.data.pageUrl);
         expect(`${page.protocol}//${page.host}`).toBe(panel.server.artifactUrl);
         const html = await fetch(page);
-        expect([html.status, html.headers.get("access-control-allow-origin"), html.headers.get("content-security-policy")?.startsWith("sandbox allow-scripts allow-forms allow-popups")]).toEqual([200, "*", true]);
+        const artifactCsp = html.headers.get("content-security-policy") ?? "";
+        expect([
+            html.status,
+            html.headers.get("access-control-allow-origin"),
+            artifactCsp.startsWith("sandbox allow-scripts allow-same-origin allow-forms allow-popups;"),
+            artifactCsp.includes("connect-src 'self' http://127.0.0.1:* http://localhost:*"),
+            artifactCsp.includes("frame-src 'self' http://127.0.0.1:* http://localhost:*"),
+            artifactCsp.includes(`frame-ancestors ${panel.server.url}`),
+        ]).toEqual([200, "*", true, true, true, true]);
         const prefix = page.pathname.split("/")[2]!;
         const origin = panel.server.artifactUrl;
         // HTML 回应在 </body> 前插了答题脚本（t23）；磁盘上的页面不变，长度按插过的算，HEAD 一样；脚本在保留路径下、是转译好的 JS。
@@ -584,6 +592,38 @@ describe("面板服务的安全", () => {
         expect((await login(createLoginTicket("token-of-another-instance"))).status).toBe(403);
         expect((await login(createLoginTicket(panel.token, Date.now() - 10 * 60_000))).status).toBe(403);
         expect((await login("garbage")).status).toBe(403);
+
+        // t30 控制面（/api/lab/ensure 与 /api/lab/lease）严守四重同源鉴权：4401 产物源、缺 CSRF、same-site、未登录全部拒绝。
+        const panelRes = await panel.get("/");
+        expect(panelRes.headers.get("content-security-policy")).toContain(`frame-src ${panel.server.artifactUrl} http://127.0.0.1:* http://localhost:*`);
+        const ensurePayload = JSON.stringify({workId: "w00002-alpha", taskId: "t01-board", checkout: "nope-checkout", pageSessionId: "ps-sec"});
+        const postEnsure = (headers: Record<string, string>) => fetch(`${panel.server.url}/api/lab/ensure`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", ...headers},
+            body: ensurePayload,
+        });
+        expect((await postEnsure({Origin: panel.server.url, "X-Nbdev-Csrf": csrf})).status).toBe(401);
+        expect((await postEnsure({Cookie: panel.cookie, Origin: panel.server.url})).status).toBe(403);
+        expect((await postEnsure({Cookie: panel.cookie, Origin: panel.server.artifactUrl, "X-Nbdev-Csrf": csrf})).status).toBe(403);
+        expect((await postEnsure({Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-site"})).status).toBe(403);
+
+        const okEnsure = await postEnsure({Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-origin"});
+        expect(okEnsure.status).toBe(200);
+        const okEnsureBody = await okEnsure.json() as {ok: boolean; data: {status: string; checkoutKey: string}};
+        expect([okEnsureBody.ok, okEnsureBody.data.status, okEnsureBody.data.checkoutKey]).toEqual([true, "missing_checkout", "nope-checkout"]);
+
+        const hb = await fetch(`${panel.server.url}/api/lab/lease`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-origin"},
+            body: JSON.stringify({pageSessionId: "ps-sec", checkouts: ["main"], action: "heartbeat"}),
+        });
+        expect([hb.status, (await hb.json() as {data: {activeCheckouts: string[]}}).data.activeCheckouts]).toEqual([200, ["main"]]);
+        const rel = await fetch(`${panel.server.url}/api/lab/lease`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-origin"},
+            body: JSON.stringify({pageSessionId: "ps-sec", checkouts: [], action: "release"}),
+        });
+        expect([rel.status, (await rel.json() as {data: {activeCheckouts: string[]}}).data.activeCheckouts]).toEqual([200, []]);
     }, 30_000);
 
     test("场景 5：URL 解析器先折叠 .. 与 %2e%2e，剩下的段再检查：折叠后指向 .git 的回 404，..%2f、%00、不合法的百分号编码回 400，都不回 500；/../../etc/passwd 回 index.html 而不是文件；符号链接与 .env、node_modules 拿不到", async () => {

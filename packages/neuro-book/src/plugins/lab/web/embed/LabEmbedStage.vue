@@ -1,0 +1,632 @@
+<script setup lang="ts">
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onErrorCaptured,
+    onMounted,
+    provide,
+    ref,
+    shallowRef,
+    toRaw,
+    useId,
+    watch,
+    type Component,
+} from "vue";
+import {provideTeleportTarget} from "@notnotype/nb-ui/composables";
+
+import type {LabDisplayMode} from "../component-index-model";
+import {findLabFixture, labFixtures} from "../fixtures";
+import {installLabDebugApi} from "../lab-debug";
+import {LAB_CONTROLS_REGISTER, LAB_DATA_SINK, LAB_EVENT_SINK, LAB_INPUT_SINK} from "../lab-event-sink";
+import type {LabSceneInput} from "../lab-subject";
+import {
+    LAB_DEFAULT_COLORWAY,
+    LAB_DEFAULT_THEME,
+    applyLabTheme,
+    clearLabTheme,
+    labColorwayMeta,
+    labThemes,
+} from "../lab-theme";
+import {parseLabViewport} from "../lab-url";
+import {LAB_DEFAULT_BACKDROP, labBackdrops} from "../stage-backdrops";
+import type {LabEmbedCommand, LabEmbedErrorKind, LabEmbedEvent} from "./protocol";
+
+/**
+ * Lab 裸舞台嵌入视图（`/lab?embed=1`）：
+ * - 放在 `plugins/lab/web/embed/` 下，避免被 `component-index.ts` 误扫为待测组件；
+ * - 跳过 `bootWindowUi`、工作台与 4218 RPC，仅按 URL 动态加载当前目标单个 fixture；
+ * - 首帧同步写入主题与配色（零偏好读取遮罩闪烁），支持父帧 `nb-lab:set-state` 无刷新切换；
+ * - 观测舞台内容、居中浮层落点（`data-lab-overlay-root`）与 `document.body` 下活跃 Reka Popper，
+ *   通过 `nb-lab:resize` 实时托底避免下拉/弹窗被 iframe 底边裁切。
+ */
+
+const props = defineProps<{
+    /** 可选初始查询串（单测注入用；缺省取 `window.location.search`）。 */
+    initialSearch?: string;
+}>();
+
+const CONTAINED_OVERLAY_MIN_HEIGHT = 560;
+const FILL_DEFAULT_HEIGHT = 560;
+const POPPER_BOTTOM_MARGIN = 16;
+const POPPER_SELECTOR = '[data-reka-popper-content-wrapper], [role="dialog"], [role="menu"], [role="listbox"]';
+
+const validThemeIds = new Set(labThemes.map((theme) => theme.manifest.id));
+const validBackdropIds = new Set(labBackdrops.map((item) => item.id));
+
+function resolveColorway(raw: string | null | undefined, fallback: string): string {
+    if (!raw) return fallback;
+    if (raw === "light" || raw === "dark") {
+        const matched = Object.entries(labColorwayMeta).find(([, meta]) => meta.appearance === raw)?.[0];
+        return matched ?? fallback;
+    }
+    return raw in labColorwayMeta ? raw : fallback;
+}
+
+function resolveTheme(raw: string | null | undefined, fallback: string): string {
+    return raw && validThemeIds.has(raw) ? raw : fallback;
+}
+
+function resolveBackdrop(raw: string | null | undefined, fallback: string): string {
+    return raw && validBackdropIds.has(raw) ? raw : fallback;
+}
+
+function readInitialParams(): URLSearchParams {
+    const search = props.initialSearch ?? (typeof window === "undefined" ? "" : window.location.search);
+    return new URLSearchParams(search);
+}
+
+const initialParams = readInitialParams();
+const embedId = ref(initialParams.get("embedId") ?? "");
+const componentName = ref(initialParams.get("c") ?? initialParams.get("component") ?? "");
+const requestedScene = ref(initialParams.get("s") ?? initialParams.get("scene") ?? "");
+const viewportParam = ref(initialParams.get("vp") ?? "free");
+const themeId = ref(resolveTheme(initialParams.get("theme"), LAB_DEFAULT_THEME));
+const colorwayId = ref(resolveColorway(initialParams.get("cw"), LAB_DEFAULT_COLORWAY));
+const backdrop = ref(resolveBackdrop(initialParams.get("bg"), LAB_DEFAULT_BACKDROP));
+
+// 首帧同步应用主题，不等待任何异步存储，避免白屏/亮暗闪烁。
+applyLabTheme(themeId.value, colorwayId.value, {immediate: true});
+
+const overlayId = useId();
+// 居中类浮层（ModalDialog / AlertDialog / Drawer）传送到舞台内层，遮罩铺满画布。
+provideTeleportTarget(`[data-lab-overlay-root="${overlayId}"]`, {contained: true});
+
+const rootRef = ref<HTMLElement | null>(null);
+const stageRef = ref<HTMLElement | null>(null);
+const overlayRootRef = ref<HTMLElement | null>(null);
+const overlayReady = ref(false);
+const hasContainedOverlay = ref(false);
+
+const fixtureComponent = shallowRef<Component | null>(null);
+const fixtureLoading = ref(false);
+const loadError = ref<{kind: LabEmbedErrorKind; message: string} | null>(null);
+const runtimeError = ref<string | null>(null);
+const sceneInput = ref<LabSceneInput | undefined>(undefined);
+const reloadNonce = ref(0);
+
+const fixture = computed(() => (componentName.value ? findLabFixture(componentName.value) : null));
+const displayMode = ref<LabDisplayMode>("tight");
+
+const activeSceneId = computed(() => {
+    const scenes = fixture.value?.scenes ?? [];
+    if (scenes.length === 0) return "";
+    if (requestedScene.value && scenes.some((item) => item.id === requestedScene.value)) {
+        return requestedScene.value;
+    }
+    return scenes[0]!.id;
+});
+
+const activeScene = computed(() => fixture.value?.scenes.find((item) => item.id === activeSceneId.value) ?? null);
+const parsedViewport = computed(() => parseLabViewport(viewportParam.value) ?? {width: 0, height: 0});
+
+const canvasStyle = computed<Record<string, string>>(() => {
+    const style: Record<string, string> = {};
+    const {width, height} = parsedViewport.value;
+    if (width > 0) {
+        style.width = `${width}px`;
+        style.maxWidth = "100%";
+        style.marginInline = "auto";
+    } else {
+        style.width = "100%";
+    }
+    if (hasContainedOverlay.value) {
+        style.minHeight = `${Math.max(height, CONTAINED_OVERLAY_MIN_HEIGHT)}px`;
+    } else if (height > 0) {
+        style.minHeight = `${height}px`;
+    } else if (displayMode.value === "fill") {
+        style.minHeight = `${FILL_DEFAULT_HEIGHT}px`;
+    }
+    return style;
+});
+
+function postToParent(event: LabEmbedEvent): void {
+    if (typeof window === "undefined" || window.parent === window) return;
+    window.parent.postMessage(event, "*");
+}
+
+function snapshot(value: unknown): unknown {
+    try {
+        return structuredClone(toRaw(value));
+    } catch {
+        try {
+            return JSON.parse(JSON.stringify(value));
+        } catch {
+            return String(value);
+        }
+    }
+}
+
+provide(LAB_EVENT_SINK, () => undefined);
+provide(LAB_DATA_SINK, () => undefined);
+provide(LAB_CONTROLS_REGISTER, () => undefined);
+provide(LAB_INPUT_SINK, (layer, key, value) => {
+    sceneInput.value = {
+        ...sceneInput.value,
+        [layer]: {...sceneInput.value?.[layer], [key]: snapshot(value)},
+    };
+});
+
+watch([themeId, colorwayId], ([nextTheme, nextColorway]) => {
+    applyLabTheme(nextTheme, nextColorway, {immediate: true});
+});
+
+let loadToken = 0;
+
+async function loadFixtureComponent(): Promise<void> {
+    const token = ++loadToken;
+    runtimeError.value = null;
+    loadError.value = null;
+    fixtureComponent.value = null;
+
+    if (!componentName.value) {
+        loadError.value = {kind: "not-found", message: "缺少目标组件名（URL 参数 c）"};
+        postToParent({type: "nb-lab:error", embedId: embedId.value, kind: "not-found", message: loadError.value.message});
+        return;
+    }
+
+    const foundFixture = fixture.value;
+    if (!foundFixture || foundFixture.scenes.length === 0) {
+        // 仅在找不到 fixture 时按需懒加载完整组件索引，给精确的 not-found / blocked / no-fixture 诊断，
+        // 正常场景完全避免加载 300+ 个 eager Markdown 组件文档。
+        const {findLabComponent} = await import("../component-index");
+        if (token !== loadToken) return;
+        const foundEntry = findLabComponent(componentName.value);
+        if (!foundEntry) {
+            const message = `Lab 索引里找不到组件「${componentName.value}」`;
+            loadError.value = {kind: "not-found", message};
+            postToParent({type: "nb-lab:error", embedId: embedId.value, kind: "not-found", message});
+            return;
+        }
+        if (!foundEntry.mountable) {
+            const message = foundEntry.blockedReason || `组件「${foundEntry.name}」因能力标签约束不能在 Lab 独立挂载`;
+            loadError.value = {kind: "blocked", message};
+            postToParent({type: "nb-lab:error", embedId: embedId.value, kind: "blocked", message});
+            return;
+        }
+        const message = `组件「${foundEntry.name}」尚未登记可用的 Lab 场景`;
+        loadError.value = {kind: "no-fixture", message};
+        postToParent({type: "nb-lab:error", embedId: embedId.value, kind: "no-fixture", message});
+        return;
+    }
+
+    displayMode.value = "tight";
+
+    fixtureLoading.value = true;
+    try {
+        const loaded = await foundFixture.load();
+        if (token !== loadToken) return;
+        fixtureComponent.value = loaded;
+        sceneInput.value = structuredClone(activeScene.value?.input);
+    } catch (error) {
+        if (token !== loadToken) return;
+        const message = error instanceof Error ? error.message : String(error);
+        loadError.value = {kind: "load-failed", message};
+        postToParent({type: "nb-lab:error", embedId: embedId.value, kind: "load-failed", message});
+    } finally {
+        if (token === loadToken) {
+            fixtureLoading.value = false;
+        }
+    }
+
+    if (token === loadToken && fixtureComponent.value !== null) {
+        await nextTick();
+        notifyReady();
+        scheduleMeasure();
+    }
+}
+
+watch(componentName, () => {
+    void loadFixtureComponent();
+}, {immediate: true});
+
+watch([activeSceneId, reloadNonce], () => {
+    runtimeError.value = null;
+    sceneInput.value = structuredClone(activeScene.value?.input);
+    if (fixtureComponent.value !== null) {
+        void nextTick(() => {
+            notifyReady();
+            scheduleMeasure();
+        });
+    }
+});
+
+onErrorCaptured((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    runtimeError.value = message;
+    postToParent({type: "nb-lab:error", embedId: embedId.value, kind: "runtime-error", message});
+    scheduleMeasure();
+    return false;
+});
+
+function isVisibleElement(el: HTMLElement): boolean {
+    if (el.hidden || el.getAttribute("aria-hidden") === "true" || el.getAttribute("data-state") === "closed") return false;
+    const style = typeof getComputedStyle === "function" ? getComputedStyle(el) : null;
+    if (style && (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")) return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+}
+
+function computeHeights(): {contentHeight: number; hasOpenOverlay: boolean; requiredHeight: number} {
+    const stageEl = stageRef.value;
+    const rootEl = rootRef.value;
+    const overlayEl = overlayRootRef.value;
+
+    const stageRect = stageEl?.getBoundingClientRect();
+    const measuredStage = stageEl
+        ? Math.max(stageEl.scrollHeight, Math.ceil(stageRect?.height ?? 0))
+        : Math.ceil(rootEl?.scrollHeight ?? 0);
+    const paddingY = rootEl && typeof getComputedStyle === "function"
+        ? (Number.parseFloat(getComputedStyle(rootEl).paddingTop) || 0) + (Number.parseFloat(getComputedStyle(rootEl).paddingBottom) || 0)
+        : 0;
+    const explicitHeight = parsedViewport.value.height;
+    const baseFloor = explicitHeight > 0 ? explicitHeight : (displayMode.value === "fill" ? FILL_DEFAULT_HEIGHT : 0);
+    const contentHeight = Math.max(Math.ceil(measuredStage + paddingY), baseFloor);
+
+    let requiredHeight = contentHeight;
+    let hasOpenOverlay = false;
+
+    const containedNow = Boolean(overlayEl && overlayEl.childElementCount > 0);
+    if (hasContainedOverlay.value !== containedNow) {
+        hasContainedOverlay.value = containedNow;
+    }
+    if (overlayEl && containedNow) {
+        hasOpenOverlay = true;
+        requiredHeight = Math.max(requiredHeight, CONTAINED_OVERLAY_MIN_HEIGHT);
+        for (const child of overlayEl.querySelectorAll<HTMLElement>("*")) {
+            if (!isVisibleElement(child)) continue;
+            const bottom = Math.ceil(child.getBoundingClientRect().bottom + POPPER_BOTTOM_MARGIN);
+            if (bottom > requiredHeight) requiredHeight = bottom;
+        }
+    }
+
+    if (typeof document !== "undefined" && document.body) {
+        for (const el of document.body.querySelectorAll<HTMLElement>(POPPER_SELECTOR)) {
+            if (stageEl?.contains(el)) continue;
+            if (!isVisibleElement(el)) continue;
+            hasOpenOverlay = true;
+            const bottom = Math.ceil(el.getBoundingClientRect().bottom + POPPER_BOTTOM_MARGIN);
+            if (bottom > requiredHeight) requiredHeight = bottom;
+        }
+    }
+
+    return {contentHeight, hasOpenOverlay, requiredHeight};
+}
+
+let lastReportedResize = "";
+let measureFrame: number | null = null;
+let lastOpenOverlay = false;
+
+function reportResizeNow(): void {
+    measureFrame = null;
+    const metrics = computeHeights();
+    lastOpenOverlay = metrics.hasOpenOverlay;
+    const key = `${metrics.contentHeight}:${metrics.hasOpenOverlay ? 1 : 0}:${metrics.requiredHeight}`;
+    if (key === lastReportedResize) return;
+    lastReportedResize = key;
+    postToParent({
+        type: "nb-lab:resize",
+        embedId: embedId.value,
+        contentHeight: metrics.contentHeight,
+        hasOpenOverlay: metrics.hasOpenOverlay,
+        requiredHeight: metrics.requiredHeight,
+    });
+}
+
+function scheduleMeasure(): void {
+    if (measureFrame !== null) return;
+    if (typeof requestAnimationFrame === "function") {
+        measureFrame = requestAnimationFrame(reportResizeNow);
+    } else {
+        reportResizeNow();
+    }
+}
+
+function notifyReady(): void {
+    const foundFixture = fixture.value;
+    if (!foundFixture) return;
+    const {requiredHeight} = computeHeights();
+    postToParent({
+        type: "nb-lab:ready",
+        embedId: embedId.value,
+        component: componentName.value,
+        scene: activeSceneId.value,
+        scenes: foundFixture.scenes.map(({id, label}) => ({id, label})),
+        displayMode: displayMode.value,
+        height: requiredHeight,
+    });
+}
+
+function onParentMessage(event: MessageEvent): void {
+    if (typeof window !== "undefined" && window.parent !== window && event.source !== window.parent) return;
+    const data = event.data as LabEmbedCommand | null;
+    if (typeof data !== "object" || data === null) return;
+    if (embedId.value !== "" && data.embedId !== embedId.value) return;
+
+    if (data.type === "nb-lab:set-state") {
+        if (typeof data.theme === "string") themeId.value = resolveTheme(data.theme, themeId.value);
+        if (typeof data.cw === "string") colorwayId.value = resolveColorway(data.cw, colorwayId.value);
+        if (typeof data.vp === "string") viewportParam.value = data.vp;
+        if (typeof data.backdrop === "string") backdrop.value = resolveBackdrop(data.backdrop, backdrop.value);
+        if (typeof data.scene === "string" && fixture.value?.scenes.some((item) => item.id === data.scene)) {
+            requestedScene.value = data.scene;
+        }
+        void nextTick(scheduleMeasure);
+        return;
+    }
+
+    if (data.type === "nb-lab:reload") {
+        reloadNonce.value += 1;
+        if (loadError.value !== null) {
+            void loadFixtureComponent();
+        }
+    }
+}
+
+function onKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const {hasOpenOverlay} = computeHeights();
+    if (hasOpenOverlay || lastOpenOverlay) return;
+    postToParent({type: "nb-lab:escape", embedId: embedId.value});
+}
+
+let resizeObserver: ResizeObserver | null = null;
+let overlayObserver: MutationObserver | null = null;
+let bodyObserver: MutationObserver | null = null;
+let uninstallDebugApi: (() => void) | null = null;
+
+onMounted(() => {
+    overlayReady.value = true;
+    window.addEventListener("message", onParentMessage);
+    window.addEventListener("keydown", onKeydown);
+
+    uninstallDebugApi = installLabDebugApi({
+        state: () => ({
+            component: componentName.value,
+            scene: activeSceneId.value,
+            ready: !fixtureLoading.value && fixtureComponent.value !== null && loadError.value === null && runtimeError.value === null,
+            loadError: loadError.value?.message ?? runtimeError.value ?? "",
+            canvas: parsedViewport.value,
+            themeId: themeId.value,
+            colorwayId: colorwayId.value,
+        }),
+        components: () => labFixtures.map((f) => f.component),
+        scenes: (comp) => (findLabFixture(comp ?? componentName.value)?.scenes ?? []).map(({id, label}) => ({id, label})),
+        drafts: () => [],
+    });
+
+    if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => scheduleMeasure());
+        if (stageRef.value) resizeObserver.observe(stageRef.value);
+        if (rootRef.value) resizeObserver.observe(rootRef.value);
+        if (overlayRootRef.value) resizeObserver.observe(overlayRootRef.value);
+    }
+
+    if (typeof MutationObserver !== "undefined") {
+        if (overlayRootRef.value) {
+            overlayObserver = new MutationObserver(() => scheduleMeasure());
+            overlayObserver.observe(overlayRootRef.value, {childList: true, subtree: true, attributes: true});
+        }
+        if (document.body) {
+            bodyObserver = new MutationObserver(() => scheduleMeasure());
+            bodyObserver.observe(document.body, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ["style", "data-state", "hidden", "class"],
+            });
+        }
+    }
+
+    scheduleMeasure();
+});
+
+onBeforeUnmount(() => {
+    if (measureFrame !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(measureFrame);
+        measureFrame = null;
+    }
+    window.removeEventListener("message", onParentMessage);
+    window.removeEventListener("keydown", onKeydown);
+    resizeObserver?.disconnect();
+    overlayObserver?.disconnect();
+    bodyObserver?.disconnect();
+    uninstallDebugApi?.();
+    clearLabTheme();
+});
+</script>
+
+<template>
+    <div
+        ref="rootRef"
+        class="nb-lab-embed-root"
+        :class="`nb-lab-embed-bg--${backdrop}`"
+        data-lab-embed-stage="true"
+        :data-lab-component="componentName"
+        :data-lab-scene="activeSceneId"
+    >
+        <div
+            class="nb-lab-embed-canvas relative"
+            data-lab-canvas
+            :class="`nb-lab-embed-canvas--${displayMode}`"
+            :style="canvasStyle"
+        >
+            <div ref="stageRef" class="nb-lab-embed-content" data-lab-stage>
+                <div v-if="loadError !== null || runtimeError !== null" class="nb-lab-embed-error" role="alert" data-lab-embed-error>
+                    <p class="nb-lab-embed-error__title">
+                        {{ loadError !== null ? "组件无法挂载" : "组件运行出错" }}
+                    </p>
+                    <p class="nb-lab-embed-error__message">
+                        {{ loadError?.message ?? runtimeError }}
+                    </p>
+                </div>
+                <div v-else-if="fixtureLoading" class="nb-lab-embed-loading" role="status" data-lab-embed-loading>
+                    正在加载场景…
+                </div>
+                <component
+                    :is="fixtureComponent"
+                    v-else-if="overlayReady && fixtureComponent !== null"
+                    :key="`${componentName}:${activeSceneId}:${reloadNonce}`"
+                    :scene="activeSceneId"
+                    :input="sceneInput"
+                />
+            </div>
+
+            <div ref="overlayRootRef" class="nb-lab-embed-overlay" :data-lab-overlay-root="overlayId"></div>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.nb-lab-embed-root {
+    min-height: 100%;
+    width: 100%;
+    box-sizing: border-box;
+    padding: var(--space-4);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+    letter-spacing: var(--tracking-ui);
+    line-height: var(--leading-ui);
+}
+
+.nb-lab-embed-canvas {
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.nb-lab-embed-canvas--fill {
+    display: flex;
+    flex-direction: column;
+}
+
+.nb-lab-embed-canvas--fill > .nb-lab-embed-content {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.nb-lab-embed-content {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.nb-lab-embed-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    container-type: size;
+    contain: layout;
+}
+
+.nb-lab-embed-overlay > :deep(*) {
+    pointer-events: auto;
+}
+
+.nb-lab-embed-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 120px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.nb-lab-embed-error {
+    padding: var(--space-4);
+    border: var(--border-w) solid color-mix(in srgb, var(--status-danger) 35%, var(--divider));
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--status-danger) 7%, var(--bg-panel));
+    color: var(--text-main);
+}
+
+.nb-lab-embed-error__title {
+    margin: 0 0 var(--space-1);
+    font-weight: 600;
+    color: var(--status-danger);
+}
+
+.nb-lab-embed-error__message {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* ——— 舞台底材质 ——— */
+
+.nb-lab-embed-bg--panel {
+    background: var(--panel-surface, var(--bg-panel));
+}
+
+.nb-lab-embed-bg--page {
+    background: var(--bg-main);
+}
+
+.nb-lab-embed-bg--none {
+    background: transparent;
+}
+
+.nb-lab-embed-bg--theme {
+    background-color: var(--bg-main);
+    background-image: var(--window-backdrop, none);
+    background-size: cover;
+    background-position: center;
+}
+
+.nb-lab-embed-bg--checker {
+    background-color: var(--bg-main);
+    background-image:
+        linear-gradient(45deg, color-mix(in srgb, var(--text-main) 10%, transparent) 25%, transparent 25%),
+        linear-gradient(-45deg, color-mix(in srgb, var(--text-main) 10%, transparent) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--text-main) 10%, transparent) 75%),
+        linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--text-main) 10%, transparent) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.nb-lab-embed-bg--grid {
+    background-color: var(--panel-surface, var(--bg-panel));
+    background-image: radial-gradient(color-mix(in srgb, var(--text-main) 14%, transparent) 1.2px, transparent 1.2px);
+    background-size: 18px 18px;
+}
+
+.nb-lab-embed-bg--mesh {
+    background-color: var(--panel-surface, var(--bg-panel));
+    background-image:
+        radial-gradient(at 10% 20%, color-mix(in srgb, var(--accent-main) 32%, transparent) 0, transparent 50%),
+        radial-gradient(at 85% 15%, color-mix(in srgb, var(--status-info) 35%, transparent) 0, transparent 50%),
+        radial-gradient(at 50% 85%, color-mix(in srgb, var(--status-warning) 28%, transparent) 0, transparent 50%),
+        radial-gradient(at 90% 85%, color-mix(in srgb, var(--accent-main) 30%, transparent) 0, transparent 50%);
+}
+
+.nb-lab-embed-bg--light {
+    background: #ffffff;
+}
+
+.nb-lab-embed-bg--dark {
+    background: #000000;
+}
+</style>

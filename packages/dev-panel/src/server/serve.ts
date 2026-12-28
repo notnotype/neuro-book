@@ -22,7 +22,9 @@ import {newConnectionId, TerminalHub, type TerminalSocketData, type TerminalTimi
 import {resolveTerminalTools} from "./terminal-stream.js";
 import {createSessionIo} from "./session-io.js";
 import {GithubCache} from "./github.js";
+import {resolveTaskExecution} from "../core/checkouts.js";
 import {CheckoutStatusCache, checkoutsView, githubView, runsView} from "./live-views.js";
+import {PanelDevPool, type PanelDevPoolOptions} from "./dev-pool.js";
 import {createSessionTitles} from "./session-titles.js";
 
 /**
@@ -48,6 +50,8 @@ export type PanelServerOptions = {
     env: NodeJS.ProcessEnv;
     /** 网页终端接管的时限（缺省见 `terminal-hub.ts`）；只有测试会改。 */
     terminalTimings?: Partial<TerminalTimings>;
+    /** Lab 受管开发服务池选项（仅测试会改包目录、脚本、内存读数或空闲时限）。 */
+    devPool?: Partial<Omit<PanelDevPoolOptions, "mainRoot" | "env" | "log">>;
 };
 
 export type PanelServer = {
@@ -141,6 +145,7 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
     if (!terminalTools.available) log(`网页终端不可用：${terminalTools.reason}`);
     const github = new GithubCache({cwd: context.mainRoot, env: options.env, hasClients: () => state.hasClients(), onChanged: () => state.githubChanged(), log});
     const checkoutStatuses = new CheckoutStatusCache();
+    const devPool = new PanelDevPool({mainRoot: context.mainRoot, env: options.env, log, ...options.devPool});
     const terminals = new TerminalHub({state, client: options.herdr, tools: terminalTools, audit, notifier, locks, controls, log, timings: options.terminalTimings});
     // 记录、活动、会话变了就重算通知（通知自己的变化不再触发，免得打转；GitHub 的数据与通知无关）。
     const stopNotifyTrigger = state.onChange((part) => {
@@ -161,8 +166,111 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
 
     const panelCsp = (requestHost: string) => [
         "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", `img-src 'self' data: ${artifactOrigin(requestHost)}`,
-        `connect-src 'self' ws://${requestHost}`, `frame-src ${artifactOrigin(requestHost)}`, "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'", "object-src 'none'",
+        `connect-src 'self' ws://${requestHost}`, `frame-src ${artifactOrigin(requestHost)} http://127.0.0.1:* http://localhost:*`, "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'", "object-src 'none'",
     ].join("; ");
+
+    /** 把回环开发服务地址的主机名与面板请求主机名对齐（localhost ↔ 127.0.0.1）。 */
+    function normalizeLoopbackUrl(rawUrl: string | null, requestHost: string): string | null {
+        if (!rawUrl) return null;
+        try {
+            const parsed = new URL(rawUrl);
+            const port = parsed.port ? Number(parsed.port) : (parsed.protocol === "https:" ? 443 : 80);
+            parsed.host = sameHostOn(requestHost, port);
+            return parsed.origin;
+        } catch {
+            return rawUrl;
+        }
+    }
+
+    async function handleLabEnsure(req: Request, requestHost: string): Promise<Response> {
+        if (!ready) return envelope(null, [], {code: "warming_up", message: "面板正在启动"}, 503);
+        let fields: Record<string, unknown>;
+        try {
+            fields = await readFields(req, 4096, {
+                workId: {type: "string", required: true},
+                taskId: {type: "nullable-string"},
+                checkout: {type: "nullable-string"},
+                pageSessionId: {type: "string", required: true},
+                forceLowMem: {type: "boolean"},
+                retry: {type: "boolean"},
+            });
+        } catch (error) {
+            if (!isNbdevError(error)) throw error;
+            return envelope(null, [], {code: error.code, message: error.message, details: error.details}, statusOf(error));
+        }
+        const workId = fields.workId as string;
+        const rawTaskId = (fields.taskId as string | null | undefined) ?? null;
+        const taskId = rawTaskId === "-" || rawTaskId === "" ? null : rawTaskId;
+        const requestedCheckout = typeof fields.checkout === "string" && fields.checkout.trim() !== "" ? fields.checkout.trim() : null;
+        const pageSessionId = (fields.pageSessionId as string).trim();
+        if (pageSessionId === "" || pageSessionId.length > 128) {
+            return envelope(null, [], {code: "usage", message: "pageSessionId 不能为空且不超过 128 字符", details: {field: "pageSessionId"}}, 400);
+        }
+
+        const records = state.records.part.value;
+        if (!records) return envelope(null, [], {code: "warming_up", message: "面板正在启动"}, 503);
+        const work = records.records.works.find((entry) => entry.workId === workId);
+        if (!work) return envelope(null, [], {code: "work_not_found", message: `找不到 Work：${workId}`}, 404);
+        const task = taskId === null ? null : work.tasks.find((entry) => entry.taskId === taskId) ?? null;
+        if (taskId !== null && !task) return envelope(null, [], {code: "task_not_found", message: `找不到 Task：${workId}/${taskId}`}, 404);
+
+        let targetCheckoutKey: string;
+        if (requestedCheckout !== null) {
+            targetCheckoutKey = requestedCheckout;
+        } else if (task !== null) {
+            const execution = await resolveTaskExecution(context.mainRoot, records.transition, workId, task.taskId, task.checkout);
+            targetCheckoutKey = execution.chosen.key;
+        } else {
+            targetCheckoutKey = state.keyOf(work.checkout) ?? "main";
+        }
+
+        const checkout = state.checkoutByKey(targetCheckoutKey);
+        if (!checkout || checkout.prunable) {
+            return envelope({
+                status: "missing_checkout",
+                checkoutKey: targetCheckoutKey,
+                baseUrl: null,
+                message: `找不到可用的 checkout「${targetCheckoutKey}」（分支可能已合入并清理）`,
+            }, [], null);
+        }
+
+        const result = await devPool.ensure({
+            checkout,
+            checkoutKey: targetCheckoutKey,
+            pageSessionId,
+            forceLowMem: fields.forceLowMem === true,
+            retry: fields.retry === true,
+        });
+        return envelope({
+            ...result,
+            baseUrl: normalizeLoopbackUrl(result.baseUrl, requestHost),
+        }, [], null);
+    }
+
+    async function handleLabLease(req: Request): Promise<Response> {
+        let fields: Record<string, unknown>;
+        try {
+            fields = await readFields(req, 4096, {
+                pageSessionId: {type: "string", required: true},
+                checkouts: {type: "string-array", required: true},
+                action: {type: "string", required: true},
+            });
+        } catch (error) {
+            if (!isNbdevError(error)) throw error;
+            return envelope(null, [], {code: error.code, message: error.message, details: error.details}, statusOf(error));
+        }
+        const pageSessionId = (fields.pageSessionId as string).trim();
+        const action = fields.action as string;
+        if (pageSessionId === "" || pageSessionId.length > 128) {
+            return envelope(null, [], {code: "usage", message: "pageSessionId 无效", details: {field: "pageSessionId"}}, 400);
+        }
+        if (action !== "heartbeat" && action !== "release") {
+            return envelope(null, [], {code: "usage", message: "action 必须是 heartbeat 或 release", details: {field: "action"}}, 400);
+        }
+        const checkouts = (fields.checkouts as string[]).slice(0, 16);
+        const activeCheckouts = devPool.lease({pageSessionId, checkouts, action});
+        return envelope({activeCheckouts}, [], null);
+    }
 
     async function api(req: Request, segments: string[], url: URL, requestHost: string): Promise<Response> {
         const [, route, ...rest] = segments;
@@ -388,6 +496,12 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
                 const {data, warnings} = githubView(state, github.current());
                 return envelope(data, warnings, null);
             }
+            if (segments[0] === "api" && req.method === "POST" && segments.length === 3 && segments[1] === "lab" && segments[2] === "ensure") {
+                return handleLabEnsure(req, requestHost);
+            }
+            if (segments[0] === "api" && req.method === "POST" && segments.length === 3 && segments[1] === "lab" && segments[2] === "lease") {
+                return handleLabLease(req);
+            }
             if (segments[0] === "api") return (await sessionIo(req, segments, url)) ?? writes(req, segments, url);
             return plain(405, "method_not_allowed：这里没有写接口");
         }
@@ -425,12 +539,24 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
         const [a, prefix, checkoutKey, ...rest] = decoded.segments;
         if (a !== "a" || !equalSecret(prefix ?? null, artifactPrefix) || checkoutKey === undefined || rest.length === 0) return plain(404, "找不到");
         const panelOrigins = allowedHosts(panelPort()).map((allowed) => `http://${allowed}`).join(" ");
+        const artifactCsp = [
+            "sandbox allow-scripts allow-same-origin allow-forms allow-popups",
+            "default-src 'self' data: blob: http://127.0.0.1:* http://localhost:*",
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:* http://localhost:*",
+            "style-src 'self' 'unsafe-inline' http://127.0.0.1:* http://localhost:*",
+            "img-src 'self' data: blob: http://127.0.0.1:* http://localhost:*",
+            "font-src 'self' data: http://127.0.0.1:* http://localhost:*",
+            "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
+            "frame-src 'self' http://127.0.0.1:* http://localhost:*",
+            `frame-ancestors ${panelOrigins}`,
+        ].join("; ");
         const headers = (type: string) => ({
             ...SECURITY_HEADERS,
             "Content-Type": type,
-            // 地址里有猜不到的前缀，才能放开 CORS：沙箱 iframe 是不透明来源，模块脚本、fetch 与字体都按 CORS 取。
+            // 地址里有猜不到的前缀，放开 CORS 供回环跨域资源加载；沙箱开启 allow-same-origin 破除嵌套 Lab iframe 的 opaque origin 死锁，
+            // 同时通过严格回环 CSP 禁绝非回环公网外连，4400 面板仍由跨端口 SOP + SameSite=Strict Cookie + Sec-Fetch-Site + Origin + CSRF 隔离。
             "Access-Control-Allow-Origin": "*",
-            "Content-Security-Policy": `sandbox allow-scripts allow-forms allow-popups; frame-ancestors ${panelOrigins}`,
+            "Content-Security-Policy": artifactCsp,
         });
         if (checkoutKey === RESERVED_ARTIFACT_SEGMENT) {
             if (rest.length === 1 && rest[0] === ANSWER_BRIDGE_FILE) {
@@ -536,6 +662,7 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
             // 先释放网页终端的接管（改回尺寸、写释放行）、收掉终端流，再等进行中的投递结束（有上限），最后停监视：
             // 投递途中退出会留下只有意图的记录。
             await terminals.stop();
+            await devPool.stopAll();
             github.stop();
             await notifier.stop();
             // `state.stop()` 同步停掉监视与定时器，返回的 Promise 等读标题的文件操作结束（有上限）：与关连接、关端口一起等。

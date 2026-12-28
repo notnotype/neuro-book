@@ -61,6 +61,41 @@ export type EmbedOptions = {
     className?: string;
 };
 
+/** PanelDevPool 按需唤醒 Lab 开发服务的状态。 */
+export type LabEnsureStatus = "ready" | "starting" | "missing_checkout" | "mem_low" | "failed";
+
+/** `window.nbdev.embedLab(targetEl, options)` 的配置。 */
+export type LabEmbedOptions = {
+    component: string;
+    scene?: string;
+    checkout?: string | null;
+    vp?: string;
+    theme?: string;
+    cw?: string;
+    backdrop?: string;
+    height?: number | string;
+    minHeight?: number;
+    controls?: "auto" | "none";
+};
+
+/** `window.nbdev.embedLab` 返回的控制器。 */
+export type LabEmbedHandle = {
+    reload(): void;
+    destroy(): void;
+};
+
+/** 宿主推送给页面的 Lab 服务解析/唤醒状态。 */
+export type LabStatusMessage = {
+    type: "nbdev:lab-status";
+    requestId: string;
+    checkout: string | null;
+    checkoutKey: string;
+    status: LabEnsureStatus;
+    baseUrl: string | null;
+    availableMiB?: number;
+    message?: string;
+};
+
 /** 新增一条标注时的入参（`id` 可由宿主分配）。 */
 export type BridgeAnnotationInput = {
     id?: string;
@@ -130,7 +165,9 @@ export type ShellMessage =
     /** 用户按了返回键：关掉页面里最上面那一层，之后回一条 `nbdev:layers`。 */
     | {type: "nbdev:close-layer"}
     /** 宿主关闭放大看图后通知页面归还焦点给触发放大的图片。 */
-    | {type: "nbdev:lightbox-closed"};
+    | {type: "nbdev:lightbox-closed"}
+    /** 宿主回推 Lab 开发服务状态（`nbdev:lab-ensure` 响应与轮询更新，t30）。 */
+    | LabStatusMessage;
 
 /** 页面发给外壳的消息。 */
 export type PageMessage =
@@ -162,7 +199,11 @@ export type PageMessage =
     /** 点评审板里的图片或按回车触发宿主全窗放大看图（t27 阶段 4、t29 第 2 批）。 */
     | {type: "nbdev:lightbox-open"; gallery: LightboxImageItem[]; activeIndex: number}
     /** 页面自绘脚本抛错或未捕获 Promise 拒绝（t29 第 2 批），由宿主亮轻提示引导去右下核对单填答。 */
-    | {type: "nbdev:page-error"; message: string};
+    | {type: "nbdev:page-error"; message: string}
+    /** 页面请求宿主按 checkout 解析或按需唤醒 Lab 开发服务（t30）。 */
+    | {type: "nbdev:lab-ensure"; requestId: string; checkout?: string | null; forceLowMem?: boolean; retry?: boolean}
+    /** 页面请求宿主弹出 Lab 真机全屏舞台（t30）。 */
+    | {type: "nbdev:lab-fullscreen"; url: string; title?: string; openExternalUrl?: string};
 
 /** 评审板页面内可用的 `window.nbdev` SDK 形状。 */
 export type NbdevSdk = {
@@ -180,4 +221,5 @@ export type NbdevSdk = {
         openFullscreen(relativePath: string, title?: string): void;
     };
     embed(targetEl: HTMLElement, relativePath: string, options?: EmbedOptions): Promise<HTMLIFrameElement>;
+    embedLab(targetEl: HTMLElement, options: LabEmbedOptions): LabEmbedHandle;
 };

@@ -5,7 +5,7 @@ import type {AnswerAnnotation} from "../src/core/annotations.js";
 import {answerBridgeScript} from "../src/server/artifact-bridge.js";
 import type {BridgeContext, BridgeQuestion, NbdevSdk, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
 import {anchorFromDragRect, buildElementSelector, resolveAnnotationRect} from "../src/web/bridge/selector.js";
-import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, acceptPageComment, acceptPageDraft, bridgeQuestions, resolveArtifactSubpageUrl, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
+import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, acceptPageComment, acceptPageDraft, bridgeQuestions, resolveArtifactSubpageUrl, sanitizeLabFullscreenUrl, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
 import {emptyAnswerDraft, setDraftValue, type AnswerDraft} from "../src/web/host/answers.js";
 import type {QuestionState, VersionQuestion} from "../src/web/host/types.js";
 import {until, useWebEnv} from "./web-env.js";
@@ -969,5 +969,118 @@ describe("产物页和页面的对话", () => {
         expect(subSent.at(-1)).toEqual({type: "nbdev:annotate-mode", active: true, focus: true});
         receive({type: "nbdev:annotate-exit"}, subWin);
         expect(annotateMode.value).toBe(false);
+    });
+
+    test("t30 Phase 1：sanitizeLabFullscreenUrl 与 useArtifactBridge 透传 nbdev:lab-ensure / nbdev:lab-fullscreen", () => {
+        expect(sanitizeLabFullscreenUrl("http://127.0.0.1:4217/lab?embed=1&c=SettingsFieldRow")).toBe("http://127.0.0.1:4217/lab?embed=1&c=SettingsFieldRow");
+        expect(sanitizeLabFullscreenUrl("http://localhost:5173/lab?c=Button")).toBe("http://localhost:5173/lab?c=Button");
+        expect(sanitizeLabFullscreenUrl("https://evil.example/lab?c=Button")).toBeNull();
+        expect(sanitizeLabFullscreenUrl("http://127.0.0.1:4217/settings")).toBeNull();
+        expect(sanitizeLabFullscreenUrl("javascript:alert(1)")).toBeNull();
+
+        const frameSent: ShellMessage[] = [];
+        const frame = {postMessage: (message: ShellMessage) => void frameSent.push(message)} as unknown as Window;
+        const ensureCalls: Array<{requestId: string; checkout: string | null; forceLowMem: boolean; retry: boolean}> = [];
+        const fullscreenCalls: Array<{url: string; title: string | null; openExternalUrl: string | null}> = [];
+        const scope = effectScope();
+        scopes.push(scope);
+        scope.run(() =>
+            useArtifactBridge({
+                frame: () => frame,
+                questions: () => null,
+                draft: ref<AnswerDraft>(emptyAnswerDraft()),
+                disabledReason: () => null,
+                onLabEnsure: (payload) => {
+                    ensureCalls.push({requestId: payload.requestId, checkout: payload.checkout, forceLowMem: payload.forceLowMem, retry: payload.retry});
+                    payload.reply({requestId: payload.requestId, checkout: payload.checkout, status: "ready", checkoutKey: "main", baseUrl: "http://127.0.0.1:4217"});
+                },
+                onLabFullscreen: (payload) => fullscreenCalls.push(payload),
+            }),
+        );
+        const receive = (data: PageMessage) => window.dispatchEvent(Object.assign(new Event("message"), {data, source: frame}));
+        receive({type: "nbdev:lab-ensure", requestId: "req-1", checkout: "wt-a", forceLowMem: true});
+        expect(ensureCalls).toEqual([{requestId: "req-1", checkout: "wt-a", forceLowMem: true, retry: false}]);
+        expect(frameSent.at(-1)).toEqual({type: "nbdev:lab-status", requestId: "req-1", checkout: "wt-a", status: "ready", checkoutKey: "main", baseUrl: "http://127.0.0.1:4217"});
+
+        receive({type: "nbdev:lab-fullscreen", url: "http://127.0.0.1:4217/lab?embed=1&c=Button", title: "Button", openExternalUrl: "http://127.0.0.1:4217/lab?c=Button"});
+        receive({type: "nbdev:lab-fullscreen", url: "https://evil.example/lab?c=Button", title: "Bad"});
+        expect(fullscreenCalls).toEqual([{url: "http://127.0.0.1:4217/lab?embed=1&c=Button", title: "Button", openExternalUrl: "http://127.0.0.1:4217/lab?c=Button"}]);
+    });
+
+    test("t30 Phase 1：data-nbdev-lab 自动挂载、data-nbdev-no-select 防误选、mem_low 覆盖、亮暗同步、resize 与标注护罩", async () => {
+        const html = `
+            <section data-nbdev-question="card-pick" data-nbdev-type="single">
+                <h2>选哪种样式</h2>
+                <div id="opt-a" data-nbdev-option="a">
+                    <h4>方案 A</h4>
+                    <div id="lab-host" data-nbdev-lab="SettingsFieldRow" data-scene="modified" data-vp="480x240" data-cw="auto"></div>
+                </div>
+                <div id="opt-b" data-nbdev-option="b"><h4>方案 B</h4></div>
+            </section>
+        `;
+        const {send, sent, drafts, page} = mount({html});
+        send(state([question("card-pick", "single", {options: [{value: "a", label: "方案 A"}, {value: "b", label: "方案 B"}]})]));
+
+        const host = page.document.querySelector<HTMLElement>("#lab-host")!;
+        await until(() => host.hasAttribute("data-nbdev-no-select"), Boolean, 1_000, "data-nbdev-lab 自动挂载");
+        expect(host.hasAttribute("data-nbdev-no-select")).toBe(true);
+
+        // 1. 应主动发出 nbdev:lab-ensure；点击画布内元素不误触发外层选项选中。
+        const ensureMsg = sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure");
+        expect(ensureMsg).toBeDefined();
+        host.click();
+        expect(drafts()).toEqual([]);
+
+        // 2. 收到 mem_low 显示可手动覆盖卡片，点“仍要启动”重新发送 forceLowMem: true。
+        send({type: "nbdev:lab-status", requestId: ensureMsg!.requestId, checkout: null, status: "mem_low", checkoutKey: "main", baseUrl: null, availableMiB: 1024, message: "可用内存不足"});
+        const forceBtn = host.querySelector<HTMLButtonElement>("button.nbdev-lab-action-btn--primary")!;
+        expect(forceBtn.textContent).toContain("仍要启动");
+        forceBtn.click();
+        const retryMsg = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure").at(-1)!;
+        expect(retryMsg.forceLowMem).toBe(true);
+
+        // 3. 收到 ready 挂载真实 iframe，并把亮暗切换转发为 nb-lab:set-state；收到子帧 nb-lab:resize 增高容器。
+        send({type: "nbdev:lab-status", requestId: retryMsg.requestId, checkout: null, status: "ready", checkoutKey: "main", baseUrl: "http://127.0.0.1:4217"});
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe.nbdev-lab-iframe")!;
+        expect(iframe).not.toBeNull();
+        expect(iframe.src).toContain("http://127.0.0.1:4217/lab?");
+        expect(iframe.src).toContain("embed=1");
+        expect(iframe.src).toContain("c=SettingsFieldRow");
+        expect(iframe.src).toContain("s=modified");
+        const embedId = new URL(iframe.src).searchParams.get("embedId")!;
+
+        const childMessages: unknown[] = [];
+        const fakeLabWin = {postMessage: (msg: unknown) => void childMessages.push(msg)};
+        Object.defineProperty(iframe, "contentWindow", {configurable: true, get: () => fakeLabWin});
+
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId, component: "SettingsFieldRow", scene: "modified", scenes: [{id: "modified", label: "已修改"}, {id: "error", label: "错误"}], displayMode: "tight", height: 240},
+            source: fakeLabWin as unknown as Window,
+        }));
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:resize", embedId, contentHeight: 240, hasOpenOverlay: true, requiredHeight: 560},
+            source: fakeLabWin as unknown as Window,
+        }));
+        expect(iframe.style.height).toBe("560px");
+
+        send({type: "nbdev:context", context: {theme: "dark", workId: "w00022", taskId: "t30", artifactId: "review", version: 1, devUrls: []}});
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, cw: "dark"});
+
+        // 4. 开启标注模式激活 .nbdev-lab-annotate-shield；在护罩上拖拽/点选锚定到 [data-nbdev-lab] 容器。
+        const shield = host.querySelector<HTMLElement>(".nbdev-lab-annotate-shield")!;
+        expect(shield.getAttribute("data-active")).toBe("false");
+        send({type: "nbdev:annotate-mode", active: true});
+        expect(shield.getAttribute("data-active")).toBe("true");
+        mockRect(host, {left: 40, top: 80, width: 480, height: 300});
+        mockRect(shield, {left: 40, top: 80, width: 480, height: 300});
+        const dragTarget = anchorFromDragRect({left: 88, top: 110, width: 96, height: 60}, page.document);
+        expect(dragTarget).toEqual({
+            selector: "#lab-host",
+            tag: "div",
+            excerpt: "Lab: SettingsFieldRow (modified)",
+            box: {x: 10, y: 10, w: 20, h: 20},
+        });
+        send({type: "nbdev:annotate-mode", active: false});
+        expect(shield.getAttribute("data-active")).toBe("false");
     });
 });
