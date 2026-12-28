@@ -1,4 +1,9 @@
 {
+    "editor": {
+        "placeholder": "从这里开始写",
+        "placeholderChapter": "从这里开始写正文",
+        "placeholderChapterWithOutline": "本章已有细纲，从这里开始写正文"
+    },
     "image": {
         "missing": "{{name}}（不在作品里，不显示）"
     },

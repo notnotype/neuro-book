@@ -34,6 +34,7 @@ import type {EditorArea} from "nbook/plugins/editor/web/area";
 import type {WindowText} from "nbook/shared/window-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 import {createAssetUrls, markdownAssetsKey} from "../parts/asset-urls";
+import {markdownInlineAiKey} from "../parts/inline-ai";
 import {markdownPaperEdgeKey} from "../parts/paper-edge";
 import {markdownStickersKey} from "../parts/stickers";
 import {SyntaxCatalog, syntaxCatalogKey} from "../syntax-catalog";
@@ -1407,5 +1408,136 @@ describe("章内查找与替换", () => {
         expect(current(editor)).toBe(1);
         expect((await press(editor.view.dom, "Escape")).defaultPrevented).toBe(true);
         expect(editor.view.dom.querySelector(".nb-markdown-find")).toBeNull();
+    });
+});
+
+describe("MarkdownControl：空白文档与空白章节占位", () => {
+    async function mountFile(path: string, initialText: string, extra: {readonly placeholder?: string; readonly readonly?: boolean; readonly beats?: ReadonlyArray<{readonly id: string; readonly order: number; readonly text: string; readonly detail: string; readonly written: boolean; readonly quote: string | null}>} = {}) {
+        const memory = createMemoryFiles({project: [[path, initialText]], user: []});
+        const editorArea = createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, report: (error) => {
+            throw error;
+        }});
+        cleanups.push(() => memory.dispose(), () => editorArea.dispose());
+        editorArea.open(`project://${path}`, {mode: "permanent", editor: MARKDOWN_EDITOR});
+        const groupId = editorArea.groups.activeGroup.value;
+        const binding = await waitUntil("文档读到", () => {
+            const found = editorArea.binding(groupId);
+            return found?.kind === "text" && editorArea.documentOf(groupId)?.status.value === "ready" ? found : null;
+        });
+        let handle: EditorControlHandle | null = null;
+        const host = editorArea.tabControlSlot(binding.tabId, MARKDOWN_EDITOR);
+        const windowText = createHostTextEngine({locale: "zh-CN", strict: true});
+        windowText.register("nbook.markdown", markdownCatalogs.catalogs, markdownCatalogs.source);
+        const inlineAi = extra.beats === undefined ? undefined : {
+            assist: ref("light" as const),
+            chapterSource: shallowRef({
+                open: () => ({
+                    beats: computed(() => extra.beats ?? []),
+                    knowing: computed(() => []),
+                    foreshadows: computed(() => []),
+                }),
+            }),
+            history: shallowRef(null),
+            run: () => ({cancel: () => undefined, done: Promise.resolve({ok: false as const, reason: "cancelled" as const})}),
+            openSettings: () => undefined,
+            handoff: () => undefined,
+        };
+        const wrapper = mount(MarkdownControl, {
+            props: {
+                binding,
+                host,
+                readonly: extra.readonly ?? false,
+                visible: true,
+                label: path,
+                ...(extra.placeholder === undefined ? {} : {placeholder: extra.placeholder}),
+                onReady: (ready: EditorControlHandle | null) => {
+                    handle = ready;
+                    editorArea.registerTabHandle(binding.tabId, MARKDOWN_EDITOR, ready);
+                },
+            },
+            attachTo: document.body,
+            global: {
+                provide: {
+                    [syntaxCatalogKey as symbol]: catalog,
+                    [markdownAssetsKey as symbol]: assets,
+                    [TEXT_PORT_KEY as symbol]: windowText.port,
+                    [markdownPropertiesOpenKey as symbol]: memoryPropertiesOpen(),
+                    ...(inlineAi === undefined ? {} : {[markdownInlineAiKey as symbol]: inlineAi}),
+                },
+            },
+        });
+        cleanups.push(() => wrapper.unmount());
+        const editor = (host.state as {editor: Editor}).editor;
+        return {binding, editor, handle: handle as unknown as EditorControlHandle, text: windowText, wrapper};
+    }
+
+    const shownPlaceholder = (editor: Editor): string | null => editor.view.dom.querySelector("p.is-editor-empty")?.getAttribute("data-placeholder") ?? null;
+
+    it("空白普通文档、空白章节与带细纲的空白章节各显示对应占位，且随中英文切换立即刷新", async () => {
+        const plain = await mountFile("notes.md", "");
+        expect(shownPlaceholder(plain.editor)).toBe("从这里开始写");
+        plain.text.setLocale("en-US");
+        await nextTick();
+        expect(shownPlaceholder(plain.editor)).toBe("Start writing");
+
+        const blankChapter = await mountFile("manuscripts.binder/00004-新章.md", "");
+        expect(shownPlaceholder(blankChapter.editor)).toBe("从这里开始写正文");
+        blankChapter.text.setLocale("en-US");
+        await nextTick();
+        expect(shownPlaceholder(blankChapter.editor)).toBe("Start writing this chapter");
+
+        const outlinedChapter = await mountFile("manuscripts.binder/00003-.md", "", {
+            beats: [{id: "b1", order: 1, text: "揭开父母的下落", detail: "揭开父母的下落", written: false, quote: null}],
+        });
+        expect(shownPlaceholder(outlinedChapter.editor)).toBe("本章已有细纲，从这里开始写正文");
+        outlinedChapter.text.setLocale("en-US");
+        await nextTick();
+        expect(shownPlaceholder(outlinedChapter.editor)).toBe("Outline is ready — start writing this chapter here");
+    });
+
+    it("敲下第一个字后占位立即消失、绝不写入正文与撤销栈；清空正文后占位重新出现", async () => {
+        const {binding, editor, handle} = await mountFile("manuscripts.binder/00004-新章.md", "");
+        expect(shownPlaceholder(editor)).toBe("从这里开始写正文");
+        expect(binding.text.value).toBe("");
+
+        editor.commands.insertContent("雨停了");
+        expect(shownPlaceholder(editor)).toBeNull();
+        handle.flushPendingChange();
+        expect(binding.text.value).toBe("雨停了");
+
+        // 撤销回到空文档：占位恢复，且撤销栈中不含任何占位文字。
+        handle.undo?.();
+        handle.flushPendingChange();
+        expect(binding.text.value).toBe("");
+        expect(shownPlaceholder(editor)).toBe("从这里开始写正文");
+    });
+
+    it("仅有 frontmatter 正文为空时仍显示占位；只读时隐藏；调用方显式覆写（含空串）生效", async () => {
+        const withFm = await mountFile("manuscripts.binder/00005-待写.md", "---\ntitle: 暗流初动\n---\n");
+        expect(shownPlaceholder(withFm.editor)).toBe("从这里开始写正文");
+
+        await withFm.wrapper.setProps({readonly: true});
+        await nextTick();
+        expect(shownPlaceholder(withFm.editor)).toBeNull();
+
+        const custom = await mountFile("manuscripts.binder/00006-自定.md", "", {placeholder: "请在此续写"});
+        expect(shownPlaceholder(custom.editor)).toBe("请在此续写");
+
+        await custom.wrapper.setProps({placeholder: ""});
+        await nextTick();
+        expect(shownPlaceholder(custom.editor)).toBe("");
+    });
+
+    it("点击空白稿纸外围留白即可聚焦编辑器进入可输入状态", async () => {
+        const {editor, wrapper} = await mountFile("manuscripts.binder/00004-新章.md", "");
+        const outside = document.createElement("button");
+        document.body.append(outside);
+        cleanups.push(() => outside.remove());
+        outside.focus();
+        expect(editor.view.hasFocus()).toBe(false);
+
+        const paper = wrapper.get(".markdown-control").element as HTMLElement;
+        paper.dispatchEvent(new MouseEvent("mousedown", {bubbles: true, cancelable: true, button: 0, clientX: 10, clientY: 10}));
+        expect(editor.view.hasFocus()).toBe(true);
     });
 });

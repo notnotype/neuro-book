@@ -35,6 +35,7 @@ import MarkdownMenus from "./menus/MarkdownMenus.vue";
 import MarkdownToolbar from "./menus/MarkdownToolbar.vue";
 import {markdownAssetsKey} from "../parts/asset-urls";
 import {markdownPaperEdgeKey} from "../parts/paper-edge";
+import {focusEditorFromBlankArea, useMarkdownPlaceholder} from "../parts/placeholder";
 import {markdownReportKey} from "../parts/report";
 import {markdownStickersKey} from "../parts/stickers";
 import {syntaxCatalogKey} from "../syntax-catalog";
@@ -160,6 +161,7 @@ const viewHost: MarkdownViewHost = {
  */
 interface HostTarget {
     current: MarkdownViewHost | null;
+    placeholder: () => string;
 }
 const indirectHost = (target: HostTarget): MarkdownViewHost => ({
     base: () => target.current?.base() ?? null,
@@ -548,6 +550,8 @@ const revealHeading = (binding: string, version: number, id: string): "ok" | "st
  * computed 里读会跟着变；没人读就不算（`enabled` 要在事务副本上试跑命令）。
  */
 const editingVersion = ref(0);
+const effectivePlaceholder = useMarkdownPlaceholder({override: () => props.placeholder, address: () => props.binding?.address.value ?? null, visible: () => props.visible, editor: currentEditor, version: editingVersion});
+const onScrollerMouseDown = (event: MouseEvent): void => focusEditorFromBlankArea(event, {editor, readonly: props.readonly, scroller: scroller.value, paper: paper.value, proseHost: root.value});
 const editing: EditorEditing = {
     run: (action, args = {}) => {
         const implementation = markdownEditingActions[action];
@@ -924,14 +928,15 @@ onMounted(() => {
         language = kept.language;
         hostTarget = kept.target;
         hostTarget.current = viewHost;
+        hostTarget.placeholder = () => effectivePlaceholder.value;
         editor.mount(root.value);
         editor.setOptions({editorProps: {attributes: attributes()}});
     } else {
         const current = languageFor(catalog);
-        const target: HostTarget = {current: viewHost};
+        const target: HostTarget = {current: viewHost, placeholder: () => effectivePlaceholder.value};
         const created = new Editor({
             element: root.value,
-            extensions: createMarkdownEditorExtensions({language: current, placeholder: props.placeholder ?? "", host: indirectHost(target), commentMarkerLabel: menus === null ? null : menus.label("commentMarker")}),
+            extensions: createMarkdownEditorExtensions({language: current, placeholder: () => target.placeholder(), host: indirectHost(target), commentMarkerLabel: menus === null ? null : menus.label("commentMarker")}),
             editable: !props.readonly,
             editorProps: {attributes: attributes()},
         });
@@ -969,7 +974,7 @@ onBeforeUnmount(() => {
     }
     // Vue 先卸载旧控件、再挂新的，所以这里 `current` 正常还是我们的；防御一下：已经不是我们的（别的挂载先接手了）就不清。
     // 这只管宿主的指向：重叠挂载时上面的 `editor.unmount()` 仍会销毁新挂载刚建好的视图，所以先挂后卸的顺序本来就不受支持。
-    if (hostTarget !== null && hostTarget.current === viewHost) hostTarget.current = null;
+    if (hostTarget !== null && hostTarget.current === viewHost) Object.assign(hostTarget, {current: null, placeholder: () => ""});
     hostTarget = null;
     editor = null;
     currentEditor.value = null;
@@ -995,7 +1000,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
         <div class="markdown-control__margin markdown-control__margin--right" aria-hidden="true" data-markdown-margin="right"></div>
-        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @scroll.passive="onScroll">
+        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @mousedown="onScrollerMouseDown" @scroll.passive="onScroll">
             <div ref="paper" class="markdown-control">
                 <div ref="head" class="markdown-control__anchor"></div>
                 <MarkdownProperties v-if="showProperties && frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
@@ -1177,8 +1182,14 @@ onBeforeUnmount(() => {
     content: attr(data-placeholder);
     float: left;
     height: 0;
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--text-muted) 68%, transparent);
+    font-style: normal;
     pointer-events: none;
+    user-select: none;
+}
+
+@media (prefers-contrast: more) {
+    .markdown-control :deep(p.is-editor-empty:first-child::before) { color: var(--text-muted); }
 }
 
 /* 可写时点注音小字打开修改（`menus/MarkdownMenus.md`）。 */
