@@ -1,0 +1,28 @@
+{
+  "categories": [
+    {
+      "id": "keep",
+      "name": "留",
+      "color": "#0b7a53",
+      "title": "旧版长处",
+      "summary": "合进新的接一家窗口"
+    }
+  ],
+  "numbering": "continue",
+  "marks": [
+    {
+      "category": "keep",
+      "box": { "x": 2, "y": 11, "w": 96, "h": 9 },
+      "label": "一进门就能搜全部",
+      "reason": "熟手直接敲名字回车就选好，不用先过推荐页。",
+      "suggestion": "顶部常驻搜索，底下保留全部两列目录"
+    },
+    {
+      "category": "keep",
+      "box": { "x": 3, "y": 23, "w": 46, "h": 9 },
+      "label": "模型数、已添和再添一份",
+      "reason": "能看清各家覆盖多少模型，同一家也能再接一把密钥。",
+      "suggestion": "补回模型数、地区、已添标记和再添一份"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "categories": [
+    {
+      "id": "keep",
+      "name": "留",
+      "color": "#0b7a53",
+      "title": "现版长处",
+      "summary": "继续保留"
+    },
+    {
+      "id": "loss",
+      "name": "丢",
+      "color": "#c2203f",
+      "title": "丢或藏深了",
+      "summary": "待决定怎么补"
+    }
+  ],
+  "numbering": "continue",
+  "marks": [
+    {
+      "category": "keep",
+      "box": { "x": 4, "y": 5, "w": 92, "h": 22 },
+      "label": "新手推荐说人话",
+      "reason": "直连价格感受、代理提醒和“模型是什么？”对新手很友好。",
+      "suggestion": "保留在空态和接一家顶部"
+    },
+    {
+      "category": "loss",
+      "box": { "x": 3, "y": 59, "w": 18, "h": 7 },
+      "label": "中转站和其余 40 家藏在二级",
+      "reason": "而且已添过不标、测不过会直接清空刚填的密钥和配置。",
+      "suggestion": "允许先保存，补回三种兼容模板直选"
+    }
+  ]
+}
