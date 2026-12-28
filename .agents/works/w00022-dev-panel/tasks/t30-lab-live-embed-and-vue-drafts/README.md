@@ -30,8 +30,10 @@ updated: 2026-12-28
 
 ## 当前状态
 
-2026-12-28：Carbon 拉远整体审查通过并完成计划修订；Phase 1 已派工（分支 `notnotype/w22-t30-phase1-lab-embed`）。
+- 2026-12-28：Carbon 拉远整体审查通过并完成计划修订；Phase 1（`notnotype/w22-t30-phase1-lab-embed`）经独立只读安全与代码复查修复全部 10 项并终审 PASS，已按主人批准合入本地 `master`（`b8e65b800b`），重启 `nbdev-panel-neuro-book.service` 生效。
+- 2026-12-28：已同步派出 Phase 2（分支 `notnotype/w22-t30-phase2-vue-drafts`），并将 `w00076` 待验三批（`t14` / `t15` / `t07`）全部搬上真机直嵌 Lab 评审板。
 
 ## 下一步
 
-完成 Phase 1 独立复查并合入本地 `master`，随即用直嵌 Lab 评审板验收 `w00076` 的三批待验分支（`t14` / `t15` / `t07`），并推进 Phase 2 与 Phase 3。
+1. 跟进 Phase 2 落地、独立复查与合入；
+2. 跟进 Phase 3（归档海报 `_posters/`、顶栏受管状态条与清退 `master` 积压的 21 个旧草稿）。
