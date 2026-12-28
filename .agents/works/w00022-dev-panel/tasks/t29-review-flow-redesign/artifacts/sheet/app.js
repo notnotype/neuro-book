@@ -1,1205 +1,1115 @@
+/* ============================================================================
+ * 核对单两种画法对比板脚本
+ * - 统一以 b/data.js 的 window.CASES / window.HISTORY 为唯一数据源
+ * - 左栏：选项按钮版（all-open），直接消费 window.CASES 与 b/img/*.webp
+ * - 右栏：单选圈版（radio-row），通过同源 iframe 嵌入 b/index.html，原样不动
+ * - 顶部唯一情形切换与明暗切换，同时同步左右两边
+ * - 本题 sheet-look（all-open / radio-row / __other__）双向同步 window.nbdev.draft
+ * ============================================================================ */
 (() => {
     "use strict";
 
-    const QUESTION_ID = "sheet-look";
-    const VARIANTS = ["dock-grow", "paper-ledger", "glass-compact"];
+    const OTHER_VAL = window.OTHER || "__other__";
+    const IMG_SIZE = {chat: [2000, 1250], home: [2000, 1250], detail: [2000, 1250], settings: [2000, 1250]};
+    const imgSizeOf = (name) => IMG_SIZE[name] ?? [1440, 900];
 
-    // ---- Crisp Inline Icons (Lucide strokes) ----
-    const ICON_PATHS = {
-        "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
-        "moon": '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
-        "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-        "chevron-down": '<path d="m6 9 6 6 6-6"/>',
-        "chevron-up": '<path d="m18 15-6-6-6 6"/>',
-        "chevron-right": '<path d="m9 18 6-6-6-6"/>',
-        "arrow-left": '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
-        "arrow-up-left": '<path d="M7 17V7h10"/><path d="M17 17 7 7"/>',
-        "pencil": '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
-        "trash": '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
-        "image": '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
-        "history": '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
-        "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
-        "check-circle": '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
-        "highlighter": '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
+    const ICONS = {
+        sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>`,
+        moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+        arrowLeft: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>`,
+        close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
+        locate: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>`,
+        check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+        note: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+        image: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>`,
+        eraser: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>`,
+        pencil: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`,
+        trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
     };
-    function icon(name) {
-        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ""}</svg>`;
-    }
+
     function esc(str) {
-        return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        return String(str ?? "")
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;");
     }
 
-    // ---- Real Review Question & Annotation Catalog (Same Content Across All 3 Cards) ----
-    const ALL_QUESTIONS = [
-        { id: "tray", num: 1, short: "托盘看一件", scrollY: 0, ringTop: 108, options: ["拿掉，只留一行", "留着，能就地看"] },
-        { id: "talk", num: 2, short: "审批时发话", scrollY: -40, ringTop: 140, options: ["不算，先排队", "维持现在，算拒绝"] },
-        { id: "delegate", num: 3, short: "立为交办入口", scrollY: -80, ringTop: 175, options: ["按钮和卡都去掉", "留按钮，去掉卡", "都留，照稿子"] },
-        { id: "narrow", num: 4, short: "右栏窄幅", scrollY: -120, ringTop: 145, options: ["同一套画面自己收窄", "先只做整页"] },
-        { id: "name", num: 5, short: "名字位置", scrollY: -160, ringTop: 120, options: ["写在面板头", "写在工作台顶栏"] },
-        { id: "why", num: 6, short: "外观 5 处", scrollY: 0, ringTop: 120, options: ["这 5 处都照做", "有几处要改"] },
-        { id: "chat", num: 7, short: "聊天 4 处", scrollY: -360, ringTop: 118, options: ["这 4 处都行", "有几处要改"] },
-        { id: "start", num: 8, short: "第 1 批开工", scrollY: -460, ringTop: 136, options: ["开工", "先改清单"] },
-    ];
-
-    const BASE_HISTORY = [
-        {
-            id: "h-1",
-            at: "昨天 19:20",
-            version: "v1",
-            summary: "2 题 · 1 条标注",
-            lines: [
-                "范围：只做聊天与交办主链",
-                "导航：左栏默认收起，留出画布",
-            ],
-            note: "整体层次舒服，先按这版往下细化。",
-            attachments: [{ name: "聊天参考.webp", src: "img/attach-sample.webp" }],
-        },
-    ];
-
-    function buildPresetData(preset) {
-        const qById = Object.fromEntries(ALL_QUESTIONS.map(q => [q.id, q]));
-        const makeAns = (id, answer, comment = "") => ({
-            id,
-            num: qById[id].num,
-            short: qById[id].short,
-            scrollY: qById[id].scrollY,
-            ringTop: qById[id].ringTop,
-            answer,
-            comment,
-        });
-        const makeMissed = (id) => ({
-            id,
-            num: qById[id].num,
-            short: qById[id].short,
-            scrollY: qById[id].scrollY,
-            ringTop: qById[id].ringTop,
-            recommended: qById[id].options[0],
-        });
-
-        const ann1 = {
-            id: "a1",
-            tag: "红2",
-            color: "#c2203f",
-            target: "审批的叫法不对",
-            note: "外观照定稿，文案用应用的",
-            scrollY: -390,
-            ringTop: 160,
-        };
-        const ann2 = {
-            id: "a2",
-            tag: "绿4",
-            color: "#0b7a53",
-            target: "只留名字和时间",
-            note: "名字旁留一个很淡的模型缩写，悬停看详情",
-            scrollY: -65,
-            ringTop: 185,
-        };
-        const ann3 = {
-            id: "a3",
-            tag: "画框",
-            color: "",
-            target: "输入框底部工具行",
-            note: "这一排图标之间再松开 2px，现在挨得偏紧",
-            scrollY: -220,
-            ringTop: 150,
-        };
-
-        const offpageQ = {
-            id: "off-shortcut",
-            label: "全局搜索和浏览器地址栏撞车时怎么让位",
-            required: true,
-            value: null,
-            options: [
-                { value: "ctrl-k", label: "只留 Ctrl+K 和斜杠 /" },
-                { value: "takeover", label: "画布聚焦时接管 Ctrl+L" },
-            ],
-        };
-
-        switch (preset) {
-            case "light3":
-                return {
-                    totalCount: 3,
-                    answers: [
-                        makeAns("tray", "拿掉，只留一行"),
-                        makeAns("delegate", "按钮和卡都去掉"),
-                        makeAns("why", "这 5 处都照做"),
-                    ],
-                    missed: [],
-                    annotations: [],
-                    offpage: null,
-                };
-            case "dense8":
-                return {
-                    totalCount: 8,
-                    answers: [
-                        makeAns("tray", "拿掉，只留一行", "收成一行最干净，不和主页重复"),
-                        makeAns("talk", "不算，先排队"),
-                        makeAns("delegate", "按钮和卡都去掉"),
-                        makeAns("narrow", "同一套画面自己收窄"),
-                        makeAns("name", "写在面板头"),
-                        makeAns("why", "这 5 处都照做"),
-                        makeAns("chat", "这 4 处都行"),
-                        makeAns("start", "开工"),
-                    ],
-                    missed: [],
-                    annotations: [ann1, ann2, ann3],
-                    offpage: null,
-                };
-            case "missed2":
-                return {
-                    totalCount: 6,
-                    answers: [
-                        makeAns("tray", "拿掉，只留一行"),
-                        makeAns("delegate", "按钮和卡都去掉"),
-                        makeAns("why", "这 5 处都照做"),
-                        makeAns("chat", "这 4 处都行"),
-                    ],
-                    missed: [makeMissed("talk"), makeMissed("narrow")],
-                    annotations: [ann1],
-                    offpage: null,
-                };
-            case "offpage":
-                return {
-                    totalCount: 4,
-                    answers: [
-                        makeAns("tray", "拿掉，只留一行"),
-                        makeAns("delegate", "按钮和卡都去掉"),
-                        makeAns("why", "这 5 处都照做"),
-                    ],
-                    missed: [],
-                    annotations: [ann1],
-                    offpage: offpageQ,
-                };
-            case "long":
-                return {
-                    totalCount: 3,
-                    answers: [
-                        makeAns(
-                            "tray",
-                            "保留托盘一行摘要，点开跳交办详情，不再就地展开第二套详情卡",
-                            "和主页重复时读者容易迷路，收成一行之后输入框上面也能省出高度"
-                        ),
-                        makeAns(
-                            "narrow",
-                            "右栏与浮动窗共用同一套画面自己收窄，改稿对比改成行内标记并对照旁边编辑器"
-                        ),
-                        makeAns("name", "写在白纸第一行面板头，工作台顶栏只留一个状态点"),
-                    ],
-                    missed: [],
-                    annotations: [
-                        {
-                            ...ann2,
-                            note: "名字旁只留一个很淡的模型缩写，悬停时再看完整模型名和耗时，不要常驻铺成一长条",
-                        },
-                    ],
-                    offpage: null,
-                };
-            case "default":
-            default:
-                return {
-                    totalCount: 6,
-                    answers: [
-                        makeAns("tray", "拿掉，只留一行", "收成一行最干净，不和主页重复"),
-                        makeAns("delegate", "按钮和卡都去掉"),
-                        makeAns("narrow", "同一套画面自己收窄，改稿对比变行内并对照编辑器"),
-                        makeAns("why", "这 5 处都照做"),
-                    ],
-                    missed: [makeMissed("talk"), makeMissed("name")],
-                    annotations: [ann1, ann2],
-                    offpage: null,
-                };
-        }
+    function cropStyle(name, [x, y, w, h]) {
+        const at = (start, span) => (span >= 100 ? 0 : (start / (100 - span)) * 100);
+        return `background-image:url(b/img/${name}.webp);background-size:${10000 / w}% auto;background-position:${at(x, w)}% ${at(y, h)}%`;
     }
 
-    // ---- State Per Column (Identical Initial Content, Independently Interactive) ----
-    function createColumnState(preset) {
-        const data = buildPresetData(preset);
+    function createLeftState(caseKey) {
+        const source = window.CASES[caseKey] ?? window.CASES.default;
+        const questions = source.questions.map((q, idx) => ({
+            id: q.id,
+            num: idx + 1,
+            type: q.type || "single",
+            onPage: q.onPage !== false,
+            required: q.required === true,
+            stale: q.stale || "",
+            label: q.label,
+            desc: q.desc || "",
+            recommend: q.recommend || null,
+            options: (q.options || []).map(([value, label]) => ({value, label})),
+            figs: q.figs || [],
+            value: source.values && Object.hasOwn(source.values, q.id)
+                ? structuredClone(source.values[q.id])
+                : (q.type === "multi" ? [] : undefined),
+            note: (source.notes && source.notes[q.id]) || "",
+            showNote: false,
+            images: ((source.images && source.images[q.id]) || []).map((name, i) => ({
+                id: `${q.id}-img-${i}`,
+                src: `b/img/${name}.webp`,
+                name,
+            })),
+        }));
+        const qIds = new Set(questions.map((q) => q.id));
+        const annotations = structuredClone(source.annotations || []).filter((a) => qIds.has(a.q));
         return {
             open: true,
-            view: "check", // "check" | "history" | "submitted"
-            missedOpen: false,
-            noteOpen: false,
-            noteText: "",
-            attachments: [],
-            editingAnnId: null,
-            editingAnnDraft: "",
-            totalCount: data.totalCount,
-            answers: data.answers.map(a => ({ ...a })),
-            missed: data.missed.map(m => ({ ...m })),
-            annotations: data.annotations.map(a => ({ ...a })),
-            offpage: data.offpage ? { ...data.offpage, options: data.offpage.options.map(o => ({ ...o })) } : null,
-            history: BASE_HISTORY.map(h => ({ ...h, lines: [...h.lines], attachments: h.attachments.map(a => ({ ...a })) })),
-            receipt: null,
-            notifyState: "idle", // "idle" | "sent" | "adopted"
+            view: "form", // form | history | submitted
+            editingAnnoId: null,
+            questions,
+            annotations,
+            overall: source.overall || "",
+            overallImages: [],
+            history: structuredClone(window.HISTORY || []),
+            lastSummary: null,
         };
     }
 
-    const params = new URLSearchParams(window.location.search || "");
-    const initialPreset = ["default", "light3", "dense8", "missed2", "offpage", "long"].includes(params.get("preset") || "")
-        ? params.get("preset")
-        : "default";
-
     const appState = {
-        appearance: params.get("theme") === "dark" ? "dark" : "light",
-        preset: initialPreset,
-        selectedOption: null,
-        questionComment: "",
-        cols: {
-            "dock-grow": createColumnState(initialPreset),
-            "paper-ledger": createColumnState(initialPreset),
-            "glass-compact": createColumnState(initialPreset),
-        },
-        jumpTimers: {},
+        theme: "light",
+        preset: "default",
+        boardSelection: null, // "all-open" | "radio-row" | "__other__" | null
+        boardOtherText: "",
+        left: createLeftState("default"),
+        revealTimer: 0,
     };
 
-    // ---- Theme & nbdev SDK Bridge ----
-    function applyTheme(theme) {
-        const next = theme === "dark" ? "dark" : "light";
+    function isAnswered(q) {
+        if (q.type === "multi") return Array.isArray(q.value) && q.value.length > 0;
+        if (q.type === "text") return typeof q.value === "string" && q.value.trim() !== "";
+        return q.value !== undefined && q.value !== null && q.value !== "";
+    }
+
+    function isFilled(q) {
+        return isAnswered(q) || q.note.trim() !== "" || q.images.length > 0;
+    }
+
+    function includesOther(q) {
+        if (q.type === "single") return q.value === OTHER_VAL;
+        if (q.type === "multi") return Array.isArray(q.value) && q.value.includes(OTHER_VAL);
+        return false;
+    }
+
+    function answerText(q) {
+        if (q.type === "text") return (q.value || "").trim();
+        const names = new Map([...q.options.map((o) => [o.value, o.label]), [OTHER_VAL, "其他，按我说的来"]]);
+        const vals = Array.isArray(q.value) ? q.value : (q.value !== undefined ? [q.value] : []);
+        return vals.map((v) => names.get(v) || String(v)).join("、");
+    }
+
+    function statsOf(ls) {
+        const total = ls.questions.length;
+        const empty = ls.questions.filter((q) => !isFilled(q));
+        const requiredEmpty = empty.filter((q) => q.required);
+        const answeredCount = ls.questions.filter((q) => isAnswered(q)).length;
+        const filledCount = total - empty.length;
+        const annoCount = ls.annotations.length;
+        return {total, empty, requiredEmpty, answeredCount, filledCount, annoCount};
+    }
+
+    /* ========================================================================
+     * Board Top Choice (sheet-look) + window.nbdev SDK Bidirectional Sync
+     * ======================================================================== */
+    function renderBoardChoice() {
+        document.querySelectorAll(".choice-card").forEach((card) => {
+            const val = card.dataset.pickVal;
+            const sel = appState.boardSelection === val;
+            card.classList.toggle("is-selected", sel);
+            card.setAttribute("aria-checked", String(sel));
+        });
+        document.querySelectorAll(".draft-col").forEach((col) => {
+            col.classList.toggle("is-selected", appState.boardSelection === col.dataset.col);
+        });
+        const otherInput = document.getElementById("board-other-input");
+        if (otherInput && document.activeElement !== otherInput && otherInput.value !== appState.boardOtherText) {
+            otherInput.value = appState.boardOtherText;
+        }
+    }
+
+    function syncBoardToNbdev() {
+        const api = window.nbdev?.draft;
+        if (!api) return;
+        try {
+            if (appState.boardSelection) {
+                api.set?.("sheet-look", appState.boardSelection);
+            }
+            if (appState.boardSelection === OTHER_VAL) {
+                api.comment?.("sheet-look", appState.boardOtherText);
+            } else {
+                api.comment?.("sheet-look", "");
+            }
+        } catch {
+            // Standalone preview without host bridge
+        }
+    }
+
+    function selectBoardOption(val, {focusOther = false} = {}) {
+        appState.boardSelection = val;
+        renderBoardChoice();
+        syncBoardToNbdev();
+        if (val === OTHER_VAL && focusOther) {
+            document.getElementById("board-other-input")?.focus();
+        }
+    }
+
+    /* ========================================================================
+     * Unified Theme & Scenario Sync (Left all-open + Right b/ iframe)
+     * ======================================================================== */
+    function syncIframeTheme(theme) {
+        const frame = document.getElementById("frame-radio-row");
+        if (!frame) return;
+        try {
+            const doc = frame.contentDocument;
+            if (doc && doc.documentElement && doc.readyState !== "loading") {
+                doc.documentElement.dataset.nbAppearance = theme;
+                return;
+            }
+        } catch {
+            // Cross-origin fallback
+        }
+        const nextUrl = `b/index.html?case=${encodeURIComponent(appState.preset)}&theme=${encodeURIComponent(theme)}`;
+        if (frame.getAttribute("src") !== nextUrl) {
+            frame.setAttribute("src", nextUrl);
+        }
+    }
+
+    function syncIframeCase(caseKey) {
+        const frame = document.getElementById("frame-radio-row");
+        if (!frame) return;
+        const nextUrl = `b/index.html?case=${encodeURIComponent(caseKey)}&theme=${encodeURIComponent(appState.theme)}`;
+        frame.setAttribute("src", nextUrl);
+    }
+
+    function applyTheme(next) {
+        appState.theme = next === "dark" ? "dark" : "light";
         document.documentElement.classList.add("no-theme-transition");
-        appState.appearance = next;
-        document.documentElement.setAttribute("data-nb-appearance", next);
-        void document.documentElement.offsetHeight;
-        document.documentElement.classList.remove("no-theme-transition");
+        document.documentElement.dataset.nbAppearance = appState.theme;
         const btn = document.getElementById("btn-toggle-theme");
         if (btn) {
-            btn.innerHTML = icon(appState.appearance === "dark" ? "sun" : "moon");
-            btn.title = appState.appearance === "dark" ? "切到亮色" : "切到暗色";
+            btn.innerHTML = appState.theme === "dark" ? ICONS.sun : ICONS.moon;
+            btn.setAttribute("aria-label", appState.theme === "dark" ? "切到亮色" : "切到暗色");
+            btn.setAttribute("title", appState.theme === "dark" ? "切到亮色" : "切到暗色");
         }
+        syncIframeTheme(appState.theme);
+        void document.documentElement.offsetHeight;
+        document.documentElement.classList.remove("no-theme-transition");
     }
 
-    function syncOptionUI() {
-        for (const col of document.querySelectorAll(".variant-col")) {
-            const val = col.getAttribute("data-col");
-            const active = appState.selectedOption === val;
-            col.classList.toggle("is-selected", active);
-            const head = col.querySelector(".opt-head");
-            if (head) head.setAttribute("aria-checked", String(active));
-        }
-        const inp = document.getElementById("q-comment-input");
-        if (inp && document.activeElement !== inp) inp.value = appState.questionComment;
-        if (appState.questionComment.trim()) {
-            document.getElementById("comment-bar")?.classList.add("is-open");
-            document.getElementById("btn-toggle-comment")?.classList.add("is-active");
-        }
+    function applyPreset(key) {
+        const validKey = Object.hasOwn(window.CASES, key) ? key : "default";
+        appState.preset = validKey;
+        document.querySelectorAll(".preset-btn").forEach((btn) => {
+            btn.classList.toggle("is-active", btn.dataset.preset === validKey);
+        });
+        appState.left = createLeftState(validKey);
+        syncIframeCase(validKey);
+        renderLeftAll();
     }
 
-    function pickVariantOption(val) {
-        appState.selectedOption = val;
-        if (window.nbdev?.draft?.set) window.nbdev.draft.set(QUESTION_ID, val);
-        syncOptionUI();
-    }
+    /* ========================================================================
+     * Left Canvas Backdrop (Same CASES, Crops, Pins & Single-Row Question Bars)
+     * ======================================================================== */
+    function renderLeftScene() {
+        const host = document.getElementById("left-scene");
+        if (!host) return;
+        const prevCanvas = host.querySelector(".left-canvas");
+        const prevScroll = prevCanvas ? prevCanvas.scrollTop : 0;
 
-    function resetAllToPreset(preset) {
-        appState.preset = preset;
-        for (const btn of document.querySelectorAll(".preset-btn")) {
-            btn.classList.toggle("is-active", btn.getAttribute("data-preset") === preset);
-        }
-        for (const v of VARIANTS) {
-            appState.cols[v] = createColumnState(preset);
-            resetStageScroll(v);
-            renderVariant(v);
-        }
-    }
+        const ls = appState.left;
+        const onPageQuestions = ls.questions.filter((q) => q.onPage);
 
-    // ---- Helpers for Counts & Status ----
-    function colSummary(cs) {
-        const offAnswered = cs.offpage && cs.offpage.value ? 1 : 0;
-        const offMissing = cs.offpage && cs.offpage.required && !cs.offpage.value ? 1 : 0;
-        const ansCount = cs.answers.length + offAnswered;
-        const annCount = cs.annotations.length;
-        const hasNote = cs.noteText.trim().length > 0 || cs.attachments.length > 0;
-        const totalChanges = ansCount + annCount + (hasNote ? 1 : 0);
-        const canSubmit = offMissing === 0 && (totalChanges > 0 || cs.missed.length > 0);
-        const parts = [];
-        if (ansCount > 0) parts.push(`${ansCount} 题`);
-        if (annCount > 0) parts.push(`${annCount} 条标注`);
-        if (cs.attachments.length > 0) parts.push(`${cs.attachments.length} 张图`);
-        else if (cs.noteText.trim().length > 0) parts.push("含备注");
-        const countText = parts.length > 0
-            ? parts.join("，")
-            : cs.missed.length > 0
-                ? "全部选答，可直接提交"
-                : "暂无待交内容";
-        const text = offMissing > 0 ? "先答页外必答题" : countText;
-        return { ansCount, annCount, offMissing, hasNote, totalChanges, canSubmit, text, countText };
-    }
+        host.innerHTML = `
+            <header class="left-topbar">
+                <span class="left-topbar-back">${ICONS.arrowLeft}待审</span>
+                <h2 class="left-topbar-title">Bot 面板：融合清单与还原稿</h2>
+                <span class="left-topbar-ver num">v2</span>
+            </header>
+            <main class="left-canvas scroll-thin">
+                ${onPageQuestions.map((q) => {
+                    const optsHtml = q.type === "text"
+                        ? ""
+                        : `<div class="left-ask-opts">
+                            ${[...q.options, {value: OTHER_VAL, label: "其他，按我说的来"}].map((opt) => {
+                                const sel = q.type === "multi"
+                                    ? Array.isArray(q.value) && q.value.includes(opt.value)
+                                    : q.value === opt.value;
+                                return `
+                                    <button
+                                        type="button"
+                                        class="page-opt ${sel ? "is-selected" : ""}"
+                                        data-page-pick="${esc(opt.value)}"
+                                        data-qid="${esc(q.id)}"
+                                    >
+                                        <span class="page-opt-dot ${q.type === "multi" ? "is-box" : ""}" aria-hidden="true"></span>
+                                        <span>${esc(opt.label)}</span>
+                                    </button>
+                                `;
+                            }).join("")}
+                        </div>`;
 
-    // ---- Jump Back Simulation on That Column's Real Canvas Backdrop ----
-    function resetStageScroll(v) {
-        const bg = document.querySelector(`[data-stage-bg="${v}"]`);
-        const ring = document.querySelector(`[data-jump-ring="${v}"]`);
-        const pill = document.querySelector(`[data-jump-pill="${v}"]`);
-        if (bg) bg.style.transform = "translateY(0px)";
-        ring?.classList.remove("is-flash");
-        pill?.classList.remove("is-show");
-    }
+                    const figsHtml = (q.figs || []).map(([name, box, caption], figIdx) => {
+                        const [w, h] = imgSizeOf(name);
+                        const pins = ls.annotations.filter((a) => a.q === q.id && a.fig === figIdx && !a.missing);
+                        return `
+                            <figure class="left-fig">
+                                <figcaption>${esc(caption)}</figcaption>
+                                <div class="left-crop" style="aspect-ratio:${(box[2] * w) / (box[3] * h)};${cropStyle(name, box)}">
+                                    ${pins.map((a) => `
+                                        <div class="left-pin" data-pin="${esc(a.id)}" style="left:${a.box[0]}%;top:${a.box[1]}%;width:${a.box[2]}%;height:${a.box[3]}%"></div>
+                                    `).join("")}
+                                </div>
+                            </figure>
+                        `;
+                    }).join("");
 
-    function triggerJump(v, label, scrollY, ringTop) {
-        const bg = document.querySelector(`[data-stage-bg="${v}"]`);
-        const ring = document.querySelector(`[data-jump-ring="${v}"]`);
-        const pill = document.querySelector(`[data-jump-pill="${v}"]`);
-        if (bg) bg.style.transform = `translateY(${scrollY}px)`;
-        if (ring) {
-            ring.style.top = `${ringTop}px`;
-            ring.classList.remove("is-flash");
-            void ring.offsetWidth;
-            ring.classList.add("is-flash");
-        }
-        if (pill) {
-            pill.innerHTML = `<span class="dot"></span><span>已跳回：${esc(label)}</span>`;
-            pill.classList.add("is-show");
-        }
-        clearTimeout(appState.jumpTimers[v]);
-        appState.jumpTimers[v] = setTimeout(() => {
-            ring?.classList.remove("is-flash");
-            pill?.classList.remove("is-show");
-        }, 1900);
-    }
-
-    // ---- Shared Sub-Renderers (History / Receipt / Offpage / Note Attachments) ----
-    function renderOffpageOptions(v, off) {
-        return `
-            <div class="sc-offpage-opts" role="radiogroup" aria-label="${esc(off.label)}">
-                ${off.options.map(opt => {
-                    const picked = off.value === opt.value;
                     return `
-                        <button type="button" class="sc-offpage-opt ${picked ? "is-picked" : ""}" data-v="${v}" data-act="pick-offpage" data-opt="${esc(opt.value)}">
-                            <span class="sc-radio-dot" aria-hidden="true"></span>
-                            <span>${esc(opt.label)}</span>
-                        </button>
+                        <section class="left-ask" data-ask="${esc(q.id)}">
+                            <div class="left-ask-bar">
+                                <div class="left-ask-text">
+                                    <h2><span class="num">${q.num}</span>${esc(q.label)}</h2>
+                                    ${q.desc ? `<p>${esc(q.desc)}</p>` : ""}
+                                </div>
+                                ${optsHtml}
+                            </div>
+                            ${figsHtml ? `<div class="left-figs">${figsHtml}</div>` : ""}
+                        </section>
+                    `;
+                }).join("")}
+            </main>
+        `;
+
+        const newCanvas = host.querySelector(".left-canvas");
+        if (newCanvas) newCanvas.scrollTop = prevScroll;
+    }
+
+    function revealInLeftCanvas(selector) {
+        const canvas = document.querySelector("#left-scene .left-canvas");
+        if (!canvas) return;
+        const target = canvas.querySelector(selector);
+        if (!target) return;
+        const smooth = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+        const offset = target.getBoundingClientRect().top - canvas.getBoundingClientRect().top;
+        canvas.scrollTo({top: canvas.scrollTop + offset - (target.matches(".left-pin") ? 120 : 12), behavior: smooth});
+        canvas.querySelectorAll(".is-here").forEach((n) => n.classList.remove("is-here"));
+        target.classList.add("is-here");
+        clearTimeout(appState.revealTimer);
+        appState.revealTimer = setTimeout(() => target.classList.remove("is-here"), 1800);
+    }
+
+    /* ========================================================================
+     * Left Check-Sheet Rendering (all-open)
+     * ======================================================================== */
+    function renderAttachmentStrip(qid, images) {
+        if (!images || images.length === 0) return "";
+        return `
+            <div class="attach-strip">
+                ${images.map((img) => `
+                    <span class="attach-thumb">
+                        <img src="${esc(img.src)}" alt="${esc(img.name)}">
+                        <button
+                            type="button"
+                            class="attach-remove"
+                            data-action="remove-image"
+                            data-qid="${esc(qid ?? "")}"
+                            data-img-id="${esc(img.id)}"
+                            aria-label="移除附图"
+                            title="移除附图"
+                        >${ICONS.close}</button>
+                    </span>
+                `).join("")}
+            </div>
+        `;
+    }
+
+    function renderLeftQuestions(ls) {
+        return `
+            <div class="q-list-open">
+                ${ls.questions.map((q) => {
+                    const empty = !isFilled(q);
+                    const answered = isAnswered(q);
+                    const isOther = includesOther(q);
+                    const hasExtra = q.showNote || q.note.trim() !== "" || q.images.length > 0;
+                    const showRec = !answered;
+
+                    let controlHtml = "";
+                    if (q.type === "single") {
+                        const opts = [...q.options, {value: OTHER_VAL, label: "按我说的来", ariaLabel: "其他，按我说的来"}];
+                        const maxLen = Math.max(...opts.map((o) => o.label.length));
+                        const isLong = maxLen > 12;
+                        const useTrough = !isLong && opts.length <= 3 && maxLen <= 8;
+
+                        if (useTrough) {
+                            controlHtml = `
+                                <div class="nb-trough" role="radiogroup" aria-label="${esc(q.label)}">
+                                    ${opts.map((opt) => {
+                                        const sel = q.value === opt.value;
+                                        const isRec = showRec && q.recommend === opt.value;
+                                        return `
+                                            <button
+                                                type="button"
+                                                class="nb-trough-btn ${sel ? "is-selected" : ""}"
+                                                role="radio"
+                                                aria-checked="${sel}"
+                                                ${opt.ariaLabel ? `aria-label="${esc(opt.ariaLabel)}"` : ""}
+                                                data-action="pick-single"
+                                                data-qid="${esc(q.id)}"
+                                                data-val="${esc(opt.value)}"
+                                            ><span>${esc(opt.label)}</span>${isRec ? `<span class="opt-rec">推荐</span>` : ""}</button>
+                                        `;
+                                    }).join("")}
+                                </div>
+                            `;
+                        } else {
+                            controlHtml = `
+                                <div class="chip-wrap ${isLong ? "is-long" : ""}" role="radiogroup" aria-label="${esc(q.label)}">
+                                    ${opts.map((opt) => {
+                                        const sel = q.value === opt.value;
+                                        const isRec = showRec && q.recommend === opt.value;
+                                        return `
+                                            <button
+                                                type="button"
+                                                class="opt-chip ${sel ? "is-selected" : ""}"
+                                                role="radio"
+                                                aria-checked="${sel}"
+                                                ${opt.ariaLabel ? `aria-label="${esc(opt.ariaLabel)}"` : ""}
+                                                data-action="pick-single"
+                                                data-qid="${esc(q.id)}"
+                                                data-val="${esc(opt.value)}"
+                                            >
+                                                ${sel ? `<span class="opt-chip-check" aria-hidden="true">${ICONS.check}</span>` : ""}
+                                                <span>${esc(opt.label)}</span>
+                                                ${isRec ? `<span class="opt-rec">推荐</span>` : ""}
+                                            </button>
+                                        `;
+                                    }).join("")}
+                                </div>
+                            `;
+                        }
+                    } else if (q.type === "multi") {
+                        const vals = Array.isArray(q.value) ? q.value : [];
+                        const opts = [...q.options, {value: OTHER_VAL, label: "按我说的来", ariaLabel: "其他，按我说的来"}];
+                        controlHtml = `
+                            <div class="chip-wrap" role="group" aria-label="${esc(q.label)}">
+                                ${opts.map((opt) => {
+                                    const sel = vals.includes(opt.value);
+                                    const isRec = showRec && q.recommend === opt.value;
+                                    return `
+                                        <button
+                                            type="button"
+                                            class="opt-chip ${sel ? "is-selected" : ""}"
+                                            role="checkbox"
+                                            aria-checked="${sel}"
+                                            ${opt.ariaLabel ? `aria-label="${esc(opt.ariaLabel)}"` : ""}
+                                            data-action="toggle-multi"
+                                            data-qid="${esc(q.id)}"
+                                            data-val="${esc(opt.value)}"
+                                        >
+                                            ${sel ? `<span class="opt-chip-check" aria-hidden="true">${ICONS.check}</span>` : ""}
+                                            <span>${esc(opt.label)}</span>
+                                            ${isRec ? `<span class="opt-rec">推荐</span>` : ""}
+                                        </button>
+                                    `;
+                                }).join("")}
+                            </div>
+                        `;
+                    } else {
+                        controlHtml = `
+                            <textarea
+                                class="nb-input-auto"
+                                rows="1"
+                                data-action="input-text"
+                                data-qid="${esc(q.id)}"
+                                placeholder="写在这里"
+                                aria-label="${esc(q.label)}"
+                            >${esc(q.value || "")}</textarea>
+                        `;
+                    }
+
+                    const showNoteBox = q.type !== "text" && (isOther || q.showNote || q.note.trim() !== "");
+                    const noteBoxHtml = showNoteBox ? `
+                        <textarea
+                            class="nb-input-auto"
+                            rows="1"
+                            ${isOther ? `data-other-input="${esc(q.id)}"` : `data-note-input="${esc(q.id)}"`}
+                            data-action="input-note-q"
+                            data-qid="${esc(q.id)}"
+                            placeholder="${isOther ? "写下你的想法，按你说的来…" : "写一句（可选）"}"
+                            aria-label="${esc(q.label)}：补充说明"
+                        >${esc(q.note)}</textarea>
+                    ` : "";
+
+                    const cues = [];
+                    if (!q.onPage) cues.push(`<span class="muted-cue">页面里没有</span>`);
+                    if (empty) cues.push(`<span class="warn-cue">${q.required ? "必答" : "没答"}</span>`);
+
+                    return `
+                        <div class="open-item ${empty ? "is-unanswered" : ""} ${hasExtra ? "has-extra" : ""}" data-q-card="${esc(q.id)}">
+                            <div class="open-item-head">
+                                <div class="open-item-title-wrap">
+                                    <span class="open-item-q"><span class="num">${q.num}</span> ${esc(q.label)}</span>
+                                    ${cues.join("")}
+                                </div>
+                                <div class="open-item-tools">
+                                    ${q.type !== "text" && !isOther ? `
+                                        <button type="button" class="nb-icon-btn nb-icon-btn-xs" data-action="open-note" data-qid="${esc(q.id)}" aria-label="给第 ${q.num} 题写一句" title="写一句">${ICONS.note}</button>
+                                    ` : ""}
+                                    <button type="button" class="nb-icon-btn nb-icon-btn-xs" data-action="add-image" data-qid="${esc(q.id)}" aria-label="附图片" title="附图片">${ICONS.image}</button>
+                                    ${!empty ? `
+                                        <button type="button" class="nb-icon-btn nb-icon-btn-xs" data-action="clear-q" data-qid="${esc(q.id)}" aria-label="清除第 ${q.num} 题" title="清除">${ICONS.eraser}</button>
+                                    ` : ""}
+                                    ${q.onPage ? `
+                                        <button type="button" class="nb-icon-btn nb-icon-btn-xs" data-action="jump-q" data-qid="${esc(q.id)}" aria-label="回到画面里的第 ${q.num} 题" title="回到画面">${ICONS.locate}</button>
+                                    ` : ""}
+                                </div>
+                            </div>
+                            ${q.stale ? `<p class="stale-cue">${esc(q.stale)}</p>` : ""}
+                            ${controlHtml}
+                            ${noteBoxHtml}
+                            ${renderAttachmentStrip(q.id, q.images)}
+                        </div>
                     `;
                 }).join("")}
             </div>
         `;
     }
 
-    function renderAttachStrip(v, atts, removable) {
-        if (atts.length === 0) return "";
+    function renderLeftAnnotations(ls) {
+        if (ls.annotations.length === 0) return "";
         return `
-            <div class="sc-attach-row">
-                ${atts.map((a, idx) => `
-                    <div class="sc-thumb">
-                        <img src="${esc(a.src)}" alt="${esc(a.name)}">
-                        ${removable ? `<button type="button" class="sc-thumb-rm" data-v="${v}" data-act="rm-attach" data-idx="${idx}" aria-label="移除图片">×</button>` : ""}
-                    </div>
+            <div class="sec-group">
+                <h3 class="sec-label num">${ls.annotations.length} 条标注</h3>
+                <div class="anno-list">
+                    ${ls.annotations.map((anno) => {
+                        if (ls.editingAnnoId === anno.id) {
+                            return `
+                                <div class="anno-row" data-anno-row="${esc(anno.id)}">
+                                    <div class="anno-edit-wrap">
+                                        <input
+                                            type="text"
+                                            class="nb-input"
+                                            data-anno-input="${esc(anno.id)}"
+                                            value="${esc(anno.note)}"
+                                            aria-label="修改标注"
+                                        >
+                                        <div class="anno-edit-btns">
+                                            <button type="button" class="nb-btn nb-btn-primary nb-btn-sm" data-action="save-anno" data-anno-id="${esc(anno.id)}">保存</button>
+                                            <button type="button" class="nb-btn nb-btn-ghost nb-btn-sm" data-action="cancel-anno">取消</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        }
+                        return `
+                            <div class="anno-row" data-anno-row="${esc(anno.id)}">
+                                <div class="anno-content">
+                                    <span class="anno-text">${esc(anno.note)}</span>
+                                    <span class="${anno.missing ? "anno-missing" : "anno-target"}">${anno.missing ? `${esc(anno.where)} · 原来的位置没了` : esc(anno.where)}</span>
+                                </div>
+                                <div class="anno-actions">
+                                    ${!anno.missing ? `
+                                        <button type="button" class="nb-icon-btn nb-icon-btn-xs" data-action="jump-anno" data-anno-id="${esc(anno.id)}" aria-label="回到标注：${esc(anno.where)}" title="回到画面">${ICONS.locate}</button>
+                                    ` : ""}
+                                    <button type="button" class="nb-icon-btn nb-icon-btn-xs" data-action="edit-anno" data-anno-id="${esc(anno.id)}" aria-label="改标注" title="改一句">${ICONS.pencil}</button>
+                                    <button type="button" class="nb-icon-btn nb-icon-btn-xs is-danger" data-action="delete-anno" data-anno-id="${esc(anno.id)}" aria-label="删除标注" title="删除">${ICONS.trash}</button>
+                                </div>
+                            </div>
+                        `;
+                    }).join("")}
+                </div>
+            </div>
+        `;
+    }
+
+    function renderLeftHistory(ls) {
+        return `
+            <div class="history-list">
+                ${ls.history.map((entry) => `
+                    <article class="hist-item">
+                        <div class="hist-head">
+                            <span class="hist-when num">${esc(entry.when)}</span>
+                            <span class="hist-status ${entry.read ? "is-read" : ""}">${esc(entry.version)} · ${entry.read ? "Agent 已读" : "还没读"}</span>
+                        </div>
+                        <div class="hist-entries">
+                            ${(entry.items || []).map(([qLabel, ans, comment]) => `
+                                <div class="hist-entry">
+                                    <span class="hist-q">${esc(qLabel)}</span>
+                                    ${ans ? `<span class="hist-a">${esc(ans)}</span>` : ""}
+                                    ${comment ? `<span class="hist-c">${esc(comment)}</span>` : ""}
+                                </div>
+                            `).join("")}
+                            ${entry.note ? `
+                                <div class="hist-entry">
+                                    <span class="hist-q">整份备注</span>
+                                    <span class="hist-c">${esc(entry.note)}</span>
+                                </div>
+                            ` : ""}
+                        </div>
+                    </article>
                 `).join("")}
             </div>
         `;
     }
 
-    function renderHistoryBody(v, cs) {
-        if (cs.history.length === 0) return `<div class="sc-empty-line">还没有交过答复</div>`;
-        return cs.history.map(h => `
-            <div class="sc-hist-item">
-                <div class="sc-hist-meta">
-                    <span class="num">${esc(h.at)} · ${esc(h.version)}</span>
-                    <span class="num">${esc(h.summary)}</span>
-                </div>
-                <div class="sc-hist-lines">
-                    ${h.lines.map(l => `<div>${esc(l)}</div>`).join("")}
-                </div>
-                ${h.note ? `<div class="sc-hist-note">${esc(h.note)}</div>` : ""}
-                ${renderAttachStrip(v, h.attachments || [], false)}
-            </div>
-        `).join("");
-    }
-
-    function renderSubmittedBody(v, cs) {
-        const rec = cs.receipt;
-        const statusLabel = cs.notifyState === "adopted"
-            ? "Agent 已采纳"
-            : cs.notifyState === "sent"
-                ? "已提醒会话，等待采纳"
-                : "已写入记录，可按需提醒会话";
-        const dotClass = cs.notifyState === "adopted" ? "is-ok" : "is-warn";
+    function renderLeftSubmitted(ls) {
+        const filled = ls.questions.filter((q) => isFilled(q));
         return `
-            <div class="sc-receipt">
-                <div class="sc-receipt-head">${icon("check-circle")}<span>已提交 · ${esc(rec.summary)}</span></div>
-                <div class="sc-receipt-lines">
-                    ${rec.lines.slice(0, 5).map(l => `<div>${esc(l)}</div>`).join("")}
-                    ${rec.lines.length > 5 ? `<div style="color:var(--text-muted)">另含 ${rec.lines.length - 5} 项，已存入记录</div>` : ""}
-                </div>
-                <div class="sc-receipt-notify">
-                    <div class="sc-receipt-notify-row">
-                        <span style="display:inline-flex;align-items:center;gap:6px"><span class="sc-dot ${dotClass}"></span><span>${esc(statusLabel)}</span></span>
-                    </div>
-                    <div class="sc-receipt-actions">
-                        ${cs.notifyState === "idle" ? `<button type="button" class="sc-secondary-btn" data-v="${v}" data-act="notify">通知会话</button>` : ""}
-                        ${cs.notifyState !== "adopted" ? `<button type="button" class="sc-text-btn" data-v="${v}" data-act="adopt">模拟已采纳</button>` : ""}
-                        <button type="button" class="sc-text-btn" data-v="${v}" data-act="reopen-draft">继续审阅</button>
-                    </div>
-                </div>
-            </div>
-        `;
-    }
-
-    function renderAnnInlineEditor(v, cs, ann) {
-        return `
-            <div class="sc-ann-editor">
-                <textarea class="sc-textarea" rows="2" data-v="${v}" data-ann-input="${ann.id}">${esc(cs.editingAnnDraft)}</textarea>
-                <div class="sc-ann-editor-foot">
-                    <button type="button" class="sc-text-btn" data-v="${v}" data-act="cancel-edit-ann">取消</button>
-                    <button type="button" class="sc-submit-btn" style="height:24px;padding:0 10px;font-size:12px" data-v="${v}" data-act="save-edit-ann" data-id="${ann.id}">保存</button>
-                </div>
-            </div>
-        `;
-    }
-
-    // ========================================================================
-    // Variant A: 底条展开 (dock-grow)
-    // ========================================================================
-    function renderMorph(v, cs) {
-        const s = colSummary(cs);
-        const collapsedClass = cs.open ? "" : "is-collapsed";
-
-        let headLeft = "";
-        let headRight = "";
-        let bodyHtml = "";
-
-        if (cs.view === "history") {
-            headLeft = `<button type="button" class="sc-text-btn" style="margin-left:-7px" data-v="${v}" data-act="set-view" data-view="check">${icon("arrow-left")}<span>返回核对</span></button>`;
-            headRight = `<button type="button" class="sc-icon-btn" data-v="${v}" data-act="close" aria-label="收起" title="收起到底条">${icon("chevron-down")}</button>`;
-            bodyHtml = renderHistoryBody(v, cs);
-        } else if (cs.view === "submitted") {
-            headLeft = `<span class="morph-head-summary">提交完成</span>`;
-            headRight = `
-                <button type="button" class="sc-text-btn" data-v="${v}" data-act="set-view" data-view="history">记录 <span class="num">${cs.history.length}</span></button>
-                <button type="button" class="sc-icon-btn" data-v="${v}" data-act="close" aria-label="收起" title="收起到底条">${icon("chevron-down")}</button>
-            `;
-            bodyHtml = renderSubmittedBody(v, cs);
-        } else {
-            headLeft = `<span class="morph-head-summary num">${esc(s.countText)}</span>`;
-            headRight = `
-                <button type="button" class="sc-text-btn" data-v="${v}" data-act="set-view" data-view="history">记录${cs.history.length ? ` <span class="num">${cs.history.length}</span>` : ""}</button>
-                <button type="button" class="sc-icon-btn" data-v="${v}" data-act="close" aria-label="收起" title="收起到底条">${icon("chevron-down")}</button>
-            `;
-
-            const chunks = [];
-            if (cs.offpage) {
-                chunks.push(`
-                    <div class="morph-offpage">
-                        <div class="morph-offpage-kicker"><span class="sc-dot is-warn"></span><span>页面里没画 · 必答</span></div>
-                        <div class="morph-offpage-q">${esc(cs.offpage.label)}</div>
-                        ${renderOffpageOptions(v, cs.offpage)}
-                    </div>
-                `);
-            }
-
-            if (cs.answers.length > 0) {
-                chunks.push(cs.answers.map(item => `
-                    <div class="morph-row" data-v="${v}" data-act="jump-q" data-id="${item.id}">
-                        <div class="morph-row-q"><span class="morph-row-num">${item.num}</span><span>${esc(item.short)}</span></div>
-                        <div class="morph-row-a">${esc(item.answer)}</div>
-                        ${item.comment ? `<div class="morph-row-note">${esc(item.comment)}</div>` : ""}
-                        <div class="morph-row-acts">
-                            <button type="button" class="sc-icon-btn" data-v="${v}" data-act="jump-q" data-id="${item.id}" title="跳回该题" aria-label="跳回">${icon("arrow-up-left")}</button>
-                            <button type="button" class="sc-icon-btn is-danger" data-v="${v}" data-act="del-q" data-id="${item.id}" title="清除本题" aria-label="删除">${icon("x")}</button>
-                        </div>
-                    </div>
-                `).join(""));
-            } else if (!cs.offpage) {
-                chunks.push(`<div class="sc-empty-line">还没有选题</div>`);
-            }
-
-            if (cs.missed.length > 0) {
-                chunks.push(`
+            <div class="done-box">
+                <div class="done-head">
+                    <span class="done-check" aria-hidden="true">${ICONS.check}</span>
                     <div>
-                        <button type="button" class="morph-missed-toggle" data-v="${v}" data-act="toggle-missed">
-                            <span class="morph-missed-left"><span class="sc-dot is-warn"></span><span class="num">${cs.missed.length} 题未答</span></span>
-                            ${icon(cs.missedOpen ? "chevron-down" : "chevron-right")}
-                        </button>
-                        ${cs.missedOpen ? `
-                            <div class="morph-missed-list">
-                                ${cs.missed.map(m => `
-                                    <div class="morph-missed-item">
-                                        <span class="morph-missed-item-title" data-v="${v}" data-act="jump-missed" data-id="${m.id}"><span class="morph-row-num">${m.num}</span> ${esc(m.short)}</span>
-                                        <button type="button" class="sc-text-btn" data-v="${v}" data-act="quick-pick" data-id="${m.id}">选推荐</button>
-                                        <button type="button" class="sc-icon-btn" data-v="${v}" data-act="jump-missed" data-id="${m.id}" title="跳回">${icon("arrow-up-left")}</button>
-                                    </div>
-                                `).join("")}
-                            </div>
-                        ` : ""}
+                        <p class="done-title">交好了</p>
+                        <p class="done-sub num">${esc(ls.lastSummary || "")} · 已通知会话，还没读</p>
                     </div>
-                `);
-            }
-
-            if (cs.annotations.length > 0) {
-                chunks.push(`<div class="morph-section-label"><span>标注与意见</span></div>`);
-                chunks.push(cs.annotations.map(ann => {
-                    const isEd = cs.editingAnnId === ann.id;
-                    const dotStyle = ann.color ? `background:${ann.color}` : `background:var(--accent-main)`;
-                    return `
-                        <div class="morph-ann-row">
-                            <div class="morph-ann-head" data-v="${v}" data-act="jump-ann" data-id="${ann.id}">
-                                <span class="sc-dot" style="${dotStyle}"></span>
-                                <span class="num">${esc(ann.tag)}</span>
-                                <span class="morph-ann-target">${esc(ann.target)}</span>
-                            </div>
-                            ${isEd ? renderAnnInlineEditor(v, cs, ann) : `<div class="morph-ann-text" data-v="${v}" data-act="jump-ann" data-id="${ann.id}">${esc(ann.note)}</div>`}
-                            ${!isEd ? `
-                                <div class="morph-row-acts">
-                                    <button type="button" class="sc-icon-btn" data-v="${v}" data-act="jump-ann" data-id="${ann.id}" title="跳回标注" aria-label="跳回">${icon("arrow-up-left")}</button>
-                                    <button type="button" class="sc-icon-btn" data-v="${v}" data-act="edit-ann" data-id="${ann.id}" title="修改" aria-label="修改">${icon("pencil")}</button>
-                                    <button type="button" class="sc-icon-btn is-danger" data-v="${v}" data-act="del-ann" data-id="${ann.id}" title="删除" aria-label="删除">${icon("trash")}</button>
-                                </div>
-                            ` : ""}
+                </div>
+                <div class="done-summary">
+                    ${filled.map((q) => `
+                        <div class="done-item">
+                            <span class="done-item-q">${esc(q.label)}</span>
+                            <span class="done-item-a">${esc(includesOther(q) && q.note.trim() ? q.note.trim() : (answerText(q) || q.note.trim()))}</span>
                         </div>
-                    `;
-                }).join(""));
-            }
-
-            bodyHtml = chunks.join("");
-        }
-
-        const noteDrawerHtml = cs.view === "check" && (cs.noteOpen || cs.noteText.trim() || cs.attachments.length > 0) ? `
-            <div class="morph-note-drawer">
-                <textarea class="sc-textarea" rows="2" data-v="${v}" data-note-input="1" placeholder="写给 Agent 的整份备注（可选）">${esc(cs.noteText)}</textarea>
-                ${renderAttachStrip(v, cs.attachments, true)}
-                <div class="morph-note-foot">
-                    <button type="button" class="sc-text-btn" data-v="${v}" data-act="add-attach">${icon("image")}<span>贴图</span></button>
-                    <button type="button" class="sc-text-btn" data-v="${v}" data-act="toggle-note">收起备注</button>
+                    `).join("")}
+                    ${ls.overall.trim() ? `
+                        <div class="done-item">
+                            <span class="done-item-q">整份备注</span>
+                            <span class="done-item-a">${esc(ls.overall.trim())}</span>
+                        </div>
+                    ` : ""}
                 </div>
-            </div>
-        ` : "";
-
-        let dockBarHtml = "";
-        if (!cs.open) {
-            dockBarHtml = `
-                <div class="morph-dock-left">
-                    <span class="sc-text-btn num" style="cursor:default">${s.ansCount}/${cs.totalCount}</span>
-                    <span class="morph-dock-sep"></span>
-                    <button type="button" class="sc-text-btn" data-v="${v}" data-act="open">${icon("highlighter")}<span>标注${s.annCount ? ` ${s.annCount}` : ""}</span></button>
-                </div>
-                <button type="button" class="sc-submit-btn" style="height:28px;padding:0 12px;font-size:12.5px" data-v="${v}" data-act="open">${cs.view === "submitted" ? "查看记录" : "核对提交"}</button>
-            `;
-        } else if (cs.view === "check") {
-            dockBarHtml = `
-                <div class="morph-dock-left">
-                    <button type="button" class="sc-text-btn ${cs.noteOpen || s.hasNote ? "is-active" : ""}" data-v="${v}" data-act="toggle-note">${icon("plus")}<span>备注</span></button>
-                    <button type="button" class="sc-icon-btn" data-v="${v}" data-act="add-attach" title="附参考图" aria-label="贴图">${icon("image")}</button>
-                    ${s.offMissing ? `<span class="morph-dock-hint">先答页外必答</span>` : ""}
-                </div>
-                <button type="button" class="sc-submit-btn" data-v="${v}" data-act="submit" ${s.canSubmit ? "" : "disabled"}>提交</button>
-            `;
-        } else {
-            dockBarHtml = `
-                <div class="morph-dock-left">
-                    <span class="sc-text-btn num" style="cursor:default;color:var(--text-muted)">${cs.view === "history" ? `共 ${cs.history.length} 条记录` : "已写入本机记录"}</span>
-                </div>
-                <button type="button" class="sc-secondary-btn" data-v="${v}" data-act="close">收起到底条</button>
-            `;
-        }
-
-        return `
-            <div class="morph-unit ${collapsedClass}">
-                <div class="morph-upper">
-                    <div class="morph-upper-inner">
-                        <div class="morph-head">${headLeft}<div class="morph-head-right">${headRight}</div></div>
-                        <div class="morph-body sc-scroll">${bodyHtml}</div>
-                        ${noteDrawerHtml}
-                    </div>
-                </div>
-                <div class="morph-dock-bar">${dockBarHtml}</div>
             </div>
         `;
     }
 
-    // ========================================================================
-    // Variant B: 白纸双列 (paper-ledger)
-    // ========================================================================
-    function renderLedger(v, cs) {
-        const s = colSummary(cs);
-        if (!cs.open) {
-            return `
-                <div class="ledger-closed-dock">
-                    <span class="num" style="font-size:12px;color:var(--text-secondary)">${s.ansCount}/${cs.totalCount}${s.annCount ? ` · 标注 ${s.annCount}` : ""}</span>
-                    <button type="button" class="sc-submit-btn" style="height:26px;padding:0 11px;font-size:12.5px" data-v="${v}" data-act="open">${cs.view === "submitted" ? "已交记录" : "核对提交"}</button>
-                </div>
-            `;
-        }
+    function computeFooterInfo(ls) {
+        const st = statsOf(ls);
+        const canSubmit = st.requiredEmpty.length === 0;
+        let statusText = "";
+        let statusWarn = false;
+        let jumpMissing = false;
 
-        let headLeft = `<h3 class="ledger-title">核对单</h3>`;
-        let headRight = `
-            <button type="button" class="sc-text-btn" data-v="${v}" data-act="set-view" data-view="history">记录${cs.history.length ? ` <span class="num">${cs.history.length}</span>` : ""}</button>
-            <button type="button" class="sc-icon-btn" data-v="${v}" data-act="close" aria-label="关闭" title="关闭">${icon("x")}</button>
-        `;
-        let bodyHtml = "";
-        let footHtml = "";
-
-        if (cs.view === "history") {
-            headLeft = `<button type="button" class="sc-text-btn" style="margin-left:-7px" data-v="${v}" data-act="set-view" data-view="check">${icon("arrow-left")}<span>返回核对单</span></button>`;
-            headRight = `<button type="button" class="sc-icon-btn" data-v="${v}" data-act="close" aria-label="关闭">${icon("x")}</button>`;
-            bodyHtml = renderHistoryBody(v, cs);
-        } else if (cs.view === "submitted") {
-            headLeft = `<h3 class="ledger-title">核对单</h3>`;
-            bodyHtml = renderSubmittedBody(v, cs);
+        if (st.requiredEmpty.length > 0) {
+            statusText = `第 ${st.requiredEmpty.map((q) => q.num).join("、")} 题必答`;
+            statusWarn = true;
+            jumpMissing = true;
+        } else if (st.empty.length > 0) {
+            statusText = `${st.empty.length} 题没答`;
+            statusWarn = true;
+            jumpMissing = true;
         } else {
-            const rows = [];
-            if (cs.offpage) {
-                rows.push(`
-                    <div class="ledger-row" style="cursor:default">
-                        <div class="ledger-key is-warn"><span class="sc-dot is-warn"></span><span>页外必答</span></div>
-                        <div class="ledger-val-col is-full">
-                            <div class="ledger-val" style="font-weight:600">${esc(cs.offpage.label)}</div>
-                            ${renderOffpageOptions(v, cs.offpage)}
-                        </div>
-                    </div>
-                    <div class="ledger-divider"></div>
-                `);
-            }
-
-            if (cs.answers.length > 0) {
-                rows.push(cs.answers.map(item => `
-                    <div class="ledger-row" data-v="${v}" data-act="jump-q" data-id="${item.id}">
-                        <div class="ledger-key">${esc(item.short)}</div>
-                        <div class="ledger-val-col">
-                            <div class="ledger-val">${esc(item.answer)}</div>
-                            ${item.comment ? `<div class="ledger-sub">${esc(item.comment)}</div>` : ""}
-                        </div>
-                        <div class="ledger-row-acts">
-                            <button type="button" class="sc-icon-btn" data-v="${v}" data-act="jump-q" data-id="${item.id}" title="跳回该题" aria-label="跳回">${icon("arrow-up-left")}</button>
-                            <button type="button" class="sc-icon-btn is-danger" data-v="${v}" data-act="del-q" data-id="${item.id}" title="清除本题" aria-label="删除">${icon("x")}</button>
-                        </div>
-                    </div>
-                `).join(""));
-            } else if (!cs.offpage) {
-                rows.push(`<div class="sc-empty-line">尚未选题</div>`);
-            }
-
-            if (cs.missed.length > 0) {
-                rows.push(`
-                    <div class="ledger-row" style="cursor:default">
-                        <div class="ledger-key is-warn">未答</div>
-                        <div class="ledger-val-col is-full">
-                            <button type="button" class="ledger-missed-trigger" data-v="${v}" data-act="toggle-missed">
-                                <span class="num">${cs.missed.map(m => m.short).join("、")}</span>
-                                ${icon(cs.missedOpen ? "chevron-down" : "chevron-right")}
-                            </button>
-                            ${cs.missedOpen ? `
-                                <div class="ledger-missed-sublist">
-                                    ${cs.missed.map(m => `
-                                        <div class="ledger-missed-line">
-                                            <span style="cursor:pointer;flex:1" data-v="${v}" data-act="jump-missed" data-id="${m.id}">${esc(m.short)}</span>
-                                            <button type="button" class="sc-text-btn" style="height:22px;padding:0 6px" data-v="${v}" data-act="quick-pick" data-id="${m.id}">选推荐</button>
-                                            <button type="button" class="sc-icon-btn" data-v="${v}" data-act="jump-missed" data-id="${m.id}" title="跳回">${icon("arrow-up-left")}</button>
-                                        </div>
-                                    `).join("")}
-                                </div>
-                            ` : ""}
-                        </div>
-                    </div>
-                `);
-            }
-
-            if (cs.annotations.length > 0) {
-                rows.push(`<div class="ledger-divider"></div>`);
-                rows.push(cs.annotations.map(ann => {
-                    const isEd = cs.editingAnnId === ann.id;
-                    const dotStyle = ann.color ? `background:${ann.color}` : `background:var(--accent-main)`;
-                    return `
-                        <div class="ledger-row" style="cursor:default">
-                            <div class="ledger-key" style="cursor:pointer" data-v="${v}" data-act="jump-ann" data-id="${ann.id}">
-                                <span class="sc-dot" style="${dotStyle};margin-top:5px"></span>
-                                <span>${esc(ann.target)}</span>
-                            </div>
-                            <div class="ledger-val-col ${isEd ? "is-full" : ""}">
-                                ${isEd ? renderAnnInlineEditor(v, cs, ann) : `<div class="ledger-val" style="font-weight:450;cursor:pointer" data-v="${v}" data-act="jump-ann" data-id="${ann.id}">${esc(ann.note)}</div>`}
-                            </div>
-                            ${!isEd ? `
-                                <div class="ledger-row-acts">
-                                    <button type="button" class="sc-icon-btn" data-v="${v}" data-act="jump-ann" data-id="${ann.id}" title="跳回" aria-label="跳回">${icon("arrow-up-left")}</button>
-                                    <button type="button" class="sc-icon-btn" data-v="${v}" data-act="edit-ann" data-id="${ann.id}" title="修改" aria-label="修改">${icon("pencil")}</button>
-                                    <button type="button" class="sc-icon-btn is-danger" data-v="${v}" data-act="del-ann" data-id="${ann.id}" title="删除" aria-label="删除">${icon("trash")}</button>
-                                </div>
-                            ` : ""}
-                        </div>
-                    `;
-                }).join(""));
-            }
-
-            const showNote = cs.noteOpen || cs.noteText.trim() || cs.attachments.length > 0;
-            rows.push(`<div class="ledger-divider"></div>`);
-            rows.push(`
-                <div class="ledger-row" style="cursor:default">
-                    <div class="ledger-key">备注</div>
-                    <div class="ledger-val-col is-full">
-                        ${showNote ? `
-                            <textarea class="sc-textarea" rows="2" data-v="${v}" data-note-input="1" placeholder="写一句补充意见（可选）">${esc(cs.noteText)}</textarea>
-                            ${renderAttachStrip(v, cs.attachments, true)}
-                            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px">
-                                <button type="button" class="sc-text-btn" style="margin-left:-7px" data-v="${v}" data-act="add-attach">${icon("image")}<span>贴图</span></button>
-                                <button type="button" class="sc-text-btn" data-v="${v}" data-act="toggle-note">收起</button>
-                            </div>
-                        ` : `
-                            <button type="button" class="ledger-note-trigger" data-v="${v}" data-act="toggle-note">
-                                <span>写一句或贴图…</span>
-                                ${icon("image")}
-                            </button>
-                        `}
-                    </div>
-                </div>
-            `);
-
-            bodyHtml = rows.join("");
-            footHtml = `
-                <div class="ledger-rule"></div>
-                <footer class="ledger-foot">
-                    <span class="ledger-summary ${s.offMissing ? "is-warn" : ""} num">${esc(s.text)}</span>
-                    <button type="button" class="sc-submit-btn" data-v="${v}" data-act="submit" ${s.canSubmit ? "" : "disabled"}>提交</button>
-                </footer>
-            `;
+            statusText = `${st.total} 题都答了`;
         }
 
-        return `
-            <div class="ledger-card">
-                <header class="ledger-head">${headLeft}<div class="ledger-head-acts">${headRight}</div></header>
-                <div class="ledger-rule"></div>
-                <div class="ledger-body sc-scroll">${bodyHtml}</div>
-                ${footHtml}
-            </div>
-        `;
+        const parts = [
+            st.filledCount > 0 ? `${st.filledCount} 题` : "",
+            st.annoCount > 0 ? `${st.annoCount} 条标注` : "",
+        ].filter(Boolean);
+        const submitLabel = parts.length > 0
+            ? `提交 ${parts.join("、")}`
+            : ls.overall.trim() !== "" || ls.overallImages.length > 0
+                ? "提交备注"
+                : "都跳过，提交";
+
+        return {canSubmit, statusText, statusWarn, jumpMissing, submitLabel, st};
     }
 
-    // ========================================================================
-    // Variant C: 柔雾轻卡 (glass-compact)
-    // ========================================================================
-    function renderGlass(v, cs) {
-        const s = colSummary(cs);
-        const anchorDockHtml = `
-            <div class="glass-anchor-dock">
-                <span class="glass-dock-meta num">
-                    <span>${s.ansCount}/${cs.totalCount}</span>
-                    ${s.annCount ? `<span>标注 ${s.annCount}</span>` : ""}
-                </span>
-                <button type="button" class="glass-dock-toggle ${cs.open ? "is-open" : "is-closed"}" data-v="${v}" data-act="${cs.open ? "close" : "open"}">
-                    <span>${cs.open ? "收起" : cs.view === "submitted" ? "查看记录" : "核对提交"}</span>
-                    ${cs.open ? icon("chevron-down") : ""}
-                </button>
-            </div>
-        `;
-
-        if (!cs.open) return anchorDockHtml;
-
-        let headLeft = "";
-        let headRight = "";
-        let bodyHtml = "";
-        let noteHtml = "";
-        let footHtml = "";
-
-        if (cs.view === "history") {
-            headLeft = `<button type="button" class="sc-text-btn" style="margin-left:-7px" data-v="${v}" data-act="set-view" data-view="check">${icon("arrow-left")}<span>返回核对</span></button>`;
-            headRight = `<button type="button" class="sc-icon-btn" data-v="${v}" data-act="close" aria-label="关闭">${icon("x")}</button>`;
-            bodyHtml = `<div style="padding:0 4px">${renderHistoryBody(v, cs)}</div>`;
-        } else if (cs.view === "submitted") {
-            headLeft = `<h3 class="glass-title">提交回执</h3>`;
-            headRight = `
-                <button type="button" class="sc-text-btn" data-v="${v}" data-act="set-view" data-view="history">记录 <span class="num">${cs.history.length}</span></button>
-                <button type="button" class="sc-icon-btn" data-v="${v}" data-act="close" aria-label="关闭">${icon("x")}</button>
-            `;
-            bodyHtml = `<div style="padding:0 4px">${renderSubmittedBody(v, cs)}</div>`;
-        } else {
-            headLeft = `
-                <div class="glass-head-left">
-                    <h3 class="glass-title">核对提交</h3>
-                    <span class="glass-count num">${esc(s.countText)}</span>
-                </div>
-            `;
-            headRight = `
-                <button type="button" class="sc-icon-btn" data-v="${v}" data-act="set-view" data-view="history" title="已交记录" aria-label="已交记录">${icon("history")}</button>
-                <button type="button" class="sc-icon-btn" data-v="${v}" data-act="close" title="关闭" aria-label="关闭">${icon("x")}</button>
-            `;
-
-            const blocks = [];
-            if (cs.offpage) {
-                blocks.push(`
-                    <div class="glass-offpage">
-                        <div class="morph-offpage-kicker"><span class="sc-dot is-warn"></span><span>页外必答</span></div>
-                        <div class="morph-offpage-q">${esc(cs.offpage.label)}</div>
-                        ${renderOffpageOptions(v, cs.offpage)}
-                    </div>
-                `);
-            }
-
-            if (cs.answers.length > 0) {
-                blocks.push(cs.answers.map(item => {
-                    const isLong = item.answer.length > 11;
-                    return `
-                        <div class="glass-qa-row" data-v="${v}" data-act="jump-q" data-id="${item.id}">
-                            <div class="glass-qa-flow">
-                                <span class="glass-qa-q">${esc(item.short)}</span>
-                                <span class="glass-qa-a ${isLong ? "is-long" : ""}">${esc(item.answer)}</span>
-                            </div>
-                            ${item.comment ? `<div class="glass-qa-note">${esc(item.comment)}</div>` : ""}
-                            <div class="glass-hover-acts">
-                                <button type="button" class="sc-icon-btn" data-v="${v}" data-act="jump-q" data-id="${item.id}" title="跳回该题" aria-label="跳回">${icon("arrow-up-left")}</button>
-                                <button type="button" class="sc-icon-btn is-danger" data-v="${v}" data-act="del-q" data-id="${item.id}" title="清除本题" aria-label="删除">${icon("x")}</button>
-                            </div>
-                        </div>
-                    `;
-                }).join(""));
-            } else if (!cs.offpage) {
-                blocks.push(`<div class="sc-empty-line" style="padding:6px 8px">尚未选题</div>`);
-            }
-
-            if (cs.missed.length > 0) {
-                blocks.push(`
-                    <button type="button" class="glass-missed-row" data-v="${v}" data-act="toggle-missed">
-                        <span style="display:inline-flex;align-items:center;gap:6px"><span class="sc-dot is-warn"></span><span class="num">${cs.missed.length} 题未答</span></span>
-                        ${icon(cs.missedOpen ? "chevron-down" : "chevron-right")}
-                    </button>
-                `);
-                if (cs.missedOpen) {
-                    blocks.push(`
-                        <div style="padding:0 8px 4px">
-                            ${cs.missed.map(m => `
-                                <div class="ledger-missed-line">
-                                    <span style="cursor:pointer;flex:1" data-v="${v}" data-act="jump-missed" data-id="${m.id}">${esc(m.short)}</span>
-                                    <button type="button" class="sc-text-btn" style="height:22px;padding:0 6px" data-v="${v}" data-act="quick-pick" data-id="${m.id}">选推荐</button>
-                                    <button type="button" class="sc-icon-btn" data-v="${v}" data-act="jump-missed" data-id="${m.id}" title="跳回">${icon("arrow-up-left")}</button>
-                                </div>
-                            `).join("")}
-                        </div>
-                    `);
-                }
-            }
-
-            if (cs.annotations.length > 0) {
-                blocks.push(`<div class="glass-sep"></div>`);
-                blocks.push(cs.annotations.map(ann => {
-                    const isEd = cs.editingAnnId === ann.id;
-                    const dotStyle = ann.color ? `background:${ann.color}` : `background:var(--accent-main)`;
-                    return `
-                        <div class="glass-ann-row">
-                            ${isEd ? renderAnnInlineEditor(v, cs, ann) : `
-                                <div class="glass-ann-comment" data-v="${v}" data-act="jump-ann" data-id="${ann.id}">${esc(ann.note)}</div>
-                                <div class="glass-ann-meta" data-v="${v}" data-act="jump-ann" data-id="${ann.id}">
-                                    <span class="sc-dot" style="${dotStyle}"></span>
-                                    <span class="num">${esc(ann.tag)}</span>
-                                    <span>${esc(ann.target)}</span>
-                                </div>
-                                <div class="glass-hover-acts">
-                                    <button type="button" class="sc-icon-btn" data-v="${v}" data-act="jump-ann" data-id="${ann.id}" title="跳回" aria-label="跳回">${icon("arrow-up-left")}</button>
-                                    <button type="button" class="sc-icon-btn" data-v="${v}" data-act="edit-ann" data-id="${ann.id}" title="修改" aria-label="修改">${icon("pencil")}</button>
-                                    <button type="button" class="sc-icon-btn is-danger" data-v="${v}" data-act="del-ann" data-id="${ann.id}" title="删除" aria-label="删除">${icon("trash")}</button>
-                                </div>
-                            `}
-                        </div>
-                    `;
-                }).join(""));
-            }
-
-            bodyHtml = blocks.join("");
-
-            if (cs.noteOpen || cs.noteText.trim() || cs.attachments.length > 0) {
-                noteHtml = `
-                    <div class="glass-note-box">
-                        <textarea class="sc-textarea" rows="2" data-v="${v}" data-note-input="1" placeholder="补一句整份备注（可选）">${esc(cs.noteText)}</textarea>
-                        ${renderAttachStrip(v, cs.attachments, true)}
-                    </div>
-                `;
-            }
-
-            footHtml = `
-                <footer class="glass-foot">
-                    <div class="glass-foot-left">
-                        <button type="button" class="sc-text-btn ${cs.noteOpen || s.hasNote ? "is-active" : ""}" data-v="${v}" data-act="toggle-note">${icon("plus")}<span>备注</span></button>
-                        <button type="button" class="sc-icon-btn" data-v="${v}" data-act="add-attach" title="贴图" aria-label="贴图">${icon("image")}</button>
-                        ${s.offMissing ? `<span class="morph-dock-hint">先答页外必答</span>` : ""}
-                    </div>
-                    <button type="button" class="sc-submit-btn" data-v="${v}" data-act="submit" ${s.canSubmit ? "" : "disabled"}>提交</button>
-                </footer>
-            `;
-        }
-
-        return `
-            <div class="glass-card">
-                <header class="glass-head">${headLeft}<div style="display:inline-flex;align-items:center;gap:2px">${headRight}</div></header>
-                <div class="glass-body sc-scroll">${bodyHtml}</div>
-                ${noteHtml}
-                ${footHtml}
-            </div>
-            ${anchorDockHtml}
-        `;
-    }
-
-    // ---- Render Single Variant Mount ----
-    function renderVariant(v) {
-        const mount = document.querySelector(`[data-mount="${v}"]`);
+    function renderLeftSheet() {
+        const mount = document.getElementById("left-sheet-mount");
         if (!mount) return;
-        const cs = appState.cols[v];
-        if (v === "dock-grow") mount.innerHTML = renderMorph(v, cs);
-        else if (v === "paper-ledger") mount.innerHTML = renderLedger(v, cs);
-        else mount.innerHTML = renderGlass(v, cs);
-    }
+        const prevBody = mount.querySelector(".sheet-body");
+        const prevScroll = prevBody ? prevBody.scrollTop : 0;
 
-    // ---- Action Dispatch Inside Any Sheet ----
-    function handleSheetAction(v, act, el) {
-        const cs = appState.cols[v];
-        if (!cs) return;
-        const id = el.getAttribute("data-id");
+        const ls = appState.left;
+        const info = computeFooterInfo(ls);
 
-        switch (act) {
-            case "open":
-                cs.open = true;
-                renderVariant(v);
-                break;
-            case "close":
-                cs.open = false;
-                cs.editingAnnId = null;
-                renderVariant(v);
-                break;
-            case "set-view":
-                cs.view = el.getAttribute("data-view") || "check";
-                cs.editingAnnId = null;
-                renderVariant(v);
-                break;
-            case "toggle-missed":
-                cs.missedOpen = !cs.missedOpen;
-                renderVariant(v);
-                break;
-            case "toggle-note":
-                cs.noteOpen = !cs.noteOpen;
-                renderVariant(v);
-                if (cs.noteOpen) {
-                    const ta = document.querySelector(`[data-mount="${v}"] [data-note-input]`);
-                    ta?.focus();
-                }
-                break;
-            case "add-attach":
-                cs.noteOpen = true;
-                cs.attachments.push({ name: `参考图-${cs.attachments.length + 1}.webp`, src: "img/attach-sample.webp" });
-                renderVariant(v);
-                break;
-            case "rm-attach": {
-                const idx = Number(el.getAttribute("data-idx"));
-                cs.attachments.splice(idx, 1);
-                renderVariant(v);
-                break;
-            }
-            case "pick-offpage":
-                if (cs.offpage) {
-                    cs.offpage.value = el.getAttribute("data-opt");
-                    renderVariant(v);
-                }
-                break;
-            case "jump-q": {
-                const item = cs.answers.find(a => a.id === id);
-                if (item) triggerJump(v, `第 ${item.num} 题 · ${item.short}`, item.scrollY, item.ringTop);
-                break;
-            }
-            case "jump-missed": {
-                const m = cs.missed.find(x => x.id === id);
-                if (m) triggerJump(v, `第 ${m.num} 题 · ${m.short}（未答）`, m.scrollY, m.ringTop);
-                break;
-            }
-            case "quick-pick": {
-                const idx = cs.missed.findIndex(x => x.id === id);
-                if (idx >= 0) {
-                    const m = cs.missed.splice(idx, 1)[0];
-                    cs.answers.push({
-                        id: m.id,
-                        num: m.num,
-                        short: m.short,
-                        scrollY: m.scrollY,
-                        ringTop: m.ringTop,
-                        answer: m.recommended,
-                        comment: "",
-                    });
-                    cs.answers.sort((a, b) => a.num - b.num);
-                    renderVariant(v);
-                }
-                break;
-            }
-            case "del-q": {
-                const idx = cs.answers.findIndex(a => a.id === id);
-                if (idx >= 0) {
-                    const removed = cs.answers.splice(idx, 1)[0];
-                    const qRef = ALL_QUESTIONS.find(q => q.id === removed.id);
-                    if (qRef) {
-                        cs.missed.push({
-                            id: qRef.id,
-                            num: qRef.num,
-                            short: qRef.short,
-                            scrollY: qRef.scrollY,
-                            ringTop: qRef.ringTop,
-                            recommended: qRef.options[0],
-                        });
-                        cs.missed.sort((a, b) => a.num - b.num);
-                    }
-                    renderVariant(v);
-                }
-                break;
-            }
-            case "jump-ann": {
-                const ann = cs.annotations.find(a => a.id === id);
-                if (ann) triggerJump(v, `${ann.tag} · ${ann.target}`, ann.scrollY, ann.ringTop);
-                break;
-            }
-            case "edit-ann": {
-                const ann = cs.annotations.find(a => a.id === id);
-                if (ann) {
-                    cs.editingAnnId = ann.id;
-                    cs.editingAnnDraft = ann.note;
-                    renderVariant(v);
-                    const ta = document.querySelector(`[data-mount="${v}"] [data-ann-input="${ann.id}"]`);
-                    ta?.focus();
-                    if (ta) ta.selectionStart = ta.value.length;
-                }
-                break;
-            }
-            case "cancel-edit-ann":
-                cs.editingAnnId = null;
-                renderVariant(v);
-                break;
-            case "save-edit-ann": {
-                const ann = cs.annotations.find(a => a.id === id);
-                const val = cs.editingAnnDraft.trim();
-                if (ann && val) ann.note = val;
-                cs.editingAnnId = null;
-                renderVariant(v);
-                break;
-            }
-            case "del-ann":
-                cs.annotations = cs.annotations.filter(a => a.id !== id);
-                if (cs.editingAnnId === id) cs.editingAnnId = null;
-                renderVariant(v);
-                break;
-            case "submit": {
-                const s = colSummary(cs);
-                if (!s.canSubmit) return;
-                const lines = [];
-                if (cs.offpage && cs.offpage.value) {
-                    const chosen = cs.offpage.options.find(o => o.value === cs.offpage.value);
-                    lines.push(`页外题：${chosen ? chosen.label : cs.offpage.value}`);
-                }
-                for (const a of cs.answers) lines.push(`${a.short}：${a.answer}`);
-                for (const ann of cs.annotations) lines.push(`${ann.tag}：${ann.note}`);
-                if (cs.noteText.trim()) lines.push(`备注：${cs.noteText.trim()}`);
-                if (lines.length === 0) lines.push("跳过未答题并提交");
+        if (!ls.open) {
+            const dockText = ls.view === "submitted"
+                ? "交好了"
+                : `${info.st.answeredCount} / ${info.st.total} 题`;
+            mount.innerHTML = `
+                <div class="dock-pill">
+                    <span class="dock-summary num ${info.st.empty.length > 0 && ls.view !== "submitted" ? "is-warn" : ""}">${esc(dockText)}</span>
+                    <button type="button" class="nb-btn nb-btn-primary nb-btn-sm" data-action="open-sheet">核对提交</button>
+                </div>
+            `;
+            return;
+        }
 
-                cs.receipt = { summary: s.text, lines };
-                cs.history.unshift({
-                    id: `h-${Date.now()}`,
-                    at: "刚刚",
-                    version: "v2",
-                    summary: s.text,
-                    lines: lines.slice(0, 4),
-                    note: cs.noteText.trim(),
-                    attachments: cs.attachments.map(a => ({ ...a })),
-                });
-                cs.view = "submitted";
-                cs.notifyState = "idle";
-                renderVariant(v);
-                break;
-            }
-            case "notify":
-                cs.notifyState = "sent";
-                renderVariant(v);
-                break;
-            case "adopt":
-                cs.notifyState = "adopted";
-                renderVariant(v);
-                break;
-            case "reopen-draft":
-                appState.cols[v] = createColumnState(appState.preset);
-                renderVariant(v);
-                break;
+        const titleText = ls.view === "history"
+            ? "以前交过的"
+            : ls.view === "submitted"
+                ? "核对"
+                : "核对";
+
+        let bodyHtml = "";
+        if (ls.view === "history") {
+            bodyHtml = renderLeftHistory(ls);
+        } else if (ls.view === "submitted") {
+            bodyHtml = renderLeftSubmitted(ls);
+        } else {
+            bodyHtml = `${renderLeftQuestions(ls)}${renderLeftAnnotations(ls)}`;
+        }
+
+        const footHtml = ls.view === "form"
+            ? `
+                <footer class="sheet-foot">
+                    <div class="note-inline-wrap">
+                        <div class="note-inline-bar">
+                            <input
+                                type="text"
+                                class="note-inline-input"
+                                data-action="input-overall"
+                                value="${esc(ls.overall)}"
+                                placeholder="给整份写一句"
+                                aria-label="整份备注"
+                            >
+                            <button type="button" class="nb-icon-btn nb-icon-btn-xs" data-action="add-overall-image" aria-label="给备注附图片" title="附图片">${ICONS.image}</button>
+                        </div>
+                        ${renderAttachmentStrip("", ls.overallImages)}
+                    </div>
+                    <div class="sheet-submit-row">
+                        <span class="sheet-status-wrap">
+                            <span class="sheet-status num ${info.statusWarn ? "is-warn" : ""}">${esc(info.statusText)}</span>
+                            ${info.jumpMissing ? `<button type="button" class="status-jump-btn" data-action="jump-missing">去答</button>` : ""}
+                        </span>
+                        <div class="sheet-submit-actions">
+                            <button type="button" class="nb-btn nb-btn-primary num" data-action="submit-sheet" ${info.canSubmit ? "" : "disabled"}>${esc(info.submitLabel)}</button>
+                        </div>
+                    </div>
+                </footer>
+            `
+            : ls.view === "submitted"
+                ? `
+                    <footer class="sheet-foot">
+                        <div class="sheet-submit-row">
+                            <span class="sheet-status">已保存为最新答复</span>
+                            <div class="sheet-submit-actions">
+                                <button type="button" class="nb-btn nb-btn-secondary nb-btn-sm" data-action="reopen-edit">再改改</button>
+                                <button type="button" class="nb-btn nb-btn-primary nb-btn-sm" data-action="close-sheet">收起</button>
+                            </div>
+                        </div>
+                    </footer>
+                `
+                : "";
+
+        mount.innerHTML = `
+            <div class="sheet-card" role="dialog" aria-label="核对单：选项按钮版">
+                <header class="sheet-head">
+                    <div class="sheet-head-left">
+                        <h2 class="sheet-title">${esc(titleText)}</h2>
+                    </div>
+                    <div class="sheet-head-actions">
+                        <button
+                            type="button"
+                            class="nb-btn nb-btn-ghost num ${ls.view === "history" ? "is-active" : ""}"
+                            data-action="toggle-history"
+                        >${ls.view === "history" ? "回到核对" : `交过 ${ls.history.length} 次`}</button>
+                        <button
+                            type="button"
+                            class="nb-icon-btn"
+                            data-action="close-sheet"
+                            aria-label="收起核对单"
+                            title="收起"
+                        >${ICONS.close}</button>
+                    </div>
+                </header>
+                <div class="sheet-body scroll-thin">${bodyHtml}</div>
+                ${footHtml}
+            </div>
+        `;
+
+        const newBody = mount.querySelector(".sheet-body");
+        const head = mount.querySelector(".sheet-head");
+        if (newBody) {
+            newBody.scrollTop = prevScroll;
+            if (head) head.classList.toggle("is-scrolled", newBody.scrollTop > 4);
+            newBody.addEventListener("scroll", () => {
+                if (head) head.classList.toggle("is-scrolled", newBody.scrollTop > 4);
+            }, {passive: true});
         }
     }
 
-    // ---- Event Wiring ----
+    function updateLeftFooterLive() {
+        const mount = document.getElementById("left-sheet-mount");
+        if (!mount) return;
+        const info = computeFooterInfo(appState.left);
+        const btn = mount.querySelector('[data-action="submit-sheet"]');
+        const statusEl = mount.querySelector(".sheet-status");
+        if (btn) {
+            btn.disabled = !info.canSubmit;
+            btn.textContent = info.submitLabel;
+        }
+        if (statusEl) {
+            statusEl.textContent = info.statusText;
+            statusEl.classList.toggle("is-warn", info.statusWarn);
+        }
+    }
+
+    function renderLeftAll() {
+        renderLeftScene();
+        renderLeftSheet();
+    }
+
+    function focusLeft(selector) {
+        requestAnimationFrame(() => {
+            const el = document.querySelector(`#left-sheet-mount ${selector}`);
+            if (el) {
+                el.focus();
+                if (typeof el.setSelectionRange === "function" && el.value) {
+                    el.setSelectionRange(el.value.length, el.value.length);
+                }
+            }
+        });
+    }
+
+    /* ========================================================================
+     * Event Listeners (Mouse + Keyboard)
+     * ======================================================================== */
     document.addEventListener("click", (e) => {
-        // 1. Clicking inside sheet action controls
-        const actEl = e.target.closest("[data-act]");
-        if (actEl) {
-            e.stopPropagation();
-            handleSheetAction(actEl.getAttribute("data-v"), actEl.getAttribute("data-act"), actEl);
+        const presetBtn = e.target.closest(".preset-btn");
+        if (presetBtn) {
+            applyPreset(presetBtn.dataset.preset);
             return;
         }
 
-        // 2. Clicking backdrop closes that column's card (just like real canvas outside click)
-        const stageBg = e.target.closest("[data-stage-bg]");
-        if (stageBg) {
-            const v = stageBg.getAttribute("data-stage-bg");
-            if (appState.cols[v]?.open) {
-                appState.cols[v].open = false;
-                renderVariant(v);
+        if (e.target.closest("#btn-toggle-theme")) {
+            applyTheme(appState.theme === "dark" ? "light" : "dark");
+            return;
+        }
+
+        const choiceCard = e.target.closest(".choice-card");
+        if (choiceCard) {
+            const val = choiceCard.dataset.pickVal;
+            if (e.target.id === "board-other-input") {
+                selectBoardOption(OTHER_VAL);
+                return;
+            }
+            selectBoardOption(val, {focusOther: val === OTHER_VAL});
+            return;
+        }
+
+        const pagePick = e.target.closest("[data-page-pick]");
+        if (pagePick) {
+            const q = appState.left.questions.find((item) => item.id === pagePick.dataset.qid);
+            if (!q) return;
+            const val = pagePick.dataset.pagePick;
+            if (q.type === "multi") {
+                const cur = Array.isArray(q.value) ? [...q.value] : [];
+                const idx = cur.indexOf(val);
+                if (idx >= 0) cur.splice(idx, 1);
+                else cur.push(val);
+                q.value = cur;
+            } else {
+                q.value = val;
+            }
+            renderLeftAll();
+            if (val === OTHER_VAL) {
+                focusLeft(`[data-other-input="${q.id}"]`);
             }
             return;
         }
 
-        // 3. Picking one of the 3 options
-        const optHead = e.target.closest("[data-pick-val]");
-        if (optHead) {
-            pickVariantOption(optHead.getAttribute("data-pick-val"));
+        const actEl = e.target.closest("[data-action]");
+        if (!actEl) return;
+        const action = actEl.dataset.action;
+        const ls = appState.left;
+        const q = actEl.dataset.qid ? ls.questions.find((item) => item.id === actEl.dataset.qid) : null;
+
+        if (action === "open-sheet") {
+            ls.open = true;
+            renderLeftSheet();
+            return;
+        }
+        if (action === "close-sheet") {
+            ls.open = false;
+            renderLeftSheet();
+            return;
+        }
+        if (action === "toggle-history") {
+            ls.view = ls.view === "history" ? "form" : "history";
+            renderLeftSheet();
+            return;
+        }
+        if (action === "reopen-edit") {
+            ls.view = "form";
+            renderLeftSheet();
+            return;
+        }
+        if (action === "jump-missing") {
+            const target = ls.questions.find((item) => item.required && !isFilled(item))
+                ?? ls.questions.find((item) => !isFilled(item));
+            if (target) {
+                const card = document.querySelector(`#left-sheet-mount [data-q-card="${target.id}"]`);
+                card?.scrollIntoView({block: "center", behavior: "smooth"});
+                card?.querySelector("button, textarea, input")?.focus();
+            }
+            return;
+        }
+        if (action === "submit-sheet") {
+            const filled = ls.questions.filter((item) => isFilled(item));
+            const parts = [
+                filled.length > 0 && `${filled.length} 题`,
+                ls.annotations.length > 0 && `${ls.annotations.length} 条标注`,
+                ls.overall.trim() !== "" && "整份备注",
+            ].filter(Boolean);
+            ls.lastSummary = parts.join("、") || "全部跳过";
+            ls.history.unshift({
+                when: "刚刚",
+                version: "第 2 版",
+                read: false,
+                note: ls.overall.trim(),
+                items: filled.map((item) => [item.label, answerText(item), item.type === "text" ? "" : item.note.trim()]),
+            });
+            ls.view = "submitted";
+            renderLeftSheet();
+            return;
+        }
+        if (action === "pick-single" && q) {
+            const val = actEl.dataset.val;
+            q.value = val;
+            renderLeftAll();
+            if (val === OTHER_VAL) {
+                focusLeft(`[data-other-input="${q.id}"]`);
+            }
+            return;
+        }
+        if (action === "toggle-multi" && q) {
+            const val = actEl.dataset.val;
+            const cur = Array.isArray(q.value) ? [...q.value] : [];
+            const idx = cur.indexOf(val);
+            const added = idx < 0;
+            if (added) cur.push(val);
+            else cur.splice(idx, 1);
+            q.value = cur;
+            renderLeftAll();
+            if (val === OTHER_VAL && added) {
+                focusLeft(`[data-other-input="${q.id}"]`);
+            }
+            return;
+        }
+        if (action === "open-note" && q) {
+            q.showNote = true;
+            renderLeftSheet();
+            focusLeft(`[data-note-input="${q.id}"]`);
+            return;
+        }
+        if (action === "add-image" && q) {
+            q.images.push({
+                id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                src: "b/img/chat.webp",
+                name: "参考图",
+            });
+            renderLeftSheet();
+            return;
+        }
+        if (action === "add-overall-image") {
+            ls.overallImages.push({
+                id: `oatt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                src: "b/img/home.webp",
+                name: "参考图",
+            });
+            renderLeftSheet();
+            return;
+        }
+        if (action === "remove-image") {
+            const imgId = actEl.dataset.imgId;
+            if (q) {
+                q.images = q.images.filter((img) => img.id !== imgId);
+            } else {
+                ls.overallImages = ls.overallImages.filter((img) => img.id !== imgId);
+            }
+            renderLeftSheet();
+            return;
+        }
+        if (action === "clear-q" && q) {
+            q.value = q.type === "multi" ? [] : undefined;
+            q.note = "";
+            q.showNote = false;
+            q.images = [];
+            renderLeftAll();
+            return;
+        }
+        if (action === "jump-q" && q) {
+            revealInLeftCanvas(`[data-ask="${q.id}"]`);
+            return;
+        }
+        if (action === "jump-anno") {
+            revealInLeftCanvas(`[data-pin="${actEl.dataset.annoId}"]`);
+            return;
+        }
+        if (action === "edit-anno") {
+            ls.editingAnnoId = actEl.dataset.annoId;
+            renderLeftSheet();
+            focusLeft(`[data-anno-input="${actEl.dataset.annoId}"]`);
+            return;
+        }
+        if (action === "save-anno") {
+            const annoId = actEl.dataset.annoId;
+            const input = document.querySelector(`#left-sheet-mount [data-anno-input="${annoId}"]`);
+            const anno = ls.annotations.find((a) => a.id === annoId);
+            if (anno && input && input.value.trim()) {
+                anno.note = input.value.trim();
+            }
+            ls.editingAnnoId = null;
+            renderLeftSheet();
+            return;
+        }
+        if (action === "cancel-anno") {
+            ls.editingAnnoId = null;
+            renderLeftSheet();
+            return;
+        }
+        if (action === "delete-anno") {
+            ls.annotations = ls.annotations.filter((a) => a.id !== actEl.dataset.annoId);
+            renderLeftAll();
+            return;
+        }
+    });
+
+    document.addEventListener("input", (e) => {
+        const target = e.target;
+        if (target.id === "board-other-input") {
+            appState.boardOtherText = target.value;
+            if (target.value.trim() !== "" || appState.boardSelection === OTHER_VAL) {
+                appState.boardSelection = OTHER_VAL;
+                renderBoardChoice();
+            }
+            syncBoardToNbdev();
             return;
         }
 
-        // 4. Switching scenario preset
-        const presetBtn = e.target.closest("[data-preset]");
-        if (presetBtn) {
-            resetAllToPreset(presetBtn.getAttribute("data-preset"));
+        const action = target.dataset.action;
+        if (!action) return;
+        const ls = appState.left;
+
+        if (action === "input-overall") {
+            ls.overall = target.value;
+            updateLeftFooterLive();
+            return;
+        }
+
+        const q = ls.questions.find((item) => item.id === target.dataset.qid);
+        if (!q) return;
+
+        if (action === "input-text") {
+            q.value = target.value;
+            updateLeftFooterLive();
+            return;
+        }
+        if (action === "input-note-q") {
+            q.note = target.value;
+            updateLeftFooterLive();
             return;
         }
     });
 
     document.addEventListener("keydown", (e) => {
-        const optHead = e.target.closest("[data-pick-val]");
-        if (optHead && (e.key === "Enter" || e.key === " ")) {
+        const choiceCard = e.target.closest(".choice-card");
+        if (choiceCard && e.target === choiceCard && (e.key === "Enter" || e.key === " ")) {
             e.preventDefault();
-            pickVariantOption(optHead.getAttribute("data-pick-val"));
-        }
-    });
-
-    document.addEventListener("input", (e) => {
-        const noteEl = e.target.closest("[data-note-input]");
-        if (noteEl) {
-            const v = noteEl.getAttribute("data-v");
-            if (appState.cols[v]) appState.cols[v].noteText = noteEl.value;
+            const val = choiceCard.dataset.pickVal;
+            selectBoardOption(val, {focusOther: val === OTHER_VAL});
             return;
         }
-        const annEl = e.target.closest("[data-ann-input]");
-        if (annEl) {
-            const v = annEl.getAttribute("data-v");
-            if (appState.cols[v]) appState.cols[v].editingAnnDraft = annEl.value;
+
+        if (e.target.dataset.annoInput && e.key === "Enter") {
+            e.preventDefault();
+            document.querySelector(`#left-sheet-mount [data-action="save-anno"][data-anno-id="${e.target.dataset.annoInput}"]`)?.click();
+            return;
+        }
+
+        const troughBtn = e.target.closest(".nb-trough-btn");
+        if (troughBtn && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+            const trough = troughBtn.closest(".nb-trough");
+            const btns = Array.from(trough?.querySelectorAll(".nb-trough-btn") || []);
+            const idx = btns.indexOf(troughBtn);
+            if (idx >= 0 && btns.length > 1) {
+                e.preventDefault();
+                const nextBtn = btns[(idx + (e.key === "ArrowRight" ? 1 : -1) + btns.length) % btns.length];
+                const qid = nextBtn.dataset.qid;
+                const val = nextBtn.dataset.val;
+                nextBtn.click();
+                if (val !== OTHER_VAL) {
+                    focusLeft(`[data-q-card="${qid}"] [data-val="${val}"]`);
+                }
+            }
         }
     });
 
-    document.getElementById("btn-toggle-theme")?.addEventListener("click", () => {
-        applyTheme(appState.appearance === "dark" ? "light" : "dark");
+    // Keep iframe theme synchronized after any reload
+    document.getElementById("frame-radio-row")?.addEventListener("load", () => {
+        syncIframeTheme(appState.theme);
     });
 
-    document.getElementById("btn-toggle-comment")?.addEventListener("click", () => {
-        const bar = document.getElementById("comment-bar");
-        const btn = document.getElementById("btn-toggle-comment");
-        const open = bar.classList.toggle("is-open");
-        btn.classList.toggle("is-active", open);
-        if (open) document.getElementById("q-comment-input")?.focus();
-    });
+    /* ========================================================================
+     * Host nbdev Bridge Sync (Theme + Bidirectional Draft)
+     * ======================================================================== */
+    let bridgeBound = false;
+    function initNbdevBridge() {
+        const nbdev = window.nbdev;
+        if (!nbdev || bridgeBound) return;
+        bridgeBound = true;
 
-    document.getElementById("q-comment-input")?.addEventListener("input", (e) => {
-        appState.questionComment = e.target.value;
-        if (window.nbdev?.draft?.comment) window.nbdev.draft.comment(QUESTION_ID, appState.questionComment);
-    });
-
-    // ---- Initial Mount & nbdev Context Sync ----
-    applyTheme(appState.appearance);
-    resetAllToPreset(appState.preset);
-
-    const nbdev = window.nbdev;
-    if (nbdev) {
-        if (nbdev.context?.theme) applyTheme(nbdev.context.theme);
-        if (typeof nbdev.onContextChange === "function") {
-            nbdev.onContextChange((ctx) => { if (ctx?.theme) applyTheme(ctx.theme); });
+        if (nbdev.context?.theme) {
+            applyTheme(nbdev.context.theme);
         }
-        if (nbdev.draft) {
-            const applyDraft = (st) => {
-                appState.selectedOption = st?.values?.[QUESTION_ID] ?? null;
-                appState.questionComment = st?.comments?.[QUESTION_ID] ?? "";
-                syncOptionUI();
-            };
-            applyDraft(nbdev.draft.getState());
-            nbdev.draft.onChange(applyDraft);
+        nbdev.onContextChange?.((ctx) => {
+            if (ctx?.theme) applyTheme(ctx.theme);
+        });
+
+        const applyHostDraft = (draft) => {
+            if (!draft) return;
+            const val = draft.values?.["sheet-look"];
+            if (val === "all-open" || val === "radio-row" || val === OTHER_VAL) {
+                appState.boardSelection = val;
+            } else if (val === undefined || val === null) {
+                appState.boardSelection = null;
+            }
+            const comment = draft.comments?.["sheet-look"];
+            const otherInput = document.getElementById("board-other-input");
+            if (document.activeElement !== otherInput) {
+                if (typeof comment === "string") {
+                    appState.boardOtherText = comment;
+                } else if (appState.boardSelection !== OTHER_VAL) {
+                    appState.boardOtherText = "";
+                }
+            }
+            renderBoardChoice();
+        };
+
+        if (typeof nbdev.draft?.getState === "function") {
+            applyHostDraft(nbdev.draft.getState());
         }
+        nbdev.draft?.onChange?.(applyHostDraft);
     }
+
+    // Boot
+    const params = new URLSearchParams(location.search);
+    const initialTheme = params.get("theme") === "dark" ? "dark" : "light";
+    const initialCase = params.get("case") && Object.hasOwn(window.CASES, params.get("case")) ? params.get("case") : "default";
+    appState.theme = initialTheme;
+    appState.preset = initialCase;
+    appState.left = createLeftState(initialCase);
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.preset === initialCase);
+    });
+    applyTheme(initialTheme);
+    syncIframeCase(initialCase);
+    renderBoardChoice();
+    renderLeftAll();
+    initNbdevBridge();
+    window.addEventListener("nbdev:sdk-ready", initNbdevBridge, {once: true});
 })();

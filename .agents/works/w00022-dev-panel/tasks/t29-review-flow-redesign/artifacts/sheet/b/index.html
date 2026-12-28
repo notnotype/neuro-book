@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>核对单</title>
+<script>document.documentElement.dataset.nbAppearance = new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light";</script>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="scene.css">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body data-nbdev-no-zoom>
+<div id="scene"></div>
+<aside id="sheet" class="sheet" tabindex="-1" aria-label="核对单"></aside>
+<dialog id="viewer" class="viewer" aria-label="看图"></dialog>
+<div id="live" class="sr-only" role="status"></div>
+<script src="icons.js"></script>
+<script src="data.js"></script>
+<script src="scene.js"></script>
+<script src="sheet.js"></script>
+</body>
+</html>
