@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>思考控件：墨色波纹 × 星空（三稿对比）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:12px 18px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1420px;margin:0 auto;display:grid;gap:24px}
+h2{font-size:18px;margin:0}p{margin:0}
+.desc{opacity:.8;margin-top:4px;max-width:1040px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.tabs button{font:inherit;font-size:13px;padding:4px 12px;border:0;border-radius:9px;background:none;color:inherit;opacity:.72;cursor:pointer;display:grid}
+.tabs button::after{content:attr(data-t);height:0;visibility:hidden;font-weight:600;overflow:hidden}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+figure{margin:0;min-width:0}figcaption{font-size:13px;font-weight:600;margin:0 0 6px}
+.sub{font-size:12px;font-weight:400;opacity:.72;display:block;margin-top:2px}
+.crop{position:relative;height:780px;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+.host{position:absolute;top:0;right:0;width:1440px;height:100%;visibility:hidden}.host.ready{visibility:visible}
+.full{position:absolute;z-index:2;left:8px;bottom:8px;font:inherit;font-size:12px;padding:3px 9px;border:0;border-radius:8px;background:#fffdf8;color:#2b2822;box-shadow:0 1px 4px rgba(60,45,20,.22);cursor:pointer}
+.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.9;line-height:1.65}
+@media(max-width:960px){.cols{grid-template-columns:1fr}}
+</style></head><body><main>
+<section class="right" data-first="stars" data-nbdev-question="r7-star-think" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="star-c:选 C 沉沙成河（推荐）|star-a:选 A 星出墨海|star-b:选 B 星弦|wave:保留原版纯墨色波纹|tweak:还要再改，我来写" data-nbdev-recommend="star-c" data-nbdev-label="「思考」墨色波纹 × 星空，选哪一种？">
+  <h2>「思考」墨色波纹 × 星空 · 三种融合动效</h2>
+  <p class="desc" data-nbdev-desc>Claude Opus 5.6 基于 NeuroBook 星海与「赤星之节」金环做出三版活交互：点、拖、方向键皆可用，改档后亮色转赤红、暗色转金，拖回默认档或点「还原」一步恢复。先点进任意画框内，平时慢漂就会启动；点左下「整屏试」可开演示抽屉切换 2/3/4/6 档、320 窄栏与减少动画。</p>
+  <div class="tabs">
+    <button type="button" data-t="星空三稿" data-st="stars" class="on">星空三稿</button>
+    <button type="button" data-t="原版波纹对比（含推荐 C 与安静 A）" data-st="compare">原版波纹对比（含推荐 C 与安静 A）</button>
+  </div>
+  <div class="cols">
+    <figure><figcaption><span class="cap-title">C 沉沙成河（推荐）</span><span class="sub">墨粒沉成细线，想得越深扬成星河，拖动搅起墨粒</span></figcaption><div class="crop"><div class="host" data-n="1"></div><button type="button" class="full" data-full>整屏试</button></div></figure>
+    <figure><figcaption><span class="cap-title">A 星出墨海</span><span class="sub">星从水面升起、推开真水波，最安静，“关”最雅</span></figcaption><div class="crop"><div class="host" data-n="2"></div><button type="button" class="full" data-full>整屏试</button></div></figure>
+    <figure><figcaption><span class="cap-title">B 星弦</span><span class="sub">每档一颗星钉在弦上，点亮几颗振几段、连成星座</span></figcaption><div class="crop"><div class="host" data-n="3"></div><button type="button" class="full" data-full>整屏试</button></div></figure>
+  </div>
+  <div class="note">开销与边界（如实汇报）：单块约 292×52 canvas、零新库，Chromium 2× 下拖动均值 0.24–0.69ms（最慢 0.4–1.9ms）；选「关」落定、失焦或收起后 0 帧空转；6 组档数与宽窄拖动零位移。未验真机、触屏、Firefox 与 Safari；品牌赤红/深金/金进真机前需登记为主题变量。</div>
+</section>
+</main>
+<script>
+const go={
+  stars:{"1":[["hash","menu&think=star-c"]],"2":[["hash","menu&think=star-a"]],"3":[["hash","menu&think=star-b"]]},
+  compare:{"1":[["hash","menu&think=wave"]],"2":[["hash","menu&think=star-c"]],"3":[["hash","menu&think=star-a"]]}
+};
+const caps={
+  stars:[
+    ["C 沉沙成河（推荐）","墨粒沉成细线，想得越深扬成星河，拖动搅起墨粒"],
+    ["A 星出墨海","星从水面升起、推开真水波，最安静，“关”最雅"],
+    ["B 星弦","每档一颗星钉在弦上，点亮几颗振几段、连成星座"]
+  ],
+  compare:[
+    ["原版纯墨色波纹（对照）","r6 原版墨色波纹，不含星空元素"],
+    ["C 沉沙成河（推荐）","墨粒沉成细线，想得越深扬成星河，拖动搅起墨粒"],
+    ["A 星出墨海","星从水面升起、推开真水波，最安静，“关”最雅"]
+  ]
+};
+for(const s of document.querySelectorAll("section")){
+  s._st=s.dataset.first;
+  s.addEventListener("click",e=>{
+    const t=e.target.closest("[data-st]"),f=e.target.closest("[data-full]");
+    if(t){e.stopPropagation();s.querySelectorAll("[data-st]").forEach(b=>b.classList.toggle("on",b===t));s._st=t.dataset.st;mount(s)}
+    else if(f){e.stopPropagation();window.nbdev.stage.openFullscreen("m.html","波纹 × 星空（全功能演示）")}
+  },true);
+}
+const wait=new Map();
+addEventListener("message",e=>{
+  for(const [h,st] of wait){
+    const f=h.querySelector("iframe");
+    if(f&&f.contentWindow===e.source){
+      if(e.data?.type==="board:ready")f.contentWindow.postMessage({type:"board:go",acts:go[st][h.dataset.n]},"*");
+      if(e.data?.type==="board:done")h.classList.add("ready");
+    }
+  }
+});
+function mount(s){
+  s._on=true;
+  s.querySelectorAll(".host").forEach((h,i)=>{
+    const c=caps[s._st][i];
+    const fig=h.closest("figure");
+    fig.querySelector(".cap-title").textContent=c[0];
+    fig.querySelector(".sub").textContent=c[1];
+    h.classList.remove("ready");
+    wait.set(h,s._st);
+    window.nbdev.embed(h,"m.html",{height:"780px",title:c[0]});
+  });
+}
+function drop(s){s._on=false;for(const h of s.querySelectorAll(".host")){wait.delete(h);h.replaceChildren()}}
+const start=()=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&!e.target._on)mount(e.target);else if(!e.isIntersecting&&e.target._on)drop(e.target)}),{rootMargin:"300px 0px"});document.querySelectorAll("section").forEach(s=>io.observe(s))};
+(function w(){window.nbdev?.embed?start():setTimeout(w,60)})();
+</script>
+<template><div data-nbdev-embed="m.html"></div></template>
+</body></html>

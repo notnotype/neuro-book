@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "r7-star",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "思考控件：墨色波纹 × 星空（三稿对比）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "86f013ff69fd95865599ae82a1e3dd07c5a2ca5892efad300964133c738be4a3",
+    "files": [
+        "index.html",
+        "m.html",
+        "notes.md"
+    ],
+    "questions": [
+        {
+            "id": "r7-star-think",
+            "type": "single",
+            "label": "「思考」墨色波纹 × 星空，选哪一种？",
+            "options": [
+                {
+                    "value": "star-c",
+                    "label": "选 C 沉沙成河（推荐）"
+                },
+                {
+                    "value": "star-a",
+                    "label": "选 A 星出墨海"
+                },
+                {
+                    "value": "star-b",
+                    "label": "选 B 星弦"
+                },
+                {
+                    "value": "wave",
+                    "label": "保留原版纯墨色波纹"
+                },
+                {
+                    "value": "tweak",
+                    "label": "还要再改，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "star-c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T23:16:39.854Z"
+}
