@@ -587,10 +587,20 @@ html[data-theme="dark"] .av-img { filter: brightness(0.93); }
   display: inline-grid; place-items: center; flex: none;
 }
 
+/* 选中时字变粗，宽度按粗体预先留好；等你的件数挂在头像角上，不占一行里的位置。切换时谁都不挪位 */
+.hold { display: inline-grid; }
+.hold::after { content: attr(data-t); font-weight: 600; height: 0; visibility: hidden; overflow: hidden; }
+.av-cnt {
+  position: absolute; top: -5px; right: -6px; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box;
+  border-radius: 7px; background: var(--warn); color: #fff; font-size: 10px; font-weight: 600; line-height: 14px; text-align: center;
+  box-shadow: 0 0 0 1.5px var(--surface-sidebar);
+}
+.r-tab-bot { gap: 9px; }
+
 /* 窄栏（≤336px）自适应：本章剧情自动简称“剧情”，零挤压零溢出 */
 .r-tab-plot .lbl-short { display: none; }
 .right-island[data-narrow="1"] .r-tab-plot .lbl-full { display: none; }
-.right-island[data-narrow="1"] .r-tab-plot .lbl-short { display: inline; }
+.right-island[data-narrow="1"] .r-tab-plot .lbl-short { display: inline-grid; }
 .right-island[data-narrow="1"] .r-tab { padding: 0 7px; gap: 4px; font-size: 12.5px; }
 .right-island[data-narrow="1"] .r-tab-bot { padding: 0 6px 0 4px; max-width: 106px; }
 .right-island[data-narrow="1"] .r-tab-pinned { display: none; }
@@ -2415,24 +2425,24 @@ html[data-theme="dark"] .bot-group.expanded {
           title="${inChat ? '展开全部 Bot、会话与派出去的活' : `一键回到 ${botName} 对话`}">
           <span class="av-wrap">
             <img class="av-img" src="${botAvatar}" alt="" />
+            ${botWait > 0 ? `<span class="av-cnt num" aria-label="${botWait} 件等你">${botWait}</span>` : ''}
           </span>
-          <span class="r-tab-label">${esc(botName)}</span>
-          ${botWait > 0 && !inChat ? `<span class="cnt-badge num">${botWait}</span>` : ''}
+          <span class="r-tab-label hold" data-t="${esc(botName)}">${esc(botName)}</span>
           ${ic('chev-down', 'chev')}
         </button>
 
         <button type="button" class="r-tab r-tab-plot ${inPlot ? 'on' : ''}" id="btnPlotHeader"
           role="tab" aria-selected="${inPlot}" title="本章剧情（拍卡、伏笔、人物与知情）">
           ${ic('scroll', 'ic-14')}
-          <span class="lbl-full">本章剧情</span>
-          <span class="lbl-short">剧情</span>
+          <span class="lbl-full hold" data-t="本章剧情">本章剧情</span>
+          <span class="lbl-short hold" data-t="剧情">剧情</span>
         </button>
 
         ${pinnedTool ? `
           <button type="button" class="r-tab r-tab-pinned ${state.activeRightView === pinnedTool.id ? 'on' : ''}" data-switch-view="${pinnedTool.id}"
             role="tab" aria-selected="${state.activeRightView === pinnedTool.id}" title="${esc(pinnedTool.name)}（已钉选）">
             ${ic(pinnedTool.icon, 'ic-14')}
-            <span class="r-tab-label">${esc(pinnedTool.short)}</span>
+            <span class="r-tab-label hold" data-t="${esc(pinnedTool.short)}">${esc(pinnedTool.short)}</span>
             ${pinnedTool.dot ? '<span class="tool-dot"></span>' : ''}
           </button>
         ` : ''}
