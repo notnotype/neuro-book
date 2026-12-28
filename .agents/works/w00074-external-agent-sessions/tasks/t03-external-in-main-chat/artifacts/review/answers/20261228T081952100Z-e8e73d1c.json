@@ -1,0 +1,27 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "review",
+    "answerId": "20261228T081952100Z-e8e73d1c",
+    "artifactVersion": 5,
+    "contentHash": "a8f645d7a3276edaf6396e23073d73d15dab6c7f954b62b91fa8e4d6600b9b6c",
+    "submittedAt": "2026-12-28T08:19:51.744Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r3-model-menu": "other",
+        "r3-switch-dialog": "other",
+        "r3-nomodel-unify": "other",
+        "r3-settings-hub": "other"
+    },
+    "comments": {
+        "r3-model-menu": "太丑了，你这个做的太简约了。我要是简约而不简单，你这里太简约了，所以就砍掉了很多功能呀。",
+        "r3-switch-dialog": "还是丑。不知道这个东西你是用哪个模型做的呀？怎么这么丑？不应该用Gemini Neon模型去做吗？",
+        "r3-nomodel-unify": "还是有一点丑，看看有没有更高级的做法吧。",
+        "r3-settings-hub": "一样的毛病，就是太简约了，你完全就和其他地方不搭了。"
+    },
+    "note": null
+}
