@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>设置“服务商与模型”：重画后的真机</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:18px 24px 90px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1400px;margin:0 auto;display:grid;gap:56px}
+section{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:22px;align-items:start}
+h2{font-size:18px;line-height:1.4;margin:0 0 6px}p{margin:0 0 14px;opacity:.75}
+.shot{position:relative;aspect-ratio:2236/1604;max-height:690px;margin:0 auto;width:100%;max-width:962px}
+.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:12px;visibility:hidden}
+.shot img.on{visibility:visible}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 18px}
+.tabs button{font:inherit;font-size:13px;padding:4px 11px;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer;opacity:.7}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.14)}
+.opts{display:grid;gap:8px}
+[data-nbdev-option]{padding:9px 12px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:10px;cursor:pointer}
+@media(max-width:900px){section{grid-template-columns:1fr}}
+</style></head><body><main>
+<section>
+<div class="shot"><img class="on" src="img2/main-light.webp" alt="现在的真机，亮色"><img src="img2/before.webp" alt="上一版真机"><img src="img2/draft.webp" alt="你选的稿子"><img src="img2/main-dark.webp" alt="现在的真机，暗色"><img src="img2/all-models.webp" alt="全部模型"><img src="img2/one-provider.webp" alt="只接了一家"></div>
+<div data-nbdev-question="b1r-main" data-nbdev-type="single" data-nbdev-label="重画后的主页面"><h2>1. 主页面这样行吗？</h2><p>模型放进白色卡片，和“外观”“谁来做”一个样子，横线都去掉了。测试和编辑按钮鼠标移到那一行才出现。</p>
+<div class="tabs"><button class="on">现在</button><button>上一版</button><button>你选的稿子</button><button>暗色</button><button>全部模型</button><button>只接一家</button></div>
+<div class="opts"><div data-nbdev-option="ok">行</div><div data-nbdev-option="other" >其他，按我说的来</div></div></div>
+</section>
+<section>
+<div class="shot"><img class="on" src="img2/key-rejected.webp" alt="密钥被拒"><img src="img2/chatgpt-expired.webp" alt="ChatGPT 登录失效"></div>
+<div data-nbdev-question="b1r-fail" data-nbdev-type="single" data-nbdev-label="连不上时的提示"><h2>2. 连不上时，这样提示行吗？</h2><p>连接那一块自动展开，写明原因，旁边就是补救的按钮。</p>
+<div class="tabs"><button class="on">密钥被拒</button><button>ChatGPT 登录失效</button></div>
+<div class="opts"><div data-nbdev-option="ok">行</div><div data-nbdev-option="other">其他，按我说的来</div></div></div>
+</section>
+</main><script>
+for(const s of document.querySelectorAll('section')){const b=[...s.querySelectorAll('.tabs button')],i=[...s.querySelectorAll('.shot img')];b.forEach((x,n)=>{x.type='button';x.onclick=e=>{e.stopPropagation();b.forEach((y,m)=>{y.classList.toggle('on',m===n);i[m].classList.toggle('on',m===n)})}})}
+</script></body></html>

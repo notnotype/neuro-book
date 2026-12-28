@@ -1,26 +1,26 @@
 import {afterEach, describe, expect, test} from "bun:test";
-import {readFile} from "node:fs/promises";
+import {chmod, mkdir, readFile, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {cleanupFixtures, createFixture, git, taskReadme} from "../../tests/git-fixture.js";
 import {setRecordStatus} from "./operations.js";
 import {claimTask, emptyRegistry, writeRegistry} from "./registry.js";
 import {listCheckouts, locateRepository} from "./repo.js";
-import {chooseExecutionCheckout, createBranchChangesCache, findBranchRecordChanges} from "./sources.js";
+import {chooseExecutionCheckout, createBranchChangesCache, findBranchRecordChanges, refreshUncommittedRecords} from "./sources.js";
 import {readProjectStatus} from "./status.js";
 
 afterEach(cleanupFixtures);
 
 describe("过渡期：判定没迁的 Work", () => {
-    test("面板的缓存：结果与现算一致；HEAD 变了重算已提交的部分；未提交的部分在清掉缓存之前不变", async () => {
+    test("面板的缓存：结果与现算一致；HEAD 变了重算已提交的部分；未提交的部分在后台刷新之前不变", async () => {
         const fixture = await createFixture("sources-cache");
         const worktree = await fixture.addWorktree("w00001-line", "feat/w00001");
         const cache = createBranchChangesCache();
-        const keys = async () => [...(await findBranchRecordChanges(fixture.main, await listCheckouts(fixture.main), cache)).changes.keys()];
+        const keys = async () => [...(await findBranchRecordChanges(fixture.main, await listCheckouts(fixture.main), {cache})).changes.keys()];
         expect(await keys()).toEqual([]);
         await fixture.write(".agents/works/w00001-seed/tasks/t01-seed/README.md", taskReadme("t01-seed", "status: active\n"), worktree);
-        const uncommittedCodes = async () => (await findBranchRecordChanges(fixture.main, await listCheckouts(fixture.main), cache)).warnings.map((warning) => warning.code);
+        const uncommittedCodes = async () => (await findBranchRecordChanges(fixture.main, await listCheckouts(fixture.main), {cache})).warnings.map((warning) => warning.code);
         expect(await uncommittedCodes()).toEqual([]);
-        cache.uncommitted.clear();
+        expect(await refreshUncommittedRecords(await listCheckouts(fixture.main), cache)).toBe(true);
         expect(await uncommittedCodes()).toEqual(["uncommitted_branch_records"]);
         await fixture.commit("branch maintains record", worktree);
         expect(await keys()).toEqual(["w00001-seed"]);
@@ -99,6 +99,48 @@ describe("过渡期：判定没迁的 Work", () => {
         expect(result.warnings).toEqual([expect.objectContaining({code: "uncommitted_branch_records", details: expect.objectContaining({workIds: ["w00001-seed"]})})]);
     });
 
+    test("只有解决合并冲突那一下改了记录的分支，也认作在分支上维护", async () => {
+        const fixture = await createFixture("sources-merge-edit");
+        const worktree = await fixture.addWorktree("w00001-line", "feat/w00001");
+        await fixture.write("feature.txt", "x\n", worktree);
+        await fixture.commit("unrelated work on branch", worktree);
+        await fixture.write("other.txt", "y\n");
+        await fixture.commit("master moves on");
+        await git(worktree, "merge", "--quiet", "--no-ff", "--no-commit", "master");
+        await fixture.write(".agents/works/w00001-seed/tasks/t01-seed/README.md", taskReadme("t01-seed", "status: active\n"), worktree);
+        await fixture.commit("merge with record edit", worktree);
+        const result = await findBranchRecordChanges(fixture.main, await listCheckouts(fixture.main), {workId: "w00001-seed"});
+        expect([...result.changes.keys()]).toEqual(["w00001-seed"]);
+        await expect(setRecordStatus(await locateRepository(fixture.main), {workRef: "w00001", taskRef: "t01", status: "shelved"})).rejects.toMatchObject({code: "branch_maintained_record"});
+    });
+
+    test("写一个 Work 的记录：不进别的 worktree 跑 git，也不为没动过它的分支做 diff", async () => {
+        const fixture = await createFixture("sources-write-cost");
+        await fixture.addWork("w00002-other", ["t01-a"]);
+        await fixture.commit("second work");
+        const idle = await fixture.addWorktree("w00003-idle", "feat/idle");
+        const other = await fixture.addWorktree("w00002-other", "feat/w00002");
+        await fixture.write(".agents/works/w00002-other/tasks/t01-a/README.md", taskReadme("t01-a", "status: active\n"), other);
+        await fixture.commit("branch maintains the other work", other);
+        const bin = join(fixture.root, "logging-git");
+        const log = join(fixture.root, "git.log");
+        const realGit = Bun.which("git")!;
+        await mkdir(bin, {recursive: true});
+        await writeFile(join(bin, "git"), `#!/bin/sh\necho "$*" >> "${log}"\nexec ${realGit} "$@"\n`);
+        await chmod(join(bin, "git"), 0o755);
+        const context = await locateRepository(fixture.main);
+        const path = process.env.PATH;
+        process.env.PATH = `${bin}:${path}`;
+        try {
+            await setRecordStatus(context, {workRef: "w00001", taskRef: "t01", status: "shelved"});
+        } finally {
+            process.env.PATH = path;
+        }
+        const calls = (await readFile(log, "utf8")).split("\n");
+        expect(calls.some((call) => call.includes(" commit "))).toBe(true);
+        expect(calls.filter((call) => [idle, other].some((root) => call.includes(`-C ${root} `)) || / diff --name-only /u.test(call))).toEqual([]);
+    });
+
     test("读不出的 worktree 单独跳过（HEAD 未出生、与 master 无共同祖先）；没有 master 分支报 master_not_found", async () => {
         const fixture = await createFixture("sources-skip");
         await git(fixture.main, "worktree", "add", "--quiet", "--orphan", "-b", "unborn", join(fixture.main, ".worktree/unborn"));
@@ -106,6 +148,9 @@ describe("过渡期：判定没迁的 Work", () => {
         await git(fixture.main, "worktree", "add", "--quiet", "--orphan", "-b", "unrelated", unrelated);
         await fixture.write("other-history.txt", "x\n", unrelated);
         await fixture.commit("unrelated root", unrelated);
+        // 没有共同祖先、但提交里根本没有记录的那种用不着读，也就没有警告。
+        await fixture.write(".agents/works/w00001-seed/README.md", "x\n", unrelated);
+        await fixture.commit("unrelated records", unrelated);
 
         const result = await findBranchRecordChanges(fixture.main, await listCheckouts(fixture.main));
         expect(result.changes.size).toBe(0);

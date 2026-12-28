@@ -73,35 +73,6 @@ export function writeNavWidth(value: number): void {
     write("nav-width", String(Math.round(value)));
 }
 
-/** 产物页答题栏的宽度（t23，用户拖出来的，CSS px）：缺省 384（24rem）；读到的不是正数时按缺省。夹在上下限之内由页面做。 */
-export const ANSWER_PANEL_WIDTH_DEFAULT = 384;
-
-export function readAnswerPanelWidth(): number {
-    const value = Number(read("answer-panel-width"));
-    return Number.isFinite(value) && value > 0 ? value : ANSWER_PANEL_WIDTH_DEFAULT;
-}
-
-export function writeAnswerPanelWidth(value: number): void {
-    write("answer-panel-width", String(Math.round(value)));
-}
-
-/**
- * 产物页答题栏是否收起（t23、t27）：按产物记录开发者显式开合过的值；
- * 没有显式记录时返回 null，由产物页按“没有待答的题、也没有草稿时缺省收起”决定。
- */
-export function readAnswerPanelCollapsed(target?: string): boolean | null {
-    const key = target ? `answer-panel-collapsed:${target}` : "answer-panel-collapsed";
-    const value = read(key);
-    if (value === "true") return true;
-    if (value === "false") return false;
-    return null;
-}
-
-export function writeAnswerPanelCollapsed(value: boolean, target?: string): void {
-    const key = target ? `answer-panel-collapsed:${target}` : "answer-panel-collapsed";
-    write(key, String(value));
-}
-
 /** 放大看图的对比模式（t27）：默认单图铺满，开发者切换到并排或叠图后记住这次选择。 */
 export type LightboxCompareMode = "single" | "side" | "overlay";
 
@@ -194,4 +165,38 @@ export function readAnswerDraft(target: string): AnswerDraft {
 export function writeAnswerDraft(target: string, draft: AnswerDraft): void {
     if (hasDraftContent(draft)) write(`answer-draft:${target}`, JSON.stringify(draft));
     else remove(`answer-draft:${target}`);
+}
+
+/** 本机某块评审板还没提交的草稿摘要（首页待审行提示用，t29 第 1 批）。 */
+export type AnswerDraftSummary = {
+    questionCount: number;
+    annotationCount: number;
+    attachmentCount: number;
+    hasNote: boolean;
+    totalChanges: number;
+};
+
+export function summarizeAnswerDraft(draft: AnswerDraft): AnswerDraftSummary | null {
+    const touchedIds = new Set<string>();
+    for (const [id, flag] of Object.entries(draft.touched)) if (flag) touchedIds.add(id);
+    for (const [id, text] of Object.entries(draft.comments)) if (text.trim() !== "") touchedIds.add(id);
+    for (const attachment of draft.attachments) if (attachment.questionId !== null) touchedIds.add(attachment.questionId);
+    const questionCount = touchedIds.size;
+    const annotationCount = draft.annotations.length;
+    const attachmentCount = draft.attachments.length;
+    const hasNote = draft.note.trim() !== "" || draft.attachments.some((attachment) => attachment.questionId === null);
+    const totalChanges = questionCount + annotationCount + (hasNote ? 1 : 0);
+    if (totalChanges === 0) return null;
+    return {questionCount, annotationCount, attachmentCount, hasNote, totalChanges};
+}
+
+export function readAnswerDraftSummary(target: string): AnswerDraftSummary | null {
+    const value = read(`answer-draft:${target}`);
+    if (!value) return null;
+    try {
+        const parsed = parseAnswerDraft(JSON.parse(value));
+        return parsed ? summarizeAnswerDraft(parsed) : null;
+    } catch {
+        return null;
+    }
 }

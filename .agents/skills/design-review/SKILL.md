@@ -9,6 +9,8 @@ description: 新界面或界面大改需要开发者拍板外观与交互时使�
 
 ## 流程
 
+动手画之前、交稿之前都先过一遍 [通过稿的共同画法](house-style.md)：照哪一份通过稿画、并排看、量外框。派单说明与交回报告里都要写到它（开发者 2026-12-28 定，w00074 t03）。
+
 1. **现状与参照**：先用 `nbdev find <词>` 查已有产物（含其它 Work 的评审板），再用 `nbdev shot` 截现状；有旧应用或旧稿时先调研。现状截图与参照清单写进本 Task 评审板的“现状与参照”一节，用 nbdev 发布。沿用旧设计的机制时说明它防什么、现在还要不要，交开发者决定。
 2. **注意力排序**：先和开发者确认首先看什么、默认收起什么、什么时候整块收起，再出视觉候选；版式未定时的视觉迭代会被反复推翻。
 3. **静态稿**：搭稿前先加载用户级 Skill `frontend-design` 与本仓库的 [ui-development](../ui-development/SKILL.md)，按前者先定这一页的视觉方向（只在一处用力，其余照器械写法保持安静）再动手（w00050 t08 第 1 轮只读了设计语言、没加载它们，开发者答“样式有点丑”，整轮重做）；再读 nb-ui 的 [`design-language.md`](../../../packages/nb-ui/docs/design-language.md)（至少“四、排版”与“五、颜色角色”两节）：静态稿定下的版式、密度与用词会被照着实施，不合设计语言的画法（例如每屏一句灰色说明、一种颜色表示几种意思）要在出稿前改掉，不留给审查。同时读 [`ui-development-spec.md`](../../../packages/nb-ui/docs/ui-development-spec.md) 第 3 节第 4 到 6 条（状态变化不推动周围内容、同一列表的行等高、同种零件同列）：只在某个状态才出现的东西（待办提示、错误、空态、加载、最后一页不满的列表），逐个问一句“它不出现时，这块位置是什么”，答案是“后面的内容整体上移”就改画法（放进原来就留着的格子，或换成单独的一步）；这样的状态在评审板上把两种并排给出，只画一种状态时位移看不出来（w00037 t09 第 2 轮在账号页顶上加了一条“还没有邮箱”的横幅，只画了没有邮箱的那一种，开发者指出它让表单整体下移）。搭稿的同时请 omp 的 `@designer`（Gemini）当方案、文案与交互顾问看现状截图（见 [ui-development](../ui-development/SKILL.md) 的第 8 条），它的意见由主会话取舍、写进评审板的推荐。以表单为主的界面先做一次[自由设计对照](#自由设计对照)，按它定下字段与窗口的画法再搭稿。然后在 Lab 里用真实 nb-ui 组件与主题 token 搭草稿场景（放在 Lab 的草稿区，见下文），不改产品源码。背景可以用真实页面的截图。一轮只问一两个问题，同一个问题的候选并排。界面背后是一套新的数据模型时，静态稿之后可以再做一轮数据驱动的原型（见下文“数据驱动的原型”）。
@@ -33,7 +35,8 @@ description: 新界面或界面大改需要开发者拍板外观与交互时使�
   - `<script src="/_nbdev/libs/tailwind.js"></script>`（Tailwind v4 浏览器运行时，离线可用）
   - `<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">`（NeuroBook `nb-ui` 设计 token 与 `nbook` 默认纸墨明暗色板）
   - `<script src="/_nbdev/libs/icons.js" defer></script>`（离线 Lucide 图标，写 `<span data-nb-icon="sparkles"></span>` 自动渲染）
-- **能放活交互就不放死图**：用 `<div data-nbdev-embed="r2/demo.html" data-height="560"></div>`（或 `window.nbdev.embed(el, path, options)`）把同产物交互原型直接嵌进评审板卡片里让开发者当场点着试，配 `window.nbdev.stage.openFullscreen('r2/demo.html', '标题')` 一键全屏试玩；发布时 `data-nbdev-embed` 引用的子页与资源自动进文件集。
+- **能放活交互就不放死图**：用 `<div data-nbdev-embed="r2/demo.html" data-height="560"></div>`（或 `window.nbdev.embed(el, path, options)`）把同产物交互原型直接嵌进评审板卡片里让开发者当场点着试，配 `window.nbdev.stage.openFullscreen('r2/demo.html', '标题')` 一键全屏试玩；发布时 `data-nbdev-embed` 引用的子页与资源自动进文件集。不要自己写 `<iframe src>` 嵌同产物的子页：产物域名禁止被自己嵌套，本地预览正常，到 4400 上是一片空白。
+- **重画后重新问，要换题号**：题号不变会接上一轮的答复，页面显示已答，新选项点了没反应。换号后用 `nbdev ask supersede` 收掉旧题。
 - **用 `window.nbdev` SDK 替代堆砌文字表单**：
   - 方案卡片本身做成可点击的选卡：在题元素或 `<body>` 加 `data-nbdev-ui="custom"` 跳过默认 Shadow DOM 表单块，点选卡调 `window.nbdev.draft.set(questionId, value)`、写单题批注调 `window.nbdev.draft.comment(questionId, text)`、用 `window.nbdev.draft.onChange(fn)` 与宿主侧栏实时双向同步（提交仍在侧栏完成）。
   - 读 `window.nbdev.context`（`{theme, workId, taskId, artifactId, version, devUrls}`）与 `onContextChange`，让板面和原型自动跟随宿主明暗切换；需要定点留批注时可用 `window.nbdev.pins.add({xPct, yPct, label, note})` 或直接使用画布顶部的舞台工具条（全屏画布、视口模拟 `1440px`/`390px`、图钉批注）。
@@ -43,6 +46,7 @@ description: 新界面或界面大改需要开发者拍板外观与交互时使�
   - 题目、它问的画面、选项放在同一屏，左右或上下挨着；不要原型在页顶、题在几屏以外，也不要把题集中成一节。画面太大就裁出要看的那块。
   - 和这道题有关的标注直接画在题旁的图上。开发者答完最后一题就不再往下看：需要他看的不排在最后一题后面，只作记录的收起来并写明是记录。
   - 图片用普通 `<img>`，不要自己写看图弹层：开发者点开图后按浏览器返回，会直接退出评审页。
+- **每道选择题都留“其他，按我说的来”**（开发者 2026-12-28 定，w00022 t29）：能选它、能写字、能提交，和别的选项同样显眼。普通板由 nbdev 自动补上；`data-nbdev-ui="custom"` 的自绘板不会自动补，要自己画（取值 `__other__`，文字写进这道题的说明），只放一个“补一句”不算。
 - **一轮只问要定的事**：“直接修、不用答”的列成一张精简表，不提问；已定的收到页面最后，只留一行结论。题多时拆成几轮。
 - **保留 Lab 入口**：基于 Lab 草稿的候选旁附 Lab 链接（`<开发服务地址>/lab?c=<组件>&s=<场景>`，链接元素加 `data-nbdev-skip`），交评审板时回复里也给一条；标注稿用界面里不会出现的固定标注色画虚线框加编号。
 

@@ -1,0 +1,141 @@
+/* 取值抄自 packages/nb-ui/themes/nbook（colorways.ts、vars.css）与 packages/nb-ui/src/tokens.css。 */
+/* 楷体自带的西文像打字机，数字和字母换成衬线体；引号与汉字仍归楷体。 */
+@font-face { font-family: "Mine Latin"; src: local("Times New Roman"), local("Liberation Serif"), local("Noto Serif"); unicode-range: U+0020-007E; }
+:root {
+    color-scheme: light;
+    --bg-main: #edeae2;
+    --bg-panel: #fdfbf7;
+    --bg-sidebar: #f5f2eb;
+    --bg-hover: #e6e1d7;
+    --text-main: #1f1d1a;
+    --text-secondary: #4d4942;
+    --text-muted: #605b52;
+    --text-inverse: #fdfbf7;
+    --border-color: #dcd6ca;
+    --accent-main: #2b5f7e;
+    --accent-text: #235370;
+    --status-success: #256d3d;
+    --status-warning: #8b5413;
+    --status-danger: #b4372d;
+    --shadow-color: #352f27;
+    --control-knob: var(--bg-panel);
+    /* 真实的对话框是 90% 加模糊；核对单压在满是截图的画面上，透过来像污渍，所以取实心。 */
+    --dialog-surface: var(--bg-panel);
+    --overlay-blur: blur(8px) saturate(130%);
+    --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+    --fill-quiet: color-mix(in srgb, var(--text-main) 5%, transparent);
+    --fill-hover: color-mix(in srgb, var(--text-main) 10%, transparent);
+    --shadow-float:
+        0 0 0 1px color-mix(in srgb, var(--shadow-color) 13%, transparent),
+        0 2px 5px -1px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 12px 28px -6px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+        0 32px 64px -14px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+    --focus-outline: color-mix(in srgb, var(--accent-main) 80%, var(--border-color));
+
+    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    --font-emphasis: "Mine Latin", KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
+    --text-xs: 12px;
+    --text-sm: 14px;
+    --text-lg: 16px;
+    --control-h-sm: 28px;
+    --control-h-md: 34px;
+    --radius-control: 7px;
+    --radius-button-sm: 7px;
+    --radius-button-md: 8px;
+    --radius-panel: 12px;
+    --radius-window: 14px;
+
+    --motion-fast: 90ms;
+    --motion-base: 140ms;
+    --motion-move: 280ms;
+    --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-loop: cubic-bezier(0.4, 0, 0.6, 1);
+}
+:root[data-nb-appearance="dark"] {
+    color-scheme: dark;
+    --bg-main: #181614;
+    --bg-panel: #26231f;
+    --bg-sidebar: #201d1a;
+    --bg-hover: #332f2a;
+    --text-main: #ede7dc;
+    --text-secondary: #c2bab0;
+    --text-muted: #a49c91;
+    --text-inverse: #181614;
+    --border-color: #38332d;
+    --accent-main: #6da4c4;
+    --accent-text: #7eb5d6;
+    --status-success: #52bd77;
+    --status-warning: #e3a247;
+    --status-danger: #ed877c;
+    --shadow-color: #000;
+    --control-knob: color-mix(in srgb, var(--text-main) 86%, var(--bg-panel));
+    --shadow-float:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent),
+        0 3px 10px -2px color-mix(in srgb, var(--shadow-color) 42%, transparent),
+        0 18px 36px -8px color-mix(in srgb, var(--shadow-color) 52%, transparent),
+        0 38px 74px -16px color-mix(in srgb, var(--shadow-color) 60%, transparent);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+    font: 400 var(--text-sm)/1.5 var(--font-ui);
+    color: var(--text-main);
+    background: var(--bg-panel);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+}
+button, textarea, input { font: inherit; color: inherit; }
+button { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; }
+h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
+.icon { width: 16px; height: 16px; flex: none; display: block; }
+.num { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: 2px; }
+
+.btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: var(--control-h-md); padding: 0 14px; border-radius: var(--radius-button-md);
+    font-weight: 500; white-space: nowrap; user-select: none;
+    background: color-mix(in srgb, var(--text-main) 8%, transparent);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+.btn:hover { background: color-mix(in srgb, var(--text-main) 14%, transparent); }
+.btn:active { transform: scale(0.97); }
+.btn.primary { background: var(--accent-main); color: var(--text-inverse); }
+.btn.primary:hover { background: color-mix(in srgb, var(--accent-main) 86%, var(--text-main)); }
+.btn.ghost { background: transparent; color: var(--text-secondary); }
+.btn.ghost:hover { background: var(--fill-hover); color: var(--text-main); }
+.btn.sm { height: var(--control-h-sm); padding: 0 10px; border-radius: var(--radius-button-sm); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.icon-btn {
+    display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none;
+    border-radius: var(--radius-button-sm); color: var(--text-muted);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+}
+.icon-btn:hover { background: var(--fill-hover); color: var(--text-main); }
+
+/* 选项：画布与核对单用同一套，圆点是单选，方块是多选。 */
+.opt { position: relative; display: inline-flex; align-items: flex-start; gap: 7px; min-width: 0; cursor: pointer; color: var(--text-secondary); line-height: 20px; transition: color var(--motion-fast) var(--ease-layout); }
+.opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.opt .mark {
+    position: relative; flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--text-main) 30%, transparent); background: var(--bg-panel);
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+.opt input[type="checkbox"] + .mark { border-radius: 5px; }
+.opt .mark::after { content: ""; position: absolute; inset: 0; margin: auto; width: 5px; height: 5px; border-radius: 50%; background: var(--control-knob); transform: scale(0); transition: transform var(--motion-base) var(--ease-layout); }
+.opt input[type="checkbox"] + .mark::after { width: 8px; height: 4px; border-radius: 0; background: none; border: solid var(--control-knob); border-width: 0 0 1.75px 1.75px; translate: 0 -1px; rotate: -45deg; }
+.opt:hover { color: var(--text-main); }
+.opt:hover .mark { border-color: var(--accent-main); }
+.opt input:checked + .mark { background: var(--accent-main); border-color: var(--accent-main); }
+.opt input:checked + .mark::after { transform: none; }
+.opt:has(input:checked) { color: var(--accent-text); font-weight: 500; }
+.opt input:focus-visible + .mark { outline: 2px solid var(--focus-outline); outline-offset: 2px; }
+.opt .label { overflow-wrap: anywhere; text-wrap: pretty; }
+.opt .rec { font-size: var(--text-xs); font-weight: 400; color: var(--text-muted); margin-left: 5px; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+    :root { --motion-move: 0ms; }
+    .btn:active { transform: none; }
+    .opt .mark::after { transition: none; }
+}

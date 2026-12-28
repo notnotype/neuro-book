@@ -1,0 +1,65 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00022-dev-panel",
+    "taskId": "t29-review-flow-redesign",
+    "artifactId": "sheet",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "review",
+    "title": "核对单三种画法对比",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "34f3a3d9bb75ac9e0420b011e35b372ea3a8bfc1471593b9048b772df8aa76b6",
+    "files": [
+        "app.js",
+        "b/data.js",
+        "b/icons.js",
+        "b/img/chat-real.webp",
+        "b/img/chat.webp",
+        "b/img/detail.webp",
+        "b/img/home.webp",
+        "b/img/settings-real.webp",
+        "b/img/settings.webp",
+        "b/img/why-draft.webp",
+        "b/img/why-real.webp",
+        "b/index.html",
+        "b/scene.css",
+        "b/scene.js",
+        "b/sheet.css",
+        "b/sheet.js",
+        "b/tokens.css",
+        "img/attach-sample.webp",
+        "img/canvas-dark.webp",
+        "img/canvas-light.webp",
+        "index.html",
+        "styles.css"
+    ],
+    "questions": [
+        {
+            "id": "sheet-look",
+            "type": "single",
+            "label": "核对单选哪种样子？",
+            "options": [
+                {
+                    "value": "all-open",
+                    "label": "选项按钮版"
+                },
+                {
+                    "value": "radio-row",
+                    "label": "单选圈版"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "radio-row"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T05:28:36.468Z"
+}

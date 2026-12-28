@@ -1,6 +1,8 @@
 import {describe, expect, test} from "bun:test";
-import {ApiError} from "../src/web/host/api.js";
-import {describeFailure, failureNotice, fieldProblems, successNotice} from "../src/web/host/writes.js";
+import {effectScope, type EffectScope} from "vue";
+import {ApiError, type Envelope} from "../src/web/host/api.js";
+import {describeFailure, failureNotice, fieldProblems, successNotice, useWrite} from "../src/web/host/writes.js";
+import {gate} from "./web-env.js";
 
 /** 写入结果的两层（t15 阶段 3c）：结果的颜色只由结果决定，警告是附注；字段错误只报一次；明细与 message 去重。 */
 const warning = (message: string) => ({code: "w", message});
@@ -51,5 +53,48 @@ describe("失败的结果", () => {
         expect([notice.message, notice.items]).toEqual(["表单里标出了 2 处要改的地方", ["q9：题已撤回"]]);
         const single = failureNotice("答复没有提交", failure(400, "invalid_answer", "要选一项", {questionId: "q1"}), new Set(["q1"]));
         expect([single.message, single.items]).toEqual(["表单里标出了 1 处要改的地方", []]);
+    });
+});
+
+describe("useWrite 单飞重入守卫（M2）", () => {
+    test("同一时间并发调用两次 run：只发一次请求、第二次直接拒为 already_pending，第一次未完成前 pending 保持 true", async () => {
+        const scope: EffectScope = effectScope();
+        try {
+            const write = scope.run(() => useWrite())!;
+            const firstGate = gate();
+            let sent = 0;
+            const body: Envelope<{changed: boolean}> = {schema: "x", ok: true, data: {changed: true}, warnings: [], errors: [], instance: "i", revisions: {records: 1, activity: 1, sessions: 1, notify: 1, github: 1}};
+
+            const p1 = write.run(async () => {
+                sent += 1;
+                await firstGate.promise;
+                return body;
+            });
+            const p2 = write.run(async () => {
+                sent += 1;
+                return body;
+            });
+
+            const r2 = await p2;
+            expect(r2.ok).toBe(false);
+            if (!r2.ok) expect(r2.failure.code).toBe("already_pending");
+            expect(sent).toBe(1);
+            // 第二次被拒不能提前把第一次的 pending 清回 false。
+            expect(write.pending.value).toBe(true);
+
+            firstGate.open();
+            const r1 = await p1;
+            expect(r1.ok).toBe(true);
+            expect(write.pending.value).toBe(false);
+
+            // 第一次结束后可以正常发下一次。
+            const r3 = await write.run(async () => {
+                sent += 1;
+                return body;
+            });
+            expect([r3.ok, sent, write.pending.value]).toEqual([true, 2, false]);
+        } finally {
+            scope.stop();
+        }
     });
 });

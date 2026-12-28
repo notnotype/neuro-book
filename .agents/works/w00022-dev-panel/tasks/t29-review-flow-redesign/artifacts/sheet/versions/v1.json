@@ -1,0 +1,53 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00022-dev-panel",
+    "taskId": "t29-review-flow-redesign",
+    "artifactId": "sheet",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "核对单三种画法对比",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5938239201a18a408be64b9fb6bedc2aaa40c21ff60fea941091a1c428dcf9b3",
+    "files": [
+        "app.js",
+        "img/attach-sample.webp",
+        "img/canvas-dark.webp",
+        "img/canvas-light.webp",
+        "index.html",
+        "styles.css"
+    ],
+    "questions": [
+        {
+            "id": "sheet-look",
+            "type": "single",
+            "label": "右下角核对单选哪种画法？",
+            "options": [
+                {
+                    "value": "dock-grow",
+                    "label": "底条展开"
+                },
+                {
+                    "value": "paper-ledger",
+                    "label": "白纸双列"
+                },
+                {
+                    "value": "glass-compact",
+                    "label": "柔雾轻卡"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "paper-ledger"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T04:14:02.505Z"
+}

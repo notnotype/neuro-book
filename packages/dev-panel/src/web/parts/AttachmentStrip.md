@@ -1,5 +1,5 @@
 ---
-标签: ["state:local", "env:portal"]
+标签: ["state:local", "env:portal", "env:global"]
 ---
 
 # AttachmentStrip
@@ -76,3 +76,4 @@ interface AttachmentStripEmits {
 ## 隐藏通道理由
 
 - `env:portal`：看原图的 `ModalDialog` 传送到 `body`（nb-ui 缺省的传送目标），盖在整页之上；目标总在，不存在缺失的情况。
+- `env:global`：打开看原图模态框时经 `useBackLayer` 登记为独立一层，按浏览器返回键只关大图预览，不连带关闭下层的核对单。

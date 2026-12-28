@@ -67,6 +67,10 @@ function mountHistory(initial: number[] = [0], at = initial.length - 1) {
             settle();
         },
         navigate: (value: boolean) => (navigating = value),
+        replaceCurrent: (depth: number) => {
+            entries[index] = depth;
+            entries.splice(index + 1);
+        },
         where: () => ({index, depth: entries[index], length: entries.length}),
     };
 }
@@ -158,5 +162,55 @@ describe("返回键先关最上面那层", () => {
         history.layers.reconcile();
         history.settle();
         expect(history.where()).toMatchObject({index: 2, depth: 1});
+    });
+
+    test("S8：开着 1 层或 2 层时切去别的页面，用 replace 就地覆盖垫层记录，历史里不留死 depth=1 条目，卸载注销也不反跳", () => {
+        // 1 层：[首页(0), 板A(0), 板A垫层(1)] -> 切去板B -> [首页(0), 板A(0), 板B(0)]
+        const h1 = mountHistory([0, 0]);
+        const releaseSheet = h1.open("sheet");
+        expect(h1.where()).toEqual({index: 2, depth: 1, length: 3});
+        const calls1: boolean[] = [];
+        h1.layers.leave((replace) => {
+            calls1.push(replace);
+            // 模拟 Vue Router 导航：先置 navigating=true、卸载旧页调 releaseSheet、再 replaceState 把当前项 depth 归 0。
+            h1.navigate(true);
+            releaseSheet();
+            h1.replaceCurrent(0);
+            h1.navigate(false);
+            h1.layers.reconcile();
+        });
+        h1.settle();
+        expect(calls1).toEqual([true]);
+        expect(h1.where()).toEqual({index: 2, depth: 0, length: 3});
+        // 从板B按一次返回直接到板A(depth=0)，没有任何死条目。
+        h1.back();
+        expect(h1.where()).toEqual({index: 1, depth: 0, length: 3});
+
+        // 2 层：[首页(0), 板A(0), 板A(1), 板A(2)] -> 切去板B -> 退 1 步到 depth=1 再 replace -> [首页(0), 板A(0), 板B(0)]
+        const h2 = mountHistory([0, 0]);
+        const r1 = h2.open("fullscreen");
+        const r2 = h2.open("sheet");
+        expect(h2.where()).toEqual({index: 3, depth: 2, length: 4});
+        const calls2: boolean[] = [];
+        h2.layers.leave((replace) => {
+            calls2.push(replace);
+            h2.navigate(true);
+            r2();
+            r1();
+            h2.replaceCurrent(0);
+            h2.navigate(false);
+            h2.layers.reconcile();
+        });
+        h2.settle();
+        expect(calls2).toEqual([true]);
+        expect(h2.where()).toEqual({index: 2, depth: 0, length: 3});
+        h2.back();
+        expect(h2.where()).toEqual({index: 1, depth: 0, length: 3});
+
+        // 0 层：直接走 push（replace=false）。
+        const h0 = mountHistory([0, 0]);
+        const calls0: boolean[] = [];
+        h0.layers.leave((replace) => calls0.push(replace));
+        expect(calls0).toEqual([false]);
     });
 });

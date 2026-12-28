@@ -33,6 +33,8 @@ type Notice = {
 interface WriteResultProps {
     /** 要显示的结果（host/writes.ts 的 successNotice、failureNotice、plainNotice 生成）；必填 */
     notice: Notice;
+    /** 正在提交中时屏蔽“重试”入口，避免与在途请求并发重入；可选，默认 false */
+    retryDisabled?: boolean;
 }
 interface WriteResultEmits {
     /** 点了关闭 */

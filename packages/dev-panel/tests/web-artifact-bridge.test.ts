@@ -95,7 +95,7 @@ describe("页面里的答题控件与统一标注", () => {
         await expect(sdk().draft.attach("note", new page.Blob(["<svg/>"], {type: "image/svg+xml"}))).rejects.toThrow("只能附 PNG、JPEG、WebP 或 GIF 图片");
 
         send(state(QUESTIONS.map((entry) => (entry.id === "note" ? {...entry, attachments: 2} : entry))));
-        expect(block("note")!.querySelector(".images")?.textContent).toBe("已附 2 张图片，在右边侧栏看");
+        expect(block("note")!.querySelector(".images")?.textContent).toBe("已附 2 张图片，在右下核对单看");
         expect(sdk().draft.getState().attachments).toEqual({note: 2});
     });
 
@@ -167,7 +167,7 @@ describe("页面里的答题控件与统一标注", () => {
         const textarea = block("note")!.querySelector("textarea")!;
         send(state(QUESTIONS.map((entry) => entry.id === "layout" ? {...entry, value: "a", changed: true} : entry.id === "groups" ? {...entry, value: ["b"], changed: true} : entry.id === "note" ? {...entry, value: "侧栏里写的", changed: true} : entry)));
         expect([inputs("layout").map((input) => input.checked), inputs("groups").map((input) => input.checked), textarea.value]).toEqual([[true, false, false], [false, true, false], "侧栏里写的"]);
-        expect([block("layout")?.querySelector(".status")?.textContent, block("approve")?.querySelector(".status")?.textContent]).toEqual(["已填，还没提交：在右边侧栏提交", ""]);
+        expect([block("layout")?.querySelector(".status")?.textContent, block("approve")?.querySelector(".status")?.textContent]).toEqual(["已填，还没提交：在右下核对单提交", ""]);
         expect(block("note")!.querySelector("textarea")).toBe(textarea);
         textarea.focus();
         textarea.value = "正在打";

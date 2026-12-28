@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "review",
+    "ackId": "20261228T082358445Z-e7a77e73",
+    "answers": [
+        "20261228T081952100Z-e8e73d1c"
+    ],
+    "through": "20261228T081952100Z-e8e73d1c",
+    "included": [
+        ".agents/works/w00074-external-agent-sessions/tasks/t03-external-in-main-chat/README.md"
+    ],
+    "ackedAt": "2026-12-28T08:23:58.445Z"
+}

@@ -111,8 +111,8 @@ async function submit(): Promise<void> {
     submittedMode.value = submitting;
     const previewed = submitting === "work" ? preview.value?.workId ?? null : preview.value?.taskId ?? null;
     const outcome = submitting === "work"
-        ? await write.run(() => sendJson<WriteData & {workId: string; taskId: string}>("POST", "/api/works", workBody()))
-        : await write.run(() => sendJson<WriteData & {workId: string; taskId: string}>("POST", `/api/works/${encodeURIComponent(taskForm.value.workId)}/tasks`, taskBody()));
+        ? await write.run((writeId) => sendJson<WriteData & {workId: string; taskId: string}>("POST", "/api/works", workBody(), writeId))
+        : await write.run((writeId) => sendJson<WriteData & {workId: string; taskId: string}>("POST", `/api/works/${encodeURIComponent(taskForm.value.workId)}/tasks`, taskBody(), writeId));
     if (!outcome.ok) {
         if (outcome.failure.action === "unknown") {
             unconfirmed.value = true;
@@ -147,8 +147,8 @@ const actualId = computed(() => (created.value ? (submittedMode.value === "work"
             <Button size="sm" variant="ghost" @click="confirmUnknown(false)">没有建成，还要再建</Button>
         </section>
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_28rem]">
-            <NewWorkForm v-if="mode === 'work'" v-model="workForm" :problems="formProblems" :pending="write.pending.value" :slow="write.slow.value" :disabled-reason="formBlocked" @submit="submit" />
-            <NewTaskForm v-else v-model="taskForm" :works="works" :problems="formProblems" :pending="write.pending.value" :slow="write.slow.value" :disabled-reason="formBlocked" @submit="submit" />
+            <NewWorkForm v-if="mode === 'work'" v-model="workForm" :problems="formProblems" :pending="write.pending.value" :slow-text="write.slowText.value" :disabled-reason="formBlocked" @submit="submit" />
+            <NewTaskForm v-else v-model="taskForm" :works="works" :problems="formProblems" :pending="write.pending.value" :slow-text="write.slowText.value" :disabled-reason="formBlocked" @submit="submit" />
             <!-- 结果放在右栏顶上：出现时不推动左边的表单（t15 阶段 3c）。 -->
             <aside class="nbdev-stack min-w-0" aria-label="预览">
                 <WriteResult v-if="notice" :notice="notice" @dismiss="notice = null" @retry="submit" />

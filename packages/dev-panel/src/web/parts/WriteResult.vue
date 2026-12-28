@@ -4,7 +4,7 @@ import {ref, watch} from "vue";
 import type {Notice, NoticeOutcome} from "../host/writes.js";
 
 /** 一次写入的结果：结果的颜色只由结果决定，附注（警告）缩进折叠在下面。契约见同名 .md。 */
-const props = defineProps<{notice: Notice}>();
+const props = withDefaults(defineProps<{notice: Notice; retryDisabled?: boolean}>(), {retryDisabled: false});
 const emit = defineEmits<{dismiss: []; retry: []}>();
 const TONE: Record<NoticeOutcome, NotificationTone> = {success: "success", failure: "danger", conflict: "warning", unknown: "warning", info: "info"};
 const notesOpen = ref(false);
@@ -14,7 +14,7 @@ watch(() => props.notice, () => {
 </script>
 
 <template>
-    <Notification :tone="TONE[notice.outcome]" :title="notice.title" dismissible :action-label="notice.retry ? '重试' : ''" @dismiss="emit('dismiss')" @action="emit('retry')">
+    <Notification :tone="TONE[notice.outcome]" :title="notice.title" dismissible :action-label="notice.retry && !retryDisabled ? '重试' : ''" @dismiss="emit('dismiss')" @action="!retryDisabled && emit('retry')">
         <p v-if="notice.message">{{ notice.message }}</p>
         <ul v-if="notice.items.length > 0" class="nbdev-small mt-1 flex list-disc flex-col gap-0.5 pl-4">
             <li v-for="(item, index) in notice.items" :key="index">{{ item }}</li>

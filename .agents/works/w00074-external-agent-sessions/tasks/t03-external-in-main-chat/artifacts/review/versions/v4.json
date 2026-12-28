@@ -1,0 +1,224 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "review",
+    "version": 4,
+    "supersedes": 3,
+    "action": "publish",
+    "kind": "review",
+    "title": "外部 Agent 并进对话：第 2 稿",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5dc188ff00f38cafd6aea7ea2c329d55280f16ecf43120b254b31ec0c70656ba",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "overall-merge",
+            "type": "single",
+            "label": "Codex 与 Antigravity 并进主对话的整体方案",
+            "options": [
+                {
+                    "value": "adopt-main",
+                    "label": "按主方案定稿"
+                },
+                {
+                    "value": "minor-tweak",
+                    "label": "大框架定，按批注微调"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "adopt-main"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "quota-placement",
+            "type": "single",
+            "label": "外部程序的额度入口放哪",
+            "options": [
+                {
+                    "value": "status-bar",
+                    "label": "A. 放底部状态栏右侧"
+                },
+                {
+                    "value": "composer-toolbar",
+                    "label": "B. 留在输入框左下工具栏"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "status-bar"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "bot-chat-external",
+            "type": "single",
+            "label": "Bot 聊天里模型下拉如何处理外部程序",
+            "options": [
+                {
+                    "value": "footer-link",
+                    "label": "A. 列表隐藏，底部留“新开独立对话”"
+                },
+                {
+                    "value": "hide-completely",
+                    "label": "B. 彻底不出现"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "footer-link"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r2-model-picker",
+            "type": "single",
+            "label": "统一模型下拉的排版与选法",
+            "options": [
+                {
+                    "value": "adopt-picker",
+                    "label": "按这套排版定"
+                },
+                {
+                    "value": "two-pane-picker",
+                    "label": "改成左右两栏（左选程序，右选模型）"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "adopt-picker"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "r2-handoff-flow",
+            "type": "single",
+            "label": "中途换到另一边接着聊的做法",
+            "options": [
+                {
+                    "value": "handoff-with-bar",
+                    "label": "按这套来：带内容建新对话，原对话留着"
+                },
+                {
+                    "value": "handoff-instant",
+                    "label": "点选后直接搬过去，省掉交接条"
+                },
+                {
+                    "value": "handoff-to-api-first",
+                    "label": "第一版只做外部搬到自己的 API"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "handoff-with-bar"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "r2-bot-external-understand",
+            "type": "single",
+            "label": "确认 Bot 聊天改由外部程序回答的理解与第一版范围",
+            "options": [
+                {
+                    "value": "bot-same-identity-v1",
+                    "label": "理解对了，第一版按这个范围做"
+                },
+                {
+                    "value": "bot-in-place-main",
+                    "label": "理解对了，但希望主聊天原地切换、不另开一条"
+                },
+                {
+                    "value": "bot-no-persona",
+                    "label": "不需要套 Bot 人设记忆，选外部程序就是切去普通对话"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bot-same-identity-v1"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "r2-catalog-cache",
+            "type": "single",
+            "label": "外部程序模型清单的加载与缓存策略",
+            "options": [
+                {
+                    "value": "cache-and-lazy",
+                    "label": "用上次缓存，首次点一下再读"
+                },
+                {
+                    "value": "auto-probe-on-open",
+                    "label": "打开下拉时自动拉起已装程序取最新清单"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "cache-and-lazy"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T07:20:18.108Z"
+}

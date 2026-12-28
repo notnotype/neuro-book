@@ -1,0 +1,178 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "batch1",
+    "version": 4,
+    "supersedes": 3,
+    "action": "publish",
+    "kind": "review",
+    "title": "服务商与模型：重画后的真机",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5cb62ee03467cc67b2b8990207a5f65fda67484bf39335e3eeeb91512ffaa9f6",
+    "files": [
+        "img/01-80-models-1440-light.webp",
+        "img/02-80-models-1440-dark.webp",
+        "img/03-key-fail-401.webp",
+        "img/04-roles.webp",
+        "img/06-narrow-720.webp",
+        "img/07-empty-0-providers.webp",
+        "img/08-style-unity-vs-appearance.webp",
+        "img/11-chatgpt-login.webp",
+        "img2/all-models.webp",
+        "img2/before.webp",
+        "img2/chatgpt-expired.webp",
+        "img2/draft.webp",
+        "img2/key-rejected.webp",
+        "img2/main-dark.webp",
+        "img2/main-light.webp",
+        "img2/one-provider.webp",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "b1-main",
+            "type": "single",
+            "label": "主页面像不像稿子",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行"
+                },
+                {
+                    "value": "other",
+                    "label": "有地方要改，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "b1-fail",
+            "type": "single",
+            "label": "连不上时的提示",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行"
+                },
+                {
+                    "value": "other",
+                    "label": "有地方要改，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": null
+            }
+        },
+        {
+            "id": "b1-roles",
+            "type": "single",
+            "label": "谁来做",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行"
+                },
+                {
+                    "value": "other",
+                    "label": "有地方要改，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "b1-narrow",
+            "type": "single",
+            "label": "窄窗口",
+            "options": [
+                {
+                    "value": "later",
+                    "label": "先这样，另外单独改"
+                },
+                {
+                    "value": "now",
+                    "label": "这一批就改"
+                },
+                {
+                    "value": "other",
+                    "label": "按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "later"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "b1r-main",
+            "type": "single",
+            "label": "重画后的主页面",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "b1r-fail",
+            "type": "single",
+            "label": "连不上时的提示",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T08:39:21.471Z"
+}

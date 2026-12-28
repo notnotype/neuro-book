@@ -7,7 +7,8 @@ import {MASTER_REF, WORKS_ROOT, type CheckoutInfo} from "./repo.js";
 
 /**
  * 过渡期判定的缓存（常驻的面板用；命令行每次现算，不传）。已提交的部分只取决于 master 与该 checkout 的 HEAD，按两者缓存；
- * 未提交的部分（`uncommitted_branch_records` 的来源）各 checkout 的 `git status` 也缓存，由调用方定时清掉 `uncommitted` 重算。
+ * 未提交的部分（`uncommitted_branch_records` 的来源）要逐个 checkout 跑 `git status`，判定时只读缓存、从不现算，
+ * 由面板在后台用 `refreshUncommittedRecords` 刷新：记录重算排在写接口的回应前面，不能等一百多个 checkout。
  * 登记表不在缓存里：它影响的执行 worktree 与 Task 来源每次都按现读的登记表算。
  */
 export type BranchChangesCache = {committed: Map<string, Set<string>>; uncommitted: Map<string, Set<string>>};
@@ -18,6 +19,15 @@ export function createBranchChangesCache(): BranchChangesCache {
 
 /** 过渡期里一个 Work 的执行 worktree 与其余副本。 */
 export type ExecutionCheckout = {chosen: CheckoutInfo; rule: "home" | "name" | "recent"; others: CheckoutInfo[]};
+
+/**
+ * `findBranchRecordChanges` 的取舍。`workId` 只判这一个 Work（写事务只关心正在写的那个）；
+ * `uncommitted: false` 不看未提交的改动（它只产生警告，不影响判定，丢弃警告的调用方不该为它付钱）。
+ */
+export type BranchChangesOptions = {cache?: BranchChangesCache | null; uncommitted?: boolean; workId?: string};
+
+/** 后台逐个跑 `git status` 时同时最多几个，留出名额给同一进程里的写请求。 */
+const STATUS_PARALLEL = 4;
 
 function workIdOfPath(path: string): string | null {
     const segments = path.split("/");
@@ -79,7 +89,9 @@ async function withoutStaleCopies(mainRoot: string, head: string, candidates: re
  * 而且不是 `master` 某个旧版本的副本（见 `withoutStaleCopies`）。
  * 只有未提交改动的 worktree 不算，只给 `uncommitted_branch_records` 警告。
  */
-export async function findBranchRecordChanges(mainRoot: string, checkouts: readonly CheckoutInfo[], cache: BranchChangesCache | null = null): Promise<{changes: Map<string, CheckoutInfo[]>; warnings: Warning[]}> {
+export async function findBranchRecordChanges(mainRoot: string, checkouts: readonly CheckoutInfo[], options: BranchChangesOptions = {}): Promise<{changes: Map<string, CheckoutInfo[]>; warnings: Warning[]}> {
+    const cache = options.cache ?? null;
+    const scope = options.workId === undefined ? `${WORKS_ROOT}/` : `${WORKS_ROOT}/${options.workId}/`;
     const changes = new Map<string, CheckoutInfo[]>();
     const warnings: Warning[] = [];
     const master = await runGit(mainRoot, ["rev-parse", "--verify", "--quiet", MASTER_REF], {readOnly: true});
@@ -98,9 +110,10 @@ export async function findBranchRecordChanges(mainRoot: string, checkouts: reado
             readable.push(checkout);
         }
     }
+    const touched = await headsWithRecordCommits(mainRoot, masterSha, readable.map((checkout) => checkout.head), scope);
     const results = await Promise.all(readable.map(async (checkout) => {
         try {
-            return await branchChangesOf(mainRoot, checkout, masterSha, cache);
+            return await branchChangesOf(mainRoot, checkout, {masterSha, scope, committed: touched.has(checkout.head), uncommitted: options.uncommitted ?? true, cache});
         } catch (error) {
             // 与 master 没有共同祖先、浅克隆截断了历史等：只影响这一个 worktree，跳过它，别让整个 status 与写命令失败。
             if (!isNbdevError(error) || error.code !== "git_failed") throw error;
@@ -127,8 +140,41 @@ export async function findBranchRecordChanges(mainRoot: string, checkouts: reado
     return {changes, warnings};
 }
 
-async function committedWorksOf(mainRoot: string, checkout: CheckoutInfo): Promise<Set<string>> {
-    const scope = `${WORKS_ROOT}/`;
+/**
+ * 哪些 HEAD 上可能有已提交的分支记录改动：从它能走到一个不在 master 里、又动过 `scope` 的提交。
+ * 一百多个 worktree 也只跑两条 `rev-list`，逐个 diff 只对这里认出的做。宁可多认，不能漏认：
+ * diff 里出现的改动一定来自某个这样的提交（`--full-history` 让解决冲突改了记录的合并提交也算上）。
+ */
+async function headsWithRecordCommits(mainRoot: string, masterSha: string, heads: readonly string[], scope: string): Promise<Set<string>> {
+    const distinct = [...new Set(heads)];
+    if (distinct.length === 0) return new Set();
+    const input = [...distinct, `^${masterSha}`].map((rev) => `${rev}\n`).join("");
+    const [graph, touching] = await Promise.all([
+        runGit(mainRoot, ["rev-list", "--parents", "--stdin"], {readOnly: true, input}),
+        runGit(mainRoot, ["rev-list", "--full-history", "--stdin", "--", scope], {readOnly: true, input}),
+    ]);
+    // 某个 HEAD 指向缺失的对象时整条命令失败：全部当作要看，逐个 diff 时再单独跳过读不出的。
+    if (graph.exitCode !== 0 || touching.exitCode !== 0) return new Set(distinct);
+    const parents = new Map(splitLines(graph.stdout).map((line): [string, string[]] => {
+        const [commit = "", ...rest] = line.split(" ");
+        return [commit, rest];
+    }));
+    const hits = new Set(splitLines(touching.stdout));
+    const reaches = (head: string): boolean => {
+        const stack = [head];
+        const seen = new Set<string>();
+        for (let commit = stack.pop(); commit !== undefined; commit = stack.pop()) {
+            if (seen.has(commit) || !parents.has(commit)) continue;
+            seen.add(commit);
+            if (hits.has(commit)) return true;
+            stack.push(...parents.get(commit)!);
+        }
+        return false;
+    };
+    return new Set(distinct.filter(reaches));
+}
+
+async function committedWorksOf(mainRoot: string, checkout: CheckoutInfo, scope: string): Promise<Set<string>> {
     const [sinceFork, againstMaster] = await Promise.all([
         gitOutput(mainRoot, ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", `${MASTER_REF}...${checkout.head}`, "--", scope], {readOnly: true}),
         gitOutput(mainRoot, ["diff", "--name-only", "-z", "--no-renames", MASTER_REF, checkout.head, "--", scope], {readOnly: true}),
@@ -150,16 +196,48 @@ async function uncommittedWorksOf(checkout: CheckoutInfo): Promise<Set<string>> 
     return workIds;
 }
 
-async function branchChangesOf(mainRoot: string, checkout: CheckoutInfo, masterSha: string, cache: BranchChangesCache | null): Promise<{checkout: CheckoutInfo; committed: Set<string>; uncommittedOnly: Set<string>}> {
-    const committedKey = `${masterSha}\0${checkout.head}`;
-    const [committed, uncommitted] = await Promise.all([
-        cache?.committed.get(committedKey) ?? committedWorksOf(mainRoot, checkout),
-        cache?.uncommitted.get(checkout.root) ?? uncommittedWorksOf(checkout),
-    ]);
-    cache?.committed.set(committedKey, committed);
-    cache?.uncommitted.set(checkout.root, uncommitted);
+async function branchChangesOf(
+    mainRoot: string,
+    checkout: CheckoutInfo,
+    input: {masterSha: string; scope: string; committed: boolean; uncommitted: boolean; cache: BranchChangesCache | null},
+): Promise<{checkout: CheckoutInfo; committed: Set<string>; uncommittedOnly: Set<string>}> {
+    const {cache} = input;
+    const committedKey = `${input.masterSha}\0${checkout.head}\0${input.scope}`;
+    let committed = new Set<string>();
+    if (input.committed) {
+        committed = cache?.committed.get(committedKey) ?? await committedWorksOf(mainRoot, checkout, input.scope);
+        cache?.committed.set(committedKey, committed);
+    }
+    const uncommitted = !input.uncommitted ? new Set<string>() : cache ? cache.uncommitted.get(checkout.root) ?? new Set<string>() : await uncommittedWorksOf(checkout);
     const uncommittedOnly = new Set([...uncommitted].filter((workId) => !committed.has(workId)));
     return {checkout, committed, uncommittedOnly};
+}
+
+/**
+ * 面板后台用：逐个 checkout 现算未提交的记录改动写进缓存，同时最多 `STATUS_PARALLEL` 个。返回有没有变化。
+ * HEAD 与 index 都没变也可能有没暂存的改动，所以没有可以跳过的 checkout。读不出的沿用空集合（判定时另有 `worktree_skipped`）。
+ */
+export async function refreshUncommittedRecords(checkouts: readonly CheckoutInfo[], cache: BranchChangesCache): Promise<boolean> {
+    const queue = checkouts.filter((checkout) => !checkout.isMain && !checkout.prunable && !/^0*$/u.test(checkout.head));
+    const roots = new Set(queue.map((checkout) => checkout.root));
+    let changed = false;
+    const worker = async () => {
+        for (let next = queue.shift(); next; next = queue.shift()) {
+            let found: Set<string>;
+            try {
+                found = await uncommittedWorksOf(next);
+            } catch (error) {
+                if (!isNbdevError(error) || error.code !== "git_failed") throw error;
+                found = new Set();
+            }
+            const before = cache.uncommitted.get(next.root);
+            if ([...found].sort().join() !== [...before ?? []].sort().join()) changed = true;
+            cache.uncommitted.set(next.root, found);
+        }
+    };
+    await Promise.all(Array.from({length: STATUS_PARALLEL}, worker));
+    for (const root of [...cache.uncommitted.keys()]) if (!roots.has(root)) cache.uncommitted.delete(root);
+    return changed;
 }
 
 /**

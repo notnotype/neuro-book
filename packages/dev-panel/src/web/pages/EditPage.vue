@@ -204,9 +204,9 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", guardUnload));
                     <div class="flex flex-wrap items-center gap-2">
                         <Button variant="primary" :loading="write.pending.value" :disabled="!dirty || blocked !== null || mismatch !== null" :aria-keyshortcuts="isMac ? 'Meta+S' : 'Control+S'" @click="session.save()">保存并提交 <kbd class="nbdev-save-kbd">{{ saveShortcut }}</kbd></Button>
                         <Button variant="ghost" :disabled="!dirty || write.pending.value" @click="session.discard">放弃改动</Button>
-                        <span v-if="write.slow.value" class="nbdev-note">在等别的写入完成…</span>
+                        <span v-if="write.slowText.value" class="nbdev-note">{{ write.slowText.value }}</span>
                         <!-- 常驻的实时区域：内容变了读屏才会播报；插入时就带着字的不播报。 -->
-                        <span class="nbdev-note" role="status">{{ shortcutNote && !write.slow.value ? `${saveShortcut}：${shortcutNote}` : "" }}</span>
+                        <span class="nbdev-note" role="status">{{ shortcutNote && !write.slowText.value ? `${saveShortcut}：${shortcutNote}` : "" }}</span>
                     </div>
                 </div>
                 <AlertDialog :open="leaveOpen" title="有未保存的改动" description="离开这一页会丢掉还没保存的改动。" confirm-label="离开，丢掉改动" cancel-label="留下" tone="neutral" @update:open="(open) => (leaveOpen = open)" @confirm="settleLeave(true)" @cancel="settleLeave(false)" @closed="onLeaveDialogClosed" />

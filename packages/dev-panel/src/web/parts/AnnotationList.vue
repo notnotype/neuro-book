@@ -73,6 +73,7 @@ function saveEdit(id: string): void {
 function onEditKeydown(event: KeyboardEvent, id: string): void {
     if (event.key === "Escape") {
         event.preventDefault();
+        event.stopPropagation();
         cancelEdit();
         return;
     }

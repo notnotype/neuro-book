@@ -96,7 +96,7 @@ const currentHtml = computed<Record<string, string>>(() => Object.fromEntries((w
     <PageShell :crumbs="[{label: '首页', href: '/'}, {label: workLabel(props.workId)}]" :title="work.data.value?.title ?? props.workId" @navigate="navigate">
         <template v-if="work.data.value" #status><StatusChip :status="work.data.value.status" size="md" /></template>
         <template v-if="work.data.value" #actions>
-            <StatusSwitch :status="work.data.value.status.value" :options="WORK_STATUSES" :subject="workLabel(work.data.value.workId)" :disabled-reason="writeBlocked" :pending="status.write.pending.value" :slow="status.write.slow.value" @confirm="status.change" />
+            <StatusSwitch :status="work.data.value.status.value" :options="WORK_STATUSES" :subject="workLabel(work.data.value.workId)" :disabled-reason="writeBlocked" :pending="status.write.pending.value" :slow-text="status.write.slowText.value" @confirm="status.change" />
             <template v-if="!writeBlocked">
                 <ActionLink :href="editHref(work.data.value.readmePath)" icon="i-lucide-pencil" @navigate="navigate">编辑 README</ActionLink>
                 <ActionLink :href="newHref(work.data.value.workId)" icon="i-lucide-plus" primary @navigate="navigate">新建 Task</ActionLink>
