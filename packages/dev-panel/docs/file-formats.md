@@ -268,7 +268,8 @@ artifacts/<artifactId>/
 | `data-nbdev-marks="<相对路径>"` | 写在包住 `<img>` 的 `<figure>` 上，指向同产物内的 Agent 标注 JSON 文件（t27）；发布时自动纳入文件集并逐条校验，默认在整图上绘制虚线框、连续编号、避让标签、旁侧列表与分类开关 |
 | `data-nbdev-marks-view="cards"` | 配合 `data-nbdev-marks` 写在 `<figure>` 上（t29 第 2 批）：改为“局部大图配文字，不用编号”的直配卡片视图，说明直接写在每处 1:1 局部放大图上方，右上角配“不同意”按钮，点局部图直开整屏原图并聚焦该处标注；在 `data-nbdev-compare` 里自动并排呈现两张图的同一局部 |
 | `data-nbdev-compare` | 包住两张对比图（如定稿与真机），点击放大缺省单图铺满，可一键切换并排与叠图滑块对比并记住选择（t27）；亦支持配 `data-nbdev-crop` 与 `data-nbdev-marks-view="cards"` |
-| `data-nbdev-archive` | 写在 `<details>` 上（t29 第 2 批）：折叠展示只作记录的工程明细，统一按次要色样式呈现，不排成题目 |
+| `data-nbdev-archive` | 写在 `<details>` 上（t29 第 2 批）：折叠展示只作记录的工程明细，统一按次要色样式呈现，不排成题目；发布结构检查自动跳过其内的标注 |
+| `data-nbdev-text-only` | 写在纯文字题元素或其祖先上（t29 第 3 批）：显式标明该题不依赖配图，跳过发布的 `question_far_from_visual` 警告 |
 | `data-nbdev-no-zoom` | 标在图片或其容器上，显式禁止平台默认的点击放大预览（t27） |
 
 图片用普通的 `<img>` 就行，不要自己做看图层：平台让普通图片点开放大，按返回键只关放大层。自己做的看图层（点击处理、`data-zoom-src`、遮罩层）开着时按返回键会直接离开评审页，发布时给 `custom_image_viewer` 警告。图片不要包在链接或按钮里，那样平台不接手。页面确实需要弹层时用 `<dialog>` 加 `showModal()`，返回键会先关它（[panel.md](panel.md#返回键与浮层t27)）。

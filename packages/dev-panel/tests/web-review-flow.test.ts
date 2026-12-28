@@ -3,7 +3,7 @@ import {describe, expect, test} from "bun:test";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import type {App, Component} from "vue";
 import {emptyAnswerDraft, setDraftValue, type AnswerDraft, type AnswerSubmission} from "../src/web/host/answers.js";
-import {readAnswerDraftSummary, writeAnswerDraft} from "../src/web/host/prefs.js";
+import {readAnswerDraft, readAnswerDraftSummary, writeAnswerDraft} from "../src/web/host/prefs.js";
 import {SHELL_HEADER_KEY, type ShellHeaderContext} from "../src/web/host/shell-header.js";
 import type {AnswerRecord, ArtifactPageData, QuestionState, RecentSubmittedItem, VersionQuestion} from "../src/web/host/types.js";
 import {gate} from "./web-env.js";
@@ -1208,33 +1208,65 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         expect(textTa.style.overflowY).toBe("hidden");
         expect(Number.parseFloat(singleView.style.paddingBottom) || 0).toBe(pad1);
 
-        // 7. 切到选择题 q1 点“按我说的来”：同样支持 1–4 行长高、5 行滚动、图片让位、清空缩回，且 Esc 先收输入再关图。
+        // 7. 切到选择题 q1 点“按我说的来”：打开至少 4 行（72px），随内容长高到可用高度四成左右再滚动，右下角可拖高并记住手动高度，图片区同步让位，且 Esc 先收输入再关图。
+        Object.defineProperty(window, "innerHeight", {configurable: true, value: 900});
         lb.querySelector<HTMLButtonElement>('[data-lightbox-action="prev"]')!.click();
         await nextTick();
         const padBeforeOther = Number.parseFloat(singleView.style.paddingBottom) || 0;
         lb.querySelector<HTMLButtonElement>('[data-lightbox-option="__other__"]')!.click();
         await nextTick();
         const otherTa = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]')!;
-        expect(otherTa.style.height).toBe("18px");
-        const padOther1 = Number.parseFloat(singleView.style.paddingBottom) || 0;
-        expect(padOther1).toBeGreaterThan(padBeforeOther);
+        expect(Number(otherTa.getAttribute("rows"))).toBeGreaterThanOrEqual(4);
+        expect(Number.parseFloat(otherTa.style.height)).toBeGreaterThanOrEqual(72);
+        expect(otherTa.style.overflowY).toBe("hidden");
+        const padOtherMin = Number.parseFloat(singleView.style.paddingBottom) || 0;
+        expect(padOtherMin).toBeGreaterThan(padBeforeOther);
 
-        otherTa.value = "一\n二\n三\n四\n五";
+        // 写 6 行：自动长高超过 4 行（108px），不滚动，图片区继续让位。
+        otherTa.value = "一\n二\n三\n四\n五\n六";
         otherTa.dispatchEvent(new Event("input", {bubbles: true}));
         await nextTick();
-        expect(otherTa.style.height).toBe("72px");
-        expect(otherTa.style.overflowY).toBe("auto");
-        expect(Number.parseFloat(singleView.style.paddingBottom) || 0).toBeGreaterThan(padOther1);
+        expect(Number.parseFloat(otherTa.style.height)).toBe(108);
+        expect(otherTa.style.overflowY).toBe("hidden");
+        expect(Number.parseFloat(singleView.style.paddingBottom) || 0).toBeGreaterThan(padOtherMin);
 
+        // 写 25 行：封顶在可用高度的四成左右（<= 300px）并切为框内滚动。
+        otherTa.value = Array.from({length: 25}, (_, i) => `第 ${i + 1} 行`).join("\n");
+        otherTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        const capH = Number.parseFloat(otherTa.style.height);
+        expect(capH).toBeGreaterThanOrEqual(216);
+        expect(capH).toBeLessThanOrEqual(306);
+        expect(otherTa.style.overflowY).toBe("auto");
+
+        // 未手动拖过时清空缩回 4 行（72px），图片区恢复。
         otherTa.value = "";
         otherTa.dispatchEvent(new Event("input", {bubbles: true}));
         await nextTick();
-        expect(otherTa.style.height).toBe("18px");
+        expect(otherTa.style.height).toBe("72px");
         expect(otherTa.style.overflowY).toBe("hidden");
-        expect(Number.parseFloat(singleView.style.paddingBottom) || 0).toBe(padOther1);
+        expect(Number.parseFloat(singleView.style.paddingBottom) || 0).toBe(padOtherMin);
+
+        // 手动从右下角拖高到 210px 后，后续打字或清空都不覆盖这个高度，收起再开也记住。
+        otherTa.style.height = "210px";
+        otherTa.dispatchEvent(new Event("mouseup", {bubbles: true}));
+        await nextTick();
+        otherTa.value = "拖高后再打一行";
+        otherTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(otherTa.style.height).toBe("210px");
+        expect(otherTa.style.overflowY).toBe("auto");
+        // Enter 收起后再点“按我说的来”重新打开，记住的 210px 仍在。
+        otherTa.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(lb.querySelector('[data-lightbox-other-pop="true"]')).toBeNull();
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-option="__other__"]')!.click();
+        await nextTick();
+        const reopenedOtherTa = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]')!;
+        expect(reopenedOtherTa.style.height).toBe("210px");
 
         // Esc 先收起输入浮层，再按一次 Esc 才关图。
-        otherTa.focus();
+        reopenedOtherTa.focus();
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         await nextTick();
         expect(document.body.querySelector('[data-nbdev-lightbox="true"]') !== null).toBe(true);
@@ -1242,6 +1274,94 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         await nextTick();
         expect(document.body.querySelector('[data-nbdev-lightbox="true"]') === null).toBe(true);
+    });
+
+    test("多选题放大作答：Enter 收起“按我说的来”后再点重新打开继续写；点“不选这项”取消勾选并清文字且支持撤回（t29 第 3 批）", async () => {
+        const {host} = await mountArtifactPage({
+            artifact: () => artifactFixture({
+                questions: [makeState(makeQ("q-multi", {type: "multi", label: "哪些处需要改"}), "open")],
+            }),
+        });
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;
+        window.dispatchEvent(new MessageEvent("message", {
+            source: iframe.contentWindow,
+            data: {
+                type: "nbdev:lightbox-open",
+                activeIndex: 0,
+                gallery: [{
+                    src: "http://127.0.0.1:4491/a/p/main/artifacts/review/shot.png",
+                    alt: "截图",
+                    caption: "多选题截图",
+                    selector: "img",
+                    page: null,
+                    naturalWidth: 1440,
+                    naturalHeight: 900,
+                    agentMarks: [],
+                    hiddenCategories: [],
+                    comparePartnerIndex: null,
+                    compareRole: null,
+                    questionId: "q-multi",
+                }],
+            },
+        }));
+        await waitUntil("放大看图打开", () => document.body.querySelector('[data-nbdev-lightbox="true"]') !== null, {timeoutMs: 2_000});
+        const lb = document.body.querySelector<HTMLElement>('[data-nbdev-lightbox="true"]')!;
+
+        // 1. 先勾选一个普通项，再点“按我说的来”，输入文字并按 Enter 收起输入框。
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-option="a"]')!.click();
+        await nextTick();
+        const otherBtn = lb.querySelector<HTMLButtonElement>('[data-lightbox-option="__other__"]')!;
+        otherBtn.click();
+        await nextTick();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("true");
+        const ta1 = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]')!;
+        expect(ta1).not.toBeNull();
+        ta1.value = "保留顶部栏";
+        ta1.dispatchEvent(new Event("input", {bubbles: true}));
+        ta1.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(lb.querySelector('[data-lightbox-other-pop="true"]')).toBeNull();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("true");
+
+        // 2. 收起后再点“按我说的来”：必须保持勾选并重新打开输入框，原有文字还在，可继续写。
+        otherBtn.click();
+        await nextTick();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("true");
+        const ta2 = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]');
+        expect(ta2).not.toBeNull();
+        expect(ta2?.value).toBe("保留顶部栏");
+        ta2!.value = "保留顶部栏，微调间距";
+        ta2!.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+
+        // 3. 输入框旁有可见的“不选这项”小按钮：点它取消勾选、清掉草稿说明不留隐形旧文字，且因先前写了字而给出“撤回”入口。
+        const uncheckBtn = lb.querySelector<HTMLButtonElement>('[data-lightbox-other-uncheck="true"]');
+        expect(uncheckBtn).not.toBeNull();
+        expect(uncheckBtn!.textContent?.trim()).toBe("不选这项");
+        uncheckBtn!.click();
+        await nextTick();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("false");
+        expect(lb.querySelector('[data-lightbox-other-pop="true"]')).toBeNull();
+        expect(lb.querySelector<HTMLButtonElement>('[data-lightbox-option="a"]')!.getAttribute("aria-pressed")).toBe("true");
+        // 草稿里的旧文字必须已清掉（打开核对单看不到隐形残留的注释文字）。
+        expect(readAnswerDraft("w00022-dev-panel/t29-review/review")?.comments["q-multi"]).toBeUndefined();
+        // 因为清空前写过字，显示轻量“撤回”条；点“撤回”恢复勾选与原文字。
+        const undoBtn = lb.querySelector<HTMLButtonElement>('[data-lightbox-other-undo="true"]');
+        expect(undoBtn).not.toBeNull();
+        undoBtn!.click();
+        await nextTick();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("true");
+        const ta3 = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]');
+        expect(ta3?.value).toBe("保留顶部栏，微调间距");
+
+        // 4. 清空文字后再点“不选这项”：直接取消勾选，不弹多余的撤回条。
+        ta3!.value = "";
+        ta3!.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-other-uncheck="true"]')!.click();
+        await nextTick();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("false");
+        expect(lb.querySelector('[data-lightbox-other-undo="true"]')).toBeNull();
     });
 
     test("页面自绘脚本发出 nbdev:page-error 后，底条亮“页面控件出错”直达核对单（t29 第 2 批）", async () => {

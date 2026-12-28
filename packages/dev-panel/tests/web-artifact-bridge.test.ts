@@ -656,6 +656,72 @@ describe("页面里的答题控件与统一标注", () => {
         expect(page.document.body.style.paddingBottom).toBe("");
         expect(page.document.querySelector("style[data-nbdev-dock-clearance-style]") === null).toBe(true);
     });
+
+    test("题条（ribbon）与内联作答的“按我说的来 / 补一句”输入框：打开至少 4 行、随内容长高到视口约四成后滚动、支持右下角拖高并记住手动高度", () => {
+        const html = `
+            <section id="sec-rb" data-nbdev-question="rb-q" data-nbdev-type="single" data-nbdev-layout="ribbon">
+                <h2>单行题条</h2>
+            </section>
+            <section id="sec-inline" data-nbdev-question="in-q" data-nbdev-type="single">
+                <h2>内联题</h2>
+                <div data-nbdev-option="a">甲</div>
+                <div data-nbdev-option="b">乙</div>
+            </section>
+        `;
+        const {send, page} = mount({html});
+        Object.defineProperty(page, "innerHeight", {configurable: true, value: 900});
+        send(state([
+            question("rb-q", "single", {label: "单行题条"}),
+            question("in-q", "single", {label: "内联题"}),
+        ]));
+
+        // 1. ribbon 模式点“按我说的来”展开输入框：至少 4 行、可竖向拖拽（resize: vertical）。
+        const rbRoot = page.document.querySelector("#sec-rb [data-nbdev-answer]")!.shadowRoot!;
+        const rbStyle = rbRoot.querySelector("style")!.textContent ?? "";
+        expect(rbStyle).toMatch(/\.rb-comment-input[\s\S]*?resize:\s*vertical/u);
+        rbRoot.querySelector<HTMLButtonElement>('button.rb-opt[data-opt-val="__other__"]')!.click();
+        const rbTa = rbRoot.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input")!;
+        expect(Number(rbTa.getAttribute("rows"))).toBeGreaterThanOrEqual(4);
+        const minH = Number.parseFloat(rbTa.style.height);
+        expect(minH).toBeGreaterThanOrEqual(80);
+        expect(rbTa.style.overflowY).toBe("hidden");
+
+        // 2. 输入 8 行内容：高于 4 行但低于 900 * 0.4 = 360px，自动长高且不出滚动条。
+        rbTa.value = Array.from({length: 8}, (_, i) => `第 ${i + 1} 行意见`).join("\n");
+        rbTa.dispatchEvent(new page.Event("input"));
+        const h8 = Number.parseFloat(rbTa.style.height);
+        expect(h8).toBeGreaterThan(minH);
+        expect(h8).toBeLessThanOrEqual(360);
+        expect(rbTa.style.overflowY).toBe("hidden");
+
+        // 3. 输入 30 行内容：封顶在视口可用高度四成左右（<= 360px）并切为框内滚动。
+        rbTa.value = Array.from({length: 30}, (_, i) => `第 ${i + 1} 行长说明`).join("\n");
+        rbTa.dispatchEvent(new page.Event("input"));
+        const hCap = Number.parseFloat(rbTa.style.height);
+        expect(hCap).toBeLessThanOrEqual(360);
+        expect(hCap).toBeGreaterThanOrEqual(320);
+        expect(rbTa.style.overflowY).toBe("auto");
+
+        // 4. 用户手动从右下角拖到 260px 后松手：记住这次高度，后续清空或继续打字不再被自动长高覆盖，收起再开也保持 260px。
+        rbTa.style.height = "260px";
+        rbTa.dispatchEvent(new page.Event("mouseup", {bubbles: true}));
+        rbTa.value = "只剩一行字";
+        rbTa.dispatchEvent(new page.Event("input"));
+        expect(rbTa.style.height).toBe("260px");
+        expect(rbTa.style.overflowY).toBe("auto");
+        // 收起再展开，记住的手动高度仍在。
+        const toggleBtn = rbRoot.querySelector<HTMLButtonElement>("button.comment-toggle")!;
+        toggleBtn.click();
+        toggleBtn.click();
+        expect(rbTa.style.height).toBe("260px");
+
+        // 5. 内联模式点“说明”打开的输入框同样至少 4 行并可拖高。
+        const inRoot = page.document.querySelector("#sec-inline [data-nbdev-answer]")!.shadowRoot!;
+        inRoot.querySelector<HTMLButtonElement>("button.comment-toggle")!.click();
+        const inTa = inRoot.querySelector<HTMLTextAreaElement>("textarea.other-input")!;
+        expect(Number(inTa.getAttribute("rows"))).toBeGreaterThanOrEqual(4);
+        expect(Number.parseFloat(inTa.style.height)).toBeGreaterThanOrEqual(80);
+    });
 });
 
 /**

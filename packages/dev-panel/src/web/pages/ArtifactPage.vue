@@ -290,6 +290,7 @@ function onLightboxUpdateComment(questionId: string, text: string): void {
     const nextCommenting = {...base.commenting};
     if (text.trim() === "") {
         delete nextComments[questionId];
+        delete nextCommenting[questionId];
     } else {
         nextComments[questionId] = text;
         nextCommenting[questionId] = true;
