@@ -6,7 +6,7 @@ import type {ClassValue} from "../../utils/cn";
 import {moveRoving, rovingMove} from "../../utils/roving";
 
 import {useFieldContext} from "../form/field-context";
-import type {ControlSize, Tone} from "../shared-types";
+import type {ControlSize} from "../shared-types";
 
 defineOptions({inheritAttrs: false});
 
@@ -35,18 +35,11 @@ export type SegmentedControlValue = string | number | boolean | null;
 export type SegmentedControlSize = Extract<ControlSize, "xs" | "sm" | "md" | "touch">;
 /** `pill`：极简胶囊/顶导场景切换条（浅托盘 + 浮起胶囊指示块 + 正文字色，不被锁死成高饱和实蓝框）。 */
 export type SegmentedControlVariant = "solid" | "raised" | "keys" | "pill";
-export type SegmentedControlIndicatorTone = Extract<Tone, "danger" | "warning" | "info" | "accent">;
-export type SegmentedControlIndicator = {
-    readonly tone?: SegmentedControlIndicatorTone;
-    /** 读屏与悬停可见的提醒说明，避免只靠颜色传达状态。 */
-    readonly label: string;
-};
 
 export type SegmentedControlOption = {
     count?: number | string;
     disabled?: boolean;
     iconClass?: string;
-    indicator?: SegmentedControlIndicator;
     label?: string;
     testId?: string;
     title?: string;
@@ -260,32 +253,11 @@ function optionButtonClass(option: SegmentedControlOption): string {
 }
 
 function optionAriaLabel(option: SegmentedControlOption): string | undefined {
-    const base = option.title || option.label || "";
-    const note = option.indicator?.label.trim() ?? "";
-    if (base === "" && note === "") return undefined;
-    if (note === "") return base;
-    return base === "" ? note : `${base}, ${note}`;
+    return option.title || option.label || undefined;
 }
 
 function optionTitle(option: SegmentedControlOption): string | undefined {
-    const base = option.title || option.label || "";
-    const note = option.indicator?.label.trim() ?? "";
-    if (base === "" && note === "") return undefined;
-    if (note === "") return base;
-    return base === "" ? note : `${base} — ${note}`;
-}
-
-function indicatorDotClass(tone: SegmentedControlIndicatorTone = "danger"): string {
-    switch (tone) {
-        case "warning":
-            return "bg-[var(--status-warning)]";
-        case "info":
-            return "bg-[var(--status-info)]";
-        case "accent":
-            return "bg-[var(--accent-main)]";
-        default:
-            return "bg-[var(--status-danger)]";
-    }
+    return option.title || option.label || undefined;
 }
 
 function selectOption(option: SegmentedControlOption): void {
@@ -366,14 +338,6 @@ function handleKeydown(event: KeyboardEvent): void {
                 />
             </slot>
             <span v-if="option.label" class="truncate">{{ option.label }}</span>
-            <span
-                v-if="option.indicator !== undefined"
-                class="h-[6px] w-[6px] shrink-0 rounded-full"
-                :class="indicatorDotClass(option.indicator.tone)"
-                :data-tone="option.indicator.tone ?? 'danger'"
-                data-segmented-indicator-dot
-                aria-hidden="true"
-            />
             <span
                 v-if="option.count !== undefined"
                 class="ml-0.5 rounded-full px-1.5 py-[0.05rem] text-[length:var(--text-2xs)] font-mono leading-none bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] text-[var(--text-secondary)]"

@@ -10,7 +10,7 @@
 
 ## 布局
 
-根节点是一道浅槽（`.nb-ui-trough`：半透明描边加 7% 正文色的底，圆角 `--radius-control`）。各段等宽，选中指示块位于选项下方，宽度与一段相同、按整段平移。前缀（图标或调用方画的内容）、标签、可选提醒点与可选计数在同一项内排列；前缀、标签、提醒点与计数之间是 6px 间距，高度由调用方内容自己控制（建议不超过 14px，段高不随它撑开）。提醒点是 6px 圆点（缺省 `--status-danger`，可选 `warning`、`info`、`accent`），用于提示该分段下有未完成或出错项；它不单独改写段高，并把提醒文字拼入选项的可访问名称与悬停提示。整组的高度对齐同档控件：`sm` 等于 `--control-h-sm`，与同档的 `Button`、`Select`、`IconButton` 放在一行时同高；`md` 等于 `--control-h-md`，与输入框、常规按钮并排时用（表单里的分段用这一档）；`xs` 是 24px，与 `IconButton` 的 `xs` 同高；`touch` 是触控档，整组高 44px（定值，不取主题令牌），每段的点按区上下补到 44px，标签字号取 `--text-md`；`keys` 外观下每键高 44px。
+根节点是一道浅槽（`.nb-ui-trough`：半透明描边加 7% 正文色的底，圆角 `--radius-control`）。各段等宽，选中指示块位于选项下方，宽度与一段相同、按整段平移。前缀（图标或调用方画的内容）、标签与可选计数在同一项内排列；前缀、标签与计数之间是 6px 间距，高度由调用方内容自己控制（建议不超过 14px，段高不随它撑开）。整组的高度对齐同档控件：`sm` 等于 `--control-h-sm`，与同档的 `Button`、`Select`、`IconButton` 放在一行时同高；`md` 等于 `--control-h-md`，与输入框、常规按钮并排时用（表单里的分段用这一档）；`xs` 是 24px，与 `IconButton` 的 `xs` 同高；`touch` 是触控档，整组高 44px（定值，不取主题令牌），每段的点按区上下补到 44px，标签字号取 `--text-md`；`keys` 外观下每键高 44px。
 
 `variant="keys"` 不同：没有底座、指示块与分隔线，键铺满一行、等宽、键与键之间 8px；每个键高 40px、分隔线色的细框、圆角 `--radius-menu`、底是面板色，文字 `text-base`、等宽数字。悬停时没选中的键底换成 `--bg-hover`；选中的描 `--accent-main`、加一层 10% 的强调色底，数字取强调色、加粗；底色、边框与文字的变化走 `--motion-fast`。用于 1 到 5 分这类等距刻度（问卷的评分）。不支持 `wrap`，同时给时退回 `solid`。语义、键盘、只读、停用与别的外观相同。
 
@@ -47,7 +47,7 @@
 - 键盘保持 radio 组的约定：方向键移动即选中。需要避免连续写入的调用方自己对 `update:modelValue` 做合并（思考档的选择器停 200 毫秒才写），组件不提供“只移焦点、回车才选”的模式。
 - 每个选项使用 `role="radio"`、`aria-checked` 和选中项 roving tabindex；根节点为 `role="radiogroup"`，可通过 `ariaLabel` 命名；放在 `Field` 的组形态里时，根拿字段的 `id`，经 `aria-labelledby` 以字段标签为名、`aria-describedby` 接字段说明（docs/specs/ui/forms.md 输出 27）。不写 `aria-pressed`（它是切换按钮的状态，与单选的 `aria-checked` 冲突）。
 - 只读（`readonly`）：根写 `aria-readonly`，选项照常可聚焦；点击不发出变化，方向键只把焦点移到相邻项、不改选中；悬停不变色、按下不缩。停用（`disabled`）：各项停用，不进 Tab 顺序（docs/specs/ui/forms.md 输出 28）。
-- `title` 优先作为选项基础可访问名称和悬停提示，否则使用 `label`；给了 `indicator` 时，把 `indicator.label` 拼到选项的 `aria-label` 与 `title` 末尾，视觉圆点标记 `aria-hidden="true"`，读屏一次念出选项名与提醒原因，不重复播报。选项本身的 `iconClass` 是装饰性图标，不进入可访问名称；`option-prefix` 插槽的内容同样不会被计入名称（名称只取 `title` 或 `label`），所以只有图标没有文字的选项仍要给 `title`。
+- `title` 优先作为选项可访问名称和悬停提示，否则使用 `label`。选项本身的 `iconClass` 是装饰性图标，不进入可访问名称；`option-prefix` 插槽的内容同样不会被计入名称（名称只取 `title` 或 `label`），所以只有图标没有文字的选项仍要给 `title`。
 
 ## 数据
 
@@ -55,13 +55,6 @@
 export type SegmentedControlValue = string | number | boolean | null;
 export type SegmentedControlSize = "xs" | "sm" | "md" | "touch";
 export type SegmentedControlVariant = "solid" | "raised" | "keys" | "pill";
-export type SegmentedControlIndicatorTone = "danger" | "warning" | "info" | "accent";
-export type SegmentedControlIndicator = {
-    /** 提醒点颜色语义；默认 "danger" */
-    readonly tone?: SegmentedControlIndicatorTone;
-    /** 读屏与悬停可见的提醒说明（必填，确保不只靠颜色传达状态） */
-    readonly label: string;
-};
 
 export type SegmentedControlOption = {
     /** 右侧计数；默认不显示 */
@@ -70,8 +63,6 @@ export type SegmentedControlOption = {
     disabled?: boolean;
     /** 装饰图标 class；默认不显示 */
     iconClass?: string;
-    /** 可选提醒点（带读屏文字）；默认不显示 */
-    indicator?: SegmentedControlIndicator;
     /** 可见标签；省略或空字符串时只显示图标，这时应给 title 作可访问名称 */
     label?: string;
     /** 透传到按钮的数据测试标识；默认 undefined */
@@ -142,7 +133,6 @@ type SegmentedControlSlots = {
 - 只读：外观与可编辑相同，只是悬停与按下没有反馈。
 - 出错：外框用 `--status-danger` 描红。
 - 跟随来的（`inherited`）：当前项只画细框，其余同选中。
-- 提醒点（`option.indicator`）：标签右侧画 6px 语义色圆点（出现/消失直接切换，不改段高），同时把 `indicator.label` 拼进 `aria-label` 与 `title`。
 - 加载：组件没有加载状态。
 
 ## 不支持
