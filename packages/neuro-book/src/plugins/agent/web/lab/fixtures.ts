@@ -32,6 +32,7 @@ import type CodexUsagePopover from "nbook/plugins/agent/web/components/CodexUsag
 import {codexOverviewSample, sampleMoment} from "./codex-samples";
 import {externalApprovalSamples} from "./external-approval-samples";
 import type ExternalApprovals from "nbook/plugins/agent/web/components/ExternalApprovals.vue";
+import type BotPanelShowcase from "nbook/plugins/agent/web/components/BotPanelShowcase.vue";
 
 /**
  * 场景登记。这不是第二份组件清单——组件清单由 component-index 扫文档得到，
@@ -345,5 +346,18 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面（按 390 宽看按钮换行）", input: {props: {items: externalApprovalSamples("english")}}},
         ],
         load: async () => withAgentPageText((await import("./ExternalApprovalsFixture.vue")).default),
+    }),
+    defineLabFixture<typeof BotPanelShowcase>({
+        component: "BotPanelShowcase",
+        defaultHeight: 800,
+        scenes: [
+            {id: "approval", label: "批准卡（长段改稿）：完整三层名单 + 对话流 + 展开态多段清样对比", input: {props: {scene: "approval"}}},
+            {id: "approval-third-party", label: "批准卡（第三方插件）：常显完整工具 ID 与不折叠参数", input: {props: {scene: "approval-third-party"}}},
+            {id: "question", label: "提问卡：完整面板 + 展开态 4 选项大块与数字键", input: {props: {scene: "question"}}},
+            {id: "running", label: "进行中：3 路派活批活条 + 底部“2 件在做”汇总条", input: {props: {scene: "running"}}},
+            {id: "files", label: "记忆与文件页：人设说明与多份记忆文件原地预览", input: {props: {scene: "files"}}},
+            {id: "subchat", label: "副聊天：35px 极轻标题流、就地改名与回主聊天", input: {props: {scene: "subchat"}}},
+        ],
+        load: async () => withAgentPageText((await import("./BotPanelShowcaseFixture.vue")).default),
     }),
 ];

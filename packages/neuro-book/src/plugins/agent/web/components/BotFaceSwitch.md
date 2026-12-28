@@ -1,5 +1,6 @@
 ---
 标签: [state:local]
+验证入口: BotPanelShowcase
 别名: ["Bot 分区切换", "头部分区切换"]
 ---
 

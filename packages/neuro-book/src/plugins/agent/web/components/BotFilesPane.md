@@ -1,5 +1,6 @@
 ---
 标签: [state:inject]
+验证入口: BotPanelShowcase
 别名: ["记忆与文件面板", "Bot 文件页"]
 ---
 

@@ -1,5 +1,6 @@
 ---
 标签: [state:local, state:inject]
+验证入口: BotPanelShowcase
 别名: ["副聊天标题栏", "Subchat Bar"]
 ---
 

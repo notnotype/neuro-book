@@ -1,5 +1,6 @@
 ---
 标签: [state:local, state:inject]
+验证入口: BotPanelShowcase
 别名: ["批活折叠条", "派出去的活折叠条"]
 ---
 
