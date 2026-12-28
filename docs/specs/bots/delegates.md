@@ -35,7 +35,7 @@ owners:
 ## 输入与前置条件
 
 - 归属插件的提供者（[`agent/conversation.md`](../agent/conversation.md) 输出 53）带 `chats` 时联系人才有三层；带 `files(id)` 且交回地址时才有“人设与记忆”。两样都可以不带，不带时名单与聊天照旧。
-- 委托单的入口在有归属的聊天的头上；普通会话、写作搭子与书房的滑出聊天没有它。
+- 委托单的入口在有归属的聊天的头上（消息视图、写作搭子与书房的滑出聊天都有，随宽度在 300 到 450 像素区间自动收窄）；普通会话没有它。
 
 ## 输出与可观察行为
 
@@ -49,9 +49,9 @@ owners:
 
 ### 委托单
 
-6. **入口与来回。** 聊天的头上有“聊天 / 委托单”两格，后一格带等你拍板的件数，没有时不写数。切到委托单时它盖住消息与输入框：聊天不卸下，写到一半的话、滚动位置都在，盖着时不能聚焦、读屏读不到。切回聊天、打开另一场聊天或另一位 bot 时收起。
+6. **入口与来回。** 聊天的头上“聊天 / 委托单”两格紧挨着头像与名字靠左连成一组，后一格带等你拍板的件数，没有时不写数；窄宽度（约 300 到 450 像素）下自动收窄，没有横向滚动。切到委托单时它盖住消息与输入框：聊天不卸下，写到一半的话、滚动位置都在，盖着时不能聚焦、读屏读不到。切回聊天、打开另一场聊天或另一位 bot 时收起。
 7. **清单。** 按“需要你”（等你）、“进行中”（在做、没成）、“已关闭”（停掉、做完）分组，空的组不画，组内最近动过的在前；全部列出，不截断。一行是状态、标题、第二行（同 [`agent/conversation.md`](../agent/conversation.md) 输出 83）、哪一场聊天派的、时间，等你的写“去处理”。一件都没有时写“还没有派出去的活”；读不到时写原因与“重试”。
-8. **看一件。** 点一行钻进去，焦点到返回按钮；返回时焦点回到那一行。头上是标题、状态、时间与派它的聊天（点它回到那场聊天），以及这一件能做的：在做、等你时停掉，没成时再试，停掉时接着做，和在这里打开它的会话。下面是经过与结果，同 [`agent/conversation.md`](../agent/conversation.md) 输出 84。
+8. **看一件。** 点一行钻进去，焦点到返回按钮；返回时焦点回到那一行。头上是标题、状态、时间与派它的聊天（点它回到那场聊天），以及这一件能做的：在做、等你时停掉，没成时再试，停掉时接着做，“在会话里看”（宿主有会话视图时提供）和在这里打开它的会话。下面是经过与结果，同 [`agent/conversation.md`](../agent/conversation.md) 输出 84。
 9. **确认卡。** 看的一件（连同它的后代）有等你拍板的事项时，经过下面是确认卡，一次一张，几件时能前后翻。批准、拒绝、附言与作答的效果同聊天里的向导；答完这张消失、下一张接上，最后一张答完时焦点到追问框，这件活接着做。别处先答了的，卡随之消失，不报错；没答成时写原因、卡留着。
 10. **追问。** 看一件时最下面是追问框，以用户的身份发给这件活：在做时插话，空闲时开一轮。Enter 发送，Shift+Enter 换行；发出去清空，没成时原话留着并写原因。
 11. **动效与外观。** 展开收起、清单与一件之间、聊天与委托单之间都有过渡，能中途折返；第一次画出来时不播；减少动态效果时直接到位。窄到 390 像素没有横向滚动。
@@ -123,7 +123,7 @@ Smoke：`packages/neuro-book/e2e/bots-delegates.e2e.ts`（真实 Chrome、生产
 
 ## 证据
 
-- 批准依据：开发者 2026-12-22 拍板的 `bot-delegates-r6-final` 定稿，与 [w00066 t19 设计](../../../.agents/works/w00066-workbench-redesign/tasks/t19-bot-multichat/design.md)；委托单先建在派出去的会话上、交办单留作 planned，由实现这一片的派工说明与后端现状定。
+- 批准依据：开发者 2026-12-22 拍板的 `bot-delegates-r6-final` 定稿，与 [w00066 t19 设计](../../../.agents/works/w00066-workbench-redesign/tasks/t19-bot-multichat/design.md)；委托单先建在派出去的会话上、交办单留作 planned，由实现这一片的派工说明与后端现状定。2026-12-28 融合清单（[`fusion.md`](../../../.agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t07-fidelity-bot-chat-delegates/fusion.md)“开发者定下的五条”第 1、4、5 条）将委托单扩展至写作搭子与书房滑出聊天，与整页共用一套自收窄画面，并在头中紧挨头像与名字靠左编组。
 - 实现入口：[`AgentChatTree.vue`](../../../packages/nb-agent-ui/src/vue/messages/AgentChatTree.vue)、[`AgentDelegates.vue`](../../../packages/nb-agent-ui/src/vue/work/AgentDelegates.vue)、[`chat-trees.ts`](../../../packages/neuro-book/src/plugins/agent/web/chat-trees.ts)、[`delegates.ts`](../../../packages/neuro-book/src/plugins/agent/web/delegates.ts)、[`side-chats.ts`](../../../packages/neuro-book/src/plugins/bots/web/side-chats.ts)。
 - 合同测试：[`AgentChatTree.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/messages/AgentChatTree.dom.test.ts)、[`AgentDelegates.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/work/AgentDelegates.dom.test.ts)、[`delegates.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/delegates.test.ts)、[`messages-model.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/messages-model.test.ts)。
 - Smoke：[`bots-delegates.e2e.ts`](../../../packages/neuro-book/e2e/bots-delegates.e2e.ts)。
