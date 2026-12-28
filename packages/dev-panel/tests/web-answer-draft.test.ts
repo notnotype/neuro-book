@@ -108,4 +108,20 @@ describe("答复草稿", () => {
         await nextTick();
         expect(readAnswerDraftSummary(REVIEW)).toBeNull();
     });
+
+    test("页面卸载（如提交中切到另一块板）之后才调 clear()：仍然同步清掉 localStorage，避免残留草稿引发二次提交（M1）", async () => {
+        const scope = effectScope();
+        scopes.push(scope);
+        const page = scope.run(() => useAnswerDraft(REVIEW))!;
+        page.draft.value = {...page.draft.value, values: {q1: "a"}, touched: {q1: true}, note: "待提交"};
+        await nextTick();
+        expect(readAnswerDraftSummary(REVIEW)).toMatchObject({questionCount: 1, hasNote: true});
+
+        // 模拟切板导致旧页面卸载，watcher 停止。
+        scope.stop();
+        // 随后挂在途中的提交成功，回调 clear()。
+        page.clear();
+        expect(localStorage.getItem(`nbdev-panel:answer-draft:${REVIEW}`)).toBeNull();
+        expect(readAnswerDraftSummary(REVIEW)).toBeNull();
+    });
 });

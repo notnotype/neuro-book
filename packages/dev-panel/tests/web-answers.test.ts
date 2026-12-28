@@ -153,4 +153,52 @@ describe("核对单与底条共享逻辑（t29 第 1 批）", () => {
         expect(evaluateAnswerDraft(list, reverted, false).chosen).toEqual([]);
         expect(reverted.editing).toEqual({});
     });
+
+    test("必答题只写说明或只附图未选值时不算已填，“下一题”不跳过它；带非法草稿值的题也不算已填（S1）", () => {
+        const req = state(question("r1", {required: true}), "open");
+        const opt = state(question("o1", {required: false}), "open");
+        const list = [req, opt];
+
+        const commentOnly = {...emptyAnswerDraft(), comments: {r1: "先留个言"}};
+        expect(isQuestionFilledInDraft(req, commentOnly)).toBe(false);
+        expect(nextUnansweredQuestion(list, commentOnly, null)?.question.id).toBe("r1");
+
+        const imageOnly = {...emptyAnswerDraft(), attachments: [{uploadId: "a".repeat(32), questionId: "r1", name: "a.png", mime: "image/png", size: 10, width: 4, height: 3}]};
+        expect(isQuestionFilledInDraft(req, imageOnly)).toBe(false);
+        expect(nextUnansweredQuestion(list, imageOnly, null)?.question.id).toBe("r1");
+
+        // 选答题发新版删掉旧选项：草稿里留着无效旧值时不算已填。
+        const staleOpt = setDraftValue(emptyAnswerDraft(), "o1", "deleted-opt", false);
+        expect(isQuestionFilledInDraft(opt, staleOpt)).toBe(false);
+
+        // 选答题未动取值但写了说明算已填。
+        const optComment = {...emptyAnswerDraft(), comments: {o1: "只写说明"}};
+        expect(isQuestionFilledInDraft(opt, optComment)).toBe(true);
+    });
+
+    test("已答多选/文字题带旧说明，进入改答后清空取值：报错禁止提交且绝不静默回交旧答案；未清空只改说明则照常提交（S4）", () => {
+        const multi = state(question("m1", {type: "multi", required: false}), "answered", ["a"]);
+        multi.answer!.comment = "旧说明";
+        const text = state(question("t1", {type: "text", options: [], required: false}), "answered", "旧文字");
+        text.answer!.comment = "旧备注";
+
+        // 1. 只改说明不改取值：照常提交原值与新说明。
+        const editCommentOnly = {...startEditDraftQuestion(emptyAnswerDraft(), multi), comments: {m1: "新说明"}};
+        expect(evaluateAnswerDraft([multi], editCommentOnly, false).ready).toBe(true);
+        expect(buildAnswerSubmission([multi], editCommentOnly)).toMatchObject({values: {m1: ["a"]}, comments: {m1: "新说明"}});
+
+        // 2. 多选取消勾选全部选项：必须报错并禁用提交，且 buildAnswerSubmission 不回交旧值 ["a"]。
+        const clearedMulti = setDraftValue(startEditDraftQuestion(emptyAnswerDraft(), multi), "m1", [], false);
+        const multiEval = evaluateAnswerDraft([multi], clearedMulti, false);
+        expect(multiEval.ready).toBe(false);
+        expect(multiEval.problems.m1).toBeTruthy();
+        expect(buildAnswerSubmission([multi], clearedMulti).values).not.toHaveProperty("m1");
+
+        // 3. 文字题删空：同样报错并禁止提交，不回交 "旧文字"。
+        const clearedText = setDraftValue(startEditDraftQuestion(emptyAnswerDraft(), text), "t1", "   ", false);
+        const textEval = evaluateAnswerDraft([text], clearedText, false);
+        expect(textEval.ready).toBe(false);
+        expect(textEval.problems.t1).toBeTruthy();
+        expect(buildAnswerSubmission([text], clearedText).values).not.toHaveProperty("t1");
+    });
 });

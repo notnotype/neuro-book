@@ -2,10 +2,6 @@ import {describe, expect, test} from "bun:test";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {ARTIFACT_VIEWPORTS, stageFrameStyle} from "../src/web/host/artifact-stage.js";
-import {readAnswerPanelCollapsed, writeAnswerPanelCollapsed} from "../src/web/host/prefs.js";
-import {useWebEnv} from "./web-env.js";
-
-useWebEnv();
 
 describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27）", () => {
     test("视口模拟档位覆盖自适应、1440px 与 390px，样式只设目标宽度且保留亮色兜底", () => {
@@ -40,15 +36,7 @@ describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27）", ()
         expect(page).toContain("<ReviewSheet");
     });
 
-    test("单条顶栏与答题栏缺省收起偏好（t27 阶段 1）：未手动开合时返回 null，显式开合按产物记住；路由开启 canvasHeader", () => {
-        const targetA = "w00022-dev-panel/t27-review-canvas-annotate/gap-board";
-        const targetB = "w00022-dev-panel/t27-review-canvas-annotate/review";
-        expect(readAnswerPanelCollapsed(targetA)).toBeNull();
-        writeAnswerPanelCollapsed(false, targetA);
-        expect([readAnswerPanelCollapsed(targetA), readAnswerPanelCollapsed(targetB)]).toEqual([false, null]);
-        writeAnswerPanelCollapsed(true, targetA);
-        expect(readAnswerPanelCollapsed(targetA)).toBe(true);
-
+    test("单条顶栏与贴边画布（t27、t29）：路由开启 canvasHeader，画布无边框工具条", () => {
         const router = readFileSync(join(import.meta.dir, "../src/web/router.ts"), "utf8");
         const page = readFileSync(join(import.meta.dir, "../src/web/pages/ArtifactPage.vue"), "utf8");
         expect(router).toContain("canvasHeader: true");

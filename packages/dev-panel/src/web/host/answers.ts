@@ -51,16 +51,32 @@ export function groupQuestions(questions: readonly QuestionState[]): QuestionGro
     return groups;
 }
 
+/** 已答题进入改答后，用户主动把当前值清空（如取消勾选全部多选项、文字删空）：不能静默回交旧答案。 */
+export function isClearedEditedAnswer(
+    state: QuestionState,
+    draft: Pick<AnswerDraft, "editing"> & {values?: Readonly<Record<string, unknown>>},
+): boolean {
+    const id = state.question.id;
+    return state.state === "answered"
+        && draft.editing[id] === true
+        && draft.values !== undefined
+        && Object.hasOwn(draft.values, id)
+        && isBlankAnswer(draft.values[id]);
+}
+
 /**
- * 这份草稿会交哪些题：待答的，加上点了“改答”的已答题，其中改过取值或写了说明的。
- * 表单的“提交 N 题”与产物页收起答题栏后的提交栏共用（t23）。
+ * 这份草稿会交哪些题：待答的，加上点了“改答”的已答题，其中改过取值、清空了原值或写了说明的。
+ * 表单的“提交 N 题”与产物页底条共用（t23、t29）。
  */
-export function chosenQuestions(questions: readonly QuestionState[], draft: Pick<AnswerDraft, "touched" | "comments" | "editing" | "attachments">): QuestionState[] {
+export function chosenQuestions(
+    questions: readonly QuestionState[],
+    draft: Pick<AnswerDraft, "touched" | "comments" | "editing" | "attachments"> & {values?: Readonly<Record<string, unknown>>},
+): QuestionState[] {
     const {pending, answered} = groupQuestions(questions);
     const editable = [...pending, ...answered.filter((state) => draft.editing[state.question.id])];
-    // 只附了图的题也交：图要挂在一道交了的题上（已答的题交现在的答案，见 submittedValue）。
+    // 只附了图的题也交：图要挂在一道交了的题上（已答的题交现在的答案，见 submittedValue）；改答清空了取值的也放进来以便拦截报错。
     const withImages = new Set(draft.attachments.flatMap((attachment) => (attachment.questionId === null ? [] : [attachment.questionId])));
-    return editable.filter((state) => draft.touched[state.question.id] || (draft.comments[state.question.id] ?? "").trim() !== "" || withImages.has(state.question.id));
+    return editable.filter((state) => draft.touched[state.question.id] || isClearedEditedAnswer(state, draft) || (draft.comments[state.question.id] ?? "").trim() !== "" || withImages.has(state.question.id));
 }
 
 /** 这一版新加的题：第一次出现在最新一版，而且不是第一版（第一版的题都是新的，不标）。 */
@@ -232,12 +248,18 @@ export function activeQuestionsInOrder(questions: readonly QuestionState[]): Que
     return questions.filter((state) => state.state !== "withdrawn" && state.state !== "superseded" && !isEarlierPageQuestion(state.question));
 }
 
-/** 一道活动题在当前草稿视角下是否已有内容（未改答的已答题算已填；待答题或改答中看取值、说明或附图）。 */
-export function isQuestionFilledInDraft(state: QuestionState, draft: Pick<AnswerDraft, "touched" | "comments" | "editing" | "attachments">): boolean {
+/** 一道活动题在当前草稿视角下是否已有有效内容（必答题必须有合法取值，不能仅靠说明或附图算已填；非法草稿值与改答清空值都不算已填）。 */
+export function isQuestionFilledInDraft(
+    state: QuestionState,
+    draft: Pick<AnswerDraft, "values" | "touched" | "comments" | "editing" | "attachments">,
+): boolean {
     const id = state.question.id;
     if (state.state === "answered" && !draft.editing[id]) return true;
-    return draft.touched[id] === true
-        || (draft.comments[id] ?? "").trim() !== ""
+    if (isClearedEditedAnswer(state, draft)) return false;
+    const hasValidValue = draft.touched[id] === true && validateAnswerValue(state.question, draft.values[id]) === null;
+    if (state.question.required) return hasValidValue;
+    if (draft.touched[id] === true) return hasValidValue;
+    return (draft.comments[id] ?? "").trim() !== ""
         || draft.attachments.some((attachment) => attachment.questionId === id);
 }
 
@@ -247,7 +269,7 @@ export function isQuestionFilledInDraft(state: QuestionState, draft: Pick<Answer
  */
 export function nextUnansweredQuestion(
     questions: readonly QuestionState[],
-    draft: Pick<AnswerDraft, "touched" | "comments" | "editing" | "attachments">,
+    draft: Pick<AnswerDraft, "values" | "touched" | "comments" | "editing" | "attachments">,
     afterId: string | null = null,
 ): QuestionState | null {
     const active = activeQuestionsInOrder(questions);
@@ -317,8 +339,12 @@ export function evaluateAnswerDraft(questions: readonly QuestionState[], draft: 
     const problems: Record<string, string> = {};
     for (const state of chosen) {
         const id = state.question.id;
-        // 待答题只写了说明（未选取值）或已答题改答时只写了说明：不强求必须选题，只校验说明文字。
-        if (draft.touched[id]) {
+        // 已答题进入改答后被清空了取值：不能静默回交旧答案，显式报错要求重选或点“取消改答”。
+        if (isClearedEditedAnswer(state, draft)) {
+            const problem = validateAnswerValue(state.question, draft.values[id]);
+            const base = problem ? problemText(problem) : "答案不能为空";
+            problems[id] = `${base}（要保留原答案请点取消改答）`;
+        } else if (draft.touched[id]) {
             const problem = validateAnswerValue(state.question, draft.values[id]);
             if (problem) problems[id] = problemText(problem);
         }
@@ -382,8 +408,8 @@ export function buildAnswerSubmission(questions: readonly QuestionState[], draft
     const comments: Record<string, string> = {};
     for (const state of chosen) {
         const id = state.question.id;
-        // 改过取值的题，或已答题改答时只改说明的题，带上取值；待答题只写了说明而没选值时，只交说明不交 undefined。
-        if (draft.touched[id] || state.answer !== null) {
+        // 改过取值的题，或已答题改答时只改说明、未清空原值的题，带上取值；改答已清空原值时绝不静默回交旧答案。
+        if (draft.touched[id] || (state.answer !== null && !isClearedEditedAnswer(state, draft))) {
             values[id] = submittedValue(state, draft.values, draft.touched);
         }
         if ((draft.comments[id] ?? "").trim() !== "") comments[id] = draft.comments[id]!;
