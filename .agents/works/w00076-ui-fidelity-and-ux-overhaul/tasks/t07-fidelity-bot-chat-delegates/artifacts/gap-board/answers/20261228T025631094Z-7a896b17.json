@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "gap-board",
+    "answerId": "20261228T025631094Z-7a896b17",
+    "artifactVersion": 3,
+    "contentHash": "1f879b08be61bff4ac01236ca09ab35178263b75498ed0bd4aaac1754280c3d1",
+    "submittedAt": "2026-12-28T02:56:31.094Z",
+    "submittedBy": {
+        "kind": "agent-transcribed"
+    },
+    "values": {
+        "talk-while-waiting": "queue",
+        "tray": "line",
+        "make-delegate": "say",
+        "narrow": "same",
+        "name-place": "panel",
+        "start": "go"
+    },
+    "comments": {},
+    "note": "开发者 2026-12-28 在试用面板上答，转记"
+}

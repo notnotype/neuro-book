@@ -1,4 +1,4 @@
-import {lstat} from "node:fs/promises";
+import {lstat, readFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {
@@ -21,6 +21,7 @@ import {
     readArtifact,
     readArtifactVersion,
     RECORD_ID_PATTERN,
+    resolveReference,
     unackedAnswers,
     versionPath,
     versionSeeds,
@@ -40,6 +41,8 @@ import {
     type VersionAction,
     type VersionQuestion,
 } from "./artifacts.js";
+import {parseAnnotations, serializeAnnotation, type AnswerAnnotation} from "./annotations.js";
+import {validateMarksDocument, type MarkProblem} from "./marks.js";
 import {attachmentLocalPath, attachmentExists} from "./answer-attachments.js";
 import {attachmentKey, attachmentName, imageProblemText, inspectImage, MAX_ATTACHMENTS_PER_ANSWER, type AnswerAttachment} from "./attachments.js";
 import {NbdevError, systemErrorCode, type Warning} from "./errors.js";
@@ -308,6 +311,7 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
         const markup: MarkupQuestion[] = fileSet.pages.flatMap(({markup: parsed}) => parsed.questions);
         const problems: MarkupProblem[] = fileSet.pages.flatMap(({markup: parsed}) => parsed.problems);
         const scriptMarkers = fileSet.scriptMarkers;
+        const customViewers = fileSet.pages.flatMap(({page, markup: parsed}) => parsed.customViewerImages.map((image) => ({page, ...image})));
         /** 只提交文件集里有变化的文件；产物目录里别的未跟踪文件（检查页面时的截图）留在工作区。 */
         const changedInSet = async () => (await changedArtifactFiles(mainRoot, ref)).changed.filter((path) => inSet.has(path.slice(dir.length + 1)));
         const seen = new Map<string, string>();
@@ -319,6 +323,43 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
             seen.set(question.id, question.page);
         }
         if (problems.length > 0) throw new NbdevError("invalid_questions", `页面里的提问标记有 ${problems.length} 处不合规，没有发布`, {details: {problems}});
+
+        // 校验页面通过 `data-nbdev-marks` 引用的全部 Agent 标注 JSON：文件缺失、JSON 语法错或字段不合规一律逐条报出并拒绝发布。
+        const markProblems: MarkProblem[] = [];
+        const checkedMarkFiles = new Set<string>();
+        for (const {markup: parsed} of fileSet.pages) {
+            for (const refEntry of parsed.marksReferences) {
+                const resolved = resolveReference(refEntry.page, refEntry.target);
+                const refWhere = refEntry.line === null ? refEntry.page : `${refEntry.page}:${refEntry.line}`;
+                if (resolved.kind !== "local") {
+                    markProblems.push({file: refEntry.target, path: refWhere, code: "marks_outside_artifact", message: "data-nbdev-marks 必须指向产物目录内的本地 JSON 文件"});
+                    continue;
+                }
+                if (checkedMarkFiles.has(resolved.path)) continue;
+                checkedMarkFiles.add(resolved.path);
+                let rawText: string;
+                try {
+                    rawText = await readFile(resolve(mainRoot, dir, resolved.path), "utf8");
+                } catch (error) {
+                    if (systemErrorCode(error) === "ENOENT" || systemErrorCode(error) === "ENOTDIR") {
+                        markProblems.push({file: resolved.path, path: refWhere, code: "marks_missing", message: `找不到标注文件：${resolved.path}`});
+                        continue;
+                    }
+                    throw error;
+                }
+                let parsedJson: unknown;
+                try {
+                    parsedJson = JSON.parse(rawText);
+                } catch (error) {
+                    const detail = error instanceof Error ? error.message : String(error);
+                    markProblems.push({file: resolved.path, path: "$", code: "marks_invalid_json", message: `JSON 解析失败：${detail}`});
+                    continue;
+                }
+                const checked = validateMarksDocument(parsedJson, resolved.path);
+                if (checked.problems.length > 0) markProblems.push(...checked.problems);
+            }
+        }
+        if (markProblems.length > 0) throw new NbdevError("invalid_marks", `标注文件有 ${markProblems.length} 处不合规，没有发布`, {details: {problems: markProblems}});
 
         const kind = input.kind ?? previous?.kind;
         if (kind === undefined) throw new NbdevError("usage", "第一次发布要给 --kind（design、report、review）", {details: {artifactId: input.artifactId}});
@@ -363,6 +404,10 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
         if (next.dropped.length > 0) tx.warn({code: "questions_dropped", message: `页面里没有了、还没答的 ${next.dropped.length} 道题记为被 v${version} 取代；暂时删掉的题用 --keep 保留`, details: {questions: next.dropped}});
         if (next.retiredInPage.length > 0) tx.warn({code: "retired_question_in_page", message: `${next.retiredInPage.length} 道已撤回或已取代的题又出现在页面里，结局不变；题意变了就换题号`, details: {questions: next.retiredInPage}});
         if (previous?.state === "closed") tx.warn({code: "artifact_reopened", message: `产物原已关闭，这次发布重新打开了它；恢复了 ${next.restored.length} 道因关闭而撤回的题`, details: {restored: next.restored}});
+        if (customViewers.length > 0) {
+            const where = customViewers.slice(0, 3).map((image) => `${image.page}${image.line === null ? "" : ` 第 ${image.line} 行`}的 ${image.src}`).join("、");
+            tx.warn({code: "custom_image_viewer", message: `有 ${customViewers.length} 张图用页面自己的看图层放大（${where}${customViewers.length > 3 ? " 等" : ""}）：看图层开着时按返回键会直接离开评审页。换成普通的 <img>（去掉放大用的点击处理与 data-* 属性），平台自带放大与返回`, details: {images: customViewers}});
+        }
         if (scriptMarkers) tx.warn({code: "questions_in_script", message: "脚本、模板或 noscript 里出现了提问标记：渲染出来的题解析不到，写成静态 HTML", details: {}});
         return {
             message: commitMessage(workId, taskId, `发布 ${input.artifactId} v${version}`),
@@ -605,6 +650,8 @@ export type AnswerInput = {
      * 不信调用方给的类型；`name` 只用于显示，落盘的文件名按答复 id 与序号生成。
      */
     attachments?: readonly AttachmentInput[];
+    /** 结构化标注（t27）：框选的页面元素/区域与回复 Agent 标注，单独成组落盘，不拼进备注。 */
+    annotations?: readonly AnswerAnnotation[];
 };
 export type AttachmentInput = {questionId: string | null; name: string; bytes: Uint8Array};
 export type AnswerData = {workId: string; taskId: string; artifactId: string; answer: AnswerRecord; path: string};
@@ -620,6 +667,12 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
     const hasNote = typeof input.note === "string" && input.note.trim() !== "";
     const attachmentInputs = input.attachments ?? [];
     const hasAttachments = attachmentInputs.length > 0;
+    const parsedAnnotations = parseAnnotations(input.annotations);
+    if ("problem" in parsedAnnotations) {
+        throw new NbdevError("invalid_answer", `标注不合规：${parsedAnnotations.problem}`, {details: {field: "annotations", reason: parsedAnnotations.problem}});
+    }
+    const annotations = parsedAnnotations.annotations;
+    const hasAnnotations = annotations.length > 0;
     if (attachmentInputs.length > MAX_ATTACHMENTS_PER_ANSWER) {
         throw new NbdevError("invalid_attachment", `一份答复最多带 ${MAX_ATTACHMENTS_PER_ANSWER} 张图片，这次有 ${attachmentInputs.length} 张`, {details: {count: attachmentInputs.length, limit: MAX_ATTACHMENTS_PER_ANSWER}});
     }
@@ -632,7 +685,7 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
         }
         return {...inspected, name, questionId: attachment.questionId, bytes: attachment.bytes};
     });
-    if (!hasValues && !hasComments && !hasNote && !hasAttachments && input.submittedBy.kind !== "developer") {
+    if (!hasValues && !hasComments && !hasNote && !hasAttachments && !hasAnnotations && input.submittedBy.kind !== "developer") {
         throw new NbdevError("invalid_answer", "答复里没有任何题的取值");
     }
     let content: string | null = null;
@@ -648,10 +701,10 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
         }
         const target = targetVersion === latest.version ? latest : await readArtifactVersion(context.mainRoot, ref, targetVersion, []);
         if (!target) throw new NbdevError("artifact_not_found", `${input.artifactId} 没有 v${targetVersion}`, {details: {...ref, version: targetVersion}});
-        if (!hasValues && !hasComments && !hasNote && !hasAttachments) {
+        if (!hasValues && !hasComments && !hasNote && !hasAttachments && !hasAnnotations) {
             // 开发者可以直接跳过所有非必答题提交；若产物已关闭或没有活的选答题可跳过，仍拒收空白答复。
             const canSkip = latest.state === "open" && latest.questions.some((question) => !question.outcome && !isEarlierPageQuestion(question) && !question.required);
-            if (!canSkip) throw new NbdevError("invalid_answer", "答复里没有任何题的取值、说明或备注");
+            if (!canSkip) throw new NbdevError("invalid_answer", "答复里没有任何题的取值、标注、说明或备注");
         }
         const values: Record<string, unknown> = {...input.values};
         for (const [questionId, text] of Object.entries(input.rawValues ?? {})) {
@@ -714,15 +767,25 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
             comments: {...(input.comments ?? {})},
             note: input.note ?? null,
             attachments,
+            annotations,
         };
         const path = answerPath(ref, answerId);
-        // 没有图片时文件里不写 attachments，与加入附件之前写出的答复逐字相同。
-        const {attachments: _omitted, ...withoutAttachments} = answer;
-        content = serialize(attachments.length > 0 ? answer : withoutAttachments);
+        // 没有图片或标注时文件里不写对应字段，与旧答复逐字兼容。
+        const {attachments: _omittedAttachments, annotations: _omittedAnnotations, ...baseRecord} = answer;
+        const onDisk: Record<string, unknown> = {
+            ...baseRecord,
+            ...(attachments.length > 0 ? {attachments} : {}),
+            ...(annotations.length > 0 ? {annotations: annotations.map(serializeAnnotation)} : {}),
+        };
+        content = serialize(onDisk);
         tx.createFile(path, content);
         const verb = input.submittedBy.kind === "agent-transcribed" ? "代录" : options.caller?.kind === "developer" ? "面板记下" : "记下";
-        const withImages = attachments.length > 0 ? `（附 ${attachments.length} 张图片）` : "";
-        return {message: commitMessage(workId, taskId, `${verb} ${input.artifactId} 的答复${withImages}`), result: {workId, taskId, artifactId: input.artifactId, answer, path}};
+        const extras = [
+            ...(annotations.length > 0 ? [`${annotations.length} 条标注`] : []),
+            ...(attachments.length > 0 ? [`附 ${attachments.length} 张图片`] : []),
+        ];
+        const suffix = extras.length > 0 ? `（${extras.join("，")}）` : "";
+        return {message: commitMessage(workId, taskId, `${verb} ${input.artifactId} 的答复${suffix}`), result: {workId, taskId, artifactId: input.artifactId, answer, path}};
     });
     const lease = await afterWrite(context, {workId: result.workId, taskId: result.taskId, action: "answers record"}, content ? [{path: result.path, content, action: "record"}] : [], options, warnings);
     return {data: {...result, lease}, commit, warnings};
@@ -814,12 +877,15 @@ export type ArtifactAnswersView = {
     directory: string;
     /** 范围内答复（`--since` 时只是更新的那些）带的全部图片，按答复 id 与序号排；会话直接读 `absolutePath` 看图。 */
     attachments: AttachmentView[];
+    /** 范围内答复（`--since` 时只是更新的那些）带的全部结构化标注（t27），带位置与答复 id。 */
+    annotations: AnnotationView[];
 };
 /**
  * 读答复时给出的一张图：答复文件里的那条，加上属于哪份答复、本机的绝对路径（总在主工作区的 `.local/` 下，从哪个 worktree 读都一样）。
  * 图不进 Git，答复是在另一台机器上交的时候 `exists` 为 false，`absolutePath` 那里没有文件。
  */
 export type AttachmentView = AnswerAttachment & {answerId: string; absolutePath: string; exists: boolean};
+export type AnnotationView = AnswerAnnotation & {answerId: string; artifactVersion: number};
 export type AnswersResult = {artifacts: ArtifactAnswersView[]; cursor: string | null; scope: ArtifactRef[]; warnings: Warning[]};
 
 async function attachmentViews(mainRoot: string, ref: {workId: string; taskId: string; artifactId: string}, answers: readonly AnswerRecord[]): Promise<AttachmentView[]> {
@@ -852,6 +918,7 @@ async function answersView(mainRoot: string, root: string, snapshot: ArtifactSna
         cursor: snapshot.answers.at(-1)?.answerId ?? null,
         directory,
         attachments: await attachmentViews(mainRoot, {workId: latest.workId, taskId: latest.taskId!, artifactId: snapshot.ref.artifactId}, snapshot.answers),
+        annotations: snapshot.answers.flatMap((answer) => answer.annotations.map((annotation) => ({...annotation, answerId: answer.answerId, artifactVersion: answer.artifactVersion}))),
     };
 }
 
@@ -861,7 +928,7 @@ function select(views: readonly ArtifactAnswersView[], query: AnswersQuery): Art
         return views.flatMap((view) => {
             const newer = answersAfter(view.answers, query.since!);
             const ids = new Set(newer.map((answer) => answer.answerId));
-            return newer.length > 0 ? [{...view, answers: newer, attachments: view.attachments.filter((attachment) => ids.has(attachment.answerId))}] : [];
+            return newer.length > 0 ? [{...view, answers: newer, attachments: view.attachments.filter((attachment) => ids.has(attachment.answerId)), annotations: view.annotations.filter((annotation) => ids.has(annotation.answerId))}] : [];
         });
     }
     if (query.filter === "pending") {

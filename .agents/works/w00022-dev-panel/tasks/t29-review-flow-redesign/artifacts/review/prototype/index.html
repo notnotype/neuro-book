@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nbdev · 审阅工作台原型</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232b5f7e'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fdfbf7' font-family='system-ui,sans-serif' font-size='18' font-weight='700'%3En%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app-root" id="app">
+    <!-- Mobile Drawer Scrim -->
+    <div class="sheet-scrim" id="nav-scrim" aria-hidden="true"></div>
+
+    <!-- Left Navigation Rail -->
+    <aside class="left-rail is-collapsed" id="left-rail" aria-label="面板导航">
+        <div class="left-rail-inner scroll-thin">
+            <div class="brand-row">
+                <button type="button" class="brand-name" data-action="go-home">
+                    <span class="brand-mark">n</span>
+                    <span>nbdev</span>
+                </button>
+                <button type="button" class="icon-btn icon-btn-sm" data-action="toggle-nav" aria-label="收起导航" title="收起左栏">
+                    <span data-icon="panel-left-close"></span>
+                </button>
+            </div>
+
+            <nav class="nav-group" aria-label="主要视图">
+                <button type="button" class="nav-item is-active" id="nav-home" data-action="go-home">
+                    <span data-icon="inbox"></span>
+                    <span class="nav-item-text">待审与总览</span>
+                    <span class="nav-count is-warn" id="nav-pending-badge">2</span>
+                </button>
+                <button type="button" class="nav-item is-muted" disabled>
+                    <span data-icon="layers"></span>
+                    <span class="nav-item-text">产物</span>
+                </button>
+                <button type="button" class="nav-item is-muted" disabled>
+                    <span data-icon="file-text"></span>
+                    <span class="nav-item-text">文档</span>
+                </button>
+            </nav>
+
+            <div class="nav-group">
+                <div class="nav-label">现场</div>
+                <button type="button" class="nav-item is-muted" disabled>
+                    <span data-icon="terminal"></span>
+                    <span class="nav-item-text">会话</span>
+                    <span class="nav-count">2</span>
+                </button>
+                <button type="button" class="nav-item is-muted" disabled>
+                    <span data-icon="activity"></span>
+                    <span class="nav-item-text">在跑</span>
+                    <span class="nav-count">1</span>
+                </button>
+                <button type="button" class="nav-item is-muted" disabled>
+                    <span data-icon="git-branch"></span>
+                    <span class="nav-item-text">Git 与分支</span>
+                </button>
+            </div>
+
+            <div class="nav-group">
+                <div class="nav-label">在动的 Work</div>
+                <button type="button" class="nav-item" data-action="open-board" data-board="gap-board">
+                    <span class="status-dot warn"></span>
+                    <span class="nav-item-text">w00076 UI 还原专项</span>
+                    <span class="nav-count is-warn" id="nav-w76-count">6</span>
+                </button>
+                <button type="button" class="nav-item" data-action="open-board" data-board="fallback-board">
+                    <span class="status-dot warn"></span>
+                    <span class="nav-item-text">w00066 快捷键与浮窗</span>
+                    <span class="nav-count is-warn" id="nav-w66-count">3</span>
+                </button>
+                <button type="button" class="nav-item" data-action="open-board" data-board="adopted-board">
+                    <span class="status-dot ok"></span>
+                    <span class="nav-item-text">w00076 星璃初轮定稿</span>
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-col">
+        <!-- Unified Single-Row Topbar (44px) -->
+        <header class="topbar" id="topbar"></header>
+
+        <!-- Home View -->
+        <main class="home-scroll scroll-thin" id="home-view" aria-label="首页工作台"></main>
+
+        <!-- Artifact Canvas View -->
+        <section class="canvas-stage" id="artifact-view" hidden aria-label="评审画布">
+            <div class="canvas-frame-wrap" id="canvas-frame-wrap">
+                <div class="canvas-scroll scroll-thin" id="canvas-scroll"></div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Floating Review Dock (Only visible in Artifact View) -->
+    <div class="review-dock-host" id="review-dock-host" hidden></div>
+
+    <!-- Annotate Mode Active Banner & Hover Outline -->
+    <div class="annotate-hover-outline" id="annotate-hover-outline" aria-hidden="true"></div>
+    <div class="annotate-mode-banner" id="annotate-banner" hidden>
+        <span>点击元素或拖动框选</span>
+        <button type="button" data-action="exit-annotate">完成 · Esc</button>
+    </div>
+
+    <!-- Right Overlay Review Sheet (Mobile: Bottom Sheet) -->
+    <div class="sheet-scrim" id="sheet-scrim" aria-hidden="true"></div>
+    <aside class="review-sheet" id="review-sheet" role="dialog" aria-label="审阅批签单" aria-hidden="true"></aside>
+
+    <!-- Shared Popover Menu (Versions / Viewports / More / Question Jump / Status) -->
+    <div class="popover-panel" id="popover-panel" role="menu"></div>
+
+    <!-- Anchored Popover for Agent Mark Reply & Custom Annotation Input -->
+    <div class="mark-popover" id="mark-popover" role="dialog" aria-label="批注"></div>
+
+    <!-- Full-Window Lightbox Stage -->
+    <div class="lightbox-root" id="lightbox-root" role="dialog" aria-modal="true" aria-label="放大看图"></div>
+
+    <!-- Confirmation / Session Replaced Modal -->
+    <div class="modal-scrim" id="modal-scrim" role="alertdialog" aria-modal="true">
+        <div class="modal-box" id="modal-box"></div>
+    </div>
+
+    <!-- Subtle Live Status Region -->
+    <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+</div>
+
+<!-- Inert asset manifest so static file-set analyzers include every dynamically referenced screenshot -->
+<template id="prototype-assets">
+    <img src="img/canon-real.webp" alt="">
+    <img src="img/canon.webp" alt="">
+    <img src="img/chat-real.webp" alt="">
+    <img src="img/chat.webp" alt="">
+    <img src="img/choice-real.webp" alt="">
+    <img src="img/choice.webp" alt="">
+    <img src="img/detail-real.webp" alt="">
+    <img src="img/detail.webp" alt="">
+    <img src="img/diff-real.webp" alt="">
+    <img src="img/diff.webp" alt="">
+    <img src="img/done-real.webp" alt="">
+    <img src="img/done.webp" alt="">
+    <img src="img/home-real.webp" alt="">
+    <img src="img/home.webp" alt="">
+    <img src="img/memory-real.webp" alt="">
+    <img src="img/memory.webp" alt="">
+    <img src="img/sched.webp" alt="">
+    <img src="img/settings-real.webp" alt="">
+    <img src="img/settings.webp" alt="">
+    <img src="img/side-real.webp" alt="">
+    <img src="img/side.webp" alt="">
+    <img src="img/why-draft.webp" alt="">
+    <img src="img/why-real.webp" alt="">
+</template>
+
+<script src="board-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

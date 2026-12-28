@@ -166,6 +166,7 @@ interface GridContentInput {
     readonly insetTop: number;
     readonly active: boolean;
     readonly leave?: "unmount" | "retain";
+    readonly keepLaidOut?: boolean;
 }
 
 ### experimental type GridDropMember

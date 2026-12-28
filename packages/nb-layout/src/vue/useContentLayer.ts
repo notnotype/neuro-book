@@ -25,10 +25,12 @@ export function liftedRectStyle(rect: GridRect): Record<string, string> {
 }
 
 /**
- * 停放内容的样式。只写 `visibility: hidden` 不够：它会被后代的 `visibility: visible` 盖掉（按分页显隐的页面常这么写），画布与工具栏就透到盖在上面的
- * 内容后面。`opacity: 0` 对整棵子树生效，后代盖不掉；命中另由 `inert` 挡。两样都不动尺寸，停放的内容照旧保持布局与滚动位置。
+ * 停放内容的样式。`content-visibility: hidden` 让浏览器跳过子树的样式计算、排版与绘制：停放的内容常比显示着的多（切过的场景、没选中的标签），
+ * 整页级的样式重算（换主题、壳上的自定义属性变化）不再为它们付钱。它不卸载、不丢滚动位置与编辑器状态；量到停放里的元素时浏览器照样按需排版。
+ * `visibility: hidden` 与 `opacity: 0` 仍要写：只有 `visibility` 会被后代的 `visibility: visible` 盖掉（按分页显隐的页面常这么写），
+ * 画布与工具栏就透到盖在上面的内容后面；`content-visibility` 不支持时也靠它们。命中另由 `inert` 挡。三样都不动尺寸。
  */
-export const PARKED_STYLE: Readonly<Record<string, string>> = {visibility: "hidden", opacity: "0"};
+export const PARKED_STYLE: Readonly<Record<string, string>> = {visibility: "hidden", opacity: "0", contentVisibility: "hidden"};
 
 /**
  * 过渡中外框露出、盖住保持尺寸的内层时（`keptSizeStarts` 的叶），外框按宿主画的卡片裁：露出来的一截始终是一张完整的卡片，不动的那边也留着缝、
@@ -91,6 +93,8 @@ export function useContentLayer(options: {
     /** 最后的矩形与非零尺寸：停放时保持，重新有尺寸时不用重排；叶暂时找不到时外层也留在原处。 */
     const memory = new Map<string, {rect: GridRect; size: GridExtent}>();
     const zero = shallowRef<ReadonlySet<string>>(new Set());
+    /** 停放着、浏览器可以整棵跳过的项（`PARKED_STYLE` 的 `content-visibility`）。 */
+    const skipped = new Set<string>();
     const parkedBefore = new Set<string>();
 
     const isLifted = (item: GridContentPlacement): boolean => options.lifted()?.key === item.contentKey;
@@ -110,6 +114,11 @@ export function useContentLayer(options: {
         for (const item of placements.value) {
             alive.add(item.key);
             const parked = isParked(item);
+            // `keepLaidOut` 的项在显示着的叶里被切走时保留排版。随叶一起藏起来的照样跳过，叶回来时没选中的仍跳过（不在切场景、切模式的
+            // 那一下补排），选中时才现排一次。
+            const switchedAway = item.keepLaidOut === true && !item.active && item.rect !== null && hasSize(item.rect) && !options.parkedLeaves.value.has(item.leaf);
+            if (!parked) skipped.delete(item.key);
+            else if (!switchedAway) skipped.add(item.key);
             if (parked && !parkedBefore.has(item.key)) {
                 parkedBefore.add(item.key);
                 if (options.holdsFocus(item.key)) options.onParked(item.contentKey);
@@ -124,6 +133,9 @@ export function useContentLayer(options: {
         }
         for (const key of parkedBefore) {
             if (!alive.has(key)) parkedBefore.delete(key);
+        }
+        for (const key of skipped) {
+            if (!alive.has(key)) skipped.delete(key);
         }
     }
 
@@ -159,7 +171,7 @@ export function useContentLayer(options: {
         // 被盖住的内容马上不可交互，但过渡结束才隐藏：最大化的面板还没长过来时它们要还在。缩回去的叶（离开的、降到零的）里的内容同样，外框裁着它缩到零。
         // 落地的卡片下面原来显示着的内容也一样，卡片长满它的叶之前还在。
         const showing = options.moving() && ((item.active && (options.obscuredLeaves().has(item.leaf) || options.outgoingLeaves().has(item.leaf))) || options.held().has(item.key));
-        const hidden: Record<string, string> = isParked(item) && !showing ? {...PARKED_STYLE} : {};
+        const hidden: Record<string, string> = isParked(item) && !showing ? {...PARKED_STYLE, ...(skipped.has(item.key) ? {} : {contentVisibility: ""})} : {};
         if (byLeafRect(item)) {
             const rect = options.growing.value.get(startKey(item)) ?? (item.leafRect as GridRect);
             return {...gridRectStyle(rect), "--nb-layout-grid-inset": `${item.insetTop}px`, clipPath: byLeafClip(item), ...hidden};

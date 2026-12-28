@@ -1,0 +1,30 @@
+import {afterEach, describe, expect, it} from "vitest";
+
+import {createDocumentThemeWriter} from "./document-theme";
+import type {DocumentTheme} from "./document-theme";
+
+const theme = (vars: Record<string, string>): DocumentTheme => ({themeId: "nbook", appearance: "light", vars, icons: {check: "/check.svg"}});
+
+describe("文档主题写入", () => {
+    const writer = createDocumentThemeWriter();
+    afterEach(() => {
+        writer.clear();
+    });
+
+    it("同样的主题再要求一次不碰文档根：重写自定义属性会让整页重算样式", () => {
+        writer.apply(theme({"--accent-main": "#111111"}));
+        // 从外面改掉写下的值：再写一遍就会把它盖回去。
+        document.documentElement.style.setProperty("--accent-main", "#999999");
+        writer.apply(theme({"--accent-main": "#111111"}));
+        expect(document.documentElement.style.getPropertyValue("--accent-main")).toBe("#999999");
+    });
+
+    it("变量有变化照常写，清掉后同样的主题能再写上", () => {
+        writer.apply(theme({"--accent-main": "#111111"}));
+        writer.apply(theme({"--accent-main": "#222222"}));
+        expect(document.documentElement.style.getPropertyValue("--accent-main")).toBe("#222222");
+        writer.clear();
+        writer.apply(theme({"--accent-main": "#222222"}));
+        expect(document.documentElement.style.getPropertyValue("--accent-main")).toBe("#222222");
+    });
+});
