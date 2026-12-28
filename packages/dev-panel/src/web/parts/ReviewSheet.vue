@@ -20,6 +20,8 @@ export type SheetView = "form" | "history" | "submitted";
 export type SubmitReceipt = {
     answerId: string | null;
     title: string;
+    commitText?: string;
+    warnings?: string[];
     items: Array<{label: string; value: string; comment?: string | null}>;
     annotations: AnswerAnnotation[];
     note: string | null;
@@ -38,6 +40,7 @@ const props = withDefaults(defineProps<{
     questions: QuestionState[];
     answers: AnswerRecord[];
     acks: AckRecord[];
+    version?: number | null;
     latestVersion: number;
     pending: boolean;
     slowText: string;
@@ -57,6 +60,7 @@ const props = withDefaults(defineProps<{
     notifyNotice?: Notice | null;
 }>(), {
     mode: "floating",
+    version: null,
     revealable: false,
     annotatable: false,
     uploads: () => [],
@@ -91,6 +95,7 @@ const emit = defineEmits<{
 
 const draft = defineModel<AnswerDraft>("draft", {required: true});
 const bodyEl = ref<HTMLElement | null>(null);
+const noteEl = ref<HTMLTextAreaElement | null>(null);
 const scrolled = ref(false);
 
 const uploading = computed(() => props.uploads.some((job) => job.state === "uploading"));
@@ -138,13 +143,12 @@ function displayOptions(state: QuestionState): DisplayOption[] {
     return base;
 }
 
-/** 单选题控件风格：与定稿 sheet/app.js 保持一致（短 2-3 项用分段浅槽，4+ 项或长选项用软底条）。 */
+/** 单选题控件风格：只按静态选项数与字长决定（始终计入推荐标记宽度），避免点击选中后切换布局导致跳动与失焦。 */
 function singleLayout(state: QuestionState): "trough" | "chips" | "long-chips" {
     const opts = displayOptions(state);
     const maxLen = Math.max(0, ...opts.map((opt) => opt.label.length));
     if (maxLen > 12) return "long-chips";
-    const showRec = !hasAnswerSelected(state);
-    const effectiveMax = Math.max(0, ...opts.map((opt) => opt.label.length + (showRec && state.question.recommend.includes(opt.value) ? 2 : 0)));
+    const effectiveMax = Math.max(0, ...opts.map((opt) => opt.label.length + (state.question.recommend.includes(opt.value) ? 2 : 0)));
     if (opts.length <= 3 && maxLen <= 8 && effectiveMax <= 9) return "trough";
     return "chips";
 }
@@ -178,7 +182,6 @@ function isOtherSelected(state: QuestionState): boolean {
 }
 
 function showNoteBox(state: QuestionState): boolean {
-    if (state.question.type === "text") return false;
     const id = state.question.id;
     if (isOtherSelected(state)) return true;
     if (state.state === "answered" && !draft.value.editing[id]) return (state.answer?.comment ?? "").trim() !== "";
@@ -399,21 +402,46 @@ function historyEntries(answer: AnswerRecord): Array<{label: string; value: stri
         const q = questionById.value.get(id);
         const label = q?.label ?? id;
         const text = q ? answerText(q, value) : String(value);
-        const comment = (answer.comments[id] ?? "").trim();
+        const rawComment = Object.hasOwn(answer.comments, id) ? answer.comments[id] : undefined;
+        const comment = typeof rawComment === "string" ? rawComment.trim() : "";
         entries.push({label, value: text, comment});
     }
-    for (const [id, comment] of Object.entries(answer.comments)) {
-        if (seen.has(id) || comment.trim() === "") continue;
+    for (const [id, rawComment] of Object.entries(answer.comments)) {
+        if (seen.has(id) || typeof rawComment !== "string" || rawComment.trim() === "") continue;
         const q = questionById.value.get(id);
-        entries.push({label: q?.label ?? id, value: "", comment: comment.trim()});
+        entries.push({label: q?.label ?? id, value: "", comment: rawComment.trim()});
     }
     return entries;
 }
 
-/** 底部状态栏文字与“去答”跳转目标（对齐定稿 sheet/app.js）。 */
-const footerStatus = computed<{text: string; warn: boolean; jumpTargetId: string | null}>(() => {
-    if (props.slowText) return {text: props.slowText, warn: false, jumpTargetId: null};
-    if (uploading.value) return {text: "图片还在上传", warn: false, jumpTargetId: null};
+function isEmptyHistoryAnswer(answer: AnswerRecord): boolean {
+    return historyEntries(answer).length === 0
+        && (!answer.note || answer.note.trim() === "")
+        && (answer.annotations?.length ?? 0) === 0
+        && (answer.attachments?.length ?? 0) === 0;
+}
+
+/** 底部状态栏文字与跳转目标（校验报错优先于未答计数，避免出错时静默灰按钮却写“都答了”）。 */
+const footerStatus = computed<{text: string; warn: boolean; jumpTargetId: string | null; jumpLabel: string}>(() => {
+    if (props.slowText) return {text: props.slowText, warn: false, jumpTargetId: null, jumpLabel: ""};
+    if (uploading.value) return {text: "图片还在上传", warn: false, jumpTargetId: null, jumpLabel: ""};
+    const problemIds = Object.keys(evaluation.value.problems);
+    if (problemIds.length > 0) {
+        return {
+            text: `有 ${problemIds.length} 处需要修改`,
+            warn: true,
+            jumpTargetId: problemIds[0]!,
+            jumpLabel: "去改",
+        };
+    }
+    if (evaluation.value.noteProblem) {
+        return {
+            text: "整份备注有误",
+            warn: true,
+            jumpTargetId: "__note__",
+            jumpLabel: "去改",
+        };
+    }
     const emptyActive = activeQuestions.value
         .map((state, index) => ({state, num: index + 1}))
         .filter(({state}) => !isQuestionFilledInDraft(state, draft.value));
@@ -423,6 +451,7 @@ const footerStatus = computed<{text: string; warn: boolean; jumpTargetId: string
             text: `第 ${requiredEmpty.map((entry) => entry.num).join("、")} 题必答`,
             warn: true,
             jumpTargetId: requiredEmpty[0]!.state.question.id,
+            jumpLabel: "去答",
         };
     }
     if (emptyActive.length > 0) {
@@ -430,15 +459,16 @@ const footerStatus = computed<{text: string; warn: boolean; jumpTargetId: string
             text: `${emptyActive.length} 题没答`,
             warn: true,
             jumpTargetId: emptyActive[0]!.state.question.id,
+            jumpLabel: "去答",
         };
     }
     if (activeQuestions.value.length > 0) {
-        return {text: `${activeQuestions.value.length} 题都答了`, warn: false, jumpTargetId: null};
+        return {text: `${activeQuestions.value.length} 题都答了`, warn: false, jumpTargetId: null, jumpLabel: ""};
     }
     if (evaluation.value.annotationCount > 0) {
-        return {text: `已标 ${evaluation.value.annotationCount} 处`, warn: false, jumpTargetId: null};
+        return {text: `已标 ${evaluation.value.annotationCount} 处`, warn: false, jumpTargetId: null, jumpLabel: ""};
     }
-    return {text: "可以附标注或备注", warn: false, jumpTargetId: null};
+    return {text: "可以附标注或备注", warn: false, jumpTargetId: null, jumpLabel: ""};
 });
 
 const submitLabel = computed(() => formatSubmitLabel(evaluation.value, note.value, activeQuestions.value.length));
@@ -456,6 +486,10 @@ watch(() => [props.open, props.view], () => {
 function focusQuestion(id: string): void {
     if (props.view !== "form") emit("update:view", "form");
     void nextTick(() => {
+        if (id === "__note__") {
+            noteEl.value?.focus();
+            return;
+        }
         const card = bodyEl.value?.querySelector<HTMLElement>(`[data-q-card="${id}"]`);
         if (!card) return;
         card.scrollIntoView({block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
@@ -571,6 +605,7 @@ defineExpose({focusQuestion});
                                     <span class="nbdev-hist-q">整份备注</span>
                                     <span class="nbdev-hist-c whitespace-pre-wrap">{{ answer.note.trim() }}</span>
                                 </div>
+                                <p v-if="isEmptyHistoryAnswer(answer)" class="nbdev-hist-c m-0">没有改答案</p>
                             </div>
                             <AnnotationList
                                 v-if="(answer.annotations ?? []).length > 0"
@@ -592,8 +627,20 @@ defineExpose({focusQuestion});
                             </span>
                             <div class="min-w-0">
                                 <p class="nbdev-done-title">交好了</p>
-                                <p class="nbdev-done-sub nbdev-num">{{ receipt.title }}</p>
+                                <p class="nbdev-done-sub nbdev-num">
+                                    {{ receipt.title }}<template v-if="receipt.commitText"> · {{ receipt.commitText }}</template>
+                                </p>
                             </div>
+                        </div>
+
+                        <div v-if="(receipt.warnings?.length ?? 0) > 0" class="nbdev-done-warnings" role="status" data-receipt-warnings="true">
+                            <p class="nbdev-done-warnings-title">
+                                <span class="i-lucide-triangle-alert size-3.5 shrink-0" aria-hidden="true" />
+                                <span>服务端附注 {{ receipt.warnings!.length }} 条</span>
+                            </p>
+                            <ul class="nbdev-done-warnings-list">
+                                <li v-for="(warning, idx) in receipt.warnings" :key="idx">{{ warning }}</li>
+                            </ul>
                         </div>
 
                         <div v-if="receipt.items.length > 0 || receipt.annotations.length > 0 || receipt.note || receipt.attachmentCount > 0" class="nbdev-done-summary">
@@ -672,7 +719,7 @@ defineExpose({focusQuestion});
 
                                     <div class="nbdev-open-tools">
                                         <button
-                                            v-if="disabledReason === null && state.question.type !== 'text' && !isOtherSelected(state)"
+                                            v-if="disabledReason === null && !isOtherSelected(state)"
                                             type="button"
                                             class="nbdev-sheet-icon-btn is-xs"
                                             :disabled="pending"
@@ -908,6 +955,9 @@ defineExpose({focusQuestion});
                         <span class="nbdev-empty">这张板子没有提问，可以直接在画面上框选标注或写备注</span>
                         <Button size="sm" variant="secondary" icon-class="i-lucide-highlighter" @click="emit('startAnnotate')">开始标注</Button>
                     </section>
+                    <p v-else-if="!hasReadonlyHistoryQuestions && draft.annotations.length === 0" class="nbdev-empty py-4 text-center">
+                        {{ disabledReason ? "当前版本没有题目" : "当前没有题目" }}
+                    </p>
 
                     <!-- 草稿标注区 -->
                     <div v-if="draft.annotations.length > 0" class="nbdev-sec-group">
@@ -927,7 +977,7 @@ defineExpose({focusQuestion});
                     <div v-if="hasReadonlyHistoryQuestions" class="nbdev-sec-group">
                         <QuestionPanel
                             :questions="questions"
-                            :version="latestVersion"
+                            :version="version ?? latestVersion"
                             :latest-version="latestVersion"
                             :attachment-base="attachmentBase"
                             answering
@@ -937,10 +987,11 @@ defineExpose({focusQuestion});
             </div>
 
             <!-- 底部：核对提交栏 -->
-            <footer v-if="view === 'form' && (hasControls || notice)" class="nbdev-sheet-foot">
+            <footer v-if="view === 'form' && ((hasControls && disabledReason === null) || notice)" class="nbdev-sheet-foot">
                 <WriteResult
                     v-if="notice"
                     :notice="notice"
+                    :retry-disabled="pending"
                     @dismiss="emit('dismissNotice')"
                     @retry="emit('retry')"
                 />
@@ -953,15 +1004,16 @@ defineExpose({focusQuestion});
                         @files="(files) => emit('attach', null, files)"
                     >
                         <div class="nbdev-note-bar">
-                            <input
+                            <textarea
+                                ref="noteEl"
                                 v-model="note"
-                                type="text"
+                                rows="1"
                                 class="nbdev-note-input"
                                 :disabled="pending"
                                 placeholder="给整份写一句"
                                 aria-label="整份备注"
                                 data-sheet-note="true"
-                            >
+                            />
                             <button
                                 type="button"
                                 class="nbdev-sheet-icon-btn is-xs"
@@ -988,7 +1040,7 @@ defineExpose({focusQuestion});
                                 data-sheet-action="jump-missing"
                                 @click="focusQuestion(footerStatus.jumpTargetId)"
                             >
-                                去答
+                                {{ footerStatus.jumpLabel }}
                             </button>
                         </span>
                         <div class="nbdev-submit-actions">
@@ -1604,6 +1656,36 @@ defineExpose({focusQuestion});
     color: var(--text-muted);
 }
 
+.nbdev-done-warnings {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    border: 1px solid color-mix(in srgb, var(--status-warning) 30%, transparent);
+    background: color-mix(in srgb, var(--status-warning) 9%, var(--panel-surface));
+    color: color-mix(in srgb, var(--status-warning) 84%, var(--text-main));
+    font-size: 12.5px;
+    line-height: 18px;
+}
+
+.nbdev-done-warnings-title {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 550;
+}
+
+.nbdev-done-warnings-list {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--text-secondary);
+}
+
 .nbdev-done-summary {
     display: flex;
     flex-direction: column;
@@ -1644,7 +1726,7 @@ defineExpose({focusQuestion});
 
 .nbdev-note-bar {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     gap: 6px;
     padding: 0 4px 0 10px;
     min-height: 32px;
@@ -1654,6 +1736,10 @@ defineExpose({focusQuestion});
     transition: border-color var(--motion-fast) var(--ease-layout),
                 background-color var(--motion-fast) var(--ease-layout),
                 box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.nbdev-note-bar .nbdev-sheet-icon-btn {
+    margin-bottom: 3px;
 }
 
 .nbdev-note-bar:hover {
@@ -1669,13 +1755,19 @@ defineExpose({focusQuestion});
 .nbdev-note-input {
     flex: 1;
     min-width: 0;
-    height: 30px;
+    min-height: 30px;
+    max-height: 110px;
     border: 0;
     background: transparent;
     font: inherit;
     font-size: 13px;
+    line-height: 20px;
     color: var(--text-main);
-    padding: 0;
+    padding: 5px 0;
+    margin: 0;
+    resize: none;
+    field-sizing: content;
+    overflow-y: auto;
     outline: none;
 }
 

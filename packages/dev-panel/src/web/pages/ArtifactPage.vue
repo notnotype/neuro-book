@@ -14,7 +14,7 @@ import {useAnswerDraft} from "../host/answer-draft.js";
 import {useAnswerUploads} from "../host/answer-uploads.js";
 import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, useArtifactBridge} from "../host/artifact-bridge.js";
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
-import {openBackLayer, useBackLayer} from "../host/back-layers.js";
+import {navigateFromLayers, openBackLayer, useBackLayer} from "../host/back-layers.js";
 import {currentTheme} from "../host/theme.js";
 import {answerText, groupQuestions, hasDraftContent, isQuestionOnPage, nextUnansweredQuestion, type AnswerSubmission} from "../host/answers.js";
 import {readAnswerDraftSummary} from "../host/prefs.js";
@@ -58,10 +58,25 @@ const topbarTooltips = useTopbarTooltips(topbarEl);
 const reviewDockRef = ref<InstanceType<typeof ReviewDock> | null>(null);
 const reviewSheetRef = ref<InstanceType<typeof ReviewSheet> | null>(null);
 const sheetOpen = ref(false);
+/** 区分用户显式打开与进页自动展开：仅用户主动打开才压入返回键历史层，避免进页后按返回离不开。 */
+const sheetOpenedByUser = ref(false);
 const sheetView = ref<SheetView>("form");
 const sheetInitialized = ref(false);
 const lastRevealedId = ref<string | null>(null);
 const lastReceipt = ref<SubmitReceipt | null>(null);
+/** 跟踪核对单与全屏画布的打开先后，让 Esc 严格按倒序只关最上面那一层。 */
+const layerOrder = ref<Array<"sheet" | "fullscreen">>([]);
+let unmounted = false;
+onBeforeUnmount(() => {
+    unmounted = true;
+});
+
+function syncLayerOrder(name: "sheet" | "fullscreen", open: boolean): void {
+    const rest = layerOrder.value.filter((entry) => entry !== name);
+    layerOrder.value = open ? [...rest, name] : rest;
+}
+watch(sheetOpen, (open) => syncLayerOrder("sheet", open));
+watch(fullscreen, (open) => syncLayerOrder("fullscreen", open));
 
 const fullscreenSubpage = ref<{url: string; title: string; page: string} | null>(null);
 const lightbox = ref<{gallery: LightboxImageItem[]; activeIndex: number} | null>(null);
@@ -77,10 +92,12 @@ watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
     fullscreenSubpage.value = null;
     lightbox.value = null;
     sheetOpen.value = false;
+    sheetOpenedByUser.value = false;
     sheetView.value = "form";
     sheetInitialized.value = false;
     lastRevealedId.value = null;
     lastReceipt.value = null;
+    layerOrder.value = [];
     knownSubpages.clear();
     missingByPage.value = {};
 });
@@ -90,9 +107,10 @@ watch(version, () => {
     fullscreenSubpage.value = null;
 });
 
-// 首页“最近交过”点“看答复”通过 ?sheet=history 进入历史视图。
+// 首页“最近交过”点“看答复”通过 ?sheet=history 进入历史视图（自动展开不压返回栈）。
 watch(() => route.query.sheet, (value) => {
     if (value === "history") {
+        sheetOpenedByUser.value = false;
         sheetOpen.value = true;
         sheetView.value = "history";
         sheetInitialized.value = true;
@@ -126,6 +144,14 @@ function clearAnswerDraft(): void {
     uploads.reset();
     clearDraftOnly();
 }
+
+// 发布新版本后清掉旧回执，避免底条停在“已提交”误导。
+watch(() => data.value?.latestVersion ?? null, (next, prev) => {
+    if (prev !== null && next !== null && next !== prev) {
+        lastReceipt.value = null;
+        if (sheetView.value === "submitted") sheetView.value = "form";
+    }
+});
 
 // 提交回执停留期间若在画布上新改了草稿，回到核对表单视图，避免用户再次打开时停在旧回执里。
 watch(answerDraft, (draft) => {
@@ -191,6 +217,7 @@ const switcherItems = computed<DropdownMenuItemData[]>(() => {
 });
 
 function onSwitcherSelect(id: string): void {
+    if (write.pending.value) return;
     if (id === "go-home") {
         navigate("/");
         return;
@@ -321,17 +348,19 @@ function goNextQuestion(): void {
 function openSheet(view: SheetView = "form"): void {
     if (annotateMode.value) bridge.setAnnotateMode(false);
     sheetView.value = view;
+    sheetOpenedByUser.value = true;
     sheetOpen.value = true;
 }
 
 function closeSheet(): void {
     sheetOpen.value = false;
+    sheetOpenedByUser.value = false;
 }
 
 /**
  * 核对单初次进入产物时的默认状态：
  * - 带 `?sheet=history` 时打开历史视图；
- * - 有页面外 `ask` 待答题或作废待答题时自动展开核对单，让开发者直接看到；
+ * - 有页面外 `ask` 待答题或作废待答题时自动展开核对单，让开发者直接看到（不压返回栈）；
  * - 常规页面评审板默认收起核对单，把整块画布留给图文，底部显示轻量审阅条。
  */
 watch(data, (current) => {
@@ -341,6 +370,7 @@ watch(data, (current) => {
     const pendingList = groupQuestions(current.questions).pending;
     const needsSheetNow = pendingList.some((state) => !isQuestionOnPage(state.question) || state.stale !== null);
     if (needsSheetNow) {
+        sheetOpenedByUser.value = false;
         sheetOpen.value = true;
         sheetView.value = "form";
     }
@@ -356,18 +386,26 @@ const closeMessage = computed(() => {
     return `${pending}；已答的留着，表单里填了没交的会清掉。${isQuestionSet.value ? "" : "会话要继续问时重新发布就会打开。"}在等答复的会话会醒来，看到这块评审关了。`;
 });
 async function closeReview(): Promise<string | null> {
+    if (write.pending.value) return "上一次写入还没有结束，请稍候";
     const current = data.value;
     if (!current?.ref.taskId) return `没有可${closeLabel.value}的评审`;
     notice.value = null;
     const outcome = await write.run((writeId) => sendJson<WriteData>("POST", "/api/artifact-close", {workId: current.ref.workId, taskId: current.ref.taskId, artifactId: current.ref.artifactId}, writeId));
-    artifact.reload();
     if (!outcome.ok) {
+        if (!unmounted) artifact.reload();
         const {message, items} = failureNotice("", outcome.failure);
         return `没有${closeLabel.value}：${[message, ...items].join("；")}`;
     }
+    clearAnswerDraft();
+    if (unmounted) return null;
+    artifact.reload();
     notice.value = successNotice(isQuestionSet.value ? "撤回了没答的题" : "评审关了", outcome.body);
     annotateMode.value = false;
-    clearAnswerDraft();
+    if (current.pageUrl) {
+        sheetView.value = "form";
+        sheetOpenedByUser.value = true;
+        sheetOpen.value = true;
+    }
     return null;
 }
 async function runNotifyConfirm(): Promise<null> {
@@ -405,6 +443,7 @@ watch(answerJobs, (jobs) => {
 
 let lastAnswer: AnswerSubmission | null = null;
 async function submitAnswer(answer: AnswerSubmission): Promise<void> {
+    if (write.pending.value) return;
     lastAnswer = answer;
     const current = data.value;
     if (!current?.ref.taskId || current.latestVersion === null) return;
@@ -423,6 +462,9 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
     };
     const outcome = await write.run((writeId) => sendJson<WriteData>("POST", "/api/answers", body, writeId));
     if (outcome.ok) {
+        // 即使页面在请求在途时已切板卸载，也必须先同步清掉本机草稿，防止残留引发二次提交或附件 404。
+        clearAnswerDraft();
+        if (unmounted) return;
         const items: SubmitReceipt["items"] = [];
         for (const [id, value] of Object.entries(answer.values)) {
             const question = current.questions.find((state) => state.question.id === id)?.question;
@@ -453,25 +495,32 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
                             ? "已提交图片"
                             : "已跳过并提交";
         const answerId = (outcome.body.data as WriteData & {answer?: {answerId: string}}).answer?.answerId ?? null;
+        const okNotice = successNotice(title, outcome.body);
         lastAnswerId.value = answerId;
         lastReceipt.value = {
             answerId,
             title,
+            commitText: okNotice.message,
+            warnings: okNotice.notes,
             items,
             annotations: [...answer.annotations],
             note: hasNote ? answer.note!.trim() : null,
             attachmentCount: answer.attachments.length,
         };
         sheetView.value = "submitted";
-        if (current.pageUrl) sheetOpen.value = true;
+        if (current.pageUrl) {
+            sheetOpenedByUser.value = true;
+            sheetOpen.value = true;
+        }
         notify.reload();
         bridge.setAnnotateMode(false);
         missingByPage.value = {};
-        clearAnswerDraft();
         artifact.reload();
         return;
     }
+    if (unmounted) return;
     const {failure} = outcome;
+    if (failure.code === "already_pending") return;
     const problems = Array.isArray(failure.details.problems) ? failure.details.problems as Array<{questionId: string; reason: string}> : [];
     formErrors.value = Object.fromEntries([...problems.map((problem) => [problem.questionId, problem.reason]), ...(typeof failure.details.questionId === "string" ? [[failure.details.questionId, failure.message]] : [])]);
     const {pending, answered} = groupQuestions(current.questions);
@@ -479,10 +528,16 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
     notice.value = failure.action === "unknown"
         ? {...failureNotice("结果未知", failure), message: `${failure.message}。已重新载入，看核对单或“交过 N 次”里有没有这次的答复`}
         : failureNotice("答复没有提交", failure, answerable);
+    // 即使提交途中有意或无意收起了核对单，失败时也必须重新弹回核对单，让报错与草稿可见。
+    sheetView.value = "form";
+    if (current.pageUrl) {
+        sheetOpenedByUser.value = true;
+        sheetOpen.value = true;
+    }
     if (failure.action === "reload" || failure.action === "unknown") artifact.reload();
 }
 
-const navigate = (href: string) => void router.push(href);
+const navigate = (href: string) => navigateFromLayers(router, href);
 
 const compactQuery = window.matchMedia("(max-width: 639px)");
 const compactViewport = ref(compactQuery.matches);
@@ -570,29 +625,39 @@ const statusTag = computed<{text: string; title: string; tone: "neutral" | "warn
     return null;
 });
 
-// 浏览器返回键与 Esc 保持一致：每次按返回键只关最上面那一层。
+// 浏览器返回键与 Esc 保持一致：每次按返回键只关最上面那一层；自动展开的核对单不压栈。
 useBackLayer(() => lightbox.value !== null, closeLightbox);
 useBackLayer(() => fullscreen.value, () => (fullscreen.value = false));
 useBackLayer(() => fullscreenSubpage.value !== null, () => (fullscreenSubpage.value = null));
 useBackLayer(() => annotateMode.value, () => bridge.setAnnotateMode(false));
-useBackLayer(() => Boolean(data.value?.pageUrl) && sheetOpen.value, closeSheet);
+useBackLayer(() => Boolean(data.value?.pageUrl) && sheetOpen.value && sheetOpenedByUser.value, closeSheet);
 useBackLayer(() => closeAsking.value, () => (closeAsking.value = false));
 useBackLayer(() => notifyActions.compose.value !== null, () => (notifyActions.compose.value = null));
 useBackLayer(() => notifyActions.confirm.value !== null, () => (notifyActions.confirm.value = null));
 
-function hasModalOpen(): boolean {
-    return document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"]') !== null;
+/** 识别所有仍在打开中的 Reka 浮层（下拉菜单、Popover、Select、Drawer、ModalDialog、AlertDialog），避免 Esc 抢先关底层。 */
+const TOP_OVERLAY_SELECTOR = [
+    '[data-dismissable-layer]:not([data-state="closed"])',
+    '[role="dialog"][aria-modal="true"]:not([data-state="closed"])',
+    '[role="alertdialog"]:not([data-state="closed"])',
+    '[role="menu"][data-state="open"]',
+    '[role="listbox"][data-state="open"]',
+].join(", ");
+
+function hasTopOverlayOpen(): boolean {
+    return document.querySelector(TOP_OVERLAY_SELECTOR) !== null;
 }
 
 function onKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing) return;
 
-    // 快捷键 A：在非可编辑焦点且无模态弹窗时切换标注模式（与底条提示一致）。
+    // 快捷键 A：在非可编辑焦点、无浮层且核对单收起时切换标注模式（避免焦点在核对单按钮上误关核对单）。
     if (
         event.key.toLowerCase() === "a"
         && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
         && canAnnotate.value
-        && !hasModalOpen()
+        && !(Boolean(data.value?.pageUrl) && sheetOpen.value)
+        && !hasTopOverlayOpen()
         && !isEditableTarget(event.target instanceof HTMLElement ? event.target : null)
     ) {
         event.preventDefault();
@@ -608,7 +673,24 @@ function onKeydown(event: KeyboardEvent): void {
         return;
     }
     if (fullscreenSubpage.value) return;
-    if (hasModalOpen()) return;
+    if (hasTopOverlayOpen()) return;
+    if (compactViewport.value && searchOpen.value) {
+        event.preventDefault();
+        searchOpen.value = false;
+        return;
+    }
+    // 按打开倒序先关最上面一层（核对单与全屏谁后开先关谁），与返回键一致。
+    const top = layerOrder.value.at(-1);
+    if (top === "fullscreen" && fullscreen.value) {
+        event.preventDefault();
+        fullscreen.value = false;
+        return;
+    }
+    if (top === "sheet" && sheetOpen.value && Boolean(data.value?.pageUrl)) {
+        event.preventDefault();
+        closeSheet();
+        return;
+    }
     if (sheetOpen.value && Boolean(data.value?.pageUrl)) {
         event.preventDefault();
         closeSheet();
@@ -682,6 +764,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                         <button
                             type="button"
                             class="nbdev-title-switch inline-flex min-w-0 max-w-full items-center gap-1 rounded-[var(--radius-button-sm)] px-1.5 py-1 text-left"
+                            :disabled="write.pending.value"
+                            :title="write.pending.value ? '正在提交答复，请稍候' : undefined"
                             aria-label="切换其他待审板"
                             data-canvas-action="switch-board"
                         >
@@ -840,9 +924,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 :disabled-reason="answerDisabled"
                 :is-old-version="isOldVersion"
                 :latest-version="data.latestVersion"
+                :viewing-version="data.version"
                 :sheet-open="sheetOpen"
                 :has-next-question="nextQuestionTarget !== null"
                 :just-submitted="lastReceipt !== null && sheetView === 'submitted'"
+                :pending="write.pending.value"
+                :slow-text="write.slowText.value"
                 @jump-question="jumpQuestionFromDock"
                 @next-question="goNextQuestion"
                 @toggle-annotate="toggleAnnotateMode"
@@ -859,6 +946,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 :questions="data.questions"
                 :answers="data.answers"
                 :acks="data.acks"
+                :version="data.version"
                 :latest-version="data.latestVersion ?? 0"
                 :pending="write.pending.value"
                 :slow-text="write.slowText.value"
@@ -906,6 +994,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 :questions="data.questions"
                 :answers="data.answers"
                 :acks="data.acks"
+                :version="data.version"
                 :latest-version="data.latestVersion ?? 0"
                 :pending="write.pending.value"
                 :slow-text="write.slowText.value"
@@ -973,8 +1062,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
-.nbdev-title-switch:hover {
+.nbdev-title-switch:hover:not(:disabled) {
     background: color-mix(in srgb, var(--text-main) 7%, transparent);
+}
+.nbdev-title-switch:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 .nbdev-title-switch-count {
     font-size: var(--text-2xs);

@@ -5,7 +5,7 @@ import {Badge, Button, Drawer, Input, IconButton, Tooltip} from "@notnotype/nb-u
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
-import {useBackLayer} from "./host/back-layers.js";
+import {navigateFromLayers, useBackLayer} from "./host/back-layers.js";
 import {relativeTime} from "./host/format.js";
 import {groupInbox, type InboxArtifact} from "./host/inbox.js";
 import {pageKey} from "./host/routes.js";
@@ -221,7 +221,14 @@ watch(() => route.query.q, (value) => {
 });
 function submitSearch(): void {
     const q = query.value.trim();
-    if (q.length >= 2) void router.push({name: "search", query: {q}});
+    if (q.length >= 2) navigateFromLayers(router, {name: "search", query: {q}});
+}
+function navigateFromNav(href: string): void {
+    if (router.resolve(href).fullPath === route.fullPath) {
+        drawerOpen.value = false;
+        return;
+    }
+    navigateFromLayers(router, href);
 }
 /** `/` 与 Ctrl+K 聚焦搜索框（判定见 host/shortcuts.ts）：冒泡阶段监听，焦点在可编辑的地方或对话框里时不处理。 */
 const searchForm = ref<HTMLFormElement | null>(null);
@@ -435,7 +442,7 @@ provide(SHELL_HEADER_KEY, {
     <Splitter class="h-full" :panels="panels" :sash-sizes="[narrow ? 0 : 1]" :disabled="navHidden" :inert="panelState.unauthorized || undefined" @gesture-end="onNavGestureEnd">
         <template #[NAV_SLOT]>
             <aside class="shell-nav h-full overflow-hidden" aria-label="导航" :inert="navHidden || undefined">
-                <PanelNav :works="overview.data.value?.works ?? null" :current="navCurrent" :expanded="navOpen" :counts="navCounts" :writable="navWritable" :arrange="navArrange" @navigate="(href) => router.push(href)" @toggle="toggleWork" @arrange="setNavArrange">
+                <PanelNav :works="overview.data.value?.works ?? null" :current="navCurrent" :expanded="navOpen" :counts="navCounts" :writable="navWritable" :arrange="navArrange" @navigate="navigateFromNav" @toggle="toggleWork" @arrange="setNavArrange">
                     <template #actions>
                         <Tooltip text="收起左栏"><IconButton icon-class="i-lucide-panel-left-close" aria-label="收起左栏" data-shell="collapse-nav" @click="setNavCollapsed(true, true)" /></Tooltip>
                     </template>
@@ -468,7 +475,7 @@ provide(SHELL_HEADER_KEY, {
     </Splitter>
     <Drawer v-model:open="drawerOpen" direction="left" title="导航" content-class="nbdev-drawer">
         <!-- 抽屉正文自己有左右内边距，导航不再叠一层。 -->
-        <PanelNav :inset="false" :works="overview.data.value?.works ?? null" :current="navCurrent" :expanded="navOpen" :counts="navCounts" :writable="navWritable" :arrange="navArrange" @navigate="(href) => router.push(href)" @toggle="toggleWork" @arrange="setNavArrange" />
+        <PanelNav :inset="false" :works="overview.data.value?.works ?? null" :current="navCurrent" :expanded="navOpen" :counts="navCounts" :writable="navWritable" :arrange="navArrange" @navigate="navigateFromNav" @toggle="toggleWork" @arrange="setNavArrange" />
     </Drawer>
 </template>
 

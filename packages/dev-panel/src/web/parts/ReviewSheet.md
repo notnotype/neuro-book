@@ -16,13 +16,14 @@
 
 ## 交互
 
-- 每道活动题按自然顺序平铺；单选按选项数与字长自动选分段浅槽（≤3 项且 ≤8 字，支持左右方向键切换）或软底选项条，多选用软底复选条，确认用二选浅槽，文字用自适应高度输入框。
+- 每道活动题按自然顺序平铺；单选按静态选项数与字长自动选分段浅槽（≤3 项且计入推荐标签宽后 ≤9 字，支持左右方向键切换）或软底选项条，选中后不切换布局；多选用软底复选条，确认用二选浅槽，文字用自适应高度输入框（并保留补充说明框）。
 - 每道单选与多选题末尾均带“按我说的来”（无障碍名称“其他，按我说的来”）；选中后立即展开并聚焦自由输入框，写入该题说明。
-- 已答题直接显示当前选中项；点击任意选项、写一句或附图片自动进入改答态，点工具栏“取消改答”复原；未动过的已答题不重新提交。
+- 已答题直接显示当前选中项；点击任意选项、写一句或附图片自动进入改答态，点工具栏“取消改答”复原；改答中清空原值时报错禁止提交，绝不静默回交旧答案；未动过的已答题不重新提交。
 - 每题支持粘贴/拖入/选择图片（复用 `ImageDropArea` 与 `AttachmentStrip`），页面上有的题支持点击定位图标回到画面。
+- 整份备注采用单行高自适应 `<textarea>`：平时只占一行高（32px），支持回车换行并保留已有换行符。
 - 提交校验与载荷打包完全复用 `host/answers.ts` 的 `evaluateAnswerDraft` 与 `buildAnswerSubmission`。
-- 底部状态栏有未答必答题或未答题时显示“去答”，点击滚动到该题并聚焦。
-- 历史视图复用 `NotifyStatus`、`AnnotationList`、`AttachmentStrip`；提交回执视图展示提交摘要与 `NotifyStatus`，提供“回首页”、“再改改”、“收起”。
+- 底部状态栏按优先级显示校验报错（“有 N 处需要修改”+“去改”）、未答必答题或未答题（“去答”），点击滚动到该题或备注并聚焦。
+- 历史视图复用 `NotifyStatus`、`AnnotationList`、`AttachmentStrip`（空跳过答复标明“没有改答案”）；提交回执视图展示提交摘要、提交 SHA、服务端警告附注与 `NotifyStatus`，提供“回首页”、“再改改”、“收起”。
 
 ## 数据
 
@@ -32,6 +33,8 @@ type SheetView = "form" | "history" | "submitted";
 type SubmitReceipt = {
     answerId: string | null;
     title: string;
+    commitText?: string;
+    warnings?: string[];
     items: Array<{label: string; value: string; comment?: string | null}>;
     annotations: AnswerAnnotation[];
     note: string | null;
@@ -45,6 +48,7 @@ type Props = {
     questions: QuestionState[];
     answers: AnswerRecord[];
     acks: AckRecord[];
+    version?: number | null;
     latestVersion: number;
     pending: boolean;
     slowText: string;

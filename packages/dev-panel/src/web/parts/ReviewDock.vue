@@ -18,11 +18,17 @@ const props = withDefaults(defineProps<{
     disabledReason: string | null;
     isOldVersion: boolean;
     latestVersion: number | null;
+    viewingVersion?: number | null;
     sheetOpen: boolean;
     hasNextQuestion: boolean;
     justSubmitted?: boolean;
+    pending?: boolean;
+    slowText?: string;
 }>(), {
+    viewingVersion: null,
     justSubmitted: false,
+    pending: false,
+    slowText: "",
 });
 
 const emit = defineEmits<{
@@ -71,21 +77,27 @@ const jumpMenuItems = computed<DropdownMenuItemData[]>(() => activeQuestions.val
 const primaryLabel = computed(() => {
     if (changeCount.value > 0) return `核对提交 · ${changeCount.value}`;
     if (fallbackCount.value > 0) return `要补答 (${fallbackCount.value})`;
-    if (props.justSubmitted) return "已提交";
     if (groups.value.pending.length > 0) return "核对提交";
+    if (props.justSubmitted) return "已提交";
     return props.historyCount > 0 ? `交过 ${props.historyCount} 次` : "核对提交";
+});
+
+const readonlyOpenLabel = computed(() => {
+    if (props.isOldVersion && props.viewingVersion !== null) return `看 v${props.viewingVersion} 题表`;
+    return props.questions.length > 0 ? "查看题目" : "查看详情";
 });
 
 const isPrimaryStrong = computed(() => changeCount.value > 0 || fallbackCount.value > 0);
 const openSheetTarget = computed<"form" | "history">(() => (groups.value.pending.length === 0 && changeCount.value === 0 && props.historyCount > 0 && !props.justSubmitted ? "history" : "form"));
 
 const minimizedDotClass = computed(() => {
-    if (changeCount.value > 0) return "is-accent";
+    if (props.pending || changeCount.value > 0) return "is-accent";
     if (fallbackCount.value > 0 || groups.value.pending.length > 0) return "is-warn";
     return "is-ok";
 });
 
 const minimizedLabel = computed(() => {
+    if (props.pending) return "提交中…";
     if (changeCount.value > 0) return `待交 ${changeCount.value}`;
     if (props.disabledReason !== null) return "只读";
     if (groups.value.pending.length > 0) return `审阅 · ${doneQuestions.value}/${totalQuestions.value}`;
@@ -125,7 +137,33 @@ defineExpose({
             <span class="i-lucide-chevron-up size-3.5 text-[var(--text-muted)]" aria-hidden="true" />
         </button>
 
-        <!-- 只读态 -->
+        <!-- 提交进行中：即使收起了核对单也明确提示在途提交，避免误以为已完成或重复触发 -->
+        <div v-else-if="pending" class="nbdev-dock" role="status" aria-label="正在提交答复">
+            <span class="nbdev-dock-seg is-static min-w-0 max-w-xs">
+                <span class="i-lucide-loader-circle size-3.5 shrink-0 animate-spin text-[var(--accent-main)] motion-reduce:animate-none" aria-hidden="true" />
+                <span class="truncate">{{ slowText || "正在提交答复…" }}</span>
+            </span>
+            <button
+                type="button"
+                class="nbdev-dock-submit is-quiet"
+                data-dock-action="open-sheet"
+                @click="emit('openSheet', 'form')"
+            >
+                查看进度
+            </button>
+            <button
+                type="button"
+                class="nbdev-dock-icon"
+                aria-label="收起审阅条"
+                title="收起审阅条"
+                data-dock-action="minimize"
+                @click="minimized = true"
+            >
+                <span class="i-lucide-chevron-down size-3.5" aria-hidden="true" />
+            </button>
+        </div>
+
+        <!-- 只读态：始终保留打开核对单看题表/详情的入口，哪怕此前从未提交过答复（historyCount === 0） -->
         <div v-else-if="disabledReason" class="nbdev-dock" role="region" aria-label="审阅只读状态">
             <span class="nbdev-dock-seg is-static min-w-0 max-w-xs">
                 <span class="nbdev-dock-dot is-warn" aria-hidden="true" />
@@ -139,6 +177,14 @@ defineExpose({
                 @click="emit('switchLatest')"
             >
                 切回 v{{ latestVersion }}
+            </button>
+            <button
+                type="button"
+                class="nbdev-dock-submit is-quiet nbdev-num"
+                data-dock-action="open-sheet"
+                @click="emit('openSheet', 'form')"
+            >
+                {{ readonlyOpenLabel }}
             </button>
             <button
                 v-if="historyCount > 0"
