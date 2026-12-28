@@ -12,7 +12,7 @@ Bot 面板头上的分区切换（聊天 / 委托单 / 记忆与文件）：照 
 - 无外底槽、无滑动指示块；每项直接排开，悬停显淡底，选中项独立浮起（宣纸白面加细边轻阴影，暗色提亮一档）。仅在组件内自带圆角作用域，不影响全局 `nb-ui`。
 - 切换零挪位：文字用 `inline-grid` + 隐藏粗体副本（`data-label`）按粗体预先留宽，计数角标与提醒点不随选中消失，三项来回点击时每一项的左边位置与宽度均保持不变。
 - 支持 WAI-ARIA `radiogroup` / `radio` 与方向键、Home、End 切换。
-- 监听所在面板头（`[data-panel-head]`、`[data-agent-head]`、`[data-companion-head]`）宽度：3 项以上窄于 480px（或 2 项窄于 320px）时自动收成固定 32×30px 的图标按钮，角标与提醒点挂在图标右上角，同样零挪位、不挤掉 Bot 名字。
+- 监听所在面板头（`[data-panel-head]`、`[data-agent-head]`、`[data-companion-head]`）宽度：3 项以上窄于 480px（或 2 项窄于 320px）时自动收成固定 32×30px 的图标按钮，角标与提醒点挂在图标右上角，同样零挪位、不挤掉 Bot 名字。可选属性 `hostEl` 承接 `<Teleport>` 目标元素，跨布局（如 Agent 景 ↔ IDE 窄右栏）迁入新面板头时立即重绑 `ResizeObserver` 并重算紧凑态。
 
 ## 状态与动效
 

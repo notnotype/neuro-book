@@ -556,6 +556,13 @@
             "memoryFailed": "读不到记忆（{{code}}）。",
             "renameFailed": "没改成名字（{{code}}）"
         },
+        "subchat": {
+            "label": "副聊天信息",
+            "backToMain": "回到{{name}}的主聊天",
+            "rename": "改名",
+            "renameLabel": "副聊天的新名字",
+            "renameFailed": "没改成名字（{{code}}）"
+        },
         "delegates": {
             "chat": "聊天",
             "delegates": "委托单",

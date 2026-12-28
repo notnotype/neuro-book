@@ -66,8 +66,9 @@ describe("SubagentBatchCard", () => {
         expect(wrapper.get("[data-subagent-batch-trigger]").attributes("aria-expanded")).toBe("true");
         const items = wrapper.findAll("[data-subagent-batch-item]");
         expect(items).toHaveLength(2);
-        expect(items[0]!.text()).toContain("等你批准：编辑");
+        expect(items[0]!.text()).toContain("等你批准：修改");
         expect(items[1]!.text()).toContain("读取 第五章.md");
+        expect(items[1]!.get(".sb-batch__item-line").attributes("title")).toBe("project://正文/第五章.md");
 
         await items[0]!.trigger("click");
         expect(wrapper.emitted("action")).toEqual([[{type: "work.show", id: "w1"}]]);

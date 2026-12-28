@@ -6,6 +6,7 @@
 import {computed, effectScope, ref, shallowRef, watch} from "vue";
 import type {ComputedRef, EffectScope, Ref} from "vue";
 
+import {parseFileAddress, watchUnitOf} from "nbook/plugins/files/shared/contracts";
 import type {FilesService} from "nbook/plugins/files/shared/contracts";
 
 import {contactKey} from "./contact-opener";
@@ -102,16 +103,21 @@ export function createBotFiles(deps: BotFilesDeps): BotFiles {
             return selected.value ?? current.addresses.persona;
         });
 
-        // 选中文件变化或页打开时读取当前文件内容用于预览。
+        // 选中文件变化或页打开时读取当前文件内容用于预览；捕读取异常，避免 reject 时永久卡在 loading（B6）。
         let reader: AbortController | null = null;
         const readSelected = async (address: string): Promise<void> => {
             reader?.abort();
             const controller = new AbortController();
             reader = controller;
             preview.value = {kind: "loading"};
-            const result = await deps.files.read(address, {signal: controller.signal});
-            if (controller.signal.aborted) return;
-            preview.value = result.ok ? {kind: "ready", text: result.value.text} : {kind: "failed", code: result.code};
+            try {
+                const result = await deps.files.read(address, {signal: controller.signal});
+                if (controller.signal.aborted) return;
+                preview.value = result.ok ? {kind: "ready", text: result.value.text} : {kind: "failed", code: result.code};
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                preview.value = {kind: "failed", code: error instanceof Error && error.message !== "" ? error.message : "read-error"};
+            }
         };
 
         watch([wanted, selectedAddress], ([open, address]) => {
@@ -123,6 +129,35 @@ export function createBotFiles(deps: BotFilesDeps): BotFiles {
             }
             void readSelected(address);
         }, {immediate: true});
+
+        // 页签打开时订阅当前 Bot 目录变更：在编辑器里改完保存后自动重读预览（B6）。
+        let stopFileWatch: (() => void) | null = null;
+        watch(() => (wanted.value && source.value !== null ? source.value.addresses.persona : null), (personaAddress) => {
+            stopFileWatch?.();
+            stopFileWatch = null;
+            if (personaAddress === null) return;
+            const parsed = parseFileAddress(personaAddress);
+            const unit = parsed.ok ? watchUnitOf(parsed.address) : null;
+            if (unit === null) return;
+            stopFileWatch = deps.files.watch(unit, (message) => {
+                if ((message.kind === "batch" || message.kind === "resync") && wanted.value && selectedAddress.value !== null) {
+                    void readSelected(selectedAddress.value);
+                }
+            });
+        }, {immediate: true});
+
+        // 选中的记忆文件若被外部删除，立刻回落到人设说明并重读，避免标题显示人设而正文残存旧记忆（B6）。
+        watch(() => {
+            const current = source.value;
+            if (!wanted.value || current === null) return null;
+            const state = memories.of(current.addresses.memories);
+            if (state.kind !== "ready") return null;
+            return {persona: current.addresses.persona, base: current.addresses.memories, files: state.files};
+        }, (snapshot) => {
+            if (snapshot === null || selected.value === null || selected.value === snapshot.persona) return;
+            const stillExists = snapshot.files.some((path) => `${snapshot.base}/${path}` === selected.value);
+            if (!stillExists) selected.value = null;
+        });
 
         const reminders = computed(() => {
             const current = source.value;
@@ -180,7 +215,8 @@ export function createBotFiles(deps: BotFilesDeps): BotFiles {
             },
             revealFolder: () => {
                 const current = source.value;
-                if (current !== null) deps.openFile("memory", current.addresses.memories);
+                // 传 Bot 根目录（`memory` = `bots://<id>`），即使 `memory/` 子目录尚未创建也能在资源管理器中定位展开（C1）。
+                if (current !== null) deps.openFile("memory", current.addresses.memory);
             },
             retry: () => {
                 const current = source.value;
@@ -189,6 +225,8 @@ export function createBotFiles(deps: BotFilesDeps): BotFiles {
                 if (selectedAddress.value !== null) void readSelected(selectedAddress.value);
             },
             dispose: () => {
+                stopFileWatch?.();
+                stopFileWatch = null;
                 reader?.abort();
                 memories.dispose();
                 scope.stop();

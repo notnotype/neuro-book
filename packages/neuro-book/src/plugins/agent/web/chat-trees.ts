@@ -81,6 +81,8 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
         const openFiles = ref<ReadonlySet<string>>(new Set());
         const openMemories = ref<ReadonlySet<string>>(new Set());
         const searchNeedle = ref("");
+        /** 搜索期间用户手动切换某 Bot 展开/收起的临时覆盖，换词或清空搜索后自动复原，不污染持久化展开态（B3）。 */
+        const searchOpenOverride = ref<ReadonlyMap<string, boolean>>(new Map());
         const creating = ref<ReadonlySet<string>>(new Set());
         const problems = ref<ReadonlyMap<string, string>>(new Map());
         let disposed = false;
@@ -176,13 +178,8 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
             return items == null ? [] : worksOf(root, items);
         }), (works) => views.load(works));
 
-        // 看得见的那几份记忆清单（联系人、“人设与记忆”、“记忆”三层都展开着）才读、才跟着变。
-        const memoriesOf = (key: string): string | null => {
-            const found = find(key);
-            return found?.provider.files(found.id)?.memories ?? null;
-        };
+        // 人设与记忆已统一迁入面板头“记忆与文件”页签（C1），名单树不再在底部重复订阅与展示“人设与记忆”行。
         const memories = createMemoryLists({files: deps.files, failedText: (code) => t("conversation.chats.memoryFailed", {code})});
-        watch(() => [...openMemories.value].filter((key) => open.value.has(key) && openFiles.value.has(key)).flatMap((key) => memoriesOf(key) ?? []).join("\n"), (joined) => memories.follow(joined === "" ? [] : joined.split("\n")), {immediate: true});
 
         const chatView = (chat: OwnerChat): MessagesChat => {
             const items = deps.trees.trees.value.get(chat.sessionId)?.items ?? null;
@@ -255,36 +252,45 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                 if (!isOpen && needle === "") return {open: false, state: {kind: "loading"}, chats: [], creating: false, problem: null, files: null};
                 const {state, items} = provider.chats.of(contact.id);
                 const allChats = items.map(chatView);
-                // 收着但在搜索：把聊天给出去供名单按标题筛选；命中聊天的 Bot 由名单自动展开显示命中项，没命中的保持收起。
-                if (!isOpen) {
-                    const matched = allChats.filter((chat) => chat.title.toLocaleLowerCase().includes(needle));
+                // 搜索期间：命中 Bot 名本身时保留全量聊天与原展开态（可手动切换）；仅靠聊天标题命中时默认自动展开，且点箭头可临时收起（B3）。
+                if (needle !== "") {
+                    const botNameMatches = contact.name.toLocaleLowerCase().includes(needle);
+                    const override = searchOpenOverride.value.get(key);
+                    const resolvedChats = botNameMatches
+                        ? allChats
+                        : allChats.filter((chat) => chat.title.toLocaleLowerCase().includes(needle));
+                    const resolvedOpen = botNameMatches
+                        ? (override ?? isOpen)
+                        : (resolvedChats.length > 0 ? (override ?? true) : false);
                     return {
-                        open: matched.length > 0,
+                        open: resolvedOpen,
                         state: state.kind === "failed" ? {kind: "failed", message: t("conversation.chats.failed", {code: state.code})} : state,
-                        chats: matched,
+                        chats: resolvedChats,
                         creating: creating.value.has(key),
                         problem: problems.value.get(key) ?? null,
                         files: null,
                     };
                 }
-                const files = provider.files(contact.id);
-                const attention = contact.sessionId === null ? [] : provider.reminders({ownerId: contact.id, sessionId: contact.sessionId});
                 return {
                     open: true,
                     state: state.kind === "failed" ? {kind: "failed", message: t("conversation.chats.failed", {code: state.code})} : state,
                     chats: allChats,
                     creating: creating.value.has(key),
                     problem: problems.value.get(key) ?? null,
-                    files: files === null ? null : {
-                        open: openFiles.value.has(key),
-                        attention: attention.length === 0 ? null : attention.map((item) => item.text).join(" · "),
-                        memory: {open: openMemories.value.has(key), state: memories.of(files.memories)},
-                    },
+                    // C1：人设与记忆统一由面板头“记忆与文件”页签承接，名单树底部不再重复显示。
+                    files: null,
                 };
             },
             handle: (key, action, host) => {
                 switch (action.type) {
                     case "tree.toggle":
+                        if (searchNeedle.value !== "") {
+                            const next = new Map(searchOpenOverride.value);
+                            next.set(key, action.open);
+                            searchOpenOverride.value = next;
+                            if (!action.open) setProblem(key, null);
+                            return;
+                        }
                         touchedBots.add(key);
                         open.value = put(open.value, key, action.open);
                         if (!action.open) setProblem(key, null);
@@ -335,19 +341,25 @@ export function createChatTrees(deps: ChatTreesDeps): ChatTrees {
                         persist();
                         return;
                     case "memory.retry": {
-                        const address = memoriesOf(key);
+                        const found = find(key);
+                        const address = found?.provider.files(found.id)?.memories ?? null;
                         if (address !== null) memories.reload(address);
                         return;
                     }
                     case "memory.open": {
-                        const address = memoriesOf(key);
+                        const found = find(key);
+                        const address = found?.provider.files(found.id)?.memories ?? null;
                         if (address !== null) host.openFile("memory-file", `${address}/${action.path}`);
                         return;
                     }
                 }
             },
             setSearchQuery: (query) => {
-                searchNeedle.value = query.trim().toLocaleLowerCase();
+                const next = query.trim().toLocaleLowerCase();
+                if (next !== searchNeedle.value) {
+                    searchNeedle.value = next;
+                    if (searchOpenOverride.value.size > 0) searchOpenOverride.value = new Map();
+                }
             },
             dispose: () => {
                 disposed = true;

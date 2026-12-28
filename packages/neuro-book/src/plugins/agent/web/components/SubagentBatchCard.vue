@@ -163,6 +163,15 @@ function rowDetail(row: BatchRow): string {
     }
 }
 
+function rowDetailTitle(row: BatchRow): string | undefined {
+    if (row.model.state === "running") {
+        const rawTarget = row.model.step?.rawTarget;
+        const shownTarget = row.model.step?.target;
+        if (rawTarget !== undefined && rawTarget !== "" && rawTarget !== shownTarget) return rawTarget;
+    }
+    return undefined;
+}
+
 function rowDotTone(state: CardState): "waiting" | "failed" | "muted" | "done" {
     if (isWaiting(state)) return "waiting";
     if (isFailed(state)) return "failed";
@@ -230,7 +239,7 @@ function openDetail(row: BatchRow): void {
                         <span v-else class="sb-batch__dot" :data-tone="rowDotTone(row.model.state)" aria-hidden="true" />
                         <span class="sb-batch__item-main">
                             <span class="sb-batch__item-name">{{ row.model.name }}</span>
-                            <span class="sb-batch__item-line">{{ rowDetail(row) }}</span>
+                            <span class="sb-batch__item-line" :title="rowDetailTitle(row)">{{ rowDetail(row) }}</span>
                         </span>
                         <span class="sb-batch__item-tag" :data-tone="rowTag(row).tone">{{ rowTag(row).text }}</span>
                     </button>
@@ -246,8 +255,8 @@ function openDetail(row: BatchRow): void {
     max-width: 620px;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    /* 暖宣纸微暖浅面：亮色贴近定稿暖纸色，暗色相对白纸微微提亮。 */
-    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
+    /* 暖宣纸微暖浅面：亮色贴近定稿 #f5f0e6，暗色相对白纸微微提亮。 */
+    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     overflow: hidden;
 }
 
@@ -273,7 +282,7 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__trigger:hover {
-    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 82%, var(--panel-surface));
     color: var(--text-main);
 }
 
@@ -405,7 +414,7 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__item:not(:disabled):hover {
-    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 82%, var(--panel-surface));
     color: var(--text-main);
 }
 

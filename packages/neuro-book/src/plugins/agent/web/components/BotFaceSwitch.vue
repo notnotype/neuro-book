@@ -5,7 +5,7 @@
  * 文字按粗体预留宽度，角标在选中与未选中间始终占位，确保来回切换时每一项的左边位置和宽度一个像素都不挪。
  * 宽度收窄（右栏 300–450px 或 390px 窄屏）时按所在面板头宽度自动收成固定宽高图标按钮，角标挂图标右上角，同样零挪位。
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch} from "vue";
 
 export interface BotFaceOption {
     readonly value: string;
@@ -21,8 +21,11 @@ const props = withDefaults(defineProps<{
     label: string;
     /** 所在头宽小于该值时收成仅图标；缺省 3 项以上 480px、2 项 320px。 */
     compactBelow?: number;
+    /** 经 Teleport 迁入的工作台头槽位元素：跨布局切换时据它即时重绑宽度观察者（B5）。 */
+    hostEl?: HTMLElement | null;
 }>(), {
     compactBelow: undefined,
+    hostEl: null,
 });
 
 const emit = defineEmits<{
@@ -37,13 +40,16 @@ const selectedIndex = computed(() => props.options.findIndex((opt) => opt.value 
 const tabStopValue = computed(() => (selectedIndex.value >= 0 ? props.options[selectedIndex.value]!.value : (props.options[0]?.value ?? "")));
 
 let headObserver: ResizeObserver | null = null;
+let observedHeader: HTMLElement | null = null;
 
 function hostHeader(): HTMLElement | null {
+    const fromProp = props.hostEl?.closest<HTMLElement>("[data-panel-head], [data-agent-head], [data-companion-head]") ?? null;
+    if (fromProp !== null) return fromProp;
     return rootRef.value?.closest<HTMLElement>("[data-panel-head], [data-agent-head], [data-companion-head]") ?? null;
 }
 
 function updateCompact(): void {
-    const header = hostHeader();
+    const header = observedHeader ?? hostHeader();
     if (header === null) return;
     const width = header.getBoundingClientRect().width;
     if (width <= 0) return;
@@ -51,24 +57,41 @@ function updateCompact(): void {
     if (next !== compact.value) compact.value = next;
 }
 
-onMounted(() => {
-    updateCompact();
-    if (typeof ResizeObserver === "function") {
-        const header = hostHeader();
-        if (header !== null) {
+/** 每次挂载、跨布局 Teleport 迁移或更新时核对所在头容器：头容器换了就立刻解绑旧观察者、重绑新头并重算紧凑态。 */
+function syncHostHeader(): void {
+    const next = hostHeader();
+    if (next !== observedHeader) {
+        headObserver?.disconnect();
+        headObserver = null;
+        observedHeader = next;
+        if (next !== null && typeof ResizeObserver === "function") {
             headObserver = new ResizeObserver(updateCompact);
-            headObserver.observe(header);
+            headObserver.observe(next);
         }
     }
+    updateCompact();
+}
+
+onMounted(() => {
+    syncHostHeader();
+});
+
+onUpdated(() => {
+    syncHostHeader();
 });
 
 onBeforeUnmount(() => {
     headObserver?.disconnect();
     headObserver = null;
+    observedHeader = null;
 });
 
+watch(() => props.hostEl, () => {
+    void nextTick(syncHostHeader);
+}, {flush: "post"});
+
 watch(() => props.options.length, () => {
-    updateCompact();
+    syncHostHeader();
 });
 
 function select(value: string): void {

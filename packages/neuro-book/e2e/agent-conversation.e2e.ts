@@ -1319,7 +1319,7 @@ test("eval（eval.md 验收 2；agent-conversation-view“有子调用的调用�
 
     await expand(page.locator("[data-chain-summary]").last());
     const card = page.locator(".nb-collapsible-card").filter({hasText: "运行代码"});
-    await expect(card).toContainText("已做 2 次操作 · 编辑 正文 / 第三章.md");
+    await expect(card).toContainText("已做 2 次操作 · 修改 正文 / 第三章.md");
     await wizard.locator("[data-approval-decision='allow']").click();
     // diff 逐字高亮：“雨越下越大”改成“雨停了”，标成新增的只有“停了”。
     await expect(wizard.locator("ins").first()).toContainText("停了");

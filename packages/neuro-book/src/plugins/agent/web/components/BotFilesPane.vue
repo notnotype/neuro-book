@@ -48,6 +48,7 @@ const selectedEntry = computed<BotFileEntry>(() => {
                             type="button"
                             class="bf-pane__row nb-ui-focus-ring-inset"
                             :class="{'is-active': props.view.selectedAddress === props.view.persona.address}"
+                            :aria-current="props.view.selectedAddress === props.view.persona.address ? 'true' : undefined"
                             data-bot-file-item="persona"
                             @click="emit('select', props.view.persona.address)"
                             @dblclick="emit('open', 'persona', props.view.persona.address)"
@@ -73,6 +74,7 @@ const selectedEntry = computed<BotFileEntry>(() => {
                                 type="button"
                                 class="bf-pane__row nb-ui-focus-ring-inset"
                                 :class="{'is-active': props.view.selectedAddress === file.address}"
+                                :aria-current="props.view.selectedAddress === file.address ? 'true' : undefined"
                                 :title="file.name"
                                 :data-bot-file-item="file.id"
                                 @click="emit('select', file.address)"
@@ -240,14 +242,23 @@ const selectedEntry = computed<BotFileEntry>(() => {
 
 .bf-pane__row:hover,
 .bf-pane__reveal:hover {
-    background: var(--bg-hover);
+    background: var(--bg-subtle);
     color: var(--text-main);
 }
 
 .bf-pane__row.is-active {
-    background: color-mix(in srgb, var(--text-main) 8%, transparent);
+    background: var(--bg-main);
     color: var(--text-main);
     font-weight: var(--weight-medium);
+}
+
+:root[data-nb-appearance="dark"] .bf-pane__row:hover,
+:root[data-nb-appearance="dark"] .bf-pane__reveal:hover {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .bf-pane__row.is-active {
+    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
 }
 
 .bf-pane__reveal {
@@ -307,8 +318,12 @@ const selectedEntry = computed<BotFileEntry>(() => {
     overflow-y: auto;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-hover) 24%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 48%, var(--panel-surface));
     user-select: text;
+}
+
+:root[data-nb-appearance="dark"] .bf-pane__preview-body {
+    background: color-mix(in srgb, var(--bg-hover) 32%, var(--panel-surface));
 }
 
 .bf-pane__plain {

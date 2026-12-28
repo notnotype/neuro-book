@@ -556,6 +556,13 @@
             "memoryFailed": "Could not load the memories ({{code}}).",
             "renameFailed": "Could not rename ({{code}})"
         },
+        "subchat": {
+            "label": "Side chat details",
+            "backToMain": "Back to {{name}}'s main chat",
+            "rename": "Rename",
+            "renameLabel": "New name for this side chat",
+            "renameFailed": "Could not rename ({{code}})"
+        },
         "delegates": {
             "chat": "Chat",
             "delegates": "Delegated",

@@ -28,6 +28,8 @@ import BotFaceSwitch from "./components/BotFaceSwitch.vue";
 import type {BotFaceOption} from "./components/BotFaceSwitch.vue";
 import BotFilesPane from "./components/BotFilesPane.vue";
 import type {BotFiles} from "./bot-files";
+import SubchatBar from "./components/SubchatBar.vue";
+import type {SubchatBar as SubchatBarController} from "./subchat-bar";
 import {referenceText} from "./mentions";
 import type {WorkTray} from "./work-tray";
 import type {Delegates} from "./delegates";
@@ -80,6 +82,8 @@ const props = defineProps<{
     delegates?: Delegates | null;
     /** 记忆与文件（`bot-files.ts`）：开着带文件能力的 bot 时头上多出“记忆与文件”，切过来浏览并打开真实文件。 */
     botFiles?: BotFiles | null;
+    /** 副聊天顶部轻标题流（`subchat-bar.ts`，fidelity.md T11）：仅在副聊天出现，主聊天为 null。 */
+    subchat?: SubchatBarController | null;
 }>();
 
 const t = useAgentPageText();
@@ -90,6 +94,7 @@ const delegatesView = computed(() => props.delegates?.view.value ?? null);
 const delegatesShown = computed(() => props.delegates?.shown.value === true);
 const botFilesView = computed(() => props.botFiles?.view.value ?? null);
 const botFilesShown = computed(() => props.botFiles?.shown.value === true);
+const subchatView = computed(() => props.subchat?.view.value ?? null);
 const activeFace = computed(() => (delegatesShown.value ? "delegates" : botFilesShown.value ? "files" : "chat"));
 const covered = computed(() => delegatesShown.value || botFilesShown.value);
 const faces = computed<readonly BotFaceOption[]>(() => {
@@ -296,6 +301,13 @@ defineExpose({
         <template v-if="ownList" #sessions="{close}">
             <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :labels="props.labels" @opened="close()" />
         </template>
+        <template v-if="subchatView !== null" #stream-top>
+            <SubchatBar
+                :view="subchatView"
+                @open-main="props.subchat?.openMain()"
+                @rename="(title: string) => void props.subchat?.rename(title)"
+            />
+        </template>
         <template #composer-top>
             <Transition name="lesson-rise">
                 <LessonBar
@@ -325,8 +337,13 @@ defineExpose({
             </Transition>
         </template>
         <template v-if="delegatesView !== null" #head-after>
-            <span class="delegates-head-sep" aria-hidden="true" />
-            <BotFaceSwitch :model-value="activeFace" :options="faces" :label="t('conversation.delegates.switch')" @update:model-value="showFace" />
+            <BotFaceSwitch
+                :model-value="activeFace"
+                :options="faces"
+                :label="t('conversation.delegates.switch')"
+                :host-el="headTargets?.afterTitle ?? headTargets?.end ?? null"
+                @update:model-value="showFace"
+            />
         </template>
         <template v-if="!ownedChat" #head-trailing>
             <SubagentsEntry
@@ -349,14 +366,6 @@ defineExpose({
 </template>
 
 <style scoped>
-.delegates-head-sep {
-    flex: 0 0 auto;
-    width: 1px;
-    height: 16px;
-    margin-inline: 2px 4px;
-    background: var(--divider);
-}
-
 /* 委托单盖在聊天上，交叠淡入淡出：聊天不卸载，切回来滚动位置与草稿都在。 */
 .delegates-cover {
     position: absolute;

@@ -69,4 +69,64 @@ describe("BotFaceSwitch", () => {
         expect(wrapper.get("[data-value='chat']").attributes("aria-label")).toBe("聊天");
         wrapper.unmount();
     });
+
+    it("B5：先在宽头（Agent 景）挂载，再经 Teleport 切入窄头（IDE 右栏），再切回宽头，is-compact 随新容器正确往返翻转", async () => {
+        const observed = new Map<Element, ResizeObserverCallback>();
+        const OriginalRO = globalThis.ResizeObserver;
+        globalThis.ResizeObserver = class MockRO implements ResizeObserver {
+            private cb: ResizeObserverCallback;
+            constructor(cb: ResizeObserverCallback) {
+                this.cb = cb;
+            }
+            observe(target: Element): void {
+                observed.set(target, this.cb);
+            }
+            unobserve(target: Element): void {
+                observed.delete(target);
+            }
+            disconnect(): void {
+                for (const [el, fn] of [...observed]) if (fn === this.cb) observed.delete(el);
+            }
+        };
+        try {
+            const makeHead = (id: string, width: number) => {
+                const head = document.createElement("header");
+                head.setAttribute("data-panel-head", id);
+                head.getBoundingClientRect = () => ({width, height: 44, top: 0, left: 0, right: width, bottom: 44, x: 0, y: 0, toJSON: () => ({})});
+                const slot = document.createElement("div");
+                head.append(slot);
+                document.body.append(head);
+                return {head, slot};
+            };
+            const wide = makeHead("agent-stage", 1120);
+            const narrow = makeHead("ide-right", 302.5);
+
+            const wrapper = mount(BotFaceSwitch, {
+                props: {modelValue: "chat", options: OPTIONS, label: "切换", hostEl: wide.slot},
+                attachTo: wide.slot,
+            });
+            await nextTick();
+            expect(wrapper.get("[data-delegates-switch]").classes()).not.toContain("is-compact");
+            expect(observed.has(wide.head)).toBe(true);
+
+            // 模拟跨布局 Teleport 迁移到 IDE 窄右栏（302.5px）
+            narrow.slot.append(wrapper.element);
+            await wrapper.setProps({hostEl: narrow.slot});
+            await nextTick();
+            expect(observed.has(wide.head)).toBe(false);
+            expect(observed.has(narrow.head)).toBe(true);
+            expect(wrapper.get("[data-delegates-switch]").classes()).toContain("is-compact");
+
+            // 再切回 Agent 景宽栏（1120px）
+            wide.slot.append(wrapper.element);
+            await wrapper.setProps({hostEl: wide.slot});
+            await nextTick();
+            expect(observed.has(narrow.head)).toBe(false);
+            expect(observed.has(wide.head)).toBe(true);
+            expect(wrapper.get("[data-delegates-switch]").classes()).not.toContain("is-compact");
+            wrapper.unmount();
+        } finally {
+            globalThis.ResizeObserver = OriginalRO;
+        }
+    });
 });
