@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "polish",
+    "answerId": "20261228T120553573Z-8670a335",
+    "artifactVersion": 2,
+    "contentHash": "31cb4b845d0c9daf7cc92b290482f22bc787c96c34fdc17c8eeed79f74dac69f",
+    "submittedAt": "2026-12-28T12:05:53.391Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "p2-nav": "left",
+        "p2-conn": "rows"
+    },
+    "comments": {
+        "p2-nav": "这个谁来做是什么意思啊？有点莫名其妙啊，这个文案。"
+    },
+    "note": null
+}

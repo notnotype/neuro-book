@@ -1,0 +1,117 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t16-t16-scene-switch-polish",
+    "artifactId": "switch-anim-review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "supersede",
+    "kind": "review",
+    "title": "场景切换动画：多版本模拟演示（v2 零跳动 + 0.1× 慢放）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f8a11d166ad74ed57ac005e9b536fd74c114511734f6ba772689b4a50bc44bc2",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "scene-anim",
+            "type": "single",
+            "label": "场景模式切换动画（左侧边栏与工作台转场）更倾向哪一版？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A · 静默瞬切"
+                },
+                {
+                    "value": "b",
+                    "label": "B · 纸页轻掀"
+                },
+                {
+                    "value": "c",
+                    "label": "C · 顺向微滑"
+                },
+                {
+                    "value": "d",
+                    "label": "D · 壳层呼吸"
+                },
+                {
+                    "value": "e",
+                    "label": "E · 书签聚焦"
+                },
+                {
+                    "value": "f",
+                    "label": "F · 书匣幕帘"
+                },
+                {
+                    "value": "other",
+                    "label": "其他组合想法，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "d"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t16-t16-scene-switch-polish",
+                    "artifactId": "switch-anim-review",
+                    "questionId": "scene-anim-v2"
+                }
+            }
+        },
+        {
+            "id": "scene-anim-v2",
+            "type": "single",
+            "label": "v2 零跳动精修：场景模式切换动画（左侧边栏与工作台转场）更倾向哪一版？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A · 纯净交叉淡化"
+                },
+                {
+                    "value": "b",
+                    "label": "B · 纸页轻掀"
+                },
+                {
+                    "value": "c",
+                    "label": "C · 同向轻滑"
+                },
+                {
+                    "value": "d",
+                    "label": "D · 丝滑抽屉"
+                },
+                {
+                    "value": "e",
+                    "label": "E · 书签聚焦"
+                },
+                {
+                    "value": "f",
+                    "label": "F · 幕帘揭页"
+                },
+                {
+                    "value": "other",
+                    "label": "其他组合想法，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "d"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T16:57:10.305Z"
+}

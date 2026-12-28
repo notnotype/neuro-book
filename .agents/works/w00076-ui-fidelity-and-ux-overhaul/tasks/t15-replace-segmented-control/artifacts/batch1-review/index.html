@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>停用分段切换条 · 第 1 批前后对比</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1520px;margin:0 auto;display:grid;gap:26px}
+.head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+h2{font-size:18px;margin:0}
+h3{font-size:15px;margin:0 0 6px}
+p{margin:0}
+.desc{opacity:.78;margin-top:4px;max-width:980px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs.right{margin-left:auto}
+.tabs button{font:inherit;font-size:13px;padding:5px 12px;border:0;border-radius:9px;background:none;color:inherit;opacity:.74;cursor:pointer}
+.tabs button:hover{opacity:1;background:color-mix(in srgb,currentColor 6%,transparent)}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+figure{margin:0;min-width:0}
+figcaption{font-size:13px;margin:0 0 6px;font-weight:600}
+figcaption span{font-weight:400;opacity:.74;margin-left:8px}
+img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+.note{font-size:13px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.88}
+</style>
+</head>
+<body>
+<main>
+<section data-nbdev-question="t15-b1" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:样子可以，补完复查后继续换下一批|revise:组件或这两处还要微调，我来写" data-nbdev-recommend="ok" data-nbdev-label="第 1 批（三个新组件 + 设定图鉴 + 设定侧栏）样子可以吗？">
+  <div class="head">
+    <h2>停用分段切换条 · 第 1 批前后对比（新组件 + 设定图鉴 + 设定侧栏）</h2>
+    <div class="tabs right" id="theme-tabs">
+      <button type="button" class="on" data-theme="light">亮色</button>
+      <button type="button" data-theme="dark">暗色</button>
+    </div>
+  </div>
+  <p class="desc" data-nbdev-desc>落地了三个无底槽新组件（FilterBar 线条图标单行筛选、ViewSwitch 浮纸看法切换、ChoiceGroup 分开浮纸单选），并先替换了设定图鉴和设定侧栏。点图可放大。</p>
+  <div class="note">说明：单测、DOM、类型检查、文档治理与 114 张跨主题截图全过；这批刚交回，我先发图给你看方向，你点头后再补代码独立复查并重跑高负载下超时的 3 条浏览器测试，验绿后合入并继续下一批。</div>
+</section>
+
+<section>
+  <h3>1. 三个新组件与定稿 2× 并排对照</h3>
+  <figure>
+    <figcaption>FilterBar / ViewSwitch / ChoiceGroup<span>对照定稿原码（2× 放大）</span></figcaption>
+    <img data-base="components-vs-spec-2x" src="img/components-vs-spec-2x-light.webp" alt="三个新组件与定稿对照">
+  </figure>
+</section>
+
+<section>
+  <div class="head">
+    <h3>2. 设定图鉴前后对比</h3>
+    <div class="tabs right" id="gallery-tabs">
+      <button type="button" class="on" data-base="gallery">1200 常规前后对比</button>
+      <button type="button" data-base="gallery-overflow">多类溢出与“更多”展开</button>
+      <button type="button" data-base="gallery-narrow">700 窄宽前后对比</button>
+    </div>
+  </div>
+  <figure style="margin-top:8px">
+    <img id="gallery-img" data-base="gallery" src="img/gallery-light.webp" alt="设定图鉴前后对比">
+  </figure>
+</section>
+
+<section>
+  <div class="head">
+    <h3>3. 设定侧栏与筛选浮层前后对比</h3>
+    <div class="tabs right" id="entries-tabs">
+      <button type="button" class="on" data-base="entries">常规宽前后对比</button>
+      <button type="button" data-base="entries-narrow">窄侧栏前后对比</button>
+    </div>
+  </div>
+  <figure style="margin-top:8px">
+    <img id="entries-img" data-base="entries" src="img/entries-light.webp" alt="设定侧栏前后对比">
+  </figure>
+</section>
+</main>
+<script>
+let theme="light";
+const imgs=()=>document.querySelectorAll("img[data-base]");
+function sync(){
+  imgs().forEach(el=>{el.src=`img/${el.dataset.base}-${theme}.webp`;});
+}
+document.getElementById("theme-tabs").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;e.stopPropagation();
+  theme=b.dataset.theme;
+  document.querySelectorAll("#theme-tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  sync();
+});
+function bindSwitch(id,imgId){
+  const wrap=document.getElementById(id),target=document.getElementById(imgId);
+  wrap.addEventListener("click",e=>{
+    const b=e.target.closest("button");if(!b)return;e.stopPropagation();
+    wrap.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
+    target.dataset.base=b.dataset.base;
+    sync();
+  });
+}
+bindSwitch("gallery-tabs","gallery-img");
+bindSwitch("entries-tabs","entries-img");
+</script>
+</body>
+</html>

@@ -246,7 +246,7 @@ describe("产物与答复的命令（场景）", () => {
 
     test("场景 6：引用 800 KB 的 PNG：发布成功，带体积警告", async () => {
         const fixture = await createFixture("cli-image");
-        await fixture.write(`${DIR}/index.html`, `${page()}\n<img src="shot.png">`);
+        await fixture.write(`${DIR}/index.html`, page().replace("</section>", '<img src="shot.png"></section>'));
         await writeFile(join(fixture.main, DIR, "shot.png"), randomBytes(800 * 1024));
         const result = await fixture.cli(["artifact", "publish", "w00001", "t01", "review", "--kind", "design", "--as", "bob", "--json"]);
         expect([result.exitCode, result.json?.warnings.map((warning) => warning.code)]).toEqual([0, ["image_too_large"]]);
@@ -257,7 +257,7 @@ describe("产物与答复的命令（场景）", () => {
         // 已跟踪的文件（例如手动提交过的）即使没被引用也在文件集里：不会从哈希里掉出去，也不报未引用。
         await fixture.write(`${DIR}/legacy.txt`, "早先手动提交的\n");
         await fixture.commit("legacy file");
-        await fixture.write(`${DIR}/index.html`, [page(), '<link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>', '<img src="assets/pic.png"><a href="r1/index.html">第一轮</a>'].join("\n"));
+        await fixture.write(`${DIR}/index.html`, [page().replace("</section>", '<img src="assets/pic.png"></section>'), '<link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>', '<a href="r1/index.html">第一轮</a>'].join("\n"));
         await fixture.write(`${DIR}/style.css`, '@font-face { font-family: f; src: url("fonts/f.woff2") }');
         await fixture.write(`${DIR}/fonts/f.woff2`, "字体");
         await fixture.write(`${DIR}/app.js`, 'import {x} from "./lib/util.mjs";\nconsole.log(x);\n');
@@ -276,7 +276,7 @@ describe("产物与答复的命令（场景）", () => {
         expect(data<{questions: Array<{id: string}>}>(first.json).questions.map((question) => question.id)).toEqual(["layout", "approve", "r1-ok"]);
 
         // 入口改为只链接 r2：仍被跟踪的 r1 是种子，它新加的图片照样追进来，它的题不被取代。
-        await fixture.write(`${DIR}/index.html`, [page(), '<link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>', '<img src="assets/pic.png"><a href="r2/index.html">第二轮</a>'].join("\n"));
+        await fixture.write(`${DIR}/index.html`, [page().replace("</section>", '<img src="assets/pic.png"></section>'), '<link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script>', '<a href="r2/index.html">第二轮</a>'].join("\n"));
         await fixture.write(`${DIR}/r2/index.html`, "<!doctype html><title>第二轮</title><p>第二轮</p>");
         await fixture.write(`${DIR}/r1/index.html`, '<!doctype html><title>第一轮</title><section data-nbdev-question="r1-ok" data-nbdev-type="confirm"><h2>第一轮可以吗</h2><img src="new.webp"></section>');
         await fixture.write(`${DIR}/r1/new.webp`, "新图");
@@ -292,7 +292,7 @@ describe("产物与答复的命令（场景）", () => {
 
     test("srcset 按候选语法解析：含逗号的路径与 data: 地址不被切开、不出伪引用；百分号编码加查询串的路径照样提交", async () => {
         const fixture = await createFixture("cli-srcset");
-        await fixture.write(`${DIR}/index.html`, `${page()}\n<img srcset="assets/a,b.png 1x, data:image/png;base64,iVBOR,AAA 2x" src="%E5%9B%BE.png?size=1#top">`);
+        await fixture.write(`${DIR}/index.html`, page().replace("</section>", '<img srcset="assets/a,b.png 1x, data:image/png;base64,iVBOR,AAA 2x" src="%E5%9B%BE.png?size=1#top"></section>'));
         await fixture.write(`${DIR}/assets/a,b.png`, "含逗号");
         await fixture.write(`${DIR}/图.png`, "中文名");
         const result = await fixture.cli(["artifact", "publish", "w00001", "t01", "review", "--kind", "design", "--as", "bob", "--json"]);

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>选模型合成稿：三种“思考”挑一种</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:12px 18px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1400px;margin:0 auto;display:grid;gap:34px}
+h2{font-size:18px;margin:0}p{margin:0}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.tabs button{font:inherit;font-size:13px;padding:4px 12px;border:0;border-radius:9px;background:none;color:inherit;opacity:.72;cursor:pointer;display:grid}
+.tabs button::after{content:attr(data-t);height:0;visibility:hidden;font-weight:600;overflow:hidden}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+figure{margin:0;min-width:0}figcaption{font-size:13px;font-weight:600;margin:0 0 6px}
+.crop{position:relative;height:780px;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+.host{position:absolute;top:0;right:0;width:1440px;height:100%;visibility:hidden}.host.ready{visibility:visible}
+.wide .cols{grid-template-columns:1fr}.wide .crop{height:800px}.wide .host{width:100%}
+.full{position:absolute;z-index:2;left:8px;top:8px;font:inherit;font-size:12px;padding:3px 9px;border:0;border-radius:8px;background:#fffdf8;color:#2b2822;box-shadow:0 1px 4px rgba(60,45,20,.22);cursor:pointer}
+.right .full{top:auto;bottom:8px}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.gap{height:8px}
+</style></head><body><main>
+<section class="right" data-first="think" data-nbdev-question="r6-think" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="iris:相机光圈|wave:墨色波纹|dial:指针扇盘" data-nbdev-recommend="wave" data-nbdev-label="“思考”用哪一种？">
+<h2>“思考”用哪一种？</h2><p data-nbdev-desc>都是活的：点、拖、方向键都行，换几档看看。推荐墨色波纹：想得越深，起伏越大，最不像普通按钮。</p>
+<div class="gap"></div><div class="cols"><figure><figcaption>相机光圈</figcaption><div class="crop"><div class="host" data-n="1"></div><button type="button" class="full" data-full>整屏试</button></div></figure><figure><figcaption>墨色波纹</figcaption><div class="crop"><div class="host" data-n="2"></div><button type="button" class="full" data-full>整屏试</button></div></figure><figure><figcaption>指针扇盘</figcaption><div class="crop"><div class="host" data-n="3"></div><button type="button" class="full" data-full>整屏试</button></div></figure></div></section>
+<section class="right" data-first="flow" data-nbdev-question="r6-flow" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:行，就这样|tweak:大体行，有小改" data-nbdev-recommend="ok" data-nbdev-label="选模型、换模型、没接模型，这样行吗？">
+<h2>选模型、换模型、没接模型，这样行吗？</h2><p data-nbdev-desc>先按角色选，另一页是全部模型；换模型的窗口矮了约四成；没接模型只剩小人、一句话、一个按钮。</p>
+<div class="tabs"><button type="button" data-t="选和换" data-st="flow" class=on>选和换</button><button type="button" data-t="没接和出错" data-st="flow2">没接和出错</button></div><div class="cols"><figure><figcaption>按角色</figcaption><div class="crop"><div class="host" data-n="1"></div><button type="button" class="full" data-full>整屏试</button></div></figure><figure><figcaption>全部模型</figcaption><div class="crop"><div class="host" data-n="2"></div><button type="button" class="full" data-full>整屏试</button></div></figure><figure><figcaption>换到另一家</figcaption><div class="crop"><div class="host" data-n="3"></div><button type="button" class="full" data-full>整屏试</button></div></figure></div></section>
+<section class="wide" data-first="e1" data-nbdev-question="r6-external" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:行，就这样|tweak:大体行，有小改" data-nbdev-recommend="ok" data-nbdev-label="“外部 Agent”设置页，这样行吗？">
+<h2>“外部 Agent”设置页，这样行吗？</h2><p data-nbdev-desc>左边目录一直在，分“共用”和“本机程序”，不进第二页。用量单独一项，顶上先说还能不能接着写。</p>
+<div class="tabs"><button type="button" data-t="用量" data-st="e1" class=on>用量</button><button type="button" data-t="读写作品" data-st="e2">读写作品</button><button type="button" data-t="接入配置" data-st="e3">接入配置</button><button type="button" data-t="Codex" data-st="e4">Codex</button></div><div class="cols"><figure><div class="crop"><div class="host" data-n="1"></div><button type="button" class="full" data-full>整屏试</button></div></figure></div></section>
+</main>
+<script>const go={"think": {"1": [["hash", "menu&think=iris"]], "2": [["hash", "menu&think=wave"]], "3": [["hash", "menu&think=dial"]]}, "flow": {"1": [["hash", "menu"]], "2": [["hash", "menu"], ["#pickerPop button", "全部模型"]], "3": [["hash", "switch"]]}, "flow2": {"1": [["hash", "empty"]], "2": [["hash", "empty"], ["#btnDemoToggle"], ["[data-demo=\"fault-quota\"]"], ["#btnDemoToggle"]], "3": [["hash", "switch"], ["#btnDemoToggle"], ["[data-demo=\"switch-fail\"]"], ["#btnDemoToggle"]]}, "e1": {"1": [["hash", "external"], [".ext-dir-item[data-ext-tab=\"usage\"]"]]}, "e2": {"1": [["hash", "external"], [".ext-dir-item[data-ext-tab=\"access\"]"]]}, "e3": {"1": [["hash", "external"], [".ext-dir-item[data-ext-tab=\"mcp\"]"]]}, "e4": {"1": [["hash", "external"], [".ext-dir-item[data-ext-tab=\"codex\"]"]]}},caps={"think": ["相机光圈", "墨色波纹", "指针扇盘"], "flow": ["按角色", "全部模型", "换到另一家"], "flow2": ["还没接模型", "额度用完", "没换成"]};
+for(const s of document.querySelectorAll("section")){s._st=s.dataset.first;
+s.addEventListener("click",e=>{const t=e.target.closest("[data-st]"),f=e.target.closest("[data-full]");if(t){e.stopPropagation();s.querySelectorAll("[data-st]").forEach(b=>b.classList.toggle("on",b===t));s._st=t.dataset.st;mount(s)}else if(f){e.stopPropagation();window.nbdev.stage.openFullscreen("m.html","第 6 稿")}},true)}
+const wait=new Map();
+addEventListener("message",e=>{for(const [h,st] of wait){const f=h.querySelector("iframe");if(f&&f.contentWindow===e.source){if(e.data?.type==="board:ready")f.contentWindow.postMessage({type:"board:go",acts:go[st][h.dataset.n]},"*");if(e.data?.type==="board:done")h.classList.add("ready")}}});
+function mount(s){s._on=true;const wide=s.classList.contains("wide");s.querySelectorAll(".host").forEach((h,i)=>{const c=caps[s._st];if(c)h.closest("figure").querySelector("figcaption").textContent=c[i];h.classList.remove("ready");wait.set(h,s._st);window.nbdev.embed(h,"m.html",{height:wide?"800px":"780px",title:"第 6 稿"})})}
+function drop(s){s._on=false;for(const h of s.querySelectorAll(".host")){wait.delete(h);h.replaceChildren()}}
+const start=()=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&!e.target._on)mount(e.target);else if(!e.isIntersecting&&e.target._on)drop(e.target)}),{rootMargin:"300px 0px"});document.querySelectorAll("section").forEach(s=>io.observe(s))};
+(function w(){window.nbdev?.embed?start():setTimeout(w,60)})();</script>
+<template><div data-nbdev-embed="m.html"></div></template>
+</body></html>

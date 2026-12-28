@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t16-t16-scene-switch-polish",
+    "artifactId": "switch-anim-review",
+    "answerId": "20261228T164016175Z-a05a0334",
+    "artifactVersion": 1,
+    "contentHash": "e0c652b76f4a7b75ddcf5f4f4ee1f63cfca172fae03315b0fe6d94b285e2028e",
+    "submittedAt": "2026-12-28T16:40:15.986Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "scene-anim": "a"
+    },
+    "comments": {
+        "scene-anim": "这几个我看好像都不行，都没有达到那种效果。现在我看这几个，左边的侧边栏好像都会跳动一下。这样的话，我就看不出哪一种更加丝滑了。还有就是，0.4倍可能不够，你再加个0.1倍的。"
+    },
+    "note": null
+}

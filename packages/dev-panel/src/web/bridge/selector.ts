@@ -9,6 +9,7 @@ const STABLE_ATTRS = [
     "data-nbdev-question",
     "data-nbdev-option",
     "data-nbdev-marks",
+    "data-nbdev-lab",
     "data-testid",
     "data-nav",
     "data-action",
@@ -44,7 +45,7 @@ function isUniqueSelector(doc: Document, selector: string, target: Element): boo
 
 export function isBridgeElement(el: Element | null): boolean {
     if (!el) return false;
-    return el.closest(`[${OVERLAY_ATTR}], [${ANSWER_ATTR}], [data-nbdev-marks-popover], [data-nbdev-opt-ui], .nbdev-mk-overlay`) !== null;
+    return el.closest(`[${OVERLAY_ATTR}], [${ANSWER_ATTR}], [data-nbdev-marks-popover], [data-nbdev-opt-ui], [data-nbdev-lab-controls], .nbdev-mk-overlay`) !== null;
 }
 
 /**
@@ -149,6 +150,12 @@ function fileBaseName(url: string): string {
 
 /** 提取元素的简短代表文字（供列表与 `nbdev answers` 直接给人/Agent 读，最多 80 字）。 */
 export function extractElementExcerpt(el: Element): string {
+    const labEl = el.hasAttribute("data-nbdev-lab") ? el : el.closest("[data-nbdev-lab]");
+    if (labEl && (el === labEl || el.hasAttribute("data-nbdev-lab-shield"))) {
+        const comp = collapseSpaces(labEl.getAttribute("data-nbdev-lab") ?? "");
+        const scene = collapseSpaces(labEl.getAttribute("data-scene") ?? "");
+        if (comp !== "") return (scene !== "" ? `Lab: ${comp} (${scene})` : `Lab: ${comp}`).slice(0, 80);
+    }
     const tag = el.tagName.toLowerCase();
     if (tag === "img") {
         const alt = collapseSpaces(el.getAttribute("alt") ?? "");
@@ -272,6 +279,28 @@ export function anchorFromDragRect(
             tag: "img",
             excerpt: extractElementExcerpt(bestImg.el),
             box: rectToPercentBox(selection, bestImg.rect),
+        };
+    }
+
+    // 1.5 优先检查 Lab 真机画布：在标注护罩上拖拽框选直接锚定到 `[data-nbdev-lab]`，记录精确相对百分比框。
+    let bestLab: {el: Element; rect: SimpleRect; ratio: number} | null = null;
+    for (const lab of doc.querySelectorAll("[data-nbdev-lab]")) {
+        if (ignore(lab)) continue;
+        const r = lab.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        const area = intersectionArea(selection, r);
+        const ratio = area / selArea;
+        const centerInside = cx >= r.left && cx <= r.left + r.width && cy >= r.top && cy <= r.top + r.height;
+        if ((ratio >= 0.5 || (centerInside && ratio >= 0.25)) && (!bestLab || ratio > bestLab.ratio)) {
+            bestLab = {el: lab, rect: r, ratio};
+        }
+    }
+    if (bestLab) {
+        return {
+            selector: buildElementSelector(bestLab.el, doc),
+            tag: bestLab.el.tagName.toLowerCase(),
+            excerpt: extractElementExcerpt(bestLab.el),
+            box: rectToPercentBox(selection, bestLab.rect),
         };
     }
 

@@ -1,0 +1,49 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "final-verify",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "服务商与模型：终版真机验收",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6aa4b50286e35221864ba2041c6875f076fbe549deb02233f069af148f52d8fc",
+    "files": [
+        "img/connection-expanded-1440-light.webp",
+        "img/fetch-failed-1440-light.webp",
+        "img/manage-models-dialog-1440-light.webp",
+        "img/model-picker-menu-1440-light.webp",
+        "img/rail-provider-1440-light.webp",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t14-merge",
+            "type": "single",
+            "label": "服务商与模型终版真机图可以合入本地主分支吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要改的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T15:59:52.575Z"
+}

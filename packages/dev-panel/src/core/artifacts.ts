@@ -20,6 +20,7 @@ import {
     type QuestionType,
 } from "./questions.js";
 import {problemText} from "./problem-text.js";
+import {findCustomViewerScriptHit, type CustomViewerScriptHit} from "./page-viewers.js";
 import {cssReferences, isPlatformReference, scriptImports} from "./references.js";
 import {readTitle} from "./frontmatter.js";
 import {WORKS_ROOT} from "./repo.js";
@@ -677,6 +678,9 @@ export function resolveReference(from: string, target: string): ResolvedReferenc
 /** 文件集里的文件写下的一处引用；`path` 为 null 表示指向产物目录之外。带协议的等不归产物管的引用不列。 */
 export type ArtifactReference = {page: string; line: number | null; target: string; path: string | null};
 
+/** 文件集里单个脚本文件的轻量检查摘要（算文件集时顺带收齐，结构检查不再二次读盘）。 */
+export type ScriptLintInfo = {viewerHit: CustomViewerScriptHit | null; hasOther: boolean};
+
 export type ArtifactFileSet = {
     /** 文件集，路径相对产物目录、按 UTF-8 字节序排列。 */
     files: ArtifactFile[];
@@ -686,6 +690,8 @@ export type ArtifactFileSet = {
     pages: Array<{page: string; markup: ParsedMarkup}>;
     /** 文件集里各文件写下的引用；文件集的闭包与引用检查共用这一份。 */
     references: ArtifactReference[];
+    /** 文件集里各脚本文件的轻量检查摘要（键为相对产物目录的路径）。 */
+    scriptLint: ReadonlyMap<string, ScriptLintInfo>;
     /** 文件集里的页面（内联脚本、模板）或脚本文件写了提问标记。 */
     scriptMarkers: boolean;
 };
@@ -712,6 +718,7 @@ export async function artifactFileSet(root: string, ref: ArtifactRef, input: {en
 
     const pages: ArtifactFileSet["pages"] = [];
     const references: ArtifactReference[] = [];
+    const scriptLint = new Map<string, ScriptLintInfo>();
     let scriptMarkers = false;
     while (queue.length > 0) {
         const path = queue.shift()!;
@@ -727,6 +734,10 @@ export async function artifactFileSet(root: string, ref: ArtifactRef, input: {en
         } else if (SCRIPT_PATTERN.test(path)) {
             const text = await read();
             scriptMarkers ||= scriptWritesQuestionMarkup(text);
+            scriptLint.set(path, {
+                viewerHit: findCustomViewerScriptHit(text, path, 1),
+                hasOther: text.includes("__other__"),
+            });
             found.push(...scriptImports(text).map(({target, lineOffset}) => ({target, line: lineOffset + 1})));
         }
         for (const {target, line} of found) {
@@ -743,6 +754,7 @@ export async function artifactFileSet(root: string, ref: ArtifactRef, input: {en
         pages: pages.sort(order),
         // 稳定排序：同一个文件里的引用保持出现的先后。
         references: references.sort(order),
+        scriptLint,
         scriptMarkers,
     };
 }

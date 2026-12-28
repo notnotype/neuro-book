@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "batch1-review",
+    "answerId": "20261228T160119229Z-a3d7c997",
+    "artifactVersion": 2,
+    "contentHash": "1e9a2897ca80b1f1aed9bcce4cf9a25b4021914e0a4eb6b8cab38a5c9479ee3b",
+    "submittedAt": "2026-12-28T16:01:19.052Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-b1": "ok"
+    },
+    "comments": {},
+    "note": null
+}

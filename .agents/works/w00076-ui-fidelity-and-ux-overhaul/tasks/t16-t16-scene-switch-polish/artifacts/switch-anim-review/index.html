@@ -1,0 +1,3075 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>场景切换动画多版本模拟评审板（v2 · 零跳动精修）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+/* ===== 完整离线令牌回退（与 nb-ui nbook 宣纸白 / 纸墨夜一致，独立打开与 nbdev 面板同效） ===== */
+:root,
+:root[data-nb-appearance="light"] {
+    color-scheme: light;
+    --bg-main: #edeae2;
+    --bg-panel: #fdfbf7;
+    --bg-sidebar: #f5f2eb;
+    --bg-subtle: #f1ede4;
+    --bg-input: #fdfbf7;
+    --bg-hover: #e6e1d7;
+    --text-main: #1f1d1a;
+    --text-secondary: #4d4942;
+    --text-muted: #605b52;
+    --text-inverse: #fdfbf7;
+    --border-color: #dcd6ca;
+    --border-strong: #c3bcb0;
+    --accent-main: #2b5f7e;
+    --accent-bg: rgba(43, 95, 126, 0.11);
+    --accent-text: #235370;
+    --status-info: #1d637d;
+    --status-success: #256d3d;
+    --status-warning: #8b5413;
+    --status-danger: #b4372d;
+    --shadow-color: #352f27;
+
+    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+    --shell-gap: 8px;
+    --shell-card-radius: 12px;
+    --shell-island-shadow: 0 0 0 1px var(--border-color), 0 1px 3px rgba(53, 47, 39, 0.08);
+    --paper-float-shadow: 0 0 0 1px rgba(53, 47, 39, 0.11), 0 1px 3px rgba(53, 47, 39, 0.10);
+    --skel-strong: #d4cdc0;
+    --skel-mid: #e1dbd0;
+    --skel-soft: #eae5dc;
+    --skel-card: #f7f4ec;
+    --skel-dot: rgba(53, 47, 39, 0.11);
+}
+
+:root[data-nb-appearance="dark"] {
+    color-scheme: dark;
+    --bg-main: #181614;
+    --bg-panel: #26231f;
+    --bg-sidebar: #201d1a;
+    --bg-subtle: #221f1c;
+    --bg-input: #302c27;
+    --bg-hover: #332f2a;
+    --text-main: #ede7dc;
+    --text-secondary: #c2bab0;
+    --text-muted: #a49c91;
+    --text-inverse: #181614;
+    --border-color: #38332d;
+    --border-strong: #4b453e;
+    --accent-main: #6da4c4;
+    --accent-bg: rgba(109, 164, 196, 0.16);
+    --accent-text: #7eb5d6;
+    --status-info: #6bc4d8;
+    --status-success: #52bd77;
+    --status-warning: #e3a247;
+    --status-danger: #ed877c;
+    --shadow-color: #000000;
+
+    --shell-island-shadow: 0 0 0 1px var(--border-color), 0 2px 6px rgba(0, 0, 0, 0.34);
+    --paper-float-shadow: 0 0 0 1px rgba(237, 231, 220, 0.12), 0 1px 4px rgba(0, 0, 0, 0.42);
+    --skel-strong: #4a443c;
+    --skel-mid: #3a352f;
+    --skel-soft: #2e2a25;
+    --skel-card: #2c2823;
+    --skel-dot: rgba(237, 231, 220, 0.10);
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+}
+
+button {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+button:focus-visible {
+    outline: 2px solid var(--accent-main);
+    outline-offset: 2px;
+}
+
+/* ===== 评审板版心 ===== */
+.board {
+    max-width: 1420px;
+    margin: 0 auto;
+    padding: 12px 18px 26px;
+}
+
+.review-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.review-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.review-head h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text-main);
+}
+
+.review-head p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+/* ===== 顶层双区控制条（全无底槽浮纸，零水平跳宽） ===== */
+.board-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.board-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+}
+
+.variant-tabs,
+.speed-tabs,
+.tool-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+}
+
+.tool-group {
+    gap: 6px;
+}
+
+/* 无底槽浮纸按钮：固定字重 + 选中用微描边加粗，相邻项严格 0.00px 不跳动 */
+.paper-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    transition:
+        background-color 90ms cubic-bezier(0.23, 1, 0.32, 1),
+        color 90ms cubic-bezier(0.23, 1, 0.32, 1),
+        box-shadow 90ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.paper-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.paper-tab[aria-pressed="true"],
+.paper-tab.is-active {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    -webkit-text-stroke: 0.35px currentColor;
+    box-shadow: var(--paper-float-shadow);
+}
+
+.paper-tab--speed {
+    height: 28px;
+    padding: 0 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.paper-tab__ms {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    -webkit-text-stroke: 0;
+}
+
+.paper-tab.is-active .paper-tab__ms {
+    color: var(--accent-text);
+}
+
+.paper-tab__rec {
+    font-size: 11px;
+    font-weight: 500;
+    -webkit-text-stroke: 0;
+    color: var(--accent-text);
+    background: var(--accent-bg);
+    padding: 0 5px;
+    border-radius: 5px;
+    line-height: 17px;
+}
+
+.speed-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.speed-bar__label {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-right: 2px;
+    white-space: nowrap;
+}
+
+.tool-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: var(--bg-sidebar);
+    box-shadow: 0 0 0 1px var(--border-color);
+    white-space: nowrap;
+    transition:
+        background-color 90ms cubic-bezier(0.23, 1, 0.32, 1),
+        color 90ms cubic-bezier(0.23, 1, 0.32, 1),
+        box-shadow 90ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.tool-btn:hover {
+    background: var(--bg-panel);
+    color: var(--text-main);
+}
+
+.tool-btn[aria-pressed="true"],
+.tool-btn.is-on {
+    background: var(--bg-panel);
+    color: var(--accent-text);
+    box-shadow: 0 0 0 1px var(--accent-main), 0 1px 3px rgba(43, 95, 126, 0.14);
+}
+
+.tool-btn--primary {
+    background: var(--accent-main);
+    color: var(--text-inverse);
+    box-shadow: 0 1px 2px rgba(43, 95, 126, 0.25);
+}
+
+.tool-btn--primary:hover {
+    background: var(--accent-text);
+    color: var(--text-inverse);
+}
+
+.tool-btn--primary.is-on {
+    background: var(--status-warning);
+    color: var(--text-inverse);
+    box-shadow: 0 1px 2px rgba(139, 84, 19, 0.28);
+}
+
+.icon {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    display: inline-block;
+    vertical-align: -2px;
+}
+
+.icon--sm {
+    width: 13px;
+    height: 13px;
+}
+
+/* ===== 舞台区域：单屏大舞台 / 双栏并排同播 ===== */
+.stages-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+
+.stages-grid.is-compare {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 1120px) {
+    .stages-grid.is-compare {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.stage-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    background: var(--bg-main);
+    box-shadow: 0 0 0 1px var(--border-strong), 0 8px 24px -10px rgba(53, 47, 39, 0.16);
+    overflow: clip;
+    min-width: 0;
+}
+
+:root[data-nb-appearance="dark"] .stage-card {
+    box-shadow: 0 0 0 1px var(--border-strong), 0 12px 30px -8px rgba(0, 0, 0, 0.52);
+}
+
+.stage-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--border-color);
+    font-size: 12px;
+}
+
+.stage-banner__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+    color: var(--text-main);
+    min-width: 0;
+}
+
+.stage-banner__tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    box-shadow: 0 0 0 1px var(--border-color);
+}
+
+.stage-banner__tag--accent {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    box-shadow: none;
+}
+
+.stage-banner__tag--warn {
+    background: rgba(139, 84, 19, 0.12);
+    color: var(--status-warning);
+    box-shadow: none;
+}
+
+.stage-banner__telemetry {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ===== 模拟工作台（nbook 岛式外壳，常规场景侧栏恒定 244px 零跳宽） ===== */
+.mock-wb {
+    --sb-w: 244px;
+    display: flex;
+    flex-direction: column;
+    height: 444px;
+    background: var(--bg-main);
+    padding: 0 8px 8px;
+    user-select: none;
+    min-width: 0;
+}
+
+.stages-grid.is-compare .mock-wb {
+    --sb-w: 192px;
+    height: 416px;
+}
+
+.mock-topbar {
+    height: 42px;
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    padding: 0 2px;
+}
+
+.mock-topbar__left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.mock-sidebar-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    flex: none;
+    transition: background-color 90ms ease, opacity 120ms ease;
+}
+
+.mock-sidebar-btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.mock-sidebar-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.mock-book {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.mock-book__mark {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+
+.mock-book__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.stages-grid.is-compare .mock-book__title {
+    display: none;
+}
+
+.mock-topbar__center {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+}
+
+/* C / E 方案顶栏 FLIP 浮纸滑块（无底槽，只在当前场景背后平滑滑移） */
+.mock-flip-paper {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 26px;
+    border-radius: 7px;
+    background: var(--bg-panel);
+    box-shadow: var(--paper-float-shadow);
+    pointer-events: none;
+    opacity: 0;
+    z-index: 0;
+}
+
+.mock-wb[data-flip-topbar="true"] .mock-flip-paper.is-ready {
+    opacity: 1;
+}
+
+.mock-scene-btn {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    transition: color 90ms ease, background-color 90ms ease, box-shadow 90ms ease;
+}
+
+.stages-grid.is-compare .mock-scene-btn {
+    padding: 0 6px;
+    font-size: 11.5px;
+}
+
+.mock-scene-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.mock-scene-btn.is-active {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    -webkit-text-stroke: 0.35px currentColor;
+    box-shadow: var(--paper-float-shadow);
+}
+
+.mock-scene-btn.is-active .icon {
+    color: var(--accent-text);
+}
+
+.mock-wb[data-flip-topbar="true"] .mock-scene-btn.is-active {
+    background: transparent;
+    box-shadow: none;
+}
+
+.mock-topbar__right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    min-width: 0;
+}
+
+.mock-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--text-muted);
+    white-space: nowrap;
+    transition: background-color 90ms ease, color 90ms ease, box-shadow 90ms ease;
+}
+
+.mock-mode-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.mock-mode-btn.is-active {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    -webkit-text-stroke: 0.35px currentColor;
+    box-shadow: var(--paper-float-shadow);
+}
+
+/* ===== 模拟工作台主体结构 ===== */
+.mock-shell {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: clip;
+}
+
+.mock-workspace {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    align-items: stretch;
+    overflow: clip;
+    padding: 1px; /* 为 1px 外描边留足呼吸边，绝不被外层 overflow:clip 削掉 */
+}
+
+/* IDE 活动栏 */
+.mock-activity {
+    flex: 0 0 auto;
+    width: 0;
+    margin-right: 0;
+    opacity: 0;
+    border-radius: var(--shell-card-radius);
+    background: var(--bg-sidebar);
+    box-shadow: var(--shell-island-shadow);
+    overflow: clip;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 0;
+    gap: 8px;
+}
+
+.mock-activity__dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--skel-mid);
+    flex: none;
+}
+
+.mock-activity__dot--active {
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 1px var(--accent-main);
+}
+
+/*
+ * 左侧边栏岛：底色与描边只画在外框上；内部内容层完全透明底且宽度锁死为 var(--sb-w)。
+ * 同宽切换时外框 0.00px 纹丝不动，新旧两层真正同框叠加交叉；
+ * 有↔无收展时内容锁死宽不被压扁，外框按单条平滑曲线裁剪。
+ */
+.mock-sidebar-shell {
+    position: relative;
+    flex: 0 0 auto;
+    width: var(--sb-w);
+    margin-right: 8px;
+    opacity: 1;
+    border-radius: var(--shell-card-radius);
+    background: var(--bg-sidebar);
+    box-shadow: var(--shell-island-shadow);
+    overflow: clip;
+    contain: layout paint;
+}
+
+.mock-sidebar-layer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--sb-w);
+    display: flex;
+    flex-direction: column;
+    padding: 10px 10px 12px;
+    gap: 8px;
+    overflow: hidden;
+    background: transparent;
+}
+
+/* 抽屉收展（D 方案与现行对照）时内容贴右缘：像整张抽屉平滑推出/收入左边界，绝不压扁内部块 */
+.mock-sidebar-layer.is-right-anchored {
+    left: auto;
+    right: 0;
+}
+
+.mock-sidebar-layer.is-ghost {
+    pointer-events: none;
+    z-index: 1;
+}
+
+.mock-sidebar-layer.is-current {
+    z-index: 2;
+}
+
+/* F 方案幕帘揭页时，新层带柔化背景覆盖旧层（外框底色一致，揭开边界自然无硬边） */
+.mock-sidebar-layer.is-curtain-surface {
+    background: var(--bg-sidebar);
+}
+
+/* 主区 */
+.mock-center-col {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: clip;
+}
+
+.mock-main-shell {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    border-radius: var(--shell-card-radius);
+    background: var(--bg-panel);
+    box-shadow: var(--shell-island-shadow);
+    overflow: clip;
+    contain: layout paint;
+}
+
+.mock-main-layer {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-panel);
+}
+
+.mock-main-layer.is-ghost {
+    pointer-events: none;
+    z-index: 1;
+}
+
+.mock-main-layer.is-current {
+    z-index: 2;
+}
+
+/* 右侧轻量辅助岛（RP 状态条 / IDE 右辅助栏） */
+.mock-right-shell {
+    position: relative;
+    flex: 0 0 auto;
+    width: 0;
+    margin-left: 0;
+    opacity: 0;
+    border-radius: var(--shell-card-radius);
+    background: var(--bg-sidebar);
+    box-shadow: var(--shell-island-shadow);
+    overflow: clip;
+}
+
+.mock-right-layer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 164px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+}
+
+.stages-grid.is-compare .mock-right-layer {
+    width: 128px;
+}
+
+/* IDE 底部面板 */
+.mock-bottom-shell {
+    flex: 0 0 auto;
+    height: 0;
+    margin-top: 0;
+    opacity: 0;
+    border-radius: var(--shell-card-radius);
+    background: var(--bg-sidebar);
+    box-shadow: var(--shell-island-shadow);
+    overflow: clip;
+    display: flex;
+    flex-direction: column;
+    padding: 0 12px;
+}
+
+.mock-bottom-inner {
+    padding: 8px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+/* IDE 底部状态栏 */
+.mock-statusbar {
+    flex: 0 0 auto;
+    height: 0;
+    margin-top: 0;
+    opacity: 0;
+    overflow: clip;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+/* ===== 精致矩形骨架原语 ===== */
+.sk-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 2px 4px;
+    flex: none;
+}
+
+.sk-head__title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.sk-head__pill {
+    width: 28px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--skel-soft);
+}
+
+.sk-bar {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--skel-mid);
+    flex: none;
+}
+
+.sk-bar--strong { background: var(--skel-strong); }
+.sk-bar--soft { background: var(--skel-soft); }
+.sk-bar--accent { background: var(--accent-main); opacity: 0.65; }
+.sk-bar--thin { height: 6px; border-radius: 3px; }
+.sk-bar--tall { height: 12px; border-radius: 5px; }
+
+.sk-chapter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 7px;
+    flex: none;
+}
+
+.sk-chapter.is-on {
+    background: var(--accent-bg);
+}
+
+.sk-chapter.is-on .sk-bar {
+    background: var(--accent-main);
+    opacity: 0.72;
+}
+
+.sk-chapter__word {
+    width: 26px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--skel-soft);
+    flex: none;
+}
+
+.sk-writing-stage {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    gap: 14px;
+    padding: 18px 20px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+}
+
+.sk-writing-margin {
+    width: 112px;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 26px;
+}
+
+.stages-grid.is-compare .sk-writing-margin {
+    display: none;
+}
+
+.sk-margin-note {
+    border-radius: 8px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px var(--border-color);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    opacity: 0.85;
+}
+
+.sk-paper-sheet {
+    width: 100%;
+    max-width: 440px;
+    height: 100%;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    box-shadow: 0 1px 2px rgba(53, 47, 39, 0.06), 0 10px 26px -14px rgba(53, 47, 39, 0.14);
+    padding: 22px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+:root[data-nb-appearance="dark"] .sk-paper-sheet {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+}
+
+.sk-paper-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-main);
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.sk-paper-meta {
+    width: 44px;
+    height: 7px;
+    border-radius: 3px;
+    background: var(--skel-soft);
+}
+
+.sk-para {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.sk-para--indent > :first-child {
+    margin-left: 18px;
+}
+
+.sk-view-switch {
+    display: flex;
+    gap: 4px;
+    padding: 2px 0 4px;
+    flex: none;
+}
+
+.sk-view-chip {
+    flex: 1;
+    height: 24px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sk-view-chip--on {
+    background: var(--bg-panel);
+    box-shadow: var(--paper-float-shadow);
+}
+
+.sk-tree-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 6px;
+    flex: none;
+}
+
+.sk-tree-row.is-on {
+    background: var(--accent-bg);
+}
+
+.sk-tree-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: var(--skel-strong);
+    flex: none;
+}
+
+.sk-tree-row.is-on .sk-tree-dot {
+    background: var(--accent-main);
+}
+
+.sk-canon-stage {
+    flex: 1;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+}
+
+.sk-canon-filters {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+
+.sk-filter-pill {
+    height: 22px;
+    padding: 0 10px;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    display: flex;
+    align-items: center;
+}
+
+.sk-filter-pill--on {
+    background: var(--bg-panel);
+    box-shadow: var(--paper-float-shadow);
+}
+
+.sk-canon-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 10px;
+}
+
+.stages-grid.is-compare .sk-canon-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sk-canon-card {
+    border-radius: 10px;
+    background: var(--skel-card);
+    box-shadow: 0 0 0 1px var(--border-color);
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sk-canon-card__top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sk-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--skel-mid);
+    flex: none;
+}
+
+.sk-avatar--circle {
+    border-radius: 50%;
+}
+
+.sk-causal-stage {
+    position: relative;
+    flex: 1;
+    background-color: var(--bg-panel);
+    background-image: radial-gradient(var(--skel-dot) 1.1px, transparent 1.1px);
+    background-size: 18px 18px;
+    overflow: hidden;
+}
+
+.sk-causal-bar {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    display: flex;
+    gap: 4px;
+    z-index: 3;
+}
+
+.sk-causal-pill {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 7px;
+    background: var(--bg-sidebar);
+    box-shadow: 0 0 0 1px var(--border-color);
+    display: flex;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.sk-causal-pill--on {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-weight: 600;
+    box-shadow: var(--paper-float-shadow);
+}
+
+.sk-causal-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.sk-causal-node {
+    position: absolute;
+    width: 23%;
+    min-width: 104px;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px var(--border-strong), 0 4px 12px -4px rgba(53, 47, 39, 0.14);
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sk-causal-node--focus {
+    box-shadow: 0 0 0 1.5px var(--accent-main), 0 6px 16px -4px rgba(43, 95, 126, 0.22);
+}
+
+.sk-causal-node__head {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.sk-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+}
+
+.sk-strand-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px var(--border-color);
+    flex: none;
+}
+
+.sk-strand-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sk-arrange-stage {
+    flex: 1;
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    overflow: hidden;
+    background: var(--bg-subtle);
+}
+
+.sk-lane {
+    border-radius: 10px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px var(--border-color);
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sk-lane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.sk-beat-card {
+    border-radius: 8px;
+    background: var(--skel-card);
+    box-shadow: 0 0 0 1px var(--border-color);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sk-agent-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    flex: none;
+}
+
+.sk-agent-item.is-on {
+    background: var(--bg-panel);
+    box-shadow: var(--paper-float-shadow);
+}
+
+.sk-agent-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--skel-strong);
+    flex: none;
+}
+
+.sk-agent-item.is-on .sk-agent-avatar {
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 1px var(--accent-main);
+}
+
+.sk-agent-lines {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.sk-agent-stage {
+    flex: 1;
+    padding: 16px 20px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    overflow: hidden;
+}
+
+.sk-chat-stream {
+    width: 100%;
+    max-width: 460px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sk-bubble {
+    border-radius: 12px;
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.sk-bubble--ai {
+    width: 82%;
+    background: var(--skel-card);
+    box-shadow: 0 0 0 1px var(--border-color);
+}
+
+.sk-bubble--user {
+    width: 62%;
+    align-self: flex-end;
+    background: var(--accent-bg);
+    box-shadow: 0 0 0 1px rgba(43, 95, 126, 0.22);
+}
+
+.sk-composer {
+    width: 100%;
+    max-width: 460px;
+    margin: 0 auto;
+    height: 44px;
+    border-radius: 11px;
+    background: var(--bg-input);
+    box-shadow: 0 0 0 1px var(--border-strong), 0 2px 8px -3px rgba(53, 47, 39, 0.12);
+    padding: 0 10px 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+}
+
+.sk-send-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: var(--accent-main);
+    opacity: 0.85;
+}
+
+.sk-rp-card {
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 9px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px var(--border-color);
+    flex: none;
+}
+
+.sk-rp-card.is-on {
+    box-shadow: 0 0 0 1.5px var(--accent-main);
+}
+
+.sk-rp-portrait {
+    width: 34px;
+    height: 42px;
+    border-radius: 7px;
+    background: var(--skel-strong);
+    flex: none;
+}
+
+.sk-rp-stage {
+    flex: 1;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+}
+
+.sk-rp-banner {
+    border-radius: 10px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px var(--border-color);
+    padding: 11px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.sk-rp-dialog {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.sk-rp-bubble {
+    flex: 1;
+    border-radius: 10px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px var(--border-color);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sk-meter {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--bg-panel);
+    box-shadow: 0 0 0 1px var(--border-color);
+}
+
+.sk-meter-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--skel-soft);
+    overflow: hidden;
+}
+
+.sk-meter-fill {
+    height: 100%;
+    border-radius: 999px;
+}
+
+.sk-ide-tabs {
+    height: 32px;
+    padding: 0 8px;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    flex: none;
+}
+
+.sk-ide-tab {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 7px 7px 0 0;
+    display: flex;
+    align-items: center;
+    background: var(--bg-subtle);
+}
+
+.sk-ide-tab--on {
+    background: var(--bg-panel);
+    box-shadow: 0 -1px 0 var(--border-color), -1px 0 0 var(--border-color), 1px 0 0 var(--border-color);
+}
+
+.sk-ide-body {
+    flex: 1;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+/* ===== 同屏方案说明 + 快捷场景跳转（紧贴舞台正下方） ===== */
+.spec-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px 16px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--bg-panel);
+    box-shadow: var(--shell-island-shadow);
+}
+
+@media (max-width: 1020px) {
+    .spec-strip {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.spec-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.spec-info__row1 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.spec-info__name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.spec-info__meta {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent-text);
+    background: var(--accent-bg);
+    padding: 1px 7px;
+    border-radius: 5px;
+}
+
+.spec-info__desc {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+
+.spec-info__desc strong {
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.quick-jumps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.jump-btn {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--bg-sidebar);
+    box-shadow: 0 0 0 1px var(--border-color);
+    white-space: nowrap;
+    transition: background-color 90ms ease, color 90ms ease;
+}
+
+.jump-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.jump-btn.is-running {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    box-shadow: 0 0 0 1px var(--accent-main);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .paper-tab,
+    .tool-btn,
+    .mock-scene-btn,
+    .mock-mode-btn,
+    .jump-btn {
+        transition: none;
+    }
+}
+</style>
+</head>
+<body>
+<main class="board">
+  <section
+    class="review-section"
+    data-nbdev-question="scene-anim-v2"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-options="a:A · 纯净交叉淡化|b:B · 纸页轻掀|c:C · 同向轻滑|d:D · 丝滑抽屉|e:E · 书签聚焦|f:F · 幕帘揭页|other:其他组合想法，我来写"
+    data-nbdev-recommend="d"
+    data-nbdev-label="v2 零跳动精修：场景模式切换动画（左侧边栏与工作台转场）更倾向哪一版？"
+  >
+    <div class="review-head">
+      <h2>v2 零跳动精修：场景模式切换动画（左侧边栏与工作台转场）更倾向哪一版？</h2>
+      <p data-nbdev-desc>已根治 v1 左侧栏跳动：常规场景统一锁宽 244px、新旧双层透明重叠交叉、统一 WAAPI 时钟同步支持 0.1× 极慢放与重播。推荐 D 丝滑抽屉（同宽静淡、有↔无无挤压推拉），或切 0.1× 逐帧对比各版手感。</p>
+    </div>
+
+    <!-- 顶层控制条：第一行方案选择，第二行 4 档倍速 + 重播 + 并排/巡游/IDE/深色 -->
+    <div class="board-controls" data-nbdev-skip>
+      <div class="board-row">
+        <div class="variant-tabs" id="variantTabs" role="toolbar" aria-label="动画方案切换"></div>
+        <div class="speed-bar" role="toolbar" aria-label="倍速切换">
+          <span class="speed-bar__label">倍速</span>
+          <div class="speed-tabs" id="speedTabs"></div>
+        </div>
+      </div>
+      <div class="board-row">
+        <div class="tool-group">
+          <button type="button" class="tool-btn" id="btnReplay" title="按当前倍速原地重播刚才这次切换">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            <span id="replayLabel">重播 写作→设定</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnCompare" aria-pressed="false" title="左屏固定现行做法，右屏显示当前方案，同步触发对比">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            <span>并排对照</span>
+          </button>
+          <button type="button" class="tool-btn tool-btn--primary" id="btnTour" aria-pressed="false" title="自动依次巡游 写作→设定→因果→编排→Agent→RP">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <span id="tourLabel">一键巡游</span>
+          </button>
+        </div>
+        <div class="tool-group">
+          <button type="button" class="tool-btn" id="btnIde" aria-pressed="false" title="测试场景模式与 IDE 全功能模式的整壳切换">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="9" y1="15" x2="21" y2="15"/></svg>
+            <span id="ideLabel">切 IDE</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnTheme" aria-pressed="false" title="切换宣纸白 / 纸墨夜配色">
+            <svg class="icon" id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span id="themeLabel">深色</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主舞台容器（单屏或双栏并排） -->
+    <div class="stages-grid" id="stagesGrid" data-nbdev-skip></div>
+
+    <!-- 同屏方案说明 + 快捷场景跳转 -->
+    <div class="spec-strip" data-nbdev-skip>
+      <div class="spec-info" id="specInfo"></div>
+      <div class="quick-jumps" aria-label="典型切换快捷测试">
+        <button type="button" class="jump-btn" data-jump="same-width">同宽切换：写作 ↔ 设定 ↔ 编排</button>
+        <button type="button" class="jump-btn" data-jump="toggle-sb">收展切换：设定 → 因果(无侧栏) → 编排</button>
+        <button type="button" class="jump-btn" data-jump="mode-ide">模式切换：写作 ↔ IDE</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+    // ===== 1. 场景定义（所有常规有侧栏场景统一锁定 244px，彻底消除同宽切换跳宽；仅因果为无侧栏 0px） =====
+    const SIDEBAR_CONST_W = 244;
+    const SIDEBAR_COMPARE_W = 192;
+
+    const SCENES = [
+        {
+            id: "writing",
+            title: "写作",
+            hasSidebar: true,
+            rightWidth: 0,
+            icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>',
+        },
+        {
+            id: "canon",
+            title: "设定",
+            hasSidebar: true,
+            rightWidth: 0,
+            icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M10 2v7l2.5-1.5L15 9V2"/></svg>',
+        },
+        {
+            id: "causal",
+            title: "因果",
+            hasSidebar: false,
+            rightWidth: 0,
+            icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>',
+        },
+        {
+            id: "arrange",
+            title: "编排",
+            hasSidebar: true,
+            rightWidth: 0,
+            icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>',
+        },
+        {
+            id: "agent",
+            title: "Agent",
+            hasSidebar: true,
+            rightWidth: 0,
+            icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z"/></svg>',
+        },
+        {
+            id: "rp",
+            title: "RP",
+            hasSidebar: true,
+            rightWidth: 164,
+            icon: '<svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-4 5-6 8-6s6.4 2 8 6"/></svg>',
+        },
+    ];
+    const SCENE_MAP = Object.fromEntries(SCENES.map((s, index) => [s.id, {...s, index}]));
+
+    const SPEEDS = [
+        {rate: 1, label: "1×"},
+        {rate: 0.4, label: "0.4×"},
+        {rate: 0.2, label: "0.2×"},
+        {rate: 0.1, label: "0.1×"},
+    ];
+
+    // ===== 2. 7 套动画方案（1 套忠实现行对照 + 6 套零跳动精修方案） =====
+    const VARIANTS = [
+        {
+            id: "current",
+            short: "对照 现行",
+            name: "对照 · 现行做法（实测源码还原）",
+            msLabel: "470ms",
+            meta: "侧栏 470ms 从 0px 贴右重长 · 主区内容 140ms 淡入（节奏脱节）",
+            what: "真实代码里场景切换未走 regionSwap：同宽有↔有切换时旧侧栏 0ms 闪空、新侧栏从 0px 贴右重长 470ms；无↔有与切 IDE 时全壳 470ms 缓慢挤压。",
+            feel: "左栏会先闪空再慢悠悠滑出，主区反复拉伸且和 140ms 内容淡入割裂。",
+            cost: "当前问题基准，开 0.1× 并排对照一眼看出差距。",
+            isBaseline: true,
+            flipTopbar: false,
+        },
+        {
+            id: "a",
+            short: "A 纯净交叉淡化",
+            name: "A · 纯净交叉淡化（Crossfade）",
+            msLabel: "120ms",
+            meta: "同宽 0px 稳框 · 120ms 双层真重叠交叉淡化 · 有↔无 180ms 轻推",
+            what: "同宽切换时侧栏外框 0px 纹丝不动，新旧透明内容层同框 120ms 交叉淡入淡出（无空白帧、无位移）；有↔无用锁宽平移 + 淡化补偿。",
+            feel: "最纯粹安静、零晕眩零抖动，高频切来切去像精密光学快门。",
+            cost: "同宽切换没有方向与物理动作提示，存在感偏克制。",
+            flipTopbar: false,
+        },
+        {
+            id: "b",
+            short: "B 纸页轻掀",
+            name: "B · 纸页轻掀（微距纵移 + 柔和淡化）",
+            msLabel: "180ms",
+            meta: "同宽 0px 稳框 · 旧层上退 6px · 新层下起 8px 柔落 180ms",
+            what: "侧栏外框锁死不动，旧层轻上退 6px 淡出、新层同时从下 8px 轻柔落位（cubic-bezier(0.22,1,0.36,1)），双层透明重叠绝不闪空。",
+            feel: "像轻轻掀过一页宣纸目录，节奏温润、书卷气息最自然。",
+            cost: "纵向轻掀不区分布局左右顺序，偏阅读器质感。",
+            flipTopbar: false,
+        },
+        {
+            id: "c",
+            short: "C 同向轻滑",
+            name: "C · 同向轻滑（双层同向 14px + 顶栏滑移）",
+            msLabel: "200ms",
+            meta: "同宽 0px 稳框 · 按景序 ±14px 双层轻滑 200ms · 顶栏浮纸同向滑",
+            what: "按顶栏场景左右顺序，旧层反向滑出 14px 淡出、新层同向滑入 14px 淡入，顶栏浮纸同步滑移，外框纹丝不动绝不甩飞。",
+            feel: "方位感最连贯丝滑，眼睛顺着顶栏落点自然跟到内容区。",
+            cost: "跨多个场景来回折返时仍有轻度横向流动感。",
+            flipTopbar: true,
+        },
+        {
+            id: "d",
+            short: "D 丝滑抽屉",
+            name: "D · 丝滑抽屉（有↔无无挤压推拉 + 同宽静淡）",
+            msLabel: "240ms",
+            meta: "同宽 120ms 纯净静淡 · 有↔无 240ms 锁宽 244px 弹簧推拉零挤压",
+            what: "同宽切换外框 0px 纹丝不动、内容 120ms 静淡；有↔无侧栏（因果↔编排）锁死内部 244px 宽贴右缘，用单条物理阻尼曲线同步推动侧栏与主区。",
+            feel: "同宽极静、收展如真书匣抽屉滑出，文字与矩形块全程 0 挤压 0 回跳。",
+            cost: "同宽切换偏克制，重点把体验亮点留在「有↔无侧栏」和「场景↔IDE」。",
+            recommended: true,
+            flipTopbar: false,
+        },
+        {
+            id: "e",
+            short: "E 书签聚焦",
+            name: "E · 书签聚焦（顶栏 FLIP + 微景深 0.985→1）",
+            msLabel: "170ms",
+            meta: "顶栏 200ms FLIP 滑移 · 旧层 0.985 后退 · 新层 1.01→1 清晰落焦 170ms",
+            what: "外框锁死，动感收束在顶栏浮纸 FLIP 滑移；旧侧栏轻微后退至 0.985 淡出，新侧栏从 1.01 柔和收束至 1 清晰对焦。",
+            feel: "像光学镜头切焦，稳重高级、层次干净且没有位移拉扯感。",
+            cost: "缩放幅度极克制（1%–1.5%），高速 1× 下偏细腻内敛。",
+            flipTopbar: true,
+        },
+        {
+            id: "f",
+            short: "F 幕帘揭页",
+            name: "F · 幕帘揭页（clip-path 柔和揭开 + 双层叠加）",
+            msLabel: "220ms",
+            meta: "同宽 0px 稳框 · 旧层底面淡退 · 新层 220ms 柔和幕帘揭覆",
+            what: "外框锁死零位移，旧层稳在底面柔退，新层用 clip-path 由上至下（有↔无时自左至右）顺滑揭开覆盖，全程零平移零缩放。",
+            feel: "独具纸墨器物感，完全不晃眼、边界如掀开薄宣纸般服帖。",
+            cost: "揭开式转场辨识度高，偏好极简瞬切的用户可能觉得略带仪式感。",
+            flipTopbar: false,
+        },
+    ];
+    const VARIANT_MAP = Object.fromEntries(VARIANTS.map((v) => [v.id, v]));
+
+    // ===== 3. 全局状态 =====
+    const state = {
+        variant: "d",
+        speed: 1, // 1 | 0.4 | 0.2 | 0.1
+        compare: false,
+        scene: "writing",
+        mode: "scene",
+        theme: "light",
+        lastPair: {fromScene: "writing", fromMode: "scene", toScene: "canon", toMode: "scene"},
+        tourTimer: null,
+        jumpTimers: [],
+    };
+
+    const stages = [];
+
+    function pairLabel(pair) {
+        const fromT = pair.fromMode === "ide" ? "IDE" : SCENE_MAP[pair.fromScene].title;
+        const toT = pair.toMode === "ide" ? "IDE" : SCENE_MAP[pair.toScene].title;
+        return `${fromT}→${toT}`;
+    }
+
+    // ===== 4. 矩形骨架生成器（与各场景一一对应，辨识度清晰） =====
+    function renderSidebarHTML(sceneId, mode) {
+        if (mode === "ide") {
+            return `
+                <div class="sk-head"><span class="sk-head__title">作品文件 · 244px</span><span class="sk-head__pill"></span></div>
+                <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:52%"></div></div>
+                <div class="sk-tree-row is-on" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--accent" style="width:62%"></div></div>
+                <div class="sk-tree-row" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:54%"></div></div>
+                <div class="sk-tree-row" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:46%"></div></div>
+                <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:40%"></div></div>
+                <div class="sk-tree-row" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:58%"></div></div>
+                <div class="sk-tree-row" style="padding-left:18px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:48%"></div></div>
+                <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:36%"></div></div>
+            `;
+        }
+        switch (sceneId) {
+            case "writing":
+                return `
+                    <div class="sk-head"><span class="sk-head__title">章节目录 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:36%;margin:2px 8px 0"></div>
+                    <div class="sk-chapter"><div class="sk-bar" style="width:58%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-chapter"><div class="sk-bar" style="width:66%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-chapter is-on"><div class="sk-bar" style="width:64%"></div><span class="sk-chapter__word" style="background:var(--accent-main);opacity:.38"></span></div>
+                    <div class="sk-chapter"><div class="sk-bar" style="width:52%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:32%;margin:6px 8px 0"></div>
+                    <div class="sk-chapter"><div class="sk-bar sk-bar--soft" style="width:60%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-chapter"><div class="sk-bar sk-bar--soft" style="width:48%"></div><span class="sk-chapter__word"></span></div>
+                    <div class="sk-chapter"><div class="sk-bar sk-bar--soft" style="width:56%"></div><span class="sk-chapter__word"></span></div>
+                `;
+            case "canon":
+                return `
+                    <div class="sk-head"><span class="sk-head__title">设定树 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-view-switch">
+                        <div class="sk-view-chip sk-view-chip--on"><div class="sk-bar sk-bar--strong sk-bar--thin" style="width:48%"></div></div>
+                        <div class="sk-view-chip"><div class="sk-bar sk-bar--soft sk-bar--thin" style="width:48%"></div></div>
+                    </div>
+                    <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:42%"></div></div>
+                    <div class="sk-tree-row is-on" style="padding-left:20px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--accent" style="width:56%"></div></div>
+                    <div class="sk-tree-row" style="padding-left:20px"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:48%"></div></div>
+                    <div class="sk-tree-row" style="padding-left:34px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:52%"></div></div>
+                    <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:38%"></div></div>
+                    <div class="sk-tree-row" style="padding-left:20px"><span class="sk-tree-dot"></span><div class="sk-bar" style="width:62%"></div></div>
+                    <div class="sk-tree-row" style="padding-left:20px"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--soft" style="width:44%"></div></div>
+                    <div class="sk-tree-row"><span class="sk-tree-dot"></span><div class="sk-bar sk-bar--strong" style="width:34%"></div></div>
+                `;
+            case "causal":
+                return "";
+            case "arrange":
+                return `
+                    <div class="sk-head"><span class="sk-head__title">故事线 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-strand-row">
+                        <div class="sk-strand-top"><span class="sk-dot" style="background:var(--accent-main)"></span><div class="sk-bar sk-bar--strong" style="width:62%"></div></div>
+                        <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:84%"></div>
+                    </div>
+                    <div class="sk-strand-row">
+                        <div class="sk-strand-top"><span class="sk-dot" style="background:var(--status-warning)"></span><div class="sk-bar sk-bar--strong" style="width:54%"></div></div>
+                        <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:72%"></div>
+                    </div>
+                    <div class="sk-strand-row">
+                        <div class="sk-strand-top"><span class="sk-dot" style="background:var(--status-info)"></span><div class="sk-bar sk-bar--strong" style="width:48%"></div></div>
+                        <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:66%"></div>
+                    </div>
+                    <div class="sk-strand-row">
+                        <div class="sk-strand-top"><span class="sk-dot" style="background:var(--status-success)"></span><div class="sk-bar sk-bar--strong" style="width:58%"></div></div>
+                        <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:52%"></div>
+                    </div>
+                `;
+            case "agent":
+                return `
+                    <div class="sk-head"><span class="sk-head__title">搭子会话 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-agent-item is-on">
+                        <div class="sk-agent-avatar"></div>
+                        <div class="sk-agent-lines"><div class="sk-bar sk-bar--strong" style="width:58%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:86%"></div></div>
+                    </div>
+                    <div class="sk-agent-item">
+                        <div class="sk-agent-avatar"></div>
+                        <div class="sk-agent-lines"><div class="sk-bar" style="width:50%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:78%"></div></div>
+                    </div>
+                    <div class="sk-agent-item">
+                        <div class="sk-agent-avatar"></div>
+                        <div class="sk-agent-lines"><div class="sk-bar" style="width:62%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:70%"></div></div>
+                    </div>
+                    <div class="sk-agent-item">
+                        <div class="sk-agent-avatar"></div>
+                        <div class="sk-agent-lines"><div class="sk-bar" style="width:44%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:82%"></div></div>
+                    </div>
+                `;
+            case "rp":
+                return `
+                    <div class="sk-head"><span class="sk-head__title">角色卡 · 244px</span><span class="sk-head__pill"></span></div>
+                    <div class="sk-rp-card is-on">
+                        <div class="sk-rp-portrait" style="background:var(--accent-bg);box-shadow:inset 0 0 0 1px var(--accent-main)"></div>
+                        <div class="sk-agent-lines"><div class="sk-bar sk-bar--strong" style="width:66%"></div><div class="sk-bar sk-bar--thin" style="width:84%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:56%"></div></div>
+                    </div>
+                    <div class="sk-rp-card">
+                        <div class="sk-rp-portrait"></div>
+                        <div class="sk-agent-lines"><div class="sk-bar" style="width:58%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:80%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:48%"></div></div>
+                    </div>
+                    <div class="sk-rp-card">
+                        <div class="sk-rp-portrait"></div>
+                        <div class="sk-agent-lines"><div class="sk-bar" style="width:62%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:74%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:54%"></div></div>
+                    </div>
+                `;
+        }
+        return "";
+    }
+
+    function renderMainHTML(sceneId, mode) {
+        if (mode === "ide") {
+            return `
+                <div class="sk-ide-tabs">
+                    <div class="sk-ide-tab sk-ide-tab--on"><div class="sk-bar sk-bar--strong sk-bar--thin" style="width:58px"></div></div>
+                    <div class="sk-ide-tab"><div class="sk-bar sk-bar--soft sk-bar--thin" style="width:48px"></div></div>
+                    <div class="sk-ide-tab"><div class="sk-bar sk-bar--soft sk-bar--thin" style="width:52px"></div></div>
+                </div>
+                <div class="sk-ide-body">
+                    <div class="sk-bar sk-bar--tall sk-bar--strong" style="width:36%"></div>
+                    <div class="sk-bar" style="width:88%"></div>
+                    <div class="sk-bar" style="width:92%"></div>
+                    <div class="sk-bar sk-bar--soft" style="width:74%"></div>
+                    <div class="sk-bar" style="width:84%;margin-top:6px"></div>
+                    <div class="sk-bar" style="width:90%"></div>
+                    <div class="sk-bar sk-bar--soft" style="width:62%"></div>
+                </div>
+            `;
+        }
+        switch (sceneId) {
+            case "writing":
+                return `
+                    <div class="sk-writing-stage">
+                        <div class="sk-paper-sheet">
+                            <div class="sk-paper-title"><span>第十二章 · 霜夜渡口</span><span class="sk-paper-meta"></span></div>
+                            <div class="sk-para sk-para--indent">
+                                <div class="sk-bar" style="width:90%"></div>
+                                <div class="sk-bar" style="width:96%"></div>
+                                <div class="sk-bar" style="width:82%"></div>
+                            </div>
+                            <div class="sk-para sk-para--indent" style="margin-top:4px">
+                                <div class="sk-bar" style="width:88%"></div>
+                                <div class="sk-bar" style="width:94%"></div>
+                                <div class="sk-bar" style="width:92%"></div>
+                                <div class="sk-bar sk-bar--soft" style="width:66%"></div>
+                            </div>
+                            <div class="sk-para sk-para--indent" style="margin-top:4px">
+                                <div class="sk-bar" style="width:84%"></div>
+                                <div class="sk-bar" style="width:91%"></div>
+                                <div class="sk-bar sk-bar--soft" style="width:54%"></div>
+                            </div>
+                        </div>
+                        <div class="sk-writing-margin" aria-hidden="true">
+                            <div class="sk-margin-note">
+                                <div class="sk-bar sk-bar--thin sk-bar--accent" style="width:56%"></div>
+                                <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:92%"></div>
+                                <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:70%"></div>
+                            </div>
+                            <div class="sk-margin-note" style="margin-top:16px">
+                                <div class="sk-bar sk-bar--thin sk-bar--strong" style="width:48%"></div>
+                                <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:86%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            case "canon":
+                return `
+                    <div class="sk-canon-stage">
+                        <div class="sk-canon-filters">
+                            <div class="sk-filter-pill sk-filter-pill--on"><div class="sk-bar sk-bar--strong sk-bar--thin" style="width:34px"></div></div>
+                            <div class="sk-filter-pill"><div class="sk-bar sk-bar--thin" style="width:30px"></div></div>
+                            <div class="sk-filter-pill"><div class="sk-bar sk-bar--thin" style="width:36px"></div></div>
+                            <div class="sk-filter-pill"><div class="sk-bar sk-bar--thin" style="width:28px"></div></div>
+                        </div>
+                        <div class="sk-canon-grid">
+                            ${[0, 1, 2, 3, 4, 5].map((i) => `
+                                <div class="sk-canon-card">
+                                    <div class="sk-canon-card__top">
+                                        <span class="sk-avatar ${i % 2 === 0 ? "sk-avatar--circle" : ""}" style="${i === 0 ? "background:var(--accent-bg)" : ""}"></span>
+                                        <div class="sk-bar sk-bar--strong" style="width:${46 + (i * 7) % 28}%"></div>
+                                    </div>
+                                    <div class="sk-bar sk-bar--thin" style="width:${76 + (i * 9) % 18}%"></div>
+                                    <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:${54 + (i * 11) % 30}%"></div>
+                                </div>
+                            `).join("")}
+                        </div>
+                    </div>
+                `;
+            case "causal":
+                return `
+                    <div class="sk-causal-stage">
+                        <div class="sk-causal-bar">
+                            <div class="sk-causal-pill sk-causal-pill--on">因果网 · 全宽无左栏</div>
+                            <div class="sk-causal-pill">伏笔轴</div>
+                            <div class="sk-causal-pill">时间线</div>
+                        </div>
+                        <svg class="sk-causal-svg" viewBox="0 0 600 340" preserveAspectRatio="none" aria-hidden="true">
+                            <path d="M 155 112 C 215 112, 220 96, 265 96" fill="none" stroke="var(--border-strong)" stroke-width="1.6"/>
+                            <path d="M 155 128 C 210 150, 215 225, 275 232" fill="none" stroke="var(--accent-main)" stroke-width="1.8" stroke-dasharray="4 3"/>
+                            <path d="M 385 96 C 430 96, 435 148, 465 156" fill="none" stroke="var(--border-strong)" stroke-width="1.6"/>
+                            <path d="M 395 232 C 435 232, 435 178, 465 174" fill="none" stroke="var(--accent-main)" stroke-width="1.8"/>
+                        </svg>
+                        <div class="sk-causal-node" style="left:6%;top:24%">
+                            <div class="sk-causal-node__head"><span class="sk-dot" style="background:var(--status-warning)"></span><div class="sk-bar sk-bar--strong" style="width:62%"></div></div>
+                            <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:88%"></div>
+                            <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:64%"></div>
+                        </div>
+                        <div class="sk-causal-node sk-causal-node--focus" style="left:41%;top:18%">
+                            <div class="sk-causal-node__head"><span class="sk-dot" style="background:var(--accent-main)"></span><div class="sk-bar sk-bar--accent" style="width:68%"></div></div>
+                            <div class="sk-bar sk-bar--thin" style="width:90%"></div>
+                            <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:72%"></div>
+                        </div>
+                        <div class="sk-causal-node" style="left:42%;top:58%">
+                            <div class="sk-causal-node__head"><span class="sk-dot" style="background:var(--status-info)"></span><div class="sk-bar sk-bar--strong" style="width:58%"></div></div>
+                            <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:84%"></div>
+                            <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:58%"></div>
+                        </div>
+                        <div class="sk-causal-node" style="left:73%;top:38%">
+                            <div class="sk-causal-node__head"><span class="sk-dot" style="background:var(--status-success)"></span><div class="sk-bar sk-bar--strong" style="width:64%"></div></div>
+                            <div class="sk-bar sk-bar--thin" style="width:82%"></div>
+                            <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:50%"></div>
+                        </div>
+                    </div>
+                `;
+            case "arrange":
+                return `
+                    <div class="sk-arrange-stage">
+                        ${[
+                            {color: "var(--accent-main)", cards: 3},
+                            {color: "var(--status-warning)", cards: 2},
+                            {color: "var(--status-info)", cards: 3},
+                        ].map((lane, li) => `
+                            <div class="sk-lane">
+                                <div class="sk-lane-head">
+                                    <div class="sk-bar sk-bar--strong" style="width:46%"></div>
+                                    <span class="sk-dot" style="background:${lane.color}"></span>
+                                </div>
+                                ${Array.from({length: lane.cards}, (_, ci) => `
+                                    <div class="sk-beat-card">
+                                        <div class="sk-strand-top"><span class="sk-dot" style="background:${(li + ci) % 2 === 0 ? lane.color : "var(--status-success)"}"></span><div class="sk-bar sk-bar--strong" style="width:${56 + ci * 9}%"></div></div>
+                                        <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:86%"></div>
+                                        <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:${60 + ((li + ci) * 13) % 28}%"></div>
+                                    </div>
+                                `).join("")}
+                            </div>
+                        `).join("")}
+                    </div>
+                `;
+            case "agent":
+                return `
+                    <div class="sk-agent-stage">
+                        <div class="sk-chat-stream">
+                            <div class="sk-bubble sk-bubble--user">
+                                <div class="sk-bar sk-bar--accent" style="width:76%"></div>
+                                <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:52%"></div>
+                            </div>
+                            <div class="sk-bubble sk-bubble--ai">
+                                <div class="sk-bar sk-bar--strong" style="width:42%"></div>
+                                <div class="sk-bar" style="width:94%"></div>
+                                <div class="sk-bar" style="width:88%"></div>
+                                <div class="sk-bar sk-bar--soft" style="width:68%"></div>
+                            </div>
+                            <div class="sk-bubble sk-bubble--user" style="width:48%">
+                                <div class="sk-bar sk-bar--accent" style="width:82%"></div>
+                            </div>
+                        </div>
+                        <div class="sk-composer">
+                            <div class="sk-bar sk-bar--soft" style="width:46%"></div>
+                            <div class="sk-send-btn"></div>
+                        </div>
+                    </div>
+                `;
+            case "rp":
+                return `
+                    <div class="sk-rp-stage">
+                        <div class="sk-rp-banner">
+                            <div class="sk-bar sk-bar--strong" style="width:38%"></div>
+                            <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:82%"></div>
+                        </div>
+                        <div class="sk-rp-dialog">
+                            <div class="sk-agent-avatar" style="background:var(--accent-bg);box-shadow:inset 0 0 0 1px var(--accent-main)"></div>
+                            <div class="sk-rp-bubble">
+                                <div class="sk-bar sk-bar--strong" style="width:28%"></div>
+                                <div class="sk-bar" style="width:92%"></div>
+                                <div class="sk-bar" style="width:78%"></div>
+                            </div>
+                        </div>
+                        <div class="sk-rp-dialog" style="flex-direction:row-reverse">
+                            <div class="sk-agent-avatar"></div>
+                            <div class="sk-rp-bubble" style="background:var(--accent-bg)">
+                                <div class="sk-bar sk-bar--accent" style="width:74%"></div>
+                                <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:56%"></div>
+                            </div>
+                        </div>
+                        <div class="sk-rp-dialog">
+                            <div class="sk-agent-avatar" style="background:var(--accent-bg);box-shadow:inset 0 0 0 1px var(--accent-main)"></div>
+                            <div class="sk-rp-bubble">
+                                <div class="sk-bar" style="width:88%"></div>
+                                <div class="sk-bar sk-bar--soft" style="width:64%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+        }
+        return "";
+    }
+
+    function renderRightHTML(sceneId, mode) {
+        if (mode === "ide") {
+            return `
+                <div class="sk-head"><span class="sk-head__title">右辅助栏</span></div>
+                <div class="sk-bubble sk-bubble--ai" style="width:100%"><div class="sk-bar sk-bar--strong" style="width:56%"></div><div class="sk-bar sk-bar--thin" style="width:90%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:70%"></div></div>
+                <div class="sk-bubble sk-bubble--ai" style="width:100%"><div class="sk-bar sk-bar--thin" style="width:84%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:62%"></div></div>
+            `;
+        }
+        if (sceneId === "rp") {
+            return `
+                <div class="sk-head"><span class="sk-head__title">角色状态</span></div>
+                <div class="sk-meter"><div class="sk-bar sk-bar--thin sk-bar--strong" style="width:48%"></div><div class="sk-meter-track"><div class="sk-meter-fill" style="width:76%;background:var(--accent-main)"></div></div></div>
+                <div class="sk-meter"><div class="sk-bar sk-bar--thin sk-bar--strong" style="width:58%"></div><div class="sk-meter-track"><div class="sk-meter-fill" style="width:62%;background:var(--status-success)"></div></div></div>
+                <div class="sk-meter"><div class="sk-bar sk-bar--thin sk-bar--strong" style="width:42%"></div><div class="sk-meter-track"><div class="sk-meter-fill" style="width:44%;background:var(--status-warning)"></div></div></div>
+                <div class="sk-meter" style="margin-top:auto"><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:74%"></div><div class="sk-bar sk-bar--thin sk-bar--soft" style="width:52%"></div></div>
+            `;
+        }
+        return "";
+    }
+
+    // ===== 5. 单舞台 WAAPI 统一时钟引擎（零跳动核心：外框无变化绝不触碰，有变化单条平滑曲线直达目标静态样式） =====
+    function createStage(container, {variantId, roleLabel, isBaselineCard}) {
+        const card = document.createElement("div");
+        card.className = "stage-card";
+        card.dataset.stageVariant = variantId;
+
+        const v = VARIANT_MAP[variantId];
+        card.innerHTML = `
+            <div class="stage-banner">
+                <span class="stage-banner__title">
+                    <span class="stage-banner__name">${v.name}</span>
+                    <span class="stage-banner__tag ${isBaselineCard ? "stage-banner__tag--warn" : "stage-banner__tag--accent"}">${roleLabel || v.msLabel}</span>
+                </span>
+                <span class="stage-banner__telemetry" data-telemetry>写作 · 244px</span>
+            </div>
+            <div class="mock-wb" data-variant="${variantId}" data-flip-topbar="${v.flipTopbar ? "true" : "false"}">
+                <div class="mock-topbar">
+                    <div class="mock-topbar__left">
+                        <button type="button" class="mock-sidebar-btn" data-toggle-sb title="此场景左侧边栏状态" aria-label="侧栏">
+                            <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+                        </button>
+                        <span class="mock-book">
+                            <span class="mock-book__mark"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+                            <span class="mock-book__title">霜降夜行</span>
+                        </span>
+                    </div>
+                    <div class="mock-topbar__center" data-scene-bar>
+                        <div class="mock-flip-paper" data-flip-paper aria-hidden="true"></div>
+                        ${SCENES.map((s) => `
+                            <button type="button" class="mock-scene-btn" data-scene-id="${s.id}">
+                                ${s.icon}<span>${s.title}</span>
+                            </button>
+                        `).join("")}
+                    </div>
+                    <div class="mock-topbar__right">
+                        <button type="button" class="mock-mode-btn" data-mode-id="scene">场景</button>
+                        <button type="button" class="mock-mode-btn" data-mode-id="ide">IDE</button>
+                    </div>
+                </div>
+                <div class="mock-shell">
+                    <div class="mock-workspace">
+                        <div class="mock-activity" data-activity aria-hidden="true">
+                            <div class="mock-activity__dot mock-activity__dot--active"></div>
+                            <div class="mock-activity__dot"></div>
+                            <div class="mock-activity__dot"></div>
+                            <div class="mock-activity__dot"></div>
+                            <div class="mock-activity__dot" style="margin-top:auto"></div>
+                        </div>
+                        <div class="mock-sidebar-shell" data-sidebar-shell></div>
+                        <div class="mock-center-col">
+                            <div class="mock-main-shell" data-main-shell></div>
+                            <div class="mock-bottom-shell" data-bottom-shell>
+                                <div class="mock-bottom-inner">
+                                    <div class="sk-head"><span class="sk-head__title">底部面板 · 任务与输出</span><span class="sk-head__pill"></span></div>
+                                    <div class="sk-bar sk-bar--thin" style="width:62%"></div>
+                                    <div class="sk-bar sk-bar--thin sk-bar--soft" style="width:44%"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mock-right-shell" data-right-shell></div>
+                    </div>
+                    <div class="mock-statusbar" data-statusbar>
+                        <span>IDE 模式 · 第十二章 · 3,420 字</span>
+                        <span>UTF-8 · 自动保存</span>
+                    </div>
+                </div>
+            </div>
+        `;
+        container.appendChild(card);
+
+        const wb = card.querySelector(".mock-wb");
+        const telemetry = card.querySelector("[data-telemetry]");
+        const sbToggle = card.querySelector("[data-toggle-sb]");
+        const sceneBar = card.querySelector("[data-scene-bar]");
+        const flipPaper = card.querySelector("[data-flip-paper]");
+        const activityEl = card.querySelector("[data-activity]");
+        const sidebarShell = card.querySelector("[data-sidebar-shell]");
+        const mainShell = card.querySelector("[data-main-shell]");
+        const bottomShell = card.querySelector("[data-bottom-shell]");
+        const rightShell = card.querySelector("[data-right-shell]");
+        const statusbar = card.querySelector("[data-statusbar]");
+
+        let currentVariant = variantId;
+        let currentScene = state.scene;
+        let currentMode = state.mode;
+        let animSeq = 0;
+        let activeAnims = new Set();
+
+        function sidebarPx() {
+            return state.compare ? SIDEBAR_COMPARE_W : SIDEBAR_CONST_W;
+        }
+
+        function targetMetrics(sceneId, mode) {
+            const sbW = sidebarPx();
+            if (mode === "ide") {
+                return {
+                    activityW: state.compare ? 32 : 40,
+                    sidebarW: sbW,
+                    rightW: state.compare ? 128 : 164,
+                    bottomH: 82,
+                    statusH: 22,
+                    hasSidebar: true,
+                };
+            }
+            const sc = SCENE_MAP[sceneId];
+            return {
+                activityW: 0,
+                sidebarW: sc.hasSidebar ? sbW : 0,
+                rightW: sc.rightWidth > 0 ? (state.compare ? 128 : sc.rightWidth) : 0,
+                bottomH: 0,
+                statusH: 0,
+                hasSidebar: sc.hasSidebar,
+            };
+        }
+
+        /** 统一 WAAPI 播放：所有动效共享同一个 playbackRate，切 1×/0.4×/0.2×/0.1× 时实时全同步缩放。 */
+        function play(el, keyframes, opts) {
+            const anim = el.animate(keyframes, opts);
+            anim.playbackRate = state.speed;
+            activeAnims.add(anim);
+            const cleanup = () => activeAnims.delete(anim);
+            anim.addEventListener("finish", cleanup, {once: true});
+            anim.addEventListener("cancel", cleanup, {once: true});
+            return anim;
+        }
+
+        function setPlaybackRate(rate) {
+            for (const anim of activeAnims) {
+                try { anim.playbackRate = rate; } catch {}
+            }
+        }
+
+        /** 中断进行中的壳层动画时，先把当前实测几何写回内联，再取消动画，确保中途折返 0px 跳变。 */
+        function freezeShells() {
+            const shells = [activityEl, sidebarShell, rightShell, bottomShell, statusbar];
+            const snapshots = shells.map((el) => {
+                const cs = getComputedStyle(el);
+                return {
+                    el,
+                    width: cs.width,
+                    height: cs.height,
+                    marginRight: cs.marginRight,
+                    marginLeft: cs.marginLeft,
+                    marginTop: cs.marginTop,
+                    opacity: cs.opacity,
+                };
+            });
+            animSeq += 1;
+            for (const anim of [...activeAnims]) {
+                try { anim.cancel(); } catch {}
+            }
+            activeAnims.clear();
+            for (const s of snapshots) {
+                if (s.el === activityEl || s.el === sidebarShell) {
+                    s.el.style.width = s.width;
+                    s.el.style.marginRight = s.marginRight;
+                    s.el.style.opacity = s.opacity;
+                } else if (s.el === rightShell) {
+                    s.el.style.width = s.width;
+                    s.el.style.marginLeft = s.marginLeft;
+                    s.el.style.opacity = s.opacity;
+                } else {
+                    s.el.style.height = s.height;
+                    s.el.style.marginTop = s.marginTop;
+                    s.el.style.opacity = s.opacity;
+                }
+            }
+            sidebarShell.querySelectorAll(".is-ghost").forEach((n) => n.remove());
+            mainShell.querySelectorAll(".is-ghost").forEach((n) => n.remove());
+        }
+
+        /**
+         * 单条 WAAPI 驱动壳层属性变化（`fill: "none"` + 先设终态内联样式）：
+         * - 若起点与终点无差异（差 < 0.05px），完全不触碰该元素，保证同宽切换严格 0.00px 静止；
+         * - 动画结束自然回落到相同终态内联样式，绝无尾帧 1px 回跳。
+         */
+        function animateHorizontalShell(el, marginProp, toW, toMargin, toOp, dur, easing, opacityMidFrames) {
+            const cs = getComputedStyle(el);
+            const fromW = parseFloat(cs.width) || 0;
+            const fromM = parseFloat(cs[marginProp]) || 0;
+            const fromOp = parseFloat(cs.opacity);
+            const startOp = Number.isFinite(fromOp) ? fromOp : 1;
+
+            if (Math.abs(fromW - toW) < 0.05 && Math.abs(fromM - toMargin) < 0.05 && Math.abs(startOp - toOp) < 0.01) {
+                return null;
+            }
+
+            el.style.width = `${toW}px`;
+            el.style[marginProp] = `${toMargin}px`;
+            el.style.opacity = String(toOp);
+
+            if (dur <= 0) return null;
+
+            const frames = opacityMidFrames
+                ? opacityMidFrames({fromW, toW, fromM, toMargin, startOp, toOp, marginProp})
+                : [
+                    {width: `${fromW}px`, [marginProp]: `${fromM}px`, opacity: startOp},
+                    {width: `${toW}px`, [marginProp]: `${toMargin}px`, opacity: toOp},
+                ];
+            return play(el, frames, {duration: dur, easing, fill: "none"});
+        }
+
+        function animateVerticalShell(el, toH, toMarginTop, toOp, dur, easing) {
+            const cs = getComputedStyle(el);
+            const fromH = parseFloat(cs.height) || 0;
+            const fromM = parseFloat(cs.marginTop) || 0;
+            const fromOp = parseFloat(cs.opacity);
+            const startOp = Number.isFinite(fromOp) ? fromOp : 1;
+
+            if (Math.abs(fromH - toH) < 0.05 && Math.abs(fromM - toMarginTop) < 0.05 && Math.abs(startOp - toOp) < 0.01) {
+                return null;
+            }
+
+            el.style.height = `${toH}px`;
+            el.style.marginTop = `${toMarginTop}px`;
+            el.style.opacity = String(toOp);
+
+            if (dur <= 0) return null;
+            return play(el, [
+                {height: `${fromH}px`, marginTop: `${fromM}px`, opacity: startOp},
+                {height: `${toH}px`, marginTop: `${toMarginTop}px`, opacity: toOp},
+            ], {duration: dur, easing, fill: "none"});
+        }
+
+        function syncOtherShells(m, dur, easing) {
+            animateHorizontalShell(activityEl, "marginRight", m.activityW, m.activityW > 0 ? 8 : 0, m.activityW > 0 ? 1 : 0, dur, easing);
+            animateHorizontalShell(rightShell, "marginLeft", m.rightW, m.rightW > 0 ? 8 : 0, m.rightW > 0 ? 1 : 0, dur, easing);
+            animateVerticalShell(bottomShell, m.bottomH, m.bottomH > 0 ? 8 : 0, m.bottomH > 0 ? 1 : 0, dur, easing);
+            animateVerticalShell(statusbar, m.statusH, m.statusH > 0 ? 4 : 0, m.statusH > 0 ? 1 : 0, dur, easing);
+        }
+
+        function updateTopbarButtons(sceneId, mode, animateFlip) {
+            const prevBtn = sceneBar.querySelector(".mock-scene-btn.is-active");
+            const prevRect = prevBtn ? prevBtn.getBoundingClientRect() : null;
+
+            sceneBar.querySelectorAll(".mock-scene-btn").forEach((btn) => {
+                btn.classList.toggle("is-active", mode === "scene" && btn.dataset.sceneId === sceneId);
+            });
+            card.querySelectorAll(".mock-mode-btn").forEach((btn) => {
+                btn.classList.toggle("is-active", btn.dataset.modeId === mode);
+            });
+
+            sbToggle.disabled = mode === "scene" && !SCENE_MAP[sceneId].hasSidebar;
+
+            const useFlip = VARIANT_MAP[currentVariant].flipTopbar;
+            wb.dataset.flipTopbar = useFlip ? "true" : "false";
+            const nextBtn = sceneBar.querySelector(".mock-scene-btn.is-active");
+
+            if (useFlip && nextBtn && mode === "scene") {
+                const barRect = sceneBar.getBoundingClientRect();
+                const nextRect = nextBtn.getBoundingClientRect();
+                const endX = nextRect.left - barRect.left;
+                const endW = nextRect.width;
+                flipPaper.classList.add("is-ready");
+                flipPaper.style.transform = `translateX(${endX}px)`;
+                flipPaper.style.width = `${endW}px`;
+
+                if (animateFlip && prevRect && prevBtn !== nextBtn) {
+                    const startX = prevRect.left - barRect.left;
+                    const startW = prevRect.width;
+                    play(flipPaper, [
+                        {transform: `translateX(${startX}px)`, width: `${startW}px`},
+                        {transform: `translateX(${endX}px)`, width: `${endW}px`},
+                    ], {duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "none"});
+                }
+            } else {
+                flipPaper.classList.remove("is-ready");
+            }
+        }
+
+        function setShellInstant(m) {
+            activityEl.style.width = `${m.activityW}px`;
+            activityEl.style.marginRight = m.activityW > 0 ? "8px" : "0px";
+            activityEl.style.opacity = m.activityW > 0 ? "1" : "0";
+
+            sidebarShell.style.width = `${m.sidebarW}px`;
+            sidebarShell.style.marginRight = m.sidebarW > 0 ? "8px" : "0px";
+            sidebarShell.style.opacity = m.sidebarW > 0 ? "1" : "0";
+
+            rightShell.style.width = `${m.rightW}px`;
+            rightShell.style.marginLeft = m.rightW > 0 ? "8px" : "0px";
+            rightShell.style.opacity = m.rightW > 0 ? "1" : "0";
+
+            bottomShell.style.height = `${m.bottomH}px`;
+            bottomShell.style.marginTop = m.bottomH > 0 ? "8px" : "0px";
+            bottomShell.style.opacity = m.bottomH > 0 ? "1" : "0";
+
+            statusbar.style.height = `${m.statusH}px`;
+            statusbar.style.marginTop = m.statusH > 0 ? "4px" : "0px";
+            statusbar.style.opacity = m.statusH > 0 ? "1" : "0";
+        }
+
+        function mountInstant(sceneId, mode) {
+            freezeShells();
+            currentScene = sceneId;
+            currentMode = mode;
+            const m = targetMetrics(sceneId, mode);
+            setShellInstant(m);
+
+            sidebarShell.innerHTML = m.hasSidebar
+                ? `<div class="mock-sidebar-layer is-current">${renderSidebarHTML(sceneId, mode)}</div>`
+                : "";
+            mainShell.innerHTML = `<div class="mock-main-layer is-current">${renderMainHTML(sceneId, mode)}</div>`;
+            rightShell.innerHTML = m.rightW > 0
+                ? `<div class="mock-right-layer">${renderRightHTML(sceneId, mode)}</div>`
+                : "";
+
+            updateTopbarButtons(sceneId, mode, false);
+            telemetry.textContent = mode === "ide"
+                ? "IDE 全壳 · 244px"
+                : `${SCENE_MAP[sceneId].title} · ${m.hasSidebar ? "244px" : "无左栏"}`;
+        }
+
+        function setVariant(nextVariantId) {
+            currentVariant = nextVariantId;
+            card.dataset.stageVariant = nextVariantId;
+            wb.dataset.variant = nextVariantId;
+            const info = VARIANT_MAP[nextVariantId];
+            card.querySelector(".stage-banner__name").textContent = info.name;
+            const tag = card.querySelector(".stage-banner__tag");
+            tag.textContent = isBaselineCard ? "现行 470ms" : info.msLabel;
+            tag.className = `stage-banner__tag ${info.isBaseline ? "stage-banner__tag--warn" : "stage-banner__tag--accent"}`;
+            updateTopbarButtons(currentScene, currentMode, false);
+        }
+
+        function removeWhenDone(el, anim, seq) {
+            if (!anim) { el.remove(); return; }
+            anim.finished.then(() => {
+                if (seq === animSeq) el.remove();
+            }).catch(() => {});
+        }
+
+        // ===== 核心：7 套方案的精确无跳动转场编排 =====
+        function transitionTo(nextScene, nextMode) {
+            const prevScene = currentScene;
+            const prevMode = currentMode;
+            if (nextScene === prevScene && nextMode === prevMode) return;
+
+            freezeShells();
+            const seq = animSeq;
+
+            const prevM = targetMetrics(prevScene, prevMode);
+            const nextM = targetMetrics(nextScene, nextMode);
+            const prevIdx = SCENE_MAP[prevScene].index;
+            const nextIdx = SCENE_MAP[nextScene].index;
+            const dir = prevMode !== nextMode ? (nextMode === "ide" ? 1 : -1) : (nextIdx >= prevIdx ? 1 : -1);
+
+            currentScene = nextScene;
+            currentMode = nextMode;
+
+            const fromText = prevMode === "ide" ? "IDE" : `${SCENE_MAP[prevScene].title}(${prevM.hasSidebar ? "244px" : "无"})`;
+            const toText = nextMode === "ide" ? "IDE(244px)" : `${SCENE_MAP[nextScene].title}(${nextM.hasSidebar ? "244px" : "无"})`;
+            telemetry.textContent = `${fromText} → ${toText}`;
+
+            updateTopbarButtons(nextScene, nextMode, true);
+
+            if (nextM.rightW > 0) {
+                rightShell.innerHTML = `<div class="mock-right-layer">${renderRightHTML(nextScene, nextMode)}</div>`;
+            }
+
+            const oldSb = sidebarShell.querySelector(".mock-sidebar-layer.is-current");
+            const oldMain = mainShell.querySelector(".mock-main-layer.is-current");
+            const newSb = nextM.hasSidebar ? document.createElement("div") : null;
+            if (newSb) {
+                newSb.className = "mock-sidebar-layer is-current";
+                newSb.innerHTML = renderSidebarHTML(nextScene, nextMode);
+            }
+            const newMain = document.createElement("div");
+            newMain.className = "mock-main-layer is-current";
+            newMain.innerHTML = renderMainHTML(nextScene, nextMode);
+
+            const sameWidth = prevM.hasSidebar && nextM.hasSidebar;
+            const openingSb = !prevM.hasSidebar && nextM.hasSidebar;
+            const closingSb = prevM.hasSidebar && !nextM.hasSidebar;
+
+            // ---------- 对照 · 现行做法（忠实还原真实代码 470ms 从 0px 重长） ----------
+            if (currentVariant === "current") {
+                const layoutDur = 470;
+                const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
+                syncOtherShells(nextM, layoutDur, ease);
+
+                if (oldMain) oldMain.remove();
+                mainShell.appendChild(newMain);
+                play(newMain, [{opacity: 0}, {opacity: 1}], {duration: 140, easing: ease, fill: "backwards"});
+
+                if (sameWidth) {
+                    // 真实代码痛点：无 regionSwap，旧侧栏 0ms 消失，新侧栏从 0px 贴右重长 470ms
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    sidebarShell.style.width = `${nextM.sidebarW}px`;
+                    sidebarShell.style.marginRight = "8px";
+                    sidebarShell.style.opacity = "1";
+                    const a = play(sidebarShell, [
+                        {width: "0px", marginRight: "0px", opacity: 1},
+                        {width: `${nextM.sidebarW}px`, marginRight: "8px", opacity: 1},
+                    ], {duration: layoutDur, easing: ease, fill: "none"});
+                    a.finished.then(() => {
+                        if (seq === animSeq) newSb.classList.remove("is-right-anchored");
+                    }).catch(() => {});
+                } else if (closingSb) {
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        oldSb.classList.add("is-right-anchored");
+                    }
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, layoutDur, ease, ({fromW, fromM}) => [
+                        {width: `${fromW}px`, marginRight: `${fromM}px`, opacity: 1, offset: 0},
+                        {width: `${Math.round(fromW * 0.08)}px`, marginRight: "1px", opacity: 1, offset: 0.92},
+                        {width: "0px", marginRight: "0px", opacity: 0, offset: 1},
+                    ]);
+                    if (oldSb) removeWhenDone(oldSb, a, seq);
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, layoutDur, ease, ({toW}) => [
+                        {width: "0px", marginRight: "0px", opacity: 0, offset: 0},
+                        {width: `${Math.round(toW * 0.12)}px`, marginRight: "2px", opacity: 1, offset: 0.08},
+                        {width: `${toW}px`, marginRight: "8px", opacity: 1, offset: 1},
+                    ]);
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
+                }
+                return;
+            }
+
+            // 抽屉外框柔和透明度边界（避免 0px 处出现 1px 描边突闪）
+            const drawerCloseFrames = ({fromW, fromM}) => [
+                {width: `${fromW}px`, marginRight: `${fromM}px`, opacity: 1, offset: 0},
+                {width: `${Math.round(fromW * 0.25)}px`, marginRight: "2px", opacity: 0.85, offset: 0.72},
+                {width: "0px", marginRight: "0px", opacity: 0, offset: 1},
+            ];
+            const drawerOpenFrames = ({toW}) => [
+                {width: "0px", marginRight: "0px", opacity: 0, offset: 0},
+                {width: `${Math.round(toW * 0.25)}px`, marginRight: "3px", opacity: 0.92, offset: 0.22},
+                {width: `${toW}px`, marginRight: "8px", opacity: 1, offset: 1},
+            ];
+
+            // ---------- A · 纯净交叉淡化（120ms 同宽真交叉淡化 + 180ms 有↔无轻推） ----------
+            if (currentVariant === "a") {
+                const dur = 120;
+                const shellDur = 180;
+                const ease = "cubic-bezier(0.2, 0, 0, 1)";
+                const shellEase = "cubic-bezier(0.22, 1, 0.36, 1)";
+                syncOtherShells(nextM, shellDur, shellEase);
+
+                if (sameWidth) {
+                    // 外框 0.00px 纹丝不动，新旧透明层真正同框交叉淡化
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [{opacity: 1}, {opacity: 0}], {duration: dur, easing: ease, fill: "forwards"}), seq);
+                    }
+                    sidebarShell.appendChild(newSb);
+                    play(newSb, [{opacity: 0}, {opacity: 1}], {duration: dur, easing: ease, fill: "backwards"});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, shellDur, shellEase, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        play(oldSb, [{opacity: 1, transform: "translateX(0)"}, {opacity: 0, transform: "translateX(-16px)"}], {duration: shellDur, easing: shellEase, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    sidebarShell.appendChild(newSb);
+                    animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, shellDur, shellEase, drawerOpenFrames);
+                    play(newSb, [{opacity: 0, transform: "translateX(-16px)"}, {opacity: 1, transform: "translateX(0)"}], {duration: shellDur, easing: shellEase, fill: "backwards"});
+                }
+
+                if (oldMain) {
+                    oldMain.classList.replace("is-current", "is-ghost");
+                    removeWhenDone(oldMain, play(oldMain, [{opacity: 1}, {opacity: 0}], {duration: dur, easing: ease, fill: "forwards"}), seq);
+                }
+                mainShell.appendChild(newMain);
+                play(newMain, [{opacity: 0}, {opacity: 1}], {duration: dur, easing: ease, fill: "backwards"});
+                return;
+            }
+
+            // ---------- B · 纸页轻掀（180ms 微距纵移 8px + 柔和淡化，双层重叠无空白帧） ----------
+            if (currentVariant === "b") {
+                const dur = 180;
+                const outDur = 135;
+                const shellDur = 210;
+                const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+                const outEase = "cubic-bezier(0.4, 0, 0.8, 0.5)";
+                syncOtherShells(nextM, shellDur, ease);
+
+                if (sameWidth) {
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [
+                            {opacity: 1, transform: "translateY(0)"},
+                            {opacity: 0, transform: "translateY(-6px)"},
+                        ], {duration: outDur, easing: outEase, fill: "forwards"}), seq);
+                    }
+                    sidebarShell.appendChild(newSb);
+                    play(newSb, [
+                        {opacity: 0, transform: "translateY(8px)"},
+                        {opacity: 1, transform: "translateY(0)"},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, shellDur, ease, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        oldSb.classList.add("is-right-anchored");
+                        play(oldSb, [{opacity: 1, transform: "translateY(0)"}, {opacity: 0, transform: "translateY(-6px)"}], {duration: 150, easing: outEase, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, shellDur, ease, drawerOpenFrames);
+                    play(newSb, [{opacity: 0, transform: "translateY(8px)"}, {opacity: 1, transform: "translateY(0)"}], {duration: shellDur, easing: ease, fill: "backwards"});
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
+                }
+
+                if (oldMain) {
+                    oldMain.classList.replace("is-current", "is-ghost");
+                    removeWhenDone(oldMain, play(oldMain, [{opacity: 1, transform: "translateY(0)"}, {opacity: 0, transform: "translateY(-4px)"}], {duration: 120, easing: outEase, fill: "forwards"}), seq);
+                }
+                mainShell.appendChild(newMain);
+                play(newMain, [{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "translateY(0)"}], {duration: 165, easing: ease, fill: "backwards"});
+                return;
+            }
+
+            // ---------- C · 同向轻滑（200ms 双层同向 ±14px 滑移 + 顶栏浮纸同向滑移） ----------
+            if (currentVariant === "c") {
+                const dur = 200;
+                const outDur = 160;
+                const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+                const inX = dir * 14;
+                const outX = dir * -14;
+                syncOtherShells(nextM, dur, ease);
+
+                if (sameWidth) {
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [
+                            {opacity: 1, transform: "translateX(0)"},
+                            {opacity: 0, transform: `translateX(${outX}px)`},
+                        ], {duration: outDur, easing: ease, fill: "forwards"}), seq);
+                    }
+                    sidebarShell.appendChild(newSb);
+                    play(newSb, [
+                        {opacity: 0, transform: `translateX(${inX}px)`},
+                        {opacity: 1, transform: "translateX(0)"},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, dur, ease, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        oldSb.classList.add("is-right-anchored");
+                        play(oldSb, [{opacity: 1}, {opacity: 0}], {duration: outDur, easing: ease, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, dur, ease, drawerOpenFrames);
+                    play(newSb, [{opacity: 0}, {opacity: 1}], {duration: dur, easing: ease, fill: "backwards"});
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
+                }
+
+                if (oldMain) {
+                    oldMain.classList.replace("is-current", "is-ghost");
+                    removeWhenDone(oldMain, play(oldMain, [
+                        {opacity: 1, transform: "translateX(0)"},
+                        {opacity: 0, transform: `translateX(${outX}px)`},
+                    ], {duration: outDur, easing: ease, fill: "forwards"}), seq);
+                }
+                mainShell.appendChild(newMain);
+                play(newMain, [
+                    {opacity: 0, transform: `translateX(${inX}px)`},
+                    {opacity: 1, transform: "translateX(0)"},
+                ], {duration: dur, easing: ease, fill: "backwards"});
+                return;
+            }
+
+            // ---------- D · 丝滑抽屉（有↔无 240ms 锁宽 244px 弹簧收展零挤压 + 同宽 120ms 纯净静淡） ----------
+            if (currentVariant === "d") {
+                const fadeDur = 120;
+                const drawerDur = 240;
+                const fadeEase = "cubic-bezier(0.2, 0, 0, 1)";
+                const springEase = "cubic-bezier(0.2, 0.9, 0.28, 1)";
+                syncOtherShells(nextM, drawerDur, springEase);
+
+                if (sameWidth) {
+                    // 同宽：外框 0.00px 绝对静止，安静 120ms 交叉淡化
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [{opacity: 1}, {opacity: 0}], {duration: fadeDur, easing: fadeEase, fill: "forwards"}), seq);
+                    }
+                    sidebarShell.appendChild(newSb);
+                    play(newSb, [{opacity: 0}, {opacity: 1}], {duration: fadeDur, easing: fadeEase, fill: "backwards"});
+                } else if (closingSb) {
+                    // 有→无：内部锁定 244px 宽贴右缘随抽屉平滑收入左边界，绝不压扁
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, drawerDur, springEase, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        oldSb.classList.add("is-right-anchored");
+                        play(oldSb, [{opacity: 1}, {opacity: 0.25}], {duration: drawerDur, easing: springEase, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    // 无→有：内部锁定 244px 宽贴右缘随抽屉平滑滑出并柔和显现
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, drawerDur, springEase, drawerOpenFrames);
+                    play(newSb, [{opacity: 0.2}, {opacity: 1}], {duration: drawerDur, easing: springEase, fill: "backwards"});
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
+                }
+
+                if (oldMain) {
+                    oldMain.classList.replace("is-current", "is-ghost");
+                    removeWhenDone(oldMain, play(oldMain, [{opacity: 1}, {opacity: 0}], {duration: sameWidth ? fadeDur : 150, easing: fadeEase, fill: "forwards"}), seq);
+                }
+                mainShell.appendChild(newMain);
+                play(newMain, [{opacity: 0}, {opacity: 1}], {duration: sameWidth ? fadeDur : 165, easing: fadeEase, fill: "backwards"});
+                return;
+            }
+
+            // ---------- E · 书签聚焦（顶栏 FLIP 200ms + 侧栏微景深 0.985 / 1.01→1 对焦 170ms） ----------
+            if (currentVariant === "e") {
+                const dur = 170;
+                const outDur = 140;
+                const shellDur = 200;
+                const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+                syncOtherShells(nextM, shellDur, ease);
+
+                if (sameWidth) {
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [
+                            {opacity: 1, transform: "scale(1)"},
+                            {opacity: 0, transform: "scale(0.985)"},
+                        ], {duration: outDur, easing: ease, fill: "forwards"}), seq);
+                    }
+                    sidebarShell.appendChild(newSb);
+                    play(newSb, [
+                        {opacity: 0, transform: "scale(1.01)"},
+                        {opacity: 1, transform: "scale(1)"},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, shellDur, ease, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        oldSb.classList.add("is-right-anchored");
+                        play(oldSb, [{opacity: 1, transform: "scale(1)"}, {opacity: 0, transform: "scale(0.985)"}], {duration: outDur, easing: ease, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    newSb.classList.add("is-right-anchored");
+                    sidebarShell.appendChild(newSb);
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, shellDur, ease, drawerOpenFrames);
+                    play(newSb, [{opacity: 0, transform: "scale(1.01)"}, {opacity: 1, transform: "scale(1)"}], {duration: shellDur, easing: ease, fill: "backwards"});
+                    if (a) a.finished.then(() => { if (seq === animSeq) newSb.classList.remove("is-right-anchored"); }).catch(() => {});
+                }
+
+                if (oldMain) {
+                    oldMain.classList.replace("is-current", "is-ghost");
+                    removeWhenDone(oldMain, play(oldMain, [
+                        {opacity: 1, transform: "scale(1)"},
+                        {opacity: 0, transform: "scale(0.992)"},
+                    ], {duration: outDur, easing: ease, fill: "forwards"}), seq);
+                }
+                mainShell.appendChild(newMain);
+                play(newMain, [
+                    {opacity: 0, transform: "scale(1.006)"},
+                    {opacity: 1, transform: "scale(1)"},
+                ], {duration: dur, easing: ease, fill: "backwards"});
+                return;
+            }
+
+            // ---------- F · 幕帘揭页（220ms clip-path 柔和揭开 + 双层叠加，零位移零缩放） ----------
+            if (currentVariant === "f") {
+                const dur = 220;
+                const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+                syncOtherShells(nextM, dur, ease);
+
+                if (sameWidth) {
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        removeWhenDone(oldSb, play(oldSb, [
+                            {opacity: 1, offset: 0},
+                            {opacity: 0.35, offset: 0.7},
+                            {opacity: 0, offset: 1},
+                        ], {duration: dur, easing: ease, fill: "forwards"}), seq);
+                    }
+                    newSb.classList.add("is-curtain-surface");
+                    sidebarShell.appendChild(newSb);
+                    const revealAnim = play(newSb, [
+                        {clipPath: "inset(0 0 100% 0)", opacity: 0.45},
+                        {clipPath: "inset(0 0 0% 0)", opacity: 1},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
+                    revealAnim.finished.then(() => {
+                        if (seq === animSeq) newSb.classList.remove("is-curtain-surface");
+                    }).catch(() => {});
+                } else if (closingSb) {
+                    const a = animateHorizontalShell(sidebarShell, "marginRight", 0, 0, 0, dur, ease, drawerCloseFrames);
+                    if (oldSb) {
+                        oldSb.classList.replace("is-current", "is-ghost");
+                        play(oldSb, [
+                            {clipPath: "inset(0 0% 0 0)", opacity: 1},
+                            {clipPath: "inset(0 100% 0 0)", opacity: 0.2},
+                        ], {duration: dur, easing: ease, fill: "forwards"});
+                        removeWhenDone(oldSb, a, seq);
+                    }
+                } else if (openingSb) {
+                    sidebarShell.innerHTML = "";
+                    sidebarShell.appendChild(newSb);
+                    animateHorizontalShell(sidebarShell, "marginRight", nextM.sidebarW, 8, 1, dur, ease, drawerOpenFrames);
+                    play(newSb, [
+                        {clipPath: "inset(0 100% 0 0)", opacity: 0.35},
+                        {clipPath: "inset(0 0% 0 0)", opacity: 1},
+                    ], {duration: dur, easing: ease, fill: "backwards"});
+                }
+
+                if (oldMain) {
+                    oldMain.classList.replace("is-current", "is-ghost");
+                    removeWhenDone(oldMain, play(oldMain, [{opacity: 1}, {opacity: 0}], {duration: 150, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards"}), seq);
+                }
+                mainShell.appendChild(newMain);
+                play(newMain, [{opacity: 0}, {opacity: 1}], {duration: 160, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "backwards"});
+            }
+        }
+
+        // 舞台内点击事件广播给所有舞台（并排模式下两侧严格同帧同步）
+        sceneBar.addEventListener("click", (e) => {
+            const btn = e.target.closest(".mock-scene-btn");
+            if (!btn) return;
+            stopAutoSequences();
+            broadcastState(btn.dataset.sceneId, "scene");
+        });
+
+        card.querySelector(".mock-topbar__right").addEventListener("click", (e) => {
+            const btn = e.target.closest(".mock-mode-btn");
+            if (!btn) return;
+            stopAutoSequences();
+            broadcastState(state.scene, btn.dataset.modeId);
+        });
+
+        mountInstant(state.scene, state.mode);
+
+        return {
+            el: card,
+            get variantId() { return currentVariant; },
+            setVariant,
+            setPlaybackRate,
+            transitionTo,
+            mountInstant,
+        };
+    }
+
+    // ===== 6. 顶层 UI 渲染与联动 =====
+    const variantTabsEl = document.getElementById("variantTabs");
+    const speedTabsEl = document.getElementById("speedTabs");
+    const stagesGridEl = document.getElementById("stagesGrid");
+    const specInfoEl = document.getElementById("specInfo");
+    const btnReplay = document.getElementById("btnReplay");
+    const replayLabel = document.getElementById("replayLabel");
+    const btnCompare = document.getElementById("btnCompare");
+    const btnTour = document.getElementById("btnTour");
+    const tourLabel = document.getElementById("tourLabel");
+    const btnIde = document.getElementById("btnIde");
+    const ideLabel = document.getElementById("ideLabel");
+    const btnTheme = document.getElementById("btnTheme");
+    const themeLabel = document.getElementById("themeLabel");
+    const themeIcon = document.getElementById("themeIcon");
+
+    function renderVariantTabs() {
+        variantTabsEl.innerHTML = VARIANTS.map((v) => {
+            const active = state.variant === v.id;
+            const rec = v.recommended ? '<span class="paper-tab__rec">推荐</span>' : "";
+            return `
+                <button type="button" class="paper-tab ${active ? "is-active" : ""}" data-variant-id="${v.id}" aria-pressed="${active}">
+                    <span>${v.short}</span><span class="paper-tab__ms">${v.msLabel}</span>${rec}
+                </button>
+            `;
+        }).join("");
+    }
+
+    function renderSpeedTabs() {
+        speedTabsEl.innerHTML = SPEEDS.map((sp) => {
+            const active = state.speed === sp.rate;
+            return `<button type="button" class="paper-tab paper-tab--speed ${active ? "is-active" : ""}" data-speed="${sp.rate}" aria-pressed="${active}">${sp.label}</button>`;
+        }).join("");
+    }
+
+    function renderSpecStrip() {
+        const v = VARIANT_MAP[state.variant];
+        specInfoEl.innerHTML = `
+            <div class="spec-info__row1">
+                <span class="spec-info__name">${v.name}</span>
+                <span class="spec-info__meta">${v.meta}</span>
+            </div>
+            <div class="spec-info__desc">
+                <strong>动了什么：</strong>${v.what}
+                <strong style="margin-left:8px">手感：</strong>${v.feel}
+                <strong style="margin-left:8px">代价：</strong>${v.cost}
+            </div>
+        `;
+    }
+
+    function updateReplayLabel() {
+        replayLabel.textContent = `重播 ${pairLabel(state.lastPair)}`;
+    }
+
+    function rebuildStages() {
+        stagesGridEl.innerHTML = "";
+        stages.length = 0;
+        stagesGridEl.classList.toggle("is-compare", state.compare);
+
+        if (state.compare) {
+            const rightVariant = state.variant === "current" ? "d" : state.variant;
+            if (state.variant === "current") {
+                state.variant = rightVariant;
+                renderVariantTabs();
+                renderSpecStrip();
+            }
+            stages.push(createStage(stagesGridEl, {variantId: "current", roleLabel: "现行对照 · 470ms", isBaselineCard: true}));
+            stages.push(createStage(stagesGridEl, {variantId: rightVariant, roleLabel: `候选 · ${VARIANT_MAP[rightVariant].msLabel}`, isBaselineCard: false}));
+        } else {
+            stages.push(createStage(stagesGridEl, {variantId: state.variant, roleLabel: VARIANT_MAP[state.variant].msLabel, isBaselineCard: state.variant === "current"}));
+        }
+    }
+
+    function syncIdeButton(mode) {
+        btnIde.classList.toggle("is-on", mode === "ide");
+        btnIde.setAttribute("aria-pressed", String(mode === "ide"));
+        ideLabel.textContent = mode === "ide" ? "回场景" : "切 IDE";
+    }
+
+    function broadcastState(nextScene, nextMode, recordPair = true) {
+        if (nextScene === state.scene && nextMode === state.mode) return;
+        if (recordPair) {
+            state.lastPair = {fromScene: state.scene, fromMode: state.mode, toScene: nextScene, toMode: nextMode};
+            updateReplayLabel();
+        }
+        state.scene = nextScene;
+        state.mode = nextMode;
+        syncIdeButton(nextMode);
+        for (const st of stages) st.transitionTo(nextScene, nextMode);
+    }
+
+    function replayLastPair() {
+        stopAutoSequences();
+        const {fromScene, fromMode, toScene, toMode} = state.lastPair;
+        state.scene = fromScene;
+        state.mode = fromMode;
+        syncIdeButton(fromMode);
+        for (const st of stages) st.mountInstant(fromScene, fromMode);
+        // 双帧后触发，确保起始态已完整光栅化，再按当前倍速重播
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                broadcastState(toScene, toMode, false);
+            });
+        });
+    }
+
+    function stopAutoSequences() {
+        if (state.tourTimer !== null) {
+            clearInterval(state.tourTimer);
+            state.tourTimer = null;
+            btnTour.classList.remove("is-on");
+            btnTour.setAttribute("aria-pressed", "false");
+            tourLabel.textContent = "一键巡游";
+        }
+        for (const id of state.jumpTimers) clearTimeout(id);
+        state.jumpTimers = [];
+        document.querySelectorAll(".jump-btn.is-running").forEach((b) => b.classList.remove("is-running"));
+    }
+
+    function stepGapMs() {
+        return Math.round(520 / state.speed) + 260;
+    }
+
+    function startTour() {
+        stopAutoSequences();
+        btnTour.classList.add("is-on");
+        btnTour.setAttribute("aria-pressed", "true");
+        tourLabel.textContent = "停止巡游";
+
+        const order = ["writing", "canon", "causal", "arrange", "agent", "rp"];
+        let idx = Math.max(0, order.indexOf(state.scene));
+        const step = () => {
+            idx = (idx + 1) % order.length;
+            broadcastState(order[idx], "scene");
+        };
+        step();
+        state.tourTimer = setInterval(step, stepGapMs());
+    }
+
+    function runJumpSequence(btn, steps) {
+        stopAutoSequences();
+        btn.classList.add("is-running");
+        const gap = stepGapMs();
+        steps.forEach((stepItem, i) => {
+            const id = setTimeout(() => {
+                broadcastState(stepItem.scene, stepItem.mode);
+                if (i === steps.length - 1) {
+                    const doneId = setTimeout(() => btn.classList.remove("is-running"), Math.round(gap * 0.7));
+                    state.jumpTimers.push(doneId);
+                }
+            }, i * gap);
+            state.jumpTimers.push(id);
+        });
+    }
+
+    function applyAppearance(nextTheme) {
+        state.theme = nextTheme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-nb-appearance", state.theme);
+        const isDark = state.theme === "dark";
+        btnTheme.classList.toggle("is-on", isDark);
+        btnTheme.setAttribute("aria-pressed", String(isDark));
+        themeLabel.textContent = isDark ? "亮色" : "深色";
+        themeIcon.innerHTML = isDark
+            ? '<circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"/>'
+            : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+    }
+
+    // ===== 7. 事件绑定 =====
+    variantTabsEl.addEventListener("click", (e) => {
+        const btn = e.target.closest(".paper-tab");
+        if (!btn) return;
+        const nextId = btn.dataset.variantId;
+        if (state.compare && nextId === "current") {
+            state.compare = false;
+            btnCompare.classList.remove("is-on");
+            btnCompare.setAttribute("aria-pressed", "false");
+            state.variant = "current";
+            renderVariantTabs();
+            renderSpecStrip();
+            rebuildStages();
+            return;
+        }
+        state.variant = nextId;
+        renderVariantTabs();
+        renderSpecStrip();
+        if (state.compare && stages.length === 2) {
+            stages[1].setVariant(nextId);
+        } else if (stages.length === 1) {
+            stages[0].setVariant(nextId);
+        }
+        // 不擅自打乱当前所在场景；切方案后可随时点任意场景或「重播」原地对比同一对切换
+    });
+
+    speedTabsEl.addEventListener("click", (e) => {
+        const btn = e.target.closest(".paper-tab--speed");
+        if (!btn) return;
+        const nextRate = Number(btn.dataset.speed);
+        if (!Number.isFinite(nextRate) || nextRate <= 0) return;
+        state.speed = nextRate;
+        renderSpeedTabs();
+        for (const st of stages) st.setPlaybackRate(nextRate);
+        if (state.tourTimer !== null) startTour();
+    });
+
+    btnReplay.addEventListener("click", replayLastPair);
+
+    btnCompare.addEventListener("click", () => {
+        stopAutoSequences();
+        state.compare = !state.compare;
+        btnCompare.classList.toggle("is-on", state.compare);
+        btnCompare.setAttribute("aria-pressed", String(state.compare));
+        rebuildStages();
+    });
+
+    btnTour.addEventListener("click", () => {
+        if (state.tourTimer !== null) stopAutoSequences();
+        else startTour();
+    });
+
+    btnIde.addEventListener("click", () => {
+        stopAutoSequences();
+        broadcastState(state.scene, state.mode === "ide" ? "scene" : "ide");
+    });
+
+    btnTheme.addEventListener("click", () => {
+        applyAppearance(state.theme === "dark" ? "light" : "dark");
+    });
+
+    document.querySelectorAll(".jump-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const key = btn.dataset.jump;
+            if (key === "same-width") {
+                const steps = state.scene === "writing" && state.mode === "scene"
+                    ? [{scene: "canon", mode: "scene"}, {scene: "arrange", mode: "scene"}, {scene: "writing", mode: "scene"}]
+                    : [{scene: "writing", mode: "scene"}, {scene: "canon", mode: "scene"}, {scene: "arrange", mode: "scene"}];
+                runJumpSequence(btn, steps);
+            } else if (key === "toggle-sb") {
+                const steps = state.scene === "canon" && state.mode === "scene"
+                    ? [{scene: "causal", mode: "scene"}, {scene: "arrange", mode: "scene"}]
+                    : [{scene: "canon", mode: "scene"}, {scene: "causal", mode: "scene"}, {scene: "arrange", mode: "scene"}];
+                runJumpSequence(btn, steps);
+            } else if (key === "mode-ide") {
+                const steps = state.mode === "ide"
+                    ? [{scene: "writing", mode: "scene"}, {scene: "writing", mode: "ide"}]
+                    : [{scene: "writing", mode: "ide"}, {scene: "writing", mode: "scene"}];
+                runJumpSequence(btn, steps);
+            }
+        });
+    });
+
+    if (window.nbdev && typeof window.nbdev.onContextChange === "function") {
+        window.nbdev.onContextChange((ctx) => {
+            if (ctx && (ctx.theme === "light" || ctx.theme === "dark")) {
+                applyAppearance(ctx.theme);
+            }
+        });
+    }
+
+    // 初始化
+    renderVariantTabs();
+    renderSpeedTabs();
+    renderSpecStrip();
+    updateReplayLabel();
+    rebuildStages();
+})();
+</script>
+</body>
+</html>
