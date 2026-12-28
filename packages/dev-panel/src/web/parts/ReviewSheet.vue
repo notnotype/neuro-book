@@ -143,7 +143,9 @@ function singleLayout(state: QuestionState): "trough" | "chips" | "long-chips" {
     const opts = displayOptions(state);
     const maxLen = Math.max(0, ...opts.map((opt) => opt.label.length));
     if (maxLen > 12) return "long-chips";
-    if (opts.length <= 3 && maxLen <= 8) return "trough";
+    const showRec = !hasAnswerSelected(state);
+    const effectiveMax = Math.max(0, ...opts.map((opt) => opt.label.length + (showRec && state.question.recommend.includes(opt.value) ? 2 : 0)));
+    if (opts.length <= 3 && maxLen <= 8 && effectiveMax <= 9) return "trough";
     return "chips";
 }
 
@@ -185,11 +187,6 @@ function showNoteBox(state: QuestionState): boolean {
 
 function onPage(state: QuestionState): boolean {
     return props.revealable && isQuestionOnPage(state.question);
-}
-
-function fromPage(state: QuestionState): boolean {
-    const id = state.question.id;
-    return draft.value.fromPage[id] === true && draft.value.touched[id] === true;
 }
 
 function hasExtra(state: QuestionState): boolean {
@@ -671,7 +668,6 @@ defineExpose({focusQuestion});
                                         </span>
                                         <span v-else-if="isEditingAnswered(state)" class="nbdev-cue-accent">改答中</span>
                                         <span v-else-if="state.state === 'answered' && state.answer" class="nbdev-cue-muted nbdev-num">v{{ state.answer.artifactVersion }} 已答</span>
-                                        <span v-else-if="fromPage(state)" class="nbdev-cue-muted">页面里填的</span>
                                     </div>
 
                                     <div class="nbdev-open-tools">
@@ -1332,7 +1328,7 @@ defineExpose({focusQuestion});
 
 .nbdev-trough-btn {
     min-height: 30px;
-    padding: 4px 8px;
+    padding: 4px 6px;
     border: 0;
     border-radius: 6px;
     background: transparent;
@@ -1343,7 +1339,7 @@ defineExpose({focusQuestion});
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     text-align: center;
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout),
@@ -1360,8 +1356,15 @@ defineExpose({focusQuestion});
     color: var(--accent-text, var(--accent-main));
     font-weight: 550;
     box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.3),
+        inset 0 1px 0 rgb(255 255 255 / 0.35),
         0 1px 2px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+        0 0 0 1px var(--nbdev-trough-selected-ring);
+}
+
+:global(:root[data-nb-appearance="dark"]) .nbdev-trough-btn.is-selected {
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.12),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 45%, transparent),
         0 0 0 1px var(--nbdev-trough-selected-ring);
 }
 
@@ -1438,6 +1441,8 @@ defineExpose({focusQuestion});
     font-weight: 500;
     color: var(--accent-text, var(--accent-main));
     opacity: 0.85;
+    white-space: nowrap;
+    flex: none;
 }
 
 /* ---- Auto-sizing Textarea ---- */
