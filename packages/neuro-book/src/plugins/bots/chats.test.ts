@@ -607,7 +607,7 @@ describe("窗口一侧（agent/conversation.md 输出 53）", () => {
         ok(await at.client.createChat({botId: "lyra"}));
         const stop = new AbortController();
         let failOnce = true;
-        let releaseRetry: (() => void) | null = null;
+        let releaseRetry!: () => void;
         const retryGate = new Promise<void>((resolve) => {
             releaseRetry = resolve;
         });
@@ -616,7 +616,7 @@ describe("窗口一侧（agent/conversation.md 输出 53）", () => {
             chats: async (input) => {
                 if (failOnce) {
                     failOnce = false;
-                    return {ok: false, code: "disconnected"};
+                    return {ok: false, code: "unavailable"};
                 }
                 await retryGate;
                 return at.client.chats(input);
@@ -629,7 +629,7 @@ describe("窗口一侧（agent/conversation.md 输出 53）", () => {
         // 重试触发瞬间必须同步离开 failed 进入 loading，外部等待方才不会在第一帧按旧失败放弃。
         side.follow("lyra");
         expect(side.list("lyra").state.kind).toBe("loading");
-        releaseRetry?.();
+        releaseRetry();
         await waitUntil("重试后恢复 ready 并带回副聊天", () => side.list("lyra").state.kind === "ready" && side.list("lyra").items.some((item) => item.chatId === "c1"));
         stop.abort();
     });

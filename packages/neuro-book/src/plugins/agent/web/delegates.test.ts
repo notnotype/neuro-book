@@ -169,11 +169,11 @@ describe("名单的三层", () => {
     });
 
     test("展开状态持久化：默认收起，手动展开后写回本地存储，刷新后恢复展开态；搜索副聊天时临时跟踪并展露命中聊天，清空恢复原态", async () => {
-        let saved: {bots: string[]; chats: string[]; files: string[]; memories: string[]} | null = null;
+        const box: {saved: {bots: string[]; chats: string[]; files: string[]; memories: string[]} | null} = {saved: null};
         const storage = {
-            read: async () => saved,
+            read: async () => box.saved,
             write: (next: {bots: string[]; chats: string[]; files: string[]; memories: string[]}) => {
-                saved = next;
+                box.saved = next;
             },
         };
         const world1 = setup();
@@ -182,7 +182,7 @@ describe("名单的三层", () => {
         first.handle({type: "tree.toggle", open: true});
         first.handle({type: "chat.toggle", sessionId: MAIN, open: true});
         await settle();
-        expect(saved).toEqual({bots: [KEY], chats: [MAIN], files: [], memories: []});
+        expect(box.saved).toEqual({bots: [KEY], chats: [MAIN], files: [], memories: []});
         first.dispose();
 
         // 模拟刷新重建：恢复已保存的展开态。

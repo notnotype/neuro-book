@@ -5064,7 +5064,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         const ownedId = await ownedSession(w);
         const base = await harness(w);
         let dropFrames = false;
-        let triggerResync: (() => void) | null = null;
+        const resyncRef: {fn: (() => void) | null} = {fn: null};
         let sendIntercept: ((input: unknown, forward: () => Promise<unknown>) => Promise<unknown>) | null = null;
         const flaky = new Proxy(base.client, {get(target, key, receiver) {
             if (key === "events") {
@@ -5072,7 +5072,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
                     ...target.events,
                     frames: {
                         subscribe: (input: unknown, onFrame: (frame: unknown) => void, options?: {onResync?: () => void; onEnd?: (reason: unknown) => void}) => {
-                            triggerResync = options?.onResync ?? null;
+                            resyncRef.fn = options?.onResync ?? null;
                             return target.events.frames.subscribe(input as never, (frame) => {
                                 if (!dropFrames) onFrame(frame);
                             }, options as never);
@@ -5142,7 +5142,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         };
         h.host.act({type: "composer.submit", text: "在途重连后超时的话", delivery: "prompt"});
         await serverQueuedDone;
-        triggerResync?.();
+        resyncRef.fn?.();
         await until("重连快照把在途已入队的话显现到排队区", () => h.ctx().composer.queued.some((item) => item.text === "在途重连后超时的话"));
         finishOldRpc();
         await until("旧 RPC 超时后仍不卡成 unknown 且排队区留着", () => sendIntercept === null && h.ctx().composer.queued.some((item) => item.text === "在途重连后超时的话"));
@@ -5203,19 +5203,30 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         const makeJob = (overrides: Partial<Job>): Job => ({
             id: "job-sub-1",
             kind: "subagent",
+            owner: ownedId,
+            invocation: "c-sub",
             label: "子代理",
             summary: "【第42章】伏笔核查",
             state: "completed",
-            sessionId: ownedId,
-            createdAt: 1_000,
-            updatedAt: 2_000,
+            startedAt: 1_000,
+            endedAt: 2_000,
+            waiters: 0,
             ...overrides,
         });
         const subResult = resultOf({
             sessionId: "sub-1",
             jobId: "job-sub-1",
             status: "completed",
-            run: {runId: "r1", reason: "completed", text: "共核查出 2 处伏笔缺口。\n\n【注 1：说明】\n此处引用原文标题。", result: null, error: null},
+            run: {
+                runId: "r1",
+                reason: "completed",
+                stopReason: "stop",
+                text: "共核查出 2 处伏笔缺口。\n\n【注 1：说明】\n此处引用原文标题。",
+                result: null,
+                error: null,
+                usage: {input: 100, output: 50, cacheRead: 0, cacheWrite: 0, cost: null, complete: true},
+                entries: {first: 1, last: 2},
+            },
         });
         const subReceipt = pack([`${receiptTitle(makeJob({}))}\n${subResult.text}`])[0]!.text;
         const shellJob = makeJob({id: "job-sh-1", kind: "shell", label: "后台命令", summary: "bun test"});
