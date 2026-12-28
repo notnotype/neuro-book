@@ -27,12 +27,12 @@
 | 2 | **“接一家”合并目录与离线先保存**：空态与顶部留住直连推荐、读 10 万字约 2 毛、代理提醒和“模型是什么？”；一进门可搜全部两列目录，ChatGPT 订阅登录与 DeepSeek 并排放最上面，补回模型数、已添与“再添一份”、4 种空白模板；新增“先保存，稍后再配”，测不过不删商不清空输入 | `packages/neuro-book/src/plugins/models/shared/connector.ts`、`plugins/models/web/components/connect/`（`ConnectPanel.vue`、`PickProvider.vue`、`AllProviders.vue`、`ProviderKeyForm.vue`）、`models/locales/`、`docs/specs/models/connect.md` | 0 家空态与已有 8 家点“接一家”都能直达推荐与全目录搜索；断网或填错密钥点连接不清空输入，点“先保存”落进侧栏并自动展开连接区；同一家可“再添一份” |
 | 3 | **其它设置页 4 处补齐**：调宽窄窗断点（600→740px）、收拢高级页审批规则、上网查资料支持不切换先配别家、Bot 岗位改单选切换不推屏 | `packages/neuro-book/src/plugins/settings/web/components/{SettingsWindow,SettingsSide,SettingsSectionHeading}.vue`、`plugins/agent/{shared/settings.ts,web/components/ProfileSettingsPage.vue}`（及审批规则视图）、`plugins/web-tools/web/components/SearchSettingsPage.vue`、`docs/specs/settings/settings-window.md`、`docs/specs/web/settings-page.md` | 720px 分屏设置左栏自动收顶且无裁切；高级页底无英文分组且可增删规则；上网查资料配完 Tavily 并测通时 DeepSeek 保持启用；展开 43 工具的岗位不推走状态栏与表情包 |
 
-## 要开发者定的事
+## 开发者已定（2026-12-28）
 
-**没测通先保存，只在设置窗口里有，还是聊天旁和新手引导里也有？** 三处共用同一套接入流程。
-推荐只在设置窗口有。聊天旁和新手引导仍要测通才算接好，没测通时填过的内容留着；否则聊天的模型下拉里会出现用不了的服务商。
+- 照这份清单开工。
+- “先保存，稍后再配”只放在设置窗口。聊天旁和新手引导仍要测通才算接好，没测通时填过的内容留着；否则聊天的模型下拉里会出现用不了的服务商。
 
-## 已经能定的
+## 其它已定
 
 - 原型多画了后端没有的三样：自动压缩的“关闭”、“保留最近轮次”、内置角色“视觉”。不做，照现有的三档压缩和 5 个内置角色来。
 - 模型行用开关，不用勾选框：开发者选的新原型就是开关；“挑模型”窗口里成批选仍用勾选框。
