@@ -49,7 +49,7 @@ nbdev artifact publish <work> <task> gap-board --kind review --title '<面板名
 
 ## 二、还原稿点头之后：融合清单
 
-还原稿只说稿子能不能照做，不能直接拿去施工：照单加上去，同一件事会有好几处入口。写清单的人先想整体交互，再把现状与稿子合成一套，目标是比哪一边都好。写进本 Task 的 `fusion.md`，用文字，不出图；成图就是实装后的真机截图。
+还原稿只说稿子能不能照做，不能直接拿去施工：照单加上去，同一件事会有好几处入口。写清单的人先想整体交互，再把现状与稿子合成一套，目标是比哪一边都好。逐项明细写进本 Task 的 `fusion.md`，那是底稿；给开发者看的是一块评审板，不拿文字清单请开发者点头。
 
 - **先写主线**：用户从头到尾怎么走，每个地方只干什么。后面逐项都拿它裁。
 - **盘点现状再比**：先从 Spec、组件合同与代码里列出应用已经有的交互，稿子没画的也列。稿子常漏排队、草稿、断线、焦点、窄宽度这些。
@@ -57,8 +57,11 @@ nbdev artifact publish <work> <task> gap-board --kind review --title '<面板名
 - **先合并再增加**：数一数同一件东西融合后有几处显示、几个入口，超过需要的收掉，写明理由。
 - **挑出来讨论**：改动大的、改变现有习惯的、推翻开发者点过头的、和已定提案冲突的，单列成问题并给建议，不埋在表里。
 - 按融合后的样子重排批次。开发者看过再开工。
+- **发成评审板**：一题一个地方，现在的真机截图和融合后的样子并排，融合后的稿子能点着试。改动用编号框标在图上，说明写在图的上方，不压住画面；和点过头的稿子不一样的地方在题目说明里直说。发布前逐题截图看过，确认框对得准、图上的字看得清。
 
-样板：[w00076 t07](../../works/w00076-ui-fidelity-and-ux-overhaul/tasks/t07-fidelity-bot-chat-delegates/fusion.md)。
+评审板样板：[w00074 t03](../../works/w00074-external-agent-sessions/tasks/t03-external-in-main-chat/artifacts/fusion-review/index.html)。
+
+底稿样板：[w00076 t07](../../works/w00076-ui-fidelity-and-ux-overhaul/tasks/t07-fidelity-bot-chat-delegates/fusion.md)。
 
 ## 三、动手之前：还原清单
 
