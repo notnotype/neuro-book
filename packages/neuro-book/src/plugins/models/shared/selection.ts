@@ -152,33 +152,65 @@ export function createSelectionData(options: SelectionOptions): SelectionData {
         void refreshLookup();
     };
 
+    /** 正在拉取中的按引用查找：键是引用，值是本次请求对应的服务商版本与完成 Promise，避免首开角色页同批并发重复请求。 */
+    const inflightLookup = new Map<string, {readonly revision: string; readonly done: Promise<void>}>();
+
     const refreshLookup = async (): Promise<void> => {
         const snapshot = latest;
         if (snapshot === null) return;
         lookupGeneration += 1;
         const mine = lookupGeneration;
         const revisions = new Map(snapshot.providers.map((provider) => [provider.id, provider.modelsRevision] as const));
+        const revOf = (reference: string): string => {
+            const provider = splitReference(reference)?.provider;
+            return provider === undefined ? "" : revisions.get(provider) ?? "";
+        };
         const keep = new Set(wanted);
         for (const key of [...looked.keys()]) if (!keep.has(key)) looked.delete(key);
-        const missing = wanted.filter((reference) => {
-            const provider = splitReference(reference)?.provider;
+
+        const pendingPromises = new Set<Promise<void>>();
+        const missing: string[] = [];
+        for (const reference of wanted) {
+            const rev = revOf(reference);
             const known = looked.get(reference);
-            return known === undefined || (provider !== undefined && revisions.get(provider) !== known.revision);
-        });
+            if (known !== undefined && known.revision === rev) continue;
+            const running = inflightLookup.get(reference);
+            if (running !== undefined && running.revision === rev) {
+                pendingPromises.add(running.done);
+                continue;
+            }
+            missing.push(reference);
+        }
+
+        const chunkPromises: Promise<void>[] = [];
         for (let at = 0; at < missing.length; at += MODEL_REFERENCES_MAX) {
             const chunk = missing.slice(at, at + MODEL_REFERENCES_MAX);
-            const result = await options.remote.modelsByReference({references: chunk});
-            if (disposed) return;
-            if (!result.ok) {
-                options.onFailure?.(result.code);
-                return;
-            }
-            for (const item of result.value) {
-                const provider = splitReference(item.reference)?.provider;
-                looked.set(item.reference, {revision: provider === undefined ? "" : revisions.get(provider) ?? "", row: item.row});
-            }
-            if (mine !== lookupGeneration) return;
+            const chunkRevs = new Map(chunk.map((reference) => [reference, revOf(reference)] as const));
+            const done = (async () => {
+                const result = await options.remote.modelsByReference({references: chunk});
+                if (disposed) return;
+                if (!result.ok) {
+                    options.onFailure?.(result.code);
+                    return;
+                }
+                for (const item of result.value) {
+                    const rev = chunkRevs.get(item.reference) ?? "";
+                    const newer = inflightLookup.get(item.reference)?.revision ?? rev;
+                    if (newer === rev) looked.set(item.reference, {revision: rev, row: item.row});
+                }
+            })().finally(() => {
+                for (const reference of chunk) {
+                    if (inflightLookup.get(reference)?.done === done) inflightLookup.delete(reference);
+                }
+            });
+            for (const reference of chunk) inflightLookup.set(reference, {revision: chunkRevs.get(reference) ?? "", done});
+            chunkPromises.push(done);
         }
+
+        if (pendingPromises.size > 0 || chunkPromises.length > 0) {
+            await Promise.all([...pendingPromises, ...chunkPromises]);
+        }
+        if (disposed || mine !== lookupGeneration) return;
         const next = new Map(wanted.flatMap((reference) => {
             const known = looked.get(reference);
             return known === undefined ? [] : [[reference, known.row] as const];

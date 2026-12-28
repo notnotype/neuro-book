@@ -8,7 +8,9 @@
 
 ## 布局
 
-没有前后缀、图标或清除能力时，组件渲染一个全宽原生 input；启用任一扩展能力时，组件渲染带边框的控制容器，内部依次放置图标、prefix slot、可伸缩 input、清除按钮和 suffix slot。输入区设置 `min-w-0`，因此长文本不会把扩展内容推出控制器。
+没有前后缀、框尾操作、图标或清除能力时，组件渲染一个全宽原生 input；启用任一扩展能力时，组件渲染带边框的控制容器，内部依次放置图标、prefix slot、可伸缩 input、清除按钮、suffix slot 与 trailing slot。输入区设置 `min-w-0`，因此长文本不会把扩展内容推出控制器。
+
+`#suffix` 用于静态装饰、单位、状态徽标或提示图标，保留控件标准右内边距；`#trailing` 用于只管这一个框的操作按钮（例如“清除”“还原”“显示/隐藏”“保存”），收紧右内边距并自带项间小间距，让操作贴着框尾同心落位，不把框挤在外部顶短。
 
 `size="sm"` 使用紧凑高度和字号；`size="md"`（缺省）使用标准高度。`size="touch"` 是触控档：高 44px（定值，不取主题的控件高度），字号取 16px 与 `--text-lg` 中大的那个（iOS Safari 聚焦小于 16px 的输入框会放大整页），清空按钮的点按区宽 44px；`inline` 不按 `size`。`390×844` 下扩展控件保持单行，输入文本在可伸缩区域内处理溢出。
 
@@ -90,14 +92,16 @@ type InputEmits = {
 type InputSlots = {
     /** 输入区左侧内容；有内容时启用扩展容器。 */
     prefix?: () => unknown;
-    /** 输入区右侧内容；有内容时启用扩展容器。 */
+    /** 输入区右侧静态内容（单位、提示图标、状态徽标等）；有内容时启用扩展容器。 */
     suffix?: () => unknown;
+    /** 框尾操作区（清除、还原、显示/隐藏等作用于当前框的按钮）；有内容时启用扩展容器并收紧右内边距。 */
+    trailing?: () => unknown;
 };
 ```
 
 `modelValue` 是受控值：组件用它设置原生 input 的 value，不在内部复制一份输入值。没有传入 `modelValue` 时使用默认空字符串。组件没有 expose API。
 
-组件通过 `useFieldContext()` 可选读取外层 `Field` 的 input id、required、`aria-describedby` 和 invalid；显式 `id`、`required` 优先或合并到该上下文。有前缀、后缀、图标或清除入口时活动根节点是扩展容器，其他情况下根节点是原生 input；外部 `class` 经 `cn()`（`tailwind-merge`）合并到活动根节点（可安全覆盖圆角、高度、宽度与底色），`aria-*` 与 `role` 落在原生 input 上，其余未声明 attrs 透传到活动根节点。
+组件通过 `useFieldContext()` 可选读取外层 `Field` 的 input id、required、`aria-describedby` 和 invalid；显式 `id`、`required` 优先或合并到该上下文。有前缀、后缀、框尾操作、图标或清除入口时活动根节点是扩展容器，其他情况下根节点是原生 input；外部 `class` 经 `cn()`（`tailwind-merge`）合并到活动根节点（可安全覆盖圆角、高度、宽度与底色），`aria-*` 与 `role` 落在原生 input 上，其余未声明 attrs 透传到活动根节点。
 
 ## 状态
 

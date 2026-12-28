@@ -220,4 +220,29 @@ describe("选用数据", () => {
         lazy.selection.attach(lazy.w.service.snapshot());
         await waitUntil("订阅过的 lazy 照常读", () => lazy.selection.ready.value);
     });
+
+    test("B-04：首次订阅并立即登记相同引用时，modelsByReference 在途去重只发一次", async () => {
+        const gates: Array<() => void> = [];
+        const f = await fixture({
+            usable: false,
+            lazy: true,
+            hold: (method) => (method === "modelsByReference" ? new Promise<void>((resolve) => gates.push(resolve)) : undefined),
+        });
+        const a = ok(await f.client.addProvider({template: "deepseek"})).id;
+        // 模拟 RolesPage 首开：快照已在内存（已 attach），subscribe 触发 refresh，紧接着 immediate watch 调 want。
+        f.selection.attach(f.w.service.snapshot());
+        await waitUntil("enabledModels 读完", () => f.selection.ready.value);
+        const firstRef = `${a}/${f.selection.rows.value[0]!.id}`;
+        f.calls.length = 0;
+
+        // 连续两次 want 相同引用（或 refresh 与 want 同轮触发），第一批还在途时不重复发第二次 modelsByReference。
+        f.selection.want([firstRef]);
+        f.selection.want([firstRef]);
+        await waitUntil("发出按引用取", () => gates.length >= 1);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(f.calls.filter((call) => call.method === "modelsByReference")).toHaveLength(1);
+        for (const release of gates.splice(0)) release();
+        await waitUntil("引用结果写入 lookup", () => f.selection.lookup.value.has(firstRef));
+        expect(f.calls.filter((call) => call.method === "modelsByReference")).toHaveLength(1);
+    });
 });

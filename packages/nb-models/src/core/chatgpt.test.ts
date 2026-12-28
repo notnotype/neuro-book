@@ -9,6 +9,8 @@ import {rm} from "node:fs/promises";
 import {join} from "node:path";
 
 import type {CoreSettings, ModelQuery, ModelRequest} from "@notnotype/nb-harness/kernel/contracts";
+import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
+import {costGuard} from "@notnotype/nb-harness/kit/guards";
 import {openCredentials} from "@notnotype/nb-harness/models";
 import type {CredentialStore} from "@notnotype/nb-harness/models";
 import {fail, ok} from "@notnotype/nb-runtime/remote";
@@ -368,6 +370,45 @@ describe("用 ChatGPT 登录（输出 33）", () => {
         const templates = await world.call("templates", {});
         expect(templates.ok && templates.value.some((item) => item.id === "chatgpt")).toBe(false);
         expect(await world.call("addProvider", {template: "chatgpt"})).toMatchObject({ok: false, code: "unknown-template"});
+    });
+
+    it("订阅登录不按美元计入费用上限：usage.cost 为 0、令牌数照常统计，在极低 warnCost/maxCost 护栏下不告警、不报单价未知、不拒发", async () => {
+        const world = await start();
+        await signIn(world);
+        // 单独直连一次：OpenAI 目录里 gpt-5.2 有美元单价，但订阅登录回复的 usage.cost 必须为 0、token 正常。
+        const direct = await world.send("chat/gpt-5.2");
+        expect(direct.stopReason).toBe("stop");
+        expect(direct.usage.input).toBeGreaterThan(0);
+        expect(direct.usage.output).toBeGreaterThan(0);
+        expect(direct.usage.cost).toBe(0);
+
+        // 接入真实内核与 costGuard（极低阈值）：连续两轮均正常完成，既不发 costWarned / costUnpriced，也不以 cost-limit 拒发。
+        const COST = "kit.cost-guard";
+        await using session = await createTestSession({
+            models: world.core.service.port(),
+            extensions: [{extension: costGuard({id: COST, limits: () => ({warnCost: 0.00001, maxCost: 0.00001})}), plugin: "kit"}],
+        });
+        const changed = await session.raw.changeSettings({commandId: "set-chatgpt", patch: {core: {model: "chat/gpt-5.2"}}});
+        expect(changed.ok).toBe(true);
+
+        const first = await session.say("第一句");
+        expect(first.result.reason).toBe("completed");
+        expect(first.result.usage.input).toBeGreaterThan(0);
+        expect(first.result.usage.output).toBeGreaterThan(0);
+        expect(first.result.usage.cost).toBe(0);
+
+        const second = await session.say("第二句");
+        expect(second.result.reason).toBe("completed");
+        expect(second.result.usage.cost).toBe(0);
+
+        const events = (await session.raw.log({afterSeq: 0, limit: 100_000})).events;
+        expect(events.filter((event) => event.type === `${COST}/costWarned`)).toHaveLength(0);
+        expect(events.filter((event) => event.type === `${COST}/costUnpriced`)).toHaveLength(0);
+        const snap = await session.raw.snapshot();
+        expect(snap.usage.input).toBeGreaterThan(0);
+        expect(snap.usage.output).toBeGreaterThan(0);
+        expect(snap.usage.cost).toBe(0);
+        expect(snap.usage.unpriced).toBe(0);
     });
 });
 

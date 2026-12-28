@@ -18,6 +18,7 @@ owners:
 
 - 费用上限是软上限：只在发请求前判断，最后一次可能超出。
 - 单价未知的模型不计入费用，上限对它不起作用，只给一次提示（输出 5）。
+- 登录型订阅服务商（配置带 `login` 标记，如 ChatGPT 订阅账号）走套餐额度，按量费用确知为 0 美元：不触发 `costWarned`、`cost-limit` 或 `costUnpriced`，令牌数照常统计；升级前旧会话里已记下的美元累计不改写。
 - 换模型回退、等额度恢复；“说了要继续却停了”的检测；模型重复循环的纠偏提醒。
 - 对话界面怎样显示这些事件不在这里定。
 
@@ -54,7 +55,7 @@ owners:
 
 3. 费用到告警线（`warnCost > 0` 且累计不小于它）时写 `costWarned{spent, limit}`。同一条线只告警一次；调高告警线后，到新的线再告警。
 4. 费用到上限（`maxCost > 0` 且累计不小于它）时，下一次模型请求不发。对话请求的运行以 `error`、码 `cost-limit` 收口；调高或关掉上限后 `start` 接着跑。拦下不算花费：`ctx.spend` 不变，`runResult` 的 `usage.cost` 不会因此变成 null。预览（`phase` 为 `preview`）不被拦。
-5. `warnCost` 或 `maxCost` 设了、会话第一次出现单价未知的请求时，写一次 `costUnpriced`。
+5. `warnCost` 或 `maxCost` 设了、会话第一次出现单价未知的请求时，写一次 `costUnpriced`。登录型订阅服务商（`provider.login` 非空，如 ChatGPT 订阅账号）的回复费用为 `0`（不视为单价未知），因此不累加美元费用，也不会触发 `costWarned`、`cost-limit` 或 `costUnpriced`；使用 API 密钥的服务商计费行为不变。升级前旧会话日志中已记录的美元费用不改写，之后的新请求按新规则记为 `0`。
 6. 压缩与审批的请求到上限同样不发，按它们自己的失败处理（压缩换方法或失败，审批走现有退路）；下一个对话请求再以 `cost-limit` 收口。只压缩的运行结果是 `compaction-failed`，日志里那条 `modelFailed` 的码是 `cost-limit`。
 
 重复调用：

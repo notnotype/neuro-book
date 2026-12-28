@@ -26,6 +26,26 @@ export interface SettingsTitleClaim {
     readonly back: () => void;
 }
 
+/** 页内子视图条目（如“默认模型”“保护与压缩”）：由设置窗口汇总，交给主页面放在左栏顶部。 */
+export interface SettingsSubViewItem {
+    readonly id: string;
+    readonly label: string;
+    readonly icon: string;
+    readonly alert?: string | null;
+}
+
+/**
+ * 复合设置页（如“服务商与模型”）的子视图协调通道：
+ * 子视图并列在主页面的左栏名单顶部，设置窗口把活动子视图 Teleport 到 `subViewTarget`，左栏始终留在原地不动。
+ */
+export interface SettingsSubViewChannel {
+    readonly active: Readonly<Ref<string>>;
+    readonly items: Readonly<Ref<ReadonlyArray<SettingsSubViewItem>>>;
+    select(id: string): void;
+    readonly subViewTarget: Readonly<ShallowRef<HTMLElement | null>>;
+    attachSubViewTarget(element: HTMLElement): () => void;
+}
+
 export interface SettingsPageChrome {
     /** 页面级操作 Teleport 的目标；标题区还没挂载或已卸载时为 null。 */
     readonly actionsTarget: Readonly<ShallowRef<HTMLElement | null>>;
@@ -51,6 +71,16 @@ export interface SettingsPageChrome {
     readonly showProject: ((key: string) => void) | null;
     /** 动态选项里一个值的名字（`setting-text.ts`）；窗口没给时为 null。 */
     readonly optionLabel: SettingOptionLabel | null;
+    /** 分区级提醒说明（sectionId → 读屏文字）：供页内导航入口显示红点，离开当前页或关窗口时清零。 */
+    readonly sectionAlerts: Readonly<Ref<ReadonlyMap<string, string>>>;
+    /** 登记或清除某个分区的提醒说明（`null` 表示清除）。 */
+    setSectionAlert(sectionId: string, label: string | null): void;
+    /** 清除全部已登记的分区提醒（离开当前页或关闭设置窗口时调用）。 */
+    clearSectionAlerts(): void;
+    /** 当前页的子视图协调通道；普通页为 null。 */
+    readonly subView: Readonly<ShallowRef<SettingsSubViewChannel | null>>;
+    /** 由设置窗口设置或清除当前页的子视图协调通道。 */
+    setSubView(channel: SettingsSubViewChannel | null): void;
 }
 
 export const SETTINGS_PAGE_CHROME: InjectionKey<SettingsPageChrome> = Symbol("nbook.settings.page-chrome");
@@ -70,6 +100,11 @@ export function createPartChrome(window: SettingsPageChrome, leading: () => bool
         claimNote: (note) => window.claimNote(note),
         showProject: window.showProject,
         optionLabel: window.optionLabel,
+        sectionAlerts: window.sectionAlerts,
+        setSectionAlert: (sectionId, label) => window.setSectionAlert(sectionId, label),
+        clearSectionAlerts: () => window.clearSectionAlerts(),
+        subView: window.subView,
+        setSubView: (channel) => window.setSubView(channel),
         attachActions: (element) => {
             own.value = element;
             return () => {
@@ -96,12 +131,36 @@ export function createPageChrome(writable: Readonly<Ref<boolean>>, showProject: 
     const actionsTarget = shallowRef<HTMLElement | null>(null);
     const titleClaim = shallowRef<SettingsTitleClaim | null>(null);
     const note = shallowRef<{readonly text: string} | null>(null);
+    const sectionAlerts = shallowRef<ReadonlyMap<string, string>>(new Map());
+    const subView = shallowRef<SettingsSubViewChannel | null>(null);
     return {
         actionsTarget,
         writable,
         titleClaim,
         showProject,
         optionLabel,
+        sectionAlerts,
+        setSectionAlert: (sectionId, label) => {
+            const current = sectionAlerts.value.get(sectionId);
+            if (label === null) {
+                if (current === undefined) return;
+                const next = new Map(sectionAlerts.value);
+                next.delete(sectionId);
+                sectionAlerts.value = next;
+                return;
+            }
+            if (current === label) return;
+            const next = new Map(sectionAlerts.value);
+            next.set(sectionId, label);
+            sectionAlerts.value = next;
+        },
+        clearSectionAlerts: () => {
+            if (sectionAlerts.value.size > 0) sectionAlerts.value = new Map();
+        },
+        subView,
+        setSubView: (channel) => {
+            subView.value = channel;
+        },
         note: computed(() => note.value?.text ?? null),
         claimNote: (text) => {
             // 同 `claim`：按对象身份认，文字相同的两次登记也不会混。

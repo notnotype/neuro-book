@@ -25,7 +25,7 @@ describe("没有凭据的提示卡", () => {
     it("用 ChatGPT 登录的服务商：卡上说登录，按钮去服务商页的这一家", () => {
         expect(modelNotice({...base, providers: [{id: "chat", name: "ChatGPT", signIn: true}]})).toEqual({
             title: "ChatGPT 还没有登录",
-            message: "“深度”角色绑定的模型要先登录 ChatGPT。",
+            message: "“深度”选的模型要先登录 ChatGPT。",
             icon: "i-lucide-log-in",
             action: {id: "sign-in", label: "去登录"},
             target: {section: PROVIDERS_SECTION, focus: "chat", layer: "user"},

@@ -9,6 +9,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, toValue, watch} from "vue";
 
 import {createPageChrome, SETTINGS_PAGE_CHROME} from "nbook/ui/settings/page-chrome";
+import type {SettingsSubViewItem} from "nbook/ui/settings/page-chrome";
 import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import SettingsPageList from "nbook/ui/settings/SettingsPageList.vue";
 
@@ -107,13 +108,19 @@ const replacement = computed((): SettingsSectionReplacement | null => {
         const from = view.inside?.title ?? view.title;
         return {title: claim.title, backLabel: from, backName: text("window.back", {title: from})};
     }
-    return view.inside === null ? null : {title: view.inside.title, backLabel: view.title, backName: text("window.back", {title: view.title})};
+    if (view.inside !== null) {
+        return {title: view.inside.title, backLabel: view.title, backName: text("window.back", {title: view.title})};
+    }
+    return null;
 });
 
 function back(): void {
     const claim = chrome.titleClaim.value;
-    if (claim !== null) claim.back();
-    else model.leaveInside();
+    if (claim !== null) {
+        claim.back();
+        return;
+    }
+    if (current.value?.inside !== null) model.leaveInside();
 }
 
 const badge = computed(() => {
@@ -154,7 +161,159 @@ const blocks = computed<ReadonlyArray<Block>>(() => {
     return list;
 });
 const alone = computed(() => current.value !== null && (current.value.inside !== null || current.value.parts.length === 1));
+
+// ── “服务商与模型”页内子视图导航（docs/specs/models/settings-pages.md 输出 1）──
+// 左栏名单始终留在页面上，“默认模型”“保护与压缩”与“全部模型”并列在名单顶部，点击仅把对应子视图 Teleport 到右侧工作区。
+type ModelsTabId = "providers" | "roles" | "protection";
+const MODELS_TAB_DEFS: ReadonlyArray<{
+    readonly id: ModelsTabId;
+    readonly labelKey?: "window.modelsTabs.roles" | "window.modelsTabs.protection";
+    readonly icon: string;
+    readonly sections: ReadonlySet<string>;
+}> = [
+    {id: "providers", icon: "i-lucide-server", sections: new Set(["nbook.models.providers"])},
+    {id: "roles", labelKey: "window.modelsTabs.roles", icon: "i-lucide-cpu", sections: new Set(["nbook.models.roles"])},
+    {id: "protection", labelKey: "window.modelsTabs.protection", icon: "i-lucide-shield", sections: new Set(["nbook.agent.reliability", "nbook.models.compaction"])},
+];
+const modelsTab = ref<ModelsTabId>("providers");
+const modelsTabs = computed(() => {
+    const view = current.value;
+    if (view === null || view.id !== "models" || view.inside !== null || view.parts.length <= 1) return [];
+    const present = new Set(view.parts.map((part) => part.id));
+    const available = MODELS_TAB_DEFS.filter((def) => [...def.sections].some((id) => present.has(id)));
+    return available.length >= 2 ? available : [];
+});
+const activeModelsTab = computed(() => modelsTabs.value.find((tab) => tab.id === modelsTab.value) ?? modelsTabs.value[0] ?? null);
+const tabForModelsSection = (sectionId: string | null): ModelsTabId | null => {
+    if (sectionId === null) return null;
+    return modelsTabs.value.find((tab) => tab.sections.has(sectionId))?.id ?? null;
+};
+
+const modelsSubViewItems = computed<ReadonlyArray<SettingsSubViewItem>>(() => modelsTabs.value
+    .flatMap((tab) => {
+        if (tab.labelKey === undefined) return [];
+        let alert: string | null = null;
+        for (const sectionId of tab.sections) {
+            if (alert === null) alert = chrome.sectionAlerts.value.get(sectionId) ?? null;
+        }
+        return [{
+            id: tab.id,
+            label: text(tab.labelKey),
+            icon: tab.icon,
+            alert,
+        }];
+    }));
+
+const subViewTarget = shallowRef<HTMLElement | null>(null);
+const railHosted = computed(() => subViewTarget.value !== null);
+
+watch(modelsTabs, (tabs) => {
+    if (tabs.length < 2) {
+        chrome.setSubView(null);
+        subViewTarget.value = null;
+        return;
+    }
+    chrome.setSubView({
+        active: computed(() => activeModelsTab.value?.id ?? "providers"),
+        items: modelsSubViewItems,
+        select: (id: string) => setModelsTab(id),
+        subViewTarget,
+        attachSubViewTarget: (element: HTMLElement) => {
+            subViewTarget.value = element;
+            return () => {
+                if (subViewTarget.value === element) subViewTarget.value = null;
+            };
+        },
+    });
+}, {immediate: true});
+
+watch([() => current.value?.id, open], ([placeId, isOpen], [prevPlace, prevOpen]) => {
+    if ((prevPlace !== undefined && placeId !== prevPlace) || (!isOpen && prevOpen === true)) {
+        chrome.clearSectionAlerts();
+    }
+});
+
+// 不含子视图 id：在“服务商 / 默认模型 / 保护与压缩”间切换时，已访问的子视图保持挂载（v-show），选中服务商、筛选、折叠、滚动与编辑窗口均保留；
+// 未访问的分段延迟到首次点到时再挂载，避免首开或冷跳某一分段时把别的分段一并挂起多发请求。
 const placeKey = computed(() => (current.value === null ? null : `${current.value.id}\n${current.value.inside?.id ?? ""}`));
+const visitedModelsTabs = ref(new Set<ModelsTabId>());
+
+/**
+ * 全局搜索命中（spotlight）或外部经 section/focus 打开时，在单条同步 watcher 里先算清目标分段再写 `visitedModelsTabs`，
+ * 避免拆成两条 `flush: "sync"` watcher 时因触发先后把旧默认 `"providers"` 提前挂起。
+ */
+watch(
+    [placeKey, open, () => current.value?.id, () => model.section.value, () => model.spotlight.value],
+    ([nextPlace, isOpen, placeId, sec, spot], prev) => {
+        const prevPlaceKey = prev?.[0];
+        const prevOpen = prev?.[1];
+        const prevPlace = prev?.[2];
+        const prevSec = prev?.[3];
+        const placeChanged = prev === undefined || nextPlace !== prevPlaceKey || isOpen !== prevOpen;
+
+        if (placeId === "models" && modelsTabs.value.length > 0) {
+            const fromSpotlight = tabForModelsSection(spot?.section ?? null);
+            if (fromSpotlight !== null) {
+                modelsTab.value = fromSpotlight;
+            } else if (sec !== prevSec) {
+                const fromSec = tabForModelsSection(sec);
+                if (fromSec !== null) modelsTab.value = fromSec;
+                else if (prevPlace !== "models" || !modelsTabs.value.some((tab) => tab.id === modelsTab.value)) {
+                    modelsTab.value = modelsTabs.value[0]!.id;
+                }
+            } else if (prevPlace !== "models" || !modelsTabs.value.some((tab) => tab.id === modelsTab.value)) {
+                modelsTab.value = tabForModelsSection(sec) ?? modelsTabs.value[0]!.id;
+            }
+        }
+
+        const resolved = activeModelsTab.value;
+        if (placeChanged) {
+            const next = new Set<ModelsTabId>();
+            if (isOpen && nextPlace !== null && resolved !== null) next.add(resolved.id);
+            visitedModelsTabs.value = next;
+        } else if (isOpen && resolved !== null && !visitedModelsTabs.value.has(resolved.id)) {
+            const next = new Set(visitedModelsTabs.value);
+            next.add(resolved.id);
+            visitedModelsTabs.value = next;
+        }
+    },
+    {immediate: true, flush: "sync"},
+);
+
+function isBlockInActiveTab(block: Block): boolean {
+    const tab = activeModelsTab.value;
+    if (tab === null) return true;
+    return block.kind === "part" && tab.sections.has(block.part.id);
+}
+function isSubViewPart(block: Block): boolean {
+    return modelsTabs.value.length > 0 && block.kind === "part" && block.part.id !== "nbook.models.providers";
+}
+function isBlockVisible(block: Block): boolean {
+    if (railHosted.value && block.kind === "part" && block.part.id === "nbook.models.providers") return true;
+    return isBlockInActiveTab(block);
+}
+const activeTabBlockCount = computed(() => (activeModelsTab.value === null ? blocks.value.length : blocks.value.filter(isBlockInActiveTab).length));
+const firstActiveTabBlockKey = computed(() => (activeModelsTab.value === null ? null : blocks.value.find(isBlockInActiveTab)?.key ?? null));
+const isBlockAlone = (block: Block): boolean => alone.value || (activeModelsTab.value !== null && activeTabBlockCount.value === 1 && isBlockInActiveTab(block));
+const effectiveFill = computed(() => current.value?.fill === true || activeModelsTab.value !== null);
+
+function isBlockMounted(block: Block): boolean {
+    if (activeModelsTab.value === null || block.kind !== "part") return true;
+    // 左栏始终留在页面上，因此挂起主页面外壳（非服务商子视图时只画左栏，不拉模板表和模型行）；其余子视图首次点到才挂载。
+    if (block.part.id === "nbook.models.providers") return true;
+    const owner = modelsTabs.value.find((tab) => tab.sections.has(block.part.id));
+    return owner === undefined || visitedModelsTabs.value.has(owner.id);
+}
+
+function setModelsTab(next: unknown): void {
+    if (next !== "providers" && next !== "roles" && next !== "protection") return;
+    modelsTab.value = next;
+    if (open.value && !visitedModelsTabs.value.has(next)) {
+        const updated = new Set(visitedModelsTabs.value);
+        updated.add(next);
+        visitedModelsTabs.value = updated;
+    }
+}
 
 const scroller = ref<HTMLElement | null>(null);
 const content = ref<HTMLElement | null>(null);
@@ -162,6 +321,43 @@ const scrolled = ref(false);
 function onScroll(): void {
     scrolled.value = (scroller.value?.scrollTop ?? 0) > 4;
 }
+
+// Chromium 对 display: none 子树里的滚动容器会归零 scrollTop，切换分段前先记下外层与内层滚动位置，切回后恢复。
+const tabScroll = new Map<ModelsTabId, {outer: number; inner: Array<readonly [HTMLElement, number]>}>();
+let lastSpotlightToken = -1;
+watch([placeKey, open], () => {
+    tabScroll.clear();
+});
+watch(activeModelsTab, (_next, prev) => {
+    if (prev === null || prev === undefined) return;
+    const inner: Array<readonly [HTMLElement, number]> = [];
+    for (const sectionId of prev.sections) {
+        const sectionEl = root.value?.querySelector<HTMLElement>(`[data-settings-section="${CSS.escape(sectionId)}"]`);
+        if (sectionEl === null || sectionEl === undefined) continue;
+        const host = sectionEl.closest<HTMLElement>("[data-models-subview-host]");
+        if (host !== null && host.scrollTop > 0) inner.push([host, host.scrollTop] as const);
+        for (const el of sectionEl.querySelectorAll<HTMLElement>("[data-models-scroll], .provider-detail__body, .provider-rail__list, .all-models__scroll")) {
+            if (el.scrollTop > 0) inner.push([el, el.scrollTop] as const);
+        }
+    }
+    tabScroll.set(prev.id, {outer: scroller.value?.scrollTop ?? 0, inner});
+}, {flush: "sync"});
+watch(activeModelsTab, (next, prev) => {
+    if (next === null || prev === null || prev === undefined || next.id === prev.id) return;
+    const spot = model.spotlight.value;
+    if (spot !== null && spot.token !== lastSpotlightToken) {
+        lastSpotlightToken = spot.token;
+        return;
+    }
+    const saved = tabScroll.get(next.id);
+    if (scroller.value !== null) scroller.value.scrollTop = saved?.outer ?? 0;
+    scrolled.value = (scroller.value?.scrollTop ?? 0) > 4;
+    if (saved !== undefined) {
+        for (const [el, top] of saved.inner) {
+            if (el.isConnected) el.scrollTop = top;
+        }
+    }
+}, {flush: "post"});
 
 const positionNow = (): {readonly row: number; readonly layer: number} => ({
     row: model.nav.value.flatMap((group) => group.items).findIndex((item) => item.id === model.place.value),
@@ -199,7 +395,7 @@ function stopSeeking(): void {
 onBeforeUnmount(stopSeeking);
 
 function bring(element: HTMLElement, center: boolean): void {
-    const box = scroller.value;
+    const box = element.closest<HTMLElement>("[data-models-subview-host]") ?? scroller.value;
     if (box === null) return;
     const from = box.getBoundingClientRect();
     const at = element.getBoundingClientRect();
@@ -366,7 +562,7 @@ function onLeaveOpen(open: boolean): void {
             <div class="settings-window__split">
                 <SettingsSide ref="side" :window="model" />
                 <div v-if="current === null" class="settings-window__main"><p class="settings-window__empty">{{ text('window.empty') }}</p></div>
-                <div v-else class="settings-window__main" :data-settings-place="current.id" :data-settings-inside="current.inside?.id" :data-fill="current.fill ? '' : undefined">
+                <div v-else class="settings-window__main" :data-settings-place="current.id" :data-settings-inside="current.inside?.id" :data-fill="effectiveFill ? '' : undefined" :data-settings-tab="activeModelsTab?.id">
                     <SettingsSectionHeading
                         :title="current.title"
                         :badge="badge"
@@ -387,17 +583,29 @@ function onLeaveOpen(open: boolean): void {
                                 <Button v-else-if="model.bound.value" size="sm" variant="secondary" data-settings-to-book @click="model.setLayer('project')">{{ model.projectTitle.value === null ? text('window.toBookUntitled') : text('window.toBook', {title: model.projectTitle.value}) }}</Button>
                             </div>
                             <template v-for="block in blocks" :key="block.key">
-                                <SettingsPart
-                                    v-if="block.kind === 'part'"
-                                    v-show="claimed === null || claimed === block.part.id"
+                                <Teleport v-if="block.kind === 'part' && isBlockMounted(block)" :to="subViewTarget" :disabled="!(railHosted && isSubViewPart(block))">
+                                    <SettingsPart
+                                        v-show="(claimed === null || claimed === block.part.id) && isBlockVisible(block)"
+                                        class="settings-window__block"
+                                        :data-subview-block="railHosted && isSubViewPart(block) ? '' : undefined"
+                                        :data-tab-hidden="isBlockInActiveTab(block) ? undefined : ''"
+                                        :data-tab-first="firstActiveTabBlockKey === block.key ? '' : undefined"
+                                        :window="model"
+                                        :part="block.part"
+                                        :alone="isBlockAlone(block)"
+                                        :quiet="current.notice === 'shared'"
+                                        :allow-browse-when-locked="block.part.id === 'nbook.models.providers'"
+                                        @claimed="(value: boolean) => { claimed = value ? block.part.id : null; }"
+                                    />
+                                </Teleport>
+                                <SettingsGroup
+                                    v-else-if="block.kind === 'entries'"
+                                    v-show="claimed === null && isBlockInActiveTab(block)"
                                     class="settings-window__block"
-                                    :window="model"
-                                    :part="block.part"
-                                    :alone="alone"
-                                    :quiet="current.notice === 'shared'"
-                                    @claimed="(value: boolean) => { claimed = value ? block.part.id : null; }"
-                                />
-                                <SettingsGroup v-else v-show="claimed === null" class="settings-window__block" bare>
+                                    :data-tab-hidden="isBlockInActiveTab(block) ? undefined : ''"
+                                    :data-tab-first="firstActiveTabBlockKey === block.key ? '' : undefined"
+                                    bare
+                                >
                                     <SettingsPageList
                                         class="settings-window__entries"
                                         :items="block.entries.map((entry) => ({id: entry.id, title: entry.name, ...(entry.description === null ? {} : {description: entry.description})}))"
@@ -449,6 +657,7 @@ function onLeaveOpen(open: boolean): void {
     min-height: 0;
     border-radius: inherit;
     background: var(--settings-window-surface);
+    container-name: settings-window;
     container-type: inline-size;
     /* 自成一层：标题区滚动时垫的底不盖住外框画的关闭按钮。 */
     isolation: isolate;
@@ -492,6 +701,15 @@ function onLeaveOpen(open: boolean): void {
     margin-top: 28px;
 }
 
+/* 同一页里别的分段用 v-show 保留挂载：隐藏的兄弟不给当前分段首块加顶距，共用提示条后照旧留 28px。 */
+.settings-window__block[data-tab-hidden] + .settings-window__block {
+    margin-top: 0;
+}
+
+.settings-window__share ~ .settings-window__block[data-tab-first] {
+    margin-top: 28px;
+}
+
 /* 整块的分区：不封顶、外层不滚动，高度由窗口给。 */
 .settings-window__main[data-fill] .settings-window__scroll {
     overflow: hidden;
@@ -505,9 +723,67 @@ function onLeaveOpen(open: boolean): void {
     flex-direction: column;
 }
 
-.settings-window__main[data-fill] .settings-window__block {
+.settings-window__main[data-fill] .settings-window__block:not([data-subview-block]) {
+    display: flex;
     min-height: 0;
     flex: 1;
+    flex-direction: column;
+}
+
+.settings-window__main[data-fill] .settings-window__block:not([data-subview-block]) :deep(.settings-part__body) {
+    min-height: 0;
+    flex: 1;
+}
+
+/*
+ * “服务商与模型”页：整块模式（data-fill）把标题区与下方双栏做流式纵排，两侧内缩收紧为 24px 把横向空间留给双栏与模型表；
+ * 标题区右端仍保留 56px（与其余分区一致），给窗口右上角悬浮的关闭按钮留空，避免“改过 N 项 / 全部还原”贴近或压住 ×；
+ * 窗口缩到 600px 以下时关闭按钮上移到左栏顶行，标题区右端恢复为 `--settings-inset`。其余 11 页不受影响。
+ * 不在 `__main` 上再声明 `container-type: inline-size`，以免劫持内部 `SettingsSectionHeading` 与下方 `@container (max-width: 600px)` 对 `.settings-window` 宽度的判定。
+ */
+.settings-window__main[data-settings-place="models"][data-fill] {
+    --settings-inset: 24px;
+
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-window__main[data-settings-place="models"][data-fill] :deep(.settings-section-heading) {
+    position: relative;
+    flex: none;
+    padding-right: max(var(--settings-inset), 56px);
+}
+
+.settings-window__main[data-settings-place="models"][data-fill] .settings-window__scroll {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 0 var(--settings-inset) 16px;
+}
+
+.settings-window__main[data-settings-place="models"][data-fill] .settings-window__share {
+    margin-bottom: var(--space-3);
+}
+
+.settings-window__main[data-settings-place="models"][data-fill] .settings-window__share + .settings-window__block,
+.settings-window__main[data-settings-place="models"][data-fill] .settings-window__share ~ .settings-window__block[data-tab-first] {
+    margin-top: 0;
+}
+
+@container settings-window (max-width: 840px) {
+    .settings-window__main[data-settings-place="models"]:not([data-fill]) .settings-window__scroll {
+        padding-top: 72px;
+        padding-inline: 16px;
+        scroll-padding-top: 72px;
+    }
+
+    .settings-window__main[data-settings-place="models"][data-fill] :deep(.settings-section-heading) {
+        padding-left: 16px;
+    }
+
+    .settings-window__main[data-settings-place="models"][data-fill] .settings-window__scroll {
+        padding-inline: 16px;
+    }
 }
 
 .settings-window__share {
@@ -548,6 +824,10 @@ function onLeaveOpen(open: boolean): void {
         --settings-inset: 16px;
 
         flex-direction: column;
+    }
+
+    .settings-window__main[data-settings-place="models"][data-fill] :deep(.settings-section-heading) {
+        padding-right: var(--settings-inset);
     }
 
     .settings-window__scroll {

@@ -61,7 +61,7 @@ const takeFocus = (): string | null => {
         <LabFixtureControls>
             <Button size="sm" variant="secondary" @click="toggleFailing">{{ failing ? "恢复写入" : "让写入失败" }}</Button>
         </LabFixtureControls>
-        <div class="models-page-fixture" :class="{'models-page-fixture--narrow': scene.includes('-narrow')}">
+        <div class="models-page-fixture" :class="{'models-page-fixture--providers': !scene.startsWith('roles'), 'models-page-fixture--narrow': scene.includes('-narrow')}">
             <RolesPage v-if="scene.startsWith('roles')" :store="store" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" data-lab-subject />
             <ProvidersPage v-else :store="store" :connect="connect" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" :open-external="openExternal" data-lab-subject />
         </div>
@@ -69,10 +69,15 @@ const takeFocus = (): string | null => {
 </template>
 
 <style scoped>
-/* 与设置窗口右边同一种底色与栏宽：段落自己是一张张卡片。 */
+/* 与设置窗口右边同一种底色与栏宽：“服务商”给双栏足够宽与高，窄场景切到单列下拉。 */
 .models-page-fixture {
     width: min(760px, 100%);
     padding: var(--space-5);
+}
+
+.models-page-fixture--providers {
+    width: min(920px, 100%);
+    height: 620px;
 }
 
 .models-page-fixture--narrow {

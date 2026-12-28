@@ -8,3 +8,5 @@ export {memoryIconStore, memoryModelsConfig, memorySourceStore} from "./memory-s
 export type {MemoryModelsConfig, MemoryModelsConfigOptions} from "./memory-store";
 export {startFakeOpenAiEndpoint} from "./fake-endpoint";
 export type {FakeOpenAiEndpoint} from "./fake-endpoint";
+export {startFakeChatgpt} from "./fake-chatgpt";
+export type {FakeChatgpt} from "./fake-chatgpt";
