@@ -1592,16 +1592,27 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     }
 
     /** 发送结果未知：消息标出来，可以重发或移除，重发带上原来的附件。明确被拒：撤掉，文字与附件放回输入框，说明原因。 */
-    function settleSend(target: Current, optimisticId: string, sent: PendingSend, result: {ok: boolean; code?: string; value?: {readonly value?: {readonly placement?: string}}}): void {
+    function settleSend(target: Current, optimisticId: string, sent: PendingSend, result: {ok: boolean; code?: string; value?: {readonly replayed?: boolean; readonly value?: {readonly placement?: string; readonly runId?: string | null}}}): void {
         if (current !== target) return;
         if (result.ok) {
-            // 受理了。交给运行的（`taken`）等它的 `input` 按 `commandId` 确认：实时帧与重连后按路径重建都会清（nb-agent-ui 的转录器），
-            // 合并的那一条前面还有别人的话先跑时，它要留着显示“前面还有 N 条”。别的去向排队区会显示它，这里撤掉。
-            if (result.value?.value?.placement !== "taken") target.transcript.removeOptimistic(optimisticId);
+            // 与 kernel-transcript 的 `commandAccepted` 同口径：只有开启了新运行（`placement === "taken"` 且 `runId` 为字符串）才保留乐观消息等 `input` 帧；
+            // 排进已有运行/待审批队列（`runId === null`）的撤掉乐观消息，交由排队区展示。若命中幂等重放且本地队列尚无此条（之前丢了实时帧），补拉一次快照同步。
+            const payload = result.value?.value;
+            const opened = payload?.placement === undefined ? typeof payload?.runId === "string" : payload.placement === "taken" && typeof payload.runId === "string";
+            if (!opened) target.transcript.removeOptimistic(optimisticId);
+            if (result.value?.replayed === true && !opened && !target.transcript.queue().some((item) => item.commandId === sent.commandId)) {
+                queueWork(target, () => refreshAfterResync(target));
+            }
             bump();
             return;
         }
         if (UNKNOWN_OUTCOME.has(result.code ?? "")) {
+            // 在途重连后的快照或路径可能已确认这条入队/落盘：不再重新标成 unknown。
+            if (!target.transcript.hasOptimistic(optimisticId) || target.transcript.queue().some((item) => item.commandId === sent.commandId)) {
+                target.transcript.removeOptimistic(optimisticId);
+                bump();
+                return;
+            }
             target.transcript.markOptimisticUnknown(optimisticId);
             unknownSends.set(optimisticId, sent);
         } else {
@@ -1645,7 +1656,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const mode: "steer" | "followup" | undefined = hasPendingSync ? "followup" : delivery === "prompt" ? undefined : delivery;
         const id = commandId();
         const optimisticId = `optimistic-${id}`;
-        target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
+        target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now(), queued: mode !== undefined});
         bump();
         const sent: PendingSend = {commandId: id, input, restore, typed, ...(mode === undefined ? {} : {mode})};
         settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, ...(mode === undefined ? {} : {mode})}));
@@ -1691,7 +1702,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 写了字：与普通发送一样有乐观消息，结果未知时可以用同一个指令 id 重发（带上放行方式）。
                 const id = commandId();
                 const optimisticId = `optimistic-${id}`;
-                target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
+                target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now(), queued: mode !== undefined});
                 bump();
                 const sent: PendingSend = {commandId: id, input, release: mode, typed: typed!.text, restore: typed!.restore};
                 settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, release: mode}));
@@ -2467,6 +2478,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 const sent = unknownSends.get(action.messageId);
                 if (sent === undefined || target === null) return;
                 unknownSends.delete(action.messageId);
+                target.transcript.markOptimisticPending(action.messageId);
+                bump();
                 settleSend(target, action.messageId, sent, await remote.send({sessionId: target.id, commandId: sent.commandId, input: sent.input, ...(sent.mode === undefined ? {} : {mode: sent.mode}), ...(sent.replaces === undefined ? {} : {replaces: sent.replaces}), ...(sent.release === undefined ? {} : {release: sent.release})}));
                 return;
             }

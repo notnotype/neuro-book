@@ -5052,6 +5052,102 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         expect(rewrites).toEqual([]);
     });
 
+    test("F1 真实边界：服务端已受理排队话但丢回包与帧时，重发在途回到 pending、命中幂等 replay 后不再卡 unknown 且排队区可见；在途重连后超时也不卡死", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const base = await harness(w);
+        let dropFrames = false;
+        let triggerResync: (() => void) | null = null;
+        let sendIntercept: ((input: unknown, forward: () => Promise<unknown>) => Promise<unknown>) | null = null;
+        const flaky = new Proxy(base.client, {get(target, key, receiver) {
+            if (key === "events") {
+                return {
+                    ...target.events,
+                    frames: {
+                        subscribe: (input: unknown, onFrame: (frame: unknown) => void, options?: {onResync?: () => void; onEnd?: (reason: unknown) => void}) => {
+                            triggerResync = options?.onResync ?? null;
+                            return target.events.frames.subscribe(input as never, (frame) => {
+                                if (!dropFrames) onFrame(frame);
+                            }, options as never);
+                        },
+                    },
+                };
+            }
+            if (key !== "send") return Reflect.get(target, key, receiver);
+            return async (input: unknown) => {
+                if (sendIntercept !== null) return sendIntercept(input, () => target.send(input as never));
+                return target.send(input as never);
+            };
+        }}) as SessionsClient;
+
+        const h = await harness(w, {remote: flaky, owners: await ownersFor(w)});
+        await h.host.open(ownedId);
+        await until("打开", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready");
+
+        // 挂一条审批，让后续发话进入排队（服务端返回 placement: "taken", runId: null）。
+        endpoint.script({tool: "write", args: {path: "profile://f1-boundary.md", content: "内容"}}, "写好了", "收到重发的话", "收到重连后的话");
+        h.host.act({type: "composer.submit", text: "写个测试文件", delivery: "prompt"});
+        await until("等审批", () => approvals(h.ctx()).length === 1);
+
+        // 场景 A：真实服务端已受理，但客户端丢了实时帧与 RPC 回包 -> 点重发命中真实 replay()（不重推帧）。
+        sendIntercept = async (_input, forward) => {
+            dropFrames = true;
+            const real = await forward();
+            expect(real).toMatchObject({ok: true, value: {value: {placement: "taken", runId: null}}});
+            dropFrames = false;
+            sendIntercept = null;
+            return {ok: false, code: "unknown-outcome"};
+        };
+        h.host.act({type: "composer.submit", text: "真实受理但丢回包的话", delivery: "prompt"});
+        await until("标成 unknown", () => h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown"));
+        const unknownId = h.ctx().messages.find((message) => (message as {delivery?: string}).delivery === "unknown")!.id;
+
+        // 重发期间先挂住 RPC，验证界面立即从 unknown 回到 pending，放行后命中 replay() 撤掉乐观消息且排队区显现该条。
+        let releaseReplay!: () => void;
+        const replayHeld = new Promise<void>((resolve) => { releaseReplay = resolve; });
+        let replaySeen: unknown = null;
+        sendIntercept = async (_input, forward) => {
+            const real = await forward();
+            replaySeen = real;
+            await replayHeld;
+            sendIntercept = null;
+            return real;
+        };
+        h.host.act({type: "message.resend", messageId: unknownId});
+        await until("重发在途回到 pending", () => h.ctx().messages.some((message) => message.id === unknownId && (message as {delivery?: string}).delivery === "pending"));
+        releaseReplay();
+        await until("replay 后撤掉乐观消息且排队区可见", () => !h.ctx().messages.some((message) => message.id === unknownId) && h.ctx().composer.queued.some((item) => item.text === "真实受理但丢回包的话"));
+        expect(replaySeen).toMatchObject({ok: true, value: {replayed: true, value: {placement: "taken", runId: null}}});
+
+        // 场景 B：在途 pending 期间服务端已入队、触发 WS 重连（onResync -> applySnapshot），随后旧 RPC 返回 timeout。
+        let finishOldRpc!: () => void;
+        const oldRpcHeld = new Promise<void>((resolve) => { finishOldRpc = resolve; });
+        let serverQueued!: () => void;
+        const serverQueuedDone = new Promise<void>((resolve) => { serverQueued = resolve; });
+        sendIntercept = async (_input, forward) => {
+            dropFrames = true;
+            await forward();
+            dropFrames = false;
+            serverQueued();
+            await oldRpcHeld;
+            sendIntercept = null;
+            return {ok: false, code: "timeout"};
+        };
+        h.host.act({type: "composer.submit", text: "在途重连后超时的话", delivery: "prompt"});
+        await serverQueuedDone;
+        triggerResync?.();
+        await until("重连快照把在途已入队的话显现到排队区", () => h.ctx().composer.queued.some((item) => item.text === "在途重连后超时的话"));
+        finishOldRpc();
+        await until("旧 RPC 超时后仍不卡成 unknown 且排队区留着", () => sendIntercept === null && h.ctx().composer.queued.some((item) => item.text === "在途重连后超时的话"));
+        expect(h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown")).toBe(false);
+
+        // 拒绝审批后两条排队的话按顺序只送出一次。
+        h.host.act({type: "input.submit", batchKey: approvals(h.ctx())[0]!.id, resolutions: {kind: "approval", decision: "deny"}});
+        await until("两条排队话都跑完", () => h.ctx().composer.queued.length === 0 && assistants(h.ctx().messages).at(-1)?.text === "收到重连后的话");
+        expect(h.ctx().messages.filter((message) => message.kind === "user" && message.blocks.some((b) => b.kind === "text" && b.text === "真实受理但丢回包的话"))).toHaveLength(1);
+        await idle(h);
+    });
+
     test("F3：有归属会话里只折叠对应本会话子代理批活的回执；后台命令、插件任务、混装回执与短回执照旧显示", async () => {
         const w = await world();
         const ownedId = await ownedSession(w);
