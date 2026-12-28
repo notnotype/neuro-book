@@ -1,0 +1,50 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "lab-batch1-verify",
+    "answerId": "20261228T193527637Z-da8d9c9b",
+    "artifactVersion": 3,
+    "contentHash": "c594c1b55d2bd81d7282315417bc6356dfaed0dbc7d6c27077d37072f0dc4814",
+    "submittedAt": "2026-12-28T19:35:27.260Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t07-live-b1-v2": "revise"
+    },
+    "comments": {
+        "t07-live-b1-v2": "这个委托单这个地方比较丑，太丑了。还有截图里的这个地方，hover的时候，它这一整行都没有背景颜色变化，所以这里比较丑。你看一下原稿，看看我们这里是否正确还原了。\n\n还有一点，这个记忆文件这里也比较丑，而且特别丑。而且还有bug。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261228T193527637Z-da8d9c9b/1.png",
+            "questionId": "t07-live-b1-v2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 21845,
+            "width": 399,
+            "height": 299
+        },
+        {
+            "key": "20261228T193527637Z-da8d9c9b/2.png",
+            "questionId": "t07-live-b1-v2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 93006,
+            "width": 1302,
+            "height": 708
+        },
+        {
+            "key": "20261228T193527637Z-da8d9c9b/3.png",
+            "questionId": "t07-live-b1-v2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 45217,
+            "width": 1201,
+            "height": 431
+        }
+    ]
+}
