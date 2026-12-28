@@ -617,8 +617,8 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
         </AgentConversationHead>
 
         <div class="acv-stack">
-            <!-- 盖着时下面整块不可用，不卸载：滚动位置、草稿与向导填到一半的都留着。 -->
-            <div class="acv-main" :inert="props.covered">
+            <!-- 盖着时下面整块不可用且从视觉与层叠树隐藏，不卸载：滚动位置、草稿与向导填到一半的都留着，内层 sticky 吸顶条绝不穿透。 -->
+            <div class="acv-main" :class="{'is-covered': props.covered}" :inert="props.covered">
                 <div class="acv-body">
                     <!-- 消息流带 data-nb-agent="skip"：应用内 Agent 的界面快照不列消息内容（docs/specs/ui/agent-conversation-view.md“边界与兼容”）；输入框与状态栏在它外面，照常列出。 -->
                     <div ref="streamRef" class="acv-stream" :class="{'acv-stream--faded': !streamAtTop}" data-agent-stream data-nb-agent="skip" @scroll.passive="onStreamScroll">
@@ -877,11 +877,19 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 }
 
 .acv-main {
+    position: relative;
+    z-index: 0;
+    isolation: isolate;
     display: flex;
     flex: 1;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+}
+
+.acv-main.is-covered {
+    visibility: hidden;
+    pointer-events: none;
 }
 
 /* 同步向导的 70cqh / 85cqh 相对这里。 */

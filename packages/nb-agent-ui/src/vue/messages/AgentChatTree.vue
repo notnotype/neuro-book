@@ -138,17 +138,18 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                                 <IconButton icon-class="i-lucide-ellipsis" size="xs" :title="t('messages.more')" :aria-label="t('messages.tree.chatMore', {title: chat.title})" :data-chat-more="chat.sessionId" />
                             </DropdownMenu>
                         </span>
-                        <IconButton
+                        <button
                             v-if="(chat.works?.length ?? 0) > 0"
-                            class="acv-tree__chevron"
+                            type="button"
+                            class="acv-tree__chevron nb-ui-focus-ring-inset"
                             :class="{'is-open': chat.open}"
-                            icon-class="i-lucide-chevron-right"
-                            size="xs"
                             :aria-label="chat.open ? t('messages.tree.collapseWorks', {title: chat.title}) : t('messages.tree.expandWorks', {title: chat.title, count: chat.works!.length})"
                             :aria-expanded="chat.open"
                             :data-chat-toggle="chat.sessionId"
                             @click="emit('action', {type: 'chat.toggle', sessionId: chat.sessionId, open: !chat.open})"
-                        />
+                        >
+                            <span class="i-lucide-chevron-right acv-tree__chevron-ico" aria-hidden="true" />
+                        </button>
                     </template>
                 </div>
                 <Collapsible v-if="(chat.works?.length ?? 0) > 0" :open="chat.open">
@@ -295,19 +296,31 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 }
 
 .acv-tree__line:hover {
-    background: var(--bg-subtle);
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
+}
+
+.acv-tree__line:hover .acv-tree__row {
+    color: var(--text-main);
 }
 
 .acv-tree__line.is-current {
-    background: var(--bg-main);
+    background: color-mix(in srgb, var(--bg-hover) 92%, var(--bg-sidebar));
+}
+
+.acv-tree__line.is-current:hover {
+    background: color-mix(in srgb, var(--bg-hover) 94%, var(--text-main));
 }
 
 :root[data-nb-appearance="dark"] .acv-tree__line:hover {
-    background: color-mix(in srgb, var(--bg-hover) 48%, var(--bg-sidebar));
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
 }
 
 :root[data-nb-appearance="dark"] .acv-tree__line.is-current {
-    background: color-mix(in srgb, var(--bg-hover) 72%, var(--bg-sidebar));
+    background: color-mix(in srgb, var(--bg-hover) 88%, var(--bg-sidebar));
+}
+
+:root[data-nb-appearance="dark"] .acv-tree__line.is-current:hover {
+    background: color-mix(in srgb, var(--bg-hover) 92%, var(--text-main));
 }
 
 .acv-tree__row {
@@ -362,8 +375,13 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 
 .acv-tree__row--quiet:hover,
 .acv-tree__files-sub .acv-tree__row:hover {
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
     color: var(--text-main);
+}
+
+:root[data-nb-appearance="dark"] .acv-tree__row--quiet:hover,
+:root[data-nb-appearance="dark"] .acv-tree__files-sub .acv-tree__row:hover {
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
 }
 
 .acv-tree__row.is-unavailable {
@@ -470,16 +488,34 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 
 .acv-tree__chevron {
     position: absolute;
-    top: 3px;
-    right: 3px;
+    top: 4px;
+    right: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
     border-radius: var(--radius-tag);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-.acv-tree__chevron :deep(span) {
+.acv-tree__chevron:hover {
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    color: var(--text-main);
+}
+
+.acv-tree__chevron-ico {
+    width: 12px;
+    height: 12px;
     transition: transform var(--motion-move) var(--ease-layout);
 }
 
-.acv-tree__chevron.is-open :deep(span),
+.acv-tree__chevron.is-open .acv-tree__chevron-ico,
 .acv-tree__turn.is-open {
     transform: rotate(90deg);
 }

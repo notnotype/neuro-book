@@ -370,6 +370,8 @@ defineExpose({
 .delegates-cover {
     position: absolute;
     inset: 0;
+    z-index: 10;
+    isolation: isolate;
     /* 和它盖住的聊天白纸同一个底色（fusion.md 第 1 批）。 */
     background: var(--panel-surface);
 }

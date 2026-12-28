@@ -402,17 +402,18 @@ onUpdated(() => {
                                         @click="onMoreClick($event, contact.key)"
                                     />
                                 </span>
-                                <IconButton
+                                <button
                                     v-if="contact.tree != null"
-                                    class="acv-messages-list__chevron"
+                                    type="button"
+                                    class="acv-messages-list__chevron nb-ui-focus-ring-inset"
                                     :class="{'is-open': contact.tree.open}"
-                                    icon-class="i-lucide-chevron-right"
-                                    size="xs"
                                     :aria-label="t(contact.tree.open ? 'messages.tree.collapse' : 'messages.tree.expand', {name: contact.name})"
                                     :aria-expanded="contact.tree.open"
                                     :data-messages-tree-toggle="contact.key"
                                     @click="toggleTree(contact)"
-                                />
+                                >
+                                    <span class="i-lucide-chevron-right acv-messages-list__chevron-ico" aria-hidden="true" />
+                                </button>
                             </div>
                             <Collapsible v-if="contact.tree != null" :open="contact.tree.open">
                                 <AgentChatTree :name="contact.name" :tree="contact.tree" :selected-session="props.selectedSession" :now="props.now" :locale="props.locale" @action="emit('tree', contact.key, $event)" />
@@ -469,9 +470,9 @@ onUpdated(() => {
     width: 100%;
     height: 30px;
     padding: 0 28px 0 30px;
-    border: var(--border-w) solid transparent;
+    border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-button-sm);
-    background: var(--bg-subtle);
+    background: color-mix(in srgb, var(--panel-surface) 82%, var(--bg-sidebar));
     color: var(--text-main);
     font-family: inherit;
     font-size: var(--text-sm);
@@ -480,7 +481,7 @@ onUpdated(() => {
 }
 
 :root[data-nb-appearance="dark"] .acv-messages-list__search-input {
-    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
+    background: color-mix(in srgb, var(--bg-hover) 50%, var(--bg-sidebar));
 }
 
 .acv-messages-list__search-input::placeholder {
@@ -591,20 +592,28 @@ onUpdated(() => {
 
 .acv-messages-list__own:hover .acv-messages-list__row,
 .acv-messages-list__item.is-menu .acv-messages-list__row {
-    background: var(--bg-subtle);
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
 }
 
 .acv-messages-list__row.is-current {
-    background: var(--bg-main);
+    background: color-mix(in srgb, var(--bg-hover) 92%, var(--bg-sidebar));
+}
+
+.acv-messages-list__own:hover .acv-messages-list__row.is-current {
+    background: color-mix(in srgb, var(--bg-hover) 94%, var(--text-main));
 }
 
 :root[data-nb-appearance="dark"] .acv-messages-list__own:hover .acv-messages-list__row,
 :root[data-nb-appearance="dark"] .acv-messages-list__item.is-menu .acv-messages-list__row {
-    background: color-mix(in srgb, var(--bg-hover) 48%, var(--bg-sidebar));
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
 }
 
 :root[data-nb-appearance="dark"] .acv-messages-list__row.is-current {
-    background: color-mix(in srgb, var(--bg-hover) 72%, var(--bg-sidebar));
+    background: color-mix(in srgb, var(--bg-hover) 88%, var(--bg-sidebar));
+}
+
+:root[data-nb-appearance="dark"] .acv-messages-list__own:hover .acv-messages-list__row.is-current {
+    background: color-mix(in srgb, var(--bg-hover) 92%, var(--text-main));
 }
 
 /* 展开着：底色标在下面开着的那一场上，这一行只加重名字。 */
@@ -638,16 +647,34 @@ onUpdated(() => {
 .acv-messages-list__chevron {
     position: absolute;
     top: 50%;
-    right: 4px;
-    margin-top: -12px;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-top: -10px;
+    padding: 0;
+    border: 0;
     border-radius: var(--radius-tag);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-.acv-messages-list__chevron :deep(span) {
+.acv-messages-list__chevron:hover {
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    color: var(--text-main);
+}
+
+.acv-messages-list__chevron-ico {
+    width: 12px;
+    height: 12px;
     transition: transform var(--motion-move) var(--ease-layout);
 }
 
-.acv-messages-list__chevron.is-open :deep(span) {
+.acv-messages-list__chevron.is-open .acv-messages-list__chevron-ico {
     transform: rotate(90deg);
 }
 
@@ -742,11 +769,17 @@ onUpdated(() => {
     gap: 2px;
     padding: 2px;
     border-radius: calc(var(--radius-control) - 4px);
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
+    box-shadow: -10px 0 12px color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
     opacity: 0;
     pointer-events: none;
     transform: translateY(-50%);
-    transition: opacity var(--motion-fast) var(--ease-layout);
+    transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+:root[data-nb-appearance="dark"] .acv-messages-list__ops {
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
+    box-shadow: -10px 0 12px color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
 }
 
 .has-tree .acv-messages-list__ops {

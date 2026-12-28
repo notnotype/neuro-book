@@ -1966,4 +1966,30 @@ describe("插进来的消息（t49 切片 3）", () => {
         expect(codeLabel.attributes("title")).toBe(rawUri);
         view.unmount();
     });
+
+    it("covered 为真时主聊天区保留 DOM 但加 is-covered 与 inert，避免内层 sticky 吸顶条穿透盖层", async () => {
+        const view = mount(AgentConversationView, {
+            props: {
+                ctx: context(),
+                registry,
+                locale: "zh-CN",
+                renderers: {markdown: FakeMarkdown},
+                services: {resolveAttachmentUrl: () => null, resolveTriggerMenu: () => ({items: []})},
+                covered: false,
+            },
+            attachTo: document.body,
+        });
+        expect(view.get(".acv-main").classes()).not.toContain("is-covered");
+        expect(view.get(".acv-main").attributes("inert")).toBeUndefined();
+
+        await view.setProps({covered: true});
+        await nextTick();
+        expect(view.get(".acv-main").classes()).toContain("is-covered");
+        expect(view.get(".acv-main").attributes("inert")).toBeDefined();
+
+        await view.setProps({covered: false});
+        await nextTick();
+        expect(view.get(".acv-main").classes()).not.toContain("is-covered");
+        view.unmount();
+    });
 });
