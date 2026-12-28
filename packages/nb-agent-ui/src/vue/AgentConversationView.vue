@@ -888,7 +888,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 }
 
 .acv-main.is-covered {
-    visibility: hidden;
+    opacity: 0;
     pointer-events: none;
 }
 

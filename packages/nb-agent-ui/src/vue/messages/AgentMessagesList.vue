@@ -336,7 +336,7 @@ onUpdated(() => {
                             v-for="contact in section.contacts"
                             :key="contact.key"
                             class="acv-messages-list__item"
-                            :class="{'is-menu': menuOpen && menu?.key === contact.key, 'has-ops': hasOps(contact), 'has-tree': contact.tree != null}"
+                            :class="{'is-menu': menuOpen && menu?.key === contact.key, 'has-ops': hasOps(contact), 'has-tree': contact.tree != null, 'is-expanded': contact.tree?.open === true}"
                         >
                             <div class="acv-messages-list__own">
                                 <button
@@ -360,7 +360,7 @@ onUpdated(() => {
                                         </Transition>
                                     </span>
                                     <span class="acv-messages-list__body">
-                                        <span class="acv-messages-list__line">
+                                        <span class="acv-messages-list__line acv-messages-list__line--first">
                                             <span class="acv-messages-list__name">{{ contact.name }}</span>
                                             <Transition name="acv-messages-pin">
                                                 <span v-if="isPinned(contact)" class="i-lucide-pin acv-messages-list__pin" aria-hidden="true" data-messages-pin />
@@ -378,43 +378,52 @@ onUpdated(() => {
                                         </span>
                                     </span>
                                 </button>
-                                <!-- 与行并列（按钮里不能套按钮）：悬停或聚焦这一行时露出快捷新开聊天与“更多”。 -->
-                                <span v-if="hasOps(contact)" class="acv-messages-list__ops">
-                                    <Tooltip v-if="contact.tree != null" :text="t('messages.tree.newChatFor', {name: contact.name})" side="top">
+                                <!-- 与行并列（按钮里不能套按钮）：对齐首行右缘 R - 5px，展开态柔和显露 `+` 与 `v`，悬停/聚焦露出 `…`，不碰第二行摘要与未读徽标。 -->
+                                <span v-if="hasOps(contact)" class="acv-messages-list__trail">
+                                    <span v-if="canPin(contact)" class="acv-messages-list__op acv-messages-list__op--more">
                                         <IconButton
-                                            icon-class="i-lucide-plus"
+                                            class="acv-messages-list__more-btn"
+                                            icon-class="i-lucide-ellipsis"
                                             size="xs"
-                                            :aria-label="t('messages.tree.newChatFor', {name: contact.name})"
-                                            :disabled="contact.tree.creating"
-                                            :data-messages-contact-new-chat="contact.key"
-                                            @click="emit('tree', contact.key, {type: 'chat.create'})"
+                                            :title="t('messages.more')"
+                                            :aria-label="t('messages.more')"
+                                            aria-haspopup="menu"
+                                            :aria-expanded="menuOpen && menu?.key === contact.key && menu.part === 'more' ? 'true' : 'false'"
+                                            :data-messages-contact-more="contact.key"
+                                            @click="onMoreClick($event, contact.key)"
                                         />
-                                    </Tooltip>
-                                    <IconButton
-                                        v-if="canPin(contact)"
-                                        icon-class="i-lucide-ellipsis"
-                                        size="xs"
-                                        :title="t('messages.more')"
-                                        :aria-label="t('messages.more')"
-                                        aria-haspopup="menu"
-                                        :aria-expanded="menuOpen && menu?.key === contact.key && menu.part === 'more' ? 'true' : 'false'"
-                                        :data-messages-contact-more="contact.key"
-                                        @click="onMoreClick($event, contact.key)"
-                                    />
+                                    </span>
+                                    <span v-if="contact.tree != null" class="acv-messages-list__op acv-messages-list__op--new-chat">
+                                        <Tooltip :text="t('messages.tree.newChat')" side="top">
+                                            <button
+                                                type="button"
+                                                class="acv-messages-list__trail-btn nb-ui-focus-ring-inset"
+                                                :aria-label="t('messages.tree.newChatFor', {name: contact.name})"
+                                                :aria-disabled="contact.tree.creating ? 'true' : undefined"
+                                                :disabled="contact.tree.creating"
+                                                :data-messages-contact-new-chat="contact.key"
+                                                :data-chat-new="contact.key"
+                                                @click="contact.tree.creating || emit('tree', contact.key, {type: 'chat.create'})"
+                                            >
+                                                <span :class="contact.tree.creating ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-plus'" class="acv-messages-list__trail-ico" aria-hidden="true" />
+                                            </button>
+                                        </Tooltip>
+                                    </span>
+                                    <button
+                                        v-if="contact.tree != null"
+                                        type="button"
+                                        class="acv-messages-list__chevron acv-messages-list__trail-btn nb-ui-focus-ring-inset"
+                                        :class="{'is-open': contact.tree.open}"
+                                        :aria-label="t(contact.tree.open ? 'messages.tree.collapse' : 'messages.tree.expand', {name: contact.name})"
+                                        :aria-expanded="contact.tree.open"
+                                        :data-messages-tree-toggle="contact.key"
+                                        @click="toggleTree(contact)"
+                                    >
+                                        <span class="i-lucide-chevron-right acv-messages-list__chevron-ico" aria-hidden="true" />
+                                    </button>
                                 </span>
-                                <button
-                                    v-if="contact.tree != null"
-                                    type="button"
-                                    class="acv-messages-list__chevron nb-ui-focus-ring-inset"
-                                    :class="{'is-open': contact.tree.open}"
-                                    :aria-label="t(contact.tree.open ? 'messages.tree.collapse' : 'messages.tree.expand', {name: contact.name})"
-                                    :aria-expanded="contact.tree.open"
-                                    :data-messages-tree-toggle="contact.key"
-                                    @click="toggleTree(contact)"
-                                >
-                                    <span class="i-lucide-chevron-right acv-messages-list__chevron-ico" aria-hidden="true" />
-                                </button>
                             </div>
+                            <p v-if="contact.tree != null && !contact.tree.open && contact.tree.problem !== null" class="acv-messages-list__tree-problem" role="alert" data-chat-tree-problem>{{ contact.tree.problem }}</p>
                             <Collapsible v-if="contact.tree != null" :open="contact.tree.open">
                                 <AgentChatTree :name="contact.name" :tree="contact.tree" :selected-session="props.selectedSession" :now="props.now" :locale="props.locale" @action="emit('tree', contact.key, $event)" />
                             </Collapsible>
@@ -579,7 +588,7 @@ onUpdated(() => {
     align-items: center;
     gap: 9px;
     width: 100%;
-    padding: 7px 8px;
+    padding: 7px 5px 7px 8px;
     border: 0;
     border-radius: var(--radius-control);
     background: none;
@@ -621,8 +630,13 @@ onUpdated(() => {
     font-weight: var(--weight-strong);
 }
 
-.has-tree .acv-messages-list__row {
-    padding-inline-end: 30px;
+/* 只有首行（名字 + 时间）给右端图标组让位，第二行摘要与未读徽标保持满宽并严格齐右到 R - 5px。 */
+.has-tree .acv-messages-list__line--first {
+    padding-inline-end: 26px;
+}
+
+.has-tree.is-expanded .acv-messages-list__line--first {
+    padding-inline-end: 52px;
 }
 
 .acv-messages-list__face {
@@ -644,16 +658,25 @@ onUpdated(() => {
     background: var(--status-warning);
 }
 
-.acv-messages-list__chevron {
+.acv-messages-list__trail {
     position: absolute;
-    top: 50%;
-    right: 6px;
+    top: 4px;
+    right: 5px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 24px;
+    border-radius: var(--radius-tag);
+    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.acv-messages-list__trail-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 20px;
-    height: 20px;
-    margin-top: -10px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 0;
     border-radius: var(--radius-tag);
@@ -663,8 +686,28 @@ onUpdated(() => {
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-.acv-messages-list__chevron:hover {
-    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+.acv-messages-list__trail-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text-main) 8%, transparent);
+    color: var(--text-main);
+}
+
+.acv-messages-list__trail-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.acv-messages-list__trail-ico {
+    width: 13px;
+    height: 13px;
+}
+
+.acv-messages-list__more-btn {
+    border-radius: var(--radius-tag);
+    color: var(--text-muted);
+}
+
+.acv-messages-list__more-btn:hover {
+    background: color-mix(in srgb, var(--text-main) 8%, transparent);
     color: var(--text-main);
 }
 
@@ -701,7 +744,7 @@ onUpdated(() => {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
 }
 
@@ -756,41 +799,55 @@ onUpdated(() => {
 }
 
 /*
- * 悬停操作区（新开聊天 + 更多）：悬停或聚焦这一行时露出，平滑盖在时间槽上；看不见时不接指针。
- * 没有悬停的设备（触屏）上一直露着，时间一直让位。
+ * 行尾操作按钮（更多 `…` 与新建聊天 `+`）：
+ * - `+` 在展开态默认柔和显露（opacity 0.72），与 `v` 并排且首行时间自动左移让位；
+ * - 悬停、键盘聚焦或菜单打开时 `…` 与 `+` 完整显露，首行时间平滑淡出并附暖色左渐隐衬底防超长名字透底；
+ * - 触屏设备（@media (hover: none)）下常显。
  */
-.acv-messages-list__ops {
-    position: absolute;
-    top: 50%;
-    right: 6px;
-    z-index: 2;
+.acv-messages-list__op {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border-radius: calc(var(--radius-control) - 4px);
-    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
-    box-shadow: -10px 0 12px color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
     opacity: 0;
     pointer-events: none;
-    transform: translateY(-50%);
-    transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
-:root[data-nb-appearance="dark"] .acv-messages-list__ops {
-    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
-    box-shadow: -10px 0 12px color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
+.is-expanded .acv-messages-list__op--new-chat {
+    opacity: 0.72;
+    pointer-events: auto;
 }
 
-.has-tree .acv-messages-list__ops {
-    right: 30px;
-}
-
-.acv-messages-list__own:hover .acv-messages-list__ops,
-.acv-messages-list__own:focus-within .acv-messages-list__ops,
-.acv-messages-list__item.is-menu .acv-messages-list__ops {
+.acv-messages-list__own:hover .acv-messages-list__op,
+.acv-messages-list__own:focus-within .acv-messages-list__op,
+.acv-messages-list__item.is-menu .acv-messages-list__op {
     opacity: 1;
     pointer-events: auto;
+}
+
+.acv-messages-list__own:hover .acv-messages-list__trail,
+.acv-messages-list__own:focus-within .acv-messages-list__trail,
+.acv-messages-list__item.is-menu .acv-messages-list__trail {
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
+    box-shadow: -10px 0 10px color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
+}
+
+:root[data-nb-appearance="dark"] .acv-messages-list__own:hover .acv-messages-list__trail,
+:root[data-nb-appearance="dark"] .acv-messages-list__own:focus-within .acv-messages-list__trail,
+:root[data-nb-appearance="dark"] .acv-messages-list__item.is-menu .acv-messages-list__trail {
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
+    box-shadow: -10px 0 10px color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
+}
+
+.acv-messages-list__own:has(.acv-messages-list__row.is-current):hover .acv-messages-list__trail,
+.acv-messages-list__own:has(.acv-messages-list__row.is-current):focus-within .acv-messages-list__trail {
+    background: color-mix(in srgb, var(--bg-hover) 94%, var(--text-main));
+    box-shadow: -10px 0 10px color-mix(in srgb, var(--bg-hover) 94%, var(--text-main));
+}
+
+:root[data-nb-appearance="dark"] .acv-messages-list__own:has(.acv-messages-list__row.is-current):hover .acv-messages-list__trail,
+:root[data-nb-appearance="dark"] .acv-messages-list__own:has(.acv-messages-list__row.is-current):focus-within .acv-messages-list__trail {
+    background: color-mix(in srgb, var(--bg-hover) 92%, var(--text-main));
+    box-shadow: -10px 0 10px color-mix(in srgb, var(--bg-hover) 92%, var(--text-main));
 }
 
 .has-ops > .acv-messages-list__own:hover .acv-messages-list__meta,
@@ -800,7 +857,7 @@ onUpdated(() => {
 }
 
 @media (hover: none) {
-    .acv-messages-list__ops {
+    .acv-messages-list__op {
         opacity: 1;
         pointer-events: auto;
     }
@@ -808,6 +865,12 @@ onUpdated(() => {
     .acv-messages-list__item.has-ops .acv-messages-list__meta {
         opacity: 0;
     }
+}
+
+.acv-messages-list__tree-problem {
+    margin: 2px 8px 4px 22px;
+    color: var(--status-danger);
+    font-size: var(--text-xs);
 }
 
 .acv-messages-list__second {

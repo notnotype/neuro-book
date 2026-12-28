@@ -416,6 +416,7 @@ export default {
     },
     delegates: {
         label: "委托单",
+        breadcrumb: "委托单导航",
         groups: {wait: "需要你", active: "进行中", closed: "已关闭"},
         handle: "去处理",
         empty: "还没有派出去的活",
@@ -590,8 +591,8 @@ export default {
             expand: "展开 {{name}} 的聊天",
             collapse: "收起 {{name}} 的聊天",
             label: "{{name}} 的聊天",
-            newChat: "新聊天",
-            newChatFor: "和 {{name}} 新开聊天",
+            newChat: "新建聊天",
+            newChatFor: "和 {{name}} 新建聊天",
             creating: "正在新开聊天…",
             unread: "有新话",
             unreadCount: "{{count}} 条未读",

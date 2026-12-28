@@ -2704,7 +2704,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return createAgentContext({
             session: target === null || meta === undefined ? null : {
                 id: target.id,
-                title: target.loading ? deps.text.t(agentText("conversation.loading")) : identity?.name ?? meta.title ?? "",
+                // 归属 Bot 的身份名已就绪时直接保持显示，切换同一位 Bot 的主/副聊天期间不闪回“正在加载…”导致头部按钮右移抖动（C2）。
+                title: identity?.name ?? (target.loading ? deps.text.t(agentText("conversation.loading")) : meta.title ?? ""),
                 ...(identity?.avatar === undefined ? {} : {avatar: identity.avatar}),
                 // 第一屏读 identity，不读 title：联系人读不到时 title 回落成会话自己的标题（agent/conversation 输出 75）。
                 ...(identity === null ? {} : {identity: {name: identity.name, ...(identity.avatar === undefined ? {} : {avatar: identity.avatar})}}),

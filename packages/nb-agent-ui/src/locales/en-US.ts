@@ -425,6 +425,7 @@ export default {
     },
     delegates: {
         label: "Delegated tasks",
+        breadcrumb: "Delegated tasks breadcrumb",
         groups: {wait: "Needs you", active: "In progress", closed: "Closed"},
         handle: "Review",
         empty: "No tasks sent out yet",

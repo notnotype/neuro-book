@@ -836,6 +836,11 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         await toggle.trigger("click");
         await nextTick();
         expect(toggle.attributes("aria-expanded")).toBe("true");
+        // 树内不画独占一行的“+ 新聊天”，Bot 行右端提供轻量“+”新建聊天按钮
+        expect(view.find("[data-chat-tree] [data-chat-new]").exists()).toBe(false);
+        const createBtn = view.get("[data-messages-contact-new-chat='nbook.bots/lyra']");
+        await createBtn.trigger("click");
+        expect(view.emitted("tree")?.at(-1)).toEqual(["nbook.bots/lyra", {type: "chat.create"}]);
         view.unmount();
     });
 });

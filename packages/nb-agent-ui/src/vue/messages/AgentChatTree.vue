@@ -135,7 +135,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                         </button>
                         <span v-if="!chat.main" class="acv-tree__menu">
                             <DropdownMenu :items="itemsOf(chat)" align="end" @select="(id: string) => onMenu(id, chat)">
-                                <IconButton icon-class="i-lucide-ellipsis" size="xs" :title="t('messages.more')" :aria-label="t('messages.tree.chatMore', {title: chat.title})" :data-chat-more="chat.sessionId" />
+                                <IconButton class="acv-tree__more-btn" icon-class="i-lucide-ellipsis" size="xs" :title="t('messages.more')" :aria-label="t('messages.tree.chatMore', {title: chat.title})" :data-chat-more="chat.sessionId" />
                             </DropdownMenu>
                         </span>
                         <button
@@ -183,10 +183,6 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                 </Collapsible>
             </li>
         </ul>
-        <button v-if="props.tree.state.kind === 'ready'" type="button" class="acv-tree__row acv-tree__row--quiet nb-ui-focus-ring-inset" :aria-disabled="props.tree.creating" data-chat-new @click="props.tree.creating || emit('action', {type: 'chat.create'})">
-            <span :class="props.tree.creating ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-plus'" class="acv-tree__icon" aria-hidden="true" />
-            <span class="acv-tree__title">{{ props.tree.creating ? t("messages.tree.creating") : t("messages.tree.newChat") }}</span>
-        </button>
         <p v-if="props.tree.problem !== null" class="acv-tree__note acv-tree__note--failed" role="alert" data-chat-tree-problem>{{ props.tree.problem }}</p>
         <template v-if="props.tree.files !== null">
             <button type="button" class="acv-tree__row acv-tree__row--quiet nb-ui-focus-ring-inset" :aria-expanded="props.tree.files.open" :title="props.tree.files.attention ?? undefined" data-tree-files-toggle @click="emit('action', {type: 'files.toggle', open: !props.tree.files.open})">
@@ -331,7 +327,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     width: 100%;
     min-width: 0;
     height: 30px;
-    padding: 0 6px 0 8px;
+    padding: 0 5px 0 8px;
     border: 0;
     border-radius: calc(var(--radius-control) - 3px);
     background: none;
@@ -342,9 +338,9 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-/* 聊天一行右端留出箭头位：没有派出去的活的那几场，时间也对在同一条线上。 */
-.acv-tree__line:not(.acv-tree__line--work) > .acv-tree__row {
-    padding-inline-end: 28px;
+/* 只有带派出去的活的行才在右端留出折叠箭头位；没有箭头的副聊天让时间与悬停 `…` 按钮直接齐右到 R - 5px。 */
+.acv-tree__line.has-works > .acv-tree__row {
+    padding-inline-end: 31px;
 }
 
 .acv-tree__line.is-current .acv-tree__row {
@@ -358,7 +354,7 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 
 .acv-tree__row--work {
     height: 28px;
-    padding: 0 6px;
+    padding: 0 5px 0 6px;
     border-radius: calc(var(--radius-control) - 4px);
 }
 
@@ -459,6 +455,11 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
+.acv-tree__line.has-menu .acv-tree__time {
+    min-width: 24px;
+    text-align: end;
+}
+
 .acv-tree__count {
     flex-shrink: 0;
     min-width: 17px;
@@ -488,13 +489,13 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 
 .acv-tree__chevron {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: 3px;
+    right: 5px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 0;
     border-radius: var(--radius-tag);
@@ -528,16 +529,27 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 .acv-tree__stop {
     position: absolute;
     top: 50%;
-    right: 4px;
+    right: 5px;
     display: inline-flex;
     opacity: 0;
     pointer-events: none;
-    transform: translateY(-50%) scale(0.88);
+    transform: translateY(-50%) scale(0.92);
     transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
 }
 
-.acv-tree__menu {
-    right: 28px;
+/* 有派出去的活的副聊天把 `…` 放在折叠箭头左侧，不与箭头重叠；没有活的副聊天直接齐右到 R - 5px。 */
+.acv-tree__line.has-works .acv-tree__menu {
+    right: 31px;
+}
+
+.acv-tree__more-btn {
+    border-radius: var(--radius-tag);
+    color: var(--text-muted);
+}
+
+.acv-tree__more-btn:hover {
+    background: color-mix(in srgb, var(--text-main) 8%, transparent);
+    color: var(--text-main);
 }
 
 .acv-tree__stop-btn {
