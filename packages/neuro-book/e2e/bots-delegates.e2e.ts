@@ -110,7 +110,8 @@ async function send(page: Page, text: string): Promise<void> {
 /** 新开一场，等它开着；交回会话 id。 */
 async function newChat(page: Page): Promise<string> {
     const before = await rows(page).count();
-    await page.locator("[data-chat-new]").click();
+    await contact(page).hover();
+    await page.locator(`[data-messages-contact-new-chat="${LYRA}"]`).click();
     await expect(rows(page)).toHaveCount(before + 1);
     const current = page.locator('[data-chat][aria-current="true"]:not([data-chat-main])');
     await expect(current).toHaveCount(1);
@@ -232,6 +233,8 @@ test("委托单：主聊天里处理副聊天派的活，确认卡批准后做�
     await expect(delegate(page, "改人物卡")).toContainText("去改一下");
 
     await delegate(page, "改人物卡").click();
+    await expect(delegates(page).locator("[data-delegate-breadcrumb]")).toContainText("委托单");
+    await expect(delegates(page).locator("[data-delegate-breadcrumb]")).toContainText("改人物卡");
     await expect(delegates(page).locator("[data-delegate-back]")).toBeFocused();
     const card = delegates(page).locator("[data-delegate-asks]");
     await expect(card).toContainText("人物卡.md");

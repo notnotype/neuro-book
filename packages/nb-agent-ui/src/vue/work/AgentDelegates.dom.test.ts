@@ -47,7 +47,7 @@ describe("AgentDelegates 清单", () => {
 });
 
 describe("AgentDelegates 看一件", () => {
-    it("点一行请宿主换过去，焦点到返回；返回时焦点回到那一行", async () => {
+    it("点一行请宿主换过去，顶部展示“委托单 / 任务标题”面包屑且焦点到返回；点“委托单”返回并把焦点放回那一行", async () => {
         const view = mountDelegates(list);
         const row = view.get<HTMLElement>("[data-delegate='b']");
         row.element.focus();
@@ -55,6 +55,10 @@ describe("AgentDelegates 看一件", () => {
         expect(actionsOf(view)).toEqual([{type: "work.show", id: "b"}]);
         await view.setProps({view: {...list, detail: detail({id: "b"})}});
         await vi.waitFor(() => expect(document.activeElement).toBe(view.get("[data-delegate-back]").element));
+        const crumb = view.get("[data-delegate-breadcrumb]");
+        expect(crumb.text()).toContain("委托单");
+        expect(crumb.text()).toContain("活 b");
+        expect(crumb.get("[aria-current='page']").text()).toBe("活 b");
         await view.get("[data-delegate-back]").trigger("click");
         expect(actionsOf(view).at(-1)).toEqual({type: "work.show", id: null});
         await view.setProps({view: list});

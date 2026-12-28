@@ -223,6 +223,7 @@ const resetSeq = ref(0);
 const lyraTreeOpen = ref(true);
 const lyraMainWorksOpen = ref(true);
 const otherTreeOpen = ref<Record<string, boolean>>({});
+const extraLyraChats = shallowRef<readonly {readonly sessionId: string; readonly title: string; readonly at: number}[]>([]);
 const pendingItems = shallowRef<PendingInputView[]>([]);
 const mainExtraMessages = shallowRef<MessageView[]>([]);
 const subchatExtraMessages = shallowRef<MessageView[]>([]);
@@ -237,6 +238,7 @@ function initForScene(scene: BotPanelShowcaseScene): void {
     actionNotice.value = null;
     lyraTreeOpen.value = true;
     lyraMainWorksOpen.value = true;
+    extraLyraChats.value = [];
     mainExtraMessages.value = [];
     subchatExtraMessages.value = [];
     if (scene === "approval") {
@@ -584,6 +586,17 @@ const sections = computed<MessagesContactSection[]>(() => [{
                         open: false,
                         works: [],
                     },
+                    ...extraLyraChats.value.map((item) => ({
+                        sessionId: item.sessionId,
+                        main: false,
+                        title: item.title,
+                        at: item.at,
+                        unread: 0,
+                        activity: "idle" as const,
+                        unavailable: null,
+                        open: false,
+                        works: [],
+                    })),
                 ],
             },
         },
@@ -794,6 +807,21 @@ function onTreeAction(key: string, action: MessagesTreeAction): void {
         if (action.sessionId === "session-lyra-main" || action.sessionId === "session-lyra-sub1") {
             activeSessionId.value = action.sessionId;
             activeFace.value = "chat";
+        }
+        return;
+    }
+    if (action.type === "chat.create") {
+        if (key === "nbook.bots/lyra") {
+            const index = extraLyraChats.value.length + 1;
+            extraLyraChats.value = [
+                ...extraLyraChats.value,
+                {sessionId: `session-lyra-new-${index}`, title: `新聊天 ${index}`, at: NOW},
+            ];
+            lyraTreeOpen.value = true;
+            actionNotice.value = `已为星璃新建聊天（新聊天 ${index}）`;
+        } else {
+            otherTreeOpen.value = {...otherTreeOpen.value, [key]: true};
+            actionNotice.value = "已新建聊天";
         }
         return;
     }

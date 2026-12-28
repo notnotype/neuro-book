@@ -79,11 +79,27 @@ describe("BotPanelShowcase 完整 Bot 面板整体画布", () => {
         s.unmount();
     });
 
-    it("面板头可在聊天 / 委托单 / 记忆与文件之间实时切换", async () => {
+    it("面板头可在聊天 / 委托单 / 记忆与文件之间实时切换，委托单详情带面包屑且左栏无“+ 新聊天”独占行", async () => {
         const wrapper = mountShowcase("approval");
+        // 左栏树底部不再出现独占一行的“+ 新聊天”，Bot 行右端提供轻量“+”新建聊天按钮
+        expect(wrapper.find("[data-chat-tree] [data-chat-new]").exists()).toBe(false);
+        await wrapper.get("[data-messages-contact-new-chat='nbook.bots/lyra']").trigger("click");
+        await nextTick();
+        expect(wrapper.get("[data-showcase-notice]").text()).toContain("新建聊天");
+
         await wrapper.get("[data-delegates-switch] [data-value='delegates']").trigger("click");
         await nextTick();
         expect(wrapper.find("[data-agent-delegates]").exists()).toBe(true);
+
+        // 点进委托详情检查“委托单 / 任务标题”面包屑并返回列表
+        await wrapper.get("[data-delegate='sub-place']").trigger("click");
+        await nextTick();
+        const crumb = wrapper.get("[data-delegate-breadcrumb]");
+        expect(crumb.text()).toContain("委托单");
+        expect(crumb.text()).toContain("核对第 42 章霜渡地名");
+        await wrapper.get("[data-delegate-back]").trigger("click");
+        await nextTick();
+        expect(wrapper.find("[data-delegate-detail]").exists()).toBe(false);
 
         await wrapper.get("[data-delegates-switch] [data-value='files']").trigger("click");
         await nextTick();

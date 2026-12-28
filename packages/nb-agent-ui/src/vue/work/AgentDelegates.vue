@@ -144,26 +144,47 @@ function onReplyKeydown(event: KeyboardEvent): void {
             </div>
             <div v-else :key="detail.id" class="acv-delegates__page acv-delegates__page--item" data-delegate-detail>
                 <header class="acv-delegates__head">
-                    <IconButton size="sm" icon-class="i-lucide-arrow-left" :aria-label="t('delegates.back')" :title="t('delegates.back')" data-delegate-back @click="emit('action', {type: 'work.show', id: null})" />
-                    <div class="acv-delegates__body">
-                        <h3 class="acv-delegates__name">{{ current?.title ?? "" }}</h3>
-                        <p v-if="current !== null" class="acv-delegates__line">
-                            <span class="acv-delegates__status" :data-tone="current.state" data-delegate-status>
-                                <span :class="ICON[current.state]" class="acv-delegates__icon acv-delegates__icon--small" :data-tone="current.state" aria-hidden="true" />
-                                {{ t(`work.states.${current.state}`) }}
-                            </span>
-                            <span v-if="current.time !== ''" class="acv-delegates__time">{{ current.time }}</span>
-                            <button type="button" class="acv-delegates__from nb-ui-focus-ring" :aria-label="t('delegates.openChat', {title: current.chat.title})" data-delegate-chat @click="emit('action', {type: 'delegates.openChat', sessionId: current.chat.sessionId})">{{ t("delegates.from", {title: current.chat.title}) }}</button>
-                        </p>
+                    <div class="acv-delegates__head-top">
+                        <nav class="acv-delegates__crumb" :aria-label="t('delegates.breadcrumb')" data-delegate-breadcrumb>
+                            <ol class="acv-delegates__crumb-list">
+                                <li class="acv-delegates__crumb-item">
+                                    <button
+                                        type="button"
+                                        class="acv-delegates__back nb-ui-focus-ring"
+                                        :aria-label="t('delegates.back')"
+                                        :title="t('delegates.back')"
+                                        data-delegate-back
+                                        @click="emit('action', {type: 'work.show', id: null})"
+                                    >
+                                        <span class="i-lucide-chevron-left acv-delegates__back-ico" aria-hidden="true" />
+                                        <span>{{ t("delegates.label") }}</span>
+                                    </button>
+                                </li>
+                                <li class="acv-delegates__crumb-sep" aria-hidden="true">/</li>
+                                <li class="acv-delegates__crumb-item acv-delegates__crumb-item--current" aria-current="page">
+                                    <h3 class="acv-delegates__name">{{ current?.title ?? "" }}</h3>
+                                </li>
+                            </ol>
+                        </nav>
+                        <div class="acv-delegates__actions">
+                            <Button v-if="detail.actions.stop" size="sm" variant="secondary" icon-class="i-lucide-square" :loading="detail.busy" data-delegate-stop @click="emit('action', {type: 'work.stop', id: detail.id})">{{ t("work.stop") }}</Button>
+                            <Button v-if="detail.actions.again !== null" size="sm" variant="secondary" icon-class="i-lucide-rotate-ccw" :loading="detail.busy" data-delegate-again @click="emit('action', {type: 'work.again', id: detail.id})">{{ t(detail.actions.again === "retry" ? "work.retry" : "work.continue") }}</Button>
+                            <Tooltip v-if="detail.actions.viewInSessions" :text="t('work.viewInSessions')" side="bottom">
+                                <IconButton size="sm" icon-class="i-lucide-list-tree" :aria-label="t('work.viewInSessions')" data-delegate-view-in-sessions @click="emit('action', {type: 'work.viewInSessions', id: detail.id})" />
+                            </Tooltip>
+                            <Tooltip v-if="detail.actions.openSession" :text="t('work.openSession')" side="bottom">
+                                <IconButton size="sm" icon-class="i-lucide-maximize-2" :aria-label="t('work.openSession')" data-delegate-open-session @click="emit('action', {type: 'work.openSession', id: detail.id})" />
+                            </Tooltip>
+                        </div>
                     </div>
-                    <Button v-if="detail.actions.stop" size="sm" variant="secondary" icon-class="i-lucide-square" :loading="detail.busy" data-delegate-stop @click="emit('action', {type: 'work.stop', id: detail.id})">{{ t("work.stop") }}</Button>
-                    <Button v-if="detail.actions.again !== null" size="sm" variant="secondary" icon-class="i-lucide-rotate-ccw" :loading="detail.busy" data-delegate-again @click="emit('action', {type: 'work.again', id: detail.id})">{{ t(detail.actions.again === "retry" ? "work.retry" : "work.continue") }}</Button>
-                    <Tooltip v-if="detail.actions.viewInSessions" :text="t('work.viewInSessions')" side="bottom">
-                        <IconButton size="sm" icon-class="i-lucide-list-tree" :aria-label="t('work.viewInSessions')" data-delegate-view-in-sessions @click="emit('action', {type: 'work.viewInSessions', id: detail.id})" />
-                    </Tooltip>
-                    <Tooltip v-if="detail.actions.openSession" :text="t('work.openSession')" side="bottom">
-                        <IconButton size="sm" icon-class="i-lucide-maximize-2" :aria-label="t('work.openSession')" data-delegate-open-session @click="emit('action', {type: 'work.openSession', id: detail.id})" />
-                    </Tooltip>
+                    <p v-if="current !== null" class="acv-delegates__line acv-delegates__head-meta">
+                        <span class="acv-delegates__status" :data-tone="current.state" data-delegate-status>
+                            <span :class="ICON[current.state]" class="acv-delegates__icon acv-delegates__icon--small" :data-tone="current.state" aria-hidden="true" />
+                            {{ t(`work.states.${current.state}`) }}
+                        </span>
+                        <span v-if="current.time !== ''" class="acv-delegates__time">{{ current.time }}</span>
+                        <button type="button" class="acv-delegates__from nb-ui-focus-ring" :aria-label="t('delegates.openChat', {title: current.chat.title})" data-delegate-chat @click="emit('action', {type: 'delegates.openChat', sessionId: current.chat.sessionId})">{{ t("delegates.from", {title: current.chat.title}) }}</button>
+                    </p>
                 </header>
                 <div class="acv-delegates__flow">
                     <p v-if="detail.steps === null" class="acv-delegates__note" data-delegate-steps-loading>{{ t("work.stepsLoading") }}</p>
@@ -215,25 +236,25 @@ function onReplyKeydown(event: KeyboardEvent): void {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 20px;
+    gap: 14px;
     width: 100%;
     max-width: 740px;
     min-height: 0;
     margin-inline: auto;
-    padding: 20px 24px 28px;
+    padding: 14px 24px 22px;
     overflow-y: auto;
     scrollbar-width: thin;
 }
 
 .acv-delegates__page--item {
-    gap: 14px;
+    gap: 12px;
     overflow: hidden;
 }
 
 .acv-delegates__group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
 }
 
 .acv-delegates__heading {
@@ -267,13 +288,13 @@ function onReplyKeydown(event: KeyboardEvent): void {
     font-variant-numeric: tabular-nums;
 }
 
-/* 暖宣纸轻分组容器：圆角托底 + 仅行间内缩发丝线，悬停发丝线淡出、整行亮出柔和暖色，无满屏灰横线。 */
+/* 暖宣纸轻分组容器：紧凑圆角托底 + 仅行间内缩发丝线，悬停发丝线淡出、整行亮出柔和暖色，无满屏灰横线。 */
 .acv-delegates__list {
     display: flex;
     flex-direction: column;
-    padding: 4px;
+    padding: 3px;
     border: var(--border-w) solid var(--divider);
-    border-radius: 14px;
+    border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--bg-subtle) 32%, var(--panel-surface));
 }
 
@@ -285,12 +306,12 @@ function onReplyKeydown(event: KeyboardEvent): void {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     width: 100%;
-    min-height: 54px;
-    padding: 10px 12px;
+    min-height: 44px;
+    padding: 6px 10px;
     border: 0;
-    border-radius: var(--radius-button-sm);
+    border-radius: calc(var(--radius-control) - 3px);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -303,8 +324,8 @@ function onReplyKeydown(event: KeyboardEvent): void {
     content: "";
     position: absolute;
     top: 0;
-    right: 12px;
-    left: 48px;
+    right: 10px;
+    left: 44px;
     height: 1px;
     background: var(--divider);
     opacity: 0.72;
@@ -338,9 +359,9 @@ function onReplyKeydown(event: KeyboardEvent): void {
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
     background: color-mix(in srgb, var(--bg-hover) 48%, var(--panel-surface));
 }
 
@@ -398,7 +419,7 @@ function onReplyKeydown(event: KeyboardEvent): void {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 3px;
+    gap: 1px;
     min-width: 0;
 }
 
@@ -407,7 +428,7 @@ function onReplyKeydown(event: KeyboardEvent): void {
     color: var(--text-main);
     font-size: calc(var(--text-sm) - 0.5px);
     font-weight: 560;
-    line-height: 1.4;
+    line-height: 1.32;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -438,7 +459,7 @@ function onReplyKeydown(event: KeyboardEvent): void {
     margin: 0;
     color: var(--text-muted);
     font-size: var(--text-xs);
-    line-height: 1.45;
+    line-height: 1.35;
 }
 
 .acv-delegates__said {
@@ -450,12 +471,12 @@ function onReplyKeydown(event: KeyboardEvent): void {
 .acv-delegates__chat {
     flex: 0 0 auto;
     max-width: 180px;
-    padding: 0 7px;
+    padding: 0 6px;
     border-radius: var(--radius-tag, 6px);
     background: color-mix(in srgb, var(--bg-hover) 50%, var(--panel-surface));
     color: var(--text-muted);
     font-size: var(--text-2xs);
-    line-height: 18px;
+    line-height: 16px;
 }
 
 :root[data-nb-appearance="dark"] .acv-delegates__chat {
@@ -492,14 +513,14 @@ function onReplyKeydown(event: KeyboardEvent): void {
 /* 整行就是按钮，这一格只把要做的事说出来。 */
 .acv-delegates__handle {
     flex-shrink: 0;
-    padding: 2px 9px;
+    padding: 1px 8px;
     border: var(--border-w) solid color-mix(in srgb, var(--status-warning) 28%, transparent);
     border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--status-warning) 12%, transparent);
     color: var(--status-warning);
     font-size: calc(var(--text-xs) - 0.5px);
     font-weight: var(--weight-medium);
-    line-height: 18px;
+    line-height: 17px;
     transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
 }
 
@@ -511,19 +532,107 @@ function onReplyKeydown(event: KeyboardEvent): void {
 .acv-delegates__head {
     display: flex;
     flex-shrink: 0;
-    align-items: flex-start;
-    gap: 10px;
-    padding-bottom: 14px;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 12px;
     border-bottom: var(--border-w) solid var(--divider);
+}
+
+.acv-delegates__head-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+}
+
+.acv-delegates__crumb {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.acv-delegates__crumb-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.acv-delegates__crumb-item {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.acv-delegates__crumb-item--current {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.acv-delegates__back {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 3px;
+    height: 26px;
+    margin-inline-start: -5px;
+    padding: 0 7px 0 4px;
+    border: 0;
+    border-radius: var(--radius-tag, 6px);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: calc(var(--text-sm) - 1px);
+    font-weight: var(--weight-medium);
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-delegates__back:hover {
+    background: color-mix(in srgb, var(--bg-hover) 62%, var(--panel-surface));
+    color: var(--text-main);
+}
+
+:root[data-nb-appearance="dark"] .acv-delegates__back:hover {
+    background: color-mix(in srgb, var(--bg-hover) 56%, var(--panel-surface));
+}
+
+.acv-delegates__back-ico {
+    width: 14px;
+    height: 14px;
+    opacity: 0.78;
+}
+
+.acv-delegates__crumb-sep {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    opacity: 0.55;
+    user-select: none;
 }
 
 .acv-delegates__name {
     margin: 0;
     color: var(--text-main);
-    font-size: var(--text-lg);
+    font-size: calc(var(--text-sm) + 1px);
     font-weight: 650;
-    line-height: 1.4;
+    line-height: 1.35;
     overflow-wrap: anywhere;
+}
+
+.acv-delegates__actions {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+}
+
+.acv-delegates__head-meta {
+    flex-wrap: wrap;
 }
 
 .acv-delegates__status {
@@ -761,7 +870,7 @@ function onReplyKeydown(event: KeyboardEvent): void {
         padding: var(--space-3);
     }
 
-    .acv-delegates__head {
+    .acv-delegates__head-top {
         flex-wrap: wrap;
     }
 
