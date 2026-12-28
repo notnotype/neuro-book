@@ -15,7 +15,7 @@ import {GALLERY_LOOK} from "./components/gallery/gallery";
 import type {GalleryLook} from "./components/gallery/gallery";
 import {catalogKinds} from "./entry-catalog";
 import type {EntryForeshadowRegistry} from "./entry-foreshadows";
-import {ENTRY_PAGE_ICON} from "./entry-page";
+import {resolveKindIcon} from "./kind-icons";
 import {useCanonText} from "./text";
 import {useEntryCatalog} from "./use-entry-catalog";
 import {writeBlocked} from "./writable";
@@ -54,7 +54,7 @@ export function createGalleryPage(options: GalleryPageOptions): EditorPageImplem
                     const catalog = useEntryCatalog(world, () => mounted, [...new Set(hiddenEntryKinds(registered))]);
                     options.foreshadows.want();
                     const items = computed(() => catalog.items.value ?? []);
-                    const kinds = computed(() => catalogKinds(items.value, registered.map((kind) => kind.kind)).map((kind) => ({...kind, iconClass: icons.get(kind.kind) ?? ENTRY_PAGE_ICON})));
+                    const kinds = computed(() => catalogKinds(items.value, registered.map((kind) => kind.kind)).map((kind) => ({...kind, iconClass: resolveKindIcon(kind.kind, icons.get(kind.kind))})));
                     return () => h(Page, {
                         status: catalog.items.value !== null ? "ready" : catalog.failed.value || world.connection.value === "ended" ? "failed" : "loading",
                         items: items.value,

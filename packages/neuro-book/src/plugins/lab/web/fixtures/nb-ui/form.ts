@@ -5,6 +5,7 @@
 import type {
     CheckboxGroup,
     Checkbox,
+    ChoiceGroup,
     DateInput,
     Field,
     Input,
@@ -83,6 +84,23 @@ const TILE_OPTIONS_EN = [
     {value: "agent", label: "Agent conversations"},
     {value: "canon", label: "Setting and world"},
     {value: "plot", label: "Plot and foreshadowing"},
+];
+
+const CHOICE_APPEARANCE = [
+    {value: "light", label: "浅色", iconClass: "i-lucide-sun"},
+    {value: "dark", label: "深色", iconClass: "i-lucide-moon"},
+    {value: "system", label: "跟随系统", iconClass: "i-lucide-monitor"},
+];
+const CHOICE_FONTS = [
+    {value: "theme", label: "跟随主题"},
+    {value: "serif", label: "宋体"},
+    {value: "kai", label: "楷体"},
+    {value: "sans", label: "黑体"},
+];
+const CHOICE_APPEARANCE_EN = [
+    {value: "light", label: "Light", iconClass: "i-lucide-sun"},
+    {value: "dark", label: "Dark", iconClass: "i-lucide-moon"},
+    {value: "system", label: "Follow system", iconClass: "i-lucide-monitor"},
 ];
 
 export const formFixtures: LabFixture[] = [
@@ -267,6 +285,23 @@ export const formFixtures: LabFixture[] = [
             {id: "tile-en", label: "选项框、英文", input: {props: {options: TILE_OPTIONS_EN, variant: "tile", columns: 2}, model: {modelValue: "canon"}}},
         ],
         subject: nbUiSubject("RadioGroup"),
+    }),
+    defineSubjectFixture<typeof ChoiceGroup>({
+        component: "ChoiceGroup",
+        scenes: [
+            {id: "default", label: "带图标三项（默认 md）", input: {props: {options: CHOICE_APPEARANCE, ariaLabel: "外观明暗"}, model: {modelValue: "light"}}},
+            {id: "text-only", label: "纯文字四项（自然换行）", input: {props: {options: CHOICE_FONTS, ariaLabel: "正文字体"}, model: {modelValue: "serif"}}},
+            {id: "small", label: "小号（sm）", input: {props: {options: CHOICE_APPEARANCE, ariaLabel: "外观明暗", size: "sm"}, model: {modelValue: "dark"}}},
+            {id: "touch", label: "触控档（44px）", input: {props: {options: CHOICE_APPEARANCE, ariaLabel: "外观明暗", size: "touch"}, model: {modelValue: "system"}}},
+            {id: "full-width", label: "撑满等分", input: {props: {options: CHOICE_APPEARANCE, ariaLabel: "外观明暗", fullWidth: true}, model: {modelValue: "light"}}},
+            {id: "item-disabled", label: "单项停用", input: {props: {options: [{value: "all", label: "全书"}, {value: "custom", label: "自选章节"}, {value: "current", label: "当前章", disabled: true}], ariaLabel: "导出范围"}, model: {modelValue: "all"}}},
+            {id: "empty", label: "未选（安全空态）", input: {props: {options: CHOICE_APPEARANCE, ariaLabel: "外观明暗"}, model: {modelValue: null}}},
+            {id: "readonly", label: "只读", input: {props: {options: CHOICE_APPEARANCE, ariaLabel: "外观明暗", readonly: true}, model: {modelValue: "system"}}},
+            {id: "disabled", label: "整组停用", input: {props: {options: CHOICE_APPEARANCE, ariaLabel: "外观明暗", disabled: true}, model: {modelValue: "dark"}}},
+            {id: "invalid", label: "出错（描红）", input: {props: {options: CHOICE_APPEARANCE, ariaLabel: "外观明暗", invalid: true}, model: {modelValue: null}}},
+            {id: "english", label: "英文选项", input: {props: {options: CHOICE_APPEARANCE_EN, ariaLabel: "Appearance"}, model: {modelValue: "system"}}},
+        ],
+        subject: nbUiSubject("ChoiceGroup"),
     }),
     defineSubjectFixture<typeof Slider>({
         component: "Slider",

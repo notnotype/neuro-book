@@ -59,6 +59,8 @@ const LEGACY: readonly Legacy[] = [
     {key: "drawer.untitled", zh: "面板"}, // feedback/Drawer.vue 没有 title 时只给读屏的标题（0.4 新增，原来没有）
     {key: "drawer.close", zh: "关闭"}, // 同上，closeLabel 缺省（0.4 新增，原来关闭按钮没有名字）
     {key: "emptyState.title", zh: "暂无数据"}, // display/EmptyState.vue 的 title 缺省
+    {key: "filterBar.more", zh: "更多"}, // controls/FilterBar.vue 的 moreLabel 缺省（w00076 t15 新增）
+    {key: "filterBar.moreMenu", zh: "更多筛选项"}, // controls/FilterBar.vue 溢出菜单的 aria-label（w00076 t15 新增）
     {key: "floatingShell.expand", zh: "展开浮窗"}, // feedback/FloatingShell.vue 收起胶囊的缺省展开文案（w00066 t09 新增）
     {key: "floatingWindow.resizeWidth", zh: "调整窗口宽度"}, // composables/useFloatingWindow.ts 右边手柄的 label
     {key: "floatingWindow.resizeHeight", zh: "调整窗口高度"}, // 同上，下边手柄

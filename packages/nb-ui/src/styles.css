@@ -153,6 +153,120 @@
 }
 
 /*
+ * 零字重跳动占位：正常态（400/500）与选中加粗态（--weight-strong）占完全相同的水平宽度，
+ * 切换时不让相邻项移动。内部 span 负责可见文字与省略，::after 放等宽不可见粗体占位。
+ */
+.nb-ui-bold-stable {
+    display: inline-grid;
+    align-items: center;
+    min-width: 0;
+}
+
+.nb-ui-bold-stable > span {
+    grid-area: 1 / 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nb-ui-bold-stable::after {
+    content: attr(data-label);
+    grid-area: 1 / 1;
+    font-weight: var(--weight-strong);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    user-select: none;
+    white-space: nowrap;
+}
+
+/*
+ * 无底槽浮纸选中面（ViewSwitch、FilterBar 共用，w00076 t15 定稿）：
+ * - 未选中项贴底透明（预留 var(--border-w) 透明边），选中时浮起一块比面板更亮的纸片；
+ * - 轮廓靠真实 border 而非 0 0 0 1px 外扩散阴影，避免 overflow:hidden 裁切与高对比度下丢失边界；
+ * - 投影仅用带竖直偏移的柔和阴影 + 暗色顶部微高光，不引入外扩环。
+ */
+.nb-ui-plate {
+    border-color: color-mix(in srgb, var(--text-main) 16%, transparent);
+    background-color: color-mix(in srgb, var(--bg-panel) 91%, var(--text-main));
+    background-clip: padding-box;
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.08),
+        0 2px 6px color-mix(in srgb, var(--shadow-color, #000) 44%, transparent);
+}
+
+.nb-ui-plate:hover:not(:disabled, [aria-readonly="true"]) {
+    border-color: color-mix(in srgb, var(--text-main) 22%, transparent);
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.11),
+        0 3px 8px color-mix(in srgb, var(--shadow-color, #000) 52%, transparent);
+}
+
+:root[data-nb-appearance="light"] .nb-ui-plate {
+    border-color: color-mix(in srgb, var(--text-main) 15%, transparent);
+    background-color: color-mix(in srgb, var(--bg-panel) 15%, rgb(255 255 255));
+    box-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 9%, transparent),
+        0 2px 6px color-mix(in srgb, var(--shadow-color, #000) 6%, transparent);
+}
+
+:root[data-nb-appearance="light"] .nb-ui-plate:hover:not(:disabled, [aria-readonly="true"]) {
+    border-color: color-mix(in srgb, var(--text-main) 22%, transparent);
+    box-shadow:
+        0 2px 6px color-mix(in srgb, var(--shadow-color, #000) 12%, transparent);
+}
+
+/*
+ * 表单定值独立小块（ChoiceGroup，w00076 t15 定稿）：
+ * - .nb-ui-choice-idle：未选中时轻退的独立块（--bg-sidebar + 柔和边框），与卡片/页面底面清晰可辨；
+ * - .nb-ui-plate-lift：选中时浮起亮纸片，描一圈克制的强调色边与抬升投影。
+ */
+.nb-ui-choice-idle {
+    border-color: color-mix(in srgb, var(--border-color) 76%, transparent);
+    background-color: var(--bg-sidebar);
+    background-clip: padding-box;
+}
+
+.nb-ui-choice-idle:hover:not(:disabled, [aria-readonly="true"]) {
+    border-color: color-mix(in srgb, var(--border-color) 92%, var(--text-main));
+    background-color: color-mix(in srgb, var(--text-main) 6%, var(--bg-sidebar));
+}
+
+.nb-ui-plate-lift {
+    border-color: color-mix(in srgb, var(--accent-main) 46%, transparent);
+    background-color: color-mix(in srgb, var(--bg-panel) 91%, var(--text-main));
+    background-clip: padding-box;
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.08),
+        0 2px 8px color-mix(in srgb, var(--shadow-color, #000) 44%, transparent);
+}
+
+:root[data-nb-appearance="light"] .nb-ui-plate-lift {
+    border-color: color-mix(in srgb, var(--accent-main) 36%, transparent);
+    background-color: color-mix(in srgb, var(--bg-panel) 15%, rgb(255 255 255));
+    box-shadow:
+        0 2px 6px color-mix(in srgb, var(--shadow-color, #000) 10%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 6%, transparent);
+}
+
+@media (prefers-contrast: more) {
+    .nb-ui-plate,
+    :root[data-nb-appearance="light"] .nb-ui-plate {
+        border-color: var(--border-strong);
+    }
+
+    .nb-ui-choice-idle {
+        border-color: var(--border-strong);
+    }
+
+    .nb-ui-plate-lift,
+    :root[data-nb-appearance="light"] .nb-ui-plate-lift {
+        border-color: var(--accent-main);
+    }
+}
+
+/*
  * 键帽：原生 `<kbd>` 挂这个类（QuickPick 的快捷键、SuggestionMenu 的回车提示、Button 的 `kbd`）。废弃的 `Kbd` 组件也只是套它。
  * 尺寸缺省是 20 高、`--text-xs`；`--sm` 是 16 高、`--text-2xs`。`--inherit` 跟着所在元素的字色（放在有色按钮里时不是一块亮白
  * 键帽）：底是字色的 14%、无描边无阴影。字体缺省等宽，`--ui` 换界面字体（键名里有中文词或整句本地化文案时）。

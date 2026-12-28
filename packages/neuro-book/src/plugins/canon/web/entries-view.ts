@@ -38,6 +38,7 @@ import type {CanonNotices} from "./notices";
 import {defaultPosition} from "./positions";
 import {defaultComponents, ENTRY_KINDS, hiddenEntryKinds, kindPresets} from "../shared/entry-kinds";
 import type {EntryKind} from "../shared/entry-kinds";
+import {resolveKindIcon} from "./kind-icons";
 import {useCanonText} from "./text";
 import {useSameName} from "./same-name";
 import {writeBlocked} from "./writable";
@@ -232,6 +233,8 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             const foreshadows = computed(() => options.foreshadows?.counts.value ?? null);
             const items = computed(() => catalog.items.value ?? []);
             const registeredKinds = registered.map((kind) => kind.kind);
+            const registeredKindIcons = new Map(registered.map((kind) => [kind.kind, kind.icon]));
+            const panelKinds = computed(() => catalogKinds(items.value, registeredKinds).map((kind) => ({...kind, iconClass: resolveKindIcon(kind.kind, registeredKindIcons.get(kind.kind))})));
             const narrowing = computed(() => (state.finding.value && state.query.value.trim() !== "") || filterCount(state.filter.value) > 0);
             const hits = computed(() => (narrowing.value && catalog.items.value !== null ? matchCatalog(items.value, state.finding.value ? state.query.value : "", state.filter.value, foreshadows.value) : null));
             /** 树根这一层读到的分组，按读到的先后：命中的树照它分组与排列。 */
@@ -465,7 +468,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                     finding: state.finding.value,
                     query: state.query.value,
                     filter: state.filter.value,
-                    kinds: catalogKinds(items.value, registeredKinds),
+                    kinds: panelKinds.value,
                     volumes: catalog.volumes.value,
                     hits: hits.value?.length ?? null,
                     total: catalog.items.value === null ? null : items.value.length,
