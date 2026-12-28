@@ -34,4 +34,4 @@ updated: 2026-12-28
 
 ## 下一步
 
-写融合清单 [right-fusion.md](right-fusion.md)：去掉右边竖排、名单改成浮层、外部 Agent 并进选模型、收起提醒直达待办，这四项都要动壳层或后端，逐项与现状比过再点头，才实装。定稿原稿是 [right-final/draft.html](artifacts/right-final/draft.html)，每一块取自哪份见 [right-merged-notes.md](right-merged-notes.md)。选模型的菜单以 w00074 t03 第 5 稿为准。
+[融合清单](right-fusion.md) 2026-12-28 写好，等开发者定三件事（记忆与文件从哪进、外部 Agent 旧对话放哪、名单能不能常驻）并点头，才实装。定稿原稿是 [right-final/draft.html](artifacts/right-final/draft.html)，每一块取自哪份见 [right-merged-notes.md](right-merged-notes.md)。选模型的菜单以 w00074 t03 第 5 稿为准。
