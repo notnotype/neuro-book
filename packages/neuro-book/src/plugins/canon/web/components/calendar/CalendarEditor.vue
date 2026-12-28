@@ -8,7 +8,7 @@ import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue"
 import type {PreviewTime, TimePendingItem} from "@notnotype/nb-canon/schema";
 import {dateOfDayNumber, dateRange, formatRange} from "@notnotype/nb-time";
 import type {CompiledCalendar, DayOne, Statement} from "@notnotype/nb-time";
-import {Button, DropdownMenu, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, Textarea, ViewSwitch} from "@notnotype/nb-ui/components";
 
 import type {SettingsService} from "nbook/shared/settings";
 
@@ -306,7 +306,7 @@ const discard = (): void => {
         <header class="cal-top" :style="{paddingInlineStart: `${lead}px`}">
             <Button v-if="back !== null" size="sm" variant="ghost" icon-class="i-lucide-arrow-left" data-cal-back @click="leave">{{ back }}</Button>
             <span class="cal-space" />
-            <SegmentedControl :model-value="mode" :options="[{value: 'form', label: text('storyTime.edit.form'), disabled: !canForm}, {value: 'source', label: text('storyTime.edit.source'), testId: 'cal-source'}]" :aria-label="text('storyTime.edit.mode')" size="sm" @update:model-value="(value) => setMode(value as 'form' | 'source')" />
+            <ViewSwitch :model-value="mode" :options="[{value: 'form', label: text('storyTime.edit.form'), iconClass: 'i-lucide-sliders-horizontal', disabled: !canForm}, {value: 'source', label: text('storyTime.edit.source'), iconClass: 'i-lucide-code', testId: 'cal-source'}]" :aria-label="text('storyTime.edit.mode')" size="sm" @update:model-value="(value) => setMode(value as 'form' | 'source')" />
             <DropdownMenu :items="templates" align="end" @select="useTemplate">
                 <Button size="sm" variant="ghost" icon-class="i-lucide-layout-template" :disabled="blocked !== null || saving" data-cal-templates>{{ text("storyTime.edit.templates") }}</Button>
             </DropdownMenu>

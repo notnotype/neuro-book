@@ -6,7 +6,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch} from "vue";
 
-import {Button, ContextMenu, IconButton, Input, SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
+import {Button, ContextMenu, IconButton, Input, Select, Switch} from "@notnotype/nb-ui/components";
 import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 
 import type {LineOption} from "../../../shared/reads";
@@ -90,7 +90,7 @@ const props = withDefaults(defineProps<{
     /** 现在不能进对比的原因（有没提交的主文字）；默认空。 */
     compareReason?: string;
     /** 模块分页的几种看法（输出 54），第一个是缺省；空时轻轨右端不出看法。默认空。 */
-    looks?: readonly {readonly value: string; readonly label: string}[];
+    looks?: readonly {readonly value: string; readonly label: string; readonly iconClass?: string}[];
     /** 选中的那一页现在的看法（`looks` 里的值）。默认空串（缺省的那个）。 */
     look?: string;
     /** 内容铺满版心（“全部模块”的两栏）；不铺满时收在一栏的阅读宽度里。版心本身一样宽，换分页时页头不动。默认 false。 */
@@ -165,9 +165,7 @@ const onMenu = (id: string): void => {
 /** 展开与否只跟这一次打开的页面，不进标签状态：位置写在胶囊上，收着也看得到。 */
 const timeOpen = ref(false);
 const TIME_ID = `canon-entry-time-${useId()}`;
-/** 线少时一排按钮，多时用下拉：一排放不下，标签也没法都读完。 */
-const LINES_INLINE = 3;
-/** 按章节自动：窗口的线是空串，下拉与分段里要一个非空的值。 */
+/** 按章节自动：窗口的线是空串，下拉里要一个非空的值。 */
 const AUTO_LINE = "auto";
 const lineChoices = computed(() => [{value: AUTO_LINE, label: text("viewPoint.follow")}, ...props.lineOptions.map((option) => ({value: option.id, label: option.name ?? text("line.main")}))]);
 const chosenLine = computed(() => (props.line === "" ? AUTO_LINE : props.line));
@@ -408,10 +406,7 @@ const alignPanel = (): void => {
                         <div class="entry-time__sheet">
                             <div class="entry-time__tools">
                                 <ViewPointPicker position-only :chapters="props.chapters" :position="props.position" :locked="props.positionLocked" @update:position="(value: string) => emit('update:position', value)" />
-                                <template v-if="props.lineOptions.length > 1">
-                                    <SegmentedControl v-if="props.lineOptions.length <= LINES_INLINE" size="xs" :aria-label="text('viewPoint.lines')" :options="lineChoices" :model-value="chosenLine" :disabled="props.positionLocked !== ''" data-line-choice @update:model-value="(value) => chooseLine(String(value))" />
-                                    <Select v-else size="sm" width="12rem" :aria-label="text('viewPoint.lines')" :options="lineChoices" :model-value="chosenLine" :disabled="props.positionLocked !== ''" data-line-choice @update:model-value="chooseLine" />
-                                </template>
+                                <Select v-if="props.lineOptions.length > 1" size="sm" width="12rem" :aria-label="text('viewPoint.lines')" :options="lineChoices" :model-value="chosenLine" :disabled="props.positionLocked !== ''" data-line-choice @update:model-value="chooseLine" />
                                 <Switch v-if="props.canPlan" class="ml-auto" size="sm" label-position="start" label-tone="secondary" :label="text('entry.planned')" :model-value="props.planned" :disabled="props.positionLocked !== ''" data-view-point-plan @update:model-value="(value: boolean) => emit('update:planned', value)" />
                             </div>
                             <slot name="band" />

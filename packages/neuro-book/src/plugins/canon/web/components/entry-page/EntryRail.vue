@@ -5,7 +5,7 @@
  */
 import {computed} from "vue";
 
-import {DropdownMenu, IconButton, SegmentedControl, Tabs} from "@notnotype/nb-ui/components";
+import {DropdownMenu, IconButton, Tabs, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {TabsItem} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
@@ -24,7 +24,7 @@ const props = withDefaults(defineProps<{
     /** “更多”里的项。 */
     menu?: readonly {readonly id: string; readonly label: string; readonly iconClass?: string; readonly tone?: "danger"; readonly disabled?: boolean; readonly separator?: boolean}[];
     /** 这一页的几种看法；这一页没有看法时不给。 */
-    looks?: readonly {readonly value: string; readonly label: string}[];
+    looks?: readonly {readonly value: string; readonly label: string; readonly iconClass?: string}[];
     look?: string;
 }>(), {canManage: false, reason: "", menu: () => [], looks: () => [], look: ""});
 const emit = defineEmits<{
@@ -70,7 +70,7 @@ const onContext = (event: MouseEvent): void => {
                     <IconButton class="shrink-0" size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('entry.more')" :title="text('entry.more')" />
                 </DropdownMenu>
             </div>
-            <SegmentedControl v-if="props.looks.length > 0" class="entry-rail__looks" size="xs" :aria-label="text('entry.views.label')" :options="props.looks.map((item) => ({...item}))" :model-value="props.look || props.looks[0]!.value" data-entry-looks @update:model-value="(value) => emit('update:look', String(value))" />
+            <ViewSwitch v-if="props.looks.length > 0" class="entry-rail__looks" size="xs" :aria-label="text('entry.views.label')" :options="props.looks.map((item) => ({...item}))" :model-value="props.look || props.looks[0]!.value" data-entry-looks @update:model-value="(value) => emit('update:look', String(value))" />
         </div>
     </div>
 </template>
