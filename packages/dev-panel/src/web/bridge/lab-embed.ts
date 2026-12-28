@@ -13,6 +13,7 @@ import type {LabEmbedHandle, LabEmbedOptions, LabStatusMessage, PageMessage} fro
 const MAX_CONCURRENT_INIT = 2;
 const DEFAULT_TIGHT_MIN_HEIGHT = 220;
 const DEFAULT_FILL_MIN_HEIGHT = 520;
+const MAX_EMBED_HEIGHT = 2400;
 const LAB_STYLE_ATTR = "data-nbdev-lab-style";
 
 type LabChildEvent =
@@ -109,6 +110,7 @@ const LAB_STYLE = `
     font-family: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
 }
 :root[data-nb-appearance="dark"] .nbdev-lab-host {
+    color-scheme: dark;
     border-color: var(--divider, rgba(255, 255, 255, 0.12));
     background: var(--bg-panel, #222326);
 }
@@ -258,7 +260,10 @@ const LAB_STYLE = `
     border: 1px solid rgba(120, 114, 102, 0.32);
     background: transparent;
     color: inherit;
-    font: 500 12.5px/1 inherit;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
     cursor: pointer;
 }
 .nbdev-lab-action-btn:hover {
@@ -379,6 +384,7 @@ function isLoopbackHttpUrl(raw: string): boolean {
 
 export function createLabEmbedController(controllerOptions: LabEmbedControllerOptions): LabEmbedController {
     let seq = 0;
+    const scopeId = Math.random().toString(36).slice(2, 8);
     let annotateMode = false;
     const instances = new Map<string, LabInstance>();
     const byRequestId = new Map<string, LabInstance>();
@@ -646,6 +652,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
                 url: buildLabUrl(instance, true),
                 title: `${instance.config.component}${instance.currentScene ? ` · ${instance.currentScene}` : ""}`,
                 openExternalUrl: buildLabUrl(instance, false),
+                followTheme: instance.config.cw === "auto",
             });
         });
 
@@ -667,8 +674,8 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         if (existing && !existing.destroyed) return existing;
 
         seq += 1;
-        const embedId = `lab-emb-${seq}`;
-        const requestId = `lab-req-${seq}`;
+        const embedId = `lab-emb-${scopeId}-${seq}`;
+        const requestId = `lab-req-${scopeId}-${seq}`;
 
         el.setAttribute("data-nbdev-lab-mounted", "true");
         el.setAttribute("data-nbdev-no-select", "");
@@ -759,7 +766,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         const embedId = typeof data.embedId === "string" ? data.embedId : "";
         const instance = instances.get(embedId);
         if (!instance || instance.destroyed) return;
-        if (instance.iframe && event.source !== instance.iframe.contentWindow) return;
+        if (!instance.iframe || event.source !== instance.iframe.contentWindow) return;
 
         if (data.type === "nb-lab:ready") {
             instance.ready = true;
@@ -768,7 +775,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             instance.displayMode = data.displayMode === "fill" ? "fill" : "tight";
             if (data.scene) instance.el.setAttribute("data-scene", data.scene);
             if (!instance.config.fixedHeight && instance.iframe) {
-                const nextH = Math.max(minHeightFor(instance), Math.ceil(Number(data.height) || 0));
+                const nextH = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), Math.ceil(Number(data.height) || 0)));
                 instance.iframe.style.height = `${nextH}px`;
                 instance.stageWrap.style.minHeight = `${minHeightFor(instance)}px`;
             }
@@ -781,7 +788,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         if (data.type === "nb-lab:resize") {
             if (!instance.config.fixedHeight && instance.iframe) {
                 const required = Math.ceil(Number(data.requiredHeight) || Number(data.contentHeight) || 0);
-                const nextH = Math.max(minHeightFor(instance), required);
+                const nextH = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), required));
                 instance.iframe.style.height = `${nextH}px`;
             }
             return;

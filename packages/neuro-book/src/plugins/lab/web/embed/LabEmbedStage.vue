@@ -15,7 +15,7 @@ import {
 } from "vue";
 import {provideTeleportTarget} from "@notnotype/nb-ui/composables";
 
-import type {LabDisplayMode} from "../component-index-model";
+import {deriveDisplayMode, type LabDisplayMode} from "../component-index-model";
 import {findLabFixture, labFixtures} from "../fixtures";
 import {installLabDebugApi} from "../lab-debug";
 import {LAB_CONTROLS_REGISTER, LAB_DATA_SINK, LAB_EVENT_SINK, LAB_INPUT_SINK} from "../lab-event-sink";
@@ -48,6 +48,8 @@ const props = defineProps<{
 
 const CONTAINED_OVERLAY_MIN_HEIGHT = 560;
 const FILL_DEFAULT_HEIGHT = 560;
+const MAX_EMBED_HEIGHT = 2400;
+const MONOTONIC_GROWTH_LIMIT = 6;
 const POPPER_BOTTOM_MARGIN = 16;
 const POPPER_SELECTOR = '[data-reka-popper-content-wrapper], [role="dialog"], [role="menu"], [role="listbox"]';
 
@@ -106,7 +108,7 @@ const sceneInput = ref<LabSceneInput | undefined>(undefined);
 const reloadNonce = ref(0);
 
 const fixture = computed(() => (componentName.value ? findLabFixture(componentName.value) : null));
-const displayMode = ref<LabDisplayMode>("tight");
+const displayMode = ref<LabDisplayMode>(componentName.value ? deriveDisplayMode(componentName.value) : "tight");
 
 const activeSceneId = computed(() => {
     const scenes = fixture.value?.scenes ?? [];
@@ -131,11 +133,15 @@ const canvasStyle = computed<Record<string, string>>(() => {
         style.width = "100%";
     }
     if (hasContainedOverlay.value) {
-        style.minHeight = `${Math.max(height, CONTAINED_OVERLAY_MIN_HEIGHT)}px`;
+        const target = Math.max(height, CONTAINED_OVERLAY_MIN_HEIGHT);
+        style.minHeight = `${target}px`;
+        if (displayMode.value === "fill") style.height = `${target}px`;
     } else if (height > 0) {
         style.minHeight = `${height}px`;
+        if (displayMode.value === "fill") style.height = `${height}px`;
     } else if (displayMode.value === "fill") {
         style.minHeight = `${FILL_DEFAULT_HEIGHT}px`;
+        style.height = `${FILL_DEFAULT_HEIGHT}px`;
     }
     return style;
 });
@@ -172,6 +178,17 @@ watch([themeId, colorwayId], ([nextTheme, nextColorway]) => {
 });
 
 let loadToken = 0;
+let lastReportedResize = "";
+let lastReportedRequiredHeight = 0;
+let monotonicGrowthStreak = 0;
+let measureFrame: number | null = null;
+let lastOpenOverlay = false;
+
+function resetGrowthBreaker(): void {
+    monotonicGrowthStreak = 0;
+    lastReportedRequiredHeight = 0;
+    lastReportedResize = "";
+}
 
 async function loadFixtureComponent(): Promise<void> {
     const token = ++loadToken;
@@ -210,7 +227,8 @@ async function loadFixtureComponent(): Promise<void> {
         return;
     }
 
-    displayMode.value = "tight";
+    displayMode.value = deriveDisplayMode(componentName.value);
+    resetGrowthBreaker();
 
     fixtureLoading.value = true;
     try {
@@ -267,6 +285,21 @@ function isVisibleElement(el: HTMLElement): boolean {
     return rect.width > 0 && rect.height > 0;
 }
 
+function isFullViewportFixedOverlay(el: HTMLElement): boolean {
+    if (typeof window === "undefined" || typeof getComputedStyle !== "function") return false;
+    const vh = window.innerHeight;
+    if (!(vh > 0)) return false;
+    const style = getComputedStyle(el);
+    if (style.position !== "fixed") return false;
+    const rect = el.getBoundingClientRect();
+    return rect.height >= vh - 2;
+}
+
+function clampEmbedHeight(value: number): number {
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    return Math.min(MAX_EMBED_HEIGHT, Math.ceil(value));
+}
+
 function computeHeights(): {contentHeight: number; hasOpenOverlay: boolean; requiredHeight: number} {
     const stageEl = stageRef.value;
     const rootEl = rootRef.value;
@@ -281,7 +314,7 @@ function computeHeights(): {contentHeight: number; hasOpenOverlay: boolean; requ
         : 0;
     const explicitHeight = parsedViewport.value.height;
     const baseFloor = explicitHeight > 0 ? explicitHeight : (displayMode.value === "fill" ? FILL_DEFAULT_HEIGHT : 0);
-    const contentHeight = Math.max(Math.ceil(measuredStage + paddingY), baseFloor);
+    const contentHeight = clampEmbedHeight(Math.max(Math.ceil(measuredStage + paddingY), baseFloor));
 
     let requiredHeight = contentHeight;
     let hasOpenOverlay = false;
@@ -295,7 +328,11 @@ function computeHeights(): {contentHeight: number; hasOpenOverlay: boolean; requ
         requiredHeight = Math.max(requiredHeight, CONTAINED_OVERLAY_MIN_HEIGHT);
         for (const child of overlayEl.querySelectorAll<HTMLElement>("*")) {
             if (!isVisibleElement(child)) continue;
-            const bottom = Math.ceil(child.getBoundingClientRect().bottom + POPPER_BOTTOM_MARGIN);
+            if (isFullViewportFixedOverlay(child)) {
+                requiredHeight = Math.max(requiredHeight, CONTAINED_OVERLAY_MIN_HEIGHT);
+                continue;
+            }
+            const bottom = clampEmbedHeight(child.getBoundingClientRect().bottom + POPPER_BOTTOM_MARGIN);
             if (bottom > requiredHeight) requiredHeight = bottom;
         }
     }
@@ -305,25 +342,38 @@ function computeHeights(): {contentHeight: number; hasOpenOverlay: boolean; requ
             if (stageEl?.contains(el)) continue;
             if (!isVisibleElement(el)) continue;
             hasOpenOverlay = true;
-            const bottom = Math.ceil(el.getBoundingClientRect().bottom + POPPER_BOTTOM_MARGIN);
+            if (isFullViewportFixedOverlay(el)) {
+                requiredHeight = Math.max(requiredHeight, CONTAINED_OVERLAY_MIN_HEIGHT);
+                continue;
+            }
+            const bottom = clampEmbedHeight(el.getBoundingClientRect().bottom + POPPER_BOTTOM_MARGIN);
             if (bottom > requiredHeight) requiredHeight = bottom;
         }
     }
 
-    return {contentHeight, hasOpenOverlay, requiredHeight};
+    return {contentHeight, hasOpenOverlay, requiredHeight: clampEmbedHeight(requiredHeight)};
 }
-
-let lastReportedResize = "";
-let measureFrame: number | null = null;
-let lastOpenOverlay = false;
 
 function reportResizeNow(): void {
     measureFrame = null;
     const metrics = computeHeights();
     lastOpenOverlay = metrics.hasOpenOverlay;
+    if (lastReportedRequiredHeight > 0 && metrics.requiredHeight > lastReportedRequiredHeight) {
+        const vh = typeof window === "undefined" ? 0 : window.innerHeight;
+        // 若高度紧贴视口并持续小幅单调递增（典型 100vh / fixed inset-0 反馈环），连续 6 次后熔断。
+        if (vh > 0 && Math.abs(metrics.requiredHeight - vh) <= 64) {
+            monotonicGrowthStreak += 1;
+            if (monotonicGrowthStreak >= MONOTONIC_GROWTH_LIMIT) return;
+        } else {
+            monotonicGrowthStreak = 0;
+        }
+    } else if (metrics.requiredHeight < lastReportedRequiredHeight) {
+        monotonicGrowthStreak = 0;
+    }
     const key = `${metrics.contentHeight}:${metrics.hasOpenOverlay ? 1 : 0}:${metrics.requiredHeight}`;
     if (key === lastReportedResize) return;
     lastReportedResize = key;
+    lastReportedRequiredHeight = metrics.requiredHeight;
     postToParent({
         type: "nb-lab:resize",
         embedId: embedId.value,
@@ -364,6 +414,7 @@ function onParentMessage(event: MessageEvent): void {
     if (embedId.value !== "" && data.embedId !== embedId.value) return;
 
     if (data.type === "nb-lab:set-state") {
+        resetGrowthBreaker();
         if (typeof data.theme === "string") themeId.value = resolveTheme(data.theme, themeId.value);
         if (typeof data.cw === "string") colorwayId.value = resolveColorway(data.cw, colorwayId.value);
         if (typeof data.vp === "string") viewportParam.value = data.vp;
@@ -521,8 +572,11 @@ onBeforeUnmount(() => {
 }
 
 .nb-lab-embed-canvas--fill > .nb-lab-embed-content {
+    display: flex;
+    flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
+    height: 100%;
 }
 
 .nb-lab-embed-content {

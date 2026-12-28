@@ -43,4 +43,11 @@ describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27）", ()
         expect(page).toContain(':toolbar="false"');
         expect(page).toContain(':framed="false"');
     });
+
+    test("P1-1 与 P2-2 契约回归：全屏 Lab 不接入 subpageFrame、跟随宿主切明暗且切版本释放租约", () => {
+        const page = readFileSync(join(import.meta.dir, "../src/web/pages/ArtifactPage.vue"), "utf8");
+        expect(page).toContain('sub.kind !== "lab"');
+        expect(page).toContain("syncLabFullscreenTheme(");
+        expect(page).toMatch(/watch\(version,\s*\(\)\s*=>\s*\{[\s\S]*?releaseLabLeases\(false\)/u);
+    });
 });

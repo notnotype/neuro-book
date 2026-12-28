@@ -188,8 +188,11 @@ describe("面板服务（场景）", () => {
             artifactCsp.startsWith("sandbox allow-scripts allow-same-origin allow-forms allow-popups;"),
             artifactCsp.includes("connect-src 'self' http://127.0.0.1:* http://localhost:*"),
             artifactCsp.includes("frame-src 'self' http://127.0.0.1:* http://localhost:*"),
+            artifactCsp.includes("form-action 'self' http://127.0.0.1:* http://localhost:*"),
+            artifactCsp.includes("base-uri 'self'"),
+            artifactCsp.includes("object-src 'none'"),
             artifactCsp.includes(`frame-ancestors ${panel.server.url}`),
-        ]).toEqual([200, "*", true, true, true, true]);
+        ]).toEqual([200, "*", true, true, true, true, true, true, true]);
         const prefix = page.pathname.split("/")[2]!;
         const origin = panel.server.artifactUrl;
         // HTML 回应在 </body> 前插了答题脚本（t23）；磁盘上的页面不变，长度按插过的算，HEAD 一样；脚本在保留路径下、是转译好的 JS。

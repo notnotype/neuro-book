@@ -284,4 +284,63 @@ describe("PanelDevPool（w00022/t30 Phase 1 受管进程池与内存护栏）", 
         fakeMemMiB = 8192;
         expect(fakeMemMiB).toBe(8192);
     }, 30_000);
+
+    test("P0-1 回归：子进程立即 exit 1 秒退时不丢 exit 事件、迅速收敛为 failed 且 stopAll() 快速返回不死锁", async () => {
+        const fixture = await createFixture("dev-pool-early-exit");
+        const appDir = join(fixture.main, "packages", "neuro-book");
+        await mkdir(appDir, {recursive: true});
+        await writeFile(
+            join(appDir, "package.json"),
+            `${JSON.stringify({name: "early-exit-nbook", scripts: {dev: "sh -c 'echo boom >&2; exit 1'"}}, null, 2)}\n`,
+        );
+        const checkouts = await checkoutMap(fixture);
+        const mainCheckout = checkouts.get("main")!;
+
+        const pool = new PanelDevPool({
+            mainRoot: fixture.main,
+            env: process.env,
+            log: () => undefined,
+            readMemAvailableMiB: async () => 8192,
+        });
+        closers.push(() => pool.stopAll());
+
+        const outcome = await ensureUntilReady(pool, mainCheckout, "main", "page-early");
+        expect(outcome.status).toBe("failed");
+
+        const stopStarted = Date.now();
+        await pool.stopAll();
+        expect(Date.now() - stopStarted).toBeLessThan(2_500);
+    }, 20_000);
+
+    test("P2-3 回归：启动超时（readyTimeoutMs）自动回收卡死受管进程并收敛为 failed，零残留", async () => {
+        const fixture = await createFixture("dev-pool-ready-timeout");
+        const {pidFile} = await setupFakeApp(fixture.main, {FAKE_DEV_STYLE: "none"});
+        const checkouts = await checkoutMap(fixture);
+        const mainCheckout = checkouts.get("main")!;
+
+        let clock = 9_000_000;
+        const pool = new PanelDevPool({
+            mainRoot: fixture.main,
+            env: process.env,
+            log: () => undefined,
+            readyTimeoutMs: 500,
+            graceMs: 1_000,
+            now: () => clock,
+            readMemAvailableMiB: async () => 8192,
+        });
+        closers.push(() => pool.stopAll());
+
+        const first = await pool.ensure({checkout: mainCheckout, checkoutKey: "main", pageSessionId: "page-timeout"});
+        expect(first.status).toBe("starting");
+
+        await waitUntil("假开发进程已拉起", async () => (await readTrackedPids(pidFile)).length >= 1, {timeoutMs: 10_000, intervalMs: 50});
+        const trackedPids = await readTrackedPids(pidFile);
+
+        // 推进注入时钟超过 readyTimeoutMs，触发启动超时回收。
+        clock += 1_000;
+        const failed = await ensureUntilReady(pool, mainCheckout, "main", "page-timeout");
+        expect(failed.status).toBe("failed");
+        expect(failed.message).toContain("超时");
+        await waitUntil("超时回收后子进程与孙进程全部退出", () => trackedPids.every((pid) => !isPidAlive(pid)), {timeoutMs: 10_000, intervalMs: 50});
+    }, 30_000);
 });

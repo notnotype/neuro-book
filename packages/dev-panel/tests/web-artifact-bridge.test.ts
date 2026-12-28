@@ -5,7 +5,7 @@ import type {AnswerAnnotation} from "../src/core/annotations.js";
 import {answerBridgeScript} from "../src/server/artifact-bridge.js";
 import type {BridgeContext, BridgeQuestion, NbdevSdk, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
 import {anchorFromDragRect, buildElementSelector, resolveAnnotationRect} from "../src/web/bridge/selector.js";
-import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, acceptPageComment, acceptPageDraft, bridgeQuestions, resolveArtifactSubpageUrl, sanitizeLabFullscreenUrl, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
+import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, acceptPageComment, acceptPageDraft, bridgeQuestions, resolveArtifactSubpageUrl, sanitizeLabFullscreenUrl, syncLabFullscreenTheme, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
 import {emptyAnswerDraft, setDraftValue, type AnswerDraft} from "../src/web/host/answers.js";
 import type {QuestionState, VersionQuestion} from "../src/web/host/types.js";
 import {until, useWebEnv} from "./web-env.js";
@@ -971,17 +971,29 @@ describe("产物页和页面的对话", () => {
         expect(annotateMode.value).toBe(false);
     });
 
-    test("t30 Phase 1：sanitizeLabFullscreenUrl 与 useArtifactBridge 透传 nbdev:lab-ensure / nbdev:lab-fullscreen", () => {
+    test("t30 Phase 1：sanitizeLabFullscreenUrl 纵深校验、syncLabFullscreenTheme 与 useArtifactBridge 透传", () => {
         expect(sanitizeLabFullscreenUrl("http://127.0.0.1:4217/lab?embed=1&c=SettingsFieldRow")).toBe("http://127.0.0.1:4217/lab?embed=1&c=SettingsFieldRow");
         expect(sanitizeLabFullscreenUrl("http://localhost:5173/lab?c=Button")).toBe("http://localhost:5173/lab?c=Button");
         expect(sanitizeLabFullscreenUrl("https://evil.example/lab?c=Button")).toBeNull();
         expect(sanitizeLabFullscreenUrl("http://127.0.0.1:4217/settings")).toBeNull();
         expect(sanitizeLabFullscreenUrl("javascript:alert(1)")).toBeNull();
+        // P2-5 纵深防御：拒绝凭据段、缺失端口与面板自身端口
+        expect(sanitizeLabFullscreenUrl("http://user:pass@127.0.0.1:4217/lab?c=Button")).toBeNull();
+        expect(sanitizeLabFullscreenUrl("http://127.0.0.1/lab?c=Button")).toBeNull();
+        expect(sanitizeLabFullscreenUrl("http://127.0.0.1:4400/lab?c=Button", {disallowedPorts: ["4400"]})).toBeNull();
+
+        // P1-1 全屏 Lab 明暗同步：仅 kind === "lab" 且 followTheme === true 时下发 nb-lab:set-state
+        const labMessages: unknown[] = [];
+        const fakeLabFullscreenWin = {postMessage: (msg: unknown) => void labMessages.push(msg)} as unknown as Window;
+        expect(syncLabFullscreenTheme(fakeLabFullscreenWin, {url: "http://127.0.0.1:4217/lab?embed=1&embedId=lab-emb-abc-1", kind: "lab", followTheme: true}, "dark")).toBe(true);
+        expect(syncLabFullscreenTheme(fakeLabFullscreenWin, {url: "http://127.0.0.1:4217/lab?embed=1&embedId=lab-emb-abc-1", kind: "lab", followTheme: false}, "light")).toBe(false);
+        expect(syncLabFullscreenTheme(fakeLabFullscreenWin, {url: "http://127.0.0.1:4401/a/p/main/demo.html", kind: "subpage", followTheme: true}, "dark")).toBe(false);
+        expect(labMessages).toEqual([{type: "nb-lab:set-state", embedId: "lab-emb-abc-1", cw: "dark"}]);
 
         const frameSent: ShellMessage[] = [];
         const frame = {postMessage: (message: ShellMessage) => void frameSent.push(message)} as unknown as Window;
         const ensureCalls: Array<{requestId: string; checkout: string | null; forceLowMem: boolean; retry: boolean}> = [];
-        const fullscreenCalls: Array<{url: string; title: string | null; openExternalUrl: string | null}> = [];
+        const fullscreenCalls: Array<{url: string; title: string | null; openExternalUrl: string | null; followTheme: boolean}> = [];
         const scope = effectScope();
         scopes.push(scope);
         scope.run(() =>
@@ -1002,9 +1014,9 @@ describe("产物页和页面的对话", () => {
         expect(ensureCalls).toEqual([{requestId: "req-1", checkout: "wt-a", forceLowMem: true, retry: false}]);
         expect(frameSent.at(-1)).toEqual({type: "nbdev:lab-status", requestId: "req-1", checkout: "wt-a", status: "ready", checkoutKey: "main", baseUrl: "http://127.0.0.1:4217"});
 
-        receive({type: "nbdev:lab-fullscreen", url: "http://127.0.0.1:4217/lab?embed=1&c=Button", title: "Button", openExternalUrl: "http://127.0.0.1:4217/lab?c=Button"});
+        receive({type: "nbdev:lab-fullscreen", url: "http://127.0.0.1:4217/lab?embed=1&c=Button", title: "Button", openExternalUrl: "http://127.0.0.1:4217/lab?c=Button", followTheme: true});
         receive({type: "nbdev:lab-fullscreen", url: "https://evil.example/lab?c=Button", title: "Bad"});
-        expect(fullscreenCalls).toEqual([{url: "http://127.0.0.1:4217/lab?embed=1&c=Button", title: "Button", openExternalUrl: "http://127.0.0.1:4217/lab?c=Button"}]);
+        expect(fullscreenCalls).toEqual([{url: "http://127.0.0.1:4217/lab?embed=1&c=Button", title: "Button", openExternalUrl: "http://127.0.0.1:4217/lab?c=Button", followTheme: true}]);
     });
 
     test("t30 Phase 1：data-nbdev-lab 自动挂载、data-nbdev-no-select 防误选、mem_low 覆盖、亮暗同步、resize 与标注护罩", async () => {
@@ -1025,11 +1037,25 @@ describe("产物页和页面的对话", () => {
         await until(() => host.hasAttribute("data-nbdev-no-select"), Boolean, 1_000, "data-nbdev-lab 自动挂载");
         expect(host.hasAttribute("data-nbdev-no-select")).toBe(true);
 
-        // 1. 应主动发出 nbdev:lab-ensure；点击画布内元素不误触发外层选项选中。
+        // 1. 应主动发出带随机 scopeId 的 nbdev:lab-ensure；点击画布内元素不误触发外层选项选中。
         const ensureMsg = sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure");
         expect(ensureMsg).toBeDefined();
+        expect(ensureMsg!.requestId).toMatch(/^lab-req-[a-z0-9]+-1$/u);
         host.click();
         expect(drafts()).toEqual([]);
+
+        // P1-2 回归：尚未挂载 iframe 时，同页伪造 nb-lab:ready 不能绕过来源校验写入场景下拉。
+        const guessedEmbedId = ensureMsg!.requestId.replace("lab-req-", "lab-emb-");
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId: guessedEmbedId, component: "SettingsFieldRow", scene: "spoofed", scenes: [{id: "spoofed", label: "伪造"}, {id: "b", label: "B"}], displayMode: "tight", height: 240},
+            source: page as unknown as Window,
+        }));
+        expect(host.getAttribute("data-scene")).toBe("modified");
+
+        // P2-4 回归：样式表不含非法 font 简写，暗色宿主补 color-scheme: dark。
+        const labStyleText = page.document.querySelector("style[data-nbdev-lab-style]")?.textContent ?? "";
+        expect(labStyleText).not.toContain("font: 500 12.5px/1 inherit");
+        expect(labStyleText).toContain("color-scheme: dark;");
 
         // 2. 收到 mem_low 显示可手动覆盖卡片，点“仍要启动”重新发送 forceLowMem: true。
         send({type: "nbdev:lab-status", requestId: ensureMsg!.requestId, checkout: null, status: "mem_low", checkoutKey: "main", baseUrl: null, availableMiB: 1024, message: "可用内存不足"});
@@ -1062,6 +1088,18 @@ describe("产物页和页面的对话", () => {
             source: fakeLabWin as unknown as Window,
         }));
         expect(iframe.style.height).toBe("560px");
+        // P1-3 双端封顶回归：异常超大高度封顶在 2400px，不无限撑高。
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:resize", embedId, contentHeight: 240, hasOpenOverlay: true, requiredHeight: 99999},
+            source: fakeLabWin as unknown as Window,
+        }));
+        expect(iframe.style.height).toBe("2400px");
+
+        // P1-2 多文档防撞号回归：第二个独立页面生成的 requestId 与第一页不同。
+        const secondPage = mount({html: '<div data-nbdev-lab="SettingsFieldRow" data-scene="modified"></div>'});
+        await until(() => secondPage.sent.some((m) => m.type === "nbdev:lab-ensure"), Boolean, 1_000, "第二个文档发出 lab-ensure");
+        const secondEnsure = secondPage.sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure")!;
+        expect(secondEnsure.requestId).not.toBe(ensureMsg!.requestId);
 
         send({type: "nbdev:context", context: {theme: "dark", workId: "w00022", taskId: "t30", artifactId: "review", version: 1, devUrls: []}});
         expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, cw: "dark"});

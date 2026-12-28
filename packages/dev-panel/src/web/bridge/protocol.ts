@@ -203,7 +203,7 @@ export type PageMessage =
     /** 页面请求宿主按 checkout 解析或按需唤醒 Lab 开发服务（t30）。 */
     | {type: "nbdev:lab-ensure"; requestId: string; checkout?: string | null; forceLowMem?: boolean; retry?: boolean}
     /** 页面请求宿主弹出 Lab 真机全屏舞台（t30）。 */
-    | {type: "nbdev:lab-fullscreen"; url: string; title?: string; openExternalUrl?: string};
+    | {type: "nbdev:lab-fullscreen"; url: string; title?: string; openExternalUrl?: string; followTheme?: boolean};
 
 /** 评审板页面内可用的 `window.nbdev` SDK 形状。 */
 export type NbdevSdk = {

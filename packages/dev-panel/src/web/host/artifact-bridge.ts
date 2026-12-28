@@ -316,10 +316,10 @@ export function resolveArtifactSubpageUrl(pageUrl: string, relativePath: string)
 }
 
 /**
- * 校验页面请求全屏打开的 Lab 地址：只允许本机回环（`http://127.0.0.1:<port>/lab...` 或 `http://localhost:<port>/lab...`），
- * 拒绝跨公网域名、非 HTTP 协议与非 `/lab` 路径。
+ * 校验页面请求全屏打开的 Lab 地址：只允许本机回环显式端口（`http://127.0.0.1:<port>/lab...` 或 `http://localhost:<port>/lab...`），
+ * 拒绝凭据段、跨公网域名、非 HTTP 协议、非 `/lab` 路径以及面板自身端口。
  */
-export function sanitizeLabFullscreenUrl(rawUrl: unknown): string | null {
+export function sanitizeLabFullscreenUrl(rawUrl: unknown, options: {disallowedPorts?: readonly string[]} = {}): string | null {
     if (typeof rawUrl !== "string") return null;
     const trimmed = rawUrl.trim();
     if (trimmed === "" || trimmed.length > 2048) return null;
@@ -331,8 +331,34 @@ export function sanitizeLabFullscreenUrl(rawUrl: unknown): string | null {
     }
     if (parsed.protocol !== "http:") return null;
     if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") return null;
+    if (parsed.username !== "" || parsed.password !== "") return null;
+    if (parsed.port === "") return null;
+    const blockedPorts = new Set<string>(options.disallowedPorts ?? []);
+    if (typeof window !== "undefined" && window.location?.port) {
+        blockedPorts.add(window.location.port);
+    }
+    if (blockedPorts.has(parsed.port)) return null;
     if (parsed.pathname !== "/lab") return null;
     return parsed.href;
+}
+
+/**
+ * 向处于全屏 Lab 舞台的 iframe 同步明暗主题（仅在 `kind === "lab"` 且未锁死 `cw` 时发送 `nb-lab:set-state`）。
+ */
+export function syncLabFullscreenTheme(
+    targetWindow: Window | null,
+    subpage: {url: string; kind?: "subpage" | "lab"; followTheme?: boolean} | null,
+    theme: "light" | "dark",
+): boolean {
+    if (!targetWindow || !subpage || subpage.kind !== "lab" || !subpage.followTheme) return false;
+    let embedId = "";
+    try {
+        embedId = new URL(subpage.url).searchParams.get("embedId") ?? "";
+    } catch {
+        return false;
+    }
+    targetWindow.postMessage({type: "nb-lab:set-state", embedId, cw: theme}, "*");
+    return true;
 }
 
 export type ArtifactBridgeOptions = {
@@ -374,7 +400,7 @@ export type ArtifactBridgeOptions = {
         reply: (status: Omit<LabStatusMessage, "type">) => void;
     }) => void;
     /** 页面请求弹出 Lab 全屏舞台（t30）。 */
-    onLabFullscreen?: (payload: {url: string; title: string | null; openExternalUrl: string | null}) => void;
+    onLabFullscreen?: (payload: {url: string; title: string | null; openExternalUrl: string | null; followTheme: boolean}) => void;
     /** 把页面里开着的一层垫进返回键（`host/back-layers.ts` 的 `openBackLayer`）；返回值是这层自己关掉时的注销。 */
     openLayer?: (close: () => void) => () => void;
 };
@@ -644,7 +670,7 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
             if (!safeUrl) return;
             const openExternalUrl = sanitizeLabFullscreenUrl(data.openExternalUrl);
             const title = typeof data.title === "string" && data.title.trim() !== "" ? data.title.trim().slice(0, 120) : null;
-            options.onLabFullscreen?.({url: safeUrl, title, openExternalUrl});
+            options.onLabFullscreen?.({url: safeUrl, title, openExternalUrl, followTheme: data.followTheme === true});
             return;
         }
 

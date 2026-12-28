@@ -155,4 +155,70 @@ describe("LabEmbedStage 裸舞台嵌入行为", () => {
         expect(ctx.wrapper.find("[data-lab-embed-error]").exists()).toBe(true);
         expect(ctx.wrapper.find("[data-lab-embed-error]").text()).toContain("NonExistentWidget999");
     });
+
+    it("P1-3 回归：fill 类组件自动启用 fill 模式与确定高度；全视口 fixed 遮罩不加 +16px 防无限撑高，超大高度封顶 2400px", async () => {
+        const ctx = mountEmbed("?embed=1&c=ModalDialog&s=closed&theme=nbook&cw=light&embedId=emb-5");
+        cleanups.push(ctx.cleanup);
+
+        const ready = await waitUntil(
+            "ModalDialog 就绪并上报 fill 模式",
+            () => ctx.events.find((e): e is Extract<LabEmbedEvent, {type: "nb-lab:ready"}> => e.type === "nb-lab:ready") ?? null,
+            {timeoutMs: 15_000},
+        );
+        expect(ready.displayMode).toBe("fill");
+        const canvas = ctx.wrapper.find("[data-lab-canvas]");
+        expect(canvas.classes()).toContain("nb-lab-embed-canvas--fill");
+        expect((canvas.element as HTMLElement).style.height).toBe("560px");
+
+        // 模拟 document.body 上出现全视口 fixed 遮罩（height === window.innerHeight）：不应叠 +16px 引发无限撑高。
+        const origInnerHeight = window.innerHeight;
+        Object.defineProperty(window, "innerHeight", {configurable: true, value: 700});
+        const fixedMask = document.createElement("div");
+        fixedMask.setAttribute("role", "dialog");
+        fixedMask.style.position = "fixed";
+        fixedMask.style.inset = "0";
+        fixedMask.getBoundingClientRect = () => ({
+            top: 0,
+            left: 0,
+            right: 800,
+            bottom: 700,
+            width: 800,
+            height: 700,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+        });
+        document.body.append(fixedMask);
+
+        try {
+            await waitUntil("收到 fixed 遮罩 resize", () => {
+                const resizes = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:resize"}> => e.type === "nb-lab:resize");
+                return resizes.length > 0 && resizes.at(-1)!.hasOpenOverlay === true;
+            }, {timeoutMs: 5_000});
+            const afterMask = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:resize"}> => e.type === "nb-lab:resize").at(-1)!;
+            expect(afterMask.requiredHeight).toBeLessThanOrEqual(700);
+
+            // 再验证异常巨型浮层被封顶在 MAX_EMBED_HEIGHT (2400px)
+            fixedMask.style.position = "absolute";
+            fixedMask.getBoundingClientRect = () => ({
+                top: 10,
+                left: 10,
+                right: 200,
+                bottom: 5000,
+                width: 190,
+                height: 4990,
+                x: 10,
+                y: 10,
+                toJSON: () => ({}),
+            });
+            fixedMask.setAttribute("data-state", "open");
+            await waitUntil("超大浮层封顶 2400px", () => {
+                const resizes = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:resize"}> => e.type === "nb-lab:resize");
+                return resizes.at(-1)?.requiredHeight === 2400;
+            }, {timeoutMs: 5_000});
+        } finally {
+            fixedMask.remove();
+            Object.defineProperty(window, "innerHeight", {configurable: true, value: origInnerHeight});
+        }
+    });
 });

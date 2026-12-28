@@ -47,10 +47,12 @@ export const MAX_PANEL_MANAGED_DEVS = 1;
 export const MAX_SAME_PAGE_DUAL_DEVS = 2;
 export const DEFAULT_LEASE_TTL_MS = 75_000;
 export const DEFAULT_IDLE_MS = 600_000;
+export const DEFAULT_READY_TIMEOUT_MS = 180_000;
 export const MEM_CLEANUP_THRESHOLD_MIB = 2253; // 2.2 GiB
 export const MEM_BLOCK_THRESHOLD_MIB = 1536; // 1.5 GiB
 
 const DEFAULT_GRACE_MS = 5_000;
+const STOP_ALL_WAIT_TIMEOUT_MS = 3_000;
 const TAIL_INTERVAL_MS = 200;
 const SNAPSHOT_INTERVAL_MS = 2_000;
 const PROBE_TIMEOUT_MS = 2_000;
@@ -78,6 +80,7 @@ export type PanelDevPoolOptions = {
     idleMs?: number;
     leaseTtlMs?: number;
     graceMs?: number;
+    readyTimeoutMs?: number;
     now?: () => number;
     readMemAvailableMiB?: () => Promise<number | null>;
 };
@@ -157,6 +160,7 @@ export class PanelDevPool {
     private readonly idleMs: number;
     private readonly leaseTtlMs: number;
     private readonly graceMs: number;
+    private readonly readyTimeoutMs: number;
     private readonly now: () => number;
     private readonly readMemMiB: () => Promise<number | null>;
 
@@ -178,6 +182,7 @@ export class PanelDevPool {
         this.idleMs = options.idleMs ?? parseIdleMs(options.env, DEFAULT_IDLE_MS);
         this.leaseTtlMs = options.leaseTtlMs ?? DEFAULT_LEASE_TTL_MS;
         this.graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
+        this.readyTimeoutMs = options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
         this.now = options.now ?? (() => Date.now());
         this.readMemMiB = options.readMemAvailableMiB ?? readMemAvailableMiB;
 
@@ -292,16 +297,16 @@ export class PanelDevPool {
         const {checkout, checkoutKey, pageSessionId} = input;
         this.recordLease(pageSessionId, checkoutKey);
 
-        // 快路径：先查已有可复用运行，不阻塞于其它 checkout 的换班队列。
-        const fast = await this.checkReusable(checkout.root, checkoutKey);
+        // 快路径：先查已有可复用运行，不阻塞于其它 checkout 的换班队列，也不在队列外执行破坏性停进程。
+        const fast = await this.checkReusable(checkout.root, checkoutKey, false);
         if (fast) return fast;
 
         return this.enqueue(async () => {
             if (this.stopped) {
                 return {status: "failed", checkoutKey, baseUrl: null, message: "面板正在停止"};
             }
-            // 单飞去重：进入串行队列后再核对一次，并发同 checkout 只拉起一份。
-            const again = await this.checkReusable(checkout.root, checkoutKey);
+            // 单飞去重：进入串行队列后再核对一次，并发同 checkout 只拉起一份，并在队列内回收无响应受管实例。
+            const again = await this.checkReusable(checkout.root, checkoutKey, true);
             if (again) return again;
 
             // 最近刚启动失败的锁存：让 800ms 轮询拿到明确的 failed 终态，用户点重试（retry: true）时立即清除。
@@ -342,8 +347,8 @@ export class PanelDevPool {
         });
     }
 
-    /** 检查目标 checkout 上是否已有可复用的运行；若无响应且归面板/孤儿所有则顺手停掉。 */
-    private async checkReusable(checkoutRoot: string, checkoutKey: string): Promise<LabEnsureResult | null> {
+    /** 检查目标 checkout 上是否已有可复用的运行；仅当 `allowStop` 为 true（串行队列内）才回收无响应实例。 */
+    private async checkReusable(checkoutRoot: string, checkoutKey: string, allowStop: boolean): Promise<LabEnsureResult | null> {
         const {runs} = await listProcRuns(this.mainRoot);
         const matching = runs
             .filter((run) => this.matchesKey(run, checkoutRoot) && reusable(run))
@@ -355,8 +360,9 @@ export class PanelDevPool {
                     this.lastUsedAt.set(checkoutKey, this.now());
                     return {status: "ready", checkoutKey, baseUrl: run.url, runId: run.runId};
                 }
-                // 登记已就绪但地址连不上：归面板或孤儿所有就顺手清掉再重启；归活跃 Agent CLI 的绝不误杀。
+                // 登记已就绪但地址连不上：归面板或孤儿所有时，快路径交回队列内回收，避免并发绕过 enqueue 停进程。
                 if (this.isPanelOwned(run) || run.state === "orphaned") {
+                    if (!allowStop) return null;
                     await this.stopRunRecord(run, `${PANEL_DEV_POOL_OWNER_KEY}（探活无响应回收）`);
                     continue;
                 }
@@ -466,8 +472,28 @@ export class PanelDevPool {
         };
 
         let child: ChildProcess | null = null;
+        let childExited: Promise<{code: number | null; signal: NodeJS.Signals | null; spawnError: Error | null}> | null = null;
         let freshRecord: ProcRecord | null = null;
         let reusedRun: RunView | null = null;
+
+        const terminateUnregisteredChild = (orphan: ChildProcess | null): void => {
+            if (!orphan) return;
+            orphan.stdin?.destroy();
+            if (orphan.exitCode !== null || orphan.signalCode !== null) return;
+            const pid = orphan.pid;
+            if (pid !== undefined) {
+                try {
+                    process.kill(-pid, "SIGTERM");
+                } catch {
+                    // ignore
+                }
+            }
+            try {
+                orphan.kill("SIGKILL");
+            } catch {
+                // ignore
+            }
+        };
 
         try {
             await withProcsLock(this.mainRoot, async () => {
@@ -491,6 +517,22 @@ export class PanelDevPool {
                 } finally {
                     closeSync(fd);
                 }
+                // 同步绑定 error 与 exit，避免后续异步 I/O 期间子进程秒退导致 exit 事件丢失或未捕获 error 击溃面板。
+                const spawnedRef = child;
+                let settled = false;
+                childExited = new Promise<{code: number | null; signal: NodeJS.Signals | null; spawnError: Error | null}>((resolveExit) => {
+                    const finish = (payload: {code: number | null; signal: NodeJS.Signals | null; spawnError: Error | null}) => {
+                        if (settled) return;
+                        settled = true;
+                        resolveExit(payload);
+                    };
+                    spawnedRef.on("error", (err) => finish({code: null, signal: null, spawnError: err}));
+                    spawnedRef.once("exit", (code, signal) => finish({code, signal, spawnError: null}));
+                    if (spawnedRef.exitCode !== null || spawnedRef.signalCode !== null) {
+                        finish({code: spawnedRef.exitCode, signal: spawnedRef.signalCode, spawnError: null});
+                    }
+                });
+
                 const pid = child.pid;
                 if (pid === undefined) throw new NbdevError("tool_missing", `起不来：${argv.join(" ")}`);
                 const startTicks = await processStartTicks(pid);
@@ -533,6 +575,7 @@ export class PanelDevPool {
                 await writeProcRecord(this.mainRoot, freshRecord);
             });
         } catch (error) {
+            terminateUnregisteredChild(child);
             const message = error instanceof Error ? error.message : String(error);
             this.failedRuns.set(checkoutKey, {runId: "", message, at: this.now()});
             return {status: "failed", checkoutKey, baseUrl: null, message};
@@ -549,20 +592,22 @@ export class PanelDevPool {
         const spawned = freshRecord!;
         const spawnedChild = child!;
         this.lastUsedAt.set(checkoutKey, this.now());
-        this.attachManagedWatcher(spawned, spawnedChild);
+        this.attachManagedWatcher(spawned, spawnedChild, childExited!);
         this.log(`PanelDevPool 已拉起 ${checkoutKey} 开发服务（${spawned.runId}）`);
         return {status: "starting", checkoutKey, baseUrl: null, runId: spawned.runId};
     }
 
-    /** 后台监管受管子进程：读日志认就绪、定期快照后代、退出收口与失败记录。 */
-    private attachManagedWatcher(initial: ProcRecord, child: ChildProcess): void {
+    /** 后台监管受管子进程：读日志认就绪、定期快照后代、启动超时回收、退出收口与失败记录。 */
+    private attachManagedWatcher(
+        initial: ProcRecord,
+        child: ChildProcess,
+        exited: Promise<{code: number | null; signal: NodeJS.Signals | null; spawnError: Error | null}>,
+    ): void {
         let record = initial;
-        let leaderGone = false;
-        const exited = new Promise<{code: number | null; signal: NodeJS.Signals | null}>((resolveExit) => {
-            child.once("exit", (code, signal) => {
-                leaderGone = true;
-                resolveExit({code, signal});
-            });
+        let leaderGone = child.exitCode !== null || child.signalCode !== null;
+        let timedOut = false;
+        void exited.then(() => {
+            leaderGone = true;
         });
 
         const update = async (mutate: (entry: ProcRecord) => void) => {
@@ -599,12 +644,27 @@ export class PanelDevPool {
             const matcher = createReadyMatcher(this.readyPattern ? compileReadyPattern(this.readyPattern) : null);
             const splitter = new LineSplitter();
             const decoder = new TextDecoder();
+            const startedAt = this.now();
             let offset = 0;
             let urlNoted = false;
             let nextProbe = 0;
             const handle = await open(initial.logPath, "r");
             try {
                 while (!leaderGone && !entry.stopping && !this.stopped) {
+                    if (this.now() - startedAt >= this.readyTimeoutMs) {
+                        timedOut = true;
+                        entry.stopping = true;
+                        const snippet = await tailLogSnippet(initial.logPath);
+                        const summary = `开发服务启动超时（超过 ${Math.ceil(this.readyTimeoutMs / 1000)} 秒未就绪）${snippet ? `\n${snippet}` : ""}`;
+                        this.failedRuns.set(initial.checkoutKey, {runId: initial.runId, message: summary, at: this.now()});
+                        this.log(`PanelDevPool 启动超时，回收 ${initial.checkoutKey}（${initial.runId}）`);
+                        const latestRec = await updateProcRecord(this.mainRoot, initial.runId, (rec) => {
+                            rec.stoppingAt ??= new Date().toISOString();
+                            rec.stoppedBy = `${PANEL_DEV_POOL_OWNER_KEY}（启动超时回收）`;
+                        }, 2_000).catch(() => null) ?? record;
+                        await stopRunProcesses(latestRec, {graceMs: this.graceMs}).catch(() => undefined);
+                        return;
+                    }
                     const buffer = Buffer.alloc(64 * 1024);
                     for (;;) {
                         const {bytesRead} = await handle.read(buffer, 0, buffer.length, offset);
@@ -647,7 +707,7 @@ export class PanelDevPool {
 
         entry.done = (async () => {
             try {
-                const {code, signal} = await exited;
+                const {code, signal, spawnError} = await exited;
                 await readyPromise;
 
                 const members = await collectDescendants([], record.descendants, record.pgid);
@@ -676,9 +736,10 @@ export class PanelDevPool {
                     rec.leftoverPids = leftoverPids;
                 });
 
-                if (!wasStopping && latest.readyAt === null) {
+                if (!timedOut && !wasStopping && latest.readyAt === null) {
                     const snippet = await tailLogSnippet(initial.logPath);
-                    const summary = `开发服务提前退出（exit=${code ?? signal ?? "unknown"}）${snippet ? `\n${snippet}` : ""}`;
+                    const reason = spawnError ? spawnError.message : `exit=${code ?? signal ?? "unknown"}`;
+                    const summary = `开发服务提前退出（${reason}）${snippet ? `\n${snippet}` : ""}`;
                     this.failedRuns.set(initial.checkoutKey, {runId: initial.runId, message: summary, at: this.now()});
                 }
             } finally {
@@ -754,7 +815,10 @@ export class PanelDevPool {
                 if (run.supervisor.pid !== process.pid) continue;
                 await this.stopRunRecord(run, `${PANEL_DEV_POOL_OWNER_KEY}（面板退出）`);
             }
-            await Promise.all(entries.map((entry) => entry.done));
+            await Promise.race([
+                Promise.all(entries.map((entry) => entry.done)),
+                sleep(STOP_ALL_WAIT_TIMEOUT_MS),
+            ]);
         });
     }
 }

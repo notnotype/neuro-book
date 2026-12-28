@@ -548,6 +548,9 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
             "font-src 'self' data: http://127.0.0.1:* http://localhost:*",
             "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
             "frame-src 'self' http://127.0.0.1:* http://localhost:*",
+            "form-action 'self' http://127.0.0.1:* http://localhost:*",
+            "base-uri 'self'",
+            "object-src 'none'",
             `frame-ancestors ${panelOrigins}`,
         ].join("; ");
         const headers = (type: string) => ({

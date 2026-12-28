@@ -12,7 +12,7 @@ import type {ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../h
 import type {BridgeAnnotationInput, BridgeContext, LabEnsureStatus, LabStatusMessage, LightboxImageItem} from "../bridge/protocol.js";
 import {useAnswerDraft} from "../host/answer-draft.js";
 import {useAnswerUploads} from "../host/answer-uploads.js";
-import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, useArtifactBridge} from "../host/artifact-bridge.js";
+import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, syncLabFullscreenTheme, useArtifactBridge} from "../host/artifact-bridge.js";
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
 import {navigateFromLayers, openBackLayer, useBackLayer} from "../host/back-layers.js";
 import {currentTheme} from "../host/theme.js";
@@ -78,7 +78,7 @@ function syncLayerOrder(name: "sheet" | "fullscreen", open: boolean): void {
 watch(sheetOpen, (open) => syncLayerOrder("sheet", open));
 watch(fullscreen, (open) => syncLayerOrder("fullscreen", open));
 
-const fullscreenSubpage = ref<{url: string; title: string; page: string; kind?: "subpage" | "lab"; openExternalUrl?: string} | null>(null);
+const fullscreenSubpage = ref<{url: string; title: string; page: string; kind?: "subpage" | "lab"; openExternalUrl?: string; followTheme?: boolean} | null>(null);
 const lightbox = ref<{gallery: LightboxImageItem[]; activeIndex: number} | null>(null);
 const pageScriptError = ref<string | null>(null);
 const knownSubpages = new Set<string>();
@@ -223,15 +223,21 @@ function handleLabEnsureRequest(payload: {
     void runOnce(payload.forceLowMem, payload.retry);
 }
 
-function openLabFullscreen(payload: {url: string; title: string | null; openExternalUrl: string | null}): void {
+function openLabFullscreen(payload: {url: string; title: string | null; openExternalUrl: string | null; followTheme: boolean}): void {
     fullscreenSubpage.value = {
         url: payload.url,
         title: payload.title ?? "Lab 真机舞台",
         page: "",
         kind: "lab",
+        followTheme: payload.followTheme,
         ...(payload.openExternalUrl ? {openExternalUrl: payload.openExternalUrl} : {}),
     };
 }
+
+// 全屏 Lab 舞台打开期间，跟随宿主顶栏明暗切换同步下发 nb-lab:set-state（未锁死 cw 时）。
+watch(currentTheme, (nextTheme) => {
+    syncLabFullscreenTheme(frame.value?.subpageContentWindow() ?? null, fullscreenSubpage.value, nextTheme);
+});
 
 watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
     releaseLabLeases(false);
@@ -253,8 +259,10 @@ watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
     knownSubpages.clear();
     missingByPage.value = {};
 });
-// 换版本时收起放大层与全屏子页：它们画的是换之前收集的图与页面。
+// 换版本时收起放大层与全屏子页并释放旧版 Lab 租约与轮询，避免旧版 checkout 继续续期。
 watch(version, () => {
+    releaseLabLeases(false);
+    labPageSessionId = newLabSessionId();
     lightbox.value = null;
     fullscreenSubpage.value = null;
     pageScriptError.value = null;
@@ -457,7 +465,8 @@ const bridge = useArtifactBridge({
     subpageFrame: () => {
         const sub = fullscreenSubpage.value;
         const win = frame.value?.subpageContentWindow() ?? null;
-        return sub && win ? {window: win, page: sub.page} : null;
+        // 严禁把 `:4217` 全屏 Lab iframe 接入 `useArtifactBridge` 成为受信任产物子页，保持三源最小权限边界。
+        return sub && sub.kind !== "lab" && win ? {window: win, page: sub.page} : null;
     },
     questions: () => (showForm.value ? data.value?.questions ?? null : null),
     draft: answerDraft,
