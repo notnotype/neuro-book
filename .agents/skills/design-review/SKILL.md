@@ -33,7 +33,8 @@ description: 新界面或界面大改需要开发者拍板外观与交互时使�
   - `<script src="/_nbdev/libs/tailwind.js"></script>`（Tailwind v4 浏览器运行时，离线可用）
   - `<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">`（NeuroBook `nb-ui` 设计 token 与 `nbook` 默认纸墨明暗色板）
   - `<script src="/_nbdev/libs/icons.js" defer></script>`（离线 Lucide 图标，写 `<span data-nb-icon="sparkles"></span>` 自动渲染）
-- **能放活交互就不放死图**：用 `<div data-nbdev-embed="r2/demo.html" data-height="560"></div>`（或 `window.nbdev.embed(el, path, options)`）把同产物交互原型直接嵌进评审板卡片里让开发者当场点着试，配 `window.nbdev.stage.openFullscreen('r2/demo.html', '标题')` 一键全屏试玩；发布时 `data-nbdev-embed` 引用的子页与资源自动进文件集。
+- **能放活交互就不放死图**：用 `<div data-nbdev-embed="r2/demo.html" data-height="560"></div>`（或 `window.nbdev.embed(el, path, options)`）把同产物交互原型直接嵌进评审板卡片里让开发者当场点着试，配 `window.nbdev.stage.openFullscreen('r2/demo.html', '标题')` 一键全屏试玩；发布时 `data-nbdev-embed` 引用的子页与资源自动进文件集。不要自己写 `<iframe src>` 嵌同产物的子页：产物域名禁止被自己嵌套，本地预览正常，到 4400 上是一片空白。
+- **重画后重新问，要换题号**：题号不变会接上一轮的答复，页面显示已答，新选项点了没反应。换号后用 `nbdev ask supersede` 收掉旧题。
 - **用 `window.nbdev` SDK 替代堆砌文字表单**：
   - 方案卡片本身做成可点击的选卡：在题元素或 `<body>` 加 `data-nbdev-ui="custom"` 跳过默认 Shadow DOM 表单块，点选卡调 `window.nbdev.draft.set(questionId, value)`、写单题批注调 `window.nbdev.draft.comment(questionId, text)`、用 `window.nbdev.draft.onChange(fn)` 与宿主侧栏实时双向同步（提交仍在侧栏完成）。
   - 读 `window.nbdev.context`（`{theme, workId, taskId, artifactId, version, devUrls}`）与 `onContextChange`，让板面和原型自动跟随宿主明暗切换；需要定点留批注时可用 `window.nbdev.pins.add({xPct, yPct, label, note})` 或直接使用画布顶部的舞台工具条（全屏画布、视口模拟 `1440px`/`390px`、图钉批注）。
