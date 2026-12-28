@@ -11,7 +11,7 @@
 
 - 占满父容器高度（由设置窗口在“服务商”分段启用 `fill` 布局），各自内部独立滚动。
 - **0 家空态与有服务商共用同一个工作区内的 [`ConnectPanel`](connect/ConnectPanel.md)**：0 家时隐藏内侧栏居中展示（`leavable` 为假，保留直连推荐、成本感受、代理提醒与“模型是什么？”）；首次接通（0→1）或回滚（1→0）不重建面板，焦点与表单折叠态保持不动。
-- **有服务商时**：左边是安静内侧栏 [`ProviderRail`](ProviderRail.md)（184px 透明底 + 细竖线，顶项“全部模型”，底部唯一“接一家”按钮；父容器不宽于 740px 时自动收成顶部下拉切换条），右边按服务商 id 独立挂载当前选中服务商的 [`ProviderDetail`](ProviderDetail.md)（顶部粘性 [`ProviderHeader`](ProviderHeader.md) 带 `⋯` 更多菜单，切家不串草稿/确认条/异步写入）、[`AllModelsView`](AllModelsView.md) 或内嵌 [`ConnectPanel`](connect/ConnectPanel.md)。
+- **有服务商时**：左边是第二层服务商名单 [`ProviderRail`](ProviderRail.md)（196px 透明底、零竖线零横线、36px 行高配暖白纸片选中态，顶项“全部模型”，底部唯一“接一家”按钮；父容器不宽于 740px 时自动收成顶部下拉切换条），右边按服务商 id 独立挂载当前选中服务商的 [`ProviderDetail`](ProviderDetail.md)（支持临时对比画法 `layout="a" | "b"`，也可经 URL `?modelsLayout=a|b` 或自定义事件 `nb:models-layout` 切换）、[`AllModelsView`](AllModelsView.md) 或内嵌 [`ConnectPanel`](connect/ConnectPanel.md)。
 
 ## 交互
 
@@ -38,6 +38,7 @@ defineProps<{
     focus?: string | null;
     takeFocus?: () => string | null;
     openExternal?: (href: string) => "opened" | "blocked";
+    layout?: "a" | "b";           // 临时对比画法开关，不传时读 URL `?modelsLayout=a|b`，缺省 `"b"`
 }>();
 ```
 

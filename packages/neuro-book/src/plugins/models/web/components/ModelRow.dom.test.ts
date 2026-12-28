@@ -73,6 +73,22 @@ describe("单行信息与交互", () => {
         expect(wrapper.get("[data-model-unlisted]").text()).toBe("未在最新名单");
     });
 
+    it("没有单价或窗口时列中留空不排短横线，悬停提示仍保留“单价未知”", () => {
+        const wrapper = render(row({
+            id: "local-7b",
+            name: "Local 7B",
+            enabled: true,
+            contextWindow: 32_768,
+            price: null,
+            status: "ok",
+            usable: true,
+        }));
+        expect(wrapper.get("[data-model-price]").text()).toBe("");
+        const noCtx = render(row({id: "beta-preview", name: "Beta Preview", contextWindow: null, price: null}));
+        expect(noCtx.get("[data-model-window]").text()).toBe("");
+        expect(noCtx.get("[data-model-price]").text()).toBe("");
+    });
+
     it("停用被角色占用的模型先在行内确认，取消不发 toggle，确认才发 false", async () => {
         const wrapper = render(row({id: "claude-sonnet", name: "Claude Sonnet", enabled: true, contextWindow: 200_000, status: "ok", usable: true}), {roles: ["主力"]});
         await wrapper.get("[data-model-switch]").trigger("click");

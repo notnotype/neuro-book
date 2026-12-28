@@ -974,4 +974,16 @@ describe("单作品只读态统一拦截与自定义请求头卸载守卫（F8 /
         await flushPromises();
         expect(updates).toEqual([]);
     });
+
+    it("临时画法开关可在甲乙两种画法之间切换，不丢失当前选中服务商", async () => {
+        const {wrapper} = await render();
+        expect(wrapper.get("[data-models-providers-page]").attributes("data-models-layout")).toBe("b");
+        expect(document.querySelector("[data-provider-detail]")?.getAttribute("data-detail-layout")).toBe("b");
+        await selectProvider("volcengine");
+        window.dispatchEvent(new CustomEvent("nb:models-layout", {detail: "a"}));
+        await flushPromises();
+        expect(wrapper.get("[data-models-providers-page]").attributes("data-models-layout")).toBe("a");
+        expect(document.querySelector("[data-provider-detail]")?.getAttribute("data-detail-layout")).toBe("a");
+        expect(selected()).toBe("volcengine");
+    });
 });

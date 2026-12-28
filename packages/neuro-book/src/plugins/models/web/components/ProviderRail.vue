@@ -171,10 +171,10 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
             <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="disabled" data-provider-add @click="emit('add')">{{ text("list.add") }}</Button>
         </div>
 
-        <!-- 宽容器安静内侧栏（> 740px 显示，无嵌套白卡片，只用右侧发丝竖线分隔） -->
+        <!-- 宽容器第二层服务商名单（> 740px 显示）：行高、圆角与留白向左侧目录靠拢，选中态用暖白纸片区分层级，零竖线零横线 -->
         <aside class="provider-rail" :aria-label="text('list.railLabel')" data-provider-rail>
             <div class="provider-rail__list" role="list">
-                <div role="listitem" class="provider-rail__entry">
+                <div role="listitem" class="provider-rail__entry provider-rail__entry--all">
                     <button
                         type="button"
                         class="provider-rail__item nb-ui-focus-ring-inset"
@@ -185,13 +185,14 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
                         @click="emit('select', ALL_ID)"
                         @keydown="onItemKeydown($event, ALL_ID)"
                     >
-                        <span class="i-lucide-layers provider-rail__all-icon" aria-hidden="true" />
+                        <span class="provider-rail__all-icon-box" aria-hidden="true">
+                            <span class="i-lucide-layers provider-rail__all-icon" />
+                        </span>
                         <span class="provider-rail__name">{{ text("list.all") }}</span>
                         <span class="provider-rail__count" aria-hidden="true">{{ totalEnabled }}</span>
                     </button>
                     <span :id="`${uid}-all-status`" class="sr-only">{{ text("list.using", {count: totalEnabled}) }}</span>
                 </div>
-                <div class="provider-rail__sep" role="separator" />
                 <div v-for="provider in providers" :key="provider.id" role="listitem" class="provider-rail__entry" :data-provider-item="provider.id">
                     <template v-for="status in [statuses.get(provider.id)!]" :key="provider.id">
                         <button
@@ -206,7 +207,7 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
                             @contextmenu.prevent="openContextMenu($event, provider.id)"
                             @keydown="onItemKeydown($event, provider.id)"
                         >
-                            <ProviderIcon :icon="provider.icon" :template="provider.template" :name="provider.name" :size="18" />
+                            <ProviderIcon :icon="provider.icon" :template="provider.template" :name="provider.name" :size="20" />
                             <span class="provider-rail__name">{{ provider.name }}</span>
                             <Tooltip v-if="status.troubled" :text="status.text" side="right">
                                 <span
@@ -274,26 +275,15 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
     flex: 1;
 }
 
-/* 宽屏安静内侧栏：透明底 + 右侧上下留白的细竖线（设计语言“竖线两端留边距”）。 */
+/* 宽屏第二层服务商名单：透明底、零竖线、零横线，靠行高 36px 与圆角对齐左侧目录，选中态用暖白纸片区分第二层。 */
 .provider-rail {
     position: relative;
     display: flex;
-    width: 184px;
+    width: 196px;
     min-height: 0;
     flex-direction: column;
-    padding: var(--space-1) var(--space-4) var(--space-4) 0;
+    padding: 0;
     user-select: none;
-}
-
-.provider-rail::after {
-    content: "";
-    position: absolute;
-    top: 4px;
-    right: 0;
-    bottom: 16px;
-    width: var(--border-w);
-    background: var(--divider);
-    pointer-events: none;
 }
 
 .provider-rail__list {
@@ -302,42 +292,62 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
     flex: 1;
     flex-direction: column;
     gap: 2px;
+    padding: 1px 1px var(--space-3);
     overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--text-main) 14%, transparent) transparent;
+    scrollbar-width: none;
 }
 
 .provider-rail__entry {
     min-width: 0;
 }
 
+.provider-rail__entry--all {
+    margin-bottom: 10px;
+}
+
 .provider-rail__item {
     display: flex;
     width: 100%;
-    height: 32px;
+    height: 36px;
     align-items: center;
-    gap: var(--space-3);
-    padding: 0 var(--space-3);
+    gap: 10px;
+    padding: 0 10px;
     border: 0;
     border-radius: var(--radius-control);
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
     font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
     text-align: left;
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .provider-rail__item:hover {
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
     color: var(--text-main);
 }
 
+/* 第二层选中态：浮起的暖白纸片（与顶部分段控件里的纸片同款），与左侧目录的强调色实底区分层级。 */
 .provider-rail__item--active {
-    background: color-mix(in srgb, var(--text-main) 10%, transparent);
+    background: var(--panel-surface);
     color: var(--text-main);
     font-weight: var(--weight-strong);
+    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+}
+
+.provider-rail__item--active:hover {
+    background: var(--panel-surface);
+}
+
+.provider-rail__all-icon-box {
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
 }
 
 .provider-rail__all-icon {
@@ -362,6 +372,7 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
 .provider-rail__count {
     flex: none;
     font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
 }
@@ -381,16 +392,9 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
     color: var(--status-danger);
 }
 
-.provider-rail__sep {
-    height: var(--border-w);
-    margin: var(--space-2) var(--space-3);
-    background: var(--divider);
-    flex: none;
-}
-
 .provider-rail__foot {
     flex: none;
-    padding-top: var(--space-3);
+    padding-top: var(--space-2);
 }
 
 .provider-rail__add {

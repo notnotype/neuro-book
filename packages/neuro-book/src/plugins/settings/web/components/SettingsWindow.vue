@@ -717,7 +717,7 @@ function onLeaveOpen(open: boolean): void {
     position: relative;
     flex: 1;
     min-height: 0;
-    padding: 0 var(--settings-inset);
+    padding: 0 var(--settings-inset) 16px;
 }
 
 .settings-window__main[data-settings-place="models"][data-fill] .settings-window__share {

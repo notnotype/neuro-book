@@ -21,8 +21,10 @@ const props = withDefaults(defineProps<{
     includedInPlan?: boolean;
     /** 所属服务商是登录型：测模型鉴权失败时改写登录失效与“去重新登录”。 */
     isLogin?: boolean;
+    /** 布局画法（临时对比开关）：`"a"` 34px 紧凑行，`"b"` 38px 舒展行。 */
+    layout?: "a" | "b";
     disabled?: boolean;
-}>(), {check: undefined, roles: () => [], includedInPlan: false, isLogin: false, disabled: false});
+}>(), {check: undefined, roles: () => [], includedInPlan: false, isLogin: false, layout: "b", disabled: false});
 
 const emit = defineEmits<{
     (e: "toggle", enabled: boolean): void;
@@ -43,11 +45,12 @@ const missing = computed(() => props.model.status === "missing");
 const unsupported = computed(() => props.model.status === "unsupported");
 
 const showId = computed(() => props.model.id !== props.model.name);
-const windowLabel = computed(() => (props.model.contextWindow === null ? "—" : tokensText(props.model.contextWindow)));
-/** 单价列：登录型订阅服务商写“订阅包含”；按量计费时未知写短横线保持整洁，悬停提示写“单价未知”。 */
+/** 缺上下文窗口时已有“缺上下文窗口”行内按钮提醒，不再多排短横线。 */
+const windowLabel = computed(() => (props.model.contextWindow === null ? "" : tokensText(props.model.contextWindow)));
+/** 单价列：登录型订阅服务商写“订阅包含”；没有单价时留空不排一整列短横线（悬停提示里仍写“单价未知”）。 */
 const priceColumn = computed(() => {
     if (props.includedInPlan) return text("models.priceIncluded");
-    return props.model.price === null ? "—" : priceText(text, props.model.price);
+    return props.model.price === null ? "" : priceText(text, props.model.price);
 });
 
 /** 名字的提示：id、上下文窗口、单价、能力；窗口不明的不写那一段。 */
@@ -106,32 +109,8 @@ function goToKey(): void {
 </script>
 
 <template>
-    <li ref="root" class="model-row" :class="{'model-row--off': !model.enabled}" :data-model-row="model.id">
+    <li ref="root" class="model-row" :class="[`model-row--${layout}`, {'model-row--off': !model.enabled}]" :data-model-row="model.id">
         <div class="model-row__main">
-            <div class="model-row__switch">
-                <Tooltip v-if="incomplete && !model.enabled" :text="text('models.incompleteTip')">
-                    <span class="model-row__switch-wrap">
-                        <Switch
-                            size="sm"
-                            :model-value="model.enabled"
-                            :aria-label="text('models.enable', {name: model.name})"
-                            :disabled="disabled || (incomplete && !model.enabled)"
-                            data-model-switch
-                            @update:model-value="toggle"
-                        />
-                    </span>
-                </Tooltip>
-                <Switch
-                    v-else
-                    size="sm"
-                    :model-value="model.enabled"
-                    :aria-label="text('models.enable', {name: model.name})"
-                    :disabled="disabled"
-                    data-model-switch
-                    @update:model-value="toggle"
-                />
-            </div>
-
             <div class="model-row__ident">
                 <Tooltip>
                     <span class="model-row__identity">
@@ -201,6 +180,32 @@ function goToKey(): void {
                     <IconButton size="xs" icon-class="i-lucide-settings-2" :aria-label="text('models.edit', {name: model.name})" :disabled="disabled" @click="emit('edit')" />
                 </Tooltip>
             </span>
+
+            <div class="model-row__switch">
+                <Tooltip v-if="incomplete && !model.enabled" :text="text('models.incompleteTip')">
+                    <span class="model-row__switch-wrap">
+                        <Switch
+                            size="sm"
+                            class="model-row__toggle bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] data-[state=checked]:bg-[color-mix(in_srgb,var(--accent-main)_52%,var(--panel-surface))]"
+                            :model-value="model.enabled"
+                            :aria-label="text('models.enable', {name: model.name})"
+                            :disabled="disabled || (incomplete && !model.enabled)"
+                            data-model-switch
+                            @update:model-value="toggle"
+                        />
+                    </span>
+                </Tooltip>
+                <Switch
+                    v-else
+                    size="sm"
+                    class="model-row__toggle bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] data-[state=checked]:bg-[color-mix(in_srgb,var(--accent-main)_52%,var(--panel-surface))]"
+                    :model-value="model.enabled"
+                    :aria-label="text('models.enable', {name: model.name})"
+                    :disabled="disabled"
+                    data-model-switch
+                    @update:model-value="toggle"
+                />
+            </div>
         </div>
 
         <div v-if="confirming" class="model-row__confirm" role="alert" data-model-confirm>
@@ -212,33 +217,44 @@ function goToKey(): void {
 </template>
 
 <style scoped>
+/* 同级模型行之间不画横线，靠圆角悬停底色、行距与对齐区分（design-language.md“线只表示这里换了一节”）。 */
 .model-row {
     min-width: 0;
-    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 70%, transparent);
+    border-radius: var(--radius-control);
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .model-row:hover {
-    background: color-mix(in srgb, var(--text-main) 4%, transparent);
+    background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
 }
 
-/* 与上方的列标签行共用 `--model-cols` 轨道，保证每列垂直对齐。 */
+/* 与外层列轨共用 `--model-cols`：名字最先完整入眼，id 与元数据退后，悬停现动作，安静开关收尾。 */
 .model-row__main {
     display: grid;
-    height: 36px;
-    grid-template-columns: var(--model-cols, 36px minmax(0, 1fr) 44px 54px 88px 56px);
+    height: 38px;
+    grid-template-columns: var(--model-cols, minmax(0, 1fr) 34px 42px 76px 48px 34px);
     align-items: center;
-    gap: var(--space-3);
-    padding-inline: var(--space-2);
+    gap: 10px;
+    padding-inline: 10px;
+}
+
+.model-row--a .model-row__main {
+    height: 34px;
 }
 
 .model-row__switch {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
 }
 
 .model-row__switch-wrap {
     display: inline-flex;
+}
+
+.model-row:hover :deep(.model-row__toggle[data-state="checked"]),
+.model-row:focus-within :deep(.model-row__toggle[data-state="checked"]) {
+    background: color-mix(in srgb, var(--accent-main) 76%, var(--panel-surface));
 }
 
 .model-row__ident {
@@ -258,9 +274,10 @@ function goToKey(): void {
     overflow: hidden;
 }
 
+/* 显示名不参与等比收缩（仅在超宽时按 max-width: 100% 兜底省略），避免 0.1px 收缩也把末尾字符挤成省略号；等宽 id 负责让出空间。 */
 .model-row__name {
-    min-width: 0;
-    flex: 0 1 auto;
+    max-width: 100%;
+    flex: 0 0 auto;
     overflow: hidden;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
@@ -272,44 +289,46 @@ function goToKey(): void {
 
 .model-row--off .model-row__name {
     color: var(--text-muted);
+    font-weight: var(--weight-normal);
 }
 
 .model-row__id {
     min-width: 0;
-    flex: 0 2 auto;
+    flex: 0 1 auto;
     overflow: hidden;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: 18px;
     white-space: nowrap;
     text-overflow: ellipsis;
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--text-muted) 62%, transparent);
 }
 
 .model-row__tip {
     display: block;
 }
 
+/* 角色与属性小标一律用克制中性墨灰底，不以彩色胶囊做分类（house-style.md 第 8 条）。 */
 .model-row__tag {
     flex-shrink: 0;
     padding: 0 6px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--accent-main) 14%, transparent);
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--text-main) 6.5%, transparent);
     font-size: var(--text-2xs);
     line-height: 18px;
-    color: var(--accent-text);
+    color: var(--text-secondary);
     white-space: nowrap;
     user-select: none;
 }
 
 .model-row__tag--muted {
-    background: color-mix(in srgb, var(--text-main) 8%, transparent);
-    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+    color: var(--text-muted);
 }
 
 .model-row__tag--info {
-    background: color-mix(in srgb, var(--status-info) 12%, transparent);
-    color: var(--status-info);
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-secondary);
 }
 
 .model-row-fade-enter-active,
@@ -387,17 +406,39 @@ button.model-row__result {
     }
 }
 
+/* 能力图标退为安静墨灰（house-style.md 第 8 条：颜色只留给状态，不拿绿/蓝给每行分类），悬停或聚焦本行时略显清晰。 */
 .model-row__caps {
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    opacity: 0.72;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.model-row__caps :deep(.capability-icons__icon) {
+    color: var(--text-muted);
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.model-row:hover .model-row__caps,
+.model-row:focus-within .model-row__caps {
+    opacity: 1;
+}
+
+.model-row:hover .model-row__caps :deep(.capability-icons__icon),
+.model-row:focus-within .model-row__caps :deep(.capability-icons__icon) {
+    color: var(--text-secondary);
+}
+
+.model-row--off .model-row__caps {
+    opacity: 0.42;
 }
 
 .model-row__window {
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     text-align: right;
-    color: var(--text-secondary);
+    color: color-mix(in srgb, var(--text-muted) 84%, transparent);
     white-space: nowrap;
 }
 
@@ -412,25 +453,28 @@ button.model-row__result {
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--text-muted) 78%, transparent);
 }
 
-/* 检测与编辑按钮常驻可见（非悬停时低透明度，不再 opacity: 0 隐身）。 */
+/* 测试与编辑：桌面精细指针平时隐退，悬停或键盘聚焦时平滑显现；触屏常显。 */
 .model-row__actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 2px;
-}
-
-.model-row__actions :deep(button) {
-    opacity: 0.68;
+    opacity: 0;
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
-.model-row:hover .model-row__actions :deep(button),
-.model-row:focus-within .model-row__actions :deep(button) {
+.model-row:hover .model-row__actions,
+.model-row:focus-within .model-row__actions {
     opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse) {
+    .model-row__actions {
+        opacity: 0.78;
+    }
 }
 
 .model-row__detail {
@@ -471,7 +515,7 @@ button.model-row__result {
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-3);
-    padding: 0 var(--space-3) var(--space-3);
+    padding: 0 10px 10px;
     font-size: var(--text-xs);
     color: var(--status-warning);
 }

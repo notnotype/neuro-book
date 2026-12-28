@@ -28,6 +28,8 @@ const props = withDefaults(defineProps<{
     status?: ProviderStatusInfo | null;
     /** 显示右侧 `⋯` 更多菜单（服务商详情头部模式）；为假时保持独立预览模式（显示复制按钮）。 */
     showMore?: boolean;
+    /** 布局画法（临时对比开关）：`"a"` 卡片内紧凑头，`"b"` 窗口浅底上的分组页头。 */
+    layout?: "a" | "b";
     disabled?: boolean;
     /** 换图标写入中：面板里的控件停用。 */
     iconBusy?: boolean;
@@ -37,7 +39,7 @@ const props = withDefaults(defineProps<{
     duplicating?: boolean;
     /** 缩图用的解码与编码；缺省是浏览器的画布（dom 测试给假的）。 */
     codec?: IconCodec;
-}>(), {takenNames: () => new Set(), builtinKeys: () => [], status: null, showMore: false, disabled: false, iconBusy: false, iconError: "", duplicating: false, codec: undefined});
+}>(), {takenNames: () => new Set(), builtinKeys: () => [], status: null, showMore: false, layout: "b", disabled: false, iconBusy: false, iconError: "", duplicating: false, codec: undefined});
 
 const emit = defineEmits<{
     (e: "rename", name: string): void;
@@ -205,7 +207,7 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
 </script>
 
 <template>
-    <header ref="root" class="provider-header" :class="{'provider-header--bar': showMore}" data-provider-header>
+    <header ref="root" class="provider-header" :class="[{'provider-header--bar': showMore}, `provider-header--${layout}`]" data-provider-header>
         <div class="provider-header__left">
             <Popover v-model:open="iconOpen" side="bottom" align="start" content-class="provider-header__panel">
                 <template #trigger>
@@ -215,28 +217,30 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
                 </template>
                 <div class="provider-header__popover" data-provider-icon-panel>
                     <SegmentedControl v-model="tab" :options="tabs" :aria-label="text('header.icon.title')" size="sm" />
-                    <template v-if="tab === 'builtin'">
-                        <Input v-model="search" size="sm" icon-class="i-lucide-search" :placeholder="text('header.icon.search')" :aria-label="text('header.icon.search')" :disabled="disabled || iconBusy" data-icon-search />
-                        <ul v-if="keys.length > 0" class="provider-header__grid">
-                            <li v-for="key in keys" :key="key">
-                                <button type="button" class="provider-header__choice nb-ui-focus-ring" :title="key" :aria-label="key" :disabled="disabled || iconBusy" :data-icon-choice="key" @click="choose({kind: 'builtin', key})">
-                                    <ProviderIcon :icon="null" :template="key" :name="key" :size="22" />
-                                </button>
-                            </li>
-                        </ul>
-                        <p v-else class="provider-header__muted">{{ text("header.icon.none") }}</p>
-                    </template>
-                    <template v-else-if="tab === 'upload'">
-                        <Button class="provider-header__upload" size="sm" variant="secondary" icon-class="i-lucide-upload" :disabled="disabled || iconBusy || uploading" data-icon-choose @click="fileInput?.click()">{{ uploading || iconBusy ? text("header.icon.uploading") : text("header.icon.chooseFile") }}</Button>
-                        <!-- 文件框藏起来、由上面的按钮打开：键盘只有一个停靠点，焦点环画在按钮上。 -->
-                        <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden :disabled="disabled || iconBusy || uploading" data-icon-file @change="onFile">
-                        <p class="provider-header__muted">{{ text("header.icon.uploadHint") }}</p>
-                    </template>
-                    <template v-else>
-                        <Button size="sm" variant="secondary" :disabled="disabled || iconBusy" data-icon-initial @click="choose({kind: 'initial'})">
-                            <ProviderIcon :icon="{kind: 'initial'}" :template="provider.template" :name="provider.name" :size="18" /> {{ provider.name }}
-                        </Button>
-                    </template>
+                    <div class="provider-header__panel-body">
+                        <template v-if="tab === 'builtin'">
+                            <Input v-model="search" size="sm" icon-class="i-lucide-search" :placeholder="text('header.icon.search')" :aria-label="text('header.icon.search')" :disabled="disabled || iconBusy" data-icon-search />
+                            <ul v-if="keys.length > 0" class="provider-header__grid">
+                                <li v-for="key in keys" :key="key">
+                                    <button type="button" class="provider-header__choice nb-ui-focus-ring" :title="key" :aria-label="key" :disabled="disabled || iconBusy" :data-icon-choice="key" @click="choose({kind: 'builtin', key})">
+                                        <ProviderIcon :icon="null" :template="key" :name="key" :size="22" />
+                                    </button>
+                                </li>
+                            </ul>
+                            <p v-else class="provider-header__muted">{{ text("header.icon.none") }}</p>
+                        </template>
+                        <template v-else-if="tab === 'upload'">
+                            <Button class="provider-header__upload" size="sm" variant="secondary" icon-class="i-lucide-upload" :disabled="disabled || iconBusy || uploading" data-icon-choose @click="fileInput?.click()">{{ uploading || iconBusy ? text("header.icon.uploading") : text("header.icon.chooseFile") }}</Button>
+                            <!-- 文件框藏起来、由上面的按钮打开：键盘只有一个停靠点，焦点环画在按钮上。 -->
+                            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden :disabled="disabled || iconBusy || uploading" data-icon-file @change="onFile">
+                            <p class="provider-header__muted">{{ text("header.icon.uploadHint") }}</p>
+                        </template>
+                        <template v-else>
+                            <Button class="provider-header__initial" size="sm" variant="secondary" :disabled="disabled || iconBusy" data-icon-initial @click="choose({kind: 'initial'})">
+                                <ProviderIcon :icon="{kind: 'initial'}" :template="provider.template" :name="provider.name" :size="18" /> {{ provider.name }}
+                            </Button>
+                        </template>
+                    </div>
                     <p v-if="shownError !== ''" class="provider-header__error" role="alert" data-icon-error>{{ shownError }}</p>
                     <Button v-if="customIcon" size="sm" variant="ghost" icon-class="i-lucide-rotate-ccw" :disabled="disabled || iconBusy" data-icon-restore @click="choose(null)">{{ text("header.icon.restore") }}</Button>
                 </div>
@@ -275,17 +279,17 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
 <style scoped>
 .provider-header {
     display: flex;
-    min-height: 44px;
+    min-height: 36px;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-2) 0;
+    padding: 0;
 }
 
 .provider-header--bar {
     flex: none;
-    border-bottom: var(--border-w) solid var(--divider);
-    padding: 0 0 var(--space-3);
+    min-height: 32px;
+    padding: 0;
 }
 
 .provider-header__left {
@@ -293,7 +297,7 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
     min-width: 0;
     flex: 1;
     align-items: center;
-    gap: var(--space-3);
+    gap: 10px;
 }
 
 .provider-header__right {
@@ -306,6 +310,7 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
 .provider-header__icon {
     display: inline-flex;
     flex: none;
+    margin-left: -4px;
     padding: 4px;
     border: 0;
     border-radius: var(--radius-control);
@@ -329,7 +334,7 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
 .provider-header__title {
     min-width: 0;
     overflow: hidden;
-    font-size: 15px;
+    font-size: 16px;
     font-weight: var(--weight-strong);
     line-height: 22px;
     text-overflow: ellipsis;
@@ -338,14 +343,24 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
     cursor: text;
 }
 
+.provider-header--a .provider-header__title {
+    font-size: 15px;
+}
+
 .provider-header__rename-btn {
-    opacity: 0.55;
+    opacity: 0;
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .provider-header__name:hover .provider-header__rename-btn,
 .provider-header__name:focus-within .provider-header__rename-btn {
     opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse) {
+    .provider-header__rename-btn {
+        opacity: 0.62;
+    }
 }
 
 .provider-header__edit {
@@ -410,10 +425,22 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
     gap: var(--space-3);
 }
 
+/* 三页签共享固定内容高度：切换“内置 / 上传 / 首字母”或搜索清空时，浮层宽高与位置恒定不跳动。 */
+.provider-header__panel-body {
+    display: flex;
+    height: 224px;
+    min-height: 0;
+    flex-direction: column;
+    gap: var(--space-3);
+    overflow: hidden;
+}
+
 .provider-header__grid {
     display: grid;
-    max-height: 200px;
+    min-height: 0;
+    flex: 1;
     grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+    align-content: start;
     gap: var(--space-1);
     margin: 0;
     padding: 0;
@@ -437,7 +464,8 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
     background: color-mix(in srgb, var(--text-main) 8%, transparent);
 }
 
-.provider-header__upload {
+.provider-header__upload,
+.provider-header__initial {
     align-self: flex-start;
 }
 

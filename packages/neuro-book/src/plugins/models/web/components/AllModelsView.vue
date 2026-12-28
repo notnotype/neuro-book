@@ -22,8 +22,9 @@ const props = withDefaults(defineProps<{
     /** 读行失败的服务商 id → 原因。 */
     failures?: Readonly<Record<string, string>>;
     checks?: ReadonlyMap<string, CheckState>;
+    layout?: "a" | "b";
     disabled?: boolean;
-}>(), {rows: () => ({}), loading: () => new Set(), failures: () => ({}), checks: () => new Map(), disabled: false});
+}>(), {rows: () => ({}), loading: () => new Set(), failures: () => ({}), checks: () => new Map(), layout: "b", disabled: false});
 
 const emit = defineEmits<{
     (e: "edit", provider: string, model: string): void;
@@ -72,7 +73,7 @@ const nothing = computed(() => props.providers.every((provider) => provider.enab
 </script>
 
 <template>
-    <div class="all-models" data-all-models>
+    <div class="all-models" :class="`all-models--${layout}`" data-all-models>
         <header class="all-models__head">
             <h3 class="all-models__heading">{{ text("list.all") }}</h3>
             <span class="all-models__total">{{ totalEnabled }}</span>
@@ -143,17 +144,28 @@ const nothing = computed(() => props.providers.every((provider) => provider.enab
     height: 100%;
     min-height: 0;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: 10px;
+}
+
+.all-models--a {
+    margin: 1px;
+    padding: 12px 16px 0;
+    border-radius: var(--radius-panel);
+    background: var(--panel-surface);
+    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
 }
 
 .all-models__head {
     display: flex;
-    min-height: 44px;
+    min-height: 34px;
     flex: none;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
-    padding-bottom: var(--space-3);
+}
+
+.all-models--a .all-models__head {
+    padding-bottom: 10px;
     border-bottom: var(--border-w) solid var(--divider);
 }
 
@@ -185,9 +197,16 @@ const nothing = computed(() => props.providers.every((provider) => provider.enab
     flex-direction: column;
     gap: var(--space-2);
     overflow-y: auto;
-    padding-bottom: var(--space-4);
+    padding: 6px 8px 12px;
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--text-main) 14%, transparent) transparent;
+}
+
+.all-models--b .all-models__scroll {
+    margin: 1px;
+    border-radius: var(--radius-panel);
+    background: var(--panel-surface);
+    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
 }
 
 .all-models__empty,
@@ -236,12 +255,19 @@ const nothing = computed(() => props.providers.every((provider) => provider.enab
     font-size: var(--text-sm);
 }
 
-.all-models__table th,
+.all-models__table thead {
+    display: none;
+}
+
 .all-models__table td {
-    padding: var(--space-2) var(--space-3);
-    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 70%, transparent);
+    padding: 6px 10px;
+    border: 0;
     text-align: left;
     vertical-align: middle;
+}
+
+.all-models__table tbody tr:hover {
+    background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
 }
 
 .all-models__name {

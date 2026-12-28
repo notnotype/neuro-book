@@ -15,6 +15,7 @@ defineProps<{
     loading?: ReadonlySet<string>;                         // 正在读行的服务商 id，缺省空
     failures?: Readonly<Record<string, string>>;           // 读行失败的服务商 id → 原因，缺省空
     checks?: ReadonlyMap<string, CheckState>;   // 缺省空
+    layout?: "a" | "b";                         // 临时对比画法开关，缺省 `"b"`
     disabled?: boolean;                         // 缺省 false
 }>();
 defineEmits<{

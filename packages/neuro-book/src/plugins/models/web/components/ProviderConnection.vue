@@ -36,13 +36,15 @@ const props = withDefaults(defineProps<{
     template?: Template | null;
     checks?: ReadonlyMap<string, CheckState>;
     disabled?: boolean;
+    /** 布局画法（临时对比开关）：`"a"` 在暖白大卡内展开为微底色区，`"b"` 在窗口浅底上展开为标准暖白分组卡。 */
+    layout?: "a" | "b";
     resetToken?: number;
     sourceError?: string;
     detect?: ApiDetectState;
     loginLink?: string;
     loginNotice?: string;
     loginBusy?: "login" | "logout" | null;
-}>(), {template: null, checks: () => new Map(), disabled: false, resetToken: 0, sourceError: "", detect: () => ({status: "idle"}), loginLink: "", loginNotice: "", loginBusy: null});
+}>(), {template: null, checks: () => new Map(), disabled: false, layout: "b", resetToken: 0, sourceError: "", detect: () => ({status: "idle"}), loginLink: "", loginNotice: "", loginBusy: null});
 
 const emit = defineEmits<{
     (e: "set-key", value: string): void;
@@ -466,7 +468,7 @@ defineExpose({focusKey, openAdvanced});
 </script>
 
 <template>
-    <section ref="root" class="provider-conn" :data-conn-open="expanded ? '' : undefined">
+    <section ref="root" class="provider-conn" :class="`provider-conn--${layout}`" :data-conn-open="expanded ? '' : undefined">
         <!-- 健康默认态：1 行可点击摘要，把垂直高度让给模型列表 -->
         <button
             v-if="!expanded"
@@ -742,27 +744,32 @@ defineExpose({focusKey, openAdvanced});
     flex: none;
 }
 
-/* 与 SettingsGroup 卡片同款的暖白面色、发丝边与 --radius-panel 圆角（融合清单附表二第 10 条）。 */
+/* 健康默认态：融入服务商身份层的安静行内副标题条（零边框、零嵌套白卡片），悬停浮出轻圆角底提示可展开。 */
 .provider-conn__summary {
     display: flex;
     width: 100%;
-    min-height: 36px;
+    min-height: 26px;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: 6px var(--space-4);
+    padding: 2px 6px 2px 2px;
     border: 0;
-    border-radius: var(--radius-panel);
-    background: var(--panel-surface);
-    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+    border-radius: var(--radius-control);
+    background: transparent;
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.provider-conn--a .provider-conn__summary {
+    width: calc(100% + 12px);
+    margin-inline: -6px;
+    padding: 2px 6px;
 }
 
 .provider-conn__summary:hover {
-    box-shadow: 0 0 0 var(--border-w) color-mix(in srgb, var(--text-main) 22%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
 }
 
 .provider-conn__summary-items {
@@ -770,17 +777,18 @@ defineExpose({focusKey, openAdvanced});
     min-width: 0;
     flex: 1;
     align-items: center;
-    gap: var(--space-3);
+    gap: 10px;
     overflow: hidden;
     font-size: var(--text-xs);
-    color: var(--text-secondary);
+    line-height: 18px;
+    color: var(--text-muted);
 }
 
 .provider-conn__summary-auth {
     flex: none;
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: var(--weight-medium);
-    color: var(--text-main);
+    color: var(--text-secondary);
     white-space: nowrap;
 }
 
@@ -790,14 +798,14 @@ defineExpose({focusKey, openAdvanced});
     font-family: var(--font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--text-muted) 86%, transparent);
 }
 
 .provider-conn__summary-fmt,
 .provider-conn__summary-meta {
     flex: none;
     white-space: nowrap;
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--text-muted) 82%, transparent);
 }
 
 .provider-conn__summary-toggle {
@@ -807,18 +815,34 @@ defineExpose({focusKey, openAdvanced});
     gap: var(--space-1);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
-    color: var(--accent-text);
+    color: var(--text-muted);
     white-space: nowrap;
+    transition: color var(--motion-fast) var(--ease-layout);
 }
 
+.provider-conn__summary:hover .provider-conn__summary-toggle,
+.provider-conn__summary:focus-visible .provider-conn__summary-toggle {
+    color: var(--accent-text);
+}
+
+/* 展开态：画法乙直接是标准 SettingsGroup 暖白分组卡；画法甲已在暖白大卡内部，改用柔和浅底色区块，避免卡里套卡。 */
 .provider-conn__panel {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding: var(--space-4);
+    margin-top: var(--space-2);
+    padding: 14px var(--space-5);
     border-radius: var(--radius-panel);
     background: var(--panel-surface);
     box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
+}
+
+.provider-conn--a .provider-conn__panel {
+    margin-top: var(--space-2);
+    padding: 12px 14px;
+    border-radius: calc(var(--radius-panel) - 4px);
+    background: color-mix(in srgb, var(--bg-sidebar) 56%, var(--panel-surface));
+    box-shadow: 0 0 0 var(--border-w) color-mix(in srgb, var(--divider) 85%, transparent);
 }
 
 .provider-conn__alert {
@@ -979,7 +1003,6 @@ defineExpose({focusKey, openAdvanced});
     justify-content: space-between;
     gap: var(--space-3);
     padding-top: var(--space-1);
-    border-top: var(--border-w) solid color-mix(in srgb, var(--divider) 70%, transparent);
 }
 
 .provider-conn__adv-trigger {
@@ -1007,8 +1030,7 @@ defineExpose({focusKey, openAdvanced});
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding-top: var(--space-3);
-    border-top: var(--border-w) solid color-mix(in srgb, var(--divider) 70%, transparent);
+    padding-top: var(--space-2);
 }
 
 .sr-only {

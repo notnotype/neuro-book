@@ -42,6 +42,8 @@ const props = withDefaults(defineProps<{
     checks?: ReadonlyMap<string, CheckState>;
     roleUsage?: ReadonlyMap<string, readonly string[]>;
     disabled?: boolean;
+    /** 布局画法（临时对比开关）：`"a"` 紧凑单卡（偏稿子），`"b"` 分组卡（偏现有设置页）。 */
+    layout?: "a" | "b";
     resetToken?: number;
     checkError?: string;
     sourceError?: string;
@@ -58,6 +60,7 @@ const props = withDefaults(defineProps<{
     checks: () => new Map(),
     roleUsage: () => new Map(),
     disabled: false,
+    layout: "b",
     resetToken: 0,
     checkError: "",
     sourceError: "",
@@ -211,8 +214,10 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 </script>
 
 <template>
-    <div class="provider-detail" :data-provider-detail="provider.id">
-        <slot name="identity" />
+    <div class="provider-detail" :class="`provider-detail--${layout}`" :data-provider-detail="provider.id" :data-detail-layout="layout">
+        <div class="provider-detail__head-slot">
+            <slot name="identity" />
+        </div>
 
         <div class="provider-detail__body">
             <ProviderConnection
@@ -221,6 +226,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                 :template="template"
                 :checks="checks"
                 :disabled="disabled"
+                :layout="layout"
                 :reset-token="resetToken"
                 :source-error="sourceError"
                 :detect="detect"
@@ -239,7 +245,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                 @logout="emit('logout')"
             />
 
-            <!-- 1 排模型工具条：计数与刷新 + 行内搜索 + 单枚筛选弹层 + 挑模型/手动加/测全部 -->
+            <!-- 第 2 层：模型工具条 + 暖白分组卡内的独立滚动模型列表（零行间横线） -->
             <section class="provider-detail__models" :aria-label="text('models.title')">
                 <div class="provider-detail__toolbar">
                     <div class="provider-detail__count-box">
@@ -293,40 +299,31 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     </div>
                 </div>
 
-                <!-- 仅在有筛选生效时显示已选芯片条，平时 0px 高度 -->
-                <div v-if="activeChips.length > 0" class="provider-detail__chips" data-models-active-filters>
-                    <span class="provider-detail__chips-label">{{ text("models.filter.active") }}</span>
-                    <button
-                        v-for="chip in activeChips"
-                        :key="chip.key"
-                        type="button"
-                        class="provider-detail__chip nb-ui-focus-ring"
-                        :aria-label="text('models.filter.removeChip', {label: chip.label})"
-                        :data-remove-filter="chip.key"
-                        @click="removeFilterChip(chip.key)"
-                    >
-                        <span>{{ chip.label }}</span>
-                        <span class="i-lucide-x provider-detail__chip-x" aria-hidden="true" />
-                    </button>
-                    <Button size="xs" variant="ghost" @click="resetFilters">{{ text("models.filter.reset") }}</Button>
-                    <span class="provider-detail__chips-count">{{ text("models.filter.matched", {count: filtered.length}) }}</span>
-                </div>
-
                 <p v-if="checkError !== ''" class="provider-detail__notice provider-detail__notice--error" role="alert" data-check-error>{{ checkError }}</p>
                 <p v-if="rowsFailure !== ''" class="provider-detail__notice provider-detail__notice--error" role="alert" data-rows-failure>
                     {{ text("models.loadFailed", {reason: rowsFailure}) }}
                     <button type="button" class="provider-detail__link nb-ui-focus-ring" @click="emit('reload-rows')">{{ text("models.retry") }}</button>
                 </p>
 
-                <!-- 列表容器：26px 轻量列头 + 独立滚动单行模型表 -->
+                <!-- 模型列表：画法甲在单张暖白卡内紧接工具条下方；画法乙装进独立 SettingsGroup 风格暖白卡片；
+                     两者均去表头、去行间线；已选筛选芯片落在列表卡内顶部，切筛选不改变外框尺寸与位置。 -->
                 <div class="provider-detail__table" data-models-table>
-                    <div v-if="rows.length > 0" class="provider-detail__col-head" aria-hidden="true">
-                        <span>{{ text("models.columns.enable") }}</span>
-                        <span>{{ text("models.columns.model") }}</span>
-                        <span class="provider-detail__col-num provider-detail__col-caps">{{ text("models.columns.capabilities") }}</span>
-                        <span class="provider-detail__col-num provider-detail__col-window">{{ text("models.columns.window") }}</span>
-                        <span class="provider-detail__col-num provider-detail__col-price">{{ text("models.columns.price") }}</span>
-                        <span class="provider-detail__col-num">{{ text("models.columns.actions") }}</span>
+                    <div v-if="activeChips.length > 0" class="provider-detail__chips" data-models-active-filters>
+                        <span class="provider-detail__chips-label">{{ text("models.filter.active") }}</span>
+                        <button
+                            v-for="chip in activeChips"
+                            :key="chip.key"
+                            type="button"
+                            class="provider-detail__chip nb-ui-focus-ring"
+                            :aria-label="text('models.filter.removeChip', {label: chip.label})"
+                            :data-remove-filter="chip.key"
+                            @click="removeFilterChip(chip.key)"
+                        >
+                            <span>{{ chip.label }}</span>
+                            <span class="i-lucide-x provider-detail__chip-x" aria-hidden="true" />
+                        </button>
+                        <Button size="xs" variant="ghost" @click="resetFilters">{{ text("models.filter.reset") }}</Button>
+                        <span class="provider-detail__chips-count">{{ text("models.filter.matched", {count: filtered.length}) }}</span>
                     </div>
 
                     <div class="provider-detail__scroll" data-models-scroll>
@@ -358,6 +355,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                                         :roles="roleUsage.get(model.id) ?? []"
                                         :included-in-plan="login !== null"
                                         :is-login="login !== null"
+                                        :layout="layout"
                                         :disabled="disabled"
                                         @toggle="(enabled) => emit('toggle-model', model.id, enabled)"
                                         @check="emit('check', model.id)"
@@ -378,6 +376,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                                 :roles="roleUsage.get(model.id) ?? []"
                                 :included-in-plan="login !== null"
                                 :is-login="login !== null"
+                                :layout="layout"
                                 :disabled="disabled"
                                 @toggle="(enabled) => emit('toggle-model', model.id, enabled)"
                                 @check="emit('check', model.id)"
@@ -405,13 +404,27 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     overflow: hidden;
 }
 
+/* 画法甲（紧凑单卡，偏稿子）：整块右侧是一张通透暖白卡，底部与四周借窗口浅底呼吸；整区仅 1 条缩进发丝线。 */
+.provider-detail--a {
+    margin: 1px;
+    border-radius: var(--radius-panel);
+    background: var(--panel-surface);
+    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
+}
+
+.provider-detail--a .provider-detail__head-slot {
+    padding: 12px 16px 0;
+}
+
+.provider-detail--b .provider-detail__head-slot {
+    padding: 2px 2px 0;
+}
+
 .provider-detail__body {
     display: flex;
     min-height: 0;
     flex: 1;
     flex-direction: column;
-    gap: var(--space-5);
-    padding-top: var(--space-4);
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: thin;
@@ -419,23 +432,48 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     container-type: inline-size;
 }
 
-/* 健康折叠时模型区填满剩余视口、仅内部列表滚动；连接区展开变高（如协议检测/高级项）时保底高度，由外层 body 平滑滚动，避免工具条被压扁或遮挡。 */
+.provider-detail--a .provider-detail__body {
+    gap: 8px;
+    padding: 0 16px 0;
+}
+
+.provider-detail--b .provider-detail__body {
+    gap: 12px;
+    padding: 0 1px 1px;
+}
+
+/* 健康折叠时模型区填满剩余视口、仅内部列表滚动；连接区展开变高时保底高度，由外层 body 平滑滚动。 */
 .provider-detail__models {
     display: flex;
-    min-height: min(300px, 100%);
-    flex: 1 0 300px;
+    min-height: min(280px, 100%);
+    flex: 1 0 280px;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: 10px;
     overflow: hidden;
 }
 
+.provider-detail--a .provider-detail__models {
+    gap: 0;
+}
+
 .provider-detail__toolbar {
+    position: relative;
     display: flex;
     min-height: 30px;
     flex: none;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-4) var(--space-3);
+    gap: var(--space-3) var(--space-3);
+}
+
+/* 画法甲全右侧唯一 1 条细线：把控制区和模型列表温柔分开（设计语言“线只表示这里换了一节”）。 */
+.provider-detail--a .provider-detail__toolbar {
+    padding-bottom: 10px;
+    border-bottom: var(--border-w) solid var(--divider);
+}
+
+.provider-detail--b .provider-detail__toolbar {
+    padding-inline: 1px;
 }
 
 .provider-detail__count-box {
@@ -453,6 +491,11 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     color: var(--text-main);
 }
 
+.provider-detail--b .provider-detail__models-title {
+    font-size: 15px;
+    line-height: 22px;
+}
+
 .provider-detail__ratio {
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
@@ -463,10 +506,12 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     display: inline-flex;
 }
 
+/* 搜索框定宽而不抢伸缩：紧跟其后的筛选按钮与弹层在数量增减时左缘不动（house-style.md 第 4 条）。 */
 .provider-detail__search {
-    min-width: 140px;
-    max-width: 240px;
-    flex: 1 1 160px;
+    width: 196px;
+    min-width: 136px;
+    max-width: 210px;
+    flex: 0 1 196px;
 }
 
 .provider-detail__actions {
@@ -491,8 +536,13 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+    padding: 8px 10px 4px;
     font-size: var(--text-xs);
     color: var(--text-muted);
+}
+
+.provider-detail--b .provider-detail__chips {
+    padding: 10px 16px 2px;
 }
 
 .provider-detail__chips-label {
@@ -532,6 +582,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 
 .provider-detail__notice {
     margin: 0;
+    padding-top: var(--space-2);
     flex: none;
     font-size: var(--text-xs);
     line-height: 18px;
@@ -552,71 +603,79 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     cursor: pointer;
 }
 
+/* 列轨道：名字最先完整看到，能力/窗口/单价退后，动作悬停现身，安静开关收尾。 */
 .provider-detail__table {
-    --model-cols: 36px minmax(0, 1fr) 44px 54px 88px 56px;
+    --model-cols: minmax(0, 1fr) 34px 42px 76px 48px 34px;
 
     display: flex;
     min-height: 0;
     flex: 1;
     flex-direction: column;
     overflow: hidden;
-    border-top: var(--border-w) solid var(--divider);
     container-type: inline-size;
 }
 
-.provider-detail__col-head {
-    display: grid;
-    height: 26px;
-    flex: none;
-    grid-template-columns: var(--model-cols);
-    align-items: center;
-    gap: var(--space-3);
-    padding-inline: var(--space-2);
-    border-bottom: var(--border-w) solid var(--divider);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    color: var(--text-muted);
-    user-select: none;
-}
-
-.provider-detail__col-num {
-    text-align: right;
+/* 画法乙：模型区本身是一张与“外观”“谁来做”同款的 SettingsGroup 暖白卡片（圆角 12px、柔影、零分割线）。 */
+.provider-detail--b .provider-detail__table {
+    border-radius: var(--radius-panel);
+    background: var(--panel-surface);
+    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
 }
 
 .provider-detail__scroll {
     min-height: 0;
     flex: 1;
     overflow-y: auto;
-    padding-bottom: var(--space-4);
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--text-main) 14%, transparent) transparent;
+}
+
+.provider-detail--a .provider-detail__scroll {
+    padding: 6px 0 10px;
+}
+
+.provider-detail--b .provider-detail__scroll {
+    padding: 8px 8px 10px;
 }
 
 .provider-detail__series {
     min-width: 0;
 }
 
+.provider-detail__series + .provider-detail__series {
+    margin-top: 10px;
+}
+
+.provider-detail--b .provider-detail__series + .provider-detail__series {
+    margin-top: 12px;
+}
+
+/* 安静品牌分组标题：无整条底色、无底线，吸顶时取白卡面色无缝遮挡下方滚过的行。 */
 .provider-detail__series-title {
     position: sticky;
     top: 0;
     z-index: 2;
     display: flex;
     width: 100%;
-    height: 28px;
+    height: 26px;
     align-items: center;
-    gap: var(--space-2);
-    padding-inline: var(--space-2);
+    gap: 6px;
+    padding-inline: 10px;
     border: 0;
-    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 70%, transparent);
-    background: var(--settings-window-surface, var(--bg-sidebar));
+    border-radius: var(--radius-control);
+    background: var(--panel-surface);
     font: inherit;
     font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
-    color: var(--text-secondary);
+    font-weight: var(--weight-medium);
+    color: var(--text-muted);
     text-align: left;
     cursor: pointer;
     user-select: none;
     transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.provider-detail--b .provider-detail__series-title {
+    height: 28px;
 }
 
 .provider-detail__series-title:hover {
@@ -626,20 +685,27 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 .provider-detail__series-arrow {
     width: 12px;
     height: 12px;
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--text-muted) 80%, transparent);
     flex: none;
 }
 
 .provider-detail__series-count {
     font-weight: var(--weight-normal);
     font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--text-muted) 72%, transparent);
 }
 
 .provider-detail__list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
     margin: 0;
     padding: 0;
     list-style: none;
+}
+
+.provider-detail--b .provider-detail__list {
+    gap: 2px;
 }
 
 .provider-detail__empty {
@@ -657,7 +723,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 
 .provider-detail__more {
     margin: 0;
-    padding: var(--space-3) var(--space-2);
+    padding: var(--space-3) 10px;
     font-size: var(--text-xs);
     color: var(--text-muted);
 }
@@ -673,22 +739,13 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 /* 与 ModelRow 同步收窄列轨道，保证 1100 / 720 / 390 宽下零截断、零横向溢出。 */
 @container (max-width: 580px) {
     .provider-detail__table {
-        --model-cols: 36px minmax(0, 1fr) 40px 50px 56px;
-    }
-
-    .provider-detail__col-price {
-        display: none;
+        --model-cols: minmax(0, 1fr) 34px 42px 48px 34px;
     }
 }
 
 @container (max-width: 400px) {
     .provider-detail__table {
-        --model-cols: 36px minmax(0, 1fr) 56px;
-    }
-
-    .provider-detail__col-caps,
-    .provider-detail__col-window {
-        display: none;
+        --model-cols: minmax(0, 1fr) 48px 34px;
     }
 }
 </style>
