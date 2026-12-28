@@ -203,7 +203,7 @@ test("验收 1：消息视图的头像列点星璃，白纸面板头左端是星
     await send(page, "你好");
     await expect(chat(page).getByText("你好呀，Master。")).toBeVisible();
 
-    await script({tool: "write", args: {path: "user://草稿.md", content: "内容"}}, "草稿写好了。", "收到，顺便记下了。");
+    await script({tool: "write", args: {path: "user://草稿.md", content: "内容"}}, "草稿已写入。", "收到，顺便记下了。");
     await send(page, "帮我写个草稿");
     const dock = chat(page).locator("[data-agent-dock]");
     await expect(dock).toBeVisible();
@@ -220,7 +220,7 @@ test("验收 1：消息视图的头像列点星璃，白纸面板头左端是星
     await dock.locator("[data-dock-expand]").click();
     await dock.locator("[data-approval-decision='allow']").click();
     await expect(dock).toHaveCount(0);
-    await expect(chat(page).getByText("草稿写好了。")).toBeVisible();
+    await expect(chat(page).getByText("草稿已写入。")).toBeVisible();
     await expect(chat(page).getByText("收到，顺便记下了。")).toBeVisible();
     expect(JSON.stringify((await requests()).at(-1)!.messages)).toContain("写完顺便检查错别字");
 });
