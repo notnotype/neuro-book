@@ -1,0 +1,4192 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codex 与 Antigravity 并入主对话界面 · 设计评审</title>
+<style>
+/* ==========================================================================
+ * NeuroBook nbook 纸墨主题令牌（对齐 packages/nb-ui/themes/nbook/colorways.ts & vars.css）
+ * ========================================================================== */
+:root,
+:root[data-nb-appearance="light"] {
+  color-scheme: light;
+  --bg-main: #edeae2;
+  --bg-panel: #fdfbf7;
+  --bg-sidebar: #f5f2eb;
+  --bg-subtle: #f1ede4;
+  --bg-input: #fdfbf7;
+  --bg-hover: #e6e1d7;
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #605b52;
+  --text-inverse: #fdfbf7;
+  --border-color: #dcd6ca;
+  --border-strong: #c3bcb0;
+  --divider: rgba(31, 29, 26, 0.09);
+  --control-outline: rgba(31, 29, 26, 0.16);
+  --control-outline-hover: rgba(31, 29, 26, 0.30);
+  --accent-main: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.11);
+  --accent-text: #235370;
+  --focus-outline: #2b5f7e;
+  --status-info: #1d637d;
+  --status-info-bg: rgba(29, 99, 125, 0.11);
+  --status-info-border: rgba(29, 99, 125, 0.26);
+  --status-success: #256d3d;
+  --status-success-bg: rgba(37, 109, 61, 0.11);
+  --status-success-border: rgba(37, 109, 61, 0.26);
+  --status-warning: #8b5413;
+  --status-warning-bg: rgba(139, 84, 19, 0.12);
+  --status-warning-border: rgba(139, 84, 19, 0.28);
+  --status-danger: #b4372d;
+  --status-danger-bg: rgba(180, 55, 45, 0.10);
+  --status-danger-border: rgba(180, 55, 45, 0.26);
+  --diff-del-bg: rgba(180, 55, 45, 0.08);
+  --diff-del-mark: rgba(180, 55, 45, 0.15);
+  --diff-add-bg: rgba(37, 109, 61, 0.09);
+  --diff-add-mark: rgba(37, 109, 61, 0.16);
+  --overlay-surface: rgba(253, 251, 247, 0.88);
+  --overlay-item-active: rgba(31, 29, 26, 0.08);
+  --glass-bg: rgba(253, 251, 247, 0.86);
+  --glass-border: rgba(31, 29, 26, 0.11);
+  --user-bubble: #f2eee6;
+  --shadow-island: 0 0 0 1px var(--border-color), 0 1px 3px rgba(53, 47, 39, 0.10);
+  --shadow-popover: 0 0 0 0.5px rgba(53, 47, 39, 0.16), 0 2px 6px rgba(53, 47, 39, 0.09), 0 12px 28px -6px rgba(53, 47, 39, 0.20);
+  --shadow-float: 0 2px 5px -1px rgba(53, 47, 39, 0.06), 0 12px 28px -6px rgba(53, 47, 39, 0.13), 0 28px 56px -12px rgba(53, 47, 39, 0.16);
+  --shadow-composer: 0 1px 2px rgba(53, 47, 39, 0.06), 0 6px 20px -8px rgba(53, 47, 39, 0.10);
+}
+
+:root[data-nb-appearance="dark"] {
+  color-scheme: dark;
+  --bg-main: #181614;
+  --bg-panel: #26231f;
+  --bg-sidebar: #201d1a;
+  --bg-subtle: #221f1c;
+  --bg-input: #302c27;
+  --bg-hover: #332f2a;
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #a49c91;
+  --text-inverse: #181614;
+  --border-color: #38332d;
+  --border-strong: #4b453e;
+  --divider: rgba(237, 231, 220, 0.09);
+  --control-outline: rgba(237, 231, 220, 0.15);
+  --control-outline-hover: rgba(237, 231, 220, 0.28);
+  --accent-main: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --accent-text: #7eb5d6;
+  --focus-outline: #6da4c4;
+  --status-info: #6bc4d8;
+  --status-info-bg: rgba(107, 196, 216, 0.14);
+  --status-info-border: rgba(107, 196, 216, 0.30);
+  --status-success: #52bd77;
+  --status-success-bg: rgba(82, 189, 119, 0.14);
+  --status-success-border: rgba(82, 189, 119, 0.30);
+  --status-warning: #e3a247;
+  --status-warning-bg: rgba(227, 162, 71, 0.14);
+  --status-warning-border: rgba(227, 162, 71, 0.30);
+  --status-danger: #ed877c;
+  --status-danger-bg: rgba(237, 135, 124, 0.14);
+  --status-danger-border: rgba(237, 135, 124, 0.30);
+  --diff-del-bg: rgba(237, 135, 124, 0.14);
+  --diff-del-mark: rgba(237, 135, 124, 0.24);
+  --diff-add-bg: rgba(82, 189, 119, 0.13);
+  --diff-add-mark: rgba(82, 189, 119, 0.24);
+  --overlay-surface: rgba(38, 35, 31, 0.88);
+  --overlay-item-active: rgba(237, 231, 220, 0.10);
+  --glass-bg: rgba(38, 35, 31, 0.84);
+  --glass-border: rgba(237, 231, 220, 0.12);
+  --user-bubble: #2d2924;
+  --shadow-island: 0 0 0 1px var(--border-color), 0 1px 4px rgba(0, 0, 0, 0.42);
+  --shadow-popover: 0 0 0 1px rgba(237, 231, 220, 0.10), 0 6px 16px -2px rgba(0, 0, 0, 0.30), 0 20px 44px -6px rgba(0, 0, 0, 0.48);
+  --shadow-float: 0 3px 10px -2px rgba(0, 0, 0, 0.42), 0 18px 36px -8px rgba(0, 0, 0, 0.52), 0 34px 68px -14px rgba(0, 0, 0, 0.60);
+  --shadow-composer: 0 1px 2px rgba(0, 0, 0, 0.22), 0 6px 20px -8px rgba(0, 0, 0, 0.35);
+}
+
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --radius-control: 7px;
+  --radius-button-sm: 7px;
+  --radius-menu: 10px;
+  --radius-panel: 12px;
+  --radius-window: 14px;
+  --radius-pill: 999px;
+  --motion-fast: 90ms;
+  --motion-base: 140ms;
+  --ease-layout: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font: 14px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4, p { margin: 0; }
+button, input, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; user-select: none; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: 1px;
+}
+svg { display: block; flex-shrink: 0; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ==========================================================================
+ * 评审板外框：极简单顶栏 + 所看即所问分段
+ * ========================================================================== */
+.board-nav {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  height: 40px;
+  padding: 0 24px;
+  background: color-mix(in srgb, var(--bg-main) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.board-nav__links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.board-nav__links::-webkit-scrollbar { display: none; }
+.board-nav__links a {
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 4px 0;
+}
+.board-nav__links a:hover { color: var(--text-main); }
+.board-nav__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.board-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.nb-btn-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+.nb-btn-chip:hover { background: var(--bg-hover); color: var(--text-main); }
+
+.board-page {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 16px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.q-section {
+  scroll-margin-top: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.q-section + .q-section {
+  padding-top: 24px;
+  border-top: 1px solid var(--border-color);
+}
+.q-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.q-head h2 {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.q-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* 选项行与选项卡（兼容 nbdev 原生点击与离线本地点击） */
+.opt-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.opt-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-nbdev-option] {
+  position: relative;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+[data-nbdev-option]:hover { border-color: var(--accent-main); }
+[data-nbdev-option].is-local-selected {
+  border-color: var(--accent-main);
+  background: color-mix(in srgb, var(--accent-bg) 55%, var(--bg-panel));
+  box-shadow: inset 0 0 0 1px var(--accent-main);
+}
+[data-nbdev-option] h4 {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+[data-nbdev-option] p {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.rec-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+/* 离线本地模式下的“其他，按我说的来”输入框（在 nbdev 宿主内自动隐藏，避免与 Shadow DOM 重复） */
+.local-other-box {
+  display: none;
+  margin-top: 2px;
+}
+.local-other-box.is-open { display: block; }
+.local-other-box textarea {
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control-outline);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 13px;
+  resize: vertical;
+}
+
+/* ==========================================================================
+ * 活原型舞台外壳（场景切换 + 三宽度切换 + 明暗切换）
+ * ========================================================================== */
+.stage-shell {
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border-color);
+  background: var(--bg-main);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+.stage-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.stage-tab {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.stage-tab:hover { background: var(--bg-hover); color: var(--text-main); }
+.stage-tab.is-active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 0 0 1px var(--border-color), 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.stage-right-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* nb-ui SegmentedControl 槽样式（外圆角 7、槽内纸圆角 4） */
+.nb-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--divider);
+  gap: 1px;
+}
+.nb-seg button {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.nb-seg button:hover { color: var(--text-main); }
+.nb-seg button.is-active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* 场景子态条（仅在当前场景有可点子态时显示，固定行高不抖动舞台） */
+.stage-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 4px 12px;
+  background: color-mix(in srgb, var(--bg-sidebar) 55%, var(--bg-main));
+  border-bottom: 1px solid var(--divider);
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+.stage-subbar__pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.sub-pill {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+.sub-pill:hover { background: var(--bg-hover); color: var(--text-main); }
+.sub-pill.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-main) 28%, transparent);
+  font-weight: 500;
+}
+.stage-subbar__hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 模拟应用视口：固定舒适高度，一屏看全不需滚动页面 */
+.app-stage {
+  position: relative;
+  height: 616px;
+  padding: 0;
+  background: var(--bg-main);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ==========================================================================
+ * NeuroBook 真实工作台外壳（对齐 w76-t07-batch1 右半边：卡片岛 + 44px 极静顶栏）
+ * ========================================================================== */
+.nb-titlebar {
+  height: 40px;
+  flex-shrink: 0;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.nb-titlebar__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nb-book-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.nb-scene-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.nb-scene-item {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.nb-scene-item.is-active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+.nb-titlebar__right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nb-mode-pill {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--divider);
+  font-size: 11.5px;
+}
+.nb-mode-pill span {
+  padding: 1px 8px;
+  border-radius: 5px;
+  color: var(--text-muted);
+}
+.nb-mode-pill span.is-on {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.nb-workbench {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 8px;
+  display: flex;
+  gap: 8px;
+  position: relative;
+}
+.nb-island {
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-island);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.nb-island--sidebar {
+  background: var(--bg-sidebar);
+}
+
+/* IDE 背景正文岛 & 右轨（360px 宽形态） */
+.ide-editor-bg {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ide-editor-tabs {
+  height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--divider);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ide-tab-active {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+.manuscript-paper {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 28px 36px;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-family: var(--font-display);
+}
+.manuscript-paper h3 {
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: 14px;
+  letter-spacing: 0.01em;
+}
+.manuscript-paper p {
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+  max-width: 34em;
+}
+
+.ide-right-rail {
+  width: 360px;
+  flex-shrink: 0;
+  position: relative;
+}
+.ide-activity-rail {
+  width: 38px;
+  flex-shrink: 0;
+  border-radius: var(--radius-panel);
+  background: var(--bg-sidebar);
+  box-shadow: var(--shadow-island);
+  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.rail-icon-btn {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+.rail-icon-btn.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.rail-badge {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* 写作景浮窗（400px 宽毛玻璃 FloatingShell，对齐 WritingCompanion.vue） */
+.writing-scene-bg {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  position: relative;
+}
+.writing-scene-paper {
+  width: min(760px, 100%);
+  padding: 36px 56px;
+}
+.companion-float {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  bottom: 12px;
+  width: 400px;
+  border-radius: var(--radius-window);
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 15;
+}
+.wc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--divider);
+  flex-shrink: 0;
+}
+.wc-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wc-chip {
+  height: 28px;
+  padding: 2px 8px 2px 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast);
+}
+.wc-chip:hover { background: var(--bg-hover); }
+.wc-chip.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+.wc-chip-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.wc-chip.is-active .wc-chip-dot {
+  background: color-mix(in srgb, var(--accent-main) 20%, transparent);
+  color: var(--accent-text);
+}
+
+/* 整页形态左栏（联系人 + 混合对话列表） */
+.full-left-pane {
+  width: 248px;
+  flex-shrink: 0;
+}
+.full-rail-head {
+  height: 38px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.full-rail-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.full-rail-tab {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.full-rail-tab.is-active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+.full-main-pane {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
+/* ==========================================================================
+ * 对话组件主体（精准复刻 AgentConversationView / Turn / Composer / StatusBar）
+ * ========================================================================== */
+.acv-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+  background: var(--bg-panel);
+}
+.companion-float .acv-root {
+  background: transparent;
+}
+
+/* 顶栏：透明白纸第一行，无底色无横线 */
+.acv-head {
+  height: 40px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+.acv-head__btn {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.acv-head__btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.acv-head__title-btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-main);
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: background-color var(--motion-fast);
+}
+.acv-head__title-btn:hover, .acv-head__title-btn[aria-expanded="true"] { background: var(--bg-hover); }
+.acv-head__title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acv-head__spacer { flex: 1; }
+.acv-head__avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--divider);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+}
+.acv-head__avatar--bot {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-main) 26%, var(--divider));
+}
+.acv-head__avatar--codex {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+}
+.acv-head__avatar--agy {
+  background: var(--status-info-bg);
+  color: var(--status-info);
+  border-color: var(--status-info-border);
+}
+
+/* 消息流 */
+.acv-stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 14px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.acv-stream__col {
+  width: 100%;
+  max-width: 740px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 欢迎第一屏（AgentWelcome） */
+.acv-welcome {
+  margin: 10px auto 6px;
+  max-width: 520px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.acv-welcome__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+.acv-welcome__badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+.acv-welcome__title { font-size: 14px; font-weight: 600; color: var(--text-main); }
+.acv-welcome__sub { font-size: 12px; color: var(--text-muted); }
+.acv-welcome__starters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.is-narrow .acv-welcome__starters {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.acv-starter-btn {
+  padding: 9px 11px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--divider);
+  background: var(--bg-subtle);
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-main);
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+.acv-starter-btn:hover { border-color: color-mix(in srgb, var(--accent-main) 34%, var(--divider)); background: var(--bg-hover); }
+.acv-starter-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.acv-starter-btn svg { color: var(--accent-text); margin-top: 2px; }
+
+/* 消息气泡与白纸正文（100% 复刻 AgentConversationTurn.vue） */
+.msg-user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.msg-user__bubble {
+  max-width: 82%;
+  padding: 10px 14px;
+  border-radius: 15px 15px 5px 15px;
+  border: 1px solid var(--divider);
+  background: var(--user-bubble);
+  color: var(--text-main);
+  font-size: 13.5px;
+  line-height: 1.6;
+  user-select: text;
+}
+.is-narrow .msg-user__bubble { max-width: 90%; }
+.msg-user__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding-right: 2px;
+}
+.msg-hover-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+.msg-user:hover .msg-hover-acts,
+.msg-assistant:hover .msg-hover-acts,
+.msg-user:focus-within .msg-hover-acts,
+.msg-assistant:focus-within .msg-hover-acts { opacity: 1; }
+.msg-act-btn {
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.msg-act-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+
+.msg-assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.msg-assistant__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.msg-assistant__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.msg-assistant__time {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.msg-assistant__model {
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+.msg-assistant:hover .msg-assistant__model { opacity: 1; }
+.msg-assistant__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+.msg-assistant__state--wait { color: var(--status-warning); border-color: var(--status-warning-border); background: var(--status-warning-bg); }
+.msg-assistant__body {
+  margin-left: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.msg-prose {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text-main);
+  user-select: text;
+}
+.msg-prose p + p { margin-top: 7px; }
+.msg-prose ol { margin: 5px 0 0 18px; padding: 0; }
+.msg-prose li { margin-bottom: 3px; }
+.msg-prose strong { font-weight: 600; }
+.msg-stopped {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 工具行（无左边框装饰条！完全复刻 CollapsibleRow） */
+.tool-row {
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+}
+.tool-row.is-open {
+  border-color: var(--divider);
+  background: color-mix(in srgb, var(--bg-subtle) 50%, var(--bg-panel));
+}
+.tool-row__trigger {
+  width: 100%;
+  min-height: 26px;
+  padding: 3px 8px;
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+.tool-row__trigger:hover { background: var(--bg-hover); color: var(--text-main); }
+.tool-row__verb { font-weight: 500; color: var(--text-main); flex-shrink: 0; }
+.tool-row__detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.tool-row__stat {
+  font-size: 11px;
+  flex-shrink: 0;
+  display: inline-flex;
+  gap: 4px;
+}
+.stat-add { color: var(--status-success); }
+.stat-del { color: var(--status-danger); }
+.tool-row__origin {
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.tool-row__body {
+  display: none;
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--divider);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  user-select: text;
+}
+.tool-row.is-open .tool-row__body { display: block; }
+.diff-line {
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.diff-line--del { background: var(--diff-del-bg); color: var(--status-danger); }
+.diff-line--add { background: var(--diff-add-bg); color: var(--status-success); }
+
+/* 审批卡（AgentApprovalWizard，替换输入框位置） */
+.approval-card {
+  margin: 0 12px 6px;
+  max-width: 740px;
+  width: calc(100% - 24px);
+  align-self: center;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-composer);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.approval-card__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.approval-card__head svg { color: var(--status-warning); }
+.approval-card__path {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.approval-card__reason {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.approval-card__diff {
+  border-radius: 7px;
+  border: 1px solid var(--divider);
+  background: var(--bg-subtle);
+  padding: 6px 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  user-select: text;
+}
+.approval-card__note {
+  width: 100%;
+  height: 30px;
+  padding: 4px 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control-outline);
+  background: var(--bg-input);
+  font-size: 12px;
+}
+.approval-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nb-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-button-sm);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background-color var(--motion-fast), opacity var(--motion-fast);
+}
+.nb-btn--primary { background: var(--accent-main); color: var(--text-inverse); }
+.nb-btn--primary:hover { filter: brightness(0.92); }
+.nb-btn--subtle { background: var(--bg-subtle); color: var(--text-main); border: 1px solid var(--divider); }
+.nb-btn--subtle:hover { background: var(--bg-hover); }
+.nb-btn--danger { background: var(--status-danger); color: var(--text-inverse); }
+
+/* 不可用提示卡（AgentNoticeCard，无左边框色条） */
+.notice-card {
+  margin: 0 12px 6px;
+  max-width: 740px;
+  width: calc(100% - 24px);
+  align-self: center;
+  padding: 10px 12px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border-color);
+  background: var(--overlay-surface);
+  box-shadow: var(--shadow-composer);
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.notice-card__icon { color: var(--status-warning); margin-top: 2px; }
+.notice-card__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.notice-card__title { font-size: 13px; font-weight: 600; color: var(--text-main); }
+.notice-card__msg { font-size: 12px; color: var(--text-muted); line-height: 1.5; user-select: text; }
+.notice-card__msg code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-main);
+}
+.notice-card__acts { display: flex; align-items: center; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+
+/* Bot 派活静默条（对齐 batch1） */
+.work-tray {
+  margin: 0 12px 6px;
+  max-width: 740px;
+  width: calc(100% - 24px);
+  align-self: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--divider);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* 输入框（AgentConversationComposer） */
+.acv-composer-wrap {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 764px;
+  margin: 0 auto;
+  padding: 4px 12px 4px;
+  position: relative;
+}
+.acv-composer-frame {
+  border: 1px solid var(--control-outline);
+  border-radius: var(--radius-panel);
+  background: var(--bg-input);
+  box-shadow: var(--shadow-composer);
+  display: flex;
+  flex-direction: column;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.acv-composer-frame:focus-within {
+  border-color: var(--focus-outline);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-main) 14%, transparent);
+}
+.acv-composer-frame.is-readonly {
+  background: var(--bg-subtle);
+  box-shadow: none;
+}
+.acv-composer-input {
+  width: 100%;
+  min-height: 38px;
+  max-height: 80px;
+  padding: 9px 32px 4px 12px;
+  border: 0;
+  background: transparent;
+  resize: none;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+.acv-composer-input:focus { outline: none; }
+.acv-composer-input::placeholder { color: var(--text-muted); }
+.acv-composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 6px 6px;
+}
+.acv-composer-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.acv-composer-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.acv-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.acv-icon-btn:hover:not(:disabled) { background: var(--overlay-item-active); color: var(--text-main); }
+.acv-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.acv-chip {
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.acv-chip:hover:not(:disabled) { background: var(--overlay-item-active); color: var(--text-main); }
+.is-narrow .acv-chip__label { display: none; }
+
+/* 模型触发器（复刻 AgentRoleModelPicker.vue：一行无框文字靠颜色分层） */
+.model-trigger {
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 210px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.is-narrow .model-trigger { max-width: 175px; }
+.model-trigger:hover:not(:disabled),
+.model-trigger[aria-expanded="true"] {
+  background: var(--overlay-item-active);
+  color: var(--text-main);
+}
+.model-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+.model-trigger__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-trigger__effort {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+.model-trigger__effort.is-follow { color: var(--text-muted); }
+
+/* 发送 / 停止主按钮 */
+.send-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-button-sm);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  transition: background-color var(--motion-fast);
+}
+.send-btn:disabled { background: var(--bg-subtle); color: var(--text-muted); cursor: default; }
+.send-btn.is-stop { background: var(--status-danger); color: var(--text-inverse); }
+
+/* 底部 24px 状态栏（AgentStatusBar） */
+.acv-status {
+  height: 24px;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 764px;
+  margin: 0 auto;
+  padding: 0 14px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.acv-status__left, .acv-status__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.acv-status__btn {
+  height: 20px;
+  padding: 0 5px;
+  margin: 0 -5px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.acv-status__btn:hover, .acv-status__btn[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.acv-status__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.acv-status__dot--info { background: var(--status-info); }
+.acv-status__dot--warn { background: var(--status-warning); }
+.acv-status__dot--accent { background: var(--accent-main); }
+
+/* ==========================================================================
+ * 统一模型选择器弹层（对齐 AgentRoleModelPicker.vue）
+ * ========================================================================== */
+.nb-popover {
+  position: absolute;
+  z-index: 40;
+  border-radius: var(--radius-menu);
+  background: var(--overlay-surface);
+  backdrop-filter: blur(12px) saturate(1.25);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-main);
+}
+.picker-pop {
+  bottom: calc(100% + 4px);
+  right: 12px;
+  width: min(368px, calc(100% - 24px));
+  max-height: 410px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 12px;
+}
+.picker-head {
+  padding: 9px 10px 8px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.picker-head__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.picker-head__cur {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.picker-head__cur span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-effort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.picker-effort__label {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.picker-effort .nb-seg { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.picker-effort .nb-seg button { text-align: center; padding: 0 4px; }
+.picker-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+}
+.picker-group-label {
+  padding: 6px 8px 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.picker-group-label__sub {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.picker-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--divider);
+  flex-shrink: 0;
+}
+.picker-row {
+  width: 100%;
+  min-height: 30px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  color: var(--text-main);
+  transition: background-color var(--motion-fast);
+}
+.picker-row:hover:not(:disabled) { background: var(--overlay-item-active); }
+.picker-row.is-active { background: var(--accent-bg); }
+.picker-row.is-muted { color: var(--text-muted); }
+.picker-row__name {
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.picker-row__meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.picker-row__tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.picker-row__tag--warn { background: var(--status-warning-bg); color: var(--status-warning); }
+.picker-row__tag--action {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+.picker-row__check { width: 14px; flex-shrink: 0; color: var(--accent-text); display: grid; place-items: center; }
+
+.picker-search {
+  padding: 2px 3px 5px;
+}
+.picker-search input {
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control-outline);
+  background: var(--bg-input);
+  font-size: 12px;
+}
+.picker-lock-box {
+  margin: 4px 4px 2px;
+  padding: 8px 9px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.picker-lock-box__text {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.picker-lock-box__btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.picker-foot {
+  padding: 4px 5px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.picker-foot-btn {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.picker-foot-btn:hover { background: var(--overlay-item-active); color: var(--text-main); }
+.picker-foot-btn__left { display: inline-flex; align-items: center; gap: 6px; }
+.picker-foot-btn__link { color: var(--accent-text); font-weight: 500; }
+
+/* 额度弹层（CodexUsagePopover） & 本机执行边界说明弹层 */
+.usage-pop {
+  bottom: 30px;
+  right: 10px;
+  width: min(336px, calc(100% - 20px));
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
+}
+.usage-pop--left { right: auto; left: 10px; bottom: 72px; }
+.usage-pop--q2 {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  margin-bottom: 10px;
+  z-index: 2;
+}
+.usage-pop__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.usage-pop__title { font-size: 13px; font-weight: 600; color: var(--text-main); }
+.usage-meter { display: flex; flex-direction: column; gap: 5px; }
+.usage-meter__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.usage-meter__name { font-weight: 500; color: var(--text-main); }
+.usage-meter__pct { font-size: 12px; color: var(--text-secondary); }
+.usage-meter__pct--warn { color: var(--status-warning); font-weight: 500; }
+.usage-meter__track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+.usage-meter__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-main);
+  transition: width 180ms var(--ease-layout);
+}
+.usage-meter__fill--warn { background: var(--status-warning); }
+.usage-meter__reset {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.boundary-pop {
+  bottom: 28px;
+  left: 12px;
+  width: min(316px, calc(100% - 24px));
+  padding: 11px 13px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.boundary-pop strong { color: var(--text-main); font-weight: 600; }
+
+/* 统一会话列表（AgentSessionPanel，既可放左栏，也可作顶栏下拉） */
+.sessions-pop {
+  top: 40px;
+  left: 10px;
+  right: 10px;
+  max-width: 348px;
+  height: 416px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.session-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.session-panel__search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 6px;
+  flex-shrink: 0;
+  position: relative;
+}
+.session-search-box {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control-outline);
+  background: var(--bg-input);
+  display: flex;
+  align-items: center;
+  padding: 0 3px 0 8px;
+  gap: 5px;
+}
+.session-search-box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+}
+.session-search-box input:focus { outline: none; }
+.filter-btn {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+.filter-btn:hover, .filter-btn.is-on { color: var(--accent-text); background: var(--bg-hover); }
+.filter-count {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: 10px;
+  line-height: 13px;
+  text-align: center;
+}
+.filter-menu {
+  position: absolute;
+  top: 38px;
+  right: 36px;
+  width: 184px;
+  padding: 4px;
+  z-index: 50;
+}
+.filter-item {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-main);
+  text-align: left;
+}
+.filter-item:hover { background: var(--overlay-item-active); }
+.filter-check { width: 14px; color: var(--accent-text); display: grid; place-items: center; }
+
+.session-panel__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 5px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  scrollbar-width: thin;
+}
+.session-section-label {
+  padding: 8px 8px 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.session-row {
+  position: relative;
+  border-radius: 7px;
+  transition: background-color var(--motion-fast);
+}
+.session-row:hover { background: var(--bg-hover); }
+.session-row.is-current { background: var(--accent-bg); }
+.session-row__open {
+  width: 100%;
+  padding: 6px 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+}
+.session-row__icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.session-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.session-row__line1, .session-row__line2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.session-row__line1 { height: 19px; }
+.session-row__line2 { height: 17px; font-size: 11.5px; color: var(--text-muted); }
+.session-row__unread {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent-main);
+  flex-shrink: 0;
+}
+.session-row__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-main);
+}
+.session-row.is-archived .session-row__title { color: var(--text-muted); }
+.session-row__time {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.session-row__source {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.session-row__desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-row__state {
+  flex-shrink: 0;
+  font-size: 11px;
+}
+.session-row__state--running { color: var(--accent-text); }
+.session-row__state--waiting { color: var(--status-warning); }
+.session-row__more {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+.session-row:hover .session-row__more,
+.session-row:focus-within .session-row__more { opacity: 1; }
+.session-row:hover .session-row__time,
+.session-row:focus-within .session-row__time { visibility: hidden; }
+
+.plus-menu {
+  bottom: calc(100% + 4px);
+  left: 6px;
+  width: 164px;
+  padding: 4px;
+}
+
+/* Bot 联系人行（整页左栏顶部） */
+.bot-row {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.bot-row:hover { background: var(--bg-hover); }
+.bot-row.is-current { background: var(--accent-bg); }
+.bot-row__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, var(--accent-main) 24%, var(--divider));
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* 确认框（删除外部对话 AlertDialog） */
+.alert-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  background: rgba(0, 0, 0, 0.28);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.alert-box {
+  width: min(360px, 100%);
+  border-radius: var(--radius-window);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-float);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.alert-box h4 { font-size: 14px; font-weight: 600; color: var(--text-main); }
+.alert-box p { font-size: 13px; color: var(--text-secondary); line-height: 1.55; }
+.alert-box__acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* 轻Toast（原型内操作反馈，不挤文档流） */
+.stage-toast {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 58;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: var(--text-main);
+  color: var(--text-inverse);
+  font-size: 12px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-layout);
+}
+.stage-toast.is-show { opacity: 1; }
+
+/* ==========================================================================
+ * 题目 2、3 的一屏并排对照区（左画面，右选项，不滚即看清）
+ * ========================================================================== */
+.split-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.85fr);
+  gap: 18px;
+  align-items: start;
+}
+.mini-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.mini-frame {
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+}
+.mini-frame__head {
+  padding: 7px 11px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--bg-sidebar);
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.mini-frame__body {
+  padding: 12px;
+  position: relative;
+}
+.mini-frame__body--quota {
+  min-height: 286px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 12px;
+  background: var(--bg-panel);
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+}
+
+/* 静态预览型模型下拉（用于 Q3 左右直观对比，仍可点！） */
+.static-picker {
+  position: relative;
+  width: 100%;
+  border-radius: var(--radius-menu);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-composer);
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+
+/* 底部折叠记录区（只作备查，排在最后一题之后且默认收起） */
+.record-details {
+  border-top: 1px solid var(--border-color);
+  padding-top: 16px;
+  color: var(--text-secondary);
+}
+.record-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.record-details summary::-webkit-details-marker { display: none; }
+.record-details[open] summary { color: var(--text-main); margin-bottom: 12px; }
+.record-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.record-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  background: var(--bg-panel);
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+.record-table th, .record-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+  vertical-align: top;
+}
+.record-table th {
+  background: var(--bg-sidebar);
+  font-weight: 600;
+  color: var(--text-main);
+}
+.record-table tr:last-child td { border-bottom: 0; }
+
+/* Spinner */
+.spin {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  border: 1.7px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  animation: nb-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes nb-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+  * { transition-duration: 0.01ms !important; }
+}
+
+@media (max-width: 1040px) {
+  .opt-grid-3, .split-compare, .mini-pair, .record-grid { grid-template-columns: 1fr; }
+  .board-page { padding: 12px 14px 36px; }
+  .board-nav { padding: 0 14px; }
+  .ide-editor-bg { display: none; }
+  .ide-right-rail { width: 100%; }
+}
+@media (max-width: 640px) {
+  .nb-scene-bar, .ide-activity-rail, .full-left-pane { display: none; }
+  .companion-float { left: 8px; right: 8px; width: auto; }
+  .sessions-pop { left: 6px; right: 6px; max-width: none; }
+  .picker-pop, .usage-pop, .boundary-pop { left: 8px; right: 8px; width: auto; }
+  .stage-bar, .stage-subbar { padding: 6px 8px; }
+}
+</style>
+</head>
+<body>
+
+<nav class="board-nav" aria-label="评审导航" data-nbdev-skip>
+  <div class="board-nav__links">
+    <a href="#q1">1. 整体主方案（活原型）</a>
+    <a href="#q2">2. 额度放哪</a>
+    <a href="#q3">3. Bot 聊天里怎么处理</a>
+    <a href="#record">记录：对照与后端配合</a>
+  </div>
+  <div class="board-nav__right">
+    <span class="board-meta">3 题待定</span>
+    <button type="button" class="nb-btn-chip" id="globalThemeBtn" aria-label="切换明暗主题">
+      <span id="globalThemeLabel">纸墨夜</span>
+    </button>
+  </div>
+</nav>
+
+<main class="board-page">
+
+  <!-- ======================================================================
+       第 1 题：主方案（题、选项、7 画面 × 3 宽度 × 明暗 活原型在同一屏）
+       ====================================================================== -->
+  <section
+    class="q-section"
+    id="q1"
+    data-nbdev-question="overall-merge"
+    data-nbdev-type="single"
+    data-nbdev-label="Codex 与 Antigravity 并进主对话的整体方案"
+    data-nbdev-recommend="adopt-main"
+  >
+    <div class="q-head">
+      <h2>1. 把 Codex、Antigravity 作为特殊模型服务并进主对话，按下面这套主方案走吗？</h2>
+      <p class="q-sub">去掉右栏“外部 Agent”入口；模型下拉同选 API 与外部程序；首句定死来源，想换一步新开；做不到的能力隐藏。</p>
+    </div>
+
+    <div class="opt-grid-3">
+      <div data-nbdev-option="adopt-main" data-nbdev-label="按主方案定稿">
+        <h4>按主方案定稿 <span class="rec-tag" data-nbdev-skip>推荐</span></h4>
+        <p>单对话界面 + 单混合列表 + 统一模型下拉，直接进融合清单。</p>
+      </div>
+      <div data-nbdev-option="minor-tweak" data-nbdev-label="大框架定，按批注微调">
+        <h4>大框架定，按批注微调</h4>
+        <p>合并方向不变，细节按下面第 2、3 题或批注调整后再实装。</p>
+      </div>
+      <div data-nbdev-option="other" data-nbdev-label="其他，按我说的来">
+        <h4>其他，按我说的来</h4>
+        <p>选中后在下方写下你的改法或想法。</p>
+      </div>
+    </div>
+    <div class="local-other-box" data-local-other="overall-merge" data-nbdev-skip>
+      <textarea placeholder="写下你希望怎么调整整体方案…"></textarea>
+    </div>
+
+    <!-- 活交互原型舞台（无 iframe，所有画面、三种宽度、明暗两色当场可点） -->
+    <div class="stage-shell" id="mainStage" data-nbdev-skip>
+      <div class="stage-bar">
+        <div class="stage-tabs" role="tablist" aria-label="演示画面">
+          <button type="button" class="stage-tab is-active" data-scene="new-picker">1 新对话·下拉</button>
+          <button type="button" class="stage-tab" data-scene="codex-chat">2 Codex 聊着</button>
+          <button type="button" class="stage-tab" data-scene="mixed-list">3 混合列表</button>
+          <button type="button" class="stage-tab" data-scene="quota-errors">4 额度与异常</button>
+          <button type="button" class="stage-tab" data-scene="locked-switch">5 中途想换</button>
+          <button type="button" class="stage-tab" data-scene="bot-chat">6 Bot 聊天</button>
+        </div>
+        <div class="stage-right-tools">
+          <div class="nb-seg" role="group" aria-label="容器宽度">
+            <button type="button" class="is-active" data-width="rail">右栏 360</button>
+            <button type="button" data-width="float">写作浮窗</button>
+            <button type="button" data-width="full">整页</button>
+          </div>
+          <div class="nb-seg" role="group" aria-label="明暗色板">
+            <button type="button" class="is-active" data-theme-pick="light">昼</button>
+            <button type="button" data-theme-pick="dark">夜</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-subbar" id="stageSubbar">
+        <div class="stage-subbar__pills" id="subPills"></div>
+        <span class="stage-subbar__hint" id="subHint"></span>
+      </div>
+
+      <div class="app-stage" id="appStage"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       第 2 题（对比 1）：额度放哪（左右同屏实时对比，点击“额度”弹出真实弹层）
+       ====================================================================== -->
+  <section
+    class="q-section"
+    id="q2"
+    data-nbdev-question="quota-placement"
+    data-nbdev-type="single"
+    data-nbdev-label="外部程序的额度入口放哪"
+    data-nbdev-recommend="status-bar"
+  >
+    <div class="q-head">
+      <h2>2. 外部程序的“额度”入口放哪？</h2>
+      <p class="q-sub">只在点开时现取额度（不后台轮询）；以下两处均可直接点击试看弹层，选完后也可切回上方主原型体验。</p>
+    </div>
+
+    <div class="split-compare">
+      <div class="mini-pair" data-nbdev-skip>
+        <!-- A：状态栏右侧 -->
+        <div class="mini-frame">
+          <div class="mini-frame__head">
+            <span>A. 底部状态栏右侧</span>
+            <span class="rec-tag">推荐</span>
+          </div>
+          <div class="mini-frame__body mini-frame__body--quota" id="compareQuotaA"></div>
+        </div>
+        <!-- B：输入框左下工具栏 -->
+        <div class="mini-frame">
+          <div class="mini-frame__head">
+            <span>B. 输入框左下工具栏</span>
+            <span style="font-size:11px;font-weight:400;color:var(--text-muted)">沿用现版位置</span>
+          </div>
+          <div class="mini-frame__body mini-frame__body--quota" id="compareQuotaB"></div>
+        </div>
+      </div>
+
+      <div class="opt-stack">
+        <div data-nbdev-option="status-bar" data-nbdev-label="A. 放底部状态栏右侧">
+          <h4>A. 放底部状态栏右侧 <span class="rec-tag" data-nbdev-skip>推荐</span></h4>
+          <p>顶替 API 对话的 Token/费用位，360 窄栏不挤输入框按钮，左“本机直跑”右“额度”刚好对齐。</p>
+        </div>
+        <div data-nbdev-option="composer-toolbar" data-nbdev-label="B. 留在输入框左下工具栏">
+          <h4>B. 留在输入框左下工具栏</h4>
+          <p>就在 + 按钮旁，老习惯不用改；状态栏只留运行状态与本机直跑提示。</p>
+        </div>
+        <div data-nbdev-option="other" data-nbdev-label="其他，按我说的来">
+          <h4>其他，按我说的来</h4>
+          <p>选中后写出你想要的放置位置。</p>
+        </div>
+        <div class="local-other-box" data-local-other="quota-placement" data-nbdev-skip>
+          <textarea placeholder="写下你希望把额度放哪里…"></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       第 3 题（对比 2）：Bot 聊天里不能选外部程序时怎么表现
+       ====================================================================== -->
+  <section
+    class="q-section"
+    id="q3"
+    data-nbdev-question="bot-chat-external"
+    data-nbdev-type="single"
+    data-nbdev-label="Bot 聊天里模型下拉如何处理外部程序"
+    data-nbdev-recommend="footer-link"
+  >
+    <div class="q-head">
+      <h2>3. 在 Bot 聊天（如星璃）里打开模型下拉时，怎么处理外部程序？</h2>
+      <p class="q-sub">外部程序不当 Bot、不接 Bot 记忆，这里不能选；差别只在底部留不留一行跳转退路。</p>
+    </div>
+
+    <div class="split-compare">
+      <div class="mini-pair" data-nbdev-skip>
+        <!-- A：列表隐藏，底部留一句退路 -->
+        <div class="mini-frame">
+          <div class="mini-frame__head">
+            <span>A. 列表隐藏，底部留一句退路</span>
+            <span class="rec-tag">推荐</span>
+          </div>
+          <div class="mini-frame__body" id="compareBotA"></div>
+        </div>
+        <!-- B：彻底不出现 -->
+        <div class="mini-frame">
+          <div class="mini-frame__head">
+            <span>B. 彻底不出现</span>
+            <span style="font-size:11px;font-weight:400;color:var(--text-muted)">纯 API 模型</span>
+          </div>
+          <div class="mini-frame__body" id="compareBotB"></div>
+        </div>
+      </div>
+
+      <div class="opt-stack">
+        <div data-nbdev-option="footer-link" data-nbdev-label="A. 列表隐藏，底部留“新开独立对话”">
+          <h4>A. 列表隐藏，底部留“新开独立对话” <span class="rec-tag" data-nbdev-skip>推荐</span></h4>
+          <p>列表只留 API 角色与模型，不占空间；顺手找 Codex 的人点底部一行即可新开独立对话。</p>
+        </div>
+        <div data-nbdev-option="hide-completely" data-nbdev-label="B. 彻底不出现">
+          <h4>B. 彻底不出现</h4>
+          <p>Bot 聊天里只字不提外部程序，最干净；要用 Codex 先自己点新对话。</p>
+        </div>
+        <div data-nbdev-option="other" data-nbdev-label="其他，按我说的来">
+          <h4>其他，按我说的来</h4>
+          <p>选中后写下你的做法。</p>
+        </div>
+        <div class="local-other-box" data-local-other="bot-chat-external" data-nbdev-skip>
+          <textarea placeholder="写下你希望 Bot 聊天里怎么表现…"></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       只作备查的折叠记录（排在最后一题之后，默认收起，不用答）
+       ====================================================================== -->
+  <details class="record-details" id="record" data-nbdev-skip>
+    <summary>记录：能力对照表与后端配合点（只作备查，不用答）</summary>
+    <div class="record-grid">
+      <table class="record-table">
+        <thead>
+          <tr><th>现有外部对话能力</th><th>合并后放哪</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>选引擎（Codex / Antigravity）</td><td>统一模型下拉“外部程序 · 本机账号”分组；删输入框上方分段条与右栏独立入口</td></tr>
+          <tr><td>选外部模型与思考等级</td><td>复用统一模型选择器（顶部思考档随所选外部模型切换，同引擎可随时改）</td></tr>
+          <tr><td>本机执行无审批告知</td><td>底部 24px 状态栏左侧常驻“本机直跑”，点击看边界说明，不插警示横幅</td></tr>
+          <tr><td>额度弹层（5h/周/模型组）</td><td>主方案放状态栏右侧（第 2 题可对比工具栏方案），仍只在点开时现取</td></tr>
+          <tr><td>NeuroBook 写入审批</td><td>原地替换输入框显示 `AgentApprovalWizard`，标题带来源名（Codex / Antigravity）</td></tr>
+          <tr><td>统一列表、筛选与删除</td><td>并入主会话列表，左侧图标 + 次行来源名区分，筛选菜单按来源多选，行菜单留删除确认</td></tr>
+          <tr><td>内置有、外部没有的能力</td><td>外部模式下隐藏：模式切换、会话级审批下拉、@/$ / 菜单、表情、非图附件、回退/改发/分支、运行中插话排队、上下文详情与会话树</td></tr>
+        </tbody>
+      </table>
+      <table class="record-table">
+        <thead>
+          <tr><th>需要后端/合同配合的点</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>不平白起进程的轻量状态</td><td>打开模型下拉同时列 Codex/Antigravity 时，仅先读缓存或检查可执行文件；点击某外部程序后再懒启动 `prepare`，避免每次开下拉拉起两个子进程</td></tr>
+          <tr><td>命令与角标收口</td><td>移除 `nbook.agent.external-chats` 视图；`open-codex` / `open-antigravity` 改打开主对话新会话；主入口未读角标与底栏活动汇总外部对话</td></tr>
+          <tr><td>合同更新</td><td>更新 `docs/specs/agent/external-sessions.md`（去掉独立视图与不混放）与 `dialogue-os-and-custom-scenes.md`</td></tr>
+          <tr><td>换源新开带草稿</td><td>纯前端：在已开始对话点“用别的引擎新开”时，把输入框未发出的文字顺手带到新对话</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ------------------------------------------------------------------------
+   * 精简内联 SVG 图标集（对齐 Lucide 1.75px 线宽，零外部请求）
+   * ------------------------------------------------------------------------ */
+  const ICONS = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    terminal: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/>',
+    rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
+    sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+    feather: '<path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M9.1 9a3 3 0 0 1 5.82 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    shieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    square: '<rect width="14" height="14" x="5" y="5" rx="2" fill="currentColor" stroke="none"/>',
+    gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+    brain: '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
+    undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+    sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    imageOff: '<line x1="2" x2="22" y1="2" y2="22"/><path d="M10.41 10.41a2 2 0 1 1-2.83-2.83"/><line x1="13.5" x2="6" y1="13.5" y2="21"/><path d="M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59"/><path d="M21 15V5a2 2 0 0 0-2-2H9"/>',
+    paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+    book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+    fileDiff: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M9 10h6"/><path d="M12 7v6"/><path d="M9 17h6"/>',
+    plug: '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/>',
+    settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+    msg: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>',
+    panelRight: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+    minus: '<path d="M5 12h14"/>',
+    squarePen: '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+    archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+    slash: '<path d="M22 2 2 22"/>',
+  };
+  function ic(name, size = 14) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+  }
+
+  /* ------------------------------------------------------------------------
+   * 样本数据（全部来自 NeuroBook 真实能力与合同）
+   * ------------------------------------------------------------------------ */
+  const API_ROLES = [
+    { key: "role:follow", name: "跟随默认", model: "Claude Sonnet 4.5", effort: "中", icon: "sparkles" },
+    { key: "role:main", name: "主力", model: "Claude Sonnet 4.5", effort: "中", icon: "feather" },
+    { key: "role:light", name: "轻量", model: "DeepSeek V3", effort: null, icon: "sparkles" },
+    { key: "role:deep", name: "深度思考", model: "o3", effort: "高", icon: "brain" },
+  ];
+
+  const API_GROUPS = [
+    {
+      id: "anthropic",
+      name: "Anthropic",
+      models: [
+        { key: "anthropic/claude-sonnet-4.5", label: "Claude Sonnet 4.5", ctx: "200K", price: "$3 / $15", efforts: ["关", "低", "中", "高"], vision: true },
+        { key: "anthropic/claude-opus-4.5", label: "Claude Opus 4.5", ctx: "200K", price: "$15 / $75", efforts: ["关", "低", "中", "高"], vision: true },
+      ],
+    },
+    {
+      id: "deepseek",
+      name: "DeepSeek",
+      models: [
+        { key: "deepseek/deepseek-v3", label: "DeepSeek V3", ctx: "128K", price: "$0.27 / $1.1", efforts: [], vision: false },
+        { key: "deepseek/deepseek-r1", label: "DeepSeek R1", ctx: "128K", price: "$0.55 / $2.19", efforts: ["低", "中", "高"], vision: false },
+      ],
+    },
+  ];
+
+  const EXT_ENGINES = {
+    codex: {
+      id: "codex",
+      name: "Codex",
+      icon: "terminal",
+      account: "ChatGPT Plus",
+      loginCmd: "codex login",
+      models: [
+        { key: "codex/gpt-5.4", label: "GPT-5.4", efforts: ["低", "中", "高", "超高"], defaultEffort: "中", vision: true },
+        { key: "codex/gpt-5.3-codex", label: "GPT-5.3 Codex", efforts: ["低", "中", "高"], defaultEffort: "中", vision: true },
+        { key: "codex/o4-mini", label: "o4-mini", efforts: ["低", "中", "高"], defaultEffort: "低", vision: false },
+      ],
+      usage: [
+        { name: "5 小时", pct: 38, left: "2 小时 14 分后重置", at: "16:30" },
+        { name: "每周", pct: 21, left: "4 天 6 小时后重置", at: "1月2日 08:00" },
+      ],
+    },
+    antigravity: {
+      id: "antigravity",
+      name: "Antigravity",
+      icon: "rocket",
+      account: "Google 账号",
+      loginCmd: "agy login",
+      models: [
+        { key: "antigravity/gemini-2.5-pro", label: "Gemini 2.5 Pro", efforts: ["低", "中", "高"], defaultEffort: "中", vision: true },
+        { key: "antigravity/claude-sonnet-4.5", label: "Claude Sonnet 4.5", efforts: ["低", "中", "高"], defaultEffort: "中", vision: true },
+        { key: "antigravity/orchestrator", label: "Orchestrator", efforts: [], defaultEffort: null, vision: true },
+      ],
+      usage: [
+        { name: "Gemini 模型组 · 5 小时", pct: 24, left: "3 小时 40 分后重置", at: "17:55" },
+        { name: "Gemini 模型组 · 每周", pct: 15, left: "5 天 2 小时后重置", at: "1月3日 04:00" },
+        { name: "第三方模型组 · 5 小时", pct: 82, left: "48 分后重置", at: "15:02", warn: true },
+      ],
+    },
+  };
+
+  const INITIAL_SESSIONS = [
+    { id: "s-codex-1", source: "codex", title: "核对第 42 章时间线与伏笔", desc: "GPT-5.4", time: "2 分钟前", unread: false, status: "idle", archived: false },
+    { id: "s-agy-1", source: "antigravity", title: "梳理第一卷人物出场表", desc: "Gemini 2.5 Pro", time: "11 分钟前", unread: true, status: "waiting", archived: false },
+    { id: "s-api-1", source: "api", title: "第二卷时间线考据", desc: "主创 · Claude Sonnet 4.5", time: "2 小时前", unread: false, status: "idle", archived: false },
+    { id: "s-codex-2", source: "codex", title: "写脚本统计每章对话占比", desc: "GPT-5.3 Codex", time: "昨天", unread: true, status: "running", archived: false },
+    { id: "s-api-2", source: "api", title: "第 42 章打斗口吻拆解", desc: "主创 · DeepSeek R1", time: "昨天", unread: false, status: "idle", archived: false },
+    { id: "s-agy-2", source: "antigravity", title: "对比两版结局大纲", desc: "Claude Sonnet 4.5", time: "3 天前", unread: false, status: "idle", archived: false },
+    { id: "s-codex-3", source: "codex", title: "旧版地名批量替换记录", desc: "GPT-5.4", time: "12月18日", unread: false, status: "idle", archived: true },
+  ];
+
+  /* ------------------------------------------------------------------------
+   * 交互状态机
+   * ------------------------------------------------------------------------ */
+  const state = {
+    theme: "light",
+    scene: "new-picker",
+    width: "rail",            // "rail" | "float" | "full"
+    quotaPlacement: "status-bar", // "status-bar" | "composer-toolbar"
+    botExternalMode: "footer-link", // "footer-link" | "hide-completely"
+
+    // 场景 1 新对话状态
+    draftSource: "api",       // "api" | "codex" | "antigravity"
+    draftModelKey: "role:follow",
+    draftEffort: "中",
+    pickerOpen: true,
+    pickerTab: "roles",       // "roles" | "models"
+    pickerQuery: "",
+    plusOpen: false,
+    draftText: "",
+    userSentMessages: [],
+
+    // 场景 2 Codex 聊着子态
+    codexSub: "normal",       // "normal" | "approval" | "running"
+    codexModelKey: "codex/gpt-5.4",
+    codexEffort: "中",
+    codexStopped: false,
+    approvalDone: null,       // null | "allowed" | "denied"
+    approvalNote: "",
+    openTools: { t1: false, t2: false, t3: false },
+    boundaryOpen: false,
+    usageOpen: false,
+    usageRefreshed: false,
+
+    // 场景 3 混合列表状态
+    sessions: INITIAL_SESSIONS.map((s) => ({ ...s })),
+    selectedSessionId: "s-codex-1",
+    sessionsPopOpen: true,
+    listQuery: "",
+    listFilterOpen: false,
+    listSources: { api: true, codex: true, antigravity: true },
+    listShowArchived: false,
+    listMenuId: null,
+    deleteDialogId: null,
+
+    // 场景 4 额度与异常子态
+    errorSub: "codex-usage",  // "codex-usage" | "agy-usage" | "not-logged-in" | "not-installed" | "thread-gone"
+    errorRecovered: false,
+
+    // 场景 5 中途想换子态
+    lockSub: "codex-locked",  // "codex-locked" | "api-locked"
+    lockedSwitchedTo: null,
+
+    // 场景 6 Bot 聊天状态
+    botPickerOpen: true,
+    botTab: "roles",
+    botModelKey: "role:main",
+
+    // Q2 对比小弹层状态
+    q2OpenA: false,
+    q2OpenB: false,
+  };
+
+  /* ------------------------------------------------------------------------
+   * 工具函数
+   * ------------------------------------------------------------------------ */
+  function esc(str) {
+    return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("stageToast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("is-show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("is-show"), 2000);
+  }
+
+  function currentDraftMeta() {
+    if (state.draftSource === "codex" || state.draftSource === "antigravity") {
+      const eng = EXT_ENGINES[state.draftSource];
+      const m = eng.models.find((x) => x.key === state.draftModelKey) || eng.models[0];
+      return {
+        source: state.draftSource,
+        icon: eng.icon,
+        prefix: eng.name,
+        label: m.label,
+        efforts: m.efforts,
+        effort: m.efforts.includes(state.draftEffort) ? state.draftEffort : m.defaultEffort,
+        isExternal: true,
+        account: eng.account,
+      };
+    }
+    const role = API_ROLES.find((r) => r.key === state.draftModelKey);
+    if (role) {
+      return {
+        source: "api",
+        icon: role.icon,
+        prefix: role.name,
+        label: role.model,
+        efforts: ["关", "低", "中", "高"],
+        effort: state.draftEffort || role.effort,
+        isExternal: false,
+        account: "API 密钥",
+      };
+    }
+    for (const g of API_GROUPS) {
+      const m = g.models.find((x) => x.key === state.draftModelKey);
+      if (m) {
+        return {
+          source: "api",
+          icon: "sparkles",
+          prefix: "",
+          label: m.label,
+          efforts: m.efforts,
+          effort: m.efforts.length ? (m.efforts.includes(state.draftEffort) ? state.draftEffort : m.efforts[1] || m.efforts[0]) : null,
+          isExternal: false,
+          account: "API 密钥",
+        };
+      }
+    }
+    return { source: "api", icon: "sparkles", prefix: "跟随默认", label: "Claude Sonnet 4.5", efforts: ["关", "低", "中", "高"], effort: "中", isExternal: false, account: "API 密钥" };
+  }
+
+  /* ------------------------------------------------------------------------
+   * 渲染：子态控制条
+   * ------------------------------------------------------------------------ */
+  function renderSubbar() {
+    const pillsEl = document.getElementById("subPills");
+    const hintEl = document.getElementById("subHint");
+    let pills = [];
+    let hint = "";
+
+    if (state.scene === "new-picker") {
+      pills = [
+        { k: "draft:api", label: "选 API 模型", active: state.draftSource === "api" && state.userSentMessages.length === 0 },
+        { k: "draft:codex", label: "选 Codex", active: state.draftSource === "codex" && state.userSentMessages.length === 0 },
+        { k: "draft:antigravity", label: "选 Antigravity", active: state.draftSource === "antigravity" && state.userSentMessages.length === 0 },
+      ];
+      hint = state.userSentMessages.length > 0
+        ? "已发首句，来源已固定。点上面任一项可重置为新对话。"
+        : "点选下拉里的任意模型，观察输入框控件与底部状态栏同步变化；也可直接输入发送。";
+    } else if (state.scene === "codex-chat") {
+      pills = [
+        { k: "codexSub:normal", label: "正常对话与工具卡", active: state.codexSub === "normal" },
+        { k: "codexSub:approval", label: "NeuroBook 写入审批", active: state.codexSub === "approval" },
+        { k: "codexSub:running", label: "运行中与停止", active: state.codexSub === "running" },
+      ];
+      hint = "点工具行可展开详情；悬停消息只留“复制”（无回退/改发/分支）；点底栏可看本机直跑与额度。";
+    } else if (state.scene === "mixed-list") {
+      pills = [
+        { k: "filterQuick:all", label: "全部来源", active: state.listSources.api && state.listSources.codex && state.listSources.antigravity },
+        { k: "filterQuick:external", label: "只看外部程序", active: !state.listSources.api && state.listSources.codex && state.listSources.antigravity },
+        { k: "filterQuick:codex", label: "只看 Codex", active: !state.listSources.api && state.listSources.codex && !state.listSources.antigravity },
+      ];
+      hint = "单列表混放两类会话：左侧图标与次行标来源；悬停行点 ··· 可试外部对话的删除确认。";
+    } else if (state.scene === "quota-errors") {
+      pills = [
+        { k: "errorSub:codex-usage", label: "Codex 额度", active: state.errorSub === "codex-usage" },
+        { k: "errorSub:agy-usage", label: "Antigravity 模型组额度", active: state.errorSub === "agy-usage" },
+        { k: "errorSub:api-key-usage", label: "按量计费无套餐额度", active: state.errorSub === "api-key-usage" },
+        { k: "errorSub:not-logged-in", label: "未登录", active: state.errorSub === "not-logged-in" },
+        { k: "errorSub:not-installed", label: "未安装", active: state.errorSub === "not-installed" },
+        { k: "errorSub:thread-gone", label: "远端会话已消失", active: state.errorSub === "thread-gone" },
+      ];
+      hint = "新对话里某外部程序不可用时，仍可从模型下拉直接切去 API 模型或另一个程序。";
+    } else if (state.scene === "locked-switch") {
+      pills = [
+        { k: "lockSub:codex-locked", label: "已开始的 Codex 对话", active: state.lockSub === "codex-locked" && !state.lockedSwitchedTo },
+        { k: "lockSub:api-locked", label: "已开始的 API 对话", active: state.lockSub === "api-locked" && !state.lockedSwitchedTo },
+      ];
+      hint = "同引擎内照常换模型与思考档；换引擎或换回 API 一键新开一场，原对话留在列表里。";
+    } else if (state.scene === "bot-chat") {
+      pills = [
+        { k: "botMode:footer-link", label: "方案 A：底部留退路（推荐）", active: state.botExternalMode === "footer-link" },
+        { k: "botMode:hide-completely", label: "方案 B：彻底不出现", active: state.botExternalMode === "hide-completely" },
+      ];
+      hint = "在星璃主聊天里，模型下拉不列 Codex / Antigravity；底部退路可一步新开独立对话。";
+    }
+
+    pillsEl.innerHTML = pills.map((p) =>
+      `<button type="button" class="sub-pill${p.active ? " is-active" : ""}" data-sub-action="${p.k}">${esc(p.label)}</button>`
+    ).join("");
+    hintEl.textContent = hint;
+  }
+
+  /* ------------------------------------------------------------------------
+   * 渲染：统一模型选择器弹层
+   * ------------------------------------------------------------------------ */
+  function renderUnifiedPicker(mode) {
+    // mode: "new" | "codex-locked" | "api-locked" | "bot"
+    const isBot = mode === "bot";
+    const isCodexLocked = mode === "codex-locked";
+    const isApiLocked = mode === "api-locked";
+    const isNew = mode === "new";
+
+    let curIcon = "sparkles";
+    let curName = "跟随默认";
+    let curSub = "Claude Sonnet 4.5";
+    let efforts = ["关", "低", "中", "高"];
+    let activeEffort = state.draftEffort;
+
+    if (isNew) {
+      const m = currentDraftMeta();
+      curIcon = m.icon;
+      curName = m.prefix || m.label;
+      curSub = m.prefix ? m.label : "";
+      efforts = m.efforts;
+      activeEffort = m.effort;
+    } else if (isCodexLocked) {
+      const eng = EXT_ENGINES.codex;
+      const m = eng.models.find((x) => x.key === state.codexModelKey) || eng.models[0];
+      curIcon = eng.icon;
+      curName = eng.name;
+      curSub = m.label;
+      efforts = m.efforts;
+      activeEffort = state.codexEffort;
+    } else if (isBot) {
+      const r = API_ROLES.find((x) => x.key === state.botModelKey) || API_ROLES[1];
+      curIcon = r.icon;
+      curName = r.name;
+      curSub = r.model;
+      efforts = ["关", "低", "中", "高"];
+      activeEffort = r.effort || "中";
+    } else if (isApiLocked) {
+      curIcon = "feather";
+      curName = "主力";
+      curSub = "Claude Sonnet 4.5";
+      efforts = ["关", "低", "中", "高"];
+      activeEffort = "中";
+    }
+
+    const showTabSwitch = !isCodexLocked;
+    const activeTab = isBot ? state.botTab : state.pickerTab;
+
+    let bodyHtml = "";
+    if (isCodexLocked) {
+      // 已开始的 Codex 对话：上方直接列出同引擎可切换模型，下方给出一步换源新开
+      bodyHtml += `<div class="picker-group-label"><span>Codex 模型（下一轮生效）</span><span class="picker-group-label__sub">ChatGPT Plus</span></div>`;
+      for (const m of EXT_ENGINES.codex.models) {
+        const on = m.key === state.codexModelKey;
+        bodyHtml += `
+          <button type="button" class="picker-row${on ? " is-active" : ""}" data-pick-codex-model="${m.key}">
+            ${ic("terminal", 13)}
+            <span class="picker-row__name">${esc(m.label)}</span>
+            ${!m.vision ? `<span title="不支持看图" style="color:var(--text-muted)">${ic("imageOff", 12)}</span>` : ""}
+            <span class="picker-row__meta">${m.efforts.length ? "可调思考" : "固定"}</span>
+            <span class="picker-row__check">${on ? ic("check", 13) : ""}</span>
+          </button>`;
+      }
+      bodyHtml += `
+        <div class="picker-lock-box">
+          <div class="picker-lock-box__text">本场已固定使用 Codex，中途不能切到 API 模型或其他外部程序。</div>
+          <div class="picker-lock-box__btns">
+            <button type="button" class="nb-btn nb-btn--subtle" style="height:25px;font-size:11.5px;padding:0 9px" data-switch-new="api">用 API 模型新开</button>
+            <button type="button" class="nb-btn nb-btn--subtle" style="height:25px;font-size:11.5px;padding:0 9px" data-switch-new="antigravity">用 Antigravity 新开</button>
+          </div>
+        </div>`;
+    } else if (activeTab === "roles") {
+      // 角色页：上半 API 角色 + 下半外部程序直达（Bot 聊天不放外部程序）
+      for (const r of API_ROLES) {
+        const selectedKey = isBot ? state.botModelKey : (isApiLocked ? "role:main" : state.draftModelKey);
+        const on = (isNew ? state.draftSource === "api" : true) && selectedKey === r.key;
+        bodyHtml += `
+          <button type="button" class="picker-row${on ? " is-active" : ""}" data-pick-role="${r.key}" data-pick-ctx="${mode}">
+            ${ic(r.icon, 13)}
+            <span class="picker-row__name">${esc(r.name)}</span>
+            <span class="picker-row__meta">${esc(r.model)}${r.effort ? `<span style="margin-left:6px;opacity:0.75">${esc(r.effort)}</span>` : ""}</span>
+            <span class="picker-row__check">${on ? ic("check", 13) : ""}</span>
+          </button>`;
+      }
+      if (!isBot) {
+        bodyHtml += `<div class="picker-sep"></div>`;
+        bodyHtml += `<div class="picker-group-label"><span>外部程序（用你本机账号）</span><span class="picker-group-label__sub">${isApiLocked ? "需新开对话" : "直接读写本机"}</span></div>`;
+        for (const eng of [EXT_ENGINES.codex, EXT_ENGINES.antigravity]) {
+          const on = isNew && state.draftSource === eng.id;
+          const defM = eng.models[0];
+          const unavailTag = state.scene === "quota-errors" && !state.errorRecovered
+            ? (state.errorSub === "not-logged-in" && eng.id === "codex" ? "未登录" : state.errorSub === "not-installed" && eng.id === "antigravity" ? "未安装" : null)
+            : null;
+          if (isApiLocked) {
+            bodyHtml += `
+              <button type="button" class="picker-row is-muted" data-switch-new="${eng.id}">
+                ${ic(eng.icon, 13)}
+                <span class="picker-row__name">${esc(eng.name)}</span>
+                <span class="picker-row__meta">${esc(eng.account)}</span>
+                <span class="picker-row__tag picker-row__tag--action">新开对话</span>
+              </button>`;
+          } else {
+            bodyHtml += `
+              <button type="button" class="picker-row${on ? " is-active" : ""}" data-pick-ext="${eng.id}">
+                ${ic(eng.icon, 13)}
+                <span class="picker-row__name">${esc(eng.name)}</span>
+                ${unavailTag
+                  ? `<span class="picker-row__meta"></span><span class="picker-row__tag picker-row__tag--warn">${unavailTag}</span>`
+                  : `<span class="picker-row__meta">${esc(defM.label)}<span style="margin-left:6px;opacity:0.75">${esc(eng.account)}</span></span><span class="picker-row__check">${on ? ic("check", 13) : ""}</span>`}
+              </button>`;
+          }
+        }
+      }
+    } else {
+      // 模型页：搜索 + API 服务商组 + 外部程序组（同列可选具体模型）
+      const q = state.pickerQuery.trim().toLowerCase();
+      bodyHtml += `<div class="picker-search"><input type="text" id="pickerSearchInput" value="${esc(state.pickerQuery)}" placeholder="搜索 API 模型或外部程序…" aria-label="搜索模型"></div>`;
+      let matchedAny = false;
+      for (const g of API_GROUPS) {
+        const list = g.models.filter((m) => !q || m.label.toLowerCase().includes(q) || g.name.toLowerCase().includes(q));
+        if (!list.length) continue;
+        matchedAny = true;
+        bodyHtml += `<div class="picker-group-label"><span>${esc(g.name)}</span><span class="picker-group-label__sub">API 密钥</span></div>`;
+        for (const m of list) {
+          const on = isNew && state.draftSource === "api" && state.draftModelKey === m.key;
+          bodyHtml += `
+            <button type="button" class="picker-row${on ? " is-active" : ""}" data-pick-api-model="${m.key}">
+              <span class="picker-row__name">${esc(m.label)}</span>
+              ${!m.vision ? `<span title="不支持看图" style="color:var(--text-muted)">${ic("imageOff", 12)}</span>` : ""}
+              <span class="picker-row__meta tnum">${esc(m.ctx)} · ${esc(m.price)}</span>
+              <span class="picker-row__check">${on ? ic("check", 13) : ""}</span>
+            </button>`;
+        }
+      }
+      if (!isBot) {
+        for (const eng of [EXT_ENGINES.codex, EXT_ENGINES.antigravity]) {
+          const list = eng.models.filter((m) => !q || m.label.toLowerCase().includes(q) || eng.name.toLowerCase().includes(q));
+          if (!list.length) continue;
+          matchedAny = true;
+          bodyHtml += `<div class="picker-sep"></div>`;
+          bodyHtml += `<div class="picker-group-label"><span>${esc(eng.name)}</span><span class="picker-group-label__sub">${esc(eng.account)} · 本机额度</span></div>`;
+          for (const m of list) {
+            const on = isNew && state.draftSource === eng.id && state.draftModelKey === m.key;
+            if (isApiLocked) {
+              bodyHtml += `
+                <button type="button" class="picker-row is-muted" data-switch-new="${eng.id}" data-switch-model="${m.key}">
+                  ${ic(eng.icon, 12)}
+                  <span class="picker-row__name">${esc(m.label)}</span>
+                  <span class="picker-row__meta"></span>
+                  <span class="picker-row__tag picker-row__tag--action">新开对话</span>
+                </button>`;
+            } else {
+              bodyHtml += `
+                <button type="button" class="picker-row${on ? " is-active" : ""}" data-pick-ext-model="${m.key}" data-pick-ext-eng="${eng.id}">
+                  ${ic(eng.icon, 12)}
+                  <span class="picker-row__name">${esc(m.label)}</span>
+                  ${!m.vision ? `<span title="不支持看图" style="color:var(--text-muted)">${ic("imageOff", 12)}</span>` : ""}
+                  <span class="picker-row__meta">${m.efforts.length ? "可调思考" : "无思考档"}</span>
+                  <span class="picker-row__check">${on ? ic("check", 13) : ""}</span>
+                </button>`;
+            }
+          }
+        }
+      }
+      if (!matchedAny) {
+        bodyHtml += `<p style="padding:14px 8px;text-align:center;color:var(--text-muted)">没有匹配的模型</p>`;
+      }
+    }
+
+    const effortHtml = efforts.length > 0
+      ? `<div class="picker-effort">
+          <span class="picker-effort__label">${ic("brain", 13)}思考</span>
+          <div class="nb-seg">${efforts.map((lv) =>
+            `<button type="button" class="${lv === activeEffort ? "is-active" : ""}" data-pick-effort="${lv}" data-effort-ctx="${mode}">${esc(lv)}</button>`
+          ).join("")}</div>
+        </div>`
+      : `<div class="picker-effort"><span class="picker-effort__label">${ic("brain", 13)}思考</span><span style="color:var(--text-muted)">此模型不能调思考等级</span></div>`;
+
+    let footHtml = "";
+    if (isBot && state.botExternalMode === "footer-link") {
+      footHtml += `
+        <button type="button" class="picker-foot-btn" data-jump-ext-new>
+          <span class="picker-foot-btn__left">${ic("terminal", 13)}<span>要用 Codex 或 Antigravity？</span></span>
+          <span class="picker-foot-btn__link">新开独立对话</span>
+        </button>`;
+    }
+    footHtml += `
+      <button type="button" class="picker-foot-btn" data-toast-act="打开设置 · 模型与外部程序">
+        <span class="picker-foot-btn__left">${ic("settings", 13)}<span>${isCodexLocked ? "管理 Codex…" : isBot ? "管理模型…" : "管理模型与外部程序…"}</span></span>
+      </button>`;
+
+    return `
+      <div class="nb-popover picker-pop" role="dialog" aria-label="选择模型与外部程序">
+        <div class="picker-head">
+          <div class="picker-head__top">
+            <div class="picker-head__cur">
+              ${ic(curIcon, 14)}
+              <span>${esc(curName)}${curSub ? ` · <span style="font-weight:400;color:var(--text-muted)">${esc(curSub)}</span>` : ""}</span>
+            </div>
+            ${showTabSwitch ? `
+              <div class="nb-seg">
+                <button type="button" class="${activeTab === "roles" ? "is-active" : ""}" data-picker-tab="roles" data-tab-ctx="${isBot ? "bot" : "main"}">角色</button>
+                <button type="button" class="${activeTab === "models" ? "is-active" : ""}" data-picker-tab="models" data-tab-ctx="${isBot ? "bot" : "main"}">模型</button>
+              </div>` : ""}
+          </div>
+          ${effortHtml}
+        </div>
+        <div class="picker-body">${bodyHtml}</div>
+        <div class="picker-foot">${footHtml}</div>
+      </div>`;
+  }
+
+  /* ------------------------------------------------------------------------
+   * 渲染：额度弹层（CodexUsagePopover）
+   * ------------------------------------------------------------------------ */
+  function renderUsagePopover(runtimeId, extraClass = "", apiKeyOnly = false) {
+    const eng = EXT_ENGINES[runtimeId] || EXT_ENGINES.codex;
+    const rows = apiKeyOnly
+      ? `<p style="font-size:12.5px;color:var(--text-muted);line-height:1.55">API 密钥按用量计费，没有套餐额度。</p>`
+      : eng.usage.map((w) => {
+        const pct = state.usageRefreshed ? Math.min(100, w.pct + 1) : w.pct;
+        return `
+          <div class="usage-meter">
+            <div class="usage-meter__line">
+              <span class="usage-meter__name">${esc(w.name)}</span>
+              <span class="usage-meter__pct tnum${w.warn ? " usage-meter__pct--warn" : ""}">已用 ${pct}%</span>
+            </div>
+            <div class="usage-meter__track">
+              <div class="usage-meter__fill${w.warn ? " usage-meter__fill--warn" : ""}" style="width:${pct}%"></div>
+            </div>
+            <div class="usage-meter__reset tnum">
+              <span>${esc(w.left)}</span>
+              <span>${esc(w.at)}</span>
+            </div>
+          </div>`;
+      }).join("");
+    return `
+      <div class="nb-popover usage-pop ${extraClass}" role="dialog" aria-label="${esc(eng.name)} 额度">
+        <div class="usage-pop__head">
+          <span class="usage-pop__title">${esc(eng.name)} 额度 <span style="font-weight:400;color:var(--text-muted);margin-left:4px">${esc(apiKeyOnly ? "API 密钥" : eng.account)}</span></span>
+          <button type="button" class="acv-icon-btn" title="刷新额度" aria-label="刷新额度" data-refresh-usage>${ic("refresh", 13)}</button>
+        </div>
+        ${rows}
+      </div>`;
+  }
+
+  /* ------------------------------------------------------------------------
+   * 渲染：统一混合对话列表（AgentSessionPanel）
+   * ------------------------------------------------------------------------ */
+  function renderSessionPanel(inSidebar) {
+    const q = state.listQuery.trim().toLowerCase();
+    const activeFilters =
+      (!state.listSources.api ? 1 : 0) +
+      (!state.listSources.codex ? 1 : 0) +
+      (!state.listSources.antigravity ? 1 : 0) +
+      (state.listShowArchived ? 1 : 0);
+
+    const list = state.sessions.filter((s) => {
+      if (!state.listShowArchived && s.archived) return false;
+      if (!state.listSources[s.source]) return false;
+      if (q && !s.title.toLowerCase().includes(q) && !s.desc.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const sourceMeta = {
+      api: { icon: "feather", label: "API" },
+      codex: { icon: "terminal", label: "Codex" },
+      antigravity: { icon: "rocket", label: "Antigravity" },
+    };
+
+    const rowsHtml = list.length === 0
+      ? `<p style="padding:20px 8px;text-align:center;font-size:12px;color:var(--text-muted)">没有符合条件的对话</p>`
+      : list.map((s) => {
+        const sm = sourceMeta[s.source];
+        const stateText = s.status === "running" ? "运行中" : s.status === "waiting" ? "等你批准" : "";
+        const menuOpen = state.listMenuId === s.id;
+        return `
+          <div class="session-row${s.id === state.selectedSessionId ? " is-current" : ""}${s.archived ? " is-archived" : ""}">
+            <button type="button" class="session-row__open" data-select-session="${s.id}">
+              <span class="session-row__icon" title="${esc(sm.label)}">${ic(sm.icon, 15)}</span>
+              <span class="session-row__body">
+                <span class="session-row__line1">
+                  ${s.unread ? `<span class="session-row__unread" title="有新回复"></span>` : ""}
+                  <span class="session-row__title">${esc(s.title)}</span>
+                  <span class="session-row__time tnum">${esc(s.time)}</span>
+                </span>
+                <span class="session-row__line2">
+                  <span class="session-row__source">${esc(sm.label)}</span>
+                  <span class="session-row__desc">${s.archived ? "已归档 · " : ""}${esc(s.desc)}</span>
+                  ${stateText ? `<span class="session-row__state session-row__state--${s.status}">${esc(stateText)}</span>` : ""}
+                </span>
+              </span>
+            </button>
+            <div class="session-row__more">
+              <button type="button" class="acv-icon-btn" style="width:22px;height:22px" title="更多" aria-label="更多" data-row-menu="${s.id}">${ic("more", 13)}</button>
+            </div>
+            ${menuOpen ? `
+              <div class="nb-popover" style="top:28px;right:6px;width:136px;padding:4px;z-index:52">
+                <button type="button" class="filter-item" data-row-act="rename" data-row-id="${s.id}">${ic("edit", 13)}改名</button>
+                <button type="button" class="filter-item" data-row-act="archive" data-row-id="${s.id}">${ic("archive", 13)}${s.archived ? "恢复" : "归档"}</button>
+                ${s.source !== "api" ? `
+                  <div class="picker-sep"></div>
+                  <button type="button" class="filter-item" style="color:var(--status-danger)" data-row-act="delete" data-row-id="${s.id}">${ic("trash", 13)}删除…</button>
+                ` : ""}
+              </div>` : ""}
+          </div>`;
+      }).join("");
+
+    const filterMenuHtml = state.listFilterOpen ? `
+      <div class="nb-popover filter-menu" role="menu">
+        <div class="picker-group-label" style="padding-top:3px"><span>按来源筛选</span></div>
+        <button type="button" class="filter-item" data-toggle-src="api"><span class="filter-check">${state.listSources.api ? ic("check", 12) : ""}</span>${ic("feather", 13)}内置对话 (API)</button>
+        <button type="button" class="filter-item" data-toggle-src="codex"><span class="filter-check">${state.listSources.codex ? ic("check", 12) : ""}</span>${ic("terminal", 13)}Codex</button>
+        <button type="button" class="filter-item" data-toggle-src="antigravity"><span class="filter-check">${state.listSources.antigravity ? ic("check", 12) : ""}</span>${ic("rocket", 13)}Antigravity</button>
+        <div class="picker-sep"></div>
+        <button type="button" class="filter-item" data-toggle-archived><span class="filter-check">${state.listShowArchived ? ic("check", 12) : ""}</span>显示已归档</button>
+        ${activeFilters > 0 ? `<div class="picker-sep"></div><button type="button" class="filter-item" style="color:var(--accent-text)" data-clear-filter>清除筛选</button>` : ""}
+      </div>` : "";
+
+    const botLead = inSidebar ? `
+      <div class="session-section-label">Bots</div>
+      <button type="button" class="bot-row${state.scene === "bot-chat" ? " is-current" : ""}" data-jump-scene="bot-chat">
+        <span class="bot-row__avatar">星</span>
+        <span class="session-row__body">
+          <span class="session-row__line1"><span class="session-row__title" style="font-weight:600">星璃</span><span class="session-row__time tnum">05:17</span></span>
+          <span class="session-row__line2"><span style="color:var(--accent-text)">在做 2 件事</span></span>
+        </span>
+      </button>
+      <div class="session-section-label">独立对话（API 与外部程序）</div>` : "";
+
+    return `
+      <div class="session-panel">
+        <div class="session-panel__search">
+          <div class="session-search-box">
+            ${ic("search", 13)}
+            <input type="text" id="sessionSearchInput" value="${esc(state.listQuery)}" placeholder="搜索对话…" aria-label="搜索对话">
+            <button type="button" class="filter-btn${activeFilters > 0 ? " is-on" : ""}" title="按来源筛选" aria-label="按来源筛选" data-toggle-filter-menu>
+              ${ic("sliders", 13)}
+              ${activeFilters > 0 ? `<span class="filter-count tnum">${activeFilters}</span>` : ""}
+            </button>
+          </div>
+          <button type="button" class="acv-icon-btn" title="新对话" aria-label="新对话" data-jump-scene="new-picker">${ic("squarePen", 14)}</button>
+          ${filterMenuHtml}
+        </div>
+        <div class="session-panel__list">
+          ${botLead}
+          ${rowsHtml}
+        </div>
+      </div>`;
+  }
+
+  /* ------------------------------------------------------------------------
+   * 渲染：核心对话视图（按当前 scene 生成准确内容与控件）
+   * ------------------------------------------------------------------------ */
+  function renderConversationView(isNarrow) {
+    const sc = state.scene;
+    const isBot = sc === "bot-chat";
+    const isNew = sc === "new-picker" && state.userSentMessages.length === 0;
+    const isCodexChat = sc === "codex-chat" || (sc === "locked-switch" && state.lockSub === "codex-locked" && !state.lockedSwitchedTo) || sc === "mixed-list";
+    const isApiLocked = sc === "locked-switch" && state.lockSub === "api-locked" && !state.lockedSwitchedTo;
+    const isErr = sc === "quota-errors";
+
+    // 当前外部引擎与模式判断
+    let activeExternal = null; // null | "codex" | "antigravity"
+    if (isNew || (sc === "new-picker" && state.userSentMessages.length > 0)) {
+      activeExternal = state.draftSource === "api" ? null : state.draftSource;
+    } else if (sc === "codex-chat" || (sc === "locked-switch" && state.lockSub === "codex-locked")) {
+      activeExternal = state.lockedSwitchedTo === "api" ? null : (state.lockedSwitchedTo || "codex");
+    } else if (sc === "locked-switch" && state.lockSub === "api-locked") {
+      activeExternal = state.lockedSwitchedTo || null;
+    } else if (sc === "mixed-list") {
+      const sel = state.sessions.find((s) => s.id === state.selectedSessionId);
+      activeExternal = sel && sel.source !== "api" ? sel.source : null;
+    } else if (isErr) {
+      activeExternal = (state.errorSub === "agy-usage" || state.errorSub === "not-installed") ? "antigravity" : "codex";
+    }
+
+    const isExternal = activeExternal !== null;
+    const extEng = isExternal ? EXT_ENGINES[activeExternal] : null;
+    const isRunning = sc === "codex-chat" && state.codexSub === "running" && !state.codexStopped;
+    const isWaitingApproval = sc === "codex-chat" && state.codexSub === "approval" && state.approvalDone === null;
+    const isBlockedErr = isErr && !state.errorRecovered && (state.errorSub === "not-logged-in" || state.errorSub === "not-installed" || state.errorSub === "thread-gone");
+
+    // 1. 顶栏（AgentConversationHead）
+    let headHtml = "";
+    if (isBot) {
+      headHtml = `
+        <header class="acv-head">
+          <span class="acv-head__avatar acv-head__avatar--bot">星</span>
+          <span class="acv-head__title-text" style="font-weight:600;font-size:13.5px">星璃</span>
+          <div class="nb-seg" style="margin-left:2px">
+            <button type="button" class="is-active">聊天</button>
+            <button type="button" data-toast-act="切到星璃委托单">委托单</button>
+          </div>
+          <span class="acv-head__spacer"></span>
+          <button type="button" class="acv-head__btn" title="更多" aria-label="更多" data-toast-act="Bot 聊天选项">${ic("more", 15)}</button>
+        </header>`;
+    } else {
+      let headIcon = isExternal ? extEng.icon : "sparkles";
+      let headAvatarCls = activeExternal === "codex" ? "acv-head__avatar--codex" : activeExternal === "antigravity" ? "acv-head__avatar--agy" : "acv-head__avatar--bot";
+      let headTitle = "新对话";
+      if (sc === "codex-chat") headTitle = "核对第 42 章时间线与伏笔";
+      else if (sc === "mixed-list") headTitle = (state.sessions.find((s) => s.id === state.selectedSessionId) || state.sessions[0]).title;
+      else if (sc === "locked-switch") headTitle = state.lockedSwitchedTo ? "新对话" : (state.lockSub === "codex-locked" ? "核对第 42 章时间线与伏笔" : "第二卷时间线考据");
+      else if (sc === "new-picker" && state.userSentMessages.length > 0) headTitle = state.userSentMessages[0].slice(0, 18);
+      else if (isErr) headTitle = state.errorSub === "thread-gone" ? "旧版时间线核查" : `新对话 · ${extEng.name}`;
+
+      const showSessionsTrigger = state.width !== "full";
+      headHtml = `
+        <header class="acv-head">
+          <button type="button" class="acv-head__btn" title="新对话" aria-label="新对话" data-jump-scene="new-picker">${ic("plus", 15)}</button>
+          ${showSessionsTrigger ? `
+            <button type="button" class="acv-head__title-btn" aria-expanded="${sc === "mixed-list" && state.sessionsPopOpen}" data-toggle-sessions-pop>
+              <span class="acv-head__avatar ${headAvatarCls}">${ic(headIcon, 13)}</span>
+              <span class="acv-head__title-text">${esc(headTitle)}</span>
+              ${ic("chevronDown", 13)}
+            </button>` : `
+            <div class="acv-head__title-btn" style="cursor:default">
+              <span class="acv-head__avatar ${headAvatarCls}">${ic(headIcon, 13)}</span>
+              <span class="acv-head__title-text">${esc(headTitle)}</span>
+            </div>`}
+          <span class="acv-head__spacer"></span>
+          <button type="button" class="acv-head__btn" title="更多" aria-label="更多" data-toast-act="${isExternal ? "外部对话菜单：仅保留原始视图切换（隐藏上下文与会话树）" : "对话菜单：上下文详情、会话树、原始视图"}">${ic("more", 15)}</button>
+        </header>`;
+    }
+
+    // 2. 消息流内容
+    let streamHtml = "";
+    if (isNew || (isErr && state.errorSub !== "thread-gone") || (sc === "locked-switch" && state.lockedSwitchedTo)) {
+      const welcomeTitle = isExternal ? `和 ${extEng.name} 说话` : "NeuroBook 创作工作区";
+      const welcomeSub = isBlockedErr
+        ? (state.errorSub === "not-installed" ? `装好 ${extEng.name} 并登录一次即可对话` : `使用你本机的 ${extEng.name} 账号，登录后即可对话`)
+        : isExternal
+          ? `使用你本机的 ${state.errorSub === "api-key-usage" ? "API 密钥账号" : extEng.account}，发出第一句后固定本次引擎`
+          : "选好模型直接开聊，或点击下方起手式";
+      streamHtml = `
+        <div class="acv-welcome">
+          <div class="acv-welcome__hero">
+            <span class="acv-welcome__badge">${ic(isExternal ? extEng.icon : "sparkles", 18)}</span>
+            <h3 class="acv-welcome__title">${esc(welcomeTitle)}</h3>
+            <p class="acv-welcome__sub">${esc(welcomeSub)}</p>
+          </div>
+          <div class="acv-welcome__starters">
+            <button type="button" class="acv-starter-btn" ${isBlockedErr ? "disabled" : ""} data-fill-starter="读一下最近写的一章，核对前后时间线">${ic("book", 14)}<span>读一下最近写的一章，核对前后时间线</span></button>
+            <button type="button" class="acv-starter-btn" ${isBlockedErr ? "disabled" : ""} data-fill-starter="列出《星瑕》还没收回的伏笔">${ic("sparkles", 14)}<span>列出《星瑕》还没收回的伏笔</span></button>
+            <button type="button" class="acv-starter-btn" ${isBlockedErr ? "disabled" : ""} data-fill-starter="帮我把第 42 章里的“霜渡”改成“断霜津”">${ic("fileDiff", 14)}<span>把第 42 章的“霜渡”统一改名</span></button>
+          </div>
+        </div>`;
+    } else if (sc === "new-picker" && state.userSentMessages.length > 0) {
+      const m = currentDraftMeta();
+      streamHtml = state.userSentMessages.map((msg) => `
+        <div class="msg-user">
+          <div class="msg-user__bubble">${esc(msg)}</div>
+          <div class="msg-user__meta">
+            <span class="msg-hover-acts">
+              <button type="button" class="msg-act-btn" data-toast-act="已复制">${ic("copy", 12)}复制</button>
+              ${!isExternal ? `<button type="button" class="msg-act-btn" data-toast-act="编辑重发">${ic("edit", 12)}</button><button type="button" class="msg-act-btn" data-toast-act="回退">${ic("undo", 12)}</button>` : ""}
+            </span>
+            <span class="tnum">刚刚</span>
+          </div>
+        </div>
+        <div class="msg-assistant">
+          <div class="msg-assistant__head">
+            <span class="acv-head__avatar ${isExternal ? "acv-head__avatar--codex" : "acv-head__avatar--bot"}">${ic(m.icon, 13)}</span>
+            <span class="msg-assistant__name">${esc(isExternal ? extEng.name : "写作助手")}</span>
+            <span class="msg-assistant__time tnum">刚刚</span>
+            <span class="msg-assistant__model">${esc(m.label)}</span>
+          </div>
+          <div class="msg-assistant__body">
+            <div class="msg-prose"><p>收到。本场对话已固定使用 <strong>${esc(isExternal ? `${extEng.name}（${m.label}）` : m.label)}</strong>。${isExternal ? "我会直接通过 NeuroBook 工具读取《星瑕》章节，需要修改正文前按你的设置先问你。" : "现在可以继续推敲剧情，随时可切换其他 API 模型或回退分支。"}</p></div>
+          </div>
+        </div>`).join("");
+    } else if (isBot) {
+      streamHtml = `
+        <div class="msg-user">
+          <div class="msg-user__bubble">第 42 章最后一段“霜渡”两个字太轻了，帮我起三个更有分量但别太苦情的别名，顺便聊下别改正文。</div>
+          <div class="msg-user__meta">
+            <span class="msg-hover-acts">
+              <button type="button" class="msg-act-btn" data-toast-act="已复制">${ic("copy", 12)}</button>
+              <button type="button" class="msg-act-btn" data-toast-act="编辑重发">${ic("edit", 12)}</button>
+            </span>
+            <span class="tnum">05:17</span>
+          </div>
+        </div>
+        <div class="msg-assistant">
+          <div class="msg-assistant__head">
+            <span class="acv-head__avatar acv-head__avatar--bot">星</span>
+            <span class="msg-assistant__name">星璃</span>
+            <span class="msg-assistant__time tnum">05:17</span>
+            <span class="msg-assistant__model">Claude Sonnet 4.5</span>
+          </div>
+          <div class="msg-assistant__body">
+            <div class="msg-prose">
+              <p>随口取名不建单，先给三组带炉火余温的备选：</p>
+              <ol>
+                <li><strong>断霜津</strong>：偏古渡苍凉，与残炉余温首尾呼应。</li>
+                <li><strong>寒铁渡</strong>：硬朗克制，最贴合沈砚少言寡语的口吻。</li>
+                <li><strong>落星矶</strong>：直扣《星瑕》书眼，章末留白余韵更长。</li>
+              </ol>
+            </div>
+          </div>
+        </div>`;
+    } else if (isApiLocked) {
+      streamHtml = `
+        <div class="msg-user">
+          <div class="msg-user__bubble">帮我把第二卷冬至前后的几场夜戏按时辰排一遍，看看有没有前后撞车。</div>
+          <div class="msg-user__meta">
+            <span class="msg-hover-acts">
+              <button type="button" class="msg-act-btn" data-toast-act="已复制">${ic("copy", 12)}</button>
+              <button type="button" class="msg-act-btn" data-toast-act="编辑重发">${ic("edit", 12)}</button>
+              <button type="button" class="msg-act-btn" data-toast-act="回退">${ic("undo", 12)}</button>
+            </span>
+            <span class="tnum">10:42</span>
+          </div>
+        </div>
+        <div class="msg-assistant">
+          <div class="msg-assistant__head">
+            <span class="acv-head__avatar acv-head__avatar--bot">${ic("feather", 13)}</span>
+            <span class="msg-assistant__name">写作助手</span>
+            <span class="msg-assistant__time tnum">10:42</span>
+            <span class="msg-assistant__model">Claude Sonnet 4.5</span>
+          </div>
+          <div class="msg-assistant__body">
+            <div class="msg-prose"><p>已读完第 18–26 章。冬至当夜子时，沈砚在司星阁偏院接信；而第 24 章同夜丑时他已抵达渡口，骑程需两时辰，建议把偏院接信提前到亥时初。</p></div>
+          </div>
+        </div>`;
+    } else {
+      // Codex 聊着 / 审批 / 运行中 / 远端会话消失
+      const tool1Open = state.openTools.t1;
+      const tool2Open = state.openTools.t2;
+      const tool3Open = state.openTools.t3;
+      const editStatus = isWaitingApproval
+        ? `<span style="color:var(--status-warning);font-size:11px;flex-shrink:0">等你批准</span>`
+        : state.approvalDone === "denied"
+          ? `<span style="color:var(--status-danger);font-size:11px;flex-shrink:0">已拒绝</span>`
+          : `<span class="tool-row__stat tnum"><span class="stat-add">+1</span><span class="stat-del">-1</span></span>`;
+
+      streamHtml = `
+        <div class="msg-user">
+          <div class="msg-user__bubble">帮我核对第 42 章时间线与第 18 章是否冲突，顺手把第 42 章第一句里的“霜渡”改成“断霜津”。</div>
+          <div class="msg-user__meta">
+            <span class="msg-hover-acts">
+              <button type="button" class="msg-act-btn" data-toast-act="已复制">${ic("copy", 12)}复制</button>
+            </span>
+            <span class="tnum">05:25</span>
+          </div>
+        </div>
+        <div class="msg-assistant">
+          <div class="msg-assistant__head">
+            <span class="acv-head__avatar acv-head__avatar--codex">${ic("terminal", 13)}</span>
+            <span class="msg-assistant__name">Codex</span>
+            <span class="msg-assistant__time tnum">05:25</span>
+            <span class="msg-assistant__model">GPT-5.4</span>
+            ${isRunning ? `<span class="spin" style="color:var(--accent-text)"></span><span class="msg-assistant__state">执行工具</span>` : ""}
+            ${isWaitingApproval ? `<span class="msg-assistant__state msg-assistant__state--wait">等你批准</span>` : ""}
+            <span class="msg-hover-acts" style="margin-left:auto">
+              <button type="button" class="msg-act-btn" data-toast-act="已复制回复">${ic("copy", 12)}复制</button>
+            </span>
+          </div>
+          <div class="msg-assistant__body">
+            <!-- 外部自带本机命令工具卡 -->
+            <div class="tool-row${tool1Open ? " is-open" : ""}">
+              <button type="button" class="tool-row__trigger" data-toggle-tool="t1" aria-expanded="${tool1Open}">
+                ${ic("terminal", 13)}
+                <span class="tool-row__verb">运行命令</span>
+                <span class="tool-row__detail">rg "霜渡|司星阁" 正文/</span>
+                <span class="tool-row__origin">本机</span>
+                ${ic(tool1Open ? "chevronDown" : "chevronRight", 12)}
+              </button>
+              <div class="tool-row__body">正文/第18章_雪夜.md:14: 亥时三刻，司星阁外钟鸣两声。<br>正文/第42章_残炉.md:3: 霜渡北岸的灯火一盏接一盏熄了。</div>
+            </div>
+            <!-- NeuroBook MCP 读取工具卡 -->
+            <div class="tool-row${tool2Open ? " is-open" : ""}">
+              <button type="button" class="tool-row__trigger" data-toggle-tool="t2" aria-expanded="${tool2Open}">
+                ${ic("book", 13)}
+                <span class="tool-row__verb">读取文件</span>
+                <span class="tool-row__detail">project://正文/第42章_残炉.md</span>
+                <span class="tool-row__origin">NeuroBook</span>
+                ${ic(tool2Open ? "chevronDown" : "chevronRight", 12)}
+              </button>
+              <div class="tool-row__body">第四十二章 残炉<br>霜渡北岸的灯火一盏接一盏熄了。<br>沈砚站在残炉旁，指节微收，没有回头。</div>
+            </div>
+            ${sc === "codex-chat" && state.codexSub === "approval" ? `
+              <div class="tool-row${tool3Open ? " is-open" : ""}">
+                <button type="button" class="tool-row__trigger" data-toggle-tool="t3" aria-expanded="${tool3Open}">
+                  ${ic("fileDiff", 13)}
+                  <span class="tool-row__verb">编辑文件</span>
+                  <span class="tool-row__detail">project://正文/第42章_残炉.md</span>
+                  ${editStatus}
+                  ${ic(tool3Open ? "chevronDown" : "chevronRight", 12)}
+                </button>
+                <div class="tool-row__body">
+                  <div class="diff-line diff-line--del">- 霜渡北岸的灯火一盏接一盏熄了。</div>
+                  <div class="diff-line diff-line--add">+ 断霜津北岸的灯火一盏接一盏熄了。</div>
+                </div>
+              </div>` : ""}
+            ${isRunning ? `
+              <div class="tool-row">
+                <div class="tool-row__trigger" style="cursor:default">
+                  <span class="spin" style="color:var(--accent-text)"></span>
+                  <span class="tool-row__verb">检查交叉引用</span>
+                  <span class="tool-row__detail">比对第 18 章与第 42 章雪夜时辰…</span>
+                </div>
+              </div>
+              <div class="msg-prose"><p>第 18 章记的是亥时三刻起雪，第 42 章回溯同一夜写成了子时初才落雪，正在核对中间章节的过渡句…</p></div>
+            ` : state.codexStopped && sc === "codex-chat" && state.codexSub === "running" ? `
+              <div class="msg-prose"><p>第 18 章记的是亥时三刻起雪，第 42 章回溯同一夜写成了子时初才落雪…</p></div>
+              <p class="msg-stopped">${ic("square", 10)}已停止</p>
+            ` : `
+              <div class="msg-prose">
+                <p>已核对两章时间线：第 18 章是<strong>亥时三刻</strong>司星阁钟鸣，第 42 章接的是同夜<strong>子时初</strong>炉灰尚温，中间约隔一刻钟，没有时辰冲突。</p>
+                ${state.approvalDone === "allowed" ? `<p>已按你的批准把第 42 章首句的“霜渡”更新为“断霜津”。</p>` : state.approvalDone === "denied" ? `<p>已取消正文修改${state.approvalNote ? `（已收到你的说明：${esc(state.approvalNote)}）` : ""}，原稿未动。</p>` : ""}
+              </div>`}
+          </div>
+        </div>`;
+    }
+
+    // 3. 输入框上方：审批卡 / 不可用卡 / Bot 派活条
+    let aboveComposerHtml = "";
+    if (isBot) {
+      aboveComposerHtml = `
+        <div class="work-tray">
+          <span style="display:inline-flex;align-items:center;gap:6px"><span class="spin" style="color:var(--accent-text)"></span>2 件在做 · 核查第 1–15 章伏笔</span>
+          ${ic("chevronRight", 13)}
+        </div>`;
+    } else if (isBlockedErr) {
+      if (state.errorSub === "not-logged-in") {
+        aboveComposerHtml = `
+          <div class="notice-card" role="status">
+            <span class="notice-card__icon">${ic("plug", 16)}</span>
+            <div class="notice-card__main">
+              <div class="notice-card__title">Codex 还没有登录</div>
+              <p class="notice-card__msg">在终端运行 <code>codex login</code>，登录后重试。也可以在右下角直接切回 API 模型。</p>
+              <div class="notice-card__acts">
+                <button type="button" class="nb-btn nb-btn--primary" data-recover-err>重试</button>
+                <button type="button" class="nb-btn nb-btn--subtle" data-jump-scene="new-picker">换回 API 模型</button>
+              </div>
+            </div>
+          </div>`;
+      } else if (state.errorSub === "not-installed") {
+        aboveComposerHtml = `
+          <div class="notice-card" role="status">
+            <span class="notice-card__icon">${ic("plug", 16)}</span>
+            <div class="notice-card__main">
+              <div class="notice-card__title">没找到 Antigravity</div>
+              <p class="notice-card__msg">装好 Antigravity 并登录一次，再回来重试。装在别处的，可以填写程序位置。</p>
+              <div class="notice-card__acts">
+                <button type="button" class="nb-btn nb-btn--primary" data-recover-err>重试</button>
+                <button type="button" class="nb-btn nb-btn--subtle" data-toast-act="打开 Antigravity 官方安装说明">查看安装说明</button>
+                <button type="button" class="nb-btn nb-btn--subtle" data-toast-act="打开设置 · 外部 Agent · Antigravity">填写程序位置</button>
+              </div>
+            </div>
+          </div>`;
+      } else if (state.errorSub === "thread-gone") {
+        aboveComposerHtml = `
+          <div class="notice-card" role="status">
+            <span class="notice-card__icon">${ic("plug", 16)}</span>
+            <div class="notice-card__main">
+              <div class="notice-card__title">Codex 那边已经没有这场对话了</div>
+              <p class="notice-card__msg">已有记录仍可查看，不能继续发送。</p>
+              <div class="notice-card__acts">
+                <button type="button" class="nb-btn nb-btn--primary" data-switch-new="codex">新开 Codex 对话</button>
+              </div>
+            </div>
+          </div>`;
+      }
+    }
+
+    // 4. 输入框或审批卡（审批出现时原地替换输入框，复刻 AgentConversationView v-show="!waitingForUser"）
+    let composerOrApprovalHtml = "";
+    if (isWaitingApproval) {
+      composerOrApprovalHtml = `
+        <div class="approval-card" role="region" aria-label="工具写入审批">
+          <div class="approval-card__head">
+            ${ic("shield", 15)}
+            <span>Codex · 修改文件</span>
+            <span class="approval-card__path">project://正文/第42章_残炉.md</span>
+          </div>
+          <div class="approval-card__reason">审批模式是“执行前先问” · 仅约束 NeuroBook 作品工具写入</div>
+          <div class="approval-card__diff">
+            <div class="diff-line diff-line--del">- 霜渡北岸的灯火一盏接一盏熄了。</div>
+            <div class="diff-line diff-line--add">+ 断霜津北岸的灯火一盏接一盏熄了。</div>
+          </div>
+          <input type="text" class="approval-card__note" id="approvalNoteInput" value="${esc(state.approvalNote)}" placeholder="拒绝原因（选填），会发送给 Codex">
+          <div class="approval-card__actions">
+            <button type="button" class="nb-btn nb-btn--primary" data-approval="allow">批准</button>
+            <button type="button" class="nb-btn nb-btn--subtle" data-approval="allow-session">本会话都批准</button>
+            <button type="button" class="nb-btn nb-btn--subtle" data-approval="allow-always">以后都允许</button>
+            <button type="button" class="nb-btn nb-btn--subtle" data-approval="deny">拒绝</button>
+          </div>
+        </div>`;
+    } else {
+      // 触发器文本
+      let triggerIcon = "sparkles";
+      let triggerText = "跟随默认 · Claude Sonnet 4.5";
+      let triggerEffort = "中";
+      let effortFollow = true;
+      let pickerMode = "new";
+      let showPicker = false;
+
+      if (isBot) {
+        const r = API_ROLES.find((x) => x.key === state.botModelKey) || API_ROLES[1];
+        triggerIcon = r.icon;
+        triggerText = `${r.name} · ${r.model}`;
+        triggerEffort = r.effort;
+        effortFollow = true;
+        pickerMode = "bot";
+        showPicker = state.botPickerOpen;
+      } else if (sc === "locked-switch" && !state.lockedSwitchedTo) {
+        if (state.lockSub === "codex-locked") {
+          const m = EXT_ENGINES.codex.models.find((x) => x.key === state.codexModelKey) || EXT_ENGINES.codex.models[0];
+          triggerIcon = "terminal";
+          triggerText = `Codex · ${m.label}`;
+          triggerEffort = state.codexEffort;
+          effortFollow = false;
+          pickerMode = "codex-locked";
+        } else {
+          triggerIcon = "feather";
+          triggerText = "主力 · Claude Sonnet 4.5";
+          triggerEffort = "中";
+          effortFollow = true;
+          pickerMode = "api-locked";
+        }
+        showPicker = state.pickerOpen;
+      } else if (sc === "codex-chat") {
+        const m = EXT_ENGINES.codex.models.find((x) => x.key === state.codexModelKey) || EXT_ENGINES.codex.models[0];
+        triggerIcon = "terminal";
+        triggerText = `Codex · ${m.label}`;
+        triggerEffort = state.codexEffort;
+        effortFollow = false;
+        pickerMode = "codex-locked";
+        showPicker = state.pickerOpen;
+      } else if (isErr) {
+        triggerIcon = extEng.icon;
+        triggerText = isBlockedErr ? `${extEng.name} · 不可用` : `${extEng.name} · ${extEng.models[0].label}`;
+        triggerEffort = isBlockedErr ? null : extEng.models[0].defaultEffort;
+        effortFollow = false;
+        pickerMode = state.errorSub === "thread-gone" ? "codex-locked" : "new";
+        showPicker = state.pickerOpen;
+      } else {
+        const m = currentDraftMeta();
+        triggerIcon = m.icon;
+        triggerText = m.prefix ? `${m.prefix} · ${m.label}` : m.label;
+        triggerEffort = m.effort;
+        effortFollow = !isExternal;
+        pickerMode = state.userSentMessages.length > 0 ? (isExternal ? "codex-locked" : "api-locked") : "new";
+        showPicker = state.pickerOpen;
+      }
+
+      const placeholder = isBlockedErr
+        ? (state.errorSub === "thread-gone" ? "原会话已不在，请新开一场对话" : `${extEng.name} 当前不可用，可先处理或换模型`)
+        : isRunning
+          ? "运行中，结束后可继续发送"
+          : isExternal
+            ? `给 ${extEng.name} 发消息，回车发送`
+            : "输入消息，回车发送";
+
+      const plusMenuHtml = state.plusOpen ? `
+        <div class="nb-popover plus-menu" role="menu">
+          ${isExternal
+            ? `<button type="button" class="filter-item" data-toast-act="选择本地图片（PNG/JPEG/GIF/WebP，最多 8 张）">${ic("image", 13)}添加图片</button>`
+            : `<button type="button" class="filter-item" data-toast-act="添加文件或图片">${ic("paperclip", 13)}添加附件</button>
+               <button type="button" class="filter-item" data-toast-act="插入 @ 文件引用">${ic("at", 13)}引用文件 @</button>
+               <button type="button" class="filter-item" data-toast-act="插入 $ 本领">${ic("sparkles", 13)}选用本领 $</button>
+               <button type="button" class="filter-item" data-toast-act="执行斜杠命令 /">${ic("slash", 13)}斜杠命令 /</button>`}
+        </div>` : "";
+
+      const quotaInToolbar = isExternal && state.quotaPlacement === "composer-toolbar";
+      const canSend = !isBlockedErr && !isRunning && state.draftText.trim().length > 0;
+
+      composerOrApprovalHtml = `
+        <div class="acv-composer-wrap">
+          ${showPicker ? renderUnifiedPicker(pickerMode) : ""}
+          ${plusMenuHtml}
+          <div class="acv-composer-frame${isBlockedErr ? " is-readonly" : ""}">
+            <textarea
+              class="acv-composer-input"
+              id="composerInput"
+              rows="1"
+              ${isBlockedErr || isRunning ? "readonly" : ""}
+              placeholder="${esc(placeholder)}"
+              aria-label="输入消息"
+            >${esc(state.draftText)}</textarea>
+            <div class="acv-composer-bar">
+              <div class="acv-composer-left">
+                <button type="button" class="acv-icon-btn" ${isBlockedErr ? "disabled" : ""} title="${isExternal ? "添加图片" : "添加附件与引用"}" aria-label="${isExternal ? "添加图片" : "添加"}" data-toggle-plus>${ic("plus", 15)}</button>
+                ${!isExternal ? `
+                  <button type="button" class="acv-icon-btn" title="表情" aria-label="表情" data-toast-act="表情选择器（仅内置 API 对话）">${ic("smile", 15)}</button>
+                  <button type="button" class="acv-chip" title="写作模式：普通" data-toast-act="切换模式（普通 / 讨论 / 计划）">${ic("feather", 13)}<span class="acv-chip__label">普通</span></button>
+                  <button type="button" class="acv-chip" title="审批模式：执行前先问" data-toast-act="切换审批模式（执行前先问 / 都放手）">${ic("shieldCheck", 13)}<span class="acv-chip__label">执行前先问</span></button>
+                ` : quotaInToolbar ? `
+                  <button type="button" class="acv-icon-btn" title="${esc(extEng.name)} 额度" aria-label="查看额度" data-toggle-usage>${ic("gauge", 15)}</button>
+                ` : ""}
+              </div>
+              <div class="acv-composer-right">
+                <button
+                  type="button"
+                  class="model-trigger"
+                  ${isBlockedErr && state.errorSub === "thread-gone" ? "disabled" : ""}
+                  aria-expanded="${showPicker}"
+                  data-toggle-picker
+                >
+                  ${ic(triggerIcon, 13)}
+                  <span class="model-trigger__text">${esc(triggerText)}</span>
+                  ${triggerEffort ? `<span class="model-trigger__effort${effortFollow ? " is-follow" : ""}">· ${esc(triggerEffort)}</span>` : ""}
+                  ${ic("chevronDown", 12)}
+                </button>
+                ${isRunning
+                  ? `<button type="button" class="send-btn is-stop" title="停止" aria-label="停止" data-stop-run>${ic("square", 13)}</button>`
+                  : `<button type="button" class="send-btn" ${canSend ? "" : "disabled"} title="发送" aria-label="发送" data-send-msg>${ic("arrowUp", 15)}</button>`}
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    // 5. 底部 24px 状态栏（AgentStatusBar）
+    let statusLeft = "";
+    let statusRight = "";
+    if (isExternal) {
+      if (isRunning) {
+        statusLeft = `<span style="display:inline-flex;align-items:center;gap:5px;color:var(--text-secondary)"><span class="spin"></span>执行工具 <span class="tnum">0:14</span></span>`;
+      } else if (isWaitingApproval) {
+        statusLeft = `<span style="display:inline-flex;align-items:center;gap:5px;color:var(--accent-text)"><span class="acv-status__dot acv-status__dot--accent"></span>等你批准</span>`;
+      } else {
+        const shortText = isNarrow ? "本机直跑" : "本机直跑 · 仅 NeuroBook 工具经审批";
+        statusLeft = `
+          <button type="button" class="acv-status__btn" aria-expanded="${state.boundaryOpen}" data-toggle-boundary title="外部程序直接在这台电脑上运行命令和改文件">
+            <span class="acv-status__dot acv-status__dot--info"></span>
+            <span>${shortText}</span>
+          </button>`;
+      }
+      if (state.quotaPlacement === "status-bar" && !isBlockedErr) {
+        const firstW = extEng.usage[0];
+        const showPct = (state.usageRefreshed || (isErr && !isBlockedErr && state.errorSub !== "api-key-usage"));
+        statusRight = `
+          <button type="button" class="acv-status__btn tnum" aria-expanded="${state.usageOpen}" data-toggle-usage>
+            ${ic("gauge", 12)}
+            <span>额度${showPct ? ` · ${firstW.pct}%` : ""}</span>
+          </button>`;
+      }
+    } else {
+      statusLeft = `<span class="tnum">&lt;1%</span>`;
+      statusRight = `<span class="tnum">↓ 60 &nbsp;↑ 48 &nbsp;$0.01</span>`;
+    }
+
+    // 弹层：本机直跑边界说明 / 额度弹层 / 混合列表浮层 / 删除确认框
+    const boundaryPopHtml = isExternal && state.boundaryOpen ? `
+      <div class="nb-popover boundary-pop" role="dialog" aria-label="外部程序权限边界">
+        <strong>${esc(extEng.name)} 直接在本机执行</strong>
+        <p>${esc(extEng.name)} 会以你的系统权限直接运行命令、修改作品目录文件，不经过 NeuroBook 审批；通过 NeuroBook 工具改动章节与设定时，照常按审批设置询问。</p>
+      </div>` : "";
+
+    const showUsagePop = isExternal && (state.usageOpen || (isErr && (state.errorSub === "codex-usage" || state.errorSub === "agy-usage" || state.errorSub === "api-key-usage")));
+    const usagePopHtml = showUsagePop
+      ? renderUsagePopover(activeExternal, state.quotaPlacement === "composer-toolbar" ? "usage-pop--left" : "", isErr && state.errorSub === "api-key-usage")
+      : "";
+
+    const sessionsPopHtml = sc === "mixed-list" && state.width !== "full" && state.sessionsPopOpen
+      ? `<div class="nb-popover sessions-pop" role="dialog" aria-label="对话列表">${renderSessionPanel(false)}</div>`
+      : "";
+
+    const delTarget = state.deleteDialogId ? state.sessions.find((s) => s.id === state.deleteDialogId) : null;
+    const deleteDialogHtml = delTarget ? `
+      <div class="alert-backdrop" role="dialog" aria-modal="true" aria-label="删除外部对话">
+        <div class="alert-box">
+          <h4>删除「${esc(delTarget.title)}」？</h4>
+          <p>删掉之后找不回来。${esc(delTarget.source === "antigravity" ? "Antigravity" : "Codex")} 自己的历史里还留着这场对话。</p>
+          <div class="alert-box__acts">
+            <button type="button" class="nb-btn nb-btn--subtle" data-del-cancel>取消</button>
+            <button type="button" class="nb-btn nb-btn--danger" data-del-confirm="${delTarget.id}">删除</button>
+          </div>
+        </div>
+      </div>` : "";
+
+    return `
+      <div class="acv-root${isNarrow ? " is-narrow" : ""}">
+        ${headHtml}
+        <div class="acv-stream"><div class="acv-stream__col">${streamHtml}</div></div>
+        ${aboveComposerHtml}
+        ${composerOrApprovalHtml}
+        <div class="acv-status">
+          <div class="acv-status__left">${statusLeft}</div>
+          <div class="acv-status__right">${statusRight}</div>
+        </div>
+        ${boundaryPopHtml}
+        ${usagePopHtml}
+        ${sessionsPopHtml}
+        ${deleteDialogHtml}
+      </div>`;
+  }
+
+  /* ------------------------------------------------------------------------
+   * 渲染：三种宽度外壳（IDE 右栏 360px / 写作景浮窗 400px / 整页 1040px）
+   * ------------------------------------------------------------------------ */
+  function renderMainStage() {
+    const stage = document.getElementById("appStage");
+    if (!stage) return;
+    const w = state.width;
+    const unreadTotal = state.sessions.filter((s) => s.unread && !s.archived).length;
+
+    let bodyHtml = "";
+    if (w === "rail") {
+      // IDE 右栏 360px：左背景稿面 + 中间 360px 唯一对话岛 + 右活动条（已移除“外部 Agent”入口）
+      bodyHtml = `
+        <div class="nb-titlebar">
+          <div class="nb-titlebar__left">
+            <span class="nb-book-pill">${ic("book", 14)} StarFlaw</span>
+            <span style="color:var(--text-muted)">文件 · 编辑 · 视图</span>
+          </div>
+          <div class="nb-titlebar__right">
+            <span class="nb-mode-pill"><span>场景</span><span class="is-on">IDE</span></span>
+          </div>
+        </div>
+        <div class="nb-workbench">
+          <div class="nb-island ide-editor-bg">
+            <div class="ide-editor-tabs">
+              <span>欢迎</span>
+              <span class="ide-tab-active">第42章_残炉.md</span>
+            </div>
+            <div class="manuscript-paper">
+              <h3>第四十二章 残炉</h3>
+              <p>霜渡北岸的灯火一盏接一盏熄了。</p>
+              <p>沈砚站在残炉旁，指节微收，没有回头。炉灰里还剩半点余温，映在他的眉骨上。司星阁传来的信笺折在袖口深处，墨迹早已被雪气洇开。</p>
+              <p>远处的钟声沉闷地撞过水面，像是从十年前的冬夜里荡过来的回音。</p>
+            </div>
+          </div>
+          <div class="nb-island ide-right-rail">${renderConversationView(true)}</div>
+          <div class="ide-activity-rail" aria-label="右侧栏（已移除独立外部 Agent 入口）">
+            <button type="button" class="rail-icon-btn is-active" title="消息与对话（已汇总外部对话未读）" data-toast-act="唯一对话入口（已拿掉原“外部 Agent”图标）">
+              ${ic("msg", 15)}
+              ${unreadTotal > 0 ? `<span class="rail-badge tnum">${unreadTotal}</span>` : ""}
+            </button>
+            <span class="rail-icon-btn" title="设定">${ic("layers", 15)}</span>
+            <span class="rail-icon-btn" title="文件">${ic("folder", 15)}</span>
+          </div>
+        </div>`;
+    } else if (w === "float") {
+      // 写作景浮窗 400px：稿纸居中 + 右侧毛玻璃浮动壳
+      const isBot = state.scene === "bot-chat";
+      const activeExt = state.scene === "codex-chat" || (state.scene === "quota-errors" && state.errorSub !== "not-installed" && state.errorSub !== "agy-usage") ? "Codex"
+        : (state.scene === "quota-errors" ? "Antigravity" : "独立对话");
+      bodyHtml = `
+        <div class="nb-titlebar">
+          <div class="nb-titlebar__left"><span class="nb-book-pill">${ic("book", 14)} StarFlaw</span></div>
+          <div class="nb-scene-bar">
+            <span class="nb-scene-item is-active">写作</span>
+            <span class="nb-scene-item">设定</span>
+            <span class="nb-scene-item">因果</span>
+            <span class="nb-scene-item">编排</span>
+            <span class="nb-scene-item">Agent</span>
+          </div>
+          <div class="nb-titlebar__right">
+            <span class="nb-mode-pill"><span class="is-on">场景</span><span>IDE</span></span>
+          </div>
+        </div>
+        <div class="nb-workbench">
+          <div class="nb-island writing-scene-bg">
+            <div class="manuscript-paper writing-scene-paper">
+              <h3>第四十二章 残炉</h3>
+              <p>霜渡北岸的灯火一盏接一盏熄了。</p>
+              <p>沈砚站在残炉旁，指节微收，没有回头。炉灰里还剩半点余温，映在他的眉骨上。</p>
+              <p>他听见岸边踏雪的脚步由远及近，却连衣角也没有拂动一下。来人停在三步之外，递出一枚温热的铜符。</p>
+            </div>
+          </div>
+          <div class="companion-float">
+            <div class="wc-head">
+              <div class="wc-chips">
+                <button type="button" class="wc-chip${isBot ? " is-active" : ""}" data-jump-scene="bot-chat">
+                  <span class="wc-chip-dot">星</span><span>星璃</span>
+                </button>
+                <button type="button" class="wc-chip${!isBot ? " is-active" : ""}" data-jump-scene="${isBot ? "codex-chat" : state.scene}">
+                  <span class="wc-chip-dot">${ic("terminal", 12)}</span><span>${esc(isBot ? "Codex" : activeExt)}</span>
+                </button>
+              </div>
+              <div style="display:flex;gap:2px">
+                <button type="button" class="acv-icon-btn" title="停靠到右侧" data-width="rail">${ic("panelRight", 14)}</button>
+                <button type="button" class="acv-icon-btn" title="收起浮窗" data-toast-act="收起为右下角胶囊">${ic("minus", 14)}</button>
+              </div>
+            </div>
+            <div style="flex:1;min-height:0;display:flex;flex-direction:column">${renderConversationView(true)}</div>
+          </div>
+        </div>`;
+    } else {
+      // 整页 1040px（对齐 w76-t07-batch1 右半边 Agent 景）
+      bodyHtml = `
+        <div class="nb-titlebar">
+          <div class="nb-titlebar__left"><span class="nb-book-pill">${ic("book", 14)} StarFlaw</span></div>
+          <div class="nb-scene-bar">
+            <span class="nb-scene-item">写作</span>
+            <span class="nb-scene-item">设定</span>
+            <span class="nb-scene-item">因果</span>
+            <span class="nb-scene-item">编排</span>
+            <span class="nb-scene-item is-active">Agent</span>
+          </div>
+          <div class="nb-titlebar__right">
+            <span class="nb-mode-pill"><span class="is-on">场景</span><span>IDE</span></span>
+          </div>
+        </div>
+        <div class="nb-workbench">
+          <div class="nb-island nb-island--sidebar full-left-pane">
+            ${renderSessionPanel(true)}
+          </div>
+          <div class="nb-island full-main-pane">
+            ${renderConversationView(false)}
+          </div>
+        </div>`;
+    }
+
+    stage.innerHTML = `${bodyHtml}<div class="stage-toast" id="stageToast" role="status"></div>`;
+  }
+
+  /* ------------------------------------------------------------------------
+   * 渲染：第 2 题与第 3 题的同屏对比小件
+   * ------------------------------------------------------------------------ */
+  function renderCompareWidgets() {
+    const qA = document.getElementById("compareQuotaA");
+    const qB = document.getElementById("compareQuotaB");
+    if (qA) {
+      qA.innerHTML = `
+        <div style="width:100%;max-width:348px;margin:0 auto;position:relative">
+          ${state.q2OpenA ? renderUsagePopover("codex", "usage-pop--q2") : `<p style="font-size:12px;color:var(--text-muted);text-align:center;margin-bottom:26px">点右下角“额度”试看弹层</p>`}
+          <div class="acv-composer-frame">
+            <div style="padding:8px 11px 3px;font-size:12.5px;color:var(--text-muted)">给 Codex 发消息，回车发送</div>
+            <div class="acv-composer-bar">
+              <div class="acv-composer-left">
+                <button type="button" class="acv-icon-btn" title="添加图片">${ic("plus", 14)}</button>
+              </div>
+              <div class="acv-composer-right">
+                <span class="model-trigger" style="cursor:default">${ic("terminal", 12)}<span class="model-trigger__text">Codex · GPT-5.4</span><span class="model-trigger__effort">· 中</span>${ic("chevronDown", 11)}</span>
+                <span class="send-btn" style="opacity:0.45">${ic("arrowUp", 14)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="acv-status" style="padding:5px 2px 0">
+            <div class="acv-status__left"><span class="acv-status__dot acv-status__dot--info"></span><span>本机直跑</span></div>
+            <div class="acv-status__right">
+              <button type="button" class="acv-status__btn tnum" style="color:var(--accent-text);background:var(--accent-bg);padding:0 6px" data-q2-toggle="A">${ic("gauge", 12)}<span>额度 · 38%</span></button>
+            </div>
+          </div>
+        </div>`;
+    }
+    if (qB) {
+      qB.innerHTML = `
+        <div style="width:100%;max-width:348px;margin:0 auto;position:relative">
+          ${state.q2OpenB ? renderUsagePopover("codex", "usage-pop--q2") : `<p style="font-size:12px;color:var(--text-muted);text-align:center;margin-bottom:26px">点输入框左下仪表盘图标试看弹层</p>`}
+          <div class="acv-composer-frame">
+            <div style="padding:8px 11px 3px;font-size:12.5px;color:var(--text-muted)">给 Codex 发消息，回车发送</div>
+            <div class="acv-composer-bar">
+              <div class="acv-composer-left">
+                <button type="button" class="acv-icon-btn" title="添加图片">${ic("plus", 14)}</button>
+                <button type="button" class="acv-icon-btn" style="color:var(--accent-text);background:var(--accent-bg)" title="查看 Codex 额度" data-q2-toggle="B">${ic("gauge", 14)}</button>
+              </div>
+              <div class="acv-composer-right">
+                <span class="model-trigger" style="cursor:default">${ic("terminal", 12)}<span class="model-trigger__text">Codex · GPT-5.4</span><span class="model-trigger__effort">· 中</span>${ic("chevronDown", 11)}</span>
+                <span class="send-btn" style="opacity:0.45">${ic("arrowUp", 14)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="acv-status" style="padding:5px 2px 0">
+            <div class="acv-status__left"><span class="acv-status__dot acv-status__dot--info"></span><span>本机直跑</span></div>
+            <div class="acv-status__right"></div>
+          </div>
+        </div>`;
+    }
+
+    const bA = document.getElementById("compareBotA");
+    const bB = document.getElementById("compareBotB");
+    function staticBotPicker(withLink) {
+      return `
+        <div class="static-picker">
+          <div class="picker-head" style="padding:8px 9px 7px">
+            <div class="picker-head__top">
+              <div class="picker-head__cur">${ic("feather", 13)}<span>主力 · <span style="font-weight:400;color:var(--text-muted)">Claude Sonnet 4.5</span></span></div>
+              <div class="nb-seg"><button type="button" class="is-active">角色</button><button type="button">模型</button></div>
+            </div>
+          </div>
+          <div class="picker-body" style="overflow:visible">
+            ${API_ROLES.slice(0, 3).map((r, i) => `
+              <div class="picker-row${i === 1 ? " is-active" : ""}" style="cursor:default">
+                ${ic(r.icon, 13)}
+                <span class="picker-row__name">${esc(r.name)}</span>
+                <span class="picker-row__meta">${esc(r.model)}</span>
+                <span class="picker-row__check">${i === 1 ? ic("check", 12) : ""}</span>
+              </div>`).join("")}
+          </div>
+          <div class="picker-foot">
+            ${withLink ? `
+              <button type="button" class="picker-foot-btn" style="background:var(--accent-bg)" data-jump-ext-new>
+                <span class="picker-foot-btn__left">${ic("terminal", 12)}<span>要用 Codex / Antigravity？</span></span>
+                <span class="picker-foot-btn__link">新开独立对话</span>
+              </button>` : ""}
+            <div class="picker-foot-btn" style="cursor:default">
+              <span class="picker-foot-btn__left">${ic("settings", 12)}<span>管理模型…</span></span>
+            </div>
+          </div>
+        </div>`;
+    }
+    if (bA) bA.innerHTML = staticBotPicker(true);
+    if (bB) bB.innerHTML = staticBotPicker(false);
+  }
+
+  function renderAll() {
+    // 同步顶栏与舞台按钮激活态
+    document.querySelectorAll(".stage-tab").forEach((el) => el.classList.toggle("is-active", el.dataset.scene === state.scene));
+    document.querySelectorAll("[data-width]").forEach((el) => el.classList.toggle("is-active", el.dataset.width === state.width));
+    document.querySelectorAll("[data-theme-pick]").forEach((el) => el.classList.toggle("is-active", el.dataset.themePick === state.theme));
+    renderSubbar();
+    renderMainStage();
+    renderCompareWidgets();
+  }
+
+  function setTheme(mode) {
+    state.theme = mode === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-nb-appearance", state.theme);
+    const lbl = document.getElementById("globalThemeLabel");
+    if (lbl) lbl.textContent = state.theme === "dark" ? "宣纸白" : "纸墨夜";
+    renderAll();
+  }
+
+  /* ------------------------------------------------------------------------
+   * 事件委派（整个页面统一处理，零内联 onclick）
+   * ------------------------------------------------------------------------ */
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("button, [data-nbdev-option]");
+    if (!t) return;
+
+    // 顶栏明暗切换
+    if (t.id === "globalThemeBtn") {
+      setTheme(state.theme === "dark" ? "light" : "dark");
+      return;
+    }
+    if (t.dataset.themePick) {
+      setTheme(t.dataset.themePick);
+      return;
+    }
+
+    // 场景切换
+    if (t.dataset.scene || t.dataset.jumpScene) {
+      const next = t.dataset.scene || t.dataset.jumpScene;
+      state.scene = next;
+      state.plusOpen = false;
+      state.boundaryOpen = false;
+      state.usageOpen = false;
+      state.listFilterOpen = false;
+      state.listMenuId = null;
+      state.deleteDialogId = null;
+      if (next === "new-picker") {
+        state.pickerOpen = true;
+        state.userSentMessages = [];
+      } else if (next === "codex-chat") {
+        state.pickerOpen = false;
+      } else if (next === "mixed-list") {
+        state.pickerOpen = false;
+        state.sessionsPopOpen = true;
+      } else if (next === "quota-errors") {
+        state.pickerOpen = false;
+        state.errorRecovered = false;
+      } else if (next === "locked-switch") {
+        state.pickerOpen = true;
+        state.lockedSwitchedTo = null;
+      } else if (next === "bot-chat") {
+        state.botPickerOpen = true;
+      }
+      renderAll();
+      return;
+    }
+
+    // 三宽度切换
+    if (t.dataset.width) {
+      state.width = t.dataset.width;
+      renderAll();
+      return;
+    }
+
+    // 子态按钮
+    if (t.dataset.subAction) {
+      const [k, v] = t.dataset.subAction.split(":");
+      state.plusOpen = false;
+      state.boundaryOpen = false;
+      if (k === "draft") {
+        state.userSentMessages = [];
+        state.draftSource = v;
+        state.draftModelKey = v === "api" ? "role:follow" : EXT_ENGINES[v].models[0].key;
+        state.draftEffort = v === "api" ? "中" : EXT_ENGINES[v].models[0].defaultEffort;
+        state.pickerOpen = true;
+      } else if (k === "codexSub") {
+        state.codexSub = v;
+        state.codexStopped = false;
+        state.approvalDone = null;
+        state.usageOpen = false;
+        state.openTools = { t1: false, t2: false, t3: false };
+      } else if (k === "filterQuick") {
+        if (v === "all") state.listSources = { api: true, codex: true, antigravity: true };
+        if (v === "external") state.listSources = { api: false, codex: true, antigravity: true };
+        if (v === "codex") state.listSources = { api: false, codex: true, antigravity: false };
+        state.sessionsPopOpen = true;
+      } else if (k === "errorSub") {
+        state.errorSub = v;
+        state.errorRecovered = false;
+        state.usageOpen = (v === "codex-usage" || v === "agy-usage" || v === "api-key-usage");
+      } else if (k === "lockSub") {
+        state.lockSub = v;
+        state.lockedSwitchedTo = null;
+        state.pickerOpen = true;
+      } else if (k === "botMode") {
+        state.botExternalMode = v;
+        state.botPickerOpen = true;
+      }
+      renderAll();
+      return;
+    }
+
+    // 模型下拉开关与标签页
+    if (t.hasAttribute("data-toggle-picker")) {
+      if (state.scene === "bot-chat") state.botPickerOpen = !state.botPickerOpen;
+      else state.pickerOpen = !state.pickerOpen;
+      state.plusOpen = false;
+      state.usageOpen = false;
+      state.boundaryOpen = false;
+      renderAll();
+      return;
+    }
+    if (t.dataset.pickerTab) {
+      if (t.dataset.tabCtx === "bot") state.botTab = t.dataset.pickerTab;
+      else state.pickerTab = t.dataset.pickerTab;
+      renderAll();
+      return;
+    }
+    if (t.dataset.pickRole) {
+      if (t.dataset.pickCtx === "bot") {
+        state.botModelKey = t.dataset.pickRole;
+      } else {
+        state.draftSource = "api";
+        state.draftModelKey = t.dataset.pickRole;
+        const r = API_ROLES.find((x) => x.key === t.dataset.pickRole);
+        if (r && r.effort) state.draftEffort = r.effort;
+        state.errorRecovered = true;
+      }
+      renderAll();
+      return;
+    }
+    if (t.dataset.pickApiModel) {
+      state.draftSource = "api";
+      state.draftModelKey = t.dataset.pickApiModel;
+      state.pickerOpen = false;
+      renderAll();
+      return;
+    }
+    if (t.dataset.pickExt) {
+      state.draftSource = t.dataset.pickExt;
+      state.draftModelKey = EXT_ENGINES[t.dataset.pickExt].models[0].key;
+      state.draftEffort = EXT_ENGINES[t.dataset.pickExt].models[0].defaultEffort;
+      state.errorRecovered = true;
+      renderAll();
+      return;
+    }
+    if (t.dataset.pickExtModel) {
+      state.draftSource = t.dataset.pickExtEng;
+      state.draftModelKey = t.dataset.pickExtModel;
+      const m = EXT_ENGINES[state.draftSource].models.find((x) => x.key === t.dataset.pickExtModel);
+      state.draftEffort = m ? m.defaultEffort : null;
+      state.pickerOpen = false;
+      renderAll();
+      return;
+    }
+    if (t.dataset.pickCodexModel) {
+      state.codexModelKey = t.dataset.pickCodexModel;
+      state.pickerOpen = false;
+      renderAll();
+      showToast("下一轮起改用 " + EXT_ENGINES.codex.models.find((x) => x.key === state.codexModelKey).label);
+      return;
+    }
+    if (t.dataset.pickEffort) {
+      if (t.dataset.effortCtx === "codex-locked") state.codexEffort = t.dataset.pickEffort;
+      else state.draftEffort = t.dataset.pickEffort;
+      renderAll();
+      return;
+    }
+
+    // 一步换源新开对话
+    if (t.dataset.switchNew) {
+      const target = t.dataset.switchNew;
+      state.lockedSwitchedTo = target;
+      state.draftSource = target;
+      state.draftModelKey = target === "api" ? "role:follow" : (t.dataset.switchModel || EXT_ENGINES[target].models[0].key);
+      state.draftEffort = target === "api" ? "中" : EXT_ENGINES[target].models[0].defaultEffort;
+      state.pickerOpen = false;
+      if (state.scene === "quota-errors") {
+        state.scene = "new-picker";
+        state.userSentMessages = [];
+      }
+      renderAll();
+      showToast(`已新开 ${target === "api" ? "API 模型" : EXT_ENGINES[target].name} 对话，原对话留在列表`);
+      const inp = document.getElementById("composerInput");
+      if (inp) inp.focus();
+      return;
+    }
+
+    // 从 Bot 聊天底部退路一步跳到外部独立新对话
+    if (t.hasAttribute("data-jump-ext-new")) {
+      state.scene = "new-picker";
+      state.userSentMessages = [];
+      state.draftSource = "codex";
+      state.draftModelKey = EXT_ENGINES.codex.models[0].key;
+      state.draftEffort = "中";
+      state.pickerOpen = false;
+      renderAll();
+      document.getElementById("q1")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      showToast("已新开独立 Codex 对话，星璃聊天不受影响");
+      return;
+    }
+
+    // + 菜单、本机直跑说明、额度弹层、刷新
+    if (t.hasAttribute("data-toggle-plus")) {
+      state.plusOpen = !state.plusOpen;
+      state.pickerOpen = false;
+      renderAll();
+      return;
+    }
+    if (t.hasAttribute("data-toggle-boundary")) {
+      state.boundaryOpen = !state.boundaryOpen;
+      state.usageOpen = false;
+      renderAll();
+      return;
+    }
+    if (t.hasAttribute("data-toggle-usage")) {
+      state.usageOpen = !state.usageOpen;
+      state.boundaryOpen = false;
+      state.pickerOpen = false;
+      renderAll();
+      return;
+    }
+    if (t.hasAttribute("data-refresh-usage")) {
+      state.usageRefreshed = !state.usageRefreshed;
+      renderAll();
+      showToast("已刷新最新额度");
+      return;
+    }
+
+    // 工具卡展开、审批、停止、起手式、发送、错误重试
+    if (t.dataset.toggleTool) {
+      state.openTools[t.dataset.toggleTool] = !state.openTools[t.dataset.toggleTool];
+      renderAll();
+      return;
+    }
+    if (t.dataset.approval) {
+      state.approvalDone = t.dataset.approval === "deny" ? "denied" : "allowed";
+      renderAll();
+      showToast(state.approvalDone === "denied" ? "已拒绝此次写入" : "已批准，正文已更新");
+      return;
+    }
+    if (t.hasAttribute("data-stop-run")) {
+      state.codexStopped = true;
+      renderAll();
+      showToast("已停止当前回复");
+      return;
+    }
+    if (t.dataset.fillStarter) {
+      state.draftText = t.dataset.fillStarter;
+      state.pickerOpen = false;
+      renderAll();
+      const inp = document.getElementById("composerInput");
+      if (inp) inp.focus();
+      return;
+    }
+    if (t.hasAttribute("data-send-msg")) {
+      if (state.draftText.trim()) {
+        state.userSentMessages.push(state.draftText.trim());
+        state.draftText = "";
+        state.pickerOpen = false;
+        renderAll();
+        showToast("已发送首句，本场来源已固定");
+      }
+      return;
+    }
+    if (t.hasAttribute("data-recover-err")) {
+      state.errorRecovered = true;
+      renderAll();
+      showToast("检查通过，已可正常对话");
+      return;
+    }
+
+    // 混合列表交互
+    if (t.hasAttribute("data-toggle-sessions-pop")) {
+      if (state.scene !== "mixed-list") {
+        state.scene = "mixed-list";
+        state.sessionsPopOpen = true;
+      } else {
+        state.sessionsPopOpen = !state.sessionsPopOpen;
+      }
+      renderAll();
+      return;
+    }
+    if (t.hasAttribute("data-toggle-filter-menu")) {
+      state.listFilterOpen = !state.listFilterOpen;
+      renderAll();
+      return;
+    }
+    if (t.dataset.toggleSrc) {
+      state.listSources[t.dataset.toggleSrc] = !state.listSources[t.dataset.toggleSrc];
+      renderAll();
+      return;
+    }
+    if (t.hasAttribute("data-toggle-archived")) {
+      state.listShowArchived = !state.listShowArchived;
+      renderAll();
+      return;
+    }
+    if (t.hasAttribute("data-clear-filter")) {
+      state.listSources = { api: true, codex: true, antigravity: true };
+      state.listShowArchived = false;
+      renderAll();
+      return;
+    }
+    if (t.dataset.selectSession) {
+      state.selectedSessionId = t.dataset.selectSession;
+      const found = state.sessions.find((s) => s.id === t.dataset.selectSession);
+      if (found) found.unread = false;
+      state.sessionsPopOpen = false;
+      state.listMenuId = null;
+      renderAll();
+      return;
+    }
+    if (t.dataset.rowMenu) {
+      state.listMenuId = state.listMenuId === t.dataset.rowMenu ? null : t.dataset.rowMenu;
+      renderAll();
+      return;
+    }
+    if (t.dataset.rowAct) {
+      const id = t.dataset.rowId;
+      const item = state.sessions.find((s) => s.id === id);
+      state.listMenuId = null;
+      if (t.dataset.rowAct === "delete") {
+        state.deleteDialogId = id;
+      } else if (t.dataset.rowAct === "archive" && item) {
+        item.archived = !item.archived;
+        showToast(item.archived ? "已归档" : "已恢复");
+      } else if (t.dataset.rowAct === "rename") {
+        showToast("行内弹出改名框");
+      }
+      renderAll();
+      return;
+    }
+    if (t.hasAttribute("data-del-cancel")) {
+      state.deleteDialogId = null;
+      renderAll();
+      return;
+    }
+    if (t.dataset.delConfirm) {
+      state.sessions = state.sessions.filter((s) => s.id !== t.dataset.delConfirm);
+      state.deleteDialogId = null;
+      renderAll();
+      showToast("已删除本地记录，外部历史不受影响");
+      return;
+    }
+
+    // 第 2 题对比小弹层 + 联动主原型
+    if (t.dataset.q2Toggle) {
+      if (t.dataset.q2Toggle === "A") {
+        state.q2OpenA = !state.q2OpenA;
+        state.q2OpenB = false;
+        state.quotaPlacement = "status-bar";
+      } else {
+        state.q2OpenB = !state.q2OpenB;
+        state.q2OpenA = false;
+        state.quotaPlacement = "composer-toolbar";
+      }
+      renderAll();
+      return;
+    }
+
+    if (t.dataset.toastAct) {
+      showToast(t.dataset.toastAct);
+      return;
+    }
+
+    // 题目选项点击：同步主原型对比，并在离线模式下处理本地选中与“其他”输入框
+    if (t.hasAttribute("data-nbdev-option")) {
+      const sec = t.closest("[data-nbdev-question]");
+      const qid = sec?.getAttribute("data-nbdev-question");
+      const val = t.getAttribute("data-nbdev-option");
+      if (qid === "quota-placement" && (val === "status-bar" || val === "composer-toolbar")) {
+        state.quotaPlacement = val;
+        renderAll();
+      }
+      if (qid === "bot-chat-external" && (val === "footer-link" || val === "hide-completely")) {
+        state.botExternalMode = val;
+        renderAll();
+      }
+      // 仅在离线单独打开（不在 nbdev 宿主 iframe 里）时，自行维护选中态与“其他”输入框
+      const inNbdevHost = Boolean(window.nbdev && window.parent !== window);
+      if (!inNbdevHost && sec) {
+        sec.querySelectorAll("[data-nbdev-option]").forEach((opt) => opt.classList.remove("is-local-selected"));
+        t.classList.add("is-local-selected");
+        const box = document.querySelector(`[data-local-other="${qid}"]`);
+        if (box) {
+          box.classList.toggle("is-open", val === "other");
+          if (val === "other") box.querySelector("textarea")?.focus();
+        }
+      }
+    }
+  });
+
+  document.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.id === "composerInput") {
+      state.draftText = el.value;
+      const btn = document.querySelector("[data-send-msg]");
+      if (btn) btn.disabled = state.draftText.trim().length === 0;
+    } else if (el.id === "pickerSearchInput") {
+      state.pickerQuery = el.value;
+      const pos = el.selectionStart;
+      renderAll();
+      const next = document.getElementById("pickerSearchInput");
+      if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    } else if (el.id === "sessionSearchInput") {
+      state.listQuery = el.value;
+      const pos = el.selectionStart;
+      renderAll();
+      const next = document.getElementById("sessionSearchInput");
+      if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    } else if (el.id === "approvalNoteInput") {
+      state.approvalNote = el.value;
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.id === "composerInput" && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (state.draftText.trim()) {
+        state.userSentMessages.push(state.draftText.trim());
+        state.draftText = "";
+        state.pickerOpen = false;
+        renderAll();
+        showToast("已发送首句，本场来源已固定");
+      }
+    }
+  });
+
+  /* ------------------------------------------------------------------------
+   * 初始化与 nbdev 面板明暗联动
+   * ------------------------------------------------------------------------ */
+  renderAll();
+
+  window.addEventListener("load", () => {
+    if (window.nbdev && window.nbdev.context) {
+      setTheme(window.nbdev.context.theme);
+      if (window.nbdev.onContextChange) {
+        window.nbdev.onContextChange((ctx) => {
+          if (ctx && ctx.theme) setTheme(ctx.theme);
+        });
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>
