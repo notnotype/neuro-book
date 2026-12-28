@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "final-verify",
+    "answerId": "20261228T160344982Z-aad5f2e9",
+    "artifactVersion": 2,
+    "contentHash": "64c01d19f2d0fcfbc2d435941ee3a04296c040e7cddbfa7cdedb68735355e50b",
+    "submittedAt": "2026-12-28T16:03:44.794Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t14-merge": "revise"
+    },
+    "comments": {
+        "t14-merge": "挑模型弹窗与对话选模型菜单：这个太丑了\n这里应该要做一个通用的模型选择组件。你这个挑模型弹窗，我感觉后面很多地方都会用得到。\n\n然后这个对话选模型菜单，现在我感觉它是不是还有点丑？是不是那个会话还没有合并？之前我们不是调过的吗？"
+    },
+    "note": null
+}
