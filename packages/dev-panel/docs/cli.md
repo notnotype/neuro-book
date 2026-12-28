@@ -148,7 +148,7 @@ stdout 只有一个对象，诊断走 stderr：
   - `invalid_marks`：`<文件> (<字段路径>) <原因> [<code>]`（发布时逐条列出 `data-nbdev-marks` 引用与 JSON 校验错误，t27）；
   - `unreferenced_files_not_committed`：文件路径；
   - `missing_reference`、`reference_outside_artifact`：`<页面>:<行> <引用>`，没有行号时只写页面；
-  - `marks_after_last_question`、`question_far_from_visual`、`duplicate_marks`、`custom_image_viewer`、`image_too_small`、`custom_choice_missing_other`、`reused_question_id`：`<文件>:<行> <简短说明>`（发布结构检查，只警告不阻断，t29 第 3 批）。
+  - `marks_after_last_question`、`question_far_from_visual`、`duplicate_marks`、`custom_image_viewer`、`custom_choice_missing_other`、`reused_question_id`：`<文件>:<行> <简短说明>`，无行号时（如 `duplicate_marks`）按 `<文件> (<路径>) <简短说明>`（发布结构检查，只警告不阻断，t29 第 3 批）。
 - 不带命令、命令不认识或参数在分派到命令之前就出错时，`schema` 为 `nbdev.cli/v1`（错误码 `usage`，退出码 2）；`nbdev help --json`（或 `--help --json`）同样用 `nbdev.cli/v1`，`data.usage` 是用法文本。
 - 写命令的 `data`：`workId`、`taskId`、`paths`、`commit`、`conflicts`（`work new`、`task new` 只列涉及这次领的号的撞号：Work 号按 `wNNNNN`，Task 号按完整 Work id 加 `tNN`）、`otherConflicts`（`work new`、`task new`：与这次领号无关的撞号组数，普通输出写“另有 N 组撞号与这次领号无关，见 nbdev status”；完整列表看 `status` 或 `registry import`）、`registryOnly`（登记表里有、但哪里都找不到的 id；本次刚领的号不算），以及 `lease`（取得或续期后的租约，未知调用者为 `null`）与 `released`（这次释放的租约）。`commit` 是下列之一：
   - `{"committed": true, "sha", "paths", "viaOtherCommit"}`：`viaOtherCommit` 为真表示文件被别的会话不带路径的提交一起带走了，内容已在 `master`；
@@ -221,11 +221,12 @@ stdout 只有一个对象，诊断走 stderr：
 | `questions_in_script` | 文件集里的脚本、模板、`noscript` 或 `.js` 文件里写了提问标记（属性写法 `data-nbdev-question=`），解析不到 |
 | `custom_image_viewer` | 页面用自己的看图层放大图片（静态点击处理、`data-zoom-src`/`data-lightbox` 属性，或无 `<dialog>` 与 `data-nbdev-no-zoom` 时的内联/外链脚本看图遮罩）：看图层开着时按返回键会离开评审页（`details.items`：`{file, line, summary}`；并兼容 `details.images`）。只提示，照常发布 |
 | `marks_after_last_question` | 最后一题后面还有没收折进 `<details>` 或 `[data-nbdev-archive]` 的 `data-nbdev-marks` 标注（`details.items`：`{file, line, target, summary}`） |
-| `question_far_from_visual` | 含画面页里题与画面脱节，或单题塞入过多未分组大图 / 过长正文（`details.items`：`{file, line, questionId, reason, summary}`）；纯文字题加 `data-nbdev-text-only` 豁免 |
-| `duplicate_marks` | 同一张图上的非 `parallel` 标注出现框重叠（IoU ≥ 0.7）或同分类同标签（`details.items`：`{file, line, image, summary}`）；对照图在 `marks.json` 写 `"numbering": "parallel"` 豁免 |
-| `image_too_small` | 多标注图源过小、裁图区域过小、大图硬缩 `< 420px` 或 `data-nbdev-compare` 同行并排 ≥ 3 张整屏大图（`details.items`：`{file, line, summary}`）；刻意保留加 `data-nbdev-small-ok` 豁免 |
-| `custom_choice_missing_other` | `data-nbdev-ui="custom"` 的单/多选题缺少“其他，按我说的来”（`other` / `__other__`）（`details.items`：`{file, line, questionId, summary}`） |
-| `reused_question_id` | 上一版已答的活题在新版本里画面引用、图片/子页内容或选项取值已变却沿用旧题号（`details.items`：`{file, line, questionId, summary}`）；重画后换新题号避免旧答复接到新画面上 |
+| `question_far_from_visual` | 含画面页里未答活题与画面脱节（`details.items`：`{file, line, questionId, reason, summary}`）；已答题、紧跟同一原型或图组下方的短题串不报，纯文字题加 `data-nbdev-text-only` 豁免 |
+| `duplicate_marks` | 同一张图上的非 `parallel` 标注出现框重叠（IoU ≥ 0.7）或同分类同标签（`details.items`：`{file, line: null, path, image, index, summary}`，按 `marks[i]` 定位）；对照图在 `marks.json` 写 `"numbering": "parallel"` 豁免 |
+| `custom_choice_missing_other` | `data-nbdev-ui="custom"` 的单/多选题缺少“其他，按我说的来”（`other` / `__other__`）（`details.items`：`{file, line, questionId, summary}`）；选项里已有“都不合适”等出口且同题带输入框时不报 |
+| `reused_question_id` | 上一版已答的活题在新版本里画面引用、图片/子页内容（含 `<template>` 内 `data-nbdev-embed` 子页）或选项取值已变却沿用旧题号（`details.items`：`{file, line, questionId, summary}`）；重画后换新题号避免旧答复接到新画面上 |
+| `board_lint_incomplete` | 发布结构检查某一步未跑完（如旧题号比对的 git 历史读取超时），写明未查成的步骤，发布不受影响 |
+| `board_lint_failed` | 发布结构检查发生意外异常而兜底跳过，写明失败原因，发布不受影响 |
 | `missing_reference` | 页面引用的本地文件不存在 |
 | `reference_outside_artifact` | 页面引用了产物目录之外的文件 |
 | `image_too_large` | 文件集里有超过 300 KiB 的图片 |

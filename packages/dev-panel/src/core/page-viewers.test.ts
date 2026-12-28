@@ -40,6 +40,17 @@ describe("页面自己做的看图层", () => {
         expect(findCustomViewerScriptHit('// addEventListener("click", openLightbox)\nconst y = 1;', "app.js")).toBeNull();
     });
 
+    test("脚本层扫描按真实 JS 词法跳过正则字面量里的引号：复现 t29 review v1 prototype/app.js:187 不误报", () => {
+        const script = [
+            "function escapeHtml(s) {",
+            '  return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/\'/g, "&#39;");',
+            "}",
+            "// ---- Build Lightbox Gallery for gap-board ----",
+            'document.body.addEventListener("click", () => {});',
+        ].join("\n");
+        expect(findCustomViewerScriptHit(script, "prototype/app.js", 1)).toBeNull();
+    });
+
     test("pageViewerFlags：准确识别页面里的 <dialog> 与 data-nbdev-no-zoom", () => {
         expect(pageViewerFlags(parse('<div data-nbdev-no-zoom><img src="a.png"></div>'))).toEqual({hasDialog: false, hasNoZoom: true});
         expect(pageViewerFlags(parse('<dialog id="v"></dialog>'))).toEqual({hasDialog: true, hasNoZoom: false});

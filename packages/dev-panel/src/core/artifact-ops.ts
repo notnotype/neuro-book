@@ -42,8 +42,8 @@ import {
     type VersionQuestion,
 } from "./artifacts.js";
 import {parseAnnotations, serializeAnnotation, type AnswerAnnotation} from "./annotations.js";
-import {lintArtifactBoard, type LoadedMarksFile} from "./board-lint.js";
-import {validateMarksDocument, type MarkProblem} from "./marks.js";
+import {lintArtifactBoard} from "./board-lint.js";
+import {validateMarksDocument, type MarkProblem, type MarksDocument} from "./marks.js";
 import {attachmentLocalPath, attachmentExists} from "./answer-attachments.js";
 import {attachmentKey, attachmentName, imageProblemText, inspectImage, MAX_ATTACHMENTS_PER_ANSWER, type AnswerAttachment} from "./attachments.js";
 import {NbdevError, systemErrorCode, type Warning} from "./errors.js";
@@ -327,7 +327,7 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
         // 校验页面通过 `data-nbdev-marks` 引用的全部 Agent 标注 JSON：文件缺失、JSON 语法错或字段不合规一律逐条报出并拒绝发布。
         const markProblems: MarkProblem[] = [];
         const checkedMarkFiles = new Set<string>();
-        const marksByFile = new Map<string, LoadedMarksFile>();
+        const marksByFile = new Map<string, MarksDocument>();
         for (const {markup: parsed} of fileSet.pages) {
             for (const refEntry of parsed.marksReferences) {
                 const resolved = resolveReference(refEntry.page, refEntry.target);
@@ -358,7 +358,7 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
                 }
                 const checked = validateMarksDocument(parsedJson, resolved.path);
                 if (checked.problems.length > 0) markProblems.push(...checked.problems);
-                else if (checked.document !== null) marksByFile.set(resolved.path, {rawText, document: checked.document});
+                else if (checked.document !== null) marksByFile.set(resolved.path, checked.document);
             }
         }
         if (markProblems.length > 0) throw new NbdevError("invalid_marks", `标注文件有 ${markProblems.length} 处不合规，没有发布`, {details: {problems: markProblems}});
@@ -413,16 +413,26 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
                 }
             }
         }
-        const lintWarnings = await lintArtifactBoard({
-            mainRoot,
-            ref,
-            fileSet,
-            marksByFile,
-            previous,
-            previousPublish,
-            answeredIds: priorAnswered,
-            questions: next.questions,
-        });
+        let lintWarnings: Warning[] = [];
+        try {
+            lintWarnings = await lintArtifactBoard({
+                mainRoot,
+                ref,
+                fileSet,
+                marksByFile,
+                previous,
+                previousPublish,
+                answeredIds: priorAnswered,
+                questions: next.questions,
+            });
+        } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error);
+            lintWarnings = [{
+                code: "board_lint_failed",
+                message: `发布结构检查异常中止（发布未受影响）：${detail}`,
+                details: {stage: "board_lint", error: detail},
+            }];
+        }
         for (const warning of [...checks, ...lintWarnings]) tx.warn(warning);
         if (next.dropped.length > 0) tx.warn({code: "questions_dropped", message: `页面里没有了、还没答的 ${next.dropped.length} 道题记为被 v${version} 取代；暂时删掉的题用 --keep 保留`, details: {questions: next.dropped}});
         if (next.retiredInPage.length > 0) tx.warn({code: "retired_question_in_page", message: `${next.retiredInPage.length} 道已撤回或已取代的题又出现在页面里，结局不变；题意变了就换题号`, details: {questions: next.retiredInPage}});

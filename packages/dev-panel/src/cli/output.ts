@@ -85,7 +85,7 @@ function referenceLine(value: unknown): string | null {
     return `${line === null ? page : `${page}:${line}`} ${target}`;
 }
 
-/** 发布结构检查警告的一处：`file:line summary`，没有行号时只写文件。 */
+/** 发布结构检查警告的一处：`file:line summary` 或 `file (path) summary`，都没有时只写文件。 */
 function lintItemLine(value: unknown): string | null {
     const item = record(value);
     if (item === null) return null;
@@ -93,7 +93,9 @@ function lintItemLine(value: unknown): string | null {
     const summary = text(item.summary);
     if (file === null || summary === null) return null;
     const line = count(item.line);
-    return `${line === null ? file : `${file}:${line}`} ${summary}`;
+    const path = text(item.path);
+    const loc = line !== null ? `${file}:${line}` : path ? `${file} (${path})` : file;
+    return `${loc} ${summary}`;
 }
 
 function listOf(details: Record<string, unknown> | undefined, key: string, format: (value: unknown) => string | null): string[] {
@@ -121,7 +123,6 @@ export function detailLines(entry: {code: string; details?: Record<string, unkno
     case "question_far_from_visual":
     case "duplicate_marks":
     case "custom_image_viewer":
-    case "image_too_small":
     case "custom_choice_missing_other":
     case "reused_question_id":
         return listOf(entry.details, "items", lintItemLine);

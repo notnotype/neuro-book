@@ -285,7 +285,7 @@ export function cssReferences(text: string): TextReference[] {
 // ---------- 脚本 ----------
 // 把脚本切成记号（词、字符串、模板字符串、正则、单个标点），注释与空白不出记号；再在记号上认 import 与再导出。
 
-type JsToken =
+export type JsToken =
     | {kind: "word"; value: string; line: number}
     | {kind: "punct"; value: string; line: number}
     /** `value` 是解码后的内容；没闭合的字符串为 null。 */
@@ -559,6 +559,16 @@ function importSource(stream: TokenStream): string | null {
 function reexportSource(stream: TokenStream): string | null {
     const next = stream.peek();
     return isPunct(next, "*") || isPunct(next, "{") ? clauseSource(stream) : null;
+}
+
+/** 顺序扫描脚本记号（复用 `JsLexer`，跳过空白与注释并区分正则与除号）；回调返回 `false` 提前结束。 */
+export function scanJsTokens(text: string, visitor: (token: JsToken) => boolean | void): void {
+    const lexer = new JsLexer(text);
+    for (;;) {
+        const token = lexer.next();
+        if (token === null) return;
+        if (visitor(token) === false) return;
+    }
 }
 
 /**
