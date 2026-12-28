@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t14-settings-audit-models-page
-status: planned
+status: active
 updated: 2026-12-28
 ---
 
