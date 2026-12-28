@@ -4,6 +4,7 @@
  *
  * 1. clipped-card-border：用边框或外阴影画边的卡片，有没有哪条边被外层（overflow: hidden / clip / 滚动容器边界）裁掉。
  * 2. form-control-misalignment：同一张表单里，输入框和下拉的左右两端有没有未对齐。
+ * 3. switch-sibling-shift：横排标签、筛选或单选切换逐个点过去，旁边每一项的宽度和相对位置有没有挪位（> 0.5px）。
  *
  * 由 Node 运行（Bun 下 Playwright 连接 Chrome 握手会超时）：
  *   node .agents/skills/design-review/scripts/check-ui-layout.mjs --url <页面地址> [选项]
@@ -26,6 +27,7 @@ const USAGE = `用法：node .agents/skills/design-review/scripts/check-ui-layou
   --theme light|dark           模拟 prefers-color-scheme
   --timeout <秒>               每步等待上限，默认 45
   --browser-executable <路径>  指定浏览器可执行文件（默认本机 Chrome）
+  --skip-switch-check          跳过“切换挪位”点击检查（仅测只读几何）
   --json                       输出 JSON 报告
   --help                       显示本说明
 
@@ -65,6 +67,7 @@ function parseArgs(argv) {
     let theme = null;
     let timeoutMs = 45_000;
     let browserExecutable = null;
+    let skipSwitchCheck = false;
     let json = false;
 
     for (let i = 0; i < argv.length; i += 1) {
@@ -72,6 +75,10 @@ function parseArgs(argv) {
         if (arg === "--help" || arg === "-h") return null;
         if (arg === "--json") {
             json = true;
+            continue;
+        }
+        if (arg === "--skip-switch-check") {
+            skipSwitchCheck = true;
             continue;
         }
         const val = argv[i + 1];
@@ -122,7 +129,7 @@ function parseArgs(argv) {
 
     if (!url) throw new Error(`缺少 --url\n\n${USAGE}`);
     const targetUrl = path ? new URL(path, url).href : new URL(url).href;
-    return {targetUrl, steps, scope, width, height, theme, timeoutMs, browserExecutable, json};
+    return {targetUrl, steps, scope, width, height, theme, timeoutMs, browserExecutable, skipSwitchCheck, json};
 }
 
 async function waitSettled(page, timeoutMs) {
@@ -764,13 +771,184 @@ export function evaluateLayoutInPage(scopeSelector) {
     };
 }
 
+/**
+ * 检查 3：把横排标签、筛选、单选切换逐个点过去，量组内每一项的宽度和相对位置有没有挪位（> 0.5px）。
+ * 测试结束后自动点回原来的选中项，不留脏状态。
+ */
+export async function evaluateSwitchShiftsInPage(scopeSelector) {
+    const root = scopeSelector ? document.querySelector(scopeSelector) : document.body;
+    if (!root) return {switchShifts: [], switchesChecked: 0};
+
+    function describeElement(el) {
+        if (!el || el.nodeType !== 1) return String(el);
+        const tag = el.tagName.toLowerCase();
+        const dataAttr = Array.from(el.attributes).find((a) =>
+            a.name.startsWith("data-") &&
+            !a.name.startsWith("data-v-") &&
+            a.name !== "data-state" &&
+            a.name !== "data-tone" &&
+            a.name !== "data-label",
+        );
+        const idPart = el.id ? `#${el.id}` : "";
+        const dataPart = dataAttr ? `[${dataAttr.name}${dataAttr.value ? `="${dataAttr.value}"` : ""}]` : "";
+        const classes = typeof el.className === "string"
+            ? el.className.trim().split(/\s+/u).filter((c) => c && !c.startsWith("i-") && c.length <= 48).slice(0, 2)
+            : [];
+        const classPart = classes.length > 0 ? `.${classes.join(".")}` : "";
+        const text = (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/gu, " ").slice(0, 24);
+        return `${tag}${idPart}${dataPart || classPart}${text ? `("${text}")` : ""}`;
+    }
+
+    function isVisible(el) {
+        if (!el || el.nodeType !== 1) return false;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return false;
+        if (rect.right <= 0 || rect.left >= window.innerWidth || rect.bottom <= 0 || rect.top >= window.innerHeight) return false;
+        let cur = el;
+        while (cur && cur.nodeType === 1) {
+            if (cur.hasAttribute("inert") || cur.getAttribute("aria-hidden") === "true") return false;
+            const st = getComputedStyle(cur);
+            if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) < 0.02) return false;
+            cur = cur.parentElement;
+        }
+        return true;
+    }
+
+    function isEnabled(el) {
+        return !el.disabled && el.getAttribute("aria-disabled") !== "true";
+    }
+
+    const waitTwoFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    const groups = new Map();
+    const registerGroup = (container, items) => {
+        if (groups.has(container)) return;
+        const valid = items.filter((el) => isVisible(el) && isEnabled(el));
+        if (valid.length < 2 || valid.length > 12) return;
+        const rects = valid.map((el) => el.getBoundingClientRect());
+        const cys = rects.map((r) => (r.top + r.bottom) / 2);
+        const hasHorizontalPair = cys.some((cy, i) => cys.some((other, j) => i !== j && Math.abs(cy - other) <= 10));
+        const xs = rects.map((r) => r.left);
+        if (!hasHorizontalPair || Math.max(...xs) - Math.min(...xs) <= 20) return;
+        groups.set(container, valid);
+    };
+
+    for (const tablist of root.querySelectorAll('[role="tablist"]')) {
+        if (!isVisible(tablist)) continue;
+        const tabs = [...tablist.querySelectorAll('[role="tab"]')].filter((el) => el.closest('[role="tablist"]') === tablist);
+        registerGroup(tablist, tabs);
+    }
+
+    for (const radiogroup of root.querySelectorAll('[role="radiogroup"]')) {
+        if (!isVisible(radiogroup)) continue;
+        const radios = [...radiogroup.querySelectorAll('[role="radio"]')].filter((el) => el.closest('[role="radiogroup"]') === radiogroup);
+        registerGroup(radiogroup, radios);
+    }
+
+    const pressedParents = new Set();
+    for (const btn of root.querySelectorAll("button[aria-pressed]")) {
+        if (btn.parentElement && root.contains(btn.parentElement)) pressedParents.add(btn.parentElement);
+    }
+    for (const parent of pressedParents) {
+        if (!isVisible(parent)) continue;
+        const directPressed = [...parent.children].filter((child) => child.tagName === "BUTTON" && child.hasAttribute("aria-pressed"));
+        registerGroup(parent, directPressed);
+    }
+
+    const switchShifts = [];
+    let switchesChecked = 0;
+
+    for (const [container, items] of groups.entries()) {
+        if (!container.isConnected || items.some((el) => !el.isConnected)) continue;
+        switchesChecked += 1;
+
+        const groupRect0 = container.getBoundingClientRect();
+        const rects0 = items.map((el) => el.getBoundingClientRect());
+        const isPressedGroup = items.every((el) => el.hasAttribute("aria-pressed"));
+        const initialActive = items.map((el) =>
+            el.getAttribute("aria-selected") === "true" ||
+            el.getAttribute("aria-checked") === "true" ||
+            el.getAttribute("aria-pressed") === "true",
+        );
+
+        const issues = [];
+        let aborted = false;
+
+        for (let i = 0; i < items.length; i += 1) {
+            if (!isPressedGroup && initialActive[i]) continue;
+            items[i].click();
+            await waitTwoFrames();
+
+            if (!container.isConnected || items.some((el) => !el.isConnected || el.getBoundingClientRect().width < 1)) {
+                aborted = true;
+                break;
+            }
+
+            const groupRect1 = container.getBoundingClientRect();
+            const rects1 = items.map((el) => el.getBoundingClientRect());
+            for (let j = 0; j < items.length; j += 1) {
+                const widthDelta = Math.abs(rects1[j].width - rects0[j].width);
+                const relLeftDelta = Math.abs((rects1[j].left - groupRect1.left) - (rects0[j].left - groupRect0.left));
+                const relRightDelta = Math.abs((groupRect1.right - rects1[j].right) - (groupRect0.right - rects0[j].right));
+                const topDelta = Math.abs((rects1[j].top - groupRect1.top) - (rects0[j].top - groupRect0.top));
+                if (widthDelta > 0.5 || relLeftDelta > 0.5 || relRightDelta > 0.5 || topDelta > 0.5) {
+                    issues.push({
+                        clicked: describeElement(items[i]),
+                        shifted: describeElement(items[j]),
+                        widthDeltaPx: Number(widthDelta.toFixed(1)),
+                        relLeftDeltaPx: Number(relLeftDelta.toFixed(1)),
+                        relRightDeltaPx: Number(relRightDelta.toFixed(1)),
+                        topDeltaPx: Number(topDelta.toFixed(1)),
+                    });
+                }
+            }
+        }
+
+        // 恢复原选中状态，避免对后续操作或页面留脏状态；每次点击后等两帧，避免受控多选组同 tick 合并丢更新。
+        if (!aborted && container.isConnected) {
+            if (isPressedGroup) {
+                for (let k = 0; k < items.length; k += 1) {
+                    if (initialActive[k] && items[k].getAttribute("aria-pressed") !== "true") {
+                        items[k].click();
+                        await waitTwoFrames();
+                    }
+                }
+                for (let k = 0; k < items.length; k += 1) {
+                    if (!initialActive[k] && items[k].getAttribute("aria-pressed") === "true") {
+                        items[k].click();
+                        await waitTwoFrames();
+                    }
+                }
+            } else {
+                const origIdx = initialActive.findIndex(Boolean);
+                if (origIdx >= 0 && items[origIdx].isConnected) {
+                    items[origIdx].click();
+                    await waitTwoFrames();
+                }
+            }
+        }
+
+        if (issues.length > 0) {
+            switchShifts.push({
+                group: describeElement(container),
+                itemCount: items.length,
+                issues,
+            });
+        }
+    }
+
+    return {switchShifts, switchesChecked};
+}
+
 function formatTextReport(url, result) {
     const lines = [];
+    const switches = result.switchShifts ?? [];
+    const switchesChecked = result.stats.switchesChecked ?? 0;
     lines.push(`检查地址：${url}`);
-    lines.push(`已检卡片：${result.stats.cardsChecked}，已检表单：${result.stats.formsChecked}`);
+    lines.push(`已检卡片：${result.stats.cardsChecked}，已检表单：${result.stats.formsChecked}，已检切换组：${switchesChecked}`);
 
-    if (result.clippedCards.length === 0 && result.formMisalignments.length === 0) {
-        lines.push("结果：通过（0 处卡片裁边，0 处表单未对齐）");
+    if (result.clippedCards.length === 0 && result.formMisalignments.length === 0 && switches.length === 0) {
+        lines.push("结果：通过（0 处卡片裁边，0 处表单未对齐，0 处切换挪位）");
         return lines.join("\n");
     }
 
@@ -791,6 +969,16 @@ function formatTextReport(url, result) {
             for (const issue of form.issues) {
                 const extra = issue.pushedBy ? `，右侧被 ${issue.pushedBy} 顶短` : "";
                 lines.push(`      * ${issue.edge === "left" ? "左端" : "右端"}差 ${issue.deltaPx}px（期望 ${issue.expectedPx}，实际 ${issue.actualPx}）：${issue.controls.join(" + ")}${extra}`);
+            }
+        }
+    }
+
+    if (switches.length > 0) {
+        lines.push(`\n[切换挪位] 发现 ${switches.length} 组横排切换在点击时发生宽度或位置跳动：`);
+        for (const group of switches) {
+            lines.push(`  - 切换组 ${group.group}（${group.itemCount} 项）：`);
+            for (const issue of group.issues) {
+                lines.push(`      * 点 ${issue.clicked} 时，${issue.shifted} 挪位（宽差 ${issue.widthDeltaPx}px，左偏 ${issue.relLeftDeltaPx}px，右偏 ${issue.relRightDeltaPx}px，纵偏 ${issue.topDeltaPx}px）`);
             }
         }
     }
@@ -836,11 +1024,24 @@ async function main() {
             await waitSettled(page, options.timeoutMs);
         }
 
-        const result = await page.evaluate(evaluateLayoutInPage, options.scope);
-        if (result.error) {
-            process.stderr.write(`${result.error}\n`);
+        const baseResult = await page.evaluate(evaluateLayoutInPage, options.scope);
+        if (baseResult.error) {
+            process.stderr.write(`${baseResult.error}\n`);
             process.exit(2);
         }
+
+        const switchResult = options.skipSwitchCheck
+            ? {switchShifts: [], switchesChecked: 0}
+            : await page.evaluate(evaluateSwitchShiftsInPage, options.scope);
+
+        const result = {
+            ...baseResult,
+            switchShifts: switchResult.switchShifts,
+            stats: {
+                ...baseResult.stats,
+                switchesChecked: switchResult.switchesChecked,
+            },
+        };
 
         if (options.json) {
             process.stdout.write(`${JSON.stringify({url: page.url(), ...result}, null, 2)}\n`);
@@ -848,7 +1049,7 @@ async function main() {
             process.stdout.write(`${formatTextReport(page.url(), result)}\n`);
         }
 
-        const total = result.clippedCards.length + result.formMisalignments.length;
+        const total = result.clippedCards.length + result.formMisalignments.length + result.switchShifts.length;
         process.exit(total === 0 ? 0 : 1);
     } catch (error) {
         process.stderr.write(`布局检查失败：${error instanceof Error ? error.message : String(error)}\n`);
