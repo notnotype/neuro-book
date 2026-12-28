@@ -16,7 +16,7 @@ import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotatio
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
 import {navigateFromLayers, openBackLayer, useBackLayer} from "../host/back-layers.js";
 import {currentTheme} from "../host/theme.js";
-import {answerText, groupQuestions, hasDraftContent, isQuestionOnPage, nextUnansweredQuestion, ownString, safeAnswerString, type AnswerSubmission} from "../host/answers.js";
+import {answerText, groupQuestions, hasDraftContent, isQuestionOnPage, nextUnansweredQuestion, ownFlag, ownString, safeAnswerString, setDraftValue, startEditDraftQuestion, type AnswerSubmission} from "../host/answers.js";
 import {readAnswerDraftSummary} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
 import {isEditableTarget} from "../host/shortcuts.js";
@@ -80,6 +80,7 @@ watch(fullscreen, (open) => syncLayerOrder("fullscreen", open));
 
 const fullscreenSubpage = ref<{url: string; title: string; page: string} | null>(null);
 const lightbox = ref<{gallery: LightboxImageItem[]; activeIndex: number} | null>(null);
+const pageScriptError = ref<string | null>(null);
 const knownSubpages = new Set<string>();
 const missingByPage = ref<Record<string, string[]>>({});
 const missingAnnotationIds = computed(() => new Set(Object.values(missingByPage.value).flat()));
@@ -91,6 +92,7 @@ watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
     annotateMode.value = false;
     fullscreenSubpage.value = null;
     lightbox.value = null;
+    pageScriptError.value = null;
     sheetOpen.value = false;
     sheetOpenedByUser.value = false;
     sheetView.value = "form";
@@ -105,6 +107,7 @@ watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
 watch(version, () => {
     lightbox.value = null;
     fullscreenSubpage.value = null;
+    pageScriptError.value = null;
 });
 
 // 首页“最近交过”点“看答复”通过 ?sheet=history 进入历史视图（自动展开不压返回栈）。
@@ -267,6 +270,32 @@ function closeLightbox(): void {
     lightbox.value = null;
     bridge.notifyLightboxClosed();
 }
+function onLightboxPickOption(questionId: string, value: unknown): void {
+    if (bridgeDisabledReason.value !== null) return;
+    const state = data.value?.questions.find((entry) => entry.question.id === questionId);
+    if (!state || (state.state !== "open" && state.state !== "answered")) return;
+    const base = state.state === "answered" && !ownFlag(answerDraft.value.editing, questionId)
+        ? startEditDraftQuestion(answerDraft.value, state)
+        : answerDraft.value;
+    answerDraft.value = setDraftValue(base, questionId, value, false);
+}
+function onLightboxUpdateComment(questionId: string, text: string): void {
+    if (bridgeDisabledReason.value !== null) return;
+    const state = data.value?.questions.find((entry) => entry.question.id === questionId);
+    if (!state || (state.state !== "open" && state.state !== "answered")) return;
+    const base = state.state === "answered" && !ownFlag(answerDraft.value.editing, questionId)
+        ? startEditDraftQuestion(answerDraft.value, state)
+        : answerDraft.value;
+    const nextComments = {...base.comments};
+    const nextCommenting = {...base.commenting};
+    if (text.trim() === "") {
+        delete nextComments[questionId];
+    } else {
+        nextComments[questionId] = text;
+        nextCommenting[questionId] = true;
+    }
+    answerDraft.value = {...base, comments: nextComments, commenting: nextCommenting};
+}
 
 const bridge = useArtifactBridge({
     frame: () => frame.value?.contentWindow() ?? null,
@@ -296,6 +325,9 @@ const bridge = useArtifactBridge({
     },
     onLightboxOpen(payload) {
         lightbox.value = {gallery: payload.gallery, activeIndex: payload.activeIndex};
+    },
+    onPageError(message) {
+        pageScriptError.value = message;
     },
     openLayer: openBackLayer,
 });
@@ -928,6 +960,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 :just-submitted="lastReceipt !== null && sheetView === 'submitted'"
                 :pending="write.pending.value"
                 :slow-text="write.slowText.value"
+                :page-error="pageScriptError"
                 @jump-question="jumpQuestionFromDock"
                 @next-question="goNextQuestion"
                 @toggle-annotate="toggleAnnotateMode"
@@ -1033,11 +1066,16 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             :active-index="lightbox?.activeIndex ?? 0"
             :draft-annotations="draftAnnotations"
             :can-annotate="canAnnotate"
+            :questions="data?.questions ?? []"
+            :draft="answerDraft"
+            :answer-disabled-reason="bridgeDisabledReason"
             @update:active-index="(idx) => lightbox && (lightbox = {...lightbox, activeIndex: idx})"
             @close="closeLightbox"
             @add-annotation="addLightboxAnnotation"
             @update-annotation="updateDraftAnnotation"
             @remove-annotation="removeDraftAnnotation"
+            @pick-option="onLightboxPickOption"
+            @update-comment="onLightboxUpdateComment"
         />
         <AlertDialog v-model:open="closeAsking" :title="`${closeLabel}？`" :description="closeMessage" :confirm-label="closeLabel" :run="closeReview" />
         <DeveloperMessageDialog :open="notifyActions.compose.value !== null" :compose="notifyActions.compose.value" :pending="notifyActions.pending.value" @send="(job, target, text) => notifyActions.deliver(job, target, text)" @skip="(job) => notifyActions.skip(job)" @cancel="notifyActions.compose.value = null" />

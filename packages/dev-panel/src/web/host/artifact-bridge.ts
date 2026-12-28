@@ -244,6 +244,8 @@ export type ArtifactBridgeOptions = {
     onAnnotateExit?: () => void;
     /** 页面点击可放大图片触发宿主全窗 Lightbox（t27 阶段 4）。 */
     onLightboxOpen?: (payload: {gallery: LightboxImageItem[]; activeIndex: number}) => void;
+    /** 页面自绘脚本抛错或未捕获拒绝（t29 第 2 批），供底条亮轻提示直达核对单。 */
+    onPageError?: (message: string) => void;
     /** 把页面里开着的一层垫进返回键（`host/back-layers.ts` 的 `openBackLayer`）；返回值是这层自己关掉时的注销。 */
     openLayer?: (close: () => void) => () => void;
 };
@@ -480,6 +482,13 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
             return;
         }
 
+        if (data.type === "nbdev:page-error") {
+            if (typeof data.message === "string" && data.message.trim() !== "") {
+                options.onPageError?.(data.message.trim().slice(0, 200));
+            }
+            return;
+        }
+
         if (data.type === "nbdev:lightbox-open") {
             if (Array.isArray(data.gallery) && data.gallery.length > 0 && typeof data.activeIndex === "number") {
                 const safeSrc = (src: unknown): boolean => typeof src === "string" && (/^https?:\/\//iu.test(src) || /^data:image\//iu.test(src));
@@ -487,7 +496,12 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
                 if (filtered.length === 0) return;
                 const rawActive = data.gallery[Math.min(data.gallery.length - 1, Math.max(0, Math.floor(data.activeIndex)))];
                 const mappedIdx = rawActive ? filtered.indexOf(rawActive) : 0;
-                const gallery = filtered.map((item) => ({...item, page: item.page ?? (isSub ? sub!.page : null)}));
+                const gallery = filtered.map((item) => ({
+                    ...item,
+                    page: item.page ?? (isSub ? sub!.page : null),
+                    ...(typeof item.questionId === "string" && item.questionId.trim() !== "" ? {questionId: item.questionId.trim()} : {}),
+                    ...(typeof item.initialMarkId === "string" && item.initialMarkId.trim() !== "" ? {initialMarkId: item.initialMarkId.trim()} : {}),
+                }));
                 options.onLightboxOpen?.({gallery, activeIndex: mappedIdx >= 0 ? mappedIdx : 0});
             }
             return;

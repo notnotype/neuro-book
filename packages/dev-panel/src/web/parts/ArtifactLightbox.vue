@@ -3,10 +3,13 @@ import {Button, IconButton, SegmentedControl, Textarea, Tooltip, type SegmentedC
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {MAX_ANNOTATION_NOTE_LENGTH, type AnswerAnnotation, type PercentBox} from "../../core/annotations.js";
 import {layoutMarkLabels, type PlacedLabel} from "../bridge/marks-layout.js";
+import {activeQuestionsInOrder, type AnswerDraft} from "../host/answers.js";
 import {useBackLayer} from "../host/back-layers.js";
 import type {BridgeAnnotationInput, LightboxImageItem, LightboxMark} from "../bridge/protocol.js";
 import {readLightboxCompareMode, writeLightboxCompareMode, type LightboxCompareMode} from "../host/prefs.js";
 import {useTopbarTooltips} from "../host/topbar-tooltips.js";
+import type {QuestionState} from "../host/types.js";
+import LightboxBottomBar from "./LightboxBottomBar.vue";
 
 /**
  * 评审画布的全窗图片放大预览层（t27 阶段 4）：
@@ -23,12 +26,19 @@ type ComposerState =
     | {kind: "new"; item: LightboxImageItem; box: PercentBox}
     | {kind: "edit"; item: LightboxImageItem; annotation: AnswerAnnotation};
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     open: boolean;
     gallery: readonly LightboxImageItem[];
     draftAnnotations: readonly AnswerAnnotation[];
     canAnnotate: boolean;
-}>();
+    questions?: readonly QuestionState[];
+    draft?: AnswerDraft | null;
+    answerDisabledReason?: string | null;
+}>(), {
+    questions: () => [],
+    draft: null,
+    answerDisabledReason: null,
+});
 
 const activeIndex = defineModel<number>("activeIndex", {default: 0});
 
@@ -37,6 +47,8 @@ const emit = defineEmits<{
     "add-annotation": [annotation: BridgeAnnotationInput];
     "update-annotation": [id: string, note: string];
     "remove-annotation": [id: string];
+    "pick-option": [questionId: string, value: unknown];
+    "update-comment": [questionId: string, text: string];
 }>();
 
 const rootEl = ref<HTMLElement | null>(null);
@@ -50,6 +62,8 @@ const panX = ref(0);
 const panY = ref(0);
 const splitPct = ref(50);
 const compareMode = ref<CompareMode>(readLightboxCompareMode());
+const marksVisible = ref(true);
+const activeMarkIdx = ref(0);
 const annotateMode = ref(false);
 const composer = ref<ComposerState | null>(null);
 const composerNote = ref("");
@@ -75,6 +89,61 @@ const comparePair = computed<{left: LightboxImageItem; right: LightboxImageItem}
 });
 
 const effectiveMode = computed<CompareMode>(() => (comparePair.value ? compareMode.value : "single"));
+
+const activeQuestions = computed(() => activeQuestionsInOrder(props.questions));
+const activeQuestionEntry = computed<{state: QuestionState; index: number} | null>(() => {
+    const qid = activeItem.value?.questionId;
+    if (!qid) return null;
+    const idx = activeQuestions.value.findIndex((entry) => entry.question.id === qid);
+    if (idx < 0) return null;
+    return {state: activeQuestions.value[idx]!, index: idx + 1};
+});
+
+const activeSingleMarks = computed<LightboxMark[]>(() => {
+    if (effectiveMode.value !== "single" || !marksVisible.value || !activeItem.value) return [];
+    return visibleMarksOf(activeItem.value);
+});
+
+const hasAnyMarks = computed(() => {
+    const cur = activeItem.value;
+    if (!cur) return false;
+    if (comparePair.value && effectiveMode.value !== "single") {
+        return visibleMarksOf(comparePair.value.left).length > 0 || visibleMarksOf(comparePair.value.right).length > 0;
+    }
+    return visibleMarksOf(cur).length > 0;
+});
+
+const hasBottomBar = computed(() => !annotateMode.value && !composer.value && (activeQuestionEntry.value !== null || activeSingleMarks.value.length > 0));
+
+const focusedMarkId = computed<string | null>(() => {
+    const list = activeSingleMarks.value;
+    if (list.length === 0) return null;
+    const clamped = Math.min(list.length - 1, Math.max(0, activeMarkIdx.value));
+    return list[clamped]?.markId ?? null;
+});
+
+function syncInitialMarkIndex(): void {
+    const cur = activeItem.value;
+    if (!cur) {
+        activeMarkIdx.value = 0;
+        return;
+    }
+    const list = visibleMarksOf(cur);
+    if (cur.initialMarkId) {
+        const found = list.findIndex((m) => m.markId === cur.initialMarkId);
+        if (found >= 0) {
+            activeMarkIdx.value = found;
+            return;
+        }
+    }
+    activeMarkIdx.value = 0;
+}
+
+function stepActiveMark(delta: -1 | 1): void {
+    const total = activeSingleMarks.value.length;
+    if (total <= 1) return;
+    activeMarkIdx.value = (activeMarkIdx.value + delta + total) % total;
+}
 
 const compareOptions: SegmentedControlOption[] = [
     {value: "single", label: "单图", iconClass: "i-lucide-image", title: "单图铺满查看"},
@@ -106,9 +175,11 @@ watch(() => props.open, (isOpen) => {
     }
     resetTransform();
     splitPct.value = 50;
+    marksVisible.value = true;
     annotateMode.value = false;
     composer.value = null;
     compareMode.value = readLightboxCompareMode();
+    syncInitialMarkIndex();
     void nextTick(() => {
         measureViewport();
         rootEl.value?.focus({preventScroll: true});
@@ -122,6 +193,7 @@ useBackLayer(() => props.open && composer.value !== null, () => closeComposer())
 watch(activeIndex, () => {
     resetTransform();
     composer.value = null;
+    syncInitialMarkIndex();
 });
 
 watch(compareMode, () => {
@@ -187,7 +259,7 @@ function naturalDims(item: LightboxImageItem): {w: number; h: number} {
 function fitSize(item: LightboxImageItem, paneCount: 1 | 2): {w: number; h: number} {
     const nat = naturalDims(item);
     const padX = paneCount === 2 ? 28 : 16;
-    const padY = paneCount === 2 ? 40 : 16;
+    const padY = (paneCount === 2 ? 40 : 16) + (hasBottomBar.value ? 56 : 0);
     const availW = Math.max(160, (viewportSize.value.w - padX) / paneCount);
     const availH = Math.max(120, viewportSize.value.h - padY);
     const ratio = Math.min(availW / nat.w, availH / nat.h);
@@ -215,6 +287,7 @@ function visibleMarksOf(item: LightboxImageItem): LightboxMark[] {
 
 function placedMarksOf(item: LightboxImageItem, paneCount: 1 | 2): {marks: LightboxMark[]; placed: Map<string, PlacedLabel>; w: number; h: number} {
     const {w, h} = displaySize(item, paneCount);
+    if (!marksVisible.value) return {marks: [], placed: new Map(), w, h};
     const marks = visibleMarksOf(item);
     const layoutItems = marks.map((m) => {
         const compactWidth = estimateTextWidth(m.key) + 16;
@@ -269,35 +342,50 @@ function onWheel(event: WheelEvent): void {
     zoomBy(factor, event.clientX, event.clientY, pane);
 }
 
-function onDoubleClick(event: MouseEvent): void {
+function onDoubleClick(): void {
     if (annotateMode.value || composer.value) return;
     if (scale.value > 1.05) {
         resetTransform();
-    } else {
-        const pane = (event.currentTarget as HTMLElement | null) ?? stageHostEl.value;
-        zoomBy(2, event.clientX, event.clientY, pane);
     }
 }
 
-/** 在图外空白处按下时记下位置：原地松开才关层，拖动仍是平移。 */
-let blankPress: {x: number; y: number} | null = null;
+/** 100% 适配下点一下图或图外空白直接关；放大态仅点图外空白才关，拖动仍是平移。 */
+const INTERACTIVE_LB_SELECTOR = 'button, input, textarea, [role="slider"], [data-lightbox-bottom-bar], [data-lightbox-composer]';
+let tapPress: {x: number; y: number; isBlank: boolean} | null = null;
 const BLANK_CLICK_SLOP = 5;
 
+const paneCursorClass = computed(() => {
+    if (annotateMode.value) return "cursor-crosshair";
+    if (panning.value) return "cursor-grabbing";
+    return scale.value > 1.05 ? "cursor-grab" : "cursor-zoom-out";
+});
+
+function isInsideLightboxControl(target: EventTarget | null): boolean {
+    return target instanceof Element && target.closest(INTERACTIVE_LB_SELECTOR) !== null;
+}
+
 function onPanePointerDown(event: PointerEvent): void {
-    blankPress = null;
+    tapPress = null;
     if (event.button !== 0 || annotateMode.value || composer.value) return;
+    if (isInsideLightboxControl(event.target)) return;
     event.preventDefault();
-    // 舞台与并排的窗格自己就是按下的目标时，点在图与标注之外。
-    if (event.target === event.currentTarget) blankPress = {x: event.clientX, y: event.clientY};
-    panning.value = {startX: event.clientX, startY: event.clientY, originX: panX.value, originY: panY.value};
+    const isBlank = event.target === event.currentTarget;
+    if (isBlank || scale.value <= 1.05) {
+        tapPress = {x: event.clientX, y: event.clientY, isBlank};
+    }
+    if (scale.value > 1.05) {
+        panning.value = {startX: event.clientX, startY: event.clientY, originX: panX.value, originY: panY.value};
+    }
 }
 
 /** 用 `click` 而不是 `pointerup` 关层：层在 `pointerup` 就没了的话，随后的 `click` 会落到下面的页面上。 */
 function onPaneClick(event: MouseEvent): void {
-    const press = blankPress;
-    blankPress = null;
-    if (!press || event.target !== event.currentTarget) return;
-    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= BLANK_CLICK_SLOP) emit("close");
+    const press = tapPress;
+    tapPress = null;
+    if (!press || annotateMode.value || composer.value) return;
+    if (isInsideLightboxControl(event.target)) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > BLANK_CLICK_SLOP) return;
+    if (press.isBlank || scale.value <= 1.05) emit("close");
 }
 
 function onAnnotateLayerPointerDown(event: PointerEvent, item: LightboxImageItem): void {
@@ -571,6 +659,17 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             />
 
             <div class="flex shrink-0 items-center gap-1">
+                <Tooltip v-if="hasAnyMarks" :text="marksVisible ? '隐藏图上标注' : '显示图上标注'" :disabled="lbTooltips.suppressed.value">
+                    <IconButton
+                        size="sm"
+                        :icon-class="marksVisible ? 'i-lucide-eye' : 'i-lucide-eye-off'"
+                        :aria-label="marksVisible ? '隐藏图上标注' : '显示图上标注'"
+                        :aria-pressed="marksVisible"
+                        data-lightbox-action="toggle-marks"
+                        @click="marksVisible = !marksVisible"
+                    />
+                </Tooltip>
+
                 <div class="hidden items-center gap-0.5 sm:flex">
                     <Tooltip text="缩小（-）" :disabled="lbTooltips.suppressed.value">
                         <IconButton size="sm" icon-class="i-lucide-zoom-out" aria-label="缩小" :disabled="scale <= MIN_SCALE" @click="zoomBy(1 / 1.25)" />
@@ -617,13 +716,14 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             <div
                 v-if="effectiveMode === 'side' && comparePair"
                 class="grid h-full w-full grid-cols-2 gap-3 p-3"
+                :class="hasBottomBar ? 'pb-16' : undefined"
                 data-lightbox-view="side"
             >
                 <div
                     v-for="pane in [comparePair.left, comparePair.right]"
                     :key="pane.src + pane.selector"
                     class="nbdev-lb-pane nbdev-divider relative flex min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border"
-                    :class="annotateMode ? 'cursor-crosshair' : panning ? 'cursor-grabbing' : 'cursor-grab'"
+                    :class="paneCursorClass"
                     @wheel="onWheel"
                     @dblclick="onDoubleClick"
                     @pointerdown="onPanePointerDown"
@@ -728,7 +828,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             <div
                 v-else-if="effectiveMode === 'overlay' && comparePair"
                 class="relative flex h-full w-full items-center justify-center overflow-hidden p-2"
-                :class="annotateMode ? 'cursor-crosshair' : panning ? 'cursor-grabbing' : 'cursor-grab'"
+                :class="[paneCursorClass, hasBottomBar ? 'pb-16' : undefined]"
                 data-lightbox-view="overlay"
                 @wheel="onWheel"
                 @dblclick="onDoubleClick"
@@ -851,7 +951,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             <div
                 v-else
                 class="relative flex h-full w-full items-center justify-center overflow-hidden p-2"
-                :class="annotateMode ? 'cursor-crosshair' : panning ? 'cursor-grabbing' : 'cursor-grab'"
+                :class="[paneCursorClass, hasBottomBar ? 'pb-16' : undefined]"
                 data-lightbox-view="single"
                 @wheel="onWheel"
                 @dblclick="onDoubleClick"
@@ -889,7 +989,8 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                             <div
                                 v-for="m in layout.marks"
                                 :key="m.markId"
-                                class="pointer-events-none absolute rounded-[5px] border-2 border-dashed"
+                                class="nbdev-lb-mark-box pointer-events-none absolute rounded-[5px] border-2"
+                                :class="m.markId === focusedMarkId ? 'is-focused border-solid' : 'border-dashed'"
                                 :style="{left: `${m.box.x}%`, top: `${m.box.y}%`, width: `${m.box.w}%`, height: `${m.box.h}%`, borderColor: m.color}"
                             />
                             <button
@@ -897,7 +998,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                                 :key="`${m.markId}-pill`"
                                 type="button"
                                 class="nbdev-lb-mark pointer-events-auto absolute inline-flex h-[22px] items-center gap-1 rounded-[5px] px-1.5 text-[12px] font-semibold text-white shadow-sm"
-                                :class="replyForMark(m.markId) ? 'ring-2 ring-white' : undefined"
+                                :class="[replyForMark(m.markId) ? 'ring-2 ring-white' : undefined, m.markId === focusedMarkId ? 'is-focused' : undefined]"
                                 :style="{
                                     background: m.color,
                                     left: `${layout.placed.get(m.markId)?.x ?? 0}px`,
@@ -945,6 +1046,21 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                     </div>
                 </div>
             </div>
+
+            <!-- 底部快捷作答条与标注步进条（非标注/回复输入态显示） -->
+            <LightboxBottomBar
+                v-if="hasBottomBar"
+                :question="activeQuestionEntry?.state ?? null"
+                :question-index="activeQuestionEntry?.index ?? 1"
+                :draft="draft"
+                :disabled-reason="answerDisabledReason"
+                :marks="activeSingleMarks"
+                :active-mark-index="activeMarkIdx"
+                @pick-option="(qId, val) => emit('pick-option', qId, val)"
+                @update-comment="(qId, text) => emit('update-comment', qId, text)"
+                @step-mark="stepActiveMark"
+                @open-mark="(mark) => activeItem && openMarkReply(activeItem, mark)"
+            />
 
             <!-- 底部操作提示条（仅开启标注模式时出现） -->
             <div
@@ -1054,5 +1170,13 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
     border: 0;
     cursor: pointer;
     white-space: nowrap;
+}
+.nbdev-lb-mark-box.is-focused {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--bg-panel) 85%, transparent);
+    z-index: 6;
+}
+.nbdev-lb-mark.is-focused {
+    z-index: 12;
+    box-shadow: 0 0 0 2px var(--bg-panel), var(--shadow-float);
 }
 </style>

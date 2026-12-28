@@ -3,7 +3,7 @@ import {Button} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, hasExplicitOtherOption, includesOtherValue, otherOptionValue} from "../../core/questions.js";
-import {ATTACHMENT_MISSING_TEXT, activeQuestionsInOrder, answerAttachmentUrl, answerText, buildAnswerSubmission, cancelEditDraftQuestion, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, evaluateAnswerDraft, formatSubmitLabel, isNewQuestion, isQuestionFilledInDraft, isQuestionOnPage, ownFlag, ownString, ownValue, safeAnswerString, setDraftValue, staleText, startEditDraftQuestion, type AnswerDraft, type AnswerSubmission} from "../host/answers.js";
+import {ATTACHMENT_MISSING_TEXT, activeQuestionsInOrder, answerAttachmentUrl, answerText, buildAnswerSubmission, cancelEditDraftQuestion, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, evaluateAnswerDraft, formatSubmitLabel, hasLeadingQuestionNumber, isNewQuestion, isQuestionFilledInDraft, isQuestionOnPage, ownFlag, ownString, ownValue, safeAnswerString, setDraftValue, staleText, startEditDraftQuestion, type AnswerDraft, type AnswerSubmission} from "../host/answers.js";
 import type {UploadJob} from "../host/answer-uploads.js";
 import {relativeTime} from "../host/format.js";
 import type {AckRecord, AnswerAttachment, AnswerRecord, NotifyAttempt, NotifyJob, QuestionState} from "../host/types.js";
@@ -711,7 +711,7 @@ defineExpose({focusQuestion});
                                 <div class="nbdev-open-head">
                                     <div class="nbdev-open-title-wrap">
                                         <span class="nbdev-open-q">
-                                            <span class="nbdev-num">{{ index + 1 }}</span> {{ state.question.label }}
+                                            <template v-if="!hasLeadingQuestionNumber(state.question.label)"><span class="nbdev-num">{{ index + 1 }}</span>{{ " " }}</template>{{ state.question.label }}
                                         </span>
                                         <span v-if="isNewQuestion(state.question, latestVersion)" class="nbdev-cue-accent">新</span>
                                         <span v-if="!isQuestionOnPage(state.question)" class="nbdev-cue-muted">页面里没有</span>

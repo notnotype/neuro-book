@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {DropdownMenu, type DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
-import {activeQuestionsInOrder, chosenQuestions, groupQuestions, isQuestionFilledInDraft, isQuestionOnPage, ownFlag, type AnswerDraft} from "../host/answers.js";
+import {activeQuestionsInOrder, chosenQuestions, groupQuestions, hasLeadingQuestionNumber, isQuestionFilledInDraft, isQuestionOnPage, ownFlag, type AnswerDraft} from "../host/answers.js";
 import type {QuestionState} from "../host/types.js";
 
 /**
@@ -24,11 +24,13 @@ const props = withDefaults(defineProps<{
     justSubmitted?: boolean;
     pending?: boolean;
     slowText?: string;
+    pageError?: string | null;
 }>(), {
     viewingVersion: null,
     justSubmitted: false,
     pending: false,
     slowText: "",
+    pageError: null,
 });
 
 const emit = defineEmits<{
@@ -68,7 +70,7 @@ const jumpMenuItems = computed<DropdownMenuItemData[]>(() => activeQuestions.val
     else if (state.question.required) cues.push("必答");
     return {
         id: state.question.id,
-        label: `${index + 1}. ${state.question.label}`,
+        label: hasLeadingQuestionNumber(state.question.label) ? state.question.label : `${index + 1}. ${state.question.label}`,
         iconClass: filled ? "i-lucide-check" : onPage ? "i-lucide-circle" : "i-lucide-file-question",
         shortcut: cues.join(" · ") || undefined,
     };
@@ -210,6 +212,21 @@ defineExpose({
 
         <!-- 常规审阅态 -->
         <div v-else class="nbdev-dock" role="region" aria-label="审阅进度与提交">
+            <template v-if="pageError">
+                <button
+                    type="button"
+                    class="nbdev-dock-seg is-warn"
+                    :title="`页面脚本报错：${pageError}。点此在核对单里继续填答`"
+                    data-dock-action="page-error-fallback"
+                    @click="emit('openSheet', 'form')"
+                >
+                    <span class="i-lucide-circle-alert size-3.5 shrink-0" aria-hidden="true" />
+                    <span class="nbdev-dock-hide-xs">页面控件出错</span>
+                    <span class="nbdev-dock-only-xs">去核对单</span>
+                </button>
+                <span class="nbdev-dock-divider" aria-hidden="true" />
+            </template>
+
             <template v-if="fallbackCount > 0">
                 <button
                     type="button"
