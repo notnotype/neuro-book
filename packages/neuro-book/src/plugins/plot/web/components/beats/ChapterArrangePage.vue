@@ -90,15 +90,32 @@ const nodesOf = (chapter: string): number => nodeCounts.value.get(chapter) ?? 0;
 const nowChapter = computed(() => ledger?.chapters.value.find((chapter) => chapter.index === ledger.now.value)?.id ?? null);
 
 const canvas = useTemplateRef<HTMLElement>("canvas");
+/** 首次冷切编排景时把重画布延后一帧挂载，点击下一帧立刻响应。 */
+const canvasReady = shallowRef(typeof requestAnimationFrame !== "function");
+let canvasReadyFrame = 0;
 /** 量到之前当作放得下：先收着再展开，打开页面会看到弦顶上来。 */
 const roomy = shallowRef(true);
 /** 展开的弦占 200 多像素：画布矮于这个高，或窄到只放得下一列章时，缺省收成标题条。 */
 const STRANDS_MIN_HEIGHT = 620;
 const STRANDS_MIN_WIDTH = 720;
 const strandsOpen = computed(() => props.state.strandsOpen ?? roomy.value);
-// 画布要等第一次读到才有；在它画出来的同一次刷新里量，首屏就是对的。
+let canvasObserver: ResizeObserver | null = null;
+// 画布要等第一次读到才有；优先从 ResizeObserver 读内容盒，避免挂载时同步强排。
 watch(canvas, (element) => {
-    if (element !== null) roomy.value = element.clientHeight >= STRANDS_MIN_HEIGHT && element.clientWidth >= STRANDS_MIN_WIDTH;
+    canvasObserver?.disconnect();
+    canvasObserver = null;
+    if (element === null) return;
+    if (typeof ResizeObserver === "function") {
+        canvasObserver = new ResizeObserver((entries) => {
+            const rect = entries[entries.length - 1]?.contentRect;
+            if (rect !== undefined && rect.width > 0 && rect.height > 0) {
+                roomy.value = rect.height >= STRANDS_MIN_HEIGHT && rect.width >= STRANDS_MIN_WIDTH;
+            }
+        });
+        canvasObserver.observe(element);
+    } else {
+        roomy.value = element.clientHeight >= STRANDS_MIN_HEIGHT && element.clientWidth >= STRANDS_MIN_WIDTH;
+    }
 }, {flush: "post"});
 
 /* ---------- 节奏带 ---------- */
@@ -127,8 +144,16 @@ const ideasHost = computed(() => {
 });
 onMounted(() => {
     if (props.island !== null) props.island.page.value = islandPage;
+    if (!canvasReady.value) {
+        canvasReadyFrame = requestAnimationFrame(() => {
+            canvasReadyFrame = 0;
+            canvasReady.value = true;
+        });
+    }
 });
 onBeforeUnmount(() => {
+    canvasObserver?.disconnect();
+    if (canvasReadyFrame) cancelAnimationFrame(canvasReadyFrame);
     if (props.island?.page.value === islandPage) props.island.page.value = null;
     props.chapterWords?.want([]);
 });
@@ -158,6 +183,7 @@ onBeforeUnmount(() => {
             </div>
             <div ref="canvas" class="cap-canvas">
                 <StoryBeatArrange
+                    v-if="canvasReady"
                     ref="arrange"
                     :store="props.beatsStore"
                     :initial-direction="props.state.direction"

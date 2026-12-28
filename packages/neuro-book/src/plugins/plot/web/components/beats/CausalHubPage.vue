@@ -203,24 +203,65 @@ const tabs = shallowRef<HTMLElement | null>(null);
 const rootWidth = shallowRef(1200);
 const tabsWidth = shallowRef(320);
 const stacked = computed(() => rootWidth.value < 860);
+/** 首次冷切因果景时把重图谱画布延后一帧挂载，让点击切景后下一帧立刻呈现页面骨架。 */
+const canvasReady = shallowRef(typeof requestAnimationFrame !== "function");
+let canvasReadyFrame = 0;
 let observer: ResizeObserver | null = null;
-const measure = (): void => {
-    if (root.value !== null && root.value.clientWidth > 0) rootWidth.value = root.value.clientWidth;
-    if (tabs.value !== null && tabs.value.offsetWidth > 0) tabsWidth.value = tabs.value.offsetWidth;
+let measureFrame = 0;
+let pendingRootW: number | undefined;
+let pendingTabsW: number | undefined;
+const applyMeasured = (): void => {
+    measureFrame = 0;
+    if (pendingRootW !== undefined) {
+        if (pendingRootW > 0) rootWidth.value = pendingRootW;
+        pendingRootW = undefined;
+    } else if (root.value !== null && root.value.clientWidth > 0) {
+        rootWidth.value = root.value.clientWidth;
+    }
+    if (pendingTabsW !== undefined) {
+        if (pendingTabsW > 0) tabsWidth.value = pendingTabsW;
+        pendingTabsW = undefined;
+    } else if (tabs.value !== null && tabs.value.offsetWidth > 0) {
+        tabsWidth.value = tabs.value.offsetWidth;
+    }
+};
+const scheduleMeasure = (entries?: ReadonlyArray<ResizeObserverEntry>): void => {
+    if (entries !== undefined) {
+        for (const entry of entries) {
+            if (entry.target === root.value) pendingRootW = Math.round(entry.contentRect.width);
+            else if (entry.target === tabs.value) pendingTabsW = Math.round(entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width);
+        }
+    }
+    if (typeof requestAnimationFrame !== "function") {
+        applyMeasured();
+        return;
+    }
+    if (!measureFrame) measureFrame = requestAnimationFrame(applyMeasured);
 };
 onMounted(() => {
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    observer = new ResizeObserver(measure);
+    if (!canvasReady.value) {
+        canvasReadyFrame = requestAnimationFrame(() => {
+            canvasReadyFrame = 0;
+            canvasReady.value = true;
+        });
+    }
+    if (typeof ResizeObserver === "undefined") {
+        applyMeasured();
+        return;
+    }
+    observer = new ResizeObserver((entries) => scheduleMeasure(entries));
     if (root.value !== null) observer.observe(root.value);
+    if (tabs.value !== null) observer.observe(tabs.value);
 });
 watch(tabs, (element, before) => {
     if (before != null) observer?.unobserve(before);
     if (element !== null) observer?.observe(element);
-    measure();
+    if (element !== null && observer === null) applyMeasured();
 }, {flush: "post"});
 onBeforeUnmount(() => {
     observer?.disconnect();
+    if (measureFrame) cancelAnimationFrame(measureFrame);
+    if (canvasReadyFrame) cancelAnimationFrame(canvasReadyFrame);
     if (enterFrame !== null) cancelAnimationFrame(enterFrame);
     for (const timer of leaveTimers.values()) clearTimeout(timer);
     leaveTimers.clear();
@@ -247,7 +288,7 @@ const vars = computed(() => (hosted.value ? {"--hub-start-pad": `${lead.value}px
                 data-causal-hub-pane="net"
                 @transitionend="onPaneTransitionEnd('net', $event)"
             >
-                <CausalNetPage :reads="props.reads" :client="props.client" :beats-store="props.beatsStore" :state="state" :hub="hosted" :open-arrange="props.openArrange" />
+                <CausalNetPage v-if="canvasReady" :reads="props.reads" :client="props.client" :beats-store="props.beatsStore" :state="state" :hub="hosted" :open-arrange="props.openArrange" />
             </section>
             <template v-if="hosted">
                 <section

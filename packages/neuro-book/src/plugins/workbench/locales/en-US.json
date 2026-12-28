@@ -4,6 +4,29 @@
             "title": "Theme",
             "description": "Shape, typography and colors of the interface"
         },
+        "sceneTransition": {
+            "title": "Scene transition",
+            "choices": {
+                "drawer": {
+                    "title": "Smooth drawer · 220ms"
+                },
+                "crossfade": {
+                    "title": "Pure crossfade · 120ms"
+                },
+                "page-lift": {
+                    "title": "Page lift · 170ms"
+                },
+                "slide": {
+                    "title": "Directional slide · 180ms"
+                },
+                "focus": {
+                    "title": "Bookmark focus · 160ms"
+                },
+                "none": {
+                    "title": "Instant · 0ms"
+                }
+            }
+        },
         "dragFeel": {
             "title": "Drag feel",
             "choices": {

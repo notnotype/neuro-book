@@ -71,6 +71,8 @@ type Props = {
     localService?: StatusBarLocalService | null;
     onAdoptLocalService?: () => void;
     onOpenLocalServiceSettings?: () => void;
+    /** 场景与模式切换动画档位（设置 `nbook.workbench/sceneTransition`）；缺省 `drawer`，减弱动效时自动回退 `none`。 */
+    sceneTransition?: SceneTransitionMode;
     /** 拖动时画不画落点分区（设置 `nbook.workbench/dropSectors`）；缺省画。 */
     dropSectors?: boolean;
     /** 拖动的手感（设置 `nbook.workbench/dragFeel`）；缺省实时布局。 */

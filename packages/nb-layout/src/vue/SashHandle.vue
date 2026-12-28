@@ -8,7 +8,6 @@
  */
 import {computed, inject, onBeforeUnmount, watch} from "vue";
 import {sashKey} from "../sash-gesture";
-import {readLayoutVar} from "./layout-vars";
 import {sashBandBox, type SashBandBox} from "./sash-feedback";
 import {SASH_GESTURE_SCOPE_KEY} from "./sash-scope";
 import {injectSashSnap} from "./useSashSnap";
@@ -181,8 +180,11 @@ function writeDecorationGeometry(target: HTMLElement, box: SashBandBox, horizont
  *
  * 只读不写：读位置与线芯宽度，交回写入，由 `useSashSnap` 等这一帧所有分隔线量完再执行（见那里的说明）。
  */
-function snap(dpr: number): (() => void) | null {
-    if (element === null) {
+function snap(dpr: number, lineSize: number): (() => void) | null {
+    // 不可交互接缝（`seamOnly`）不渲染装饰元素，滑出中的线也不需要重对齐，提前跳过以避免无谓 `getBoundingClientRect`。
+    const line = lineEl;
+    const seam = seamEl;
+    if (element === null || props.detached === true || (line === null && seam === null)) {
         return null;
     }
     const horizontal = props.axis === "width";
@@ -206,9 +208,6 @@ function snap(dpr: number): (() => void) | null {
      * 接缝盒没测到就不写——宁可不画，也不画一条位置不确定的线。
      */
     const seamStartPx = Number.isFinite(box) && box > 0 ? alignStart((sashPx - SEAM_THICKNESS_PX) / 2) : null;
-    const line = lineEl;
-    const seam = seamEl;
-    const lineSize = line !== null && band !== null ? readLineSize(line) : Number.NaN;
     return () => {
         if (line !== null && band !== null) {
             writeDecorationGeometry(line, band, horizontal);
@@ -218,11 +217,6 @@ function snap(dpr: number): (() => void) | null {
             writeDecorationGeometry(seam, {startPx: seamStartPx, thicknessPx: SEAM_THICKNESS_PX}, horizontal);
         }
     };
-}
-
-/** 主题给的线芯宽度（`--nb-layout-sash-line-size`，没给时取清单里的缺省）；写成别的单位时是 NaN。读样式，所以在量的那一半里读。 */
-function readLineSize(target: HTMLElement): number {
-    return Number.parseFloat(readLayoutVar(target, "--nb-layout-sash-line-size"));
 }
 
 /**

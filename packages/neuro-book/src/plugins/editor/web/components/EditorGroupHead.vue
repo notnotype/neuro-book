@@ -143,17 +143,43 @@ const tabMenuItems = computed((): ContextMenuItem[] => {
 const stripRow = ref<HTMLElement | null>(null);
 const stripWidth = ref<number | null>(null);
 let observer: ResizeObserver | null = null;
-// 这一行随场景出现与消失，跟着元素换。
+let measureFrame = 0;
+let pendingWidth: number | null | undefined;
+function flushStripWidth(): void {
+    measureFrame = 0;
+    if (pendingWidth !== undefined) {
+        stripWidth.value = pendingWidth;
+        pendingWidth = undefined;
+    }
+}
+// 这一行随场景出现与消失，跟着元素换；优先消费 ResizeObserver 回调盒宽并用单帧 rAF 合并，避免切景期反复读 clientWidth。
 watch(stripRow, (element) => {
     observer?.disconnect();
     observer = null;
+    if (measureFrame) {
+        cancelAnimationFrame(measureFrame);
+        measureFrame = 0;
+    }
+    pendingWidth = undefined;
     if (element === null || typeof ResizeObserver !== "function") return;
-    observer = new ResizeObserver(() => {
-        stripWidth.value = element.clientWidth > 0 ? element.clientWidth : null;
+    observer = new ResizeObserver((entries) => {
+        const entry = entries[entries.length - 1];
+        const raw = entry?.contentBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width ?? element.clientWidth;
+        const next = raw > 0 ? Math.round(raw) : null;
+        if (next === stripWidth.value && pendingWidth === undefined) return;
+        pendingWidth = next;
+        if (typeof requestAnimationFrame !== "function") {
+            flushStripWidth();
+            return;
+        }
+        if (!measureFrame) measureFrame = requestAnimationFrame(flushStripWidth);
     });
     observer.observe(element);
 }, {flush: "post"});
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+    observer?.disconnect();
+    if (measureFrame) cancelAnimationFrame(measureFrame);
+});
 
 /** `Aa` 快捷钮占位宽度（含左侧留白）：算标题动作最多放几个按钮时先扣掉它。 */
 const TOOLBAR_TOGGLE_WIDTH = 34;

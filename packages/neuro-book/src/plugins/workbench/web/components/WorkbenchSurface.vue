@@ -248,6 +248,17 @@ function joinedBarOf(id: string, edges: CardEdges | undefined): CardBar | undefi
 
 /** 叶是什么角色：入口条叶（只在呈现里）算工具面板，它和区域的分节拼成一张卡片、有卡片的底色与悬停范围。 */
 const roleOf = (id: string): "tool" | "editor" | null => (regionOfStripLeaf(id) !== null ? "tool" : props.doc.panels[id]?.role ?? null);
+
+/** 供切景合成层动画定位当前可见的侧栏与主区（不动活动栏、状态栏与浮动窗）。 */
+function surfaceRegionOf(id: string): "sidebar" | "main" | "aux" | undefined {
+    if (id === ACTIVITY_BAR || id === STATUS_BAR || regionOfRailLeaf(id) !== null) return undefined;
+    if (props.floats.some((float) => float.id === id)) return undefined;
+    const region = regionOf(props.doc, id) ?? regionOfStripLeaf(id);
+    if (region === "sidebar") return "sidebar";
+    if (props.doc.panels[id]?.role === "editor") return "main";
+    if (region === "auxiliarybar") return props.projection.rails.some((rail) => rail.region === "auxiliarybar" && rail.side === "start") ? "main" : "aux";
+    return region === "panel" ? "aux" : undefined;
+}
 /** 编辑区这座岛：停靠着的编辑组都在里面（输出 52）。不是区域，名字不和区域撞就行。 */
 const EDITOR_ISLAND = "editors";
 /** 卡片组（输出 19、52）：工具面板按区域，编辑组都在编辑区，一组里相邻的几块拼成一张卡片；实时布局的空位自成一块，四周照旧留缝。 */
@@ -646,7 +657,9 @@ function onFocusOut(event: FocusEvent): void {
 const actionsShownOn = (panel: string | null): boolean => panel !== null && (pointerPanel.value === panel || focusedPanel.value === panel);
 
 defineExpose({
-    /** 进行中的过渡直接到终点（拖动拿起后要量矩形）。 */
+    /** 表面根元素（供切景合成层动画定位可见区域）。 */
+    rootElement: (): HTMLElement | null => rootEl.value,
+    /** 进行中的过渡直接到终点（拖动拿起后要量矩形，或切景前立即收口残留过渡）。 */
     settleMotion: (): void => gridEl.value?.settleMotion(),
     /** 写拿起的内容项的矩形：跟手，不走渲染。 */
     placeLifted: (rect: GridRect): void => gridEl.value?.placeLifted(rect),
@@ -693,7 +706,7 @@ defineExpose({
             @float-raise="(id: string) => emit('raise-float', id)"
         >
             <template #leaf="{node}">
-                <div class="workbench-surface__slot" :style="insetOf(node.id)">
+                <div class="workbench-surface__slot" :data-surface-region="surfaceRegionOf(node.id)" :style="insetOf(node.id)">
                     <slot v-if="node.id === STATUS_BAR" name="statusbar"></slot>
                     <div
                         v-else
@@ -728,7 +741,7 @@ defineExpose({
                 </div>
             </template>
             <template #content="{contentKey, leaf, active}">
-                <div class="workbench-surface__content" :style="contentInsetOf(leaf)">
+                <div class="workbench-surface__content" :data-surface-content-region="surfaceRegionOf(leaf)" :style="contentInsetOf(leaf)">
                     <div
                         :id="roleOf(leaf) === 'tool' ? panelTabpanelDomId(idPrefix, contentKey) : undefined"
                         class="workbench-surface__content-clip"

@@ -54,6 +54,27 @@ function onLeave(): void {
 // 内容的高度变了（展开、加载、虚拟列表换行）滚动元素自己的尺寸不一定变：子元素也要观察，子元素换了重新观察。
 let resize: ResizeObserver | null = null;
 let children: MutationObserver | null = null;
+let measureFrame = 0;
+
+function scheduleMeasure(): void {
+    if (typeof requestAnimationFrame !== "function") {
+        measure();
+        return;
+    }
+    if (!measureFrame) {
+        measureFrame = requestAnimationFrame(() => {
+            measureFrame = 0;
+            measure();
+        });
+    }
+}
+
+function cancelScheduledMeasure(): void {
+    if (measureFrame) {
+        cancelAnimationFrame(measureFrame);
+        measureFrame = 0;
+    }
+}
 
 function observeChildren(el: HTMLElement): void {
     if (resize === null) return;
@@ -70,7 +91,7 @@ function attach(el: HTMLElement): () => void {
     host?.addEventListener("pointerenter", onEnter);
     host?.addEventListener("pointerleave", onLeave);
     if (typeof ResizeObserver !== "undefined") {
-        resize = new ResizeObserver(measure);
+        resize = new ResizeObserver(scheduleMeasure);
         observeChildren(el);
     }
     if (typeof MutationObserver !== "undefined") {
@@ -87,6 +108,7 @@ function attach(el: HTMLElement): () => void {
         children?.disconnect();
         resize = null;
         children = null;
+        cancelScheduledMeasure();
         if (settle !== null) clearTimeout(settle);
         settle = null;
         hovered.value = false;

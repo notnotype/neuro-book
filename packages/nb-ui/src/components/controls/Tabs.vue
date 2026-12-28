@@ -226,14 +226,31 @@ watch([tablistRef, adaptive], ([list, adapting], _previous, onCleanup) => {
     updateFade();
     if (typeof ResizeObserver !== "function") return;
     let width = list.clientWidth;
-    const observer = new ResizeObserver(() => {
+    let resizeFrame = 0;
+    let observedWidth: number | null = null;
+    const flushResize = (): void => {
+        resizeFrame = 0;
         updateFade();
-        if (list.clientWidth === width) return;
-        width = list.clientWidth;
+        const nextWidth = observedWidth ?? list.clientWidth;
+        observedWidth = null;
+        if (nextWidth === width) return;
+        width = nextWidth;
         revealSelected(false);
+    };
+    const observer = new ResizeObserver((entries) => {
+        const entry = entries[entries.length - 1];
+        if (entry !== undefined) observedWidth = Math.round(entry.contentRect.width);
+        if (typeof requestAnimationFrame !== "function") {
+            flushResize();
+            return;
+        }
+        if (!resizeFrame) resizeFrame = requestAnimationFrame(flushResize);
     });
     observer.observe(list);
-    onCleanup(() => observer.disconnect());
+    onCleanup(() => {
+        observer.disconnect();
+        if (resizeFrame) cancelAnimationFrame(resizeFrame);
+    });
 }, {flush: "post", immediate: true});
 // 只在选中项变了、或选中的那一项刚出现在列表里时看；别的更新（例如计数变了）不看，免得滑到别处看标签时被拽回来。
 watch(() => (props.items.some((item) => item.value === props.modelValue) ? props.modelValue : null), (value) => {

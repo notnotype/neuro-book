@@ -4,6 +4,29 @@
             "title": "主题",
             "description": "界面的形状、字体与配色"
         },
+        "sceneTransition": {
+            "title": "场景切换动画",
+            "choices": {
+                "drawer": {
+                    "title": "丝滑抽屉 · 220ms"
+                },
+                "crossfade": {
+                    "title": "纯净交叉淡化 · 120ms"
+                },
+                "page-lift": {
+                    "title": "纸页轻掀 · 170ms"
+                },
+                "slide": {
+                    "title": "同向微滑 · 180ms"
+                },
+                "focus": {
+                    "title": "书签聚焦 · 160ms"
+                },
+                "none": {
+                    "title": "无动画直切 · 0ms"
+                }
+            }
+        },
         "dragFeel": {
             "title": "拖动手感",
             "choices": {
