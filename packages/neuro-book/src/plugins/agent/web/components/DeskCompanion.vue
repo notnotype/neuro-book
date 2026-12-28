@@ -41,6 +41,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     (e: "update:mood", mood: "ask" | "idle"): void;
+    (e: "update:open", open: boolean): void;
 }>();
 
 const t = useAgentPageText();
@@ -98,6 +99,7 @@ const open = ref(false);
 const shownKey = ref<string | null>(null);
 let giveBack: (() => void) | null = null;
 watch(open, (now) => {
+    emit("update:open", now);
     if (now) {
         giveBack = props.host.borrow();
         // 面板每打开一次算一次打开：未读线按此刻重新定（conversation.md 输出 55）。已经开着这个主对话时 `openContact` 不再打开。

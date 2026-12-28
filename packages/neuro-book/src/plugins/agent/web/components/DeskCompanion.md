@@ -44,6 +44,7 @@ type DeskCompanionProps = {
 
 type DeskCompanionEmits = {
     "update:mood": [mood: "ask" | "idle"];
+    "update:open": [open: boolean];
 };
 ```
 

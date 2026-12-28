@@ -1,0 +1,98 @@
+/**
+ * SubagentBatchCard（同名 .md，docs/specs/agent/conversation.md 输出 83）：Bot 聊天里连续派出的子代理合成一条折叠条，
+ * 原地汇总进度，并入折叠的后台任务回执首行，展开后点击一行发 `work.show` 进委托单详情。
+ */
+
+import {createAgentContext, createAgentViewRegistry} from "@notnotype/nb-agent-ui";
+import type {MessageView, ToolCallView} from "@notnotype/nb-agent-ui";
+import {builtinContributions} from "@notnotype/nb-agent-ui/vue";
+import {mount} from "@vue/test-utils";
+import {afterEach, describe, expect, it} from "vitest";
+import {ref} from "vue";
+
+import type {TreeItem} from "nbook/plugins/agent/shared/subagents";
+import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+
+import {AGENT_TEXT_NAMESPACE} from "../../shared/text";
+import {subagentContribution} from "../subagent-renderers";
+import {subagentStoreKey, toolActionKey, toolActionOf} from "../subagent-store";
+import {agentCatalogs} from "../text";
+import SubagentBatchCard from "./SubagentBatchCard.vue";
+import SubagentCard from "./SubagentCard.vue";
+
+const port = testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs});
+const registry = createAgentViewRegistry([...builtinContributions, subagentContribution({card: SubagentCard, batch: SubagentBatchCard})]);
+
+const mounted: Array<{unmount(): void}> = [];
+afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+});
+
+function mountBatch(calls: readonly ToolCallView[], treeItems: readonly TreeItem[], messages: readonly MessageView[] = []) {
+    const tree = new Map(treeItems.map((item) => [item.id, item] as const));
+    const store = {
+        data: ref({tree, jobs: new Map()}),
+        now: ref(65_000),
+        stopJob: () => undefined,
+        openOutput: () => undefined,
+    };
+    const provide = {
+        ...provideText(port),
+        [subagentStoreKey as symbol]: store,
+        [toolActionKey as symbol]: (tool: string, toolId?: string) => toolActionOf(registry, tool, toolId),
+    };
+    const ctx = createAgentContext({messages: [...messages], now: 65_000, run: {status: "idle"}});
+    const wrapper = mount(SubagentBatchCard, {global: {provide}, props: {calls, ctx}});
+    mounted.push(wrapper);
+    return wrapper;
+}
+
+describe("SubagentBatchCard", () => {
+    it("多路派活合成一条默认折叠，汇总等你与在做的数量，展开后点一行发 work.show 进详情", async () => {
+        const calls: ToolCallView[] = [
+            {id: "c1", name: "agent_spawn", status: "success", invocation: "inv-1", args: {name: "查霜降旧俗"}, result: {text: "", truncated: false, details: {sessionId: "w1", runId: "r1", status: "running", jobId: "j1"}}},
+            {id: "c2", name: "agent_spawn", status: "success", invocation: "inv-2", args: {name: "核对第五章"}, result: {text: "", truncated: false, details: {sessionId: "w2", runId: "r2", status: "running", jobId: "j2"}}},
+        ];
+        const tree: TreeItem[] = [
+            {id: "w1", parent: "root", callId: "c1", invocation: "inv-1", forked: false, profile: null, name: "查霜降旧俗", state: "waiting", runId: "r1", runs: [], pending: [{id: "p1", kind: "approval", callId: "x", request: {tool: "nbook.agent.edit", args: {}}}]},
+            {id: "w2", parent: "root", callId: "c2", invocation: "inv-2", forked: false, profile: null, name: "核对第五章", state: "running", runId: "r2", startedAt: 5_000, step: {tool: "nbook.agent.read", target: "project://正文/第五章.md"}, runs: []},
+        ];
+        const wrapper = mountBatch(calls, tree);
+        expect(wrapper.get("[data-subagent-batch-trigger]").attributes("aria-expanded")).toBe("false");
+        expect(wrapper.get("[data-subagent-batch-trigger]").text()).toContain("派出去的活 · 2 路");
+        expect(wrapper.get("[data-subagent-batch-summary]").text()).toBe("1 件等你 · 1 件在做");
+
+        await wrapper.get("[data-subagent-batch-trigger]").trigger("click");
+        expect(wrapper.get("[data-subagent-batch-trigger]").attributes("aria-expanded")).toBe("true");
+        const items = wrapper.findAll("[data-subagent-batch-item]");
+        expect(items).toHaveLength(2);
+        expect(items[0]!.text()).toContain("等你批准：编辑");
+        expect(items[1]!.text()).toContain("读取 第五章.md");
+
+        await items[0]!.trigger("click");
+        expect(wrapper.emitted("action")).toEqual([[{type: "work.show", id: "w1"}]]);
+    });
+
+    it("完成后把已折叠的后台任务回执首行摘要并入批活行", async () => {
+        const calls: ToolCallView[] = [
+            {id: "c1", name: "agent_spawn", status: "success", invocation: "inv-1", args: {name: "核对时间线"}, result: {text: "", truncated: false, details: {sessionId: "w1", runId: "r1", status: "running", jobId: "job-7"}}},
+        ];
+        const tree: TreeItem[] = [
+            {id: "w1", parent: "root", callId: "c1", invocation: "inv-1", forked: false, profile: null, name: "核对时间线", state: "idle", runs: [{runId: "r1", reason: "completed", endedAt: 60_000}]},
+        ];
+        const receipt: MessageView = {
+            kind: "system",
+            id: "rc1",
+            timestamp: 60_000,
+            source: "custom",
+            label: "后台任务",
+            hiddenInTurns: true,
+            text: "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。\n\n【子代理 job-7：核对时间线｜完成】\n共发现 2 处日期前后矛盾。\n详见报告。",
+        };
+        const wrapper = mountBatch(calls, tree, [receipt]);
+        expect(wrapper.get("[data-subagent-batch-trigger]").text()).toContain("派出去的活 · 核对时间线");
+        expect(wrapper.get("[data-subagent-batch-summary]").text()).toBe("1 件已完成");
+        await wrapper.get("[data-subagent-batch-trigger]").trigger("click");
+        expect(wrapper.get("[data-subagent-batch-item='w1']").text()).toContain("共发现 2 处日期前后矛盾。");
+    });
+});

@@ -122,11 +122,14 @@ const viewHeadShown = computed(() => activeTab.value !== null && props.viewHead 
  */
 const headStart = ref<HTMLElement | null>(null);
 const headTitle = ref<HTMLElement | null>(null);
+const headAfterTitle = ref<HTMLElement | null>(null);
 const headEnd = ref<HTMLElement | null>(null);
 const headHandle = ref<HTMLElement | null>(null);
 let slotsGiven = false;
-watch([headStart, headTitle, headEnd, headHandle], ([start, title, end, handle]) => {
-    const slots = start !== null && title !== null && end !== null && handle !== null ? {start, title, end, handle} : null;
+watch([headStart, headTitle, headAfterTitle, headEnd, headHandle], ([start, title, afterTitle, end, handle]) => {
+    const slots: PanelHeadSlots | null = start !== null && title !== null && end !== null && handle !== null
+        ? {start, title, ...(afterTitle !== null ? {afterTitle} : {}), end, handle}
+        : null;
     if (slots === null && !slotsGiven) return;
     slotsGiven = slots !== null;
     emit("head-slots", slots);
@@ -247,6 +250,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
                     <span :key="`title:${viewHead!.key}`" ref="headTitle" class="workbench-panel-head__view-label" data-panel-head-title></span>
                 </button>
             </h2>
+            <div v-if="viewHead!.align === 'start'" :key="`after:${viewHead!.key}`" ref="headAfterTitle" class="workbench-panel-head__view-after" data-no-drag data-panel-head-after></div>
         </template>
         <div v-else class="workbench-panel-head__band" :data-panel-band="panelId" :data-panel-strip="panelId">
             <!-- 头只写标题时它就是拖动源（docs/specs/ui/workbench-layout.md 输出 20），怎么拖写在描述里。
@@ -534,32 +538,66 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 }
 
 /*
- * 标题靠左的接管（`ViewHeadAlign` 的 `"start"`）：两侧不必等宽，标题占满中间，右端是视图的按钮。标题文字与普通标题同一条竖线
- * （有展开标记时从标记后面起），点它按普通头走，所以没有悬停底色。
+ * 标题靠左的接管（`ViewHeadAlign` 的 `"start"`）：两侧不必等宽，标题与紧随其后的控件（`afterTitle`，例如 Bot 聊天的“聊天 | 委托单”）
+ * 在左端连成一组，右端是视图的动作与框架按钮；没有 `afterTitle` 时标题占满中间，保留空白处可拖。
  */
 .workbench-panel-head--view-start {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    column-gap: 0;
-    padding-inline: var(--space-1) var(--space-2);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-start:empty {
     display: none;
 }
 
+.workbench-panel-head--view-start .workbench-panel-head__view-side:not(:has(.workbench-panel-head__fold)):not(:has(.workbench-panel-head__view-start:not(:empty))) {
+    display: none;
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__view-title {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.workbench-panel-head--view-start:not(:has(.workbench-panel-head__view-after:not(:empty))) .workbench-panel-head__view-title {
+    flex: 1 1 auto;
+}
+
 .workbench-panel-head--view-start .workbench-panel-head__view-handle {
-    /* 占满中间：视图把控件放在左端、标题留空时，中间的空白照样能拿起面板。 */
+    padding-inline: var(--space-1);
+    margin-inline-start: 0;
+}
+
+.workbench-panel-head--view-start:not(:has(.workbench-panel-head__view-after:not(:empty))) .workbench-panel-head__view-handle {
+    /* 没有紧挨标题的切换控件时占满中间：视图把控件放在左端、标题留空时，中间的空白照样能拿起面板。 */
     width: 100%;
     padding-inline: 0;
-    margin-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-1));
+    margin-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-2));
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-side:has(.workbench-panel-head__fold) + .workbench-panel-head__view-title .workbench-panel-head__view-handle {
     margin-inline-start: var(--space-1);
 }
 
-.workbench-panel-head--view-start .workbench-panel-head__view-handle:hover {
+.workbench-panel-head--view-start .workbench-panel-head__view-handle:not([aria-haspopup]):hover {
     background: transparent;
+}
+
+.workbench-panel-head__view-after {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.workbench-panel-head__view-after:empty {
+    display: none;
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__end {
+    margin-inline-start: auto;
 }
 
 /* 接管标题区时单独的展开标记。 */

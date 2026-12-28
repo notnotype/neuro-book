@@ -850,8 +850,8 @@ watchEffect(() => {
  */
 function activateTab(panelId: string, key: string): void {
     const owner = headOfPanel(panelId)?.control ?? null;
-    // 标题靠左的头里标题只是标题，点它和普通头一样。
-    const control = owner?.align === "start" ? null : owner;
+    // 标题靠左且没有弹出层时点标题照普通头走；声明了弹出层（例如外部 Agent 会话下拉）时仍通知视图。
+    const control = owner === null || (owner.align === "start" && owner.head.titlePopup.value === null) ? null : owner;
     const fold = foldOf(panelId);
     if (fold !== null && !fold.collapsed && control === null && key === doc.value.panels[panelId]?.active) {
         run(SET_PANEL_COLLAPSED_COMMAND, {panelId, collapsed: true});
@@ -1185,6 +1185,21 @@ const settingsEntry = computed(() => {
     if ((props.chrome?.commandTitle(TOGGLE_SETTINGS_COMMAND, resolver) ?? null) === null) return null;
     return {open: props.chrome?.isOn(SETTINGS_WINDOW_OPEN_KEY) === true};
 });
+/** 其它 Bot 正在等你处理（`nbook.agent/otherBotWaiting`）：工作台顶栏只亮一枚安静的状态点，点了切过去（conversation.md 边界与兼容）。 */
+const OTHER_BOT_WAITING_KEY = "nbook.agent/otherBotWaiting";
+const FOCUS_WAITING_BOT_COMMAND = "nbook.agent.focus-waiting-bot";
+const otherBotWaiting = computed(() => props.chrome?.isOn(OTHER_BOT_WAITING_KEY) === true);
+
+/** 声明了白纸底色（`VIEW_SURFACE: "paper"`）的工具面板：卡片整体（含面板头）用 `--panel-surface`，与左栏分开。 */
+const paperPanels = computed<ReadonlySet<string>>(() => {
+    const papers = new Set<string>();
+    for (const [panelId, panel] of Object.entries(renderedDoc.value.panels)) {
+        if (panel.role !== "tool" || panel.active === null) continue;
+        const viewId = viewIdOf(panel.active);
+        if (viewId !== null && props.views.surfaceOf?.(viewId) === "paper") papers.add(panelId);
+    }
+    return papers;
+});
 
 const titleMenus = computed(() => props.chrome?.menus(resolver) ?? []);
 const panelVisible = computed(() => props.layout.actions.partVisible("panel"));
@@ -1492,12 +1507,14 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :scene-sidebar="sceneSidebarState"
                     :appearance="appearance"
                     :settings="settingsEntry"
+                    :bot-waiting="otherBotWaiting"
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"
                     @toggle-part="(part) => run(SET_PART_HIDDEN_COMMAND, {part})"
                     @open-project="run(OPEN_PROJECT_COMMAND)"
                     @back-to-shelf="run(BACK_TO_SHELF_COMMAND)"
                     @toggle-settings="run(TOGGLE_SETTINGS_COMMAND)"
+                    @focus-waiting-bot="run(FOCUS_WAITING_BOT_COMMAND)"
                     @run-item="(id) => chrome?.runItem(id)"
                     @select-scene="(sceneId) => run(SELECT_SCENE_COMMAND, {sceneId})"
                     @set-mode="(mode) => run(SET_MODE_COMMAND, {mode})"
@@ -1524,6 +1541,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :maximized="state.maximized"
                 :disabled="!state.ready"
                 :title-only-panels="titleOnlyPanelIds"
+                :paper-panels="paperPanels"
                 :own-heads="ownHeads"
                 :slot-panel="dragSlotPanel"
                 :swap="regionSwap"

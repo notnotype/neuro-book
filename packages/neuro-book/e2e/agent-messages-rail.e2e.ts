@@ -212,6 +212,8 @@ test("等你处理：星璃等批准时，她的头像带 data-strip-waiting；�
         await expect(contact(page)).toHaveAttribute("data-strip-waiting", /.*/u);
     } finally {
         await openLyra(page);
+        const expand = chat(page).locator("[data-dock-expand]");
+        if (await expand.isVisible()) await expand.click();
         await chat(page).locator("[data-approval-decision='deny']").click();
     }
     await expect(contact(page)).not.toHaveAttribute("data-strip-waiting");

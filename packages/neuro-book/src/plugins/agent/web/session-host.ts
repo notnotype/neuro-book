@@ -699,10 +699,20 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return unreadAt < 0 ? start : Math.min(start, unreadAt);
     }
 
-    /** 上次切出的那一段：消息和起点都没变就给同一个数组，视图不因此重算。 */
-    let visible: {readonly all: readonly MessageView[]; readonly from: number; readonly shown: readonly MessageView[]} | null = null;
-    function visibleMessages(all: readonly MessageView[], from: number): readonly MessageView[] {
-        if (visible?.all !== all || visible.from !== from) visible = {all, from, shown: from === 0 ? all : all.slice(from)};
+    const RECEIPT_PREFIX = "以下是你启动的后台任务的回执";
+    const SHORT_RECEIPT = /^还有 \d+ 件后台任务的回执没放下/u;
+    const isBackgroundReceipt = (message: MessageView): boolean => message.kind === "system" && message.source === "custom" && (message.text.startsWith(RECEIPT_PREFIX) || SHORT_RECEIPT.test(message.text));
+
+    /** 上次切出的那一段：消息、起点与是否折叠回执都没变就给同一个数组，视图不因此重算。 */
+    let visible: {readonly all: readonly MessageView[]; readonly from: number; readonly foldReceipts: boolean; readonly shown: readonly MessageView[]} | null = null;
+    function visibleMessages(all: readonly MessageView[], from: number, foldReceipts: boolean): readonly MessageView[] {
+        if (visible?.all !== all || visible.from !== from || visible.foldReceipts !== foldReceipts) {
+            const sliced = from === 0 ? all : all.slice(from);
+            const shown = foldReceipts && sliced.some(isBackgroundReceipt)
+                ? sliced.map((message) => (isBackgroundReceipt(message) ? {...message, hiddenInTurns: true as const} : message))
+                : sliced;
+            visible = {all, from, foldReceipts, shown};
+        }
         return visible.shown;
     }
 
@@ -2688,7 +2698,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 retry: run.retry,
                 ...(run.kind === null ? {} : {kind: run.kind}),
             },
-            messages: visibleMessages(messages, from),
+            messages: visibleMessages(messages, from, owned),
             // 打开失败时说明与重试在 `availability` 里，这里不再画一行加载。
             history: target === null || target.failed !== null ? {hasMore: false, loading: false, error: null} : {hasMore: messages.length > 0 && (target.loading || from > 0), loading: messages.length > 0 && (target.loading || target.historyLoading), error: null},
             ...(target === null || target === undefined ? {} : {runSpans: target.transcript.runSpans()}),

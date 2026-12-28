@@ -33,6 +33,8 @@ const props = withDefaults(defineProps<{
     disabled?: boolean;
     /** 头只写标题的面板：没有标签带，内容就不是 `tabpanel`。 */
     titleOnlyPanels?: ReadonlySet<string>;
+    /** 整张卡片（含面板头）使用白纸底色（`--panel-surface`）的工具面板（例如消息视图、外部 Agent）。 */
+    paperPanels?: ReadonlySet<string>;
     /**
      * 视图自绘头的浮动窗（docs/specs/workbench/views.md 输出 19 的“自绘头”）：外框里不画头，内容从窗口顶上开始、四个角都裁圆；
      * 头由宿主画在 `own-head` 插槽里（内容里、视图之上）。只认此刻画成浮动窗的面板。值是按钮一组在右端占的宽度（CSS px），写成内容上的
@@ -54,7 +56,7 @@ const props = withDefaults(defineProps<{
      * 内容裁在这一列的卡片里，滑走的与换上来的之间隔一条缝。
      */
     swap?: Omit<GridSwap, "gap" | "window"> | null;
-}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, lifted: null, dragging: false, gesturing: false, floats: () => [], swap: null});
+}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), paperPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, lifted: null, dragging: false, gesturing: false, floats: () => [], swap: null});
 
 const emit = defineEmits<{
     (event: "extent", extent: GridExtent | null): void;
@@ -343,6 +345,15 @@ function swapBackdropStyle(inset: readonly number[]): Record<string, string> {
     return {padding: inset.map((value) => `${String(value)}px`).join(" "), "--shell-corner-tl": topLeft, "--shell-corner-tr": topRight, "--shell-corner-br": bottomRight, "--shell-corner-bl": bottomLeft};
 }
 const swapScene = computed(() => (props.swap?.entering ?? []).map((id) => sceneCorners.value.get(id)).find((scene) => scene !== undefined));
+const surfaceOf = (id: string): "paper" | undefined => {
+    if (props.paperPanels.has(id)) return "paper";
+    if (regionOfStripLeaf(id) !== null) {
+        const merged = mergedIn(id);
+        if (merged !== null && props.paperPanels.has(merged)) return "paper";
+    }
+    return undefined;
+};
+const swapSurface = computed(() => ((props.swap?.entering ?? []).some((id) => props.paperPanels.has(id)) ? "paper" : undefined));
 
 /** 卡片跟着拖动中的预览走：相连与否按拖动中的几何算（输出 19）。 */
 const cards = computed<Readonly<Record<string, CardEdges>>>(() => {
@@ -704,6 +715,7 @@ defineExpose({
                         :data-shell-cap="capOf(node.id)"
                         :data-shell-slot="node.id === slotPanel ? '' : undefined"
                         :data-panel-role="roleOf(node.id) ?? undefined"
+                        :data-panel-surface="surfaceOf(node.id)"
                         :data-panel-name="swappingLeaves.has(node.id) ? undefined : sceneOf(node.id)"
                         :data-hover-actions-scope="panelOfLeaf(node.id) === null || roleOf(node.id) === null || isSectionCollapsed(doc, node.id) ? undefined : ''"
                         :data-hover-actions-active="actionsShownOn(panelOfLeaf(node.id)) ? '' : undefined"
@@ -724,7 +736,7 @@ defineExpose({
             </template>
             <template #swap-backdrop="{inset}">
                 <div class="workbench-surface__slot" :style="swapBackdropStyle(inset)">
-                    <div class="workbench-surface__card" data-panel-role="tool" data-shell-swap-card :data-panel-name="swapScene"></div>
+                    <div class="workbench-surface__card" data-panel-role="tool" :data-panel-surface="swapSurface" data-shell-swap-card :data-panel-name="swapScene"></div>
                 </div>
             </template>
             <template #content="{contentKey, leaf, active}">
@@ -737,6 +749,7 @@ defineExpose({
                         :role="roleOf(leaf) === 'tool' ? (titleOnlyPanels.has(leaf) ? 'region' : 'tabpanel') : undefined"
                         :aria-labelledby="roleOf(leaf) === 'tool' ? (titleOnlyPanels.has(leaf) ? panelTitleDomId(idPrefix, contentKey) : panelTabDomId(idPrefix, contentKey)) : undefined"
                         :data-panel-role="roleOf(leaf) ?? undefined"
+                        :data-panel-surface="paperPanels.has(leaf) ? 'paper' : undefined"
                     >
                         <slot v-if="ownHeadFloats.has(leaf) && active" name="own-head" :panel-id="leaf" :id-prefix="idPrefix" :actions-shown="actionsShownOn(leaf)"></slot>
                         <slot name="content" :content-key="contentKey" :panel-id="leaf" :active="active"></slot>
@@ -864,9 +877,13 @@ defineExpose({
     box-shadow: var(--workbench-card-shadow);
 }
 
-/* 三档底色：窗体底（--shell-ground）→ 岛（工具面板 --shell-tool-surface、标签栏 --editor-tabs-surface）→ 正文那张纸（--panel-surface，画在内容层）。 */
+/* 三档底色：窗体底（--shell-ground）→ 岛（工具面板 --shell-tool-surface、标签栏 --editor-tabs-surface）→ 正文那张纸（--panel-surface，画在内容层；声明了 VIEW_SURFACE: "paper" 的对话面板整张即白纸）。 */
 .workbench-surface__card[data-panel-role="tool"] {
     background: var(--shell-tool-surface, var(--panel-surface));
+}
+
+.workbench-surface__card[data-panel-role="tool"][data-panel-surface="paper"] {
+    background: var(--panel-surface);
 }
 
 .workbench-surface__card[data-panel-role="editor"] {
@@ -1023,6 +1040,10 @@ defineExpose({
 
 .workbench-surface :deep(.nb-grid-content[data-flying]) .workbench-surface__content-clip[data-panel-role="tool"] {
     background: var(--shell-tool-surface, var(--panel-surface));
+}
+
+.workbench-surface :deep(.nb-grid-content[data-flying]) .workbench-surface__content-clip[data-panel-role="tool"][data-panel-surface="paper"] {
+    background: var(--panel-surface);
 }
 
 /*

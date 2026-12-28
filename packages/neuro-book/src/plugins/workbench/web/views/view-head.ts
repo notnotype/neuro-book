@@ -13,6 +13,7 @@ import type {ViewContext} from "../contracts";
 export interface PanelHeadSlots extends ViewHeadSlots {
     readonly start: HTMLElement;
     readonly title: HTMLElement;
+    readonly afterTitle?: HTMLElement;
     readonly end: HTMLElement;
     readonly handle: HTMLElement;
 }

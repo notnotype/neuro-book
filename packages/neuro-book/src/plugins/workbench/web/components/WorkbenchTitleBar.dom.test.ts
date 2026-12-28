@@ -315,5 +315,21 @@ describe("WorkbenchTitleBar", () => {
             expect([...document.querySelectorAll("[role=menu] [role=menuitem]")].map((item) => item.textContent?.trim())).toEqual(["打开项目…", "回到书架", "设置", "编辑", "视图"]);
             wrapper.unmount();
         });
+
+        it("别的 Bot 等你处理时顶栏只亮一枚安静的状态点，不写 Bot 名，点击发 focus-waiting-bot", async () => {
+            const wrapper = mountScene();
+            expect(wrapper.find("[data-titlebar-bot-waiting]").exists()).toBe(false);
+            await wrapper.setProps({botWaiting: true});
+            const dot = wrapper.get("[data-titlebar-bot-waiting]");
+            expect(dot.attributes("aria-label")).toBe("有别的 Bot 在等你处理");
+            expect(dot.text().trim()).toBe("");
+            await dot.trigger("click");
+            expect(wrapper.emitted("focus-waiting-bot")).toHaveLength(1);
+            await wrapper.setProps({mode: "ide"});
+            const ideDot = wrapper.get("[data-titlebar-bot-waiting]");
+            await ideDot.trigger("click");
+            expect(wrapper.emitted("focus-waiting-bot")).toHaveLength(2);
+            wrapper.unmount();
+        });
     });
 });

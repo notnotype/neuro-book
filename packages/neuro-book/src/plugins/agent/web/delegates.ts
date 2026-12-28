@@ -40,6 +40,8 @@ export interface DelegatesDeps {
     readonly newId: () => string;
     /** 换到这位 bot 的另一场聊天。 */
     readonly openChat: (sessionId: string) => void;
+    /** “在会话里看”（conversation.md 输出 82）：委托单详情里可跳转到“会话”视图并标出这一件；书房里没有，不给。 */
+    readonly viewInSessions?: (root: string, workId: string) => void;
     readonly report: (code: string, message: string) => void;
 }
 
@@ -123,7 +125,7 @@ export function createDelegates(deps: DelegatesDeps): Delegates {
             t,
             now: deps.now,
             newId: deps.newId,
-            viewInSessions: false,
+            viewInSessions: deps.viewInSessions !== undefined,
             stopWaiting: true,
             report: deps.report,
         });
@@ -215,6 +217,12 @@ export function createDelegates(deps: DelegatesDeps): Delegates {
                     case "work.openSession":
                         deps.host.act({type: "session.select", sessionId: action.id});
                         return;
+                    case "work.viewInSessions": {
+                        const entry = entries.value.find((candidate) => candidate.work.id === action.id);
+                        const root = entry?.chat.sessionId ?? deps.host.sessionId.value;
+                        if (root !== null) deps.viewInSessions?.(root, action.id);
+                        return;
+                    }
                     case "input.submit":
                         void answer(action.batchKey, action.resolutions as PendingResolution);
                         return;

@@ -125,7 +125,7 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
             };
             return {did, tree: () => made.treeOf("nbook.bots", gated, gated.contacts.value[0]!)!, handle: (action: Parameters<typeof made.handle>[1]) => made.handle(KEY, action, host), dispose: made.dispose};
         },
-        delegates: () => createDelegates({
+        delegates: (viewInSessions?: (root: string, workId: string) => void) => createDelegates({
             host: {sessionId, owner: owner as never, act: (action) => void selected.push(action)},
             providerOf: () => gated,
             trees: fakeTrees,
@@ -140,6 +140,7 @@ function setup(options: {items?: readonly OwnerChat[]; chatty?: boolean} = {}) {
             now: () => 10_000,
             newId,
             openChat: (id) => void openedChats.push(id),
+            ...(viewInSessions === undefined ? {} : {viewInSessions}),
             report: () => undefined,
         }),
     };
@@ -343,5 +344,16 @@ describe("委托单", () => {
         const delegates = world.delegates();
         world.push(MAIN, [item("查旧俗", MAIN)]);
         expect(delegates.view.value?.works.map((work) => [work.title, work.chat.title])).toEqual([["查旧俗", "主聊天"]]);
+    });
+
+    test("委托单详情提供“在会话里看”入口并回传所属聊天的根与活 id", () => {
+        const world = setup();
+        const viewed: [string, string][] = [];
+        const delegates = world.delegates((root, workId) => void viewed.push([root, workId]));
+        world.push(SIDE, [item("查旧俗", SIDE)]);
+        delegates.showWork("查旧俗");
+        expect(delegates.view.value?.detail?.actions.viewInSessions).toBe(true);
+        delegates.handle({type: "work.viewInSessions", id: "查旧俗"});
+        expect(viewed).toEqual([[SIDE, "查旧俗"]]);
     });
 });

@@ -35,6 +35,8 @@ const props = defineProps<{
     appearance: "light" | "dark";
     /** 设置窗口此刻开着没有；没有打开它的命令时为 null，不画。 */
     settings: {readonly open: boolean} | null;
+    /** 是否有其它 Bot 正在等你处理：只在为真时于顶栏右端亮一枚安静的状态点（fusion.md 规则 5）。 */
+    botWaiting?: boolean;
     /** 作品菜单：打开项目、回到书架与四组应用菜单。 */
     menuItems: DropdownMenuItemData[];
 }>();
@@ -50,6 +52,7 @@ const emit = defineEmits<{
     (event: "run-item", itemId: string): void;
     (event: "toggle-appearance"): void;
     (event: "toggle-settings"): void;
+    (event: "focus-waiting-bot"): void;
 }>();
 
 /** 横向最多摆几个场景，多的进“更多场景”。 */
@@ -203,6 +206,17 @@ function onMode(value: unknown): void {
     </div>
 
     <div ref="endEl" class="scene-bar__end">
+        <button
+            v-if="props.botWaiting"
+            type="button"
+            class="scene-bar__waiting-dot nb-ui-focus-ring"
+            :aria-label="text('titlebar.botWaiting')"
+            :title="text('titlebar.botWaiting')"
+            data-titlebar-bot-waiting
+            @click="emit('focus-waiting-bot')"
+        >
+            <span class="scene-bar__waiting-pip" aria-hidden="true"></span>
+        </button>
         <template v-if="showActions">
             <button
                 v-for="action in actions"
@@ -480,6 +494,33 @@ function onMode(value: unknown): void {
     height: 6px;
     border-radius: 50%;
     background: var(--accent-main);
+}
+
+/* 顶栏唯一状态点：别的 Bot 等你处理时亮起，不写名字、不闪动（fusion.md 规则 5）。 */
+.scene-bar__waiting-dot {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-button-sm);
+    background: transparent;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.scene-bar__waiting-dot:hover {
+    background: var(--workbench-wash-hover);
+}
+
+.scene-bar__waiting-pip {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--status-warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warning) 18%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

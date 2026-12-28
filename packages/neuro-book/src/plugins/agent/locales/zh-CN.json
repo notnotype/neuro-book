@@ -447,7 +447,14 @@
             "showOutput": "看输出",
             "hideOutput": "收起输出",
             "openOutput": "打开输出文件 {{path}}",
-            "outputUnavailable": "输出读不到"
+            "outputUnavailable": "输出读不到",
+            "batchTitle": "派出去的活 · {{count}} 路",
+            "batchSingle": "派出去的活 · {{name}}",
+            "batchWaiting": "{{count}} 件等你",
+            "batchRunning": "{{count}} 件在做",
+            "batchDone": "{{count}} 件已完成",
+            "batchFailed": "{{count}} 件出错",
+            "batchOpenDetail": "点击查看这件活的详情"
         },
         "eval": {
             "label": "运行代码",
@@ -700,6 +707,9 @@
         "focus-session": {
             "title": "切到 Agent 会话"
         },
+        "focus-waiting-bot": {
+            "title": "切到等你的 Bot"
+        },
         "search-sessions": {
             "title": "搜索会话"
         },
@@ -744,6 +754,9 @@
         },
         "canLearn": {
             "reason": "没有打开作品，或者还没有模型"
+        },
+        "otherBotWaiting": {
+            "reason": "没有其它 Bot 在等你处理"
         }
     },
     "settingsPages": {

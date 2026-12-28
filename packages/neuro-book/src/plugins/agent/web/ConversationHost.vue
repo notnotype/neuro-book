@@ -74,7 +74,7 @@ const props = defineProps<{
     lesson?: Lesson | null;
     /** “派出去的活”（conversation.md 输出 83，`work-tray.ts`）：bot 的主对话里画在输入框上面，并取代顶栏的子代理入口（输出 43）。 */
     workTray?: WorkTray | null;
-    /** 委托单（bots/delegates.md，`delegates.ts`）：开着 bot 的聊天时头上多一个“聊天、委托单”的切换，委托单盖在聊天上。写作搭子与书房不给。 */
+    /** 委托单（bots/delegates.md，`delegates.ts`）：开着 bot 的聊天时头上多一个“聊天、委托单”的切换，委托单盖在聊天上。 */
     delegates?: Delegates | null;
 }>();
 
@@ -133,8 +133,10 @@ provide(toolActionKey, (tool, toolId) => toolActionOf(props.registry, tool, tool
 const headTargets = computed(() => {
     const slots = props.head?.slots.value ?? null;
     if (slots === null) return null;
-    const {start, title, end, handle} = slots;
-    return start instanceof HTMLElement && title instanceof HTMLElement && end instanceof HTMLElement && handle instanceof HTMLElement ? {start, title, end, anchor: handle} : null;
+    const {start, title, afterTitle, end, handle} = slots;
+    return start instanceof HTMLElement && title instanceof HTMLElement && end instanceof HTMLElement && handle instanceof HTMLElement
+        ? {start, title, ...(afterTitle instanceof HTMLElement ? {afterTitle} : {}), end, anchor: handle}
+        : null;
 });
 /** 会话列表开着没有：本地持有，按面板头的标题切换、写回标题按钮的 `aria-expanded`；头回到内容里时照旧开着。 */
 const sessionsOpen = ref(false);
@@ -181,8 +183,19 @@ watch([() => props.host.ctx.value.session?.id ?? null, () => props.host.ctx.valu
     if (empty) void props.recent.refresh();
 }, {immediate: true});
 
-/** 顶栏的新建也要先选 Profile。 */
+/** 顶栏的新建也要先选 Profile；一行托盘与批活条的 `work.show` 交给委托单详情。 */
 async function onAction(action: AgentViewAction): Promise<void> {
+    if (action.type === "work.show") {
+        if (props.delegates != null) {
+            if (action.id === null) props.delegates.show();
+            else props.delegates.showWork(action.id);
+            return;
+        }
+        if (action.id !== null) {
+            props.host.act({type: "session.select", sessionId: action.id});
+            return;
+        }
+    }
     if (props.workTray?.handle(action) === true) return;
     if (action.type === "statusLine.toggle") {
         props.statusLine.toggle(action.id);
@@ -238,13 +251,13 @@ defineExpose({
         :welcome="props.welcome"
         :draft-profile="props.draftProfile"
         :status-line="props.statusLine.setting"
+        head-align="start"
         :head-targets="headTargets"
         :head-window-drag="props.head?.ownHead.value === true"
         :sessions-open="sessionsOpen"
         :closable="typeof props.close === 'function'"
         :attention="props.lesson?.attention.value ?? null"
         :tray="props.workTray?.tray.value ?? null"
-        :follow-up="props.workTray?.followUp.value ?? null"
         :covered="delegatesShown"
         @update:sessions-open="(open: boolean) => (sessionsOpen = open)"
         @action="onAction"
@@ -272,10 +285,11 @@ defineExpose({
                 </div>
             </Transition>
         </template>
-        <template v-if="!ownedChat || delegatesView !== null" #head-trailing>
-            <SegmentedControl v-if="delegatesView !== null" class="shrink-0" size="xs" :model-value="delegatesShown ? 'delegates' : 'chat'" :options="faces" :aria-label="t('conversation.delegates.switch')" data-delegates-switch @update:model-value="showFace" />
+        <template v-if="delegatesView !== null" #head-after>
+            <SegmentedControl class="shrink-0" size="xs" :model-value="delegatesShown ? 'delegates' : 'chat'" :options="faces" :aria-label="t('conversation.delegates.switch')" data-delegates-switch @update:model-value="showFace" />
+        </template>
+        <template v-if="!ownedChat" #head-trailing>
             <SubagentsEntry
-                v-else
                 :profiles="props.subagents.profiles"
                 :seen="props.subagents.seen"
                 :results="props.subagents.results"
@@ -299,8 +313,8 @@ defineExpose({
 .delegates-cover {
     position: absolute;
     inset: 0;
-    /* 和它盖住的聊天区同一个底色：区域的面由外壳按主题给。 */
-    background: var(--shell-tool-surface, var(--panel-surface));
+    /* 和它盖住的聊天白纸同一个底色（fusion.md 第 1 批）。 */
+    background: var(--panel-surface);
 }
 .delegates-fade-enter-active {
     transition: opacity var(--motion-base) var(--ease-layout);

@@ -537,9 +537,24 @@ export interface ViewHeadSlots {
     readonly start: object;
     /** 在标题按钮里面：只放文字与图标，不放可交互的元素。 */
     readonly title: object;
+    /** 紧挨在靠左标题后面的位置（`ViewHeadAlign` 为 `"start"` 时给出，不在按钮里面，可放切换器等交互控件）。 */
+    readonly afterTitle?: object;
     readonly end: object;
     /** 标题按钮本身：浮层锚在它上面，关掉后焦点回到它。 */
     readonly handle: object;
+}
+
+/**
+ * 内置视图声明卡片底色的标记：`const view: ViewImplementation & ViewSurfaceOptIn = {load, [VIEW_SURFACE]: "paper"}`。
+ * 缺省按工具面板面（`--shell-tool-surface`）；声明 `"paper"` 时卡片整体（含面板头）使用白纸底色（`--panel-surface`），与左栏分开。
+ * 不经插件 SDK 导出，只给内置视图。
+ */
+export const VIEW_SURFACE: unique symbol = Symbol("nbook.workbench/view-surface");
+
+export type ViewSurface = "tool" | "paper";
+
+export interface ViewSurfaceOptIn {
+    readonly [VIEW_SURFACE]: ViewSurface;
 }
 
 /**

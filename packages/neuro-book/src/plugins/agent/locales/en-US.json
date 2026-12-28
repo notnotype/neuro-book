@@ -447,7 +447,14 @@
             "showOutput": "Show output",
             "hideOutput": "Hide output",
             "openOutput": "Open output file {{path}}",
-            "outputUnavailable": "Output is not readable"
+            "outputUnavailable": "Output is not readable",
+            "batchTitle": "Dispatched work · {{count}}",
+            "batchSingle": "Dispatched · {{name}}",
+            "batchWaiting": "{{count}} waiting",
+            "batchRunning": "{{count}} running",
+            "batchDone": "{{count}} done",
+            "batchFailed": "{{count}} failed",
+            "batchOpenDetail": "Open task details"
         },
         "eval": {
             "label": "Run code",
@@ -700,6 +707,9 @@
         "focus-session": {
             "title": "Go to Agent session"
         },
+        "focus-waiting-bot": {
+            "title": "Switch to waiting bot"
+        },
         "search-sessions": {
             "title": "Search sessions"
         },
@@ -744,6 +754,9 @@
         },
         "canLearn": {
             "reason": "No project is open, or there is no model yet"
+        },
+        "otherBotWaiting": {
+            "reason": "No other bot is waiting for you"
         }
     },
     "settingsPages": {
