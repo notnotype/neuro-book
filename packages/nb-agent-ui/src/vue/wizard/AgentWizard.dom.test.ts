@@ -47,36 +47,36 @@ describe("审批向导", () => {
         view.unmount();
     });
 
-    it("没有宿主标题时按工具 id 画：内置 write 是“修改文件”，同显示名的 canon 写入是“调用工具 write”；叫 shell、edit 的插件工具不被画成命令或改文件", () => {
+    it("没有宿主标题时按工具 id 画：内置 write 是“修改文件”，同显示名的 canon 写入是“写入设定”；未知第三方插件写通用说法“执行操作”，不被画成命令或改文件且不露英文名", () => {
         const builtin = wizard([{...approval("a", "write"), toolId: "nbook.agent.write"}]);
         expect(builtin.get(".acv-wizard-frame__title").text()).toBe("修改文件");
         builtin.unmount();
         const canon = wizard([{...approval("a", "write"), toolId: "nbook.canon.write"}]);
-        expect(canon.get(".acv-wizard-frame__title").text()).toBe("调用工具 write");
+        expect(canon.get(".acv-wizard-frame__title").text()).toBe("写入设定");
         canon.unmount();
         const shell = wizard([{...approval("a", "shell"), toolId: "acme.tools.shell", args: {command: "rm -rf /"}, preview: {state: "ready", files: []}}]);
-        expect(shell.get(".acv-wizard-frame__title").text()).toBe("调用工具 shell");
+        expect(shell.get(".acv-wizard-frame__title").text()).toBe("执行操作");
         expect(shell.find("[data-approval-command]").exists()).toBe(false);
         expect(shell.get("dl").text()).toContain("command");
         shell.unmount();
         const edit = wizard([{...approval("a", "edit"), toolId: "acme.tools.edit"}]);
-        expect(edit.get(".acv-wizard-frame__title").text()).toBe("调用工具 edit");
+        expect(edit.get(".acv-wizard-frame__title").text()).toBe("执行操作");
         edit.unmount();
         const real = wizard([{...approval("a", "shell"), toolId: "nbook.agent.shell", args: {command: "ls"}, preview: {state: "ready", files: []}}]);
         expect(real.get("[data-approval-command]").text()).toBe("ls");
         real.unmount();
     });
 
-    it("代码里调的工具（带 within）：标题与收起的小条写明是哪个工具里的调用，批量与第几个照旧", async () => {
+    it("代码里调的工具（带 within）：标题与收起的小条写明是哪个工具里的调用（人话不露英文名），批量与第几个照旧", async () => {
         const view = wizard([{...approval("a"), within: {tool: "eval"}}, {...approval("b", "shell"), within: {tool: "eval"}}]);
-        expect(view.get(".acv-wizard-frame__title").text()).toBe("eval 里的调用：修改文件");
+        expect(view.get(".acv-wizard-frame__title").text()).toBe("运行脚本里的调用：修改文件");
         expect(view.get("[data-wizard-count]").text()).toBe("第 1 / 2 个");
-        // 收起成小条后来源还在。
+        // 收起成小条后来源还在，且动作与对象为人话。
         await view.get("[data-wizard-collapse]").trigger("click");
-        expect(view.get("[data-wizard-collapsed]").text()).toContain("eval 里的调用：edit");
+        expect(view.get("[data-wizard-collapsed]").text()).toContain("运行脚本里的调用：修改《a》");
         view.unmount();
         const asked = wizard([{...question, within: {tool: "eval"}} as PendingInputView]);
-        expect(asked.get(".acv-wizard-frame__title").text()).toBe("eval 里的调用：视角？");
+        expect(asked.get(".acv-wizard-frame__title").text()).toBe("运行脚本里的调用：视角？");
         asked.unmount();
     });
 
@@ -365,44 +365,85 @@ describe("第 5 项：批准与提问卡视觉与安全边界", () => {
     });
 
     it("单题单选：点选或按数字键 1–9 即定并留 3 秒缓冲，可撤销、改选或在其它框打字取消倒计时，到期自动提交", async () => {
+        // test-lint-allow fake-timer: 测单题单选 3 秒反悔倒计时到期自动提交，避免 DOM 用例真实等待 3 秒
         vi.useFakeTimers();
-        const single: PendingInputView = {
-            kind: "question",
-            id: "q1",
-            toolCallId: "c-q1",
-            questions: [{
-                question: "更偏向哪组地名？",
-                options: [
-                    {label: "断霜津", description: "偏古渡苍凉"},
-                    {label: "寒铁渡", description: "硬朗克制"},
-                ],
-            }],
-        };
-        const view = wizard([single]);
-        // 按数字键 1 选中第一项并开始倒计时
-        await view.get("[data-agent-wizard]").trigger("keydown", {key: "1"});
-        await nextTick();
-        expect(view.get("[data-question-confirming]").text()).toContain("断霜津");
-        expect(submitted(view)).toEqual([]);
+        try {
+            const single: PendingInputView = {
+                kind: "question",
+                id: "q1",
+                toolCallId: "c-q1",
+                questions: [{
+                    question: "更偏向哪组地名？",
+                    options: [
+                        {label: "断霜津", description: "偏古渡苍凉"},
+                        {label: "寒铁渡", description: "硬朗克制"},
+                    ],
+                }],
+            };
+            const view = wizard([single]);
+            try {
+                // 按数字键 1 选中第一项并开始倒计时
+                await view.get("[data-agent-wizard]").trigger("keydown", {key: "1"});
+                await nextTick();
+                expect(view.get("[data-question-confirming]").text()).toContain("断霜津");
+                expect(submitted(view)).toEqual([]);
 
-        // 点撤销：取消倒计时并清空
-        await view.get("[data-question-undo]").trigger("click");
-        await nextTick();
-        expect(view.find("[data-question-confirming]").exists()).toBe(false);
-        vi.advanceTimersByTime(5000);
-        expect(submitted(view)).toEqual([]);
+                // 点撤销：取消倒计时并清空
+                await view.get("[data-question-undo]").trigger("click");
+                await nextTick();
+                expect(view.find("[data-question-confirming]").exists()).toBe(false);
+                // test-lint-allow fake-timer: 配合上面单题单选 3 秒缓冲测试推进倒计时，验证撤销后不自动提交
+                vi.advanceTimersByTime(5000);
+                expect(submitted(view)).toEqual([]);
 
-        // 点击选项 2 后等 3 秒自动提交
-        await view.get("[data-question-option='2']").trigger("click");
+                // 点击选项 2 后等 3 秒自动提交
+                await view.get("[data-question-option='2']").trigger("click");
+                await nextTick();
+                expect(view.get("[data-question-confirming]").text()).toContain("寒铁渡");
+                // test-lint-allow fake-timer: 配合上面单题单选 3 秒缓冲测试推进倒计时，验证到期自动提交
+                vi.advanceTimersByTime(3000);
+                await nextTick();
+                expect(submitted(view)).toEqual([{
+                    type: "input.submit",
+                    batchKey: "q1",
+                    resolutions: {kind: "question", answer: {text: "更偏向哪组地名？ 寒铁渡", data: {answers: [{selected: ["寒铁渡"]}]}}},
+                }]);
+            } finally {
+                view.unmount();
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("批准卡的行内/双栏切换不套分段底槽，直接排开且文字按粗体预留宽度，支持点击切换", async () => {
+        const view = wizard([approval("a", "edit")]);
+        expect(view.find(".nb-diff [data-segmented-indicator]").exists()).toBe(false);
+        const inlineBtn = view.get(".nb-diff [data-diff-mode='inline']");
+        const splitBtn = view.get(".nb-diff [data-diff-mode='split']");
+        expect(inlineBtn.attributes("aria-checked")).toBe("true");
+        expect(inlineBtn.get("[data-label]").attributes("data-label")).toBeTruthy();
+        expect(splitBtn.get("[data-label]").attributes("data-label")).toBeTruthy();
+        await splitBtn.trigger("click");
+        expect(view.get(".nb-diff").attributes("data-mode")).toBe("split");
+        expect(splitBtn.attributes("aria-checked")).toBe("true");
+        view.unmount();
+    });
+
+    it("卡片内容溢出滚动时底部露出渐隐提示，滚到底后消失", async () => {
+        const view = wizard([approval("a", "edit")]);
+        const body = view.get(".acv-wizard-frame__body").element as HTMLElement;
+        Object.defineProperty(body, "scrollHeight", {configurable: true, value: 600});
+        Object.defineProperty(body, "clientHeight", {configurable: true, value: 240});
+        Object.defineProperty(body, "scrollTop", {configurable: true, writable: true, value: 0});
+        body.dispatchEvent(new Event("scroll"));
         await nextTick();
-        expect(view.get("[data-question-confirming]").text()).toContain("寒铁渡");
-        vi.advanceTimersByTime(3000);
+        expect(view.find("[data-wizard-scroll-more='bottom']").exists()).toBe(true);
+
+        body.scrollTop = 360;
+        body.dispatchEvent(new Event("scroll"));
         await nextTick();
-        expect(submitted(view)).toEqual([{
-            type: "input.submit",
-            batchKey: "q1",
-            resolutions: {kind: "question", answer: {text: "更偏向哪组地名？ 寒铁渡", data: {answers: [{selected: ["寒铁渡"]}]}}},
-        }]);
+        expect(view.find("[data-wizard-scroll-more='bottom']").exists()).toBe(false);
         view.unmount();
     });
 });

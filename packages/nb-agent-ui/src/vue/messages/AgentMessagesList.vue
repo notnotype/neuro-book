@@ -450,12 +450,16 @@ onUpdated(() => {
     padding: 0 28px 0 30px;
     border: var(--border-w) solid transparent;
     border-radius: var(--radius-button-sm);
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    background: var(--bg-subtle);
     color: var(--text-main);
     font-family: inherit;
     font-size: var(--text-sm);
     line-height: 20px;
     transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+
+:root[data-nb-appearance="dark"] .acv-messages-list__search-input {
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--bg-sidebar));
 }
 
 .acv-messages-list__search-input::placeholder {
@@ -566,11 +570,20 @@ onUpdated(() => {
 
 .acv-messages-list__own:hover .acv-messages-list__row,
 .acv-messages-list__item.is-menu .acv-messages-list__row {
-    background: var(--bg-hover);
+    background: var(--bg-subtle);
 }
 
 .acv-messages-list__row.is-current {
-    background: color-mix(in srgb, var(--text-main) 8%, transparent);
+    background: var(--bg-main);
+}
+
+:root[data-nb-appearance="dark"] .acv-messages-list__own:hover .acv-messages-list__row,
+:root[data-nb-appearance="dark"] .acv-messages-list__item.is-menu .acv-messages-list__row {
+    background: color-mix(in srgb, var(--bg-hover) 48%, var(--bg-sidebar));
+}
+
+:root[data-nb-appearance="dark"] .acv-messages-list__row.is-current {
+    background: color-mix(in srgb, var(--bg-hover) 72%, var(--bg-sidebar));
 }
 
 /* 展开着：底色标在下面开着的那一场上，这一行只加重名字。 */

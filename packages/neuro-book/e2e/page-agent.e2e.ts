@@ -161,7 +161,7 @@ async function runEval(page: Page, label: string, code: string, approvals?: (wiz
     await send(page, label);
     const wizard = page.locator("[data-agent-wizard]");
     const title = wizard.locator(".acv-wizard-frame__title");
-    await expect(title).toHaveText("调用工具 eval");
+    await expect(title).toHaveText("运行脚本");
     await wizard.locator("[data-approval-decision='allow']").click();
     await approvals?.(wizard, title);
     await expect(page.getByText(reply, {exact: true})).toBeVisible();
@@ -211,7 +211,7 @@ test.describe("询问模式下的一个窗口", () => {
             "try { await ui.screenshot(); return JSON.stringify({ok: true}); }",
             "catch (error) { return JSON.stringify({ok: false, code: error.code, name: error.name}); }",
         ].join("\n"), async (wizard, title) => {
-            await expect(title).toHaveText("eval 里的调用：调用工具 screenshot");
+            await expect(title).toHaveText("运行脚本里的调用：截取画面");
             await wizard.locator("[data-approval-decision='deny']").click();
         })) as {ok: boolean; code?: string; name?: string};
         expect(denied).toEqual({ok: false, code: "user-denied", name: "ToolCallError"});
@@ -219,7 +219,7 @@ test.describe("询问模式下的一个窗口", () => {
 
         // 批准：整个窗口的截图。
         const shot = JSON.parse(await runEval(page, "截整个窗口", "return JSON.stringify(await ui.screenshot());", async (wizard, title) => {
-            await expect(title).toHaveText("eval 里的调用：调用工具 screenshot");
+            await expect(title).toHaveText("运行脚本里的调用：截取画面");
             await wizard.locator("[data-approval-decision='allow']").click();
         })) as {window: {path: string; width: number; height: number}; target: string; width: number; height: number};
         expect(shot.target).toBe("window");
@@ -234,7 +234,7 @@ test.describe("询问模式下的一个窗口", () => {
 
         // 按元素截：审批卡写出要截的元素；图是那个元素的大小。
         const element = JSON.parse(await runEval(page, "截一个按钮", "return JSON.stringify(await ui.screenshot({of: {role: 'button', name: '回到书架', nth: 0}}));", async (wizard, title) => {
-            await expect(title).toHaveText("eval 里的调用：调用工具 screenshot");
+            await expect(title).toHaveText("运行脚本里的调用：截取画面");
             await expect(wizard).toContainText("回到书架");
             await wizard.locator("[data-approval-decision='allow']").click();
         })) as {target: string; width: number; height: number};

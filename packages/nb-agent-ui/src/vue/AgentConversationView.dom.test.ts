@@ -1020,7 +1020,7 @@ describe("宿主每秒换 now", () => {
         expect(view.find("[data-agent-dock]").exists()).toBe(true);
         expect(view.find("[data-agent-wizard]").exists()).toBe(false);
         expect(view.get(".acv-composer").isVisible()).toBe(true);
-        expect(view.get("[role='status']").text()).toContain("子代理「核对员」：要你批准 write");
+        expect(view.get("[role='status']").text()).toContain("子代理「核对员」：写入《a》");
 
         await view.setProps({ctx: {...context(), pendingInputs: [docked, blocking]}});
         expect(view.get("[data-agent-wizard]").text()).toContain("视角？");
@@ -1089,7 +1089,7 @@ describe("宿主每秒换 now", () => {
     it("placement 为 dock：显示名都是 write 的 canon 写入与内置 write，“本会话都批准”不带过去；读屏播报写宿主给的标题", async () => {
         const approval = (id: string, toolId: string, title?: string) => ({kind: "approval" as const, id, toolCallId: `c-${id}`, tool: "write", toolId, ...(title === undefined ? {} : {title}), args: {}, preview: {state: "ready" as const, files: []}});
         const view = mountView("zh-CN", {}, {ctx: dockCtx([approval("a1", "nbook.canon.write", "修改设定"), approval("a2", "nbook.agent.write"), approval("a3", "nbook.canon.write", "修改设定")])});
-        expect(view.get("[role='status']").text()).toContain("要你批准 修改设定");
+        expect(view.get("[role='status']").text()).toContain("修改设定");
         await view.get("[data-dock-expand]").trigger("click");
         await view.get("[data-approval-decision='allow-session']").trigger("click");
         const submitted = (view.emitted("action") ?? []).map(([action]) => action as AgentViewAction).filter((action) => action.type === "input.submit");

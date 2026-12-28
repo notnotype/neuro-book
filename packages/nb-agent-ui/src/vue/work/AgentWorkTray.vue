@@ -121,6 +121,7 @@ function onSummaryClick(): void {
                     </template>
                 </span>
 
+                <span v-if="props.preview !== ''" class="acv-work__sep" data-work-preview-sep aria-hidden="true">·</span>
                 <span v-if="props.preview !== ''" class="acv-work__preview" :title="props.preview">{{ props.preview }}</span>
                 <span class="acv-work__spacer" aria-hidden="true" />
                 <span
@@ -170,8 +171,8 @@ function onSummaryClick(): void {
     padding: 0 10px 0 12px;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
-    /* 比 --bg-subtle 更轻且在暗色下相对白纸微微提亮，贴合定稿的轻盈色阶。 */
-    background: color-mix(in srgb, var(--bg-hover) 35%, var(--panel-surface));
+    /* 暖宣纸微暖浅面：亮色贴近定稿暖纸色，暗色相对白纸微微提亮。 */
+    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
     color: var(--text-secondary);
     text-align: start;
     cursor: pointer;
@@ -180,8 +181,16 @@ function onSummaryClick(): void {
 
 .acv-work__bar:hover {
     border-color: var(--border-color);
-    background: color-mix(in srgb, var(--bg-hover) 70%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
     color: var(--text-main);
+}
+
+:root[data-nb-appearance="dark"] .acv-work__bar {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .acv-work__bar:hover {
+    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
 }
 
 .acv-work__bar.is-waiting:hover {
@@ -267,8 +276,11 @@ function onSummaryClick(): void {
     flex-shrink: 0;
 }
 
-/* 展开的就地停靠区与这行同宽对齐，不套二次卡片外框。 */
+/* 展开的就地停靠区与这行同宽对齐，不套二次卡片外框；最高不超过视图可用高度的六成。 */
 .acv-work__dock {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     --acv-dock-max-width: 100%;
     --acv-dock-margin: 0;
     --acv-dock-px: 0px;

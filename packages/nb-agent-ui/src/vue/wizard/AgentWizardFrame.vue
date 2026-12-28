@@ -3,7 +3,7 @@
  * 审批与提问向导共用的外框（见同名 `.md`）：标题行、内部滚动的内容区、底部的按钮。磨砂表面与其它浮层相同，用浮层外框类，
  * 所以这里不写模糊（packages/nb-ui/docs/ui-development-spec.md 的浮层表）。
  */
-import {computed, inject} from "vue";
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, onUpdated, ref} from "vue";
 import {IconButton} from "@notnotype/nb-ui/components";
 
 import {useAgentText} from "../host";
@@ -35,6 +35,38 @@ const title = computed(() => (docked.value?.source === undefined ? props.title :
 const displayDetail = computed(() => (props.detail === undefined ? "" : formatDisplayAddress(props.detail)));
 /** 停靠区里两个计数都写：第几个事项、这个事项的第几题（提问有几题时）。 */
 const count = computed(() => (docked.value === null ? props.count : [docked.value.count, props.count].filter((part) => part !== undefined && part !== "").join(" · ") || undefined));
+
+// ─── 内容区滚动提示：超过六成限高滚着看时，底部露出渐隐，让人看出下面还有内容 ──
+
+const bodyRef = ref<HTMLElement | null>(null);
+const hasMoreBelow = ref(false);
+let bodyObserver: ResizeObserver | null = null;
+
+function syncScrollCue(): void {
+    const el = bodyRef.value;
+    if (el === null) {
+        hasMoreBelow.value = false;
+        return;
+    }
+    hasMoreBelow.value = el.scrollHeight - el.clientHeight - el.scrollTop > 4;
+}
+
+onMounted(() => {
+    void nextTick(syncScrollCue);
+    if (typeof ResizeObserver === "function" && bodyRef.value !== null) {
+        bodyObserver = new ResizeObserver(syncScrollCue);
+        bodyObserver.observe(bodyRef.value);
+    }
+});
+
+onUpdated(() => {
+    syncScrollCue();
+});
+
+onBeforeUnmount(() => {
+    bodyObserver?.disconnect();
+    bodyObserver = null;
+});
 </script>
 
 <template>
@@ -53,8 +85,11 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
                 <IconButton v-if="docked?.open" icon-class="i-lucide-square-arrow-out-up-right" size="sm" :title="t('dock.openSession')" :aria-label="t('dock.openSession')" data-dock-open @click="docked.open()" />
                 <IconButton icon-class="i-lucide-chevron-down" size="sm" :title="t('wizard.collapse')" :aria-label="t('wizard.collapse')" data-wizard-collapse @click="emit('collapse')" />
             </div>
-            <div class="acv-wizard-frame__body" :class="{'is-tall': props.tall}">
-                <slot />
+            <div class="acv-wizard-frame__body-wrap">
+                <div ref="bodyRef" class="acv-wizard-frame__body" :class="{'is-tall': props.tall}" @scroll.passive="syncScrollCue">
+                    <slot />
+                </div>
+                <div v-if="hasMoreBelow" class="acv-wizard-frame__scroll-more" data-wizard-scroll-more="bottom" aria-hidden="true" />
             </div>
             <div class="acv-wizard-frame__foot">
                 <slot name="foot" />
@@ -122,7 +157,7 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
 
 /* 停靠的面不用浮层的阴影档、圆角同输入框（design-language.md“停靠的面不用浮层的阴影档”）。 */
 .acv-wizard-frame.is-docked {
-    /* 限高在停靠区上（视图高度的 40%），外框跟着收缩，里面那层滚动。 */
+    /* 限高在停靠区上（视图高度的 60%），外框跟着收缩，里面那层滚动。 */
     max-height: none;
     min-height: 0;
     border-radius: var(--radius-panel);
@@ -135,13 +170,17 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
     overflow: hidden;
     padding: 2px 8px;
     border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    background: color-mix(in srgb, var(--bg-subtle) 72%, var(--panel-surface));
     color: var(--text-secondary);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     line-height: 1.4;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+:root[data-nb-appearance="dark"] .acv-wizard-frame__detail {
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--panel-surface));
 }
 
 .acv-wizard-frame__spacer {
@@ -155,8 +194,16 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
     font-variant-numeric: tabular-nums;
 }
 
-.acv-wizard-frame__body {
+.acv-wizard-frame__body-wrap {
+    position: relative;
+    display: flex;
     flex: 0 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.acv-wizard-frame__body {
+    flex: 1 1 auto;
     min-height: 0;
     /* 这里滚动就会裁掉贴边控件的焦点环：留出环的宽度，再用负外边距抵消，内容的位置不变。 */
     margin: -4px;
@@ -164,6 +211,18 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
     overflow: auto;
     /* 审批的命令、diff 与参数要能复制；停靠态在消息流之外，所以写在这里，不靠宿主容器（nb-ui 规范的“文字能否选中”）。 */
     user-select: text;
+}
+
+/* 还有可滚内容时底部压一道宣纸渐隐，不遮点选，滚到底自动消失。 */
+.acv-wizard-frame__scroll-more {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    height: 28px;
+    background: linear-gradient(to bottom, transparent, var(--panel-surface) 92%);
+    pointer-events: none;
 }
 
 .acv-wizard-frame__body.is-tall {

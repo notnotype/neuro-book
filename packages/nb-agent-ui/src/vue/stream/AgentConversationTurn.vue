@@ -638,11 +638,15 @@ function bare(message: UserMessageView): boolean {
     padding: 11px 16px;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: 16px 16px 5px 16px;
-    /* 相比 --bg-subtle 更轻盈，且在暗色下相对白纸 --panel-surface 微微提亮而非下沉。 */
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+    /* 暖宣纸浅暖气泡：亮色贴近定稿，暗色相对白纸 --panel-surface 微微提亮而非下沉。 */
+    background: color-mix(in srgb, var(--bg-subtle) 65%, var(--panel-surface));
     color: var(--text-main);
     font-size: var(--text-md);
     line-height: 1.65;
+}
+
+:root[data-nb-appearance="dark"] .acv-user-bubble {
+    background: color-mix(in srgb, var(--bg-hover) 48%, var(--panel-surface));
 }
 
 .acv-message:not([data-self="true"]) .acv-user-bubble {

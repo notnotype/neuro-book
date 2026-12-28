@@ -13,6 +13,8 @@ const props = withDefaults(defineProps<{
     icon: string;
     label: string;
     detail?: string;
+    /** 操作对象的悬停完整提示（例如展示可读路径时保留完整内部地址）。 */
+    detailTitle?: string;
     stat?: {added: number | null; removed: number | null} | null;
     status?: CollapsibleRowStatus;
     expanded?: boolean;
@@ -20,6 +22,7 @@ const props = withDefaults(defineProps<{
     runningLabel?: string;
 }>(), {
     detail: "",
+    detailTitle: undefined,
     stat: null,
     status: "done",
     expanded: undefined,
@@ -51,7 +54,7 @@ const showRemoved = computed(() => props.stat !== null && props.stat.removed !==
         >
             <span :class="[props.icon, 'nb-collapsible-row__icon']" aria-hidden="true" />
             <span class="nb-collapsible-row__label">{{ props.label }}</span>
-            <span v-if="props.detail" class="nb-collapsible-row__detail">{{ props.detail }}</span>
+            <span v-if="props.detail" class="nb-collapsible-row__detail" :title="props.detailTitle || undefined">{{ props.detail }}</span>
             <span v-if="props.stat" class="nb-collapsible-row__stat">
                 <span v-if="showAdded" class="nb-collapsible-row__added">+{{ props.stat.added }}</span>
                 <span v-if="showRemoved" class="nb-collapsible-row__removed">-{{ props.stat.removed }}</span>

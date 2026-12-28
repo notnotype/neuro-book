@@ -9,6 +9,7 @@ import type {AgentConversationContext, AgentConversationServices, ToolCallView} 
 import {presentationOf, rendererLabel, type AgentViewRegistry, type ToolRendererEntry} from "../../registry";
 import {childFiles, notableChildren, type ChainBlock, type ToolStep, type TurnStatus} from "../../conversation-turns";
 import {describeChain, describeChildren, formatDuration} from "../../process-summary";
+import {formatSummaryAddresses, humanizeToolAction} from "../../tool-humanize";
 import {toolCallPhase} from "../../tool-status";
 import AgentMarkdown from "../parts/AgentMarkdown.vue";
 import AgentToolDetail from "../tools/AgentToolDetail.vue";
@@ -36,18 +37,40 @@ const emit = defineEmits<{
     (e: "action", action: ViewAction): void;
 }>();
 
-const {t, text} = useAgentText();
+const {t, text, locale} = useAgentText();
 const openSet = useOpenSet();
 
 function rendererOf(step: ToolStep): ToolRendererEntry {
     return props.registry.resolveTool(step.call.name, step.call.toolId);
 }
 
+function toolLabel(renderer: ToolRendererEntry, call: ToolCallView): string {
+    return renderer.id === "generic"
+        ? humanizeToolAction(call.toolId, call.name, locale.value)
+        : text(rendererLabel(renderer, call));
+}
+
+function toolRawSummary(renderer: ToolRendererEntry, call: ToolCallView): string {
+    const raw = renderer.summary(call);
+    return renderer.id === "generic" && raw === call.name ? "" : raw;
+}
+
+function toolDisplaySummary(renderer: ToolRendererEntry, call: ToolCallView): string {
+    return formatSummaryAddresses(toolRawSummary(renderer, call));
+}
+
+function toolDetailTitle(renderer: ToolRendererEntry, call: ToolCallView): string | undefined {
+    const raw = toolRawSummary(renderer, call);
+    const formatted = formatSummaryAddresses(raw);
+    return formatted !== raw ? raw : undefined;
+}
+
 /** 运行中的思维链摘要行换成正在执行的那一步，让人知道没有卡住。 */
 function chainLabel(): string {
     const active = props.chain.active;
     if (active !== null) {
-        return `${text(rendererLabel(rendererOf(active), active.call))} ${rendererOf(active).summary(active.call)}`.trim();
+        const renderer = rendererOf(active);
+        return `${toolLabel(renderer, active.call)} ${toolDisplaySummary(renderer, active.call)}`.trim();
     }
     return describeChain(props.chain.summary).parts.map(text).join(" · ");
 }
@@ -69,7 +92,7 @@ function childStep(parent: ToolStep, child: ToolCallView): ToolStep {
  */
 function cardSubtitle(step: ToolStep): string {
     const running = toolCallPhase(step.call.status) === "running";
-    const parts = [rendererOf(step).summary(step.call)];
+    const parts = [toolDisplaySummary(rendererOf(step), step.call)];
     const started = step.call.startedAt;
     if (running && started !== undefined) parts.push(formatDuration(Math.max(0, props.ctx.now - started)));
     const children = step.call.children ?? [];
@@ -78,7 +101,7 @@ function cardSubtitle(step: ToolStep): string {
         const active = running ? children.findLast((child) => toolCallPhase(child.status) === "running") : undefined;
         if (active !== undefined) {
             const renderer = props.registry.resolveTool(active.name, active.toolId);
-            parts.push(`${text(rendererLabel(renderer, active))} ${renderer.summary(active)}`.trim());
+            parts.push(`${toolLabel(renderer, active)} ${toolDisplaySummary(renderer, active)}`.trim());
         }
     }
     return parts.filter((part) => part !== "").join(" · ");
@@ -111,7 +134,8 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
                         :running-label="t('turn.running')"
                         icon="i-lucide-layers"
                         :label="entry.phrases.map(text).join(t('stream.phraseSeparator'))"
-                        :detail="entry.active ? rendererOf(entry.active).summary(entry.active.call) : ''"
+                        :detail="entry.active ? toolDisplaySummary(rendererOf(entry.active), entry.active.call) : ''"
+                        :detail-title="entry.active ? toolDetailTitle(rendererOf(entry.active), entry.active.call) : undefined"
                         :status="entry.active ? 'running' : 'done'"
                         :expanded="openSet.isOpen(entry.id, props.live)"
                         @update:expanded="openSet.set(entry.id, $event)"
@@ -160,7 +184,7 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
                     <CollapsibleCard
                         :running-label="t('turn.running')"
                         :icon="rendererOf(entry).icon"
-                        :title="text(rendererLabel(rendererOf(entry), entry.call))"
+                        :title="toolLabel(rendererOf(entry), entry.call)"
                         :subtitle="cardSubtitle(entry)"
                         :status="cardStatus(entry)"
                         :expanded="openSet.isOpen(entry.id)"

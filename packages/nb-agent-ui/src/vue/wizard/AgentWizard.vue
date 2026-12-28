@@ -12,7 +12,8 @@ import {computed, nextTick, onMounted, ref, watch} from "vue";
 import {IconButton} from "@notnotype/nb-ui/components";
 
 import type {InputResolution, JsonValue, PendingInputView} from "../../types";
-import {approvalLabel, approvalResolution, isApproval, isModeSwitch, isQuestions, questionResolution, readWizardState} from "../../wizard";
+import {formatApprovalSummary, humanizeToolAction} from "../../tool-humanize";
+import {approvalResolution, isApproval, isModeSwitch, isQuestions, questionResolution, readWizardState} from "../../wizard";
 import type {WizardState} from "../../wizard";
 import {useAgentText} from "../host";
 import type {ViewAction} from "../view-action";
@@ -27,7 +28,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{action: [action: ViewAction]}>();
 
-const {t} = useAgentText();
+const {t, locale} = useAgentText();
 const state = ref<WizardState>(readWizardState(props.state));
 const rootRef = ref<HTMLElement | null>(null);
 
@@ -108,11 +109,13 @@ function onKeydown(event: KeyboardEvent): void {
     setCollapsed(true);
 }
 
-/** 收起的小条写在等什么；代码里调的工具的事项同向导标题，写明是哪个工具里的调用。 */
+/** 收起的小条写在等什么；代码里调的工具的事项同向导标题，写明是哪个工具里的调用（全人话，不露英文工具名）。 */
 const collapsedWhat = computed(() => {
-    const within = (item: {within?: {tool: string}}, what: string) => (item.within === undefined ? what : t("wizard.within", {tool: item.within.tool, what}));
+    const within = (item: {within?: {tool: string}}, what: string) => (item.within === undefined
+        ? what
+        : t("wizard.within", {tool: humanizeToolAction(undefined, item.within.tool, locale.value), what}));
     const item = showApprovals.value ? approvals.value[Math.min(state.value.step, approvals.value.length - 1)] : null;
-    if (item !== undefined && item !== null) return within(item, approvalLabel(item));
+    if (item !== undefined && item !== null) return within(item, formatApprovalSummary(item, locale.value));
     if (modeSwitch.value !== null) return modeSwitch.value.toLabel;
     return questions.value === null ? "" : within(questions.value, questions.value.questions[0]?.question ?? "");
 });

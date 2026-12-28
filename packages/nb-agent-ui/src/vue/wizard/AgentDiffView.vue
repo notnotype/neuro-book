@@ -3,9 +3,8 @@
  * 审批向导内使用的文本 Diff 视图（原 nb-ui `DiffView` 下沉至此；纯文本算法仍来自 `@notnotype/nb-ui/diff`）。
  * 面向长篇写作：采用出版正文字体与柔和增删底色，隐藏内部 URI 前缀（完整地址放悬停提示）。
  */
-import {computed, ref, watch} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 
-import {SegmentedControl} from "@notnotype/nb-ui/components";
 import {diffRows, foldRows, hunkTexts} from "@notnotype/nb-ui/diff";
 import type {DiffHunk, DiffPiece, DiffRow} from "@notnotype/nb-ui/diff";
 import {useUiText} from "@notnotype/nb-ui/text-port";
@@ -34,10 +33,24 @@ const groups = computed(() => foldRows(result.value.rows, props.foldContext));
 const unchanged = computed(() => result.value.hunks.length === 0);
 const displayLabel = computed(() => formatDisplayAddress(props.label));
 const hunkScopes = computed(() => result.value.hunks.map((hunk) => ({hunk, ...hunkTexts(result.value.rows, hunk.index)})));
-const modeOptions = computed(() => [
+const modeOptions = computed((): readonly {readonly value: "inline" | "split"; readonly label: string}[] => [
     {value: "inline", label: text("diffView.inline")},
     {value: "split", label: text("diffView.split")},
 ]);
+const modesRef = ref<HTMLElement | null>(null);
+
+function onModeKeydown(event: KeyboardEvent): void {
+    let next: "inline" | "split" | null = null;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") next = mode.value === "inline" ? "split" : "inline";
+    else if (event.key === "Home") next = "inline";
+    else if (event.key === "End") next = "split";
+    else return;
+    event.preventDefault();
+    mode.value = next;
+    void nextTick(() => {
+        modesRef.value?.querySelector<HTMLButtonElement>(`[data-diff-mode="${next}"]`)?.focus();
+    });
+}
 
 const openFolds = ref(new Set<number>());
 const openRows = ref(new Set<number>());
@@ -67,7 +80,22 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
                 <b class="nb-diff__removed">−{{ result.stat.removed }}</b>
             </span>
             <span class="nb-diff__spacer" />
-            <SegmentedControl v-model="mode" class="nb-diff__modes" size="xs" :options="modeOptions" :aria-label="text('diffView.mode')" />
+            <div ref="modesRef" class="nb-diff__modes" role="radiogroup" :aria-label="text('diffView.mode')" @keydown="onModeKeydown">
+                <button
+                    v-for="option in modeOptions"
+                    :key="option.value"
+                    type="button"
+                    role="radio"
+                    class="nb-diff__mode-btn nb-ui-focus-ring"
+                    :class="{'is-active': mode === option.value}"
+                    :aria-checked="mode === option.value"
+                    :tabindex="mode === option.value ? 0 : -1"
+                    :data-diff-mode="option.value"
+                    @click="mode = option.value"
+                >
+                    <span class="nb-diff__mode-label" :data-label="option.label">{{ option.label }}</span>
+                </button>
+            </div>
         </div>
         <template v-for="group in groups" :key="group.start">
             <button
@@ -132,10 +160,14 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     min-height: 30px;
     padding: 3px 10px;
     border-bottom: var(--border-w, 1px) solid var(--divider);
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
     color: var(--text-muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
+}
+
+:root[data-nb-appearance="dark"] .nb-diff__bar {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
 }
 
 .nb-diff__label {
@@ -174,9 +206,66 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     flex: 1;
 }
 
+/* 无底槽独立浮起切换：直接排开，选中块白纸浮起，文字按粗体预留宽防止挪位。 */
 .nb-diff__modes {
     display: none;
     flex-shrink: 0;
+    align-items: center;
+    gap: 2px;
+}
+
+.nb-diff__mode-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    padding: 0 8px;
+    border: var(--border-w, 1px) solid transparent;
+    border-radius: calc(var(--radius-control) - 4px);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.nb-diff__mode-btn:hover {
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    color: var(--text-main);
+}
+
+.nb-diff__mode-btn.is-active {
+    border-color: color-mix(in srgb, var(--text-main) 9%, transparent);
+    background: var(--panel-surface);
+    color: var(--text-main);
+    font-weight: var(--weight-strong);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .nb-diff__mode-btn.is-active {
+    border-color: color-mix(in srgb, var(--text-main) 11%, transparent);
+    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 35%, transparent);
+}
+
+.nb-diff__mode-label {
+    display: inline-grid;
+    align-items: center;
+    justify-items: center;
+}
+
+.nb-diff__mode-label::after {
+    content: attr(data-label);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--weight-strong);
+    pointer-events: none;
+    user-select: none;
 }
 
 .nb-diff__cell {
@@ -261,12 +350,16 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     width: 100%;
     padding: 3px 12px;
     border: 0;
-    background: color-mix(in srgb, var(--bg-hover) 35%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 58%, var(--panel-surface));
     color: var(--text-muted);
     font-family: var(--font-ui);
     font-size: var(--text-2xs);
     text-align: left;
     cursor: pointer;
+}
+
+:root[data-nb-appearance="dark"] .nb-diff__fold {
+    background: color-mix(in srgb, var(--bg-hover) 38%, var(--panel-surface));
 }
 
 .nb-diff__fold:hover {
@@ -297,7 +390,11 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     }
 
     [data-mode="split"] .nb-diff__cell[data-empty] {
-        background: color-mix(in srgb, var(--bg-hover) 28%, var(--panel-surface));
+        background: color-mix(in srgb, var(--bg-subtle) 48%, var(--panel-surface));
+    }
+
+    :root[data-nb-appearance="dark"] [data-mode="split"] .nb-diff__cell[data-empty] {
+        background: color-mix(in srgb, var(--bg-hover) 32%, var(--panel-surface));
     }
 
     [data-mode="split"] .nb-diff__cell[data-side="left"] {

@@ -36,7 +36,8 @@ import AgentDock from "./wizard/AgentDock.vue";
 import AgentWorkTray from "./work/AgentWorkTray.vue";
 import {sourceLine} from "./wizard/dock-frame";
 import AgentImagePreviewDialog from "./parts/AgentImagePreviewDialog.vue";
-import {approvalLabel, isDocked, isApproval, isModeSwitch, prefersDelegateDetail, readDockState, rememberKey} from "../wizard";
+import {isDocked, isApproval, isModeSwitch, prefersDelegateDetail, readDockState, rememberKey} from "../wizard";
+import {formatApprovalSummary, humanizeToolAction} from "../tool-humanize";
 import {provideAgentView} from "./host";
 import type {AgentViewRenderers} from "./host";
 import type {PreviewImageRequest, ViewAction} from "./view-action";
@@ -132,7 +133,7 @@ const emit = defineEmits<{
     (e: "escape"): void;
 }>();
 
-const {t, text} = provideAgentView({locale: () => props.locale, renderers: () => props.renderers});
+const {t, text, locale} = provideAgentView({locale: () => props.locale, renderers: () => props.renderers});
 
 // ─── 视图模式 ───────────────────────────────────────────────────────────
 
@@ -406,12 +407,21 @@ watch(() => inlineDockedInputs.value.length, (count) => {
 });
 /** 托盘内展开的停靠区总是展开态（收起由托盘那一行承担，不叠出第二条收起条）。 */
 const expandedDockState = computed(() => ({...readDockState(props.ctx.dockState, false), collapsed: false}));
+function pendingPreviewText(item: PendingInputView): string {
+    const plain = isApproval(item)
+        ? formatApprovalSummary(item, locale.value)
+        : isModeSwitch(item)
+            ? t("dock.what.modeSwitch", {mode: item.toLabel})
+            : item.questions[0]?.question ?? "";
+    const what = item.within === undefined
+        ? plain
+        : t("wizard.within", {tool: humanizeToolAction(undefined, item.within.tool, locale.value), what: plain});
+    return item.source === undefined ? what : sourceLine(t, item.source, what);
+}
+
 const trayPreview = computed(() => {
     const first = inlineDockedInputs.value[0];
-    if (first !== undefined) {
-        const what = isApproval(first) ? t("dock.what.approval", {tool: approvalLabel(first)}) : isModeSwitch(first) ? t("dock.what.modeSwitch", {mode: first.toLabel}) : first.questions[0]?.question ?? "";
-        return first.source === undefined ? what : sourceLine(t, first.source, what);
-    }
+    if (first !== undefined) return pendingPreviewText(first);
     const waitingWork = props.tray?.works.find((work) => work.state === "wait");
     return waitingWork === undefined ? "" : (waitingWork.line || waitingWork.title);
 });
@@ -439,9 +449,7 @@ watch(() => ({session: props.ctx.session?.id ?? null, ids: dockedInputs.value.ma
 const dockAnnouncement = computed(() => {
     const first = dockedInputs.value[0];
     if (first === undefined) return "";
-    const what = isApproval(first) ? t("dock.what.approval", {tool: approvalLabel(first)}) : isModeSwitch(first) ? t("dock.what.modeSwitch", {mode: first.toLabel}) : first.questions[0]?.question ?? "";
-    const labelled = first.source === undefined ? what : sourceLine(t, first.source, what);
-    return t("dock.announce", {what: labelled, count: dockedInputs.value.length});
+    return t("dock.announce", {what: pendingPreviewText(first), count: dockedInputs.value.length});
 });
 
 // 全部答完：焦点回到输入框（docs/specs/agent/conversation.md 输出 11）。

@@ -27,6 +27,8 @@ type CollapsibleRowProps = {
     label: string;
     /** 操作对象，单行截断；默认空串。 */
     detail?: string;
+    /** 操作对象的悬停提示（如剥离协议前缀后把完整地址留给悬停）。默认不设。 */
+    detailTitle?: string;
     /** 增删行统计；null 的一侧不显示，另一侧有改动时为 0 的一侧也不显示。默认不显示。 */
     stat?: {added: number | null; removed: number | null} | null;
     /** 默认 "done"。running 显示转圈，error 整行用危险色。 */

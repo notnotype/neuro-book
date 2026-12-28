@@ -10,6 +10,7 @@ import {computed, ref, watch} from "vue";
 import {Button, CodeBlock, CollapsibleRow, Textarea} from "@notnotype/nb-ui/components";
 
 import type {JsonValue, PendingApprovalView} from "../../types";
+import {humanizeToolAction} from "../../tool-humanize";
 import {allChosen, approvalDrawing, choose, nextUnchosen} from "../../wizard";
 import type {ApprovalDecision, WizardState} from "../../wizard";
 import {useAgentText} from "../host";
@@ -29,7 +30,7 @@ const emit = defineEmits<{
     collapse: [];
 }>();
 
-const {t} = useAgentText();
+const {t, locale} = useAgentText();
 
 const step = computed(() => Math.min(props.state.step, props.items.length - 1));
 const item = computed(() => props.items[step.value]!);
@@ -64,9 +65,15 @@ watch(() => item.value.id, () => {
 });
 
 const title = computed(() => {
-    const what = item.value.title ?? (drawing.value === "shell" ? t("wizard.approval.shell") : drawing.value === "edit" ? t("wizard.approval.edit") : t("wizard.approval.tool", {tool: item.value.tool}));
+    const what = item.value.title ?? (drawing.value === "shell"
+        ? t("wizard.approval.shell")
+        : drawing.value === "edit"
+            ? t("wizard.approval.edit")
+            : humanizeToolAction(item.value.toolId, item.value.tool, locale.value));
     // 代码里调的工具（例如 eval 的 `tool.write`）：写明是哪个工具里的调用，用户才知道它从哪来（Spec“输入框与待处理区”）。
-    return item.value.within === undefined ? what : t("wizard.within", {tool: item.value.within.tool, what});
+    return item.value.within === undefined
+        ? what
+        : t("wizard.within", {tool: humanizeToolAction(undefined, item.value.within.tool, locale.value), what});
 });
 const detail = computed(() => (typeof args.value.path === "string" ? args.value.path : files.value.length === 1 ? files.value[0]!.address : undefined));
 const count = computed(() => (batch.value ? t("wizard.count", {index: step.value + 1, total: props.items.length}) : undefined));
@@ -273,16 +280,24 @@ function go(delta: number): void {
     padding: 9px 12px;
     border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-hover) 40%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
     color: var(--text-secondary);
     font-size: var(--text-xs);
     line-height: 1.55;
+}
+
+:root[data-nb-appearance="dark"] .acv-approval__alert {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
 }
 
 .acv-approval__alert--warn {
     border-color: color-mix(in srgb, var(--status-warning) 30%, transparent);
     background: color-mix(in srgb, var(--status-warning) 8%, var(--panel-surface));
     color: var(--text-main);
+}
+
+:root[data-nb-appearance="dark"] .acv-approval__alert--warn {
+    background: color-mix(in srgb, var(--status-warning) 10%, var(--panel-surface));
 }
 
 .acv-approval__alert-icon {
@@ -303,12 +318,16 @@ function go(delta: number): void {
     padding: 9px 12px;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-hover) 40%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+:root[data-nb-appearance="dark"] .acv-approval__command {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
 }
 
 .acv-approval__meta {

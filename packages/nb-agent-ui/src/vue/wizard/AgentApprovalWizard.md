@@ -13,13 +13,13 @@
 
 “为什么问”是宿主写好的一行（有一句话时在它下面，没有时是内容区第一行）（`item.reason`，例如“你的规则要求询问”），淡色小字，长了折行；没有就不画。视图不解释它，按什么写见 docs/specs/agent/conversation.md 输出 63。
 
-怎么画按 `item.toolId` 判：内置的 `nbook.agent.edit`、`nbook.agent.write`、`nbook.agent.edit-replace` 显示预览，`nbook.agent.shell` 显示命令；显示名只是工具 id 的末一段，插件的工具可以叫 `shell`、`write`，它们按“别的工具”画（标题写“调用工具 write”，列参数）。没有 `toolId` 的宿主才按显示名判（`approvalDrawing`）。
+怎么画按 `item.toolId` 判：内置的 `nbook.agent.edit`、`nbook.agent.write`、`nbook.agent.edit-replace` 显示预览，`nbook.agent.shell` 显示命令；显示名只是工具 id 的末一段，插件的工具可以叫 `shell`、`write`，它们按“别的工具”画（有已登记中文映射时用映射名如“写入设定”，未知第三方插件一律写通用说法“执行操作”，不裸露英文内部名，并列参数）。没有 `toolId` 的宿主才按显示名判（`approvalDrawing`）。
 
 `edit`、`write`（内置）显示正文字体改动对比（`AgentDiffView`，多文件按文件分节，隐藏内部 URI 前缀并在悬停提示里保留原值）；过大或读不了的按真实 `code` 直说原因并列出参数；`shell` 显示命令、工作目录与超时；别的工具列参数。附言框写了字就是拒绝：批准不可点，有提示。
 
 预览不可用保护（加载中、查询失败、存在过大/读失败文件、或文件改写工具没有任何 diff）：提示条说明原因，“批准”退为次要按钮（`secondary`，不再用深色主按钮，标 `data-preview-degraded`），且在批准类按钮上按回车不会触发批准，需核对后显式点击。
 
-代码里调的工具（事项带 `within`，例如 eval 里的 `tool.write`）：标题前写明是哪个工具里的调用（“eval 里的调用：修改文件”）；预览、按钮、批量与“第几个”照旧。
+代码里调的工具（事项带 `within`，例如 eval 里的 `tool.write`）：标题前写明是哪个工具里的调用（“运行脚本里的调用：修改文件”）；预览、按钮、批量与“第几个”照旧。
 
 “本会话都批准”“以后都允许”同时选中这批里记的东西相同、还没选的调用；“以后都允许”跳过其中 `always` 为 `false` 的那些，它们留给自己那一页选。“本会话都批准”的按钮上写明要记什么（`item.remember.label`，例如 `git diff *`），“以后都允许”写进用户规则，悬停说明。事项来自外部 Agent（`source.kind` 为 `external`）时，“本会话都批准”写成“本次运行期间都批准”。两个按钮出不出现由宿主按询问的来源给（docs/specs/agent/permissions.md 输出 28），视图只照字段画：
 

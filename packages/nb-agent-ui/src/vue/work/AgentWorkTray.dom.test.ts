@@ -38,6 +38,7 @@ describe("AgentWorkTray 一行汇总", () => {
         const summary = view.get("[data-work-summary]");
         expect(view.findAll("[data-work-count]").map((part) => part.text())).toEqual(["1 件等你", "2 件在做", "1 件没成"]);
         expect(summary.text()).toContain("改稿：第二章.md");
+        expect(view.find("[data-work-preview-sep]").exists()).toBe(true);
         expect(view.find("[data-work-dismiss]").exists()).toBe(false);
         expect(view.find("[data-work-list]").exists()).toBe(false);
         expect(view.find("[data-work-item]").exists()).toBe(false);

@@ -9,6 +9,7 @@ import type {Text} from "@notnotype/nb-ui/text";
 import type {AgentConversationContext, AgentConversationServices} from "../../types";
 import {rendererLabel, type AgentViewRegistry, type ToolRendererEntry} from "../../registry";
 import type {ToolStep, TurnBlock, TurnStatus} from "../../conversation-turns";
+import {formatSummaryAddresses, humanizeToolAction} from "../../tool-humanize";
 import {toolCallPhase} from "../../tool-status";
 import AgentMarkdown from "../parts/AgentMarkdown.vue";
 import RenderGuard from "../parts/RenderGuard.vue";
@@ -74,9 +75,21 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
     return phase === "error" ? "error" : "success";
 }
 
-/** 通用控件卡片的副标题：Workflow 运行中时显示它正在做的事。 */
+function nodeTitle(step: ToolStep): string {
+    const renderer = rendererOf(step);
+    return renderer.id === "generic"
+        ? humanizeToolAction(step.call.toolId, step.call.name, locale.value)
+        : text(rendererLabel(renderer, step.call));
+}
+
+/** 通用控件卡片的副标题：Workflow 运行中时显示它正在做的事；剥离内部 URI 前缀。 */
 function nodeSubtitle(step: ToolStep): string {
-    return props.ctx.workflows[step.id]?.currentAction || rendererOf(step).summary(step.call);
+    const current = props.ctx.workflows[step.id]?.currentAction;
+    if (current) return formatSummaryAddresses(current);
+    const renderer = rendererOf(step);
+    const raw = renderer.summary(step.call);
+    if (renderer.id === "generic" && raw === step.call.name) return "";
+    return formatSummaryAddresses(raw);
 }
 
 /** 人机交互类节点（提问、切换模式）的副标题是自然语言句子，用正常界面字体，不用等宽字体。 */
@@ -133,7 +146,7 @@ function isProseNode(step: ToolStep): boolean {
                 :class="{'acv-node-card--prose': isProseNode(step)}"
                 :running-label="t('turn.running')"
                 :icon="rendererOf(step).icon"
-                :title="text(rendererLabel(rendererOf(step), step.call))"
+                :title="nodeTitle(step)"
                 :subtitle="nodeSubtitle(step)"
                 :status="cardStatus(step)"
                 :expanded="openSet.isOpen(step.id)"
@@ -161,7 +174,7 @@ function isProseNode(step: ToolStep): boolean {
             :class="{'acv-node-card--prose': isProseNode(props.block.step)}"
             :running-label="t('turn.running')"
             :icon="rendererOf(props.block.step).icon"
-            :title="text(rendererLabel(rendererOf(props.block.step), props.block.step.call))"
+            :title="nodeTitle(props.block.step)"
             :subtitle="nodeSubtitle(props.block.step)"
             :status="cardStatus(props.block.step)"
             :expanded="openSet.isOpen(props.block.id)"

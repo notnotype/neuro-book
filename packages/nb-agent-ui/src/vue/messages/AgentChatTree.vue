@@ -295,11 +295,19 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
 }
 
 .acv-tree__line:hover {
-    background: var(--bg-hover);
+    background: var(--bg-subtle);
 }
 
 .acv-tree__line.is-current {
-    background: color-mix(in srgb, var(--text-main) 8%, transparent);
+    background: var(--bg-main);
+}
+
+:root[data-nb-appearance="dark"] .acv-tree__line:hover {
+    background: color-mix(in srgb, var(--bg-hover) 48%, var(--bg-sidebar));
+}
+
+:root[data-nb-appearance="dark"] .acv-tree__line.is-current {
+    background: color-mix(in srgb, var(--bg-hover) 72%, var(--bg-sidebar));
 }
 
 .acv-tree__row {

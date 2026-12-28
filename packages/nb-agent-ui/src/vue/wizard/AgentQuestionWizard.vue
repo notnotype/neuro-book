@@ -8,6 +8,7 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {Button, Input} from "@notnotype/nb-ui/components";
 
 import type {JsonValue, PendingQuestionsView} from "../../types";
+import {humanizeToolAction} from "../../tool-humanize";
 import {answered, emptyAnswer} from "../../wizard";
 import type {QuestionAnswer, WizardState} from "../../wizard";
 import {useAgentRenderers, useAgentText} from "../host";
@@ -30,7 +31,7 @@ const emit = defineEmits<{
     collapse: [];
 }>();
 
-const {t} = useAgentText();
+const {t, locale} = useAgentText();
 const renderers = useAgentRenderers();
 
 const step = computed(() => Math.min(props.state.step, props.item.questions.length - 1));
@@ -150,11 +151,17 @@ function onCardKeydown(event: KeyboardEvent): void {
 }
 
 const count = computed(() => (total.value > 1 ? t("wizard.questionCount", {index: step.value + 1, total: total.value}) : undefined));
+const frameTitle = computed(() => {
+    const base = question.value.header || question.value.question;
+    return props.item.within === undefined
+        ? base
+        : t("wizard.within", {tool: humanizeToolAction(undefined, props.item.within.tool, locale.value), what: base});
+});
 </script>
 
 <template>
     <div ref="rootRef" class="acv-question">
-        <AgentWizardFrame icon="i-lucide-message-circle-question" :title="props.item.within === undefined ? question.header || question.question : t('wizard.within', {tool: props.item.within.tool, what: question.header || question.question})" :count="count" :tall="question.form !== undefined" @collapse="emit('collapse')">
+        <AgentWizardFrame icon="i-lucide-message-circle-question" :title="frameTitle" :count="count" :tall="question.form !== undefined" @collapse="emit('collapse')">
             <p v-if="question.header" class="acv-question__text">{{ question.question }}</p>
             <div
                 v-if="question.options.length > 0"
@@ -242,7 +249,7 @@ const count = computed(() => (total.value > 1 ? t("wizard.questionCount", {index
     padding: 10px 12px;
     border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-hover) 38%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
     color: var(--text-main);
     font-family: var(--font-ui);
     text-align: left;
@@ -252,11 +259,23 @@ const count = computed(() => (total.value > 1 ? t("wizard.questionCount", {index
 
 .acv-choice-opt:hover {
     border-color: color-mix(in srgb, var(--text-main) 22%, var(--border-color));
+    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .acv-choice-opt {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .acv-choice-opt:hover {
     background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
 }
 
 .acv-choice-opt.is-picked {
     border-color: color-mix(in srgb, var(--accent-main) 38%, transparent);
+    background: var(--accent-bg);
+}
+
+:root[data-nb-appearance="dark"] .acv-choice-opt.is-picked {
     background: var(--accent-bg);
 }
 

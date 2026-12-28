@@ -4,7 +4,7 @@
  */
 import {computed, inject, ref} from "vue";
 import {useText} from "@notnotype/nb-ui/text-port";
-import type {AgentConversationContext, AgentViewAction, MessageView, ToolCallView} from "@notnotype/nb-agent-ui";
+import {formatDisplayAddress, humanizeToolAction, type AgentConversationContext, type AgentLocale, type AgentViewAction, type MessageView, type ToolCallView} from "@notnotype/nb-agent-ui";
 
 import {extractReceiptSummaryLine, parseReceiptSections} from "../receipt-parse";
 import {cardModel, duration, type CardModel, type CardState} from "../subagent-card";
@@ -124,7 +124,9 @@ const summary = computed(() => {
 
 const action = (tool: string, toolId?: string): string => {
     const label = actionOf?.(tool, toolId) ?? null;
-    return label === null ? tool : port.t(label);
+    if (label !== null) return port.t(label);
+    const loc: AgentLocale = props.locale === "en-US" ? "en-US" : "zh-CN";
+    return humanizeToolAction(toolId, tool, loc);
 };
 
 function rowDetail(row: BatchRow): string {
@@ -136,7 +138,10 @@ function rowDetail(row: BatchRow): string {
         case "invalid": return t("conversation.subagent.invalid");
         case "running": {
             const step = model.step;
-            if (step !== undefined) return step.target === undefined ? action(step.tool, step.toolId) : `${action(step.tool, step.toolId)} ${step.target}`;
+            if (step !== undefined) {
+                const target = step.target === undefined ? "" : formatDisplayAddress(step.target);
+                return target === "" ? action(step.tool, step.toolId) : `${action(step.tool, step.toolId)} ${target}`;
+            }
             return t(model.thinking === true ? "conversation.subagent.thinking" : "conversation.subagent.starting");
         }
         case "waiting": {
@@ -241,9 +246,13 @@ function openDetail(row: BatchRow): void {
     max-width: 620px;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    /* 比 --bg-subtle 更轻盈，暗色下相对白纸 --panel-surface 微微提亮。 */
-    background: color-mix(in srgb, var(--bg-hover) 35%, var(--panel-surface));
+    /* 暖宣纸微暖浅面：亮色贴近定稿暖纸色，暗色相对白纸微微提亮。 */
+    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
     overflow: hidden;
+}
+
+:root[data-nb-appearance="dark"] .sb-batch {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
 }
 
 .sb-batch__trigger {
@@ -264,8 +273,12 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__trigger:hover {
-    background: color-mix(in srgb, var(--bg-hover) 70%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
     color: var(--text-main);
+}
+
+:root[data-nb-appearance="dark"] .sb-batch__trigger:hover {
+    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
 }
 
 .sb-batch__title {
@@ -392,8 +405,12 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__item:not(:disabled):hover {
-    background: color-mix(in srgb, var(--bg-hover) 70%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
     color: var(--text-main);
+}
+
+:root[data-nb-appearance="dark"] .sb-batch__item:not(:disabled):hover {
+    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
 }
 
 .sb-batch__item-main {

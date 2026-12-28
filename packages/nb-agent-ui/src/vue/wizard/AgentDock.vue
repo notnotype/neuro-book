@@ -8,7 +8,8 @@
 import {computed, nextTick, provide, ref, watch} from "vue";
 
 import type {InputResolution, JsonValue, PendingInputView} from "../../types";
-import {approvalLabel, approvalResolution, isApproval, isModeSwitch, isQuestions, questionResolution, readDockState} from "../../wizard";
+import {formatApprovalSummary, humanizeToolAction} from "../../tool-humanize";
+import {approvalResolution, isApproval, isModeSwitch, isQuestions, questionResolution, readDockState} from "../../wizard";
 import type {DockState, WizardState} from "../../wizard";
 import {useAgentText} from "../host";
 import type {ViewAction} from "../view-action";
@@ -29,7 +30,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{action: [action: ViewAction]}>();
 
-const {t} = useAgentText();
+const {t, locale} = useAgentText();
 const state = ref<DockState>(readDockState(props.state, props.defaultCollapsed === true));
 const rootRef = ref<HTMLElement | null>(null);
 /**
@@ -127,13 +128,19 @@ const frame = computed((): DockFrame => {
 });
 provide(dockFrameKey, frame);
 
-/** 收起的小条写第一个的前半句：来源与它在等什么。 */
+/** 收起的小条写第一个的前半句：来源与它在等什么（全人话，不露英文工具名）。 */
 const summary = computed(() => {
     const first = props.items[0];
     if (first === undefined) return "";
-    const plain = isApproval(first) ? t("dock.what.approval", {tool: approvalLabel(first)}) : isModeSwitch(first) ? t("dock.what.modeSwitch", {mode: first.toLabel}) : first.questions[0]?.question ?? "";
+    const plain = isApproval(first)
+        ? formatApprovalSummary(first, locale.value)
+        : isModeSwitch(first)
+            ? t("dock.what.modeSwitch", {mode: first.toLabel})
+            : first.questions[0]?.question ?? "";
     // 代码里调的工具的事项：同向导标题，写明是哪个工具里的调用。
-    const what = first.within === undefined ? plain : t("wizard.within", {tool: first.within.tool, what: plain});
+    const what = first.within === undefined
+        ? plain
+        : t("wizard.within", {tool: humanizeToolAction(undefined, first.within.tool, locale.value), what: plain});
     return first.source === undefined ? what : sourceLine(t, first.source, what);
 });
 </script>
@@ -151,6 +158,7 @@ const summary = computed(() => {
         >
             <span class="acv-dock__dot" aria-hidden="true" />
             <b>{{ t("dock.pending", {count: props.items.length}) }}</b>
+            <span v-if="summary !== ''" class="acv-dock__sep" aria-hidden="true">·</span>
             <span class="acv-dock__what">{{ summary }}</span>
             <span class="acv-dock__spacer" />
             <span class="i-lucide-chevron-up acv-dock__chevron" aria-hidden="true" />
@@ -158,6 +166,7 @@ const summary = computed(() => {
         <div v-else-if="collapsed" class="acv-dock__bar" data-dock-collapsed>
             <span class="acv-dock__dot" aria-hidden="true" />
             <b>{{ t("dock.pending", {count: props.items.length}) }}</b>
+            <span v-if="summary !== ''" class="acv-dock__sep" aria-hidden="true">·</span>
             <span class="acv-dock__what">{{ summary }}</span>
             <span class="acv-dock__spacer" />
         </div>
@@ -200,7 +209,7 @@ const summary = computed(() => {
     flex-direction: column;
     width: 100%;
     max-width: var(--acv-dock-max-width, calc(var(--acv-column-max, 780px) + 24px));
-    max-height: var(--acv-dock-max-height, 40cqh);
+    max-height: var(--acv-dock-max-height, 60cqh);
     margin: var(--acv-dock-margin, 0 auto 6px);
     padding-inline: var(--acv-dock-px, 12px);
     outline: none;
@@ -210,7 +219,7 @@ const summary = computed(() => {
     flex: 0 1 auto;
 }
 
-/* 收起的一行：安静的浅底细边条，无重投影，整行可点展开。 */
+/* 收起的一行：暖宣纸轻底细边条，无重投影，整行可点展开。 */
 .acv-dock__bar {
     display: flex;
     align-items: center;
@@ -220,8 +229,7 @@ const summary = computed(() => {
     padding: 0 10px 0 12px;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
-    /* 与 AgentWorkTray 同一套轻底色阶，暗色下相对白纸微微提亮。 */
-    background: color-mix(in srgb, var(--bg-hover) 35%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
     font-size: var(--text-xs);
     text-align: left;
 }
@@ -233,7 +241,20 @@ const summary = computed(() => {
 
 .acv-dock__bar--interactive:hover {
     border-color: color-mix(in srgb, var(--status-warning) 35%, var(--divider));
-    background: color-mix(in srgb, var(--bg-hover) 70%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .acv-dock__bar {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .acv-dock__bar--interactive:hover {
+    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
+}
+
+.acv-dock__sep {
+    flex-shrink: 0;
+    color: var(--text-muted);
 }
 
 .acv-dock__bar b {
