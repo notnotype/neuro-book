@@ -1244,6 +1244,72 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         expect(document.body.querySelector('[data-nbdev-lightbox="true"]') === null).toBe(true);
     });
 
+    test("多选题放大作答：Enter 收起“按我说的来”输入框后，再点一次重新打开输入框继续写而不取消勾选（展开时再点才取消）（t29 第 3 批）", async () => {
+        const {host} = await mountArtifactPage({
+            artifact: () => artifactFixture({
+                questions: [makeState(makeQ("q-multi", {type: "multi", label: "哪些处需要改"}), "open")],
+            }),
+        });
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;
+        window.dispatchEvent(new MessageEvent("message", {
+            source: iframe.contentWindow,
+            data: {
+                type: "nbdev:lightbox-open",
+                activeIndex: 0,
+                gallery: [{
+                    src: "http://127.0.0.1:4491/a/p/main/artifacts/review/shot.png",
+                    alt: "截图",
+                    caption: "多选题截图",
+                    selector: "img",
+                    page: null,
+                    naturalWidth: 1440,
+                    naturalHeight: 900,
+                    agentMarks: [],
+                    hiddenCategories: [],
+                    comparePartnerIndex: null,
+                    compareRole: null,
+                    questionId: "q-multi",
+                }],
+            },
+        }));
+        await waitUntil("放大看图打开", () => document.body.querySelector('[data-nbdev-lightbox="true"]') !== null, {timeoutMs: 2_000});
+        const lb = document.body.querySelector<HTMLElement>('[data-nbdev-lightbox="true"]')!;
+
+        // 1. 先勾选一个普通项，再点“按我说的来”，输入文字并按 Enter 收起输入框。
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-option="a"]')!.click();
+        await nextTick();
+        const otherBtn = lb.querySelector<HTMLButtonElement>('[data-lightbox-option="__other__"]')!;
+        otherBtn.click();
+        await nextTick();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("true");
+        const ta1 = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]')!;
+        expect(ta1).not.toBeNull();
+        ta1.value = "保留顶部栏";
+        ta1.dispatchEvent(new Event("input", {bubbles: true}));
+        ta1.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(lb.querySelector('[data-lightbox-other-pop="true"]')).toBeNull();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("true");
+
+        // 2. 收起后再点“按我说的来”：必须保持勾选并重新打开输入框，原有文字还在，可继续写。
+        otherBtn.click();
+        await nextTick();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("true");
+        const ta2 = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]');
+        expect(ta2).not.toBeNull();
+        expect(ta2?.value).toBe("保留顶部栏");
+        ta2!.value = "保留顶部栏，微调间距";
+        ta2!.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+
+        // 3. 输入框已展开时再点一次“按我说的来”：取消勾选并收起输入框，其它已选项保留。
+        otherBtn.click();
+        await nextTick();
+        expect(otherBtn.getAttribute("aria-pressed")).toBe("false");
+        expect(lb.querySelector('[data-lightbox-other-pop="true"]')).toBeNull();
+        expect(lb.querySelector<HTMLButtonElement>('[data-lightbox-option="a"]')!.getAttribute("aria-pressed")).toBe("true");
+    });
+
     test("页面自绘脚本发出 nbdev:page-error 后，底条亮“页面控件出错”直达核对单（t29 第 2 批）", async () => {
         const {host} = await mountArtifactPage({artifact: () => artifactFixture()});
         const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;

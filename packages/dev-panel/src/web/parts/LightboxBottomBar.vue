@@ -179,14 +179,20 @@ function onOptionClick(opt: QuickOption): void {
     if (q.type === "multi") {
         const prev = Array.isArray(currentValue.value) ? [...(currentValue.value as string[])] : [];
         const strVal = String(opt.value);
+        const isOther = otherVal !== null && (strVal === otherVal || strVal === BUILTIN_OTHER_VALUE);
         const idx = prev.indexOf(strVal);
         const added = idx < 0;
+        // 已勾选“按我说的来”但输入框已收起（如按 Enter 后）时，再点应重新打开输入框继续写，而不是先取消勾选。
+        if (!added && isOther && !otherEditorOpen.value) {
+            focusOtherInput();
+            return;
+        }
         if (added) prev.push(strVal);
         else prev.splice(idx, 1);
         emit("pick-option", q.id, prev);
-        if (added && otherVal !== null && (strVal === otherVal || strVal === BUILTIN_OTHER_VALUE)) {
+        if (added && isOther) {
             focusOtherInput();
-        } else if (!added && otherVal !== null && (strVal === otherVal || strVal === BUILTIN_OTHER_VALUE)) {
+        } else if (!added && isOther) {
             otherEditorOpen.value = false;
         }
         return;
