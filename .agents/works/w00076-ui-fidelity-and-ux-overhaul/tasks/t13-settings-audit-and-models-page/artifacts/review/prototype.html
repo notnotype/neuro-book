@@ -1,0 +1,3829 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>服务商与模型 · 交互原型</title>
+<style>
+:root,
+:root[data-nb-appearance="light"] {
+  --bg-main: #edeae2;
+  --bg-panel: #fdfbf7;
+  --bg-sidebar: #f5f2eb;
+  --bg-subtle: #f1ede4;
+  --bg-input: #fdfbf7;
+  --bg-hover: #e6e1d7;
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #605b52;
+  --text-inverse: #fdfbf7;
+  --border-color: #dcd6ca;
+  --border-strong: #c3bcb0;
+  --accent-main: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.11);
+  --accent-text: #235370;
+  --status-success: #256d3d;
+  --status-success-bg: rgba(37, 109, 61, 0.11);
+  --status-warning: #8b5413;
+  --status-warning-bg: rgba(139, 84, 19, 0.12);
+  --status-danger: #b4372d;
+  --status-danger-bg: rgba(180, 55, 45, 0.11);
+  --status-info: #1d637d;
+  --status-info-bg: rgba(29, 99, 125, 0.10);
+  --shadow-color: rgba(53, 47, 39, 0.14);
+  --side-bg: color-mix(in srgb, var(--bg-main) 52%, var(--bg-sidebar));
+  --right-bg: color-mix(in srgb, var(--bg-panel) 54%, var(--bg-sidebar));
+  --pill-active: linear-gradient(180deg, #357094 0%, #265470 100%);
+  --pill-shadow: 0 1px 3px rgba(38, 84, 112, 0.28);
+  --card-shadow: 0 1px 2px rgba(53, 47, 39, 0.05);
+  --popover-shadow: 0 0 0 1px rgba(53, 47, 39, 0.09), 0 10px 28px rgba(53, 47, 39, 0.14);
+  --dialog-shadow: 0 0 0 1px rgba(53, 47, 39, 0.10), 0 22px 54px rgba(53, 47, 39, 0.20);
+  --stage-bg: #e2ded4;
+}
+
+:root[data-nb-appearance="dark"] {
+  --bg-main: #181614;
+  --bg-panel: #26231f;
+  --bg-sidebar: #201d1a;
+  --bg-subtle: #221f1c;
+  --bg-input: #302c27;
+  --bg-hover: #332f2a;
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #a49c91;
+  --text-inverse: #181614;
+  --border-color: #38332d;
+  --border-strong: #4b453e;
+  --accent-main: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --accent-text: #85bad9;
+  --status-success: #52bd77;
+  --status-success-bg: rgba(82, 189, 119, 0.15);
+  --status-warning: #e3a247;
+  --status-warning-bg: rgba(227, 162, 71, 0.16);
+  --status-danger: #ed877c;
+  --status-danger-bg: rgba(237, 135, 124, 0.16);
+  --status-info: #6bc4d8;
+  --status-info-bg: rgba(107, 196, 216, 0.15);
+  --shadow-color: rgba(0, 0, 0, 0.45);
+  --side-bg: color-mix(in srgb, var(--bg-main) 52%, var(--bg-sidebar));
+  --right-bg: color-mix(in srgb, var(--bg-panel) 54%, var(--bg-sidebar));
+  --pill-active: linear-gradient(180deg, #4b82a3 0%, #376582 100%);
+  --pill-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --popover-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 14px 34px rgba(0, 0, 0, 0.52);
+  --dialog-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 26px 64px rgba(0, 0, 0, 0.65);
+  --stage-bg: #12100e;
+}
+
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+  --radius-inline: 4px;
+  --radius-tag: 6px;
+  --radius-control: 7px;
+  --radius-btn: 8px;
+  --radius-menu: 10px;
+  --radius-panel: 12px;
+  --radius-window: 14px;
+  --ease-layout: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-fast: 140ms;
+  --motion-base: 200ms;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-main);
+  background: var(--stage-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.48; }
+svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+.tabular { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); }
+
+/* Focus ring */
+.focus-ring:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent-main);
+  outline-offset: 1px;
+}
+
+/* ==================== Demo Harness Bar (Outside Settings Window) ==================== */
+.harness {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 8px 16px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-color);
+  user-select: none;
+}
+
+.harness-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.harness-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.chip-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.chip-btn[aria-pressed="true"] {
+  background: var(--accent-main);
+  border-color: var(--accent-main);
+  color: var(--text-inverse);
+}
+
+.stage {
+  display: flex;
+  justify-content: center;
+  padding: 18px 16px 28px;
+  min-height: calc(100vh - 44px);
+}
+
+/* ==================== Settings Window Chrome (Approved Design) ==================== */
+.settings-win {
+  position: relative;
+  display: flex;
+  width: 1120px;
+  max-width: 100%;
+  height: 760px;
+  border-radius: var(--radius-window);
+  background: var(--right-bg);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--dialog-shadow);
+  overflow: hidden;
+  transition: width var(--motion-base) var(--ease-layout);
+}
+
+.settings-win[data-sim="1100"] { width: 1004px; }
+.settings-win[data-sim="720"] { width: 690px; }
+
+/* Left 236px sidebar */
+.win-side {
+  flex: 0 0 236px;
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 8px 8px;
+  padding: 10px 8px 8px;
+  border-radius: 8px;
+  background: var(--side-bg);
+  user-select: none;
+  overflow: hidden;
+}
+
+.settings-win[data-sim="1100"] .win-side { flex-basis: 218px; }
+.settings-win[data-sim="720"] .win-side { display: none; }
+
+.side-search {
+  position: relative;
+  margin-bottom: 10px;
+}
+.side-search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px 0 28px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  font-size: 12.5px;
+}
+.side-search svg {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.scope-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.scope-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+.scope-card:hover { background: var(--bg-hover); }
+.scope-card[aria-checked="true"] {
+  background: var(--bg-panel);
+  border-color: var(--border-color);
+  color: var(--text-main);
+  box-shadow: var(--card-shadow);
+}
+.scope-cover {
+  width: 22px;
+  height: 28px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.scope-cover--all { background: linear-gradient(155deg, #4b8059, #2f5b43); }
+.scope-cover--book { background: linear-gradient(155deg, #54667d, #364558); }
+
+.side-nav {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+.side-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 450;
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.nav-item:hover { background: var(--bg-hover); }
+.nav-item[data-active="true"] {
+  background: var(--pill-active);
+  color: #fff;
+  font-weight: 550;
+  box-shadow: var(--pill-shadow);
+}
+.nav-tile {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #fff;
+}
+.nav-tile svg { width: 13px; height: 13px; }
+.side-foot {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-color);
+}
+.nav-ver {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ==================== Right Content Area ==================== */
+.win-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Single unified top header row (NO double top bar!) */
+.page-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px 12px 22px;
+  border-bottom: 1px solid var(--border-color);
+  user-select: none;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.narrow-back-pill {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.settings-win[data-sim="720"] .narrow-back-pill { display: inline-flex; }
+.settings-win[data-sim="720"] #btn-expand-rail,
+.settings-win[data-sim="720"] #btn-toggle-rail { display: none; }
+
+/* Segmented Control (exact nb-ui geometry: recessed track + crisp paper pill) */
+.seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  gap: 2px;
+}
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.seg-btn:hover { color: var(--text-main); }
+.seg-btn[aria-selected="true"] {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px var(--shadow-color);
+}
+.seg-count {
+  font-size: 11px;
+  padding: 0 5px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.seg-count--warn {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  font-weight: 600;
+}
+
+.head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), transform 80ms var(--ease-layout);
+}
+.btn:hover:not(:disabled) { background: var(--bg-hover); }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn--sm { height: 26px; padding: 0 9px; font-size: 12px; border-radius: var(--radius-control); }
+.btn--xs { height: 24px; padding: 0 8px; font-size: 11.5px; border-radius: var(--radius-control); }
+.btn--primary {
+  background: var(--accent-main);
+  border-color: var(--accent-main);
+  color: var(--text-inverse);
+}
+.btn--primary:hover:not(:disabled) { filter: brightness(1.07); background: var(--accent-main); }
+.btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.btn--ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-main); }
+.btn--danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--status-danger);
+}
+.btn--danger:hover:not(:disabled) { background: var(--status-danger-bg); }
+.btn--danger-solid {
+  background: var(--status-danger);
+  border-color: var(--status-danger);
+  color: #fff;
+}
+.btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.icon-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-main); }
+.icon-btn svg { width: 14px; height: 14px; }
+
+/* Project scope banner (when viewing single book) */
+.scope-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 22px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+/* ==================== Providers Master-Detail Split ==================== */
+.split-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Quiet unboxed Inner Provider Rail: NO card box, ONLY inset right hairline! */
+.provider-rail {
+  flex: 0 0 206px;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px 10px 14px;
+  position: relative;
+  user-select: none;
+  transition: width var(--motion-base) var(--ease-layout);
+}
+/* Inset vertical hairline (16px top & bottom gap, never collides with header border) */
+.provider-rail::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--border-color);
+}
+
+.settings-win[data-sim="1100"] .provider-rail { flex-basis: 176px; padding-left: 10px; }
+.settings-win[data-sim="720"] .provider-rail,
+.split-body[data-rail-collapsed="true"] .provider-rail { display: none; }
+
+.rail-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.rail-sep {
+  height: 1px;
+  margin: 6px 6px;
+  background: var(--border-color);
+}
+
+.rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: left;
+  width: 100%;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.rail-item:hover { background: var(--bg-hover); color: var(--text-main); }
+.rail-item[aria-current="true"] {
+  background: var(--bg-panel);
+  border-color: var(--border-color);
+  color: var(--text-main);
+  font-weight: 550;
+  box-shadow: var(--card-shadow);
+}
+
+.rail-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.rail-item:hover .rail-meta--with-menu,
+.rail-item:focus-within .rail-meta--with-menu {
+  display: none;
+}
+.rail-more {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.rail-more:hover { background: var(--bg-panel); color: var(--text-main); }
+.rail-item:hover .rail-more,
+.rail-item:focus-within .rail-more { display: inline-flex; }
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.dot--ok { background: var(--status-success); }
+.dot--warn { background: var(--status-warning); }
+.dot--err { background: var(--status-danger); }
+
+.rail-foot {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* Provider Logo Badges */
+.p-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+  user-select: none;
+}
+.p-logo--lg { width: 32px; height: 32px; border-radius: 8px; font-size: 14px; }
+
+/* Compact Switcher Bar for 720px Narrow or Collapsed Rail */
+.compact-switcher {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+.settings-win[data-sim="720"] .compact-switcher,
+.split-body[data-rail-collapsed="true"] .compact-switcher { display: flex; }
+
+.compact-switcher select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  font-weight: 500;
+}
+
+/* ==================== Detail Pane ==================== */
+.detail-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Sticky Provider Identity Header inside Detail Pane */
+.detail-sticky {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 20px 11px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--right-bg);
+}
+
+.detail-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.logo-trigger {
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  transition: border-color var(--motion-fast) var(--ease-layout), transform 80ms;
+}
+.logo-trigger:hover { border-color: var(--border-strong); transform: scale(1.03); }
+
+.detail-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.detail-name {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail-name-input {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--accent-main);
+  background: var(--bg-input);
+  font-size: 14.5px;
+  font-weight: 600;
+  width: 210px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.status-pill--ok { background: var(--status-success-bg); color: var(--status-success); }
+.status-pill--warn { background: var(--status-warning-bg); color: var(--status-warning); }
+.status-pill--err { background: var(--status-danger-bg); color: var(--status-danger); }
+.status-pill--info { background: var(--status-info-bg); color: var(--status-info); }
+
+.detail-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 28px;
+  scrollbar-gutter: stable;
+}
+
+/* Sections & Surfaces inside Detail */
+.panel-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--card-shadow);
+}
+
+.conn-box {
+  padding: 4px 16px;
+  margin-bottom: 18px;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+.field-row:last-child { border-bottom: none; }
+
+.field-label {
+  flex: 0 0 84px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  user-select: none;
+}
+
+.field-ctrl {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.text-input,
+.select-input {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 12.5px;
+  min-width: 0;
+}
+.text-input:focus, .select-input:focus { border-color: var(--accent-main); }
+.text-input--grow { flex: 1; max-width: 340px; }
+.text-input--invalid { border-color: var(--status-danger); }
+
+.inline-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin: 6px 0 8px;
+  border-radius: var(--radius-btn);
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  font-size: 12.5px;
+}
+.inline-alert--warn {
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+}
+.inline-alert--info {
+  background: var(--status-info-bg);
+  color: var(--status-info);
+}
+
+/* Protocol Detect Result Box */
+.detect-box {
+  margin: 6px 0 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-btn);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+.detect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+.detect-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border-color);
+  font-size: 12.5px;
+}
+.detect-row:first-of-type { border-top: none; }
+.detect-api { font-weight: 550; min-width: 158px; }
+.detect-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Advanced disclosure inside Connection (quiet, transparent summary!) */
+.adv-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  text-align: left;
+}
+.adv-trigger:hover { color: var(--text-main); }
+.adv-trigger strong { font-weight: 550; color: var(--text-main); }
+.adv-summary { color: var(--text-muted); font-size: 12px; }
+.adv-body {
+  padding: 4px 0 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* ==================== Models Section ==================== */
+.models-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.models-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.models-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.models-count {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.source-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.source-bar--err { color: var(--status-danger); font-weight: 500; }
+
+/* Filter & Search Bar for 80+ models */
+.filter-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.filter-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 160px;
+}
+.search-wrap svg {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search-wrap input {
+  width: 100%;
+  height: 30px;
+  padding: 0 28px 0 30px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  font-size: 12.5px;
+}
+.search-clear {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+}
+.search-clear:hover { background: var(--bg-hover); color: var(--text-main); }
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+.filter-chip svg { width: 12px; height: 12px; }
+.filter-chip:hover { background: var(--bg-hover); color: var(--text-main); }
+.filter-chip[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-color: var(--accent-main);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.chip-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-color);
+  margin: 0 3px;
+}
+
+/* Model List Table (Single-column, uniform row height, aligned tracks!) */
+.model-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+
+.model-list-head {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 46px 46px 80px 98px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.model-row {
+  border-bottom: 1px solid var(--border-color);
+}
+.model-row:last-child { border-bottom: none; }
+
+.model-row-main {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 46px 46px 80px 98px;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 12px;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.model-row-main:hover { background: color-mix(in srgb, var(--bg-hover) 45%, transparent); }
+
+.settings-win[data-sim="1100"] .model-list-head,
+.settings-win[data-sim="1100"] .model-row-main {
+  grid-template-columns: 34px minmax(0, 1fr) 44px 44px 72px 86px;
+  gap: 6px;
+}
+
+/* Narrow 720px adapts model columns cleanly without crushing names */
+.settings-win[data-sim="720"] .model-list-head,
+.settings-win[data-sim="720"] .model-row-main {
+  grid-template-columns: 34px minmax(0, 1fr) 44px 48px 94px;
+}
+.settings-win[data-sim="720"] .col-price { display: none; }
+
+/* Toggle Switch (nb-ui pill) */
+.switch {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  padding: 0;
+  background: var(--border-strong);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+  flex-shrink: 0;
+}
+.switch[aria-checked="true"] { background: var(--accent-main); }
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform var(--motion-fast) var(--ease-layout);
+}
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+
+.model-id-col { min-width: 0; }
+.model-name-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.model-name {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-inline);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tag--role { background: var(--accent-bg); color: var(--accent-text); }
+.tag--neutral { background: var(--bg-subtle); color: var(--text-secondary); }
+.tag--warn { background: var(--status-warning-bg); color: var(--status-warning); }
+.tag--err { background: var(--status-danger-bg); color: var(--status-danger); }
+
+.col-caps {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+}
+.cap-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.cap-icon--vision { color: var(--status-success); background: var(--status-success-bg); }
+.cap-icon--reason { color: var(--accent-text); background: var(--accent-bg); }
+.cap-icon svg { width: 12px; height: 12px; }
+
+.col-ctx {
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: right;
+  white-space: nowrap;
+}
+.col-price {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.col-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.check-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 550;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  white-space: nowrap;
+}
+.check-badge--ok { color: var(--status-success); }
+.check-badge--err { color: var(--status-danger); background: var(--status-danger-bg); }
+.check-badge--run { color: var(--status-info); }
+
+.row-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px 9px 48px;
+  background: var(--status-warning-bg);
+  font-size: 12px;
+  color: var(--status-warning);
+}
+
+/* ==================== Empty State (First-Run Friendly + Power Escape Hatch) ==================== */
+.empty-wrap {
+  max-width: 680px;
+  margin: 18px auto;
+  padding: 0 20px;
+}
+.connect-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  padding: 18px 20px;
+  box-shadow: var(--card-shadow);
+}
+.connect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.connect-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.rec-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  width: 100%;
+  text-align: left;
+  margin-bottom: 10px;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+.rec-card:hover { border-color: var(--accent-main); background: var(--bg-hover); }
+.quick-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.quick-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  text-align: left;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+}
+.quick-item:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+
+/* ==================== Roles View ==================== */
+.single-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 24px 32px;
+}
+.single-col { max-width: 780px; }
+
+.roles-note {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin: 0 0 14px;
+  max-width: 56em;
+}
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 18px 0 8px;
+}
+.sec-head:first-of-type { margin-top: 0; }
+.sec-head h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+.sec-sub { font-size: 12px; color: var(--text-muted); margin-left: 8px; font-weight: 400; }
+
+.role-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+  box-shadow: var(--card-shadow);
+}
+.role-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 230px 156px;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+.role-row:last-child { border-bottom: none; }
+.settings-win[data-sim="720"] .role-row {
+  grid-template-columns: 28px minmax(0, 1fr);
+}
+.role-tile {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+}
+.role-tile svg { width: 15px; height: 15px; }
+.role-meta { min-width: 0; }
+.role-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.role-desc { font-size: 12px; color: var(--text-muted); }
+.role-err {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--status-danger);
+  margin-top: 2px;
+}
+.link-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ==================== Protection & Compaction View ==================== */
+.setting-group {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  padding: 2px 16px;
+  margin-bottom: 16px;
+  box-shadow: var(--card-shadow);
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+.setting-row:last-child { border-bottom: none; }
+.setting-row-title { font-size: 13px; font-weight: 550; }
+.setting-row-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.num-input {
+  width: 96px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  text-align: right;
+}
+
+/* ==================== Popovers, Context Menu & Modals ==================== */
+.overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: rgba(24, 22, 20, 0.36);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.modal-box {
+  width: 620px;
+  max-width: 100%;
+  max-height: 640px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-window);
+  box-shadow: var(--dialog-shadow);
+  overflow: hidden;
+}
+.modal-box--sm { width: 460px; }
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px 10px;
+}
+.modal-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 18px 16px;
+}
+.modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--border-color);
+}
+
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.catalog-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  text-align: left;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+}
+.catalog-card:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+.catalog-card-info { flex: 1; min-width: 0; }
+.catalog-card-name { font-size: 13px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catalog-card-meta { font-size: 11.5px; color: var(--text-muted); }
+
+.ctx-menu {
+  position: absolute;
+  z-index: 80;
+  min-width: 158px;
+  padding: 4px;
+  border-radius: var(--radius-menu);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--popover-shadow);
+}
+.ctx-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 12.5px;
+  text-align: left;
+}
+.ctx-item:hover { background: var(--bg-hover); }
+.ctx-item--danger { color: var(--status-danger); }
+.ctx-item--danger:hover { background: var(--status-danger-bg); }
+
+.err-popover {
+  position: absolute;
+  z-index: 75;
+  width: 340px;
+  max-width: calc(100% - 24px);
+  padding: 12px 14px;
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--popover-shadow);
+}
+.err-code {
+  margin: 8px 0 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.toast {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  z-index: 90;
+  padding: 8px 14px;
+  border-radius: var(--radius-btn);
+  background: var(--text-main);
+  color: var(--text-inverse);
+  font-size: 12.5px;
+  box-shadow: var(--popover-shadow);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity var(--motion-fast), transform var(--motion-fast);
+}
+.toast[data-open="true"] { opacity: 1; transform: translateY(0); }
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.form-field { display: flex; flex-direction: column; gap: 4px; }
+.form-field--full { grid-column: 1 / -1; }
+.form-field label { font-size: 12px; font-weight: 550; color: var(--text-secondary); }
+.form-field input, .form-field select { width: 100%; }
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+.icon-opt {
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  display: grid;
+  place-items: center;
+}
+.icon-opt:hover { border-color: var(--accent-main); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<!-- Prototype Harness Controls (Outside Simulated Settings Window) -->
+<div class="harness" role="toolbar" aria-label="原型场景切换">
+  <div class="harness-group" id="scenario-bar">
+    <span class="harness-label">场景</span>
+    <button type="button" class="chip-btn" data-scenario="empty" aria-pressed="false">空态（0 家）</button>
+    <button type="button" class="chip-btn" data-scenario="single" aria-pressed="false">单家（DeepSeek）</button>
+    <button type="button" class="chip-btn" data-scenario="rich80" aria-pressed="true">8 家 · 80 模型</button>
+    <button type="button" class="chip-btn" data-scenario="keyfail" aria-pressed="false">密钥失效（401）</button>
+    <button type="button" class="chip-btn" data-scenario="chatgpt" aria-pressed="false">ChatGPT 登录</button>
+    <button type="button" class="chip-btn" data-scenario="relay" aria-pressed="false">中转站调协议</button>
+    <button type="button" class="chip-btn" data-scenario="roles" aria-pressed="false">5 角色选模型</button>
+  </div>
+  <div class="harness-group">
+    <span class="harness-label">窗口</span>
+    <button type="button" class="chip-btn" data-sim-btn="1440" aria-pressed="true">1440</button>
+    <button type="button" class="chip-btn" data-sim-btn="1100" aria-pressed="false">1100</button>
+    <button type="button" class="chip-btn" data-sim-btn="720" aria-pressed="false">720 窄</button>
+    <span class="harness-label" style="margin-left:6px;">明暗</span>
+    <button type="button" class="chip-btn" id="theme-toggle" aria-pressed="false">宣纸白</button>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="settings-win" id="settings-win" data-sim="1440" role="dialog" aria-label="设置">
+    <!-- Approved Outer Left Sidebar (236px) -->
+    <aside class="win-side" aria-label="设置分类">
+      <div class="side-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="text" placeholder="搜索设置" aria-label="搜索设置" readonly>
+      </div>
+      <div class="scope-cards" role="radiogroup" aria-label="设置作用范围">
+        <button type="button" class="scope-card" id="scope-user" role="radio" aria-checked="true">
+          <span class="scope-cover scope-cover--all">全</span>
+          <span>所有作品</span>
+        </button>
+        <button type="button" class="scope-card" id="scope-book" role="radio" aria-checked="false">
+          <span class="scope-cover scope-cover--book">星</span>
+          <span>星瑕</span>
+        </button>
+      </div>
+      <nav class="side-nav">
+        <div class="side-group">
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#3e6e94"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg></span>外观</button>
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#464a4f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></span>写作与编辑</button>
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#b0623d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>作品</button>
+        </div>
+        <div class="side-group">
+          <button type="button" class="nav-item" data-active="true"><span class="nav-tile" style="background:#6d599e"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg></span>服务商与模型</button>
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#c4516c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg></span>Bot</button>
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#c7932e"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></svg></span>本领与联网</button>
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#4b6782"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>外部 Agent</button>
+        </div>
+        <div class="side-group">
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#438b73"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20"/></svg></span>网络代理</button>
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#56768f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg></span>统计与隐私</button>
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#6d9444"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6h-6z"/><path d="M4 14h6v6H4z"/><path d="M14 14h6v6h-6z"/><path d="M4 4h6v6H4z"/></svg></span>插件</button>
+          <button type="button" class="nav-item"><span class="nav-tile" style="background:#7a756c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></span>高级</button>
+        </div>
+      </nav>
+      <div class="side-foot">
+        <button type="button" class="nav-item"><span class="nav-tile" style="background:#9d4248"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>关于<span class="nav-ver tabular">v0.21.4</span></button>
+      </div>
+    </aside>
+
+    <!-- Right Main Pane -->
+    <main class="win-main" id="win-main"></main>
+
+    <!-- Floating overlays / modals / context menus live inside window -->
+    <div id="overlay-root"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite" data-open="false"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ==================== Icons (Offline SVG helpers) ====================
+  const ICONS = {
+    plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>`,
+    search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+    play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+    sliders: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>`,
+    eye: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    brain: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.04Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.04Z"/></svg>`,
+    pencil: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`,
+    copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+    trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>`,
+    more: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/></svg>`,
+    refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>`,
+    radar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12 18 6"/></svg>`,
+    check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>`,
+    alert: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+    key: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>`,
+    chevron: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>`,
+    chevronDown: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>`,
+    layers: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
+    sidebar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>`,
+    x: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+    feather: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg>`,
+    zap: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+    star: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+    telescope: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m10 10-7 3 2 4 7-3"/><path d="m14 6-4 4 3 4 6-4z"/><path d="m12 14-2 7"/><path d="m14 14 2 7"/></svg>`,
+    shrink: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`,
+    sparkles: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></svg>`,
+    list: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
+    activity: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
+  };
+
+  const LOGO_STYLES = {
+    deepseek: { bg: "#3b65e6", fg: "#fff", text: "DS" },
+    relay: { bg: "#6c675e", fg: "#fff", text: "星" },
+    fail: { bg: "#50788c", fg: "#fff", text: "青" },
+    openai: { bg: "#2b2a27", fg: "#fff", text: "OA" },
+    anthropic: { bg: "#c96442", fg: "#fff", text: "Cl" },
+    chatgpt: { bg: "#108f6e", fg: "#fff", text: "CG" },
+    ollama: { bg: "#5b574f", fg: "#fff", text: "本" },
+    openrouter: { bg: "#79a82b", fg: "#fff", text: "OR" },
+    kimi: { bg: "#202226", fg: "#fff", text: "K" },
+    zhipu: { bg: "#4958e0", fg: "#fff", text: "智" },
+    gemini: { bg: "#3b7de8", fg: "#fff", text: "Ge" },
+    custom: { bg: "#786c5e", fg: "#fff", text: "中" },
+  };
+
+  const API_LABELS = {
+    "openai-completions": "OpenAI Chat Completions",
+    "openai-responses": "OpenAI Responses",
+    "anthropic-messages": "Anthropic Messages",
+    "google-generative-ai": "Google Gemini",
+  };
+
+  const TEMPLATES = [
+    { id: "deepseek", name: "DeepSeek", group: "国内", logo: "deepseek", count: 4, defaultUrl: "https://api.deepseek.com/v1", api: "openai-completions", regionNote: "国内直连" },
+    { id: "kimi", name: "Kimi（月之暗面）", group: "国内", logo: "kimi", count: 8, defaultUrl: "https://api.moonshot.cn/v1", api: "openai-completions", regionNote: "国内 / 国际两区" },
+    { id: "zhipu", name: "智谱 GLM", group: "国内", logo: "zhipu", count: 11, defaultUrl: "https://open.bigmodel.cn/api/paas/v4", api: "openai-completions", regionNote: "国内直连" },
+    { id: "openai", name: "OpenAI", group: "国际", logo: "openai", count: 61, defaultUrl: "https://api.openai.com/v1", api: "openai-responses", regionNote: "需代理" },
+    { id: "anthropic", name: "Anthropic (Claude)", group: "国际", logo: "anthropic", count: 19, defaultUrl: "https://api.anthropic.com", api: "anthropic-messages", regionNote: "需代理" },
+    { id: "gemini", name: "Google Gemini", group: "国际", logo: "gemini", count: 45, defaultUrl: "https://generativelanguage.googleapis.com", api: "google-generative-ai", regionNote: "需代理" },
+    { id: "openrouter", name: "OpenRouter", group: "聚合与网关", logo: "openrouter", count: 587, defaultUrl: "https://openrouter.ai/api/v1", api: "openai-completions", regionNote: "多模型聚合" },
+    { id: "chatgpt", name: "ChatGPT 订阅账号", group: "订阅登录", logo: "chatgpt", count: 61, defaultUrl: "", api: "openai-responses", login: "chatgpt", regionNote: "浏览器登录，免密钥" },
+    { id: "blank-openai", name: "OpenAI 兼容（中转站）", group: "自定义与本机", logo: "custom", count: 0, defaultUrl: "https://api.example.com/v1", api: "openai-completions", blank: true, regionNote: "最常见中转协议" },
+    { id: "blank-anthropic", name: "Anthropic 兼容", group: "自定义与本机", logo: "anthropic", count: 0, defaultUrl: "https://claude-relay.example.com", api: "anthropic-messages", blank: true, regionNote: "Claude 中转直选" },
+    { id: "blank-gemini", name: "Gemini 兼容", group: "自定义与本机", logo: "gemini", count: 0, defaultUrl: "https://gemini-relay.example.com", api: "google-generative-ai", blank: true, regionNote: "Gemini 中转直选" },
+    { id: "blank-local", name: "本机服务（Ollama / LM Studio）", group: "自定义与本机", logo: "ollama", count: 0, defaultUrl: "http://127.0.0.1:11434/v1", api: "openai-completions", blank: true, keyless: true, regionNote: "不要密钥 · 11434 / 1234" },
+  ];
+
+  // ==================== Helper: Build 80 Relay Models ====================
+  function buildRelay80() {
+    const out = [];
+    const pushFamily = (family, items, ctx, vision, reasoning, efforts, price) => {
+      for (const [id, name] of items) {
+        out.push({
+          id, name: name || id, family, enabled: true, ctx, maxOut: 16384,
+          vision, reasoning, efforts, price, origin: "source", edited: false, status: "ok", check: null,
+        });
+      }
+    };
+    pushFamily("Claude", [
+      ["claude-sonnet-4-5", "Claude 4.5（主笔版）"], ["claude-sonnet-4-5-20260929", "Claude 4.5 Sonnet 0929"],
+      ["claude-opus-4-5", "Claude 4.5 Opus"], ["claude-opus-4-1", "Claude 4.1 Opus"],
+      ["claude-haiku-4-5", "Claude 4.5 Haiku"], ["claude-3-7-sonnet", "Claude 3.7 Sonnet"],
+      ["claude-3-7-sonnet-thinking", "Claude 3.7 Sonnet Thinking"], ["claude-3-5-sonnet-20241022", "Claude 3.5 Sonnet"],
+      ["claude-3-5-haiku", "Claude 3.5 Haiku"], ["claude-sonnet-4", "Claude 4 Sonnet"],
+      ["claude-opus-4", "Claude 4 Opus"], ["claude-haiku-4", "Claude 4 Haiku"],
+      ["claude-fable-5", "Claude Fable 5"], ["claude-mythos-5", "Claude Mythos 5"],
+    ], 200000, true, true, ["low", "medium", "high"], [3, 15]);
+    out[0].edited = true;
+
+    pushFamily("GPT", [
+      ["gpt-5", "GPT-5"], ["gpt-5-mini", "GPT-5 Mini"], ["gpt-5-nano", "GPT-5 Nano"],
+      ["gpt-5-codex", "GPT-5 Codex"], ["gpt-4.1", "GPT-4.1"], ["gpt-4.1-mini", "GPT-4.1 Mini"],
+      ["gpt-4.1-nano", "GPT-4.1 Nano"], ["gpt-4o", "GPT-4o"], ["gpt-4o-mini", "GPT-4o Mini"],
+      ["gpt-4o-2024-11-20", "GPT-4o 1120"], ["gpt-4-turbo", "GPT-4 Turbo"], ["o3", "o3"],
+      ["o3-mini", "o3 Mini"], ["o4-mini", "o4 Mini"], ["o1", "o1"], ["o1-pro", "o1 Pro"],
+    ], 128000, true, true, ["low", "medium", "high"], [2.5, 10]);
+
+    pushFamily("Gemini", [
+      ["gemini-2.5-pro", "Gemini 2.5 Pro"], ["gemini-2.5-flash", "Gemini 2.5 Flash"],
+      ["gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite"], ["gemini-2.0-flash", "Gemini 2.0 Flash"],
+      ["gemini-2.0-flash-thinking", "Gemini 2.0 Thinking"], ["gemini-2.0-pro-exp", "Gemini 2.0 Pro Exp"],
+      ["gemini-1.5-pro", "Gemini 1.5 Pro"], ["gemini-1.5-flash", "Gemini 1.5 Flash"],
+      ["gemini-3-pro-preview", "Gemini 3 Pro Preview"], ["gemini-3-flash-preview", "Gemini 3 Flash Preview"],
+      ["gemini-2.5-pro-preview-06", "Gemini 2.5 Pro 06"], ["gemini-2.5-flash-preview-09", "Gemini 2.5 Flash 09"],
+    ], 1000000, true, true, ["low", "high"], [1.25, 5]);
+
+    pushFamily("DeepSeek", [
+      ["deepseek-v4-pro", "DeepSeek V4 Pro"], ["deepseek-v4-flash", "DeepSeek V4 Flash"],
+      ["deepseek-r1", "DeepSeek R1"], ["deepseek-r1-0528", "DeepSeek R1 0528"],
+      ["deepseek-v3", "DeepSeek V3"], ["deepseek-v3-0324", "DeepSeek V3 0324"],
+      ["deepseek-chat", "DeepSeek Chat"], ["deepseek-reasoner", "DeepSeek Reasoner"],
+      ["deepseek-coder-v2", "DeepSeek Coder V2"], ["deepseek-prover-v2", "DeepSeek Prover V2"],
+    ], 128000, false, true, ["low", "high", "max"], [0.3, 1.2]);
+
+    pushFamily("Qwen", [
+      ["qwen3-235b-a22b", "Qwen3 235B A22B"], ["qwen3-32b", "Qwen3 32B"], ["qwen3-30b-a3b", "Qwen3 30B A3B"],
+      ["qwen3-14b", "Qwen3 14B"], ["qwen3-8b", "Qwen3 8B"], ["qwen3-coder-480b", "Qwen3 Coder 480B"],
+      ["qwen-max", "Qwen Max"], ["qwen-max-latest", "Qwen Max Latest"], ["qwen-plus", "Qwen Plus"],
+      ["qwen-plus-latest", "Qwen Plus Latest"], ["qwen-turbo", "Qwen Turbo"], ["qwq-32b", "QwQ 32B"],
+      ["qwen2.5-72b-instruct", "Qwen 2.5 72B"], ["qwen2.5-vl-72b-instruct", "Qwen 2.5 VL 72B"],
+    ], 131072, false, true, ["low", "high"], [0.4, 1.6]);
+
+    pushFamily("其他", [
+      ["glm-4.5", "GLM 4.5"], ["glm-4.5-air", "GLM 4.5 Air"], ["glm-4-plus", "GLM 4 Plus"],
+      ["kimi-k2", "Kimi K2"], ["kimi-k2-thinking", "Kimi K2 Thinking"], ["moonshot-v1-128k", "Moonshot V1 128K"],
+      ["minimax-m1", "MiniMax M1"], ["minimax-text-01", "MiniMax Text 01"],
+      ["grok-3", "Grok 3"], ["grok-3-mini", "Grok 3 Mini"], ["mistral-large-2", "Mistral Large 2"],
+      ["llama-4-maverick", "Llama 4 Maverick"],
+    ], 128000, false, false, [], [0.5, 1.5]);
+
+    // 1 manual + 2 incomplete + 1 missing
+    out.push({
+      id: "my-custom-writer", name: "自建精修通道", family: "其他", enabled: true, ctx: 128000, maxOut: 16384,
+      vision: false, reasoning: true, efforts: ["low", "high"], price: [0.8, 2.4], origin: "manual", edited: false, status: "ok", check: null,
+    });
+    out.push({
+      id: "relay-beta-preview", name: "relay-beta-preview", family: "其他", enabled: false, ctx: null, maxOut: null,
+      vision: false, reasoning: false, efforts: [], price: null, origin: "source", edited: false, status: "incomplete", check: null,
+    });
+    out.push({
+      id: "relay-experimental-v2", name: "relay-experimental-v2", family: "其他", enabled: false, ctx: null, maxOut: null,
+      vision: false, reasoning: false, efforts: [], price: null, origin: "source", edited: false, status: "incomplete", check: null,
+    });
+    out.push({
+      id: "old-gpt-4-32k", name: "old-gpt-4-32k", family: "GPT", enabled: true, ctx: 32768, maxOut: 8192,
+      vision: false, reasoning: false, efforts: [], price: null, origin: "source", edited: false, status: "missing", check: null,
+    });
+    return out;
+  }
+
+  function makeFullProviders() {
+    return [
+      {
+        id: "deepseek", name: "DeepSeek", template: "deepseek", logo: "deepseek",
+        api: "openai-completions", url: "https://api.deepseek.com/v1", defaultUrl: "https://api.deepseek.com/v1",
+        keyState: "stored", envName: "", auth: "default", proxy: { mode: "app", url: "" }, headers: [],
+        followSource: true, sourceStatus: "ok", sourceAt: "今日 02:25", sourceError: "",
+        models: [
+          { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", family: "DeepSeek", enabled: true, ctx: 1048576, maxOut: 16384, vision: false, reasoning: true, efforts: ["low", "high", "max"], price: [1.32, 3.96], origin: "source", edited: false, status: "ok", check: { status: "ok", at: "02:26" } },
+          { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash", family: "DeepSeek", enabled: true, ctx: 1048576, maxOut: 16384, vision: false, reasoning: true, efforts: ["low", "high", "max"], price: [0.3, 1.2], origin: "source", edited: false, status: "ok", check: null },
+          { id: "deepseek-v4-flash-vision-exp", name: "DeepSeek V4 Flash Vision Exp", family: "DeepSeek", enabled: true, ctx: 1048576, maxOut: 16384, vision: true, reasoning: true, efforts: ["low", "high", "max"], price: [0.3, 1.2], origin: "source", edited: false, status: "ok", check: null },
+          { id: "deepseek-flash", name: "DeepSeek V4.1 Flash 1017", family: "DeepSeek", enabled: true, ctx: 1000000, maxOut: 16384, vision: true, reasoning: true, efforts: ["low", "high", "max"], price: [0.3, 1.2], origin: "source", edited: false, status: "unlisted", check: null },
+          { id: "deepseek-v2.5-legacy", name: "deepseek-v2.5-legacy", family: "DeepSeek", enabled: true, ctx: 128000, maxOut: 8192, vision: false, reasoning: false, efforts: [], price: null, origin: "source", edited: false, status: "missing", check: null },
+        ],
+        availableCandidates: [
+          { id: "deepseek-chat-exp", name: "DeepSeek Chat Exp", kind: "chat", ctx: 128000 },
+          { id: "deepseek-embed-v1", name: "deepseek-embed-v1", kind: "unknown", ctx: null },
+        ],
+      },
+      {
+        id: "relay-main", name: "星河中转站", template: "blank-openai", logo: "relay",
+        api: "openai-completions", url: "https://relay.starflaw.example/v1", defaultUrl: "",
+        keyState: "stored", envName: "", auth: "default", proxy: { mode: "app", url: "" }, headers: [],
+        followSource: true, sourceStatus: "ok", sourceAt: "今日 02:25", sourceError: "",
+        models: buildRelay80(),
+        availableCandidates: [
+          { id: "text-embedding-3-large", name: "text-embedding-3-large", kind: "unknown", ctx: null },
+          { id: "whisper-large-v3", name: "whisper-large-v3", kind: "unknown", ctx: null },
+        ],
+      },
+      {
+        id: "fail-relay", name: "青云接口（密钥失效）", template: "blank-openai", logo: "fail",
+        api: "openai-completions", url: "https://qingyun.example/v1", defaultUrl: "",
+        keyState: "stored", envName: "", auth: "default", proxy: { mode: "app", url: "" }, headers: [],
+        followSource: false, sourceStatus: "failed", sourceAt: "今日 02:30", sourceError: "密钥被拒绝（401）",
+        models: [
+          { id: "qwen-max", name: "Qwen Max", family: "Qwen", enabled: true, ctx: 131072, maxOut: 8192, vision: false, reasoning: true, efforts: ["low", "high"], price: null, origin: "manual", edited: false, status: "ok", check: { status: "failed", at: "02:34", reason: "鉴权失败：服务商说密钥无效。核对密钥，或换一个有该模型权限的密钥。", raw: "401 Incorrect API key provided: sk-fake-****-003. Please check your key or rotate it." } },
+          { id: "gpt-4o-mini", name: "GPT-4o Mini", family: "GPT", enabled: true, ctx: 128000, maxOut: 16384, vision: true, reasoning: false, efforts: [], price: [0.15, 0.6], origin: "manual", edited: false, status: "ok", check: null },
+          { id: "deepseek-v3", name: "DeepSeek V3", family: "DeepSeek", enabled: false, ctx: 128000, maxOut: 8192, vision: false, reasoning: false, efforts: [], price: null, origin: "manual", edited: false, status: "ok", check: null },
+        ],
+        availableCandidates: [],
+      },
+      {
+        id: "openai-env", name: "OpenAI（环境变量）", template: "openai", logo: "openai",
+        api: "openai-responses", url: "https://api.openai.com/v1", defaultUrl: "https://api.openai.com/v1",
+        keyState: "env-missing", envName: "OPENAI_STUDIO_KEY", auth: "default", proxy: { mode: "app", url: "" }, headers: [],
+        followSource: true, sourceStatus: "ok", sourceAt: "内置目录", sourceError: "",
+        models: [
+          { id: "gpt-5", name: "GPT-5", family: "GPT", enabled: true, ctx: 200000, maxOut: 32768, vision: true, reasoning: true, efforts: ["low", "medium", "high"], price: [2.5, 10], origin: "source", edited: false, status: "ok", check: null },
+          { id: "gpt-4.1", name: "GPT-4.1", family: "GPT", enabled: true, ctx: 1000000, maxOut: 32768, vision: true, reasoning: false, efforts: [], price: [2, 8], origin: "source", edited: false, status: "ok", check: null },
+          { id: "gpt-4o", name: "GPT-4o", family: "GPT", enabled: true, ctx: 128000, maxOut: 16384, vision: true, reasoning: false, efforts: [], price: [2.5, 10], origin: "source", edited: false, status: "ok", check: null },
+        ],
+        availableCandidates: [],
+      },
+      {
+        id: "anthropic", name: "Anthropic (Claude)", template: "anthropic", logo: "anthropic",
+        api: "anthropic-messages", url: "https://api.anthropic.com", defaultUrl: "https://api.anthropic.com",
+        keyState: "empty", envName: "", auth: "default", proxy: { mode: "app", url: "" }, headers: [],
+        followSource: true, sourceStatus: "ok", sourceAt: "内置目录", sourceError: "",
+        models: [
+          { id: "claude-opus-4-5", name: "Claude 4.5 Opus", family: "Claude", enabled: true, ctx: 200000, maxOut: 16384, vision: true, reasoning: true, efforts: ["low", "medium", "high"], price: [5, 25], origin: "source", edited: false, status: "ok", check: null },
+          { id: "claude-sonnet-4-5", name: "Claude 4.5 Sonnet", family: "Claude", enabled: true, ctx: 200000, maxOut: 16384, vision: true, reasoning: true, efforts: ["low", "medium", "high"], price: [3, 15], origin: "source", edited: false, status: "ok", check: null },
+          { id: "claude-haiku-4-5", name: "Claude 4.5 Haiku", family: "Claude", enabled: true, ctx: 200000, maxOut: 8192, vision: true, reasoning: true, efforts: ["low", "high"], price: [0.8, 4], origin: "source", edited: false, status: "ok", check: null },
+        ],
+        availableCandidates: [],
+      },
+      {
+        id: "chatgpt", name: "ChatGPT", template: "openai", logo: "chatgpt", login: "chatgpt",
+        loginState: "signed-in", loginAccount: "writer@example.com", loginLimited: false,
+        api: "openai-responses", url: "", defaultUrl: "",
+        keyState: "login", envName: "", auth: "default", proxy: { mode: "app", url: "" }, headers: [],
+        followSource: true, sourceStatus: "ok", sourceAt: "订阅目录", sourceError: "",
+        models: [
+          { id: "gpt-5", name: "GPT-5", family: "GPT", enabled: true, ctx: 200000, maxOut: 32768, vision: true, reasoning: true, efforts: ["low", "medium", "high"], price: null, origin: "source", edited: false, status: "ok", check: null },
+          { id: "gpt-5-codex", name: "GPT-5 Codex", family: "GPT", enabled: true, ctx: 200000, maxOut: 32768, vision: true, reasoning: true, efforts: ["low", "medium", "high"], price: null, origin: "source", edited: false, status: "ok", check: null },
+          { id: "gpt-4.1", name: "GPT-4.1", family: "GPT", enabled: true, ctx: 1000000, maxOut: 32768, vision: true, reasoning: false, efforts: [], price: null, origin: "source", edited: false, status: "ok", check: null },
+          { id: "o4-mini", name: "o4 Mini", family: "GPT", enabled: true, ctx: 200000, maxOut: 32768, vision: true, reasoning: true, efforts: ["low", "medium", "high"], price: null, origin: "source", edited: false, status: "ok", check: null },
+        ],
+        availableCandidates: [],
+      },
+      {
+        id: "local-ollama", name: "本机 Ollama", template: "blank-local", logo: "ollama",
+        api: "openai-completions", url: "http://127.0.0.1:11434/v1", defaultUrl: "",
+        keyState: "keyless", envName: "", auth: "none", proxy: { mode: "direct", url: "" }, headers: [],
+        followSource: true, sourceStatus: "ok", sourceAt: "本机 02:20", sourceError: "",
+        models: [
+          { id: "qwen3:14b", name: "Qwen3 14B", family: "Qwen", enabled: true, ctx: 32768, maxOut: 8192, vision: false, reasoning: true, efforts: ["low", "high"], price: null, origin: "manual", edited: false, status: "ok", check: null },
+          { id: "llama3.3:70b", name: "Llama 3.3 70B", family: "其他", enabled: true, ctx: 131072, maxOut: 8192, vision: false, reasoning: false, efforts: [], price: null, origin: "manual", edited: false, status: "ok", check: null },
+          { id: "gemma3:12b", name: "gemma3:12b", family: "其他", enabled: false, ctx: null, maxOut: null, vision: false, reasoning: false, efforts: [], price: null, origin: "manual", edited: false, status: "incomplete", check: null },
+        ],
+        availableCandidates: [],
+      },
+      {
+        id: "openrouter", name: "OpenRouter", template: "openrouter", logo: "openrouter",
+        api: "openai-completions", url: "https://openrouter.ai/api/v1", defaultUrl: "https://openrouter.ai/api/v1",
+        keyState: "stored", envName: "", auth: "default",
+        proxy: { mode: "custom", url: "http://127.0.0.1:7890" },
+        headers: [{ k: "X-Custom-Channel", v: "novel-studio" }],
+        followSource: false, sourceStatus: "ok", sourceAt: "内置目录（已手动筛选）", sourceError: "",
+        models: [
+          { id: "anthropic/claude-sonnet-4.5", name: "Claude 4.5 Sonnet", family: "Claude", enabled: true, ctx: 200000, maxOut: 16384, vision: true, reasoning: true, efforts: ["low", "medium", "high"], price: [3, 15], origin: "source", edited: false, status: "ok", check: null },
+          { id: "openai/gpt-5", name: "GPT-5", family: "GPT", enabled: true, ctx: 200000, maxOut: 32768, vision: true, reasoning: true, efforts: ["low", "medium", "high"], price: [2.5, 10], origin: "source", edited: false, status: "ok", check: null },
+          { id: "deepseek/deepseek-v4-pro", name: "DeepSeek V4 Pro", family: "DeepSeek", enabled: false, ctx: 1000000, maxOut: 16384, vision: false, reasoning: true, efforts: ["low", "high"], price: [1.32, 3.96], origin: "source", edited: false, status: "ok", check: null },
+        ],
+        availableCandidates: [
+          { id: "google/gemini-2.5-pro", name: "Gemini 2.5 Pro", kind: "chat", ctx: 1000000 },
+          { id: "x-ai/grok-3", name: "Grok 3", kind: "chat", ctx: 131072 },
+        ],
+      },
+    ];
+  }
+
+  function makeRoles(hasAll = true) {
+    if (!hasAll) {
+      return [
+        { id: "tiny", axis: "gradient", builtin: true, icon: "feather", name: "轻量", desc: "起标题、打标签这类小事", model: null, effort: "" },
+        { id: "fast", axis: "gradient", builtin: true, icon: "zap", name: "快速", desc: "判断是否需要询问、要快的后台活", model: null, effort: "" },
+        { id: "main", axis: "gradient", builtin: true, icon: "star", name: "主力", desc: "对话未指定模型时的默认选择", model: null, effort: "" },
+        { id: "deep", axis: "gradient", builtin: true, icon: "telescope", name: "深度", desc: "长篇推理、审校与复杂剧情推演", model: null, effort: "" },
+        { id: "compaction", axis: "specialist", builtin: true, icon: "shrink", name: "压缩", desc: "对话过长时整理摘要", model: null, effort: "" },
+      ];
+    }
+    return [
+      { id: "tiny", axis: "gradient", builtin: true, icon: "feather", name: "轻量", desc: "起标题、打标签这类小事", model: "local-ollama/qwen3:14b", effort: "" },
+      { id: "fast", axis: "gradient", builtin: true, icon: "zap", name: "快速", desc: "判断是否需要询问、要快的后台活", model: "deepseek/deepseek-v4-flash", effort: "" },
+      { id: "main", axis: "gradient", builtin: true, icon: "star", name: "主力", desc: "对话未指定模型时的默认选择", model: "relay-main/claude-sonnet-4-5", effort: "medium" },
+      { id: "deep", axis: "gradient", builtin: true, icon: "telescope", name: "深度", desc: "长篇推理、审校与复杂剧情推演", model: "openai-env/gpt-5", effort: "high" },
+      { id: "compaction", axis: "specialist", builtin: true, icon: "shrink", name: "压缩", desc: "对话过长时整理摘要", model: null, effort: "" },
+      { id: "polish", axis: "specialist", builtin: false, icon: "sparkles", name: "润色", desc: "改句式与语感，不动剧情", model: "deepseek/deepseek-v4-pro", effort: "low" },
+    ];
+  }
+
+  // ==================== App State ====================
+  const state = {
+    scenario: "rich80",
+    scope: "user", // "user" | "book"
+    view: "providers", // "providers" | "roles" | "protection"
+    selected: "relay-main", // providerId | "__all__"
+    railCollapsed: false,
+    providers: [],
+    roles: [],
+    // Transient UI state
+    renamingId: null,
+    replacingKeyId: null,
+    keyDraft: "",
+    advOpen: {},
+    detectState: {}, // providerId -> {status, rows}
+    modelSearch: "",
+    familyFilter: "全部",
+    capFilter: "all", // all | enabled | vision | reasoning | incomplete
+    allModelsSearch: "",
+    confirmDisableKey: null,
+    checkAllRun: null, // {providerId, done, total, timer}
+    modal: null, // null | {type: 'add'|'edit'|'manage'|'delete'|'checkAllConfirm'|'addModel'|'whatIsModel'|'iconPicker', ...}
+    contextMenu: null, // {providerId, x, y}
+    errorPopover: null, // {providerId, modelId, x, y}
+    protection: {
+      warnUsd: 2,
+      stopUsd: 10,
+      retries: 5,
+      firstTimeout: 300,
+      idleTimeout: 300,
+      openRouterAttr: true,
+      compactMode: "reserve", // reserve | percent | tokens
+      compactVal: 32000,
+    },
+  };
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.setAttribute("data-open", "true");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.setAttribute("data-open", "false"), 2200);
+  }
+
+  function loadScenario(name) {
+    clearCheckAll();
+    state.scenario = name;
+    state.renamingId = null;
+    state.replacingKeyId = null;
+    state.modelSearch = "";
+    state.familyFilter = "全部";
+    state.capFilter = "all";
+    state.confirmDisableKey = null;
+    state.modal = null;
+    state.contextMenu = null;
+    state.errorPopover = null;
+    state.detectState = {};
+    state.advOpen = {};
+
+    if (name === "empty") {
+      state.providers = [];
+      state.roles = makeRoles(false);
+      state.view = "providers";
+      state.selected = null;
+    } else if (name === "single") {
+      state.providers = [makeFullProviders()[0]];
+      state.roles = makeRoles(false).map((r) =>
+        r.id === "main" ? { ...r, model: "deepseek/deepseek-v4-pro", effort: "low" }
+        : r.id === "fast" ? { ...r, model: "deepseek/deepseek-v4-flash" } : r
+      );
+      state.view = "providers";
+      state.selected = "deepseek";
+    } else if (name === "rich80") {
+      state.providers = makeFullProviders();
+      state.roles = makeRoles(true);
+      state.view = "providers";
+      state.selected = "relay-main";
+    } else if (name === "keyfail") {
+      state.providers = makeFullProviders();
+      state.roles = makeRoles(true);
+      state.view = "providers";
+      state.selected = "fail-relay";
+    } else if (name === "chatgpt") {
+      state.providers = makeFullProviders();
+      state.roles = makeRoles(true);
+      state.view = "providers";
+      state.selected = "chatgpt";
+    } else if (name === "relay") {
+      state.providers = makeFullProviders();
+      state.roles = makeRoles(true);
+      state.view = "providers";
+      state.selected = "relay-main";
+      state.advOpen["relay-main"] = true;
+      state.detectState["relay-main"] = {
+        status: "done",
+        testedModel: "claude-sonnet-4-5",
+        rows: [
+          { api: "openai-completions", ok: true, ms: 42, url: "https://relay.starflaw.example/v1/chat/completions", msg: "" },
+          { api: "openai-responses", ok: true, ms: 68, url: "https://relay.starflaw.example/v1/responses", msg: "" },
+          { api: "anthropic-messages", ok: false, ms: 0, url: "https://relay.starflaw.example/v1/messages", msg: "HTTP 404 · route not supported" },
+          { api: "google-generative-ai", ok: false, ms: 0, url: "https://relay.starflaw.example/v1/models/claude-sonnet-4-5:streamGenerateContent", msg: "HTTP 404 · route not supported" },
+        ],
+      };
+    } else if (name === "roles") {
+      state.providers = makeFullProviders();
+      state.roles = makeRoles(true);
+      state.view = "roles";
+      state.selected = "deepseek";
+    }
+
+    for (const btn of document.querySelectorAll("[data-scenario]")) {
+      btn.setAttribute("aria-pressed", String(btn.getAttribute("data-scenario") === name));
+    }
+    render();
+  }
+
+  function clearCheckAll() {
+    if (state.checkAllRun?.timer) clearInterval(state.checkAllRun.timer);
+    state.checkAllRun = null;
+  }
+
+  // ==================== Domain Helpers ====================
+  function fmtCtx(n) {
+    if (!n) return "—";
+    if (n >= 1000000) return `${+(n / 1000000).toFixed(1)}M`;
+    return `${Math.round(n / 1000)}K`;
+  }
+
+  function fmtPrice(p) {
+    if (!p) return "单价未知";
+    return `$${p[0]} / $${p[1]}`;
+  }
+
+  function providerHealth(p) {
+    if (p.login) {
+      if (p.loginState === "signed-in" && p.loginLimited) return { tone: "warn", label: "额度受限", ready: true };
+      if (p.loginState === "signed-in") return { tone: "ok", label: "已登录", ready: true };
+      if (p.loginState === "pending") return { tone: "info", label: "登录中…", ready: false };
+      if (p.loginState === "expired") return { tone: "err", label: "登录已过期", ready: false };
+      return { tone: "warn", label: "未登录", ready: false };
+    }
+    if (p.keyState === "empty") return { tone: "warn", label: "未填密钥", ready: false };
+    if (p.keyState === "env-missing") return { tone: "err", label: "环境变量未设", ready: false };
+    if (p.sourceStatus === "failed" || p.models.some((m) => m.check?.status === "failed")) {
+      return { tone: "err", label: "密钥无效 / 测试未过", ready: false };
+    }
+    return { tone: "ok", label: p.keyState === "keyless" ? "本机就绪" : "连得上", ready: true };
+  }
+
+  function rolesUsingModel(providerId, modelId) {
+    const ref = `${providerId}/${modelId}`;
+    return state.roles.filter((r) => r.model === ref).map((r) => r.name);
+  }
+
+  function roleIssue(role) {
+    if (!role.model) return { kind: "unbound", text: "未绑定（触发时会提示来这里选择）" };
+    const [pid, ...rest] = role.model.split("/");
+    const mid = rest.join("/");
+    const p = state.providers.find((x) => x.id === pid);
+    if (!p) return { kind: "err", text: "服务商已不存在", pid };
+    const h = providerHealth(p);
+    if (!h.ready) return { kind: "err", text: `${p.name}：${h.label}`, pid };
+    const m = p.models.find((x) => x.id === mid);
+    if (!m || !m.enabled) return { kind: "err", text: "所选模型未启用", pid };
+    return null;
+  }
+
+  function roleIssuesCount() {
+    return state.roles.filter((r) => roleIssue(r) !== null).length;
+  }
+
+  function totalEnabledModels() {
+    return state.providers.reduce((sum, p) => sum + (providerHealth(p).ready ? p.models.filter((m) => m.enabled).length : 0), 0);
+  }
+
+  function renderLogo(key, lg = false) {
+    const s = LOGO_STYLES[key] || { bg: "#6c675e", fg: "#fff", text: (key || "?").slice(0, 1).toUpperCase() };
+    return `<span class="p-logo ${lg ? "p-logo--lg" : ""}" style="background:${s.bg};color:${s.fg}">${esc(s.text)}</span>`;
+  }
+
+  function esc(str) {
+    return String(str ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // ==================== Render ====================
+  function render() {
+    const main = document.getElementById("win-main");
+    const readonly = state.scope === "book";
+    const rIssues = roleIssuesCount();
+
+    const headerHtml = `
+      <header class="page-head">
+        <button type="button" class="narrow-back-pill" id="btn-rail-toggle-narrow">${ICONS.sidebar} 分类</button>
+        <h1 class="page-title">服务商与模型</h1>
+        <div class="seg" role="tablist" aria-label="视图切换">
+          <button type="button" class="seg-btn" role="tab" data-view="providers" aria-selected="${state.view === "providers"}">
+            服务商 <span class="seg-count tabular">${state.providers.length}</span>
+          </button>
+          <button type="button" class="seg-btn" role="tab" data-view="roles" aria-selected="${state.view === "roles"}">
+            模型角色 ${rIssues > 0 ? `<span class="seg-count seg-count--warn tabular">${rIssues}</span>` : ""}
+          </button>
+          <button type="button" class="seg-btn" role="tab" data-view="protection" aria-selected="${state.view === "protection"}">
+            保护与压缩
+          </button>
+        </div>
+        <div class="head-actions">
+          ${state.view === "providers" && state.providers.length > 0 ? `<button type="button" class="btn btn--primary btn--sm" id="btn-add-top" ${readonly ? "disabled" : ""}>${ICONS.plus} 接一家</button>` : ""}
+          <button type="button" class="icon-btn" title="关闭（演示）" aria-label="关闭">${ICONS.x}</button>
+        </div>
+      </header>
+      ${readonly ? `
+        <div class="scope-notice" role="status">
+          <span>服务商与模型为<strong>所有作品共用</strong>，当前正在查看《星瑕》时只读展示。</span>
+          <button type="button" class="btn btn--sm" id="btn-goto-all-scope">去改所有作品的</button>
+        </div>
+      ` : ""}
+    `;
+
+    let bodyHtml = "";
+    if (state.view === "providers") {
+      bodyHtml = state.providers.length === 0 ? renderEmptyState(readonly) : renderProvidersSplit(readonly);
+    } else if (state.view === "roles") {
+      bodyHtml = renderRolesView(readonly);
+    } else {
+      bodyHtml = renderProtectionView(readonly);
+    }
+
+    main.innerHTML = headerHtml + bodyHtml;
+    renderOverlay();
+    bindEvents();
+  }
+
+  function renderEmptyState(readonly) {
+    return `
+      <div class="single-scroll">
+        <div class="empty-wrap">
+          <div class="connect-card">
+            <div class="connect-head">
+              <h2>先接上一家模型，开始写作</h2>
+              <button type="button" class="link-btn" id="btn-what-is-model">模型是什么？</button>
+            </div>
+            <button type="button" class="rec-card" data-quick-add="deepseek" ${readonly ? "disabled" : ""}>
+              <div style="display:flex;align-items:center;gap:12px;">
+                ${renderLogo("deepseek", true)}
+                <div>
+                  <div style="font-weight:650;font-size:14px;">DeepSeek <span class="tag tag--role" style="margin-left:4px;">推荐</span></div>
+                  <div style="font-size:12px;color:var(--text-secondary);">国内直连 · 读 10 万字约 2 毛 · 支持推理与长上下文</div>
+                </div>
+              </div>
+              <span class="btn btn--primary btn--sm">接上它</span>
+            </button>
+            <div class="quick-list">
+              ${["kimi", "zhipu", "openai", "anthropic", "blank-openai", "blank-local", "chatgpt", "openrouter"].map((tid) => {
+                const t = TEMPLATES.find((x) => x.id === tid);
+                return `
+                  <button type="button" class="quick-item" data-quick-add="${t.id}" ${readonly ? "disabled" : ""}>
+                    ${renderLogo(t.logo)}
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-weight:550;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.name)}</div>
+                      <div style="font-size:11.5px;color:var(--text-muted);">${esc(t.regionNote)}${t.count ? ` · ${t.count} 个模型` : ""}</div>
+                    </div>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding-top:4px;">
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-open-full-catalog" ${readonly ? "disabled" : ""}>浏览全部服务商与空白协议目录…</button>
+              <span style="font-size:12px;color:var(--text-muted);">暂缺密钥也可先建好服务商再补填</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderProvidersSplit(readonly) {
+    const active = state.selected === "__all__" ? null : (state.providers.find((p) => p.id === state.selected) || state.providers[0]);
+    if (active && state.selected !== active.id) state.selected = active.id;
+
+    const railItems = state.providers.map((p) => {
+      const h = providerHealth(p);
+      const enabledCount = p.models.filter((m) => m.enabled).length;
+      let statusIcon = `<span class="dot dot--ok"></span><span class="tabular">${enabledCount}</span>`;
+      if (h.tone === "err") statusIcon = `<span style="color:var(--status-danger);display:inline-flex;" title="${esc(h.label)}">${ICONS.alert}</span>`;
+      else if (h.tone === "warn") statusIcon = `<span style="color:var(--status-warning);display:inline-flex;" title="${esc(h.label)}">${ICONS.key}</span>`;
+      else if (h.tone === "info") statusIcon = `<span style="color:var(--status-info);font-size:11px;">…</span>`;
+
+      return `
+        <div class="rail-item" role="button" tabindex="0" data-rail-id="${esc(p.id)}" aria-current="${state.selected === p.id}" title="${esc(p.name)} · ${esc(h.label)}">
+          ${renderLogo(p.logo)}
+          <span class="rail-name">${esc(p.name)}</span>
+          <span class="rail-meta rail-meta--with-menu">${statusIcon}</span>
+          ${!readonly ? `<button type="button" class="rail-more" data-rail-menu="${esc(p.id)}" aria-label="更多操作" title="改名、复制或删除">${ICONS.more}</button>` : ""}
+        </div>
+      `;
+    }).join("");
+
+    const compactOptions = `<option value="__all__" ${state.selected === "__all__" ? "selected" : ""}>全部模型（${totalEnabledModels()} 个就绪）</option>` +
+      state.providers.map((p) => {
+        const h = providerHealth(p);
+        const en = p.models.filter((m) => m.enabled).length;
+        return `<option value="${esc(p.id)}" ${state.selected === p.id ? "selected" : ""}>${esc(p.name)} · ${h.ready ? `${en} 个启用` : h.label}</option>`;
+      }).join("");
+
+    return `
+      <div class="split-body" data-rail-collapsed="${state.railCollapsed}">
+        <aside class="provider-rail" aria-label="服务商列表">
+          <div class="rail-list">
+            <button type="button" class="rail-item" data-rail-id="__all__" aria-current="${state.selected === "__all__"}">
+              <span style="display:inline-flex;width:22px;justify-content:center;color:var(--text-secondary);">${ICONS.layers}</span>
+              <span class="rail-name">全部模型</span>
+              <span class="rail-meta tabular">${totalEnabledModels()}</span>
+            </button>
+            <div class="rail-sep"></div>
+            ${railItems}
+          </div>
+          <div class="rail-foot">
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-add-rail" style="width:100%;justify-content:flex-start;" ${readonly ? "disabled" : ""}>${ICONS.plus} 添加服务商</button>
+          </div>
+        </aside>
+
+        <section class="detail-pane">
+          <div class="compact-switcher">
+            <button type="button" class="icon-btn" id="btn-expand-rail" title="展开服务商列表" aria-label="展开服务商列表">${ICONS.sidebar}</button>
+            <select id="compact-provider-select" aria-label="切换服务商">${compactOptions}</select>
+            ${active && !readonly ? `<button type="button" class="icon-btn" data-rail-menu="${esc(active.id)}" title="更多操作">${ICONS.more}</button>` : ""}
+          </div>
+          ${state.selected === "__all__" ? renderAllModelsPane(readonly) : renderProviderDetail(active, readonly)}
+        </section>
+      </div>
+    `;
+  }
+
+  function renderAllModelsPane(readonly) {
+    const q = state.allModelsSearch.trim().toLowerCase();
+    const sections = state.providers.map((p) => {
+      const h = providerHealth(p);
+      const list = p.models.filter((m) => m.enabled && (!q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)));
+      if (q && list.length === 0) return "";
+      return `
+        <div class="panel-box" style="margin-bottom:12px;overflow:hidden;">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--bg-subtle);border-bottom:1px solid var(--border-color);">
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${renderLogo(p.logo)}
+              <strong style="font-size:13.5px;">${esc(p.name)}</strong>
+              <span class="status-pill status-pill--${h.tone}">${esc(h.label)}</span>
+              <span style="font-size:12px;color:var(--text-muted);" class="tabular">${list.length} 个启用</span>
+            </div>
+            <button type="button" class="btn btn--ghost btn--xs" data-rail-id="${esc(p.id)}">管理这家</button>
+          </div>
+          ${list.length === 0 ? `<div style="padding:12px 14px;font-size:12.5px;color:var(--text-muted);">暂无已启用的模型</div>` : `
+            <ul style="list-style:none;margin:0;padding:0;">
+              ${list.slice(0, q ? 50 : 8).map((m) => renderModelRow(p, m, readonly)).join("")}
+            </ul>
+            ${!q && list.length > 8 ? `<div style="padding:8px 14px;font-size:12px;color:var(--text-muted);border-top:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;"><span>还有 ${list.length - 8} 个模型</span><button type="button" class="link-btn" data-rail-id="${esc(p.id)}">去 ${esc(p.name)} 浏览全部</button></div>` : ""}
+          `}
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <div class="detail-sticky">
+        <div class="detail-id">
+          <span style="display:inline-flex;color:var(--accent-main);">${ICONS.layers}</span>
+          <h2 class="detail-name">全部已启用模型</h2>
+          <span class="status-pill status-pill--ok tabular">${totalEnabledModels()} 个就绪</span>
+        </div>
+        <button type="button" class="icon-btn" id="btn-toggle-rail" title="收起/展开侧栏" aria-label="收起或展开侧栏">${ICONS.sidebar}</button>
+      </div>
+      <div class="detail-scroll">
+        <div class="search-wrap" style="margin-bottom:14px;">
+          ${ICONS.search}
+          <input type="text" id="all-models-search" value="${esc(state.allModelsSearch)}" placeholder="跨全部服务商搜索模型名、ID 或服务商…">
+          ${state.allModelsSearch ? `<button type="button" class="search-clear" id="clear-all-search">${ICONS.x}</button>` : ""}
+        </div>
+        ${sections || `<div style="padding:28px;text-align:center;color:var(--text-muted);">没有匹配的模型</div>`}
+      </div>
+    `;
+  }
+
+  function renderProviderDetail(p, readonly) {
+    const h = providerHealth(p);
+    const enabledCount = p.models.filter((m) => m.enabled).length;
+    const isRenaming = state.renamingId === p.id;
+    const isReplacingKey = state.replacingKeyId === p.id;
+    const advOpen = !!state.advOpen[p.id];
+    const det = state.detectState[p.id];
+    const checkRun = state.checkAllRun?.providerId === p.id ? state.checkAllRun : null;
+
+    // Advanced summary text (transparent before expanding!)
+    const advParts = [];
+    if (!p.login) {
+      advParts.push(p.auth === "default" ? "默认认证" : p.auth === "bearer" ? "Bearer 认证" : "无认证");
+      advParts.push(p.proxy.mode === "app" ? "跟随应用代理" : p.proxy.mode === "direct" ? "直连" : p.proxy.mode === "system" ? "系统代理" : `代理 ${p.proxy.url}`);
+      if (p.headers.length > 0) advParts.push(`${p.headers.length} 条请求头`);
+    } else {
+      advParts.push(p.proxy.mode === "app" ? "代理：跟随应用" : `代理：${p.proxy.mode}`);
+    }
+
+    // Filter models
+    const families = ["全部", ...Array.from(new Set(p.models.map((m) => m.family)))];
+    const q = state.modelSearch.trim().toLowerCase();
+    const filtered = p.models.filter((m) => {
+      if (q && !m.name.toLowerCase().includes(q) && !m.id.toLowerCase().includes(q)) return false;
+      if (state.familyFilter !== "全部" && m.family !== state.familyFilter) return false;
+      if (state.capFilter === "enabled" && !m.enabled) return false;
+      if (state.capFilter === "vision" && !m.vision) return false;
+      if (state.capFilter === "reasoning" && !m.reasoning) return false;
+      if (state.capFilter === "incomplete" && m.status !== "incomplete") return false;
+      return true;
+    });
+
+    const incompleteCount = p.models.filter((m) => m.status === "incomplete").length;
+
+    return `
+      <div class="detail-sticky">
+        <div class="detail-id">
+          <button type="button" class="logo-trigger" id="btn-pick-icon" title="更换图标" ${readonly ? "disabled" : ""}>${renderLogo(p.logo, true)}</button>
+          <div class="detail-name-wrap">
+            ${isRenaming ? `
+              <input type="text" class="detail-name-input" id="rename-input" value="${esc(p.name)}" aria-label="服务商名称">
+              <button type="button" class="btn btn--primary btn--xs" id="btn-rename-save">保存</button>
+              <button type="button" class="btn btn--ghost btn--xs" id="btn-rename-cancel">取消</button>
+            ` : `
+              <h2 class="detail-name">${esc(p.name)}</h2>
+              ${!readonly ? `<button type="button" class="icon-btn" id="btn-rename-start" title="改名" aria-label="改名">${ICONS.pencil}</button>` : ""}
+              <span class="status-pill status-pill--${h.tone}">${esc(h.label)}</span>
+            `}
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;">
+          ${!readonly ? `<button type="button" class="btn btn--ghost btn--sm" id="btn-dup-provider" title="复制一份相同配置的服务商">${ICONS.copy} 复制一份</button>` : ""}
+          ${!readonly ? `<button type="button" class="icon-btn" id="btn-del-provider" title="删除服务商…" aria-label="删除服务商" style="color:var(--status-danger);">${ICONS.trash}</button>` : ""}
+          <button type="button" class="icon-btn" id="btn-toggle-rail" title="收起/展开左侧服务商栏" aria-label="收起或展开侧栏">${ICONS.sidebar}</button>
+        </div>
+      </div>
+
+      <div class="detail-scroll">
+        <!-- Connection Card: Key / Login / URL / Protocol + Transparent Advanced -->
+        <div class="panel-box conn-box">
+          ${renderConnectionSection(p, readonly, isReplacingKey, det, advOpen, advParts)}
+        </div>
+
+        <!-- Models Section -->
+        <div class="models-head">
+          <div class="models-title-group">
+            <h3 class="models-title">模型</h3>
+            <span class="models-count tabular">${enabledCount} 个启用 / 共 ${p.models.length} 个</span>
+            ${incompleteCount > 0 ? `<span class="tag tag--warn tabular">${incompleteCount} 个待补窗口</span>` : ""}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${checkRun ? `
+              <span style="font-size:12px;color:var(--status-info);" class="tabular">已测 ${checkRun.done} / ${checkRun.total}</span>
+              <button type="button" class="btn btn--sm" id="btn-cancel-check-all">取消测试</button>
+            ` : `
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-manage-models" ${readonly ? "disabled" : ""}>${ICONS.list} 挑模型</button>
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-add-model" ${readonly ? "disabled" : ""}>${ICONS.plus} 手动加</button>
+              <button type="button" class="btn btn--sm" id="btn-check-all" ${readonly || enabledCount === 0 || !h.ready ? "disabled" : ""}>${ICONS.activity} 测全部</button>
+            `}
+          </div>
+        </div>
+
+        <!-- Source status bar (ALWAYS visible, retry RIGHT NEXT to failure!) -->
+        <div class="source-bar ${p.sourceStatus === "failed" ? "source-bar--err" : ""}">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span>${p.sourceStatus === "failed" ? `拉取失败：${esc(p.sourceError)}` : `模型名单 · ${esc(p.sourceAt)}`}</span>
+            <button type="button" class="btn btn--xs" id="btn-refresh-source" ${readonly ? "disabled" : ""}>${ICONS.refresh} 重新拉取</button>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;color:var(--text-secondary);user-select:none;">
+            <span>新模型自动加入</span>
+            <button type="button" class="switch" role="switch" aria-checked="${p.followSource}" id="btn-follow-source" ${readonly ? "disabled" : ""}></button>
+          </label>
+        </div>
+
+        <!-- Smart Search + Broad Brand Chips + Capability Filter (shows when > 8 models) -->
+        ${p.models.length > 8 ? `
+          <div class="filter-strip">
+            <div class="filter-top">
+              <div class="search-wrap">
+                ${ICONS.search}
+                <input type="text" id="model-search-input" value="${esc(state.modelSearch)}" placeholder="搜模型名或 ID（共 ${p.models.length} 个）…">
+                ${state.modelSearch ? `<button type="button" class="search-clear" id="btn-clear-model-search">${ICONS.x}</button>` : ""}
+              </div>
+              <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;" class="tabular">显示 ${filtered.length} 条</span>
+            </div>
+            <div class="chip-row">
+              ${families.length > 2 ? families.map((f) => {
+                const cnt = f === "全部" ? p.models.length : p.models.filter((m) => m.family === f).length;
+                return `<button type="button" class="filter-chip tabular" data-fam="${esc(f)}" aria-pressed="${state.familyFilter === f}">${esc(f)} ${cnt}</button>`;
+              }).join("") + `<span class="chip-sep"></span>` : ""}
+              <button type="button" class="filter-chip" data-cap="enabled" aria-pressed="${state.capFilter === "enabled"}">仅已启用</button>
+              <button type="button" class="filter-chip" data-cap="vision" aria-pressed="${state.capFilter === "vision"}">${ICONS.eye} 看图</button>
+              <button type="button" class="filter-chip" data-cap="reasoning" aria-pressed="${state.capFilter === "reasoning"}">${ICONS.brain} 推理</button>
+              ${incompleteCount > 0 ? `<button type="button" class="filter-chip" data-cap="incomplete" aria-pressed="${state.capFilter === "incomplete"}">待补窗口 ${incompleteCount}</button>` : ""}
+            </div>
+          </div>
+        ` : ""}
+
+        <!-- Unified Single-Column Scannable Model List -->
+        ${filtered.length === 0 ? `
+          <div class="panel-box" style="padding:26px;text-align:center;color:var(--text-muted);">
+            没有符合条件的模型
+            ${(state.modelSearch || state.familyFilter !== "全部" || state.capFilter !== "all") ? `<div style="margin-top:8px;"><button type="button" class="btn btn--sm" id="btn-reset-filters">清除筛选</button></div>` : ""}
+          </div>
+        ` : `
+          <ul class="model-list">
+            <li class="model-list-head" aria-hidden="true">
+              <span>启用</span>
+              <span>模型名称与 ID</span>
+              <span>能力</span>
+              <span style="text-align:right;">窗口</span>
+              <span class="col-price" style="text-align:right;">单价 / 百万</span>
+              <span style="text-align:right;">测试与参数</span>
+            </li>
+            ${filtered.map((m) => renderModelRow(p, m, readonly)).join("")}
+          </ul>
+        `}
+      </div>
+    `;
+  }
+
+  function renderConnectionSection(p, readonly, isReplacingKey, det, advOpen, advParts) {
+    let html = "";
+
+    // 1. Auth / Key / Login Row
+    if (p.login === "chatgpt") {
+      const st = p.loginState;
+      html += `
+        <div class="field-row">
+          <span class="field-label">ChatGPT 账号</span>
+          <div class="field-ctrl">
+            ${st === "signed-in" ? `
+              <span style="font-size:13px;color:var(--text-main);font-weight:500;">已登录：${esc(p.loginAccount)}</span>
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-login-sim-expire" title="演示登录过期状态">模拟过期</button>
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-login-sim-limit" title="演示额度受限">${p.loginLimited ? "恢复额度" : "模拟额度受限"}</button>
+              <button type="button" class="btn btn--danger btn--sm" id="btn-login-logout" ${readonly ? "disabled" : ""}>退出登录</button>
+            ` : st === "pending" ? `
+              <span style="font-size:12.5px;color:var(--status-info);">正在浏览器等待授权…</span>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-login-finish">模拟授权完成</button>
+              <button type="button" class="btn btn--sm" id="btn-login-cancel">取消</button>
+            ` : `
+              <span style="font-size:12.5px;color:${st === "expired" ? "var(--status-danger)" : "var(--text-muted)"};">${st === "expired" ? "登录已过期，需重新授权" : "尚未登录 ChatGPT 订阅账号"}</span>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-login-start" ${readonly ? "disabled" : ""}>${st === "expired" ? "重新登录" : "用 ChatGPT 登录"}</button>
+            `}
+          </div>
+        </div>
+      `;
+      if (p.loginLimited && st === "signed-in") {
+        html += `<div class="inline-alert inline-alert--warn"><span>订阅额度已达当前周期上限，稍后恢复或切换其它服务商。</span><a href="#usage" onclick="event.preventDefault()" style="color:inherit;font-weight:600;">查看用量</a></div>`;
+      }
+    } else if (p.keyState === "keyless") {
+      html += `
+        <div class="field-row">
+          <span class="field-label">访问密钥</span>
+          <div class="field-ctrl">
+            <span style="font-size:12.5px;color:var(--text-muted);">本机服务无需密钥</span>
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-enable-key" ${readonly ? "disabled" : ""}>改填密钥</button>
+          </div>
+        </div>
+      `;
+    } else {
+      html += `
+        <div class="field-row">
+          <span class="field-label">API 密钥</span>
+          <div class="field-ctrl">
+            ${p.keyState === "stored" && !isReplacingKey ? `
+              <span style="font-size:12.5px;color:var(--text-secondary);">存在这台电脑上</span>
+              <button type="button" class="btn btn--sm" id="btn-key-replace" ${readonly ? "disabled" : ""}>换一把</button>
+              <button type="button" class="btn btn--danger btn--sm" id="btn-key-clear" ${readonly ? "disabled" : ""}>清除</button>
+            ` : p.keyState === "env-missing" && !isReplacingKey ? `
+              <span class="tag tag--err mono">env:${esc(p.envName)}</span>
+              <span style="font-size:12px;color:var(--status-danger);">未检测到变量</span>
+              <button type="button" class="btn btn--sm" id="btn-key-replace" ${readonly ? "disabled" : ""}>改填密钥</button>
+              <button type="button" class="btn btn--danger btn--sm" id="btn-key-clear" ${readonly ? "disabled" : ""}>清除</button>
+            ` : `
+              <input type="password" class="text-input text-input--grow" id="key-input" value="${esc(state.keyDraft)}" placeholder="粘贴密钥，或写 env:变量名（按 Esc 取消）" ${readonly ? "disabled" : ""}>
+              <button type="button" class="btn btn--primary btn--sm" id="btn-key-save" ${readonly ? "disabled" : ""}>保存</button>
+              ${(p.keyState === "stored" || p.keyState === "env-missing") ? `<button type="button" class="btn btn--ghost btn--sm" id="btn-key-cancel">取消</button>` : ""}
+            `}
+          </div>
+        </div>
+      `;
+      if (p.sourceStatus === "failed") {
+        html += `
+          <div class="inline-alert">
+            <span>${ICONS.alert} 密钥校验未通过（401 Invalid API key），请更换密钥后重测。</span>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button type="button" class="btn btn--xs" id="btn-alert-replace-key" ${readonly ? "disabled" : ""}>立即换密钥</button>
+              <button type="button" class="btn btn--xs" id="btn-alert-retest" ${readonly ? "disabled" : ""}>重试</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // 2. Base URL & Protocol (Directly visible, NOT buried in "更多"!)
+    if (!p.login) {
+      const overridden = p.defaultUrl && p.url !== p.defaultUrl;
+      html += `
+        <div class="field-row">
+          <span class="field-label">接口地址</span>
+          <div class="field-ctrl">
+            ${overridden ? `<button type="button" class="btn btn--ghost btn--xs" id="btn-url-restore" ${readonly ? "disabled" : ""}>恢复默认</button>` : ""}
+            <input type="text" class="text-input text-input--grow mono" id="url-input" value="${esc(p.url)}" placeholder="https://api.example.com/v1" ${readonly ? "disabled" : ""}>
+          </div>
+        </div>
+        <div class="field-row">
+          <span class="field-label">接口格式</span>
+          <div class="field-ctrl">
+            <select class="select-input" id="api-select" style="min-width:206px;" ${readonly ? "disabled" : ""}>
+              ${Object.entries(API_LABELS).map(([k, v]) => `<option value="${k}" ${p.api === k ? "selected" : ""}>${v}</option>`).join("")}
+            </select>
+            <button type="button" class="btn btn--sm" id="btn-detect-api" ${readonly || p.keyState === "empty" || p.keyState === "env-missing" ? "disabled" : ""} title="并行探测 4 种接口格式，找到能通的协议">
+              ${ICONS.radar} ${det?.status === "running" ? "探测中…" : "检测协议"}
+            </button>
+          </div>
+        </div>
+      `;
+      if (det && det.status !== "idle") {
+        html += `
+          <div class="detect-box">
+            <div class="detect-head">
+              <span>${det.status === "running" ? "正在并行试探 4 种接口协议…" : `用模型 ${esc(det.testedModel)} 测完：${det.rows.filter((r) => r.ok).length} 种格式可用`}</span>
+              <button type="button" class="btn btn--ghost btn--xs" id="btn-detect-close">收起</button>
+            </div>
+            ${det.status === "done" ? det.rows.map((r) => `
+              <div class="detect-row">
+                <span style="color:${r.ok ? "var(--status-success)" : "var(--status-danger)"};display:inline-flex;">${r.ok ? ICONS.check : ICONS.alert}</span>
+                <span class="detect-api">${API_LABELS[r.api]}</span>
+                <span class="detect-url mono">${esc(r.ok ? `${r.ms} ms · ${r.url}` : r.msg)}</span>
+                ${r.ok ? (p.api === r.api ? `<span class="tag tag--role">正在用</span>` : `<button type="button" class="btn btn--xs" data-adopt-api="${r.api}">改用此格式</button>`) : ""}
+              </div>
+            `).join("") : ""}
+          </div>
+        `;
+      }
+    }
+
+    // 3. Advanced (Transparent summary, stays right under Connection!)
+    html += `
+      <div>
+        <button type="button" class="adv-trigger" id="btn-toggle-adv" aria-expanded="${advOpen}">
+          <span style="display:inline-flex;transition:transform var(--motion-fast);transform:rotate(${advOpen ? 90 : 0}deg);">${ICONS.chevron}</span>
+          <strong>高级</strong>
+          <span class="adv-summary">${esc(advParts.join(" · "))}</span>
+        </button>
+        ${advOpen ? `
+          <div class="adv-body">
+            ${!p.login ? `
+              <div class="field-row">
+                <span class="field-label">认证方式</span>
+                <div class="field-ctrl">
+                  <select class="select-input" id="auth-select" ${readonly ? "disabled" : ""}>
+                    <option value="default" ${p.auth === "default" ? "selected" : ""}>跟随协议默认</option>
+                    <option value="bearer" ${p.auth === "bearer" ? "selected" : ""}>Bearer 令牌头</option>
+                    <option value="none" ${p.auth === "none" ? "selected" : ""}>不发认证头</option>
+                  </select>
+                </div>
+              </div>
+            ` : ""}
+            <div class="field-row">
+              <span class="field-label">网络代理</span>
+              <div class="field-ctrl">
+                <select class="select-input" id="proxy-mode" ${readonly ? "disabled" : ""}>
+                  <option value="app" ${p.proxy.mode === "app" ? "selected" : ""}>跟随应用设置</option>
+                  <option value="system" ${p.proxy.mode === "system" ? "selected" : ""}>跟随系统代理</option>
+                  <option value="direct" ${p.proxy.mode === "direct" ? "selected" : ""}>直连（不走代理）</option>
+                  <option value="custom" ${p.proxy.mode === "custom" ? "selected" : ""}>自定义代理地址</option>
+                </select>
+                ${p.proxy.mode === "custom" ? `<input type="text" class="text-input mono" id="proxy-url" style="width:190px;" value="${esc(p.proxy.url)}" placeholder="http://127.0.0.1:7890" ${readonly ? "disabled" : ""}>` : ""}
+              </div>
+            </div>
+            ${!p.login ? `
+              <div class="field-row" style="align-items:flex-start;">
+                <span class="field-label" style="padding-top:4px;">请求头</span>
+                <div class="field-ctrl" style="flex-direction:column;align-items:flex-end;gap:6px;">
+                  ${p.headers.map((hd, idx) => `
+                    <div style="display:flex;gap:6px;width:100%;justify-content:flex-end;">
+                      <input type="text" class="text-input mono" style="width:150px;" value="${esc(hd.k)}" data-hdr-k="${idx}" placeholder="Header 名" ${readonly ? "disabled" : ""}>
+                      <input type="text" class="text-input mono" style="width:160px;" value="${esc(hd.v)}" data-hdr-v="${idx}" placeholder="值或 env:变量" ${readonly ? "disabled" : ""}>
+                      <button type="button" class="icon-btn" data-hdr-del="${idx}" ${readonly ? "disabled" : ""}>${ICONS.x}</button>
+                    </div>
+                  `).join("")}
+                  <button type="button" class="btn btn--ghost btn--xs" id="btn-add-header" ${readonly ? "disabled" : ""}>${ICONS.plus} 加一条请求头</button>
+                </div>
+              </div>
+            ` : ""}
+          </div>
+        ` : ""}
+      </div>
+    `;
+    return html;
+  }
+
+  function renderModelRow(p, m, readonly) {
+    const roles = rolesUsingModel(p.id, m.id);
+    const key = `${p.id}/${m.id}`;
+    const confirming = state.confirmDisableKey === key;
+
+    let statusBadge = "";
+    if (m.status === "missing") statusBadge = `<span class="tag tag--err" title="服务商最新名单里已不包含此模型">已下线</span>`;
+    else if (m.status === "unlisted") statusBadge = `<span class="tag tag--neutral" title="服务商本次未返回它，但你配置过，仍照常可用">未在最新名单</span>`;
+    else if (m.status === "incomplete") statusBadge = `<button type="button" class="btn btn--xs" style="background:var(--status-warning-bg);color:var(--status-warning);border-color:transparent;" data-edit-model="${esc(p.id)}::${esc(m.id)}">补上下文窗口</button>`;
+
+    const checkHtml = m.check?.status === "running"
+      ? `<span class="check-badge check-badge--run">测中…</span>`
+      : m.check?.status === "ok"
+      ? `<span class="check-badge check-badge--ok" title="测通于 ${esc(m.check.at)}">${ICONS.check} 能用</span>`
+      : m.check?.status === "failed"
+      ? `<button type="button" class="check-badge check-badge--err" data-err-pop="${esc(p.id)}::${esc(m.id)}" title="点击查看失败详情">${ICONS.alert} 失败</button>`
+      : "";
+
+    const effortTip = m.efforts?.length ? `支持推理（${m.efforts.join(" / ")}）` : "支持推理思考";
+
+    return `
+      <li class="model-row">
+        <div class="model-row-main">
+          <button type="button" class="switch" role="switch" aria-checked="${m.enabled}" aria-label="启用 ${esc(m.name)}" data-toggle-model="${esc(p.id)}::${esc(m.id)}" ${readonly || (m.status === "incomplete" && !m.enabled) ? "disabled" : ""}></button>
+          <div class="model-id-col">
+            <div class="model-name-line">
+              <span class="model-name" title="${esc(m.name)}">${esc(m.name)}</span>
+              ${roles.map((r) => `<span class="tag tag--role">${esc(r)}</span>`).join("")}
+              ${statusBadge}
+            </div>
+            <div class="model-sub mono" style="display:flex;align-items:center;gap:6px;">
+              <span style="overflow:hidden;text-overflow:ellipsis;">${esc(m.id)}</span>
+              ${m.edited ? `<span class="tag tag--neutral" style="height:15px;font-size:10px;">已改</span>` : m.origin === "manual" ? `<span class="tag tag--neutral" style="height:15px;font-size:10px;">手动</span>` : ""}
+            </div>
+          </div>
+          <div class="col-caps">
+            ${m.vision ? `<span class="cap-icon cap-icon--vision" title="能看图（支持图片输入）">${ICONS.eye}</span>` : ""}
+            ${m.reasoning ? `<span class="cap-icon cap-icon--reason" title="${esc(effortTip)}">${ICONS.brain}</span>` : ""}
+          </div>
+          <div class="col-ctx tabular">${fmtCtx(m.ctx)}</div>
+          <div class="col-price tabular">${fmtPrice(m.price)}</div>
+          <div class="col-actions">
+            ${checkHtml}
+            <button type="button" class="icon-btn" data-test-model="${esc(p.id)}::${esc(m.id)}" title="测试此模型" aria-label="测试 ${esc(m.name)}" ${readonly || !m.enabled ? "disabled" : ""}>${ICONS.play}</button>
+            <button type="button" class="icon-btn" data-edit-model="${esc(p.id)}::${esc(m.id)}" title="编辑参数（窗口、能力、单价）" aria-label="编辑 ${esc(m.name)}" ${readonly ? "disabled" : ""}>${ICONS.sliders}</button>
+          </div>
+        </div>
+        ${confirming ? `
+          <div class="row-confirm" role="alert">
+            <span>正被角色「${esc(roles.join("、"))}」使用，停用后这些角色将无法调用。</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn--ghost btn--xs" id="btn-cancel-disable">取消</button>
+              <button type="button" class="btn btn--danger-solid btn--xs" data-confirm-disable="${esc(p.id)}::${esc(m.id)}">仍然停用</button>
+            </div>
+          </div>
+        ` : ""}
+      </li>
+    `;
+  }
+
+  function renderRolesView(readonly) {
+    const enabledOptions = [];
+    for (const p of state.providers) {
+      const h = providerHealth(p);
+      for (const m of p.models) {
+        if (!m.enabled) continue;
+        enabledOptions.push({
+          ref: `${p.id}/${m.id}`,
+          label: `${p.name} · ${m.name}${h.ready ? "" : `（${h.label}）`}`,
+          efforts: m.efforts || [],
+        });
+      }
+    }
+
+    const renderGroup = (items) => items.map((r) => {
+      const issue = roleIssue(r);
+      const selectedModel = enabledOptions.find((o) => o.ref === r.model);
+      const efforts = selectedModel?.efforts || [];
+      return `
+        <div class="role-row">
+          <div class="role-tile">${ICONS[r.icon] || ICONS.sparkles}</div>
+          <div class="role-meta">
+            ${r.builtin ? `
+              <div class="role-title-line">
+                <span>${esc(r.name)}</span>
+                ${issue?.kind === "unbound" ? `<span class="tag tag--err">未绑定</span>` : ""}
+              </div>
+              <div class="role-desc">${esc(r.desc)}</div>
+            ` : `
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+                <input type="text" class="text-input" style="height:26px;width:130px;font-weight:600;" value="${esc(r.name)}" data-role-name="${esc(r.id)}" ${readonly ? "disabled" : ""}>
+                <button type="button" class="icon-btn" style="color:var(--status-danger);" data-role-del="${esc(r.id)}" title="删除专精角色" ${readonly ? "disabled" : ""}>${ICONS.trash}</button>
+              </div>
+              <input type="text" class="text-input" style="height:26px;width:100%;" value="${esc(r.desc)}" data-role-desc="${esc(r.id)}" placeholder="写一句用途说明" ${readonly ? "disabled" : ""}>
+            `}
+            ${issue && issue.kind === "err" ? `
+              <div class="role-err">
+                <span>${esc(issue.text)}</span>
+                ${issue.pid ? `<button type="button" class="link-btn" data-jump-provider="${esc(issue.pid)}">去修复</button>` : ""}
+              </div>
+            ` : ""}
+          </div>
+          <select class="select-input ${issue ? "text-input--invalid" : ""}" data-role-model="${esc(r.id)}" aria-label="${esc(r.name)} 使用的模型" ${readonly ? "disabled" : ""}>
+            <option value="">不绑定</option>
+            ${enabledOptions.map((o) => `<option value="${esc(o.ref)}" ${r.model === o.ref ? "selected" : ""}>${esc(o.label)}</option>`).join("")}
+            ${r.model && !selectedModel ? `<option value="${esc(r.model)}" selected>${esc(r.model)}（不可用）</option>` : ""}
+          </select>
+          <select class="select-input" data-role-effort="${esc(r.id)}" aria-label="${esc(r.name)} 思考档" ${readonly || !r.model || efforts.length === 0 ? "disabled" : ""}>
+            ${!r.model ? `<option value="">先选模型</option>` : efforts.length === 0 ? `<option value="">此模型无思考档</option>` : `
+              <option value="" ${!r.effort ? "selected" : ""}>跟着模型默认</option>
+              <option value="off" ${r.effort === "off" ? "selected" : ""}>关闭思考</option>
+              ${efforts.map((ef) => `<option value="${ef}" ${r.effort === ef ? "selected" : ""}>${{ minimal: "极轻", low: "低", medium: "中", high: "高", xhigh: "极高", max: "最高" }[ef] || ef}</option>`).join("")}
+            `}
+          </select>
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <div class="single-scroll">
+        <div class="single-col">
+          <p class="roles-note">对话里没选模型、岗位也没指定时默认用<strong>主力</strong>。未绑定的角色被功能触发时会报错并指向这里，不会悄悄改用别的模型。</p>
+
+          <div class="sec-head">
+            <h3>梯度<span class="sec-sub">四档固定，按任务轻重分配</span></h3>
+          </div>
+          <div class="role-card">${renderGroup(state.roles.filter((r) => r.axis === "gradient"))}</div>
+
+          <div class="sec-head">
+            <h3>专精<span class="sec-sub">按特定用途单独绑定，可自行添加</span></h3>
+            <button type="button" class="btn btn--sm" id="btn-add-role" ${readonly ? "disabled" : ""}>${ICONS.plus} 添加专精角色</button>
+          </div>
+          <div class="role-card">${renderGroup(state.roles.filter((r) => r.axis === "specialist"))}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderProtectionView(readonly) {
+    const pr = state.protection;
+    return `
+      <div class="single-scroll">
+        <div class="single-col">
+          <div class="sec-head"><h3>费用保护</h3></div>
+          <div class="setting-group">
+            <div class="setting-row">
+              <div><div class="setting-row-title">单场对话花到多少提醒我</div><div class="setting-row-desc">0 表示不提醒；未填单价的模型不计入</div></div>
+              <div style="display:flex;align-items:center;gap:6px;"><input type="number" class="num-input tabular" id="pr-warn" value="${pr.warnUsd}" min="0" step="0.5" ${readonly ? "disabled" : ""}><span>美元</span></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-row-title">单场（含派出子任务）花到多少停止</div><div class="setting-row-desc">到达上限后不再发出新请求；0 表示不设上限</div></div>
+              <div style="display:flex;align-items:center;gap:6px;"><input type="number" class="num-input tabular" id="pr-stop" value="${pr.stopUsd}" min="0" step="1" ${readonly ? "disabled" : ""}><span>美元</span></div>
+            </div>
+          </div>
+
+          <div class="sec-head"><h3>自动压缩</h3></div>
+          <div class="setting-group">
+            <div class="setting-row">
+              <div><div class="setting-row-title">什么时候自动整理前文摘要</div><div class="setting-row-desc">单个模型也可在编辑参数里单独覆盖</div></div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <select class="select-input" id="pr-cmode" ${readonly ? "disabled" : ""}>
+                  <option value="reserve" ${pr.compactMode === "reserve" ? "selected" : ""}>窗口留出余量时</option>
+                  <option value="percent" ${pr.compactMode === "percent" ? "selected" : ""}>用到窗口比例时</option>
+                  <option value="tokens" ${pr.compactMode === "tokens" ? "selected" : ""}>超过固定 token 时</option>
+                </select>
+                <input type="number" class="num-input tabular" id="pr-cval" value="${pr.compactVal}" ${readonly ? "disabled" : ""}>
+              </div>
+            </div>
+          </div>
+
+          <div class="sec-head"><h3>请求重试与时限</h3></div>
+          <div class="setting-group">
+            <div class="setting-row">
+              <div><div class="setting-row-title">失败后重试次数</div><div class="setting-row-desc">0 表示不重试</div></div>
+              <div style="display:flex;align-items:center;gap:6px;"><input type="number" class="num-input tabular" id="pr-retries" value="${pr.retries}" min="0" max="10" ${readonly ? "disabled" : ""}><span>次</span></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-row-title">等第一个字出现的时限</div><div class="setting-row-desc">本机大模型读长文较慢时可适当调大</div></div>
+              <div style="display:flex;align-items:center;gap:6px;"><input type="number" class="num-input tabular" id="pr-first" value="${pr.firstTimeout}" min="0" ${readonly ? "disabled" : ""}><span>秒</span></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-row-title">回复中途卡住的时限</div><div class="setting-row-desc">流式输出中断这么久判定超时</div></div>
+              <div style="display:flex;align-items:center;gap:6px;"><input type="number" class="num-input tabular" id="pr-idle" value="${pr.idleTimeout}" min="0" ${readonly ? "disabled" : ""}><span>秒</span></div>
+            </div>
+            <div class="setting-row">
+              <div><div class="setting-row-title">向 OpenRouter 注明请求来自 NeuroBook</div><div class="setting-row-desc">只带应用名与版本号，不含任何作品或个人信息</div></div>
+              <button type="button" class="switch" role="switch" id="pr-or-attr" aria-checked="${pr.openRouterAttr}" ${readonly ? "disabled" : ""}></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // ==================== Overlays & Modals ====================
+  function renderOverlay() {
+    const root = document.getElementById("overlay-root");
+    let html = "";
+
+    // Context Menu
+    if (state.contextMenu) {
+      const { providerId, x, y } = state.contextMenu;
+      html += `
+        <div class="ctx-menu" style="left:${x}px;top:${y}px;" role="menu">
+          <button type="button" class="ctx-item" data-ctx="rename" data-pid="${esc(providerId)}">${ICONS.pencil} 改名</button>
+          <button type="button" class="ctx-item" data-ctx="dup" data-pid="${esc(providerId)}">${ICONS.copy} 复制一份</button>
+          <button type="button" class="ctx-item ctx-item--danger" data-ctx="delete" data-pid="${esc(providerId)}">${ICONS.trash} 删除服务商…</button>
+        </div>
+      `;
+    }
+
+    // Error Detail Popover
+    if (state.errorPopover) {
+      const { providerId, modelId, x, y } = state.errorPopover;
+      const p = state.providers.find((it) => it.id === providerId);
+      const m = p?.models.find((it) => it.id === modelId);
+      if (m?.check?.status === "failed") {
+        html += `
+          <div class="err-popover" style="right:24px;top:${Math.min(y, 440)}px;" role="dialog" aria-label="测试失败详情">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:13px;color:var(--status-danger);">测试未通过 · ${esc(m.check.at)}</strong>
+              <button type="button" class="icon-btn" id="btn-close-err-pop">${ICONS.x}</button>
+            </div>
+            <div style="font-size:12.5px;color:var(--text-main);">${esc(m.check.reason)}</div>
+            <div class="err-code">${esc(m.check.raw)}</div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn--sm" data-retry-model="${esc(providerId)}::${esc(modelId)}">${ICONS.play} 再试一次</button>
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-err-pop-key">去换密钥</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // Modals
+    if (state.modal) {
+      html += `<div class="overlay-backdrop" id="modal-backdrop">${renderModalBody(state.modal)}</div>`;
+    }
+
+    root.innerHTML = html;
+  }
+
+  function renderModalBody(m) {
+    if (m.type === "add") {
+      if (m.step === "form") {
+        const t = TEMPLATES.find((x) => x.id === m.templateId);
+        return `
+          <div class="modal-box modal-box--sm" role="dialog" aria-label="接入 ${esc(t.name)}">
+            <div class="modal-head">
+              <h3>接入：${esc(t.name)}</h3>
+              <button type="button" class="icon-btn" id="btn-modal-close">${ICONS.x}</button>
+            </div>
+            <div class="modal-body">
+              <div class="form-grid">
+                <div class="form-field form-field--full">
+                  <label for="add-name">显示名称</label>
+                  <input type="text" class="text-input" id="add-name" value="${esc(m.draftName)}">
+                </div>
+                ${!t.login ? `
+                  <div class="form-field form-field--full">
+                    <label for="add-url">接口地址</label>
+                    <input type="text" class="text-input mono" id="add-url" value="${esc(m.draftUrl)}" placeholder="https://api.example.com/v1">
+                  </div>
+                  <div class="form-field form-field--full">
+                    <label for="add-api">接口格式</label>
+                    <select class="select-input" id="add-api">
+                      ${Object.entries(API_LABELS).map(([k, v]) => `<option value="${k}" ${m.draftApi === k ? "selected" : ""}>${v}</option>`).join("")}
+                    </select>
+                  </div>
+                  ${!t.keyless ? `
+                    <div class="form-field form-field--full">
+                      <label for="add-key">API 密钥（留空也可先保存，稍后再填）</label>
+                      <input type="password" class="text-input" id="add-key" value="${esc(m.draftKey)}" placeholder="粘贴密钥，或填 env:变量名">
+                    </div>
+                  ` : `<div class="form-field form-field--full" style="font-size:12px;color:var(--text-muted);">本机服务无需密钥；Ollama 默认端口 11434，LM Studio 默认 1234。</div>`}
+                ` : `<div class="form-field form-field--full" style="font-size:12.5px;color:var(--text-secondary);">添加后在详情页点击「用 ChatGPT 登录」即可通过浏览器完成订阅授权，无需 API 密钥。</div>`}
+              </div>
+              ${m.error ? `<div class="inline-alert" style="margin-top:10px;"><span>${esc(m.error)}</span></div>` : ""}
+            </div>
+            <div class="modal-foot" style="justify-content:space-between;">
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-add-back">返回目录</button>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn--sm" id="btn-add-save-only">先保存，稍后再测</button>
+                <button type="button" class="btn btn--primary btn--sm" id="btn-add-test-save">${t.login ? "添加并去登录" : "测试并接入"}</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      const q = (m.search || "").trim().toLowerCase();
+      const groups = ["国内", "国际", "聚合与网关", "订阅登录", "自定义与本机"];
+      const matched = TEMPLATES.filter((t) => !q || t.name.toLowerCase().includes(q) || t.id.toLowerCase().includes(q) || t.group.includes(q) || t.regionNote.toLowerCase().includes(q));
+      const existingTemplates = new Set(state.providers.map((p) => p.login ? "chatgpt" : p.template));
+
+      return `
+        <div class="modal-box" role="dialog" aria-label="添加服务商">
+          <div class="modal-head">
+            <h3>添加服务商</h3>
+            <button type="button" class="icon-btn" id="btn-modal-close">${ICONS.x}</button>
+          </div>
+          <div class="modal-body">
+            <div class="search-wrap" style="margin-bottom:12px;">
+              ${ICONS.search}
+              <input type="text" id="catalog-search" value="${esc(m.search || "")}" placeholder="搜服务商、中转协议（OpenAI / Anthropic / Gemini）或本机 Ollama…（回车选第一项）">
+            </div>
+            ${groups.map((g) => {
+              const list = matched.filter((t) => t.group === g);
+              if (list.length === 0) return "";
+              return `
+                <div style="font-size:11.5px;font-weight:600;color:var(--text-muted);margin:10px 0 6px;">${g}</div>
+                <div class="catalog-grid">
+                  ${list.map((t) => {
+                    const added = existingTemplates.has(t.id);
+                    return `
+                      <button type="button" class="catalog-card" data-pick-template="${esc(t.id)}">
+                        ${renderLogo(t.logo)}
+                        <div class="catalog-card-info">
+                          <div class="catalog-card-name">${esc(t.name)}</div>
+                          <div class="catalog-card-meta">${t.count ? `${t.count} 个模型 · ` : ""}${esc(t.regionNote)}</div>
+                        </div>
+                        ${added ? `<span class="tag tag--neutral">${t.blank ? "再添一份" : "已添加 · 再添一份"}</span>` : ""}
+                      </button>
+                    `;
+                  }).join("")}
+                </div>
+              `;
+            }).join("") || `<div style="padding:24px;text-align:center;color:var(--text-muted);">没有找到匹配的服务商模板</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    if (m.type === "edit" || m.type === "addModel") {
+      const isNew = m.type === "addModel";
+      const p = state.providers.find((x) => x.id === m.providerId);
+      const model = isNew
+        ? { id: "", name: "", ctx: 128000, maxOut: 16384, vision: false, reasoning: false, price: null }
+        : p.models.find((x) => x.id === m.modelId);
+      return `
+        <div class="modal-box modal-box--sm" role="dialog" aria-label="${isNew ? "手动添加模型" : "编辑模型参数"}">
+          <div class="modal-head">
+            <h3>${isNew ? `手动添加模型 · ${esc(p.name)}` : `编辑模型 · ${esc(model.name)}`}</h3>
+            <button type="button" class="icon-btn" id="btn-modal-close">${ICONS.x}</button>
+          </div>
+          <div class="modal-body">
+            <div class="form-grid">
+              <div class="form-field form-field--full">
+                <label for="ed-id">模型 ID</label>
+                <input type="text" class="text-input mono" id="ed-id" value="${esc(model.id)}" ${isNew ? "" : "disabled"} placeholder="例如 claude-sonnet-4-5">
+              </div>
+              <div class="form-field form-field--full">
+                <label for="ed-name">显示名称</label>
+                <input type="text" class="text-input" id="ed-name" value="${esc(model.name)}" placeholder="留空则显示模型 ID">
+              </div>
+              <div class="form-field">
+                <label for="ed-ctx">上下文窗口（token）</label>
+                <input type="number" class="text-input tabular" id="ed-ctx" value="${model.ctx ?? ""}" placeholder="例如 128000">
+              </div>
+              <div class="form-field">
+                <label for="ed-out">最大输出（token）</label>
+                <input type="number" class="text-input tabular" id="ed-out" value="${model.maxOut ?? ""}" placeholder="例如 16384">
+              </div>
+              <div class="form-field">
+                <label for="ed-pin">输入单价（$/百万）</label>
+                <input type="number" step="0.01" class="text-input tabular" id="ed-pin" value="${model.price ? model.price[0] : ""}" placeholder="未知可留空">
+              </div>
+              <div class="form-field">
+                <label for="ed-pout">输出单价（$/百万）</label>
+                <input type="number" step="0.01" class="text-input tabular" id="ed-pout" value="${model.price ? model.price[1] : ""}" placeholder="未知可留空">
+              </div>
+              <div class="form-field" style="flex-direction:row;align-items:center;justify-content:space-between;padding-top:4px;">
+                <label for="ed-vis">支持看图（视觉）</label>
+                <input type="checkbox" id="ed-vis" ${model.vision ? "checked" : ""}>
+              </div>
+              <div class="form-field" style="flex-direction:row;align-items:center;justify-content:space-between;padding-top:4px;">
+                <label for="ed-rea">支持推理思考</label>
+                <input type="checkbox" id="ed-rea" ${model.reasoning ? "checked" : ""}>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-modal-close-2">取消</button>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-edit-save">${isNew ? "添加模型" : "保存改动"}</button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (m.type === "manage") {
+      const p = state.providers.find((x) => x.id === m.providerId);
+      const q = (m.search || "").trim().toLowerCase();
+      const cand = (p.availableCandidates || []).filter((c) => !q || c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q));
+      const existing = p.models.filter((c) => !q || c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q));
+      return `
+        <div class="modal-box" role="dialog" aria-label="挑选模型">
+          <div class="modal-head">
+            <h3>挑选模型 · ${esc(p.name)}</h3>
+            <button type="button" class="icon-btn" id="btn-modal-close">${ICONS.x}</button>
+          </div>
+          <div class="modal-body">
+            <div class="search-wrap" style="margin-bottom:10px;">
+              ${ICONS.search}
+              <input type="text" id="manage-search" value="${esc(m.search || "")}" placeholder="搜可加入或已加入的模型…">
+            </div>
+            ${cand.length > 0 ? `
+              <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin:8px 0 6px;">可加入的候选（${cand.length}）</div>
+              <div class="panel-box" style="margin-bottom:12px;overflow:hidden;">
+                ${cand.map((c) => `
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border-color);">
+                    <div>
+                      <div style="font-size:13px;font-weight:550;">${esc(c.name)} ${c.kind === "unknown" ? `<span class="tag tag--warn">类型不明</span>` : ""}</div>
+                      <div class="mono" style="font-size:11.5px;color:var(--text-muted);">${esc(c.id)} · ${fmtCtx(c.ctx)}</div>
+                    </div>
+                    <button type="button" class="btn btn--sm" data-manage-add="${esc(c.id)}">加入</button>
+                  </div>
+                `).join("")}
+              </div>
+            ` : ""}
+            <div style="font-size:12px;font-weight:600;color:var(--text-muted);margin:8px 0 6px;">已在列表（${existing.length}）</div>
+            <div class="panel-box" style="overflow:hidden;">
+              ${existing.slice(0, 20).map((c) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 12px;border-bottom:1px solid var(--border-color);">
+                  <div><span style="font-size:13px;font-weight:500;">${esc(c.name)}</span> <span class="mono" style="font-size:11.5px;color:var(--text-muted);">${esc(c.id)}</span></div>
+                  <button type="button" class="btn btn--ghost btn--xs" data-manage-remove="${esc(c.id)}">移出</button>
+                </div>
+              `).join("")}
+              ${existing.length > 20 ? `<div style="padding:8px 12px;font-size:12px;color:var(--text-muted);">另含 ${existing.length - 20} 条，可输入关键词过滤</div>` : ""}
+            </div>
+          </div>
+          <div class="modal-foot"><button type="button" class="btn btn--primary btn--sm" id="btn-modal-close-2">完成</button></div>
+        </div>
+      `;
+    }
+
+    if (m.type === "delete") {
+      const p = state.providers.find((x) => x.id === m.providerId);
+      const affected = state.roles.filter((r) => r.model?.startsWith(`${p.id}/`)).map((r) => r.name);
+      return `
+        <div class="modal-box modal-box--sm" role="alertdialog" aria-label="删除服务商">
+          <div class="modal-head"><h3>删除「${esc(p.name)}」？</h3></div>
+          <div class="modal-body" style="font-size:13px;color:var(--text-secondary);">
+            <p style="margin:0 0 8px;">将移除该服务商、其保存的本地密钥以及 ${p.models.length} 个模型配置，删除后无法恢复。</p>
+            ${affected.length > 0 ? `<p style="margin:0;color:var(--status-danger);font-weight:550;">受影响的模型角色：${esc(affected.join("、"))}（将变为未绑定）。</p>` : ""}
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn btn--sm" id="btn-modal-close-2">取消</button>
+            <button type="button" class="btn btn--danger-solid btn--sm" id="btn-confirm-delete">删除服务商</button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (m.type === "checkAllConfirm") {
+      const p = state.providers.find((x) => x.id === m.providerId);
+      const count = p.models.filter((x) => x.enabled).length;
+      return `
+        <div class="modal-box modal-box--sm" role="alertdialog" aria-label="确认测试全部模型">
+          <div class="modal-head"><h3>逐个测试 ${count} 个已启用模型？</h3></div>
+          <div class="modal-body" style="font-size:13px;color:var(--text-secondary);">
+            <p style="margin:0;">每个模型会发出一次极短对话请求以核对连通性，可能产生少量费用；测试中途随时可点「取消测试」。</p>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn btn--sm" id="btn-modal-close-2">取消</button>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-confirm-check-all">开始测试（${count} 个）</button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (m.type === "iconPicker") {
+      return `
+        <div class="modal-box modal-box--sm" role="dialog" aria-label="更换服务商图标">
+          <div class="modal-head">
+            <h3>更换图标</h3>
+            <button type="button" class="icon-btn" id="btn-modal-close">${ICONS.x}</button>
+          </div>
+          <div class="modal-body">
+            <div class="icon-grid">
+              ${Object.keys(LOGO_STYLES).map((k) => `<button type="button" class="icon-opt" data-set-icon="${k}">${renderLogo(k)}</button>`).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (m.type === "whatIsModel") {
+      return `
+        <div class="modal-box modal-box--sm" role="dialog" aria-label="模型是什么">
+          <div class="modal-head">
+            <h3>服务商、模型与角色有什么区别？</h3>
+            <button type="button" class="icon-btn" id="btn-modal-close">${ICONS.x}</button>
+          </div>
+          <div class="modal-body" style="font-size:13px;color:var(--text-secondary);">
+            <p style="margin:0 0 8px;"><strong>服务商</strong>是提供 AI 服务的平台（如 DeepSeek、OpenAI、中转站或你电脑上的 Ollama）。</p>
+            <p style="margin:0 0 8px;"><strong>模型</strong>是服务商旗下的具体大脑，有的便宜快速、有的擅长长篇深度推理、有的能看图。</p>
+            <p style="margin:0;"><strong>模型角色</strong>让你把不同轻重的活分给不同模型——比如日常对话用「主力」，起标题用「轻量」，写摘要用「压缩」。</p>
+          </div>
+          <div class="modal-foot"><button type="button" class="btn btn--primary btn--sm" id="btn-modal-close-2">明白了</button></div>
+        </div>
+      `;
+    }
+    return "";
+  }
+
+  // ==================== Actions & Event Binding ====================
+  function openAddModal(templateId = null) {
+    if (templateId) {
+      const t = TEMPLATES.find((x) => x.id === templateId);
+      const count = state.providers.filter((p) => p.name === t.name || p.name.startsWith(`${t.name} `)).length;
+      state.modal = {
+        type: "add", step: "form", templateId,
+        draftName: count > 0 ? `${t.name} ${count + 1}` : t.name,
+        draftUrl: t.defaultUrl, draftApi: t.api, draftKey: "", error: "",
+      };
+    } else {
+      state.modal = { type: "add", step: "catalog", search: "" };
+    }
+    render();
+    setTimeout(() => {
+      const inp = document.getElementById("catalog-search") || document.getElementById("add-key") || document.getElementById("add-url");
+      inp?.focus();
+    }, 20);
+  }
+
+  function startCheckAll(p) {
+    clearCheckAll();
+    const targets = p.models.filter((m) => m.enabled);
+    if (targets.length === 0) return;
+    const h = providerHealth(p);
+    let idx = 0;
+    state.checkAllRun = {
+      providerId: p.id, done: 0, total: targets.length,
+      timer: setInterval(() => {
+        if (idx >= targets.length) {
+          clearCheckAll();
+          showToast(`已完成 ${targets.length} 个模型连通性测试`);
+          render();
+          return;
+        }
+        const m = targets[idx++];
+        m.check = p.sourceStatus === "failed"
+          ? { status: "failed", at: "刚刚", reason: "鉴权失败：密钥无效", raw: "401 Incorrect API key provided" }
+          : { status: "ok", at: "刚刚" };
+        state.checkAllRun.done = idx;
+        render();
+      }, 120),
+    };
+    render();
+  }
+
+  function testSingleModel(pid, mid) {
+    const p = state.providers.find((x) => x.id === pid);
+    const m = p?.models.find((x) => x.id === mid);
+    if (!m) return;
+    m.check = { status: "running" };
+    render();
+    setTimeout(() => {
+      if (p.sourceStatus === "failed") {
+        m.check = { status: "failed", at: "刚刚", reason: "鉴权失败：服务商说密钥无效。请换一把有效密钥后重试。", raw: "401 Incorrect API key provided: sk-fake-****-003" };
+      } else {
+        m.check = { status: "ok", at: "刚刚" };
+      }
+      render();
+    }, 450);
+  }
+
+  function bindEvents() {
+    const main = document.getElementById("win-main");
+    const active = state.providers.find((p) => p.id === state.selected);
+
+    // View tabs
+    main.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.view = btn.getAttribute("data-view");
+        state.contextMenu = null;
+        state.errorPopover = null;
+        render();
+      });
+    });
+
+    // Scope return button
+    document.getElementById("btn-goto-all-scope")?.addEventListener("click", () => {
+      state.scope = "user";
+      syncScopeButtons();
+      render();
+    });
+
+    // Rail selection & context menu
+    main.querySelectorAll("[data-rail-id]").forEach((el) => {
+      const id = el.getAttribute("data-rail-id");
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("[data-rail-menu]")) return;
+        state.selected = id;
+        state.modelSearch = "";
+        state.familyFilter = "全部";
+        state.capFilter = "all";
+        state.replacingKeyId = null;
+        state.renamingId = null;
+        state.contextMenu = null;
+        state.errorPopover = null;
+        render();
+      });
+      if (id !== "__all__") {
+        el.addEventListener("contextmenu", (e) => {
+          if (state.scope === "book") return;
+          e.preventDefault();
+          const winRect = document.getElementById("settings-win").getBoundingClientRect();
+          state.contextMenu = { providerId: id, x: e.clientX - winRect.left, y: e.clientY - winRect.top };
+          renderOverlay();
+          bindOverlayEvents();
+        });
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Delete" && state.scope === "user") {
+            state.modal = { type: "delete", providerId: id };
+            render();
+          }
+        });
+      }
+    });
+
+    main.querySelectorAll("[data-rail-menu]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const winRect = document.getElementById("settings-win").getBoundingClientRect();
+        const r = btn.getBoundingClientRect();
+        state.contextMenu = { providerId: btn.getAttribute("data-rail-menu"), x: Math.min(r.left - winRect.left, winRect.width - 170), y: r.bottom - winRect.top + 4 };
+        renderOverlay();
+        bindOverlayEvents();
+      });
+    });
+
+    document.getElementById("compact-provider-select")?.addEventListener("change", (e) => {
+      state.selected = e.target.value;
+      state.modelSearch = "";
+      state.familyFilter = "全部";
+      state.capFilter = "all";
+      render();
+    });
+
+    document.getElementById("btn-toggle-rail")?.addEventListener("click", () => {
+      state.railCollapsed = !state.railCollapsed;
+      render();
+    });
+    document.getElementById("btn-expand-rail")?.addEventListener("click", () => {
+      state.railCollapsed = false;
+      render();
+    });
+    document.getElementById("btn-rail-toggle-narrow")?.addEventListener("click", () => {
+      showToast("窄窗口下点此唤出设置分类抽屉");
+    });
+
+    // Add provider buttons
+    document.getElementById("btn-add-top")?.addEventListener("click", () => openAddModal());
+    document.getElementById("btn-add-rail")?.addEventListener("click", () => openAddModal());
+    document.getElementById("btn-open-full-catalog")?.addEventListener("click", () => openAddModal());
+    document.getElementById("btn-what-is-model")?.addEventListener("click", () => { state.modal = { type: "whatIsModel" }; render(); });
+    main.querySelectorAll("[data-quick-add]").forEach((b) => {
+      b.addEventListener("click", () => openAddModal(b.getAttribute("data-quick-add")));
+    });
+
+    // All-models search
+    const allSearch = document.getElementById("all-models-search");
+    allSearch?.addEventListener("input", (e) => {
+      state.allModelsSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const next = document.getElementById("all-models-search");
+      if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    });
+    document.getElementById("clear-all-search")?.addEventListener("click", () => { state.allModelsSearch = ""; render(); });
+
+    // Provider detail actions
+    if (active) {
+      document.getElementById("btn-pick-icon")?.addEventListener("click", () => { state.modal = { type: "iconPicker", providerId: active.id }; render(); });
+      document.getElementById("btn-rename-start")?.addEventListener("click", () => {
+        state.renamingId = active.id;
+        render();
+        const inp = document.getElementById("rename-input");
+        inp?.focus(); inp?.select();
+      });
+      document.getElementById("btn-rename-cancel")?.addEventListener("click", () => { state.renamingId = null; render(); });
+      const saveRename = () => {
+        const v = document.getElementById("rename-input")?.value.trim();
+        if (v) { active.name = v; showToast(`已改名为「${v}」`); }
+        state.renamingId = null;
+        render();
+      };
+      document.getElementById("btn-rename-save")?.addEventListener("click", saveRename);
+      document.getElementById("rename-input")?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") saveRename();
+        if (e.key === "Escape") { e.stopPropagation(); state.renamingId = null; render(); }
+      });
+
+      document.getElementById("btn-dup-provider")?.addEventListener("click", () => duplicateProvider(active.id));
+      document.getElementById("btn-del-provider")?.addEventListener("click", () => { state.modal = { type: "delete", providerId: active.id }; render(); });
+
+      // Key interactions (Esc ONLY cancels replacingKey, NEVER closes SettingsWindow!)
+      const startReplaceKey = () => {
+        state.replacingKeyId = active.id;
+        state.keyDraft = "";
+        render();
+        document.getElementById("key-input")?.focus();
+      };
+      document.getElementById("btn-key-replace")?.addEventListener("click", startReplaceKey);
+      document.getElementById("btn-alert-replace-key")?.addEventListener("click", startReplaceKey);
+      document.getElementById("btn-enable-key")?.addEventListener("click", () => {
+        active.keyState = "empty"; active.auth = "default"; render();
+        document.getElementById("key-input")?.focus();
+      });
+      document.getElementById("btn-key-clear")?.addEventListener("click", () => {
+        active.keyState = "empty";
+        active.envName = "";
+        state.replacingKeyId = null;
+        showToast("已清除本地保存的密钥");
+        render();
+      });
+      const saveKey = () => {
+        const val = (document.getElementById("key-input")?.value || "").trim();
+        if (!val) { showToast("请输入密钥或点取消"); return; }
+        if (val.startsWith("env:")) {
+          active.keyState = "env-missing";
+          active.envName = val.slice(4).trim() || "API_KEY";
+        } else {
+          active.keyState = "stored";
+          active.sourceStatus = "ok";
+          active.sourceError = "";
+          active.sourceAt = "刚刚更新";
+          active.models.forEach((m) => { if (m.check?.status === "failed") m.check = null; });
+        }
+        state.replacingKeyId = null;
+        state.keyDraft = "";
+        showToast("密钥已保存至本机凭据库");
+        render();
+      };
+      document.getElementById("btn-key-save")?.addEventListener("click", saveKey);
+      document.getElementById("btn-key-cancel")?.addEventListener("click", () => { state.replacingKeyId = null; render(); });
+      document.getElementById("key-input")?.addEventListener("input", (e) => { state.keyDraft = e.target.value; });
+      document.getElementById("key-input")?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") saveKey();
+        if (e.key === "Escape") { e.stopPropagation(); state.replacingKeyId = null; render(); showToast("已取消更换密钥"); }
+      });
+      document.getElementById("btn-alert-retest")?.addEventListener("click", () => {
+        const firstEn = active.models.find((m) => m.enabled);
+        if (firstEn) testSingleModel(active.id, firstEn.id);
+      });
+
+      // ChatGPT login interactions
+      document.getElementById("btn-login-start")?.addEventListener("click", () => { active.loginState = "pending"; render(); });
+      document.getElementById("btn-login-cancel")?.addEventListener("click", () => { active.loginState = "signed-out"; render(); });
+      document.getElementById("btn-login-finish")?.addEventListener("click", () => { active.loginState = "signed-in"; active.loginAccount = "writer@example.com"; active.loginLimited = false; showToast("ChatGPT 账号已登录"); render(); });
+      document.getElementById("btn-login-logout")?.addEventListener("click", () => { active.loginState = "signed-out"; active.loginLimited = false; showToast("已退出 ChatGPT 登录"); render(); });
+      document.getElementById("btn-login-sim-expire")?.addEventListener("click", () => { active.loginState = "expired"; render(); });
+      document.getElementById("btn-login-sim-limit")?.addEventListener("click", () => { active.loginLimited = !active.loginLimited; render(); });
+
+      // URL, API & Detect
+      document.getElementById("url-input")?.addEventListener("change", (e) => { active.url = e.target.value.trim(); showToast("接口地址已更新"); render(); });
+      document.getElementById("btn-url-restore")?.addEventListener("click", () => { active.url = active.defaultUrl; showToast("已恢复模板默认地址"); render(); });
+      document.getElementById("api-select")?.addEventListener("change", (e) => { active.api = e.target.value; showToast(`已切换为 ${API_LABELS[active.api]}`); render(); });
+      document.getElementById("btn-detect-api")?.addEventListener("click", () => {
+        state.detectState[active.id] = { status: "running" };
+        render();
+        setTimeout(() => {
+          const sample = active.models[0]?.id || "gpt-4o";
+          state.detectState[active.id] = {
+            status: "done", testedModel: sample,
+            rows: [
+              { api: "openai-completions", ok: true, ms: 38, url: `${active.url.replace(/\/$/, "")}/chat/completions`, msg: "" },
+              { api: "openai-responses", ok: active.template === "openai" || active.id === "relay-main", ms: 54, url: `${active.url.replace(/\/$/, "")}/responses`, msg: "HTTP 404 · endpoint not found" },
+              { api: "anthropic-messages", ok: active.template === "anthropic", ms: 61, url: `${active.url.replace(/\/$/, "")}/messages`, msg: "HTTP 404 · route not supported" },
+              { api: "google-generative-ai", ok: active.template === "gemini", ms: 49, url: `${active.url.replace(/\/$/, "")}/models/${sample}:streamGenerateContent`, msg: "HTTP 404 · route not supported" },
+            ],
+          };
+          render();
+        }, 550);
+      });
+      document.getElementById("btn-detect-close")?.addEventListener("click", () => { delete state.detectState[active.id]; render(); });
+      main.querySelectorAll("[data-adopt-api]").forEach((b) => {
+        b.addEventListener("click", () => {
+          active.api = b.getAttribute("data-adopt-api");
+          showToast(`已改用 ${API_LABELS[active.api]}`);
+          render();
+        });
+      });
+
+      // Advanced
+      document.getElementById("btn-toggle-adv")?.addEventListener("click", () => { state.advOpen[active.id] = !state.advOpen[active.id]; render(); });
+      document.getElementById("auth-select")?.addEventListener("change", (e) => { active.auth = e.target.value; render(); });
+      document.getElementById("proxy-mode")?.addEventListener("change", (e) => { active.proxy.mode = e.target.value; render(); });
+      document.getElementById("proxy-url")?.addEventListener("change", (e) => { active.proxy.url = e.target.value.trim(); render(); });
+      document.getElementById("btn-add-header")?.addEventListener("click", () => { active.headers.push({ k: "", v: "" }); render(); });
+      main.querySelectorAll("[data-hdr-del]").forEach((b) => {
+        b.addEventListener("click", () => { active.headers.splice(Number(b.getAttribute("data-hdr-del")), 1); render(); });
+      });
+
+      // Models section controls
+      document.getElementById("btn-refresh-source")?.addEventListener("click", () => {
+        if (active.sourceStatus === "failed") {
+          showToast("密钥仍无效（401），请先换密钥");
+          return;
+        }
+        active.sourceAt = "刚刚拉取";
+        showToast(`已重新拉取 ${active.name} 模型名单（${active.models.length} 个）`);
+        render();
+      });
+      document.getElementById("btn-follow-source")?.addEventListener("click", () => { active.followSource = !active.followSource; render(); });
+      document.getElementById("btn-manage-models")?.addEventListener("click", () => { state.modal = { type: "manage", providerId: active.id, search: "" }; render(); });
+      document.getElementById("btn-add-model")?.addEventListener("click", () => { state.modal = { type: "addModel", providerId: active.id }; render(); });
+      document.getElementById("btn-check-all")?.addEventListener("click", () => {
+        const cnt = active.models.filter((m) => m.enabled).length;
+        if (cnt > 20) {
+          state.modal = { type: "checkAllConfirm", providerId: active.id };
+          render();
+        } else {
+          startCheckAll(active);
+        }
+      });
+      document.getElementById("btn-cancel-check-all")?.addEventListener("click", () => { clearCheckAll(); showToast("已取消批量测试"); render(); });
+
+      // Search & Filter chips
+      const mSearch = document.getElementById("model-search-input");
+      mSearch?.addEventListener("input", (e) => {
+        state.modelSearch = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const next = document.getElementById("model-search-input");
+        if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+      });
+      document.getElementById("btn-clear-model-search")?.addEventListener("click", () => { state.modelSearch = ""; render(); });
+      document.getElementById("btn-reset-filters")?.addEventListener("click", () => { state.modelSearch = ""; state.familyFilter = "全部"; state.capFilter = "all"; render(); });
+      main.querySelectorAll("[data-fam]").forEach((b) => {
+        b.addEventListener("click", () => { state.familyFilter = b.getAttribute("data-fam"); render(); });
+      });
+      main.querySelectorAll("[data-cap]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const v = b.getAttribute("data-cap");
+          state.capFilter = state.capFilter === v ? "all" : v;
+          render();
+        });
+      });
+    }
+
+    // Model row events (both ProviderDetail and AllModels)
+    main.querySelectorAll("[data-toggle-model]").forEach((sw) => {
+      sw.addEventListener("click", () => {
+        const [pid, mid] = sw.getAttribute("data-toggle-model").split("::");
+        const p = state.providers.find((x) => x.id === pid);
+        const m = p?.models.find((x) => x.id === mid);
+        if (!m) return;
+        if (m.enabled && rolesUsingModel(pid, mid).length > 0) {
+          state.confirmDisableKey = `${pid}/${mid}`;
+          render();
+          return;
+        }
+        m.enabled = !m.enabled;
+        state.confirmDisableKey = null;
+        render();
+      });
+    });
+    document.getElementById("btn-cancel-disable")?.addEventListener("click", () => { state.confirmDisableKey = null; render(); });
+    main.querySelectorAll("[data-confirm-disable]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [pid, mid] = b.getAttribute("data-confirm-disable").split("::");
+        const m = state.providers.find((x) => x.id === pid)?.models.find((x) => x.id === mid);
+        if (m) m.enabled = false;
+        state.confirmDisableKey = null;
+        render();
+      });
+    });
+    main.querySelectorAll("[data-test-model]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [pid, mid] = b.getAttribute("data-test-model").split("::");
+        testSingleModel(pid, mid);
+      });
+    });
+    main.querySelectorAll("[data-edit-model]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [pid, mid] = b.getAttribute("data-edit-model").split("::");
+        state.modal = { type: "edit", providerId: pid, modelId: mid };
+        render();
+      });
+    });
+    main.querySelectorAll("[data-err-pop]").forEach((b) => {
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const [pid, mid] = b.getAttribute("data-err-pop").split("::");
+        const winRect = document.getElementById("settings-win").getBoundingClientRect();
+        const r = b.getBoundingClientRect();
+        state.errorPopover = { providerId: pid, modelId: mid, x: r.left - winRect.left, y: r.bottom - winRect.top + 6 };
+        renderOverlay();
+        bindOverlayEvents();
+      });
+    });
+
+    // Roles view events
+    main.querySelectorAll("[data-role-model]").forEach((sel) => {
+      sel.addEventListener("change", (e) => {
+        const r = state.roles.find((x) => x.id === sel.getAttribute("data-role-model"));
+        if (!r) return;
+        r.model = e.target.value || null;
+        r.effort = "";
+        showToast(`已更新「${r.name}」模型绑定`);
+        render();
+      });
+    });
+    main.querySelectorAll("[data-role-effort]").forEach((sel) => {
+      sel.addEventListener("change", (e) => {
+        const r = state.roles.find((x) => x.id === sel.getAttribute("data-role-effort"));
+        if (r) { r.effort = e.target.value; showToast(`已调整「${r.name}」思考档`); render(); }
+      });
+    });
+    main.querySelectorAll("[data-jump-provider]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.selected = b.getAttribute("data-jump-provider");
+        state.view = "providers";
+        render();
+      });
+    });
+    document.getElementById("btn-add-role")?.addEventListener("click", () => {
+      const n = state.roles.filter((r) => !r.builtin).length + 1;
+      state.roles.push({ id: `custom-${Date.now()}`, axis: "specialist", builtin: false, icon: "sparkles", name: `专精 ${n}`, desc: "", model: null, effort: "" });
+      render();
+    });
+    main.querySelectorAll("[data-role-del]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.roles = state.roles.filter((r) => r.id !== b.getAttribute("data-role-del"));
+        showToast("已删除专精角色");
+        render();
+      });
+    });
+    main.querySelectorAll("[data-role-name]").forEach((i) => {
+      i.addEventListener("change", (e) => {
+        const r = state.roles.find((x) => x.id === i.getAttribute("data-role-name"));
+        if (r && e.target.value.trim()) r.name = e.target.value.trim();
+      });
+    });
+    main.querySelectorAll("[data-role-desc]").forEach((i) => {
+      i.addEventListener("change", (e) => {
+        const r = state.roles.find((x) => x.id === i.getAttribute("data-role-desc"));
+        if (r) r.desc = e.target.value;
+      });
+    });
+
+    // Protection events
+    document.getElementById("pr-or-attr")?.addEventListener("click", () => { state.protection.openRouterAttr = !state.protection.openRouterAttr; render(); });
+    document.getElementById("pr-cmode")?.addEventListener("change", (e) => { state.protection.compactMode = e.target.value; render(); });
+
+    bindOverlayEvents();
+  }
+
+  function duplicateProvider(pid) {
+    const src = state.providers.find((x) => x.id === pid);
+    if (!src) return;
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.id = `${src.id}-copy-${Date.now().toString(36).slice(-3)}`;
+    copy.name = `${src.name} 2`;
+    if (copy.keyState === "stored") copy.keyState = "empty";
+    state.providers.push(copy);
+    state.selected = copy.id;
+    showToast(`已复制「${copy.name}」`);
+    render();
+  }
+
+  function bindOverlayEvents() {
+    const root = document.getElementById("overlay-root");
+
+    // Context menu
+    root.querySelectorAll("[data-ctx]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const act = b.getAttribute("data-ctx");
+        const pid = b.getAttribute("data-pid");
+        state.contextMenu = null;
+        if (act === "rename") { state.selected = pid; state.renamingId = pid; render(); document.getElementById("rename-input")?.focus(); }
+        else if (act === "dup") duplicateProvider(pid);
+        else if (act === "delete") { state.modal = { type: "delete", providerId: pid }; render(); }
+      });
+    });
+
+    // Error popover
+    document.getElementById("btn-close-err-pop")?.addEventListener("click", () => { state.errorPopover = null; renderOverlay(); });
+    root.querySelectorAll("[data-retry-model]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const [pid, mid] = b.getAttribute("data-retry-model").split("::");
+        state.errorPopover = null;
+        testSingleModel(pid, mid);
+      });
+    });
+    document.getElementById("btn-err-pop-key")?.addEventListener("click", () => {
+      const pid = state.errorPopover.providerId;
+      state.errorPopover = null;
+      state.selected = pid;
+      state.replacingKeyId = pid;
+      render();
+      document.getElementById("key-input")?.focus();
+    });
+
+    // Modal close
+    const closeModal = () => { state.modal = null; render(); };
+    document.getElementById("btn-modal-close")?.addEventListener("click", closeModal);
+    document.getElementById("btn-modal-close-2")?.addEventListener("click", closeModal);
+    document.getElementById("modal-backdrop")?.addEventListener("click", (e) => {
+      if (e.target.id === "modal-backdrop") closeModal();
+    });
+
+    // Add catalog modal
+    const cSearch = document.getElementById("catalog-search");
+    cSearch?.addEventListener("input", (e) => {
+      state.modal.search = e.target.value;
+      const pos = e.target.selectionStart;
+      renderOverlay();
+      bindOverlayEvents();
+      const next = document.getElementById("catalog-search");
+      if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    });
+    cSearch?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const first = root.querySelector("[data-pick-template]");
+        first?.click();
+      }
+    });
+    root.querySelectorAll("[data-pick-template]").forEach((b) => {
+      b.addEventListener("click", () => openAddModal(b.getAttribute("data-pick-template")));
+    });
+    document.getElementById("btn-add-back")?.addEventListener("click", () => { state.modal = { type: "add", step: "catalog", search: "" }; render(); });
+
+    const commitNewProvider = (withTest) => {
+      const t = TEMPLATES.find((x) => x.id === state.modal.templateId);
+      const name = (document.getElementById("add-name")?.value || t.name).trim();
+      const url = (document.getElementById("add-url")?.value || t.defaultUrl || "").trim();
+      const api = document.getElementById("add-api")?.value || t.api;
+      const keyVal = (document.getElementById("add-key")?.value || "").trim();
+      if (withTest && !t.login && !t.keyless && !keyVal) {
+        state.modal.draftName = name; state.modal.draftUrl = url; state.modal.draftApi = api; state.modal.draftKey = keyVal;
+        state.modal.error = "请填密钥后再测试连接，或直接点「先保存，稍后再测」。";
+        renderOverlay(); bindOverlayEvents();
+        return;
+      }
+      const id = `${t.id}-${Date.now().toString(36).slice(-3)}`;
+      const newP = {
+        id, name, template: t.id, logo: t.logo, login: t.login || undefined,
+        loginState: t.login ? "signed-out" : undefined, loginAccount: "", loginLimited: false,
+        api, url, defaultUrl: t.defaultUrl,
+        keyState: t.login ? "login" : t.keyless ? "keyless" : keyVal.startsWith("env:") ? "env-missing" : keyVal ? "stored" : "empty",
+        envName: keyVal.startsWith("env:") ? keyVal.slice(4).trim() : "",
+        auth: t.keyless ? "none" : "default", proxy: { mode: "app", url: "" }, headers: [],
+        followSource: true, sourceStatus: "ok", sourceAt: withTest ? "刚刚测通并拉取" : "刚创建（待补配置）", sourceError: "",
+        models: [
+          { id: `${t.id}-pro`, name: `${name} Pro`, family: name, enabled: true, ctx: 128000, maxOut: 16384, vision: true, reasoning: true, efforts: ["low", "medium", "high"], price: [1, 3], origin: "source", edited: false, status: "ok", check: withTest ? { status: "ok", at: "刚刚" } : null },
+          { id: `${t.id}-fast`, name: `${name} Fast`, family: name, enabled: true, ctx: 128000, maxOut: 8192, vision: false, reasoning: false, efforts: [], price: [0.2, 0.8], origin: "source", edited: false, status: "ok", check: null },
+        ],
+        availableCandidates: [],
+      };
+      state.providers.push(newP);
+      state.selected = id;
+      state.view = "providers";
+      state.modal = null;
+      showToast(withTest ? `已接入「${name}」` : `已保存「${name}」，可随时补填密钥`);
+      render();
+    };
+    document.getElementById("btn-add-save-only")?.addEventListener("click", () => commitNewProvider(false));
+    document.getElementById("btn-add-test-save")?.addEventListener("click", () => commitNewProvider(true));
+
+    // Edit / Add model modal
+    document.getElementById("btn-edit-save")?.addEventListener("click", () => {
+      const m = state.modal;
+      const p = state.providers.find((x) => x.id === m.providerId);
+      const id = document.getElementById("ed-id").value.trim();
+      if (!id) { showToast("请填写模型 ID"); return; }
+      const name = document.getElementById("ed-name").value.trim() || id;
+      const ctx = Number(document.getElementById("ed-ctx").value) || null;
+      const maxOut = Number(document.getElementById("ed-out").value) || null;
+      const pin = document.getElementById("ed-pin").value;
+      const pout = document.getElementById("ed-pout").value;
+      const price = pin !== "" && pout !== "" ? [Number(pin), Number(pout)] : null;
+      const vision = document.getElementById("ed-vis").checked;
+      const reasoning = document.getElementById("ed-rea").checked;
+
+      if (m.type === "addModel") {
+        p.models.unshift({
+          id, name, family: "其他", enabled: ctx !== null, ctx, maxOut, vision, reasoning,
+          efforts: reasoning ? ["low", "medium", "high"] : [], price,
+          origin: "manual", edited: false, status: ctx !== null ? "ok" : "incomplete", check: null,
+        });
+        showToast(`已手动添加模型「${name}」`);
+      } else {
+        const row = p.models.find((x) => x.id === m.modelId);
+        if (row) {
+          row.name = name; row.ctx = ctx; row.maxOut = maxOut; row.price = price;
+          row.vision = vision; row.reasoning = reasoning;
+          if (reasoning && row.efforts.length === 0) row.efforts = ["low", "high"];
+          if (row.status === "incomplete" && ctx !== null) { row.status = "ok"; row.enabled = true; }
+          if (row.origin === "source") row.edited = true;
+        }
+        showToast(`已保存「${name}」参数`);
+      }
+      state.modal = null;
+      render();
+    });
+
+    // Manage models modal
+    const mgSearch = document.getElementById("manage-search");
+    mgSearch?.addEventListener("input", (e) => {
+      state.modal.search = e.target.value;
+      const pos = e.target.selectionStart;
+      renderOverlay(); bindOverlayEvents();
+      const next = document.getElementById("manage-search");
+      if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    });
+    root.querySelectorAll("[data-manage-add]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const cid = b.getAttribute("data-manage-add");
+        const p = state.providers.find((x) => x.id === state.modal.providerId);
+        const idx = p.availableCandidates.findIndex((c) => c.id === cid);
+        if (idx >= 0) {
+          const [c] = p.availableCandidates.splice(idx, 1);
+          p.models.push({
+            id: c.id, name: c.name, family: "其他", enabled: c.ctx !== null, ctx: c.ctx, maxOut: 8192,
+            vision: false, reasoning: false, efforts: [], price: null, origin: "source", edited: false,
+            status: c.ctx !== null ? "ok" : "incomplete", check: null,
+          });
+          showToast(`已加入「${c.name}」`);
+          render();
+        }
+      });
+    });
+    root.querySelectorAll("[data-manage-remove]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const mid = b.getAttribute("data-manage-remove");
+        const p = state.providers.find((x) => x.id === state.modal.providerId);
+        const idx = p.models.findIndex((c) => c.id === mid);
+        if (idx >= 0) {
+          const [removed] = p.models.splice(idx, 1);
+          p.availableCandidates.unshift({ id: removed.id, name: removed.name, kind: "chat", ctx: removed.ctx });
+          showToast(`已移出「${removed.name}」`);
+          render();
+        }
+      });
+    });
+
+    // Delete confirm
+    document.getElementById("btn-confirm-delete")?.addEventListener("click", () => {
+      const pid = state.modal.providerId;
+      state.providers = state.providers.filter((p) => p.id !== pid);
+      state.roles.forEach((r) => { if (r.model?.startsWith(`${pid}/`)) r.model = null; });
+      if (state.selected === pid) state.selected = state.providers[0]?.id || null;
+      state.modal = null;
+      showToast("已删除服务商");
+      render();
+    });
+
+    // Check-all confirm
+    document.getElementById("btn-confirm-check-all")?.addEventListener("click", () => {
+      const p = state.providers.find((x) => x.id === state.modal.providerId);
+      state.modal = null;
+      if (p) startCheckAll(p);
+    });
+
+    // Icon picker
+    root.querySelectorAll("[data-set-icon]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const p = state.providers.find((x) => x.id === state.modal.providerId);
+        if (p) p.logo = b.getAttribute("data-set-icon");
+        state.modal = null;
+        showToast("图标已更换");
+        render();
+      });
+    });
+  }
+
+  // ==================== Harness & Global Listeners ====================
+  function syncScopeButtons() {
+    document.getElementById("scope-user").setAttribute("aria-checked", String(state.scope === "user"));
+    document.getElementById("scope-book").setAttribute("aria-checked", String(state.scope === "book"));
+  }
+
+  document.getElementById("scope-user").addEventListener("click", () => { state.scope = "user"; syncScopeButtons(); render(); });
+  document.getElementById("scope-book").addEventListener("click", () => { state.scope = "book"; syncScopeButtons(); render(); });
+
+  document.querySelectorAll("[data-scenario]").forEach((b) => {
+    b.addEventListener("click", () => loadScenario(b.getAttribute("data-scenario")));
+  });
+
+  document.querySelectorAll("[data-sim-btn]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const sim = b.getAttribute("data-sim-btn");
+      document.getElementById("settings-win").setAttribute("data-sim", sim);
+      document.querySelectorAll("[data-sim-btn]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    });
+  });
+
+  function setAppearance(mode) {
+    document.documentElement.setAttribute("data-nb-appearance", mode);
+    const btn = document.getElementById("theme-toggle");
+    btn.textContent = mode === "dark" ? "纸墨夜" : "宣纸白";
+    btn.setAttribute("aria-pressed", String(mode === "dark"));
+  }
+  document.getElementById("theme-toggle").addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-nb-appearance");
+    setAppearance(cur === "dark" ? "light" : "dark");
+  });
+
+  document.addEventListener("click", (e) => {
+    if (state.contextMenu && !e.target.closest(".ctx-menu") && !e.target.closest("[data-rail-menu]")) {
+      state.contextMenu = null;
+      renderOverlay();
+    }
+    if (state.errorPopover && !e.target.closest(".err-popover") && !e.target.closest("[data-err-pop]")) {
+      state.errorPopover = null;
+      renderOverlay();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (state.modal) { state.modal = null; render(); }
+      else if (state.contextMenu) { state.contextMenu = null; renderOverlay(); }
+      else if (state.errorPopover) { state.errorPopover = null; renderOverlay(); }
+    }
+  });
+
+  // Sync theme if embedded inside nbdev review board or via postMessage
+  window.addEventListener("message", (e) => {
+    if (e.data?.type === "nb-theme" && (e.data.theme === "light" || e.data.theme === "dark")) {
+      setAppearance(e.data.theme);
+    }
+  });
+  if (window.nbdev?.context?.theme) setAppearance(window.nbdev.context.theme);
+  window.nbdev?.onContextChange?.((ctx) => { if (ctx?.theme) setAppearance(ctx.theme); });
+
+  loadScenario("rich80");
+})();
+</script>
+</body>
+</html>
