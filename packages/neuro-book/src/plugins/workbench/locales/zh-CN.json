@@ -7,17 +7,14 @@
         "sceneTransition": {
             "title": "场景切换动画",
             "choices": {
-                "drawer": {
-                    "title": "丝滑抽屉 · 260ms"
-                },
                 "crossfade": {
                     "title": "纯净交叉淡化 · 200ms"
                 },
-                "page-lift": {
-                    "title": "纸页轻掀 · 240ms"
-                },
                 "slide": {
                     "title": "同向微滑 · 240ms"
+                },
+                "drawer": {
+                    "title": "丝滑抽屉 · 260ms"
                 },
                 "focus": {
                     "title": "书签聚焦 · 220ms"

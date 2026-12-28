@@ -263,33 +263,31 @@ export const dropSectorsSetting = defineSetting({
 });
 
 /** 场景切换动画档位（设置 `nbook.workbench/sceneTransition`）。 */
-export type SceneTransitionMode = "drawer" | "crossfade" | "page-lift" | "slide" | "focus" | "none";
+export type SceneTransitionMode = "crossfade" | "slide" | "drawer" | "focus" | "none";
 
 /**
  * 场景与模式切换的过渡动画风格（`nbook.appearance` 的“界面”分组）。只有用户层：属于个人视觉手感偏好；
- * 系统开启 `prefers-reduced-motion: reduce` 时运行时自动回退为 `none`。
+ * 默认 `crossfade`（纯净交叉淡化），系统开启 `prefers-reduced-motion: reduce` 时运行时自动回退为 `none`。
  */
 export const sceneTransitionSetting = defineSetting({
     plugin: "nbook.workbench",
     name: "sceneTransition",
     schema: Type.Union([
-        Type.Literal("drawer"),
         Type.Literal("crossfade"),
-        Type.Literal("page-lift"),
         Type.Literal("slide"),
+        Type.Literal("drawer"),
         Type.Literal("focus"),
         Type.Literal("none"),
     ]),
-    default: "drawer",
+    default: "crossfade",
     layers: ["user"],
     section: "nbook.appearance",
     group: "ui",
     order: 35,
     choices: [
-        {value: "drawer", title: workbenchText("settings.sceneTransition.choices.drawer.title")},
         {value: "crossfade", title: workbenchText("settings.sceneTransition.choices.crossfade.title")},
-        {value: "page-lift", title: workbenchText("settings.sceneTransition.choices.page-lift.title")},
         {value: "slide", title: workbenchText("settings.sceneTransition.choices.slide.title")},
+        {value: "drawer", title: workbenchText("settings.sceneTransition.choices.drawer.title")},
         {value: "focus", title: workbenchText("settings.sceneTransition.choices.focus.title")},
         {value: "none", title: workbenchText("settings.sceneTransition.choices.none.title")},
     ],

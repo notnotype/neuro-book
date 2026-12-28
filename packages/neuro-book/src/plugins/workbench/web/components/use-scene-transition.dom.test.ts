@@ -18,7 +18,7 @@ import type {SceneTransitionMode} from "../../shared/contracts";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import {workbenchCatalogs} from "../text";
-import {resolveSceneTransitionSpec, useSceneTransition} from "./use-scene-transition";
+import {normalizeSceneTransitionMode, resolveSceneTransitionSpec, useSceneTransition} from "./use-scene-transition";
 
 const mounted: Array<{unmount(): void}> = [];
 const originalMatchMedia = window.matchMedia;
@@ -58,12 +58,12 @@ function installMatchMedia(initialReduced: boolean) {
 }
 
 describe("sceneTransitionSetting 声明与控件选型", () => {
-    it("注册在外观->界面分组，默认 drawer，6 档选项完整且由表单选为 Select 下拉控件", () => {
+    it("注册在外观->界面分组，默认 crossfade，5 档选项完整且由表单选为 Select 下拉控件", () => {
         const decl = sceneTransitionSetting.declaration;
         expect(decl.section).toBe("nbook.appearance");
         expect(decl.group).toBe("ui");
         expect(decl.layers).toEqual(["user"]);
-        expect(decl.default).toBe("drawer");
+        expect(decl.default).toBe("crossfade");
 
         const choices = (Array.isArray(decl.choices) ? decl.choices : []).map((choice) => ({
             ...choice,
@@ -75,10 +75,9 @@ describe("sceneTransitionSetting 声明与控件选型", () => {
         const resolved = resolveForm(formZh.schema);
         expect(resolved.root.widget).toBe("select");
         expect(formZh.hints.choices?.map((choice) => choice.value)).toEqual([
-            "drawer",
             "crossfade",
-            "page-lift",
             "slide",
+            "drawer",
             "focus",
             "none",
         ]);
@@ -87,10 +86,9 @@ describe("sceneTransitionSetting 声明与控件选型", () => {
         const portEn = testTextPort("en-US", {"nbook.workbench": workbenchCatalogs});
         const formEn = settingForm(fullDecl, "en-US", portEn);
         expect(formEn.hints.choices?.map((choice) => choice.label)).toEqual([
-            "Smooth drawer · 260ms",
             "Pure crossfade · 200ms",
-            "Page lift · 240ms",
             "Directional slide · 240ms",
+            "Smooth drawer · 260ms",
             "Bookmark focus · 220ms",
             "Instant · 0ms",
         ]);
@@ -98,7 +96,7 @@ describe("sceneTransitionSetting 声明与控件选型", () => {
 });
 
 describe("resolveSceneTransitionSpec 纯合成层关键帧", () => {
-    const ALL_MODES: ReadonlyArray<SceneTransitionMode> = ["drawer", "crossfade", "page-lift", "slide", "focus", "none"];
+    const ALL_MODES: ReadonlyArray<SceneTransitionMode> = ["crossfade", "slide", "drawer", "focus", "none"];
 
     it("所有非 none 档位只触碰 GPU 合成属性（opacity/transform/clipPath），绝不改动 width/left/height", () => {
         const allowedKeys = new Set(["opacity", "transform", "clipPath"]);
@@ -117,6 +115,15 @@ describe("resolveSceneTransitionSpec 纯合成层关键帧", () => {
                 }
             }
         }
+    });
+
+    it("历史配置值 page-lift 或未知值安全回退为默认 crossfade", () => {
+        expect(normalizeSceneTransitionMode("page-lift")).toBe("crossfade");
+        expect(normalizeSceneTransitionMode("unknown")).toBe("crossfade");
+        expect(normalizeSceneTransitionMode(undefined)).toBe("crossfade");
+        const fallbackSpec = resolveSceneTransitionSpec("page-lift" as unknown as SceneTransitionMode, 1, "same")!;
+        expect(fallbackSpec.mode).toBe("crossfade");
+        expect(fallbackSpec.durationMs).toBe(200);
     });
 
     it("drawer 在同有侧栏无位移时走 200ms 静淡零外框动画，在无->有时走 260ms 抽屉推出并同步跟位主区", () => {
@@ -138,16 +145,12 @@ describe("resolveSceneTransitionSpec 纯合成层关键帧", () => {
         expect(close.mainKeyframes[0]?.transform).toBe("translateX(140px)");
     });
 
-    it("slide 与 page-lift / focus 具备一眼可辨的清晰幅度与方向", () => {
+    it("slide 与 focus 具备一眼可辨的清晰幅度与方向", () => {
         const forward = resolveSceneTransitionSpec("slide", 1, "same")!;
         const backward = resolveSceneTransitionSpec("slide", -1, "same")!;
         expect(forward.durationMs).toBe(240);
         expect(forward.mainKeyframes[0]?.transform).toBe("translateX(28px)");
         expect(backward.mainKeyframes[0]?.transform).toBe("translateX(-28px)");
-
-        const lift = resolveSceneTransitionSpec("page-lift", 1, "same")!;
-        expect(lift.durationMs).toBe(240);
-        expect(lift.mainKeyframes[0]?.transform).toBe("translateY(16px)");
 
         const focus = resolveSceneTransitionSpec("focus", 1, "same")!;
         expect(focus.durationMs).toBe(220);
@@ -187,9 +190,14 @@ describe("useSceneTransition 运行时编排", () => {
         expect(exposed.reducedMotion.value).toBe(false);
         expect(exposed.effectiveMode.value).toBe("drawer");
 
-        preference.value = "page-lift";
+        preference.value = "slide";
         await nextTick();
-        expect(exposed.effectiveMode.value).toBe("page-lift");
+        expect(exposed.effectiveMode.value).toBe("slide");
+
+        // 历史废弃值 page-lift 传入时也安全回退到默认 crossfade
+        preference.value = "page-lift" as unknown as SceneTransitionMode;
+        await nextTick();
+        expect(exposed.effectiveMode.value).toBe("crossfade");
     });
 
     it("切景同步屏蔽 NestedGrid 几何过渡并在侧栏/主区可见内容上播放所选档位动画", async () => {

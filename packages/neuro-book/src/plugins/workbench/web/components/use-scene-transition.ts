@@ -35,6 +35,13 @@ const EASE_SPRING = "cubic-bezier(0.2, 0.9, 0.28, 1)";
 /** `drawer` 模式下主区平滑跟位时的最大水平位移夹取（px），避免大屏跨页平移过远产生眩晕，又彻底消除硬跳感。 */
 const DRAWER_MAIN_SHIFT_MAX_PX = 140;
 
+const VALID_MODES: ReadonlySet<string> = new Set<SceneTransitionMode>(["crossfade", "slide", "drawer", "focus", "none"]);
+
+/** 归一化场景切换动画档位：历史或非法值（如已下线的 `"page-lift"`）安全回退为默认 `"crossfade"`。 */
+export function normalizeSceneTransitionMode(value: unknown): SceneTransitionMode {
+    return typeof value === "string" && VALID_MODES.has(value) ? (value as SceneTransitionMode) : "crossfade";
+}
+
 /** 纯函数计算本次切景的 GPU 合成关键帧参数，便于单元测试与逐帧核对。 */
 export function resolveSceneTransitionSpec(
     mode: SceneTransitionMode,
@@ -42,11 +49,12 @@ export function resolveSceneTransitionSpec(
     sidebarKind: SidebarTransitionKind,
     mainDeltaX = 0,
 ): SceneTransitionSpec | null {
-    if (mode === "none") return null;
+    const normalized = normalizeSceneTransitionMode(mode);
+    if (normalized === "none") return null;
 
-    if (mode === "crossfade") {
+    if (normalized === "crossfade") {
         return {
-            mode,
+            mode: "crossfade",
             durationMs: 200,
             easing: EASE_FADE,
             sidebarKeyframes: [{opacity: 0}, {opacity: 1}],
@@ -55,7 +63,7 @@ export function resolveSceneTransitionSpec(
         };
     }
 
-    if (mode === "drawer") {
+    if (normalized === "drawer") {
         const clampedShift = Math.abs(mainDeltaX) > 2
             ? Math.round(Math.sign(mainDeltaX) * Math.min(Math.abs(mainDeltaX), DRAWER_MAIN_SHIFT_MAX_PX))
             : 0;
@@ -64,7 +72,7 @@ export function resolveSceneTransitionSpec(
             // 无→有侧栏：侧栏锁宽平滑推出，主区从原位顺势跟进让位，彻底消除 0ms 硬跳。
             const shift = clampedShift !== 0 ? clampedShift : -96;
             return {
-                mode,
+                mode: "drawer",
                 durationMs: 260,
                 easing: EASE_SPRING,
                 sidebarKeyframes: [
@@ -82,7 +90,7 @@ export function resolveSceneTransitionSpec(
             // 有→无侧栏：主区从原位平滑向左侧舒展填满，避免瞬间左跳 275px。
             const shift = clampedShift !== 0 ? clampedShift : 96;
             return {
-                mode,
+                mode: "drawer",
                 durationMs: 260,
                 easing: EASE_SPRING,
                 sidebarKeyframes: [],
@@ -95,7 +103,7 @@ export function resolveSceneTransitionSpec(
         }
         // 同有侧栏（或均无侧栏）：外框 0.00px 绝对静止；写作↔IDE 若伴随活动栏位移动（如 57px），主区同步平滑跟位。
         return {
-            mode,
+            mode: "drawer",
             durationMs: 200,
             easing: clampedShift !== 0 ? EASE_SPRING : EASE_FADE,
             sidebarKeyframes: [{opacity: 0}, {opacity: 1}],
@@ -106,27 +114,10 @@ export function resolveSceneTransitionSpec(
         };
     }
 
-    if (mode === "page-lift") {
-        return {
-            mode,
-            durationMs: 240,
-            easing: EASE_OUT,
-            sidebarKeyframes: [
-                {opacity: 0, transform: "translateY(16px)"},
-                {opacity: 1, transform: "translateY(0)"},
-            ],
-            mainKeyframes: [
-                {opacity: 0, transform: "translateY(16px)"},
-                {opacity: 1, transform: "translateY(0)"},
-            ],
-            animateSidebarFrame: false,
-        };
-    }
-
-    if (mode === "slide") {
+    if (normalized === "slide") {
         const dx = direction * 28;
         return {
-            mode,
+            mode: "slide",
             durationMs: 240,
             easing: EASE_OUT,
             sidebarKeyframes: [
@@ -199,7 +190,7 @@ function readVisibleMainLeft(root: HTMLElement | null): number | null {
 
 export function useSceneTransition(options: UseSceneTransitionOptions): SceneTransitionState {
     const reducedMotion = ref(readReducedMotion());
-    const effectiveMode = computed<SceneTransitionMode>(() => (reducedMotion.value ? "none" : options.preference()));
+    const effectiveMode = computed<SceneTransitionMode>(() => (reducedMotion.value ? "none" : normalizeSceneTransitionMode(options.preference())));
     const suppressGridMotion = ref(false);
     const active = ref(false);
     const lastDirection = shallowRef<"forward" | "backward">("forward");
@@ -311,7 +302,7 @@ export function useSceneTransition(options: UseSceneTransitionOptions): SceneTra
             prevIndex = nextIndex;
             lastDirection.value = direction === 1 ? "forward" : "backward";
 
-            // 所有 6 档模式（含 drawer/crossfade/none）在切景瞬间都让 NestedGrid 0ms 一步到位，
+            // 所有 5 档模式（含 crossfade/drawer/none）在切景瞬间都让 NestedGrid 0ms 一步到位，
             // 彻底消灭同有侧栏 0px 重长与动画帧内百次 Layout。
             setSuppressed(true);
             cancelRunning();

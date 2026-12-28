@@ -118,7 +118,7 @@ const props = defineProps<{
     onAdoptLocalService?: () => void;
     /** 点了状态栏本地服务浮层里的“本地服务设置…”。 */
     onOpenLocalServiceSettings?: () => void;
-    /** 场景与模式切换动画档位（设置 `nbook.workbench/sceneTransition`）；缺省 `drawer`，减弱动效时自动回退 `none`。 */
+    /** 场景与模式切换动画档位（设置 `nbook.workbench/sceneTransition`）；缺省 `crossfade`，减弱动效时自动回退 `none`。 */
     sceneTransition?: SceneTransitionMode;
     /** 拖动时画不画落点分区（设置 `nbook.workbench/dropSectors`）；缺省画。 */
     dropSectors?: boolean;
@@ -1255,7 +1255,7 @@ const sceneTransition = useSceneTransition({
     sceneId: () => activeScene.value?.id ?? null,
     sceneOrder: () => (props.scenes?.state.scenes ?? []).map((entry) => entry.id),
     sidebarVisible: () => sidebarShowing.value,
-    preference: () => props.sceneTransition ?? "drawer",
+    preference: () => props.sceneTransition ?? "crossfade",
     // 只结算残留动画，不改整棵工作台根的继承 CSS 变量（避免触发全子树 Style Recalc）；
     // 屏蔽 470ms 几何过渡由下方传给 NestedGrid 的 `:gesturing` 零开销接管。
     onSuppressChange: (suppressed) => {
