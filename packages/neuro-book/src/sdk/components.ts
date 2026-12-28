@@ -16,22 +16,22 @@ import type {SashGestureCancelReason as CancelReason, SashGestureSource as Sourc
 
 export {
     AlertDialog, AnchoredPopover, Badge, Button, Checkbox,
-    CheckboxGroup, CodeBlock, Collapsible, CollapsibleCard, CollapsibleRow,
-    ContextMenu, CopyButton, DataTable, DateInput, Drawer, FloatingShell, FloatingWindow, DropdownMenu,
+    CheckboxGroup, ChoiceGroup, CodeBlock, Collapsible, CollapsibleCard, CollapsibleRow,
+    ContextMenu, CopyButton, DataTable, DateInput, Drawer, FilterBar, FloatingShell, FloatingWindow, DropdownMenu,
     EmptyState, Field, IconButton, InfoTip, Input, Kbd, Link,
     Menubar, ModalDialog, Notification, NotificationStack, NumberInput, OverlayScrollbar,
     Popover, Progress, QuickPick, RadioGroup, SearchSelect,
     SegmentedControl, Select, Separator, SidePanel, Skeleton, Slider, Spinner,
     SuggestionMenu, Switch, Table, Tabs, TagInput, Textarea,
-    Tooltip,
+    Tooltip, ViewSwitch,
 } from "@notnotype/nb-ui/components";
 
 export type {
     Align, AlertDialogSize, AlertDialogTone, BadgeSize, BadgeTone, BadgeVariant,
-    ButtonSize, ButtonVariant, CheckboxOption, CodeBlockLine,
+    ButtonSize, ButtonVariant, CheckboxOption, ChoiceGroupOption, ChoiceGroupSize, ChoiceGroupValue, CodeBlockLine,
     CollapsibleCardStatus, CollapsibleRowStatus, ControlSize, ContextMenuCloseReason, ContextMenuItem, CopyButtonState,
     DateInputSize, DateInputVariant,
-    DialogSize, DrawerCloseSize, DrawerDirection, FloatingShellCorner, FloatingShellMode, FloatingShellPosition, FloatingWindowCloseReason, DropdownMenuItemData,
+    DialogSize, DrawerCloseSize, DrawerDirection, FilterBarOption, FilterBarSize, FilterBarValue, FloatingShellCorner, FloatingShellMode, FloatingShellPosition, FloatingWindowCloseReason, DropdownMenuItemData,
     DropdownMenuItemType, FocusRingStyle, IconButtonSize, IconButtonVariant,
     InputType, KbdFamily, KbdSize, KbdTone, LinkTone, LinkUnderline, MenubarItemData, MenubarMenuData, ModalDialogCloseReason,
     NotificationPosition, NotificationTone, NumberInputSize, Orientation, OverlayCloseReason, PopoverCollisionBoundary, PopoverReference, ProgressSize, ProgressTone,
@@ -41,7 +41,7 @@ export type {
     SelectSize, SelectVariant, Side, SkeletonShape, SliderSize, SpinnerSize,
     SuggestionMenuAnchor, SuggestionMenuGroup, SuggestionMenuItem, SuggestionMenuStatus, SuggestionSide, SwitchSize,
     TableColumn, TableDensity, TabsItem, TabsSize, TagInputSize, TagInputVariant,
-    Tone,
+    Tone, ViewSwitchOption, ViewSwitchSize, ViewSwitchValue,
     FieldContext,
 } from "@notnotype/nb-ui/components";
 

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /** 图鉴墙（同名 .md，docs/specs/canon/author-ui.md 的“图鉴墙”）：受控、只读，排法在 `gallery.ts`。 */
-import {computed, shallowRef, useTemplateRef, watch} from "vue";
+import {computed, useTemplateRef, watch} from "vue";
 
-import {Button, SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {Button, FilterBar, Select, Switch} from "@notnotype/nb-ui/components";
+import type {FilterBarOption} from "@notnotype/nb-ui/components";
 import {playContentEnter, useDelayedVisibility} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CatalogItem} from "../../entry-catalog";
+import {FILTER_ALL_ICON, resolveKindIcon} from "../../kind-icons";
 import {chapterLabel} from "../../positions";
 import type {ChapterRef} from "../../positions";
 import {useCanonText} from "../../text";
@@ -43,26 +44,42 @@ const layout = computed(() => galleryLayout(props.items, props.look, props.kinds
 const changes = computed(() => props.items.reduce((sum, item) => sum + item.changes, 0));
 const linked = (item: CatalogItem): number => props.foreshadows?.get(item.id) ?? 0;
 
-const kindOptions = computed<SegmentedControlOption[]>(() => [{value: null, label: text("gallery.all"), count: props.items.length}, ...props.kinds.map((kind) => ({value: kind.kind, label: kindName(kind.kind), count: kind.count}))]);
+const kindOptions = computed<FilterBarOption[]>(() => {
+    const scoped = props.look.foreshadowed && props.foreshadows !== null;
+    if (!scoped) {
+        return [
+            {value: null, label: text("gallery.all"), iconClass: FILTER_ALL_ICON, count: props.items.length},
+            ...props.kinds.map((kind) => ({
+                value: kind.kind,
+                label: kindName(kind.kind),
+                iconClass: resolveKindIcon(kind.kind, kind.iconClass),
+                count: kind.count,
+            })),
+        ];
+    }
+    const counts = new Map<string, number>();
+    let total = 0;
+    for (const item of props.items) {
+        if (linked(item) > 0) {
+            total += 1;
+            counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
+        }
+    }
+    return [
+        {value: null, label: text("gallery.all"), iconClass: FILTER_ALL_ICON, count: total},
+        ...props.kinds.map((kind) => ({
+            value: kind.kind,
+            label: kindName(kind.kind),
+            iconClass: resolveKindIcon(kind.kind, kind.iconClass),
+            count: counts.get(kind.kind) ?? 0,
+        })),
+    ];
+});
 const sorts = computed(() => (["changes", "latest", "name"] as const).map((value) => ({value, label: text(`gallery.sort.${value}`)})));
 const change = (part: Partial<GalleryLook>): void => emit("update:look", {...props.look, ...part});
 
 const loading = computed(() => props.status === "loading");
 const showLoading = useDelayedVisibility(loading);
-
-/** 分类条一行放得下时是滑动的分段，放不下就折行：各段等宽，压窄了只剩计数、认不出是哪一类。 */
-const KIND_WIDTH = 104;
-const bar = useTemplateRef<HTMLElement>("bar");
-const barWidth = shallowRef(Number.POSITIVE_INFINITY);
-watch(bar, (element, _before, onCleanup) => {
-    if (element === null || typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(() => {
-        barWidth.value = element.clientWidth;
-    });
-    observer.observe(element);
-    onCleanup(() => observer.disconnect());
-}, {flush: "post"});
-const wrapKinds = computed(() => props.kinds.length > 7 || (props.kinds.length + 1) * KIND_WIDTH > barWidth.value);
 
 const wall = useTemplateRef<HTMLElement>("wall");
 watch(() => props.look, () => {
@@ -92,8 +109,8 @@ watch(() => props.look, () => {
                 <Button v-if="props.creatable" size="sm" variant="secondary" @click="emit('create')">{{ text("entries.createEntry") }}</Button>
             </div>
             <template v-else>
-                <div ref="bar" class="gallery__bar">
-                    <SegmentedControl class="gallery__kinds" :wrap="wrapKinds" :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.look.kind" data-gallery-kinds @update:model-value="(value) => change({kind: value as string | null})" />
+                <div class="gallery__bar">
+                    <FilterBar class="gallery__kinds" size="sm" hide-empty :aria-label="text('entriesPanel.kind')" :options="kindOptions" :model-value="props.look.kind" data-gallery-kinds @update:model-value="(value) => change({kind: value as string | null})" />
                     <div class="gallery__tools">
                         <Switch v-if="props.foreshadows !== null" size="sm" label-position="start" label-tone="secondary" :label="text('entriesPanel.foreshadowed')" :model-value="props.look.foreshadowed" data-gallery-foreshadowed @update:model-value="(value: boolean) => change({foreshadowed: value})" />
                         <Select size="sm" width="9.5rem" :aria-label="text('gallery.sortLabel')" :options="sorts" :model-value="props.look.sort" data-gallery-sort @update:model-value="(value: string) => change({sort: value as GallerySort})" />
@@ -180,22 +197,22 @@ watch(() => props.look, () => {
 
 .gallery__bar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3) var(--space-5);
+    gap: var(--space-4);
     margin-top: 16px;
 }
 
 .gallery__kinds {
-    max-width: 100%;
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 .gallery__tools {
     display: flex;
-    flex-wrap: wrap;
+    flex: none;
     align-items: center;
-    gap: var(--space-3) 14px;
+    gap: 14px;
 }
 
 .gallery__wall {
@@ -260,16 +277,24 @@ watch(() => props.look, () => {
     }
 }
 
-@container (max-width: 560px) {
+@container (max-width: 580px) {
     .gallery__column {
         padding: 18px 16px 72px;
     }
 
-    /* 折成几行时排成等宽的格子，不按字宽参差着排。 */
-    .gallery__kinds.gallery__kinds {
-        display: grid;
+    .gallery__bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .gallery__kinds {
+        flex: none;
         width: 100%;
-        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    }
+
+    .gallery__tools {
+        justify-content: space-between;
     }
 }
 
