@@ -105,6 +105,13 @@ function normalizeVisualRefs(page: string, refs: readonly PageLintVisualRef[]): 
     const seen = new Set<string>();
     const out: NormalizedVisualRef[] = [];
     for (const ref of refs) {
+        if (ref.kind === "lab") {
+            const key = `lab:${ref.target}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push({kind: "lab", key, localPath: null});
+            continue;
+        }
         const resolved = resolveReference(page, ref.target);
         const localPath = resolved.kind === "local" ? resolved.path : null;
         const key = `${ref.kind}:${localPath ?? ref.target}${ref.crop ? `@${ref.crop}` : ""}`;

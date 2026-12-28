@@ -161,7 +161,7 @@ export function parseOptionsShorthand(text: string): QuestionOption[] {
     });
 }
 
-export type PageLintVisualRef = {kind: "img" | "embed" | "iframe" | "marks"; target: string; crop: string | null};
+export type PageLintVisualRef = {kind: "img" | "embed" | "iframe" | "marks" | "lab"; target: string; crop: string | null};
 export type PageLintMark = {seq: number; line: number | null; target: string; imgSrc: string | null; archived: boolean};
 export type PageLintQuestion = {
     id: string;
@@ -263,7 +263,7 @@ function hasAttribute(element: Element, name: string): boolean {
 }
 
 function isVisualElement(element: Element): boolean {
-    return VISUAL_TAGS.has(element.tagName) || hasAttribute(element, "data-nbdev-embed");
+    return VISUAL_TAGS.has(element.tagName) || hasAttribute(element, "data-nbdev-embed") || hasAttribute(element, "data-nbdev-lab");
 }
 
 function isArchiveElement(element: Element): boolean {
@@ -360,6 +360,12 @@ function recordVisualRefsOnElement(element: Element, out: PageLintVisualRef[]): 
     }
     const marks = attribute(element, "data-nbdev-marks")?.trim();
     if (marks) out.push({kind: "marks", target: marks, crop: null});
+    const lab = attribute(element, "data-nbdev-lab")?.trim();
+    if (lab) {
+        const checkout = attribute(element, "data-checkout")?.trim() || "default";
+        const scene = attribute(element, "data-scene")?.trim() || "default";
+        out.push({kind: "lab", target: `${checkout}:${lab}:${scene}`, crop: null});
+    }
 }
 
 type QuestionScope = {

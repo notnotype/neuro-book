@@ -231,7 +231,11 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
     function pickElementUnder(clientX: number, clientY: number): Element | null {
         if (typeof document.elementsFromPoint !== "function") return null;
         const hits = document.elementsFromPoint(clientX, clientY);
-        return hits.find((el) => !isBridgeElement(el) && el.tagName.toLowerCase() !== "html") ?? null;
+        const hit = hits.find((el) => !isBridgeElement(el) && el.tagName.toLowerCase() !== "html") ?? null;
+        if (hit && hit.hasAttribute("data-nbdev-lab-shield")) {
+            return hit.closest("[data-nbdev-lab]") ?? hit;
+        }
+        return hit;
     }
 
     function isInsideOverlay(event: Event): boolean {
