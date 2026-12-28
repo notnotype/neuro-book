@@ -22,6 +22,11 @@ describe("场景登记的形状", () => {
         expect(() => defineDraftFixture({component: "", load} as never)).toThrow(/^nb-lab: defineDraftFixture /u);
         expect(() => defineDraftFixture({component: "DraftProbe", load: null as never})).toThrow(/^nb-lab: defineDraftFixture .*DraftProbe/u);
         expect(() => defineDraftFixture({component: "DraftProbe", scenes: [{id: "", label: "坏场景"}], load})).toThrow(/^nb-lab: defineDraftFixture.*DraftProbe/u);
+        expect(() => defineDraftFixture({
+            component: "DraftProbe",
+            scenes: [{id: "dup", label: "甲"}, {id: "dup", label: "乙"}],
+            load,
+        })).toThrow(/^nb-lab: defineDraftFixture.*重复：dup/u);
 
         const minimal = defineDraftFixture({component: "MinimalDraft", load});
         expect(minimal.component).toBe("MinimalDraft");
@@ -60,5 +65,9 @@ describe("场景登记的形状", () => {
             ["ArmBDraft", ["drafts", "w00076-t14", "r1-b"]],
         ]);
         expect(draftGroupPathFromModule("./w00032-t49/fixtures.ts")).toEqual(["drafts", "w00032-t49"]);
+        expect(draftGroupPathFromModule(".\\w00076-t14\\r1-a\\fixtures.ts")).toEqual(["drafts", "w00076-t14", "r1-a"]);
+        expect(draftGroupPathFromModule("./fixtures.ts")).toEqual(["drafts"]);
+        expect(draftGroupPathFromModule("fixtures.ts")).toEqual(["drafts"]);
+        expect(draftGroupPathFromModule("../w00076-t14/./r1-a/fixtures.ts")).toEqual(["drafts", "w00076-t14", "r1-a"]);
     });
 });

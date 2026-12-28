@@ -98,6 +98,14 @@ describe("Lab 场景覆盖", () => {
         for (const fixture of draftFixtures) expect(labFixtures).toContain(fixture);
     });
 
+    it("非草稿区的正式登记严禁使用 defineDraftFixture（防止正式插件绕过分层输入强约束）", () => {
+        const draftSet = new Set(draftFixtures);
+        const misused = labFixtures
+            .filter((fixture) => !draftSet.has(fixture) && fixture.draft !== undefined)
+            .map((fixture) => fixture.component);
+        expect(misused, `这些正式组件误用了 defineDraftFixture，必须改用 defineLabFixture 或 defineSubjectFixture：${misused.join("、")}`).toEqual([]);
+    });
+
     it("每个插件的 web/lab/ 都有 fixtures.ts，登记全被总表收到，组件就是这个插件的", () => {
         expect(pluginSceneRoots.length).toBeGreaterThan(0);
         // 按文件分开收，才知道每条登记出自哪个插件的 web/lab/。

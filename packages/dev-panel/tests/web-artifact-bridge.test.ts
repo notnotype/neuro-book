@@ -1163,7 +1163,70 @@ describe("产物页和页面的对话", () => {
             },
         });
 
+        // 6. P1-1 回归：越界矩形、NaN/负宽高、非字符串字段与退出/清探针后的迟到回包。
+        const probeAndClick = async (node: unknown) => {
+            const beforeCount = childMessages.filter((m) => (m as {type?: string})?.type === "nb-lab:probe").length;
+            page.document.dispatchEvent(new page.MouseEvent("pointermove", {bubbles: true, clientX: 120, clientY: 160}));
+            await until(
+                () => childMessages.filter((m) => (m as {type?: string})?.type === "nb-lab:probe").length > beforeCount,
+                Boolean,
+                1_000,
+                "等待下一次 nb-lab:probe",
+            );
+            page.dispatchEvent(new page.MessageEvent("message", {
+                data: {type: "nb-lab:probe-result", embedId, node},
+                source: fakeLabWin as unknown as Window,
+            }));
+            page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+            page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+            const excerpt = popExcerpt.textContent;
+            // 按 Esc 关闭输入框，准备下一项断言
+            page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", cancelable: true}));
+            return excerpt;
+        };
+
+        // 6a. 右下越界与左上负越界矩形均回退整画布标注，不绘 4x4 幽灵框。
+        expect(await probeAndClick({componentName: "OffscreenRight", tag: "button", text: "越界", rect: {left: 800, top: 800, width: 100, height: 50}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+        expect(await probeAndClick({componentName: "OffscreenLeft", tag: "button", text: "负越界", rect: {left: -200, top: -100, width: 50, height: 40}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+
+        // 6b. NaN / 负宽高被拒并回退整画布。
+        expect(await probeAndClick({componentName: "BadRectNaN", tag: "button", rect: {left: Number.NaN, top: 10, width: 40, height: 20}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+        expect(await probeAndClick({componentName: "BadRectNeg", tag: "button", rect: {left: 10, top: 10, width: -20, height: 20}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+
+        // 6c. 异常非字符串 text / componentName 不抛 TypeError。
+        expect(await probeAndClick({componentName: 42, hostComponentName: "SafeHost", tag: "button", text: {bad: true}, rect: {left: 48, top: 60, width: 96, height: 30}}))
+            .toBe("Lab: SettingsFieldRow#modified › SafeHost");
+
+        // 6d. 退出标注后迟到的 nb-lab:probe-result 被丢弃；重新进入标注直接单击不命中过期子组件。
         send({type: "nbdev:annotate-mode", active: false});
+        expect(shield.getAttribute("data-active")).toBe("false");
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {
+                type: "nb-lab:probe-result",
+                embedId,
+                node: {componentName: "StaleBtn", selector: "button", tag: "button", text: "过期按钮", rect: {left: 20, top: 20, width: 80, height: 28}},
+            },
+            source: fakeLabWin as unknown as Window,
+        }));
+        send({type: "nbdev:annotate-mode", active: true});
+        page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        expect(popExcerpt.textContent).toBe("Lab: SettingsFieldRow (modified)");
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", cancelable: true}));
+        send({type: "nbdev:annotate-mode", active: false});
+
+        // 7. P2-5 回归：只读态（canAnnotate: false）下收到 nbdev:annotate-mode 不激活护罩，不误拦截组件交互。
+        send({
+            type: "nbdev:state",
+            questions: [question("card-pick", "single", {options: [{value: "a", label: "方案 A"}, {value: "b", label: "方案 B"}]})],
+            disabledReason: "历史版本只读",
+            canAnnotate: false,
+        });
+        send({type: "nbdev:annotate-mode", active: true});
         expect(shield.getAttribute("data-active")).toBe("false");
     });
 });

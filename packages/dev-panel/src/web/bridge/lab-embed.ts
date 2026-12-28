@@ -119,6 +119,7 @@ type LabInstance = {
     initializing: boolean;
     destroyed: boolean;
     probeToken: number;
+    probeActive: boolean;
     lastProbe: LabProbeNode | null;
     pendingProbe: {x: number; y: number} | null;
     probeFrame: number | null;
@@ -587,6 +588,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             return;
         }
         instance.ready = false;
+        clearInstanceProbe(instance);
         const iframe = document.createElement("iframe");
         iframe.className = "nbdev-lab-iframe";
         iframe.src = src;
@@ -641,7 +643,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         sceneSelect.addEventListener("change", () => {
             const nextScene = sceneSelect.value;
             instance.currentScene = nextScene;
-            instance.lastProbe = null;
+            clearInstanceProbe(instance);
             instance.el.setAttribute("data-scene", nextScene);
             instance.iframe?.contentWindow?.postMessage({
                 type: "nb-lab:set-state",
@@ -658,7 +660,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         reloadBtn.textContent = "重载";
         reloadBtn.title = "重载组件场景";
         reloadBtn.addEventListener("click", () => {
-            instance.lastProbe = null;
+            clearInstanceProbe(instance);
             if (instance.iframe?.contentWindow && instance.ready) {
                 instance.iframe.contentWindow.postMessage({
                     type: "nb-lab:reload",
@@ -747,6 +749,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             initializing: false,
             destroyed: false,
             probeToken: 0,
+            probeActive: false,
             lastProbe: null,
             pendingProbe: null,
             probeFrame: null,
@@ -827,27 +830,46 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         }
 
         if (data.type === "nb-lab:error") {
-            instance.lastProbe = null;
+            clearInstanceProbe(instance);
             warmedUp = true;
             releaseInitSlot(instance);
             return;
         }
 
         if (data.type === "nb-lab:probe-result") {
-            const raw = data.node;
+            // 退出标注、已清空探针（拖拽/移出/切场景/重载）后到达的迟到回包一律丢弃，防异步竞态回填。
+            if (!annotateMode || !instance.probeActive) return;
+            const raw = data.node as Partial<Record<keyof LabProbeNode, unknown>> | null;
+            const rect = raw !== null && typeof raw === "object" ? (raw.rect as Partial<LabProbeNode["rect"]> | null | undefined) : null;
             if (
                 raw !== null &&
                 typeof raw === "object" &&
-                raw.rect !== null &&
-                typeof raw.rect === "object" &&
-                Number.isFinite(raw.rect.left) &&
-                Number.isFinite(raw.rect.top) &&
-                Number.isFinite(raw.rect.width) &&
-                Number.isFinite(raw.rect.height) &&
-                raw.rect.width > 0 &&
-                raw.rect.height > 0
+                rect !== null &&
+                typeof rect === "object" &&
+                typeof rect.left === "number" &&
+                typeof rect.top === "number" &&
+                typeof rect.width === "number" &&
+                typeof rect.height === "number" &&
+                Number.isFinite(rect.left) &&
+                Number.isFinite(rect.top) &&
+                Number.isFinite(rect.width) &&
+                Number.isFinite(rect.height) &&
+                rect.width > 0 &&
+                rect.height > 0
             ) {
-                instance.lastProbe = raw;
+                instance.lastProbe = {
+                    componentName: typeof raw.componentName === "string" ? raw.componentName : "",
+                    ...(typeof raw.hostComponentName === "string" ? {hostComponentName: raw.hostComponentName} : {}),
+                    selector: typeof raw.selector === "string" ? raw.selector : "",
+                    tag: typeof raw.tag === "string" ? raw.tag : "",
+                    ...(typeof raw.text === "string" ? {text: raw.text} : {}),
+                    rect: {
+                        left: rect.left,
+                        top: rect.top,
+                        width: rect.width,
+                        height: rect.height,
+                    },
+                };
             } else {
                 instance.lastProbe = null;
             }
@@ -928,6 +950,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
     }
 
     function clearInstanceProbe(instance: LabInstance): void {
+        instance.probeActive = false;
         instance.pendingProbe = null;
         if (instance.probeFrame !== null && typeof cancelAnimationFrame === "function") {
             cancelAnimationFrame(instance.probeFrame);
@@ -947,7 +970,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         const scene = instance.currentScene || instance.config.scene;
         const head = scene ? `Lab: ${comp}#${scene}` : `Lab: ${comp}`;
         const label = node.componentName || node.hostComponentName || node.tag || "element";
-        const cleanText = (node.text ?? "").replace(/\s+/gu, " ").trim();
+        const cleanText = (typeof node.text === "string" ? node.text : "").replace(/\s+/gu, " ").trim();
         const textPart = cleanText !== ""
             ? ` ("${cleanText.length > 20 ? `${cleanText.slice(0, 20)}…` : cleanText}")`
             : "";
@@ -960,11 +983,11 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             : null;
         const targetInstance = hostEl ? byElement.get(hostEl) ?? null : null;
         for (const instance of instances.values()) {
-            if (instance !== targetInstance && instance.lastProbe !== null) {
+            if (instance !== targetInstance && (instance.probeActive || instance.lastProbe !== null)) {
                 clearInstanceProbe(instance);
             }
         }
-        if (!targetInstance || targetInstance.destroyed || !targetInstance.ready || !targetInstance.iframe?.contentWindow) {
+        if (!annotateMode || !targetInstance || targetInstance.destroyed || !targetInstance.ready || !targetInstance.iframe?.contentWindow) {
             return;
         }
         const iframeRect = targetInstance.iframe.getBoundingClientRect();
@@ -974,12 +997,13 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             clearInstanceProbe(targetInstance);
             return;
         }
+        targetInstance.probeActive = true;
         targetInstance.pendingProbe = {x, y};
         const flush = () => {
             targetInstance.probeFrame = null;
             const coords = targetInstance.pendingProbe;
             targetInstance.pendingProbe = null;
-            if (!coords || targetInstance.destroyed || !targetInstance.ready || !targetInstance.iframe?.contentWindow) return;
+            if (!coords || !annotateMode || !targetInstance.probeActive || targetInstance.destroyed || !targetInstance.ready || !targetInstance.iframe?.contentWindow) return;
             targetInstance.iframe.contentWindow.postMessage({
                 type: "nb-lab:probe",
                 embedId: targetInstance.embedId,
@@ -1001,7 +1025,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             : null;
         if (!hostEl) return null;
         const instance = byElement.get(hostEl);
-        if (!instance || instance.destroyed || !instance.ready || !instance.iframe || !instance.lastProbe) return null;
+        if (!instance || instance.destroyed || !instance.ready || !instance.iframe || !instance.probeActive || !instance.lastProbe) return null;
         const iframeRect = instance.iframe.getBoundingClientRect();
         if (iframeRect.width <= 0 || iframeRect.height <= 0) return null;
         const {rect} = instance.lastProbe;
@@ -1009,8 +1033,12 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         const top = Math.max(iframeRect.top, iframeRect.top + rect.top);
         const right = Math.min(iframeRect.right, iframeRect.left + rect.left + rect.width);
         const bottom = Math.min(iframeRect.bottom, iframeRect.top + rect.top + rect.height);
-        const width = Math.max(4, right - left);
-        const height = Math.max(4, bottom - top);
+        // 越界矩形（与 iframe 视口无交集或可见区过小）直接回退整画布标注，杜绝 iframe 外 4×4 幽灵框。
+        if (right <= left || bottom <= top || right - left < 2 || bottom - top < 2) {
+            return null;
+        }
+        const width = Math.min(iframeRect.right - left, Math.max(4, right - left));
+        const height = Math.min(iframeRect.bottom - top, Math.max(4, bottom - top));
         return {
             rect: {left, top, width, height},
             excerpt: formatProbeExcerpt(instance, instance.lastProbe),
@@ -1034,6 +1062,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         return {
             reload() {
                 if (instance.destroyed) return;
+                clearInstanceProbe(instance);
                 if (instance.iframe?.contentWindow && instance.ready) {
                     instance.iframe.contentWindow.postMessage({type: "nb-lab:reload", embedId: instance.embedId}, "*");
                 } else {

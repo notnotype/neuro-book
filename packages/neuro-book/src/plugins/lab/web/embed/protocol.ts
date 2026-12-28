@@ -23,10 +23,6 @@ export type LabEmbedCommand =
         readonly embedId: string;
         readonly x: number;
         readonly y: number;
-    }
-    | {
-        readonly type: "nb-lab:probe-clear";
-        readonly embedId: string;
     };
 
 export type LabEmbedErrorKind = "not-found" | "blocked" | "no-fixture" | "load-failed" | "runtime-error";

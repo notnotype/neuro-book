@@ -229,7 +229,10 @@ describe("LabEmbedStage 裸舞台嵌入行为", () => {
             name: "DraftActionButton",
             props: {label: {type: String, default: "默认按钮"}},
             setup(props) {
-                return () => h("button", {type: "button", class: "nb-ui-btn"}, props.label);
+                return () => h("button", {type: "button", class: "nb-ui-btn"}, [
+                    h("svg", {viewBox: "0 0 16 16", width: "16", height: "16"}, [h("path", {d: "M0 0h16v16H0z"})]),
+                    props.label,
+                ]);
             },
         });
         const SyntheticDraftView = defineComponent({
@@ -267,8 +270,9 @@ describe("LabEmbedStage 裸舞台嵌入行为", () => {
             expect(ctx.wrapper.find("[data-lab-canvas]").classes()).toContain("nb-lab-embed-canvas--fill");
             expect(ctx.wrapper.text()).toContain("连接服务");
 
-            // 标注态探针：命中的子按钮通过 describeNode 返回组件名、文本与矩形；舞台外坐标返回 null。
+            // 标注态探针：命中的子按钮（及内联 <svg>/<path> 子节点）均通过 describeNode 返回组件名、文本与矩形；舞台外坐标返回 null。
             const btn = ctx.wrapper.find("button").element as HTMLElement;
+            const svgPath = ctx.wrapper.find("button svg path").element;
             btn.getBoundingClientRect = () => ({
                 top: 40,
                 left: 32,
@@ -280,7 +284,11 @@ describe("LabEmbedStage 裸舞台嵌入行为", () => {
                 y: 40,
                 toJSON: () => ({}),
             });
-            document.elementFromPoint = (x: number, y: number) => (x === 60 && y === 50 ? btn : document.body);
+            document.elementFromPoint = (x: number, y: number) => {
+                if (x === 60 && y === 50) return btn;
+                if (x === 40 && y === 50) return svgPath;
+                return document.body;
+            };
 
             ctx.sendCommand({type: "nb-lab:probe", embedId: "emb-draft", x: 60, y: 50});
             const probed = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:probe-result"}> => e.type === "nb-lab:probe-result").at(-1);
@@ -289,6 +297,14 @@ describe("LabEmbedStage 裸舞台嵌入行为", () => {
             expect(probed?.node?.text).toBe("连接服务");
             expect(probed?.node?.componentName).toBe("DraftActionButton");
             expect(probed?.node?.rect).toEqual({left: 32, top: 40, width: 120, height: 32});
+
+            // P2-2 回归：指针落到内联 <svg><path> 时回落至外层 <button> HTMLElement，不闪烁回退整画布。
+            ctx.sendCommand({type: "nb-lab:probe", embedId: "emb-draft", x: 40, y: 50});
+            const svgProbed = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:probe-result"}> => e.type === "nb-lab:probe-result").at(-1);
+            expect(svgProbed?.node).not.toBeNull();
+            expect(svgProbed?.node?.tag).toBe("button");
+            expect(svgProbed?.node?.componentName).toBe("DraftActionButton");
+            expect(svgProbed?.node?.rect).toEqual({left: 32, top: 40, width: 120, height: 32});
 
             ctx.sendCommand({type: "nb-lab:probe", embedId: "emb-draft", x: 1, y: 1});
             const outside = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:probe-result"}> => e.type === "nb-lab:probe-result").at(-1);

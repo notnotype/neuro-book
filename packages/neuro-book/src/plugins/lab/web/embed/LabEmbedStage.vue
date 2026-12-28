@@ -411,11 +411,20 @@ function notifyReady(): void {
     });
 }
 
+function nearestHtmlElement(el: Element | null): HTMLElement | null {
+    let cur: Element | null = el;
+    while (cur !== null) {
+        if (cur instanceof HTMLElement) return cur;
+        cur = cur.parentElement;
+    }
+    return null;
+}
+
 function probeElementAt(x: number, y: number): LabEmbedProbeNode | null {
     if (typeof document === "undefined" || typeof document.elementFromPoint !== "function") return null;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    const hit = document.elementFromPoint(x, y);
-    if (!(hit instanceof HTMLElement)) return null;
+    const hit = nearestHtmlElement(document.elementFromPoint(x, y));
+    if (hit === null) return null;
     if (hit.closest("[data-lab-embed-error], [data-lab-embed-loading]")) return null;
     const inStage = stageRef.value !== null && stageRef.value.contains(hit) && hit !== stageRef.value;
     const inOverlay = overlayRootRef.value !== null && overlayRootRef.value.contains(hit) && hit !== overlayRootRef.value;
@@ -469,11 +478,6 @@ function onParentMessage(event: MessageEvent): void {
     if (data.type === "nb-lab:probe") {
         const node = probeElementAt(data.x, data.y);
         postToParent({type: "nb-lab:probe-result", embedId: embedId.value, node});
-        return;
-    }
-
-    if (data.type === "nb-lab:probe-clear") {
-        postToParent({type: "nb-lab:probe-result", embedId: embedId.value, node: null});
     }
 }
 

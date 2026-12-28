@@ -53,7 +53,7 @@ Lab 是只存在于源码开发环境的组件检视入口。它提供组件导�
 
 Lab 是开发清单里的内置插件 `nbook.lab`，只有开发入口装配它：后端的开发入口（`bun run dev` 启动的后端）把它列进引导集合，前端只在开发构建里加载它的浏览器入口；它向工作台的页面贡献点交出 `/lab` 页面（[`runtime.browser-host`](../runtime/browser-host.md)）。生产构建的两个入口都不引用它。构建、预览与运行时都不得通过环境变量或路由守卫隐藏一个实际已打包的 Lab；排除发生在构建图阶段。
 
-组件索引扫描共享前端组件（`src/ui/`）与各插件界面组件目录（`src/plugins/<插件>/web/components/`，含 Lab 自己的零件）中的同名 Markdown 文档，并要求对应的 `.vue` 实现存在。缺少文档或缺少同名 `.vue` 的条目不会进入索引，当前 Lab 不显示缺失占位；导航不得另维护一份手写组件清单。
+组件索引扫描共享前端组件（`src/ui/`）与各插件界面组件目录（`src/plugins/<插件>/web/components/`，含 Lab 自己的零件）中的同名 Markdown 文档，并要求对应的 `.vue` 实现存在。缺少文档或缺少同名 `.vue` 的条目不会进入索引（草稿区 `defineDraftFixture` 除外，见“草稿区”），当前 Lab 不显示缺失占位；导航不得另维护一份手写组件清单。
 
 nb-ui 的组件经它的公开入口 `@notnotype/nb-ui/lab-sources` 进入同一索引，归在 `nb-ui` 组下，按同样的规则收录与推导挂载结论。组件名在全部来源中唯一：重名时只收按逻辑路径排序在前的一个，另一个不进索引并给开发诊断。`lab-sources` 只供 Lab 引用，产品代码不引用它。
 
@@ -82,7 +82,7 @@ fixture 不得要求凭据、网络、真实 Project/Session、Provider/Model �
 - 画布是场景里居中类浮层的定位容器：nb-ui 的对话框、确认框、抽屉、快速输入缺省传送到画布里的浮层落点，遮罩铺满画布，浮层按画布居中、按画布宽度收窄，手机画布上看到的就是手机宽度下的浮层。贴着触发器定位的浮层（下拉、气泡）仍按窗口。
 - 左侧组件树的选中行使用整行淡强调底、强调文字与中等字重，不绘制常驻左边框；Tree 的 `data-selected` / `aria-selected` 承载选择语义。
 - **草稿区**：界面评审的 Vue 自由设计原型放在 Lab 插件的 `web/drafts/<Work>-<Task>/` 或多版本/三代理盲评子目录 `web/drafts/<Work>-<Task>/<arm-or-round>/`（例如 `r1-a/`、`r1-b/`、`r1-c/`、`r2/`），目录里的 `fixtures.ts` 导出场景登记 `fixtures`；放进来就出现在组件树的 `drafts` 一组里，不改总登记表。草稿推荐使用 `scene-kit.ts` 导出的 `defineDraftFixture` 轻量登记（参数 `{ component, title?, displayMode?, scenes?, load }`），无需手写 `*Fixture.vue` 包装组件、同名 `.md`、分层 JSON schema 或 `noInput` 理由；无同名 `.md` 时，索引构建器按登记元数据自动合成可挂载条目（`groupPath` 取自 `drafts/<Work>-<Task>[/<arm>]`、`tags: ["state:local"]`、`mountable: true`、`displayMode` 优先取登记指定值）；若作者写了同名 `.md` 仍优先解析 `.md`。草稿可以引别的插件的界面组件与共用代码（与场景相同），和 Lab 一样只在源码开发环境里有。草稿在独立草稿/Task 分支评审（由 `nbdev` 评审板经 `/lab?embed=1` 真机直嵌），结项合入 `master` 前清理草稿目录，不滞留主干；正式组件仍遵守强类型 `defineLabFixture` / `defineSubjectFixture` 与同名 `.md` 规则。草稿的场景照样要挂得上（验收 2、19），版面不进验收 27 的门禁。
-- **裸舞台嵌入（`/lab?embed=1`）**：供 `nbdev` 评审板等开发宿主在 `<iframe>` 中直嵌单个真实组件或草稿。前端入口 `main.ts` 在 `import.meta.env.DEV` 分支识别 `/lab?embed=1` 后走短路挂载（`development-lab-embed.ts` → `embed/mount-lab-embed.ts` → `embed/LabEmbedStage.vue`），跳过 `bootWindowUi`、工作台、`4218` RPC 与 `nbook.storage` 偏好读写，按地址参数（`c`、`s`、`vp`、`theme`、`cw`、`bg`、`embedId`）首帧同步套用主题并只动态加载当前单个 fixture（不触发全量组件文档加载，无 `.md` 的 `defineDraftFixture` 草稿直接读取 `draft.displayMode` 挂载）。支持双向 `postMessage` 协议：接收父帧 `nb-lab:set-state`（无刷新切主题/配色/场景/视口/底材质）、`nb-lab:reload`、`nb-lab:probe` / `nb-lab:probe-clear`（标注态借用 `inspect.ts` 的 `describeNode` 精确拾取内部子组件）；向父帧上报 `nb-lab:ready`、`nb-lab:resize`（观测舞台、`data-lab-overlay-root` 居中浮层与 `document.body` 下 Reka Popper 底边防裁切，上限 `2400px`）、`nb-lab:error`、`nb-lab:escape` 与 `nb-lab:probe-result`。裸舞台不写入任何偏好，且完全封闭在 `import.meta.env.DEV` 分支内，生产构建零泄漏（`check:dist`）。
+- **裸舞台嵌入（`/lab?embed=1`）**：供 `nbdev` 评审板等开发宿主在 `<iframe>` 中直嵌单个真实组件或草稿。前端入口 `main.ts` 在 `import.meta.env.DEV` 分支识别 `/lab?embed=1` 后走短路挂载（`development-lab-embed.ts` → `embed/mount-lab-embed.ts` → `embed/LabEmbedStage.vue`），跳过 `bootWindowUi`、工作台、`4218` RPC 与 `nbook.storage` 偏好读写，按地址参数（`c`、`s`、`vp`、`theme`、`cw`、`bg`、`embedId`）首帧同步套用主题并只动态加载当前单个 fixture（不触发全量组件文档加载，无 `.md` 的 `defineDraftFixture` 草稿直接读取 `draft.displayMode` 挂载）。支持双向 `postMessage` 协议：接收父帧 `nb-lab:set-state`（无刷新切主题/配色/场景/视口/底材质）、`nb-lab:reload`、`nb-lab:probe`（标注态借用 `inspect.ts` 的 `describeNode` 精确拾取内部子组件）；向父帧上报 `nb-lab:ready`、`nb-lab:resize`（观测舞台、`data-lab-overlay-root` 居中浮层与 `document.body` 下 Reka Popper 底边防裁切，上限 `2400px`）、`nb-lab:error`、`nb-lab:escape` 与 `nb-lab:probe-result`。裸舞台不写入任何偏好，且完全封闭在 `import.meta.env.DEV` 分支内，生产构建零泄漏（`check:dist`）。
 - 可分发产物中访问 Lab 路径得到前端的“页面不存在”页（服务端按页面路径回退给外壳，不知道前端有哪些页面），且构建产物的文本中不含 Lab 模块、fixture（含各插件 `web/lab/` 的场景）、本机源码路径或识别标记。
 
 ## 状态与转换
@@ -118,7 +118,7 @@ fixture 使用脱敏的静态或内存数据，不调用真实 Provider/Model、
 ## 失败与恢复
 
 - fixture 尝试访问真实接口、持久化状态、Provider/Model 或产品凭据时失败即拒绝，该场景视为不合格，不替换为看似成功的结果。
-- 缺少 Markdown 或缺少同名 `.vue` 的组件不会进入索引，当前没有缺失占位；已进入索引但被能力标签阻断、或声明了 `验证入口` 时，中栏显示不能独立验证的原因（后者另给一条直达宿主场景的入口），不伪造可交互场景；可挂载组件必须登记至少一个非空场景，缺档由 `fixtures/index.dom.test.ts` 的覆盖门禁拦截，中栏的「没有场景」只作开发中间态回落，不是长期状态。
+- 缺少 Markdown 或缺少同名 `.vue` 的组件不会进入索引（草稿区 `defineDraftFixture` 除外，见“草稿区”），当前没有缺失占位；已进入索引但被能力标签阻断、或声明了 `验证入口` 时，中栏显示不能独立验证的原因（后者另给一条直达宿主场景的入口），不伪造可交互场景；可挂载组件必须登记至少一个非空场景，缺档由 `fixtures/index.dom.test.ts` 的覆盖门禁拦截，中栏的「没有场景」只作开发中间态回落，不是长期状态。
 - 偏好记录读取失败、损坏或版本不认识时，Lab 用默认值继续运行并按“状态与转换”的表给出提示与操作；保存失败或结果未知时保留修改后的显示，由使用者重试或放弃；一项无效字段不使其它有效字段失效。IndexedDB 不可用或恢复自定义桌面但壁纸 Blob 不存在时回退默认桌面，不自动弹出文件选择器。
 - 构建产物的文本中出现 Lab、fixture、本机绝对路径或识别标记时，产物门禁（`check:dist`）失败，构建失败。门禁同时要求产物里有产品自己的标记，扫描读错目录不会误判通过。不得用运行时不存在或路由守卫隐藏来判定通过。
 - 响应式容器下出现页面级横向滚动、操作被遮挡或焦点无法恢复时，该场景保持未验收，不降低视口要求。
@@ -129,7 +129,7 @@ fixture 使用脱敏的静态或内存数据，不调用真实 Provider/Model、
 
 组件的行为合同、能力标签与耦合约束由[`组件规范`](../../standards/code/components.md)拥有，Lab 不建立第二套组件分类。各产品领域拥有正式界面及其接口、项目、会话、共享状态与持久化语义，Lab 不取得任何产品数据的所有权。
 
-Lab 消费的组件索引是派生产物，由扫描同名 Markdown 与 Vue 实现生成；缺少任一侧的条目被跳过。组件名、显示名（frontmatter 可选的 `标题`，不写时就是组件名；正文 H1 不参与）、frontmatter 别名、分组、能力标签、挂载结论和阻断原因来自文档与标签推导；场景由 fixture 按组件名关联，仓库不保留第二份组件或场景索引。`needsSnapshot` 当前只是索引标记，不代表 Lab 已提供或验证状态快照。
+Lab 消费的组件索引是派生产物，由扫描同名 Markdown 与 Vue 实现生成；缺少任一侧的条目被跳过（草稿区 `defineDraftFixture` 除外，见“草稿区”）。组件名、显示名（frontmatter 可选的 `标题`，不写时就是组件名；正文 H1 不参与）、frontmatter 别名、分组、能力标签、挂载结论和阻断原因来自文档与标签推导；场景由 fixture 按组件名关联，仓库不保留第二份组件或场景索引。`needsSnapshot` 当前只是索引标记，不代表 Lab 已提供或验证状态快照。
 
 Lab 的主题/配色仅是开发工具自身的界面状态，写入 Lab 自己的偏好记录，不改变产品 `theme.system`、Global Config 或产品主题 authority。新应用的产品主题由工作台页面按配置（`nbook.workbench/theme`、`nbook.workbench/appearance`）写在文档根（[`theme.system`](../theme/system.md)），Lab 不读这两项，离开 Lab 整页加载后由产品页重新应用。
 

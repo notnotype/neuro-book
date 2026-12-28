@@ -90,10 +90,13 @@ export type CollectedLabFixture = {
     readonly fixture: LabFixture;
 };
 
-/** 从 `./w00076-t14/r1-a/fixtures.ts` 抽出组件树分组路径 `["drafts", "w00076-t14", "r1-a"]`。 */
+/** 从 `./w00076-t14/r1-a/fixtures.ts`（含 Windows 反斜杠）抽出组件树分组路径 `["drafts", "w00076-t14", "r1-a"]`。 */
 export function draftGroupPathFromModule(modulePath: string): string[] {
-    const normalized = modulePath.replace(/^\.\//u, "").replace(/\/fixtures\.ts$/u, "");
-    const segments = normalized.split("/").filter((part) => part !== "" && part !== ".");
+    const normalized = modulePath
+        .replaceAll("\\", "/")
+        .replace(/^\.\//u, "")
+        .replace(/(?:^|\/)fixtures\.ts$/u, "");
+    const segments = normalized.split("/").filter((part) => part !== "" && part !== "." && part !== "..");
     return ["drafts", ...segments];
 }
 
@@ -152,10 +155,15 @@ export function defineDraftFixture<P extends Record<string, unknown> = Record<st
         ? options.scenes
         : [{id: "default", label: "默认"}];
     const propsByScene = new Map<string, Record<string, unknown>>();
+    const seenSceneIds = new Set<string>();
     const scenes: LabScene[] = rawScenes.map((scene) => {
         if (typeof scene.id !== "string" || scene.id === "" || typeof scene.label !== "string" || scene.label === "") {
             throw new Error(`nb-lab: defineDraftFixture（component: ${options.component}）的每个场景都要有非空 id 与 label`);
         }
+        if (seenSceneIds.has(scene.id)) {
+            throw new Error(`nb-lab: defineDraftFixture（component: ${options.component}）的场景 id 重复：${scene.id}`);
+        }
+        seenSceneIds.add(scene.id);
         if (scene.props !== undefined) propsByScene.set(scene.id, scene.props);
         return {id: scene.id, label: scene.label};
     });
