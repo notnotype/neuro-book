@@ -69,8 +69,9 @@ export type RecordScope = Pick<WriteTx, "context" | "checkouts" | "registry">;
  */
 export async function resolveWritableWork(tx: RecordScope, workRef: string, whole: boolean): Promise<WritableWork> {
     const {mainRoot} = tx.context;
-    const {changes} = await findBranchRecordChanges(mainRoot, tx.checkouts);
     const matched = matchRef(await listWorkIds(mainRoot), workRef, "work");
+    // 写之前只需要知道正在写的这个 Work 有没有分支在维护；master 上没有它时才要看全部 Work，好认出它只在分支上。
+    const {changes} = await findBranchRecordChanges(mainRoot, tx.checkouts, {uncommitted: false, workId: matched.length === 1 ? matched[0] : undefined});
     if (matched.length > 1) throw new NbdevError("ambiguous_work", `Work 编号对应多个目录：${matched.join("、")}`, {details: {workRef, candidates: matched}});
     if (matched.length === 0) {
         const onBranch = matchRef([...changes.keys()], workRef, "work");

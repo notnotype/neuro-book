@@ -1,0 +1,86 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00022-dev-panel",
+    "taskId": "t29-review-flow-redesign",
+    "artifactId": "sheet",
+    "version": 4,
+    "supersedes": 3,
+    "action": "publish",
+    "kind": "review",
+    "title": "核对单两版对比",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "9f3e1f3b93c3fbf48a940a74acb94cb515b875a85110b50dfc1e68625d333568",
+    "files": [
+        "app.js",
+        "b/data.js",
+        "b/icons.js",
+        "b/img/chat-real.webp",
+        "b/img/chat.webp",
+        "b/img/detail.webp",
+        "b/img/home.webp",
+        "b/img/settings-real.webp",
+        "b/img/settings.webp",
+        "b/img/why-draft.webp",
+        "b/img/why-real.webp",
+        "b/index.html",
+        "b/scene.css",
+        "b/scene.js",
+        "b/sheet.css",
+        "b/sheet.js",
+        "b/tokens.css",
+        "index.html",
+        "styles.css"
+    ],
+    "questions": [
+        {
+            "id": "sheet-look",
+            "type": "single",
+            "label": "核对单选哪种样子？",
+            "options": [
+                {
+                    "value": "all-open",
+                    "label": "选项按钮版"
+                },
+                {
+                    "value": "radio-row",
+                    "label": "单选圈版"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "radio-row"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sheet-pick",
+            "type": "single",
+            "label": "核对单选哪种样子？",
+            "options": [
+                {
+                    "value": "all-open",
+                    "label": "选项按钮版"
+                },
+                {
+                    "value": "radio-row",
+                    "label": "单选圈版"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "radio-row"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 4,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T05:30:58.415Z"
+}

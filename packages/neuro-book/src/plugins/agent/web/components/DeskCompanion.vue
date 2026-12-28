@@ -178,8 +178,8 @@ watch(() => open.value && cover.value === null && conversationRef.value !== null
                 <button type="button" class="desk-companion__button nb-ui-focus-ring" :aria-label="label" data-desk-companion-button />
             </template>
             <div class="desk-companion__chat" data-desk-chat>
-                <!-- 盖着时下面的对话不可用：焦点与读屏只到盖层。 -->
-                <div class="desk-companion__conversation" :inert="cover !== null">
+                <!-- 盖着时下面的对话不可用并淡出：焦点与读屏只到盖层，抽屉表面透出。 -->
+                <div class="desk-companion__conversation" :class="{'desk-companion__conversation--covered': cover !== null}" :inert="cover !== null">
                     <component :is="props.conversation" ref="conversationRef" :close="close" />
                 </div>
                 <Transition name="contact-cover-fade">
@@ -288,5 +288,11 @@ watch(() => open.value && cover.value === null && conversationRef.value !== null
     min-height: 0;
     flex: 1;
     flex-direction: column;
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+.desk-companion__conversation--covered {
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-dialog-leave);
 }
 </style>

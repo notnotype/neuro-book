@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="app-root" id="app">
+<div class="app-root" id="app" data-nbdev-no-zoom>
     <!-- Mobile Drawer Scrim -->
     <div class="sheet-scrim" id="nav-scrim" aria-hidden="true"></div>
 
@@ -105,18 +105,18 @@
         <button type="button" data-action="exit-annotate">完成 · Esc</button>
     </div>
 
-    <!-- Right Overlay Review Sheet (Mobile: Bottom Sheet) -->
+    <!-- Right Review Sheet (Mobile: Bottom Sheet; Desktop: Flush Drawer or Compact Slip) -->
     <div class="sheet-scrim" id="sheet-scrim" aria-hidden="true"></div>
-    <aside class="review-sheet" id="review-sheet" role="dialog" aria-label="审阅核对单" aria-hidden="true"></aside>
+    <aside class="review-sheet style-drawer" id="review-sheet" role="dialog" aria-label="核对单" aria-hidden="true"></aside>
 
     <!-- Shared Popover Menu (Versions / Viewports / More / Question Jump / Status) -->
     <div class="popover-panel" id="popover-panel" role="menu"></div>
 
-    <!-- Anchored Popover for Agent Mark Reply & Custom Annotation Input -->
-    <div class="mark-popover" id="mark-popover" role="dialog" aria-label="批注"></div>
+    <!-- Anchored Popover for Item Feedback & Custom Annotation Input -->
+    <div class="mark-popover" id="mark-popover" role="dialog" aria-label="写意见"></div>
 
-    <!-- Full-Window Lightbox Stage -->
-    <div class="lightbox-root" id="lightbox-root" role="dialog" aria-modal="true" aria-label="放大看图"></div>
+    <!-- Native <dialog> Lightbox Stage (integrates with nbdev page-layers Back button, 1-tap open & close) -->
+    <dialog class="lightbox-root" id="lightbox-root" aria-label="放大看图"></dialog>
 
     <!-- Confirmation / Session Replaced Modal -->
     <div class="modal-scrim" id="modal-scrim" role="alertdialog" aria-modal="true">

@@ -3,8 +3,9 @@ import type {SplitterGestureState} from "@notnotype/nb-layout";
 import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
 import {Badge, Button, Drawer, Input, IconButton, Tooltip} from "@notnotype/nb-ui/components";
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
+import {useBackLayer} from "./host/back-layers.js";
 import {relativeTime} from "./host/format.js";
 import {groupInbox} from "./host/inbox.js";
 import {pageKey} from "./host/routes.js";
@@ -14,6 +15,7 @@ import {applyAppearance, followSystem} from "./host/theme.js";
 import {attentionCount} from "./host/notify-actions.js";
 import {pageTitle, type NavArrange} from "./host/nav.js";
 import {isEditableTarget, wantsSearchFocus} from "./host/shortcuts.js";
+import {SHELL_HEADER_KEY} from "./host/shell-header.js";
 import PanelNav from "./parts/PanelNav.vue";
 import ShellStatus, {type ShellNotice, type StatusLine} from "./parts/ShellStatus.vue";
 import type {Meta, NotifyData, Overview} from "./host/types.js";
@@ -96,6 +98,7 @@ watch(() => navCurrent.value.workId, (workId) => {
     if (workId && navOpen.value[workId] === false) toggleWork(workId, true);
 }, {immediate: true});
 const drawerOpen = ref(false);
+useBackLayer(() => drawerOpen.value, () => (drawerOpen.value = false));
 
 // ---- 左栏的宽度与收起（D4、决定点 7、8） ----
 const viewportWidth = ref(window.innerWidth);
@@ -220,9 +223,16 @@ function submitSearch(): void {
 }
 /** `/` 与 Ctrl+K 聚焦搜索框（判定见 host/shortcuts.ts）：冒泡阶段监听，焦点在可编辑的地方或对话框里时不处理。 */
 const searchForm = ref<HTMLFormElement | null>(null);
+const canvasHeader = computed(() => route.meta.canvasHeader === true);
+const searchShortcutTick = ref(0);
 function onShortcut(event: KeyboardEvent): void {
     if (panelState.unauthorized) return;
     if (!wantsSearchFocus(event, event.target instanceof HTMLElement ? event.target : null)) return;
+    if (canvasHeader.value) {
+        event.preventDefault();
+        searchShortcutTick.value += 1;
+        return;
+    }
     const input = searchForm.value?.querySelector("input");
     if (!input) return;
     event.preventDefault();
@@ -388,6 +398,24 @@ const notices = computed<ShellNotice[]>(() => {
     }
     return list;
 });
+
+provide(SHELL_HEADER_KEY, {
+    narrow,
+    navFolded,
+    openDrawer: () => {
+        drawerOpen.value = true;
+    },
+    expandNav: () => setNavCollapsed(false, true),
+    query,
+    submitSearch,
+    attention,
+    statusLines,
+    notices,
+    appearance,
+    appearanceLabel,
+    cycleAppearance,
+    searchShortcutTick,
+});
 </script>
 
 <template>
@@ -413,7 +441,7 @@ const notices = computed<ShellNotice[]>(() => {
         </template>
         <template #[CONTENT_SLOT]>
             <div class="flex h-full min-h-0 min-w-0 flex-col">
-                <header class="shell-toolbar nbdev-divider flex min-w-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+                <header v-if="!canvasHeader" class="shell-toolbar nbdev-divider flex min-w-0 flex-wrap items-center gap-2 border-b px-3 py-2">
                     <IconButton v-if="narrow" icon-class="i-lucide-menu" aria-label="打开导航" data-shell="open-nav" @click="drawerOpen = true" />
                     <Tooltip v-else-if="navFolded" text="展开左栏"><IconButton icon-class="i-lucide-panel-left-open" aria-label="展开左栏" data-shell="expand-nav" @click="setNavCollapsed(false, true)" /></Tooltip>
                     <form ref="searchForm" class="min-w-0 max-w-xl flex-1 basis-48" role="search" @submit.prevent="submitSearch">

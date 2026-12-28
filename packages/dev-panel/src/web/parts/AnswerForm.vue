@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {Badge, Button, Field, IconButton, Textarea} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
+import type {AnswerAnnotation} from "../../core/annotations.js";
 import {problemText} from "../../core/problem-text.js";
 import {controlCharProblem} from "../../core/text-rules.js";
 import {includesOtherValue, validateAnswerValue} from "../../core/questions.js";
@@ -8,36 +9,45 @@ import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl, answerText, chosenQuestion
 import type {UploadJob} from "../host/answer-uploads.js";
 import {relativeTime} from "../host/format.js";
 import type {AnswerAttachment, QuestionState} from "../host/types.js";
+import AnnotationList from "./AnnotationList.vue";
 import AttachmentStrip, {type AttachmentTile} from "./AttachmentStrip.vue";
 import ImageDropArea from "./ImageDropArea.vue";
 import QuestionControl from "./QuestionControl.vue";
 
 /**
  * 产物页侧栏的答复表单：待答的题给控件，已答的题只读、点“改答”才给控件；之前几版留下的题不进表单（宿主经 `readonly` 插槽放只读的列表）。
- * 只交改过或新填的题；校验用核心的同一份规则。提交栏贴在侧栏底部。零件不发请求：按“提交”只发 `submit`。
- * 填写都在受控的 `draft` 里（宿主存在本机、提交成功后清空），零件自己不留状态。契约见同名 .md。
+ * 标注列表与题目同在一份受控草稿 `draft` 中（t27），无题产物也可以只交标注或备注。提交栏贴在侧栏底部。零件不发请求：按“提交”只发 `submit`。
+ * 契约见同名 .md。
  */
 const props = defineProps<{
     questions: QuestionState[];
     /** 最新一版：标“新”用。 */
     latestVersion: number;
     pending: boolean;
-    slow: boolean;
+    slowText: string;
     /** 不能答的原因（来自分支、产物已关闭、主工作区不能写、看的不是最新一版）；有值时表单只读。 */
     disabledReason: string | null;
     /** 服务端按题号退回的错误。 */
     errors: Record<string, string>;
     /** 旁边的评审板页面里有答题控件（t23）：页面上有元素的题给“在页面里看”，点了发 `reveal`。 */
     revealable?: boolean;
+    /** 页面上已找不到目标元素的标注 id 集合（t27）。 */
+    missingAnnotationIds?: ReadonlySet<string>;
+    /** 当前产物支持在页面上加标注并随答复提交（包括 0 题的评审板）。 */
+    annotatable?: boolean;
     /** 还在上传与上传失败的图（宿主的 `useAnswerUploads`）；传完的已在草稿的 `attachments` 里。 */
     uploads?: UploadJob[];
     /** 取已提交图片的地址前缀（`ArtifactPageData.attachmentBase`）：已答的题下面画答复里的图；没有时不画。 */
     attachmentBase?: string | null;
 }>();
 const emit = defineEmits<{
-    submit: [answer: {values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments: Array<{uploadId: string; questionId: string | null}>}];
+    submit: [answer: {values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments: Array<{uploadId: string; questionId: string | null}>; annotations: AnswerAnnotation[]}];
     /** 点了“在页面里看”：宿主让页面滚到这道题。 */
     reveal: [id: string];
+    /** 点了一条标注：宿主让页面滚到对应元素或区域。 */
+    revealAnnotation: [annotation: AnswerAnnotation];
+    /** 无题产物侧栏空态点“开始标注”。 */
+    startAnnotate: [];
     /** 在一道题（`questionId`）或备注（null）里粘贴、拖入或选了图片：宿主上传，传完写进草稿。 */
     attach: [questionId: string | null, files: File[]];
     /** 去掉一张还在上传或上传失败的图（宿主丢掉这次上传）。草稿里已传好的图由表单直接从草稿里去掉。 */
@@ -58,6 +68,20 @@ const commenting = computed(() => draft.value.commenting);
 /** 已答的题里点了“改答”的。 */
 const editing = computed(() => draft.value.editing);
 const note = computed({get: () => draft.value.note, set: (text: string) => (draft.value = {...draft.value, note: text})});
+const annotations = computed(() => draft.value.annotations);
+
+function updateAnnotation(id: string, text: string): void {
+    draft.value = {
+        ...draft.value,
+        annotations: draft.value.annotations.map((item) => (item.id === id ? {...item, note: text} : item)),
+    };
+}
+function removeAnnotation(id: string): void {
+    draft.value = {
+        ...draft.value,
+        annotations: draft.value.annotations.filter((item) => item.id !== id),
+    };
+}
 
 /** 一道题（或备注，null）的缩略图：草稿里传好的在前，还在传与失败的在后，与贴的先后一致。 */
 function tilesFor(questionId: string | null): AttachmentTile[] {
@@ -150,20 +174,23 @@ const problems = computed(() => {
 });
 const noteProblem = computed(() => (note.value === "" ? null : controlCharProblem(note.value, true)));
 const hasNote = computed(() => note.value.trim() !== "" || noteImages.value > 0);
+const annotationCount = computed(() => annotations.value.length);
 /** 还没填好的必答题（填了但不合法的也算没填好）。 */
 const requiredLeft = computed(() => groups.value.pending.filter((state) => state.question.required && !(touched.value[state.question.id] && validateAnswerValue(state.question, values.value[state.question.id]) === null)).length);
-const hasControls = computed(() => editable.value.length > 0);
+const hasControls = computed(() => editable.value.length > 0 || props.annotatable === true || annotationCount.value > 0);
 const pendingRequired = computed(() => groups.value.pending.filter((state) => state.question.required).length);
 /** 所有待答题都不是必答时，哪怕一题不答、不写备注也可以直接跳过并提交。 */
 const canSkipAll = computed(() => groups.value.pending.length > 0 && pendingRequired.value === 0);
 /** 图还在传时不能交：交了也带不上它。 */
-const ready = computed(() => !uploading.value && Object.keys(problems.value).length === 0 && noteProblem.value === null && (chosen.value.length > 0 || hasNote.value || canSkipAll.value));
+const ready = computed(() => !uploading.value && Object.keys(problems.value).length === 0 && noteProblem.value === null && (chosen.value.length > 0 || annotationCount.value > 0 || hasNote.value || canSkipAll.value));
 const submitLabel = computed(() => {
+    if (chosen.value.length > 0 && annotationCount.value > 0) return `提交 ${chosen.value.length} 题与 ${annotationCount.value} 条标注`;
     if (chosen.value.length > 0) return `提交 ${chosen.value.length} 题`;
+    if (annotationCount.value > 0) return `提交 ${annotationCount.value} 条标注`;
     if (note.value.trim() === "" && noteImages.value > 0) return "仅提交图片";
     if (hasNote.value) return "仅提交备注";
     if (canSkipAll.value) return "跳过全部并提交";
-    return "提交 0 题";
+    return props.questions.length === 0 ? "提交标注" : "提交 0 题";
 });
 
 function submit(): void {
@@ -179,14 +206,37 @@ function submit(): void {
         if ((comments.value[id] ?? "").trim() !== "") notes[id] = comments.value[id]!;
     }
     const chosenIds = new Set(chosen.value.map((state) => state.question.id));
-    emit("submit", {values: answer, comments: notes, note: note.value.trim() === "" ? null : note.value, attachments: submittedAttachments(draft.value, chosenIds)});
+    emit("submit", {
+        values: answer,
+        comments: notes,
+        note: note.value.trim() === "" ? null : note.value,
+        attachments: submittedAttachments(draft.value, chosenIds),
+        annotations: annotations.value,
+    });
 }
 </script>
 
 <template>
     <form class="flex flex-col gap-4" @submit.prevent="submit">
         <p v-if="disabledReason" class="nbdev-hint">{{ disabledReason }}</p>
-        <section class="nbdev-stack" aria-label="待答">
+
+        <AnnotationList
+            v-if="annotations.length > 0"
+            title="标注"
+            :annotations="annotations"
+            :missing-ids="missingAnnotationIds"
+            :editable="disabledReason === null"
+            :disabled="pending"
+            @reveal="(ann) => emit('revealAnnotation', ann)"
+            @update="updateAnnotation"
+            @remove="removeAnnotation"
+        />
+        <section v-else-if="questions.length === 0 && annotatable && disabledReason === null" class="flex items-center justify-between gap-2 py-1" aria-label="标注">
+            <span class="nbdev-empty">还没有标注</span>
+            <Button size="sm" variant="secondary" icon-class="i-lucide-highlighter" @click="emit('startAnnotate')">开始标注</Button>
+        </section>
+
+        <section v-if="questions.length > 0" class="nbdev-stack" aria-label="待答">
             <!-- 题缺省是选答，能只答一部分就提交；只有标了必答的单独数出来。 -->
             <h2 class="nbdev-card-title">待答 <span class="nbdev-secondary nbdev-num font-normal">{{ groups.pending.length }}<template v-if="pendingRequired > 0"> · 必答 {{ pendingRequired }}</template></span></h2>
             <p v-if="groups.pending.length === 0" class="nbdev-empty">没有待答的题</p>
@@ -268,9 +318,15 @@ function submit(): void {
             </div>
             <div v-if="hasControls" class="flex flex-wrap items-center gap-2">
                 <Button variant="primary" type="submit" :loading="pending" :disabled="!ready || disabledReason !== null">{{ submitLabel }}</Button>
-                <span v-if="slow" class="nbdev-note">在等别的写入完成…</span>
+                <span v-if="slowText" class="nbdev-note">{{ slowText }}</span>
                 <span v-else-if="uploading" class="nbdev-note" role="status">图片还在上传</span>
-                <span v-else class="nbdev-note nbdev-num">已改 {{ chosen.length }} 题<template v-if="note.trim() !== ''"> · 含备注</template><template v-if="imageCount > 0"> · {{ imageCount }} 张图</template><template v-if="requiredLeft > 0"> · 还有 {{ requiredLeft }} 道必答没答</template></span>
+                <span v-else class="nbdev-note nbdev-num">
+                    <template v-if="questions.length > 0">已改 {{ chosen.length }} 题</template>
+                    <template v-if="annotationCount > 0"><template v-if="questions.length > 0"> · </template>{{ annotationCount }} 条标注</template>
+                    <template v-if="note.trim() !== ''"><template v-if="questions.length > 0 || annotationCount > 0"> · </template>含备注</template>
+                    <template v-if="imageCount > 0"><template v-if="questions.length > 0 || annotationCount > 0 || note.trim() !== ''"> · </template>{{ imageCount }} 张图</template>
+                    <template v-if="requiredLeft > 0"> · 还有 {{ requiredLeft }} 道必答没答</template>
+                </span>
             </div>
         </div>
     </form>

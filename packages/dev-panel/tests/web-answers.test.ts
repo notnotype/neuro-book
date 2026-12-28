@@ -72,6 +72,7 @@ describe("清空了的题回到没答（t19、t26）", () => {
             note: "总备注",
             fromPage: {},
             attachments: [image("b".repeat(32), "b"), image("c".repeat(32), null)],
+            annotations: [],
         });
     });
 });

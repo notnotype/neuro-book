@@ -137,45 +137,47 @@ function onMode(value: unknown): void {
 
 <template>
     <div ref="startEl" class="scene-bar__start" :data-scene-tier="tier">
-        <IconButton
-            size="sm"
-            icon-class="i-lucide-panel-left"
-            :aria-label="text('titlebar.toggle.sidebar')"
-            :title="sidebar === null ? text('titlebar.noSidebar') : text('titlebar.toggle.sidebar')"
-            :aria-pressed="sidebar?.open ?? false"
-            :disabled="sidebar === null || sidebar.disabled"
-            class="scene-bar__icon nbook-toggle"
-            data-titlebar-scene-sidebar
-            @click="emit('toggle-sidebar')"
-        />
-        <!-- 作品菜单也是应用菜单的入口：F10、Alt 聚焦它（`data-titlebar-menu-entry`）。 -->
-        <DropdownMenu :items="menuItems" align="start" @select="(id: string) => emit('select-menu', id)" @update:open="(open: boolean) => emit('menu-open', open)">
-            <button type="button" class="scene-bar__work nb-ui-focus-ring" :title="project ?? text('titlebar.menuButton')" :aria-label="project === null ? text('titlebar.menuButton') : text('titlebar.projectButton', {name: project})" data-titlebar-project data-titlebar-menu-entry>
-                <span class="scene-bar__emblem" aria-hidden="true"><span class="i-lucide-book-open"></span></span>
-                <span v-if="showName" class="scene-bar__name">{{ project ?? "NeuroBook" }}</span>
-                <span class="scene-bar__chevron i-lucide-chevron-down" aria-hidden="true"></span>
-            </button>
-        </DropdownMenu>
-        <template v-if="showLeading">
-            <button
-                v-for="item in leading"
-                :key="item.id"
-                type="button"
-                class="scene-bar__capsule nb-ui-focus-ring"
-                :data-state="item.state"
-                :disabled="item.command === null || item.disabledReason !== null"
-                :title="item.disabledReason ?? item.tooltip ?? item.title"
-                :aria-label="`${item.title}：${item.text}`"
-                :data-titlebar-leading="item.id"
-                @click="emit('run-item', item.id)"
-            >
-                <span class="scene-bar__dot" aria-hidden="true"></span>
-                <span class="scene-bar__capsule-text">{{ item.text }}</span>
-            </button>
-        </template>
+        <div class="scene-bar__group" data-desktop-nodrag>
+            <IconButton
+                size="sm"
+                icon-class="i-lucide-panel-left"
+                :aria-label="text('titlebar.toggle.sidebar')"
+                :title="sidebar === null ? text('titlebar.noSidebar') : text('titlebar.toggle.sidebar')"
+                :aria-pressed="sidebar?.open ?? false"
+                :disabled="sidebar === null || sidebar.disabled"
+                class="scene-bar__icon nbook-toggle"
+                data-titlebar-scene-sidebar
+                @click="emit('toggle-sidebar')"
+            />
+            <!-- 作品菜单也是应用菜单的入口：F10、Alt 聚焦它（`data-titlebar-menu-entry`）。 -->
+            <DropdownMenu :items="menuItems" align="start" @select="(id: string) => emit('select-menu', id)" @update:open="(open: boolean) => emit('menu-open', open)">
+                <button type="button" class="scene-bar__work nb-ui-focus-ring" :title="project ?? text('titlebar.menuButton')" :aria-label="project === null ? text('titlebar.menuButton') : text('titlebar.projectButton', {name: project})" data-titlebar-project data-titlebar-menu-entry>
+                    <span class="scene-bar__emblem" aria-hidden="true"><span class="i-lucide-book-open"></span></span>
+                    <span v-if="showName" class="scene-bar__name">{{ project ?? "NeuroBook" }}</span>
+                    <span class="scene-bar__chevron i-lucide-chevron-down" aria-hidden="true"></span>
+                </button>
+            </DropdownMenu>
+            <template v-if="showLeading">
+                <button
+                    v-for="item in leading"
+                    :key="item.id"
+                    type="button"
+                    class="scene-bar__capsule nb-ui-focus-ring"
+                    :data-state="item.state"
+                    :disabled="item.command === null || item.disabledReason !== null"
+                    :title="item.disabledReason ?? item.tooltip ?? item.title"
+                    :aria-label="`${item.title}：${item.text}`"
+                    :data-titlebar-leading="item.id"
+                    @click="emit('run-item', item.id)"
+                >
+                    <span class="scene-bar__dot" aria-hidden="true"></span>
+                    <span class="scene-bar__capsule-text">{{ item.text }}</span>
+                </button>
+            </template>
+        </div>
     </div>
 
-    <div class="scene-bar__center" data-titlebar-scenes>
+    <div class="scene-bar__center" data-titlebar-scenes data-desktop-nodrag>
         <DropdownMenu v-if="tier === 'narrow' && current !== null" :items="allScenes" align="center" @select="onScene">
             <button type="button" class="scene-bar__scene nb-ui-focus-ring" :aria-label="`${text('titlebar.scenesLabel')}：${current.title}`" data-titlebar-scene-dropdown>
                 <span :class="current.icon" class="scene-bar__scene-icon" aria-hidden="true"></span>
@@ -206,60 +208,64 @@ function onMode(value: unknown): void {
     </div>
 
     <div ref="endEl" class="scene-bar__end">
-        <button
-            v-if="props.botWaiting"
-            type="button"
-            class="scene-bar__waiting-dot nb-ui-focus-ring"
-            :aria-label="text('titlebar.botWaiting')"
-            :title="text('titlebar.botWaiting')"
-            data-titlebar-bot-waiting
-            @click="emit('focus-waiting-bot')"
-        >
-            <span class="scene-bar__waiting-pip" aria-hidden="true"></span>
-        </button>
-        <template v-if="showActions">
+        <div class="scene-bar__group" data-desktop-nodrag>
             <button
-                v-for="action in actions"
-                :key="action.id"
+                v-if="props.botWaiting"
                 type="button"
-                class="scene-bar__action nb-ui-focus-ring nbook-toggle"
-                :class="{'scene-bar__action--icon': tier !== 'wide'}"
-                :aria-label="actionTitle(action)"
-                :title="actionTitle(action)"
-                :aria-pressed="action.pressed ?? undefined"
-                :disabled="action.disabledReason !== null"
-                :data-titlebar-scene-action="action.id"
-                @click="emit('run-action', action.id)"
+                class="scene-bar__waiting-dot nb-ui-focus-ring"
+                :aria-label="text('titlebar.botWaiting')"
+                :title="text('titlebar.botWaiting')"
+                data-titlebar-bot-waiting
+                @click="emit('focus-waiting-bot')"
             >
-                <span :class="action.icon" class="scene-bar__action-icon" aria-hidden="true"></span>
-                <span v-if="tier === 'wide'" class="scene-bar__action-label">{{ action.title }}</span>
-                <span v-if="action.badge !== null" class="scene-bar__badge" data-scene-action-badge aria-hidden="true">{{ action.badge > 99 ? "99+" : action.badge }}</span>
-                <span v-else-if="action.dot" class="scene-bar__reminder" data-scene-action-dot aria-hidden="true"></span>
+                <span class="scene-bar__waiting-pip" aria-hidden="true"></span>
             </button>
-        </template>
-        <IconButton size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="scene-bar__icon" data-titlebar-appearance @click="emit('toggle-appearance')" />
-        <!-- 最窄一档放不下，进作品菜单（那里任何宽度都有）。 -->
-        <IconButton v-if="settings !== null && tier !== 'narrow'" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.settings')" :title="text('titlebar.settings')" :aria-pressed="settings.open" class="scene-bar__icon nbook-toggle" data-titlebar-settings @click="emit('toggle-settings')" />
-        <button v-if="tier === 'narrow'" type="button" class="scene-bar__ide nb-ui-focus-ring" :aria-label="text('titlebar.modes.switchToIde')" :title="text('titlebar.modes.switchToIde')" data-titlebar-mode-switch @click="emit('set-mode', 'ide')">
-            {{ text("titlebar.modes.ide") }}
-        </button>
-        <SegmentedControl
-            v-else
-            class="scene-bar__modes"
-            size="xs"
-            item-class="h-[22px] px-[9px] text-[length:var(--text-xs)]"
-            :aria-label="text('titlebar.modes.label')"
-            model-value="scene"
-            :options="modeOptions"
-            data-titlebar-mode-switch
-            @update:model-value="onMode"
-        />
+            <template v-if="showActions">
+                <button
+                    v-for="action in actions"
+                    :key="action.id"
+                    type="button"
+                    class="scene-bar__action nb-ui-focus-ring nbook-toggle"
+                    :class="{'scene-bar__action--icon': tier !== 'wide'}"
+                    :aria-label="actionTitle(action)"
+                    :title="actionTitle(action)"
+                    :aria-pressed="action.pressed ?? undefined"
+                    :disabled="action.disabledReason !== null"
+                    :data-titlebar-scene-action="action.id"
+                    @click="emit('run-action', action.id)"
+                >
+                    <span :class="action.icon" class="scene-bar__action-icon" aria-hidden="true"></span>
+                    <span v-if="tier === 'wide'" class="scene-bar__action-label">{{ action.title }}</span>
+                    <span v-if="action.badge !== null" class="scene-bar__badge" data-scene-action-badge aria-hidden="true">{{ action.badge > 99 ? "99+" : action.badge }}</span>
+                    <span v-else-if="action.dot" class="scene-bar__reminder" data-scene-action-dot aria-hidden="true"></span>
+                </button>
+            </template>
+            <IconButton size="sm" :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="appearanceTitle" :title="appearanceTitle" class="scene-bar__icon" data-titlebar-appearance @click="emit('toggle-appearance')" />
+            <!-- 最窄一档放不下，进作品菜单（那里任何宽度都有）。 -->
+            <IconButton v-if="settings !== null && tier !== 'narrow'" size="sm" icon-class="i-lucide-settings" :aria-label="text('titlebar.settings')" :title="text('titlebar.settings')" :aria-pressed="settings.open" class="scene-bar__icon nbook-toggle" data-titlebar-settings @click="emit('toggle-settings')" />
+            <button v-if="tier === 'narrow'" type="button" class="scene-bar__ide nb-ui-focus-ring" :aria-label="text('titlebar.modes.switchToIde')" :title="text('titlebar.modes.switchToIde')" data-titlebar-mode-switch @click="emit('set-mode', 'ide')">
+                {{ text("titlebar.modes.ide") }}
+            </button>
+            <SegmentedControl
+                v-else
+                class="scene-bar__modes"
+                size="xs"
+                item-class="h-[22px] px-[9px] text-[length:var(--text-xs)]"
+                :aria-label="text('titlebar.modes.label')"
+                model-value="scene"
+                :options="modeOptions"
+                data-titlebar-mode-switch
+                @update:model-value="onMode"
+            />
+        </div>
     </div>
 </template>
 
 <style scoped>
+/* `__group` 装两端的控件：桌面窗口里整组划一个不可拖动的矩形（web/styles.css）。 */
 .scene-bar__start,
-.scene-bar__end {
+.scene-bar__end,
+.scene-bar__group {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -274,6 +280,11 @@ function onMode(value: unknown): void {
 .scene-bar__end {
     justify-content: flex-end;
     padding-inline-end: var(--nb-window-controls-width, 0px);
+}
+
+/* 放不下时向左溢出（朝中间），不压到窗口按钮下面。 */
+.scene-bar__end > .scene-bar__group {
+    justify-content: flex-end;
 }
 
 .scene-bar__center {

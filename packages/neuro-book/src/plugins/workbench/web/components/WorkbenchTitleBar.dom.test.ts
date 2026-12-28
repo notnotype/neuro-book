@@ -26,6 +26,14 @@ const menus: MenuGroup[] = [
 ];
 const layout = {sidebar: {pressed: true, disabled: false}, panel: {pressed: false, disabled: false}, auxiliarybar: {pressed: false, disabled: true}};
 
+/** 测量层之外每个能点的元素都在某个 `data-desktop-nodrag` 组里，组不超过三个。 */
+function expectGrouped(root: Element): void {
+    const controls = [...root.querySelectorAll("button, [role=menuitem], [role=radio]")].filter((element) => element.closest("[inert]") === null);
+    expect(controls.length).toBeGreaterThan(0);
+    expect(controls.filter((element) => element.closest("[data-desktop-nodrag]") === null)).toEqual([]);
+    expect(root.querySelectorAll("[data-desktop-nodrag]").length).toBeLessThanOrEqual(3);
+}
+
 function mountBar(project: string | null = "雾港", shelf: string | null = null) {
     return mount(WorkbenchTitleBar, {props: {project, menus, searchShortcut: "Ctrl+Shift+P", layout, items: [], shelf}, global: {provide: provideText(workbenchTestText("zh-CN"))}, attachTo: document.body});
 }
@@ -114,6 +122,12 @@ describe("WorkbenchTitleBar", () => {
         const wrapper = mountBar("雾港", null);
         expect(wrapper.find("button[data-titlebar-brand]").exists()).toBe(false);
         expect(wrapper.find("[data-titlebar-brand]").exists()).toBe(true);
+        wrapper.unmount();
+    });
+
+    it("控件都收在至多三组里：桌面窗口一组只划一个不可拖动矩形（browser-host 的“窗口外框”）", () => {
+        const wrapper = mountBar("雾港", "回到书架");
+        expectGrouped(wrapper.element);
         wrapper.unmount();
     });
 
@@ -238,6 +252,12 @@ describe("WorkbenchTitleBar", () => {
             attachTo: document.body,
         });
 
+        it("场景模式的控件也都收在至多三组里", () => {
+            const wrapper = mountScene();
+            expectGrouped(wrapper.element);
+            wrapper.unmount();
+        });
+
         it("设置在顶栏右段有一枚齿轮，窗口开着时按下；点了发 toggle-settings；没有设置命令时不画", async () => {
             const wrapper = mountScene();
             const gear = wrapper.get("[data-titlebar-settings]");
@@ -316,17 +336,19 @@ describe("WorkbenchTitleBar", () => {
             wrapper.unmount();
         });
 
-        it("别的 Bot 等你处理时顶栏只亮一枚安静的状态点，不写 Bot 名，点击发 focus-waiting-bot", async () => {
+        it("别的 Bot 等你处理时顶栏只亮一枚安静的状态点，不写 Bot 名，点击发 focus-waiting-bot，且落在不可拖动控件组内", async () => {
             const wrapper = mountScene();
             expect(wrapper.find("[data-titlebar-bot-waiting]").exists()).toBe(false);
             await wrapper.setProps({botWaiting: true});
             const dot = wrapper.get("[data-titlebar-bot-waiting]");
             expect(dot.attributes("aria-label")).toBe("有别的 Bot 在等你处理");
             expect(dot.text().trim()).toBe("");
+            expectGrouped(wrapper.element);
             await dot.trigger("click");
             expect(wrapper.emitted("focus-waiting-bot")).toHaveLength(1);
             await wrapper.setProps({mode: "ide"});
             const ideDot = wrapper.get("[data-titlebar-bot-waiting]");
+            expectGrouped(wrapper.element);
             await ideDot.trigger("click");
             expect(wrapper.emitted("focus-waiting-bot")).toHaveLength(2);
             wrapper.unmount();

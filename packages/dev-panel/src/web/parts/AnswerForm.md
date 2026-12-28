@@ -6,6 +6,7 @@
 
 产物页侧栏的答复表单（t10 起，t15 阶段 4 第 1 批改成分段）。分组用 `host/answers.ts` 的 `groupQuestions`（与 `QuestionPanel` 同一份）：
 
+- **标注**（t27）：列在表单顶部（`AnnotationList`），包含用户在画布框选的标注与对 Agent 标注的回复；点击定位到页面、支持行内编辑与删除；元素不在页面里时仍保留并写明“原来的位置没了”。0 题产物隐藏“待答 0”，只有标注没有答案也能直接提交。
 - **待答**：这一版里能答、还没答的题，每题一个控件（零件 `QuestionControl`），必答在前；标题写“待答 N”，有必答题时另数“必答 M”（题缺省选答，只有标了必答的才带徽标；能只答一部分就提交）；这一版新加的题标“新”；旧答复作废要重答的，题下写明原因；
 - **已答**：这一版里能答、已经答了的题，只读显示答案、针对哪一版、什么时候答的与说明；点“改答”才变成控件，“取消改答”回到已答的那份、这道题不再交；
 - **之前几版的题**（页面上已没有）不进表单：服务端不再收它们的答复（`question_earlier`），宿主经 `readonly` 插槽放只读的 `QuestionPanel`。
@@ -36,8 +37,8 @@ interface AnswerFormProps {
     latestVersion: number;
     /** 提交中：控件与按钮禁用；必填 */
     pending: boolean;
-    /** 提交超过 2 秒还没回来：显示“在等别的写入完成”；必填 */
-    slow: boolean;
+    /** 提交超过 2 秒还没回来时显示的话（“正在保存…”或“在等别的写入完成…”），否则是空串；必填 */
+    slowText: string;
     /** 不能答的原因（主工作区不能写、来自分支、产物已关闭、看的不是最新一版）；有值时表单只读、不给“改答”并显示原因；必填，可为 null */
     disabledReason: string | null;
     /** 服务端按题号退回的错误；必填 */
@@ -46,6 +47,10 @@ interface AnswerFormProps {
     draft: AnswerDraft;
     /** 旁边的评审板页面里有答题控件（t23）：页面上有元素的题给“在页面里看”；可选，默认 false */
     revealable?: boolean;
+    /** 页面上已找不到目标元素的标注 id 集合（t27）；可选 */
+    missingAnnotationIds?: ReadonlySet<string>;
+    /** 当前产物支持在页面上加标注并随答复提交（含 0 题评审板）；可选，默认 false */
+    annotatable?: boolean;
     /** 还在上传与上传失败的图（`host/answer-uploads.ts` 的 `UploadJob`：key、questionId、name、state、preview、error）；可选，默认空 */
     uploads?: UploadJob[];
     /** 取已提交图片的地址前缀（`ArtifactPageData.attachmentBase`）：已答的题下面画答复里的图；可选，没有时不画 */
@@ -63,18 +68,24 @@ interface AnswerDraft {
     fromPage: Record<string, boolean>;
     /** 传好的图（`DraftAttachment`：uploadId、questionId、name、mime、size、width、height、格子的 key），按贴的先后 */
     attachments: DraftAttachment[];
+    /** 页内结构化标注草稿（t27） */
+    annotations: AnswerAnnotation[];
 }
 interface AnswerFormEmits {
-    /** 按下提交；`values` 只含改过或新填的题；`attachments` 是这次带的图（附在备注上的，加附在交了的题上的） */
-    (event: "submit", answer: {values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments: Array<{uploadId: string; questionId: string | null}>}): void;
+    /** 按下提交；`values` 只含改过或新填的题；`attachments` 是这次带的图；`annotations` 是当前草稿里的标注列表 */
+    (event: "submit", answer: {values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments: Array<{uploadId: string; questionId: string | null}>; annotations: AnswerAnnotation[]}): void;
     /** 在一道题（题号）或备注（null）里粘贴、拖入或选了图片 */
     (event: "attach", questionId: string | null, files: File[]): void;
     /** 去掉一张还在上传或上传失败的图 */
     (event: "dismissUpload", key: string): void;
-    /** 每改一处（选、打字、加说明、改答、取消改答、清除选择、备注）发一份新的整份草稿 */
+    /** 每改一处（选、打字、加说明、改答、取消改答、清除选择、备注、标注）发一份新的整份草稿 */
     (event: "update:draft", draft: AnswerDraft): void;
     /** 点了一道题的“在页面里看”（t23） */
     (event: "reveal", id: string): void;
+    /** 点了一条标注，滚到画布对应位置（t27） */
+    (event: "revealAnnotation", annotation: AnswerAnnotation): void;
+    /** 0 题产物侧栏空态点“开始标注”（t27） */
+    (event: "startAnnotate"): void;
 }
 interface AnswerFormSlots {
     /** 已答之后、备注之前的只读内容（产物页放 QuestionPanel 的“之前几版的题”“已取代与撤回”）；可选 */

@@ -20,7 +20,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -71,7 +71,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -218,7 +218,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -281,7 +281,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -404,7 +404,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -479,7 +479,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -554,7 +554,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -701,7 +701,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -788,7 +788,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -839,7 +839,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -962,7 +962,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -1061,7 +1061,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "marks": [
@@ -1148,7 +1148,7 @@ window.__GAP_BOARD_MARKS = {
         "name": "红",
         "color": "#c2203f",
         "title": "稿子没考虑好",
-        "summary": "不照搬，给了改法"
+        "summary": "稿子没考虑好，给了改法"
       }
     ],
     "numbering": "parallel",

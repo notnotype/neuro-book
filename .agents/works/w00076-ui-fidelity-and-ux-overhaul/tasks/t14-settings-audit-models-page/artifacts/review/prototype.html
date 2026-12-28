@@ -1,0 +1,3592 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>服务商与模型 · 交互原型</title>
+<style>
+:root,
+:root[data-nb-appearance="light"] {
+  --bg-main: #edeae2;
+  --bg-panel: #fdfbf7;
+  --bg-sidebar: #f5f2eb;
+  --bg-subtle: #f1ede4;
+  --bg-input: #fdfbf7;
+  --bg-hover: #e6e1d7;
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #605b52;
+  --text-inverse: #fdfbf7;
+  --border-color: #dcd6ca;
+  --border-strong: #c3bcb0;
+  --accent-main: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.11);
+  --accent-text: #235370;
+  --status-success: #256d3d;
+  --status-success-bg: rgba(37, 109, 61, 0.11);
+  --status-warning: #8b5413;
+  --status-warning-bg: rgba(139, 84, 19, 0.12);
+  --status-danger: #b4372d;
+  --status-danger-bg: rgba(180, 55, 45, 0.11);
+  --status-info: #1d637d;
+  --status-info-bg: rgba(29, 99, 125, 0.10);
+  --side-bg: color-mix(in srgb, var(--bg-main) 52%, var(--bg-sidebar));
+  --right-bg: color-mix(in srgb, var(--bg-panel) 54%, var(--bg-sidebar));
+  --pill-active: linear-gradient(180deg, #357094 0%, #265470 100%);
+  --pill-shadow: 0 1px 3px rgba(38, 84, 112, 0.28);
+  --surface-raised-shadow: 0 1px 2px rgba(53, 47, 39, 0.08), 0 0 0 1px rgba(53, 47, 39, 0.05);
+  --popover-shadow: 0 0 0 1px rgba(53, 47, 39, 0.10), 0 10px 28px rgba(53, 47, 39, 0.15);
+  --dialog-shadow: 0 0 0 1px rgba(53, 47, 39, 0.10), 0 22px 54px rgba(53, 47, 39, 0.22);
+  --stage-bg: #e2ded4;
+  --glass-bg: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+}
+
+:root[data-nb-appearance="dark"] {
+  --bg-main: #181614;
+  --bg-panel: #26231f;
+  --bg-sidebar: #201d1a;
+  --bg-subtle: #221f1c;
+  --bg-input: #302c27;
+  --bg-hover: #332f2a;
+  --text-main: #ede7dc;
+  --text-secondary: #c2bab0;
+  --text-muted: #a49c91;
+  --text-inverse: #181614;
+  --border-color: #38332d;
+  --border-strong: #4b453e;
+  --accent-main: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --accent-text: #85bad9;
+  --status-success: #52bd77;
+  --status-success-bg: rgba(82, 189, 119, 0.15);
+  --status-warning: #e3a247;
+  --status-warning-bg: rgba(227, 162, 71, 0.16);
+  --status-danger: #ed877c;
+  --status-danger-bg: rgba(237, 135, 124, 0.16);
+  --status-info: #6bc4d8;
+  --status-info-bg: rgba(107, 196, 216, 0.15);
+  --side-bg: color-mix(in srgb, var(--bg-main) 52%, var(--bg-sidebar));
+  --right-bg: color-mix(in srgb, var(--bg-panel) 54%, var(--bg-sidebar));
+  --pill-active: linear-gradient(180deg, #4b82a3 0%, #376582 100%);
+  --pill-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  --surface-raised-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --popover-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 14px 36px rgba(0, 0, 0, 0.56);
+  --dialog-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 26px 64px rgba(0, 0, 0, 0.68);
+  --stage-bg: #12100e;
+  --glass-bg: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+}
+
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+  --radius-inline: 4px;
+  --radius-tag: 5px;
+  --radius-control: 7px;
+  --radius-btn: 7px;
+  --radius-menu: 10px;
+  --radius-panel: 10px;
+  --radius-window: 14px;
+  --ease-layout: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-fast: 140ms;
+  --motion-base: 200ms;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-main);
+  background: var(--stage-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.45; }
+svg { width: 14px; height: 14px; flex-shrink: 0; }
+.tabular { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); }
+
+:focus-visible {
+  outline: 2px solid var(--accent-main);
+  outline-offset: 1px;
+}
+
+/* ===== Demo Harness Top Bar (single quiet 36px strip) ===== */
+.demo-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.demo-bar::-webkit-scrollbar { display: none; }
+.demo-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.demo-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-color);
+  margin: 0 4px;
+}
+.demo-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.demo-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.demo-btn.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  border-color: var(--border-color);
+  box-shadow: var(--surface-raised-shadow);
+}
+
+/* ===== Stage & Settings Window ===== */
+.stage {
+  display: flex;
+  justify-content: center;
+  padding: 10px 12px 12px;
+  height: calc(100vh - 36px);
+}
+body.is-embedded .demo-bar { height: 32px; }
+body.is-embedded #themeBtn, body.is-embedded .demo-sep { display: none; }
+body.is-embedded .stage {
+  padding: 0;
+  height: calc(100vh - 32px);
+}
+body.is-embedded .page-head { height: 42px; }
+body.is-embedded .prov-head { height: 38px; }
+body.is-embedded .conn-summary { min-height: 32px; padding: 4px 10px; }
+body.is-embedded .detail-body { padding: 6px 16px 0; gap: 6px; }
+body.is-embedded .model-row { height: 34px; }
+
+.settings-win {
+  width: 100%;
+  max-width: 1240px;
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-window);
+  background: var(--right-bg);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--dialog-shadow);
+  transition: max-width var(--motion-base) var(--ease-layout);
+}
+body.is-embedded .settings-win {
+  max-width: none;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+.settings-win[data-width="1100"] { max-width: 1020px; }
+.settings-win[data-width="720"] { max-width: 680px; }
+
+/* ===== Outer Left Sidebar (Authentic Current NeuroBook Shell) ===== */
+.win-nav {
+  width: 228px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--side-bg);
+  border-right: 1px solid var(--border-color);
+  padding: 10px 9px 9px;
+  gap: 8px;
+  overflow: hidden;
+}
+.nav-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.nav-search svg {
+  position: absolute;
+  left: 9px;
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.nav-search input {
+  width: 100%;
+  height: 29px;
+  padding: 0 10px 0 28px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+.nav-search input::placeholder { color: var(--text-muted); }
+
+/* Scope Cards (Stay in Outer Left Sidebar) */
+.scope-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.scope-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  min-width: 0;
+  transition: background var(--motion-fast), border-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.scope-card:hover { background: color-mix(in srgb, var(--text-main) 5%, transparent); }
+.scope-card.active {
+  background: var(--bg-panel);
+  border-color: var(--border-color);
+  box-shadow: var(--surface-raised-shadow);
+}
+.scope-cover {
+  width: 24px;
+  height: 30px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+.scope-cover.all { background: linear-gradient(135deg, #3c7b5c 0%, #2a5943 100%); }
+.scope-cover.book { background: linear-gradient(135deg, #5d738d 0%, #3a4a63 100%); }
+.scope-label {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 1px;
+}
+.nav-divider { height: 1px; background: var(--border-color); margin: 5px 6px; opacity: 0.7; }
+.nav-item {
+  height: 31px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text-main);
+  transition: background var(--motion-fast);
+}
+.nav-item:hover { background: color-mix(in srgb, var(--text-main) 6%, transparent); }
+.nav-item.active {
+  background: var(--pill-active);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: var(--pill-shadow);
+}
+.nav-badge-tile {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  flex-shrink: 0;
+}
+.nav-badge-tile svg { width: 12px; height: 12px; }
+.nav-about {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.nav-ver { font-size: 11px; color: var(--text-muted); margin-left: auto; }
+
+/* Narrow Top Nav Strip (only shown at 720w, fixing M-18!) */
+.narrow-outer-bar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--side-bg);
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+.narrow-outer-bar::-webkit-scrollbar { display: none; }
+.narrow-nav-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.narrow-nav-chip.active {
+  background: var(--pill-active);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* ===== Main Column ===== */
+.win-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--right-bg);
+  overflow: hidden;
+}
+
+/* Single Top Page Header (46px, NO double top bar) */
+.page-head {
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+.page-head-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.page-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.win-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.win-close:hover { background: var(--bg-hover); color: var(--text-main); }
+
+/* ===== Authentic nb-ui Controls ===== */
+/* SegmentedControl (.nb-ui-trough + .nb-ui-trough-paper) */
+.nb-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--border-color) 55%, transparent);
+  background: color-mix(in srgb, var(--text-main) 7%, transparent);
+}
+.nb-seg-item {
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.nb-seg-item:hover { color: var(--text-main); }
+.nb-seg-item.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: var(--surface-raised-shadow);
+}
+.seg-count {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.seg-dot-warn {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-danger);
+}
+
+/* nb-ui Button (secondary borderless 8% tint, primary accent, ghost, danger) */
+.nb-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-btn);
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--text-main) 8%, transparent);
+  color: var(--text-main);
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+.nb-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-main) 15%, transparent);
+}
+.nb-btn.xs { height: 24px; padding: 0 8px; font-size: 12px; border-radius: 6px; }
+.nb-btn.primary {
+  background: var(--accent-main);
+  color: #fff;
+}
+.nb-btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  background: var(--accent-main);
+}
+.nb-btn.ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+.nb-btn.ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-main) 8%, transparent);
+  color: var(--text-main);
+}
+.nb-btn.danger-ghost {
+  background: transparent;
+  color: var(--status-danger);
+}
+.nb-btn.danger-ghost:hover:not(:disabled) {
+  background: var(--status-danger-bg);
+}
+.nb-btn.active-toggle {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-main) 30%, transparent);
+}
+.nb-icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.nb-icon-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+  color: var(--text-main);
+}
+
+/* nb-ui Switch */
+.nb-switch {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  border: none;
+  padding: 0;
+  background: color-mix(in srgb, var(--text-main) 22%, transparent);
+  flex-shrink: 0;
+  transition: background var(--motion-fast) var(--ease-layout);
+}
+.nb-switch[aria-checked="true"] { background: var(--accent-main); }
+.nb-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+  transition: transform var(--motion-fast) var(--ease-layout);
+}
+.nb-switch[aria-checked="true"]::after { transform: translateX(12px); }
+
+/* nb-ui Input */
+.nb-input {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 12.5px;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.nb-input:hover { border-color: var(--border-strong); }
+.nb-input:focus {
+  outline: none;
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 22%, transparent);
+}
+.nb-input::placeholder { color: var(--text-muted); }
+
+/* nb-ui Select (Custom frosted-glass, ZERO native <select>) */
+.nb-select-trigger {
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 112px;
+  text-align: left;
+  transition: border-color var(--motion-fast), background var(--motion-fast);
+}
+.nb-select-trigger:hover { border-color: var(--border-strong); }
+.nb-select-trigger[aria-expanded="true"] {
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-main) 20%, transparent);
+}
+.nb-select-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nb-select-chev { width: 13px; height: 13px; color: var(--text-muted); flex-shrink: 0; }
+
+/* Frosted-Glass Floating Popover / Menu (nb-ui surface) */
+.nb-popover {
+  position: fixed;
+  z-index: 200;
+  min-width: 184px;
+  max-width: 340px;
+  padding: 4px;
+  border-radius: var(--radius-menu);
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: var(--popover-shadow);
+  color: var(--text-main);
+  font-size: 12.5px;
+}
+.nb-popover-search {
+  padding: 4px 4px 6px;
+}
+.nb-popover-search input {
+  width: 100%;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  font-size: 12px;
+}
+.nb-popover-list {
+  max-height: 270px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.nb-popover-group {
+  padding: 6px 8px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.nb-menu-item {
+  min-height: 29px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  text-align: left;
+  transition: background 90ms;
+}
+.nb-menu-item:hover, .nb-menu-item.focused {
+  background: color-mix(in srgb, var(--text-main) 9%, transparent);
+}
+.nb-menu-item.danger { color: var(--status-danger); }
+.nb-menu-item.danger:hover { background: var(--status-danger-bg); }
+.nb-menu-check {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+.nb-menu-sep {
+  height: 1px;
+  background: var(--border-color);
+  margin: 4px 6px;
+}
+.nb-menu-meta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Filter Popover */
+.filter-pop {
+  width: 316px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.filter-pop-sec-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+}
+.filter-pill-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.filter-pill {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.filter-pill:hover { border-color: var(--border-strong); color: var(--text-main); }
+.filter-pill.active {
+  background: var(--accent-bg);
+  border-color: color-mix(in srgb, var(--accent-main) 45%, transparent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.filter-pop-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+  font-size: 12.5px;
+}
+.filter-pop-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* ===== Scope Read-only Banner (preserved from audit.md §5) ===== */
+.scope-banner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 16px;
+  background: var(--accent-bg);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-main) 20%, transparent);
+  font-size: 12.5px;
+  color: var(--accent-text);
+}
+
+/* ===== Provider Icons (Real @lobehub SVG + Custom Initial Tile) ===== */
+.prov-logo {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-main);
+}
+.prov-logo svg { width: 17px; height: 17px; }
+.prov-logo.lg { width: 22px; height: 22px; }
+.prov-logo.lg svg { width: 20px; height: 20px; }
+.prov-logo.custom-initial {
+  background: color-mix(in srgb, var(--text-main) 12%, transparent);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.prov-logo.lg.custom-initial { font-size: 12px; }
+
+/* ===== Providers Two-Pane Split (Quiet Inner Rail + Fluid Detail) ===== */
+.providers-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+/* Quiet Inner Provider Rail (flush, hairline only — ZERO nested box!) */
+.prov-rail {
+  width: 184px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border-color);
+  background: transparent;
+  padding: 6px 6px 8px;
+  gap: 2px;
+}
+.prov-rail-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rail-item {
+  height: 31px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  text-align: left;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.rail-item:hover {
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+  color: var(--text-main);
+}
+.rail-item.active {
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+  color: var(--text-main);
+  font-weight: 600;
+}
+.rail-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.rail-meta.err { color: var(--status-danger); }
+.rail-meta.warn { color: var(--status-warning); }
+.rail-sep { height: 1px; background: var(--border-color); margin: 4px 6px; opacity: 0.7; }
+.rail-add-btn {
+  margin-top: 6px;
+  width: 100%;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+.rail-add-btn:hover {
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+  color: var(--text-main);
+  border-color: var(--text-muted);
+}
+
+/* Narrow Provider Switcher Bar (appears when width <= 1060px, replaces inner rail!) */
+.narrow-prov-bar {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+.narrow-prov-bar .nb-select-trigger { flex: 1; max-width: 340px; }
+
+/* Right Provider Detail Pane */
+.prov-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Sticky Provider Header (40px single row, NO permanent red trash) */
+.prov-head {
+  height: 42px;
+  flex-shrink: 0;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+.prov-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.prov-logo-btn {
+  padding: 2px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.prov-logo-btn:hover { background: color-mix(in srgb, var(--text-main) 8%, transparent); }
+.prov-name-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 5px;
+  margin: -2px -5px;
+  border-radius: 5px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.prov-name-btn:hover { background: color-mix(in srgb, var(--text-main) 7%, transparent); }
+.prov-name-btn .edit-ico { opacity: 0; color: var(--text-muted); width: 12px; height: 12px; }
+.prov-name-btn:hover .edit-ico { opacity: 1; }
+.prov-name-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-pill {
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.status-pill.ok { color: var(--status-success); background: var(--status-success-bg); }
+.status-pill.ok .status-dot { background: var(--status-success); }
+.status-pill.err { color: var(--status-danger); background: var(--status-danger-bg); }
+.status-pill.err .status-dot { background: var(--status-danger); }
+.status-pill.warn { color: var(--status-warning); background: var(--status-warning-bg); }
+.status-pill.warn .status-dot { background: var(--status-warning); }
+
+/* Detail Body (Connection + Models) */
+.detail-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 16px 0;
+  gap: 8px;
+  overflow: hidden;
+}
+
+/* Connection Summary Bar (Collapsed 1-line when healthy, 34px!) */
+.conn-summary {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  transition: border-color var(--motion-fast), background var(--motion-fast);
+}
+.conn-summary:hover { border-color: var(--border-strong); background: color-mix(in srgb, var(--bg-panel) 94%, var(--text-main)); }
+.conn-summary-items {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.conn-tag {
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.conn-endpoint {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-fmt {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.conn-expand-hint {
+  font-size: 12px;
+  color: var(--accent-text);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Expanded Connection Panel */
+.conn-expanded {
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.conn-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.conn-alert.err { background: var(--status-danger-bg); color: var(--status-danger); }
+.conn-alert.warn { background: var(--status-warning-bg); color: var(--status-warning); }
+.conn-alert-msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  min-width: 0;
+}
+.conn-alert-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+.conn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.conn-label {
+  width: 58px;
+  flex-shrink: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.conn-field-grow {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.conn-field-grow .nb-input { flex: 1; min-width: 0; }
+.conn-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+.conn-adv-panel {
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.detect-msg {
+  font-size: 12px;
+  color: var(--status-success);
+  font-weight: 500;
+}
+
+/* ===== Models Section: 1-Row Toolbar + Single-Line Scannable List ===== */
+.models-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+}
+.models-count-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.models-title { font-size: 13px; font-weight: 700; }
+.models-ratio { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.models-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 130px;
+  max-width: 260px;
+  display: flex;
+  align-items: center;
+}
+.models-search-wrap svg {
+  position: absolute;
+  left: 8px;
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.models-search-wrap input {
+  width: 100%;
+  height: 28px;
+  padding: 0 24px 0 26px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  font-size: 12.5px;
+}
+.models-search-clear {
+  position: absolute;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.models-search-clear:hover { background: var(--bg-hover); color: var(--text-main); }
+.models-toolbar-spacer { flex: 1; }
+.models-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* Active Filters Bar (0px height when no filter is active!) */
+.active-filters-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.active-chip {
+  height: 22px;
+  padding: 0 6px 0 8px;
+  border-radius: 5px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.active-chip:hover { filter: brightness(0.95); }
+
+/* Model Table Container */
+.models-list-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-color);
+  margin: 0 -16px;
+  padding: 0 16px;
+  overflow: hidden;
+}
+.models-col-head {
+  flex-shrink: 0;
+  height: 24px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 48px 58px 94px 60px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+.models-col-head .num { text-align: right; }
+.models-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+/* Coarse Brand Group Header (26px, expanded by default) */
+.brand-head {
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 45%, transparent);
+  background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-align: left;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.brand-head:hover { background: var(--bg-subtle); color: var(--text-main); }
+.brand-head svg { width: 12px; height: 12px; color: var(--text-muted); transition: transform var(--motion-fast); }
+.brand-head.collapsed svg { transform: rotate(-90deg); }
+.brand-count { font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* Single-Line Model Row (36px exact height -> >=10 rows in 1440 viewport!) */
+.model-row {
+  height: 35px;
+  padding: 0 6px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 48px 58px 94px 60px;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 45%, transparent);
+  transition: background 90ms;
+}
+.model-row:hover { background: color-mix(in srgb, var(--text-main) 4%, transparent); }
+.model-row.off .model-name { color: var(--text-muted); }
+
+.model-ident {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+.model-name {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 1;
+}
+.model-id {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 2;
+}
+.m-pill {
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.m-pill.role { background: var(--accent-bg); color: var(--accent-text); }
+.m-pill.info { background: var(--status-info-bg); color: var(--status-info); }
+.m-pill.warn { background: var(--status-warning-bg); color: var(--status-warning); }
+.m-pill.ok { background: var(--status-success-bg); color: var(--status-success); }
+.m-pill.err {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  border: none;
+  cursor: pointer;
+}
+.m-pill.err:hover { filter: brightness(0.95); }
+
+.model-caps {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--text-secondary);
+}
+.cap-ico {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+.cap-ico.vision { color: var(--status-info); }
+.cap-ico.reason { color: var(--accent-text); }
+.model-ctx {
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.model-ctx.missing {
+  color: var(--status-warning);
+  font-weight: 600;
+  cursor: pointer;
+}
+.model-price {
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.model-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+/* Always visible at subtle opacity (fixing M-03!) */
+.model-row-actions .nb-icon-btn { opacity: 0.68; width: 25px; height: 25px; }
+.model-row:hover .model-row-actions .nb-icon-btn,
+.model-row:focus-within .model-row-actions .nb-icon-btn { opacity: 1; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinning { animation: spin 0.8s linear infinite; }
+
+/* ===== Empty State Onboarding (Preserves audit.md §5 item 1!) ===== */
+.empty-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.empty-card {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.empty-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.empty-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.rec-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent-main) 32%, var(--border-color));
+  background: var(--bg-panel);
+  text-align: left;
+  width: 100%;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.rec-hero:hover { border-color: var(--accent-main); box-shadow: var(--surface-raised-shadow); }
+.rec-badge {
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.quick-list {
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+.quick-row {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.quick-row:last-child { border-bottom: none; }
+.quick-row:hover { background: color-mix(in srgb, var(--text-main) 4%, transparent); }
+.quick-row-note { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+
+/* ===== Model Roles Sub-View ===== */
+.subpage-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 20px 28px;
+}
+.subpage-inner {
+  max-width: 780px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.roles-rule {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.group-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.group-title { font-size: 13px; font-weight: 700; color: var(--text-main); }
+.group-sub { font-size: 12px; color: var(--text-muted); margin-left: 8px; font-weight: 400; }
+.flat-panel {
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+.role-row {
+  padding: 10px 14px;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 142px;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+.role-row:last-child { border-bottom: none; }
+.role-name { font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.role-desc { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+.role-err-txt { font-size: 11.5px; color: var(--status-danger); margin-top: 3px; }
+.role-row .nb-select-trigger { width: 100%; }
+
+/* ===== Protection & Compaction Sub-View (Structured, NO raw JSON) ===== */
+.setting-row {
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color) 65%, transparent);
+}
+.setting-row:last-child { border-bottom: none; }
+.setting-name { font-size: 13px; font-weight: 500; }
+.setting-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+.stepper button {
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.stepper button:hover { background: var(--bg-hover); color: var(--text-main); }
+.stepper input {
+  width: 56px;
+  height: 26px;
+  border: none;
+  border-left: 1px solid var(--border-color);
+  border-right: 1px solid var(--border-color);
+  background: transparent;
+  text-align: center;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== Native <dialog> Modals (Add Provider, Edit Model, Pick Models, Confirm) ===== */
+dialog.nb-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 13px;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: var(--dialog-shadow);
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(620px, calc(100vh - 40px));
+  overflow: hidden;
+}
+dialog.nb-dialog.sm { width: min(440px, calc(100vw - 32px)); }
+dialog.nb-dialog::backdrop { background: rgba(20, 18, 15, 0.42); backdrop-filter: blur(2px); }
+.dlg-shell { display: flex; flex-direction: column; max-height: min(620px, calc(100vh - 40px)); }
+.dlg-head {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dlg-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.dlg-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dlg-foot {
+  padding: 11px 16px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Add Provider 2-Column Catalog inside Dialog */
+.cat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.cat-card {
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  transition: border-color var(--motion-fast), background var(--motion-fast);
+}
+.cat-card:hover { border-color: var(--accent-main); background: color-mix(in srgb, var(--accent-bg) 45%, var(--bg-panel)); }
+.cat-info { flex: 1; min-width: 0; }
+.cat-name { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
+.cat-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
+.cat-right { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }
+
+/* Form Grid inside Dialog */
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.form-field.full { grid-column: 1 / -1; }
+.form-field label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.form-field .nb-input { width: 100%; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 300;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: var(--text-main);
+  color: var(--text-inverse);
+  font-size: 12.5px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast), transform var(--motion-fast);
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ===== Responsive Width Rules (1100w & 720w) ===== */
+.settings-win[data-width="1100"] .prov-rail,
+.settings-win[data-width="720"] .prov-rail { display: none; }
+
+.settings-win[data-width="1100"] .narrow-prov-bar,
+.settings-win[data-width="720"] .narrow-prov-bar { display: flex; }
+
+.settings-win[data-width="720"] { flex-direction: column; }
+.settings-win[data-width="720"] .win-nav { display: none; }
+.settings-win[data-width="720"] .narrow-outer-bar { display: flex; }
+.settings-win[data-width="720"] .models-col-head,
+.settings-win[data-width="720"] .model-row {
+  grid-template-columns: 32px minmax(0, 1fr) 42px 50px 56px;
+}
+.settings-win[data-width="720"] .model-price,
+.settings-win[data-width="720"] .col-price,
+.settings-win[data-width="720"] .model-id { display: none; }
+.settings-win[data-width="720"] .role-row { grid-template-columns: 1fr; gap: 6px; }
+
+@media (max-width: 1060px) {
+  .prov-rail { display: none; }
+  .narrow-prov-bar { display: flex; }
+}
+@media (max-width: 760px) {
+  .settings-win { flex-direction: column; }
+  .win-nav { display: none; }
+  .narrow-outer-bar { display: flex; }
+  .models-col-head, .model-row {
+    grid-template-columns: 32px minmax(0, 1fr) 42px 50px 56px;
+  }
+  .model-price, .col-price, .model-id { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="demo-bar" role="toolbar" aria-label="原型场景切换">
+  <div class="demo-group" id="scenarioBtns">
+    <button class="demo-btn active" data-scenario="relay80">8 家（80 模型）</button>
+    <button class="demo-btn" data-scenario="fail401">密钥失效</button>
+    <button class="demo-btn" data-scenario="chatgpt">ChatGPT 登录</button>
+    <button class="demo-btn" data-scenario="deepseek">DeepSeek</button>
+    <button class="demo-btn" data-scenario="one">仅 1 家</button>
+    <button class="demo-btn" data-scenario="empty">0 家空态</button>
+    <button class="demo-btn" data-scenario="roles">模型角色</button>
+  </div>
+  <div class="demo-group">
+    <button class="demo-btn active" data-w="1440">1440</button>
+    <button class="demo-btn" data-w="1100">1100</button>
+    <button class="demo-btn" data-w="720">720</button>
+    <span class="demo-sep"></span>
+    <button class="demo-btn" id="themeBtn">暗色</button>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="settings-win" id="settingsWin" data-width="1440">
+    <!-- Narrow Outer Top Nav (720px only) -->
+    <div class="narrow-outer-bar" id="narrowOuterBar">
+      <button class="narrow-nav-chip">外观</button>
+      <button class="narrow-nav-chip">写作与编辑</button>
+      <button class="narrow-nav-chip">作品</button>
+      <button class="narrow-nav-chip active">服务商与模型</button>
+      <button class="narrow-nav-chip">Bot</button>
+      <button class="narrow-nav-chip">本领与联网</button>
+      <button class="narrow-nav-chip">外部 Agent</button>
+      <button class="narrow-nav-chip">高级</button>
+    </div>
+
+    <!-- Authentic Outer Settings Sidebar (228px, scope cards untouched here) -->
+    <aside class="win-nav" aria-label="设置导航">
+      <div class="nav-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="text" placeholder="搜索设置" aria-label="搜索设置" readonly>
+      </div>
+      <div class="scope-row" role="group" aria-label="作品范围">
+        <button class="scope-card active" data-scope="user">
+          <span class="scope-cover all">全</span>
+          <span class="scope-label">所有作品</span>
+        </button>
+        <button class="scope-card" data-scope="project">
+          <span class="scope-cover book">星</span>
+          <span class="scope-label">StarFlaw</span>
+        </button>
+      </div>
+      <div class="nav-scroll">
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#467aa6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg></span>外观</button>
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#56534e"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>写作与编辑</button>
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#b05f37"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>作品</button>
+        <div class="nav-divider"></div>
+        <button class="nav-item active"><span class="nav-badge-tile" style="background:#7d62a8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg></span>服务商与模型</button>
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#c45a73"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg></span>Bot</button>
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#c2942c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg></span>本领与联网</button>
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#3e6985"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg></span>外部 Agent</button>
+        <div class="nav-divider"></div>
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#468d65"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg></span>网络代理</button>
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#627585"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10M18 20V4M6 20v-4"/></svg></span>统计与隐私</button>
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#74913f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 7V4a2 2 0 1 0-4 0v3H5v12h14V7Z"/></svg></span>插件</button>
+        <button class="nav-item"><span class="nav-badge-tile" style="background:#6e6961"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33"/></svg></span>高级</button>
+      </div>
+      <div class="nav-about">
+        <button class="nav-item" style="flex:1"><span class="nav-badge-tile" style="background:#a64446"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>关于<span class="nav-ver">v0.21.4</span></button>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <main class="win-main" id="winMain"></main>
+  </div>
+</div>
+
+<!-- Single Reusable Frosted-Glass Popover Host -->
+<div id="popoverHost"></div>
+
+<!-- Reusable Native <dialog> Modals -->
+<dialog class="nb-dialog" id="mainDialog"></dialog>
+
+<!-- Subtle Toast -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const PROVIDER_SVGS = {"deepseek":"<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>DeepSeek</title><path d=\"M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z\" fill=\"#4D6BFE\"></path></svg>","openai":"<svg fill=\"currentColor\" fill-rule=\"evenodd\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>OpenAI</title><path d=\"M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z\"></path></svg>","anthropic":"<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Claude</title><path d=\"M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z\" fill=\"#D97757\" fill-rule=\"nonzero\"></path></svg>","openrouter":"<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>OpenRouter</title><path d=\"M18.654 3.87a5.087 5.087 0 110 10.174L23.7 19.09c.64.641.187 1.737-.72 1.737H8.48a8.479 8.479 0 010-16.958h10.175zM8.479 7.26a5.087 5.087 0 100 10.176 5.087 5.087 0 000-10.175z\" fill=\"#C8FF00\"></path></svg>","kimi":"<svg fill=\"currentColor\" fill-rule=\"evenodd\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Kimi</title><path d=\"M21.846 0a1.923 1.923 0 110 3.846H20.15a.226.226 0 01-.227-.226V1.923C19.923.861 20.784 0 21.846 0z\"></path><path d=\"M11.065 11.199l7.257-7.2c.137-.136.06-.41-.116-.41H14.3a.164.164 0 00-.117.051l-7.82 7.756c-.122.12-.302.013-.302-.179V3.82c0-.127-.083-.23-.185-.23H3.186c-.103 0-.186.103-.186.23V19.77c0 .128.083.23.186.23h2.69c.103 0 .186-.102.186-.23v-3.25c0-.069.025-.135.069-.178l2.424-2.406a.158.158 0 01.205-.023l6.484 4.772a7.677 7.677 0 003.453 1.283c.108.012.2-.095.2-.23v-3.06c0-.117-.07-.212-.164-.227a5.028 5.028 0 01-2.027-.807l-5.613-4.064c-.117-.078-.132-.279-.028-.381z\"></path></svg>","zhipu":"<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Zhipu</title><path d=\"M11.991 23.503a.24.24 0 00-.244.248.24.24 0 00.244.249.24.24 0 00.245-.249.24.24 0 00-.22-.247l-.025-.001zM9.671 5.365a1.697 1.697 0 011.099 2.132l-.071.172-.016.04-.018.054c-.07.16-.104.32-.104.498-.035.71.47 1.279 1.186 1.314h.366c1.309.053 2.338 1.173 2.286 2.523-.052 1.332-1.152 2.38-2.478 2.327h-.174c-.715.018-1.274.64-1.239 1.368 0 .124.018.23.053.337.209.373.54.658.96.8.75.23 1.517-.125 1.9-.782l.018-.035c.402-.64 1.17-.96 1.92-.711.854.284 1.378 1.226 1.099 2.167a1.661 1.661 0 01-2.077 1.102 1.711 1.711 0 01-.907-.711l-.017-.035c-.2-.323-.463-.58-.851-.711l-.056-.018a1.646 1.646 0 00-1.954.746 1.66 1.66 0 01-1.065.764 1.677 1.677 0 01-1.989-1.279c-.209-.906.332-1.83 1.257-2.043a1.51 1.51 0 01.296-.035h.018c.68-.071 1.151-.622 1.116-1.333a1.307 1.307 0 00-.227-.693 2.515 2.515 0 01-.366-1.403 2.39 2.39 0 01.366-1.208c.14-.195.21-.444.227-.693.018-.71-.506-1.261-1.186-1.332l-.07-.018a1.43 1.43 0 01-.299-.07l-.05-.019a1.7 1.7 0 01-1.047-2.114 1.68 1.68 0 012.094-1.101zm-5.575 10.11c.26-.264.639-.367.994-.27.355.096.633.379.728.74.095.362-.007.748-.267 1.013-.402.41-1.053.41-1.455 0a1.062 1.062 0 010-1.482zm14.845-.294c.359-.09.738.024.992.297.254.274.344.665.237 1.025-.107.36-.396.634-.756.718-.551.128-1.1-.22-1.23-.781a1.05 1.05 0 01.757-1.26zm-.064-4.39c.314.32.49.753.49 1.206 0 .452-.176.886-.49 1.206-.315.32-.74.5-1.185.5-.444 0-.87-.18-1.184-.5a1.727 1.727 0 010-2.412 1.654 1.654 0 012.369 0zm-11.243.163c.364.484.447 1.128.218 1.691a1.665 1.665 0 01-2.188.923c-.855-.36-1.26-1.358-.907-2.228a1.68 1.68 0 011.33-1.038c.593-.08 1.183.169 1.547.652zm11.545-4.221c.368 0 .708.2.892.524.184.324.184.724 0 1.048a1.026 1.026 0 01-.892.524c-.568 0-1.03-.47-1.03-1.048 0-.579.462-1.048 1.03-1.048zm-14.358 0c.368 0 .707.2.891.524.184.324.184.724 0 1.048a1.026 1.026 0 01-.891.524c-.569 0-1.03-.47-1.03-1.048 0-.579.461-1.048 1.03-1.048zm10.031-1.475c.925 0 1.675.764 1.675 1.706s-.75 1.705-1.675 1.705-1.674-.763-1.674-1.705c0-.942.75-1.706 1.674-1.706zm-2.626-.684c.362-.082.653-.356.761-.718a1.062 1.062 0 00-.238-1.028 1.017 1.017 0 00-.996-.294c-.547.14-.881.7-.752 1.257.13.558.675.907 1.225.783zm0 16.876c.359-.087.644-.36.75-.72a1.062 1.062 0 00-.237-1.019 1.018 1.018 0 00-.985-.301 1.037 1.037 0 00-.762.717c-.108.361-.017.754.239 1.028.245.263.606.377.953.305l.043-.01zM17.19 3.5a.631.631 0 00.628-.64c0-.355-.279-.64-.628-.64a.631.631 0 00-.628.64c0 .355.28.64.628.64zm-10.38 0a.631.631 0 00.628-.64c0-.355-.28-.64-.628-.64a.631.631 0 00-.628.64c0 .355.279.64.628.64zm-5.182 7.852a.631.631 0 00-.628.64c0 .354.28.639.628.639a.63.63 0 00.627-.606l.001-.034a.62.62 0 00-.628-.64zm5.182 9.13a.631.631 0 00-.628.64c0 .355.279.64.628.64a.631.631 0 00.628-.64c0-.355-.28-.64-.628-.64zm10.38.018a.631.631 0 00-.628.64c0 .355.28.64.628.64a.631.631 0 00.628-.64c0-.355-.279-.64-.628-.64zm5.182-9.148a.631.631 0 00-.628.64c0 .354.279.639.628.639a.631.631 0 00.628-.64c0-.355-.28-.64-.628-.64zm-.384-4.992a.24.24 0 00.244-.249.24.24 0 00-.244-.249.24.24 0 00-.244.249c0 .142.122.249.244.249zM11.991.497a.24.24 0 00.245-.248A.24.24 0 0011.99 0a.24.24 0 00-.244.249c0 .133.108.236.223.247l.021.001zM2.011 6.36a.24.24 0 00.245-.249.24.24 0 00-.244-.249.24.24 0 00-.244.249.24.24 0 00.244.249zm0 11.263a.24.24 0 00-.243.248.24.24 0 00.244.249.24.24 0 00.244-.249.252.252 0 00-.244-.248zm19.995-.018a.24.24 0 00-.245.248.24.24 0 00.245.25.24.24 0 00.244-.25.252.252 0 00-.244-.248z\" fill=\"#3859FF\" fill-rule=\"nonzero\"></path></svg>","gemini":"<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Gemini</title><path d=\"M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z\" fill=\"#3186FF\"></path><path d=\"M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z\" fill=\"url(#lobe-gemini-lobe-icons-gemini-0-_R_0_)\"></path><path d=\"M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z\" fill=\"url(#lobe-gemini-lobe-icons-gemini-1-_R_0_)\"></path><path d=\"M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z\" fill=\"url(#lobe-gemini-lobe-icons-gemini-2-_R_0_)\"></path><defs><linearGradient gradientUnits=\"userSpaceOnUse\" id=\"lobe-gemini-lobe-icons-gemini-0-_R_0_\" x1=\"7\" x2=\"11\" y1=\"15.5\" y2=\"12\"><stop stop-color=\"#08B962\"></stop><stop offset=\"1\" stop-color=\"#08B962\" stop-opacity=\"0\"></stop></linearGradient><linearGradient gradientUnits=\"userSpaceOnUse\" id=\"lobe-gemini-lobe-icons-gemini-1-_R_0_\" x1=\"8\" x2=\"11.5\" y1=\"5.5\" y2=\"11\"><stop stop-color=\"#F94543\"></stop><stop offset=\"1\" stop-color=\"#F94543\" stop-opacity=\"0\"></stop></linearGradient><linearGradient gradientUnits=\"userSpaceOnUse\" id=\"lobe-gemini-lobe-icons-gemini-2-_R_0_\" x1=\"3.5\" x2=\"17.5\" y1=\"13.5\" y2=\"12\"><stop stop-color=\"#FABC12\"></stop><stop offset=\".46\" stop-color=\"#FABC12\" stop-opacity=\"0\"></stop></linearGradient></defs></svg>","ollama":"<svg fill=\"currentColor\" fill-rule=\"evenodd\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Ollama</title><path d=\"M7.905 1.09c.216.085.411.225.588.41.295.306.544.744.734 1.263.191.522.315 1.1.362 1.68a5.054 5.054 0 012.049-.636l.051-.004c.87-.07 1.73.087 2.48.474.101.053.2.11.297.17.05-.569.172-1.134.36-1.644.19-.52.439-.957.733-1.264a1.67 1.67 0 01.589-.41c.257-.1.53-.118.796-.042.401.114.745.368 1.016.737.248.337.434.769.561 1.287.23.934.27 2.163.115 3.645l.053.04.026.019c.757.576 1.284 1.397 1.563 2.35.435 1.487.216 3.155-.534 4.088l-.018.021.002.003c.417.762.67 1.567.724 2.4l.002.03c.064 1.065-.2 2.137-.814 3.19l-.007.01.01.024c.472 1.157.62 2.322.438 3.486l-.006.039a.651.651 0 01-.747.536.648.648 0 01-.54-.742c.167-1.033.01-2.069-.48-3.123a.643.643 0 01.04-.617l.004-.006c.604-.924.854-1.83.8-2.72-.046-.779-.325-1.544-.8-2.273a.644.644 0 01.18-.886l.009-.006c.243-.159.467-.565.58-1.12a4.229 4.229 0 00-.095-1.974c-.205-.7-.58-1.284-1.105-1.683-.595-.454-1.383-.673-2.38-.61a.653.653 0 01-.632-.371c-.314-.665-.772-1.141-1.343-1.436a3.288 3.288 0 00-1.772-.332c-1.245.099-2.343.801-2.67 1.686a.652.652 0 01-.61.425c-1.067.002-1.893.252-2.497.703-.522.39-.878.935-1.066 1.588a4.07 4.07 0 00-.068 1.886c.112.558.331 1.02.582 1.269l.008.007c.212.207.257.53.109.785-.36.622-.629 1.549-.673 2.44-.05 1.018.186 1.902.719 2.536l.016.019a.643.643 0 01.095.69c-.576 1.236-.753 2.252-.562 3.052a.652.652 0 01-1.269.298c-.243-1.018-.078-2.184.473-3.498l.014-.035-.008-.012a4.339 4.339 0 01-.598-1.309l-.005-.019a5.764 5.764 0 01-.177-1.785c.044-.91.278-1.842.622-2.59l.012-.026-.002-.002c-.293-.418-.51-.953-.63-1.545l-.005-.024a5.352 5.352 0 01.093-2.49c.262-.915.777-1.701 1.536-2.269.06-.045.123-.09.186-.132-.159-1.493-.119-2.73.112-3.67.127-.518.314-.95.562-1.287.27-.368.614-.622 1.015-.737.266-.076.54-.059.797.042zm4.116 9.09c.936 0 1.8.313 2.446.855.63.527 1.005 1.235 1.005 1.94 0 .888-.406 1.58-1.133 2.022-.62.375-1.451.557-2.403.557-1.009 0-1.871-.259-2.493-.734-.617-.47-.963-1.13-.963-1.845 0-.707.398-1.417 1.056-1.946.668-.537 1.55-.849 2.485-.849zm0 .896a3.07 3.07 0 00-1.916.65c-.461.37-.722.835-.722 1.25 0 .428.21.829.61 1.134.455.347 1.124.548 1.943.548.799 0 1.473-.147 1.932-.426.463-.28.7-.686.7-1.257 0-.423-.246-.89-.683-1.256-.484-.405-1.14-.643-1.864-.643zm.662 1.21l.004.004c.12.151.095.37-.056.49l-.292.23v.446a.375.375 0 01-.376.373.375.375 0 01-.376-.373v-.46l-.271-.218a.347.347 0 01-.052-.49.353.353 0 01.494-.051l.215.172.22-.174a.353.353 0 01.49.051zm-5.04-1.919c.478 0 .867.39.867.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zm8.706 0c.48 0 .868.39.868.871a.87.87 0 01-.868.871.87.87 0 01-.867-.87.87.87 0 01.867-.872zM7.44 2.3l-.003.002a.659.659 0 00-.285.238l-.005.006c-.138.189-.258.467-.348.832-.17.692-.216 1.631-.124 2.782.43-.128.899-.208 1.404-.237l.01-.001.019-.034c.046-.082.095-.161.148-.239.123-.771.022-1.692-.253-2.444-.134-.364-.297-.65-.453-.813a.628.628 0 00-.107-.09L7.44 2.3zm9.174.04l-.002.001a.628.628 0 00-.107.09c-.156.163-.32.45-.453.814-.29.794-.387 1.776-.23 2.572l.058.097.008.014h.03a5.184 5.184 0 011.466.212c.086-1.124.038-2.043-.128-2.722-.09-.365-.21-.643-.349-.832l-.004-.006a.659.659 0 00-.285-.239h-.004z\"></path></svg>","minimax":"<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Minimax</title><defs><linearGradient id=\"lobe-minimax-lobe-icons-minimax-_R_0_\" x1=\"0%\" x2=\"100.182%\" y1=\"50.057%\" y2=\"50.057%\"><stop offset=\"0%\" stop-color=\"#E2167E\"></stop><stop offset=\"100%\" stop-color=\"#FE603C\"></stop></linearGradient></defs><path d=\"M16.278 2c1.156 0 2.093.927 2.093 2.07v12.501a.74.74 0 00.744.709.74.74 0 00.743-.709V9.099a2.06 2.06 0 012.071-2.049A2.06 2.06 0 0124 9.1v6.561a.649.649 0 01-.652.645.649.649 0 01-.653-.645V9.1a.762.762 0 00-.766-.758.762.762 0 00-.766.758v7.472a2.037 2.037 0 01-2.048 2.026 2.037 2.037 0 01-2.048-2.026v-12.5a.785.785 0 00-.788-.753.785.785 0 00-.789.752l-.001 15.904A2.037 2.037 0 0113.441 22a2.037 2.037 0 01-2.048-2.026V18.04c0-.356.292-.645.652-.645.36 0 .652.289.652.645v1.934c0 .263.142.506.372.638.23.131.514.131.744 0a.734.734 0 00.372-.638V4.07c0-1.143.937-2.07 2.093-2.07zm-5.674 0c1.156 0 2.093.927 2.093 2.07v11.523a.648.648 0 01-.652.645.648.648 0 01-.652-.645V4.07a.785.785 0 00-.789-.78.785.785 0 00-.789.78v14.013a2.06 2.06 0 01-2.07 2.048 2.06 2.06 0 01-2.071-2.048V9.1a.762.762 0 00-.766-.758.762.762 0 00-.766.758v3.8a2.06 2.06 0 01-2.071 2.049A2.06 2.06 0 010 12.9v-1.378c0-.357.292-.646.652-.646.36 0 .653.29.653.646V12.9c0 .418.343.757.766.757s.766-.339.766-.757V9.099a2.06 2.06 0 012.07-2.048 2.06 2.06 0 012.071 2.048v8.984c0 .419.343.758.767.758.423 0 .766-.339.766-.758V4.07c0-1.143.937-2.07 2.093-2.07z\" fill=\"url(#lobe-minimax-lobe-icons-minimax-_R_0_)\" fill-rule=\"nonzero\"></path></svg>","qwen":"<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Qwen</title><path d=\"M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z\" fill=\"#082dff\"></path></svg>","xai":"<svg fill=\"currentColor\" fill-rule=\"evenodd\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Grok</title><path d=\"M6.469 8.776L16.512 23h-4.464L2.005 8.776H6.47zm-.004 7.9l2.233 3.164L6.467 23H2l4.465-6.324zM22 2.582V23h-3.659V7.764L22 2.582zM22 1l-9.952 14.095-2.233-3.163L17.533 1H22z\"></path></svg>","mistral":"<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><title>Mistral</title><path d=\"M3.428 3.4h3.429v3.428H3.428V3.4zm13.714 0h3.43v3.428h-3.43V3.4z\" fill=\"gold\"></path><path d=\"M3.428 6.828h6.857v3.429H3.429V6.828zm10.286 0h6.857v3.429h-6.857V6.828z\" fill=\"#FFAF00\"></path><path d=\"M3.428 10.258h17.144v3.428H3.428v-3.428z\" fill=\"#FF8205\"></path><path d=\"M3.428 13.686h3.429v3.428H3.428v-3.428zm6.858 0h3.429v3.428h-3.429v-3.428zm6.856 0h3.43v3.428h-3.43v-3.428z\" fill=\"#FA500F\"></path><path d=\"M0 17.114h10.286v3.429H0v-3.429zm13.714 0H24v3.429H13.714v-3.429z\" fill=\"#E10500\"></path></svg>"};
+
+// Common Crisp Lucide-style Icons
+const ICO = {
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  chevDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  chevUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>',
+  chevRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></svg>',
+  filter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  brain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2a3.5 3.5 0 0 0-3.2 4.9A3.5 3.5 0 0 0 5 13.5 3.5 3.5 0 0 0 8.5 20h1V2Z"/><path d="M14.5 2a3.5 3.5 0 0 1 3.2 4.9A3.5 3.5 0 0 1 19 13.5a3.5 3.5 0 0 1-3.5 6.5h-1V2Z"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6M15.5 7.5 19 11"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+  radar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12 18.5 5.5"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
+  loader: '<svg class="spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></svg>',
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>'
+};
+
+const FORMAT_LABELS = {
+  openai: "OpenAI 兼容",
+  anthropic: "Anthropic 兼容",
+  gemini: "Gemini 兼容"
+};
+
+const EFFORT_OPTIONS = [
+  {value: "default", label: "跟着模型"},
+  {value: "low", label: "低"},
+  {value: "medium", label: "中"},
+  {value: "high", label: "高"},
+  {value: "off", label: "不思考"}
+];
+
+const CATALOG_TEMPLATES = [
+  {id: "deepseek", name: "DeepSeek", icon: "deepseek", region: "国内直连", models: 5, format: "openai", url: "https://api.deepseek.com/v1", note: "读 10 万字约 2 毛", recommended: true},
+  {id: "kimi", name: "Kimi（月之暗面）", icon: "kimi", region: "国内直连", models: 8, format: "openai", url: "https://api.moonshot.cn/v1"},
+  {id: "zhipu", name: "智谱 GLM", icon: "zhipu", region: "国内直连", models: 11, format: "openai", url: "https://open.bigmodel.cn/api/paas/v4"},
+  {id: "qwen", name: "通义千问", icon: "qwen", region: "国内直连", models: 16, format: "openai", url: "https://dashscope.aliyuncs.com/compatible-mode/v1"},
+  {id: "minimax", name: "MiniMax", icon: "minimax", region: "国内直连", models: 6, format: "openai", url: "https://api.minimax.chat/v1"},
+  {id: "openai", name: "OpenAI", icon: "openai", region: "要开代理", models: 61, format: "openai", url: "https://api.openai.com/v1"},
+  {id: "anthropic", name: "Anthropic（Claude）", icon: "anthropic", region: "要开代理", models: 19, format: "anthropic", url: "https://api.anthropic.com/v1"},
+  {id: "gemini", name: "Google Gemini", icon: "gemini", region: "要开代理", models: 45, format: "gemini", url: "https://generativelanguage.googleapis.com/v1beta"},
+  {id: "openrouter", name: "OpenRouter", icon: "openrouter", region: "要开代理", models: 240, format: "openai", url: "https://openrouter.ai/api/v1"},
+  {id: "xai", name: "xAI（Grok）", icon: "xai", region: "要开代理", models: 10, format: "openai", url: "https://api.x.ai/v1"},
+  {id: "mistral", name: "Mistral", icon: "mistral", region: "要开代理", models: 43, format: "openai", url: "https://api.mistral.ai/v1"},
+  {id: "chatgpt", name: "ChatGPT 订阅账号", icon: "openai", region: "网页登录", models: 61, format: "openai", url: "https://chatgpt.com/backend-api", authKind: "login"},
+  {id: "ollama", name: "本机 Ollama", icon: "ollama", region: "不要密钥", models: 2, format: "openai", url: "http://127.0.0.1:11434/v1", authKind: "local"},
+  {id: "custom-openai", name: "自定义 OpenAI 兼容 / 中转站", icon: "custom", region: "自定义", models: 0, format: "openai", url: "https://"},
+  {id: "custom-anthropic", name: "自定义 Anthropic 兼容", icon: "custom", region: "自定义", models: 0, format: "anthropic", url: "https://"},
+  {id: "custom-gemini", name: "自定义 Gemini 兼容", icon: "custom", region: "自定义", models: 0, format: "gemini", url: "https://"}
+];
+
+function build80RelayModels() {
+  const fams = [
+    {brand: "Claude", items: [
+      ["claude-sonnet-4-5", "Claude Sonnet 4.5", true, true, "200K", "$3 / $15", true],
+      ["claude-opus-4-5", "Claude Opus 4.5", true, true, "200K", "$15 / $75", true],
+      ["claude-haiku-4-5", "Claude Haiku 4.5", true, false, "200K", "$0.8 / $4", true],
+      ["claude-sonnet-4-5-20260929", "Claude Sonnet 4.5 (0929)", true, true, "200K", "$3 / $15", true],
+      ["claude-opus-4-1", "Claude Opus 4.1", true, true, "200K", "$15 / $75", true],
+      ["claude-3-7-sonnet", "Claude 3.7 Sonnet", true, true, "200K", "$3 / $15", true],
+      ["claude-3-7-sonnet-thinking", "Claude 3.7 Sonnet Thinking", true, true, "200K", "$3 / $15", true],
+      ["claude-3-5-sonnet-20241022", "Claude 3.5 Sonnet (1022)", true, false, "200K", "$3 / $15", true],
+      ["claude-3-5-haiku", "Claude 3.5 Haiku", false, false, "200K", "$0.8 / $4", false],
+      ["claude-sonnet-4", "Claude Sonnet 4", true, true, "200K", "$3 / $15", true],
+      ["claude-opus-4", "Claude Opus 4", true, true, "200K", "$15 / $75", true],
+      ["claude-haiku-4", "Claude Haiku 4", true, false, "200K", "$0.8 / $4", true],
+      ["claude-fable-5", "Claude Fable 5", true, true, "200K", "$4 / $18", true],
+      ["claude-mythos-5", "Claude Mythos 5", true, true, "200K", "$12 / $60", false]
+    ]},
+    {brand: "GPT", items: [
+      ["gpt-5", "GPT-5", true, true, "256K", "$2.5 / $10", true],
+      ["gpt-5-mini", "GPT-5 Mini", true, true, "256K", "$0.4 / $1.6", true],
+      ["gpt-5-nano", "GPT-5 Nano", true, false, "128K", "$0.1 / $0.4", true],
+      ["gpt-5-codex", "GPT-5 Codex", false, true, "256K", "$3 / $12", true],
+      ["gpt-4.1", "GPT-4.1", true, false, "1M", "$2 / $8", true],
+      ["gpt-4.1-mini", "GPT-4.1 Mini", true, false, "1M", "$0.4 / $1.6", true],
+      ["gpt-4.1-nano", "GPT-4.1 Nano", false, false, "1M", "$0.1 / $0.4", true],
+      ["gpt-4o", "GPT-4o", true, false, "128K", "$2.5 / $10", true],
+      ["gpt-4o-mini", "GPT-4o Mini", true, false, "128K", "$0.15 / $0.6", true],
+      ["gpt-4o-2024-11-20", "GPT-4o (2024-11)", true, false, "128K", "$2.5 / $10", false],
+      ["gpt-4-turbo", "GPT-4 Turbo", true, false, "128K", "$10 / $30", false],
+      ["o3", "o3", true, true, "200K", "$10 / $40", true],
+      ["o3-mini", "o3 Mini", false, true, "200K", "$1.1 / $4.4", true],
+      ["o4-mini", "o4 Mini", true, true, "200K", "$1.1 / $4.4", true],
+      ["o1", "o1", true, true, "200K", "$15 / $60", false],
+      ["o1-pro", "o1 Pro", true, true, "200K", "$30 / $120", false]
+    ]},
+    {brand: "Gemini", items: [
+      ["gemini-2.5-pro", "Gemini 2.5 Pro", true, true, "1M", "$1.25 / $10", true],
+      ["gemini-2.5-flash", "Gemini 2.5 Flash", true, true, "1M", "$0.15 / $0.6", true],
+      ["gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", true, false, "1M", "$0.08 / $0.3", true],
+      ["gemini-3-pro-preview", "Gemini 3 Pro Preview", true, true, "1M", "$2 / $12", true],
+      ["gemini-3-flash-preview", "Gemini 3 Flash Preview", true, true, "1M", "$0.2 / $0.8", false],
+      ["gemini-2.0-flash", "Gemini 2.0 Flash", true, false, "1M", "$0.1 / $0.4", true],
+      ["gemini-2.0-flash-thinking", "Gemini 2.0 Flash Thinking", true, true, "1M", "$0.15 / $0.6", true],
+      ["gemini-2.0-pro-exp", "Gemini 2.0 Pro Exp", true, false, "2M", "$1.2 / $5", false],
+      ["gemini-1.5-pro", "Gemini 1.5 Pro", true, false, "2M", "$1.25 / $5", false],
+      ["gemini-1.5-flash", "Gemini 1.5 Flash", true, false, "1M", "$0.08 / $0.3", false],
+      ["gemini-2.5-pro-preview-06", "Gemini 2.5 Pro (06)", true, true, "1M", "$1.25 / $10", false],
+      ["gemini-2.5-flash-preview-09", "Gemini 2.5 Flash (09)", true, true, "1M", "$0.15 / $0.6", false]
+    ]},
+    {brand: "DeepSeek", items: [
+      ["deepseek-r1", "DeepSeek R1", false, true, "128K", "$0.55 / $2.19", true],
+      ["deepseek-r1-0528", "DeepSeek R1 (0528)", false, true, "128K", "$0.55 / $2.19", true],
+      ["deepseek-v3", "DeepSeek V3", false, false, "128K", "$0.27 / $1.1", true],
+      ["deepseek-v3-0324", "DeepSeek V3 (0324)", false, false, "128K", "$0.27 / $1.1", true],
+      ["deepseek-v4-pro", "DeepSeek V4 Pro", false, true, "1M", "$1.32 / $3.96", true],
+      ["deepseek-v4-flash", "DeepSeek V4 Flash", false, false, "1M", "$0.3 / $1.2", true],
+      ["deepseek-chat", "DeepSeek Chat", false, false, "128K", "$0.27 / $1.1", false],
+      ["deepseek-reasoner", "DeepSeek Reasoner", false, true, "128K", "$0.55 / $2.19", false],
+      ["deepseek-coder-v2", "DeepSeek Coder V2", false, false, "128K", "$0.2 / $0.8", false],
+      ["deepseek-prover-v2", "DeepSeek Prover V2", false, true, "128K", "$0.6 / $2.4", false]
+    ]},
+    {brand: "Qwen", items: [
+      ["qwen3-235b-a22b", "Qwen3 235B A22B", false, true, "131K", "$0.4 / $1.6", true],
+      ["qwen3-32b", "Qwen3 32B", false, true, "131K", "$0.15 / $0.6", true],
+      ["qwen3-30b-a3b", "Qwen3 30B A3B", false, true, "131K", "$0.1 / $0.4", true],
+      ["qwen3-14b", "Qwen3 14B", false, false, "131K", "$0.08 / $0.3", false],
+      ["qwen3-8b", "Qwen3 8B", false, false, "131K", "$0.05 / $0.2", false],
+      ["qwen3-coder-480b", "Qwen3 Coder 480B", false, true, "256K", "$0.5 / $2", false],
+      ["qwen-max", "Qwen Max", false, false, "131K", "$1.2 / $3.6", true],
+      ["qwen-max-latest", "Qwen Max Latest", false, false, "131K", "$1.2 / $3.6", false],
+      ["qwen-plus", "Qwen Plus", false, false, "131K", "$0.3 / $0.9", true],
+      ["qwen-plus-latest", "Qwen Plus Latest", false, false, "131K", "$0.3 / $0.9", false],
+      ["qwen-turbo", "Qwen Turbo", false, false, "1M", "$0.06 / $0.2", false],
+      ["qwq-32b", "QwQ 32B", false, true, "131K", "$0.2 / $0.8", false],
+      ["qwen2.5-72b-instruct", "Qwen2.5 72B Instruct", false, false, "131K", "$0.3 / $1.2", false],
+      ["qwen2.5-vl-72b-instruct", "Qwen2.5 VL 72B", true, false, "131K", "$0.4 / $1.4", true]
+    ]},
+    {brand: "其他", items: [
+      ["glm-4.5", "GLM-4.5", true, true, "128K", "$0.5 / $2", true],
+      ["glm-4.5-air", "GLM-4.5 Air", false, true, "128K", "$0.15 / $0.6", false],
+      ["glm-4-plus", "GLM-4 Plus", false, false, "128K", "$0.4 / $1.2", false],
+      ["kimi-k2", "Kimi K2", false, false, "128K", "$0.4 / $1.6", true],
+      ["kimi-k2-thinking", "Kimi K2 Thinking", false, true, "128K", "$0.6 / $2.4", false],
+      ["moonshot-v1-128k", "Moonshot V1 128K", false, false, "128K", "$0.8 / $2.4", false],
+      ["minimax-m1", "MiniMax M1", false, true, "1M", "$0.4 / $2", false],
+      ["minimax-text-01", "MiniMax Text 01", false, false, "1M", "$0.2 / $1.1", false],
+      ["grok-3", "Grok 3", true, true, "131K", "$3 / $15", false],
+      ["grok-3-mini", "Grok 3 Mini", false, true, "131K", "$0.3 / $0.5", false],
+      ["mistral-large-2", "Mistral Large 2", false, false, "128K", "$2 / $6", false],
+      ["llama-4-maverick", "Llama 4 Maverick", true, false, "1M", "$0.25 / $0.8", false],
+      ["relay-beta-preview", "Relay Beta Preview", false, false, "", "", true],
+      ["relay-experimental-v2", "Relay Experimental V2", false, false, "", "", false]
+    ]}
+  ];
+  const out = [];
+  for (const f of fams) {
+    for (const [id, name, vision, reasoning, ctx, price, enabled] of f.items) {
+      out.push({
+        id, name, brand: f.brand, vision, reasoning, ctx, price, enabled,
+        source: id.startsWith("relay-") ? "manual" : "catalog",
+        test: null
+      });
+    }
+  }
+  return out;
+}
+
+function makeRichProviders() {
+  return [
+    {
+      id: "deepseek", templateId: "deepseek", name: "DeepSeek", icon: "deepseek",
+      authKind: "key", hasKey: true, keyHint: "sk-ds-••••8f21",
+      url: "https://api.deepseek.com/v1", defaultUrl: "https://api.deepseek.com/v1",
+      format: "openai", status: "ok", statusText: "连得上", updatedAt: "02:29",
+      autoAdd: true, authHeader: "Bearer", proxy: "", customHeaders: "",
+      models: [
+        {id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", brand: "DeepSeek", vision: false, reasoning: true, ctx: "1M", price: "$1.32 / $3.96", enabled: true, test: {ok: true}},
+        {id: "deepseek-v4-flash", name: "DeepSeek V4 Flash", brand: "DeepSeek", vision: false, reasoning: true, ctx: "1M", price: "$0.3 / $1.2", enabled: true, test: null},
+        {id: "deepseek-v4-flash-vision-exp", name: "DeepSeek V4 Flash Vision Exp", brand: "DeepSeek", vision: true, reasoning: true, ctx: "1M", price: "$0.3 / $1.2", enabled: true, test: null},
+        {id: "deepseek-flash", name: "DeepSeek V4.1 Flash 1017", brand: "DeepSeek", vision: true, reasoning: true, ctx: "1M", price: "$0.3 / $1.2", enabled: true, unlisted: true, test: null},
+        {id: "deepseek-v2.5-legacy", name: "deepseek-v2.5-legacy", brand: "DeepSeek", vision: false, reasoning: false, ctx: "128K", price: "—", enabled: true, deprecated: true, test: null}
+      ]
+    },
+    {
+      id: "relay-main", templateId: "custom-openai", name: "星河中转站", icon: "custom",
+      authKind: "key", hasKey: true, keyHint: "sk-xh-••••91a0",
+      url: "https://relay.starflaw.example/v1", defaultUrl: "",
+      format: "openai", status: "ok", statusText: "连得上", updatedAt: "02:29",
+      autoAdd: true, authHeader: "Bearer", proxy: "", customHeaders: "",
+      models: build80RelayModels()
+    },
+    {
+      id: "relay-fail", templateId: "custom-openai", name: "青云接口", icon: "custom",
+      authKind: "key", hasKey: true, keyHint: "sk-qy-••••0003",
+      url: "https://qingyun.example/v1", defaultUrl: "",
+      format: "openai", status: "err", statusText: "密钥失效", updatedAt: "拉取失败",
+      pullError: "拉取失败：密钥被拒绝（401 鉴权未通过）",
+      autoAdd: true, authHeader: "Bearer", proxy: "", customHeaders: "",
+      models: [
+        {id: "qwen-max", name: "Qwen Max", brand: "Qwen", vision: false, reasoning: false, ctx: "131K", price: "$1.2 / $3.6", enabled: true, source: "manual", test: {ok: false, msg: "鉴权失败：服务商说密钥无效。请核对或换一把密钥。", raw: "401 Incorrect API key provided: sk-qy-****0003"}},
+        {id: "gpt-4o-mini", name: "GPT-4o Mini", brand: "GPT", vision: true, reasoning: false, ctx: "128K", price: "$0.15 / $0.6", enabled: true, source: "manual", test: null},
+        {id: "deepseek-v3", name: "DeepSeek V3", brand: "DeepSeek", vision: false, reasoning: false, ctx: "128K", price: "$0.27 / $1.1", enabled: false, source: "manual", test: null}
+      ]
+    },
+    {
+      id: "openai-env", templateId: "openai", name: "OpenAI", icon: "openai",
+      authKind: "env", envVar: "OPENAI_API_KEY", hasKey: false,
+      url: "https://api.openai.com/v1", defaultUrl: "https://api.openai.com/v1",
+      format: "openai", status: "err", statusText: "环境变量未设", updatedAt: "未拉取",
+      pullError: "未读取到环境变量 OPENAI_API_KEY，模型暂时不可用",
+      autoAdd: true, authHeader: "Bearer", proxy: "", customHeaders: "",
+      models: [
+        {id: "gpt-5", name: "GPT-5", brand: "GPT", vision: true, reasoning: true, ctx: "256K", price: "$2.5 / $10", enabled: true, test: null},
+        {id: "gpt-4.1", name: "GPT-4.1", brand: "GPT", vision: true, reasoning: false, ctx: "1M", price: "$2 / $8", enabled: true, test: null},
+        {id: "o3", name: "o3", brand: "GPT", vision: true, reasoning: true, ctx: "200K", price: "$10 / $40", enabled: true, test: null}
+      ]
+    },
+    {
+      id: "anthropic", templateId: "anthropic", name: "Anthropic", icon: "anthropic",
+      authKind: "key", hasKey: false,
+      url: "https://api.anthropic.com/v1", defaultUrl: "https://api.anthropic.com/v1",
+      format: "anthropic", status: "warn", statusText: "未填密钥", updatedAt: "未拉取",
+      pullError: "还没填 API 密钥，填好后即可启用 19 个 Claude 模型",
+      autoAdd: true, authHeader: "x-api-key", proxy: "", customHeaders: "",
+      models: [
+        {id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", brand: "Claude", vision: true, reasoning: true, ctx: "200K", price: "$3 / $15", enabled: true, test: null},
+        {id: "claude-opus-4-5", name: "Claude Opus 4.5", brand: "Claude", vision: true, reasoning: true, ctx: "200K", price: "$15 / $75", enabled: true, test: null},
+        {id: "claude-haiku-4-5", name: "Claude Haiku 4.5", brand: "Claude", vision: true, reasoning: false, ctx: "200K", price: "$0.8 / $4", enabled: true, test: null}
+      ]
+    },
+    {
+      id: "chatgpt", templateId: "chatgpt", name: "ChatGPT", icon: "openai",
+      authKind: "login", loginEmail: "writer@example.com", hasKey: true,
+      url: "https://chatgpt.com/backend-api", defaultUrl: "https://chatgpt.com/backend-api",
+      format: "openai", status: "ok", statusText: "已登录", updatedAt: "02:25",
+      autoAdd: true, authHeader: "OAuth", proxy: "", customHeaders: "",
+      models: [
+        {id: "gpt-5", name: "GPT-5", brand: "GPT", vision: true, reasoning: true, ctx: "256K", price: "订阅包含", enabled: true, test: {ok: true}},
+        {id: "gpt-5-mini", name: "GPT-5 Mini", brand: "GPT", vision: true, reasoning: true, ctx: "256K", price: "订阅包含", enabled: true, test: null},
+        {id: "o4-mini", name: "o4 Mini", brand: "GPT", vision: true, reasoning: true, ctx: "200K", price: "订阅包含", enabled: true, test: null}
+      ]
+    },
+    {
+      id: "ollama", templateId: "ollama", name: "本机 Ollama", icon: "ollama",
+      authKind: "local", hasKey: true,
+      url: "http://127.0.0.1:11434/v1", defaultUrl: "http://127.0.0.1:11434/v1",
+      format: "openai", status: "ok", statusText: "本机免密钥", updatedAt: "02:28",
+      autoAdd: true, authHeader: "None", proxy: "", customHeaders: "",
+      models: [
+        {id: "qwen3:32b", name: "Qwen3 32B", brand: "Qwen", vision: false, reasoning: true, ctx: "32K", price: "本机免费", enabled: true, test: {ok: true}},
+        {id: "local-writer-7b", name: "local-writer-7b", brand: "其他", vision: false, reasoning: false, ctx: "", price: "本机免费", enabled: true, test: null}
+      ]
+    },
+    {
+      id: "openrouter", templateId: "openrouter", name: "OpenRouter", icon: "openrouter",
+      authKind: "key", hasKey: true, keyHint: "sk-or-••••72bc",
+      url: "https://openrouter.ai/api/v1", defaultUrl: "https://openrouter.ai/api/v1",
+      format: "openai", status: "ok", statusText: "连得上", updatedAt: "02:26",
+      autoAdd: false, authHeader: "Bearer", proxy: "http://127.0.0.1:7890", customHeaders: "X-Title: NeuroBook",
+      models: [
+        {id: "anthropic/claude-sonnet-4-5", name: "Claude Sonnet 4.5", brand: "Claude", vision: true, reasoning: true, ctx: "200K", price: "$3 / $15", enabled: true, test: null},
+        {id: "google/gemini-2.5-pro", name: "Gemini 2.5 Pro", brand: "Gemini", vision: true, reasoning: true, ctx: "1M", price: "$1.25 / $10", enabled: true, test: null}
+      ]
+    }
+  ];
+}
+
+function makeDefaultRoles() {
+  return [
+    {id: "main", group: "tier", name: "主力", desc: "日常写作、扩写与默认对话", binding: "relay-main::claude-sonnet-4-5", effort: "default"},
+    {id: "deep", group: "tier", name: "深度", desc: "复杂大纲推演与伏笔核对", binding: "openai-env::gpt-5", effort: "high"},
+    {id: "fast", group: "tier", name: "快速", desc: "轻量总结、标题与即时检索", binding: "deepseek::deepseek-v4-flash", effort: "low"},
+    {id: "compact", group: "tier", name: "压缩", desc: "长对话超限时自动整理前文", binding: "", effort: "default"},
+    {id: "vision", group: "tier", name: "视觉", desc: "看参考图、封面与人设设定图", binding: "deepseek::deepseek-v4-flash-vision-exp", effort: "default"},
+    {id: "polish", group: "custom", name: "润色", desc: "专精角色 · 文风打磨与节奏收紧", binding: "deepseek::deepseek-v4-pro", effort: "medium"}
+  ];
+}
+
+// ===== Application State =====
+const state = {
+  scope: "user", // "user" | "project"
+  tab: "providers", // "providers" | "roles" | "protection"
+  selectedProviderId: "relay-main", // provider id or "__all__"
+  providers: makeRichProviders(),
+  roles: makeDefaultRoles(),
+  protection: {
+    compactMode: "reserve", // "reserve" | "ratio" | "off"
+    reserveTokens: 24000,
+    keepRecent: 8,
+    retries: 3,
+    firstByteSec: 45,
+    streamSec: 120,
+    costAlert: 5,
+    costCap: 20,
+    openRouterTitle: true
+  },
+  // UI ephemeral state
+  connExpanded: {}, // providerId -> bool (undefined => auto: collapsed if ok, expanded if err/warn)
+  connAdvOpen: {},
+  editingNameId: null,
+  keyDraft: {},
+  keyShow: {},
+  detectResult: {},
+  search: "",
+  filterBrand: "all",
+  filterFlags: {enabled: false, vision: false, reasoning: false, missingCtx: false},
+  collapsedBrands: {},
+  testingIds: {},
+  checkingAll: false
+};
+
+function isConnExpanded(p) {
+  if (state.connExpanded[p.id] !== undefined) return state.connExpanded[p.id];
+  return p.status !== "ok" || !!p.justAdded;
+}
+
+function getProvider(id) {
+  return state.providers.find(p => p.id === id) || null;
+}
+
+function getRoleBadgesForModel(provId, modelId) {
+  const key = provId + "::" + modelId;
+  return state.roles.filter(r => r.binding === key).map(r => r.name);
+}
+
+function totalEnabledModels() {
+  return state.providers.reduce((sum, p) => sum + p.models.filter(m => m.enabled).length, 0);
+}
+
+function activeFilterCount() {
+  let n = state.filterBrand !== "all" ? 1 : 0;
+  for (const v of Object.values(state.filterFlags)) if (v) n++;
+  return n;
+}
+
+function renderProviderLogo(iconKey, name, lg = false) {
+  const cls = lg ? "prov-logo lg" : "prov-logo";
+  if (iconKey && PROVIDER_SVGS[iconKey]) {
+    return '<span class="' + cls + '">' + PROVIDER_SVGS[iconKey] + "</span>";
+  }
+  const ch = (name || "自").trim().charAt(0).toUpperCase();
+  return '<span class="' + cls + ' custom-initial">' + esc(ch) + "</span>";
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+// ===== Popover Manager (nb-ui Frosted-Glass Select, Menus, Filter, Error Detail) =====
+let openPopoverClose = null;
+function closePopover() {
+  if (openPopoverClose) {
+    const fn = openPopoverClose;
+    openPopoverClose = null;
+    fn();
+  }
+  document.getElementById("popoverHost").innerHTML = "";
+}
+
+function openPopover(anchorEl, contentHtml, opts = {}) {
+  closePopover();
+  const host = document.getElementById("popoverHost");
+  const pop = document.createElement("div");
+  pop.className = "nb-popover" + (opts.extraClass ? " " + opts.extraClass : "");
+  pop.innerHTML = contentHtml;
+  host.appendChild(pop);
+
+  const rect = anchorEl.getBoundingClientRect();
+  const pw = pop.offsetWidth || 220;
+  const ph = pop.offsetHeight || 200;
+  let left = opts.align === "right" ? rect.right - pw : rect.left;
+  if (opts.point) left = opts.point.x;
+  let top = opts.point ? opts.point.y : rect.bottom + 4;
+  if (left + pw > window.innerWidth - 10) left = Math.max(10, window.innerWidth - pw - 10);
+  if (left < 10) left = 10;
+  if (top + ph > window.innerHeight - 10) {
+    top = opts.point ? Math.max(10, opts.point.y - ph) : Math.max(10, rect.top - ph - 4);
+  }
+  pop.style.left = left + "px";
+  pop.style.top = top + "px";
+  if (opts.matchWidth) pop.style.minWidth = Math.max(rect.width, 160) + "px";
+
+  const onDown = (e) => {
+    if (!pop.contains(e.target) && !anchorEl.contains(e.target)) closePopover();
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); closePopover(); }
+  };
+  setTimeout(() => {
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+  }, 0);
+  openPopoverClose = () => {
+    document.removeEventListener("mousedown", onDown);
+    document.removeEventListener("keydown", onKey);
+    if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute("aria-expanded", "false");
+  };
+  if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute("aria-expanded", "true");
+  return pop;
+}
+
+function openSelectPopover(anchorEl, {items, value, searchable = false, onSelect}) {
+  let query = "";
+  const buildList = () => {
+    const q = query.trim().toLowerCase();
+    let html = "";
+    let lastGroup = null;
+    let count = 0;
+    for (const it of items) {
+      if (q && !(it.label + " " + (it.sub || "") + " " + (it.group || "")).toLowerCase().includes(q)) continue;
+      if (it.group && it.group !== lastGroup) {
+        html += '<div class="nb-popover-group">' + esc(it.group) + "</div>";
+        lastGroup = it.group;
+      }
+      const sel = it.value === value;
+      html += '<button class="nb-menu-item" data-val="' + esc(it.value) + '">' +
+        '<span class="nb-menu-check">' + (sel ? ICO.check : "") + "</span>" +
+        (it.logoHtml || "") +
+        '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(it.label) + "</span>" +
+        (it.meta ? '<span class="nb-menu-meta">' + esc(it.meta) + "</span>" : "") +
+        "</button>";
+      count++;
+    }
+    if (!count) html = '<div style="padding:10px;text-align:center;color:var(--text-muted);font-size:12px">没有匹配项</div>';
+    return html;
+  };
+
+  const pop = openPopover(anchorEl,
+    (searchable ? '<div class="nb-popover-search"><input type="text" placeholder="搜名称…" data-pop-search></div>' : "") +
+    '<div class="nb-popover-list" data-pop-list>' + buildList() + "</div>",
+    {matchWidth: true}
+  );
+
+  const wire = () => {
+    pop.querySelectorAll("[data-val]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const v = btn.getAttribute("data-val");
+        closePopover();
+        onSelect(v);
+      });
+    });
+  };
+  wire();
+  const sInput = pop.querySelector("[data-pop-search]");
+  if (sInput) {
+    sInput.focus();
+    sInput.addEventListener("input", () => {
+      query = sInput.value;
+      pop.querySelector("[data-pop-list]").innerHTML = buildList();
+      wire();
+    });
+  }
+}
+
+// ===== Main Render =====
+function render() {
+  const main = document.getElementById("winMain");
+  const faultyRoles = state.roles.filter(r => !r.binding || (() => {
+    const [pid] = r.binding.split("::");
+    const p = getProvider(pid);
+    return !p || p.status !== "ok";
+  })()).length;
+
+  const isEmpty = state.providers.length === 0;
+
+  let bodyHtml = "";
+  if (state.scope === "project") {
+    bodyHtml += '<div class="scope-banner">' +
+      '<span>服务商与模型由所有作品共用，当前为只读查看。</span>' +
+      '<button class="nb-btn xs" data-goto-user-scope>去改所有作品的</button>' +
+      "</div>";
+  }
+
+  if (state.tab === "providers") {
+    bodyHtml += isEmpty ? renderEmptyOnboarding() : renderProvidersTab();
+  } else if (state.tab === "roles") {
+    bodyHtml += renderRolesTab();
+  } else {
+    bodyHtml += renderProtectionTab();
+  }
+
+  main.innerHTML =
+    '<header class="page-head">' +
+      '<div class="page-head-left">' +
+        '<h1 class="page-title">服务商与模型</h1>' +
+        '<div class="nb-seg" role="tablist" aria-label="子分区">' +
+          '<button class="nb-seg-item' + (state.tab === "providers" ? " active" : "") + '" role="tab" data-tab="providers">服务商 <span class="seg-count">' + state.providers.length + "</span></button>" +
+          '<button class="nb-seg-item' + (state.tab === "roles" ? " active" : "") + '" role="tab" data-tab="roles">模型角色 <span class="seg-count">' + state.roles.length + "</span>" + (faultyRoles ? '<span class="seg-dot-warn" title="' + faultyRoles + ' 个角色待处理"></span>' : "") + "</button>" +
+          '<button class="nb-seg-item' + (state.tab === "protection" ? " active" : "") + '" role="tab" data-tab="protection">保护与压缩</button>' +
+        "</div>" +
+      "</div>" +
+      '<button class="win-close" title="关闭设置" aria-label="关闭设置" data-win-close>' + ICO.x + "</button>" +
+    "</header>" +
+    bodyHtml;
+
+  bindMainEvents();
+}
+
+function renderEmptyOnboarding() {
+  return '<div class="empty-wrap"><div class="empty-card">' +
+    '<div class="empty-head">' +
+      '<h2>先接上一家模型</h2>' +
+      '<button class="nb-btn ghost xs" data-open-what-is-model>模型是什么？</button>' +
+    "</div>" +
+    '<button class="rec-hero" data-quick-connect="deepseek">' +
+      '<div style="display:flex;align-items:center;gap:12px">' +
+        renderProviderLogo("deepseek", "DeepSeek", true) +
+        '<div>' +
+          '<div style="display:flex;align-items:center;gap:7px;font-weight:700;font-size:14px">DeepSeek <span class="rec-badge">推荐</span></div>' +
+          '<div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px">国内直连，读 10 万字约 2 毛</div>' +
+        "</div>" +
+      "</div>" +
+      '<span class="nb-btn primary xs" style="pointer-events:none">接一家</span>' +
+    "</button>" +
+    '<div class="quick-list">' +
+      quickRow("kimi", "Kimi（月之暗面）", "国内直连") +
+      quickRow("zhipu", "智谱 GLM", "国内直连") +
+      quickRow("openai", "OpenAI", "要开代理") +
+      quickRow("gemini", "Google Gemini", "要开代理") +
+    "</div>" +
+    '<div style="display:flex;align-items:center;justify-content:space-between">' +
+      '<button class="nb-btn" data-open-add-dialog>' + ICO.plus + ' 全部服务商、中转站与本机模型…</button>' +
+      '<span style="font-size:12px;color:var(--text-muted)">接好后可随时在顶部“模型角色”分配主力与润色</span>' +
+    "</div>" +
+  "</div></div>";
+}
+function quickRow(id, name, note) {
+  return '<button class="quick-row" data-quick-connect="' + id + '">' +
+    renderProviderLogo(id, name) +
+    '<span style="font-weight:500">' + esc(name) + "</span>" +
+    '<span class="quick-row-note">' + esc(note) + "</span>" +
+    ICO.chevRight +
+  "</button>";
+}
+
+function renderProvidersTab() {
+  const selAll = state.selectedProviderId === "__all__";
+  const current = selAll ? null : (getProvider(state.selectedProviderId) || state.providers[0]);
+  if (!selAll && current && state.selectedProviderId !== current.id) state.selectedProviderId = current.id;
+
+  // Inner Quiet Provider Rail
+  let railHtml = '<aside class="prov-rail" aria-label="服务商列表">' +
+    '<button class="rail-item' + (selAll ? " active" : "") + '" data-select-prov="__all__">' +
+      ICO.layers + '<span class="rail-name">全部模型</span><span class="rail-meta">' + totalEnabledModels() + "</span>" +
+    "</button>" +
+    '<div class="rail-sep"></div>' +
+    '<div class="prov-rail-list" id="provRailList" tabindex="0">';
+
+  for (const p of state.providers) {
+    const active = !selAll && current && p.id === current.id;
+    const enabledCount = p.models.filter(m => m.enabled).length;
+    let metaHtml = '<span class="rail-meta">' + enabledCount + "</span>";
+    if (p.status === "err") metaHtml = '<span class="rail-meta err" title="' + esc(p.statusText) + '">' + ICO.alert + "</span>";
+    else if (p.status === "warn") metaHtml = '<span class="rail-meta warn" title="' + esc(p.statusText) + '">' + ICO.key + "</span>";
+    railHtml += '<button class="rail-item' + (active ? " active" : "") + '" data-select-prov="' + esc(p.id) + '" data-prov-ctx="' + esc(p.id) + '">' +
+      renderProviderLogo(p.icon, p.name) +
+      '<span class="rail-name">' + esc(p.name) + "</span>" +
+      metaHtml +
+    "</button>";
+  }
+  railHtml += "</div>" +
+    '<button class="rail-add-btn" data-open-add-dialog' + (state.scope === "project" ? " disabled" : "") + ">" + ICO.plus + " 接一家</button>" +
+  "</aside>";
+
+  // Narrow Switcher Bar (<=1060px replaces rail; keeps single unified "接一家")
+  const swLogo = selAll ? ICO.layers : renderProviderLogo(current.icon, current.name);
+  const swLabel = selAll ? ("全部模型 · " + totalEnabledModels() + " 个启用") : (current.name + " · " + (current.status === "ok" ? current.models.filter(m => m.enabled).length + " 个启用" : current.statusText));
+  const narrowBarHtml = '<div class="narrow-prov-bar">' +
+    '<button class="nb-select-trigger" data-narrow-prov-select aria-expanded="false">' +
+      '<span class="nb-select-value">' + swLogo + '<span>' + esc(swLabel) + "</span></span>" +
+      '<span class="nb-select-chev">' + ICO.chevDown + "</span>" +
+    "</button>" +
+    '<button class="nb-btn" data-open-add-dialog' + (state.scope === "project" ? " disabled" : "") + ">" + ICO.plus + " 接一家</button>" +
+  "</div>";
+
+  const detailHtml = selAll ? renderAllModelsDetail() : renderSingleProviderDetail(current);
+
+  return narrowBarHtml + '<div class="providers-shell">' + railHtml + '<section class="prov-detail">' + detailHtml + "</section></div>";
+}
+
+function renderAllModelsDetail() {
+  const allRows = [];
+  for (const p of state.providers) {
+    for (const m of p.models) {
+      allRows.push({p, m});
+    }
+  }
+  const q = state.search.trim().toLowerCase();
+  const filtered = allRows.filter(({p, m}) => {
+    if (q && !(m.name + " " + m.id + " " + p.name).toLowerCase().includes(q)) return false;
+    if (state.filterFlags.enabled && !m.enabled) return false;
+    if (state.filterFlags.vision && !m.vision) return false;
+    if (state.filterFlags.reasoning && !m.reasoning) return false;
+    if (state.filterFlags.missingCtx && m.ctx) return false;
+    return true;
+  });
+
+  const fc = activeFilterCount();
+  return '<div class="prov-head">' +
+      '<div class="prov-head-left">' + ICO.layers + '<span style="font-size:14.5px;font-weight:700">全部模型</span><span class="models-ratio">' + totalEnabledModels() + " / " + allRows.length + " 已启用</span></div>" +
+    "</div>" +
+    '<div class="detail-body">' +
+      '<div class="models-toolbar">' +
+        '<div class="models-search-wrap">' + ICO.search + '<input type="text" placeholder="搜全部服务商的模型名或 ID…" value="' + esc(state.search) + '" data-model-search>' + (state.search ? '<button class="models-search-clear" data-clear-search>' + ICO.x + "</button>" : "") + "</div>" +
+        '<button class="nb-btn' + (fc ? " active-toggle" : "") + '" data-open-filter>' + ICO.filter + " 筛选" + (fc ? " " + fc : "") + "</button>" +
+        '<div class="models-toolbar-spacer"></div>' +
+        '<span class="models-ratio">共 ' + filtered.length + " 个</span>" +
+      "</div>" +
+      renderActiveFiltersBar(filtered.length) +
+      '<div class="models-list-wrap">' +
+        '<div class="models-col-head"><span>启用</span><span>模型（含来源）</span><span class="num">能力</span><span class="num">窗口</span><span class="num col-price">单价</span><span class="num">操作</span></div>' +
+        '<div class="models-scroll">' +
+          filtered.map(({p, m}) => renderModelRow(p, m, true)).join("") +
+        "</div>" +
+      "</div>" +
+    "</div>";
+}
+
+function renderSingleProviderDetail(p) {
+  const ro = state.scope === "project";
+  const expanded = isConnExpanded(p);
+  const enabledCount = p.models.filter(m => m.enabled).length;
+  const statusCls = p.status === "ok" ? "ok" : (p.status === "err" ? "err" : "warn");
+
+  // Sticky Provider Header (NO permanent red trash!)
+  const nameBlock = state.editingNameId === p.id
+    ? '<input class="nb-input" style="height:26px;width:200px;font-weight:600" value="' + esc(p.name) + '" data-rename-input autofocus>'
+    : '<button class="prov-name-btn" data-start-rename' + (ro ? " disabled" : "") + '><span class="prov-name-text">' + esc(p.name) + '</span><span class="edit-ico">' + ICO.edit + "</span></button>";
+
+  const headHtml = '<div class="prov-head">' +
+    '<div class="prov-head-left">' +
+      '<button class="prov-logo-btn" title="更换图标" data-open-icon-picker' + (ro ? " disabled" : "") + ">" + renderProviderLogo(p.icon, p.name, true) + "</button>" +
+      nameBlock +
+      '<span class="status-pill ' + statusCls + '"><span class="status-dot"></span>' + esc(p.statusText) + "</span>" +
+    "</div>" +
+    '<div style="display:flex;align-items:center;gap:4px">' +
+      '<button class="nb-icon-btn" title="更多操作（改名、复制、删除）" aria-label="更多操作" data-open-prov-more' + (ro ? " disabled" : "") + ">" + ICO.more + "</button>" +
+    "</div>" +
+  "</div>";
+
+  // Connection Area: 1-line summary when healthy, expanded when troubled/clicked
+  const connHtml = expanded ? renderConnExpanded(p, ro) : renderConnCollapsed(p);
+
+  // Filter models
+  const q = state.search.trim().toLowerCase();
+  const filtered = p.models.filter(m => {
+    if (q && !(m.name + " " + m.id).toLowerCase().includes(q)) return false;
+    if (state.filterBrand !== "all" && (m.brand || "其他") !== state.filterBrand) return false;
+    if (state.filterFlags.enabled && !m.enabled) return false;
+    if (state.filterFlags.vision && !m.vision) return false;
+    if (state.filterFlags.reasoning && !m.reasoning) return false;
+    if (state.filterFlags.missingCtx && m.ctx) return false;
+    return true;
+  });
+
+  const fc = activeFilterCount();
+  const showSearch = p.models.length > 8;
+
+  // Single-row models toolbar!
+  const toolbarHtml = '<div class="models-toolbar">' +
+    '<div class="models-count-box">' +
+      '<span class="models-title">模型</span>' +
+      '<span class="models-ratio">' + enabledCount + "/" + p.models.length + "</span>" +
+      '<button class="nb-icon-btn" title="重新拉取名单（' + esc(p.updatedAt) + '）" aria-label="重新拉取模型名单" data-pull-models' + (ro ? " disabled" : "") + ">" + ICO.refresh + "</button>" +
+    "</div>" +
+    (showSearch
+      ? '<div class="models-search-wrap">' + ICO.search + '<input type="text" placeholder="搜模型名或 ID…" value="' + esc(state.search) + '" data-model-search>' + (state.search ? '<button class="models-search-clear" data-clear-search>' + ICO.x + "</button>" : "") + "</div>"
+      : '<div class="models-toolbar-spacer"></div>') +
+    (p.models.length > 5
+      ? '<button class="nb-btn xs' + (fc ? " active-toggle" : "") + '" data-open-filter>' + ICO.filter + " 筛选" + (fc ? " " + fc : "") + "</button>"
+      : "") +
+    (showSearch ? '<div class="models-toolbar-spacer"></div>' : "") +
+    '<div class="models-actions">' +
+      '<button class="nb-btn xs" data-open-pick-models' + (ro ? " disabled" : "") + ">挑模型</button>" +
+      '<button class="nb-btn xs" data-open-manual-model' + (ro ? " disabled" : "") + ">手动加</button>" +
+      '<button class="nb-btn xs" data-test-all' + (ro ? " disabled" : "") + ">" + (state.checkingAll ? ICO.loader + " 测中" : "测全部") + "</button>" +
+    "</div>" +
+  "</div>";
+
+  // Group coarsely by brand when >12 models and no brand filter or search
+  let listHtml = "";
+  if (filtered.length === 0) {
+    listHtml = '<div style="padding:26px;text-align:center;color:var(--text-muted);font-size:12.5px">没有符合条件的模型 <button class="nb-btn ghost xs" data-reset-filters style="margin-left:6px">清空筛选</button></div>';
+  } else if (p.models.length > 12 && state.filterBrand === "all" && !q) {
+    const order = ["Claude", "GPT", "Gemini", "DeepSeek", "Qwen", "其他"];
+    const groups = new Map();
+    for (const m of filtered) {
+      const b = m.brand || "其他";
+      if (!groups.has(b)) groups.set(b, []);
+      groups.get(b).push(m);
+    }
+    const keys = [...groups.keys()].sort((a, b) => (order.indexOf(a) === -1 ? 99 : order.indexOf(a)) - (order.indexOf(b) === -1 ? 99 : order.indexOf(b)));
+    for (const b of keys) {
+      const rows = groups.get(b);
+      const isCol = !!state.collapsedBrands[p.id + ":" + b];
+      const en = rows.filter(r => r.enabled).length;
+      listHtml += '<button class="brand-head' + (isCol ? " collapsed" : "") + '" data-toggle-brand="' + esc(b) + '">' +
+        ICO.chevDown + "<span>" + esc(b) + '</span><span class="brand-count">' + en + "/" + rows.length + "</span></button>";
+      if (!isCol) listHtml += rows.map(m => renderModelRow(p, m, false)).join("");
+    }
+  } else {
+    listHtml = filtered.map(m => renderModelRow(p, m, false)).join("");
+  }
+
+  return headHtml +
+    '<div class="detail-body">' +
+      connHtml +
+      toolbarHtml +
+      renderActiveFiltersBar(filtered.length) +
+      '<div class="models-list-wrap">' +
+        '<div class="models-col-head"><span>启用</span><span>模型</span><span class="num">能力</span><span class="num">窗口</span><span class="num col-price">单价</span><span class="num">操作</span></div>' +
+        '<div class="models-scroll" id="modelsScroll">' + listHtml + "</div>" +
+      "</div>" +
+    "</div>";
+}
+
+function renderConnCollapsed(p) {
+  let authSummary = p.hasKey ? "密钥已存" : "未填密钥";
+  if (p.authKind === "login") authSummary = "已登录 " + p.loginEmail;
+  else if (p.authKind === "local") authSummary = "本机免密钥";
+  else if (p.authKind === "env") authSummary = "环境变量 " + p.envVar;
+  const host = p.url.replace(/^https?:\/\//, "");
+  return '<button class="conn-summary" data-toggle-conn aria-expanded="false">' +
+    '<span class="conn-summary-items">' +
+      '<span class="conn-tag">' + esc(authSummary) + "</span>" +
+      '<span class="conn-endpoint">' + esc(host) + "</span>" +
+      '<span class="conn-fmt">' + esc(FORMAT_LABELS[p.format] || p.format) + "</span>" +
+    "</span>" +
+    '<span class="conn-expand-hint">展开连接 ' + ICO.chevDown + "</span>" +
+  "</button>";
+}
+
+function renderConnExpanded(p, ro) {
+  let alertHtml = "";
+  if (p.pullError || p.status !== "ok") {
+    const cls = p.status === "err" ? "err" : "warn";
+    alertHtml = '<div class="conn-alert ' + cls + '">' +
+      '<span class="conn-alert-msg">' + ICO.alert + "<span>" + esc(p.pullError || p.statusText) + "</span></span>" +
+      '<span class="conn-alert-actions">' +
+        (p.authKind === "key" ? '<button class="nb-btn xs" data-focus-key' + (ro ? " disabled" : "") + ">换一把</button>" : "") +
+        '<button class="nb-btn xs" data-pull-models' + (ro ? " disabled" : "") + ">" + ICO.refresh + " 重新拉取</button>" +
+      "</span>" +
+    "</div>";
+  }
+
+  let authRowHtml = "";
+  if (p.authKind === "login") {
+    authRowHtml = '<div class="conn-row">' +
+      '<span class="conn-label">订阅账号</span>' +
+      '<div class="conn-field-grow">' +
+        '<span style="font-weight:500">' + esc(p.loginEmail) + "</span>" +
+        '<button class="nb-btn xs" data-relogin' + (ro ? " disabled" : "") + ">重新登录</button>" +
+        '<button class="nb-btn xs danger-ghost" data-logout' + (ro ? " disabled" : "") + ">退出</button>" +
+      "</div>" +
+    "</div>";
+  } else if (p.authKind === "env") {
+    authRowHtml = '<div class="conn-row">' +
+      '<span class="conn-label">环境变量</span>' +
+      '<div class="conn-field-grow">' +
+        '<span class="mono" style="font-size:12px">' + esc(p.envVar) + "</span>" +
+        '<button class="nb-btn xs" data-switch-to-key' + (ro ? " disabled" : "") + ">改用直接填密钥</button>" +
+      "</div>" +
+    "</div>";
+  } else if (p.authKind === "local") {
+    authRowHtml = '<div class="conn-row">' +
+      '<span class="conn-label">密钥</span>' +
+      '<div class="conn-field-grow"><span style="color:var(--text-muted)">本机服务不需要密钥</span></div>' +
+    "</div>";
+  } else {
+    const draft = state.keyDraft[p.id] || "";
+    const show = !!state.keyShow[p.id];
+    authRowHtml = '<div class="conn-row">' +
+      '<span class="conn-label">密钥</span>' +
+      '<div class="conn-field-grow">' +
+        '<input class="nb-input mono" data-key-input type="' + (show ? "text" : "password") + '" value="' + esc(draft) + '" placeholder="' + (p.hasKey ? "已存（" + p.keyHint + "），粘贴新密钥回车替换" : "粘贴 API 密钥后回车保存") + '"' + (ro ? " disabled" : "") + ">" +
+        (draft ? '<button class="nb-btn primary xs" data-save-key>保存</button><button class="nb-btn ghost xs" data-cancel-key>取消</button>' : "") +
+        '<button class="nb-icon-btn" title="显示或隐藏" data-toggle-key-eye>' + ICO.eye + "</button>" +
+        (p.hasKey ? '<button class="nb-btn xs danger-ghost" data-clear-key' + (ro ? " disabled" : "") + ">清除</button>" : "") +
+      "</div>" +
+    "</div>";
+  }
+
+  const advOpen = !!state.connAdvOpen[p.id];
+  const advHtml = advOpen ? '<div class="conn-adv-panel">' +
+    '<div class="conn-row"><span class="conn-label">认证方式</span>' +
+      '<button class="nb-select-trigger" data-select-auth aria-expanded="false" style="width:160px"' + (ro ? " disabled" : "") + '><span class="nb-select-value">' + esc(p.authHeader || "Bearer") + '</span><span class="nb-select-chev">' + ICO.chevDown + "</span></button>" +
+      '<span class="conn-label" style="width:42px;margin-left:8px">代理</span>' +
+      '<input class="nb-input mono" style="flex:1" placeholder="留空跟随全局代理" value="' + esc(p.proxy || "") + '" data-proxy-input' + (ro ? " disabled" : "") + ">" +
+    "</div>" +
+    '<div class="conn-row"><span class="conn-label">请求头</span>' +
+      '<input class="nb-input mono" style="flex:1" placeholder="例如 X-Title: NeuroBook" value="' + esc(p.customHeaders || "") + '" data-headers-input' + (ro ? " disabled" : "") + ">" +
+    "</div>" +
+  "</div>" : "";
+
+  return '<div class="conn-expanded">' +
+    alertHtml +
+    authRowHtml +
+    '<div class="conn-row">' +
+      '<span class="conn-label">接口地址</span>' +
+      '<div class="conn-field-grow">' +
+        '<input class="nb-input mono" data-url-input value="' + esc(p.url) + '"' + (ro ? " disabled" : "") + ">" +
+        (p.defaultUrl && p.url !== p.defaultUrl ? '<button class="nb-btn ghost xs" data-reset-url>还原</button>' : "") +
+      "</div>" +
+      '<button class="nb-select-trigger" data-select-format aria-expanded="false" style="width:142px"' + (ro ? " disabled" : "") + '>' +
+        '<span class="nb-select-value">' + esc(FORMAT_LABELS[p.format] || p.format) + '</span><span class="nb-select-chev">' + ICO.chevDown + "</span>" +
+      "</button>" +
+      '<button class="nb-btn xs" data-detect-proto' + (ro ? " disabled" : "") + ">" + ICO.radar + " 检测协议</button>" +
+    "</div>" +
+    advHtml +
+    '<div class="conn-foot">' +
+      '<div style="display:flex;align-items:center;gap:10px">' +
+        '<button class="nb-btn ghost xs" data-toggle-conn-adv>' + (advOpen ? ICO.chevDown : ICO.chevRight) + " 认证、代理与请求头</button>" +
+        (state.detectResult[p.id] ? '<span class="detect-msg">' + esc(state.detectResult[p.id]) + "</span>" : "") +
+      "</div>" +
+      (p.status === "ok" ? '<button class="nb-btn ghost xs" data-toggle-conn>收起 ' + ICO.chevUp + "</button>" : "") +
+    "</div>" +
+  "</div>";
+}
+
+function renderActiveFiltersBar(matchCount) {
+  const chips = [];
+  if (state.filterBrand !== "all") chips.push({key: "brand", label: "系列：" + state.filterBrand});
+  if (state.filterFlags.enabled) chips.push({key: "enabled", label: "仅已启用"});
+  if (state.filterFlags.vision) chips.push({key: "vision", label: "能看图"});
+  if (state.filterFlags.reasoning) chips.push({key: "reasoning", label: "支持推理"});
+  if (state.filterFlags.missingCtx) chips.push({key: "missingCtx", label: "待补窗口"});
+  if (!chips.length) return "";
+  return '<div class="active-filters-bar">' +
+    "<span>已选筛选：</span>" +
+    chips.map(c => '<button class="active-chip" data-remove-filter="' + c.key + '">' + esc(c.label) + " ×</button>").join("") +
+    '<button class="nb-btn ghost xs" data-reset-filters style="height:22px">清空</button>' +
+    '<span style="margin-left:auto" class="tabular">匹配 ' + matchCount + " 个</span>" +
+  "</div>";
+}
+
+function renderModelRow(p, m, showProvPrefix) {
+  const ro = state.scope === "project";
+  const key = p.id + "::" + m.id;
+  const testing = !!state.testingIds[key];
+  const roleBadges = getRoleBadgesForModel(p.id, m.id);
+
+  let badges = "";
+  if (showProvPrefix) badges += '<span class="m-pill" style="background:color-mix(in srgb,var(--text-main) 7%,transparent);color:var(--text-secondary)">' + esc(p.name) + "</span>";
+  for (const r of roleBadges) badges += '<span class="m-pill role">' + esc(r) + "</span>";
+  if (m.unlisted) badges += '<span class="m-pill info" title="你之前配置过它，本次名单未返回，仍可照常使用">未在最新名单</span>';
+  if (m.deprecated) badges += '<span class="m-pill warn">服务商已不再提供</span>';
+  if (m.test) {
+    if (m.test.ok) badges += '<span class="m-pill ok">✓ 能用</span>';
+    else badges += '<button class="m-pill err" data-show-model-err="' + esc(key) + '">✕ 用不了</button>';
+  }
+
+  const caps =
+    (m.vision ? '<span class="cap-ico vision" title="支持看图">' + ICO.eye + "</span>" : "") +
+    (m.reasoning ? '<span class="cap-ico reason" title="支持推理思考">' + ICO.brain + "</span>" : "");
+
+  const ctxHtml = m.ctx
+    ? '<span class="model-ctx">' + esc(m.ctx) + "</span>"
+    : '<span class="model-ctx missing" title="点击补充上下文窗口" data-edit-model="' + esc(key) + '">待补</span>';
+
+  const tooltip = [m.id, m.ctx || "窗口未知", m.price || "单价未知", m.vision ? "能看图" : "", m.reasoning ? "支持推理" : ""].filter(Boolean).join(" · ");
+
+  return '<div class="model-row' + (m.enabled ? "" : " off") + '" data-model-row="' + esc(key) + '">' +
+    '<button class="nb-switch" role="switch" aria-checked="' + m.enabled + '" aria-label="启用 ' + esc(m.name) + '" data-toggle-model="' + esc(key) + '"' + (ro ? " disabled" : "") + "></button>" +
+    '<div class="model-ident" title="' + esc(tooltip) + '">' +
+      '<span class="model-name">' + esc(m.name) + "</span>" +
+      '<span class="model-id">' + esc(m.id) + "</span>" +
+      badges +
+    "</div>" +
+    '<div class="model-caps">' + caps + "</div>" +
+    ctxHtml +
+    '<span class="model-price">' + esc(m.price || "—") + "</span>" +
+    '<div class="model-row-actions">' +
+      '<button class="nb-icon-btn" title="测一下这个模型" aria-label="测一下" data-test-model="' + esc(key) + '"' + (ro ? " disabled" : "") + ">" + (testing ? ICO.loader : ICO.play) + "</button>" +
+      '<button class="nb-icon-btn" title="改模型参数" aria-label="改参数" data-edit-model="' + esc(key) + '"' + (ro ? " disabled" : "") + ">" + ICO.sliders + "</button>" +
+    "</div>" +
+  "</div>";
+}
+
+// ===== Roles Tab =====
+function renderRolesTab() {
+  const ro = state.scope === "project";
+  const tierRoles = state.roles.filter(r => r.group === "tier");
+  const customRoles = state.roles.filter(r => r.group === "custom");
+
+  const renderRow = (r) => {
+    let bindLabel = "未指定（用到时会报错）";
+    let bindLogo = "";
+    let errTxt = "";
+    if (r.binding) {
+      const [pid, mid] = r.binding.split("::");
+      const p = getProvider(pid);
+      const m = p && p.models.find(x => x.id === mid);
+      if (p && m) {
+        bindLogo = renderProviderLogo(p.icon, p.name);
+        bindLabel = m.name + " · " + p.name;
+        if (p.status !== "ok") errTxt = p.name + " 当前" + p.statusText + "，用到时会失败";
+      } else {
+        errTxt = "原绑定的模型已不存在，请重选";
+      }
+    } else {
+      errTxt = "未指定：触发该功能时会报错，不会自动换用主力";
+    }
+    const effortLabel = (EFFORT_OPTIONS.find(o => o.value === r.effort) || EFFORT_OPTIONS[0]).label;
+    return '<div class="role-row">' +
+      '<div><div class="role-name">' + esc(r.name) + '</div><div class="role-desc">' + esc(r.desc) + '</div></div>' +
+      '<div>' +
+        '<button class="nb-select-trigger" data-role-model="' + esc(r.id) + '" aria-expanded="false"' + (ro ? " disabled" : "") + '>' +
+          '<span class="nb-select-value">' + bindLogo + '<span style="' + (!r.binding ? "color:var(--status-danger)" : "") + '">' + esc(bindLabel) + "</span></span>" +
+          '<span class="nb-select-chev">' + ICO.chevDown + "</span>" +
+        "</button>" +
+        (errTxt ? '<div class="role-err-txt">' + esc(errTxt) + "</div>" : "") +
+      "</div>" +
+      '<button class="nb-select-trigger" data-role-effort="' + esc(r.id) + '" aria-expanded="false"' + (ro ? " disabled" : "") + '>' +
+        '<span class="nb-select-value">' + esc(effortLabel) + '</span><span class="nb-select-chev">' + ICO.chevDown + "</span>" +
+      "</button>" +
+    "</div>";
+  };
+
+  return '<div class="subpage-scroll"><div class="subpage-inner">' +
+    '<p class="roles-rule">对话里没选模型时默认用“主力”。未指定的角色在触发时直接报错，不会悄悄换用别的模型。</p>' +
+    '<div><div class="group-head-row"><span class="group-title">梯度角色<span class="group-sub">系统内置的 5 个档位</span></span></div>' +
+      '<div class="flat-panel">' + tierRoles.map(renderRow).join("") + "</div></div>" +
+    '<div><div class="group-head-row"><span class="group-title">专精角色<span class="group-sub">按写作场景自建</span></span>' +
+      '<button class="nb-btn xs" data-add-custom-role' + (ro ? " disabled" : "") + ">" + ICO.plus + ' 新建专精</button></div>' +
+      '<div class="flat-panel">' + customRoles.map(renderRow).join("") + "</div></div>" +
+  "</div></div>";
+}
+
+// ===== Protection & Compaction Tab =====
+function renderProtectionTab() {
+  const pr = state.protection;
+  const ro = state.scope === "project";
+  return '<div class="subpage-scroll"><div class="subpage-inner">' +
+    '<div><div class="group-head-row"><span class="group-title">长对话自动压缩</span></div>' +
+      '<div class="flat-panel">' +
+        '<div class="setting-row"><div><div class="setting-name">触发方式</div><div class="setting-desc">上下文快满时用“压缩”角色整理前文</div></div>' +
+          '<div class="nb-seg">' +
+            '<button class="nb-seg-item' + (pr.compactMode === "reserve" ? " active" : "") + '" data-compact-mode="reserve"' + (ro ? " disabled" : "") + '>按预留字数</button>' +
+            '<button class="nb-seg-item' + (pr.compactMode === "ratio" ? " active" : "") + '" data-compact-mode="ratio"' + (ro ? " disabled" : "") + '>按窗口比例</button>' +
+            '<button class="nb-seg-item' + (pr.compactMode === "off" ? " active" : "") + '" data-compact-mode="off"' + (ro ? " disabled" : "") + '>关闭</button>' +
+          "</div></div>" +
+        (pr.compactMode !== "off"
+          ? '<div class="setting-row"><div><div class="setting-name">预留给回复的空间</div><div class="setting-desc">达到窗口上限减去此值时开始压缩</div></div>' +
+              '<div style="display:flex;align-items:center;gap:6px"><div class="stepper"><button data-step="reserveTokens:-4000">−</button><input value="' + pr.reserveTokens + '" readonly><button data-step="reserveTokens:4000">+</button></div><span style="color:var(--text-muted)">token</span></div></div>' +
+            '<div class="setting-row"><div><div class="setting-name">保留最近轮次</div><div class="setting-desc">最近几轮对话原文保留不压缩</div></div>' +
+              '<div style="display:flex;align-items:center;gap:6px"><div class="stepper"><button data-step="keepRecent:-1">−</button><input value="' + pr.keepRecent + '" readonly><button data-step="keepRecent:1">+</button></div><span style="color:var(--text-muted)">轮</span></div></div>'
+          : "") +
+      "</div></div>" +
+    '<div><div class="group-head-row"><span class="group-title">请求重试与费用保护</span></div>' +
+      '<div class="flat-panel">' +
+        '<div class="setting-row"><div><div class="setting-name">失败自动重试</div><div class="setting-desc">网络抖动或限流时的最大重试次数</div></div>' +
+          '<div style="display:flex;align-items:center;gap:6px"><div class="stepper"><button data-step="retries:-1">−</button><input value="' + pr.retries + '" readonly><button data-step="retries:1">+</button></div><span style="color:var(--text-muted)">次</span></div></div>' +
+        '<div class="setting-row"><div><div class="setting-name">单次会话费用提醒</div><div class="setting-desc">超出此金额时在聊天底部提醒</div></div>' +
+          '<div style="display:flex;align-items:center;gap:6px"><div class="stepper"><button data-step="costAlert:-1">−</button><input value="' + pr.costAlert + '" readonly><button data-step="costAlert:1">+</button></div><span style="color:var(--text-muted)">美元</span></div></div>' +
+        '<div class="setting-row"><div><div class="setting-name">单次会话费用上限</div><div class="setting-desc">达到上限自动停止继续调用</div></div>' +
+          '<div style="display:flex;align-items:center;gap:6px"><div class="stepper"><button data-step="costCap:-5">−</button><input value="' + pr.costCap + '" readonly><button data-step="costCap:5">+</button></div><span style="color:var(--text-muted)">美元</span></div></div>' +
+        '<div class="setting-row"><div><div class="setting-name">OpenRouter 署名</div><div class="setting-desc">经 OpenRouter 发送时附上 NeuroBook 来源标识</div></div>' +
+          '<button class="nb-switch" role="switch" aria-checked="' + pr.openRouterTitle + '" data-toggle-or-title' + (ro ? " disabled" : "") + "></button></div>" +
+      "</div></div>" +
+  "</div></div>";
+}
+
+// ===== Dialogs: Add Provider ("接一家"), Edit Model, Pick Models, Manual Add, Confirm Delete =====
+function openAddProviderDialog(preselectTplId = null) {
+  const dlg = document.getElementById("mainDialog");
+  dlg.classList.remove("sm");
+  let step = preselectTplId ? "config" : "pick";
+  let selectedTpl = preselectTplId ? CATALOG_TEMPLATES.find(t => t.id === preselectTplId) : null;
+  let search = "";
+  let form = {name: "", url: "", key: "", format: "openai"};
+  let testErr = "";
+
+  const startConfig = (tpl) => {
+    selectedTpl = tpl;
+    const sameCount = state.providers.filter(p => p.templateId === tpl.id).length;
+    form = {
+      name: sameCount > 0 ? (tpl.name + " " + (sameCount + 1)) : tpl.name.replace(/^自定义\s*/, ""),
+      url: tpl.url,
+      key: "",
+      format: tpl.format
+    };
+    testErr = "";
+    step = "config";
+    draw();
+  };
+
+  if (selectedTpl) startConfig(selectedTpl);
+
+  function draw() {
+    if (step === "pick") {
+      const q = search.trim().toLowerCase();
+      const filtered = CATALOG_TEMPLATES.filter(t => !q || (t.name + " " + t.region + " " + t.id).toLowerCase().includes(q));
+      const groups = [
+        ["国内直连", filtered.filter(t => t.region === "国内直连")],
+        ["国际（要开代理）", filtered.filter(t => t.region === "要开代理")],
+        ["订阅、本机与自定义兼容接口", filtered.filter(t => !["国内直连", "要开代理"].includes(t.region))]
+      ];
+      dlg.innerHTML = '<div class="dlg-shell">' +
+        '<div class="dlg-head"><h3>接一家服务商</h3><button class="win-close" data-dlg-close>' + ICO.x + "</button></div>" +
+        '<div class="dlg-body">' +
+          '<div class="models-search-wrap" style="max-width:none">' + ICO.search + '<input type="text" placeholder="搜服务商、中转站、本机服务…（回车直选第一项）" value="' + esc(search) + '" data-cat-search></div>' +
+          groups.map(([gTitle, list]) => !list.length ? "" :
+            '<div><div style="font-size:11.5px;font-weight:700;color:var(--text-muted);margin-bottom:6px">' + esc(gTitle) + '</div><div class="cat-grid">' +
+            list.map(t => {
+              const exists = state.providers.some(p => p.templateId === t.id);
+              return '<button class="cat-card" data-pick-tpl="' + esc(t.id) + '">' +
+                renderProviderLogo(t.icon, t.name, true) +
+                '<div class="cat-info"><div class="cat-name">' + esc(t.name) + (t.recommended ? '<span class="rec-badge">推荐</span>' : "") + '</div><div class="cat-sub">' + (t.models ? t.models + " 个模型" : "手动或拉取") + (t.note ? " · " + t.note : "") + "</div></div>" +
+                '<div class="cat-right">' + (exists ? '<span class="m-pill info">已添加</span><span style="font-size:11px;color:var(--accent-text)">再添一份</span>' : '<span style="font-size:11px;color:var(--text-muted)">' + esc(t.region) + "</span>") + "</div>" +
+              "</button>";
+            }).join("") +
+            "</div></div>"
+          ).join("") +
+        "</div>" +
+      "</div>";
+
+      const inp = dlg.querySelector("[data-cat-search]");
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+      inp.addEventListener("input", () => { search = inp.value; draw(); });
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && filtered.length > 0) {
+          e.preventDefault();
+          startConfig(filtered[0]);
+        }
+      });
+      dlg.querySelectorAll("[data-pick-tpl]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const tpl = CATALOG_TEMPLATES.find(x => x.id === btn.getAttribute("data-pick-tpl"));
+          if (tpl) startConfig(tpl);
+        });
+      });
+    } else {
+      const isLocal = selectedTpl.authKind === "local";
+      const isLogin = selectedTpl.authKind === "login";
+      dlg.innerHTML = '<div class="dlg-shell">' +
+        '<div class="dlg-head"><div style="display:flex;align-items:center;gap:8px">' + renderProviderLogo(selectedTpl.icon, form.name, true) + '<h3>接入 ' + esc(selectedTpl.name) + '</h3></div><button class="win-close" data-dlg-close>' + ICO.x + "</button></div>" +
+        '<div class="dlg-body">' +
+          (testErr ? '<div class="conn-alert err"><span class="conn-alert-msg">' + ICO.alert + "<span>" + esc(testErr) + "</span></span></div>" : "") +
+          '<div class="form-grid">' +
+            '<div class="form-field"><label>名称</label><input class="nb-input" data-f="name" value="' + esc(form.name) + '"></div>' +
+            '<div class="form-field"><label>接口格式</label><button class="nb-select-trigger" data-add-fmt style="width:100%" aria-expanded="false"><span class="nb-select-value">' + esc(FORMAT_LABELS[form.format]) + '</span><span class="nb-select-chev">' + ICO.chevDown + "</span></button></div>" +
+            '<div class="form-field full"><label>接口地址</label><input class="nb-input mono" data-f="url" value="' + esc(form.url) + '"></div>' +
+            (!isLocal && !isLogin ? '<div class="form-field full"><label>API 密钥（可选，可先保存稍后再填）</label><input class="nb-input mono" type="password" data-f="key" value="' + esc(form.key) + '" placeholder="粘贴 sk-…"></div>' : "") +
+          "</div>" +
+        "</div>" +
+        '<div class="dlg-foot">' +
+          (!preselectTplId ? '<button class="nb-btn ghost" data-back-pick style="margin-right:auto">← 返回目录</button>' : "") +
+          '<button class="nb-btn" data-save-offline>先保存，稍后再配</button>' +
+          '<button class="nb-btn primary" data-save-connect>' + (isLogin ? "打开登录并接入" : "测试并接入") + "</button>" +
+        "</div>" +
+      "</div>";
+
+      dlg.querySelectorAll("[data-f]").forEach(el => {
+        el.addEventListener("input", () => { form[el.getAttribute("data-f")] = el.value; });
+      });
+      const fmtBtn = dlg.querySelector("[data-add-fmt]");
+      if (fmtBtn) fmtBtn.addEventListener("click", () => {
+        openSelectPopover(fmtBtn, {
+          value: form.format,
+          items: Object.entries(FORMAT_LABELS).map(([value, label]) => ({value, label})),
+          onSelect: (v) => { form.format = v; draw(); }
+        });
+      });
+      const backBtn = dlg.querySelector("[data-back-pick]");
+      if (backBtn) backBtn.addEventListener("click", () => { step = "pick"; draw(); });
+
+      const commitProvider = (testedOk) => {
+        const id = "prov-" + Date.now();
+        const hasKey = isLocal || isLogin || form.key.trim().length > 0;
+        const newProv = {
+          id, templateId: selectedTpl.id, name: form.name.trim() || selectedTpl.name,
+          icon: selectedTpl.icon, authKind: selectedTpl.authKind || "key",
+          loginEmail: isLogin ? "writer@example.com" : undefined,
+          hasKey, keyHint: hasKey && form.key ? form.key.slice(0, 5) + "••••" : "",
+          url: form.url.trim() || selectedTpl.url, defaultUrl: selectedTpl.url,
+          format: form.format,
+          status: testedOk ? "ok" : (hasKey ? "err" : "warn"),
+          statusText: testedOk ? (isLogin ? "已登录" : isLocal ? "本机免密钥" : "连得上") : (hasKey ? "连接未通过" : "未填密钥"),
+          pullError: testedOk ? "" : (hasKey ? "刚才连接未通过，已保留配置，可修改后重试" : "还没填密钥，填好后点重新拉取"),
+          updatedAt: testedOk ? "刚刚" : "未拉取",
+          justAdded: !testedOk,
+          autoAdd: true, authHeader: "Bearer", proxy: "", customHeaders: "",
+          models: [
+            {id: selectedTpl.id + "-pro", name: (form.name || selectedTpl.name) + " Pro", brand: "其他", vision: true, reasoning: true, ctx: "200K", price: "$1 / $4", enabled: true, test: testedOk ? {ok: true} : null},
+            {id: selectedTpl.id + "-flash", name: (form.name || selectedTpl.name) + " Flash", brand: "其他", vision: false, reasoning: false, ctx: "128K", price: "$0.2 / $0.8", enabled: true, test: null}
+          ]
+        };
+        state.providers.push(newProv);
+        state.selectedProviderId = id;
+        state.connExpanded[id] = !testedOk;
+        dlg.close();
+        render();
+        showToast(testedOk ? ("已接入 " + newProv.name) : ("已保存 " + newProv.name + "（密钥与配置已保留）"));
+      };
+
+      dlg.querySelector("[data-save-offline]").addEventListener("click", () => commitProvider(false));
+      dlg.querySelector("[data-save-connect]").addEventListener("click", () => {
+        if (!isLocal && !isLogin && form.key.trim().toLowerCase().includes("bad")) {
+          testErr = "连接测试未通过（401 密钥无效）。输入已保留，可改正后重试或先保存。";
+          draw();
+          return;
+        }
+        commitProvider(isLocal || isLogin || form.key.trim().length > 0);
+      });
+    }
+    dlg.querySelector("[data-dlg-close]").addEventListener("click", () => dlg.close());
+  }
+
+  draw();
+  if (!dlg.open) dlg.showModal();
+}
+
+function openEditModelDialog(prov, model, isNew = false) {
+  const dlg = document.getElementById("mainDialog");
+  dlg.classList.add("sm");
+  const draft = isNew
+    ? {id: "", name: "", brand: "其他", ctx: "128K", price: "", vision: false, reasoning: false}
+    : {id: model.id, name: model.name, brand: model.brand || "其他", ctx: model.ctx || "", price: model.price || "", vision: !!model.vision, reasoning: !!model.reasoning};
+
+  function draw() {
+    dlg.innerHTML = '<div class="dlg-shell">' +
+      '<div class="dlg-head"><h3>' + (isNew ? "手动添加模型" : "修改模型参数") + '</h3><button class="win-close" data-dlg-close>' + ICO.x + "</button></div>" +
+      '<div class="dlg-body"><div class="form-grid">' +
+        '<div class="form-field full"><label>模型 ID</label><input class="nb-input mono" data-mf="id" value="' + esc(draft.id) + '" placeholder="例如 claude-sonnet-4-5"' + (!isNew ? " readonly" : "") + "></div>" +
+        '<div class="form-field full"><label>显示名称</label><input class="nb-input" data-mf="name" value="' + esc(draft.name) + '" placeholder="列表里看到的名字"></div>' +
+        '<div class="form-field"><label>上下文窗口</label><input class="nb-input" data-mf="ctx" value="' + esc(draft.ctx) + '" placeholder="如 200K、1M"></div>' +
+        '<div class="form-field"><label>单价（百万字 输入 / 输出）</label><input class="nb-input" data-mf="price" value="' + esc(draft.price) + '" placeholder="如 $3 / $15"></div>' +
+        '<div class="form-field full" style="flex-direction:row;gap:20px;padding-top:4px">' +
+          '<label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><button type="button" class="nb-switch" role="switch" aria-checked="' + draft.vision + '" data-mf-sw="vision"></button> 能看图</label>' +
+          '<label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><button type="button" class="nb-switch" role="switch" aria-checked="' + draft.reasoning + '" data-mf-sw="reasoning"></button> 支持推理</label>' +
+        "</div>" +
+      "</div></div>" +
+      '<div class="dlg-foot"><button class="nb-btn ghost" data-dlg-close>取消</button><button class="nb-btn primary" data-save-model>保存</button></div>' +
+    "</div>";
+
+    dlg.querySelectorAll("[data-mf]").forEach(el => {
+      el.addEventListener("input", () => { draft[el.getAttribute("data-mf")] = el.value; });
+    });
+    dlg.querySelectorAll("[data-mf-sw]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const k = btn.getAttribute("data-mf-sw");
+        draft[k] = !draft[k];
+        draw();
+      });
+    });
+    dlg.querySelectorAll("[data-dlg-close]").forEach(b => b.addEventListener("click", () => dlg.close()));
+    dlg.querySelector("[data-save-model]").addEventListener("click", () => {
+      if (isNew) {
+        if (!draft.id.trim()) { showToast("请填写模型 ID"); return; }
+        prov.models.unshift({
+          id: draft.id.trim(),
+          name: draft.name.trim() || draft.id.trim(),
+          brand: draft.brand,
+          ctx: draft.ctx.trim(),
+          price: draft.price.trim() || "—",
+          vision: draft.vision,
+          reasoning: draft.reasoning,
+          enabled: true,
+          source: "manual",
+          test: null
+        });
+        showToast("已添加 " + (draft.name.trim() || draft.id.trim()));
+      } else {
+        model.name = draft.name.trim() || model.id;
+        model.ctx = draft.ctx.trim();
+        model.price = draft.price.trim() || "—";
+        model.vision = draft.vision;
+        model.reasoning = draft.reasoning;
+        showToast("已保存 " + model.name + " 参数");
+      }
+      dlg.close();
+      render();
+    });
+  }
+  draw();
+  if (!dlg.open) dlg.showModal();
+}
+
+function openPickModelsDialog(prov) {
+  const dlg = document.getElementById("mainDialog");
+  dlg.classList.remove("sm");
+  let q = "";
+  function draw() {
+    const items = prov.models.filter(m => !q || (m.name + " " + m.id).toLowerCase().includes(q.toLowerCase()));
+    dlg.innerHTML = '<div class="dlg-shell">' +
+      '<div class="dlg-head"><h3>挑选 ' + esc(prov.name) + ' 的模型</h3><button class="win-close" data-dlg-close>' + ICO.x + "</button></div>" +
+      '<div class="dlg-body">' +
+        '<div style="display:flex;gap:8px;align-items:center">' +
+          '<div class="models-search-wrap" style="max-width:none;flex:1">' + ICO.search + '<input type="text" placeholder="搜模型名或 ID…" value="' + esc(q) + '" data-pick-q></div>' +
+          '<button class="nb-btn xs" data-pick-all="1">全选</button><button class="nb-btn xs" data-pick-all="0">全不选</button>' +
+        "</div>" +
+        '<div style="max-height:360px;overflow-y:auto;border:1px solid var(--border-color);border-radius:8px">' +
+          items.map(m => '<div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid color-mix(in srgb,var(--border-color) 45%,transparent)">' +
+            '<button class="nb-switch" role="switch" aria-checked="' + m.enabled + '" data-pm="' + esc(m.id) + '"></button>' +
+            '<span style="font-weight:500">' + esc(m.name) + '</span><span class="mono" style="font-size:11px;color:var(--text-muted)">' + esc(m.id) + "</span>" +
+            '<span style="margin-left:auto;font-size:11.5px;color:var(--text-muted)">' + esc(m.ctx || "待补") + "</span>" +
+          "</div>").join("") +
+        "</div>" +
+      "</div>" +
+      '<div class="dlg-foot"><button class="nb-btn primary" data-dlg-close>完成</button></div>' +
+    "</div>";
+    const inp = dlg.querySelector("[data-pick-q]");
+    inp.focus();
+    inp.setSelectionRange(inp.value.length, inp.value.length);
+    inp.addEventListener("input", () => { q = inp.value; draw(); });
+    dlg.querySelectorAll("[data-pm]").forEach(btn => btn.addEventListener("click", () => {
+      const m = prov.models.find(x => x.id === btn.getAttribute("data-pm"));
+      if (m) m.enabled = !m.enabled;
+      draw();
+      render();
+    }));
+    dlg.querySelectorAll("[data-pick-all]").forEach(btn => btn.addEventListener("click", () => {
+      const on = btn.getAttribute("data-pick-all") === "1";
+      for (const m of items) m.enabled = on;
+      draw();
+      render();
+    }));
+    dlg.querySelectorAll("[data-dlg-close]").forEach(b => b.addEventListener("click", () => dlg.close()));
+  }
+  draw();
+  if (!dlg.open) dlg.showModal();
+}
+
+function openDeleteConfirm(prov) {
+  const dlg = document.getElementById("mainDialog");
+  dlg.classList.add("sm");
+  const affectedRoles = state.roles.filter(r => r.binding.startsWith(prov.id + "::")).map(r => r.name);
+  dlg.innerHTML = '<div class="dlg-shell">' +
+    '<div class="dlg-head"><h3>删除 ' + esc(prov.name) + '？</h3><button class="win-close" data-dlg-close>' + ICO.x + "</button></div>" +
+    '<div class="dlg-body">' +
+      '<p style="margin:0;color:var(--text-secondary)">这会移除它的配置与本地密钥。' + (affectedRoles.length ? ("以下角色将变为未指定：" + affectedRoles.join("、") + "。") : "当前没有模型角色绑定到它。") + "</p>" +
+    "</div>" +
+    '<div class="dlg-foot"><button class="nb-btn" data-dlg-close>取消</button><button class="nb-btn primary" style="background:var(--status-danger)" data-confirm-del>删除服务商</button></div>' +
+  "</div>";
+  dlg.querySelectorAll("[data-dlg-close]").forEach(b => b.addEventListener("click", () => dlg.close()));
+  dlg.querySelector("[data-confirm-del]").addEventListener("click", () => {
+    state.providers = state.providers.filter(x => x.id !== prov.id);
+    for (const r of state.roles) if (r.binding.startsWith(prov.id + "::")) r.binding = "";
+    state.selectedProviderId = state.providers[0] ? state.providers[0].id : "__all__";
+    dlg.close();
+    render();
+    showToast("已删除 " + prov.name);
+  });
+  if (!dlg.open) dlg.showModal();
+}
+
+function openWhatIsModelDialog() {
+  const dlg = document.getElementById("mainDialog");
+  dlg.classList.add("sm");
+  dlg.innerHTML = '<div class="dlg-shell">' +
+    '<div class="dlg-head"><h3>模型是什么？</h3><button class="win-close" data-dlg-close>' + ICO.x + "</button></div>" +
+    '<div class="dlg-body" style="color:var(--text-secondary)">' +
+      '<p style="margin:0">服务商提供大语言模型（例如 DeepSeek、Claude、GPT）。填好一把 API 密钥后，NeuroBook 就能帮你续写、润色、核对大纲和整理设定。</p>' +
+      '<p style="margin:0">初次使用推荐 <strong>DeepSeek</strong>：国内直连不用代理，读 10 万字约 2 毛钱，密钥只存在你这台电脑上。</p>' +
+    "</div>" +
+    '<div class="dlg-foot"><button class="nb-btn primary" data-dlg-close>知道了</button></div>' +
+  "</div>";
+  dlg.querySelectorAll("[data-dlg-close]").forEach(b => b.addEventListener("click", () => dlg.close()));
+  if (!dlg.open) dlg.showModal();
+}
+
+// ===== Event Wiring =====
+function bindMainEvents() {
+  const main = document.getElementById("winMain");
+  const current = state.selectedProviderId === "__all__" ? null : getProvider(state.selectedProviderId);
+
+  main.querySelectorAll("[data-tab]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      closePopover();
+      state.tab = btn.getAttribute("data-tab");
+      render();
+    });
+  });
+
+  const gotoUser = main.querySelector("[data-goto-user-scope]");
+  if (gotoUser) gotoUser.addEventListener("click", () => setScope("user"));
+
+  const closeBtn = main.querySelector("[data-win-close]");
+  if (closeBtn) closeBtn.addEventListener("click", () => showToast("原型演示：已触发关闭设置"));
+
+  // Empty state quick connect
+  main.querySelectorAll("[data-quick-connect]").forEach(btn => {
+    btn.addEventListener("click", () => openAddProviderDialog(btn.getAttribute("data-quick-connect")));
+  });
+  const whatBtn = main.querySelector("[data-open-what-is-model]");
+  if (whatBtn) whatBtn.addEventListener("click", openWhatIsModelDialog);
+
+  // Unified "接一家"
+  main.querySelectorAll("[data-open-add-dialog]").forEach(btn => {
+    btn.addEventListener("click", () => openAddProviderDialog(null));
+  });
+
+  // Rail select + right click context menu + keyboard nav
+  main.querySelectorAll("[data-select-prov]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      closePopover();
+      state.selectedProviderId = btn.getAttribute("data-select-prov");
+      state.search = "";
+      state.filterBrand = "all";
+      state.editingNameId = null;
+      render();
+    });
+  });
+  main.querySelectorAll("[data-prov-ctx]").forEach(btn => {
+    btn.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (state.scope === "project") return;
+      const prov = getProvider(btn.getAttribute("data-prov-ctx"));
+      if (!prov) return;
+      openProviderMoreMenu(btn, prov, {x: e.clientX, y: e.clientY});
+    });
+  });
+  const railList = document.getElementById("provRailList");
+  if (railList) {
+    railList.addEventListener("keydown", (e) => {
+      const idx = state.providers.findIndex(p => p.id === state.selectedProviderId);
+      if (e.key === "ArrowDown" && idx < state.providers.length - 1) {
+        e.preventDefault(); state.selectedProviderId = state.providers[idx + 1].id; render(); document.getElementById("provRailList")?.focus();
+      } else if (e.key === "ArrowUp" && idx > 0) {
+        e.preventDefault(); state.selectedProviderId = state.providers[idx - 1].id; render(); document.getElementById("provRailList")?.focus();
+      } else if (e.key === "Delete" && current && state.scope !== "project") {
+        e.preventDefault(); openDeleteConfirm(current);
+      }
+    });
+  }
+
+  // Narrow Provider Switcher (nb-ui frosted-glass Select)
+  const narrowSel = main.querySelector("[data-narrow-prov-select]");
+  if (narrowSel) {
+    narrowSel.addEventListener("click", () => {
+      const items = [
+        {value: "__all__", label: "全部模型", meta: String(totalEnabledModels()), logoHtml: ICO.layers},
+        ...state.providers.map(p => ({
+          value: p.id,
+          label: p.name,
+          meta: p.status === "ok" ? String(p.models.filter(m => m.enabled).length) : p.statusText,
+          logoHtml: renderProviderLogo(p.icon, p.name)
+        }))
+      ];
+      openSelectPopover(narrowSel, {
+        items, value: state.selectedProviderId, searchable: state.providers.length > 6,
+        onSelect: (v) => { state.selectedProviderId = v; state.search = ""; state.filterBrand = "all"; render(); }
+      });
+    });
+  }
+
+  // Provider Header actions
+  if (current) {
+    const moreBtn = main.querySelector("[data-open-prov-more]");
+    if (moreBtn) moreBtn.addEventListener("click", () => openProviderMoreMenu(moreBtn, current));
+
+    const renameBtn = main.querySelector("[data-start-rename]");
+    if (renameBtn) renameBtn.addEventListener("click", () => { state.editingNameId = current.id; render(); main.querySelector("[data-rename-input]")?.select(); });
+
+    const renameInp = main.querySelector("[data-rename-input]");
+    if (renameInp) {
+      const finish = (save) => {
+        if (save && renameInp.value.trim()) current.name = renameInp.value.trim();
+        state.editingNameId = null;
+        render();
+      };
+      renameInp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") finish(true);
+        if (e.key === "Escape") { e.stopPropagation(); finish(false); }
+      });
+      renameInp.addEventListener("blur", () => finish(true));
+    }
+
+    const iconBtn = main.querySelector("[data-open-icon-picker]");
+    if (iconBtn) iconBtn.addEventListener("click", () => openIconPicker(iconBtn, current));
+
+    // Connection collapse/expand
+    main.querySelectorAll("[data-toggle-conn]").forEach(b => b.addEventListener("click", () => {
+      state.connExpanded[current.id] = !isConnExpanded(current);
+      render();
+    }));
+    const advBtn = main.querySelector("[data-toggle-conn-adv]");
+    if (advBtn) advBtn.addEventListener("click", () => {
+      state.connAdvOpen[current.id] = !state.connAdvOpen[current.id];
+      render();
+    });
+
+    // Key input: Enter saves, Esc ONLY cancels draft (NEVER closes Settings window!)
+    const keyInp = main.querySelector("[data-key-input]");
+    if (keyInp) {
+      keyInp.addEventListener("input", () => {
+        const had = !!(state.keyDraft[current.id]);
+        state.keyDraft[current.id] = keyInp.value;
+        if (had !== !!keyInp.value) {
+          render();
+          const ni = document.querySelector("[data-key-input]");
+          if (ni) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); }
+        }
+      });
+      keyInp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); saveKey(current); }
+        if (e.key === "Escape") { e.stopPropagation(); state.keyDraft[current.id] = ""; render(); showToast("已取消本次输入（设置窗口保持打开）"); }
+      });
+    }
+    const focusKey = main.querySelector("[data-focus-key]");
+    if (focusKey) focusKey.addEventListener("click", () => {
+      const ki = main.querySelector("[data-key-input]");
+      if (ki) { ki.focus(); ki.select(); }
+    });
+    const saveKeyBtn = main.querySelector("[data-save-key]");
+    if (saveKeyBtn) saveKeyBtn.addEventListener("click", () => saveKey(current));
+    const cancelKeyBtn = main.querySelector("[data-cancel-key]");
+    if (cancelKeyBtn) cancelKeyBtn.addEventListener("click", () => { state.keyDraft[current.id] = ""; render(); });
+    const eyeBtn = main.querySelector("[data-toggle-key-eye]");
+    if (eyeBtn) eyeBtn.addEventListener("click", () => { state.keyShow[current.id] = !state.keyShow[current.id]; render(); });
+    const clearKeyBtn = main.querySelector("[data-clear-key]");
+    if (clearKeyBtn) clearKeyBtn.addEventListener("click", () => {
+      current.hasKey = false;
+      current.keyHint = "";
+      current.status = "warn";
+      current.statusText = "未填密钥";
+      current.pullError = "已清除密钥，填好新密钥即可继续使用";
+      state.keyDraft[current.id] = "";
+      state.connExpanded[current.id] = true;
+      render();
+      showToast("已清除 " + current.name + " 的密钥");
+    });
+
+    const swToKey = main.querySelector("[data-switch-to-key]");
+    if (swToKey) swToKey.addEventListener("click", () => {
+      current.authKind = "key";
+      current.status = "warn";
+      current.statusText = "未填密钥";
+      current.pullError = "请粘贴 API 密钥后回车保存";
+      render();
+      main.querySelector("[data-key-input]")?.focus();
+    });
+
+    const relogin = main.querySelector("[data-relogin]");
+    if (relogin) relogin.addEventListener("click", () => { current.status = "ok"; current.statusText = "已登录"; render(); showToast("已刷新 ChatGPT 登录状态"); });
+    const logout = main.querySelector("[data-logout]");
+    if (logout) logout.addEventListener("click", () => { current.status = "warn"; current.statusText = "未登录"; current.pullError = "已退出订阅账号，请重新登录"; state.connExpanded[current.id] = true; render(); });
+
+    const urlInp = main.querySelector("[data-url-input]");
+    if (urlInp) urlInp.addEventListener("change", () => { current.url = urlInp.value.trim(); showToast("已更新接口地址"); render(); });
+    const resetUrl = main.querySelector("[data-reset-url]");
+    if (resetUrl) resetUrl.addEventListener("click", () => { current.url = current.defaultUrl; render(); });
+
+    const fmtBtn = main.querySelector("[data-select-format]");
+    if (fmtBtn) fmtBtn.addEventListener("click", () => {
+      openSelectPopover(fmtBtn, {
+        value: current.format,
+        items: Object.entries(FORMAT_LABELS).map(([value, label]) => ({value, label})),
+        onSelect: (v) => { current.format = v; render(); showToast("接口格式已改为 " + FORMAT_LABELS[v]); }
+      });
+    });
+
+    const authBtn = main.querySelector("[data-select-auth]");
+    if (authBtn) authBtn.addEventListener("click", () => {
+      openSelectPopover(authBtn, {
+        value: current.authHeader || "Bearer",
+        items: [{value: "Bearer", label: "Authorization: Bearer"}, {value: "x-api-key", label: "x-api-key 请求头"}, {value: "None", label: "不附带鉴权头"}],
+        onSelect: (v) => { current.authHeader = v; render(); }
+      });
+    });
+
+    const detectBtn = main.querySelector("[data-detect-proto]");
+    if (detectBtn) detectBtn.addEventListener("click", () => {
+      state.detectResult[current.id] = "检测通过：兼容 " + FORMAT_LABELS[current.format];
+      render();
+    });
+
+    main.querySelectorAll("[data-pull-models]").forEach(btn => btn.addEventListener("click", () => {
+      if (current.status === "err" && current.id === "relay-fail" && current.keyHint.endsWith("0003")) {
+        showToast("拉取失败：密钥仍为 401，请先换一把密钥");
+        return;
+      }
+      current.updatedAt = "刚刚";
+      current.pullError = "";
+      if (current.hasKey || current.authKind === "local") {
+        current.status = "ok";
+        current.statusText = current.authKind === "local" ? "本机免密钥" : "连得上";
+      }
+      render();
+      showToast("已重新拉取 " + current.name + " 名单（" + current.models.length + " 个模型）");
+    }));
+
+    const pickBtn = main.querySelector("[data-open-pick-models]");
+    if (pickBtn) pickBtn.addEventListener("click", () => openPickModelsDialog(current));
+    const manualBtn = main.querySelector("[data-open-manual-model]");
+    if (manualBtn) manualBtn.addEventListener("click", () => openEditModelDialog(current, null, true));
+    const testAllBtn = main.querySelector("[data-test-all]");
+    if (testAllBtn) testAllBtn.addEventListener("click", () => {
+      const enabled = current.models.filter(m => m.enabled);
+      state.checkingAll = true;
+      render();
+      setTimeout(() => {
+        state.checkingAll = false;
+        const ok = current.status === "ok";
+        for (const m of enabled.slice(0, 8)) m.test = ok ? {ok: true} : {ok: false, msg: "鉴权失败：密钥无效", raw: "401 Unauthorized"};
+        render();
+        showToast(ok ? ("已测通 " + enabled.length + " 个已启用模型") : "检测失败：请先修正连接密钥");
+      }, 360);
+    });
+  }
+
+  // Search & Filter Popover
+  const sInp = main.querySelector("[data-model-search]");
+  if (sInp) {
+    sInp.addEventListener("input", () => {
+      state.search = sInp.value;
+      render();
+      const next = document.querySelector("[data-model-search]");
+      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+    });
+  }
+  const clrSearch = main.querySelector("[data-clear-search]");
+  if (clrSearch) clrSearch.addEventListener("click", () => { state.search = ""; render(); });
+
+  const filterBtn = main.querySelector("[data-open-filter]");
+  if (filterBtn) filterBtn.addEventListener("click", () => openFilterPopover(filterBtn, current));
+
+  main.querySelectorAll("[data-remove-filter]").forEach(btn => btn.addEventListener("click", () => {
+    const k = btn.getAttribute("data-remove-filter");
+    if (k === "brand") state.filterBrand = "all";
+    else state.filterFlags[k] = false;
+    render();
+  }));
+  main.querySelectorAll("[data-reset-filters]").forEach(btn => btn.addEventListener("click", () => {
+    state.search = "";
+    state.filterBrand = "all";
+    state.filterFlags = {enabled: false, vision: false, reasoning: false, missingCtx: false};
+    render();
+  }));
+
+  // Brand group collapse
+  main.querySelectorAll("[data-toggle-brand]").forEach(btn => btn.addEventListener("click", () => {
+    if (!current) return;
+    const b = btn.getAttribute("data-toggle-brand");
+    const k = current.id + ":" + b;
+    state.collapsedBrands[k] = !state.collapsedBrands[k];
+    render();
+  }));
+
+  // Model Row Actions
+  main.querySelectorAll("[data-toggle-model]").forEach(btn => btn.addEventListener("click", () => {
+    const [pid, mid] = btn.getAttribute("data-toggle-model").split("::");
+    const p = getProvider(pid);
+    const m = p && p.models.find(x => x.id === mid);
+    if (m) { m.enabled = !m.enabled; render(); }
+  }));
+
+  main.querySelectorAll("[data-test-model]").forEach(btn => btn.addEventListener("click", () => {
+    const key = btn.getAttribute("data-test-model");
+    const [pid, mid] = key.split("::");
+    const p = getProvider(pid);
+    const m = p && p.models.find(x => x.id === mid);
+    if (!m) return;
+    state.testingIds[key] = true;
+    render();
+    setTimeout(() => {
+      delete state.testingIds[key];
+      m.test = p.status === "ok"
+        ? {ok: true}
+        : {ok: false, msg: "鉴权失败：服务商拒绝了当前密钥", raw: "401 Incorrect API key provided"};
+      render();
+      showToast(m.test.ok ? (m.name + " 能用") : (m.name + " 用不了，点击红标查看原因"));
+    }, 300);
+  }));
+
+  main.querySelectorAll("[data-edit-model]").forEach(btn => btn.addEventListener("click", () => {
+    const [pid, mid] = btn.getAttribute("data-edit-model").split("::");
+    const p = getProvider(pid);
+    const m = p && p.models.find(x => x.id === mid);
+    if (p && m) openEditModelDialog(p, m, false);
+  }));
+
+  main.querySelectorAll("[data-show-model-err]").forEach(btn => btn.addEventListener("click", () => {
+    const key = btn.getAttribute("data-show-model-err");
+    const [pid, mid] = key.split("::");
+    const p = getProvider(pid);
+    const m = p && p.models.find(x => x.id === mid);
+    if (!m || !m.test) return;
+    const pop = openPopover(btn,
+      '<div style="padding:8px 10px;display:flex;flex-direction:column;gap:7px;width:280px">' +
+        '<div style="font-weight:700;color:var(--status-danger)">未通过测试</div>' +
+        '<div style="font-size:12px;color:var(--text-secondary)">' + esc(m.test.msg) + "</div>" +
+        '<div class="mono" style="font-size:11px;padding:6px 8px;border-radius:6px;background:var(--bg-subtle);color:var(--text-muted);word-break:break-all">' + esc(m.test.raw) + "</div>" +
+        '<div style="display:flex;gap:6px"><button class="nb-btn xs" data-err-retry>重试</button><button class="nb-btn xs primary" data-err-key>去换密钥</button></div>' +
+      "</div>"
+    );
+    pop.querySelector("[data-err-retry]").addEventListener("click", () => { closePopover(); main.querySelector('[data-test-model="' + key + '"]')?.click(); });
+    pop.querySelector("[data-err-key]").addEventListener("click", () => {
+      closePopover();
+      state.connExpanded[p.id] = true;
+      render();
+      document.querySelector("[data-key-input]")?.focus();
+    });
+  }));
+
+  // Roles Tab Events (nb-ui frosted-glass Select!)
+  main.querySelectorAll("[data-role-model]").forEach(btn => btn.addEventListener("click", () => {
+    const role = state.roles.find(r => r.id === btn.getAttribute("data-role-model"));
+    if (!role) return;
+    const items = [{value: "", label: "未指定（用到时会报错）", group: "状态"}];
+    for (const p of state.providers) {
+      for (const m of p.models.filter(x => x.enabled)) {
+        items.push({
+          value: p.id + "::" + m.id,
+          label: m.name,
+          sub: m.id,
+          group: p.name + (p.status !== "ok" ? "（" + p.statusText + "）" : ""),
+          meta: m.ctx || "",
+          logoHtml: renderProviderLogo(p.icon, p.name)
+        });
+      }
+    }
+    openSelectPopover(btn, {
+      items, value: role.binding, searchable: true,
+      onSelect: (v) => { role.binding = v; render(); showToast("已更新“" + role.name + "”模型"); }
+    });
+  }));
+
+  main.querySelectorAll("[data-role-effort]").forEach(btn => btn.addEventListener("click", () => {
+    const role = state.roles.find(r => r.id === btn.getAttribute("data-role-effort"));
+    if (!role) return;
+    openSelectPopover(btn, {
+      items: EFFORT_OPTIONS, value: role.effort,
+      onSelect: (v) => { role.effort = v; render(); }
+    });
+  }));
+
+  const addRoleBtn = main.querySelector("[data-add-custom-role]");
+  if (addRoleBtn) addRoleBtn.addEventListener("click", () => {
+    const dlg = document.getElementById("mainDialog");
+    dlg.classList.add("sm");
+    dlg.innerHTML = '<div class="dlg-shell">' +
+      '<div class="dlg-head"><h3>新建专精角色</h3><button class="win-close" data-dlg-close>' + ICO.x + "</button></div>" +
+      '<div class="dlg-body"><div class="form-grid">' +
+        '<div class="form-field full"><label>角色名称</label><input class="nb-input" data-rn placeholder="例如：审稿、取名、世界观校对"></div>' +
+        '<div class="form-field full"><label>用途说明</label><input class="nb-input" data-rd placeholder="一句话写明做什么"></div>' +
+      "</div></div>" +
+      '<div class="dlg-foot"><button class="nb-btn ghost" data-dlg-close>取消</button><button class="nb-btn primary" data-rs>创建</button></div>' +
+    "</div>";
+    dlg.querySelectorAll("[data-dlg-close]").forEach(b => b.addEventListener("click", () => dlg.close()));
+    dlg.querySelector("[data-rs]").addEventListener("click", () => {
+      const n = dlg.querySelector("[data-rn]").value.trim();
+      if (!n) return;
+      state.roles.push({id: "custom-" + Date.now(), group: "custom", name: n, desc: dlg.querySelector("[data-rd]").value.trim() || "自建专精角色", binding: "", effort: "default"});
+      dlg.close();
+      render();
+      showToast("已新建专精角色“" + n + "”");
+    });
+    dlg.showModal();
+  });
+
+  // Protection Tab Events
+  main.querySelectorAll("[data-compact-mode]").forEach(btn => btn.addEventListener("click", () => {
+    state.protection.compactMode = btn.getAttribute("data-compact-mode");
+    render();
+  }));
+  main.querySelectorAll("[data-step]").forEach(btn => btn.addEventListener("click", () => {
+    const [k, d] = btn.getAttribute("data-step").split(":");
+    state.protection[k] = Math.max(0, state.protection[k] + Number(d));
+    render();
+  }));
+  const orSw = main.querySelector("[data-toggle-or-title]");
+  if (orSw) orSw.addEventListener("click", () => { state.protection.openRouterTitle = !state.protection.openRouterTitle; render(); });
+}
+
+function saveKey(prov) {
+  const val = (state.keyDraft[prov.id] || "").trim();
+  if (!val) return;
+  prov.hasKey = true;
+  prov.keyHint = val.slice(0, 5) + "••••" + val.slice(-4);
+  prov.status = "ok";
+  prov.statusText = "连得上";
+  prov.pullError = "";
+  prov.justAdded = false;
+  state.keyDraft[prov.id] = "";
+  state.connExpanded[prov.id] = false;
+  render();
+  showToast("已保存 " + prov.name + " 新密钥并自动收起连接区");
+}
+
+function openProviderMoreMenu(anchorEl, prov, point = null) {
+  const pop = openPopover(anchorEl,
+    '<button class="nb-menu-item" data-pm-act="rename">' + ICO.edit + " 重命名</button>" +
+    '<button class="nb-menu-item" data-pm-act="icon">' + ICO.sliders + " 更换图标</button>" +
+    '<button class="nb-menu-item" data-pm-act="dup">' + ICO.copy + " 复制一份</button>" +
+    '<button class="nb-menu-item" data-pm-act="adv">' + ICO.key + " 认证、代理与请求头</button>" +
+    '<div class="nb-menu-sep"></div>' +
+    '<button class="nb-menu-item danger" data-pm-act="del">' + ICO.trash + " 删除这家服务商…</button>",
+    {align: "right", point}
+  );
+  pop.querySelectorAll("[data-pm-act]").forEach(btn => btn.addEventListener("click", () => {
+    const act = btn.getAttribute("data-pm-act");
+    closePopover();
+    if (act === "rename") { state.selectedProviderId = prov.id; state.editingNameId = prov.id; render(); document.querySelector("[data-rename-input]")?.select(); }
+    else if (act === "icon") { state.selectedProviderId = prov.id; render(); const logoBtn = document.querySelector("[data-open-icon-picker]"); if (logoBtn) openIconPicker(logoBtn, prov); }
+    else if (act === "dup") {
+      const copy = JSON.parse(JSON.stringify(prov));
+      copy.id = prov.id + "-copy-" + Date.now();
+      copy.name = prov.name + "（副本）";
+      state.providers.push(copy);
+      state.selectedProviderId = copy.id;
+      render();
+      showToast("已复制 " + copy.name);
+    } else if (act === "adv") {
+      state.selectedProviderId = prov.id;
+      state.connExpanded[prov.id] = true;
+      state.connAdvOpen[prov.id] = true;
+      render();
+    } else if (act === "del") {
+      openDeleteConfirm(prov);
+    }
+  }));
+}
+
+function openIconPicker(anchorEl, prov) {
+  const keys = ["deepseek", "openai", "anthropic", "openrouter", "kimi", "zhipu", "gemini", "ollama", "minimax", "qwen", "xai", "mistral", "custom"];
+  const pop = openPopover(anchorEl,
+    '<div style="padding:6px;display:grid;grid-template-columns:repeat(5,32px);gap:4px">' +
+      keys.map(k => '<button class="nb-icon-btn" style="width:32px;height:32px;' + (prov.icon === k ? "background:var(--accent-bg)" : "") + '" data-pick-ico="' + k + '">' + renderProviderLogo(k, prov.name) + "</button>").join("") +
+    "</div>"
+  );
+  pop.querySelectorAll("[data-pick-ico]").forEach(b => b.addEventListener("click", () => {
+    prov.icon = b.getAttribute("data-pick-ico");
+    closePopover();
+    render();
+  }));
+}
+
+function openFilterPopover(anchorEl, prov) {
+  const showBrands = prov && prov.models.length > 12;
+  const brands = ["all", "Claude", "GPT", "Gemini", "DeepSeek", "Qwen", "其他"];
+  const build = () =>
+    '<div class="filter-pop">' +
+      (showBrands ? '<div><div class="filter-pop-sec-title">模型系列</div><div class="filter-pill-wrap">' +
+        brands.map(b => '<button class="filter-pill' + (state.filterBrand === b ? " active" : "") + '" data-fb="' + b + '">' + (b === "all" ? "全部" : b) + "</button>").join("") +
+      "</div></div>" : "") +
+      '<div><div class="filter-pop-sec-title">状态与能力</div><div class="filter-pill-wrap">' +
+        '<button class="filter-pill' + (state.filterFlags.enabled ? " active" : "") + '" data-ff="enabled">仅已启用</button>' +
+        '<button class="filter-pill' + (state.filterFlags.vision ? " active" : "") + '" data-ff="vision">能看图</button>' +
+        '<button class="filter-pill' + (state.filterFlags.reasoning ? " active" : "") + '" data-ff="reasoning">支持推理</button>' +
+        '<button class="filter-pill' + (state.filterFlags.missingCtx ? " active" : "") + '" data-ff="missingCtx">待补窗口</button>' +
+      "</div></div>" +
+      (prov ? '<div class="filter-pop-switch-row"><span>服务商新出的模型自动加入</span><button class="nb-switch" role="switch" aria-checked="' + prov.autoAdd + '" data-f-auto></button></div>' : "") +
+      '<div class="filter-pop-foot"><button class="nb-btn ghost xs" data-f-reset>清空筛选</button><button class="nb-btn primary xs" data-f-done>完成</button></div>' +
+    "</div>";
+
+  const pop = openPopover(anchorEl, build(), {align: "left"});
+  const bind = () => {
+    pop.querySelectorAll("[data-fb]").forEach(b => b.addEventListener("click", () => { state.filterBrand = b.getAttribute("data-fb"); pop.innerHTML = build(); bind(); render(); }));
+    pop.querySelectorAll("[data-ff]").forEach(b => b.addEventListener("click", () => { const k = b.getAttribute("data-ff"); state.filterFlags[k] = !state.filterFlags[k]; pop.innerHTML = build(); bind(); render(); }));
+    const autoBtn = pop.querySelector("[data-f-auto]");
+    if (autoBtn && prov) autoBtn.addEventListener("click", () => { prov.autoAdd = !prov.autoAdd; pop.innerHTML = build(); bind(); });
+    pop.querySelector("[data-f-reset]").addEventListener("click", () => { state.filterBrand = "all"; state.filterFlags = {enabled: false, vision: false, reasoning: false, missingCtx: false}; pop.innerHTML = build(); bind(); render(); });
+    pop.querySelector("[data-f-done]").addEventListener("click", closePopover);
+  };
+  bind();
+}
+
+// ===== Scope & Scenario Controls =====
+function setScope(sc) {
+  state.scope = sc;
+  document.querySelectorAll("[data-scope]").forEach(b => b.classList.toggle("active", b.getAttribute("data-scope") === sc));
+  render();
+}
+
+document.querySelectorAll("[data-scope]").forEach(btn => btn.addEventListener("click", () => setScope(btn.getAttribute("data-scope"))));
+
+function applyScenario(sc) {
+  closePopover();
+  state.search = "";
+  state.filterBrand = "all";
+  state.filterFlags = {enabled: false, vision: false, reasoning: false, missingCtx: false};
+  state.connExpanded = {};
+  state.connAdvOpen = {};
+  state.editingNameId = null;
+  state.scope = "user";
+  document.querySelectorAll("[data-scope]").forEach(b => b.classList.toggle("active", b.getAttribute("data-scope") === "user"));
+
+  if (sc === "empty") {
+    state.providers = [];
+    state.roles = makeDefaultRoles().map(r => ({...r, binding: ""}));
+    state.tab = "providers";
+  } else if (sc === "one") {
+    state.providers = [makeRichProviders()[0]];
+    state.roles = makeDefaultRoles();
+    state.tab = "providers";
+    state.selectedProviderId = "deepseek";
+  } else {
+    state.providers = makeRichProviders();
+    state.roles = makeDefaultRoles();
+    if (sc === "roles") {
+      state.tab = "roles";
+    } else {
+      state.tab = "providers";
+      state.selectedProviderId = sc === "fail401" ? "relay-fail" : (sc === "chatgpt" ? "chatgpt" : (sc === "deepseek" ? "deepseek" : "relay-main"));
+    }
+  }
+  document.querySelectorAll("[data-scenario]").forEach(b => b.classList.toggle("active", b.getAttribute("data-scenario") === sc));
+  render();
+}
+
+document.querySelectorAll("[data-scenario]").forEach(btn => btn.addEventListener("click", () => applyScenario(btn.getAttribute("data-scenario"))));
+
+document.querySelectorAll("[data-w]").forEach(btn => btn.addEventListener("click", () => {
+  const w = btn.getAttribute("data-w");
+  document.getElementById("settingsWin").setAttribute("data-width", w);
+  document.querySelectorAll("[data-w]").forEach(b => b.classList.toggle("active", b.getAttribute("data-w") === w));
+}));
+
+function setTheme(theme) {
+  document.documentElement.setAttribute("data-nb-appearance", theme === "dark" ? "dark" : "light");
+  document.getElementById("themeBtn").textContent = theme === "dark" ? "亮色" : "暗色";
+}
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-nb-appearance");
+  setTheme(cur === "dark" ? "light" : "dark");
+});
+
+// Detect embedded iframe mode & sync with nbdev host theme
+if (window.self !== window.top) {
+  document.body.classList.add("is-embedded");
+}
+const params = new URLSearchParams(location.search);
+if (params.get("theme") === "dark") setTheme("dark");
+if (params.get("scenario")) applyScenario(params.get("scenario"));
+else render();
+
+if (window.nbdev && window.nbdev.context) {
+  setTheme(window.nbdev.context.theme);
+  if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => { if (ctx && ctx.theme) setTheme(ctx.theme); });
+}
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "nb-theme") setTheme(e.data.theme);
+});
+</script>
+</body>
+</html>

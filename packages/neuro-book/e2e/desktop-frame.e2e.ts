@@ -79,7 +79,51 @@ async function openWorkbench(page: Page): Promise<void> {
     await expect(titlebar(page)).toBeVisible();
 }
 
-/** 元素的拖动区域计算值；`app-region` 会被后代继承。 */
+interface Region {
+    readonly mode: "drag" | "no-drag";
+    /** 所在的 `body` 直接子节点的 `data-*` 名、id 或类名，用来按浮层归组。 */
+    readonly owner: string;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+/**
+ * 页面交给壳的拖动区域清单，按 Chromium 的取法（`LayoutObject::AddDraggableRegions`）：可见、值不是 none 的每个盒子一个矩形，
+ * 按文档顺序。普通浏览器页签不上报这份清单，只能这样照算。0 面积的矩形不改命中，略去。
+ */
+const regions = (page: Page): Promise<Region[]> => page.evaluate(() => {
+    const list: Region[] = [];
+    for (const element of document.querySelectorAll("*")) {
+        // SVG 里面的图形不是布局盒子，不上报。
+        if (element instanceof SVGElement && element.ownerSVGElement !== null) continue;
+        const style = getComputedStyle(element);
+        const mode = style.getPropertyValue("-webkit-app-region");
+        if ((mode !== "drag" && mode !== "no-drag") || style.visibility !== "visible" || style.display === "inline" || element.getClientRects().length === 0) continue;
+        const {x, y, width, height} = element.getBoundingClientRect();
+        if (width === 0 || height === 0) continue;
+        const top = element.closest("body > *");
+        list.push({mode, owner: top === null ? "" : top.id || top.getAttribute("class") || "", x, y, width, height});
+    }
+    return list;
+});
+
+/** 一个点按下去是什么：清单按顺序叠加，后盖住前的。 */
+const hit = (list: readonly Region[], x: number, y: number): string => list.filter((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height).at(-1)?.mode ?? "none";
+
+/** 这些元素的中心与四角内侧，按下去各是什么。 */
+async function hitsOf(page: Page, selector: string): Promise<Set<string>> {
+    const list = await regions(page);
+    const points = await page.$$eval(selector, (elements) => elements.flatMap((element) => {
+        const r = element.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0 || getComputedStyle(element).visibility !== "visible") return [];
+        return [[r.x + r.width / 2, r.y + r.height / 2], [r.x + 1, r.y + 1], [r.right - 1, r.bottom - 1], [r.x + 1, r.bottom - 1], [r.right - 1, r.y + 1]];
+    }));
+    return new Set(points.map(([x, y]) => hit(list, x ?? 0, y ?? 0)));
+}
+
+/** 元素的拖动区域计算值。 */
 const region = (page: Page, selector: string): Promise<string[]> => page.$$eval(selector, (elements) => elements.map((element) => getComputedStyle(element).getPropertyValue("-webkit-app-region")));
 
 /** 标题栏里有点击或悬停行为的元素（测量层除外）：每一个都要是 no-drag。 */
@@ -99,10 +143,10 @@ test("工作台：只画窗口按钮、不画后备标题栏；标题栏空白�
     expect(await region(page, "[data-workbench-titlebar]")).toEqual(["drag"]);
     // 完整菜单栏（reka 在 nb-ui Menubar 里渲染的触发器）与 ≡ 两种宽度各验一次。
     expect(await page.locator("[data-workbench-titlebar] [role=menuitem]").count()).toBeGreaterThan(0);
-    expect(new Set(await region(page, INTERACTIVE))).toEqual(new Set(["no-drag"]));
+    expect(await hitsOf(page, INTERACTIVE)).toEqual(new Set(["no-drag"]));
     await page.setViewportSize({width: 700, height: 800});
     await expect(titlebar(page)).toHaveAttribute("data-titlebar-level", /[2-5]/u);
-    expect(new Set(await region(page, INTERACTIVE))).toEqual(new Set(["no-drag"]));
+    expect(await hitsOf(page, INTERACTIVE)).toEqual(new Set(["no-drag"]));
 });
 
 test("工作台：窗口按钮贴住窗口右上角，右栏不压在它下面，两侧够宽时搜索在窗口正中", async ({page}) => {
@@ -114,7 +158,7 @@ test("工作台：窗口按钮贴住窗口右上角，右栏不压在它下面�
         if (buttons === null) throw new Error("没有窗口按钮");
         expect(buttons.x + buttons.width).toBe(width);
         expect(buttons.y).toBe(0);
-        const lastEnd = await page.$$eval("[data-workbench-titlebar] .workbench-titlebar__end > *", (elements) => Math.max(...elements.map((element) => element.getBoundingClientRect().right)));
+        const lastEnd = await page.$$eval("[data-workbench-titlebar] .workbench-titlebar__end > .workbench-titlebar__group > *", (elements) => Math.max(...elements.map((element) => element.getBoundingClientRect().right)));
         expect(lastEnd).toBeLessThanOrEqual(buttons.x);
         // 1280 宽时右栏（布局按钮、条目、窗口按钮的留位）已经比一半宽，搜索往左让，不再居中。
         if (width === 1600) {
@@ -133,11 +177,11 @@ test("红绿灯留着（macOS，标记为 2）：不画窗口按钮，标题栏�
     await expect(controls(page)).toHaveCount(0);
     expect(await sent(page, "window-state-query")).toHaveLength(0);
     expect(await region(page, "[data-workbench-titlebar]")).toEqual(["drag"]);
-    expect(new Set(await region(page, INTERACTIVE))).toEqual(new Set(["no-drag"]));
+    expect(await hitsOf(page, INTERACTIVE)).toEqual(new Set(["no-drag"]));
     // 左栏里最靠左的部件不压在红绿灯的位置（0 到 80px）上；右栏没有给窗口按钮留位，最右的部件贴着标题栏的右内边距。
-    const firstStart = await page.$$eval("[data-workbench-titlebar] .workbench-titlebar__start > *", (elements) => Math.min(...elements.map((element) => element.getBoundingClientRect().left)));
+    const firstStart = await page.$$eval("[data-workbench-titlebar] .workbench-titlebar__start > .workbench-titlebar__group > *", (elements) => Math.min(...elements.map((element) => element.getBoundingClientRect().left)));
     expect(firstStart).toBeGreaterThanOrEqual(80);
-    const lastEnd = await page.$$eval("[data-workbench-titlebar] .workbench-titlebar__end > *", (elements) => Math.max(...elements.map((element) => element.getBoundingClientRect().right)));
+    const lastEnd = await page.$$eval("[data-workbench-titlebar] .workbench-titlebar__end > .workbench-titlebar__group > *", (elements) => Math.max(...elements.map((element) => element.getBoundingClientRect().right)));
     expect(lastEnd).toBeGreaterThan(1600 - 40);
     const search = await page.locator("[data-titlebar-search]").boundingBox();
     if (search === null) throw new Error("没有搜索按钮");
@@ -145,7 +189,7 @@ test("红绿灯留着（macOS，标记为 2）：不画窗口按钮，标题栏�
     // 窄到标题栏要逐级让位：让位把红绿灯的留位算进去，左栏仍不压到红绿灯。
     await page.setViewportSize({width: 700, height: 800});
     await expect(titlebar(page)).toHaveAttribute("data-titlebar-level", /[1-5]/u);
-    expect(await page.$$eval("[data-workbench-titlebar] .workbench-titlebar__start > *", (elements) => Math.min(...elements.map((element) => element.getBoundingClientRect().left)))).toBeGreaterThanOrEqual(80);
+    expect(await page.$$eval("[data-workbench-titlebar] .workbench-titlebar__start > .workbench-titlebar__group > *", (elements) => Math.min(...elements.map((element) => element.getBoundingClientRect().left)))).toBeGreaterThanOrEqual(80);
 });
 
 test("红绿灯留着：“页面不存在”的后备标题栏，标志与标题让开左上角的红绿灯", async ({page}) => {
@@ -259,13 +303,74 @@ test("关闭前询问开着时（模态与 inert 都在）：窗口按钮照样�
     await expect.poll(() => sent(page, "window-control")).toEqual([{type: "window-control", action: "minimize"}]);
 });
 
-test("设置窗口（经 Portal 的浮动窗口）不是拖动区域，点它的顶边不会变成拖窗口", async ({page}) => {
+test("标题栏只划 1 个拖动矩形和至多 3 个不可拖动矩形（场景与 IDE 两种模式），控件之外的空白照常拖动", async ({page}) => {
     await installFrame(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await openWorkbench(page);
+    const inBar = async (): Promise<string[]> => (await regions(page)).filter((r) => r.owner === "app" && r.y < 44).map((r) => r.mode).sort();
+    expect(await inBar()).toEqual(["drag", "no-drag", "no-drag", "no-drag"]);
+    // 搜索按钮右边、右栏控件左边的空白。
+    const search = await page.locator("[data-titlebar-search]").boundingBox();
+    expect(hit(await regions(page), (search?.x ?? 0) + (search?.width ?? 0) + 20, 22)).toBe("drag");
+
+    await page.locator('[data-titlebar-mode-switch] [data-testid="mode-scene"]').click();
+    await expect(page.locator("[data-workbench-titlebar][data-workbench-mode=scene]")).toBeVisible();
+    await expect.poll(inBar).toEqual(["drag", "no-drag", "no-drag", "no-drag"]);
+    expect(await hitsOf(page, INTERACTIVE)).toEqual(new Set(["no-drag"]));
+});
+
+test("设置窗口整个只划一个不可拖动矩形，切分类不改矩形清单；拖到标题栏上按它的顶边仍不是拖窗口（issue #291）", async ({page}) => {
+    await installFrame(page);
+    await page.setViewportSize({width: 1280, height: 800});
     await openWorkbench(page);
     await page.keyboard.press("Control+,");
     const settings = page.getByRole("dialog", {name: "设置"});
     await expect(settings).toBeVisible();
-    expect(await settings.evaluate((element) => getComputedStyle(element).getPropertyValue("-webkit-app-region"))).toBe("no-drag");
+    // 等入场动画走完：动画中面板在缩放，矩形还在变。
+    await settings.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+    const ofDialog = (list: readonly Region[]): Region[] => list.filter((r) => r.owner.includes("settings-dialog"));
+    const before = await regions(page);
+    expect(ofDialog(before)).toHaveLength(1);
+
+    const entries = settings.locator("[data-settings-nav]");
+    const count = await entries.count();
+    expect(count).toBeGreaterThan(5);
+    for (let index = 0; index < Math.min(count, 8); index += 1) {
+        await entries.nth(index).click();
+        await expect(entries.nth(index)).toHaveAttribute("data-settings-nav-current", /.*/u);
+        expect(ofDialog(await regions(page))).toEqual(ofDialog(before));
+    }
+
+    // 按住分区标题那一行的留白拖到页面顶端。
+    const box = await settings.boundingBox();
+    const heading = await settings.locator("[data-settings-heading]").boundingBox();
+    if (box === null || heading === null) throw new Error("没有设置窗口");
+    const grab = {x: heading.x + heading.width / 2, y: heading.y + 6};
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x, 2, {steps: 8});
+    await page.mouse.up();
+    const raised = await settings.boundingBox();
+    expect(raised?.y).toBeLessThan(44);
+    expect(hit(await regions(page), box.x + box.width / 2, (raised?.y ?? 0) + 2)).toBe("no-drag");
+});
+
+test("右键菜单的子菜单在菜单根之外：每级面板各划一个不可拖动矩形，菜单项按下去不是拖窗口", async ({page}) => {
+    await installFrame(page);
+    await openWorkbench(page);
+    const folder = page.locator('[data-explorer-row="project://notes"]');
+    if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
+    await page.locator('[data-explorer-row="project://notes/a.md"]').dblclick();
+    const prose = page.locator("[data-editor-group-active] [data-editor-kind=\"nbook.editor.markdown\"]:visible [data-editor-prose]");
+    await prose.locator("p").first().hover();
+    await page.getByRole("button", {name: "块菜单"}).click();
+    await page.getByRole("menuitem", {name: "转换为"}).click();
+    const submenu = page.locator(".nb-menu-level");
+    await expect(submenu).toBeVisible();
+    await submenu.evaluate((element) => Promise.all(element.getAnimations({subtree: true}).map((animation) => animation.finished)));
+    expect(await hitsOf(page, ".nb-menu-level [role^=menuitem]")).toEqual(new Set(["no-drag"]));
+    // 菜单根一个、子菜单面板一个；菜单项不单独上报。
+    expect((await regions(page)).filter((r) => r.owner.includes("pointer-events-none"))).toHaveLength(2);
 });
 
 test("盖在标题栏上的浮层（命令面板）不是拖动区域", async ({page}) => {
@@ -274,13 +379,14 @@ test("盖在标题栏上的浮层（命令面板）不是拖动区域", async ({
     await page.keyboard.press("Control+Shift+P");
     const input = page.getByRole("combobox", {name: "输入命令，或输入 : 跳到某一行"});
     await expect(input).toBeVisible();
-    const regions = await input.evaluate((element) => {
+    const tops = await input.evaluate((element) => {
         let top: Element = element;
         while (top.parentElement !== null && top.parentElement !== document.body) top = top.parentElement;
-        return [top.id, getComputedStyle(top).getPropertyValue("-webkit-app-region"), getComputedStyle(element).getPropertyValue("-webkit-app-region")];
+        return [top.id, getComputedStyle(top).getPropertyValue("-webkit-app-region")];
     });
-    expect(regions[0]).not.toBe("app");
-    expect(regions.slice(1)).toEqual(["no-drag", "no-drag"]);
+    expect(tops[0]).not.toBe("app");
+    expect(tops[1]).toBe("no-drag");
+    expect(await hitsOf(page, "[role=combobox]")).toEqual(new Set(["no-drag"]));
 });
 
 test("磨砂窗口（<html data-window-backdrop>）：窗体底只罩淡淡的一层、外层面板半透明、编辑器所在的卡片不透明；没有这个属性时面板是不透明的", async ({page}) => {

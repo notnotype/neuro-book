@@ -128,6 +128,8 @@ describe("答复（场景 1、2）", () => {
         const posted = await panel.send("POST", "/api/answers", {workId: "w00001-seed", taskId: "t01-seed", artifactId: "review", version: 1, values: {layout: "cards", approve: true}, comments: {layout: "卡片更直观"}, note: null});
         expect([posted.status, posted.body.errors]).toEqual([200, []]);
         expect(posted.body.revisions.records).toBeGreaterThan(before);
+        // 回应一到，收件箱就不该再挂着刚答完的题。
+        expect((await panel.get("/api/overview")).body.data.inbox).toEqual([]);
         const answer = posted.body.data.answer as {answerId: string; submittedBy: unknown; values: unknown};
         expect([answer.submittedBy, answer.values]).toEqual([{kind: "developer", device: "local"}, {layout: "cards", approve: true}]);
         expect((await git(fixture.main, "show", "--name-only", "--format=%s", "HEAD")).split("\n")).toEqual(["docs(w00001): t01 面板记下 review 的答复", "", `${ARTIFACT_DIR}/answers/${answer.answerId}.json`]);
@@ -514,6 +516,19 @@ describe("外部客户端（空闲超时与断开）", () => {
         expect((JSON.parse(result.stdout) as Body).data.workId).toBe("w00002-slow");
         expect((await readdir(join(fixture.main, ".agents/works"))).sort()).toEqual(["w00001-seed", "w00002-slow"]);
     }, 60_000);
+
+    test("写请求排记录锁时，/api/write-state 说在等；拿到锁、写完之后说没在等", async () => {
+        const fixture = await createFixture("write-waiting");
+        const panel = await startPanel(fixture);
+        const waiting = async () => (await panel.send("POST", "/api/write-state/probe-1", {})).body.data.waiting;
+        const lock = await acquireRecordsLock(fixture.main);
+        const posted = panel.send("POST", "/api/works", {slug: "queued", title: "排队", goal: "等锁。", taskSlug: "first"}, {"X-Nbdev-Write": "probe-1"});
+        for (let attempt = 0; attempt < 200 && !await waiting(); attempt += 1) await Bun.sleep(25);
+        expect(await waiting()).toBe(true);
+        await lock.release();
+        expect((await posted).status).toBe(200);
+        expect(await waiting()).toBe(false);
+    }, 30_000);
 
     test("客户端 3 秒后断开、锁在那之后才放：什么都不写（request_aborted 只进日志）", async () => {
         const fixture = await createFixture("write-abort");

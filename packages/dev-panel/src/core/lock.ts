@@ -163,16 +163,16 @@ async function currentToken(lockDir: string): Promise<string | null> {
  * 取主工作区的记录锁 `.local/agent/registry.json.lock/`。只支持 Linux：持锁者是否存活按 `/proc/<pid>/stat` 的启动时刻判断，
  * 不靠心跳，持锁者长时间等 Git 也不会被判过期。持锁者已死就按墓碑改名接管；持锁者活着就随机退避，等到 `waitMs` 为止。
  */
-export async function acquireRecordsLock(mainRoot: string, waitMs: number = DEFAULT_LOCK_WAIT_MS): Promise<RecordsLock> {
+export async function acquireRecordsLock(mainRoot: string, waitMs: number = DEFAULT_LOCK_WAIT_MS, onWait?: (waiting: boolean) => void): Promise<RecordsLock> {
     const {lockDir, tmpRoot} = agentPaths(mainRoot);
-    return acquireDirectoryLock(lockDir, tmpRoot, waitMs, "记录锁");
+    return acquireDirectoryLock(lockDir, tmpRoot, waitMs, "记录锁", onWait);
 }
 
 /**
  * 同一套目录锁的通用入口（`what` 写进错误与警告）：记录锁之外，`run/procs/` 的登记也用它（t14）。
  * `tmpRoot` 要与锁目录在同一个文件系统上（组装好再改名）。
  */
-export async function acquireDirectoryLock(lockDir: string, tmpRoot: string, waitMs: number, what: string): Promise<RecordsLock> {
+export async function acquireDirectoryLock(lockDir: string, tmpRoot: string, waitMs: number, what: string, onWait?: (waiting: boolean) => void): Promise<RecordsLock> {
     await mkdir(tmpRoot, {recursive: true});
     const startTicks = await processStartTicks(process.pid);
     if (startTicks === null) throw new NbdevError("lock_failed", "读不到本进程的启动时刻（需要 Linux 的 /proc）");
@@ -187,6 +187,12 @@ export async function acquireDirectoryLock(lockDir: string, tmpRoot: string, wai
     };
     const startedAt = Date.now();
     const takeovers: Warning[] = [];
+    let waiting = false;
+    const report = (value: boolean) => {
+        if (value === waiting) return;
+        waiting = value;
+        onWait?.(value);
+    };
     for (;;) {
         if (await tryCreateLock(lockDir, tmpRoot, owner)) break;
         const observation = await inspectLock(lockDir);
@@ -201,7 +207,10 @@ export async function acquireDirectoryLock(lockDir: string, tmpRoot: string, wai
             }
             continue;
         }
+        // 走到这里，锁在一个活着的进程手里：这才算“在等别的写入”。
+        report(true);
         if (Date.now() - startedAt >= waitMs) {
+            report(false);
             const holder: LockHolder = {pid: observation.owner.pid, startedAt: observation.owner.startedAt, command: observation.owner.command, cwd: observation.owner.cwd, alive: true};
             throw new NbdevError("lock_timeout", `等${what}超过 ${Math.round(waitMs / 1000)} 秒，持锁者 pid ${holder.pid} 仍在运行`, {
                 details: {lockDir, waitedMs: Date.now() - startedAt, holder},
@@ -209,6 +218,7 @@ export async function acquireDirectoryLock(lockDir: string, tmpRoot: string, wai
         }
         await sleep(50 + Math.floor(Math.random() * 200));
     }
+    report(false);
     const isHeld = async () => await currentToken(lockDir) === owner.token;
     return {
         token: owner.token,

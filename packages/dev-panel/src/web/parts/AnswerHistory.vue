@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import {Button, Collapsible} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
+import type {AnswerAnnotation} from "../../core/annotations.js";
 import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl} from "../host/answers.js";
 import {relativeTime} from "../host/format.js";
 import type {AnswerRecord, QuestionState} from "../host/types.js";
+import AnnotationList from "./AnnotationList.vue";
 import AttachmentStrip, {type AttachmentTile} from "./AttachmentStrip.vue";
 
-/** 产物页侧栏里的答复记录：每份答复的时间、来源、备注与全部图片，只读。契约见同名 .md。 */
+/** 产物页侧栏里的答复记录：每份答复的时间、来源、备注、标注与全部图片，只读。契约见同名 .md。 */
 const props = defineProps<{answers: AnswerRecord[]; questions: QuestionState[]; attachmentBase: string | null}>();
+const emit = defineEmits<{revealAnnotation: [annotation: AnswerAnnotation]}>();
 
 const RECENT = 3;
 const open = ref(true);
@@ -28,7 +31,12 @@ function tiles(answer: AnswerRecord): AttachmentTile[] {
 function meta(answer: AnswerRecord): string {
     const by = answer.submittedBy.kind === "developer" ? "面板" : "代录";
     const count = Object.keys(answer.values).length;
-    return [relativeTime(answer.submittedAt), by, count > 0 ? `答了 ${count} 题` : "没有改答案", `v${answer.artifactVersion}`].join(" · ");
+    const annCount = (answer.annotations ?? []).length;
+    const summary: string[] = [];
+    if (count > 0) summary.push(`答了 ${count} 题`);
+    if (annCount > 0) summary.push(`${annCount} 条标注`);
+    if (summary.length === 0) summary.push("没有改答案");
+    return [relativeTime(answer.submittedAt), by, ...summary, `v${answer.artifactVersion}`].join(" · ");
 }
 </script>
 
@@ -43,6 +51,12 @@ function meta(answer: AnswerRecord): string {
             <li v-for="answer in shown" :key="answer.answerId" class="nbdev-stack-tight">
                 <p class="nbdev-note nbdev-num">{{ meta(answer) }}</p>
                 <p v-if="answer.note && answer.note.trim() !== ''" class="whitespace-pre-wrap break-words">{{ answer.note }}</p>
+                <AnnotationList
+                    v-if="(answer.annotations ?? []).length > 0"
+                    :annotations="answer.annotations!"
+                    :editable="false"
+                    @reveal="(ann) => emit('revealAnnotation', ann)"
+                />
                 <AttachmentStrip :items="tiles(answer)" label="这份答复附的图片" />
             </li>
         </ol>

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>核对单两种画法对比</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232b5f7e'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fdfbf7' font-family='system-ui,sans-serif' font-size='18' font-weight='700'%3En%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-nbdev-ui="custom">
+<section
+    class="board-shell"
+    id="q-sheet-pick"
+    data-nbdev-question="sheet-pick"
+    data-nbdev-type="single"
+    data-nbdev-recommend="radio-row"
+>
+    <header class="board-head">
+        <h1 class="board-title">核对单选哪种样子？</h1>
+
+        <div class="board-tools" data-nbdev-skip>
+            <div class="preset-trough" role="group" aria-label="内容情形">
+                <button type="button" class="preset-btn is-active" data-preset="default">常规</button>
+                <button type="button" class="preset-btn" data-preset="light3">3 题 0 标注</button>
+                <button type="button" class="preset-btn" data-preset="dense8">8 题 3 标注</button>
+                <button type="button" class="preset-btn" data-preset="missed">未答</button>
+                <button type="button" class="preset-btn" data-preset="offpage">页外题</button>
+                <button type="button" class="preset-btn" data-preset="long">长答案</button>
+            </div>
+            <button type="button" class="tool-icon-btn" id="btn-toggle-theme" aria-label="切换明暗" title="切换明暗"></button>
+        </div>
+    </header>
+
+    <div class="compare-workspace" role="radiogroup" aria-label="核对单样子选择">
+        <div class="compare-grid">
+            <section class="draft-col" data-col="all-open">
+                <div
+                    class="choice-card"
+                    role="radio"
+                    tabindex="0"
+                    aria-checked="false"
+                    data-nbdev-option="all-open"
+                    data-nbdev-label="选项按钮版"
+                    data-pick-val="all-open"
+                >
+                    <span class="choice-radio" aria-hidden="true" data-nbdev-skip></span>
+                    <div class="choice-body">
+                        <div class="choice-name-row">
+                            <span class="choice-name">选项按钮版</span>
+                        </div>
+                        <p class="choice-desc" data-nbdev-skip>选项画成整排轻按钮，选中整块亮起</p>
+                    </div>
+                </div>
+
+                <div class="stage-frame" data-stage="all-open" data-nbdev-skip>
+                    <div class="left-scene" id="left-scene"></div>
+                    <div class="stage-mount" id="left-sheet-mount"></div>
+                </div>
+            </section>
+
+            <section class="draft-col" data-col="radio-row">
+                <div
+                    class="choice-card"
+                    role="radio"
+                    tabindex="0"
+                    aria-checked="false"
+                    data-nbdev-option="radio-row"
+                    data-nbdev-label="单选圈版"
+                    data-pick-val="radio-row"
+                >
+                    <span class="choice-radio" aria-hidden="true" data-nbdev-skip></span>
+                    <div class="choice-body">
+                        <div class="choice-name-row">
+                            <span class="choice-name">单选圈版</span>
+                            <span class="rec-pill" data-nbdev-skip>推荐</span>
+                        </div>
+                        <p class="choice-desc" data-nbdev-skip>选项画成单选圈，自己写的话用楷体</p>
+                    </div>
+                </div>
+
+                <div class="stage-frame stage-frame-b" data-stage="radio-row" data-nbdev-skip>
+                    <iframe
+                        class="b-frame"
+                        id="frame-radio-row"
+                        title="单选圈版核对单"
+                    ></iframe>
+                </div>
+            </section>
+        </div>
+
+        <!-- __other__ 为 nbdev 内建值，不写入 data-nbdev-option，通过 window.nbdev.draft 同步提交。 -->
+        <div
+            class="choice-card choice-card-other"
+            role="radio"
+            tabindex="0"
+            aria-checked="false"
+            data-pick-val="__other__"
+            data-nbdev-skip
+        >
+            <span class="choice-radio" aria-hidden="true"></span>
+            <span class="choice-name choice-other-label">都不要，按我说的来</span>
+            <input
+                type="text"
+                id="board-other-input"
+                class="choice-other-input"
+                placeholder="直接写下你的想法，填字即选中"
+                aria-label="都不要，按我说的来"
+            >
+        </div>
+    </div>
+</section>
+
+<template id="sheet-assets">
+    <img src="b/img/chat.webp" alt="">
+    <img src="b/img/chat-real.webp" alt="">
+    <img src="b/img/detail.webp" alt="">
+    <img src="b/img/home.webp" alt="">
+    <img src="b/img/settings.webp" alt="">
+    <img src="b/img/settings-real.webp" alt="">
+    <img src="b/img/why-draft.webp" alt="">
+    <img src="b/img/why-real.webp" alt="">
+</template>
+
+<script src="b/data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

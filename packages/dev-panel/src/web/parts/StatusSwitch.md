@@ -21,7 +21,7 @@ interface StatusSwitchProps {
     /** 请求进行中；必填 */
     pending: boolean;
     /** 请求超过 2 秒还没回来；必填 */
-    slow: boolean;
+    slowText: string;
 }
 interface StatusSwitchEmits {
     /** 确认改成这个状态 */

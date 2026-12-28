@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00022-dev-panel",
+    "taskId": "t29-review-flow-redesign",
+    "artifactId": "sheet",
+    "answerId": "20261228T053415054Z-f9cae684",
+    "artifactVersion": 5,
+    "contentHash": "9f3e1f3b93c3fbf48a940a74acb94cb515b875a85110b50dfc1e68625d333568",
+    "submittedAt": "2026-12-28T05:34:14.158Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "sheet-pick": "all-open"
+    },
+    "comments": {},
+    "note": null
+}

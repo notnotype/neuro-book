@@ -27,7 +27,7 @@ export function useStatusChange(endpoint: () => string, expectedHash: () => stri
     async function send(status: string, hash: string, includeUncommitted: boolean): Promise<void> {
         last = status;
         notice.value = null;
-        const outcome = await write.run(() => sendJson<WriteData & {next: string}>("POST", endpoint(), {status, expectedHash: hash, includeUncommitted}));
+        const outcome = await write.run((writeId) => sendJson<WriteData & {next: string}>("POST", endpoint(), {status, expectedHash: hash, includeUncommitted}, writeId));
         if (outcome.ok) {
             pending.value = null;
             notice.value = successNotice("状态已改", outcome.body);
