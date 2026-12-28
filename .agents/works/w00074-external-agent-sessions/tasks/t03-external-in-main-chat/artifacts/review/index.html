@@ -1668,7 +1668,7 @@ svg { display: block; flex-shrink: 0; }
   <div class="q-block" id="q2">
     <div class="q-head">
       <h2>2. 中途换过去接着聊（重点：Antigravity → 自己的 API），这套搬家流程行吗？</h2>
-      <span class="new-cap-tag" data-nbdev-skip>需新增：导入历史建内置会话、前情交接摘要</span>
+      <span class="new-cap-tag" data-nbdev-skip>需新增：把聊过的内容搬到新对话</span>
     </div>
 
     <div class="q-split">
@@ -1722,7 +1722,7 @@ svg { display: block; flex-shrink: 0; }
   <div class="q-block" id="q3">
     <div class="q-head">
       <h2>3. Bot 聊天选 Codex / Antigravity：还是这个 Bot、换外部程序来回答，理解对吗？</h2>
-      <span class="new-cap-tag" data-nbdev-skip>需新增：注入 Bot 人设记忆、放开 bot://memory/ 写入</span>
+      <span class="new-cap-tag" data-nbdev-skip>需新增：把 Bot 的人设和记忆交给外部程序</span>
     </div>
 
     <div class="q-split">
@@ -2592,7 +2592,7 @@ svg { display: block; flex-shrink: 0; }
       } else {
         const lossLine = targetIsExt
           ? '会带标题、作品与前情摘要，原对话的完整工具卡和旧思考留着随时可看。'
-          : '对话与图片都会带过去；本机补丁记录转成文字摘要，旧思考不带签名。' + (q2State.longChat ? '内容较长，换过去后将自动压缩较早部分。' : '');
+          : '对话与图片都会带过去；它自己改文件的记录会变成一段文字摘要。' + (q2State.longChat ? '内容较长，换过去后将自动压缩较早部分。' : '');
         const headLine = targetIsExt
           ? '带前情换到 ' + programShort(targetModel.kind) + ' · ' + targetModel.label
           : '带当前对话与 1 张图，换到 ' + targetModel.label;
