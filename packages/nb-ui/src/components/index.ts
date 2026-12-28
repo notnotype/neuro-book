@@ -80,7 +80,7 @@ export type {DropdownMenuItemData, DropdownMenuItemType} from "./popup/dropdown-
 export type {IconButtonSize, IconButtonVariant} from "./controls/IconButton.vue";
 export type {FocusRingStyle} from "./controls/focus-ring";
 export type {MenubarItemData, MenubarMenuData} from "./popup/Menubar.vue";
-export type {SegmentedControlOption, SegmentedControlSize, SegmentedControlValue, SegmentedControlVariant} from "./controls/SegmentedControl.vue";
+export type {SegmentedControlIndicator, SegmentedControlIndicatorTone, SegmentedControlOption, SegmentedControlSize, SegmentedControlValue, SegmentedControlVariant} from "./controls/SegmentedControl.vue";
 export type {SwitchSize} from "./controls/Switch.vue";
 export type {TabsItem, TabsSize} from "./controls/Tabs.vue";
 export type {BadgeSize, BadgeTone, BadgeVariant} from "./display/Badge.vue";

@@ -439,6 +439,37 @@ describe("nb-ui components", () => {
         wrapper.unmount();
     });
 
+    it("segmented control indicator: 选项带提醒点时画语义圆点并把说明拼进可访问名称与提示，去掉后一并消失", async () => {
+        const wrapper = mount(SegmentedControl, {
+            props: {
+                modelValue: "providers",
+                options: [
+                    {label: "服务商", value: "providers"},
+                    {label: "谁来做", value: "roles", indicator: {tone: "danger", label: "有角色未绑定或不可用"}},
+                    {label: "保护与压缩", value: "protection"},
+                ],
+            },
+        });
+        const buttons = wrapper.findAll("button");
+        expect(buttons[0]!.find("[data-segmented-indicator-dot]").exists()).toBe(false);
+        const dot = buttons[1]!.get("[data-segmented-indicator-dot]");
+        expect(dot.attributes("data-tone")).toBe("danger");
+        expect(dot.attributes("aria-hidden")).toBe("true");
+        expect(buttons[1]!.attributes("aria-label")).toBe("谁来做，有角色未绑定或不可用");
+        expect(buttons[1]!.attributes("title")).toBe("谁来做 — 有角色未绑定或不可用");
+
+        await wrapper.setProps({
+            options: [
+                {label: "服务商", value: "providers"},
+                {label: "谁来做", value: "roles"},
+                {label: "保护与压缩", value: "protection"},
+            ],
+        });
+        expect(wrapper.findAll("button")[1]!.find("[data-segmented-indicator-dot]").exists()).toBe(false);
+        expect(wrapper.findAll("button")[1]!.attributes("aria-label")).toBe("谁来做");
+        wrapper.unmount();
+    });
+
     it("renders notifications with theme tone classes", () => {
         const notification = useNotification();
         const id = notification.success("保存成功");
