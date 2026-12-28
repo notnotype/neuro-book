@@ -624,10 +624,6 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     .workbench-panel-head--view-start .workbench-panel-head__end:has(> .workbench-panel-head__view-end:not(:empty)) > .workbench-panel-head__actions[data-hover-actions="frame"]:not(:has([aria-pressed="true"])) {
         right: calc(100% + var(--space-1));
     }
-
-    :global([data-hover-actions-scope]:not(:hover):not(:focus-within):not([data-hover-actions-active])) .workbench-panel-head--view-start .workbench-panel-head__end > .workbench-panel-head__actions[data-hover-actions="frame"]:not([data-nb-agent-reveal]):not(:has([aria-expanded="true"], [data-state="open"], [aria-pressed="true"])) {
-        pointer-events: none;
-    }
 }
 
 /* 接管标题区时单独的展开标记。 */
