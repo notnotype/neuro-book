@@ -1,0 +1,43 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "batch1",
+    "answerId": "20261228T084529556Z-7563a888",
+    "artifactVersion": 4,
+    "contentHash": "5cb62ee03467cc67b2b8990207a5f65fda67484bf39335e3eeeb91512ffaa9f6",
+    "submittedAt": "2026-12-28T08:45:29.408Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "b1r-main": "ok",
+        "b1r-fail": "other"
+    },
+    "comments": {
+        "b1r-main": "但这里还是有一点小问题，比如这个地方。1. 模型下面这张卡片的左右边框，好像被左右下这三个边框截断了。\n\n2. 星河中转站下一行的“密钥已存”，这个地方不是很好看。\n\n3. 展开连接这里，可能也做得不是很好。\n\n4. 服务商与模型上面的“服务商谁来做保护与压缩”，这个切换我觉得做得比较丑，可能是这个组件的问题。这个组件你可以随时改，UI规范里是允许随时改的，好看就行。",
+        "b1r-fail": "这个地方是不是要对齐呀？比如清除这个地方，清除是不是直接能放到这个输入框里面？这里可能还是这个组件的问题。\n\n当然，你要反思一下：每次都犯这种错误，不应该啊。还有就是，这个认证代理请求头，这个地方可能还有更好的做法吧。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261228T084529556Z-7563a888/1.png",
+            "questionId": "b1r-main",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 215278,
+            "width": 703,
+            "height": 781
+        },
+        {
+            "key": "20261228T084529556Z-7563a888/2.png",
+            "questionId": "b1r-fail",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 75239,
+            "width": 700,
+            "height": 299
+        }
+    ]
+}
