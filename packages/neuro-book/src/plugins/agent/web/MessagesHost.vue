@@ -345,7 +345,7 @@ defineExpose({
                     <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
                 </div>
                 <Transition name="contact-cover-fade">
-                    <ContactCover v-if="cover !== null" :cover="cover" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList()" />
+                    <ContactCover v-if="cover !== null" :cover="cover" :window-drag="ownHead" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList()" />
                 </Transition>
             </div>
         </AgentMessages>

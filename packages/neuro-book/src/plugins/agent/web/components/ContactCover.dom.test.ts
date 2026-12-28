@@ -7,6 +7,7 @@ import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+import {windowDragRegion} from "nbook/plugins/workbench/web/layout-drag";
 
 import {AGENT_TEXT_NAMESPACE} from "../../shared/text";
 import {agentCatalogs} from "../text";
@@ -82,5 +83,17 @@ describe("盖层的英文界面", () => {
         expect(inDesk.get("[data-messages-missing]").text()).toBe("This bot couldn't be found.");
         expect(inDesk.find("[data-messages-pick-bot-open]").exists()).toBe(false);
         expect(inDesk.get("[data-messages-cover-close]").attributes("aria-label")).toBe("Close");
+    });
+
+    it("自绘头的浮动窗盖着无模型第一屏时，顶端留出 data-window-drag 拖动带；非浮窗不画", () => {
+        const plain = mount(ContactCover, {props: {cover: {kind: "no-model", name: "星璃"}}, global: chinese, attachTo: document.body});
+        mounted.push(plain);
+        expect(plain.find("[data-window-drag]").exists()).toBe(false);
+
+        const floating = mount(ContactCover, {props: {cover: {kind: "no-model", name: "星璃"}, windowDrag: true}, global: chinese, attachTo: document.body});
+        mounted.push(floating);
+        const band = floating.get("[data-window-drag]");
+        expect(windowDragRegion(band.element)).toBe(band.element);
+        expect(windowDragRegion(floating.get("[data-model-door-connect]").element)).toBeNull();
     });
 });
