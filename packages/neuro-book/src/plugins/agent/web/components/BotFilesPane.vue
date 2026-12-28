@@ -31,6 +31,15 @@ const selectedEntry = computed<BotFileEntry>(() => {
     }
     return props.view.persona;
 });
+
+/** 去掉 scheme 前缀后的相对位置，作文件头条的安静副行（如 `memory/星瑕词表与地名.md`）。 */
+const selectedMeta = computed(() => {
+    const entry = selectedEntry.value;
+    const raw = entry.address.replace(/^[a-z][a-z0-9+.-]*:\/\//iu, "");
+    const parts = raw.split("/").filter(Boolean);
+    const shortPath = parts.length > 1 ? parts.slice(1).join("/") : entry.name;
+    return entry.kind === "persona" ? `${shortPath} · ${t("conversation.botFiles.personaGroup")}` : shortPath;
+});
 </script>
 
 <template>
@@ -85,18 +94,24 @@ const selectedEntry = computed<BotFileEntry>(() => {
                             </button>
                         </div>
                     </div>
-                    <button type="button" class="bf-pane__reveal nb-ui-focus-ring-inset" data-bot-files-reveal @click="emit('reveal')">
-                        <span class="i-lucide-folder-tree bf-pane__ico" aria-hidden="true" />
-                        <span>{{ t("conversation.botFiles.reveal") }}</span>
-                    </button>
+                    <div class="bf-pane__sidebar-foot">
+                        <button type="button" class="bf-pane__reveal nb-ui-focus-ring-inset" data-bot-files-reveal @click="emit('reveal')">
+                            <span class="i-lucide-folder-tree bf-pane__ico" aria-hidden="true" />
+                            <span>{{ t("conversation.botFiles.reveal") }}</span>
+                        </button>
+                    </div>
                 </aside>
                 <div class="bf-pane__preview">
                     <header class="bf-pane__preview-head">
-                        <span class="bf-pane__preview-name" :title="selectedEntry.name">{{ selectedEntry.name }}</span>
+                        <div class="bf-pane__preview-titles">
+                            <span class="bf-pane__preview-name" :title="selectedEntry.name">{{ selectedEntry.name }}</span>
+                            <span class="bf-pane__preview-meta" :title="selectedEntry.address">{{ selectedMeta }}</span>
+                        </div>
                         <Button
                             size="sm"
-                            variant="primary"
+                            variant="secondary"
                             icon-class="i-lucide-pencil"
+                            class="bf-pane__open-btn"
                             data-bot-files-open-editor
                             @click="emit('open', selectedEntry.kind, selectedEntry.address)"
                         >
@@ -146,12 +161,12 @@ const selectedEntry = computed<BotFileEntry>(() => {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     width: 100%;
-    max-width: 840px;
+    max-width: 920px;
     min-height: 0;
     margin-inline: auto;
-    padding: 16px 20px 20px;
+    padding: 18px 24px 22px;
 }
 
 .bf-pane__reminders {
@@ -159,9 +174,9 @@ const selectedEntry = computed<BotFileEntry>(() => {
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    border: var(--border-w) solid color-mix(in srgb, var(--status-warning) 28%, transparent);
+    border: var(--border-w) solid color-mix(in srgb, var(--status-warning) 26%, var(--divider));
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--status-warning) 9%, var(--panel-surface));
+    background: color-mix(in srgb, var(--status-warning) 7%, var(--panel-surface));
     color: var(--text-main);
     font-size: var(--text-xs);
 }
@@ -180,17 +195,17 @@ const selectedEntry = computed<BotFileEntry>(() => {
 .bf-pane__grid {
     display: grid;
     flex: 1 1 auto;
-    grid-template-columns: 212px minmax(0, 1fr);
-    gap: 20px;
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: 22px;
     min-height: 0;
 }
 
 .bf-pane__sidebar {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     min-height: 0;
-    padding-right: 14px;
+    padding-right: 16px;
     border-right: var(--border-w) solid var(--divider);
 }
 
@@ -207,10 +222,11 @@ const selectedEntry = computed<BotFileEntry>(() => {
 
 .bf-pane__heading {
     margin: 0;
-    padding: 0 8px;
+    padding: 0 8px 2px;
     color: var(--text-muted);
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) - 0.5px);
     font-weight: var(--weight-strong);
+    letter-spacing: 0.02em;
 }
 
 .bf-pane__list {
@@ -219,6 +235,12 @@ const selectedEntry = computed<BotFileEntry>(() => {
     flex-direction: column;
     gap: 2px;
     overflow-y: auto;
+}
+
+.bf-pane__sidebar-foot {
+    flex-shrink: 0;
+    padding-top: 8px;
+    border-top: var(--border-w) solid var(--divider);
 }
 
 .bf-pane__row,
@@ -234,7 +256,7 @@ const selectedEntry = computed<BotFileEntry>(() => {
     background: transparent;
     color: var(--text-secondary);
     font: inherit;
-    font-size: 13px;
+    font-size: calc(var(--text-xs) + 0.5px);
     text-align: start;
     cursor: pointer;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
@@ -242,27 +264,34 @@ const selectedEntry = computed<BotFileEntry>(() => {
 
 .bf-pane__row:hover,
 .bf-pane__reveal:hover {
-    background: var(--bg-subtle);
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--panel-surface));
     color: var(--text-main);
 }
 
 .bf-pane__row.is-active {
-    background: var(--bg-main);
+    background: color-mix(in srgb, var(--bg-hover) 88%, var(--panel-surface));
     color: var(--text-main);
     font-weight: var(--weight-medium);
 }
 
+.bf-pane__row.is-active:hover {
+    background: color-mix(in srgb, var(--bg-hover) 94%, var(--text-main));
+}
+
 :root[data-nb-appearance="dark"] .bf-pane__row:hover,
 :root[data-nb-appearance="dark"] .bf-pane__reveal:hover {
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-hover) 48%, var(--panel-surface));
 }
 
 :root[data-nb-appearance="dark"] .bf-pane__row.is-active {
-    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-hover) 78%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .bf-pane__row.is-active:hover {
+    background: color-mix(in srgb, var(--bg-hover) 88%, var(--text-main));
 }
 
 .bf-pane__reveal {
-    flex-shrink: 0;
     color: var(--text-muted);
     font-size: var(--text-xs);
 }
@@ -288,7 +317,7 @@ const selectedEntry = computed<BotFileEntry>(() => {
 .bf-pane__preview {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     min-width: 0;
     min-height: 0;
 }
@@ -298,32 +327,113 @@ const selectedEntry = computed<BotFileEntry>(() => {
     flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
+    padding-bottom: 2px;
+}
+
+.bf-pane__preview-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
 }
 
 .bf-pane__preview-name {
     min-width: 0;
     overflow: hidden;
     color: var(--text-main);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
+    font-size: calc(var(--text-sm) + 0.5px);
+    font-weight: 650;
+    line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
+.bf-pane__preview-meta {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bf-pane__open-btn {
+    flex-shrink: 0;
+}
+
+/* 书房纸面阅读区：轻边暖底 + 克制出版级标题字号阶梯（对齐 r6-final `.mem-preview-area` / `.mem-md-h`），不沿用默认巨型浏览器 H1。 */
 .bf-pane__preview-body {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 14px 16px;
+    padding: 20px 24px;
     overflow-y: auto;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 48%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 30%, var(--panel-surface));
     user-select: text;
+    scrollbar-width: thin;
 }
 
 :root[data-nb-appearance="dark"] .bf-pane__preview-body {
-    background: color-mix(in srgb, var(--bg-hover) 32%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-hover) 24%, var(--panel-surface));
+}
+
+.bf-pane__preview-body :deep(.nb-markdown) {
+    --markdown-font-size: calc(var(--text-sm) - 0.5px);
+    --markdown-line-height: 1.78;
+    --markdown-block-gap: 9px;
+    color: var(--text-main);
+    font-size: calc(var(--text-sm) - 0.5px);
+    line-height: 1.78;
+}
+
+.bf-pane__preview-body :deep(.nb-markdown h1) {
+    margin: 0 0 12px;
+    padding-bottom: 10px;
+    border-bottom: var(--border-w) solid var(--divider);
+    color: var(--text-main);
+    font-family: var(--font-display);
+    font-size: calc(var(--text-lg) + 1px);
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.bf-pane__preview-body :deep(.nb-markdown h2) {
+    margin: 18px 0 8px;
+    color: var(--text-main);
+    font-family: var(--font-display);
+    font-size: calc(var(--text-sm) + 0.5px);
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.bf-pane__preview-body :deep(.nb-markdown h3) {
+    margin: 14px 0 6px;
+    color: var(--text-main);
+    font-size: calc(var(--text-sm) - 0.5px);
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+.bf-pane__preview-body :deep(.nb-markdown p) {
+    margin: 0 0 9px;
+}
+
+.bf-pane__preview-body :deep(.nb-markdown ul),
+.bf-pane__preview-body :deep(.nb-markdown ol) {
+    margin: 4px 0 10px;
+    padding-inline-start: 1.35em;
+}
+
+.bf-pane__preview-body :deep(.nb-markdown li + li) {
+    margin-top: 5px;
+}
+
+.bf-pane__preview-body :deep(.nb-markdown em) {
+    font-family: var(--font-emphasis);
+    font-style: normal;
 }
 
 .bf-pane__plain {

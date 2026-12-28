@@ -117,22 +117,29 @@ function onReplyKeydown(event: KeyboardEvent): void {
                 <p v-else-if="groups.length === 0" class="acv-delegates__empty" data-delegates-empty>{{ t("delegates.empty") }}</p>
                 <section v-for="group in groups" :key="group.key" class="acv-delegates__group" :aria-label="t(`delegates.groups.${group.key}`)" :data-delegates-group="group.key">
                     <h3 class="acv-delegates__heading">
-                        {{ t(`delegates.groups.${group.key}`) }}
+                        <span>{{ t(`delegates.groups.${group.key}`) }}</span>
                         <span class="acv-delegates__number">{{ group.works.length }}</span>
                     </h3>
-                    <button v-for="work in group.works" :key="work.id" type="button" class="acv-delegates__row nb-ui-focus-ring-inset" :data-delegate="work.id" :data-work-state="work.state" @click="show(work.id)">
-                        <span :class="ICON[work.state]" class="acv-delegates__icon" :data-tone="work.state" aria-hidden="true" />
-                        <span class="sr-only">{{ t(`work.states.${work.state}`) }}</span>
-                        <span class="acv-delegates__body">
-                            <span class="acv-delegates__title">{{ work.title }}</span>
-                            <span class="acv-delegates__line">
-                                <span v-if="work.line !== ''" class="acv-delegates__said" :data-tone="work.state">{{ work.line }}</span>
-                                <span class="acv-delegates__chat">{{ work.chat.title }}</span>
+                    <div class="acv-delegates__list">
+                        <button v-for="work in group.works" :key="work.id" type="button" class="acv-delegates__row nb-ui-focus-ring-inset" :data-delegate="work.id" :data-work-state="work.state" @click="show(work.id)">
+                            <span class="acv-delegates__badge" :data-tone="work.state" aria-hidden="true">
+                                <span :class="ICON[work.state]" class="acv-delegates__icon" :data-tone="work.state" />
                             </span>
-                        </span>
-                        <span class="acv-delegates__time">{{ work.time }}</span>
-                        <span v-if="work.state === 'wait'" class="acv-delegates__handle" data-delegate-handle>{{ t("delegates.handle") }}</span>
-                    </button>
+                            <span class="sr-only">{{ t(`work.states.${work.state}`) }}</span>
+                            <span class="acv-delegates__body">
+                                <span class="acv-delegates__title">{{ work.title }}</span>
+                                <span class="acv-delegates__line">
+                                    <span v-if="work.line !== ''" class="acv-delegates__said" :data-tone="work.state">{{ work.line }}</span>
+                                    <span class="acv-delegates__chat">{{ work.chat.title }}</span>
+                                </span>
+                            </span>
+                            <span class="acv-delegates__end">
+                                <span v-if="work.state === 'wait'" class="acv-delegates__handle" data-delegate-handle>{{ t("delegates.handle") }}</span>
+                                <span class="acv-delegates__time">{{ work.time }}</span>
+                                <span class="i-lucide-chevron-right acv-delegates__chev" aria-hidden="true" />
+                            </span>
+                        </button>
+                    </div>
                 </section>
             </div>
             <div v-else :key="detail.id" class="acv-delegates__page acv-delegates__page--item" data-delegate-detail>
@@ -203,72 +210,160 @@ function onReplyKeydown(event: KeyboardEvent): void {
     font-size: var(--text-sm);
 }
 
-/* 一面一页：清单整页滚，看一件时只滚经过，头与追问框不动。正文封顶与聊天同宽 780px，宽屏不拉成长行。 */
+/* 一面一页：清单整页滚，看一件时只滚经过，头与追问框不动。正文居中封顶 740px，宽屏不拉成千像素孤岛（r6-final / house-style）。 */
 .acv-delegates__page {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: 20px;
     width: 100%;
-    max-width: 780px;
+    max-width: 740px;
     min-height: 0;
     margin-inline: auto;
-    padding: var(--space-4);
+    padding: 20px 24px 28px;
     overflow-y: auto;
     scrollbar-width: thin;
 }
 
 .acv-delegates__page--item {
-    gap: var(--space-3);
+    gap: 14px;
     overflow: hidden;
 }
 
 .acv-delegates__group {
     display: flex;
     flex-direction: column;
+    gap: 6px;
 }
 
 .acv-delegates__heading {
     display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
+    align-items: center;
+    gap: 7px;
     margin: 0;
-    padding: 0 var(--space-2) var(--space-1);
+    padding: 0 10px;
     color: var(--text-muted);
     font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.02em;
 }
 
-.acv-delegates__number,
+.acv-delegates__number {
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--bg-hover) 52%, var(--panel-surface));
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+    line-height: 17px;
+}
+
+:root[data-nb-appearance="dark"] .acv-delegates__number {
+    background: color-mix(in srgb, var(--bg-hover) 56%, var(--panel-surface));
+}
+
 .acv-delegates__time {
     font-variant-numeric: tabular-nums;
 }
 
+/* 暖宣纸轻分组容器：圆角托底 + 仅行间内缩发丝线，悬停发丝线淡出、整行亮出柔和暖色，无满屏灰横线。 */
+.acv-delegates__list {
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border: var(--border-w) solid var(--divider);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--bg-subtle) 32%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .acv-delegates__list {
+    background: color-mix(in srgb, var(--bg-hover) 22%, var(--panel-surface));
+}
+
 .acv-delegates__row {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: var(--space-3);
+    gap: 12px;
     width: 100%;
-    min-height: 48px;
-    padding: var(--space-2);
+    min-height: 54px;
+    padding: 10px 12px;
     border: 0;
-    border-top: var(--border-w) solid var(--border-color);
-    background: none;
+    border-radius: var(--radius-button-sm);
+    background: transparent;
     color: inherit;
     font: inherit;
     text-align: start;
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-delegates__row + .acv-delegates__row::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 12px;
+    left: 48px;
+    height: 1px;
+    background: var(--divider);
+    opacity: 0.72;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.acv-delegates__row:hover::before,
+.acv-delegates__row:hover + .acv-delegates__row::before {
+    opacity: 0;
 }
 
 .acv-delegates__row:hover {
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--bg-hover) 62%, var(--panel-surface));
+}
+
+.acv-delegates__row[data-work-state="wait"]:hover {
+    background: color-mix(in srgb, var(--status-warning) 8%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .acv-delegates__row:hover {
+    background: color-mix(in srgb, var(--bg-hover) 56%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .acv-delegates__row[data-work-state="wait"]:hover {
+    background: color-mix(in srgb, var(--status-warning) 13%, var(--panel-surface));
+}
+
+.acv-delegates__badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--bg-hover) 48%, var(--panel-surface));
+}
+
+.acv-delegates__badge[data-tone="wait"] {
+    background: color-mix(in srgb, var(--status-warning) 13%, transparent);
+}
+
+.acv-delegates__badge[data-tone="run"] {
+    background: color-mix(in srgb, var(--accent-main) 12%, transparent);
+}
+
+.acv-delegates__badge[data-tone="done"] {
+    background: color-mix(in srgb, var(--status-success) 11%, transparent);
+}
+
+.acv-delegates__badge[data-tone="fail"] {
+    background: color-mix(in srgb, var(--status-danger) 12%, transparent);
 }
 
 .acv-delegates__icon {
     flex-shrink: 0;
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     color: var(--text-muted);
 }
 
@@ -288,6 +383,11 @@ function onReplyKeydown(event: KeyboardEvent): void {
     color: var(--accent-text);
 }
 
+.acv-delegates__icon[data-tone="done"],
+.acv-delegates__status[data-tone="done"] {
+    color: var(--status-success);
+}
+
 .acv-delegates__icon[data-tone="fail"],
 .acv-delegates__said[data-tone="fail"],
 .acv-delegates__status[data-tone="fail"] {
@@ -298,11 +398,31 @@ function onReplyKeydown(event: KeyboardEvent): void {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
 }
 
-.acv-delegates__title,
+.acv-delegates__title {
+    overflow: hidden;
+    color: var(--text-main);
+    font-size: calc(var(--text-sm) - 0.5px);
+    font-weight: 560;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.acv-delegates__row[data-work-state="done"] .acv-delegates__title,
+.acv-delegates__row[data-work-state="stop"] .acv-delegates__title {
+    color: var(--text-secondary);
+    font-weight: var(--weight-medium);
+}
+
+.acv-delegates__row[data-work-state="done"]:hover .acv-delegates__title,
+.acv-delegates__row[data-work-state="stop"]:hover .acv-delegates__title {
+    color: var(--text-main);
+}
+
 .acv-delegates__said,
 .acv-delegates__chat {
     overflow: hidden;
@@ -313,26 +433,40 @@ function onReplyKeydown(event: KeyboardEvent): void {
 .acv-delegates__line {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: 7px;
     min-width: 0;
     margin: 0;
     color: var(--text-muted);
     font-size: var(--text-xs);
+    line-height: 1.45;
 }
 
 .acv-delegates__said {
     flex: 0 1 auto;
+    min-width: 0;
     color: var(--text-secondary);
 }
 
 .acv-delegates__chat {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: 0 0 auto;
+    max-width: 180px;
+    padding: 0 7px;
+    border-radius: var(--radius-tag, 6px);
+    background: color-mix(in srgb, var(--bg-hover) 50%, var(--panel-surface));
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    line-height: 18px;
 }
 
-.acv-delegates__said + .acv-delegates__chat::before {
-    content: "· ";
-    color: var(--text-muted);
+:root[data-nb-appearance="dark"] .acv-delegates__chat {
+    background: color-mix(in srgb, var(--bg-hover) 52%, var(--panel-surface));
+}
+
+.acv-delegates__end {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 10px;
 }
 
 .acv-delegates__time {
@@ -341,33 +475,54 @@ function onReplyKeydown(event: KeyboardEvent): void {
     font-size: var(--text-xs);
 }
 
+.acv-delegates__chev {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    color: var(--text-muted);
+    opacity: 0.48;
+    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+
+.acv-delegates__row:hover .acv-delegates__chev {
+    opacity: 0.92;
+    transform: translateX(1px);
+}
+
 /* 整行就是按钮，这一格只把要做的事说出来。 */
 .acv-delegates__handle {
     flex-shrink: 0;
-    padding: 3px 10px;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--status-warning) 14%, transparent);
-    color: var(--text-main);
-    font-size: var(--text-xs);
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    padding: 2px 9px;
+    border: var(--border-w) solid color-mix(in srgb, var(--status-warning) 28%, transparent);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+    color: var(--status-warning);
+    font-size: calc(var(--text-xs) - 0.5px);
+    font-weight: var(--weight-medium);
+    line-height: 18px;
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
 }
 
 .acv-delegates__row:hover .acv-delegates__handle {
-    background: color-mix(in srgb, var(--status-warning) 24%, transparent);
+    border-color: color-mix(in srgb, var(--status-warning) 44%, transparent);
+    background: color-mix(in srgb, var(--status-warning) 20%, transparent);
 }
 
 .acv-delegates__head {
     display: flex;
     flex-shrink: 0;
     align-items: flex-start;
-    gap: var(--space-2);
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: var(--border-w) solid var(--divider);
 }
 
 .acv-delegates__name {
     margin: 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
-    line-height: 1.5;
+    color: var(--text-main);
+    font-size: var(--text-lg);
+    font-weight: 650;
+    line-height: 1.4;
     overflow-wrap: anywhere;
 }
 
@@ -375,17 +530,39 @@ function onReplyKeydown(event: KeyboardEvent): void {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: var(--space-1);
+    gap: 5px;
+    padding: 1px 8px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--panel-surface));
+    font-size: calc(var(--text-xs) - 0.5px);
+    font-weight: var(--weight-medium);
+    line-height: 19px;
+}
+
+.acv-delegates__status[data-tone="wait"] {
+    background: color-mix(in srgb, var(--status-warning) 13%, transparent);
+}
+
+.acv-delegates__status[data-tone="run"] {
+    background: color-mix(in srgb, var(--accent-main) 12%, transparent);
+}
+
+.acv-delegates__status[data-tone="done"] {
+    background: color-mix(in srgb, var(--status-success) 11%, transparent);
+}
+
+.acv-delegates__status[data-tone="fail"] {
+    background: color-mix(in srgb, var(--status-danger) 12%, transparent);
 }
 
 .acv-delegates__from {
     min-width: 0;
     min-height: 24px;
-    padding: 0 var(--space-1);
+    padding: 0 7px;
     overflow: hidden;
     border: 0;
-    border-radius: var(--radius-control);
-    background: none;
+    border-radius: var(--radius-tag, 6px);
+    background: transparent;
     color: var(--text-secondary);
     font: inherit;
     text-overflow: ellipsis;
@@ -395,7 +572,7 @@ function onReplyKeydown(event: KeyboardEvent): void {
 }
 
 .acv-delegates__from:hover {
-    background: var(--bg-hover);
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--panel-surface));
     color: var(--text-main);
 }
 
@@ -403,9 +580,9 @@ function onReplyKeydown(event: KeyboardEvent): void {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: 14px;
     min-height: 0;
-    padding-inline: var(--space-2);
+    padding-inline: 4px;
     overflow-y: auto;
     scrollbar-width: thin;
 }
@@ -413,10 +590,12 @@ function onReplyKeydown(event: KeyboardEvent): void {
 .acv-delegates__steps {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 9px;
     margin: 0;
-    padding: 0 0 0 var(--space-4);
+    padding: 2px 0 2px 18px;
     color: var(--text-secondary);
+    font-size: calc(var(--text-sm) - 1px);
+    line-height: 1.6;
     list-style: none;
 }
 
@@ -427,12 +606,22 @@ function onReplyKeydown(event: KeyboardEvent): void {
 
 .acv-delegates__step::before {
     position: absolute;
-    top: 0.6em;
-    left: calc(-1 * var(--space-4));
-    width: 5px;
-    height: 5px;
+    top: 0.62em;
+    left: -16px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: var(--border-strong);
+    content: "";
+}
+
+.acv-delegates__step + .acv-delegates__step::after {
+    position: absolute;
+    top: -10px;
+    bottom: calc(100% - 0.62em);
+    left: -13.5px;
+    width: 1px;
+    background: var(--divider);
     content: "";
 }
 
@@ -444,6 +633,7 @@ function onReplyKeydown(event: KeyboardEvent): void {
 
 .acv-delegates__step.is-now::before {
     background: var(--accent-main);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-main) 16%, transparent);
 }
 
 .acv-delegates__step.is-failed,
@@ -454,10 +644,17 @@ function onReplyKeydown(event: KeyboardEvent): void {
 
 .acv-delegates__result {
     margin: 0;
-    padding: var(--space-3);
+    padding: 12px 14px;
+    border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    background: var(--bg-subtle);
+    background: color-mix(in srgb, var(--bg-subtle) 42%, var(--panel-surface));
+    font-size: calc(var(--text-sm) - 1px);
+    line-height: 1.65;
     overflow-wrap: anywhere;
+}
+
+:root[data-nb-appearance="dark"] .acv-delegates__result {
+    background: color-mix(in srgb, var(--bg-hover) 28%, var(--panel-surface));
 }
 
 /* 确认卡是经过流里的一张，不限高：长内容随经过一起滚。 */

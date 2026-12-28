@@ -462,8 +462,8 @@ const workItems = computed<AgentWorkView[]>(() => [
     {
         id: "sub-place",
         title: "核对第 42 章霜渡地名",
-        state: isRunningScene.value ? "run" : "done",
-        line: isRunningScene.value ? "正在读《第07章_渡口.md》" : "",
+        state: isRunningScene.value ? "run" : "wait",
+        line: isRunningScene.value ? "正在读《第07章_渡口.md》" : "发现第 7 章有 1 处旧注，等你确认是否同步改为“断霜津”",
         time: isRunningScene.value ? "0:46" : "1 分钟前",
     },
     {
@@ -477,7 +477,7 @@ const workItems = computed<AgentWorkView[]>(() => [
         id: "sub-voice",
         title: "整理沈砚对白口吻",
         state: "done",
-        line: "",
+        line: "已整理 6 条口吻准则，建议删去直白抒情并压短台词",
         time: "2 分钟前",
     },
 ]);
@@ -910,7 +910,7 @@ function restoreScene(): void {
     min-height: 0;
     padding: 8px 10px 10px 4px;
     overflow: hidden;
-    background: var(--bg-main);
+    background: var(--bg-sidebar);
     color: var(--text-main);
 }
 
@@ -945,6 +945,8 @@ function restoreScene(): void {
 .bp-showcase__cover {
     position: absolute;
     inset: 0;
+    z-index: 10;
+    isolation: isolate;
     background: var(--panel-surface);
 }
 
