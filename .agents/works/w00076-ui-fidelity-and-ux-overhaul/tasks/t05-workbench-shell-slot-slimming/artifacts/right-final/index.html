@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>右侧栏：合成稿</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:12px 18px 100px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1500px;margin:0 auto}
+.top{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px}
+h2{font-size:18px;line-height:1.4;margin:0}p{margin:0;opacity:.72;font-size:13px}
+.tabs{margin-left:auto;display:flex;gap:4px}
+.tabs button{font:inherit;font-size:13px;padding:4px 12px;border:0;border-radius:9px;background:none;color:inherit;opacity:.72;cursor:pointer}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+#host{height:610px;overflow:hidden;border-radius:12px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+[data-nbdev-option]{padding:8px 12px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:10px;cursor:pointer}
+@media(max-width:900px){.pick{grid-template-columns:1fr}}
+</style></head><body><main><section data-nbdev-question="rf-ok" data-nbdev-type="single" data-nbdev-label="右侧栏合成稿">
+<div class="top"><h2>右侧栏合成稿，行吗？</h2><p>整个都能点。底部中间那排“标准、窄栏、收起态”只是演示用的。</p><div class="tabs"><button type="button" class="on" data-st="home">平时</button><button type="button" data-st="roster">全部对话</button><button type="button" data-st="tools">工具和插件</button><button type="button" data-st="shut">收起时有事等你</button><button type="button" data-full>整屏试</button></div></div>
+<div id="host"></div>
+<div class="pick"><div data-nbdev-option="ok">行，写融合清单</div><div data-nbdev-option="other">其他，按我说的来</div></div></section></main>
+<script>
+const host=document.getElementById("host");let st="home";
+const show=()=>{host.replaceChildren();window.nbdev.embed(host,"draft.html",{height:"610px",title:"右侧栏合成稿"})};
+addEventListener("message",e=>{const f=host.querySelector("iframe");if(f&&f.contentWindow===e.source&&e.data?.type==="board:ready")f.contentWindow.postMessage({type:"board:hash",hash:st},"*")});
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.stopPropagation();if("full" in b.dataset)return window.nbdev.stage.openFullscreen("draft.html","右侧栏合成稿");st=b.dataset.st;document.querySelectorAll("[data-st]").forEach(x=>x.classList.toggle("on",x===b));show()});
+(function w(){window.nbdev?.embed?show():setTimeout(w,60)})();
+</script><template><div data-nbdev-embed="draft.html"></div></template></body></html>
