@@ -71,7 +71,7 @@ export type LabDisplayMode = "tight" | "fill";
  * - fill: 满屏 / 复杂工作区 / 侧栏主视图，撑满工作区高度；
  * - tight: 局部小部件 / 输入框 / 气泡 / 卡片 / 工具条，默认尺寸精准包裹组件（height: auto），并在舞台居中。
  */
-export function deriveDisplayMode(name: string, kind?: LabComponentKind): LabDisplayMode {
+export function deriveDisplayMode(name: string, kind: LabComponentKind = deriveKind(name)): LabDisplayMode {
     if (
         name === "EditorWorkbench" ||
         name === "EditorGroup" ||

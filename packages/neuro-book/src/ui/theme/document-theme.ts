@@ -14,6 +14,8 @@ export interface DocumentTheme {
     readonly scene?: boolean;
     /** 图标集（docs/specs/theme/skins.md 输出 16）：图标名（`i-lucide-<名>` 的 <名>）到 URL。 */
     readonly icons?: Readonly<Record<string, string>>;
+    /** 跳过 `document.startViewTransition` 立刻同步写入（供嵌入子 iframe 与宿主同帧切明暗用，避免离屏子帧被挂起）。 */
+    readonly immediate?: boolean;
 }
 
 export interface DocumentThemeWriter {
@@ -129,7 +131,7 @@ export function createDocumentThemeWriter(): DocumentThemeWriter {
             if (previous !== undefined && sameTheme(previous, theme)) return;
             latest = theme;
             const switched = previous !== undefined && ((previous.skin ?? previous.themeId) !== (theme.skin ?? theme.themeId) || previous.appearance !== theme.appearance);
-            if (!switched || reducedMotion.matches || typeof document.startViewTransition !== "function") {
+            if (theme.immediate || !switched || reducedMotion.matches || typeof document.startViewTransition !== "function") {
                 write(theme);
                 return;
             }

@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t16-t16-scene-switch-polish",
+    "artifactId": "switch-anim-review",
+    "ackId": "20261228T164828362Z-f6f538a9",
+    "answers": [
+        "20261228T164016175Z-a05a0334"
+    ],
+    "through": "20261228T164016175Z-a05a0334",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t16-t16-scene-switch-polish/README.md"
+    ],
+    "ackedAt": "2026-12-28T16:48:28.362Z"
+}

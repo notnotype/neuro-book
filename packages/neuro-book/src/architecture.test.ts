@@ -88,7 +88,7 @@ const isPlatformModule = (specifier: string): boolean => specifier.startsWith("n
 const isFrontendPackage = (specifier: string): boolean => specifier === "vue" || specifier.startsWith("vue/") || specifier.startsWith("@vitejs/");
 const TEST_LIBRARIES = ["vitest", "@vue/test-utils", "happy-dom", "@playwright/test"];
 /** 静态引用开发清单的只有这几个开发入口；开发插件的代码另外允许开发清单引用它的描述。 */
-const DEVELOPMENT_ENTRIES = ["server/development-main.ts", "project/development-main.ts", "web/development-plugins.ts"];
+const DEVELOPMENT_ENTRIES = ["server/development-main.ts", "project/development-main.ts", "web/development-plugins.ts", "web/development-lab-embed.ts"];
 const isDevelopmentPlugin = (path: string): boolean => path.startsWith("plugins/lab/");
 const isPluginContracts = (target: string): boolean => /^(?:\.\.\/plugin-sdk\/examples\/)?plugins\/[^/]+\/shared\/contracts(?:\.ts)?$/u.test(target);
 /** 路径段含 `testing`：本包的测试支持目录，或内核的 `@notnotype/nb-runtime/<机制>/testing` 入口。 */
@@ -198,7 +198,7 @@ function violationsOf(uses: ReadonlyArray<ImportUse>): string[] {
         }
         if (target !== null && isLabScene(target) && !isLabScene(use.file) && !isDevelopmentPlugin(use.file)) found.push(`只有 Lab 与插件的场景能引用 web/lab/：${where}`);
         if (use.file.startsWith("ui/") && target !== null && !target.startsWith("ui/") && !target.startsWith("shared/")) found.push(`共享前端组件只能引用 ui/ 与 shared/：${where}`);
-        if (target === "web/development-plugins" && !(use.dynamic === true && use.file === "web/main.ts")) found.push(`前端开发入口只能由 web/main.ts 在 import.meta.env.DEV 分支里动态加载：${where}`);
+        if ((target === "web/development-plugins" || target === "web/development-lab-embed") && !(use.dynamic === true && use.file === "web/main.ts")) found.push(`前端开发入口只能由 web/main.ts 在 import.meta.env.DEV 分支里动态加载：${where}`);
         if (target !== null && isMigrationToken(target) && !use.typeOnly && use.file !== "server/state-migrations/runner.ts") found.push(`状态迁移的令牌只由迁移运行器铸造，别处只引类型：${where}`);
     }
     return found;

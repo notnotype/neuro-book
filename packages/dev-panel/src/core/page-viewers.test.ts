@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 import {parse} from "parse5";
-import {findCustomViewerImages} from "./page-viewers.js";
+import {findCustomViewerImages, findCustomViewerScriptHit, pageViewerFlags} from "./page-viewers.js";
 
 const images = (html: string) => findCustomViewerImages(parse(html, {sourceCodeLocationInfo: true})).map((entry) => entry.src);
 
@@ -24,5 +24,36 @@ describe("页面自己做的看图层", () => {
 
     test("页面里有 <dialog>：看图层多半就是它，返回键关得掉，不报", () => {
         expect(images(`<img src="a.png" onclick="openLightbox(this.src)"><dialog id="viewer"><img></dialog>`)).toEqual([]);
+    });
+
+    test("脚本层扫描：同时有点击监听与看图遮罩词时报精确行号；仅注释或无点击监听不报", () => {
+        const script = [
+            "// lightbox 在注释里不算",
+            "/* zoomModal 块注释也不算",
+            "   多行注释保持行号对齐 */",
+            'const el = document.getElementById("imageViewer");',
+            'el.addEventListener("click", () => el.classList.remove("open"));',
+        ].join("\n");
+        expect(findCustomViewerScriptHit(script, "app.js", 1)).toEqual({file: "app.js", line: 4, keyword: "imageViewer"});
+        expect(findCustomViewerScriptHit(script, "index.html", 10)).toEqual({file: "index.html", line: 13, keyword: "imageViewer"});
+        expect(findCustomViewerScriptHit('const x = "lightbox"; // 没有点击监听', "app.js")).toBeNull();
+        expect(findCustomViewerScriptHit('// addEventListener("click", openLightbox)\nconst y = 1;', "app.js")).toBeNull();
+    });
+
+    test("脚本层扫描按真实 JS 词法跳过正则字面量里的引号：复现 t29 review v1 prototype/app.js:187 不误报", () => {
+        const script = [
+            "function escapeHtml(s) {",
+            '  return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/\'/g, "&#39;");',
+            "}",
+            "// ---- Build Lightbox Gallery for gap-board ----",
+            'document.body.addEventListener("click", () => {});',
+        ].join("\n");
+        expect(findCustomViewerScriptHit(script, "prototype/app.js", 1)).toBeNull();
+    });
+
+    test("pageViewerFlags：准确识别页面里的 <dialog> 与 data-nbdev-no-zoom", () => {
+        expect(pageViewerFlags(parse('<div data-nbdev-no-zoom><img src="a.png"></div>'))).toEqual({hasDialog: false, hasNoZoom: true});
+        expect(pageViewerFlags(parse('<dialog id="v"></dialog>'))).toEqual({hasDialog: true, hasNoZoom: false});
+        expect(pageViewerFlags(parse('<img src="a.png">'))).toEqual({hasDialog: false, hasNoZoom: false});
     });
 });

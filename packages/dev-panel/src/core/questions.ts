@@ -1,5 +1,5 @@
 import type {DefaultTreeAdapterMap} from "parse5";
-import {findCustomViewerImages, type CustomViewerImage} from "./page-viewers.js";
+import {findCustomViewerImages, findCustomViewerScriptHit, type CustomViewerImage, type CustomViewerScriptHit} from "./page-viewers.js";
 import {cssReferences, scriptImports, srcsetUrls, type TextReference} from "./references.js";
 import {problemText} from "./problem-text.js";
 import {controlCharProblem, type TextProblem} from "./text-rules.js";
@@ -7,6 +7,8 @@ import {controlCharProblem, type TextProblem} from "./text-rules.js";
 /**
  * 提问：题的定义、页面里的提问标记（`data-nbdev-*`）与答复取值的校验。格式见 docs/file-formats.md 的“提问标记”。
  * parse5 只在 `parseQuestionMarkup` 里按需导入：`status` 等读取路径不解析页面，不该为它多付加载时间。
+ * 页面解析顺带在单次迭代遍历里收齐发布结构检查所需的轻量摘要（`PageLintData`），避免发布时二次解析 HTML；
+ * 所有 DOM 遍历使用显式栈，超深嵌套页面不会爆栈。
  */
 
 export const QUESTION_TYPES = ["single", "multi", "text", "confirm"] as const;
@@ -159,6 +161,43 @@ export function parseOptionsShorthand(text: string): QuestionOption[] {
     });
 }
 
+export type PageLintVisualRef = {kind: "img" | "embed" | "iframe" | "marks" | "lab"; target: string; crop: string | null};
+export type PageLintMark = {seq: number; line: number | null; target: string; imgSrc: string | null; archived: boolean};
+export type PageLintQuestion = {
+    id: string;
+    type: string;
+    line: number | null;
+    endSeq: number;
+    textOnly: boolean;
+    inCustomUi: boolean;
+    ownVisual: boolean;
+    /** 题内有图、相邻兄弟有图，或紧跟在同一原型/图组下面的短题串内。 */
+    nearVisual: boolean;
+    /** 同容器内这道题之前（未隔着另一道题）存在被文字块隔开的画面块。 */
+    separatedPrecedingVisual: boolean;
+    /** 题内 DOM 已有 `__other__` 或“按我说的来”。 */
+    hasDomOther: boolean;
+    /** 题内 DOM 有 `<textarea>` 或文本类 `<input>`。 */
+    hasTextInput: boolean;
+    /** 题内是否有静态 `[data-nbdev-option]` 元素。 */
+    hasStaticOptions: boolean;
+    /** 题内或相邻视觉兄弟的视觉引用（供旧题号比对）。 */
+    visualRefs: PageLintVisualRef[];
+};
+export type PageLintData = {
+    hasDialog: boolean;
+    hasNoZoom: boolean;
+    hasVisual: boolean;
+    hasDetachedVisual: boolean;
+    inlineViewerHit: CustomViewerScriptHit | null;
+    inlineScriptHasOther: boolean;
+    linkedScripts: string[];
+    /** 页面里全部 `data-nbdev-embed` 与 `iframe[src]` 目标（含 `<template>` 内），供动态挂子页板的旧题号比对回退。 */
+    pageEmbeds: string[];
+    marks: PageLintMark[];
+    questions: PageLintQuestion[];
+};
+
 export type MarkupQuestion = QuestionDefinition & {page: string; line: number | null};
 export type MarkupProblem = {page: string; line: number | null; column: number | null; questionId: string | null; code: string; message: string};
 export type MarkupReference = {page: string; line: number | null; target: string};
@@ -179,13 +218,17 @@ export type ParsedMarkup = {
     customViewerImages: CustomViewerImage[];
     /** 页面的 `<title>`。 */
     title: string | null;
+    /** 单次遍历收齐的页面结构摘要，供发布结构检查直接复用，不再二次解析页面。 */
+    lint: PageLintData;
 };
 
 type Node = DefaultTreeAdapterMap["node"];
 type Element = DefaultTreeAdapterMap["element"];
+type TextNode = DefaultTreeAdapterMap["textNode"];
 
 const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const NON_TEXT = new Set(["script", "style", "template", "noscript"]);
+const VISUAL_TAGS = new Set(["img", "figure", "iframe", "video", "canvas"]);
 /** 取文字时两边补空格的元素（块级与 `br`）；行内元素直接拼接，`用<code>nbdev</code>发布` 不能变成“用 nbdev 发布”。 */
 const SPACED = new Set([
     "address", "article", "aside", "blockquote", "br", "caption", "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
@@ -203,6 +246,10 @@ export function scriptWritesQuestionMarkup(text: string): boolean {
 }
 const REFERENCE_ATTRIBUTES = ["src", "href", "poster", "srcset", "data-nbdev-embed", "data-nbdev-marks"];
 
+const SHORT_QUESTION_MAX_CHARS = 400;
+const SHORT_QUESTION_MAX_LINES = 35;
+const SHORT_QUESTION_MAX_RUN = 4;
+
 function isElement(node: Node): node is Element {
     return "tagName" in node;
 }
@@ -215,53 +262,177 @@ function hasAttribute(element: Element, name: string): boolean {
     return element.attrs.some((entry) => entry.name === name);
 }
 
+function isVisualElement(element: Element): boolean {
+    return VISUAL_TAGS.has(element.tagName) || hasAttribute(element, "data-nbdev-embed") || hasAttribute(element, "data-nbdev-lab");
+}
+
+function isArchiveElement(element: Element): boolean {
+    return element.tagName === "details" || hasAttribute(element, "data-nbdev-archive");
+}
+
 function collapse(text: string): string {
     return text.replace(/\s+/gu, " ").trim();
 }
 
-/** 元素的文字；跳过带 `data-nbdev-skip` 的元素与脚本、样式。调用方再把空白折叠成一个空格。 */
-function textOf(node: Node): string {
-    if (node.nodeName === "#text") return (node as DefaultTreeAdapterMap["textNode"]).value;
-    if (!isElement(node)) return "";
-    if (hasAttribute(node, MARKUP.skip) || NON_TEXT.has(node.tagName)) return "";
-    const inner = node.childNodes.map(textOf).join("");
-    return SPACED.has(node.tagName) ? ` ${inner} ` : inner;
+function lineSpanOf(element: Element): number {
+    const loc = element.sourceCodeLocation;
+    if (!loc) return 1;
+    return Math.max(1, loc.endLine - loc.startLine + 1);
+}
+
+/** 元素的文字；跳过带 `data-nbdev-skip` 的元素与脚本、样式。使用显式栈，深嵌套不爆栈。 */
+function textOf(root: Node): string {
+    const parts: string[] = [];
+    const stack: Array<{node: Node; exit: boolean}> = [{node: root, exit: false}];
+    while (stack.length > 0) {
+        const {node, exit} = stack.pop()!;
+        if (exit) {
+            parts.push(" ");
+            continue;
+        }
+        if (node.nodeName === "#text") {
+            parts.push((node as TextNode).value);
+            continue;
+        }
+        if (!isElement(node)) continue;
+        if (hasAttribute(node, MARKUP.skip) || NON_TEXT.has(node.tagName)) continue;
+        if (SPACED.has(node.tagName)) {
+            parts.push(" ");
+            stack.push({node, exit: true});
+        }
+        for (let i = node.childNodes.length - 1; i >= 0; i -= 1) stack.push({node: node.childNodes[i]!, exit: false});
+    }
+    return parts.join("");
 }
 
 /** 范围内第一个标题；`skipOptions` 时不进入选项元素（题目不能取到选项里的标题）。 */
-function firstHeading(element: Element, skipOptions: boolean): Element | null {
-    for (const child of element.childNodes) {
-        if (!isElement(child) || hasAttribute(child, MARKUP.skip) || NON_TEXT.has(child.tagName)) continue;
-        if (skipOptions && hasAttribute(child, MARKUP.option)) continue;
-        if (HEADINGS.has(child.tagName)) return child;
-        const nested = firstHeading(child, skipOptions);
-        if (nested) return nested;
+function firstHeading(root: Element, skipOptions: boolean): Element | null {
+    const stack: Node[] = [];
+    for (let i = root.childNodes.length - 1; i >= 0; i -= 1) stack.push(root.childNodes[i]!);
+    while (stack.length > 0) {
+        const node = stack.pop()!;
+        if (!isElement(node) || hasAttribute(node, MARKUP.skip) || NON_TEXT.has(node.tagName)) continue;
+        if (skipOptions && hasAttribute(node, MARKUP.option)) continue;
+        if (HEADINGS.has(node.tagName)) return node;
+        for (let i = node.childNodes.length - 1; i >= 0; i -= 1) stack.push(node.childNodes[i]!);
     }
     return null;
 }
 
-function containsMarker(node: Node): boolean {
-    if (node.nodeName === "#text") return scriptWritesQuestionMarkup((node as DefaultTreeAdapterMap["textNode"]).value);
-    if (!isElement(node) || node.tagName === "style") return false;
-    if (hasAttribute(node, MARKUP.question)) return true;
-    const children = node.tagName === "template" ? (node as DefaultTreeAdapterMap["template"]).content.childNodes : node.childNodes;
-    return children.some(containsMarker);
+function containsMarker(root: Node): boolean {
+    const stack: Node[] = [root];
+    while (stack.length > 0) {
+        const node = stack.pop()!;
+        if (node.nodeName === "#text") {
+            if (scriptWritesQuestionMarkup((node as TextNode).value)) return true;
+            continue;
+        }
+        if (!isElement(node) || node.tagName === "style") continue;
+        if (hasAttribute(node, MARKUP.question)) return true;
+        const children = node.tagName === "template" ? (node as DefaultTreeAdapterMap["template"]).content.childNodes : node.childNodes;
+        for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]!);
+    }
+    return false;
 }
 
-type QuestionScope = {element: Element; id: string; options: Array<{element: Element; value: string}>};
+function collectVisualRefsIterative(root: Element): PageLintVisualRef[] {
+    const refs: PageLintVisualRef[] = [];
+    const stack: Node[] = [root];
+    while (stack.length > 0) {
+        const node = stack.pop()!;
+        if (!isElement(node) || NON_TEXT.has(node.tagName) || isArchiveElement(node)) continue;
+        recordVisualRefsOnElement(node, refs);
+        for (let i = node.childNodes.length - 1; i >= 0; i -= 1) stack.push(node.childNodes[i]!);
+    }
+    return refs;
+}
+
+function recordVisualRefsOnElement(element: Element, out: PageLintVisualRef[]): void {
+    if (element.tagName === "img") {
+        const src = attribute(element, "src")?.trim();
+        if (src) out.push({kind: "img", target: src, crop: attribute(element, "data-nbdev-crop")?.trim() || null});
+    }
+    const embed = attribute(element, "data-nbdev-embed")?.trim();
+    if (embed) out.push({kind: "embed", target: embed, crop: null});
+    if (element.tagName === "iframe") {
+        const src = attribute(element, "src")?.trim();
+        if (src) out.push({kind: "iframe", target: src, crop: null});
+    }
+    const marks = attribute(element, "data-nbdev-marks")?.trim();
+    if (marks) out.push({kind: "marks", target: marks, crop: null});
+    const lab = attribute(element, "data-nbdev-lab")?.trim();
+    if (lab) {
+        const checkout = attribute(element, "data-checkout")?.trim() || "default";
+        const scene = attribute(element, "data-scene")?.trim() || "default";
+        out.push({kind: "lab", target: `${checkout}:${lab}:${scene}`, crop: null});
+    }
+}
+
+type QuestionScope = {
+    element: Element;
+    id: string;
+    options: Array<{element: Element; value: string}>;
+    inCustomUi: boolean;
+    textOnly: boolean;
+    hasDomOther: boolean;
+    hasTextInput: boolean;
+    visualRefs: PageLintVisualRef[];
+};
+
+type ElementSummary = {hasVisual: boolean; questionCount: number; textChars: number};
+
+type WalkFrame = {
+    el: Element;
+    isCustom: boolean;
+    isArchive: boolean;
+    isTextOnly: boolean;
+    isSkip: boolean;
+    hasVisual: boolean;
+    questionCount: number;
+    textChars: number;
+    firstImgSrc: string | null;
+    markEntry: PageLintMark | null;
+    ownedQuestion: QuestionScope | null;
+};
 
 /**
- * 解析一个页面里的提问标记。不合规之处全部收进 `problems`（带页面与行列），调用方决定是否整体拒绝。
- * parse5 按规范补全 HTML：题的范围元素被隐式闭合时它不报错，只是 `endTag` 缺失，所以这里据此报 `question_not_closed`。
+ * 解析一个页面里的提问标记，并在单次迭代遍历里收齐发布结构检查摘要。不合规之处全部收进 `problems`（带页面与行列），
+ * 调用方决定是否整体拒绝。parse5 按规范补全 HTML：题的范围元素被隐式闭合时它不报错，只是 `endTag` 缺失，所以这里据此报 `question_not_closed`。
  */
 export async function parseQuestionMarkup(html: string, page: string): Promise<ParsedMarkup> {
     const {parse, parseFragment} = await import("parse5");
     const document = parse(html, {sourceCodeLocationInfo: true});
-    const result: ParsedMarkup = {questions: [], references: [], marksReferences: [], problems: [], scriptMarkers: false, title: null, customViewerImages: findCustomViewerImages(document)};
+    const lint: PageLintData = {
+        hasDialog: false,
+        hasNoZoom: false,
+        hasVisual: false,
+        hasDetachedVisual: false,
+        inlineViewerHit: null,
+        inlineScriptHasOther: false,
+        linkedScripts: [],
+        pageEmbeds: [],
+        marks: [],
+        questions: [],
+    };
+    const result: ParsedMarkup = {
+        questions: [],
+        references: [],
+        marksReferences: [],
+        problems: [],
+        scriptMarkers: false,
+        title: null,
+        customViewerImages: findCustomViewerImages(document),
+        lint,
+    };
     const problem = (element: Element | null, questionId: string | null, code: string, message: string) => {
         result.problems.push({page, line: element?.sourceCodeLocation?.startLine ?? null, column: element?.sourceCodeLocation?.startCol ?? null, questionId, code, message});
     };
     const seenIds = new Set<string>();
+    const pageEmbedsSet = new Set<string>();
+    const recordEmbed = (target: string | null) => {
+        const trimmed = target?.trim() ?? "";
+        if (trimmed !== "") pageEmbedsSet.add(trimmed);
+    };
     const reference = (target: string, line: number | null) => {
         if (target !== "") result.references.push({page, line, target});
     };
@@ -282,42 +453,52 @@ export async function parseQuestionMarkup(html: string, page: string): Promise<P
                 }
             }
         }
+        recordEmbed(attribute(element, "data-nbdev-embed"));
+        if (element.tagName === "iframe") recordEmbed(attribute(element, "src"));
         const style = attribute(element, "style");
         if (style !== null) for (const {target} of cssReferences(style)) reference(target, line);
     };
     /** 内联样式、内联模块脚本的正文；行号从正文的第一行算起。 */
     const collectInline = (element: Element, extract: (text: string) => TextReference[], lineShift: number | null) => {
-        const texts = element.childNodes.filter((child): child is DefaultTreeAdapterMap["textNode"] => child.nodeName === "#text");
+        const texts = element.childNodes.filter((child): child is TextNode => child.nodeName === "#text");
         const firstLine = texts[0] ? lineOf(texts[0], lineShift) : lineOf(element, lineShift);
         for (const {target, lineOffset} of extract(texts.map((text) => text.value).join(""))) reference(target, firstLine === null ? null : firstLine + lineOffset);
     };
-    /**
-     * 资源引用的遍历，与找题的遍历分开：`<template>` 的内容与 `<noscript>` 里的元素不登记题（渲染出来的题解析不到），
-     * 但写在里面的资源照样会被用到（模板被脚本克隆进页面，关掉脚本时显示 noscript），要进文件集。
-     */
-    const collectResources = (node: Node, lineShift: number | null) => {
-        if (!isElement(node)) return;
-        // 脚本、样式、模板元素自己的属性（`<script src>`、`<link href>`）照样是引用。
-        collectAttributes(node, lineShift);
-        if (node.tagName === "style") {
-            collectInline(node, cssReferences, lineShift);
-            return;
-        }
-        if (node.tagName === "script") {
-            if (attribute(node, "src") === null && (attribute(node, "type") ?? "").trim().toLowerCase() === "module") collectInline(node, scriptImports, lineShift);
-            return;
-        }
-        if (node.tagName === "template") {
-            for (const child of (node as DefaultTreeAdapterMap["template"]).content.childNodes) collectResources(child, lineShift);
-            return;
-        }
-        for (const child of node.childNodes) {
-            // parse5 默认按开着脚本解析，`<noscript>` 的内容是一段文字；把它当 HTML 片段再解析一遍，取里面的元素。
-            if (node.tagName === "noscript" && child.nodeName === "#text") {
-                const textLine = lineOf(child, lineShift);
-                const fragment = parseFragment((child as DefaultTreeAdapterMap["textNode"]).value, {sourceCodeLocationInfo: true});
-                for (const inner of fragment.childNodes) collectResources(inner, textLine === null ? null : textLine - 1);
-            } else collectResources(child, lineShift);
+    /** 迭代收集 `<template>` 或 `<noscript>` 片段内的资源引用（不登记题，但记录其中的 `pageEmbeds`）。 */
+    const collectFragmentResources = (roots: readonly Node[], initialShift: number | null) => {
+        const stack: Array<{node: Node; shift: number | null}> = [];
+        for (let i = roots.length - 1; i >= 0; i -= 1) stack.push({node: roots[i]!, shift: initialShift});
+        while (stack.length > 0) {
+            const {node, shift} = stack.pop()!;
+            if (!isElement(node)) continue;
+            collectAttributes(node, shift);
+            if (node.tagName === "style") {
+                collectInline(node, cssReferences, shift);
+                continue;
+            }
+            if (node.tagName === "script") {
+                if (attribute(node, "src") === null && (attribute(node, "type") ?? "").trim().toLowerCase() === "module") {
+                    collectInline(node, scriptImports, shift);
+                }
+                continue;
+            }
+            if (node.tagName === "template") {
+                const content = (node as DefaultTreeAdapterMap["template"]).content.childNodes;
+                for (let i = content.length - 1; i >= 0; i -= 1) stack.push({node: content[i]!, shift});
+                continue;
+            }
+            for (let i = node.childNodes.length - 1; i >= 0; i -= 1) {
+                const child = node.childNodes[i]!;
+                if (node.tagName === "noscript" && child.nodeName === "#text") {
+                    const textLine = lineOf(child, shift);
+                    const fragment = parseFragment((child as TextNode).value, {sourceCodeLocationInfo: true});
+                    for (let j = fragment.childNodes.length - 1; j >= 0; j -= 1) {
+                        stack.push({node: fragment.childNodes[j]!, shift: textLine === null ? null : textLine - 1});
+                    }
+                } else {
+                    stack.push({node: child, shift});
+                }
+            }
         }
     };
 
@@ -343,36 +524,302 @@ export async function parseQuestionMarkup(html: string, page: string): Promise<P
         }
     };
 
-    const walk = (node: Node, scope: QuestionScope | null) => {
-        if (!isElement(node)) return;
-        if (node.tagName === "title" && result.title === null) result.title = collapse(textOf(node)) || null;
-        // 不进入脚本、样式、模板与 noscript 找题；里面的资源由 collectResources 收。
+    const inlineScripts: Array<{line: number; text: string}> = [];
+    const parentOf = new Map<Element, Element>();
+    const summary = new Map<Element, ElementSummary>();
+    const pendingQuestions: Array<{scope: QuestionScope; type: string; endSeq: number; ownVisual: boolean; textChars: number}> = [];
+    const openFrames: WalkFrame[] = [];
+    let activeQuestion: QuestionScope | null = null;
+    let customDepth = 0;
+    let archiveDepth = 0;
+    let textOnlyDepth = 0;
+    let skipDepth = 0;
+    let seq = 0;
+
+    const stack: Array<{node: Node; exit: boolean}> = [];
+    for (let i = document.childNodes.length - 1; i >= 0; i -= 1) stack.push({node: document.childNodes[i]!, exit: false});
+
+    while (stack.length > 0) {
+        const {node, exit} = stack.pop()!;
+        if (exit) {
+            const frame = openFrames.pop()!;
+            if (frame.isCustom) customDepth -= 1;
+            if (frame.isArchive) archiveDepth -= 1;
+            if (frame.isTextOnly) textOnlyDepth -= 1;
+            if (frame.isSkip) skipDepth -= 1;
+            if (frame.markEntry) frame.markEntry.imgSrc = frame.firstImgSrc;
+            summary.set(frame.el, {hasVisual: frame.hasVisual, questionCount: frame.questionCount, textChars: frame.textChars});
+            const parentFrame = openFrames.at(-1);
+            if (parentFrame) {
+                if (!frame.isArchive) parentFrame.hasVisual ||= frame.hasVisual;
+                parentFrame.questionCount += frame.questionCount;
+                if (!frame.isArchive && !frame.isSkip) parentFrame.textChars += frame.textChars;
+                parentFrame.firstImgSrc ??= frame.firstImgSrc;
+            }
+            if (frame.ownedQuestion) {
+                const own = frame.ownedQuestion;
+                activeQuestion = null;
+                finishQuestion(own);
+                pendingQuestions.push({
+                    scope: own,
+                    type: attribute(own.element, MARKUP.type) ?? "",
+                    endSeq: ++seq,
+                    ownVisual: frame.hasVisual,
+                    textChars: frame.textChars,
+                });
+            }
+            continue;
+        }
+
+        if (node.nodeName === "#text") {
+            const value = (node as TextNode).value;
+            if (activeQuestion && !activeQuestion.hasDomOther && value.includes("按我说的来")) {
+                activeQuestion.hasDomOther = true;
+            }
+            const top = openFrames.at(-1);
+            if (top && archiveDepth === 0 && skipDepth === 0) {
+                const trimmed = collapse(value);
+                if (trimmed !== "") top.textChars += trimmed.length;
+            }
+            continue;
+        }
+        if (!isElement(node)) continue;
+
+        collectAttributes(node, 0);
+        if (node.tagName === "dialog") lint.hasDialog = true;
+        if (hasAttribute(node, "data-nbdev-no-zoom")) lint.hasNoZoom = true;
+
         if (NON_TEXT.has(node.tagName)) {
             if (containsMarker(node)) result.scriptMarkers = true;
-            return;
+            if (node.tagName === "style") {
+                collectInline(node, cssReferences, 0);
+            } else if (node.tagName === "script") {
+                const src = attribute(node, "src");
+                if (src !== null) {
+                    const trimmed = src.trim();
+                    if (trimmed !== "") lint.linkedScripts.push(trimmed);
+                } else {
+                    const texts = node.childNodes.filter((child): child is TextNode => child.nodeName === "#text");
+                    const text = texts.map((entry) => entry.value).join("");
+                    const startLine = texts[0]?.sourceCodeLocation?.startLine ?? node.sourceCodeLocation?.startLine ?? 1;
+                    if ((attribute(node, "type") ?? "").trim().toLowerCase() === "module") {
+                        for (const {target, lineOffset} of scriptImports(text)) reference(target, startLine + lineOffset);
+                    }
+                    if (text.includes("__other__")) lint.inlineScriptHasOther = true;
+                    inlineScripts.push({line: startLine, text});
+                }
+            } else if (node.tagName === "template") {
+                collectFragmentResources((node as DefaultTreeAdapterMap["template"]).content.childNodes, 0);
+            } else if (node.tagName === "noscript") {
+                for (const child of node.childNodes) {
+                    if (child.nodeName !== "#text") continue;
+                    const textLine = lineOf(child, 0);
+                    const fragment = parseFragment((child as TextNode).value, {sourceCodeLocationInfo: true});
+                    collectFragmentResources(fragment.childNodes, textLine === null ? null : textLine - 1);
+                }
+            }
+            continue;
         }
+
+        if (node.tagName === "title" && result.title === null) result.title = collapse(textOf(node)) || null;
+        const parentEl = openFrames.at(-1)?.el;
+        if (parentEl) parentOf.set(node, parentEl);
+
+        const isCustom = attribute(node, "data-nbdev-ui") === "custom";
+        const isArchive = isArchiveElement(node);
+        const isTextOnly = hasAttribute(node, "data-nbdev-text-only");
+        const isSkip = hasAttribute(node, MARKUP.skip);
+        const archivedNow = archiveDepth > 0 || isArchive;
+
+        let markEntry: PageLintMark | null = null;
+        const marksAttr = attribute(node, "data-nbdev-marks")?.trim() ?? "";
+        if (marksAttr !== "") {
+            markEntry = {seq: ++seq, line: node.sourceCodeLocation?.startLine ?? null, target: marksAttr, imgSrc: null, archived: archivedNow};
+            lint.marks.push(markEntry);
+        }
+
         const questionId = attribute(node, MARKUP.question);
+        let ownedQuestion: QuestionScope | null = null;
         if (questionId !== null) {
-            if (scope) {
-                problem(node, questionId, "nested_question", `题 ${questionId} 写在题 ${scope.id} 里面；题不能嵌套`);
+            if (activeQuestion) {
+                problem(node, questionId, "nested_question", `题 ${questionId} 写在题 ${activeQuestion.id} 里面；题不能嵌套`);
             } else {
                 if (node.sourceCodeLocation && !node.sourceCodeLocation.endTag) {
                     problem(node, questionId, "question_not_closed", `题 ${questionId} 的 <${node.tagName}> 没有显式的结束标签；HTML 会自动闭合它，范围可能比你写的小，补上 </${node.tagName}>`);
                 }
-                const own: QuestionScope = {element: node, id: questionId, options: []};
-                for (const child of node.childNodes) walk(child, own);
-                finishQuestion(own);
-                return;
+                seq += 1;
+                ownedQuestion = {
+                    element: node,
+                    id: questionId,
+                    options: [],
+                    inCustomUi: customDepth > 0 || isCustom,
+                    textOnly: textOnlyDepth > 0 || isTextOnly,
+                    hasDomOther: false,
+                    hasTextInput: false,
+                    visualRefs: [],
+                };
+                activeQuestion = ownedQuestion;
+            }
+        } else {
+            const optionValue = attribute(node, MARKUP.option);
+            if (optionValue !== null) {
+                if (!activeQuestion) {
+                    problem(node, null, "option_outside_question", `选项 ${optionValue} 不在任何题里；如果它看起来写在题里，多半是 HTML 自动闭合造成的（例如 <p> 里放了块级元素，<p> 被提前结束）`);
+                } else {
+                    activeQuestion.options.push({element: node, value: optionValue});
+                }
             }
         }
-        const optionValue = attribute(node, MARKUP.option);
-        if (optionValue !== null) {
-            if (!scope) problem(node, null, "option_outside_question", `选项 ${optionValue} 不在任何题里；如果它看起来写在题里，多半是 HTML 自动闭合造成的（例如 <p> 里放了块级元素，<p> 被提前结束）`);
-            else scope.options.push({element: node, value: optionValue});
+
+        const visualNow = !archivedNow && isVisualElement(node);
+        if (visualNow) {
+            lint.hasVisual = true;
+            if (!activeQuestion) lint.hasDetachedVisual = true;
         }
-        for (const child of node.childNodes) walk(child, scope);
+        if (activeQuestion) {
+            if (!archivedNow) recordVisualRefsOnElement(node, activeQuestion.visualRefs);
+            if (!activeQuestion.hasDomOther && node.attrs.some((a) => a.value.includes("__other__") || a.value.includes("按我说的来"))) {
+                activeQuestion.hasDomOther = true;
+            }
+            if (!activeQuestion.hasTextInput) {
+                if (node.tagName === "textarea") {
+                    activeQuestion.hasTextInput = true;
+                } else if (node.tagName === "input") {
+                    const inputType = (attribute(node, "type") ?? "text").trim().toLowerCase();
+                    if (inputType === "" || inputType === "text" || inputType === "search") activeQuestion.hasTextInput = true;
+                }
+            }
+        }
+
+        if (isCustom) customDepth += 1;
+        if (isArchive) archiveDepth += 1;
+        if (isTextOnly) textOnlyDepth += 1;
+        if (isSkip) skipDepth += 1;
+        openFrames.push({
+            el: node,
+            isCustom,
+            isArchive,
+            isTextOnly,
+            isSkip,
+            hasVisual: visualNow,
+            questionCount: ownedQuestion ? 1 : 0,
+            textChars: 0,
+            firstImgSrc: node.tagName === "img" ? attribute(node, "src") : null,
+            markEntry,
+            ownedQuestion,
+        });
+        stack.push({node, exit: true});
+        for (let i = node.childNodes.length - 1; i >= 0; i -= 1) stack.push({node: node.childNodes[i]!, exit: false});
+    }
+
+    lint.pageEmbeds = [...pageEmbedsSet];
+
+    // 仅在页面无 <dialog>、无 data-nbdev-no-zoom 且静态标记未命中时扫描内联脚本。
+    if (!lint.hasDialog && !lint.hasNoZoom && result.customViewerImages.length === 0) {
+        for (const script of inlineScripts) {
+            const hit = findCustomViewerScriptHit(script.text, page, script.line);
+            if (hit) {
+                lint.inlineViewerHit = hit;
+                break;
+            }
+        }
+    }
+
+    const isShortQuestionBlock = (el: Element): boolean => {
+        const info = summary.get(el);
+        return info !== undefined && info.questionCount === 1 && !info.hasVisual && info.textChars <= SHORT_QUESTION_MAX_CHARS && lineSpanOf(el) <= SHORT_QUESTION_MAX_LINES;
     };
-    for (const child of document.childNodes) walk(child, null);
-    for (const child of document.childNodes) collectResources(child, 0);
+
+    /** 查一道题的相邻视觉兄弟、是否紧跟原型下方的短题串、以及是否与前文画面被文字块隔开。 */
+    const analyzeQuestionPosition = (qEl: Element): {visualSibling: Element | null; separatedPreceding: boolean} => {
+        let cur = qEl;
+        let separatedPreceding = false;
+        const selfShort = isShortQuestionBlock(qEl);
+        for (;;) {
+            const parent = parentOf.get(cur);
+            if (!parent) break;
+            const siblings = parent.childNodes.filter(isElement);
+            const index = siblings.indexOf(cur);
+
+            // 直接前/后视觉兄弟（跳过标题与 <details>）
+            let prevIdx = index - 1;
+            while (prevIdx >= 0 && (HEADINGS.has(siblings[prevIdx]!.tagName) || siblings[prevIdx]!.tagName === "details")) prevIdx -= 1;
+            const prev = prevIdx >= 0 ? siblings[prevIdx]! : null;
+            if (prev && (summary.get(prev)?.questionCount ?? 0) === 0 && (summary.get(prev)?.hasVisual ?? false)) {
+                return {visualSibling: prev, separatedPreceding: false};
+            }
+
+            let nextIdx = index + 1;
+            while (nextIdx < siblings.length && (HEADINGS.has(siblings[nextIdx]!.tagName) || siblings[nextIdx]!.tagName === "details")) nextIdx += 1;
+            const next = nextIdx < siblings.length ? siblings[nextIdx]! : null;
+            if (next && (summary.get(next)?.questionCount ?? 0) === 0 && (summary.get(next)?.hasVisual ?? false)) {
+                return {visualSibling: next, separatedPreceding: false};
+            }
+
+            // 紧跟在同一个顶部原型或一组图下面的几道短题（含当前题最多 4 题，每题短小且中间没有插入非题文字块）
+            if (selfShort) {
+                let runIdx = prevIdx;
+                let runCount = 1;
+                while (runIdx >= 0 && runCount < SHORT_QUESTION_MAX_RUN) {
+                    const candidate = siblings[runIdx]!;
+                    if (HEADINGS.has(candidate.tagName) || candidate.tagName === "details") {
+                        runIdx -= 1;
+                        continue;
+                    }
+                    if (!isShortQuestionBlock(candidate)) break;
+                    runCount += 1;
+                    runIdx -= 1;
+                }
+                while (runIdx >= 0 && (HEADINGS.has(siblings[runIdx]!.tagName) || siblings[runIdx]!.tagName === "details")) runIdx -= 1;
+                const beforeRun = runIdx >= 0 ? siblings[runIdx]! : null;
+                if (beforeRun && (summary.get(beforeRun)?.questionCount ?? 0) === 0 && (summary.get(beforeRun)?.hasVisual ?? false)) {
+                    return {visualSibling: beforeRun, separatedPreceding: false};
+                }
+            }
+
+            // 同容器内这道题之前（未隔着另一道题）是否存在被文字块隔开的画面块
+            if (!separatedPreceding) {
+                for (let k = index - 1; k >= 0; k -= 1) {
+                    const sib = siblings[k]!;
+                    if ((summary.get(sib)?.questionCount ?? 0) > 0) break;
+                    if (!isArchiveElement(sib) && (summary.get(sib)?.hasVisual ?? false)) {
+                        separatedPreceding = true;
+                        break;
+                    }
+                }
+            }
+
+            if (parent.tagName === "body" || parent.tagName === "main" || parent.tagName === "html") break;
+            if ((summary.get(parent)?.questionCount ?? 0) > 1) break;
+            cur = parent;
+        }
+        return {visualSibling: null, separatedPreceding};
+    };
+
+    for (const entry of pendingQuestions) {
+        const {scope, type, endSeq, ownVisual} = entry;
+        const pos = ownVisual ? {visualSibling: null, separatedPreceding: false} : analyzeQuestionPosition(scope.element);
+        const visualRefs = scope.visualRefs.length > 0
+            ? scope.visualRefs
+            : pos.visualSibling
+                ? collectVisualRefsIterative(pos.visualSibling)
+                : [];
+        lint.questions.push({
+            id: scope.id,
+            type,
+            line: scope.element.sourceCodeLocation?.startLine ?? null,
+            endSeq,
+            textOnly: scope.textOnly,
+            inCustomUi: scope.inCustomUi,
+            ownVisual,
+            nearVisual: ownVisual || pos.visualSibling !== null,
+            separatedPrecedingVisual: !ownVisual && pos.visualSibling === null && pos.separatedPreceding,
+            hasDomOther: scope.hasDomOther,
+            hasTextInput: scope.hasTextInput,
+            hasStaticOptions: scope.options.length > 0,
+            visualRefs,
+        });
+    }
+
     return result;
 }

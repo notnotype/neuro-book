@@ -27,6 +27,10 @@ interface FullscreenSubpage {
     url: string;
     title: string;
     page: string;
+    /** 预览种类：同产物子页（`"subpage"`，默认）或 Component Lab 全屏舞台（`"lab"`）。 */
+    kind?: "subpage" | "lab";
+    /** `kind === "lab"` 时可选的完整 Lab 外链地址。 */
+    openExternalUrl?: string;
 }
 
 interface ArtifactFrameProps {
@@ -83,7 +87,7 @@ interface ArtifactFrameExpose {
 
 ## 安全与外观的理由
 
-- `sandbox="allow-scripts allow-forms allow-popups"`，**不给 `allow-same-origin`**：产物页的脚本是 Agent 写的，同源就能读面板的 cookie、调写接口。
+- `sandbox="allow-scripts allow-same-origin allow-forms allow-popups"`：产物来源（`:4401`）与面板来源（`:4400`）跨端口隔离，开启 `allow-same-origin` 以破除内部嵌套 `:4217` Lab iframe 继承 `Origin: null` 的沙箱死锁，同时配合 `:4401` 严格回环 CSP 禁绝外网出站；`:4400` 的 `HttpOnly; SameSite=Strict` Cookie、`Sec-Fetch-Site: same-origin`、`Origin` 与 `X-Nbdev-Csrf` 四重防线对 `:4401` 仍完全拦截。
 - `referrerpolicy="no-referrer"`：产物页里的外链不带出面板地址与随机前缀。
 - 定死 `color-scheme: light` 并垫白底：旧版产物页按亮色画、多半没有自己的底色；引入 `/_nbdev/libs/nb-ui-tokens.css` 并按 `window.nbdev.context.theme` 设 `body` 背景色的页面会自然覆盖垫底色。
 

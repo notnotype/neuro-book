@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "fusion-review",
+    "answerId": "20261228T142557932Z-9ea7e309",
+    "artifactVersion": 1,
+    "contentHash": "f68a624a4d8bc765cc5c8c21126bbf99b47b502feaa3c64d59ef36a91a9add4b",
+    "submittedAt": "2026-12-28T14:25:57.294Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "fu-menu": "ok",
+        "fu-switch": "ok",
+        "fu-fault": "ok",
+        "fu-external": "ok",
+        "fu-login": "open"
+    },
+    "comments": {},
+    "note": "这种融合后的东西，我感觉有点太耗时耗力，也没必要全讲出来。你不要让我再去确认了。\n\n你自己内部思考要有这样一个步骤：思考这个清单怎么列，把清单列出来,你首先思考过一遍就OK了。\n\n只有一些比较重要的，或者值得和我讨论的，可以以这种Nbdev的形式放到评审板上。"
+}
