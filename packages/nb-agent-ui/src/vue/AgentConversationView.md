@@ -11,11 +11,11 @@ Agent 对话的纯视图：会话的头、消息流、待处理区、输入框�
 
 ## 布局
 
-自上而下：头、消息流、停靠区（有不阻塞的待处理事项时，见 [`AgentDock`](wizard/AgentDock.md)）、输入框。宿主给了有活的 `tray` 时，停靠区的位置换成“派出去的活”那一条（[`AgentWorkTray`](work/AgentWorkTray.md)），停靠区画进它的汇总下面；有没有这一条切换时停靠区会重新挂载，展开记录不保留。根节点是尺寸容器：停靠区的 40% 限高相对它。会话列表不在视图里：嵌入页面的左栏或下拉用单独导出的 [`AgentSessionList`](AgentSessionList.md)，由宿主摆放。头与输入框固定，消息流占据剩余高度并独立滚动；头与消息流、消息流与输入框之间没有横线，消息流离开顶部后顶端 16px 渐隐。
+自上而下：头、消息流、停靠区或一行待处理汇总（见 [`AgentDock`](wizard/AgentDock.md) 与 [`AgentWorkTray`](work/AgentWorkTray.md)）、输入框、状态栏。整页使用白纸底色（`--panel-surface`），宽屏下正文流、一行待处理条、输入框与状态栏统一封顶 780px 居中，窄至 300px 时自动收窄。bot 档里没有派出去的活时停靠区默认先收成安静的一行，点了再就地展开；有派出去的活时由 `AgentWorkTray` 收成一行汇总，选择题与单次非改稿审批点开就地答，派出去的改稿与设定入库点了进委托单详情。根节点是尺寸容器：停靠区的 40% 限高相对它。会话列表不在视图里：嵌入页面的左栏或下拉用单独导出的 [`AgentSessionList`](AgentSessionList.md)，由宿主摆放。头与输入框固定，消息流占据剩余高度并独立滚动；头与消息流、消息流与输入框之间没有底色与横线，消息流离开顶部后顶端 16px 渐隐。
 
-头由 [`AgentConversationHead`](head/AgentConversationHead.md) 画：三列，标题按整行居中，窄时标题先截断。给了 `headTargets` 时三列送到视图之外（工作台面板头的标题区），内容顶上不画头；位置来了又走时头不重建，开着的会话列表与菜单不丢。
+头由 [`AgentConversationHead`](head/AgentConversationHead.md) 画：`headAlign: "center"`（缺省）三列居中；`headAlign: "start"` 为白纸第一行（44px 高、无底色无横线），圆角方头像、名字与 `#head-after` 切换紧挨靠左连成一组。给了 `headTargets` 时各段送到视图之外（工作台面板头的标题区），内容顶上不画头；位置来了又走时头不重建，开着的会话列表与菜单不丢。
 
-消息流里每一轮由 `AgentConversationTurn` 呈现（一条用户消息加 Agent 一侧的内容，对话气泡版式），见其同名文档；原始视图由 `AgentRawView` 呈现。消息流滚动容器保留滚动条槽位，流式追加内容时不因滚动条出现而挤动。面板拉宽时每轮限宽 800px 居中，避免正文行过长。
+消息流里每一轮由 `AgentConversationTurn` 呈现（助手回复直接排正文不装气泡、用户发言靠右轻气泡、模型名与用量悬停或键盘聚焦才出现），见其同名文档；原始视图由 `AgentRawView` 呈现。消息流滚动容器保留滚动条槽位，流式追加内容时不因滚动条出现而挤动。
 
 还有更早的内容时，消息流顶部是一行历史行：平时是两侧带细线的“更早的内容”，可以点击加载；加载中换成转圈和说明（约 200ms 后才淡入，读得快时不闪）；失败时是危险色说明和“重试”。三种状态高度一致。离开底部后，消息流底部正中浮着“回到最新”按钮。
 
@@ -80,8 +80,10 @@ type AgentConversationViewProps = {
     statusLine?: StatusLineSetting;
     /** 顶层会话时头的左边放新建按钮。默认 false。 */
     newSession?: boolean;
-    /** 把头的三列送到这几个元素里；`anchor` 是会话列表锚着的按钮。默认 null，画在内容顶上。 */
-    headTargets?: {start: HTMLElement; title: HTMLElement; end: HTMLElement; anchor: HTMLElement} | null;
+    /** 把头的各段送到这几个元素里；`anchor` 是会话列表锚着的按钮。默认 null，画在内容顶上。 */
+    headTargets?: {start: HTMLElement; title: HTMLElement; afterTitle?: HTMLElement; end: HTMLElement; anchor: HTMLElement} | null;
+    /** 顶栏对齐方式："center" 标题居中（默认），"start" 头像、名字与 head-after 靠左连成一组。 */
+    headAlign?: "center" | "start";
     /** 头是宿主窗口的拖动区（宿主自绘窗口头时，交给 `AgentConversationHead` 的 `windowDrag`）；高度与右端让位经 `--acv-head-height`、`--acv-head-inset-end` 给。默认 false。 */
     headWindowDrag?: boolean;
     /** 会话列表开着没有；可选受控，不传时视图自持。 */
@@ -121,6 +123,8 @@ type AgentConversationViewEmits = {
 type AgentConversationViewSlots = {
     /** 会话列表的内容；`close` 关掉它（切了会话之后不该还开着）。不给时标题不是按钮。 */
     sessions?: (scope: {close: () => void}) => unknown;
+    /** 紧挨在头像与名字之后的宿主切换控件（如“聊天 / 委托单”）。 */
+    "head-after"?: () => unknown;
     /** 头的右列最前面，宿主放的入口（子代理入口）。 */
     "head-trailing"?: () => unknown;
     /** 停靠区与输入框之间宿主放的一条（操作引导）；输入框因等用户回答藏起来时它还在。 */

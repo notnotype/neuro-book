@@ -55,6 +55,12 @@ function rendererOf(step: ToolStep): ToolRendererEntry {
     return props.registry.resolveTool(step.call.name, step.call.toolId);
 }
 
+/** 节点组的组件：由组内第一条调用的渲染器声明 `groupNode`。 */
+function groupNodeOf(steps: readonly ToolStep[]): Component | undefined {
+    const first = steps[0];
+    return first === undefined ? undefined : rendererOf(first).groupNode;
+}
+
 /** 节点的组件：渲染器自带的，或它指名的宿主注入组件（后台命令）；都没有时画通用卡片。 */
 function nodeOf(step: ToolStep): Component | undefined {
     const renderer = rendererOf(step);
@@ -87,10 +93,10 @@ function nodeSubtitle(step: ToolStep): string {
         @action="emit('action', $event)"
     />
 
-    <!-- Agent 说出的 content：最终回复用完整气泡，运行中的中间 content 用轻气泡 -->
+    <!-- Agent 说出的 content：直接排在白纸正文上，不套灰气泡盒（fusion.md 第 1 批） -->
     <div
         v-else-if="props.block.kind === 'content'"
-        class="acv-block acv-bubble"
+        class="acv-block acv-prose"
         :data-final-reply="props.block.final || undefined"
         :data-intermediate="!props.block.final || undefined"
     >
@@ -101,6 +107,35 @@ function nodeSubtitle(step: ToolStep): string {
     <!-- 没有文字的助手消息上的附注：单独一块 -->
     <div v-else-if="props.block.kind === 'annotations'" class="acv-block" data-annotations>
         <AgentMessageAnnotations :message="props.block.message" :ctx="props.ctx" :services="props.services" :registry="props.registry" @action="emit('action', $event)" />
+    </div>
+
+    <!-- 同组批活（如 bot 聊天里派出去的活一批合成一条可展开进展） -->
+    <div v-else-if="props.block.kind === 'nodeGroup'" class="acv-block" data-node-group :data-node-group-key="props.block.group">
+        <RenderGuard v-if="groupNodeOf(props.block.steps)" :source="`工具组 ${props.block.group} 的节点组件`">
+            <component
+                :is="groupNodeOf(props.block.steps)"
+                :calls="props.block.steps.map((step) => step.call)"
+                :ctx="props.ctx"
+                :services="props.services"
+                :locale="locale"
+                @action="emit('action', $event)"
+            />
+        </RenderGuard>
+        <template v-else>
+            <CollapsibleCard
+                v-for="step in props.block.steps"
+                :key="step.id"
+                :running-label="t('turn.running')"
+                :icon="rendererOf(step).icon"
+                :title="text(rendererLabel(rendererOf(step), step.call))"
+                :subtitle="nodeSubtitle(step)"
+                :status="cardStatus(step)"
+                :expanded="openSet.isOpen(step.id)"
+                @update:expanded="openSet.set(step.id, $event)"
+            >
+                <AgentToolDetail :call="step.call" :ctx="props.ctx" :services="props.services" :registry="props.registry" @action="emit('action', $event)" />
+            </CollapsibleCard>
+        </template>
     </div>
 
     <!-- 人机交互控件 -->
@@ -193,31 +228,24 @@ function nodeSubtitle(step: ToolStep): string {
     margin-left: var(--nb-agent-block-indent, 24px);
 }
 
-.acv-bubble {
-    padding: 12px 16px;
-    border: var(--border-w, 1px) solid var(--border-color);
-    border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
-    background: var(--bg-subtle);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+.acv-prose {
     color: var(--text-main);
     font-size: var(--text-md);
-    line-height: 1.65;
+    line-height: 1.72;
 }
 
-/* 运行中的中间 content：比最终回复轻一级，结束后并入思维链。 */
-.acv-bubble[data-intermediate] {
-    padding: 8px 12px;
-    border-color: var(--divider);
-    border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
-    background: color-mix(in srgb, var(--text-main) 3%, transparent);
-    box-shadow: none;
+.acv-prose[data-intermediate] {
+    color: var(--text-secondary);
 }
 
 .acv-bubble[data-error] {
-    border-color: var(--status-danger-border);
+    padding: 10px 14px;
+    border: var(--border-w, 1px) solid var(--status-danger-border);
+    border-radius: var(--nb-agent-bubble-radius, var(--radius-panel));
     background: var(--status-danger-bg);
     color: var(--status-danger);
     font-size: var(--text-sm);
+    line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
@@ -255,12 +283,13 @@ function nodeSubtitle(step: ToolStep): string {
     transform: rotate(90deg);
 }
 
-/* 全文与思考同一档：淡色小字，挂在细竖线上，不抢回复气泡的注意力。 */
+/* 全文与思考同一档：淡色小字，浅底圆角块，不抢正文注意力（无左边框色条）。 */
 .acv-notice__body,
 .acv-divider__body {
-    margin: 2px 0 4px 5px;
-    padding: 2px 8px;
-    border-left: var(--border-w, 1px) solid var(--divider);
+    margin: 4px 0 6px;
+    padding: 8px 12px;
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
     --nb-agent-markdown-color: var(--text-muted);
     --nb-agent-markdown-size: var(--text-xs);
 }
@@ -307,15 +336,15 @@ function nodeSubtitle(step: ToolStep): string {
     white-space: nowrap;
 }
 
-/* 标签、正文与发送中指示排成一行；投递未知的提示占满下一行。 */
+/* 标签、正文与发送中指示排成一行；投递未知的提示占满下一行。浅色圆角块，无左边框色条。 */
 .acv-steer {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 4px 6px;
     padding: 6px 10px;
-    border-left: 2px solid var(--accent-main);
-    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--accent-main) 18%, var(--divider));
+    border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--accent-main) 5%, transparent);
     font-size: var(--text-sm);
 }

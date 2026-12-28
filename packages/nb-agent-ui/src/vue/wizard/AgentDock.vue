@@ -6,7 +6,6 @@
  * 出现与事项变化时不移动焦点：它不替换输入框，用户可能正在打字。停靠档里答完一个时由视图调 `focusRoot` 放回来（同向导的容器）。
  */
 import {computed, nextTick, provide, ref, watch} from "vue";
-import {IconButton} from "@notnotype/nb-ui/components";
 
 import type {InputResolution, JsonValue, PendingInputView} from "../../types";
 import {approvalLabel, approvalResolution, isApproval, isModeSwitch, isQuestions, questionResolution, readDockState} from "../../wizard";
@@ -24,12 +23,14 @@ const props = defineProps<{
     state?: JsonValue | undefined;
     /** 同步向导在：收成一条、不能展开。 */
     held?: boolean;
+    /** 没有保存过展开/收起状态时，默认先收成安静的一行（bot 聊天用，fusion.md 规则 3）。 */
+    defaultCollapsed?: boolean;
 }>();
 
 const emit = defineEmits<{action: [action: ViewAction]}>();
 
 const {t} = useAgentText();
-const state = ref<DockState>(readDockState(props.state));
+const state = ref<DockState>(readDockState(props.state, props.defaultCollapsed === true));
 const rootRef = ref<HTMLElement | null>(null);
 /**
  * 看到的那个事项的 id 与它上次的位置：别的事项出现、消失时还是它；它自己消失（答完了）时停在原来的位置，显示接在那里的事项。
@@ -139,12 +140,26 @@ const summary = computed(() => {
 
 <template>
     <div v-if="item !== undefined" ref="rootRef" class="acv-dock" role="group" tabindex="-1" :aria-label="t('dock.label', {count: props.items.length})" data-agent-dock data-stream-scroll-ignore>
-        <div v-if="collapsed" class="acv-dock__bar nb-ui-popover-surface" data-dock-collapsed>
+        <button
+            v-if="collapsed && !props.held"
+            type="button"
+            class="acv-dock__bar acv-dock__bar--interactive nb-ui-focus-ring-inset"
+            :aria-label="t('wizard.expand')"
+            data-dock-collapsed
+            data-dock-expand
+            @click="setCollapsed(false)"
+        >
             <span class="acv-dock__dot" aria-hidden="true" />
             <b>{{ t("dock.pending", {count: props.items.length}) }}</b>
             <span class="acv-dock__what">{{ summary }}</span>
             <span class="acv-dock__spacer" />
-            <IconButton v-if="!props.held" icon-class="i-lucide-chevron-up" size="sm" :title="t('wizard.expand')" :aria-label="t('wizard.expand')" data-dock-expand @click="setCollapsed(false)" />
+            <span class="i-lucide-chevron-up acv-dock__chevron" aria-hidden="true" />
+        </button>
+        <div v-else-if="collapsed" class="acv-dock__bar" data-dock-collapsed>
+            <span class="acv-dock__dot" aria-hidden="true" />
+            <b>{{ t("dock.pending", {count: props.items.length}) }}</b>
+            <span class="acv-dock__what">{{ summary }}</span>
+            <span class="acv-dock__spacer" />
         </div>
         <AgentApprovalWizard
             v-else-if="isApproval(item)"
@@ -178,13 +193,16 @@ const summary = computed(() => {
 </template>
 
 <style scoped>
-/* 限高相对视图根节点（尺寸容器）：贴着输入框，不挤掉消息流。单独挂的宿主用两个变量换掉限高与外边距。 */
+/* 限高相对视图根节点（尺寸容器）：与正文及输入框同宽居中，不挤掉消息流。单独挂的宿主可用变量覆写。 */
 .acv-dock {
     display: flex;
     flex-shrink: 0;
     flex-direction: column;
+    width: 100%;
+    max-width: var(--acv-dock-max-width, calc(var(--acv-column-max, 780px) + 24px));
     max-height: var(--acv-dock-max-height, 40cqh);
-    margin: var(--acv-dock-margin, 0 12px 6px);
+    margin: var(--acv-dock-margin, 0 auto 6px);
+    padding-inline: var(--acv-dock-px, 12px);
     outline: none;
 }
 
@@ -192,22 +210,34 @@ const summary = computed(() => {
     flex: 0 1 auto;
 }
 
-/* 同向导收起的小条：停靠的轻阴影，圆角同输入框。 */
+/* 收起的一行：安静的浅底细边条，无重投影，整行可点展开。 */
 .acv-dock__bar {
-    --nb-popover-pad: 3px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    width: 100%;
     height: 36px;
-    padding: 0 6px 0 12px;
-    border-radius: var(--radius-panel);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    padding: 0 10px 0 12px;
+    border: var(--border-w, 1px) solid var(--divider);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
     font-size: var(--text-xs);
+    text-align: left;
+}
+
+.acv-dock__bar--interactive {
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-dock__bar--interactive:hover {
+    border-color: color-mix(in srgb, var(--status-warning) 35%, var(--divider));
+    background: var(--bg-hover);
 }
 
 .acv-dock__bar b {
     flex-shrink: 0;
-    color: var(--accent-text);
+    color: var(--status-warning);
     font-weight: var(--weight-medium);
 }
 
@@ -216,7 +246,7 @@ const summary = computed(() => {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--accent-main);
+    background: var(--status-warning);
 }
 
 .acv-dock__what {
@@ -229,5 +259,12 @@ const summary = computed(() => {
 
 .acv-dock__spacer {
     flex: 1;
+}
+
+.acv-dock__chevron {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    color: var(--text-muted);
 }
 </style>

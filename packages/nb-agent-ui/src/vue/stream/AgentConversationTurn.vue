@@ -21,6 +21,7 @@ import AgentTurnBlock from "./AgentTurnBlock.vue";
 import AgentUserContent from "./AgentUserContent.vue";
 import {describeTurn, describeUsage} from "../../process-summary";
 import {formatClock} from "../../format";
+import {useBrokenAvatar} from "../broken-avatar";
 import {useAgentRenderers, useAgentText} from "../host";
 import type {ViewAction} from "../view-action";
 
@@ -55,12 +56,15 @@ const history = computed(() => props.ctx.history);
 const now = computed(() => (latestSpoken.value && props.ctx.run.status !== "idle" ? props.ctx.now : 0));
 const runSpans = computed(() => props.ctx.runSpans);
 
+const placement = computed(() => props.ctx.interaction.placement ?? "wizard");
+
 const turn = computed(() => buildTurn(props.messages, {
     registry: props.registry,
     run: run.value,
     history: history.value,
     now: now.value,
     runSpans: runSpans.value,
+    placement: placement.value,
 }, {isLatest: props.latest, isLatestSpoken: latestSpoken.value, isFirst: props.first}));
 
 /** 运行中逐步展开：只对运行中与等待回答的这一轮生效，结束后回到默认折叠。 */
@@ -136,11 +140,14 @@ const userRole = computed((): RoleEntry => {
 const assistantRole = computed(() => role("assistant"));
 /** 会话 Profile 的图标比角色的默认图标更具体。 */
 const assistantIcon = computed(() => props.ctx.session?.profileIcon || assistantRole.value.icon);
+/** bot 档给出头像图时画圆角方头像，读不出来退回 Profile 图标。 */
+const {src: assistantAvatar, onError: onAssistantAvatarError} = useBrokenAvatar(() => props.ctx.session?.avatar ?? null);
 /**
- * 助手一侧写会话 Profile 的显示名（“写作助手”“星璃”），缺才写角色表里的名字。两种用法档一样：bot 档写的是岗位名，不是 bot 自己的名字
- * （叫“小星”的 bot 仍写“星璃”），所以不读 `session.identity`（ui/agent-conversation-view.md 验收 59）。
+ * 助手一侧写会话 Profile 的显示名（“写作助手”“星璃”），缺才写角色表里的名字。
  */
 const assistantName = computed(() => props.ctx.session?.profileName || text(assistantRole.value.label));
+const userHasBranch = computed(() => turn.value.user !== null && (props.ctx.branches[turn.value.user.id]?.total ?? 0) > 1);
+const assistantHasBranch = computed(() => turn.value.outcomeMessage !== null && (props.ctx.branches[turn.value.outcomeMessage.id]?.total ?? 0) > 1);
 
 /** 这一轮最后一条助手消息，角色行的模型与时间取自它。 */
 const lastAssistant = computed(() => props.messages.findLast((message): message is AssistantMessageView => message.kind === "assistant") ?? null);
@@ -206,9 +213,9 @@ function bare(message: UserMessageView): boolean {
 
 <template>
     <article class="acv-turn" :data-turn-status="turn.status" :data-inserted-turn="turn.inserted !== null || undefined">
-        <div v-if="turn.user" class="acv-message" data-role="user">
+        <div v-if="turn.user" class="acv-message" data-role="user" :data-self="turn.user.author === undefined ? 'true' : undefined">
             <header class="acv-message__head">
-                <span class="acv-avatar" :data-tone="userRole.tone" aria-hidden="true"><span :class="userRole.icon" /></span>
+                <span v-if="turn.user.author !== undefined" class="acv-avatar" :data-tone="userRole.tone" aria-hidden="true"><span :class="userRole.icon" /></span>
                 <span class="acv-role">{{ text(userRole.label) }}</span>
                 <time class="acv-meta">{{ formatClock(turn.user.timestamp, locale) }}</time>
                 <template v-if="turn.user.delivery === 'pending'">
@@ -218,6 +225,7 @@ function bare(message: UserMessageView): boolean {
                 </template>
                 <AgentMessageActions
                     class="acv-message__actions"
+                    :class="{'is-pinned': userHasBranch}"
                     :actions="messageActionItems(turn.user)"
                     :branch="props.ctx.branches[turn.user.id] ?? null"
                     :branch-disabled="props.ctx.run.status !== 'idle'"
@@ -280,15 +288,17 @@ function bare(message: UserMessageView): boolean {
 
         <div v-if="hasAssistantSide" class="acv-message" data-role="assistant" :data-status="turn.status">
             <header class="acv-message__head">
-                <span class="acv-avatar" :data-tone="assistantRole.tone" aria-hidden="true"><span :class="assistantIcon" /></span>
+                <img v-if="assistantAvatar !== null" :src="assistantAvatar" alt="" class="acv-avatar-img" draggable="false" data-turn-avatar @error="onAssistantAvatarError">
+                <span v-else class="acv-avatar" :data-tone="assistantRole.tone" aria-hidden="true"><span :class="assistantIcon" /></span>
                 <span class="acv-role" :title="assistantName">{{ assistantName }}</span>
-                <span v-if="lastAssistant?.model" class="acv-badge acv-badge--model" :title="lastAssistant.model">{{ lastAssistant.model }}</span>
                 <time v-if="lastAssistant" class="acv-meta acv-meta--reply-time">{{ formatClock(lastAssistant.timestamp, locale) }}</time>
+                <span v-if="lastAssistant?.model" class="acv-badge acv-badge--model" :title="lastAssistant.model">{{ lastAssistant.model }}</span>
                 <Spinner v-if="turn.status === 'running'" size="sm" :label="statusLabel" />
                 <span v-if="statusLabel" class="acv-badge acv-badge--state" :data-status="turn.status">{{ statusLabel }}</span>
                 <AgentMessageActions
                     v-if="turn.outcomeMessage"
                     class="acv-message__actions"
+                    :class="{'is-pinned': assistantHasBranch}"
                     :actions="messageActionItems(turn.outcomeMessage)"
                     :branch="props.ctx.branches[turn.outcomeMessage.id] ?? null"
                     :branch-disabled="props.ctx.run.status !== 'idle'"
@@ -313,6 +323,18 @@ function bare(message: UserMessageView): boolean {
                 <!-- 一轮中途压缩过：收起时分隔线也要看得到（展开时它就在过程里） -->
                 <AgentTurnBlock
                     v-for="block in (expanded ? [] : turn.processDividers)"
+                    :key="block.id"
+                    :block="block"
+                    :ctx="props.ctx"
+                    :services="props.services"
+                    :registry="props.registry"
+                    :turn-status="turn.status"
+                    :last="false"
+                    @action="emit('action', $event)"
+                />
+                <!-- 批活折叠条：即使整轮收起也留在正文旁，原地更新进度与完成摘要（展开时它就在过程里，不重复画） -->
+                <AgentTurnBlock
+                    v-for="block in (expanded ? [] : turn.pinnedGroups)"
                     :key="block.id"
                     :block="block"
                     :ctx="props.ctx"
@@ -355,14 +377,14 @@ function bare(message: UserMessageView): boolean {
             <!-- 等重发的一行：自己读 ctx.now，所以这一轮的 now 计算量不必随秒变。是否可见由它按 run.retry 定。 -->
             <AgentRetryNotice v-if="props.latest && turn.status === 'running'" :ctx="props.ctx" />
 
-            <!-- 轮末汇总：改动文件靠左、用量靠右，同一行放不下时用量折到下一行 -->
-            <footer v-if="turn.changedFiles.length > 0 || usage.parts.length > 0" class="acv-turn-end">
+            <!-- 轮末汇总：改动文件常显靠左，用量默认安静隐藏、悬停或键盘聚焦该条消息时显现 -->
+            <footer v-if="turn.changedFiles.length > 0 || usage.parts.length > 0" class="acv-turn-end" :class="{'acv-turn-end--usage-only': turn.changedFiles.length === 0}">
                 <AgentFileChanges
                     v-if="turn.changedFiles.length > 0"
                     :files="turn.changedFiles.map((file) => file.change)"
                     @open="openFileDiff"
                 />
-                <span v-if="usage.parts.length > 0" class="acv-usage" :title="usage.detail === null ? undefined : text(usage.detail)">
+                <span v-if="usage.parts.length > 0" class="acv-usage nb-ui-focus-ring" tabindex="0" :title="usage.detail === null ? undefined : text(usage.detail)">
                     <span v-for="part in usage.parts" :key="part.icon" class="acv-usage__part">
                         <span :class="[part.icon, 'acv-usage__icon']" aria-hidden="true" />{{ text(part.text) }}
                     </span>
@@ -386,17 +408,16 @@ function bare(message: UserMessageView): boolean {
 
 <style scoped>
 /*
- * 对话气泡版式：角色行在上，内容缩进 --nb-agent-block-indent（24px，16px 头像加 8px 间距），
- * 所以气泡左边、摘要行的箭头与角色名落在同一条线上。块自身的样式在 AgentTurnBlock 与 AgentChainBlock。
+ * 书房正文排版：助手头像 24px 圆角方 + 9px 间距 = 33px 缩进；回复直接排正文，不套气泡盒；
+ * 用户发言靠右轻暖气泡；模型名、轮末用量与操作条平时隐藏，悬停或键盘聚焦该条消息时显现。
  */
 .acv-turn {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    margin-bottom: 24px;
+    gap: 18px;
+    margin-bottom: 22px;
     /* 内容相对角色行的缩进；AgentTurnBlock 与 AgentChainBlock 读它，整轮展开的过程容器里改小。 */
-    --nb-agent-block-indent: 24px;
-    /* 用户气泡与 Agent 气泡同一个值。 */
+    --nb-agent-block-indent: 33px;
     --nb-agent-bubble-radius: var(--radius-panel);
 }
 
@@ -412,13 +433,47 @@ function bare(message: UserMessageView): boolean {
     container-type: inline-size;
 }
 
+/* 用户自己的发言：靠右温润气泡，元信息轻放其下。 */
+.acv-message[data-self="true"] {
+    align-items: flex-end;
+}
+
 .acv-message__head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
     min-width: 0;
-    min-height: 28px;
-    margin-bottom: 4px;
+    min-height: 26px;
+    margin-bottom: 6px;
+}
+
+.acv-message[data-self="true"] .acv-message__head {
+    order: 2;
+    justify-content: flex-end;
+    gap: 6px;
+    min-height: 22px;
+    margin: 4px 2px 0 0;
+}
+
+.acv-message[data-self="true"] .acv-role {
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-normal, 400);
+}
+
+.acv-message[data-self="true"] .acv-message__actions {
+    order: -1;
+    margin-left: 0;
+    margin-right: 4px;
+}
+
+.acv-avatar-img {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border: var(--border-w, 1px) solid var(--divider);
+    border-radius: 7px;
+    object-fit: cover;
 }
 
 .acv-avatar {
@@ -426,29 +481,26 @@ function bare(message: UserMessageView): boolean {
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
-    border: var(--border-w, 1px) solid var(--border-color);
-    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    border: var(--border-w, 1px) solid var(--divider);
+    border-radius: 7px;
     background: var(--bg-subtle);
     color: var(--text-muted);
 }
 
 .acv-avatar[data-tone="accent"] {
-    border-color: var(--accent-main);
+    border-color: color-mix(in srgb, var(--accent-main) 24%, var(--divider));
     background: var(--accent-bg);
     color: var(--accent-text);
 }
 
 .acv-avatar > span {
-    width: 10px;
-    height: 10px;
+    width: 13px;
+    height: 13px;
 }
 
-/* Profile 名是用户可改的，可能很长：角色名先让位（单行省略、悬停给全名），不挤掉右端的模型标签与操作条。 */
-/* 头部不够宽时先收缩模型标签，名字几乎不让位；标签收到 48px 之后还不够，名字才省略。不够的宽度按各自的 flex-shrink 乘基准宽度
-   分摊，两个都取 1 会让只有几个字的名字也被一起省略。所以标签取 100、名字取 1，而不是名字取 0.01：标签冻结在最小宽度之后，
-   名字是唯一还能收缩的项，它的 flex-shrink 之和小于 1 时 Chrome 只分给它这个比例的不足（实测长名字撑破头部）。 */
+/* Profile 名是用户可改的，可能很长：先收缩模型标签（100），再省略长名字（1），不挤掉时间与操作条。 */
 .acv-role {
     flex-shrink: 1;
     min-width: 0;
@@ -456,14 +508,14 @@ function bare(message: UserMessageView): boolean {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-main);
-    font-size: calc(var(--text-2xs) - 1px);
-    font-weight: var(--weight-medium, 500);
+    font-size: var(--text-sm);
+    font-weight: 600;
 }
 
 .acv-meta {
     flex-shrink: 0;
     color: var(--text-muted);
-    font-size: calc(var(--text-2xs) - 1px);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
 }
 
@@ -474,17 +526,22 @@ function bare(message: UserMessageView): boolean {
     border-radius: var(--radius-control);
     background: var(--bg-subtle);
     color: var(--text-muted);
-    font-size: calc(var(--text-2xs) - 1px);
+    font-size: var(--text-2xs);
     white-space: nowrap;
 }
 
-/* 模型名可能很长，窄屏时先让它截断，但至少露出开头几个字。 */
+/* 模型名平时安静隐藏，悬停或键盘聚焦该条消息时以淡字显现（fusion.md 第 4 点）。 */
 .acv-badge--model {
     flex-shrink: 100;
-    min-width: 48px;
-    max-width: 120px;
+    min-width: 0;
+    max-width: 160px;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
     overflow: hidden;
     text-overflow: ellipsis;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .acv-badge--state[data-status="error"] {
@@ -497,55 +554,91 @@ function bare(message: UserMessageView): boolean {
     color: var(--status-warning);
 }
 
+/* 操作条平时安静隐藏，有分支切换、悬停或键盘聚焦该条消息时显现。 */
 .acv-message__actions {
     flex-shrink: 0;
     margin-left: auto;
     color: var(--text-muted);
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
-/*
- * 窄屏时助手一行放不下角色名、模型、时间与一整排操作（带分支切换时操作约 180px）：先去掉回复时间，
- * 用户消息那一行仍有时间，模型名不至于只剩一个字。
- */
+.acv-message__actions.is-pinned,
+.acv-message:hover .acv-badge--model,
+.acv-message:focus-within .acv-badge--model,
+.acv-message:hover .acv-message__actions,
+.acv-message:focus-within .acv-message__actions,
+.acv-message:hover .acv-usage,
+.acv-message:focus-within .acv-usage {
+    opacity: 1;
+}
+
+/* 窄屏（300-400px）仍保留时间，只压模型标签宽度。 */
 @container (max-width: 400px) {
-    .acv-meta--reply-time {
-        display: none;
+    .acv-badge--model {
+        max-width: 80px;
+    }
+
+    .acv-message[data-self="true"] .acv-user-bubble {
+        max-width: 90%;
     }
 }
 
 .acv-user-editor {
-    margin-left: 24px;
+    order: 1;
+    width: 100%;
+    margin-left: 0;
+}
+
+.acv-message:not([data-self="true"]) .acv-user-editor {
+    width: auto;
+    margin-left: var(--nb-agent-block-indent);
 }
 
 .acv-user-bare {
+    order: 1;
     min-width: 0;
-    margin-left: var(--nb-agent-block-indent);
     color: var(--text-main);
     font-size: var(--text-md);
     line-height: 1.65;
+}
+
+.acv-message:not([data-self="true"]) .acv-user-bare {
+    margin-left: var(--nb-agent-block-indent);
 }
 
 .acv-user-bubble {
+    order: 1;
     min-width: 0;
-    margin-left: var(--nb-agent-block-indent);
-    padding: 12px 16px;
-    border: var(--border-w, 1px) solid color-mix(in srgb, var(--accent-main) 18%, var(--border-color));
-    border-radius: var(--nb-agent-bubble-radius);
-    background: color-mix(in srgb, var(--accent-main) 5%, var(--bg-subtle));
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    max-width: 78%;
+    padding: 11px 16px;
+    border: var(--border-w, 1px) solid var(--divider);
+    border-radius: 16px 16px 5px 16px;
+    background: var(--bg-subtle);
     color: var(--text-main);
     font-size: var(--text-md);
     line-height: 1.65;
 }
 
+.acv-message:not([data-self="true"]) .acv-user-bubble {
+    max-width: none;
+    margin-left: var(--nb-agent-block-indent);
+    border-radius: var(--nb-agent-bubble-radius);
+}
+
 .acv-user-delivery {
-    margin: 6px 0 0 var(--nb-agent-block-indent);
+    order: 3;
+    margin-top: 6px;
+}
+
+.acv-message:not([data-self="true"]) .acv-user-delivery {
+    margin-left: var(--nb-agent-block-indent);
 }
 
 .acv-blocks {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
 }
 
@@ -556,18 +649,17 @@ function bare(message: UserMessageView): boolean {
     min-width: 0;
 }
 
-/* 整轮展开后，过程挂在从整轮摘要箭头垂下的竖线上，和下面的结果分开。 */
+/* 整轮展开后，过程缩进一级，无左边框装饰线。 */
 .acv-process[data-foldable] {
-    margin-left: 31px;
-    padding: 2px 0 4px;
-    border-left: var(--border-w, 1px) solid var(--divider);
-    --nb-agent-block-indent: 10px;
+    margin-left: var(--nb-agent-block-indent);
+    padding: 2px 0 4px 10px;
+    --nb-agent-block-indent: 0px;
 }
 
 .acv-turn-summary {
     align-self: flex-start;
-    max-width: calc(100% - 20px);
-    margin-left: 20px;
+    max-width: calc(100% - 29px);
+    margin-left: calc(var(--nb-agent-block-indent) - 4px);
     --nb-agent-summary-px: 4px;
 }
 
@@ -593,15 +685,24 @@ function bare(message: UserMessageView): boolean {
     margin: 6px 0 0 var(--nb-agent-block-indent);
 }
 
+.acv-turn-end--usage-only {
+    margin-top: 2px;
+}
+
+/* 用量（耗时、token、费用）平时安静隐藏，悬停或键盘聚焦该条消息时显现，且自身可聚焦。 */
 .acv-usage {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 2px 8px;
     margin-left: auto;
+    padding: 1px 4px;
+    border-radius: var(--radius-control);
     color: var(--text-muted);
-    font-size: calc(var(--text-2xs) - 1px);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .acv-usage__part {
@@ -614,5 +715,13 @@ function bare(message: UserMessageView): boolean {
 .acv-usage__icon {
     width: 12px;
     height: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .acv-badge--model,
+    .acv-message__actions,
+    .acv-usage {
+        transition: none;
+    }
 }
 </style>

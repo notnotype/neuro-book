@@ -17,9 +17,11 @@ import {useAgentText} from "../host";
 /** 根是头加会话列表的浮层两个节点：attrs 落在头上。 */
 defineOptions({name: "AgentConversationHead", inheritAttrs: false});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     ctx: AgentConversationContext;
-    targets: {readonly start: HTMLElement; readonly title: HTMLElement; readonly end: HTMLElement; readonly anchor: HTMLElement} | null;
+    targets: {readonly start: HTMLElement; readonly title: HTMLElement; readonly afterTitle?: HTMLElement; readonly end: HTMLElement; readonly anchor: HTMLElement} | null;
+    /** 顶栏对齐方式：center 标题居中（缺省），start 时头像、名字与 after-title 切换靠左连成一组（白纸第一行，无底色无横线）。 */
+    align?: "center" | "start";
     newSession: boolean;
     hasSessions: boolean;
     sessionsOpen: boolean;
@@ -33,7 +35,9 @@ const props = defineProps<{
      * 高度与右端让位由宿主经 `--acv-head-height`、`--acv-head-inset-end` 给。
      */
     windowDrag?: boolean;
-}>();
+}>(), {
+    align: "center",
+});
 
 const emit = defineEmits<{
     (e: "select", sessionId: string): void;
@@ -46,6 +50,8 @@ const emit = defineEmits<{
 
 const slots = defineSlots<{
     sessions?: () => unknown;
+    /** 紧挨在头像与名字之后的宿主切换控件（如“聊天 / 委托单”）。 */
+    "after-title"?: () => unknown;
     trailing?: () => unknown;
 }>();
 
@@ -64,11 +70,13 @@ const summary = computed(() => session.value?.summary || undefined);
 const ownTitle = shallowRef<HTMLElement | null>(null);
 const anchor = computed(() => props.targets?.anchor ?? ownTitle.value);
 const placed = computed(() => props.targets !== null);
+const hasStartControl = computed(() => parent.value !== null || (session.value !== null && props.newSession));
+const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.end ?? null);
 </script>
 
 <template>
-    <header v-show="!placed" class="acv-head" data-agent-head :data-window-drag="props.windowDrag === true ? '' : undefined" v-bind="$attrs">
-        <div class="acv-head__start">
+    <header v-show="!placed" class="acv-head" :class="{'acv-head--start': props.align === 'start'}" data-agent-head :data-head-align="props.align" :data-window-drag="props.windowDrag === true ? '' : undefined" v-bind="$attrs">
+        <div v-show="props.align !== 'start' || hasStartControl || placed" class="acv-head__start">
             <Teleport :to="props.targets?.start ?? null" :disabled="!placed">
                 <IconButton
                     v-if="parent !== null"
@@ -114,6 +122,12 @@ const placed = computed(() => props.targets !== null);
                 <span class="acv-head__name" :title="summary" data-header-title>{{ title }}</span>
             </Teleport>
         </div>
+        <div v-if="slots['after-title'] !== undefined" class="acv-head__after" data-header-after>
+            <Teleport :to="afterTarget" :disabled="!placed">
+                <span v-if="props.align === 'start'" class="acv-head__sep" aria-hidden="true" />
+                <slot name="after-title" />
+            </Teleport>
+        </div>
         <div class="acv-head__end">
             <Teleport :to="props.targets?.end ?? null" :disabled="!placed">
                 <slot name="trailing" />
@@ -149,20 +163,51 @@ const placed = computed(() => props.targets !== null);
 
 <style scoped>
 .acv-head {
+    container-type: inline-size;
     display: grid;
     flex-shrink: 0;
     grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
     align-items: center;
     gap: var(--space-1);
     /* 宿主自绘窗口头时给高度与右端让位（盖在右端的窗口按钮），缺省不让位。 */
-    height: var(--acv-head-height, 32px);
+    height: var(--acv-head-height, 36px);
     padding: 0 calc(12px + var(--acv-head-inset-end, 0px)) 0 12px;
+    background: transparent;
+    border: 0;
     user-select: none;
 }
 
-/* 作窗口拖动区时触摸按住就起拖，不滚动；高度缺省与消息列表的切换行一样是 40px（两栏第一行等高）。 */
+/* 白纸第一行靠左编组：头像、名字与切换连成一组，无底色无横线（fusion.md 第 5 条）。 */
+.acv-head--start {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--acv-head-height, 44px);
+    padding: 0 calc(14px + var(--acv-head-inset-end, 0px)) 0 14px;
+}
+
+.acv-head--start .acv-head__end {
+    margin-left: auto;
+}
+
+.acv-head__after {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.acv-head__sep {
+    flex-shrink: 0;
+    width: 1px;
+    height: 16px;
+    background: var(--divider);
+}
+
+/* 作窗口拖动区时触摸按住就起拖，不滚动；高度缺省与消息列表的切换行一样是 44px。 */
 .acv-head[data-window-drag] {
-    height: var(--acv-head-height, 40px);
+    height: var(--acv-head-height, 44px);
     touch-action: none;
 }
 
@@ -205,9 +250,10 @@ const placed = computed(() => props.targets !== null);
 /* 作用域属性在渲染时就写在元素上，送进面板头的几格照样带着，这几条两处都生效。 */
 .acv-head__avatar {
     flex-shrink: 0;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    border: var(--border-w, 1px) solid var(--divider);
+    border-radius: var(--radius-control);
     object-fit: cover;
 }
 
@@ -223,8 +269,19 @@ const placed = computed(() => props.targets !== null);
     overflow: hidden;
     color: var(--text-main);
     font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    font-weight: 600;
     text-overflow: ellipsis;
+}
+
+@container (max-width: 420px) {
+    .acv-head--start {
+        gap: 6px;
+        padding: 0 calc(10px + var(--acv-head-inset-end, 0px)) 0 10px;
+    }
+
+    .acv-head__sep {
+        display: none;
+    }
 }
 
 .acv-head__chevron {

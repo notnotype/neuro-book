@@ -27,7 +27,7 @@ export {AgentViewRegistryConflictError, createAgentViewRegistry, GENERIC_TOOL_RE
 export type {
     AgentViewContribution, AgentViewRegistry, ComposerCommandEntry, ComposerTriggerEntry, EntryComponentProps, EntryRendererEntry, ExtensionPoint,
     ExtensionPointEntries, FileChangeView, HeaderActionEntry, RegistryConflict, MessageActionEntry, MessageActionTarget, PanelEntry, RegistryEntryBase, RoleEntry,
-    StatusItemEntry, ToolbarButtonEntry, ToolbarPopoverProps, ToolCategory, ToolComponentProps, ToolEffects, ToolRendererEntry, HostComponentContext, HostComponentEmits, TrayItemEntry,
+    StatusItemEntry, ToolbarButtonEntry, ToolbarPopoverProps, ToolCategory, ToolComponentProps, ToolEffects, ToolGroupComponentProps, ToolRendererEntry, HostComponentContext, HostComponentEmits, TrayItemEntry,
 } from "./registry";
 export {argArray, argBoolean, argNumber, argString, countLines, objectString} from "./tool-args";
 export type {CodeLine} from "./tool-detail-lines";

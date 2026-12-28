@@ -163,17 +163,17 @@ describe("AgentConversationView", () => {
         };
         const roles = (view: ReturnType<typeof mountView>) => ({assistant: view.get('[data-role="assistant"] .acv-role').text(), user: view.get('[data-role="user"] .acv-role').text()});
 
-        it("会话档与 bot 档的助手一侧都写会话的 Profile 名，不写 bot 的名字、不画 bot 的头像；用户一侧写“我”", () => {
+        it("会话档与 bot 档的助手一侧写会话的 Profile 名、有头像时画圆角方头像；用户一侧写“我”；模型标签与轮末用量保留供悬停与键盘聚焦显现", () => {
             const plain = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃"})});
             expect(roles(plain)).toEqual({assistant: "星璃", user: "我"});
+            expect(plain.find('[data-role="assistant"] [data-turn-avatar]').exists()).toBe(false);
             plain.unmount();
             const bot = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃", identity: {name: "小星", avatar: "/api/nbook.bots/avatar/xiaoxing"}, avatar: "/api/nbook.bots/avatar/xiaoxing"}, {placement: "dock", canCreate: false})});
             expect(roles(bot)).toEqual({assistant: "星璃", user: "我"});
             expect(bot.get('[data-role="assistant"]').text()).not.toContain("小星");
-            expect(bot.find('[data-role="assistant"] img').exists()).toBe(false);
-            // 模型标签与轮末用量行照旧（评审板 Q1、Q2 定为不改）。
+            expect(bot.get('[data-role="assistant"] [data-turn-avatar]').attributes("src")).toBe("/api/nbook.bots/avatar/xiaoxing");
             expect(bot.find('[data-role="assistant"] .acv-badge--model').text()).toBe("deepseek-chat");
-            expect(bot.find(".acv-usage").exists()).toBe(true);
+            expect(bot.get(".acv-usage").attributes("tabindex")).toBe("0");
             bot.unmount();
         });
 
@@ -1024,6 +1024,8 @@ describe("宿主每秒换 now", () => {
         const approval = (id: string, tool: string, source?: {sessionId: string; name: string; icon: string}) => ({kind: "approval" as const, id, toolCallId: `c-${id}`, tool, args: {}, preview: {state: "ready" as const, files: []}, ...(source === undefined ? {} : {source})});
         const child = {sessionId: "child-1", name: "核对员", icon: "i-lucide-bot"};
         const view = mountView("zh-CN", {}, {ctx: dockCtx([approval("a1", "write"), approval("a2", "shell"), approval("a3", "write"), approval("a4", "write", child)])});
+        // bot 档停靠区默认收成安静的一行，点开后就地答（fusion.md 规则 3）。
+        await view.get("[data-dock-expand]").trigger("click");
         await view.get("[data-approval-decision='allow-session']").trigger("click");
         const submitted = (view.emitted("action") ?? []).map(([action]) => action as AgentViewAction).filter((action) => action.type === "input.submit");
         expect(submitted.map((action) => action.type === "input.submit" ? [action.batchKey, action.resolutions, action.sessionId ?? null] : null)).toEqual([
@@ -1037,6 +1039,7 @@ describe("宿主每秒换 now", () => {
         const approval = (id: string, toolId: string, title?: string) => ({kind: "approval" as const, id, toolCallId: `c-${id}`, tool: "write", toolId, ...(title === undefined ? {} : {title}), args: {}, preview: {state: "ready" as const, files: []}});
         const view = mountView("zh-CN", {}, {ctx: dockCtx([approval("a1", "nbook.canon.write", "修改设定"), approval("a2", "nbook.agent.write"), approval("a3", "nbook.canon.write", "修改设定")])});
         expect(view.get("[role='status']").text()).toContain("要你批准 修改设定");
+        await view.get("[data-dock-expand]").trigger("click");
         await view.get("[data-approval-decision='allow-session']").trigger("click");
         const submitted = (view.emitted("action") ?? []).map(([action]) => action as AgentViewAction).filter((action) => action.type === "input.submit");
         expect(submitted.map((action) => action.type === "input.submit" ? action.batchKey : null)).toEqual(["a1", "a3"]);

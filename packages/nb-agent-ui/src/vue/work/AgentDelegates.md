@@ -9,10 +9,10 @@
 
 ## 布局与交互
 
-- 占满父元素，正文封顶 760 像素居中。根上写 `data-agent-delegates` 与 `data-delegates-view`（`list`、`item`）。
+- 占满父元素，白纸底色（`--panel-surface`），正文封顶 780 像素居中，窄于 460px 时收紧内边距并允许头动作折行、不产生横向滚动。根上写 `data-agent-delegates` 与 `data-delegates-view`（`list`、`item`）。
 - **清单**：按状态分三组（`data-delegates-group`）：“需要你”（等你拍板的）、“进行中”（在做与没成的：没成的要你决定接不接着做）、“已关闭”（停掉与做完的），组名旁边是件数，空的组不画。一件一行（`data-delegate`，按钮）：状态图标、标题、第二行（近况与“哪一场派的”）、时间；等你的行尾写“去处理”。点了发 `work.show`。
 - **看一件**（`detail` 不为 null，`data-delegate-detail`）：
-  - 头：返回（`data-delegate-back`，发 `work.show` null）、标题、状态与时间、来自哪一场（`data-delegate-chat`，发 `delegates.openChat`）；右边“停掉”（`data-delegate-stop`）、“再试一次”或“接着做”（`data-delegate-again`）、“打开会话”（`data-delegate-open-session`）。头不滚。
+  - 头：返回（`data-delegate-back`，发 `work.show` null）、标题、状态与时间、来自哪一场（`data-delegate-chat`，发 `delegates.openChat`）；右边“停掉”（`data-delegate-stop`）、“再试一次”或“接着做”（`data-delegate-again`）、“在会话里看”（`data-delegate-view-in-sessions`，`actions.viewInSessions` 为真时）、“打开会话”（`data-delegate-open-session`）。头不滚。
   - 经过（`data-delegate-steps`）：最早的在上，在做的那一条是强调色的点；下面是结果（`data-delegate-result`）。
   - **确认卡**（`data-delegate-asks`）：`asks` 不空时画在经过下面，是停靠区（`AgentDock`）的同一套向导：一次一张，有几件时能翻；答复发 `input.submit`。答完一张焦点到下一张，最后一张答完到追问框。
   - 追问（`data-delegate-reply`、`data-delegate-send`）贴底：`Enter` 发送、`Shift+Enter` 换行，发 `work.followUp`。发出去了清空，没成时原话留着，原因写在上面（`data-delegate-problem`）。换看另一件时清空。

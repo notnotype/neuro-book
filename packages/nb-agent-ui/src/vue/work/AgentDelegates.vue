@@ -151,6 +151,9 @@ function onReplyKeydown(event: KeyboardEvent): void {
                     </div>
                     <Button v-if="detail.actions.stop" size="sm" variant="secondary" icon-class="i-lucide-square" :loading="detail.busy" data-delegate-stop @click="emit('action', {type: 'work.stop', id: detail.id})">{{ t("work.stop") }}</Button>
                     <Button v-if="detail.actions.again !== null" size="sm" variant="secondary" icon-class="i-lucide-rotate-ccw" :loading="detail.busy" data-delegate-again @click="emit('action', {type: 'work.again', id: detail.id})">{{ t(detail.actions.again === "retry" ? "work.retry" : "work.continue") }}</Button>
+                    <Tooltip v-if="detail.actions.viewInSessions" :text="t('work.viewInSessions')" side="bottom">
+                        <IconButton size="sm" icon-class="i-lucide-list-tree" :aria-label="t('work.viewInSessions')" data-delegate-view-in-sessions @click="emit('action', {type: 'work.viewInSessions', id: detail.id})" />
+                    </Tooltip>
                     <Tooltip v-if="detail.actions.openSession" :text="t('work.openSession')" side="bottom">
                         <IconButton size="sm" icon-class="i-lucide-maximize-2" :aria-label="t('work.openSession')" data-delegate-open-session @click="emit('action', {type: 'work.openSession', id: detail.id})" />
                     </Tooltip>
@@ -189,18 +192,19 @@ function onReplyKeydown(event: KeyboardEvent): void {
     height: 100%;
     min-height: 0;
     overflow: hidden;
+    background: var(--panel-surface);
     color: var(--text-main);
     font-size: var(--text-sm);
 }
 
-/* 一面一页：清单整页滚，看一件时只滚经过，头与追问框不动。正文封顶，宽屏不拉成长行。 */
+/* 一面一页：清单整页滚，看一件时只滚经过，头与追问框不动。正文封顶与聊天同宽 780px，宽屏不拉成长行。 */
 .acv-delegates__page {
     display: flex;
     flex: 1;
     flex-direction: column;
     gap: var(--space-4);
     width: 100%;
-    max-width: 760px;
+    max-width: 780px;
     min-height: 0;
     margin-inline: auto;
     padding: var(--space-4);
@@ -453,7 +457,9 @@ function onReplyKeydown(event: KeyboardEvent): void {
 /* 确认卡是经过流里的一张，不限高：长内容随经过一起滚。 */
 .acv-delegates__asks {
     --acv-dock-max-height: none;
+    --acv-dock-max-width: 100%;
     --acv-dock-margin: 0;
+    --acv-dock-px: 0px;
     flex-shrink: 0;
 }
 
@@ -550,6 +556,10 @@ function onReplyKeydown(event: KeyboardEvent): void {
 @container (max-width: 460px) {
     .acv-delegates__page {
         padding: var(--space-3);
+    }
+
+    .acv-delegates__head {
+        flex-wrap: wrap;
     }
 
     .acv-delegates__row .acv-delegates__time {

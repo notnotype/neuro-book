@@ -73,12 +73,12 @@ describe("AgentDelegates 看一件", () => {
         expect(view.get("[data-delegate-reply]").element.contains(document.activeElement)).toBe(true);
     });
 
-    it("停掉、再试、打开会话、去那场聊天都按这一件发；宿主没给的动作不画", async () => {
-        const view = mountDelegates({...list, detail: detail({actions: {stop: true, again: "retry", viewInSessions: false, openSession: true}})});
-        for (const button of ["stop", "again", "open-session", "chat"]) await view.get(`[data-delegate-${button}]`).trigger("click");
-        expect(actionsOf(view)).toEqual([{type: "work.stop", id: "a"}, {type: "work.again", id: "a"}, {type: "work.openSession", id: "a"}, {type: "delegates.openChat", sessionId: "chat-第二卷大纲"}]);
+    it("停掉、再试、在会话里看、打开会话、去那场聊天都按这一件发；宿主没给的动作不画", async () => {
+        const view = mountDelegates({...list, detail: detail({actions: {stop: true, again: "retry", viewInSessions: true, openSession: true}})});
+        for (const button of ["stop", "again", "view-in-sessions", "open-session", "chat"]) await view.get(`[data-delegate-${button}]`).trigger("click");
+        expect(actionsOf(view)).toEqual([{type: "work.stop", id: "a"}, {type: "work.again", id: "a"}, {type: "work.viewInSessions", id: "a"}, {type: "work.openSession", id: "a"}, {type: "delegates.openChat", sessionId: "chat-第二卷大纲"}]);
         const none = mountDelegates({...list, detail: detail({actions: {stop: false, again: null, viewInSessions: false, openSession: false}})});
-        expect(none.find("[data-delegate-stop], [data-delegate-again], [data-delegate-open-session]").exists()).toBe(false);
+        expect(none.find("[data-delegate-stop], [data-delegate-again], [data-delegate-view-in-sessions], [data-delegate-open-session]").exists()).toBe(false);
     });
 
     it("追问：Enter 发、换行与组字时不发；发出去了清空，没成时原话留着、写原因", async () => {

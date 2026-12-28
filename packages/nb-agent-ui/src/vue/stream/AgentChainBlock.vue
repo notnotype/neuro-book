@@ -260,9 +260,8 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    margin: 4px 0 2px 11px;
+    margin: 4px 0 2px 14px;
     padding-left: 6px;
-    border-left: var(--border-w, 1px) solid var(--divider);
     --nb-collapsible-row-px: 6px;
 }
 

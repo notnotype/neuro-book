@@ -380,8 +380,11 @@ const menuItems = computed<ContextMenuItem[]>(() => [
     flex-shrink: 0;
     align-items: center;
     gap: 6px;
+    width: 100%;
+    max-width: calc(var(--acv-column-max, 780px) + 24px);
     min-width: 0;
     height: 24px;
+    margin-inline: auto;
     padding: 0 12px;
     color: var(--text-muted);
     font-size: var(--text-2xs);

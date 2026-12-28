@@ -36,7 +36,7 @@ import AgentDock from "./wizard/AgentDock.vue";
 import AgentWorkTray from "./work/AgentWorkTray.vue";
 import {sourceLine} from "./wizard/dock-frame";
 import AgentImagePreviewDialog from "./parts/AgentImagePreviewDialog.vue";
-import {approvalLabel, isDocked, isApproval, isModeSwitch, rememberKey} from "../wizard";
+import {approvalLabel, isDocked, isApproval, isModeSwitch, prefersDelegateDetail, readDockState, rememberKey} from "../wizard";
 import {provideAgentView} from "./host";
 import type {AgentViewRenderers} from "./host";
 import type {PreviewImageRequest, ViewAction} from "./view-action";
@@ -60,8 +60,10 @@ const props = withDefaults(defineProps<{
     statusBar?: boolean;
     /** 顶层会话时头的左边放新建按钮。 */
     newSession?: boolean;
-    /** 把头的三列送到视图之外（工作台面板头的标题区，同名 .md 的“顶栏”）；不给时画在内容顶上。 */
-    headTargets?: {readonly start: HTMLElement; readonly title: HTMLElement; readonly end: HTMLElement; readonly anchor: HTMLElement} | null;
+    /** 把头的各段送到视图之外（工作台面板头的标题区，同名 .md 的“顶栏”）；不给时画在内容顶上。 */
+    headTargets?: {readonly start: HTMLElement; readonly title: HTMLElement; readonly afterTitle?: HTMLElement; readonly end: HTMLElement; readonly anchor: HTMLElement} | null;
+    /** 顶栏对齐方式：center 标题居中（缺省），start 时头像、名字与 head-after 紧挨靠左连成一组（白纸第一行，无底色无横线）。 */
+    headAlign?: "center" | "start";
     /** 头是宿主窗口的拖动区（宿主自绘窗口头时，交给 `AgentConversationHead` 的 `windowDrag`）。 */
     headWindowDrag?: boolean;
     /** 会话列表开着没有；可选受控，不传时视图自持。 */
@@ -96,6 +98,7 @@ const props = withDefaults(defineProps<{
     statusBar: false,
     newSession: false,
     headTargets: null,
+    headAlign: "center",
     headWindowDrag: false,
     sessionsOpen: undefined,
     draftProfile: null,
@@ -109,6 +112,8 @@ const props = withDefaults(defineProps<{
 const slots = defineSlots<{
     /** 点标题弹出的下拉里放的内容（会话面板）。`close` 关下拉：切了会话之后不该还开着。 */
     sessions?: (scope: {close: () => void}) => unknown;
+    /** 紧挨在头像与名字之后的宿主切换控件（如“聊天 / 委托单”）。 */
+    "head-after"?: () => unknown;
     /** 头的右列最前面，宿主放的入口（子代理入口）。 */
     "head-trailing"?: () => unknown;
     /** 停靠区与输入框之间，宿主放的一条（操作引导）。随输入框一起：等用户回答、输入框藏起来时也还在。 */
@@ -383,6 +388,33 @@ const blockingInputs = computed(() => props.ctx.pendingInputs.filter((item) => !
 const dockedInputs = computed(() => props.ctx.pendingInputs.filter(docked));
 /** “派出去的活”那一条：宿主给了、有活时才画（conversation.md 输出 83）。 */
 const trayShown = computed(() => props.tray !== null && props.tray.works.length > 0);
+/**
+ * 有派出去的活时（bot 聊天），派出去的改稿与设定入库点一行进委托单详情；其余事项（选择题、模式切换、单次非改稿审批，
+ * 以及主对话自己的审批）留在这一行里点开就地作答。没有派出去的活时全部留给停靠区就地答。
+ */
+const inlineDockedInputs = computed(() => (trayShown.value ? dockedInputs.value.filter((item) => !prefersDelegateDetail(item)) : dockedInputs.value));
+/** 主对话自身挂着的待处理件数（没有 source，不计在 `tray.works` 里），并入一行汇总的“N 件等你”。 */
+const mainWaitingCount = computed(() => dockedInputs.value.filter((item) => item.source === undefined).length);
+const waitingForUser = computed(() => blockingInputs.value.length > 0);
+const trayInlineExpandable = computed(() => inlineDockedInputs.value.length > 0 && !waitingForUser.value);
+const trayInlineOpen = ref(!readDockState(props.ctx.dockState, true).collapsed);
+watch(() => props.ctx.session?.id, () => {
+    trayInlineOpen.value = !readDockState(props.ctx.dockState, true).collapsed;
+});
+watch(() => inlineDockedInputs.value.length, (count) => {
+    if (count === 0) trayInlineOpen.value = false;
+});
+/** 托盘内展开的停靠区总是展开态（收起由托盘那一行承担，不叠出第二条收起条）。 */
+const expandedDockState = computed(() => ({...readDockState(props.ctx.dockState, false), collapsed: false}));
+const trayPreview = computed(() => {
+    const first = inlineDockedInputs.value[0];
+    if (first !== undefined) {
+        const what = isApproval(first) ? t("dock.what.approval", {tool: approvalLabel(first)}) : isModeSwitch(first) ? t("dock.what.modeSwitch", {mode: first.toLabel}) : first.questions[0]?.question ?? "";
+        return first.source === undefined ? what : sourceLine(t, first.source, what);
+    }
+    const waitingWork = props.tray?.works.find((work) => work.state === "wait");
+    return waitingWork === undefined ? "" : (waitingWork.line || waitingWork.title);
+});
 const dockRef = ref<InstanceType<typeof AgentDock> | null>(null);
 
 /**
@@ -396,11 +428,10 @@ watch(() => ({session: props.ctx.session?.id ?? null, ids: dockedInputs.value.ma
     const root = dockRef.value?.$el as HTMLElement | undefined;
     if (root?.contains(document.activeElement) !== true) return;
     void nextTick(() => {
-        if (dockRef.value !== null && dockedInputs.value.length > 0) dockRef.value.focusRoot();
+        if (dockRef.value !== null && inlineDockedInputs.value.length > 0) dockRef.value.focusRoot();
         else focusComposer();
     });
 }, {flush: "pre"});
-const waitingForUser = computed(() => blockingInputs.value.length > 0);
 
 /**
  * 停靠区的读屏播报：视图层常驻的状态区（不随停靠区挂卸，否则第一次出现时读屏收不到），文字带来源。只在事项集合变化时换文字。
@@ -426,6 +457,15 @@ function onAction(action: ViewAction) {
     if (action.type === "image.preview") {
         openPreview(action.image);
         return;
+    }
+    if (action.type === "work.toggle" && trayShown.value && trayInlineExpandable.value) {
+        trayInlineOpen.value = action.open;
+        const nextDock = {...readDockState(props.ctx.dockState, true), collapsed: !action.open};
+        emit("action", {type: "dock.state", state: nextDock as unknown as typeof props.ctx.dockState & object});
+        return;
+    }
+    if (action.type === "dock.state" && trayShown.value && readDockState(action.state, true).collapsed) {
+        trayInlineOpen.value = false;
     }
     if (action.type === "composer.submit" || action.type === "command.run") scrollToLatest();
     emit("action", action);
@@ -534,6 +574,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             v-if="props.header"
             :ctx="props.ctx"
             :targets="props.headTargets"
+            :align="props.headAlign"
             :new-session="props.newSession && canCreate"
             :has-sessions="slots.sessions !== undefined"
             :sessions-open="sessionsOpen"
@@ -551,6 +592,9 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
         >
             <template v-if="slots.sessions" #sessions>
                 <slot name="sessions" :close="() => setSessionsOpen(false)" />
+            </template>
+            <template v-if="slots['head-after']" #after-title>
+                <slot name="head-after" />
             </template>
             <template v-if="slots['head-trailing']" #trailing>
                 <slot name="head-trailing" />
@@ -659,17 +703,45 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                     <OverlayScrollbar :target="streamRef" />
                 </div>
 
-                <!-- 停靠区在排队消息与可用性提示（输入框里）的上面；同步向导在时收成一条，排在它下面。 -->
-                <!-- 按会话重建：换了会话，组件里的展开与看到第几个不带过去（状态由宿主按会话放回）。 -->
-                <!-- 有派出去的活时（bot 的主对话，conversation.md 输出 83）停靠区整块画在“派出去的活”那一条的汇总下面；没有时照旧单独画。 -->
-                <AgentWorkTray v-if="trayShown" :key="`tray:${props.ctx.session?.id ?? ''}`" :tray="props.tray!" :locale="props.locale" @action="onAction">
+                <!-- 停靠区在排队消息与可用性提示（输入框里）的上面；bot 档默认收成安静的一行（fusion.md 规则 3）。 -->
+                <!-- 有派出去的活时收成一行汇总（AgentWorkTray）：选择题与单次审批点开就地答，改稿与设定入库进委托单详情。 -->
+                <AgentWorkTray
+                    v-if="trayShown"
+                    :key="`tray:${props.ctx.session?.id ?? ''}`"
+                    :tray="props.tray!"
+                    :locale="props.locale"
+                    :extra-waiting="mainWaitingCount"
+                    :preview="trayPreview"
+                    :inline-expandable="trayInlineExpandable"
+                    :inline-open="trayInlineOpen && trayInlineExpandable"
+                    @action="onAction"
+                >
                     <template #dock>
-                        <AgentDock v-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
+                        <AgentDock
+                            v-if="inlineDockedInputs.length > 0"
+                            ref="dockRef"
+                            :key="`${props.ctx.session?.id ?? ''}:inline`"
+                            :items="inlineDockedInputs"
+                            :state="expandedDockState"
+                            :held="waitingForUser"
+                            @action="onAction"
+                        />
                     </template>
                 </AgentWorkTray>
-                <AgentDock v-else-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
+                <AgentDock
+                    v-else-if="dockedInputs.length > 0"
+                    ref="dockRef"
+                    :key="props.ctx.session?.id ?? ''"
+                    :items="dockedInputs"
+                    :state="props.ctx.dockState"
+                    :held="waitingForUser"
+                    :default-collapsed="placement === 'dock'"
+                    @action="onAction"
+                />
                 <span class="sr-only" role="status">{{ dockAnnouncement }}</span>
-                <slot name="composer-top" />
+                <div v-if="slots['composer-top'] !== undefined" class="acv-composer-top">
+                    <slot name="composer-top" />
+                </div>
                 <AgentConversationComposer
                     v-show="!waitingForUser"
                     ref="composerRef"
@@ -751,15 +823,23 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 </template>
 
 <style scoped>
-/* 尺寸容器：停靠区的 40% 相对这里（它不在 `.acv-body` 里）。 */
+/* 尺寸容器：停靠区的 40% 相对这里（它不在 `.acv-body` 里）。白纸表面 + 780px 统一内容与输入框列宽。 */
 .agent-conversation-view {
+    --acv-column-max: 780px;
     container-type: size;
     display: flex;
     flex-direction: column;
     height: 100%;
     min-width: 0;
+    background: var(--panel-surface);
     color: var(--text-main);
     font-size: var(--text-sm);
+}
+
+.acv-composer-top {
+    width: 100%;
+    max-width: calc(var(--acv-column-max) + 24px);
+    margin-inline: auto;
 }
 
 .acv-stack {
@@ -827,9 +907,9 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
     min-height: 100%;
 }
 
-/* 面板拉宽时正文行过长难读，每轮限宽居中。 */
+/* 面板拉宽时正文行过长难读，每轮与输入框统一 780px 居中。 */
 .acv-stream__content > * {
-    max-width: 800px;
+    max-width: var(--acv-column-max);
     margin-inline: auto;
 }
 

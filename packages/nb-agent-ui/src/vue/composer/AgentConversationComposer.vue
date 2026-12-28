@@ -828,7 +828,10 @@ defineExpose({
     flex-direction: column;
     flex-shrink: 0;
     gap: 6px;
-    padding: 8px 12px;
+    width: 100%;
+    max-width: calc(var(--acv-column-max, 780px) + 24px);
+    margin-inline: auto;
+    padding: 6px 12px 10px;
     container-type: inline-size;
 }
 
@@ -913,10 +916,13 @@ defineExpose({
     display: flex;
     min-height: 0;
     flex-direction: column;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-panel);
+    border: var(--border-w) solid var(--control-outline);
+    border-radius: 16px;
     background: var(--bg-input);
-    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+    box-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 6px 20px -8px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .acv-composer.is-expanded .acv-composer__frame {
@@ -925,10 +931,14 @@ defineExpose({
 
 .acv-composer__frame:focus-within {
     border-color: var(--focus-outline);
+    box-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--accent-main) 14%, transparent);
 }
 
 .acv-composer__frame.is-readonly {
     background: var(--bg-subtle);
+    box-shadow: none;
 }
 
 /* 宿主在根上设 `data-agent-reference-drop`：有东西正拖在输入框上、放下就插进来。与工作台的落点同一套颜色。 */
@@ -983,10 +993,16 @@ defineExpose({
     gap: 4px;
 }
 
-/* 发送是这一行唯一的主操作，用实心的强调色；停止用危险色。不可用时沿用 IconButton 的半透明。 */
+/* 发送是这一行唯一的主操作：可发时用强调色，空输入时退回浅灰不抢注意力；停止用危险色。 */
 .acv-composer__primary {
     background: var(--accent-main);
     color: var(--text-inverse);
+}
+
+.acv-composer__primary:disabled {
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    opacity: 1;
 }
 
 .acv-composer__primary:hover:not(:disabled) {
@@ -1003,7 +1019,7 @@ defineExpose({
     border-bottom-right-radius: 0;
 }
 
-/* 下拉箭头与停止键拼成一个按钮：同样的危险色，中间一条浅分隔线。 */
+/* 下拉箭头与停止键拼成一个按钮：同样的危险色，中间以细内影分隔（无左边框装饰条）。 */
 .acv-composer__stop-more {
     display: grid;
     place-items: center;
@@ -1012,9 +1028,9 @@ defineExpose({
     margin-left: -4px;
     padding: 0;
     border: 0;
-    border-left: 1px solid color-mix(in srgb, var(--text-inverse) 35%, transparent);
     border-radius: 0 var(--radius-control) var(--radius-control) 0;
     background: var(--status-danger);
+    box-shadow: inset 1px 0 0 color-mix(in srgb, var(--text-inverse) 32%, transparent);
     color: var(--text-inverse);
     cursor: pointer;
 }
