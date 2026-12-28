@@ -30,6 +30,8 @@ updated: 2026-12-28
 
 原因：“等你 3 件”的数字只在没选中时显示，选中的字又会变粗，两样都会改宽度。改法：数字挂到头像角上一直在，字按粗体预先留宽。380 和 320 两种宽度来回切，量过每一项的位置和宽度都不变。改好的版本换题号 `rf-ok2`。规则补进 `design-review/house-style.md`“量外框”一条。
 
+`rf-ok2`（v3，2026-12-28）：“行，写融合清单”。合成稿定了。
+
 ## 下一步
 
-合成稿 2026-12-28 上评审板 `right-final`，题号现在是 `rf-ok2`（分支 `notnotype/w76-t05-right-3`，每一块取自哪份见 [right-merged-notes.md](right-merged-notes.md)）。点头后写融合清单：去掉右边竖排、名单改成浮层、外部 Agent 并进选模型、收起提醒直达待办，这四项都要动壳层或后端，逐项与现状比过再点头，才实装。选模型的菜单以 w00074 t03 第 5 稿为准。
+写融合清单 [right-fusion.md](right-fusion.md)：去掉右边竖排、名单改成浮层、外部 Agent 并进选模型、收起提醒直达待办，这四项都要动壳层或后端，逐项与现状比过再点头，才实装。定稿原稿是 [right-final/draft.html](artifacts/right-final/draft.html)，每一块取自哪份见 [right-merged-notes.md](right-merged-notes.md)。选模型的菜单以 w00074 t03 第 5 稿为准。
