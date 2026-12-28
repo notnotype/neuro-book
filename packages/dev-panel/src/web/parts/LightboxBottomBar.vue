@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, hasExplicitOtherOption, includesOtherValue, otherOptionValue} from "../../core/questions.js";
 import {hasLeadingQuestionNumber, ownFlag, ownString, ownValue, type AnswerDraft} from "../host/answers.js";
 import type {QuestionState} from "../host/types.js";
@@ -8,10 +8,13 @@ import type {LightboxMark} from "../bridge/protocol.js";
 /**
  * 放大看图底部的悬浮快捷作答与标注步进条（t29 第 2 批）：
  * 选答直接写同一份答复草稿，实时同步到页面与右下核对单；
- * “按我说的来”输入框与校验提示均独立浮于作答条正上方，确保点击任何按钮都不改变底栏自身外框宽高与位置；
- * 自由输入与文字题使用单行自适应 `<textarea rows="1">`，保留多行草稿里的换行符。
+ * “按我说的来”输入框与文字题输入框均采用 1–4 行整数行高自动长高（18px/行，超过 4 行框内滚动且不切半行），
+ * 长高时向上伸展并经 `height-change` 通知放大画布让出图片可用高度，清空后缩回 1 行。
  * 契约见同名 .md。
  */
+const LINE_HEIGHT_PX = 18;
+const MAX_VISIBLE_LINES = 4;
+
 const props = withDefaults(defineProps<{
     question: QuestionState | null;
     questionIndex: number;
@@ -32,11 +35,14 @@ const emit = defineEmits<{
     "cancel-edit": [questionId: string];
     "step-mark": [delta: -1 | 1];
     "open-mark": [mark: LightboxMark];
+    "height-change": [reservedPx: number];
 }>();
 
+const dockEl = ref<HTMLElement | null>(null);
 const otherInputEl = ref<HTMLTextAreaElement | null>(null);
 const textInputEl = ref<HTMLTextAreaElement | null>(null);
 const otherEditorOpen = ref(false);
+const composing = ref(false);
 
 const hasQuestion = computed(() => props.question !== null);
 const hasMarks = computed(() => props.marks.length > 0);
@@ -132,6 +138,7 @@ function focusOtherInput(): void {
     void nextTick(() => {
         const el = otherInputEl.value;
         if (!el) return;
+        syncTextarea(el);
         el.focus({preventScroll: true});
         const len = el.value.length;
         el.setSelectionRange(len, len);
@@ -192,20 +199,161 @@ function onOptionClick(opt: QuickOption): void {
     }
 }
 
+let lastReportedReserve = -1;
+
+function reportDockHeight(): void {
+    const el = dockEl.value;
+    if (!visible.value || !el) {
+        if (lastReportedReserve !== 0) {
+            lastReportedReserve = 0;
+            emit("height-change", 0);
+        }
+        return;
+    }
+    const rect = el.getBoundingClientRect();
+    let dockH = Math.ceil(rect.height);
+    if (dockH <= 0) {
+        // 无布局引擎（如 JSDOM 单测）时按可见控件与当前输入框行高推算预留高度。
+        const textH = textInputEl.value ? (Number.parseInt(textInputEl.value.style.height, 10) || LINE_HEIGHT_PX) : LINE_HEIGHT_PX;
+        const barH = Math.max(38, textH + 20);
+        const otherH = props.question && otherSelected.value && otherEditorOpen.value
+            ? (Number.parseInt(otherInputEl.value?.style.height ?? "", 10) || LINE_HEIGHT_PX) + 22
+            : 0;
+        dockH = barH + (otherH > 0 ? otherH + 8 : 0);
+    }
+    const bottomGap = typeof window !== "undefined" && window.innerWidth <= 639 ? 10 : 14;
+    const reserved = dockH + bottomGap + 10;
+    if (reserved !== lastReportedReserve) {
+        lastReportedReserve = reserved;
+        emit("height-change", reserved);
+    }
+}
+
+/**
+ * 1–4 行自动长高、超过 4 行框内滚动（不切半行）：
+ * textarea 本体 padding=0、border=0、line-height=18px，内容高度精确对齐 18px 整倍数，
+ * 避免 Chrome 滚动时把第 5 行顶部裁进 padding-bottom。
+ */
+function syncTextarea(el: HTMLTextAreaElement | null): void {
+    if (!el) return;
+    if (el.value === "" && !composing.value) {
+        el.style.height = `${LINE_HEIGHT_PX}px`;
+        el.style.overflowY = "hidden";
+        el.scrollTop = 0;
+        reportDockHeight();
+        return;
+    }
+    const wasScrollable = el.style.overflowY === "auto";
+    const prevScrollTop = el.scrollTop;
+    const prevScrollHeight = el.scrollHeight;
+    const prevClientHeight = el.clientHeight;
+
+    el.style.height = `${LINE_HEIGHT_PX}px`;
+    const rawScroll = el.scrollHeight;
+    const lines = rawScroll > 0
+        ? Math.max(1, Math.ceil((rawScroll - 1) / LINE_HEIGHT_PX))
+        : Math.max(1, el.value.split("\n").length);
+    const clampedLines = Math.min(MAX_VISIBLE_LINES, lines);
+    const nextHeight = clampedLines * LINE_HEIGHT_PX;
+    const scrollable = lines > MAX_VISIBLE_LINES;
+
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = scrollable ? "auto" : "hidden";
+    if (scrollable) {
+        const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
+        const wasNearBottom = !wasScrollable || (prevScrollHeight > 0 && prevScrollTop + prevClientHeight >= prevScrollHeight - LINE_HEIGHT_PX);
+        el.scrollTop = atEnd && wasNearBottom ? Math.max(0, el.scrollHeight - el.clientHeight) : prevScrollTop;
+    } else {
+        el.scrollTop = 0;
+    }
+    reportDockHeight();
+}
+
+function syncAllTextareas(): void {
+    syncTextarea(textInputEl.value);
+    syncTextarea(otherInputEl.value);
+    reportDockHeight();
+}
+
+let dockResizeObserver: ResizeObserver | null = null;
+function onWindowResize(): void {
+    syncAllTextareas();
+}
+onMounted(() => {
+    window.addEventListener("resize", onWindowResize);
+    if (typeof ResizeObserver !== "undefined") {
+        dockResizeObserver = new ResizeObserver(() => reportDockHeight());
+        if (dockEl.value) dockResizeObserver.observe(dockEl.value);
+    }
+    void nextTick(syncAllTextareas);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener("resize", onWindowResize);
+    dockResizeObserver?.disconnect();
+    if (lastReportedReserve !== 0) {
+        lastReportedReserve = 0;
+        emit("height-change", 0);
+    }
+});
+watch(dockEl, (el, prev) => {
+    if (prev) dockResizeObserver?.unobserve(prev);
+    if (el) {
+        dockResizeObserver?.observe(el);
+        void nextTick(syncAllTextareas);
+    } else {
+        reportDockHeight();
+    }
+});
+watch(
+    [() => props.question?.question.id ?? null, currentValue, currentComment, otherEditorOpen, visible, hasMarks],
+    () => {
+        syncAllTextareas();
+    },
+    {immediate: true, flush: "post"},
+);
+
 function onTextInput(event: Event): void {
     const state = props.question;
+    const el = event.target as HTMLTextAreaElement;
     if (!state || disabled.value) return;
-    emit("pick-option", state.question.id, (event.target as HTMLTextAreaElement).value);
+    emit("pick-option", state.question.id, el.value);
+    syncTextarea(el);
 }
 
 function onOtherInput(event: Event): void {
     const state = props.question;
+    const el = event.target as HTMLTextAreaElement;
     if (!state || disabled.value) return;
-    emit("update-comment", state.question.id, (event.target as HTMLTextAreaElement).value);
+    emit("update-comment", state.question.id, el.value);
+    syncTextarea(el);
+}
+
+function onTextareaPaste(event: Event): void {
+    const el = event.target as HTMLTextAreaElement;
+    void nextTick(() => syncTextarea(el));
+}
+
+function onCompositionStart(): void {
+    composing.value = true;
+}
+
+function onCompositionUpdate(event: Event): void {
+    syncTextarea(event.target as HTMLTextAreaElement);
+}
+
+function onCompositionEnd(event: Event, kind: "other" | "text"): void {
+    composing.value = false;
+    const el = event.target as HTMLTextAreaElement;
+    const state = props.question;
+    if (state && !disabled.value) {
+        if (kind === "other") emit("update-comment", state.question.id, el.value);
+        else emit("pick-option", state.question.id, el.value);
+    }
+    syncTextarea(el);
 }
 
 function onOtherKeydown(event: KeyboardEvent): void {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !composing.value) {
         event.preventDefault();
         (event.target as HTMLTextAreaElement).blur();
         otherEditorOpen.value = false;
@@ -213,7 +361,7 @@ function onOtherKeydown(event: KeyboardEvent): void {
 }
 
 function onTextKeydown(event: KeyboardEvent): void {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !composing.value) {
         event.preventDefault();
         (event.target as HTMLTextAreaElement).blur();
     }
@@ -223,147 +371,166 @@ function onTextKeydown(event: KeyboardEvent): void {
 <template>
     <div
         v-if="visible"
+        ref="dockEl"
         class="nbdev-lb-bottom-dock"
         data-lightbox-bottom-bar="true"
         @pointerdown.stop
         @click.stop
         @dblclick.stop
     >
-        <!-- 1. 关联题目快捷作答条 -->
+        <!-- “按我说的来”输入框与校验提示置在底栏主行正上方，随内容向上长高且固定主行底边位置不动 -->
         <div
-            v-if="question"
-            class="nbdev-lb-q-wrap"
-            :data-lightbox-question="question.question.id"
+            v-if="question && otherSelected && otherEditorOpen"
+            class="nbdev-lb-other-pop"
+            data-lightbox-other-pop="true"
         >
-            <!-- “按我说的来”独立浮在作答条上方，绝不推动底栏自身宽高与按钮位置 -->
-            <div
-                v-if="otherSelected && otherEditorOpen"
-                class="nbdev-lb-other-pop"
-                data-lightbox-other-pop="true"
-            >
-                <label class="nbdev-lb-other-label" :for="`lb-other-${question.question.id}`">按我说的来</label>
+            <label class="nbdev-lb-other-label" :for="`lb-other-${question.question.id}`">按我说的来</label>
+            <div class="nbdev-lb-input-shell">
                 <textarea
                     :id="`lb-other-${question.question.id}`"
                     ref="otherInputEl"
                     rows="1"
-                    class="nbdev-lb-other-input"
+                    class="nbdev-lb-autogrow-ta nbdev-lb-other-input"
                     :value="currentComment"
                     :disabled="disabled"
-                    placeholder="直接写你的想法（Shift+Enter 换行，Enter 收起）…"
+                    placeholder="写下想法（Shift+Enter 换行，Enter 收起）"
                     aria-label="其他，按我说的来具体说明"
                     data-lightbox-other-input="true"
                     @input="onOtherInput"
+                    @paste="onTextareaPaste"
+                    @compositionstart="onCompositionStart"
+                    @compositionupdate="onCompositionUpdate"
+                    @compositionend="onCompositionEnd($event, 'other')"
                     @keydown="onOtherKeydown"
                 />
             </div>
-
-            <!-- 改答清空等校验提示：同样浮于条上方，绝不改动底栏尺寸，并可一键还原已答内容 -->
-            <div
-                v-else-if="problem"
-                class="nbdev-lb-problem-pop"
-                role="alert"
-                data-lightbox-problem="true"
-            >
-                <span class="nbdev-lb-problem-text">{{ problem }}</span>
-                <button
-                    v-if="canCancelEdit && !disabled"
-                    type="button"
-                    class="nbdev-lb-problem-undo"
-                    data-lightbox-action="cancel-edit"
-                    @click="emit('cancel-edit', question.question.id)"
-                >
-                    还原
-                </button>
-            </div>
-
-            <div class="nbdev-lb-q-bar" role="group" :aria-label="`快捷作答：${question.question.label}`">
-                <span class="nbdev-lb-q-title" :title="question.question.label">{{ questionDisplayTitle }}</span>
-
-                <div
-                    v-if="question.question.type === 'text'"
-                    class="nbdev-lb-text-wrap"
-                >
-                    <textarea
-                        ref="textInputEl"
-                        rows="1"
-                        class="nbdev-lb-text-input"
-                        :value="typeof currentValue === 'string' ? currentValue : ''"
-                        :disabled="disabled"
-                        placeholder="写一句答复（Shift+Enter 换行）…"
-                        :aria-label="question.question.label"
-                        data-lightbox-text-input="true"
-                        @input="onTextInput"
-                        @keydown="onTextKeydown"
-                    />
-                </div>
-
-                <div v-else class="nbdev-lb-q-opts">
-                    <button
-                        v-for="opt in quickOptions"
-                        :key="String(opt.value)"
-                        type="button"
-                        class="nbdev-lb-q-chip"
-                        :class="{'is-selected': isSelected(opt)}"
-                        :disabled="disabled"
-                        :aria-pressed="isSelected(opt)"
-                        :aria-label="opt.ariaLabel"
-                        :data-lightbox-option="String(opt.value)"
-                        @click="onOptionClick(opt)"
-                    >
-                        {{ opt.label }}
-                    </button>
-                </div>
-            </div>
         </div>
 
-        <!-- 2. Agent 标注步进条 -->
         <div
-            v-if="hasMarks && activeMark"
-            class="nbdev-lb-stepper"
-            role="group"
-            aria-label="逐条查看标注"
-            data-lightbox-mark-stepper="true"
+            v-else-if="question && problem"
+            class="nbdev-lb-problem-pop"
+            role="alert"
+            data-lightbox-problem="true"
         >
+            <span class="nbdev-lb-problem-text">{{ problem }}</span>
             <button
+                v-if="canCancelEdit && !disabled"
                 type="button"
-                class="nbdev-lb-step-btn"
-                :disabled="marks.length <= 1"
-                aria-label="上一处标注"
-                title="上一处标注"
-                data-lightbox-step="prev"
-                @click="emit('step-mark', -1)"
+                class="nbdev-lb-problem-undo"
+                data-lightbox-action="cancel-edit"
+                @click="emit('cancel-edit', question.question.id)"
             >
-                <span class="i-lucide-chevron-left size-3.5" aria-hidden="true" />
+                还原
             </button>
+        </div>
 
-            <button
-                type="button"
-                class="nbdev-lb-step-info"
-                :title="`${activeMark.key} ${activeMark.label}（点击写意见）`"
-                data-lightbox-step="open"
-                @click="emit('open-mark', activeMark)"
+        <div class="nbdev-lb-dock-row">
+            <!-- 1. 关联题目快捷作答条 -->
+            <div
+                v-if="question"
+                class="nbdev-lb-q-wrap"
+                :data-lightbox-question="question.question.id"
             >
-                <span
-                    class="nbdev-lb-step-key nbdev-num"
-                    :style="{background: activeMark.color}"
+                <div
+                    class="nbdev-lb-q-bar"
+                    :class="{'is-text': question.question.type === 'text'}"
+                    role="group"
+                    :aria-label="`快捷作答：${question.question.label}`"
                 >
-                    {{ activeMark.key }}
-                </span>
-                <span class="nbdev-lb-step-text">{{ activeMark.label }}</span>
-                <span class="nbdev-lb-step-count nbdev-num">{{ Math.min(marks.length, activeMarkIndex + 1) }}/{{ marks.length }}</span>
-            </button>
+                    <span class="nbdev-lb-q-title" :title="question.question.label">{{ questionDisplayTitle }}</span>
 
-            <button
-                type="button"
-                class="nbdev-lb-step-btn"
-                :disabled="marks.length <= 1"
-                aria-label="下一处标注"
-                title="下一处标注"
-                data-lightbox-step="next"
-                @click="emit('step-mark', 1)"
+                    <div
+                        v-if="question.question.type === 'text'"
+                        class="nbdev-lb-text-wrap"
+                    >
+                        <div class="nbdev-lb-input-shell">
+                            <textarea
+                                ref="textInputEl"
+                                rows="1"
+                                class="nbdev-lb-autogrow-ta nbdev-lb-text-input"
+                                :value="typeof currentValue === 'string' ? currentValue : ''"
+                                :disabled="disabled"
+                                placeholder="写一句答复（Shift+Enter 换行）"
+                                :aria-label="question.question.label"
+                                data-lightbox-text-input="true"
+                                @input="onTextInput"
+                                @paste="onTextareaPaste"
+                                @compositionstart="onCompositionStart"
+                                @compositionupdate="onCompositionUpdate"
+                                @compositionend="onCompositionEnd($event, 'text')"
+                                @keydown="onTextKeydown"
+                            />
+                        </div>
+                    </div>
+
+                    <div v-else class="nbdev-lb-q-opts">
+                        <button
+                            v-for="opt in quickOptions"
+                            :key="String(opt.value)"
+                            type="button"
+                            class="nbdev-lb-q-chip"
+                            :class="{'is-selected': isSelected(opt)}"
+                            :disabled="disabled"
+                            :aria-pressed="isSelected(opt)"
+                            :aria-label="opt.ariaLabel"
+                            :data-lightbox-option="String(opt.value)"
+                            @click="onOptionClick(opt)"
+                        >
+                            {{ opt.label }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Agent 标注步进条 -->
+            <div
+                v-if="hasMarks && activeMark"
+                class="nbdev-lb-stepper"
+                role="group"
+                aria-label="逐条查看标注"
+                data-lightbox-mark-stepper="true"
             >
-                <span class="i-lucide-chevron-right size-3.5" aria-hidden="true" />
-            </button>
+                <button
+                    type="button"
+                    class="nbdev-lb-step-btn"
+                    :disabled="marks.length <= 1"
+                    aria-label="上一处标注"
+                    title="上一处标注"
+                    data-lightbox-step="prev"
+                    @click="emit('step-mark', -1)"
+                >
+                    <span class="i-lucide-chevron-left size-3.5" aria-hidden="true" />
+                </button>
+
+                <button
+                    type="button"
+                    class="nbdev-lb-step-info"
+                    :title="`${activeMark.key} ${activeMark.label}（点击写意见）`"
+                    data-lightbox-step="open"
+                    @click="emit('open-mark', activeMark)"
+                >
+                    <span
+                        class="nbdev-lb-step-key nbdev-num"
+                        :style="{background: activeMark.color}"
+                    >
+                        {{ activeMark.key }}
+                    </span>
+                    <span class="nbdev-lb-step-text">{{ activeMark.label }}</span>
+                    <span class="nbdev-lb-step-count nbdev-num">{{ Math.min(marks.length, activeMarkIndex + 1) }}/{{ marks.length }}</span>
+                </button>
+
+                <button
+                    type="button"
+                    class="nbdev-lb-step-btn"
+                    :disabled="marks.length <= 1"
+                    aria-label="下一处标注"
+                    title="下一处标注"
+                    data-lightbox-step="next"
+                    @click="emit('step-mark', 1)"
+                >
+                    <span class="i-lucide-chevron-right size-3.5" aria-hidden="true" />
+                </button>
+            </div>
         </div>
     </div>
 </template>
@@ -376,12 +543,21 @@ function onTextKeydown(event: KeyboardEvent): void {
     bottom: 14px;
     z-index: 25;
     display: flex;
+    flex-direction: column;
     align-items: center;
+    gap: 8px;
+    pointer-events: none;
+    touch-action: auto;
+}
+
+.nbdev-lb-dock-row {
+    display: flex;
+    align-items: flex-end;
     justify-content: center;
     gap: 10px;
     flex-wrap: wrap;
+    max-width: 100%;
     pointer-events: none;
-    touch-action: auto;
 }
 
 .nbdev-lb-q-wrap {
@@ -391,11 +567,8 @@ function onTextKeydown(event: KeyboardEvent): void {
 }
 
 .nbdev-lb-other-pop {
-    position: absolute;
-    left: 50%;
-    bottom: calc(100% + 8px);
-    transform: translateX(-50%);
-    width: min(440px, calc(100vw - 24px));
+    pointer-events: auto;
+    width: min(440px, 100%);
     display: flex;
     align-items: flex-start;
     gap: 8px;
@@ -408,11 +581,8 @@ function onTextKeydown(event: KeyboardEvent): void {
 }
 
 .nbdev-lb-problem-pop {
-    position: absolute;
-    left: 50%;
-    bottom: calc(100% + 8px);
-    transform: translateX(-50%);
-    max-width: min(420px, calc(100vw - 24px));
+    pointer-events: auto;
+    max-width: min(420px, 100%);
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -452,52 +622,60 @@ function onTextKeydown(event: KeyboardEvent): void {
 
 .nbdev-lb-other-label {
     flex: none;
-    padding-top: 5px;
+    height: 28px;
+    line-height: 28px;
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--accent-main);
     white-space: nowrap;
 }
 
-.nbdev-lb-other-input,
-.nbdev-lb-text-input {
+.nbdev-lb-input-shell {
     flex: 1;
     min-width: 0;
-    min-height: 28px;
-    max-height: 84px;
-    padding: 5px 9px;
+    display: flex;
+    align-items: center;
+    padding: 4px 9px;
     border-radius: var(--radius-button-sm);
     border: 1px solid var(--control-outline);
     background: var(--bg-input, var(--bg-main));
-    color: var(--text-main);
-    font-family: inherit;
-    font-size: var(--text-xs);
-    line-height: 1.35;
-    resize: none;
-    outline: none;
-    field-sizing: content;
     transition: border-color var(--motion-fast) var(--ease-layout);
 }
 
-.nbdev-lb-text-input {
-    height: 28px;
-    max-height: 28px;
-    overflow-y: auto;
-    field-sizing: fixed;
+.nbdev-lb-input-shell:focus-within {
+    border-color: var(--accent-main);
 }
 
-.nbdev-lb-other-input:focus,
-.nbdev-lb-text-input:focus {
-    border-color: var(--accent-main);
+.nbdev-lb-autogrow-ta {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: var(--text-xs);
+    line-height: 18px;
+    height: 18px;
+    min-height: 18px;
+    max-height: 72px;
+    overflow-x: hidden;
+    overflow-y: hidden;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    resize: none;
+    outline: none;
+    box-sizing: content-box;
 }
 
 .nbdev-lb-q-bar {
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 8px;
-    height: 38px;
+    min-height: 38px;
     max-width: 100%;
-    padding: 0 6px 0 11px;
+    padding: 5px 6px 5px 11px;
     border-radius: var(--radius-panel);
     background: color-mix(in srgb, var(--panel-surface) 92%, transparent);
     backdrop-filter: blur(14px) saturate(135%);
@@ -511,6 +689,8 @@ function onTextKeydown(event: KeyboardEvent): void {
 .nbdev-lb-q-title {
     flex: none;
     max-width: 176px;
+    height: 28px;
+    line-height: 28px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -522,7 +702,8 @@ function onTextKeydown(event: KeyboardEvent): void {
 .nbdev-lb-text-wrap {
     display: flex;
     align-items: center;
-    width: min(260px, 52vw);
+    width: min(360px, 44vw);
+    min-width: 0;
 }
 
 .nbdev-lb-q-opts {
@@ -682,8 +863,22 @@ function onTextKeydown(event: KeyboardEvent): void {
         gap: 6px;
     }
 
+    .nbdev-lb-dock-row {
+        gap: 6px;
+        width: 100%;
+    }
+
     .nbdev-lb-q-bar {
-        padding: 0 6px;
+        padding: 5px 6px;
+    }
+
+    .nbdev-lb-q-bar.is-text {
+        width: min(374px, calc(100vw - 16px));
+    }
+
+    .nbdev-lb-q-bar.is-text .nbdev-lb-text-wrap {
+        flex: 1;
+        width: auto;
     }
 
     .nbdev-lb-q-title {

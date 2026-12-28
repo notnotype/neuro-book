@@ -1127,6 +1127,123 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         expect(host.querySelector<HTMLTextAreaElement>('[data-q-card="q2"] textarea')?.value).toBe("开头\n第一行文字\n第二行文字");
     });
 
+    test("放大底栏输入框（文字题与按我说的来）：1–4 行自动长高、超过 4 行框内滚动、图片区让位、清空缩回 1 行且兼容中文 IME 组字", async () => {
+        const {host} = await mountArtifactPage({
+            artifact: () => artifactFixture({
+                questions: [
+                    makeState(makeQ("q1", {label: "1. 顶栏布局"}), "open"),
+                    makeState(makeQ("q2", {type: "text", label: "2. 补一句", options: []}), "open"),
+                ],
+            }),
+        });
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;
+        window.dispatchEvent(new MessageEvent("message", {
+            source: iframe.contentWindow,
+            data: {
+                type: "nbdev:lightbox-open",
+                activeIndex: 1,
+                gallery: [
+                    {src: "http://127.0.0.1:4491/a/p/main/artifacts/review/a.png", alt: "a", caption: "图 1", selector: "img.a", page: null, naturalWidth: 1440, naturalHeight: 900, agentMarks: [], hiddenCategories: [], comparePartnerIndex: null, compareRole: null, questionId: "q1"},
+                    {src: "http://127.0.0.1:4491/a/p/main/artifacts/review/b.png", alt: "b", caption: "图 2", selector: "img.b", page: null, naturalWidth: 1440, naturalHeight: 900, agentMarks: [], hiddenCategories: [], comparePartnerIndex: null, compareRole: null, questionId: "q2"},
+                ],
+            },
+        }));
+        await waitUntil("放大看图打开", () => document.body.querySelector('[data-nbdev-lightbox="true"]') !== null, {timeoutMs: 2_000});
+        const lb = document.body.querySelector<HTMLElement>('[data-nbdev-lightbox="true"]')!;
+        const singleView = lb.querySelector<HTMLElement>('[data-lightbox-view="single"]')!;
+        const textTa = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-text-input="true"]')!;
+
+        // 1. 初始 1 行：高 18px、无滚动条；记录图片区初始底部让位。
+        await nextTick();
+        expect(textTa.style.height).toBe("18px");
+        expect(textTa.style.overflowY).toBe("hidden");
+        const pad1 = Number.parseFloat(singleView.style.paddingBottom) || 0;
+        expect(pad1).toBeGreaterThanOrEqual(60);
+
+        // 2. 写两行字：完整长高到 2 行（36px），图片区底部让位随之增大。
+        textTa.value = "第一行说明\n第二行说明";
+        textTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(textTa.style.height).toBe("36px");
+        expect(textTa.style.overflowY).toBe("hidden");
+        const pad2 = Number.parseFloat(singleView.style.paddingBottom) || 0;
+        expect(pad2).toBeGreaterThan(pad1);
+
+        // 3. 粘贴四行字：完整长高到 4 行（72px），仍不出现滚动条，让位继续增大。
+        textTa.value = "一\n二\n三\n四";
+        textTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(textTa.style.height).toBe("72px");
+        expect(textTa.style.overflowY).toBe("hidden");
+        const pad4 = Number.parseFloat(singleView.style.paddingBottom) || 0;
+        expect(pad4).toBeGreaterThan(pad2);
+
+        // 4. 超过四行（五行）：封顶在 4 行（72px，不切半行），切为框内滚动。
+        textTa.value = "一\n二\n三\n四\n五";
+        textTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(textTa.style.height).toBe("72px");
+        expect(textTa.style.overflowY).toBe("auto");
+
+        // 5. 中文输入法组字期间按 Enter 选词不误失焦，且组字实时同步行高。
+        textTa.focus();
+        textTa.dispatchEvent(new Event("compositionstart", {bubbles: true}));
+        textTa.value = "第一行\nzhong'wen";
+        textTa.dispatchEvent(new Event("compositionupdate", {bubbles: true}));
+        textTa.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(document.activeElement).toBe(textTa);
+        expect(textTa.style.height).toBe("36px");
+        textTa.value = "第一行\n中文确认";
+        textTa.dispatchEvent(new Event("compositionend", {bubbles: true}));
+        textTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(textTa.style.height).toBe("36px");
+
+        // 6. 清空后缩回 1 行，图片区让位同步恢复。
+        textTa.value = "";
+        textTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(textTa.style.height).toBe("18px");
+        expect(textTa.style.overflowY).toBe("hidden");
+        expect(Number.parseFloat(singleView.style.paddingBottom) || 0).toBe(pad1);
+
+        // 7. 切到选择题 q1 点“按我说的来”：同样支持 1–4 行长高、5 行滚动、图片让位、清空缩回，且 Esc 先收输入再关图。
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-action="prev"]')!.click();
+        await nextTick();
+        const padBeforeOther = Number.parseFloat(singleView.style.paddingBottom) || 0;
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-option="__other__"]')!.click();
+        await nextTick();
+        const otherTa = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]')!;
+        expect(otherTa.style.height).toBe("18px");
+        const padOther1 = Number.parseFloat(singleView.style.paddingBottom) || 0;
+        expect(padOther1).toBeGreaterThan(padBeforeOther);
+
+        otherTa.value = "一\n二\n三\n四\n五";
+        otherTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(otherTa.style.height).toBe("72px");
+        expect(otherTa.style.overflowY).toBe("auto");
+        expect(Number.parseFloat(singleView.style.paddingBottom) || 0).toBeGreaterThan(padOther1);
+
+        otherTa.value = "";
+        otherTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        expect(otherTa.style.height).toBe("18px");
+        expect(otherTa.style.overflowY).toBe("hidden");
+        expect(Number.parseFloat(singleView.style.paddingBottom) || 0).toBe(padOther1);
+
+        // Esc 先收起输入浮层，再按一次 Esc 才关图。
+        otherTa.focus();
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') !== null).toBe(true);
+        expect(lb.querySelector('[data-lightbox-other-pop="true"]') === null).toBe(true);
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') === null).toBe(true);
+    });
+
     test("页面自绘脚本发出 nbdev:page-error 后，底条亮“页面控件出错”直达核对单（t29 第 2 批）", async () => {
         const {host} = await mountArtifactPage({artifact: () => artifactFixture()});
         const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;

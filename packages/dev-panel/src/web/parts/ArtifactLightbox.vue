@@ -129,6 +129,12 @@ const hasAnyMarks = computed(() => {
 });
 
 const hasBottomBar = computed(() => !annotateMode.value && !composer.value && (activeQuestionEntry.value !== null || activeSingleMarks.value.length > 0));
+const bottomDockReservePx = ref(0);
+const stageBottomReserve = computed(() => (hasBottomBar.value ? Math.max(62, bottomDockReservePx.value) : 0));
+
+watch(hasBottomBar, (visible) => {
+    if (!visible) bottomDockReservePx.value = 0;
+});
 
 const focusedMarkId = computed<string | null>(() => {
     const list = activeSingleMarks.value;
@@ -278,11 +284,11 @@ function naturalDims(item: LightboxImageItem): {w: number; h: number} {
     return {w: item.naturalWidth || 1200, h: item.naturalHeight || 750};
 }
 
-/** 计算给定图片在当前窗格里 `scale=1` 时的适配尺寸（像素）。 */
+/** 计算给定图片在当前窗格里 `scale=1` 时的适配尺寸（像素），随底部作答条长高实时让出高度。 */
 function fitSize(item: LightboxImageItem, paneCount: 1 | 2): {w: number; h: number} {
     const nat = naturalDims(item);
     const padX = paneCount === 2 ? 28 : 16;
-    const padY = (paneCount === 2 ? 40 : 16) + (hasBottomBar.value ? 56 : 0);
+    const padY = (paneCount === 2 ? 40 : 16) + stageBottomReserve.value;
     const availW = Math.max(160, (viewportSize.value.w - padX) / paneCount);
     const availH = Math.max(120, viewportSize.value.h - padY);
     const ratio = Math.min(availW / nat.w, availH / nat.h);
@@ -935,7 +941,8 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             <div
                 v-if="effectiveMode === 'side' && comparePair"
                 class="grid h-full w-full grid-cols-2 gap-3 p-3"
-                :class="[paneCursorClass, hasBottomBar ? 'pb-16' : undefined]"
+                :class="paneCursorClass"
+                :style="stageBottomReserve > 0 ? {paddingBottom: `${stageBottomReserve}px`} : undefined"
                 data-lightbox-view="side"
                 @pointerdown="onPanePointerDown"
                 @click="onPaneClick"
@@ -1049,7 +1056,8 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             <div
                 v-else-if="effectiveMode === 'overlay' && comparePair"
                 class="relative flex h-full w-full items-center justify-center overflow-hidden p-2"
-                :class="[paneCursorClass, hasBottomBar ? 'pb-16' : undefined]"
+                :class="paneCursorClass"
+                :style="stageBottomReserve > 0 ? {paddingBottom: `${stageBottomReserve}px`} : undefined"
                 data-lightbox-view="overlay"
                 @wheel="onWheel"
                 @dblclick="onDoubleClick"
@@ -1173,7 +1181,8 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             <div
                 v-else
                 class="relative flex h-full w-full items-center justify-center overflow-hidden p-2"
-                :class="[paneCursorClass, hasBottomBar ? 'pb-16' : undefined]"
+                :class="paneCursorClass"
+                :style="stageBottomReserve > 0 ? {paddingBottom: `${stageBottomReserve}px`} : undefined"
                 data-lightbox-view="single"
                 @wheel="onWheel"
                 @dblclick="onDoubleClick"
@@ -1290,6 +1299,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                 @cancel-edit="(qId) => emit('cancel-edit', qId)"
                 @step-mark="stepActiveMark"
                 @open-mark="(mark) => activeItem && openMarkReply(activeItem, mark)"
+                @height-change="(h) => (bottomDockReservePx = h)"
             />
 
             <!-- 底部操作提示条（仅开启标注模式时出现） -->
