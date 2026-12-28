@@ -27,14 +27,17 @@ describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27）", ()
         expect(doc).toContain('标签: ["state:local", "env:global"]');
     });
 
-    test("全屏就地渲染成 fixed：外壳的正文与产物页的页面两格都不隔离层级，它才盖得住左栏、答题栏与分隔线", () => {
+    test("全屏就地渲染成 fixed：外壳的正文格不隔离层级，产物页不再用 Splitter 推挤画布，顶栏不保留重复标注钮（t29 第 1 批）", () => {
         // nb-layout 的 Splitter 缺省让每块面板自成层叠上下文，只有 overflow: "visible" 的不隔离（Splitter.md“布局”）。层叠在测试环境里量不到，按源码钉住。
-        const panelsOf = (file: string, id: string) => readFileSync(join(import.meta.dir, "../src/web", file), "utf8").split("\n").filter((line) => line.includes(`{id: ${id},`));
-        for (const [file, id, count] of [["App.vue", "CONTENT", 1], ["pages/ArtifactPage.vue", "PAGE_PANEL", 2]] as const) {
-            const lines = panelsOf(file, id);
-            expect(lines).toHaveLength(count);
-            for (const line of lines) expect(line).toContain('overflow: "visible"');
-        }
+        const appLines = readFileSync(join(import.meta.dir, "../src/web/App.vue"), "utf8").split("\n").filter((line) => line.includes("{id: CONTENT,"));
+        expect(appLines).toHaveLength(1);
+        expect(appLines[0]).toContain('overflow: "visible"');
+
+        const page = readFileSync(join(import.meta.dir, "../src/web/pages/ArtifactPage.vue"), "utf8");
+        expect(page).not.toContain("<Splitter");
+        expect(page).not.toContain('data-canvas-action="annotate"');
+        expect(page).toContain("<ReviewDock");
+        expect(page).toContain("<ReviewSheet");
     });
 
     test("单条顶栏与答题栏缺省收起偏好（t27 阶段 1）：未手动开合时返回 null，显式开合按产物记住；路由开启 canvasHeader", () => {
