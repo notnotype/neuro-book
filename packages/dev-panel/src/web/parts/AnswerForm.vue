@@ -3,7 +3,7 @@ import {Badge, Button, Field, IconButton, Textarea} from "@notnotype/nb-ui/compo
 import {computed} from "vue";
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import {includesOtherValue} from "../../core/questions.js";
-import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl, answerText, buildAnswerSubmission, cancelEditDraftQuestion, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, evaluateAnswerDraft, formatSubmitLabel, isNewQuestion, isQuestionOnPage, setDraftValue, staleText, startEditDraftQuestion, type AnswerDraft, type AnswerSubmission} from "../host/answers.js";
+import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl, answerText, buildAnswerSubmission, cancelEditDraftQuestion, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, evaluateAnswerDraft, formatSubmitLabel, isNewQuestion, isQuestionOnPage, ownFlag, ownString, ownValue, setDraftValue, staleText, startEditDraftQuestion, type AnswerDraft, type AnswerSubmission} from "../host/answers.js";
 import type {UploadJob} from "../host/answer-uploads.js";
 import {relativeTime} from "../host/format.js";
 import type {AnswerAttachment, QuestionState} from "../host/types.js";
@@ -54,7 +54,7 @@ const emit = defineEmits<{
 /** 页面上有这道题的元素：页面标记登记的、属于这一版页面的题（`ask` 登记的题页面上没有）。 */
 const onPage = (state: QuestionState) => props.revealable === true && isQuestionOnPage(state.question);
 /** 这道题现在的取值是在页面里填的（侧栏里没再改过）。 */
-const fromPage = (state: QuestionState) => draft.value.fromPage[state.question.id] === true && touched.value[state.question.id] === true;
+const fromPage = (state: QuestionState) => ownFlag(draft.value.fromPage, state.question.id) && ownFlag(touched.value, state.question.id);
 
 /** 这块评审还没交的填写：受控，每次改动都整份换掉（宿主据此存进本机）。 */
 const draft = defineModel<AnswerDraft>("draft", {required: true});
@@ -120,11 +120,12 @@ function openComment(id: string): void {
     draft.value = {...draft.value, commenting: {...commenting.value, [id]: true}};
 }
 /** 选中「其他」时由 QuestionControl 紧贴选项展示自由输入框，不重复展示独立说明框。 */
-const otherSelected = (state: QuestionState) => includesOtherValue(state.question, values.value[state.question.id]);
+const otherSelected = (state: QuestionState) => includesOtherValue(state.question, ownValue(values.value, state.question.id));
 /** 是否展示独立说明框：手动点开或已有非空说明，且当前没用「其他」内置输入区承接它。 */
-const showCommentField = (state: QuestionState) => !otherSelected(state) && (commenting.value[state.question.id] === true || (comments.value[state.question.id] ?? "").trim() !== "");
+const showCommentField = (state: QuestionState) => !otherSelected(state) && (ownFlag(commenting.value, state.question.id) || ownString(comments.value, state.question.id).trim() !== "");
 /** 任意待答题只要改过取值、写了说明或附了图，都可以一键清空回到跳过状态。 */
-const canClear = (state: QuestionState) => touched.value[state.question.id] === true || values.value[state.question.id] !== undefined || (comments.value[state.question.id] ?? "").trim() !== "" || draft.value.attachments.some((attachment) => attachment.questionId === state.question.id);
+const canClear = (state: QuestionState) => ownFlag(touched.value, state.question.id) || ownValue(values.value, state.question.id) !== undefined || ownString(comments.value, state.question.id).trim() !== "" || draft.value.attachments.some((attachment) => attachment.questionId === state.question.id);
+const questionError = (id: string) => ownString(problems.value, id) || ownString(props.errors, id);
 function clearQuestion(id: string): void {
     draft.value = clearDraftQuestion(draft.value, id);
 }
@@ -189,9 +190,9 @@ function submit(): void {
                 <ImageDropArea v-slot="{pick}" class="nbdev-stack" :disabled="disabledReason !== null || pending" @files="(files) => emit('attach', state.question.id, files)">
                     <p v-if="state.question.about" class="nbdev-note">关于 {{ state.question.about }}</p>
                     <p v-if="state.stale" class="nbdev-hint nbdev-hint-warn">{{ staleText(state) }}</p>
-                    <QuestionControl :question="state.question" :model-value="values[state.question.id]" :other-text="comments[state.question.id] ?? ''" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
+                    <QuestionControl :question="state.question" :model-value="ownValue(values, state.question.id)" :other-text="ownString(comments, state.question.id)" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
                     <Field v-if="showCommentField(state)" label="说明（可选）">
-                        <Textarea :model-value="comments[state.question.id] ?? ''" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
+                        <Textarea :model-value="ownString(comments, state.question.id)" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
                     </Field>
                     <AttachmentStrip :items="tilesFor(state.question.id)" :removable="disabledReason === null" :label="`${state.question.label}附的图片`" @remove="removeTile" />
                     <!-- 与“改答”同一种小按钮：原来是 12px 的灰字，看不出能点、点击区只有 36×18（t22）。 -->
@@ -201,23 +202,23 @@ function submit(): void {
                         <Button v-if="canClear(state)" size="sm" variant="ghost" icon-class="i-lucide-eraser" @click="clearQuestion(state.question.id)">清除 / 跳过</Button>
                         <span v-else-if="!state.question.required" class="nbdev-note">选答，留空即跳过</span>
                     </div>
-                    <p v-if="problems[state.question.id] ?? errors[state.question.id]" class="nbdev-danger nbdev-small" role="alert">{{ problems[state.question.id] ?? errors[state.question.id] }}</p>
+                    <p v-if="questionError(state.question.id)" class="nbdev-danger nbdev-small" role="alert">{{ questionError(state.question.id) }}</p>
                 </ImageDropArea>
             </fieldset>
         </section>
         <section v-if="groups.answered.length > 0" class="nbdev-stack" aria-label="已答">
             <h2 class="nbdev-card-title">已答 <span class="nbdev-secondary nbdev-num font-normal">{{ groups.answered.length }}</span></h2>
             <!-- 没在改答的已答题不整块停用：产物关了也要点得开答复里的图。 -->
-            <fieldset v-for="state in groups.answered" :key="state.question.id" class="nbdev-stack border-b pb-3 last:border-b-0 nbdev-divider" :disabled="editing[state.question.id] === true && (disabledReason !== null || pending)">
+            <fieldset v-for="state in groups.answered" :key="state.question.id" class="nbdev-stack border-b pb-3 last:border-b-0 nbdev-divider" :disabled="ownFlag(editing, state.question.id) && (disabledReason !== null || pending)">
                 <legend class="flex flex-wrap items-center gap-1.5 pb-1">
                     <span class="font-medium">{{ state.question.label }}</span>
                     <Badge v-if="isNewQuestion(state.question, latestVersion)" tone="accent" variant="soft" size="sm">新</Badge>
                     <IconButton v-if="onPage(state)" size="xs" icon-class="i-lucide-locate" :aria-label="`在页面里看：${state.question.label}`" title="在页面里看这道题" @click="emit('reveal', state.question.id)" />
                 </legend>
-                <ImageDropArea v-if="editing[state.question.id]" v-slot="{pick}" class="nbdev-stack" :disabled="disabledReason !== null || pending" @files="(files) => emit('attach', state.question.id, files)">
-                    <QuestionControl :question="state.question" :model-value="values[state.question.id]" :other-text="comments[state.question.id] ?? ''" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
+                <ImageDropArea v-if="ownFlag(editing, state.question.id)" v-slot="{pick}" class="nbdev-stack" :disabled="disabledReason !== null || pending" @files="(files) => emit('attach', state.question.id, files)">
+                    <QuestionControl :question="state.question" :model-value="ownValue(values, state.question.id)" :other-text="ownString(comments, state.question.id)" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
                     <Field v-if="showCommentField(state)" label="说明（可选）">
-                        <Textarea :model-value="comments[state.question.id] ?? ''" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
+                        <Textarea :model-value="ownString(comments, state.question.id)" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
                     </Field>
                     <AttachmentStrip :items="tilesFor(state.question.id)" :removable="disabledReason === null" :label="`${state.question.label}附的图片`" @remove="removeTile" />
                     <div class="flex flex-wrap items-center gap-1">
@@ -225,13 +226,13 @@ function submit(): void {
                         <Button size="sm" variant="ghost" icon-class="i-lucide-image-plus" @click="pick">附图片</Button>
                         <Button size="sm" variant="ghost" icon-class="i-lucide-undo-2" @click="cancelEdit(state)">取消改答</Button>
                     </div>
-                    <p v-if="problems[state.question.id] ?? errors[state.question.id]" class="nbdev-danger nbdev-small" role="alert">{{ problems[state.question.id] ?? errors[state.question.id] }}</p>
+                    <p v-if="questionError(state.question.id)" class="nbdev-danger nbdev-small" role="alert">{{ questionError(state.question.id) }}</p>
                 </ImageDropArea>
                 <template v-else>
                     <p class="break-words">{{ answerText(state.question, state.answer?.value) }}</p>
                     <p class="nbdev-note">v{{ state.answer?.artifactVersion }} 答 · {{ state.answer ? relativeTime(state.answer.submittedAt) : "" }}<template v-if="state.answer?.comment"> · {{ state.answer.comment }}</template></p>
                     <AttachmentStrip :items="answeredTiles(state.answer?.attachments)" :label="`${state.question.label}的答复附的图片`" />
-                    <p v-if="errors[state.question.id]" class="nbdev-danger nbdev-small" role="alert">{{ errors[state.question.id] }}</p>
+                    <p v-if="ownString(errors, state.question.id)" class="nbdev-danger nbdev-small" role="alert">{{ ownString(errors, state.question.id) }}</p>
                     <Button v-if="!disabledReason" class="self-start" size="sm" variant="ghost" icon-class="i-lucide-pencil" :disabled="pending" @click="startEdit(state)">改答</Button>
                 </template>
             </fieldset>

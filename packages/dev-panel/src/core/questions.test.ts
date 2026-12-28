@@ -34,7 +34,7 @@ describe("提问标记的解析", () => {
         ]);
     });
 
-    test("高表现力评审板模板（t25）：含 data-nbdev-ui=custom、data-nbdev-embed 与 /_nbdev/libs/，解析零错误", async () => {
+    test("所看即所问声明式评审板模板（t29 第 2 批）：含单行题条、embed、crop、cards 标注与 /_nbdev/libs/，解析零错误", async () => {
         const parsed = await parseQuestionMarkup(await readFile(EXPRESSIVE_TEMPLATE, "utf8"), "index.html");
         expect(parsed.problems).toEqual([]);
         expect(parsed.questions.map(({page: _page, line: _line, ...question}) => question)).toEqual([
@@ -49,6 +49,25 @@ describe("提问标记的解析", () => {
                     {value: "split", label: "B 双行固定工具条"},
                 ],
             },
+            {
+                id: "header-density",
+                type: "single",
+                label: "顶栏按钮间距按定稿收紧，还是保持现版高度？",
+                required: false,
+                recommend: ["keep-compact"],
+                options: [
+                    {value: "keep-compact", label: "按定稿收紧"},
+                    {value: "keep-current", label: "保持现版高度"},
+                ],
+            },
+            {
+                id: "detail-marks",
+                type: "confirm",
+                label: "以下几处差异按说明修改，没异议就点同意",
+                required: false,
+                recommend: [],
+                options: [],
+            },
         ]);
         expect(parsed.references.map((entry) => entry.target)).toEqual([
             "/_nbdev/libs/tailwind.js",
@@ -56,7 +75,13 @@ describe("提问标记的解析", () => {
             "/_nbdev/libs/icons.js",
             "r2/demo-unified.html",
             "r2/demo-split.html",
+            "r2/draft.webp",
+            "r2/real.webp",
+            "r2/draft.marks.json",
+            "r2/draft.webp",
+            "r2/real.webp",
         ]);
+        expect(parsed.marksReferences.map((entry) => entry.target)).toEqual(["r2/draft.marks.json"]);
     });
 
     test("t03 评审板的拷贝：给两节加上标记，徽标跳过，选项名取选项里的标题而不是整段文字", async () => {

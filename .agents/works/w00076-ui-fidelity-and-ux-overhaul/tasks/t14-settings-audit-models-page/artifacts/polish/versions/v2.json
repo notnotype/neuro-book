@@ -1,0 +1,76 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "polish",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "服务商与模型：返工后的两种",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "31cb4b845d0c9daf7cc92b290482f22bc787c96c34fdc17c8eeed79f74dac69f",
+    "files": [
+        "img/a-editing-attr-open-light.webp",
+        "img/a-healthy-light.webp",
+        "img/a-protection-light.webp",
+        "img/a-roles-light.webp",
+        "img/b-editing-attr-open-light.webp",
+        "img/b-healthy-light.webp",
+        "img/b-protection-drilled-light.webp",
+        "img/b-roles-drilled-light.webp",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "p2-nav",
+            "type": "single",
+            "label": "“谁来做”和“保护与压缩”放哪？",
+            "options": [
+                {
+                    "value": "left",
+                    "label": "左边一直在"
+                },
+                {
+                    "value": "deeper",
+                    "label": "进到里面一层"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "left"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "p2-conn",
+            "type": "single",
+            "label": "展开连接后，认证、代理、请求头怎么改？",
+            "options": [
+                {
+                    "value": "chips",
+                    "label": "横排小块"
+                },
+                {
+                    "value": "rows",
+                    "label": "一行一项"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "rows"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T11:10:11.084Z"
+}

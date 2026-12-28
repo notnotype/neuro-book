@@ -1,0 +1,143 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "right-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "右侧栏怎么用：三份设计",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "4b2b3be9b25ff8b47b18ab134023e89d82f835b93182d892494e598ec45c5c4c",
+    "files": [
+        "index.html",
+        "s1.html",
+        "s2.html",
+        "s3.html"
+    ],
+    "questions": [
+        {
+            "id": "rs1-head",
+            "type": "single",
+            "label": "右侧栏平时的样子",
+            "options": [
+                {
+                    "value": "s1",
+                    "label": "稿一头像名字在左，右边“对话 | 本章剧情”两格，别的收在剧情旁的小箭头里"
+                },
+                {
+                    "value": "s2",
+                    "label": "稿二头像名字在左，“对话 | 剧情”两格，再加一个工具按钮；模型和批准方式都在输入框里"
+                },
+                {
+                    "value": "s3",
+                    "label": "稿三头像名字本身就是第一格，后面是“本章剧情”和工具；派出去的活常驻在输入框上面"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来（可以写“稿一的这块加稿三的那块”）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rs1-roster",
+            "type": "single",
+            "label": "展开全部对话",
+            "options": [
+                {
+                    "value": "s1",
+                    "label": "稿一浮在上面，点完就收；对话还看得到一部分"
+                },
+                {
+                    "value": "s2",
+                    "label": "稿二整块换成名单，地方最宽，能按“等你处理”筛；点“返回”回去"
+                },
+                {
+                    "value": "s3",
+                    "label": "稿三浮在上面，每个 Bot 下还有委托单、记忆与人设"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来（可以写“稿一的这块加稿三的那块”）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rs1-tools",
+            "type": "single",
+            "label": "插件和其他工具",
+            "options": [
+                {
+                    "value": "s1",
+                    "label": "稿一剧情旁的小箭头，只有名字，最短"
+                },
+                {
+                    "value": "s2",
+                    "label": "稿二右上角的按钮，每项写着现在的情况，对话和剧情也列在里面"
+                },
+                {
+                    "value": "s3",
+                    "label": "稿三第三格，能搜索；选中的工具占住这一格，方便来回切"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来（可以写“稿一的这块加稿三的那块”）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rs1-shut",
+            "type": "single",
+            "label": "收起时的提醒",
+            "options": [
+                {
+                    "value": "s1",
+                    "label": "稿一角上浮出一张小条，说清是什么事，能直接看或关掉"
+                },
+                {
+                    "value": "s2",
+                    "label": "稿二只在底栏写“星璃等你处理”，加一个数字"
+                },
+                {
+                    "value": "s3",
+                    "label": "稿三底栏一个带头像的小胶囊，右边缘亮一小段"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来（可以写“稿一的这块加稿三的那块”）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T09:03:44.729Z"
+}

@@ -1,8 +1,10 @@
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES} from "../../core/attachments.js";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE} from "../../core/questions.js";
+import {hasLeadingQuestionNumber} from "../host/answers.js";
 import {createAgentMarksController} from "./agent-marks.js";
 import {createAnnotateOverlay} from "./annotate.js";
+import {mountDeclarativeCrops} from "./crop.js";
 import {createLightboxTrigger} from "./lightbox-trigger.js";
 import {createPageLayers} from "./page-layers.js";
 import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
@@ -52,13 +54,20 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         cleanup: () => void;
     };
 
+    type RibbonBinding = {
+        hiddenNodes: HTMLElement[];
+        cleanup: () => void;
+    };
+
     type Block = {
         host: HTMLElement;
         root: ShadowRoot;
         shape: string;
         inlineMode: boolean;
+        ribbonMode: boolean;
         commentOpen: boolean;
         inline: InlineOptionBinding | null;
+        ribbon: RibbonBinding | null;
         pendingText: {timer: ReturnType<typeof setTimeout>; value: string} | null;
         pendingComment: {timer: ReturnType<typeof setTimeout>; value: string} | null;
     };
@@ -140,10 +149,153 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         getSubpage: () => currentSubpage,
         isAnnotateMode: () => annotate.isModeActive(),
         getMarksForImage: (img) => agentMarks.getMarksForImage(img),
+        getCardLightboxMeta: (img) => agentMarks.getCardLightboxMeta(img),
         onOpen(gallery, activeIndex) {
             post({type: "nbdev:lightbox-open", gallery, activeIndex});
         },
     });
+
+    // ---------- 底部审阅条让位：页底留空位 + 聚焦输入框自动滚到条上方，绝不让审阅条跳动 ----------
+
+    const DOCK_CLEARANCE_PX = 96;
+    let appliedDockPadding: {el: HTMLElement; prevInline: string} | null = null;
+
+    function injectPageLayoutStyle(): void {
+        if (document.querySelector("style[data-nbdev-page-layout-style]")) return;
+        const style = document.createElement("style");
+        style.setAttribute("data-nbdev-page-layout-style", "true");
+        style.textContent = `
+[data-nbdev-ribbon-hidden="true"] { display: none !important; }
+details[data-nbdev-archive] {
+    margin-top: 16px;
+    border-radius: var(--radius-panel, 12px);
+    border: 1px solid var(--divider, rgba(31, 29, 26, 0.1));
+    background: var(--bg-sidebar, #f5f2eb);
+    overflow: hidden;
+    font-family: var(--font-ui, -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif);
+}
+:root[data-nb-appearance="dark"] details[data-nbdev-archive] {
+    border-color: var(--divider, rgba(237, 231, 220, 0.1));
+    background: var(--bg-sidebar, #201d1a);
+}
+details[data-nbdev-archive] > summary {
+    padding: 10px 14px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary, #4d4942);
+}
+:root[data-nb-appearance="dark"] details[data-nbdev-archive] > summary {
+    color: var(--text-secondary, #c2bab0);
+}
+`;
+        (document.head ?? document.documentElement).append(style);
+    }
+
+    function injectDockClearanceStyle(): void {
+        if (document.querySelector("style[data-nbdev-dock-clearance-style]")) return;
+        const style = document.createElement("style");
+        style.setAttribute("data-nbdev-dock-clearance-style", "true");
+        style.textContent = `:where(html) { scroll-padding-bottom: ${DOCK_CLEARANCE_PX}px; }`;
+        (document.head ?? document.documentElement).append(style);
+    }
+
+    function clearDockBottomSpace(): void {
+        document.querySelector("style[data-nbdev-dock-clearance-style]")?.remove();
+        if (appliedDockPadding) {
+            appliedDockPadding.el.style.paddingBottom = appliedDockPadding.prevInline;
+            appliedDockPadding = null;
+        }
+    }
+
+    function ensureDockBottomSpace(): void {
+        if (!inFrame || currentSubpage !== null) return;
+        injectPageLayoutStyle();
+        injectDockClearanceStyle();
+        const body = document.body;
+        if (!body || typeof window.getComputedStyle !== "function") return;
+        const htmlStyle = window.getComputedStyle(document.documentElement);
+        const bodyStyle = window.getComputedStyle(body);
+        // 整屏应用型原型自己锁死了 overflow: hidden，不额外加底部留白以免破坏满屏布局。
+        if (htmlStyle.overflowY === "hidden" || bodyStyle.overflowY === "hidden") return;
+        const pad = Number.parseFloat(bodyStyle.paddingBottom) || 0;
+        if (pad < DOCK_CLEARANCE_PX - 4) {
+            if (!appliedDockPadding || appliedDockPadding.el !== body) {
+                appliedDockPadding = {el: body, prevInline: body.style.paddingBottom};
+            }
+            body.style.paddingBottom = `${DOCK_CLEARANCE_PX}px`;
+        }
+    }
+
+    function isEditableInputElement(el: HTMLElement): boolean {
+        if (el instanceof HTMLTextAreaElement) return true;
+        if (el instanceof HTMLInputElement) {
+            const ignored = new Set(["checkbox", "radio", "button", "submit", "reset", "file", "hidden", "range", "color"]);
+            return !ignored.has(el.type);
+        }
+        return el.isContentEditable;
+    }
+
+    function findScrollableAncestor(node: Node | null): HTMLElement | null {
+        let cur: Node | null = node;
+        while (cur) {
+            if (cur instanceof ShadowRoot) {
+                cur = cur.host;
+                continue;
+            }
+            if (cur instanceof HTMLElement && cur !== document.body && cur !== document.documentElement) {
+                const oy = typeof window.getComputedStyle === "function" ? window.getComputedStyle(cur).overflowY : "";
+                if ((oy === "auto" || oy === "scroll") && cur.scrollHeight > cur.clientHeight + 2) {
+                    return cur;
+                }
+            }
+            cur = cur.parentNode;
+        }
+        return null;
+    }
+
+    function scrollEditableAboveDock(target: HTMLElement): void {
+        if (!inFrame || currentSubpage !== null || !isEditableInputElement(target)) return;
+        const run = () => {
+            if (!target.isConnected) return;
+            const vh = window.innerHeight;
+            if (vh <= DOCK_CLEARANCE_PX) return;
+            const rect = target.getBoundingClientRect();
+            if (rect.width === 0 && rect.height === 0) return;
+            const safeBottom = vh - DOCK_CLEARANCE_PX;
+            if (rect.bottom <= safeBottom) return;
+            const needed = Math.ceil(rect.bottom - safeBottom) + 12;
+            const maxShift = Math.max(0, Math.floor(rect.top - 16));
+            const shift = Math.min(needed, maxShift);
+            if (shift <= 0) return;
+            const scroller = findScrollableAncestor(target.parentNode);
+            const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const behavior: ScrollBehavior = reduced ? "auto" : "smooth";
+            if (scroller) {
+                if (typeof scroller.scrollBy === "function") scroller.scrollBy({top: shift, behavior});
+                else scroller.scrollTop += shift;
+            } else if (typeof window.scrollBy === "function") {
+                window.scrollBy({top: shift, behavior});
+            }
+        };
+        if (typeof window.requestAnimationFrame === "function") {
+            window.requestAnimationFrame(run);
+        } else {
+            run();
+        }
+    }
+
+    // ---------- 页面自绘脚本出错上报（t29 第 2 批）：引导切到右下核对单填答 ----------
+
+    const reportedPageErrors = new Set<string>();
+    function reportPageError(rawMessage: string): void {
+        if (!inFrame || currentSubpage !== null) return;
+        const message = rawMessage.replace(/\s+/gu, " ").trim();
+        if (message === "" || /ResizeObserver loop/iu.test(message)) return;
+        if (reportedPageErrors.has(message) || reportedPageErrors.size >= 3) return;
+        reportedPageErrors.add(message);
+        post({type: "nbdev:page-error", message: message.slice(0, 300)});
+    }
 
     function imageProblem(file: Blob): string | null {
         if (file.type !== "" && !IMAGE_TYPES.includes(file.type)) return "只能附 PNG、JPEG、WebP 或 GIF 图片";
@@ -451,6 +603,315 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
 .flash { animation: nbdev-flash 1.6s ease-out; }
 `;
 
+    /** 单行紧凑题条样式（data-nbdev-layout="ribbon"，t29 第 2 批）：52–74px 单行，点击不改宽高与位置。 */
+    const RIBBON_STYLE = `
+:host {
+    all: initial;
+    display: block;
+    margin: 0 0 10px;
+    --nb-bg: #f5f2eb;
+    --nb-bg-2: #fdfbf7;
+    --nb-hover: #e6e1d7;
+    --nb-border: #dcd6ca;
+    --nb-border-hover: #c3bcb0;
+    --nb-divider: rgba(31, 29, 26, 0.09);
+    --nb-ink: #1f1d1a;
+    --nb-secondary: #4d4942;
+    --nb-muted: #605b52;
+    --nb-accent: #2b5f7e;
+    --nb-accent-soft: rgba(43, 95, 126, 0.11);
+    --nb-accent-ink: #235370;
+    --nb-warn-bg: rgba(139, 84, 19, 0.12);
+    --nb-warn-ink: #8b5413;
+    --nb-danger: #b4372d;
+}
+:host([data-theme="dark"]) {
+    --nb-bg: #201d1a;
+    --nb-bg-2: #26231f;
+    --nb-hover: #332f2a;
+    --nb-border: #38332d;
+    --nb-border-hover: #4b453e;
+    --nb-divider: rgba(237, 231, 220, 0.09);
+    --nb-ink: #ede7dc;
+    --nb-secondary: #c2bab0;
+    --nb-muted: #a49c91;
+    --nb-accent: #6da4c4;
+    --nb-accent-soft: rgba(109, 164, 196, 0.18);
+    --nb-accent-ink: #85bad8;
+    --nb-warn-bg: rgba(227, 162, 71, 0.16);
+    --nb-warn-ink: #e3a247;
+    --nb-danger: #ed877c;
+}
+* { box-sizing: border-box; }
+.rb {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) auto auto;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--nb-border);
+    background: var(--nb-bg);
+    color: var(--nb-ink);
+    font: 13.5px/1.4 -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    outline: 2px dashed transparent;
+    outline-offset: 2px;
+    transition: outline-color 120ms ease, background-color 120ms ease;
+}
+.rb[data-dragging] {
+    outline-color: var(--nb-accent);
+    background: var(--nb-accent-soft);
+}
+.rb.is-answered {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+.rb-head {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.rb-title-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+.rb-num {
+    font-variant-numeric: tabular-nums;
+}
+.rb-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--nb-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.rb-req {
+    flex: none;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: var(--nb-warn-bg);
+    color: var(--nb-warn-ink);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 19px;
+}
+.rb-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--nb-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.rb-opts {
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.rb-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 4px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--nb-border);
+    background: var(--nb-bg-2);
+    color: var(--nb-ink);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+    max-width: 100%;
+    transition: background-color 90ms ease, border-color 90ms ease, box-shadow 90ms ease, color 90ms ease;
+}
+.rb-opt:hover:not(:disabled) {
+    border-color: var(--nb-border-hover);
+    background: var(--nb-hover);
+}
+.rb-opt[aria-checked="true"] {
+    background: var(--nb-accent-soft);
+    border-color: var(--nb-accent);
+    box-shadow: inset 0 0 0 0.5px var(--nb-accent);
+    color: var(--nb-accent-ink);
+}
+.rb-opt:focus-visible,
+.rb-tool:focus-visible,
+.rb-input:focus-visible {
+    outline: 2px solid var(--nb-accent);
+    outline-offset: 2px;
+}
+.rb-opt:disabled,
+.rb-tool:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.rb-opt-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.rb-rec {
+    flex: none;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 5px;
+    background: var(--nb-accent-soft);
+    color: var(--nb-accent-ink);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+}
+.rb-actions {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.rb-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--nb-secondary);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 90ms ease, color 90ms ease, border-color 90ms ease;
+}
+.rb-tool-ico {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+.rb-tool-ico svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+}
+.rb-tool:hover:not(:disabled) {
+    background: var(--nb-hover);
+    color: var(--nb-ink);
+}
+.rb-tool[aria-expanded="true"] {
+    background: var(--nb-accent-soft);
+    color: var(--nb-accent-ink);
+}
+/* 清除钮占固定槽位，未填时仅隐藏可见性，避免点击选项后整行选项与工具位跳动。 */
+.rb-tool.clear[data-empty="true"] {
+    visibility: hidden;
+    pointer-events: none;
+}
+.rb-text-input,
+.rb-comment-input {
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--nb-border);
+    background: var(--nb-bg-2);
+    color: var(--nb-ink);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.4;
+    resize: none;
+}
+.rb-extra {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--nb-divider);
+}
+.rb-extra[hidden] {
+    display: none;
+}
+.rb-meta {
+    flex: none;
+    font-size: 12px;
+    color: var(--nb-accent-ink);
+    white-space: nowrap;
+}
+.rb-meta.error {
+    color: var(--nb-danger);
+}
+.rb-answered-meta {
+    font-size: 12.5px;
+    color: var(--nb-muted);
+    white-space: nowrap;
+}
+.rb-answered-val {
+    color: var(--nb-ink);
+    font-weight: 500;
+}
+@keyframes nbdev-flash { from { box-shadow: 0 0 0 4px rgba(43, 95, 126, 0.35); } to { box-shadow: 0 0 0 4px rgba(43, 95, 126, 0); } }
+.flash { animation: nbdev-flash 1.4s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+    .rb, .rb-opt, .rb-tool { transition: none; }
+}
+@media (max-width: 960px) {
+    .rb:not(.is-answered) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+    }
+    .rb:not(.is-answered) .rb-head { grid-column: 1; }
+    .rb:not(.is-answered) .rb-actions { grid-column: 2; grid-row: 1; align-self: start; }
+    .rb:not(.is-answered) .rb-opts { grid-column: 1 / -1; }
+    .rb-title { white-space: normal; }
+}
+@media (max-width: 639px) {
+    .rb {
+        padding: 8px 10px;
+        gap: 6px 8px;
+    }
+    .rb:not(.is-answered) .rb-actions {
+        gap: 2px;
+        margin-top: -2px;
+    }
+    .rb-tool {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+    }
+    .rb-tool-ico {
+        display: inline-flex;
+    }
+    .rb-tool-text {
+        display: none;
+    }
+    /* 390px 窄屏里按钮在标题同行右侧，未填时收起清除槽避免把两个图标推离右缘；选项行在第二行不受影响。 */
+    .rb-tool.clear[data-empty="true"] {
+        display: none;
+    }
+    .rb.is-answered {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .rb-answered-meta { white-space: normal; }
+    .rb-opt { flex: 1 1 auto; }
+}
+`;
+
     function element<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<string, string>> = {}, text?: string): HTMLElementTagNameMap[K] {
         const node = document.createElement(tag);
         for (const [name, value] of Object.entries(props)) if (value !== undefined) node.setAttribute(name, value);
@@ -479,14 +940,23 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     }
 
     function teardownInline(block: Block): void {
-        if (!block.inline) return;
-        block.inline.cleanup();
-        block.inline = null;
+        if (block.inline) {
+            block.inline.cleanup();
+            block.inline = null;
+        }
+        if (block.ribbon) {
+            block.ribbon.cleanup();
+            block.ribbon = null;
+        }
     }
 
-    function blockFor(id: string, target: HTMLElement): Block {
+    function blockFor(id: string, target: HTMLElement, prepend: boolean): Block {
         const existing = blocks.get(id);
-        if (existing && existing.host.isConnected && existing.host.parentElement === target) return existing;
+        if (existing && existing.host.isConnected && existing.host.parentElement === target) {
+            if (prepend && target.firstElementChild !== existing.host) target.prepend(existing.host);
+            else if (!prepend && target.lastElementChild !== existing.host) target.append(existing.host);
+            return existing;
+        }
         if (existing) {
             teardownInline(existing);
             existing.host.remove();
@@ -494,8 +964,9 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         const host = element("div", {"data-nbdev-answer": id});
         host.dataset.theme = currentContext.theme;
         const root = host.attachShadow({mode: "open"});
-        target.append(host);
-        const block: Block = {host, root, shape: "", inlineMode: false, commentOpen: false, inline: null, pendingText: null, pendingComment: null};
+        if (prepend) target.prepend(host);
+        else target.append(host);
+        const block: Block = {host, root, shape: "", inlineMode: false, ribbonMode: false, commentOpen: false, inline: null, ribbon: null, pendingText: null, pendingComment: null};
         blocks.set(id, block);
         return block;
     }
@@ -633,7 +1104,11 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                     const wasHidden = wrap.hidden;
                     wrap.hidden = false;
                     toggleBtn?.setAttribute("aria-expanded", "true");
-                    if (wasHidden) wrap.querySelector<HTMLTextAreaElement>("textarea.other-input")?.focus();
+                    const ta = wrap.querySelector<HTMLTextAreaElement>("textarea.other-input");
+                    if (wasHidden && ta) {
+                        ta.focus();
+                        scrollEditableAboveDock(ta);
+                    }
                 }
             }
             const clearBtn = block.root.querySelector<HTMLButtonElement>("button.clear");
@@ -789,7 +1264,11 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                         const wasHidden = wrap.hidden;
                         wrap.hidden = false;
                         toggleBtn?.setAttribute("aria-expanded", "true");
-                        if (wasHidden) wrap.querySelector<HTMLTextAreaElement>("textarea.other-input")?.focus();
+                        const ta = wrap.querySelector<HTMLTextAreaElement>("textarea.other-input");
+                        if (wasHidden && ta) {
+                            ta.focus();
+                            scrollEditableAboveDock(ta);
+                        }
                     }
                 }
                 const clearBtn = root.querySelector<HTMLButtonElement>("button.clear");
@@ -822,7 +1301,10 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             block.commentOpen = !block.commentOpen;
             commentWrap.hidden = !block.commentOpen;
             commentBtn.setAttribute("aria-expanded", String(block.commentOpen));
-            if (block.commentOpen) commentInput.focus();
+            if (block.commentOpen) {
+                commentInput.focus();
+                scrollEditableAboveDock(commentInput);
+            }
         });
         row.append(commentBtn);
 
@@ -909,7 +1391,11 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                             const pickedOther = Array.isArray(nextValue) ? nextValue.includes(otherVal) : nextValue === otherVal;
                             const wasHidden = wrap.hidden;
                             wrap.hidden = !pickedOther;
-                            if (pickedOther && wasHidden) wrap.querySelector<HTMLTextAreaElement>("textarea.other-input")?.focus();
+                            const ta = wrap.querySelector<HTMLTextAreaElement>("textarea.other-input");
+                            if (pickedOther && wasHidden && ta) {
+                                ta.focus();
+                                scrollEditableAboveDock(ta);
+                            }
                         }
                     }
                 });
@@ -971,6 +1457,301 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         root.append(box);
     }
 
+    function readRibbonSourceMeta(target: HTMLElement, question: BridgeQuestion): {desc: string; optionDescs: Map<string, string>; hiddenNodes: HTMLElement[]} {
+        const hiddenNodes: HTMLElement[] = [];
+        const optionDescs = new Map<string, string>();
+        let desc = "";
+
+        // 找本题范围内的首标题（不进选项元素）、[data-nbdev-desc] 与 [data-nbdev-option]，由单行题条统一呈现并收起原始节点。
+        for (const el of target.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
+            if (el.closest("[data-nbdev-question]") !== target || el.closest("[data-nbdev-option]")) continue;
+            hiddenNodes.push(el);
+            break;
+        }
+        for (const el of target.querySelectorAll<HTMLElement>("[data-nbdev-desc]")) {
+            if (el.closest("[data-nbdev-question]") !== target || el.closest("[data-nbdev-option]")) continue;
+            const text = el.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+            if (desc === "" && text !== "") desc = text;
+            hiddenNodes.push(el);
+        }
+        if (question.type === "single" || question.type === "multi") {
+            const optionEls = findInlineOptionElements(target, question);
+            for (const [val, el] of optionEls) {
+                const explicitLabel = el.getAttribute("data-nbdev-label")?.trim() ?? "";
+                const rawText = el.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+                if (explicitLabel !== "" && rawText !== "" && rawText !== explicitLabel) {
+                    optionDescs.set(val, rawText);
+                }
+                // 仅收起纯文字选项声明节点；包着截图、活原型或裁图卡片的容器保留给画面展示。
+                if (!el.querySelector("img, figure, iframe, canvas, svg, [data-nbdev-embed], [data-nbdev-marks], [data-nbdev-crop]")) {
+                    hiddenNodes.push(el);
+                }
+            }
+        }
+        return {desc, optionDescs, hiddenNodes};
+    }
+
+    function createRibbonToolIcon(kind: "comment" | "attach" | "clear"): HTMLSpanElement {
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        const wrap = element("span", {class: "rb-tool-ico", "aria-hidden": "true"});
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("width", "15");
+        svg.setAttribute("height", "15");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "1.8");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        const add = (tag: string, attrs: Record<string, string>) => {
+            const node = document.createElementNS(SVG_NS, tag);
+            for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+            svg.append(node);
+        };
+        if (kind === "comment") {
+            add("path", {d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"});
+        } else if (kind === "attach") {
+            add("rect", {width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2"});
+            add("circle", {cx: "9", cy: "9", r: "2"});
+            add("path", {d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"});
+        } else {
+            add("path", {d: "m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"});
+            add("path", {d: "M22 21H7"});
+            add("path", {d: "m5 11 9 9"});
+        }
+        wrap.append(svg);
+        return wrap;
+    }
+
+    function buildRibbon(block: Block, target: HTMLElement, question: BridgeQuestion, questionIndex: number, disabledReason: string | null): void {
+        teardownInline(block);
+        injectPageLayoutStyle();
+
+        const {desc, optionDescs, hiddenNodes} = readRibbonSourceMeta(target, question);
+        for (const node of hiddenNodes) node.setAttribute("data-nbdev-ribbon-hidden", "true");
+        block.ribbon = {
+            hiddenNodes,
+            cleanup() {
+                for (const node of hiddenNodes) node.removeAttribute("data-nbdev-ribbon-hidden");
+            },
+        };
+
+        const {root} = block;
+        root.replaceChildren(element("style", {}, RIBBON_STYLE));
+        const rb = element("div", {
+            class: `rb${question.state === "answered" ? " is-answered" : ""}`,
+            role: "region",
+            "aria-label": question.label,
+            "data-nbdev-ribbon": question.id,
+        });
+
+        const head = element("div", {class: "rb-head"});
+        const titleRow = element("div", {class: "rb-title-row"});
+        const titleEl = element("h2", {class: "rb-title", title: question.label});
+        if (!hasLeadingQuestionNumber(question.label)) {
+            titleEl.append(element("span", {class: "rb-num"}, `${questionIndex + 1}.`), " ");
+        }
+        titleEl.append(question.label);
+        titleRow.append(titleEl);
+        if (question.required && question.state !== "answered") {
+            titleRow.append(element("span", {class: "rb-req"}, "必答"));
+        }
+        head.append(titleRow);
+        if (desc !== "" && question.state !== "answered") {
+            head.append(element("p", {class: "rb-desc", title: desc}, desc));
+        }
+        rb.append(head);
+
+        if (question.state === "answered") {
+            const meta = element("div", {class: "rb-answered-meta"});
+            meta.append(
+                element("span", {}, "已答："),
+                element("span", {class: "rb-answered-val"}, question.answerText ?? ""),
+                element("span", {}, " · 在右下核对单直接改"),
+            );
+            rb.append(meta);
+            root.append(rb);
+            return;
+        }
+
+        const disabled = disabledReason !== null;
+        const single = question.type === "single" || question.type === "confirm";
+        const otherVal = otherValueOf(question);
+
+        const optsWrap = element("div", {
+            class: "rb-opts",
+            ...(question.type !== "text" ? {role: single ? "radiogroup" : "group", "aria-label": question.label} : {}),
+        });
+
+        const emitRibbonChoice = (nextVal: unknown, nextSet: Set<string>): void => {
+            for (const btn of optsWrap.querySelectorAll<HTMLButtonElement>("button.rb-opt")) {
+                const val = btn.getAttribute("data-opt-val") ?? "";
+                btn.setAttribute("aria-checked", nextSet.has(val) ? "true" : "false");
+            }
+            const pickedOther = otherVal !== null && (nextSet.has(otherVal) || nextSet.has(OTHER_VALUE));
+            if (pickedOther) {
+                block.commentOpen = true;
+                const extra = root.querySelector<HTMLElement>(".rb-extra");
+                const toggleBtn = root.querySelector<HTMLButtonElement>("button.comment-toggle");
+                const ta = extra?.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input") ?? null;
+                if (extra) {
+                    const wasHidden = extra.hidden;
+                    extra.hidden = false;
+                    toggleBtn?.setAttribute("aria-expanded", "true");
+                    if (wasHidden && ta) {
+                        ta.focus();
+                        scrollEditableAboveDock(ta);
+                    }
+                }
+            }
+            const clearBtn = root.querySelector<HTMLButtonElement>("button.clear");
+            const commentVal = root.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input")?.value ?? "";
+            if (clearBtn) clearBtn.setAttribute("data-empty", String(nextSet.size === 0 && commentVal.trim() === ""));
+            post({type: "nbdev:draft", id: question.id, value: nextVal});
+        };
+
+        if (question.type === "text") {
+            const textInput = element("textarea", {
+                class: "rb-text-input rb-input",
+                rows: "1",
+                "aria-label": question.label,
+                placeholder: "写在这里",
+            });
+            if (disabled) textInput.disabled = true;
+            textInput.addEventListener("input", () => {
+                if (block.pendingText) clearTimeout(block.pendingText.timer);
+                block.pendingText = {value: textInput.value, timer: setTimeout(() => flushText(question.id, block), TEXT_DEBOUNCE_MS)};
+                const clearBtn = root.querySelector<HTMLButtonElement>("button.clear");
+                if (clearBtn) clearBtn.setAttribute("data-empty", String(textInput.value.trim() === ""));
+            });
+            textInput.addEventListener("blur", () => flushText(question.id, block));
+            optsWrap.append(textInput);
+        } else {
+            const options = choiceOptionsOf(question);
+            for (const option of options) {
+                const isOther = otherVal !== null && (option.value === otherVal || option.value === OTHER_VALUE);
+                const labelText = isOther && (option.label === OTHER_LABEL || option.label === "其他") ? "按我说的来" : option.label;
+                const optDesc = optionDescs.get(option.value);
+                const btn = element("button", {
+                    type: "button",
+                    class: "rb-opt",
+                    role: single ? "radio" : "checkbox",
+                    "aria-checked": "false",
+                    "data-opt-val": option.value,
+                    ...(isOther && labelText === "按我说的来" ? {"aria-label": "其他，按我说的来"} : {}),
+                    ...(optDesc ? {title: optDesc} : {}),
+                });
+                if (disabled) btn.disabled = true;
+                btn.append(element("span", {class: "rb-opt-label"}, labelText));
+                if (question.recommend.includes(option.value)) {
+                    btn.append(element("span", {class: "rb-rec"}, "推荐"));
+                }
+                btn.addEventListener("click", () => {
+                    if (disabled || annotate.isModeActive()) return;
+                    const currentSelected = new Set(
+                        [...optsWrap.querySelectorAll<HTMLButtonElement>('button.rb-opt[aria-checked="true"]')].map((b) => b.getAttribute("data-opt-val") ?? ""),
+                    );
+                    if (question.type === "confirm") {
+                        const boolVal = option.value === "true";
+                        emitRibbonChoice(boolVal, new Set([option.value]));
+                    } else if (question.type === "single") {
+                        emitRibbonChoice(option.value, new Set([option.value]));
+                    } else {
+                        const nextSet = new Set(currentSelected);
+                        if (nextSet.has(option.value)) nextSet.delete(option.value);
+                        else nextSet.add(option.value);
+                        emitRibbonChoice(nextSet.size === 0 ? null : [...nextSet], nextSet);
+                    }
+                });
+                optsWrap.append(btn);
+            }
+        }
+        rb.append(optsWrap);
+
+        const actions = element("div", {class: "rb-actions"});
+        const extra = element("div", {class: "rb-extra"});
+        extra.hidden = !block.commentOpen;
+
+        const commentInput = element("textarea", {
+            class: "rb-comment-input rb-input",
+            rows: "1",
+            "aria-label": `${question.label}：补充说明`,
+            placeholder: "补一句想法或理由（可选）",
+        });
+        if (disabled) commentInput.disabled = true;
+        commentInput.addEventListener("input", () => {
+            if (block.pendingComment) clearTimeout(block.pendingComment.timer);
+            block.pendingComment = {value: commentInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
+        });
+        commentInput.addEventListener("blur", () => flushComment(question.id, block));
+
+        const commentBtn = element("button", {type: "button", class: "rb-tool comment-toggle", "aria-expanded": String(block.commentOpen), "aria-label": "补一句", title: "补一句"});
+        commentBtn.append(createRibbonToolIcon("comment"), element("span", {class: "rb-tool-text"}, "补一句"));
+        if (disabled) commentBtn.disabled = true;
+        commentBtn.addEventListener("click", () => {
+            block.commentOpen = !block.commentOpen;
+            extra.hidden = !block.commentOpen;
+            commentBtn.setAttribute("aria-expanded", String(block.commentOpen));
+            if (block.commentOpen) {
+                commentInput.focus();
+                scrollEditableAboveDock(commentInput);
+            }
+        });
+        actions.append(commentBtn);
+
+        if (!disabled) {
+            const attachBtn = element("button", {type: "button", class: "rb-tool attach", "aria-label": "附图", title: "附图"});
+            attachBtn.append(createRibbonToolIcon("attach"), element("span", {class: "rb-tool-text"}, "附图"));
+            attachBtn.addEventListener("click", () => {
+                const picker = element("input", {type: "file", accept: IMAGE_TYPES.join(","), multiple: ""});
+                picker.addEventListener("change", () => attachFromBlock(question.id, block, [...(picker.files ?? [])]), {once: true});
+                picker.click();
+            });
+            actions.append(attachBtn);
+            bindDropAndPaste(rb, question.id, block);
+        }
+
+        const clearBtn = element("button", {type: "button", class: "rb-tool clear", "data-empty": "true", "aria-label": "清除", title: "清除"});
+        clearBtn.append(createRibbonToolIcon("clear"), element("span", {class: "rb-tool-text"}, "清除"));
+        if (disabled) clearBtn.disabled = true;
+        clearBtn.addEventListener("click", () => {
+            if (block.pendingText) {
+                clearTimeout(block.pendingText.timer);
+                block.pendingText = null;
+            }
+            if (block.pendingComment) {
+                clearTimeout(block.pendingComment.timer);
+                block.pendingComment = null;
+            }
+            const textEl = optsWrap.querySelector<HTMLTextAreaElement>("textarea.rb-text-input");
+            if (textEl) textEl.value = "";
+            const hadComment = commentInput.value.trim() !== "";
+            commentInput.value = "";
+            block.commentOpen = false;
+            extra.hidden = true;
+            commentBtn.setAttribute("aria-expanded", "false");
+            for (const btn of optsWrap.querySelectorAll<HTMLButtonElement>("button.rb-opt")) {
+                btn.setAttribute("aria-checked", "false");
+            }
+            clearBtn.setAttribute("data-empty", "true");
+            post({type: "nbdev:draft", id: question.id, value: null});
+            if (hadComment) post({type: "nbdev:comment", id: question.id, text: ""});
+        });
+        actions.append(clearBtn);
+        rb.append(actions);
+
+        const imagesSpan = element("span", {class: "rb-meta images"});
+        const statusSpan = element("span", {class: "rb-meta status", role: "status"});
+        extra.append(commentInput, imagesSpan, statusSpan);
+        rb.append(extra);
+
+        if (disabledReason !== null) {
+            const reasonEl = element("p", {class: "rb-desc", style: "grid-column:1/-1"}, disabledReason);
+            rb.append(reasonEl);
+        }
+        root.append(rb);
+    }
+
     function readChoice(block: Block, question: BridgeQuestion): unknown {
         const checked = [...block.root.querySelectorAll<HTMLInputElement>("input:checked")].map((input) => input.value);
         if (question.type === "multi") return checked.length === 0 ? null : checked;
@@ -982,6 +1763,43 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         block.host.dataset.theme = currentContext.theme;
         if (question.state === "answered") return;
         const {root} = block;
+        if (block.ribbonMode) {
+            const selected = readSelectedSet(question);
+            const otherVal = otherValueOf(question);
+            const pickedOther = otherVal !== null && (selected.has(otherVal) || selected.has(OTHER_VALUE));
+            if (question.type === "text") {
+                const ta = root.querySelector<HTMLTextAreaElement>("textarea.rb-text-input");
+                const value = typeof question.value === "string" ? question.value : "";
+                if (ta && root.activeElement !== ta && block.pendingText === null && ta.value !== value) ta.value = value;
+            } else {
+                for (const btn of root.querySelectorAll<HTMLButtonElement>("button.rb-opt")) {
+                    const val = btn.getAttribute("data-opt-val") ?? "";
+                    btn.setAttribute("aria-checked", selected.has(val) ? "true" : "false");
+                }
+            }
+            const comment = typeof question.comment === "string" ? question.comment : "";
+            const extra = root.querySelector<HTMLElement>(".rb-extra");
+            const commentBtn = root.querySelector<HTMLButtonElement>("button.comment-toggle");
+            const commentInput = extra?.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input") ?? null;
+            if (commentInput) {
+                commentInput.placeholder = pickedOther ? "写下你的想法，按你说的来…" : "补一句想法或理由（可选）";
+                if (root.activeElement !== commentInput && block.pendingComment === null && commentInput.value !== comment) {
+                    commentInput.value = comment;
+                }
+            }
+            const hasImages = (question.attachments ?? 0) > 0;
+            const shouldOpen = block.commentOpen || pickedOther || comment.trim() !== "" || hasImages;
+            block.commentOpen = shouldOpen;
+            if (extra) extra.hidden = !shouldOpen;
+            commentBtn?.setAttribute("aria-expanded", String(shouldOpen));
+            const clearBtn = root.querySelector<HTMLButtonElement>("button.clear");
+            const hasText = question.type === "text" && typeof question.value === "string" && question.value.trim() !== "";
+            const isEmpty = (question.type === "text" ? !hasText : selected.size === 0) && comment.trim() === "";
+            if (clearBtn) clearBtn.setAttribute("data-empty", String(isEmpty));
+            const images = root.querySelector(".images");
+            if (images) images.textContent = hasImages ? `已附 ${question.attachments} 张图` : "";
+            return;
+        }
         if (block.inlineMode && block.inline) {
             const selected = readSelectedSet(question);
             applyInlineSelectionToDom(block, question, selected);
@@ -1042,6 +1860,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     function applyState(message: Extract<ShellMessage, {type: "nbdev:state"}>): void {
         currentQuestions = message.questions;
         currentDisabledReason = message.disabledReason;
+        ensureDockBottomSpace();
         if (typeof message.note === "string") currentNote = message.note;
         if (typeof message.noteAttachments === "number") currentNoteAttachments = message.noteAttachments;
         if (Array.isArray(message.annotations)) currentAnnotations = message.annotations;
@@ -1061,22 +1880,28 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         }
 
         const seen = new Set<string>();
+        const pageQuestionOrder = [...document.querySelectorAll<HTMLElement>("[data-nbdev-question]")].map((el) => el.getAttribute("data-nbdev-question") ?? "");
         for (const question of message.questions) {
             const target = questionElement(question.id);
             if (!target || isCustomUi(target)) continue;
             seen.add(question.id);
-            const block = blockFor(question.id, target);
-            const inlineOptionEls = findInlineOptionElements(target, question);
-            const inlineMode = inlineOptionEls.size > 0;
+            const ribbonMode = target.closest<HTMLElement>("[data-nbdev-layout]")?.getAttribute("data-nbdev-layout") === "ribbon";
+            const block = blockFor(question.id, target, ribbonMode);
+            const inlineOptionEls = ribbonMode ? new Map<string, HTMLElement>() : findInlineOptionElements(target, question);
+            const inlineMode = !ribbonMode && inlineOptionEls.size > 0;
             const inlineKeys = inlineMode ? [...inlineOptionEls.keys()] : [];
-            const shape = JSON.stringify([question.type, question.options, question.recommend, question.required, question.state, question.answerText, message.disabledReason, inlineKeys]);
+            const domIndex = Math.max(0, pageQuestionOrder.indexOf(question.id));
+            const shape = JSON.stringify([ribbonMode, domIndex, question.type, question.label, question.options, question.recommend, question.required, question.state, question.answerText, message.disabledReason, inlineKeys]);
             if (block.shape !== shape) {
                 if (block.pendingText) clearTimeout(block.pendingText.timer);
                 if (block.pendingComment) clearTimeout(block.pendingComment.timer);
                 block.pendingText = null;
                 block.pendingComment = null;
+                block.ribbonMode = ribbonMode;
                 block.inlineMode = inlineMode;
-                if (inlineMode) {
+                if (ribbonMode) {
+                    buildRibbon(block, target, question, domIndex, message.disabledReason);
+                } else if (inlineMode) {
                     buildInlineOptions(block, target, question, inlineOptionEls, message.disabledReason);
                 } else {
                     build(block, question, message.disabledReason);
@@ -1116,7 +1941,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         const target = questionElement(id);
         if (!target) return;
         target.scrollIntoView({block: "start", behavior: "smooth"});
-        const box = blocks.get(id)?.root.querySelector(".box");
+        const box = blocks.get(id)?.root.querySelector(".box, .rb");
         if (box) {
             box.classList.remove("flash");
             void (box as HTMLElement).offsetWidth;
@@ -1329,6 +2154,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             else if (data.type === "nbdev:context" && typeof data.context === "object" && data.context !== null) applyContext(data.context);
             else if (data.type === "nbdev:subpage") {
                 currentSubpage = typeof data.page === "string" && data.page.trim() !== "" ? data.page.trim() : null;
+                if (currentSubpage !== null) clearDockBottomSpace();
                 annotate.refresh();
             } else if (data.type === "nbdev:annotate-mode") {
                 annotate.setMode(data.active === true, data.focus === true, data.silent === true);
@@ -1401,13 +2227,29 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 flushComment(id, block);
             }
         });
+        document.addEventListener("focusin", (event) => {
+            const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
+            const first = path[0];
+            if (first instanceof HTMLElement) scrollEditableAboveDock(first);
+        });
+        window.addEventListener("error", (event) => {
+            const msg = event.message || (event.error instanceof Error ? event.error.message : "");
+            if (msg) reportPageError(msg);
+        });
+        window.addEventListener("unhandledrejection", (event) => {
+            const reason = event.reason;
+            const msg = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "";
+            if (msg) reportPageError(msg);
+        });
         post({type: "nbdev:ready"});
         pageLayers.init();
     }
 
     lightboxTrigger.init();
     const onDomReady = () => {
+        if (document.querySelector("details[data-nbdev-archive]")) injectPageLayoutStyle();
         autoMountEmbeds();
+        mountDeclarativeCrops();
         void agentMarks.init().then(() => lightboxTrigger.refreshZoomableHints());
         lightboxTrigger.refreshZoomableHints();
     };

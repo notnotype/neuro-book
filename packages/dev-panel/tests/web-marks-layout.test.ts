@@ -95,4 +95,46 @@ describe("Agent 标注标签自动避让（t27 阶段 3）", () => {
         expect(totalBoxes).toBe(74);
         expect(uniqueKeys.size).toBe(68);
     });
+
+    test("放大看图下宽横条右侧有留白时优先放框右侧不盖上一行正文，被迫压字时标记 overlapsContent", () => {
+        // 模拟聊天页“派出去的活收成一条”横条：左侧宽条，右边有充足空白区域。
+        const items: LabelLayoutItem[] = [
+            {
+                id: "wide-bar",
+                box: {x: 240, y: 420, w: 360, h: 36},
+                fullWidth: 168,
+                compactWidth: 42,
+                height: 22,
+            },
+        ];
+        const placed = layoutMarkLabels(1100, 720, items, {hasList: false});
+        expect(placed).toHaveLength(1);
+        // 放在框右侧（x >= box.x + box.w），不压到框正上方的聊天正文行。
+        expect(placed[0]!.x).toBeGreaterThanOrEqual(240 + 360);
+        expect(placed[0]!.y).toBeGreaterThanOrEqual(420);
+        expect(placed[0]!.y + placed[0]!.h).toBeLessThanOrEqual(420 + 36);
+        expect(placed[0]!.overlapsContent).toBe(false);
+
+        // 当宽横条撑满整行宽度、左右都放不下而被迫落在上下方时，标记 overlapsContent 供放大看图半透明呈现。
+        const fullWidth: LabelLayoutItem[] = [
+            {
+                id: "full-wide-bar",
+                box: {x: 8, y: 200, w: 1084, h: 36},
+                fullWidth: 168,
+                compactWidth: 42,
+                height: 22,
+            },
+        ];
+        const placedFull = layoutMarkLabels(1100, 720, fullWidth, {hasList: false});
+        expect(placedFull[0]!.overlapsContent).toBe(true);
+
+        // 顶部小页签（如“主页 2”）不算宽横条，上方贴顶、右侧被邻居占住时优先落正下方空白区，不往左盖住标题。
+        const topTabs: LabelLayoutItem[] = [
+            {id: "tab-home", box: {x: 310, y: 12, w: 76, h: 28}, fullWidth: 64, compactWidth: 34, height: 22},
+            {id: "tab-files", box: {x: 420, y: 12, w: 96, h: 28}, fullWidth: 96, compactWidth: 34, height: 22},
+        ];
+        const placedTabs = layoutMarkLabels(1100, 720, topTabs, {hasList: false});
+        expect(placedTabs[0]!.y).toBeGreaterThanOrEqual(12 + 28);
+        expect(placedTabs[1]!.x).toBeGreaterThanOrEqual(420 + 96);
+    });
 });

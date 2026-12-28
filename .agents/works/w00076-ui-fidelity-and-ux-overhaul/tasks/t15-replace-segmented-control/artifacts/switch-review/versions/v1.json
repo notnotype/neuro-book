@@ -1,0 +1,171 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "switch-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "不用分段切换条，换成什么",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "46950b93b042260dabb9ef8192b7e091fb21c5648eb86c93b253f9e09bbf24f1",
+    "files": [
+        "index.html",
+        "options.html"
+    ],
+    "questions": [
+        {
+            "id": "sw-page",
+            "type": "single",
+            "label": "换页的时候",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲选中的那个单独浮起一块，和你选的右侧栏顶头同一种"
+                },
+                {
+                    "value": "b",
+                    "label": "乙下面一道细线；左栏改成点开再选"
+                },
+                {
+                    "value": "c",
+                    "label": "丙选中的铺一层淡青色"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sw-view",
+            "type": "single",
+            "label": "换看法的时候",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲两个都看得见，选中的浮起一块"
+                },
+                {
+                    "value": "b",
+                    "label": "乙收成一个按钮，点开再选，多点一下"
+                },
+                {
+                    "value": "c",
+                    "label": "丙两个都看得见，选中的铺淡青色"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sw-filter",
+            "type": "single",
+            "label": "筛选的时候",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲不画框，选中的浮起一块，带图标"
+                },
+                {
+                    "value": "b",
+                    "label": "乙每个都有细边，像小标签，不带图标"
+                },
+                {
+                    "value": "c",
+                    "label": "丙不画框，选中的铺淡青色，带图标"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sw-form",
+            "type": "single",
+            "label": "在设置里选一个值",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲一个个分开的小块，选中的浮起来"
+                },
+                {
+                    "value": "b",
+                    "label": "乙普通的单选圆点"
+                },
+                {
+                    "value": "c",
+                    "label": "丙一个个分开的小块，选中的铺淡青色"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sw-level",
+            "type": "single",
+            "label": "选高低档位",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲分开的小块"
+                },
+                {
+                    "value": "b",
+                    "label": "乙一条带刻度的线，一眼看出高低"
+                },
+                {
+                    "value": "c",
+                    "label": "丙分开的小块，带强弱小图标"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T09:52:51.895Z"
+}

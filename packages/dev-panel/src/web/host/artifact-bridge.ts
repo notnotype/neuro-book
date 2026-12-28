@@ -1,11 +1,12 @@
 import {onScopeDispose, toRaw, watch, type Ref} from "vue";
-import {ANNOTATION_ID_PATTERN, MAX_ANNOTATIONS_PER_ANSWER, parseAnnotations, type AnswerAnnotation} from "../../core/annotations.js";
+import {ANNOTATION_ID_PATTERN, MAX_ANNOTATIONS_PER_ANSWER, MAX_ANNOTATION_MARK_ID_LENGTH, MAX_ANNOTATION_MARK_LENGTH, MAX_ANNOTATION_PAGE_LENGTH, MAX_ANNOTATION_SELECTOR_LENGTH, parseAnnotations, parsePercentBox, type AnswerAnnotation} from "../../core/annotations.js";
 import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES} from "../../core/attachments.js";
+import {MAX_MARKS_PER_FILE, MAX_MARK_LABEL_LENGTH, MAX_MARK_TEXT_LENGTH, resolveMarkColor} from "../../core/marks.js";
 import {MAX_TEXT_ANSWER_LENGTH, validateAnswerValue} from "../../core/questions.js";
 import {problemText} from "../../core/problem-text.js";
 import {controlCharProblem} from "../../core/text-rules.js";
-import type {BridgeContext, BridgeQuestion, LightboxImageItem, PageMessage, ShellMessage} from "../bridge/protocol.js";
-import {answerText, groupQuestions, isBlankAnswer, setDraftValue, type AnswerDraft} from "./answers.js";
+import type {BridgeContext, BridgeQuestion, LightboxImageItem, LightboxMark, PageMessage, ShellMessage} from "../bridge/protocol.js";
+import {answerText, groupQuestions, isBlankAnswer, ownFlag, ownString, ownValue, setDraftValue, type AnswerDraft} from "./answers.js";
 import type {QuestionState} from "./types.js";
 
 /**
@@ -45,13 +46,13 @@ export function bridgeQuestions(questions: readonly QuestionState[], draft: Answ
     const {pending, answered} = groupQuestions(questions);
     const entry = (state: QuestionState, kind: BridgeQuestion["state"]): BridgeQuestion => {
         const {id, type, label, options, required, recommend} = state.question;
-        const changed = kind === "pending" && draft.touched[id] === true;
+        const changed = kind === "pending" && ownFlag(draft.touched, id);
         return {
             id, type, label, options, required, recommend, state: kind,
-            value: changed ? draft.values[id] ?? null : null,
+            value: changed ? ownValue(draft.values, id) ?? null : null,
             changed,
             answerText: kind === "answered" ? answerText(state.question, state.answer?.value) : null,
-            comment: draft.comments[id] ?? "",
+            comment: ownString(draft.comments, id),
             attachments: draft.attachments.filter((attachment) => attachment.questionId === id).length,
         };
     };
@@ -193,6 +194,104 @@ export function acceptPageAnnotationRemove(input: {
     return {draft: {...input.draft, annotations: input.draft.annotations.filter((entry) => entry.id !== input.id)}};
 }
 
+function sanitizeLightboxMark(raw: unknown): LightboxMark | null {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+    const item = raw as Record<string, unknown>;
+    const markId = typeof item.markId === "string" ? item.markId.trim() : "";
+    const key = typeof item.key === "string" ? item.key.trim() : "";
+    const categoryId = typeof item.categoryId === "string" ? item.categoryId.trim() : "";
+    const label = typeof item.label === "string" ? item.label.trim() : "";
+    if (markId === "" || key === "" || categoryId === "" || label === "") return null;
+    if (typeof item.color !== "string") return null;
+    const color = resolveMarkColor(item.color);
+    if (!color) return null;
+    const parsedBox = parsePercentBox(item.box, "box");
+    if ("problem" in parsedBox || parsedBox.box === null) return null;
+    const reason = typeof item.reason === "string" && item.reason.trim() !== "" ? item.reason.trim().slice(0, MAX_MARK_TEXT_LENGTH) : null;
+    const suggestion = typeof item.suggestion === "string" && item.suggestion.trim() !== "" ? item.suggestion.trim().slice(0, MAX_MARK_TEXT_LENGTH) : null;
+    return {
+        markId: markId.slice(0, MAX_ANNOTATION_MARK_ID_LENGTH),
+        key: key.slice(0, MAX_ANNOTATION_MARK_LENGTH),
+        categoryId: categoryId.slice(0, 64),
+        color,
+        box: parsedBox.box,
+        label: label.slice(0, MAX_MARK_LABEL_LENGTH),
+        reason,
+        suggestion,
+    };
+}
+
+/**
+ * 逐字段白名单清洗页面 iframe 发来的 `nbdev:lightbox-open` 画廊：
+ * 页面脚本不受信任，必须校验图片地址、每条标注的坐标与十六进制色值，并重映射对比同伴索引，防止崩毁视图或样式注入。
+ */
+export function sanitizeLightboxGallery(
+    rawGallery: unknown,
+    rawActiveIndex: unknown,
+    fallbackPage: string | null,
+): {gallery: LightboxImageItem[]; activeIndex: number} | null {
+    if (!Array.isArray(rawGallery) || rawGallery.length === 0 || typeof rawActiveIndex !== "number" || !Number.isFinite(rawActiveIndex)) {
+        return null;
+    }
+    const safeSrc = (src: unknown): src is string => typeof src === "string" && (/^https?:\/\//iu.test(src) || /^data:image\//iu.test(src));
+    const capped = rawGallery.slice(0, 200);
+    const oldToNew = new Map<number, number>();
+    const validRaw: Array<{raw: Record<string, unknown>; src: string}> = [];
+    for (let i = 0; i < capped.length; i += 1) {
+        const entry = capped[i];
+        if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+        const record = entry as Record<string, unknown>;
+        if (!safeSrc(record.src)) continue;
+        oldToNew.set(i, validRaw.length);
+        validRaw.push({raw: record, src: record.src});
+    }
+    if (validRaw.length === 0) return null;
+
+    const gallery: LightboxImageItem[] = validRaw.map(({raw, src}, newIdx) => {
+        const alt = typeof raw.alt === "string" ? raw.alt.slice(0, 300) : "";
+        const caption = typeof raw.caption === "string" && raw.caption.trim() !== "" ? raw.caption.trim().slice(0, 300) : null;
+        const selector = typeof raw.selector === "string" && raw.selector.trim() !== "" ? raw.selector.slice(0, MAX_ANNOTATION_SELECTOR_LENGTH) : "img";
+        const page = typeof raw.page === "string" && raw.page.trim() !== "" ? raw.page.trim().slice(0, MAX_ANNOTATION_PAGE_LENGTH) : fallbackPage;
+        const naturalWidth = typeof raw.naturalWidth === "number" && Number.isFinite(raw.naturalWidth) && raw.naturalWidth >= 0 ? Math.min(32768, Math.round(raw.naturalWidth)) : 0;
+        const naturalHeight = typeof raw.naturalHeight === "number" && Number.isFinite(raw.naturalHeight) && raw.naturalHeight >= 0 ? Math.min(32768, Math.round(raw.naturalHeight)) : 0;
+        const agentMarks = Array.isArray(raw.agentMarks)
+            ? raw.agentMarks.slice(0, MAX_MARKS_PER_FILE).map(sanitizeLightboxMark).filter((m): m is LightboxMark => m !== null)
+            : [];
+        const hiddenCategories = Array.isArray(raw.hiddenCategories)
+            ? raw.hiddenCategories.filter((c): c is string => typeof c === "string" && c.trim() !== "").slice(0, 64)
+            : [];
+
+        const rawRole = raw.compareRole === "left" || raw.compareRole === "right" ? raw.compareRole : null;
+        const mappedPartner = typeof raw.comparePartnerIndex === "number" && Number.isInteger(raw.comparePartnerIndex)
+            ? oldToNew.get(raw.comparePartnerIndex) ?? null
+            : null;
+        const hasValidPair = rawRole !== null && mappedPartner !== null && mappedPartner !== newIdx && mappedPartner >= 0 && mappedPartner < validRaw.length;
+
+        const questionId = typeof raw.questionId === "string" && raw.questionId.trim() !== "" ? raw.questionId.trim().slice(0, 128) : undefined;
+        const initialMarkId = typeof raw.initialMarkId === "string" && raw.initialMarkId.trim() !== "" ? raw.initialMarkId.trim().slice(0, MAX_ANNOTATION_MARK_ID_LENGTH) : undefined;
+
+        return {
+            src,
+            alt,
+            caption,
+            selector,
+            page,
+            naturalWidth,
+            naturalHeight,
+            agentMarks,
+            hiddenCategories,
+            comparePartnerIndex: hasValidPair ? mappedPartner : null,
+            compareRole: hasValidPair ? rawRole : null,
+            ...(questionId !== undefined ? {questionId} : {}),
+            ...(initialMarkId !== undefined ? {initialMarkId} : {}),
+        };
+    });
+
+    const clampedRawIdx = Math.min(capped.length - 1, Math.max(0, Math.floor(rawActiveIndex)));
+    const activeIndex = oldToNew.get(clampedRawIdx) ?? 0;
+    return {gallery, activeIndex};
+}
+
 /**
  * 把页面请求全屏预览的相对路径解析成同产物目录内的完整 URL；拒绝协议地址、跨源或逃出当前产物目录的路径。
  */
@@ -244,6 +343,8 @@ export type ArtifactBridgeOptions = {
     onAnnotateExit?: () => void;
     /** 页面点击可放大图片触发宿主全窗 Lightbox（t27 阶段 4）。 */
     onLightboxOpen?: (payload: {gallery: LightboxImageItem[]; activeIndex: number}) => void;
+    /** 页面自绘脚本抛错或未捕获拒绝（t29 第 2 批），供底条亮轻提示直达核对单。 */
+    onPageError?: (message: string) => void;
     /** 把页面里开着的一层垫进返回键（`host/back-layers.ts` 的 `openBackLayer`）；返回值是这层自己关掉时的注销。 */
     openLayer?: (close: () => void) => () => void;
 };
@@ -480,16 +581,16 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
             return;
         }
 
-        if (data.type === "nbdev:lightbox-open") {
-            if (Array.isArray(data.gallery) && data.gallery.length > 0 && typeof data.activeIndex === "number") {
-                const safeSrc = (src: unknown): boolean => typeof src === "string" && (/^https?:\/\//iu.test(src) || /^data:image\//iu.test(src));
-                const filtered = data.gallery.filter((item) => item && typeof item === "object" && safeSrc(item.src));
-                if (filtered.length === 0) return;
-                const rawActive = data.gallery[Math.min(data.gallery.length - 1, Math.max(0, Math.floor(data.activeIndex)))];
-                const mappedIdx = rawActive ? filtered.indexOf(rawActive) : 0;
-                const gallery = filtered.map((item) => ({...item, page: item.page ?? (isSub ? sub!.page : null)}));
-                options.onLightboxOpen?.({gallery, activeIndex: mappedIdx >= 0 ? mappedIdx : 0});
+        if (data.type === "nbdev:page-error") {
+            if (typeof data.message === "string" && data.message.trim() !== "") {
+                options.onPageError?.(data.message.trim().slice(0, 200));
             }
+            return;
+        }
+
+        if (data.type === "nbdev:lightbox-open") {
+            const sanitized = sanitizeLightboxGallery(data.gallery, data.activeIndex, isSub ? sub!.page : null);
+            if (sanitized) options.onLightboxOpen?.(sanitized);
             return;
         }
 

@@ -1,0 +1,41 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "right-final",
+    "answerId": "20261228T103514767Z-a4ecbc17",
+    "artifactVersion": 1,
+    "contentHash": "6e4a504556cb4bd0c2bcab15943c0ff9ab2f3ae51228568ee9a8eec09edd95d5",
+    "submittedAt": "2026-12-28T10:35:14.353Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "rf-ok": "other"
+    },
+    "comments": {
+        "rf-ok": "两个标题会跳变，违反UI规则。我点击“星璃”的时候，会导致这本章剧情往后推。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261228T103514767Z-a4ecbc17/1.png",
+            "questionId": "rf-ok",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 7745,
+            "width": 342,
+            "height": 74
+        },
+        {
+            "key": "20261228T103514767Z-a4ecbc17/2.png",
+            "questionId": "rf-ok",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 6508,
+            "width": 329,
+            "height": 58
+        }
+    ]
+}

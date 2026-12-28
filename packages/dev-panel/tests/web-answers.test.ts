@@ -10,6 +10,7 @@ import {
     evaluateAnswerDraft,
     formatSubmitLabel,
     groupQuestions,
+    hasLeadingQuestionNumber,
     isBlankAnswer,
     isNewQuestion,
     isQuestionFilledInDraft,
@@ -200,5 +201,65 @@ describe("核对单与底条共享逻辑（t29 第 1 批）", () => {
         expect(textEval.ready).toBe(false);
         expect(textEval.problems.t1).toBeTruthy();
         expect(buildAnswerSubmission([text], clearedText).values).not.toHaveProperty("t1");
+    });
+
+    test("R1：已答必答题与选答题点“写一句”或“附图片”进入改答、未重选选项也未清空原值时，仍算已填", () => {
+        const reqAnswered = state(question("req-done", {required: true}), "answered", "a");
+        const optAnswered = state(question("opt-done", {required: false}), "answered", "b");
+        const list = [reqAnswered, optAnswered];
+
+        // 模拟点“写一句”（尚未打字）或“附图片”：startEditDraftQuestion 把 editing 置 true，touched 仍为空。
+        const editingReq = {...startEditDraftQuestion(emptyAnswerDraft(), reqAnswered), commenting: {"req-done": true}};
+        expect(isQuestionFilledInDraft(reqAnswered, editingReq)).toBe(true);
+
+        const editingReqWithComment = {...editingReq, comments: {"req-done": "补充说明"}};
+        expect(isQuestionFilledInDraft(reqAnswered, editingReqWithComment)).toBe(true);
+
+        const editingReqWithImage = {
+            ...startEditDraftQuestion(emptyAnswerDraft(), reqAnswered),
+            attachments: [{uploadId: "c".repeat(32), questionId: "req-done", name: "a.png", mime: "image/png", size: 10, width: 4, height: 3}],
+        };
+        expect(isQuestionFilledInDraft(reqAnswered, editingReqWithImage)).toBe(true);
+
+        // 已答选答题点“写一句”尚未打字时同样不能闪成未答。
+        const editingOpt = {...startEditDraftQuestion(emptyAnswerDraft(), optAnswered), commenting: {"opt-done": true}};
+        expect(isQuestionFilledInDraft(optAnswered, editingOpt)).toBe(true);
+        expect(nextUnansweredQuestion(list, editingReq, null)).toBeNull();
+    });
+
+    test("R3：前端 answers 工具遇合法题号 constructor 与不可转字符串的坏值时不命中原型链也不抛 TypeError", () => {
+        const ctorQ = question("constructor", {required: true});
+        const openCtor = state(ctorQ, "open");
+        const empty = emptyAnswerDraft();
+
+        // 空草稿下 constructor 不能因 Object.prototype.constructor 被误判已填或被选入提交。
+        expect(isQuestionFilledInDraft(openCtor, empty)).toBe(false);
+        expect(evaluateAnswerDraft([openCtor], empty, false).chosen).toEqual([]);
+        expect(buildAnswerSubmission([openCtor], empty).values).toEqual({});
+
+        // 正常作答 constructor 题可评估并打包提交。
+        const filled = setDraftValue(empty, "constructor", "a", false);
+        expect(isQuestionFilledInDraft(openCtor, filled)).toBe(true);
+        expect(buildAnswerSubmission([openCtor], filled)).toMatchObject({values: {constructor: "a"}, comments: {}});
+
+        // 已答 constructor 题进入改答时，不会把 Object.prototype.constructor 函数当成旧 comment。
+        const answeredCtor = state(ctorQ, "answered", "a");
+        const started = startEditDraftQuestion(empty, answeredCtor);
+        expect(started.comments).toEqual({});
+
+        // 不可转字符串的坏值 {toString: null, valueOf: null} 经 answerText 不抛 TypeError。
+        const badVal = {toString: null, valueOf: null};
+        expect(() => answerText(question("q1", {type: "single"}), badVal)).not.toThrow();
+        expect(() => answerText(question("q2", {type: "confirm", options: []}), badVal)).not.toThrow();
+        expect(() => answerText(question("q3", {type: "text", options: []}), badVal)).not.toThrow();
+    });
+
+    test("hasLeadingQuestionNumber：标题开头已有编号时不重复加题号，小数与数量词不误判（t29 第 2 批）", () => {
+        for (const numbered of ["1. 选模型", "2、版式怎么选", "3) 颜色方案", "4）交互方式", "5: 细节", "Q1 选模型", "q2. 顶栏布局", "第 1 题 选模型", "第2题：按钮位置"]) {
+            expect(hasLeadingQuestionNumber(numbered)).toBe(true);
+        }
+        for (const plain of ["选模型", "1.5 倍行距好不好", "2 个方案怎么选", "100% 宽度铺满", "390px 手机端布局"]) {
+            expect(hasLeadingQuestionNumber(plain)).toBe(false);
+        }
     });
 });
