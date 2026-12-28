@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>核对单三种画法对比</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232b5f7e'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fdfbf7' font-family='system-ui,sans-serif' font-size='18' font-weight='700'%3En%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-nbdev-ui="custom">
+<section
+    class="board-shell"
+    id="q-sheet-look"
+    data-nbdev-question="sheet-look"
+    data-nbdev-type="single"
+    data-nbdev-recommend="paper-ledger"
+>
+    <header class="top-strip">
+        <div class="top-strip-left">
+            <h1 class="q-title">右下角核对单选哪种画法？</h1>
+        </div>
+
+        <div class="top-strip-right" data-nbdev-skip>
+            <div class="preset-seg" role="group" aria-label="内容场景">
+                <button type="button" class="preset-btn is-active" data-preset="default">常规</button>
+                <button type="button" class="preset-btn" data-preset="light3">3 题 0 标注</button>
+                <button type="button" class="preset-btn" data-preset="dense8">8 题 3 标注</button>
+                <button type="button" class="preset-btn" data-preset="missed2">2 题未答</button>
+                <button type="button" class="preset-btn" data-preset="offpage">1 题页外</button>
+                <button type="button" class="preset-btn" data-preset="long">长答案</button>
+            </div>
+            <button type="button" class="top-ghost-btn" id="btn-toggle-comment">补一句</button>
+            <button type="button" class="top-icon-btn" id="btn-toggle-theme" aria-label="切换明暗" title="切换明暗"></button>
+        </div>
+
+        <div class="comment-bar" id="comment-bar" data-nbdev-skip>
+            <input type="text" id="q-comment-input" class="comment-input" placeholder="对选中画法的微调意见">
+        </div>
+    </header>
+
+    <div class="compare-grid" role="radiogroup" aria-label="右下角核对单画法">
+        <article class="variant-col" data-col="dock-grow">
+            <div
+                class="opt-head"
+                role="radio"
+                tabindex="0"
+                aria-checked="false"
+                data-nbdev-option="dock-grow"
+                data-nbdev-label="底条展开"
+                data-pick-val="dock-grow"
+            >
+                <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
+                <div class="opt-meta">
+                    <div class="opt-name-row">
+                        <h2>底条展开</h2>
+                    </div>
+                    <p class="opt-desc" data-nbdev-skip>条和卡是一体的，点开直接从底条长上来</p>
+                </div>
+            </div>
+            <div class="stage-frame" data-stage="dock-grow" data-nbdev-skip>
+                <div class="stage-bg" data-stage-bg="dock-grow" aria-hidden="true"></div>
+                <div class="stage-jump-ring" data-jump-ring="dock-grow" aria-hidden="true"></div>
+                <div class="stage-jump-pill" data-jump-pill="dock-grow" role="status" aria-live="polite"></div>
+                <div class="stage-mount" data-mount="dock-grow"></div>
+            </div>
+        </article>
+
+        <article class="variant-col" data-col="paper-ledger">
+            <div
+                class="opt-head"
+                role="radio"
+                tabindex="0"
+                aria-checked="false"
+                data-nbdev-option="paper-ledger"
+                data-nbdev-label="白纸双列"
+                data-pick-val="paper-ledger"
+            >
+                <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
+                <div class="opt-meta">
+                    <div class="opt-name-row">
+                        <h2>白纸双列</h2>
+                        <span class="rec-tag" data-nbdev-skip>推荐</span>
+                    </div>
+                    <p class="opt-desc" data-nbdev-skip>左题目右答案，纯纸面、无灰底分块</p>
+                </div>
+            </div>
+            <div class="stage-frame" data-stage="paper-ledger" data-nbdev-skip>
+                <div class="stage-bg" data-stage-bg="paper-ledger" aria-hidden="true"></div>
+                <div class="stage-jump-ring" data-jump-ring="paper-ledger" aria-hidden="true"></div>
+                <div class="stage-jump-pill" data-jump-pill="paper-ledger" role="status" aria-live="polite"></div>
+                <div class="stage-mount" data-mount="paper-ledger"></div>
+            </div>
+        </article>
+
+        <article class="variant-col" data-col="glass-compact">
+            <div
+                class="opt-head"
+                role="radio"
+                tabindex="0"
+                aria-checked="false"
+                data-nbdev-option="glass-compact"
+                data-nbdev-label="柔雾轻卡"
+                data-pick-val="glass-compact"
+            >
+                <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
+                <div class="opt-meta">
+                    <div class="opt-name-row">
+                        <h2>柔雾轻卡</h2>
+                    </div>
+                    <p class="opt-desc" data-nbdev-skip>半透毛玻璃浮在底条上，紧凑少挡画面</p>
+                </div>
+            </div>
+            <div class="stage-frame" data-stage="glass-compact" data-nbdev-skip>
+                <div class="stage-bg" data-stage-bg="glass-compact" aria-hidden="true"></div>
+                <div class="stage-jump-ring" data-jump-ring="glass-compact" aria-hidden="true"></div>
+                <div class="stage-jump-pill" data-jump-pill="glass-compact" role="status" aria-live="polite"></div>
+                <div class="stage-mount" data-mount="glass-compact"></div>
+            </div>
+        </article>
+    </div>
+</section>
+
+<template id="sheet-assets">
+    <img src="img/canvas-light.webp" alt="">
+    <img src="img/canvas-dark.webp" alt="">
+    <img src="img/attach-sample.webp" alt="">
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>
