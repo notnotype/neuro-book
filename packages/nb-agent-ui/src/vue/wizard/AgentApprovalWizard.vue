@@ -148,11 +148,11 @@ function go(delta: number): void {
         <template v-else>
             <p v-if="item.preview.state === 'loading'" class="acv-approval__alert" role="status" data-approval-preview-alert>
                 <span class="i-lucide-loader-circle animate-spin acv-approval__alert-icon" aria-hidden="true" />
-                <span>{{ t("wizard.approval.previewLoading") }}</span>
+                <span>{{ t("wizard.approval.previewLoadingDetail") }}</span>
             </p>
             <p v-else-if="item.preview.state === 'failed'" class="acv-approval__alert acv-approval__alert--warn" role="status" data-approval-preview-alert>
                 <span class="i-lucide-triangle-alert acv-approval__alert-icon" aria-hidden="true" />
-                <span>{{ t("wizard.approval.previewFailed") }}</span>
+                <span>{{ t("wizard.approval.previewFailedDetail") }}</span>
             </p>
             <div v-for="file in files" :key="file.address" class="acv-approval__file" :data-preview-file="file.kind">
                 <AgentDiffView v-if="file.kind === 'diff'" :before="file.before" :after="file.after" :label="files.length > 1 ? file.address : ''" />

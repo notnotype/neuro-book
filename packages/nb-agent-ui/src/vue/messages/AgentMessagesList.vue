@@ -273,8 +273,8 @@ onUpdated(() => {
                     v-model="query"
                     type="text"
                     class="acv-messages-list__search-input"
-                    :placeholder="t('messages.searchHint')"
-                    :aria-label="t('messages.search')"
+                    :placeholder="t('messages.searchAllHint')"
+                    :aria-label="t('messages.searchAll')"
                     @keydown="onSearchKeydown"
                 >
                 <button
@@ -400,7 +400,7 @@ onUpdated(() => {
                     </TransitionGroup>
                 </template>
                 <p v-if="allReady && total === 0" class="acv-messages-list__empty" data-messages-empty>{{ t("messages.empty") }}</p>
-                <p v-else-if="total > 0 && matched === 0" class="acv-messages-list__empty" data-messages-no-match>{{ t("messages.noMatch") }}</p>
+                <p v-else-if="total > 0 && matched === 0" class="acv-messages-list__empty" data-messages-no-match>{{ t("messages.noMatchAll") }}</p>
             </div>
         </div>
         <ContextMenu :open="menuOpen" :x="menu?.x ?? 0" :y="menu?.y ?? 0" :items="menuItems" :anchor="menu?.anchor ?? null" @request-close="onMenuClose" @closed="onMenuClosed" />
