@@ -17,7 +17,7 @@ interface NewTaskFormProps {
     works: Array<{workId: string; title: string | null}>;
     problems: PreviewProblem[];
     pending: boolean;
-    slow: boolean;
+    slowText: string;
     disabledReason: string | null;
 }
 interface NewTaskFormEmits {

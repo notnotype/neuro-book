@@ -5,7 +5,10 @@ import {buildElementSelector, isBridgeElement} from "./selector.js";
 /**
  * 评审板页内图片放大触发器（t27 阶段 4）：
  * - 普通图片缺省可点、也可按键盘回车/空格放大；
- * - 绝不抢页面自己处理的点击（链接、按钮、选项、`onclick`、`data-nbdev-no-zoom`、已调用 `preventDefault()` 或点击时打开 `<dialog>` 的图片一律跳过）；
+ * - 绝不抢页面自己处理的点击：链接、按钮、选项、`onclick`、`data-nbdev-no-zoom` 的图片一律跳过；页面用事件委托处理点击时
+ *   平台事先看不出来，所以点击后等一会儿再决定：页面调了 `preventDefault()`、打开了 `<dialog>`、换掉了这张图，
+ *   或在图上盖了东西（自己的看图层），就让开；
+ * - 页面自己的看图层里的图不再套一层平台的放大层；
  * - 自动识别 `data-nbdev-compare` 包住的两张对比图（如定稿与真机）并关联同伴索引；
  * - 收集整页可放大画廊（含每张图上的 Agent 标注）发给宿主弹出全窗 Lightbox，关闭后还焦点给原图。
  */
@@ -30,6 +33,31 @@ img[data-nbdev-zoomable="true"] { cursor: zoom-in; }
 img[data-nbdev-zoomable="true"]:focus-visible { outline: 2px solid #1d5fd1; outline-offset: 2px; border-radius: 4px; }
 `;
 
+/**
+ * 点击到决定要不要开放大层之间的等待：页面的委托监听与它在同一次派发里同步跑完，这段时间另外留给放在下一帧渲染的页面。
+ */
+export const TAKEOVER_CHECK_MS = 50;
+
+/**
+ * `img` 是否在一层盖住整个视口、下面还压着别的内容的 `position: fixed` 浮层里（页面自己的看图层）。
+ * 整页本身就是固定布局时，它下面没有别的内容，不算。
+ */
+function insidePageOverlay(img: HTMLImageElement): boolean {
+    if (typeof document.elementsFromPoint !== "function") return false;
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    for (let node = img.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+        if (getComputedStyle(node).position !== "fixed") continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.width < width * 0.9 || rect.height < height * 0.9 || width === 0) continue;
+        const layer = node;
+        const center = img.getBoundingClientRect();
+        const below = document.elementsFromPoint(center.x + center.width / 2, center.y + center.height / 2);
+        if (below.some((element) => element !== document.body && element !== document.documentElement && !layer.contains(element) && !isBridgeElement(element))) return true;
+    }
+    return false;
+}
+
 export function isZoomableImage(img: HTMLImageElement): boolean {
     if (!img.isConnected) return false;
     const rawSrc = img.currentSrc || img.getAttribute("src")?.trim() || "";
@@ -37,6 +65,7 @@ export function isZoomableImage(img: HTMLImageElement): boolean {
     if (isBridgeElement(img)) return false;
     if (img.onclick !== null || img.hasAttribute("onclick")) return false;
     if (img.closest(INTERACTIVE_ANCESTOR) !== null) return false;
+    if (insidePageOverlay(img)) return false;
 
     const rect = img.getBoundingClientRect();
     const hasLayout = rect.width > 0 && rect.height > 0;
@@ -166,19 +195,31 @@ export function createLightboxTrigger(options: LightboxTriggerOptions): Lightbox
         injectStyle();
         refreshZoomableHints();
 
-        // 捕获阶段记录当前已打开的 `<dialog>` 数量，冒泡阶段若变多则说明页面自己处理了这次点击。
-        document.addEventListener("click", () => {
-            openDialogsBeforeClick = document.querySelectorAll("dialog[open]").length;
+        // 捕获阶段记下点击前的样子（页面的监听还没跑），过一会儿与点击后比。
+        let before: {dialogs: number; hit: Element | null} = {dialogs: 0, hit: null};
+        let pending: ReturnType<typeof setTimeout> | null = null;
+        const hitAt = (x: number, y: number) => (typeof document.elementFromPoint === "function" ? document.elementFromPoint(x, y) : null);
+        document.addEventListener("click", (event) => {
+            before = {dialogs: document.querySelectorAll("dialog[open]").length, hit: hitAt(event.clientX, event.clientY)};
         }, true);
 
         document.addEventListener("click", (event) => {
             if (event.defaultPrevented || options.isAnnotateMode()) return;
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             if (!(event.target instanceof HTMLImageElement)) return;
-            if (document.querySelectorAll("dialog[open]").length > openDialogsBeforeClick) return;
             const img = event.target;
             if (!isZoomableImage(img)) return;
-            triggerFor(img);
+            const {clientX, clientY} = event;
+            const {dialogs, hit} = before;
+            if (pending !== null) clearTimeout(pending);
+            pending = setTimeout(() => {
+                pending = null;
+                // `stopPropagation` 挡不住这里，但 `preventDefault` 可能是排在后面的监听调的。
+                if (event.defaultPrevented || options.isAnnotateMode() || !img.isConnected) return;
+                if (document.querySelectorAll("dialog[open]").length > dialogs) return;
+                if (hit === img && hitAt(clientX, clientY) !== img) return;
+                triggerFor(img);
+            }, TAKEOVER_CHECK_MS);
         }, false);
 
         document.addEventListener("keydown", (event) => {

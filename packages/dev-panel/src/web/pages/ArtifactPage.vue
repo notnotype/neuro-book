@@ -231,7 +231,7 @@ async function closeReview(): Promise<string | null> {
     const current = data.value;
     if (!current?.ref.taskId) return `没有可${closeLabel.value}的评审`;
     notice.value = null;
-    const outcome = await write.run(() => sendJson<WriteData>("POST", "/api/artifact-close", {workId: current.ref.workId, taskId: current.ref.taskId, artifactId: current.ref.artifactId}));
+    const outcome = await write.run((writeId) => sendJson<WriteData>("POST", "/api/artifact-close", {workId: current.ref.workId, taskId: current.ref.taskId, artifactId: current.ref.artifactId}, writeId));
     artifact.reload();
     if (!outcome.ok) {
         const {message, items} = failureNotice("", outcome.failure);
@@ -285,7 +285,7 @@ async function submitAnswer(answer: AnswerInput): Promise<void> {
         attachments: answer.attachments,
         ...(answer.annotations.length > 0 ? {annotations: answer.annotations} : {}),
     };
-    const outcome = await write.run(() => sendJson<WriteData>("POST", "/api/answers", body));
+    const outcome = await write.run((writeId) => sendJson<WriteData>("POST", "/api/answers", body, writeId));
     if (outcome.ok) {
         const summary = Object.entries(answer.values).map(([id, value]) => {
             const question = current.questions.find((state) => state.question.id === id)?.question;
@@ -804,7 +804,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                             :questions="data.questions"
                             :latest-version="data.latestVersion ?? 0"
                             :pending="write.pending.value"
-                            :slow="write.slow.value"
+                            :slow-text="write.slowText.value"
                             :disabled-reason="answerDisabled"
                             v-model:draft="answerDraft"
                             :errors="formErrors"

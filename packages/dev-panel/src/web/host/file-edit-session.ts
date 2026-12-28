@@ -50,7 +50,7 @@ export function useFileEditSession(path: Ref<string | null>) {
         const mine = generation;
         const submitted = draft.value;
         notice.value = null;
-        const outcome = await write.run(() => sendJson<WriteData & {text: string; nextHash: string}>("PUT", `/api/files?path=${encodeURIComponent(target)}`, {content: submitted, baseHash, includeUncommitted}));
+        const outcome = await write.run((writeId) => sendJson<WriteData & {text: string; nextHash: string}>("PUT", `/api/files?path=${encodeURIComponent(target)}`, {content: submitted, baseHash, includeUncommitted}, writeId));
         if (mine !== generation) return;
         if (outcome.ok) {
             uncommitted.value = null;
