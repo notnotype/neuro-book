@@ -184,4 +184,14 @@ describe("selectWaitingOtherBot", () => {
             visiblePage,
         )).toBeNull();
     });
+
+    test("F10：书房看板娘打开状态下组件卸载（未先发 update:open(false)）后，可见性归零，不再挡住主 Bot 的顶栏提醒点", () => {
+        const deskVisibility = createVisibilityTracker();
+        const deskHandle = deskVisibility.attach(false);
+        deskHandle.set(true);
+        expect(deskVisibility.visible.value).toBe(true);
+        // 卸载仅调 detach，没有额外 set(false)
+        deskHandle.detach();
+        expect(deskVisibility.visible.value).toBe(false);
+    });
 });

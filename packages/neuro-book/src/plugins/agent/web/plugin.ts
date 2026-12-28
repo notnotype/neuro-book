@@ -567,7 +567,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             const viewVisibility = createVisibilityTracker();
             const companionVisibility = createVisibilityTracker();
             const pageVisibility = createVisibilityTracker();
-            const deskVisible = shallowRef(false);
+            const deskVisibility = createVisibilityTracker();
             const composerAt = (position: ConversationPosition): ComposerHandle | undefined => composers.get(position)?.at(-1);
             let pendingReference: string | null = null;
             /** 插不进时（输入框只读、被盖住或藏着）告诉用户：资源管理器的右键只把命令的失败记进诊断。 */
@@ -1426,6 +1426,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                         emits: ["update:mood"],
                         setup(_, {emit}) {
                             const host = hostAt("desk");
+                            const deskHandle = deskVisibility.attach(false);
+                            onBeforeUnmount(() => deskHandle.detach());
                             return () => h(DeskCompanion, {
                                 providers: providers.value,
                                 activity: activity.items.value,
@@ -1436,7 +1438,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                                 ensureStarted,
                                 "onUpdate:mood": (mood: string) => emit("update:mood", mood),
                                 "onUpdate:open": (open: boolean) => {
-                                    deskVisible.value = open;
+                                    deskHandle.set(open);
                                 },
                             });
                         },
@@ -1845,7 +1847,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     viewRootOwner: hosts.get("view")?.rootOwner.value,
                     pageVisible: pageVisibility.visible.value,
                     pageRootOwner: hosts.get("page")?.rootOwner.value,
-                    deskVisible: deskVisible.value,
+                    deskVisible: deskVisibility.visible.value,
                     deskRootOwner: hosts.get("desk")?.rootOwner.value,
                 });
             });
