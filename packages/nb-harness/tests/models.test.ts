@@ -174,6 +174,30 @@ describe("按配置建出解析结果", () => {
         if (!unknownPrice.ok) throw new Error(unknownPrice.code);
         expect((await unknownPrice.resolution.call(request, new AbortController().signal, () => undefined)).usage.cost).toBeNull();
     });
+
+    test("登录型订阅服务商依据 login 标记而非名称按 0 美元物化（忽略目录与覆盖单价）；API 密钥服务商保留美元单价不变", () => {
+        const access = {stored: () => KEY, env: {}, bearer: async () => "tok"};
+        // 非 chatgpt 名称但带 login 标记：无论 follows 真假与是否给了覆盖单价，物化成本均为 0。
+        for (const follows of [true, false]) {
+            const sub = buildResolution(
+                {id: "my-subscription", template: "openai", follows, baseUrl: BASE, api: "openai-responses", auth: "default", login: "chatgpt"},
+                {id: "gpt-5.2", price: [10, 20, 1, 2]},
+                access,
+            );
+            if (!sub.ok) throw new Error(sub.code);
+            expect(sub.model.cost).toEqual({input: 0, output: 0, cacheRead: 0, cacheWrite: 0});
+        }
+
+        // 即使服务商叫 chatgpt，只要没带 login 标记（走 API 密钥），仍原样保留 OpenAI 目录美元单价。
+        const apiKey = buildResolution(
+            {id: "chatgpt", template: "openai", follows: true, baseUrl: BASE, api: "openai-responses", auth: "default"},
+            {id: "gpt-5.2"},
+            access,
+        );
+        if (!apiKey.ok) throw new Error(apiKey.code);
+        expect(apiKey.model.cost.input).toBeGreaterThan(0);
+        expect(apiKey.model.cost.output).toBeGreaterThan(0);
+    });
 });
 
 describe("线上事实交给观察者（models.md 输出 20）", () => {
