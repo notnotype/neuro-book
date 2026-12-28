@@ -45,6 +45,7 @@ import type {ModelFailure, ModelNoticeInput} from "./model-notice";
 import type {agentSessionsContract, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
+import {parseReceiptSections} from "./receipt-parse";
 import {heldReason} from "./held-reason";
 import {approvalSource} from "./approval-cause";
 import {displayToolName, readChunks} from "./approval-view";
@@ -701,8 +702,6 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return unreadAt < 0 ? start : Math.min(start, unreadAt);
     }
 
-    const RECEIPT_PREFIX = "以下是你启动的后台任务的回执";
-    const RECEIPT_SECTION_JOB = /\n\n【[^】]*?\s([^\s：:】]+)[：:][^】]+】/gu;
     const SUBAGENT_TOOLS = new Set(["agent_spawn", "agent_send", "agent_answer", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer"]);
 
     /** 收集当前会话所有子代理工具调用对应的后台任务 jobId，仅这些任务的回执才由批活折叠条承接（conversation.md 输出 83）。 */
@@ -721,15 +720,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
 
     /** 只隐藏整条回执的每一段都属于本会话子代理批活的回执；后台命令、插件任务、混装回执与短回执照旧显示。 */
     function isFoldableSubagentReceipt(message: MessageView, jobIds: ReadonlySet<string>): boolean {
-        if (jobIds.size === 0 || message.kind !== "system" || message.source !== "custom" || !message.text.startsWith(RECEIPT_PREFIX)) return false;
-        RECEIPT_SECTION_JOB.lastIndex = 0;
-        let sections = 0;
-        for (const match of message.text.matchAll(RECEIPT_SECTION_JOB)) {
-            sections += 1;
-            const jobId = match[1]?.trim() ?? "";
-            if (jobId === "" || !jobIds.has(jobId)) return false;
-        }
-        return sections > 0;
+        if (jobIds.size === 0 || message.kind !== "system" || message.source !== "custom") return false;
+        const sections = parseReceiptSections(message.text);
+        return sections.length > 0 && sections.every((section) => section.jobId !== "" && jobIds.has(section.jobId));
     }
 
     /** 上次切出的那一段：消息、起点与是否折叠回执都没变就给同一个数组，视图不因此重算。 */

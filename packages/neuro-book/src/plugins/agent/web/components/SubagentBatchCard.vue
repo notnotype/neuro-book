@@ -6,6 +6,7 @@ import {computed, inject, ref} from "vue";
 import {useText} from "@notnotype/nb-ui/text-port";
 import type {AgentConversationContext, AgentViewAction, MessageView, ToolCallView} from "@notnotype/nb-agent-ui";
 
+import {extractReceiptSummaryLine, parseReceiptSections} from "../receipt-parse";
 import {cardModel, duration, type CardModel, type CardState} from "../subagent-card";
 import {subagentStoreKey, toolActionKey} from "../subagent-store";
 import {useAgentPageText} from "../text";
@@ -27,19 +28,14 @@ interface BatchRow {
     readonly receiptLine: string | null;
 }
 
-const RECEIPT_SECTION = /【[^】]*?\s([^\s：:】]+)[：:]([^】|｜]+)(?:[｜|]([^】]+))?】\s*([\s\S]*?)(?=\n\n【|$)/gu;
-
-/** 从已折叠的后台任务回执里按 jobId 提取每个已完成任务的首行摘要，并入批活行（conversation.md 输出 83）。 */
+/** 从已折叠的后台任务回执里按 jobId 提取给人看的摘要行（跳过护栏与纯状态行、优先报错说明），并入批活行（conversation.md 输出 83）。 */
 function receiptLinesByJob(messages: readonly MessageView[]): ReadonlyMap<string, string> {
     const lines = new Map<string, string>();
     for (const message of messages) {
         if (message.kind !== "system" || message.source !== "custom" || message.hiddenInTurns !== true) continue;
-        RECEIPT_SECTION.lastIndex = 0;
-        for (const match of message.text.matchAll(RECEIPT_SECTION)) {
-            const jobId = match[1]?.trim();
-            const body = match[4]?.trim() ?? "";
-            const first = body.split(/\r?\n/u).map((entry) => entry.trim()).find((entry) => entry !== "" && !entry.startsWith("全文："));
-            if (jobId !== undefined && jobId !== "" && first !== undefined) lines.set(jobId, first);
+        for (const section of parseReceiptSections(message.text)) {
+            const line = extractReceiptSummaryLine(section.body);
+            if (section.jobId !== "" && line !== null) lines.set(section.jobId, line);
         }
     }
     return lines;
@@ -152,7 +148,10 @@ function rowDetail(row: BatchRow): string {
         }
         case "question": return t("conversation.subagent.question", {text: model.line});
         case "done": return model.line !== "" ? model.line : receiptLine ?? t("conversation.subagent.done");
-        case "failed": return model.line === "" ? (receiptLine ?? t("conversation.subagent.failedNoLine")) : t("conversation.subagent.failed", {line: model.line});
+        case "failed": {
+            const detail = model.line !== "" ? model.line : receiptLine;
+            return detail === null ? t("conversation.subagent.failedNoLine") : t("conversation.subagent.failed", {line: detail});
+        }
         case "aborted": return t("conversation.subagent.aborted");
         case "interrupted": return t("conversation.subagent.interrupted");
         case "unknown": return t("conversation.subagent.unknown");

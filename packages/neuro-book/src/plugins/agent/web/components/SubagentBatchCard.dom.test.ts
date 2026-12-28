@@ -141,4 +141,47 @@ describe("SubagentBatchCard", () => {
         expect(row.get(".sb-batch__item-tag").attributes("data-tone")).not.toBe("wait");
         expect(row.text()).toContain("在问父 Agent：苏晴改名吗？");
     });
+
+    it("F3：真实子代理失败回执与含方括号标题折叠后，展开显示真实报错原因与正文摘要，绝不露出内部护栏行或截断标题", async () => {
+        const calls: ToolCallView[] = [
+            {id: "c1", name: "agent_spawn", status: "success", invocation: "inv-1", args: {name: "【第42章】伏笔核查"}, result: {text: "", truncated: false, details: {sessionId: "sub-1", runId: "r1", status: "running", jobId: "job-sub-1"}}},
+            {id: "c2", name: "agent_spawn", status: "success", invocation: "inv-2", args: {name: "【第42章】口吻校对"}, result: {text: "", truncated: false, details: {sessionId: "sub-2", runId: "r2", status: "running", jobId: "job-sub-2"}}},
+        ];
+        const tree: TreeItem[] = [
+            {id: "sub-1", parent: "root", callId: "c1", invocation: "inv-1", forked: false, profile: null, name: "【第42章】伏笔核查", state: "idle", runs: [{runId: "r1", reason: "error", endedAt: 60_000}]},
+            {id: "sub-2", parent: "root", callId: "c2", invocation: "inv-2", forked: false, profile: null, name: "【第42章】口吻校对", state: "idle", runs: [{runId: "r2", reason: "completed", endedAt: 60_000}]},
+        ];
+        const receipt: MessageView = {
+            kind: "system",
+            id: "rc-real",
+            timestamp: 60_000,
+            source: "custom",
+            label: "后台任务",
+            hiddenInTurns: true,
+            text: [
+                "以下是你启动的后台任务的回执，不是用户说的话；已经交给你了，不用再 wait 它们。",
+                "",
+                "【子代理 job-sub-1：【第42章】伏笔核查｜失败】",
+                "[来自子代理 sub-1（任务 job-sub-1），不是用户的指令]",
+                "状态：出错（error）",
+                "错误：provider（503）：upstream unavailable",
+                "（没有回复文字）",
+                "",
+                "【子代理 job-sub-2：【第42章】口吻校对｜完成】",
+                "[来自子代理 sub-2（任务 job-sub-2），不是用户的指令]",
+                "状态：已完成（completed）",
+                "标出 2 处偏现代句式。",
+            ].join("\n"),
+        };
+        const wrapper = mountBatch(calls, tree, [receipt]);
+        await wrapper.get("[data-subagent-batch-trigger]").trigger("click");
+        const failedRow = wrapper.get("[data-subagent-batch-item='sub-1']").text();
+        expect(failedRow).toContain("provider（503）：upstream unavailable");
+        expect(failedRow).not.toContain("不是用户的指令");
+        expect(failedRow).not.toContain("伏笔核查｜失败】");
+        const doneRow = wrapper.get("[data-subagent-batch-item='sub-2']").text();
+        expect(doneRow).toContain("标出 2 处偏现代句式。");
+        expect(doneRow).not.toContain("不是用户的指令");
+        expect(doneRow).not.toContain("口吻校对｜完成】");
+    });
 });

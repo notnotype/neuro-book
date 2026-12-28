@@ -40,6 +40,9 @@ import type {Rule} from "./shared/permissions";
 import {agentExtension, agentProfile, agentTool} from "./shared/points";
 import {validOwnerRoots} from "./shared/owner-roots";
 import {AGENT_TEXT_NAMESPACE} from "./shared/text";
+import {pack, receiptTitle, shortReceipt} from "./backend/jobs/receipt";
+import type {Job} from "./backend/jobs/center";
+import {resultOf} from "./backend/subagents/result";
 import {boxPlugin} from "./testing/box-plugin";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import type {FakeEndpoint} from "./testing/endpoint";
@@ -5185,6 +5188,61 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         expect(hiddenOf("e-rc-sub")).toBe(true);
         expect(hiddenOf("e-rc-sh")).toBeUndefined();
         expect(hiddenOf("e-rc-plug")).toBeUndefined();
+        expect(hiddenOf("e-rc-mix")).toBeUndefined();
+        expect(hiddenOf("e-rc-short")).toBeUndefined();
+    });
+
+    test("F3 真实回执格式：真实 resultOf + receiptTitle + pack 下，标题含方括号或正文含分段方括号仍准确折叠；短回执、后台命令与混装不误藏", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const base = await harness(w);
+        const makeJob = (overrides: Partial<Job>): Job => ({
+            id: "job-sub-1",
+            kind: "subagent",
+            label: "子代理",
+            summary: "【第42章】伏笔核查",
+            state: "completed",
+            sessionId: ownedId,
+            createdAt: 1_000,
+            updatedAt: 2_000,
+            ...overrides,
+        });
+        const subResult = resultOf({
+            sessionId: "sub-1",
+            jobId: "job-sub-1",
+            status: "completed",
+            run: {runId: "r1", reason: "completed", text: "共核查出 2 处伏笔缺口。\n\n【注 1：说明】\n此处引用原文标题。", result: null, error: null},
+        });
+        const subReceipt = pack([`${receiptTitle(makeJob({}))}\n${subResult.text}`])[0]!.text;
+        const shellJob = makeJob({id: "job-sh-1", kind: "shell", label: "后台命令", summary: "bun test"});
+        const mixedReceipt = pack([`${receiptTitle(makeJob({}))}\n${subResult.text}`, `${receiptTitle(shellJob)}\nok`])[0]!.text;
+        const shortText = shortReceipt([makeJob({}), shellJob]);
+
+        const syntheticPath = new Proxy(base.client, {get(target, key, receiver) {
+            if (key === "snapshot") return async (input: {sessionId: string}) => {
+                const real = await target.snapshot(input as never);
+                if (!real.ok) return real;
+                return {ok: true as const, value: {...real.value, leaf: "e-rc-short"}};
+            };
+            if (key !== "pathPage") return Reflect.get(target, key, receiver);
+            return async () => {
+                const by = {kind: "host", source: {plugin: "nbook.agent", label: "后台任务"}};
+                const extra = [
+                    {id: "e-u1", seq: 1, at: 1_000, type: "input", data: {id: "i1", input: {text: "开工"}}},
+                    {id: "e-a1", seq: 2, at: 2_000, type: "assistant", data: {content: [], toolCalls: [{id: "c-sub", tool: "nbook.agent.spawn", args: {name: "【第42章】伏笔核查"}}], model: "m"}},
+                    {id: "e-r1", seq: 3, at: 2_100, type: "toolResult", data: {callId: "c-sub", status: "ok", text: "ok", details: {sessionId: "sub-1", jobId: "job-sub-1", status: "running"}}},
+                    {id: "e-rc-sub", seq: 4, at: 3_000, type: "hostNotice", data: {by, text: subReceipt}},
+                    {id: "e-rc-mix", seq: 5, at: 3_100, type: "hostNotice", data: {by, text: mixedReceipt}},
+                    {id: "e-rc-short", seq: 6, at: 3_200, type: "hostNotice", data: {by, text: shortText}},
+                ];
+                return {ok: true as const, value: {items: extra.map((event) => ({kind: "event", event})), next: null}};
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: syntheticPath, owners: await ownersFor(w)});
+        await h.host.open(ownedId);
+        await until("载入真实回执", () => h.ctx().messages.some((message) => message.id === "e-rc-short"));
+        const hiddenOf = (id: string) => (h.ctx().messages.find((message) => message.id === id) as {hiddenInTurns?: boolean} | undefined)?.hiddenInTurns;
+        expect(hiddenOf("e-rc-sub")).toBe(true);
         expect(hiddenOf("e-rc-mix")).toBeUndefined();
         expect(hiddenOf("e-rc-short")).toBeUndefined();
     });
