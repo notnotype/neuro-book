@@ -10,7 +10,7 @@ import type {PreviewProblem} from "../host/types.js";
 /** 新建 Work 的表单（第三轮稿 `r3/new.html`）：短名、标题、目标、Issue、首个 Task。Work 的状态不给选，一律进行中（与 `nbdev work new` 相同）。 */
 export type WorkFormValue = {slug: string; title: string; goal: string; issue: string; taskSlug: string; taskTitle: string; taskStatus: "planned" | "active"};
 
-const props = defineProps<{modelValue: WorkFormValue; problems: PreviewProblem[]; pending: boolean; slow: boolean; disabledReason: string | null}>();
+const props = defineProps<{modelValue: WorkFormValue; problems: PreviewProblem[]; pending: boolean; slowText: string; disabledReason: string | null}>();
 const emit = defineEmits<{"update:modelValue": [value: WorkFormValue]; submit: []}>();
 
 const update = <K extends keyof WorkFormValue>(key: K, value: WorkFormValue[K]) => emit("update:modelValue", {...props.modelValue, [key]: value});
@@ -62,7 +62,7 @@ const complete = computed(() => ["slug", "title", "goal", "taskSlug"].every((key
         </fieldset>
         <div class="flex flex-wrap items-center gap-2">
             <Button variant="primary" type="submit" :loading="pending" :disabled="!complete || disabledReason !== null">新建 Work</Button>
-            <span class="nbdev-note" v-if="slow">在等别的写入完成…</span>
+            <span class="nbdev-note" v-if="slowText">{{ slowText }}</span>
         </div>
     </form>
 </template>

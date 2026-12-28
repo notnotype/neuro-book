@@ -279,10 +279,25 @@ function onDoubleClick(event: MouseEvent): void {
     }
 }
 
+/** 在图外空白处按下时记下位置：原地松开才关层，拖动仍是平移。 */
+let blankPress: {x: number; y: number} | null = null;
+const BLANK_CLICK_SLOP = 5;
+
 function onPanePointerDown(event: PointerEvent): void {
+    blankPress = null;
     if (event.button !== 0 || annotateMode.value || composer.value) return;
     event.preventDefault();
+    // 舞台与并排的窗格自己就是按下的目标时，点在图与标注之外。
+    if (event.target === event.currentTarget) blankPress = {x: event.clientX, y: event.clientY};
     panning.value = {startX: event.clientX, startY: event.clientY, originX: panX.value, originY: panY.value};
+}
+
+/** 用 `click` 而不是 `pointerup` 关层：层在 `pointerup` 就没了的话，随后的 `click` 会落到下面的页面上。 */
+function onPaneClick(event: MouseEvent): void {
+    const press = blankPress;
+    blankPress = null;
+    if (!press || event.target !== event.currentTarget) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= BLANK_CLICK_SLOP) emit("close");
 }
 
 function onAnnotateLayerPointerDown(event: PointerEvent, item: LightboxImageItem): void {
@@ -612,6 +627,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                     @wheel="onWheel"
                     @dblclick="onDoubleClick"
                     @pointerdown="onPanePointerDown"
+                    @click="onPaneClick"
                 >
                     <span class="nbdev-lb-caption pointer-events-none absolute top-2 left-2 z-20 rounded-[var(--radius-tag)] px-2 py-0.5 text-[length:var(--text-xs)] font-medium">
                         {{ pane.caption || pane.alt || "图片" }}
@@ -717,6 +733,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                 @wheel="onWheel"
                 @dblclick="onDoubleClick"
                 @pointerdown="onPanePointerDown"
+                @click="onPaneClick"
             >
                 <div
                     class="relative shrink-0 overflow-hidden rounded-[var(--radius-control)] shadow-md"
@@ -839,6 +856,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                 @wheel="onWheel"
                 @dblclick="onDoubleClick"
                 @pointerdown="onPanePointerDown"
+                @click="onPaneClick"
             >
                 <div
                     class="relative shrink-0"

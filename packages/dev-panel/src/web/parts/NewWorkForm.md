@@ -16,7 +16,7 @@ interface NewWorkFormProps {
     /** 服务端预览给出的问题（按 `field`）；必填 */
     problems: PreviewProblem[];
     pending: boolean;
-    slow: boolean;
+    slowText: string;
     /** 不能新建的原因（主工作区不能写）；必填，可为 null */
     disabledReason: string | null;
 }

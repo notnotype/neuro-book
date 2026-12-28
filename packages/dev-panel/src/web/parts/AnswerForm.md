@@ -37,8 +37,8 @@ interface AnswerFormProps {
     latestVersion: number;
     /** 提交中：控件与按钮禁用；必填 */
     pending: boolean;
-    /** 提交超过 2 秒还没回来：显示“在等别的写入完成”；必填 */
-    slow: boolean;
+    /** 提交超过 2 秒还没回来时显示的话（“正在保存…”或“在等别的写入完成…”），否则是空串；必填 */
+    slowText: string;
     /** 不能答的原因（主工作区不能写、来自分支、产物已关闭、看的不是最新一版）；有值时表单只读、不给“改答”并显示原因；必填，可为 null */
     disabledReason: string | null;
     /** 服务端按题号退回的错误；必填 */

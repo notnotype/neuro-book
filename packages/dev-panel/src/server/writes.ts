@@ -175,7 +175,16 @@ type WriteOutcome = {data: object; commit: CommitOutcome; warnings: Warning[]};
 
 export function createWriteHandler(deps: WriteDeps) {
     const {state, envelope, log} = deps;
-    const options = (req: Request) => ({caller: PANEL_DEVELOPER, signal: req.signal});
+    /** 正在排记录锁的写请求，键是页面给的 `X-Nbdev-Write`；页面据此决定说“在等别的写入完成”还是“正在保存”。 */
+    const waiting = new Set<string>();
+    const options = (req: Request) => {
+        const writeId = req.headers.get("x-nbdev-write");
+        return {
+            caller: PANEL_DEVELOPER,
+            signal: req.signal,
+            onLockWait: writeId === null ? undefined : (value: boolean) => void (value ? waiting.add(writeId) : waiting.delete(writeId)),
+        };
+    };
 
     /**
      * 写成功后等记录与活动各重算一次（这次重算在写入之后才开始）再回应：回应里的 revisions 已包含这次写入，
@@ -184,6 +193,16 @@ export function createWriteHandler(deps: WriteDeps) {
     async function respond(outcome: WriteOutcome, action: AuditAction, target: Record<string, unknown>): Promise<Response> {
         await state.records.run();
         await state.activity.run();
+        return reply(outcome, action, target);
+    }
+
+    /** 只动一个 Task 产物的写入（答复、关评审）：不建 Work 与 Task、不碰租约，不必等全量重算（见 `applyArtifactWrite`）。 */
+    async function respondArtifact(outcome: WriteOutcome, action: AuditAction, target: {workId: string; taskId: string; artifactId: string}): Promise<Response> {
+        await state.applyArtifactWrite(target.workId, target.taskId);
+        return reply(outcome, action, target);
+    }
+
+    async function reply(outcome: WriteOutcome, action: AuditAction, target: Record<string, unknown>): Promise<Response> {
         const {commit} = outcome;
         const data = {changed: true, ...outcome.data, commit};
         const warnings = [...outcome.warnings, ...await auditWrite(action, target, commit)];
@@ -245,7 +264,7 @@ export function createWriteHandler(deps: WriteDeps) {
         }, options(req));
         // 答复与图片已落位（提交失败时也是）：暂存的原图不再需要；没写成（上面抛错）时留着，开发者改了再交还用得上。
         await removeUploads(state.context.mainRoot, refs.map((entry) => entry.uploadId));
-        return respond(outcome, "answer", {workId, taskId, artifactId});
+        return respondArtifact(outcome, "answer", {workId, taskId, artifactId});
     }
 
     /**
@@ -275,7 +294,7 @@ export function createWriteHandler(deps: WriteDeps) {
         knownArtifact(state, workId, taskId, artifactId);
         const input = {workRef: workId, taskRef: taskId, artifactId};
         const outcome = await (artifactId === QUESTIONS_ARTIFACT ? withdrawUnanswered : closeArtifact)(state.context, input, options(req));
-        return respond(outcome, "close_artifact", {workId, taskId, artifactId});
+        return respondArtifact(outcome, "close_artifact", {workId, taskId, artifactId});
     }
 
     const WORK_FIELDS: Schema = {
@@ -355,6 +374,10 @@ export function createWriteHandler(deps: WriteDeps) {
     }
 
     return async function handleWrite(req: Request, segments: readonly string[], url: URL): Promise<Response> {
+        // 走 POST 是为了和写接口同一套来源与 CSRF 检查，它什么都不写。
+        if (req.method === "POST" && segments.length === 3 && segments[1] === "write-state") {
+            return envelope({waiting: waiting.has(segments[2]!)}, [], null);
+        }
         try {
             const handled = route(req, segments, url);
             if (!handled) return envelope(null, [], {code: "method_not_allowed", message: "没有这个写接口"}, 405);

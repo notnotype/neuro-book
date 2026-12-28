@@ -24,7 +24,7 @@ const props = defineProps<{
     /** 最新一版：标“新”用。 */
     latestVersion: number;
     pending: boolean;
-    slow: boolean;
+    slowText: string;
     /** 不能答的原因（来自分支、产物已关闭、主工作区不能写、看的不是最新一版）；有值时表单只读。 */
     disabledReason: string | null;
     /** 服务端按题号退回的错误。 */
@@ -318,7 +318,7 @@ function submit(): void {
             </div>
             <div v-if="hasControls" class="flex flex-wrap items-center gap-2">
                 <Button variant="primary" type="submit" :loading="pending" :disabled="!ready || disabledReason !== null">{{ submitLabel }}</Button>
-                <span v-if="slow" class="nbdev-note">在等别的写入完成…</span>
+                <span v-if="slowText" class="nbdev-note">{{ slowText }}</span>
                 <span v-else-if="uploading" class="nbdev-note" role="status">图片还在上传</span>
                 <span v-else class="nbdev-note nbdev-num">
                     <template v-if="questions.length > 0">已改 {{ chosen.length }} 题</template>

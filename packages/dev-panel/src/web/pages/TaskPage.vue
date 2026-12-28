@@ -191,7 +191,7 @@ const peekEvidence = computed(() => {
         <PageShell width="reading" :inert="contentInert" :crumbs="[{label: '首页', href: '/'}, {label: workLabel(props.workId), href: workHref(props.workId)}, {label: taskLabel(props.taskId)}]" :title="page.data.value?.task.title ?? taskLabel(props.taskId)" @navigate="navigate">
             <template v-if="page.data.value" #status><StatusChip :status="page.data.value.task.status" size="md" /></template>
             <template v-if="page.data.value" #actions>
-                <StatusSwitch :status="page.data.value.task.status.value" :options="TASK_STATUSES" :subject="taskLabel(props.taskId)" :disabled-reason="writeBlocked" :pending="status.write.pending.value" :slow="status.write.slow.value" @confirm="status.change" />
+                <StatusSwitch :status="page.data.value.task.status.value" :options="TASK_STATUSES" :subject="taskLabel(props.taskId)" :disabled-reason="writeBlocked" :pending="status.write.pending.value" :slow-text="status.write.slowText.value" @confirm="status.change" />
                 <ActionLink v-if="!writeBlocked" :href="editHref(page.data.value.task.readmePath)" icon="i-lucide-pencil" primary @navigate="navigate">编辑 README</ActionLink>
             </template>
             <template v-if="page.data.value" #meta>

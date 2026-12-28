@@ -46,11 +46,37 @@ export function gitEnvironment(options: {literalPathspecs?: boolean} = {}): Node
 }
 
 /**
+ * 一个进程里同时在跑的 git 上限。扫描按 worktree 或树并行发出命令，仓库里有一百多个 worktree 时不限住就是一次起几百个进程。
+ * `runGit` 之间没有嵌套等待，排队不会死锁。
+ */
+export const MAX_GIT_PROCESSES = 8;
+let gitRunning = 0;
+const gitQueue: Array<() => void> = [];
+
+async function gitSlot<T>(run: () => Promise<T>): Promise<T> {
+    if (gitRunning < MAX_GIT_PROCESSES) gitRunning += 1;
+    else await new Promise<void>((resolve) => gitQueue.push(resolve));
+    try {
+        return await run();
+    } finally {
+        // 名额直接交给下一个排队的，不先减再加：中间插进来的调用不会多占一个。
+        const next = gitQueue.shift();
+        if (next) next();
+        else gitRunning -= 1;
+    }
+}
+
+/**
  * 异步运行 Git，不因非零退出码抛错；调用方按退出码分支。只读的扫描靠它并行发出多条 Git 命令。
  * 只有给了 `input` 才开 stdin：不读 stdin 的 Git 子命令先退出时，往它的 stdin 写会得到 EPIPE，
  * Node 下没有监听的 EPIPE 是未处理的异常（t10 实现审查第 7 条）。
  */
 export function runGit(root: string, args: readonly string[], options: GitOptions = {}): Promise<GitResult> {
+    return gitSlot(() => spawnGit(root, args, options));
+}
+
+/** `timeoutMs` 从子进程起动时算，不含排队。 */
+function spawnGit(root: string, args: readonly string[], options: GitOptions): Promise<GitResult> {
     const fullArgs = options.readOnly ? ["--no-optional-locks", "-C", root, ...args] : ["-C", root, ...args];
     return new Promise((resolvePromise, rejectPromise) => {
         const child = spawn(options.binary ?? "git", fullArgs, {env: gitEnvironment(), stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"]});

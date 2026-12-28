@@ -91,11 +91,14 @@ export type TransitionState = {
     warnings: Warning[];
 };
 
-/** `cache` 只给常驻的面板用（见 `BranchChangesCache`）。 */
-export async function readTransitionState(mainRoot: string, cache: BranchChangesCache | null = null): Promise<TransitionState> {
+/**
+ * `cache` 只给常驻的面板用（见 `BranchChangesCache`）。要把 `uncommitted_branch_records` 警告给人看的调用方传 `uncommitted`：
+ * 它要逐个 worktree 跑 `git status`。
+ */
+export async function readTransitionState(mainRoot: string, options: {cache?: BranchChangesCache; uncommitted?: boolean} = {}): Promise<TransitionState> {
     const checkouts = await listCheckouts(mainRoot);
     const {registry} = await readRegistry(mainRoot);
-    const {changes, warnings} = await findBranchRecordChanges(mainRoot, checkouts, cache);
+    const {changes, warnings} = await findBranchRecordChanges(mainRoot, checkouts, {cache: options.cache, uncommitted: options.cache !== undefined || options.uncommitted === true});
     return {checkouts, registry, branchChanges: changes, warnings};
 }
 
@@ -134,6 +137,34 @@ async function summarizeArtifacts(root: string, mainRoot: string, workId: string
     return summaries;
 }
 
+/** 一个 Task 的产物摘要与它在收件箱里的题，写完之后用它换掉缓存里的那几项。 */
+export type TaskArtifacts = {workId: string; taskId: string; artifacts: ArtifactSummary[]; inbox: InboxItem[]};
+
+/** 只重读一个 Task 的产物（读的是记录里这个 Task 所在的 checkout）；记录里没有这个 Task 时返回 null。 */
+export async function readTaskArtifacts(mainRoot: string, records: ProjectRecords, workId: string, taskId: string): Promise<TaskArtifacts | null> {
+    const task = records.works.find((work) => work.workId === workId)?.tasks.find((candidate) => candidate.taskId === taskId);
+    if (!task) return null;
+    const inbox: InboxItem[] = [];
+    const artifacts = await summarizeArtifacts(task.checkout, mainRoot, workId, taskId, inbox, []);
+    return {workId, taskId, artifacts, inbox};
+}
+
+/** 收件箱的顺序：题按 Work、Task、产物、题号排好，编号冲突接在后面。 */
+function sortInbox(inbox: InboxItem[]): InboxItem[] {
+    const questionKey = (item: InboxItem) => (item.kind === "question" ? `${item.workId}/${item.taskId}/${item.artifactId}/${item.questionId}` : "");
+    const questions = inbox.filter((item) => item.kind === "question").sort((left, right) => questionKey(left).localeCompare(questionKey(right)));
+    return [...questions, ...inbox.filter((item) => item.kind !== "question")];
+}
+
+export function withTaskArtifacts(records: ProjectRecords, fresh: TaskArtifacts): ProjectRecords {
+    const works = records.works.map((work) => (work.workId !== fresh.workId ? work : {
+        ...work,
+        tasks: work.tasks.map((task) => (task.taskId === fresh.taskId ? {...task, artifacts: fresh.artifacts} : task)),
+    }));
+    const others = records.inbox.filter((item) => !(item.kind === "question" && item.workId === fresh.workId && item.taskId === fresh.taskId));
+    return {...records, works, inbox: sortInbox([...others, ...fresh.inbox])};
+}
+
 /**
  * “最近更新”：frontmatter 的 `updated`、产物目录与 Task 目录第一层文档最后一次提交的日期中最晚的那个
  * （发布、答复、确认与编辑 Task 里的其它文档都不改 README）。
@@ -161,7 +192,7 @@ async function uncommittedPaths(mainRoot: string): Promise<string[]> {
  * 记录与活动并行读；警告的顺序固定为过渡期、活动、记录。
  */
 export async function readProjectStatus(context: RepoContext, filter: StatusFilter = {}, options: StatusOptions = {}): Promise<{status: ProjectStatus; warnings: Warning[]}> {
-    const transition = await readTransitionState(context.mainRoot);
+    const transition = await readTransitionState(context.mainRoot, {uncommitted: true});
     const [{activity, warnings: activityWarnings}, {records, warnings: recordWarnings}] = await Promise.all([
         readActivity(context.mainRoot, transition, {herdr: options.herdr ?? null, now: options.now ?? new Date(), selfPid: options.selfPid ?? process.pid}),
         readProjectRecords(context, transition, filter),
@@ -283,8 +314,6 @@ export async function readProjectRecords(context: RepoContext, transition: Trans
         warnings.push({code: "number_conflicts", message: `有 ${liveConflicts.length} 处撞号正在发生`, details: {labels: liveConflicts.map((conflict) => conflict.label)}});
     }
     // 各 Task 并发读取，收件箱的题按 Work、Task、产物、题号排好；编号冲突接在后面。
-    const questionKey = (item: InboxItem) => (item.kind === "question" ? `${item.workId}/${item.taskId}/${item.artifactId}/${item.questionId}` : "");
-    inbox.sort((left, right) => questionKey(left).localeCompare(questionKey(right)));
     const workPrefixes = filter.workRef === undefined ? null : works.map((work) => work.workId.slice(0, 6));
     for (const conflict of liveConflicts) {
         if (workPrefixes && !workPrefixes.some((prefix) => conflict.label.startsWith(prefix))) continue;
@@ -296,7 +325,7 @@ export async function readProjectRecords(context: RepoContext, transition: Trans
             callerRoot: context.callerRoot,
             callerBranch: context.callerBranch,
             works,
-            inbox,
+            inbox: sortInbox(inbox),
             conflicts,
             registryOnly,
             nextWorkNumber: workNumberLabel(nextWorkNumber(scan)),

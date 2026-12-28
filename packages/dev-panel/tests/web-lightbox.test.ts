@@ -7,6 +7,7 @@ import {emptyAnswerDraft, type AnswerDraft} from "../src/web/host/answers.js";
 import {useArtifactBridge} from "../src/web/host/artifact-bridge.js";
 import {readLightboxCompareMode, writeLightboxCompareMode} from "../src/web/host/prefs.js";
 import {useWebEnv} from "./web-env.js";
+import {TAKEOVER_CHECK_MS} from "../src/web/bridge/lightbox-trigger.js";
 
 const script = await answerBridgeScript();
 
@@ -16,7 +17,7 @@ useWebEnv(() => {
 });
 
 describe("放大看图与 data-nbdev-compare 触发器（t27 阶段 4）", () => {
-    test("普通图片默认可点/回车放大，data-nbdev-compare 自动配对；页面自己处理的点击绝不抢", () => {
+    test("普通图片默认可点/回车放大，data-nbdev-compare 自动配对；页面自己处理的点击绝不抢", async () => {
         const html = `
             <div data-nbdev-compare>
                 <figure><figcaption>定稿</figcaption><img id="draft-img" src="img/draft.webp" alt="定稿"></figure>
@@ -45,10 +46,15 @@ describe("放大看图与 data-nbdev-compare 触发器（t27 阶段 4）", () =>
             page.document.querySelector("#own-dlg")!.setAttribute("open", "");
         });
 
+        // 平台点击后要等一会儿看页面接不接手。
+        const click = async (id: string) => {
+            page.document.querySelector<HTMLImageElement>(id)!.click();
+            await Bun.sleep(TAKEOVER_CHECK_MS * 2);
+        };
         const opens = () => sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lightbox-open"}> => m.type === "nbdev:lightbox-open");
 
         // 1. 点击对比左图 → 打开画廊并标明 comparePartnerIndex 与 compareRole。
-        page.document.querySelector<HTMLImageElement>("#draft-img")!.click();
+        await click("#draft-img");
         expect(opens()).toHaveLength(1);
         const first = opens()[0]!;
         expect(first.activeIndex).toBe(0);
@@ -82,9 +88,24 @@ describe("放大看图与 data-nbdev-compare 触发器（t27 阶段 4）", () =>
 
         // 3. 页面自己处理点击的图一律不抢。
         for (const id of ["#link-img", "#btn-img", "#inline-onclick", "#prevented-img", "#dialog-img", "#no-zoom-img"]) {
-            page.document.querySelector<HTMLImageElement>(id)!.click();
+            await click(id);
         }
         expect(opens()).toHaveLength(2);
+
+        // 4. 页面用事件委托接手（排在平台之后的监听、没有 preventDefault）：换掉图片或在图上盖东西，平台都让开。
+        const plainBox = page.document.querySelector<HTMLImageElement>("#real-img")!;
+        const cover = page.document.createElement("div");
+        page.document.elementFromPoint = () => (cover.isConnected ? cover : plainBox);
+        page.addEventListener("click", () => page.document.body.append(cover), {once: true});
+        await click("#real-img");
+        expect(opens()).toHaveLength(2);
+        cover.remove();
+        await click("#real-img");
+        expect(opens()).toHaveLength(3);
+        const draft = page.document.querySelector<HTMLImageElement>("#draft-img")!;
+        page.document.addEventListener("click", () => draft.remove(), {once: true});
+        await click("#draft-img");
+        expect(opens()).toHaveLength(3);
     });
 
     test("宿主 useArtifactBridge 校验 nbdev:lightbox-open 的图片协议并透传关闭焦点通知", () => {
