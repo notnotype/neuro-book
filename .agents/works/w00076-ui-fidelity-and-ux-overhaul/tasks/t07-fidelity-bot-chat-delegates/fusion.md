@@ -97,6 +97,8 @@
 | 7 | Bot 设置：缺省模型、绑定作品、提醒开关 | 要 |
 | 8 | 定时提醒 | 要，工程最大 |
 
+外部 Agent（Codex、Antigravity）的对话用的是同一个聊天组件，第 1 批的外观会一起变，验收时两边都看。
+
 ## 依据
 
 现状逐条核自 `docs/specs/agent/conversation.md`（输出 6、10、11、13、33 至 37、47 至 53、82 至 84）、`docs/specs/bots/delegates.md`、`docs/specs/bots/view.md`、`packages/nb-agent-ui/src/vue/` 下 `composer/AgentQueuedMessages.md`、`work/AgentWorkTray.md`、`wizard/AgentDock.md`。只读了合同与部分代码，没有逐条在真机上点过；第 1 批开工前由实装者在真机复核。“对话”维度见 `docs/proposals/dialogue-os-and-custom-scenes.md`。
