@@ -3774,18 +3774,22 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
 
         await h.host.open(ownedId);
         await until("主对话为真", () => h.host.ownedTree.value === true || undefined);
+        expect(h.host.rootOwner.value).toEqual({plugin: "test.agent-probe", id: "lyra"});
 
-        // 子会话自己没有归属，树根有：为真。
+        // 子会话自己没有归属，树根有：为真，且 rootOwner 指向树根归属的 Bot（F9）。
         await h.host.open(ownedChild);
         await until("读到子会话没有归属", () => h.host.owner.value === null || undefined);
         await until("子会话按树根算为真", () => h.host.ownedTree.value === true || undefined);
+        expect(h.host.rootOwner.value).toEqual({plugin: "test.agent-probe", id: "lyra"});
 
         await h.host.open(plainId);
         await until("普通会话读到没有归属", () => h.host.owner.value === null || undefined);
         await until("普通会话为假", () => h.host.ownedTree.value === false || undefined);
+        expect(h.host.rootOwner.value).toBeNull();
         await h.host.open(plainChild);
         await until("普通子会话读到没有归属", () => h.host.owner.value === null && h.ctx().session?.id === plainChild || undefined);
         await until("普通子会话为假", () => h.host.ownedTree.value === false || undefined);
+        expect(h.host.rootOwner.value).toBeNull();
 
         // 已知是子会话（它的父会话载入时读到了后代）：祖先链还在路上时是 "pending"，资源管理器先不列；读到后按树根定。
         let release!: () => void;

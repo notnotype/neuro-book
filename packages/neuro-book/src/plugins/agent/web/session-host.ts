@@ -355,6 +355,8 @@ export interface SessionHost {
     readonly opened: ShallowRef<number>;
     /** 当前会话的归属：没有会话、没有归属为 null；还没读到为 undefined。消息视图据此切标签、交“看到”。 */
     readonly owner: ComputedRef<SessionOwner | null | undefined>;
+    /** 当前会话所在树的根归属：自己有归属取自己，子会话取祖先链根节点的归属；没有会话或树根无归属为 null。 */
+    readonly rootOwner: ComputedRef<SessionOwner | null>;
     /**
      * 当前会话所在的树有没有归属（conversation.md 输出 72）：自己有归属，或祖先链的根有归属为 true；两处都读到了且没有归属为 false；
      * 没有会话为 false；归属或祖先还没读到、读失败时为 undefined。同步读，不发请求；每次载入重算，不记成终值。
@@ -2798,6 +2800,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return current === null ? null : current.owner;
     });
 
+    const rootOwner = computed((): SessionOwner | null => {
+        void revision.value;
+        if (current === null) return null;
+        return current.owner ?? current.ancestors.at(-1)?.owner ?? null;
+    });
+
     const ownedTree = computed((): boolean | "pending" | undefined => {
         void revision.value;
         if (current === null) return false;
@@ -2835,6 +2843,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         shownSeq,
         opened,
         owner,
+        rootOwner,
         ownedTree,
         subagents,
         restore,

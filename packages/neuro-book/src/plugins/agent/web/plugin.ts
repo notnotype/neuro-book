@@ -78,7 +78,7 @@ import {contactStatusOf, createDispatchTrees, worksOf} from "./dispatch";
 import {contactStatusText} from "./work-text";
 import {createWorkTray} from "./work-tray";
 import type {WorkTray} from "./work-tray";
-import {resolveWaitingChatSession, selectWaitingOtherBot} from "./waiting-bot";
+import {collectVisibleBotKeys, createVisibilityTracker, resolveWaitingChatSession, selectWaitingOtherBot} from "./waiting-bot";
 import {createChatTrees} from "./chat-trees";
 import {createDelegates} from "./delegates";
 import type {Delegates} from "./delegates";
@@ -564,8 +564,9 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 画着的写作搭子个数。搭子与消息视图都是 `view` 位置：搭子在场时停放着的消息视图不画对话，引用、草稿与弹框才只有一份。 */
             const companionMounted = shallowRef(0);
             /** 各位置是否正在屏幕上可见，用于判断哪位 Bot 正在用户眼前（`nbook.agent/otherBotWaiting`）。 */
-            const viewVisible = shallowRef(false);
-            const companionVisible = shallowRef(false);
+            const viewVisibility = createVisibilityTracker();
+            const companionVisibility = createVisibilityTracker();
+            const pageVisibility = createVisibilityTracker();
             const deskVisible = shallowRef(false);
             const composerAt = (position: ConversationPosition): ComposerHandle | undefined => composers.get(position)?.at(-1);
             let pendingReference: string | null = null;
@@ -1354,15 +1355,18 @@ export const agentBrowserPlugin: PluginDefinition = {
                         lastPosition = position;
                         showPosition(position);
                         const handleRef = composerRef(position);
-                        const stopViewVisible = position === "view" && props.context !== null
+                        const viewHandle = position === "view" && props.context !== null ? viewVisibility.attach((props.context as ViewContext).visible.value) : null;
+                        const pageHandle = position === "page" ? pageVisibility.attach(true) : null;
+                        const stopViewVisible = viewHandle !== null
                             ? watch(() => (props.context as ViewContext).visible.value, (visible) => {
-                                viewVisible.value = visible;
+                                viewHandle.set(visible);
                             }, {immediate: true})
                             : null;
                         // 页面标签关了或切走了：命令回到右栏，不再把它开回来。
                         onBeforeUnmount(() => {
                             stopViewVisible?.();
-                            if (position === "view") viewVisible.value = false;
+                            viewHandle?.detach();
+                            pageHandle?.detach();
                             if (lastPosition === position) lastPosition = "view";
                         });
                         return () => {
@@ -1463,12 +1467,13 @@ export const agentBrowserPlugin: PluginDefinition = {
                             showPosition("view");
                             const handleRef = composerRef("view");
                             companionMounted.value += 1;
+                            const companionHandle = companionVisibility.attach(props.mode !== "collapsed");
                             const stopCompanionVisible = watch(() => props.mode !== "collapsed", (open) => {
-                                companionVisible.value = open;
+                                companionHandle.set(open);
                             }, {immediate: true});
                             onBeforeUnmount(() => {
                                 stopCompanionVisible();
-                                companionVisible.value = false;
+                                companionHandle.detach();
                                 companionMounted.value -= 1;
                             });
                             return () => {
@@ -1833,16 +1838,16 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 此刻在屏幕上可见的 Bot 联系人键集合；用于区分“当前正在看的 Bot”与“别的 Bot”（conversation.md 边界与兼容）。 */
             const visibleBotKeys = computed<ReadonlySet<string>>(() => {
                 void hostsChanged.value;
-                const keys = new Set<string>();
-                if ((viewVisible.value && companionMounted.value === 0) || companionVisible.value) {
-                    const owner = hosts.get("view")?.owner.value;
-                    if (owner != null) keys.add(contactKey(owner));
-                }
-                if (deskVisible.value) {
-                    const owner = hosts.get("desk")?.owner.value;
-                    if (owner != null) keys.add(contactKey(owner));
-                }
-                return keys;
+                return collectVisibleBotKeys({
+                    viewVisible: viewVisibility.visible.value,
+                    companionMounted: companionMounted.value,
+                    companionVisible: companionVisibility.visible.value,
+                    viewRootOwner: hosts.get("view")?.rootOwner.value,
+                    pageVisible: pageVisibility.visible.value,
+                    pageRootOwner: hosts.get("page")?.rootOwner.value,
+                    deskVisible: deskVisible.value,
+                    deskRootOwner: hosts.get("desk")?.rootOwner.value,
+                });
             });
 
             /** 第一个正在等你处理、且此刻不在屏幕上的 Bot（按联系人顺序），顶栏状态点据此点亮并点击切换。 */
