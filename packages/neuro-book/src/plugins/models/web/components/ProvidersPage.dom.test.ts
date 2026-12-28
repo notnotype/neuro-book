@@ -1,7 +1,8 @@
 /**
- * “服务商”这一段（docs/specs/models/settings-pages.md 输出 1 到 12）：一家一行、同时只展开一家、接上一家与去掉一家时展开与焦点去哪、
- * 改名与复制与换图标、几百个模型时系列默认收起且不渲染、搜索最多 200 行、全部模型按服务商收起。数据经 Lab 场景同一份假远端
- * （`fake-remote.ts`，走 JSON 编解码）。
+ * “服务商”这一段（docs/specs/models/settings-pages.md 输出 1 到 12、19 到 22）：
+ * 安静内侧栏选中/键盘导航/删除、接一家、头部直接改名/换图标与 `⋯` 菜单、连接区健康收成 1 行/故障自动展开、
+ * Esc 只取消密钥不冒泡、常驻清除密钥、80 模型粗品牌默认展开、600 模型默认收起与筛选弹层、协议检测与测全部确认、
+ * 补上下文窗口后焦点落到 Switch、全部模型按服务商收起。数据经 Lab 场景同一份假远端（`fake-remote.ts`）。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
@@ -17,7 +18,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {MODELS_TEXT_NAMESPACE} from "../../shared/text";
 import {createConnectPanel} from "../connect/panel-state";
-import {checkKey,createModelsStore} from "../models-store";
+import {checkKey, createModelsStore} from "../models-store";
 import type {ModelsRemote} from "../models-store";
 import {modelsCatalogs} from "../text";
 import ProvidersPage from "./ProvidersPage.vue";
@@ -54,21 +55,47 @@ const type = async (input: HTMLInputElement, value: string): Promise<void> => {
     input.dispatchEvent(new Event("input", {bubbles: true}));
     await flushPromises();
 };
-/** 展开着的那家：同时只展开一家。 */
 const selected = (): string | null => document.querySelector("[data-provider-item]:has([data-provider-toggle][aria-expanded='true'])")?.getAttribute("data-provider-item") ?? null;
 const items = (): (string | null)[] => [...document.querySelectorAll("[data-provider-item]")].map((item) => item.getAttribute("data-provider-item"));
-/** 点开一家，等它的详情画出来、上一家的收走。 */
-async function expand(id: string): Promise<void> {
+
+async function selectProvider(id: string): Promise<void> {
     query<HTMLButtonElement>(`[data-provider-item='${id}'] [data-provider-toggle]`).click();
-    await waitUntil(`只剩 ${id} 的详情`, () => [...document.querySelectorAll("[data-provider-detail]")].map((detail) => detail.getAttribute("data-provider-detail")).join() === id, {timeoutMs: 10_000});
+    await waitUntil(`详情切到 ${id}`, () => document.querySelector("[data-provider-detail]")?.getAttribute("data-provider-detail") === id, {timeoutMs: 10_000});
 }
-/** 展开“更多”（名字和图标、接口格式、代理、来源）。 */
-async function openMore(): Promise<void> {
-    query<HTMLButtonElement>("[data-provider-advanced]").click();
-    await waitUntil("更多展开", () => document.querySelector("[data-source-status]") !== null);
+
+/** 若当前连接区处于健康收起态，点摘要条展开。 */
+async function expandConnection(): Promise<void> {
+    const summary = document.querySelector<HTMLButtonElement>("[data-conn-summary]");
+    if (summary !== null) {
+        summary.click();
+        await waitUntil("连接区展开", () => document.querySelector("[data-conn-expanded]") !== null);
+    }
 }
+
+/** 展开连接区里的“认证、代理与请求头”。 */
+async function openAdvanced(): Promise<void> {
+    await expandConnection();
+    const trigger = query<HTMLButtonElement>("[data-provider-advanced]");
+    if (trigger.getAttribute("aria-expanded") !== "true") {
+        trigger.click();
+        await waitUntil("高级展开", () => document.querySelector("[data-source-status]") !== null);
+    }
+}
+
+/** 打开头部 `⋯` 菜单并点击指定文案的菜单项。 */
+async function pickHeaderMenu(label: string): Promise<void> {
+    query<HTMLButtonElement>("[data-provider-more]").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true}));
+    await waitUntil("头部菜单展开", () => document.body.querySelector("[role='menuitem']") !== null);
+    const item = [...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")].find((el) => el.textContent?.includes(label));
+    if (item === undefined) throw new Error(`头部菜单没有 ${label}`);
+    item.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerType: "mouse", button: 0}));
+    item.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerType: "mouse", button: 0}));
+    item.click();
+    await flushPromises();
+}
+
 const focusedToggle = (): string | null => (document.activeElement?.matches("[data-provider-toggle]") === true ? document.activeElement.closest("[data-provider-item]")!.getAttribute("data-provider-item") : null);
-/** 走“接上一家”到填密钥：目录里不在第一屏的要先点“别的接法”。 */
+
 async function connectWithKey(target: string): Promise<void> {
     await waitUntil("别的接法", () => document.querySelector("[data-connect-others]") !== null, {timeoutMs: 10_000});
     query<HTMLButtonElement>("[data-connect-others]").click();
@@ -80,20 +107,60 @@ async function connectWithKey(target: string): Promise<void> {
 }
 const NOTHING: ModelsSnapshot = {...SAMPLE_SNAPSHOT, providers: [], roles: SAMPLE_SNAPSHOT.roles.map((role) => ({...role, model: null, status: "unbound" as const}))};
 
-describe("一家一行", () => {
-    it("先展开第一家；点别家换过去，再点一次收起", async () => {
+describe("服务商侧栏与键盘导航", () => {
+    it("先选中第一家；点别家切换，支持方向键漫游与 Delete 触发删除确认", async () => {
         await render();
         expect(selected()).toBe("deepseek");
-        await expand("volcengine");
+        await selectProvider("volcengine");
         expect(selected()).toBe("volcengine");
-        query<HTMLButtonElement>("[data-provider-item='volcengine'] [data-provider-toggle]").click();
-        await waitUntil("都收着", () => document.querySelector("[data-provider-detail]") === null);
-        expect(selected()).toBeNull();
+        const toggle = query<HTMLButtonElement>("[data-provider-item='volcengine'] [data-provider-toggle]");
+        toggle.focus();
+        toggle.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowUp", bubbles: true, cancelable: true}));
+        await waitUntil("上键切到上一家", () => selected() === "anthropic");
+        const active = query<HTMLButtonElement>("[data-provider-item='anthropic'] [data-provider-toggle]");
+        active.dispatchEvent(new KeyboardEvent("keydown", {key: "Delete", bubbles: true, cancelable: true}));
+        await waitUntil("Delete 弹出确认框", () => document.querySelector("[role=alertdialog]") !== null);
     });
 });
 
-describe("接上一家", () => {
-    it("主力已经有模型：接通就收起，主力不变，展开新接上的这家、焦点在它那一行", async () => {
+describe("连接区折叠、Esc 取消与常驻清除密钥", () => {
+    it("健康服务商连接区默认收成 1 行摘要；点开后密钥框常驻清除，按 Esc 只取消本次输入且不向上冒泡", async () => {
+        const {store} = await render();
+        // DeepSeek 有已存密钥且无故障：默认收成 1 行摘要。
+        expect(document.querySelector("[data-conn-summary]")).not.toBeNull();
+        expect(document.querySelector("[data-conn-expanded]")).toBeNull();
+
+        await expandConnection();
+        expect(document.querySelector("[data-key-clear]")).not.toBeNull();
+        const keyInput = query<HTMLInputElement>("[data-key-input] input, input[data-key-input]");
+        let escapedToWindow = false;
+        const onWindowEsc = (event: KeyboardEvent) => {
+            if (event.key === "Escape") escapedToWindow = true;
+        };
+        document.body.addEventListener("keydown", onWindowEsc);
+        try {
+            await type(keyInput, "sk-draft-not-saved");
+            expect(document.querySelector("[data-key-save]")).not.toBeNull();
+            expect(document.querySelector("[data-key-cancel]")).not.toBeNull();
+            keyInput.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+            await flushPromises();
+            expect(keyInput.value).toBe("");
+            expect(escapedToWindow).toBe(false);
+        } finally {
+            document.body.removeEventListener("keydown", onWindowEsc);
+        }
+
+        // 缺密钥的服务商（openai）连接区自动展开，且故障条旁直给“换一把”。
+        await selectProvider("openai");
+        expect(document.querySelector("[data-conn-expanded]")).not.toBeNull();
+        expect(document.querySelector("[data-conn-alert]")).not.toBeNull();
+        expect(document.querySelector("[data-conn-fix-key]")).not.toBeNull();
+        expect(store.snapshot.value?.providers.find((p) => p.id === "openai")?.key.kind).toBe("none");
+    });
+});
+
+describe("接一家", () => {
+    it("主力已经有模型：接通就收起，主力不变，选中新接上的这家、焦点在侧栏对应项", async () => {
         const {store} = await render();
         const main = store.snapshot.value?.roles.find((role) => role.id === "main")?.model;
         expect(main).not.toBeNull();
@@ -106,7 +173,7 @@ describe("接上一家", () => {
         expect(store.snapshot.value?.roles.find((role) => role.id === "main")?.model).toBe(main);
     });
 
-    it("先不接：收起，焦点回到“接上一家”", async () => {
+    it("先不接：收起，焦点回到“接一家”", async () => {
         await render();
         query<HTMLButtonElement>("[data-provider-add]").click();
         await waitUntil("先不接", () => document.querySelector("[data-connect-leave]") !== null, {timeoutMs: 10_000});
@@ -115,7 +182,7 @@ describe("接上一家", () => {
         expect(document.querySelector("[data-connect-page]")).toBeNull();
     });
 
-    it("一家都没有：直接开着、没有“先不接”；接到选模型那一页时这家已经在下面，卡片不收，点“开始用”绑上主力才收起", async () => {
+    it("一家都没有：直接开着、没有“先不接”；接到选模型那一页时这家已经在侧栏，面板不收，点“开始用”绑上主力才收起", async () => {
         const {store} = mountPage(createFakeModelsRemote(NOTHING).remote);
         await connectWithKey("zai");
         await waitUntil("停在选模型", () => document.querySelector("[data-connect-page='pick-model']") !== null, {timeoutMs: 10_000});
@@ -123,7 +190,7 @@ describe("接上一家", () => {
         expect(items()).toEqual(["z.ai"]);
         expect(document.querySelector("[data-connect-page='pick-model']")).not.toBeNull();
         query<HTMLButtonElement>("[data-connect-use]").click();
-        await waitUntil("展开新接上的", () => focusedToggle() === "z.ai", {timeoutMs: 10_000});
+        await waitUntil("选中新接上的", () => focusedToggle() === "z.ai", {timeoutMs: 10_000});
         expect(document.querySelector("[data-connect-page]")).toBeNull();
         expect(store.snapshot.value?.roles.find((role) => role.id === "main")?.model).toMatch(/^z\.ai\//u);
     });
@@ -140,17 +207,17 @@ describe("接上一家", () => {
 describe("去掉一家", () => {
     const confirmDialog = (): HTMLElement | null => document.querySelector<HTMLElement>("[role=alertdialog]");
     async function askRemove(): Promise<void> {
-        query<HTMLButtonElement>("[data-provider-remove]").click();
+        await pickHeaderMenu("删除这家服务商");
         await waitUntil("确认框", () => confirmDialog() !== null);
     }
     const answer = (label: string): void => [...confirmDialog()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === label)!.click();
 
-    it("取消：焦点回到“去掉”；确认：这家没了，焦点到下一家那一行", async () => {
+    it("取消：焦点回到头部更多按钮；确认：这家没了，焦点到下一家那一行", async () => {
         const {store} = await render();
         const [first, second] = items();
         await askRemove();
         answer("取消");
-        await waitUntil("焦点回到“去掉”", () => document.activeElement?.matches("[data-provider-remove]") === true);
+        await waitUntil("焦点回到更多按钮", () => document.activeElement?.matches("[data-provider-more]") === true);
         expect(items()[0]).toBe(first);
         await askRemove();
         expect(confirmDialog()!.textContent).toContain("存着的密钥一起删掉");
@@ -169,10 +236,9 @@ describe("去掉一家", () => {
     });
 });
 
-describe("名字、图标与复制", () => {
-    it("改名：回车提交；重名在输入框下写原因、不发；空名回退；点名称也能改、组字时的回车不提交、Esc 取消并还焦点给铅笔", async () => {
+describe("头部改名、图标与复制", () => {
+    it("改名：头部直接改，回车提交；重名在输入框下写原因；空名回退；组字回车不提交、Esc 取消不关窗并还焦点给铅笔", async () => {
         const {store} = await render();
-        await openMore();
         query<HTMLButtonElement>("[data-provider-rename]").click();
         await flushPromises();
         const input = (): HTMLInputElement => query<HTMLInputElement>("[data-provider-name-input] input, input[data-provider-name-input]");
@@ -191,7 +257,7 @@ describe("名字、图标与复制", () => {
         input().dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
         await flushPromises();
         expect(query("[data-provider-name]").textContent).toBe("深度求索");
-        // 点名称也能改；输入法组字时的回车不提交；Esc 取消，焦点回到铅笔。
+
         query<HTMLElement>("[data-provider-name]").click();
         await flushPromises();
         await type(input(), "组字中");
@@ -205,49 +271,65 @@ describe("名字、图标与复制", () => {
         expect(store.snapshot.value?.providers[0]?.name).toBe("深度求索");
     });
 
-    it("复制一份：展开副本、焦点到它那一行、名称加 2；换内置图标与恢复模板的图标", async () => {
+    it("复制一份（头部更多菜单）：选中副本、焦点在侧栏对应项；头部直接换内置图标与恢复模板图标", async () => {
         const {store} = await render();
-        await openMore();
-        query<HTMLButtonElement>("[data-provider-duplicate]").click();
+        await pickHeaderMenu("复制一份");
         await waitUntil("焦点在副本那一行", () => focusedToggle() === "deepseek-copy", {timeoutMs: 10_000});
         expect(selected()).toBe("deepseek-copy");
         expect(store.snapshot.value?.providers.find((provider) => provider.id === "deepseek-copy")?.name).toBe("DeepSeek 2");
-        await waitUntil("原来那家收走", () => document.querySelectorAll("[data-provider-detail]").length === 1);
-        await openMore();
         query<HTMLButtonElement>("[data-provider-icon-button]").click();
         await waitUntil("图标面板", () => document.querySelector("[data-icon-choice]") !== null, {timeoutMs: 10_000});
         query<HTMLButtonElement>("[data-icon-choice='openai']").click();
         await waitUntil("图标写进去", () => store.snapshot.value?.providers.find((provider) => provider.id === "deepseek-copy")?.icon?.kind === "builtin", {timeoutMs: 10_000});
-        // 写入返回之前面板的控件是停用的（`iconBusy`）：等恢复按钮可点。
         await waitUntil("恢复按钮可点", () => document.querySelector<HTMLButtonElement>("[data-icon-restore]")?.disabled === false, {timeoutMs: 10_000});
         query<HTMLButtonElement>("[data-icon-restore]").click();
         await waitUntil("恢复模板的图标", () => store.snapshot.value?.providers.find((provider) => provider.id === "deepseek-copy")?.icon === null, {timeoutMs: 10_000});
     });
 });
 
-describe("几百个模型", () => {
-    it("系列默认收起、收起的不渲染；搜索时展开命中的组并最多画 200 行；开自动加入的开关写 followSource", async () => {
+describe("粗品牌分组、筛选弹层与几百个模型", () => {
+    it("80 个模型按 6 大粗品牌默认展开，支持筛选弹层与可移除已选芯片条", async () => {
+        const relayRows = [
+            ...Array.from({length: 10}, (_, i) => sampleRow(`claude-sonnet-${i}`, {name: `Claude Sonnet ${i}`, vision: true, reasoning: true})),
+            ...Array.from({length: 10}, (_, i) => sampleRow(`gpt-5-${i}`, {name: `GPT-5 ${i}`, vision: true, reasoning: false})),
+            ...Array.from({length: 10}, (_, i) => sampleRow(`deepseek-v4-${i}`, {name: `DeepSeek V4 ${i}`, vision: false, reasoning: true})),
+        ];
+        await render({rows: {...SAMPLE_ROWS, deepseek: relayRows}});
+        await waitUntil("粗品牌分组渲染", () => document.querySelectorAll("[data-model-brand-group]").length === 3, {timeoutMs: 10_000});
+        // ≤ 200 默认全部展开。
+        expect(document.querySelectorAll("[data-model-row]").length).toBe(30);
+
+        // 打开筛选弹层，按能看图过滤，显示可移除芯片条。
+        query<HTMLButtonElement>("[data-models-filter]").click();
+        await waitUntil("筛选弹层打开", () => document.querySelector("[data-models-filter-panel]") !== null);
+        query<HTMLButtonElement>("[data-filter-flag='vision']").click();
+        await flushPromises();
+        expect(document.querySelectorAll("[data-model-row]").length).toBe(20);
+        expect(query("[data-models-active-filters]").textContent).toContain("能看图");
+        query<HTMLButtonElement>("[data-remove-filter='vision']").click();
+        await flushPromises();
+        expect(document.querySelector("[data-models-active-filters]")).toBeNull();
+        expect(document.querySelectorAll("[data-model-row]").length).toBe(30);
+    });
+
+    it("600 个模型默认收起且不渲染；搜索平铺最多画 200 行；筛选弹层里的自动加入开关写 followSource", async () => {
         const {store} = await render();
         await store.call("addProvider", {template: "openrouter"});
         await waitUntil("OpenRouter 出现", () => items().includes("openrouter"), {timeoutMs: 10_000});
-        await expand("openrouter");
+        await selectProvider("openrouter");
         await waitUntil("行读完", () => store.rowsOf("openrouter").rows.length === 600, {timeoutMs: 10_000});
         await flushPromises();
-        // 默认：系列组的标题在、行都没渲染。
         expect(document.querySelectorAll("[data-model-row]").length).toBe(0);
-        expect(document.querySelectorAll(".provider-detail__series-title").length).toBeGreaterThan(1);
-        // 展开一组：只渲染这一组的行。
+        expect(document.querySelectorAll("[data-model-brand-group]").length).toBeGreaterThanOrEqual(1);
         query<HTMLButtonElement>(".provider-detail__series-title").click();
         await flushPromises();
-        const opened = document.querySelectorAll("[data-model-row]").length;
-        expect(opened).toBeGreaterThan(0);
-        expect(opened).toBeLessThan(600);
-        // 搜索一个所有模型 id 里都有的词：最多画 200 行，并写“还有 N 条”。
+        expect(document.querySelectorAll("[data-model-row]").length).toBeGreaterThan(0);
         await type(query<HTMLInputElement>("[data-models-search] input, input[data-models-search]"), "model");
         expect(document.querySelectorAll("[data-model-row]").length).toBe(200);
         expect(query("[data-models-more]").textContent).toContain("还有 400 条");
-        // 关掉自动加入。
-        await openMore();
+
+        query<HTMLButtonElement>("[data-models-filter]").click();
+        await waitUntil("筛选弹层打开", () => document.querySelector("[data-follow-source]") !== null);
         query<HTMLElement>("[data-follow-source]").click();
         await waitUntil("followSource 关了", () => store.snapshot.value?.providers.find((provider) => provider.id === "openrouter")?.followSource === false, {timeoutMs: 10_000});
     });
@@ -268,16 +350,12 @@ describe("几百个模型", () => {
 describe("模型来源（service.md“模型来源”）", () => {
     it("重新拉取：写正在拉取（按钮不停用），列表到了写更新时间；管理模型里类型不明的单独一组，加入没有窗口的先停用", async () => {
         const {store} = await render();
-        await expand("volcengine");
-        await openMore();
+        await selectProvider("volcengine");
+        await openAdvanced();
         expect(query("[data-source-status]").textContent).toContain("还没有拉到服务商的模型列表");
-        // 空白模板也有“自动加入”开关。
-        expect(document.querySelector("[data-follow-source]")).not.toBeNull();
         query<HTMLButtonElement>("[data-source-refresh]").click();
-        // 假远端受理时同步标上在拉取，下一轮事件循环才交回列表：等到这一轮的渲染就看得到中间状态。
         await flushPromises();
         expect(query("[data-source-status]").textContent).toContain("正在拉取");
-        // 拉取进行中不停用（再点与在途的合并），焦点不会掉到页面上。
         expect(query<HTMLButtonElement>("[data-source-refresh]").disabled).toBe(false);
         await waitUntil("列表到了", () => query("[data-source-status]").textContent?.includes("更新于") === true, {timeoutMs: 10_000});
         expect(query<HTMLButtonElement>("[data-source-refresh]").disabled).toBe(false);
@@ -297,10 +375,9 @@ describe("模型来源（service.md“模型来源”）", () => {
 
     it("没有密钥时“重新拉取”停用", async () => {
         await render();
-        await expand("openai");
-        await openMore();
+        await selectProvider("openai");
+        await openAdvanced();
         expect(query<HTMLButtonElement>("[data-source-refresh]").disabled).toBe(true);
-        // 停用的原因写成看得见的字（停用的按钮聚焦不了，悬停提示读屏读不到）。
         expect(query("[data-source-needs-key]").textContent).toContain("先填密钥");
         expect(query("[data-source-status]").textContent).toContain("用内置的模型目录");
     });
@@ -308,8 +385,6 @@ describe("模型来源（service.md“模型来源”）", () => {
 
 describe("协议检测（输出 21）", () => {
     it("地址框里改了地址直接点检测：先写地址再检测、焦点留在按钮上；四行结果，当前的“正在用”，点“用这个”后跟着换；之后换了密钥整块置灰、不能再采纳；换服务商时结果不留", async () => {
-        // 写入要过一会儿才生效：页面不等写完就检测时，检测读到的是旧地址。检测的结果扣到看完“正在检测”再放：不扣的话，
-        // 整批跑时一次重绘就比写入那 20 毫秒长，还没断言检测已经完了。
         const held = Promise.withResolvers<undefined>();
         const {store} = await render({slowWrites: true}, (remote) => ({...remote, detectApi: async (...input) => {
             const result = await remote.detectApi(...input);
@@ -317,23 +392,20 @@ describe("协议检测（输出 21）", () => {
             return result;
         }}));
         const relay = "https://relay.example.com/v1";
-        await openMore();
+        await expandConnection();
         const url = query<HTMLInputElement>("[data-url-input] input, input[data-url-input]");
         await type(url, relay);
-        // 鼠标点按钮：地址框先失焦（交出草稿），再点击。
         url.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
         const start = query<HTMLButtonElement>("[data-api-detect-start]");
         start.focus();
         start.click();
         await flushPromises();
-        // 同一个按钮换成“不测了”，焦点没有掉。
         expect(document.activeElement).toBe(start);
         expect(start.hasAttribute("data-api-detect-cancel")).toBe(true);
         expect(start.textContent).toContain("不测了");
         held.resolve(undefined);
         await waitUntil("结果出来", () => document.querySelectorAll("[data-api-detect-row]").length === 4, {timeoutMs: 10_000});
         expect(query("[data-api-detect-announce]").textContent).toBe("测完了：2 种格式能用");
-        // 检测读到的是新地址：草稿先写进去了。
         expect(store.snapshot.value?.providers[0]?.baseUrl).toBe(relay);
         expect(query("[data-api-detect-row='openai-completions']").textContent).toContain(`${relay}/chat/completions`);
         expect(query("[data-api-detect-row='openai-completions'] [data-api-detect-using]")).not.toBeNull();
@@ -350,29 +422,23 @@ describe("协议检测（输出 21）", () => {
         await store.call("clearKey", {provider: "deepseek"});
         await waitUntil("整块置灰", () => document.querySelector("[data-api-detect-stale]") !== null, {timeoutMs: 10_000});
         expect(query<HTMLButtonElement>("[data-api-detect-row='openai-completions'] [data-api-detect-adopt]").disabled).toBe(true);
-        // 没有密钥了：检测按钮停用，原因写成看得见的字。
         expect(query<HTMLButtonElement>("[data-api-detect-start]").disabled).toBe(true);
         expect(query("[data-api-detect-needs-key]").textContent).toContain("先填密钥");
 
-        await expand("volcengine");
-        await expand("deepseek");
-        await openMore();
+        await selectProvider("volcengine");
+        await selectProvider("deepseek");
         expect(document.querySelector("[data-api-detect]")).toBeNull();
     });
 
     it("密钥框里换了密钥直接点检测：等密钥写完再检测，结果对得上新密钥（不置灰）", async () => {
         const {store} = await render({slowWrites: true});
         const before = store.snapshot.value?.providers[0]?.connection;
-        await openMore();
-        expect(query("[data-key-stored]").textContent).toBe("存在这台电脑上");
-        query<HTMLButtonElement>("[data-key-replace]").click();
-        await waitUntil("焦点在密钥框", () => document.activeElement?.closest("[data-key-input]") != null);
+        await expandConnection();
         const key = query<HTMLInputElement>("[data-key-input] input, input[data-key-input]");
         await type(key, "sk-new-key-0123456789");
         key.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
         query<HTMLButtonElement>("[data-api-detect-start]").click();
         await waitUntil("结果出来", () => document.querySelectorAll("[data-api-detect-row]").length === 4, {timeoutMs: 10_000});
-        // 新密钥写进去了（连接版本变了）之后再看：检测用的是它，结果不置灰。
         await waitUntil("密钥写完", () => store.snapshot.value?.providers[0]?.connection !== before, {timeoutMs: 10_000});
         await flushPromises();
         expect(document.querySelector("[data-api-detect-stale]")).toBeNull();
@@ -381,7 +447,7 @@ describe("协议检测（输出 21）", () => {
 
     it("地址框里的草稿不合格：不检测，焦点回到地址框", async () => {
         await render();
-        await openMore();
+        await expandConnection();
         const input = query<HTMLInputElement>("[data-url-input] input, input[data-url-input]");
         await type(input, "not a url");
         query<HTMLButtonElement>("[data-api-detect-start]").click();
@@ -402,9 +468,7 @@ describe("检测全部", () => {
         await waitUntil("确认浮层", () => document.querySelector("[data-check-all-confirm]") !== null, {timeoutMs: 10_000});
         expect(query("[data-check-all-confirm]").textContent).toContain("测一下 DeepSeek 的 25 个模型？");
         expect(query("[data-check-all-confirm]").textContent).toContain("同时测 4 个");
-        // 浮层不挡页面：没有确认框，页面上的按钮照常能点。
         expect(document.querySelector("[role='alertdialog']")).toBeNull();
-        // 再点一次“检测全部”收起浮层，什么都不发。
         query<HTMLButtonElement>("[data-models-check-all]").click();
         await waitUntil("浮层收起", () => document.querySelector("[data-check-all-confirm]") === null, {timeoutMs: 10_000});
         expect(many.some((row) => store.checks.has(checkKey("deepseek", row.id)))).toBe(false);
@@ -422,7 +486,7 @@ describe("检测全部", () => {
         expect(query("[data-models-check-announce]").textContent).toBe("全部测完了");
     });
 
-    it("20 个以内不确认，直接检测（并发、进度与取消由 models-store.test.ts 对真实服务验）", async () => {
+    it("20 个以内不确认，直接检测", async () => {
         const {store} = await render();
         query<HTMLButtonElement>("[data-models-check-all]").click();
         await waitUntil("两个都检完", () => store.checks.get(checkKey("deepseek", "deepseek-flash"))?.status === "done" && store.checks.get(checkKey("deepseek", "deepseek-pro"))?.status === "done", {timeoutMs: 10_000});
@@ -432,8 +496,8 @@ describe("检测全部", () => {
 
 describe("服务商的代理（高级）", () => {
     const proxyOf = (store: Awaited<ReturnType<typeof render>>["store"]) => store.snapshot.value?.providers.find((item) => item.id === selected())?.proxy;
-    async function openAdvanced(wrapper: Awaited<ReturnType<typeof render>>["wrapper"]) {
-        query<HTMLButtonElement>("[data-provider-advanced]").click();
+    async function openProxySelect(wrapper: Awaited<ReturnType<typeof render>>["wrapper"]) {
+        await openAdvanced();
         await flushPromises();
         const select = wrapper.findAllComponents(Select).find((item) => (item.vm.$attrs as Record<string, unknown>)["data-proxy-select"] !== undefined);
         if (select === undefined) throw new Error("没有代理下拉");
@@ -442,7 +506,7 @@ describe("服务商的代理（高级）", () => {
 
     it("选直连写进去；选自定义先停在自定义、地址框出现并拿到焦点，不合规的原位写原因不写，合规的回车写进去；选跟随应用清掉", async () => {
         const {wrapper, store} = await render();
-        const select = await openAdvanced(wrapper);
+        const select = await openProxySelect(wrapper);
         select.vm.$emit("update:modelValue", "direct");
         await waitUntil("写进直连", () => proxyOf(store)?.mode === "direct");
         select.vm.$emit("update:modelValue", "custom");
@@ -460,7 +524,6 @@ describe("服务商的代理（高级）", () => {
         await waitUntil("写进自定义", () => proxyOf(store)?.mode === "custom");
         expect(proxyOf(store)).toEqual({mode: "custom", url: "http://127.0.0.1:7890"});
 
-        // 清空已保存的地址再失焦：框里换回实际的地址，生效的不变。先离开再回来，免得走的是“编辑时别处改了”的那条路。
         input.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
         input.dispatchEvent(new FocusEvent("focusin", {bubbles: true}));
         await type(input, "");
@@ -477,7 +540,7 @@ describe("服务商的代理（高级）", () => {
         const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT);
         const {wrapper, store} = mountPage(fake.remote);
         await waitUntil("服务商详情", () => document.querySelector("[data-provider-detail]") !== null, {timeoutMs: 10_000});
-        const select = await openAdvanced(wrapper);
+        const select = await openProxySelect(wrapper);
         select.vm.$emit("update:modelValue", "custom");
         await flushPromises();
         await flushPromises();
@@ -488,7 +551,6 @@ describe("服务商的代理（高级）", () => {
         await waitUntil("代理地址框收起", () => document.querySelector("[data-proxy-input]") === null);
         expect(proxyOf(store)).toBeNull();
 
-        // 已保存了自定义地址，再改一个新的写失败：框里退回已保存的地址。
         fake.failWrites(false);
         select.vm.$emit("update:modelValue", "custom");
         await waitUntil("地址框出现", () => document.querySelector("[data-proxy-input]") !== null);
@@ -506,21 +568,20 @@ describe("服务商的代理（高级）", () => {
     });
 });
 
-describe("列表里没有的已配置模型（决定 30）", () => {
-    it("行上标“列表里没有”，照常可用", async () => {
+describe("未在最新名单的已配置模型", () => {
+    it("行上标“未在最新名单”，照常可用", async () => {
         const rows = {...SAMPLE_ROWS, deepseek: [...SAMPLE_ROWS.deepseek!, sampleRow("deepseek-v4-flash", {name: "DeepSeek V4 Flash", unlisted: true})]};
         await render({rows});
         await waitUntil("行出来", () => document.querySelector("[data-model-row='deepseek-v4-flash']") !== null);
-        expect(query("[data-model-row='deepseek-v4-flash'] [data-model-unlisted]").textContent?.trim()).toBe("列表里没有");
+        expect(query("[data-model-row='deepseek-v4-flash'] [data-model-unlisted]").textContent?.trim()).toBe("未在最新名单");
         expect(document.querySelectorAll("[data-model-unlisted]")).toHaveLength(1);
     });
 });
 
 describe("缺上下文窗口的行就地补", () => {
-    /** 选火山方舟、点它缺窗口那一行的按钮、在窗口里填上 32000 并点保存；`beforeSave` 在点保存之前跑。 */
     async function fillWindowAndSave(beforeSave: () => void = () => undefined): Promise<void> {
         await waitUntil("选中 DeepSeek", () => selected() === "deepseek", {timeoutMs: 10_000});
-        await expand("volcengine");
+        await selectProvider("volcengine");
         await waitUntil("缺窗口的行", () => document.querySelector("[data-model-row='doubao-embedding'] [data-model-fill-window]") !== null, {timeoutMs: 10_000});
         query<HTMLButtonElement>("[data-model-row='doubao-embedding'] [data-model-fill-window]").click();
         await waitUntil("编辑窗口打开", () => document.querySelector("[data-model-edit-dialog]") !== null);
@@ -529,7 +590,7 @@ describe("缺上下文窗口的行就地补", () => {
         beforeSave();
         [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === "保存")!.click();
     }
-    const rowSwitch = (): Element | null => document.querySelector("[data-model-row='doubao-embedding'] input[type='checkbox']");
+    const rowSwitch = (): Element | null => document.querySelector("[data-model-row='doubao-embedding'] [data-model-switch]");
 
     it("点“缺上下文窗口”打开编辑窗口，补上窗口保存后这一行变成可用、按钮被摘掉，焦点落到这一行的启用开关，不掉到 body", async () => {
         await render();
@@ -540,7 +601,6 @@ describe("缺上下文窗口的行就地补", () => {
     });
 
     it("保存之后行数据的重读回得晚：窗口已关、按钮还在时焦点不乱放，行数据一到按钮摘掉、焦点落到这一行的开关", async () => {
-        // 保存之前的读照常放行；保存之后的 providerModels 卡在这个 Promise 上，由用例放行（不靠定时器去推迟）。
         let held: Promise<void> | null = null;
         let release!: () => void;
         let heldCalls = 0;
@@ -561,7 +621,6 @@ describe("缺上下文窗口的行就地补", () => {
         });
         await waitUntil("窗口关了", () => document.querySelector("[data-model-edit-dialog]") === null);
         await waitUntil("保存之后的重读已发出、卡着", () => heldCalls > 0);
-        // 重读还没回来：这一行仍缺窗口，开关不可用，焦点不在开关上。
         expect(document.querySelector("[data-model-row='doubao-embedding'] [data-model-fill-window]")).not.toBeNull();
         expect(document.activeElement).not.toBe(rowSwitch());
         release();
@@ -588,11 +647,9 @@ describe("模型编辑窗口（一个窗口、同一时刻编辑一个模型）"
         await flushPromises();
         expect(editWindows()).toHaveLength(1);
 
-        // 没改动：换到另一个模型。
         editButton("DeepSeek Pro").click();
         await waitUntil("换到 Pro", () => editWindows().length === 1 && idInput().value === "deepseek-pro");
 
-        // 改了名称：再点别的模型先问放弃；选“继续编辑”内容与草稿都留着。
         const name = query<HTMLInputElement>("[data-model-edit-dialog] [data-field='name'] input, [data-model-edit-dialog] input[data-field='name']");
         await type(name, "我的 Pro");
         editButton("DeepSeek Flash").click();
@@ -604,7 +661,6 @@ describe("模型编辑窗口（一个窗口、同一时刻编辑一个模型）"
         expect(idInput().value).toBe("deepseek-pro");
         expect(name.value).toBe("我的 Pro");
 
-        // 再点一次选“放弃”：换到 Flash。
         editButton("DeepSeek Flash").click();
         await waitUntil("问放弃", () => discardConfirm() !== null);
         answer("放弃").click();

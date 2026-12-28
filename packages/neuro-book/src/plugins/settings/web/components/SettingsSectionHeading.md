@@ -69,7 +69,7 @@ type Emits = {
 };
 ```
 
-没有 slots、expose；attrs 落在根上。根带 `data-settings-heading`，书名那一枚带 `data-settings-only-book`，“改过几项”带 `data-settings-changed`、按钮带 `data-settings-reset-all`，返回按钮带 `data-settings-heading-back`。右侧有一个空的挂载点（`data-settings-heading-actions`），挂载后经窗口通道（`ui/settings/page-chrome.ts`）登记给页面级操作（`SettingsPageActions`）Teleport，卸载时注销。所有文字由窗口按显示语言算好传入。
+支持可选的 `#tabs` 插槽（挂在标题与右侧操作之间，仅在未进入下一级时渲染；供“服务商与模型”等页放页顶分段切换，其余页不传则不占位，窄容器下自动拆行不遮挡关闭按钮）。无 expose；attrs 落在根上。根带 `data-settings-heading`，分段容器带 `data-settings-heading-tabs`，书名那一枚带 `data-settings-only-book`，“改过几项”带 `data-settings-changed`、按钮带 `data-settings-reset-all`，返回按钮带 `data-settings-heading-back`。右侧有一个空的挂载点（`data-settings-heading-actions`），挂载后经窗口通道（`ui/settings/page-chrome.ts`）登记给页面级操作（`SettingsPageActions`）Teleport，卸载时注销。所有文字由窗口按显示语言算好传入。
 
 ## 隐藏通道理由
 

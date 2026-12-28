@@ -42,7 +42,7 @@ export const fixtures: LabFixture[] = [
         component: "RolesPage",
         scenes: [
             {id: "roles", label: "未绑定、没有密钥、自建角色", input: {props: {writable: true}}},
-            {id: "roles-empty", label: "一家服务商都没有：这一段不画", input: {props: {writable: true}}},
+            {id: "roles-empty", label: "一家服务商都没有：照常画出 5 个内置角色与未绑定状态", input: {props: {writable: true}}},
             {id: "roles-readonly", label: "模型服务没有运行（只读）", input: {props: {writable: true}}},
             {id: "roles-english", label: "英文界面", input: {props: {writable: true}}},
             {id: "roles-focus", label: "从对话的“去绑定”打开：滚到“润色”、焦点在它的模型下拉", input: {props: {writable: true}}},
@@ -104,7 +104,7 @@ export const fixtures: LabFixture[] = [
             {id: "edited", label: "来源模型改过字段（标“已改”）", input: {props: {model: SAMPLE_ROWS.deepseek![1]!}}},
             {id: "missing", label: "目录里没有了", input: {props: {model: SAMPLE_ROWS.anthropic![1]!}}},
             {id: "free", label: "免费的本机模型", input: {props: {model: SAMPLE_ROWS.ollama![0]!}}},
-            {id: "unlisted", label: "服务商列表里没有、配置过：照用、标“列表里没有”", input: {props: {model: sampleRow("deepseek-v4-flash", {name: "DeepSeek V4 Flash", unlisted: true}), roles: ["快速"]}}},
+            {id: "unlisted", label: "服务商列表里没有、配置过：照用、标“未在最新名单”", input: {props: {model: sampleRow("deepseek-v4-flash", {name: "DeepSeek V4 Flash", unlisted: true}), roles: ["快速"]}}},
         ],
         load: async () => withModelsText(createSubjectFixture<typeof ModelRow>((await import("nbook/plugins/models/web/components/ModelRow.vue")).default, {events: ["toggle", "check", "edit"], class: "w-full list-none"})),
     }),

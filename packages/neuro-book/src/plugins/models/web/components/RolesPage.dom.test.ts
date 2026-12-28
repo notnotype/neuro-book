@@ -143,3 +143,14 @@ describe("角色绑定的模型没有凭据", () => {
         expect(document.querySelector("[data-role-row='fast'] [data-role-problem]")?.textContent).toContain("没有密钥");
     });
 });
+
+describe("空服务商与规则说明", () => {
+    it("一家服务商都没有时照常画出 5 个内置角色、顶部未绑定规则与梯度/专精分组", async () => {
+        const emptyRoles = SAMPLE_SNAPSHOT.roles.filter((role) => role.builtin).map((role) => ({...role, model: null, status: "unbound" as const}));
+        await render({...SAMPLE_SNAPSHOT, providers: [], roles: emptyRoles}, {});
+        expect(document.querySelector("[data-roles-rule]")?.textContent).toContain("不会自动换用别的模型");
+        expect(document.querySelectorAll("[data-role-row]")).toHaveLength(emptyRoles.length);
+        const headings = [...document.querySelectorAll(".settings-group__title")].map((el) => el.textContent?.trim());
+        expect(headings).toEqual(["梯度", "专精"]);
+    });
+});

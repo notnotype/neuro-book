@@ -122,6 +122,12 @@
         "clearSearch": "Clear search",
         "noResults": "Nothing matches “{{query}}”",
         "back": "Back to {{title}}",
+        "modelsTabs": {
+            "label": "Providers and models sections",
+            "providers": "Providers",
+            "roles": "Who Does What",
+            "protection": "Guards & Compaction"
+        },
         "resetConfirm": {
             "title": "Reset all {{count}} of these?",
             "user": "Back to the default: {{titles}}.",

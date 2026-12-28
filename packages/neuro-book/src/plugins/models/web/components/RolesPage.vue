@@ -2,7 +2,7 @@
 import {referenceOf, splitReference} from "@notnotype/nb-models/config";
 import type {RoleConfig} from "@notnotype/nb-models/config";
 import type {ModelRow, SnapshotRole} from "@notnotype/nb-models/contract";
-import {Badge, Button, DropdownMenu, IconButton, Input, SearchSelect, Select, Tooltip} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, IconButton, Input, SearchSelect, Select, Tooltip} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
@@ -16,9 +16,8 @@ import type {ModelsFailure, ModelsStore} from "../models-store";
 import {failureDetail, failureReason, roleDescription, roleName, useModelsText} from "../text";
 
 /**
- * “谁来做”这一段（docs/specs/models/settings-pages.md 输出 13 到 17）：一张卡片，上面是由轻到深的几档，下面是专精，每行选一个模型
- * （立即写）；未绑定的标红，绑定的模型不可用时写原因。自建的专精可以改名、改说明、删掉。服务没有运行、还在读，都由上面的
- * “服务商”那一段说；一家服务商都没有时没有模型可选，这一段不画。
+ * “谁来做”这一分段（docs/specs/models/settings-pages.md 输出 13 到 18）：顶部一行未绑定报错规则说明，下面按“梯度”与“专精”
+ * 列出角色，每行选一个模型与默认思考档（立即写）；未绑定的标红，绑定的模型不可用时写原因。一家服务商都没有时同样画出 5 个内置角色。
  */
 const props = withDefaults(defineProps<{
     store: ModelsStore;
@@ -28,7 +27,7 @@ const props = withDefaults(defineProps<{
     reportWriteFailure: SettingsPageContext["reportWriteFailure"];
     /** 打开设置时要定位到的东西（页面上下文的 `focus`，settings-pages.md 输出 18）；数据到了再经 `takeFocus` 取走。 */
     focus?: string | null;
-    /** 取走 `focus` 并清空（页面上下文的 `takeFocus`）。写成函数类型：写成 `SettingsPageContext["takeFocus"]` 时，Vue 编译器按方法的返回值生成运行时校验（String | Null），开发模式下传函数会报类型不符。 */
+    /** 取走 `focus` 并清空（页面上下文的 `takeFocus`）。写成函数类型，避免开发模式下运行时校验报类型不符。 */
     takeFocus?: () => string | null;
 }>(), {focus: null, takeFocus: () => null});
 
@@ -71,7 +70,6 @@ function optionsFor(role: SnapshotRole) {
 
 /** 绑定的模型（含没启用的）：名字与角色的思考档选项取自按引用取到的行。 */
 const modelsByRef = computed(() => selection.lookup.value);
-// 要名字的引用：每个角色绑着的。
 watch(() => snapshot.value?.roles, (list) => selection.want((list ?? []).flatMap((role) => (role.model === null ? [] : [role.model]))), {immediate: true});
 
 const LEVEL_LABELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
@@ -82,10 +80,6 @@ type RoleEffort = NonNullable<RoleConfig["effort"]>;
 const FOLLOW = "__follow__";
 type EffortControl = {options: {value: string; label: string; description?: string; disabled?: boolean}[]; value: string; disabled: boolean; placeholder: string; clearable: boolean};
 
-/**
- * 一行的思考档控件：选项来自绑定模型的推理能力，第一项“跟随模型”；没绑定、不推理、不能调档时停用并把原因写在框里（已存的档位
- * 仍显示、可清除）；档位不在新模型的选项里（改绑模型后）时补一个停用的项说明实际用哪一档。
- */
 function effortControl(role: SnapshotRole): EffortControl {
     const stored = role.effort ?? "";
     const follow = {value: FOLLOW, label: text("roles.effort.follow")};
@@ -102,13 +96,11 @@ function effortControl(role: SnapshotRole): EffortControl {
     return {options, value: stored === "" ? FOLLOW : stored, disabled: false, placeholder: "", clearable: false};
 }
 
-/** 每行的思考档控件：随快照算一次，模板里按角色取（一行要读五项）。 */
 const efforts = computed(() => new Map((snapshot.value?.roles ?? []).map((role) => [role.id, effortControl(role)] as const)));
 
 async function setEffort(role: SnapshotRole, value: string): Promise<void> {
     const next = value === FOLLOW || value === "" ? null : value;
     if (next === (role.effort ?? null)) return;
-    // 选项来自模型自己的档位，个别模型有合同枚举之外的档名：服务端的校验会拒收，失败走窗口通知。
     const result = await props.store.call("setRole", {id: role.id, effort: next as RoleEffort | null});
     if (!result.ok) report(role, result.failure);
 }
@@ -117,18 +109,13 @@ async function setIcon(role: SnapshotRole, key: string): Promise<void> {
     const result = await props.store.call("setRole", {id: role.id, icon: key});
     if (!result.ok) report(role, result.failure);
 }
-/** 图标菜单：名字取自语言目录（`roles.icons.<键>`），当前的画勾（radio）。 */
 function iconItemsFor(role: SnapshotRole) {
     const current = role.icon ?? null;
     return ROLE_ICON_KEYS.map((key) => ({id: key, type: "radio" as const, group: "icon", label: text(`roles.icons.${key}`), iconClass: ROLE_ICONS[key], checked: current === key}));
 }
 
-/** 先几档、后专精；专精的第一行上面多一行小标题。 */
-const rows = computed(() => {
-    const all = snapshot.value?.roles ?? [];
-    return [...all.filter((role) => role.axis === "gradient"), ...all.filter((role) => role.axis === "specialist")];
-});
-const firstSpecialist = computed(() => rows.value.find((role) => role.axis === "specialist")?.id ?? null);
+const gradientRoles = computed(() => (snapshot.value?.roles ?? []).filter((role) => role.axis === "gradient"));
+const specialistRoles = computed(() => (snapshot.value?.roles ?? []).filter((role) => role.axis === "specialist"));
 
 function report(role: SnapshotRole, failure: ModelsFailure): void {
     props.reportWriteFailure(text("subject.role", {name: roleName(text, role)}), {reason: failureReason(port, failure), ...failureDetail(failure), uncertain: failure.code === "unknown-outcome"});
@@ -142,10 +129,6 @@ async function bind(role: SnapshotRole, model: string): Promise<void> {
 }
 
 // ---- 自建角色的名字与说明：草稿，失焦或回车时写 ----
-/**
- * 按角色增量更新：快照来了只换没在编辑的角色的草稿（输出 16），正在编辑的那个失焦后再以快照为准。`lastSent` 是最近一次交出去、
- * 还没在快照里回来的值，回车之后紧接着失焦不重复交。
- */
 const drafts = ref(new Map<string, {name: string; description: string}>());
 let editing: string | null = null;
 const lastSent = new Map<string, string>();
@@ -183,16 +166,11 @@ async function rename(role: SnapshotRole): Promise<void> {
     if (!result.ok) lastSent.delete(role.id);
     if (result.ok) return;
     report(role, result.failure);
-    // 写失败：草稿回到实际值（快照没变，上面的 watch 不会触发）。
     Object.assign(draft, {name: role.name, description: role.description});
 }
 
 const page = ref<HTMLElement | null>(null);
 
-/**
- * 打开时定位到一个角色（settings-pages.md 输出 18，对话的“去绑定”用）：角色列表到了再取走，滚到那一行、聚焦它的模型选择框。
- * 不认识的角色 id 取走后忽略。
- */
 watch([() => props.focus, () => snapshot.value?.roles], async ([focus, list]) => {
     if (focus === null || list === undefined) return;
     const id = props.takeFocus();
@@ -209,7 +187,6 @@ async function addRole(): Promise<void> {
         props.reportWriteFailure(text("subject.role", {name: text("roles.newName")}), {reason: failureReason(port, result.failure), ...failureDetail(result.failure), uncertain: result.failure.code === "unknown-outcome"});
         return;
     }
-    // 新角色经快照回来：等它出现后聚焦它的名字框并全选，接着就能改名。
     const id = result.value.id;
     if (!(snapshot.value?.roles ?? []).some((role) => role.id === id)) {
         await new Promise<void>((resolve) => {
@@ -234,7 +211,6 @@ async function removeRole(role: SnapshotRole): Promise<void> {
 function problem(role: SnapshotRole): string {
     if (role.status === "unknown-model") return text("roles.status.unknown-model", {model: role.model ?? ""});
     if (role.status === "no-credentials") {
-        // 用 ChatGPT 登录的服务商没有密钥可设：说登录（settings-pages.md 输出 23）。
         const provider = role.model === null ? undefined : splitReference(role.model)?.provider;
         const signIn = snapshot.value?.providers.find((item) => item.id === provider)?.key.kind === "login";
         return text(signIn ? "roles.status.no-login" : "roles.status.no-credentials", {model: role.model ?? ""});
@@ -245,72 +221,124 @@ function problem(role: SnapshotRole): string {
 
 <template>
     <div ref="page" class="roles-page" data-models-roles-page>
-        <SettingsGroup v-if="snapshot !== null && snapshot.providers.length > 0" :title="text('roles.title')">
-            <div v-for="role in rows" :key="role.id" class="roles-page__item">
-                <h4 v-if="role.id === firstSpecialist" class="roles-page__subhead">{{ text("roles.specialist") }}</h4>
-                <div class="roles-page__row" role="group" :aria-label="roleName(text, role)" :data-role-row="role.id">
-                    <span v-if="role.builtin" class="roles-page__tile" aria-hidden="true"><span :class="roleIconClass(role.id, role.icon)" /></span>
-                    <DropdownMenu v-else :items="iconItemsFor(role)" :disabled="disabled" @select="(key: string) => setIcon(role, key)">
-                        <button type="button" class="roles-page__tile roles-page__tile--button nb-ui-focus-ring" :aria-label="text('roles.effort.iconOf', {name: role.name})" :title="text('roles.effort.pickIcon')" :disabled="disabled" data-role-icon><span :class="roleIconClass(role.id, role.icon)" aria-hidden="true" /></button>
-                    </DropdownMenu>
-                    <div class="roles-page__label">
-                        <template v-if="role.builtin">
+        <p v-if="!store.available.value" class="roles-page__notice" role="status">{{ text("readOnly") }}</p>
+        <template v-if="snapshot !== null">
+            <p class="roles-page__rule" data-roles-rule>{{ text("roles.rule") }}</p>
+
+            <SettingsGroup v-if="gradientRoles.length > 0" :title="text('roles.gradient')">
+                <div v-for="role in gradientRoles" :key="role.id" class="roles-page__item">
+                    <div class="roles-page__row" role="group" :aria-label="roleName(text, role)" :data-role-row="role.id">
+                        <span class="roles-page__tile" aria-hidden="true"><span :class="roleIconClass(role.id, role.icon)" /></span>
+                        <div class="roles-page__label">
                             <span class="roles-page__name">
                                 {{ roleName(text, role) }}
-                                <Badge v-if="role.status === 'unbound'" size="sm" variant="soft" tone="danger" data-role-unbound>{{ text("roles.unbound") }}</Badge>
+                                <span v-if="role.status === 'unbound'" class="roles-page__unbound" data-role-unbound>{{ text("roles.unbound") }}</span>
                             </span>
                             <span class="roles-page__muted">{{ roleDescription(text, role) }}</span>
-                        </template>
-                        <template v-else-if="drafts.get(role.id) !== undefined">
-                            <span class="roles-page__name">
-                                <Input v-model="drafts.get(role.id)!.name" size="sm" :aria-label="text('roles.nameOf', {name: role.name})" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
-                                <Badge v-if="role.status === 'unbound'" size="sm" variant="soft" tone="danger" data-role-unbound>{{ text("roles.unbound") }}</Badge>
-                                <Tooltip :text="text('roles.remove', {name: role.name})">
-                                    <IconButton size="xs" icon-class="i-lucide-trash-2" :aria-label="text('roles.remove', {name: role.name})" :disabled="disabled" @click="removeRole(role)" />
-                                </Tooltip>
-                            </span>
-                            <Input v-model="drafts.get(role.id)!.description" size="sm" :aria-label="text('roles.descriptionOf', {name: role.name})" :placeholder="text('roles.description')" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
-                        </template>
-                        <span v-if="problem(role) !== ''" class="roles-page__problem" data-role-problem>{{ problem(role) }}</span>
-                    </div>
-                    <div class="roles-page__controls">
-                        <div class="roles-page__model" data-role-model>
-                            <SearchSelect
-                                :model-value="role.model ?? ''"
-                                :options="optionsFor(role)"
-                                size="sm"
-                                :placeholder="text('roles.choose')"
-                                :empty-text="text('manage.noMatch')"
-                                :invalid="role.status !== 'ok'"
-                                :disabled="disabled"
-                                :aria-label="roleName(text, role)"
-                                :filter="false"
-                                :selected-label="role.model === null ? '' : modelsByRef.get(role.model)?.name ?? role.model"
-                                @search="(query: string) => (searching = query)"
-                                @update:model-value="(value: string) => bind(role, value)"
-                            />
+                            <span v-if="problem(role) !== ''" class="roles-page__problem" data-role-problem>{{ problem(role) }}</span>
                         </div>
-                        <div class="roles-page__effort" data-role-effort>
-                            <Select
-                                :model-value="efforts.get(role.id)!.value"
-                                :options="efforts.get(role.id)!.options"
-                                size="sm"
-                                :placeholder="efforts.get(role.id)!.placeholder"
-                                :disabled="disabled || efforts.get(role.id)!.disabled"
-                                :aria-label="text('roles.effort.of', {name: roleName(text, role)})"
-                                @update:model-value="(value: string) => setEffort(role, value)"
-                            />
-                            <Tooltip v-if="efforts.get(role.id)!.clearable" :text="text('roles.effort.clear', {name: roleName(text, role)})">
-                                <IconButton size="xs" icon-class="i-lucide-x" :aria-label="text('roles.effort.clear', {name: roleName(text, role)})" :disabled="disabled" data-role-effort-clear @click="setEffort(role, '')" />
-                            </Tooltip>
+                        <div class="roles-page__controls">
+                            <div class="roles-page__model" data-role-model>
+                                <SearchSelect
+                                    :model-value="role.model ?? ''"
+                                    :options="optionsFor(role)"
+                                    size="sm"
+                                    :placeholder="text('roles.choose')"
+                                    :empty-text="text('manage.noMatch')"
+                                    :invalid="role.status !== 'ok'"
+                                    :disabled="disabled"
+                                    :aria-label="roleName(text, role)"
+                                    :filter="false"
+                                    :selected-label="role.model === null ? '' : modelsByRef.get(role.model)?.name ?? role.model"
+                                    @search="(query: string) => (searching = query)"
+                                    @update:model-value="(value: string) => bind(role, value)"
+                                />
+                            </div>
+                            <div class="roles-page__effort" data-role-effort>
+                                <Select
+                                    :model-value="efforts.get(role.id)!.value"
+                                    :options="efforts.get(role.id)!.options"
+                                    size="sm"
+                                    :placeholder="efforts.get(role.id)!.placeholder"
+                                    :disabled="disabled || efforts.get(role.id)!.disabled"
+                                    :aria-label="text('roles.effort.of', {name: roleName(text, role)})"
+                                    @update:model-value="(value: string) => setEffort(role, value)"
+                                />
+                                <Tooltip v-if="efforts.get(role.id)!.clearable" :text="text('roles.effort.clear', {name: roleName(text, role)})">
+                                    <IconButton size="xs" icon-class="i-lucide-x" :aria-label="text('roles.effort.clear', {name: roleName(text, role)})" :disabled="disabled" data-role-effort-clear @click="setEffort(role, '')" />
+                                </Tooltip>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
-            <div class="roles-page__add">
-                <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="disabled" data-role-add @click="addRole">{{ text("roles.add") }}</Button>
-            </div>
-        </SettingsGroup>
+            </SettingsGroup>
+
+            <SettingsGroup :title="text('roles.specialist')">
+                <template #actions>
+                    <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="disabled" data-role-add @click="addRole">{{ text("roles.add") }}</Button>
+                </template>
+                <div v-for="role in specialistRoles" :key="role.id" class="roles-page__item">
+                    <div class="roles-page__row" role="group" :aria-label="roleName(text, role)" :data-role-row="role.id">
+                        <span v-if="role.builtin" class="roles-page__tile" aria-hidden="true"><span :class="roleIconClass(role.id, role.icon)" /></span>
+                        <DropdownMenu v-else :items="iconItemsFor(role)" :disabled="disabled" @select="(key: string) => setIcon(role, key)">
+                            <button type="button" class="roles-page__tile roles-page__tile--button nb-ui-focus-ring" :aria-label="text('roles.effort.iconOf', {name: role.name})" :title="text('roles.effort.pickIcon')" :disabled="disabled" data-role-icon><span :class="roleIconClass(role.id, role.icon)" aria-hidden="true" /></button>
+                        </DropdownMenu>
+                        <div class="roles-page__label">
+                            <template v-if="role.builtin">
+                                <span class="roles-page__name">
+                                    {{ roleName(text, role) }}
+                                    <span v-if="role.status === 'unbound'" class="roles-page__unbound" data-role-unbound>{{ text("roles.unbound") }}</span>
+                                </span>
+                                <span class="roles-page__muted">{{ roleDescription(text, role) }}</span>
+                            </template>
+                            <template v-else-if="drafts.get(role.id) !== undefined">
+                                <span class="roles-page__name">
+                                    <Input v-model="drafts.get(role.id)!.name" size="sm" :aria-label="text('roles.nameOf', {name: role.name})" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
+                                    <span v-if="role.status === 'unbound'" class="roles-page__unbound" data-role-unbound>{{ text("roles.unbound") }}</span>
+                                    <Tooltip :text="text('roles.remove', {name: role.name})">
+                                        <IconButton size="xs" icon-class="i-lucide-trash-2" :aria-label="text('roles.remove', {name: role.name})" :disabled="disabled" @click="removeRole(role)" />
+                                    </Tooltip>
+                                </span>
+                                <Input v-model="drafts.get(role.id)!.description" size="sm" :aria-label="text('roles.descriptionOf', {name: role.name})" :placeholder="text('roles.description')" :disabled="disabled" @focusin="startEditing(role)" @focusout="finishEditing(role)" @keydown.enter="rename(role)" />
+                            </template>
+                            <span v-if="problem(role) !== ''" class="roles-page__problem" data-role-problem>{{ problem(role) }}</span>
+                        </div>
+                        <div class="roles-page__controls">
+                            <div class="roles-page__model" data-role-model>
+                                <SearchSelect
+                                    :model-value="role.model ?? ''"
+                                    :options="optionsFor(role)"
+                                    size="sm"
+                                    :placeholder="text('roles.choose')"
+                                    :empty-text="text('manage.noMatch')"
+                                    :invalid="role.status !== 'ok'"
+                                    :disabled="disabled"
+                                    :aria-label="roleName(text, role)"
+                                    :filter="false"
+                                    :selected-label="role.model === null ? '' : modelsByRef.get(role.model)?.name ?? role.model"
+                                    @search="(query: string) => (searching = query)"
+                                    @update:model-value="(value: string) => bind(role, value)"
+                                />
+                            </div>
+                            <div class="roles-page__effort" data-role-effort>
+                                <Select
+                                    :model-value="efforts.get(role.id)!.value"
+                                    :options="efforts.get(role.id)!.options"
+                                    size="sm"
+                                    :placeholder="efforts.get(role.id)!.placeholder"
+                                    :disabled="disabled || efforts.get(role.id)!.disabled"
+                                    :aria-label="text('roles.effort.of', {name: roleName(text, role)})"
+                                    @update:model-value="(value: string) => setEffort(role, value)"
+                                />
+                                <Tooltip v-if="efforts.get(role.id)!.clearable" :text="text('roles.effort.clear', {name: roleName(text, role)})">
+                                    <IconButton size="xs" icon-class="i-lucide-x" :aria-label="text('roles.effort.clear', {name: roleName(text, role)})" :disabled="disabled" data-role-effort-clear @click="setEffort(role, '')" />
+                                </Tooltip>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </SettingsGroup>
+        </template>
     </div>
 </template>
 
@@ -319,18 +347,23 @@ function problem(role: SnapshotRole): string {
     min-width: 0;
 }
 
+.roles-page__notice {
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-xs);
+    color: var(--status-warning);
+}
+
+.roles-page__rule {
+    margin: 0 0 var(--space-5);
+    font-size: var(--text-xs);
+    line-height: 20px;
+    color: var(--text-secondary);
+}
+
 .roles-page__muted {
     font-size: var(--text-xs);
     line-height: 18px;
     color: var(--text-muted);
-}
-
-.roles-page__subhead {
-    margin: 0;
-    padding-top: var(--space-5);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    color: var(--text-secondary);
 }
 
 .roles-page__row {
@@ -350,7 +383,7 @@ function problem(role: SnapshotRole): string {
     padding: 0;
     border: 0;
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    background: color-mix(in srgb, var(--accent-main) 10%, transparent);
     font-size: 16px;
     color: var(--accent-text);
 }
@@ -361,7 +394,7 @@ function problem(role: SnapshotRole): string {
 }
 
 .roles-page__tile--button:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: color-mix(in srgb, var(--accent-main) 18%, transparent);
 }
 
 .roles-page__tile--button:disabled {
@@ -384,6 +417,18 @@ function problem(role: SnapshotRole): string {
     font-weight: var(--weight-medium);
 }
 
+.roles-page__unbound {
+    flex-shrink: 0;
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--status-danger) 12%, transparent);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    line-height: 18px;
+    color: var(--status-danger);
+    user-select: none;
+}
+
 .roles-page__problem {
     font-size: var(--text-xs);
     color: var(--status-danger);
@@ -397,12 +442,13 @@ function problem(role: SnapshotRole): string {
 }
 
 .roles-page__model {
-    width: 208px;
+    width: 216px;
 }
 
+/* 放宽思考档下拉宽度，避免“这个模型不会思考”“跟着模型”截断。 */
 .roles-page__effort {
     display: flex;
-    width: 112px;
+    width: 156px;
     align-items: center;
     gap: var(--space-1);
 }
@@ -412,14 +458,8 @@ function problem(role: SnapshotRole): string {
     flex: 1;
 }
 
-/* 与上面各行的名字对齐：让出图标那一列。 */
-.roles-page__add {
-    padding-block: var(--space-3);
-    padding-left: calc(30px + var(--space-5));
-}
-
 /* 卡片不够宽时两个下拉换到名字下面，一行排满。 */
-@container (max-width: 560px) {
+@container (max-width: 600px) {
     .roles-page__row {
         flex-wrap: wrap;
     }
@@ -437,6 +477,10 @@ function problem(role: SnapshotRole): string {
         width: auto;
         min-width: 0;
         flex: 1;
+    }
+
+    .roles-page__effort {
+        width: 148px;
     }
 }
 </style>

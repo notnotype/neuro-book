@@ -116,29 +116,54 @@ async function openModels(page: Page, path = "/workbench"): Promise<void> {
 const providers = (page: Page): Locator => page.locator("[data-provider-item]");
 const provider = (page: Page, id: string): Locator => page.locator(`[data-provider-item="${id}"]`);
 const toggle = (scope: Locator): Locator => scope.locator("[data-provider-toggle]");
+const detail = (page: Page): Locator => page.locator("[data-provider-detail]");
 const model = (page: Page, id: string): Locator => page.locator(`[data-model-row="${id}"]`);
-const picked = (page: Page, id: string): Locator => model(page, id).getByRole("checkbox");
-/** 复选框本身藏着（看得见的是外面画的那一格），用户点的是标签。 */
-const pick = (page: Page, id: string): Promise<void> => model(page, id).locator("label:has(input[type=checkbox])").click();
+const picked = (page: Page, id: string): Locator => model(page, id).getByRole("switch");
+const pick = (page: Page, id: string): Promise<void> => picked(page, id).click();
 
-/** 展开一家：第一家打开页面时已经展开。 */
-async function expand(scope: Locator): Promise<void> {
-    if (await toggle(scope).getAttribute("aria-expanded") !== "true") await toggle(scope).click();
-    await expect(scope.locator("[data-provider-detail]")).toBeVisible();
+/** 切到顶部某个分段（服务商 / 谁来做 / 保护与压缩）。 */
+async function switchTab(page: Page, name: string): Promise<void> {
+    await page.locator("[data-models-tabs]").getByRole("radio", {name}).click();
 }
-const openMore = (scope: Locator): Promise<void> => scope.locator("[data-provider-advanced]").click();
-/** 存过密钥时先点“换一把”才有框。 */
-async function setKey(scope: Locator, value: string): Promise<void> {
-    if (await scope.locator("[data-key-stored]").isVisible()) await scope.locator("[data-key-replace]").click();
-    const key = scope.locator("[data-key-input]");
+
+/** 选中一家服务商并等待右侧详情切过去。 */
+async function selectProvider(page: Page, id: string): Promise<void> {
+    const item = toggle(provider(page, id));
+    if (await item.getAttribute("aria-expanded") !== "true") await item.click();
+    await expect(page.locator(`[data-provider-detail="${id}"]`)).toBeVisible();
+}
+
+/** 若健康态连接区收起，点 1 行摘要条展开。 */
+async function expandConnection(page: Page): Promise<void> {
+    const summary = detail(page).locator("[data-conn-summary]");
+    if (await summary.isVisible()) await summary.click();
+    await expect(detail(page).locator("[data-conn-expanded]")).toBeVisible();
+}
+
+async function openMore(page: Page): Promise<void> {
+    await expandConnection(page);
+    const trigger = detail(page).locator("[data-provider-advanced]");
+    if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+    await expect(detail(page).locator("[data-source-status]")).toBeVisible();
+}
+
+async function setKey(page: Page, value: string): Promise<void> {
+    await expandConnection(page);
+    const key = detail(page).locator("[data-key-input] input, input[data-key-input]").first();
     await key.fill(value);
     await key.press("Enter");
 }
 
-/** 在“接上一家”里走到中转站或本机那一页，填好地址；面板没开时先点开。 */
+/** 从粘性头部 ⋯ 菜单里点某一项。 */
+async function pickHeaderMenu(page: Page, label: string): Promise<void> {
+    await detail(page).locator("[data-provider-more]").click();
+    await page.getByRole("menuitem", {name: label}).click();
+}
+
+/** 在“接一家”里走到中转站或本机那一页，填好地址；面板没开时先点开。 */
 async function connectTo(page: Page, target: "relay" | "local", key?: string): Promise<void> {
     const panel = page.locator("[data-connect-page]");
-    if (await panel.count() === 0) await page.locator("[data-provider-add]").click();
+    if (await panel.count() === 0) await page.locator("[data-provider-add]:visible").first().click();
     await panel.locator("[data-connect-others]").click();
     await panel.locator(`[data-connect-provider='${target}']`).click();
     await panel.locator("[data-connect-url]").fill(base);
@@ -163,48 +188,57 @@ async function finishWithWindow(page: Page, others: readonly Page[] = []): Promi
     for (let step = 0; step < 3; step += 1) await panel.locator("[data-connect-back]").click();
     await panel.locator("[data-connect-leave]").click();
     await expect(panel).toHaveCount(0);
-    await expect(page.locator("[data-provider-add]")).toBeFocused();
+    await expect(page.locator("[data-provider-add]:visible").first()).toBeFocused();
 }
 
-test("验收 1：接上一家中转站、换密钥与 env:、重新拉取、补字段后启用、测试失败看原因、绑主力、停用先确认、去掉后焦点与角色", async ({page}) => {
+test("验收 1：接上一家中转站、换密钥与 Esc 不关窗、env:、重新拉取、补字段后启用、测试失败看原因、绑主力、停用先确认、去掉后焦点与角色", async ({page}) => {
     await launch();
     await openModels(page);
-    // 一家都没有：“接上一家”自己开着，没有“先不接”；“谁来做”还不画。
+    // 一家都没有：“接一家”自己开着，没有“先不接”；切到“谁来做”也能看到角色表。
     await expect(page.locator("[data-connect-page='pick']")).toBeVisible();
     await expect(page.locator("[data-connect-leave]")).toHaveCount(0);
-    await expect(page.locator("[data-role-row]")).toHaveCount(0);
+    await switchTab(page, "谁来做");
+    await expect(page.locator("[data-role-row='main']")).toBeVisible();
+    await switchTab(page, "服务商");
     await connectTo(page, "relay", "sk-e2e-not-real-0001");
     await finishWithWindow(page);
 
-    // 一家一行，名字取地址的主机名；展开以后就地改。
+    // 侧栏显示这一家，名字取地址的主机名；健康态连接区收成 1 行摘要。
     const relay = providers(page).first();
     await expect(relay).toContainText("127.0.0.1");
-    await expand(relay);
-    // 密钥存着：不显示原文。换成 env: 引用、变量不在启动环境里时标出；再换回来，提示收掉。
-    await expect(relay.locator("[data-key-stored]")).toBeVisible();
-    await setKey(relay, "env:NBOOK_E2E_NO_SUCH_KEY");
-    await expect(relay.locator("[data-key-problem]")).toContainText("NBOOK_E2E_NO_SUCH_KEY");
-    await setKey(relay, "sk-e2e-not-real-0001");
-    await expect(relay.locator("[data-key-problem]")).toHaveCount(0);
-    await expect(relay.locator("[data-key-stored]")).toBeVisible();
-    await expect(relay.locator("[data-key-input]")).toHaveCount(0);
+    await expect(detail(page)).toBeVisible();
+    await expandConnection(page);
+    // 密钥框按 Esc 只取消输入，绝不关闭设置窗口；常驻清除按钮存在。
+    await expect(detail(page).locator("[data-key-clear]")).toBeVisible();
+    const keyBox = detail(page).locator("[data-key-input] input, input[data-key-input]").first();
+    await keyBox.fill("sk-temp-draft");
+    await keyBox.press("Escape");
+    await expect(keyBox).toHaveValue("");
+    await expect(page.locator("[data-settings-window]")).toBeVisible();
+
+    // 换成 env: 引用、变量不在启动环境里时标出；再换回来，提示收掉。
+    await setKey(page, "env:NBOOK_E2E_NO_SUCH_KEY");
+    await expect(detail(page).locator("[data-key-problem]")).toContainText("NBOOK_E2E_NO_SUCH_KEY");
+    await setKey(page, "sk-e2e-not-real-0001");
+    await expect(detail(page).locator("[data-key-problem]")).toHaveCount(0);
+    await expect(detail(page).locator("[data-key-stored]")).toHaveCount(1);
 
     // 服务商的列表：空白模板里类型不明的两个模型都列出来；列表不报上下文窗口，没填过的那个标“缺上下文窗口”、不能启用。
-    await openMore(relay);
-    const source = relay.locator("[data-source-status]");
+    await openMore(page);
+    const source = detail(page).locator("[data-source-status]");
     await expect(source).toContainText("更新于");
     await expect(model(page, "story-model-a")).toContainText("缺上下文窗口");
     await expect(model(page, "story-model-b")).toBeVisible();
     await expect(picked(page, "story-model-a")).toBeDisabled();
     // 重新拉取：端点再收到一次列表请求，完成后照样是这两个。
     const before = listed;
-    await relay.locator("[data-source-refresh]").click();
+    await detail(page).locator("[data-source-refresh]").click();
     await expect.poll(() => listed).toBe(before + 1);
     await expect(source).toContainText("更新于");
     await expect(page.locator("[data-model-row]")).toHaveCount(2);
 
     // 挑模型：像向量模型的不自动加入，在“类型不明”一组里；加入后进列表，缺上下文窗口、不能启用。
-    await relay.locator("[data-models-manage]").click();
+    await detail(page).locator("[data-models-manage]").click();
     const manage = page.locator("[data-manage-models-dialog]");
     const unknown = manage.locator("[data-manage-group='unknown']");
     await expect(unknown).toContainText("类型不明");
@@ -233,7 +267,8 @@ test("验收 1：接上一家中转站、换密钥与 env:、重新拉取、补�
     await failure.getByRole("button", {name: "再试一次"}).click();
     await expect(model(page, "story-model-a").locator("[data-check-ok]")).toBeVisible();
 
-    // 同一页下面的“谁来做”：给主力绑这个模型。
+    // 顶部分段切到“谁来做”：给主力绑这个模型。
+    await switchTab(page, "谁来做");
     const main = page.locator("[data-role-row='main']");
     const mainModel = main.locator("[data-role-model]").getByRole("combobox");
     await mainModel.click();
@@ -241,7 +276,8 @@ test("验收 1：接上一家中转站、换密钥与 env:、重新拉取、补�
     await page.getByRole("option", {name: /story-model-a/u}).click();
     await expect(main.locator("[data-role-unbound]")).toHaveCount(0);
 
-    // 停用被主力用着的模型：先在行内确认。
+    // 切回“服务商”，停用被主力用着的模型：先在行内确认。
+    await switchTab(page, "服务商");
     await expect(model(page, "story-model-a")).toContainText("主力");
     await pick(page, "story-model-a");
     const confirm = model(page, "story-model-a").locator("[data-model-confirm]");
@@ -249,8 +285,8 @@ test("验收 1：接上一家中转站、换密钥与 env:、重新拉取、补�
     await confirm.getByRole("button", {name: "取消"}).click();
     await expect(picked(page, "story-model-a")).toBeChecked();
 
-    // 去掉这家：确认框写明受影响的角色；去掉后回到“接上一家”，焦点在它的第一个选项。
-    await relay.locator("[data-provider-remove]").click();
+    // 去掉这家：从头部 ⋯ 菜单触发，确认框写明受影响的角色；去掉后回到“接一家”，焦点在它的第一个选项。
+    await pickHeaderMenu(page, "删除这家服务商…");
     const alert = page.getByRole("alertdialog");
     await expect(alert).toContainText("主力");
     await alert.getByRole("button", {name: "去掉"}).click();
@@ -261,42 +297,38 @@ test("验收 1：接上一家中转站、换密钥与 env:、重新拉取、补�
 test("验收 5：测接口格式（没有可用的模型时填一个、每种恰好一次请求、换了密钥后结果置灰）；测全部超过 20 个先确认，收起什么都不发，确认后逐个测完", async ({page}) => {
     await launch([custom("relay", "中转站")]);
     await openModels(page);
-    const relay = provider(page, "relay");
-    await expand(relay);
-    await setKey(relay, "sk-e2e-not-real-0002");
-    await openMore(relay);
-    await expect(relay.locator("[data-source-status]")).toContainText("更新于");
+    await selectProvider(page, "relay");
+    await setKey(page, "sk-e2e-not-real-0002");
+    await openMore(page);
+    await expect(detail(page).locator("[data-source-status]")).toContainText("更新于");
 
     // 列表里的都类型不明、没有窗口：没有能拿来测的模型，填一个再测。
-    await relay.locator("[data-api-detect-start]").click();
-    const modelInput = relay.locator("[data-api-detect-model] input, input[data-api-detect-model]").first();
+    await detail(page).locator("[data-api-detect-start]").click();
+    const modelInput = detail(page).locator("[data-api-detect-model] input, input[data-api-detect-model]").first();
     await expect(modelInput).toBeVisible();
     posts.length = 0;
     await modelInput.fill("story-model-a");
     await modelInput.press("Enter");
-    const rows = relay.locator("[data-api-detect-row]");
+    const rows = detail(page).locator("[data-api-detect-row]");
     await expect(rows).toHaveCount(4);
-    // 输入框随块换掉，焦点交给“测一下”按钮（测的时候是同一个按钮）。
-    await expect(relay.locator("[data-api-detect-start], [data-api-detect-cancel]")).toBeFocused();
-    await expect(relay.locator("[data-api-detect-row='openai-completions'] [data-api-detect-using]")).toBeVisible();
-    await expect(relay.locator("[data-api-detect-row='openai-completions']")).toHaveAttribute("data-ok", "");
-    for (const api of ["openai-responses", "anthropic-messages", "google-generative-ai"]) await expect(relay.locator(`[data-api-detect-row='${api}']`)).toContainText("HTTP 404");
-    // 每种协议恰好一次（OMP 对 Responses 与 Anthropic 的失败会在内层重发）。
+    await expect(detail(page).locator("[data-api-detect-start], [data-api-detect-cancel]")).toBeFocused();
+    await expect(detail(page).locator("[data-api-detect-row='openai-completions'] [data-api-detect-using]")).toBeVisible();
+    await expect(detail(page).locator("[data-api-detect-row='openai-completions']")).toHaveAttribute("data-ok", "");
+    for (const api of ["openai-responses", "anthropic-messages", "google-generative-ai"]) await expect(detail(page).locator(`[data-api-detect-row='${api}']`)).toContainText("HTTP 404");
     expect(posts).toHaveLength(4);
     expect(new Set(posts.map((path) => (path.endsWith("/chat/completions") ? "completions" : path.endsWith("/responses") ? "responses" : path.endsWith("/messages") ? "anthropic" : path.includes(":streamGenerateContent") ? "gemini" : path)))).toEqual(new Set(["completions", "responses", "anthropic", "gemini"]));
     // 换了密钥：结果对不上现在的配置，整块置灰。
-    await setKey(relay, "sk-e2e-not-real-0003");
-    await expect(relay.locator("[data-api-detect-stale]")).toBeVisible();
+    await setKey(page, "sk-e2e-not-real-0003");
+    await expect(detail(page).locator("[data-api-detect-stale]")).toBeVisible();
 
     // 测全部：列表换成 24 个带窗口的（自动加入并启用），超过 20 个先确认。
     bigList = true;
     try {
-        await relay.locator("[data-source-refresh]").click();
+        await detail(page).locator("[data-source-refresh]").click();
         await expect(page.locator("[data-model-row]")).toHaveCount(24);
         posts.length = 0;
-        const checkAll = relay.locator("[data-models-check-all]");
+        const checkAll = detail(page).locator("[data-models-check-all]");
         await checkAll.click();
-        // 确认是贴在按钮上的小浮层（不挡页面）：再点一次按钮收起，什么都不发。
         const confirmAll = page.locator("[data-check-all-confirm]");
         await expect(confirmAll).toContainText("测一下 中转站 的 24 个模型？");
         await checkAll.click();
@@ -323,15 +355,14 @@ test("验收 2：两个窗口同开“服务商与模型”，一处接上、改
         await finishWithWindow(a, [b]);
         await expect(providers(b)).toHaveCount(1);
 
-        const [first, second] = [providers(a).first(), providers(b).first()];
-        await expand(first);
-        const url = first.locator("[data-url-input]");
+        await expandConnection(a);
+        const url = detail(a).locator("[data-url-input] input, input[data-url-input]").first();
         await url.fill("http://127.0.0.1:1/v1");
         await url.press("Enter");
-        await expand(second);
-        await expect(second.locator("[data-url-input]")).toHaveValue("http://127.0.0.1:1/v1");
+        await expandConnection(b);
+        await expect(detail(b).locator("[data-url-input] input, input[data-url-input]").first()).toHaveValue("http://127.0.0.1:1/v1");
 
-        await first.locator("[data-provider-remove]").click();
+        await pickHeaderMenu(a, "删除这家服务商…");
         await a.getByRole("alertdialog").getByRole("button", {name: "去掉"}).click();
         await expect(providers(b)).toHaveCount(0);
     } finally {
@@ -340,17 +371,17 @@ test("验收 2：两个窗口同开“服务商与模型”，一处接上、改
     }
 });
 
-test("验收 3：窄窗口里照样一家一行、就地改；写不进去时窗口发通知、控件回到实际值；看着一本书时这一页只能看，写明在“所有作品”里改", async ({page}) => {
+test("验收 3：窄窗口里侧栏收成下拉照样能改；写不进去时窗口发通知、控件回到实际值；看着一本书时这一页只能看，写明在“所有作品”里改", async ({page}) => {
     await launch([custom("relay", "窄窗口")]);
-    await page.setViewportSize({width: 700, height: 700});
+    await page.setViewportSize({width: 720, height: 700});
     await openModels(page);
-    const relay = provider(page, "relay");
-    await expand(relay);
+    await expect(page.locator("[data-provider-narrow-bar]")).toBeVisible();
+    await expandConnection(page);
 
     // 设置文件只读：改地址写不进去，窗口发通知，地址框回到实际值。
     await chmod(join(stateRoot, "settings.json"), 0o444);
     try {
-        const url = relay.locator("[data-url-input]");
+        const url = detail(page).locator("[data-url-input] input, input[data-url-input]").first();
         await url.fill("http://127.0.0.1:2/v1");
         await url.press("Enter");
         await expect(page.locator("[data-notification-stack]")).toContainText("设置没有保存");
@@ -370,28 +401,25 @@ test("验收 3：窄窗口里照样一家一行、就地改；写不进去时窗
     await expect(settingsSection(page, "nbook.models.providers").locator(".settings-part__body")).not.toHaveAttribute("inert", "");
 });
 
-test("去掉一家与焦点：取消后回到“去掉”；去掉中间一家，焦点到下一家那一行；去掉最后一家，焦点到上一家", async ({page}) => {
+test("去掉一家与焦点：取消后回到头部更多按钮；去掉中间一家，焦点到下一家那一行；去掉最后一家，焦点到上一家", async ({page}) => {
     await launch([custom("jia", "甲"), custom("yi", "乙"), custom("bing", "丙")]);
     await openModels(page);
-    // 一行的名称是服务商名与在用的个数，行尾的原因是描述。
     await expect(toggle(provider(page, "yi"))).toHaveAccessibleName(/^乙/u);
     await expect(toggle(provider(page, "yi"))).toHaveAccessibleDescription("没有密钥");
-    // 一次只展开一家。
     await expect(toggle(provider(page, "jia"))).toHaveAttribute("aria-expanded", "true");
-    await expand(provider(page, "yi"));
+    await selectProvider(page, "yi");
     await expect(toggle(provider(page, "jia"))).toHaveAttribute("aria-expanded", "false");
 
-    const remove = provider(page, "yi").locator("[data-provider-remove]");
-    await remove.click();
+    await pickHeaderMenu(page, "删除这家服务商…");
     await page.getByRole("alertdialog").getByRole("button", {name: "取消"}).click();
-    await expect(remove).toBeFocused();
-    await remove.click();
+    await expect(detail(page).locator("[data-provider-more]")).toBeFocused();
+    await pickHeaderMenu(page, "删除这家服务商…");
     await page.getByRole("alertdialog").getByRole("button", {name: "去掉"}).click();
     await expect(provider(page, "yi")).toHaveCount(0);
     await expect(toggle(provider(page, "bing"))).toBeFocused();
 
-    await expand(provider(page, "bing"));
-    await provider(page, "bing").locator("[data-provider-remove]").click();
+    await selectProvider(page, "bing");
+    await pickHeaderMenu(page, "删除这家服务商…");
     await page.getByRole("alertdialog").getByRole("button", {name: "去掉"}).click();
     await expect(toggle(provider(page, "jia"))).toBeFocused();
 });
@@ -425,34 +453,31 @@ function solidPng(side: number): Buffer {
     return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-test("验收 4：改名、复制一份、上传图标；模型搜索与系列收起；移出一个来源模型再从挑模型加回来；390 宽没有横向溢出", async ({page}) => {
+test("验收 4：改名、复制一份、上传图标；模型搜索与粗品牌收起；移出一个来源模型再从挑模型加回来；390 宽没有横向溢出", async ({page}) => {
     await launch([fromTemplate("deepseek", "DeepSeek"), fromTemplate("openrouter", "OpenRouter")]);
     await openModels(page);
-    const deepseek = provider(page, "deepseek");
-    await expand(deepseek);
-    await openMore(deepseek);
+    await selectProvider(page, "deepseek");
 
-    // 改名：点铅笔、回车提交；这一行的名字跟着变。
-    await deepseek.locator("[data-provider-rename]").click();
-    const nameInput = deepseek.locator("[data-provider-name-input] input, input[data-provider-name-input]").first();
+    // 改名：头部直接点铅笔、回车提交；侧栏里的名字跟着变。
+    await detail(page).locator("[data-provider-rename]").click();
+    const nameInput = detail(page).locator("[data-provider-name-input] input, input[data-provider-name-input]").first();
     await nameInput.fill("备用 DeepSeek");
     await nameInput.press("Enter");
-    await expect(toggle(deepseek)).toContainText("备用 DeepSeek");
+    await expect(toggle(provider(page, "deepseek"))).toContainText("备用 DeepSeek");
 
-    // 复制一份：展开副本，焦点到它那一行。
-    await deepseek.locator("[data-provider-duplicate]").click();
+    // 复制一份：经头部 ⋯ 菜单，选中副本，焦点在侧栏对应项。
+    await pickHeaderMenu(page, "复制一份");
     await expect(providers(page)).toHaveCount(3);
     const copy = provider(page, "deepseek-copy");
     await expect(toggle(copy)).toBeFocused();
     await expect(toggle(copy)).toHaveAttribute("aria-expanded", "true");
 
-    // 上传图标：浏览器里缩图、服务端校验后存成文件，图标按钮与这一行换成读取路由的图。
-    await openMore(copy);
-    await copy.locator("[data-provider-icon-button]").click();
+    // 上传图标：头部直接点图标按钮，浏览器缩图、服务端校验存成文件。
+    await detail(page).locator("[data-provider-icon-button]").click();
     const panel = page.locator("[data-provider-icon-panel]");
     await panel.getByRole("radio", {name: "上传"}).click();
     await panel.locator("[data-icon-file]").setInputFiles({name: "logo.png", mimeType: "image/png", buffer: solidPng(300)});
-    const headerImage = copy.locator("[data-provider-icon-button] img");
+    const headerImage = detail(page).locator("[data-provider-icon-button] img");
     await expect(headerImage).toHaveAttribute("src", /\/api\/nbook\.models\/icons\/[a-f0-9]{64}\.png$/u);
     const iconUrl = new URL((await headerImage.getAttribute("src"))!, server!.url).href;
     await expect(toggle(copy).locator("img")).toHaveAttribute("src", /\/api\/nbook\.models\/icons\/[a-f0-9]{64}\.png$/u);
@@ -464,40 +489,43 @@ test("验收 4：改名、复制一份、上传图标；模型搜索与系列收
     await expect(panel).toHaveCount(0);
 
     // 第一份：移出一个来源模型，它不在列表里了；在挑模型里加回来。
-    await expand(deepseek);
-    const rows = deepseek.locator("[data-model-row]");
+    await selectProvider(page, "deepseek");
+    const rows = detail(page).locator("[data-model-row]");
     await expect(rows.first()).toBeVisible();
     const before = await rows.count();
     const victim = (await rows.first().getAttribute("data-model-row"))!;
-    const victimRow = deepseek.locator(`[data-model-row="${victim}"]`);
-    await deepseek.locator("[data-models-manage]").click();
+    const victimRow = detail(page).locator(`[data-model-row="${victim}"]`);
+    await detail(page).locator("[data-models-manage]").click();
     const manage = page.locator("[data-manage-models-dialog]");
     await manage.locator(`[data-manage-item="${victim}"] [data-manage-toggle]`).click();
     await manage.getByRole("button", {name: "完成"}).click();
     await expect(manage).toHaveCount(0);
     await expect(victimRow).toHaveCount(0);
     await expect(rows).toHaveCount(before - 1);
-    await deepseek.locator("[data-models-manage]").click();
+    await detail(page).locator("[data-models-manage]").click();
     await manage.locator(`[data-manage-item="${victim}"] [data-manage-toggle]`).click();
     await manage.getByRole("button", {name: "完成"}).click();
     await expect(victimRow).toBeVisible();
 
-    // 几百个模型的模板：系列默认收起、不渲染行；搜索展开命中的组。
-    const openrouter = provider(page, "openrouter");
-    await expand(openrouter);
-    await expect(openrouter.locator(".provider-detail__series").first()).toBeVisible();
-    await expect(openrouter.locator("[data-model-row]")).toHaveCount(0);
-    await openrouter.locator("[data-models-search] input, input[data-models-search]").first().fill("claude");
-    await expect(openrouter.locator("[data-model-row]").first()).toBeVisible();
-    for (const id of await openrouter.locator("[data-model-row]").evaluateAll((items) => items.map((item) => item.getAttribute("data-model-row") ?? ""))) expect(id.toLowerCase()).toContain("claude");
+    // 几百个模型的模板：粗品牌默认收起、不渲染行；搜索平铺展开命中项。
+    await selectProvider(page, "openrouter");
+    await expect(detail(page).locator("[data-model-brand-group]").first()).toBeVisible();
+    await expect(detail(page).locator("[data-model-row]")).toHaveCount(0);
+    await detail(page).locator("[data-models-search] input, input[data-models-search]").first().fill("claude");
+    await expect(detail(page).locator("[data-model-row]").first()).toBeVisible();
+    for (const id of await detail(page).locator("[data-model-row]").evaluateAll((items) => items.map((item) => item.getAttribute("data-model-row") ?? ""))) expect(id.toLowerCase()).toContain("claude");
 
-    // 390 宽：页面与服务商一段都没有横向溢出。
+    // 390 宽：服务商与谁来做两个分段都没有横向溢出。
     await page.setViewportSize({width: 390, height: 800});
-    const overflow = await page.evaluate(() => [document.documentElement, document.querySelector("[data-models-providers-page]"), document.querySelector("[data-models-roles-page]")].map((element) => (element === null ? -1 : element.scrollWidth - element.clientWidth)));
-    expect(overflow).toEqual([0, 0, 0]);
+    const provOverflow = await page.evaluate(() => [document.documentElement, document.querySelector("[data-models-providers-page]")].map((element) => (element === null ? -1 : element.scrollWidth - element.clientWidth)));
+    expect(provOverflow).toEqual([0, 0]);
+    await switchTab(page, "谁来做");
+    await expect(page.locator("[data-models-roles-page]")).toBeVisible();
+    const rolesOverflow = await page.evaluate(() => [document.documentElement, document.querySelector("[data-models-roles-page]")].map((element) => (element === null ? -1 : element.scrollWidth - element.clientWidth)));
+    expect(rolesOverflow).toEqual([0, 0]);
 });
 
-test("验收 6：接上这台电脑上的模型：没说一次能读多少的当场填，开始用只绑主力、展开新接上的这家；另一个点“缺上下文窗口”直接补，补完能启用", async ({page}) => {
+test("验收 6：接上这台电脑上的模型：没说一次能读多少的当场填，开始用只绑主力、选中新接上的这家；另一个点“缺上下文窗口”直接补，补完能启用", async ({page}) => {
     await launch();
     await openModels(page);
     const panel = page.locator("[data-connect-page]");
@@ -507,7 +535,6 @@ test("验收 6：接上这台电脑上的模型：没说一次能读多少的当
     await panel.locator("[data-connect-url]").fill(base);
     await panel.locator("[data-connect-submit]").click();
     await expect(panel).toHaveAttribute("data-connect-failure", "window", {timeout: 30_000});
-    // 就在失败说明里填：没填时主按钮停用，填了接着连。
     await expect(panel.locator("[data-connect-submit]")).toBeDisabled();
     await expect(panel.locator("input[data-connect-failure-model], [data-connect-failure-model] input").first()).toHaveValue("story-model-a");
     const connectWindow = panel.locator("input[data-connect-failure-window], [data-connect-failure-window] input").first();
@@ -518,13 +545,10 @@ test("验收 6：接上这台电脑上的模型：没说一次能读多少的当
     await expect(page.locator("[data-connect-page='pick-model']")).toBeVisible({timeout: 30_000});
     await panel.locator("[data-connect-use]").click();
 
-    // 接好：收起“接上一家”，展开这一家；只绑了主力，别的几档还没绑。
+    // 接好：收起“接一家”，选中这一家；检查启用的与缺窗口的模型，再切“谁来做”看只绑了主力。
     await expect(panel).toHaveCount(0);
     const local = providers(page).first();
     await expect(toggle(local)).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator("[data-role-row='main'] [data-role-unbound]")).toHaveCount(0);
-    const rows = page.locator("[data-role-row]");
-    await expect(page.locator("[data-role-row] [data-role-unbound]")).toHaveCount(await rows.count() - 1);
     await expect(picked(page, "story-model-a")).toBeChecked();
     await expect(picked(page, "story-model-b")).toBeDisabled();
 
@@ -537,4 +561,9 @@ test("验收 6：接上这台电脑上的模型：没说一次能读多少的当
     await edit.getByRole("button", {name: "保存"}).click();
     await expect(edit).toHaveCount(0);
     await expect(picked(page, "story-model-b")).toBeEnabled();
+
+    await switchTab(page, "谁来做");
+    await expect(page.locator("[data-role-row='main'] [data-role-unbound]")).toHaveCount(0);
+    const roleRows = page.locator("[data-role-row]");
+    await expect(page.locator("[data-role-row] [data-role-unbound]")).toHaveCount(await roleRows.count() - 1);
 });

@@ -1598,3 +1598,89 @@ describe("左栏、搜索结果与命中高亮（输出 1、21）", () => {
         expect(marks("x.editor/special")).toEqual([]);
     });
 });
+
+describe("服务商与模型页顶三分段与定位联动", () => {
+    const text = (zh: string) => ({"zh-CN": zh, "en-US": zh});
+    const stubPage = (label: string) => defineComponent({
+        props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+        setup(props) {
+            const received = ref<string | null>(null);
+            watch(() => props.context.focus.value, (value) => {
+                if (value !== null) received.value = props.context.takeFocus();
+            }, {immediate: true});
+            return () => h("div", {"data-stub-page": label, "data-stub-focus": received.value ?? ""}, label);
+        },
+    });
+
+    async function mountModelsWindow() {
+        const appearance = defineSetting({plugin: "x.ui", name: "theme", schema: Type.String(), default: "warm", layers: ["user"], title: text("外观样式"), section: "x.ui.appearance"});
+        const retries = defineSetting({plugin: "nbook.agent", name: "modelRetries", schema: Type.Integer({minimum: 0}), default: 5, layers: ["user"], title: text("失败重试次数"), section: "nbook.agent.reliability", group: "requests"});
+        const compaction = defineSetting({plugin: "nbook.models", name: "compaction", schema: Type.String(), default: "reserve", layers: ["user"], title: text("到多长就自动压缩"), section: "nbook.models.compaction"});
+        const host = createSettingsHost({
+            settings: [
+                {plugin: "x.ui", definition: appearance as SettingDefinition<unknown>},
+                {plugin: "nbook.agent", definition: retries as SettingDefinition<unknown>},
+                {plugin: "nbook.models", definition: compaction as SettingDefinition<unknown>},
+            ],
+            sections: [
+                {id: "x.ui.appearance", plugin: "x.ui", kind: "list", declaration: {title: text("外观"), icon: "i-lucide-palette", category: "app", place: "appearance"}},
+                {id: "nbook.models.providers", plugin: "nbook.models", kind: "page", declaration: {title: text("服务商"), icon: "i-lucide-server", category: "ai", place: "models", order: 10, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.models.roles", plugin: "nbook.models", kind: "page", declaration: {title: text("谁来做"), icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, ownHeadings: true, layers: ["user"]}},
+                {id: "nbook.agent.reliability", plugin: "nbook.agent", kind: "list", declaration: {title: text("运行保护"), icon: "i-lucide-shield-check", category: "ai", place: "models", order: 30, groups: [{id: "requests", title: text("请求不顺时")}]}},
+                {id: "nbook.models.compaction", plugin: "nbook.models", kind: "page", declaration: {title: text("对话太长时"), icon: "i-lucide-shrink", category: "ai", place: "models", order: 40, settingRows: true, layers: ["user"]}},
+            ],
+            notify: () => undefined,
+            report: () => undefined,
+        });
+        host.publish("nbook.models.providers", async () => stubPage("providers"));
+        host.publish("nbook.models.roles", async () => stubPage("roles"));
+        host.publish("nbook.models.compaction", async () => stubPage("compaction"));
+        cleanup.push(() => host.dispose());
+        host.window.openWindow({section: "models"});
+        render(host.window);
+        await flushPromises();
+        return {host, retries, compaction};
+    }
+
+    it("默认停在“服务商”并启用 fill；手点分段切换“谁来做”与“保护与压缩”；切到外观页时无分段且非 fill", async () => {
+        const {host} = await mountModelsWindow();
+        const tabs = all("[data-models-tabs] [role='radio']");
+        expect(tabs.map((el) => el.textContent?.trim())).toEqual(["服务商", "谁来做", "保护与压缩"]);
+        expect(one("[data-settings-place='models']").hasAttribute("data-fill")).toBe(true);
+        expect(document.body.querySelector("[data-stub-page='providers']")).not.toBeNull();
+        expect(document.body.querySelector("[data-stub-page='roles']")).toBeNull();
+
+        tabs[1]!.click();
+        await flushPromises();
+        expect(one("[data-settings-place='models']").hasAttribute("data-fill")).toBe(false);
+        expect(document.body.querySelector("[data-stub-page='roles']")).not.toBeNull();
+        expect(document.body.querySelector("[data-stub-page='providers']")).toBeNull();
+
+        tabs[2]!.click();
+        await flushPromises();
+        expect(document.body.querySelector("[data-settings-section='nbook.agent.reliability']")).not.toBeNull();
+        expect(document.body.querySelector("[data-stub-page='compaction']")).not.toBeNull();
+
+        host.window.select("appearance");
+        await flushPromises();
+        expect(document.body.querySelector("[data-models-tabs]")).toBeNull();
+        expect(one("[data-settings-place='appearance']").hasAttribute("data-fill")).toBe(false);
+    });
+
+    it("全局搜索命中可靠性或压缩、外部带 section 与 focus 打开角色页时自动切到对应分段并传焦", async () => {
+        const {host, retries} = await mountModelsWindow();
+        host.window.search("失败重试");
+        await flushPromises();
+        const hit = host.window.hits.value.find((item) => item.key === retries.key);
+        expect(hit).toBeDefined();
+        host.window.land(hit!);
+        await flushPromises();
+        expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("protection");
+        expect(document.body.querySelector(`[data-settings-row='${retries.key}']`)).not.toBeNull();
+
+        host.window.openWindow({section: "nbook.models.roles", focus: "main"});
+        await flushPromises();
+        expect(one("[data-settings-place='models']").dataset.settingsTab).toBe("roles");
+        expect(one("[data-stub-page='roles']").dataset.stubFocus).toBe("main");
+    });
+});

@@ -1,0 +1,417 @@
+<script setup lang="ts">
+import type {SnapshotProvider} from "@notnotype/nb-models/contract";
+import {Button, ContextMenu, Select, Tooltip} from "@notnotype/nb-ui/components";
+import type {ContextMenuCloseReason, ContextMenuItem, SelectOption} from "@notnotype/nb-ui/components";
+import {computed, nextTick, ref} from "vue";
+
+import type {CheckState} from "../models-store";
+import {providerStatusOf} from "../provider-status";
+import {useModelsText} from "../text";
+import ProviderIcon from "./ProviderIcon.vue";
+
+/**
+ * 服务商安静内侧栏（同名 .md，docs/specs/models/settings-pages.md 输出 1、11、12）：宽容器下左栏 184px，窄容器（≤ 740px）自动
+ * 收成顶部 nb-ui Select 切换条 + “接一家”。支持右键菜单与上下键/Home/End/Delete 键盘导航。
+ */
+const props = withDefaults(defineProps<{
+    providers: readonly SnapshotProvider[];
+    /** 当前选中项：服务商 id，或 `"all"` 表示全部模型。 */
+    selected: string;
+    checks?: ReadonlyMap<string, CheckState>;
+    disabled?: boolean;
+}>(), {checks: () => new Map(), disabled: false});
+
+const emit = defineEmits<{
+    (e: "select", id: string): void;
+    (e: "add"): void;
+    (e: "rename", id: string): void;
+    (e: "change-icon", id: string): void;
+    (e: "duplicate", id: string): void;
+    (e: "open-advanced", id: string): void;
+    (e: "remove", id: string): void;
+}>();
+
+const ALL_ID = "all";
+const text = useModelsText();
+const root = ref<HTMLElement | null>(null);
+
+const totalEnabled = computed(() => props.providers.reduce((sum, provider) => sum + provider.enabledCount, 0));
+const statuses = computed(() => new Map(props.providers.map((provider) => [provider.id, providerStatusOf(provider, props.checks, text)] as const)));
+
+/** 窄容器切换下拉的选项：首项全部模型，其后各家服务商（用 nb-ui Select 原生 tone 色点与 description 表达诚实状态）。 */
+const selectOptions = computed<SelectOption[]>(() => [
+    {
+        value: ALL_ID,
+        label: text("list.all"),
+        description: String(totalEnabled.value),
+        iconClass: "i-lucide-layers",
+    },
+    ...props.providers.map((provider): SelectOption => {
+        const status = statuses.value.get(provider.id)!;
+        const tone = status.tone === "error" ? "danger" : status.tone === "warning" ? "warning" : status.tone === "ok" ? "success" : "neutral";
+        return {
+            value: provider.id,
+            label: provider.name,
+            description: status.troubled ? status.text : text("list.using", {count: provider.enabledCount}),
+            tone,
+        };
+    }),
+]);
+
+// ---- 右键菜单 ----
+const menuOpen = ref(false);
+const menuPos = ref({x: 0, y: 0});
+const menuTarget = ref<string | null>(null);
+
+const menuItems = computed<ContextMenuItem[]>(() => {
+    const id = menuTarget.value;
+    if (id === null) return [];
+    const target = props.providers.find((provider) => provider.id === id);
+    const advancedLabel = target?.key.kind === "login" ? text("header.advancedLogin") : text("header.advanced");
+    return [
+        {label: text("header.rename"), iconClass: "i-lucide-pencil", disabled: props.disabled, action: () => emit("rename", id)},
+        {label: text("header.changeIcon"), iconClass: "i-lucide-image", disabled: props.disabled, action: () => emit("change-icon", id)},
+        {label: text("header.duplicate"), iconClass: "i-lucide-copy", disabled: props.disabled, action: () => emit("duplicate", id)},
+        {label: advancedLabel, iconClass: "i-lucide-sliders-horizontal", action: () => emit("open-advanced", id)},
+        {separator: true},
+        {label: text("header.remove"), iconClass: "i-lucide-trash-2", tone: "danger", disabled: props.disabled, action: () => emit("remove", id)},
+    ];
+});
+
+function openContextMenu(event: MouseEvent, id: string): void {
+    menuTarget.value = id;
+    menuPos.value = {x: event.clientX, y: event.clientY};
+    menuOpen.value = true;
+}
+
+function openContextMenuFromKeyboard(element: HTMLElement, id: string): void {
+    const rect = element.getBoundingClientRect();
+    menuTarget.value = id;
+    menuPos.value = {x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.bottom)};
+    menuOpen.value = true;
+}
+
+let menuCloseReason: ContextMenuCloseReason | null = null;
+function onMenuRequestClose(reason: ContextMenuCloseReason): void {
+    menuCloseReason = reason;
+}
+function onMenuClosed(): void {
+    const target = menuTarget.value;
+    const reason = menuCloseReason;
+    menuCloseReason = null;
+    if (reason === "escape" || reason === "tab") {
+        if (target !== null) focusItem(target);
+    }
+}
+
+// ---- 键盘导航 ----
+const navIds = computed(() => [ALL_ID, ...props.providers.map((provider) => provider.id)]);
+
+function focusItem(id: string): void {
+    const selector = id === ALL_ID ? "[data-provider-all]" : `[data-provider-item="${CSS.escape(id)}"] [data-provider-toggle]`;
+    const button = root.value?.querySelector<HTMLElement>(selector);
+    if (button !== null && button !== undefined && button.offsetParent !== null) {
+        button.focus();
+        return;
+    }
+    root.value?.querySelector<HTMLElement>("[data-provider-narrow-select]")?.focus();
+}
+
+function focusAdd(): void {
+    const buttons = [...(root.value?.querySelectorAll<HTMLElement>("[data-provider-add]") ?? [])];
+    const visible = buttons.find((button) => button.offsetParent !== null) ?? buttons[buttons.length - 1];
+    visible?.focus();
+}
+
+defineExpose({focusItem, focusAdd});
+
+async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
+    const ids = navIds.value;
+    const index = ids.indexOf(id);
+    if (index < 0) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        const nextIndex = event.key === "Home"
+            ? 0
+            : event.key === "End"
+                ? ids.length - 1
+                : (index + (event.key === "ArrowDown" ? 1 : -1) + ids.length) % ids.length;
+        const nextId = ids[nextIndex]!;
+        emit("select", nextId);
+        await nextTick();
+        focusItem(nextId);
+        return;
+    }
+    if ((event.key === "Delete" || event.key === "Backspace") && id !== ALL_ID && !props.disabled) {
+        event.preventDefault();
+        emit("remove", id);
+        return;
+    }
+    if ((event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) && id !== ALL_ID) {
+        event.preventDefault();
+        if (event.currentTarget instanceof HTMLElement) openContextMenuFromKeyboard(event.currentTarget, id);
+    }
+}
+</script>
+
+<template>
+    <div ref="root" class="provider-rail-host">
+        <!-- 窄容器顶部切换条（≤ 740px 显示） -->
+        <div class="provider-rail-narrow" data-provider-narrow-bar>
+            <Select
+                class="provider-rail-narrow__select"
+                :model-value="selected"
+                :options="selectOptions"
+                size="sm"
+                :aria-label="text('list.selectLabel')"
+                data-provider-narrow-select
+                @update:model-value="(value: string) => emit('select', value)"
+            />
+            <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="disabled" data-provider-add @click="emit('add')">{{ text("list.add") }}</Button>
+        </div>
+
+        <!-- 宽容器安静内侧栏（> 740px 显示，无嵌套白卡片，只用右侧发丝竖线分隔） -->
+        <aside class="provider-rail" :aria-label="text('list.railLabel')" data-provider-rail>
+            <div class="provider-rail__list" role="list">
+                <div role="listitem" class="provider-rail__entry">
+                    <button
+                        type="button"
+                        class="provider-rail__item nb-ui-focus-ring-inset"
+                        :class="{'provider-rail__item--active': selected === ALL_ID}"
+                        :aria-current="selected === ALL_ID ? 'true' : undefined"
+                        data-provider-all
+                        @click="emit('select', ALL_ID)"
+                        @keydown="onItemKeydown($event, ALL_ID)"
+                    >
+                        <span class="i-lucide-layers provider-rail__all-icon" aria-hidden="true" />
+                        <span class="provider-rail__name">{{ text("list.all") }}</span>
+                        <span class="provider-rail__count">{{ totalEnabled }}</span>
+                    </button>
+                </div>
+                <div class="provider-rail__sep" role="separator" />
+                <div v-for="provider in providers" :key="provider.id" role="listitem" class="provider-rail__entry" :data-provider-item="provider.id">
+                    <button
+                        type="button"
+                        class="provider-rail__item nb-ui-focus-ring-inset"
+                        :class="{'provider-rail__item--active': selected === provider.id}"
+                        :aria-current="selected === provider.id ? 'true' : undefined"
+                        :aria-expanded="selected === provider.id ? 'true' : 'false'"
+                        :aria-describedby="statuses.get(provider.id)?.troubled ? `rail-status-${provider.id}` : undefined"
+                        data-provider-toggle
+                        @click="emit('select', provider.id)"
+                        @contextmenu.prevent="openContextMenu($event, provider.id)"
+                        @keydown="onItemKeydown($event, provider.id)"
+                    >
+                        <ProviderIcon :icon="provider.icon" :template="provider.template" :name="provider.name" :size="18" />
+                        <span class="provider-rail__name">{{ provider.name }}</span>
+                        <template v-for="status in [statuses.get(provider.id)!]" :key="provider.id">
+                            <Tooltip v-if="status.troubled" :text="status.text" side="right">
+                                <span
+                                    :id="`rail-status-${provider.id}`"
+                                    class="provider-rail__meta"
+                                    :class="`provider-rail__meta--${status.tone}`"
+                                    :data-tone="status.tone"
+                                    data-provider-rail-status
+                                    data-settings-disclosure-status
+                                    :aria-label="status.text"
+                                >
+                                    <span :class="status.tone === 'error' ? 'i-lucide-circle-alert' : 'i-lucide-triangle-alert'" aria-hidden="true" />
+                                    <span class="sr-only">{{ status.text }}</span>
+                                </span>
+                            </Tooltip>
+                            <span
+                                v-else
+                                class="provider-rail__count"
+                                :data-tone="status.tone"
+                                data-provider-rail-status
+                                data-settings-disclosure-status
+                            >{{ provider.enabledCount }}</span>
+                        </template>
+                    </button>
+                </div>
+            </div>
+            <div class="provider-rail__foot">
+                <Button class="provider-rail__add" size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="disabled" data-provider-add @click="emit('add')">{{ text("list.add") }}</Button>
+            </div>
+        </aside>
+
+        <ContextMenu
+            :open="menuOpen"
+            :x="menuPos.x"
+            :y="menuPos.y"
+            :items="menuItems"
+            @request-close="onMenuRequestClose"
+            @update:open="(value: boolean) => (menuOpen = value)"
+            @closed="onMenuClosed"
+        />
+    </div>
+</template>
+
+<style scoped>
+.provider-rail-host {
+    display: flex;
+    min-height: 0;
+    flex-shrink: 0;
+}
+
+.provider-rail-narrow {
+    display: none;
+    width: 100%;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 0 0 var(--space-3);
+    border-bottom: var(--border-w) solid var(--divider);
+}
+
+.provider-rail-narrow__select {
+    min-width: 0;
+    flex: 1;
+}
+
+/* 宽屏安静内侧栏：透明底 + 右侧上下留白的细竖线（设计语言“竖线两端留边距”）。 */
+.provider-rail {
+    position: relative;
+    display: flex;
+    width: 184px;
+    min-height: 0;
+    flex-direction: column;
+    padding: var(--space-1) var(--space-4) var(--space-4) 0;
+    user-select: none;
+}
+
+.provider-rail::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 0;
+    bottom: 16px;
+    width: var(--border-w);
+    background: var(--divider);
+    pointer-events: none;
+}
+
+.provider-rail__list {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-main) 14%, transparent) transparent;
+}
+
+.provider-rail__entry {
+    min-width: 0;
+}
+
+.provider-rail__item {
+    display: flex;
+    width: 100%;
+    height: 32px;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.provider-rail__item:hover {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+
+.provider-rail__item--active {
+    background: color-mix(in srgb, var(--text-main) 10%, transparent);
+    color: var(--text-main);
+    font-weight: var(--weight-strong);
+}
+
+.provider-rail__all-icon {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    color: var(--text-muted);
+}
+
+.provider-rail__item--active .provider-rail__all-icon {
+    color: var(--text-main);
+}
+
+.provider-rail__name {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.provider-rail__count {
+    flex: none;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+
+.provider-rail__meta {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    font-size: 14px;
+}
+
+.provider-rail__meta--warning {
+    color: var(--status-warning);
+}
+
+.provider-rail__meta--error {
+    color: var(--status-danger);
+}
+
+.provider-rail__sep {
+    height: var(--border-w);
+    margin: var(--space-2) var(--space-3);
+    background: var(--divider);
+    flex: none;
+}
+
+.provider-rail__foot {
+    flex: none;
+    padding-top: var(--space-3);
+}
+
+.provider-rail__add {
+    width: 100%;
+    justify-content: center;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+}
+
+/* 父容器（ProvidersPage）不宽于 740px（1100 宽与 720 宽设置窗口）时，内侧栏收成顶部下拉切换条。 */
+@container (max-width: 740px) {
+    .provider-rail-host {
+        width: 100%;
+    }
+
+    .provider-rail {
+        display: none;
+    }
+
+    .provider-rail-narrow {
+        display: flex;
+    }
+}
+</style>
