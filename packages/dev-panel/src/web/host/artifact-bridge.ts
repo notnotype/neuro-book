@@ -244,6 +244,8 @@ export type ArtifactBridgeOptions = {
     onAnnotateExit?: () => void;
     /** 页面点击可放大图片触发宿主全窗 Lightbox（t27 阶段 4）。 */
     onLightboxOpen?: (payload: {gallery: LightboxImageItem[]; activeIndex: number}) => void;
+    /** 把页面里开着的一层垫进返回键（`host/back-layers.ts` 的 `openBackLayer`）；返回值是这层自己关掉时的注销。 */
+    openLayer?: (close: () => void) => () => void;
 };
 
 export type ArtifactBridgeHandle = {
@@ -263,6 +265,22 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
     let readySubpageWindow: Window | null = null;
     let pendingSubpageReveal: {page: string; id: string} | null = null;
     let lastSyncedMode: boolean | null = null;
+
+    /** 页面报来的层数在返回键那里各占的登记，主页面与全屏子页分开记。 */
+    const pageLayers: Record<"main" | "sub", Array<() => void>> = {main: [], sub: []};
+    const layerWindow = (from: "main" | "sub") => unwrapWindow(from === "main" ? options.frame() : options.subpageFrame?.()?.window);
+
+    function syncPageLayers(from: "main" | "sub", count: number): void {
+        const releases = pageLayers[from];
+        while (options.openLayer && releases.length < count) {
+            const release = options.openLayer(() => {
+                releases.splice(releases.indexOf(release), 1);
+                postTo(layerWindow(from), {type: "nbdev:close-layer"});
+            });
+            releases.push(release);
+        }
+        while (releases.length > count) releases.pop()!();
+    }
 
     const annotatable = () => (options.canAnnotate ? options.canAnnotate() : options.disabledReason() === null);
 
@@ -371,6 +389,8 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
         if (typeof data !== "object" || data === null) return;
 
         if (data.type === "nbdev:ready") {
+            // 页面刚载入（换了、刷新了）：上一份报的层都没了。
+            syncPageLayers(isMain ? "main" : "sub", 0);
             if (isMain) {
                 mainReady = true;
                 sendContextTo(mainWin);
@@ -392,6 +412,12 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
                     postTo(sub.window, {type: "nbdev:reveal-annotation", id: revealId});
                 }
             }
+            return;
+        }
+
+        if (data.type === "nbdev:layers") {
+            // 页面的脚本能伪造这条消息：层数夹住，免得往历史里垫一长串。
+            if (Number.isInteger(data.count) && data.count >= 0) syncPageLayers(isMain ? "main" : "sub", Math.min(data.count, 8));
             return;
         }
 
@@ -505,7 +531,12 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
     }
 
     window.addEventListener("message", onMessage);
-    onScopeDispose(() => window.removeEventListener("message", onMessage));
+    onScopeDispose(() => {
+        window.removeEventListener("message", onMessage);
+        syncPageLayers("main", 0);
+        syncPageLayers("sub", 0);
+    });
+    watch(() => unwrapWindow(options.frame()), () => syncPageLayers("main", 0));
     watch([() => options.questions(), () => options.disabledReason(), annotatable, options.draft, () => options.submittedAnnotations?.()], sendState, {deep: true});
     if (options.context) watch(() => options.context!(), sendContext, {deep: true});
     if (options.annotateMode) {
@@ -516,7 +547,10 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
     }
     if (options.subpageFrame) {
         watch(() => unwrapWindow(options.subpageFrame!()?.window), (win) => {
-            if (win !== readySubpageWindow) readySubpageWindow = null;
+            if (win !== readySubpageWindow) {
+                readySubpageWindow = null;
+                syncPageLayers("sub", 0);
+            }
             if (win === null && options.annotateMode?.value && mainReady) {
                 postTo(unwrapWindow(options.frame()), {type: "nbdev:annotate-mode", active: annotatable()});
             }

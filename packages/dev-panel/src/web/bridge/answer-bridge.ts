@@ -4,6 +4,7 @@ import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE} from "../../core/questions.js"
 import {createAgentMarksController} from "./agent-marks.js";
 import {createAnnotateOverlay} from "./annotate.js";
 import {createLightboxTrigger} from "./lightbox-trigger.js";
+import {createPageLayers} from "./page-layers.js";
 import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
 
 /**
@@ -112,6 +113,7 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
             }
             post({type: "nbdev:annotate-exit"});
         },
+        onComposerChange: () => pageLayers.refresh(),
     });
 
     const agentMarks = createAgentMarksController({
@@ -123,6 +125,15 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
             post({type: "nbdev:annotation-remove", id});
         },
         isAnnotateMode: () => annotate.isModeActive(),
+        onReplyChange: () => pageLayers.refresh(),
+    });
+
+    const pageLayers = createPageLayers({
+        extras: [
+            {isOpen: () => agentMarks.isReplyOpen(), close: () => agentMarks.closeReply()},
+            {isOpen: () => annotate.isComposerOpen(), close: () => annotate.closeComposer()},
+        ],
+        post: (count) => post({type: "nbdev:layers", count}),
     });
 
     const lightboxTrigger = createLightboxTrigger({
@@ -402,7 +413,7 @@ legend { padding: 0 4px; font-weight: 600; font-size: 13px; color: var(--nb-ink)
 .opts.row { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; }
 label.opt { display: flex; align-items: flex-start; gap: 8px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
 label.opt:hover { background: var(--nb-hover); }
-label.opt input { margin: 4px 0 0; accent-color: var(--nb-accent); width: 16px; height: 16px; flex: none; }
+label.opt input { margin: 4px 0 0; }
 .rec { margin-left: 4px; font-size: 12px; color: var(--nb-accent); }
 .other-wrap { margin-top: 6px; padding-left: 24px; }
 .other-wrap[hidden] { display: none; }
@@ -421,7 +432,13 @@ button:disabled { opacity: 0.5; cursor: default; }
 .inline-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .opt-inline { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; border-radius: 6px; cursor: pointer; color: var(--nb-ink); font-size: 13px; }
 .opt-inline:hover { background: var(--nb-hover); }
-.opt-inline input { margin: 0; accent-color: var(--nb-accent); width: 15px; height: 15px; flex: none; }
+.opt-inline input { margin: 0; }
+label.opt input, .opt-inline input { appearance: none; position: relative; width: 16px; height: 16px; flex: none; border: 1.5px solid var(--nb-opt-border, var(--nb-input-border)); border-radius: 999px; background: transparent; cursor: inherit; }
+label.opt input[type="checkbox"], .opt-inline input[type="checkbox"] { border-radius: 4px; }
+label.opt input:checked, .opt-inline input:checked { border-color: var(--nb-accent); background: var(--nb-accent); }
+label.opt input:checked::after, .opt-inline input:checked::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; border-radius: 999px; background: #fff; transform: translate(-50%, -50%); }
+label.opt input[type="checkbox"]:checked::after, .opt-inline input[type="checkbox"]:checked::after { width: 9px; height: 5px; border-radius: 0; background: transparent; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: translate(-50%, -70%) rotate(-45deg); }
+label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
 .opt-inline[data-disabled="true"] { opacity: 0.55; cursor: default; }
 .chip-btn { padding: 2px 9px; border: 1px solid var(--nb-border); border-radius: 6px; background: transparent; color: var(--nb-muted); font-size: 12.5px; line-height: 1.5; }
 .chip-btn:hover:not(:disabled) { background: var(--nb-hover); color: var(--nb-ink); }
@@ -1320,6 +1337,8 @@ button:disabled { opacity: 0.5; cursor: default; }
                 }
             } else if (data.type === "nbdev:reveal-annotation" && typeof data.id === "string") {
                 revealAnnotation(data.id);
+            } else if (data.type === "nbdev:close-layer") {
+                pageLayers.closeTop();
             } else if (data.type === "nbdev:lightbox-closed") {
                 lightboxTrigger.restoreFocus();
                 for (const [iframe] of embeddedIframes) {
@@ -1351,6 +1370,10 @@ button:disabled { opacity: 0.5; cursor: default; }
             post({type: "nbdev:annotation-status", page: data.page ?? child.subpage, missingIds: data.missingIds});
             return;
         }
+        if (data.type === "nbdev:layers") {
+            pageLayers.setChild(child.iframe, data.count);
+            return;
+        }
         if (data.type === "nbdev:annotate-exit") {
             annotate.setMode(false);
             post(data);
@@ -1379,6 +1402,7 @@ button:disabled { opacity: 0.5; cursor: default; }
             }
         });
         post({type: "nbdev:ready"});
+        pageLayers.init();
     }
 
     lightboxTrigger.init();

@@ -17,6 +17,8 @@ export type AgentMarksCallbacks = {
     onReply: (annotation: BridgeAnnotationInput) => void;
     onRemoveReply: (id: string) => void;
     isAnnotateMode: () => boolean;
+    /** 回复标注的浮层开了或关了。 */
+    onReplyChange?: () => void;
 };
 
 export type ImageAgentMarksSnapshot = {
@@ -28,6 +30,8 @@ export type AgentMarksController = {
     init: () => Promise<void>;
     setDraftAnnotations: (annotations: readonly AnswerAnnotation[], canAnnotate: boolean) => void;
     setTheme: (theme: "light" | "dark") => void;
+    isReplyOpen: () => boolean;
+    closeReply: () => void;
     getMarksForImage: (img: HTMLImageElement) => ImageAgentMarksSnapshot | null;
     toggleCategory: (categoryId: string) => void;
     relayoutAll: () => void;
@@ -590,6 +594,7 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
         popForm.style.left = `${Math.round(left)}px`;
         popForm.style.top = `${Math.round(top)}px`;
         popForm.classList.add("open");
+        callbacks.onReplyChange?.();
         if (canAnnotate) popTextarea.focus();
     }
 
@@ -597,6 +602,7 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
         const trigger = activeReply?.triggerEl ?? null;
         activeReply = null;
         if (popForm) popForm.classList.remove("open");
+        callbacks.onReplyChange?.();
         if (restoreFocus && trigger?.isConnected) trigger.focus({preventScroll: true});
     }
 
@@ -998,6 +1004,8 @@ export function createAgentMarksController(callbacks: AgentMarksCallbacks): Agen
             }
             syncRepliedMarkers();
         },
+        isReplyOpen: () => activeReply !== null,
+        closeReply: () => closePopover(true),
         setTheme(nextTheme) {
             theme = nextTheme;
             if (popHost) popHost.dataset.theme = nextTheme;

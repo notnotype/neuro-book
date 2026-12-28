@@ -266,6 +266,8 @@ artifacts/<artifactId>/
 | `data-nbdev-compare` | 包住两张对比图（如定稿与真机），点击放大缺省单图铺满，可一键切换并排与叠图滑块对比并记住选择（t27） |
 | `data-nbdev-no-zoom` | 标在图片或其容器上，显式禁止平台默认的点击放大预览（t27） |
 
+图片用普通的 `<img>` 就行，不要自己做看图层：平台让普通图片点开放大，按返回键只关放大层。自己做的看图层（点击处理、`data-zoom-src`、遮罩层）开着时按返回键会直接离开评审页，发布时给 `custom_image_viewer` 警告。图片不要包在链接或按钮里，那样平台不接手。页面确实需要弹层时用 `<dialog>` 加 `showModal()`，返回键会先关它（[panel.md](panel.md#返回键与浮层t27)）。
+
 - 前缀用 `data-nbdev-`：`data-nb-` 已被 nb-ui 用了十几种属性。
 - `single`、`multi` 至少两个选项，选项值在题内唯一、用与题号相同的字符集，选项名在题内也不能重复（`duplicate_option_label`）；`text`、`confirm` 不能有选项；推荐的值必须是选项之一。
 - 题不能嵌套。题外的选项报 `option_outside_question`：多半是 HTML 自动闭合把它挤了出去（例如 `<p>` 里放了块级元素）。范围元素没有显式结束标签报 `question_not_closed`。

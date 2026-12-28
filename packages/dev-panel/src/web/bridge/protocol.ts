@@ -123,6 +123,8 @@ export type ShellMessage =
     | {type: "nbdev:annotate-mode"; active: boolean; focus?: boolean; silent?: boolean}
     /** 侧栏里点了一条标注：把对应元素或区域滚进视口并高亮闪烁。 */
     | {type: "nbdev:reveal-annotation"; id: string}
+    /** 用户按了返回键：关掉页面里最上面那一层，之后回一条 `nbdev:layers`。 */
+    | {type: "nbdev:close-layer"}
     /** 宿主关闭放大看图后通知页面归还焦点给触发放大的图片。 */
     | {type: "nbdev:lightbox-closed"};
 
@@ -141,6 +143,8 @@ export type PageMessage =
      * 外壳校验种类、大小与题号后上传到面板暂存，传好的才进草稿；提交仍在侧栏。
      */
     | {type: "nbdev:attach"; id: string | null; name: string; mime: string; data: ArrayBuffer}
+    /** 页面里盖在内容上的层（弹层 `<dialog>`、标注输入框、回复浮层）现在有几层（t27）：外壳据此让返回键先关它们。 */
+    | {type: "nbdev:layers"; count: number}
     /** 页内新增一条结构化标注（t27，用户框选元素/区域或回复 Agent 标注）。 */
     | {type: "nbdev:annotation-add"; annotation: BridgeAnnotationInput}
     /** 页内修改已有草稿标注的文字。 */

@@ -591,6 +591,39 @@ describe("产物页和页面的对话", () => {
     }
     const states = (sent: ShellMessage[]) => sent.filter((message) => message.type === "nbdev:state");
 
+    test("页面报的层数在返回键那里各占一层：按返回叫页面关最上面那层；页面自己关掉的、重新载入后剩下的都注销", () => {
+        const frameSent: ShellMessage[] = [];
+        const frame = {postMessage: (message: ShellMessage) => void frameSent.push(message)} as unknown as Window;
+        const open: Array<() => void> = [];
+        const scope = effectScope();
+        scopes.push(scope);
+        scope.run(() => useArtifactBridge({
+            frame: () => frame,
+            questions: () => null,
+            draft: ref<AnswerDraft>(emptyAnswerDraft()),
+            disabledReason: () => null,
+            openLayer(close) {
+                open.push(close);
+                return () => void open.splice(open.indexOf(close), 1);
+            },
+        }));
+        const receive = (data: PageMessage) => window.dispatchEvent(Object.assign(new Event("message"), {data, source: frame}));
+        receive({type: "nbdev:layers", count: 2});
+        expect(open).toHaveLength(2);
+        // 返回键关掉最上面那层：那层从账上摘掉，页面回报剩 1 层时不再重复注销。
+        open.pop()!();
+        expect(frameSent.at(-1)).toEqual({type: "nbdev:close-layer"});
+        receive({type: "nbdev:layers", count: 1});
+        expect(open).toHaveLength(1);
+        receive({type: "nbdev:layers", count: 0});
+        expect(open).toHaveLength(0);
+        // 伪造的大数夹住；重新载入清零。
+        receive({type: "nbdev:layers", count: 1000});
+        expect(open).toHaveLength(8);
+        receive({type: "nbdev:ready"});
+        expect(open).toHaveLength(0);
+    });
+
     test("页面发 ready 之前不发题表；ready 之后发一份，草稿或只读原因变了再发", async () => {
         const shell = mountShell();
         shell.draft.value = setDraftValue(shell.draft.value, "pick", "a", false);

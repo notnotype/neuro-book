@@ -218,6 +218,7 @@ stdout 只有一个对象，诊断走 stderr：
 | `retired_question_in_page` | 已撤回或已取代的题号又出现在页面里，结局不变 |
 | `artifact_reopened` | 发布重新打开了已关闭的产物，恢复了因关闭而撤回的题里页面还在的与 `ask` 登记的 |
 | `questions_in_script` | 文件集里的脚本、模板、`noscript` 或 `.js` 文件里写了提问标记（属性写法 `data-nbdev-question=`），解析不到 |
+| `custom_image_viewer` | 页面用自己的看图层放大图片（点击处理名字像放大，或带 `data-zoom-src`、`data-lightbox` 一类属性，且页面里没有 `<dialog>`）：看图层开着时按返回键会离开评审页（`details.images`：`{page, line, src}`）。只提示，照常发布；脚本里用 `addEventListener` 接的认不出 |
 | `missing_reference` | 页面引用的本地文件不存在 |
 | `reference_outside_artifact` | 页面引用了产物目录之外的文件 |
 | `image_too_large` | 文件集里有超过 300 KiB 的图片 |

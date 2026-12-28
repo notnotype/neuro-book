@@ -16,6 +16,8 @@ export type AnnotateOverlayCallbacks = {
     onRemove: (id: string) => void;
     onMissingChange: (missingIds: string[]) => void;
     onExitMode: () => void;
+    /** 写标注的输入框开了或关了。 */
+    onComposerChange?: () => void;
 };
 
 type PendingDraft = {
@@ -67,6 +69,8 @@ export type AnnotateController = {
     isModeActive: () => boolean;
     setAnnotations: (draft: readonly AnswerAnnotation[], submitted: readonly AnswerAnnotation[], canAnnotate: boolean) => void;
     setTheme: (theme: "light" | "dark") => void;
+    isComposerOpen: () => boolean;
+    closeComposer: () => void;
     reveal: (id: string) => boolean;
     refresh: () => void;
     /** 供 Stage 3 Agent 标注点击后在指定框旁弹出快捷回复气泡时使用。 */
@@ -268,6 +272,7 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
         popSaveBtn.disabled = popTextarea.value.trim() === "";
         popDeleteBtn.hidden = !draft.editId;
         popoverEl.classList.add("open");
+        callbacks.onComposerChange?.();
         positionPopover(draft.rect);
         // 选中区域保持蓝框可见，写完再交。
         if (hoverBox) {
@@ -283,6 +288,7 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
     function closeComposer(): void {
         pending = null;
         if (popoverEl) popoverEl.classList.remove("open");
+        callbacks.onComposerChange?.();
         if (hoverBox) hoverBox.style.display = "none";
         if (active) kbTrapEl?.focus({preventScroll: true});
     }
@@ -680,6 +686,8 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
     return {
         setMode,
         isModeActive: () => active,
+        isComposerOpen: () => pending !== null,
+        closeComposer,
         setAnnotations(draft, submitted, allowed) {
             draftAnnotations = [...draft];
             submittedAnnotations = [...submitted];

@@ -16,6 +16,7 @@ import {useAnswerDraft} from "../host/answer-draft.js";
 import {useAnswerUploads} from "../host/answer-uploads.js";
 import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, useArtifactBridge} from "../host/artifact-bridge.js";
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
+import {openBackLayer, useBackLayer} from "../host/back-layers.js";
 import {currentTheme} from "../host/theme.js";
 import {answerText, chosenQuestions, groupQuestions} from "../host/answers.js";
 import {readAnswerPanelCollapsed, readAnswerPanelWidth, writeAnswerPanelCollapsed, writeAnswerPanelWidth} from "../host/prefs.js";
@@ -65,7 +66,7 @@ const knownSubpages = new Set<string>();
 const missingByPage = ref<Record<string, string[]>>({});
 const missingAnnotationIds = computed(() => new Set(Object.values(missingByPage.value).flat()));
 
-watch(() => [props.workId, props.taskId, props.artifactId], () => {
+watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
     version.value = null;
     viewport.value = "auto";
     fullscreen.value = false;
@@ -74,6 +75,11 @@ watch(() => [props.workId, props.taskId, props.artifactId], () => {
     lightbox.value = null;
     knownSubpages.clear();
     missingByPage.value = {};
+});
+// 换版本时收起放大层与全屏子页：它们画的是换之前收集的图与页面。
+watch(version, () => {
+    lightbox.value = null;
+    fullscreenSubpage.value = null;
 });
 
 // 外壳收到 `/` 或 `Ctrl+K` 时展开搜索浮层并聚焦输入框。
@@ -189,6 +195,7 @@ const bridge = useArtifactBridge({
     onLightboxOpen(payload) {
         lightbox.value = {gallery: payload.gallery, activeIndex: payload.activeIndex};
     },
+    openLayer: openBackLayer,
 });
 
 function toggleAnnotateMode(viaKeyboard = false): void {
@@ -423,10 +430,19 @@ function reveal(id: string): void {
 const answerPanel = ref<HTMLElement | null>(null);
 async function openAnswer(): Promise<void> {
     if (wide.value) setAnswerCollapsed(false);
-    else mobileView.value = "answer";
+    else {
+        if (mobileView.value !== "answer") answerOpened.value = true;
+        mobileView.value = "answer";
+    }
     await nextTick();
     answerPanel.value?.focus({preventScroll: true});
 }
+// 窄屏上答题栏整个盖住页面：开发者点开的那次算一层；进页面时缺省就停在答题栏的不算，返回照旧离开。
+const answerOpened = ref(false);
+watch(mobileView, (view) => {
+    if (view !== "answer") answerOpened.value = false;
+});
+useBackLayer(() => !wide.value && answerOpened.value, () => (mobileView.value = "page"));
 function toggleSidebar(): void {
     if (wide.value) {
         if (answerCollapsed.value) void openAnswer();
@@ -525,6 +541,15 @@ const reminderActionLabel = computed(() => {
     if (hasDraftNote.value) return "去提交备注";
     return wide.value ? "展开答题栏" : "去答题";
 });
+
+// 返回键关的层与 Esc 一致；放大层里的输入框与标注模式在 ArtifactLightbox 里登记，页面里的弹层由桥接报上来。
+useBackLayer(() => lightbox.value !== null, closeLightbox);
+useBackLayer(() => fullscreen.value, () => (fullscreen.value = false));
+useBackLayer(() => fullscreenSubpage.value !== null, () => (fullscreenSubpage.value = null));
+useBackLayer(() => annotateMode.value, () => bridge.setAnnotateMode(false));
+useBackLayer(() => closeAsking.value, () => (closeAsking.value = false));
+useBackLayer(() => notifyActions.compose.value !== null, () => (notifyActions.compose.value = null));
+useBackLayer(() => notifyActions.confirm.value !== null, () => (notifyActions.confirm.value = null));
 
 function onKeydown(event: KeyboardEvent): void {
     if (event.key !== "Escape") return;

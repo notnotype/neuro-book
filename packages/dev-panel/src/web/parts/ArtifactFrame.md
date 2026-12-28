@@ -90,6 +90,8 @@ interface ArtifactFrameExpose {
 ## 隐藏通道理由
 
 - `env:global`：在窗口上监听 `keydown`（仅响应 `Escape`）以关闭子页全屏预览或退出全屏画布；在 `onBeforeUnmount` 中解除监听。
+- `env:global`：内部全屏开着时经 `useBackLayer` 在浏览器历史里垫一条记录，返回键先退出全屏；受控用法的全屏与子页预览由宿主登记。
+- `src` 或子页地址变了时换一个新的 iframe 元素：改原元素的 `src` 会在浏览器历史里记一条，返回键先退回上一页的内容。
 
 ## 不支持
 

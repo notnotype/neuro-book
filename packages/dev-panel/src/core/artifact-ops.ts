@@ -311,6 +311,7 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
         const markup: MarkupQuestion[] = fileSet.pages.flatMap(({markup: parsed}) => parsed.questions);
         const problems: MarkupProblem[] = fileSet.pages.flatMap(({markup: parsed}) => parsed.problems);
         const scriptMarkers = fileSet.scriptMarkers;
+        const customViewers = fileSet.pages.flatMap(({page, markup: parsed}) => parsed.customViewerImages.map((image) => ({page, ...image})));
         /** 只提交文件集里有变化的文件；产物目录里别的未跟踪文件（检查页面时的截图）留在工作区。 */
         const changedInSet = async () => (await changedArtifactFiles(mainRoot, ref)).changed.filter((path) => inSet.has(path.slice(dir.length + 1)));
         const seen = new Map<string, string>();
@@ -403,6 +404,10 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
         if (next.dropped.length > 0) tx.warn({code: "questions_dropped", message: `页面里没有了、还没答的 ${next.dropped.length} 道题记为被 v${version} 取代；暂时删掉的题用 --keep 保留`, details: {questions: next.dropped}});
         if (next.retiredInPage.length > 0) tx.warn({code: "retired_question_in_page", message: `${next.retiredInPage.length} 道已撤回或已取代的题又出现在页面里，结局不变；题意变了就换题号`, details: {questions: next.retiredInPage}});
         if (previous?.state === "closed") tx.warn({code: "artifact_reopened", message: `产物原已关闭，这次发布重新打开了它；恢复了 ${next.restored.length} 道因关闭而撤回的题`, details: {restored: next.restored}});
+        if (customViewers.length > 0) {
+            const where = customViewers.slice(0, 3).map((image) => `${image.page}${image.line === null ? "" : ` 第 ${image.line} 行`}的 ${image.src}`).join("、");
+            tx.warn({code: "custom_image_viewer", message: `有 ${customViewers.length} 张图用页面自己的看图层放大（${where}${customViewers.length > 3 ? " 等" : ""}）：看图层开着时按返回键会直接离开评审页。换成普通的 <img>（去掉放大用的点击处理与 data-* 属性），平台自带放大与返回`, details: {images: customViewers}});
+        }
         if (scriptMarkers) tx.warn({code: "questions_in_script", message: "脚本、模板或 noscript 里出现了提问标记：渲染出来的题解析不到，写成静态 HTML", details: {}});
         return {
             message: commitMessage(workId, taskId, `发布 ${input.artifactId} v${version}`),

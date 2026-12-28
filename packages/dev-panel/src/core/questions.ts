@@ -1,4 +1,5 @@
 import type {DefaultTreeAdapterMap} from "parse5";
+import {findCustomViewerImages, type CustomViewerImage} from "./page-viewers.js";
 import {cssReferences, scriptImports, srcsetUrls, type TextReference} from "./references.js";
 import {problemText} from "./problem-text.js";
 import {controlCharProblem, type TextProblem} from "./text-rules.js";
@@ -174,6 +175,8 @@ export type ParsedMarkup = {
     problems: MarkupProblem[];
     /** 内联 `<script>`、`<template>`、`<noscript>` 里写了提问标记（属性写法）：渲染出来的题解析不到。 */
     scriptMarkers: boolean;
+    /** 页面用自己的看图层放大的图（`page-viewers.ts`），发布时提示。 */
+    customViewerImages: CustomViewerImage[];
     /** 页面的 `<title>`。 */
     title: string | null;
 };
@@ -254,7 +257,7 @@ type QuestionScope = {element: Element; id: string; options: Array<{element: Ele
 export async function parseQuestionMarkup(html: string, page: string): Promise<ParsedMarkup> {
     const {parse, parseFragment} = await import("parse5");
     const document = parse(html, {sourceCodeLocationInfo: true});
-    const result: ParsedMarkup = {questions: [], references: [], marksReferences: [], problems: [], scriptMarkers: false, title: null};
+    const result: ParsedMarkup = {questions: [], references: [], marksReferences: [], problems: [], scriptMarkers: false, title: null, customViewerImages: findCustomViewerImages(document)};
     const problem = (element: Element | null, questionId: string | null, code: string, message: string) => {
         result.problems.push({page, line: element?.sourceCodeLocation?.startLine ?? null, column: element?.sourceCodeLocation?.startCol ?? null, questionId, code, message});
     };

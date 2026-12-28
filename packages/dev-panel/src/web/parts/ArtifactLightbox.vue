@@ -3,6 +3,7 @@ import {Button, IconButton, SegmentedControl, Textarea, Tooltip, type SegmentedC
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {MAX_ANNOTATION_NOTE_LENGTH, type AnswerAnnotation, type PercentBox} from "../../core/annotations.js";
 import {layoutMarkLabels, type PlacedLabel} from "../bridge/marks-layout.js";
+import {useBackLayer} from "../host/back-layers.js";
 import type {BridgeAnnotationInput, LightboxImageItem, LightboxMark} from "../bridge/protocol.js";
 import {readLightboxCompareMode, writeLightboxCompareMode, type LightboxCompareMode} from "../host/prefs.js";
 import {useTopbarTooltips} from "../host/topbar-tooltips.js";
@@ -113,6 +114,10 @@ watch(() => props.open, (isOpen) => {
         rootEl.value?.focus({preventScroll: true});
     });
 });
+
+// 放大层里还能再盖两层，返回键与 Esc 按同样的顺序一层层关；放大层自己由宿主登记。
+useBackLayer(() => props.open && annotateMode.value, () => (annotateMode.value = false));
+useBackLayer(() => props.open && composer.value !== null, () => closeComposer());
 
 watch(activeIndex, () => {
     resetTransform();

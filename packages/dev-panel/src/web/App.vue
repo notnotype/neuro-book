@@ -5,6 +5,7 @@ import {Badge, Button, Drawer, Input, IconButton, Tooltip} from "@notnotype/nb-u
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
+import {useBackLayer} from "./host/back-layers.js";
 import {relativeTime} from "./host/format.js";
 import {groupInbox} from "./host/inbox.js";
 import {pageKey} from "./host/routes.js";
@@ -97,6 +98,7 @@ watch(() => navCurrent.value.workId, (workId) => {
     if (workId && navOpen.value[workId] === false) toggleWork(workId, true);
 }, {immediate: true});
 const drawerOpen = ref(false);
+useBackLayer(() => drawerOpen.value, () => (drawerOpen.value = false));
 
 // ---- 左栏的宽度与收起（D4、决定点 7、8） ----
 const viewportWidth = ref(window.innerWidth);

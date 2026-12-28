@@ -2,6 +2,7 @@
 import {Button} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {ARTIFACT_VIEWPORTS, stageFrameStyle, type ArtifactViewport} from "../host/artifact-stage.js";
+import {useBackLayer} from "../host/back-layers.js";
 
 export type {ArtifactViewport};
 
@@ -54,6 +55,9 @@ const showBar = computed(() => props.toolbar || Boolean(props.note));
 watch(() => props.fullscreenSubpage, (subpage) => {
     if (subpage) subpageViewport.value = "auto";
 });
+
+// 自带工具条的全屏（速览面板）在这里登记返回键；受控用法的全屏与子页预览由宿主登记。
+useBackLayer(() => fullscreen.value, () => (fullscreen.value = false));
 
 function onWindowKeydown(event: KeyboardEvent): void {
     if (event.key !== "Escape") return;
@@ -150,7 +154,9 @@ defineExpose({
                 :style="viewport === 'auto' ? undefined : {width: `${viewport}px`}"
             >
                 <!-- 产物页按亮色画、多半没有自己的底色：iframe 定死亮色并垫白底，理由见同名 .md。 -->
+                <!-- 换产物时换一个 iframe 元素：改原元素的 `src` 会在浏览器历史里记一条，返回键先退回上一块板子。 -->
                 <iframe
+                    :key="src"
                     ref="frame"
                     :src="src"
                     sandbox="allow-scripts allow-forms allow-popups"
@@ -208,6 +214,7 @@ defineExpose({
                 :class="subpageViewport === 'auto' ? undefined : 'nbdev-stage-tray justify-center p-3'"
             >
                 <iframe
+                    :key="fullscreenSubpage.url"
                     ref="subpageFrame"
                     :src="fullscreenSubpage.url"
                     sandbox="allow-scripts allow-forms allow-popups"
