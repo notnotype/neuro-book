@@ -1,0 +1,37 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "right-review",
+    "answerId": "20261228T091819849Z-7cec3d5b",
+    "artifactVersion": 2,
+    "contentHash": "44b97e0e493cb218159e3a2607791492e4e80ba1dea0a554122293fe2c83aab6",
+    "submittedAt": "2026-12-28T09:18:19.624Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "rs1-head": "s3",
+        "rs1-roster": "s3",
+        "rs1-tools": "s3",
+        "rs1-shut": "s3"
+    },
+    "comments": {
+        "rs1-head": "以后都不要用这个组件了，这个组件太丑了；也不要用这个设计了，把这个组件删掉算了吧。好多地方都在用这个组件，感觉危害比较大呀。",
+        "rs1-roster": "可以吸取下其他地方做的比较好的一些地方。",
+        "rs1-shut": "但我想知道这个圆角是不是太圆了？稿2的圆角可能更好看一些。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261228T091819849Z-7cec3d5b/1.png",
+            "questionId": "rs1-head",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 7784,
+            "width": 507,
+            "height": 96
+        }
+    ]
+}

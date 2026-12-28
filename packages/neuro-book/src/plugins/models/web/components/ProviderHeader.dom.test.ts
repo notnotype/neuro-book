@@ -13,6 +13,7 @@ import {MODELS_TEXT_NAMESPACE} from "../../shared/text";
 import type {IconCodec} from "../icon-scale";
 import {modelsCatalogs} from "../text";
 import ProviderHeader from "./ProviderHeader.vue";
+import providerHeaderSource from "./ProviderHeader.vue?raw";
 
 const global = {provide: provideText(testTextPort("zh-CN", {[MODELS_TEXT_NAMESPACE]: modelsCatalogs}))};
 const mounted: Array<{unmount(): void}> = [];
@@ -73,5 +74,35 @@ describe("改名", () => {
         await flushPromises();
         expect(document.body.querySelector("[data-name-problem]")?.textContent).toContain("已有同名服务商");
         expect(wrapper.emitted("rename")).toBeUndefined();
+    });
+
+    it("S-02：只读态下服务商名称带只读样式且点击不进入改名输入框", async () => {
+        const wrapper = mount(ProviderHeader, {global, props: {provider: SAMPLE_PROVIDERS[0], disabled: true}, attachTo: document.body});
+        mounted.push(wrapper);
+        const name = wrapper.get("[data-provider-name]");
+        expect(name.classes()).toContain("provider-header__title--readonly");
+        await name.trigger("click");
+        expect(wrapper.find("[data-provider-name-input]").exists()).toBe(false);
+    });
+
+    it("M4：接入方式标签使用独立内层截断元素，窄容器启用折行保护避免切半字", () => {
+        const wrapper = mount(ProviderHeader, {
+            global,
+            props: {
+                provider: {...SAMPLE_PROVIDERS[0], name: "这是一个名字特别特别长的中转站服务商名称"},
+                status: {tone: "ok", text: "连得上", troubled: false},
+                accessLabel: "API 密钥",
+                accessIcon: "i-lucide-key-round",
+                connectionAction: {open: false, canCollapse: true},
+                showMore: true,
+            },
+            attachTo: document.body,
+        });
+        mounted.push(wrapper);
+        const accessText = wrapper.get("[data-provider-access] .provider-header__access-text");
+        expect(accessText.text()).toBe("API 密钥");
+        expect(accessText.attributes("title")).toBe("API 密钥");
+        expect(providerHeaderSource).toContain(".provider-header__access-text");
+        expect(providerHeaderSource).toMatch(/@container\s*\(max-width:/u);
     });
 });

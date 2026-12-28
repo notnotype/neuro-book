@@ -1,5 +1,5 @@
 /**
- * `nbook.models` 浏览器入口：向设置窗口贡献“服务商”“谁来做”两段，同在“服务商与模型”一页（docs/specs/models/settings-pages.md）。窗口第一次显示
+ * `nbook.models` 浏览器入口：向设置窗口贡献“服务商”“默认模型”两段，同在“服务商与模型”一页（docs/specs/models/settings-pages.md）。窗口第一次显示
  * 任一页时才激活；激活时建两页共用的数据模块，入口停用时释放它的订阅。另外两个入口：`compaction` 是同一页的“对话太长时”
  * （`compaction-entry.ts`），`connect` 提供接上模型面板（`connect-entry.ts`）。
  */
@@ -26,7 +26,7 @@ const keywords = [modelsText("keywords.apiKey"), modelsText("keywords.llm"), mod
 
 // 标题省略：登记处补成约定键 `settingsPages.<本地 id>.title`（本地 id 是去掉插件 id 前缀的 `providers`、`roles`）。
 const PROVIDERS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-server", category: "ai", place: "models", order: 10, layout: "column", ownHeadings: true, layers: ["user"], description: modelsText("settingsPages.providers.description"), keywords};
-const ROLES_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-users-round", category: "ai", place: "models", order: 20, layout: "column", ownHeadings: true, layers: ["user"], description: modelsText("settingsPages.roles.description"), keywords: [modelsText("keywords.roles")]};
+const ROLES_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-cpu", category: "ai", place: "models", order: 20, layout: "column", ownHeadings: true, layers: ["user"], description: modelsText("settingsPages.roles.description"), keywords: [modelsText("keywords.roles")]};
 
 export const modelsBrowserPlugin: PluginDefinition = {
     id: descriptor.id,

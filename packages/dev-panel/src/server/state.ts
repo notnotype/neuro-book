@@ -11,8 +11,8 @@ import {listProcRuns, type RunView as ProcRunView} from "../core/procs.js";
 import {AGENT_LOCAL_ROOT} from "../core/registry.js";
 import {MASTER_REF, WORKS_ROOT, type CheckoutInfo, type RepoContext} from "../core/repo.js";
 import {PANEL_SOURCE_PACKAGES} from "./build.js";
-import {createBranchChangesCache} from "../core/sources.js";
-import {readProjectRecords, readTransitionState, type ProjectRecords, type TransitionState} from "../core/status.js";
+import {createBranchChangesCache, refreshUncommittedRecords} from "../core/sources.js";
+import {readProjectRecords, readTaskArtifacts, readTransitionState, withTaskArtifacts, type ProjectRecords, type TransitionState} from "../core/status.js";
 import {HerdrMonitor} from "./herdr-monitor.js";
 import type {SessionTitle, SessionTitles} from "./session-titles.js";
 
@@ -225,7 +225,7 @@ export class PanelState {
     }
 
     private async computeRecords(): Promise<RecordsValue> {
-        const transition = await readTransitionState(this.context.mainRoot, this.cache);
+        const transition = await readTransitionState(this.context.mainRoot, {cache: this.cache});
         this.checkouts = transition.checkouts;
         this.keys = checkoutKeys(transition.checkouts);
         const {records, warnings} = await readProjectRecords(this.context, transition);
@@ -233,7 +233,7 @@ export class PanelState {
     }
 
     private async computeActivity(client: HerdrClient | null): Promise<ActivityValue> {
-        const transition = this.records.part.value?.transition ?? await readTransitionState(this.context.mainRoot, this.cache);
+        const transition = this.records.part.value?.transition ?? await readTransitionState(this.context.mainRoot, {cache: this.cache});
         const warnings: Warning[] = [];
         const herdr = this.herdr.current();
         const snapshot: HerdrSnapshot = herdr.available && client
@@ -316,6 +316,18 @@ export class PanelState {
         return keys;
     }
 
+    /**
+     * 答复、关评审这类只动一个 Task 产物的写入之后调用：当场换掉缓存里这个 Task 的产物与收件箱项就返回，
+     * 全量重算放到后台。写接口等全量重算的话，提交要多等几秒。
+     */
+    async applyArtifactWrite(workId: string, taskId: string): Promise<void> {
+        const current = this.records.part.value;
+        const fresh = current ? await readTaskArtifacts(this.context.mainRoot, current.records, workId, taskId) : null;
+        if (fresh) this.records.patch((value) => ({...value, records: withTaskArtifacts(value.records, fresh)}));
+        // 正在算的那次可能读的是写之前的文件、会盖掉上面的改动：排在它后面的这次改回来。
+        void this.records.run();
+    }
+
     /** 预热：记录与活动各算一遍（herdr 不等，随后补上）。 */
     async warm(): Promise<void> {
         this.codeKey = await readCodeKey(this.context.mainRoot);
@@ -331,12 +343,28 @@ export class PanelState {
         const {mainRoot} = this.context;
         this.watchRecords(resolve(mainRoot, WORKS_ROOT));
         this.watchLeases();
+        // 预热不等它：第一份记录里没有 `uncommitted_branch_records`，扫完有变化再重算。
+        void this.refreshUncommitted();
         this.timers.push(setInterval(() => void this.periodicCheck(), CHECK_MS));
         this.timers.push(setInterval(() => {
             if (this.clients === 0) return;
-            this.cache.uncommitted.clear();
-            void this.records.run();
+            void this.refreshUncommitted().then(() => this.records.run());
         }, FALLBACK_MS));
+    }
+
+    /** 上一轮还没跑完时不叠一轮。 */
+    private refreshingUncommitted: Promise<void> | null = null;
+
+    private refreshUncommitted(): Promise<void> {
+        this.refreshingUncommitted ??= refreshUncommittedRecords(this.checkouts, this.cache).then(async (changed) => {
+            if (changed && !this.stopped) await this.records.run();
+        }).catch((error: unknown) => {
+            if (!(error instanceof Error)) throw error;
+            this.log(`读各 worktree 未提交的记录改动失败，沿用上一次的：${error.message}`);
+        }).finally(() => {
+            this.refreshingUncommitted = null;
+        });
+        return this.refreshingUncommitted;
     }
 
     clientConnected(): void {

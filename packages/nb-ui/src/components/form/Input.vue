@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type {InputHTMLAttributes} from "vue";
-import {computed, mergeProps} from "vue";
+import {computed, mergeProps, useSlots} from "vue";
 import {useUiText} from "../../text-port";
 import {cn} from "../../utils/cn";
 import type {ClassValue} from "../../utils/cn";
@@ -63,17 +63,20 @@ const emit = defineEmits<{
 
 const field = useFieldContext();
 const text = useUiText();
+const slots = useSlots();
 const clearText = computed(() => props.clearLabel ?? text("input.clear"));
 const isInvalid = computed(() => props.invalid || field?.invalid.value === true);
 
 const isSmall = computed(() => props.size === "sm");
 const isBare = computed(() => props.variant === "bare");
+const hasTrailing = computed(() => Boolean(slots.trailing));
 // `bare` 不要左右内边距：留白由外面的容器给。`inline` 的字号与行高从容器继承，高度随行高，不按 `size`。
+// 带 `#trailing` 框尾操作时收紧右内边距，让内嵌按钮贴着框尾同心落位，左内边距仍与其他输入框严格对齐。
 const controlSizeClass = computed(() => {
     if (props.variant === "inline") return "";
-    if (props.size === "touch") return isBare.value ? "h-[44px] text-[length:max(16px,var(--text-lg))]" : "h-[44px] px-3.5 text-[length:max(16px,var(--text-lg))]";
-    if (isSmall.value) return isBare.value ? "nb-ui-control-h-sm text-[length:var(--text-xs)]" : "nb-ui-control-h-sm px-[calc(var(--control-px)*0.75)] text-[length:var(--text-xs)]";
-    return isBare.value ? "nb-ui-control-h-md text-[length:var(--text-sm)]" : "nb-ui-control-h-md nb-ui-control-px text-[length:var(--text-sm)]";
+    if (props.size === "touch") return isBare.value ? "h-[44px] text-[length:max(16px,var(--text-lg))]" : hasTrailing.value ? "h-[44px] pl-3.5 pr-[var(--space-2)] text-[length:max(16px,var(--text-lg))]" : "h-[44px] px-3.5 text-[length:max(16px,var(--text-lg))]";
+    if (isSmall.value) return isBare.value ? "nb-ui-control-h-sm text-[length:var(--text-xs)]" : hasTrailing.value ? "nb-ui-control-h-sm pl-[calc(var(--control-px)*0.75)] pr-[var(--space-1)] text-[length:var(--text-xs)]" : "nb-ui-control-h-sm px-[calc(var(--control-px)*0.75)] text-[length:var(--text-xs)]";
+    return isBare.value ? "nb-ui-control-h-md text-[length:var(--text-sm)]" : hasTrailing.value ? "nb-ui-control-h-md pl-[var(--control-px)] pr-[var(--space-2)] text-[length:var(--text-sm)]" : "nb-ui-control-h-md nb-ui-control-px text-[length:var(--text-sm)]";
 });
 // 字段的外框：`nb-ui-control` 带边框色、内阴影与聚焦光晕（styles.css 的表单控件状态基座）；`bare` 一样都不要。
 const frameClass = computed(() => {
@@ -159,7 +162,7 @@ function handleClear(): void {
 
 <template>
     <div
-        v-if="$slots.prefix || $slots.suffix || props.iconClass || props.clearable"
+        v-if="$slots.prefix || $slots.suffix || $slots.trailing || props.iconClass || props.clearable"
         v-bind="splitAttrs($attrs).root"
         :class="wrapperClass($attrs.class)"
         :style="widthStyle"
@@ -178,7 +181,7 @@ function handleClear(): void {
         <button
             v-if="props.size === 'touch' && props.clearable && props.modelValue && !props.disabled && !props.readonly"
             type="button"
-            :class="{'-mr-3.5': !isBare && !$slots.suffix}"
+            :class="{'-mr-3.5': !isBare && !$slots.suffix && !$slots.trailing}"
             class="nb-ui-focus-ring-inset flex h-full w-[44px] shrink-0 cursor-pointer items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)]"
             :aria-label="clearText"
             @click="handleClear"
@@ -194,6 +197,9 @@ function handleClear(): void {
         />
         <div v-if="$slots.suffix" class="inline-flex items-center self-center shrink-0 leading-none">
             <slot name="suffix"></slot>
+        </div>
+        <div v-if="$slots.trailing" class="inline-flex h-full items-center gap-[var(--space-1)] shrink-0 leading-none" data-input-trailing>
+            <slot name="trailing"></slot>
         </div>
     </div>
     <input

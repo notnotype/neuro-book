@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "right-final",
+    "ackId": "20261228T103813560Z-fa5ff892",
+    "answers": [
+        "20261228T103514767Z-a4ecbc17"
+    ],
+    "through": "20261228T103514767Z-a4ecbc17",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t05-workbench-shell-slot-slimming/README.md"
+    ],
+    "ackedAt": "2026-12-28T10:38:13.560Z"
+}

@@ -14,6 +14,7 @@ import {provideAgentView} from "../host";
 import AgentConversationComposer from "./AgentConversationComposer.vue";
 import AgentModelPicker from "./AgentModelPicker.vue";
 import AgentRoleModelPicker from "./AgentRoleModelPicker.vue";
+import agentRoleModelPickerSource from "./AgentRoleModelPicker.vue?raw";
 import PlainPromptEditor from "../fallback/PlainPromptEditor.vue";
 import {defineComponent, h, nextTick, shallowRef} from "vue";
 import type {PropType} from "vue";
@@ -125,12 +126,22 @@ describe("AgentRoleModelPicker", () => {
         byModel.unmount();
     });
 
+    it("M1/S6：页签文案为“按角色 / 全部模型”、专门组写“专门用途”，且页签容器不写死 124px 防截断", async () => {
+        const picker = await open();
+        const tabLabels = [...panel().querySelectorAll<HTMLElement>("[data-model-picker-pages] button[role='radio']")].map((button) => button.textContent?.trim());
+        expect(tabLabels).toEqual(["按角色", "全部模型"]);
+        expect(panel().textContent).toContain("专门用途");
+        expect(panel().textContent).not.toContain("专门的活");
+        expect(agentRoleModelPickerSource).not.toMatch(/\.acv-role-picker__pages\s*\{[^}]*width:\s*124px/u);
+        picker.unmount();
+    });
+
     it("选角色不关面板，没绑定的也能选；选模型关面板，用不了的不能选", async () => {
         const picker = await open();
         inside("[data-model-picker-role='role:deep']").click();
         expect(picker.emitted("select-model")).toEqual([["role:deep"]]);
         expect(panel()).not.toBeNull();
-        expect(inside("[data-model-picker-role='role:deep']").textContent).toContain("未绑定");
+        expect(inside("[data-model-picker-role='role:deep']").textContent).toContain("没选模型");
 
         inside("[data-model-picker-pages] button:last-child").click();
         await nextTick();
@@ -291,7 +302,7 @@ describe("AgentRoleModelPicker", () => {
     it("模型不推理或不能调档时没有控件，写原因；没验证的档位加问号说明；只能降档的模型没有“关闭”", async () => {
         const none = await open({effort: {kind: "none", levels: [], canOff: false, verified: true, value: null, source: null}});
         expect(panel().querySelector("[data-model-picker-thinking]")).toBeNull();
-        expect(inside("[data-model-picker-effort-note]").textContent).toContain("这个模型不支持思考");
+        expect(inside("[data-model-picker-effort-note]").textContent).toContain("不支持思考");
         none.unmount();
 
         const fixed = await open({effort: {kind: "fixed", levels: [], canOff: false, verified: true, value: null, source: null}});

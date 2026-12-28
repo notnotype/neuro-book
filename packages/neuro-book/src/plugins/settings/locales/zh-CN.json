@@ -121,6 +121,10 @@
         "clearSearch": "清空搜索",
         "noResults": "没有“{{query}}”",
         "back": "返回 {{title}}",
+        "modelsTabs": {
+            "roles": "默认模型",
+            "protection": "保护与压缩"
+        },
         "resetConfirm": {
             "title": "把这 {{count}} 项都还原？",
             "user": "{{titles}}会回到默认的样子。",

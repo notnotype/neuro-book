@@ -1,0 +1,44 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "lab-live-verify",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "服务商与模型 · 真机 Lab 直嵌验收",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e445515a50201cb73892dd30168afde6a07b998b9b1f5938d3316da342cf891e",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t14-live-merge",
+            "type": "single",
+            "label": "服务商与模型（真机 Lab 直嵌）可以合入本地主分支吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要改的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T18:01:26.090Z"
+}

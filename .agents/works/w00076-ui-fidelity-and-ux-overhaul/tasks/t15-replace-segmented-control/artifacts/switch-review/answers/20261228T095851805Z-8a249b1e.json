@@ -1,0 +1,27 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "switch-review",
+    "answerId": "20261228T095851805Z-8a249b1e",
+    "artifactVersion": 1,
+    "contentHash": "46950b93b042260dabb9ef8192b7e091fb21c5648eb86c93b253f9e09bbf24f1",
+    "submittedAt": "2026-12-28T09:58:51.459Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "sw-page": "other",
+        "sw-view": "a",
+        "sw-filter": "a",
+        "sw-form": "a",
+        "sw-level": "b"
+    },
+    "comments": {
+        "sw-page": "我感觉都不太行啊。这里，如果是做多个页面的话，就可以进入到里面那一层，相当于有个面包屑那种。但是这个面包屑并不一定要展示。\n\n你这里最大的问题是：我点击“谁在做”或者“保护一下做”，会导致左边的目录列表消失。",
+        "sw-filter": "这个假最好看，但我也觉得它可能有点丑啊，特别是它这里还分成两行。",
+        "sw-level": "该模型不支持调思考档有点丑。哎，模型选择的话，应该有很多开源组件，你去调研一下吧。应该有很多开源设计，或者一些设计理念，你也可以去调研一下。特别是思考档位，社区和网站应该都出过很多类型了吧？"
+    },
+    "note": null
+}

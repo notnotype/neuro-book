@@ -87,7 +87,7 @@ export interface ModelsStore {
     /** 进行中的“检测全部”，按服务商；结束（含取消）后去掉。 */
     readonly checkRuns: ReadonlyMap<string, CheckRun>;
     /**
-     * 选用数据：全部启用的模型（角色页的绑定下拉）与按引用取到的行（角色页的名字与档位）。服务商的行数多，不随快照整份带；
+     * 选用数据：全部启用的模型（默认模型页的选用下拉）与按引用取到的行（默认模型页的名字与档位）。服务商的行数多，不随快照整份带；
      * 设置页的服务商详情、管理模型与全部模型按家经 `loadRows` 读。
      */
     readonly selection: StoreSelection;
@@ -262,7 +262,7 @@ export function createModelsStore(remote: ModelsRemote, now: () => number = Date
             }
             subscription = result.value;
             available.value = true;
-            void loadTemplates();
+            // 模板清单只由“服务商”页按需调 `loadTemplates()` 拉取，避免从搜索直跳“默认模型”或“保护与压缩”时发多余请求。
         })();
         return started;
     };
@@ -340,7 +340,20 @@ export function createModelsStore(remote: ModelsRemote, now: () => number = Date
                 // 几十秒，期间可能改过）不再发。还没读过行时照名单发。
                 const rows = rowsOf(provider);
                 const wanted = rows.revision === null || rows.rows.some((item) => item.id === model && item.enabled);
-                if (wanted && checks.get(checkKey(provider, model))?.status !== "running") await runCheck(provider, model, controller.signal);
+                const key = checkKey(provider, model);
+                if (wanted && checks.get(key)?.status !== "running") {
+                    // 每行挂独立子控制器，点行尾取消只中止这一行；整批取消时联动中止全部在途行。
+                    const rowController = new AbortController();
+                    const onBatchAbort = (): void => rowController.abort();
+                    controller.signal.addEventListener("abort", onBatchAbort, {once: true});
+                    controllers.set(key, rowController);
+                    try {
+                        await runCheck(provider, model, rowController.signal);
+                    } finally {
+                        controller.signal.removeEventListener("abort", onBatchAbort);
+                        if (controllers.get(key) === rowController) controllers.delete(key);
+                    }
+                }
                 tick();
             }
         };

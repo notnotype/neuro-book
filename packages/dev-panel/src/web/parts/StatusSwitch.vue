@@ -17,7 +17,7 @@ const props = defineProps<{
     subject: string;
     disabledReason: string | null;
     pending: boolean;
-    slow: boolean;
+    slowText: string;
 }>();
 const emit = defineEmits<{confirm: [status: string]}>();
 
@@ -72,7 +72,7 @@ const selectOptions = computed(() => props.options.map((value) => ({value, label
             <template v-if="choice">
                 <span>把 {{ subject }} 改成{{ statusLabel(choice) }}？</span>
                 <Button variant="primary" size="sm" :loading="pending" @click="confirm(choice)">确认</Button>
-                <span class="nbdev-secondary" v-if="slow">在等别的写入完成…</span>
+                <span class="nbdev-secondary" v-if="slowText">{{ slowText }}</span>
             </template>
             <Button size="sm" variant="ghost" :disabled="pending" @click="cancel">取消</Button>
         </template>

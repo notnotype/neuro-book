@@ -11,13 +11,14 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import type {SnapshotProvider} from "@notnotype/nb-models/contract";
 import {createFakeModelsRemote} from "nbook/plugins/models/web/lab/fake-remote";
-import {SAMPLE_LOGIN_PROVIDERS, SAMPLE_SNAPSHOT} from "nbook/plugins/models/web/lab/sample";
+import {SAMPLE_LOGIN_PROVIDERS, SAMPLE_ROWS, SAMPLE_SNAPSHOT} from "nbook/plugins/models/web/lab/sample";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {MODELS_TEXT_NAMESPACE} from "../../shared/text";
 import {createConnectPanel} from "../connect/panel-state";
 import {createModelsStore} from "../models-store";
+import type {ModelsRemote} from "../models-store";
 import {modelsCatalogs} from "../text";
 import ProvidersPage from "./ProvidersPage.vue";
 
@@ -34,17 +35,22 @@ afterEach(() => {
 const DENIED: SnapshotProvider = {...SAMPLE_LOGIN_PROVIDERS[0]!, id: "chatgpt-denied", name: "ChatGPT（被拒）", key: {kind: "login", state: "signed-out", account: null, error: "denied", limited: false}};
 const WITH_LOGINS = [...SAMPLE_LOGIN_PROVIDERS, DENIED, ...SAMPLE_SNAPSHOT.providers];
 
-async function render(opened: "opened" | "blocked", providers: readonly SnapshotProvider[] = WITH_LOGINS) {
-    const fake = createFakeModelsRemote({...SAMPLE_SNAPSHOT, providers: [...providers]});
-    const store = createModelsStore(fake.remote);
-    const connect = createConnectPanel({remote: fake.remote, clock: systemClock});
+async function render(
+    opened: "opened" | "blocked",
+    providers: readonly SnapshotProvider[] = WITH_LOGINS,
+    options: {readonly rows?: Parameters<typeof createFakeModelsRemote>[1]; readonly writable?: boolean; readonly wrap?: (remote: ModelsRemote) => ModelsRemote} = {},
+) {
+    const fake = createFakeModelsRemote({...SAMPLE_SNAPSHOT, providers: [...providers]}, options.rows);
+    const remote = options.wrap === undefined ? fake.remote : options.wrap(fake.remote);
+    const store = createModelsStore(remote);
+    const connect = createConnectPanel({remote, clock: systemClock});
     stores.push(store, connect);
     const external: string[] = [];
     const reported: string[] = [];
-    const wrapper = mount(ProvidersPage, {global, props: {store, connect, writable: true, reportWriteFailure: (subject: string) => void reported.push(subject), openExternal: (href: string) => (external.push(href), opened)}, attachTo: document.body});
+    const wrapper = mount(ProvidersPage, {global, props: {store, connect, writable: options.writable ?? true, reportWriteFailure: (subject: string) => void reported.push(subject), openExternal: (href: string) => (external.push(href), opened)}, attachTo: document.body});
     mounted.push(wrapper);
     await waitUntil("名单或“接上一家”", () => document.querySelector("[data-provider-detail], [data-connect-page]") !== null, {timeoutMs: 10_000});
-    return {store, external, fake, reported};
+    return {store, external, fake, reported, wrapper};
 }
 const query = <T extends Element>(selector: string): T => {
     const found = document.body.querySelector<T>(selector);
@@ -85,8 +91,12 @@ describe("用 ChatGPT 登录（输出 23）", () => {
         expect(document.querySelector("[data-connect-page]")).toBeNull();
         expect(loginState()).toBe("signed-out");
         expect(store.snapshot.value?.providers.filter((provider) => provider.key.kind === "login")).toHaveLength(1);
-        query<HTMLButtonElement>("[data-provider-advanced]").click();
-        await waitUntil("展开更多", () => document.querySelector("[data-proxy-select]") !== null, {timeoutMs: 10_000});
+        // 代理与模型名单直接可见，无需展开隐藏折叠区；点开代理项即可见代理下拉。
+        expect(document.querySelector("[data-conn-attr='proxy']")).not.toBeNull();
+        expect(document.querySelector("[data-conn-attr='auth']")).toBeNull();
+        expect(document.querySelector("[data-conn-attr='headers']")).toBeNull();
+        query<HTMLButtonElement>("[data-conn-attr='proxy']").click();
+        await waitUntil("展开代理编辑", () => document.querySelector("[data-proxy-select]") !== null, {timeoutMs: 10_000});
         for (const selector of ["[data-key-input]", "[data-url-input]", "[data-api-select]", "[data-api-detect-start]"]) expect(document.querySelector(selector)).toBeNull();
         // 整个详情都不提密钥：没有模型时说的是登录后去取。
         expect(query("[data-provider-detail]").textContent).not.toContain("填好密钥");
@@ -213,5 +223,61 @@ describe("用 ChatGPT 登录（输出 23）", () => {
         query<HTMLButtonElement>("[data-login-cancel]").click();
         await waitUntil("回到失效", () => loginState() === "expired", {timeoutMs: 10_000});
         expect(store.snapshot.value?.providers.find((item) => item.id === "chatgpt-work")?.key).toMatchObject({state: "expired", account: "team@example.com"});
+    });
+
+    it("登录型服务商拉取名单鉴权失败：写“拉取失败：登录已失效”（不写“密钥被拒绝”），旁给“重新登录”直达按钮；模型单价写“订阅包含”且保留套餐额度提示", async () => {
+        const authFailed: SnapshotProvider = {
+            ...SAMPLE_LOGIN_PROVIDERS[0]!,
+            id: "chatgpt-source-auth",
+            name: "ChatGPT（拉取鉴权失败）",
+            key: {kind: "login", state: "expired", account: "writer@example.com", error: null, limited: false},
+            source: {state: "none", refreshing: false, checkedAt: null, error: {reason: "auth", message: "401 unauthorized"}},
+        };
+        const {external} = await render("blocked", [authFailed], {rows: {rows: {...SAMPLE_ROWS, "chatgpt-source-auth": SAMPLE_ROWS.openai!}}});
+        await expand("chatgpt-source-auth");
+        const alert = query("[data-conn-alert]");
+        expect(alert.textContent).toContain("拉取失败：登录已失效");
+        expect(alert.textContent).not.toContain("密钥被拒绝");
+        expect(document.querySelector("[data-login-hint]")).not.toBeNull();
+
+        const relogin = query<HTMLButtonElement>("[data-conn-relogin]");
+        expect(relogin.textContent).toContain("重新登录");
+        relogin.click();
+        await waitUntil("点重新登录发起登录", () => external.length === 1 && loginState() === "pending", {timeoutMs: 10_000});
+
+        // 取消登录以免影响后续，并无条件核对模型行单价列写“订阅包含”。
+        query<HTMLButtonElement>("[data-login-cancel]").click();
+        await waitUntil("回到失效", () => loginState() === "expired", {timeoutMs: 10_000});
+        await waitUntil("模型行渲染", () => document.querySelectorAll("[data-model-price]").length > 0, {timeoutMs: 10_000});
+        const prices = [...document.querySelectorAll("[data-model-price]")].map((el) => el.textContent?.trim());
+        expect(prices.length).toBeGreaterThan(0);
+        expect(prices.every((price) => price === "订阅包含")).toBe(true);
+    });
+
+    it("F8：单作品只读态下，ChatGPT 处于登录中时“取消登录”按钮禁用且点击绝不发出 cancelLogin", async () => {
+        const pendingLogin: SnapshotProvider = {
+            ...SAMPLE_LOGIN_PROVIDERS[0]!,
+            id: "chatgpt-pending",
+            name: "ChatGPT（登录中）",
+            key: {kind: "login", state: "pending", account: null, error: null, limited: false},
+        };
+        const cancelCalls: string[] = [];
+        await render("opened", [pendingLogin], {
+            writable: false,
+            wrap: (remote) => ({
+                ...remote,
+                cancelLogin: async (input) => {
+                    cancelCalls.push(input.provider);
+                    return remote.cancelLogin(input);
+                },
+            }),
+        });
+        await expand("chatgpt-pending");
+        const cancelButton = query<HTMLButtonElement>("[data-login-cancel]");
+        expect(cancelButton.disabled).toBe(true);
+        cancelButton.click();
+        await flushPromises();
+        expect(cancelCalls).toEqual([]);
+        expect(loginState()).toBe("pending");
     });
 });

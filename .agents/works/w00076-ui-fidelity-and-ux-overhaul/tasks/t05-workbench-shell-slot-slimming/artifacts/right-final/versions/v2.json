@@ -1,0 +1,65 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "right-final",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "右侧栏：合成稿",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6ba1d7cc9c3ca8129bb95fee98dd899fa13aff4778b9f600f1789a4373608d58",
+    "files": [
+        "draft.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "rf-ok",
+            "type": "single",
+            "label": "右侧栏合成稿",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行，写融合清单"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rf-ok2",
+            "type": "single",
+            "label": "右侧栏合成稿",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行，写融合清单"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T10:37:22.115Z"
+}

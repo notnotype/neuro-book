@@ -73,12 +73,12 @@ describe("打开设置时定位", () => {
         expect(document.activeElement?.closest("[data-role-row]") ?? null).toBeNull();
     });
 
-    // openai 还没有密钥，输入框本来就在；deepseek 存着密钥，要先从“存在这台电脑上”换成输入框。
-    for (const id of ["openai", "deepseek"]) it(`服务商页：服务商 id 展开这家并聚焦密钥框（${id}）`, async () => {
+    // openai 还没有密钥，连接区自动展开；deepseek 存着密钥，定向聚焦时自动展开连接区并聚焦密钥框。
+    for (const id of ["openai", "deepseek"]) it(`服务商页：服务商 id 选中这家、展开连接区并聚焦密钥框（${id}）`, async () => {
         const focus = pending(id);
         render(ProvidersPage, focus);
         await waitUntil("聚焦密钥框", () => document.activeElement?.closest("[data-key-input]") != null, {timeoutMs: 10_000});
-        expect(document.activeElement?.closest("[data-provider-item]")?.getAttribute("data-provider-item")).toBe(id);
+        expect(document.querySelector(`[data-provider-detail='${id}']`)).not.toBeNull();
         expect(document.querySelector(`[data-provider-item='${id}'] [data-provider-toggle]`)?.getAttribute("aria-expanded")).toBe("true");
     });
 
@@ -86,7 +86,7 @@ describe("打开设置时定位", () => {
         const focus = pending("chatgpt-work");
         render(ProvidersPage, focus, {...SAMPLE_SNAPSHOT, providers: [...SAMPLE_LOGIN_PROVIDERS, ...SAMPLE_SNAPSHOT.providers]});
         await waitUntil("聚焦登录按钮", () => document.activeElement?.hasAttribute("data-login-start") === true, {timeoutMs: 10_000});
-        expect(document.activeElement?.closest("[data-provider-item]")?.getAttribute("data-provider-item")).toBe("chatgpt-work");
+        expect(document.querySelector("[data-provider-detail='chatgpt-work']")).not.toBeNull();
     });
 
     it("服务商页：add 打开“接上一家”，焦点在第一个选项", async () => {

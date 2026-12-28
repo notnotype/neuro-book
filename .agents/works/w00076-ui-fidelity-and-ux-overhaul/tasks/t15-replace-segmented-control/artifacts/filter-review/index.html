@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>筛选只占一行：两种</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:12px 18px 100px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1500px;margin:0 auto}
+.top{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px}h2{font-size:18px;line-height:1.4;margin:0}
+.tabs{margin-left:auto;display:flex;gap:4px}
+.tabs button{font:inherit;font-size:13px;padding:4px 12px;border:0;border-radius:9px;background:none;color:inherit;opacity:.72;cursor:pointer}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.crop{height:232px;overflow:hidden;border-radius:12px;margin:6px 0 12px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+[data-nbdev-option]{padding:7px 12px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:10px;cursor:pointer}
+[data-nbdev-option] small{font-size:12.5px;opacity:.72;margin-left:10px}
+</style></head><body><main><section data-nbdev-question="fl-pick2" data-nbdev-type="single" data-nbdev-label="单行筛选">
+<div class="top"><h2>每一项都带图标，用哪种？</h2><div class="tabs"><button type="button" class="on" data-w="1200">宽</button><button type="button" data-w="700">窄</button><button type="button" data-w="390">手机</button><button type="button" data-old>看现在的</button></div></div>
+<div data-nbdev-option="a">线条图标<small>轻一些，选中的图标变蓝</small></div><div class="crop"><div class="host" data-k="a"></div></div>
+<div data-nbdev-option="b">带底的图标<small>和设置左边那列同款，更容易扫到；选中的整块变蓝</small></div><div class="crop"><div class="host" data-k="b"></div></div>
+<div data-nbdev-option="other">其他，按我说的来</div></section></main>
+<script>
+let w=1200,old=false;const H=[...document.querySelectorAll(".host")];
+const say=h=>h.querySelector("iframe")?.contentWindow.postMessage({type:"board:show",mode:old?"old":h.dataset.k,width:w},"*");
+addEventListener("message",e=>{for(const h of H){const f=h.querySelector("iframe");if(f&&f.contentWindow===e.source&&e.data?.type==="board:ready")say(h)}});
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.stopPropagation();if("old" in b.dataset){old=!old;b.classList.toggle("on",old)}else{w=+b.dataset.w;document.querySelectorAll("[data-w]").forEach(x=>x.classList.toggle("on",x===b))}H.forEach(say)});
+(function go(){if(!window.nbdev?.embed)return setTimeout(go,60);H.forEach(h=>window.nbdev.embed(h,"filter.html",{height:"232px",title:"筛选"}))})();
+</script><template><div data-nbdev-embed="filter.html"></div></template></body></html>

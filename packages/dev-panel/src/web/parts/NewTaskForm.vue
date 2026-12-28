@@ -10,7 +10,7 @@ import type {PreviewProblem} from "../host/types.js";
 /** 新建 Task 的表单：所属 Work（只列记录在 master 上的，来自分支的 Work 新建的 Task 同样写进 master）、短名、标题、目标、状态。 */
 export type TaskFormValue = {workId: string; slug: string; title: string; goal: string; status: "planned" | "active"};
 
-const props = defineProps<{modelValue: TaskFormValue; works: Array<{workId: string; title: string | null}>; problems: PreviewProblem[]; pending: boolean; slow: boolean; disabledReason: string | null}>();
+const props = defineProps<{modelValue: TaskFormValue; works: Array<{workId: string; title: string | null}>; problems: PreviewProblem[]; pending: boolean; slowText: string; disabledReason: string | null}>();
 const emit = defineEmits<{"update:modelValue": [value: TaskFormValue]; submit: []}>();
 
 const update = <K extends keyof TaskFormValue>(key: K, value: TaskFormValue[K]) => emit("update:modelValue", {...props.modelValue, [key]: value});
@@ -52,7 +52,7 @@ const complete = computed(() => props.modelValue.workId !== "" && props.modelVal
         </fieldset>
         <div class="flex flex-wrap items-center gap-2">
             <Button variant="primary" type="submit" :loading="pending" :disabled="!complete || disabledReason !== null">新建 Task</Button>
-            <span class="nbdev-note" v-if="slow">在等别的写入完成…</span>
+            <span class="nbdev-note" v-if="slowText">{{ slowText }}</span>
         </div>
     </form>
 </template>

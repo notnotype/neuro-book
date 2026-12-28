@@ -3,10 +3,11 @@ import {existsSync, readdirSync, readFileSync, statSync} from "node:fs";
 import {dirname, join, relative, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {Value} from "typebox/value";
+import {createApp, defineComponent, h, nextTick} from "vue";
 import {describe, expect, it} from "vitest";
 import {labComponents} from "../component-index";
 import {LabSceneInputSchema} from "../lab-subject";
-import type {LabFixture} from "./define";
+import {defineDraftFixture, type LabFixture} from "./define";
 import {findLabFixture, labFixtures} from "./index";
 import {draftFixtures} from "../drafts";
 
@@ -69,16 +70,40 @@ describe("Lab 场景覆盖", () => {
      * `findLabFixture` 只认第一份登记：组件名写重时后面的场景永远不可达，UI 与既有门禁都看不出异常
      * （EditorTabItem 就曾被一份单场景登记遮住另外 8 个场景）。登记重复按「场景丢失」处理。
      */
-    it("草稿区每个目录的登记都汇进来，组件落在组件树的 drafts 一组里（component-lab 的“草稿区”）", () => {
+    it("草稿区每级目录（含二级盲评子目录）的登记都汇进来，组件落在组件树的 drafts 一组里（component-lab 的“草稿区”）", () => {
         const draftsRoot = resolve(fixturesRoot, "../drafts");
-        const directories = readdirSync(draftsRoot, {withFileTypes: true}).filter((entry) => entry.isDirectory() && existsSync(join(draftsRoot, entry.name, "fixtures.ts"))).map((entry) => entry.name);
+        const collectDraftDirs = (dir: string): string[] => readdirSync(dir, {withFileTypes: true}).flatMap((entry) => {
+            if (!entry.isDirectory()) return [];
+            const full = join(dir, entry.name);
+            const rel = relative(draftsRoot, full).replaceAll("\\", "/");
+            return [
+                ...(existsSync(join(full, "fixtures.ts")) ? [`drafts/${rel}`] : []),
+                ...collectDraftDirs(full),
+            ];
+        });
+        const expectedGroups = collectDraftDirs(draftsRoot);
         const placed = draftFixtures.map((fixture) => {
             const entry = labComponents.find((candidate) => candidate.name === fixture.component);
-            return `${fixture.component}: ${entry === undefined ? "不在索引里" : entry.groupPath.slice(0, 2).join("/")}`;
+            return {
+                component: fixture.component,
+                fixtureGroup: fixture.draft?.groupPath?.join("/") ?? "",
+                entryGroup: entry === undefined ? "" : entry.groupPath.join("/"),
+            };
         });
-        expect(placed.every((line) => /: drafts\/[^/]+$/u.test(line)), placed.join("、")).toBe(true);
-        expect(new Set(placed.map((line) => line.split("/").at(-1)))).toEqual(new Set(directories));
+        expect(
+            placed.every((item) => item.entryGroup.startsWith("drafts/") && item.entryGroup.startsWith(item.fixtureGroup)),
+            placed.map((item) => `${item.component}: ${item.entryGroup || "不在索引里"} (expected ${item.fixtureGroup})`).join("、"),
+        ).toBe(true);
+        expect(new Set(placed.map((item) => item.fixtureGroup))).toEqual(new Set(expectedGroups));
         for (const fixture of draftFixtures) expect(labFixtures).toContain(fixture);
+    });
+
+    it("非草稿区的正式登记严禁使用 defineDraftFixture（防止正式插件绕过分层输入强约束）", () => {
+        const draftSet = new Set(draftFixtures);
+        const misused = labFixtures
+            .filter((fixture) => !draftSet.has(fixture) && fixture.draft !== undefined)
+            .map((fixture) => fixture.component);
+        expect(misused, `这些正式组件误用了 defineDraftFixture，必须改用 defineLabFixture 或 defineSubjectFixture：${misused.join("、")}`).toEqual([]);
     });
 
     it("每个插件的 web/lab/ 都有 fixtures.ts，登记全被总表收到，组件就是这个插件的", () => {
@@ -250,6 +275,69 @@ describe("Component Lab 分层输入契约", () => {
         expect(registrationIssues[0]).toContain("Probe::missing");
         expect(registrationIssues[1]).toContain("Probe::empty");
         expect(jsonRoundTripIssues([fixture as unknown as LabFixture])).toEqual(["Probe::bad"]);
+    });
+
+    it("defineDraftFixture 自动生成透传包装、按场景传入 props 并通过登记门禁（不削弱正式组件约束）", async () => {
+        const DraftCard = defineComponent({
+            name: "DraftCard",
+            props: {
+                empty: {type: Boolean, default: false},
+                heading: {type: String, default: "默认标题"},
+            },
+            setup(props) {
+                return () => h("section", props.empty ? "暂无草稿项" : `标题：${props.heading}`);
+            },
+        });
+        const wrappedFixture = defineDraftFixture({
+            component: "DraftCardWrapped",
+            title: "草稿卡片",
+            displayMode: "fill",
+            scenes: [
+                {id: "default", label: "默认态", props: {heading: "方案 A"}},
+                {id: "empty", label: "空态", props: {empty: true}},
+            ],
+            load: async () => ({default: DraftCard}),
+        });
+        const directFixture = defineDraftFixture({
+            component: "DraftCardDirect",
+            rootless: true,
+            load: async () => DraftCard,
+        });
+
+        expect(collectInputRegistrationIssues([wrappedFixture, directFixture])).toEqual([]);
+        expect(jsonRoundTripIssues([wrappedFixture, directFixture])).toEqual([]);
+
+        const Wrapped = await wrappedFixture.load();
+        const host = document.createElement("div");
+        const app1 = createApp({render: () => h(Wrapped, {scene: "default"})});
+        try {
+            app1.mount(host);
+            await nextTick();
+            expect(host.querySelector("section")?.hasAttribute("data-lab-subject")).toBe(true);
+            expect(host.textContent).toBe("标题：方案 A");
+        } finally {
+            app1.unmount();
+        }
+
+        const app2 = createApp({render: () => h(Wrapped, {scene: "empty"})});
+        try {
+            app2.mount(host);
+            await nextTick();
+            expect(host.textContent).toBe("暂无草稿项");
+        } finally {
+            app2.unmount();
+        }
+
+        const Direct = await directFixture.load();
+        const app3 = createApp({render: () => h(Direct, {scene: "default"})});
+        try {
+            app3.mount(host);
+            await nextTick();
+            expect(host.querySelector("section")?.hasAttribute("data-lab-subject")).toBe(false);
+            expect(host.textContent).toBe("标题：默认标题");
+        } finally {
+            app3.unmount();
+        }
     });
 });
 

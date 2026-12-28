@@ -1,5 +1,6 @@
 import type {HerdrClient} from "../herdr/client.js";
-import {adoptionOf, listArtifactIds, listDocuments, questionStates, readArtifact, versionPath, waitingStates, type Adoption, type ArtifactKind, type DocumentEntry} from "./artifacts.js";
+import {adoptionOf, listArtifactIds, listDocuments, questionStates, readArtifact, versionPath, waitingStates, type AckRecord, type Adoption, type AnswerRecord, type ArtifactKind, type ArtifactVersion, type DocumentEntry} from "./artifacts.js";
+import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, type QuestionDefinition} from "./questions.js";
 import {verifiedProvenance} from "./provenance.js";
 import {readActivity, type Activity, type SessionView} from "./activity.js";
 import {NbdevError, type Warning} from "./errors.js";
@@ -30,6 +31,24 @@ export type RecordSource = {source: "master" | "branch"; branch: string | null; 
 /** 某个 Task 上的一份有效租约（谁在动）；临时数据，会话结束就消失。 */
 export type ActiveLease = {sessionKey: string; agent: string; label: string | null; taskId: string; lastActivityAt: string; stale: boolean};
 
+/** 一个产物最近一次提交答复里的单题摘要，用于首页“最近交过”写清交了什么。 */
+export type ArtifactLastAnswerItem = {questionId: string; label: string; answer: string};
+
+/** 一个产物最近一次提交的答复摘要（由已读出的 answers 与 acks 现算，不额外读盘）。 */
+export type ArtifactLastAnswer = {
+    answerId: string;
+    version: number;
+    submittedAt: string;
+    submittedBy: "developer" | "agent-transcribed";
+    valueCount: number;
+    annotationCount: number;
+    attachmentCount: number;
+    noteExcerpt: string | null;
+    items: ArtifactLastAnswerItem[];
+    /** 覆盖这份答复的最晚确认时间；尚未确认时为 null。 */
+    ackedAt: string | null;
+};
+
 /** 一个产物的摘要；没有发布记录的（例如 nbdev 之前的评审板）`state` 为 `unpublished`，可以浏览但不进收件箱。 */
 export type ArtifactSummary = {
     artifactId: string;
@@ -40,11 +59,12 @@ export type ArtifactSummary = {
     publishedAt: string | null;
     waiting: number;
     adoption: Adoption | null;
+    lastAnswer: ArtifactLastAnswer | null;
 };
 
 /** 收件箱：只放要开发者动手的事。`askedBy` 是运行时的会话键（provenance），读不到为 null。 */
 export type InboxItem =
-    | {kind: "question"; workId: string; taskId: string; artifactId: string; artifactTitle: string | null; questionId: string; label: string; type: string; version: number; since: number; askedBy: string | null}
+    | {kind: "question"; workId: string; taskId: string; artifactId: string; artifactTitle: string | null; questionId: string; label: string; type: string; required: boolean; version: number; since: number; askedBy: string | null}
     | {kind: "number_conflict"; label: string; live: boolean; ids: ConflictId[]};
 
 export type TaskView = TaskRecord & RecordSource & {uncommitted: boolean; leases: ActiveLease[]; artifacts: ArtifactSummary[]; documents: DocumentEntry[]};
@@ -91,11 +111,14 @@ export type TransitionState = {
     warnings: Warning[];
 };
 
-/** `cache` 只给常驻的面板用（见 `BranchChangesCache`）。 */
-export async function readTransitionState(mainRoot: string, cache: BranchChangesCache | null = null): Promise<TransitionState> {
+/**
+ * `cache` 只给常驻的面板用（见 `BranchChangesCache`）。要把 `uncommitted_branch_records` 警告给人看的调用方传 `uncommitted`：
+ * 它要逐个 worktree 跑 `git status`。
+ */
+export async function readTransitionState(mainRoot: string, options: {cache?: BranchChangesCache; uncommitted?: boolean} = {}): Promise<TransitionState> {
     const checkouts = await listCheckouts(mainRoot);
     const {registry} = await readRegistry(mainRoot);
-    const {changes, warnings} = await findBranchRecordChanges(mainRoot, checkouts, cache);
+    const {changes, warnings} = await findBranchRecordChanges(mainRoot, checkouts, {cache: options.cache, uncommitted: options.cache !== undefined || options.uncommitted === true});
     return {checkouts, registry, branchChanges: changes, warnings};
 }
 
@@ -105,6 +128,84 @@ export function matchRef(ids: readonly string[], ref: string, kind: "work" | "ta
     const number = kind === "work" ? workRefNumber(ref) : taskRefNumber(ref);
     if (number === null || ref.includes("-")) return [];
     return ids.filter((id) => (kind === "work" ? parseWorkId(id)?.number : parseTaskId(id)?.number) === number);
+}
+
+function truncateText(text: string, max: number): string {
+    const clean = text.replace(/\s+/gu, " ").trim();
+    return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`;
+}
+
+function safeString(value: unknown): string {
+    if (typeof value === "string") return value;
+    if (value === null || value === undefined) return "";
+    if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+    try {
+        return String(value);
+    } catch {
+        try {
+            return JSON.stringify(value) ?? "";
+        } catch {
+            return "";
+        }
+    }
+}
+
+function formatSummaryAnswer(question: Pick<QuestionDefinition, "type" | "options"> | undefined, value: unknown, comment: string | undefined): string {
+    const trimmedComment = typeof comment === "string" ? comment.trim() : "";
+    const labelOf = (entry: unknown) => {
+        if (entry === BUILTIN_OTHER_VALUE) return trimmedComment !== "" ? truncateText(trimmedComment, 48) : BUILTIN_OTHER_LABEL;
+        return question?.options.find((option) => option.value === entry)?.label ?? safeString(entry);
+    };
+    if (question?.type === "confirm") return value === true ? "同意" : value === false ? "不同意" : safeString(value);
+    if (Array.isArray(value)) return truncateText(value.map(labelOf).join("、"), 48);
+    if (question?.type === "single") return truncateText(labelOf(value), 48);
+    return truncateText(safeString(value), 48);
+}
+
+/** 从已经读出的 answers 与 acks 算出最近一次提交的摘要（最多列 3 道题），供首页“最近交过”直接显示。 */
+function summarizeLastAnswer(latest: ArtifactVersion, answers: readonly AnswerRecord[], acks: readonly AckRecord[]): ArtifactLastAnswer | null {
+    const last = answers.at(-1);
+    if (!last) return null;
+    const byId = new Map(latest.questions.map((question) => [question.id, question]));
+    const items: ArtifactLastAnswerItem[] = [];
+    for (const [questionId, value] of Object.entries(last.values)) {
+        if (items.length >= 3) break;
+        const question = byId.get(questionId);
+        // 用 Object.hasOwn 防止合法题号（如 constructor、toString）命中 Object.prototype 上的方法。
+        const rawComment = Object.hasOwn(last.comments, questionId) ? last.comments[questionId] : undefined;
+        const comment = typeof rawComment === "string" ? rawComment : undefined;
+        items.push({
+            questionId,
+            label: truncateText(question?.label ?? questionId, 36),
+            answer: formatSummaryAnswer(question, value, comment),
+        });
+    }
+    if (items.length < 3) {
+        for (const [questionId, rawComment] of Object.entries(last.comments)) {
+            if (items.length >= 3) break;
+            if (Object.hasOwn(last.values, questionId) || typeof rawComment !== "string" || rawComment.trim() === "") continue;
+            const question = byId.get(questionId);
+            items.push({questionId, label: truncateText(question?.label ?? questionId, 36), answer: truncateText(rawComment, 48)});
+        }
+    }
+    const ackedAt = acks
+        .filter((ack) => ack.answers.includes(last.answerId))
+        .map((ack) => ack.ackedAt)
+        .sort()
+        .at(-1) ?? null;
+    const noteExcerpt = typeof last.note === "string" && last.note.trim() !== "" ? truncateText(last.note, 80) : null;
+    return {
+        answerId: last.answerId,
+        version: last.artifactVersion,
+        submittedAt: last.submittedAt,
+        submittedBy: last.submittedBy.kind,
+        valueCount: Object.keys(last.values).length,
+        annotationCount: last.annotations.length,
+        attachmentCount: last.attachments.length,
+        noteExcerpt,
+        items,
+        ackedAt,
+    };
 }
 
 /**
@@ -119,19 +220,57 @@ async function summarizeArtifacts(root: string, mainRoot: string, workId: string
         warnings.push(...snapshot.warnings);
         const latest = snapshot.latest;
         if (!latest) {
-            summaries.push({artifactId, kind: null, title: null, version: null, state: "unpublished", publishedAt: null, waiting: 0, adoption: null});
+            summaries.push({artifactId, kind: null, title: null, version: null, state: "unpublished", publishedAt: null, waiting: 0, adoption: null, lastAnswer: null});
             continue;
         }
         const open = waitingStates(questionStates(latest, snapshot.answers, snapshot.answeredVersions), snapshot.answers);
         if (taskId !== null) {
             for (const {question} of open) {
                 const asker = root === mainRoot ? await verifiedProvenance(mainRoot, versionPath(ref, question.since), warnings) : null;
-                inbox.push({kind: "question", workId, taskId, artifactId, artifactTitle: latest.title, questionId: question.id, label: question.label, type: question.type, version: latest.version, since: question.since, askedBy: asker?.session.key ?? null});
+                inbox.push({kind: "question", workId, taskId, artifactId, artifactTitle: latest.title, questionId: question.id, label: question.label, type: question.type, required: question.required, version: latest.version, since: question.since, askedBy: asker?.session.key ?? null});
             }
         }
-        summaries.push({artifactId, kind: latest.kind, title: latest.title, version: latest.version, state: latest.state, publishedAt: latest.publishedAt, waiting: open.length, adoption: adoptionOf(snapshot.answers, snapshot.acks)});
+        summaries.push({
+            artifactId,
+            kind: latest.kind,
+            title: latest.title,
+            version: latest.version,
+            state: latest.state,
+            publishedAt: latest.publishedAt,
+            waiting: open.length,
+            adoption: adoptionOf(snapshot.answers, snapshot.acks),
+            lastAnswer: summarizeLastAnswer(latest, snapshot.answers, snapshot.acks),
+        });
     }
     return summaries;
+}
+
+/** 一个 Task 的产物摘要与它在收件箱里的题，写完之后用它换掉缓存里的那几项。 */
+export type TaskArtifacts = {workId: string; taskId: string; artifacts: ArtifactSummary[]; inbox: InboxItem[]};
+
+/** 只重读一个 Task 的产物（读的是记录里这个 Task 所在的 checkout）；记录里没有这个 Task 时返回 null。 */
+export async function readTaskArtifacts(mainRoot: string, records: ProjectRecords, workId: string, taskId: string): Promise<TaskArtifacts | null> {
+    const task = records.works.find((work) => work.workId === workId)?.tasks.find((candidate) => candidate.taskId === taskId);
+    if (!task) return null;
+    const inbox: InboxItem[] = [];
+    const artifacts = await summarizeArtifacts(task.checkout, mainRoot, workId, taskId, inbox, []);
+    return {workId, taskId, artifacts, inbox};
+}
+
+/** 收件箱的顺序：题按 Work、Task、产物、题号排好，编号冲突接在后面。 */
+function sortInbox(inbox: InboxItem[]): InboxItem[] {
+    const questionKey = (item: InboxItem) => (item.kind === "question" ? `${item.workId}/${item.taskId}/${item.artifactId}/${item.questionId}` : "");
+    const questions = inbox.filter((item) => item.kind === "question").sort((left, right) => questionKey(left).localeCompare(questionKey(right)));
+    return [...questions, ...inbox.filter((item) => item.kind !== "question")];
+}
+
+export function withTaskArtifacts(records: ProjectRecords, fresh: TaskArtifacts): ProjectRecords {
+    const works = records.works.map((work) => (work.workId !== fresh.workId ? work : {
+        ...work,
+        tasks: work.tasks.map((task) => (task.taskId === fresh.taskId ? {...task, artifacts: fresh.artifacts} : task)),
+    }));
+    const others = records.inbox.filter((item) => !(item.kind === "question" && item.workId === fresh.workId && item.taskId === fresh.taskId));
+    return {...records, works, inbox: sortInbox([...others, ...fresh.inbox])};
 }
 
 /**
@@ -161,7 +300,7 @@ async function uncommittedPaths(mainRoot: string): Promise<string[]> {
  * 记录与活动并行读；警告的顺序固定为过渡期、活动、记录。
  */
 export async function readProjectStatus(context: RepoContext, filter: StatusFilter = {}, options: StatusOptions = {}): Promise<{status: ProjectStatus; warnings: Warning[]}> {
-    const transition = await readTransitionState(context.mainRoot);
+    const transition = await readTransitionState(context.mainRoot, {uncommitted: true});
     const [{activity, warnings: activityWarnings}, {records, warnings: recordWarnings}] = await Promise.all([
         readActivity(context.mainRoot, transition, {herdr: options.herdr ?? null, now: options.now ?? new Date(), selfPid: options.selfPid ?? process.pid}),
         readProjectRecords(context, transition, filter),
@@ -283,8 +422,6 @@ export async function readProjectRecords(context: RepoContext, transition: Trans
         warnings.push({code: "number_conflicts", message: `有 ${liveConflicts.length} 处撞号正在发生`, details: {labels: liveConflicts.map((conflict) => conflict.label)}});
     }
     // 各 Task 并发读取，收件箱的题按 Work、Task、产物、题号排好；编号冲突接在后面。
-    const questionKey = (item: InboxItem) => (item.kind === "question" ? `${item.workId}/${item.taskId}/${item.artifactId}/${item.questionId}` : "");
-    inbox.sort((left, right) => questionKey(left).localeCompare(questionKey(right)));
     const workPrefixes = filter.workRef === undefined ? null : works.map((work) => work.workId.slice(0, 6));
     for (const conflict of liveConflicts) {
         if (workPrefixes && !workPrefixes.some((prefix) => conflict.label.startsWith(prefix))) continue;
@@ -296,7 +433,7 @@ export async function readProjectRecords(context: RepoContext, transition: Trans
             callerRoot: context.callerRoot,
             callerBranch: context.callerBranch,
             works,
-            inbox,
+            inbox: sortInbox(inbox),
             conflicts,
             registryOnly,
             nextWorkNumber: workNumberLabel(nextWorkNumber(scan)),

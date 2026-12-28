@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "filter-review",
+    "answerId": "20261228T104652834Z-07f3a2de",
+    "artifactVersion": 1,
+    "contentHash": "3e4ababcac39d897ce89b9bda2b7ad219e1089b4cc9ace0919b0013be18f6f30",
+    "submittedAt": "2026-12-28T10:46:52.041Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "fl-pick": "other"
+    },
+    "comments": {
+        "fl-pick": "都不太行啊，都得带图标；不带图标的根本就找不到，也不好看；带了图标的话更好看一些。"
+    },
+    "note": null
+}

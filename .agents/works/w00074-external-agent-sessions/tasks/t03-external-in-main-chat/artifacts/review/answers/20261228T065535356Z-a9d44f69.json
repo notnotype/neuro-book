@@ -1,0 +1,24 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "review",
+    "answerId": "20261228T065535356Z-a9d44f69",
+    "artifactVersion": 2,
+    "contentHash": "3f566bb95bcfb9798994926e0f1b5db49787a7e6ebc4674802009ae3d6f67c65",
+    "submittedAt": "2026-12-28T06:55:35.188Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "overall-merge": "minor-tweak",
+        "quota-placement": "status-bar",
+        "bot-chat-external": "other"
+    },
+    "comments": {
+        "overall-merge": "首先，就算是外部程序也要能选模型呀。\n还有就是中途的切换要做好，中途想把 anti gravity 的绘画迁移到 neurobook 自己的 API 里面来。",
+        "bot-chat-external": "感觉这一种做法并不是很好啊，因为外部Agent也要能选模型的，参考 Orca"
+    },
+    "note": null
+}

@@ -41,6 +41,9 @@ function waitingOf(work: WorkView): number {
     return [...work.artifacts, ...work.tasks.flatMap((task) => task.artifacts)].reduce((sum, artifact) => sum + artifact.waiting, 0);
 }
 
+/** 首页“最近交过”常规下发上限；未采纳（waiting）全部保留，不足上限时按最新提交时间补足已采纳记录。 */
+export const RECENT_SUBMITTED_LIMIT = 20;
+
 /** 首页与左栏：Work 与 Task 的摘要、收件箱（提问者的租约是否还有效）、会话的计数。会话与运行的明细在 `/api/sessions`。 */
 export function overviewView(state: PanelState): {data: unknown; warnings: Warning[]} {
     const {status, warnings} = currentStatus(state);
@@ -52,6 +55,40 @@ export function overviewView(state: PanelState): {data: unknown; warnings: Warni
         const name = session.herdr?.status ?? "unmanaged";
         statusCounts[name] = (statusCounts[name] ?? 0) + 1;
     }
+    const allSubmitted = status.works.flatMap((work) => work.tasks.flatMap((task) => task.artifacts.flatMap((artifact) => {
+        if (!artifact.lastAnswer) return [];
+        return [{workId: work.workId, taskId: task.taskId, artifact, last: artifact.lastAnswer}];
+    }))).sort((left, right) => right.last.submittedAt.localeCompare(left.last.submittedAt) || right.last.answerId.localeCompare(left.last.answerId));
+
+    // 先保留全部待采纳记录，再用最新的已采纳记录补足至 RECENT_SUBMITTED_LIMIT，最后按提交时间倒序输出且只发界面用到的字段。
+    const waitingCount = allSubmitted.filter((entry) => entry.artifact.adoption === "waiting").length;
+    let adoptedBudget = Math.max(0, RECENT_SUBMITTED_LIMIT - waitingCount);
+    const recentSubmitted = allSubmitted
+        .filter((entry) => {
+            if (entry.artifact.adoption === "waiting") return true;
+            if (adoptedBudget <= 0) return false;
+            adoptedBudget -= 1;
+            return true;
+        })
+        .map(({workId, taskId, artifact, last}) => ({
+            workId,
+            taskId,
+            artifactId: artifact.artifactId,
+            title: artifact.title,
+            waiting: artifact.waiting,
+            adoption: artifact.adoption,
+            lastAnswer: {
+                version: last.version,
+                submittedAt: last.submittedAt,
+                submittedBy: last.submittedBy,
+                valueCount: last.valueCount,
+                annotationCount: last.annotationCount,
+                attachmentCount: last.attachmentCount,
+                noteExcerpt: last.noteExcerpt,
+                items: last.items.map(({label, answer}) => ({label, answer})),
+                ackedAt: last.ackedAt,
+            },
+        }));
     return {
         data: {
             works: status.works.map((work) => ({
@@ -82,6 +119,7 @@ export function overviewView(state: PanelState): {data: unknown; warnings: Warni
                 })),
             })),
             inbox: status.inbox.map((item) => (item.kind === "question" ? {...item, askerActive: item.askedBy === null ? null : validKeys.has(item.askedBy)} : item)),
+            recentSubmitted,
             // Work 卡片“谁在动”与收件箱提问者的会话标题（t17）：从活动的快照里取，提问者不在活动里也有。
             sessionTitles: state.titlesFor([...status.works.flatMap((work) => work.activeLeases.map((lease) => lease.sessionKey)), ...status.inbox.map((item) => (item.kind === "question" ? item.askedBy : null))]),
             nextWorkNumber: status.nextWorkNumber,

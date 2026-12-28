@@ -6,11 +6,11 @@ const OPTIONS = [
     {value: "", label: "跟随默认", description: "主力"},
     {value: "role:main", label: "主力", description: "Claude Sonnet", iconClass: "i-lucide-layers"},
     {value: "role:fast", label: "快速", description: "DeepSeek Flash", iconClass: "i-lucide-layers"},
-    {value: "role:tiny", label: "微型", description: "未绑定", iconClass: "i-lucide-layers"},
+    {value: "role:tiny", label: "微型", description: "没选模型", iconClass: "i-lucide-layers"},
     {value: "anthropic/claude-sonnet", label: "Claude Sonnet", description: "Anthropic"},
     {value: "deepseek/deepseek-flash", label: "DeepSeek Flash", description: "DeepSeek"},
 ];
-const model = (over: Partial<ProfileModelField> = {}): ProfileModelField => ({value: "", options: OPTIONS, disabled: false, hint: "跟随默认时用“主力”角色", warning: false, ...over});
+const model = (over: Partial<ProfileModelField> = {}): ProfileModelField => ({value: "", options: OPTIONS, disabled: false, hint: "跟随默认时用“主力”", warning: false, ...over});
 
 const row = (id: string, name: string, effect: "读" | "写" | "执行", summary: string, required = false): ProfileToolRow => ({id, name, effect, danger: effect === "执行", summary, detail: summary, required, gone: false});
 const candidate = (base: ProfileToolRow, over: Partial<ProfileToolCandidate> = {}): ProfileToolCandidate => ({...base, providerName: base.name, blocked: false, ...over});

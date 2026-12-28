@@ -1,9 +1,10 @@
 import {onScopeDispose, ref, type Ref} from "vue";
-import {ApiError, type ApiWarning, type Envelope} from "./api.js";
+import {ApiError, sendJson, type ApiWarning, type Envelope} from "./api.js";
 import type {UncommittedChanges, WriteData} from "./types.js";
 
 /**
- * 页面（宿主）发写请求用：提交中禁用按钮、2 秒后提示“在等别的写入完成”（写事务串行，等锁最长 30 秒），
+ * 页面（宿主）发写请求用：提交中禁用按钮；2 秒没回来提示“正在保存”，服务端说这次写在排记录锁时
+ * 才提示“在等别的写入完成”（写事务串行，等锁最长 30 秒）。
  * 失败按错误码分成界面动作（见 docs/panel.md 的“写入的界面”）。零件不发请求，只吃这里给出的状态。
  */
 
@@ -19,6 +20,8 @@ export type WriteFailure = {
 };
 
 const SLOW_MS = 2_000;
+/** 慢了之后每隔这么久问一次服务端这次写是不是在排锁。 */
+const WAIT_POLL_MS = 1_000;
 /** 拿到这些就重新取数：页面上的数据已经过时。 */
 const RELOAD_CODES = new Set(["stale_version", "question_closed", "question_earlier", "artifact_closed", "task_closed", "work_not_found", "task_not_found", "artifact_not_found", "question_not_found"]);
 
@@ -43,38 +46,79 @@ export function describeFailure(error: unknown): WriteFailure {
 
 export type WriteRun = {
     pending: Ref<boolean>;
-    /** 提交超过 2 秒还没回来。 */
-    slow: Ref<boolean>;
-    run<T>(send: () => Promise<Envelope<T>>): Promise<{ok: true; body: Envelope<T>} | {ok: false; failure: WriteFailure}>;
+    /** 提交超过 2 秒还没回来时显示的话，否则是空串。 */
+    slowText: Ref<string>;
+    /** `send` 把 `writeId` 交给 `sendJson`，服务端靠它认出这次写在不在排锁。 */
+    run<T>(send: (writeId: string) => Promise<Envelope<T>>): Promise<{ok: true; body: Envelope<T>} | {ok: false; failure: WriteFailure}>;
 };
 
 export function useWrite(): WriteRun {
     const pending = ref(false);
-    const slow = ref(false);
+    const slowText = ref("");
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const clear = () => {
+    /** 当前在途的写请求 id（单飞守卫）；非空时拒绝并发重入，结束或 scope 销毁时清空。 */
+    let activeWriteId: string | null = null;
+    const stopTimer = () => {
         if (timer) clearTimeout(timer);
         timer = null;
     };
-    onScopeDispose(clear);
+    onScopeDispose(() => {
+        stopTimer();
+        activeWriteId = null;
+    });
+    const poll = async (writeId: string) => {
+        let waiting = false;
+        try {
+            waiting = (await sendJson<{waiting: boolean}>("POST", `/api/write-state/${writeId}`, {})).data.waiting;
+        } catch (error) {
+            // 问不到只影响提示的措辞，写请求自己会报连接问题。
+            if (!(error instanceof ApiError)) throw error;
+        }
+        if (activeWriteId !== writeId) return;
+        slowText.value = waiting ? "在等别的写入完成…" : "正在保存…";
+        timer = setTimeout(() => void poll(writeId), WAIT_POLL_MS);
+    };
     return {
         pending,
-        slow,
+        slowText,
         async run(send) {
+            if (activeWriteId !== null) {
+                return {
+                    ok: false,
+                    failure: {
+                        code: "already_pending",
+                        message: "上一次写入还没有结束，请稍候",
+                        details: {},
+                        data: null,
+                        warnings: [],
+                        action: "none",
+                        writtenPaths: [],
+                    },
+                };
+            }
+            stopTimer();
+            // 面板可能走 http 的局域网地址，那里没有 `crypto.randomUUID`。
+            const writeId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+            activeWriteId = writeId;
             pending.value = true;
-            slow.value = false;
+            slowText.value = "";
             timer = setTimeout(() => {
-                slow.value = true;
+                if (activeWriteId !== writeId) return;
+                slowText.value = "正在保存…";
+                void poll(writeId);
             }, SLOW_MS);
             try {
-                return {ok: true, body: await send()};
+                return {ok: true, body: await send(writeId)};
             } catch (error) {
                 if (!(error instanceof ApiError)) console.error("写请求失败", error);
                 return {ok: false, failure: describeFailure(error)};
             } finally {
-                clear();
-                pending.value = false;
-                slow.value = false;
+                if (activeWriteId === writeId) {
+                    stopTimer();
+                    activeWriteId = null;
+                    pending.value = false;
+                    slowText.value = "";
+                }
             }
         },
     };

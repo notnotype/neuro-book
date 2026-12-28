@@ -21,6 +21,8 @@ export type CommitOutcome =
 export type TransactionOptions = {
     now?: () => Date;
     lockWaitMs?: number;
+    /** 记录锁在别的进程手里、开始排队时给 true，排完给 false。 */
+    onLockWait?: (waiting: boolean) => void;
     gitLockWaitMs?: number;
     /**
      * 面板的写请求：取到锁之后、写第一个文件之前看一次，客户端已经断开就放锁、什么都不写（`request_aborted`）。
@@ -388,7 +390,7 @@ export async function runWriteTransaction<T>(
     }
     await prepareAgentDirectories(mainRoot);
     for (let attempt = 1; ; attempt += 1) {
-        const recordsLock = await acquireRecordsLock(mainRoot, options.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+        const recordsLock = await acquireRecordsLock(mainRoot, options.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS, options.onLockWait);
         const outcome = await attemptTransaction(context, {repoWrites, now, gitLockWaitMs: options.gitLockWaitMs, signal: options.signal}, body, recordsLock);
         if (outcome !== LOCK_LOST) {
             if (attempt > 1) outcome.warnings.push({code: "lock_reacquired", message: `写入之前发现记录锁被别的进程拿走，已重新取锁并重算（第 ${attempt} 次）`, details: {attempts: attempt}});

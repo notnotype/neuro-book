@@ -2,10 +2,8 @@
 import {Badge, Button, Field, IconButton, Textarea} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import type {AnswerAnnotation} from "../../core/annotations.js";
-import {problemText} from "../../core/problem-text.js";
-import {controlCharProblem} from "../../core/text-rules.js";
-import {includesOtherValue, validateAnswerValue} from "../../core/questions.js";
-import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl, answerText, chosenQuestions, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, editingValue, groupQuestions, isNewQuestion, setDraftValue, staleText, submittedAttachments, submittedValue, type AnswerDraft} from "../host/answers.js";
+import {includesOtherValue} from "../../core/questions.js";
+import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl, answerText, buildAnswerSubmission, cancelEditDraftQuestion, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, evaluateAnswerDraft, formatSubmitLabel, isNewQuestion, isQuestionOnPage, ownFlag, ownString, ownValue, setDraftValue, staleText, startEditDraftQuestion, type AnswerDraft, type AnswerSubmission} from "../host/answers.js";
 import type {UploadJob} from "../host/answer-uploads.js";
 import {relativeTime} from "../host/format.js";
 import type {AnswerAttachment, QuestionState} from "../host/types.js";
@@ -24,7 +22,7 @@ const props = defineProps<{
     /** 最新一版：标“新”用。 */
     latestVersion: number;
     pending: boolean;
-    slow: boolean;
+    slowText: string;
     /** 不能答的原因（来自分支、产物已关闭、主工作区不能写、看的不是最新一版）；有值时表单只读。 */
     disabledReason: string | null;
     /** 服务端按题号退回的错误。 */
@@ -41,7 +39,7 @@ const props = defineProps<{
     attachmentBase?: string | null;
 }>();
 const emit = defineEmits<{
-    submit: [answer: {values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments: Array<{uploadId: string; questionId: string | null}>; annotations: AnswerAnnotation[]}];
+    submit: [answer: AnswerSubmission];
     /** 点了“在页面里看”：宿主让页面滚到这道题。 */
     reveal: [id: string];
     /** 点了一条标注：宿主让页面滚到对应元素或区域。 */
@@ -54,13 +52,15 @@ const emit = defineEmits<{
     dismissUpload: [key: string];
 }>();
 /** 页面上有这道题的元素：页面标记登记的、属于这一版页面的题（`ask` 登记的题页面上没有）。 */
-const onPage = (state: QuestionState) => props.revealable === true && state.question.origin === "markup" && state.question.page !== null;
+const onPage = (state: QuestionState) => props.revealable === true && isQuestionOnPage(state.question);
 /** 这道题现在的取值是在页面里填的（侧栏里没再改过）。 */
-const fromPage = (state: QuestionState) => draft.value.fromPage[state.question.id] === true && touched.value[state.question.id] === true;
+const fromPage = (state: QuestionState) => ownFlag(draft.value.fromPage, state.question.id) && ownFlag(touched.value, state.question.id);
 
 /** 这块评审还没交的填写：受控，每次改动都整份换掉（宿主据此存进本机）。 */
 const draft = defineModel<AnswerDraft>("draft", {required: true});
-const groups = computed(() => groupQuestions(props.questions));
+const uploading = computed(() => (props.uploads ?? []).some((job) => job.state === "uploading"));
+const evaluation = computed(() => evaluateAnswerDraft(props.questions, draft.value, uploading.value));
+const groups = computed(() => evaluation.value.groups);
 const values = computed(() => draft.value.values);
 const touched = computed(() => draft.value.touched);
 const comments = computed(() => draft.value.comments);
@@ -107,10 +107,7 @@ function answeredTiles(attachments: readonly AnswerAttachment[] | undefined): At
     if (!base || !attachments) return [];
     return attachments.map((attachment) => ({key: attachment.key, name: attachment.name, src: answerAttachmentUrl(base, attachment.key), state: "ready", error: null, missingText: ATTACHMENT_MISSING_TEXT, width: attachment.width, height: attachment.height, size: attachment.size}));
 }
-const uploading = computed(() => (props.uploads ?? []).some((job) => job.state === "uploading"));
-/** 这次会带上的图（附在不交的题上的不算，见 submittedAttachments）。 */
-const imageCount = computed(() => submittedAttachments(draft.value, new Set(chosen.value.map((state) => state.question.id))).length);
-const noteImages = computed(() => draft.value.attachments.filter((attachment) => attachment.questionId === null).length);
+const imageCount = computed(() => evaluation.value.imageCount);
 
 /** 侧栏里改了取值：清空了的不算改过、不交；去掉“页面里填的”标记。 */
 function set(id: string, value: unknown): void {
@@ -123,96 +120,37 @@ function openComment(id: string): void {
     draft.value = {...draft.value, commenting: {...commenting.value, [id]: true}};
 }
 /** 选中「其他」时由 QuestionControl 紧贴选项展示自由输入框，不重复展示独立说明框。 */
-const otherSelected = (state: QuestionState) => includesOtherValue(state.question, values.value[state.question.id]);
+const otherSelected = (state: QuestionState) => includesOtherValue(state.question, ownValue(values.value, state.question.id));
 /** 是否展示独立说明框：手动点开或已有非空说明，且当前没用「其他」内置输入区承接它。 */
-const showCommentField = (state: QuestionState) => !otherSelected(state) && (commenting.value[state.question.id] === true || (comments.value[state.question.id] ?? "").trim() !== "");
+const showCommentField = (state: QuestionState) => !otherSelected(state) && (ownFlag(commenting.value, state.question.id) || ownString(comments.value, state.question.id).trim() !== "");
 /** 任意待答题只要改过取值、写了说明或附了图，都可以一键清空回到跳过状态。 */
-const canClear = (state: QuestionState) => touched.value[state.question.id] === true || values.value[state.question.id] !== undefined || (comments.value[state.question.id] ?? "").trim() !== "" || draft.value.attachments.some((attachment) => attachment.questionId === state.question.id);
+const canClear = (state: QuestionState) => ownFlag(touched.value, state.question.id) || ownValue(values.value, state.question.id) !== undefined || ownString(comments.value, state.question.id).trim() !== "" || draft.value.attachments.some((attachment) => attachment.questionId === state.question.id);
+const questionError = (id: string) => ownString(problems.value, id) || ownString(props.errors, id);
 function clearQuestion(id: string): void {
     draft.value = clearDraftQuestion(draft.value, id);
 }
 function startEdit(state: QuestionState): void {
-    const id = state.question.id;
-    const nextValue = editingValue(state, values.value, touched.value);
-    const existingComment = comments.value[id] ?? state.answer?.comment ?? "";
-    draft.value = {
-        ...draft.value,
-        values: {...values.value, [id]: nextValue},
-        comments: existingComment !== "" ? {...comments.value, [id]: existingComment} : comments.value,
-        commenting: existingComment !== "" && !includesOtherValue(state.question, nextValue) ? {...commenting.value, [id]: true} : commenting.value,
-        editing: {...editing.value, [id]: true},
-    };
+    draft.value = startEditDraftQuestion(draft.value, state);
 }
 /** 取消改答：取值回到已答的那份，说明也丢掉，这道题不再交。 */
 function cancelEdit(state: QuestionState): void {
-    const id = state.question.id;
-    const without = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
-    draft.value = {
-        ...draft.value, values: without(values.value), touched: without(touched.value), comments: without(comments.value), commenting: without(commenting.value), editing: without(editing.value), fromPage: without(draft.value.fromPage),
-        attachments: draft.value.attachments.filter((attachment) => attachment.questionId !== id),
-    };
+    draft.value = cancelEditDraftQuestion(draft.value, state.question.id);
 }
 
-/** 能交的题：待答的，加上点了“改答”的已答题。 */
-const editable = computed(() => [...groups.value.pending, ...groups.value.answered.filter((state) => editing.value[state.question.id])]);
-/** 只交改过的题（含新填的）与写了说明的题。 */
-const chosen = computed(() => chosenQuestions(props.questions, draft.value));
-const problems = computed(() => {
-    const found: Record<string, string> = {};
-    for (const state of chosen.value) {
-        const id = state.question.id;
-        // 待答题只写了说明（未选取值）或已答题改答时只写了说明：不强求必须选题，只校验说明文字。
-        if (touched.value[id]) {
-            const problem = validateAnswerValue(state.question, values.value[id]);
-            if (problem) found[id] = problemText(problem);
-        }
-        const comment = comments.value[id] ?? "";
-        const commentProblem = comment === "" ? null : controlCharProblem(comment, true);
-        if (commentProblem) found[id] = `说明${problemText(commentProblem)}`;
-    }
-    return found;
-});
-const noteProblem = computed(() => (note.value === "" ? null : controlCharProblem(note.value, true)));
-const hasNote = computed(() => note.value.trim() !== "" || noteImages.value > 0);
-const annotationCount = computed(() => annotations.value.length);
-/** 还没填好的必答题（填了但不合法的也算没填好）。 */
-const requiredLeft = computed(() => groups.value.pending.filter((state) => state.question.required && !(touched.value[state.question.id] && validateAnswerValue(state.question, values.value[state.question.id]) === null)).length);
+const editable = computed(() => evaluation.value.editable);
+const chosen = computed(() => evaluation.value.chosen);
+const problems = computed(() => evaluation.value.problems);
+const noteProblem = computed(() => evaluation.value.noteProblem);
+const annotationCount = computed(() => evaluation.value.annotationCount);
+const requiredLeft = computed(() => evaluation.value.requiredLeft);
 const hasControls = computed(() => editable.value.length > 0 || props.annotatable === true || annotationCount.value > 0);
-const pendingRequired = computed(() => groups.value.pending.filter((state) => state.question.required).length);
-/** 所有待答题都不是必答时，哪怕一题不答、不写备注也可以直接跳过并提交。 */
-const canSkipAll = computed(() => groups.value.pending.length > 0 && pendingRequired.value === 0);
-/** 图还在传时不能交：交了也带不上它。 */
-const ready = computed(() => !uploading.value && Object.keys(problems.value).length === 0 && noteProblem.value === null && (chosen.value.length > 0 || annotationCount.value > 0 || hasNote.value || canSkipAll.value));
-const submitLabel = computed(() => {
-    if (chosen.value.length > 0 && annotationCount.value > 0) return `提交 ${chosen.value.length} 题与 ${annotationCount.value} 条标注`;
-    if (chosen.value.length > 0) return `提交 ${chosen.value.length} 题`;
-    if (annotationCount.value > 0) return `提交 ${annotationCount.value} 条标注`;
-    if (note.value.trim() === "" && noteImages.value > 0) return "仅提交图片";
-    if (hasNote.value) return "仅提交备注";
-    if (canSkipAll.value) return "跳过全部并提交";
-    return props.questions.length === 0 ? "提交标注" : "提交 0 题";
-});
+const pendingRequired = computed(() => evaluation.value.pendingRequired);
+const ready = computed(() => evaluation.value.ready);
+const submitLabel = computed(() => formatSubmitLabel(evaluation.value, note.value, props.questions.length));
 
 function submit(): void {
     if (!ready.value || props.pending || props.disabledReason) return;
-    const answer: Record<string, unknown> = {};
-    const notes: Record<string, string> = {};
-    for (const state of chosen.value) {
-        const id = state.question.id;
-        // 改过取值的题，或已答题改答时只改说明的题，带上取值；待答题只写了说明而没选值时，只交说明不交 undefined。
-        if (touched.value[id] || state.answer !== null) {
-            answer[id] = submittedValue(state, values.value, touched.value);
-        }
-        if ((comments.value[id] ?? "").trim() !== "") notes[id] = comments.value[id]!;
-    }
-    const chosenIds = new Set(chosen.value.map((state) => state.question.id));
-    emit("submit", {
-        values: answer,
-        comments: notes,
-        note: note.value.trim() === "" ? null : note.value,
-        attachments: submittedAttachments(draft.value, chosenIds),
-        annotations: annotations.value,
-    });
+    emit("submit", buildAnswerSubmission(props.questions, draft.value));
 }
 </script>
 
@@ -252,9 +190,9 @@ function submit(): void {
                 <ImageDropArea v-slot="{pick}" class="nbdev-stack" :disabled="disabledReason !== null || pending" @files="(files) => emit('attach', state.question.id, files)">
                     <p v-if="state.question.about" class="nbdev-note">关于 {{ state.question.about }}</p>
                     <p v-if="state.stale" class="nbdev-hint nbdev-hint-warn">{{ staleText(state) }}</p>
-                    <QuestionControl :question="state.question" :model-value="values[state.question.id]" :other-text="comments[state.question.id] ?? ''" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
+                    <QuestionControl :question="state.question" :model-value="ownValue(values, state.question.id)" :other-text="ownString(comments, state.question.id)" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
                     <Field v-if="showCommentField(state)" label="说明（可选）">
-                        <Textarea :model-value="comments[state.question.id] ?? ''" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
+                        <Textarea :model-value="ownString(comments, state.question.id)" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
                     </Field>
                     <AttachmentStrip :items="tilesFor(state.question.id)" :removable="disabledReason === null" :label="`${state.question.label}附的图片`" @remove="removeTile" />
                     <!-- 与“改答”同一种小按钮：原来是 12px 的灰字，看不出能点、点击区只有 36×18（t22）。 -->
@@ -264,23 +202,23 @@ function submit(): void {
                         <Button v-if="canClear(state)" size="sm" variant="ghost" icon-class="i-lucide-eraser" @click="clearQuestion(state.question.id)">清除 / 跳过</Button>
                         <span v-else-if="!state.question.required" class="nbdev-note">选答，留空即跳过</span>
                     </div>
-                    <p v-if="problems[state.question.id] ?? errors[state.question.id]" class="nbdev-danger nbdev-small" role="alert">{{ problems[state.question.id] ?? errors[state.question.id] }}</p>
+                    <p v-if="questionError(state.question.id)" class="nbdev-danger nbdev-small" role="alert">{{ questionError(state.question.id) }}</p>
                 </ImageDropArea>
             </fieldset>
         </section>
         <section v-if="groups.answered.length > 0" class="nbdev-stack" aria-label="已答">
             <h2 class="nbdev-card-title">已答 <span class="nbdev-secondary nbdev-num font-normal">{{ groups.answered.length }}</span></h2>
             <!-- 没在改答的已答题不整块停用：产物关了也要点得开答复里的图。 -->
-            <fieldset v-for="state in groups.answered" :key="state.question.id" class="nbdev-stack border-b pb-3 last:border-b-0 nbdev-divider" :disabled="editing[state.question.id] === true && (disabledReason !== null || pending)">
+            <fieldset v-for="state in groups.answered" :key="state.question.id" class="nbdev-stack border-b pb-3 last:border-b-0 nbdev-divider" :disabled="ownFlag(editing, state.question.id) && (disabledReason !== null || pending)">
                 <legend class="flex flex-wrap items-center gap-1.5 pb-1">
                     <span class="font-medium">{{ state.question.label }}</span>
                     <Badge v-if="isNewQuestion(state.question, latestVersion)" tone="accent" variant="soft" size="sm">新</Badge>
                     <IconButton v-if="onPage(state)" size="xs" icon-class="i-lucide-locate" :aria-label="`在页面里看：${state.question.label}`" title="在页面里看这道题" @click="emit('reveal', state.question.id)" />
                 </legend>
-                <ImageDropArea v-if="editing[state.question.id]" v-slot="{pick}" class="nbdev-stack" :disabled="disabledReason !== null || pending" @files="(files) => emit('attach', state.question.id, files)">
-                    <QuestionControl :question="state.question" :model-value="values[state.question.id]" :other-text="comments[state.question.id] ?? ''" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
+                <ImageDropArea v-if="ownFlag(editing, state.question.id)" v-slot="{pick}" class="nbdev-stack" :disabled="disabledReason !== null || pending" @files="(files) => emit('attach', state.question.id, files)">
+                    <QuestionControl :question="state.question" :model-value="ownValue(values, state.question.id)" :other-text="ownString(comments, state.question.id)" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
                     <Field v-if="showCommentField(state)" label="说明（可选）">
-                        <Textarea :model-value="comments[state.question.id] ?? ''" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
+                        <Textarea :model-value="ownString(comments, state.question.id)" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
                     </Field>
                     <AttachmentStrip :items="tilesFor(state.question.id)" :removable="disabledReason === null" :label="`${state.question.label}附的图片`" @remove="removeTile" />
                     <div class="flex flex-wrap items-center gap-1">
@@ -288,13 +226,13 @@ function submit(): void {
                         <Button size="sm" variant="ghost" icon-class="i-lucide-image-plus" @click="pick">附图片</Button>
                         <Button size="sm" variant="ghost" icon-class="i-lucide-undo-2" @click="cancelEdit(state)">取消改答</Button>
                     </div>
-                    <p v-if="problems[state.question.id] ?? errors[state.question.id]" class="nbdev-danger nbdev-small" role="alert">{{ problems[state.question.id] ?? errors[state.question.id] }}</p>
+                    <p v-if="questionError(state.question.id)" class="nbdev-danger nbdev-small" role="alert">{{ questionError(state.question.id) }}</p>
                 </ImageDropArea>
                 <template v-else>
                     <p class="break-words">{{ answerText(state.question, state.answer?.value) }}</p>
                     <p class="nbdev-note">v{{ state.answer?.artifactVersion }} 答 · {{ state.answer ? relativeTime(state.answer.submittedAt) : "" }}<template v-if="state.answer?.comment"> · {{ state.answer.comment }}</template></p>
                     <AttachmentStrip :items="answeredTiles(state.answer?.attachments)" :label="`${state.question.label}的答复附的图片`" />
-                    <p v-if="errors[state.question.id]" class="nbdev-danger nbdev-small" role="alert">{{ errors[state.question.id] }}</p>
+                    <p v-if="ownString(errors, state.question.id)" class="nbdev-danger nbdev-small" role="alert">{{ ownString(errors, state.question.id) }}</p>
                     <Button v-if="!disabledReason" class="self-start" size="sm" variant="ghost" icon-class="i-lucide-pencil" :disabled="pending" @click="startEdit(state)">改答</Button>
                 </template>
             </fieldset>
@@ -303,7 +241,7 @@ function submit(): void {
         <!-- 备注也是贴图区：附在整份答复上的图（不属于哪道题，例如整体的参考图）。 -->
         <fieldset v-if="hasControls" class="m-0 min-w-0 border-0 p-0" :disabled="disabledReason !== null || pending">
             <ImageDropArea v-slot="{pick}" class="nbdev-stack" :disabled="disabledReason !== null || pending" @files="(files) => emit('attach', null, files)">
-                <Field label="整份答复的备注（可选）" :error="noteProblem ? problemText(noteProblem) : ''">
+                <Field label="整份答复的备注（可选）" :error="noteProblem ?? ''">
                     <Textarea v-model="note" :rows="2" />
                 </Field>
                 <AttachmentStrip :items="tilesFor(null)" :removable="disabledReason === null" label="备注附的图片" @remove="removeTile" />
@@ -318,7 +256,7 @@ function submit(): void {
             </div>
             <div v-if="hasControls" class="flex flex-wrap items-center gap-2">
                 <Button variant="primary" type="submit" :loading="pending" :disabled="!ready || disabledReason !== null">{{ submitLabel }}</Button>
-                <span v-if="slow" class="nbdev-note">在等别的写入完成…</span>
+                <span v-if="slowText" class="nbdev-note">{{ slowText }}</span>
                 <span v-else-if="uploading" class="nbdev-note" role="status">图片还在上传</span>
                 <span v-else class="nbdev-note nbdev-num">
                     <template v-if="questions.length > 0">已改 {{ chosen.length }} 题</template>

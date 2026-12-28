@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, ref} from "vue";
 
-import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button} from "@notnotype/nb-ui/components";
 
 import {guideOf} from "../../../shared/contracts";
 import {useModelsText} from "../../text";
@@ -94,6 +94,19 @@ async function main(): Promise<void> {
 }
 const set = (field: keyof KeyDraft, value: KeyDraft[keyof KeyDraft]): void => props.panel.set(field, value as never);
 
+function onChoiceKeydown<T extends string>(event: KeyboardEvent, index: number, list: ReadonlyArray<{readonly value: T}>, pick: (value: T) => void): void {
+    let next = -1;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % list.length;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + list.length) % list.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = list.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    pick(list[next]!.value);
+    const group = (event.currentTarget as HTMLElement | null)?.closest("[role='radiogroup']");
+    group?.querySelectorAll<HTMLButtonElement>("[role='radio']")[next]?.focus();
+}
+
 defineExpose({
     /** 到填密钥页时焦点放在第一个空着的输入框（输出 9）。 */
     focusFirst(): void {
@@ -106,10 +119,38 @@ defineExpose({
 <template>
     <form class="keyform" data-connect-key-form @submit.prevent="ready && !working && !windowNeeded && main()">
         <div v-if="local" class="keyform__where">
-            <SegmentedControl :model-value="draft.local" :options="localOptions" :aria-label="text('connect.key.localApp')" @update:model-value="set('local', $event as LocalApp)" />
+            <div class="keyform__choices" role="radiogroup" :aria-label="text('connect.key.localApp')">
+                <button
+                    v-for="(option, index) in localOptions"
+                    :key="option.value"
+                    type="button"
+                    role="radio"
+                    class="keyform__choice nb-focus-ring"
+                    :class="{'keyform__choice--active': draft.local === option.value}"
+                    :aria-checked="draft.local === option.value ? 'true' : 'false'"
+                    :tabindex="draft.local === option.value ? 0 : -1"
+                    :data-label="option.label"
+                    @click="set('local', option.value)"
+                    @keydown="onChoiceKeydown($event, index, localOptions, (value) => set('local', value))"
+                >{{ option.label }}</button>
+            </div>
         </div>
         <div v-else-if="regionOptions.length > 0" class="keyform__where">
-            <SegmentedControl :model-value="draft.region ?? ''" :options="regionOptions" :aria-label="text('connect.key.region')" @update:model-value="set('region', String($event))" />
+            <div class="keyform__choices" role="radiogroup" :aria-label="text('connect.key.region')">
+                <button
+                    v-for="(option, index) in regionOptions"
+                    :key="option.value"
+                    type="button"
+                    role="radio"
+                    class="keyform__choice nb-focus-ring"
+                    :class="{'keyform__choice--active': (draft.region ?? '') === option.value}"
+                    :aria-checked="(draft.region ?? '') === option.value ? 'true' : 'false'"
+                    :tabindex="(draft.region ?? '') === option.value ? 0 : -1"
+                    :data-label="option.label"
+                    @click="set('region', option.value)"
+                    @keydown="onChoiceKeydown($event, index, regionOptions, (value) => set('region', value))"
+                >{{ option.label }}</button>
+            </div>
         </div>
         <p v-if="how !== null" class="keyform__how">
             {{ how.before }}<a v-if="how.link !== null" class="keyform__link nb-focus-ring" :href="how.link.href" target="_blank" rel="noopener noreferrer" data-connect-key-link>{{ how.link.label }}<span class="i-lucide-arrow-up-right size-3" aria-hidden="true" /></a>{{ how.after }}
@@ -195,6 +236,51 @@ defineExpose({
 <style scoped>
 .keyform__where {
     margin-bottom: 14px;
+}
+/* 表单里定一个值（A 套浮纸小块）：无底槽、一个个分开的小块，选中浮起并带细强调描边。 */
+.keyform__choices {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 2px;
+}
+.keyform__choice {
+    display: inline-grid;
+    height: var(--control-h-sm);
+    align-content: center;
+    justify-items: center;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--bg-sidebar);
+    box-shadow: inset 0 0 0 var(--border-w) color-mix(in srgb, var(--divider) 78%, transparent);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.keyform__choice::after {
+    content: attr(data-label);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--weight-strong);
+    pointer-events: none;
+    user-select: none;
+}
+.keyform__choice:hover:not(.keyform__choice--active) {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+.keyform__choice--active {
+    background: var(--panel-surface);
+    color: var(--text-main);
+    font-weight: var(--weight-strong);
+    box-shadow: 0 0 0 var(--border-w) color-mix(in srgb, var(--accent-main) 38%, transparent), 0 2px 6px color-mix(in srgb, var(--shadow-color) 11%, transparent);
 }
 .keyform__how {
     margin: 2px 0 24px;

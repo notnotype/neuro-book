@@ -122,6 +122,10 @@
         "clearSearch": "Clear search",
         "noResults": "Nothing matches “{{query}}”",
         "back": "Back to {{title}}",
+        "modelsTabs": {
+            "roles": "Default Models",
+            "protection": "Guards & Compaction"
+        },
         "resetConfirm": {
             "title": "Reset all {{count}} of these?",
             "user": "Back to the default: {{titles}}.",

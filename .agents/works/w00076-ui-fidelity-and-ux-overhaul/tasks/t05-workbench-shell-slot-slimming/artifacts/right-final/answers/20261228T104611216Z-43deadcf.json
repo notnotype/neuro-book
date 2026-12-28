@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "right-final",
+    "answerId": "20261228T104611216Z-43deadcf",
+    "artifactVersion": 3,
+    "contentHash": "e0cbe0fa270dae5663f857cacf999df46c58293a336d4ddd64290e38ef9f6f72",
+    "submittedAt": "2026-12-28T10:46:10.679Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "rf-ok2": "ok"
+    },
+    "comments": {},
+    "note": null
+}

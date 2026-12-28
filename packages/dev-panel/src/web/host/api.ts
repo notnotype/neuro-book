@@ -66,14 +66,28 @@ function csrfToken(): string {
 }
 
 /** 写请求与预览：JSON 请求体，带 CSRF 头（令牌在 index.html 里，服务端还要求同源与登录）。只有页面（宿主）调它，零件不发请求。 */
-export async function sendJson<T>(method: "POST" | "PUT", path: string, body: unknown): Promise<Envelope<T>> {
+export async function sendJson<T>(method: "POST" | "PUT", path: string, body: unknown, writeId?: string): Promise<Envelope<T>> {
     let response: Response;
     try {
-        response = await fetch(path, {method, headers: {"Content-Type": "application/json", Accept: "application/json", "X-Nbdev-Csrf": csrfToken()}, body: JSON.stringify(body)});
+        response = await fetch(path, {method, headers: {"Content-Type": "application/json", Accept: "application/json", "X-Nbdev-Csrf": csrfToken(), ...(writeId === undefined ? {} : {"X-Nbdev-Write": writeId})}, body: JSON.stringify(body)});
     } catch (error) {
         throw new ApiError(0, "network", `连不上面板或连接中途断开（${error instanceof Error ? error.message : String(error)}）`);
     }
     return readEnvelope<T>(response);
+}
+
+/** 切板或卸载时的保活通知（如释放 Lab 租约）：带 CSRF 头并开 `keepalive`，忽略网络错误。 */
+export function sendJsonKeepalive(method: "POST", path: string, body: unknown): void {
+    try {
+        void fetch(path, {
+            method,
+            keepalive: true,
+            headers: {"Content-Type": "application/json", Accept: "application/json", "X-Nbdev-Csrf": csrfToken()},
+            body: JSON.stringify(body),
+        }).catch(() => undefined);
+    } catch {
+        // 卸载期忽略
+    }
 }
 
 /**

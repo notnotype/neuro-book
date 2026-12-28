@@ -1,0 +1,47 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "batch1-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "停用分段切换条 · 第 1 批前后对比",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "af1b0d6a5f450a3aad6b5c2ffd7a1b124a2c1b4eed988e239660701c7b74e230",
+    "files": [
+        "img/components-vs-spec-2x-light.webp",
+        "img/entries-light.webp",
+        "img/gallery-light.webp",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t15-b1",
+            "type": "single",
+            "label": "第 1 批（三个新组件 + 设定图鉴 + 设定侧栏）样子可以吗？",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "样子可以，补完复查后继续换下一批"
+                },
+                {
+                    "value": "revise",
+                    "label": "组件或这两处还要微调，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T15:59:53.237Z"
+}

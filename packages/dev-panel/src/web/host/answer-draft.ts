@@ -12,5 +12,13 @@ import {readAnswerDraft, writeAnswerDraft} from "./prefs.js";
 export function useAnswerDraft(target: string): {draft: Ref<AnswerDraft>; clear: () => void} {
     const draft = ref<AnswerDraft>(readAnswerDraft(target));
     watch(draft, (value) => writeAnswerDraft(target, value), {deep: true});
-    return {draft, clear: () => (draft.value = emptyAnswerDraft())};
+    return {
+        draft,
+        clear: () => {
+            const empty = emptyAnswerDraft();
+            // 立即同步写回 localStorage：提交中途切板卸载旧页面后 watch 会停用，不这样旧草稿会残留。
+            writeAnswerDraft(target, empty);
+            draft.value = empty;
+        },
+    };
 }

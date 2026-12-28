@@ -321,7 +321,7 @@ async function readViewpoint({plot}: ProjectCalls, handle: string, query: Viewpo
 
 /** 每种失败接下来怎么办。没列的按通用写法只给码。 */
 const CHECK_HINTS: Readonly<Record<string, string>> = {
-    "plot-check-unavailable": "没有能用的模型，体检没有开始、没有花费。体检要用“主力”（main）与“快速”（fast）两个模型角色；请作者在设置的模型页绑好，不要反复重试。",
+    "plot-check-unavailable": "没有能用的模型，体检没有开始、没有花费。体检要用“主力”（main）与“快速”（fast）两个默认模型；请作者在设置的模型页选好，不要反复重试。",
     "plot-check-busy": "这一章正在体检。等一会儿用 canon.checkRecord 看结果，不要重复开始。",
     "plot-check-cancelled": "这次体检被取消了，没有存记录；之前的记录（若有）还在。",
     "plot-check-failed": "体检中途失败，没有存记录。模型服务的问题可以稍后重跑一次。",

@@ -68,7 +68,7 @@
         "done": "{{label}} 已写进正文"
     },
     "errors": {
-        "role-unbound": "审校要用的模型角色还没有设置",
+        "role-unbound": "审校要用的默认模型还没选",
         "no-model": "还没有能用的模型",
         "no-credentials": "模型的密钥没有填好",
         "context-insufficient": "模型的上下文放不下这一章",

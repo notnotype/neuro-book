@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "filter-review",
+    "ackId": "20261228T104835509Z-385f8392",
+    "answers": [
+        "20261228T104652834Z-07f3a2de"
+    ],
+    "through": "20261228T104652834Z-07f3a2de",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t15-replace-segmented-control/README.md"
+    ],
+    "ackedAt": "2026-12-28T10:48:35.509Z"
+}

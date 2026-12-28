@@ -252,6 +252,14 @@ function optionButtonClass(option: SegmentedControlOption): string {
     );
 }
 
+function optionAriaLabel(option: SegmentedControlOption): string | undefined {
+    return option.title || option.label || undefined;
+}
+
+function optionTitle(option: SegmentedControlOption): string | undefined {
+    return option.title || option.label || undefined;
+}
+
 function selectOption(option: SegmentedControlOption): void {
     if (optionDisabled(option) || props.readonly) {
         return;
@@ -314,8 +322,8 @@ function handleKeydown(event: KeyboardEvent): void {
             :aria-checked="isSelected(option)"
             :tabindex="optionKey(option) === tabStopKey ? 0 : -1"
             :disabled="optionDisabled(option)"
-            :aria-label="option.title || option.label || undefined"
-            :title="option.title || option.label"
+            :aria-label="optionAriaLabel(option)"
+            :title="optionTitle(option)"
             :data-testid="option.testId"
             :class="optionButtonClass(option)"
             @click="selectOption(option)"

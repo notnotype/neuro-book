@@ -36,6 +36,8 @@ export type PlacedLabel = {
     h: number;
     compact: boolean;
     leader: LeaderSegment | null;
+    /** 标签被迫压在框内或宽横条的上下紧邻文字区，未能落到无字留白侧时为 true，供放大看图降为半透明悬停变实。 */
+    overlapsContent: boolean;
 };
 
 export type LayoutOptions = {
@@ -196,8 +198,16 @@ export function layoutMarkLabels(
         const dist = rectDistance(rect, item.box);
         // 窄图（完整文字超过画布 58%）若有旁侧列表，倾向用紧凑编号避免占满画面。
         const narrowFullPenalty = !compact && hasList && rect.w > width * 0.58 ? 90 : 0;
-        // 尽量贴近框的上方或右侧（符合阅读习惯的极轻微偏好）。
-        const alignBias = rect.y + rect.h <= item.box.y ? 0 : rect.x >= item.box.x + item.box.w ? 1 : 2.5;
+        // 宽横条（聊天卡片、横条提示等，宽高比 ≥ 3.5 且占画布宽度 ≥ 22%）优先放右侧或左侧留白，避免直接盖住上方紧邻的正文行；
+        // 顶部小标签（如“主页”页签）不算宽横条，仍优先避让到上方、右侧或下方，避免向左盖住左侧头像标题。
+        const isWideBar = item.box.w >= item.box.h * 3.5 && item.box.w >= width * 0.22;
+        const isRight = rect.x >= item.box.x + item.box.w;
+        const isLeft = rect.x + rect.w <= item.box.x;
+        const isAbove = rect.y + rect.h <= item.box.y;
+        const isBelow = rect.y >= item.box.y + item.box.h;
+        const alignBias = isWideBar
+            ? (isRight ? 0 : isLeft ? 0.6 : isBelow ? 1.8 : isAbove ? 2.2 : 3.0)
+            : (isAbove ? 0 : isRight ? 1 : 2.5);
 
         return ownOverlap * ownWeight + otherOverlapScore + dist * 2.2 + (compact ? compactPenalty : 0) + narrowFullPenalty + alignBias;
     };
@@ -253,6 +263,10 @@ export function layoutMarkLabels(
             chosen = {rect: {x, y, w, h}, compact: true, score: Infinity};
         }
         placedRects.push(chosen.rect);
+        const isWideBar = item.box.w >= item.box.h * 3.5 && item.box.w >= width * 0.22;
+        const onSide = chosen.rect.x >= item.box.x + item.box.w || chosen.rect.x + chosen.rect.w <= item.box.x;
+        const touchesOwn = intersectionArea(chosen.rect, item.box) > 0;
+        const touchesOther = allBoxes.some((other, i) => i !== idx && other.w * other.h <= width * height * 0.35 && intersectionArea(chosen.rect, other) > 0);
         results.set(item.id, {
             id: item.id,
             x: Math.round(chosen.rect.x * 10) / 10,
@@ -261,6 +275,7 @@ export function layoutMarkLabels(
             h: Math.round(chosen.rect.h * 10) / 10,
             compact: chosen.compact,
             leader: computeLeader(chosen.rect, item.box),
+            overlapsContent: touchesOwn || touchesOther || (isWideBar && !onSide),
         });
     }
 

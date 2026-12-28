@@ -1,0 +1,185 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "fusion-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "选模型与外部 Agent：现在和融合后",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f68a624a4d8bc765cc5c8c21126bbf99b47b502feaa3c64d59ef36a91a9add4b",
+    "files": [
+        "img/a-access.webp",
+        "img/a-all.webp",
+        "img/a-codex.webp",
+        "img/a-copy.webp",
+        "img/a-empty.webp",
+        "img/a-login.webp",
+        "img/a-mcp.webp",
+        "img/a-nonote.webp",
+        "img/a-quota.webp",
+        "img/a-roles.webp",
+        "img/a-sw.webp",
+        "img/a-swfail.webp",
+        "img/a-swrun.webp",
+        "img/a-usage.webp",
+        "img/n-codex.webp",
+        "img/n-long.webp",
+        "img/n-models.webp",
+        "img/n-notice.webp",
+        "img/n-page.webp",
+        "img/n-roles.webp",
+        "index.html",
+        "m.html"
+    ],
+    "questions": [
+        {
+            "id": "fu-menu",
+            "type": "single",
+            "label": "选模型的菜单这样改，行吗？",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行，就这样"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体行，有小改"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "fu-switch",
+            "type": "single",
+            "label": "聊到一半换到另一家，这样行吗？",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行，就这样"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体行，有小改"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "fu-fault",
+            "type": "single",
+            "label": "没接模型、额度用完时，这样行吗？",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行，就这样"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体行，有小改"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "fu-external",
+            "type": "single",
+            "label": "“外部 Agent”设置页这样改，行吗？",
+            "options": [
+                {
+                    "value": "ok",
+                    "label": "行，就这样"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体行，有小改"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "ok"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "fu-login",
+            "type": "single",
+            "label": "没登录时，按钮做哪种？",
+            "options": [
+                {
+                    "value": "open",
+                    "label": "直接登录"
+                },
+                {
+                    "value": "copy",
+                    "label": "只给命令"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "open"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "fu-note",
+            "type": "single",
+            "label": "模型旁边那句评语，要不要？",
+            "options": [
+                {
+                    "value": "write",
+                    "label": "先写 10 个"
+                },
+                {
+                    "value": "skip",
+                    "label": "这轮不做"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "write"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T14:21:38.596Z"
+}

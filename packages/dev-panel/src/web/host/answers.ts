@@ -1,11 +1,46 @@
 import {parseAnnotations, type AnswerAnnotation} from "../../core/annotations.js";
-import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, isEarlierPageQuestion} from "../../core/questions.js";
+import {problemText} from "../../core/problem-text.js";
+import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, includesOtherValue, isEarlierPageQuestion, validateAnswerValue} from "../../core/questions.js";
+import {controlCharProblem} from "../../core/text-rules.js";
 import type {QuestionState, VersionQuestion} from "./types.js";
 
 /**
  * 产物页侧栏的分组与答案的文字（t15 阶段 4 第 1 批）：答复表单、问题侧栏与提交成功的提示共用。
  * 分组只看最新一版的题表与现算的状态（docs/file-formats.md 的“状态现算”），不另存。
  */
+
+/** 安全读取映射对象自有布尔标记，防止合法题号（如 constructor、toString）命中 Object.prototype。 */
+export function ownFlag(record: Readonly<Record<string, boolean>> | undefined, key: string): boolean {
+    return record !== undefined && Object.hasOwn(record, key) && record[key] === true;
+}
+
+/** 安全读取映射对象自有字符串值，防止原型属性被当成草稿说明或错误文案。 */
+export function ownString(record: Readonly<Record<string, string>> | undefined, key: string): string {
+    if (record === undefined || !Object.hasOwn(record, key)) return "";
+    const value = record[key];
+    return typeof value === "string" ? value : "";
+}
+
+/** 安全读取映射对象自有任意值。 */
+export function ownValue(record: Readonly<Record<string, unknown>> | undefined, key: string): unknown {
+    return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/** 安全转字符串：遇到 `{toString: null, valueOf: null}` 这类不可转字符串的坏值时不抛 TypeError。 */
+export function safeAnswerString(value: unknown): string {
+    if (typeof value === "string") return value;
+    if (value === null || value === undefined) return "";
+    if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+    try {
+        return String(value);
+    } catch {
+        try {
+            return JSON.stringify(value) ?? "";
+        } catch {
+            return "";
+        }
+    }
+}
 
 /**
  * 控件里清空了的取值：多选全取消、文字只剩空白、单选与确认点了“清除选择”（`undefined`）。清空的题回到“没答”、不交；
@@ -19,11 +54,11 @@ export function isBlankAnswer(value: unknown): boolean {
 export function answerText(question: Pick<VersionQuestion, "type" | "options">, value: unknown): string {
     const label = (entry: unknown) => {
         if (entry === BUILTIN_OTHER_VALUE) return BUILTIN_OTHER_LABEL;
-        return question.options.find((option) => option.value === entry)?.label ?? String(entry);
+        return question.options.find((option) => option.value === entry)?.label ?? safeAnswerString(entry);
     };
-    if (question.type === "confirm") return value === true ? "同意" : value === false ? "不同意" : String(value);
+    if (question.type === "confirm") return value === true ? "同意" : value === false ? "不同意" : safeAnswerString(value);
     if (Array.isArray(value)) return value.map(label).join("、");
-    return question.type === "single" ? label(value) : String(value);
+    return question.type === "single" ? label(value) : safeAnswerString(value);
 }
 
 export type QuestionGroups = {
@@ -49,16 +84,39 @@ export function groupQuestions(questions: readonly QuestionState[]): QuestionGro
     return groups;
 }
 
+/** 已答题进入改答后，用户主动把当前值清空（如取消勾选全部多选项、文字删空）：不能静默回交旧答案。 */
+export function isClearedEditedAnswer(
+    state: QuestionState,
+    draft: Pick<AnswerDraft, "editing"> & {values?: Readonly<Record<string, unknown>>},
+): boolean {
+    const id = state.question.id;
+    return state.state === "answered"
+        && ownFlag(draft.editing, id)
+        && draft.values !== undefined
+        && Object.hasOwn(draft.values, id)
+        && isBlankAnswer(ownValue(draft.values, id));
+}
+
 /**
- * 这份草稿会交哪些题：待答的，加上点了“改答”的已答题，其中改过取值或写了说明的。
- * 表单的“提交 N 题”与产物页收起答题栏后的提交栏共用（t23）。
+ * 这份草稿会交哪些题：待答的，加上点了“改答”的已答题，其中改过取值、清空了原值或写了说明的。
+ * 表单的“提交 N 题”与产物页底条共用（t23、t29）。
  */
-export function chosenQuestions(questions: readonly QuestionState[], draft: Pick<AnswerDraft, "touched" | "comments" | "editing" | "attachments">): QuestionState[] {
+export function chosenQuestions(
+    questions: readonly QuestionState[],
+    draft: Pick<AnswerDraft, "touched" | "comments" | "editing" | "attachments"> & {values?: Readonly<Record<string, unknown>>},
+): QuestionState[] {
     const {pending, answered} = groupQuestions(questions);
-    const editable = [...pending, ...answered.filter((state) => draft.editing[state.question.id])];
-    // 只附了图的题也交：图要挂在一道交了的题上（已答的题交现在的答案，见 submittedValue）。
+    const editable = [...pending, ...answered.filter((state) => ownFlag(draft.editing, state.question.id))];
+    // 只附了图的题也交：图要挂在一道交了的题上（已答的题交现在的答案，见 submittedValue）；改答清空了取值的也放进来以便拦截报错。
     const withImages = new Set(draft.attachments.flatMap((attachment) => (attachment.questionId === null ? [] : [attachment.questionId])));
-    return editable.filter((state) => draft.touched[state.question.id] || (draft.comments[state.question.id] ?? "").trim() !== "" || withImages.has(state.question.id));
+    return editable.filter((state) => ownFlag(draft.touched, state.question.id) || isClearedEditedAnswer(state, draft) || ownString(draft.comments, state.question.id).trim() !== "" || withImages.has(state.question.id));
+}
+
+/** 判断题目标题开头是否已经自带序号（如“1. ”、“1、”、“1）”、“1) ”、“Q1 ”、“第 1 题”），避免界面再重复加一遍题号。 */
+const LEADING_QUESTION_NUMBER_RE = /^(?:Q\s*\d+(?:\s*\/\s*\d+)?(?:[\s.、:：)\]-]|$)|第\s*\d+\s*题(?:[\s.、:：)\]-]|$)|\d+\s*(?:\.(?!\d)|[、)）:：]))/iu;
+
+export function hasLeadingQuestionNumber(label: string): boolean {
+    return LEADING_QUESTION_NUMBER_RE.test(label.trimStart());
 }
 
 /** 这一版新加的题：第一次出现在最新一版，而且不是第一版（第一版的题都是新的，不标）。 */
@@ -72,7 +130,7 @@ export function isNewQuestion(question: Pick<VersionQuestion, "since">, latestVe
  * 提交时没改过取值（只写了说明）的题直接用现在的答案。
  */
 export function editingValue(state: QuestionState, values: Readonly<Record<string, unknown>>, touched: Readonly<Record<string, boolean>>): unknown {
-    return touched[state.question.id] ? values[state.question.id] : state.answer?.value;
+    return ownFlag(touched, state.question.id) ? ownValue(values, state.question.id) : state.answer?.value;
 }
 export const submittedValue = editingValue;
 
@@ -209,4 +267,206 @@ export function staleText(state: QuestionState): string | null {
     if (!state.stale) return null;
     const value = answerText(state.question, state.stale.value);
     return state.stale.code === "stale_value" ? `旧答复“${value}”按 v${state.stale.artifactVersion} 合法，但选项后来改了，要重新答` : `旧答复“${value}”本身就不合法，要重新答`;
+}
+
+/** 一次提交传给宿主与 `POST /api/answers` 的答复内容（`AnswerForm` 与 `ReviewSheet` 共用同一份提交合同）。 */
+export type AnswerSubmission = {
+    values: Record<string, unknown>;
+    comments: Record<string, string>;
+    note: string | null;
+    attachments: Array<{uploadId: string; questionId: string | null}>;
+    annotations: AnswerAnnotation[];
+};
+
+/** 这道题在当前评审板页面上是否存在对应元素（`ask` 登记的题与之前几版已移除的题页面上没有）。 */
+export function isQuestionOnPage(question: Pick<VersionQuestion, "origin" | "page">): boolean {
+    return question.origin === "markup" && question.page !== null;
+}
+
+/** 这一版中所有可作答或可改答的题目，严格保持题表的自然顺序（排除撤回、取代与之前几版的只读题）。 */
+export function activeQuestionsInOrder(questions: readonly QuestionState[]): QuestionState[] {
+    return questions.filter((state) => state.state !== "withdrawn" && state.state !== "superseded" && !isEarlierPageQuestion(state.question));
+}
+
+/** 一道活动题在当前草稿视角下是否已有有效内容（必答题必须有合法取值，不能仅靠说明或附图算已填；非法草稿值与改答清空值都不算已填）。 */
+export function isQuestionFilledInDraft(
+    state: QuestionState,
+    draft: Pick<AnswerDraft, "values" | "touched" | "comments" | "editing" | "attachments">,
+): boolean {
+    const id = state.question.id;
+    if (state.state === "answered" && !ownFlag(draft.editing, id)) return true;
+    if (isClearedEditedAnswer(state, draft)) return false;
+    if (state.state === "answered" && ownFlag(draft.editing, id)) {
+        // 已答题进入改答（如点“写一句”或“附图片”）但未重选选项、也未清空原值时，沿用现有有效答案判定。
+        const value = editingValue(state, draft.values, draft.touched);
+        return !isBlankAnswer(value) && validateAnswerValue(state.question, value) === null;
+    }
+    const touched = ownFlag(draft.touched, id);
+    const hasValidValue = touched && validateAnswerValue(state.question, ownValue(draft.values, id)) === null;
+    if (state.question.required) return hasValidValue;
+    if (touched) return hasValidValue;
+    return ownString(draft.comments, id).trim() !== ""
+        || draft.attachments.some((attachment) => attachment.questionId === id);
+}
+
+/**
+ * 找下一道还没作答的活动题（按题表自然顺序，从 `afterId` 之后往后找，到尾回绕到开头）。
+ * 供画布底部审阅条的“下一题”按钮按序推进整张评审板；全部已答或已在草稿里填写时返回 null。
+ */
+export function nextUnansweredQuestion(
+    questions: readonly QuestionState[],
+    draft: Pick<AnswerDraft, "values" | "touched" | "comments" | "editing" | "attachments">,
+    afterId: string | null = null,
+): QuestionState | null {
+    const active = activeQuestionsInOrder(questions);
+    const unanswered = active.filter((state) => state.state === "open" && !isQuestionFilledInDraft(state, draft));
+    if (unanswered.length === 0) return null;
+    if (afterId === null) return unanswered[0]!;
+    const currentIdx = active.findIndex((state) => state.question.id === afterId);
+    if (currentIdx < 0) return unanswered[0]!;
+    const after = active.slice(currentIdx + 1).find((state) => state.state === "open" && !isQuestionFilledInDraft(state, draft));
+    return after ?? unanswered[0]!;
+}
+
+/** 让一道已答题进入“改答”状态：把现有答案与说明带入草稿，供 `AnswerForm` 与 `ReviewSheet` 共用。 */
+export function startEditDraftQuestion(draft: AnswerDraft, state: QuestionState): AnswerDraft {
+    const id = state.question.id;
+    const nextValue = editingValue(state, draft.values, draft.touched);
+    const existingComment = Object.hasOwn(draft.comments, id) ? ownString(draft.comments, id) : (state.answer?.comment ?? "");
+    return {
+        ...draft,
+        values: {...draft.values, [id]: nextValue},
+        comments: existingComment !== "" ? {...draft.comments, [id]: existingComment} : draft.comments,
+        commenting: existingComment !== "" && !includesOtherValue(state.question, nextValue)
+            ? {...draft.commenting, [id]: true}
+            : draft.commenting,
+        editing: {...draft.editing, [id]: true},
+    };
+}
+
+/** 取消一道已答题的改答：清掉草稿里这题的临时改动与附图，回到原已答状态。 */
+export function cancelEditDraftQuestion(draft: AnswerDraft, id: string): AnswerDraft {
+    const without = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
+    return {
+        ...draft,
+        values: without(draft.values),
+        touched: without(draft.touched),
+        comments: without(draft.comments),
+        commenting: without(draft.commenting),
+        editing: without(draft.editing),
+        fromPage: without(draft.fromPage),
+        attachments: draft.attachments.filter((attachment) => attachment.questionId !== id),
+    };
+}
+
+export type AnswerDraftEvaluation = {
+    groups: QuestionGroups;
+    editable: QuestionState[];
+    chosen: QuestionState[];
+    problems: Record<string, string>;
+    noteProblem: string | null;
+    hasNote: boolean;
+    noteImages: number;
+    imageCount: number;
+    annotationCount: number;
+    requiredLeft: number;
+    pendingRequired: number;
+    canSkipAll: boolean;
+    ready: boolean;
+};
+
+/**
+ * 统一评估一份答复草稿的校验问题、计数与是否允许提交（`AnswerForm` 与 `ReviewSheet` 共用唯一真相源）。
+ */
+export function evaluateAnswerDraft(questions: readonly QuestionState[], draft: AnswerDraft, uploading: boolean): AnswerDraftEvaluation {
+    const groups = groupQuestions(questions);
+    const editable = [...groups.pending, ...groups.answered.filter((state) => ownFlag(draft.editing, state.question.id))];
+    const chosen = chosenQuestions(questions, draft);
+    const problems: Record<string, string> = {};
+    for (const state of chosen) {
+        const id = state.question.id;
+        // 已答题进入改答后被清空了取值：不能静默回交旧答案，显式报错要求重选或点“取消改答”。
+        if (isClearedEditedAnswer(state, draft)) {
+            const problem = validateAnswerValue(state.question, ownValue(draft.values, id));
+            const base = problem ? problemText(problem) : "答案不能为空";
+            problems[id] = `${base}（要保留原答案请点取消改答）`;
+        } else if (ownFlag(draft.touched, id)) {
+            const problem = validateAnswerValue(state.question, ownValue(draft.values, id));
+            if (problem) problems[id] = problemText(problem);
+        }
+        const comment = ownString(draft.comments, id);
+        const commentProblem = comment === "" ? null : controlCharProblem(comment, true);
+        if (commentProblem) problems[id] = `说明${problemText(commentProblem)}`;
+    }
+    const rawNoteProblem = draft.note === "" ? null : controlCharProblem(draft.note, true);
+    const noteProblem = rawNoteProblem ? problemText(rawNoteProblem) : null;
+    const noteImages = draft.attachments.filter((attachment) => attachment.questionId === null).length;
+    const hasNote = draft.note.trim() !== "" || noteImages > 0;
+    const annotationCount = draft.annotations.length;
+    const imageCount = submittedAttachments(draft, new Set(chosen.map((state) => state.question.id))).length;
+    const pendingRequired = groups.pending.filter((state) => state.question.required).length;
+    const requiredLeft = groups.pending.filter(
+        (state) => state.question.required && !(ownFlag(draft.touched, state.question.id) && validateAnswerValue(state.question, ownValue(draft.values, state.question.id)) === null),
+    ).length;
+    const canSkipAll = groups.pending.length > 0 && pendingRequired === 0;
+    const ready = !uploading
+        && Object.keys(problems).length === 0
+        && noteProblem === null
+        && (chosen.length > 0 || annotationCount > 0 || hasNote || canSkipAll);
+    return {
+        groups,
+        editable,
+        chosen,
+        problems,
+        noteProblem,
+        hasNote,
+        noteImages,
+        imageCount,
+        annotationCount,
+        requiredLeft,
+        pendingRequired,
+        canSkipAll,
+        ready,
+    };
+}
+
+/** 按待提交内容生成主按钮文案（`AnswerForm` 与 `ReviewSheet` 共用）。 */
+export function formatSubmitLabel(
+    evaluation: Pick<AnswerDraftEvaluation, "chosen" | "annotationCount" | "hasNote" | "noteImages" | "canSkipAll">,
+    noteText: string,
+    totalQuestions: number,
+): string {
+    if (evaluation.chosen.length > 0 && evaluation.annotationCount > 0) {
+        return `提交 ${evaluation.chosen.length} 题与 ${evaluation.annotationCount} 条标注`;
+    }
+    if (evaluation.chosen.length > 0) return `提交 ${evaluation.chosen.length} 题`;
+    if (evaluation.annotationCount > 0) return `提交 ${evaluation.annotationCount} 条标注`;
+    if (noteText.trim() === "" && evaluation.noteImages > 0) return "仅提交图片";
+    if (evaluation.hasNote) return "仅提交备注";
+    if (evaluation.canSkipAll) return "都跳过，提交";
+    return totalQuestions === 0 ? "提交标注" : "提交 0 题";
+}
+
+/** 按草稿打包即将发给 `/api/answers` 的载荷（`AnswerForm` 与 `ReviewSheet` 共用）。 */
+export function buildAnswerSubmission(questions: readonly QuestionState[], draft: AnswerDraft): AnswerSubmission {
+    const chosen = chosenQuestions(questions, draft);
+    const values: Record<string, unknown> = {};
+    const comments: Record<string, string> = {};
+    for (const state of chosen) {
+        const id = state.question.id;
+        // 改过取值的题，或已答题改答时只改说明、未清空原值的题，带上取值；改答已清空原值时绝不静默回交旧答案。
+        if (ownFlag(draft.touched, id) || (state.answer !== null && !isClearedEditedAnswer(state, draft))) {
+            values[id] = submittedValue(state, draft.values, draft.touched);
+        }
+        const comment = ownString(draft.comments, id);
+        if (comment.trim() !== "") comments[id] = comment;
+    }
+    const chosenIds = new Set(chosen.map((state) => state.question.id));
+    return {
+        values,
+        comments,
+        note: draft.note.trim() === "" ? null : draft.note,
+        attachments: submittedAttachments(draft, chosenIds),
+        annotations: draft.annotations,
+    };
 }

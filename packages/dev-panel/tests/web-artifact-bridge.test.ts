@@ -5,7 +5,7 @@ import type {AnswerAnnotation} from "../src/core/annotations.js";
 import {answerBridgeScript} from "../src/server/artifact-bridge.js";
 import type {BridgeContext, BridgeQuestion, NbdevSdk, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
 import {anchorFromDragRect, buildElementSelector, resolveAnnotationRect} from "../src/web/bridge/selector.js";
-import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, acceptPageComment, acceptPageDraft, bridgeQuestions, resolveArtifactSubpageUrl, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
+import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, acceptPageComment, acceptPageDraft, bridgeQuestions, resolveArtifactSubpageUrl, sanitizeLabFullscreenUrl, syncLabFullscreenTheme, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
 import {emptyAnswerDraft, setDraftValue, type AnswerDraft} from "../src/web/host/answers.js";
 import type {QuestionState, VersionQuestion} from "../src/web/host/types.js";
 import {until, useWebEnv} from "./web-env.js";
@@ -95,7 +95,7 @@ describe("页面里的答题控件与统一标注", () => {
         await expect(sdk().draft.attach("note", new page.Blob(["<svg/>"], {type: "image/svg+xml"}))).rejects.toThrow("只能附 PNG、JPEG、WebP 或 GIF 图片");
 
         send(state(QUESTIONS.map((entry) => (entry.id === "note" ? {...entry, attachments: 2} : entry))));
-        expect(block("note")!.querySelector(".images")?.textContent).toBe("已附 2 张图片，在右边侧栏看");
+        expect(block("note")!.querySelector(".images")?.textContent).toBe("已附 2 张图片，在右下核对单看");
         expect(sdk().draft.getState().attachments).toEqual({note: 2});
     });
 
@@ -167,7 +167,7 @@ describe("页面里的答题控件与统一标注", () => {
         const textarea = block("note")!.querySelector("textarea")!;
         send(state(QUESTIONS.map((entry) => entry.id === "layout" ? {...entry, value: "a", changed: true} : entry.id === "groups" ? {...entry, value: ["b"], changed: true} : entry.id === "note" ? {...entry, value: "侧栏里写的", changed: true} : entry)));
         expect([inputs("layout").map((input) => input.checked), inputs("groups").map((input) => input.checked), textarea.value]).toEqual([[true, false, false], [false, true, false], "侧栏里写的"]);
-        expect([block("layout")?.querySelector(".status")?.textContent, block("approve")?.querySelector(".status")?.textContent]).toEqual(["已填，还没提交：在右边侧栏提交", ""]);
+        expect([block("layout")?.querySelector(".status")?.textContent, block("approve")?.querySelector(".status")?.textContent]).toEqual(["已填，还没提交：在右下核对单提交", ""]);
         expect(block("note")!.querySelector("textarea")).toBe(textarea);
         textarea.focus();
         textarea.value = "正在打";
@@ -523,6 +523,205 @@ describe("页面里的答题控件与统一标注", () => {
         send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [ann], canAnnotate: true});
         expect([overlay.querySelectorAll(".ann-box").length, overlay.querySelectorAll(".ann-pill").length]).toEqual([1, 1]);
     });
+
+    test("data-nbdev-layout=ribbon 单行题条：单行呈现、自动补“其他，按我说的来”、已有编号不重复、视觉选项容器不被藏（t29 第 2 批）", () => {
+        const html = `
+            <section id="sec-ribbon" data-nbdev-question="layout" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-recommend="a">
+                <h2 id="orig-h2">1. 顶栏布局选哪版？</h2>
+                <p id="orig-desc" data-nbdev-desc>推荐 A：把纵向高度留给画面。</p>
+                <div id="visual-opt" data-nbdev-option="a" data-nbdev-label="A 单行"><img src="a.webp" alt="A"></div>
+                <div id="text-opt" data-nbdev-option="b" data-nbdev-label="B 双行">B 双行</div>
+            </section>
+            <section id="sec-classic" data-nbdev-question="classic" data-nbdev-type="single">
+                <h2>经典旧板题目</h2>
+            </section>
+        `;
+        const {send, sent, page} = mount({html});
+        send(state([
+            question("layout", "single", {
+                label: "1. 顶栏布局选哪版？",
+                options: [{value: "a", label: "A 单行"}, {value: "b", label: "B 双行"}],
+                recommend: ["a"],
+            }),
+            question("classic", "single", {label: "经典旧板题目"}),
+        ]));
+
+        const secRibbon = page.document.querySelector<HTMLElement>("#sec-ribbon")!;
+        const ribbonHost = secRibbon.firstElementChild as HTMLElement;
+        expect(ribbonHost.getAttribute("data-nbdev-answer")).toBe("layout");
+        const rbRoot = ribbonHost.shadowRoot!;
+
+        // 1. 已有前导编号“1. ”时不额外生成 .rb-num；纯文字原标题/desc/纯文字选项隐藏，但包含图片的视觉选项容器保留显示！
+        expect(rbRoot.querySelector(".rb-num") === null).toBe(true);
+        expect(rbRoot.querySelector(".rb-title")?.textContent).toBe("1. 顶栏布局选哪版？");
+        expect(rbRoot.querySelector(".rb-desc")?.textContent).toBe("推荐 A：把纵向高度留给画面。");
+        expect(page.document.querySelector("#orig-h2")?.getAttribute("data-nbdev-ribbon-hidden")).toBe("true");
+        expect(page.document.querySelector("#orig-desc")?.getAttribute("data-nbdev-ribbon-hidden")).toBe("true");
+        expect(page.document.querySelector("#text-opt")?.getAttribute("data-nbdev-ribbon-hidden")).toBe("true");
+        expect(page.document.querySelector("#visual-opt")?.hasAttribute("data-nbdev-ribbon-hidden")).toBe(false);
+
+        // 2. 选项自动补“按我说的来”（无障碍名“其他，按我说的来”）；未填时清除钮占槽但 data-empty="true"。
+        const optBtns = [...rbRoot.querySelectorAll<HTMLButtonElement>("button.rb-opt")];
+        expect(optBtns.map((b) => [b.getAttribute("data-opt-val"), b.querySelector(".rb-opt-label")?.textContent])).toEqual([
+            ["a", "A 单行"],
+            ["b", "B 双行"],
+            ["__other__", "按我说的来"],
+        ]);
+        expect(optBtns[2]?.getAttribute("aria-label")).toBe("其他，按我说的来");
+        const clearBtn = rbRoot.querySelector<HTMLButtonElement>("button.clear")!;
+        expect(clearBtn.getAttribute("data-empty")).toBe("true");
+
+        // 3. 点“按我说的来”自动展开输入行，写字后发出 __other__ 与 comment。
+        optBtns[2]!.click();
+        expect(clearBtn.getAttribute("data-empty")).toBe("false");
+        const extra = rbRoot.querySelector<HTMLElement>(".rb-extra")!;
+        expect(extra.hidden).toBe(false);
+        const ta = extra.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input")!;
+        ta.value = "按我说的改成更紧一点";
+        ta.dispatchEvent(new page.Event("input"));
+        ta.dispatchEvent(new page.Event("blur"));
+        expect(sent.slice(-2)).toEqual([
+            {type: "nbdev:draft", id: "layout", value: "__other__"},
+            {type: "nbdev:comment", id: "layout", text: "按我说的改成更紧一点"},
+        ]);
+
+        // 4. 经典旧板仍挂在 section 末尾的传统答题盒里，不受单行题条影响。
+        const secClassic = page.document.querySelector<HTMLElement>("#sec-classic")!;
+        expect(secClassic.lastElementChild?.getAttribute("data-nbdev-answer")).toBe("classic");
+        expect(secClassic.lastElementChild?.shadowRoot?.querySelector(".box") !== null).toBe(true);
+    });
+
+    test("底部审阅条让位：页底预留空位，输入框被底部 96px 挡住时聚焦自动往上滚；页面抛错通知宿主（t29 第 2 批）", async () => {
+        const html = `<section data-nbdev-question="q1" data-nbdev-type="single"><h2>第一题</h2></section>`;
+        const {send, sent, page, block} = mount({html});
+        send(state([question("q1", "single")]));
+
+        // 1. 注入了页底空位（>= 96px）与 scroll-padding-bottom 样式。
+        expect(Number.parseFloat(page.document.body.style.paddingBottom)).toBeGreaterThanOrEqual(96);
+        expect(page.document.querySelector("style[data-nbdev-dock-clearance-style]") !== null).toBe(true);
+
+        // 2. 选中“其他”展开 textarea，模拟 1440x900 视口下 textarea 底边落在 880px（被底部审阅条挡住）。
+        Object.defineProperty(page, "innerHeight", {configurable: true, value: 900});
+        const scrollCalls: Array<{top: number}> = [];
+        page.scrollBy = ((opts: ScrollToOptions | number, y?: number) => {
+            scrollCalls.push({top: typeof opts === "number" ? (y ?? 0) : (opts.top ?? 0)});
+        }) as typeof page.scrollBy;
+
+        const root = block("q1")!;
+        const otherRadio = root.querySelectorAll<HTMLInputElement>('input[type="radio"]')[2]!;
+        const otherTa = root.querySelector<HTMLTextAreaElement>("textarea.other-input")!;
+        mockRect(otherTa, {left: 40, top: 820, width: 400, height: 60});
+        otherRadio.checked = true;
+        otherRadio.dispatchEvent(new page.Event("change"));
+        await until(() => scrollCalls.length, (n) => n >= 1, 1_000, "输入框自动滚到审阅条上方");
+        // 880 - (900 - 96) + 12 = 88px，至少滚出底部审阅条高度。
+        expect(scrollCalls.at(-1)!.top).toBeGreaterThanOrEqual(80);
+
+        // 3. 页面脚本未捕获错误 -> 发送 nbdev:page-error 通知宿主亮起核对单降级入口。
+        page.dispatchEvent(new page.ErrorEvent("error", {message: "TypeError: broken custom card"}));
+        const pageErr = sent.find((m): m is Extract<PageMessage, {type: "nbdev:page-error"}> => m.type === "nbdev:page-error");
+        expect(pageErr?.message).toContain("broken custom card");
+    });
+
+    test("B4：data-nbdev-layout=ribbon 支持写在祖先元素上，并允许个别子题覆写退出；无编号标题统一带点", () => {
+        const html = `
+            <div data-nbdev-layout="ribbon">
+                <section id="q-anc" data-nbdev-question="q-anc" data-nbdev-type="single"><h2>祖先声明启用单行题条</h2></section>
+                <section id="q-optout" data-nbdev-question="q-optout" data-nbdev-type="single" data-nbdev-layout="default"><h2>子题显式退出单行题条</h2></section>
+            </div>
+        `;
+        const {send, page} = mount({html});
+        send(state([
+            question("q-anc", "single", {label: "祖先声明启用单行题条"}),
+            question("q-optout", "single", {label: "子题显式退出单行题条"}),
+        ]));
+
+        const ancHost = page.document.querySelector<HTMLElement>("#q-anc")!.firstElementChild as HTMLElement;
+        expect(ancHost.getAttribute("data-nbdev-answer")).toBe("q-anc");
+        expect(ancHost.shadowRoot?.querySelector(".rb") !== null).toBe(true);
+        // 统一题号格式带点（“1.”）
+        expect(ancHost.shadowRoot?.querySelector(".rb-num")?.textContent).toBe("1.");
+
+        const optOutHost = page.document.querySelector<HTMLElement>("#q-optout")!.lastElementChild as HTMLElement;
+        expect(optOutHost.getAttribute("data-nbdev-answer")).toBe("q-optout");
+        expect(optOutHost.shadowRoot?.querySelector(".box") !== null).toBe(true);
+    });
+
+    test("S1：可滚动内嵌子页收到 nbdev:subpage 后不注入多余 96px 底部留白", () => {
+        const html = `<div style="height: 400px">可滚动内嵌原型</div>`;
+        const {send, page} = mount({html});
+        // 模拟内嵌子页：父页先推 nbdev:subpage，再推 nbdev:state。
+        send({type: "nbdev:subpage", page: "r2/demo.html"});
+        send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [], canAnnotate: true});
+        expect(page.document.body.style.paddingBottom).toBe("");
+        expect(page.document.querySelector("style[data-nbdev-dock-clearance-style]") === null).toBe(true);
+    });
+
+    test("题条（ribbon）与内联作答的“按我说的来 / 补一句”输入框：打开至少 4 行、随内容长高到视口约四成后滚动、支持右下角拖高并记住手动高度", () => {
+        const html = `
+            <section id="sec-rb" data-nbdev-question="rb-q" data-nbdev-type="single" data-nbdev-layout="ribbon">
+                <h2>单行题条</h2>
+            </section>
+            <section id="sec-inline" data-nbdev-question="in-q" data-nbdev-type="single">
+                <h2>内联题</h2>
+                <div data-nbdev-option="a">甲</div>
+                <div data-nbdev-option="b">乙</div>
+            </section>
+        `;
+        const {send, page} = mount({html});
+        Object.defineProperty(page, "innerHeight", {configurable: true, value: 900});
+        send(state([
+            question("rb-q", "single", {label: "单行题条"}),
+            question("in-q", "single", {label: "内联题"}),
+        ]));
+
+        // 1. ribbon 模式点“按我说的来”展开输入框：至少 4 行、可竖向拖拽（resize: vertical）。
+        const rbRoot = page.document.querySelector("#sec-rb [data-nbdev-answer]")!.shadowRoot!;
+        const rbStyle = rbRoot.querySelector("style")!.textContent ?? "";
+        expect(rbStyle).toMatch(/\.rb-comment-input[\s\S]*?resize:\s*vertical/u);
+        rbRoot.querySelector<HTMLButtonElement>('button.rb-opt[data-opt-val="__other__"]')!.click();
+        const rbTa = rbRoot.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input")!;
+        expect(Number(rbTa.getAttribute("rows"))).toBeGreaterThanOrEqual(4);
+        const minH = Number.parseFloat(rbTa.style.height);
+        expect(minH).toBeGreaterThanOrEqual(80);
+        expect(rbTa.style.overflowY).toBe("hidden");
+
+        // 2. 输入 8 行内容：高于 4 行但低于 900 * 0.4 = 360px，自动长高且不出滚动条。
+        rbTa.value = Array.from({length: 8}, (_, i) => `第 ${i + 1} 行意见`).join("\n");
+        rbTa.dispatchEvent(new page.Event("input"));
+        const h8 = Number.parseFloat(rbTa.style.height);
+        expect(h8).toBeGreaterThan(minH);
+        expect(h8).toBeLessThanOrEqual(360);
+        expect(rbTa.style.overflowY).toBe("hidden");
+
+        // 3. 输入 30 行内容：封顶在视口可用高度四成左右（<= 360px）并切为框内滚动。
+        rbTa.value = Array.from({length: 30}, (_, i) => `第 ${i + 1} 行长说明`).join("\n");
+        rbTa.dispatchEvent(new page.Event("input"));
+        const hCap = Number.parseFloat(rbTa.style.height);
+        expect(hCap).toBeLessThanOrEqual(360);
+        expect(hCap).toBeGreaterThanOrEqual(320);
+        expect(rbTa.style.overflowY).toBe("auto");
+
+        // 4. 用户手动从右下角拖到 260px 后松手：记住这次高度，后续清空或继续打字不再被自动长高覆盖，收起再开也保持 260px。
+        rbTa.style.height = "260px";
+        rbTa.dispatchEvent(new page.Event("mouseup", {bubbles: true}));
+        rbTa.value = "只剩一行字";
+        rbTa.dispatchEvent(new page.Event("input"));
+        expect(rbTa.style.height).toBe("260px");
+        expect(rbTa.style.overflowY).toBe("auto");
+        // 收起再展开，记住的手动高度仍在。
+        const toggleBtn = rbRoot.querySelector<HTMLButtonElement>("button.comment-toggle")!;
+        toggleBtn.click();
+        toggleBtn.click();
+        expect(rbTa.style.height).toBe("260px");
+
+        // 5. 内联模式点“说明”打开的输入框同样至少 4 行并可拖高。
+        const inRoot = page.document.querySelector("#sec-inline [data-nbdev-answer]")!.shadowRoot!;
+        inRoot.querySelector<HTMLButtonElement>("button.comment-toggle")!.click();
+        const inTa = inRoot.querySelector<HTMLTextAreaElement>("textarea.other-input")!;
+        expect(Number(inTa.getAttribute("rows"))).toBeGreaterThanOrEqual(4);
+        expect(Number.parseFloat(inTa.style.height)).toBeGreaterThanOrEqual(80);
+    });
 });
 
 /**
@@ -770,5 +969,264 @@ describe("产物页和页面的对话", () => {
         expect(subSent.at(-1)).toEqual({type: "nbdev:annotate-mode", active: true, focus: true});
         receive({type: "nbdev:annotate-exit"}, subWin);
         expect(annotateMode.value).toBe(false);
+    });
+
+    test("t30 Phase 1：sanitizeLabFullscreenUrl 纵深校验、syncLabFullscreenTheme 与 useArtifactBridge 透传", () => {
+        expect(sanitizeLabFullscreenUrl("http://127.0.0.1:4217/lab?embed=1&c=SettingsFieldRow")).toBe("http://127.0.0.1:4217/lab?embed=1&c=SettingsFieldRow");
+        expect(sanitizeLabFullscreenUrl("http://localhost:5173/lab?c=Button")).toBe("http://localhost:5173/lab?c=Button");
+        expect(sanitizeLabFullscreenUrl("https://evil.example/lab?c=Button")).toBeNull();
+        expect(sanitizeLabFullscreenUrl("http://127.0.0.1:4217/settings")).toBeNull();
+        expect(sanitizeLabFullscreenUrl("javascript:alert(1)")).toBeNull();
+        // P2-5 纵深防御：拒绝凭据段、缺失端口与面板自身端口
+        expect(sanitizeLabFullscreenUrl("http://user:pass@127.0.0.1:4217/lab?c=Button")).toBeNull();
+        expect(sanitizeLabFullscreenUrl("http://127.0.0.1/lab?c=Button")).toBeNull();
+        expect(sanitizeLabFullscreenUrl("http://127.0.0.1:4400/lab?c=Button", {disallowedPorts: ["4400"]})).toBeNull();
+
+        // P1-1 全屏 Lab 明暗同步：仅 kind === "lab" 且 followTheme === true 时下发 nb-lab:set-state
+        const labMessages: unknown[] = [];
+        const fakeLabFullscreenWin = {postMessage: (msg: unknown) => void labMessages.push(msg)} as unknown as Window;
+        expect(syncLabFullscreenTheme(fakeLabFullscreenWin, {url: "http://127.0.0.1:4217/lab?embed=1&embedId=lab-emb-abc-1", kind: "lab", followTheme: true}, "dark")).toBe(true);
+        expect(syncLabFullscreenTheme(fakeLabFullscreenWin, {url: "http://127.0.0.1:4217/lab?embed=1&embedId=lab-emb-abc-1", kind: "lab", followTheme: false}, "light")).toBe(false);
+        expect(syncLabFullscreenTheme(fakeLabFullscreenWin, {url: "http://127.0.0.1:4401/a/p/main/demo.html", kind: "subpage", followTheme: true}, "dark")).toBe(false);
+        expect(labMessages).toEqual([{type: "nb-lab:set-state", embedId: "lab-emb-abc-1", cw: "dark"}]);
+
+        const frameSent: ShellMessage[] = [];
+        const frame = {postMessage: (message: ShellMessage) => void frameSent.push(message)} as unknown as Window;
+        const ensureCalls: Array<{requestId: string; checkout: string | null; forceLowMem: boolean; retry: boolean}> = [];
+        const fullscreenCalls: Array<{url: string; title: string | null; openExternalUrl: string | null; followTheme: boolean}> = [];
+        const scope = effectScope();
+        scopes.push(scope);
+        scope.run(() =>
+            useArtifactBridge({
+                frame: () => frame,
+                questions: () => null,
+                draft: ref<AnswerDraft>(emptyAnswerDraft()),
+                disabledReason: () => null,
+                onLabEnsure: (payload) => {
+                    ensureCalls.push({requestId: payload.requestId, checkout: payload.checkout, forceLowMem: payload.forceLowMem, retry: payload.retry});
+                    payload.reply({requestId: payload.requestId, checkout: payload.checkout, status: "ready", checkoutKey: "main", baseUrl: "http://127.0.0.1:4217"});
+                },
+                onLabFullscreen: (payload) => fullscreenCalls.push(payload),
+            }),
+        );
+        const receive = (data: PageMessage) => window.dispatchEvent(Object.assign(new Event("message"), {data, source: frame}));
+        receive({type: "nbdev:lab-ensure", requestId: "req-1", checkout: "wt-a", forceLowMem: true});
+        expect(ensureCalls).toEqual([{requestId: "req-1", checkout: "wt-a", forceLowMem: true, retry: false}]);
+        expect(frameSent.at(-1)).toEqual({type: "nbdev:lab-status", requestId: "req-1", checkout: "wt-a", status: "ready", checkoutKey: "main", baseUrl: "http://127.0.0.1:4217"});
+
+        receive({type: "nbdev:lab-fullscreen", url: "http://127.0.0.1:4217/lab?embed=1&c=Button", title: "Button", openExternalUrl: "http://127.0.0.1:4217/lab?c=Button", followTheme: true});
+        receive({type: "nbdev:lab-fullscreen", url: "https://evil.example/lab?c=Button", title: "Bad"});
+        expect(fullscreenCalls).toEqual([{url: "http://127.0.0.1:4217/lab?embed=1&c=Button", title: "Button", openExternalUrl: "http://127.0.0.1:4217/lab?c=Button", followTheme: true}]);
+    });
+
+    test("t30 Phase 1：data-nbdev-lab 自动挂载、data-nbdev-no-select 防误选、mem_low 覆盖、亮暗同步、resize 与标注护罩", async () => {
+        const html = `
+            <section data-nbdev-question="card-pick" data-nbdev-type="single">
+                <h2>选哪种样式</h2>
+                <div id="opt-a" data-nbdev-option="a">
+                    <h4>方案 A</h4>
+                    <div id="lab-host" data-nbdev-lab="SettingsFieldRow" data-scene="modified" data-vp="480x240" data-cw="auto"></div>
+                </div>
+                <div id="opt-b" data-nbdev-option="b"><h4>方案 B</h4></div>
+            </section>
+        `;
+        const {send, sent, drafts, page} = mount({html});
+        send(state([question("card-pick", "single", {options: [{value: "a", label: "方案 A"}, {value: "b", label: "方案 B"}]})]));
+
+        const host = page.document.querySelector<HTMLElement>("#lab-host")!;
+        await until(() => host.hasAttribute("data-nbdev-no-select"), Boolean, 1_000, "data-nbdev-lab 自动挂载");
+        expect(host.hasAttribute("data-nbdev-no-select")).toBe(true);
+
+        // 1. 应主动发出带随机 scopeId 的 nbdev:lab-ensure；点击画布内元素不误触发外层选项选中。
+        const ensureMsg = sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure");
+        expect(ensureMsg).toBeDefined();
+        expect(ensureMsg!.requestId).toMatch(/^lab-req-[a-z0-9]+-1$/u);
+        host.click();
+        expect(drafts()).toEqual([]);
+
+        // P1-2 回归：尚未挂载 iframe 时，同页伪造 nb-lab:ready 不能绕过来源校验写入场景下拉。
+        const guessedEmbedId = ensureMsg!.requestId.replace("lab-req-", "lab-emb-");
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId: guessedEmbedId, component: "SettingsFieldRow", scene: "spoofed", scenes: [{id: "spoofed", label: "伪造"}, {id: "b", label: "B"}], displayMode: "tight", height: 240},
+            source: page as unknown as Window,
+        }));
+        expect(host.getAttribute("data-scene")).toBe("modified");
+
+        // P2-4 回归：样式表不含非法 font 简写，暗色宿主补 color-scheme: dark。
+        const labStyleText = page.document.querySelector("style[data-nbdev-lab-style]")?.textContent ?? "";
+        expect(labStyleText).not.toContain("font: 500 12.5px/1 inherit");
+        expect(labStyleText).toContain("color-scheme: dark;");
+
+        // 2. 收到 mem_low 显示可手动覆盖卡片，点“仍要启动”重新发送 forceLowMem: true。
+        send({type: "nbdev:lab-status", requestId: ensureMsg!.requestId, checkout: null, status: "mem_low", checkoutKey: "main", baseUrl: null, availableMiB: 1024, message: "可用内存不足"});
+        const forceBtn = host.querySelector<HTMLButtonElement>("button.nbdev-lab-action-btn--primary")!;
+        expect(forceBtn.textContent).toContain("仍要启动");
+        forceBtn.click();
+        const retryMsg = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure").at(-1)!;
+        expect(retryMsg.forceLowMem).toBe(true);
+
+        // 3. 收到 ready 挂载真实 iframe，并把亮暗切换转发为 nb-lab:set-state；收到子帧 nb-lab:resize 增高容器。
+        send({type: "nbdev:lab-status", requestId: retryMsg.requestId, checkout: null, status: "ready", checkoutKey: "main", baseUrl: "http://127.0.0.1:4217"});
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe.nbdev-lab-iframe")!;
+        expect(iframe).not.toBeNull();
+        expect(iframe.src).toContain("http://127.0.0.1:4217/lab?");
+        expect(iframe.src).toContain("embed=1");
+        expect(iframe.src).toContain("c=SettingsFieldRow");
+        expect(iframe.src).toContain("s=modified");
+        const embedId = new URL(iframe.src).searchParams.get("embedId")!;
+
+        const childMessages: unknown[] = [];
+        const fakeLabWin = {postMessage: (msg: unknown) => void childMessages.push(msg)};
+        Object.defineProperty(iframe, "contentWindow", {configurable: true, get: () => fakeLabWin});
+
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId, component: "SettingsFieldRow", scene: "modified", scenes: [{id: "modified", label: "已修改"}, {id: "error", label: "错误"}], displayMode: "tight", height: 240},
+            source: fakeLabWin as unknown as Window,
+        }));
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:resize", embedId, contentHeight: 240, hasOpenOverlay: true, requiredHeight: 560},
+            source: fakeLabWin as unknown as Window,
+        }));
+        expect(iframe.style.height).toBe("560px");
+        // P1-3 双端封顶回归：异常超大高度封顶在 2400px，不无限撑高。
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:resize", embedId, contentHeight: 240, hasOpenOverlay: true, requiredHeight: 99999},
+            source: fakeLabWin as unknown as Window,
+        }));
+        expect(iframe.style.height).toBe("2400px");
+
+        // P1-2 多文档防撞号回归：第二个独立页面生成的 requestId 与第一页不同。
+        const secondPage = mount({html: '<div data-nbdev-lab="SettingsFieldRow" data-scene="modified"></div>'});
+        await until(() => secondPage.sent.some((m) => m.type === "nbdev:lab-ensure"), Boolean, 1_000, "第二个文档发出 lab-ensure");
+        const secondEnsure = secondPage.sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure")!;
+        expect(secondEnsure.requestId).not.toBe(ensureMsg!.requestId);
+
+        send({type: "nbdev:context", context: {theme: "dark", workId: "w00022", taskId: "t30", artifactId: "review", version: 1, devUrls: []}});
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, cw: "dark"});
+
+        // 4. 开启标注模式激活 .nbdev-lab-annotate-shield；在护罩上拖拽/点选锚定到 [data-nbdev-lab] 容器。
+        const shield = host.querySelector<HTMLElement>(".nbdev-lab-annotate-shield")!;
+        expect(shield.getAttribute("data-active")).toBe("false");
+        send({type: "nbdev:annotate-mode", active: true});
+        expect(shield.getAttribute("data-active")).toBe("true");
+        mockRect(host, {left: 40, top: 80, width: 480, height: 300});
+        mockRect(shield, {left: 40, top: 80, width: 480, height: 300});
+        const dragTarget = anchorFromDragRect({left: 88, top: 110, width: 96, height: 60}, page.document);
+        expect(dragTarget).toEqual({
+            selector: "#lab-host",
+            tag: "div",
+            excerpt: "Lab: SettingsFieldRow (modified)",
+            box: {x: 10, y: 10, w: 20, h: 20},
+        });
+
+        // 5. Phase 2 标注态子组件精确拾取：悬停转发 nb-lab:probe，收到 nb-lab:probe-result 后单击生成高可读子组件标注锚点。
+        mockRect(iframe, {left: 40, top: 80, width: 480, height: 300});
+        page.document.elementsFromPoint = () => [shield, host, page.document.body];
+        const moveEv = new page.MouseEvent("pointermove", {bubbles: true, clientX: 120, clientY: 160});
+        page.document.dispatchEvent(moveEv);
+        await until(() => childMessages.some((m) => (m as {type?: string})?.type === "nb-lab:probe"), Boolean, 1_000, "发送 nb-lab:probe");
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:probe", embedId, x: 80, y: 80});
+
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {
+                type: "nb-lab:probe-result",
+                embedId,
+                node: {
+                    componentName: "NbButton",
+                    selector: "[data-lab-subject] > button",
+                    tag: "button",
+                    text: "连接服务",
+                    rect: {left: 48, top: 60, width: 96, height: 30},
+                },
+            },
+            source: fakeLabWin as unknown as Window,
+        }));
+
+        page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        const overlayHost = page.document.querySelector("[data-nbdev-overlay-host]")!;
+        const popExcerpt = overlayHost.shadowRoot!.querySelector<HTMLElement>(".pop-excerpt")!;
+        expect(popExcerpt.textContent).toBe('Lab: SettingsFieldRow#modified › NbButton ("连接服务")');
+        const textarea = overlayHost.shadowRoot!.querySelector<HTMLTextAreaElement>(".pop-textarea")!;
+        textarea.value = "这个按钮对齐偏右 2px";
+        textarea.dispatchEvent(new page.Event("input", {bubbles: true}));
+        overlayHost.shadowRoot!.querySelector<HTMLFormElement>("form.popover")!.dispatchEvent(new page.Event("submit", {bubbles: true, cancelable: true}));
+        const addedAnn = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:annotation-add"}> => m.type === "nbdev:annotation-add").at(-1)!;
+        expect(addedAnn.annotation).toEqual({
+            note: "这个按钮对齐偏右 2px",
+            target: {
+                selector: "#lab-host",
+                tag: "button",
+                excerpt: 'Lab: SettingsFieldRow#modified › NbButton ("连接服务")',
+                box: {x: 10, y: 20, w: 20, h: 10},
+                page: null,
+            },
+        });
+
+        // 6. P1-1 回归：越界矩形、NaN/负宽高、非字符串字段与退出/清探针后的迟到回包。
+        const probeAndClick = async (node: unknown) => {
+            const beforeCount = childMessages.filter((m) => (m as {type?: string})?.type === "nb-lab:probe").length;
+            page.document.dispatchEvent(new page.MouseEvent("pointermove", {bubbles: true, clientX: 120, clientY: 160}));
+            await until(
+                () => childMessages.filter((m) => (m as {type?: string})?.type === "nb-lab:probe").length > beforeCount,
+                Boolean,
+                1_000,
+                "等待下一次 nb-lab:probe",
+            );
+            page.dispatchEvent(new page.MessageEvent("message", {
+                data: {type: "nb-lab:probe-result", embedId, node},
+                source: fakeLabWin as unknown as Window,
+            }));
+            page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+            page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+            const excerpt = popExcerpt.textContent;
+            // 按 Esc 关闭输入框，准备下一项断言
+            page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", cancelable: true}));
+            return excerpt;
+        };
+
+        // 6a. 右下越界与左上负越界矩形均回退整画布标注，不绘 4x4 幽灵框。
+        expect(await probeAndClick({componentName: "OffscreenRight", tag: "button", text: "越界", rect: {left: 800, top: 800, width: 100, height: 50}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+        expect(await probeAndClick({componentName: "OffscreenLeft", tag: "button", text: "负越界", rect: {left: -200, top: -100, width: 50, height: 40}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+
+        // 6b. NaN / 负宽高被拒并回退整画布。
+        expect(await probeAndClick({componentName: "BadRectNaN", tag: "button", rect: {left: Number.NaN, top: 10, width: 40, height: 20}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+        expect(await probeAndClick({componentName: "BadRectNeg", tag: "button", rect: {left: 10, top: 10, width: -20, height: 20}}))
+            .toBe("Lab: SettingsFieldRow (modified)");
+
+        // 6c. 异常非字符串 text / componentName 不抛 TypeError。
+        expect(await probeAndClick({componentName: 42, hostComponentName: "SafeHost", tag: "button", text: {bad: true}, rect: {left: 48, top: 60, width: 96, height: 30}}))
+            .toBe("Lab: SettingsFieldRow#modified › SafeHost");
+
+        // 6d. 退出标注后迟到的 nb-lab:probe-result 被丢弃；重新进入标注直接单击不命中过期子组件。
+        send({type: "nbdev:annotate-mode", active: false});
+        expect(shield.getAttribute("data-active")).toBe("false");
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {
+                type: "nb-lab:probe-result",
+                embedId,
+                node: {componentName: "StaleBtn", selector: "button", tag: "button", text: "过期按钮", rect: {left: 20, top: 20, width: 80, height: 28}},
+            },
+            source: fakeLabWin as unknown as Window,
+        }));
+        send({type: "nbdev:annotate-mode", active: true});
+        page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        expect(popExcerpt.textContent).toBe("Lab: SettingsFieldRow (modified)");
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", cancelable: true}));
+        send({type: "nbdev:annotate-mode", active: false});
+
+        // 7. P2-5 回归：只读态（canAnnotate: false）下收到 nbdev:annotate-mode 不激活护罩，不误拦截组件交互。
+        send({
+            type: "nbdev:state",
+            questions: [question("card-pick", "single", {options: [{value: "a", label: "方案 A"}, {value: "b", label: "方案 B"}]})],
+            disabledReason: "历史版本只读",
+            canAnnotate: false,
+        });
+        send({type: "nbdev:annotate-mode", active: true});
+        expect(shield.getAttribute("data-active")).toBe("false");
     });
 });

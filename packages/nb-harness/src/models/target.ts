@@ -291,7 +291,9 @@ function materialize(provider: ProviderTarget, config: ModelTarget): Materialize
     const route = sameProtocol ? bundled.baseUrl : provider.template === null ? undefined : templateRoutes(provider.template).find((item) => item.api === api)?.baseUrl;
     const baseUrl = provider.baseUrl ?? route;
     if (baseUrl === undefined || baseUrl === "" || !URL.canParse(baseUrl)) return null;
-    const priceKnown = config.price === undefined ? bundled !== undefined && (config.row?.priceKnown ?? catalogPrice(bundled) !== null) : config.price !== null;
+    // 登录型订阅服务商走套餐额度，按量边际花费确知为 0 美元（不设为单价未知，免得误报 costUnpriced 与 unpriced-requests）。
+    const subscription = provider.login !== undefined;
+    const priceKnown = subscription ? true : (config.price === undefined ? bundled !== undefined && (config.row?.priceKnown ?? catalogPrice(bundled) !== null) : config.price !== null);
     const priced = config.price === undefined ? null : config.price;
     if (provider.follows && sameProtocol) {
         const model: Model = {
@@ -299,7 +301,7 @@ function materialize(provider: ProviderTarget, config: ModelTarget): Materialize
             api,
             baseUrl,
             ...(config.name === undefined ? {} : {name: config.name}),
-            ...(priced === null ? {} : {cost: costOf(priced)}),
+            ...(subscription ? {cost: costOf([0, 0, 0, 0])} : priced === null ? {} : {cost: costOf(priced)}),
             ...(config.contextWindow === undefined ? {} : {contextWindow: config.contextWindow}),
             ...(config.maxOutput === undefined ? {} : {maxTokens: config.maxOutput}),
             ...(config.reasoning === undefined ? {} : {reasoning: config.reasoning}),
@@ -315,8 +317,8 @@ function materialize(provider: ProviderTarget, config: ModelTarget): Materialize
         input: (config.vision === undefined ? bundled?.input.includes("image") === true : config.vision) ? ["text", "image"] as const : ["text"] as const,
         contextWindow,
         maxTokens: config.maxOutput ?? positive(bundled?.maxTokens) ?? null,
-        // OMP 要求数字；单价未知时补零，对外的 cost 由 priceKnown 改成 null。
-        cost: costOf(config.price ?? (bundled === undefined ? [0, 0, 0, 0] : [bundled.cost.input, bundled.cost.output, bundled.cost.cacheRead ?? 0, bundled.cost.cacheWrite ?? 0])),
+        // OMP 要求数字；单价未知时补零，对外的 cost 由 priceKnown 改成 null；订阅型一律按 0 美元物化。
+        cost: subscription ? costOf([0, 0, 0, 0]) : costOf(config.price ?? (bundled === undefined ? [0, 0, 0, 0] : [bundled.cost.input, bundled.cost.output, bundled.cost.cacheRead ?? 0, bundled.cost.cacheWrite ?? 0])),
     };
     const built = buildModel({provider: NEUTRAL_PROVIDER, api, baseUrl, id: config.id, ...configured, input: [...configured.input]} as Parameters<typeof buildModel>[0]) as Model;
     // buildModel 按服务商与 id 套目录里的修正；这是用户给端点的配置，构建后整个盖回去。

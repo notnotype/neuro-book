@@ -15,14 +15,16 @@ import SettingsPageFrame from "./SettingsPageFrame.vue";
 
 defineOptions({name: "SettingsPart"});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     window: SettingsWindow;
     part: Exclude<SettingsPartView, {kind: "entry"}>;
     /** 这一页只有它：页面的操作直接画在窗口的标题区。 */
     alone: boolean;
     /** 整页都是共用的：页顶已经写了，这里不再写一遍。 */
     quiet: boolean;
-}>();
+    /** 整块内部自行滚动的只读页（如“服务商”）：由页面按 `context.writable` 禁用全部写控件，不套 `inert` 以保留滚动与切换浏览。 */
+    allowBrowseWhenLocked?: boolean;
+}>(), {allowBrowseWhenLocked: false});
 
 const emit = defineEmits<{
     /** 页面打开了下一级、替换了窗口的标题（或退了回来）：同页别的分区要收起（或放回）。 */
@@ -73,7 +75,7 @@ onBeforeUnmount(() => detach?.());
         </header>
         <!-- 组标题在 `inert` 里，读屏念不到写在那里的说明。 -->
         <span v-if="sharedNote !== null && inGroups" class="sr-only">{{ sharedNote }}</span>
-        <div class="settings-part__body" :data-locked="locked ? '' : undefined" :data-shared-in-groups="sharedNote !== null && inGroups ? '' : undefined" :inert="locked || undefined">
+        <div class="settings-part__body" :data-locked="locked ? '' : undefined" :data-shared-in-groups="sharedNote !== null && inGroups ? '' : undefined" :inert="(locked && !props.allowBrowseWhenLocked) || undefined">
             <SettingsListSection v-if="part.kind === 'list'" :window="window" :view="part" />
             <SettingsFileView v-else-if="part.kind === 'file'" :window="window" :layer="part.layer" :path="part.path" />
             <SettingsPageFrame
@@ -150,6 +152,15 @@ onBeforeUnmount(() => detach?.());
 
 .settings-part__body[data-locked] {
     opacity: 0.55;
+}
+
+/* 嵌套在已锁定（0.55）的宿主分区内（如“服务商与模型”经 Teleport 挂入的子视图）时，外层已降淡，内层不再叠加成 0.30。 */
+.settings-part__body[data-locked] .settings-part__body[data-locked] {
+    opacity: 1;
+}
+
+.settings-part__body[data-locked] .settings-part__body[data-shared-in-groups] :deep(:is(.settings-group__actions, .settings-group__card)) {
+    opacity: 1;
 }
 
 /* 说明写在组标题右边时，标题那一行照常清楚（同列表分区），只把操作与卡片写淡。 */

@@ -10,8 +10,13 @@ import {join} from "node:path";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import {fail, ok} from "@notnotype/nb-runtime/remote";
+import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import {defineProfile} from "@notnotype/nb-harness/kernel";
 import type {CoreSettings, ModelRequest, ModelResponse, SessionApi} from "@notnotype/nb-harness/kernel/contracts";
+import {openCredentials} from "@notnotype/nb-harness/models";
+import {createModelsCore} from "@notnotype/nb-models/core";
+import {memoryIconStore, memoryModelsConfig, startFakeChatgpt} from "@notnotype/nb-models/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -29,10 +34,11 @@ import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
 import {descriptor as statsDescriptor} from "nbook/plugins/stats/plugin";
 import {faultyStorage, noFaults} from "nbook/plugins/stats/testing/world";
 import {statsReadKey} from "nbook/plugins/stats/shared/contracts";
-import type {StatsReadService} from "nbook/plugins/stats/shared/contracts";
+import type {StatsReadService, StatsService} from "nbook/plugins/stats/shared/contracts";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {localDate} from "nbook/shared/local-date";
 
+import {countingModelsService} from "./backend/usage";
 import {modelsKey, modelsSettingsContract} from "./shared/contracts";
 import type {ModelsService} from "./shared/contracts";
 import {USAGE_METRICS} from "./shared/usage";
@@ -312,5 +318,75 @@ describe("模型用量（stats/local.md 输出 9）", () => {
         const session = await createSession(s);
         expect(await turn(s, session, "写一句")).toMatchObject({reason: "completed", text: "好"});
         expect((await resolveMain(s).call(request, new AbortController().signal, () => undefined)).stopReason).toBe("stop");
+    });
+
+    test("登录型订阅服务商（ChatGPT）记请求与 token，本机统计里不记美元费用也不记单价未知；API 密钥服务商照常记美元费用", async () => {
+        const priced = {...localModelSettings(endpoint.baseUrl)};
+        const [localProvider] = priced["nbook.models/providers"] as [Record<string, unknown>];
+        priced["nbook.models/providers"] = [{...localProvider, models: [{id: "m", enabled: true, contextWindow: 32_000, price: [1, 2, 0, 0]}]}];
+        const s = await scene({settings: priced});
+
+        const fakeChatgpt = await startFakeChatgpt();
+        const credentials = await openCredentials(join(root, `chatgpt-usage-${String(counter)}.db`));
+        const config = memoryModelsConfig({autoUpdate: false});
+        const core = createModelsCore({
+            config,
+            credentials,
+            env: {},
+            secret: "usage-test-secret",
+            icons: memoryIconStore(),
+            catalogUrl: null,
+            record: () => undefined,
+            chatgpt: {appName: "NeuroBook", hostId: async () => "urn:uuid:usage-test-host", endpoints: fakeChatgpt.endpoints, apiBase: fakeChatgpt.apiBase, preferredPort: 0, revokeBackoffMs: []},
+        });
+        const recorded: Record<string, Record<string, number>> = {};
+        const statsRecorder: StatsService = {
+            count: () => undefined,
+            countLabeled: (metric, label, by = 1) => {
+                recorded[metric] ??= {};
+                recorded[metric]![label] = (recorded[metric]![label] ?? 0) + by;
+            },
+            daily: () => undefined,
+        };
+        try {
+            await core.start();
+            const consumer: ConsumerIdentity = {instanceId: "browser-1", location: "browser", client: null, plugin: "nbook.models", entry: "browser", generation: null, via: null};
+            const remote = core.remote(consumer);
+            type RemoteMethods = typeof remote.methods;
+            const call = <Name extends keyof RemoteMethods>(name: Name, input: Parameters<RemoteMethods[Name]>[0]) =>
+                (remote.methods[name] as (arg: unknown, context: unknown) => ReturnType<RemoteMethods[Name]>)(input, {signal: new AbortController().signal, ok, fail});
+            expect(await call("addProvider", {template: "chatgpt", name: "chat"})).toEqual({ok: true, value: {id: "chat"}});
+            const started = await call("login", {provider: "chat"});
+            if (!started.ok) throw new Error("login failed");
+            expect(await fakeChatgpt.browse(started.value.url)).toBe(200);
+            await waitUntil("ChatGPT 已登录", () => core.service.snapshot().providers.find((item) => item.id === "chat")?.key.kind === "login" && (core.service.snapshot().providers.find((item) => item.id === "chat")?.key as {state: string}).state === "signed-in");
+
+            // 经真实的 countingModelsService 包一层并走完整 ChatGPT 订阅调用：token 照常统计，不记美元费用、不记单价未知。
+            const countedChatgpt = countingModelsService(core.service, statsRecorder, () => undefined);
+            const resolved = countedChatgpt.port().resolve({settings: {...CORE, model: "chat/gpt-5.2"}, purpose: "turn", profile: "test.usage"});
+            if (!resolved.ok) throw new Error(`resolve failed: ${resolved.code}`);
+            const subResponse = await resolved.call({...request, model: "chat/gpt-5.2"}, new AbortController().signal, () => undefined);
+            expect(subResponse.stopReason).toBe("stop");
+            expect(subResponse.usage.cost).toBe(0);
+            expect(recorded[USAGE_METRICS.requests]).toEqual({"chat/gpt-5.2": 1});
+            expect(recorded[USAGE_METRICS.input]?.["chat/gpt-5.2"]).toBeGreaterThan(0);
+            expect(recorded[USAGE_METRICS.output]?.["chat/gpt-5.2"]).toBeGreaterThan(0);
+            expect(recorded[USAGE_METRICS.cost]).toBeUndefined();
+            expect(recorded[USAGE_METRICS.unpriced]).toBeUndefined();
+
+            // 再经真实 nbook.stats 发一次普通 API 密钥（带美元单价）调用做对照：美元费用照常计入，一分不变。
+            const apiResponse = await resolveMain(s).call(request, new AbortController().signal, () => undefined);
+            expect(apiResponse.stopReason).toBe("stop");
+            expect(await usage(s)).toEqual({
+                [USAGE_METRICS.requests]: {[MODEL]: 1},
+                [USAGE_METRICS.input]: {[MODEL]: 12},
+                [USAGE_METRICS.output]: {[MODEL]: 3},
+                [USAGE_METRICS.cost]: {[MODEL]: 18},
+            });
+        } finally {
+            await core.close();
+            credentials.close();
+            await fakeChatgpt.stop();
+        }
     });
 });

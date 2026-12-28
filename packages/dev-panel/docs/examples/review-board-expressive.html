@@ -3,13 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 2 轮：编辑区顶栏方案对比</title>
+<title>第 2 轮：编辑区顶栏与局部还原评审</title>
 <!--
-  高表现力评审板模板（t25）：结果导向、少字多图、活交互优先。
+  所看即所问声明式评审板模板（t29 第 2 批 + t30 真机直嵌）：零手写答题脚本、单行题条、真实 Lab 画布直嵌、局部大图配文字、点局部直看原图。
   - 直接引用 `/_nbdev/libs/` 离线共享库（tailwind.js、nb-ui-tokens.css、icons.js），零产物目录膨胀；
-  - 用 `data-nbdev-embed` 直接在板内嵌入并运行同产物交互原型，配 `window.nbdev.stage.openFullscreen` 全屏试玩；
-  - 用 `data-nbdev-ui="custom"` + `window.nbdev.draft.set` 把方案卡片本身做成直观选卡，避免默认表单叠在下面；
-  - 响应 `window.nbdev.context.theme`，明暗色板自动与宿主面板一致。
+  - 题目加 `data-nbdev-layout="ribbon"` 自动在画面上方渲染 52–74px 单行题条，选择题自动附“其他，按我说的来”；
+  - `neuro-book` 正式组件与 Lab `drafts/` Vue 草稿首选 `<div data-nbdev-lab="...">` 真机直嵌（自动唤醒对应 checkout 开发服务，明暗同步、浮层防裁切、支持框选与子组件拾取标注，禁止硬编码端口号）；
+  - 非 `neuro-book` 独立原型用 `data-nbdev-embed` 嵌入同产物活原型，配 `window.nbdev.stage.openFullscreen` 全屏试玩；
+  - 用 `data-nbdev-crop="x,y,w,h"` 零切图直接裁出局部细节，点图即看整屏原图并在底栏快捷作答；
+  - 用 `data-nbdev-marks="..." data-nbdev-marks-view="cards"` 把说明直接写在 1:1 局部大图上方，不用编号。
+  - 需要自绘交互选卡时，另按 docs/file-formats.md 加 `data-nbdev-ui="custom"` 并自行提供 `__other__` 选项。
 -->
 <script src="/_nbdev/libs/tailwind.js"></script>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
@@ -20,152 +23,167 @@ body {
     color: var(--text-main);
     font-family: var(--font-ui);
 }
-.card-surface {
+.panel-card {
     background: var(--bg-panel);
     border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
 }
-.card-selected {
-    border-color: var(--accent-main);
-    box-shadow: 0 0 0 2px var(--accent-bg);
+.panel-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--divider);
 }
 </style>
 </head>
-<body class="min-h-screen antialiased" data-nbdev-ui="custom">
-<main class="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-8">
-    <header class="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-color)] pb-4">
-        <div>
-            <p class="text-xs font-medium tracking-wide text-[var(--text-secondary)]">R2 · 视觉与交互定稿</p>
-            <h1 class="mt-1 text-2xl font-semibold tracking-tight">编辑区顶栏放法</h1>
-        </div>
-        <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
-            <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
-            <span id="theme-badge">纸墨 · 昼</span>
-        </div>
-    </header>
+<body class="min-h-screen antialiased">
+<main class="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-5">
+    <!-- 第 1 题（推荐主力形态）：单行题条 + Lab 真机组件/Vue 草稿双方案并排直嵌（同草稿分支，单 dev 服务支撑） -->
+    <section
+        data-nbdev-question="model-picker-arm"
+        data-nbdev-type="single"
+        data-nbdev-layout="ribbon"
+        data-nbdev-options="r1-a:方案 A 紧凑浮层直选|r1-b:方案 B 分组抽屉对比"
+        data-nbdev-recommend="r1-a"
+        class="flex flex-col gap-3"
+    >
+        <h2>模型选择交互用方案 A 紧凑浮层，还是方案 B 分组抽屉？</h2>
+        <p data-nbdev-desc>推荐方案 A：首屏直接点到常用模型，右上角可切场景与全屏试玩，切顶栏明暗实时同步。</p>
 
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <article class="panel-card">
+                <div class="panel-card-head">
+                    <span class="text-sm font-semibold">方案 A · 紧凑浮层直选（drafts/r1-a）</span>
+                    <span class="text-xs text-[var(--text-secondary)]" data-nbdev-skip>真机 Vue 草稿</span>
+                </div>
+                <div
+                    data-nbdev-lab="DraftModelPickerR1A"
+                    data-scene="default"
+                    data-checkout="w76-t14-drafts"
+                    data-cw="auto"
+                    data-min-height="360"
+                ></div>
+            </article>
+
+            <article class="panel-card">
+                <div class="panel-card-head">
+                    <span class="text-sm font-semibold">方案 B · 分组抽屉对比（drafts/r1-b）</span>
+                    <span class="text-xs text-[var(--text-secondary)]" data-nbdev-skip>真机 Vue 草稿</span>
+                </div>
+                <div
+                    data-nbdev-lab="DraftModelPickerR1B"
+                    data-scene="default"
+                    data-checkout="w76-t14-drafts"
+                    data-cw="auto"
+                    data-min-height="360"
+                ></div>
+            </article>
+        </div>
+    </section>
+
+    <!-- 第 2 题：单行题条 + 同产物纯 HTML 活原型并排对比（非 neuro-book 页面适用） -->
     <section
         data-nbdev-question="header-layout"
         data-nbdev-type="single"
+        data-nbdev-layout="ribbon"
+        data-nbdev-options="unified:A 单行合并顶栏|split:B 双行固定工具条"
         data-nbdev-recommend="unified"
-        class="flex flex-col gap-4"
+        class="flex flex-col gap-3 border-t border-[var(--divider)] pt-5"
     >
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h2 class="text-lg font-semibold">章节标题与操作收成单行，还是保留双行工具条？</h2>
-                <p class="mt-0.5 text-sm font-medium text-[var(--accent-text)]">推荐 A 单行合并：正文字数区多出 44px 高度，常驻按钮不抢注意力。</p>
-            </div>
-            <span id="status-header-layout" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
-        </div>
+        <h2>章节标题与操作收成单行，还是保留双行工具条？</h2>
+        <p data-nbdev-desc>推荐 A 单行合并：正文字数区多出 44px 高度，常驻按钮不抢注意力。</p>
 
-        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <article
-                data-nbdev-option="unified"
-                data-nbdev-label="A 单行合并顶栏"
-                data-pick-question="header-layout"
-                data-pick-value="unified"
-                class="card-surface flex flex-col overflow-hidden rounded-[var(--radius-panel)] transition"
-            >
-                <div class="flex items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
-                    <div class="flex items-center gap-2">
-                        <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
-                        <h3 class="text-sm font-semibold">A 单行合并顶栏</h3>
-                    </div>
-                    <div class="flex items-center gap-1.5" data-nbdev-skip>
-                        <button
-                            type="button"
-                            class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                            onclick="window.nbdev?.stage.openFullscreen('r2/demo-unified.html', 'A 单行合并顶栏 · 交互原型')"
-                        >
-                            <span data-nb-icon="expand"></span>全屏试玩
-                        </button>
-                        <button
-                            type="button"
-                            class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1 text-xs font-medium text-[var(--text-inverse)]"
-                            onclick="window.nbdev?.draft.set('header-layout', 'unified')"
-                        >
-                            <span data-nb-icon="check"></span>选 A
-                        </button>
-                    </div>
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <article class="panel-card">
+                <div class="panel-card-head">
+                    <span class="text-sm font-semibold">A 单行合并顶栏</span>
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                        onclick="window.nbdev?.stage.openFullscreen('r2/demo-unified.html', 'A 单行合并顶栏 · 交互原型')"
+                    >
+                        <span data-nb-icon="expand"></span>全屏试玩
+                    </button>
                 </div>
-                <!-- 直接在卡片内嵌入活原型子页：无 CSP 报错，可点击交互 -->
-                <div data-nbdev-embed="r2/demo-unified.html" data-height="360" data-title="A 单行合并原型" class="bg-[var(--bg-panel)]"></div>
+                <div data-nbdev-embed="r2/demo-unified.html" data-height="420" data-title="A 单行合并原型" class="bg-[var(--bg-panel)]"></div>
             </article>
 
-            <article
-                data-nbdev-option="split"
-                data-nbdev-label="B 双行固定工具条"
-                data-pick-question="header-layout"
-                data-pick-value="split"
-                class="card-surface flex flex-col overflow-hidden rounded-[var(--radius-panel)] transition"
-            >
-                <div class="flex items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
-                    <h3 class="text-sm font-semibold">B 双行固定工具条</h3>
-                    <div class="flex items-center gap-1.5" data-nbdev-skip>
-                        <button
-                            type="button"
-                            class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                            onclick="window.nbdev?.stage.openFullscreen('r2/demo-split.html', 'B 双行固定工具条 · 交互原型')"
-                        >
-                            <span data-nb-icon="expand"></span>全屏试玩
-                        </button>
-                        <button
-                            type="button"
-                            class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1 text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
-                            onclick="window.nbdev?.draft.set('header-layout', 'split')"
-                        >
-                            选 B
-                        </button>
-                    </div>
+            <article class="panel-card">
+                <div class="panel-card-head">
+                    <span class="text-sm font-semibold">B 双行固定工具条</span>
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                        onclick="window.nbdev?.stage.openFullscreen('r2/demo-split.html', 'B 双行固定工具条 · 交互原型')"
+                    >
+                        <span data-nb-icon="expand"></span>全屏试玩
+                    </button>
                 </div>
-                <div data-nbdev-embed="r2/demo-split.html" data-height="360" data-title="B 双行工具条原型" class="bg-[var(--bg-panel)]"></div>
+                <div data-nbdev-embed="r2/demo-split.html" data-height="420" data-title="B 双行工具条原型" class="bg-[var(--bg-panel)]"></div>
             </article>
-        </div>
-
-        <div class="flex items-center gap-2" data-nbdev-skip>
-            <input
-                id="comment-header-layout"
-                type="text"
-                placeholder="补充一句偏好或细节要求（同步进草稿说明）"
-                class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-1.5 text-sm text-[var(--text-main)]"
-            >
         </div>
     </section>
+
+    <!-- 第 3 题：单行题条 + 零切图局部放大对比（点任一局部图直开整屏原图，并在底栏就地选答） -->
+    <section
+        data-nbdev-question="header-density"
+        data-nbdev-type="single"
+        data-nbdev-layout="ribbon"
+        data-nbdev-options="keep-compact:按定稿收紧|keep-current:保持现版高度"
+        data-nbdev-recommend="keep-compact"
+        class="flex flex-col gap-3 border-t border-[var(--divider)] pt-5"
+    >
+        <h2>顶栏按钮间距按定稿收紧，还是保持现版高度？</h2>
+        <p data-nbdev-desc>只看顶栏这一块；点任一局部图可看整屏原图并切并排/叠图。</p>
+
+        <div data-nbdev-compare>
+            <figure>
+                <figcaption>定稿 · 顶栏局部</figcaption>
+                <img src="r2/draft.webp" alt="定稿顶栏局部" data-nbdev-crop="0,0,100,26">
+            </figure>
+            <figure>
+                <figcaption>真机 · 顶栏局部</figcaption>
+                <img src="r2/real.webp" alt="真机顶栏局部" data-nbdev-crop="0,0,100,26">
+            </figure>
+        </div>
+    </section>
+
+    <!-- 第 4 题：单行题条 + 局部大图配文字（无编号，说明写在图上方，点“不同意”就地留意见） -->
+    <section
+        data-nbdev-question="detail-marks"
+        data-nbdev-type="confirm"
+        data-nbdev-layout="ribbon"
+        class="flex flex-col gap-3 border-t border-[var(--divider)] pt-5"
+    >
+        <h2>以下几处差异按说明修改，没异议就点同意</h2>
+        <p data-nbdev-desc>有哪一处不想改，直接点该卡右上角“不同意”写一句。</p>
+
+        <div data-nbdev-compare>
+            <figure data-nbdev-marks="r2/draft.marks.json" data-nbdev-marks-view="cards">
+                <figcaption>定稿</figcaption>
+                <img src="r2/draft.webp" alt="定稿整页">
+            </figure>
+            <figure>
+                <figcaption>真机</figcaption>
+                <img src="r2/real.webp" alt="真机整页">
+            </figure>
+        </div>
+    </section>
+
+    <!-- 只作记录的工程明细，收进折叠归档，不排成新题目 -->
+    <details data-nbdev-archive>
+        <summary>附：直接照改的 4 处细节（只作记录，不需要答）</summary>
+        <div class="px-4 pb-4 pt-2 text-sm text-[var(--text-secondary)]">
+            <ul class="m-0 flex flex-col gap-1.5 pl-4">
+                <li>数字计数统一使用等宽数字（tabular-nums）</li>
+                <li>暗色下边框改用 --divider 语义令牌</li>
+            </ul>
+        </div>
+    </details>
 </main>
-
-<script>
-document.addEventListener("DOMContentLoaded", () => {
-    const nbdev = window.nbdev;
-    if (!nbdev) return;
-
-    function syncDraft(state) {
-        const picked = state.values["header-layout"] ?? null;
-        for (const card of document.querySelectorAll("[data-pick-question='header-layout']")) {
-            const active = card.getAttribute("data-pick-value") === picked;
-            card.classList.toggle("card-selected", active);
-        }
-        const badge = document.getElementById("status-header-layout");
-        if (badge) badge.textContent = picked ? `草稿已选：${picked}（侧栏提交）` : "未选";
-        const commentInput = document.getElementById("comment-header-layout");
-        if (commentInput && document.activeElement !== commentInput) {
-            commentInput.value = state.comments["header-layout"] ?? "";
-        }
-    }
-
-    function syncContext(ctx) {
-        const badge = document.getElementById("theme-badge");
-        if (badge) badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
-    }
-
-    syncDraft(nbdev.draft.getState());
-    syncContext(nbdev.context);
-    nbdev.draft.onChange(syncDraft);
-    nbdev.onContextChange(syncContext);
-
-    const commentInput = document.getElementById("comment-header-layout");
-    commentInput?.addEventListener("change", () => {
-        nbdev.draft.comment("header-layout", commentInput.value);
-    });
-});
-</script>
 </body>
 </html>

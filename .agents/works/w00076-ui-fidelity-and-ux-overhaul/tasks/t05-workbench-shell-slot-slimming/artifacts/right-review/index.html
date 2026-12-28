@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>右侧栏怎么用：三份设计挑一挑</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:14px 18px 100px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1400px;margin:0 auto;display:grid;gap:60px}
+.top{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin:0 0 8px}
+h2{font-size:18px;line-height:1.4;margin:0}p{margin:0;opacity:.72}
+.tabs{margin-left:auto;display:flex;gap:2px;background:color-mix(in srgb,currentColor 7%,transparent);border-radius:11px;padding:2px}
+.tabs button{font:inherit;font-size:13px;padding:3px 12px;border:0;border-radius:9px;background:none;color:inherit;opacity:.7;cursor:pointer}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 2px rgba(60,45,20,.12)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.crop{position:relative;height:590px;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+.host{position:absolute;top:0;right:0;width:1440px;height:100%;visibility:hidden}.host.ready{visibility:visible}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;margin-top:10px}
+[data-nbdev-option]{padding:8px 12px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:10px;cursor:pointer}
+[data-nbdev-option] small{display:block;font-size:12.5px;line-height:1.45;opacity:.72}
+.pick [data-nbdev-option=other]{grid-column:1/-1}
+.full{position:absolute;z-index:2;left:8px;bottom:8px;font:inherit;font-size:12px;padding:3px 9px;border:0;border-radius:8px;background:#fffdf8;color:#2b2822;box-shadow:0 1px 4px rgba(60,45,20,.22);cursor:pointer}
+@media(max-width:900px){.cols,.pick{grid-template-columns:1fr}}
+</style></head><body><main><section data-nbdev-question="rs1-head" data-nbdev-type="single" data-nbdev-label="右侧栏平时的样子" data-first="home">
+<div class="top"><h2>1. 最右边那一竖排图标都去掉了，平时长哪样好？</h2><p>三份都能直接点。</p><div class="tabs"><button type="button" class="on" data-st="home">平时</button><button type="button" class="" data-st="plot">看本章剧情</button><button type="button" class="" data-st="narrow">拖到很窄</button></div></div>
+<div class="cols"><div class="crop"><div class="host" data-n="1"></div><button type="button" class="full" data-full="1">整屏试</button></div><div class="crop"><div class="host" data-n="2"></div><button type="button" class="full" data-full="2">整屏试</button></div><div class="crop"><div class="host" data-n="3"></div><button type="button" class="full" data-full="3">整屏试</button></div></div>
+<div class="pick"><div data-nbdev-option="s1">稿一<small>头像名字在左，右边“对话 | 本章剧情”两格，别的收在剧情旁的小箭头里</small></div><div data-nbdev-option="s2">稿二<small>头像名字在左，“对话 | 剧情”两格，再加一个工具按钮；模型和批准方式都在输入框里</small></div><div data-nbdev-option="s3">稿三<small>头像名字本身就是第一格，后面是“本章剧情”和工具；派出去的活常驻在输入框上面</small></div><div data-nbdev-option="other">其他，按我说的来（可以写“稿一的这块加稿三的那块”）</div></div></section>
+<section data-nbdev-question="rs1-roster" data-nbdev-type="single" data-nbdev-label="展开全部对话" data-first="roster">
+<div class="top"><h2>2. 点头像换对话，名单怎么展开？</h2><p>稿一里单列的 Codex 不会做：已经定了只当成可选的模型。</p></div>
+<div class="cols"><div class="crop"><div class="host" data-n="1"></div><button type="button" class="full" data-full="1">整屏试</button></div><div class="crop"><div class="host" data-n="2"></div><button type="button" class="full" data-full="2">整屏试</button></div><div class="crop"><div class="host" data-n="3"></div><button type="button" class="full" data-full="3">整屏试</button></div></div>
+<div class="pick"><div data-nbdev-option="s1">稿一<small>浮在上面，点完就收；对话还看得到一部分</small></div><div data-nbdev-option="s2">稿二<small>整块换成名单，地方最宽，能按“等你处理”筛；点“返回”回去</small></div><div data-nbdev-option="s3">稿三<small>浮在上面，每个 Bot 下还有委托单、记忆与人设</small></div><div data-nbdev-option="other">其他，按我说的来（可以写“稿一的这块加稿三的那块”）</div></div></section>
+<section data-nbdev-question="rs1-tools" data-nbdev-type="single" data-nbdev-label="插件和其他工具" data-first="tools">
+<div class="top"><h2>3. 角色扮演、工作流和插件收在哪里？</h2><p>画的是多装了 3 个插件以后。工作流三份都放到底部面板，稿三在右边也能看。</p></div>
+<div class="cols"><div class="crop"><div class="host" data-n="1"></div><button type="button" class="full" data-full="1">整屏试</button></div><div class="crop"><div class="host" data-n="2"></div><button type="button" class="full" data-full="2">整屏试</button></div><div class="crop"><div class="host" data-n="3"></div><button type="button" class="full" data-full="3">整屏试</button></div></div>
+<div class="pick"><div data-nbdev-option="s1">稿一<small>剧情旁的小箭头，一行一个，最短</small></div><div data-nbdev-option="s2">稿二<small>右上角的按钮，每项写着现在的情况，对话和剧情也列在里面</small></div><div data-nbdev-option="s3">稿三<small>第三格，能搜索；选中的工具占住这一格，方便来回切</small></div><div data-nbdev-option="other">其他，按我说的来（可以写“稿一的这块加稿三的那块”）</div></div></section>
+<section data-nbdev-question="rs1-shut" data-nbdev-type="single" data-nbdev-label="收起时的提醒" data-first="shut">
+<div class="top"><h2>4. 右侧栏收起时有事等你，怎么提醒？</h2><p>都不抢光标，不打断写字。</p></div>
+<div class="cols"><div class="crop"><div class="host" data-n="1"></div><button type="button" class="full" data-full="1">整屏试</button></div><div class="crop"><div class="host" data-n="2"></div><button type="button" class="full" data-full="2">整屏试</button></div><div class="crop"><div class="host" data-n="3"></div><button type="button" class="full" data-full="3">整屏试</button></div></div>
+<div class="pick"><div data-nbdev-option="s1">稿一<small>角上浮出一张小条，说清是什么事，能直接看或关掉</small></div><div data-nbdev-option="s2">稿二<small>只在底栏写“星璃等你处理”，加一个数字</small></div><div data-nbdev-option="s3">稿三<small>底栏一个带头像的小胶囊，右边缘亮一小段</small></div><div data-nbdev-option="other">其他，按我说的来（可以写“稿一的这块加稿三的那块”）</div></div></section></main>
+<script>
+const go={
+ home:{1:[],2:[],3:[]},
+ plot:{1:[["#seg-tool-main"]],2:[["button","剧情"]],3:[["#btnPlotHeader"]]},
+ narrow:{1:[[".rev-btn","280"]],2:[[".sb-btn","290"]],3:[[".st-btn","280"]]},
+ roster:{1:[["#roster-trigger"]],2:[["#btnOpenRoster"]],3:[["#btnBotHeader"]]},
+ tools:{1:[[".rev-btn,#rev-plugins","插件"],["#seg-tool-caret"]],2:[["#btnToolsMenu"]],3:[["#btnViewsHeader"]]},
+ shut:{1:[[".rev-btn","收起"],["button","模拟来信"]],2:[[".sb-btn","收起"],["#btnSimEvent"]],3:[[".st-btn","收起态"],["#btnSimAlert"]]},
+};
+const N=["一","二","三"];for(const s of document.querySelectorAll("section")){s._st=s.dataset.first;
+s.addEventListener("click",e=>{const t=e.target.closest("[data-st]"),f=e.target.closest("[data-full]");if(t){e.stopPropagation();s.querySelectorAll("[data-st]").forEach(b=>b.classList.toggle("on",b===t));s._st=t.dataset.st;mount(s)}else if(f){e.stopPropagation();window.nbdev.stage.openFullscreen(`s${f.dataset.full}.html`,`稿${N[f.dataset.full-1]}`)}},true)}
+const wait=new Map();
+addEventListener("message",e=>{for(const [h,st] of wait){const f=h.querySelector("iframe");if(f&&f.contentWindow===e.source){if(e.data?.type==="board:ready")f.contentWindow.postMessage({type:"board:go",acts:go[st][h.dataset.n]},"*");if(e.data?.type==="board:done")h.classList.add("ready")}}});
+function mount(s){s._on=true;for(const h of s.querySelectorAll(".host")){h.classList.remove("ready");wait.set(h,s._st);window.nbdev.embed(h,`s${h.dataset.n}.html`,{height:"100%",title:`稿${h.dataset.n}`}).then(f=>{f.style.height="590px"})}}
+function drop(s){s._on=false;for(const h of s.querySelectorAll(".host")){wait.delete(h);h.replaceChildren()}}
+const start=()=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&!e.target._on)mount(e.target);else if(!e.isIntersecting&&e.target._on)drop(e.target)}),{rootMargin:"300px 0px"});document.querySelectorAll("section").forEach(s=>io.observe(s))};
+(function w(){window.nbdev?.embed?start():setTimeout(w,60)})();
+</script>
+<template><div data-nbdev-embed="s1.html"></div><div data-nbdev-embed="s2.html"></div><div data-nbdev-embed="s3.html"></div></template>
+</body></html>

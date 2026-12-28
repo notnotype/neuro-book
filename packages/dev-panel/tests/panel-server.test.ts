@@ -181,7 +181,18 @@ describe("面板服务（场景）", () => {
         const page = new URL(body.data.pageUrl);
         expect(`${page.protocol}//${page.host}`).toBe(panel.server.artifactUrl);
         const html = await fetch(page);
-        expect([html.status, html.headers.get("access-control-allow-origin"), html.headers.get("content-security-policy")?.startsWith("sandbox allow-scripts allow-forms allow-popups")]).toEqual([200, "*", true]);
+        const artifactCsp = html.headers.get("content-security-policy") ?? "";
+        expect([
+            html.status,
+            html.headers.get("access-control-allow-origin"),
+            artifactCsp.startsWith("sandbox allow-scripts allow-same-origin allow-forms allow-popups;"),
+            artifactCsp.includes("connect-src 'self' http://127.0.0.1:* http://localhost:*"),
+            artifactCsp.includes("frame-src 'self' http://127.0.0.1:* http://localhost:*"),
+            artifactCsp.includes("form-action 'self' http://127.0.0.1:* http://localhost:*"),
+            artifactCsp.includes("base-uri 'self'"),
+            artifactCsp.includes("object-src 'none'"),
+            artifactCsp.includes(`frame-ancestors ${panel.server.url}`),
+        ]).toEqual([200, "*", true, true, true, true, true, true, true]);
         const prefix = page.pathname.split("/")[2]!;
         const origin = panel.server.artifactUrl;
         // HTML 回应在 </body> 前插了答题脚本（t23）；磁盘上的页面不变，长度按插过的算，HEAD 一样；脚本在保留路径下、是转译好的 JS。
@@ -584,6 +595,38 @@ describe("面板服务的安全", () => {
         expect((await login(createLoginTicket("token-of-another-instance"))).status).toBe(403);
         expect((await login(createLoginTicket(panel.token, Date.now() - 10 * 60_000))).status).toBe(403);
         expect((await login("garbage")).status).toBe(403);
+
+        // t30 控制面（/api/lab/ensure 与 /api/lab/lease）严守四重同源鉴权：4401 产物源、缺 CSRF、same-site、未登录全部拒绝。
+        const panelRes = await panel.get("/");
+        expect(panelRes.headers.get("content-security-policy")).toContain(`frame-src ${panel.server.artifactUrl} http://127.0.0.1:* http://localhost:*`);
+        const ensurePayload = JSON.stringify({workId: "w00002-alpha", taskId: "t01-board", checkout: "nope-checkout", pageSessionId: "ps-sec"});
+        const postEnsure = (headers: Record<string, string>) => fetch(`${panel.server.url}/api/lab/ensure`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", ...headers},
+            body: ensurePayload,
+        });
+        expect((await postEnsure({Origin: panel.server.url, "X-Nbdev-Csrf": csrf})).status).toBe(401);
+        expect((await postEnsure({Cookie: panel.cookie, Origin: panel.server.url})).status).toBe(403);
+        expect((await postEnsure({Cookie: panel.cookie, Origin: panel.server.artifactUrl, "X-Nbdev-Csrf": csrf})).status).toBe(403);
+        expect((await postEnsure({Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-site"})).status).toBe(403);
+
+        const okEnsure = await postEnsure({Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-origin"});
+        expect(okEnsure.status).toBe(200);
+        const okEnsureBody = await okEnsure.json() as {ok: boolean; data: {status: string; checkoutKey: string}};
+        expect([okEnsureBody.ok, okEnsureBody.data.status, okEnsureBody.data.checkoutKey]).toEqual([true, "missing_checkout", "nope-checkout"]);
+
+        const hb = await fetch(`${panel.server.url}/api/lab/lease`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-origin"},
+            body: JSON.stringify({pageSessionId: "ps-sec", checkouts: ["main"], action: "heartbeat"}),
+        });
+        expect([hb.status, (await hb.json() as {data: {activeCheckouts: string[]}}).data.activeCheckouts]).toEqual([200, ["main"]]);
+        const rel = await fetch(`${panel.server.url}/api/lab/lease`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": csrf, "Sec-Fetch-Site": "same-origin"},
+            body: JSON.stringify({pageSessionId: "ps-sec", checkouts: [], action: "release"}),
+        });
+        expect([rel.status, (await rel.json() as {data: {activeCheckouts: string[]}}).data.activeCheckouts]).toEqual([200, []]);
     }, 30_000);
 
     test("场景 5：URL 解析器先折叠 .. 与 %2e%2e，剩下的段再检查：折叠后指向 .git 的回 404，..%2f、%00、不合法的百分号编码回 400，都不回 500；/../../etc/passwd 回 index.html 而不是文件；符号链接与 .env、node_modules 拿不到", async () => {
@@ -770,6 +813,37 @@ describe("herdr 的常驻状态", () => {
         expect(gaps[4]!).toBeGreaterThanOrEqual(600);
     }, 20_000);
 
+    test("订阅刚断开时上一次快照晚回来：不绕过退避等待立即重新订阅", async () => {
+        const fixture = await createFixture("panel-monitor-late-snapshot");
+        const fake = await startFakeHerdr(fixture.root, [claudePane("w9:p1", randomUUID())]);
+        closers.push(() => fake.close());
+        let snapshotCalls = 0;
+        let releaseLateSnapshot: (() => void) | null = null;
+        fake.intercept = (request, respondNow) => {
+            if (request.method !== "session.snapshot") return false;
+            snapshotCalls += 1;
+            // 第 1 次快照建立初始订阅；第 2 次是订阅就绪后的对账快照，故意扣住到断线之后再放行。
+            if (snapshotCalls === 2) {
+                releaseLateSnapshot = respondNow;
+                return true;
+            }
+            return false;
+        };
+        const timings = {reconcileMs: 60_000, pollMs: 500, pendingPollMs: 15_000, backoffInitialMs: 400, backoffMaxMs: 5_000, stableMs: 10_000};
+        const monitor = new HerdrMonitor(createHerdrClient({socketPath: fake.socketPath, allow: HERDR_PANEL_READ_METHODS}), () => undefined, () => undefined, timings);
+        closers.push(async () => monitor.stop());
+        monitor.start();
+        const subscribes = () => fake.requests.filter((request) => request.method === "events.subscribe").map((request) => request.at);
+        await waitUntil("初始订阅连上且对账快照发出", () => monitor.current().mode === "subscribed" && releaseLateSnapshot !== null, {timeoutMs: 5_000});
+        const droppedAt = Date.now();
+        fake.dropSubscribers();
+        await waitUntil("监控器感知断线进入退避", () => monitor.current().reconnects === 1 && monitor.current().mode === "polling", {timeoutMs: 5_000});
+        releaseLateSnapshot!();
+        await waitUntil("退避后重新订阅成功", () => subscribes().length >= 2 && monitor.current().mode === "subscribed", {timeoutMs: 5_000});
+        // 退避初值 400ms（含 0~20% 抖动）：不能在晚到的快照刚回来时立刻重新订阅。
+        expect(subscribes()[1]! - droppedAt).toBeGreaterThanOrEqual(350);
+    }, 15_000);
+
     test("订阅断开后重连并对账；对账发现状态序号变了而没收到事件，计一次漏事件；pane 增减时换订阅连接", async () => {
         const fixture = await createFixture("panel-monitor");
         const fake = await startFakeHerdr(fixture.root, [claudePane("w9:p1", randomUUID(), {state_change_seq: 1})]);
@@ -793,6 +867,77 @@ describe("herdr 的常驻状态", () => {
         expect(fake.requests.filter((request) => request.method === "events.subscribe").at(-1)?.params.subscriptions).toContainEqual({type: "pane.agent_status_changed", pane_id: "w9:p2"});
         expect(changes).toBeGreaterThan(0);
     }, 30_000);
+
+    test("S10：被取代的旧 connecting 晚失败不把已订阅的 mode 覆写成 polling；pane 短时抖动（p1 -> p1,p2 -> p1）取消旧换线不顶掉健康订阅", async () => {
+        const fixture = await createFixture("panel-monitor-s10");
+        const fake = await startFakeHerdr(fixture.root, [claudePane("w9:p1", randomUUID())]);
+        closers.push(() => fake.close());
+
+        // 场景 A：第 1 条订阅（w9:p1）扣住握手，期间 pane 增到 w9:p1,w9:p2 发出第 2 条订阅并成功连上；
+        // 随后第 1 条订阅握手失败，mode 必须保持 "subscribed"。
+        let subCalls = 0;
+        let rejectFirst: (() => void) | null = null;
+        fake.intercept = (request, respondNow) => {
+            if (request.method !== "events.subscribe") return false;
+            subCalls += 1;
+            if (subCalls === 1) {
+                rejectFirst = () => respondNow({code: "timeout", message: "stale handshake failed"});
+                return true;
+            }
+            return false;
+        };
+        const logs: string[] = [];
+        const monitor = new HerdrMonitor(createHerdrClient({socketPath: fake.socketPath, allow: HERDR_PANEL_READ_METHODS}), () => undefined, (msg) => void logs.push(msg));
+        closers.push(async () => monitor.stop());
+        monitor.start();
+        await waitUntil("第 1 条订阅发出并挂起", () => rejectFirst !== null, {timeoutMs: 5_000});
+
+        fake.panes.push(claudePane("w9:p2", randomUUID()));
+        await monitor.refresh();
+        await waitUntil("第 2 条订阅连上", () => monitor.current().mode === "subscribed" && subCalls === 2, {timeoutMs: 5_000});
+
+        // 不调 refresh()（refresh 会自己改回 subscribed），直接等旧连接在服务端被关/响应后验证 mode 不被改成 polling。
+        rejectFirst!();
+        // 用一次独立的 client.listPanes 作为同 socket 顺序屏障，确保旧握手失败回包已投递给客户端。
+        const probe = createHerdrClient({socketPath: fake.socketPath, allow: HERDR_PANEL_READ_METHODS});
+        await probe.listPanes();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(monitor.current().mode).toBe("subscribed");
+        expect(logs.some((line) => line.includes("herdr 订阅没有开始"))).toBe(false);
+
+        // 场景 B：当前健康订阅着 p1,p2；p3 闪现又消失（p1,p2 -> p1,p2,p3 -> p1,p2），
+        // 中途为 p1,p2,p3 发起的 connecting 在回到 p1,p2 时被取消，之后即使握手放行也不顶掉旧订阅、不再多发一次订阅。
+        let releaseTransient: (() => void) | null = null;
+        let transientAccepted = false;
+        fake.intercept = (request, respondNow) => {
+            if (request.method !== "events.subscribe") return false;
+            subCalls += 1;
+            if (subCalls === 3) {
+                releaseTransient = () => {
+                    transientAccepted = true;
+                    respondNow();
+                };
+                return true;
+            }
+            return false;
+        };
+        const p3 = claudePane("w9:p3", randomUUID());
+        fake.panes.push(p3);
+        await monitor.refresh();
+        await waitUntil("为 p3 发起换线订阅", () => releaseTransient !== null && subCalls === 3, {timeoutMs: 5_000});
+
+        // p3 立刻消失，回到原已订阅的 p1,p2；若旧 connecting 被及时取消，不会再放行换线并触发第 4 次订阅。
+        fake.panes.pop();
+        await monitor.refresh();
+        releaseTransient!();
+        await waitUntil("第 3 条握手已放行", () => transientAccepted, {timeoutMs: 2_000});
+        // 等一次对账轮次完成（若旧 sub3 错顶掉了 sub1，它自己会触发 refresh -> 发现只有 p1,p2 -> 发出第 4 次 subscribe）。
+        await probe.listPanes();
+        await monitor.refresh();
+        expect(subCalls).toBe(3);
+        expect(monitor.current().mode).toBe("subscribed");
+        expect(fake.subscriberCount()).toBe(1);
+    }, 20_000);
 });
 
 describe("前端构建", () => {

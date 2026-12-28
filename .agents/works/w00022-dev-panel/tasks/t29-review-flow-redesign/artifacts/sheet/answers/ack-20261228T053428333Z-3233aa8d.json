@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00022-dev-panel",
+    "taskId": "t29-review-flow-redesign",
+    "artifactId": "sheet",
+    "ackId": "20261228T053428333Z-3233aa8d",
+    "answers": [
+        "20261228T053415054Z-f9cae684"
+    ],
+    "through": "20261228T053415054Z-f9cae684",
+    "included": [
+        ".agents/works/w00022-dev-panel/tasks/t29-review-flow-redesign/README.md"
+    ],
+    "ackedAt": "2026-12-28T05:34:28.333Z"
+}
