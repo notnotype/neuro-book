@@ -297,7 +297,6 @@
                 "reviewer": "Allowed: the approval model approved it"
             }
         },
-        "settleNotice": "Declined when you send: {{count}} pending",
         "createFailed": "Couldn't create a session ({{code}}).",
         "openFailed": "This session can't be opened ({{code}}).",
         "retry": "Retry",

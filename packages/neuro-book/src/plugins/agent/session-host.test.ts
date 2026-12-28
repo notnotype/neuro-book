@@ -4918,31 +4918,46 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         expect(gone.host.sessionId.value).toBeNull();
     });
 
-    test("等审批时输入框上方写会拒绝几项；这时发话一并以拒绝结算，运行接着处理这句话", async () => {
+    test("等审批时不提示会拒绝；这时发话进排队（稍后发送）不拒绝挂着的审批，批准后排队的话自动送到", async () => {
         const w = await world();
         const ownedId = await ownedSession(w);
         const h = await harness(w, {owners: await ownersFor(w)});
         await h.host.open(ownedId);
         await until("打开", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
-        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "好的，不写了", "收到");
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "文件已写好", "第三章也看好了");
         h.host.act({type: "composer.submit", text: "写个文件", delivery: "prompt"});
         await until("等审批", () => approvals(h.ctx()).length === 1);
-        expect(h.ctx().composer.notice).toMatchObject({key: expect.stringContaining("conversation.settleNotice"), params: {count: 1}});
-        h.host.act({type: "composer.submit", text: "算了，别写了", delivery: "prompt"});
-        await until("审批结算", () => h.ctx().pendingInputs.length === 0);
-        await idle(h);
-        const page = await h.client.log({sessionId: ownedId, afterSeq: 0});
-        if (!page.ok) throw new Error(page.code);
-        const resolved = page.value.items.flatMap((item) => (item.kind === "event" && item.event.type === "interactionResolved" ? [item.event.data] : []));
-        expect(resolved).toEqual([expect.objectContaining({decision: "deny", note: "用户发了新消息"})]);
         expect(h.ctx().composer.notice).toBeUndefined();
+        expect(h.ctx().interaction.canSteer).toBe(false);
+        expect(h.ctx().interaction.canQueue).toBe(true);
+
+        // 审批挂着时发话（即使传 steer 或 prompt）统一按 followup 排进待发消息，不拒绝挂着的审批。
+        h.host.act({type: "composer.submit", text: "等会儿再帮我看第三章", delivery: "steer"});
+        await until("进排队", () => h.ctx().composer.queued.some((item) => item.text === "等会儿再帮我看第三章" && item.delivery === "followup"));
+        expect(approvals(h.ctx())).toHaveLength(1);
+        const beforePage = await h.client.log({sessionId: ownedId, afterSeq: 0});
+        if (!beforePage.ok) throw new Error(beforePage.code);
+        const beforeResolved = beforePage.value.items.filter((item) => item.kind === "event" && item.event.type === "interactionResolved");
+        expect(beforeResolved).toHaveLength(0);
+
+        // 批准后，原轮次完成且排队的话自动作为下一轮送到。
+        const pendingId = approvals(h.ctx())[0]!.id;
+        h.host.act({type: "input.submit", batchKey: pendingId, resolutions: {kind: "approval", decision: "allow"}});
+        await until("排队的话送到并回复", () => h.ctx().pendingInputs.length === 0 && h.ctx().composer.queued.length === 0 && assistants(h.ctx().messages).some((item) => item.text === "第三章也看好了"));
+        await idle(h);
+        const afterPage = await h.client.log({sessionId: ownedId, afterSeq: 0});
+        if (!afterPage.ok) throw new Error(afterPage.code);
+        const resolved = afterPage.value.items.flatMap((item) => (item.kind === "event" && item.event.type === "interactionResolved" ? [item.event.data] : []));
+        expect(resolved).toEqual([expect.objectContaining({decision: "allow"})]);
+        expect(h.ctx().interaction.canSteer).toBe(true);
     });
 
-    test("运行中插话（steer）带投递方式与 settlePending，结果未知后的重发带同样的两项；/rename、/fork 不受理", async () => {
+    test("等审批挂着时发话排队，拒绝审批后排队的话同样送到；空闲重发保持 commandId；/rename、/fork 不受理", async () => {
         const w = await world();
         const ownedId = await ownedSession(w);
         const base = await harness(w);
         const sends: {commandId: string; mode?: unknown; settlePending?: unknown}[] = [];
+        const enqueues: {commandId: string; mode: unknown}[] = [];
         const rewrites: string[] = [];
         let lose = false;
         const flaky = new Proxy(base.client, {get(target, key, receiver) {
@@ -4953,6 +4968,10 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
             if (key === "runSlashCommand") return async (input: {name: string}) => {
                 if (input.name === "rename" || input.name === "fork") rewrites.push(input.name);
                 return target.runSlashCommand(input as never);
+            };
+            if (key === "enqueue") return async (input: {commandId: string; mode: unknown}) => {
+                enqueues.push(input);
+                return target.enqueue(input as never);
             };
             if (key !== "send") return Reflect.get(target, key, receiver);
             return async (input: {commandId: string; mode?: unknown; settlePending?: unknown}) => {
@@ -4969,17 +4988,28 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         await until("打开", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
         h.host.act({type: "command.run", name: "rename", argsText: "改名"});
         h.host.act({type: "command.run", name: "fork", argsText: ""});
-        endpoint.script({tool: "write", args: {path: "profile://二.md", content: "内容"}}, "好的，不写了");
-        h.host.act({type: "composer.submit", text: "写个文件", delivery: "prompt"});
-        await until("等审批", () => approvals(h.ctx()).length === 1);
+
+        // 空闲发话遇结果未知，重发沿用同一 commandId 且不带 settlePending。
+        endpoint.script({tool: "write", args: {path: "profile://二.md", content: "内容"}}, "好的，不写了", "那就聊聊大纲");
         lose = true;
-        h.host.act({type: "composer.submit", text: "算了", delivery: "steer"});
+        h.host.act({type: "composer.submit", text: "写个文件", delivery: "prompt"});
         await until("结果未知", () => h.ctx().messages.some((message) => (message as {delivery?: string}).delivery === "unknown"));
         h.host.act({type: "message.resend", messageId: h.ctx().messages.find((message) => (message as {delivery?: string}).delivery === "unknown")!.id});
-        await until("审批结算、接着回复", () => h.ctx().pendingInputs.length === 0 && assistants(h.ctx().messages).at(-1)?.text === "好的，不写了");
-        await idle(h);
-        expect(sends.slice(-2).map((input) => [input.mode, input.settlePending])).toEqual([["steer", "deny"], ["steer", "deny"]]);
+        await until("等审批", () => approvals(h.ctx()).length === 1);
+        expect(sends.slice(-2).map((input) => input.settlePending)).toEqual([undefined, undefined]);
         expect(sends.at(-1)!.commandId).toBe(sends.at(-2)!.commandId);
+
+        // 等审批时发话走 enqueue(followup)，不走 send(settlePending)。
+        h.host.act({type: "composer.submit", text: "先聊聊大纲", delivery: "prompt"});
+        await until("进排队", () => h.ctx().composer.queued.some((item) => item.text === "先聊聊大纲"));
+        expect(enqueues.at(-1)?.mode).toBe("followup");
+        expect(approvals(h.ctx())).toHaveLength(1);
+
+        // 显式拒绝后，排队的话接着送到。
+        const pendingId = approvals(h.ctx())[0]!.id;
+        h.host.act({type: "input.submit", batchKey: pendingId, resolutions: {kind: "approval", decision: "deny"}});
+        await until("拒绝后排队的话送到", () => h.ctx().pendingInputs.length === 0 && assistants(h.ctx().messages).at(-1)?.text === "那就聊聊大纲");
+        await idle(h);
         expect(rewrites).toEqual([]);
     });
 

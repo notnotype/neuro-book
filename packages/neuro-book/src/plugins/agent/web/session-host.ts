@@ -73,9 +73,6 @@ type PendingSend = {
     readonly commandId: string;
     readonly input: {readonly text: string; readonly attachments?: readonly UploadedAttachment[]};
     readonly replaces?: readonly {readonly id: string; readonly edits: number}[];
-    /** 有归属的会话（bot 档）：运行中的投递方式与一并结算（重发要带上，否则结果未知后重发会丢掉结算）。 */
-    readonly mode?: "steer" | "followup";
-    readonly settlePending?: "deny";
     /** 恢复方式不是合并、写了字时的放行方式。 */
     readonly release?: "keep" | "followups";
     readonly typed?: string | null;
@@ -1527,8 +1524,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         };
     }
 
-    /** 发出时会一并以拒绝结算的事项数（有归属的会话）：这个会话自己的同步事项，不含异步提问与后代会话的（runtime.md 输出 111）。 */
-    const settleCount = (target: Current | null): number => (target === null ? 0 : target.transcript.pending().filter((item) => item.async !== true).length);
+    /** 当前会话挂着的同步待处理事项数（不含异步提问与后代会话；conversation.md 输出 52）。 */
+    const pendingSyncCount = (target: Current | null): number => (target === null ? 0 : target.transcript.pending().filter((item) => item.async !== true).length);
 
     /**
      * 待发的提醒排在话的后面（conversation.md 输出 51）：标签“提醒 · 来源”，只能取消。门关着、又没有运行时按留着画，计进“已暂停 N 条”，
@@ -1602,21 +1599,19 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
      * （插件命令发的话不动输入框，conversation.md 输出 69）。
      */
     async function deliver(target: Current, input: PendingSend["input"], delivery: "prompt" | "steer" | "followup", typed: string | null, restore: () => void): Promise<void> {
-        // 有归属的会话（bot 档）一律走 `send`：运行中带投递方式，有挂着的同步事项时一并以拒绝结算（`enqueue` 不收 `settlePending`）。
-        const ownedSend = target.owner === null ? null : {
-            ...(delivery === "prompt" ? {} : {mode: delivery}),
-            ...(settleCount(target) > 0 ? {settlePending: "deny" as const} : {}),
-        };
-        if (delivery === "prompt" || ownedSend !== null) {
+        // 等批准或同步提问挂着时发话不算拒绝：统一进排队（followup），批完或答完后自动送到（conversation.md 输出 52）。
+        const hasPendingSync = pendingSyncCount(target) > 0;
+        if (delivery === "prompt" && !hasPendingSync) {
             const id = commandId();
             const optimisticId = `optimistic-${id}`;
             target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
             bump();
-            const sent: PendingSend = {commandId: id, input, restore, typed, ...ownedSend};
-            settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, ...ownedSend}));
+            const sent: PendingSend = {commandId: id, input, restore, typed};
+            settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input}));
             return;
         }
-        const queued = await remote.enqueue({sessionId: target.id, commandId: commandId(), input, mode: delivery});
+        const mode: "steer" | "followup" = hasPendingSync || delivery === "prompt" ? "followup" : delivery;
+        const queued = await remote.enqueue({sessionId: target.id, commandId: commandId(), input, mode});
         if (!queued.ok && !UNKNOWN_OUTCOME.has(queued.code) && current === target) {
             if (typed !== null) setDraft(typed);
             restore();
@@ -2441,7 +2436,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 const sent = unknownSends.get(action.messageId);
                 if (sent === undefined || target === null) return;
                 unknownSends.delete(action.messageId);
-                settleSend(target, action.messageId, sent, await remote.send({sessionId: target.id, commandId: sent.commandId, input: sent.input, ...(sent.replaces === undefined ? {} : {replaces: sent.replaces}), ...(sent.release === undefined ? {} : {release: sent.release}), ...(sent.mode === undefined ? {} : {mode: sent.mode}), ...(sent.settlePending === undefined ? {} : {settlePending: sent.settlePending})}));
+                settleSend(target, action.messageId, sent, await remote.send({sessionId: target.id, commandId: sent.commandId, input: sent.input, ...(sent.replaces === undefined ? {} : {replaces: sent.replaces}), ...(sent.release === undefined ? {} : {release: sent.release})}));
                 return;
             }
             case "message.dismiss":
@@ -2685,7 +2680,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 ...(target.ancestors.length === 0 ? {} : {path: [...target.ancestors].reverse().map((item) => ({id: item.id, title: item.profile === null ? null : (item.owner === undefined ? null : deps.owners?.identity(item.owner)?.name) ?? item.title ?? "", ...(item.icon === undefined ? {} : {icon: item.icon})}))}),
             },
             availability,
-            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: true, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && !target.loading && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), slashCommands: target === undefined || target === null ? [] : pluginCommandsOf(target).map((item) => ({name: item.name, description: item.description ?? item.name, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})})), placement: owned ? "dock" : "wizard", canCreate: !owned},
+            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: pendingSyncCount(target ?? null) === 0, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && !target.loading && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), slashCommands: target === undefined || target === null ? [] : pluginCommandsOf(target).map((item) => ({name: item.name, description: item.description ?? item.name, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})})), placement: owned ? "dock" : "wizard", canCreate: !owned},
             run: run === undefined ? {} : {
                 status: run.status,
                 phase: run.phase === null ? "" : deps.text.t(agentText(PHASE_KEYS[run.phase])),
@@ -2729,7 +2724,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 attachments: [...uploads].map(([localId, entry]) => (entry.state === "ready"
                     ? {localId, state: "ready" as const, target: entry.uploaded!.uri}
                     : entry.state === "failed" ? {localId, state: "failed" as const, error: entry.error ?? ""} : {localId, state: "uploading" as const})),
-                ...(notice !== null ? {notice} : owned && settleCount(target ?? null) > 0 ? {notice: agentText("conversation.settleNotice", {count: settleCount(target ?? null)})} : {}),
+                ...(notice !== null ? {notice} : {}),
             },
             usage: usage === undefined ? {} : {
                 contextTokens: usage.context ?? 0,
