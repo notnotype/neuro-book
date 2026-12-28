@@ -2,7 +2,7 @@
  * 核对单两种画法对比板脚本
  * - 统一以 b/data.js 的 window.CASES / window.HISTORY 为唯一数据源
  * - 左栏：选项按钮版（all-open），直接消费 window.CASES 与 b/img/*.webp
- * - 右栏：单选圈版（radio-row），通过同源 iframe 嵌入 b/index.html，原样不动
+ * - 右栏：单选圈版（radio-row），取回 b/index.html 以 srcdoc 嵌入，样子不动
  * - 顶部唯一情形切换与明暗切换，同时同步左右两边
  * - 本题 sheet-look（all-open / radio-row / __other__）双向同步 window.nbdev.draft
  * ============================================================================ */
@@ -170,29 +170,28 @@
     /* ========================================================================
      * Unified Theme & Scenario Sync (Left all-open + Right b/ iframe)
      * ======================================================================== */
-    function syncIframeTheme(theme) {
+    // 产物域名不允许被自己嵌套（frame-ancestors），所以取回 b/index.html 走 srcdoc；参数经 window.__query 传入。
+    let frameHtml = null;
+    let frameQuery = "";
+
+    async function loadFrame(caseKey, theme) {
         const frame = document.getElementById("frame-radio-row");
         if (!frame) return;
-        try {
-            const doc = frame.contentDocument;
-            if (doc && doc.documentElement && doc.readyState !== "loading") {
-                doc.documentElement.dataset.nbAppearance = theme;
-                return;
-            }
-        } catch {
-            // Cross-origin fallback
-        }
-        const nextUrl = `b/index.html?case=${encodeURIComponent(appState.preset)}&theme=${encodeURIComponent(theme)}`;
-        if (frame.getAttribute("src") !== nextUrl) {
-            frame.setAttribute("src", nextUrl);
-        }
+        const query = `case=${encodeURIComponent(caseKey)}&theme=${encodeURIComponent(theme)}`;
+        if (query === frameQuery) return;
+        frameQuery = query;
+        const base = new URL("b/", document.baseURI).href;
+        frameHtml ??= await (await fetch(`${base}index.html`)).text();
+        if (query !== frameQuery) return;
+        frame.srcdoc = frameHtml.replace("<head>", `<head><base href="${base}"><script>window.__query = ${JSON.stringify(query)};<\/script>`);
+    }
+
+    function syncIframeTheme(theme) {
+        void loadFrame(appState.preset, theme);
     }
 
     function syncIframeCase(caseKey) {
-        const frame = document.getElementById("frame-radio-row");
-        if (!frame) return;
-        const nextUrl = `b/index.html?case=${encodeURIComponent(caseKey)}&theme=${encodeURIComponent(appState.theme)}`;
-        frame.setAttribute("src", nextUrl);
+        void loadFrame(caseKey, appState.theme);
     }
 
     function applyTheme(next) {
@@ -1049,10 +1048,7 @@
         }
     });
 
-    // Keep iframe theme synchronized after any reload
-    document.getElementById("frame-radio-row")?.addEventListener("load", () => {
-        syncIframeTheme(appState.theme);
-    });
+    syncIframeTheme(appState.theme);
 
     /* ========================================================================
      * Host nbdev Bridge Sync (Theme + Bidirectional Draft)

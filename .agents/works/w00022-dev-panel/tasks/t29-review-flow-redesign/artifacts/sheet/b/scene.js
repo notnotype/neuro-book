@@ -1,6 +1,6 @@
 /* 画布：题目、图与自己画的标注。答案只存在 store 里，画布和核对单都从这里读、往这里写。 */
 (() => {
-    const params = new URLSearchParams(location.search);
+    const params = new URLSearchParams(window.__query || location.search);
     const source = window.CASES[params.get("case")] ?? window.CASES.default;
     const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
     const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
