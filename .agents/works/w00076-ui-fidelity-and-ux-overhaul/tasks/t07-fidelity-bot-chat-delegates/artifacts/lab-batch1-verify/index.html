@@ -3,56 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bot 面板第 1 批 · 真机 Lab 直嵌验收</title>
+<title>Bot 面板第 1 批 · 整屏真机 Lab 直嵌验收（v2）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
 <style>
 body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
-main{max-width:1440px;margin:0 auto;display:grid;gap:26px}
+main{max-width:1480px;margin:0 auto;display:grid;gap:18px}
 h2{font-size:18px;margin:0}
-h3{font-size:15px;margin:0 0 6px}
 p{margin:0}
-.desc{opacity:.78;margin-top:4px;max-width:960px}
-.note{font-size:13px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);margin-top:8px;opacity:.88}
-.card{display:grid;gap:8px}
-.hint{font-size:13px;opacity:.72}
+.desc{opacity:.78;margin-top:4px;max-width:1040px}
+.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.9;line-height:1.65}
+.scenes-hint{font-size:13px;opacity:.78}
 </style>
 </head>
 <body>
 <main>
-<section data-nbdev-question="t07-live-b1" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="merge:通过，合入本地主分支（放行右侧栏与顶栏改造）|revise:还有要调的，我来写" data-nbdev-recommend="merge" data-nbdev-label="Bot 面板第 1 批（真机 Lab 直嵌）可以合入本地主分支吗？">
-  <h2>Bot 面板第 1 批 · 真机 Lab 直嵌验收（分支 notnotype/w76-t07-batch1）</h2>
-  <p class="desc" data-nbdev-desc>全部 16 项独立复查问题已修完并通过 123/123 e2e。以下为真实 Vue 组件画布，可直接点切、看暖纸/暖炭阴影与圆角，右上角可切换各状态场景或全屏查看。</p>
+<section data-nbdev-question="t07-live-b1-v2" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="merge:通过，合入本地主分支（放行右侧栏与顶栏改造）|revise:还有要调的，我来写" data-nbdev-recommend="merge" data-nbdev-label="整屏 Bot 面板第 1 批（批准卡重构后）可以合入本地主分支吗？">
+  <h2>Bot 面板第 1 批 · 整屏真机 Lab 直嵌验收（v2，单块 800px 大画布）</h2>
+  <p class="desc" data-nbdev-desc>按你刚立的新规改成一整块完整的 Bot 面板大画布（含左侧三层名单、面板头、对话流、派活条、输入框与底部停靠卡片），不再拆成碎片小框。批准卡已彻底修掉 8 项缺陷（解除 60cqh 矮锁、展开正文从 72px 扩至 322–431px、去掉卡套卡与双滚动条、修吸顶 0px 漏缝、附言单行自动长高、行内/两栏无底槽切换）。</p>
+  <p class="scenes-hint">直接点画布右上角场景下拉可零刷新切换全部 6 个完整场景：<strong>批准卡改稿（approval）</strong> / <strong>第三方高危审批（approval-third-party）</strong> / <strong>提问卡（question）</strong> / <strong>派活进行中（running）</strong> / <strong>记忆与文件（files）</strong> / <strong>副聊天（subchat）</strong>；点右上全屏可整屏试玩，点顶栏可同步切暗色。</p>
   <div class="note">原样说明未做项与差异：① Bot 主页、交办单实体、逐段审校、右侧竖排图标栏与名单顶图标行另立任务或等后端，未摆假入口；② 副聊天标题放消息流顶 35px 轻条，固定面板头“聊天”页签 0px 零跳动；③ 记忆与文件仅接现有真实能力。</div>
 </section>
 
-<section class="card">
-  <h3>1. 批准卡（AgentApprovalWizard）</h3>
-  <p class="hint">可切场景检查第三方工具身份外露（防盲批）、无底槽「行内 / 两栏」切换、统一“修改”文案与暖纸底色。</p>
-  <div data-nbdev-lab="AgentApprovalWizard" data-checkout="w76-t07-batch1" data-min-height="360"></div>
-</section>
-
-<section class="card">
-  <h3>2. 提问卡（AgentQuestionWizard）</h3>
-  <p class="hint">可点选 1–4 选项、二次点击取消选中，以及填“其他”自动取消已选项。</p>
-  <div data-nbdev-lab="AgentQuestionWizard" data-checkout="w76-t07-batch1" data-min-height="360"></div>
-</section>
-
-<section class="card">
-  <h3>3. 输入框上方派活汇总条与展开停靠（AgentWorkTray）</h3>
-  <p class="hint">可点开/收起核对单枚收起箭头与暖纸表面。</p>
-  <div data-nbdev-lab="AgentWorkTray" data-checkout="w76-t07-batch1" data-min-height="260"></div>
-</section>
-
-<section class="card">
-  <h3>4. Bot 对话与委派整体视图（AgentDelegates）</h3>
-  <div data-nbdev-lab="AgentDelegates" data-checkout="w76-t07-batch1" data-min-height="620"></div>
-</section>
-
-<section class="card">
-  <h3>5. 消息头与用户气泡（AgentConversationTurn）</h3>
-  <p class="hint">核对时间与“等你处理” 9px 紧贴间距与暖纸用户气泡。</p>
-  <div data-nbdev-lab="AgentConversationTurn" data-checkout="w76-t07-batch1" data-min-height="280"></div>
-</section>
+<div data-nbdev-lab="BotPanelShowcase" data-scene="approval" data-checkout="w76-t07-batch1" data-min-height="800" data-height="820"></div>
 </main>
 </body>
 </html>
