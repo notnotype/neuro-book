@@ -1,3 +1,4 @@
+import {parseAnnotations} from "../core/annotations.js";
 import {removeUploads, requireUploads, stageUpload, UPLOAD_ID_PATTERN} from "../core/answer-uploads.js";
 import {closeArtifact, submitAnswer, withdrawUnanswered} from "../core/artifact-ops.js";
 import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_ANSWER} from "../core/attachments.js";
@@ -216,7 +217,7 @@ export function createWriteHandler(deps: WriteDeps) {
         const fields = await readFields(req, LIMITS.answer, {
             workId: {type: "string", required: true}, taskId: {type: "string", required: true}, artifactId: {type: "string", required: true},
             version: {type: "number", required: true}, values: {type: "object", required: true}, comments: {type: "object"}, note: {type: "nullable-string"},
-            attachments: {type: "array"},
+            attachments: {type: "array"}, annotations: {type: "array"},
         });
         const [workId, taskId, artifactId] = [str(fields, "workId")!, str(fields, "taskId")!, str(fields, "artifactId")!];
         knownArtifact(state, workId, taskId, artifactId);
@@ -230,6 +231,8 @@ export function createWriteHandler(deps: WriteDeps) {
         });
         const note = fields.note as string | null | undefined;
         if (typeof note === "string" && note.length > MAX_NOTE) throw usage(`备注超过 ${MAX_NOTE} 字`, {field: "note", reason: "too_long"});
+        const parsedAnnotations = parseAnnotations(fields.annotations);
+        if ("problem" in parsedAnnotations) throw usage(`标注不合规：${parsedAnnotations.problem}`, {field: "annotations", reason: "invalid_annotations"});
         const refs = fields.attachments === undefined ? [] : attachmentRefs(fields.attachments);
         const uploads = await requireUploads(state.context.mainRoot, refs.map((entry) => entry.uploadId));
         const outcome = await submitAnswer(state.context, {
@@ -238,6 +241,7 @@ export function createWriteHandler(deps: WriteDeps) {
             submittedBy: {kind: "developer", device: PANEL_DEVELOPER.device},
             submittedAt: new Date().toISOString(),
             attachments: uploads.map((upload, index) => ({questionId: refs[index]!.questionId, name: upload.meta.name, bytes: upload.bytes})),
+            annotations: parsedAnnotations.annotations,
         }, options(req));
         // 答复与图片已落位（提交失败时也是）：暂存的原图不再需要；没写成（上面抛错）时留着，开发者改了再交还用得上。
         await removeUploads(state.context.mainRoot, refs.map((entry) => entry.uploadId));

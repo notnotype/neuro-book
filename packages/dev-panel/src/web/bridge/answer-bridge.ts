@@ -1,33 +1,35 @@
-import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
+import type {AnswerAnnotation} from "../../core/annotations.js";
+import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES} from "../../core/attachments.js";
+import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE} from "../../core/questions.js";
+import {createAgentMarksController} from "./agent-marks.js";
+import {createAnnotateOverlay} from "./annotate.js";
+import {createLightboxTrigger} from "./lightbox-trigger.js";
+import {createPageLayers} from "./page-layers.js";
+import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
 
 /**
- * 评审板页面里的桥接与 `window.nbdev` 富交互 SDK（t23、t25）：
- * 产物来源给每个 HTML 回应注入这段脚本（`src/server/artifact-bridge.ts`），它同时承担两件事：
- * 1. 默认在每个 `[data-nbdev-question]` 末尾放一块 Shadow DOM 答题控件（标了 `data-nbdev-ui="custom"` 时跳过，让页面自己画高表现力选卡）；
- * 2. 暴露 `window.nbdev` SDK（`draft`、`context`、`stage`、`pins`、`embed`）并自动挂载 `[data-nbdev-embed]` 同产物交互原型。
+ * 评审板页面里的桥接与 `window.nbdev` 富交互 SDK（t23、t25、t27）：
+ * 产物来源给每个 HTML 回应注入这段打包后的脚本（`src/server/artifact-bridge.ts`），承担：
+ * 1. 默认在每个 `[data-nbdev-question]` 末尾放一块 Shadow DOM 答题控件（`data-nbdev-ui="custom"` 时跳过）；
+ * 2. 暴露 `window.nbdev` SDK（`draft`、`context`、`stage`、`embed`）并自动挂载 `[data-nbdev-embed]` 同产物原型；
+ * 3. 页内统一标注覆盖层（`annotate.ts`），并将标注模式与标注数据透传进内嵌子页。
  *
- * 页面里填的只发给外壳当草稿，提交仍在外壳的侧栏里按（页面脚本能伪造消息，最多改动草稿）。
- * 不在面板的 iframe 里（单独打开、直接访问）时不给父窗口发消息、也不画默认答题控件，页面照旧是只读的稿，但 `embed` 与 `window.nbdev` 照常可用。
- * 由服务端用 Bun.Transpiler 单独转译、不打包：这里不能从别的文件导入运行时的值（只能 `import type`），也不进 Vite 构建。
+ * 页面里填的与标注都只发给外壳当草稿，提交仍在外壳的侧栏里按。
  */
 (() => {
     const MARKER = "__nbdevAnswerBridge";
     const pageGlobal = window as unknown as Record<string, unknown>;
-    // 页面自己也写了这个脚本标签，或者注入了两次：只跑一份，否则每道题下面两块控件。
     if (pageGlobal[MARKER]) return;
     pageGlobal[MARKER] = true;
 
     const inFrame = window.parent !== window;
 
-    /** 文字题打字时攒一会儿再发：每个键都发会让外壳每个键都写一次本机存储。离开文字框时立刻发。 */
     const TEXT_DEBOUNCE_MS = 300;
     const CONFIRM_OPTIONS = [{value: "true", label: "同意"}, {value: "false", label: "不同意"}];
-    /** 与 src/core/questions.ts 的 BUILTIN_OTHER_VALUE / BUILTIN_OTHER_LABEL 保持一致（脚本单独转译，不导入运行时值）。 */
-    const OTHER_VALUE = "__other__";
-    const OTHER_LABEL = "其他";
-    /** 与 src/core/attachments.ts 的 ATTACHMENT_TYPES、MAX_ATTACHMENT_BYTES 保持一致（同上，不导入运行时值）；外壳与服务端还会再查。 */
-    const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    const OTHER_VALUE = BUILTIN_OTHER_VALUE;
+    const OTHER_LABEL = BUILTIN_OTHER_LABEL;
+    const IMAGE_TYPES = Object.keys(ATTACHMENT_TYPES);
+    const MAX_IMAGE_BYTES = MAX_ATTACHMENT_BYTES;
 
     function otherValueOf(question: BridgeQuestion): string | null {
         if (question.type !== "single" && question.type !== "multi") return null;
@@ -41,24 +43,37 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         return [...question.options, {value: OTHER_VALUE, label: OTHER_LABEL}];
     }
 
+    type InlineOptionBinding = {
+        target: HTMLElement;
+        question: BridgeQuestion;
+        disabled: boolean;
+        options: Map<string, HTMLElement>;
+        order: string[];
+        cleanup: () => void;
+    };
+
     type Block = {
         host: HTMLElement;
         root: ShadowRoot;
-        /** 题型、选项、状态与只读原因：这几样变了才重建控件，否则就地更新（不打断正在输入的文字框）。 */
         shape: string;
-        /** 文字题还没发出去的改动。 */
+        inlineMode: boolean;
+        commentOpen: boolean;
+        inline: InlineOptionBinding | null;
         pendingText: {timer: ReturnType<typeof setTimeout>; value: string} | null;
-        /** 「其他」自由输入框还没发出去的说明改动。 */
         pendingComment: {timer: ReturnType<typeof setTimeout>; value: string} | null;
     };
     const blocks = new Map<string, Block>();
-    const embeddedIframes = new Set<HTMLIFrameElement>();
+    const embeddedIframes = new Map<HTMLIFrameElement, {subpage: string}>();
+    const usedSubpages = new Map<string, number>();
 
+    let currentSubpage: string | null = null;
     let currentQuestions: BridgeQuestion[] = [];
     let currentDisabledReason: string | null = null;
     let currentNote = "";
     let currentNoteAttachments = 0;
-    let currentPins: BridgePin[] = [];
+    let currentAnnotations: AnswerAnnotation[] = [];
+    let currentSubmittedAnnotations: AnswerAnnotation[] = [];
+    let currentCanAnnotate = true;
     let currentContext: BridgeContext = {
         theme: "light",
         workId: "",
@@ -67,21 +82,69 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         version: null,
         devUrls: [],
     };
-    /** 独立打开时的本地草稿映射（不在 iframe 里时让页面自绘选卡也能看到点击反馈）。 */
     const localValues: Record<string, unknown> = {};
     const localComments: Record<string, string> = {};
 
     const draftListeners = new Set<(state: DraftStateSnapshot) => void>();
     const contextListeners = new Set<(context: Readonly<BridgeContext>) => void>();
-    const pinListeners = new Set<(pins: BridgePin[]) => void>();
 
     function post(message: PageMessage, transfer: Transferable[] = []): void {
         if (!inFrame) return;
-        // 父窗口是面板（另一个来源）；沙箱 iframe 自己是不透明来源，拿不到父窗口的来源，只能写 "*"。发出去的只有草稿与舞台意图。
         window.parent.postMessage(message, "*", transfer);
     }
 
-    /** 本地先挡一道（外壳与服务端还会再查）：不是白名单里的图片、空文件、超过上限的直接报错，不发出去。 */
+    const annotate = createAnnotateOverlay({
+        onAdd(annotation) {
+            const page = annotation.target.page ?? currentSubpage;
+            post({type: "nbdev:annotation-add", annotation: {...annotation, target: {...annotation.target, page}}});
+        },
+        onUpdate(id, note) {
+            post({type: "nbdev:annotation-update", id, note});
+        },
+        onRemove(id) {
+            post({type: "nbdev:annotation-remove", id});
+        },
+        onMissingChange(missingIds) {
+            post({type: "nbdev:annotation-status", page: currentSubpage, missingIds});
+        },
+        onExitMode() {
+            for (const iframe of embeddedIframes.keys()) {
+                iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: false} satisfies ShellMessage, "*");
+            }
+            post({type: "nbdev:annotate-exit"});
+        },
+        onComposerChange: () => pageLayers.refresh(),
+    });
+
+    const agentMarks = createAgentMarksController({
+        onReply(annotation) {
+            const page = annotation.target.page ?? currentSubpage;
+            post({type: "nbdev:annotation-add", annotation: {...annotation, target: {...annotation.target, page}}});
+        },
+        onRemoveReply(id) {
+            post({type: "nbdev:annotation-remove", id});
+        },
+        isAnnotateMode: () => annotate.isModeActive(),
+        onReplyChange: () => pageLayers.refresh(),
+    });
+
+    const pageLayers = createPageLayers({
+        extras: [
+            {isOpen: () => agentMarks.isReplyOpen(), close: () => agentMarks.closeReply()},
+            {isOpen: () => annotate.isComposerOpen(), close: () => annotate.closeComposer()},
+        ],
+        post: (count) => post({type: "nbdev:layers", count}),
+    });
+
+    const lightboxTrigger = createLightboxTrigger({
+        getSubpage: () => currentSubpage,
+        isAnnotateMode: () => annotate.isModeActive(),
+        getMarksForImage: (img) => agentMarks.getMarksForImage(img),
+        onOpen(gallery, activeIndex) {
+            post({type: "nbdev:lightbox-open", gallery, activeIndex});
+        },
+    });
+
     function imageProblem(file: Blob): string | null {
         if (file.type !== "" && !IMAGE_TYPES.includes(file.type)) return "只能附 PNG、JPEG、WebP 或 GIF 图片";
         if (file.size === 0) return "图片是空文件";
@@ -89,7 +152,6 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         return null;
     }
 
-    /** 把一张图交给外壳；`file.name` 有就用它当原文件名。 */
     async function attachImage(id: string | null, file: Blob, name?: string): Promise<void> {
         const problem = imageProblem(file);
         if (problem) throw new Error(problem);
@@ -99,7 +161,6 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         post({type: "nbdev:attach", id, name: fileName, mime: file.type, data}, [data]);
     }
 
-    /** 剪贴板与拖放里的图片文件：有的浏览器粘贴截图时 `files` 为空、只在 `items` 里给文件。 */
     function imageFiles(transfer: DataTransfer | null): File[] {
         if (!transfer) return [];
         const files = [...transfer.files];
@@ -111,7 +172,6 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         });
     }
 
-    /** 默认答题块里贴图：逐张交给外壳，本地挡下的原因写在块里的状态行。 */
     function attachFromBlock(id: string, block: Block, files: readonly File[]): void {
         for (const file of files) {
             attachImage(id, file).catch((error: unknown) => {
@@ -160,11 +220,8 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
             disabledReason: currentDisabledReason,
             attachments: Object.fromEntries(currentQuestions.filter((q) => (q.attachments ?? 0) > 0).map((q) => [q.id, q.attachments ?? 0])),
             noteAttachments: currentNoteAttachments,
+            annotations: currentAnnotations.map((ann) => ({...ann, target: {...ann.target, box: ann.target.box ? {...ann.target.box} : null}})),
         };
-    }
-
-    function snapshotPins(): BridgePin[] {
-        return currentPins.map((pin) => ({...pin}));
     }
 
     function notifyDraft(): void {
@@ -179,9 +236,22 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         }
     }
 
+    function syncChildState(iframe: HTMLIFrameElement, subpage: string): void {
+        const ownDraft = currentAnnotations.filter((ann) => ann.target.page === subpage);
+        const ownSubmitted = currentSubmittedAnnotations.filter((ann) => ann.target.page === subpage);
+        iframe.contentWindow?.postMessage({
+            type: "nbdev:state",
+            questions: [],
+            disabledReason: currentDisabledReason,
+            annotations: ownDraft,
+            submittedAnnotations: ownSubmitted,
+            canAnnotate: currentCanAnnotate,
+        } satisfies ShellMessage, "*");
+    }
+
     function notifyContext(): void {
         const snap = snapshotContext();
-        for (const iframe of [...embeddedIframes]) {
+        for (const [iframe] of [...embeddedIframes]) {
             if (!iframe.isConnected) {
                 embeddedIframes.delete(iframe);
                 continue;
@@ -198,57 +268,185 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         }
     }
 
-    function notifyPins(): void {
-        if (pinListeners.size === 0) return;
-        const snap = snapshotPins();
-        for (const fn of [...pinListeners]) {
-            try {
-                fn(snap);
-            } catch (error) {
-                console.error("nbdev.pins.onChange 回调出错：", error);
-            }
-        }
-    }
-
-    /** 逐个比属性值，不拼选择器：题号来自消息，不用操心转义。 */
     function questionElement(id: string): HTMLElement | null {
         return [...document.querySelectorAll<HTMLElement>("[data-nbdev-question]")].find((node) => node.getAttribute("data-nbdev-question") === id) ?? null;
     }
 
-    /** 标了 `data-nbdev-ui="custom"`（元素本身或任意祖先）时，页面自绘交互控件并调 `nbdev.draft.set`，跳过默认 Shadow DOM 注入。 */
     function isCustomUi(target: HTMLElement): boolean {
         return target.closest('[data-nbdev-ui="custom"]') !== null;
     }
 
+    const INLINE_OPTION_STYLE = `
+:root {
+    --nb-opt-accent: #1d5fd1;
+    --nb-opt-hover-bg: rgba(29, 95, 209, 0.05);
+    --nb-opt-hover-ring: rgba(29, 95, 209, 0.36);
+    --nb-opt-sel-bg: rgba(29, 95, 209, 0.09);
+    --nb-opt-rec-bg: rgba(29, 95, 209, 0.11);
+    --nb-opt-border: rgba(120, 114, 102, 0.55);
+}
+:root[data-nb-appearance="dark"] {
+    --nb-opt-accent: #5b9bff;
+    --nb-opt-hover-bg: rgba(91, 155, 255, 0.08);
+    --nb-opt-hover-ring: rgba(91, 155, 255, 0.45);
+    --nb-opt-sel-bg: rgba(91, 155, 255, 0.15);
+    --nb-opt-rec-bg: rgba(91, 155, 255, 0.18);
+    --nb-opt-border: rgba(180, 176, 168, 0.52);
+}
+:where([data-nbdev-option][data-nbdev-opt-mode]) {
+    position: relative;
+    border-radius: 8px;
+    margin-block: 4px;
+    transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+[data-nbdev-question] [data-nbdev-option][data-nbdev-opt-pad="true"] {
+    padding-inline-start: 36px;
+    padding-inline-end: 12px;
+}
+[data-nbdev-option][data-nbdev-opt-mode]:not([aria-disabled="true"]) {
+    cursor: pointer;
+}
+[data-nbdev-option][data-nbdev-opt-mode]:not([aria-disabled="true"]):hover {
+    background-color: var(--nb-opt-hover-bg);
+    box-shadow: inset 0 0 0 1px var(--nb-opt-hover-ring);
+}
+[data-nbdev-option][data-nbdev-opt-mode][data-nbdev-selected="true"] {
+    background-color: var(--nb-opt-sel-bg);
+    box-shadow: inset 0 0 0 1.5px var(--nb-opt-accent);
+}
+[data-nbdev-option][data-nbdev-opt-mode]:focus-visible {
+    outline: 2px solid var(--nb-opt-accent);
+    outline-offset: 2px;
+}
+[data-nbdev-option][data-nbdev-opt-mode][aria-disabled="true"] {
+    cursor: default;
+}
+.nbdev-opt-dot {
+    position: absolute;
+    left: 11px;
+    top: var(--nb-opt-top, 11px);
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--nb-opt-border);
+    background: transparent;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    transition: border-color 120ms ease, background-color 120ms ease;
+}
+[data-nbdev-opt-mode="single"] > .nbdev-opt-dot {
+    border-radius: 999px;
+}
+[data-nbdev-opt-mode="multi"] > .nbdev-opt-dot {
+    border-radius: 4px;
+}
+[data-nbdev-option][data-nbdev-opt-mode]:not([aria-disabled="true"]):hover > .nbdev-opt-dot {
+    border-color: var(--nb-opt-accent);
+}
+[data-nbdev-option][data-nbdev-selected="true"] > .nbdev-opt-dot {
+    border-color: var(--nb-opt-accent);
+    background: var(--nb-opt-accent);
+}
+[data-nbdev-opt-mode="single"][data-nbdev-selected="true"] > .nbdev-opt-dot::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #fff;
+}
+[data-nbdev-opt-mode="multi"][data-nbdev-selected="true"] > .nbdev-opt-dot::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    border-left: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(-45deg) translate(0.5px, -1px);
+    box-sizing: border-box;
+}
+.nbdev-opt-rec {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 8px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--nb-opt-rec-bg);
+    color: var(--nb-opt-accent);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.45;
+    vertical-align: 1px;
+    letter-spacing: 0.01em;
+}
+.nbdev-opt-rec-block {
+    margin-left: 0;
+    margin-bottom: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+    :where([data-nbdev-option][data-nbdev-opt-mode]),
+    .nbdev-opt-dot { transition: none; }
+}
+`;
+
+    function injectInlineOptionStyle(): void {
+        if (document.querySelector("style[data-nbdev-options-style]")) return;
+        const style = document.createElement("style");
+        style.setAttribute("data-nbdev-options-style", "true");
+        style.textContent = INLINE_OPTION_STYLE;
+        (document.head ?? document.documentElement).append(style);
+    }
+
     const STYLE = `
-:host { all: initial; display: block; margin: 12px 0 4px; }
+:host { all: initial; display: block; margin: 10px 0 4px; --nb-bg: #fbfaf6; --nb-bg-2: #fff; --nb-hover: #f0ece3; --nb-border: #cfc9bd; --nb-input-border: #b9b2a5; --nb-ink: #1d1b17; --nb-muted: #5c574e; --nb-accent: #0b63c5; --nb-accent-soft: #eef4fb; --nb-tag-bg: #fbe7c6; --nb-tag-ink: #6d4300; --nb-opt-tag-bg: #efece5; --nb-danger: #a12a1f; }
+:host([data-theme="dark"]) { --nb-bg: #222326; --nb-bg-2: #2b2d31; --nb-hover: #32353b; --nb-border: #3d4046; --nb-input-border: #4a4e57; --nb-ink: #eceae4; --nb-muted: #a29d93; --nb-accent: #5b9bff; --nb-accent-soft: rgba(91, 155, 255, 0.16); --nb-tag-bg: rgba(245, 180, 65, 0.2); --nb-tag-ink: #f7c772; --nb-opt-tag-bg: #2e3036; --nb-danger: #ff7b89; }
 * { box-sizing: border-box; }
-.box { margin: 0; padding: 10px 12px 12px; border: 1px solid #cfc9bd; border-radius: 8px; background: #fbfaf6; color: #1d1b17; font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; outline: 2px dashed transparent; outline-offset: 3px; transition: outline-color 120ms ease, background-color 120ms ease; }
-.box[data-dragging] { outline-color: #0b63c5; background: #eef4fb; }
-@media (prefers-reduced-motion: reduce) { .box { transition: none; } }
-.status.error { color: #a12a1f; }
-.images { color: #0a5aa8; }
-legend { padding: 0 4px; font-weight: 600; font-size: 13px; color: #3b3832; }
-.tag { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #fbe7c6; color: #6d4300; }
-.tag.opt-tag { background: #efece5; color: #5c574e; font-weight: 400; }
+.box { margin: 0; padding: 10px 12px 12px; border: 1px solid var(--nb-border); border-radius: 8px; background: var(--nb-bg); color: var(--nb-ink); font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; outline: 2px dashed transparent; outline-offset: 3px; transition: outline-color 120ms ease, background-color 120ms ease; }
+.box[data-dragging], .inline-foot[data-dragging] { outline-color: var(--nb-accent); background: var(--nb-accent-soft); }
+@media (prefers-reduced-motion: reduce) { .box, .inline-foot { transition: none; } }
+.status.error { color: var(--nb-danger); }
+.images { color: var(--nb-accent); }
+legend { padding: 0 4px; font-weight: 600; font-size: 13px; color: var(--nb-ink); }
+.tag { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--nb-tag-bg); color: var(--nb-tag-ink); }
+.tag.opt-tag { background: var(--nb-opt-tag-bg); color: var(--nb-muted); font-weight: 400; }
 .opts { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .opts.row { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; }
 label.opt { display: flex; align-items: flex-start; gap: 8px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
-label.opt:hover { background: #f0ece3; }
-label.opt input { margin: 4px 0 0; accent-color: #0b63c5; width: 16px; height: 16px; flex: none; }
-.rec { margin-left: 4px; font-size: 12px; color: #0a5aa8; }
+label.opt:hover { background: var(--nb-hover); }
+label.opt input { margin: 4px 0 0; }
+.rec { margin-left: 4px; font-size: 12px; color: var(--nb-accent); }
 .other-wrap { margin-top: 6px; padding-left: 24px; }
 .other-wrap[hidden] { display: none; }
-textarea { width: 100%; min-height: 4.5em; margin-top: 4px; padding: 6px 8px; border: 1px solid #b9b2a5; border-radius: 6px; background: #fff; color: inherit; font: inherit; resize: vertical; }
-textarea.other-input { min-height: 3.4em; margin-top: 0; }
-textarea:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid #0b63c5; outline-offset: 2px; }
-.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: #5c574e; }
-.changed { color: #0a5aa8; font-weight: 500; }
-button { padding: 2px 10px; border: 1px solid #b9b2a5; border-radius: 6px; background: #fff; color: #1d1b17; font: inherit; font-size: 13px; cursor: pointer; }
-button:hover { background: #f0ece3; }
+textarea { width: 100%; min-height: 4.5em; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--nb-input-border); border-radius: 6px; background: var(--nb-bg-2); color: inherit; font: inherit; resize: vertical; }
+textarea.other-input { min-height: 3.2em; margin-top: 0; }
+textarea:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--nb-accent); outline-offset: 2px; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--nb-muted); }
+.changed { color: var(--nb-accent); font-weight: 500; }
+button { padding: 2px 10px; border: 1px solid var(--nb-input-border); border-radius: 6px; background: var(--nb-bg-2); color: var(--nb-ink); font: inherit; font-size: 13px; cursor: pointer; }
+button:hover { background: var(--nb-hover); }
+button:disabled { opacity: 0.5; cursor: default; }
 .answer { font-weight: 500; overflow-wrap: anywhere; }
-.reason { margin: 4px 0 0; font-size: 13px; color: #5c574e; }
+.reason { margin: 4px 0 0; font-size: 13px; color: var(--nb-muted); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.inline-foot { padding: 4px 4px 2px 10px; border-radius: 6px; color: var(--nb-ink); font: 13.5px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; outline: 2px dashed transparent; outline-offset: 2px; transition: outline-color 120ms ease, background-color 120ms ease; }
+.inline-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.opt-inline { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; border-radius: 6px; cursor: pointer; color: var(--nb-ink); font-size: 13px; }
+.opt-inline:hover { background: var(--nb-hover); }
+.opt-inline input { margin: 0; }
+label.opt input, .opt-inline input { appearance: none; position: relative; width: 16px; height: 16px; flex: none; border: 1.5px solid var(--nb-opt-border, var(--nb-input-border)); border-radius: 999px; background: transparent; cursor: inherit; }
+label.opt input[type="checkbox"], .opt-inline input[type="checkbox"] { border-radius: 4px; }
+label.opt input:checked, .opt-inline input:checked { border-color: var(--nb-accent); background: var(--nb-accent); }
+label.opt input:checked::after, .opt-inline input:checked::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; border-radius: 999px; background: #fff; transform: translate(-50%, -50%); }
+label.opt input[type="checkbox"]:checked::after, .opt-inline input[type="checkbox"]:checked::after { width: 9px; height: 5px; border-radius: 0; background: transparent; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: translate(-50%, -70%) rotate(-45deg); }
+label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
+.opt-inline[data-disabled="true"] { opacity: 0.55; cursor: default; }
+.chip-btn { padding: 2px 9px; border: 1px solid var(--nb-border); border-radius: 6px; background: transparent; color: var(--nb-muted); font-size: 12.5px; line-height: 1.5; }
+.chip-btn:hover:not(:disabled) { background: var(--nb-hover); color: var(--nb-ink); }
+.chip-btn[aria-expanded="true"] { border-color: var(--nb-accent); color: var(--nb-accent); }
+.inline-comment { margin-top: 6px; }
+.inline-comment[hidden] { display: none; }
+.inline-answered { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 13px; color: var(--nb-muted); }
+.inline-answered .answer { color: var(--nb-ink); }
 @keyframes nbdev-flash { from { box-shadow: 0 0 0 4px rgba(11, 99, 197, 0.45); } to { box-shadow: 0 0 0 4px rgba(11, 99, 197, 0); } }
 .flash { animation: nbdev-flash 1.6s ease-out; }
 `;
@@ -260,14 +458,44 @@ button:hover { background: #f0ece3; }
         return node;
     }
 
+    function findInlineOptionElements(target: HTMLElement, question: BridgeQuestion): Map<string, HTMLElement> {
+        const result = new Map<string, HTMLElement>();
+        if (question.type !== "single" && question.type !== "multi") return result;
+        const allowed = new Set(question.options.map((opt) => opt.value));
+        for (const el of target.querySelectorAll<HTMLElement>("[data-nbdev-option]")) {
+            if (el.closest("[data-nbdev-question]") !== target) continue;
+            const val = el.getAttribute("data-nbdev-option")?.trim() ?? "";
+            if (val !== "" && allowed.has(val) && !result.has(val)) result.set(val, el);
+        }
+        return result;
+    }
+
+    function isInteractiveDescendant(eventTarget: EventTarget | null, optionEl: HTMLElement): boolean {
+        if (!(eventTarget instanceof Element)) return false;
+        const hit = eventTarget.closest(
+            'a[href], button, input, textarea, select, summary, label, [contenteditable="true"], [role="button"], [role="link"], [role="menuitem"], [data-nbdev-no-select]',
+        );
+        return hit !== null && hit !== optionEl && optionEl.contains(hit);
+    }
+
+    function teardownInline(block: Block): void {
+        if (!block.inline) return;
+        block.inline.cleanup();
+        block.inline = null;
+    }
+
     function blockFor(id: string, target: HTMLElement): Block {
         const existing = blocks.get(id);
         if (existing && existing.host.isConnected && existing.host.parentElement === target) return existing;
-        existing?.host.remove();
+        if (existing) {
+            teardownInline(existing);
+            existing.host.remove();
+        }
         const host = element("div", {"data-nbdev-answer": id});
+        host.dataset.theme = currentContext.theme;
         const root = host.attachShadow({mode: "open"});
         target.append(host);
-        const block: Block = {host, root, shape: "", pendingText: null, pendingComment: null};
+        const block: Block = {host, root, shape: "", inlineMode: false, commentOpen: false, inline: null, pendingText: null, pendingComment: null};
         blocks.set(id, block);
         return block;
     }
@@ -288,8 +516,357 @@ button:hover { background: #f0ece3; }
         post({type: "nbdev:comment", id, text: value});
     }
 
-    /** 重建一道题的控件。只在题型、选项、状态或只读原因变了时调用。 */
+    function bindDropAndPaste(zone: HTMLElement, id: string, block: Block): void {
+        let depth = 0;
+        const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") === true;
+        zone.addEventListener("paste", (event) => {
+            const files = imageFiles(event.clipboardData);
+            if (files.length === 0) return;
+            event.preventDefault();
+            attachFromBlock(id, block, files);
+        });
+        zone.addEventListener("dragenter", (event) => {
+            if (!carriesFiles(event)) return;
+            event.preventDefault();
+            depth += 1;
+            zone.setAttribute("data-dragging", "");
+        });
+        zone.addEventListener("dragover", (event) => {
+            if (carriesFiles(event)) event.preventDefault();
+        });
+        zone.addEventListener("dragleave", (event) => {
+            if (!carriesFiles(event)) return;
+            depth = Math.max(0, depth - 1);
+            if (depth === 0) zone.removeAttribute("data-dragging");
+        });
+        zone.addEventListener("drop", (event) => {
+            depth = 0;
+            zone.removeAttribute("data-dragging");
+            if (!carriesFiles(event)) return;
+            event.preventDefault();
+            attachFromBlock(id, block, imageFiles(event.dataTransfer));
+        });
+    }
+
+    function readSelectedSet(question: BridgeQuestion): Set<string> {
+        return new Set(
+            Array.isArray(question.value)
+                ? question.value.map(String)
+                : question.value === null || question.value === undefined
+                    ? []
+                    : [String(question.value)],
+        );
+    }
+
+    function readInlineSelectedSet(block: Block): Set<string> {
+        const selected = new Set<string>();
+        if (block.inline) {
+            for (const [val, el] of block.inline.options) {
+                if (el.getAttribute("aria-checked") === "true") selected.add(val);
+            }
+        }
+        const otherInput = block.root.querySelector<HTMLInputElement>("input.other-toggle");
+        if (otherInput?.checked) selected.add(otherInput.value);
+        return selected;
+    }
+
+    function applyInlineSelectionToDom(block: Block, question: BridgeQuestion, selected: Set<string>): void {
+        if (!block.inline) return;
+        const single = question.type === "single";
+        const firstVal = block.inline.order[0] ?? null;
+        const hasCheckedPageOption = block.inline.order.some((val) => selected.has(val));
+        for (const [val, el] of block.inline.options) {
+            const checked = selected.has(val);
+            el.setAttribute("aria-checked", checked ? "true" : "false");
+            if (checked) el.setAttribute("data-nbdev-selected", "true");
+            else el.removeAttribute("data-nbdev-selected");
+            if (single) {
+                el.tabIndex = block.inline.disabled ? -1 : checked || (!hasCheckedPageOption && val === firstVal) ? 0 : -1;
+            } else {
+                el.tabIndex = block.inline.disabled ? -1 : 0;
+            }
+        }
+        const otherInput = block.root.querySelector<HTMLInputElement>("input.other-toggle");
+        if (otherInput) otherInput.checked = selected.has(otherInput.value) || selected.has(OTHER_VALUE);
+    }
+
+    function buildInlineOptions(block: Block, target: HTMLElement, question: BridgeQuestion, optionEls: Map<string, HTMLElement>, disabledReason: string | null): void {
+        injectInlineOptionStyle();
+        teardownInline(block);
+
+        const disabled = disabledReason !== null || question.state === "answered";
+        const single = question.type === "single";
+        const order = [...optionEls.keys()];
+        const cleanups: Array<() => void> = [];
+
+        const prevRole = target.getAttribute("role");
+        const prevAriaLabel = target.getAttribute("aria-label");
+        if (!prevRole) target.setAttribute("role", single ? "radiogroup" : "group");
+        if (!prevAriaLabel) target.setAttribute("aria-label", question.label);
+        cleanups.push(() => {
+            if (!prevRole) target.removeAttribute("role");
+            if (!prevAriaLabel) target.removeAttribute("aria-label");
+        });
+
+        const selectValue = (optValue: string, focusNextEl?: HTMLElement): void => {
+            if (disabled || annotate.isModeActive()) return;
+            const current = readInlineSelectedSet(block);
+            let nextValue: unknown;
+            let nextSet: Set<string>;
+            if (single) {
+                nextValue = optValue;
+                nextSet = new Set([optValue]);
+            } else {
+                nextSet = new Set(current);
+                if (nextSet.has(optValue)) nextSet.delete(optValue);
+                else nextSet.add(optValue);
+                nextValue = nextSet.size === 0 ? null : [...nextSet];
+            }
+            applyInlineSelectionToDom(block, question, nextSet);
+            if (focusNextEl) focusNextEl.focus();
+            // 若显式选项本身是 value="other"，选中时同步展开说明框方便直接写内容。
+            if (optValue === "other" && nextSet.has("other")) {
+                block.commentOpen = true;
+                const wrap = block.root.querySelector<HTMLElement>(".inline-comment");
+                const toggleBtn = block.root.querySelector<HTMLButtonElement>("button.comment-toggle");
+                if (wrap) {
+                    const wasHidden = wrap.hidden;
+                    wrap.hidden = false;
+                    toggleBtn?.setAttribute("aria-expanded", "true");
+                    if (wasHidden) wrap.querySelector<HTMLTextAreaElement>("textarea.other-input")?.focus();
+                }
+            }
+            const clearBtn = block.root.querySelector<HTMLButtonElement>("button.clear");
+            const commentVal = block.root.querySelector<HTMLTextAreaElement>("textarea.other-input")?.value ?? "";
+            if (clearBtn) clearBtn.hidden = nextSet.size === 0 && commentVal.trim() === "";
+            post({type: "nbdev:draft", id: question.id, value: nextValue});
+        };
+
+        for (let idx = 0; idx < order.length; idx += 1) {
+            const val = order[idx]!;
+            const el = optionEls.get(val)!;
+            const prevOptRole = el.getAttribute("role");
+            const prevTabIndex = el.getAttribute("tabindex");
+            const prevInlineTop = el.style.getPropertyValue("--nb-opt-top");
+
+            el.setAttribute("data-nbdev-opt-mode", single ? "single" : "multi");
+            el.setAttribute("role", single ? "radio" : "checkbox");
+            el.setAttribute("aria-checked", "false");
+            if (disabled) el.setAttribute("aria-disabled", "true");
+            else el.removeAttribute("aria-disabled");
+
+            let pt = 8;
+            let pl = 0;
+            if (typeof window.getComputedStyle === "function") {
+                const cs = window.getComputedStyle(el);
+                pt = Number.parseFloat(cs.paddingTop) || 0;
+                pl = Number.parseFloat(cs.paddingLeft) || 0;
+            }
+            if (pl < 34) el.setAttribute("data-nbdev-opt-pad", "true");
+            el.style.setProperty("--nb-opt-top", `${Math.max(8, Math.round(pt + 3))}px`);
+
+            const dot = element("span", {class: "nbdev-opt-dot", "data-nbdev-skip": "", "data-nbdev-opt-ui": "true", "aria-hidden": "true"});
+            el.prepend(dot);
+
+            let recEl: HTMLElement | null = null;
+            if (question.recommend.includes(val)) {
+                recEl = element("span", {class: "nbdev-opt-rec", "data-nbdev-skip": "", "data-nbdev-opt-ui": "true"}, "推荐");
+                const heading = el.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6");
+                if (heading && !isInteractiveDescendant(heading, el)) {
+                    heading.append(recEl);
+                } else {
+                    recEl.classList.add("nbdev-opt-rec-block");
+                    dot.after(recEl);
+                }
+            }
+
+            const onClick = (event: MouseEvent) => {
+                if (disabled || event.defaultPrevented || annotate.isModeActive()) return;
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (isInteractiveDescendant(event.target, el)) return;
+                const sel = window.getSelection?.();
+                if (sel && !sel.isCollapsed && sel.toString().trim() !== "") return;
+                selectValue(val);
+            };
+
+            const onKeydown = (event: KeyboardEvent) => {
+                if (disabled || event.defaultPrevented || annotate.isModeActive()) return;
+                if (isInteractiveDescendant(event.target, el)) return;
+                if (event.key === " " || event.key === "Enter") {
+                    event.preventDefault();
+                    selectValue(val);
+                    return;
+                }
+                if (single && (event.key === "ArrowDown" || event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "ArrowLeft")) {
+                    event.preventDefault();
+                    const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
+                    const nextVal = order[(idx + step + order.length) % order.length]!;
+                    const nextEl = optionEls.get(nextVal)!;
+                    selectValue(nextVal, nextEl);
+                }
+            };
+
+            el.addEventListener("click", onClick);
+            el.addEventListener("keydown", onKeydown);
+
+            cleanups.push(() => {
+                el.removeEventListener("click", onClick);
+                el.removeEventListener("keydown", onKeydown);
+                dot.remove();
+                recEl?.remove();
+                el.removeAttribute("data-nbdev-opt-mode");
+                el.removeAttribute("data-nbdev-opt-pad");
+                el.removeAttribute("data-nbdev-selected");
+                el.removeAttribute("aria-checked");
+                el.removeAttribute("aria-disabled");
+                if (prevOptRole === null) el.removeAttribute("role");
+                else el.setAttribute("role", prevOptRole);
+                if (prevTabIndex === null) el.removeAttribute("tabindex");
+                else el.setAttribute("tabindex", prevTabIndex);
+                if (prevInlineTop === "") el.style.removeProperty("--nb-opt-top");
+                else el.style.setProperty("--nb-opt-top", prevInlineTop);
+            });
+        }
+
+        block.inline = {
+            target,
+            question,
+            disabled,
+            options: optionEls,
+            order,
+            cleanup: () => {
+                for (const fn of cleanups) fn();
+            },
+        };
+
+        // 题末轻量 Shadow DOM 条：不重复选项，只留“其他”、说明、附图、清除。
+        const {root} = block;
+        root.replaceChildren(element("style", {}, STYLE));
+        const footWrap = element("div", {class: "inline-foot"});
+        if (question.state === "answered") {
+            const line = element("div", {class: "inline-answered"});
+            line.append(element("span", {}, "已答："), element("span", {class: "answer"}, question.answerText ?? ""), element("span", {}, "（要改答，打开答题栏点“改答”）"));
+            footWrap.append(line);
+            root.append(footWrap);
+            return;
+        }
+
+        const row = element("div", {class: "inline-row"});
+        const hasExplicitOtherOnPage = optionEls.has("other");
+        const otherVal = otherValueOf(question);
+
+        if (!hasExplicitOtherOnPage && otherVal !== null) {
+            const label = element("label", {class: "opt-inline"});
+            if (disabledReason !== null) label.setAttribute("data-disabled", "true");
+            const input = element("input", {
+                type: single ? "radio" : "checkbox",
+                class: "other-toggle",
+                name: `nbdev-other-${question.id}`,
+                value: otherVal,
+            });
+            if (disabledReason !== null) input.disabled = true;
+            input.addEventListener("change", () => {
+                if (disabledReason !== null) return;
+                const current = readInlineSelectedSet(block);
+                let nextValue: unknown;
+                let nextSet: Set<string>;
+                if (single) {
+                    nextValue = input.checked ? otherVal : null;
+                    nextSet = input.checked ? new Set([otherVal]) : new Set();
+                } else {
+                    nextSet = new Set(current);
+                    if (input.checked) nextSet.add(otherVal);
+                    else nextSet.delete(otherVal);
+                    nextValue = nextSet.size === 0 ? null : [...nextSet];
+                }
+                applyInlineSelectionToDom(block, question, nextSet);
+                post({type: "nbdev:draft", id: question.id, value: nextValue});
+                if (input.checked) {
+                    block.commentOpen = true;
+                    const wrap = root.querySelector<HTMLElement>(".inline-comment");
+                    const toggleBtn = root.querySelector<HTMLButtonElement>("button.comment-toggle");
+                    if (wrap) {
+                        const wasHidden = wrap.hidden;
+                        wrap.hidden = false;
+                        toggleBtn?.setAttribute("aria-expanded", "true");
+                        if (wasHidden) wrap.querySelector<HTMLTextAreaElement>("textarea.other-input")?.focus();
+                    }
+                }
+                const clearBtn = root.querySelector<HTMLButtonElement>("button.clear");
+                const commentVal = root.querySelector<HTMLTextAreaElement>("textarea.other-input")?.value ?? "";
+                if (clearBtn) clearBtn.hidden = nextSet.size === 0 && commentVal.trim() === "";
+            });
+            label.append(input, element("span", {}, OTHER_LABEL));
+            row.append(label);
+        }
+
+        const commentWrap = element("div", {class: "inline-comment"});
+        commentWrap.hidden = !block.commentOpen;
+        const commentInput = element("textarea", {
+            class: "other-input",
+            rows: "2",
+            "aria-label": `${question.label}：说明`,
+            placeholder: "补充说明或其他想法（可选）",
+        });
+        if (disabledReason !== null) commentInput.disabled = true;
+        commentInput.addEventListener("input", () => {
+            if (block.pendingComment) clearTimeout(block.pendingComment.timer);
+            block.pendingComment = {value: commentInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
+        });
+        commentInput.addEventListener("blur", () => flushComment(question.id, block));
+        commentWrap.append(commentInput);
+
+        const commentBtn = element("button", {type: "button", class: "chip-btn comment-toggle", "aria-expanded": String(block.commentOpen)}, "说明");
+        if (disabledReason !== null) commentBtn.disabled = true;
+        commentBtn.addEventListener("click", () => {
+            block.commentOpen = !block.commentOpen;
+            commentWrap.hidden = !block.commentOpen;
+            commentBtn.setAttribute("aria-expanded", String(block.commentOpen));
+            if (block.commentOpen) commentInput.focus();
+        });
+        row.append(commentBtn);
+
+        if (disabledReason === null) {
+            const attachBtn = element("button", {type: "button", class: "chip-btn attach"}, "附图片");
+            attachBtn.addEventListener("click", () => {
+                const picker = element("input", {type: "file", accept: IMAGE_TYPES.join(","), multiple: ""});
+                picker.addEventListener("change", () => attachFromBlock(question.id, block, [...(picker.files ?? [])]), {once: true});
+                picker.click();
+            });
+            row.append(attachBtn);
+            bindDropAndPaste(footWrap, question.id, block);
+        }
+
+        const clearBtn = element("button", {type: "button", class: "chip-btn clear"}, "清除");
+        if (disabledReason !== null) clearBtn.disabled = true;
+        clearBtn.hidden = true;
+        clearBtn.addEventListener("click", () => {
+            if (block.pendingComment) {
+                clearTimeout(block.pendingComment.timer);
+                block.pendingComment = null;
+            }
+            const hadComment = commentInput.value.trim() !== "";
+            commentInput.value = "";
+            block.commentOpen = false;
+            commentWrap.hidden = true;
+            commentBtn.setAttribute("aria-expanded", "false");
+            applyInlineSelectionToDom(block, question, new Set());
+            clearBtn.hidden = true;
+            post({type: "nbdev:draft", id: question.id, value: null});
+            if (hadComment) post({type: "nbdev:comment", id: question.id, text: ""});
+        });
+        row.append(clearBtn);
+
+        if (question.required) row.append(element("span", {class: "tag"}, "必答"));
+        row.append(element("span", {class: "status", role: "status"}), element("span", {class: "images"}));
+
+        footWrap.append(row, commentWrap);
+        if (disabledReason !== null) footWrap.append(element("p", {class: "reason"}, disabledReason));
+        root.append(footWrap);
+    }
+
     function build(block: Block, question: BridgeQuestion, disabledReason: string | null): void {
+        teardownInline(block);
         const {root} = block;
         root.replaceChildren(element("style", {}, STYLE));
         if (question.state === "answered") {
@@ -363,44 +940,14 @@ button:hover { background: #f0ece3; }
         const foot = element("div", {class: "foot"});
         foot.append(element("span", {class: "status", role: "status"}), element("span", {class: "images"}));
         if (disabledReason === null) {
-            // 贴图的三种入口（事项 #86）：粘贴、拖到这块上、点“附图片”选文件；图交给外壳上传，传好的进草稿，在侧栏里看得到。
             const attach = element("button", {type: "button", class: "attach"}, "附图片");
             attach.addEventListener("click", () => {
-                // 选择框临时建、不挂进块里：块里的 input 都是答题控件（同步取值、读选中项都按 input 找）。
                 const picker = element("input", {type: "file", accept: IMAGE_TYPES.join(","), multiple: ""});
                 picker.addEventListener("change", () => attachFromBlock(question.id, block, [...(picker.files ?? [])]), {once: true});
                 picker.click();
             });
             foot.append(attach);
-            let depth = 0;
-            const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") === true;
-            box.addEventListener("paste", (event) => {
-                const files = imageFiles(event.clipboardData);
-                if (files.length === 0) return;
-                event.preventDefault();
-                attachFromBlock(question.id, block, files);
-            });
-            box.addEventListener("dragenter", (event) => {
-                if (!carriesFiles(event)) return;
-                event.preventDefault();
-                depth += 1;
-                box.setAttribute("data-dragging", "");
-            });
-            box.addEventListener("dragover", (event) => {
-                if (carriesFiles(event)) event.preventDefault();
-            });
-            box.addEventListener("dragleave", (event) => {
-                if (!carriesFiles(event)) return;
-                depth = Math.max(0, depth - 1);
-                if (depth === 0) box.removeAttribute("data-dragging");
-            });
-            box.addEventListener("drop", (event) => {
-                depth = 0;
-                box.removeAttribute("data-dragging");
-                if (!carriesFiles(event)) return;
-                event.preventDefault();
-                attachFromBlock(question.id, block, imageFiles(event.dataTransfer));
-            });
+            bindDropAndPaste(box, question.id, block);
         }
         if (question.type !== "text") {
             const clear = element("button", {type: "button", class: "clear"}, "清除 / 跳过");
@@ -424,7 +971,6 @@ button:hover { background: #f0ece3; }
         root.append(box);
     }
 
-    /** 选择题当前选中的取值：单选、确认没选是 `null`，多选全取消也是 `null`（外壳当作清空）。 */
     function readChoice(block: Block, question: BridgeQuestion): unknown {
         const checked = [...block.root.querySelectorAll<HTMLInputElement>("input:checked")].map((input) => input.value);
         if (question.type === "multi") return checked.length === 0 ? null : checked;
@@ -432,16 +978,43 @@ button:hover { background: #f0ece3; }
         return question.type === "confirm" ? checked[0] === "true" : checked[0];
     }
 
-    /** 把草稿里的取值写回控件，不重建：文字框正在输入（有焦点或有没发出去的改动）时不动它。 */
     function sync(block: Block, question: BridgeQuestion): void {
+        block.host.dataset.theme = currentContext.theme;
         if (question.state === "answered") return;
         const {root} = block;
+        if (block.inlineMode && block.inline) {
+            const selected = readSelectedSet(question);
+            applyInlineSelectionToDom(block, question, selected);
+            const otherVal = otherValueOf(question);
+            const pickedOther = otherVal !== null && (selected.has(otherVal) || selected.has(OTHER_VALUE));
+            const comment = typeof question.comment === "string" ? question.comment : "";
+            const commentWrap = root.querySelector<HTMLElement>(".inline-comment");
+            const commentBtn = root.querySelector<HTMLButtonElement>("button.comment-toggle");
+            const commentInput = commentWrap?.querySelector<HTMLTextAreaElement>("textarea.other-input") ?? null;
+            if (commentInput && root.activeElement !== commentInput && block.pendingComment === null && commentInput.value !== comment) {
+                commentInput.value = comment;
+            }
+            const shouldOpen = block.commentOpen || pickedOther || comment.trim() !== "";
+            block.commentOpen = shouldOpen;
+            if (commentWrap) commentWrap.hidden = !shouldOpen;
+            commentBtn?.setAttribute("aria-expanded", String(shouldOpen));
+            const clear = root.querySelector<HTMLButtonElement>("button.clear");
+            if (clear) clear.hidden = selected.size === 0 && comment.trim() === "";
+            const status = root.querySelector(".status");
+            if (status) {
+                status.className = question.changed ? "status changed" : "status";
+                status.textContent = question.changed ? "已选" : "";
+            }
+            const images = root.querySelector(".images");
+            if (images) images.textContent = (question.attachments ?? 0) > 0 ? `已附 ${question.attachments} 张图` : "";
+            return;
+        }
         if (question.type === "text") {
             const textarea = root.querySelector("textarea");
             const value = typeof question.value === "string" ? question.value : "";
             if (textarea && root.activeElement !== textarea && block.pendingText === null && textarea.value !== value) textarea.value = value;
         } else {
-            const selected = new Set(Array.isArray(question.value) ? question.value.map(String) : question.value === null || question.value === undefined ? [] : [String(question.value)]);
+            const selected = readSelectedSet(question);
             for (const input of root.querySelectorAll<HTMLInputElement>("input")) input.checked = selected.has(input.value);
             const otherVal = otherValueOf(question);
             const otherWrap = root.querySelector<HTMLElement>(".other-wrap");
@@ -471,8 +1044,21 @@ button:hover { background: #f0ece3; }
         currentDisabledReason = message.disabledReason;
         if (typeof message.note === "string") currentNote = message.note;
         if (typeof message.noteAttachments === "number") currentNoteAttachments = message.noteAttachments;
-        const pinsChanged = Array.isArray(message.pins) && JSON.stringify(message.pins) !== JSON.stringify(currentPins);
-        if (Array.isArray(message.pins)) currentPins = message.pins;
+        if (Array.isArray(message.annotations)) currentAnnotations = message.annotations;
+        if (Array.isArray(message.submittedAnnotations)) currentSubmittedAnnotations = message.submittedAnnotations;
+        if (typeof message.canAnnotate === "boolean") currentCanAnnotate = message.canAnnotate;
+
+        const ownDraft = currentAnnotations.filter((ann) => ann.target.page === currentSubpage);
+        const ownSubmitted = currentSubmittedAnnotations.filter((ann) => ann.target.page === currentSubpage);
+        annotate.setAnnotations(ownDraft, ownSubmitted, currentCanAnnotate);
+        agentMarks.setDraftAnnotations(ownDraft, currentCanAnnotate);
+        for (const [iframe, info] of [...embeddedIframes]) {
+            if (!iframe.isConnected) {
+                embeddedIframes.delete(iframe);
+                continue;
+            }
+            syncChildState(iframe, info.subpage);
+        }
 
         const seen = new Set<string>();
         for (const question of message.questions) {
@@ -480,27 +1066,34 @@ button:hover { background: #f0ece3; }
             if (!target || isCustomUi(target)) continue;
             seen.add(question.id);
             const block = blockFor(question.id, target);
-            const shape = JSON.stringify([question.type, question.options, question.recommend, question.required, question.state, question.answerText, message.disabledReason]);
+            const inlineOptionEls = findInlineOptionElements(target, question);
+            const inlineMode = inlineOptionEls.size > 0;
+            const inlineKeys = inlineMode ? [...inlineOptionEls.keys()] : [];
+            const shape = JSON.stringify([question.type, question.options, question.recommend, question.required, question.state, question.answerText, message.disabledReason, inlineKeys]);
             if (block.shape !== shape) {
                 if (block.pendingText) clearTimeout(block.pendingText.timer);
                 if (block.pendingComment) clearTimeout(block.pendingComment.timer);
                 block.pendingText = null;
                 block.pendingComment = null;
-                build(block, question, message.disabledReason);
+                block.inlineMode = inlineMode;
+                if (inlineMode) {
+                    buildInlineOptions(block, target, question, inlineOptionEls, message.disabledReason);
+                } else {
+                    build(block, question, message.disabledReason);
+                }
                 block.shape = shape;
             }
             sync(block, question);
         }
-        // 不再发来的题（撤回、取代、换了版本）或切成了 `data-nbdev-ui="custom"` 的题：控件拿掉。
         for (const [id, block] of blocks) {
             if (seen.has(id)) continue;
             if (block.pendingText) clearTimeout(block.pendingText.timer);
             if (block.pendingComment) clearTimeout(block.pendingComment.timer);
+            teardownInline(block);
             block.host.remove();
             blocks.delete(id);
         }
         notifyDraft();
-        if (pinsChanged) notifyPins();
     }
 
     function applyContext(context: BridgeContext): void {
@@ -513,6 +1106,9 @@ button:hover { background: #f0ece3; }
             devUrls: Array.isArray(context.devUrls) ? context.devUrls.filter((entry): entry is string => typeof entry === "string") : [],
         };
         document.documentElement.dataset.nbAppearance = currentContext.theme;
+        for (const block of blocks.values()) block.host.dataset.theme = currentContext.theme;
+        annotate.setTheme(currentContext.theme);
+        agentMarks.setTheme(currentContext.theme);
         notifyContext();
     }
 
@@ -523,7 +1119,6 @@ button:hover { background: #f0ece3; }
         const box = blocks.get(id)?.root.querySelector(".box");
         if (box) {
             box.classList.remove("flash");
-            // 强制一次布局，同一道题连点两次也能重新闪。
             void (box as HTMLElement).offsetWidth;
             box.classList.add("flash");
             return;
@@ -536,13 +1131,24 @@ button:hover { background: #f0ece3; }
         }
     }
 
+    function revealAnnotation(id: string): void {
+        if (annotate.reveal(id)) return;
+        const target = currentAnnotations.find((ann) => ann.id === id) ?? currentSubmittedAnnotations.find((ann) => ann.id === id);
+        if (!target?.target.page) return;
+        for (const [iframe, info] of embeddedIframes) {
+            if (info.subpage !== target.target.page) continue;
+            if (typeof iframe.scrollIntoView === "function") iframe.scrollIntoView({block: "center", behavior: "smooth"});
+            iframe.contentWindow?.postMessage({type: "nbdev:reveal-annotation", id} satisfies ShellMessage, "*");
+            return;
+        }
+    }
+
     // ---------- 同产物交互原型内嵌（t25） ----------
 
     function escapeAttr(value: string): string {
         return value.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
     }
 
-    /** 给 fetch 回来的同产物 HTML 注入 `<base href="...">`，确保其相对路径与 `/a/<prefix>/_nbdev/libs/` 在 `srcdoc` 里都能正常解析。 */
     function injectBaseHref(html: string, baseHref: string): string {
         if (/<base\b/iu.test(html)) return html;
         const baseTag = `<base href="${escapeAttr(baseHref)}">`;
@@ -579,12 +1185,18 @@ button:hover { background: #f0ece3; }
         if (resolved.origin !== base.origin) {
             throw new Error(`embed 目标不能跨源：${relativePath}`);
         }
-        // 在产物来源 `/a/<prefix>/...` 下，保证目标留在同一个随机前缀内。
         const prefixMatch = /^\/a\/[^/]+\//u.exec(base.pathname);
         if (prefixMatch && !resolved.pathname.startsWith(prefixMatch[0])) {
             throw new Error(`embed 目标超出了当前产物来源：${relativePath}`);
         }
         return resolved.href;
+    }
+
+    function allocateSubpageKey(relativePath: string): string {
+        const clean = relativePath.trim().replace(/^\.\//u, "");
+        const count = (usedSubpages.get(clean) ?? 0) + 1;
+        usedSubpages.set(clean, count);
+        return count === 1 ? clean : `${clean}#${count}`;
     }
 
     async function embed(targetEl: HTMLElement, relativePath: string, options: EmbedOptions = {}): Promise<HTMLIFrameElement> {
@@ -612,7 +1224,8 @@ button:hover { background: #f0ece3; }
         iframe.srcdoc = prepared;
         targetEl.setAttribute("data-nbdev-embed-mounted", "true");
         targetEl.replaceChildren(iframe);
-        embeddedIframes.add(iframe);
+        const subpage = allocateSubpageKey(relativePath);
+        embeddedIframes.set(iframe, {subpage});
         return iframe;
     }
 
@@ -629,14 +1242,14 @@ button:hover { background: #f0ece3; }
         }
     }
 
-    function isEmbeddedSource(source: MessageEventSource | null): HTMLIFrameElement | null {
+    function findEmbeddedEntry(source: MessageEventSource | null): {iframe: HTMLIFrameElement; subpage: string} | null {
         if (!source) return null;
-        for (const iframe of [...embeddedIframes]) {
+        for (const [iframe, info] of [...embeddedIframes]) {
             if (!iframe.isConnected) {
                 embeddedIframes.delete(iframe);
                 continue;
             }
-            if (iframe.contentWindow === source) return iframe;
+            if (iframe.contentWindow === source) return {iframe, subpage: info.subpage};
         }
         return null;
     }
@@ -701,34 +1314,6 @@ button:hover { background: #f0ece3; }
                 post({type: "nbdev:stage-fullscreen", path: relativePath.trim(), ...(title ? {title} : {})});
             },
         },
-        pins: {
-            add(pin: BridgePinInput) {
-                const xPct = Number(pin.xPct);
-                const yPct = Number(pin.yPct);
-                const label = typeof pin.label === "string" ? pin.label.trim() : "";
-                const note = typeof pin.note === "string" ? pin.note.trim() : "";
-                if (!Number.isFinite(xPct) || !Number.isFinite(yPct) || note === "") return;
-                const clamped = {
-                    xPct: Math.min(100, Math.max(0, Math.round(xPct * 10) / 10)),
-                    yPct: Math.min(100, Math.max(0, Math.round(yPct * 10) / 10)),
-                    label,
-                    note,
-                };
-                if (inFrame) {
-                    post({type: "nbdev:pin-add", pin: clamped});
-                    return;
-                }
-                currentPins = [...currentPins, {id: `pin-${currentPins.length + 1}`, ...clamped}];
-                notifyPins();
-            },
-            list: snapshotPins,
-            onChange(fn) {
-                pinListeners.add(fn);
-                return () => {
-                    pinListeners.delete(fn);
-                };
-            },
-        },
         embed,
     };
 
@@ -738,22 +1323,71 @@ button:hover { background: #f0ece3; }
         const data = event.data as ShellMessage | PageMessage | null;
         if (typeof data !== "object" || data === null) return;
 
-        // 来自宿主面板的消息（只在面板 iframe 里认 `window.parent`）。
         if (inFrame && event.source === window.parent) {
             if (data.type === "nbdev:state" && Array.isArray(data.questions)) applyState(data);
             else if (data.type === "nbdev:reveal" && typeof data.id === "string") reveal(data.id);
             else if (data.type === "nbdev:context" && typeof data.context === "object" && data.context !== null) applyContext(data.context);
+            else if (data.type === "nbdev:subpage") {
+                currentSubpage = typeof data.page === "string" && data.page.trim() !== "" ? data.page.trim() : null;
+                annotate.refresh();
+            } else if (data.type === "nbdev:annotate-mode") {
+                annotate.setMode(data.active === true, data.focus === true, data.silent === true);
+                for (const [iframe] of embeddedIframes) {
+                    iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: data.active === true, silent: true} satisfies ShellMessage, "*");
+                }
+            } else if (data.type === "nbdev:reveal-annotation" && typeof data.id === "string") {
+                revealAnnotation(data.id);
+            } else if (data.type === "nbdev:close-layer") {
+                pageLayers.closeTop();
+            } else if (data.type === "nbdev:lightbox-closed") {
+                lightboxTrigger.restoreFocus();
+                for (const [iframe] of embeddedIframes) {
+                    iframe.contentWindow?.postMessage({type: "nbdev:lightbox-closed"} satisfies ShellMessage, "*");
+                }
+            }
             return;
         }
 
-        // 来自本页用 `nbdev.embed` 挂载的同产物子页的消息：下发当前上下文，并把草稿/舞台消息转发给宿主校验。
-        const child = isEmbeddedSource(event.source);
+        const child = findEmbeddedEntry(event.source);
         if (!child) return;
         if (data.type === "nbdev:ready") {
-            child.contentWindow?.postMessage({type: "nbdev:context", context: snapshotContext()} satisfies ShellMessage, "*");
+            child.iframe.contentWindow?.postMessage({type: "nbdev:subpage", page: child.subpage} satisfies ShellMessage, "*");
+            child.iframe.contentWindow?.postMessage({type: "nbdev:context", context: snapshotContext()} satisfies ShellMessage, "*");
+            syncChildState(child.iframe, child.subpage);
+            if (annotate.isModeActive()) {
+                child.iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: true, silent: true} satisfies ShellMessage, "*");
+            }
             return;
         }
-        if (data.type === "nbdev:draft" || data.type === "nbdev:comment" || data.type === "nbdev:stage-fullscreen" || data.type === "nbdev:pin-add") {
+        if (data.type === "nbdev:annotation-add") {
+            post({
+                type: "nbdev:annotation-add",
+                annotation: {...data.annotation, target: {...data.annotation.target, page: data.annotation.target.page ?? child.subpage}},
+            });
+            return;
+        }
+        if (data.type === "nbdev:annotation-status") {
+            post({type: "nbdev:annotation-status", page: data.page ?? child.subpage, missingIds: data.missingIds});
+            return;
+        }
+        if (data.type === "nbdev:layers") {
+            pageLayers.setChild(child.iframe, data.count);
+            return;
+        }
+        if (data.type === "nbdev:annotate-exit") {
+            annotate.setMode(false);
+            post(data);
+            return;
+        }
+        if (data.type === "nbdev:lightbox-open") {
+            post({
+                type: "nbdev:lightbox-open",
+                gallery: data.gallery.map((item) => ({...item, page: item.page ?? child.subpage})),
+                activeIndex: data.activeIndex,
+            });
+            return;
+        }
+        if (data.type === "nbdev:draft" || data.type === "nbdev:comment" || data.type === "nbdev:stage-fullscreen" || data.type === "nbdev:annotation-update" || data.type === "nbdev:annotation-remove") {
             post(data);
         } else if (data.type === "nbdev:attach" && data.data instanceof ArrayBuffer) {
             post(data, [data.data]);
@@ -761,7 +1395,6 @@ button:hover { background: #f0ece3; }
     });
 
     if (inFrame) {
-        // 离开页面前把文字框与「其他」说明框里没发出去的改动发掉。
         window.addEventListener("pagehide", () => {
             for (const [id, block] of blocks) {
                 flushText(id, block);
@@ -769,12 +1402,19 @@ button:hover { background: #f0ece3; }
             }
         });
         post({type: "nbdev:ready"});
+        pageLayers.init();
     }
 
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", autoMountEmbeds, {once: true});
-    } else {
+    lightboxTrigger.init();
+    const onDomReady = () => {
         autoMountEmbeds();
+        void agentMarks.init().then(() => lightboxTrigger.refreshZoomableHints());
+        lightboxTrigger.refreshZoomableHints();
+    };
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", onDomReady, {once: true});
+    } else {
+        onDomReady();
     }
 
     if (typeof CustomEvent === "function") {

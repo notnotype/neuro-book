@@ -1,8 +1,8 @@
-import {readFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 
 /**
- * 产物来源给评审板页面加上答题控件（t23）：HTML 回应里插一个脚本标签，脚本本身在保留路径 `_nbdev/` 下回。
+ * 产物来源给评审板页面注入桥接、标注与交互脚本（t23、t25、t27）：
+ * HTML 回应里插一个脚本标签，脚本本身在保留路径 `_nbdev/` 下回。
  * 只改回应，磁盘上的页面、文件集与 `contentHash` 都不变。合同见 docs/panel.md 的“页面里作答”。
  */
 
@@ -13,15 +13,28 @@ const SOURCE = fileURLToPath(new URL("../web/bridge/answer-bridge.ts", import.me
 let compiled: Promise<string> | null = null;
 
 /**
- * 转译好的桥接脚本，第一次要时转译、之后用缓存（改了源码要重启面板，和面板别的代码一样）。
- * 用 Bun 自带的转译器只去掉类型、不打包：脚本只依赖类型，不进 Vite 构建，也不用等前端构建。
- * 转译失败时下次再试，不把失败缓存下来。
+ * 打包好的桥接脚本，第一次要时用 Bun.build 打成单份 IIFE、之后用缓存（改了源码要重启面板）。
+ * 这样桥接源码可以拆成 selector / annotate / marks-layout / agent-marks / lightbox 等可单测模块，
+ * 并直接复用 src/core 的纯校验逻辑，同时不依赖前端 Vite 构建。失败时不缓存。
  */
 export function answerBridgeScript(): Promise<string> {
-    compiled ??= readFile(SOURCE, "utf8").then((source) => new Bun.Transpiler({loader: "ts", target: "browser"}).transformSync(source)).catch((error: unknown) => {
-        compiled = null;
-        throw error;
-    });
+    compiled ??= Bun.build({
+        entrypoints: [SOURCE],
+        target: "browser",
+        format: "iife",
+        minify: false,
+    })
+        .then(async (result) => {
+            if (!result.success || result.outputs.length === 0) {
+                const detail = result.logs.map((entry) => entry.message).join("；") || "未知构建错误";
+                throw new Error(`打包 answer-bridge.ts 失败：${detail}`);
+            }
+            return result.outputs[0]!.text();
+        })
+        .catch((error: unknown) => {
+            compiled = null;
+            throw error;
+        });
     return compiled;
 }
 

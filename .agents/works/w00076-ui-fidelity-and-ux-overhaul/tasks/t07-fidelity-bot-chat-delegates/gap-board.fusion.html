@@ -1,0 +1,130 @@
+<section id="fusion" class="read">
+<h2>融合后是什么样</h2>
+<p class="lead">你说话 → Bot 去做 → 只在要你时找你 → 定完还能反悔。</p>
+<ol class="rules">
+<li><b>一件事只有一份</b>在哪里看到都是同一件，一处答了别处跟着变。</li>
+<li><b>每个地方只干一件事</b>聊天里看它派出去了什么，输入框上面看现在要你定什么，主页看它手上全部的活，详情看一件活的来龙去脉。</li>
+<li><b>平时安静</b>收着是一行，要你时才占地方。</li>
+</ol>
+
+<h3>你说话</h3>
+<div class="rows">
+<article><h4>消息排队<i>用现在的</i></h4><p>运行中可以插话或排到后面，也能取回来改、删、暂停。定时提醒到点也走这条队。</p><p>稿子完全没画；外观换成稿子的安静样式。</p></article>
+<article><h4>停止与继续<i>用现在的</i></h4><p>停止、停止并清空、继续、接着做都留，悬停那一行才出现。</p><p>稿子只有一个停止。</p></article>
+<article><h4>模型、耗时、token<i>两边合</i></h4><p>悬停那条消息才出现。</p><p>现在一直露着，稿子干脆不显示。</p></article>
+<article><h4>新聊天第一屏<i>两边合</i></h4><p>内容用现在的：头像、最近三个、三条起手句。样子照稿子。</p><p>起手句点了只填进输入框，不会误发。</p></article>
+</div>
+
+<div class="q" data-nbdev-question="talk-while-waiting" data-nbdev-type="single" data-nbdev-recommend="queue">
+<div class="see"><figure><figcaption>现在：审批挂着时</figcaption><img src="img/q-wait.webp" alt="现在：审批挂着时"></figure></div>
+<div class="ask">
+<h3>1. 等你批准时，你说的话算不算拒绝</h3>
+<p>现在算：审批挂着时你发一句话，那次审批就按拒绝处理。</p>
+<div data-nbdev-option="queue"><h4>不算，先排队</h4><p>等你批完再送到。点了“回复这张卡”，话才是对它说的。</p></div>
+<div data-nbdev-option="reject"><h4>维持现在，算拒绝</h4><p>想改主意时少点一下，但随口一句也会把它否掉。</p></div>
+</div>
+</div>
+
+
+<h3>Bot 去做</h3>
+<div class="rows">
+<article><h4>派出去的活<i>两边合</i></h4><p>聊天里一批一条，进度原地更新，点开进详情；主页放全部。</p><p>现在同一件活有四处在显示：卡片、回执、托盘、委托单。合成两处，聊天不再刷屏。</p><details><summary>看图</summary><div><img src="img/q-make.webp" alt="稿子"></div></details></article>
+<article><h4>看过程<i>用现在的</i></h4><p>一行摘要，点开能看每次操作；外观照稿子变淡。</p><p>稿子没画细节。</p></article>
+<article><h4>名单第二行<i>用现在的</i></h4><p>直接写在等什么。</p><p>稿子写“2 个需要你”，还得点开才知道是什么事。</p><details><summary>看图</summary><div><img src="img/side.webp" alt="稿子"><img src="img/side-real.webp" alt="现在"></div></details></article>
+<article><h4>名单搜索<i>用稿子的</i></h4><p>一直在，Bot、聊天、会话都能搜；和“会话”那页共用一套。</p><p>现在超过 8 位才出现，只搜名字。</p></article>
+<article><h4>Bot 头像<i>用稿子的</i></h4><p>圆角方，默认各有图案；你设的立绘照用。</p><p>现在默认的几个长得一样。</p></article>
+</div>
+
+<div class="q" data-nbdev-question="tray" data-nbdev-type="single" data-nbdev-recommend="line">
+<div class="see"><figure><figcaption>现在：托盘就是最上面“1 件等你”那一行，点它展开清单</figcaption><img src="img/q-tray.webp" alt="现在：托盘就是最上面“1 件等你”那一行，点它展开清单"></figure></div>
+<div class="ask">
+<h3>2. 托盘里的“看一件”拿掉，行吗</h3>
+<p>输入框上的托盘现在能展开清单、点进一件看经过、追问。主页和详情做好以后，这是第二份。</p>
+<div data-nbdev-option="line"><h4>拿掉，只留一行</h4><p>“1 件等你 · 2 件在做”，点了进详情，返回时回到刚才的位置。代价是要离开聊天画面一下。</p></div>
+<div data-nbdev-option="keep"><h4>留着，能就地看</h4><p>不用离开聊天，但同一件活有两处能看能追问。</p></div>
+</div>
+</div>
+
+<div class="q" data-nbdev-question="make-delegate" data-nbdev-type="single" data-nbdev-recommend="say">
+<div class="see"><figure><figcaption>稿子：两条说同一件事，下面还有按钮</figcaption><img src="img/q-make.webp" alt="稿子：两条说同一件事，下面还有按钮"></figure></div>
+<div class="ask">
+<h3>3. “立为交办”要几个入口</h3>
+<p>你同意过输入框上的按钮和“已立为交办”卡。合起来看，它们和“派出去的活”那一条重复。</p>
+<div data-nbdev-option="say"><h4>按钮和卡都去掉</h4><p>跟 Bot 说一句“把这个立成交办”，或在主页新建。聊天里那一条直接写交办的名字。</p></div>
+<div data-nbdev-option="button"><h4>留按钮，去掉卡</h4><p>第一次用的人看得见这个功能，输入框多一个常驻按钮。</p></div>
+<div data-nbdev-option="both"><h4>都留，照稿子</h4><p>聊天里同一件活会有两条。</p></div>
+</div>
+</div>
+
+
+<h3>只在要你时找你</h3>
+<div class="rows">
+<article><h4>要你定的事<i>两边合</i></h4><p>平时一行“1 件等你”。选择题和单次审批点开就地答；改稿和设定入库进详情，旁边对着稿纸答。</p><p>现在一直占着 185 像素；稿子全要跳去详情。小事不用跳，大事看得全。</p></article>
+<article><h4>选择题<i>两边合</i></h4><p>一道单选用稿子的大块选项，点了就定，留几秒能改，也能直接按数字键。多题、多选、表单仍一起提交。</p><p>稿子只画了最简单的一种。</p><details><summary>看图</summary><div><img src="img/choice.webp" alt="稿子"><img src="img/choice-real.webp" alt="现在"></div></details></article>
+<article><h4>“其它”<i>用稿子的</i></h4><p>直接在回复框里写，框上写明在回哪张卡。</p><p>现在每道题下面多一个输入框。</p></article>
+<article><h4>改稿对比<i>两边合</i></h4><p>正文字体、逐段勾选；行内与两栏、折叠没变的都留。没勾的那段能写一句为什么，跟着退回去。</p><p>“拒绝原因”和“逐段勾”成了一步，Bot 知道该改哪段。</p><details><summary>看图</summary><div><img src="img/diff.webp" alt="稿子"></div></details></article>
+<article><h4>对照稿纸<i>两边合</i></h4><p>用真的编辑器，加上稿子里“要改的段落标出来”。</p><p>稿子另做了一张只读稿纸。用真的，看着看着就能顺手改。</p></article>
+</div>
+
+<h3>定完还能反悔</h3>
+<div class="rows">
+<article><h4>撤回<i>两边合</i></h4><p>卡上直接“撤回这一步”，旁边能点开完整的版本历史。</p><p>底下是同一套历史，不另做一份。</p><details><summary>看图</summary><div><img src="img/done.webp" alt="稿子"></div></details></article>
+</div>
+
+<h3>Bot 自己的东西</h3>
+<div class="rows">
+<article><h4>记忆与文件<i>两边合</i></h4><p>独立一页，有用量、常驻开关、修复；点文件用真的编辑器打开。名单里那一行拿掉。</p><p>入口只剩一个。</p><details><summary>看图</summary><div><img src="img/memory.webp" alt="稿子"></div></details></article>
+<article><h4>Bot 设置<i>用稿子的</i></h4><p>在面板里打开，设置窗口那页点了跳过来。</p><p>只有一份设置。</p><details><summary>看图</summary><div><img src="img/settings.webp" alt="稿子"></div></details></article>
+<article><h4>模型与审批<i>两边合</i></h4><p>设置里定缺省，聊天里改只影响这一场。</p><p>不用每场重选。</p></article>
+</div>
+<h3>摆在哪里</h3>
+<div class="q" data-nbdev-question="narrow" data-nbdev-type="single" data-nbdev-recommend="same">
+<div class="see"><figure class=narrowbox><figcaption>稿子只画了整页，右栏只有框里这么宽</figcaption><img src="img/q-narrow.webp" alt="稿子只画了整页，右栏只有框里这么宽"></figure></div>
+<div class="ask">
+<h3>4. 右栏和浮动窗里长什么样</h3>
+<p>稿子只画了整页。平时写作时，面板在右栏或浮动窗里，只有三四百像素宽。</p>
+<div data-nbdev-option="same"><h4>同一套画面自己收窄</h4><p>分区收成图标，主页每件仍一行，改稿对比变成行内，对照用旁边已经开着的编辑器。整页和右栏一起做。</p></div>
+<div data-nbdev-option="page-first"><h4>先只做整页</h4><p>更快看到成品，这段时间右栏还是现在的样子，两边不一样。</p></div>
+</div>
+</div>
+
+<div class="q" data-nbdev-question="name-place" data-nbdev-type="single" data-nbdev-recommend="panel">
+<div class="see"><figure><figcaption>稿子：面板头</figcaption><img src="img/q-head-draft.webp" alt="稿子：面板头"></figure><figure><figcaption>现在：工作台顶栏在上，面板头在下</figcaption><img src="img/q-head-real.webp" alt="现在：工作台顶栏在上，面板头在下"></figure></div>
+<div class="ask">
+<h3>5. Bot 的名字和头像写在哪</h3>
+<p>已定的“对话”维度在工作台顶栏写当前 Bot，稿子在面板头也写。两个都做就是双层顶栏。</p>
+<div data-nbdev-option="panel"><h4>写在面板头</h4><p>它是白纸的第一行，没有底色和横线。工作台顶栏只留一个状态点，别的 Bot 等你时亮。已定的提案要改一处。</p></div>
+<div data-nbdev-option="workbench"><h4>写在工作台顶栏</h4><p>不改提案，但面板单独开在右栏时看不到是谁。</p></div>
+</div>
+</div>
+</section>
+
+<section id="merged" class="read">
+<h2>收掉的，和必须留的</h2>
+<div class="two">
+<div><h3>稿子里有，收掉</h3><ul>
+<li><b>主页的筛选</b>已经按状态分了组。</li>
+<li><b>定时提醒的三个入口</b>只留主页底部那个。</li>
+<li><b>主页“更多”菜单</b>四项都另有入口，只留齿轮。</li>
+<li><b>通知的四个开关</b>合成一个“需要我时提醒”。</li>
+<li><b>“立为交办”按钮</b>见第 3 题。</li>
+</ul></div>
+<div><h3>稿子漏画，必须留</h3><ul>
+<li>换到别的聊天再回来，停在哪、写到一半的话、选到一半的答案都还在。</li>
+<li>答完一件，焦点不落到下一件的批准按钮上，连按回车不会误批。</li>
+<li>往上翻时不会被新消息拽到底，有“回到最新”。</li>
+<li><code>@</code> 引用、<code>/</code> 命令、贴图、长文粘贴、翻历史。</li>
+<li>断线重连、读失败重试；几个窗口同时开着，一处答了别处跟着消失。</li>
+</ul></div>
+</div>
+</section>
+
+<section id="start" class="read">
+<h2>开工</h2>
+<div class="q" data-nbdev-question="start" data-nbdev-type="single" data-nbdev-recommend="go">
+<h3>6. 其余照清单做，第 1 批开工吗</h3>
+<p>第 1 批是聊天页与头部：白纸底、正文不装气泡、输入框同宽、派出去的活合成一条、要你定的事收成一行，右栏窄宽度一起做。做完给你真机截图和稿子并排。</p>
+<div data-nbdev-option="go"><h4>开工</h4></div>
+<div data-nbdev-option="wait"><h4>先改清单</h4><p>哪里要改，直接在页面上框出来写一句。</p></div>
+</div>
+</section>
