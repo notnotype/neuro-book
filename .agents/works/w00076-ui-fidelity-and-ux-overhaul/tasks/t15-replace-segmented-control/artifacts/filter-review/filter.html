@@ -1447,7 +1447,7 @@ html[data-theme="dark"] .plate-chip {
   }
 }
 </style>
-<style>html.board .bench-bar{display:none!important}html.board,html.board body{overflow:hidden;margin:0}html.board .bench-main{padding-top:0!important;margin-top:-28px}</style></head>
+<style>.fi{display:inline-grid;place-items:center;flex:none;width:16px;height:16px;color:var(--text-muted);transition:color var(--fast) var(--ease),background var(--fast) var(--ease)}.fi svg{width:16px;height:16px;display:block}.fbtn:hover .fi,.fmore-btn:hover .fi{color:var(--text-main)}.fbtn[aria-pressed="true"] .fi,.fmore-btn.has-active .fi{color:var(--accent)}.fstrip--a .fbtn,.fstrip--a .fmore-btn{gap:6px;padding:0 9px}.fstrip--tile .fbtn,.fstrip--tile .fmore-btn{padding:0 9px 0 5px;gap:7px;height:32px}.fstrip--tile{height:34px!important}.fstrip--tile .fi{width:22px;height:22px;border-radius:6px;background:color-mix(in srgb,var(--text-main) 7%,transparent)}.fstrip--tile .fi svg{width:14px;height:14px}.fstrip--tile .fbtn[aria-pressed="true"] .fi,.fstrip--tile .fmore-btn.has-active .fi{background:var(--accent);color:#fff}.glass-menu .fstrip--tile .fi{}</style><style>html.board .bench-bar{display:none!important}html.board,html.board body{overflow:hidden;margin:0}html.board .bench-main{padding-top:0!important;margin-top:-28px}</style></head>
 <body>
 
 <header class="bench-bar" aria-label="演示切换条">
@@ -1479,6 +1479,7 @@ html[data-theme="dark"] .plate-chip {
 <script>
 (() => {
   /* ==================== 图标 SVG（克制 1.75px 细线，全部内联零外链） ==================== */
+  const MORE_ICO = `<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>`;
   const ICONS = {
     all: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg>`,
     spark: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.2L20.5 12l-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.8L12 3Z"/></svg>`,
@@ -1702,14 +1703,14 @@ html[data-theme="dark"] .plate-chip {
   }
 
   function btnHtmlA(item, isActive) {
-    return `<button type="button" class="fbtn" aria-pressed="${isActive ? "true" : "false"}"><span class="fbtn-label" data-label="${item.label}">${item.label}</span><span class="fbtn-count">${item.count}</span></button>`;
+    return `<button type="button" class="fbtn" aria-pressed="${isActive ? "true" : "false"}"><span class="fi">${ICONS[item.icon]}</span><span class="fbtn-label" data-label="${item.label}">${item.label}</span><span class="fbtn-count">${item.count}</span></button>`;
   }
 
   function moreHtmlA(activeHidden, hiddenCount) {
     if (activeHidden) {
-      return `<button type="button" class="fmore-btn has-active"><span class="fmore-dot"></span><span class="fbtn-label" data-label="${activeHidden.label}">${activeHidden.label}</span><span class="fbtn-count">${activeHidden.count}</span>${ICONS.chevDown}</button>`;
+      return `<button type="button" class="fmore-btn has-active"><span class="fi">${ICONS[activeHidden.icon]}</span><span class="fbtn-label" data-label="${activeHidden.label}">${activeHidden.label}</span><span class="fbtn-count">${activeHidden.count}</span>${ICONS.chevDown}</button>`;
     }
-    return `<button type="button" class="fmore-btn"><span>更多</span><span class="fbtn-count">${hiddenCount}</span>${ICONS.chevDown}</button>`;
+    return `<button type="button" class="fmore-btn"><span class="fi">${MORE_ICO}</span><span>更多</span><span class="fbtn-count">${hiddenCount}</span>${ICONS.chevDown}</button>`;
   }
 
   function btnHtmlB(item, isActive, isAll, isPromoted) {
@@ -1726,12 +1727,10 @@ html[data-theme="dark"] .plate-chip {
    * 保证：总宽 <= availW，永远只占一行，绝不折行、绝不截字。
    */
   function packSingleRow(variant, allEntries, activeKey, availW, isNarrow) {
-    const stripClass = variant === "a" ? "fstrip--a" : "fstrip--b";
-    const gap = variant === "a" ? 2 : (isNarrow ? 3 : 4);
+    const stripClass = variant === "a" ? "fstrip--a" : "fstrip--a fstrip--tile";
+    const gap = 2;
     const widths = allEntries.map((entry, idx) =>
-      variant === "a"
-        ? measureElWidth(btnHtmlA(entry, true), stripClass)
-        : measureElWidth(btnHtmlB(entry, true, idx === 0, false), stripClass)
+      measureElWidth(btnHtmlA(entry, true), stripClass)
     );
 
     // 1. 先试全部放下，不需要“更多”
@@ -1741,14 +1740,14 @@ html[data-theme="dark"] .plate-chip {
     }
 
     // 2. 放不下：计算能容纳的最大前缀长度 K
-    if (variant === "a") {
+    if (true) {
       // 甲一：前 K 项顺序不变；如果选中项在后缀里，末端“更多”原地变身成该选中项
       const activeIdx = allEntries.findIndex((e) => e.key === activeKey);
       let bestK = 1;
       for (let k = allEntries.length - 1; k >= 1; k--) {
         const hiddenSlice = allEntries.slice(k);
-        const activeHidden = activeIdx >= k ? allEntries[activeIdx] : null;
-        const moreW = measureElWidth(moreHtmlA(activeHidden, hiddenSlice.length), stripClass);
+        // 末端按收起项里最宽的一个留位，选中谁前排都不增不减
+        const moreW = Math.max(measureElWidth(moreHtmlA(null, hiddenSlice.length), stripClass), ...hiddenSlice.map((e) => measureElWidth(moreHtmlA(e, hiddenSlice.length), stripClass)));
         const prefixW = widths.slice(0, k).reduce((a, b) => a + b, 0) + gap * k; // k items + more => k gaps
         if (prefixW + moreW <= availW) {
           bestK = k;
@@ -1894,14 +1893,14 @@ html[data-theme="dark"] .plate-chip {
     }
 
     const packed = packSingleRow(variant, allEntries, activeKey, availW, isNarrow);
-    const stripClass = variant === "a" ? "fstrip--a" : "fstrip--b";
+    const stripClass = variant === "a" ? "fstrip--a" : "fstrip--a fstrip--tile";
 
     const visHtml = packed.visible.map((e, idx) => {
       const active = e.key === activeKey;
       const tabIdx = active ? "0" : "-1";
-      if (variant === "a") {
+      if (true) {
         return `<button type="button" class="fbtn" data-filter-key="${e.key}" data-roving="1" tabindex="${tabIdx}" aria-pressed="${active ? "true" : "false"}">
-          <span class="fbtn-label" data-label="${e.label}">${e.label}</span>
+          <span class="fi" aria-hidden="true">${ICONS[e.icon]}</span><span class="fbtn-label" data-label="${e.label}">${e.label}</span>
           <span class="fbtn-count">${e.count}</span>
         </button>`;
       }
@@ -1922,7 +1921,7 @@ html[data-theme="dark"] .plate-chip {
         const checked = e.key === activeKey;
         return `<button type="button" class="glass-menu-item" role="menuitemradio" aria-checked="${checked ? "true" : "false"}" data-filter-key="${e.key}" data-from-more="1">
           <span class="glass-menu-left">
-            ${variant === "b" ? ICONS[e.icon] : ""}
+            <span class="fi">${ICONS[e.icon]}</span>
             <span>${e.label}</span>
           </span>
           <span class="glass-menu-right">
@@ -1932,10 +1931,10 @@ html[data-theme="dark"] .plate-chip {
         </button>`;
       }).join("");
 
-      if (variant === "a") {
+      if (true) {
         const btnInner = hasActive
-          ? `<span class="fmore-dot" aria-hidden="true"></span><span class="fbtn-label" data-label="${packed.activeInHidden.label}">${packed.activeInHidden.label}</span><span class="fbtn-count">${packed.activeInHidden.count}</span>${ICONS.chevDown}`
-          : `<span>更多</span><span class="fbtn-count">${packed.hidden.length}</span>${ICONS.chevDown}`;
+          ? `<span class="fi" aria-hidden="true">${ICONS[packed.activeInHidden.icon]}</span><span class="fbtn-label" data-label="${packed.activeInHidden.label}">${packed.activeInHidden.label}</span><span class="fbtn-count">${packed.activeInHidden.count}</span>${ICONS.chevDown}`
+          : `<span class="fi" aria-hidden="true">${MORE_ICO}</span><span>更多</span><span class="fbtn-count">${packed.hidden.length}</span>${ICONS.chevDown}`;
         moreHtml = `<span class="fmore-wrap">
           <button type="button" class="fmore-btn${hasActive ? " has-active" : ""}" data-more-trigger="1" data-roving="1" tabindex="${moreTabIdx}" aria-haspopup="menu" aria-expanded="${pState.moreOpen ? "true" : "false"}" title="${hasActive ? `当前选中「${packed.activeInHidden.label}」，点开可切换其余收起种类` : `展开其余 ${packed.hidden.length} 类`}">${btnInner}</button>
           <div class="glass-menu${pState.moreOpen ? " is-open" : ""}" role="menu" aria-label="更多种类">${menuItemsHtml}</div>
@@ -2126,7 +2125,7 @@ html[data-theme="dark"] .plate-chip {
         pState.sortOpen = false;
         refreshStage(wrap, variant);
         if (fromMore) {
-          const focusTarget = variant === "a"
+          const focusTarget = true
             ? wrap.querySelector("[data-more-trigger]")
             : wrap.querySelector(`[data-filter-key="${CSS.escape(key)}"]`);
           focusTarget?.focus();

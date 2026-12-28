@@ -11,10 +11,10 @@ main{max-width:1500px;margin:0 auto}
 .crop{height:232px;overflow:hidden;border-radius:12px;margin:6px 0 12px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
 [data-nbdev-option]{padding:7px 12px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:10px;cursor:pointer}
 [data-nbdev-option] small{font-size:12.5px;opacity:.72;margin-left:10px}
-</style></head><body><main><section data-nbdev-question="fl-pick" data-nbdev-type="single" data-nbdev-label="单行筛选">
-<div class="top"><h2>筛选永远只占一行，用哪种？</h2><div class="tabs"><button type="button" class="on" data-w="1200">宽</button><button type="button" data-w="700">窄</button><button type="button" data-w="390">手机</button><button type="button" data-old>看现在的</button></div></div>
-<div data-nbdev-option="a">甲一<small>不放图标，数字小而淡。选了“更多”里的，就写在“更多”的位置上，前面几个不动</small></div><div class="crop"><div class="host" data-k="a"></div></div>
-<div data-nbdev-option="b">甲二<small>“全部”带图标，数字在右上角。选了“更多”里的，会挪到前排最后一个</small></div><div class="crop"><div class="host" data-k="b"></div></div>
+</style></head><body><main><section data-nbdev-question="fl-pick2" data-nbdev-type="single" data-nbdev-label="单行筛选">
+<div class="top"><h2>每一项都带图标，用哪种？</h2><div class="tabs"><button type="button" class="on" data-w="1200">宽</button><button type="button" data-w="700">窄</button><button type="button" data-w="390">手机</button><button type="button" data-old>看现在的</button></div></div>
+<div data-nbdev-option="a">线条图标<small>轻一些，选中的图标变蓝</small></div><div class="crop"><div class="host" data-k="a"></div></div>
+<div data-nbdev-option="b">带底的图标<small>和设置左边那列同款，更容易扫到；选中的整块变蓝</small></div><div class="crop"><div class="host" data-k="b"></div></div>
 <div data-nbdev-option="other">其他，按我说的来</div></section></main>
 <script>
 let w=1200,old=false;const H=[...document.querySelectorAll(".host")];
