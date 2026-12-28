@@ -515,11 +515,11 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "statusBar.localService.adoptWorkRunning": {"zh-CN": "当前服务有正在运行的工作，请在本地服务设置中确认后切换。", "en-US": "Work is currently running. Review and confirm in Local service settings."},
     "statusBar.localService.adoptFailed": {"zh-CN": "没能切换为桌面托管，请打开本地服务设置重试。", "en-US": "Couldn't switch to desktop-managed. Open Local service settings to try again."},
     "settings.sceneTransition.title": {"zh-CN": "场景切换动画", "en-US": "Scene transition"},
-    "settings.sceneTransition.choices.drawer.title": {"zh-CN": "丝滑抽屉 · 220ms", "en-US": "Smooth drawer · 220ms"},
-    "settings.sceneTransition.choices.crossfade.title": {"zh-CN": "纯净交叉淡化 · 120ms", "en-US": "Pure crossfade · 120ms"},
-    "settings.sceneTransition.choices.page-lift.title": {"zh-CN": "纸页轻掀 · 170ms", "en-US": "Page lift · 170ms"},
-    "settings.sceneTransition.choices.slide.title": {"zh-CN": "同向微滑 · 180ms", "en-US": "Directional slide · 180ms"},
-    "settings.sceneTransition.choices.focus.title": {"zh-CN": "书签聚焦 · 160ms", "en-US": "Bookmark focus · 160ms"},
+    "settings.sceneTransition.choices.drawer.title": {"zh-CN": "丝滑抽屉 · 260ms", "en-US": "Smooth drawer · 260ms"},
+    "settings.sceneTransition.choices.crossfade.title": {"zh-CN": "纯净交叉淡化 · 200ms", "en-US": "Pure crossfade · 200ms"},
+    "settings.sceneTransition.choices.page-lift.title": {"zh-CN": "纸页轻掀 · 240ms", "en-US": "Page lift · 240ms"},
+    "settings.sceneTransition.choices.slide.title": {"zh-CN": "同向微滑 · 240ms", "en-US": "Directional slide · 240ms"},
+    "settings.sceneTransition.choices.focus.title": {"zh-CN": "书签聚焦 · 220ms", "en-US": "Bookmark focus · 220ms"},
     "settings.sceneTransition.choices.none.title": {"zh-CN": "无动画直切 · 0ms", "en-US": "Instant · 0ms"},
 };
 

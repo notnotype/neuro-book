@@ -87,11 +87,11 @@ describe("sceneTransitionSetting 声明与控件选型", () => {
         const portEn = testTextPort("en-US", {"nbook.workbench": workbenchCatalogs});
         const formEn = settingForm(fullDecl, "en-US", portEn);
         expect(formEn.hints.choices?.map((choice) => choice.label)).toEqual([
-            "Smooth drawer · 220ms",
-            "Pure crossfade · 120ms",
-            "Page lift · 170ms",
-            "Directional slide · 180ms",
-            "Bookmark focus · 160ms",
+            "Smooth drawer · 260ms",
+            "Pure crossfade · 200ms",
+            "Page lift · 240ms",
+            "Directional slide · 240ms",
+            "Bookmark focus · 220ms",
             "Instant · 0ms",
         ]);
     });
@@ -104,7 +104,7 @@ describe("resolveSceneTransitionSpec 纯合成层关键帧", () => {
         const allowedKeys = new Set(["opacity", "transform", "clipPath"]);
         for (const mode of ALL_MODES) {
             for (const sidebar of ["same", "open", "close", "none"] as const) {
-                const spec = resolveSceneTransitionSpec(mode, 1, sidebar);
+                const spec = resolveSceneTransitionSpec(mode, 1, sidebar, -275);
                 if (mode === "none") {
                     expect(spec).toBeNull();
                     continue;
@@ -119,21 +119,39 @@ describe("resolveSceneTransitionSpec 纯合成层关键帧", () => {
         }
     });
 
-    it("drawer 在同有侧栏时走 120ms 静淡零外框动画，在无->有时走 220ms 抽屉推出", () => {
-        const same = resolveSceneTransitionSpec("drawer", 1, "same")!;
-        expect(same.durationMs).toBe(120);
+    it("drawer 在同有侧栏无位移时走 200ms 静淡零外框动画，在无->有时走 260ms 抽屉推出并同步跟位主区", () => {
+        const same = resolveSceneTransitionSpec("drawer", 1, "same", 0)!;
+        expect(same.durationMs).toBe(200);
         expect(same.animateSidebarFrame).toBe(false);
+        expect(same.mainKeyframes[0]).toEqual({opacity: 0});
 
-        const open = resolveSceneTransitionSpec("drawer", 1, "open")!;
-        expect(open.durationMs).toBe(220);
+        const ideShift = resolveSceneTransitionSpec("drawer", 1, "same", -57)!;
+        expect(ideShift.mainKeyframes[0]?.transform).toBe("translateX(-57px)");
+
+        const open = resolveSceneTransitionSpec("drawer", 1, "open", -275)!;
+        expect(open.durationMs).toBe(260);
         expect(open.animateSidebarFrame).toBe(true);
+        expect(open.mainKeyframes[0]?.transform).toBe("translateX(-140px)");
+
+        const close = resolveSceneTransitionSpec("drawer", 1, "close", 275)!;
+        expect(close.durationMs).toBe(260);
+        expect(close.mainKeyframes[0]?.transform).toBe("translateX(140px)");
     });
 
-    it("slide 按切换方向给相反的 12px 水平位移", () => {
+    it("slide 与 page-lift / focus 具备一眼可辨的清晰幅度与方向", () => {
         const forward = resolveSceneTransitionSpec("slide", 1, "same")!;
         const backward = resolveSceneTransitionSpec("slide", -1, "same")!;
-        expect(forward.mainKeyframes[0]?.transform).toBe("translateX(12px)");
-        expect(backward.mainKeyframes[0]?.transform).toBe("translateX(-12px)");
+        expect(forward.durationMs).toBe(240);
+        expect(forward.mainKeyframes[0]?.transform).toBe("translateX(28px)");
+        expect(backward.mainKeyframes[0]?.transform).toBe("translateX(-28px)");
+
+        const lift = resolveSceneTransitionSpec("page-lift", 1, "same")!;
+        expect(lift.durationMs).toBe(240);
+        expect(lift.mainKeyframes[0]?.transform).toBe("translateY(16px)");
+
+        const focus = resolveSceneTransitionSpec("focus", 1, "same")!;
+        expect(focus.durationMs).toBe(220);
+        expect(focus.mainKeyframes[0]?.transform).toBe("scale(0.972)");
     });
 });
 
@@ -181,8 +199,7 @@ describe("useSceneTransition 运行时编排", () => {
         const sidebarVisible = ref(true);
         const preference = ref<SceneTransitionMode>("focus");
         const suppressLog: boolean[] = [];
-        const animatedCalls: Array<{region: string; frames: Keyframe[]; duration: number}> = [];
-
+        const animatedCalls: Array<{region: string; frames: Keyframe[]; duration: number; fill: string | undefined; paused: boolean; played: boolean}> = [];
         const surfaceEl = ref<HTMLElement | null>(null);
         let exposed!: ReturnType<typeof useSceneTransition>;
 
@@ -215,8 +232,18 @@ describe("useSceneTransition 运行时编排", () => {
         for (const el of (wrapper.element as HTMLElement).querySelectorAll<HTMLElement>("[data-surface-region], [data-surface-content-region]")) {
             el.animate = ((frames: Keyframe[], opts?: KeyframeAnimationOptions) => {
                 const region = el.dataset.surfaceContentRegion ?? el.dataset.surfaceRegion ?? "";
-                animatedCalls.push({region, frames, duration: Number(opts?.duration ?? 0)});
-                return {cancel: () => undefined} as unknown as Animation;
+                const rec = {region, frames, duration: Number(opts?.duration ?? 0), fill: opts?.fill, paused: false, played: false};
+                animatedCalls.push(rec);
+                return {
+                    currentTime: 0,
+                    pause: () => {
+                        rec.paused = true;
+                    },
+                    play: () => {
+                        rec.played = true;
+                    },
+                    cancel: () => undefined,
+                } as unknown as Animation;
             }) as typeof el.animate;
         }
 
@@ -225,14 +252,18 @@ describe("useSceneTransition 运行时编排", () => {
         // 同步阶段必须已开启屏蔽，赶在 NestedGrid pre-flush watcher 之前
         expect(suppressLog[0]).toBe(true);
         expect(exposed.lastDirection.value).toBe("forward");
-        expect(exposed.lastSidebarKind.value).toBe("same");
 
         await nextTick();
-        expect(animatedCalls.map((call) => [call.region, call.duration])).toEqual([
-            ["sidebar", 160],
-            ["main", 160],
+        expect(exposed.lastSidebarKind.value).toBe("same");
+        // nextTick 后立刻锁定第 0 帧起点（fill: backwards + paused），绝不先闪终态
+        expect(animatedCalls.map((call) => [call.region, call.duration, call.fill, call.paused])).toEqual([
+            ["sidebar", 220, "backwards", true],
+            ["main", 220, "backwards", true],
         ]);
-        expect(animatedCalls[0]?.frames[0]).toEqual({opacity: 0, transform: "scale(0.988)"});
+        expect(animatedCalls[0]?.frames[0]).toEqual({opacity: 0, transform: "scale(0.972)"});
+        // 等待下一帧 rAF 正式开播
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        expect(animatedCalls.every((call) => call.played)).toBe(true);
 
         // 切到 none 档后不应触发任何 animate 调用
         animatedCalls.length = 0;

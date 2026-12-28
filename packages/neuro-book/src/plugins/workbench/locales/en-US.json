@@ -8,19 +8,19 @@
             "title": "Scene transition",
             "choices": {
                 "drawer": {
-                    "title": "Smooth drawer · 220ms"
+                    "title": "Smooth drawer · 260ms"
                 },
                 "crossfade": {
-                    "title": "Pure crossfade · 120ms"
+                    "title": "Pure crossfade · 200ms"
                 },
                 "page-lift": {
-                    "title": "Page lift · 170ms"
+                    "title": "Page lift · 240ms"
                 },
                 "slide": {
-                    "title": "Directional slide · 180ms"
+                    "title": "Directional slide · 240ms"
                 },
                 "focus": {
-                    "title": "Bookmark focus · 160ms"
+                    "title": "Bookmark focus · 220ms"
                 },
                 "none": {
                     "title": "Instant · 0ms"

@@ -11,7 +11,7 @@ import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
 import {FloatWindowHandles, useDropTarget} from "@notnotype/nb-layout/vue";
 import FileIcon from "nbook/ui/file-icons/FileIcon.vue";
 import type {TextParams} from "@notnotype/nb-ui/text";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect} from "vue";
 import type {Component} from "vue";
 
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
@@ -55,6 +55,7 @@ import type {WorkbenchDragSource} from "../entry-drop";
 import type {ViewSource} from "../views/registry";
 import {useViewInstances} from "../views/view-instances";
 import type {EditorAreaContext, EditorTabDrag, MarginSheetSlot, RightEdge, PanelFrameControl} from "../contracts";
+import {sceneSwitchingKey} from "../contracts";
 import type {PanelHeadSlots} from "../views/view-head";
 import {mountEditorArea} from "../editor-area";
 import type {EditorAreaSource} from "../editor-area";
@@ -1261,6 +1262,7 @@ const sceneTransition = useSceneTransition({
         if (suppressed) surface.value?.settleMotion();
     },
 });
+provide(sceneSwitchingKey, () => sceneTransition.suppressGridMotion.value);
 
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
@@ -1599,6 +1601,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :title-only-panels="titleOnlyPanelIds"
                 :own-heads="ownHeads"
                 :slot-panel="dragSlotPanel"
+                :stage-panel="stagePanel"
                 :swap="regionSwap"
                 context-key="workbench"
                 @extent="onExtent"

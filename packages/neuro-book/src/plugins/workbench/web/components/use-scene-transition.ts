@@ -1,11 +1,14 @@
 /**
  * 工作台场景与模式切换的 GPU 合成层动画编排（w00076 / t16）：
  *
- * 1. 屏蔽 `NestedGrid` 在切景/切模式期间的 470ms 几何重排：让新布局一步 0ms 到位，彻底消除
- *    同有侧栏切换（写作 ↔ 设定 ↔ 编排）时左栏从 0px 重长的 bug，以及有↔无侧栏切换时每帧改宽引发的百次 Layout 风暴；
- * 2. 按 `nbook.workbench/sceneTransition` 设置（6 档，默认 `drawer`）在首绘前通过纯 GPU 合成属性
- *    （`opacity` / `transform` / `clipPath`）播放切景动效，可随时打断、不残留内联 transform；
- * 3. 系统开启 `prefers-reduced-motion: reduce` 时自动回退为 `none`（无动画直切）。
+ * 1. 屏蔽 `NestedGrid` 在切景/切模式期间的 470ms 几何重排（经 `:gesturing` 零 Style Recalc 接管）：
+ *    让新布局一步 0ms 到位，彻底消除同有侧栏切换时左栏 0px 重长 bug 与有↔无侧栏时的百次 Layout 风暴；
+ * 2. 两段式启动避免“首帧闪终态回跳”和“首帧大绘制吞掉动画时钟”：
+ *    在 Vue `nextTick`（首绘之前）立即创建带 `fill: "backwards"` 的 Web Animation 并 `pause()` 锁定在第 0 帧起点；
+ *    等首帧 Layout/Paint 完成后的下一帧 `requestAnimationFrame` 再重置 `currentTime = 0` 并 `play()`，
+ *    让用户肉眼完整看到从 0% 到 100% 的丝滑曲线；
+ * 3. 在切景前后记录主区水平坐标差 `deltaX`，让 `drawer` 档在有↔无侧栏或 `写作 ↔ IDE` 时主区平滑跟位舒展而非硬跳；
+ * 4. 系统开启 `prefers-reduced-motion: reduce` 时自动回退为 `none`（无动画直切）。
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 import type {ComputedRef, Ref} from "vue";
@@ -29,18 +32,22 @@ const EASE_FADE = "cubic-bezier(0.2, 0, 0, 1)";
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 const EASE_SPRING = "cubic-bezier(0.2, 0.9, 0.28, 1)";
 
-/** 纯函数计算本次切景的 GPU 合成关键帧参数，便于单元测试与文档核对。 */
+/** `drawer` 模式下主区平滑跟位时的最大水平位移夹取（px），避免大屏跨页平移过远产生眩晕，又彻底消除硬跳感。 */
+const DRAWER_MAIN_SHIFT_MAX_PX = 140;
+
+/** 纯函数计算本次切景的 GPU 合成关键帧参数，便于单元测试与逐帧核对。 */
 export function resolveSceneTransitionSpec(
     mode: SceneTransitionMode,
     direction: 1 | -1,
     sidebarKind: SidebarTransitionKind,
+    mainDeltaX = 0,
 ): SceneTransitionSpec | null {
     if (mode === "none") return null;
 
     if (mode === "crossfade") {
         return {
             mode,
-            durationMs: 120,
+            durationMs: 200,
             easing: EASE_FADE,
             sidebarKeyframes: [{opacity: 0}, {opacity: 1}],
             mainKeyframes: [{opacity: 0}, {opacity: 1}],
@@ -49,43 +56,52 @@ export function resolveSceneTransitionSpec(
     }
 
     if (mode === "drawer") {
+        const clampedShift = Math.abs(mainDeltaX) > 2
+            ? Math.round(Math.sign(mainDeltaX) * Math.min(Math.abs(mainDeltaX), DRAWER_MAIN_SHIFT_MAX_PX))
+            : 0;
+
         if (sidebarKind === "open") {
-            // 无→有侧栏：内部已一步锁定真实宽（零文字压扁），抽屉贴右缘从左边界平滑滑出；主区轻推衔接。
+            // 无→有侧栏：侧栏锁宽平滑推出，主区从原位顺势跟进让位，彻底消除 0ms 硬跳。
+            const shift = clampedShift !== 0 ? clampedShift : -96;
             return {
                 mode,
-                durationMs: 220,
+                durationMs: 260,
                 easing: EASE_SPRING,
                 sidebarKeyframes: [
                     {transform: "translateX(-100%)", clipPath: "inset(0 0 0 100%)", opacity: 0.25},
                     {transform: "translateX(0)", clipPath: "inset(0 0 0 0%)", opacity: 1},
                 ],
                 mainKeyframes: [
-                    {transform: "translateX(-12px)", opacity: 0.7},
+                    {transform: `translateX(${String(shift)}px)`, opacity: 0.4},
                     {transform: "translateX(0)", opacity: 1},
                 ],
                 animateSidebarFrame: true,
             };
         }
         if (sidebarKind === "close") {
+            // 有→无侧栏：主区从原位平滑向左侧舒展填满，避免瞬间左跳 275px。
+            const shift = clampedShift !== 0 ? clampedShift : 96;
             return {
                 mode,
-                durationMs: 180,
+                durationMs: 260,
                 easing: EASE_SPRING,
                 sidebarKeyframes: [],
                 mainKeyframes: [
-                    {transform: "translateX(12px)", opacity: 0.7},
+                    {transform: `translateX(${String(shift)}px)`, opacity: 0.4},
                     {transform: "translateX(0)", opacity: 1},
                 ],
                 animateSidebarFrame: false,
             };
         }
-        // 同有侧栏或均无侧栏：外框 0px 绝对静止，120ms 纯净静淡。
+        // 同有侧栏（或均无侧栏）：外框 0.00px 绝对静止；写作↔IDE 若伴随活动栏位移动（如 57px），主区同步平滑跟位。
         return {
             mode,
-            durationMs: 120,
-            easing: EASE_FADE,
+            durationMs: 200,
+            easing: clampedShift !== 0 ? EASE_SPRING : EASE_FADE,
             sidebarKeyframes: [{opacity: 0}, {opacity: 1}],
-            mainKeyframes: [{opacity: 0}, {opacity: 1}],
+            mainKeyframes: clampedShift !== 0
+                ? [{transform: `translateX(${String(clampedShift)}px)`, opacity: 0.45}, {transform: "translateX(0)", opacity: 1}]
+                : [{opacity: 0}, {opacity: 1}],
             animateSidebarFrame: false,
         };
     }
@@ -93,14 +109,14 @@ export function resolveSceneTransitionSpec(
     if (mode === "page-lift") {
         return {
             mode,
-            durationMs: 170,
+            durationMs: 240,
             easing: EASE_OUT,
             sidebarKeyframes: [
-                {opacity: 0, transform: "translateY(8px)"},
+                {opacity: 0, transform: "translateY(16px)"},
                 {opacity: 1, transform: "translateY(0)"},
             ],
             mainKeyframes: [
-                {opacity: 0, transform: "translateY(6px)"},
+                {opacity: 0, transform: "translateY(16px)"},
                 {opacity: 1, transform: "translateY(0)"},
             ],
             animateSidebarFrame: false,
@@ -108,10 +124,10 @@ export function resolveSceneTransitionSpec(
     }
 
     if (mode === "slide") {
-        const dx = direction * 12;
+        const dx = direction * 28;
         return {
             mode,
-            durationMs: 180,
+            durationMs: 240,
             easing: EASE_OUT,
             sidebarKeyframes: [
                 {opacity: 0, transform: `translateX(${String(dx)}px)`},
@@ -125,17 +141,17 @@ export function resolveSceneTransitionSpec(
         };
     }
 
-    // focus（书签聚焦 · 160ms）：外框锁死，内容 0.988 -> 1 极克制微聚焦淡入。
+    // focus（书签聚焦 · 220ms）：外框锁死，内容从 scale(0.972) + opacity 0 清晰光学对焦落回 1。
     return {
         mode: "focus",
-        durationMs: 160,
+        durationMs: 220,
         easing: EASE_OUT,
         sidebarKeyframes: [
-            {opacity: 0, transform: "scale(0.988)"},
+            {opacity: 0, transform: "scale(0.972)"},
             {opacity: 1, transform: "scale(1)"},
         ],
         mainKeyframes: [
-            {opacity: 0, transform: "scale(0.988)"},
+            {opacity: 0, transform: "scale(0.972)"},
             {opacity: 1, transform: "scale(1)"},
         ],
         animateSidebarFrame: false,
@@ -173,6 +189,14 @@ function readReducedMotion(): boolean {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function readVisibleMainLeft(root: HTMLElement | null): number | null {
+    if (root === null) return null;
+    const el = root.querySelector<HTMLElement>('.nb-grid-content:not([inert]) [data-surface-content-region="main"]');
+    if (el === null) return null;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 ? rect.left : null;
+}
+
 export function useSceneTransition(options: UseSceneTransitionOptions): SceneTransitionState {
     const reducedMotion = ref(readReducedMotion());
     const effectiveMode = computed<SceneTransitionMode>(() => (reducedMotion.value ? "none" : options.preference()));
@@ -196,9 +220,14 @@ export function useSceneTransition(options: UseSceneTransitionOptions): SceneTra
     const running: Animation[] = [];
     let seq = 0;
     let releaseFrame = 0;
+    let startFrame = 0;
     let activeTimer: ReturnType<typeof setTimeout> | null = null;
 
     function cancelRunning(): void {
+        if (startFrame) {
+            cancelAnimationFrame(startFrame);
+            startFrame = 0;
+        }
         for (const animation of running.splice(0)) {
             try {
                 animation.cancel();
@@ -227,7 +256,7 @@ export function useSceneTransition(options: UseSceneTransitionOptions): SceneTra
             setSuppressed(false);
             return;
         }
-        // 等两帧确保切景后首帧与次帧附带尺寸更新（如编辑器头高测量）都一步到位，之后恢复 NestedGrid 正常手工收展过渡。
+        // 等两帧确保切景后首帧与次帧附带尺寸更新都一步到位，之后恢复 NestedGrid 正常手工收展过渡。
         releaseFrame = requestAnimationFrame(() => {
             releaseFrame = requestAnimationFrame(() => {
                 releaseFrame = 0;
@@ -244,44 +273,43 @@ export function useSceneTransition(options: UseSceneTransitionOptions): SceneTra
         return idx === -1 ? 0 : idx;
     }
 
-    function playOn(elements: ReadonlyArray<HTMLElement>, keyframes: readonly Keyframe[], duration: number, easing: string): void {
-        if (keyframes.length === 0) return;
+    /**
+     * 先按 `fill: "backwards"` 创建并立刻 `pause()` 锁定第 0 帧起点（绝不先闪终态）；
+     * 返回本批动画，待首帧渲染完成后在 rAF 里统一把 `currentTime` 归零并 `play()`，防止首帧大耗时吃掉动画进度。
+     */
+    function stagePaused(elements: ReadonlyArray<HTMLElement>, keyframes: readonly Keyframe[], duration: number, easing: string): Animation[] {
+        if (keyframes.length === 0) return [];
+        const batch: Animation[] = [];
         for (const el of elements) {
             if (typeof el.animate !== "function") continue;
-            const animation = el.animate([...keyframes], {duration, easing});
+            const animation = el.animate([...keyframes], {duration, easing, fill: "backwards"});
+            if (typeof animation.pause === "function") animation.pause();
             running.push(animation);
+            batch.push(animation);
         }
+        return batch;
     }
 
     let prevKey = `${options.mode() ?? "ide"}:${options.sceneId() ?? ""}`;
     let prevIndex = orderIndex(options.mode(), options.sceneId());
     let prevSidebar = options.sidebarVisible();
 
-    // 必须用 flush: "sync"：在 NestedGrid 的 layers watcher 运行 motion.update() 之前先把 suppressGridMotion 打开。
+    // 必须用 flush: "sync"：在 NestedGrid 的 pre-flush watcher 之前屏蔽网格几何过渡，并捕获切景前主区左缘与侧栏状态。
     watch(
         () => `${options.mode() ?? "ide"}:${options.sceneId() ?? ""}`,
         (nextKey) => {
             const nextIndex = orderIndex(options.mode(), options.sceneId());
-            const nextSidebar = options.sidebarVisible();
             if (nextKey === prevKey) {
-                prevSidebar = nextSidebar;
+                prevSidebar = options.sidebarVisible();
                 return;
             }
             const direction: 1 | -1 = nextIndex >= prevIndex ? 1 : -1;
-            const sidebarKind: SidebarTransitionKind = prevSidebar && nextSidebar
-                ? "same"
-                : !prevSidebar && nextSidebar
-                    ? "open"
-                    : prevSidebar && !nextSidebar
-                        ? "close"
-                        : "none";
+            const hadSidebar = prevSidebar;
+            const beforeMainLeft = effectiveMode.value === "drawer" ? readVisibleMainLeft(options.surfaceRoot()) : null;
 
             prevKey = nextKey;
             prevIndex = nextIndex;
-            prevSidebar = nextSidebar;
-
             lastDirection.value = direction === 1 ? "forward" : "backward";
-            lastSidebarKind.value = sidebarKind;
 
             // 所有 6 档模式（含 drawer/crossfade/none）在切景瞬间都让 NestedGrid 0ms 一步到位，
             // 彻底消灭同有侧栏 0px 重长与动画帧内百次 Layout。
@@ -289,15 +317,32 @@ export function useSceneTransition(options: UseSceneTransitionOptions): SceneTra
             cancelRunning();
 
             const currentSeq = (seq += 1);
-            const spec = resolveSceneTransitionSpec(effectiveMode.value, direction, sidebarKind);
+            const currentMode = effectiveMode.value;
 
             void nextTick(() => {
                 if (currentSeq !== seq) return;
+                // 新场景的侧栏投影在渲染更新后已就绪，此时读取 `sidebarVisible()` 才是新场景的真实状态。
+                const hasSidebar = options.sidebarVisible();
+                prevSidebar = hasSidebar;
+                const sidebarKind: SidebarTransitionKind = hadSidebar && hasSidebar
+                    ? "same"
+                    : !hadSidebar && hasSidebar
+                        ? "open"
+                        : hadSidebar && !hasSidebar
+                            ? "close"
+                            : "none";
+                lastSidebarKind.value = sidebarKind;
+
                 releaseSuppress();
-                if (spec === null) return;
+                if (currentMode === "none") return;
 
                 const root = options.surfaceRoot();
                 if (root === null) return;
+
+                const afterMainLeft = currentMode === "drawer" ? readVisibleMainLeft(root) : null;
+                const mainDeltaX = beforeMainLeft !== null && afterMainLeft !== null ? beforeMainLeft - afterMainLeft : 0;
+                const spec = resolveSceneTransitionSpec(currentMode, direction, sidebarKind, mainDeltaX);
+                if (spec === null) return;
 
                 const sidebarTargets = spec.animateSidebarFrame
                     ? [...root.querySelectorAll<HTMLElement>('[data-surface-region="sidebar"]:not([inert])')]
@@ -306,17 +351,37 @@ export function useSceneTransition(options: UseSceneTransitionOptions): SceneTra
                     ...root.querySelectorAll<HTMLElement>('.nb-grid-content:not([inert]) [data-surface-content-region="main"]'),
                 ];
 
-                playOn(sidebarTargets, spec.sidebarKeyframes, spec.durationMs, spec.easing);
-                playOn(mainTargets, spec.mainKeyframes, spec.durationMs, spec.easing);
+                const staged = [
+                    ...stagePaused(sidebarTargets, spec.sidebarKeyframes, spec.durationMs, spec.easing),
+                    ...stagePaused(mainTargets, spec.mainKeyframes, spec.durationMs, spec.easing),
+                ];
 
-                if (running.length > 0 || spec.durationMs > 0) {
-                    active.value = true;
+                if (staged.length === 0) return;
+
+                active.value = true;
+                const beginPlayback = (): void => {
+                    if (currentSeq !== seq) return;
+                    startFrame = 0;
+                    for (const animation of staged) {
+                        try {
+                            animation.currentTime = 0;
+                            if (typeof animation.play === "function") animation.play();
+                        } catch {
+                            // 节点已卸载时忽略。
+                        }
+                    }
                     activeTimer = setTimeout(() => {
                         if (currentSeq !== seq) return;
                         activeTimer = null;
                         running.length = 0;
                         active.value = false;
-                    }, spec.durationMs + 20);
+                    }, spec.durationMs + 40);
+                };
+
+                if (typeof requestAnimationFrame === "function") {
+                    startFrame = requestAnimationFrame(beginPlayback);
+                } else {
+                    beginPlayback();
                 }
             });
         },

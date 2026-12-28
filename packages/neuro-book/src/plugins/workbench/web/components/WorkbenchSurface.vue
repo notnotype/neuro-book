@@ -49,12 +49,14 @@ const props = withDefaults(defineProps<{
     gesturing?: boolean;
     /** 画出来的浮动窗：矩形已夹取，拖动中是预览。 */
     floats?: ReadonlyArray<GridFloatInput>;
+    /** 不画标签条的主画布编辑组 id（如因果/编排景）：切换瞬间同步按 0 头高排版，不等 ResizeObserver 晚一帧回调导致主区竖跳 40px。 */
+    stagePanel?: string | null;
     /**
      * 切换容器时卡片不动、里面的内容滚过去（输出 42，网格的交换）：和那次提交在同一个同步段里给，`token` 变了才算新的。缝宽与裁切窗由这里按主题补上：
      * 内容裁在这一列的卡片里，滑走的与换上来的之间隔一条缝。
      */
     swap?: Omit<GridSwap, "gap" | "window"> | null;
-}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, lifted: null, dragging: false, gesturing: false, floats: () => [], swap: null});
+}>(), {maximized: null, disabled: false, titleOnlyPanels: () => new Set<string>(), ownHeads: () => new Map<string, number>(), slotPanel: null, lifted: null, dragging: false, gesturing: false, floats: () => [], stagePanel: null, swap: null});
 
 const emit = defineEmits<{
     (event: "extent", extent: GridExtent | null): void;
@@ -207,11 +209,26 @@ const vEditorHead: Directive<HTMLElement> = {
     },
 };
 
+/**
+ * 解析编辑组此刻的头高：
+ * 场景在有标签条（写作/设定，40px）与无标签条（因果/编排，0px）之间切换时，不等 ResizeObserver 下一帧回报，
+ * 按同步已知的 `stagePanel` 立即给出精确初值，彻底消除主区切换后 36–125ms 的 40px 竖跳。
+ */
+function resolveEditorHeadHeight(panel: string): number {
+    const measured = editorHeadHeights.value[panel];
+    if (panel === props.stagePanel) {
+        if (measured === undefined || measured === EDITOR_HEAD_ONE_ROW) return 0;
+        return measured;
+    }
+    if (measured === undefined || measured === 0) return EDITOR_HEAD_ONE_ROW;
+    return measured;
+}
+
 const contents = computed(() => {
     // 垫底的分节（投影的 `fillers`，一列全部收起时最后一节，输出 11）外框拉到了底，内容层会按外框摆出它的内容：它仍是收起的，内容不显示、不可交互。
     // 只给垫底的：别的收起的分节外框只有标题行高，被拉开时内容在拖动中就出现（输出 12）。
     const fillers = props.projection.fillers;
-    const laid = layoutContents(props.doc, (panel) => editorHeadHeights.value[panel] ?? EDITOR_HEAD_ONE_ROW, headless.value);
+    const laid = layoutContents(props.doc, resolveEditorHeadHeight, headless.value);
     // 编辑器标签切得勤、正文大：没选中时也留着排版，选中那一下不现排（`ui/nested-grid` 的停放）。
     return laid.map((item) => {
         const keepLaidOut = props.doc.panels[item.leaf]?.role === "editor" ? {keepLaidOut: true} : {};
