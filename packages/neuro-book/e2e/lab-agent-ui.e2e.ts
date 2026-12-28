@@ -42,7 +42,8 @@ const labState = (page: Page) => page.evaluate(() => (window as unknown as {__nb
 async function openScene(page: Page, component: string, scene: string, viewport = "phone"): Promise<void> {
     await page.setViewportSize({width: 1440, height: 1100});
     await page.goto(`${dev.pageUrl}lab?c=${component}&s=${scene}&vp=${viewport}&tab=events`);
-    await expect.poll(async () => (await labState(page))?.ready).toBe(true);
+    // Lab 走 Vite 开发服务、首次加载约两千余个 ESM 模块，高负载下可能超过缺省 15s。
+    await expect.poll(async () => (await labState(page))?.ready, {timeout: 45_000}).toBe(true);
     await frames(page);
 }
 
@@ -187,7 +188,7 @@ test.describe("对话视图的消息流", () => {
     });
 
     test("正在读过程时运行结束：最终回复停在原处，焦点从过程移到整轮摘要行", async ({page}) => {
-        await openScene(page, "AgentConversationView", "running", "390x560");
+        await openScene(page, "AgentConversationView", "running", "390x520");
         await labAction(page, "stream");
         const collapsed = page.locator(".acv-process [data-chain-summary][aria-expanded='false']");
         for (let round = 0; round < 8 && await collapsed.count() > 0; round += 1) await collapsed.first().click();
@@ -598,14 +599,14 @@ test.describe("重取开场与清空上下文的线（ui/agent-conversation-view
             // 前提：有轮次的场景里，助手气泡、头像与整轮摘要这些选择器确实选得到，下面“没有”才有意义。
             await openScene(page, "AgentConversationView", texts.scene, "390x700");
             await expect(page.locator("[data-agent-stream] [data-role='assistant']").first()).toBeVisible();
-            await expect(page.locator("[data-agent-stream] .acv-avatar").first()).toBeVisible();
+            await expect(page.locator("[data-agent-stream] .acv-avatar, [data-agent-stream] [data-turn-avatar]").first()).toBeVisible();
             await expect(page.locator("[data-agent-stream] [data-turn-summary]")).toHaveCount(1);
             await expectNoHorizontalOverflow(page);
 
             await openScene(page, "AgentConversationView", texts.empty, "390x700");
             await expect(streamLines(page)).toHaveText([texts.cleared, texts.reloaded]);
             await expect(page.locator("[data-agent-stream] [data-role]")).toHaveCount(0);
-            await expect(page.locator("[data-agent-stream] .acv-avatar")).toHaveCount(0);
+            await expect(page.locator("[data-agent-stream] .acv-avatar, [data-agent-stream] [data-turn-avatar]")).toHaveCount(0);
             await expect(page.locator("[data-agent-stream] [data-turn-summary]")).toHaveCount(0);
             // 线本身：不在助手或用户一侧的消息里，也不在气泡里（没有轮次时它们挂在一个只装线的外层里，外层不画头像与角色名）。
             expect(await streamLines(page).evaluateAll((items) => items.map((item) => item.closest("[data-role], .acv-bubble") !== null))).toEqual([false, false]);

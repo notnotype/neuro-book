@@ -176,11 +176,10 @@ test("几场聊天：缺省收着；新开、切换各有各的历史；副聊�
     await expect(rows(page)).toHaveCount(1);
     await expect(row(page, MAIN)).toHaveAttribute("aria-current", "true");
     await expect(chat(page).getByText("主聊天收到。")).toBeVisible();
-    // 重新打开页面：删掉的不回来，展开着的回到收起。
+    // 重新打开页面：删掉的不回来，展开状态被记住（delegates.md 输出 2）。
     await page.reload();
     await expandList(page);
-    await expect(treeToggle(page)).toHaveAttribute("aria-expanded", "false");
-    await treeToggle(page).click();
+    await expect(treeToggle(page)).toHaveAttribute("aria-expanded", "true");
     await expect(rows(page)).toHaveCount(1);
 });
 

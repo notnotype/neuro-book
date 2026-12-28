@@ -420,12 +420,11 @@ test("窗口太窄：点展开按钮不展开（预算拒绝），按钮写“�
     await expect.poll(async () => JSON.stringify((await savedDoc(page, layoutDatabase))?.panels.auxiliarybar?.rail ?? {})).toContain("expanded");
 });
 
-// 覆盖 ui/workbench-layout.md 输出 50“展开时的版式”、conversation.md 输出 57“展开”：右栏有几个容器时展开后顶行左边是横排的入口带、右边是视图段的按钮，
-// 名单在下面；只剩消息时入口带不画、顶行只有视图段的按钮，没有窄列，底段还在；收起后入口带回来。
-test("展开时的版式：顶行左边入口带、右边加号；只剩消息时入口带不画、底段还在，没有窄列；收起后入口带回来", async ({page}) => {
+// 覆盖 ui/workbench-layout.md 输出 50“展开时的版式”、conversation.md 输出 57“展开”：右栏有几个容器时展开后顶行横排入口带，
+// 名单（自带搜索框与 Bots 加号）在它下面；只剩消息时入口带不画，没有窄列，底段还在；收起后入口带回来。
+test("展开时的版式：顶行横排入口带、名单在它下面；只剩消息时入口带不画、底段还在，没有窄列；收起后入口带回来", async ({page}) => {
     await openWorkbench(page);
     const entries = band(page).locator("[data-tool-entry]");
-    const head = railSegment(page, "head");
     await expect(band(page)).toBeVisible();
     await expect(band(page)).toHaveAttribute("data-tool-band-axis", "y");
     // 消息、本章剧情、“会话”、“Codex”、“扮演”与“工作流运行”的视图，六个容器。
@@ -434,11 +433,10 @@ test("展开时的版式：顶行左边入口带、右边加号；只剩消息�
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
     await expect(band(page)).toHaveAttribute("data-tool-band-axis", "x");
     await expect(band(page)).toBeVisible();
-    const [bandBox, headBox, listBox] = [await boxOf(band(page)), await boxOf(head), await boxOf(listPanel(page))];
-    // 同一行：入口带在左、视图段的按钮在右，名单在这一行下面。
-    expect(Math.abs(bandBox.y + bandBox.height / 2 - (headBox.y + headBox.height / 2))).toBeLessThanOrEqual(4);
-    expect(bandBox.x).toBeLessThan(headBox.x);
-    expect(Math.max(bandBox.y + bandBox.height, headBox.y + headBox.height)).toBeLessThanOrEqual(listBox.y + 1);
+    const [bandBox, listBox] = [await boxOf(band(page)), await boxOf(listPanel(page))];
+    // 入口带横排在顶行，名单在它下面且自带“添一位 Bot”加号。
+    expect(bandBox.y + bandBox.height).toBeLessThanOrEqual(listBox.y + 1);
+    await expect(listPanel(page).locator("[data-messages-add-bot]")).toBeVisible();
     await expandButton(page).click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "collapsed");
 
