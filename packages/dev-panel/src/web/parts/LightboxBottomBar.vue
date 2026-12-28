@@ -6,14 +6,16 @@ import type {QuestionState} from "../host/types.js";
 import type {LightboxMark} from "../bridge/protocol.js";
 
 /**
- * 放大看图底部的悬浮快捷作答与标注步进条（t29 第 2 批）：
+ * 放大看图底部的悬浮快捷作答与标注步进条（t29 第 2–3 批）：
  * 选答直接写同一份答复草稿，实时同步到页面与右下核对单；
- * “按我说的来”输入框与文字题输入框均采用 1–4 行整数行高自动长高（18px/行，超过 4 行框内滚动且不切半行），
- * 长高时向上伸展并经 `height-change` 通知放大画布让出图片可用高度，清空后缩回 1 行。
- * 契约见同名 .md。
+ * - 文字题输入框：1–4 行整数行高（18px/行）自动长高，超过 4 行框内滚动；
+ * - “按我说的来”输入框：打开至少 4 行（72px），随内容自动长高到可用高度约四成后框内滚动，支持右下角竖向拖高并记住手动高度；
+ * - 多选题“按我说的来”旁提供可见“不选这项”按钮，点后取消勾选并清掉说明文字（先前写了字时给出轻量“撤回”条）。
+ * 长高时向上伸展并经 `height-change` 通知放大画布让出图片可用高度。契约见同名 .md。
  */
 const LINE_HEIGHT_PX = 18;
-const MAX_VISIBLE_LINES = 4;
+const TEXT_MAX_VISIBLE_LINES = 4;
+const OTHER_MIN_VISIBLE_LINES = 4;
 
 const props = withDefaults(defineProps<{
     question: QuestionState | null;
@@ -43,6 +45,12 @@ const otherInputEl = ref<HTMLTextAreaElement | null>(null);
 const textInputEl = ref<HTMLTextAreaElement | null>(null);
 const otherEditorOpen = ref(false);
 const composing = ref(false);
+/** 多选题点击“不选这项”清空已有文字后，保留一次轻量撤回记录（沿用本条现有还原条习惯）。 */
+const clearedOtherUndo = ref<{questionId: string; optionValue: string; text: string} | null>(null);
+/** 按题号记住用户手动从右下角拖出来的“按我说的来”输入框高度（px），后续自动长高不覆盖。 */
+const manualOtherHeights = new Map<string, number>();
+let lastAutoOtherHeight: number | null = null;
+let syncingOtherHeight = false;
 
 const hasQuestion = computed(() => props.question !== null);
 const hasMarks = computed(() => props.marks.length > 0);
@@ -112,9 +120,12 @@ const otherSelected = computed(() => {
 
 watch(() => props.question?.question.id ?? null, () => {
     otherEditorOpen.value = false;
+    clearedOtherUndo.value = null;
+    lastAutoOtherHeight = null;
 });
 watch(otherSelected, (selected) => {
     if (!selected) otherEditorOpen.value = false;
+    else clearedOtherUndo.value = null;
 });
 
 const activeMark = computed<LightboxMark | null>(() => {
@@ -138,11 +149,43 @@ function focusOtherInput(): void {
     void nextTick(() => {
         const el = otherInputEl.value;
         if (!el) return;
-        syncTextarea(el);
+        syncOtherTextarea(el);
         el.focus({preventScroll: true});
         const len = el.value.length;
         el.setSelectionRange(len, len);
     });
+}
+
+function uncheckMultiOther(): void {
+    const state = props.question;
+    if (!state || disabled.value || state.question.type !== "multi") return;
+    const q = state.question;
+    const otherVal = otherOptionValue(q);
+    if (otherVal === null) return;
+    const prev = Array.isArray(currentValue.value) ? [...(currentValue.value as string[])] : [];
+    const matched = prev.find((v) => v === otherVal || v === BUILTIN_OTHER_VALUE) ?? otherVal;
+    const next = prev.filter((v) => v !== otherVal && v !== BUILTIN_OTHER_VALUE);
+    const priorText = currentComment.value;
+    otherEditorOpen.value = false;
+    emit("pick-option", q.id, next);
+    if (priorText !== "") {
+        emit("update-comment", q.id, "");
+    }
+    clearedOtherUndo.value = priorText.trim() !== ""
+        ? {questionId: q.id, optionValue: matched, text: priorText}
+        : null;
+}
+
+function restoreClearedOther(): void {
+    const pending = clearedOtherUndo.value;
+    const state = props.question;
+    if (!pending || !state || disabled.value || state.question.id !== pending.questionId) return;
+    clearedOtherUndo.value = null;
+    const prev = Array.isArray(currentValue.value) ? [...(currentValue.value as string[])] : [];
+    if (!prev.includes(pending.optionValue)) prev.push(pending.optionValue);
+    emit("pick-option", pending.questionId, prev);
+    emit("update-comment", pending.questionId, pending.text);
+    focusOtherInput();
 }
 
 function isEditorActive(): boolean {
@@ -187,14 +230,15 @@ function onOptionClick(opt: QuickOption): void {
             focusOtherInput();
             return;
         }
+        if (!added && isOther) {
+            uncheckMultiOther();
+            return;
+        }
         if (added) prev.push(strVal);
         else prev.splice(idx, 1);
+        if (added && isOther) clearedOtherUndo.value = null;
         emit("pick-option", q.id, prev);
-        if (added && isOther) {
-            focusOtherInput();
-        } else if (!added && isOther) {
-            otherEditorOpen.value = false;
-        }
+        if (added && isOther) focusOtherInput();
         return;
     }
     emit("pick-option", q.id, opt.value);
@@ -222,8 +266,9 @@ function reportDockHeight(): void {
         // 无布局引擎（如 JSDOM 单测）时按可见控件与当前输入框行高推算预留高度。
         const textH = textInputEl.value ? (Number.parseInt(textInputEl.value.style.height, 10) || LINE_HEIGHT_PX) : LINE_HEIGHT_PX;
         const barH = Math.max(38, textH + 20);
+        const otherMinH = OTHER_MIN_VISIBLE_LINES * LINE_HEIGHT_PX;
         const otherH = props.question && otherSelected.value && otherEditorOpen.value
-            ? (Number.parseInt(otherInputEl.value?.style.height ?? "", 10) || LINE_HEIGHT_PX) + 22
+            ? (Number.parseInt(otherInputEl.value?.style.height ?? "", 10) || otherMinH) + 46
             : 0;
         dockH = barH + (otherH > 0 ? otherH + 8 : 0);
     }
@@ -235,12 +280,23 @@ function reportDockHeight(): void {
     }
 }
 
-/**
- * 1–4 行自动长高、超过 4 行框内滚动（不切半行）：
- * textarea 本体 padding=0、border=0、line-height=18px，内容高度精确对齐 18px 整倍数，
- * 避免 Chrome 滚动时把第 5 行顶部裁进 padding-bottom。
- */
-function syncTextarea(el: HTMLTextAreaElement | null): void {
+function otherMaxAutoLines(): number {
+    const vh = typeof window !== "undefined" && window.innerHeight > 0 ? window.innerHeight : 900;
+    // 扣掉放大看图顶栏与底部主操作条后取可用高度的四成，并按 18px 行高整行对齐，不切半行。
+    const available = Math.max(240, vh - 160);
+    return Math.max(OTHER_MIN_VISIBLE_LINES, Math.floor((available * 0.4) / LINE_HEIGHT_PX));
+}
+
+function measureTextareaLines(el: HTMLTextAreaElement, probeHeightPx: number): number {
+    el.style.height = `${probeHeightPx}px`;
+    const rawScroll = el.scrollHeight;
+    return rawScroll > 0
+        ? Math.max(1, Math.ceil((rawScroll - 1) / LINE_HEIGHT_PX))
+        : Math.max(1, el.value.split("\n").length);
+}
+
+/** 文字题输入框：1–4 行自动长高，超过 4 行框内滚动（不切半行）。 */
+function syncTextTextarea(el: HTMLTextAreaElement | null): void {
     if (!el) return;
     if (el.value === "" && !composing.value) {
         el.style.height = `${LINE_HEIGHT_PX}px`;
@@ -254,14 +310,10 @@ function syncTextarea(el: HTMLTextAreaElement | null): void {
     const prevScrollHeight = el.scrollHeight;
     const prevClientHeight = el.clientHeight;
 
-    el.style.height = `${LINE_HEIGHT_PX}px`;
-    const rawScroll = el.scrollHeight;
-    const lines = rawScroll > 0
-        ? Math.max(1, Math.ceil((rawScroll - 1) / LINE_HEIGHT_PX))
-        : Math.max(1, el.value.split("\n").length);
-    const clampedLines = Math.min(MAX_VISIBLE_LINES, lines);
+    const lines = measureTextareaLines(el, LINE_HEIGHT_PX);
+    const clampedLines = Math.min(TEXT_MAX_VISIBLE_LINES, lines);
     const nextHeight = clampedLines * LINE_HEIGHT_PX;
-    const scrollable = lines > MAX_VISIBLE_LINES;
+    const scrollable = lines > TEXT_MAX_VISIBLE_LINES;
 
     el.style.height = `${nextHeight}px`;
     el.style.overflowY = scrollable ? "auto" : "hidden";
@@ -275,13 +327,86 @@ function syncTextarea(el: HTMLTextAreaElement | null): void {
     reportDockHeight();
 }
 
+/**
+ * “按我说的来”输入框：打开至少 4 行（72px），随内容自动长高到可用高度约四成后框内滚动；
+ * 一旦用户拖过右下角调高度，记住手动高度并不再被自动长高覆盖。
+ */
+function syncOtherTextarea(el: HTMLTextAreaElement | null): void {
+    if (!el) return;
+    const qid = props.question?.question.id ?? null;
+    const minHeight = OTHER_MIN_VISIBLE_LINES * LINE_HEIGHT_PX;
+    const manual = qid ? manualOtherHeights.get(qid) : undefined;
+    if (manual !== undefined) {
+        syncingOtherHeight = true;
+        el.style.height = `${manual}px`;
+        el.style.overflowY = "auto";
+        syncingOtherHeight = false;
+        reportDockHeight();
+        return;
+    }
+    const maxLines = otherMaxAutoLines();
+    if (el.value === "" && !composing.value) {
+        syncingOtherHeight = true;
+        el.style.height = `${minHeight}px`;
+        el.style.overflowY = "hidden";
+        el.scrollTop = 0;
+        lastAutoOtherHeight = minHeight;
+        syncingOtherHeight = false;
+        reportDockHeight();
+        return;
+    }
+    const wasScrollable = el.style.overflowY === "auto";
+    const prevScrollTop = el.scrollTop;
+    const prevScrollHeight = el.scrollHeight;
+    const prevClientHeight = el.clientHeight;
+
+    syncingOtherHeight = true;
+    const lines = measureTextareaLines(el, minHeight);
+    const clampedLines = Math.min(maxLines, Math.max(OTHER_MIN_VISIBLE_LINES, lines));
+    const nextHeight = clampedLines * LINE_HEIGHT_PX;
+    const scrollable = lines > maxLines;
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = scrollable ? "auto" : "hidden";
+    lastAutoOtherHeight = nextHeight;
+    syncingOtherHeight = false;
+
+    if (scrollable) {
+        const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
+        const wasNearBottom = !wasScrollable || (prevScrollHeight > 0 && prevScrollTop + prevClientHeight >= prevScrollHeight - LINE_HEIGHT_PX);
+        el.scrollTop = atEnd && wasNearBottom ? Math.max(0, el.scrollHeight - el.clientHeight) : prevScrollTop;
+    } else {
+        el.scrollTop = 0;
+    }
+    reportDockHeight();
+}
+
+function captureManualOtherHeight(el: HTMLTextAreaElement | null): void {
+    if (!el || syncingOtherHeight) return;
+    const qid = props.question?.question.id ?? null;
+    if (!qid) return;
+    const minHeight = OTHER_MIN_VISIBLE_LINES * LINE_HEIGHT_PX;
+    const inlineH = Number.parseFloat(el.style.height);
+    const measured = Number.isFinite(inlineH) && inlineH > 0 ? Math.round(inlineH) : Math.round(el.getBoundingClientRect().height);
+    if (measured <= 0) return;
+    const baseline = manualOtherHeights.get(qid) ?? lastAutoOtherHeight;
+    if (baseline !== null && Math.abs(measured - baseline) <= 2) return;
+    const clamped = Math.max(minHeight, measured);
+    manualOtherHeights.set(qid, clamped);
+    syncingOtherHeight = true;
+    el.style.height = `${clamped}px`;
+    el.style.overflowY = "auto";
+    syncingOtherHeight = false;
+    reportDockHeight();
+}
+
 function syncAllTextareas(): void {
-    syncTextarea(textInputEl.value);
-    syncTextarea(otherInputEl.value);
+    syncTextTextarea(textInputEl.value);
+    syncOtherTextarea(otherInputEl.value);
     reportDockHeight();
 }
 
 let dockResizeObserver: ResizeObserver | null = null;
+let otherResizeObserver: ResizeObserver | null = null;
 function onWindowResize(): void {
     syncAllTextareas();
 }
@@ -290,12 +415,15 @@ onMounted(() => {
     if (typeof ResizeObserver !== "undefined") {
         dockResizeObserver = new ResizeObserver(() => reportDockHeight());
         if (dockEl.value) dockResizeObserver.observe(dockEl.value);
+        otherResizeObserver = new ResizeObserver(() => captureManualOtherHeight(otherInputEl.value));
+        if (otherInputEl.value) otherResizeObserver.observe(otherInputEl.value);
     }
     void nextTick(syncAllTextareas);
 });
 onBeforeUnmount(() => {
     window.removeEventListener("resize", onWindowResize);
     dockResizeObserver?.disconnect();
+    otherResizeObserver?.disconnect();
     if (lastReportedReserve !== 0) {
         lastReportedReserve = 0;
         emit("height-change", 0);
@@ -308,6 +436,13 @@ watch(dockEl, (el, prev) => {
         void nextTick(syncAllTextareas);
     } else {
         reportDockHeight();
+    }
+});
+watch(otherInputEl, (el, prev) => {
+    if (prev) otherResizeObserver?.unobserve(prev);
+    if (el) {
+        otherResizeObserver?.observe(el);
+        void nextTick(() => syncOtherTextarea(el));
     }
 });
 watch(
@@ -323,7 +458,7 @@ function onTextInput(event: Event): void {
     const el = event.target as HTMLTextAreaElement;
     if (!state || disabled.value) return;
     emit("pick-option", state.question.id, el.value);
-    syncTextarea(el);
+    syncTextTextarea(el);
 }
 
 function onOtherInput(event: Event): void {
@@ -331,20 +466,22 @@ function onOtherInput(event: Event): void {
     const el = event.target as HTMLTextAreaElement;
     if (!state || disabled.value) return;
     emit("update-comment", state.question.id, el.value);
-    syncTextarea(el);
+    syncOtherTextarea(el);
 }
 
-function onTextareaPaste(event: Event): void {
+function onTextareaPaste(event: Event, kind: "other" | "text"): void {
     const el = event.target as HTMLTextAreaElement;
-    void nextTick(() => syncTextarea(el));
+    void nextTick(() => (kind === "other" ? syncOtherTextarea(el) : syncTextTextarea(el)));
 }
 
 function onCompositionStart(): void {
     composing.value = true;
 }
 
-function onCompositionUpdate(event: Event): void {
-    syncTextarea(event.target as HTMLTextAreaElement);
+function onCompositionUpdate(event: Event, kind: "other" | "text"): void {
+    const el = event.target as HTMLTextAreaElement;
+    if (kind === "other") syncOtherTextarea(el);
+    else syncTextTextarea(el);
 }
 
 function onCompositionEnd(event: Event, kind: "other" | "text"): void {
@@ -355,7 +492,8 @@ function onCompositionEnd(event: Event, kind: "other" | "text"): void {
         if (kind === "other") emit("update-comment", state.question.id, el.value);
         else emit("pick-option", state.question.id, el.value);
     }
-    syncTextarea(el);
+    if (kind === "other") syncOtherTextarea(el);
+    else syncTextTextarea(el);
 }
 
 function onOtherKeydown(event: KeyboardEvent): void {
@@ -390,26 +528,57 @@ function onTextKeydown(event: KeyboardEvent): void {
             class="nbdev-lb-other-pop"
             data-lightbox-other-pop="true"
         >
-            <label class="nbdev-lb-other-label" :for="`lb-other-${question.question.id}`">按我说的来</label>
-            <div class="nbdev-lb-input-shell">
+            <div class="nbdev-lb-other-head">
+                <label class="nbdev-lb-other-label" :for="`lb-other-${question.question.id}`">按我说的来</label>
+                <span class="nbdev-lb-other-hint">Shift+Enter 换行 · Enter 收起 · 右下角可拖高</span>
+                <button
+                    v-if="question.question.type === 'multi' && !disabled"
+                    type="button"
+                    class="nbdev-lb-other-uncheck"
+                    data-lightbox-other-uncheck="true"
+                    @click="uncheckMultiOther"
+                >
+                    不选这项
+                </button>
+            </div>
+            <div class="nbdev-lb-input-shell nbdev-lb-other-shell">
                 <textarea
                     :id="`lb-other-${question.question.id}`"
                     ref="otherInputEl"
-                    rows="1"
+                    rows="4"
                     class="nbdev-lb-autogrow-ta nbdev-lb-other-input"
                     :value="currentComment"
                     :disabled="disabled"
-                    placeholder="写下想法（Shift+Enter 换行，Enter 收起）"
+                    placeholder="写下你的想法，按你说的来…"
                     aria-label="其他，按我说的来具体说明"
                     data-lightbox-other-input="true"
                     @input="onOtherInput"
-                    @paste="onTextareaPaste"
+                    @paste="onTextareaPaste($event, 'other')"
                     @compositionstart="onCompositionStart"
-                    @compositionupdate="onCompositionUpdate"
+                    @compositionupdate="onCompositionUpdate($event, 'other')"
                     @compositionend="onCompositionEnd($event, 'other')"
                     @keydown="onOtherKeydown"
+                    @mouseup="captureManualOtherHeight(otherInputEl)"
+                    @pointerup="captureManualOtherHeight(otherInputEl)"
                 />
             </div>
+        </div>
+
+        <div
+            v-else-if="question && clearedOtherUndo && clearedOtherUndo.questionId === question.question.id && !disabled"
+            class="nbdev-lb-undo-pop"
+            role="status"
+            data-lightbox-other-undo-bar="true"
+        >
+            <span class="nbdev-lb-undo-text">已取消“按我说的来”并清空文字</span>
+            <button
+                type="button"
+                class="nbdev-lb-problem-undo"
+                data-lightbox-other-undo="true"
+                @click="restoreClearedOther"
+            >
+                撤回
+            </button>
         </div>
 
         <div
@@ -460,9 +629,9 @@ function onTextKeydown(event: KeyboardEvent): void {
                                 :aria-label="question.question.label"
                                 data-lightbox-text-input="true"
                                 @input="onTextInput"
-                                @paste="onTextareaPaste"
+                                @paste="onTextareaPaste($event, 'text')"
                                 @compositionstart="onCompositionStart"
-                                @compositionupdate="onCompositionUpdate"
+                                @compositionupdate="onCompositionUpdate($event, 'text')"
                                 @compositionend="onCompositionEnd($event, 'text')"
                                 @keydown="onTextKeydown"
                             />
@@ -574,16 +743,78 @@ function onTextKeydown(event: KeyboardEvent): void {
 
 .nbdev-lb-other-pop {
     pointer-events: auto;
-    width: min(440px, 100%);
+    width: min(640px, 100%);
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 6px 8px 6px 10px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
     border-radius: var(--radius-panel);
     background: var(--bg-panel);
     box-shadow:
         0 0 0 1px var(--control-outline),
         var(--shadow-float);
+}
+
+.nbdev-lb-other-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 22px;
+}
+
+.nbdev-lb-other-hint {
+    flex: 1;
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nbdev-lb-other-uncheck {
+    flex: none;
+    margin-left: auto;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--radius-button-sm);
+    border: 1px solid var(--control-outline);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout),
+                color var(--motion-fast) var(--ease-layout),
+                border-color var(--motion-fast) var(--ease-layout);
+}
+
+.nbdev-lb-other-uncheck:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.nbdev-lb-undo-pop {
+    pointer-events: auto;
+    max-width: min(420px, 100%);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: var(--radius-panel);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    box-shadow:
+        0 0 0 1px var(--control-outline),
+        var(--shadow-float);
+}
+
+.nbdev-lb-undo-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .nbdev-lb-problem-pop {
@@ -628,8 +859,7 @@ function onTextKeydown(event: KeyboardEvent): void {
 
 .nbdev-lb-other-label {
     flex: none;
-    height: 28px;
-    line-height: 28px;
+    line-height: 22px;
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--accent-main);
@@ -646,6 +876,12 @@ function onTextKeydown(event: KeyboardEvent): void {
     border: 1px solid var(--control-outline);
     background: var(--bg-input, var(--bg-main));
     transition: border-color var(--motion-fast) var(--ease-layout);
+}
+
+.nbdev-lb-other-shell {
+    width: 100%;
+    padding: 6px 9px;
+    align-items: stretch;
 }
 
 .nbdev-lb-input-shell:focus-within {
@@ -665,7 +901,6 @@ function onTextKeydown(event: KeyboardEvent): void {
     line-height: 18px;
     height: 18px;
     min-height: 18px;
-    max-height: 72px;
     overflow-x: hidden;
     overflow-y: hidden;
     overflow-wrap: break-word;
@@ -673,6 +908,17 @@ function onTextKeydown(event: KeyboardEvent): void {
     resize: none;
     outline: none;
     box-sizing: content-box;
+}
+
+.nbdev-lb-text-input {
+    max-height: 72px;
+}
+
+.nbdev-lb-other-input {
+    font-size: 13px;
+    min-height: 72px;
+    max-height: 55vh;
+    resize: vertical;
 }
 
 .nbdev-lb-q-bar {
@@ -888,6 +1134,10 @@ function onTextKeydown(event: KeyboardEvent): void {
     }
 
     .nbdev-lb-q-title {
+        display: none;
+    }
+
+    .nbdev-lb-other-hint {
         display: none;
     }
 
