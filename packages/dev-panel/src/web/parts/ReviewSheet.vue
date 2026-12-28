@@ -711,7 +711,7 @@ defineExpose({focusQuestion});
                                 <div class="nbdev-open-head">
                                     <div class="nbdev-open-title-wrap">
                                         <span class="nbdev-open-q">
-                                            <template v-if="!hasLeadingQuestionNumber(state.question.label)"><span class="nbdev-num">{{ index + 1 }}</span>{{ " " }}</template>{{ state.question.label }}
+                                            <template v-if="!hasLeadingQuestionNumber(state.question.label)"><span class="nbdev-num">{{ index + 1 }}.</span>{{ " " }}</template>{{ state.question.label }}
                                         </span>
                                         <span v-if="isNewQuestion(state.question, latestVersion)" class="nbdev-cue-accent">新</span>
                                         <span v-if="!isQuestionOnPage(state.question)" class="nbdev-cue-muted">页面里没有</span>

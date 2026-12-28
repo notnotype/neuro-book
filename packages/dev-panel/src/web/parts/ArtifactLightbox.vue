@@ -3,7 +3,7 @@ import {Button, IconButton, SegmentedControl, Textarea, Tooltip, type SegmentedC
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {MAX_ANNOTATION_NOTE_LENGTH, type AnswerAnnotation, type PercentBox} from "../../core/annotations.js";
 import {layoutMarkLabels, type PlacedLabel} from "../bridge/marks-layout.js";
-import {activeQuestionsInOrder, type AnswerDraft} from "../host/answers.js";
+import {activeQuestionsInOrder, evaluateAnswerDraft, ownFlag, ownString, type AnswerDraft} from "../host/answers.js";
 import {useBackLayer} from "../host/back-layers.js";
 import type {BridgeAnnotationInput, LightboxImageItem, LightboxMark} from "../bridge/protocol.js";
 import {readLightboxCompareMode, writeLightboxCompareMode, type LightboxCompareMode} from "../host/prefs.js";
@@ -12,9 +12,9 @@ import type {QuestionState} from "../host/types.js";
 import LightboxBottomBar from "./LightboxBottomBar.vue";
 
 /**
- * 评审画布的全窗图片放大预览层（t27 阶段 4）：
- * - 滚轮围绕光标缩放（1x..6x）、拖拽平移、双击切换适应/2x、左右键翻页、Esc 逐层关闭；
- * - 同步渲染并缩放 Agent 标注（实时自动避让）与用户草稿标注，放大时可直接回复 Agent 标注或拖拽新建标注；
+ * 评审画布的全窗图片放大预览层（t27 阶段 4、t29 第 2 批）：
+ * - 滚轮与触屏双指缩放（1x..6x）、拖拽平移、放大态双击复原适应窗口、左右键翻页、Esc 与返回键逐层关闭；
+ * - 同步渲染并缩放 Agent 标注（实时自动避让，被迫压字时半透明、悬停变实）与用户草稿标注，放大时可直接回复或框选；
  * - 缺省“单图”铺满窗口，`data-nbdev-compare` 两张对比图可一键切“并排”“叠图”并记住上次选择。
  * 契约见同名 .md。
  */
@@ -49,6 +49,7 @@ const emit = defineEmits<{
     "remove-annotation": [id: string];
     "pick-option": [questionId: string, value: unknown];
     "update-comment": [questionId: string, text: string];
+    "cancel-edit": [questionId: string];
 }>();
 
 const rootEl = ref<HTMLElement | null>(null);
@@ -56,6 +57,7 @@ const lbTopbarEl = ref<HTMLElement | null>(null);
 const lbTooltips = useTopbarTooltips(lbTopbarEl);
 const stageHostEl = ref<HTMLElement | null>(null);
 const composerInputWrap = ref<HTMLElement | null>(null);
+const bottomBarRef = ref<InstanceType<typeof LightboxBottomBar> | null>(null);
 
 const scale = ref(1);
 const panX = ref(0);
@@ -97,6 +99,19 @@ const activeQuestionEntry = computed<{state: QuestionState; index: number} | nul
     const idx = activeQuestions.value.findIndex((entry) => entry.question.id === qid);
     if (idx < 0) return null;
     return {state: activeQuestions.value[idx]!, index: idx + 1};
+});
+
+const activeQuestionProblem = computed<string | null>(() => {
+    const entry = activeQuestionEntry.value;
+    if (!entry || !props.draft) return null;
+    const evaluation = evaluateAnswerDraft(props.questions, props.draft, false);
+    return ownString(evaluation.problems, entry.state.question.id) || null;
+});
+
+const activeQuestionCanCancelEdit = computed<boolean>(() => {
+    const entry = activeQuestionEntry.value;
+    if (!entry || !props.draft) return false;
+    return entry.state.state === "answered" && ownFlag(props.draft.editing, entry.state.question.id);
 });
 
 const activeSingleMarks = computed<LightboxMark[]>(() => {
@@ -168,12 +183,13 @@ watch(() => props.open, (isOpen) => {
         annotateMode.value = false;
         composer.value = null;
         composerNote.value = "";
-        panning.value = null;
-        draggingSplit.value = null;
-        drawing.value = null;
+        resetGestureStates();
+        clearSuppressClick();
         return;
     }
     resetTransform();
+    resetGestureStates();
+    clearSuppressClick();
     splitPct.value = 50;
     marksVisible.value = true;
     annotateMode.value = false;
@@ -192,12 +208,14 @@ useBackLayer(() => props.open && composer.value !== null, () => closeComposer())
 
 watch(activeIndex, () => {
     resetTransform();
+    resetGestureStates();
     composer.value = null;
     syncInitialMarkIndex();
 });
 
 watch(compareMode, () => {
     resetTransform();
+    resetGestureStates();
     composer.value = null;
 });
 
@@ -221,6 +239,8 @@ onMounted(() => {
     window.addEventListener("keydown", onWindowKeydown, true);
     window.addEventListener("pointermove", onWindowPointerMove);
     window.addEventListener("pointerup", onWindowPointerUp);
+    window.addEventListener("pointercancel", onWindowPointerCancel);
+    window.addEventListener("blur", onWindowBlur);
     window.addEventListener("resize", measureViewport);
     if (typeof ResizeObserver !== "undefined") {
         resizeObserver = new ResizeObserver(measureViewport);
@@ -231,7 +251,10 @@ onBeforeUnmount(() => {
     window.removeEventListener("keydown", onWindowKeydown, true);
     window.removeEventListener("pointermove", onWindowPointerMove);
     window.removeEventListener("pointerup", onWindowPointerUp);
+    window.removeEventListener("pointercancel", onWindowPointerCancel);
+    window.removeEventListener("blur", onWindowBlur);
     window.removeEventListener("resize", measureViewport);
+    clearSuppressClick();
     resizeObserver?.disconnect();
 });
 
@@ -281,8 +304,19 @@ function estimateTextWidth(text: string): number {
 }
 
 function visibleMarksOf(item: LightboxImageItem): LightboxMark[] {
-    const hidden = new Set(item.hiddenCategories);
-    return item.agentMarks.filter((m) => !hidden.has(m.categoryId));
+    const hidden = new Set(Array.isArray(item.hiddenCategories) ? item.hiddenCategories : []);
+    const marks = Array.isArray(item.agentMarks) ? item.agentMarks : [];
+    return marks.filter((m) =>
+        m !== null
+        && typeof m === "object"
+        && m.box !== null
+        && typeof m.box === "object"
+        && Number.isFinite(m.box.x)
+        && Number.isFinite(m.box.y)
+        && Number.isFinite(m.box.w)
+        && Number.isFinite(m.box.h)
+        && !hidden.has(m.categoryId),
+    );
 }
 
 function placedMarksOf(item: LightboxImageItem, paneCount: 1 | 2): {marks: LightboxMark[]; placed: Map<string, PlacedLabel>; w: number; h: number} {
@@ -349,10 +383,77 @@ function onDoubleClick(): void {
     }
 }
 
-/** 100% 适配下点一下图或图外空白直接关；放大态仅点图外空白才关，拖动仍是平移。 */
+/**
+ * 100% 适配下点一下图或图外空白直接关；放大态仅点图外空白才关，拖动仍是平移。
+ * 手势安全边界（B1）：
+ * - 双指捏合实时缩放，多指手势期间及结束后的合成 click 一律不误关；
+ * - 单指拖出 >5px 后哪怕再拖回原点松手也视为拖拽，不误关；长按与选字不误关；
+ * - 正在底栏输入（或展开了“按我说的来”浮层）时，点图先收起输入，再点一次才关图；
+ * - pointercancel / window blur 立即清空全部活跃手势态，防止画面粘住。
+ */
 const INTERACTIVE_LB_SELECTOR = 'button, input, textarea, [role="slider"], [data-lightbox-bottom-bar], [data-lightbox-composer]';
-let tapPress: {x: number; y: number; isBlank: boolean} | null = null;
 const BLANK_CLICK_SLOP = 5;
+const LONG_PRESS_MS = 450;
+
+const activePointers = new Map<number, {x: number; y: number}>();
+let pinchState: {
+    startDist: number;
+    startScale: number;
+    startPanX: number;
+    startPanY: number;
+    startMidX: number;
+    startMidY: number;
+    paneRect: DOMRect;
+} | null = null;
+let gestureMultiTouch = false;
+let suppressNextClick = false;
+let suppressClickTimer: ReturnType<typeof setTimeout> | null = null;
+let tapPress: {
+    pointerId: number;
+    x: number;
+    y: number;
+    isBlank: boolean;
+    moved: boolean;
+    downAt: number;
+    hadSelection: boolean;
+    hadFocusedEditor: boolean;
+} | null = null;
+
+function clearSuppressClick(): void {
+    suppressNextClick = false;
+    if (suppressClickTimer !== null) {
+        clearTimeout(suppressClickTimer);
+        suppressClickTimer = null;
+    }
+}
+
+function markSuppressClick(): void {
+    suppressNextClick = true;
+    if (suppressClickTimer !== null) clearTimeout(suppressClickTimer);
+    suppressClickTimer = setTimeout(() => {
+        suppressNextClick = false;
+        suppressClickTimer = null;
+    }, 350);
+}
+
+function resetGestureStates(): void {
+    activePointers.clear();
+    pinchState = null;
+    panning.value = null;
+    draggingSplit.value = null;
+    drawing.value = null;
+    tapPress = null;
+    gestureMultiTouch = false;
+}
+
+function hasNonEmptySelection(): boolean {
+    const sel = window.getSelection?.();
+    return Boolean(sel && !sel.isCollapsed && sel.toString().trim() !== "");
+}
+
+function pointerIdOf(event: PointerEvent): number {
+    return typeof event.pointerId === "number" && Number.isFinite(event.pointerId) ? event.pointerId : 0;
+}
 
 const paneCursorClass = computed(() => {
     if (annotateMode.value) return "cursor-crosshair";
@@ -365,14 +466,57 @@ function isInsideLightboxControl(target: EventTarget | null): boolean {
 }
 
 function onPanePointerDown(event: PointerEvent): void {
-    tapPress = null;
-    if (event.button !== 0 || annotateMode.value || composer.value) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (event.pointerType !== "touch" && event.button !== 0) return;
+    if (annotateMode.value || composer.value) return;
     if (isInsideLightboxControl(event.target)) return;
-    event.preventDefault();
-    const isBlank = event.target === event.currentTarget;
-    if (isBlank || scale.value <= 1.05) {
-        tapPress = {x: event.clientX, y: event.clientY, isBlank};
+
+    const pid = pointerIdOf(event);
+    if (activePointers.size === 0) gestureMultiTouch = false;
+    activePointers.set(pid, {x: event.clientX, y: event.clientY});
+
+    if (activePointers.size >= 2) {
+        gestureMultiTouch = true;
+        tapPress = null;
+        panning.value = null;
+        markSuppressClick();
+        if (activePointers.size === 2) {
+            const pts = [...activePointers.values()];
+            const p1 = pts[0]!;
+            const p2 = pts[1]!;
+            const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            const paneEl = (event.currentTarget as HTMLElement | null) ?? stageHostEl.value;
+            const paneRect = paneEl?.getBoundingClientRect() ?? new DOMRect(0, 0, viewportSize.value.w, viewportSize.value.h);
+            pinchState = {
+                startDist: Math.max(10, dist),
+                startScale: scale.value,
+                startPanX: panX.value,
+                startPanY: panY.value,
+                startMidX: (p1.x + p2.x) / 2,
+                startMidY: (p1.y + p2.y) / 2,
+                paneRect,
+            };
+        }
+        event.preventDefault();
+        return;
     }
+
+    // 触屏单指交由 CSS touch-action: none 防止滚动，不提前阻断轻点合成 click；鼠标保留 preventDefault 防止原图拖出虚影。
+    if (event.pointerType !== "touch") event.preventDefault();
+
+    const isBlank = event.target === event.currentTarget;
+    const hadSelection = hasNonEmptySelection();
+    const hadFocusedEditor = bottomBarRef.value?.isEditorActive() === true;
+    tapPress = {
+        pointerId: pid,
+        x: event.clientX,
+        y: event.clientY,
+        isBlank,
+        moved: false,
+        downAt: Date.now(),
+        hadSelection,
+        hadFocusedEditor,
+    };
     if (scale.value > 1.05) {
         panning.value = {startX: event.clientX, startY: event.clientY, originX: panX.value, originY: panY.value};
     }
@@ -382,9 +526,21 @@ function onPanePointerDown(event: PointerEvent): void {
 function onPaneClick(event: MouseEvent): void {
     const press = tapPress;
     tapPress = null;
+    if (press) activePointers.delete(press.pointerId);
+    if (suppressNextClick || gestureMultiTouch || activePointers.size > 0) return;
     if (!press || annotateMode.value || composer.value) return;
     if (isInsideLightboxControl(event.target)) return;
+    if (press.moved) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > BLANK_CLICK_SLOP) return;
+    if (Date.now() - press.downAt >= LONG_PRESS_MS) return;
+    if (press.hadSelection || hasNonEmptySelection()) {
+        window.getSelection?.()?.removeAllRanges();
+        return;
+    }
+    if (press.hadFocusedEditor || bottomBarRef.value?.dismissEditor()) {
+        bottomBarRef.value?.dismissEditor();
+        return;
+    }
     if (press.isBlank || scale.value <= 1.05) emit("close");
 }
 
@@ -424,6 +580,36 @@ function onWindowPointerMove(event: PointerEvent): void {
         drawing.value = {...drawing.value, curX: event.clientX, curY: event.clientY};
         return;
     }
+    const pid = pointerIdOf(event);
+    if (activePointers.has(pid)) {
+        activePointers.set(pid, {x: event.clientX, y: event.clientY});
+    }
+    if (tapPress && tapPress.pointerId === pid && !tapPress.moved) {
+        if (Math.hypot(event.clientX - tapPress.x, event.clientY - tapPress.y) > BLANK_CLICK_SLOP) {
+            tapPress.moved = true;
+        }
+    }
+    if (pinchState && activePointers.size >= 2) {
+        const pts = [...activePointers.values()];
+        const p1 = pts[0]!;
+        const p2 = pts[1]!;
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const nextScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(pinchState.startScale * (dist / pinchState.startDist) * 100) / 100));
+        scale.value = nextScale;
+        if (nextScale <= MIN_SCALE) {
+            panX.value = 0;
+            panY.value = 0;
+        } else {
+            const midX = (p1.x + p2.x) / 2;
+            const midY = (p1.y + p2.y) / 2;
+            const cx = pinchState.startMidX - (pinchState.paneRect.left + pinchState.paneRect.width / 2);
+            const cy = pinchState.startMidY - (pinchState.paneRect.top + pinchState.paneRect.height / 2);
+            const ratio = nextScale / pinchState.startScale;
+            panX.value = Math.round(cx - (cx - pinchState.startPanX) * ratio + (midX - pinchState.startMidX));
+            panY.value = Math.round(cy - (cy - pinchState.startPanY) * ratio + (midY - pinchState.startMidY));
+        }
+        return;
+    }
     if (panning.value) {
         panX.value = Math.round(panning.value.originX + (event.clientX - panning.value.startX));
         panY.value = Math.round(panning.value.originY + (event.clientY - panning.value.startY));
@@ -431,6 +617,8 @@ function onWindowPointerMove(event: PointerEvent): void {
 }
 
 function onWindowPointerUp(event: PointerEvent): void {
+    const pid = pointerIdOf(event);
+    activePointers.delete(pid);
     if (draggingSplit.value) {
         draggingSplit.value = null;
         return;
@@ -463,7 +651,34 @@ function onWindowPointerUp(event: PointerEvent): void {
         }
         return;
     }
+    if (pinchState && activePointers.size < 2) {
+        pinchState = null;
+        markSuppressClick();
+        if (activePointers.size === 1 && scale.value > 1.05) {
+            const remaining = [...activePointers.values()][0]!;
+            panning.value = {startX: remaining.x, startY: remaining.y, originX: panX.value, originY: panY.value};
+        } else {
+            panning.value = null;
+        }
+        return;
+    }
+    if (gestureMultiTouch) {
+        markSuppressClick();
+        if (activePointers.size === 0) gestureMultiTouch = false;
+        panning.value = null;
+        return;
+    }
     if (panning.value) panning.value = null;
+}
+
+function onWindowPointerCancel(event: PointerEvent): void {
+    activePointers.delete(pointerIdOf(event));
+    resetGestureStates();
+    markSuppressClick();
+}
+
+function onWindowBlur(): void {
+    resetGestureStates();
 }
 
 const drawingBoxStyle = computed(() => {
@@ -589,6 +804,10 @@ function onWindowKeydown(event: KeyboardEvent): void {
             annotateMode.value = false;
             return;
         }
+        if (bottomBarRef.value?.dismissEditor()) {
+            rootEl.value?.focus({preventScroll: true});
+            return;
+        }
         emit("close");
         return;
     }
@@ -711,23 +930,25 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
         </header>
 
         <!-- 画布主区 -->
-        <div ref="stageHostEl" class="nbdev-lb-stage relative min-h-0 flex-1 overflow-hidden">
+        <div ref="stageHostEl" class="nbdev-lb-stage relative min-h-0 flex-1 overflow-hidden touch-none">
             <!-- 1. 并排对比模式（同步缩放与平移） -->
             <div
                 v-if="effectiveMode === 'side' && comparePair"
                 class="grid h-full w-full grid-cols-2 gap-3 p-3"
-                :class="hasBottomBar ? 'pb-16' : undefined"
+                :class="[paneCursorClass, hasBottomBar ? 'pb-16' : undefined]"
                 data-lightbox-view="side"
+                @pointerdown="onPanePointerDown"
+                @click="onPaneClick"
             >
                 <div
                     v-for="pane in [comparePair.left, comparePair.right]"
                     :key="pane.src + pane.selector"
-                    class="nbdev-lb-pane nbdev-divider relative flex min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border"
+                    class="nbdev-lb-pane nbdev-divider relative flex min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border touch-none"
                     :class="paneCursorClass"
                     @wheel="onWheel"
                     @dblclick="onDoubleClick"
-                    @pointerdown="onPanePointerDown"
-                    @click="onPaneClick"
+                    @pointerdown.stop="onPanePointerDown"
+                    @click.stop="onPaneClick"
                 >
                     <span class="nbdev-lb-caption pointer-events-none absolute top-2 left-2 z-20 rounded-[var(--radius-tag)] px-2 py-0.5 text-[length:var(--text-xs)] font-medium">
                         {{ pane.caption || pane.alt || "图片" }}
@@ -772,7 +993,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                                     :key="`${m.markId}-pill`"
                                     type="button"
                                     class="nbdev-lb-mark pointer-events-auto absolute inline-flex h-[22px] items-center gap-1 rounded-[5px] px-1.5 text-[12px] font-semibold text-white shadow-sm"
-                                    :class="replyForMark(m.markId) ? 'ring-2 ring-white' : undefined"
+                                    :class="[replyForMark(m.markId) ? 'ring-2 ring-white' : undefined, layout.placed.get(m.markId)?.overlapsContent ? 'is-translucent' : undefined]"
                                     :style="{
                                         background: m.color,
                                         left: `${layout.placed.get(m.markId)?.x ?? 0}px`,
@@ -878,6 +1099,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                                 :key="`${m.markId}-pill`"
                                 type="button"
                                 class="nbdev-lb-mark pointer-events-auto absolute inline-flex h-[22px] items-center gap-1 rounded-[5px] px-1.5 text-[12px] font-semibold text-white shadow-sm"
+                                :class="layout.placed.get(m.markId)?.overlapsContent ? 'is-translucent' : undefined"
                                 :style="{
                                     background: m.color,
                                     left: `${layout.placed.get(m.markId)?.x ?? 0}px`,
@@ -998,7 +1220,11 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                                 :key="`${m.markId}-pill`"
                                 type="button"
                                 class="nbdev-lb-mark pointer-events-auto absolute inline-flex h-[22px] items-center gap-1 rounded-[5px] px-1.5 text-[12px] font-semibold text-white shadow-sm"
-                                :class="[replyForMark(m.markId) ? 'ring-2 ring-white' : undefined, m.markId === focusedMarkId ? 'is-focused' : undefined]"
+                                :class="[
+                                    replyForMark(m.markId) ? 'ring-2 ring-white' : undefined,
+                                    m.markId === focusedMarkId ? 'is-focused' : undefined,
+                                    layout.placed.get(m.markId)?.overlapsContent ? 'is-translucent' : undefined,
+                                ]"
                                 :style="{
                                     background: m.color,
                                     left: `${layout.placed.get(m.markId)?.x ?? 0}px`,
@@ -1050,14 +1276,18 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
             <!-- 底部快捷作答条与标注步进条（非标注/回复输入态显示） -->
             <LightboxBottomBar
                 v-if="hasBottomBar"
+                ref="bottomBarRef"
                 :question="activeQuestionEntry?.state ?? null"
                 :question-index="activeQuestionEntry?.index ?? 1"
                 :draft="draft"
                 :disabled-reason="answerDisabledReason"
+                :problem="activeQuestionProblem"
+                :can-cancel-edit="activeQuestionCanCancelEdit"
                 :marks="activeSingleMarks"
                 :active-mark-index="activeMarkIdx"
                 @pick-option="(qId, val) => emit('pick-option', qId, val)"
                 @update-comment="(qId, text) => emit('update-comment', qId, text)"
+                @cancel-edit="(qId) => emit('cancel-edit', qId)"
                 @step-mark="stepActiveMark"
                 @open-mark="(mark) => activeItem && openMarkReply(activeItem, mark)"
             />
@@ -1170,6 +1400,14 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
     border: 0;
     cursor: pointer;
     white-space: nowrap;
+    transition: opacity var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.nbdev-lb-mark.is-translucent {
+    opacity: 0.58;
+}
+.nbdev-lb-mark.is-translucent:hover,
+.nbdev-lb-mark.is-translucent:focus-visible {
+    opacity: 1;
 }
 .nbdev-lb-mark-box.is-focused {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--bg-panel) 85%, transparent);

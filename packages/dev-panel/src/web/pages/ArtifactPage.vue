@@ -16,7 +16,7 @@ import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotatio
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
 import {navigateFromLayers, openBackLayer, useBackLayer} from "../host/back-layers.js";
 import {currentTheme} from "../host/theme.js";
-import {answerText, groupQuestions, hasDraftContent, isQuestionOnPage, nextUnansweredQuestion, ownFlag, ownString, safeAnswerString, setDraftValue, startEditDraftQuestion, type AnswerSubmission} from "../host/answers.js";
+import {answerText, cancelEditDraftQuestion, groupQuestions, hasDraftContent, isQuestionOnPage, nextUnansweredQuestion, ownFlag, ownString, safeAnswerString, setDraftValue, startEditDraftQuestion, type AnswerSubmission} from "../host/answers.js";
 import {readAnswerDraftSummary} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
 import {isEditableTarget} from "../host/shortcuts.js";
@@ -295,6 +295,10 @@ function onLightboxUpdateComment(questionId: string, text: string): void {
         nextCommenting[questionId] = true;
     }
     answerDraft.value = {...base, comments: nextComments, commenting: nextCommenting};
+}
+function onLightboxCancelEdit(questionId: string): void {
+    if (bridgeDisabledReason.value !== null) return;
+    answerDraft.value = cancelEditDraftQuestion(answerDraft.value, questionId);
 }
 
 const bridge = useArtifactBridge({
@@ -1076,6 +1080,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             @remove-annotation="removeDraftAnnotation"
             @pick-option="onLightboxPickOption"
             @update-comment="onLightboxUpdateComment"
+            @cancel-edit="onLightboxCancelEdit"
         />
         <AlertDialog v-model:open="closeAsking" :title="`${closeLabel}？`" :description="closeMessage" :confirm-label="closeLabel" :run="closeReview" />
         <DeveloperMessageDialog :open="notifyActions.compose.value !== null" :compose="notifyActions.compose.value" :pending="notifyActions.pending.value" @send="(job, target, text) => notifyActions.deliver(job, target, text)" @skip="(job) => notifyActions.skip(job)" @cancel="notifyActions.compose.value = null" />

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, ref} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, hasExplicitOtherOption, includesOtherValue, otherOptionValue} from "../../core/questions.js";
 import {hasLeadingQuestionNumber, ownFlag, ownString, ownValue, type AnswerDraft} from "../host/answers.js";
 import type {QuestionState} from "../host/types.js";
@@ -8,26 +8,35 @@ import type {LightboxMark} from "../bridge/protocol.js";
 /**
  * 放大看图底部的悬浮快捷作答与标注步进条（t29 第 2 批）：
  * 选答直接写同一份答复草稿，实时同步到页面与右下核对单；
- * “按我说的来”输入框浮于作答条正上方，确保点击任何按钮都不改变底栏自身外框宽高与位置。
+ * “按我说的来”输入框与校验提示均独立浮于作答条正上方，确保点击任何按钮都不改变底栏自身外框宽高与位置；
+ * 自由输入与文字题使用单行自适应 `<textarea rows="1">`，保留多行草稿里的换行符。
  * 契约见同名 .md。
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     question: QuestionState | null;
     questionIndex: number;
     draft: AnswerDraft | null;
     disabledReason: string | null;
+    problem?: string | null;
+    canCancelEdit?: boolean;
     marks: readonly LightboxMark[];
     activeMarkIndex: number;
-}>();
+}>(), {
+    problem: null,
+    canCancelEdit: false,
+});
 
 const emit = defineEmits<{
     "pick-option": [questionId: string, value: unknown];
     "update-comment": [questionId: string, text: string];
+    "cancel-edit": [questionId: string];
     "step-mark": [delta: -1 | 1];
     "open-mark": [mark: LightboxMark];
 }>();
 
-const otherInputEl = ref<HTMLInputElement | null>(null);
+const otherInputEl = ref<HTMLTextAreaElement | null>(null);
+const textInputEl = ref<HTMLTextAreaElement | null>(null);
+const otherEditorOpen = ref(false);
 
 const hasQuestion = computed(() => props.question !== null);
 const hasMarks = computed(() => props.marks.length > 0);
@@ -95,6 +104,13 @@ const otherSelected = computed(() => {
     return includesOtherValue(state.question, currentValue.value);
 });
 
+watch(() => props.question?.question.id ?? null, () => {
+    otherEditorOpen.value = false;
+});
+watch(otherSelected, (selected) => {
+    if (!selected) otherEditorOpen.value = false;
+});
+
 const activeMark = computed<LightboxMark | null>(() => {
     if (props.marks.length === 0) return null;
     const clamped = Math.min(props.marks.length - 1, Math.max(0, props.activeMarkIndex));
@@ -112,6 +128,7 @@ function isSelected(opt: QuickOption): boolean {
 }
 
 function focusOtherInput(): void {
+    otherEditorOpen.value = true;
     void nextTick(() => {
         const el = otherInputEl.value;
         if (!el) return;
@@ -120,6 +137,32 @@ function focusOtherInput(): void {
         el.setSelectionRange(len, len);
     });
 }
+
+function isEditorActive(): boolean {
+    const active = document.activeElement;
+    return otherEditorOpen.value
+        || (otherInputEl.value !== null && active === otherInputEl.value)
+        || (textInputEl.value !== null && active === textInputEl.value);
+}
+
+/** 正在底栏打字或展开了“按我说的来”输入框时，先收起/失焦输入而不直接关闭大图。 */
+function dismissEditor(): boolean {
+    const active = document.activeElement;
+    const inOther = otherInputEl.value !== null && active === otherInputEl.value;
+    const inText = textInputEl.value !== null && active === textInputEl.value;
+    if (otherEditorOpen.value || inOther) {
+        otherInputEl.value?.blur();
+        otherEditorOpen.value = false;
+        return true;
+    }
+    if (inText) {
+        textInputEl.value?.blur();
+        return true;
+    }
+    return false;
+}
+
+defineExpose({isEditorActive, dismissEditor});
 
 function onOptionClick(opt: QuickOption): void {
     const state = props.question;
@@ -136,31 +179,43 @@ function onOptionClick(opt: QuickOption): void {
         emit("pick-option", q.id, prev);
         if (added && otherVal !== null && (strVal === otherVal || strVal === BUILTIN_OTHER_VALUE)) {
             focusOtherInput();
+        } else if (!added && otherVal !== null && (strVal === otherVal || strVal === BUILTIN_OTHER_VALUE)) {
+            otherEditorOpen.value = false;
         }
         return;
     }
     emit("pick-option", q.id, opt.value);
     if (otherVal !== null && (opt.value === otherVal || opt.value === BUILTIN_OTHER_VALUE)) {
         focusOtherInput();
+    } else {
+        otherEditorOpen.value = false;
     }
 }
 
 function onTextInput(event: Event): void {
     const state = props.question;
     if (!state || disabled.value) return;
-    emit("pick-option", state.question.id, (event.target as HTMLInputElement).value);
+    emit("pick-option", state.question.id, (event.target as HTMLTextAreaElement).value);
 }
 
 function onOtherInput(event: Event): void {
     const state = props.question;
     if (!state || disabled.value) return;
-    emit("update-comment", state.question.id, (event.target as HTMLInputElement).value);
+    emit("update-comment", state.question.id, (event.target as HTMLTextAreaElement).value);
 }
 
 function onOtherKeydown(event: KeyboardEvent): void {
-    if (event.key === "Enter" && !event.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
-        (event.target as HTMLInputElement).blur();
+        (event.target as HTMLTextAreaElement).blur();
+        otherEditorOpen.value = false;
+    }
+}
+
+function onTextKeydown(event: KeyboardEvent): void {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        (event.target as HTMLTextAreaElement).blur();
     }
 }
 </script>
@@ -182,24 +237,43 @@ function onOtherKeydown(event: KeyboardEvent): void {
         >
             <!-- “按我说的来”独立浮在作答条上方，绝不推动底栏自身宽高与按钮位置 -->
             <div
-                v-if="otherSelected"
+                v-if="otherSelected && otherEditorOpen"
                 class="nbdev-lb-other-pop"
                 data-lightbox-other-pop="true"
             >
                 <label class="nbdev-lb-other-label" :for="`lb-other-${question.question.id}`">按我说的来</label>
-                <input
+                <textarea
                     :id="`lb-other-${question.question.id}`"
                     ref="otherInputEl"
-                    type="text"
+                    rows="1"
                     class="nbdev-lb-other-input"
                     :value="currentComment"
                     :disabled="disabled"
-                    placeholder="直接写你的想法，实时同步到核对单…"
+                    placeholder="直接写你的想法（Shift+Enter 换行，Enter 收起）…"
                     aria-label="其他，按我说的来具体说明"
                     data-lightbox-other-input="true"
                     @input="onOtherInput"
                     @keydown="onOtherKeydown"
+                />
+            </div>
+
+            <!-- 改答清空等校验提示：同样浮于条上方，绝不改动底栏尺寸，并可一键还原已答内容 -->
+            <div
+                v-else-if="problem"
+                class="nbdev-lb-problem-pop"
+                role="alert"
+                data-lightbox-problem="true"
+            >
+                <span class="nbdev-lb-problem-text">{{ problem }}</span>
+                <button
+                    v-if="canCancelEdit && !disabled"
+                    type="button"
+                    class="nbdev-lb-problem-undo"
+                    data-lightbox-action="cancel-edit"
+                    @click="emit('cancel-edit', question.question.id)"
                 >
+                    还原
+                </button>
             </div>
 
             <div class="nbdev-lb-q-bar" role="group" :aria-label="`快捷作答：${question.question.label}`">
@@ -209,16 +283,18 @@ function onOtherKeydown(event: KeyboardEvent): void {
                     v-if="question.question.type === 'text'"
                     class="nbdev-lb-text-wrap"
                 >
-                    <input
-                        type="text"
+                    <textarea
+                        ref="textInputEl"
+                        rows="1"
                         class="nbdev-lb-text-input"
                         :value="typeof currentValue === 'string' ? currentValue : ''"
                         :disabled="disabled"
-                        placeholder="写一句答复…"
+                        placeholder="写一句答复（Shift+Enter 换行）…"
                         :aria-label="question.question.label"
                         data-lightbox-text-input="true"
                         @input="onTextInput"
-                    >
+                        @keydown="onTextKeydown"
+                    />
                 </div>
 
                 <div v-else class="nbdev-lb-q-opts">
@@ -305,6 +381,7 @@ function onOtherKeydown(event: KeyboardEvent): void {
     gap: 10px;
     flex-wrap: wrap;
     pointer-events: none;
+    touch-action: auto;
 }
 
 .nbdev-lb-q-wrap {
@@ -320,7 +397,7 @@ function onOtherKeydown(event: KeyboardEvent): void {
     transform: translateX(-50%);
     width: min(440px, calc(100vw - 24px));
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 8px;
     padding: 6px 8px 6px 10px;
     border-radius: var(--radius-panel);
@@ -330,8 +407,52 @@ function onOtherKeydown(event: KeyboardEvent): void {
         var(--shadow-float);
 }
 
+.nbdev-lb-problem-pop {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    transform: translateX(-50%);
+    max-width: min(420px, calc(100vw - 24px));
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: var(--radius-panel);
+    background: var(--bg-panel);
+    color: var(--status-warning);
+    font-size: var(--text-xs);
+    box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--status-warning) 45%, transparent),
+        var(--shadow-float);
+}
+
+.nbdev-lb-problem-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nbdev-lb-problem-undo {
+    flex: none;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--radius-button-sm);
+    border: 1px solid var(--control-outline);
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.nbdev-lb-problem-undo:hover {
+    background: var(--bg-hover);
+}
+
 .nbdev-lb-other-label {
     flex: none;
+    padding-top: 5px;
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--accent-main);
@@ -342,15 +463,27 @@ function onOtherKeydown(event: KeyboardEvent): void {
 .nbdev-lb-text-input {
     flex: 1;
     min-width: 0;
-    height: 28px;
-    padding: 0 9px;
+    min-height: 28px;
+    max-height: 84px;
+    padding: 5px 9px;
     border-radius: var(--radius-button-sm);
     border: 1px solid var(--control-outline);
     background: var(--bg-input, var(--bg-main));
     color: var(--text-main);
+    font-family: inherit;
     font-size: var(--text-xs);
+    line-height: 1.35;
+    resize: none;
     outline: none;
+    field-sizing: content;
     transition: border-color var(--motion-fast) var(--ease-layout);
+}
+
+.nbdev-lb-text-input {
+    height: 28px;
+    max-height: 28px;
+    overflow-y: auto;
+    field-sizing: fixed;
 }
 
 .nbdev-lb-other-input:focus,

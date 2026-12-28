@@ -158,13 +158,13 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
     // ---------- 底部审阅条让位：页底留空位 + 聚焦输入框自动滚到条上方，绝不让审阅条跳动 ----------
 
     const DOCK_CLEARANCE_PX = 96;
+    let appliedDockPadding: {el: HTMLElement; prevInline: string} | null = null;
 
-    function injectDockClearanceStyle(): void {
-        if (document.querySelector("style[data-nbdev-dock-clearance-style]")) return;
+    function injectPageLayoutStyle(): void {
+        if (document.querySelector("style[data-nbdev-page-layout-style]")) return;
         const style = document.createElement("style");
-        style.setAttribute("data-nbdev-dock-clearance-style", "true");
+        style.setAttribute("data-nbdev-page-layout-style", "true");
         style.textContent = `
-:where(html) { scroll-padding-bottom: ${DOCK_CLEARANCE_PX}px; }
 [data-nbdev-ribbon-hidden="true"] { display: none !important; }
 details[data-nbdev-archive] {
     margin-top: 16px;
@@ -192,8 +192,25 @@ details[data-nbdev-archive] > summary {
         (document.head ?? document.documentElement).append(style);
     }
 
+    function injectDockClearanceStyle(): void {
+        if (document.querySelector("style[data-nbdev-dock-clearance-style]")) return;
+        const style = document.createElement("style");
+        style.setAttribute("data-nbdev-dock-clearance-style", "true");
+        style.textContent = `:where(html) { scroll-padding-bottom: ${DOCK_CLEARANCE_PX}px; }`;
+        (document.head ?? document.documentElement).append(style);
+    }
+
+    function clearDockBottomSpace(): void {
+        document.querySelector("style[data-nbdev-dock-clearance-style]")?.remove();
+        if (appliedDockPadding) {
+            appliedDockPadding.el.style.paddingBottom = appliedDockPadding.prevInline;
+            appliedDockPadding = null;
+        }
+    }
+
     function ensureDockBottomSpace(): void {
         if (!inFrame || currentSubpage !== null) return;
+        injectPageLayoutStyle();
         injectDockClearanceStyle();
         const body = document.body;
         if (!body || typeof window.getComputedStyle !== "function") return;
@@ -203,6 +220,9 @@ details[data-nbdev-archive] > summary {
         if (htmlStyle.overflowY === "hidden" || bodyStyle.overflowY === "hidden") return;
         const pad = Number.parseFloat(bodyStyle.paddingBottom) || 0;
         if (pad < DOCK_CLEARANCE_PX - 4) {
+            if (!appliedDockPadding || appliedDockPadding.el !== body) {
+                appliedDockPadding = {el: body, prevInline: body.style.paddingBottom};
+            }
             body.style.paddingBottom = `${DOCK_CLEARANCE_PX}px`;
         }
     }
@@ -658,17 +678,13 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     min-width: 0;
 }
 .rb-num {
-    flex: none;
-    color: var(--nb-muted);
-    font-size: 13px;
-    font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
 .rb-title {
     margin: 0;
     font-size: 14px;
     font-weight: 600;
-    line-height: 1.32;
+    line-height: 1.35;
     color: var(--nb-ink);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -711,7 +727,10 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     border: 1px solid var(--nb-border);
     background: var(--nb-bg-2);
     color: var(--nb-ink);
-    font: 500 13px/1.3 inherit;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
     text-align: left;
     cursor: pointer;
     max-width: 100%;
@@ -764,16 +783,31 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 4px;
     height: 30px;
     padding: 0 9px;
     border-radius: 7px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--nb-secondary);
-    font: 500 12.5px/1 inherit;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color 90ms ease, color 90ms ease, border-color 90ms ease;
+}
+.rb-tool-ico {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+.rb-tool-ico svg {
+    display: block;
+    width: 15px;
+    height: 15px;
 }
 .rb-tool:hover:not(:disabled) {
     background: var(--nb-hover);
@@ -797,7 +831,9 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     border: 1px solid var(--nb-border);
     background: var(--nb-bg-2);
     color: var(--nb-ink);
-    font: 13px/1.4 inherit;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.4;
     resize: none;
 }
 .rb-extra {
@@ -837,9 +873,10 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
 @media (max-width: 960px) {
     .rb:not(.is-answered) {
         grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
     }
     .rb:not(.is-answered) .rb-head { grid-column: 1; }
-    .rb:not(.is-answered) .rb-actions { grid-column: 2; grid-row: 1; }
+    .rb:not(.is-answered) .rb-actions { grid-column: 2; grid-row: 1; align-self: start; }
     .rb:not(.is-answered) .rb-opts { grid-column: 1 / -1; }
     .rb-title { white-space: normal; }
 }
@@ -847,6 +884,25 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     .rb {
         padding: 8px 10px;
         gap: 6px 8px;
+    }
+    .rb:not(.is-answered) .rb-actions {
+        gap: 2px;
+        margin-top: -2px;
+    }
+    .rb-tool {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+    }
+    .rb-tool-ico {
+        display: inline-flex;
+    }
+    .rb-tool-text {
+        display: none;
+    }
+    /* 390px 窄屏里按钮在标题同行右侧，未填时收起清除槽避免把两个图标推离右缘；选项行在第二行不受影响。 */
+    .rb-tool.clear[data-empty="true"] {
+        display: none;
     }
     .rb.is-answered {
         grid-template-columns: minmax(0, 1fr);
@@ -1435,9 +1491,41 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         return {desc, optionDescs, hiddenNodes};
     }
 
+    function createRibbonToolIcon(kind: "comment" | "attach" | "clear"): HTMLSpanElement {
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        const wrap = element("span", {class: "rb-tool-ico", "aria-hidden": "true"});
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("width", "15");
+        svg.setAttribute("height", "15");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "1.8");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        const add = (tag: string, attrs: Record<string, string>) => {
+            const node = document.createElementNS(SVG_NS, tag);
+            for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+            svg.append(node);
+        };
+        if (kind === "comment") {
+            add("path", {d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"});
+        } else if (kind === "attach") {
+            add("rect", {width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2"});
+            add("circle", {cx: "9", cy: "9", r: "2"});
+            add("path", {d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"});
+        } else {
+            add("path", {d: "m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"});
+            add("path", {d: "M22 21H7"});
+            add("path", {d: "m5 11 9 9"});
+        }
+        wrap.append(svg);
+        return wrap;
+    }
+
     function buildRibbon(block: Block, target: HTMLElement, question: BridgeQuestion, questionIndex: number, disabledReason: string | null): void {
         teardownInline(block);
-        injectDockClearanceStyle();
+        injectPageLayoutStyle();
 
         const {desc, optionDescs, hiddenNodes} = readRibbonSourceMeta(target, question);
         for (const node of hiddenNodes) node.setAttribute("data-nbdev-ribbon-hidden", "true");
@@ -1459,10 +1547,12 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
 
         const head = element("div", {class: "rb-head"});
         const titleRow = element("div", {class: "rb-title-row"});
+        const titleEl = element("h2", {class: "rb-title", title: question.label});
         if (!hasLeadingQuestionNumber(question.label)) {
-            titleRow.append(element("span", {class: "rb-num"}, String(questionIndex + 1)));
+            titleEl.append(element("span", {class: "rb-num"}, `${questionIndex + 1}.`), " ");
         }
-        titleRow.append(element("h2", {class: "rb-title", title: question.label}, question.label));
+        titleEl.append(question.label);
+        titleRow.append(titleEl);
         if (question.required && question.state !== "answered") {
             titleRow.append(element("span", {class: "rb-req"}, "必答"));
         }
@@ -1595,7 +1685,8 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         });
         commentInput.addEventListener("blur", () => flushComment(question.id, block));
 
-        const commentBtn = element("button", {type: "button", class: "rb-tool comment-toggle", "aria-expanded": String(block.commentOpen)}, "补一句");
+        const commentBtn = element("button", {type: "button", class: "rb-tool comment-toggle", "aria-expanded": String(block.commentOpen), "aria-label": "补一句", title: "补一句"});
+        commentBtn.append(createRibbonToolIcon("comment"), element("span", {class: "rb-tool-text"}, "补一句"));
         if (disabled) commentBtn.disabled = true;
         commentBtn.addEventListener("click", () => {
             block.commentOpen = !block.commentOpen;
@@ -1609,7 +1700,8 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         actions.append(commentBtn);
 
         if (!disabled) {
-            const attachBtn = element("button", {type: "button", class: "rb-tool attach"}, "附图");
+            const attachBtn = element("button", {type: "button", class: "rb-tool attach", "aria-label": "附图", title: "附图"});
+            attachBtn.append(createRibbonToolIcon("attach"), element("span", {class: "rb-tool-text"}, "附图"));
             attachBtn.addEventListener("click", () => {
                 const picker = element("input", {type: "file", accept: IMAGE_TYPES.join(","), multiple: ""});
                 picker.addEventListener("change", () => attachFromBlock(question.id, block, [...(picker.files ?? [])]), {once: true});
@@ -1619,7 +1711,8 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             bindDropAndPaste(rb, question.id, block);
         }
 
-        const clearBtn = element("button", {type: "button", class: "rb-tool clear", "data-empty": "true"}, "清除");
+        const clearBtn = element("button", {type: "button", class: "rb-tool clear", "data-empty": "true", "aria-label": "清除", title: "清除"});
+        clearBtn.append(createRibbonToolIcon("clear"), element("span", {class: "rb-tool-text"}, "清除"));
         if (disabled) clearBtn.disabled = true;
         clearBtn.addEventListener("click", () => {
             if (block.pendingText) {
@@ -1792,7 +1885,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             const target = questionElement(question.id);
             if (!target || isCustomUi(target)) continue;
             seen.add(question.id);
-            const ribbonMode = target.getAttribute("data-nbdev-layout") === "ribbon";
+            const ribbonMode = target.closest<HTMLElement>("[data-nbdev-layout]")?.getAttribute("data-nbdev-layout") === "ribbon";
             const block = blockFor(question.id, target, ribbonMode);
             const inlineOptionEls = ribbonMode ? new Map<string, HTMLElement>() : findInlineOptionElements(target, question);
             const inlineMode = !ribbonMode && inlineOptionEls.size > 0;
@@ -2061,6 +2154,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             else if (data.type === "nbdev:context" && typeof data.context === "object" && data.context !== null) applyContext(data.context);
             else if (data.type === "nbdev:subpage") {
                 currentSubpage = typeof data.page === "string" && data.page.trim() !== "" ? data.page.trim() : null;
+                if (currentSubpage !== null) clearDockBottomSpace();
                 annotate.refresh();
             } else if (data.type === "nbdev:annotate-mode") {
                 annotate.setMode(data.active === true, data.focus === true, data.silent === true);
@@ -2127,7 +2221,6 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     });
 
     if (inFrame) {
-        if (document.body) ensureDockBottomSpace();
         window.addEventListener("pagehide", () => {
             for (const [id, block] of blocks) {
                 flushText(id, block);
@@ -2154,7 +2247,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
 
     lightboxTrigger.init();
     const onDomReady = () => {
-        ensureDockBottomSpace();
+        if (document.querySelector("details[data-nbdev-archive]")) injectPageLayoutStyle();
         autoMountEmbeds();
         mountDeclarativeCrops();
         void agentMarks.init().then(() => lightboxTrigger.refreshZoomableHints());

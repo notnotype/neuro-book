@@ -27,7 +27,20 @@ export type LightboxTriggerController = {
     restoreFocus: () => void;
 };
 
-const INTERACTIVE_ANCESTOR = 'a[href], button, label, summary, [role="button"], [role="link"], [onclick], [data-nbdev-option], [data-nbdev-no-zoom]';
+const INTERACTIVE_ANCESTOR = 'a[href], button, label, summary, [role="button"], [role="link"], [onclick], [data-nbdev-no-zoom]';
+
+/**
+ * 经典行内选项卡片（`[data-nbdev-option]`）整块可点选，不能被点开放大抢走点击；
+ * 单行题条（`data-nbdev-layout="ribbon"`）里未被绑成行内单选/多选卡片的视觉选项容器只用来承接展示图，放行点开放大。
+ */
+function isBlockedByInteractiveOption(node: Element): boolean {
+    const optionEl = node.closest<HTMLElement>("[data-nbdev-option]");
+    if (!optionEl) return false;
+    if (optionEl.hasAttribute("data-nbdev-opt-mode")) return true;
+    const questionEl = optionEl.closest<HTMLElement>("[data-nbdev-question]");
+    const layout = questionEl?.closest<HTMLElement>("[data-nbdev-layout]")?.getAttribute("data-nbdev-layout");
+    return layout !== "ribbon";
+}
 
 const ZOOM_STYLE = `
 img[data-nbdev-zoomable="true"] { cursor: zoom-in; }
@@ -71,10 +84,12 @@ export function isZoomableImage(img: HTMLImageElement): boolean {
         if (cropViewport.closest(INTERACTIVE_ANCESTOR) !== null && cropViewport.closest(INTERACTIVE_ANCESTOR) !== cropViewport) return false;
         const parentCheck = cropViewport.parentElement?.closest(INTERACTIVE_ANCESTOR);
         if (parentCheck !== null) return false;
+        if (isBlockedByInteractiveOption(cropViewport)) return false;
         return !insidePageOverlay(img);
     }
     if (img.getAttribute("data-nbdev-marks-source") === "cards" || img.closest('[data-nbdev-marks-source="cards"]') !== null) return false;
     if (img.closest(INTERACTIVE_ANCESTOR) !== null) return false;
+    if (isBlockedByInteractiveOption(img)) return false;
     if (insidePageOverlay(img)) return false;
 
     const rect = img.getBoundingClientRect();

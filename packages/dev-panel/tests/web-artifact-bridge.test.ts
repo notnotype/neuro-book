@@ -622,6 +622,40 @@ describe("页面里的答题控件与统一标注", () => {
         const pageErr = sent.find((m): m is Extract<PageMessage, {type: "nbdev:page-error"}> => m.type === "nbdev:page-error");
         expect(pageErr?.message).toContain("broken custom card");
     });
+
+    test("B4：data-nbdev-layout=ribbon 支持写在祖先元素上，并允许个别子题覆写退出；无编号标题统一带点", () => {
+        const html = `
+            <div data-nbdev-layout="ribbon">
+                <section id="q-anc" data-nbdev-question="q-anc" data-nbdev-type="single"><h2>祖先声明启用单行题条</h2></section>
+                <section id="q-optout" data-nbdev-question="q-optout" data-nbdev-type="single" data-nbdev-layout="default"><h2>子题显式退出单行题条</h2></section>
+            </div>
+        `;
+        const {send, page} = mount({html});
+        send(state([
+            question("q-anc", "single", {label: "祖先声明启用单行题条"}),
+            question("q-optout", "single", {label: "子题显式退出单行题条"}),
+        ]));
+
+        const ancHost = page.document.querySelector<HTMLElement>("#q-anc")!.firstElementChild as HTMLElement;
+        expect(ancHost.getAttribute("data-nbdev-answer")).toBe("q-anc");
+        expect(ancHost.shadowRoot?.querySelector(".rb") !== null).toBe(true);
+        // 统一题号格式带点（“1.”）
+        expect(ancHost.shadowRoot?.querySelector(".rb-num")?.textContent).toBe("1.");
+
+        const optOutHost = page.document.querySelector<HTMLElement>("#q-optout")!.lastElementChild as HTMLElement;
+        expect(optOutHost.getAttribute("data-nbdev-answer")).toBe("q-optout");
+        expect(optOutHost.shadowRoot?.querySelector(".box") !== null).toBe(true);
+    });
+
+    test("S1：可滚动内嵌子页收到 nbdev:subpage 后不注入多余 96px 底部留白", () => {
+        const html = `<div style="height: 400px">可滚动内嵌原型</div>`;
+        const {send, page} = mount({html});
+        // 模拟内嵌子页：父页先推 nbdev:subpage，再推 nbdev:state。
+        send({type: "nbdev:subpage", page: "r2/demo.html"});
+        send({type: "nbdev:state", questions: [], disabledReason: null, annotations: [], canAnnotate: true});
+        expect(page.document.body.style.paddingBottom).toBe("");
+        expect(page.document.querySelector("style[data-nbdev-dock-clearance-style]") === null).toBe(true);
+    });
 });
 
 /**

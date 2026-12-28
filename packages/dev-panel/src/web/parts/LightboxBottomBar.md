@@ -10,14 +10,16 @@
 
 - 绝对定位于放大画布底边居中（`bottom: 14px`，左右安全距 `12px`），采用半透明光学毛玻璃胶囊底色与柔和投影，不压暗画面。
 - 包含两块按需出现的并排胶囊（宽度不足时折行居中）：
-  1. **关联题目快捷作答条**（`question !== null` 时显示）：左侧显示无重复编号的题目标题（单行截断，桌面封顶 `176px`），右侧平铺当前题目的快捷选项（单选/多选自动附带“按我说的来”，确认题提供“同意 / 不同意”，文字题提供单行输入框）。选中“按我说的来”时，自由文字输入条独立浮在作答条正上方（`bottom: calc(100% + 8px)`），绝不顶起或撑宽底栏自身外框。
+  1. **关联题目快捷作答条**（`question !== null` 时显示）：左侧显示无重复编号的题目标题（单行截断，桌面封顶 `176px`），右侧平铺当前题目的快捷选项（单选/多选自动附带“按我说的来”，确认题提供“同意 / 不同意”，文字题提供单行 `<textarea rows="1">` 以保留多行草稿换行符）。选中“按我说的来”后，自由文字输入条（同样使用 `<textarea rows="1">`）与改答校验提示独立浮在作答条正上方（`bottom: calc(100% + 8px)`），绝不顶起或撑宽底栏自身外框。
   2. **Agent 标注步进条**（`marks.length > 0` 且为单图模式时显示）：`<` 上一处、定宽标注摘要按钮（色标编号 + 短标签 + `当前/总数`）、`>` 下一处；固定摘要槽宽确保切换不同长短标题时外框不左右抖动。
 - `390×844` 窄屏下：胶囊宽度限制在视口内，选项行支持水平滚动而不产生页面横向溢出，题目标题隐藏或缩短以优先保证选项可点。
 
 ## 交互
 
 - 点单选/确认按钮立即发出 `pick-option`；点多选按钮在数组中切换该值后发出 `pick-option`。
-- 点单选/多选题末尾的“按我说的来”（无障碍名“其他，按我说的来”）选中该值并在正上方展开并聚焦自由输入框；输入文字立即发出 `update-comment` 写入该题说明；按 `Enter` 完成输入失焦，不关闭放大图。
+- 点单选/多选题末尾的“按我说的来”（无障碍名“其他，按我说的来”）选中该值并在正上方展开并聚焦自由输入 `<textarea>`；输入文字立即发出 `update-comment` 写入该题说明（`Shift+Enter` 换行，`Enter` 收起并失焦，不关闭放大图）；多行草稿里的 `\n` 原样保留。
+- 若已答题在放大底栏改答清空触发校验错误（`problem` 非空），条上方浮出轻量提示与“还原”按钮（发出 `cancel-edit`），无需关图即可恢复原答案。
+- 通过 `expose` 提供的 `isEditorActive()` / `dismissEditor()` 与 `ArtifactLightbox` 协作：正在底栏打字或展开自由输入框时，点图或按 `Esc` 先收起并失焦输入，再点或再按一次才关闭放大预览。
 - 点步进条 `<` / `>` 发出 `step-mark` 在当前图上的 Agent 标注间切换聚焦；点中间标注摘要发出 `open-mark` 弹出该处标注的回复框。
 - 点底栏内部任何区域都阻止冒泡到放大舞台，避免误触发“点一下关图”。
 
@@ -33,6 +35,10 @@ type Props = {
     draft: AnswerDraft | null;
     /** 表单只读原因，非空时禁用快捷作答控件；必填 */
     disabledReason: string | null;
+    /** 当前题目的草稿校验错误（如改答清空多选/文字题）；可选 */
+    problem?: string | null;
+    /** 当前题是否处于已答题改答中（决定错误条是否显示“还原”按钮）；可选 */
+    canCancelEdit?: boolean;
     /** 当前单图可见的 Agent 标注列表（非单图模式或隐藏标注时传空数组）；必填 */
     marks: readonly LightboxMark[];
     /** 当前聚焦的 Agent 标注索引（受控）；必填 */
@@ -42,13 +48,14 @@ type Props = {
 type Emits = {
     "pick-option": [questionId: string, value: unknown];
     "update-comment": [questionId: string, text: string];
+    "cancel-edit": [questionId: string];
     "step-mark": [delta: -1 | 1];
     "open-mark": [mark: LightboxMark];
 };
 ```
 
 - slots：无。
-- expose：无。
+- expose：`isEditorActive(): boolean`、`dismissEditor(): boolean`（供 `ArtifactLightbox` 在点图或按 `Esc` 时先收起输入再关图）。
 - attrs：不透传额外属性。
 
 ## 状态

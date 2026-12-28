@@ -832,13 +832,13 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
             }),
         });
 
-        // 1. 核对单：第一题直接显示“1. 选模型配置”（不出现“1 1.”），第二题正常显示“2 配色主题用哪套”。
+        // 1. 核对单：第一题直接显示“1. 选模型配置”（不出现“1 1.”），第二题统一带点显示“2. 配色主题用哪套”。
         host.querySelector<HTMLButtonElement>('[data-dock-action="open-sheet"]')!.click();
         await nextTick();
         const q1Title = host.querySelector('[data-q-card="q1"] .nbdev-open-q')?.textContent?.replace(/\s+/gu, " ").trim();
         const q2Title = host.querySelector('[data-q-card="q2"] .nbdev-open-q')?.textContent?.replace(/\s+/gu, " ").trim();
         expect(q1Title).toBe("1. 选模型配置");
-        expect(q2Title).toBe("2 配色主题用哪套");
+        expect(q2Title).toBe("2. 配色主题用哪套");
         host.querySelector<HTMLButtonElement>('[data-sheet-action="close"]')!.click();
         await nextTick();
 
@@ -909,15 +909,19 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         expect(otherBtn.getAttribute("aria-label")).toBe("其他，按我说的来");
         otherBtn.click();
         await nextTick();
-        const otherInput = lb.querySelector<HTMLInputElement>('[data-lightbox-other-input="true"]')!;
+        const otherInput = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]')!;
         expect(otherInput !== null).toBe(true);
         otherInput.value = "在放大图里直接写的方案";
         otherInput.dispatchEvent(new Event("input", {bubbles: true}));
         await nextTick();
         expect(document.body.querySelector('[data-nbdev-lightbox="true"]') !== null).toBe(true);
 
-        // 3. 在 100% 适配态下点一下图片本身直接关闭放大看图。
+        // 3. 输入框正在聚焦时点一下图先收起输入不关图，再点一下图才关闭放大看图。
         const stageImg = lb.querySelector<HTMLImageElement>('[data-lightbox-view="single"] img')!;
+        stageImg.dispatchEvent(new MouseEvent("pointerdown", {button: 0, clientX: 200, clientY: 200, bubbles: true}));
+        stageImg.dispatchEvent(new MouseEvent("click", {button: 0, clientX: 200, clientY: 200, bubbles: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') !== null).toBe(true);
         stageImg.dispatchEvent(new MouseEvent("pointerdown", {button: 0, clientX: 200, clientY: 200, bubbles: true}));
         stageImg.dispatchEvent(new MouseEvent("click", {button: 0, clientX: 200, clientY: 200, bubbles: true}));
         await nextTick();
@@ -928,6 +932,199 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         await nextTick();
         const sheetOtherInput = host.querySelector<HTMLTextAreaElement>('[data-other-input="q1"]');
         expect(sheetOtherInput?.value).toBe("在放大图里直接写的方案");
+    });
+
+    test("B1：双指能缩放且不误关；拖出再拖回不误关；底栏聚焦输入按 Esc 先收起输入再关图；pointercancel 后不粘住拖拽", async () => {
+        const {host} = await mountArtifactPage({
+            artifact: () => artifactFixture({
+                questions: [makeState(makeQ("q1", {label: "1. 顶栏布局"}), "open")],
+            }),
+        });
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;
+        const emitOpen = () => window.dispatchEvent(new MessageEvent("message", {
+            source: iframe.contentWindow,
+            data: {
+                type: "nbdev:lightbox-open",
+                activeIndex: 0,
+                gallery: [{
+                    src: "http://127.0.0.1:4491/a/p/main/artifacts/review/shot.png",
+                    alt: "截图",
+                    caption: "顶栏原图",
+                    selector: "img",
+                    page: null,
+                    naturalWidth: 1440,
+                    naturalHeight: 900,
+                    agentMarks: [],
+                    hiddenCategories: [],
+                    comparePartnerIndex: null,
+                    compareRole: null,
+                    questionId: "q1",
+                }],
+            },
+        }));
+        const mkPointer = (type: string, opts: {pointerId: number; clientX: number; clientY: number; button?: number}) => {
+            const ev = new MouseEvent(type, {button: opts.button ?? 0, clientX: opts.clientX, clientY: opts.clientY, bubbles: true, cancelable: true});
+            Object.defineProperty(ev, "pointerId", {value: opts.pointerId});
+            return ev;
+        };
+
+        emitOpen();
+        await waitUntil("放大看图打开", () => document.body.querySelector('[data-nbdev-lightbox="true"]') !== null, {timeoutMs: 2_000});
+        const lb = document.body.querySelector<HTMLElement>('[data-nbdev-lightbox="true"]')!;
+        const stage = lb.querySelector<HTMLElement>('[data-lightbox-view="single"]')!;
+        const img = stage.querySelector<HTMLImageElement>("img")!;
+
+        // 1. 1x 态单指拖出 120px 再拖回起点松手 + 派发 click：不能误关！
+        img.dispatchEvent(mkPointer("pointerdown", {pointerId: 1, clientX: 200, clientY: 200}));
+        window.dispatchEvent(mkPointer("pointermove", {pointerId: 1, clientX: 320, clientY: 200}));
+        window.dispatchEvent(mkPointer("pointermove", {pointerId: 1, clientX: 201, clientY: 200}));
+        window.dispatchEvent(mkPointer("pointerup", {pointerId: 1, clientX: 201, clientY: 200}));
+        img.dispatchEvent(new MouseEvent("click", {button: 0, clientX: 201, clientY: 200, bubbles: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') !== null).toBe(true);
+
+        // 2. 双指捏合放大：两指拉开距离放大（scale > 100%），松手派发 click 不误关！
+        img.dispatchEvent(mkPointer("pointerdown", {pointerId: 10, clientX: 200, clientY: 200}));
+        img.dispatchEvent(mkPointer("pointerdown", {pointerId: 11, clientX: 300, clientY: 200}));
+        window.dispatchEvent(mkPointer("pointermove", {pointerId: 11, clientX: 400, clientY: 200}));
+        window.dispatchEvent(mkPointer("pointerup", {pointerId: 11, clientX: 400, clientY: 200}));
+        window.dispatchEvent(mkPointer("pointerup", {pointerId: 10, clientX: 200, clientY: 200}));
+        img.dispatchEvent(new MouseEvent("click", {button: 0, clientX: 200, clientY: 200, bubbles: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') !== null).toBe(true);
+        const zoomText = lb.querySelector("header .nbdev-num")?.textContent?.trim() ?? "";
+        expect(Number.parseInt(zoomText, 10)).toBeGreaterThan(150);
+
+        // 3. 放大态拖拽中途遇到 pointercancel：清理拖拽态，随后 pointermove 不再粘住平移。
+        const box = stage.querySelector<HTMLElement>(".relative.shrink-0")!;
+        img.dispatchEvent(mkPointer("pointerdown", {pointerId: 20, clientX: 200, clientY: 200}));
+        window.dispatchEvent(mkPointer("pointermove", {pointerId: 20, clientX: 240, clientY: 220}));
+        await nextTick();
+        const transformBeforeCancel = box.style.transform;
+        window.dispatchEvent(mkPointer("pointercancel", {pointerId: 20, clientX: 240, clientY: 220}));
+        window.dispatchEvent(mkPointer("pointermove", {pointerId: 20, clientX: 360, clientY: 310}));
+        await nextTick();
+        expect(box.style.transform).toBe(transformBeforeCancel);
+
+        // 4. 聚焦底栏“按我说的来”输入框后按一次 Esc：先收起输入不关图，再按一次 Esc 才关图。
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-option="__other__"]')!.click();
+        await nextTick();
+        const ta = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]')!;
+        ta.focus();
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') !== null).toBe(true);
+        expect(lb.querySelector('[data-lightbox-other-pop="true"]') === null).toBe(true);
+
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') === null).toBe(true);
+    });
+
+    test("S4：并排模式点缝隙关闭；已答多选题在放大底栏清空时提示错误并支持一键还原", async () => {
+        const {host} = await mountArtifactPage({
+            artifact: () => artifactFixture({
+                questions: [
+                    makeState(
+                        makeQ("q-multi", {type: "multi", label: "多选题", options: [{value: "a", label: "甲"}, {value: "b", label: "乙"}]}),
+                        "answered",
+                        ["a"],
+                    ),
+                ],
+            }),
+        });
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;
+        window.dispatchEvent(new MessageEvent("message", {
+            source: iframe.contentWindow,
+            data: {
+                type: "nbdev:lightbox-open",
+                activeIndex: 0,
+                gallery: [
+                    {src: "http://127.0.0.1:4491/a/p/main/artifacts/review/l.png", alt: "左", caption: "左图", selector: "img.l", page: null, naturalWidth: 800, naturalHeight: 600, agentMarks: [], hiddenCategories: [], comparePartnerIndex: 1, compareRole: "left", questionId: "q-multi"},
+                    {src: "http://127.0.0.1:4491/a/p/main/artifacts/review/r.png", alt: "右", caption: "右图", selector: "img.r", page: null, naturalWidth: 800, naturalHeight: 600, agentMarks: [], hiddenCategories: [], comparePartnerIndex: 0, compareRole: "right", questionId: "q-multi"},
+                ],
+            },
+        }));
+        await waitUntil("放大看图打开", () => document.body.querySelector('[data-nbdev-lightbox="true"]') !== null, {timeoutMs: 2_000});
+        const lb = document.body.querySelector<HTMLElement>('[data-nbdev-lightbox="true"]')!;
+
+        // 1. 已答多选题点掉唯一已选项 -> 出现校验提示与“还原”钮；点还原后恢复原答案。
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-option="a"]')!.click();
+        await nextTick();
+        expect(lb.querySelector('[data-lightbox-problem="true"]') !== null).toBe(true);
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-action="cancel-edit"]')!.click();
+        await nextTick();
+        expect(lb.querySelector('[data-lightbox-problem="true"]') === null).toBe(true);
+        expect(lb.querySelector('[data-lightbox-option="a"]')?.getAttribute("aria-pressed")).toBe("true");
+
+        // 2. 切到并排模式，点两图之间的外层网格缝隙 -> 关闭放大层。
+        const sideBtn = [...lb.querySelectorAll<HTMLButtonElement>('[data-lightbox-compare-mode="true"] button')].find((b) => b.textContent?.includes("并排"))!;
+        sideBtn.click();
+        await nextTick();
+        const sideGrid = lb.querySelector<HTMLElement>('[data-lightbox-view="side"]')!;
+        sideGrid.dispatchEvent(new MouseEvent("pointerdown", {button: 0, clientX: 500, clientY: 300, bubbles: true}));
+        sideGrid.dispatchEvent(new MouseEvent("click", {button: 0, clientX: 500, clientY: 300, bubbles: true}));
+        await nextTick();
+        expect(document.body.querySelector('[data-nbdev-lightbox="true"]') === null).toBe(true);
+    });
+
+    test("B2：放大底栏的“按我说的来”与文字题保留多行换行符，编辑后不损毁草稿换行", async () => {
+        const target = "w00022-dev-panel/t29-review/review";
+        let seed = setDraftValue(emptyAnswerDraft(), "q1", "__other__", false);
+        seed = {...seed, comments: {q1: "第一行要求\n第二行要求"}, commenting: {q1: true}};
+        seed = setDraftValue(seed, "q2", "第一行文字\n第二行文字", false);
+        writeAnswerDraft(target, seed);
+
+        const {host} = await mountArtifactPage({
+            artifact: () => artifactFixture({
+                questions: [
+                    makeState(makeQ("q1", {label: "1. 顶栏布局"}), "open"),
+                    makeState(makeQ("q2", {type: "text", label: "2. 补充意见", options: []}), "open"),
+                ],
+            }),
+        });
+        const iframe = host.querySelector<HTMLIFrameElement>("iframe")!;
+        window.dispatchEvent(new MessageEvent("message", {
+            source: iframe.contentWindow,
+            data: {
+                type: "nbdev:lightbox-open",
+                activeIndex: 0,
+                gallery: [
+                    {src: "http://127.0.0.1:4491/a/p/main/artifacts/review/a.png", alt: "a", caption: "图 1", selector: "img.a", page: null, naturalWidth: 800, naturalHeight: 600, agentMarks: [], hiddenCategories: [], comparePartnerIndex: null, compareRole: null, questionId: "q1"},
+                    {src: "http://127.0.0.1:4491/a/p/main/artifacts/review/b.png", alt: "b", caption: "图 2", selector: "img.b", page: null, naturalWidth: 800, naturalHeight: 600, agentMarks: [], hiddenCategories: [], comparePartnerIndex: null, compareRole: null, questionId: "q2"},
+                ],
+            },
+        }));
+        await waitUntil("放大看图打开", () => document.body.querySelector('[data-nbdev-lightbox="true"]') !== null, {timeoutMs: 2_000});
+        const lb = document.body.querySelector<HTMLElement>('[data-nbdev-lightbox="true"]')!;
+
+        // 1. “按我说的来”已选中，重新点开输入浮层看到原换行符完整保留且可追加。
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-option="__other__"]')!.click();
+        await nextTick();
+        const otherTa = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]')!;
+        expect(otherTa.tagName).toBe("TEXTAREA");
+        expect(otherTa.value).toBe("第一行要求\n第二行要求");
+        otherTa.value = `${otherTa.value}\n第三行`;
+        otherTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+
+        // 2. 翻到下一张图（文字题 q2），验证多行草稿同样保留换行符。
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-action="next"]')!.click();
+        await nextTick();
+        const textTa = lb.querySelector<HTMLTextAreaElement>('[data-lightbox-text-input="true"]')!;
+        expect(textTa.tagName).toBe("TEXTAREA");
+        expect(textTa.value).toBe("第一行文字\n第二行文字");
+        textTa.value = `开头\n${textTa.value}`;
+        textTa.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+
+        // 3. 关闭放大层打开核对单，两题草稿均保留全部换行符。
+        lb.querySelector<HTMLButtonElement>('[data-lightbox-action="close"]')!.click();
+        await nextTick();
+        host.querySelector<HTMLButtonElement>('[data-dock-action="open-sheet"]')!.click();
+        await nextTick();
+        expect(host.querySelector<HTMLTextAreaElement>('[data-other-input="q1"]')?.value).toBe("第一行要求\n第二行要求\n第三行");
+        expect(host.querySelector<HTMLTextAreaElement>('[data-q-card="q2"] textarea')?.value).toBe("开头\n第一行文字\n第二行文字");
     });
 
     test("页面自绘脚本发出 nbdev:page-error 后，底条亮“页面控件出错”直达核对单（t29 第 2 批）", async () => {

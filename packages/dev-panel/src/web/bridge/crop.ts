@@ -89,23 +89,25 @@ export function parseCropSpec(raw: string | null | undefined): PercentBox | null
     if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return null;
     const [x, y, w, h] = parts as [number, number, number, number];
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 100.01 || y + h > 100.01) return null;
+    const cw = Math.max(0.5, Math.min(100, w));
+    const ch = Math.max(0.5, Math.min(100, h));
     return {
-        x: Math.max(0, Math.min(99.9, x)),
-        y: Math.max(0, Math.min(99.9, y)),
-        w: Math.max(0.5, Math.min(100 - x, w)),
-        h: Math.max(0.5, Math.min(100 - y, h)),
+        x: Math.max(0, Math.min(100 - cw, x)),
+        y: Math.max(0, Math.min(100 - ch, y)),
+        w: cw,
+        h: ch,
     };
 }
 
 /**
  * 为一条 Agent 标注框算出带上下文留白的局部裁切视口：
- * 既避免把极小标点拉得发糊，又保证截图正文在 1440px 下 ≥ 11px 清晰可读。
+ * 既避免把极小标点拉得发糊，又不截断纵向很高的整栏标注，并保证截图正文在 1440px 下 ≥ 11px 清晰可读。
  */
 export function computeMarkCropBox(box: PercentBox): PercentBox {
     const padX = Math.max(8, box.w * 0.35);
     const padY = Math.max(5, box.h * 0.5);
     const dx = Math.min(100, Math.max(46, box.w + padX * 2));
-    const dy = Math.min(48, Math.max(18, box.h + padY * 2));
+    const dy = Math.min(100, Math.max(box.h, Math.min(48, Math.max(18, box.h + padY * 2))));
     const cx = box.x + box.w / 2;
     const cy = box.y + box.h / 2;
     const x = Math.max(0, Math.min(100 - dx, cx - dx / 2));

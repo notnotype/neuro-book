@@ -504,7 +504,10 @@ figure[data-nbdev-marks] {
     border: 1px solid var(--control-outline, rgba(31, 29, 26, 0.17));
     background: var(--bg-panel, #fdfbf7);
     color: var(--text-secondary, #4d4942);
-    font: 500 12px/1 inherit;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
     text-align: center;
     white-space: nowrap;
     cursor: pointer;
@@ -614,7 +617,10 @@ figure[data-nbdev-marks] {
     border-radius: 5px;
     background: transparent;
     color: inherit;
-    font: 500 12px/1 inherit;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
     cursor: pointer;
 }
 .nbdev-mc-edit-btn:hover {
@@ -649,7 +655,7 @@ const POPOVER_STYLE = `
 .ta:focus { outline: 2px solid var(--nb-accent); outline-offset: -1px; border-color: var(--nb-accent); }
 .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .spacer { flex: 1; }
-.btn { height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--nb-border); background: var(--nb-surface); color: var(--nb-ink); font: 500 12px/1 inherit; cursor: pointer; }
+.btn { height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--nb-border); background: var(--nb-surface); color: var(--nb-ink); font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; cursor: pointer; }
 .btn:hover { background: var(--nb-surface-2); }
 .btn-keep { border-color: var(--nb-border); background: var(--nb-surface-2); font-weight: 600; }
 .btn-primary { border-color: transparent; background: var(--nb-accent); color: #fff; }
