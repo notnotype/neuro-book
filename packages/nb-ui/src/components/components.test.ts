@@ -66,6 +66,19 @@ describe("nb-ui components", () => {
         expect(input.attributes("required")).toBeDefined();
         expect(input.attributes("maxlength")).toBe("32");
     });
+
+    it("Input 支持 #trailing 框尾操作插槽：保持外框宽度与读屏属性归属，收紧右内边距供内嵌按钮落位", () => {
+        const wrapper = mount(Input, {
+            props: {modelValue: "sk-demo", size: "sm"},
+            attrs: {"aria-label": "密钥", "data-key-input": ""},
+            slots: {trailing: () => h("button", {type: "button", "data-key-clear": ""}, "清除")},
+        });
+        expect(wrapper.attributes("data-key-input")).toBe("");
+        expect(wrapper.classes()).toEqual(expect.arrayContaining(["nb-ui-control", "nb-ui-control-h-sm", "pr-[var(--space-1)]"]));
+        expect(wrapper.get("input").attributes("aria-label")).toBe("密钥");
+        expect(wrapper.get("[data-input-trailing] [data-key-clear]").text()).toBe("清除");
+        wrapper.unmount();
+    });
     it("uses the theme-controlled md height and padding classes for single-line controls", () => {
         const wrappers = [
             mount(Input, {props: {modelValue: "abc"}}),
