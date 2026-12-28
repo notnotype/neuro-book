@@ -1,0 +1,47 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "filter-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "筛选只占一行：两种",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "3e4ababcac39d897ce89b9bda2b7ad219e1089b4cc9ace0919b0013be18f6f30",
+    "files": [
+        "filter.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "fl-pick",
+            "type": "single",
+            "label": "单行筛选",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲一不放图标，数字小而淡。选了“更多”里的，就写在“更多”的位置上，前面几个不动"
+                },
+                {
+                    "value": "b",
+                    "label": "甲二“全部”带图标，数字在右上角。选了“更多”里的，会挪到前排最后一个"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T10:34:24.494Z"
+}
