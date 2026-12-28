@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type {ModelRow as ModelRowData} from "@notnotype/nb-models/contract";
 import {Button, IconButton, Popover, Switch, Tooltip} from "@notnotype/nb-ui/components";
-import {computed, nextTick, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {CheckState} from "../models-store";
 import {priceText, tokensText, useModelsText} from "../text";
@@ -9,22 +9,24 @@ import CapabilityIcons from "./CapabilityIcons.vue";
 
 /**
  * 服务商详情里的单行模型（同名 .md，docs/specs/models/settings-pages.md 输出 6 到 8、22）：
- * 固定 36px 行高、与表头共用列轨道：nb-ui Switch 开关、模型名与等宽 id、角色/状态标与测试结果、CapabilityIcons、
- * 右对齐上下文窗口、右对齐单价、常驻可见的测一下与编辑按钮。停用被角色用着的模型时先在行内确认。
+ * 38px 舒展无行间横线单行：先看到模型显示名，其后紧跟浅一档、小一号的短 id（由外层去掉与分组重复的前缀；
+ * 完整放不下时整段隐藏不出现半截省略号，悬停提示与编辑仍给完整 id），
+ * 视觉退后的 CapabilityIcons、上下文窗口与单价，悬停/聚焦现身的测试与编辑按钮，以及与全站同色的 nb-ui Switch 开关。
+ * 停用被角色用着的模型时先在行内确认。
  */
 const props = withDefaults(defineProps<{
     model: ModelRowData;
     check?: CheckState;
     /** 绑着这个模型的角色名。 */
     roles?: readonly string[];
+    /** 展示用短 id（如已去掉分组重复前缀的 `claude-opus-5.6`）；缺省用完整 `model.id`。 */
+    displayId?: string;
     /** 所属服务商是登录型订阅账号（`key.kind === "login"`）：单价列与提示写“订阅包含”。 */
     includedInPlan?: boolean;
     /** 所属服务商是登录型：测模型鉴权失败时改写登录失效与“去重新登录”。 */
     isLogin?: boolean;
-    /** 布局画法（临时对比开关）：`"a"` 34px 紧凑行，`"b"` 38px 舒展行。 */
-    layout?: "a" | "b";
     disabled?: boolean;
-}>(), {check: undefined, roles: () => [], includedInPlan: false, isLogin: false, layout: "b", disabled: false});
+}>(), {check: undefined, roles: () => [], displayId: "", includedInPlan: false, isLogin: false, disabled: false});
 
 const emit = defineEmits<{
     (e: "toggle", enabled: boolean): void;
@@ -44,7 +46,73 @@ const missing = computed(() => props.model.status === "missing");
 /** 目录里有、但不能当对话模型发（v1 留下的 Bedrock、Cursor 这类，或图片生成模型）。 */
 const unsupported = computed(() => props.model.status === "unsupported");
 
-const showId = computed(() => props.model.id !== props.model.name);
+/** 短 id 与显示名完全相同时（例如 `o4-mini`）不重复写两遍。 */
+const shownId = computed(() => {
+    const value = props.displayId !== "" ? props.displayId : props.model.id;
+    return value === props.model.name ? "" : value;
+});
+
+// 宽度足够时完整展示短 id；放不下时整段隐藏（position: absolute 留可测宽度且不占流空间），绝不出现半截加省略号。
+const identEl = ref<HTMLElement | null>(null);
+const nameEl = ref<HTMLElement | null>(null);
+const idEl = ref<HTMLElement | null>(null);
+const idHidden = ref(false);
+
+function updateIdFit(): void {
+    const container = identEl.value;
+    const name = nameEl.value;
+    const idNode = idEl.value;
+    if (container === null || name === null || idNode === null) {
+        idHidden.value = false;
+        return;
+    }
+    const available = container.clientWidth;
+    if (available <= 0) {
+        idHidden.value = false;
+        return;
+    }
+    const containerStyle = getComputedStyle(container);
+    const identGap = parseFloat(containerStyle.columnGap || containerStyle.gap) || 8;
+    const identityStyle = idNode.parentElement === null ? null : getComputedStyle(idNode.parentElement);
+    const innerGap = identityStyle === null ? 6 : (parseFloat(identityStyle.columnGap || identityStyle.gap) || 6);
+    let siblingsWidth = 0;
+    let visibleChildren = 0;
+    for (const child of container.children) {
+        if (!(child instanceof HTMLElement)) continue;
+        if (child.contains(name)) {
+            visibleChildren += 1;
+            continue;
+        }
+        const width = child.getBoundingClientRect().width;
+        if (width > 0) {
+            siblingsWidth += width;
+            visibleChildren += 1;
+        }
+    }
+    const totalGaps = Math.max(0, visibleChildren - 1) * identGap;
+    const needed = name.scrollWidth + innerGap + idNode.offsetWidth + siblingsWidth + totalGaps;
+    idHidden.value = needed > available - 1;
+}
+
+let resizeObserver: ResizeObserver | null = null;
+onMounted(() => {
+    updateIdFit();
+    if (typeof ResizeObserver !== "undefined" && identEl.value !== null) {
+        resizeObserver = new ResizeObserver(updateIdFit);
+        resizeObserver.observe(identEl.value);
+    }
+    void document.fonts?.ready.then(updateIdFit);
+});
+onBeforeUnmount(() => {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+});
+watch(
+    [shownId, () => props.model.name, () => props.roles.length, () => props.check?.status, () => props.model.status, () => props.model.unlisted, () => props.model.overridden.length],
+    () => updateIdFit(),
+    {flush: "post"},
+);
+
 /** 缺上下文窗口时已有“缺上下文窗口”行内按钮提醒，不再多排短横线。 */
 const windowLabel = computed(() => (props.model.contextWindow === null ? "" : tokensText(props.model.contextWindow)));
 /** 单价列：登录型订阅服务商写“订阅包含”；没有单价时留空不排一整列短横线（悬停提示里仍写“单价未知”）。 */
@@ -109,13 +177,20 @@ function goToKey(): void {
 </script>
 
 <template>
-    <li ref="root" class="model-row" :class="[`model-row--${layout}`, {'model-row--off': !model.enabled}]" :data-model-row="model.id">
+    <li ref="root" class="model-row" :class="{'model-row--off': !model.enabled}" :data-model-row="model.id">
         <div class="model-row__main">
-            <div class="model-row__ident">
+            <div ref="identEl" class="model-row__ident">
                 <Tooltip>
                     <span class="model-row__identity">
-                        <span class="model-row__name">{{ model.name }}</span>
-                        <span v-if="showId" class="model-row__id">{{ model.id }}</span>
+                        <span ref="nameEl" class="model-row__name">{{ model.name }}</span>
+                        <span
+                            v-if="shownId !== ''"
+                            ref="idEl"
+                            class="model-row__id"
+                            :class="{'model-row__id--hidden': idHidden}"
+                            :aria-hidden="idHidden ? 'true' : undefined"
+                            data-model-id
+                        >{{ shownId }}</span>
                     </span>
                     <template #content>
                         <span v-if="incomplete" class="model-row__tip">{{ text("models.incompleteTip") }}</span>
@@ -186,7 +261,6 @@ function goToKey(): void {
                     <span class="model-row__switch-wrap">
                         <Switch
                             size="sm"
-                            class="model-row__toggle bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] data-[state=checked]:bg-[color-mix(in_srgb,var(--accent-main)_52%,var(--panel-surface))]"
                             :model-value="model.enabled"
                             :aria-label="text('models.enable', {name: model.name})"
                             :disabled="disabled || (incomplete && !model.enabled)"
@@ -198,7 +272,6 @@ function goToKey(): void {
                 <Switch
                     v-else
                     size="sm"
-                    class="model-row__toggle bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] data-[state=checked]:bg-[color-mix(in_srgb,var(--accent-main)_52%,var(--panel-surface))]"
                     :model-value="model.enabled"
                     :aria-label="text('models.enable', {name: model.name})"
                     :disabled="disabled"
@@ -228,18 +301,14 @@ function goToKey(): void {
     background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
 }
 
-/* 与外层列轨共用 `--model-cols`：名字最先完整入眼，id 与元数据退后，悬停现动作，安静开关收尾。 */
+/* 与外层列轨共用 `--model-cols`：左侧 20px 内缩与品牌组头文字齐平（箭头挂在外侧）；名字最先入眼，元数据明显轻一档。 */
 .model-row__main {
     display: grid;
     height: 38px;
-    grid-template-columns: var(--model-cols, minmax(0, 1fr) 34px 42px 76px 48px 34px);
+    grid-template-columns: var(--model-cols, minmax(0, 1fr) 34px 40px 76px 46px 32px);
     align-items: center;
-    gap: 10px;
-    padding-inline: 10px;
-}
-
-.model-row--a .model-row__main {
-    height: 34px;
+    gap: 8px;
+    padding: 0 8px 0 20px;
 }
 
 .model-row__switch {
@@ -252,12 +321,8 @@ function goToKey(): void {
     display: inline-flex;
 }
 
-.model-row:hover :deep(.model-row__toggle[data-state="checked"]),
-.model-row:focus-within :deep(.model-row__toggle[data-state="checked"]) {
-    background: color-mix(in srgb, var(--accent-main) 76%, var(--panel-surface));
-}
-
 .model-row__ident {
+    position: relative;
     display: flex;
     min-width: 0;
     align-items: center;
@@ -266,18 +331,20 @@ function goToKey(): void {
 }
 
 .model-row__identity {
+    position: relative;
     display: inline-flex;
     min-width: 0;
     flex: 0 1 auto;
     align-items: baseline;
-    gap: var(--space-2);
+    gap: 6px;
     overflow: hidden;
 }
 
-/* 显示名不参与等比收缩（仅在超宽时按 max-width: 100% 兜底省略），避免 0.1px 收缩也把末尾字符挤成省略号；等宽 id 负责让出空间。 */
+/* 显示名优先完整呈现（仅自身超宽时兜底省略）；短 id 绝不半截省略，宽度不够时由 `model-row__id--hidden` 整段收起。 */
 .model-row__name {
     max-width: 100%;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
     overflow: hidden;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
@@ -293,15 +360,30 @@ function goToKey(): void {
 }
 
 .model-row__id {
-    min-width: 0;
-    flex: 0 1 auto;
-    overflow: hidden;
+    flex: 0 0 auto;
     font-family: var(--font-mono);
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
     line-height: 18px;
     white-space: nowrap;
-    text-overflow: ellipsis;
-    color: color-mix(in srgb, var(--text-muted) 62%, transparent);
+    color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.model-row:hover .model-row__id,
+.model-row:focus-within .model-row__id {
+    color: var(--text-muted);
+}
+
+.model-row--off .model-row__id {
+    color: color-mix(in srgb, var(--text-muted) 56%, transparent);
+}
+
+.model-row__id--hidden {
+    position: absolute;
+    left: 0;
+    top: 0;
+    visibility: hidden;
+    pointer-events: none;
 }
 
 .model-row__tip {
@@ -406,12 +488,12 @@ button.model-row__result {
     }
 }
 
-/* 能力图标退为安静墨灰（house-style.md 第 8 条：颜色只留给状态，不拿绿/蓝给每行分类），悬停或聚焦本行时略显清晰。 */
+/* 能力图标、窗口、单价三列在静止态明显轻于模型名，一眼先看模型名；悬停或聚焦本行时略显清晰。 */
 .model-row__caps {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    opacity: 0.72;
+    opacity: 0.5;
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
@@ -422,7 +504,7 @@ button.model-row__result {
 
 .model-row:hover .model-row__caps,
 .model-row:focus-within .model-row__caps {
-    opacity: 1;
+    opacity: 0.92;
 }
 
 .model-row:hover .model-row__caps :deep(.capability-icons__icon),
@@ -431,19 +513,20 @@ button.model-row__result {
 }
 
 .model-row--off .model-row__caps {
-    opacity: 0.42;
+    opacity: 0.3;
 }
 
 .model-row__window {
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     text-align: right;
-    color: color-mix(in srgb, var(--text-muted) 84%, transparent);
+    color: color-mix(in srgb, var(--text-muted) 68%, transparent);
     white-space: nowrap;
+    transition: color var(--motion-fast) var(--ease-layout);
 }
 
 .model-row__window--empty {
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--text-muted) 68%, transparent);
 }
 
 .model-row__price {
@@ -453,7 +536,20 @@ button.model-row__result {
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: color-mix(in srgb, var(--text-muted) 78%, transparent);
+    color: color-mix(in srgb, var(--text-muted) 68%, transparent);
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.model-row:hover .model-row__window,
+.model-row:focus-within .model-row__window,
+.model-row:hover .model-row__price,
+.model-row:focus-within .model-row__price {
+    color: var(--text-secondary);
+}
+
+.model-row--off .model-row__window,
+.model-row--off .model-row__price {
+    color: color-mix(in srgb, var(--text-muted) 52%, transparent);
 }
 
 /* 测试与编辑：桌面精细指针平时隐退，悬停或键盘聚焦时平滑显现；触屏常显。 */
@@ -515,7 +611,7 @@ button.model-row__result {
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-3);
-    padding: 0 10px 10px;
+    padding: 0 10px 10px 20px;
     font-size: var(--text-xs);
     color: var(--status-warning);
 }
@@ -525,7 +621,6 @@ button.model-row__result {
 }
 
 @container (max-width: 580px) {
-    .model-row__id,
     .model-row__price {
         display: none;
     }

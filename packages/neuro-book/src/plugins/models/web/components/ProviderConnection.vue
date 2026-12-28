@@ -36,15 +36,13 @@ const props = withDefaults(defineProps<{
     template?: Template | null;
     checks?: ReadonlyMap<string, CheckState>;
     disabled?: boolean;
-    /** 布局画法（临时对比开关）：`"a"` 在暖白大卡内展开为微底色区，`"b"` 在窗口浅底上展开为标准暖白分组卡。 */
-    layout?: "a" | "b";
     resetToken?: number;
     sourceError?: string;
     detect?: ApiDetectState;
     loginLink?: string;
     loginNotice?: string;
     loginBusy?: "login" | "logout" | null;
-}>(), {template: null, checks: () => new Map(), disabled: false, layout: "b", resetToken: 0, sourceError: "", detect: () => ({status: "idle"}), loginLink: "", loginNotice: "", loginBusy: null});
+}>(), {template: null, checks: () => new Map(), disabled: false, resetToken: 0, sourceError: "", detect: () => ({status: "idle"}), loginLink: "", loginNotice: "", loginBusy: null});
 
 const emit = defineEmits<{
     (e: "set-key", value: string): void;
@@ -132,17 +130,12 @@ const loginAlertAction = computed((): string | null => {
     return null;
 });
 
-/** 故障条文案：优先展示拉取失败 / 未受理原因，其次登录或环境变量/密钥问题。 */
+/** 故障条文案：优先展示拉取失败 / 未受理原因，其次非登录型的环境变量/密钥问题（登录本身的失效、未登录与额度用完直接落在下方账号行，不重复两遍）。 */
 const alertBanner = computed((): {tone: "danger" | "warning"; message: string} | null => {
     if (props.sourceError !== "") return {tone: "danger", message: props.sourceError};
     if (sourceLine.value.error) return {tone: "danger", message: sourceLine.value.text};
     if (props.provider.key.kind === "env" && !props.provider.key.found) return {tone: "danger", message: text("connection.key.envMissing", {name: props.provider.key.name})};
-    if (login.value !== null) {
-        if (login.value.limited) return {tone: "danger", message: text("connection.login.limited")};
-        if (login.value.state === "expired") return {tone: "danger", message: text("connection.login.expired")};
-        if (login.value.error !== null && login.value.state !== "pending") return {tone: "danger", message: text(`connection.login.errors.${login.value.error}`)};
-        if (login.value.state === "signed-out") return {tone: "warning", message: text("connection.login.signedOut")};
-    }
+    if (login.value !== null) return null;
     if (props.provider.key.kind === "none" && !keyless.value) return {tone: "warning", message: text("list.keyMissing")};
     if (status.value.troubled) return {tone: status.value.tone === "error" ? "danger" : "warning", message: status.value.text};
     return null;
@@ -468,7 +461,7 @@ defineExpose({focusKey, openAdvanced});
 </script>
 
 <template>
-    <section ref="root" class="provider-conn" :class="`provider-conn--${layout}`" :data-conn-open="expanded ? '' : undefined">
+    <section ref="root" class="provider-conn" :data-conn-open="expanded ? '' : undefined">
         <!-- 健康默认态：1 行可点击摘要，把垂直高度让给模型列表 -->
         <button
             v-if="!expanded"
@@ -511,7 +504,7 @@ defineExpose({focusKey, openAdvanced});
                 <div class="provider-conn__row">
                     <span class="provider-conn__label">{{ text("connection.login.label") }}<InfoTip :text="text('connection.login.hint')" data-login-hint /></span>
                     <div class="provider-conn__field provider-conn__field--login">
-                        <p class="provider-conn__login-status" aria-live="polite" data-login-status>
+                        <p class="provider-conn__login-status" :class="{'provider-conn__login-status--danger': login.state === 'expired'}" aria-live="polite" data-login-status>
                             <template v-if="loginBusy === 'logout'">{{ text("connection.login.signingOut") }}</template>
                             <template v-else-if="login.state === 'signed-in'">{{ login.account === null ? text("connection.login.signedInNoAccount") : text("connection.login.signedIn", {account: login.account}) }}</template>
                             <template v-else-if="login.state === 'pending'">{{ text("connection.login.pending") }}</template>
@@ -762,12 +755,6 @@ defineExpose({focusKey, openAdvanced});
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-.provider-conn--a .provider-conn__summary {
-    width: calc(100% + 12px);
-    margin-inline: -6px;
-    padding: 2px 6px;
-}
-
 .provider-conn__summary:hover {
     background: color-mix(in srgb, var(--text-main) 5%, transparent);
 }
@@ -825,7 +812,7 @@ defineExpose({focusKey, openAdvanced});
     color: var(--accent-text);
 }
 
-/* 展开态：画法乙直接是标准 SettingsGroup 暖白分组卡；画法甲已在暖白大卡内部，改用柔和浅底色区块，避免卡里套卡。 */
+/* 展开态：标准 SettingsGroup 同款暖白分组卡（圆角 12px、轻描边影），与下方模型卡片成组呼应。 */
 .provider-conn__panel {
     display: flex;
     flex-direction: column;
@@ -835,14 +822,6 @@ defineExpose({focusKey, openAdvanced});
     border-radius: var(--radius-panel);
     background: var(--panel-surface);
     box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent);
-}
-
-.provider-conn--a .provider-conn__panel {
-    margin-top: var(--space-2);
-    padding: 12px 14px;
-    border-radius: calc(var(--radius-panel) - 4px);
-    background: color-mix(in srgb, var(--bg-sidebar) 56%, var(--panel-surface));
-    box-shadow: 0 0 0 var(--border-w) color-mix(in srgb, var(--divider) 85%, transparent);
 }
 
 .provider-conn__alert {
@@ -978,6 +957,11 @@ defineExpose({focusKey, openAdvanced});
     user-select: text;
 }
 
+.provider-conn__login-status--danger {
+    color: var(--status-danger);
+    font-weight: var(--weight-medium);
+}
+
 .provider-conn__hint {
     margin: 0;
     padding-left: calc(108px + var(--space-4));
@@ -1047,7 +1031,12 @@ defineExpose({focusKey, openAdvanced});
         display: none;
     }
 
-    .provider-conn__hint {
+    .provider-conn__login-status--danger {
+    color: var(--status-danger);
+    font-weight: var(--weight-medium);
+}
+
+.provider-conn__hint {
         padding-left: 0;
     }
 }

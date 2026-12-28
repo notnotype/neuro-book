@@ -279,7 +279,7 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
 .provider-rail {
     position: relative;
     display: flex;
-    width: 196px;
+    width: 180px;
     min-height: 0;
     flex-direction: column;
     padding: 0;

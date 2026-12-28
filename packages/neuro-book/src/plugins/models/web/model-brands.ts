@@ -119,3 +119,42 @@ export function groupByBrand(rows: readonly ModelRow[]): readonly ModelBrandGrou
             return {brand, models, enabledCount: models.filter((model) => model.enabled).length};
         });
 }
+
+const BRAND_REDUNDANT_PREFIXES: Readonly<Record<ModelBrand, readonly string[]>> = {
+    Claude: ["anthropic/", "claude/"],
+    GPT: ["openai/"],
+    Gemini: ["google/"],
+    DeepSeek: ["deepseek/"],
+    Qwen: ["qwen/", "alibaba/"],
+    other: [],
+};
+
+/** 去掉与当前品牌分组重复的厂商路径前缀（例如 Claude 组下 `anthropic/claude-opus-5` → `claude-opus-5`）。 */
+export function stripGroupPrefix(id: string, brand: ModelBrand | null): string {
+    if (brand === null) return id;
+    const lower = id.toLowerCase();
+    for (const prefix of BRAND_REDUNDANT_PREFIXES[brand]) {
+        if (lower.startsWith(prefix) && id.length > prefix.length) return id.slice(prefix.length);
+    }
+    return id;
+}
+
+/**
+ * 为同一列表/品牌组内的每条模型算出展示用短 id：在品牌组内去掉重复的厂商前缀；
+ * 若去前缀后同组出现冲突，冲突的几条退回完整 id，绝不引入歧义。
+ */
+export function shortModelIds(rows: readonly Pick<ModelRow, "id">[], brand: ModelBrand | null): ReadonlyMap<string, string> {
+    const candidates = rows.map((row) => stripGroupPrefix(row.id, brand));
+    const counts = new Map<string, number>();
+    for (const value of candidates) {
+        const key = value.toLowerCase();
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const result = new Map<string, string>();
+    for (let i = 0; i < rows.length; i += 1) {
+        const id = rows[i]!.id;
+        const candidate = candidates[i]!;
+        result.set(id, (counts.get(candidate.toLowerCase()) ?? 0) > 1 ? id : candidate);
+    }
+    return result;
+}

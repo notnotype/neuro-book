@@ -49,31 +49,7 @@ const props = withDefaults(defineProps<{
     takeFocus?: () => string | null;
     /** 在系统浏览器里打开授权页，交回是否被拦下；不给时一律当作被拦下并显示链接。 */
     openExternal?: (href: string) => "opened" | "blocked";
-    /** 临时对比开关：`"a"` 为偏稿子的紧凑单卡画法，`"b"` 为偏现有设置页的分组卡画法；不传时读 URL `?modelsLayout=a|b`，缺省 `"b"`。 */
-    layout?: "a" | "b";
-}>(), {setDirty: () => undefined, focus: null, takeFocus: () => null, openExternal: () => "blocked" as const, layout: undefined});
-
-type ModelsLayoutVariant = "a" | "b";
-function readLayoutFromLocation(): ModelsLayoutVariant {
-    if (typeof window === "undefined") return "b";
-    const value = new URLSearchParams(window.location.search).get("modelsLayout");
-    return value === "a" || value === "b" ? value : "b";
-}
-const locationLayout = ref<ModelsLayoutVariant>(readLayoutFromLocation());
-const layoutVariant = computed<ModelsLayoutVariant>(() => props.layout ?? locationLayout.value);
-function onLayoutEvent(event: Event): void {
-    const detail = (event as CustomEvent<unknown>).detail;
-    if (detail === "a" || detail === "b") locationLayout.value = detail;
-    else locationLayout.value = readLayoutFromLocation();
-}
-onMounted(() => {
-    window.addEventListener("popstate", onLayoutEvent);
-    window.addEventListener("nb:models-layout", onLayoutEvent);
-});
-onBeforeUnmount(() => {
-    window.removeEventListener("popstate", onLayoutEvent);
-    window.removeEventListener("nb:models-layout", onLayoutEvent);
-});
+}>(), {setDirty: () => undefined, focus: null, takeFocus: () => null, openExternal: () => "blocked" as const});
 
 const text = useModelsText();
 const port = useText();
@@ -762,7 +738,7 @@ async function onRemoveClosed(): Promise<void> {
 </script>
 
 <template>
-    <div ref="page" class="providers-page" :data-models-layout="layoutVariant" data-models-providers-page>
+    <div ref="page" class="providers-page" data-models-providers-page>
         <p v-if="!store.available.value" class="providers-page__notice" role="status">{{ text("readOnly") }}</p>
         <p v-if="snapshot === null && store.available.value" class="providers-page__loading">{{ text("connection.key.loading") }}</p>
 
@@ -800,7 +776,6 @@ async function onRemoveClosed(): Promise<void> {
                     :failures="allRows.failures"
                     :checks="store.checks"
                     :disabled="disabled"
-                    :layout="layoutVariant"
                     @edit="openEdit"
                     @load="(id) => store.loadRows(id)"
                 />
@@ -819,7 +794,6 @@ async function onRemoveClosed(): Promise<void> {
                         :checks="store.checks"
                         :role-usage="roleUsage(active)"
                         :disabled="disabled"
-                        :layout="layoutVariant"
                         :reset-token="resetTokens.get(active.id) ?? 0"
                         :check-error="checkError(active)"
                         :check-run="store.checkRuns.get(active.id) ?? null"
@@ -858,7 +832,6 @@ async function onRemoveClosed(): Promise<void> {
                                 :builtin-keys="builtinKeys"
                                 :status="currentStatus"
                                 show-more
-                                :layout="layoutVariant"
                                 :disabled="disabled"
                                 :icon-busy="iconBusy.has(active.id)"
                                 :icon-error="iconErrors.get(active.id) ?? ''"
@@ -994,10 +967,6 @@ async function onRemoveClosed(): Promise<void> {
     flex-direction: column;
     padding-left: var(--space-5);
     overflow: hidden;
-}
-
-.providers-page[data-models-layout="b"] .providers-page__workspace {
-    padding-left: var(--space-6);
 }
 
 .providers-page__split--empty .providers-page__workspace {

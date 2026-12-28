@@ -5,7 +5,7 @@
 import type {ModelRow} from "@notnotype/nb-models/contract";
 import {describe, expect, it} from "bun:test";
 
-import {activeFilterCount, EMPTY_MODEL_FILTERS, filterModelRows, groupByBrand, modelBrandOf, presentBrandsOf} from "./model-brands";
+import {activeFilterCount, EMPTY_MODEL_FILTERS, filterModelRows, groupByBrand, modelBrandOf, presentBrandsOf, shortModelIds, stripGroupPrefix} from "./model-brands";
 
 const row = (id: string, patch: Partial<ModelRow> = {}): ModelRow => ({
     id,
@@ -73,5 +73,30 @@ describe("筛选与分组", () => {
         expect(filterModelRows(sample, "sonnet", filters).map((item) => item.id)).toEqual(["claude-sonnet-4-5"]);
         expect(filterModelRows(sample, "", {...EMPTY_MODEL_FILTERS, missingCtx: true}).map((item) => item.id)).toEqual(["relay-beta"]);
         expect(filterModelRows(sample, "", {...EMPTY_MODEL_FILTERS, brand: "GPT", vision: true}).map((item) => item.id)).toEqual(["gpt-4o-mini"]);
+    });
+});
+
+describe("stripGroupPrefix 与 shortModelIds", () => {
+    it("去掉与品牌分组重复的厂商路径前缀，保留其余前缀与无前缀 id", () => {
+        expect(stripGroupPrefix("anthropic/claude-opus-5.6", "Claude")).toBe("claude-opus-5.6");
+        expect(stripGroupPrefix("openai/gpt-5-mini", "GPT")).toBe("gpt-5-mini");
+        expect(stripGroupPrefix("google/gemini-2.5-pro", "Gemini")).toBe("gemini-2.5-pro");
+        expect(stripGroupPrefix("deepseek/deepseek-chat", "DeepSeek")).toBe("deepseek-chat");
+        expect(stripGroupPrefix("qwen/qwen3-235b", "Qwen")).toBe("qwen3-235b");
+        expect(stripGroupPrefix("alibaba/qwen-max", "Qwen")).toBe("qwen-max");
+        expect(stripGroupPrefix("x-ai/grok-4", "other")).toBe("x-ai/grok-4");
+        expect(stripGroupPrefix("anthropic/claude-opus-5.6", null)).toBe("anthropic/claude-opus-5.6");
+        expect(stripGroupPrefix("deepseek-v4-flash", "DeepSeek")).toBe("deepseek-v4-flash");
+    });
+
+    it("同组去前缀后若出现冲突，冲突项退回完整 id 以免歧义", () => {
+        const ids = shortModelIds([
+            row("anthropic/claude-opus-5"),
+            row("claude/claude-opus-5"),
+            row("anthropic/claude-sonnet-4.5"),
+        ], "Claude");
+        expect(ids.get("anthropic/claude-opus-5")).toBe("anthropic/claude-opus-5");
+        expect(ids.get("claude/claude-opus-5")).toBe("claude/claude-opus-5");
+        expect(ids.get("anthropic/claude-sonnet-4.5")).toBe("claude-sonnet-4.5");
     });
 });

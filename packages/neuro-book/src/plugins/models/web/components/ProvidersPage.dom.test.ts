@@ -975,15 +975,23 @@ describe("单作品只读态统一拦截与自定义请求头卸载守卫（F8 /
         expect(updates).toEqual([]);
     });
 
-    it("临时画法开关可在甲乙两种画法之间切换，不丢失当前选中服务商", async () => {
-        const {wrapper} = await render();
-        expect(wrapper.get("[data-models-providers-page]").attributes("data-models-layout")).toBe("b");
-        expect(document.querySelector("[data-provider-detail]")?.getAttribute("data-detail-layout")).toBe("b");
-        await selectProvider("volcengine");
-        window.dispatchEvent(new CustomEvent("nb:models-layout", {detail: "a"}));
-        await flushPromises();
-        expect(wrapper.get("[data-models-providers-page]").attributes("data-models-layout")).toBe("a");
-        expect(document.querySelector("[data-provider-detail]")?.getAttribute("data-detail-layout")).toBe("a");
-        expect(selected()).toBe("volcengine");
+    it("品牌组内每行保留短 id（去掉与分组重复的厂商前缀），且搜索仍能按完整 id 命中", async () => {
+        const rows = [
+            sampleRow("anthropic/claude-sonnet-4.5", {name: "Claude Sonnet 4.5", group: "claude"}),
+            sampleRow("anthropic/claude-opus-5", {name: "Claude Opus 5", group: "claude"}),
+            sampleRow("anthropic/claude-opus-5-fast", {name: "Claude Opus 5", group: "claude"}),
+            ...generatedRows(12),
+        ];
+        await render({rows: {deepseek: rows}});
+        await waitUntil("Claude 组模型画出", () => document.querySelector("[data-model-row='anthropic/claude-opus-5-fast']") !== null, {timeoutMs: 10_000});
+        // Claude 分组下剥离重复的 `anthropic/` 前缀，保留清晰短 id。
+        expect(query("[data-model-row='anthropic/claude-sonnet-4.5'] [data-model-id]").textContent?.trim()).toBe("claude-sonnet-4.5");
+        expect(query("[data-model-row='anthropic/claude-opus-5'] [data-model-id]").textContent?.trim()).toBe("claude-opus-5");
+        expect(query("[data-model-row='anthropic/claude-opus-5-fast'] [data-model-id]").textContent?.trim()).toBe("claude-opus-5-fast");
+        // 按完整 id 搜索仍能命中。
+        const search = query<HTMLInputElement>("[data-models-search] input, input[data-models-search]");
+        await type(search, "anthropic/claude-opus-5-fast");
+        await waitUntil("按完整 id 搜出唯一行", () => document.querySelectorAll("[data-model-row]").length === 1);
+        expect(document.querySelector("[data-model-row='anthropic/claude-opus-5-fast']")).not.toBeNull();
     });
 });

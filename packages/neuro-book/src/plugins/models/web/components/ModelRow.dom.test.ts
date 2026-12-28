@@ -71,6 +71,12 @@ describe("单行信息与交互", () => {
         expect(wrapper.get("[data-model-window]").text()).toBe("1M");
         expect(wrapper.get("[data-model-price]").text()).toBe("$0.3 / $1.2");
         expect(wrapper.get("[data-model-unlisted]").text()).toBe("未在最新名单");
+        // 名字后保留 id（传 displayId 时展示去重复前缀的短 id；与显示名完全相同时不重复写两遍）。
+        expect(wrapper.get("[data-model-id]").text()).toBe("deepseek-v4-flash");
+        const stripped = render(row({id: "anthropic/claude-opus-5-fast", name: "Claude Opus 5", contextWindow: 1_000_000, status: "ok", usable: true}), {displayId: "claude-opus-5-fast"});
+        expect(stripped.get("[data-model-id]").text()).toBe("claude-opus-5-fast");
+        const sameName = render(row({id: "o4-mini", name: "o4-mini", contextWindow: 200_000, status: "ok", usable: true}));
+        expect(sameName.find("[data-model-id]").exists()).toBe(false);
     });
 
     it("没有单价或窗口时列中留空不排短横线，悬停提示仍保留“单价未知”", () => {

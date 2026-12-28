@@ -75,4 +75,16 @@ describe("全部模型", () => {
         await wrapper.setProps({loading: new Set()});
         expect(document.querySelector("[data-all-models-none]")?.textContent).toBe("没有匹配的模型");
     });
+
+    it("名称与 id 不同时在名后展示完整 id，完全相同时不重复", async () => {
+        const base = SAMPLE_ROWS.deepseek![0]!;
+        const rows = [
+            {...base, id: "anthropic/claude-opus-5", name: "Claude Opus 5", enabled: true},
+            {...base, id: "o4-mini", name: "o4-mini", enabled: true},
+        ];
+        render({providers: [{...small, enabledCount: 2}], rows: {deepseek: rows}});
+        await open("deepseek");
+        expect(document.querySelector('[data-all-models-row="deepseek/anthropic/claude-opus-5"] [data-model-id]')?.textContent).toBe("anthropic/claude-opus-5");
+        expect(document.querySelector('[data-all-models-row="deepseek/o4-mini"] [data-model-id]')).toBeNull();
+    });
 });

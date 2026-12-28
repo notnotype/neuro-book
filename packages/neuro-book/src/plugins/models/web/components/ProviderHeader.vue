@@ -28,8 +28,6 @@ const props = withDefaults(defineProps<{
     status?: ProviderStatusInfo | null;
     /** 显示右侧 `⋯` 更多菜单（服务商详情头部模式）；为假时保持独立预览模式（显示复制按钮）。 */
     showMore?: boolean;
-    /** 布局画法（临时对比开关）：`"a"` 卡片内紧凑头，`"b"` 窗口浅底上的分组页头。 */
-    layout?: "a" | "b";
     disabled?: boolean;
     /** 换图标写入中：面板里的控件停用。 */
     iconBusy?: boolean;
@@ -39,7 +37,7 @@ const props = withDefaults(defineProps<{
     duplicating?: boolean;
     /** 缩图用的解码与编码；缺省是浏览器的画布（dom 测试给假的）。 */
     codec?: IconCodec;
-}>(), {takenNames: () => new Set(), builtinKeys: () => [], status: null, showMore: false, layout: "b", disabled: false, iconBusy: false, iconError: "", duplicating: false, codec: undefined});
+}>(), {takenNames: () => new Set(), builtinKeys: () => [], status: null, showMore: false, disabled: false, iconBusy: false, iconError: "", duplicating: false, codec: undefined});
 
 const emit = defineEmits<{
     (e: "rename", name: string): void;
@@ -207,7 +205,7 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
 </script>
 
 <template>
-    <header ref="root" class="provider-header" :class="[{'provider-header--bar': showMore}, `provider-header--${layout}`]" data-provider-header>
+    <header ref="root" class="provider-header" :class="{'provider-header--bar': showMore}" data-provider-header>
         <div class="provider-header__left">
             <Popover v-model:open="iconOpen" side="bottom" align="start" content-class="provider-header__panel">
                 <template #trigger>
@@ -247,22 +245,22 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
             </Popover>
 
             <div class="provider-header__name">
-                <template v-if="!editing">
-                    <span class="provider-header__title" data-provider-name @click="startEditing">{{ provider.name }}</span>
-                    <Tooltip :text="text('header.rename')">
-                        <IconButton class="provider-header__rename-btn" size="xs" icon-class="i-lucide-pencil" :aria-label="text('header.rename')" :disabled="disabled" data-provider-rename @click="startEditing" />
-                    </Tooltip>
-                </template>
+                <span v-if="!editing" class="provider-header__title" data-provider-name @click="startEditing">{{ provider.name }}</span>
                 <div v-else class="provider-header__edit">
                     <Input ref="nameInput" v-model="draft" size="sm" :aria-label="text('header.nameLabel')" :disabled="disabled" :invalid="nameProblem !== ''" data-provider-name-input @keydown.enter="onEnter" @keydown.esc.prevent.stop="cancel" @blur="commit" />
                     <p v-if="nameProblem !== ''" class="provider-header__error" role="alert" data-name-problem>{{ nameProblem }}</p>
                 </div>
             </div>
 
+            <!-- 状态紧跟服务商名称，不给隐藏的改名铅笔留空位；铅笔在状态之后悬停显现，绝不推动状态位置。 -->
             <span v-if="status !== null && !editing" class="provider-header__status" :class="`provider-header__status--${status.tone}`" :data-tone="status.tone" data-provider-status>
                 <span class="provider-header__dot" aria-hidden="true" />
                 <span>{{ status.text }}</span>
             </span>
+
+            <Tooltip v-if="!editing" :text="text('header.rename')">
+                <IconButton class="provider-header__rename-btn" size="xs" icon-class="i-lucide-pencil" :aria-label="text('header.rename')" :disabled="disabled" data-provider-rename @click="startEditing" />
+            </Tooltip>
         </div>
 
         <div class="provider-header__right">
@@ -343,17 +341,15 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
     cursor: text;
 }
 
-.provider-header--a .provider-header__title {
-    font-size: 15px;
-}
-
 .provider-header__rename-btn {
+    flex: none;
+    margin-left: -2px;
     opacity: 0;
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
-.provider-header__name:hover .provider-header__rename-btn,
-.provider-header__name:focus-within .provider-header__rename-btn {
+.provider-header__left:hover .provider-header__rename-btn,
+.provider-header__left:focus-within .provider-header__rename-btn {
     opacity: 1;
 }
 
