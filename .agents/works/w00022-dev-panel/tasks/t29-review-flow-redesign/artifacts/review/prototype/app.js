@@ -1441,7 +1441,7 @@
                 </div>
             `;
         } else {
-            q6VisualHtml = cropStage({ stageId: `q6-${curRedScr.id}`, src: curRedScr.src, natW: curRedScr.natW, natH: curRedScr.natH, crop: curRedScr.crop, markIds: curRedScr.markIds, lbIdx: curRedScr.lbIdx, label: `${curRedScr.name} · 要改的（点编号直接不同意）`, title: `${curRedScr.name}定稿` });
+            q6VisualHtml = cropStage({ stageId: `q6-${curRedScr.id}`, src: curRedScr.src, natW: curRedScr.natW, natH: curRedScr.natH, crop: curRedScr.crop, markIds: curRedScr.markIds, lbIdx: curRedScr.lbIdx, label: `${curRedScr.name} · 要改的（点编号写意见）`, title: `${curRedScr.name}定稿` });
         }
 
         const q6Scene = `
