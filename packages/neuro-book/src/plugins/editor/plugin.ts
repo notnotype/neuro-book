@@ -3,7 +3,7 @@ import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/contracts";
 
-import {autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, CODE_DETAILS_SECTION, CODE_DETAILS_SECTION_DECLARATION, codeSettingContributions, markdownSettingContributions, enablePreviewSetting, imageFolderSetting, imageLocationSetting, wrapTabsSetting} from "./shared/settings";
+import {autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, markdownLineWidthSetting, showPropertiesSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, CODE_DETAILS_SECTION, CODE_DETAILS_SECTION_DECLARATION, codeSettingContributions, markdownSettingContributions, enablePreviewSetting, imageFolderSetting, imageLocationSetting, wrapTabsSetting} from "./shared/settings";
 
 /**
  * 编辑器区（docs/specs/workbench/editor.md）：编辑组与标签、文档模型与两种编辑器。只有浏览器入口，是 `nbook.files` 的
@@ -19,6 +19,8 @@ export const descriptor: PluginDescriptor = {
         breadcrumbsSetting.contribution,
         markdownToolbarSetting.contribution,
         markdownToolbarPlacementSetting.contribution,
+        markdownLineWidthSetting.contribution,
+        showPropertiesSetting.contribution,
         autoSaveSetting.contribution,
         autoSaveDelaySetting.contribution,
         imageLocationSetting.contribution,

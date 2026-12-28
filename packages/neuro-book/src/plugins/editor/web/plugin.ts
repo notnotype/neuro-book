@@ -20,7 +20,7 @@ import {diagnosticText} from "nbook/shared/localized-text";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 import {displayLocale, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {settingsPage} from "nbook/ui/settings/settings-page";
-import {EDITOR_SECTION, EDITOR_SECTION_DECLARATION, TYPOGRAPHY_SECTION, TYPOGRAPHY_SECTION_DECLARATION, CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN,MARKDOWN_FONT_SIZE_DEFAULT, MARKDOWN_FONT_SIZE_MAX, MARKDOWN_FONT_SIZE_MIN, autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, markdownSettings, enablePreviewSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../shared/settings";
+import {EDITOR_SECTION, EDITOR_SECTION_DECLARATION, TYPOGRAPHY_SECTION, TYPOGRAPHY_SECTION_DECLARATION, CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN,MARKDOWN_FONT_SIZE_DEFAULT, MARKDOWN_FONT_SIZE_MAX, MARKDOWN_FONT_SIZE_MIN, autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, markdownSettings, markdownLineWidthSetting, showPropertiesSetting, enablePreviewSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../shared/settings";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {editorPanelsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_MODE_STATE, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
@@ -167,6 +167,8 @@ export const editorBrowserPlugin: PluginDefinition = {
                 fontFamily: settings.get(markdownSettings["markdown.fontFamily"]),
                 fontSize: markdownFontSize.current(),
                 lineHeight: settings.get(markdownSettings["markdown.lineHeight"]) / 100,
+                lineWidth: settings.get(markdownLineWidthSetting),
+                showProperties: settings.get(showPropertiesSetting),
             }));
             const report = (error: unknown): void => {
                 diagnostics.record({level: "error", event: "editor.error", message: error instanceof Error ? error.message : String(error), error, source: {plugin: descriptor.id}});

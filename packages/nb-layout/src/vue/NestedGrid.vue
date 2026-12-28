@@ -19,7 +19,7 @@ import SashHandle from "./SashHandle.vue";
 import {FrozenSlot} from "./frozen-slot";
 import {SASH_GESTURE_SCOPE_KEY} from "./sash-scope";
 import {useLayoutText} from "./layout-text";
-import {gridRectStyle, leafShapeClip, liftedRectStyle, useContentLayer} from "./useContentLayer";
+import {gridRectStyle, leafShapeClip, liftedRectStyle, useContentLayer, PARKED_STYLE} from "./useContentLayer";
 import {useHeldLifted} from "./useHeldLifted";
 import {useDevicePixelRatio} from "./useDevicePixelRatio";
 import {useGridMotion} from "./useGridMotion";
@@ -441,7 +441,7 @@ function contentStyle(item: GridLeafPlacement<unknown>): Record<string, string> 
     if (following.value.has(item.key)) return {width: "100%", height: "100%"};
     const size = parking.contentSize(item);
     // 缩回去的叶（离开的、降到零的）也停放着（不可交互），但过渡结束前还要看得见。
-    return {width: `${size.width}px`, height: `${size.height}px`, ...(parked.value.has(item.node.id) && !outgoingLeaves.value.has(item.node.id) ? {visibility: "hidden"} : {})};
+    return {width: `${size.width}px`, height: `${size.height}px`, ...(parked.value.has(item.node.id) && !outgoingLeaves.value.has(item.node.id) ? PARKED_STYLE : {})};
 }
 
 let snappedTree: typeof treePlacement.value = null;

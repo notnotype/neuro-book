@@ -245,14 +245,13 @@ const onContentDown = (event: MouseEvent): void => {
     event.preventDefault();
     props.area.focusView();
 };
-const PAPER_RISE_PX = 40;
 /**
- * 换标签、正文读完换上来时，这张稿纸从下面升上来并淡入，和标签抽上来是同一下；挪的只是画面，阅读位置不动。
+ * 换标签、正文读完换上来时，内容原地淡入，不带位移。
  * 看得到内容（控件有绑定、是页面、是空组）才算换上来，还在读取时不放，免得对着空白淡入一次、正文出来时又是一跳。
  */
 const contentShown = computed(() => current.value && (props.tabId === null || pageId.value !== null || binding.value !== null));
 watch(contentShown, (shown) => {
-    if (shown && content.value !== null) playContentEnter(content.value, {y: 1, distance: PAPER_RISE_PX});
+    if (shown && content.value !== null) playContentEnter(content.value);
 }, {flush: "post"});
 
 /** 这个标签的记录丢了（docs/specs/ui/workbench-layout.md 输出 34）：说明原因，关掉就好。 */

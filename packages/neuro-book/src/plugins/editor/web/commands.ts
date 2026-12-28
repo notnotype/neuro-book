@@ -15,11 +15,12 @@ import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import type {QuickPick} from "nbook/plugins/workbench/shared/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
 
-import {OPEN_PAGE_COMMAND, PAGE_ARG_MAX_LENGTH} from "../shared/contracts";
+import {CLOSE_PAGE_COMMAND, OPEN_PAGE_COMMAND, PAGE_ARG_MAX_LENGTH} from "../shared/contracts";
 import {editorText} from "../shared/text";
 import type {ActionResult, BatchCloseResult, EditorArea} from "./area";
 import type {EditorTab} from "./groups/groups";
 import {addressOf} from "./documents/address";
+import {pageAddress} from "./page-address";
 import {failureLine, notSaved} from "./documents/save-outcome";
 import {candidatesFor} from "./editors";
 import type {EditorCatalog} from "./editors";
@@ -83,6 +84,7 @@ const OPEN_PAGE_ARGS = Type.Object({
     arg: Type.Optional(Type.String({minLength: 1, maxLength: PAGE_ARG_MAX_LENGTH})),
     group: Type.Optional(Type.String({minLength: 1})),
 }, {additionalProperties: false});
+const CLOSE_PAGE_ARGS = Type.Object({id: Type.String({minLength: 1})}, {additionalProperties: false});
 /** 作用于哪个标签：标签的右键菜单给被右击的那个（docs/specs/workbench/editor.md 输出 57），缺省活动组的活动标签。 */
 const TAB_ARGS = Type.Object({tabId: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
 
@@ -109,6 +111,7 @@ export const EDITOR_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommand
     [OPEN_COMMAND]: {category: EDITOR, description: "Open a resource address in the active editor group, or in the group given by id, or with group \"side\" in the group to the right of the active one (split right when there is none); preview tabs are replaced by the next preview open.", args: OPEN_ARGS, effect: "read", expose: {human: false, agent: "auto"}},
     // 要参数、不进命令面板：用户经各页面自己的命令打开（例如“帮助 > 欢迎”）。
     [OPEN_PAGE_COMMAND]: {category: EDITOR, description: "Open an editor page (a tab that is not a file, such as the welcome page) by its contribution id; a page already open in the window is activated instead of opened twice.", args: OPEN_PAGE_ARGS, effect: "read", expose: {human: false, agent: "auto"}},
+    [CLOSE_PAGE_COMMAND]: {category: EDITOR, description: "Close the open tab of a single-instance editor page by its contribution id; nothing happens when it is not open.", args: CLOSE_PAGE_ARGS, effect: "read", expose: {human: false, agent: "never"}},
     [SAVE_COMMAND]: {category: EDITOR, description: "Save the active document against its disk baseline; a changed disk is reported as a conflict, never overwritten. When the active tab is a page that reports uncommitted content, asks that page to commit instead; a commit the page could not publish (conflicts to resolve, the world being read-only) is explained on the page, not in this command's result.", args: NO_ARGS, effect: "write", when: when("dirty"), expose: {agent: "confirm"}},
     [SAVE_ALL_COMMAND]: {category: EDITOR, description: "Save every open document with unsaved changes.", args: NO_ARGS, effect: "write", expose: {agent: "confirm"}},
     [REVERT_COMMAND]: {category: EDITOR, description: "Discard the active document's unsaved changes and reload it from disk.", args: NO_ARGS, effect: "write", when: when("active"), expose: {agent: "never", hints: {destructive: true}}},
@@ -220,6 +223,12 @@ export function editorCommands(area: Readonly<ShallowRef<EditorArea | null>>, so
         const tab = targetOf(current, args);
         return tab === null ? unavailable(editorText((args as Static<typeof TAB_ARGS>).tabId === undefined ? "refusal.noActiveTab" : "refusal.tabClosed")) : action(current, tab);
     });
+    /** 关一个标签并把结果说成命令结果：有没保存的修改时先问，取消与写不回盘都按拒绝报。 */
+    const closeTabResult = async (current: EditorArea, tab: EditorTab): Promise<CommandResult<unknown>> => {
+        const result = await current.close(tab.id);
+        if (result === "closed") return {ok: true, value: null};
+        return result === "cancelled" ? unavailable(editorText("refusal.closeCancelled")) : fromAction(notSaved(tab.address, result));
+    };
     const copyPath = async (tab: EditorTab, relative: boolean): Promise<CommandResult<unknown>> => fromAction(await copyTabPath(sources, tab, relative));
     /** 写入类动作前后各交出一次缓冲输入：文档立刻看到撤销后的正文，而不是等编辑器自己的防抖。 */
     const edit = (current: EditorArea, name: "undo" | "redo"): CommandResult<unknown> => {
@@ -251,14 +260,15 @@ export function editorCommands(area: Readonly<ShallowRef<EditorArea | null>>, so
             if ((declaration?.instances === true) !== (arg !== undefined)) return invalidArgs(editorText(arg === undefined ? "refusal.pageArgRequired" : "refusal.pageArgUnexpected", {id}));
             return fromAction(current.openPage(id, {...(arg === undefined ? {} : {arg}), ...(group === undefined ? {} : {group}), restore: declaration?.restore === true}));
         }),
+        [CLOSE_PAGE_COMMAND]: run(async (current, args) => {
+            const address = pageAddress((args as Static<typeof CLOSE_PAGE_ARGS>).id);
+            const tab = current.groups.groups.value.flatMap((group) => group.tabs).find((candidate) => candidate.address === address);
+            return tab === undefined ? {ok: true, value: null} : closeTabResult(current, tab);
+        }),
         [SAVE_COMMAND]: run(async (current) => fromAction(await current.save())),
         [SAVE_ALL_COMMAND]: run(async (current) => fromAction(await current.saveAll())),
         [REVERT_COMMAND]: run(async (current) => fromAction(await current.revert())),
-        [CLOSE_COMMAND]: onTab(async (current, tab) => {
-            const result = await current.close(tab.id);
-            if (result === "closed") return {ok: true, value: null};
-            return result === "cancelled" ? unavailable(editorText("refusal.closeCancelled")) : fromAction(notSaved(tab.address, result));
-        }),
+        [CLOSE_COMMAND]: onTab(closeTabResult),
         [CLOSE_OTHERS_COMMAND]: onTab(async (current, tab) => fromBatch(await current.closeOthers(tab.id))),
         [CLOSE_TO_RIGHT_COMMAND]: onTab(async (current, tab) => fromBatch(await current.closeToRight(tab.id))),
         [CLOSE_SAVED_COMMAND]: onTab(async (current, tab) => fromBatch(await current.closeSaved(tab.id))),

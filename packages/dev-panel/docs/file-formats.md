@@ -255,13 +255,18 @@ artifacts/<artifactId>/
 | `data-nbdev-question="<题号>"` | 一道题的范围，放在包住这道题的元素上，必须写显式的结束标签。题号 `^[a-z0-9][a-z0-9-]{0,62}$`；题意变了就换题号 |
 | `data-nbdev-type` | 必填：`single`、`multi`、`text`、`confirm`（答复是 `true` 或 `false`） |
 | `data-nbdev-label` | 题目；没有时取范围内第一个 `h1` 到 `h6` 的文字（不进入选项元素）。最长 200 字 |
-| `data-nbdev-option="<值>"` | 选项元素。选项名依次取它的 `data-nbdev-label`、它里面第一个标题、它自己的文字；最长 80 字 |
+| `data-nbdev-option="<值>"` | 选项元素。选项名依次取它的 `data-nbdev-label`、它里面第一个标题、它自己的文字；最长 80 字。在面板里直接可点击与键盘选中，题末只留“其他”、说明、附图（不重复列选项） |
 | `data-nbdev-options` | 题上的一行写法：若干个 `值:名称`，用竖线分隔（没有名称时名称就是值）；或 `@review`（改 `fix`、不改 `skip`、要讨论 `discuss`）。不与 `data-nbdev-option` 混用 |
 | `data-nbdev-required` | 必答：只给不定下来就做不下去的题；题缺省是选答（开发者 11-05）。已发布的页面上留着的 `data-nbdev-optional` 不再有含义，照常是选答 |
 | `data-nbdev-recommend="<值>[,<值>]"` | 推荐的选项 |
 | `data-nbdev-skip` | 取题目、选项名的文字时跳过这个元素（徽标、按钮） |
 | `data-nbdev-ui="custom"` | 标在题元素或其祖先上：页面自绘交互控件并调 `window.nbdev.draft.set`，跳过默认 Shadow DOM 答题块（侧栏照常同步并负责提交） |
 | `data-nbdev-embed="<相对路径>"` | 声明式内嵌同产物交互原型子页（可配 `data-height`、`data-title`）；发布时自动纳入文件集 |
+| `data-nbdev-marks="<相对路径>"` | 写在包住 `<img>` 的 `<figure>` 上，指向同产物内的 Agent 标注 JSON 文件（t27）；发布时自动纳入文件集并逐条校验，页面由平台自动绘制框、连续编号、避让标签、旁侧列表与分类开关 |
+| `data-nbdev-compare` | 包住两张对比图（如定稿与真机），点击放大缺省单图铺满，可一键切换并排与叠图滑块对比并记住选择（t27） |
+| `data-nbdev-no-zoom` | 标在图片或其容器上，显式禁止平台默认的点击放大预览（t27） |
+
+图片用普通的 `<img>` 就行，不要自己做看图层：平台让普通图片点开放大，按返回键只关放大层。自己做的看图层（点击处理、`data-zoom-src`、遮罩层）开着时按返回键会直接离开评审页，发布时给 `custom_image_viewer` 警告。图片不要包在链接或按钮里，那样平台不接手。页面确实需要弹层时用 `<dialog>` 加 `showModal()`，返回键会先关它（[panel.md](panel.md#返回键与浮层t27)）。
 
 - 前缀用 `data-nbdev-`：`data-nb-` 已被 nb-ui 用了十几种属性。
 - `single`、`multi` 至少两个选项，选项值在题内唯一、用与题号相同的字符集，选项名在题内也不能重复（`duplicate_option_label`）；`text`、`confirm` 不能有选项；推荐的值必须是选项之一。
@@ -270,6 +275,34 @@ artifacts/<artifactId>/
 - 取题目与选项名的文字时，行内元素直接拼接，块级元素与 `br` 处补一个空格，连续空白折叠成一个空格。
 - 写在内联 `<script>`、`<template>`、`<noscript>` 或产物目录的 `.js`、`.mjs` 文件里的标记解析不到，给 `questions_in_script` 警告；`<template>`、`<noscript>` 里的资源照样进文件集。这里只认属性写法（`data-nbdev-question=`）：脚本里按属性查询、`<style>` 里的属性选择器不算。
 - 扁平的板（标题后跟兄弟元素）要先给每道题包一层元素（通常是 `section`）。
+
+### Agent 标注文件（`marks.json`，t27）
+
+`<figure data-nbdev-marks="marks/chat.marks.json"><img src="img/chat.webp" alt="聊天"></figure>` 引用的 JSON 文件格式：
+
+```json
+{
+    "categories": [
+        {"id": "g", "name": "绿", "color": "#0b7a53", "title": "做得到", "summary": "照稿子重做"},
+        {"id": "r", "name": "红", "color": "#c2203f", "title": "不照搬", "summary": "给了改法"}
+    ],
+    "numbering": "continue",
+    "marks": [
+        {
+            "category": "r",
+            "box": {"x": 33.68, "y": 33.22, "w": 1.67, "h": 2.67},
+            "label": "颜色意思相反",
+            "reason": "应用里蓝是在跑、黄是等你；稿子拿黄表示在跑。",
+            "suggestion": "跟应用走"
+        }
+    ]
+}
+```
+
+- `categories`：必填非空数组（最多 24 个）；`id` 符合 `^[a-z0-9][a-z0-9_-]{0,31}$` 且文件内唯一；`name` 为编号前缀（如 `绿`、`蓝`、`红`，≤ 20 字）；`color` 为十六进制色值（`#rgb` / `#rrggbb`）或预设色名（`green`、`blue`、`red`、`amber`、`purple`、`teal`、`neutral`）；`title`、`summary` 可选，显示在分类开关里。
+- `numbering`：可选，默认 `"continue"`（整页跨图连续累加各分类序号）；对照图可写 `"parallel"` 复用前一张图的起始序号，全局计数取两者最大值，后续图无缝接续。
+- `marks`：数组（单文件最多 200 条）；`category` 必须是本文件 `categories` 里已定义的 `id`；`box` 为相对图片的百分比矩形 `{x, y, w, h}`（`0 ≤ x, y ≤ 100`，`w, h > 0`，`x + w ≤ 100`，`y + h ≤ 100`）；`label` 必填单行短标签（≤ 120 字）；`reason`、`suggestion` 可选（≤ 2000 字），任意一条有值时平台在图旁自动排说明列表。
+- 发布校验：文件缺失、越出产物目录、JSON 语法错或字段不合规（含未知字段）时，`nbdev artifact publish` 整体拒绝并退出码 2（`invalid_marks`），`details.problems[]` 逐条列出 `{file, path, code, message}`。
 
 ## 答复与确认
 
@@ -293,6 +326,7 @@ artifacts/<artifactId>/
 - `submittedBy`：`{kind: "developer", device}`（面板），或 `{kind: "agent-transcribed"}`（`answers record` 代录）。入库的答复里没有会话；谁代录的记在 provenance 里。
 - `values` 只含这次填的题；`comments` 可选，逐题写理由。改答案就再写一份，旧的不删。
 - `attachments` 可选，见下一节；没有图片的答复文件里不写这个字段，读成空列表。
+- `annotations` 可选（t27），见“答复的标注”；没有标注的答复文件里不写这个字段，旧答复读成空列表。只有标注、没有答案和备注也算一份有效答复（包括 0 题的评审板）。
 - 写入时取值按答复针对的那一版校验（`single` 是选项值；`multi` 是不重复的选项值数组、至少一个；`text` 非空、最长 10000 字；`confirm` 是布尔值），只能答活的题，而且只能答这一版里的题：之前几版的题（来自页面、已答、后来的页面里没有了，`page` 为 `null`）留在题表里只为答案查得到，再答报 `question_earlier`（t15 阶段 4）。`ask` 登记的题与 `--keep` 保留的题照常能答。
 
 ### 答复的图片附件
@@ -320,6 +354,38 @@ artifacts/<artifactId>/
 - 图片与答复在同一个写事务里落位，图片在前；答复提交失败不影响图片，提交里只有答复文件（提交信息末尾写“（附 N 张图片）”）。落位中途失败时删掉已落位的图。
 - 图没有别的副本，nbdev 从不清理这个目录（7 天清理只管草稿暂存 `run/answer-uploads/`）；手工删掉、或在另一台机器上读同一份答复时，`nbdev answers` 给 `exists: false`，面板画“本地附件不存在”的占位，答复照常可读。
 - 面板上贴的图提交之前先暂存在运行时目录里，见“面板的运行时文件”。
+
+### 答复的标注
+
+开发者在评审画布框选元素/局部区域、或回复 Agent 标注（回一句 / 点“不改”）时写入同一组结构化数组 `annotations`（每份最多 200 条），不再拼进 `note`：
+
+```json
+"annotations": [
+    {
+        "id": "ann-m3k1-1",
+        "target": {
+            "page": "r2/demo.html",
+            "selector": "img[src=\"img/home.webp\"]",
+            "excerpt": "颜色意思相反",
+            "tag": "img",
+            "box": {"x": 33.68, "y": 33.22, "w": 1.67, "h": 2.67},
+            "mark": "红7",
+            "markId": "marks/home.marks.json#8"
+        },
+        "note": "不改"
+    }
+]
+```
+
+- `id`：答复内唯一（`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$`）。
+- `target`：
+  - `page`：可选，主入口省略（读为 `null`）；内嵌原型或全屏子页填相对产物目录路径（如 `"r2/demo.html"`）。
+  - `selector`：目标元素或最近锚点元素的 CSS 选择器（≤ 500 字）。
+  - `excerpt`：元素文字、图片名或 Agent 标注短标签（≤ 200 字），给人与 Agent 读。
+  - `tag`：可选，小写标签名（如 `"img"`、`"button"`）。
+  - `box`：可选，点选整块元素时省略；框选图片/区域局部或回复 Agent 标注时为相对锚点元素的百分比矩形 `{x, y, w, h}`（0..100）。
+  - `mark`、`markId`：可选，回复 Agent 标注时记录编号（如 `"红7"`）与稳定标识（如 `"marks/home.marks.json#8"`），`nbdev answers` 文本输出直接显示 `"红7：不改（颜色意思相反）"`。
+- `note`：必填的一句话或多行反馈（非空白，≤ 2000 字，拒绝控制字符）。
 
 ### 确认 `answers/ack-<id>.json`
 

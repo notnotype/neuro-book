@@ -1,6 +1,7 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 
 import type RadarDashboard from "../components/RadarDashboard.vue";
+import type RadarShelfEntry from "../components/RadarShelfEntry.vue";
 import type RadarSidebarView from "../components/RadarSidebarView.vue";
 import {LAB_RADAR_PLATFORMS} from "./mock-remote";
 import {withRadarText} from "./radar-text";
@@ -57,6 +58,18 @@ export const fixtures: LabFixture[] = [
                         class: "h-full w-full",
                     },
                 ),
+            ),
+    }),
+    defineLabFixture<typeof RadarShelfEntry>({
+        component: "RadarShelfEntry",
+        noInput: "没有 prop，文字由语言目录给出，只发 open 事件",
+        scenes: [
+            {id: "default", label: "书架顶栏入口按钮"},
+            {id: "default-english", label: "English Shelf Entry"},
+        ],
+        load: async () =>
+            withRadarText(
+                createSubjectFixture<typeof RadarShelfEntry>((await import("../components/RadarShelfEntry.vue")).default, {events: ["open"]}),
             ),
     }),
 ];

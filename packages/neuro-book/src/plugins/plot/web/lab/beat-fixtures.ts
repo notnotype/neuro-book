@@ -96,7 +96,7 @@ export function surfaceFixture(component: Component, events: readonly string[]):
 }
 
 /** 两张编辑器页：连接与读取的各种状态由场景决定，页面自己去读。 */
-export function pageFixture(component: Component, opens: string): Component {
+export function pageFixture(component: Component, opens?: string): Component {
     return defineComponent({
         name: "BeatPageFixture",
         props: fixtureProps,
@@ -112,7 +112,7 @@ export function pageFixture(component: Component, opens: string): Component {
             const subject = useSubject(props, []);
             // 页签状态由工作台持有、页面直接改它：给一份自己的响应式副本，登记的输入不被改动。
             const state = reactive({...((props.input?.props?.state ?? {}) as Props)});
-            return () => h(component, {...subject.bindings.value, state, reads, beatsStore: store, [opens]: () => undefined, class: "h-full w-full", "data-lab-subject": ""});
+            return () => h(component, {...subject.bindings.value, state, reads, beatsStore: store, ...(opens === undefined ? {} : {[opens]: () => undefined}), class: "h-full w-full", "data-lab-subject": ""});
         },
     });
 }

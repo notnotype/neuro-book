@@ -273,7 +273,7 @@ defineExpose({
  * 改谁的设置：两块严格等宽（`fullWidth` 的等分列），不画槽，选中的那块是一张纸，换的时候滑过去。段比常规的高，放得下封面。
  */
 .settings-side .settings-side__scope {
-    --radius-control: 14px;
+    --radius-control: var(--radius-button-lg);
 
     border-color: transparent;
     background: transparent;

@@ -428,3 +428,61 @@ describe("createIntentQueue", () => {
         expect(queue.lastError.value?.code).toBe("baseline-conflict");
     });
 });
+
+describe("待定与约束的编号与搜索（输出 14）", () => {
+    it("每项显示编号并可复制；按编号与关键词即时筛选，报命中数；没命中时能清除筛选或改看全部", async () => {
+        const {other, open} = await setup();
+        const ids = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:p"}, after: drafts.person("tmp:p", "守夜人")},
+            {ref: {kind: "decision", id: "tmp:a"}, after: {id: "tmp:a", text: "魔偶何时揭露", status: "pending", about: [{kind: "entry", id: "tmp:p"}], hints: []}},
+            {ref: {kind: "decision", id: "tmp:b"}, after: {id: "tmp:b", text: "雨夜谁开的门", status: "pending", about: [], due: "3", candidates: ["房东"], hints: []}},
+            {ref: {kind: "decision", id: "tmp:c"}, after: {id: "tmp:c", text: "不写梦境", status: "pending", about: [], hints: []}},
+        ]);
+        const [a, b, c] = [ids["tmp:a"]!, ids["tmp:b"]!, ids["tmp:c"]!];
+        const {wrapper, state} = await open<DecisionsPageState>(DECISIONS_PAGE);
+        const rows = () => wrapper.findAll("[data-decision-row]").map((row) => row.attributes("data-decision-row"));
+        await waitUntil("三条待定列出", () => rows().length === 3, {timeoutMs: 10_000});
+        expect(wrapper.find(`[data-decision-row="${a}"] [data-decision-id]`).text()).toBe(a);
+        expect(wrapper.find("[data-decisions-hits]").exists()).toBe(false);
+
+        const copied: string[] = [];
+        const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+        Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: async (value: string) => void copied.push(value)}});
+        cleanups.push(() => {
+            if (before === undefined) Reflect.deleteProperty(navigator, "clipboard");
+            else Object.defineProperty(navigator, "clipboard", before);
+        });
+        await wrapper.find(`[data-decision-id-copy="${a}"]`).trigger("click");
+        await waitUntil("显示已复制", () => wrapper.find("[data-decision-id-copied]").exists());
+        expect(copied).toEqual([a]);
+
+        const search = async (value: string): Promise<void> => {
+            await wrapper.find<HTMLInputElement>("[data-decisions-search] input").setValue(value);
+        };
+        // 完整编号、去掉前缀的数字、标题、候选、关联条目名、到期章名。
+        for (const [query, hit] of [[b, b], [b.slice(1), b], ["魔偶", a], ["房东", b], ["守夜人", a], ["雨夜", b]] as const) {
+            await search(query);
+            expect(rows(), query).toEqual([hit]);
+            expect(wrapper.find("[data-decisions-hits]").text(), query).toBe("1 / 3");
+        }
+
+        // 本分段没命中、别的分段有：空态说明白，改看全部即可见。
+        state.segment = "decided";
+        await search("梦境");
+        expect(rows()).toEqual([]);
+        expect(wrapper.find("[data-decisions-hits]").text()).toBe("0 / 0");
+        await wrapper.find("[data-decisions-search-all]").trigger("click");
+        expect(state.segment).toBe("all");
+        expect(rows()).toEqual([c]);
+
+        await search("哪里都没有");
+        expect(wrapper.find("[data-decisions-search-all]").exists()).toBe(false);
+        await wrapper.find("[data-decisions-clear-filter]").trigger("click");
+        expect(state.query).toBe("");
+        expect(rows()).toHaveLength(3);
+
+        await search("魔偶");
+        await wrapper.find("[data-decisions-search] input").trigger("keydown", {key: "Escape"});
+        expect(rows()).toHaveLength(3);
+    });
+});

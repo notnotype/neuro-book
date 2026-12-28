@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设置窗口对账与“服务商与模型”重画评审</title>
+<style>
+:root,
+:root[data-nb-appearance="light"] {
+  --bg: #f3f0e8;
+  --panel: #fdfbf7;
+  --subtle: #eae5da;
+  --ink: #1f1d1a;
+  --sec: #4d4942;
+  --mut: #655f55;
+  --line: #dcd6ca;
+  --accent: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.10);
+  --ok: #256d3d;
+  --ok-bg: rgba(37, 109, 61, 0.11);
+  --shadow: 0 1px 3px rgba(53, 47, 39, 0.06);
+}
+:root[data-nb-appearance="dark"] {
+  --bg: #171614;
+  --panel: #23211d;
+  --subtle: #2c2924;
+  --ink: #ede7dc;
+  --sec: #c3bbb0;
+  --mut: #9e968b;
+  --line: #36322c;
+  --accent: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.16);
+  --ok: #52bd77;
+  --ok-bg: rgba(82, 189, 119, 0.15);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.55 -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4, p { margin: 0; }
+
+/* Slim Sticky Top Nav */
+.top-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 38px;
+  padding: 0 24px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nav-links::-webkit-scrollbar { display: none; }
+.nav-links a {
+  color: var(--mut);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.nav-links a:hover { color: var(--ink); }
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.board-badge {
+  font-size: 12px;
+  color: var(--mut);
+  white-space: nowrap;
+}
+.theme-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--sec);
+  font-size: 12px;
+  cursor: pointer;
+}
+.theme-btn:hover { color: var(--ink); }
+
+/* Main Container */
+.page {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 14px 24px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* Marks Legend Container (rendered by platform when marks exist) */
+.legend-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.legend-bar:empty { display: none; }
+
+/* Section Base */
+.q-block, .info-block {
+  scroll-margin-top: 46px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.q-block:first-of-type {
+  padding-top: 0;
+  border-top: none;
+}
+
+.q-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.q-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.q-sub {
+  font-size: 13.5px;
+  color: var(--mut);
+}
+
+/* Option Cards (Platform natively makes [data-nbdev-option] clickable!) */
+.opt-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.opt-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-nbdev-option] {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: border-color 140ms, background 140ms;
+}
+[data-nbdev-option]:hover {
+  border-color: var(--accent);
+}
+[data-nbdev-option].is-local-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-bg) 55%, var(--panel));
+}
+[data-nbdev-option] h4 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+[data-nbdev-option] p {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--mut);
+  line-height: 1.45;
+}
+
+.opt-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.add-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+
+/* Embedded Live Prototype Frame */
+.proto-wrap {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.proto-wrap iframe {
+  display: block;
+  width: 100%;
+  height: 650px;
+  border: 0;
+}
+
+/* Compare Figures & Plain Zoomable Images */
+.compare-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+figcaption {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sec);
+}
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+/* Two-Column One-Screen Split (Visual Left, Question/Checklist Right) */
+.split-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+.split-direct {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.45fr);
+  gap: 20px;
+  align-items: start;
+}
+
+/* Direct Fixes Short Checklist */
+.direct-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 600;
+}
+.direct-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  overflow: hidden;
+}
+.direct-list li {
+  padding: 9px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.direct-list li:last-child { border-bottom: none; }
+.direct-list b {
+  font-weight: 600;
+  margin-right: 6px;
+}
+.direct-list span { color: var(--sec); }
+
+/* Q3 2x2 Focused Crop Grid (OUTSIDE [data-nbdev-option] so images zoom natively!) */
+.crop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.ask-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 1020px) {
+  .opt-row, .opt-row.two, .add-grid, .compare-pair, .split-view, .split-direct, .crop-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page { padding: 12px 14px 36px; }
+  .top-nav { padding: 0 14px; }
+}
+</style>
+</head>
+<body>
+
+<nav class="top-nav" aria-label="评审跳转">
+  <div class="nav-links">
+    <a href="#q1">1. 页面怎么排</a>
+    <a href="#direct-fixes">直接修（不用答）</a>
+    <a href="#q2">2. 接一家</a>
+    <a href="#q3">3. 其它设置页</a>
+  </div>
+  <div class="nav-right">
+    <span class="board-badge">3 题待定 · 答完第 3 题即看完</span>
+    <button class="theme-btn" id="themeToggle" data-nbdev-skip>暗色</button>
+  </div>
+</nav>
+
+<main class="page">
+  <div class="legend-bar" data-nbdev-marks-legend></div>
+
+  <!-- ========== 第 1 题：页面怎么排（题、选项、活原型同在一屏，紧接 80 模型对照） ========== -->
+  <section class="q-block" id="q1" data-nbdev-question="models-page-layout" data-nbdev-type="single" data-nbdev-recommend="split-slim">
+    <div class="q-head">
+      <h2>1. “服务商与模型”这一页，按下面的原型重排吗？</h2>
+      <p class="q-sub">保留外层左栏；页内分成三个分区，左列选服务商、右列看单行模型，正常连接收成一行。</p>
+    </div>
+
+    <div class="opt-row">
+      <div data-nbdev-option="split-slim">
+        <h4>按新原型重排</h4>
+        <p>服务商侧栏 + 单行模型 + 正常连接收成一行，窄窗口收成下拉。</p>
+      </div>
+      <div data-nbdev-option="accordion-fix">
+        <h4>留单列手风琴，只补缺项</h4>
+        <p>不加服务商侧栏，只改单行模型并把操作挪回上面。</p>
+      </div>
+      <div data-nbdev-option="restore-old">
+        <h4>基本回到改版前双栏</h4>
+        <p>保留旧版双栏与展开表单，只套用现在的窗口外观。</p>
+      </div>
+    </div>
+
+    <div class="proto-wrap" id="protoEmbed" data-nbdev-embed="prototype.html" data-height="650" data-title="服务商与模型 · 交互原型"></div>
+
+    <div class="compare-pair" data-nbdev-compare>
+      <figure data-nbdev-marks="marks/q1-80-old.marks.json">
+        <figcaption>改版前 · 看 80 个模型：左侧栏不动，顶部操作都在手边</figcaption>
+        <img src="shots/crop-80-old.webp" alt="改版前看 80 个模型">
+      </figure>
+      <figure data-nbdev-marks="marks/q1-80-new.marks.json">
+        <figcaption>现版 · 看 80 个模型：展开推飞别家，40 多个折叠小段，设置埋在最底</figcaption>
+        <img src="shots/crop-80-new.webp" alt="现版看 80 个模型">
+      </figure>
+    </div>
+  </section>
+
+  <!-- ========== 无争议直接修清单（排在最后一题之前） ========== -->
+  <section class="info-block" id="direct-fixes">
+    <div class="q-head">
+      <div style="display:flex;align-items:center;gap:10px">
+        <h2>这些直接修，不用答</h2>
+        <span class="direct-tag">6 项</span>
+      </div>
+      <p class="q-sub">对照旧版和现有约定查出来的缺漏，跟着这一页一起修。</p>
+    </div>
+
+    <div class="split-direct">
+      <ul class="direct-list">
+        <li><b>看图与推理图标</b><span>模型行恢复能力图标、窗口、单价与常驻测/改按钮。</span></li>
+        <li><b>清除密钥与退出键</b><span>已存密钥直接给“清除”，按退出键只取消输入，不再误关设置窗口。</span></li>
+        <li><b>报错旁直接重拉</b><span>名单拉取失败时，红字旁边直接放“换一把”和“重新拉取”。</span></li>
+        <li><b>没密钥不写“在用”</b><span>未填密钥或环境变量未设时按实情标状态，不再写“几十个模型在用”。</span></li>
+        <li><b>理顺易混用词</b><span>“列表里没有”改为“未在最新名单”，补回角色未指定报错提醒，区分协议检测与模型测通。</span></li>
+        <li><b>保留现版长处</b><span>留住空态推荐、读 10 万字约 2 毛、代理提醒、结构化自动压缩与单作品只读横幅。</span></li>
+      </ul>
+
+      <div class="compare-pair" data-nbdev-compare>
+        <figure>
+          <figcaption>改版前：清除、能力图标、窗口与单价一眼可见</figcaption>
+          <img src="shots/crop-direct-old.webp" alt="改版前密钥与模型行">
+        </figure>
+        <figure data-nbdev-marks="marks/direct-new.marks.json">
+          <figcaption>现版：图标丢、清除藏、没密钥仍标“在用”</figcaption>
+          <img src="shots/crop-direct-new.webp" alt="现版密钥与模型行">
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 第 2 题：接一家（同屏左右对照 + 直接点选） ========== -->
+  <section class="q-block" id="q2" data-nbdev-question="add-provider-offline" data-nbdev-type="single" data-nbdev-recommend="merge-allow-save">
+    <div class="q-head">
+      <h2>2. “接一家”照下面这样改，没测通也能先保存吗？</h2>
+      <p class="q-sub">两种选法的目录都一样，差别只在没测通时能不能先存进列表。</p>
+    </div>
+    <div class="opt-row two">
+      <div data-nbdev-option="merge-allow-save">
+        <h4>没测通也能先保存</h4>
+        <p>像右上图那样多一个“先保存，稍后再配”；存进列表后标着“连接未通过”，随时回来改。</p>
+      </div>
+      <div data-nbdev-option="merge-must-pass">
+        <h4>测通了才能存</h4>
+        <p>去掉“先保存”；没测通时填过的内容留在窗口里，改到测通才进列表。</p>
+      </div>
+    </div>
+    <div class="add-grid">
+      <figure data-nbdev-marks="marks/q2-pick.marks.json">
+        <figcaption>新稿第一步：选一家</figcaption>
+        <img src="shots/proto-add-pick.webp" alt="新稿：选一家服务商">
+      </figure>
+      <div class="opt-stack">
+        <figure data-nbdev-marks="marks/q2-form.marks.json">
+          <figcaption>新稿第二步：填密钥，这里演示没测通</figcaption>
+          <img src="shots/proto-add-form.webp" alt="新稿：填密钥没测通，内容还在，可以先保存">
+        </figure>
+        <figure>
+          <figcaption>现在的版本：只列 5 家，其余藏在“别的接法”；没测通会清掉刚填的密钥</figcaption>
+          <img src="shots/crop-add-now.webp" alt="现在的接一家面板">
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 第 3 题（最后一屏）：其它设置页补哪些 ========== -->
+  <section class="q-block" id="q3" data-nbdev-question="other-pages-fixes" data-nbdev-type="multi" data-nbdev-recommend="all">
+    <div class="split-view">
+      <div class="crop-grid">
+        <figure>
+          <figcaption>A. 高级页底部的原始审批规则</figcaption>
+          <img src="shots/crop-other-perm.webp" alt="高级页底部的原始审批规则">
+        </figure>
+        <figure>
+          <figcaption>B. 上网查资料：切过去才能配密钥</figcaption>
+          <img src="shots/crop-other-web.webp" alt="上网查资料单卡">
+        </figure>
+        <figure>
+          <figcaption>C. 窄窗口：左栏不收起，右边被挤断</figcaption>
+          <img src="shots/crop-other-narrow.webp" alt="窄窗口模型名被裁切">
+        </figure>
+        <figure>
+          <figcaption>D. Bot 页：岗位手风琴叠在下面</figcaption>
+          <img src="shots/crop-other-bots.webp" alt="Bot 页岗位列表">
+        </figure>
+      </div>
+
+      <div class="ask-col">
+        <h2>3. 其它设置页这 4 处，要一起补哪些？</h2>
+        <p class="q-sub">左图点击可放大查看。四处都要改可直接选“全部都补”。</p>
+        <div class="opt-stack">
+          <div data-nbdev-option="all">
+            <h4>全部都补</h4>
+            <p>左边 A、B、C、D 四处一起修。</p>
+          </div>
+          <div data-nbdev-option="perm-rules">
+            <h4>A. 收拢高级页底部的审批规则</h4>
+            <p>去掉裸露的英文分组名，把审批规则改回可读界面或收进合适位置。</p>
+          </div>
+          <div data-nbdev-option="web-search">
+            <h4>B. 上网查资料：不切换也能配别家</h4>
+            <p>允许先给另一家搜索引擎填密钥并测通再切过去，并标出哪家已填密钥。</p>
+          </div>
+          <div data-nbdev-option="narrow-shell">
+            <h4>C. 窄窗口时自动收起设置左栏</h4>
+            <p>分屏或小窗时左栏收成顶部横排，避免右边模型名与接口地址被截断。</p>
+          </div>
+          <div data-nbdev-option="bots-profiles">
+            <h4>D. Bot 里的岗位少推屏</h4>
+            <p>展开含四十多件工具的岗位时，不把其余岗位、状态栏和表情包整块推走。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var themeBtn = document.getElementById("themeToggle");
+  function applyTheme(t) {
+    var mode = t === "dark" ? "dark" : "light";
+    root.setAttribute("data-nb-appearance", mode);
+    if (themeBtn) themeBtn.textContent = mode === "dark" ? "亮色" : "暗色";
+    var frame = document.querySelector("#protoEmbed iframe");
+    if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: "nb-theme", theme: mode }, "*");
+    }
+  }
+  if (themeBtn) {
+    themeBtn.addEventListener("click", function () {
+      applyTheme(root.getAttribute("data-nb-appearance") === "dark" ? "light" : "dark");
+    });
+  }
+
+  window.addEventListener("load", function () {
+    if (window.nbdev && window.nbdev.context) {
+      applyTheme(window.nbdev.context.theme);
+      if (window.nbdev.onContextChange) {
+        window.nbdev.onContextChange(function (ctx) {
+          if (ctx && ctx.theme) applyTheme(ctx.theme);
+        });
+      }
+      return;
+    }
+    var holder = document.getElementById("protoEmbed");
+    if (holder && holder.getAttribute("data-nbdev-embed-mounted") !== "true" && !holder.querySelector("iframe")) {
+      var ifr = document.createElement("iframe");
+      ifr.src = holder.getAttribute("data-nbdev-embed") || "prototype.html";
+      ifr.title = holder.getAttribute("data-title") || "交互原型";
+      ifr.style.height = (holder.getAttribute("data-height") || "650") + "px";
+      holder.appendChild(ifr);
+    }
+    document.querySelectorAll("[data-nbdev-option]").forEach(function (opt) {
+      opt.addEventListener("click", function () {
+        var sec = opt.closest("[data-nbdev-type]");
+        var isMulti = sec && sec.getAttribute("data-nbdev-type") === "multi";
+        if (!isMulti && sec) {
+          sec.querySelectorAll("[data-nbdev-option]").forEach(function (o) { o.classList.remove("is-local-selected"); });
+          opt.classList.add("is-local-selected");
+        } else {
+          opt.classList.toggle("is-local-selected");
+        }
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 /**
- * IDE 模式全书剧情载体（F-1 准全屏沉浸大画布浮层、F-2/F-3 切换）与原生 `nb-layout`「本章剧情」视图
+ * 原生 `nb-layout`「本章剧情」视图、页边的硫酸纸与章节地址解析
  * 在进程内真实世界服务上的 DOM 合同测试。
  */
 
@@ -34,8 +34,6 @@ import type {PlotAuthorClient} from "../author";
 import {plotCatalogs} from "../text";
 import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
 import ChapterVellum from "../components/beats/ChapterVellum.vue";
-import PlotCanvasOverlay from "../components/beats/PlotCanvasOverlay.vue";
-import {createPlotCanvasOverlayController, type PlotCanvasMode} from "./canvas-overlay";
 import {firstBinderChapterId, parseBinderChapterId} from "./chapter-address";
 import {createPlotBeatsSharedStore} from "./shared-store";
 
@@ -164,124 +162,6 @@ describe("活页夹章节地址解析", () => {
     });
 });
 
-describe("F-1 准全屏剧情大画布浮层（PlotCanvasOverlay）", () => {
-    it("支持开关、三视图切换、Esc 优先关编辑窗再关大浮层并恢复正文焦点，以及移至标签页与右分屏对照", async () => {
-        const {reads, client, other} = await setupWorld();
-        const ids = await seedBeats(other);
-        const b1 = ids["tmp:b1"]!;
-
-        const store = createPlotBeatsSharedStore(reads, client);
-        cleanups.push(() => store.dispose());
-
-        // 模拟底层的正文编辑器可聚焦元素
-        const proseEl = document.createElement("div");
-        proseEl.tabIndex = 0;
-        proseEl.setAttribute("data-mock-prose", "true");
-        document.body.appendChild(proseEl);
-        proseEl.focus();
-        expect(document.activeElement).toBe(proseEl);
-
-        let fallbackFocusCalls = 0;
-        const controller = createPlotCanvasOverlayController({
-            onRestoreEditorFocus: () => {
-                fallbackFocusCalls += 1;
-            },
-        });
-        const movedTabs: PlotCanvasMode[] = [];
-        const splitRightCalls: PlotCanvasMode[] = [];
-
-        const wrapper = mount(PlotCanvasOverlay, {
-            props: {
-                reads,
-                beatsStore: store,
-                controller,
-                onMoveToTab: (m) => movedTabs.push(m),
-                onOpenSplitRight: (m) => splitRightCalls.push(m),
-            },
-            global: {provide: provideText(port)},
-            attachTo: document.body,
-        });
-        cleanups.push(() => wrapper.unmount());
-
-        // 初始关闭
-        expect(document.querySelector("[data-plot-canvas-overlay]")).toBeNull();
-
-        // 呼出 F-1 浮层（记录 proseEl 焦点）
-        controller.openOverlay({mode: "causal-net"});
-        await waitUntil("F-1 浮层打开并渲染因果网", () => document.querySelector("[data-plot-canvas-stage='causal-net'] [data-beat-net]") !== null, {timeoutMs: 12_000});
-
-        // 切到「章节编排」
-        const modeRadios = document.querySelectorAll<HTMLElement>("[data-plot-canvas-modes] [role='radio']");
-        expect(modeRadios.length).toBe(3);
-        modeRadios[1]!.click();
-        await waitUntil("浮层切换到章节编排", () => document.querySelector("[data-plot-canvas-stage='arrange'] [data-story-beat-arrange]") !== null, {timeoutMs: 12_000});
-
-        // 收起章节编排的侧栏，切去因果网再回来：仍然收着，不回到缺省
-        const sideToggle = () => document.querySelector<HTMLElement>("[data-plot-canvas-stage='arrange'] [data-ba-region='head'] [data-ba-side-toggle]");
-        expect(sideToggle()!.getAttribute("aria-pressed")).toBe("true");
-        sideToggle()!.click();
-        await nextTick();
-        expect(sideToggle()!.getAttribute("aria-pressed")).toBe("false");
-        modeRadios[0]!.click();
-        await waitUntil("切回因果网", () => document.querySelector("[data-plot-canvas-stage='causal-net'] [data-beat-net]") !== null, {timeoutMs: 12_000});
-        modeRadios[1]!.click();
-        await waitUntil("再切到章节编排", () => sideToggle() !== null, {timeoutMs: 12_000});
-        expect(sideToggle()!.getAttribute("aria-pressed")).toBe("false");
-
-        // 切到「双视图对照」：两侧同时挂真实因果网与章节编排
-        modeRadios[2]!.click();
-        await waitUntil(
-            "双视图对照同时渲染因果网与章节编排",
-            () => document.querySelector("[data-plot-canvas-pane='causal-net'] [data-beat-net]") !== null
-                && document.querySelector("[data-plot-canvas-pane='arrange'] [data-story-beat-arrange]") !== null,
-            {timeoutMs: 12_000},
-        );
-
-        // 当「编辑这一拍」打开时按 Esc：优先关闭编辑窗口，不误关大浮层
-        store.select(b1, "causal-net");
-        store.openBeatEditor("causal-net", b1, "text");
-        await nextTick();
-        expect(store.editWindow.value.open).toBe(true);
-        // 把焦点放到浮层根（非输入框）按 Esc
-        document.querySelector<HTMLElement>("[data-plot-canvas-overlay] section")?.focus();
-        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
-        await nextTick();
-        expect(store.editWindow.value.open).toBe(false);
-        expect(controller.open.value).toBe(true);
-
-        // 焦点在输入框内按 Esc：不误关大浮层
-        const tempInput = document.createElement("input");
-        document.querySelector("[data-plot-canvas-overlay]")!.appendChild(tempInput);
-        tempInput.focus();
-        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
-        await nextTick();
-        expect(controller.open.value).toBe(true);
-        tempInput.remove();
-
-        // 编辑窗已关且焦点不在输入框时按 Esc：关闭大浮层并无痛恢复焦点到 proseEl
-        document.querySelector<HTMLElement>("[data-plot-canvas-overlay] section")?.focus();
-        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
-        await waitUntil("Esc 关闭浮层并将焦点交回呼出前的正文元素", () => !controller.open.value && document.activeElement === proseEl, {timeoutMs: 5000});
-        expect(fallbackFocusCalls).toBe(0);
-
-        // 再次打开并点击「移至标签页」
-        controller.openOverlay({mode: "arrange"});
-        await waitUntil("浮层再次打开", () => document.querySelector("[data-plot-canvas-to-tab]") !== null, {timeoutMs: 8000});
-        document.querySelector<HTMLButtonElement>("[data-plot-canvas-to-tab]")!.click();
-        await nextTick();
-        expect(controller.open.value).toBe(false);
-        expect(movedTabs).toEqual(["arrange"]);
-
-        // 再次打开并点击「右分屏对照」
-        controller.openOverlay({mode: "causal-net"});
-        await waitUntil("浮层再次打开", () => document.querySelector("[data-plot-canvas-split-right]") !== null, {timeoutMs: 8000});
-        document.querySelector<HTMLButtonElement>("[data-plot-canvas-split-right]")!.click();
-        await nextTick();
-        expect(controller.open.value).toBe(false);
-        expect(splitRightCalls).toEqual(["causal-net"]);
-    });
-});
-
 describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () => {
     it("自动跟随活动章节切换同步拍卡与到期决策提醒，支持无正文空态与底条快捷入口", async () => {
         const {reads, client, other} = await setupWorld();
@@ -291,8 +171,9 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
         cleanups.push(() => store.dispose());
 
         const activeDocument = ref("");
-        const canvasCalls: Array<unknown> = [];
         const splitCalls: Array<string | undefined> = [];
+        const netCalls: string[] = [];
+        const arrangeCalls: string[] = [];
 
         const wrapper = mount(ChapterCheatView, {
             props: {
@@ -300,7 +181,8 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
                 client,
                 beatsStore: store,
                 activeDocument,
-                onOpenCanvas: (opts) => canvasCalls.push(opts),
+                onOpenCausalNet: (beat) => netCalls.push(beat),
+                onOpenArrange: (chapter) => arrangeCalls.push(chapter),
                 onOpenArrangeSplit: (ch) => splitCalls.push(ch),
                 onOpenLedger: () => undefined,
                 onOpenDecisions: () => undefined,
@@ -337,11 +219,14 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
         expect(wrapper.text()).toContain("在钟楼暗格找到星石碎片");
         expect(wrapper.text()).toContain("第 2 章是否揭露寄信人真实身份");
 
-        // 4. 快捷底条触发大画布与右分屏编排，并带上当前第 2 章
-        await wrapper.find("[data-cheat-open-canvas]").trigger("click");
+        // 4. 快捷底条并排打开编排，带上当前第 2 章
         await wrapper.find("[data-cheat-split-arrange]").trigger("click");
-        expect(canvasCalls).toEqual([{mode: "causal-net", chapterId: "2"}]);
         expect(splitCalls).toEqual(["2"]);
+        const beat = wrapper.get("[data-cheat-locate-net]").attributes("data-cheat-locate-net")!;
+        await wrapper.get("[data-cheat-locate-net]").trigger("click");
+        await wrapper.get("[data-cheat-locate-arrange]").trigger("click");
+        expect(netCalls).toEqual([beat]);
+        expect(arrangeCalls).toEqual(["2"]);
 
         // 5. 换页签：本章的拍没写人物，人物一页说清楚，不留空白
         await wrapper.find("[data-tab-value='people']").trigger("click");
@@ -388,7 +273,8 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
                 client,
                 beatsStore: store,
                 activeDocument,
-                onOpenCanvas: () => undefined,
+                onOpenCausalNet: () => undefined,
+                onOpenArrange: () => undefined,
                 onOpenArrangeSplit: () => undefined,
                 onOpenLedger: () => undefined,
                 onOpenDecisions: () => undefined,
@@ -515,7 +401,7 @@ describe("页边的硫酸纸（ChapterVellum）", () => {
         const store = createPlotBeatsSharedStore(reads, client);
         cleanups.push(() => store.dispose());
         const wrapper = mount(ChapterCheatView, {
-            props: {reads, client, beatsStore: store, activeDocument: ref("project://manuscripts.binder/00001-雨夜初遇.md"), onOpenCanvas: () => undefined, onOpenArrangeSplit: () => undefined, onOpenLedger: () => undefined, onOpenDecisions: () => undefined, onOpenModels: () => undefined},
+            props: {reads, client, beatsStore: store, activeDocument: ref("project://manuscripts.binder/00001-雨夜初遇.md"), onOpenCausalNet: () => undefined, onOpenArrange: () => undefined, onOpenArrangeSplit: () => undefined, onOpenLedger: () => undefined, onOpenDecisions: () => undefined, onOpenModels: () => undefined},
             global: {provide: provideText(port)},
             attachTo: document.body,
         });

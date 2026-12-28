@@ -86,30 +86,34 @@
      * SwiftUI 的 ConcentricRectangle（半径随嵌套层次自动递减），但**「子半径 = 父半径 − padding」
      * 这个具体公式不是 HIG 原文**，只是一个够用的近似，别当官方规范引用。
      *
-     * 圆角一层套一层往里减（w00066 t15 set-4 与 t17 定稿，开发者 2026-12-21 定）：窗口 24，隔 8 的缝是卡片与左栏 16；
-     * 菜单 14，减去 1 的描边与 4 的内边距是里面一项 9；控件 12，减去 3 的槽边（1 描边加 2 内边距）是槽里那张纸 9。
-     * 卡片和窗口跟着控件加大，免得控件和卡片一样圆。工作台的岛不跟着变，仍是 --shell-card-radius 的 12。
+     * 圆角按控件高度与角色分层（2026-12-27 开发者看真实界面后收紧，取代 w00066 t17 定稿的 12 / 14 / 24：
+     * 24～28 高的行、提示与菜单项上 12 接近半高，读成胶囊）。判据见 design-language.md 坑 98。
+     * 嵌套处从外框往里推：菜单 10，减去 1 的描边与 4 的内边距是里面一项 5；控件 7，减去 3 的槽边（1 描边加 2 内边距）是槽里那张纸 4。
+     * 面板与工作台的岛同为 12（--shell-card-radius），对话框与窗口 14。
      */
-    --radius-control: 12px;
-    --radius-control-lg: var(--radius-pill);
-    /* 小按钮（28 高）10，常规与大按钮 12：圆角随尺寸收一档，同高的按钮与输入框同圆。 */
-    --radius-button-sm: 10px;
-    --radius-button-md: 12px;
-    --radius-button-lg: 12px;
-    --radius-panel: 16px;
-    /* 外框 14px、内边距 4px，推出列表项 14 − 1 − 4 = 9px。 */
-    --radius-menu: 14px;
+    --radius-control: 7px;
+    /* 高于常规控件的大框（开书的大字段、页内提示条）取大按钮那一档，不用胶囊。 */
+    --radius-control-lg: var(--radius-button-lg);
+    /* 提示只有一两行高，比控件再小一档。 */
+    --radius-tooltip: 6px;
+    /* 按钮随尺寸收一档，比同高的行略圆：留住器物手感。 */
+    --radius-button-sm: 7px;
+    --radius-button-md: 8px;
+    --radius-button-lg: 10px;
+    --radius-panel: 12px;
+    /* 外框 10px、描边 1、内边距 4px，推出列表项 5px，与菜单栏触发项（控件圆角的 0.75 倍）对得上。 */
+    --radius-menu: 10px;
     --menu-pad: 4px;
     --radius-pill: 999px;
-    /* nb-layout 的卡片是工作台的岛，跟着岛的 12，不跟 --radius-panel 的 16。 */
+    /* nb-layout 的卡片是工作台的岛，跟着岛的圆角走。 */
     --layout-card-radius: var(--shell-card-radius);
     /*
-     * 对话框与浮动窗口（设置窗口这类）同一档 24：它们是窗口，最外层的圆角最大，里面的卡片 16、控件 12 才同心。
+     * 对话框与浮动窗口（设置窗口这类）同一档 14：比里面的面板、岛（12）大一档即可，再大整窗发鼓。
      * 小确认框（AlertDialog）同一档：它叠在窗口上，圆角不大于底下的窗口。
      */
-    --radius-dialog: 24px;
+    --radius-dialog: 14px;
     --radius-dialog-compact: var(--radius-window);
-    --radius-window: 24px;
+    --radius-window: 14px;
     /*
      * 这里曾经有 `--corner-shape: squircle`（Apple 的角是超椭圆，同一份官方文件把它记作
      * 「Smooth / Apple (60%)」）。撤掉了：Chromium 的 backdrop-filter 不跟随 corner-shape

@@ -156,7 +156,7 @@
  * 键帽：原生 `<kbd>` 挂这个类（QuickPick 的快捷键、SuggestionMenu 的回车提示、Button 的 `kbd`）。废弃的 `Kbd` 组件也只是套它。
  * 尺寸缺省是 20 高、`--text-xs`；`--sm` 是 16 高、`--text-2xs`。`--inherit` 跟着所在元素的字色（放在有色按钮里时不是一块亮白
  * 键帽）：底是字色的 14%、无描边无阴影。字体缺省等宽，`--ui` 换界面字体（键名里有中文词或整句本地化文案时）。
- * 圆角取 `--radius-inline` 一档，不随控件圆角变：键帽比控件小得多，跟着 12 的控件走会变成一粒胶囊。
+ * 圆角取 `--radius-inline` 一档，不随控件圆角变：键帽比控件小得多，跟着控件走会偏圆。
  */
 .nb-ui-kbd {
     display: inline-flex;
@@ -416,12 +416,12 @@ input.nb-ui-native-input[type="number"] {
  * Tooltip surface：轻量说明性浮层。
  * - 采用与主题完全同源的实心面板底（--bg-panel）与正文色（--text-main），在亮色与暗色模式下均完美适配
  * - 实线描边（--border-w solid var(--panel-outline)）与浮层阴影（--elevation-popover）
- * - 控件圆角（--radius-control）、12px 字号（--text-xs）与适度的微边距
+ * - 提示圆角（--radius-tooltip）、12px 字号（--text-xs）与适度的微边距
  * - 无三角箭头，干净清晰，避免投影与描边瑕疵
  */
 .nb-ui-tooltip-surface {
     border: var(--border-w) solid var(--panel-outline);
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-tooltip);
     background-color: var(--bg-panel);
     background-image: none;
     -webkit-backdrop-filter: none;
@@ -928,7 +928,7 @@ input.nb-ui-native-input[type="number"] {
 /*
  * 浮层内部的滚动区。**滚动不要加在 .nb-ui-popover-surface 自己身上**，否则同时坏两件事：
  *
- * ① 滚动条画在圆角里。浮层圆角越大越明显——`--radius-panel` 在 nbook 下是 10px，圆角再大更明显，
+ * ① 滚动条画在圆角里。浮层圆角越大越明显——`--radius-panel` 在 nbook 下是 12px，圆角再大更明显，
  *    一条贴着右边缘的滚动条会被那道弧线削掉两头，看起来像描边裂了个口子。
  * ② 列表项贴着圆角边缘被切。内容滚到顶时首项正好压在弧线上，横着削掉半个字，
  *    读起来不像「列表还能往上滚」，像「这个框画坏了」。

@@ -15,6 +15,8 @@ export const FRONTMATTER_REQUEST = "nbMarkdownFrontmatterRequest";
 
 interface FrontmatterStorage {
     eol: string;
+    /** 宿主不画属性面板：见 `setFrontmatterHidden`。 */
+    hidden: boolean;
 }
 
 declare module "@tiptap/core" {
@@ -31,7 +33,7 @@ export const MarkdownFrontmatter = Extension.create<Record<string, never>, Front
     priority: 1000,
 
     addStorage() {
-        return {eol: "\n"};
+        return {eol: "\n", hidden: false};
     },
 
     addInputRules() {
@@ -43,7 +45,7 @@ export const MarkdownFrontmatter = Extension.create<Record<string, never>, Front
                 handler: ({state, range}) => {
                     // 只在没有 frontmatter、第一块是文字块、光标前只有这三个字符时（`find` 从块首匹配）；否则交给分割线规则。
                     const {doc} = state;
-                    if (doc.attrs.frontmatter != null || doc.firstChild?.isTextblock !== true || range.from !== 1) return null;
+                    if (storage.hidden || doc.attrs.frontmatter != null || doc.firstChild?.isTextblock !== true || range.from !== 1) return null;
                     state.tr.delete(range.from, range.to).setDocAttribute("frontmatter", empty(storage.eol)).setMeta(FRONTMATTER_REQUEST, true);
                     return undefined;
                 },
@@ -61,11 +63,21 @@ export function setFrontmatterEol(editor: Editor, eol: string): void {
     if (storage !== undefined) storage.eol = eol === "\r\n" ? "\r\n" : "\n";
 }
 
+/**
+ * 宿主不画属性面板时调用：打 `---` 照常是分割线，编辑动作 `properties` 不可用。不然刚打的字会变成一段看不见的 frontmatter。
+ * 文档已有的 frontmatter 不受影响。
+ */
+export function setFrontmatterHidden(editor: Editor, hidden: boolean): void {
+    const storage = storageOf(editor);
+    if (storage !== undefined) storage.hidden = hidden;
+}
+
 /** 扩展组关掉 frontmatter 时没有这份 storage（类型上的全局声明表达不了“可能没装”）。 */
 const storageOf = (editor: Editor): FrontmatterStorage | undefined => (editor.storage as Partial<Editor["storage"]>).frontmatter;
 
-/** 编辑动作 `properties` 能不能做：可写，且装了本扩展或文档已经带着 frontmatter（只发展开请求，用不到扩展）。 */
+/** 编辑动作 `properties` 能不能做：可写、面板没有被宿主关掉，且装了本扩展或文档已经带着 frontmatter（只发展开请求，用不到扩展）。 */
 export function canRequestProperties(editor: Editor): boolean {
+    if (storageOf(editor)?.hidden === true) return false;
     return editor.isEditable && (storageOf(editor) !== undefined || editor.state.doc.attrs.frontmatter != null);
 }
 

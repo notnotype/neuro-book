@@ -1,0 +1,210 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "gap-board",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "review",
+    "title": "Bot 面板：融合清单与还原稿",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1f879b08be61bff4ac01236ca09ab35178263b75498ed0bd4aaac1754280c3d1",
+    "files": [
+        "img/canon-real.webp",
+        "img/canon.webp",
+        "img/chat-real.webp",
+        "img/chat.webp",
+        "img/choice-real.webp",
+        "img/choice.webp",
+        "img/detail-real.webp",
+        "img/detail.webp",
+        "img/diff-real.webp",
+        "img/diff.webp",
+        "img/done-real.webp",
+        "img/done.webp",
+        "img/home-real.webp",
+        "img/home.webp",
+        "img/memory-real.webp",
+        "img/memory.webp",
+        "img/q-head-draft.webp",
+        "img/q-head-real.webp",
+        "img/q-make.webp",
+        "img/q-narrow.webp",
+        "img/q-tray.webp",
+        "img/q-wait.webp",
+        "img/sched.webp",
+        "img/settings-real.webp",
+        "img/settings.webp",
+        "img/side-real.webp",
+        "img/side.webp",
+        "img/why-draft.webp",
+        "img/why-real.webp",
+        "index.html",
+        "marks/canon.marks.json",
+        "marks/chat.marks.json",
+        "marks/choice.marks.json",
+        "marks/detail.marks.json",
+        "marks/diff.marks.json",
+        "marks/done.marks.json",
+        "marks/home.marks.json",
+        "marks/memory.marks.json",
+        "marks/sched.marks.json",
+        "marks/settings.marks.json",
+        "marks/side.marks.json",
+        "marks/why-draft.marks.json",
+        "marks/why-real.marks.json"
+    ],
+    "questions": [
+        {
+            "id": "talk-while-waiting",
+            "type": "single",
+            "label": "1. 等你批准时，你说的话算不算拒绝",
+            "options": [
+                {
+                    "value": "queue",
+                    "label": "不算，先排队"
+                },
+                {
+                    "value": "reject",
+                    "label": "维持现在，算拒绝"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "queue"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "tray",
+            "type": "single",
+            "label": "2. 托盘里的“看一件”拿掉，行吗",
+            "options": [
+                {
+                    "value": "line",
+                    "label": "拿掉，只留一行"
+                },
+                {
+                    "value": "keep",
+                    "label": "留着，能就地看"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "line"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "make-delegate",
+            "type": "single",
+            "label": "3. “立为交办”要几个入口",
+            "options": [
+                {
+                    "value": "say",
+                    "label": "按钮和卡都去掉"
+                },
+                {
+                    "value": "button",
+                    "label": "留按钮，去掉卡"
+                },
+                {
+                    "value": "both",
+                    "label": "都留，照稿子"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "say"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "narrow",
+            "type": "single",
+            "label": "4. 右栏和浮动窗里长什么样",
+            "options": [
+                {
+                    "value": "same",
+                    "label": "同一套画面自己收窄"
+                },
+                {
+                    "value": "page-first",
+                    "label": "先只做整页"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "same"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "name-place",
+            "type": "single",
+            "label": "5. Bot 的名字和头像写在哪",
+            "options": [
+                {
+                    "value": "panel",
+                    "label": "写在面板头"
+                },
+                {
+                    "value": "workbench",
+                    "label": "写在工作台顶栏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "panel"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "start",
+            "type": "single",
+            "label": "6. 其余照清单做，第 1 批开工吗",
+            "options": [
+                {
+                    "value": "go",
+                    "label": "开工"
+                },
+                {
+                    "value": "wait",
+                    "label": "先改清单"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "go"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T02:55:57.289Z"
+}

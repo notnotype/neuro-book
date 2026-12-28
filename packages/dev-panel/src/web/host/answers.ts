@@ -1,3 +1,4 @@
+import {parseAnnotations, type AnswerAnnotation} from "../../core/annotations.js";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, isEarlierPageQuestion} from "../../core/questions.js";
 import type {QuestionState, VersionQuestion} from "./types.js";
 
@@ -111,10 +112,12 @@ export type AnswerDraft = {
     fromPage: Record<string, boolean>;
     /** 贴进来的图，按贴的先后。 */
     attachments: DraftAttachment[];
+    /** 页内框选与回复 Agent 标注的结构化草稿列表（t27）。 */
+    annotations: AnswerAnnotation[];
 };
 
 export function emptyAnswerDraft(): AnswerDraft {
-    return {values: {}, touched: {}, comments: {}, commenting: {}, editing: {}, note: "", fromPage: {}, attachments: []};
+    return {values: {}, touched: {}, comments: {}, commenting: {}, editing: {}, note: "", fromPage: {}, attachments: [], annotations: []};
 }
 
 /** 草稿里一张图的缩略图与原图地址：还没提交的图在面板的暂存里。 */
@@ -161,10 +164,10 @@ export function clearDraftQuestion(draft: AnswerDraft, id: string): AnswerDraft 
     };
 }
 
-/** 草稿里有没有值得留的东西：改过的取值、写了字的说明或备注、点了“改答”的题。只展开了空的说明框不算。 */
+/** 草稿里有没有值得留的东西：改过的取值、写了字的说明或备注、点了“改答”的题、贴的图或标注。只展开了空的说明框不算。 */
 export function hasDraftContent(draft: AnswerDraft): boolean {
     const any = (record: Record<string, boolean>) => Object.values(record).some(Boolean);
-    return any(draft.touched) || any(draft.editing) || Object.values(draft.comments).some((text) => text.trim() !== "") || draft.note.trim() !== "" || draft.attachments.length > 0;
+    return any(draft.touched) || any(draft.editing) || Object.values(draft.comments).some((text) => text.trim() !== "") || draft.note.trim() !== "" || draft.attachments.length > 0 || draft.annotations.length > 0;
 }
 
 /** 读回存着的草稿：形状不对（旧版本存的、被手改过）就当没有，返回 null。取值不在这里校验，表单按题当场校验。 */
@@ -186,6 +189,8 @@ export function parseAnswerDraft(raw: unknown): AnswerDraft | null {
             && (item.key === undefined || typeof item.key === "string");
     };
     if (draft.attachments !== undefined && !(Array.isArray(draft.attachments) && draft.attachments.every(isAttachment))) return null;
+    const parsedAnnotations = parseAnnotations(draft.annotations);
+    if ("problem" in parsedAnnotations) return null;
     return {
         values: draft.values as Record<string, unknown>,
         touched: draft.touched as Record<string, boolean>,
@@ -195,6 +200,7 @@ export function parseAnswerDraft(raw: unknown): AnswerDraft | null {
         note: draft.note,
         fromPage: (draft.fromPage ?? {}) as Record<string, boolean>,
         attachments: (draft.attachments ?? []) as DraftAttachment[],
+        annotations: parsedAnnotations.annotations,
     };
 }
 

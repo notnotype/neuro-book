@@ -12,7 +12,7 @@
 
 根节点填满父级可用盒。每个叶是一个外框（`data-leaf`，`left`/`top` 加宽高）加一个内容容器（`data-leaf-content`，插槽在这里）；外框裁切内容。交叉轴拉满父分支；沿主轴按设备像素累加取整，缝宽至少 1 个设备像素，同一占用的缝宽不随位置跳动。
 
-叶的矩形在已发布的布局里从非零降到零时，`leaf` 插槽的内容容器停放：`visibility: hidden` 加 `inert`。载入时就是零的叶（例如一开始就收起为零的面板）不算：它的内容容器不停放，外框把它裁得看不见，里面能聚焦的元素却仍在 Tab 顺序里。这样的叶在 `leaf` 插槽里别放能聚焦的元素，或者宿主自己给它加 `inert`。内容层的项没有这条例外：量到容器之后，叶为零就停放（见“内容的停放与 content-parked”）。
+叶的矩形在已发布的布局里从非零降到零时，`leaf` 插槽的内容容器停放：`visibility: hidden`、`opacity: 0` 加 `inert`。载入时就是零的叶（例如一开始就收起为零的面板）不算：它的内容容器不停放，外框把它裁得看不见，里面能聚焦的元素却仍在 Tab 顺序里。这样的叶在 `leaf` 插槽里别放能聚焦的元素，或者宿主自己给它加 `inert`。内容层的项没有这条例外：量到容器之后，叶为零就停放（见“内容的停放与 content-parked”）。
 
 外框、内容与浮动窗手柄带 `contain: layout`：是里面 `position: fixed` 的包含块，也自成层叠上下文，要盖住整个窗口的东西 Teleport 到 `body`。位置不用 `transform`：过渡时它在合成线程上走、宽高在主线程上走，主线程一忙，不动的那条边会跳；只有拿起的内容跟手时用 `transform`。
 
@@ -26,7 +26,7 @@
 
 ### 内容的停放与 content-parked
 
-内容层的项在下面这些情况下停放（`visibility: hidden` 加 `inert`，不卸载，实例与状态都留着）：
+内容层的项在下面这些情况下停放（`visibility: hidden`、`opacity: 0`、`content-visibility: hidden` 加 `inert`，不卸载，实例、滚动位置与状态都留着；宿主内容自己写 `visibility: visible` 也不会露出来，浏览器也不再为停放的子树算样式、排版与绘制）。内容项给了 `keepLaidOut` 时，它在显示着的叶里被切走（`active: false`）不加 `content-visibility`，切换频繁的大内容（编辑器标签）选中时不用现排；随叶一起藏起来过的照样跳过，直到它再次被选中：
 
 - 宿主把它的 `active` 改成 `false`（例如切到同一编组的另一个标签）；
 - 它的 `leaf` 既不在树里、也不在 `floats` 里；
@@ -237,7 +237,7 @@ type NestedGridProps = {
  * 内容层的一项：key 是身份（不变就不重建、不换父元素），换 leaf 是在叶之间移动；insetTop 是叶顶部留给面板头的高度；不 active 的停放、不卸载。
  * leave 是宿主把它从 contents 去掉时怎样：缺省 "unmount" 当即卸载，"retain" 在它的叶缩回去时留到过渡结束（见“过渡”）。
  */
-type GridContentInput = {key: string; leaf: string; insetTop: number; active: boolean; leave?: "unmount" | "retain"};
+type GridContentInput = {key: string; leaf: string; insetTop: number; active: boolean; leave?: "unmount" | "retain"; keepLaidOut?: boolean};
 /** 浮动窗：rect 相对网格根；gesture 是手势进行中（跟手、不过渡；move 还不接指针，判定才看得到底下）；animate 是这扇窗的矩形变化走布局过渡（见“浮动窗”）。 */
 type GridFloatInput = {id: string; rect: GridRect; gesture?: "move" | "resize"; animate?: boolean};
 /** 叶画成的卡片：inset 上右下左的内缩、radius 四个角（CSS 长度）；fill 是形状伸出外框（内缩为负）时伸出去那部分的颜色。 */

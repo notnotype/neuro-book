@@ -29,3 +29,20 @@
 @source not "../**/*.test.ts";
 /* 构建预设（作者工具，不进产品页面）里有大量像类名的字符串（图标规则、产物外壳），不扫。 */
 @source not "../plugin-platform/build";
+
+/*
+ * 开关某个视图、页边或侧栏的按钮按下时的样子（docs/specs/ui/workbench-shell.md 输出 46）：带上 `nbook-toggle` 类，状态仍只认
+ * `aria-pressed`。不分层：要压过 nb-ui 按钮在 utilities 层里的底色与字色。类名写两遍：组件自己的 scoped 样式权重与单个类相同、
+ * 加载更晚，会把它盖掉。悬停时也保持按下的样子。
+ */
+.nbook-toggle.nbook-toggle[aria-pressed="true"],
+.nbook-toggle.nbook-toggle[aria-pressed="true"]:hover:not(:disabled) {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
+@media (forced-colors: active) {
+    .nbook-toggle.nbook-toggle[aria-pressed="true"] {
+        outline: 1px solid Highlight;
+    }
+}

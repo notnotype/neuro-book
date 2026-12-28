@@ -61,6 +61,19 @@ function problemLine(value: unknown): string | null {
     return `${where}${message} [${code}]`;
 }
 
+/** `invalid_marks` 的一处：`file (path) message [code]`。 */
+function markProblemLine(value: unknown): string | null {
+    const problem = record(value);
+    if (problem === null) return null;
+    const message = text(problem.message);
+    const code = text(problem.code);
+    if (message === null || code === null) return null;
+    const file = text(problem.file);
+    const path = text(problem.path);
+    const loc = file === null ? "" : path && path !== "$" ? `${file} (${path}) ` : `${file} `;
+    return `${loc}${message} [${code}]`;
+}
+
 /** 引用类警告的一处：`page:line target`，没有行号时只写页面。 */
 function referenceLine(value: unknown): string | null {
     const reference = record(value);
@@ -86,6 +99,8 @@ export function detailLines(entry: {code: string; details?: Record<string, unkno
     switch (entry.code) {
     case "invalid_questions":
         return listOf(entry.details, "problems", problemLine);
+    case "invalid_marks":
+        return listOf(entry.details, "problems", markProblemLine);
     case "unreferenced_files_not_committed":
         return listOf(entry.details, "paths", text);
     case "missing_reference":

@@ -1,0 +1,36 @@
+{
+  "categories": [
+    {
+      "id": "back",
+      "name": "补",
+      "color": "#0b7a53",
+      "title": "找回来的",
+      "summary": "改版时丢了或藏深了"
+    }
+  ],
+  "numbering": "continue",
+  "marks": [
+    {
+      "category": "back",
+      "box": {
+        "x": 2.5,
+        "y": 11,
+        "w": 95,
+        "h": 5
+      },
+      "label": "一打开就能搜全部",
+      "reason": "不用再点“别的接法”。"
+    },
+    {
+      "category": "back",
+      "box": {
+        "x": 2.5,
+        "y": 21.3,
+        "w": 47.3,
+        "h": 9.2
+      },
+      "label": "模型数、已添加、再添一份",
+      "reason": "同一家可以接两份，比如两个密钥。"
+    }
+  ]
+}

@@ -18,6 +18,7 @@ import {
     type ArtifactAnswersView,
     type QuestionSpec,
 } from "../core/artifact-ops.js";
+import {formatAnnotationLine} from "../core/annotations.js";
 import type {VersionQuestion} from "../core/artifacts.js";
 import {NbdevError, type Warning} from "../core/errors.js";
 import {isRecord} from "../core/json.js";
@@ -149,6 +150,9 @@ function artifactLines(view: ArtifactAnswersView): string[] {
         if (entry.note !== null && entry.note.trim() !== "") {
             lines.push(`  备注（${entry.answerId}，针对 v${entry.artifactVersion}）：${entry.note}`);
         }
+    }
+    for (const annotation of view.annotations) {
+        lines.push(`  标注（${annotation.answerId}）：${formatAnnotationLine(annotation)}`);
     }
     // 图片逐张一行，路径写本机的绝对路径：会话直接拿它读图；图不进 Git，不在这台机器上的写明（docs/cli.md 的“--json 外壳”里 answers 的 attachments）。
     for (const attachment of view.attachments) {

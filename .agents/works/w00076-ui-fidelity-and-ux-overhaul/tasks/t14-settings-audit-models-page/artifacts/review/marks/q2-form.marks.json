@@ -1,0 +1,36 @@
+{
+  "categories": [
+    {
+      "id": "back",
+      "name": "补",
+      "color": "#0b7a53",
+      "title": "找回来的",
+      "summary": "改版时丢了或藏深了"
+    }
+  ],
+  "numbering": "continue",
+  "marks": [
+    {
+      "category": "back",
+      "box": {
+        "x": 2.5,
+        "y": 19.6,
+        "w": 95,
+        "h": 10
+      },
+      "label": "没测通时内容还在",
+      "reason": "现在会清掉刚填的密钥。"
+    },
+    {
+      "category": "back",
+      "box": {
+        "x": 63.5,
+        "y": 87,
+        "w": 20,
+        "h": 10
+      },
+      "label": "先保存，稍后再配",
+      "reason": "这就是要你选的：留还是不留。"
+    }
+  ]
+}

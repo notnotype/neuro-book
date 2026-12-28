@@ -440,7 +440,7 @@ test("三组 A | B | C：拖 B | C 往左，B 到最小宽度后推着 A 走；�
     await closeAll(page);
 });
 
-test("标签栏的样子：活动标签是与正文同色的一张纸、没有彩色边，别的是后面的纸；关闭按钮按标签显示；标题动作一直看得见；固定标签排在最前并随刷新保留", async ({page}) => {
+test("标签栏的样子：活动标签是与正文同色的一张纸、没有彩色边，别的首尾相接、不铺底色，中间一段短竖线；关闭按钮按标签显示；标题动作一直看得见；固定标签排在最前并随刷新保留", async ({page}) => {
     // 四个标签都要露面。
     await page.setViewportSize({width: 1920, height: 900});
     await open(page);
@@ -455,7 +455,7 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
             probe.style.background = value;
             return getComputedStyle(probe).backgroundColor;
         };
-        const [panel, sheet] = [colorOf("var(--panel-surface)"), colorOf("var(--editor-tab-sheet)")];
+        const panel = colorOf("var(--panel-surface)");
         probe.remove();
         const strip = group.querySelector("[data-editor-tabs]")!;
         const frames = [...strip.querySelectorAll("[data-editor-tab]")].map((tab) => tab.parentElement!);
@@ -463,9 +463,10 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
         return {
             page: getComputedStyle(frames[3]!.querySelector(".nb-tab-marker")!).backgroundColor === panel,
             pages: frames.map((frame) => frame.querySelector(".nb-tab-marker") !== null),
-            sheets: getComputedStyle(frames[1]!, "::before").backgroundColor === sheet,
-            // 并排，互不压着：每张的纸都收在自己的外框里。
-            inside: frames.every((frame) => ["left", "right"].every((side) => Number.parseFloat(getComputedStyle(frame, "::before").getPropertyValue(side)) >= 0)),
+            bare: getComputedStyle(frames[1]!, "::before").backgroundColor === "rgba(0, 0, 0, 0)",
+            // 首尾相接，中间不留缝；没选中的两张之间有竖线，选中那张的左缘没有。
+            joined: frames.slice(1).every((frame, index) => Math.abs(frame.getBoundingClientRect().left - frames[index]!.getBoundingClientRect().right) <= 0.5),
+            dividers: [getComputedStyle(frames[1]!, "::after").opacity, getComputedStyle(frames[3]!, "::after").opacity],
             italic: frames.some((frame) => getComputedStyle(frame.querySelector("[data-editor-tab-label]")!).fontStyle !== "normal"),
             closes: frames.map(reveal),
             actions: getComputedStyle(group.querySelector("[data-editor-title-actions]")!).opacity,
@@ -473,7 +474,7 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
     });
     await page.locator("[data-editor-group-active] [data-editor-content]").hover();
     const shown = await style();
-    expect(shown).toMatchObject({page: true, pages: [false, false, false, true], sheets: true, inside: true, italic: false});
+    expect(shown).toMatchObject({page: true, pages: [false, false, false, true], bare: true, joined: true, dividers: ["1", "0"], italic: false});
     expect(shown.closes).toEqual(["hidden", "hidden", "hidden", "visible"]);
     await expect.poll(async () => (await style()).actions).toBe("1");
     await page.locator("[data-editor-tab]").filter({hasText: "b.md"}).hover();
@@ -2083,9 +2084,9 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
         // 作品第一次在本窗口打开时欢迎页也自动打开（workbench.bookshelf 输出 20）：只认 a.md 的标签。
         await expect(tabs(page).filter({hasText: "a.md"})).toHaveCount(1);
         const active = page.locator("[data-editor-group-head-active] [data-editor-title-actions]");
-        // Markdown 的控件提供批注页边（own:comment-margin），plot 插件额外贡献剧情画布/本章剧情；按钮上限 4 个，其余收进“⋯”。
+        // Markdown 的控件提供批注页边（own:comment-margin），plot 插件额外贡献本章剧情；按钮上限 4 个，其余收进“⋯”。
         await expect(active.locator("[data-title-action-key]")).toHaveCount(4);
-        expect(await active.locator("[data-title-action-key], [data-title-actions-more]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-title-action-key") ?? "more"))).toEqual(["own:split-right", "own:comment-margin", "test.menus.editor-md", "nbook.plot.title.canvas", "more"]);
+        expect(await active.locator("[data-title-action-key], [data-title-actions-more]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-title-action-key") ?? "more"))).toEqual(["own:split-right", "own:comment-margin", "test.menus.editor-md", "nbook.plot.title.cheat", "more"]);
         await active.locator("[data-title-actions-more]").click();
         await expect(page.getByRole("menu").getByRole("menuitem", {name: "用其它编辑器重新打开"})).toBeVisible();
         await page.keyboard.press("Escape");
@@ -2190,7 +2191,7 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
 
         await more.click();
         const menu = page.getByRole("menu");
-        expect(await menu.locator('[role^="menuitem"], [role="separator"]').evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("role") === "separator" ? "---" : (node.querySelector(".nb-ui-menu-item__label")?.textContent ?? node.textContent ?? "").trim())))).toEqual(["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开", "---", "测试编辑区按钮", "---", "剧情画布", "本章剧情", "全书剧情双视图"]);
+        expect(await menu.locator('[role^="menuitem"], [role="separator"]').evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("role") === "separator" ? "---" : (node.querySelector(".nb-ui-menu-item__label")?.textContent ?? node.textContent ?? "").trim())))).toEqual(["向右拆分编辑器", "显示或隐藏批注页边", "用其它编辑器重新打开", "---", "测试编辑区按钮", "---", "本章剧情", "全书剧情双视图"]);
         await menu.getByRole("menuitem", {name: "测试编辑区按钮"}).click();
         await expect(page.getByText(`收到 ${JSON.stringify({address: "project://a.md"})}`)).toBeVisible();
     });

@@ -111,7 +111,10 @@ async function openChapterTwo(page: Page, server: ProductServer) {
     if (!(await row.isVisible())) await binder.click();
     await row.click();
     await expect(page.locator("[data-editor-group-active] [data-editor-prose]")).toBeVisible();
-    await page.locator("[data-editor-group-head-active] [data-editor-title-actions]").getByRole("button", {name: "本章剧情"}).click();
+    // 按钮是开关，上一条用例可能把它留在右栏里开着：没开着才按。
+    const toggle = page.locator("[data-editor-group-head-active] [data-editor-title-actions]").getByRole("button", {name: "本章剧情"});
+    await expect(toggle).toBeVisible();
+    if (await toggle.getAttribute("aria-pressed") !== "true") await toggle.click();
     const cheat = page.locator("[data-plot-chapter-cheat]");
     await expect(cheat).toHaveAttribute("data-cheat-chapter", "2");
     return {cheat, brief: cheat.locator("[data-chapter-brief]"), check: cheat.locator("[data-chapter-check]")};

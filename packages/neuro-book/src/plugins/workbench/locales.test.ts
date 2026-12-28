@@ -489,6 +489,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "commands.nbook.view.toggle-scene-view.title": {"zh-CN": "展开或收起场景视图", "en-US": "Toggle Scene View"},
     "commands.nbook.view.toggle-margin-sheet.title": {"zh-CN": "盖上或掀开硫酸纸", "en-US": "Lay or Lift the Margin Sheet"},
     "commands.nbook.view.toggle-stage-editor.title": {"zh-CN": "展开或收起对照文档", "en-US": "Toggle Documents Beside Conversation"},
+    "commands.nbook.view.hide.title": {"zh-CN": "收起视图", "en-US": "Hide View"},
     "sceneCommands.unknownScene": {"zh-CN": "没有这个工作场景：{sceneId}", "en-US": "No such workbench scene: {sceneId}"},
     "themes.moonGray.title": {"zh-CN": "月影灰", "en-US": "Moon Gray"},
     "statusBar.localService.externalCli": {"zh-CN": "命令行服务", "en-US": "CLI service"},

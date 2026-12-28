@@ -1602,9 +1602,39 @@ describe("NestedGrid 内容层", () => {
         for (const key of ["x", "y"]) {
             const element = wrapper.get(`[data-content='${key}']`).element as HTMLElement;
             expect(element.style.visibility).toBe("hidden");
+            // 后代自己写 visibility: visible 能盖过继承来的 hidden，透明度盖不过。
+            expect(element.style.opacity).toBe("0");
+            // 停放的子树整棵不参与样式、排版与绘制。
+            expect(element.style.contentVisibility).toBe("hidden");
             expect(element.hasAttribute("inert")).toBe(true);
             expect(wrapper.find(`[data-inside='${key}']`).exists()).toBe(true);
         }
+    });
+
+    it("keepLaidOut 的项在显示着的叶里被切走时只隐藏、不跳过排版；随叶藏起来过的一直跳过到再次选中", async () => {
+        const item = {key: "x", leaf: "a", insetTop: 32, keepLaidOut: true};
+        // test-lint-allow spy: 内容一换网格会重新量容器，happy-dom 量出零，叶就成了看不见的叶
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => CONTAINER.width);
+        // test-lint-allow spy: 同上，桩布局盒的高
+        const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => CONTAINER.height);
+        onTestFinished(() => {
+            width.mockRestore();
+            height.mockRestore();
+        });
+        const wrapper = mountContents([{...item, active: true}]);
+        const visibility = () => {
+            const style = (wrapper.get("[data-content='x']").element as HTMLElement).style;
+            return [style.visibility, style.contentVisibility];
+        };
+        await wrapper.setProps({contents: [{...item, active: false}]});
+        expect(visibility()).toEqual(["hidden", ""]);
+        await wrapper.setProps({contents: [{...item, leaf: "gone", active: false}]});
+        expect(visibility()).toEqual(["hidden", "hidden"]);
+        await wrapper.setProps({contents: [{...item, active: false}]});
+        expect(visibility()).toEqual(["hidden", "hidden"]);
+        await wrapper.setProps({contents: [{...item, active: true}]});
+        await wrapper.setProps({contents: [{...item, active: false}]});
+        expect(visibility()).toEqual(["hidden", ""]);
     });
 
     it("内容要被停放而焦点在里面时发 content-parked，这时焦点还在；焦点在别处不发", async () => {

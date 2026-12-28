@@ -1,6 +1,10 @@
+import type {AnswerAnnotation} from "../../core/annotations.js";
+
+export type {AnswerAnnotation};
+
 /**
  * 面板接口回应里的数据形状（与 src/server/views.ts 对应）。只声明前端用到的字段。
- * 前端不导入服务端与核心库的模块：两边各自构建，类型在这里按合同（docs/panel.md）写一份。
+ * 纯函数与数据形状模块（如 `core/annotations.ts`）直接复用以保持唯一真相源；其余接口视图按合同（docs/panel.md）声明。
  */
 
 export type RecordedValue<T extends string = string> = {value: T | null; origin: "recorded" | "inferred" | "commit" | "unset" | "invalid"; raw?: unknown};
@@ -81,7 +85,7 @@ export type AnswerAttachment = {key: string; questionId: string | null; name: st
 /** `attachments`：那份答复里附在这道题上的图；旧的服务端没有这个字段。 */
 export type AnswerUse = {answerId: string; value: unknown; artifactVersion: number; submittedAt: string; comment: string | null; attachments?: AnswerAttachment[]};
 export type QuestionState = {question: VersionQuestion; state: "open" | "answered" | "withdrawn" | "superseded"; answer: AnswerUse | null; stale: (AnswerUse & {reason: string; code: "stale_value" | "invalid_value"}) | null};
-export type AnswerRecord = {answerId: string; artifactVersion: number; submittedAt: string; submittedBy: {kind: "developer"; device: string} | {kind: "agent-transcribed"}; values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments?: AnswerAttachment[]};
+export type AnswerRecord = {answerId: string; artifactVersion: number; submittedAt: string; submittedBy: {kind: "developer"; device: string} | {kind: "agent-transcribed"}; values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments?: AnswerAttachment[]; annotations?: AnswerAnnotation[]};
 export type AckRecord = {ackId: string; answers: string[]; through: string; included: string[]; ackedAt: string};
 export type ArtifactPageData = {
     ref: {workId: string; taskId: string | null; artifactId: string};

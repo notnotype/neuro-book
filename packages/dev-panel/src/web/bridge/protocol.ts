@@ -1,8 +1,11 @@
+import type {AnswerAnnotation, AnnotationTarget, PercentBox} from "../../core/annotations.js";
+
 /**
- * 产物页的外壳与评审板页面之间的消息与 SDK 合同（t23、t25）。合同见 docs/panel.md 的“页面里作答”与“评审板交互 SDK”。
+ * 产物页的外壳与评审板页面之间的消息与 SDK 合同（t23、t25、t27）。
+ * 合同见 docs/panel.md 的“页面里作答”与“评审板画布与标注”。
  *
  * 页面是会话写的，它的脚本能伪造任何一条“页面发来的”消息，所以页面只能改草稿：外壳校验来源与取值后写进草稿，
- * 提交仍在外壳自己的侧栏里按。本文件只放类型：桥接脚本由服务端单独转译、不打包，不能从别的文件导入运行时的值。
+ * 提交仍在外壳自己的侧栏里按。
  */
 
 /** 页面里一道题要画成什么样。只给页面上有元素的题用；`ask` 登记的题页面上没有，外壳照样发，脚本找不到元素就不画。 */
@@ -37,23 +40,6 @@ export type BridgeContext = {
     devUrls: string[];
 };
 
-/** 画面上的图钉批注（t25）：百分比坐标与简短说明，宿主同步汇总进草稿备注（`note`）。 */
-export type BridgePin = {
-    id: string;
-    xPct: number;
-    yPct: number;
-    label: string;
-    note: string;
-};
-
-/** 页面或工具条新增图钉时的入参。 */
-export type BridgePinInput = {
-    xPct: number;
-    yPct: number;
-    label?: string;
-    note: string;
-};
-
 /** `window.nbdev.draft.getState()` 返回的草稿快照。 */
 export type DraftStateSnapshot = {
     questions: BridgeQuestion[];
@@ -64,6 +50,8 @@ export type DraftStateSnapshot = {
     /** 草稿里附在各题上的图的张数（只列有图的题）与附在备注上的张数。 */
     attachments: Record<string, number>;
     noteAttachments: number;
+    /** 草稿里的全部标注（t27）。 */
+    annotations: AnswerAnnotation[];
 };
 
 /** `window.nbdev.embed(targetEl, relativePath, options?)` 的可选项。 */
@@ -73,24 +61,72 @@ export type EmbedOptions = {
     className?: string;
 };
 
+/** 新增一条标注时的入参（`id` 可由宿主分配）。 */
+export type BridgeAnnotationInput = {
+    id?: string;
+    target: Partial<AnnotationTarget> & {excerpt?: string};
+    note: string;
+};
+
+/** 放大看图（t27 阶段 4）时随图传给宿主的单条 Agent 标注。 */
+export type LightboxMark = {
+    markId: string;
+    key: string;
+    categoryId: string;
+    color: string;
+    box: PercentBox;
+    label: string;
+    reason: string | null;
+    suggestion: string | null;
+};
+
+/** 放大看图画廊里的一张图（含定位选择器、Agent 标注与 `data-nbdev-compare` 同伴关联）。 */
+export type LightboxImageItem = {
+    src: string;
+    alt: string;
+    caption: string | null;
+    selector: string;
+    page: string | null;
+    naturalWidth: number;
+    naturalHeight: number;
+    agentMarks: LightboxMark[];
+    hiddenCategories: string[];
+    comparePartnerIndex: number | null;
+    compareRole: "left" | "right" | null;
+};
+
 /** 外壳发给页面的消息。 */
 export type ShellMessage =
     | {
           type: "nbdev:state";
           questions: BridgeQuestion[];
-          /** 不能答的原因（看的是旧版本、产物已关闭、主工作区不能写）；有值时页面里的控件只读 */
+          /** 不能答的原因（看的是旧版本、产物已关闭、主工作区不能写）；有值时页面里的答题控件只读 */
           disabledReason: string | null;
           /** 整份答复的草稿备注。 */
           note?: string;
-          /** 当前产物画布上的全部图钉批注。 */
-          pins?: BridgePin[];
           /** 草稿里附在整份答复备注上的图有几张。 */
           noteAttachments?: number;
+          /** 当前产物的草稿标注列表（t27）。 */
+          annotations?: AnswerAnnotation[];
+          /** 已提交历史答复里的标注（只读展示/定位用）。 */
+          submittedAnnotations?: AnswerAnnotation[];
+          /** 是否允许新增/修改标注（缺省 true；产物已关闭、旧版本或提交中可置 false）。 */
+          canAnnotate?: boolean;
       }
     /** 侧栏里点了题目：把这道题滚进视口并闪一下。 */
     | {type: "nbdev:reveal"; id: string}
     /** 宿主上下文更新（载入与切换明暗时发送）。 */
-    | {type: "nbdev:context"; context: BridgeContext};
+    | {type: "nbdev:context"; context: BridgeContext}
+    /** 告诉内嵌子页或全屏子页自己的相对路径标识，以便标注记住所属页面。 */
+    | {type: "nbdev:subpage"; page: string | null}
+    /** 开关页内标注模式（`focus: true` 时把键盘焦点交给页内标注层；`silent: true` 给内嵌子页，不抢父页键盘焦点）。 */
+    | {type: "nbdev:annotate-mode"; active: boolean; focus?: boolean; silent?: boolean}
+    /** 侧栏里点了一条标注：把对应元素或区域滚进视口并高亮闪烁。 */
+    | {type: "nbdev:reveal-annotation"; id: string}
+    /** 用户按了返回键：关掉页面里最上面那一层，之后回一条 `nbdev:layers`。 */
+    | {type: "nbdev:close-layer"}
+    /** 宿主关闭放大看图后通知页面归还焦点给触发放大的图片。 */
+    | {type: "nbdev:lightbox-closed"};
 
 /** 页面发给外壳的消息。 */
 export type PageMessage =
@@ -102,13 +138,25 @@ export type PageMessage =
     | {type: "nbdev:comment"; id: string; text: string}
     /** 页面请求宿主弹出全屏交互原型预览层（相对当前页面的同产物路径）。 */
     | {type: "nbdev:stage-fullscreen"; path: string; title?: string}
-    /** 页面里新增一条图钉批注，由宿主写入图钉列表并汇总进草稿备注。 */
-    | {type: "nbdev:pin-add"; pin: {xPct: number; yPct: number; label: string; note: string}}
     /**
      * 页面里贴了一张图（事项 #86）：附在题 `id` 上，`null` 是附在整份答复的备注上。`data` 是图片的字节（随消息转移），
      * 外壳校验种类、大小与题号后上传到面板暂存，传好的才进草稿；提交仍在侧栏。
      */
-    | {type: "nbdev:attach"; id: string | null; name: string; mime: string; data: ArrayBuffer};
+    | {type: "nbdev:attach"; id: string | null; name: string; mime: string; data: ArrayBuffer}
+    /** 页面里盖在内容上的层（弹层 `<dialog>`、标注输入框、回复浮层）现在有几层（t27）：外壳据此让返回键先关它们。 */
+    | {type: "nbdev:layers"; count: number}
+    /** 页内新增一条结构化标注（t27，用户框选元素/区域或回复 Agent 标注）。 */
+    | {type: "nbdev:annotation-add"; annotation: BridgeAnnotationInput}
+    /** 页内修改已有草稿标注的文字。 */
+    | {type: "nbdev:annotation-update"; id: string; note: string}
+    /** 页内删除一条草稿标注。 */
+    | {type: "nbdev:annotation-remove"; id: string}
+    /** 页内汇报找不到目标元素的标注 id（侧栏标明“原来的位置没了”）。 */
+    | {type: "nbdev:annotation-status"; page: string | null; missingIds: string[]}
+    /** 用户在页内按 Esc 退出标注模式。 */
+    | {type: "nbdev:annotate-exit"}
+    /** 点评审板里的图片或按回车触发宿主全窗放大看图（t27 阶段 4）。 */
+    | {type: "nbdev:lightbox-open"; gallery: LightboxImageItem[]; activeIndex: number};
 
 /** 评审板页面内可用的 `window.nbdev` SDK 形状。 */
 export type NbdevSdk = {
@@ -124,11 +172,6 @@ export type NbdevSdk = {
     };
     stage: {
         openFullscreen(relativePath: string, title?: string): void;
-    };
-    pins: {
-        add(pin: BridgePinInput): void;
-        list(): BridgePin[];
-        onChange(fn: (pins: BridgePin[]) => void): () => void;
     };
     embed(targetEl: HTMLElement, relativePath: string, options?: EmbedOptions): Promise<HTMLIFrameElement>;
 };

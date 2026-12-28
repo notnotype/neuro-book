@@ -340,8 +340,8 @@ defineExpose({
             @toggle-expanded="() => void requestRail(!expanded)"
         >
             <div class="relative flex h-full min-h-0 w-full flex-col">
-                <!-- 盖着时下面的对话不可用：焦点与读屏只到盖层（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
-                <div class="flex h-full min-h-0 w-full flex-col" :inert="cover !== null">
+                <!-- 盖着时下面的对话不可用并淡出：焦点与读屏只到盖层，透明盖层下露出外壳工具岛的面（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
+                <div class="messages-host__conversation flex h-full min-h-0 w-full flex-col" :class="{'messages-host__conversation--covered': cover !== null}" :inert="cover !== null">
                     <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
                 </div>
                 <Transition name="contact-cover-fade">
@@ -351,3 +351,14 @@ defineExpose({
         </AgentMessages>
     </div>
 </template>
+
+<style scoped>
+.messages-host__conversation {
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+.messages-host__conversation--covered {
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-dialog-leave);
+}
+</style>

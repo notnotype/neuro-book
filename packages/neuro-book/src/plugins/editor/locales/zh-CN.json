@@ -298,6 +298,26 @@
                 "title": "行距",
                 "description": "字号的百分比，195 就是 1.95 倍",
                 "unit": "%"
+            },
+            "lineWidth": {
+                "title": "正文行宽",
+                "choices": {
+                    "compact": {
+                        "title": "紧凑"
+                    },
+                    "standard": {
+                        "title": "标准"
+                    },
+                    "wide": {
+                        "title": "宽"
+                    },
+                    "full": {
+                        "title": "满宽"
+                    }
+                }
+            },
+            "showProperties": {
+                "title": "显示文档属性"
             }
         }
     },
@@ -312,6 +332,9 @@
         },
         "open-page": {
             "title": "打开页面"
+        },
+        "close-page": {
+            "title": "关闭页面"
         },
         "save": {
             "title": "保存"

@@ -13,6 +13,8 @@ import type {CausalHubTab} from "../pages";
 export interface CausalHubController {
     /** 窗口在因果景里。 */
     readonly hosted: ComputedRef<boolean>;
+    /** 主画布页面挂着时此刻在前面的页签，页面写；页面不在屏幕上是 null。“全书剧情双视图”按它判断网图画没画着。 */
+    readonly front: ShallowRef<CausalHubTab | null>;
     /** 要去的页签；页面取走后置回 null。 */
     readonly request: ShallowRef<CausalHubTab | null>;
     /** 在因果景里换到这个页签，返回真；不在景里什么也不做，返回假，由调用方照常打开单独的页。 */
@@ -24,8 +26,10 @@ export interface CausalHubController {
 export function createCausalHub(options: {readonly hosted: () => boolean}): CausalHubController {
     const hosted = computed(options.hosted);
     const request = shallowRef<CausalHubTab | null>(null);
+    const front = shallowRef<CausalHubTab | null>(null);
     return {
         hosted,
+        front,
         request,
         show(tab) {
             if (!hosted.value) return false;

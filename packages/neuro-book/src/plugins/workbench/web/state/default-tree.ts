@@ -126,8 +126,17 @@ export function defaultLayoutDoc(catalog: ViewCatalog, containers: ContainerCata
  * 用户拖出的容器都一样，`removeTab` 收空面板），它的隐式容器 `view:<旧 id>` 从入口顺序里清掉。后者是 `settleContainers`“声明的与隐式容器的 id
  * 留着、成员回来时回到原位”的例外：被取代的视图不会回来。没有改动时返回原对象。
  */
-/** 跨插件退役、不再注册的旧视图（布局恢复时做一次性清理，不留缺失占位；views.md `replaces` 仅限同插件）。 */
-const RETIRED_VIEWS: readonly string[] = ["nbook.plot.sidebar"];
+/**
+ * 不再注册的内置旧视图（views.md 输出 20）：布局恢复时直接摘掉，不留“插件不在”的占位。`replaces` 只能点名声明方自己插件的视图，
+ * 跨插件取代的、以及没有接替者的内置视图列在这里；仍在用或第三方插件的 id 不列，它们缺声明时照输出 7 留占位。
+ */
+const RETIRED_VIEWS: readonly string[] = [
+    "nbook.plot.sidebar",
+    // 被消息视图（`nbook.agent.conversation`）取代的 bot 对话视图。
+    "nbook.bots.chat",
+    // 并进消息视图的会话列表；消息视图也用 `replaces` 点名它，这里兜住 Agent 插件没启用的窗口。
+    "nbook.agent.sessions",
+];
 
 function retireReplacedViews(doc: LayoutDoc, catalog: ViewCatalog): LayoutDoc {
     const retired = new Set([

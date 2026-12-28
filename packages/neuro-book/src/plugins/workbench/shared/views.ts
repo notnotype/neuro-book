@@ -19,6 +19,9 @@ export const WORKBENCH_VIEWS_POINT = "workbench.views";
 /** 打开视图的命令 id（docs/specs/workbench/views.md 输出 14），参数 `{viewId?}`；作者的状态栏条目收视图助手时执行它。 */
 export const OPEN_VIEW_COMMAND = "nbook.view.open";
 
+/** 收起视图（`{viewId}`）：场景里按需展开的右岛收回，其余收起它所在的区域。供“再点一次收起”的开关按钮用，不进命令面板。 */
+export const HIDE_VIEW_COMMAND = "nbook.view.hide";
+
 /** 三个具名面板，也是视图声明的第一次放到哪（docs/specs/ui/workbench-layout.md 输出 4）。 */
 export const VIEW_LOCATIONS = ["sidebar", "auxiliarybar", "panel"] as const;
 
