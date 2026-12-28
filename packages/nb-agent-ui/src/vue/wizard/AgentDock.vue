@@ -8,7 +8,7 @@
 import {computed, nextTick, provide, ref, watch} from "vue";
 
 import type {InputResolution, JsonValue, PendingInputView} from "../../types";
-import {formatApprovalSummary, humanizeToolAction} from "../../tool-humanize";
+import {formatApprovalSummary, formatWithinTool} from "../../tool-humanize";
 import {approvalResolution, isApproval, isModeSwitch, isQuestions, questionResolution, readDockState} from "../../wizard";
 import type {DockState, WizardState} from "../../wizard";
 import {useAgentText} from "../host";
@@ -137,10 +137,10 @@ const summary = computed(() => {
         : isModeSwitch(first)
             ? t("dock.what.modeSwitch", {mode: first.toLabel})
             : first.questions[0]?.question ?? "";
-    // 代码里调的工具的事项：同向导标题，写明是哪个工具里的调用。
+    // 代码里调的工具的事项：同向导标题，写明是哪个工具里的调用（第三方外层工具露完整 ID，不冒充内置）。
     const what = first.within === undefined
         ? plain
-        : t("wizard.within", {tool: humanizeToolAction(undefined, first.within.tool, locale.value), what: plain});
+        : t("wizard.within", {tool: formatWithinTool(first.within, locale.value), what: plain});
     return first.source === undefined ? what : sourceLine(t, first.source, what);
 });
 </script>
@@ -229,7 +229,7 @@ const summary = computed(() => {
     padding: 0 10px 0 12px;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     font-size: var(--text-xs);
     text-align: left;
 }
@@ -241,7 +241,7 @@ const summary = computed(() => {
 
 .acv-dock__bar--interactive:hover {
     border-color: color-mix(in srgb, var(--status-warning) 35%, var(--divider));
-    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 82%, var(--panel-surface));
 }
 
 :root[data-nb-appearance="dark"] .acv-dock__bar {

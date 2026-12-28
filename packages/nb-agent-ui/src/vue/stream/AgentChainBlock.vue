@@ -75,6 +75,16 @@ function chainLabel(): string {
     return describeChain(props.chain.summary).parts.map(text).join(" · ");
 }
 
+/** 思维链摘要悬停提示：保留未剥离前缀的原始地址，方便核对同名文件。 */
+function chainRawLabel(): string {
+    const active = props.chain.active;
+    if (active !== null) {
+        const renderer = rendererOf(active);
+        return `${toolLabel(renderer, active.call)} ${toolRawSummary(renderer, active.call)}`.trim();
+    }
+    return chainLabel();
+}
+
 function chainAlert(): string {
     const alert = describeChain(props.chain.summary).alert;
     return alert === null ? "" : text(alert);
@@ -107,6 +117,23 @@ function cardSubtitle(step: ToolStep): string {
     return parts.filter((part) => part !== "").join(" · ");
 }
 
+function cardRawSubtitle(step: ToolStep): string | undefined {
+    const raw = toolRawSummary(rendererOf(step), step.call);
+    const display = toolDisplaySummary(rendererOf(step), step.call);
+    if (raw !== "" && raw !== display) return raw;
+    const running = toolCallPhase(step.call.status) === "running";
+    const children = step.call.children ?? [];
+    if (running && children.length > 0) {
+        const active = children.findLast((child) => toolCallPhase(child.status) === "running");
+        if (active !== undefined) {
+            const renderer = props.registry.resolveTool(active.name, active.toolId);
+            const activeRaw = toolRawSummary(renderer, active);
+            if (activeRaw !== "" && activeRaw !== formatSummaryAddresses(activeRaw)) return activeRaw;
+        }
+    }
+    return undefined;
+}
+
 function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error" {
     const phase = toolCallPhase(step.call.status);
     if (phase === "running") return props.turnStatus === "waiting" ? "waiting" : "running";
@@ -123,7 +150,7 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
             :icon="props.chain.summary.thinking ? 'i-lucide-brain' : 'i-lucide-wrench'"
             :alert="chainAlert()"
             :running="props.chain.active !== null || (props.turnStatus === 'running' && props.last)"
-            :title="chainLabel()"
+            :title="chainRawLabel()"
             data-chain-summary
             @update:expanded="openSet.set(props.chain.id, $event)"
         />
@@ -186,6 +213,7 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
                         :icon="rendererOf(entry).icon"
                         :title="toolLabel(rendererOf(entry), entry.call)"
                         :subtitle="cardSubtitle(entry)"
+                        :subtitle-title="cardRawSubtitle(entry)"
                         :status="cardStatus(entry)"
                         :expanded="openSet.isOpen(entry.id)"
                         @update:expanded="openSet.set(entry.id, $event)"

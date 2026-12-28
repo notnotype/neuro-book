@@ -377,8 +377,8 @@ export type PendingInputSource = {sessionId: string; name: string; icon: string;
 export type PendingInputCommon = {
     source?: PendingInputSource;
     async?: true;
-    /** 嵌套调用的事项（例如 eval 的代码里调的写工具）：`tool` 是外层工具显示给用户的名字，向导标题写明是它里面的调用。 */
-    within?: {tool: string};
+    /** 嵌套调用的事项（例如 eval 的代码里调的写工具）：`tool` 是外层工具显示名，`toolId` 是外层完整工具 id，避免第三方外层工具按短名冒充内置工具。 */
+    within?: {tool: string; toolId?: string};
 };
 
 /**

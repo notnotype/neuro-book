@@ -296,9 +296,9 @@ function bare(message: UserMessageView): boolean {
                 <span v-else class="acv-avatar" :data-tone="assistantRole.tone" aria-hidden="true"><span :class="assistantIcon" /></span>
                 <span class="acv-role" :title="assistantName">{{ assistantName }}</span>
                 <time v-if="lastAssistant" class="acv-meta acv-meta--reply-time" :title="formatFullTimestamp(lastAssistant.timestamp, locale)">{{ formatClockMinute(lastAssistant.timestamp, locale) }}</time>
-                <span v-if="lastAssistant?.model" class="acv-badge acv-badge--model" :title="lastAssistant.model">{{ lastAssistant.model }}</span>
                 <Spinner v-if="turn.status === 'running'" size="sm" :label="statusLabel" />
                 <span v-if="statusLabel" class="acv-badge acv-badge--state" :data-status="turn.status">{{ statusLabel }}</span>
+                <span v-if="lastAssistant?.model" class="acv-badge acv-badge--model" :title="lastAssistant.model">{{ lastAssistant.model }}</span>
                 <AgentMessageActions
                     v-if="turn.outcomeMessage"
                     class="acv-message__actions"
@@ -638,8 +638,8 @@ function bare(message: UserMessageView): boolean {
     padding: 11px 16px;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: 16px 16px 5px 16px;
-    /* 暖宣纸浅暖气泡：亮色贴近定稿，暗色相对白纸 --panel-surface 微微提亮而非下沉。 */
-    background: color-mix(in srgb, var(--bg-subtle) 65%, var(--panel-surface));
+    /* 暖宣纸浅暖气泡：亮色贴近定稿 #f5f0e6，暗色相对白纸 --panel-surface 微微提亮而非下沉。 */
+    background: color-mix(in srgb, var(--bg-subtle) 52%, var(--panel-surface));
     color: var(--text-main);
     font-size: var(--text-md);
     line-height: 1.65;

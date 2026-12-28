@@ -1902,4 +1902,68 @@ describe("插进来的消息（t49 切片 3）", () => {
         expect(view.get("[data-batch-toggle]").attributes("aria-expanded")).toBe("true");
         view.unmount();
     });
+
+    it("V1：助手消息头时间紧接状态徽章（等你处理/运行中），悬停模型名排在状态徽章之后，中间不留隐形空白断层", () => {
+        const waitingCtx: AgentConversationContext = {
+            ...context(),
+            run: {status: "waiting", phase: ""},
+            messages: [
+                user("u1", 1),
+                {kind: "assistant", id: "a1", timestamp: 2, status: "done", text: "准备修改。", thinking: "", model: "claude-sonnet-4-6", toolCalls: [], contentOmitted: false},
+            ],
+        };
+        const view = mountView("zh-CN", {}, {ctx: waitingCtx});
+        const head = view.get("[data-role='assistant'] .acv-message__head").element;
+        const timeEl = head.querySelector(".acv-meta--reply-time")!;
+        const stateEl = head.querySelector(".acv-badge--state")!;
+        const modelEl = head.querySelector(".acv-badge--model")!;
+        expect(timeEl).not.toBeNull();
+        expect(stateEl).not.toBeNull();
+        expect(modelEl).not.toBeNull();
+        // 时间在状态之前，模型名在状态之后（不夹在时间与状态之间）
+        expect(Boolean(timeEl.compareDocumentPosition(stateEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+        expect(Boolean(stateEl.compareDocumentPosition(modelEl) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+        view.unmount();
+    });
+
+    it("S3：工具详情 diff 代码块与运行中思维链摘要在 title 保留未剥离前缀的原始 URI", async () => {
+        const rawUri = "projects://starflaw/正文/第42章_残炉.md";
+        const ctx: AgentConversationContext = {
+            ...context(),
+            run: {status: "running", phase: ""},
+            messages: [
+                user("u1", 1),
+                {
+                    kind: "assistant",
+                    id: "a1",
+                    timestamp: 2,
+                    status: "streaming",
+                    text: "",
+                    thinking: "",
+                    model: "m",
+                    contentOmitted: false,
+                    toolCalls: [
+                        {id: "t-edit", name: "edit", toolId: "nbook.agent.edit", status: "running", args: {path: rawUri, old_string: "霜渡", new_string: "断霜津"}},
+                    ],
+                },
+            ],
+        };
+        const view = mountView("zh-CN", {}, {ctx});
+        // 思维链摘要显示可读路径，title 保留完整原始 URI
+        const summary = view.get("[data-chain-summary]");
+        expect(summary.text()).toContain("正文 / 第42章_残炉.md");
+        expect(summary.text()).not.toContain("projects://");
+        expect(summary.attributes("title")).toContain(rawUri);
+
+        // 展开思维链与步骤详情，代码块 label 显示可读路径，title 保留完整原始 URI
+        await summary.trigger("click");
+        await nextTick();
+        const stepBtn = view.find(".acv-steps button");
+        await stepBtn.trigger("click");
+        await nextTick();
+        const codeLabel = view.get(".nb-code-block__label");
+        expect(codeLabel.text()).toBe("正文 / 第42章_残炉.md");
+        expect(codeLabel.attributes("title")).toBe(rawUri);
+        view.unmount();
+    });
 });

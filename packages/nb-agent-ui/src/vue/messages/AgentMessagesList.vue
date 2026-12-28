@@ -49,22 +49,43 @@ const query = defineModel<string>("botQuery", {default: ""});
 
 const {t, locale} = provideAgentText(() => props.locale);
 
-/** 按 Bot 名字或聊天标题筛（大小写不分）；段的状态照旧画。 */
+/** 搜索期间用户手动点展开/收起箭头时记临时覆盖，清空搜索或改搜索词后自动复原（B3）。 */
+const searchTreeOverride = ref<ReadonlyMap<string, boolean>>(new Map());
+watch(query, () => {
+    if (searchTreeOverride.value.size > 0) searchTreeOverride.value = new Map();
+});
+
+/** 按 Bot 名字或聊天标题筛（大小写不分）；命中 Bot 名时保留全量聊天与原展开态，仅靠聊天命中时自动展开且仍可手动收起。 */
 const shown = computed(() => {
     const needle = query.value.trim().toLocaleLowerCase();
     if (needle === "") return props.sections;
     return props.sections.map((section) => ({
         ...section,
         contacts: section.contacts.flatMap((contact) => {
-            if (contact.name.toLocaleLowerCase().includes(needle)) return [contact];
+            const override = searchTreeOverride.value.get(contact.key);
+            if (contact.name.toLocaleLowerCase().includes(needle)) {
+                if (contact.tree == null || override === undefined) return [contact];
+                return [{...contact, tree: {...contact.tree, open: override}}];
+            }
             const tree = contact.tree;
             if (tree == null) return [];
             const matchedChats = tree.chats.filter((chat) => chat.title.toLocaleLowerCase().includes(needle));
             if (matchedChats.length === 0) return [];
-            return [{...contact, tree: {...tree, open: true, chats: matchedChats}}];
+            return [{...contact, tree: {...tree, open: override ?? true, chats: matchedChats}}];
         }),
     }));
 });
+
+function toggleTree(contact: MessagesContact): void {
+    if (contact.tree == null) return;
+    const nextOpen = !contact.tree.open;
+    if (query.value.trim() !== "") {
+        const next = new Map(searchTreeOverride.value);
+        next.set(contact.key, nextOpen);
+        searchTreeOverride.value = next;
+    }
+    emit("tree", contact.key, {type: "tree.toggle", open: nextOpen});
+}
 const allReady = computed(() => props.sections.every((section) => section.state.kind === "ready"));
 const total = computed(() => props.sections.reduce((sum, section) => sum + section.contacts.length, 0));
 const matched = computed(() => shown.value.reduce((sum, section) => sum + section.contacts.length, 0));
@@ -390,7 +411,7 @@ onUpdated(() => {
                                     :aria-label="t(contact.tree.open ? 'messages.tree.collapse' : 'messages.tree.expand', {name: contact.name})"
                                     :aria-expanded="contact.tree.open"
                                     :data-messages-tree-toggle="contact.key"
-                                    @click="emit('tree', contact.key, {type: 'tree.toggle', open: !contact.tree.open})"
+                                    @click="toggleTree(contact)"
                                 />
                             </div>
                             <Collapsible v-if="contact.tree != null" :open="contact.tree.open">

@@ -10,7 +10,7 @@ import {computed, ref, watch} from "vue";
 import {Button, CodeBlock, CollapsibleRow, Textarea} from "@notnotype/nb-ui/components";
 
 import type {JsonValue, PendingApprovalView} from "../../types";
-import {humanizeToolAction} from "../../tool-humanize";
+import {describeToolIdentity, formatWithinTool, humanizeToolAction, isTrustedBuiltinTool} from "../../tool-humanize";
 import {allChosen, approvalDrawing, choose, nextUnchosen} from "../../wizard";
 import type {ApprovalDecision, WizardState} from "../../wizard";
 import {useAgentText} from "../host";
@@ -43,6 +43,8 @@ const ready = computed(() => allChosen(props.state, props.items));
 const args = computed<{readonly [key: string]: JsonValue}>(() => (item.value.args !== null && typeof item.value.args === "object" && !Array.isArray(item.value.args) ? item.value.args : {}));
 const drawing = computed(() => approvalDrawing(item.value));
 const isShell = computed(() => drawing.value === "shell");
+const trustedTool = computed(() => isTrustedBuiltinTool(item.value.toolId, item.value.tool));
+const toolIdentity = computed(() => describeToolIdentity(item.value.toolId, item.value.tool));
 const command = computed(() => (typeof args.value.command === "string" ? args.value.command : ""));
 const files = computed(() => (item.value.preview.state === "ready" ? item.value.preview.files : []));
 const hasPreview = computed(() => files.value.length > 0);
@@ -55,10 +57,11 @@ const previewUnavailable = computed(() => {
     return drawing.value === "edit" && files.value.length === 0;
 });
 
-/** 算不出来、读不了时把参数也列出来：用户总得知道批的是什么。 */
-const showArgs = computed(() => !isShell.value && (item.value.preview.state !== "loading") && (!hasPreview.value || files.value.some((file) => file.kind !== "diff")));
-/** 宿主给了一句话时，原始参数收进“详情”（不删）：用户先读句子，要核对再展开；换一个事项时收回去。 */
+/** 算不出来、读不了，或是未知/第三方工具时把参数摆出来：用户总得知道批的是什么。 */
+const showArgs = computed(() => !isShell.value && (item.value.preview.state !== "loading") && (!trustedTool.value || !hasPreview.value || files.value.some((file) => file.kind !== "diff")));
+/** 宿主给了一句话时，确认内置工具的原始参数可收进“详情”；未知/第三方工具绝不折叠参数，避免盲批。 */
 const hasSummary = computed(() => item.value.summary !== undefined && item.value.summary !== "");
+const foldArgsBehindSummary = computed(() => hasSummary.value && trustedTool.value);
 const detailsOpen = ref(false);
 watch(() => item.value.id, () => {
     detailsOpen.value = false;
@@ -70,18 +73,30 @@ const title = computed(() => {
         : drawing.value === "edit"
             ? t("wizard.approval.edit")
             : humanizeToolAction(item.value.toolId, item.value.tool, locale.value));
-    // 代码里调的工具（例如 eval 的 `tool.write`）：写明是哪个工具里的调用，用户才知道它从哪来（Spec“输入框与待处理区”）。
+    // 代码里调的工具（例如 eval 的 `tool.write`）：写明是哪个工具里的调用，第三方外层工具露完整 ID，不冒充内置。
     return item.value.within === undefined
         ? what
-        : t("wizard.within", {tool: humanizeToolAction(undefined, item.value.within.tool, locale.value), what});
+        : t("wizard.within", {tool: formatWithinTool(item.value.within, locale.value), what});
 });
-const detail = computed(() => (typeof args.value.path === "string" ? args.value.path : files.value.length === 1 ? files.value[0]!.address : undefined));
+const detail = computed(() => {
+    if (typeof args.value.path === "string" && args.value.path !== "") return args.value.path;
+    if (typeof args.value.file_path === "string" && args.value.file_path !== "") return args.value.file_path;
+    return files.value.length === 1 ? files.value[0]!.address : undefined;
+});
 const count = computed(() => (batch.value ? t("wizard.count", {index: step.value + 1, total: props.items.length}) : undefined));
 
 /** 8 行大约这么多字（中文一段就是一行，按字算比按行准）。 */
 const tall = computed(() => files.value.some((file) => file.kind === "diff" && file.before.length + file.after.length > 400));
 
 const argEntries = computed(() => Object.entries(args.value).map(([key, value]) => ({key, text: typeof value === "string" ? value : JSON.stringify(value)})));
+const extraShellEntries = computed(() => argEntries.value.filter((entry) => entry.key !== "command" && entry.key !== "cwd" && entry.key !== "timeout"));
+const hasShellCommand = computed(() => command.value.trim() !== "");
+/** 运行命令缺 command 或带了除 command/cwd/timeout 外的额外字段（如 env）时，把全部相关内容摆出来。 */
+const shellDisplayEntries = computed(() => {
+    if (!isShell.value) return [];
+    if (!hasShellCommand.value) return argEntries.value;
+    return extraShellEntries.value.length > 0 ? extraShellEntries.value : [];
+});
 const codeLines = (text: string) => text.split("\n").map((line) => ({text: line}));
 
 function fileFailedReason(code: string | undefined): string {
@@ -107,6 +122,14 @@ const allowSessionLabel = computed(() => {
     if (remember === undefined || remember === false) return t(external ? "wizard.approval.allowRun" : "wizard.approval.allowSession");
     return t(external ? "wizard.approval.allowRunRule" : "wizard.approval.allowSessionRule", {rule: remember.label});
 });
+
+/** 未知或第三方工具的“以后都允许”必须写明永久放行的是哪一个工具，避免误授永久权限。 */
+const allowAlwaysLabel = computed(() => (!trustedTool.value && toolIdentity.value.fullId !== ""
+    ? t("wizard.approval.allowAlwaysFor", {tool: toolIdentity.value.fullId})
+    : t("wizard.approval.allowAlways")));
+const allowAlwaysTitle = computed(() => (!trustedTool.value && toolIdentity.value.fullId !== ""
+    ? t("wizard.approval.allowAlwaysHintFor", {tool: toolIdentity.value.fullId})
+    : t("wizard.approval.allowAlwaysHint")));
 
 /** 预览不可用时，不把“批准”做成深色主按钮，退为次要按钮（批量时保持已选高亮或次要）。 */
 const allowVariant = computed(() => {
@@ -143,13 +166,29 @@ function go(delta: number): void {
 
 <template>
     <AgentWizardFrame icon="i-lucide-shield-question" :title="title" :detail="detail" :count="count" :tall="tall" @collapse="emit('collapse')">
+        <div v-if="!trustedTool && toolIdentity.fullId !== ''" class="acv-approval__identity" data-approval-tool-identity>
+            <span class="acv-approval__identity-source" data-approval-tool-plugin>
+                {{ toolIdentity.plugin !== null ? t("wizard.approval.fromPlugin", {plugin: toolIdentity.plugin}) : t("wizard.approval.unknownToolLabel") }}
+            </span>
+            <code class="acv-approval__identity-id" data-approval-tool-id>{{ toolIdentity.fullId }}</code>
+        </div>
         <p v-if="hasSummary" class="acv-approval__summary" data-approval-summary>{{ item.summary }}</p>
         <p v-if="item.reason" class="acv-approval__reason" data-approval-reason>{{ item.reason }}</p>
         <template v-if="isShell">
-            <code class="acv-approval__command" data-approval-command>{{ command }}</code>
-            <div class="acv-approval__meta">
+            <code v-if="hasShellCommand" class="acv-approval__command" data-approval-command>{{ command }}</code>
+            <div v-if="typeof args.cwd === 'string' || typeof args.timeout === 'number'" class="acv-approval__meta">
                 <span v-if="typeof args.cwd === 'string'"><span class="i-lucide-folder" aria-hidden="true" />{{ args.cwd }}</span>
                 <span v-if="typeof args.timeout === 'number'"><span class="i-lucide-timer" aria-hidden="true" />{{ t("wizard.approval.timeout", {seconds: args.timeout}) }}</span>
+            </div>
+            <p v-if="!hasShellCommand && argEntries.length === 0" class="acv-approval__no-args" data-approval-no-args>{{ t("wizard.approval.noArgs") }}</p>
+            <div v-else-if="shellDisplayEntries.length > 0" class="acv-approval__shell-extra" data-approval-shell-args>
+                <p v-if="hasShellCommand" class="acv-approval__shell-extra-label">{{ t("wizard.approval.shellExtraArgs") }}</p>
+                <dl class="acv-approval__args">
+                    <template v-for="entry in shellDisplayEntries" :key="entry.key">
+                        <dt>{{ entry.key }}</dt>
+                        <dd><CodeBlock :lines="codeLines(entry.text)" /></dd>
+                    </template>
+                </dl>
             </div>
         </template>
         <template v-else>
@@ -172,7 +211,7 @@ function go(delta: number): void {
                     <span><strong class="acv-approval__file-name" :title="file.address">{{ formatDisplayAddress(file.address) }}</strong> {{ fileFailedReason(file.code) }}</span>
                 </p>
             </div>
-            <CollapsibleRow v-if="showArgs && hasSummary" v-model:expanded="detailsOpen" icon="i-lucide-braces" :label="t('wizard.approval.details')" data-approval-details>
+            <CollapsibleRow v-if="showArgs && foldArgsBehindSummary && argEntries.length > 0" v-model:expanded="detailsOpen" icon="i-lucide-braces" :label="t('wizard.approval.details')" data-approval-details>
                 <dl class="acv-approval__args">
                     <template v-for="entry in argEntries" :key="entry.key">
                         <dt>{{ entry.key }}</dt>
@@ -180,7 +219,8 @@ function go(delta: number): void {
                     </template>
                 </dl>
             </CollapsibleRow>
-            <dl v-else-if="showArgs" class="acv-approval__args">
+            <p v-else-if="showArgs && argEntries.length === 0 && !hasPreview" class="acv-approval__no-args" data-approval-no-args>{{ t("wizard.approval.noArgs") }}</p>
+            <dl v-else-if="showArgs && argEntries.length > 0" class="acv-approval__args" data-approval-args>
                 <template v-for="entry in argEntries" :key="entry.key">
                     <dt>{{ entry.key }}</dt>
                     <dd><CodeBlock :lines="codeLines(entry.text)" /></dd>
@@ -223,11 +263,11 @@ function go(delta: number): void {
                     size="sm"
                     :variant="chosen?.decision === 'allow-always' && !previewUnavailable ? 'primary' : 'subtle'"
                     :disabled="noted"
-                    :title="t('wizard.approval.allowAlwaysHint')"
+                    :title="allowAlwaysTitle"
                     data-approval-decision="allow-always"
                     @keydown="onAllowKeydown"
                     @click="pick('allow-always')"
-                >{{ t("wizard.approval.allowAlways") }}</Button>
+                >{{ allowAlwaysLabel }}</Button>
                 <span v-if="!batch" class="acv-approval__spacer" />
                 <Button size="sm" :variant="chosen?.decision === 'deny' ? 'primary' : 'subtle'" data-approval-decision="deny" @click="pick('deny')">{{ t("wizard.approval.deny") }}</Button>
             </div>
@@ -243,6 +283,55 @@ function go(delta: number): void {
 </template>
 
 <style scoped>
+/* 未知或第三方工具身份栏：常显来源插件与完整工具 ID，不折叠，防盲批。 */
+.acv-approval__identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 0 0 8px;
+    padding: 7px 10px;
+    border: var(--border-w) solid color-mix(in srgb, var(--status-warning) 26%, var(--divider));
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
+    font-size: var(--text-xs);
+    line-height: 1.45;
+}
+
+:root[data-nb-appearance="dark"] .acv-approval__identity {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+}
+
+.acv-approval__identity-source {
+    color: var(--text-secondary);
+    font-weight: var(--weight-medium);
+}
+
+.acv-approval__identity-id {
+    color: var(--text-main);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
+}
+
+.acv-approval__no-args {
+    margin: 4px 0 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.acv-approval__shell-extra {
+    margin-top: 8px;
+}
+
+.acv-approval__shell-extra-label {
+    margin: 0 0 4px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
 .acv-approval__reason,
 .acv-approval__hint {
     margin: 0 0 6px;
@@ -280,7 +369,7 @@ function go(delta: number): void {
     padding: 9px 12px;
     border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     color: var(--text-secondary);
     font-size: var(--text-xs);
     line-height: 1.55;
@@ -318,7 +407,7 @@ function go(delta: number): void {
     padding: 9px 12px;
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: 1.6;

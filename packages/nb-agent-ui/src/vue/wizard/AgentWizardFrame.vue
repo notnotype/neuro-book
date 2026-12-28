@@ -39,6 +39,7 @@ const count = computed(() => (docked.value === null ? props.count : [docked.valu
 // ─── 内容区滚动提示：超过六成限高滚着看时，底部露出渐隐，让人看出下面还有内容 ──
 
 const bodyRef = ref<HTMLElement | null>(null);
+const contentRef = ref<HTMLElement | null>(null);
 const hasMoreBelow = ref(false);
 let bodyObserver: ResizeObserver | null = null;
 
@@ -53,9 +54,11 @@ function syncScrollCue(): void {
 
 onMounted(() => {
     void nextTick(syncScrollCue);
-    if (typeof ResizeObserver === "function" && bodyRef.value !== null) {
+    if (typeof ResizeObserver === "function") {
         bodyObserver = new ResizeObserver(syncScrollCue);
-        bodyObserver.observe(bodyRef.value);
+        if (bodyRef.value !== null) bodyObserver.observe(bodyRef.value);
+        // 同时监听内层内容高度变化：异步 diff 加载或展开折叠区把 scrollHeight 撑高而外盒满高不变时也能立刻更新底部渐隐。
+        if (contentRef.value !== null) bodyObserver.observe(contentRef.value);
     }
 });
 
@@ -87,7 +90,9 @@ onBeforeUnmount(() => {
             </div>
             <div class="acv-wizard-frame__body-wrap">
                 <div ref="bodyRef" class="acv-wizard-frame__body" :class="{'is-tall': props.tall}" @scroll.passive="syncScrollCue">
-                    <slot />
+                    <div ref="contentRef" class="acv-wizard-frame__content">
+                        <slot />
+                    </div>
                 </div>
                 <div v-if="hasMoreBelow" class="acv-wizard-frame__scroll-more" data-wizard-scroll-more="bottom" aria-hidden="true" />
             </div>
@@ -211,6 +216,10 @@ onBeforeUnmount(() => {
     overflow: auto;
     /* 审批的命令、diff 与参数要能复制；停靠态在消息流之外，所以写在这里，不靠宿主容器（nb-ui 规范的“文字能否选中”）。 */
     user-select: text;
+}
+
+.acv-wizard-frame__content {
+    min-width: 0;
 }
 
 /* 还有可滚内容时底部压一道宣纸渐隐，不遮点选，滚到底自动消失。 */

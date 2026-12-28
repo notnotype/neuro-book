@@ -12,7 +12,7 @@ import {computed, nextTick, onMounted, ref, watch} from "vue";
 import {IconButton} from "@notnotype/nb-ui/components";
 
 import type {InputResolution, JsonValue, PendingInputView} from "../../types";
-import {formatApprovalSummary, humanizeToolAction} from "../../tool-humanize";
+import {formatApprovalSummary, formatWithinTool} from "../../tool-humanize";
 import {approvalResolution, isApproval, isModeSwitch, isQuestions, questionResolution, readWizardState} from "../../wizard";
 import type {WizardState} from "../../wizard";
 import {useAgentText} from "../host";
@@ -109,11 +109,11 @@ function onKeydown(event: KeyboardEvent): void {
     setCollapsed(true);
 }
 
-/** 收起的小条写在等什么；代码里调的工具的事项同向导标题，写明是哪个工具里的调用（全人话，不露英文工具名）。 */
+/** 收起的小条写在等什么；代码里调的工具的事项同向导标题，写明是哪个工具里的调用（第三方外层工具露完整 ID，不冒充内置）。 */
 const collapsedWhat = computed(() => {
-    const within = (item: {within?: {tool: string}}, what: string) => (item.within === undefined
+    const within = (item: {within?: {tool: string; toolId?: string}}, what: string) => (item.within === undefined
         ? what
-        : t("wizard.within", {tool: humanizeToolAction(undefined, item.within.tool, locale.value), what}));
+        : t("wizard.within", {tool: formatWithinTool(item.within, locale.value), what}));
     const item = showApprovals.value ? approvals.value[Math.min(state.value.step, approvals.value.length - 1)] : null;
     if (item !== undefined && item !== null) return within(item, formatApprovalSummary(item, locale.value));
     if (modeSwitch.value !== null) return modeSwitch.value.toLabel;

@@ -8,7 +8,7 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {Button, Input} from "@notnotype/nb-ui/components";
 
 import type {JsonValue, PendingQuestionsView} from "../../types";
-import {humanizeToolAction} from "../../tool-humanize";
+import {formatWithinTool} from "../../tool-humanize";
 import {answered, emptyAnswer} from "../../wizard";
 import type {QuestionAnswer, WizardState} from "../../wizard";
 import {useAgentRenderers, useAgentText} from "../host";
@@ -101,7 +101,14 @@ function pickOption(label: string): void {
         update({selected: next});
         return;
     }
-    update({selected: [label]});
+    // 单选再次点击已选中的选项：取消勾选并终止倒计时。
+    if (isPicked(label)) {
+        cancelCountdown();
+        update({selected: []});
+        return;
+    }
+    // 单选题选了预设选项时清空互斥的“其他”文字，防同时提交两个互斥答案。
+    update({selected: [label], ...(answer.value.other ? {other: ""} : {})});
     if (isQuickSingle.value) startCountdown(label);
 }
 
@@ -111,8 +118,12 @@ function undoQuickChoice(): void {
 }
 
 function onOtherInput(value: string): void {
-    // 开始输入自定义回答时撤销预设选项的自动发送倒计时，不打断输入。
+    // 开始输入自定义回答时撤销预设选项的自动发送倒计时；单选题同时清空已选预设项，防提交互斥双答案。
     if (confirmingChoice.value !== null) cancelCountdown();
+    if (!question.value.multiSelect && value.trim() !== "" && answer.value.selected.length > 0) {
+        update({other: value, selected: []});
+        return;
+    }
     update({other: value});
 }
 
@@ -155,7 +166,7 @@ const frameTitle = computed(() => {
     const base = question.value.header || question.value.question;
     return props.item.within === undefined
         ? base
-        : t("wizard.within", {tool: humanizeToolAction(undefined, props.item.within.tool, locale.value), what: base});
+        : t("wizard.within", {tool: formatWithinTool(props.item.within, locale.value), what: base});
 });
 </script>
 
@@ -249,7 +260,7 @@ const frameTitle = computed(() => {
     padding: 10px 12px;
     border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     color: var(--text-main);
     font-family: var(--font-ui);
     text-align: left;
@@ -259,7 +270,7 @@ const frameTitle = computed(() => {
 
 .acv-choice-opt:hover {
     border-color: color-mix(in srgb, var(--text-main) 22%, var(--border-color));
-    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 82%, var(--panel-surface));
 }
 
 :root[data-nb-appearance="dark"] .acv-choice-opt {

@@ -80,7 +80,8 @@ function onSummaryClick(): void {
 
 <template>
     <section v-if="showRow || props.inlineOpen" class="acv-work" :aria-label="t('work.label')" data-work-tray :data-work-tray-state="trayState">
-        <div v-if="showRow" class="acv-work__row">
+        <!-- 就地展开停靠卡片时让位给卡片自身标题行（含唯一的收起按钮），避免上方汇总行与卡片头同时露出两枚向下收起箭头（B7）。 -->
+        <div v-if="showRow && !props.inlineOpen" class="acv-work__row">
             <button
                 type="button"
                 class="acv-work__bar nb-ui-focus-ring-inset"
@@ -171,8 +172,8 @@ function onSummaryClick(): void {
     padding: 0 10px 0 12px;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
-    /* 暖宣纸微暖浅面：亮色贴近定稿暖纸色，暗色相对白纸微微提亮。 */
-    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
+    /* 暖宣纸微暖浅面：亮色贴近定稿 #f5f0e6，暗色相对白纸微微提亮。 */
+    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     color: var(--text-secondary);
     text-align: start;
     cursor: pointer;
@@ -181,7 +182,7 @@ function onSummaryClick(): void {
 
 .acv-work__bar:hover {
     border-color: var(--border-color);
-    background: color-mix(in srgb, var(--bg-subtle) 90%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 82%, var(--panel-surface));
     color: var(--text-main);
 }
 

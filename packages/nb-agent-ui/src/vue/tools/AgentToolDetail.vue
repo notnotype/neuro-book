@@ -58,6 +58,7 @@ function imageLabel(image: ToolResultImageView, index: number): string {
         <AgentCodeBlock
             v-else-if="diffLines !== null"
             :label="formatSummaryAddresses(renderer.summary(props.call))"
+            :label-title="renderer.summary(props.call)"
             :lines="diffLines"
         />
         <!-- 没有适配的工具：原样显示参数与结果 -->

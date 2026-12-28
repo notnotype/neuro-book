@@ -37,7 +37,7 @@ import AgentWorkTray from "./work/AgentWorkTray.vue";
 import {sourceLine} from "./wizard/dock-frame";
 import AgentImagePreviewDialog from "./parts/AgentImagePreviewDialog.vue";
 import {isDocked, isApproval, isModeSwitch, prefersDelegateDetail, readDockState, rememberKey} from "../wizard";
-import {formatApprovalSummary, humanizeToolAction} from "../tool-humanize";
+import {formatApprovalSummary, formatWithinTool} from "../tool-humanize";
 import {provideAgentView} from "./host";
 import type {AgentViewRenderers} from "./host";
 import type {PreviewImageRequest, ViewAction} from "./view-action";
@@ -117,6 +117,8 @@ const slots = defineSlots<{
     "head-after"?: () => unknown;
     /** 头的右列最前面，宿主放的入口（子代理入口）。 */
     "head-trailing"?: () => unknown;
+    /** 消息流内容区顶部的极轻上下文标题流（例如副聊天“Bot 名 / 标题 + 改名”）；高度变化只发生在消息区内，不推挤面板头。 */
+    "stream-top"?: () => unknown;
     /** 停靠区与输入框之间，宿主放的一条（操作引导）。随输入框一起：等用户回答、输入框藏起来时也还在。 */
     "composer-top"?: () => unknown;
     /** 盖在头以下整块上的一页（委托单），宿主自己写 `position: absolute; inset: 0` 与进出场；盖着时同时给 `covered`。 */
@@ -415,7 +417,7 @@ function pendingPreviewText(item: PendingInputView): string {
             : item.questions[0]?.question ?? "";
     const what = item.within === undefined
         ? plain
-        : t("wizard.within", {tool: humanizeToolAction(undefined, item.within.tool, locale.value), what: plain});
+        : t("wizard.within", {tool: formatWithinTool(item.within, locale.value), what: plain});
     return item.source === undefined ? what : sourceLine(t, item.source, what);
 }
 
@@ -425,6 +427,7 @@ const trayPreview = computed(() => {
     const waitingWork = props.tray?.works.find((work) => work.state === "wait");
     return waitingWork === undefined ? "" : (waitingWork.line || waitingWork.title);
 });
+const trayRef = ref<InstanceType<typeof AgentWorkTray> | null>(null);
 const dockRef = ref<InstanceType<typeof AgentDock> | null>(null);
 
 /**
@@ -473,7 +476,11 @@ function onAction(action: ViewAction) {
         return;
     }
     if (action.type === "dock.state" && trayShown.value && readDockState(action.state, true).collapsed) {
+        const hadFocus = (dockRef.value?.$el as HTMLElement | undefined)?.contains(document.activeElement) === true;
         trayInlineOpen.value = false;
+        if (hadFocus) {
+            void nextTick(() => (trayRef.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>("[data-work-summary]")?.focus());
+        }
     }
     if (action.type === "composer.submit" || action.type === "command.run") scrollToLatest();
     emit("action", action);
@@ -616,6 +623,9 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                     <!-- 消息流带 data-nb-agent="skip"：应用内 Agent 的界面快照不列消息内容（docs/specs/ui/agent-conversation-view.md“边界与兼容”）；输入框与状态栏在它外面，照常列出。 -->
                     <div ref="streamRef" class="acv-stream" :class="{'acv-stream--faded': !streamAtTop}" data-agent-stream data-nb-agent="skip" @scroll.passive="onStreamScroll">
                         <div ref="contentRef" class="acv-stream__content" :class="{'acv-stream__content--welcome': showWelcome}">
+                            <div v-if="slots['stream-top']" class="acv-stream__top">
+                                <slot name="stream-top" />
+                            </div>
                             <!-- 其余 availability 的说明与恢复动作在输入框上方的横幅里，这里不重复 -->
                             <p v-if="props.ctx.messages.length === 0 && props.ctx.availability.status === 'loading'" class="acv-stream__empty" role="status">
                                 <Spinner size="sm" :label="t('stream.loading')" />{{ t("stream.loading") }}
@@ -715,6 +725,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                 <!-- 有派出去的活时收成一行汇总（AgentWorkTray）：选择题与单次审批点开就地答，改稿与设定入库进委托单详情。 -->
                 <AgentWorkTray
                     v-if="trayShown"
+                    ref="trayRef"
                     :key="`tray:${props.ctx.session?.id ?? ''}`"
                     :tray="props.tray!"
                     :locale="props.locale"
@@ -913,12 +924,17 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
     mask-image: linear-gradient(to bottom, transparent, currentColor 16px);
 }
 
-/* 第一屏在消息区里竖直居中。 */
+/* 第一屏在消息区里竖直居中（由 AgentWelcome 自身的 margin: auto / 32px auto auto 控制，顶部 stream-top 留在最上方）。 */
 .acv-stream__content--welcome {
     display: flex;
     flex-direction: column;
-    justify-content: center;
     min-height: 100%;
+}
+
+/* stream-top 在 flex 欢迎态容器里也占满内容列宽，避免内含 container-type: inline-size 时收缩为 0px。 */
+.acv-stream__top {
+    flex-shrink: 0;
+    width: 100%;
 }
 
 /* 面板拉宽时正文行过长难读，每轮与输入框统一 780px 居中。 */

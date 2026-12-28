@@ -63,8 +63,8 @@ describe("AgentWorkTray 一行汇总", () => {
         await view.setProps({inlineOpen: true});
         expect(view.get("[data-work-tray]").attributes("data-work-tray-state")).toBe("inline");
         expect(view.text()).toContain("停靠区");
-        await view.get("[data-work-summary]").trigger("click");
-        expect(actionsOf(view).at(-1)).toEqual({type: "work.toggle", open: false});
+        // B7：展开停靠卡片时上方汇总行隐藏，避免与卡片头收起按钮出现双收起箭头。
+        expect(view.find("[data-work-summary]").exists()).toBe(false);
     });
 
     it("只有一件进行中或失败的活时点一行直达那一件；多件进行中时发 id: null 打开委托单清单", async () => {

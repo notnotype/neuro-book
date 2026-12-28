@@ -127,6 +127,8 @@ type AgentConversationViewSlots = {
     "head-after"?: () => unknown;
     /** 头的右列最前面，宿主放的入口（子代理入口）。 */
     "head-trailing"?: () => unknown;
+    /** 消息流内容区顶部的极轻上下文标题流（例如副聊天“Bot 名 / 标题 + 改名”）；高度变化只发生在消息区内，不推挤面板头。 */
+    "stream-top"?: () => unknown;
     /** 停靠区与输入框之间宿主放的一条（操作引导）；输入框因等用户回答藏起来时它还在。 */
     "composer-top"?: () => unknown;
     /** 盖在头以下整块上的一页（bot 聊天的委托单）。宿主自己写 `position: absolute; inset: 0`、底色与进出场，盖着时同时给 `covered`。 */

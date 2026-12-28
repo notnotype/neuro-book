@@ -92,6 +92,17 @@ function nodeSubtitle(step: ToolStep): string {
     return formatSummaryAddresses(raw);
 }
 
+function nodeRawSubtitle(step: ToolStep): string | undefined {
+    const current = props.ctx.workflows[step.id]?.currentAction;
+    if (current) {
+        return formatSummaryAddresses(current) !== current ? current : undefined;
+    }
+    const renderer = rendererOf(step);
+    const raw = renderer.summary(step.call);
+    if (renderer.id === "generic" && raw === step.call.name) return undefined;
+    return formatSummaryAddresses(raw) !== raw ? raw : undefined;
+}
+
 /** 人机交互类节点（提问、切换模式）的副标题是自然语言句子，用正常界面字体，不用等宽字体。 */
 function isProseNode(step: ToolStep): boolean {
     return rendererOf(step).category === "interact";
@@ -148,6 +159,7 @@ function isProseNode(step: ToolStep): boolean {
                 :icon="rendererOf(step).icon"
                 :title="nodeTitle(step)"
                 :subtitle="nodeSubtitle(step)"
+                :subtitle-title="nodeRawSubtitle(step)"
                 :status="cardStatus(step)"
                 :expanded="openSet.isOpen(step.id)"
                 @update:expanded="openSet.set(step.id, $event)"
@@ -176,6 +188,7 @@ function isProseNode(step: ToolStep): boolean {
             :icon="rendererOf(props.block.step).icon"
             :title="nodeTitle(props.block.step)"
             :subtitle="nodeSubtitle(props.block.step)"
+            :subtitle-title="nodeRawSubtitle(props.block.step)"
             :status="cardStatus(props.block.step)"
             :expanded="openSet.isOpen(props.block.id)"
             @update:expanded="openSet.set(props.block.id, $event)"

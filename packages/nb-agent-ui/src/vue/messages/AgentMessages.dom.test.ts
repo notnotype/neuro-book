@@ -796,4 +796,46 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         expect(tip()).toBe("织女");
         wrapper.unmount();
     });
+
+    it("B3：名单搜索靠聊天标题自动展开后，点击展开/收起箭头仍可收起再展开；命中 Bot 名时保留全部聊天", async () => {
+        const lyraTree = {
+            open: false,
+            state: {kind: "ready" as const},
+            chats: [
+                {sessionId: "main", main: true, title: "主聊天", at: NOW - 60_000, unread: 0, activity: "idle" as const, unavailable: null, works: [], open: false},
+                {sessionId: "side", main: false, title: "残炉伏笔考据", at: NOW - 30_000, unread: 0, activity: "idle" as const, unavailable: null, works: [], open: false},
+            ],
+            creating: false,
+            problem: null,
+            files: null,
+        };
+        const view = mount(AgentMessagesList, {
+            props: {
+                sections: [{
+                    key: "nbook.bots",
+                    state: {kind: "ready"},
+                    contacts: [{key: "nbook.bots/lyra", name: "星璃", unread: 0, activity: "idle", last: null, tree: lyraTree}],
+                }],
+                selectedContact: "nbook.bots/lyra",
+                selectedSession: "main",
+                now: NOW,
+                locale: "zh-CN",
+            },
+            attachTo: document.body,
+        });
+        const input = view.get("[data-messages-search] input");
+        await input.setValue("残炉");
+        await nextTick();
+        const toggle = view.get("[data-messages-tree-toggle='nbook.bots/lyra']");
+        expect(toggle.attributes("aria-expanded")).toBe("true");
+        // 点箭头可收起自动展开的 Bot
+        await toggle.trigger("click");
+        await nextTick();
+        expect(toggle.attributes("aria-expanded")).toBe("false");
+        // 再点又可展开
+        await toggle.trigger("click");
+        await nextTick();
+        expect(toggle.attributes("aria-expanded")).toBe("true");
+        view.unmount();
+    });
 });

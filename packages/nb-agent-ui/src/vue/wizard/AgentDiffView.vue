@@ -160,7 +160,7 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     min-height: 30px;
     padding: 3px 10px;
     border-bottom: var(--border-w, 1px) solid var(--divider);
-    background: color-mix(in srgb, var(--bg-subtle) 62%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     color: var(--text-muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
