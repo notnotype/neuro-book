@@ -1,6 +1,6 @@
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import type {BridgeAnnotationInput} from "./protocol.js";
-import {anchorFromDragRect, buildElementSelector, collectKeyboardTargets, extractElementExcerpt, isBridgeElement, resolveAnnotationRect, type SimpleRect} from "./selector.js";
+import {anchorFromDragRect, buildElementSelector, collectKeyboardTargets, extractElementExcerpt, isBridgeElement, rectToPercentBox, resolveAnnotationRect, type SimpleRect} from "./selector.js";
 
 /**
  * 页内标注覆盖层（t27）：
@@ -18,6 +18,12 @@ export type AnnotateOverlayCallbacks = {
     onExitMode: () => void;
     /** 写标注的输入框开了或关了。 */
     onComposerChange?: () => void;
+    /** 标注模式下为 Lab 嵌入画布提供跨帧子组件探针与精确拾取（可选）。 */
+    labProbe?: {
+        onPointerMove: (el: Element | null, clientX: number, clientY: number) => void;
+        resolveSubTarget: (el: Element) => {rect: SimpleRect; excerpt: string; tag: string} | null;
+        clear: () => void;
+    };
 };
 
 type PendingDraft = {
@@ -75,6 +81,8 @@ export type AnnotateController = {
     refresh: () => void;
     /** 供 Stage 3 Agent 标注点击后在指定框旁弹出快捷回复气泡时使用。 */
     openComposerAt: (target: BridgeAnnotationInput["target"], rect: SimpleRect, options?: {editId?: string; initialNote?: string}) => void;
+    /** Lab 嵌入画布返回异步探针结果时，同步刷新当前悬停高亮框。 */
+    refreshHoverFor: (el: Element) => void;
 };
 
 const CURSOR_STYLE = `html[data-nbdev-annotating="true"], html[data-nbdev-annotating="true"] *:not([data-nbdev-overlay-host]) { cursor: crosshair !important; }`;
@@ -207,7 +215,8 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
             hoverChip.style.display = "none";
             return;
         }
-        const rect = el.getBoundingClientRect();
+        const sub = callbacks.labProbe?.resolveSubTarget(el) ?? null;
+        const rect = sub ? sub.rect : el.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) {
             hoverBox.style.display = "none";
             hoverChip.style.display = "none";
@@ -219,10 +228,9 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
         hoverBox.style.width = `${rect.width}px`;
         hoverBox.style.height = `${rect.height}px`;
 
-        const excerpt = extractElementExcerpt(el);
-        hoverChip.textContent = `${el.tagName.toLowerCase()} · ${excerpt}`;
+        hoverChip.textContent = sub ? sub.excerpt : `${el.tagName.toLowerCase()} · ${extractElementExcerpt(el)}`;
         hoverChip.style.display = "block";
-        const chipTop = rect.top >= 26 ? rect.top - 24 : Math.min(window.innerHeight - 24, rect.bottom + 4);
+        const chipTop = rect.top >= 26 ? rect.top - 24 : Math.min(window.innerHeight - 24, rect.top + rect.height + 4);
         const chipLeft = Math.min(Math.max(4, rect.left), Math.max(4, window.innerWidth - 284));
         hoverChip.style.left = `${chipLeft}px`;
         hoverChip.style.top = `${chipTop}px`;
@@ -311,14 +319,25 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
     }
 
     function selectElement(el: Element): void {
-        const rect = el.getBoundingClientRect();
+        const sub = callbacks.labProbe?.resolveSubTarget(el) ?? null;
+        const baseRect = el.getBoundingClientRect();
+        if (sub) {
+            const target: BridgeAnnotationInput["target"] = {
+                selector: buildElementSelector(el, document),
+                tag: sub.tag,
+                excerpt: sub.excerpt,
+                box: rectToPercentBox(sub.rect, baseRect),
+            };
+            openComposer({target, rect: sub.rect});
+            return;
+        }
         const target: BridgeAnnotationInput["target"] = {
             selector: buildElementSelector(el, document),
             tag: el.tagName.toLowerCase(),
             excerpt: extractElementExcerpt(el),
             box: null,
         };
-        openComposer({target, rect: {left: rect.left, top: rect.top, width: rect.width, height: rect.height}});
+        openComposer({target, rect: {left: baseRect.left, top: baseRect.top, width: baseRect.width, height: baseRect.height}});
     }
 
     function moveKeyboardFocus(delta: number): void {
@@ -374,6 +393,7 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
                 const dy = event.clientY - dragStart.y;
                 if (!dragging && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
                     dragging = true;
+                    callbacks.labProbe?.clear();
                     setHoverVisual(null);
                 }
                 if (dragging && dragBox) {
@@ -391,9 +411,11 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
             }
             const target = pickElementUnder(event.clientX, event.clientY);
             if (isEmbeddedIframe(target)) {
+                callbacks.labProbe?.clear();
                 setHoverVisual(null);
                 return;
             }
+            callbacks.labProbe?.onPointerMove(target, event.clientX, event.clientY);
             setHoverVisual(target);
         }, true);
 
@@ -659,6 +681,7 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
             dragStart = null;
             dragging = false;
             kbIndex = -1;
+            callbacks.labProbe?.clear();
             setHoverVisual(null);
             if (dragBox) dragBox.style.display = "none";
             if (pending) closeComposer();
@@ -708,6 +731,11 @@ export function createAnnotateOverlay(callbacks: AnnotateOverlayCallbacks): Anno
         openComposerAt(target, rect, options) {
             if (!canAnnotate) return;
             openComposer({target, rect, editId: options?.editId, initialNote: options?.initialNote});
+        },
+        refreshHoverFor(el) {
+            if (active && !dragging && !pending && hoveredEl === el) {
+                setHoverVisual(el);
+            }
         },
     };
 }

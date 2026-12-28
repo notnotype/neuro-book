@@ -1,4 +1,8 @@
-# 自由设计对照：模板
+# 自由设计对照：仓库外反向体检模板
+
+> **触发边界已收窄（w00022 t30）**：本模板**仅用于**两类场景——① 怀疑 `nb-ui` 组件库底层配比有缺陷、需要做**零先验反向盲测体检**并产出组件改造清单；② 设计对象本身不属于 `neuro-book` 的独立网页（如 `dev-panel`、`nb-site`）。
+>
+> **常规应用内新界面、面板与表单的自由设计**，不再走仓库外纯 HTML：请直接在 Lab 草稿区 `packages/neuro-book/src/plugins/lab/web/drafts/<work>-<task>/[r1-a/]` 下用 Vue SFC + 自由 Tailwind 原子类 + `defineDraftFixture` 编写真机原型（免 `.md`、免 `*Fixture.vue`，三代理盲评按 `r1-a/`、`r1-b/`、`r1-c/` 隔离写入并合入单草稿分支），在 `nbdev` 评审板用 `<div data-nbdev-lab>` 直嵌交互评审，定稿后走 [fidelity.md](fidelity.md#零vue-草稿定稿直迁路径fast-track) 直迁入插件。
 
 [design-review](SKILL.md) 的“自由设计对照”一节用到的准备命令与两份说明模板。尖括号里的按这一轮填。
 

@@ -79,6 +79,84 @@ describe("Lab 组件索引", () => {
         expect(warnings).toHaveLength(2);
         expect(warnings.map((warning) => warning.split(" ")[0])).toEqual(["EventLogPanel", "HighlightBox"]);
     });
+
+    it("草稿区无同名 .md 时按 draftEntries 自动合成可挂载条目，支持二级盲评目录与显式 displayMode", () => {
+        const warnings: string[] = [];
+        const entries = buildLabIndex(
+            {
+                docs: {},
+                modules: new Set<string>(),
+                draftEntries: [
+                    {name: "DraftModelPickerR1A", groupPath: ["drafts", "w00076-t14", "r1-a"], title: "方案 A：紧凑浮层", displayMode: "fill"},
+                    {name: "DraftModelPickerR1B", groupPath: ["drafts", "w00076-t14", "r1-b"]},
+                ],
+            },
+            (message) => warnings.push(message),
+        );
+        expect(warnings).toEqual([]);
+        const armA = entries.find((entry) => entry.name === "DraftModelPickerR1A")!;
+        const armB = entries.find((entry) => entry.name === "DraftModelPickerR1B")!;
+        expect(armA).toMatchObject({
+            name: "DraftModelPickerR1A",
+            displayName: "方案 A：紧凑浮层",
+            group: "r1-a",
+            groupPath: ["drafts", "w00076-t14", "r1-a"],
+            tags: ["state:local"],
+            mountable: true,
+            blockedReason: "",
+            displayMode: "fill",
+            doc: "",
+        });
+        expect(armB).toMatchObject({
+            name: "DraftModelPickerR1B",
+            displayName: "DraftModelPickerR1B",
+            group: "r1-b",
+            groupPath: ["drafts", "w00076-t14", "r1-b"],
+            tags: ["state:local"],
+            mountable: true,
+            displayMode: "tight",
+        });
+    });
+
+    it("草稿区同目录存在同名 .md 时优先解析 .md 且不报警；跨目录重名时告警并只收第一个", () => {
+        const warnings: string[] = [];
+        const entries = buildLabIndex(
+            {
+                docs: {
+                    "ui/ModelPicker.md": doc("标签: []\n标题: 正式模型选择器", "# 正式"),
+                    "drafts/w00076-t14/r1-a/DocumentedDraft.md": doc('标签: [state:local]\n标题: 文档标题\n别名: ["模型挑拣"]', "# 正文说明"),
+                },
+                modules: new Set([
+                    "ui/ModelPicker.vue",
+                    "drafts/w00076-t14/r1-a/DocumentedDraft.vue",
+                ]),
+                draftEntries: [
+                    {name: "DocumentedDraft", groupPath: ["drafts", "w00076-t14", "r1-a"], title: "忽略的标题", displayMode: "fill"},
+                    {name: "ModelPicker", groupPath: ["drafts", "w00076-t14", "r1-a"], title: "撞名正式组件"},
+                    {name: "SharedArmDraft", groupPath: ["drafts", "w00076-t14", "r1-b"], title: "B 组"},
+                    {name: "SharedArmDraft", groupPath: ["drafts", "w00076-t14", "r1-a"], title: "A 组"},
+                ],
+            },
+            (message) => warnings.push(message),
+        );
+
+        const documented = entries.find((entry) => entry.name === "DocumentedDraft")!;
+        expect(documented).toMatchObject({
+            displayName: "文档标题",
+            aliases: ["模型挑拣"],
+            doc: "# 正文说明",
+            displayMode: "fill",
+        });
+
+        const shared = entries.find((entry) => entry.name === "SharedArmDraft")!;
+        expect(shared.groupPath).toEqual(["drafts", "w00076-t14", "r1-a"]);
+        expect(shared.displayName).toBe("A 组");
+
+        expect(warnings).toHaveLength(2);
+        expect(warnings[0]).toContain("ModelPicker 重名");
+        expect(warnings[1]).toContain("SharedArmDraft 重名");
+        expect(warnings[1]).toContain("drafts/w00076-t14/r1-b/SharedArmDraft");
+    });
 });
 
 function buildIndexWithReadme() {
