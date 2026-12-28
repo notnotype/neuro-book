@@ -31,17 +31,25 @@ describe("审批向导", () => {
         view.unmount();
     });
 
-    it("宿主给了标题与一句话：标题与句子取代“修改文件”，原始参数收进详情；收起的小条写标题", async () => {
-        const canon: PendingApprovalView = {...approval("a", "write"), toolId: "nbook.canon.write", title: "修改设定", summary: "在《雾港》里新建 人物“老陈”", args: {project: "p1", edits: [{op: "create"}]}, preview: {state: "ready", files: []}};
+    it("宿主给了标题与一句话：标题与句子取代“修改文件”，原始参数收进详情且不嵌套 CodeBlock；收起的小条写标题", async () => {
+        const canon: PendingApprovalView = {...approval("a", "write"), toolId: "nbook.canon.write", title: "修改设定", summary: "在《雾港》里新建 人物“老陈”", args: {project: "p1", edits: [{op: "create", name: "老陈"}]}, preview: {state: "ready", files: []}};
         const view = wizard([canon]);
         expect(view.get(".acv-wizard-frame__title").text()).toBe("修改设定");
         expect(view.get("[data-approval-summary]").text()).toBe("在《雾港》里新建 人物“老陈”");
-        // 参数只在展开“详情”后看得到，没有删。
+        // 参数只在展开“详情”后看得到，没有删；触发钮为紧凑行内开关并带项数，附言框无原生拖角。
         expect(view.find("[data-approval-details]").exists()).toBe(true);
+        expect(view.get("[data-approval-details] button").attributes("aria-expanded")).toBe("false");
+        expect(view.get("[data-approval-details] button").text()).toContain("2");
         expect(view.find("dl").exists()).toBe(false);
+        expect(view.get("[data-approval-note] textarea, textarea[data-approval-note]").attributes("rows")).toBe("1");
         await view.get("[data-approval-details] button").trigger("click");
         await nextTick();
-        expect(view.get("dl").text()).toContain("edits");
+        expect(view.get("[data-approval-details] button").attributes("aria-expanded")).toBe("true");
+        // 参数经统一浅纸参数表格式化换行展示，不嵌套废弃的 CodeBlock。
+        expect(view.find(".nb-code-block").exists()).toBe(false);
+        const dlText = view.get("dl").text();
+        expect(dlText).toContain("edits");
+        expect(dlText).toContain("\n");
         await view.get("[data-wizard-collapse]").trigger("click");
         expect(view.get("[data-wizard-collapsed]").text()).toContain("修改设定");
         view.unmount();

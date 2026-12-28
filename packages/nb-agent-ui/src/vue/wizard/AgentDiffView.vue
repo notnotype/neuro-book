@@ -97,43 +97,45 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
                 </button>
             </div>
         </div>
-        <template v-for="group in groups" :key="group.start">
-            <button
-                v-if="group.type === 'fold' && !openFolds.has(group.start)"
-                type="button"
-                class="nb-diff__fold nb-ui-focus-ring-inset"
-                @click="openFolds.add(group.start)"
-            >
-                {{ text("diffView.foldedLines", {count: group.rows.length}) }}
-            </button>
-            <template v-else>
-                <template v-for="(row, offset) in group.rows" :key="group.start + offset">
-                    <div class="nb-diff__row" :data-kind="row.kind">
-                        <div v-for="side in (['left', 'right'] as const)" :key="side" class="nb-diff__cell" :data-side="side" :data-empty="row[side] === null ? 'true' : undefined">
-                            <template v-if="row[side] !== null">
-                                <span class="nb-diff__prefix" aria-hidden="true">{{ row.kind === "same" ? " " : side === "left" ? "−" : "+" }}</span>
-                                <span class="nb-diff__text">
-                                    <template v-for="(piece, index) in piecesOf(row, side, group.start + offset)" :key="index">
-                                        <button
-                                            v-if="piece.folded !== undefined"
-                                            type="button"
-                                            class="nb-diff__chars nb-ui-focus-ring-inset"
-                                            @click="openRows.add(group.start + offset)"
-                                        >{{ text("diffView.foldedChars", {count: piece.folded}) }}</button>
-                                        <del v-else-if="piece.mark && side === 'left'">{{ piece.text }}</del>
-                                        <ins v-else-if="piece.mark">{{ piece.text }}</ins>
-                                        <template v-else>{{ piece.text }}</template>
-                                    </template>
-                                </span>
-                            </template>
+        <div class="nb-diff__rows">
+            <template v-for="group in groups" :key="group.start">
+                <button
+                    v-if="group.type === 'fold' && !openFolds.has(group.start)"
+                    type="button"
+                    class="nb-diff__fold nb-ui-focus-ring-inset"
+                    @click="openFolds.add(group.start)"
+                >
+                    {{ text("diffView.foldedLines", {count: group.rows.length}) }}
+                </button>
+                <template v-else>
+                    <template v-for="(row, offset) in group.rows" :key="group.start + offset">
+                        <div class="nb-diff__row" :data-kind="row.kind">
+                            <div v-for="side in (['left', 'right'] as const)" :key="side" class="nb-diff__cell" :data-side="side" :data-empty="row[side] === null ? 'true' : undefined">
+                                <template v-if="row[side] !== null">
+                                    <span class="nb-diff__prefix" aria-hidden="true">{{ row.kind === "same" ? " " : side === "left" ? "−" : "+" }}</span>
+                                    <span class="nb-diff__text">
+                                        <template v-for="(piece, index) in piecesOf(row, side, group.start + offset)" :key="index">
+                                            <button
+                                                v-if="piece.folded !== undefined"
+                                                type="button"
+                                                class="nb-diff__chars nb-ui-focus-ring-inset"
+                                                @click="openRows.add(group.start + offset)"
+                                            >{{ text("diffView.foldedChars", {count: piece.folded}) }}</button>
+                                            <del v-else-if="piece.mark && side === 'left'">{{ piece.text }}</del>
+                                            <ins v-else-if="piece.mark">{{ piece.text }}</ins>
+                                            <template v-else>{{ piece.text }}</template>
+                                        </template>
+                                    </span>
+                                </template>
+                            </div>
                         </div>
-                    </div>
-                    <div v-if="$slots.actions && endsHunk(group.start + offset)" class="nb-diff__actions">
-                        <slot name="actions" :hunk="hunkScopes[row.hunk!]!.hunk" :before-text="hunkScopes[row.hunk!]!.beforeText" :after-text="hunkScopes[row.hunk!]!.afterText" />
-                    </div>
+                        <div v-if="$slots.actions && endsHunk(group.start + offset)" class="nb-diff__actions">
+                            <slot name="actions" :hunk="hunkScopes[row.hunk!]!.hunk" :before-text="hunkScopes[row.hunk!]!.beforeText" :after-text="hunkScopes[row.hunk!]!.afterText" />
+                        </div>
+                    </template>
                 </template>
             </template>
-        </template>
+        </div>
     </div>
 </template>
 
@@ -142,12 +144,12 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     container-type: inline-size;
     min-width: 0;
     overflow: clip;
-    border: var(--border-w, 1px) solid var(--border-color);
+    border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
     background: var(--panel-surface);
     font-family: var(--font-display);
     font-size: var(--text-sm);
-    line-height: 1.72;
+    line-height: 1.76;
 }
 
 .nb-diff__bar {
@@ -157,13 +159,17 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 30px;
-    padding: 3px 10px;
+    min-height: 34px;
+    padding: 4px 12px;
     border-bottom: var(--border-w, 1px) solid var(--divider);
     background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     color: var(--text-muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
+}
+
+.nb-diff__rows {
+    padding-block: 4px;
 }
 
 :root[data-nb-appearance="dark"] .nb-diff__bar {
@@ -270,7 +276,7 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 
 .nb-diff__cell {
     display: flex;
-    padding: 3px 12px;
+    padding: 4px 14px;
     color: var(--text-secondary);
 }
 
@@ -320,6 +326,7 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     padding: 0 2px;
     border-radius: 3px;
     background: var(--diff-del-mark);
+    color: color-mix(in srgb, var(--status-danger) 82%, var(--text-main));
     text-decoration: line-through;
 }
 
@@ -327,6 +334,7 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     padding: 0 2px;
     border-radius: 3px;
     background: var(--diff-add-mark);
+    color: color-mix(in srgb, var(--status-success) 82%, var(--text-main));
 }
 
 .nb-diff__chars {

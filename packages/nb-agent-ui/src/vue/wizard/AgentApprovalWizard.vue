@@ -7,7 +7,7 @@
  * 不把“批准”画成深色主按钮，且按回车不会触发批准，防误批看不见的改动。
  */
 import {computed, ref, watch} from "vue";
-import {Button, CodeBlock, CollapsibleRow, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, Textarea} from "@notnotype/nb-ui/components";
 
 import type {JsonValue, PendingApprovalView} from "../../types";
 import {describeToolIdentity, formatWithinTool, humanizeToolAction, isTrustedBuiltinTool} from "../../tool-humanize";
@@ -88,7 +88,15 @@ const count = computed(() => (batch.value ? t("wizard.count", {index: step.value
 /** 8 行大约这么多字（中文一段就是一行，按字算比按行准）。 */
 const tall = computed(() => files.value.some((file) => file.kind === "diff" && file.before.length + file.after.length > 400));
 
-const argEntries = computed(() => Object.entries(args.value).map(([key, value]) => ({key, text: typeof value === "string" ? value : JSON.stringify(value)})));
+function formatArgValue(value: JsonValue): {readonly text: string; readonly multiline: boolean} {
+    if (typeof value === "string") {
+        return {text: value, multiline: value.includes("\n") || value.length > 64};
+    }
+    const pretty = JSON.stringify(value, null, 2);
+    return {text: pretty, multiline: pretty.includes("\n") || pretty.length > 64};
+}
+
+const argEntries = computed(() => Object.entries(args.value).map(([key, value]) => ({key, ...formatArgValue(value)})));
 const extraShellEntries = computed(() => argEntries.value.filter((entry) => entry.key !== "command" && entry.key !== "cwd" && entry.key !== "timeout"));
 const hasShellCommand = computed(() => command.value.trim() !== "");
 /** 运行命令缺 command 或带了除 command/cwd/timeout 外的额外字段（如 env）时，把全部相关内容摆出来。 */
@@ -97,7 +105,6 @@ const shellDisplayEntries = computed(() => {
     if (!hasShellCommand.value) return argEntries.value;
     return extraShellEntries.value.length > 0 ? extraShellEntries.value : [];
 });
-const codeLines = (text: string) => text.split("\n").map((line) => ({text: line}));
 
 function fileFailedReason(code: string | undefined): string {
     switch (code) {
@@ -167,6 +174,7 @@ function go(delta: number): void {
 <template>
     <AgentWizardFrame icon="i-lucide-shield-question" :title="title" :detail="detail" :count="count" :tall="tall" @collapse="emit('collapse')">
         <div v-if="!trustedTool && toolIdentity.fullId !== ''" class="acv-approval__identity" data-approval-tool-identity>
+            <span class="i-lucide-blocks acv-approval__identity-ico" aria-hidden="true" />
             <span class="acv-approval__identity-source" data-approval-tool-plugin>
                 {{ toolIdentity.plugin !== null ? t("wizard.approval.fromPlugin", {plugin: toolIdentity.plugin}) : t("wizard.approval.unknownToolLabel") }}
             </span>
@@ -184,10 +192,10 @@ function go(delta: number): void {
             <div v-else-if="shellDisplayEntries.length > 0" class="acv-approval__shell-extra" data-approval-shell-args>
                 <p v-if="hasShellCommand" class="acv-approval__shell-extra-label">{{ t("wizard.approval.shellExtraArgs") }}</p>
                 <dl class="acv-approval__args">
-                    <template v-for="entry in shellDisplayEntries" :key="entry.key">
+                    <div v-for="entry in shellDisplayEntries" :key="entry.key" class="acv-approval__arg-row" :class="{'is-multiline': entry.multiline}">
                         <dt>{{ entry.key }}</dt>
-                        <dd><CodeBlock :lines="codeLines(entry.text)" /></dd>
-                    </template>
+                        <dd><pre class="acv-approval__arg-val">{{ entry.text }}</pre></dd>
+                    </div>
                 </dl>
             </div>
         </template>
@@ -211,25 +219,43 @@ function go(delta: number): void {
                     <span><strong class="acv-approval__file-name" :title="file.address">{{ formatDisplayAddress(file.address) }}</strong> {{ fileFailedReason(file.code) }}</span>
                 </p>
             </div>
-            <CollapsibleRow v-if="showArgs && foldArgsBehindSummary && argEntries.length > 0" v-model:expanded="detailsOpen" icon="i-lucide-braces" :label="t('wizard.approval.details')" data-approval-details>
-                <dl class="acv-approval__args">
-                    <template v-for="entry in argEntries" :key="entry.key">
-                        <dt>{{ entry.key }}</dt>
-                        <dd><CodeBlock :lines="codeLines(entry.text)" /></dd>
-                    </template>
-                </dl>
-            </CollapsibleRow>
+            <div v-if="showArgs && foldArgsBehindSummary && argEntries.length > 0" class="acv-approval__details" data-approval-details>
+                <button
+                    type="button"
+                    class="acv-approval__details-btn nb-ui-focus-ring"
+                    :aria-expanded="detailsOpen"
+                    @click="detailsOpen = !detailsOpen"
+                >
+                    <span class="i-lucide-chevron-right acv-approval__details-chev" :class="{'is-open': detailsOpen}" aria-hidden="true" />
+                    <span>{{ t("wizard.approval.details") }}</span>
+                    <span class="acv-approval__details-count">{{ argEntries.length }}</span>
+                </button>
+                <Collapsible :open="detailsOpen">
+                    <div class="acv-approval__details-body">
+                        <dl class="acv-approval__args">
+                            <div v-for="entry in argEntries" :key="entry.key" class="acv-approval__arg-row" :class="{'is-multiline': entry.multiline}">
+                                <dt>{{ entry.key }}</dt>
+                                <dd><pre class="acv-approval__arg-val">{{ entry.text }}</pre></dd>
+                            </div>
+                        </dl>
+                    </div>
+                </Collapsible>
+            </div>
             <p v-else-if="showArgs && argEntries.length === 0 && !hasPreview" class="acv-approval__no-args" data-approval-no-args>{{ t("wizard.approval.noArgs") }}</p>
             <dl v-else-if="showArgs && argEntries.length > 0" class="acv-approval__args" data-approval-args>
-                <template v-for="entry in argEntries" :key="entry.key">
+                <div v-for="entry in argEntries" :key="entry.key" class="acv-approval__arg-row" :class="{'is-multiline': entry.multiline}">
                     <dt>{{ entry.key }}</dt>
-                    <dd><CodeBlock :lines="codeLines(entry.text)" /></dd>
-                </template>
+                    <dd><pre class="acv-approval__arg-val">{{ entry.text }}</pre></dd>
+                </div>
             </dl>
         </template>
         <template #foot>
             <Textarea
                 :model-value="note"
+                size="sm"
+                autosize
+                :min-rows="1"
+                :max-rows="4"
                 class="acv-approval__input"
                 :rows="1"
                 :placeholder="t('wizard.approval.notePlaceholder')"
@@ -254,6 +280,7 @@ function go(delta: number): void {
                     size="sm"
                     :variant="chosen?.decision === 'allow-session' && !previewUnavailable ? 'primary' : 'subtle'"
                     :disabled="noted"
+                    class="acv-approval__opt-btn"
                     data-approval-decision="allow-session"
                     @keydown="onAllowKeydown"
                     @click="pick('allow-session')"
@@ -264,18 +291,19 @@ function go(delta: number): void {
                     :variant="chosen?.decision === 'allow-always' && !previewUnavailable ? 'primary' : 'subtle'"
                     :disabled="noted"
                     :title="allowAlwaysTitle"
+                    class="acv-approval__opt-btn acv-approval__always-btn"
                     data-approval-decision="allow-always"
                     @keydown="onAllowKeydown"
                     @click="pick('allow-always')"
                 >{{ allowAlwaysLabel }}</Button>
                 <span v-if="!batch" class="acv-approval__spacer" />
-                <Button size="sm" :variant="chosen?.decision === 'deny' ? 'primary' : 'subtle'" data-approval-decision="deny" @click="pick('deny')">{{ t("wizard.approval.deny") }}</Button>
+                <Button size="sm" :variant="chosen?.decision === 'deny' ? 'primary' : 'subtle'" class="acv-approval__deny-btn" data-approval-decision="deny" @click="pick('deny')">{{ t("wizard.approval.deny") }}</Button>
             </div>
             <div v-if="batch" class="acv-approval__actions">
                 <Button size="sm" variant="subtle" :disabled="step === 0" data-approval-step="previous" @click="go(-1)">{{ t("wizard.previousItem") }}</Button>
                 <Button size="sm" variant="subtle" :disabled="step === props.items.length - 1" data-approval-step="next" @click="go(1)">{{ t("wizard.nextItem") }}</Button>
                 <span class="acv-approval__spacer" />
-                <Button size="sm" variant="subtle" data-approval-deny-all @click="emit('denyAll', note.trim())">{{ t("wizard.approval.denyAll") }}</Button>
+                <Button size="sm" variant="subtle" class="acv-approval__deny-btn" data-approval-deny-all @click="emit('denyAll', note.trim())">{{ t("wizard.approval.denyAll") }}</Button>
                 <Button size="sm" variant="primary" :disabled="!ready" data-approval-submit @click="emit('submit')">{{ t("wizard.submit") }}</Button>
             </div>
         </template>
@@ -283,23 +311,31 @@ function go(delta: number): void {
 </template>
 
 <style scoped>
-/* 未知或第三方工具身份栏：常显来源插件与完整工具 ID，不折叠，防盲批。 */
+/* 未知或第三方工具身份条：常显来源插件与完整工具 ID，不折叠，防盲批。 */
 .acv-approval__identity {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
-    margin: 0 0 8px;
-    padding: 7px 10px;
-    border: var(--border-w) solid color-mix(in srgb, var(--status-warning) 26%, var(--divider));
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
+    gap: 5px 8px;
+    max-width: 100%;
+    margin: 0 0 10px;
+    padding: 6px 10px;
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--status-warning) 26%, var(--divider));
+    border-radius: calc(var(--radius-control) - 2px);
+    background: color-mix(in srgb, var(--status-warning) 6%, var(--panel-surface));
     font-size: var(--text-xs);
     line-height: 1.45;
 }
 
 :root[data-nb-appearance="dark"] .acv-approval__identity {
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+    background: color-mix(in srgb, var(--status-warning) 10%, var(--panel-surface));
+}
+
+.acv-approval__identity-ico {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+    color: var(--status-warning);
 }
 
 .acv-approval__identity-source {
@@ -308,11 +344,18 @@ function go(delta: number): void {
 }
 
 .acv-approval__identity-id {
+    padding: 1px 6px;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--panel-surface) 82%, var(--bg-subtle));
     color: var(--text-main);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
     overflow-wrap: anywhere;
+}
+
+:root[data-nb-appearance="dark"] .acv-approval__identity-id {
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--panel-surface));
 }
 
 .acv-approval__no-args {
@@ -326,7 +369,7 @@ function go(delta: number): void {
 }
 
 .acv-approval__shell-extra-label {
-    margin: 0 0 4px;
+    margin: 0 0 6px;
     color: var(--text-secondary);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
@@ -334,7 +377,7 @@ function go(delta: number): void {
 
 .acv-approval__reason,
 .acv-approval__hint {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     color: var(--text-muted);
     font-size: var(--text-xs);
     line-height: 1.5;
@@ -350,10 +393,10 @@ function go(delta: number): void {
 
 /* 一句话是这张卡的主角：用正文字体写清要改什么。 */
 .acv-approval__summary {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     color: var(--text-main);
     font-size: var(--text-sm);
-    line-height: 1.55;
+    line-height: 1.58;
     overflow-wrap: anywhere;
 }
 
@@ -367,7 +410,7 @@ function go(delta: number): void {
     gap: 8px;
     margin: 0 0 8px;
     padding: 9px 12px;
-    border: var(--border-w) solid var(--border-color);
+    border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     color: var(--text-secondary);
@@ -404,8 +447,8 @@ function go(delta: number): void {
 
 .acv-approval__command {
     display: block;
-    padding: 9px 12px;
-    border: var(--border-w) solid var(--divider);
+    padding: 10px 12px;
+    border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
     font-family: var(--font-mono);
@@ -438,17 +481,144 @@ function go(delta: number): void {
     margin-top: 8px;
 }
 
+/* 可折叠参数详情触发器：紧凑内联胶囊 + 旋转箭头，取代全宽灰条与嵌套代码块。 */
+.acv-approval__details {
+    margin-top: 2px;
+}
+
+.acv-approval__details-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px 0 6px;
+    border: var(--border-w, 1px) solid transparent;
+    border-radius: calc(var(--radius-control) - 4px);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-approval__details-btn:hover {
+    border-color: var(--divider);
+    background: color-mix(in srgb, var(--bg-subtle) 58%, var(--panel-surface));
+    color: var(--text-main);
+}
+
+:root[data-nb-appearance="dark"] .acv-approval__details-btn:hover {
+    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+}
+
+.acv-approval__details-chev {
+    width: 13px;
+    height: 13px;
+    color: var(--text-muted);
+    transition: transform var(--motion-fast) var(--ease-layout);
+}
+
+.acv-approval__details-chev.is-open {
+    transform: rotate(90deg);
+}
+
+.acv-approval__details-count {
+    padding: 0 5px;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--bg-subtle) 72%, var(--panel-surface));
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+}
+
+:root[data-nb-appearance="dark"] .acv-approval__details-count {
+    background: color-mix(in srgb, var(--bg-hover) 55%, var(--panel-surface));
+}
+
+.acv-approval__details-body {
+    padding-top: 8px;
+}
+
+/* 统一参数单表：整块浅暖底、行间细线，不每个参数套一层带滚动条的 CodeBlock（去卡里套卡与嵌套滚动条）。 */
 .acv-approval__args {
-    margin: 6px 0 0;
+    margin: 4px 0 0;
+    border: var(--border-w, 1px) solid var(--divider);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
+    overflow: hidden;
     font-size: var(--text-xs);
 }
 
-.acv-approval__args dt {
-    color: var(--text-muted);
+:root[data-nb-appearance="dark"] .acv-approval__args {
+    background: color-mix(in srgb, var(--bg-hover) 36%, var(--panel-surface));
 }
 
-.acv-approval__args dd {
-    margin: 2px 0 6px;
+.acv-approval__arg-row {
+    display: grid;
+    grid-template-columns: minmax(112px, max-content) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 4px 14px;
+    padding: 7px 12px;
+}
+
+.acv-approval__arg-row + .acv-approval__arg-row {
+    border-top: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 72%, transparent);
+}
+
+.acv-approval__arg-row.is-multiline {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+}
+
+.acv-approval__arg-row dt {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    line-height: 1.5;
+}
+
+.acv-approval__arg-row dd {
+    min-width: 0;
+    margin: 0;
+}
+
+.acv-approval__arg-val {
+    margin: 0;
+    color: var(--text-main);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.58;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* 拒绝理由输入条：克制单行自动长高、去掉浏览器拖拽角标，柔和暖底不抢正文焦点。 */
+.acv-approval__input {
+    resize: none !important;
+    min-height: 32px;
+    padding: 6px 11px;
+    border-color: var(--divider);
+    background: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-approval__input:focus {
+    border-color: var(--accent-main);
+    background: var(--panel-surface);
+}
+
+:root[data-nb-appearance="dark"] .acv-approval__input {
+    background: color-mix(in srgb, var(--bg-hover) 34%, var(--panel-surface));
+}
+
+:root[data-nb-appearance="dark"] .acv-approval__input:focus {
+    background: var(--panel-surface);
 }
 
 .acv-approval__actions {
@@ -458,7 +628,35 @@ function go(delta: number): void {
     gap: 6px;
 }
 
+.acv-approval__opt-btn {
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 90%, transparent);
+}
+
+.acv-approval__always-btn {
+    max-width: 100%;
+}
+
+.acv-approval__deny-btn {
+    border: var(--border-w, 1px) solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+}
+
+.acv-approval__deny-btn:hover {
+    border-color: color-mix(in srgb, var(--status-danger) 28%, transparent);
+    background: color-mix(in srgb, var(--status-danger) 9%, var(--panel-surface));
+    color: var(--status-danger);
+}
+
 .acv-approval__spacer {
     flex: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .acv-approval__details-btn,
+    .acv-approval__details-chev,
+    .acv-approval__input {
+        transition: none;
+    }
 }
 </style>

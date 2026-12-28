@@ -9,7 +9,7 @@
 
 ## 布局与交互
 
-宿主给了一句话（`item.summary`，例如“在《雾港》里新建 人物“老陈””）时，它是内容区第一行（`data-approval-summary`），标题也取宿主给的 `item.title`；确认内置工具的原始参数收进一行可展开的“详情”（`data-approval-details`，换事项时收回去），不删。未知或第三方工具（不在确认内置白名单内）绝不折叠参数，并在卡片顶部常显工具身份栏（`data-approval-tool-identity`），写明来源插件名（`data-approval-tool-plugin`）与完整工具 ID（`data-approval-tool-id`）；没有参数时明确写“没有参数”（`data-approval-no-args`）；“以后都允许”按钮与悬停提示一并写明永久放行的是哪一个完整工具 ID。
+宿主给了一句话（`item.summary`，例如“在《雾港》里新建 人物“老陈””）时，它是内容区第一行（`data-approval-summary`），标题也取宿主给的 `item.title`；确认内置工具的原始参数经 L2 `Collapsible` 折叠在紧凑的“详情”开关下（带旋转箭头与参数计数，`data-approval-details`，换事项时收回去），展开后以统一浅纸参数表逐项排版（对象与数组自动缩进换行，不套内层滚动框或卡片墙），不删。未知或第三方工具（不在确认内置白名单内）绝不折叠参数，并在卡片顶部常显紧凑的工具身份条（`data-approval-tool-identity`），写明来源插件名（`data-approval-tool-plugin`）与完整工具 ID（`data-approval-tool-id`）；没有参数时明确写“没有参数”（`data-approval-no-args`）；“以后都允许”按钮与悬停提示一并写明永久放行的是哪一个完整工具 ID。
 
 “为什么问”是宿主写好的一行（有一句话时在它下面，没有时是内容区第一行）（`item.reason`，例如“你的规则要求询问”），淡色小字，长了折行；没有就不画。视图不解释它，按什么写见 docs/specs/agent/conversation.md 输出 63。
 

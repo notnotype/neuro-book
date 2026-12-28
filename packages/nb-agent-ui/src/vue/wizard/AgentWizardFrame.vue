@@ -73,7 +73,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="acv-wizard-frame nb-ui-popover-surface" :class="{'is-large': props.large, 'is-docked': docked !== null}">
+    <div class="acv-wizard-frame" :class="{'is-large': props.large, 'is-docked': docked !== null}">
         <div class="acv-wizard-frame__scroll">
             <div class="acv-wizard-frame__head">
                 <span :class="[icon, 'acv-wizard-frame__icon']" aria-hidden="true" />
@@ -104,30 +104,42 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.acv-wizard-frame.is-large {
-    max-height: 85cqh;
-}
-
-/* 滚动不加在浮层外框上（styles.css 的“浮层内部的滚动区”）：滚动条会画在圆角里。固定部分放不下时（很矮的视图）里面这层整个滚动。 */
+/* 独立挂载与嵌入态统一采用 Bot 面板分层圆角与克制纸面阴影；高度由宿主容器通过 `--acv-wizard-max-height` 约束，独立展示给足 640px 阅读空间，不再被小视口的 60cqh 压扁。 */
 .acv-wizard-frame {
-    --nb-popover-pad: 14px;
+    --radius-panel: 16px;
+    --radius-control: 12px;
+    --radius-button-md: 12px;
+    --radius-button-sm: 10px;
+    --radius-tag: 6px;
     display: flex;
-    max-height: 60cqh;
+    max-height: var(--acv-wizard-max-height, 640px);
     overflow: hidden;
-    border: var(--border-w) solid var(--border-color);
+    border: var(--border-w, 1px) solid var(--border-color);
     border-radius: var(--radius-panel);
     background: var(--panel-surface);
+    box-shadow:
+        0 2px 10px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
     font-family: var(--font-ui);
+}
+
+:root[data-nb-appearance="dark"] .acv-wizard-frame {
+    box-shadow:
+        0 4px 16px color-mix(in srgb, var(--shadow-color) 32%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 24%, transparent);
+}
+
+.acv-wizard-frame.is-large {
+    max-height: var(--acv-wizard-max-height-large, 85cqh);
 }
 
 .acv-wizard-frame__scroll {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 10px;
     min-width: 0;
-    overflow-y: auto;
-    padding: 14px 16px;
+    min-height: 0;
+    overflow: hidden;
 }
 
 .acv-wizard-frame__head {
@@ -138,6 +150,7 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 8px;
     min-width: 0;
+    padding: 13px 16px 10px;
 }
 
 .acv-wizard-frame__icon {
@@ -162,11 +175,17 @@ onBeforeUnmount(() => {
 
 /* 停靠的面不用浮层的阴影档、圆角同输入框（design-language.md“停靠的面不用浮层的阴影档”）。 */
 .acv-wizard-frame.is-docked {
-    /* 限高在停靠区上（视图高度的 60%），外框跟着收缩，里面那层滚动。 */
+    /* 限高在停靠区上，外框跟着收缩，里面内容区单层滚动。 */
     max-height: none;
     min-height: 0;
     border-radius: var(--radius-panel);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    box-shadow:
+        0 1px 4px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 4%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .acv-wizard-frame.is-docked {
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--shadow-color) 28%, transparent);
 }
 
 .acv-wizard-frame__detail {
@@ -175,7 +194,7 @@ onBeforeUnmount(() => {
     overflow: hidden;
     padding: 2px 8px;
     border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--bg-subtle) 72%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-subtle) 65%, var(--panel-surface));
     color: var(--text-secondary);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
@@ -185,7 +204,7 @@ onBeforeUnmount(() => {
 }
 
 :root[data-nb-appearance="dark"] .acv-wizard-frame__detail {
-    background: color-mix(in srgb, var(--bg-hover) 55%, var(--panel-surface));
+    background: color-mix(in srgb, var(--bg-hover) 52%, var(--panel-surface));
 }
 
 .acv-wizard-frame__spacer {
@@ -202,40 +221,44 @@ onBeforeUnmount(() => {
 .acv-wizard-frame__body-wrap {
     position: relative;
     display: flex;
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
+    padding-inline: 16px;
 }
 
 .acv-wizard-frame__body {
     flex: 1 1 auto;
     min-height: 0;
-    /* 这里滚动就会裁掉贴边控件的焦点环：留出环的宽度，再用负外边距抵消，内容的位置不变。 */
-    margin: -4px;
-    padding: 4px;
-    overflow: auto;
+    /* 仅水平留 4px 焦点环余量，顶边 0px 贴合，确保内部 sticky 工具条（如 diff 头）滚动时不从顶部漏缝。 */
+    margin-inline: -4px;
+    padding: 0 4px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
     /* 审批的命令、diff 与参数要能复制；停靠态在消息流之外，所以写在这里，不靠宿主容器（nb-ui 规范的“文字能否选中”）。 */
     user-select: text;
 }
 
 .acv-wizard-frame__content {
     min-width: 0;
+    padding-bottom: 12px;
 }
 
-/* 还有可滚内容时底部压一道宣纸渐隐，不遮点选，滚到底自动消失。 */
+/* 还有可滚内容时底部压一道轻宣纸渐隐，不遮点选，滚到底自动消失。 */
 .acv-wizard-frame__scroll-more {
     position: absolute;
-    right: 0;
+    right: 16px;
     bottom: 0;
-    left: 0;
+    left: 16px;
     z-index: 2;
-    height: 28px;
+    height: 24px;
     background: linear-gradient(to bottom, transparent, var(--panel-surface) 92%);
     pointer-events: none;
 }
 
 .acv-wizard-frame__body.is-tall {
-    min-height: calc(8 * 1.6 * var(--text-xs));
+    min-height: min(168px, 36vh);
 }
 
 .acv-wizard-frame__foot {
@@ -243,5 +266,7 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
     flex-direction: column;
     gap: 8px;
+    padding: 10px 16px 14px;
+    border-top: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 72%, transparent);
 }
 </style>

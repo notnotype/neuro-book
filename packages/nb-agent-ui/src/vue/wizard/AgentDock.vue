@@ -202,14 +202,16 @@ const summary = computed(() => {
 </template>
 
 <style scoped>
-/* 限高相对视图根节点（尺寸容器）：与正文及输入框同宽居中，不挤掉消息流。单独挂的宿主可用变量覆写。 */
+/* 限高由对话视图根通过 `--acv-dock-max-height`（60cqh）给，并同步传给内部向导外框；独立挂载默认 640px，不在矮舞台被 cqh 压扁。 */
 .acv-dock {
+    --acv-wizard-max-height: var(--acv-dock-max-height, 640px);
     display: flex;
     flex-shrink: 0;
     flex-direction: column;
     width: 100%;
+    min-height: 0;
     max-width: var(--acv-dock-max-width, calc(var(--acv-column-max, 780px) + 24px));
-    max-height: var(--acv-dock-max-height, 60cqh);
+    max-height: var(--acv-dock-max-height, 640px);
     margin: var(--acv-dock-margin, 0 auto 6px);
     padding-inline: var(--acv-dock-px, 12px);
     outline: none;
@@ -217,6 +219,7 @@ const summary = computed(() => {
 
 .acv-dock > :deep(.acv-wizard-frame) {
     flex: 0 1 auto;
+    min-height: 0;
 }
 
 /* 收起的一行：暖宣纸轻底细边条，无重投影，整行可点展开。 */
