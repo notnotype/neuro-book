@@ -1,0 +1,64 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t16-t16-scene-switch-polish",
+    "artifactId": "switch-anim-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "场景切换动画：多版本模拟演示",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e0c652b76f4a7b75ddcf5f4f4ee1f63cfca172fae03315b0fe6d94b285e2028e",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "scene-anim",
+            "type": "single",
+            "label": "场景模式切换动画（左侧边栏与工作台转场）更倾向哪一版？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A · 静默瞬切"
+                },
+                {
+                    "value": "b",
+                    "label": "B · 纸页轻掀"
+                },
+                {
+                    "value": "c",
+                    "label": "C · 顺向微滑"
+                },
+                {
+                    "value": "d",
+                    "label": "D · 壳层呼吸"
+                },
+                {
+                    "value": "e",
+                    "label": "E · 书签聚焦"
+                },
+                {
+                    "value": "f",
+                    "label": "F · 书匣幕帘"
+                },
+                {
+                    "value": "other",
+                    "label": "其他组合想法，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "d"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T16:13:39.332Z"
+}
