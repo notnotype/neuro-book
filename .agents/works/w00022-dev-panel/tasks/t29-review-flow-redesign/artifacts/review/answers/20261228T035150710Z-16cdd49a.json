@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00022-dev-panel",
+    "taskId": "t29-review-flow-redesign",
+    "artifactId": "review",
+    "answerId": "20261228T035150710Z-16cdd49a",
+    "artifactVersion": 5,
+    "contentHash": "4c06cc94e5366ab7d705a2cbb74597e91567a1c5b045a884c04a6372bff9ca2a",
+    "submittedAt": "2026-12-28T03:50:54.247Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "sheet-style": "slip",
+        "r3-overall": "ok"
+    },
+    "comments": {
+        "sheet-style": "这两个样式都不是很好看"
+    },
+    "note": null
+}

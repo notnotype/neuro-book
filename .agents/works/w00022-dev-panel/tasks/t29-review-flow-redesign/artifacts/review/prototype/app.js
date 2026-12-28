@@ -383,7 +383,7 @@
                     },
                     {
                         id: "name-place", num: 5, type: "single", required: false, since: 2, origin: "markup", onPage: true,
-                        shortNav: "5 Bot 名字位置",
+                        shortNav: "5 名字位置",
                         label: "Bot 的名字和头像写在哪",
                         desc: "工作台顶栏和面板头都写就会变成双层顶栏，选一处落位。",
                         recommend: ["panel"],
@@ -393,14 +393,36 @@
                         ],
                     },
                     {
-                        id: "start", num: 6, type: "single", required: false, since: 2, origin: "markup", onPage: true,
-                        shortNav: "6 第 1 批开工",
-                        label: "其余照清单做，第 1 批开工吗",
-                        desc: "第 1 批做聊天页与头部、白纸底去气泡、输入框同宽、派出去合一条、右栏窄幅一起做。",
+                        id: "why-group", num: 6, type: "single", required: false, since: 2, origin: "markup", onPage: true,
+                        shortNav: "6 外观 5 处",
+                        label: "“为什么总不如稿子好看”这 5 处，照定稿重做行吗",
+                        desc: "名字位置已在第 5 题；下面每一块都是定稿与真机 1:1 局部对照，哪处不行直接点右上角“不同意”。",
+                        recommend: ["all-ok"],
+                        options: [
+                            { value: "all-ok", label: "这 5 处都照做", desc: "第 1 批直接按定稿样式重做。" },
+                            { value: "need-edits", label: "有几处要改", desc: "我在下面对应那块点了“不同意”并写了改法。" },
+                        ],
+                    },
+                    {
+                        id: "chat-fixes", num: 7, type: "single", required: false, since: 2, origin: "markup", onPage: true,
+                        shortNav: "7 聊天 4 处",
+                        label: "聊天页这 4 处稿子没考虑好，这样改行吗",
+                        desc: "对应聊天页里与真机冲突或漏画的 4 处，改法直接写在各自截图上方。",
+                        recommend: ["all-ok"],
+                        options: [
+                            { value: "all-ok", label: "这 4 处都行", desc: "按图上写的改法处理。" },
+                            { value: "need-edits", label: "有几处要改", desc: "已在对应那块写下意见。" },
+                        ],
+                    },
+                    {
+                        id: "start", num: 8, type: "single", required: false, since: 2, origin: "markup", onPage: true,
+                        shortNav: "8 第 1 批开工",
+                        label: "其余 5 屏 15 处也照改，第 1 批开工吗",
+                        desc: "其余 5 屏要改的 15 处按屏排在下面；答完这题就全部看完了，底下只有不用看的记录。",
                         recommend: ["go"],
                         options: [
                             { value: "go", label: "开工", desc: "做完直接给真机截图与稿子并排核对。" },
-                            { value: "wait", label: "先改清单", desc: "哪里要改，直接在页面或图上框出来写一句。" },
+                            { value: "wait", label: "先改清单", desc: "哪里要改，直接在对应那块点“不同意”写一句。" },
                         ],
                     },
                 ],
@@ -565,17 +587,13 @@
             "tray": "compare",        // "compare" | "chat"
             "talk-while-waiting": "focus", // "focus" | "real"
         },
-        whyTab: "why",          // "why" | "chat-red"
-        whyGroupApproved: false,
         q6RedScreen: "home",    // "home" | "detail" | "confirm" | "settings" | "mem"
         q6SeenScreens: new Set(["home"]),
         hoveredMarkKey: null,
-        // Live A/B preview modes controlled by parent index.html review board
-        groupSignoffMode: initParams.get("gmode") === "radio" ? "radio" : "exception", // "exception" | "radio"
-        groupRadioChoice: null,
-        qPlacementMode: initParams.get("qmode") === "pin" ? "pin-bubble" : "side-card", // "side-card" | "pin-bubble"
-        shellLayoutMode: initParams.get("smode") === "split" ? "top-split" : "dock-overlay", // "dock-overlay" | "top-split"
-        homeShowRecent: initParams.get("hmode") !== "minimal",
+        // Right review sheet visual treatment: "drawer" (宣纸贴边抽屉, recommended) vs "slip" (悬浮纸签卡片)
+        sheetStyle: initParams.get("sstyle") === "slip" ? "slip" : "drawer",
+        slipNoteOpen: false,
+        homeShowRecent: true,
         boards: createInitialBoards(),
         lightbox: { open: false, index: 0, mode: "single", scale: 1, panX: 0, panY: 0, splitPct: 50, annotate: false, hideMarks: false, activeMarkIdx: 0 },
         activePopover: null,
@@ -590,9 +608,10 @@
         gb.draft.values["tray"] = "line";
         gb.draft.comments["tray"] = "收成一行最干净，不和主页重复";
         gb.draft.values["make-delegate"] = "say";
+        gb.draft.values["why-group"] = "all-ok";
         gb.draft.annotations.push(
             { id: "demo-ann-1", markId: "chat#7", markKey: "红2", color: "#c2203f", figureId: "chat-left", excerpt: "审批的叫法不对", box: MARKS.flatById["chat#7"]?.box || null, note: "外观照定稿，文案用应用的", missing: false },
-            { id: "demo-ann-2", markId: "chat#3", markKey: "绿7", color: "#0b7a53", figureId: "chat-left", excerpt: "派出去的活收成一条", box: MARKS.flatById["chat#3"]?.box || null, note: "不改", missing: false }
+            { id: "demo-ann-2", markId: "why-draft#4", markKey: "绿4", color: "#0b7a53", figureId: "why-left", excerpt: "只留名字和时间", box: MARKS.flatById["why-draft#4"]?.box || null, note: "名字旁留一个很淡的模型缩写，悬停看详情", missing: false }
         );
     }
 
@@ -607,50 +626,33 @@
         window.nbdev.onContextChange((ctx) => { if (ctx?.theme) { applyAppearance(ctx.theme); renderTopbar(); } });
     }
 
-    // Listen to parent Review Board A/B live switch commands
+    // Listen to parent Review Board live switch commands
     window.addEventListener("message", (ev) => {
         const msg = ev.data;
         if (!msg || typeof msg !== "object") return;
         if (msg.type === "proto:theme" && msg.theme) {
             applyAppearance(msg.theme);
             renderTopbar();
-        } else if (msg.type === "proto:qmode") {
-            state.qPlacementMode = msg.mode === "pin-bubble" ? "pin-bubble" : "side-card";
-            renderAll();
-            if (state.qPlacementMode === "pin-bubble") {
-                setTimeout(() => {
-                    const pin = document.querySelector("#scene-make-delegate .q-anchor-tag");
-                    if (pin) {
-                        const r = pin.getBoundingClientRect();
-                        openMarkPopover({ kind: "question-bubble", qid: "make-delegate", anchorX: Math.max(16, r.left - 10), anchorY: Math.max(54, r.top - 220) });
-                    }
-                }, 60);
-            } else {
-                closeMarkPopover();
-            }
-        } else if (msg.type === "proto:gmode") {
-            state.groupSignoffMode = msg.mode === "radio" ? "radio" : "exception";
-            renderAll();
+        } else if (msg.type === "proto:sstyle") {
+            state.sheetStyle = msg.style === "slip" ? "slip" : "drawer";
+            state.sheetOpen = true;
+            renderSheet();
         } else if (msg.type === "proto:scene" && msg.scene) {
             state.view = msg.scene === "home" ? "home" : "artifact";
             state.boardId = msg.boardId || "gap-board";
             state.sheetOpen = msg.scene === "sheet";
             state.lightbox.open = false;
             renderAll();
-            if (msg.scene === "group-why") scrollCanvasTo(document.getElementById("scene-group-why"), true);
+            if (msg.scene === "why-group" || msg.scene === "group-why") jumpToQuestion("why-group", true);
+            else if (msg.scene === "chat-fixes") jumpToQuestion("chat-fixes", true);
+            else if (msg.scene === "q1") jumpToQuestion("tray", true);
             else if (msg.scene === "q3") jumpToQuestion("make-delegate", true);
-            else if (msg.scene === "q6") jumpToQuestion("start", true);
+            else if (msg.scene === "q8" || msg.scene === "start") jumpToQuestion("start", true);
+            else if (msg.scene === "sheet") jumpToQuestion("why-group", true);
             else if (msg.scene === "lightbox") {
-                state.lightbox = { ...state.lightbox, open: true, index: gIdxOf("chat-left"), scale: 1, panX: 0, panY: 0, annotate: false, activeMarkIdx: 0 };
+                state.lightbox = { ...state.lightbox, open: true, index: gIdxOf("why-left"), scale: 1, panX: 0, panY: 0, annotate: false, activeMarkIdx: 0 };
                 renderLightbox();
             }
-        } else if (msg.type === "proto:smode") {
-            state.shellLayoutMode = msg.mode === "top-split" ? "top-split" : "dock-overlay";
-            state.sheetOpen = true;
-            renderAll();
-        } else if (msg.type === "proto:hmode") {
-            state.homeShowRecent = msg.mode !== "keep-simple";
-            renderHome();
         } else if (msg.type === "proto:board" && msg.boardId) {
             openBoard(msg.boardId, false);
         }
@@ -718,10 +720,9 @@
         } else {
             document.getElementById("home-view").hidden = true;
             document.getElementById("artifact-view").hidden = false;
-            const hideDockForTopSplit = state.shellLayoutMode === "top-split";
-            document.getElementById("review-dock-host").hidden = hideDockForTopSplit;
+            document.getElementById("review-dock-host").hidden = false;
             renderCanvas();
-            if (!hideDockForTopSplit) renderDock();
+            renderDock();
         }
         renderSheet();
         renderAnnotateBanner();
@@ -776,13 +777,9 @@
         }
 
         const board = currentBoard();
-        const stats = boardStats(board);
-        const ro = isReadOnly(board);
         const pendingBoardsCount = Object.values(state.boards).filter(b => b.state === "open" && boardStats(b).pendingQs.length > 0 && b.adoption === "none").length;
-        const isTopSplit = state.shellLayoutMode === "top-split";
 
-        // IMPORTANT: In default dock-overlay mode, NO duplicate "标注" button in topbar!
-        // Annotate lives ONLY in the bottom Review Dock. (In top-split A/B comparison mode, topbar hosts Annotate + Submit.)
+        // Topbar stays lean: NO duplicate "标注" button (Annotate lives ONLY in the bottom Review Dock!)
         bar.innerHTML = `
             <div class="topbar-left">
                 <button type="button" class="btn btn-ghost btn-sm" data-action="go-home" title="返回待审首页">
@@ -804,14 +801,6 @@
                 ${board.adoption === "adopted" ? `<span class="inline-tag success hide-mobile">已采纳</span>` : board.adoption === "waiting" ? `<span class="inline-tag warn hide-mobile">待采纳</span>` : ""}
             </div>
             <div class="topbar-right">
-                ${isTopSplit ? `
-                    <button type="button" class="btn btn-sm ${state.annotateMode ? "btn-primary" : "btn-ghost"}" data-action="toggle-annotate" ${ro ? "disabled" : ""}>
-                        ${icon("highlighter")} 标注 ${stats.annCount > 0 ? `<span class="num">${stats.annCount}</span>` : ""}
-                    </button>
-                    <button type="button" class="btn btn-sm ${state.sheetOpen ? "btn-secondary" : stats.totalChanges > 0 ? "btn-primary" : "btn-ghost"}" data-action="toggle-sheet">
-                        ${icon("panel-right")} ${state.sheetOpen ? "收起分栏" : stats.totalChanges > 0 ? `核对提交 ${stats.totalChanges}` : `核对 ${stats.pendingQs.length}`}
-                    </button>
-                ` : ""}
                 <button type="button" class="icon-btn hide-mobile ${state.viewport !== "auto" || state.fullscreen ? "is-active" : ""}" data-action="open-popover" data-pop="viewport" aria-label="看法宽度与全屏" title="看法宽度与全屏">
                     ${icon(state.viewport === "390" ? "smartphone" : "monitor")}
                 </button>
@@ -965,9 +954,6 @@
     // ---- Canvas View (WYSIWA: Every Question Paired with its Exact Visual Evidence!) ----
     function renderCanvas() {
         const board = currentBoard();
-        const stage = document.getElementById("artifact-view");
-        stage.classList.toggle("is-split-mode", state.shellLayoutMode === "top-split" && state.sheetOpen);
-
         const wrap = document.getElementById("canvas-frame-wrap");
         wrap.className = "canvas-frame-wrap" + (state.viewport === "1440" ? " viewport-1440" : state.viewport === "390" ? " viewport-390" : "");
 
@@ -1096,34 +1082,111 @@
         `;
     }
 
-    // ---- Render WYSIWA Scenes for all 6 Real Questions of Bot Panel ----
+    // ---- Ultra-Compact Single-Row Question Ribbon (~62px, leaves full-width 1384px for readable visuals!) ----
+    function renderQuestionRibbon(board, q, nextQId) {
+        const d = board.draft;
+        const ro = isReadOnly(board);
+        const answered = board.answers[q.id];
+        const isEditing = Boolean(d.editing[q.id]);
+        const selectedVal = d.values[q.id];
+        const isDone = Boolean(answered && !isEditing) || selectedVal !== undefined;
+
+        if (answered && !isEditing) {
+            return `
+                <div class="q-ribbon" role="region" aria-label="第 ${q.num} 题">
+                    <div class="q-ribbon-head">
+                        <div class="q-ribbon-title-row">
+                            <span class="q-badge-pill is-done">Q${q.num}</span>
+                            <h2 class="q-ribbon-title">${esc(q.label)}</h2>
+                        </div>
+                        <p class="q-ribbon-sub">v${answered.version} 已答 · ${esc(optionLabel(q, answered.value))}${answered.comment ? ` · ${esc(answered.comment)}` : ""}</p>
+                    </div>
+                    <div></div>
+                    <div class="q-ribbon-actions">
+                        ${!ro ? `<button type="button" class="btn btn-sm btn-secondary" data-action="start-edit-q" data-qid="${q.id}">${icon("pencil")} 改答</button>` : ""}
+                        ${nextQId ? `<button type="button" class="btn btn-sm btn-ghost" data-action="jump-q" data-qid="${nextQId}">下一题 ${icon("arrow-down")}</button>` : ""}
+                    </div>
+                </div>
+            `;
+        }
+
+        const commentText = d.comments[q.id] || "";
+        const commentOpen = Boolean(d.commentOpen[q.id]) || selectedVal === "__other__" || commentText.trim() !== "";
+        const qAtts = d.attachments.filter(a => a.questionId === q.id);
+        const canClear = selectedVal !== undefined || commentText.trim() !== "" || qAtts.length > 0;
+
+        return `
+            <div class="q-ribbon" role="region" aria-label="第 ${q.num} 题">
+                <div class="q-ribbon-head">
+                    <div class="q-ribbon-title-row">
+                        <span class="q-badge-pill ${isDone ? "is-done" : ""}">Q${q.num}</span>
+                        <h2 class="q-ribbon-title">${esc(q.label)}</h2>
+                    </div>
+                    <p class="q-ribbon-sub" title="${esc(q.desc)}">${esc(q.desc)}</p>
+                </div>
+
+                <div class="q-ribbon-opts" role="radiogroup" aria-label="${esc(q.label)}">
+                    ${q.options.map(opt => {
+                        const isSel = selectedVal === opt.value;
+                        const isRec = (q.recommend || []).includes(opt.value);
+                        return `
+                            <button type="button" class="q-ribbon-opt ${isSel ? "is-selected" : ""} ${ro ? "is-disabled" : ""}" role="radio" aria-checked="${isSel}" ${ro ? "disabled" : ""} data-action="pick-opt" data-qid="${q.id}" data-val="${esc(opt.value)}">
+                                <span class="q-radio" aria-hidden="true"></span>
+                                <span class="q-opt-body">
+                                    <span class="q-opt-title"><span>${esc(opt.label)}</span>${isRec ? `<span class="inline-tag accent">推荐</span>` : ""}</span>
+                                    ${opt.desc ? `<p class="q-opt-sub" title="${esc(opt.desc)}">${esc(opt.desc)}</p>` : ""}
+                                </span>
+                            </button>
+                        `;
+                    }).join("")}
+                </div>
+
+                <div class="q-ribbon-actions">
+                    <button type="button" class="icon-btn icon-btn-sm ${commentOpen ? "is-active" : ""}" ${ro ? "disabled" : ""} data-action="open-q-comment" data-qid="${q.id}" title="补一句说明">${icon("message-plus")}</button>
+                    <button type="button" class="icon-btn icon-btn-sm" ${ro ? "disabled" : ""} data-action="attach-sample" data-qid="${q.id}" title="附参考图">${icon("image")}</button>
+                    ${canClear ? `<button type="button" class="icon-btn icon-btn-sm" ${ro ? "disabled" : ""} data-action="clear-q" data-qid="${q.id}" title="清除本题">${icon("x")}</button>` : ""}
+                    ${nextQId ? `
+                        <button type="button" class="btn btn-sm ${isDone ? "btn-primary" : "btn-secondary"}" data-action="jump-q" data-qid="${nextQId}">
+                            下一题 ${icon("arrow-down")}
+                        </button>
+                    ` : `
+                        <button type="button" class="btn btn-sm ${isDone ? "btn-primary" : "btn-secondary"}" data-action="open-sheet" data-tab="digest">
+                            核对提交
+                        </button>
+                    `}
+                </div>
+
+                ${(commentOpen || qAtts.length > 0) ? `
+                    <div class="q-ribbon-extra">
+                        ${commentOpen ? `<textarea class="field-textarea" rows="1" ${ro ? "disabled" : ""} data-q-comment="${q.id}" placeholder="${selectedVal === "__other__" ? "写下你的其他方案" : "补一句理由（可选）"}">${esc(commentText)}</textarea>` : ""}
+                        <button type="button" class="btn btn-sm ${selectedVal === "__other__" ? "btn-secondary" : "btn-ghost"}" ${ro ? "disabled" : ""} data-action="pick-opt" data-qid="${q.id}" data-val="__other__">选“其他”</button>
+                        ${isEditing ? `<button type="button" class="btn btn-sm btn-ghost" data-action="cancel-edit-q" data-qid="${q.id}">取消改答</button>` : ""}
+                        ${qAtts.map(a => `<div class="attach-tile" style="width:44px;height:32px"><img src="${esc(a.src)}" alt="${esc(a.name)}" data-nbdev-no-zoom>${!ro ? `<button type="button" class="attach-rm" data-action="remove-att" data-att-id="${a.id}" aria-label="移除">×</button>` : ""}</div>`).join("")}
+                    </div>
+                ` : ""}
+            </div>
+        `;
+    }
+
+    // ---- Render Round 3 WYSIWA Scenes (Compact Ribbon + Full-Width Direct Text↔Crop Cards, >=11px Text!) ----
     function renderGapBoardWysiwa(board) {
         const qs = board.questions;
         const d = board.draft;
-        const isPin = state.qPlacementMode === "pin-bubble";
         const qDone = (id) => Boolean(board.answers[id] || d.values[id]);
 
         const navHtml = `
-            <nav class="board-nav" aria-label="逐题与成组过目目录">
-                ${qs.slice(0, 5).map(q => `
+            <nav class="board-nav" aria-label="逐题目录">
+                ${qs.map(q => `
                     <button type="button" class="${qDone(q.id) ? "is-answered" : ""}" data-action="jump-q" data-qid="${q.id}">
                         <span class="status-dot ${qDone(q.id) ? "accent" : "warn"}"></span>
                         <span>${esc(q.shortNav)}</span>
                     </button>
                 `).join("")}
-                <button type="button" class="${state.whyGroupApproved ? "is-answered" : ""}" data-scroll-to="scene-group-why">
-                    <span class="status-dot ${state.whyGroupApproved ? "ok" : "accent"}"></span>
-                    <span>外观 5 处与聊天改法</span>
-                </button>
-                <button type="button" class="${qDone(qs[5].id) ? "is-answered" : ""}" data-action="jump-q" data-qid="${qs[5].id}">
-                    <span class="status-dot ${qDone(qs[5].id) ? "accent" : "warn"}"></span>
-                    <span>${esc(qs[5].shortNav)}</span>
-                </button>
             </nav>
         `;
 
-        // Pixel-accurate cropped visual stage WITH live online marks-layout.ts and non-overlapping caption!
-        const cropStage = ({ stageId, src, natW, natH, crop, markIds, refMarkIds = [], lbIdx, label, title, compactPills = false }) => {
+        // Pure pixel-accurate cropped image viewport (ZERO floating number pills covering screenshot text!)
+        const cropImg = ({ stageId, src, natW, natH, logicalW = 1440, crop, lbIdx, title, callouts = [] }) => {
             const [x0, y0, dx, dy] = crop;
             const aspect = ((natW * dx) / (natH * dy)).toFixed(4);
             const canvasW = (10000 / dx).toFixed(4);
@@ -1131,346 +1194,373 @@
             const canvasL = ((-x0 * 100) / dx).toFixed(4);
             const canvasT = ((-y0 * 100) / dy).toFixed(4);
             const userBoxes = d.annotations.filter(a => a.figureId === stageId && a.box && !a.markId);
-            const refHtml = refMarkIds.map(mid => {
-                const rm = MARKS.flatById[mid];
-                if (!rm) return "";
-                const rx = ((rm.box.x - x0) / dx) * 100;
-                const ry = ((rm.box.y - y0) / dy) * 100;
-                const rw = (rm.box.w / dx) * 100;
-                const rh = (rm.box.h / dy) * 100;
-                return `<div class="crop-ref-box" style="left:${rx}%;top:${ry}%;width:${rw}%;height:${rh}%"><span class="crop-ref-tag">${esc(rm.key)} ${esc(rm.label)}（已见）</span></div>`;
+            const calloutHtml = callouts.map(c => {
+                const cx = ((c.box.x - x0) / dx) * 100;
+                const cy = ((c.box.y - y0) / dy) * 100;
+                const cw = (c.box.w / dx) * 100;
+                const ch = (c.box.h / dy) * 100;
+                return `<div class="crop-callout" style="left:${cx}%;top:${cy}%;width:${cw}%;height:${ch}%"><span class="crop-callout-tag">${esc(c.text)}</span></div>`;
             }).join("");
 
             return `
-                <div class="crop-card">
-                    ${label ? `<div class="crop-cap"><span>${esc(label)}</span></div>` : ""}
-                    <div class="crop-viewport" style="aspect-ratio:${aspect}" data-crop-stage="${stageId}" data-fig-stage="${stageId}" data-crop-rect="${crop.join(",")}" data-crop-marks="${markIds.join(",")}" data-crop-refs="${refMarkIds.join(",")}" data-compact-pills="${compactPills ? "1" : "0"}" data-lb-idx="${lbIdx}" data-fig-title="${esc(title)}">
-                        <div class="crop-canvas" style="width:${canvasW}%;height:${canvasH}%;left:${canvasL}%;top:${canvasT}%">
-                            <img src="${esc(src)}" alt="${esc(title)}" draggable="false">
-                        </div>
-                        <div class="crop-overlay" data-overlay-for="${stageId}"></div>
-                        ${refHtml}
-                        ${userBoxes.map((ann, idx) => `
-                            <div class="user-box" data-user-box="${ann.id}" style="left:${ann.box.x}%;top:${ann.box.y}%;width:${ann.box.w}%;height:${ann.box.h}%"></div>
-                            <button type="button" class="user-pin num" data-action="edit-ann-pop" data-ann-id="${ann.id}" style="left:${ann.box.x}%;top:max(4px, calc(${ann.box.y}% - 24px))">#${idx + 1}</button>
-                        `).join("")}
+                <div class="crop-viewport" style="aspect-ratio:${aspect}" data-nbdev-no-zoom data-fig-stage="${stageId}" data-lb-idx="${lbIdx}" data-fig-title="${esc(title)}" data-logical-w="${logicalW}" data-crop-dx="${dx}">
+                    <div class="crop-canvas" style="width:${canvasW}%;height:${canvasH}%;left:${canvasL}%;top:${canvasT}%">
+                        <img src="${esc(src)}" alt="${esc(title)}" draggable="false" data-nbdev-no-zoom>
                     </div>
+                    ${calloutHtml}
+                    ${userBoxes.map((ann, idx) => `
+                        <div class="user-box" data-user-box="${ann.id}" style="left:${ann.box.x}%;top:${ann.box.y}%;width:${ann.box.w}%;height:${ann.box.h}%"></div>
+                        <button type="button" class="user-pin num" data-action="edit-ann-pop" data-ann-id="${ann.id}" style="left:${ann.box.x}%;top:max(4px, calc(${ann.box.y}% - 24px))">#${idx + 1}</button>
+                    `).join("")}
                 </div>
             `;
         };
 
-        // Compact clickable mark chips right under a question's image (shows full reason/reply on click!)
-        const inlineMarksStrip = (markIds) => {
-            const list = markIds.map(id => MARKS.flatById[id]).filter(Boolean);
-            if (list.length === 0) return "";
+        // Direct Pair Card: Draft vs Real side-by-side, text directly on top of EACH crop (ZERO number lookup!)
+        const pairCardSplit = ({ markId, draftTitle, realTitle, draftCrop, realCrop, leftTag = "定稿", rightTag = "真机" }) => {
+            const rep = markId ? d.annotations.find(a => a.markId === markId) : null;
             return `
-                <div class="inline-marks-strip">
-                    ${list.map(m => {
-                        const rep = d.annotations.find(a => a.markId === m.markId);
-                        return `
-                            <button type="button" class="mark-chip-btn ${rep ? "is-replied" : ""} ${state.hoveredMarkKey === m.key ? "is-hovered" : ""}" data-action="open-mark-pop" data-mark-id="${esc(m.markId)}" data-hover-mark="${esc(m.markId)}" data-hover-key="${esc(m.key)}" title="${esc(m.reason || m.label)}">
-                                <span class="mark-chip-key num" style="background:${m.color}">${esc(m.key)}</span>
-                                <span>${esc(m.label)}</span>
-                                ${rep ? `<span>· ${esc(rep.note)}</span>` : ""}
-                            </button>
-                        `;
-                    }).join("")}
-                </div>
+                <article class="pair-card ${rep ? "is-objected" : ""}">
+                    <div class="pair-head-split">
+                        <div class="pair-head-half">
+                            <span class="pair-head-label">
+                                <span class="pair-tag is-draft">${esc(leftTag)}</span>
+                                <span class="pair-text" title="${esc(draftTitle)}">${esc(draftTitle)}</span>
+                            </span>
+                        </div>
+                        <div class="pair-head-half">
+                            <span class="pair-head-label">
+                                <span class="pair-tag is-real">${esc(rightTag)}</span>
+                                <span class="pair-text-muted" title="${esc(realTitle)}">${esc(realTitle)}</span>
+                            </span>
+                            ${markId ? `<button type="button" class="group-obj-btn ${rep ? "is-objected" : ""}" data-action="open-mark-pop" data-mark-id="${esc(markId)}">${rep ? "已写意见" : "不同意"}</button>` : ""}
+                        </div>
+                    </div>
+                    <div class="pair-imgs-split">
+                        ${cropImg(draftCrop)}
+                        ${cropImg(realCrop)}
+                    </div>
+                    ${rep ? `<div class="pair-user-note"><span>你的意见：${esc(rep.note)}</span><button type="button" class="btn btn-sm btn-ghost" style="height:22px;padding:0 6px" data-action="open-mark-pop" data-mark-id="${esc(markId)}">修改</button></div>` : ""}
+                </article>
             `;
         };
 
-        // Q1: Tray "看一件" vs Home & Detail (7 real marks directly on the crops!)
+        // Direct Single Crop Card: 1-line title + action directly above its own magnified crop!
+        const pairCardSingle = ({ markId, tag = "改法", tagClass = "is-fix", title, actionText, cropCfg }) => {
+            const rep = markId ? d.annotations.find(a => a.markId === markId) : null;
+            return `
+                <article class="pair-card ${rep ? "is-objected" : ""}">
+                    <div class="pair-head-single">
+                        <div class="pair-head-single-main">
+                            <span class="pair-tag ${tagClass}">${esc(tag)}</span>
+                            <span class="pair-text" title="${esc(title)}">${esc(title)}</span>
+                            ${actionText ? `<span class="pair-act-line" title="${esc(actionText)}">→ ${esc(actionText)}</span>` : ""}
+                        </div>
+                        ${markId ? `<button type="button" class="group-obj-btn ${rep ? "is-objected" : ""}" data-action="open-mark-pop" data-mark-id="${esc(markId)}">${rep ? "已写意见" : "不同意"}</button>` : ""}
+                    </div>
+                    ${cropImg(cropCfg)}
+                    ${rep ? `<div class="pair-user-note"><span>你的意见：${esc(rep.note)}</span><button type="button" class="btn btn-sm btn-ghost" style="height:22px;padding:0 6px" data-action="open-mark-pop" data-mark-id="${esc(markId)}">修改</button></div>` : ""}
+                </article>
+            `;
+        };
+
+        // Q1: Tray "看一件" vs Home & Detail (all >= 11.3px body text, direct text on each crop!)
         const q1 = qs[0];
-        const q1Marks = ["chat#3", "home#1", "home#2", "home#3", "home#4", "detail#2", "detail#3"];
         const q1Scene = `
             <section class="scene-q" id="scene-${q1.id}">
-                <div class="scene-grid ${isPin ? "is-pin-mode" : ""}">
-                    <div class="scene-evidence">
-                        <div class="evidence-head">
-                            <span class="evidence-kicker"><span class="q-badge-pill ${qDone(q1.id) ? "is-done" : ""}">Q1</span> 托盘收成一行 vs 主页与详情</span>
-                            <button type="button" class="btn btn-sm btn-ghost" data-action="open-lightbox" data-lb-idx="${gIdxOf("home-left")}">${icon("zoom-in")} 放大对比</button>
-                        </div>
-                        <div class="crop-stack">
-                            ${cropStage({ stageId: "q1-chat-tray", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [22, 65, 68, 17], markIds: ["chat#3"], lbIdx: gIdxOf("chat-left"), label: "聊天底部 · 绿7 派出去的活收成一条", title: "聊天底部托盘" })}
-                            <div class="crop-pair-2">
-                                ${cropStage({ stageId: "q1-home", src: "img/home.webp", natW: 2000, natH: 1250, crop: [26, 3, 66, 34], markIds: ["home#1", "home#2", "home#3", "home#4"], lbIdx: gIdxOf("home-left"), label: "主页 · 看全部活与待拍板", title: "主页定稿" })}
-                                ${cropStage({ stageId: "q1-detail", src: "img/detail.webp", natW: 2000, natH: 1250, crop: [26, 13, 66, 32], markIds: ["detail#2", "detail#3"], lbIdx: gIdxOf("detail-left"), label: "交办详情 · 看一件活的进展", title: "交办详情定稿" })}
-                            </div>
-                        </div>
-                        ${inlineMarksStrip(q1Marks)}
+                ${renderQuestionRibbon(board, q1, qs[1].id)}
+                <div class="visual-stage">
+                    ${pairCardSingle({
+                        markId: "chat#3", tag: "聊天底部", tagClass: "is-draft",
+                        title: "派出去的活收成一行", actionText: "点开进详情，不在这里展开第二份",
+                        cropCfg: { stageId: "q1-chat", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [22, 68, 68, 13], lbIdx: gIdxOf("chat-left"), title: "聊天底部托盘" },
+                    })}
+                    <div class="bento-row-eq2">
+                        ${pairCardSingle({
+                            markId: "home#4", tag: "主页", tagClass: "is-info",
+                            title: "身份页头、新建交办、一件一行与待拍板", actionText: "看全部活已经有主页",
+                            cropCfg: { stageId: "q1-home", src: "img/home.webp", natW: 2000, natH: 1250, crop: [29, 6, 58, 25], lbIdx: gIdxOf("home-left"), title: "主页定稿" },
+                        })}
+                        ${pairCardSingle({
+                            markId: "detail#2", tag: "交办详情", tagClass: "is-info",
+                            title: "一件活带几个会话、做到哪了", actionText: "看单件经过直接进详情",
+                            cropCfg: { stageId: "q1-detail", src: "img/detail.webp", natW: 2000, natH: 1250, crop: [29, 16, 58, 25], lbIdx: gIdxOf("detail-left"), title: "交办详情定稿" },
+                        })}
                     </div>
-                    ${renderDecisionCard(board, q1, qs[1].id)}
                 </div>
             </section>
         `;
 
-        // Q2: Talk while waiting for approval (3 real marks directly on crops + flow compare!)
+        // Q2: Talk while waiting for approval
         const q2 = qs[1];
-        const q2Sel = d.values[q2.id];
         const q2Mode = state.qViewMode["talk-while-waiting"] || "focus";
-        const q2Marks = ["chat#8", "detail#5", "detail#6"];
         const q2Scene = `
             <section class="scene-q" id="scene-${q2.id}">
-                <div class="scene-grid ${isPin ? "is-pin-mode" : ""}">
-                    <div class="scene-evidence">
-                        <div class="evidence-head">
-                            <span class="evidence-kicker"><span class="q-badge-pill ${qDone(q2.id) ? "is-done" : ""}">Q2</span> 审批挂起时发话：对准卡片还是先排队</span>
-                            <div style="display:flex;align-items:center;gap:8px">
-                                <div class="evidence-switches">
-                                    <button type="button" class="${q2Mode === "focus" ? "is-active" : ""}" data-action="set-q-view" data-qid="talk-while-waiting" data-vmode="focus">定稿标注对照</button>
-                                    <button type="button" class="${q2Mode === "real" ? "is-active" : ""}" data-action="set-q-view" data-qid="talk-while-waiting" data-vmode="real">真机现状</button>
-                                </div>
-                                <button type="button" class="btn btn-sm btn-ghost" data-action="open-lightbox" data-lb-idx="${gIdxOf("chat-right")}">${icon("zoom-in")} 放大看</button>
-                            </div>
+                ${renderQuestionRibbon(board, q2, qs[2].id)}
+                <div class="visual-stage">
+                    <div class="stage-subbar" style="justify-content:flex-end">
+                        <div class="evidence-switches">
+                            <button type="button" class="${q2Mode === "focus" ? "is-active" : ""}" data-action="set-q-view" data-qid="talk-while-waiting" data-vmode="focus">定稿位置</button>
+                            <button type="button" class="${q2Mode === "real" ? "is-active" : ""}" data-action="set-q-view" data-qid="talk-while-waiting" data-vmode="real">真机现状</button>
                         </div>
-                        ${q2Mode === "focus" ? `
-                            <div class="crop-pair-2">
-                                ${cropStage({ stageId: "q2-chat", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [24, 72, 68, 28], markIds: ["chat#8"], lbIdx: gIdxOf("chat-left"), label: "聊天 · 红3 当场要你批准时", title: "聊天审批位置" })}
-                                ${cropStage({ stageId: "q2-detail", src: "img/detail.webp", natW: 2000, natH: 1250, crop: [26, 68, 68, 28], markIds: ["detail#5", "detail#6"], lbIdx: gIdxOf("detail-left"), label: "详情 · 蓝13 回话对准这张卡", title: "详情绑定追问框" })}
-                            </div>
-                        ` : cropStage({ stageId: "q2-real", src: "img/chat-real.webp", natW: 1440, natH: 900, crop: [18, 56, 80, 44], markIds: [], lbIdx: gIdxOf("chat-right"), label: "真机现状 · 审批卡挂在输入框上方", title: "真机审批挂起" })}
-                        <div class="flow-compare">
-                            <div class="flow-card ${q2Sel === "queue" ? "is-picked" : ""}">
-                                <div class="flow-card-head"><span>A · 不算拒绝，先排队</span><span class="inline-tag accent">推荐</span></div>
-                                <div class="flow-card-steps">审批挂着 → 随口发一句先排队，不打断审批 → 点“回复这张卡”才算改主意。</div>
-                            </div>
-                            <div class="flow-card ${q2Sel === "reject" ? "is-picked" : ""}">
-                                <div class="flow-card-head"><span>B · 维持现在，算拒绝</span></div>
-                                <div class="flow-card-steps">审批挂着 → 在底下发一句直接否掉审批并按新话重跑。</div>
-                            </div>
-                        </div>
-                        ${inlineMarksStrip(q2Marks)}
                     </div>
-                    ${renderDecisionCard(board, q2, qs[2].id)}
+                    ${q2Mode === "focus" ? `
+                        <div class="bento-row-eq2">
+                            ${pairCardSingle({
+                                markId: "chat#8", tag: "聊天", tagClass: "is-fix",
+                                title: "当场要你批准时", actionText: "平时一行“1 件等你”，点开就地答；改稿进详情",
+                                cropCfg: { stageId: "q2-chat", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [29, 76, 58, 23], lbIdx: gIdxOf("chat-left"), title: "聊天批准位置" },
+                            })}
+                            ${pairCardSingle({
+                                markId: "detail#5", tag: "详情", tagClass: "is-info",
+                                title: "回话对准这张卡（还能贴图）", actionText: "点“回复这张卡”后，话才是对它说的",
+                                cropCfg: { stageId: "q2-detail", src: "img/detail.webp", natW: 2000, natH: 1250, crop: [29, 71, 58, 23], lbIdx: gIdxOf("detail-left"), title: "详情绑定追问框" },
+                            })}
+                        </div>
+                    ` : pairCardSingle({
+                        markId: null, tag: "真机现状", tagClass: "is-real",
+                        title: "现在审批挂起时，底下直接发一句会把审批否掉", actionText: "",
+                        cropCfg: { stageId: "q2-real", src: "img/chat-real.webp", natW: 1440, natH: 900, crop: [20, 62, 76, 36], lbIdx: gIdxOf("chat-right"), title: "真机审批挂起" },
+                    })}
                 </div>
             </section>
         `;
 
-        // Q3: "立为交办" entrances (2 real marks 蓝3/蓝4 + dotted ref 绿7 right on chat crop!)
+        // Q3: "立为交办" entrances (huge crisp crop, callout tags in empty right margin, zero text overlap!)
         const q3 = qs[2];
-        const q3Mode = state.qViewMode["make-delegate"] || "focus";
-        const q3Marks = ["chat#4", "chat#5"];
         const q3Scene = `
             <section class="scene-q" id="scene-${q3.id}">
-                <div class="scene-grid ${isPin ? "is-pin-mode" : ""}">
-                    <div class="scene-evidence">
-                        <div class="evidence-head">
-                            <span class="evidence-kicker"><span class="q-badge-pill ${qDone(q3.id) ? "is-done" : ""}">Q3</span> 聊天页 · “立为交办”两处入口</span>
-                            <div style="display:flex;align-items:center;gap:8px">
-                                <div class="evidence-switches">
-                                    <button type="button" class="${q3Mode === "focus" ? "is-active" : ""}" data-action="set-q-view" data-qid="make-delegate" data-vmode="focus">放大看这两处</button>
-                                    <button type="button" class="${q3Mode === "full" ? "is-active" : ""}" data-action="set-q-view" data-qid="make-delegate" data-vmode="full">看整张聊天</button>
-                                </div>
-                                <button type="button" class="btn btn-sm btn-ghost" data-action="open-lightbox" data-lb-idx="${gIdxOf("chat-left")}">${icon("zoom-in")} 放大看</button>
-                            </div>
-                        </div>
-                        ${q3Mode === "focus"
-                            ? cropStage({ stageId: "q3-chat-focus", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [22, 64, 76, 36], markIds: ["chat#4", "chat#5"], refMarkIds: ["chat#3"], lbIdx: gIdxOf("chat-left"), label: "聊天底部 · 对比蓝3（卡）与蓝4（按钮）", title: "聊天底部立为交办" })
-                            : cropStage({ stageId: "q3-chat-full", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [0, 0, 100, 100], markIds: ["chat#4", "chat#5", "chat#3", "chat#6", "chat#7", "chat#8", "chat#9", "chat#10"], lbIdx: gIdxOf("chat-left"), label: "聊天整页", title: "聊天整页定稿" })}
-                        ${inlineMarksStrip(q3Marks)}
-                    </div>
-                    ${renderDecisionCard(board, q3, qs[3].id)}
+                ${renderQuestionRibbon(board, q3, qs[3].id)}
+                <div class="visual-stage">
+                    ${pairCardSingle({
+                        markId: "chat#4", tag: "聊天底部", tagClass: "is-info",
+                        title: "“已立为交办”卡 与 输入框“立为交办”按钮", actionText: "都去掉，直接跟 Bot 说立成交办，上面那条写交办名字",
+                        cropCfg: {
+                            stageId: "q3-chat", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [28, 69, 66, 30], lbIdx: gIdxOf("chat-left"), title: "聊天底部立为交办",
+                            callouts: [
+                                { box: MARKS.flatById["chat#4"].box, text: "入口 1：已立为交办卡" },
+                                { box: MARKS.flatById["chat#5"].box, text: "入口 2：立为交办按钮" },
+                            ],
+                        },
+                    })}
                 </div>
             </section>
         `;
 
-        // Q4: Right sidebar / Floating window narrow layout (6 real marks directly on diff + side!)
+        // Q4: Right sidebar & floating window narrow width
         const q4 = qs[3];
-        const q4Marks = ["diff#1", "diff#4", "side#3", "side#5", "side#2", "side#6"];
         const q4Scene = `
             <section class="scene-q" id="scene-${q4.id}">
-                <div class="scene-grid ${isPin ? "is-pin-mode" : ""}">
-                    <div class="scene-evidence">
-                        <div class="evidence-head">
-                            <span class="evidence-kicker"><span class="q-badge-pill ${qDone(q4.id) ? "is-done" : ""}">Q4</span> 整页改稿 vs 窄幅右栏与左侧名单</span>
-                            <button type="button" class="btn btn-sm btn-ghost" data-action="open-lightbox" data-lb-idx="${gIdxOf("diff-left")}">${icon("zoom-in")} 放大对比</button>
-                        </div>
-                        <div class="crop-pair-2" style="grid-template-columns: minmax(0, 1.85fr) minmax(0, 0.72fr)">
-                            ${cropStage({ stageId: "q4-diff", src: "img/diff.webp", natW: 2000, natH: 1250, crop: [18, 4, 82, 64], markIds: ["diff#1", "diff#4"], lbIdx: gIdxOf("diff-left"), label: "改稿 · 红12 直接用真编辑器 + 绿10 行内标改动", title: "改稿确认定稿" })}
-                            ${cropStage({ stageId: "q4-side", src: "img/side.webp", natW: 580, natH: 1800, crop: [0, 10, 100, 56], markIds: ["side#2", "side#3", "side#5", "side#6"], lbIdx: gIdxOf("side-left"), label: "窄栏 · 身份与状态", title: "窄幅名单定稿", compactPills: true })}
-                        </div>
-                        ${inlineMarksStrip(q4Marks)}
+                ${renderQuestionRibbon(board, q4, qs[4].id)}
+                <div class="visual-stage">
+                    <div class="bento-row-q4">
+                        ${pairCardSingle({
+                            markId: "diff#4", tag: "改稿确认", tagClass: "is-fix",
+                            title: "换正文字体只标改动的字；不另做稿纸，直接用旁边真的编辑器", actionText: "窄宽下天然成立",
+                            cropCfg: { stageId: "q4-diff", src: "img/diff.webp", natW: 2000, natH: 1250, crop: [20, 26, 78, 40], lbIdx: gIdxOf("diff-left"), title: "改稿确认定稿" },
+                        })}
+                        ${pairCardSingle({
+                            markId: "side#6", tag: "窄栏名单", tagClass: "is-draft",
+                            title: "圆角方头像、区分谁在做；Codex 留外部", actionText: "状态留真机写法",
+                            cropCfg: { stageId: "q4-side", src: "img/side.webp", natW: 580, natH: 1800, logicalW: 290, crop: [0, 10, 100, 41], lbIdx: gIdxOf("side-left"), title: "窄幅名单定稿" },
+                        })}
                     </div>
-                    ${renderDecisionCard(board, q4, qs[4].id)}
                 </div>
             </section>
         `;
 
-        // Q5: Bot Name & Avatar placement ("为什么总不如稿子好看" 绿2 + 红21 单层顶栏 right here!)
+        // Q5: Bot name & avatar placement ("为什么不好看" #2 绿2 directly 1:1!)
         const q5 = qs[4];
         const q5Mode = state.qViewMode["name-place"] || "focus";
-        const q5Marks = ["why-draft#2", "settings#7"];
         const q5Scene = `
             <section class="scene-q" id="scene-${q5.id}">
-                <div class="scene-grid ${isPin ? "is-pin-mode" : ""}">
-                    <div class="scene-evidence">
-                        <div class="evidence-head">
-                            <span class="evidence-kicker"><span class="q-badge-pill ${qDone(q5.id) ? "is-done" : ""}">Q5</span> Bot 名字与头像位置（含「为什么不好看」绿2）</span>
-                            <div style="display:flex;align-items:center;gap:8px">
-                                <div class="evidence-switches">
-                                    <button type="button" class="${q5Mode === "focus" ? "is-active" : ""}" data-action="set-q-view" data-qid="name-place" data-vmode="focus">顶部 1:1 对照</button>
-                                    <button type="button" class="${q5Mode === "full" ? "is-active" : ""}" data-action="set-q-view" data-qid="name-place" data-vmode="full">看双层顶栏红21</button>
-                                </div>
-                                <button type="button" class="btn btn-sm btn-ghost" data-action="open-lightbox" data-lb-idx="${gIdxOf("why-left")}">${icon("zoom-in")} 叠图对比</button>
-                            </div>
+                ${renderQuestionRibbon(board, q5, qs[5].id)}
+                <div class="visual-stage">
+                    <div class="stage-subbar">
+                        <span class="stage-subbar-hint">这就是“为什么总不如稿子好看”的第 2 处：顶部 1:1 实际字号对照</span>
+                        <div class="evidence-switches">
+                            <button type="button" class="${q5Mode === "focus" ? "is-active" : ""}" data-action="set-q-view" data-qid="name-place" data-vmode="focus">面板头 vs 顶栏</button>
+                            <button type="button" class="${q5Mode === "full" ? "is-active" : ""}" data-action="set-q-view" data-qid="name-place" data-vmode="full">双层顶栏示例（设置页）</button>
                         </div>
-                        ${q5Mode === "focus" ? `
-                            <div class="crop-stack">
-                                ${cropStage({ stageId: "q5-why-draft", src: "img/why-draft.webp", natW: 1440, natH: 900, crop: [0, 0, 100, 18], markIds: ["why-draft#2"], lbIdx: gIdxOf("why-left"), label: "方案 A · 写在面板头第一行（定稿 · 绿2）", title: "定稿面板头" })}
-                                ${cropStage({ stageId: "q5-why-real", src: "img/why-real.webp", natW: 1440, natH: 900, crop: [0, 0, 100, 18], markIds: ["why-real#2"], lbIdx: gIdxOf("why-right"), label: "方案 B · 现状散在顶栏与正中（真机 · 绿2）", title: "真机工作台顶栏" })}
-                            </div>
-                        ` : cropStage({ stageId: "q5-settings-bar", src: "img/settings.webp", natW: 2000, natH: 1250, crop: [16, 0, 84, 24], markIds: ["settings#7"], lbIdx: gIdxOf("settings-left"), label: "设置页 · 红21 顶栏下又压一条，并进顶栏只留一层", title: "双层顶栏示例" })}
-                        ${inlineMarksStrip(q5Marks)}
                     </div>
-                    ${renderDecisionCard(board, q5, "group-why")}
+                    ${q5Mode === "focus" ? `
+                        ${pairCardSingle({
+                            markId: "why-draft#2", tag: "方案 A · 定稿", tagClass: "is-draft",
+                            title: "写在面板头第一行：头像、名字、切换连成一组", actionText: "工作台顶栏只留状态点",
+                            cropCfg: { stageId: "q5-draft", src: "img/why-draft.webp", natW: 1440, natH: 900, crop: [0, 0, 100, 14], lbIdx: gIdxOf("why-left"), title: "定稿面板头" },
+                        })}
+                        ${pairCardSingle({
+                            markId: null, tag: "方案 B · 真机现状", tagClass: "is-real",
+                            title: "头像名字和切换散在工作台顶栏、正中和最右", actionText: "容易叠出双层顶栏",
+                            cropCfg: { stageId: "q5-real", src: "img/why-real.webp", natW: 1440, natH: 900, crop: [0, 0, 100, 14], lbIdx: gIdxOf("why-right"), title: "真机工作台顶栏" },
+                        })}
+                    ` : pairCardSingle({
+                        markId: "settings#7", tag: "设置页", tagClass: "is-fix",
+                        title: "顶栏下又压一条", actionText: "并进顶栏，只留一层（详情页同改）",
+                        cropCfg: { stageId: "q5-settings", src: "img/settings.webp", natW: 2000, natH: 1250, crop: [18, 2, 82, 18], lbIdx: gIdxOf("settings-left"), title: "双层顶栏示例" },
+                    })}
                 </div>
             </section>
         `;
 
-        // Stage 6 (Between Q5 & Q6!): Batch 1 Group Sign-off — "为什么总不如稿子好看" remaining 5 + Chat 4 red marks!
-        const whyFiveIds = ["why-draft#1", "why-draft#3", "why-draft#4", "why-draft#5", "why-draft#6"];
-        const whyRealFiveIds = ["why-real#1", "why-real#3", "why-real#4", "why-real#5", "why-real#6"];
-        const chatRedIds = ["chat#6", "chat#7", "chat#9", "chat#10"];
-        const activeGroupIds = state.whyTab === "why" ? whyFiveIds : chatRedIds;
-        const allGroupIds = [...whyFiveIds, ...chatRedIds];
-        const groupObjections = allGroupIds.filter(id => d.annotations.some(a => a.markId === id));
-        const isRadioGroupMode = state.groupSignoffMode === "radio";
-
-        const groupWhyScene = `
-            <section class="scene-q" id="scene-group-why">
-                <div class="scene-grid">
-                    <div class="scene-evidence">
-                        <div class="evidence-head">
-                            <span class="evidence-kicker"><span class="q-badge-pill ${state.whyGroupApproved ? "is-done" : ""}">一起看</span> 第 1 批外观改造：「为什么总不如稿子好看」其余 5 处 + 聊天页 4 处</span>
-                            <div style="display:flex;align-items:center;gap:8px">
-                                <div class="evidence-switches">
-                                    <button type="button" class="${state.whyTab === "why" ? "is-active" : ""}" data-action="set-why-tab" data-wtab="why">定稿 vs 真机（绿 5 处）</button>
-                                    <button type="button" class="${state.whyTab === "chat-red" ? "is-active" : ""}" data-action="set-why-tab" data-wtab="chat-red">聊天页（红 4 处）</button>
-                                </div>
-                                <button type="button" class="btn btn-sm btn-ghost" data-action="open-lightbox" data-lb-idx="${gIdxOf(state.whyTab === "why" ? "why-left" : "chat-left")}">${icon("zoom-in")} 放大对比</button>
-                            </div>
-                        </div>
-                        ${state.whyTab === "why" ? `
-                            <div class="crop-pair-2">
-                                ${cropStage({ stageId: "grp-why-draft", src: "img/why-draft.webp", natW: 1440, natH: 900, crop: [0, 0, 100, 100], markIds: whyFiveIds, lbIdx: gIdxOf("why-left"), label: "定稿 · 照这 5 处重做（绿2 已在 Q5）", title: "为什么总不如稿子好看 · 定稿", compactPills: true })}
-                                ${cropStage({ stageId: "grp-why-real", src: "img/why-real.webp", natW: 1440, natH: 900, crop: [0, 0, 100, 100], markIds: whyRealFiveIds, lbIdx: gIdxOf("why-right"), label: "现在的真机 · 对应 5 处毛病", title: "为什么总不如稿子好看 · 真机", compactPills: true })}
-                            </div>
-                        ` : cropStage({ stageId: "grp-chat-red", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [20, 0, 80, 100], markIds: chatRedIds, lbIdx: gIdxOf("chat-left"), label: "聊天页 · 4 处稿子没考虑好，没考虑好的", title: "聊天页要改的" })}
-                    </div>
-
-                    <aside class="scene-decision" aria-label="一起看的标注">
-                        <div class="dec-head">
-                            <span class="dec-step">${isRadioGroupMode ? "单独问一题" : "没意见就过，不同意的点出来"}</span>
-                            ${groupObjections.length > 0 ? `<span class="inline-tag accent num">${groupObjections.length} 处不同意</span>` : state.whyGroupApproved ? `<span class="inline-tag success">已认可</span>` : `<span class="inline-tag neutral num">共 9 处</span>`}
-                        </div>
-                        <h2 class="dec-title">${state.whyTab === "why" ? "这 5 处按定稿重做，有问题直接挑出来" : "聊天页这 4 处稿子没考虑好，这样改行吗"}</h2>
-                        <div class="group-mark-list scroll-thin">
-                            ${activeGroupIds.map((mid, idx) => {
-                                const m = MARKS.flatById[mid];
-                                const realM = state.whyTab === "why" ? MARKS.flatById[whyRealFiveIds[idx]] : null;
-                                const rep = d.annotations.find(a => a.markId === m.markId);
-                                return `
-                                    <div class="group-mark-row ${rep ? "is-objected" : ""} ${state.hoveredMarkKey === m.key ? "is-hovered" : ""}" data-hover-mark="${esc(m.markId)}" data-hover-key="${esc(m.key)}">
-                                        <span class="mark-key-badge num" style="background:${m.color}">${esc(m.key)}</span>
-                                        <div class="group-mark-body">
-                                            <div class="group-mark-title">${esc(m.label)}</div>
-                                            <div class="group-mark-act">${realM ? `真机现状：${esc(realM.label)}` : esc(m.suggestion || m.reason)}</div>
-                                            ${rep ? `<div class="group-mark-note">你写的：${esc(rep.note)}</div>` : ""}
-                                        </div>
-                                        <button type="button" class="group-obj-btn ${rep ? "is-objected" : ""}" data-action="open-mark-pop" data-mark-id="${esc(m.markId)}">${rep ? "改一下" : "不同意"}</button>
-                                    </div>
-                                `;
-                            }).join("")}
-                        </div>
-
-                        ${isRadioGroupMode ? `
-                            <div class="q-options" style="margin-top:4px">
-                                <button type="button" class="q-opt ${state.groupRadioChoice === "approve" ? "is-selected" : ""}" data-action="pick-group-radio" data-val="approve">
-                                    <span class="q-radio"></span>
-                                    <span class="q-opt-body"><span class="q-opt-title"><span>同意（除了我点出来的）</span><span class="inline-tag accent">推荐</span></span></span>
-                                </button>
-                                <button type="button" class="q-opt ${state.groupRadioChoice === "rework" ? "is-selected" : ""}" data-action="pick-group-radio" data-val="rework">
-                                    <span class="q-radio"></span>
-                                    <span class="q-opt-body"><span class="q-opt-title"><span>整组暂缓，需要重画</span></span></span>
-                                </button>
-                            </div>
-                        ` : `
-                            <div class="dec-tools" style="padding-top:4px;border-top:1px solid var(--divider)">
-                                <button type="button" class="btn btn-sm btn-ghost" data-action="set-why-tab" data-wtab="${state.whyTab === "why" ? "chat-red" : "why"}">
-                                    ${state.whyTab === "why" ? "再看聊天 4 处红标 →" : "← 回看外观 5 处"}
-                                </button>
-                                <button type="button" class="btn btn-sm btn-primary" data-action="approve-why-group">
-                                    ${groupObjections.length > 0 ? `除 ${groupObjections.length} 处外都同意，去第 6 题` : "没意见，去第 6 题"} ${icon("arrow-down")}
-                                </button>
-                            </div>
-                        `}
-                    </aside>
-                </div>
-            </section>
-        `;
-
-        // Stage 7 (Q6 = True End of Review!): Remaining 15 Red Marks across 5 Screens + Final Kickoff Question!
+        // Q6 (Per-group question #1): "为什么总不如稿子好看" remaining 5 items — DIRECT 1:1 CROP PAIRS, ZERO NUMBERS, ALL >= 11.4px TEXT!
         const q6 = qs[5];
-        const Q6_RED_SCREENS = [
-            { id: "home", name: "主页", count: 3, src: "img/home.webp", natW: 2000, natH: 1250, crop: [22, 29, 74, 65], markIds: ["home#7", "home#9", "home#10"], lbIdx: gIdxOf("home-left") },
-            { id: "detail", name: "交办详情", count: 3, src: "img/detail.webp", natW: 2000, natH: 1250, crop: [20, 12, 76, 86], markIds: ["detail#1", "detail#7", "detail#8"], lbIdx: gIdxOf("detail-left") },
-            { id: "confirm", name: "确认与入库", count: 4, pair: true, markIds: ["done#3", "done#4", "choice#3", "canon#2"] },
-            { id: "settings", name: "设置页", count: 3, src: "img/settings.webp", natW: 2000, natH: 1250, crop: [22, 31, 74, 67], markIds: ["settings#2", "settings#3", "settings#6"], lbIdx: gIdxOf("settings-left") },
-            { id: "mem", name: "记忆与定时", count: 2, memPair: true, markIds: ["memory#5", "sched#2"] },
-        ];
-        const curRedScr = Q6_RED_SCREENS.find(s => s.id === state.q6RedScreen) || Q6_RED_SCREENS[0];
-        const allQ6RedIds = Q6_RED_SCREENS.flatMap(s => s.markIds);
-        const totalRedObjections = d.annotations.filter(a => a.markId && MARKS.flatById[a.markId]?.categoryId === "r").length;
-
-        let q6VisualHtml = "";
-        if (curRedScr.pair) {
-            q6VisualHtml = `
-                <div class="crop-stack">
-                    ${cropStage({ stageId: "q6-done", src: "img/done.webp", natW: 2000, natH: 1250, crop: [18, 40, 78, 44], markIds: ["done#3", "done#4"], lbIdx: gIdxOf("done-left"), label: "批准以后 · 红13 去掉撤回演练 · 红14 改叫“写进正文”", title: "批准以后定稿" })}
-                    <div class="crop-pair-2">
-                        ${cropStage({ stageId: "q6-choice", src: "img/choice.webp", natW: 1736, natH: 756, crop: [0, 26, 100, 74], markIds: ["choice#3"], lbIdx: gIdxOf("choice-left"), label: "让你选 · 红15 点了留几秒能改", title: "让你选定稿" })}
-                        ${cropStage({ stageId: "q6-canon", src: "img/canon.webp", natW: 1736, natH: 762, crop: [0, 4, 100, 62], markIds: ["canon#2"], lbIdx: gIdxOf("canon-left"), label: "设定入库 · 红16 删程序员说明", title: "设定入库定稿" })}
+        const q6WhyScene = `
+            <section class="scene-q" id="scene-${q6.id}">
+                ${renderQuestionRibbon(board, q6, qs[6].id)}
+                <div class="visual-stage">
+                    <div class="bento-row-eq2">
+                        ${pairCardSplit({
+                            markId: "why-draft#1",
+                            draftTitle: "主区是白纸，和左栏分开",
+                            realTitle: "两边一片灰米色，糊在一起",
+                            draftCrop: { stageId: "why1-d", src: "img/why-draft.webp", natW: 1440, natH: 900, crop: [13, 18, 25, 15], lbIdx: gIdxOf("why-left"), title: "定稿 · 主区白纸与左栏分开" },
+                            realCrop:  { stageId: "why1-r", src: "img/why-real.webp",  natW: 1440, natH: 900, crop: [13, 20, 25, 15], lbIdx: gIdxOf("why-right"), title: "真机 · 两边同一片灰米色" },
+                        })}
+                        ${pairCardSplit({
+                            markId: "why-draft#6",
+                            draftTitle: "第一眼是谁在做什么",
+                            realTitle: "第一眼是一排图标",
+                            draftCrop: { stageId: "why6-d", src: "img/why-draft.webp", natW: 1440, natH: 900, crop: [0, 5, 21, 13], lbIdx: gIdxOf("why-left"), title: "定稿 · 第一眼是谁在做什么" },
+                            realCrop:  { stageId: "why6-r", src: "img/why-real.webp",  natW: 1440, natH: 900, crop: [0, 4, 21, 13], lbIdx: gIdxOf("why-right"), title: "真机 · 第一眼是一排图标" },
+                        })}
                     </div>
+                    <div class="bento-row-asym">
+                        ${pairCardSplit({
+                            markId: "why-draft#3",
+                            draftTitle: "回复直接排正文",
+                            realTitle: "每句话装进灰气泡",
+                            draftCrop: { stageId: "why3-d", src: "img/why-draft.webp", natW: 1440, natH: 900, crop: [33, 27, 34, 18], lbIdx: gIdxOf("why-left"), title: "定稿 · 回复直接排正文" },
+                            realCrop:  { stageId: "why3-r", src: "img/why-real.webp",  natW: 1440, natH: 900, crop: [32, 30, 34, 18], lbIdx: gIdxOf("why-right"), title: "真机 · 每句话装进灰气泡" },
+                        })}
+                        ${pairCardSplit({
+                            markId: "why-draft#4",
+                            draftTitle: "只留名字和时间",
+                            realTitle: "模型耗时全露着",
+                            draftCrop: { stageId: "why4-d", src: "img/why-draft.webp", natW: 1440, natH: 900, crop: [31, 22, 22, 11], lbIdx: gIdxOf("why-left"), title: "定稿 · 只留名字和时间" },
+                            realCrop:  { stageId: "why4-r", src: "img/why-real.webp",  natW: 1440, natH: 900, crop: [31, 25, 22, 11], lbIdx: gIdxOf("why-right"), title: "真机 · 模型耗时 token 全露着" },
+                        })}
+                    </div>
+                    ${pairCardSplit({
+                        markId: "why-draft#5",
+                        draftTitle: "输入框和正文一样宽",
+                        realTitle: "输入框撑满，问题卡再压一层",
+                        draftCrop: { stageId: "why5-d", src: "img/why-draft.webp", natW: 1440, natH: 900, crop: [29, 80, 56, 19], lbIdx: gIdxOf("why-left"), title: "定稿 · 输入框和正文一样宽" },
+                        realCrop:  { stageId: "why5-r", src: "img/why-real.webp",  natW: 1440, natH: 900, crop: [24, 77, 56, 19], lbIdx: gIdxOf("why-right"), title: "真机 · 输入框撑满压一层" },
+                    })}
+                </div>
+            </section>
+        `;
+
+        // Q7 (Per-group question #2): Chat 4 fixes — 2x2 DIRECT CROP CARDS, ZERO NUMBERS, >= 14px TEXT!
+        const q7 = qs[6];
+        const q7ChatScene = `
+            <section class="scene-q" id="scene-${q7.id}">
+                ${renderQuestionRibbon(board, q7, qs[7].id)}
+                <div class="visual-stage">
+                    <div class="bento-row-eq2">
+                        ${pairCardSingle({
+                            markId: "chat#6", tag: "去掉重复", tagClass: "is-fix",
+                            title: "昼夜切换重复（工作台顶栏已有）", actionText: "不放第二个",
+                            cropCfg: { stageId: "cf-theme", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [68, 0, 32, 11], lbIdx: gIdxOf("chat-left"), title: "聊天顶栏昼夜切换" },
+                        })}
+                        ${pairCardSingle({
+                            markId: "chat#9", tag: "真机漏画", tagClass: "is-fix",
+                            title: "浮动窗、最大化按钮", actionText: "留着，收进更多菜单",
+                            cropCfg: { stageId: "cf-float", src: "img/chat-real.webp", natW: 1440, natH: 900, crop: [68, 0, 32, 11], lbIdx: gIdxOf("chat-right"), title: "真机顶栏浮动窗与最大化" },
+                        })}
+                        ${pairCardSingle({
+                            markId: "chat#7", tag: "换回应用叫法", tagClass: "is-fix",
+                            title: "审批叫法不对（只有“都放手 / 执行前先问”）", actionText: "外观照稿子，字用应用的",
+                            cropCfg: { stageId: "cf-approve", src: "img/chat.webp", natW: 2000, natH: 1250, crop: [31, 86, 38, 13], lbIdx: gIdxOf("chat-left"), title: "输入框审批按钮" },
+                        })}
+                        ${pairCardSingle({
+                            markId: "chat#10", tag: "真机漏画", tagClass: "is-fix",
+                            title: "表情、模式与上下文用量", actionText: "留着，收进输入框加号里",
+                            cropCfg: { stageId: "cf-emoji", src: "img/chat-real.webp", natW: 1440, natH: 900, crop: [22, 86, 42, 13], lbIdx: gIdxOf("chat-right"), title: "真机输入框表情与用量" },
+                        })}
+                    </div>
+                </div>
+            </section>
+        `;
+
+        // Q8 (Final question = True end!): Remaining 5 screens' 15 red fixes — DIRECT CROP CARDS per screen!
+        const q8 = qs[7];
+        const Q8_SCREENS = [
+            { id: "home", name: "主页", count: 3, markIds: ["home#9", "home#10", "home#7"] },
+            { id: "detail", name: "交办详情", count: 3, markIds: ["detail#1", "detail#8", "detail#7"] },
+            { id: "confirm", name: "确认与入库", count: 4, markIds: ["done#3", "done#4", "choice#3", "canon#2"] },
+            { id: "settings", name: "设置页", count: 3, markIds: ["settings#2", "settings#3", "settings#6"] },
+            { id: "mem", name: "记忆与定时", count: 2, markIds: ["memory#5", "sched#2"] },
+        ];
+        const curScr = Q8_SCREENS.find(s => s.id === state.q6RedScreen) || Q8_SCREENS[0];
+
+        let q8CardsHtml = "";
+        if (curScr.id === "home") {
+            q8CardsHtml = `
+                <div class="bento-row-3">
+                    ${pairCardSingle({ markId: "home#9", title: "颜色意思相反", actionText: "跟应用走（蓝在跑、黄等你）", cropCfg: { stageId: "q8-h9", src: "img/home.webp", natW: 2000, natH: 1250, crop: [31, 30, 32, 16], lbIdx: gIdxOf("home-left"), title: "主页状态颜色" } })}
+                    ${pairCardSingle({ markId: "home#10", title: "小字太淡", actionText: "调深一档，仍比正文轻", cropCfg: { stageId: "q8-h10", src: "img/home.webp", natW: 2000, natH: 1250, crop: [63, 30, 28, 16], lbIdx: gIdxOf("home-left"), title: "主页右侧时间小字" } })}
+                    ${pairCardSingle({ markId: "home#7", title: "再显示 3 项", actionText: "全部列出", cropCfg: { stageId: "q8-h7", src: "img/home.webp", natW: 2000, natH: 1250, crop: [31, 82, 32, 16], lbIdx: gIdxOf("home-left"), title: "主页折叠按钮" } })}
                 </div>
             `;
-        } else if (curRedScr.memPair) {
-            q6VisualHtml = `
-                <div class="crop-stack">
-                    ${cropStage({ stageId: "q6-mem", src: "img/memory.webp", natW: 2000, natH: 1250, crop: [18, 66, 70, 34], markIds: ["memory#5"], lbIdx: gIdxOf("memory-left"), label: "记忆与文件 · 红17 删内部路径细节", title: "记忆与文件定稿" })}
-                    ${cropStage({ stageId: "q6-sched", src: "img/sched.webp", natW: 2000, natH: 730, crop: [12, 34, 76, 56], markIds: ["sched#2"], lbIdx: gIdxOf("sched-left"), label: "定时提醒 · 红22 cron 改“每周日 21:00”", title: "定时提醒定稿" })}
+        } else if (curScr.id === "detail") {
+            q8CardsHtml = `
+                <div class="bento-row-3">
+                    ${pairCardSingle({ markId: "detail#1", title: "手动改状态", actionText: "只留开始、完成、取消", cropCfg: { stageId: "q8-d1", src: "img/detail.webp", natW: 2000, natH: 1250, crop: [29, 11, 32, 15], lbIdx: gIdxOf("detail-left"), title: "详情状态按钮" } })}
+                    ${pairCardSingle({ markId: "detail#8", title: "卡里套卡", actionText: "里层去边框，用留白分开", cropCfg: { stageId: "q8-d8", src: "img/detail.webp", natW: 2000, natH: 1250, crop: [30, 41, 34, 18], lbIdx: gIdxOf("detail-left"), title: "详情摘句嵌套卡" } })}
+                    ${pairCardSingle({ markId: "detail#7", title: "语音输入", actionText: "这次不做", cropCfg: { stageId: "q8-d7", src: "img/detail.webp", natW: 2000, natH: 1250, crop: [29, 86, 32, 14], lbIdx: gIdxOf("detail-left"), title: "详情语音按钮" } })}
+                </div>
+            `;
+        } else if (curScr.id === "confirm") {
+            q8CardsHtml = `
+                <div class="bento-row-eq2">
+                    ${pairCardSingle({ markId: "done#3", title: "撤回演练开关", actionText: "演示用的，去掉", cropCfg: { stageId: "q8-c1", src: "img/done.webp", natW: 2000, natH: 1250, crop: [22, 69, 44, 12], lbIdx: gIdxOf("done-left"), title: "批准后撤回演练" } })}
+                    ${pairCardSingle({ markId: "done#4", title: "“落墨”不好懂", actionText: "写成“写进正文”", cropCfg: { stageId: "q8-c2", src: "img/done.webp", natW: 2000, natH: 1250, crop: [68, 42, 30, 14], lbIdx: gIdxOf("done-left"), title: "已落墨更新标签" } })}
+                    ${pairCardSingle({ markId: "choice#3", title: "一点就定没法反悔", actionText: "点了就定，留几秒能改", cropCfg: { stageId: "q8-c3", src: "img/choice.webp", natW: 1736, natH: 756, logicalW: 868, crop: [0, 74, 72, 24], lbIdx: gIdxOf("choice-left"), title: "让你选底部提示" } })}
+                    ${pairCardSingle({ markId: "canon#2", title: "说明写给程序员看", actionText: "“原子修订”这类话删掉", cropCfg: { stageId: "q8-c4", src: "img/canon.webp", natW: 1736, natH: 762, logicalW: 868, crop: [0, 8, 92, 22], lbIdx: gIdxOf("canon-left"), title: "设定入库说明" } })}
+                </div>
+            `;
+        } else if (curScr.id === "settings") {
+            q8CardsHtml = `
+                <div class="bento-row-3">
+                    ${pairCardSingle({ markId: "settings#2", title: "等你回复的期限", actionText: "确认卡没有期限，去掉", cropCfg: { stageId: "q8-s2", src: "img/settings.webp", natW: 2000, natH: 1250, crop: [33, 33, 34, 11], lbIdx: gIdxOf("settings-left"), title: "设置回复期限" } })}
+                    ${pairCardSingle({ markId: "settings#3", title: "停用一个 Bot", actionText: "没说清在跑的活怎么办，先不做", cropCfg: { stageId: "q8-s3", src: "img/settings.webp", natW: 2000, natH: 1250, crop: [33, 40, 34, 11], lbIdx: gIdxOf("settings-left"), title: "设置停用开关" } })}
+                    ${pairCardSingle({ markId: "settings#6", title: "工具按 Bot 管", actionText: "点了跳到岗位那页", cropCfg: { stageId: "q8-s6", src: "img/settings.webp", natW: 2000, natH: 1250, crop: [33, 87, 34, 12], lbIdx: gIdxOf("settings-left"), title: "设置工具归属" } })}
                 </div>
             `;
         } else {
-            q6VisualHtml = cropStage({ stageId: `q6-${curRedScr.id}`, src: curRedScr.src, natW: curRedScr.natW, natH: curRedScr.natH, crop: curRedScr.crop, markIds: curRedScr.markIds, lbIdx: curRedScr.lbIdx, label: `${curRedScr.name} · 要改的（点编号写意见）`, title: `${curRedScr.name}定稿` });
+            q8CardsHtml = `
+                <div class="bento-row-eq2">
+                    ${pairCardSingle({ markId: "memory#5", title: "露出内部路径细节", actionText: ".created.json 和 bot:// 删掉", cropCfg: { stageId: "q8-m5", src: "img/memory.webp", natW: 2000, natH: 1250, crop: [24, 86, 38, 13], lbIdx: gIdxOf("memory-left"), title: "记忆页内部细节" } })}
+                    ${pairCardSingle({ markId: "sched#2", title: "看不懂的定时代码串", actionText: "只写“每周日 21:00”", cropCfg: { stageId: "q8-sc2", src: "img/sched.webp", natW: 2000, natH: 730, logicalW: 1150, crop: [16, 52, 62, 24], lbIdx: gIdxOf("sched-left"), title: "定时提醒表达式" } })}
+                </div>
+            `;
         }
 
-        const q6Scene = `
-            <section class="scene-q" id="scene-${q6.id}" style="border-bottom:0">
-                <div class="scene-grid ${isPin ? "is-pin-mode" : ""}">
-                    <div class="scene-evidence">
-                        <div class="evidence-head">
-                            <span class="evidence-kicker"><span class="q-badge-pill ${qDone(q6.id) ? "is-done" : ""}">Q6</span> 其余 5 屏：稿子没考虑好、要改的 15 处</span>
-                            <div class="screen-tabs" role="tablist" aria-label="其余各屏红标">
-                                ${Q6_RED_SCREENS.map(s => {
-                                    const objCnt = s.markIds.filter(id => d.annotations.some(a => a.markId === id)).length;
-                                    return `
-                                        <button type="button" class="screen-tab ${state.q6RedScreen === s.id ? "is-active" : state.q6SeenScreens.has(s.id) ? "is-seen" : ""}" data-action="set-q6-screen" data-scr="${s.id}">
-                                            <span>${s.name}</span>
-                                            <span class="num" style="opacity:0.75">${objCnt > 0 ? `${objCnt} 处不同意` : s.count}</span>
-                                        </button>
-                                    `;
-                                }).join("")}
-                            </div>
+        const q8Scene = `
+            <section class="scene-q" id="scene-${q8.id}" style="border-bottom:0">
+                ${renderQuestionRibbon(board, q8, null)}
+                <div class="visual-stage">
+                    <div class="stage-subbar">
+                        <div class="screen-tabs" role="tablist" aria-label="其余各屏要改的 15 处">
+                            ${Q8_SCREENS.map(s => {
+                                const objCnt = s.markIds.filter(id => d.annotations.some(a => a.markId === id)).length;
+                                return `
+                                    <button type="button" class="screen-tab ${state.q6RedScreen === s.id ? "is-active" : state.q6SeenScreens.has(s.id) ? "is-seen" : ""}" data-action="set-q6-screen" data-scr="${s.id}">
+                                        <span>${s.name}</span>
+                                        <span class="num" style="opacity:0.75">${objCnt > 0 ? `${objCnt} 处意见` : s.count}</span>
+                                    </button>
+                                `;
+                            }).join("")}
                         </div>
-                        ${q6VisualHtml}
-                        ${inlineMarksStrip(curRedScr.markIds)}
                     </div>
-                    ${renderDecisionCard(board, { ...q6, desc: `需要你看的都在上面了，你有 ${totalRedObjections + groupObjections.length} 处不同意。` }, null)}
+                    ${q8CardsHtml}
                 </div>
             </section>
         `;
 
-        // Explicitly Collapsed Engineering Archive AFTER Q6 (21 roadmap blue marks + 3 obvious green marks = 24, ZERO blocking!)
+        // Explicitly Collapsed Record AFTER Last Question (21 roadmap + 3 obvious = 24, clearly marked not needed to read)
         const ARCHIVE_MARK_IDS = [
             "side#1", "chat#1", "home#6", "choice#2", "done#2", "detail#4", "diff#2", "diff#3", "done#1", "canon#1",
             "chat#2", "memory#1", "memory#3", "memory#4", "settings#1", "settings#4", "side#4", "home#5", "home#8", "settings#5", "sched#1",
@@ -1502,7 +1592,7 @@
             </div>
         `;
 
-        return navHtml + `<div class="board-body">${q1Scene}${q2Scene}${q3Scene}${q4Scene}${q5Scene}${groupWhyScene}${q6Scene}${archiveFoldHtml}</div>`;
+        return navHtml + `<div class="board-body">${q1Scene}${q2Scene}${q3Scene}${q4Scene}${q5Scene}${q6WhyScene}${q7ChatScene}${q8Scene}${archiveFoldHtml}</div>`;
     }
 
     function renderFallbackBoardWysiwa(board) {
@@ -1547,8 +1637,8 @@
                                 <div class="evidence-head">
                                     <span class="evidence-kicker"><span class="inline-tag success">Agent 已采纳</span> ${esc(board.adoptedSummary)}</span>
                                 </div>
-                                <div class="crop-frame" data-action="open-lightbox" data-lb-idx="${gIdxOf("chat-left")}">
-                                    <img src="img/chat.webp" alt="定稿图" style="width:100%">
+                                <div class="crop-frame" data-action="open-lightbox" data-lb-idx="${gIdxOf("chat-left")}" data-nbdev-no-zoom>
+                                    <img src="img/chat.webp" alt="定稿图" style="width:100%" data-nbdev-no-zoom>
                                 </div>
                             </div>
                             ${renderDecisionCard(board, q, board.questions[idx + 1]?.id || null)}
@@ -1677,7 +1767,7 @@
             <div class="review-dock" role="region" aria-label="审阅进度与提交">
                 ${stats.fallbackCount > 0 ? `
                     <button type="button" class="dock-seg is-warn" data-action="open-sheet" data-tab="digest">
-                        ${icon("alert-triangle")}<span class="num">${stats.fallbackCount} 项兜底</span>
+                        ${icon("alert-triangle")}<span class="num">${stats.fallbackCount} 项要补答</span>
                     </button>
                     <div class="dock-divider"></div>
                 ` : ""}
@@ -1715,16 +1805,16 @@
         `;
     }
 
-    // ---- Right Review Sheet (Non-dimming Overlay or Split A/B Mode) ----
+    // ---- Right Review Sheet (Non-dimming + Two High-Craft Styles: drawer vs slip!) ----
     function renderSheet() {
         const scrim = document.getElementById("sheet-scrim");
         const sheet = document.getElementById("review-sheet");
-        const isSplit = state.shellLayoutMode === "top-split";
         document.body.classList.toggle("has-sheet-open", state.sheetOpen);
         document.getElementById("review-dock-host")?.classList.toggle("is-suppressed", state.sheetOpen);
         scrim.classList.toggle("is-open", state.sheetOpen && window.innerWidth < 640);
         sheet.classList.toggle("is-open", state.sheetOpen);
-        sheet.classList.toggle("is-split", isSplit);
+        sheet.classList.toggle("style-drawer", state.sheetStyle !== "slip");
+        sheet.classList.toggle("style-slip", state.sheetStyle === "slip");
         sheet.setAttribute("aria-hidden", String(!state.sheetOpen));
         if (!state.sheetOpen) return;
 
@@ -1809,6 +1899,7 @@
         const justSubmittedEmpty = Boolean(state.lastReceipt && state.lastReceipt.boardId === board.id && stats.totalChanges === 0);
 
         if (!justSubmittedEmpty) {
+            const isSlip = state.sheetStyle === "slip";
             blocks.push(`
                 <section class="sheet-section">
                     <h3 class="sheet-sec-title"><span>本次答复</span><span class="num" style="color:var(--text-muted)">${chosenQs.length} / ${stats.pendingQs.length + stats.chosenIds.filter(id => Boolean(board.answers[id])).length}</span></h3>
@@ -1816,10 +1907,29 @@
                         <div class="digest-list">
                             ${chosenQs.map(q => {
                                 const val = d.values[q.id], cm = (d.comments[q.id] || "").trim(), atts = d.attachments.filter(a => a.questionId === q.id);
+                                if (isSlip) {
+                                    const shortTitle = (q.shortNav || q.label).replace(/^\d+\s*/, "");
+                                    return `
+                                        <div class="digest-item is-slip-row">
+                                            <div class="slip-row-main">
+                                                <span class="slip-row-left" title="${esc(q.label)}"><span class="digest-q-idx">0${q.num}</span><span>${esc(shortTitle)}</span></span>
+                                                <span class="slip-row-right">
+                                                    ${val !== undefined ? `<span class="slip-row-val" title="${esc(optionLabel(q, val))}">${esc(optionLabel(q, val))}</span>` : ""}
+                                                    <span class="slip-row-actions">
+                                                        ${q.onPage ? `<button type="button" class="icon-btn icon-btn-sm" data-action="jump-q" data-qid="${q.id}" title="定位画面">${icon("locate")}</button>` : ""}
+                                                        ${!ro ? `<button type="button" class="icon-btn icon-btn-sm" data-action="clear-q" data-qid="${q.id}" title="清除">${icon("x")}</button>` : ""}
+                                                    </span>
+                                                </span>
+                                            </div>
+                                            ${cm ? `<div class="digest-comment">${esc(cm)}</div>` : ""}
+                                            ${atts.length > 0 ? `<div style="font-size:11.5px;color:var(--accent-text)">附 ${atts.length} 张图</div>` : ""}
+                                        </div>
+                                    `;
+                                }
                                 return `
                                     <div class="digest-item">
                                         <div class="digest-item-top">
-                                            <span class="digest-q-label">${esc(q.label)}</span>
+                                            <span class="digest-q-label"><span class="digest-q-idx">0${q.num}</span><span>${esc(q.label)}</span></span>
                                             <div class="digest-actions">
                                                 ${q.onPage ? `<button type="button" class="icon-btn icon-btn-sm" data-action="jump-q" data-qid="${q.id}" title="定位画面">${icon("locate")}</button>` : ""}
                                                 ${!ro ? `<button type="button" class="icon-btn icon-btn-sm" data-action="clear-q" data-qid="${q.id}" title="清除">${icon("x")}</button>` : ""}
@@ -1855,14 +1965,20 @@
             `);
 
             const noteAtts = d.attachments.filter(a => a.questionId === null);
+            const showNoteArea = !isSlip || state.slipNoteOpen || d.note.trim() !== "" || noteAtts.length > 0;
             if (!ro) {
-                blocks.push(`
+                blocks.push(showNoteArea ? `
                     <section class="sheet-section">
                         <h3 class="sheet-sec-title"><span>整份备注与贴图</span></h3>
                         <textarea class="field-textarea" rows="2" data-board-note="true" placeholder="写给 Agent 的补充意见（可选）">${esc(d.note)}</textarea>
-                        ${noteAtts.length > 0 ? `<div class="attach-strip">${noteAtts.map(a => `<div class="attach-tile"><img src="${esc(a.src)}" alt="${esc(a.name)}"><button type="button" class="attach-rm" data-action="remove-att" data-att-id="${a.id}">×</button></div>`).join("")}</div>` : ""}
+                        ${noteAtts.length > 0 ? `<div class="attach-strip">${noteAtts.map(a => `<div class="attach-tile"><img src="${esc(a.src)}" alt="${esc(a.name)}" data-nbdev-no-zoom><button type="button" class="attach-rm" data-action="remove-att" data-att-id="${a.id}">×</button></div>`).join("")}</div>` : ""}
                         <div><button type="button" class="btn btn-sm btn-ghost" data-action="attach-sample" data-qid="">${icon("image")} 附参考图</button></div>
                     </section>
+                ` : `
+                    <button type="button" class="slip-note-toggle" data-action="toggle-slip-note">
+                        <span>+ 补充整份备注或贴图</span>
+                        ${icon("image")}
+                    </button>
                 `);
             }
         }
@@ -1972,7 +2088,7 @@
         return `
             <div class="receipt-card">
                 <div class="receipt-title">${icon("check-circle")} ${esc(rec.title)}</div>
-                <div style="font-size:13px;display:flex;flex-direction:column;gap:3px">${rec.lines.slice(0, 5).map(l => `<span>· ${esc(l)}</span>`).join("")}</div>
+                <div style="font-size:12.5px;display:flex;flex-direction:column;gap:3px;max-height:220px;overflow-y:auto">${rec.lines.map(l => `<span>· ${esc(l)}</span>`).join("")}</div>
                 <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
                     <button type="button" class="btn btn-sm btn-secondary" data-action="go-home">返回待审首页</button>
                     ${board.id === "gap-board" ? `<button type="button" class="btn btn-sm btn-ghost" data-action="open-board" data-board="fallback-board">看页面里答不了时</button>` : ""}
@@ -2003,23 +2119,50 @@
         return blocks.join("");
     }
 
-    // ---- Full-Window Lightbox (with Linked Question Quick-Answer Floating Bar!) ----
+    // ---- Native <dialog> Lightbox (1-Tap Open & 1-Tap Close: Backdrop / Image / Esc / Back / ×!) ----
     let lbInHistory = false;
+    function closeLightboxNow(fromPopstate = false) {
+        if (!state.lightbox.open) return;
+        state.lightbox.open = false;
+        state.lightbox.annotate = false;
+        closeMarkPopover();
+        if (fromPopstate) lbInHistory = false;
+        renderLightbox();
+    }
     window.addEventListener("popstate", () => {
         if (!lbInHistory) return;
-        lbInHistory = false;
-        state.lightbox.open = false;
-        renderLightbox();
+        closeLightboxNow(true);
+    });
+    const lbDialogEl = document.getElementById("lightbox-root");
+    lbDialogEl.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        if (state.markPopover) { closeMarkPopover(); return; }
+        if (state.lightbox.annotate) { state.lightbox.annotate = false; renderLightbox(); return; }
+        closeLightboxNow(false);
     });
 
     function renderLightbox() {
         const root = document.getElementById("lightbox-root");
         const lb = state.lightbox;
-        // 浏览器返回只关图，不离开评审页。
-        if (lb.open && !lbInHistory) { lbInHistory = true; history.pushState({ lightbox: true }, ""); }
-        else if (!lb.open && lbInHistory) { lbInHistory = false; history.back(); }
-        root.classList.toggle("is-open", lb.open);
-        if (!lb.open) return;
+        // 浏览器返回只关图，不离开评审页（srcdoc 沙箱里由 <dialog> 接管返回键，避免 SecurityError）
+        if (lb.open && !lbInHistory) {
+            try { history.pushState({ lightbox: true }, ""); lbInHistory = true; } catch {}
+        } else if (!lb.open && lbInHistory) {
+            lbInHistory = false;
+            try { history.back(); } catch {}
+        }
+        if (lb.open) {
+            root.classList.add("is-open");
+            if (!root.open) {
+                try { root.showModal(); } catch { root.setAttribute("open", ""); }
+            }
+        } else {
+            root.classList.remove("is-open");
+            if (root.open) {
+                try { root.close(); } catch { root.removeAttribute("open"); }
+            }
+            return;
+        }
 
         const item = GAP_GALLERY[lb.index];
         if (!item) return;
@@ -2063,7 +2206,7 @@
                 </div>
             </header>
 
-            <div class="lb-stage ${lb.annotate ? "is-annotating" : "is-grabbable"}" id="lb-stage">
+            <div class="lb-stage ${lb.annotate ? "is-annotating" : lb.scale > 1.05 ? "is-grabbable" : "is-tap-close"}" id="lb-stage">
                 ${mode === "single" ? renderLbSingle(item, board) : mode === "side" ? renderLbSide(pair, board) : renderLbOverlay(pair, board)}
 
                 <div class="lb-bottom-dock">
@@ -2137,16 +2280,16 @@
 
     function renderLbSingle(item, board) {
         const { w, h } = computeLbBoxSize(1);
-        return `<div class="lb-canvas-box" data-lb-draw-target="${item.id}" data-lb-title="${esc(item.title)}" style="width:${w}px;height:${h}px;transform:translate3d(${state.lightbox.panX}px,${state.lightbox.panY}px,0)"><img src="${esc(item.src)}" alt="${esc(item.title)}">${renderLbMarksHtml(item, w, h, board)}</div>`;
+        return `<div class="lb-canvas-box" data-lb-draw-target="${item.id}" data-lb-title="${esc(item.title)}" data-nbdev-no-zoom style="width:${w}px;height:${h}px;transform:translate3d(${state.lightbox.panX}px,${state.lightbox.panY}px,0)"><img src="${esc(item.src)}" alt="${esc(item.title)}" data-nbdev-no-zoom>${renderLbMarksHtml(item, w, h, board)}</div>`;
     }
     function renderLbSide(pair, board) {
         const { w, h } = computeLbBoxSize(2);
-        return `<div class="lb-side-grid">${[pair.left, pair.right].map(pane => `<div class="lb-pane"><span class="lb-pane-tag">${esc(pane.caption)}</span><div class="lb-canvas-box" data-lb-draw-target="${pane.id}" data-lb-title="${esc(pane.title)}" style="width:${w}px;height:${h}px;transform:translate3d(${state.lightbox.panX}px,${state.lightbox.panY}px,0)"><img src="${esc(pane.src)}" alt="${esc(pane.title)}">${renderLbMarksHtml(pane, w, h, board)}</div></div>`).join("")}</div>`;
+        return `<div class="lb-side-grid">${[pair.left, pair.right].map(pane => `<div class="lb-pane"><span class="lb-pane-tag">${esc(pane.caption)}</span><div class="lb-canvas-box" data-lb-draw-target="${pane.id}" data-lb-title="${esc(pane.title)}" data-nbdev-no-zoom style="width:${w}px;height:${h}px;transform:translate3d(${state.lightbox.panX}px,${state.lightbox.panY}px,0)"><img src="${esc(pane.src)}" alt="${esc(pane.title)}" data-nbdev-no-zoom>${renderLbMarksHtml(pane, w, h, board)}</div></div>`).join("")}</div>`;
     }
     function renderLbOverlay(pair, board) {
         const { w, h } = computeLbBoxSize(1);
         const { panX, panY, splitPct } = state.lightbox;
-        return `<div class="lb-canvas-box" id="lb-overlay-box" data-lb-draw-target="${pair.left.id}" data-lb-title="${esc(pair.left.title)}" style="width:${w}px;height:${h}px;overflow:hidden;transform:translate3d(${panX}px,${panY}px,0)"><img src="${esc(pair.right.src)}" alt="${esc(pair.right.title)}" style="position:absolute;inset:0"><span class="lb-pane-tag is-right">${esc(pair.right.caption)}</span><div style="position:absolute;inset:0;clip-path:inset(0 ${100 - splitPct}% 0 0)"><img src="${esc(pair.left.src)}" alt="${esc(pair.left.title)}" style="position:absolute;inset:0"><span class="lb-pane-tag">${esc(pair.left.caption)}</span>${renderLbMarksHtml(pair.left, w, h, board)}</div>${!state.lightbox.annotate ? `<div class="lb-split-line" id="lb-split-handle" role="slider" tabindex="0" aria-label="对比分割线" aria-valuemin="5" aria-valuemax="95" aria-valuenow="${Math.round(splitPct)}" style="left:${splitPct}%"><span class="lb-split-knob">${icon("move-horizontal")}</span></div>` : ""}</div>`;
+        return `<div class="lb-canvas-box" id="lb-overlay-box" data-lb-draw-target="${pair.left.id}" data-lb-title="${esc(pair.left.title)}" data-nbdev-no-zoom style="width:${w}px;height:${h}px;overflow:hidden;transform:translate3d(${panX}px,${panY}px,0)"><img src="${esc(pair.right.src)}" alt="${esc(pair.right.title)}" data-nbdev-no-zoom style="position:absolute;inset:0"><span class="lb-pane-tag is-right">${esc(pair.right.caption)}</span><div style="position:absolute;inset:0;clip-path:inset(0 ${100 - splitPct}% 0 0)"><img src="${esc(pair.left.src)}" alt="${esc(pair.left.title)}" data-nbdev-no-zoom style="position:absolute;inset:0"><span class="lb-pane-tag">${esc(pair.left.caption)}</span>${renderLbMarksHtml(pair.left, w, h, board)}</div>${!state.lightbox.annotate ? `<div class="lb-split-line" id="lb-split-handle" role="slider" tabindex="0" aria-label="对比分割线" aria-valuemin="5" aria-valuemax="95" aria-valuenow="${Math.round(splitPct)}" style="left:${splitPct}%"><span class="lb-split-knob">${icon("move-horizontal")}</span></div>` : ""}</div>`;
     }
 
     function bindLightboxStageEvents() {
@@ -2159,12 +2302,6 @@
             state.lightbox.scale = next;
             renderLightbox();
         }, { passive: false });
-        stage.addEventListener("dblclick", (e) => {
-            if (state.lightbox.annotate || e.target.closest("button")) return;
-            if (state.lightbox.scale > 1.05) { state.lightbox.scale = 1; state.lightbox.panX = 0; state.lightbox.panY = 0; }
-            else state.lightbox.scale = 2;
-            renderLightbox();
-        });
         const splitHandle = document.getElementById("lb-split-handle");
         if (splitHandle) {
             splitHandle.addEventListener("pointerdown", (e) => {
@@ -2185,13 +2322,26 @@
                 return;
             }
             const sx = e.clientX, sy = e.clientY, ox = state.lightbox.panX, oy = state.lightbox.panY;
-            stage.classList.add("is-grabbing");
+            const clickedOutside = !e.target.closest(".lb-canvas-box");
+            let moved = false;
+            if (state.lightbox.scale > 1.05) stage.classList.add("is-grabbing");
             const onMove = (ev) => {
-                state.lightbox.panX = Math.round(ox + ev.clientX - sx);
-                state.lightbox.panY = Math.round(oy + ev.clientY - sy);
+                const dx = ev.clientX - sx, dy = ev.clientY - sy;
+                if (Math.hypot(dx, dy) > 5) moved = true;
+                if (state.lightbox.scale <= 1.05) return;
+                state.lightbox.panX = Math.round(ox + dx);
+                state.lightbox.panY = Math.round(oy + dy);
                 for (const b of stage.querySelectorAll(".lb-canvas-box")) b.style.transform = `translate3d(${state.lightbox.panX}px,${state.lightbox.panY}px,0)`;
             };
-            const onUp = () => { stage.classList.remove("is-grabbing"); window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
+            const onUp = () => {
+                stage.classList.remove("is-grabbing");
+                window.removeEventListener("pointermove", onMove);
+                window.removeEventListener("pointerup", onUp);
+                // 1-Tap Close: click outside image OR click image once at 100% zoom!
+                if (!moved && (clickedOutside || state.lightbox.scale <= 1.05)) {
+                    closeLightboxNow(false);
+                }
+            };
             window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
         });
     }
@@ -2247,18 +2397,22 @@
                 <button type="button" class="menu-item" data-action="open-sheet" data-tab="all"><span class="menu-item-left">${icon("list-checks")}<span>打开全部题目</span></span></button>
                 <button type="button" class="menu-item" data-action="open-sheet" data-tab="history"><span class="menu-item-left">${icon("history")}<span>答复记录与采纳状态</span></span></button>
                 <div class="menu-sep"></div>
+                <div class="menu-section-label">核对单画法</div>
+                <button type="button" class="menu-item" data-action="set-sheet-style" data-sstyle="drawer"><span class="menu-item-left">${state.sheetStyle !== "slip" ? icon("check") : `<span style="width:14px"></span>`}<span>宣纸贴边抽屉</span></span></button>
+                <button type="button" class="menu-item" data-action="set-sheet-style" data-sstyle="slip"><span class="menu-item-left">${state.sheetStyle === "slip" ? icon("check") : `<span style="width:14px"></span>`}<span>悬浮纸签卡片</span></span></button>
+                <div class="menu-sep"></div>
                 <div class="menu-section-label">演练与重置</div>
-                <button type="button" class="menu-item" data-action="open-board" data-board="fallback-board"><span class="menu-item-left">${icon("alert-triangle")}<span>切到页面里答不了时板</span></span></button>
+                <button type="button" class="menu-item" data-action="open-board" data-board="fallback-board"><span class="menu-item-left">${icon("alert-triangle")}<span>页面里答不了时</span></span></button>
                 <button type="button" class="menu-item" data-action="toggle-offline-sim"><span class="menu-item-left">${icon("wifi-off")}<span>${state.simulateOffline ? "关闭断线模拟" : "模拟下次提交断线"}</span></span>${state.simulateOffline ? icon("check") : ""}</button>
                 <button type="button" class="menu-item" data-action="reset-demo"><span class="menu-item-left">${icon("rotate-ccw")}<span>重置演示数据</span></span></button>
                 <div class="menu-sep"></div>
                 <button type="button" class="menu-item is-danger" data-action="ask-close-review" ${board.state === "closed" ? "disabled" : ""}><span class="menu-item-left">${icon("x")}<span>关闭这份评审</span></span></button>
             `;
         } else if (kind === "q-jump") {
-            html = `<div class="menu-section-label">按题直达（画面 + 选项）</div>` + board.questions.map(q => {
+            html = `<div class="menu-section-label">按题直达</div>` + board.questions.map(q => {
                 const isAns = Boolean(board.answers[q.id]), val = board.draft.values[q.id];
                 const stateDot = isAns ? "ok" : val ? "accent" : (!q.onPage || q.stale || q.brokenCustomUi) ? "danger" : "warn";
-                const stateTxt = isAns ? "已答" : val ? "已选" : !q.onPage ? "页外" : q.brokenCustomUi ? "兜底" : "待答";
+                const stateTxt = isAns ? "已答" : val ? "已选" : !q.onPage ? "核对单答" : q.brokenCustomUi ? "核对单答" : "待答";
                 return `<button type="button" class="menu-item" data-action="${q.onPage && !q.brokenCustomUi ? "jump-q" : "open-fallback-q"}" data-qid="${q.id}"><span class="menu-item-left"><span class="status-dot ${stateDot}"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Q${q.num} ${esc(q.label)}</span></span><span style="font-size:11.5px;color:var(--text-muted);flex:none">${stateTxt}</span></button>`;
             }).join("");
         } else if (kind === "status") {
@@ -2505,11 +2659,10 @@
             case "toggle-sheet": state.sheetOpen = !state.sheetOpen; renderAll(); break;
             case "close-sheet": state.sheetOpen = false; renderAll(); break;
             case "set-sheet-tab": state.sheetTab = btn.getAttribute("data-tab"); renderSheet(); break;
+            case "set-sheet-style": state.sheetStyle = btn.getAttribute("data-sstyle") === "slip" ? "slip" : "drawer"; closePopover(); state.sheetOpen = true; renderSheet(); break;
+            case "toggle-slip-note": state.slipNoteOpen = true; renderSheet(); document.querySelector("[data-board-note]")?.focus(); break;
             case "open-fallback-q": closePopover(); state.sheetOpen = true; state.sheetTab = "all"; renderAll(); break;
             case "set-q-view": state.qViewMode[btn.getAttribute("data-qid")] = btn.getAttribute("data-vmode"); renderCanvas(); break;
-            case "set-why-tab": state.whyTab = btn.getAttribute("data-wtab"); renderCanvas(); break;
-            case "approve-why-group": state.whyGroupApproved = true; renderCanvas(); jumpToQuestion("start"); break;
-            case "pick-group-radio": state.groupRadioChoice = btn.getAttribute("data-val"); state.whyGroupApproved = state.groupRadioChoice === "approve"; renderCanvas(); break;
             case "set-q6-screen": state.q6RedScreen = btn.getAttribute("data-scr"); state.q6SeenScreens.add(state.q6RedScreen); renderCanvas(); break;
             case "open-q-bubble": {
                 e.stopPropagation();
@@ -2525,12 +2678,18 @@
                 state.lastReceipt = null; state.submitError = null;
                 if (state.markPopover?.kind === "question-bubble") closeMarkPopover();
                 renderCanvas();
-                if (state.shellLayoutMode !== "top-split") renderDock();
+                renderDock();
                 if (state.sheetOpen) renderSheet();
                 if (state.lightbox.open) renderLightbox();
                 break;
             }
-            case "open-q-comment": { const qid = btn.getAttribute("data-qid"); board.draft.commentOpen[qid] = true; renderCanvas(); document.querySelector(`[data-q-comment="${qid}"]`)?.focus(); break; }
+            case "open-q-comment": {
+                const qid = btn.getAttribute("data-qid");
+                board.draft.commentOpen[qid] = !board.draft.commentOpen[qid];
+                renderCanvas();
+                if (board.draft.commentOpen[qid]) document.querySelector(`[data-q-comment="${qid}"]`)?.focus();
+                break;
+            }
             case "clear-q": { const qid = btn.getAttribute("data-qid"); delete board.draft.values[qid]; delete board.draft.comments[qid]; delete board.draft.commentOpen[qid]; board.draft.attachments = board.draft.attachments.filter(a => a.questionId !== qid); renderAll(); break; }
             case "start-edit-q": { const qid = btn.getAttribute("data-qid"); const ans = board.answers[qid]; if (ans) { board.draft.values[qid] = ans.value; if (ans.comment) { board.draft.comments[qid] = ans.comment; board.draft.commentOpen[qid] = true; } board.draft.editing[qid] = true; } renderAll(); break; }
             case "cancel-edit-q": { const qid = btn.getAttribute("data-qid"); delete board.draft.values[qid]; delete board.draft.comments[qid]; delete board.draft.commentOpen[qid]; delete board.draft.editing[qid]; renderAll(); break; }
@@ -2579,7 +2738,7 @@
             case "toggle-conflict-demo": state.showConflictDetail = !state.showConflictDetail; renderHome(); break;
             // Lightbox
             case "open-lightbox": e.stopPropagation(); state.lightbox = { ...state.lightbox, open: true, index: Number(btn.getAttribute("data-lb-idx") || 0), scale: 1, panX: 0, panY: 0, annotate: false, activeMarkIdx: 0 }; renderLightbox(); break;
-            case "lb-close": state.lightbox.open = false; state.lightbox.annotate = false; closeMarkPopover(); renderLightbox(); break;
+            case "lb-close": closeLightboxNow(false); break;
             case "lb-mode": state.lightbox.mode = btn.getAttribute("data-mode"); state.lightbox.scale = 1; state.lightbox.panX = 0; state.lightbox.panY = 0; renderLightbox(); break;
             case "lb-zoom": { const next = Math.min(5, Math.max(1, Math.round(state.lightbox.scale * (Number(btn.getAttribute("data-dir")) > 0 ? 1.25 : 0.8) * 100) / 100)); if (next === 1) { state.lightbox.panX = 0; state.lightbox.panY = 0; } state.lightbox.scale = next; renderLightbox(); break; }
             case "lb-zoom-reset": state.lightbox.scale = 1; state.lightbox.panX = 0; state.lightbox.panY = 0; renderLightbox(); break;
@@ -2600,8 +2759,8 @@
     document.addEventListener("input", (e) => {
         const board = currentBoard();
         const qid = e.target.getAttribute("data-q-comment");
-        if (qid) { board.draft.comments[qid] = e.target.value; if (state.shellLayoutMode !== "top-split") renderDock(); return; }
-        if (e.target.hasAttribute("data-board-note")) { board.draft.note = e.target.value; if (state.shellLayoutMode !== "top-split") renderDock(); }
+        if (qid) { board.draft.comments[qid] = e.target.value; renderDock(); return; }
+        if (e.target.hasAttribute("data-board-note")) { board.draft.note = e.target.value; renderDock(); }
     });
     document.addEventListener("pointerover", (e) => {
         const h = e.target.closest("[data-hover-key], [data-hover-mark]");
@@ -2634,7 +2793,7 @@
             if (state.modal) { closeModal(); return; }
             if (state.markPopover) { closeMarkPopover(); return; }
             if (state.activePopover) { closePopover(); return; }
-            if (state.lightbox.open) { if (state.lightbox.annotate) { state.lightbox.annotate = false; renderLightbox(); return; } state.lightbox.open = false; renderLightbox(); return; }
+            if (state.lightbox.open) { if (state.lightbox.annotate) { state.lightbox.annotate = false; renderLightbox(); return; } closeLightboxNow(false); return; }
             if (state.annotateMode) { state.annotateMode = false; renderAll(); return; }
             if (state.sheetOpen) { state.sheetOpen = false; renderAll(); return; }
             if (state.fullscreen) { state.fullscreen = false; renderTopbar(); return; }
@@ -2667,17 +2826,25 @@
     // ---- Boot + Optional Deep-Link Scene Positioning (inner scroller ONLY, never hijacks parent scroll!) ----
     hydrateIcons();
     renderAll();
-    if (sceneParam === "group-why") {
-        scrollCanvasTo(document.getElementById("scene-group-why"), true);
-    } else if (sceneParam === "q3") {
-        jumpToQuestion("make-delegate", true);
-    } else if (sceneParam === "q6") {
-        jumpToQuestion("start", true);
-    } else if (sceneParam === "sheet") {
-        jumpToQuestion("make-delegate", true);
-    } else if (sceneParam === "lightbox") {
-        state.lightbox = { ...state.lightbox, open: true, index: gIdxOf("chat-left"), scale: 1, panX: 0, panY: 0, annotate: false, activeMarkIdx: 0 };
-        renderLightbox();
-    }
-    requestAnimationFrame(() => document.body.classList.add("is-ready"));
+    const applyInitialScene = () => {
+        if (sceneParam === "group-why" || sceneParam === "why-group") {
+            jumpToQuestion("why-group", true);
+        } else if (sceneParam === "chat-fixes") {
+            jumpToQuestion("chat-fixes", true);
+        } else if (sceneParam === "q3") {
+            jumpToQuestion("make-delegate", true);
+        } else if (sceneParam === "q6" || sceneParam === "q8" || sceneParam === "start") {
+            jumpToQuestion("start", true);
+        } else if (sceneParam === "sheet") {
+            jumpToQuestion("why-group", true);
+        } else if (sceneParam === "lightbox") {
+            state.lightbox = { ...state.lightbox, open: true, index: gIdxOf("why-left"), scale: 1, panX: 0, panY: 0, annotate: false, activeMarkIdx: 0 };
+            renderLightbox();
+        }
+    };
+    applyInitialScene();
+    requestAnimationFrame(() => {
+        applyInitialScene();
+        document.body.classList.add("is-ready");
+    });
 })();

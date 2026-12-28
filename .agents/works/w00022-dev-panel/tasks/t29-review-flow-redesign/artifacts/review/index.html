@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>nbdev 审阅流程 · 所看即所问</title>
+<title>nbdev 审阅流程 · 第 3 轮</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232b5f7e'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23fdfbf7' font-family='system-ui,sans-serif' font-size='18' font-weight='700'%3En%3C/text%3E%3C/svg%3E">
 <style>
 :root,
@@ -26,10 +26,7 @@
     --accent-hover: #23506b;
     --accent-bg: rgba(43, 95, 126, 0.10);
     --accent-text: #235370;
-    --status-success: #256d3d;
-    --status-success-bg: rgba(37, 109, 61, 0.11);
-    --status-warning: #8b5413;
-    --shadow-stage: 0 0 0 1px var(--border-color), 0 8px 26px -12px rgba(53, 47, 39, 0.14);
+    --shadow-stage: 0 0 0 1px var(--border-color), 0 6px 22px -12px rgba(53, 47, 39, 0.12);
     --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
 }
 
@@ -52,10 +49,7 @@
     --accent-hover: #81b6d4;
     --accent-bg: rgba(109, 164, 196, 0.16);
     --accent-text: #85bad8;
-    --status-success: #52bd77;
-    --status-success-bg: rgba(82, 189, 119, 0.14);
-    --status-warning: #e3a247;
-    --shadow-stage: 0 0 0 1px var(--border-color), 0 12px 34px -12px rgba(0, 0, 0, 0.48);
+    --shadow-stage: 0 0 0 1px var(--border-color), 0 10px 28px -12px rgba(0, 0, 0, 0.45);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -66,86 +60,164 @@ body {
     color: var(--text-main);
     font-family: var(--font-ui);
     font-size: 14px;
-    line-height: 1.55;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
 }
 button, input { font-family: inherit; }
 
-/* Single Slim Top Bar (44px) */
-.rail-top {
-    position: sticky;
-    top: 0;
-    z-index: 30;
-    height: 44px;
-    background: color-mix(in srgb, var(--bg-sidebar) 94%, transparent);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--divider);
-    padding: 0 20px;
+.stages-wrap {
+    padding: 8px 12px 18px;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    flex-direction: column;
+    gap: 18px;
 }
-.rail-left {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-width: 0;
-}
-.rail-title {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 650;
-    white-space: nowrap;
-}
-.step-nav {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-.step-nav::-webkit-scrollbar { display: none; }
-.step-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px;
-    border-radius: 7px;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    text-decoration: none;
-    white-space: nowrap;
-    transition: background-color 90ms ease, color 90ms ease;
-}
-.step-pill:hover { background: var(--bg-hover); color: var(--text-main); }
-.step-pill.is-done { color: var(--accent-text); }
-.step-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--status-warning);
-    flex: none;
-}
-.step-pill.is-done .step-dot { background: var(--status-success); }
 
-.rail-actions {
+/* Each Question Stage fits cleanly inside 1440x856 (4400 canvas at 1440x900) with ~88% height for visuals! */
+.q-stage {
+    scroll-margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: calc(100vh - 16px);
+}
+
+/* Ultra-Compact Single-Row Question Strip (~54px height, down from ~150px!) */
+.q-bar {
+    background: var(--bg-panel);
+    border-radius: 11px;
+    box-shadow: var(--shadow-stage);
+    padding: 7px 12px;
+    display: grid;
+    grid-template-columns: minmax(210px, auto) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 14px;
+}
+.q-bar-head {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
+}
+.q-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-size: 11.5px;
+    font-weight: 650;
+    flex: none;
+}
+.q-bar h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+/* Inline Horizontal Option Pills */
+.opt-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    min-width: 0;
+}
+.opt-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border-color);
+    background: var(--bg-sidebar);
+    cursor: pointer;
+    text-align: left;
+    min-width: 0;
+    transition: background-color 90ms ease, border-color 90ms ease, box-shadow 90ms ease;
+}
+.opt-pill:hover { border-color: var(--border-strong); background: var(--bg-panel); }
+.opt-pill:focus-visible { outline: 2px solid var(--accent-main); outline-offset: 2px; }
+.opt-pill.is-selected {
+    background: var(--accent-bg);
+    border-color: var(--accent-main);
+    box-shadow: 0 0 0 1px var(--accent-main);
+}
+.opt-radio {
+    width: 15px;
+    height: 15px;
+    border-radius: 999px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--bg-panel);
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.opt-pill.is-selected .opt-radio {
+    border-color: var(--accent-main);
+    background: var(--accent-main);
+}
+.opt-pill.is-selected .opt-radio::after {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--text-inverse);
+}
+.opt-text {
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    overflow: hidden;
+}
+.opt-text h3 {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-main);
+    white-space: nowrap;
+    flex: none;
+}
+.rec-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-size: 11px;
+    font-weight: 600;
+    flex: none;
+}
+.opt-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.q-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     flex: none;
 }
 .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 5px;
     height: 30px;
-    padding: 0 12px;
-    border-radius: 8px;
+    padding: 0 11px;
+    border-radius: 7px;
     font-size: 12.5px;
     font-weight: 500;
     border: 1px solid transparent;
@@ -160,39 +232,43 @@ button, input { font-family: inherit; }
 .btn-secondary:hover { background: var(--bg-hover); }
 .btn-ghost { background: transparent; color: var(--text-secondary); }
 .btn-ghost:hover { background: var(--bg-hover); color: var(--text-main); }
+.btn-ghost.is-active { background: var(--accent-bg); color: var(--accent-text); }
 
-/* Main Vertical Stack of Single-Screen WYSIWA Stages */
-.stages-wrap {
-    max-width: 1460px;
-    margin: 0 auto;
-    padding: 14px 20px 56px;
-    display: flex;
-    flex-direction: column;
-    gap: 28px;
+/* Optional Comment Input: Hidden until user clicks "补一句", zero wasted height at rest! */
+.q-comment-row {
+    grid-column: 1 / -1;
+    display: none;
+    padding-top: 6px;
+    border-top: 1px solid var(--divider);
 }
-
-/* Each Question Stage fits cleanly inside ONE 1440x900 screen! */
-.q-stage {
-    scroll-margin-top: 56px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 392px;
-    gap: 18px;
-    align-items: stretch;
+.q-comment-row.is-open { display: block; }
+.dec-comment {
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-main);
+    font-size: 13px;
 }
+.dec-comment:focus { outline: none; border-color: var(--accent-main); box-shadow: 0 0 0 2px var(--accent-bg); }
 
-/* Left: Live Embedded Prototype Stopped at That Exact State */
+/* Full-Bleed Visual Stage (~88% of viewport height!) */
 .visual-pane {
+    flex: 1;
+    min-height: 520px;
+    height: calc(100vh - 82px);
     background: var(--bg-panel);
-    border-radius: 14px;
+    border-radius: 12px;
     box-shadow: var(--shadow-stage);
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    min-width: 0;
 }
 .visual-bar {
-    height: 38px;
-    padding: 0 12px;
+    height: 32px;
+    padding: 0 10px;
     background: var(--bg-sidebar);
     border-bottom: 1px solid var(--divider);
     display: flex;
@@ -202,9 +278,9 @@ button, input { font-family: inherit; }
     flex: none;
 }
 .visual-bar-title {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -214,15 +290,16 @@ button, input { font-family: inherit; }
     align-items: center;
     gap: 4px;
     flex: none;
+    overflow-x: auto;
 }
 .mini-btn {
-    height: 24px;
+    height: 22px;
     padding: 0 8px;
-    border-radius: 6px;
+    border-radius: 5px;
     border: 1px solid var(--border-color);
     background: var(--bg-panel);
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
@@ -232,512 +309,200 @@ button, input { font-family: inherit; }
 .mini-btn.is-active { background: var(--accent-bg); border-color: var(--accent-main); color: var(--accent-text); }
 
 .embed-host {
+    position: relative;
+    flex: 1;
+    min-height: 0;
     width: 100%;
-    height: 676px;
     background: var(--bg-main);
 }
 .embed-host iframe {
+    position: absolute;
+    inset: 0;
     display: block;
-    width: 100%;
-    height: 676px;
+    width: 100% !important;
+    height: 100% !important;
     border: 0;
 }
 
-/* Right: Custom Interactive Decision Card (Same Screen!) */
-.decision-pane {
-    background: var(--bg-panel);
-    border-radius: 14px;
-    box-shadow: var(--shadow-stage);
-    padding: 18px 18px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-.dec-meta {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-.dec-step {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-}
-.dec-status {
-    font-size: 11.5px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 6px;
-    background: var(--bg-subtle);
-    color: var(--text-muted);
-}
-.dec-status.is-picked {
-    background: var(--accent-bg);
-    color: var(--accent-text);
-}
-
-.decision-pane h2 {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 650;
-    line-height: 1.38;
-    color: var(--text-main);
-}
-.dec-lead {
-    margin: -4px 0 2px;
-    font-size: 13px;
-    color: var(--text-secondary);
-    line-height: 1.5;
-}
-
-/* Clickable Custom Option Cards */
-.opt-list {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-}
-.opt-card {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    gap: 11px;
-    padding: 12px 13px;
-    border-radius: 11px;
-    border: 1.5px solid var(--border-color);
-    background: var(--bg-sidebar);
-    cursor: pointer;
-    text-align: left;
-    transition: background-color 90ms ease, border-color 90ms ease, box-shadow 90ms ease;
-}
-.opt-card:hover {
-    border-color: var(--border-strong);
-    background: var(--bg-panel);
-}
-.opt-card:focus-visible {
-    outline: 2px solid var(--accent-main);
-    outline-offset: 2px;
-}
-.opt-card.is-selected {
-    background: var(--accent-bg);
-    border-color: var(--accent-main);
-    box-shadow: 0 0 0 1px var(--accent-main);
-}
-.opt-radio {
-    width: 17px;
-    height: 17px;
-    margin-top: 2px;
-    border-radius: 999px;
-    border: 1.5px solid var(--border-strong);
-    background: var(--bg-panel);
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-.opt-card.is-selected .opt-radio {
-    border-color: var(--accent-main);
-    background: var(--accent-main);
-}
-.opt-card.is-selected .opt-radio::after {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--text-inverse);
-}
-.opt-body { flex: 1; min-width: 0; }
-.opt-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-.opt-head h3 {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-main);
-    line-height: 1.38;
-}
-.rec-tag {
-    display: inline-flex;
-    align-items: center;
-    height: 19px;
-    padding: 0 6px;
-    border-radius: 5px;
-    background: var(--accent-bg);
-    color: var(--accent-text);
-    font-size: 11px;
-    font-weight: 600;
-}
-.opt-body p {
-    margin: 4px 0 0;
-    font-size: 12.5px;
-    color: var(--text-secondary);
-    line-height: 1.48;
-}
-
-.dec-comment {
-    width: 100%;
-    height: 36px;
-    padding: 0 11px;
-    border-radius: 9px;
-    border: 1px solid var(--border-color);
-    background: var(--bg-input);
-    color: var(--text-main);
-    font-size: 13px;
-}
-.dec-comment:focus {
-    outline: none;
-    border-color: var(--accent-main);
-    box-shadow: 0 0 0 2px var(--accent-bg);
-}
-
-.dec-foot {
-    margin-top: auto;
-    padding-top: 10px;
-    border-top: 1px solid var(--divider);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-.dec-foot-hint {
-    font-size: 12px;
-    color: var(--text-muted);
-}
-
-/* Concise Expandable Summary at the Bottom */
-details.summary-fold {
-    background: var(--bg-panel);
-    border-radius: 14px;
-    box-shadow: 0 0 0 1px var(--border-color);
-    overflow: hidden;
-}
-details.summary-fold > summary {
-    list-style: none;
-    padding: 13px 18px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--text-secondary);
-}
-details.summary-fold > summary::-webkit-details-marker { display: none; }
-details.summary-fold > summary:hover { background: var(--bg-sidebar); color: var(--text-main); }
-.summary-body {
-    padding: 4px 18px 18px;
-    border-top: 1px solid var(--divider);
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px 28px;
-}
-.summary-item h3 {
-    margin: 10px 0 4px;
-    font-size: 13.5px;
-    font-weight: 650;
-    color: var(--text-main);
-}
-.summary-item p {
-    margin: 0;
-    font-size: 13px;
-    color: var(--text-secondary);
-    line-height: 1.6;
-}
-
-/* Narrow / Mobile (390px): Vertical Stack, Visual Directly Adjacent to Question! */
+/* Narrow / Mobile (390px) */
 @media (max-width: 1024px) {
-    .rail-top { padding: 0 12px; }
-    .step-nav { display: none; }
-    .stages-wrap { padding: 10px 10px 44px; gap: 22px; }
-    .q-stage { grid-template-columns: 1fr; gap: 12px; }
-    .embed-host, .embed-host iframe { height: 470px; }
-    .visual-bar { height: auto; min-height: 36px; padding: 6px 10px; flex-wrap: wrap; }
-    .summary-body { grid-template-columns: 1fr; gap: 10px; }
-}
-
-/* 题在上、画面在下：预览占满整宽，图才看得清 */
-.stages-wrap { max-width: none; padding: 10px 16px 24px; gap: 26px; }
-.q-stage { grid-template-columns: minmax(0, 1fr); gap: 10px; scroll-margin-top: 10px; }
-.decision-pane { order: -1; display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 2.4fr); gap: 4px 24px; padding: 12px 16px; align-content: start; }
-.decision-pane h2 { grid-column: 1; font-size: 17px; }
-.dec-lead { grid-column: 1; margin: 0; }
-.opt-list { grid-column: 2; grid-row: 1 / span 2; display: grid; grid-template-columns: 1fr 1fr; }
-.opt-card { padding: 9px 12px; }
-.dec-comment { grid-column: 2; grid-row: 3; height: 32px; margin-top: 6px; width: calc(100% - 100px); }
-.dec-foot { grid-column: 2; grid-row: 3; justify-self: end; margin: 6px 0 0; padding: 0; border: 0; }
-.q-stage { min-height: calc(100vh - 20px); grid-template-rows: auto minmax(0, 1fr); }
-.visual-pane { height: calc(100vh - 190px); min-height: 460px; }
-.embed-host { flex: 1; min-height: 0; height: auto; }
-.embed-host iframe { height: 100% !important; }
-@media (max-width: 860px) {
-    .decision-pane, .opt-list { grid-template-columns: minmax(0, 1fr); }
-    .decision-pane > * { grid-column: 1; grid-row: auto; }
-    .dec-comment { width: 100%; }
+    .stages-wrap { padding: 8px 8px 20px; }
+    .q-stage { min-height: auto; }
+    .q-bar { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+    .q-bar-head { grid-column: 1; }
+    .q-bar-right { grid-column: 2; grid-row: 1; }
+    .opt-row { grid-column: 1 / -1; grid-template-columns: 1fr; }
+    .q-bar h2 { white-space: normal; }
+    .opt-text { flex-wrap: wrap; }
+    .visual-pane { height: 540px; min-height: 480px; }
+    .visual-bar { height: auto; padding: 5px 8px; flex-wrap: wrap; }
 }
 </style>
 </head>
 <body data-nbdev-ui="custom">
-
 <main class="stages-wrap">
     <!-- ================================================================
-         Q1 · 所看即所问 + 成组标注顺手表态（左实景 + 右直选，同屏 1440×900）
+         第 1 题 · 核对单选哪种画法？（点选项右边核对单实时切换）
          ================================================================ -->
     <section
         class="q-stage"
-        id="q-group-signoff"
-        data-nbdev-question="mark-group-signoff"
+        id="q-sheet-style"
+        data-nbdev-question="sheet-style"
         data-nbdev-type="single"
-        data-nbdev-recommend="exception"
+        data-nbdev-recommend="drawer"
     >
+        <div class="q-bar">
+            <div class="q-bar-head">
+                <span class="q-num" data-nbdev-skip>1/2</span>
+                <h2>核对单选哪种画法？</h2>
+            </div>
+
+            <div class="opt-row" role="radiogroup" aria-label="核对单画法">
+                <div
+                    class="opt-pill"
+                    role="radio"
+                    tabindex="0"
+                    aria-checked="false"
+                    data-nbdev-option="drawer"
+                    data-nbdev-label="宣纸贴边抽屉"
+                    data-pick-q="sheet-style"
+                    data-pick-val="drawer"
+                >
+                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
+                    <div class="opt-text">
+                        <h3>宣纸贴边抽屉</h3>
+                        <span class="rec-tag" data-nbdev-skip>推荐</span>
+                        <span class="opt-sub" data-nbdev-skip>全高贴右缘和底边，逐条完整核对</span>
+                    </div>
+                </div>
+
+                <div
+                    class="opt-pill"
+                    role="radio"
+                    tabindex="0"
+                    aria-checked="false"
+                    data-nbdev-option="slip"
+                    data-nbdev-label="悬浮纸签卡片"
+                    data-pick-q="sheet-style"
+                    data-pick-val="slip"
+                >
+                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
+                    <div class="opt-text">
+                        <h3>悬浮纸签卡片</h3>
+                        <span class="opt-sub" data-nbdev-skip>右下角紧凑小卡，右上画布保持通透</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="q-bar-right" data-nbdev-skip>
+                <button type="button" class="btn btn-ghost" data-toggle-comment="sheet-style">补一句</button>
+                <a class="btn btn-secondary" href="#q-r3-overall" id="next-q1">下一题 ↓</a>
+            </div>
+
+            <div class="q-comment-row" id="comment-wrap-sheet-style" data-nbdev-skip>
+                <input type="text" class="dec-comment" data-comment-q="sheet-style" placeholder="想补一句就写在这里">
+            </div>
+        </div>
+
         <div class="visual-pane" data-nbdev-skip>
             <div class="visual-bar">
-                <span class="visual-bar-title">能点的原型：拿 Bot 面板那 6 道题做例子，点了不算数</span>
+                <span class="visual-bar-title">实时对比：点上面两个选项，右边核对单立刻切换</span>
                 <div class="visual-switches">
-                    <button type="button" class="mini-btn is-active" data-embed-nav="embed-q1" data-scene="group-why">没有对应题目的标注</button>
-                    <button type="button" class="mini-btn" data-embed-nav="embed-q1" data-scene="q3">题旁的图带标注</button>
-                    <button type="button" class="mini-btn" data-embed-nav="embed-q1" data-scene="lightbox">放大看图</button>
-                    <button type="button" class="mini-btn" id="btn-fullscreen-proto">全屏从头试一遍</button>
+                    <button type="button" class="mini-btn is-active" data-embed-nav="embed-q1" data-scene="sheet" data-board="gap-board">平时</button>
+                    <button type="button" class="mini-btn" data-embed-nav="embed-q1" data-scene="sheet" data-board="fallback-board">页面里答不了时</button>
+                    <button type="button" class="mini-btn" id="btn-fullscreen-top">全屏试一遍</button>
                 </div>
             </div>
             <div
                 id="embed-q1"
                 class="embed-host"
-                data-nbdev-embed="prototype/index.html?scene=group-why"
-                data-height="590"
-                data-title="成组标注顺手表态实景"
+                data-nbdev-embed="prototype/index.html?scene=sheet&amp;sstyle=drawer"
+                data-height="740"
+                data-title="核对单两种画法对比"
             ></div>
-        </div>
-
-        <div class="decision-pane">
-            <h2>没有对应题目的标注，怎么问你？</h2>
-            <p class="dec-lead" data-nbdev-skip>比如“为什么总不如稿子好看”。和题有关的已经画在题旁的图上，这里只说剩下的。</p>
-
-            <div class="opt-list" role="radiogroup" aria-label="成组标注表态方式">
-                <div
-                    class="opt-card"
-                    role="radio"
-                    tabindex="0"
-                    aria-checked="false"
-                    data-nbdev-option="exception"
-                    data-nbdev-label="一起看，只点出不同意的"
-                    data-pick-q="mark-group-signoff"
-                    data-pick-val="exception"
-                >
-                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
-                    <div class="opt-body">
-                        <div class="opt-head">
-                            <h3>一起看，只点出不同意的</h3>
-                            <span class="rec-tag" data-nbdev-skip>推荐</span>
-                        </div>
-                        <p data-nbdev-skip>排在最后一题前面。没意见就过，哪条不行点它写一句。题不变多。</p>
-                    </div>
-                </div>
-
-                <div
-                    class="opt-card"
-                    role="radio"
-                    tabindex="0"
-                    aria-checked="false"
-                    data-nbdev-option="radio-per-group"
-                    data-nbdev-label="每组都单独问一题"
-                    data-pick-q="mark-group-signoff"
-                    data-pick-val="radio-per-group"
-                >
-                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
-                    <div class="opt-body">
-                        <div class="opt-head">
-                            <h3>每组都单独问一题</h3>
-                        </div>
-                        <p data-nbdev-skip>每组都要点一次，不容易漏，但题会变多。</p>
-                    </div>
-                </div>
-            </div>
-
-            <input
-                type="text"
-                class="dec-comment"
-                data-comment-q="mark-group-signoff"
-                data-nbdev-skip
-                placeholder="想补一句就写在这里"
-            >
-
-            <div class="dec-foot" data-nbdev-skip>
-                <a class="btn btn-secondary" href="#q-dock-sheet" id="next-q1">下一题 ↓</a>
-            </div>
         </div>
     </section>
 
     <!-- ================================================================
-         Q2 · 核对单不压暗 + 底栏唯一标注入口 + 兜底全景（同屏 1440×900）
+         第 2 题 · 整体这一版行不行？（局部大图直配文字、题变扁、看图一点就关）
          ================================================================ -->
     <section
         class="q-stage"
-        id="q-dock-sheet"
-        data-nbdev-question="dock-and-sheet"
+        id="q-r3-overall"
+        data-nbdev-question="r3-overall"
         data-nbdev-type="single"
-        data-nbdev-recommend="dock-overlay"
+        data-nbdev-recommend="ok"
     >
+        <div class="q-bar">
+            <div class="q-bar-head">
+                <span class="q-num" data-nbdev-skip>2/2</span>
+                <h2>整体这一版行不行？</h2>
+            </div>
+
+            <div class="opt-row" role="radiogroup" aria-label="整体是否通过">
+                <div
+                    class="opt-pill"
+                    role="radio"
+                    tabindex="0"
+                    aria-checked="false"
+                    data-nbdev-option="ok"
+                    data-nbdev-label="可以，照这版做"
+                    data-pick-q="r3-overall"
+                    data-pick-val="ok"
+                >
+                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
+                    <div class="opt-text">
+                        <h3>可以，照这版做</h3>
+                        <span class="rec-tag" data-nbdev-skip>推荐</span>
+                        <span class="opt-sub" data-nbdev-skip>进还原稿和实现清单</span>
+                    </div>
+                </div>
+
+                <div
+                    class="opt-pill"
+                    role="radio"
+                    tabindex="0"
+                    aria-checked="false"
+                    data-nbdev-option="revise"
+                    data-nbdev-label="还有要改的地方"
+                    data-pick-q="r3-overall"
+                    data-pick-val="revise"
+                >
+                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
+                    <div class="opt-text">
+                        <h3>还有要改的地方</h3>
+                        <span class="opt-sub" data-nbdev-skip>点“补一句”或直接框出来</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="q-bar-right" data-nbdev-skip>
+                <button type="button" class="btn btn-ghost" data-toggle-comment="r3-overall">补一句</button>
+                <button type="button" class="btn btn-primary" id="btn-fullscreen-end">全屏从头试一遍</button>
+            </div>
+
+            <div class="q-comment-row" id="comment-wrap-r3-overall" data-nbdev-skip>
+                <input type="text" class="dec-comment" data-comment-q="r3-overall" placeholder="还有哪里不顺手，写在这里">
+            </div>
+        </div>
+
         <div class="visual-pane" data-nbdev-skip>
             <div class="visual-bar">
-                <span class="visual-bar-title">能点的原型：核对单</span>
+                <span class="visual-bar-title">Bot 面板演示（点击不提交）</span>
                 <div class="visual-switches">
-                    <button type="button" class="mini-btn is-active" data-embed-nav="embed-q2" data-scene="sheet" data-board="gap-board">平时</button>
-                    <button type="button" class="mini-btn" data-embed-nav="embed-q2" data-scene="sheet" data-board="fallback-board">页面里答不了时</button>
+                    <button type="button" class="mini-btn is-active" data-embed-nav="embed-q2" data-scene="why-group">为什么不好看（5 处直配）</button>
+                    <button type="button" class="mini-btn" data-embed-nav="embed-q2" data-scene="chat-fixes">聊天页 4 处</button>
+                    <button type="button" class="mini-btn" data-embed-nav="embed-q2" data-scene="q1">第 1 题</button>
+                    <button type="button" class="mini-btn" data-embed-nav="embed-q2" data-scene="home">首页</button>
                 </div>
             </div>
             <div
                 id="embed-q2"
                 class="embed-host"
-                data-nbdev-embed="prototype/index.html?scene=sheet"
-                data-height="590"
-                data-title="核对单与底栏实景"
+                data-nbdev-embed="prototype/index.html?scene=why-group"
+                data-height="740"
+                data-title="第 3 轮审阅流程完整原型"
             ></div>
-        </div>
-
-        <div class="decision-pane">
-            <h2>提交和核对放在哪？</h2>
-            <p class="dec-lead" data-nbdev-skip>右侧栏平时不出现，页面里答不了的题也在核对单里补答。点选项看两种样子。</p>
-
-            <div class="opt-list" role="radiogroup" aria-label="核对单与底栏方案">
-                <div
-                    class="opt-card"
-                    role="radio"
-                    tabindex="0"
-                    aria-checked="false"
-                    data-nbdev-option="dock-overlay"
-                    data-nbdev-label="底部一条，核对单从右边滑出"
-                    data-pick-q="dock-and-sheet"
-                    data-pick-val="dock-overlay"
-                >
-                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
-                    <div class="opt-body">
-                        <div class="opt-head">
-                            <h3>底部一条，核对单从右边滑出</h3>
-                            <span class="rec-tag" data-nbdev-skip>推荐</span>
-                        </div>
-                        <p data-nbdev-skip>图不会被挤小，滑出时也不变暗。底部条能收到角上。</p>
-                    </div>
-                </div>
-
-                <div
-                    class="opt-card"
-                    role="radio"
-                    tabindex="0"
-                    aria-checked="false"
-                    data-nbdev-option="top-split"
-                    data-nbdev-label="放回顶栏，核对时分成两栏"
-                    data-pick-q="dock-and-sheet"
-                    data-pick-val="top-split"
-                >
-                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
-                    <div class="opt-body">
-                        <div class="opt-head">
-                            <h3>放回顶栏，核对时分成两栏</h3>
-                        </div>
-                        <p data-nbdev-skip>底部不挡东西，核对时图会变窄。</p>
-                    </div>
-                </div>
-            </div>
-
-            <input
-                type="text"
-                class="dec-comment"
-                data-comment-q="dock-and-sheet"
-                data-nbdev-skip
-                placeholder="想补一句就写在这里"
-            >
-
-            <div class="dec-foot" data-nbdev-skip>
-                <a class="btn btn-secondary" href="#q-home-recent" id="next-q2">下一题 ↓</a>
-            </div>
-        </div>
-    </section>
-
-    <!-- ================================================================
-         Q3 · 首页增加「最近交过」看 Agent 接住没（同屏 1440×900）
-         ================================================================ -->
-    <section
-        class="q-stage"
-        id="q-home-recent"
-        data-nbdev-question="home-recent-adopt"
-        data-nbdev-type="single"
-        data-nbdev-recommend="add-recent"
-    >
-        <div class="visual-pane" data-nbdev-skip>
-            <div class="visual-bar">
-                <span class="visual-bar-title">能点的原型：首页</span>
-            </div>
-            <div
-                id="embed-q3"
-                class="embed-host"
-                data-nbdev-embed="prototype/index.html?scene=home"
-                data-height="590"
-                data-title="首页待办与最近交过实景"
-            ></div>
-        </div>
-
-        <div class="decision-pane">
-            <h2>首页要不要加“最近交过”？</h2>
-            <p class="dec-lead" data-nbdev-skip>交完答复，回首页就能看到 Agent 读了没有。</p>
-
-            <div class="opt-list" role="radiogroup" aria-label="首页是否增加最近交过">
-                <div
-                    class="opt-card"
-                    role="radio"
-                    tabindex="0"
-                    aria-checked="false"
-                    data-nbdev-option="add-recent"
-                    data-nbdev-label="要，放在“等你拍板”下面"
-                    data-pick-q="home-recent-adopt"
-                    data-pick-val="add-recent"
-                >
-                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
-                    <div class="opt-body">
-                        <div class="opt-head">
-                            <h3>要，放在“等你拍板”下面</h3>
-                            <span class="rec-tag" data-nbdev-skip>推荐</span>
-                        </div>
-                        <p data-nbdev-skip>没读到的，在这里再提醒一次。</p>
-                    </div>
-                </div>
-
-                <div
-                    class="opt-card"
-                    role="radio"
-                    tabindex="0"
-                    aria-checked="false"
-                    data-nbdev-option="keep-simple"
-                    data-nbdev-label="不要，首页保持短"
-                    data-pick-q="home-recent-adopt"
-                    data-pick-val="keep-simple"
-                >
-                    <span class="opt-radio" aria-hidden="true" data-nbdev-skip></span>
-                    <div class="opt-body">
-                        <div class="opt-head">
-                            <h3>不要，首页保持短</h3>
-                        </div>
-                        <p data-nbdev-skip>交过的到那一份评审里查。</p>
-                    </div>
-                </div>
-            </div>
-
-            <input
-                type="text"
-                class="dec-comment"
-                data-comment-q="home-recent-adopt"
-                data-nbdev-skip
-                placeholder="想补一句就写在这里"
-            >
-
-            <div class="dec-foot" data-nbdev-skip>
-                <button type="button" class="btn btn-primary" id="btn-fullscreen-end">全屏完整走一遍</button>
-            </div>
         </div>
     </section>
 </main>
@@ -750,28 +515,21 @@ document.addEventListener("DOMContentLoaded", () => {
     function postToEmbed(embedId, payload) {
         const host = document.getElementById(embedId);
         const frame = host && host.querySelector("iframe");
-        if (frame && frame.contentWindow) {
-            frame.contentWindow.postMessage(payload, "*");
-        }
+        if (frame && frame.contentWindow) frame.contentWindow.postMessage(payload, "*");
     }
 
     function applyTheme(theme) {
         document.documentElement.setAttribute("data-nb-appearance", theme === "dark" ? "dark" : "light");
-        for (const id of ["embed-q1", "embed-q2", "embed-q3"]) {
-            postToEmbed(id, { type: "proto:theme", theme });
-        }
+        for (const id of ["embed-q1", "embed-q2"]) postToEmbed(id, { type: "proto:theme", theme });
     }
 
-    // Mount iframes when opened standalone (outside nbdev host)
     if (!nbdev) {
         for (const host of document.querySelectorAll("[data-nbdev-embed]")) {
             const path = host.getAttribute("data-nbdev-embed");
-            const h = host.getAttribute("data-height") || "590";
             const title = host.getAttribute("data-title") || "原型";
             const iframe = document.createElement("iframe");
             iframe.src = path;
             iframe.title = title;
-            iframe.style.height = h + "px";
             host.appendChild(iframe);
         }
     } else if (typeof nbdev.onContextChange === "function") {
@@ -780,42 +538,31 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function syncVisualForChoice(qid, val) {
-        if (qid === "mark-group-signoff") {
-            postToEmbed("embed-q1", { type: "proto:gmode", mode: val === "radio-per-group" ? "radio" : "exception" });
-        } else if (qid === "dock-and-sheet") {
-            postToEmbed("embed-q2", { type: "proto:smode", mode: val === "top-split" ? "top-split" : "dock-overlay" });
-        } else if (qid === "home-recent-adopt") {
-            postToEmbed("embed-q3", { type: "proto:hmode", mode: val === "keep-simple" ? "keep-simple" : "add-recent" });
+        if (qid === "sheet-style") {
+            postToEmbed("embed-q1", { type: "proto:sstyle", style: val === "slip" ? "slip" : "drawer" });
         }
     }
 
     function syncUI(draftState) {
         const vals = draftState.values || {};
         const comms = draftState.comments || {};
-        for (const card of document.querySelectorAll("[data-pick-q]")) {
-            const qid = card.getAttribute("data-pick-q");
-            const val = card.getAttribute("data-pick-val");
+        for (const pill of document.querySelectorAll("[data-pick-q]")) {
+            const qid = pill.getAttribute("data-pick-q");
+            const val = pill.getAttribute("data-pick-val");
             const active = vals[qid] === val;
-            card.classList.toggle("is-selected", active);
-            card.setAttribute("aria-checked", String(active));
+            pill.classList.toggle("is-selected", active);
+            pill.setAttribute("aria-checked", String(active));
         }
-        for (const qid of ["mark-group-signoff", "dock-and-sheet", "home-recent-adopt"]) {
-            const picked = vals[qid];
-            const statusEl = document.getElementById(`status-${qid}`);
-            if (statusEl) {
-                const optEl = picked ? document.querySelector(`[data-pick-q="${qid}"][data-pick-val="${picked}"]`) : null;
-                statusEl.textContent = optEl ? `已选：${optEl.getAttribute("data-nbdev-label")}` : "未选";
-                statusEl.classList.toggle("is-picked", Boolean(picked));
+        for (const qid of ["sheet-style", "r3-overall"]) {
+            const inp = document.querySelector(`[data-comment-q="${qid}"]`);
+            if (inp && document.activeElement !== inp) inp.value = comms[qid] || "";
+            if ((comms[qid] || "").trim()) {
+                document.getElementById(`comment-wrap-${qid}`)?.classList.add("is-open");
+                document.querySelector(`[data-toggle-comment="${qid}"]`)?.classList.add("is-active");
             }
-            const navPill = document.querySelector(`[data-nav-for="${qid}"]`);
-            if (navPill) navPill.classList.toggle("is-done", Boolean(picked));
-            const input = document.querySelector(`[data-comment-q="${qid}"]`);
-            if (input && document.activeElement !== input) input.value = comms[qid] || "";
         }
         const n1 = document.getElementById("next-q1");
-        if (n1) { n1.classList.toggle("btn-primary", Boolean(vals["mark-group-signoff"])); n1.classList.toggle("btn-secondary", !vals["mark-group-signoff"]); }
-        const n2 = document.getElementById("next-q2");
-        if (n2) { n2.classList.toggle("btn-primary", Boolean(vals["dock-and-sheet"])); n2.classList.toggle("btn-secondary", !vals["dock-and-sheet"]); }
+        if (n1) { n1.classList.toggle("btn-primary", Boolean(vals["sheet-style"])); n1.classList.toggle("btn-secondary", !vals["sheet-style"]); }
     }
 
     function pickOption(qid, val) {
@@ -825,11 +572,19 @@ document.addEventListener("DOMContentLoaded", () => {
         syncVisualForChoice(qid, val);
     }
 
-    for (const card of document.querySelectorAll("[data-pick-q]")) {
-        const activate = () => pickOption(card.getAttribute("data-pick-q"), card.getAttribute("data-pick-val"));
-        card.addEventListener("click", activate);
-        card.addEventListener("keydown", (e) => {
-            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
+    for (const pill of document.querySelectorAll("[data-pick-q]")) {
+        const activate = () => pickOption(pill.getAttribute("data-pick-q"), pill.getAttribute("data-pick-val"));
+        pill.addEventListener("click", activate);
+        pill.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); } });
+    }
+
+    for (const btn of document.querySelectorAll("[data-toggle-comment]")) {
+        btn.addEventListener("click", () => {
+            const qid = btn.getAttribute("data-toggle-comment");
+            const wrap = document.getElementById(`comment-wrap-${qid}`);
+            const open = wrap.classList.toggle("is-open");
+            btn.classList.toggle("is-active", open);
+            if (open) wrap.querySelector("input")?.focus();
         });
     }
 
@@ -841,7 +596,6 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // Live state switcher pills inside embed headers
     for (const btn of document.querySelectorAll("[data-embed-nav]")) {
         btn.addEventListener("click", () => {
             const embedId = btn.getAttribute("data-embed-nav");
@@ -857,20 +611,18 @@ document.addEventListener("DOMContentLoaded", () => {
         syncUI(nbdev.draft.getState());
         nbdev.draft.onChange((st) => {
             syncUI(st);
-            for (const qid of ["mark-group-signoff", "dock-and-sheet", "home-recent-adopt"]) {
-                if (st.values?.[qid]) syncVisualForChoice(qid, st.values[qid]);
-            }
+            if (st.values?.["sheet-style"]) syncVisualForChoice("sheet-style", st.values["sheet-style"]);
         });
     }
 
     function openFullProto() {
         if (nbdev?.stage?.openFullscreen) {
-            nbdev.stage.openFullscreen("prototype/index.html", "nbdev 审阅流程 · 交互原型");
+            nbdev.stage.openFullscreen("prototype/index.html", "nbdev 审阅流程 · 原型");
         } else {
             window.open("prototype/index.html", "_blank", "noopener");
         }
     }
-    document.getElementById("btn-fullscreen-proto")?.addEventListener("click", openFullProto);
+    document.getElementById("btn-fullscreen-top")?.addEventListener("click", openFullProto);
     document.getElementById("btn-fullscreen-end")?.addEventListener("click", openFullProto);
 });
 </script>
