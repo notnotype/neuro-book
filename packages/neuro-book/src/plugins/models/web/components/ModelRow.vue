@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type {ModelRow as ModelRowData} from "@notnotype/nb-models/contract";
 import {Button, IconButton, Popover, Switch, Tooltip} from "@notnotype/nb-ui/components";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 
 import type {CheckState} from "../models-store";
 import {priceText, tokensText, useModelsText} from "../text";
@@ -21,12 +21,14 @@ const props = withDefaults(defineProps<{
     roles?: readonly string[];
     /** 展示用短 id（如已去掉分组重复前缀的 `claude-opus-5.6`）；缺省用完整 `model.id`。 */
     displayId?: string;
+    /** 外层整张表批量测量后决定本行是否隐藏短 id（单行不自建 ResizeObserver）。 */
+    hideId?: boolean;
     /** 所属服务商是登录型订阅账号（`key.kind === "login"`）：单价列与提示写“订阅包含”。 */
     includedInPlan?: boolean;
     /** 所属服务商是登录型：测模型鉴权失败时改写登录失效与“去重新登录”。 */
     isLogin?: boolean;
     disabled?: boolean;
-}>(), {check: undefined, roles: () => [], displayId: "", includedInPlan: false, isLogin: false, disabled: false});
+}>(), {check: undefined, roles: () => [], displayId: "", hideId: false, includedInPlan: false, isLogin: false, disabled: false});
 
 const emit = defineEmits<{
     (e: "toggle", enabled: boolean): void;
@@ -51,67 +53,7 @@ const shownId = computed(() => {
     const value = props.displayId !== "" ? props.displayId : props.model.id;
     return value === props.model.name ? "" : value;
 });
-
-// 宽度足够时完整展示短 id；放不下时整段隐藏（position: absolute 留可测宽度且不占流空间），绝不出现半截加省略号。
-const identEl = ref<HTMLElement | null>(null);
-const nameEl = ref<HTMLElement | null>(null);
-const idEl = ref<HTMLElement | null>(null);
-const idHidden = ref(false);
-
-function updateIdFit(): void {
-    const container = identEl.value;
-    const name = nameEl.value;
-    const idNode = idEl.value;
-    if (container === null || name === null || idNode === null) {
-        idHidden.value = false;
-        return;
-    }
-    const available = container.clientWidth;
-    if (available <= 0) {
-        idHidden.value = false;
-        return;
-    }
-    const containerStyle = getComputedStyle(container);
-    const identGap = parseFloat(containerStyle.columnGap || containerStyle.gap) || 8;
-    const identityStyle = idNode.parentElement === null ? null : getComputedStyle(idNode.parentElement);
-    const innerGap = identityStyle === null ? 6 : (parseFloat(identityStyle.columnGap || identityStyle.gap) || 6);
-    let siblingsWidth = 0;
-    let visibleChildren = 0;
-    for (const child of container.children) {
-        if (!(child instanceof HTMLElement)) continue;
-        if (child.contains(name)) {
-            visibleChildren += 1;
-            continue;
-        }
-        const width = child.getBoundingClientRect().width;
-        if (width > 0) {
-            siblingsWidth += width;
-            visibleChildren += 1;
-        }
-    }
-    const totalGaps = Math.max(0, visibleChildren - 1) * identGap;
-    const needed = name.scrollWidth + innerGap + idNode.offsetWidth + siblingsWidth + totalGaps;
-    idHidden.value = needed > available - 1;
-}
-
-let resizeObserver: ResizeObserver | null = null;
-onMounted(() => {
-    updateIdFit();
-    if (typeof ResizeObserver !== "undefined" && identEl.value !== null) {
-        resizeObserver = new ResizeObserver(updateIdFit);
-        resizeObserver.observe(identEl.value);
-    }
-    void document.fonts?.ready.then(updateIdFit);
-});
-onBeforeUnmount(() => {
-    resizeObserver?.disconnect();
-    resizeObserver = null;
-});
-watch(
-    [shownId, () => props.model.name, () => props.roles.length, () => props.check?.status, () => props.model.status, () => props.model.unlisted, () => props.model.overridden.length],
-    () => updateIdFit(),
-    {flush: "post"},
-);
+const hasTags = computed(() => props.roles.length > 0 || props.model.overridden.length > 0 || props.model.origin === "manual" || props.model.unlisted);
 
 /** 缺上下文窗口时已有“缺上下文窗口”行内按钮提醒，不再多排短横线。 */
 const windowLabel = computed(() => (props.model.contextWindow === null ? "" : tokensText(props.model.contextWindow)));
@@ -179,16 +121,15 @@ function goToKey(): void {
 <template>
     <li ref="root" class="model-row" :class="{'model-row--off': !model.enabled}" :data-model-row="model.id">
         <div class="model-row__main">
-            <div ref="identEl" class="model-row__ident">
+            <div class="model-row__ident">
                 <Tooltip>
                     <span class="model-row__identity">
-                        <span ref="nameEl" class="model-row__name">{{ model.name }}</span>
+                        <span class="model-row__name">{{ model.name }}</span>
                         <span
                             v-if="shownId !== ''"
-                            ref="idEl"
                             class="model-row__id"
-                            :class="{'model-row__id--hidden': idHidden}"
-                            :aria-hidden="idHidden ? 'true' : undefined"
+                            :class="{'model-row__id--hidden': hideId}"
+                            :aria-hidden="hideId ? 'true' : undefined"
                             data-model-id
                         >{{ shownId }}</span>
                     </span>
@@ -197,13 +138,15 @@ function goToKey(): void {
                         <span class="model-row__tip" data-model-facts>{{ facts }}</span>
                     </template>
                 </Tooltip>
-                <span v-for="role in roles" :key="role" class="model-row__tag">{{ role }}</span>
-                <span v-if="model.overridden.length > 0" class="model-row__tag model-row__tag--muted" data-model-edited>{{ text("models.edited") }}</span>
-                <span v-else-if="model.origin === 'manual'" class="model-row__tag model-row__tag--muted" data-model-manual>{{ text("models.manual") }}</span>
-                <!-- 服务商的列表里没有、用户配置过的：照用，只标出来（docs/specs/models/service.md 输出 9）。 -->
-                <Transition name="model-row-fade">
-                    <span v-if="model.unlisted" class="model-row__tag model-row__tag--info" data-model-unlisted>{{ text("models.unlisted") }}</span>
-                </Transition>
+                <span v-if="hasTags" class="model-row__tags">
+                    <span v-for="role in roles" :key="role" class="model-row__tag">{{ role }}</span>
+                    <span v-if="model.overridden.length > 0" class="model-row__tag model-row__tag--muted" data-model-edited>{{ text("models.edited") }}</span>
+                    <span v-else-if="model.origin === 'manual'" class="model-row__tag model-row__tag--muted" data-model-manual>{{ text("models.manual") }}</span>
+                    <!-- 服务商的列表里没有、用户配置过的：照用，只标出来（docs/specs/models/service.md 输出 9）。 -->
+                    <Transition name="model-row-fade">
+                        <span v-if="model.unlisted" class="model-row__tag model-row__tag--info" data-model-unlisted>{{ text("models.unlisted") }}</span>
+                    </Transition>
+                </span>
                 <span v-if="missing" class="model-row__warn">{{ text("models.missing") }}</span>
                 <span v-else-if="unsupported" class="model-row__warn" data-model-unsupported>{{ text("models.unsupported") }}</span>
                 <!-- 缺窗口的行里就地补：点了打开编辑对话框、焦点在“上下文窗口”（settings-pages.md 输出 22）。 -->
@@ -305,7 +248,7 @@ function goToKey(): void {
 .model-row__main {
     display: grid;
     height: 38px;
-    grid-template-columns: var(--model-cols, minmax(0, 1fr) 34px 40px 76px 46px 32px);
+    grid-template-columns: var(--model-cols, minmax(0, 1fr) 34px 40px 76px 50px 32px);
     align-items: center;
     gap: 8px;
     padding: 0 8px 0 20px;
@@ -330,10 +273,12 @@ function goToKey(): void {
     overflow: hidden;
 }
 
+/* 窄栏下保住模型名可读宽度（至少 96px 或占列宽 55%），多标签先让位不把名字挤成 0px。 */
 .model-row__identity {
     position: relative;
     display: inline-flex;
-    min-width: 0;
+    min-width: min(96px, 55%);
+    max-width: 100%;
     flex: 0 1 auto;
     align-items: baseline;
     gap: 6px;
@@ -390,9 +335,22 @@ function goToKey(): void {
     display: block;
 }
 
-/* 角色与属性小标一律用克制中性墨灰底，不以彩色胶囊做分类（house-style.md 第 8 条）。 */
+/* 角色与属性小标一律用克制中性墨灰底，不以彩色胶囊做分类（house-style.md 第 8 条）；窄栏下整体收缩截断让位给模型名。 */
+.model-row__tags {
+    display: inline-flex;
+    min-width: 0;
+    flex: 0 2 auto;
+    align-items: center;
+    gap: var(--space-2);
+    overflow: hidden;
+}
+
 .model-row__tag {
-    flex-shrink: 0;
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
     padding: 0 6px;
     border-radius: var(--radius-tag);
     background: color-mix(in srgb, var(--text-main) 6.5%, transparent);

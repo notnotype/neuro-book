@@ -245,7 +245,7 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
             </Popover>
 
             <div class="provider-header__name">
-                <span v-if="!editing" class="provider-header__title" data-provider-name @click="startEditing">{{ provider.name }}</span>
+                <span v-if="!editing" class="provider-header__title" :class="{'provider-header__title--readonly': disabled}" data-provider-name @click="startEditing">{{ provider.name }}</span>
                 <div v-else class="provider-header__edit">
                     <Input ref="nameInput" v-model="draft" size="sm" :aria-label="text('header.nameLabel')" :disabled="disabled" :invalid="nameProblem !== ''" data-provider-name-input @keydown.enter="onEnter" @keydown.esc.prevent.stop="cancel" @blur="commit" />
                     <p v-if="nameProblem !== ''" class="provider-header__error" role="alert" data-name-problem>{{ nameProblem }}</p>
@@ -339,6 +339,10 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
     white-space: nowrap;
     color: var(--text-main);
     cursor: text;
+}
+
+.provider-header__title--readonly {
+    cursor: default;
 }
 
 .provider-header__rename-btn {

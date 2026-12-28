@@ -87,4 +87,38 @@ describe("全部模型", () => {
         expect(document.querySelector('[data-all-models-row="deepseek/anthropic/claude-opus-5"] [data-model-id]')?.textContent).toBe("anthropic/claude-opus-5");
         expect(document.querySelector('[data-all-models-row="deepseek/o4-mini"] [data-model-id]')).toBeNull();
     });
+
+    it("S-04：ResizeObserver 回调测量结果不变时不无条件替换集合引发重绘", async () => {
+        const OriginalRO = globalThis.ResizeObserver;
+        const callbacks: ResizeObserverCallback[] = [];
+        class CaptureRO {
+            constructor(cb: ResizeObserverCallback) {
+                callbacks.push(cb);
+            }
+            observe(): void {}
+            unobserve(): void {}
+            disconnect(): void {}
+        }
+        globalThis.ResizeObserver = CaptureRO as unknown as typeof ResizeObserver;
+        try {
+            let updates = 0;
+            const wrapper = mount(AllModelsView, {
+                global,
+                props: {providers: [small], rows: {deepseek: SAMPLE_ROWS.deepseek}},
+                attrs: {onVnodeUpdated: () => { updates += 1; }},
+                attachTo: document.body,
+            });
+            mounted.push(wrapper);
+            await open("deepseek");
+            await flushPromises();
+            const before = updates;
+            for (const cb of callbacks) cb([], {} as ResizeObserver);
+            await flushPromises();
+            for (const cb of callbacks) cb([], {} as ResizeObserver);
+            await flushPromises();
+            expect(updates).toBe(before);
+        } finally {
+            globalThis.ResizeObserver = OriginalRO;
+        }
+    });
 });

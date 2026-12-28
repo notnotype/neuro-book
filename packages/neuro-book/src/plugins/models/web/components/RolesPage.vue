@@ -109,6 +109,7 @@ function effortControl(role: SnapshotRole): EffortControl {
 const efforts = computed(() => new Map((snapshot.value?.roles ?? []).map((role) => [role.id, effortControl(role)] as const)));
 
 async function setEffort(role: SnapshotRole, value: string): Promise<void> {
+    if (disabled.value) return;
     const next = value === FOLLOW || value === "" ? null : value;
     if (next === (role.effort ?? null)) return;
     const result = await props.store.call("setRole", {id: role.id, effort: next as RoleEffort | null});
@@ -116,6 +117,7 @@ async function setEffort(role: SnapshotRole, value: string): Promise<void> {
 }
 
 async function setIcon(role: SnapshotRole, key: string): Promise<void> {
+    if (disabled.value) return;
     const result = await props.store.call("setRole", {id: role.id, icon: key});
     if (!result.ok) report(role, result.failure);
 }
@@ -132,6 +134,7 @@ function report(role: SnapshotRole, failure: ModelsFailure): void {
 }
 
 async function bind(role: SnapshotRole, model: string): Promise<void> {
+    if (disabled.value) return;
     const next = model === "" ? null : model;
     if (next === role.model) return;
     const result = await props.store.call("setRole", {id: role.id, model: next});
@@ -163,6 +166,10 @@ async function finishEditing(role: SnapshotRole): Promise<void> {
 async function rename(role: SnapshotRole): Promise<void> {
     const draft = drafts.value.get(role.id);
     if (draft === undefined) return;
+    if (disabled.value) {
+        Object.assign(draft, {name: role.name, description: role.description});
+        return;
+    }
     const name = draft.name.trim();
     if (name === "") {
         draft.name = role.name;
@@ -192,6 +199,7 @@ watch([() => props.focus, () => snapshot.value?.roles], async ([focus, list]) =>
 }, {immediate: true});
 
 async function addRole(): Promise<void> {
+    if (disabled.value) return;
     const result = await props.store.call("addRole", {name: text("roles.newName"), description: ""});
     if (!result.ok) {
         props.reportWriteFailure(text("subject.role", {name: text("roles.newName")}), {reason: failureReason(port, result.failure), ...failureDetail(result.failure), uncertain: result.failure.code === "unknown-outcome"});
@@ -214,6 +222,7 @@ async function addRole(): Promise<void> {
 }
 
 async function removeRole(role: SnapshotRole): Promise<void> {
+    if (disabled.value) return;
     const result = await props.store.call("removeRole", {id: role.id});
     if (!result.ok) report(role, result.failure);
 }

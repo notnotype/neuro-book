@@ -2,7 +2,7 @@
 import type {ModelRow as ModelRowData, SnapshotProvider, Template} from "@notnotype/nb-models/contract";
 import {Button, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {fullTime} from "nbook/shared/short-time";
 
@@ -206,6 +206,86 @@ function resetFilters(): void {
     filters.value = {...EMPTY_MODEL_FILTERS};
 }
 
+// ---- 整张模型表共用的单个 ResizeObserver：先批量读几何，再判等一次写 hiddenIds（绝不每行建观察器）----
+const tableEl = ref<HTMLElement | null>(null);
+const hiddenIds = ref<ReadonlySet<string>>(new Set());
+let measureRaf: number | null = null;
+let tableObserver: ResizeObserver | null = null;
+let unmounted = false;
+
+function measureRowIdFits(): void {
+    const table = tableEl.value;
+    if (table === null) return;
+    const next = new Set<string>();
+    for (const row of table.querySelectorAll<HTMLElement>("[data-model-row]")) {
+        const id = row.getAttribute("data-model-row");
+        const ident = row.querySelector<HTMLElement>(".model-row__ident");
+        const name = row.querySelector<HTMLElement>(".model-row__name");
+        const idNode = row.querySelector<HTMLElement>("[data-model-id]");
+        if (id === null || ident === null || name === null || idNode === null) continue;
+        const available = ident.clientWidth;
+        if (available <= 0) continue;
+        let siblingsWidth = 0;
+        let visibleChildren = 0;
+        for (const child of ident.children) {
+            if (!(child instanceof HTMLElement)) continue;
+            if (child.contains(name)) {
+                visibleChildren += 1;
+                continue;
+            }
+            const width = child.offsetWidth;
+            if (width > 0) {
+                siblingsWidth += width;
+                visibleChildren += 1;
+            }
+        }
+        const totalGaps = Math.max(0, visibleChildren - 1) * 4;
+        const needed = name.scrollWidth + 6 + idNode.offsetWidth + siblingsWidth + totalGaps;
+        if (needed > available - 1) next.add(id);
+    }
+    const prev = hiddenIds.value;
+    if (next.size === prev.size && [...next].every((key) => prev.has(key))) return;
+    hiddenIds.value = next;
+}
+
+function scheduleMeasure(): void {
+    if (unmounted) return;
+    if (typeof requestAnimationFrame !== "function") {
+        measureRowIdFits();
+        return;
+    }
+    if (measureRaf !== null) return;
+    measureRaf = requestAnimationFrame(() => {
+        measureRaf = null;
+        if (!unmounted) measureRowIdFits();
+    });
+}
+
+onMounted(() => {
+    measureRowIdFits();
+    if (typeof ResizeObserver === "function" && tableEl.value !== null) {
+        tableObserver = new ResizeObserver(scheduleMeasure);
+        tableObserver.observe(tableEl.value);
+    }
+    void document.fonts?.ready.then(() => scheduleMeasure());
+});
+
+onBeforeUnmount(() => {
+    unmounted = true;
+    if (measureRaf !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(measureRaf);
+        measureRaf = null;
+    }
+    tableObserver?.disconnect();
+    tableObserver = null;
+});
+
+watch(
+    [() => props.provider.id, grouped, brandGroups, flatRows, () => props.roleUsage, () => props.checks.size],
+    () => scheduleMeasure(),
+    {flush: "post"},
+);
+
 // ---- 检测全部播报 ----
 const checkAnnouncement = ref("");
 watch(() => props.checkRun?.total ?? null, (total, before) => {
@@ -307,7 +387,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                 </p>
 
                 <!-- 模型列表装进 SettingsGroup 同款暖白分组卡：去表头、去行间线；已选筛选芯片落在列表卡内顶部，切筛选不改变外框尺寸与位置。 -->
-                <div class="provider-detail__table" data-models-table>
+                <div ref="tableEl" class="provider-detail__table" data-models-table>
                     <div v-if="activeChips.length > 0" class="provider-detail__chips" data-models-active-filters>
                         <span class="provider-detail__chips-label">{{ text("models.filter.active") }}</span>
                         <button
@@ -354,6 +434,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                                         :check="checks.get(checkKey(provider.id, model.id))"
                                         :roles="roleUsage.get(model.id) ?? []"
                                         :display-id="group.displayIds.get(model.id) ?? model.id"
+                                        :hide-id="hiddenIds.has(model.id)"
                                         :included-in-plan="login !== null"
                                         :is-login="login !== null"
                                         :disabled="disabled"
@@ -375,6 +456,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                                 :check="checks.get(checkKey(provider.id, model.id))"
                                 :roles="roleUsage.get(model.id) ?? []"
                                 :display-id="flatDisplayIds.get(model.id) ?? model.id"
+                                :hide-id="hiddenIds.has(model.id)"
                                 :included-in-plan="login !== null"
                                 :is-login="login !== null"
                                 :disabled="disabled"
@@ -564,7 +646,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 
 /* 模型区本身是一张与“外观”“谁来做”同款的 SettingsGroup 暖白分组卡（圆角 12px、柔影、零分割线）。 */
 .provider-detail__table {
-    --model-cols: minmax(0, 1fr) 34px 40px 76px 46px 32px;
+    --model-cols: minmax(0, 1fr) 34px 40px 76px 50px 32px;
 
     display: flex;
     min-height: 0;
@@ -677,13 +759,13 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 /* 与 ModelRow 同步收窄列轨道，保证 1100 / 720 / 390 宽下零截断、零横向溢出。 */
 @container (max-width: 580px) {
     .provider-detail__table {
-        --model-cols: minmax(0, 1fr) 34px 40px 46px 32px;
+        --model-cols: minmax(0, 1fr) 34px 40px 50px 32px;
     }
 }
 
 @container (max-width: 400px) {
     .provider-detail__table {
-        --model-cols: minmax(0, 1fr) 46px 32px;
+        --model-cols: minmax(0, 1fr) 50px 32px;
     }
 }
 </style>

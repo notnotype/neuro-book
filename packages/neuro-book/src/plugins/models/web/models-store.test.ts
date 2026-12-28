@@ -194,6 +194,31 @@ describe("数据模块", () => {
         expect(store.checks.get(checkKey("provider", "hang-5"))).toEqual({status: "unknown", at: 1_000});
     });
 
+    test("S-01：测全部进行中取消单个模型，只把那一行标 unknown，其余模型继续测完", async () => {
+        const {store} = await setup();
+        await store.start();
+        ok(await store.call("addProvider", {template: "blank-openai", name: "本地", baseUrl: BASE, api: "openai-completions"}));
+        ok(await store.call("updateProvider", {id: "provider", patch: {auth: "none"}}));
+        ok(await store.call("setModels", {provider: "provider", remove: [], add: [
+            {id: "hang-1", enabled: true, contextWindow: 8000},
+            {id: "slow-1", enabled: true, contextWindow: 8000},
+        ]}));
+        await waitUntil("两个模型都在快照里", () => store.snapshot.value?.providers[0]?.modelCount === 2);
+
+        hangArrivals.length = 0;
+        const all = store.checkAll("provider", ["hang-1", "slow-1"]);
+        await waitUntil("两路请求都已发出", () => hangArrivals.length === 1 && slowWaiting.length === 1);
+        store.cancel("provider", "hang-1");
+        await waitUntil("被取消的单行标成 unknown", () => store.checks.get(checkKey("provider", "hang-1"))?.status === "unknown");
+        // 另一行仍在跑，放行后正常结算为 done。
+        expect(store.checks.get(checkKey("provider", "slow-1"))?.status).toBe("running");
+        releaseSlow();
+        await all;
+        expect(store.checks.get(checkKey("provider", "hang-1"))).toEqual({status: "unknown", at: 1_000});
+        expect(store.checks.get(checkKey("provider", "slow-1"))).toMatchObject({status: "done", result: {ok: true}});
+        expect(store.checkRuns.has("provider")).toBe(false);
+    });
+
     test("没检成（服务商不在了）记在服务商上、不算模型的检测失败；服务商删掉后它的检测结果清掉；释放后不再可用", async () => {
         const {store} = await setup();
         await store.start();

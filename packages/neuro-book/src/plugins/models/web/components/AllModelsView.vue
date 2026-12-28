@@ -84,6 +84,8 @@ function updateRowIdFits(): void {
         if (available <= 0) continue;
         if (name.scrollWidth + 6 + idNode.offsetWidth > available - 1) next.add(key);
     }
+    const prev = hiddenIds.value;
+    if (next.size === prev.size && [...next].every((key) => prev.has(key))) return;
     hiddenIds.value = next;
 }
 

@@ -9,10 +9,14 @@ import type {VueWrapper} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+import {generatedRows, SAMPLE_PROVIDERS} from "nbook/plugins/models/web/lab/sample";
 
 import {MODELS_TEXT_NAMESPACE} from "../../shared/text";
 import {modelsCatalogs} from "../text";
 import ModelRow from "./ModelRow.vue";
+import modelRowSource from "./ModelRow.vue?raw";
+import ProviderDetail from "./ProviderDetail.vue";
+import providerDetailSource from "./ProviderDetail.vue?raw";
 
 const global = {provide: provideText(testTextPort("zh-CN", {[MODELS_TEXT_NAMESPACE]: modelsCatalogs}))};
 const mounted: VueWrapper[] = [];
@@ -146,5 +150,49 @@ describe("单行信息与交互", () => {
         relogin!.click();
         await flushPromises();
         expect(wrapper.emitted("replace-key")).toHaveLength(1);
+    });
+
+    it("B-01/B-02/B-03：标签收进独立可让位容器、操作列宽 50px 不左溢、短 id 显隐由整表单个 ResizeObserver 驱动而非每行各挂一个", async () => {
+        // B-01：多标签与名称分槽，名称区保底最小宽度、标签容器允许收缩不把名字挤成 0px。
+        const tagged = render(
+            row({id: "claude-opus-ultra-long", name: "Super Ultra Long Enterprise Claude Opus Reasoning Model", origin: "manual", enabled: true, contextWindow: 200_000, status: "ok", usable: true}),
+            {roles: ["主力", "深度", "润色"], hideId: true},
+        );
+        expect(tagged.find(".model-row__tags").exists()).toBe(true);
+        expect(tagged.findAll(".model-row__tags .model-row__tag")).toHaveLength(4);
+        // B-03：ModelRow 接受表级测出的 hideId，不再自行建 ResizeObserver。
+        expect(tagged.get("[data-model-id]").classes()).toContain("model-row__id--hidden");
+        expect(tagged.get("[data-model-id]").attributes("aria-hidden")).toBe("true");
+
+        // B-02：两个 24px 按钮加 2px 间距共 50px，ModelRow 与 ProviderDetail 的列轨不得窄于 50px。
+        expect(modelRowSource).toContain("50px 32px");
+        expect(modelRowSource).not.toContain("46px 32px");
+        expect(providerDetailSource).not.toContain("46px 32px");
+
+        // B-03：挂 20 行模型时，ModelRow 自己建 0 个 ResizeObserver，整张 ProviderDetail 表只建 1 个。
+        const OriginalRO = globalThis.ResizeObserver;
+        let created = 0;
+        class CountingRO {
+            constructor(_cb: ResizeObserverCallback) {
+                created += 1;
+            }
+            observe(): void {}
+            unobserve(): void {}
+            disconnect(): void {}
+        }
+        globalThis.ResizeObserver = CountingRO as unknown as typeof ResizeObserver;
+        try {
+            const detail = mount(ProviderDetail, {
+                global,
+                props: {provider: SAMPLE_PROVIDERS[0]!, rows: generatedRows(20)},
+                attachTo: document.body,
+            });
+            mounted.push(detail);
+            await flushPromises();
+            expect(detail.findAll("[data-model-row]")).toHaveLength(20);
+            expect(created).toBe(1);
+        } finally {
+            globalThis.ResizeObserver = OriginalRO;
+        }
     });
 });

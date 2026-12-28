@@ -20,6 +20,7 @@ defineProps<{
     check?: CheckState;           // 检测状态，缺省没有检测过
     roles?: readonly string[];    // 绑着它的角色名，缺省 []
     displayId?: string;           // 展示用短 id（如去掉分组重复前缀后的 `claude-opus-5.6`），缺省用 `model.id`
+    hideId?: boolean;             // 外层表级单个 ResizeObserver 批量测量后传入，决定本行短 id 是否隐藏，缺省 false
     includedInPlan?: boolean;     // 所属服务商为登录型订阅账号时单价写“订阅包含”，缺省 false
     isLogin?: boolean;            // 所属服务商为登录型时鉴权失败改写登录失效与“去重新登录”，缺省 false
     disabled?: boolean;           // 只读时停用全部控件，缺省 false

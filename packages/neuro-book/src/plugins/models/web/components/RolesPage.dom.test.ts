@@ -153,4 +153,31 @@ describe("空服务商与规则说明", () => {
         const headings = [...document.querySelectorAll(".settings-group__title")].map((el) => el.textContent?.trim());
         expect(headings).toEqual(["梯度", "专精"]);
     });
+
+    it("S-02：只读态（writable 切为 false）时编辑中自建角色失焦也不发出 updateRole", async () => {
+        const writeCalls: string[] = [];
+        const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT, {rows: SAMPLE_ROWS});
+        const remote = {
+            ...fake.remote,
+            updateRole: async (input: Parameters<typeof fake.remote.updateRole>[0]) => {
+                writeCalls.push(`updateRole:${input.id}`);
+                return fake.remote.updateRole(input);
+            },
+        };
+        const store = createModelsStore(remote);
+        stores.push(store);
+        const wrapper = mount(RolesPage, {global, props: {store, writable: true, reportWriteFailure: () => undefined}, attachTo: document.body});
+        mounted.push(wrapper);
+        await waitUntil("角色行", () => document.querySelector("[data-role-row='polish']") !== null, {timeoutMs: 10_000});
+
+        const nameInput = document.querySelector<HTMLInputElement>("[data-role-row='polish'] input")!;
+        nameInput.dispatchEvent(new FocusEvent("focusin", {bubbles: true}));
+        nameInput.value = "新名字";
+        nameInput.dispatchEvent(new Event("input", {bubbles: true}));
+        // 模拟失焦瞬间已切到单作品只读态：写回调必须被 disabled 护栏拦下。
+        await wrapper.setProps({writable: false});
+        nameInput.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(writeCalls).toEqual([]);
+    });
 });

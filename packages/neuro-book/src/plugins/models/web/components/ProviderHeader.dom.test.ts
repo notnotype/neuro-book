@@ -74,4 +74,13 @@ describe("改名", () => {
         expect(document.body.querySelector("[data-name-problem]")?.textContent).toContain("已有同名服务商");
         expect(wrapper.emitted("rename")).toBeUndefined();
     });
+
+    it("S-02：只读态下服务商名称带只读样式且点击不进入改名输入框", async () => {
+        const wrapper = mount(ProviderHeader, {global, props: {provider: SAMPLE_PROVIDERS[0], disabled: true}, attachTo: document.body});
+        mounted.push(wrapper);
+        const name = wrapper.get("[data-provider-name]");
+        expect(name.classes()).toContain("provider-header__title--readonly");
+        await name.trigger("click");
+        expect(wrapper.find("[data-provider-name-input]").exists()).toBe(false);
+    });
 });

@@ -198,28 +198,52 @@ watch([() => current.value?.id, open], ([placeId, isOpen], [prevPlace, prevOpen]
     }
 });
 
+// 不含分段 id：在“服务商 / 谁来做 / 保护与压缩”间切换时，已访问的分段保持挂载（v-show），选中服务商、筛选、折叠、滚动与编辑窗口均保留；
+// 未访问的分段延迟到首次点到时再挂载，避免首开或冷跳某一分段时把别的分段一并挂起多发请求。
+const placeKey = computed(() => (current.value === null ? null : `${current.value.id}\n${current.value.inside?.id ?? ""}`));
+const visitedModelsTabs = ref(new Set<ModelsTabId>());
+
 /**
- * 全局搜索命中（spotlight）或外部经 section/focus 打开时，同步切到目标分区所在的顶部分段，
- * 确保随后的滚动定位（seek）与页面焦点（takeFocus）落到已挂载的分区上。
+ * 全局搜索命中（spotlight）或外部经 section/focus 打开时，在单条同步 watcher 里先算清目标分段再写 `visitedModelsTabs`，
+ * 避免拆成两条 `flush: "sync"` watcher 时因触发先后把旧默认 `"providers"` 提前挂起。
  */
-watch([() => current.value?.id, () => model.section.value, () => model.spotlight.value], ([placeId, sec, spot], [prevPlace, prevSec]) => {
-    if (placeId !== "models" || modelsTabs.value.length === 0) return;
-    const fromSpotlight = tabForModelsSection(spot?.section ?? null);
-    if (fromSpotlight !== null) {
-        modelsTab.value = fromSpotlight;
-        return;
-    }
-    if (sec !== prevSec) {
-        const fromSec = tabForModelsSection(sec);
-        if (fromSec !== null) {
-            modelsTab.value = fromSec;
-            return;
+watch(
+    [placeKey, open, () => current.value?.id, () => model.section.value, () => model.spotlight.value],
+    ([nextPlace, isOpen, placeId, sec, spot], prev) => {
+        const prevPlaceKey = prev?.[0];
+        const prevOpen = prev?.[1];
+        const prevPlace = prev?.[2];
+        const prevSec = prev?.[3];
+        const placeChanged = prev === undefined || nextPlace !== prevPlaceKey || isOpen !== prevOpen;
+
+        if (placeId === "models" && modelsTabs.value.length > 0) {
+            const fromSpotlight = tabForModelsSection(spot?.section ?? null);
+            if (fromSpotlight !== null) {
+                modelsTab.value = fromSpotlight;
+            } else if (sec !== prevSec) {
+                const fromSec = tabForModelsSection(sec);
+                if (fromSec !== null) modelsTab.value = fromSec;
+                else if (prevPlace !== "models" || !modelsTabs.value.some((tab) => tab.id === modelsTab.value)) {
+                    modelsTab.value = modelsTabs.value[0]!.id;
+                }
+            } else if (prevPlace !== "models" || !modelsTabs.value.some((tab) => tab.id === modelsTab.value)) {
+                modelsTab.value = tabForModelsSection(sec) ?? modelsTabs.value[0]!.id;
+            }
         }
-    }
-    if (prevPlace !== "models" || !modelsTabs.value.some((tab) => tab.id === modelsTab.value)) {
-        modelsTab.value = tabForModelsSection(sec) ?? modelsTabs.value[0]!.id;
-    }
-}, {immediate: true, flush: "sync"});
+
+        const resolved = activeModelsTab.value;
+        if (placeChanged) {
+            const next = new Set<ModelsTabId>();
+            if (isOpen && nextPlace !== null && resolved !== null) next.add(resolved.id);
+            visitedModelsTabs.value = next;
+        } else if (isOpen && resolved !== null && !visitedModelsTabs.value.has(resolved.id)) {
+            const next = new Set(visitedModelsTabs.value);
+            next.add(resolved.id);
+            visitedModelsTabs.value = next;
+        }
+    },
+    {immediate: true, flush: "sync"},
+);
 
 function isBlockInActiveTab(block: Block): boolean {
     const tab = activeModelsTab.value;
@@ -231,29 +255,6 @@ const firstActiveTabBlockKey = computed(() => (activeModelsTab.value === null ? 
 const isBlockAlone = (block: Block): boolean => alone.value || (activeModelsTab.value !== null && activeTabBlockCount.value === 1 && isBlockInActiveTab(block));
 const effectiveFill = computed(() => (current.value?.fill === true) || activeModelsTab.value?.fill === true);
 const effectiveAlone = computed(() => alone.value || (activeModelsTab.value !== null && activeTabBlockCount.value === 1));
-// 不含分段 id：在“服务商 / 谁来做 / 保护与压缩”间切换时，已访问的分段保持挂载（v-show），选中服务商、筛选、折叠、滚动与编辑窗口均保留；
-// 未访问的分段延迟到首次点到时再挂载，避免首开“服务商与模型”时多发角色页的 enabledModels 与 modelsByReference 请求。
-const placeKey = computed(() => (current.value === null ? null : `${current.value.id}\n${current.value.inside?.id ?? ""}`));
-
-const visitedModelsTabs = ref(new Set<ModelsTabId>());
-watch([placeKey, open], ([nextPlace, isOpen]) => {
-    const next = new Set<ModelsTabId>();
-    if (isOpen && nextPlace !== null && activeModelsTab.value !== null) {
-        next.add(activeModelsTab.value.id);
-        // 搜索或外部直接跳到“保护与压缩”时，确保服务商页已挂载以维护“谁来做”分段的红点（且仍不触发角色页的整份列表拉取）。
-        if (activeModelsTab.value.id === "protection") next.add("providers");
-    }
-    visitedModelsTabs.value = next;
-}, {immediate: true, flush: "sync"});
-watch(activeModelsTab, (tab) => {
-    if (tab === null || !open.value) return;
-    const needProviders = tab.id === "protection" && !visitedModelsTabs.value.has("providers") && !visitedModelsTabs.value.has("roles");
-    if (visitedModelsTabs.value.has(tab.id) && !needProviders) return;
-    const next = new Set(visitedModelsTabs.value);
-    next.add(tab.id);
-    if (needProviders) next.add("providers");
-    visitedModelsTabs.value = next;
-}, {immediate: true, flush: "sync"});
 
 function isBlockMounted(block: Block): boolean {
     if (activeModelsTab.value === null || block.kind !== "part") return true;
@@ -262,7 +263,13 @@ function isBlockMounted(block: Block): boolean {
 }
 
 function setModelsTab(next: unknown): void {
-    if (next === "providers" || next === "roles" || next === "protection") modelsTab.value = next;
+    if (next !== "providers" && next !== "roles" && next !== "protection") return;
+    modelsTab.value = next;
+    if (open.value && !visitedModelsTabs.value.has(next)) {
+        const updated = new Set(visitedModelsTabs.value);
+        updated.add(next);
+        visitedModelsTabs.value = updated;
+    }
 }
 
 const scroller = ref<HTMLElement | null>(null);

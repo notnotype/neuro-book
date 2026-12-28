@@ -69,6 +69,9 @@ onMounted(() => {
     void props.store.start();
     void props.store.loadTemplates();
 });
+watch(() => props.store.available.value, (ready) => {
+    if (ready && props.store.templates.value === null) void props.store.loadTemplates();
+});
 
 // ---- 选中哪一家（服务商 id 或 `"all"`） ----
 const ALL = "all";
@@ -855,6 +858,7 @@ async function onRemoveClosed(): Promise<void> {
             open
             :model="editModel"
             :taken-ids="editRows.map((model) => model.id)"
+            :included-in-plan="editProvider.key.kind === 'login'"
             :busy="editBusy"
             :error="editError"
             @update:open="(open) => { if (!open) editTarget = null; }"
