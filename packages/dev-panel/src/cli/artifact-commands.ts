@@ -25,13 +25,15 @@ import {isRecord} from "../core/json.js";
 import {touchCallerLease} from "../core/lease-ops.js";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, parseOptionsShorthand, QUESTION_ID_PATTERN, REVIEW_OPTIONS, type QuestionOption} from "../core/questions.js";
 import {locateRepository} from "../core/repo.js";
+import {freezeArtifacts} from "../dev/poster.js";
 import {AS_OPTION, leaseLines, listValue, requireValue, stringValue, writeCaller, writeOutcome, type CommandSpec, type Values} from "./common.js";
 import type {CliIo, CommandOutcome} from "./output.js";
 
 /** 产物、提问与答复的命令（t08）。合同见 docs/cli.md。 */
 
 export const ARTIFACT_USAGE = `  artifact publish <workRef> <taskRef> <artifactId> [--kind <design|report|review>] [--title <标题>] [--entry <入口>] [--include <路径>]… [--keep <题号>]… [--force-version] [--as <标签>]
-  artifact close <workRef> <taskRef> <artifactId> [--as <标签>]
+  artifact freeze <workRef> <taskRef> [<artifactId>] [--as <标签>]
+  artifact close <workRef> <taskRef> <artifactId> [--freeze] [--as <标签>]
   ask <workRef> <taskRef> --id <题号> --type <single|multi|text|confirm> --label <题目> [--option <值>[=<名称>]|@review]… [--required] [--recommend <值>]… [--artifact <artifactId>] [--about <路径>] [--as <标签>]
   ask <workRef> <taskRef> --from <JSON 文件> [--artifact <artifactId>] [--as <标签>]
   ask withdraw <workRef> <taskRef> <[artifactId#]题号> [--as <标签>]
@@ -223,15 +225,67 @@ export const ARTIFACT_COMMANDS: Record<string, CommandSpec> = {
             ], PUBLISH_FAILURE_HINT);
         },
     },
+    "artifact freeze": {
+        schema: "nbdev.artifact-freeze/v1",
+        positionals: ["workRef", "taskRef", "artifactId"],
+        positionalsRange: [2, 3],
+        options: {...AS_OPTION},
+        async run({io, positionals, values}) {
+            const context = await locateRepository(io.cwd);
+            const {herdr, caller, warnings: callerWarnings} = await writeCaller(io, values);
+            const result = await freezeArtifacts(context, {
+                workRef: positionals[0]!,
+                taskRef: positionals[1]!,
+                artifactId: positionals[2],
+            }, {caller, herdr, env: io.env});
+            const warnings = [...callerWarnings, ...result.warnings];
+            const totalCaptured = result.items.reduce((sum, item) => sum + item.captured.length, 0);
+            const totalSkipped = result.items.reduce((sum, item) => sum + item.skipped.length, 0);
+            const lines = result.items.map((item) => {
+                if (item.embedsFound === 0) return `  ${item.artifactId}：没有 [data-nbdev-lab] 画布`;
+                return `  ${item.artifactId}：检测到 ${item.embedsFound} 处 Lab 画布，冻结 ${item.captured.length} 张${item.skipped.length > 0 ? `，跳过 ${item.skipped.length} 张` : ""}${item.committed ? "（已纳入提交）" : ""}`;
+            });
+            return {
+                schema: "nbdev.artifact-freeze/v1",
+                data: {workId: result.workId, taskId: result.taskId, items: result.items},
+                warnings,
+                error: null,
+                human: [`已冻结 ${result.workId}/${result.taskId}：生成 ${totalCaptured} 张归档海报${totalSkipped > 0 ? `，跳过 ${totalSkipped} 张` : ""}`, ...lines],
+            };
+        },
+    },
     "artifact close": {
         schema: "nbdev.artifact-close/v1",
         positionals: ["workRef", "taskRef", "artifactId"],
-        options: {...AS_OPTION},
+        options: {freeze: {type: "boolean"}, ...AS_OPTION},
         async run({io, positionals, values}) {
+            const extraWarnings: Warning[] = [];
+            let freezeSummary: string | null = null;
+            if (values.freeze === true) {
+                const context = await locateRepository(io.cwd);
+                const {herdr, caller, warnings: callerWarnings} = await writeCaller(io, values);
+                const frozen = await freezeArtifacts(context, {
+                    workRef: positionals[0]!,
+                    taskRef: positionals[1]!,
+                    artifactId: positionals[2]!,
+                }, {caller, herdr, env: io.env});
+                extraWarnings.push(...callerWarnings, ...frozen.warnings);
+                const item = frozen.items[0];
+                if (item && item.embedsFound > 0) {
+                    freezeSummary = `关闭前已冻结 ${item.captured.length}/${item.embedsFound} 张归档海报`;
+                }
+            }
             const outcome = await withCaller(io, values, (context, options) => closeArtifact(context, {workRef: positionals[0]!, taskRef: positionals[1]!, artifactId: positionals[2]!}, options));
+            outcome.warnings.unshift(...extraWarnings);
             const {data} = outcome;
-            if (data.unchanged) return noNewRecord("nbdev.artifact-close/v1", outcome, `${data.artifactId} 已经关闭`, [], CLOSE_FAILURE_HINT);
-            return writeOutcome("nbdev.artifact-close/v1", outcome, `已关闭 ${data.artifactId}（v${data.version}），撤回了 ${data.affected.length} 道未答的题${data.affected.length > 0 ? `：${data.affected.join("、")}` : ""}`, leaseLines({lease: data.lease, released: []}), CLOSE_FAILURE_HINT);
+            if (data.unchanged) return noNewRecord("nbdev.artifact-close/v1", outcome, `${data.artifactId} 已经关闭`, freezeSummary ? [freezeSummary] : [], CLOSE_FAILURE_HINT);
+            return writeOutcome(
+                "nbdev.artifact-close/v1",
+                outcome,
+                `已关闭 ${data.artifactId}（v${data.version}），撤回了 ${data.affected.length} 道未答的题${data.affected.length > 0 ? `：${data.affected.join("、")}` : ""}`,
+                [...(freezeSummary ? [freezeSummary] : []), ...leaseLines({lease: data.lease, released: []})],
+                CLOSE_FAILURE_HINT,
+            );
         },
     },
     ask: {

@@ -1,3 +1,4 @@
+import {isDraftComponentName, posterRelPathForLabEmbed} from "../../core/poster-key.js";
 import type {LabEmbedHandle, LabEmbedOptions, LabStatusMessage, PageMessage} from "./protocol.js";
 
 /**
@@ -10,11 +11,24 @@ import type {LabEmbedHandle, LabEmbedOptions, LabStatusMessage, PageMessage} fro
  * - 精准识别远程 SSH 未转发端口、`mem_low`、`missing_checkout` 与 `failed` 状态并展示可操作提示卡。
  */
 
-const MAX_CONCURRENT_INIT = 2;
+const MAX_CONCURRENT_INIT = 3;
 const DEFAULT_TIGHT_MIN_HEIGHT = 220;
 const DEFAULT_FILL_MIN_HEIGHT = 520;
+const MIN_CANVAS_WIDTH = 280;
+const MAX_CANVAS_WIDTH = 2400;
+const MIN_CANVAS_HEIGHT = 160;
 const MAX_EMBED_HEIGHT = 2400;
 const LAB_STYLE_ATTR = "data-nbdev-lab-style";
+
+type CanvasWidthPreset = "auto" | "1024" | "700" | "390" | "custom";
+type ResizeAxis = "e" | "s" | "se";
+
+const CANVAS_WIDTH_PRESETS: ReadonlyArray<{id: Exclude<CanvasWidthPreset, "custom">; label: string; title: string; width: number | null}> = [
+    {id: "auto", label: "自适应", title: "自适应（满宽）", width: null},
+    {id: "1024", label: "1024", title: "1024 桌面宽", width: 1024},
+    {id: "700", label: "700", title: "700 窄窗", width: 700},
+    {id: "390", label: "390", title: "390 手机", width: 390},
+];
 
 type LabProbeNode = {
     componentName: string;
@@ -94,6 +108,7 @@ type InstanceConfig = {
     fixedHeight: string | null;
     explicitMinHeight: number | null;
     controls: "auto" | "none";
+    poster: string | null;
 };
 
 type LabInstance = {
@@ -102,8 +117,14 @@ type LabInstance = {
     el: HTMLElement;
     config: InstanceConfig;
     stageWrap: HTMLElement;
+    canvasShell: HTMLElement;
     bodyWrap: HTMLElement;
+    sizeBubble: HTMLElement;
+    handles: HTMLElement[];
     controlsBar: HTMLElement | null;
+    presetButtons: Map<Exclude<CanvasWidthPreset, "custom">, HTMLButtonElement>;
+    dimsLabel: HTMLElement | null;
+    resetBtn: HTMLButtonElement | null;
     sceneSelect: HTMLSelectElement | null;
     openLink: HTMLAnchorElement | null;
     shield: HTMLElement;
@@ -113,6 +134,13 @@ type LabInstance = {
     currentScene: string;
     scenes: Array<{id: string; label: string}>;
     displayMode: "tight" | "fill";
+    activePreset: CanvasWidthPreset;
+    customWidth: number | null;
+    customHeight: number | null;
+    lastAutoHeight: number;
+    draggingResize: boolean;
+    cleanupDrag: (() => void) | null;
+    resizeObserver: ResizeObserver | null;
     initialized: boolean;
     ready: boolean;
     queued: boolean;
@@ -146,9 +174,49 @@ const LAB_STYLE = `
     position: relative;
     width: 100%;
     min-height: 220px;
+    box-sizing: border-box;
+    transition: background-color 140ms ease, padding 140ms ease;
+}
+.nbdev-lab-stage-wrap[data-constrained="true"] {
+    padding: 40px 14px 16px;
+    background-color: var(--bg-subtle, rgba(120, 114, 102, 0.055));
+    background-image: radial-gradient(rgba(120, 114, 102, 0.16) 1px, transparent 1px);
+    background-size: 16px 16px;
+}
+:root[data-nb-appearance="dark"] .nbdev-lab-stage-wrap[data-constrained="true"] {
+    background-color: rgba(0, 0, 0, 0.22);
+    background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+}
+.nbdev-lab-canvas-shell {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    margin-inline: auto;
+    box-sizing: border-box;
+    transition: width 160ms ease;
+}
+.nbdev-lab-stage-wrap[data-constrained="true"] .nbdev-lab-canvas-shell {
+    border-radius: 8px;
+    border: 1px solid var(--divider, rgba(120, 114, 102, 0.24));
+    background: var(--bg-panel, #faf9f6);
+    box-shadow: 0 4px 16px rgba(24, 22, 18, 0.06);
+}
+:root[data-nb-appearance="dark"] .nbdev-lab-stage-wrap[data-constrained="true"] .nbdev-lab-canvas-shell {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: var(--bg-panel, #222326);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+.nbdev-lab-canvas-shell[data-resizing="true"] {
+    transition: none;
+}
+.nbdev-lab-canvas-shell[data-resizing="true"] .nbdev-lab-iframe {
+    pointer-events: none;
+    transition: none;
 }
 .nbdev-lab-body {
     width: 100%;
+    border-radius: inherit;
+    overflow: hidden;
 }
 .nbdev-lab-iframe {
     display: block;
@@ -158,37 +226,174 @@ const LAB_STYLE = `
     transition: height 140ms ease;
 }
 @media (prefers-reduced-motion: reduce) {
-    .nbdev-lab-iframe { transition: none; }
+    .nbdev-lab-iframe,
+    .nbdev-lab-canvas-shell,
+    .nbdev-lab-stage-wrap { transition: none; }
+}
+.nbdev-lab-handle {
+    position: absolute;
+    z-index: 13;
+    opacity: 0;
+    transition: opacity 120ms ease;
+    touch-action: none;
+    user-select: none;
+}
+.nbdev-lab-host:hover .nbdev-lab-handle,
+.nbdev-lab-canvas-shell[data-resizing="true"] .nbdev-lab-handle,
+.nbdev-lab-handle:focus-visible {
+    opacity: 1;
+}
+.nbdev-lab-handle[hidden] {
+    display: none;
+}
+.nbdev-lab-handle--e {
+    top: 16px;
+    bottom: 16px;
+    right: -5px;
+    width: 10px;
+    cursor: ew-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.nbdev-lab-handle--e::after {
+    content: "";
+    width: 3px;
+    height: 32px;
+    border-radius: 999px;
+    background: rgba(120, 114, 102, 0.42);
+    transition: background-color 100ms ease, height 100ms ease;
+}
+.nbdev-lab-handle--e:hover::after,
+.nbdev-lab-canvas-shell[data-resizing="true"] .nbdev-lab-handle--e::after {
+    height: 44px;
+    background: var(--accent-main, #2b5f7e);
+}
+.nbdev-lab-handle--s {
+    left: 16px;
+    right: 16px;
+    bottom: -5px;
+    height: 10px;
+    cursor: ns-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.nbdev-lab-handle--s::after {
+    content: "";
+    height: 3px;
+    width: 36px;
+    border-radius: 999px;
+    background: rgba(120, 114, 102, 0.42);
+    transition: background-color 100ms ease, width 100ms ease;
+}
+.nbdev-lab-handle--s:hover::after,
+.nbdev-lab-canvas-shell[data-resizing="true"] .nbdev-lab-handle--s::after {
+    width: 48px;
+    background: var(--accent-main, #2b5f7e);
+}
+.nbdev-lab-handle--se {
+    right: -3px;
+    bottom: -3px;
+    width: 14px;
+    height: 14px;
+    cursor: nwse-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.nbdev-lab-handle--se::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid rgba(120, 114, 102, 0.5);
+    border-bottom: 2px solid rgba(120, 114, 102, 0.5);
+    border-bottom-right-radius: 2px;
+    transition: border-color 100ms ease;
+}
+.nbdev-lab-handle--se:hover::after,
+.nbdev-lab-canvas-shell[data-resizing="true"] .nbdev-lab-handle--se::after {
+    border-color: var(--accent-main, #2b5f7e);
+}
+.nbdev-lab-size-bubble {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 16;
+    pointer-events: none;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(29, 27, 23, 0.86);
+    color: #f7f5f0;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.nbdev-lab-size-bubble[hidden] {
+    display: none;
+}
+/* 作者规则里的 display: flex / inline-flex 会覆盖浏览器 UA 的 [hidden] 规则，统一收口以免隐藏控件仍占布局或拦截点击。 */
+.nbdev-lab-host [hidden] {
+    display: none !important;
 }
 .nbdev-lab-controls {
     position: absolute;
     top: 8px;
     right: 8px;
-    z-index: 12;
+    z-index: 14;
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     max-width: calc(100% - 16px);
     padding: 3px 6px;
     border-radius: 999px;
     border: 1px solid rgba(120, 114, 102, 0.24);
-    background: rgba(255, 255, 255, 0.86);
+    background: rgba(255, 255, 255, 0.88);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     color: #2b2924;
     font-size: 11.5px;
     line-height: 1.4;
-    opacity: 0.72;
+    opacity: 0.78;
     transition: opacity 120ms ease;
 }
 .nbdev-lab-host:hover .nbdev-lab-controls,
-.nbdev-lab-controls:focus-within {
+.nbdev-lab-controls:focus-within,
+.nbdev-lab-stage-wrap[data-constrained="true"] .nbdev-lab-controls {
     opacity: 1;
 }
 :root[data-nb-appearance="dark"] .nbdev-lab-controls {
     border-color: rgba(255, 255, 255, 0.16);
-    background: rgba(34, 35, 38, 0.86);
+    background: rgba(34, 35, 38, 0.88);
     color: #eceae4;
+}
+.nbdev-lab-preset-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+.nbdev-lab-ctrl-sep {
+    width: 1px;
+    height: 12px;
+    margin: 0 3px;
+    background: rgba(120, 114, 102, 0.25);
+    flex: none;
+}
+:root[data-nb-appearance="dark"] .nbdev-lab-ctrl-sep {
+    background: rgba(255, 255, 255, 0.16);
+}
+.nbdev-lab-dim-label {
+    padding: 0 5px;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: var(--text-muted, #6f6a60);
+    white-space: nowrap;
+}
+:root[data-nb-appearance="dark"] .nbdev-lab-dim-label {
+    color: #a6a198;
 }
 .nbdev-lab-ctrl-select {
     max-width: 160px;
@@ -216,6 +421,15 @@ const LAB_STYLE = `
     text-decoration: none;
     cursor: pointer;
     white-space: nowrap;
+}
+.nbdev-lab-ctrl-btn[aria-pressed="true"] {
+    background: rgba(43, 95, 126, 0.14);
+    color: var(--accent-text, #235370);
+    font-weight: 500;
+}
+:root[data-nb-appearance="dark"] .nbdev-lab-ctrl-btn[aria-pressed="true"] {
+    background: rgba(109, 164, 196, 0.22);
+    color: #85bad8;
 }
 .nbdev-lab-ctrl-btn:hover,
 .nbdev-lab-ctrl-link:hover {
@@ -327,6 +541,63 @@ const LAB_STYLE = `
     border-top-color: var(--accent-main, #1d5fd1);
     animation: nbdev-lab-spin 0.9s linear infinite;
 }
+.nbdev-lab-poster-wrap {
+    position: relative;
+    width: 100%;
+    background: var(--bg-panel, #faf9f6);
+}
+:root[data-nb-appearance="dark"] .nbdev-lab-poster-wrap {
+    background: var(--bg-panel, #222326);
+}
+.nbdev-lab-poster-img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.nbdev-lab-poster-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 14;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 16px);
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(120, 114, 102, 0.24);
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #4d4942;
+    font-size: 11.5px;
+    line-height: 1.4;
+}
+:root[data-nb-appearance="dark"] .nbdev-lab-poster-badge {
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(34, 35, 38, 0.9);
+    color: #c2bab0;
+}
+.nbdev-lab-poster-wake {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(43, 95, 126, 0.34);
+    background: rgba(43, 95, 126, 0.1);
+    color: #235370;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+}
+.nbdev-lab-poster-wake:hover {
+    background: rgba(43, 95, 126, 0.18);
+}
+:root[data-nb-appearance="dark"] .nbdev-lab-poster-wake {
+    border-color: rgba(109, 164, 196, 0.4);
+    background: rgba(109, 164, 196, 0.18);
+    color: #85bad8;
+}
 @keyframes nbdev-lab-spin {
     to { transform: rotate(360deg); }
 }
@@ -372,6 +643,7 @@ function readConfigFromElement(el: HTMLElement): InstanceConfig {
     const fixedHeight = normalizeFixedHeight(el.getAttribute("data-height"));
     const explicitMinHeight = parsePositiveInt(el.getAttribute("data-min-height"));
     const controls = el.getAttribute("data-controls")?.trim() === "none" ? "none" : "auto";
+    const rawPoster = el.getAttribute("data-poster")?.trim() ?? "";
     return {
         component,
         scene,
@@ -383,10 +655,12 @@ function readConfigFromElement(el: HTMLElement): InstanceConfig {
         fixedHeight,
         explicitMinHeight,
         controls,
+        poster: rawPoster === "" ? null : rawPoster,
     };
 }
 
 function configFromOptions(options: LabEmbedOptions): InstanceConfig {
+    const rawPoster = options.poster?.trim() ?? "";
     return {
         component: options.component.trim(),
         scene: (options.scene ?? "").trim(),
@@ -398,6 +672,7 @@ function configFromOptions(options: LabEmbedOptions): InstanceConfig {
         fixedHeight: normalizeFixedHeight(options.height),
         explicitMinHeight: parsePositiveInt(options.minHeight),
         controls: options.controls === "none" ? "none" : "auto",
+        poster: rawPoster === "" ? null : rawPoster,
     };
 }
 
@@ -433,6 +708,166 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         return instance.displayMode === "fill" ? DEFAULT_FILL_MIN_HEIGHT : DEFAULT_TIGHT_MIN_HEIGHT;
     }
 
+    function initialCanvasDims(vp: string): {width: number | null; height: number | null; preset: CanvasWidthPreset} {
+        if (vp === "phone") return {width: 390, height: null, preset: "390"};
+        if (vp === "tablet") return {width: 768, height: null, preset: "custom"};
+        if (vp === "1024" || vp === "700" || vp === "390") {
+            return {width: Number(vp), height: null, preset: vp};
+        }
+        const match = /^(\d{1,5})x(\d{1,5})$/u.exec(vp);
+        if (match) {
+            const w = Number(match[1]);
+            const width = w > 0 ? Math.min(MAX_CANVAS_WIDTH, Math.max(MIN_CANVAS_WIDTH, w)) : null;
+            const preset: CanvasWidthPreset = width === null ? "auto" : width === 1024 ? "1024" : width === 700 ? "700" : width === 390 ? "390" : "custom";
+            return {width, height: null, preset};
+        }
+        return {width: null, height: null, preset: "auto"};
+    }
+
+    function effectiveVpParam(instance: LabInstance): string {
+        if (instance.customWidth === null && instance.customHeight === null) {
+            return instance.config.vp && instance.config.vp !== "free" ? instance.config.vp : "free";
+        }
+        const w = instance.customWidth ?? 0;
+        const h = instance.customHeight ?? 0;
+        return w === 0 && h === 0 ? "free" : `${w}x${h}`;
+    }
+
+    function measureCanvasDims(instance: LabInstance): {width: number; height: number} {
+        const shellRect = instance.canvasShell.getBoundingClientRect();
+        const iframeRect = instance.iframe?.getBoundingClientRect();
+        const width = instance.customWidth ?? Math.round(shellRect.width || iframeRect?.width || 0);
+        const height = instance.customHeight ?? Math.round(iframeRect?.height || Number.parseFloat(instance.iframe?.style.height ?? "") || instance.lastAutoHeight || minHeightFor(instance));
+        return {width: Math.max(0, width), height: Math.max(0, height)};
+    }
+
+    function updateCanvasChrome(instance: LabInstance): void {
+        const constrained = instance.customWidth !== null;
+        instance.stageWrap.setAttribute("data-constrained", constrained ? "true" : "false");
+        instance.canvasShell.style.width = constrained ? `${instance.customWidth}px` : "100%";
+
+        if (instance.iframe && instance.customHeight !== null) {
+            instance.iframe.style.height = `${instance.customHeight}px`;
+        }
+
+        const showHandles = Boolean(instance.iframe && instance.iframe.isConnected) && !annotateMode;
+        for (const handle of instance.handles) {
+            handle.hidden = !showHandles;
+        }
+
+        const {width, height} = measureCanvasDims(instance);
+        if (instance.dimsLabel) {
+            instance.dimsLabel.textContent = width > 0 && height > 0 ? `${width} × ${height}` : "";
+            instance.dimsLabel.hidden = width <= 0 || height <= 0;
+        }
+        if (instance.sizeBubble) {
+            instance.sizeBubble.textContent = `${width} × ${height} px`;
+            instance.sizeBubble.hidden = !instance.draggingResize;
+        }
+        for (const [presetId, btn] of instance.presetButtons) {
+            btn.setAttribute("aria-pressed", instance.activePreset === presetId ? "true" : "false");
+        }
+        if (instance.resetBtn) {
+            instance.resetBtn.hidden = instance.customWidth === null && instance.customHeight === null;
+        }
+    }
+
+    function notifyIframeViewport(instance: LabInstance): void {
+        if (!instance.iframe?.contentWindow) return;
+        const w = instance.customWidth ?? 0;
+        const h = instance.customHeight ?? 0;
+        const vp = w === 0 && h === 0 ? "free" : `${w}x${h}`;
+        instance.iframe.contentWindow.postMessage({
+            type: "nb-lab:set-state",
+            embedId: instance.embedId,
+            vp,
+        }, "*");
+    }
+
+    function applyCanvasPreset(instance: LabInstance, preset: Exclude<CanvasWidthPreset, "custom">): void {
+        const spec = CANVAS_WIDTH_PRESETS.find((item) => item.id === preset);
+        if (!spec) return;
+        instance.activePreset = preset;
+        instance.customWidth = spec.width;
+        updateCanvasChrome(instance);
+        notifyIframeViewport(instance);
+        updateSceneControls(instance);
+    }
+
+    function resetCanvasSize(instance: LabInstance): void {
+        instance.activePreset = "auto";
+        instance.customWidth = null;
+        instance.customHeight = null;
+        if (instance.iframe && !instance.config.fixedHeight) {
+            const restored = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), instance.lastAutoHeight));
+            instance.iframe.style.height = `${restored}px`;
+        }
+        updateCanvasChrome(instance);
+        notifyIframeViewport(instance);
+        updateSceneControls(instance);
+    }
+
+    function startResizeDrag(instance: LabInstance, axis: ResizeAxis, downEvent: MouseEvent): void {
+        if (downEvent.button !== 0 || instance.destroyed || !instance.iframe) return;
+        downEvent.preventDefault();
+        downEvent.stopPropagation();
+
+        instance.cleanupDrag?.();
+        const shellRect = instance.canvasShell.getBoundingClientRect();
+        const stageRect = instance.stageWrap.getBoundingClientRect();
+        const iframeRect = instance.iframe.getBoundingClientRect();
+        const startX = downEvent.clientX;
+        const startY = downEvent.clientY;
+        const startWidth = instance.customWidth ?? Math.max(MIN_CANVAS_WIDTH, Math.round(shellRect.width || stageRect.width || 800));
+        const startHeight = instance.customHeight ?? Math.max(MIN_CANVAS_HEIGHT, Math.round(iframeRect.height || Number.parseFloat(instance.iframe.style.height) || minHeightFor(instance)));
+        const maxAvailableWidth = Math.max(MIN_CANVAS_WIDTH, Math.round((stageRect.width || startWidth) - 28));
+
+        instance.draggingResize = true;
+        instance.canvasShell.setAttribute("data-resizing", "true");
+        instance.iframe.style.pointerEvents = "none";
+        const prevUserSelect = document.body.style.userSelect;
+        document.body.style.userSelect = "none";
+        updateCanvasChrome(instance);
+
+        const onMove = (moveEvent: MouseEvent) => {
+            if (instance.destroyed) return;
+            const dx = moveEvent.clientX - startX;
+            const dy = moveEvent.clientY - startY;
+            if (axis === "e" || axis === "se") {
+                // 画布水平居中：右缘移动 dx，总宽变化 2 * dx，使右缘严格跟手。
+                const rawWidth = startWidth + dx * 2;
+                const clampedWidth = Math.min(Math.min(MAX_CANVAS_WIDTH, maxAvailableWidth), Math.max(MIN_CANVAS_WIDTH, Math.round(rawWidth)));
+                instance.customWidth = clampedWidth;
+                instance.activePreset = clampedWidth === 1024 ? "1024" : clampedWidth === 700 ? "700" : clampedWidth === 390 ? "390" : "custom";
+            }
+            if (axis === "s" || axis === "se") {
+                const rawHeight = startHeight + dy;
+                instance.customHeight = Math.min(MAX_EMBED_HEIGHT, Math.max(MIN_CANVAS_HEIGHT, Math.round(rawHeight)));
+            }
+            updateCanvasChrome(instance);
+        };
+
+        const finish = () => {
+            if (!instance.draggingResize) return;
+            instance.draggingResize = false;
+            instance.canvasShell.removeAttribute("data-resizing");
+            if (instance.iframe) instance.iframe.style.pointerEvents = "";
+            document.body.style.userSelect = prevUserSelect;
+            window.removeEventListener("mousemove", onMove);
+            window.removeEventListener("mouseup", finish);
+            window.removeEventListener("blur", finish);
+            instance.cleanupDrag = null;
+            updateCanvasChrome(instance);
+            notifyIframeViewport(instance);
+            updateSceneControls(instance);
+        };
+
+        instance.cleanupDrag = finish;
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", finish);
+        window.addEventListener("blur", finish);
+    }
+
     function buildLabUrl(instance: LabInstance, embed: boolean): string {
         const base = (instance.baseUrl ?? "").replace(/\/+$/u, "");
         const params = new URLSearchParams();
@@ -440,7 +875,8 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         params.set("c", instance.config.component);
         const scene = instance.currentScene || instance.config.scene;
         if (scene) params.set("s", scene);
-        if (instance.config.vp && instance.config.vp !== "free") params.set("vp", instance.config.vp);
+        const vp = effectiveVpParam(instance);
+        if (vp && vp !== "free") params.set("vp", vp);
         if (instance.config.theme) params.set("theme", instance.config.theme);
         params.set("cw", effectiveCw(instance.config));
         if (embed) {
@@ -525,6 +961,118 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         instance.bodyWrap.replaceChildren(card);
     }
 
+    function resolvePosterUrl(instance: LabInstance): string {
+        const rel = instance.config.poster ?? posterRelPathForLabEmbed({
+            component: instance.config.component,
+            scene: instance.config.scene,
+            checkout: instance.config.checkout,
+            vp: instance.config.vp,
+            theme: instance.config.theme,
+            cw: instance.config.cw,
+            backdrop: instance.config.backdrop,
+        });
+        try {
+            return new URL(rel, document.baseURI).href;
+        } catch {
+            return rel;
+        }
+    }
+
+    function canWakeMainFormalComponent(instance: LabInstance, missingCheckoutKey: string): boolean {
+        if (isDraftComponentName(instance.config.component)) return false;
+        const key = (missingCheckoutKey || instance.config.checkout || "").trim();
+        return key !== "" && key !== "main";
+    }
+
+    function wakeOnMain(instance: LabInstance): void {
+        if (instance.destroyed) return;
+        instance.config = {...instance.config, checkout: "main"};
+        if (instance.controlsBar) instance.controlsBar.hidden = false;
+        requestEnsure(instance, {retry: true});
+    }
+
+    function renderArchivePoster(instance: LabInstance, posterUrl: string, missingCheckoutKey: string): void {
+        if (instance.destroyed) return;
+        instance.iframe = null;
+        instance.ready = false;
+        if (instance.controlsBar) instance.controlsBar.hidden = true;
+
+        const wrap = document.createElement("div");
+        wrap.className = "nbdev-lab-poster-wrap";
+        wrap.setAttribute("data-nbdev-lab-poster", "true");
+
+        const img = document.createElement("img");
+        img.className = "nbdev-lab-poster-img";
+        img.src = posterUrl;
+        img.alt = `${instance.config.component}${instance.currentScene ? ` (${instance.currentScene})` : ""} 已归档快照`;
+        wrap.append(img);
+
+        const badge = document.createElement("div");
+        badge.className = "nbdev-lab-poster-badge";
+        badge.setAttribute("data-nbdev-skip", "");
+        const text = document.createElement("span");
+        text.textContent = "已归档快照 · 原分支已清理";
+        badge.append(text);
+
+        if (canWakeMainFormalComponent(instance, missingCheckoutKey)) {
+            const wakeBtn = document.createElement("button");
+            wakeBtn.type = "button";
+            wakeBtn.className = "nbdev-lab-poster-wake";
+            wakeBtn.setAttribute("data-nbdev-lab-wake-main", "true");
+            wakeBtn.textContent = "在 main 唤醒现行真机组件";
+            wakeBtn.addEventListener("click", () => wakeOnMain(instance));
+            badge.append(wakeBtn);
+        }
+
+        wrap.append(badge);
+        instance.bodyWrap.replaceChildren(wrap);
+        updateCanvasChrome(instance);
+    }
+
+    function renderMissingCheckoutFallback(instance: LabInstance, message: LabStatusMessage): void {
+        const missingKey = message.checkoutKey || instance.config.checkout || "";
+        const posterUrl = resolvePosterUrl(instance);
+
+        const showPlainMissingCard = () => {
+            if (instance.destroyed) return;
+            const actions: Array<{label: string; primary?: boolean; onClick: () => void}> = [];
+            if (canWakeMainFormalComponent(instance, missingKey)) {
+                actions.push({
+                    label: "在 main 唤醒现行真机组件",
+                    primary: true,
+                    onClick: () => wakeOnMain(instance),
+                });
+            }
+            renderStatusCard(
+                instance,
+                `找不到分支工作区「${missingKey}」`,
+                message.message ?? "该开发分支可能已合入并清理，无法唤醒对应的 Lab 服务。",
+                actions.length > 0 ? {actions} : {},
+            );
+        };
+
+        // 显式声明 data-poster 时直接展示归档海报；否则探测同源 `_posters/<sha12>.webp` 是否存在。
+        if (instance.config.poster) {
+            renderArchivePoster(instance, posterUrl, missingKey);
+            return;
+        }
+        if (typeof window.fetch === "function") {
+            const token = ++instance.probeToken;
+            void window.fetch(posterUrl, {method: "HEAD", cache: "no-store"})
+                .then((res) => {
+                    if (instance.destroyed || token !== instance.probeToken) return;
+                    if (res.ok) renderArchivePoster(instance, posterUrl, missingKey);
+                    else showPlainMissingCard();
+                })
+                .catch(() => {
+                    if (instance.destroyed || token !== instance.probeToken) return;
+                    showPlainMissingCard();
+                });
+            return;
+        }
+        showPlainMissingCard();
+    }
+
     function requestEnsure(instance: LabInstance, opts: {forceLowMem?: boolean; retry?: boolean} = {}): void {
         if (instance.destroyed) return;
         const label = instance.config.checkout ? `「${instance.config.checkout}」` : "当前分支";
@@ -594,9 +1142,12 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         iframe.src = src;
         iframe.title = `${instance.config.component}${instance.currentScene ? ` (${instance.currentScene})` : ""} 真机画布`;
         iframe.setAttribute("referrerpolicy", "no-referrer");
-        iframe.style.height = instance.config.fixedHeight ?? `${minHeightFor(instance)}px`;
+        iframe.style.height = instance.customHeight !== null
+            ? `${instance.customHeight}px`
+            : (instance.config.fixedHeight ?? `${minHeightFor(instance)}px`);
         instance.iframe = iframe;
         instance.bodyWrap.replaceChildren(iframe);
+        updateCanvasChrome(instance);
         updateSceneControls(instance);
 
         // 后台异步探测端口连通性：若服务端已报 ready，但浏览器本机无法连上（常见于 SSH 远程访问未转发该端口），提示完整转发命令。
@@ -635,6 +1186,43 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         bar.className = "nbdev-lab-controls";
         bar.setAttribute("data-nbdev-lab-controls", "true");
         bar.setAttribute("data-nbdev-skip", "");
+
+        const presetGroup = document.createElement("div");
+        presetGroup.className = "nbdev-lab-preset-group";
+        presetGroup.setAttribute("role", "group");
+        presetGroup.setAttribute("aria-label", "画布宽度预设");
+        for (const spec of CANVAS_WIDTH_PRESETS) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "nbdev-lab-ctrl-btn";
+            btn.textContent = spec.label;
+            btn.title = spec.title;
+            btn.setAttribute("data-nbdev-lab-preset", spec.id);
+            btn.setAttribute("aria-pressed", instance.activePreset === spec.id ? "true" : "false");
+            btn.addEventListener("click", () => applyCanvasPreset(instance, spec.id));
+            instance.presetButtons.set(spec.id, btn);
+            presetGroup.append(btn);
+        }
+
+        const dimsLabel = document.createElement("span");
+        dimsLabel.className = "nbdev-lab-dim-label";
+        dimsLabel.setAttribute("data-nbdev-lab-dims", "true");
+        dimsLabel.hidden = true;
+        instance.dimsLabel = dimsLabel;
+
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "nbdev-lab-ctrl-btn";
+        resetBtn.textContent = "复原";
+        resetBtn.title = "恢复自适应画布尺寸";
+        resetBtn.setAttribute("data-nbdev-lab-reset", "true");
+        resetBtn.hidden = instance.customWidth === null && instance.customHeight === null;
+        resetBtn.addEventListener("click", () => resetCanvasSize(instance));
+        instance.resetBtn = resetBtn;
+
+        const sep = document.createElement("span");
+        sep.className = "nbdev-lab-ctrl-sep";
+        sep.setAttribute("aria-hidden", "true");
 
         const sceneSelect = document.createElement("select");
         sceneSelect.className = "nbdev-lab-ctrl-select";
@@ -695,8 +1283,25 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         openLink.hidden = true;
         instance.openLink = openLink;
 
-        bar.append(sceneSelect, reloadBtn, fullscreenBtn, openLink);
+        bar.append(presetGroup, dimsLabel, resetBtn, sep, sceneSelect, reloadBtn, fullscreenBtn, openLink);
         return bar;
+    }
+
+    function createResizeHandle(instance: LabInstance, axis: ResizeAxis, label: string): HTMLElement {
+        const handle = document.createElement("div");
+        handle.className = `nbdev-lab-handle nbdev-lab-handle--${axis}`;
+        handle.setAttribute("data-nbdev-lab-resize", axis);
+        handle.setAttribute("data-nbdev-skip", "");
+        handle.setAttribute("role", "separator");
+        handle.setAttribute("aria-label", label);
+        handle.title = `${label}（双击复原）`;
+        handle.hidden = true;
+        handle.addEventListener("mousedown", (event) => startResizeDrag(instance, axis, event));
+        handle.addEventListener("dblclick", (event) => {
+            event.preventDefault();
+            resetCanvasSize(instance);
+        });
+        return handle;
     }
 
     function createInstance(el: HTMLElement, config: InstanceConfig): LabInstance {
@@ -707,6 +1312,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         seq += 1;
         const embedId = `lab-emb-${scopeId}-${seq}`;
         const requestId = `lab-req-${scopeId}-${seq}`;
+        const initDims = initialCanvasDims(config.vp);
 
         el.setAttribute("data-nbdev-lab-mounted", "true");
         el.setAttribute("data-nbdev-no-select", "");
@@ -718,8 +1324,18 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         stageWrap.className = "nbdev-lab-stage-wrap";
         stageWrap.style.minHeight = config.fixedHeight ?? `${config.explicitMinHeight ?? DEFAULT_TIGHT_MIN_HEIGHT}px`;
 
+        const canvasShell = document.createElement("div");
+        canvasShell.className = "nbdev-lab-canvas-shell";
+        canvasShell.setAttribute("data-nbdev-lab-canvas", "true");
+
         const bodyWrap = document.createElement("div");
         bodyWrap.className = "nbdev-lab-body";
+
+        const sizeBubble = document.createElement("div");
+        sizeBubble.className = "nbdev-lab-size-bubble";
+        sizeBubble.setAttribute("data-nbdev-lab-size-bubble", "true");
+        sizeBubble.setAttribute("data-nbdev-skip", "");
+        sizeBubble.hidden = true;
 
         const shield = document.createElement("div");
         shield.className = "nbdev-lab-annotate-shield";
@@ -732,8 +1348,14 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             el,
             config,
             stageWrap,
+            canvasShell,
             bodyWrap,
+            sizeBubble,
+            handles: [],
             controlsBar: null,
+            presetButtons: new Map(),
+            dimsLabel: null,
+            resetBtn: null,
             sceneSelect: null,
             openLink: null,
             shield,
@@ -743,6 +1365,13 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             currentScene: config.scene,
             scenes: [],
             displayMode: "tight",
+            activePreset: initDims.preset,
+            customWidth: initDims.width,
+            customHeight: initDims.height,
+            lastAutoHeight: config.explicitMinHeight ?? DEFAULT_TIGHT_MIN_HEIGHT,
+            draggingResize: false,
+            cleanupDrag: null,
+            resizeObserver: null,
             initialized: false,
             ready: false,
             queued: false,
@@ -755,7 +1384,13 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             probeFrame: null,
         };
 
-        stageWrap.append(bodyWrap);
+        const handleE = createResizeHandle(instance, "e", "拖拽调整画布宽度");
+        const handleS = createResizeHandle(instance, "s", "拖拽调整画布高度");
+        const handleSE = createResizeHandle(instance, "se", "拖拽调整画布宽与高");
+        instance.handles = [handleE, handleS, handleSE];
+
+        canvasShell.append(bodyWrap, handleE, handleS, handleSE, sizeBubble);
+        stageWrap.append(canvasShell);
         if (config.controls !== "none") {
             instance.controlsBar = buildControlsBar(instance);
             stageWrap.append(instance.controlsBar);
@@ -763,7 +1398,16 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         stageWrap.append(shield);
         el.replaceChildren(stageWrap);
 
+        if (typeof ResizeObserver === "function") {
+            const ro = new ResizeObserver(() => {
+                if (!instance.destroyed) updateCanvasChrome(instance);
+            });
+            ro.observe(canvasShell);
+            instance.resizeObserver = ro;
+        }
+
         renderSkeleton(instance, `等待载入 ${config.component}…`);
+        updateCanvasChrome(instance);
         instances.set(embedId, instance);
         byRequestId.set(requestId, instance);
         byElement.set(el, instance);
@@ -809,11 +1453,13 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             instance.scenes = Array.isArray(data.scenes) ? data.scenes : [];
             instance.displayMode = data.displayMode === "fill" ? "fill" : "tight";
             if (data.scene) instance.el.setAttribute("data-scene", data.scene);
-            if (!instance.config.fixedHeight && instance.iframe) {
-                const nextH = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), Math.ceil(Number(data.height) || 0)));
-                instance.iframe.style.height = `${nextH}px`;
+            const autoH = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), Math.ceil(Number(data.height) || 0)));
+            instance.lastAutoHeight = autoH;
+            if (!instance.config.fixedHeight && instance.customHeight === null && instance.iframe) {
+                instance.iframe.style.height = `${autoH}px`;
                 instance.stageWrap.style.minHeight = `${minHeightFor(instance)}px`;
             }
+            updateCanvasChrome(instance);
             updateSceneControls(instance);
             warmedUp = true;
             releaseInitSlot(instance);
@@ -821,11 +1467,19 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         }
 
         if (data.type === "nb-lab:resize") {
+            const required = Math.ceil(Number(data.requiredHeight) || Number(data.contentHeight) || 0);
+            const nextAutoH = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), required));
+            instance.lastAutoHeight = nextAutoH;
             if (!instance.config.fixedHeight && instance.iframe) {
-                const required = Math.ceil(Number(data.requiredHeight) || Number(data.contentHeight) || 0);
-                const nextH = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), required));
-                instance.iframe.style.height = `${nextH}px`;
+                if (instance.customHeight === null) {
+                    instance.iframe.style.height = `${nextAutoH}px`;
+                } else if (data.hasOpenOverlay) {
+                    instance.iframe.style.height = `${Math.min(MAX_EMBED_HEIGHT, Math.max(instance.customHeight, required))}px`;
+                } else {
+                    instance.iframe.style.height = `${instance.customHeight}px`;
+                }
             }
+            updateCanvasChrome(instance);
             return;
         }
 
@@ -913,11 +1567,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         }
 
         if (message.status === "missing_checkout") {
-            renderStatusCard(
-                instance,
-                `找不到分支工作区「${message.checkoutKey || instance.config.checkout || ""}」`,
-                message.message ?? "该开发分支可能已合入并清理，无法唤醒对应的 Lab 服务。",
-            );
+            renderMissingCheckoutFallback(instance, message);
             releaseInitSlot(instance);
             return;
         }
@@ -1052,6 +1702,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             if (instance.destroyed) continue;
             instance.shield.setAttribute("data-active", active ? "true" : "false");
             if (!active) clearInstanceProbe(instance);
+            updateCanvasChrome(instance);
         }
     }
 
@@ -1072,6 +1723,9 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             destroy() {
                 if (instance.destroyed) return;
                 instance.destroyed = true;
+                instance.cleanupDrag?.();
+                instance.resizeObserver?.disconnect();
+                instance.resizeObserver = null;
                 clearInstanceProbe(instance);
                 observer?.unobserve(instance.el);
                 releaseInitSlot(instance);

@@ -76,6 +76,7 @@ export type LabEmbedOptions = {
     height?: number | string;
     minHeight?: number;
     controls?: "auto" | "none";
+    poster?: string | null;
 };
 
 /** `window.nbdev.embedLab` 返回的控制器。 */

@@ -71,6 +71,9 @@ function makeShell(otherBoards: ShellHeaderContext["inboxArtifacts"]["value"] = 
         cycleAppearance: () => {},
         statusLines: computed(() => []),
         notices: computed(() => []),
+        labPool: computed(() => null),
+        labSleeping: ref(false),
+        sleepLabPool: () => {},
         attention: computed(() => 0),
         inboxArtifacts: computed(() => otherBoards),
     };
