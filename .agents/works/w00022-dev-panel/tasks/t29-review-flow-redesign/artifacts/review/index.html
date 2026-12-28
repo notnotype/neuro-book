@@ -471,8 +471,11 @@ details.summary-fold > summary:hover { background: var(--bg-sidebar); color: var
 .opt-card { padding: 9px 12px; }
 .dec-comment { grid-column: 2; grid-row: 3; height: 32px; margin-top: 6px; width: calc(100% - 100px); }
 .dec-foot { grid-column: 2; grid-row: 3; justify-self: end; margin: 6px 0 0; padding: 0; border: 0; }
-.embed-host, .embed-host iframe { height: 590px; }
-@media (max-width: 1024px) {
+.q-stage { min-height: calc(100vh - 20px); grid-template-rows: auto minmax(0, 1fr); }
+.visual-pane { height: calc(100vh - 190px); min-height: 460px; }
+.embed-host { flex: 1; min-height: 0; height: auto; }
+.embed-host iframe { height: 100% !important; }
+@media (max-width: 860px) {
     .decision-pane, .opt-list { grid-template-columns: minmax(0, 1fr); }
     .decision-pane > * { grid-column: 1; grid-row: auto; }
     .dec-comment { width: 100%; }
