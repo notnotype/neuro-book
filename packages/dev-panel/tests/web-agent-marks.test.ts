@@ -214,4 +214,102 @@ describe("页面内 Agent 标注渲染、分类开关、联动与回复（t27 �
         page.dispatchEvent(new page.Event("resize"));
         expect(wideLayout.classList.contains("is-stacked")).toBe(false);
     });
+
+    test("data-nbdev-marks-view=cards 直配局部大图卡：说明写在图上方、无编号胶囊无页顶图例、“不同意”就地留意见（t29 第 2 批）", async () => {
+        const files: Record<string, MarksDocument> = {
+            "http://127.0.0.1:4491/a/p/main/artifacts/board/marks/cards.json": DOC_B,
+        };
+        const fakeFetch = (async (input: string | URL | Request) => {
+            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+            const doc = files[url];
+            return doc ? new Response(JSON.stringify(doc), {status: 200, headers: {"Content-Type": "application/json"}}) : new Response("not found", {status: 404});
+        }) as unknown as typeof fetch;
+
+        const html = `
+            <div data-nbdev-compare>
+                <figure id="fig-cards" data-nbdev-marks="marks/cards.json" data-nbdev-marks-view="cards">
+                    <figcaption>定稿</figcaption>
+                    <img src="img/draft.webp" alt="定稿">
+                </figure>
+                <figure id="fig-real">
+                    <figcaption>真机</figcaption>
+                    <img src="img/real.webp" alt="真机">
+                </figure>
+            </div>
+        `;
+
+        const shell = new JSDOM("<!doctype html><body></body>", {url: "http://127.0.0.1:4490/"}).window;
+        const page = new JSDOM(`<!doctype html><body>${html}</body>`, {url: "http://127.0.0.1:4491/a/p/main/artifacts/board/index.html", runScripts: "outside-only"}).window;
+        Object.defineProperty(page, "parent", {configurable: true, get: () => shell});
+        Object.defineProperty(page, "fetch", {configurable: true, value: fakeFetch});
+
+        const sent: PageMessage[] = [];
+        shell.postMessage = ((message: unknown) => void sent.push(JSON.parse(JSON.stringify(message)) as PageMessage)) as typeof shell.postMessage;
+        page.eval(script);
+
+        await until(
+            () => page.document.querySelectorAll(".nbdev-mc-card").length,
+            (count) => count === 2,
+            2_000,
+            "直配局部大图卡渲染完成",
+        );
+
+        // 1. 不画图上编号胶囊，也不生成页顶编号图例条；每张卡上方写说明，下方并排定稿与真机局部裁图。
+        expect(page.document.querySelectorAll(".nbdev-mk-label").length).toBe(0);
+        expect(page.document.querySelectorAll("[data-nbdev-marks-bar]").length).toBe(0);
+        const cards = [...page.document.querySelectorAll<HTMLElement>(".nbdev-mc-card")];
+        expect(cards[0]?.querySelector(".nbdev-mc-title")?.textContent).toBe("收成一条");
+        expect(cards[0]?.querySelector(".nbdev-mc-desc")?.textContent).toBe("现在散成卡片");
+        expect(cards[0]?.querySelector(".nbdev-mc-sug")?.textContent).toBe("照稿子收成一条");
+        expect(cards[0]?.querySelectorAll("[data-nbdev-crop-viewport]").length).toBe(2);
+
+        // 2. 点击第一张卡右上角“不同意” -> 弹出回复浮层 -> 输入意见并保存 -> 发送结构化标注。
+        const objBtn = cards[0]!.querySelector<HTMLButtonElement>("button.nbdev-mc-disagree")!;
+        expect(objBtn.textContent).toBe("不同意");
+        objBtn.click();
+        const popRoot = page.document.querySelector("[data-nbdev-marks-popover]")!.shadowRoot!;
+        const ta = popRoot.querySelector<HTMLTextAreaElement>("textarea")!;
+        ta.value = "卡片保留现状更好看";
+        ta.dispatchEvent(new page.Event("input"));
+        popRoot.querySelector<HTMLButtonElement>("button.btn-primary")!.click();
+
+        const added = sent.find((msg): msg is Extract<PageMessage, {type: "nbdev:annotation-add"}> => msg.type === "nbdev:annotation-add");
+        expect(added?.annotation).toMatchObject({
+            target: {
+                page: null,
+                tag: "img",
+                excerpt: "收成一条",
+                mark: "绿1",
+                markId: "marks/cards.json#0",
+            },
+            note: "卡片保留现状更好看",
+        });
+
+        // 3. 宿主回推草稿后，卡片标出“已写意见”和“你的意见：…”。
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {
+                type: "nbdev:state",
+                questions: [],
+                disabledReason: null,
+                annotations: [{
+                    id: "ann-card-0",
+                    target: {
+                        page: null,
+                        selector: 'img[src="img/draft.webp"]',
+                        tag: "img",
+                        excerpt: "收成一条",
+                        box: {x: 15, y: 20, w: 40, h: 10},
+                        mark: "绿1",
+                        markId: "marks/cards.json#0",
+                    },
+                    note: "卡片保留现状更好看",
+                }],
+                canAnnotate: true,
+            } satisfies ShellMessage,
+            source: shell,
+        }));
+        expect(objBtn.textContent).toBe("已写意见");
+        expect(cards[0]?.classList.contains("is-objected")).toBe(true);
+        expect(cards[0]?.querySelector(".nbdev-mc-user-note")?.textContent).toContain("卡片保留现状更好看");
+    });
 });

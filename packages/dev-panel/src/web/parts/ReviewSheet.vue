@@ -3,7 +3,7 @@ import {Button} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, hasExplicitOtherOption, includesOtherValue, otherOptionValue} from "../../core/questions.js";
-import {ATTACHMENT_MISSING_TEXT, activeQuestionsInOrder, answerAttachmentUrl, answerText, buildAnswerSubmission, cancelEditDraftQuestion, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, evaluateAnswerDraft, formatSubmitLabel, isNewQuestion, isQuestionFilledInDraft, isQuestionOnPage, setDraftValue, staleText, startEditDraftQuestion, type AnswerDraft, type AnswerSubmission} from "../host/answers.js";
+import {ATTACHMENT_MISSING_TEXT, activeQuestionsInOrder, answerAttachmentUrl, answerText, buildAnswerSubmission, cancelEditDraftQuestion, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, evaluateAnswerDraft, formatSubmitLabel, hasLeadingQuestionNumber, isNewQuestion, isQuestionFilledInDraft, isQuestionOnPage, ownFlag, ownString, ownValue, safeAnswerString, setDraftValue, staleText, startEditDraftQuestion, type AnswerDraft, type AnswerSubmission} from "../host/answers.js";
 import type {UploadJob} from "../host/answer-uploads.js";
 import {relativeTime} from "../host/format.js";
 import type {AckRecord, AnswerAttachment, AnswerRecord, NotifyAttempt, NotifyJob, QuestionState} from "../host/types.js";
@@ -154,20 +154,20 @@ function singleLayout(state: QuestionState): "trough" | "chips" | "long-chips" {
 }
 
 function isEditingAnswered(state: QuestionState): boolean {
-    return state.state === "answered" && draft.value.editing[state.question.id] === true;
+    return state.state === "answered" && ownFlag(draft.value.editing, state.question.id);
 }
 
 /** 界面当前展示给用户的选中值：已答题未点改答时直接呈现已答值，改答中或待答时呈现草稿值。 */
 function currentValue(state: QuestionState): unknown {
     const id = state.question.id;
-    if (state.state === "answered" && !draft.value.editing[id]) return state.answer?.value;
-    return draft.value.values[id];
+    if (state.state === "answered" && !ownFlag(draft.value.editing, id)) return state.answer?.value;
+    return ownValue(draft.value.values, id);
 }
 
 function currentComment(state: QuestionState): string {
     const id = state.question.id;
-    if (state.state === "answered" && !draft.value.editing[id]) return state.answer?.comment ?? "";
-    return draft.value.comments[id] ?? "";
+    if (state.state === "answered" && !ownFlag(draft.value.editing, id)) return state.answer?.comment ?? "";
+    return ownString(draft.value.comments, id);
 }
 
 function hasAnswerSelected(state: QuestionState): boolean {
@@ -184,8 +184,8 @@ function isOtherSelected(state: QuestionState): boolean {
 function showNoteBox(state: QuestionState): boolean {
     const id = state.question.id;
     if (isOtherSelected(state)) return true;
-    if (state.state === "answered" && !draft.value.editing[id]) return (state.answer?.comment ?? "").trim() !== "";
-    return draft.value.commenting[id] === true || (draft.value.comments[id] ?? "").trim() !== "";
+    if (state.state === "answered" && !ownFlag(draft.value.editing, id)) return (state.answer?.comment ?? "").trim() !== "";
+    return ownFlag(draft.value.commenting, id) || ownString(draft.value.comments, id).trim() !== "";
 }
 
 function onPage(state: QuestionState): boolean {
@@ -203,18 +203,22 @@ function hasExtra(state: QuestionState): boolean {
 function canClearPending(state: QuestionState): boolean {
     if (state.state !== "open") return false;
     const id = state.question.id;
-    return draft.value.touched[id] === true
-        || draft.value.values[id] !== undefined
-        || (draft.value.comments[id] ?? "").trim() !== ""
+    return ownFlag(draft.value.touched, id)
+        || ownValue(draft.value.values, id) !== undefined
+        || ownString(draft.value.comments, id).trim() !== ""
         || draft.value.attachments.some((attachment) => attachment.questionId === id);
 }
 
 /** 已答题在未进入改答态被操作时，先平滑切入改答草稿，保证原回答与说明不丢失。 */
 function ensureEditableDraft(state: QuestionState): AnswerDraft {
-    if (state.state === "answered" && !draft.value.editing[state.question.id]) {
+    if (state.state === "answered" && !ownFlag(draft.value.editing, state.question.id)) {
         return startEditDraftQuestion(draft.value, state);
     }
     return draft.value;
+}
+
+function questionError(id: string): string {
+    return ownString(evaluation.value.problems, id) || ownString(props.errors, id);
 }
 
 function focusInputSelector(selector: string): void {
@@ -243,7 +247,8 @@ function toggleMulti(state: QuestionState, val: string): void {
     if (props.disabledReason !== null || props.pending) return;
     const base = ensureEditableDraft(state);
     const id = state.question.id;
-    const prev = Array.isArray(base.values[id]) ? [...(base.values[id] as string[])] : [];
+    const rawPrev = ownValue(base.values, id);
+    const prev = Array.isArray(rawPrev) ? [...(rawPrev as string[])] : [];
     const index = prev.indexOf(val);
     const added = index < 0;
     if (added) prev.push(val);
@@ -284,7 +289,7 @@ function openNote(state: QuestionState): void {
 
 function onAttachQuestion(state: QuestionState, files: File[]): void {
     if (props.disabledReason !== null || props.pending) return;
-    if (state.state === "answered" && !draft.value.editing[state.question.id]) {
+    if (state.state === "answered" && !ownFlag(draft.value.editing, state.question.id)) {
         draft.value = startEditDraftQuestion(draft.value, state);
     }
     emit("attach", state.question.id, files);
@@ -401,7 +406,7 @@ function historyEntries(answer: AnswerRecord): Array<{label: string; value: stri
         seen.add(id);
         const q = questionById.value.get(id);
         const label = q?.label ?? id;
-        const text = q ? answerText(q, value) : String(value);
+        const text = q ? answerText(q, value) : safeAnswerString(value);
         const rawComment = Object.hasOwn(answer.comments, id) ? answer.comments[id] : undefined;
         const comment = typeof rawComment === "string" ? rawComment.trim() : "";
         entries.push({label, value: text, comment});
@@ -706,7 +711,7 @@ defineExpose({focusQuestion});
                                 <div class="nbdev-open-head">
                                     <div class="nbdev-open-title-wrap">
                                         <span class="nbdev-open-q">
-                                            <span class="nbdev-num">{{ index + 1 }}</span> {{ state.question.label }}
+                                            <template v-if="!hasLeadingQuestionNumber(state.question.label)"><span class="nbdev-num">{{ index + 1 }}.</span>{{ " " }}</template>{{ state.question.label }}
                                         </span>
                                         <span v-if="isNewQuestion(state.question, latestVersion)" class="nbdev-cue-accent">新</span>
                                         <span v-if="!isQuestionOnPage(state.question)" class="nbdev-cue-muted">页面里没有</span>
@@ -943,8 +948,8 @@ defineExpose({focusQuestion});
                                     @remove="removeTile"
                                 />
 
-                                <p v-if="evaluation.problems[state.question.id] ?? errors[state.question.id]" class="nbdev-danger nbdev-small m-0" role="alert">
-                                    {{ evaluation.problems[state.question.id] ?? errors[state.question.id] }}
+                                <p v-if="questionError(state.question.id)" class="nbdev-danger nbdev-small m-0" role="alert">
+                                    {{ questionError(state.question.id) }}
                                 </p>
                             </ImageDropArea>
                         </div>

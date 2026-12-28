@@ -86,6 +86,7 @@ const DOM_GLOBALS = [
     "requestAnimationFrame",
     "cancelAnimationFrame",
     "ResizeObserver",
+    "DOMMatrix",
 ] as const;
 
 let sharedDom: JSDOM | null = null;
@@ -122,6 +123,20 @@ function bootstrapSharedDom(): JSDOM {
             disconnect() {}
         },
     });
+    if (!("DOMMatrix" in win)) {
+        Object.defineProperty(dom.window, "DOMMatrix", {
+            configurable: true,
+            writable: true,
+            value: class FakeDOMMatrix {
+                a = 1;
+                b = 0;
+                c = 0;
+                d = 1;
+                e = 0;
+                f = 0;
+            },
+        });
+    }
     Object.defineProperty(dom.window.HTMLElement.prototype, "scrollIntoView", {
         configurable: true,
         writable: true,

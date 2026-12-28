@@ -67,10 +67,16 @@ function mountHistory(initial: number[] = [0], at = initial.length - 1) {
             settle();
         },
         navigate: (value: boolean) => (navigating = value),
+        /** 与真实浏览器 history.replaceState 一致：只替换当前条目，不截断前进历史。 */
         replaceCurrent: (depth: number) => {
             entries[index] = depth;
-            entries.splice(index + 1);
         },
+        /** 与真实浏览器 history.pushState 一致：截断前进历史并压入新条目。 */
+        pushPage: (depth: number) => {
+            entries.splice(index + 1, entries.length, depth);
+            index += 1;
+        },
+        canForward: () => index < entries.length - 1,
         where: () => ({index, depth: entries[index], length: entries.length}),
     };
 }
@@ -164,29 +170,34 @@ describe("返回键先关最上面那层", () => {
         expect(history.where()).toMatchObject({index: 2, depth: 1});
     });
 
-    test("S8：开着 1 层或 2 层时切去别的页面，用 replace 就地覆盖垫层记录，历史里不留死 depth=1 条目，卸载注销也不反跳", () => {
-        // 1 层：[首页(0), 板A(0), 板A垫层(1)] -> 切去板B -> [首页(0), 板A(0), 板B(0)]
+    test("S8 + R4：开着 1 层或 2 层时切去别的页面，前后历史都不留死条目；2 层离页走退回 depth=0 再 push，截断前进死记录", () => {
+        const applyNav = (h: ReturnType<typeof mountHistory>, replace: boolean, releases: Array<() => void>) => {
+            h.navigate(true);
+            for (const release of releases) release();
+            if (replace) h.replaceCurrent(0);
+            else h.pushPage(0);
+            h.navigate(false);
+            h.layers.reconcile();
+        };
+
+        // 1 层且无前进历史：[首页(0), 板A(0), 板A垫层(1)] -> replace 覆盖 -> [首页(0), 板A(0), 板B(0)]
         const h1 = mountHistory([0, 0]);
         const releaseSheet = h1.open("sheet");
         expect(h1.where()).toEqual({index: 2, depth: 1, length: 3});
         const calls1: boolean[] = [];
         h1.layers.leave((replace) => {
             calls1.push(replace);
-            // 模拟 Vue Router 导航：先置 navigating=true、卸载旧页调 releaseSheet、再 replaceState 把当前项 depth 归 0。
-            h1.navigate(true);
-            releaseSheet();
-            h1.replaceCurrent(0);
-            h1.navigate(false);
-            h1.layers.reconcile();
+            applyNav(h1, replace, [releaseSheet]);
         });
         h1.settle();
         expect(calls1).toEqual([true]);
         expect(h1.where()).toEqual({index: 2, depth: 0, length: 3});
+        expect(h1.canForward()).toBe(false);
         // 从板B按一次返回直接到板A(depth=0)，没有任何死条目。
         h1.back();
         expect(h1.where()).toEqual({index: 1, depth: 0, length: 3});
 
-        // 2 层：[首页(0), 板A(0), 板A(1), 板A(2)] -> 切去板B -> 退 1 步到 depth=1 再 replace -> [首页(0), 板A(0), 板B(0)]
+        // 2 层（R4）：[首页(0), 板A(0), 板A(1), 板A(2)] -> 退 2 步回板A(0) 再 push 板B(0)，前进历史必须被截断（canForward=false）。
         const h2 = mountHistory([0, 0]);
         const r1 = h2.open("fullscreen");
         const r2 = h2.open("sheet");
@@ -194,18 +205,33 @@ describe("返回键先关最上面那层", () => {
         const calls2: boolean[] = [];
         h2.layers.leave((replace) => {
             calls2.push(replace);
-            h2.navigate(true);
-            r2();
-            r1();
-            h2.replaceCurrent(0);
-            h2.navigate(false);
-            h2.layers.reconcile();
+            applyNav(h2, replace, [r2, r1]);
         });
         h2.settle();
-        expect(calls2).toEqual([true]);
+        expect(calls2).toEqual([false]);
+        expect(h2.where()).toEqual({index: 2, depth: 0, length: 3});
+        expect(h2.canForward()).toBe(false);
+        // 在板B按前进无死记录可踩，停在板B；按返回一次直达板A(0)。
+        h2.forward();
         expect(h2.where()).toEqual({index: 2, depth: 0, length: 3});
         h2.back();
         expect(h2.where()).toEqual({index: 1, depth: 0, length: 3});
+
+        // 2 层关掉顶层后（当前 depth=1 但前进历史还挂着 depth=2）离页：同样退回 depth=0 再 push，截断前进死记录。
+        const h2Back = mountHistory([0, 0]);
+        const rb1 = h2Back.open("fullscreen");
+        h2Back.open("sheet");
+        h2Back.back();
+        expect([h2Back.where(), h2Back.canForward()]).toEqual([{index: 2, depth: 1, length: 4}, true]);
+        const calls2Back: boolean[] = [];
+        h2Back.layers.leave((replace) => {
+            calls2Back.push(replace);
+            applyNav(h2Back, replace, [rb1]);
+        });
+        h2Back.settle();
+        expect(calls2Back).toEqual([false]);
+        expect(h2Back.where()).toEqual({index: 2, depth: 0, length: 3});
+        expect(h2Back.canForward()).toBe(false);
 
         // 0 层：直接走 push（replace=false）。
         const h0 = mountHistory([0, 0]);
