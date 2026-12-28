@@ -128,9 +128,27 @@ describe("答复（场景 1、2）", () => {
         const posted = await panel.send("POST", "/api/answers", {workId: "w00001-seed", taskId: "t01-seed", artifactId: "review", version: 1, values: {layout: "cards", approve: true}, comments: {layout: "卡片更直观"}, note: null});
         expect([posted.status, posted.body.errors]).toEqual([200, []]);
         expect(posted.body.revisions.records).toBeGreaterThan(before);
-        // 回应一到，收件箱就不该再挂着刚答完的题。
-        expect((await panel.get("/api/overview")).body.data.inbox).toEqual([]);
+        // 回应一到，收件箱就不该再挂着刚答完的题；「最近交过」立刻能看到这次提交与未采纳状态（经局部刷新，不靠全量扫描）。
+        const afterOverview = (await panel.get("/api/overview")).body.data as {
+            inbox: unknown[];
+            recentSubmitted: Array<{artifactId: string; adoption: string; lastAnswer: {answerId: string; valueCount: number; items: Array<{questionId: string; answer: string}>; ackedAt: string | null}}>;
+        };
+        expect(afterOverview.inbox).toEqual([]);
         const answer = posted.body.data.answer as {answerId: string; submittedBy: unknown; values: unknown};
+        expect(afterOverview.recentSubmitted).toHaveLength(1);
+        expect(afterOverview.recentSubmitted[0]).toMatchObject({
+            artifactId: "review",
+            adoption: "waiting",
+            lastAnswer: {
+                answerId: answer.answerId,
+                valueCount: 2,
+                ackedAt: null,
+                items: [
+                    {questionId: "layout", answer: "卡片"},
+                    {questionId: "approve", answer: "同意"},
+                ],
+            },
+        });
         expect([answer.submittedBy, answer.values]).toEqual([{kind: "developer", device: "local"}, {layout: "cards", approve: true}]);
         expect((await git(fixture.main, "show", "--name-only", "--format=%s", "HEAD")).split("\n")).toEqual(["docs(w00001): t01 面板记下 review 的答复", "", `${ARTIFACT_DIR}/answers/${answer.answerId}.json`]);
         const view = await panel.get("/api/artifact/w00001-seed/t01-seed/review");

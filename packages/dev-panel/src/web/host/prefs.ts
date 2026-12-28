@@ -195,3 +195,37 @@ export function writeAnswerDraft(target: string, draft: AnswerDraft): void {
     if (hasDraftContent(draft)) write(`answer-draft:${target}`, JSON.stringify(draft));
     else remove(`answer-draft:${target}`);
 }
+
+/** 本机某块评审板还没提交的草稿摘要（首页待审行提示用，t29 第 1 批）。 */
+export type AnswerDraftSummary = {
+    questionCount: number;
+    annotationCount: number;
+    attachmentCount: number;
+    hasNote: boolean;
+    totalChanges: number;
+};
+
+export function summarizeAnswerDraft(draft: AnswerDraft): AnswerDraftSummary | null {
+    const touchedIds = new Set<string>();
+    for (const [id, flag] of Object.entries(draft.touched)) if (flag) touchedIds.add(id);
+    for (const [id, text] of Object.entries(draft.comments)) if (text.trim() !== "") touchedIds.add(id);
+    for (const attachment of draft.attachments) if (attachment.questionId !== null) touchedIds.add(attachment.questionId);
+    const questionCount = touchedIds.size;
+    const annotationCount = draft.annotations.length;
+    const attachmentCount = draft.attachments.length;
+    const hasNote = draft.note.trim() !== "" || draft.attachments.some((attachment) => attachment.questionId === null);
+    const totalChanges = questionCount + annotationCount + (hasNote ? 1 : 0);
+    if (totalChanges === 0) return null;
+    return {questionCount, annotationCount, attachmentCount, hasNote, totalChanges};
+}
+
+export function readAnswerDraftSummary(target: string): AnswerDraftSummary | null {
+    const value = read(`answer-draft:${target}`);
+    if (!value) return null;
+    try {
+        const parsed = parseAnswerDraft(JSON.parse(value));
+        return parsed ? summarizeAnswerDraft(parsed) : null;
+    } catch {
+        return null;
+    }
+}

@@ -52,6 +52,22 @@ export function overviewView(state: PanelState): {data: unknown; warnings: Warni
         const name = session.herdr?.status ?? "unmanaged";
         statusCounts[name] = (statusCounts[name] ?? 0) + 1;
     }
+    const recentSubmitted = status.works.flatMap((work) => work.tasks.flatMap((task) => task.artifacts.flatMap((artifact) => {
+        if (!artifact.lastAnswer) return [];
+        return [{
+            workId: work.workId,
+            workTitle: work.title,
+            taskId: task.taskId,
+            taskTitle: task.title,
+            artifactId: artifact.artifactId,
+            title: artifact.title,
+            version: artifact.version,
+            state: artifact.state,
+            waiting: artifact.waiting,
+            adoption: artifact.adoption,
+            lastAnswer: artifact.lastAnswer,
+        }];
+    }))).sort((left, right) => right.lastAnswer.submittedAt.localeCompare(left.lastAnswer.submittedAt) || right.lastAnswer.answerId.localeCompare(left.lastAnswer.answerId));
     return {
         data: {
             works: status.works.map((work) => ({
@@ -82,6 +98,7 @@ export function overviewView(state: PanelState): {data: unknown; warnings: Warni
                 })),
             })),
             inbox: status.inbox.map((item) => (item.kind === "question" ? {...item, askerActive: item.askedBy === null ? null : validKeys.has(item.askedBy)} : item)),
+            recentSubmitted,
             // Work 卡片“谁在动”与收件箱提问者的会话标题（t17）：从活动的快照里取，提问者不在活动里也有。
             sessionTitles: state.titlesFor([...status.works.flatMap((work) => work.activeLeases.map((lease) => lease.sessionKey)), ...status.inbox.map((item) => (item.kind === "question" ? item.askedBy : null))]),
             nextWorkNumber: status.nextWorkNumber,

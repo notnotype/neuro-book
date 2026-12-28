@@ -21,13 +21,41 @@ export type OverviewWork = {
     branch: string | null; checkoutKey: string | null; executionRule: string | null; uncommitted: boolean;
     taskCounts: Record<TaskStatus | "unset" | "invalid", number>; waiting: number; activeLeases: ActiveLease[]; tasks: OverviewTask[];
 };
-export type InboxQuestion = {kind: "question"; workId: string; taskId: string; artifactId: string; artifactTitle: string | null; questionId: string; label: string; type: string; version: number; since: number; askedBy: string | null; askerActive: boolean | null};
+export type InboxQuestion = {kind: "question"; workId: string; taskId: string; artifactId: string; artifactTitle: string | null; questionId: string; label: string; type: string; required?: boolean; version: number; since: number; askedBy: string | null; askerActive: boolean | null};
 export type ConflictLocation = {source: "main" | "worktree" | "ref"; checkout?: string; ref?: string; head?: string};
 export type InboxConflict = {kind: "number_conflict"; label: string; live: boolean; ids: Array<{id: string; live: boolean; locations: ConflictLocation[]}>};
 export type InboxItem = InboxQuestion | InboxConflict;
+export type ArtifactLastAnswerItem = {questionId: string; label: string; answer: string};
+export type ArtifactLastAnswer = {
+    answerId: string;
+    version: number;
+    submittedAt: string;
+    submittedBy: "developer" | "agent-transcribed";
+    valueCount: number;
+    annotationCount: number;
+    attachmentCount: number;
+    noteExcerpt: string | null;
+    items: ArtifactLastAnswerItem[];
+    ackedAt: string | null;
+};
+export type RecentSubmittedItem = {
+    workId: string;
+    workTitle: string | null;
+    taskId: string;
+    taskTitle: string | null;
+    artifactId: string;
+    title: string | null;
+    version: number | null;
+    state: "open" | "closed" | "unpublished";
+    waiting: number;
+    adoption: "none" | "waiting" | "adopted" | null;
+    lastAnswer: ArtifactLastAnswer;
+};
 export type Overview = {
     works: OverviewWork[];
     inbox: InboxItem[];
+    /** 最近交过答复的产物（按最近提交时间倒序，t29 第 1 批）。 */
+    recentSubmitted?: RecentSubmittedItem[];
     nextWorkNumber: string;
     sessions: {total: number; byStatus: Record<string, number>; unownedRuns: number; herdr: {available: boolean; mode: string}};
     /** 经 nbdev 起、还没结束的服务加无主的运行（左栏“在跑”的数，t14）。 */
@@ -52,7 +80,7 @@ export type Meta = {
     mainWritable: {ok: boolean; code: string | null; message: string | null};
 };
 
-export type ArtifactSummary = {artifactId: string; kind: string | null; title: string | null; version: number | null; state: "open" | "closed" | "unpublished"; publishedAt: string | null; waiting: number; adoption: "none" | "waiting" | "adopted" | null};
+export type ArtifactSummary = {artifactId: string; kind: string | null; title: string | null; version: number | null; state: "open" | "closed" | "unpublished"; publishedAt: string | null; waiting: number; adoption: "none" | "waiting" | "adopted" | null; lastAnswer?: ArtifactLastAnswer | null};
 export type DocumentEntry = {path: string; title: string | null};
 /** `/api/work` 的 Task：概览里的字段加上记录来源、租约与产物；不带概览才有的 `artifactCount`、`leaseCount`。 */
 export type TaskView = Omit<OverviewTask, "artifactCount" | "leaseCount"> & {

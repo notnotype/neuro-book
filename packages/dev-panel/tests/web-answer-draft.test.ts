@@ -2,6 +2,7 @@ import {describe, expect, test} from "bun:test";
 import {effectScope, nextTick, type EffectScope} from "vue";
 import {useAnswerDraft} from "../src/web/host/answer-draft.js";
 import {emptyAnswerDraft} from "../src/web/host/answers.js";
+import {readAnswerDraftSummary} from "../src/web/host/prefs.js";
 import {useWebEnv} from "./web-env.js";
 
 /**
@@ -81,5 +82,30 @@ describe("答复草稿", () => {
         // 图的 uploadId 不是暂存的 id 形状（被手改成路径）：整份不要，提交时不会拿它去引用。
         localStorage.setItem(`nbdev-panel:answer-draft:${REVIEW}`, JSON.stringify({values: {}, touched: {}, comments: {}, commenting: {}, editing: {}, note: "", attachments: [{uploadId: "../x", questionId: null, name: "a", mime: "image/png", size: 1, width: null, height: null}]}));
         expect(openPage(REVIEW).draft.value).toEqual(emptyAnswerDraft());
+    });
+
+    test("readAnswerDraftSummary 汇总未交题数、标注数与备注，无草稿返回 null（首页草稿提示）", async () => {
+        expect(readAnswerDraftSummary(REVIEW)).toBeNull();
+        const page = openPage(REVIEW);
+        const ann = {id: "ann-1", target: {page: null, selector: "#title", excerpt: "标题", tag: "h1", box: null, mark: null, markId: null}, note: "收短一点"};
+        page.draft.value = {
+            ...page.draft.value,
+            values: {q1: "a"},
+            touched: {q1: true},
+            comments: {q1: "理由", q2: "只写了说明"},
+            note: "整份备注",
+            annotations: [ann],
+        };
+        await nextTick();
+        expect(readAnswerDraftSummary(REVIEW)).toEqual({
+            questionCount: 2,
+            annotationCount: 1,
+            attachmentCount: 0,
+            hasNote: true,
+            totalChanges: 4,
+        });
+        page.clear();
+        await nextTick();
+        expect(readAnswerDraftSummary(REVIEW)).toBeNull();
     });
 });
