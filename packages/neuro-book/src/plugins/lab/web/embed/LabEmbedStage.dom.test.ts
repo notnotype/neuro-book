@@ -1,11 +1,13 @@
 import {afterEach, describe, expect, it} from "vitest";
 import {mount, type VueWrapper} from "@vue/test-utils";
-import {nextTick} from "vue";
+import {defineComponent, h, nextTick} from "vue";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {hostTextProvides} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
+import {defineDraftFixture} from "../fixtures/define";
+import {labFixtures} from "../fixtures";
 import LabEmbedStage from "./LabEmbedStage.vue";
 import type {LabEmbedCommand, LabEmbedEvent} from "./protocol";
 
@@ -219,6 +221,86 @@ describe("LabEmbedStage 裸舞台嵌入行为", () => {
         } finally {
             fixedMask.remove();
             Object.defineProperty(window, "innerHeight", {configurable: true, value: origInnerHeight});
+        }
+    });
+
+    it("Phase 2：无 .md 的 defineDraftFixture 草稿直接识别显式 displayMode 并挂载，且支持 nb-lab:probe 精确拾取子元素", async () => {
+        const DraftActionButton = defineComponent({
+            name: "DraftActionButton",
+            props: {label: {type: String, default: "默认按钮"}},
+            setup(props) {
+                return () => h("button", {type: "button", class: "nb-ui-btn"}, props.label);
+            },
+        });
+        const SyntheticDraftView = defineComponent({
+            name: "SyntheticDraftView",
+            props: {empty: {type: Boolean, default: false}},
+            setup(props) {
+                return () => h("div", {class: "draft-shell"}, [
+                    props.empty ? h("span", "空态提示") : h(DraftActionButton, {label: "连接服务"}),
+                ]);
+            },
+        });
+        const syntheticFixture = defineDraftFixture({
+            component: "SyntheticNoMdDraft999",
+            title: "无文档自由草稿",
+            displayMode: "fill",
+            scenes: [
+                {id: "default", label: "默认态"},
+                {id: "empty", label: "空态", props: {empty: true}},
+            ],
+            load: async () => ({default: SyntheticDraftView}),
+        });
+
+        labFixtures.push(syntheticFixture);
+        const origElementFromPoint = document.elementFromPoint;
+        try {
+            const ctx = mountEmbed("?embed=1&c=SyntheticNoMdDraft999&s=default&cw=light&embedId=emb-draft");
+            cleanups.push(ctx.cleanup);
+
+            const ready = await waitUntil(
+                "无 .md 草稿就绪并识别 fill displayMode",
+                () => ctx.events.find((e): e is Extract<LabEmbedEvent, {type: "nb-lab:ready"}> => e.type === "nb-lab:ready") ?? null,
+                {timeoutMs: 15_000},
+            );
+            expect(ready.displayMode).toBe("fill");
+            expect(ctx.wrapper.find("[data-lab-canvas]").classes()).toContain("nb-lab-embed-canvas--fill");
+            expect(ctx.wrapper.text()).toContain("连接服务");
+
+            // 标注态探针：命中的子按钮通过 describeNode 返回组件名、文本与矩形；舞台外坐标返回 null。
+            const btn = ctx.wrapper.find("button").element as HTMLElement;
+            btn.getBoundingClientRect = () => ({
+                top: 40,
+                left: 32,
+                right: 152,
+                bottom: 72,
+                width: 120,
+                height: 32,
+                x: 32,
+                y: 40,
+                toJSON: () => ({}),
+            });
+            document.elementFromPoint = (x: number, y: number) => (x === 60 && y === 50 ? btn : document.body);
+
+            ctx.sendCommand({type: "nb-lab:probe", embedId: "emb-draft", x: 60, y: 50});
+            const probed = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:probe-result"}> => e.type === "nb-lab:probe-result").at(-1);
+            expect(probed?.node).not.toBeNull();
+            expect(probed?.node?.tag).toBe("button");
+            expect(probed?.node?.text).toBe("连接服务");
+            expect(probed?.node?.componentName).toBe("DraftActionButton");
+            expect(probed?.node?.rect).toEqual({left: 32, top: 40, width: 120, height: 32});
+
+            ctx.sendCommand({type: "nb-lab:probe", embedId: "emb-draft", x: 1, y: 1});
+            const outside = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:probe-result"}> => e.type === "nb-lab:probe-result").at(-1);
+            expect(outside?.node).toBeNull();
+
+            // 切到带 props 的 empty 场景立即生效
+            ctx.sendCommand({type: "nb-lab:set-state", embedId: "emb-draft", scene: "empty"});
+            await waitUntil("草稿切换至空态", () => ctx.wrapper.text().includes("空态提示"), {timeoutMs: 5_000});
+        } finally {
+            document.elementFromPoint = origElementFromPoint;
+            const idx = labFixtures.indexOf(syntheticFixture);
+            if (idx >= 0) labFixtures.splice(idx, 1);
         }
     });
 });

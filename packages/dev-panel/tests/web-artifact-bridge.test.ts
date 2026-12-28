@@ -1118,6 +1118,51 @@ describe("产物页和页面的对话", () => {
             excerpt: "Lab: SettingsFieldRow (modified)",
             box: {x: 10, y: 10, w: 20, h: 20},
         });
+
+        // 5. Phase 2 标注态子组件精确拾取：悬停转发 nb-lab:probe，收到 nb-lab:probe-result 后单击生成高可读子组件标注锚点。
+        mockRect(iframe, {left: 40, top: 80, width: 480, height: 300});
+        page.document.elementsFromPoint = () => [shield, host, page.document.body];
+        const moveEv = new page.MouseEvent("pointermove", {bubbles: true, clientX: 120, clientY: 160});
+        page.document.dispatchEvent(moveEv);
+        await until(() => childMessages.some((m) => (m as {type?: string})?.type === "nb-lab:probe"), Boolean, 1_000, "发送 nb-lab:probe");
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:probe", embedId, x: 80, y: 80});
+
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {
+                type: "nb-lab:probe-result",
+                embedId,
+                node: {
+                    componentName: "NbButton",
+                    selector: "[data-lab-subject] > button",
+                    tag: "button",
+                    text: "连接服务",
+                    rect: {left: 48, top: 60, width: 96, height: 30},
+                },
+            },
+            source: fakeLabWin as unknown as Window,
+        }));
+
+        page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 120, clientY: 160}));
+        const overlayHost = page.document.querySelector("[data-nbdev-overlay-host]")!;
+        const popExcerpt = overlayHost.shadowRoot!.querySelector<HTMLElement>(".pop-excerpt")!;
+        expect(popExcerpt.textContent).toBe('Lab: SettingsFieldRow#modified › NbButton ("连接服务")');
+        const textarea = overlayHost.shadowRoot!.querySelector<HTMLTextAreaElement>(".pop-textarea")!;
+        textarea.value = "这个按钮对齐偏右 2px";
+        textarea.dispatchEvent(new page.Event("input", {bubbles: true}));
+        overlayHost.shadowRoot!.querySelector<HTMLFormElement>("form.popover")!.dispatchEvent(new page.Event("submit", {bubbles: true, cancelable: true}));
+        const addedAnn = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:annotation-add"}> => m.type === "nbdev:annotation-add").at(-1)!;
+        expect(addedAnn.annotation).toEqual({
+            note: "这个按钮对齐偏右 2px",
+            target: {
+                selector: "#lab-host",
+                tag: "button",
+                excerpt: 'Lab: SettingsFieldRow#modified › NbButton ("连接服务")',
+                box: {x: 10, y: 20, w: 20, h: 10},
+                page: null,
+            },
+        });
+
         send({type: "nbdev:annotate-mode", active: false});
         expect(shield.getAttribute("data-active")).toBe("false");
     });

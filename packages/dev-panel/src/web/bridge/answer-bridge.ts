@@ -128,6 +128,11 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
             post({type: "nbdev:annotate-exit"});
         },
         onComposerChange: () => pageLayers.refresh(),
+        labProbe: {
+            onPointerMove: (el, x, y) => labEmbed.probeAt(el, x, y),
+            resolveSubTarget: (el) => labEmbed.resolveSubTarget(el),
+            clear: () => labEmbed.clearProbes(),
+        },
     });
 
     const labEmbed = createLabEmbedController({
@@ -135,6 +140,7 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         getTheme: () => currentContext.theme,
         isInFrame: () => inFrame,
         getDevUrls: () => currentContext.devUrls,
+        onProbeChange: (el) => annotate.refreshHoverFor(el),
     });
 
     const agentMarks = createAgentMarksController({

@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>第 2 轮：编辑区顶栏与局部还原评审</title>
 <!--
-  所看即所问声明式评审板模板（t29 第 2 批）：零手写答题脚本、单行题条、局部大图配文字、点局部直看原图。
+  所看即所问声明式评审板模板（t29 第 2 批 + t30 真机直嵌）：零手写答题脚本、单行题条、真实 Lab 画布直嵌、局部大图配文字、点局部直看原图。
   - 直接引用 `/_nbdev/libs/` 离线共享库（tailwind.js、nb-ui-tokens.css、icons.js），零产物目录膨胀；
   - 题目加 `data-nbdev-layout="ribbon"` 自动在画面上方渲染 52–74px 单行题条，选择题自动附“其他，按我说的来”；
-  - 用 `data-nbdev-embed` 嵌入同产物活原型，配 `window.nbdev.stage.openFullscreen` 全屏试玩；
+  - `neuro-book` 正式组件与 Lab `drafts/` Vue 草稿首选 `<div data-nbdev-lab="...">` 真机直嵌（自动唤醒对应 checkout 开发服务，明暗同步、浮层防裁切、支持框选与子组件拾取标注，禁止硬编码端口号）；
+  - 非 `neuro-book` 独立原型用 `data-nbdev-embed` 嵌入同产物活原型，配 `window.nbdev.stage.openFullscreen` 全屏试玩；
   - 用 `data-nbdev-crop="x,y,w,h"` 零切图直接裁出局部细节，点图即看整屏原图并在底栏快捷作答；
   - 用 `data-nbdev-marks="..." data-nbdev-marks-view="cards"` 把说明直接写在 1:1 局部大图上方，不用编号。
   - 需要自绘交互选卡时，另按 docs/file-formats.md 加 `data-nbdev-ui="custom"` 并自行提供 `__other__` 选项。
@@ -41,14 +42,57 @@ body {
 </head>
 <body class="min-h-screen antialiased">
 <main class="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-5">
-    <!-- 第 1 题：单行题条 + 活原型并排对比 -->
+    <!-- 第 1 题（推荐主力形态）：单行题条 + Lab 真机组件/Vue 草稿双方案并排直嵌（同草稿分支，单 dev 服务支撑） -->
+    <section
+        data-nbdev-question="model-picker-arm"
+        data-nbdev-type="single"
+        data-nbdev-layout="ribbon"
+        data-nbdev-options="r1-a:方案 A 紧凑浮层直选|r1-b:方案 B 分组抽屉对比"
+        data-nbdev-recommend="r1-a"
+        class="flex flex-col gap-3"
+    >
+        <h2>模型选择交互用方案 A 紧凑浮层，还是方案 B 分组抽屉？</h2>
+        <p data-nbdev-desc>推荐方案 A：首屏直接点到常用模型，右上角可切场景与全屏试玩，切顶栏明暗实时同步。</p>
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <article class="panel-card">
+                <div class="panel-card-head">
+                    <span class="text-sm font-semibold">方案 A · 紧凑浮层直选（drafts/r1-a）</span>
+                    <span class="text-xs text-[var(--text-secondary)]" data-nbdev-skip>真机 Vue 草稿</span>
+                </div>
+                <div
+                    data-nbdev-lab="DraftModelPickerR1A"
+                    data-scene="default"
+                    data-checkout="w76-t14-drafts"
+                    data-cw="auto"
+                    data-min-height="360"
+                ></div>
+            </article>
+
+            <article class="panel-card">
+                <div class="panel-card-head">
+                    <span class="text-sm font-semibold">方案 B · 分组抽屉对比（drafts/r1-b）</span>
+                    <span class="text-xs text-[var(--text-secondary)]" data-nbdev-skip>真机 Vue 草稿</span>
+                </div>
+                <div
+                    data-nbdev-lab="DraftModelPickerR1B"
+                    data-scene="default"
+                    data-checkout="w76-t14-drafts"
+                    data-cw="auto"
+                    data-min-height="360"
+                ></div>
+            </article>
+        </div>
+    </section>
+
+    <!-- 第 2 题：单行题条 + 同产物纯 HTML 活原型并排对比（非 neuro-book 页面适用） -->
     <section
         data-nbdev-question="header-layout"
         data-nbdev-type="single"
         data-nbdev-layout="ribbon"
         data-nbdev-options="unified:A 单行合并顶栏|split:B 双行固定工具条"
         data-nbdev-recommend="unified"
-        class="flex flex-col gap-3"
+        class="flex flex-col gap-3 border-t border-[var(--divider)] pt-5"
     >
         <h2>章节标题与操作收成单行，还是保留双行工具条？</h2>
         <p data-nbdev-desc>推荐 A 单行合并：正文字数区多出 44px 高度，常驻按钮不抢注意力。</p>
