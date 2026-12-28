@@ -3,7 +3,9 @@ import {pathToFileURL} from "node:url";
 const W = new URL("../../../", import.meta.url).pathname; // .agents/works/
 const F = W + "w00076-ui-fidelity-and-ux-overhaul/tasks/t07-fidelity-bot-chat-delegates/artifacts/fidelity-list/img/";
 const R = (n, c = [0, 0, 1440, 900]) => ({file: F + n + ".webp", crop: [1464 + c[0], c[1], c[2], c[3]]});
-export default {title:'Bot 面板还原稿：稿子里哪些做得到，哪些做不到',url:pathToFileURL(W + "w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/bot-delegates/index.html").href,
+export default {title:'Bot 面板：融合清单与还原稿',intro:new URL('./gap-board.fusion.html', import.meta.url).pathname,
+nav:[['fusion','融合后和要你定的'],['merged','收掉的'],['start','开工']],
+crops:[{name:'q-wait',file:F+'t01.webp',crop:[1464+316,520,1116,372]},{name:'q-tray',file:F+'t01.webp',crop:[1464+316,536,700,190]},{name:'q-make',file:F+'t01.webp',crop:[460,580,830,300]},{name:'q-narrow',file:F+'t01.webp',crop:[0,0,1440,900]},{name:'q-head-draft',file:F+'t01.webp',crop:[292,6,1140,150]},{name:'q-head-real',file:F+'t01.webp',crop:[1464,0,1440,170]}],url:pathToFileURL(W + "w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/bot-delegates/index.html").href,
 footer:'逐项尺寸与全部 82 组图在同一任务的 fidelity-list。',
 why:{nav:'为什么不好看',title:'为什么总不如稿子好看',lead:'不是应用做不到。这六处都能照稿子做，上次没做。',
  draft:{file:F+'t01.webp',crop:[0,0,1440,900]},real:{file:F+'t01.webp',crop:[1464,0,1440,900]},items:[
@@ -18,12 +20,12 @@ screens:[
 {id:'chat',name:'聊天',real:R('t01'),go:async p=>{await p.click('[data-nav=chat]')},marks:[
  {c:'b',sel:['[data-nav=home]'],at:'bl',label:'主页',why:'应用里没有交办单，所以没有主页可放。',act:'加交办单，再做主页（第 3 批）'},
  {c:'b',sel:['[data-nav=memory]'],at:'br',label:'记忆与文件',why:'文件都在，只是没有这一页。',act:'做成独立一页（第 6 批）'},
- {c:'g',sel:['.chat-work-disclosure'],at:'out',label:'派出去的活收成一条',why:'应用有数据，现在散成一长串卡片和回执。',act:'照稿子收成一条'},
- {c:'b',sel:['.chat-delegate-anchor'],at:'out',label:'已立为交办',why:'没有交办单，这张卡没有东西可指。',act:'随交办单一起加'},
- {c:'b',sel:'.chat-composer-shell button',text:'立为交办',at:'out',label:'把这句立为交办',why:'没有交办单，点了没有去处。',act:'随交办单一起加'},
+ {c:'g',sel:['.chat-work-disclosure'],at:'out',label:'派出去的活收成一条',why:'应用有数据，现在散成一长串卡片和回执。',act:'照稿子收成一条，做完的回执也并进来'},
+ {c:'b',sel:['.chat-delegate-anchor'],at:'out',label:'已立为交办',why:'它和上面那条“派出去的活”说的是同一件事。',act:'融合后改为：不单做这张卡，上面那条直接写交办的名字（讨论 3）'},
+ {c:'b',sel:'.chat-composer-shell button',text:'立为交办',at:'out',label:'把这句立为交办',why:'常驻一个按钮，不如直接跟 Bot 说一句。',act:'融合后改为：不放按钮（讨论 3）'},
  {c:'r',sel:['#tbThemeBtn'],at:'bl',label:'昼夜切换重复',why:'工作台标题栏已经有一个。',act:'不放第二个'},
  {c:'r',sel:'.chat-composer-shell button',text:'审批',at:'bl',label:'审批的叫法不对',why:'应用里只有“都放手”和“执行前先问”，没有“放行写入”。',act:'外观照稿子，字用应用的'},
- {c:'r',sel:['.chat-composer-input'],at:'out',label:'漏画：当场要你批准时',why:'Bot 改文件前会停下来问你，稿子没画这时长什么样。',act:'问题卡放输入框上面，和正文同宽'},
+ {c:'r',sel:['.chat-composer-input'],at:'out',label:'漏画：当场要你批准时',why:'Bot 改文件前会停下来问你，稿子没画这时长什么样。',act:'融合后改为：平时一行“1 件等你”，点开就地答；改稿进详情'},
  {c:'r',sel:'#tbNewChatBtn',at:'br',label:'漏画：浮动窗、最大化',why:'真机有这几个按钮，稿子没画。',act:'留，收进更多菜单'},
  {c:'r',sel:'#chatAddImgBtn',at:'lf',label:'漏画：表情、用量',why:'真机输入框还有表情、模式和上下文用量。',act:'留，收进加号里'},
 ]},
@@ -50,19 +52,19 @@ screens:[
  {c:'r',sel:'.excerpt-grid > *',at:'lf',label:'卡里套卡',why:'一张卡里又放六张白卡，设置页也有。',act:'里层去边框，用留白分开'},
 ]},
 {id:'diff',name:'改稿确认，对着稿纸看',real:R('c01'),go:async p=>{await p.click('[data-open-delegate=del-ch42]');await p.waitForTimeout(350);await p.click('#detailTogglePaperBtn');await p.waitForTimeout(450);await p.evaluate(()=>document.getElementById('card-card-diff').scrollIntoView({block:'start'}))},marks:[
- {c:'g',sel:['#card-card-diff .hunk-block .hunk-split'],at:'tr',label:'像读稿子，不像读代码',why:'应用能对比改动，但用的是代码那种整行涂色。',act:'换正文字体，只标改动的字'},
- {c:'b',sel:['#card-card-diff .hunk-check-label'],at:'out',label:'逐段勾选',why:'现在只能整篇批准或整篇拒绝。',act:'加（第 5 批）'},
+ {c:'g',sel:['#card-card-diff .hunk-block .hunk-split'],at:'tr',label:'像读稿子，不像读代码',why:'应用能对比改动，但用的是代码那种整行涂色。',act:'换正文字体，只标改动的字；现有的两种看法和折叠都留'},
+ {c:'b',sel:['#card-card-diff .hunk-check-label'],at:'out',label:'逐段勾选',why:'现在只能整篇批准或整篇拒绝。',act:'加（第 5 批），没勾的那段能写一句原因退回去'},
  {c:'b',sel:['.paper-para.is-anchored'],at:'tr',label:'稿纸上标出要改的段',why:'稿纸不知道有哪张确认卡。',act:'加（第 5 批）'},
- {c:'r',sel:['.paper-chapter-h'],at:'inr',label:'稿纸另起一套字体',why:'你在编辑器里选好的字体、字号会对不上。',act:'跟编辑器设置走'},
+ {c:'r',sel:['.paper-chapter-h'],at:'inr',label:'稿纸另起一套字体',why:'你在编辑器里选好的字体、字号会对不上。',act:'融合后改为：不另做稿纸，用真的编辑器'},
 ]},
 {id:'done',name:'批准以后',real:R('c06'),go:async p=>{await p.click('[data-open-delegate=del-ch42]');await p.waitForTimeout(350);await p.click('#detailTogglePaperBtn');await p.waitForTimeout(400);await p.evaluate(()=>{const c=document.getElementById('card-card-diff');[...c.querySelectorAll('button')].find(b=>b.textContent.includes('批准落墨')).click()});await p.waitForTimeout(2200);await p.evaluate(()=>{const c=document.getElementById('card-card-diff');c.querySelector('.cc-footer').scrollIntoView({block:'end'})})},marks:[
- {c:'b',sel:'#card-card-diff button',text:'撤回这一步',at:'tr',label:'撤回这一步',why:'撤回的底子已经有，没有接到确认卡上。',act:'加（第 5 批）'},
+ {c:'b',sel:'#card-card-diff button',text:'撤回这一步',at:'tr',label:'撤回这一步',why:'撤回的底子已经有，没有接到确认卡上。',act:'加（第 5 批），底下就用现有的版本历史'},
  {c:'b',sel:'#card-card-diff .cc-footer *',text:'已写入',at:'tl',label:'办完的卡留在原处',why:'现在一批准卡就没了，回头查不到自己定过什么。',act:'加（第 4 批）'},
  {c:'r',sel:['#card-card-diff .cc-footer select','#card-card-diff .cc-footer .nb-select'],at:'bl',label:'撤回演练',why:'演示用的开关，不是产品功能。',act:'去掉'},
  {c:'r',sel:'.paper-para *',text:'已落墨更新',at:'bl',label:'“落墨”不好懂',why:'按钮和标签都在用这个词。',act:'写成“写进正文”'},
 ]},
 {id:'choice',name:'让你选',real:R('c04',[490,80,770,430]),go:async p=>{await p.click('[data-open-delegate=del-ch42]');await p.waitForTimeout(350);await p.evaluate(()=>{const c=[...document.querySelectorAll('.confirm-card')].find(c=>c.querySelector('.choice-opt'));c.id='X-choice';c.scrollIntoView({block:'center'})})},cropSel:'#X-choice',marks:[
- {c:'g',sel:['#X-choice .choice-opt'],at:'tr',label:'大块选项，带说明',why:'应用有选项和说明，画成了小圆圈。',act:'照做'},
+ {c:'g',sel:['#X-choice .choice-opt'],at:'tr',label:'大块选项，带说明',why:'应用有选项和说明，画成了小圆圈。',act:'一道单选照做；多题、多选、表单仍一起提交'},
  {c:'b',sel:['#X-choice .choice-star'],at:'out',label:'推荐哪个',why:'Bot 没法标出它推荐的一项。',act:'加（第 4 批）'},
  {c:'r',sel:'#X-choice *',text:'点击编号',at:'out',label:'一点就定',why:'手滑点错没有反悔的机会。',act:'点了就定，留几秒能改'},
 ]},
@@ -72,13 +74,13 @@ screens:[
 ]},
 {id:'memory',name:'记忆与文件',real:R('r01'),go:async p=>{await p.click('[data-nav=memory]');await p.waitForTimeout(300);await p.evaluate(()=>[...document.querySelectorAll('.mem-tree-pane *')].find(e=>e.textContent.trim()==='memory/timeline.md')?.click())},marks:[
  {c:'b',sel:['.quota-box'],at:'tl',label:'记忆用了多少',why:'应用有上限，但不告诉你用了多少。',act:'加（第 6 批）'},
- {c:'g',sel:['.mem-file-list'],at:'in',label:'文件列表',why:'现在藏在左侧名单里，点开跑到右边编辑器。',act:'挪进这一页'},
+ {c:'g',sel:['.mem-file-list'],at:'in',label:'文件列表',why:'现在藏在左侧名单里，点开跑到右边编辑器。',act:'挪进这一页，点文件仍用真的编辑器打开'},
  {c:'b',sel:['.mem-err-tag'],at:'out',label:'坏了能一键修',why:'现在只提示“文件头写坏了”，点不到修复。',act:'加（第 6 批）'},
  {c:'b',sel:'.memory-layout *',text:'常驻载入',at:'tl',label:'常驻开关',why:'现在要自己改文件头。',act:'加（第 6 批）'},
  {c:'r',sel:'.memory-layout *',text:'已自动隐藏',at:'bl',label:'内部细节',why:'“.created.json”“bot://”是程序的事。',act:'删掉'},
 ]},
 {id:'settings',name:'Bot 设置',real:R('g01'),go:async p=>{await p.click('#openBotSettingsBtn')},marks:[
- {c:'b',sel:'.apple-settings-col *',text:'模型引擎',starts:true,minWidth:680,at:'out',label:'每个 Bot 自己的模型',why:'现在模型跟着岗位或每场聊天走。',act:'加（第 7 批）'},
+ {c:'b',sel:'.apple-settings-col *',text:'模型引擎',starts:true,minWidth:680,at:'out',label:'每个 Bot 自己的模型',why:'现在模型跟着岗位或每场聊天走。',act:'加（第 7 批）：这里定缺省，聊天里改只影响那一场'},
  {c:'r',sel:'.apple-settings-col *',text:'等待回复期限',starts:true,minWidth:680,at:'out',label:'等你回复的期限',why:'和已定的“确认卡一直等你，没有期限”冲突。',act:'去掉'},
  {c:'r',sel:'.apple-settings-col *',text:'已启用',starts:true,minWidth:680,at:'out',label:'停用一个 Bot',why:'没说清停用后在跑的活和提醒怎么办。',act:'先不做'},
  {c:'b',sel:'.apple-settings-col *',text:'绑定作品',starts:true,minWidth:680,at:'out',label:'绑定作品',why:'现在派出去的活不知道在写哪本书。',act:'加（第 7 批），会影响能读写哪些文件'},
@@ -92,7 +94,7 @@ screens:[
  {c:'r',sel:['.sched-row:nth-of-type(2) .sched-line2'],at:'bl',label:'看不懂的一串',why:'“0 21 * * 0”是写给程序的，作者看不懂。',act:'只写“每周日 21:00”'},
 ]},
 {id:'side',name:'左侧名单',real:R('s02',[0,40,310,860]),crop:[0,0,290,900],go:async()=>{},marks:[
- {c:'b',sel:['.sb-search'],at:'out',label:'搜聊天和会话',why:'现在超过 8 个 Bot 才出现搜索，也只搜名字。',act:'加（第 2 批）'},
+ {c:'b',sel:['.sb-search'],at:'out',label:'搜聊天和会话',why:'现在超过 8 个 Bot 才出现搜索，也只搜名字。',act:'加（第 2 批），和会话那页共用一套搜索'},
  {c:'r',sel:['.bot-status-text'],at:'out',label:'2 个需要你',why:'真机直接写出在等什么，比这句有用。',act:'留真机的写法'},
  {c:'g',sel:'.session-row .sess-title',adjust:[-20,0,-118,143],at:'bl',label:'看得出是谁在做',why:'内置、外部、工作流各有图标；应用知道，没画出来。',act:'照做'},
  {c:'b',sel:['.work-badge'],at:'out',label:'属于哪本书',why:'会话没记作品。',act:'加（第 7 批），随绑定作品'},
