@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "review",
+    "answerId": "20261228T033654190Z-d8aee597",
+    "artifactVersion": 1,
+    "contentHash": "59cedf749530aa832b2e7439d385073128f0cc2141070506dbbe192105bf0cae",
+    "submittedAt": "2026-12-28T03:36:05.619Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "models-page-layout": "split-slim",
+        "add-provider-offline": "merge-allow-save",
+        "other-pages-fixes": [
+            "all"
+        ]
+    },
+    "comments": {},
+    "note": "记得UI风格要和当前这个设计设置界面的UI风格统一啊"
+}
