@@ -35,6 +35,24 @@ describe("BotFaceSwitch", () => {
         wrapper.unmount();
     });
 
+    it("无浅色底槽分段条：不画滑动槽指示器，文字预留粗体宽度，切到带角标项时角标继续占位不消失", async () => {
+        const wrapper = mount(BotFaceSwitch, {
+            props: {modelValue: "chat", options: OPTIONS, label: "切换"},
+            attachTo: document.body,
+        });
+        expect(wrapper.find("[data-segmented-indicator]").exists()).toBe(false);
+        expect(wrapper.get("[data-value='chat'] .bf-switch__label").attributes("data-label")).toBe("聊天");
+        expect(wrapper.get("[data-value='delegates'] .bf-switch__label").attributes("data-label")).toBe("委托单");
+        expect(wrapper.get("[data-value='files'] .bf-switch__label").attributes("data-label")).toBe("记忆与文件");
+
+        // 切到 delegates 选中态后，橙色计数徽标继续占位不消失
+        await wrapper.setProps({modelValue: "delegates"});
+        await nextTick();
+        expect(wrapper.get("[data-value='delegates']").classes()).toContain("is-active");
+        expect(wrapper.get("[data-value='delegates'] .bf-switch__count").text()).toBe("2");
+        wrapper.unmount();
+    });
+
     it("所在面板头宽小于 compactBelow 时自动收成图标与角标，不丢无障碍名称", async () => {
         const header = document.createElement("header");
         header.setAttribute("data-panel-head", "right");

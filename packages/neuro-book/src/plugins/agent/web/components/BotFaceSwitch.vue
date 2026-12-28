@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
- * Bot 面板头的分区切换（同名 .md）：对照定稿 `bot-delegates` `.tb-nav`，自然等高浅槽 + 真实滑动宣纸块 + 图标配文 + 暖橙胶囊角标。
- * 宽度收窄（右栏 300–450px 或 390px 窄屏）时按所在面板头宽度自动收成图标+角标，不溢出、不挤掉 Bot 名字。
+ * Bot 面板头的分区切换（同名 .md）：按 2026-12-28 通过稿画法（house-style.md / right-final/draft.html），
+ * 不用浅色底槽分段条，各项直接排开，选中的单独浮起一块（宣纸白面 + 轻阴影），图标与暖橙角标保留。
+ * 文字按粗体预留宽度，角标在选中与未选中间始终占位，确保来回切换时每一项的左边位置和宽度一个像素都不挪。
+ * 宽度收窄（右栏 300–450px 或 390px 窄屏）时按所在面板头宽度自动收成固定宽高图标按钮，角标挂图标右上角，同样零挪位。
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
@@ -29,35 +31,12 @@ const emit = defineEmits<{
 
 const rootRef = ref<HTMLElement | null>(null);
 const compact = ref(false);
-const pill = ref<{readonly left: number; readonly width: number; readonly ready: boolean; readonly animated: boolean}>({
-    left: 0,
-    width: 0,
-    ready: false,
-    animated: false,
-});
 
 const threshold = computed(() => props.compactBelow ?? (props.options.length >= 3 ? 480 : 320));
 const selectedIndex = computed(() => props.options.findIndex((opt) => opt.value === props.modelValue));
 const tabStopValue = computed(() => (selectedIndex.value >= 0 ? props.options[selectedIndex.value]!.value : (props.options[0]?.value ?? "")));
 
-function measurePill(animate: boolean): void {
-    const root = rootRef.value;
-    if (root === null) return;
-    const active = root.querySelector<HTMLElement>(`[data-value="${CSS.escape(props.modelValue)}"]`);
-    if (active === null || active.offsetWidth <= 0) {
-        pill.value = {...pill.value, ready: false};
-        return;
-    }
-    pill.value = {
-        left: active.offsetLeft,
-        width: active.offsetWidth,
-        ready: true,
-        animated: animate && pill.value.ready,
-    };
-}
-
 let headObserver: ResizeObserver | null = null;
-let selfObserver: ResizeObserver | null = null;
 
 function hostHeader(): HTMLElement | null {
     return rootRef.value?.closest<HTMLElement>("[data-panel-head], [data-agent-head], [data-companion-head]") ?? null;
@@ -69,43 +48,27 @@ function updateCompact(): void {
     const width = header.getBoundingClientRect().width;
     if (width <= 0) return;
     const next = width < threshold.value;
-    if (next !== compact.value) {
-        compact.value = next;
-        void nextTick(() => measurePill(false));
-    }
+    if (next !== compact.value) compact.value = next;
 }
 
 onMounted(() => {
     updateCompact();
-    void nextTick(() => measurePill(false));
     if (typeof ResizeObserver === "function") {
         const header = hostHeader();
         if (header !== null) {
-            headObserver = new ResizeObserver(() => {
-                updateCompact();
-                measurePill(false);
-            });
+            headObserver = new ResizeObserver(updateCompact);
             headObserver.observe(header);
-        }
-        if (rootRef.value !== null) {
-            selfObserver = new ResizeObserver(() => measurePill(false));
-            selfObserver.observe(rootRef.value);
         }
     }
 });
 
 onBeforeUnmount(() => {
     headObserver?.disconnect();
-    selfObserver?.disconnect();
+    headObserver = null;
 });
 
-watch(() => props.modelValue, () => {
-    void nextTick(() => measurePill(true));
-});
-
-watch(() => props.options.map((item) => `${item.value}:${item.label}:${item.count ?? 0}:${item.attention ? 1 : 0}`).join("|"), () => {
+watch(() => props.options.length, () => {
     updateCompact();
-    void nextTick(() => measurePill(false));
 });
 
 function select(value: string): void {
@@ -136,26 +99,18 @@ function onKeydown(event: KeyboardEvent): void {
     <div
         ref="rootRef"
         role="radiogroup"
-        class="bf-switch nb-ui-focus-ring-offset-within"
+        class="bf-switch"
         :class="{'is-compact': compact}"
         :aria-label="props.label"
         data-delegates-switch
         @keydown="onKeydown"
     >
-        <span
-            v-if="pill.ready"
-            class="bf-switch__pill"
-            :class="{'is-animated': pill.animated}"
-            :style="{transform: `translateX(${pill.left}px)`, width: `${pill.width}px`}"
-            data-segmented-indicator
-            aria-hidden="true"
-        />
         <button
             v-for="option in props.options"
             :key="option.value"
             type="button"
             role="radio"
-            class="bf-switch__tab"
+            class="bf-switch__tab nb-ui-focus-ring"
             :class="{'is-active': option.value === props.modelValue}"
             :data-value="option.value"
             :aria-checked="option.value === props.modelValue"
@@ -165,7 +120,7 @@ function onKeydown(event: KeyboardEvent): void {
             @click="select(option.value)"
         >
             <span :class="[option.iconClass, 'bf-switch__icon']" aria-hidden="true" />
-            <span class="bf-switch__label" :class="{'sr-only': compact}">{{ option.label }}</span>
+            <span class="bf-switch__label" :class="{'sr-only': compact}" :data-label="option.label">{{ option.label }}</span>
             <span v-if="option.count !== undefined && option.count > 0" class="bf-switch__count" aria-hidden="true">{{ option.count > 99 ? "99+" : option.count }}</span>
             <span v-else-if="option.attention" class="bf-switch__dot" aria-hidden="true" />
         </button>
@@ -173,51 +128,31 @@ function onKeydown(event: KeyboardEvent): void {
 </template>
 
 <style scoped>
-/* 面板头常经 Teleport 送进工作台头里，这里自带作用域圆角令牌，保证与白纸内圆角一致且不影响全局 nb-ui。 */
+/*
+ * 无浅色底槽分段条（house-style.md 2026-12-28 / right-final/draft.html `.r-nav`）：
+ * 各项直接排开，选中项单独浮起一块（宣纸白面 + 轻阴影）；面板头常经 Teleport 送进工作台头里，
+ * 因此组件自带圆角作用域，保证与白纸圆角一致且不影响全局 nb-ui。
+ */
 .bf-switch {
     --radius-control: 12px;
-    position: relative;
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    gap: 3px;
+    padding: 2px 1px;
+    background: transparent;
     user-select: none;
-}
-
-.bf-switch__pill {
-    position: absolute;
-    top: 2px;
-    bottom: 2px;
-    left: 0;
-    z-index: 0;
-    border-radius: calc(var(--radius-control) - 3px);
-    background: var(--panel-surface);
-    box-shadow:
-        0 1px 2px color-mix(in srgb, var(--shadow-color) 14%, transparent),
-        0 0 0 0.5px color-mix(in srgb, var(--text-main) 7%, transparent);
-    pointer-events: none;
-    will-change: transform, width;
-}
-
-.bf-switch__pill.is-animated {
-    transition:
-        transform var(--motion-move) var(--ease-layout),
-        width var(--motion-move) var(--ease-layout);
 }
 
 .bf-switch__tab {
     position: relative;
-    z-index: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 5px;
-    height: 28px;
-    padding: 0 11px;
-    border: 0;
+    height: 30px;
+    padding: 0 10px;
+    border: var(--border-w, 1px) solid transparent;
     border-radius: calc(var(--radius-control) - 3px);
     background: transparent;
     color: var(--text-secondary);
@@ -227,18 +162,47 @@ function onKeydown(event: KeyboardEvent): void {
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
-    outline: none;
-    transition: color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
-.bf-switch.is-compact .bf-switch__tab {
-    padding: 0 8px;
-    gap: 4px;
-}
-
-.bf-switch__tab:hover,
-.bf-switch__tab.is-active {
+.bf-switch__tab:hover {
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
     color: var(--text-main);
+}
+
+.bf-switch__tab.is-active {
+    border-color: color-mix(in srgb, var(--text-main) 9%, transparent);
+    background: var(--panel-surface);
+    color: var(--text-main);
+    font-weight: var(--weight-strong);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .bf-switch__tab:hover {
+    background: color-mix(in srgb, var(--bg-hover) 45%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .bf-switch__tab.is-active {
+    border-color: color-mix(in srgb, var(--text-main) 11%, transparent);
+    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 35%, transparent);
+}
+
+/* 粗体预留宽：选中态字重变粗时按钮宽度保持 0px 变化，不推挤相邻项。 */
+.bf-switch__label {
+    display: inline-grid;
+    align-items: center;
+    justify-items: center;
+}
+
+.bf-switch__label::after {
+    content: attr(data-label);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--weight-strong);
+    pointer-events: none;
+    user-select: none;
 }
 
 .bf-switch__icon {
@@ -253,6 +217,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 .bf-switch__count {
+    flex-shrink: 0;
     min-width: 17px;
     height: 17px;
     padding: 0 5px;
@@ -267,14 +232,40 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 .bf-switch__dot {
+    flex-shrink: 0;
     width: 6px;
     height: 6px;
     border-radius: var(--radius-pill);
     background: var(--status-warning);
 }
 
+/* 窄栏紧凑态：每个图标按钮固定 32×30px，角标与提醒点挂在图标右上角，选中切换零挪位。 */
+.bf-switch.is-compact .bf-switch__tab {
+    width: 32px;
+    height: 30px;
+    padding: 0;
+    gap: 0;
+}
+
+.bf-switch.is-compact .bf-switch__count {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    line-height: 14px;
+}
+
+.bf-switch.is-compact .bf-switch__dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .bf-switch__pill.is-animated {
+    .bf-switch__tab {
         transition: none;
     }
 }
