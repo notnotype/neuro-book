@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>不用分段切换条，换成什么</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:14px 18px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1400px;margin:0 auto;display:grid;gap:64px}
+.top{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin:0 0 10px}
+h2{font-size:18px;line-height:1.4;margin:0}
+.tabs{margin-left:auto;display:flex;gap:4px}
+.tabs button{font:inherit;font-size:13px;padding:4px 12px;border:0;border-radius:9px;background:none;color:inherit;opacity:.72;cursor:pointer}
+.tabs button:hover{opacity:1}
+.tabs button.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.rows{display:grid;gap:8px}.row{display:grid;grid-template-columns:210px minmax(0,1fr);gap:12px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.cols .row{grid-template-columns:1fr;grid-template-rows:auto 1fr;gap:8px}
+.crop{position:relative;height:var(--h);overflow:hidden;border-radius:12px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+.host{position:absolute;inset:0;height:100%;visibility:hidden}.host.ready{visibility:visible}
+[data-nbdev-option]{padding:10px 12px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:10px;cursor:pointer}
+[data-nbdev-option] small{display:block;font-size:12.5px;line-height:1.5;opacity:.72}
+[data-nbdev-option=other]{margin-top:8px}
+@media(max-width:900px){.row,.cols{grid-template-columns:1fr}}
+</style></head><body><main>
+<section data-nbdev-question="sw-page" data-nbdev-type="single" data-nbdev-label="换页的时候" data-scene="settings" style="--h:196px"><div class="top"><h2>1. 换页的时候，用哪种？</h2><div class="tabs"><button type="button" class="on" data-sc="settings">设置页顶上</button><button type="button" class="" data-sc="scope">设置左栏</button><button type="button" data-before>看现在的</button></div></div><div class="rows">
+<div class="row"><div data-nbdev-option="a">甲<small>选中的那个单独浮起一块，和你选的右侧栏顶头同一种</small></div><div class="crop"><div class="host" data-k="a" data-n="甲"></div></div></div>
+<div class="row"><div data-nbdev-option="b">乙<small>下面一道细线；左栏改成点开再选</small></div><div class="crop"><div class="host" data-k="b" data-n="乙"></div></div></div>
+<div class="row"><div data-nbdev-option="c">丙<small>选中的铺一层淡青色</small></div><div class="crop"><div class="host" data-k="c" data-n="丙"></div></div></div>
+</div><div data-nbdev-option="other">其他，按我说的来</div></section>
+<section data-nbdev-question="sw-view" data-nbdev-type="single" data-nbdev-label="换看法的时候" data-scene="titlebar" style="--h:170px"><div class="top"><h2>2. 换看法的时候：标题栏“场景、IDE”，用哪种？</h2><div class="tabs"><button type="button" data-before>看现在的</button></div></div><div class="rows">
+<div class="row"><div data-nbdev-option="a">甲<small>两个都看得见，选中的浮起一块</small></div><div class="crop"><div class="host" data-k="a" data-n="甲"></div></div></div>
+<div class="row"><div data-nbdev-option="b">乙<small>收成一个按钮，点开再选，多点一下</small></div><div class="crop"><div class="host" data-k="b" data-n="乙"></div></div></div>
+<div class="row"><div data-nbdev-option="c">丙<small>两个都看得见，选中的铺淡青色</small></div><div class="crop"><div class="host" data-k="c" data-n="丙"></div></div></div>
+</div><div data-nbdev-option="other">其他，按我说的来</div></section>
+<section data-nbdev-question="sw-filter" data-nbdev-type="single" data-nbdev-label="筛选的时候" data-scene="canon" style="--h:178px"><div class="top"><h2>3. 筛选的时候：设定的种类，用哪种？</h2><div class="tabs"><button type="button" data-before>看现在的</button></div></div><div class="rows">
+<div class="row"><div data-nbdev-option="a">甲<small>不画框，选中的浮起一块，带图标</small></div><div class="crop"><div class="host" data-k="a" data-n="甲"></div></div></div>
+<div class="row"><div data-nbdev-option="b">乙<small>每个都有细边，像小标签，不带图标</small></div><div class="crop"><div class="host" data-k="b" data-n="乙"></div></div></div>
+<div class="row"><div data-nbdev-option="c">丙<small>不画框，选中的铺淡青色，带图标</small></div><div class="crop"><div class="host" data-k="c" data-n="丙"></div></div></div>
+</div><div data-nbdev-option="other">其他，按我说的来</div></section>
+<section data-nbdev-question="sw-form" data-nbdev-type="single" data-nbdev-label="在设置里选一个值" data-scene="theme" style="--h:178px"><div class="top"><h2>4. 在设置里选一个值：主题的亮暗，用哪种？</h2><div class="tabs"><button type="button" data-before>看现在的</button></div></div><div class="rows">
+<div class="row"><div data-nbdev-option="a">甲<small>一个个分开的小块，选中的浮起来</small></div><div class="crop"><div class="host" data-k="a" data-n="甲"></div></div></div>
+<div class="row"><div data-nbdev-option="b">乙<small>普通的单选圆点</small></div><div class="crop"><div class="host" data-k="b" data-n="乙"></div></div></div>
+<div class="row"><div data-nbdev-option="c">丙<small>一个个分开的小块，选中的铺淡青色</small></div><div class="crop"><div class="host" data-k="c" data-n="丙"></div></div></div>
+</div><div data-nbdev-option="other">其他，按我说的来</div></section>
+<section data-nbdev-question="sw-level" data-nbdev-type="single" data-nbdev-label="选高低档位" data-scene="effort" style="--h:446px"><div class="top"><h2>5. 选高低档位：选模型时的思考档，用哪种？</h2><div class="tabs"><button type="button" data-before>看现在的</button></div></div><div class="cols">
+<div class="row"><div data-nbdev-option="a">甲<small>分开的小块</small></div><div class="crop"><div class="host" data-k="a" data-n="甲"></div></div></div>
+<div class="row"><div data-nbdev-option="b">乙<small>一条带刻度的线，一眼看出高低</small></div><div class="crop"><div class="host" data-k="b" data-n="乙"></div></div></div>
+<div class="row"><div data-nbdev-option="c">丙<small>分开的小块，带强弱小图标</small></div><div class="crop"><div class="host" data-k="c" data-n="丙"></div></div></div>
+</div><div data-nbdev-option="other">其他，按我说的来</div></section>
+</main><script>
+const wait=new Map();
+const say=(h,f)=>f.contentWindow.postMessage({type:"board:show",scheme:h.dataset.k,scene:h._s.dataset.scene,before:h._s._b},"*");
+addEventListener("message",e=>{for(const h of wait.keys()){const f=h.querySelector("iframe");if(f&&f.contentWindow===e.source){if(e.data?.type==="board:ready")say(h,f);if(e.data?.type==="board:done")h.classList.add("ready")}}});
+for(const s of document.querySelectorAll("section")){s._b=false;s.addEventListener("click",e=>{const t=e.target.closest("[data-sc]"),b=e.target.closest("[data-before]");if(!t&&!b)return;e.stopPropagation();
+if(t){s.dataset.scene=t.dataset.sc;s.querySelectorAll("[data-sc]").forEach(x=>x.classList.toggle("on",x===t))}else{s._b=!s._b;b.classList.toggle("on",s._b)}
+s.querySelectorAll(".host").forEach(h=>{const f=h.querySelector("iframe");if(f)say(h,f)})},true)}
+function mount(s){s._on=true;for(const h of s.querySelectorAll(".host")){h._s=s;h.classList.remove("ready");wait.set(h,1);window.nbdev.embed(h,"options.html",{height:"100%",title:h.dataset.n}).then(f=>{f.style.height=getComputedStyle(s).getPropertyValue("--h")})}}
+function drop(s){s._on=false;for(const h of s.querySelectorAll(".host")){wait.delete(h);h.replaceChildren()}}
+const start=()=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&!e.target._on)mount(e.target);else if(!e.isIntersecting&&e.target._on)drop(e.target)}),{rootMargin:"300px 0px"});document.querySelectorAll("section").forEach(s=>io.observe(s))};
+(function w(){window.nbdev?.embed?start():setTimeout(w,60)})();
+</script><template><div data-nbdev-embed="options.html"></div></template></body></html>
