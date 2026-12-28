@@ -1,4 +1,9 @@
 {
+    "editor": {
+        "placeholder": "Start writing",
+        "placeholderChapter": "Start writing this chapter",
+        "placeholderChapterWithOutline": "Outline is ready — start writing this chapter here"
+    },
     "image": {
         "missing": "{{name}} (not in the work, not shown)"
     },

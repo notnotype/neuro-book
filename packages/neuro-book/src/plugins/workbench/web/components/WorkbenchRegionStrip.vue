@@ -13,6 +13,7 @@ import "./panel-metrics.css";
 import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {entryTitle} from "../../shared/entry-count";
 import {useEntryIndicator} from "./use-entry-indicator";
+import {useEntryDragFlip} from "./use-drag-flip";
 
 /** 一个入口：区域里的一个容器（输出 41、47）。 */
 export interface RegionStripEntry {
@@ -91,6 +92,7 @@ function onEntryContextMenu(id: string, event: MouseEvent): void {
  */
 const rootEl = ref<HTMLElement | null>(null);
 const entriesEl = ref<HTMLElement | null>(null);
+const listEl = ref<HTMLElement | null>(null);
 const measureEl = ref<HTMLElement | null>(null);
 const rootWidth = ref<number | null>(null);
 const entryGap = ref(0);
@@ -134,6 +136,14 @@ const strip = computed(() => {
 const shownEntries = computed(() => props.entries.filter((entry) => strip.value.shown.includes(entry.id)));
 const moreItems = computed(() => props.entries.filter((entry) => strip.value.hidden.includes(entry.id)).map((entry) => ({label: titleOf(entry), id: entry.id, iconClass: entry.icon ?? PLACEHOLDER_ICON})));
 
+useEntryDragFlip({
+    container: listEl,
+    keys: () => shownEntries.value.map((entry) => entry.id),
+    active: () => props.placeholder !== null,
+    excludeKey: () => props.placeholder,
+    moveClass: "workbench-region-strip__frame--moving",
+});
+
 /** 按下态（下划线）是入口这一组里一个独立的块，区域切换容器、内容滚过去的那一次滑过去（`use-entry-indicator.ts`）。 */
 const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: indicatorStyle, onTransitionEnd: onIndicatorTransitionEnd} = useEntryIndicator({
     band: entriesEl,
@@ -163,9 +173,9 @@ const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: ind
                 :style="indicatorStyle"
                 @transitionend="onIndicatorTransitionEnd"
             ></span>
-            <!-- 换位时滑过去，只在拖动中开。条目外面要有一层元素：`Tooltip` 的根是 Fragment，`TransitionGroup` 记不到它的位置。 -->
-            <TransitionGroup tag="div" class="workbench-region-strip__list" :css="false" :move-class="placeholder !== null ? 'workbench-region-strip__frame--moving' : 'workbench-region-strip__frame--still'">
-                <div v-for="entry in shownEntries" :key="entry.id" class="workbench-region-strip__frame" data-entry-frame :class="{'workbench-region-strip__frame--placeholder': entry.id === placeholder}" :aria-hidden="entry.id === placeholder ? 'true' : undefined">
+            <!-- 换位时滑过去，只在拖动中开（`useEntryDragFlip`），非拖动期零 FLIP 测量。 -->
+            <div ref="listEl" class="workbench-region-strip__list">
+                <div v-for="entry in shownEntries" :key="entry.id" :data-flip-key="entry.id" class="workbench-region-strip__frame" data-entry-frame :class="{'workbench-region-strip__frame--placeholder': entry.id === placeholder}" :aria-hidden="entry.id === placeholder ? 'true' : undefined">
                     <Tooltip :text="entry.tooltip" side="bottom">
                         <button
                             type="button"
@@ -187,7 +197,7 @@ const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: ind
                         </button>
                     </Tooltip>
                 </div>
-            </TransitionGroup>
+            </div>
             <DropdownMenu v-if="moreItems.length > 0" :items="moreItems" side="bottom" align="start" @select="(id: string) => emit('select', id)">
                 <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="moreLabel" class="workbench-region-strip__more" data-region-more />
             </DropdownMenu>

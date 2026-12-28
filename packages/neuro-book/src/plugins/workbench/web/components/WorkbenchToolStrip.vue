@@ -10,6 +10,7 @@ import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {layoutStrip} from "../items/item-strip";
 import {entryCountText, entryTitle} from "../../shared/entry-count";
 import {useEntryIndicator} from "./use-entry-indicator";
+import {useEntryDragFlip} from "./use-drag-flip";
 import {useRailHandle} from "./use-rail-handle";
 import "./panel-metrics.css";
 
@@ -192,6 +193,7 @@ function onEntryContextMenu(id: string, event: MouseEvent): void {
  * 展开时条目区在网格里跨到下面那一行空着的 `1fr`，它自己的高就是能长到的高。
  */
 const bandEl = ref<HTMLElement | null>(null);
+const listEl = ref<HTMLElement | null>(null);
 const available = ref<number | null>(null);
 /** 条目区左右内边距之差：岛的软边有没有由主题定，换主题时入口跟着横挪一两个像素，选中的底色要重新量。 */
 const lean = ref(0);
@@ -248,6 +250,14 @@ const shownEntries = computed((previous?: ReadonlyArray<ToolStripEntry>) => {
     return previous !== undefined && sameItems(previous, next) ? previous : next;
 });
 const moreItems = computed(() => props.entries.filter((entry) => strip.value.hidden.includes(entry.id)).map((entry) => ({label: entryTitle(entry.label, entry.count), id: entry.id, iconClass: entry.icon ?? PLACEHOLDER_ICON})));
+
+useEntryDragFlip({
+    container: listEl,
+    keys: () => shownEntries.value.map((entry) => entry.id),
+    active: () => props.placeholder !== null,
+    excludeKey: () => props.placeholder,
+    moveClass: "workbench-tool-strip__frame--moving",
+});
 
 /** 按下的底色是条目区里一个独立的块（输出 22），侧栏切换容器、内容滚过去的那一次滑过去（`use-entry-indicator.ts`）。 */
 const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: indicatorStyle, onTransitionEnd: onIndicatorTransitionEnd} = useEntryIndicator({
@@ -371,9 +381,9 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
                 :style="indicatorStyle"
                 @transitionend="onIndicatorTransitionEnd"
             ></span>
-            <!-- 换位时滑过去，只在拖动中开。条目外面要有一层元素：`Tooltip` 的根是 Fragment，`TransitionGroup` 记不到它的位置。 -->
-            <TransitionGroup tag="div" class="workbench-tool-strip__list" :css="false" :move-class="placeholder !== null ? 'workbench-tool-strip__frame--moving' : 'workbench-tool-strip__frame--still'">
-                <div v-for="entry in shownEntries" :key="entry.id" class="workbench-tool-strip__frame" data-entry-frame :class="{'workbench-tool-strip__frame--placeholder': entry.id === placeholder}" :aria-hidden="entry.id === placeholder ? 'true' : undefined">
+            <!-- 换位时滑过去，只在拖动中开（`useEntryDragFlip`），非拖动期零 FLIP 测量。 -->
+            <div ref="listEl" class="workbench-tool-strip__list">
+                <div v-for="entry in shownEntries" :key="entry.id" :data-flip-key="entry.id" class="workbench-tool-strip__frame" data-entry-frame :class="{'workbench-tool-strip__frame--placeholder': entry.id === placeholder}" :aria-hidden="entry.id === placeholder ? 'true' : undefined">
                     <Tooltip :text="entry.tooltip" :side="entrySide">
                         <IconButton
                             size="lg"
@@ -395,7 +405,7 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
                     </Tooltip>
                     <Badge v-if="entry.count != null" size="sm" tone="accent" class="workbench-tool-strip__count" aria-hidden="true" :data-tool-count="entry.id">{{ entryCountText(entry.count) }}</Badge>
                 </div>
-            </TransitionGroup>
+            </div>
             <DropdownMenu v-if="moreItems.length > 0" :items="moreItems" :side="entrySide" align="end" @select="(id: string) => emit('select', id)">
                 <IconButton size="lg" icon-class="i-lucide-ellipsis" :aria-label="moreLabel" class="workbench-tool-strip__item" data-tool-more data-rail-item />
             </DropdownMenu>

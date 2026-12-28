@@ -452,11 +452,8 @@ let snappedTree: typeof treePlacement.value = null;
  */
 watch([layers, () => props.lifted?.key ?? null] as const, ([next, liftedKey], old) => {
     const previous = old?.[0];
-    // 分隔线的矩形变了要重新对齐设备像素。只有浮动窗在动时树没变，不用读 DOM。
-    if (treePlacement.value !== snappedTree) {
-        snappedTree = treePlacement.value;
-        snapHost.schedule();
-    }
+    const treeChanged = treePlacement.value !== snappedTree;
+    if (treeChanged) snappedTree = treePlacement.value;
     // 先判过渡，再停放：这一次有叶离开、要留着缩回去时，停放与内容层要把它当作还在（降到零），否则先丢了它最后的尺寸。
     const root = renderTree.value;
     const releasing = released;
@@ -474,6 +471,8 @@ watch([layers, () => props.lifted?.key ?? null] as const, ([next, liftedKey], ol
         swap: takeSwap(),
         ...(releasing.size === 0 ? {} : {released: releasing}),
     });
+    // 分隔线的矩形变了要重新对齐设备像素；正在过渡中时跳过（过渡结束的 `onSettled` 会统一对齐，中途量到的是旧位置）。
+    if (treeChanged && !moving.value) snapHost.schedule();
     lastGestures = new Set(floatGestures.value.keys());
     // 没有过渡时本来就不带标记，不用记（拖着缩放时每一帧都改矩形）。
     if (jumps.size > 0 && moving.value) holdFloatJumps(jumps);

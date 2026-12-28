@@ -28,8 +28,8 @@ export interface TabsAdaptOptions {
 export function useTabsAdapt(options: TabsAdaptOptions): Readonly<ShallowRef<TabsAdaptState>> {
     const adapt = shallowRef<TabsAdaptState>({level: 0, hidden: new Set()});
 
-    /** 量不到（还没挂上、不可见）时保持原状。 */
-    function measure(): void {
+    /** 量不到（还没挂上、不可见）时保持原状。优先采用 `ResizeObserver` 给出的根宽，减少同步 `clientWidth` 读取。 */
+    function measure(observedRootWidth?: number): void {
         const root = options.root.value;
         const layer = options.layer.value;
         const list = options.list.value;
@@ -39,7 +39,7 @@ export function useTabsAdapt(options: TabsAdaptOptions): Readonly<ShallowRef<Tab
         if (natural.length !== items.length) return;
         const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
         options.onNatural?.(Math.ceil(natural.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, natural.length - 1)));
-        const available = root.clientWidth;
+        const available = observedRootWidth !== undefined && observedRootWidth > 0 ? observedRootWidth : root.clientWidth;
         if (available <= 0) return;
         adapt.value = adaptTabs({
             items,
@@ -55,17 +55,52 @@ export function useTabsAdapt(options: TabsAdaptOptions): Readonly<ShallowRef<Tab
     }
 
     let observer: ResizeObserver | null = null;
+    let resizeFrame = 0;
+    let pendingWidth: number | undefined;
+    function cancelFrame(): void {
+        if (resizeFrame) {
+            cancelAnimationFrame(resizeFrame);
+            resizeFrame = 0;
+        }
+        pendingWidth = undefined;
+    }
     onMounted(() => {
-        if (typeof ResizeObserver === "function") observer = new ResizeObserver(() => measure());
+        if (typeof ResizeObserver === "function") {
+            observer = new ResizeObserver((entries) => {
+                for (const entry of entries) {
+                    if (entry.target === options.root.value) pendingWidth = Math.round(entry.contentRect.width);
+                }
+                if (typeof requestAnimationFrame !== "function") {
+                    const width = pendingWidth;
+                    pendingWidth = undefined;
+                    measure(width);
+                    return;
+                }
+                if (!resizeFrame) {
+                    resizeFrame = requestAnimationFrame(() => {
+                        resizeFrame = 0;
+                        const width = pendingWidth;
+                        pendingWidth = undefined;
+                        measure(width);
+                    });
+                }
+            });
+        }
         watch([options.root, options.layer], ([root, layer], _previous, onCleanup) => {
             if (observer === null || root === null || layer === null) return;
             observer.observe(root);
             observer.observe(layer);
-            onCleanup(() => observer?.disconnect());
+            onCleanup(() => {
+                observer?.disconnect();
+                cancelFrame();
+            });
             measure();
         }, {immediate: true});
     });
-    onBeforeUnmount(() => observer?.disconnect());
+    onBeforeUnmount(() => {
+        observer?.disconnect();
+        cancelFrame();
+    });
     // 选中项变了：在渲染之前重排（被收起来的那个要换出来），键盘移动后的焦点才能落到它上面。
     watch(options.selected, () => measure());
     watch(options.remeasureOn, () => void nextTick(measure));

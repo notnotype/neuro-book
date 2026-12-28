@@ -11,7 +11,7 @@ import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
 import {FloatWindowHandles, useDropTarget} from "@notnotype/nb-layout/vue";
 import FileIcon from "nbook/ui/file-icons/FileIcon.vue";
 import type {TextParams} from "@notnotype/nb-ui/text";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect} from "vue";
 import type {Component} from "vue";
 
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
@@ -22,7 +22,7 @@ import {buttonBudget, NO_TITLE_ACTIONS} from "nbook/ui/menus/title-actions";
 import type {TitleActionsModel} from "nbook/ui/menus/title-actions";
 
 import {editorTabKey, WORKBENCH_FILE_DROP} from "../../shared/contracts";
-import type {ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost} from "../../shared/contracts";
+import type {SceneTransitionMode, ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost} from "../../shared/contracts";
 import {editorTabIdOf} from "../../shared/editor-panels";
 import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND} from "../../shared/scenes";
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
@@ -55,6 +55,7 @@ import type {WorkbenchDragSource} from "../entry-drop";
 import type {ViewSource} from "../views/registry";
 import {useViewInstances} from "../views/view-instances";
 import type {EditorAreaContext, EditorTabDrag, MarginSheetSlot, RightEdge, PanelFrameControl} from "../contracts";
+import {sceneSwitchingKey} from "../contracts";
 import type {PanelHeadSlots} from "../views/view-head";
 import {mountEditorArea} from "../editor-area";
 import type {EditorAreaSource} from "../editor-area";
@@ -74,6 +75,7 @@ import WorkbenchToolStrip from "./WorkbenchToolStrip.vue";
 import WorkbenchFloatRailHandle from "./WorkbenchFloatRailHandle.vue";
 import type {ToolStripEntry, ToolStripItem, ToolStripSegment} from "./WorkbenchToolStrip.vue";
 import WorkbenchViewFrame from "./WorkbenchViewFrame.vue";
+import {useSceneTransition} from "./use-scene-transition";
 import type {ShellChrome, ViewInstanceRef} from "../titlebar/titlebar-source";
 import {SETTINGS_WINDOW_OPEN_KEY, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {SET_PART_HIDDEN_COMMAND} from "../commands/part-commands";
@@ -116,6 +118,8 @@ const props = defineProps<{
     onAdoptLocalService?: () => void;
     /** 点了状态栏本地服务浮层里的“本地服务设置…”。 */
     onOpenLocalServiceSettings?: () => void;
+    /** 场景与模式切换动画档位（设置 `nbook.workbench/sceneTransition`）；缺省 `crossfade`，减弱动效时自动回退 `none`。 */
+    sceneTransition?: SceneTransitionMode;
     /** 拖动时画不画落点分区（设置 `nbook.workbench/dropSectors`）；缺省画。 */
     dropSectors?: boolean;
     /** 拖动的手感（设置 `nbook.workbench/dragFeel`）；缺省实时布局。 */
@@ -172,6 +176,17 @@ const companionShown = computed(() => {
     // 消息视图已经浮着（IDE 模式里浮出的）：它就是这个场景里的对话，不再叠一个搭子。
     const view = findTab(doc.value, viewKey(AGENT_CONVERSATION_VIEW_ID));
     return view === null || !isFloating(doc.value, view.panel);
+});
+/** 首次挂出写作搭子后用 `v-show` + `inert` + `content-visibility: hidden` 保活，避免场景↔IDE 热切反复销毁重挂；插件撤下或出错时仍正常卸载。 */
+const companionEverShown = ref(false);
+watch(companionShown, (shown) => {
+    if (shown) companionEverShown.value = true;
+}, {immediate: true});
+const companionMounted = computed(() => {
+    if (!companionEverShown.value || props.scenes === undefined || props.companionHost === undefined) return false;
+    const current = props.companions?.current.value;
+    if (current == null || props.companions?.broken?.value.has(current.id) === true) return false;
+    return true;
 });
 const companionMode = computed(() => props.scenes?.state.companion.mode ?? "collapsed");
 /**
@@ -259,6 +274,8 @@ const COMPANION_CORNER_GAP = 8;
 let cornerObserver: ResizeObserver | null = null;
 let cornerMutations: MutationObserver | null = null;
 let observedCornerAnchor: HTMLElement | null = null;
+let cachedCornerBottom: number | null = null;
+let cornerMeasureFrame = 0;
 let reportedCorner = -1;
 /** 同一个量也写在外壳根上（`--workbench-corner-reserve`）：页面里贴右下角的浮钮（例如伏笔账本的“待排章”）按它往上让。 */
 const cornerReserve = ref(0);
@@ -268,9 +285,16 @@ function reportCorner(reserve: number): void {
     cornerReserve.value = reserve;
     props.reportCompanionCorner?.(reserve);
 }
-function measureCorner(anchor: HTMLElement): void {
-    const height = anchor.offsetHeight;
-    const bottom = Number.parseFloat(getComputedStyle(anchor).bottom);
+function readCornerBottom(anchor: HTMLElement): number {
+    if (cachedCornerBottom === null) {
+        const parsed = Number.parseFloat(getComputedStyle(anchor).bottom);
+        cachedCornerBottom = Number.isFinite(parsed) ? parsed : Number.NaN;
+    }
+    return cachedCornerBottom;
+}
+function measureCorner(anchor: HTMLElement, observedHeight?: number): void {
+    const height = observedHeight ?? anchor.offsetHeight;
+    const bottom = readCornerBottom(anchor);
     reportCorner(height > 0 && Number.isFinite(bottom) ? Math.ceil(height + bottom + COMPANION_CORNER_GAP) : 0);
 }
 function stopCornerTracking(): void {
@@ -279,6 +303,11 @@ function stopCornerTracking(): void {
     cornerMutations?.disconnect();
     cornerMutations = null;
     observedCornerAnchor = null;
+    cachedCornerBottom = null;
+    if (cornerMeasureFrame) {
+        cancelAnimationFrame(cornerMeasureFrame);
+        cornerMeasureFrame = 0;
+    }
 }
 function syncCornerAnchor(): void {
     const anchor = companionLayer.value?.querySelector<HTMLElement>("[data-floating-shell-collapsed]") ?? null;
@@ -286,6 +315,7 @@ function syncCornerAnchor(): void {
         cornerObserver?.disconnect();
         cornerObserver = null;
         observedCornerAnchor = null;
+        cachedCornerBottom = null;
         reportCorner(0);
         return;
     }
@@ -293,12 +323,29 @@ function syncCornerAnchor(): void {
         cornerObserver?.disconnect();
         cornerObserver = null;
         observedCornerAnchor = anchor;
+        cachedCornerBottom = null;
         if (typeof ResizeObserver !== "undefined") {
-            cornerObserver = new ResizeObserver(() => measureCorner(anchor));
+            const nativeObserver = Function.prototype.toString.call(ResizeObserver).includes("[native code]");
+            cornerObserver = new ResizeObserver((entries) => {
+                const entry = entries[entries.length - 1];
+                const h = entry?.borderBoxSize?.[0]?.blockSize ?? entry?.contentRect.height;
+                measureCorner(anchor, h !== undefined ? Math.round(h) : undefined);
+            });
             cornerObserver.observe(anchor);
+            if (!nativeObserver) measureCorner(anchor);
+            return;
         }
     }
-    measureCorner(anchor);
+    if (typeof requestAnimationFrame === "function") {
+        if (!cornerMeasureFrame) {
+            cornerMeasureFrame = requestAnimationFrame(() => {
+                cornerMeasureFrame = 0;
+                if (observedCornerAnchor !== null) measureCorner(observedCornerAnchor);
+            });
+        }
+    } else {
+        measureCorner(anchor);
+    }
 }
 watch([companionShown, companionMode, companionLayer], async () => {
     stopCornerTracking();
@@ -1202,6 +1249,21 @@ const statusProblems = computed(() => state.value.problems.map((problem) => ({re
 
 const surface = useTemplateRef<InstanceType<typeof WorkbenchSurface>>("surface");
 
+const sceneTransition = useSceneTransition({
+    surfaceRoot: () => surface.value?.rootElement() ?? null,
+    mode: () => workbenchMode.value,
+    sceneId: () => activeScene.value?.id ?? null,
+    sceneOrder: () => (props.scenes?.state.scenes ?? []).map((entry) => entry.id),
+    sidebarVisible: () => sidebarShowing.value,
+    preference: () => props.sceneTransition ?? "crossfade",
+    // 只结算残留动画，不改整棵工作台根的继承 CSS 变量（避免触发全子树 Style Recalc）；
+    // 屏蔽 470ms 几何过渡由下方传给 NestedGrid 的 `:gesturing` 零开销接管。
+    onSuppressChange: (suppressed) => {
+        if (suppressed) surface.value?.settleMotion();
+    },
+});
+provide(sceneSwitchingKey, () => sceneTransition.suppressGridMotion.value);
+
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 /** 在界面上、能接焦点：画出来了，也不在停放的内容里。 */
@@ -1475,7 +1537,20 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 
 <template>
     <div ref="hostEl" class="workbench-shell-host" tabindex="-1" @focusin="onHostFocusIn" @contextmenu="onOwnHeadContextMenu">
-        <div class="workbench-shell" data-workbench-shell :style="{'--workbench-corner-reserve': `${cornerReserve}px`, '--workbench-float-reserve': `${floatReserve}px`}" :data-workbench-mode="workbenchMode ?? 'ide'" :data-workbench-mode-ready="scenes === undefined || scenes.state.ready ? 'true' : undefined" :data-workbench-scene="workbenchMode === 'scene' ? (activeScene?.id ?? '') : undefined" :data-layout-diagnostics="diagnostics" :data-panel-count="panelCount">
+        <div
+            class="workbench-shell"
+            data-workbench-shell
+            :style="{'--workbench-corner-reserve': `${cornerReserve}px`, '--workbench-float-reserve': `${floatReserve}px`}"
+            :data-workbench-mode="workbenchMode ?? 'ide'"
+            :data-workbench-mode-ready="scenes === undefined || scenes.state.ready ? 'true' : undefined"
+            :data-workbench-scene="workbenchMode === 'scene' ? (activeScene?.id ?? '') : undefined"
+            :data-scene-transition="sceneTransition.effectiveMode.value"
+            :data-scene-transition-active="sceneTransition.active.value ? 'true' : undefined"
+            :data-scene-transition-dir="sceneTransition.lastDirection.value"
+            :data-scene-transition-sidebar="sceneTransition.lastSidebarKind.value"
+            :data-layout-diagnostics="diagnostics"
+            :data-panel-count="panelCount"
+        >
             <div class="workbench-shell__titlebar-slot" data-shell-titlebar :style="{height: titlebarHeight}">
                 <WorkbenchTitleBar
                     v-if="chrome !== undefined"
@@ -1517,7 +1592,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :projection="layout.actions.renderedPresentation()"
                 :lifted="liftedCard"
                 :dragging="dragSource !== null"
-                :gesturing="state.railPreview !== null"
+                :gesturing="state.railPreview !== null || sceneTransition.suppressGridMotion.value"
                 :floats="layout.actions.floats()"
                 :data-drag-feel="drag?.live.active.value === true ? 'live' : 'indicator'"
                 :data-live-preview="drag?.live.previewKey.value ?? 'none'"
@@ -1526,6 +1601,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :title-only-panels="titleOnlyPanelIds"
                 :own-heads="ownHeads"
                 :slot-panel="dragSlotPanel"
+                :stage-panel="stagePanel"
                 :swap="regionSwap"
                 context-key="workbench"
                 @extent="onExtent"
@@ -1700,8 +1776,17 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 </template>
             </WorkbenchSurface>
         </div>
-        <!-- 搭子是固定定位的浮层，不在网格里：它的形态与位置存在场景 store，停靠时经 dockedWidth 让主画布让位。 -->
-        <div v-if="companionShown && scenes !== undefined" ref="companionLayer" class="workbench-shell__companion contents" :style="{'--workbench-companion-shift': `${companionShift}px`}">
+        <!-- 搭子是固定定位的浮层，不在网格里：首次挂出后用 v-show + inert + content-visibility 保活，避免热切反复卸载重建。 -->
+        <div
+            v-if="companionMounted && scenes !== undefined"
+            v-show="companionShown"
+            ref="companionLayer"
+            class="workbench-shell__companion"
+            :class="companionShown ? 'contents' : 'workbench-shell__companion--parked'"
+            :inert="!companionShown"
+            :aria-hidden="!companionShown ? 'true' : undefined"
+            :style="{'--workbench-companion-shift': `${companionShift}px`}"
+        >
             <component
                 :is="companionHost"
                 :mode="scenes.state.companion.mode"
@@ -1738,6 +1823,11 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 
 <style scoped>
 /* 收着的搭子：右岛开着时停在岛的左边（`companionShift`）。 */
+.workbench-shell__companion--parked {
+    display: none;
+    content-visibility: hidden;
+}
+
 .workbench-shell__companion :deep([data-floating-shell-collapsed]) {
     translate: calc(var(--workbench-companion-shift, 0px) * -1) 0;
     transition: translate var(--motion-layout) var(--ease-layout);

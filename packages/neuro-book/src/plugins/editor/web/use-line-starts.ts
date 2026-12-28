@@ -12,10 +12,22 @@ export function useLineStarts(root: () => HTMLElement | null, wrap: () => boolea
     let stop: (() => void) | null = null;
 
     const mark = (): void => {
+        const frames = [...(root()?.querySelectorAll<HTMLElement>(".nb-tab-frame") ?? [])];
+        if (!wrap()) {
+            for (const frame of frames) {
+                if (frame.hasAttribute("data-line-start")) frame.removeAttribute("data-line-start");
+            }
+            return;
+        }
+        // 读-写分离：先收集全部 offsetTop，再统一更新属性，避免循环内交错读写导致逐项强制回流。
+        const tops = frames.map((frame) => frame.offsetTop);
         let top: number | null = null;
-        for (const frame of root()?.querySelectorAll<HTMLElement>(".nb-tab-frame") ?? []) {
-            frame.toggleAttribute("data-line-start", wrap() && frame.offsetTop !== top);
-            top = frame.offsetTop;
+        for (let i = 0; i < frames.length; i += 1) {
+            const frame = frames[i]!;
+            const nextTop = tops[i]!;
+            const isStart = nextTop !== top;
+            if (frame.hasAttribute("data-line-start") !== isStart) frame.toggleAttribute("data-line-start", isStart);
+            top = nextTop;
         }
     };
     const start = (): void => {

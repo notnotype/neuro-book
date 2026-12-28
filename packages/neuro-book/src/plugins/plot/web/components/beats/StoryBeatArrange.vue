@@ -3531,6 +3531,8 @@ const rootData = computed(() => ({
 }));
 
 let resizeObserver: ResizeObserver | null = null;
+let resizeFrame = 0;
+let pendingSizes = new Map<Element, {readonly width: number; readonly height: number}>();
 const frames = (n: number) =>
     new Promise<void>((resolve) => {
         let left = n;
@@ -3538,26 +3540,67 @@ const frames = (n: number) =>
         requestAnimationFrame(step);
     });
 
-function measureLayout() {
+function applyObservedSizes(observed: ReadonlyMap<Element, {readonly width: number; readonly height: number}>): void {
     const root = rootRef.value;
     const canvas = canvasRef.value;
     const sc = scrollRef.value;
-    if (root && root.clientWidth > 0) rootW.value = root.clientWidth;
     const area = splitRef.value?.$el as HTMLElement | undefined;
-    if (area && area.clientWidth > 0 && area.clientHeight > 0) {
-        areaW.value = area.clientWidth;
-        areaH.value = area.clientHeight;
+
+    const rootSize = root ? observed.get(root) : undefined;
+    const rw = rootSize ? rootSize.width : root?.clientWidth ?? 0;
+    if (rw > 0) rootW.value = rw;
+
+    const areaSize = area ? observed.get(area) : undefined;
+    const aw = areaSize ? areaSize.width : area?.clientWidth ?? 0;
+    const ah = areaSize ? areaSize.height : area?.clientHeight ?? 0;
+    if (aw > 0 && ah > 0) {
+        areaW.value = aw;
+        areaH.value = ah;
     }
-    if (canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
-        canvasW.value = canvas.clientWidth;
-        canvasH.value = canvas.clientHeight;
+
+    const canvasSize = canvas ? observed.get(canvas) : undefined;
+    const cw = canvasSize ? canvasSize.width : canvas?.clientWidth ?? 0;
+    const ch = canvasSize ? canvasSize.height : canvas?.clientHeight ?? 0;
+    if (cw > 0 && ch > 0) {
+        canvasW.value = cw;
+        canvasH.value = ch;
     }
-    if (sc && sc.clientWidth > 0 && sc.clientHeight > 0) {
-        viewW.value = sc.clientWidth;
-        viewH.value = sc.clientHeight;
+
+    const scSize = sc ? observed.get(sc) : undefined;
+    const vw = scSize ? scSize.width : sc?.clientWidth ?? 0;
+    const vh = scSize ? scSize.height : sc?.clientHeight ?? 0;
+    if (vw > 0 && vh > 0) {
+        viewW.value = vw;
+        viewH.value = vh;
     }
     measureCausalDockHeight();
     syncAxis();
+}
+
+function measureLayout() {
+    applyObservedSizes(new Map());
+}
+
+function onResizeEntries(entries: ReadonlyArray<ResizeObserverEntry>): void {
+    for (const entry of entries) {
+        const w = Math.round(entry.contentRect.width);
+        const h = Math.round(entry.contentRect.height);
+        pendingSizes.set(entry.target, {width: w, height: h});
+    }
+    if (typeof requestAnimationFrame !== "function") {
+        const snapshot = pendingSizes;
+        pendingSizes = new Map();
+        applyObservedSizes(snapshot);
+        return;
+    }
+    if (!resizeFrame) {
+        resizeFrame = requestAnimationFrame(() => {
+            resizeFrame = 0;
+            const snapshot = pendingSizes;
+            pendingSizes = new Map();
+            applyObservedSizes(snapshot);
+        });
+    }
 }
 
 function onRootPointerDown(ev: PointerEvent) {
@@ -3605,8 +3648,10 @@ onMounted(() => {
     const sc = scrollRef.value;
     measureLayout();
     sideFits.value = arrangeSideFits(areaW.value, areaH.value);
-    resizeObserver = new ResizeObserver(measureLayout);
+    resizeObserver = new ResizeObserver(onResizeEntries);
     if (root) resizeObserver.observe(root);
+    const area = splitRef.value?.$el as HTMLElement | undefined;
+    if (area) resizeObserver.observe(area);
     if (canvas) resizeObserver.observe(canvas);
     if (sc) resizeObserver.observe(sc);
 
@@ -3699,6 +3744,11 @@ onBeforeUnmount(() => {
     }
     offHistory();
     resizeObserver?.disconnect();
+    if (resizeFrame) {
+        cancelAnimationFrame(resizeFrame);
+        resizeFrame = 0;
+    }
+    pendingSizes.clear();
     stopModifierWatch();
     if (recentTimer !== null) clearTimeout(recentTimer);
     if (refusalTimer !== null) clearTimeout(refusalTimer);
