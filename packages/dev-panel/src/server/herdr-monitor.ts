@@ -187,14 +187,28 @@ export class HerdrMonitor {
         }
     }
 
+    private cancelConnecting(): void {
+        if (!this.connecting) return;
+        const stale = this.connecting;
+        this.connecting = null;
+        this.connectingKey = "";
+        stale.close();
+    }
+
     /** pane 集合变了就换一条订阅连接：新的回 `subscription_started` 之后才关旧的，再对账一次补上换线期间的变化。 */
     private ensureSubscription(): void {
         // 正在退避等待时（例如订阅断开前发出的快照晚回来）不再发起重连，交给退避定时器到点再试。
         if (!this.client || this.stopped || this.retryTimer !== null) return;
         const agentPanes = this.state.panes.filter((pane) => pane.agent !== null).map((pane) => pane.paneId).sort();
         const key = agentPanes.join(",");
-        if (this.subscription && key === this.subscribedPanes) return;
+        if (this.subscription && key === this.subscribedPanes) {
+            // pane 集合短时抖动回到当前已订阅集合时，及时关掉在途的旧换线连接，防止它晚连上顶掉健康订阅。
+            this.cancelConnecting();
+            return;
+        }
         if (this.connecting && key === this.connectingKey) return;
+        // 目标集合又变了：先关掉在途的旧连接，避免悬挂到超时或 stop() 时漏关。
+        this.cancelConnecting();
         const subscriptions = [...GLOBAL_EVENTS.map((type) => ({type})), ...agentPanes.map((paneId) => ({type: "pane.agent_status_changed", pane_id: paneId}))];
         const next = this.client.subscribe(subscriptions, (event) => this.onEvent(event), (line) => this.log(`herdr 订阅里有一行读不懂，已跳过：${line.slice(0, 200)}`));
         this.connecting = next;
@@ -223,10 +237,13 @@ export class HerdrMonitor {
             }, this.timings.stableMs);
             void this.refresh();
         }, (error: unknown) => {
-            if (this.connecting === next) {
+            const superseded = this.connecting !== next;
+            if (!superseded) {
                 this.connecting = null;
                 this.connectingKey = "";
             }
+            // 已被更新的连接取代、停机或当前已有健康订阅时，旧连接晚失败不能覆写 mode。
+            if (this.stopped || superseded || this.subscription !== null) return;
             this.log(`herdr 订阅没有开始：${error instanceof Error ? error.message : String(error)}`);
             this.update({mode: this.state.available ? "polling" : "unavailable"});
         });

@@ -5,7 +5,7 @@ import {unsafePathReason} from "../src/core/paths.js";
 import {readTaskRecord} from "../src/core/records.js";
 import {listCheckouts, locateRepository} from "../src/core/repo.js";
 import {createNameIndexCache, searchCheckouts, validateSearchQuery, type SearchHit} from "../src/core/search.js";
-import {readTransitionState} from "../src/core/status.js";
+import {readProjectRecords, readTransitionState} from "../src/core/status.js";
 import {readTaskDetail} from "../src/core/task-detail.js";
 import {createHerdrClient, HERDR_PANEL_READ_METHODS, HERDR_READ_METHODS, type HerdrEvent} from "../src/herdr/client.js";
 import {claudePane, shellPane, startFakeHerdr, type FakeHerdr} from "./fake-herdr.js";
@@ -169,5 +169,49 @@ describe("herdr 的快照与订阅", () => {
         fake.overrides["events.subscribe"] = {code: "invalid_params", message: "bad"};
         await expect(client.subscribe([], () => undefined).ready).rejects.toMatchObject({code: "invalid_params"});
         expect(fake.requests.filter((request) => request.method === "session.snapshot")).toHaveLength(1);
+    });
+});
+
+describe("status.ts 答复摘要容错（M6）", () => {
+    test("合法题号 constructor（无对应 comment）与不可转字符串的坏值都不拖垮 readProjectRecords", async () => {
+        const fixture = await createFixture("panel-status-m6");
+        const dir = ".agents/works/w00001-seed/tasks/t01-seed/artifacts/review";
+        await fixture.write(`${dir}/index.html`, [
+            "<!doctype html><title>原型碰撞测试</title>",
+            '<section data-nbdev-question="constructor" data-nbdev-type="single"><h2>构造器题</h2>',
+            '<div data-nbdev-option="a"><h3>甲</h3></div><div data-nbdev-option="b"><h3>乙</h3></div></section>',
+            '<section data-nbdev-question="q2" data-nbdev-type="text"><h2>自由输入</h2></section>',
+        ].join("\n"));
+        const pub = await fixture.cli(["artifact", "publish", "w00001", "t01", "review", "--kind", "design", "--as", "bob", "--json"]);
+        expect([pub.exitCode, pub.json?.errors]).toEqual([0, []]);
+
+        // 手动写入一个合法题号 constructor（comments 为空，易命中 Object.prototype.constructor）
+        // 以及一个带 {toString: null, valueOf: null} 的坏值（JSON.parse 后 Object.prototype 没被挡住时 String(v) 会抛 TypeError）。
+        const answerId = "20261228T000000000Z-aaaa0001";
+        await fixture.write(`${dir}/answers/${answerId}.json`, `${JSON.stringify({
+            schema: "nbdev.answer/v1",
+            workId: "w00001-seed",
+            taskId: "t01-seed",
+            artifactId: "review",
+            answerId,
+            artifactVersion: 1,
+            contentHash: null,
+            submittedAt: "2026-12-28T00:00:00.000Z",
+            submittedBy: {kind: "developer", device: "local"},
+            values: {constructor: "a", q2: {toString: null, valueOf: null}},
+            comments: {},
+            note: null,
+        }, null, 2)}\n`);
+        await fixture.commit("add edge-case answer");
+
+        const context = await locateRepository(fixture.main);
+        const transition = await readTransitionState(context.mainRoot);
+        const {records} = await readProjectRecords(context, transition);
+        const artifact = records.works[0]?.tasks[0]?.artifacts.find((entry) => entry.artifactId === "review");
+        expect(artifact?.lastAnswer).not.toBeNull();
+        expect(artifact?.lastAnswer?.items.map((item) => [item.questionId, item.answer])).toEqual([
+            ["constructor", "甲"],
+            ["q2", expect.any(String)],
+        ]);
     });
 });

@@ -824,6 +824,77 @@ describe("herdr 的常驻状态", () => {
         expect(fake.requests.filter((request) => request.method === "events.subscribe").at(-1)?.params.subscriptions).toContainEqual({type: "pane.agent_status_changed", pane_id: "w9:p2"});
         expect(changes).toBeGreaterThan(0);
     }, 30_000);
+
+    test("S10：被取代的旧 connecting 晚失败不把已订阅的 mode 覆写成 polling；pane 短时抖动（p1 -> p1,p2 -> p1）取消旧换线不顶掉健康订阅", async () => {
+        const fixture = await createFixture("panel-monitor-s10");
+        const fake = await startFakeHerdr(fixture.root, [claudePane("w9:p1", randomUUID())]);
+        closers.push(() => fake.close());
+
+        // 场景 A：第 1 条订阅（w9:p1）扣住握手，期间 pane 增到 w9:p1,w9:p2 发出第 2 条订阅并成功连上；
+        // 随后第 1 条订阅握手失败，mode 必须保持 "subscribed"。
+        let subCalls = 0;
+        let rejectFirst: (() => void) | null = null;
+        fake.intercept = (request, respondNow) => {
+            if (request.method !== "events.subscribe") return false;
+            subCalls += 1;
+            if (subCalls === 1) {
+                rejectFirst = () => respondNow({code: "timeout", message: "stale handshake failed"});
+                return true;
+            }
+            return false;
+        };
+        const logs: string[] = [];
+        const monitor = new HerdrMonitor(createHerdrClient({socketPath: fake.socketPath, allow: HERDR_PANEL_READ_METHODS}), () => undefined, (msg) => void logs.push(msg));
+        closers.push(async () => monitor.stop());
+        monitor.start();
+        await waitUntil("第 1 条订阅发出并挂起", () => rejectFirst !== null, {timeoutMs: 5_000});
+
+        fake.panes.push(claudePane("w9:p2", randomUUID()));
+        await monitor.refresh();
+        await waitUntil("第 2 条订阅连上", () => monitor.current().mode === "subscribed" && subCalls === 2, {timeoutMs: 5_000});
+
+        // 不调 refresh()（refresh 会自己改回 subscribed），直接等旧连接在服务端被关/响应后验证 mode 不被改成 polling。
+        rejectFirst!();
+        // 用一次独立的 client.listPanes 作为同 socket 顺序屏障，确保旧握手失败回包已投递给客户端。
+        const probe = createHerdrClient({socketPath: fake.socketPath, allow: HERDR_PANEL_READ_METHODS});
+        await probe.listPanes();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(monitor.current().mode).toBe("subscribed");
+        expect(logs.some((line) => line.includes("herdr 订阅没有开始"))).toBe(false);
+
+        // 场景 B：当前健康订阅着 p1,p2；p3 闪现又消失（p1,p2 -> p1,p2,p3 -> p1,p2），
+        // 中途为 p1,p2,p3 发起的 connecting 在回到 p1,p2 时被取消，之后即使握手放行也不顶掉旧订阅、不再多发一次订阅。
+        let releaseTransient: (() => void) | null = null;
+        let transientAccepted = false;
+        fake.intercept = (request, respondNow) => {
+            if (request.method !== "events.subscribe") return false;
+            subCalls += 1;
+            if (subCalls === 3) {
+                releaseTransient = () => {
+                    transientAccepted = true;
+                    respondNow();
+                };
+                return true;
+            }
+            return false;
+        };
+        const p3 = claudePane("w9:p3", randomUUID());
+        fake.panes.push(p3);
+        await monitor.refresh();
+        await waitUntil("为 p3 发起换线订阅", () => releaseTransient !== null && subCalls === 3, {timeoutMs: 5_000});
+
+        // p3 立刻消失，回到原已订阅的 p1,p2；若旧 connecting 被及时取消，不会再放行换线并触发第 4 次订阅。
+        fake.panes.pop();
+        await monitor.refresh();
+        releaseTransient!();
+        await waitUntil("第 3 条握手已放行", () => transientAccepted, {timeoutMs: 2_000});
+        // 等一次对账轮次完成（若旧 sub3 错顶掉了 sub1，它自己会触发 refresh -> 发现只有 p1,p2 -> 发出第 4 次 subscribe）。
+        await probe.listPanes();
+        await monitor.refresh();
+        expect(subCalls).toBe(3);
+        expect(monitor.current().mode).toBe("subscribed");
+        expect(fake.subscriberCount()).toBe(1);
+    }, 20_000);
 });
 
 describe("前端构建", () => {

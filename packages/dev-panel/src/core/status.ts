@@ -135,16 +135,31 @@ function truncateText(text: string, max: number): string {
     return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`;
 }
 
+function safeString(value: unknown): string {
+    if (typeof value === "string") return value;
+    if (value === null || value === undefined) return "";
+    if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+    try {
+        return String(value);
+    } catch {
+        try {
+            return JSON.stringify(value) ?? "";
+        } catch {
+            return "";
+        }
+    }
+}
+
 function formatSummaryAnswer(question: Pick<QuestionDefinition, "type" | "options"> | undefined, value: unknown, comment: string | undefined): string {
-    const trimmedComment = comment?.trim() ?? "";
+    const trimmedComment = typeof comment === "string" ? comment.trim() : "";
     const labelOf = (entry: unknown) => {
         if (entry === BUILTIN_OTHER_VALUE) return trimmedComment !== "" ? truncateText(trimmedComment, 48) : BUILTIN_OTHER_LABEL;
-        return question?.options.find((option) => option.value === entry)?.label ?? String(entry);
+        return question?.options.find((option) => option.value === entry)?.label ?? safeString(entry);
     };
-    if (question?.type === "confirm") return value === true ? "同意" : value === false ? "不同意" : String(value);
+    if (question?.type === "confirm") return value === true ? "同意" : value === false ? "不同意" : safeString(value);
     if (Array.isArray(value)) return truncateText(value.map(labelOf).join("、"), 48);
     if (question?.type === "single") return truncateText(labelOf(value), 48);
-    return truncateText(String(value ?? ""), 48);
+    return truncateText(safeString(value), 48);
 }
 
 /** 从已经读出的 answers 与 acks 算出最近一次提交的摘要（最多列 3 道题），供首页“最近交过”直接显示。 */
@@ -156,18 +171,21 @@ function summarizeLastAnswer(latest: ArtifactVersion, answers: readonly AnswerRe
     for (const [questionId, value] of Object.entries(last.values)) {
         if (items.length >= 3) break;
         const question = byId.get(questionId);
+        // 用 Object.hasOwn 防止合法题号（如 constructor、toString）命中 Object.prototype 上的方法。
+        const rawComment = Object.hasOwn(last.comments, questionId) ? last.comments[questionId] : undefined;
+        const comment = typeof rawComment === "string" ? rawComment : undefined;
         items.push({
             questionId,
             label: truncateText(question?.label ?? questionId, 36),
-            answer: formatSummaryAnswer(question, value, last.comments[questionId]),
+            answer: formatSummaryAnswer(question, value, comment),
         });
     }
     if (items.length < 3) {
-        for (const [questionId, comment] of Object.entries(last.comments)) {
+        for (const [questionId, rawComment] of Object.entries(last.comments)) {
             if (items.length >= 3) break;
-            if (Object.hasOwn(last.values, questionId) || comment.trim() === "") continue;
+            if (Object.hasOwn(last.values, questionId) || typeof rawComment !== "string" || rawComment.trim() === "") continue;
             const question = byId.get(questionId);
-            items.push({questionId, label: truncateText(question?.label ?? questionId, 36), answer: truncateText(comment, 48)});
+            items.push({questionId, label: truncateText(question?.label ?? questionId, 36), answer: truncateText(rawComment, 48)});
         }
     }
     const ackedAt = acks
@@ -175,7 +193,7 @@ function summarizeLastAnswer(latest: ArtifactVersion, answers: readonly AnswerRe
         .map((ack) => ack.ackedAt)
         .sort()
         .at(-1) ?? null;
-    const noteExcerpt = last.note && last.note.trim() !== "" ? truncateText(last.note, 80) : null;
+    const noteExcerpt = typeof last.note === "string" && last.note.trim() !== "" ? truncateText(last.note, 80) : null;
     return {
         answerId: last.answerId,
         version: last.artifactVersion,

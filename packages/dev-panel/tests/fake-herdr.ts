@@ -51,8 +51,8 @@ export type FakeHerdr = {
     requests: Array<{method: string; params: Record<string, unknown>; at: number}>;
     /** 给了就在回 `subscription_started` 之后这么多毫秒断开订阅连接（模拟“连上就断”）。 */
     dropSubscriptionsAfterMs: number | null;
-    /** 可选拦截：返回 true 时由调用方自行决定何时调用 `respondNow()` 发出回应（用于稳定复现晚到的快照等时序）。 */
-    intercept: ((request: {method: string; params: Record<string, unknown>}, respondNow: () => void) => boolean) | null;
+    /** 可选拦截：返回 true 时由调用方自行决定何时调用 `respondNow(error?)` 发出回应（用于稳定复现晚到的快照等时序）。 */
+    intercept: ((request: {method: string; params: Record<string, unknown>}, respondNow: (error?: {code: string; message: string}) => void) => boolean) | null;
     /** 按方法改写回应：`hang` 不回应（模拟 herdr 卡住），`{code, message}` 回一个错误。 */
     overrides: Record<string, "hang" | {code: string; message: string}>;
     /** 当前开着的订阅连接数。 */
@@ -141,9 +141,10 @@ export async function startFakeHerdr(root: string, panes: FakePane[]): Promise<F
                     subscribers.add(socket);
                     if (fake.dropSubscriptionsAfterMs !== null) setTimeout(() => socket.destroy(), fake.dropSubscriptionsAfterMs);
                 }
-                const sendReply = () => {
+                const sendReply = (deferredError?: {code: string; message: string}) => {
                     if (!socket.writable) return;
-                    const reply = override ? {id: request.id, error: override} : respond(fake, request);
+                    const err = deferredError ?? override;
+                    const reply = err ? {id: request.id, error: err} : respond(fake, request);
                     if (reply instanceof Promise) {
                         void reply.then((value) => {
                             if (socket.writable) socket.write(`${JSON.stringify(value)}\n`);

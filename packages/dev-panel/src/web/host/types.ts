@@ -25,9 +25,8 @@ export type InboxQuestion = {kind: "question"; workId: string; taskId: string; a
 export type ConflictLocation = {source: "main" | "worktree" | "ref"; checkout?: string; ref?: string; head?: string};
 export type InboxConflict = {kind: "number_conflict"; label: string; live: boolean; ids: Array<{id: string; live: boolean; locations: ConflictLocation[]}>};
 export type InboxItem = InboxQuestion | InboxConflict;
-export type ArtifactLastAnswerItem = {questionId: string; label: string; answer: string};
-export type ArtifactLastAnswer = {
-    answerId: string;
+export type RecentSubmittedAnswerItem = {label: string; answer: string};
+export type RecentSubmittedLastAnswer = {
     version: number;
     submittedAt: string;
     submittedBy: "developer" | "agent-transcribed";
@@ -35,21 +34,17 @@ export type ArtifactLastAnswer = {
     annotationCount: number;
     attachmentCount: number;
     noteExcerpt: string | null;
-    items: ArtifactLastAnswerItem[];
+    items: RecentSubmittedAnswerItem[];
     ackedAt: string | null;
 };
 export type RecentSubmittedItem = {
     workId: string;
-    workTitle: string | null;
     taskId: string;
-    taskTitle: string | null;
     artifactId: string;
     title: string | null;
-    version: number | null;
-    state: "open" | "closed" | "unpublished";
     waiting: number;
     adoption: "none" | "waiting" | "adopted" | null;
-    lastAnswer: ArtifactLastAnswer;
+    lastAnswer: RecentSubmittedLastAnswer;
 };
 export type Overview = {
     works: OverviewWork[];
@@ -80,7 +75,7 @@ export type Meta = {
     mainWritable: {ok: boolean; code: string | null; message: string | null};
 };
 
-export type ArtifactSummary = {artifactId: string; kind: string | null; title: string | null; version: number | null; state: "open" | "closed" | "unpublished"; publishedAt: string | null; waiting: number; adoption: "none" | "waiting" | "adopted" | null; lastAnswer?: ArtifactLastAnswer | null};
+export type ArtifactSummary = {artifactId: string; kind: string | null; title: string | null; version: number | null; state: "open" | "closed" | "unpublished"; publishedAt: string | null; waiting: number; adoption: "none" | "waiting" | "adopted" | null};
 export type DocumentEntry = {path: string; title: string | null};
 /** `/api/work` 的 Task：概览里的字段加上记录来源、租约与产物；不带概览才有的 `artifactCount`、`leaseCount`。 */
 export type TaskView = Omit<OverviewTask, "artifactCount" | "leaseCount"> & {
