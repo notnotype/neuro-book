@@ -85,6 +85,17 @@ function referenceLine(value: unknown): string | null {
     return `${line === null ? page : `${page}:${line}`} ${target}`;
 }
 
+/** 发布结构检查警告的一处：`file:line summary`，没有行号时只写文件。 */
+function lintItemLine(value: unknown): string | null {
+    const item = record(value);
+    if (item === null) return null;
+    const file = text(item.file);
+    const summary = text(item.summary);
+    if (file === null || summary === null) return null;
+    const line = count(item.line);
+    return `${line === null ? file : `${file}:${line}`} ${summary}`;
+}
+
 function listOf(details: Record<string, unknown> | undefined, key: string, format: (value: unknown) => string | null): string[] {
     const list = details?.[key];
     if (!Array.isArray(list)) return [];
@@ -106,6 +117,14 @@ export function detailLines(entry: {code: string; details?: Record<string, unkno
     case "missing_reference":
     case "reference_outside_artifact":
         return listOf(entry.details, "references", referenceLine);
+    case "marks_after_last_question":
+    case "question_far_from_visual":
+    case "duplicate_marks":
+    case "custom_image_viewer":
+    case "image_too_small":
+    case "custom_choice_missing_other":
+    case "reused_question_id":
+        return listOf(entry.details, "items", lintItemLine);
     default:
         return [];
     }

@@ -42,6 +42,7 @@ import {
     type VersionQuestion,
 } from "./artifacts.js";
 import {parseAnnotations, serializeAnnotation, type AnswerAnnotation} from "./annotations.js";
+import {lintArtifactBoard, type LoadedMarksFile} from "./board-lint.js";
 import {validateMarksDocument, type MarkProblem} from "./marks.js";
 import {attachmentLocalPath, attachmentExists} from "./answer-attachments.js";
 import {attachmentKey, attachmentName, imageProblemText, inspectImage, MAX_ATTACHMENTS_PER_ANSWER, type AnswerAttachment} from "./attachments.js";
@@ -311,7 +312,6 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
         const markup: MarkupQuestion[] = fileSet.pages.flatMap(({markup: parsed}) => parsed.questions);
         const problems: MarkupProblem[] = fileSet.pages.flatMap(({markup: parsed}) => parsed.problems);
         const scriptMarkers = fileSet.scriptMarkers;
-        const customViewers = fileSet.pages.flatMap(({page, markup: parsed}) => parsed.customViewerImages.map((image) => ({page, ...image})));
         /** 只提交文件集里有变化的文件；产物目录里别的未跟踪文件（检查页面时的截图）留在工作区。 */
         const changedInSet = async () => (await changedArtifactFiles(mainRoot, ref)).changed.filter((path) => inSet.has(path.slice(dir.length + 1)));
         const seen = new Map<string, string>();
@@ -327,6 +327,7 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
         // 校验页面通过 `data-nbdev-marks` 引用的全部 Agent 标注 JSON：文件缺失、JSON 语法错或字段不合规一律逐条报出并拒绝发布。
         const markProblems: MarkProblem[] = [];
         const checkedMarkFiles = new Set<string>();
+        const marksByFile = new Map<string, LoadedMarksFile>();
         for (const {markup: parsed} of fileSet.pages) {
             for (const refEntry of parsed.marksReferences) {
                 const resolved = resolveReference(refEntry.page, refEntry.target);
@@ -357,6 +358,7 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
                 }
                 const checked = validateMarksDocument(parsedJson, resolved.path);
                 if (checked.problems.length > 0) markProblems.push(...checked.problems);
+                else if (checked.document !== null) marksByFile.set(resolved.path, {rawText, document: checked.document});
             }
         }
         if (markProblems.length > 0) throw new NbdevError("invalid_marks", `标注文件有 ${markProblems.length} 处不合规，没有发布`, {details: {problems: markProblems}});
@@ -366,7 +368,8 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
         if (!(PUBLISHABLE_KINDS as readonly string[]).includes(kind)) throw new NbdevError("usage", `--kind 只能是 ${PUBLISHABLE_KINDS.join("、")}：${kind}`, {details: {kind}});
         const title = input.title ?? previous?.title ?? pages.find((page) => page.page === entry)?.title ?? input.artifactId;
         const version = nextVersionNumber(snapshot);
-        const next = nextQuestions({previous, markup, version, keep: input.keep ?? [], answeredIds: answeredIds(snapshot)});
+        const priorAnswered = answeredIds(snapshot);
+        const next = nextQuestions({previous, markup, version, keep: input.keep ?? [], answeredIds: priorAnswered});
         const duplicate = next.problems.find((problem) => problem.code === "duplicate_question");
         if (duplicate) throw new NbdevError("duplicate_question", duplicate.message, {details: {problems: next.problems}});
         if (next.problems.length > 0) throw new NbdevError("usage", next.problems.map((problem) => problem.message).join("；"), {details: {problems: next.problems}});
@@ -400,14 +403,30 @@ export async function publishArtifact(context: RepoContext, input: PublishInput,
         const checks: Warning[] = [];
         await checkImages(mainRoot, workId, taskId, ref, fileSet.files, checks);
         await checkReferences(mainRoot, ref, fileSet.references, checks);
-        for (const warning of checks) tx.warn(warning);
+        let previousPublish = previous;
+        if (previousPublish && previousPublish.action !== "publish") {
+            for (let idx = snapshot.versions.length - 2; idx >= 0; idx -= 1) {
+                const candidate = await readArtifactVersion(mainRoot, ref, snapshot.versions[idx]!, []);
+                if (candidate?.action === "publish") {
+                    previousPublish = candidate;
+                    break;
+                }
+            }
+        }
+        const lintWarnings = await lintArtifactBoard({
+            mainRoot,
+            ref,
+            fileSet,
+            marksByFile,
+            previous,
+            previousPublish,
+            answeredIds: priorAnswered,
+            questions: next.questions,
+        });
+        for (const warning of [...checks, ...lintWarnings]) tx.warn(warning);
         if (next.dropped.length > 0) tx.warn({code: "questions_dropped", message: `页面里没有了、还没答的 ${next.dropped.length} 道题记为被 v${version} 取代；暂时删掉的题用 --keep 保留`, details: {questions: next.dropped}});
         if (next.retiredInPage.length > 0) tx.warn({code: "retired_question_in_page", message: `${next.retiredInPage.length} 道已撤回或已取代的题又出现在页面里，结局不变；题意变了就换题号`, details: {questions: next.retiredInPage}});
         if (previous?.state === "closed") tx.warn({code: "artifact_reopened", message: `产物原已关闭，这次发布重新打开了它；恢复了 ${next.restored.length} 道因关闭而撤回的题`, details: {restored: next.restored}});
-        if (customViewers.length > 0) {
-            const where = customViewers.slice(0, 3).map((image) => `${image.page}${image.line === null ? "" : ` 第 ${image.line} 行`}的 ${image.src}`).join("、");
-            tx.warn({code: "custom_image_viewer", message: `有 ${customViewers.length} 张图用页面自己的看图层放大（${where}${customViewers.length > 3 ? " 等" : ""}）：看图层开着时按返回键会直接离开评审页。换成普通的 <img>（去掉放大用的点击处理与 data-* 属性），平台自带放大与返回`, details: {images: customViewers}});
-        }
         if (scriptMarkers) tx.warn({code: "questions_in_script", message: "脚本、模板或 noscript 里出现了提问标记：渲染出来的题解析不到，写成静态 HTML", details: {}});
         return {
             message: commitMessage(workId, taskId, `发布 ${input.artifactId} v${version}`),
