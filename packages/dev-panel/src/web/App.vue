@@ -7,7 +7,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, wat
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
 import {useBackLayer} from "./host/back-layers.js";
 import {relativeTime} from "./host/format.js";
-import {groupInbox} from "./host/inbox.js";
+import {groupInbox, type InboxArtifact} from "./host/inbox.js";
 import {pageKey} from "./host/routes.js";
 import {confirmRelogin, panelState, startPanelData, stopPanelData, useResource} from "./host/panel-data.js";
 import {readAppearance, readDismissedAudit, readDismissedCode, readNavArrange, readNavCollapsed, readNavOpen, readNavWidth, writeAppearance, writeDismissedAudit, writeDismissedCode, writeNavArrange, writeNavCollapsed, writeNavOpen, writeNavWidth, type Appearance} from "./host/prefs.js";
@@ -209,8 +209,10 @@ onBeforeUnmount(() => {
 });
 
 const mainWritable = computed(() => meta.data.value?.mainWritable ?? null);
-/* 收件箱按行数：一块 30 道题的评审是一件事，不是 30 件。 */
-const navCounts = computed(() => ({inbox: groupInbox(overview.data.value?.inbox ?? []).length, sessions: overview.data.value?.sessions.total, runs: overview.data.value?.runs}));
+/* 收件箱按行数：一块 30 道题的评审是一件事，不是 30 件；同步提供待审产物给产物页顶栏快速切板。 */
+const inboxRows = computed(() => groupInbox(overview.data.value?.inbox ?? []));
+const inboxArtifacts = computed<InboxArtifact[]>(() => inboxRows.value.filter((row): row is InboxArtifact => row.kind === "artifact"));
+const navCounts = computed(() => ({inbox: inboxRows.value.length, sessions: overview.data.value?.sessions.total, runs: overview.data.value?.runs}));
 const navWritable = computed(() => (mainWritable.value ? {ok: mainWritable.value.ok, code: mainWritable.value.code} : null));
 
 const query = ref(typeof route.query.q === "string" ? route.query.q : "");
@@ -414,6 +416,7 @@ provide(SHELL_HEADER_KEY, {
     appearance,
     appearanceLabel,
     cycleAppearance,
+    inboxArtifacts,
     searchShortcutTick,
 });
 </script>

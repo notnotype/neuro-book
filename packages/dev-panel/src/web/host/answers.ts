@@ -1,5 +1,7 @@
 import {parseAnnotations, type AnswerAnnotation} from "../../core/annotations.js";
-import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, isEarlierPageQuestion} from "../../core/questions.js";
+import {problemText} from "../../core/problem-text.js";
+import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, includesOtherValue, isEarlierPageQuestion, validateAnswerValue} from "../../core/questions.js";
+import {controlCharProblem} from "../../core/text-rules.js";
 import type {QuestionState, VersionQuestion} from "./types.js";
 
 /**
@@ -209,4 +211,189 @@ export function staleText(state: QuestionState): string | null {
     if (!state.stale) return null;
     const value = answerText(state.question, state.stale.value);
     return state.stale.code === "stale_value" ? `旧答复“${value}”按 v${state.stale.artifactVersion} 合法，但选项后来改了，要重新答` : `旧答复“${value}”本身就不合法，要重新答`;
+}
+
+/** 一次提交传给宿主与 `POST /api/answers` 的答复内容（`AnswerForm` 与 `ReviewSheet` 共用同一份提交合同）。 */
+export type AnswerSubmission = {
+    values: Record<string, unknown>;
+    comments: Record<string, string>;
+    note: string | null;
+    attachments: Array<{uploadId: string; questionId: string | null}>;
+    annotations: AnswerAnnotation[];
+};
+
+/** 这道题在当前评审板页面上是否存在对应元素（`ask` 登记的题与之前几版已移除的题页面上没有）。 */
+export function isQuestionOnPage(question: Pick<VersionQuestion, "origin" | "page">): boolean {
+    return question.origin === "markup" && question.page !== null;
+}
+
+/** 这一版中所有可作答或可改答的题目，严格保持题表的自然顺序（排除撤回、取代与之前几版的只读题）。 */
+export function activeQuestionsInOrder(questions: readonly QuestionState[]): QuestionState[] {
+    return questions.filter((state) => state.state !== "withdrawn" && state.state !== "superseded" && !isEarlierPageQuestion(state.question));
+}
+
+/** 一道活动题在当前草稿视角下是否已有内容（未改答的已答题算已填；待答题或改答中看取值、说明或附图）。 */
+export function isQuestionFilledInDraft(state: QuestionState, draft: Pick<AnswerDraft, "touched" | "comments" | "editing" | "attachments">): boolean {
+    const id = state.question.id;
+    if (state.state === "answered" && !draft.editing[id]) return true;
+    return draft.touched[id] === true
+        || (draft.comments[id] ?? "").trim() !== ""
+        || draft.attachments.some((attachment) => attachment.questionId === id);
+}
+
+/**
+ * 找下一道还没作答的活动题（按题表自然顺序，从 `afterId` 之后往后找，到尾回绕到开头）。
+ * 供画布底部审阅条的“下一题”按钮按序推进整张评审板；全部已答或已在草稿里填写时返回 null。
+ */
+export function nextUnansweredQuestion(
+    questions: readonly QuestionState[],
+    draft: Pick<AnswerDraft, "touched" | "comments" | "editing" | "attachments">,
+    afterId: string | null = null,
+): QuestionState | null {
+    const active = activeQuestionsInOrder(questions);
+    const unanswered = active.filter((state) => state.state === "open" && !isQuestionFilledInDraft(state, draft));
+    if (unanswered.length === 0) return null;
+    if (afterId === null) return unanswered[0]!;
+    const currentIdx = active.findIndex((state) => state.question.id === afterId);
+    if (currentIdx < 0) return unanswered[0]!;
+    const after = active.slice(currentIdx + 1).find((state) => state.state === "open" && !isQuestionFilledInDraft(state, draft));
+    return after ?? unanswered[0]!;
+}
+
+/** 让一道已答题进入“改答”状态：把现有答案与说明带入草稿，供 `AnswerForm` 与 `ReviewSheet` 共用。 */
+export function startEditDraftQuestion(draft: AnswerDraft, state: QuestionState): AnswerDraft {
+    const id = state.question.id;
+    const nextValue = editingValue(state, draft.values, draft.touched);
+    const existingComment = draft.comments[id] ?? state.answer?.comment ?? "";
+    return {
+        ...draft,
+        values: {...draft.values, [id]: nextValue},
+        comments: existingComment !== "" ? {...draft.comments, [id]: existingComment} : draft.comments,
+        commenting: existingComment !== "" && !includesOtherValue(state.question, nextValue)
+            ? {...draft.commenting, [id]: true}
+            : draft.commenting,
+        editing: {...draft.editing, [id]: true},
+    };
+}
+
+/** 取消一道已答题的改答：清掉草稿里这题的临时改动与附图，回到原已答状态。 */
+export function cancelEditDraftQuestion(draft: AnswerDraft, id: string): AnswerDraft {
+    const without = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
+    return {
+        ...draft,
+        values: without(draft.values),
+        touched: without(draft.touched),
+        comments: without(draft.comments),
+        commenting: without(draft.commenting),
+        editing: without(draft.editing),
+        fromPage: without(draft.fromPage),
+        attachments: draft.attachments.filter((attachment) => attachment.questionId !== id),
+    };
+}
+
+export type AnswerDraftEvaluation = {
+    groups: QuestionGroups;
+    editable: QuestionState[];
+    chosen: QuestionState[];
+    problems: Record<string, string>;
+    noteProblem: string | null;
+    hasNote: boolean;
+    noteImages: number;
+    imageCount: number;
+    annotationCount: number;
+    requiredLeft: number;
+    pendingRequired: number;
+    canSkipAll: boolean;
+    ready: boolean;
+};
+
+/**
+ * 统一评估一份答复草稿的校验问题、计数与是否允许提交（`AnswerForm` 与 `ReviewSheet` 共用唯一真相源）。
+ */
+export function evaluateAnswerDraft(questions: readonly QuestionState[], draft: AnswerDraft, uploading: boolean): AnswerDraftEvaluation {
+    const groups = groupQuestions(questions);
+    const editable = [...groups.pending, ...groups.answered.filter((state) => draft.editing[state.question.id])];
+    const chosen = chosenQuestions(questions, draft);
+    const problems: Record<string, string> = {};
+    for (const state of chosen) {
+        const id = state.question.id;
+        // 待答题只写了说明（未选取值）或已答题改答时只写了说明：不强求必须选题，只校验说明文字。
+        if (draft.touched[id]) {
+            const problem = validateAnswerValue(state.question, draft.values[id]);
+            if (problem) problems[id] = problemText(problem);
+        }
+        const comment = draft.comments[id] ?? "";
+        const commentProblem = comment === "" ? null : controlCharProblem(comment, true);
+        if (commentProblem) problems[id] = `说明${problemText(commentProblem)}`;
+    }
+    const rawNoteProblem = draft.note === "" ? null : controlCharProblem(draft.note, true);
+    const noteProblem = rawNoteProblem ? problemText(rawNoteProblem) : null;
+    const noteImages = draft.attachments.filter((attachment) => attachment.questionId === null).length;
+    const hasNote = draft.note.trim() !== "" || noteImages > 0;
+    const annotationCount = draft.annotations.length;
+    const imageCount = submittedAttachments(draft, new Set(chosen.map((state) => state.question.id))).length;
+    const pendingRequired = groups.pending.filter((state) => state.question.required).length;
+    const requiredLeft = groups.pending.filter(
+        (state) => state.question.required && !(draft.touched[state.question.id] && validateAnswerValue(state.question, draft.values[state.question.id]) === null),
+    ).length;
+    const canSkipAll = groups.pending.length > 0 && pendingRequired === 0;
+    const ready = !uploading
+        && Object.keys(problems).length === 0
+        && noteProblem === null
+        && (chosen.length > 0 || annotationCount > 0 || hasNote || canSkipAll);
+    return {
+        groups,
+        editable,
+        chosen,
+        problems,
+        noteProblem,
+        hasNote,
+        noteImages,
+        imageCount,
+        annotationCount,
+        requiredLeft,
+        pendingRequired,
+        canSkipAll,
+        ready,
+    };
+}
+
+/** 按待提交内容生成主按钮文案（`AnswerForm` 与 `ReviewSheet` 共用）。 */
+export function formatSubmitLabel(
+    evaluation: Pick<AnswerDraftEvaluation, "chosen" | "annotationCount" | "hasNote" | "noteImages" | "canSkipAll">,
+    noteText: string,
+    totalQuestions: number,
+): string {
+    if (evaluation.chosen.length > 0 && evaluation.annotationCount > 0) {
+        return `提交 ${evaluation.chosen.length} 题与 ${evaluation.annotationCount} 条标注`;
+    }
+    if (evaluation.chosen.length > 0) return `提交 ${evaluation.chosen.length} 题`;
+    if (evaluation.annotationCount > 0) return `提交 ${evaluation.annotationCount} 条标注`;
+    if (noteText.trim() === "" && evaluation.noteImages > 0) return "仅提交图片";
+    if (evaluation.hasNote) return "仅提交备注";
+    if (evaluation.canSkipAll) return "都跳过，提交";
+    return totalQuestions === 0 ? "提交标注" : "提交 0 题";
+}
+
+/** 按草稿打包即将发给 `/api/answers` 的载荷（`AnswerForm` 与 `ReviewSheet` 共用）。 */
+export function buildAnswerSubmission(questions: readonly QuestionState[], draft: AnswerDraft): AnswerSubmission {
+    const chosen = chosenQuestions(questions, draft);
+    const values: Record<string, unknown> = {};
+    const comments: Record<string, string> = {};
+    for (const state of chosen) {
+        const id = state.question.id;
+        // 改过取值的题，或已答题改答时只改说明的题，带上取值；待答题只写了说明而没选值时，只交说明不交 undefined。
+        if (draft.touched[id] || state.answer !== null) {
+            values[id] = submittedValue(state, draft.values, draft.touched);
+        }
+        if ((draft.comments[id] ?? "").trim() !== "") comments[id] = draft.comments[id]!;
+    }
+    const chosenIds = new Set(chosen.map((state) => state.question.id));
+    return {
+        values,
+        comments,
+        note: draft.note.trim() === "" ? null : draft.note,
+        attachments: submittedAttachments(draft, chosenIds),
+        annotations: draft.annotations,
+    };
 }
