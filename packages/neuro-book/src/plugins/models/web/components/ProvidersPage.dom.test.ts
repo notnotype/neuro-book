@@ -667,6 +667,41 @@ describe("检测全部", () => {
         await waitUntil("两个都检完", () => store.checks.get(checkKey("deepseek", "deepseek-flash"))?.status === "done" && store.checks.get(checkKey("deepseek", "deepseek-pro"))?.status === "done", {timeoutMs: 10_000});
         expect(document.querySelector("[data-check-all-confirm]")).toBeNull();
     });
+
+    it("F2：超过 20 个模型点测全部，在途换到另一家时，确认浮层绝不串到另一家且不发起测试", async () => {
+        const many = generatedRows(25);
+        let releaseRows!: () => void;
+        const holdRows = new Promise<void>((resolve) => {
+            releaseRows = resolve;
+        });
+        let deepseekCalls = 0;
+        const checked: Array<{provider: string; model: string}> = [];
+        await render({rows: {...SAMPLE_ROWS, deepseek: many}}, (remote) => ({
+            ...remote,
+            providerModels: async (input) => {
+                if (input.provider === "deepseek") {
+                    deepseekCalls += 1;
+                    await holdRows;
+                }
+                return remote.providerModels(input);
+            },
+            check: async (input) => {
+                checked.push(input);
+                return remote.check(input);
+            },
+        }));
+        await waitUntil("DeepSeek 行请求在途", () => deepseekCalls > 0);
+        // 行尚未返回，按钮可用（看 enabledCount）；点击测全部后立刻切去火山方舟。
+        query<HTMLButtonElement>("[data-provider-detail='deepseek'] [data-models-check-all]").click();
+        await selectProvider("volcengine");
+        // 现在放行 DeepSeek 的行响应：火山方舟上绝不能弹出 DeepSeek 的确认浮层，也不能发起检测。
+        releaseRows();
+        await flushPromises();
+        await flushPromises();
+        expect(document.querySelector("[data-provider-detail]")?.getAttribute("data-provider-detail")).toBe("volcengine");
+        expect(document.querySelector("[data-check-all-confirm]")).toBeNull();
+        expect(checked).toEqual([]);
+    });
 });
 
 describe("服务商的代理（高级）", () => {
@@ -840,5 +875,103 @@ describe("模型编辑窗口（一个窗口、同一时刻编辑一个模型）"
         await waitUntil("问放弃", () => discardConfirm() !== null);
         answer("放弃").click();
         await waitUntil("换到 Flash", () => editWindows().length === 1 && idInput().value === "deepseek-flash");
+    });
+});
+
+describe("单作品只读态统一拦截与自定义请求头卸载守卫（F8 / F1）", () => {
+    it("F8：在所有作品下先打开停用确认条、编辑窗口、挑模型窗口、图标面板与改名框，再切到只读后全部收起并拦住写入", async () => {
+        const writes: string[] = [];
+        const {wrapper} = await render({}, (remote) => ({
+            ...remote,
+            upsertModel: async (input) => {
+                writes.push(`upsertModel:${input.provider}/${input.model.id}`);
+                return remote.upsertModel(input);
+            },
+            setModels: async (input) => {
+                writes.push(`setModels:${input.provider}`);
+                return remote.setModels(input);
+            },
+            setIcon: async (input) => {
+                writes.push(`setIcon:${input.provider}`);
+                return remote.setIcon(input);
+            },
+            updateProvider: async (input) => {
+                writes.push(`updateProvider:${input.id}`);
+                return remote.updateProvider(input);
+            },
+        }));
+        await waitUntil("模型行画出", () => document.querySelector("[data-model-row='deepseek-flash'] [data-model-switch]") !== null, {timeoutMs: 10_000});
+
+        // 1. 停用被角色占用的模型弹出确认条 -> 切只读 -> 确认条立即收起且不能写入。
+        query<HTMLButtonElement>("[data-model-row='deepseek-flash'] [data-model-switch]").click();
+        await waitUntil("停用确认条弹出", () => document.querySelector("[data-model-confirm]") !== null);
+        await wrapper.setProps({writable: false});
+        await flushPromises();
+        expect(document.querySelector("[data-model-confirm]")).toBeNull();
+
+        // 2. 编辑窗口（未改动）-> 切只读 -> 窗口自动关闭，不能点保存。
+        await wrapper.setProps({writable: true});
+        await flushPromises();
+        query<HTMLButtonElement>("button[aria-label='编辑 DeepSeek Flash']").click();
+        await waitUntil("编辑窗口打开", () => document.querySelector("[data-model-edit-dialog]") !== null);
+        await wrapper.setProps({writable: false});
+        await flushPromises();
+        expect(document.querySelector("[data-model-edit-dialog]")).toBeNull();
+
+        // 3. 挑模型窗口（未改动）-> 切只读 -> 窗口自动关闭，不能点完成。
+        await wrapper.setProps({writable: true});
+        await flushPromises();
+        query<HTMLButtonElement>("[data-models-manage]").click();
+        await waitUntil("挑模型窗口打开", () => document.querySelector("[data-manage-models-dialog]") !== null);
+        await wrapper.setProps({writable: false});
+        await flushPromises();
+        expect(document.querySelector("[data-manage-models-dialog]")).toBeNull();
+
+        // 4. 换图标面板 -> 切只读 -> 面板自动收起，不能换图标。
+        await wrapper.setProps({writable: true});
+        await flushPromises();
+        query<HTMLButtonElement>("[data-provider-icon-button]").click();
+        await waitUntil("图标面板打开", () => document.querySelector("[data-provider-icon-panel]") !== null);
+        await wrapper.setProps({writable: false});
+        await flushPromises();
+        expect(document.querySelector("[data-provider-icon-panel]")).toBeNull();
+
+        // 5. 行内改名框 -> 切只读 -> 改名框自动关闭且还原原名，绝不发 updateProvider。
+        await wrapper.setProps({writable: true});
+        await flushPromises();
+        query<HTMLButtonElement>("[data-provider-rename]").click();
+        await waitUntil("改名框出现", () => document.querySelector("[data-provider-name-input]") !== null);
+        const nameInput = query<HTMLInputElement>("[data-provider-name-input] input, input[data-provider-name-input]");
+        await type(nameInput, "不应写入的名字");
+        await wrapper.setProps({writable: false});
+        await flushPromises();
+        expect(document.querySelector("[data-provider-name-input]")).toBeNull();
+        expect(query("[data-provider-name]").textContent?.trim()).toBe("DeepSeek");
+        expect(writes).toEqual([]);
+    });
+
+    it("F1 边角：自定义请求头输入中途服务商被删卸载，卸载期 focusout 不向已删服务商发 updateProvider", async () => {
+        const updates: Array<{id: string; headers: unknown}> = [];
+        const {store} = await render({}, (remote) => ({
+            ...remote,
+            updateProvider: async (input) => {
+                updates.push({id: input.id, headers: input.patch.headers});
+                return remote.updateProvider(input);
+            },
+        }));
+        await openAdvanced();
+        const addBtn = [...document.querySelectorAll<HTMLButtonElement>(".headers-editor button")].find((btn) => btn.textContent?.includes("加一条"))!;
+        addBtn.click();
+        await flushPromises();
+        const [nameInput, valueInput] = [...document.querySelectorAll<HTMLInputElement>(".headers-editor input")];
+        await type(nameInput!, "X-Trace");
+        await type(valueInput!, "abc-123");
+        // 模拟外部删除当前服务商导致组件卸载期间触发 focusout。
+        const removing = store.call("removeProvider", {id: "deepseek"});
+        await waitUntil("DeepSeek 已从快照移除", () => !items().includes("deepseek"), {timeoutMs: 10_000});
+        await removing;
+        valueInput!.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+        await flushPromises();
+        expect(updates).toEqual([]);
     });
 });

@@ -73,6 +73,7 @@ onMounted(() => {
 // ---- 选中哪一家（服务商 id 或 `"all"`） ----
 const ALL = "all";
 const selected = ref<string>("");
+const connecting = ref(false);
 const current = computed(() => providers.value.find((provider) => provider.id === selected.value) ?? null);
 const currentStatus = computed(() => (current.value === null ? null : providerStatusOf(current.value, props.store.checks, text)));
 
@@ -155,9 +156,11 @@ function setFlag(setRef: {value: Set<string>}, id: string, on: boolean): void {
 }
 
 async function renameProvider(provider: SnapshotProvider, name: string): Promise<void> {
+    if (disabled.value) return;
     await updateProvider(provider, {name});
 }
 async function setIcon(provider: SnapshotProvider, icon: Parameters<ModelsRemote["setIcon"]>[0]["icon"]): Promise<void> {
+    if (disabled.value) return;
     setFlag(iconBusy, provider.id, true);
     setEntry(iconErrors, provider.id, null);
     const result = await props.store.call("setIcon", {provider: provider.id, icon});
@@ -168,6 +171,7 @@ async function setIcon(provider: SnapshotProvider, icon: Parameters<ModelsRemote
     }
 }
 async function duplicateProvider(provider: SnapshotProvider): Promise<void> {
+    if (disabled.value) return;
     setFlag(duplicating, provider.id, true);
     const result = await props.store.call("duplicateProvider", {id: provider.id});
     setFlag(duplicating, provider.id, false);
@@ -246,6 +250,7 @@ const subjectOf = (provider: SnapshotProvider): string => text("subject.provider
 
 const sourceErrors = ref(new Map<string, string>());
 async function refreshSource(provider: SnapshotProvider): Promise<void> {
+    if (disabled.value) return;
     const result = await props.store.call("refreshSource", {provider: provider.id});
     const next = new Map(sourceErrors.value);
     if (result.ok) next.delete(provider.id);
@@ -261,11 +266,13 @@ function tracked<T>(work: Promise<T>): Promise<T> {
 }
 
 async function setKey(provider: SnapshotProvider, value: string): Promise<void> {
+    if (disabled.value) return;
     const result = await tracked(props.store.call("setKey", {provider: provider.id, value}));
     if (!result.ok) report(text("subject.key", {provider: provider.name}), result.failure, provider.id);
 }
 
 async function clearKey(provider: SnapshotProvider): Promise<void> {
+    if (disabled.value) return;
     const result = await tracked(props.store.call("clearKey", {provider: provider.id}));
     if (!result.ok) report(text("subject.key", {provider: provider.name}), result.failure, provider.id);
 }
@@ -291,7 +298,7 @@ watch(providers, (list) => {
     }
 });
 async function startLogin(provider: SnapshotProvider): Promise<void> {
-    if (loginBusy.value.has(provider.id)) return;
+    if (disabled.value || loginBusy.value.has(provider.id)) return;
     setEntry(loginNotices, provider.id, null);
     setEntry(loginBusy, provider.id, "login");
     const result = await props.store.call("login", {provider: provider.id}).finally(() => setEntry(loginBusy, provider.id, null));
@@ -302,12 +309,13 @@ async function startLogin(provider: SnapshotProvider): Promise<void> {
     setEntry(loginLinks, provider.id, props.openExternal(result.value.url) === "blocked" ? result.value.url : null);
 }
 async function cancelLogin(provider: SnapshotProvider): Promise<void> {
+    if (disabled.value) return;
     setEntry(loginLinks, provider.id, null);
     const result = await props.store.call("cancelLogin", {provider: provider.id});
     if (!result.ok) report(text("subject.login", {provider: provider.name}), result.failure);
 }
 async function logout(provider: SnapshotProvider): Promise<void> {
-    if (loginBusy.value.has(provider.id)) return;
+    if (disabled.value || loginBusy.value.has(provider.id)) return;
     setEntry(loginBusy, provider.id, "logout");
     const result = await props.store.call("logout", {provider: provider.id}).finally(() => setEntry(loginBusy, provider.id, null));
     if (!result.ok) {
@@ -318,6 +326,7 @@ async function logout(provider: SnapshotProvider): Promise<void> {
 }
 
 async function updateProvider(provider: SnapshotProvider, patch: ProviderPatch): Promise<void> {
+    if (disabled.value) return;
     const result = await tracked(props.store.call("updateProvider", {id: provider.id, patch}));
     if (!result.ok) report(subjectOf(provider), result.failure, provider.id);
 }
@@ -333,18 +342,20 @@ function stopDetect(): void {
     detection.value = null;
 }
 async function detectApi(provider: SnapshotProvider, model?: string): Promise<void> {
+    if (disabled.value) return;
     detectController?.abort();
     const controller = new AbortController();
     detectController = controller;
     detection.value = {provider: provider.id, state: {status: "running"}};
     await Promise.allSettled([...pendingWrites]);
-    if (controller.signal.aborted) return;
+    if (controller.signal.aborted || disabled.value) return;
     const result = await props.store.call("detectApi", {provider: provider.id, ...(model === undefined ? {} : {model})}, {signal: controller.signal});
     if (controller.signal.aborted) return;
     detectController = null;
     detection.value = {provider: provider.id, state: result.ok ? {status: "done", detection: result.value} : {status: "failed", code: result.failure.code, reason: failureReason(port, result.failure)}};
 }
 async function adoptApi(provider: SnapshotProvider, api: NonNullable<ProviderPatch["api"]>, connection: string): Promise<void> {
+    if (disabled.value) return;
     const result = await tracked(props.store.call("adoptApi", {provider: provider.id, api, connection}));
     if (!result.ok && result.failure.code !== "connection-changed") report(subjectOf(provider), result.failure);
 }
@@ -358,32 +369,43 @@ watch(checkConfirm, (value) => {
     if (value !== null) checkShown.value = value;
 });
 const checkAnchor = ref<HTMLElement | null>(null);
+let checkConfirmToken = 0;
+function checkModel(provider: string, id: string): void {
+    if (disabled.value) return;
+    void props.store.check(provider, id);
+}
 async function checkAll(provider: SnapshotProvider): Promise<void> {
+    if (disabled.value) return;
     if (checkConfirm.value !== null) {
         checkConfirm.value = null;
         return;
     }
+    const token = (checkConfirmToken += 1);
     const models = await props.store.checkTargets(provider.id);
+    if (disabled.value || !providers.value.some((item) => item.id === provider.id) || models.length === 0) return;
     if (models.length <= CHECK_CONFIRM_ABOVE) {
         void props.store.checkAll(provider.id, models);
         return;
     }
-    checkAnchor.value = page.value?.querySelector<HTMLElement>("[data-models-check-all]") ?? null;
+    // 超过 20 个模型的确认浮层只能落在点它的那一家：在途期间换家或进入接一家时直接丢弃。
+    if (token !== checkConfirmToken || connecting.value || selected.value !== provider.id) return;
+    checkAnchor.value = page.value?.querySelector<HTMLElement>(`[data-provider-detail="${CSS.escape(provider.id)}"] [data-models-check-all]`) ?? null;
     if (checkAnchor.value === null) return;
     checkConfirm.value = {provider: provider.id, name: provider.name, models};
 }
 function confirmCheckAll(): void {
     const target = checkConfirm.value;
     checkConfirm.value = null;
-    if (target === null) return;
+    if (target === null || disabled.value || selected.value !== target.provider) return;
     void props.store.checkAll(target.provider, target.models);
-    void focusCheckButton();
+    void focusCheckButton(target.provider);
 }
-async function focusCheckButton(): Promise<void> {
+async function focusCheckButton(providerId: string): Promise<void> {
     await nextTick();
-    page.value?.querySelector<HTMLElement>("[data-models-cancel], [data-models-check-all]")?.focus();
+    page.value?.querySelector<HTMLElement>(`[data-provider-detail="${CSS.escape(providerId)}"] :is([data-models-cancel], [data-models-check-all])`)?.focus();
 }
-watch(selected, () => {
+watch([selected, connecting], () => {
+    checkConfirmToken += 1;
     checkConfirm.value = null;
 });
 
@@ -406,6 +428,7 @@ function configOf(model: ModelRow, enabled: boolean): ModelConfig {
 }
 
 async function toggleModel(provider: SnapshotProvider, id: string, enabled: boolean): Promise<void> {
+    if (disabled.value) return;
     const model = props.store.rowsOf(provider.id).rows.find((item) => item.id === id);
     if (model === undefined) return;
     const result = await props.store.call("upsertModel", {provider: provider.id, model: configOf(model, enabled)});
@@ -418,7 +441,6 @@ function checkError(provider: SnapshotProvider): string {
 }
 
 // ---- 接一家（第 1 批接现有 ConnectPanel 流程）----
-const connecting = ref(false);
 const connectView = computed(() => props.connect.view.value);
 const mainBound = computed(() => (roles.value.find((role) => role.id === "main")?.model ?? null) !== null);
 watch([snapshot, () => providers.value.length], ([now, count], prev) => {
@@ -441,6 +463,7 @@ watch([connecting, onModelPage, mainBound], ([open, picked, bound]) => {
 });
 
 async function openConnect(): Promise<void> {
+    if (disabled.value) return;
     if (onModelPage.value && mainBound.value) props.connect.reset();
     connecting.value = true;
     await props.connect.load();
@@ -451,7 +474,7 @@ async function openConnect(): Promise<void> {
 const chatgpt = computed(() => (templates.value?.some((template) => template.id === "chatgpt" && template.addable) === true ? {added: providers.value.some((provider) => provider.key.kind === "login")} : null));
 const addingChatgpt = ref(false);
 async function signInChatgpt(): Promise<void> {
-    if (addingChatgpt.value) return;
+    if (disabled.value || addingChatgpt.value) return;
     let id = providers.value.find((provider) => provider.key.kind === "login")?.id;
     if (id === undefined) {
         addingChatgpt.value = true;
@@ -495,6 +518,7 @@ watch([editProvider, editModel], ([provider, model]) => {
 
 const editWindow = ref<InstanceType<typeof ModelEditDialog> | null>(null);
 async function openEdit(provider: string, model: string | null): Promise<void> {
+    if (disabled.value) return;
     const open = editTarget.value;
     if (open !== null) {
         editWindow.value?.raise();
@@ -508,6 +532,7 @@ async function openEdit(provider: string, model: string | null): Promise<void> {
 }
 
 async function saveModel(model: ModelConfig): Promise<void> {
+    if (disabled.value) return;
     const provider = editProvider.value;
     if (provider === null) return;
     editBusy.value = true;
@@ -569,6 +594,7 @@ async function loadCandidates(provider: SnapshotProvider): Promise<void> {
 
 const manageOpenedWith = ref<readonly string[]>([]);
 async function openManage(provider: SnapshotProvider): Promise<void> {
+    if (disabled.value) return;
     if (managing.value) {
         manageWindow.value?.raise();
         if (manageId.value === provider.id) return;
@@ -588,6 +614,7 @@ watch(manageProvider, (provider) => {
 });
 
 async function applyManage(provider: SnapshotProvider, change: {add: ModelCandidate[]; remove: string[]}): Promise<void> {
+    if (disabled.value) return;
     const add: ModelConfig[] = change.add.map((item) => ({id: item.id, enabled: !item.incomplete}));
     manageBusy.value = true;
     const result = await props.store.call("setModels", {provider: provider.id, add, remove: change.remove});
@@ -615,12 +642,26 @@ let removeOpenedWith: SnapshotProvider | null = null;
 const removeTarget = computed(() => providers.value.find((provider) => provider.id === removeId.value) ?? (removeId.value === null ? null : removeOpenedWith));
 
 function openRemove(id: string, origin: "header" | "rail" = "header"): void {
+    if (disabled.value) return;
     const target = providers.value.find((provider) => provider.id === id) ?? null;
     removeOrigin.value = origin;
     removeOpenedWith = target;
     removeId.value = target?.id ?? null;
     removing.value = target !== null;
 }
+
+// 切到只读态（例如从“所有作品”切到“这本书”或远程服务断开）时统一收起所有写入窗口、浮层与确认框；
+// 有未保存改动的编辑/挑模型窗口在切层前已由设置窗口的放弃确认保护，不会悄悄丢改动。
+watch(disabled, (off) => {
+    if (!off) return;
+    checkConfirmToken += 1;
+    editTarget.value = null;
+    managing.value = false;
+    checkConfirm.value = null;
+    removing.value = false;
+    stopDetect();
+    if (providers.value.length > 0) connecting.value = false;
+});
 
 const removeDescription = computed(() => {
     const target = removeTarget.value;
@@ -653,6 +694,7 @@ watch([() => props.focus, snapshot], async ([focus, now]) => {
 let removal: Promise<{readonly neighbour: string; readonly wasSelected: boolean} | null> | null = null;
 
 function removeProvider(): void {
+    if (disabled.value) return;
     const provider = removeTarget.value;
     if (provider === null) return;
     const others = providers.value.filter((item) => item.id !== provider.id);
@@ -768,7 +810,7 @@ async function onRemoveClosed(): Promise<void> {
                         @clear-key="clearKey(active)"
                         @update="(patch) => updateProvider(active, patch)"
                         @toggle-model="(id, enabled) => toggleModel(active, id, enabled)"
-                        @check="(id) => store.check(active.id, id)"
+                        @check="(id) => checkModel(active.id, id)"
                         @check-all="checkAll(active)"
                         @detect="(model) => detectApi(active, model)"
                         @cancel-detect="stopDetect"

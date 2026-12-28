@@ -73,7 +73,7 @@ async function startEditing(): Promise<void> {
 }
 
 function commit(): void {
-    if (unmounted || !editing.value) return;
+    if (unmounted || props.disabled || !editing.value) return;
     const value = draft.value.trim();
     if (value === "" || value === props.provider.name) {
         editing.value = false;
@@ -139,12 +139,14 @@ watch(iconOpen, (open) => {
 });
 
 function choose(icon: IconChoice): void {
+    if (props.disabled) return;
     uploadError.value = "";
     emit("set-icon", icon);
 }
 
 const fileInput = ref<HTMLInputElement | null>(null);
 async function onFile(event: Event): Promise<void> {
+    if (props.disabled) return;
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
@@ -183,6 +185,14 @@ function onMoreSelect(id: string): void {
     else if (id === "remove") emit("remove");
 }
 
+watch(() => props.disabled, (off) => {
+    if (!off) return;
+    editing.value = false;
+    nameProblem.value = "";
+    draft.value = props.provider.name;
+    iconOpen.value = false;
+});
+
 function openIconPicker(): void {
     if (!props.disabled) iconOpen.value = true;
 }
@@ -206,10 +216,10 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
                 <div class="provider-header__popover" data-provider-icon-panel>
                     <SegmentedControl v-model="tab" :options="tabs" :aria-label="text('header.icon.title')" size="sm" />
                     <template v-if="tab === 'builtin'">
-                        <Input v-model="search" size="sm" icon-class="i-lucide-search" :placeholder="text('header.icon.search')" :aria-label="text('header.icon.search')" :disabled="iconBusy" data-icon-search />
+                        <Input v-model="search" size="sm" icon-class="i-lucide-search" :placeholder="text('header.icon.search')" :aria-label="text('header.icon.search')" :disabled="disabled || iconBusy" data-icon-search />
                         <ul v-if="keys.length > 0" class="provider-header__grid">
                             <li v-for="key in keys" :key="key">
-                                <button type="button" class="provider-header__choice nb-ui-focus-ring" :title="key" :aria-label="key" :disabled="iconBusy" :data-icon-choice="key" @click="choose({kind: 'builtin', key})">
+                                <button type="button" class="provider-header__choice nb-ui-focus-ring" :title="key" :aria-label="key" :disabled="disabled || iconBusy" :data-icon-choice="key" @click="choose({kind: 'builtin', key})">
                                     <ProviderIcon :icon="null" :template="key" :name="key" :size="22" />
                                 </button>
                             </li>
@@ -217,18 +227,18 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
                         <p v-else class="provider-header__muted">{{ text("header.icon.none") }}</p>
                     </template>
                     <template v-else-if="tab === 'upload'">
-                        <Button class="provider-header__upload" size="sm" variant="secondary" icon-class="i-lucide-upload" :disabled="iconBusy || uploading" data-icon-choose @click="fileInput?.click()">{{ uploading || iconBusy ? text("header.icon.uploading") : text("header.icon.chooseFile") }}</Button>
+                        <Button class="provider-header__upload" size="sm" variant="secondary" icon-class="i-lucide-upload" :disabled="disabled || iconBusy || uploading" data-icon-choose @click="fileInput?.click()">{{ uploading || iconBusy ? text("header.icon.uploading") : text("header.icon.chooseFile") }}</Button>
                         <!-- 文件框藏起来、由上面的按钮打开：键盘只有一个停靠点，焦点环画在按钮上。 -->
-                        <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden :disabled="iconBusy || uploading" data-icon-file @change="onFile">
+                        <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden :disabled="disabled || iconBusy || uploading" data-icon-file @change="onFile">
                         <p class="provider-header__muted">{{ text("header.icon.uploadHint") }}</p>
                     </template>
                     <template v-else>
-                        <Button size="sm" variant="secondary" :disabled="iconBusy" data-icon-initial @click="choose({kind: 'initial'})">
+                        <Button size="sm" variant="secondary" :disabled="disabled || iconBusy" data-icon-initial @click="choose({kind: 'initial'})">
                             <ProviderIcon :icon="{kind: 'initial'}" :template="provider.template" :name="provider.name" :size="18" /> {{ provider.name }}
                         </Button>
                     </template>
                     <p v-if="shownError !== ''" class="provider-header__error" role="alert" data-icon-error>{{ shownError }}</p>
-                    <Button v-if="customIcon" size="sm" variant="ghost" icon-class="i-lucide-rotate-ccw" :disabled="iconBusy" data-icon-restore @click="choose(null)">{{ text("header.icon.restore") }}</Button>
+                    <Button v-if="customIcon" size="sm" variant="ghost" icon-class="i-lucide-rotate-ccw" :disabled="disabled || iconBusy" data-icon-restore @click="choose(null)">{{ text("header.icon.restore") }}</Button>
                 </div>
             </Popover>
 
@@ -240,7 +250,7 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
                     </Tooltip>
                 </template>
                 <div v-else class="provider-header__edit">
-                    <Input ref="nameInput" v-model="draft" size="sm" :aria-label="text('header.nameLabel')" :invalid="nameProblem !== ''" data-provider-name-input @keydown.enter="onEnter" @keydown.esc.prevent.stop="cancel" @blur="commit" />
+                    <Input ref="nameInput" v-model="draft" size="sm" :aria-label="text('header.nameLabel')" :disabled="disabled" :invalid="nameProblem !== ''" data-provider-name-input @keydown.enter="onEnter" @keydown.esc.prevent.stop="cancel" @blur="commit" />
                     <p v-if="nameProblem !== ''" class="provider-header__error" role="alert" data-name-problem>{{ nameProblem }}</p>
                 </div>
             </div>

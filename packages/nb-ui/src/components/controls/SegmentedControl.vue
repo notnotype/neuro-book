@@ -264,7 +264,7 @@ function optionAriaLabel(option: SegmentedControlOption): string | undefined {
     const note = option.indicator?.label.trim() ?? "";
     if (base === "" && note === "") return undefined;
     if (note === "") return base;
-    return base === "" ? note : `${base}，${note}`;
+    return base === "" ? note : `${base}, ${note}`;
 }
 
 function optionTitle(option: SegmentedControlOption): string | undefined {

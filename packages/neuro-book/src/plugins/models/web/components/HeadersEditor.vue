@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {Button, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
-import {computed, ref, useId, watch} from "vue";
+import {computed, onBeforeUnmount, ref, useId, watch} from "vue";
 
 import {useModelsText} from "../text";
 
@@ -65,8 +65,13 @@ watch(() => problems.value.some((problem) => problem.error !== null), (pending) 
 
 /** 最近一次交出去、还没在 `headers` 里回来的值：回车之后紧接着失焦不重复交（输出 15 的“同一个值写两遍”）。 */
 let lastSent: Record<string, string> | null = null;
+let unmounting = false;
+onBeforeUnmount(() => {
+    unmounting = true;
+});
 
 function commit(): void {
+    if (unmounting || props.disabled) return;
     for (const row of rows.value) row.touched = true;
     const next = valid();
     if (same(next, props.headers) || (lastSent !== null && same(next, lastSent))) return;
@@ -75,11 +80,13 @@ function commit(): void {
 }
 
 function remove(index: number): void {
+    if (props.disabled) return;
     rows.value.splice(index, 1);
     commit();
 }
 
 function add(): void {
+    if (props.disabled) return;
     rows.value.push({key: (nextKey += 1), name: "", value: "", touched: false});
 }
 

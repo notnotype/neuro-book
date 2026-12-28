@@ -455,7 +455,7 @@ describe("nb-ui components", () => {
         const dot = buttons[1]!.get("[data-segmented-indicator-dot]");
         expect(dot.attributes("data-tone")).toBe("danger");
         expect(dot.attributes("aria-hidden")).toBe("true");
-        expect(buttons[1]!.attributes("aria-label")).toBe("谁来做，有角色未绑定或不可用");
+        expect(buttons[1]!.attributes("aria-label")).toBe("谁来做, 有角色未绑定或不可用");
         expect(buttons[1]!.attributes("title")).toBe("谁来做 — 有角色未绑定或不可用");
 
         await wrapper.setProps({

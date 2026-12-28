@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type {ModelRow as ModelRowData} from "@notnotype/nb-models/contract";
 import {Button, IconButton, Popover, Switch, Tooltip} from "@notnotype/nb-ui/components";
-import {computed, nextTick, ref} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 
 import type {CheckState} from "../models-store";
 import {priceText, tokensText, useModelsText} from "../text";
@@ -60,6 +60,7 @@ const facts = computed(() => [
 ].filter((part) => part !== null).join(" · "));
 
 function toggle(enabled: boolean): void {
+    if (props.disabled) return;
     if (!enabled && props.roles.length > 0) {
         confirming.value = true;
         return;
@@ -68,9 +69,14 @@ function toggle(enabled: boolean): void {
 }
 
 function confirmDisable(): void {
+    if (props.disabled) return;
     confirming.value = false;
     emit("toggle", false);
 }
+
+watch(() => props.disabled, (off) => {
+    if (off) confirming.value = false;
+});
 
 const failed = computed(() => (props.check?.status === "done" && !props.check.result.ok ? props.check.result : null));
 const failedReason = computed(() => {
@@ -200,7 +206,7 @@ function goToKey(): void {
         <div v-if="confirming" class="model-row__confirm" role="alert" data-model-confirm>
             <span>{{ text("models.confirmDisable", {roles: roles.join("、")}) }}</span>
             <Button size="sm" variant="ghost" @click="confirming = false">{{ text("models.cancel") }}</Button>
-            <Button size="sm" variant="danger" @click="confirmDisable">{{ text("models.confirmDisableAction") }}</Button>
+            <Button size="sm" variant="danger" :disabled="disabled" @click="confirmDisable">{{ text("models.confirmDisableAction") }}</Button>
         </div>
     </li>
 </template>

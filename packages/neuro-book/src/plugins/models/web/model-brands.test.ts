@@ -3,7 +3,7 @@
  */
 
 import type {ModelRow} from "@notnotype/nb-models/contract";
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 
 import {activeFilterCount, EMPTY_MODEL_FILTERS, filterModelRows, groupByBrand, modelBrandOf, presentBrandsOf} from "./model-brands";
 

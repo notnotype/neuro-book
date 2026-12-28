@@ -3,7 +3,7 @@
  */
 
 import type {ModelsSnapshot, SnapshotProvider, SnapshotRole} from "@notnotype/nb-models/contract";
-import {describe, expect, it} from "vitest";
+import {describe, expect, it} from "bun:test";
 
 import type {CheckState} from "./models-store";
 import {hasRoleAttention} from "./provider-status";

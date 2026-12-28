@@ -231,8 +231,35 @@ const firstActiveTabBlockKey = computed(() => (activeModelsTab.value === null ? 
 const isBlockAlone = (block: Block): boolean => alone.value || (activeModelsTab.value !== null && activeTabBlockCount.value === 1 && isBlockInActiveTab(block));
 const effectiveFill = computed(() => (current.value?.fill === true) || activeModelsTab.value?.fill === true);
 const effectiveAlone = computed(() => alone.value || (activeModelsTab.value !== null && activeTabBlockCount.value === 1));
-// 不含分段 id：在“服务商 / 谁来做 / 保护与压缩”间切换时整页保持挂载（v-show），选中服务商、筛选、折叠、滚动与编辑窗口均保留。
+// 不含分段 id：在“服务商 / 谁来做 / 保护与压缩”间切换时，已访问的分段保持挂载（v-show），选中服务商、筛选、折叠、滚动与编辑窗口均保留；
+// 未访问的分段延迟到首次点到时再挂载，避免首开“服务商与模型”时多发角色页的 enabledModels 与 modelsByReference 请求。
 const placeKey = computed(() => (current.value === null ? null : `${current.value.id}\n${current.value.inside?.id ?? ""}`));
+
+const visitedModelsTabs = ref(new Set<ModelsTabId>());
+watch([placeKey, open], ([nextPlace, isOpen]) => {
+    const next = new Set<ModelsTabId>();
+    if (isOpen && nextPlace !== null && activeModelsTab.value !== null) {
+        next.add(activeModelsTab.value.id);
+        // 搜索或外部直接跳到“保护与压缩”时，确保服务商页已挂载以维护“谁来做”分段的红点（且仍不触发角色页的整份列表拉取）。
+        if (activeModelsTab.value.id === "protection") next.add("providers");
+    }
+    visitedModelsTabs.value = next;
+}, {immediate: true, flush: "sync"});
+watch(activeModelsTab, (tab) => {
+    if (tab === null || !open.value) return;
+    const needProviders = tab.id === "protection" && !visitedModelsTabs.value.has("providers") && !visitedModelsTabs.value.has("roles");
+    if (visitedModelsTabs.value.has(tab.id) && !needProviders) return;
+    const next = new Set(visitedModelsTabs.value);
+    next.add(tab.id);
+    if (needProviders) next.add("providers");
+    visitedModelsTabs.value = next;
+}, {immediate: true, flush: "sync"});
+
+function isBlockMounted(block: Block): boolean {
+    if (activeModelsTab.value === null || block.kind !== "part") return true;
+    const owner = modelsTabs.value.find((tab) => tab.sections.has(block.part.id));
+    return owner === undefined || visitedModelsTabs.value.has(owner.id);
+}
 
 function setModelsTab(next: unknown): void {
     if (next === "providers" || next === "roles" || next === "protection") modelsTab.value = next;
@@ -516,7 +543,7 @@ function onLeaveOpen(open: boolean): void {
                             </div>
                             <template v-for="block in blocks" :key="block.key">
                                 <SettingsPart
-                                    v-if="block.kind === 'part'"
+                                    v-if="block.kind === 'part' && isBlockMounted(block)"
                                     v-show="(claimed === null || claimed === block.part.id) && isBlockInActiveTab(block)"
                                     class="settings-window__block"
                                     :data-tab-hidden="isBlockInActiveTab(block) ? undefined : ''"
@@ -529,7 +556,7 @@ function onLeaveOpen(open: boolean): void {
                                     @claimed="(value: boolean) => { claimed = value ? block.part.id : null; }"
                                 />
                                 <SettingsGroup
-                                    v-else
+                                    v-else-if="block.kind === 'entries'"
                                     v-show="claimed === null && isBlockInActiveTab(block)"
                                     class="settings-window__block"
                                     :data-tab-hidden="isBlockInActiveTab(block) ? undefined : ''"

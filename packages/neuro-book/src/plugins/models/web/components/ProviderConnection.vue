@@ -149,12 +149,12 @@ const alertBanner = computed((): {tone: "danger" | "warning"; message: string} |
 // ---- 登录型（ChatGPT，输出 23）----
 const USAGE_URL = "https://chatgpt.com/settings/usage";
 function loginAction(): void {
-    if (login.value === null || props.loginBusy !== null) return;
+    if (props.disabled || login.value === null || props.loginBusy !== null) return;
     if (login.value.state === "pending") emit("cancel-login");
     else emit("login");
 }
 function logoutAction(): void {
-    if (props.loginBusy === null) emit("logout");
+    if (!props.disabled && props.loginBusy === null) emit("logout");
 }
 watch(() => login.value?.state, async () => {
     const active = document.activeElement;
@@ -226,7 +226,7 @@ function focusKeyInput(): void {
 }
 
 function commitKey(): void {
-    if (unmounting) return;
+    if (unmounting || props.disabled) return;
     const value = keyDraft.value.trim();
     if (value === "" || !keyField.claim(value)) return;
     emit("set-key", value);
@@ -242,7 +242,7 @@ function commitKey(): void {
  * Tab 顺序经过行内按钮不提前提交、不丢焦点；切去别的家或组件正在卸载时不自动保存，也不把草稿带到别家。
  */
 function onKeyRowFocusOut(event: FocusEvent): void {
-    if (unmounting) return;
+    if (unmounting || props.disabled) return;
     const next = event.relatedTarget;
     if (next instanceof Node && keyRow.value?.contains(next) === true) return;
     if (next instanceof Element && next.closest("[data-provider-rail], [data-provider-narrow-bar]") !== null) {
@@ -254,6 +254,7 @@ function onKeyRowFocusOut(event: FocusEvent): void {
 }
 
 async function submitKey(): Promise<void> {
+    if (props.disabled) return;
     const fromAction = document.activeElement?.closest("[data-key-save]") !== null;
     commitKey();
     if (fromAction) {
@@ -274,6 +275,7 @@ async function cancelKeyEdit(): Promise<void> {
 }
 
 async function clearKey(): Promise<void> {
+    if (props.disabled) return;
     const fromAction = document.activeElement?.closest("[data-key-clear]") !== null;
     keyField.reset();
     showKeyDraft.value = false;
@@ -302,7 +304,7 @@ const overridden = computed(() => !blank.value && props.provider.baseUrl !== nul
 const requestUrl = computed(() => `${effectiveUrl.value.replace(/\/$/u, "")}${ENDPOINT[props.provider.api ?? ""] ?? ""}`);
 
 function commitUrl(): void {
-    if (unmounting) return;
+    if (unmounting || props.disabled) return;
     const value = urlDraft.value.trim();
     if (value === "") {
         urlProblem.value = "";
@@ -338,6 +340,7 @@ const currentRegionLabel = computed(() => {
 });
 
 function changeApi(value: string): void {
+    if (props.disabled) return;
     const api = value as NonNullable<ProviderPatch["api"]>;
     emit("update", {api: !blank.value && api === props.provider.templateApi ? null : api});
 }
@@ -353,6 +356,7 @@ watch(() => props.provider.proxy, () => {
     choosingCustom.value = false;
 });
 function changeProxyMode(value: string): void {
+    if (props.disabled) return;
     proxyProblem.value = "";
     if (value === "custom") {
         if (props.provider.proxy?.mode === "custom") return;
@@ -370,7 +374,7 @@ function proxyInputMounted(): void {
     requestAnimationFrame(() => document.getElementById(`${id}-proxy`)?.focus());
 }
 function commitProxy(): void {
-    if (unmounting) return;
+    if (unmounting || props.disabled) return;
     const value = proxyDraft.value.trim();
     if (value === "") {
         proxyProblem.value = "";
@@ -389,6 +393,7 @@ function commitProxy(): void {
 // ---- 协议检测 ----
 const detecting = computed(() => props.detect.status === "running");
 function startDetect(): void {
+    if (props.disabled) return;
     commitUrl();
     if (urlProblem.value !== "") {
         document.getElementById(`${id}-url`)?.focus();
@@ -397,6 +402,7 @@ function startDetect(): void {
     emit("detect");
 }
 async function detectWith(model: string): Promise<void> {
+    if (props.disabled) return;
     emit("detect", model);
     await nextTick();
     document.getElementById(`${id}-detect`)?.focus();
@@ -407,6 +413,17 @@ const authOptions = computed(() => [
     {value: "bearer", label: text("connection.auth.bearer")},
     {value: "none", label: text("connection.auth.none")},
 ]);
+
+watch(() => props.disabled, (off) => {
+    if (!off) return;
+    keyField.reset();
+    showKeyDraft.value = false;
+    urlField.reset();
+    urlProblem.value = "";
+    proxyField.reset();
+    proxyProblem.value = "";
+    choosingCustom.value = false;
+});
 
 watch(() => props.resetToken, () => {
     keyField.reset();
@@ -506,7 +523,7 @@ defineExpose({focusKey, openAdvanced});
                             size="sm"
                             :variant="login.state === 'pending' ? 'secondary' : 'primary'"
                             :icon-class="login.state === 'pending' ? 'i-lucide-square' : 'i-lucide-log-in'"
-                            :disabled="login.state !== 'pending' && disabled"
+                            :disabled="disabled"
                             :aria-busy="loginBusy === 'login'"
                             :data-login-cancel="login.state === 'pending' ? '' : undefined"
                             :data-login-start="login.state === 'pending' ? undefined : ''"
