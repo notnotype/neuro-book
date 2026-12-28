@@ -9,9 +9,11 @@
 
 ## 布局
 
-- 占满父容器高度（由设置窗口在“服务商”分段启用 `fill` 布局），各自内部独立滚动。
+- 占满父容器高度（由设置窗口启用 `fill` 布局），各自内部独立滚动；经 `chrome.subView` 与设置窗口协调“谁来做”“保护与压缩”的进入方式：
+  - **方案 A（`mode: "rail"`，缺省）**：左栏名单常驻，“谁来做”“保护与压缩”与“全部模型”并列在左栏顶部，点选时仅在右侧工作区（`data-models-subview-host`）呈现对应子视图，左栏不动；冷跳子视图时仅挂左栏外壳，不拉模板表和模型行。
+  - **方案 B（`mode: "drill"`，`?variant=b`）**：顶部并排两张带实时现状摘要的入口卡（`data-models-entries`：“谁来做”展示主力模型与已配档位及红点，“保护与压缩”展示花费上限与失败重试），点击钻入下一层，标题左端返回原位。
 - **0 家空态与有服务商共用同一个工作区内的 [`ConnectPanel`](connect/ConnectPanel.md)**：0 家时隐藏内侧栏居中展示（`leavable` 为假，保留直连推荐、成本感受、代理提醒与“模型是什么？”）；首次接通（0→1）或回滚（1→0）不重建面板，焦点与表单折叠态保持不动。
-- **有服务商时**：左边是第二层服务商名单 [`ProviderRail`](ProviderRail.md)（180px 透明底、零竖线零横线、36px 行高配暖白纸片选中态，顶项“全部模型”，底部唯一“接一家”按钮；父容器不宽于 740px 时自动收成顶部下拉切换条），右边按服务商 id 独立挂载当前选中服务商的 [`ProviderDetail`](ProviderDetail.md)（窗口浅底上的身份头、连接副标题与工具条，配 `SettingsGroup` 同款暖白分组卡模型列表与展开连接卡）、[`AllModelsView`](AllModelsView.md) 或内嵌 [`ConnectPanel`](connect/ConnectPanel.md)。
+- **有服务商时**：左边是第二层服务商名单 [`ProviderRail`](ProviderRail.md)（180px 透明底、零竖线零横线、36px 行高配暖白纸片选中态，顶项“全部模型”，底部唯一“接一家”按钮；父容器不宽于 740px 时自动收成顶部下拉切换条），右边按服务商 id 独立挂载当前选中服务商的 [`ProviderDetail`](ProviderDetail.md)（窗口浅底上的身份头、连接区与工具条，配 `SettingsGroup` 同款暖白分组卡模型列表与展开连接卡）、[`AllModelsView`](AllModelsView.md) 或内嵌 [`ConnectPanel`](connect/ConnectPanel.md)。
 
 ## 交互
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type {SnapshotProvider} from "@notnotype/nb-models/contract";
-import {Button, DropdownMenu, IconButton, Input, Popover, SegmentedControl, Tooltip} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, IconButton, Input, Popover, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 
@@ -26,6 +26,12 @@ const props = withDefaults(defineProps<{
     builtinKeys?: readonly string[];
     /** 诚实状态点与文案；缺省不显示。 */
     status?: ProviderStatusInfo | null;
+    /** 接法简标（如“API 密钥”“ChatGPT 账号”“免密钥”），方案 A 下放在头部状态旁、无需额外副行。 */
+    accessLabel?: string;
+    /** 接法图标类名（与 accessLabel 配套）。 */
+    accessIcon?: string;
+    /** 方案 A 头部右侧的连接设置开关；为 null 时不渲染（由下方连接区自带入口）。 */
+    connectionAction?: {readonly open: boolean; readonly canCollapse: boolean} | null;
     /** 显示右侧 `⋯` 更多菜单（服务商详情头部模式）；为假时保持独立预览模式（显示复制按钮）。 */
     showMore?: boolean;
     disabled?: boolean;
@@ -37,13 +43,14 @@ const props = withDefaults(defineProps<{
     duplicating?: boolean;
     /** 缩图用的解码与编码；缺省是浏览器的画布（dom 测试给假的）。 */
     codec?: IconCodec;
-}>(), {takenNames: () => new Set(), builtinKeys: () => [], status: null, showMore: false, disabled: false, iconBusy: false, iconError: "", duplicating: false, codec: undefined});
+}>(), {takenNames: () => new Set(), builtinKeys: () => [], status: null, accessLabel: "", accessIcon: "", connectionAction: null, showMore: false, disabled: false, iconBusy: false, iconError: "", duplicating: false, codec: undefined});
 
 const emit = defineEmits<{
     (e: "rename", name: string): void;
     (e: "set-icon", icon: IconChoice): void;
     (e: "duplicate"): void;
     (e: "open-advanced"): void;
+    (e: "toggle-connection"): void;
     (e: "remove"): void;
 }>();
 
@@ -120,10 +127,24 @@ const search = ref("");
 const uploadError = ref("");
 const uploading = ref(false);
 const tabs = computed(() => [
-    {value: "builtin", label: text("header.icon.tabBuiltin")},
-    {value: "upload", label: text("header.icon.tabUpload")},
-    {value: "initial", label: text("header.icon.tabInitial")},
+    {value: "builtin" as const, label: text("header.icon.tabBuiltin")},
+    {value: "upload" as const, label: text("header.icon.tabUpload")},
+    {value: "initial" as const, label: text("header.icon.tabInitial")},
 ]);
+
+function onIconTabKeydown(event: KeyboardEvent, index: number): void {
+    const list = tabs.value;
+    let next = -1;
+    if (event.key === "ArrowRight") next = (index + 1) % list.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + list.length) % list.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = list.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    tab.value = list[next]!.value;
+    const container = (event.currentTarget as HTMLElement | null)?.closest("[role='tablist']");
+    container?.querySelectorAll<HTMLButtonElement>("[role='tab']")[next]?.focus();
+}
 const keys = computed(() => {
     const needle = search.value.trim().toLowerCase();
     return props.builtinKeys.filter((key) => needle === "" || key.toLowerCase().includes(needle));
@@ -201,7 +222,11 @@ function focusMore(): void {
     (root.value?.querySelector<HTMLElement>("[data-provider-more]") ?? root.value?.querySelector<HTMLElement>("[data-provider-rename]"))?.focus();
 }
 
-defineExpose({startRename: startEditing, openIconPicker, focusMore});
+function focusConnectionSummary(): void {
+    root.value?.querySelector<HTMLElement>("[data-conn-summary]")?.focus();
+}
+
+defineExpose({startRename: startEditing, openIconPicker, focusMore, focusConnectionSummary});
 </script>
 
 <template>
@@ -214,7 +239,20 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
                     </button>
                 </template>
                 <div class="provider-header__popover" data-provider-icon-panel>
-                    <SegmentedControl v-model="tab" :options="tabs" :aria-label="text('header.icon.title')" size="sm" />
+                    <div class="provider-header__tabs" role="tablist" :aria-label="text('header.icon.title')">
+                        <button
+                            v-for="(item, index) in tabs"
+                            :key="item.value"
+                            type="button"
+                            role="tab"
+                            class="provider-header__tab nb-ui-focus-ring"
+                            :class="{'provider-header__tab--active': tab === item.value}"
+                            :aria-selected="tab === item.value ? 'true' : 'false'"
+                            :tabindex="tab === item.value ? 0 : -1"
+                            @click="tab = item.value"
+                            @keydown="onIconTabKeydown($event, index)"
+                        >{{ item.label }}</button>
+                    </div>
                     <div class="provider-header__panel-body">
                         <template v-if="tab === 'builtin'">
                             <Input v-model="search" size="sm" icon-class="i-lucide-search" :placeholder="text('header.icon.search')" :aria-label="text('header.icon.search')" :disabled="disabled || iconBusy" data-icon-search />
@@ -258,12 +296,39 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
                 <span>{{ status.text }}</span>
             </span>
 
+            <span v-if="accessLabel !== '' && !editing" class="provider-header__access" data-provider-access>
+                <span v-if="accessIcon !== ''" :class="accessIcon" class="provider-header__access-icon" aria-hidden="true" />
+                <span>{{ accessLabel }}</span>
+            </span>
+
             <Tooltip v-if="!editing" :text="text('header.rename')">
                 <IconButton class="provider-header__rename-btn" size="xs" icon-class="i-lucide-pencil" :aria-label="text('header.rename')" :disabled="disabled" data-provider-rename @click="startEditing" />
             </Tooltip>
         </div>
 
         <div class="provider-header__right">
+            <button
+                v-if="connectionAction !== null && !connectionAction.open"
+                type="button"
+                class="provider-header__conn-btn nb-ui-focus-ring"
+                aria-expanded="false"
+                data-conn-summary
+                @click="emit('toggle-connection')"
+            >
+                <span class="i-lucide-sliders-horizontal provider-header__conn-icon" aria-hidden="true" />
+                <span>{{ text("connection.open") }}</span>
+            </button>
+            <button
+                v-else-if="connectionAction !== null && connectionAction.canCollapse"
+                type="button"
+                class="provider-header__conn-btn provider-header__conn-btn--open nb-ui-focus-ring"
+                aria-expanded="true"
+                data-conn-collapse
+                @click="emit('toggle-connection')"
+            >
+                <span class="i-lucide-chevron-up provider-header__conn-icon" aria-hidden="true" />
+                <span>{{ text("connection.close") }}</span>
+            </button>
             <DropdownMenu v-if="showMore" :items="moreItems" align="end" :return-focus="() => !editing && !iconOpen" @select="onMoreSelect">
                 <IconButton size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('header.more')" :title="text('header.more')" data-provider-more />
             </DropdownMenu>
@@ -417,12 +482,112 @@ defineExpose({startRename: startEditing, openIconPicker, focusMore});
     background: var(--status-danger);
 }
 
+.provider-header__access {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--text-xs);
+    line-height: 18px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    user-select: none;
+}
+
+.provider-header__access::before {
+    content: "·";
+    margin-right: 2px;
+    opacity: 0.65;
+}
+
+.provider-header__access-icon {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    opacity: 0.85;
+}
+
+.provider-header__conn-btn {
+    display: inline-flex;
+    height: 28px;
+    align-items: center;
+    gap: 5px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.provider-header__conn-btn:hover {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+
+.provider-header__conn-btn--open {
+    background: color-mix(in srgb, var(--accent-main) 10%, transparent);
+    color: var(--accent-text);
+}
+
+.provider-header__conn-btn--open:hover {
+    background: color-mix(in srgb, var(--accent-main) 15%, transparent);
+    color: var(--accent-text);
+}
+
+.provider-header__conn-icon {
+    width: 13px;
+    height: 13px;
+    flex: none;
+}
+
 .provider-header__popover {
     display: flex;
     width: 280px;
     max-width: 100%;
     flex-direction: column;
     gap: var(--space-3);
+}
+
+/* 换看法（A 套浮纸）：无底槽、无底线，未选透明贴底，选中浮起独立纸片。 */
+.provider-header__tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px;
+}
+
+.provider-header__tab {
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.provider-header__tab:hover:not(.provider-header__tab--active) {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+
+.provider-header__tab--active {
+    background: var(--panel-surface);
+    color: var(--text-main);
+    font-weight: var(--weight-strong);
+    box-shadow: 0 0 0 var(--border-w) var(--divider), 0 1px 3px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
 /* 三页签共享固定内容高度：切换“内置 / 上传 / 首字母”或搜索清空时，浮层宽高与位置恒定不跳动。 */

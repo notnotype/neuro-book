@@ -78,7 +78,9 @@
         "reachable": "连得上",
         "using_other": "{{count}} 个模型在用",
         "railLabel": "服务商列表",
-        "selectLabel": "切换服务商"
+        "selectLabel": "切换服务商",
+        "rolesSummaryMain": "主力 {{model}} · {{bound}}/{{total}} 档已配",
+        "rolesSummaryUnbound": "主力未指定 · {{bound}}/{{total}} 档已配"
     },
     "remove": {
         "button": "去掉 {{name}}…",
@@ -90,8 +92,32 @@
     "connection": {
         "expand": "展开连接",
         "collapse": "收起",
+        "open": "连接设置",
+        "close": "收起连接",
+        "edit": "更改配置",
+        "done": "完成",
         "advancedSection": "认证、代理与请求头",
         "advancedSectionLogin": "代理与模型来源",
+        "access": {
+            "apiKey": "API 密钥",
+            "env": "环境变量",
+            "login": "ChatGPT 账号",
+            "keyless": "免密钥"
+        },
+        "cardTitle": {
+            "apiKey": "API 密钥连接",
+            "env": "环境变量密钥连接",
+            "login": "ChatGPT 账号登录",
+            "keyless": "本机免密钥连接"
+        },
+        "plain": {
+            "stored": "API 密钥存在本机 · 连接正常",
+            "storedProxy": "API 密钥存在本机 · 已设自定义代理",
+            "env": "从环境变量 {{name}} 读取密钥 · 连接正常",
+            "keyless": "本机模型 · 免密钥直连",
+            "signedIn": "ChatGPT 订阅已登录 · {{account}}",
+            "signedInNoAccount": "ChatGPT 订阅已登录 · 连接正常"
+        },
         "summary": {
             "keyStored": "密钥已存",
             "keyMissing": "未填密钥",
@@ -131,6 +157,7 @@
         "advanced": "更多",
         "auth": {
             "label": "密钥怎么带",
+            "shortLabel": "认证",
             "hint": "密钥放在哪个请求头里。缺省按接口格式：OpenAI 系是 Authorization: Bearer，Anthropic 是 x-api-key",
             "default": "跟着接口格式",
             "bearer": "Authorization: Bearer",
@@ -150,6 +177,8 @@
         },
         "headers": {
             "label": "请求头",
+            "none": "未设置",
+            "count_other": "{{count}} 条",
             "hint": "每个请求都带上；模型可以在编辑对话框里另加或覆盖同名的"
         },
         "region": {

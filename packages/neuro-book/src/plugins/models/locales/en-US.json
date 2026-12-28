@@ -79,7 +79,9 @@
         "using_one": "{{count}} model in use",
         "using_other": "{{count}} models in use",
         "railLabel": "Providers",
-        "selectLabel": "Switch provider"
+        "selectLabel": "Switch provider",
+        "rolesSummaryMain": "Main {{model}} · {{bound}}/{{total}} set",
+        "rolesSummaryUnbound": "Main unset · {{bound}}/{{total}} set"
     },
     "remove": {
         "button": "Remove {{name}}…",
@@ -92,8 +94,32 @@
     "connection": {
         "expand": "Connection",
         "collapse": "Collapse",
+        "open": "Connection",
+        "close": "Hide connection",
+        "edit": "Edit setup",
+        "done": "Done",
         "advancedSection": "Auth, proxy & headers",
         "advancedSectionLogin": "Proxy & model source",
+        "access": {
+            "apiKey": "API key",
+            "env": "Env var",
+            "login": "ChatGPT account",
+            "keyless": "No key"
+        },
+        "cardTitle": {
+            "apiKey": "API key connection",
+            "env": "Environment key connection",
+            "login": "ChatGPT account sign-in",
+            "keyless": "Local keyless connection"
+        },
+        "plain": {
+            "stored": "API key saved locally · Connected",
+            "storedProxy": "API key saved locally · Custom proxy",
+            "env": "Reading key from {{name}} · Connected",
+            "keyless": "Local model · Direct, no key",
+            "signedIn": "Signed in with ChatGPT · {{account}}",
+            "signedInNoAccount": "Signed in with ChatGPT · Connected"
+        },
         "summary": {
             "keyStored": "Key saved",
             "keyMissing": "No key",
@@ -133,6 +159,7 @@
         "advanced": "More",
         "auth": {
             "label": "How the key is sent",
+            "shortLabel": "Auth",
             "hint": "Which header carries the key. By default it follows the API format: Authorization: Bearer for OpenAI-style APIs, x-api-key for Anthropic",
             "default": "By API format",
             "bearer": "Authorization: Bearer",
@@ -152,6 +179,9 @@
         },
         "headers": {
             "label": "Headers",
+            "none": "None",
+            "count_one": "{{count}} header",
+            "count_other": "{{count}} headers",
             "hint": "Sent with every request; a model can add or override headers of the same name in its edit dialog"
         },
         "region": {

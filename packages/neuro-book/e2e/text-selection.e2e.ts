@@ -105,7 +105,7 @@ async function openSettings(page: Page): Promise<Locator> {
     // “服务商与模型”的“保护与压缩”分段里小组标题、行标题与说明都有。
     await openSettingsAt(page, "models");
     const window = settingsWindow(page);
-    await window.locator("[data-models-tabs]").getByRole("radio", {name: "保护与压缩"}).click();
+    await window.locator('[data-models-nav="protection"], [data-models-entry="protection"]').first().click();
     await expect(window.locator(".settings-row__description").first()).toBeVisible();
     return window;
 }

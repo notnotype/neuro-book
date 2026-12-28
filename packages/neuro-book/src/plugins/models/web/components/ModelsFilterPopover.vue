@@ -141,37 +141,40 @@ function toggleFlag(key: FlagKey): void {
     user-select: none;
 }
 
+/* 筛选（A 套浮纸）：无底槽，未选贴底零硬边框噪音，选中单独浮起纸片。 */
 .models-filter__pills {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: 5px;
+    padding: 1px;
 }
 
 .models-filter__pill {
     display: inline-flex;
-    height: 26px;
+    height: 28px;
     align-items: center;
-    padding: 0 var(--space-3);
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-tag);
-    background: var(--panel-surface);
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
     font: inherit;
     font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     color: var(--text-secondary);
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
-.models-filter__pill:hover {
-    border-color: color-mix(in srgb, var(--text-main) 24%, transparent);
+.models-filter__pill:hover:not(.models-filter__pill--active) {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-main);
 }
 
 .models-filter__pill--active {
-    border-color: color-mix(in srgb, var(--accent-main) 45%, transparent);
-    background: color-mix(in srgb, var(--accent-main) 12%, transparent);
-    color: var(--accent-text);
-    font-weight: var(--weight-medium);
+    background: var(--panel-surface);
+    color: var(--text-main);
+    font-weight: var(--weight-strong);
+    box-shadow: 0 0 0 var(--border-w) color-mix(in srgb, var(--accent-main) 34%, transparent), 0 1px 4px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
 .models-filter__follow {

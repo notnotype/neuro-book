@@ -4,6 +4,8 @@ import {Button, ContextMenu, Select, Tooltip} from "@notnotype/nb-ui/components"
 import type {ContextMenuCloseReason, ContextMenuItem, SelectOption} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, useId} from "vue";
 
+import type {SettingsSubViewItem} from "nbook/ui/settings/page-chrome";
+
 import type {CheckState} from "../models-store";
 import {providerStatusOf} from "../provider-status";
 import {useModelsText} from "../text";
@@ -15,14 +17,17 @@ import ProviderIcon from "./ProviderIcon.vue";
  */
 const props = withDefaults(defineProps<{
     providers: readonly SnapshotProvider[];
-    /** 当前选中项：服务商 id，或 `"all"` 表示全部模型。 */
+    /** 当前选中项：服务商 id、`"all"` 表示全部模型，或 `"sub:<id>"` 表示左栏顶部的子视图。 */
     selected: string;
+    /** 方案 A 左栏常驻并列的子视图（如“谁来做”“保护与压缩”），与“全部模型”一起排在服务商上方。 */
+    subViews?: readonly SettingsSubViewItem[];
     checks?: ReadonlyMap<string, CheckState>;
     disabled?: boolean;
-}>(), {checks: () => new Map(), disabled: false});
+}>(), {subViews: () => [], checks: () => new Map(), disabled: false});
 
 const emit = defineEmits<{
     (e: "select", id: string): void;
+    (e: "select-sub", id: string): void;
     (e: "add"): void;
     (e: "rename", id: string): void;
     (e: "change-icon", id: string): void;
@@ -32,6 +37,8 @@ const emit = defineEmits<{
 }>();
 
 const ALL_ID = "all";
+const SUB_PREFIX = "sub:";
+const subKey = (id: string): string => `${SUB_PREFIX}${id}`;
 const text = useModelsText();
 const uid = useId();
 const root = ref<HTMLElement | null>(null);
@@ -39,14 +46,19 @@ const root = ref<HTMLElement | null>(null);
 const totalEnabled = computed(() => props.providers.reduce((sum, provider) => sum + provider.enabledCount, 0));
 const statuses = computed(() => new Map(props.providers.map((provider) => [provider.id, providerStatusOf(provider, props.checks, text)] as const)));
 
-/** 窄容器切换下拉的选项：首项全部模型，其后各家服务商（用 nb-ui Select 原生 tone 色点与 description 表达诚实状态）。 */
+/** 窄容器切换下拉的选项：全部模型、左栏子视图（含红点提醒）、各家服务商。 */
 const selectOptions = computed<SelectOption[]>(() => [
-    {
+    ...(props.providers.length > 0 ? [{
         value: ALL_ID,
         label: text("list.all"),
         description: String(totalEnabled.value),
         iconClass: "i-lucide-layers",
-    },
+    }] : []),
+    ...props.subViews.map((item): SelectOption => ({
+        value: subKey(item.id),
+        label: item.label,
+        ...(item.alert ? {description: item.alert, tone: "danger" as const} : {iconClass: item.icon}),
+    })),
     ...props.providers.map((provider): SelectOption => {
         const status = statuses.value.get(provider.id)!;
         const tone = status.tone === "error" ? "danger" : status.tone === "warning" ? "warning" : status.tone === "ok" ? "success" : "neutral";
@@ -58,6 +70,11 @@ const selectOptions = computed<SelectOption[]>(() => [
         };
     }),
 ]);
+
+function onNarrowSelect(value: string): void {
+    if (value.startsWith(SUB_PREFIX)) emit("select-sub", value.slice(SUB_PREFIX.length));
+    else emit("select", value);
+}
 
 // ---- 右键菜单 ----
 const menuOpen = ref(false);
@@ -106,10 +123,18 @@ function onMenuClosed(): void {
 }
 
 // ---- 键盘导航 ----
-const navIds = computed(() => [ALL_ID, ...props.providers.map((provider) => provider.id)]);
+const navIds = computed(() => [
+    ...(props.providers.length > 0 ? [ALL_ID] : []),
+    ...props.subViews.map((item) => subKey(item.id)),
+    ...props.providers.map((provider) => provider.id),
+]);
 
 function focusItem(id: string): void {
-    const selector = id === ALL_ID ? "[data-provider-all]" : `[data-provider-item="${CSS.escape(id)}"] [data-provider-toggle]`;
+    const selector = id === ALL_ID
+        ? "[data-provider-all]"
+        : id.startsWith(SUB_PREFIX)
+            ? `[data-models-nav="${CSS.escape(id.slice(SUB_PREFIX.length))}"]`
+            : `[data-provider-item="${CSS.escape(id)}"] [data-provider-toggle]`;
     const button = root.value?.querySelector<HTMLElement>(selector);
     if (button !== null && button !== undefined && button.offsetParent !== null) {
         button.focus();
@@ -138,17 +163,19 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
                 ? ids.length - 1
                 : (index + (event.key === "ArrowDown" ? 1 : -1) + ids.length) % ids.length;
         const nextId = ids[nextIndex]!;
-        emit("select", nextId);
+        if (nextId.startsWith(SUB_PREFIX)) emit("select-sub", nextId.slice(SUB_PREFIX.length));
+        else emit("select", nextId);
         await nextTick();
         focusItem(nextId);
         return;
     }
-    if (event.key === "Delete" && id !== ALL_ID && !props.disabled) {
+    const isProvider = id !== ALL_ID && !id.startsWith(SUB_PREFIX);
+    if (event.key === "Delete" && isProvider && !props.disabled) {
         event.preventDefault();
         emit("remove", id);
         return;
     }
-    if ((event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) && id !== ALL_ID) {
+    if ((event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) && isProvider) {
         event.preventDefault();
         if (event.currentTarget instanceof HTMLElement) openContextMenuFromKeyboard(event.currentTarget, id);
     }
@@ -166,7 +193,7 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
                 size="sm"
                 :aria-label="text('list.selectLabel')"
                 data-provider-narrow-select
-                @update:model-value="(value: string) => emit('select', value)"
+                @update:model-value="onNarrowSelect"
             />
             <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="disabled" data-provider-add @click="emit('add')">{{ text("list.add") }}</Button>
         </div>
@@ -174,7 +201,7 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
         <!-- 宽容器第二层服务商名单（> 740px 显示）：行高、圆角与留白向左侧目录靠拢，选中态用暖白纸片区分层级，零竖线零横线 -->
         <aside class="provider-rail" :aria-label="text('list.railLabel')" data-provider-rail>
             <div class="provider-rail__list" role="list">
-                <div role="listitem" class="provider-rail__entry provider-rail__entry--all">
+                <div v-if="providers.length > 0" role="listitem" class="provider-rail__entry" :class="{'provider-rail__entry--all': subViews.length === 0}">
                     <button
                         type="button"
                         class="provider-rail__item nb-ui-focus-ring-inset"
@@ -193,6 +220,32 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
                     </button>
                     <span :id="`${uid}-all-status`" class="sr-only">{{ text("list.using", {count: totalEnabled}) }}</span>
                 </div>
+                <div v-for="item in subViews" :key="item.id" role="listitem" class="provider-rail__entry">
+                    <button
+                        type="button"
+                        class="provider-rail__item nb-ui-focus-ring-inset"
+                        :class="{'provider-rail__item--active': selected === subKey(item.id)}"
+                        :aria-current="selected === subKey(item.id) ? 'true' : undefined"
+                        :aria-label="item.alert ? `${item.label}, ${item.alert}` : item.label"
+                        :title="item.alert ?? undefined"
+                        :data-models-nav="item.id"
+                        @click="emit('select-sub', item.id)"
+                        @keydown="onItemKeydown($event, subKey(item.id))"
+                    >
+                        <span class="provider-rail__all-icon-box" aria-hidden="true">
+                            <span :class="item.icon" class="provider-rail__all-icon" />
+                        </span>
+                        <span class="provider-rail__name">{{ item.label }}</span>
+                        <span
+                            v-if="item.alert"
+                            class="provider-rail__alert-dot"
+                            data-tone="danger"
+                            data-nav-alert-dot
+                            aria-hidden="true"
+                        />
+                    </button>
+                </div>
+                <p v-if="subViews.length > 0 && providers.length > 0" class="provider-rail__group-label">{{ text("list.title") }}</p>
                 <div v-for="provider in providers" :key="provider.id" role="listitem" class="provider-rail__entry" :data-provider-item="provider.id">
                     <template v-for="status in [statuses.get(provider.id)!]" :key="provider.id">
                         <button
@@ -292,7 +345,7 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
     flex: 1;
     flex-direction: column;
     gap: 2px;
-    padding: 1px 1px var(--space-3);
+    padding: 2px 3px var(--space-3);
     overflow-y: auto;
     scrollbar-width: none;
 }
@@ -303,6 +356,24 @@ async function onItemKeydown(event: KeyboardEvent, id: string): Promise<void> {
 
 .provider-rail__entry--all {
     margin-bottom: 10px;
+}
+
+.provider-rail__group-label {
+    margin: 12px 0 4px;
+    padding: 0 10px;
+    font-size: 11px;
+    font-weight: var(--weight-medium);
+    line-height: 16px;
+    color: var(--text-muted);
+    user-select: none;
+}
+
+.provider-rail__alert-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--status-danger);
+    flex: none;
 }
 
 .provider-rail__item {

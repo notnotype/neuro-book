@@ -126,7 +126,11 @@
             "label": "Providers and models sections",
             "providers": "Providers",
             "roles": "Who Does What",
-            "protection": "Guards & Compaction"
+            "protection": "Guards & Compaction",
+            "costLimit": "Cost cap ${{amount}}",
+            "costWarn": "Warn at ${{amount}}",
+            "costUnlimited": "No cost cap",
+            "retries": "{{count}} retries"
         },
         "resetConfirm": {
             "title": "Reset all {{count}} of these?",

@@ -230,6 +230,7 @@ const nothing = computed(() => props.providers.every((provider) => provider.enab
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
+    padding-inline: 4px;
 }
 
 .all-models__heading {
@@ -259,7 +260,7 @@ const nothing = computed(() => props.providers.every((provider) => provider.enab
     flex: 1;
     flex-direction: column;
     gap: var(--space-2);
-    margin: 1px;
+    margin: 2px 4px 6px;
     padding: 8px 10px 12px;
     border-radius: var(--radius-panel);
     background: var(--panel-surface);

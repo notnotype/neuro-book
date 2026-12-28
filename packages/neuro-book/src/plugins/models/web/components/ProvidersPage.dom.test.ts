@@ -32,16 +32,21 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-function mountPage(remote: ModelsRemote) {
+function mountPage(remote: ModelsRemote, variant: "a" | "b" = "a") {
     const store = createModelsStore(remote);
     const connect = createConnectPanel({remote, clock: systemClock});
     stores.push(store, connect);
-    const wrapper = mount(ProvidersPage, {global, props: {store, connect, writable: true, reportWriteFailure: () => undefined}, attachTo: document.body});
+    const wrapper = mount(ProvidersPage, {global, props: {store, connect, writable: true, reportWriteFailure: () => undefined, variant}, attachTo: document.body});
     mounted.push(wrapper);
     return {wrapper, store};
 }
-async function render(options: Parameters<typeof createFakeModelsRemote>[1] = {}, wrap: (remote: ModelsRemote) => ModelsRemote = (remote) => remote, snapshot: ModelsSnapshot = SAMPLE_SNAPSHOT) {
-    const page = mountPage(wrap(createFakeModelsRemote(snapshot, options).remote));
+async function render(
+    options: Parameters<typeof createFakeModelsRemote>[1] = {},
+    wrap: (remote: ModelsRemote) => ModelsRemote = (remote) => remote,
+    snapshot: ModelsSnapshot = SAMPLE_SNAPSHOT,
+    variant: "a" | "b" = "a",
+) {
+    const page = mountPage(wrap(createFakeModelsRemote(snapshot, options).remote), variant);
     await waitUntil("服务商详情", () => document.querySelector("[data-provider-detail]") !== null, {timeoutMs: 10_000});
     return page;
 }
@@ -72,13 +77,16 @@ async function expandConnection(): Promise<void> {
     }
 }
 
-/** 展开连接区里的“认证、代理与请求头”。 */
-async function openAdvanced(): Promise<void> {
+/** 展开连接区，并按需点开“认证 / 代理 / 请求头”中的某一项实时属性编辑。 */
+async function openAttr(attr?: "auth" | "proxy" | "headers"): Promise<void> {
     await expandConnection();
-    const trigger = query<HTMLButtonElement>("[data-provider-advanced]");
-    if (trigger.getAttribute("aria-expanded") !== "true") {
-        trigger.click();
-        await waitUntil("高级展开", () => document.querySelector("[data-source-status]") !== null);
+    await waitUntil("模型名单来源常驻可见", () => document.querySelector("[data-source-status]") !== null);
+    if (attr !== undefined) {
+        const trigger = document.querySelector<HTMLButtonElement>(`[data-conn-attr='${attr}']`);
+        if (trigger !== null && trigger.getAttribute("aria-expanded") !== "true") {
+            trigger.click();
+            await waitUntil(`属性 ${attr} 展开`, () => document.querySelector(`[data-conn-attr-editor='${attr}']`) !== null);
+        }
     }
 }
 
@@ -268,11 +276,15 @@ describe("连接区折叠、Esc 取消与常驻清除密钥", () => {
         expect(document.activeElement).not.toBe(document.body);
         expect(query("[data-conn-expanded]").contains(document.activeElement)).toBe(true);
 
-        // F10：密钥（只存在这台电脑上）、接口地址、认证头、请求头、自动加入的 InfoTip 均存在。
+        // F10：密钥（只存在这台电脑上）、接口地址、认证头、请求头、自动加入的 InfoTip 均存在；且认证/代理/请求头实时值无需展开折叠区即可看见。
         expect(document.querySelector("[data-key-hint]")).not.toBeNull();
         expect(document.querySelector("[data-url-hint]")).not.toBeNull();
-        await openAdvanced();
+        expect(query("[data-conn-attr='auth']").textContent).toContain("跟着接口格式");
+        expect(query("[data-conn-attr='proxy']").textContent).toContain("跟着应用设置");
+        expect(query("[data-conn-attr='headers']").textContent).toContain("未设置");
+        await openAttr("auth");
         expect(document.querySelector("[data-auth-hint]")).not.toBeNull();
+        await openAttr("headers");
         expect(document.querySelector("[data-headers-hint]")).not.toBeNull();
         query<HTMLButtonElement>("[data-models-filter]").click();
         await waitUntil("筛选弹层", () => document.querySelector("[data-follow-hint]") !== null);
@@ -303,6 +315,36 @@ describe("连接区折叠、Esc 取消与常驻清除密钥", () => {
         // F5：点“收起”焦点回到摘要条。
         query<HTMLButtonElement>("[data-conn-collapse]").click();
         await waitUntil("连接区收起且焦点回摘要条", () => document.activeElement?.matches("[data-conn-summary]") === true);
+    });
+    it("方案 A 与方案 B：平时态不暴露裸地址或协议，接法清晰可辨，展开后不点折叠即可看清认证、代理、请求头实时值并按项编辑", async () => {
+        // 方案 A：头部显接法与“连接设置”开关，名下零副行，展开后横向实时属性条点哪项改哪项。
+        await render({}, (remote) => remote, SAMPLE_SNAPSHOT, "a");
+        expect(query("[data-provider-access]").textContent).toContain("API 密钥");
+        expect(query("[data-conn-summary]").textContent).toContain("连接设置");
+        expect(document.querySelector("[data-conn-expanded]")).toBeNull();
+        await openAttr("auth");
+        expect(document.querySelector("[data-auth-select]")).not.toBeNull();
+        query<HTMLButtonElement>("[data-conn-collapse]").click();
+        await waitUntil("方案 A 收起回头部按钮", () => document.activeElement?.matches("[data-conn-summary]") === true);
+
+        // 切方案 B：平时为 1 张人话状态条（无裸网址/协议），展开后为纵向键值行且点哪项原地改哪项。
+        mounted.splice(0).forEach((w) => w.unmount());
+        stores.splice(0).forEach((s) => s.dispose());
+        document.body.innerHTML = "";
+
+        await render({}, (remote) => remote, SAMPLE_SNAPSHOT, "b");
+        const plain = query("[data-conn-summary]");
+        expect(plain.textContent).toContain("API 密钥存在本机");
+        expect(plain.textContent).not.toContain("api.deepseek.com");
+        expect(plain.textContent).not.toContain("OpenAI Chat Completions");
+        await expandConnection();
+        expect(query("[data-conn-attr='auth']").textContent).toContain("跟着接口格式");
+        expect(query("[data-conn-attr='proxy']").textContent).toContain("跟着应用设置");
+        expect(query("[data-conn-attr='headers']").textContent).toContain("未设置");
+        await openAttr("proxy");
+        expect(document.querySelector("[data-proxy-select]")).not.toBeNull();
+        query<HTMLButtonElement>("[data-conn-collapse]").click();
+        await waitUntil("方案 B 收起回人话状态条", () => document.activeElement?.matches("[data-conn-summary]") === true);
     });
 });
 
@@ -526,7 +568,7 @@ describe("模型来源（service.md“模型来源”）", () => {
     it("重新拉取：写正在拉取（按钮不停用），列表到了写更新时间；管理模型里类型不明的单独一组，加入没有窗口的先停用", async () => {
         const {store} = await render();
         await selectProvider("volcengine");
-        await openAdvanced();
+        await openAttr();
         expect(query("[data-source-status]").textContent).toContain("还没有拉到服务商的模型列表");
         query<HTMLButtonElement>("[data-source-refresh]").click();
         await flushPromises();
@@ -551,7 +593,7 @@ describe("模型来源（service.md“模型来源”）", () => {
     it("没有密钥时“重新拉取”停用", async () => {
         await render();
         await selectProvider("openai");
-        await openAdvanced();
+        await openAttr();
         expect(query<HTMLButtonElement>("[data-source-refresh]").disabled).toBe(true);
         expect(query("[data-source-needs-key]").textContent).toContain("先填密钥");
         expect(query("[data-source-status]").textContent).toContain("用内置的模型目录");
@@ -707,7 +749,7 @@ describe("检测全部", () => {
 describe("服务商的代理（高级）", () => {
     const proxyOf = (store: Awaited<ReturnType<typeof render>>["store"]) => store.snapshot.value?.providers.find((item) => item.id === selected())?.proxy;
     async function openProxySelect(wrapper: Awaited<ReturnType<typeof render>>["wrapper"]) {
-        await openAdvanced();
+        await openAttr("proxy");
         await flushPromises();
         const select = wrapper.findAllComponents(Select).find((item) => (item.vm.$attrs as Record<string, unknown>)["data-proxy-select"] !== undefined);
         if (select === undefined) throw new Error("没有代理下拉");
@@ -959,7 +1001,7 @@ describe("单作品只读态统一拦截与自定义请求头卸载守卫（F8 /
                 return remote.updateProvider(input);
             },
         }));
-        await openAdvanced();
+        await openAttr("headers");
         const addBtn = [...document.querySelectorAll<HTMLButtonElement>(".headers-editor button")].find((btn) => btn.textContent?.includes("加一条"))!;
         addBtn.click();
         await flushPromises();

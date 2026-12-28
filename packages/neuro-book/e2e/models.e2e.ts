@@ -121,9 +121,34 @@ const model = (page: Page, id: string): Locator => page.locator(`[data-model-row
 const picked = (page: Page, id: string): Locator => model(page, id).getByRole("switch");
 const pick = (page: Page, id: string): Promise<void> => picked(page, id).click();
 
-/** 切到顶部某个分段（服务商 / 谁来做 / 保护与压缩）。 */
-async function switchTab(page: Page, name: string): Promise<void> {
-    await page.locator("[data-models-tabs]").getByRole("radio", {name}).click();
+/** 切到“服务商 / 谁来做 / 保护与压缩”（兼容方案 A 左栏常驻、窄屏下拉与方案 B 页内钻入返回）。 */
+async function switchTab(page: Page, name: string, returnProvider?: string): Promise<void> {
+    if (name === "谁来做" || name === "保护与压缩") {
+        const key = name === "谁来做" ? "roles" : "protection";
+        const direct = page.locator(`[data-models-nav="${key}"]:visible, [data-models-entry="${key}"]:visible`).first();
+        if (await direct.count() > 0) {
+            await direct.click();
+            return;
+        }
+        await page.locator("[data-provider-narrow-select]:visible").first().click();
+        await page.getByRole("option", {name: new RegExp(name, "u")}).click();
+        return;
+    }
+    const back = page.locator("[data-settings-heading-back]");
+    if (await back.isVisible()) {
+        await back.click();
+        return;
+    }
+    if (returnProvider !== undefined) {
+        await selectProvider(page, returnProvider);
+        return;
+    }
+    const firstProvider = page.locator("[data-provider-item] [data-provider-toggle]:visible").first();
+    if (await firstProvider.count() > 0) {
+        await firstProvider.click();
+        return;
+    }
+    await page.locator("[data-provider-add]:visible").first().click();
 }
 
 /** 选中一家服务商并等待右侧详情切过去。 */
@@ -142,8 +167,6 @@ async function expandConnection(page: Page): Promise<void> {
 
 async function openMore(page: Page): Promise<void> {
     await expandConnection(page);
-    const trigger = detail(page).locator("[data-provider-advanced]");
-    if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
     await expect(detail(page).locator("[data-source-status]")).toBeVisible();
 }
 
@@ -396,7 +419,7 @@ test("验收 3：窄窗口里侧栏收成下拉照样能改；写不进去时窗
     await page.locator("[data-settings-tabs]").getByRole("radio").nth(1).click();
     await gotoSettings(page, "models");
     await expect(page.locator("[data-settings-nav='models']")).toHaveAttribute("data-settings-nav-shared", "");
-    const providersBody = settingsSection(page, "nbook.models.providers").locator(".settings-part__body");
+    const providersBody = settingsSection(page, "nbook.models.providers").locator(":scope > .settings-part__body");
     await expect(providersBody).toHaveAttribute("data-locked", "");
     await expect(page.locator("[data-provider-add]:visible").first()).toBeDisabled();
     // F8：看着一本书时仍可换到 OpenRouter 查看并滚动它的模型列表，同时其写控件保持停用。
@@ -414,7 +437,7 @@ test("验收 3：窄窗口里侧栏收成下拉照样能改；写不进去时窗
     // 切“谁来做”再切回“服务商”：保持选中 OpenRouter 与滚动位置（F6）。
     await switchTab(page, "谁来做");
     await expect(page.locator("[data-models-roles-page]")).toBeVisible();
-    await switchTab(page, "服务商");
+    await switchTab(page, "服务商", "openrouter");
     await expect(page.locator("[data-provider-detail='openrouter']")).toBeVisible();
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 
@@ -497,7 +520,7 @@ test("验收 4：改名、复制一份、上传图标；模型搜索与粗品牌
     // 上传图标：头部直接点图标按钮，浏览器缩图、服务端校验存成文件。
     await detail(page).locator("[data-provider-icon-button]").click();
     const panel = page.locator("[data-provider-icon-panel]");
-    await panel.getByRole("radio", {name: "上传"}).click();
+    await panel.getByRole("tab", {name: "上传"}).click();
     await panel.locator("[data-icon-file]").setInputFiles({name: "logo.png", mimeType: "image/png", buffer: solidPng(300)});
     const headerImage = detail(page).locator("[data-provider-icon-button] img");
     await expect(headerImage).toHaveAttribute("src", /\/api\/nbook\.models\/icons\/[a-f0-9]{64}\.png$/u);

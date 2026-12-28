@@ -26,6 +26,29 @@ export interface SettingsTitleClaim {
     readonly back: () => void;
 }
 
+/** 页内子视图条目（如“谁来做”“保护与压缩”）：由设置窗口汇总，交给主页面放在左栏或页内入口。 */
+export interface SettingsSubViewItem {
+    readonly id: string;
+    readonly label: string;
+    readonly icon: string;
+    readonly alert?: string | null;
+    readonly summary?: string | null;
+}
+
+/**
+ * 复合设置页（如“服务商与模型”）的子视图协调通道：
+ * - `mode: "rail"`（方案 A）：子视图并列在主页面的左栏名单里，窗口把活动子视图 Teleport 到 `subViewTarget`，左栏始终不动。
+ * - `mode: "drill"`（方案 B）：主页面展示带现状摘要的入口卡，点进去进到下一层并在标题左端显示返回按钮。
+ */
+export interface SettingsSubViewChannel {
+    readonly mode: "rail" | "drill";
+    readonly active: Readonly<Ref<string>>;
+    readonly items: Readonly<Ref<ReadonlyArray<SettingsSubViewItem>>>;
+    select(id: string): void;
+    readonly subViewTarget: Readonly<ShallowRef<HTMLElement | null>>;
+    attachSubViewTarget(element: HTMLElement): () => void;
+}
+
 export interface SettingsPageChrome {
     /** 页面级操作 Teleport 的目标；标题区还没挂载或已卸载时为 null。 */
     readonly actionsTarget: Readonly<ShallowRef<HTMLElement | null>>;
@@ -51,12 +74,22 @@ export interface SettingsPageChrome {
     readonly showProject: ((key: string) => void) | null;
     /** 动态选项里一个值的名字（`setting-text.ts`）；窗口没给时为 null。 */
     readonly optionLabel: SettingOptionLabel | null;
-    /** 分区级提醒说明（sectionId → 读屏文字）：供页内分段显示提醒点，离开当前页或关窗口时清零。 */
+    /** 分区级提醒说明（sectionId → 读屏文字）：供页内导航入口显示红点，离开当前页或关窗口时清零。 */
     readonly sectionAlerts: Readonly<Ref<ReadonlyMap<string, string>>>;
     /** 登记或清除某个分区的提醒说明（`null` 表示清除）。 */
     setSectionAlert(sectionId: string, label: string | null): void;
     /** 清除全部已登记的分区提醒（离开当前页或关闭设置窗口时调用）。 */
     clearSectionAlerts(): void;
+    /** 分区级现状摘要（sectionId → 简短现状，如主力模型名）：供钻入式入口卡展示。 */
+    readonly sectionSummaries: Readonly<Ref<ReadonlyMap<string, string>>>;
+    /** 登记或清除某个分区的现状摘要（`null` 表示清除）。 */
+    setSectionSummary(sectionId: string, summary: string | null): void;
+    /** 清除全部已登记的分区现状摘要。 */
+    clearSectionSummaries(): void;
+    /** 当前页的子视图协调通道；普通页为 null。 */
+    readonly subView: Readonly<ShallowRef<SettingsSubViewChannel | null>>;
+    /** 由设置窗口设置或清除当前页的子视图协调通道。 */
+    setSubView(channel: SettingsSubViewChannel | null): void;
 }
 
 export const SETTINGS_PAGE_CHROME: InjectionKey<SettingsPageChrome> = Symbol("nbook.settings.page-chrome");
@@ -79,6 +112,11 @@ export function createPartChrome(window: SettingsPageChrome, leading: () => bool
         sectionAlerts: window.sectionAlerts,
         setSectionAlert: (sectionId, label) => window.setSectionAlert(sectionId, label),
         clearSectionAlerts: () => window.clearSectionAlerts(),
+        sectionSummaries: window.sectionSummaries,
+        setSectionSummary: (sectionId, summary) => window.setSectionSummary(sectionId, summary),
+        clearSectionSummaries: () => window.clearSectionSummaries(),
+        subView: window.subView,
+        setSubView: (channel) => window.setSubView(channel),
         attachActions: (element) => {
             own.value = element;
             return () => {
@@ -106,6 +144,8 @@ export function createPageChrome(writable: Readonly<Ref<boolean>>, showProject: 
     const titleClaim = shallowRef<SettingsTitleClaim | null>(null);
     const note = shallowRef<{readonly text: string} | null>(null);
     const sectionAlerts = shallowRef<ReadonlyMap<string, string>>(new Map());
+    const sectionSummaries = shallowRef<ReadonlyMap<string, string>>(new Map());
+    const subView = shallowRef<SettingsSubViewChannel | null>(null);
     return {
         actionsTarget,
         writable,
@@ -129,6 +169,28 @@ export function createPageChrome(writable: Readonly<Ref<boolean>>, showProject: 
         },
         clearSectionAlerts: () => {
             if (sectionAlerts.value.size > 0) sectionAlerts.value = new Map();
+        },
+        sectionSummaries,
+        setSectionSummary: (sectionId, summary) => {
+            const current = sectionSummaries.value.get(sectionId);
+            if (summary === null) {
+                if (current === undefined) return;
+                const next = new Map(sectionSummaries.value);
+                next.delete(sectionId);
+                sectionSummaries.value = next;
+                return;
+            }
+            if (current === summary) return;
+            const next = new Map(sectionSummaries.value);
+            next.set(sectionId, summary);
+            sectionSummaries.value = next;
+        },
+        clearSectionSummaries: () => {
+            if (sectionSummaries.value.size > 0) sectionSummaries.value = new Map();
+        },
+        subView,
+        setSubView: (channel) => {
+            subView.value = channel;
         },
         note: computed(() => note.value?.text ?? null),
         claimNote: (text) => {

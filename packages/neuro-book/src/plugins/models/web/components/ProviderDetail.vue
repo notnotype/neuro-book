@@ -21,6 +21,8 @@ import {
 import type {ModelBrand, ModelFilters} from "../model-brands";
 import type {CheckRun, CheckState} from "../models-store";
 import {checkKey} from "../models-store";
+import {readModelsPolishVariant} from "../polish-variant";
+import type {ModelsPolishVariant} from "../polish-variant";
 import {isProviderKeyReady} from "../provider-status";
 import {useModelsText} from "../text";
 import type {ApiDetectState} from "./ApiDetectResults.vue";
@@ -51,6 +53,8 @@ const props = withDefaults(defineProps<{
     loginLink?: string;
     loginNotice?: string;
     loginBusy?: "login" | "logout" | null;
+    /** 评审期画法切换：`"a"` 缺省，`"b"` 备选。 */
+    variant?: ModelsPolishVariant;
 }>(), {
     rows: () => [],
     rowsLoading: false,
@@ -67,6 +71,7 @@ const props = withDefaults(defineProps<{
     loginLink: "",
     loginNotice: "",
     loginBusy: null,
+    variant: () => readModelsPolishVariant(),
 });
 
 const emit = defineEmits<{
@@ -90,16 +95,18 @@ const emit = defineEmits<{
     (e: "login"): void;
     (e: "cancel-login"): void;
     (e: "logout"): void;
+    (e: "focus-header-summary"): void;
 }>();
 
 defineSlots<{
-    /** 粘性头部（`ProviderHeader`）。 */
-    identity?(): unknown;
+    /** 粘性头部（`ProviderHeader`），传入连接区当前开合态与切换方法供方案 A 头部开关复用。 */
+    identity?(slotProps: {readonly connectionOpen: boolean; readonly canToggleConnection: boolean; readonly toggleConnection: () => void}): unknown;
 }>();
 
 const text = useModelsText();
 const port = useText();
 const connection = ref<InstanceType<typeof ProviderConnection> | null>(null);
+const connectionState = ref<{readonly open: boolean; readonly canCollapse: boolean}>({open: false, canCollapse: true});
 
 async function focusKey(): Promise<void> {
     await connection.value?.focusKey();
@@ -107,6 +114,10 @@ async function focusKey(): Promise<void> {
 
 async function openAdvanced(): Promise<void> {
     await connection.value?.openAdvanced();
+}
+
+function toggleConnection(): void {
+    void connection.value?.toggleFromHeader();
 }
 
 defineExpose({focusKey, openAdvanced});
@@ -298,7 +309,12 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 <template>
     <div class="provider-detail" :data-provider-detail="provider.id">
         <div class="provider-detail__head-slot">
-            <slot name="identity" />
+            <slot
+                name="identity"
+                :connection-open="connectionState.open"
+                :can-toggle-connection="connectionState.canCollapse"
+                :toggle-connection="toggleConnection"
+            />
         </div>
 
         <div class="provider-detail__body">
@@ -314,6 +330,8 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                 :login-link="loginLink"
                 :login-notice="loginNotice"
                 :login-busy="loginBusy"
+                :variant="variant"
+                :hide-summary="variant === 'a' && $slots.identity !== undefined"
                 @set-key="(value) => emit('set-key', value)"
                 @clear-key="emit('clear-key')"
                 @update="(patch) => emit('update', patch)"
@@ -324,6 +342,8 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                 @login="emit('login')"
                 @cancel-login="emit('cancel-login')"
                 @logout="emit('logout')"
+                @state-change="(state) => (connectionState = state)"
+                @focus-summary="emit('focus-header-summary')"
             />
 
             <!-- 第 2 层：模型工具条 + 暖白分组卡内的独立滚动模型列表（零行间横线） -->
@@ -487,7 +507,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
 }
 
 .provider-detail__head-slot {
-    padding: 2px 2px 0;
+    padding: 2px 4px 4px;
 }
 
 .provider-detail__body {
@@ -496,7 +516,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     flex: 1;
     flex-direction: column;
     gap: 12px;
-    padding: 0 1px 1px;
+    padding: 2px 4px 6px;
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: thin;
@@ -504,14 +524,14 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     container-type: inline-size;
 }
 
-/* 健康折叠时模型区填满剩余视口、仅内部列表滚动；连接区展开变高时保底高度，由外层 body 平滑滚动。 */
+/* 健康折叠时模型区填满剩余视口、仅内部列表滚动；不设 overflow: hidden 以免裁掉内部卡片用外阴影画的左、右、下边框。 */
 .provider-detail__models {
     display: flex;
     min-height: min(280px, 100%);
     flex: 1 0 280px;
     flex-direction: column;
     gap: 10px;
-    overflow: hidden;
+    overflow: visible;
 }
 
 .provider-detail__toolbar {

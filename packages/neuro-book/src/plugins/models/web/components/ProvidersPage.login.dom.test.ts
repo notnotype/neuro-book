@@ -91,8 +91,12 @@ describe("用 ChatGPT 登录（输出 23）", () => {
         expect(document.querySelector("[data-connect-page]")).toBeNull();
         expect(loginState()).toBe("signed-out");
         expect(store.snapshot.value?.providers.filter((provider) => provider.key.kind === "login")).toHaveLength(1);
-        query<HTMLButtonElement>("[data-provider-advanced]").click();
-        await waitUntil("展开更多", () => document.querySelector("[data-proxy-select]") !== null, {timeoutMs: 10_000});
+        // 代理与模型名单直接可见，无需展开隐藏折叠区；点开代理项即可见代理下拉。
+        expect(document.querySelector("[data-conn-attr='proxy']")).not.toBeNull();
+        expect(document.querySelector("[data-conn-attr='auth']")).toBeNull();
+        expect(document.querySelector("[data-conn-attr='headers']")).toBeNull();
+        query<HTMLButtonElement>("[data-conn-attr='proxy']").click();
+        await waitUntil("展开代理编辑", () => document.querySelector("[data-proxy-select]") !== null, {timeoutMs: 10_000});
         for (const selector of ["[data-key-input]", "[data-url-input]", "[data-api-select]", "[data-api-detect-start]"]) expect(document.querySelector(selector)).toBeNull();
         // 整个详情都不提密钥：没有模型时说的是登录后去取。
         expect(query("[data-provider-detail]").textContent).not.toContain("填好密钥");
