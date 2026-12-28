@@ -367,6 +367,11 @@ test("米黄是缺省主题、缃黄可以换上；各自的亮色与深色，�
             scheme: document.documentElement.dataset.nbAppearance,
             ground,
             island: color(document.querySelector('[data-shell-card="g0"]')),
+            leftRail: color(document.querySelector('[data-rail="sidebar"]')),
+            leftPanel: color(document.querySelector('[data-panel-name="sidebar"]')),
+            rightPanel: color(document.querySelector('[data-panel-name="auxiliarybar"]')),
+            rightRail: color(document.querySelector('[data-rail="auxiliarybar"]')),
+            rightCover: color(document.querySelector("[data-messages-cover]")),
             paper: color(document.querySelector("[data-editor-group-active]")),
             page: color(document.querySelector("[data-editor-tab][aria-selected=true]")!.parentElement!.querySelector(".nb-tab-marker")),
         };
@@ -385,6 +390,8 @@ test("米黄是缺省主题、缃黄可以换上；各自的亮色与深色，�
                 }).toBe(true);
                 const look = await surfaces();
                 expect(look.page).toBe(look.paper);
+                expect([look.leftRail, look.leftPanel, look.rightPanel, look.rightRail]).toEqual([look.island, look.island, look.island, look.island]);
+                expect(["", "rgba(0, 0, 0, 0)", "transparent"]).toContain(look.rightCover);
                 expect(new Set([look.ground, look.island, look.paper]).size).toBe(3);
                 seen.push(look.paper);
                 // 换主题不动标签。

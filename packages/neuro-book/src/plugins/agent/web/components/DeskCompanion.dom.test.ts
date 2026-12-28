@@ -183,6 +183,7 @@ describe("书房的看板娘入口", () => {
         expect(calls).toEqual(["borrow", "markOpened", "open"]);
         expect(host.sessionId.value).toBe("bot-lyra");
         expect(document.querySelector("[data-messages-cover]")).toBeNull();
+        expect(document.querySelector(".desk-companion__conversation")?.classList.contains("desk-companion__conversation--covered")).toBe(false);
 
         (document.querySelector("[data-fake-close]") as HTMLButtonElement).click();
         await flushPromises();
@@ -196,6 +197,7 @@ describe("书房的看板娘入口", () => {
         host.sessionId.value = null;
         await flushPromises();
         expect(document.querySelector("[data-messages-missing]")).not.toBeNull();
+        expect(document.querySelector(".desk-companion__conversation")?.classList.contains("desk-companion__conversation--covered")).toBe(true);
         (document.querySelector("[data-messages-cover-close]") as HTMLButtonElement).click();
         await flushPromises();
         expect(panel()).toBeNull();

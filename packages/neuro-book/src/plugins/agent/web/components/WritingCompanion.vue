@@ -298,8 +298,8 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
                 </template>
             </div>
             <template v-else>
-                <!-- 盖着时下面的对话不可用：焦点与读屏只到盖层（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
-                <div class="wc-conversation" :inert="cover !== null">
+                <!-- 盖着时下面的对话不可用并淡出：焦点与读屏只到盖层，外壳毛玻璃原样透出（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
+                <div class="wc-conversation" :class="{'wc-conversation--covered': cover !== null}" :inert="cover !== null">
                     <component :is="chatView" ref="conversationRef" v-bind="props.conversation" :head="null" :title-action="noTitleAction" no-new-session no-session-list :escape="collapse" />
                 </div>
                 <Transition name="contact-cover-fade">
@@ -502,6 +502,12 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
     min-height: 0;
     flex: 1;
     flex-direction: column;
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+.wc-conversation--covered {
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-dialog-leave);
 }
 
 .wc-empty {

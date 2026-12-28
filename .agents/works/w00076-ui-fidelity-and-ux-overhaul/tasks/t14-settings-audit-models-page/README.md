@@ -1,6 +1,6 @@
 ---
 schema: nbook.task/v2
-taskId: t13-settings-audit-and-models-page
+taskId: t14-settings-audit-models-page
 status: active
 updated: 2026-12-28
 ---
@@ -19,8 +19,14 @@ updated: 2026-12-28
 
 ## 当前状态
 
-已派工对账，并出“服务商与模型”的原型。
+- 对账完成，共 33 条，见 [audit.md](audit.md)：丢 5、藏深 13、变弱 13、有意去掉 2。
+- 2026-12-28 开发者答完评审板 v1：
+  - `models-page-layout`：`split-slim`，按新原型重排。
+  - `add-provider-offline`：`merge-allow-save`，没测通也能先保存。
+  - `other-pages-fixes`：`all`，其它设置页 4 处一起补。
+  - 备注：**界面风格要和现在的设置窗口统一**。原型只定布局、内容和操作步骤；颜色、字号、圆角、间距、按钮、下拉和图标都用现有设置窗口的组件与令牌，不照搬原型的样式。
+- 原型在 `artifacts/review/prototype.html`，布局与操作以它为准，样式以现有设置窗口为准。
 
 ## 下一步
 
-对账清单与原型给开发者看，点头后实装。
+写融合清单 `fusion.md`，开发者点头后分批实装。

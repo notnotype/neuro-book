@@ -106,7 +106,8 @@ const contentKey = computed(() => {
     justify-content: center;
     gap: var(--space-2);
     padding: var(--space-4);
-    background: var(--bg-panel);
+    /* 不给面：透出宿主的面（工作台工具岛、下角场景图，或搭子与侧面板的毛玻璃）；底层 inert 的对话由宿主淡出。 */
+    background: transparent;
     text-align: center;
 }
 

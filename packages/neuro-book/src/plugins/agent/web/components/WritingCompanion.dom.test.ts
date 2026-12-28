@@ -330,6 +330,7 @@ describe("写作搭子", () => {
         await flushPromises();
         expect(document.querySelector("[data-messages-unavailable]")?.textContent?.trim()).toBe(reason);
         expect(document.querySelector(".wc-conversation")?.hasAttribute("inert")).toBe(true);
+        expect(document.querySelector(".wc-conversation")?.classList.contains("wc-conversation--covered")).toBe(true);
         expect(opens).toEqual(["lyra"]);
 
         answer((id) => ({ok: true, sessionId: `bot-${id}`}));
@@ -337,6 +338,7 @@ describe("写作搭子", () => {
         await flushPromises();
         expect(document.querySelector("[data-messages-cover]")).toBeNull();
         expect(document.querySelector(".wc-conversation")?.hasAttribute("inert")).toBe(false);
+        expect(document.querySelector(".wc-conversation")?.classList.contains("wc-conversation--covered")).toBe(false);
     });
 
     it("“看到”：收起时不交 seq，展开且窗口有焦点时交", async () => {

@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00022-dev-panel",
+    "taskId": "t29-review-flow-redesign",
+    "artifactId": "review",
+    "answerId": "20261228T030500075Z-4e7ae403",
+    "artifactVersion": 4,
+    "contentHash": "d098d6cdf46fc0e591d5106cf5ebbb56654837fff7f181f031518167a9938583",
+    "submittedAt": "2026-12-28T03:04:24.858Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "mark-group-signoff": "radio-per-group",
+        "dock-and-sheet": "dock-overlay",
+        "home-recent-adopt": "add-recent"
+    },
+    "comments": {},
+    "note": null
+}

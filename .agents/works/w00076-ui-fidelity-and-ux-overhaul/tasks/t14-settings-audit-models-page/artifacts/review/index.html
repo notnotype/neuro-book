@@ -190,6 +190,9 @@ h1, h2, h3, h4, p { margin: 0; }
   line-height: 1.45;
 }
 
+.opt-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.add-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+
 /* Embedded Live Prototype Frame */
 .proto-wrap {
   border-radius: 12px;
@@ -297,7 +300,7 @@ figure img {
 }
 
 @media (max-width: 1020px) {
-  .opt-row, .compare-pair, .split-view, .split-direct, .crop-grid {
+  .opt-row, .opt-row.two, .add-grid, .compare-pair, .split-view, .split-direct, .crop-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .page { padding: 12px 14px 36px; }
@@ -364,9 +367,9 @@ figure img {
     <div class="q-head">
       <div style="display:flex;align-items:center;gap:10px">
         <h2>这些直接修，不用答</h2>
-        <span class="direct-tag">6 项无争议</span>
+        <span class="direct-tag">6 项</span>
       </div>
-      <p class="q-sub">对照旧版与现行约定已确认的缺漏和误导，直接随本轮修掉。</p>
+      <p class="q-sub">对照旧版和现有约定查出来的缺漏，跟着这一页一起修。</p>
     </div>
 
     <div class="split-direct">
@@ -394,31 +397,34 @@ figure img {
 
   <!-- ========== 第 2 题：接一家（同屏左右对照 + 直接点选） ========== -->
   <section class="q-block" id="q2" data-nbdev-question="add-provider-offline" data-nbdev-type="single" data-nbdev-recommend="merge-allow-save">
-    <div class="split-view">
-      <div class="compare-pair" data-nbdev-compare>
-        <figure data-nbdev-marks="marks/q2-add-old.marks.json">
-          <figcaption>改版前：一进门搜全部，有模型数、已添与再添一份</figcaption>
-          <img src="shots/crop-add-old.webp" alt="改版前添加服务商">
-        </figure>
-        <figure data-nbdev-marks="marks/q2-add-new.marks.json">
-          <figcaption>现版：新手推荐说人话，但中转站和其余 40 家藏在二级</figcaption>
-          <img src="shots/crop-add-new.webp" alt="现版接一家面板">
-        </figure>
+    <div class="q-head">
+      <h2>2. “接一家”照下面这样改，没测通也能先保存吗？</h2>
+      <p class="q-sub">两种选法的目录都一样，差别只在没测通时能不能先存进列表。</p>
+    </div>
+    <div class="opt-row two">
+      <div data-nbdev-option="merge-allow-save">
+        <h4>没测通也能先保存</h4>
+        <p>像右上图那样多一个“先保存，稍后再配”；存进列表后标着“连接未通过”，随时回来改。</p>
       </div>
-
-      <div class="ask-col">
-        <h2>2. “接一家”合成一个目录，并允许先保存吗？</h2>
-        <p class="q-sub">现版新手引导更好，但少了模型数、同家再添一份和三种兼容模板，且连接没测过会删掉刚填的密钥。</p>
-        <div class="opt-stack">
-          <div data-nbdev-option="merge-allow-save">
-            <h4>合并目录，并允许离线先保存</h4>
-            <p>空态和顶部保留直连推荐；点“接一家”一进门可搜全部、能再添一份；没测过时保留配置与密钥，可先保存稍后再配。</p>
-          </div>
-          <div data-nbdev-option="merge-must-pass">
-            <h4>合并目录，但仍要测过才建进列表</h4>
-            <p>补回搜索、模型数、再添一份和三种兼容模板；测试不过时不清空已填内容，但通过测试后才加入列表。</p>
-          </div>
-        </div>
+      <div data-nbdev-option="merge-must-pass">
+        <h4>测通了才能存</h4>
+        <p>去掉“先保存”；没测通时填过的内容留在窗口里，改到测通才进列表。</p>
+      </div>
+    </div>
+    <div class="add-grid">
+      <figure data-nbdev-marks="marks/q2-pick.marks.json">
+        <figcaption>新稿第一步：选一家</figcaption>
+        <img src="shots/proto-add-pick.webp" alt="新稿：选一家服务商">
+      </figure>
+      <div class="opt-stack">
+        <figure data-nbdev-marks="marks/q2-form.marks.json">
+          <figcaption>新稿第二步：填密钥，这里演示没测通</figcaption>
+          <img src="shots/proto-add-form.webp" alt="新稿：填密钥没测通，内容还在，可以先保存">
+        </figure>
+        <figure>
+          <figcaption>现在的版本：只列 5 家，其余藏在“别的接法”；没测通会清掉刚填的密钥</figcaption>
+          <img src="shots/crop-add-now.webp" alt="现在的接一家面板">
+        </figure>
       </div>
     </div>
   </section>
@@ -451,7 +457,7 @@ figure img {
         <div class="opt-stack">
           <div data-nbdev-option="all">
             <h4>全部都补</h4>
-            <p>下面 A、B、C、D 四处一起安排修好。</p>
+            <p>左边 A、B、C、D 四处一起修。</p>
           </div>
           <div data-nbdev-option="perm-rules">
             <h4>A. 收拢高级页底部的审批规则</h4>

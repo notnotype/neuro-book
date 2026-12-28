@@ -1,0 +1,155 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t14-settings-audit-models-page",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "设置窗口对账与“服务商与模型”重画评审",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "59cedf749530aa832b2e7439d385073128f0cc2141070506dbbe192105bf0cae",
+    "files": [
+        "index.html",
+        "marks/direct-new.marks.json",
+        "marks/q1-80-new.marks.json",
+        "marks/q1-80-old.marks.json",
+        "marks/q2-form.marks.json",
+        "marks/q2-pick.marks.json",
+        "prototype.html",
+        "shots/advanced-new.webp",
+        "shots/bots-new.webp",
+        "shots/bots-old.webp",
+        "shots/crop-80-new.webp",
+        "shots/crop-80-old.webp",
+        "shots/crop-add-new.webp",
+        "shots/crop-add-now.webp",
+        "shots/crop-add-old.webp",
+        "shots/crop-direct-new.webp",
+        "shots/crop-direct-old.webp",
+        "shots/crop-other-bots.webp",
+        "shots/crop-other-narrow.webp",
+        "shots/crop-other-perm.webp",
+        "shots/crop-other-web.webp",
+        "shots/models-80-new.webp",
+        "shots/models-80-old.webp",
+        "shots/models-add-new.webp",
+        "shots/models-add-old.webp",
+        "shots/models-add-others-new.webp",
+        "shots/models-empty-new.webp",
+        "shots/models-empty-old.webp",
+        "shots/models-fail-new.webp",
+        "shots/models-fail-old.webp",
+        "shots/models-key-clear-new.webp",
+        "shots/models-main-new.webp",
+        "shots/models-main-old.webp",
+        "shots/models-more-new.webp",
+        "shots/models-more-old.webp",
+        "shots/models-narrow-new.webp",
+        "shots/models-narrow-old.webp",
+        "shots/models-roles-new.webp",
+        "shots/models-roles-old.webp",
+        "shots/permissions-old.webp",
+        "shots/plugins-new.webp",
+        "shots/plugins-old.webp",
+        "shots/proto-add-form.webp",
+        "shots/proto-add-pick.webp",
+        "shots/search-new.webp",
+        "shots/search-old.webp",
+        "shots/web-new.webp",
+        "shots/web-old.webp"
+    ],
+    "questions": [
+        {
+            "id": "models-page-layout",
+            "type": "single",
+            "label": "1. “服务商与模型”这一页，按下面的原型重排吗？",
+            "options": [
+                {
+                    "value": "split-slim",
+                    "label": "按新原型重排"
+                },
+                {
+                    "value": "accordion-fix",
+                    "label": "留单列手风琴，只补缺项"
+                },
+                {
+                    "value": "restore-old",
+                    "label": "基本回到改版前双栏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "split-slim"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "add-provider-offline",
+            "type": "single",
+            "label": "2. “接一家”照下面这样改，没测通也能先保存吗？",
+            "options": [
+                {
+                    "value": "merge-allow-save",
+                    "label": "没测通也能先保存"
+                },
+                {
+                    "value": "merge-must-pass",
+                    "label": "测通了才能存"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge-allow-save"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "other-pages-fixes",
+            "type": "multi",
+            "label": "3. 其它设置页这 4 处，要一起补哪些？",
+            "options": [
+                {
+                    "value": "all",
+                    "label": "全部都补"
+                },
+                {
+                    "value": "perm-rules",
+                    "label": "A. 收拢高级页底部的审批规则"
+                },
+                {
+                    "value": "web-search",
+                    "label": "B. 上网查资料：不切换也能配别家"
+                },
+                {
+                    "value": "narrow-shell",
+                    "label": "C. 窄窗口时自动收起设置左栏"
+                },
+                {
+                    "value": "bots-profiles",
+                    "label": "D. Bot 里的岗位少推屏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "all"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T03:32:03.919Z"
+}
