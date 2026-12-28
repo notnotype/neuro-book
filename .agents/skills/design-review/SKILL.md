@@ -37,15 +37,20 @@ description: 新界面或界面大改需要开发者拍板外观与交互时使�
   - `<script src="/_nbdev/libs/icons.js" defer></script>`（离线 Lucide 图标，写 `<span data-nb-icon="sparkles"></span>` 自动渲染）
 - **能放活交互就不放死图**：用 `<div data-nbdev-embed="r2/demo.html" data-height="560"></div>`（或 `window.nbdev.embed(el, path, options)`）把同产物交互原型直接嵌进评审板卡片里让开发者当场点着试，配 `window.nbdev.stage.openFullscreen('r2/demo.html', '标题')` 一键全屏试玩；发布时 `data-nbdev-embed` 引用的子页与资源自动进文件集。不要自己写 `<iframe src>` 嵌同产物的子页：产物域名禁止被自己嵌套，本地预览正常，到 4400 上是一片空白。
 - **重画后重新问，要换题号**：题号不变会接上一轮的答复，页面显示已答，新选项点了没反应。换号后用 `nbdev ask supersede` 收掉旧题。
-- **用 `window.nbdev` SDK 替代堆砌文字表单**：
-  - 方案卡片本身做成可点击的选卡：在题元素或 `<body>` 加 `data-nbdev-ui="custom"` 跳过默认 Shadow DOM 表单块，点选卡调 `window.nbdev.draft.set(questionId, value)`、写单题批注调 `window.nbdev.draft.comment(questionId, text)`、用 `window.nbdev.draft.onChange(fn)` 与宿主侧栏实时双向同步（提交仍在侧栏完成）。
-  - 读 `window.nbdev.context`（`{theme, workId, taskId, artifactId, version, devUrls}`）与 `onContextChange`，让板面和原型自动跟随宿主明暗切换；需要定点留批注时可用 `window.nbdev.pins.add({xPct, yPct, label, note})` 或直接使用画布顶部的舞台工具条（全屏画布、视口模拟 `1440px`/`390px`、图钉批注）。
-  - 简单问题不自绘控件时，仍保留默认注入行为（不加 `data-nbdev-ui="custom"`，不要同时手写一套表单）。
+- **优先用平台声明式写法，少写自定义脚本**（t29 第 2 批，见模板 [`review-board-expressive.html`](../../../packages/dev-panel/docs/examples/review-board-expressive.html)）：
+  - **单行题条（`data-nbdev-layout="ribbon"`）**：在 `[data-nbdev-question]`（或其祖先）加 `data-nbdev-layout="ribbon"`，配合 `data-nbdev-options` 和可选的一句 `data-nbdev-desc`，平台在画面上方渲染 52–74px 单行题条（题目、选项自动附“按我说的来”、补一句、附图、清除），把 85% 以上视口高度留给大图和活原型；题目标题如果本身带编号（如 `1. `），平台不会再加一遍序号。
+  - **零切图局部放大（`data-nbdev-crop="x,y,w,h"`）**：整页大图里只想让开发者看某一块细节，直接在 `<img>` 上写百分比坐标，平台自动裁出清晰的局部视口（无需手工切图），点一下局部图直开整屏原图、再点一下图或按返回立刻关掉回到原位，放大看图底栏还自带这道题的快捷作答条。
+  - **局部大图配文字，不用编号（`data-nbdev-marks-view="cards"`）**：展示还原差异或逐处修改点时，在 `<figure data-nbdev-marks="xxx.marks.json" data-nbdev-marks-view="cards">` 上写直配模式（放在 `<div data-nbdev-compare>` 里自动并排呈现定稿与真机同一局部），说明直接写在每张 1:1 局部图上方、右上角配“不同意”按钮，省去图上密密麻麻的编号和来回对照图例；只在需要一眼看整页分布时才用默认整图叠框模式。
+  - **非阻断记录折叠收底（`details[data-nbdev-archive]`）**：不需要开发者逐条审批的细节改动收进 `<details data-nbdev-archive>`，不和待答题目混排。
+- **需要自绘选卡时用 `window.nbdev` SDK**：
+  - 方案卡片本身要做成自定义交互选卡时，才在题元素或 `<body>` 加 `data-nbdev-ui="custom"` 跳过默认控件，点选卡调 `window.nbdev.draft.set(questionId, value)`、写单题批注调 `window.nbdev.draft.comment(questionId, text)`、用 `window.nbdev.draft.onChange(fn)` 与宿主核对单实时双向同步（提交仍在核对单完成）；自绘脚本一旦抛错，底条会自动给出“页面控件出错”直达核对单兜底。
+  - 读 `window.nbdev.context`（`{theme, workId, taskId, artifactId, version, devUrls}`）与 `onContextChange`，让板面和原型自动跟随宿主明暗切换；定点批注直接使用画布底部审阅条的“标注”入口（快捷键 `A`）或 `<figure data-nbdev-marks>`，不要自己造图钉层。
+  - 简单问题不自绘控件时，不要加 `data-nbdev-ui="custom"`，也不要同时手写一套表单。
 - **一节一问、极度精炼**：节标题就是要拍板的事，写成问句；标题下只留一行加粗推荐与一句理由；候选并排、等宽、用同一个例子呈现。引导句、图注、复述标题的说明行、页头小字全部删掉；想补一段文字解释，说明视觉或原型没讲清，回去改画面。
 - **所看即所问**（开发者 2026-12-27、12-28 定，w00076 t07、w00022 t29）：
-  - 题目、它问的画面、选项放在同一屏，左右或上下挨着；不要原型在页顶、题在几屏以外，也不要把题集中成一节。画面太大就裁出要看的那块。
-  - 和这道题有关的标注直接画在题旁的图上。开发者答完最后一题就不再往下看：需要他看的不排在最后一题后面，只作记录的收起来并写明是记录。
-  - 图片用普通 `<img>`，不要自己写看图弹层：开发者点开图后按浏览器返回，会直接退出评审页。
+  - 题目、它问的画面、选项放在同一屏（优先用 `data-nbdev-layout="ribbon"` 单行题条贴在图或原型上方）；不要原型在页顶、题在几屏以外，也不要把题集中成一节。画面太大就用 `data-nbdev-crop` 裁出要看的那块。
+  - 和这道题有关的标注优先用 `data-nbdev-marks-view="cards"` 把说明写在局部图上方（不堆编号）。开发者答完最后一题就不再往下看：需要他看的不排在最后一题后面，只作记录的收进 `<details data-nbdev-archive>` 并写明是记录。
+  - 图片用普通 `<img>`（可加 `data-nbdev-crop`），不要自己写看图弹层：平台提供点一下看整屏原图、再点一下图或按返回关闭（只开一层、回到原位），放大看图底栏还自带所属题的快捷作答条。自己做的看图弹层按返回会直接退出评审页。
 - **每道选择题都留“其他，按我说的来”**（开发者 2026-12-28 定，w00022 t29）：能选它、能写字、能提交，和别的选项同样显眼。普通板由 nbdev 自动补上；`data-nbdev-ui="custom"` 的自绘板不会自动补，要自己画（取值 `__other__`，文字写进这道题的说明），只放一个“补一句”不算。
 - **一轮只问要定的事**：“直接修、不用答”的列成一张精简表，不提问；已定的收到页面最后，只留一行结论。题多时拆成几轮。
 - **保留 Lab 入口**：基于 Lab 草稿的候选旁附 Lab 链接（`<开发服务地址>/lab?c=<组件>&s=<场景>`，链接元素加 `data-nbdev-skip`），交评审板时回复里也给一条；标注稿用界面里不会出现的固定标注色画虚线框加编号。

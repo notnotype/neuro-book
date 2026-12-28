@@ -260,10 +260,15 @@ artifacts/<artifactId>/
 | `data-nbdev-required` | 必答：只给不定下来就做不下去的题；题缺省是选答（开发者 11-05）。已发布的页面上留着的 `data-nbdev-optional` 不再有含义，照常是选答 |
 | `data-nbdev-recommend="<值>[,<值>]"` | 推荐的选项 |
 | `data-nbdev-skip` | 取题目、选项名的文字时跳过这个元素（徽标、按钮） |
-| `data-nbdev-ui="custom"` | 标在题元素或其祖先上：页面自绘交互控件并调 `window.nbdev.draft.set`，跳过默认 Shadow DOM 答题块（侧栏照常同步并负责提交） |
+| `data-nbdev-ui="custom"` | 标在题元素或其祖先上：页面自绘交互控件并调 `window.nbdev.draft.set`，跳过默认 Shadow DOM 答题块（侧栏照常同步并负责提交；自绘选择题须自行提供 `__other__` 选项） |
+| `data-nbdev-layout="ribbon"` | 标在题元素或其祖先上（t29 第 2 批）：在题顶生成单行紧凑题条（标题、一行 `data-nbdev-desc`、选项含“按我说的来”、补一句、附图、清除），收起纯文字原标题/原选项，把高度还给下方大图或活原型 |
+| `data-nbdev-desc` | 写在 `data-nbdev-layout="ribbon"` 题内的一句补充推荐理由，收进单行题条标题下方显示 |
 | `data-nbdev-embed="<相对路径>"` | 声明式内嵌同产物交互原型子页（可配 `data-height`、`data-title`）；发布时自动纳入文件集 |
-| `data-nbdev-marks="<相对路径>"` | 写在包住 `<img>` 的 `<figure>` 上，指向同产物内的 Agent 标注 JSON 文件（t27）；发布时自动纳入文件集并逐条校验，页面由平台自动绘制框、连续编号、避让标签、旁侧列表与分类开关 |
-| `data-nbdev-compare` | 包住两张对比图（如定稿与真机），点击放大缺省单图铺满，可一键切换并排与叠图滑块对比并记住选择（t27） |
+| `data-nbdev-crop="x,y,w,h"` | 写在 `<img>` 上（t29 第 2 批，百分比坐标）：零切图直接裁出局部大图视口；点局部图直开整屏原图并保留 `data-nbdev-compare` 与所属题号 |
+| `data-nbdev-marks="<相对路径>"` | 写在包住 `<img>` 的 `<figure>` 上，指向同产物内的 Agent 标注 JSON 文件（t27）；发布时自动纳入文件集并逐条校验，默认在整图上绘制虚线框、连续编号、避让标签、旁侧列表与分类开关 |
+| `data-nbdev-marks-view="cards"` | 配合 `data-nbdev-marks` 写在 `<figure>` 上（t29 第 2 批）：改为“局部大图配文字，不用编号”的直配卡片视图，说明直接写在每处 1:1 局部放大图上方，右上角配“不同意”按钮，点局部图直开整屏原图并聚焦该处标注；在 `data-nbdev-compare` 里自动并排呈现两张图的同一局部 |
+| `data-nbdev-compare` | 包住两张对比图（如定稿与真机），点击放大缺省单图铺满，可一键切换并排与叠图滑块对比并记住选择（t27）；亦支持配 `data-nbdev-crop` 与 `data-nbdev-marks-view="cards"` |
+| `data-nbdev-archive` | 写在 `<details>` 上（t29 第 2 批）：折叠展示只作记录的工程明细，统一按次要色样式呈现，不排成题目 |
 | `data-nbdev-no-zoom` | 标在图片或其容器上，显式禁止平台默认的点击放大预览（t27） |
 
 图片用普通的 `<img>` 就行，不要自己做看图层：平台让普通图片点开放大，按返回键只关放大层。自己做的看图层（点击处理、`data-zoom-src`、遮罩层）开着时按返回键会直接离开评审页，发布时给 `custom_image_viewer` 警告。图片不要包在链接或按钮里，那样平台不接手。页面确实需要弹层时用 `<dialog>` 加 `showModal()`，返回键会先关它（[panel.md](panel.md#返回键与浮层t27)）。

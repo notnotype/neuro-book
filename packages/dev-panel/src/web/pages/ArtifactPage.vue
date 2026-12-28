@@ -16,7 +16,7 @@ import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotatio
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
 import {navigateFromLayers, openBackLayer, useBackLayer} from "../host/back-layers.js";
 import {currentTheme} from "../host/theme.js";
-import {answerText, groupQuestions, hasDraftContent, isQuestionOnPage, nextUnansweredQuestion, type AnswerSubmission} from "../host/answers.js";
+import {answerText, cancelEditDraftQuestion, groupQuestions, hasDraftContent, isQuestionOnPage, nextUnansweredQuestion, ownFlag, ownString, safeAnswerString, setDraftValue, startEditDraftQuestion, type AnswerSubmission} from "../host/answers.js";
 import {readAnswerDraftSummary} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
 import {isEditableTarget} from "../host/shortcuts.js";
@@ -80,6 +80,7 @@ watch(fullscreen, (open) => syncLayerOrder("fullscreen", open));
 
 const fullscreenSubpage = ref<{url: string; title: string; page: string} | null>(null);
 const lightbox = ref<{gallery: LightboxImageItem[]; activeIndex: number} | null>(null);
+const pageScriptError = ref<string | null>(null);
 const knownSubpages = new Set<string>();
 const missingByPage = ref<Record<string, string[]>>({});
 const missingAnnotationIds = computed(() => new Set(Object.values(missingByPage.value).flat()));
@@ -91,6 +92,7 @@ watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
     annotateMode.value = false;
     fullscreenSubpage.value = null;
     lightbox.value = null;
+    pageScriptError.value = null;
     sheetOpen.value = false;
     sheetOpenedByUser.value = false;
     sheetView.value = "form";
@@ -105,6 +107,7 @@ watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
 watch(version, () => {
     lightbox.value = null;
     fullscreenSubpage.value = null;
+    pageScriptError.value = null;
 });
 
 // 首页“最近交过”点“看答复”通过 ?sheet=history 进入历史视图（自动展开不压返回栈）。
@@ -267,6 +270,36 @@ function closeLightbox(): void {
     lightbox.value = null;
     bridge.notifyLightboxClosed();
 }
+function onLightboxPickOption(questionId: string, value: unknown): void {
+    if (bridgeDisabledReason.value !== null) return;
+    const state = data.value?.questions.find((entry) => entry.question.id === questionId);
+    if (!state || (state.state !== "open" && state.state !== "answered")) return;
+    const base = state.state === "answered" && !ownFlag(answerDraft.value.editing, questionId)
+        ? startEditDraftQuestion(answerDraft.value, state)
+        : answerDraft.value;
+    answerDraft.value = setDraftValue(base, questionId, value, false);
+}
+function onLightboxUpdateComment(questionId: string, text: string): void {
+    if (bridgeDisabledReason.value !== null) return;
+    const state = data.value?.questions.find((entry) => entry.question.id === questionId);
+    if (!state || (state.state !== "open" && state.state !== "answered")) return;
+    const base = state.state === "answered" && !ownFlag(answerDraft.value.editing, questionId)
+        ? startEditDraftQuestion(answerDraft.value, state)
+        : answerDraft.value;
+    const nextComments = {...base.comments};
+    const nextCommenting = {...base.commenting};
+    if (text.trim() === "") {
+        delete nextComments[questionId];
+    } else {
+        nextComments[questionId] = text;
+        nextCommenting[questionId] = true;
+    }
+    answerDraft.value = {...base, comments: nextComments, commenting: nextCommenting};
+}
+function onLightboxCancelEdit(questionId: string): void {
+    if (bridgeDisabledReason.value !== null) return;
+    answerDraft.value = cancelEditDraftQuestion(answerDraft.value, questionId);
+}
 
 const bridge = useArtifactBridge({
     frame: () => frame.value?.contentWindow() ?? null,
@@ -296,6 +329,9 @@ const bridge = useArtifactBridge({
     },
     onLightboxOpen(payload) {
         lightbox.value = {gallery: payload.gallery, activeIndex: payload.activeIndex};
+    },
+    onPageError(message) {
+        pageScriptError.value = message;
     },
     openLayer: openBackLayer,
 });
@@ -357,6 +393,16 @@ function closeSheet(): void {
     sheetOpenedByUser.value = false;
 }
 
+/** 写入结果（提交成功/失败、关闭评审）要自动弹出核对单时，先收起画布大图，避免核对单压在大图下且返回层序倒置。 */
+function revealSheetForOutcome(view: SheetView): void {
+    if (lightbox.value !== null) closeLightbox();
+    sheetView.value = view;
+    if (data.value?.pageUrl) {
+        sheetOpenedByUser.value = true;
+        sheetOpen.value = true;
+    }
+}
+
 /**
  * 核对单初次进入产物时的默认状态：
  * - 带 `?sheet=history` 时打开历史视图；
@@ -401,11 +447,7 @@ async function closeReview(): Promise<string | null> {
     artifact.reload();
     notice.value = successNotice(isQuestionSet.value ? "撤回了没答的题" : "评审关了", outcome.body);
     annotateMode.value = false;
-    if (current.pageUrl) {
-        sheetView.value = "form";
-        sheetOpenedByUser.value = true;
-        sheetOpen.value = true;
-    }
+    revealSheetForOutcome("form");
     return null;
 }
 async function runNotifyConfirm(): Promise<null> {
@@ -468,10 +510,10 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
         const items: SubmitReceipt["items"] = [];
         for (const [id, value] of Object.entries(answer.values)) {
             const question = current.questions.find((state) => state.question.id === id)?.question;
-            const comment = answer.comments[id]?.trim() || null;
+            const comment = ownString(answer.comments, id).trim() || null;
             items.push({
                 label: question?.label ?? id,
-                value: question ? answerText(question, value) : String(value),
+                value: question ? answerText(question, value) : safeAnswerString(value),
                 comment,
             });
         }
@@ -507,11 +549,7 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
             note: hasNote ? answer.note!.trim() : null,
             attachmentCount: answer.attachments.length,
         };
-        sheetView.value = "submitted";
-        if (current.pageUrl) {
-            sheetOpenedByUser.value = true;
-            sheetOpen.value = true;
-        }
+        revealSheetForOutcome("submitted");
         notify.reload();
         bridge.setAnnotateMode(false);
         missingByPage.value = {};
@@ -529,11 +567,7 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
         ? {...failureNotice("结果未知", failure), message: `${failure.message}。已重新载入，看核对单或“交过 N 次”里有没有这次的答复`}
         : failureNotice("答复没有提交", failure, answerable);
     // 即使提交途中有意或无意收起了核对单，失败时也必须重新弹回核对单，让报错与草稿可见。
-    sheetView.value = "form";
-    if (current.pageUrl) {
-        sheetOpenedByUser.value = true;
-        sheetOpen.value = true;
-    }
+    revealSheetForOutcome("form");
     if (failure.action === "reload" || failure.action === "unknown") artifact.reload();
 }
 
@@ -930,6 +964,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 :just-submitted="lastReceipt !== null && sheetView === 'submitted'"
                 :pending="write.pending.value"
                 :slow-text="write.slowText.value"
+                :page-error="pageScriptError"
                 @jump-question="jumpQuestionFromDock"
                 @next-question="goNextQuestion"
                 @toggle-annotate="toggleAnnotateMode"
@@ -1035,11 +1070,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             :active-index="lightbox?.activeIndex ?? 0"
             :draft-annotations="draftAnnotations"
             :can-annotate="canAnnotate"
+            :questions="data?.questions ?? []"
+            :draft="answerDraft"
+            :answer-disabled-reason="bridgeDisabledReason"
             @update:active-index="(idx) => lightbox && (lightbox = {...lightbox, activeIndex: idx})"
             @close="closeLightbox"
             @add-annotation="addLightboxAnnotation"
             @update-annotation="updateDraftAnnotation"
             @remove-annotation="removeDraftAnnotation"
+            @pick-option="onLightboxPickOption"
+            @update-comment="onLightboxUpdateComment"
+            @cancel-edit="onLightboxCancelEdit"
         />
         <AlertDialog v-model:open="closeAsking" :title="`${closeLabel}？`" :description="closeMessage" :confirm-label="closeLabel" :run="closeReview" />
         <DeveloperMessageDialog :open="notifyActions.compose.value !== null" :compose="notifyActions.compose.value" :pending="notifyActions.pending.value" @send="(job, target, text) => notifyActions.deliver(job, target, text)" @skip="(job) => notifyActions.skip(job)" @cancel="notifyActions.compose.value = null" />

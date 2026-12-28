@@ -1,0 +1,143 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "r4-review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "review",
+    "title": "选模型、换模型：第 4 稿三份",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "22a7f57a235fe488c0491eb3d9e890684f8354714dc0c78a64e7a38c5e9796e6",
+    "files": [
+        "index.html",
+        "m1.html",
+        "m2.html",
+        "m3.html"
+    ],
+    "questions": [
+        {
+            "id": "r4-menu",
+            "type": "single",
+            "label": "选模型",
+            "options": [
+                {
+                    "value": "s1",
+                    "label": "稿一一条长名单：默认、常用、角色、各家服务商，搜索和思考档固定在底下"
+                },
+                {
+                    "value": "s2",
+                    "label": "稿二“常用”和“全部”两页，每个模型一句脾气，底下写读 10 万字大约多少钱"
+                },
+                {
+                    "value": "s3",
+                    "label": "稿三“手边”和“全部”两页，角色一行一个，最干净"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来（可以写“稿一的这块加稿三的那块”）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r4-switch",
+            "type": "single",
+            "label": "中途换模型",
+            "options": [
+                {
+                    "value": "s1",
+                    "label": "稿一一句话加一块说明，两个按钮"
+                },
+                {
+                    "value": "s2",
+                    "label": "稿二画出从哪个换到哪个，分开列带过去什么、看不到什么"
+                },
+                {
+                    "value": "s3",
+                    "label": "稿三最短：一句话，两个按钮"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来（可以写“稿一的这块加稿三的那块”）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r4-empty",
+            "type": "single",
+            "label": "没接模型和用不了",
+            "options": [
+                {
+                    "value": "s1",
+                    "label": "稿一出问题时提示和输入框连成一块，浅底色，给两个能换的模型"
+                },
+                {
+                    "value": "s2",
+                    "label": "稿二第一屏换了文案和实心按钮；出问题时是一张白卡片"
+                },
+                {
+                    "value": "s3",
+                    "label": "稿三出问题时只有一条窄提示，最省地方"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来（可以写“稿一的这块加稿三的那块”）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r4-settings",
+            "type": "single",
+            "label": "设置里集中管理",
+            "options": [
+                {
+                    "value": "s1",
+                    "label": "稿一规则和程序位置平时收着；停用、筛选都在"
+                },
+                {
+                    "value": "s2",
+                    "label": "稿二全部摊开，程序位置和额度放一起"
+                },
+                {
+                    "value": "s3",
+                    "label": "稿三全部摊开，快用完的额度标橙"
+                },
+                {
+                    "value": "other",
+                    "label": "其他，按我说的来（可以写“稿一的这块加稿三的那块”）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T09:07:23.197Z"
+}

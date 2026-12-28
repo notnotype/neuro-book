@@ -80,7 +80,7 @@ export type LightboxMark = {
     suggestion: string | null;
 };
 
-/** 放大看图画廊里的一张图（含定位选择器、Agent 标注与 `data-nbdev-compare` 同伴关联）。 */
+/** 放大看图画廊里的一张图（含定位选择器、Agent 标注、`data-nbdev-compare` 同伴关联与所属题号）。 */
 export type LightboxImageItem = {
     src: string;
     alt: string;
@@ -93,6 +93,10 @@ export type LightboxImageItem = {
     hiddenCategories: string[];
     comparePartnerIndex: number | null;
     compareRole: "left" | "right" | null;
+    /** 该图所属的 `[data-nbdev-question]` 题号（t29 第 2 批，供放大态底栏就地快捷作答）。 */
+    questionId?: string | null;
+    /** 从直配局部大图卡点开原图时，初始聚焦的 Agent 标注 markId（t29 第 2 批）。 */
+    initialMarkId?: string | null;
 };
 
 /** 外壳发给页面的消息。 */
@@ -155,8 +159,10 @@ export type PageMessage =
     | {type: "nbdev:annotation-status"; page: string | null; missingIds: string[]}
     /** 用户在页内按 Esc 退出标注模式。 */
     | {type: "nbdev:annotate-exit"}
-    /** 点评审板里的图片或按回车触发宿主全窗放大看图（t27 阶段 4）。 */
-    | {type: "nbdev:lightbox-open"; gallery: LightboxImageItem[]; activeIndex: number};
+    /** 点评审板里的图片或按回车触发宿主全窗放大看图（t27 阶段 4、t29 第 2 批）。 */
+    | {type: "nbdev:lightbox-open"; gallery: LightboxImageItem[]; activeIndex: number}
+    /** 页面自绘脚本抛错或未捕获 Promise 拒绝（t29 第 2 批），由宿主亮轻提示引导去右下核对单填答。 */
+    | {type: "nbdev:page-error"; message: string};
 
 /** 评审板页面内可用的 `window.nbdev` SDK 形状。 */
 export type NbdevSdk = {

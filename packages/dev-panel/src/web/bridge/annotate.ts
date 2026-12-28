@@ -43,7 +43,7 @@ const OVERLAY_STYLE = `
 .ann-box { position: fixed; border: 2px solid var(--nb-accent); background: rgba(29, 95, 209, 0.06); border-radius: 4px; pointer-events: none; transition: background-color 120ms ease, box-shadow 120ms ease; }
 .ann-box.flash { background: var(--nb-accent-soft); box-shadow: 0 0 0 4px rgba(29, 95, 209, 0.32); }
 .ann-box.readonly { border-style: dashed; opacity: 0.72; }
-.ann-pill { position: fixed; pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; min-width: 24px; height: 22px; padding: 0 7px; border: 0; border-radius: 999px; background: var(--nb-accent); color: #fff; font: 600 11px/1 inherit; font-variant-numeric: tabular-nums; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.2); white-space: nowrap; }
+.ann-pill { position: fixed; pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; min-width: 24px; height: 22px; padding: 0 7px; border: 0; border-radius: 999px; background: var(--nb-accent); color: #fff; font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.2); white-space: nowrap; }
 .ann-pill:hover { filter: brightness(1.08); }
 .ann-pill:focus-visible { outline: 2px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 4px var(--nb-accent); }
 .popover { position: fixed; pointer-events: auto; width: min(300px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--nb-border); background: var(--nb-surface); color: var(--nb-ink); box-shadow: var(--nb-shadow); display: none; flex-direction: column; gap: 8px; }
@@ -53,7 +53,7 @@ const OVERLAY_STYLE = `
 .pop-textarea { width: 100%; min-height: 60px; padding: 6px 8px; border: 1px solid var(--nb-border); border-radius: 6px; background: var(--nb-surface-2); color: var(--nb-ink); font: inherit; resize: vertical; }
 .pop-textarea:focus { outline: 2px solid var(--nb-accent); outline-offset: -1px; border-color: var(--nb-accent); }
 .pop-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.btn { height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--nb-border); background: var(--nb-surface); color: var(--nb-ink); font: 500 12px/1 inherit; cursor: pointer; }
+.btn { height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--nb-border); background: var(--nb-surface); color: var(--nb-ink); font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; cursor: pointer; }
 .btn:hover { background: var(--nb-surface-2); }
 .btn-primary { border-color: transparent; background: var(--nb-accent); color: #fff; }
 .btn-primary:hover { filter: brightness(1.08); }

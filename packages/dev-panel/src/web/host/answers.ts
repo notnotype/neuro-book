@@ -9,6 +9,39 @@ import type {QuestionState, VersionQuestion} from "./types.js";
  * 分组只看最新一版的题表与现算的状态（docs/file-formats.md 的“状态现算”），不另存。
  */
 
+/** 安全读取映射对象自有布尔标记，防止合法题号（如 constructor、toString）命中 Object.prototype。 */
+export function ownFlag(record: Readonly<Record<string, boolean>> | undefined, key: string): boolean {
+    return record !== undefined && Object.hasOwn(record, key) && record[key] === true;
+}
+
+/** 安全读取映射对象自有字符串值，防止原型属性被当成草稿说明或错误文案。 */
+export function ownString(record: Readonly<Record<string, string>> | undefined, key: string): string {
+    if (record === undefined || !Object.hasOwn(record, key)) return "";
+    const value = record[key];
+    return typeof value === "string" ? value : "";
+}
+
+/** 安全读取映射对象自有任意值。 */
+export function ownValue(record: Readonly<Record<string, unknown>> | undefined, key: string): unknown {
+    return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/** 安全转字符串：遇到 `{toString: null, valueOf: null}` 这类不可转字符串的坏值时不抛 TypeError。 */
+export function safeAnswerString(value: unknown): string {
+    if (typeof value === "string") return value;
+    if (value === null || value === undefined) return "";
+    if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+    try {
+        return String(value);
+    } catch {
+        try {
+            return JSON.stringify(value) ?? "";
+        } catch {
+            return "";
+        }
+    }
+}
+
 /**
  * 控件里清空了的取值：多选全取消、文字只剩空白、单选与确认点了“清除选择”（`undefined`）。清空的题回到“没答”、不交；
  * 不这样它仍算改过，校验报“要选至少一个选项”，整份答复都交不了（t19，开发者 11-02：有的题不能不选）。
@@ -21,11 +54,11 @@ export function isBlankAnswer(value: unknown): boolean {
 export function answerText(question: Pick<VersionQuestion, "type" | "options">, value: unknown): string {
     const label = (entry: unknown) => {
         if (entry === BUILTIN_OTHER_VALUE) return BUILTIN_OTHER_LABEL;
-        return question.options.find((option) => option.value === entry)?.label ?? String(entry);
+        return question.options.find((option) => option.value === entry)?.label ?? safeAnswerString(entry);
     };
-    if (question.type === "confirm") return value === true ? "同意" : value === false ? "不同意" : String(value);
+    if (question.type === "confirm") return value === true ? "同意" : value === false ? "不同意" : safeAnswerString(value);
     if (Array.isArray(value)) return value.map(label).join("、");
-    return question.type === "single" ? label(value) : String(value);
+    return question.type === "single" ? label(value) : safeAnswerString(value);
 }
 
 export type QuestionGroups = {
@@ -58,10 +91,10 @@ export function isClearedEditedAnswer(
 ): boolean {
     const id = state.question.id;
     return state.state === "answered"
-        && draft.editing[id] === true
+        && ownFlag(draft.editing, id)
         && draft.values !== undefined
         && Object.hasOwn(draft.values, id)
-        && isBlankAnswer(draft.values[id]);
+        && isBlankAnswer(ownValue(draft.values, id));
 }
 
 /**
@@ -73,10 +106,17 @@ export function chosenQuestions(
     draft: Pick<AnswerDraft, "touched" | "comments" | "editing" | "attachments"> & {values?: Readonly<Record<string, unknown>>},
 ): QuestionState[] {
     const {pending, answered} = groupQuestions(questions);
-    const editable = [...pending, ...answered.filter((state) => draft.editing[state.question.id])];
+    const editable = [...pending, ...answered.filter((state) => ownFlag(draft.editing, state.question.id))];
     // 只附了图的题也交：图要挂在一道交了的题上（已答的题交现在的答案，见 submittedValue）；改答清空了取值的也放进来以便拦截报错。
     const withImages = new Set(draft.attachments.flatMap((attachment) => (attachment.questionId === null ? [] : [attachment.questionId])));
-    return editable.filter((state) => draft.touched[state.question.id] || isClearedEditedAnswer(state, draft) || (draft.comments[state.question.id] ?? "").trim() !== "" || withImages.has(state.question.id));
+    return editable.filter((state) => ownFlag(draft.touched, state.question.id) || isClearedEditedAnswer(state, draft) || ownString(draft.comments, state.question.id).trim() !== "" || withImages.has(state.question.id));
+}
+
+/** 判断题目标题开头是否已经自带序号（如“1. ”、“1、”、“1）”、“1) ”、“Q1 ”、“第 1 题”），避免界面再重复加一遍题号。 */
+const LEADING_QUESTION_NUMBER_RE = /^(?:Q\s*\d+(?:\s*\/\s*\d+)?(?:[\s.、:：)\]-]|$)|第\s*\d+\s*题(?:[\s.、:：)\]-]|$)|\d+\s*(?:\.(?!\d)|[、)）:：]))/iu;
+
+export function hasLeadingQuestionNumber(label: string): boolean {
+    return LEADING_QUESTION_NUMBER_RE.test(label.trimStart());
 }
 
 /** 这一版新加的题：第一次出现在最新一版，而且不是第一版（第一版的题都是新的，不标）。 */
@@ -90,7 +130,7 @@ export function isNewQuestion(question: Pick<VersionQuestion, "since">, latestVe
  * 提交时没改过取值（只写了说明）的题直接用现在的答案。
  */
 export function editingValue(state: QuestionState, values: Readonly<Record<string, unknown>>, touched: Readonly<Record<string, boolean>>): unknown {
-    return touched[state.question.id] ? values[state.question.id] : state.answer?.value;
+    return ownFlag(touched, state.question.id) ? ownValue(values, state.question.id) : state.answer?.value;
 }
 export const submittedValue = editingValue;
 
@@ -254,12 +294,18 @@ export function isQuestionFilledInDraft(
     draft: Pick<AnswerDraft, "values" | "touched" | "comments" | "editing" | "attachments">,
 ): boolean {
     const id = state.question.id;
-    if (state.state === "answered" && !draft.editing[id]) return true;
+    if (state.state === "answered" && !ownFlag(draft.editing, id)) return true;
     if (isClearedEditedAnswer(state, draft)) return false;
-    const hasValidValue = draft.touched[id] === true && validateAnswerValue(state.question, draft.values[id]) === null;
+    if (state.state === "answered" && ownFlag(draft.editing, id)) {
+        // 已答题进入改答（如点“写一句”或“附图片”）但未重选选项、也未清空原值时，沿用现有有效答案判定。
+        const value = editingValue(state, draft.values, draft.touched);
+        return !isBlankAnswer(value) && validateAnswerValue(state.question, value) === null;
+    }
+    const touched = ownFlag(draft.touched, id);
+    const hasValidValue = touched && validateAnswerValue(state.question, ownValue(draft.values, id)) === null;
     if (state.question.required) return hasValidValue;
-    if (draft.touched[id] === true) return hasValidValue;
-    return (draft.comments[id] ?? "").trim() !== ""
+    if (touched) return hasValidValue;
+    return ownString(draft.comments, id).trim() !== ""
         || draft.attachments.some((attachment) => attachment.questionId === id);
 }
 
@@ -286,7 +332,7 @@ export function nextUnansweredQuestion(
 export function startEditDraftQuestion(draft: AnswerDraft, state: QuestionState): AnswerDraft {
     const id = state.question.id;
     const nextValue = editingValue(state, draft.values, draft.touched);
-    const existingComment = draft.comments[id] ?? state.answer?.comment ?? "";
+    const existingComment = Object.hasOwn(draft.comments, id) ? ownString(draft.comments, id) : (state.answer?.comment ?? "");
     return {
         ...draft,
         values: {...draft.values, [id]: nextValue},
@@ -334,21 +380,21 @@ export type AnswerDraftEvaluation = {
  */
 export function evaluateAnswerDraft(questions: readonly QuestionState[], draft: AnswerDraft, uploading: boolean): AnswerDraftEvaluation {
     const groups = groupQuestions(questions);
-    const editable = [...groups.pending, ...groups.answered.filter((state) => draft.editing[state.question.id])];
+    const editable = [...groups.pending, ...groups.answered.filter((state) => ownFlag(draft.editing, state.question.id))];
     const chosen = chosenQuestions(questions, draft);
     const problems: Record<string, string> = {};
     for (const state of chosen) {
         const id = state.question.id;
         // 已答题进入改答后被清空了取值：不能静默回交旧答案，显式报错要求重选或点“取消改答”。
         if (isClearedEditedAnswer(state, draft)) {
-            const problem = validateAnswerValue(state.question, draft.values[id]);
+            const problem = validateAnswerValue(state.question, ownValue(draft.values, id));
             const base = problem ? problemText(problem) : "答案不能为空";
             problems[id] = `${base}（要保留原答案请点取消改答）`;
-        } else if (draft.touched[id]) {
-            const problem = validateAnswerValue(state.question, draft.values[id]);
+        } else if (ownFlag(draft.touched, id)) {
+            const problem = validateAnswerValue(state.question, ownValue(draft.values, id));
             if (problem) problems[id] = problemText(problem);
         }
-        const comment = draft.comments[id] ?? "";
+        const comment = ownString(draft.comments, id);
         const commentProblem = comment === "" ? null : controlCharProblem(comment, true);
         if (commentProblem) problems[id] = `说明${problemText(commentProblem)}`;
     }
@@ -360,7 +406,7 @@ export function evaluateAnswerDraft(questions: readonly QuestionState[], draft: 
     const imageCount = submittedAttachments(draft, new Set(chosen.map((state) => state.question.id))).length;
     const pendingRequired = groups.pending.filter((state) => state.question.required).length;
     const requiredLeft = groups.pending.filter(
-        (state) => state.question.required && !(draft.touched[state.question.id] && validateAnswerValue(state.question, draft.values[state.question.id]) === null),
+        (state) => state.question.required && !(ownFlag(draft.touched, state.question.id) && validateAnswerValue(state.question, ownValue(draft.values, state.question.id)) === null),
     ).length;
     const canSkipAll = groups.pending.length > 0 && pendingRequired === 0;
     const ready = !uploading
@@ -409,10 +455,11 @@ export function buildAnswerSubmission(questions: readonly QuestionState[], draft
     for (const state of chosen) {
         const id = state.question.id;
         // 改过取值的题，或已答题改答时只改说明、未清空原值的题，带上取值；改答已清空原值时绝不静默回交旧答案。
-        if (draft.touched[id] || (state.answer !== null && !isClearedEditedAnswer(state, draft))) {
+        if (ownFlag(draft.touched, id) || (state.answer !== null && !isClearedEditedAnswer(state, draft))) {
             values[id] = submittedValue(state, draft.values, draft.touched);
         }
-        if ((draft.comments[id] ?? "").trim() !== "") comments[id] = draft.comments[id]!;
+        const comment = ownString(draft.comments, id);
+        if (comment.trim() !== "") comments[id] = comment;
     }
     const chosenIds = new Set(chosen.map((state) => state.question.id));
     return {
