@@ -1136,6 +1136,22 @@ const pathOf = (events: readonly Ev[]): KernelTranscript => {
 };
 const lastError = (transcript: KernelTranscript) => transcript.messages().filter((message) => message.kind === "error").at(-1);
 
+describe("宿主迁入历史时留的记号（harness/runtime.md 输出 147）", () => {
+    test("宿主认得的画成换模型的轻痕，不认得的不画，都不算认不出的事件", () => {
+        const events = [ev("hostMarked", {data: {kind: "switch", to: "GPT-6"}}), ev("hostMarked", {data: {kind: "later"}})];
+        const reduce = (options: Parameters<typeof createKernelTranscript>[0]) => {
+            const transcript = createKernelTranscript(options);
+            transcript.applyPath(events);
+            return transcript;
+        };
+        const known = reduce({switchOf: (data) => (data as {kind: string; to?: string}).kind === "switch" ? {model: (data as {to: string}).to, back: {modelKey: "ds/v4", label: "DeepSeek"}} : null});
+        expect(known.messages()).toEqual([{kind: "system", id: events[0]!.id, timestamp: events[0]!.at, source: "model_switch", label: {key: "stream.switchedTo", params: {model: "GPT-6"}}, text: "", modelSwitch: {model: "GPT-6", back: {modelKey: "ds/v4", label: "DeepSeek"}}}] as never);
+        expect(known.problems()).toEqual([]);
+        const plain = reduce({});
+        expect([plain.messages(), plain.problems()]).toEqual([[], []]);
+    });
+});
+
 describe("继续：叶子上最后一次对话运行停在当中（conversation.md 输出 9）", () => {
     test("出错收口、会话空闲：给“继续”；出错只在会话空闲时给，状态帧还说在跑时先不给", () => {
         const transcript = pathOf(erroredRun("network", {status: 503}));

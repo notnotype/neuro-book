@@ -18,6 +18,7 @@ import AgentChainBlock from "./AgentChainBlock.vue";
 import AgentCompactionDetail from "./AgentCompactionDetail.vue";
 import AgentDeliveryNotice from "./AgentDeliveryNotice.vue";
 import AgentMessageAnnotations from "./AgentMessageAnnotations.vue";
+import AgentModelSwitchTrace from "./AgentModelSwitchTrace.vue";
 import AgentUserContent from "./AgentUserContent.vue";
 import {useAgentRenderers, useAgentText} from "../host";
 import {useOpenSet} from "../use-open-set";
@@ -214,6 +215,13 @@ function isProseNode(step: ToolStep): boolean {
     </div>
 
     <!-- 分隔线：上下文压缩、分支摘要、重取开场、清空上下文；带摘要正文时标签可点开 -->
+    <AgentModelSwitchTrace
+        v-else-if="props.block.kind === 'divider' && props.block.message.modelSwitch !== undefined"
+        :trace="props.block.message.modelSwitch"
+        :enabled="(props.ctx.composer.handoff ?? null) === null && (props.ctx.composer.handoffQueued ?? null) === null && props.ctx.interaction.canChangeRuntime"
+        @back="emit('action', {type: 'model.set', modelKey: $event})"
+    />
+
     <div v-else-if="props.block.kind === 'divider'" class="acv-divider-block" data-divider>
         <p class="acv-divider">
             <button

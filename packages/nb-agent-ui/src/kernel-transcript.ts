@@ -20,7 +20,7 @@ import {causeLine} from "./cause";
 import {errorResumeState} from "./continue-codes";
 import {agentRef} from "./text";
 import type {AgentTextKey} from "./text";
-import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
+import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ModelSwitchView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
 
 export type KernelTranscriptProblem = {readonly source: string; readonly reason: string};
 
@@ -446,6 +446,11 @@ export type KernelTranscriptOptions = {
      * 本包不认识也不拼键（docs/specs/agent/conversation.md 输出 77）。
      */
     readonly toolFailureTextOf?: (failure: KernelToolFailure) => Text | undefined;
+    /**
+     * 宿主迁入历史时留在路径上的记号（`hostMarked`，harness/runtime.md 输出 147）认成一次换模型；`data` 的形状由宿主认。交回 `null`
+     * 或不给时这个记号不画。
+     */
+    readonly switchOf?: (data: JsonValue) => ModelSwitchView | null;
 };
 
 /**
@@ -928,6 +933,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 // 宿主没给 `authorOf`（或给的是文案引用）时按发出者自己的名字。
                 const name = typeof author === "string" ? author : by === null ? "" : by.kind === "host" ? by.source.label : by.id;
                 logged.push({kind: "system", id, timestamp: at, source: "custom", label: agentRef("kernel.hostNotice", {name}), text: stringField(data, "text") ?? "", modelVisible: true});
+                return;
+            }
+            case "hostMarked": {
+                const change = options.switchOf?.(toJsonValue(data.data ?? null)) ?? null;
+                if (change !== null) logged.push({kind: "system", id, timestamp: at, source: "model_switch", label: agentRef("stream.switchedTo", {model: change.model}), text: "", modelSwitch: change});
                 return;
             }
             case "notice":

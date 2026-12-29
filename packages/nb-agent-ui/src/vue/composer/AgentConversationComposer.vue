@@ -13,6 +13,7 @@ import type {
 import type {AgentConversationContext, AgentConversationServices} from "../../types";
 import {visibleEntries, type AgentViewRegistry, type ToolbarButtonEntry, type ToolbarPopoverProps} from "../../registry";
 import {commandMenu, nextMode, resolveSubmission, sendBlockedReason} from "../../composer-actions";
+import AgentIcon from "./AgentIcon.vue";
 import AgentContextMeter from "./AgentContextMeter.vue";
 import AgentModelPicker from "./AgentModelPicker.vue";
 import AgentRoleModelPicker from "./AgentRoleModelPicker.vue";
@@ -605,6 +606,17 @@ defineExpose({
             <span class="acv-composer__follow-text">{{ t("work.followUp", {title: props.followUp.title}) }}</span>
             <IconButton size="xs" icon-class="i-lucide-x" :title="t('work.followUpEnd')" :aria-label="t('work.followUpEnd')" data-composer-follow-up-end @click="emit('action', {type: 'work.followUpEnd'})" />
         </div>
+        <Transition name="nb-ui-expand">
+            <div v-if="(composer.handoffQueued ?? null) !== null" class="nb-ui-expand" data-model-handoff-queued>
+                <div class="acv-composer__switch-inner">
+                    <p class="acv-composer__switch" role="status">
+                        <AgentIcon :icon="composer.handoffQueued!.icon ?? null" :size="13" />
+                        <span class="acv-composer__switch-text">{{ t("composer.handoff.queued", {model: composer.handoffQueued!.model}) }}</span>
+                        <button type="button" class="acv-composer__switch-cancel nb-ui-focus-ring" data-model-handoff-unqueue @click="emit('action', {type: 'model.handoff', choice: 'unqueue'})">{{ t("composer.handoff.cancel") }}</button>
+                    </p>
+                </div>
+            </div>
+        </Transition>
         <Transition v-if="!inline" name="nb-ui-expand">
             <div v-if="faultView !== null" class="nb-ui-expand acv-composer__slip-wrap" data-fault-brow>
                 <div class="acv-composer__slip-inner">
@@ -798,6 +810,8 @@ defineExpose({
                         :can-manage="props.ctx.interaction.canManageModels"
                         :can-manage-external="props.ctx.interaction.canManageExternal ?? false"
                         :fault-tone="faultTone"
+                        :handoff="composer.handoff ?? null"
+                        @handoff="emit('action', {type: 'model.handoff', choice: $event})"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"
                         @reset-thinking="emit('action', {type: 'thinking.reset'})"
@@ -1007,6 +1021,40 @@ defineExpose({
     .acv-composer__slip-inner {
         padding: 2px 2px 8px;
     }
+}
+
+.acv-composer__switch-inner {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.acv-composer__switch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 2px 6px 8px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+}
+
+.acv-composer__switch-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.acv-composer__switch-cancel {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 6px;
+    color: var(--accent-text);
+}
+
+.acv-composer__switch-cancel:hover {
+    background: var(--accent-bg);
 }
 
 .acv-composer__editor {

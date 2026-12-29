@@ -149,7 +149,18 @@ export type AssistantMessageView = {
 };
 
 /** `reloaded`、`context_cleared`：重取开场、清空上下文的线（ui/agent-conversation-view.md 的“消息”），没有正文。 */
-export type SystemMessageSource = "prompt" | "reminder" | "compaction" | "branch_summary" | "custom" | "reloaded" | "context_cleared";
+export type SystemMessageSource = "prompt" | "reminder" | "compaction" | "branch_summary" | "custom" | "reloaded" | "context_cleared" | "model_switch";
+
+/** 聊到一半换过模型的一道轻痕（`model_switch`）：宿主按自己的记录给，视图只画。 */
+export type ModelSwitchView = {
+    /** 换到的模型的显示名与图标。 */
+    model: string;
+    icon?: ComposerIcon;
+    /** 下面的一行小字，例如带过去的是什么；不给就只有一行。 */
+    note?: Text;
+    /** 能换回的那个模型：点“换回”发 `model.set`。不给时没有“换回”。 */
+    back?: {modelKey: string; label: string};
+};
 
 /** 一次压缩的详情（`compaction` 分隔线展开后看到的）：数字与字符串，宿主和适配器各自填，视图自己配文案。 */
 export type CompactionView = {
@@ -187,6 +198,8 @@ export type SystemMessageView = {
     hiddenInTurns?: boolean;
     /** `source` 是 `compaction` 时的详情；没有时分隔线只有摘要。 */
     compaction?: CompactionView;
+    /** `source` 是 `model_switch` 时的内容。 */
+    modelSwitch?: ModelSwitchView;
 };
 
 export type ErrorMessageView = {
@@ -609,6 +622,39 @@ export type ComposerApprovalOption = {
     danger?: boolean;
 };
 
+/** 换模型接着聊的一端。 */
+export type ComposerHandoffEnd = {name: string; origin: Text; icon?: ComposerIcon};
+
+/** 换模型走到了哪一步。`text` 都是宿主写好的一句，阶段是真实发生的事，不带百分比。 */
+export type ComposerHandoffStep =
+    | {kind: "confirm"}
+    /** 正在回复：等说完再换，或停下马上换。 */
+    | {kind: "running"; text: Text}
+    /** 有等批准的事项：先去处理，或撤下再换。 */
+    | {kind: "approval"; text: Text}
+    /** 选了停下或撤下，在等它真正收口。 */
+    | {kind: "settling"; text: Text}
+    | {kind: "moving"; text: Text; cancelling?: boolean}
+    /** `fix` 是一步修复动作的字（去登录、看额度……）；不给就没有这个按钮。 */
+    | {kind: "failed"; title: Text; reason: Text; fix?: Text};
+
+/** 聊到一半换到另一条来路的模型：选模型浮层翻到这一页（AgentModelHandoff.md）。 */
+export type ComposerHandoffView = {
+    from: ComposerHandoffEnd;
+    to: ComposerHandoffEnd;
+    /** 右上角一句：换去的是哪条来路。 */
+    tag: Text;
+    /** 换模型时守在原地的搭档；没有头像时画图标。 */
+    companion: {still: Text; avatar?: string; icon?: string};
+    /** 接在“留在原地”“带给新模型”后面的两句。 */
+    stays: Text;
+    carries: Text;
+    step: ComposerHandoffStep;
+};
+
+/** 折页上点了什么；`unqueue` 是输入框上方“说完后自动换用”的取消。 */
+export type ComposerHandoffChoice = "back" | "confirm" | "wait" | "stop" | "review" | "withdraw" | "cancel" | "retry" | "fix" | "unqueue";
+
 export type ComposerView = {
     models: ComposerModelView[];
     modelKey: string | null;
@@ -628,6 +674,10 @@ export type ComposerView = {
     thinkingStyle?: ComposerThinkingStyle;
     /** 高、极高与最高档的星辉漫过整个选模型浮层；缺省关着，列表文字更清楚。 */
     thinkingLush?: boolean;
+    /** 正在换模型：不为 null 时选模型浮层自己打开，画换模型的那一页。 */
+    handoff?: ComposerHandoffView | null;
+    /** 定了等这一轮说完再换：输入框上方一条，写要换到谁，能取消。 */
+    handoffQueued?: {model: string; icon?: ComposerIcon} | null;
     /** 第一项是普通模式；不是第一项时模式按钮用强调色。 */
     modes: ComposerModeView[];
     mode: string;
@@ -884,6 +934,8 @@ export type BuiltinAgentViewAction =
     | {type: "thinking.reset"}
     | {type: "model.manage"}
     | {type: "model.manageExternal"}
+    /** 换模型那一页（`ComposerView.handoff`）与“说完后自动换用”的按钮。`review` 另由视图带到等批准的地方。 */
+    | {type: "model.handoff"; choice: ComposerHandoffChoice}
     /** 点了一组里的动作（`ComposerGroupView.notice.action`）。 */
     | {type: "model.groupAct"; groupId: string; action: string}
     | {type: "runtime.reset"}

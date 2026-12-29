@@ -26,6 +26,7 @@
   - 不支持思考的模型整块不画，地方让给列表；只会固定思考的写一行“当前模型固定开启深度思考”。
   - 选了立刻显示，停 200 毫秒才发一次 `select-thinking`，连着拨只发最后一档；写出去之后最多等 1.5 秒宿主回写，写失败时控件放手回到宿主的值。换角色、换模型或卸载时先把没发的发出去；点“还原”则取消它。
   - 右侧一格：跟随着时写“跟随主力”，自己改过后换成“还原”，点了发 `reset-thinking`。档位是未验证的梯级时后面有问号。
+- 换模型那一页（`handoff` 不为空）：同一张浮层原地翻成 [`AgentModelHandoff`](AgentModelHandoff.md)，底边与宽度不动，选单藏在后面、滚动位置还在。浮层关着时自己打开；`disabled` 也不关它。选中的模型要交接时，宿主在 `select-model` 里同步给出 `handoff`，浮层就不收起。“返回选单”回到选单、浮层留着；换好了（宿主把 `handoff` 收回 `null`）浮层关掉、焦点回到触发器。Esc、点外面、焦点离开都算“返回”并收起浮层；正在交接（`moving`、`settling`）时三者都不理，只有“取消”能停。
 - 底部没有分隔线：列表的下沿化进思考的星空里。高、极高、Max 时星辉收在滑杆底座与四缘的窄边，列表的字底下几乎是素的，外框与选中行跟着染一点（`data-sky-mood`）；更低的档浮层是素的。
 - 键盘：搜索框、段头、组头、行在同一条上下键序列里，Home、End 到首末；左右键在一行与它的星之间来回。当前行带 `aria-current`。Esc 先收起搜索，再关浮层、焦点回到触发器。点外面、焦点离开、`disabled` 变真时关闭。
 - 钩子：`data-model-picker`（触发器）、`-panel`、`-pages`、`-page-plate`、`-view`、`-search-open`、`-search`、`-search-close`、`-search-clear`、`-role`、`-default`（用回默认）、`-handy`（常用一段）、`-model`、`-star`、`-show-all`、`-effort`（底部那一块，值是思考能力的种类）、`-thinking`、`-effort-note`、`-reset`、`-manage`、`-manage-menu`、`-manage-models`、`-manage-external`、`-realm`（来路，值是 `provider`、`external` 或 `all`）、`-realm-head`（段头，值另有 `handy`）、`-notice`、`-group-act`；组带 `data-group`，组头带 `data-group-head`。
