@@ -85,6 +85,7 @@ export const CONVERSATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaratio
         agentText("settingsSections.conversations.keywords.resume"),
         agentText("settingsSections.conversations.keywords.subagents"),
         agentText("settingsSections.conversations.keywords.jobs"),
+        agentText("settingsSections.conversations.keywords.thinkingStyle"),
     ],
 };
 
@@ -248,6 +249,18 @@ export const agentSettings = defineSettings("nbook.agent", {
         group: "resume",
         order: 10,
         choices: [{value: "merge"}, {value: "keep"}, {value: "followups"}],
+    },
+    /** 选模型浮层里思考滑杆背后的动画；三套只是样子不同，档位与操作一样。 */
+    thinkingStyle: {
+        schema: Type.Union([Type.Literal("armillary"), Type.Literal("star-river"), Type.Literal("eclipse")]),
+        default: "armillary",
+        title: agentText("settings.thinkingStyle.title"),
+        description: agentText("settings.thinkingStyle.description"),
+        layers: ["user"],
+        section: CONVERSATIONS_SECTION,
+        group: "resume",
+        order: 20,
+        choices: [{value: "armillary"}, {value: "star-river"}, {value: "eclipse"}],
     },
     warnCost: {
         schema: Type.Number({minimum: 0}),

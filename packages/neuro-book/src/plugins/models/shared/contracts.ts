@@ -15,7 +15,7 @@ export {roleOfReference, roleReference, splitReference} from "@notnotype/nb-mode
 export {requestEffort} from "@notnotype/nb-harness/kernel/contracts";
 export {hasCredentials} from "@notnotype/nb-models/contract";
 export type {ModelRow, ModelsService, ModelsSnapshot, SnapshotProvider, SnapshotRole, Template} from "@notnotype/nb-models/contract";
-export {builtinRoleNameKey, modelsText} from "./text";
+export {builtinRoleDescriptionKey, builtinRoleNameKey, modelsText} from "./text";
 /** 选用数据：选择器、角色页与 Profile 页按服务商分页读模型，浏览器入口各建一份（`selection.ts`）。 */
 export {createSelectionData} from "./selection";
 /** 上传的服务商图标的读取地址。 */

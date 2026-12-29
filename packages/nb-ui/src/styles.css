@@ -526,6 +526,13 @@ input.nb-ui-native-input[type="number"] {
     --nb-popover-inner-radius: max(2px, calc(var(--nb-popover-radius, var(--radius-panel)) - var(--border-w) - var(--nb-popover-pad)));
 }
 
+/* 不透明的浮层：里面有持续的动画（画布）时用。模糊要随每一帧重算，动画会掉帧。底色换成面板色，其余同上。 */
+.nb-ui-popover-surface--solid {
+    background-color: var(--bg-panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
 /*
  * Tooltip surface：轻量说明性浮层。
  * - 采用与主题完全同源的实心面板底（--bg-panel）与正文色（--text-main），在亮色与暗色模式下均完美适配

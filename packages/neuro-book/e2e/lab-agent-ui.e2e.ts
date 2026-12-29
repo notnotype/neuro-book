@@ -790,16 +790,16 @@ test.describe("输入框", () => {
         await expect.poll(() => lastAction(page)).toEqual({type: "model.set", modelKey: "deepseek-chat"});
     });
 
-    test("角色模型选择器：窄面板与英文下面板、分段与说明没有横向溢出，触发器的长名字被省略、档位留着；选档、回到跟随在 Lab 里来回", async ({page}) => {
+    test("角色模型选择器：窄面板与英文下面板与说明没有横向溢出，触发器的长名字被省略、档位留着；选档、回到跟随在 Lab 里来回", async ({page}) => {
         for (const scene of ["narrow", "narrow-long-names", "english-narrow-seven", "wide"]) {
             await openScene(page, "AgentRoleModelPicker", scene);
             await page.locator("[data-model-picker]").click();
             const panel = page.locator("[data-model-picker-panel]");
             await expect(panel).toBeVisible();
-            // 面板内容与分段组都不超出面板：溢出会被面板裁掉，看不见的只有量得出。
+            // 面板里的字与按钮都不超出面板：溢出会被面板裁掉，看不见的只有量得出。思考的画布故意比滑杆大一圈，不算。
             const overflow = await panel.evaluate((element) => {
                 const box = element.getBoundingClientRect();
-                const outside = [...element.querySelectorAll<HTMLElement>("*")].filter((child) => {
+                const outside = [...element.querySelectorAll<HTMLElement>("*:not(canvas)")].filter((child) => {
                     const rect = child.getBoundingClientRect();
                     return rect.width > 0 && (rect.right > box.right + 1 || rect.left < box.left - 1);
                 });
@@ -816,17 +816,72 @@ test.describe("输入框", () => {
         expect(ellipsis).toEqual({clipped: true, overflow: "ellipsis"});
         await expect(trigger.locator(".acv-role-picker__level")).toBeVisible();
 
-        // 选档：停在选的档上（Lab 里没有服务端，场景自己回写），“用默认”回到跟随。
+        // 选档：停在选的档上（Lab 里没有服务端，场景自己回写），“还原”回到跟随。
         await openScene(page, "AgentRoleModelPicker", "role");
         await page.locator("[data-model-picker]").click();
-        const radios = page.locator("[data-model-picker-thinking] button[role='radio']");
-        await radios.nth(1).click();
-        await expect(radios.nth(1)).toHaveAttribute("aria-checked", "true");
+        const slider = page.locator("[data-model-picker-thinking]");
+        await page.locator("[data-thinking-level='low']").click();
+        await expect(slider).toHaveAttribute("aria-valuetext", "低");
         // test-lint-allow fixed-wait: 断言“选了不会自己弹回”：控件的放手计时器是 1.5 秒（THINKING_RELEASE_MS），只有等过它才看得出弹没弹回
         await page.waitForTimeout(1_800);
-        await expect(radios.nth(1)).toHaveAttribute("aria-checked", "true");
+        await expect(slider).toHaveAttribute("aria-valuetext", "低");
         await page.locator("[data-model-picker-reset]").click();
         await expect(page.locator("[data-model-picker-effort-note]")).toContainText("跟随");
+    });
+
+    test("选模型的浮层：切页、搜索、换档、换到不思考的角色，外框都不动；三套思考动画都只在 Max 发一次光波；“低”与减弱动效时不跑，关掉浮层没有报错", async ({page}) => {
+        // 三个场景各自整页加载一次开发服务的 Lab，慢机器上缺省的一分钟不够。
+        test.setTimeout(180_000);
+        const errors: string[] = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        const canvas = page.locator("[data-model-picker-panel] canvas[data-sky-style]");
+        const level = (name: string) => page.locator(`[data-thinking-level='${name}']`);
+        for (const [scene, style] of [["theme-f1", "star-river"], ["theme-f3", "eclipse"], ["roles-f2", "armillary"]] as const) {
+            await page.emulateMedia({reducedMotion: "no-preference"});
+            await openScene(page, "AgentRoleModelPicker", scene);
+            await expect(canvas).toHaveAttribute("data-sky-style", style);
+            await level("high").click();
+            await expect(canvas).toHaveAttribute("data-sky-running", "true");
+            await level("low").click();
+            // 停稳之后循环才关：到这里“高”“低”两次落位都已经发生，光波仍是 0。
+            await expect(canvas).toHaveAttribute("data-sky-running", "false");
+            await expect(canvas).toHaveAttribute("data-sky-waves", "0");
+            await level("max").click();
+            await expect(canvas).toHaveAttribute("data-sky-waves", "1");
+            await page.emulateMedia({reducedMotion: "reduce"});
+            await expect(canvas).toHaveAttribute("data-sky-running", "false");
+        }
+
+        const panel = page.locator("[data-model-picker-panel]");
+        const box = await panel.boundingBox();
+        await panel.locator("[data-model-picker-pages] button").last().click();
+        await expect(panel.locator("[data-model-picker-handy] [data-model-row]")).toHaveCount(4);
+        expect(await panel.boundingBox()).toEqual(box);
+        await page.keyboard.type("gemini");
+        await expect(panel.locator("[data-model-picker-model]")).toHaveCount(2);
+        expect(await panel.boundingBox()).toEqual(box);
+        await panel.locator("[data-model-picker-search-close]").click();
+        await panel.locator("[data-model-picker-pages] button").first().click();
+        await panel.locator("[data-model-picker-role='role:fast']").click();
+        await expect(canvas).toHaveCount(0);
+        expect(await panel.boundingBox()).toEqual(box);
+        await panel.locator("[data-model-picker-default]").click();
+        await expect(canvas).toHaveCount(1);
+        expect(await panel.boundingBox()).toEqual(box);
+
+        await page.emulateMedia({reducedMotion: "no-preference"});
+        await level("max").click();
+        await expect(canvas).toHaveAttribute("data-sky-running", "true");
+        // 点过之后接着按方向键就能调；焦点框只在按键之后出现。
+        const slider = page.locator("[data-model-picker-thinking]");
+        await expect(slider).toBeFocused();
+        await expect(slider).toHaveCSS("outline-style", "none");
+        await page.keyboard.press("ArrowLeft");
+        await expect(slider).toHaveAttribute("aria-valuetext", "极高");
+        await expect(slider).toHaveCSS("outline-style", "solid");
+        await page.keyboard.press("Escape");
+        await expect(panel).toHaveCount(0);
+        expect(errors).toEqual([]);
     });
 
     test("只读：编辑器只读，添加附件、发送、模式与模型都不可用", async ({page}) => {
