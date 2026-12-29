@@ -61,7 +61,9 @@ function setup(options: {readonly persona?: string | null; readonly files?: Part
         return state.kind === "ready" ? state.files : [];
     };
     const memory = (id: string): BotFileEntry | undefined => memories().find((file) => file.id === id);
-    const ready = (): Promise<void> => waitUntil("目录与每一份都读完", () => memories().length > 0 && [view().persona, ...memories()].every((file) => file.content.kind !== "loading"));
+    const ready = async (): Promise<void> => {
+        await waitUntil("目录与每一份都读完", () => memories().length > 0 && [view().persona, ...memories()].every((file) => file.content.kind !== "loading"));
+    };
     const show = async (): Promise<void> => {
         botFiles.show();
         await ready();
@@ -107,7 +109,10 @@ describe("记忆与文件：读与目录", () => {
         await w.show();
         await w.botFiles.handle({type: "open", address: FORESHADOW});
         w.disk.change(FORESHADOW, "铁印已回收。");
-        await waitUntil("换成新正文", () => w.view().open?.content.kind === "ready" && w.view().open?.content.text === "铁印已回收。");
+        await waitUntil("换成新正文", () => {
+            const content = w.view().open?.content;
+            return content?.kind === "ready" && content.text === "铁印已回收。";
+        });
         w.disk.change(FORESHADOW, null);
         await waitUntil("回到目录", () => w.view().open === null);
         w.botFiles.dispose();
