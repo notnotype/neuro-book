@@ -65,6 +65,8 @@ export const ViewDeclarationSchema = Type.Object({
     layout: Type.Union([Type.Literal("scroll"), Type.Literal("fill")]),
     minimumSize: Type.Optional(SizePair),
     maximumSize: Type.Optional(SizePair),
+    /** 首次浮出（没有记下的浮窗矩形）时的建议尺寸（CSS px）；给内置视图用，第三方插件在编目时去掉。 */
+    floatSize: Type.Optional(SizePair),
     movable: Type.Optional(Type.Boolean()),
     /** 能不能浮动（docs/specs/workbench/views.md）；缺省能。不能的视图，松手没有落点时就是取消。 */
     floatable: Type.Optional(Type.Boolean()),

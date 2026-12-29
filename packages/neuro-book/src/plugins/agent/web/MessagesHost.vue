@@ -4,9 +4,10 @@
  * 这个位置的对话（`ConversationHost`），视图段借给右轨（docs/specs/workbench/views.md 输出 21，常驻）：收着是 bot 头像，展开是各归属插件的
  * 联系人名单，顶行有搜索与加号（bots/view.md 输出 10）。会话面板在单独的“会话”视图（conversation.md 输出 82）。
  *
- * 视图段在哪、展开没有由工作台给（`viewRailOf`）：停靠时送进右轨的 `main`、`foot`，浮成只有它一个标签的窗时画在窗的右边缘，别的时候不画。
- * 展开只经 `request` 向工作台要：要过预算，窗口太窄时不展开。停靠时对话的头总是接管面板头的标题区（输出 44），左列不画“新建”（挪进了视图段），
- * 按标题不开列表；浮成窗时自绘整个头（`VIEW_OWN_HEAD`，见 `plugin.ts`），工作台此刻不看 `claim`。
+ * 停靠在 IDE 右栏时（`popupRoster`）：对话头接管面板头标题区（输出 44），紧挨当前名牌在第二层对话头内展示最多 3–4 位高频 Bot 圆角方小头像
+ * 一键快切（`BotQuickSwitch`，窄于等于 340px 自动收起仅留当前名牌与未读点），点当前名牌仍展开完整三层名单浮层。
+ * 浮成独立单标签窗时（`ownHead`，`VIEW_OWN_HEAD`）：自绘整个头并升级为 QQ 式双栏暖纸浮窗（`BotFloatShell`：宽于等于 640px 左侧 236px 常驻
+ * `AgentMessagesList` 名单 + 右侧完整 `ConversationHost`，窄于 640px 自动收成抽屉开关），与右栏共享同一份会话与外部 Agent 状态、不卸载对话。
  *
  * 点联系人到聊天出现之间（没有模型、正在取主对话、取不到、联系人不能用），以及按会话 id 进的主对话的 bot 已删除（“找不到这个 bot”，
  * 带“全部 bot”）时在聊天区上面盖一层（`ContactCover`），选择由插件交进来的联系人打开流程（`opener`）持有；盖层与聊天区是兄弟元素，宿主的对话不卸载，盖着时设 `inert`，焦点与读屏只到盖层。
@@ -17,12 +18,15 @@ import type {ShallowRef} from "vue";
 import type {MessagesAddBot, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 
 import {IconButton} from "@notnotype/nb-ui/components";
-import {AgentMessages} from "@notnotype/nb-agent-ui/vue";
+import {AgentMessages, AgentMessagesList} from "@notnotype/nb-agent-ui/vue";
 import type {MessagesSegmentPlacement} from "@notnotype/nb-agent-ui/vue";
 
 import {viewHeadOf, viewRailOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 
+import BotFloatShell from "./components/BotFloatShell.vue";
+import BotQuickSwitch from "./components/BotQuickSwitch.vue";
+import {pickQuickSwitchContacts} from "./components/quick-switch";
 import ContactCover from "./components/ContactCover.vue";
 import type {ContactCoverState} from "./components/ContactCover.vue";
 import ConversationHost from "./ConversationHost.vue";
@@ -75,12 +79,10 @@ const t = useAgentPageText();
 const head = viewHeadOf(props.context);
 const ownHead = computed(() => head?.ownHead.value === true);
 /**
- * 自绘头时给 nb-agent-ui 的头高与右端让位（工作台把盖在右端的按钮宽度写在内容上）；视图段画在窗的右边缘时顶上让出头那一格，给“回到停靠”
- * （ui/workbench-layout.md 输出 51）。
+ * 自绘头（QQ 式双栏独立浮窗）时给 nb-agent-ui 的头高与右端让位（工作台把盖在右上角的“回到停靠”按钮宽度写在内容上）。
  */
 const ownHeadStyle = computed(() => {
     if (!ownHead.value) return undefined;
-    // 视图段画在窗的右边缘时“回到停靠”在它的顶格里（输出 51），聊天头右端不用再给框架按钮让位。
     const insetEnd = placement.value.kind === "edge" ? "0px" : "var(--workbench-own-head-inset-end, 0px)";
     return {"--acv-head-height": `${MESSAGES_HEAD_BAND}px`, "--acv-head-inset-end": insetEnd, "--acv-segment-inset-top": `${MESSAGES_HEAD_BAND}px`};
 });
@@ -96,15 +98,16 @@ onBeforeUnmount(() => {
 // ─── 视图段 ───────────────────────────────────────────────────────────────
 
 const rail = viewRailOf(props.context);
-/** 工作台给的位置换成 nb-agent-ui 的：浮动窗是右边缘，侧轨的两个位置原样交过去（两边都写成 `object`，外框按元素收下）。 */
+/** 独立浮窗态由 `BotFloatShell` 自持 QQ 式双栏名单，`AgentMessages` 不再额外画旧右缘 48px 条；停靠态按工作台给的侧轨/浮层位置。 */
 const placement = computed((): MessagesSegmentPlacement => {
+    if (ownHead.value) return {kind: "none"};
     const current = rail?.placement.value ?? {kind: "none" as const};
     return current.kind === "window" ? {kind: "edge", width: current.width, tooNarrow: current.tooNarrow} : current;
 });
 const expanded = computed(() => rail?.expanded.value === true);
 /** 停靠着、区域隐藏或拖到零（视图此刻不可见）：“当前”退成弱描边。 */
 const weak = computed(() => placement.value.kind === "rail" && !props.context.visible.value);
-/** 名单的搜索词：视图段收起时列表拿掉，留在这里；同步给 `chat-trees` 让搜索框同时搜聊天标题。 */
+/** 名单的搜索词：视图段收起或切换浮窗窄宽时列表可能重建，留在这里；同步给 `chat-trees` 让搜索框同时搜聊天标题。 */
 const botQuery = ref("");
 watch(botQuery, (query) => props.trees.setSearchQuery(query), {immediate: true});
 onBeforeUnmount(() => props.trees.setSearchQuery(""));
@@ -122,13 +125,17 @@ const model = createMessagesModel({
     notify: (message) => props.notify(message),
 });
 const {sections, selected, selectedSession, pending, pickBot} = model;
+const allContacts = computed(() => sections.value.flatMap((section) => section.contacts));
+const currentContactKey = computed(() => (selected.value?.kind === "contact" ? selected.value.key : null));
+const otherBotWaiting = computed(() => allContacts.value.some((contact) => contact.key !== currentContactKey.value && contact.activity === "waiting"));
+
 // 场景把消息视图升格成主舞台（Agent 景），或 IDE 右栏没有常驻侧轨且已接入模型：没有打开会话时自动直达第一位主 Bot。
 const isStage = computed(() => props.context.stage?.value === true);
 const hasFixedRail = computed(() => placement.value.kind === "edge" || (placement.value.kind === "rail" && placement.value.overlay !== true));
 const popupRoster = computed(() => !ownHead.value && !hasFixedRail.value);
 const autoOpenFirst = computed(() => isStage.value || (popupRoster.value && props.hasModel === true));
 let stageAutoOpened: string | null = null;
-const firstContactKey = computed(() => sections.value.flatMap((section) => section.contacts)[0]?.key ?? null);
+const firstContactKey = computed(() => allContacts.value[0]?.key ?? null);
 watch([autoOpenFirst, firstContactKey] as const, ([autoOpen, first], [wasAuto]) => {
     if (autoOpen) {
         if (props.host.sessionId.value === null && pending.value === null) {
@@ -148,7 +155,7 @@ watch([autoOpenFirst, firstContactKey] as const, ([autoOpen, first], [wasAuto]) 
 }, {immediate: true});
 /** 第一屏的图：星璃画立绘（ModelDoor 自带），别的 bot 用自己的头像（conversation.md 输出 79）。 */
 const cover = computed((): ContactCoverState | null => {
-    const contacts = sections.value.flatMap((section) => section.contacts);
+    const contacts = allContacts.value;
     // 点了联系人才发现没有模型：第一屏写这个联系人。
     if (pending.value?.step === "no-model") {
         const key = pending.value.key;
@@ -163,13 +170,24 @@ const cover = computed((): ContactCoverState | null => {
 });
 
 const messagesRef = ref<InstanceType<typeof AgentMessages> | null>(null);
+const floatListRef = ref<InstanceType<typeof AgentMessagesList> | null>(null);
 const conversationRef = ref<InstanceType<typeof ConversationHost> | null>(null);
+const floatDrawerOpen = ref(false);
+const floatNarrow = ref(false);
+const quickSwitchCollapsed = ref(false);
+
 const focusComposer = (): void => {
     void nextTick(() => conversationRef.value?.focusComposer());
 };
 
-/** “+N”与盖层上的“全部 bot”：请求展开，展开好了聚焦名单（输出 57 的“展开”）。窗口太窄时工作台不展开、按钮上给“窗口太窄”。 */
+/** “+N”与盖层上的“全部 bot”：浮窗态直接展开左栏/抽屉并聚焦搜索；停靠态向工作台请求展开。 */
 async function showList(): Promise<void> {
+    if (ownHead.value) {
+        if (floatNarrow.value) floatDrawerOpen.value = true;
+        await nextTick();
+        floatListRef.value?.focusSearch();
+        return;
+    }
     if (await requestRail(true) === "done") messagesRef.value?.focusSearch();
 }
 
@@ -225,18 +243,34 @@ const titleAction = (): void => {
 };
 function leaveList(): void {
     if (overlaid.value) void requestRail(false);
+    if (floatDrawerOpen.value) floatDrawerOpen.value = false;
 }
 
-/** 名单收在浮层里时（IDE 单视图与多视图两层态）：标题按钮末尾补下拉箭头与待处理提醒数，右端补一枚“新开一场对话”。 */
+/** 名单收在浮层里时（IDE 单视图与多视图两层态）：标题按钮末尾补下拉箭头与窄栏提醒数，紧挨名牌补高频 Bot 小头像快切条，右端补“新开一场对话”。 */
 const headTitleSlot = computed((): HTMLElement | null => {
     const slots = head?.slots.value ?? null;
     return popupRoster.value && slots?.title instanceof HTMLElement ? slots.title : null;
+});
+const headAfterSlot = computed((): HTMLElement | null => {
+    const slots = head?.slots.value ?? null;
+    return popupRoster.value && slots?.afterTitle instanceof HTMLElement ? slots.afterTitle : null;
 });
 const headEndSlot = computed((): HTMLElement | null => {
     const slots = head?.slots.value ?? null;
     return popupRoster.value && slots?.end instanceof HTMLElement ? slots.end : null;
 });
-const waitingTotal = computed(() => sections.value.reduce((sum, section) => sum + section.contacts.reduce((inner, contact) => inner + (contact.chats?.waiting ?? (contact.activity === "waiting" ? 1 : 0)), 0), 0));
+const waitingTotal = computed(() => allContacts.value.reduce((sum, contact) => {
+    const treeWaiting = contact.tree?.chats.filter((chat) => chat.activity === "waiting").length ?? 0;
+    return sum + Math.max(treeWaiting, contact.activity === "waiting" ? 1 : 0);
+}, 0));
+const quickSwitchVisibleKeys = computed(() => {
+    if (quickSwitchCollapsed.value || allContacts.value.length <= 1) return new Set<string>();
+    return new Set(pickQuickSwitchContacts(allContacts.value, currentContactKey.value, 4, {includeCurrent: true}).map((contact) => contact.key));
+});
+const hasHiddenWaiting = computed(() => allContacts.value.some((contact) => contact.activity === "waiting" && !quickSwitchVisibleKeys.value.has(contact.key)));
+/** 窄栏收起快切头像、只有 1 位 Bot 或第 5 位以后的隐藏搭子在等你处理时在名牌上显示待处理计数。 */
+const showNameplateWaiting = computed(() => waitingTotal.value > 0 && (quickSwitchCollapsed.value || allContacts.value.length <= 1 || hasHiddenWaiting.value));
+
 function newChat(): void {
     const owner = props.host.rootOwner.value;
     const key = owner === null ? firstContactKey.value : contactKey(owner);
@@ -374,33 +408,81 @@ defineExpose({
             @escape-search="focusComposer"
             @toggle-expanded="() => void requestRail(!expanded)"
         >
-            <div class="relative flex h-full min-h-0 w-full flex-col">
-                <!-- 盖着时下面的对话不可用并淡出：焦点与读屏只到盖层，透明盖层下露出外壳工具岛的面（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
-                <div class="messages-host__conversation flex h-full min-h-0 w-full flex-col" :class="{'messages-host__conversation--covered': cover !== null}" :inert="cover !== null">
-                    <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
-                    <Teleport v-if="headTitleSlot !== null" :to="headTitleSlot">
-                        <span v-if="waitingTotal > 0" class="messages-host__waiting" aria-hidden="true" data-messages-waiting>{{ waitingTotal > 99 ? "99+" : waitingTotal }}</span>
-                        <span class="messages-host__chevron i-lucide-chevron-down" :class="{'is-open': overlaid}" aria-hidden="true" />
-                    </Teleport>
-                    <Teleport v-if="headEndSlot !== null" :to="headEndSlot">
-                        <IconButton class="messages-host__new" size="xs" icon-class="i-lucide-plus" :title="t('conversation.messages.newChat')" :aria-label="t('conversation.messages.newChat')" data-messages-new-chat @click="newChat" />
-                    </Teleport>
+            <!-- 浮窗态启用 QQ 式双栏壳（236px 左名单 + 右聊天，窄于 640px 自动退回单栏抽屉），停靠态透明透传、切态不卸载 ConversationHost。 -->
+            <BotFloatShell
+                v-model:drawer-open="floatDrawerOpen"
+                :active="ownHead"
+                :sidebar-title="t('conversation.messages.floatSidebarTitle')"
+                :open-roster-label="t('conversation.messages.openRoster')"
+                :close-roster-label="t('conversation.messages.closeRoster')"
+                :waiting-others="otherBotWaiting"
+                @update:narrow="(v: boolean) => (floatNarrow = v)"
+            >
+                <template #sidebar>
+                    <AgentMessagesList
+                        ref="floatListRef"
+                        v-model:bot-query="botQuery"
+                        :sections="sections"
+                        :selected-contact="currentContactKey"
+                        :selected-session="selectedSession"
+                        :now="props.list.now.value"
+                        :add-bot="addBot"
+                        @open-contact="openContact"
+                        @add-bot-open="setAddOpen"
+                        @add-bot="(presetId: string) => void createBot(presetId)"
+                        @retry-contacts="model.retryContacts"
+                        @escape-search="focusComposer"
+                        @pin-contact="(key, pinned, settled) => void model.pinContact(key, pinned).finally(settled)"
+                        @tree="onTree"
+                    />
+                </template>
+                <div class="relative flex h-full min-h-0 w-full flex-col">
+                    <!-- 盖着时下面的对话不可用并淡出：焦点与读屏只到盖层，透明盖层下露出外壳工具岛的面（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
+                    <div class="messages-host__conversation flex h-full min-h-0 w-full flex-col" :class="{'messages-host__conversation--covered': cover !== null}" :inert="cover !== null">
+                        <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
+                        <Teleport v-if="headTitleSlot !== null" :to="headTitleSlot">
+                            <span v-if="showNameplateWaiting" class="messages-host__waiting" aria-hidden="true" data-messages-waiting>{{ waitingTotal > 99 ? "99+" : waitingTotal }}</span>
+                            <span class="messages-host__chevron i-lucide-chevron-down" :class="{'is-open': overlaid}" aria-hidden="true" />
+                        </Teleport>
+                        <Teleport v-if="headAfterSlot !== null" :to="headAfterSlot">
+                            <BotQuickSwitch
+                                class="messages-host__quick-switch"
+                                :contacts="allContacts"
+                                :current-key="currentContactKey"
+                                :include-current="false"
+                                :host-el="headAfterSlot"
+                                :label="t('conversation.messages.quickSwitch')"
+                                @select="openContact"
+                                @update:collapsed="(v: boolean) => (quickSwitchCollapsed = v)"
+                            />
+                        </Teleport>
+                        <Teleport v-if="headEndSlot !== null" :to="headEndSlot">
+                            <IconButton class="messages-host__new" size="xs" icon-class="i-lucide-plus" :title="t('conversation.messages.newChat')" :aria-label="t('conversation.messages.newChat')" data-messages-new-chat @click="newChat" />
+                        </Teleport>
+                    </div>
+                    <Transition name="contact-cover-fade">
+                        <ContactCover v-if="cover !== null" :cover="cover" :window-drag="ownHead" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList()" />
+                    </Transition>
                 </div>
-                <Transition name="contact-cover-fade">
-                    <ContactCover v-if="cover !== null" :cover="cover" :window-drag="ownHead" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList()" />
-                </Transition>
-            </div>
+            </BotFloatShell>
         </AgentMessages>
     </div>
 </template>
 
 <style scoped>
-/* 几个组件往同一处送：这一枚排在“⋯”之前或最右。 */
+/* 高频 Bot 小头像紧挨当前名牌排在分隔线与分区切换之前。 */
+.messages-host__quick-switch {
+    order: -2;
+    padding-inline-end: 2px;
+}
+
+/* 新建对话排在溢出“⋯”之前，确保“⋯”始终锚在最右端。 */
 .messages-host__new {
-    order: 9;
+    order: -1;
 }
 
 .messages-host__waiting {
+    order: 10;
     flex-shrink: 0;
     min-width: 16px;
     height: 16px;
@@ -416,6 +498,7 @@ defineExpose({
 }
 
 .messages-host__chevron {
+    order: 11;
     flex-shrink: 0;
     width: 13px;
     height: 13px;
@@ -434,5 +517,25 @@ defineExpose({
 .messages-host__conversation--covered {
     opacity: 0;
     transition: opacity var(--motion-fast) var(--ease-dialog-leave);
+}
+</style>
+
+<!-- 仅当第二层对话头内存在高频 Bot 快切条时，给相邻的当前对话 Bot 名牌柔和微抬高亮，并与 6px 圆角方头像风格一致；不改动任何工作台属性。 -->
+<style>
+[data-panel-head]:has([data-bot-quick-switch]) [data-panel-tab] {
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--text-main) 10%, transparent);
+    background: var(--surface-elevated, var(--panel-surface));
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+}
+
+:root[data-nb-appearance="dark"] [data-panel-head]:has([data-bot-quick-switch]) [data-panel-tab] {
+    border-color: color-mix(in srgb, var(--text-main) 14%, transparent);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 32%, transparent);
+}
+
+[data-panel-head]:has([data-bot-quick-switch]) [data-header-avatar] {
+    border-radius: 6px;
 }
 </style>

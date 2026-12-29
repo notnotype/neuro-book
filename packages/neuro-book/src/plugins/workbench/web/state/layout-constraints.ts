@@ -59,20 +59,20 @@ const FLOAT_GRAB = {x: 40, y: 14};
 /** 命令开窗时按窗数错开。 */
 const FLOAT_CASCADE = 24;
 
-function floatSize(extent: GridExtent | null, minimum: GridExtent): GridExtent {
-    const width = Math.max(FLOAT_DEFAULT.width, minimum.width);
-    const height = Math.max(FLOAT_DEFAULT.height, minimum.height);
+function floatSize(extent: GridExtent | null, minimum: GridExtent, preferred?: {readonly width?: number; readonly height?: number}): GridExtent {
+    const width = Math.max(preferred?.width ?? FLOAT_DEFAULT.width, minimum.width);
+    const height = Math.max(preferred?.height ?? FLOAT_DEFAULT.height, minimum.height);
     return {width: extent === null ? width : Math.min(width, extent.width), height: extent === null ? height : Math.min(height, extent.height)};
 }
 
 /** 拖出来的窗：指针落在头上（`point` 相对树区域）。 */
-export function floatRectAt(point: {readonly x: number; readonly y: number}, extent: GridExtent | null, minimum: GridExtent): LayoutFloatRect {
-    return {x: point.x - FLOAT_GRAB.x, y: point.y - FLOAT_GRAB.y, ...floatSize(extent, minimum)};
+export function floatRectAt(point: {readonly x: number; readonly y: number}, extent: GridExtent | null, minimum: GridExtent, preferred?: {readonly width?: number; readonly height?: number}): LayoutFloatRect {
+    return {x: point.x - FLOAT_GRAB.x, y: point.y - FLOAT_GRAB.y, ...floatSize(extent, minimum, preferred)};
 }
 
 /** 命令与键盘开的窗：树区域居中，按已有的窗数错开。 */
-export function defaultFloatRect(extent: GridExtent | null, minimum: GridExtent, existing: number): LayoutFloatRect {
-    const size = floatSize(extent, minimum);
+export function defaultFloatRect(extent: GridExtent | null, minimum: GridExtent, existing: number, preferred?: {readonly width?: number; readonly height?: number}): LayoutFloatRect {
+    const size = floatSize(extent, minimum, preferred);
     const offset = FLOAT_CASCADE * (existing % 8);
     return {x: Math.max(0, ((extent?.width ?? size.width) - size.width) / 2) + offset, y: Math.max(0, ((extent?.height ?? size.height) - size.height) / 2) + offset, ...size};
 }

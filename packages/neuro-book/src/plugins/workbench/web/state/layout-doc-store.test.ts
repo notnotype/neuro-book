@@ -1684,6 +1684,30 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
             const extraPanel = sectionOf(store, "test.extra");
             expect(layoutContents(store.actions.document(), () => 0, new Set(), {auxiliaryStrip: multiProj.strips.some((strip) => strip.region === "auxiliarybar")}).find((item) => item.leaf === extraPanel)?.insetTop).toBe(SHELL_AUXILIARY_TIER2_HEAD_HEIGHT);
         });
+
+        it("声明 floatSize 与 floatingEdge: false 的对话视图首次浮出使用 840×620 且不挂右缘视图段，调宽归位后再浮出记住新尺寸", async () => {
+            const w = await world();
+            const chatCatalog: ViewCatalog = new Map([
+                ["test.side", {title: {"zh-CN": "文件", "en-US": "Files"}, icon: "i-a", location: "sidebar", layout: "scroll"}],
+                ["test.chat", {title: {"zh-CN": "对话", "en-US": "Chat"}, icon: "i-b", location: "auxiliarybar", layout: "fill", floatSize: {width: 840, height: 620}}],
+            ]);
+            const {store} = await openLayoutDoc(w, "w", "c", false, chatCatalog);
+            store.actions.acceptExtent({width: 1440, height: 900});
+            store.actions.acceptRailBounds((viewId) => (viewId === "test.chat" ? {width: 300, minimum: 200, maximum: 420, chatMinimum: 320, persistent: true, floatingEdge: false} : null));
+
+            expect((await store.actions.floatTab("view:test.chat")).ok).toBe(true);
+            const floated = store.actions.floats()[0]!;
+            expect(floated.rect.width).toBe(840);
+            expect(floated.rect.height).toBe(620);
+            expect(store.state.floatRails.has(floated.id)).toBe(false);
+
+            const narrowed = {...floated.rect, width: 560, height: 600};
+            expect(store.actions.resizeFloat(floated.id, narrowed, {width: 1, height: 1}).ok).toBe(true);
+            expect((await store.actions.dockFloat(floated.id)).ok).toBe(true);
+            expect((await store.actions.floatTab("view:test.chat")).ok).toBe(true);
+            expect(store.actions.floats()[0]!.rect.width).toBe(560);
+            expect(store.actions.floats()[0]!.rect.height).toBe(600);
+        });
     });
 });
 

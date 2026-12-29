@@ -657,8 +657,8 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
     /**
      * 明确的无落点：标签在松手处浮动打开（输出 39），反馈画这个矩形。不进预览缓存，矩形每帧变。键盘没有指针，矩形按树区域居中。
      */
-    function floatDrop(doc: LayoutDoc, minimum: GridExtent, point: GridDropPoint | null, seen: DragGeometry): LayoutDragDrop<LayoutDropAction> {
-        const rect = point === null ? defaultFloatRect(options.extent(), minimum, doc.floats.length) : wholeInTree(floatRectAt(toGrid(point, seen), options.extent(), minimum), options.extent());
+    function floatDrop(doc: LayoutDoc, minimum: GridExtent, point: GridDropPoint | null, seen: DragGeometry, preferred?: {readonly width?: number; readonly height?: number}): LayoutDragDrop<LayoutDropAction> {
+        const rect = point === null ? defaultFloatRect(options.extent(), minimum, doc.floats.length, preferred) : wholeInTree(floatRectAt(toGrid(point, seen), options.extent(), minimum, preferred), options.extent());
         const areaRect = offset({left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height}, seen.origin);
         return {action: {kind: "float", rect}, inPlace: false, preview: {areaRect, indicator: null, orientation: "horizontal"}};
     }
@@ -736,7 +736,9 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
 
     function dropAt(source: LayoutTabSource, point: GridDropPoint, region: KeyboardRegion | null): Judgement {
         const doc = options.doc();
-        if (region?.id === FLOAT_REGION) return judgementOf(canFloat(doc, source) ? floatDrop(doc, options.floatMinimum(source), null, geometry(doc)) : null);
+        const sourceViewId = viewIdOf(source.tab);
+        const preferredFloatSize = sourceViewId === null ? undefined : options.catalog().get(sourceViewId)?.floatSize;
+        if (region?.id === FLOAT_REGION) return judgementOf(canFloat(doc, source) ? floatDrop(doc, options.floatMinimum(source), null, geometry(doc), preferredFloatSize) : null);
         // 实时布局拿起后、引擎量到之前：这一次现量一份，判定完丢掉（`resolveDrop`）。
         if (live.state().active && frozen() === null) run.transient = freeze(doc, source);
         const seen = geometry(doc);
@@ -755,7 +757,7 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
         if (resolved === null) {
             if (region !== null) return NOT_JUDGED;
             if (layoutDropOverPanel(input)) return {drop: null, rejected: true, refusal: null};
-            return judgementOf(canFloat(doc, source) ? floatDrop(doc, options.floatMinimum(source), point, seen) : null);
+            return judgementOf(canFloat(doc, source) ? floatDrop(doc, options.floatMinimum(source), point, seen, preferredFloatSize) : null);
         }
         // 中央与原位的预览画在落点那块的正文上：落点可能是浮动窗。
         const reachable = [...panels, ...floats];
