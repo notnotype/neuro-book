@@ -73,6 +73,7 @@ export type LabEmbedOptions = {
     theme?: string;
     cw?: string;
     backdrop?: string;
+    width?: number | string;
     height?: number | string;
     minHeight?: number;
     controls?: "auto" | "none";

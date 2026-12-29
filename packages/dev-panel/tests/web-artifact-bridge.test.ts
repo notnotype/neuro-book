@@ -3,6 +3,14 @@ import {JSDOM} from "jsdom";
 import {effectScope, nextTick, ref, type EffectScope} from "vue";
 import type {AnswerAnnotation} from "../src/core/annotations.js";
 import {answerBridgeScript} from "../src/server/artifact-bridge.js";
+import {
+    CANVAS_WIDTH_PRESETS,
+    classifyToolbarDensity,
+    clientPointToIframeLogical,
+    computeCanvasFitLayout,
+    formatCanvasDimsLabel,
+    iframeLogicalRectToClientRect,
+} from "../src/web/bridge/lab-layout.js";
 import type {BridgeContext, BridgeQuestion, NbdevSdk, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
 import {anchorFromDragRect, buildElementSelector, resolveAnnotationRect} from "../src/web/bridge/selector.js";
 import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, acceptPageComment, acceptPageDraft, bridgeQuestions, resolveArtifactSubpageUrl, sanitizeLabFullscreenUrl, syncLabFullscreenTheme, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
@@ -1369,5 +1377,188 @@ describe("产物页和页面的对话", () => {
         expect(ta.value).toBe("前后 [图 1] 两段");
         expect(ta.selectionStart).toBe(8);
         expect(ta.selectionEnd).toBe(8);
+    });
+
+    test("宽横屏预设（1440 / 1280）、半栏等比缩放、全宽 1:1 展示、缩放态标注坐标换算与全屏不退化", async () => {
+        // 1. 纯布局与坐标换算契约
+        expect(CANVAS_WIDTH_PRESETS.map((item) => item.id)).toEqual(["auto", "1440", "1280", "1024", "700", "390"]);
+        const fitHalf1280 = computeCanvasFitLayout({logicalWidth: 1280, logicalHeight: 760, containerInnerWidth: 730});
+        expect(fitHalf1280.scaled).toBe(true);
+        expect(fitHalf1280.scalePercent).toBe(57);
+        expect(fitHalf1280.visualWidth).toBe(730);
+        expect(fitHalf1280.visualHeight).toBe(433);
+        expect(formatCanvasDimsLabel(1280, 760, fitHalf1280.scale)).toBe("1280×760 (57%)");
+
+        const fitFull1440 = computeCanvasFitLayout({logicalWidth: 1440, logicalHeight: 820, containerInnerWidth: 1500});
+        expect(fitFull1440).toEqual({
+            scaled: false,
+            scale: 1,
+            scalePercent: 100,
+            logicalWidth: 1440,
+            logicalHeight: 820,
+            visualWidth: 1440,
+            visualHeight: 820,
+        });
+        expect(formatCanvasDimsLabel(1440, 820, 1)).toBe("1440×820");
+
+        expect([classifyToolbarDensity(760), classifyToolbarDensity(580), classifyToolbarDensity(420)]).toEqual(["full", "compact", "tight"]);
+
+        const scaledIframeRect = {left: 100, top: 50, width: 720, height: 410};
+        const logicalPt = clientPointToIframeLogical(460, 255, scaledIframeRect, 0.5);
+        expect(logicalPt).toEqual({x: 720, y: 410});
+        expect(clientPointToIframeLogical(50, 100, scaledIframeRect, 0.5)).toBeNull();
+        expect(iframeLogicalRectToClientRect({left: 200, top: 100, width: 160, height: 60}, scaledIframeRect, 0.5)).toEqual({
+            left: 200,
+            top: 100,
+            width: 80,
+            height: 30,
+        });
+
+        // 2. 真实打包桥接脚本端到端验证：半栏 760px 大画布（data-height="820"）与 data-width 兼容
+        const html = `
+            <div id="half-col" data-nbdev-lab="WorkbenchPage" data-scene="default" data-height="820"></div>
+            <div id="preset-width" data-nbdev-lab="SettingsFieldRow" data-scene="modified" data-width="1280"></div>
+        `;
+        const {send, sent, page} = mount({html});
+        const halfHost = page.document.querySelector<HTMLElement>("#half-col")!;
+        const presetWidthHost = page.document.querySelector<HTMLElement>("#preset-width")!;
+        await until(() => sent.some((m) => m.type === "nbdev:lab-ensure"), Boolean, 1_000, "等待首个 lab-ensure");
+
+        const firstEnsure = sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure")!;
+        send({type: "nbdev:lab-status", requestId: firstEnsure.requestId, checkout: null, checkoutKey: "main", status: "ready", baseUrl: "http://127.0.0.1:4217"});
+
+        const stageWrap = halfHost.querySelector<HTMLElement>(".nbdev-lab-stage-wrap")!;
+        const canvasShell = halfHost.querySelector<HTMLElement>(".nbdev-lab-canvas-shell")!;
+        const bodyWrap = halfHost.querySelector<HTMLElement>(".nbdev-lab-body")!;
+        const iframe = halfHost.querySelector<HTMLIFrameElement>("iframe.nbdev-lab-iframe")!;
+        const shield = halfHost.querySelector<HTMLElement>(".nbdev-lab-annotate-shield")!;
+        const dimsLabel = halfHost.querySelector<HTMLElement>('[data-nbdev-lab-dims="true"]')!;
+        const embedId = new URL(iframe.src).searchParams.get("embedId")!;
+
+        const childMessages: unknown[] = [];
+        const fakeLabWin = {postMessage: (msg: unknown) => void childMessages.push(msg)};
+        Object.defineProperty(iframe, "contentWindow", {configurable: true, get: () => fakeLabWin});
+
+        // 工具栏完整提供 6 档预设
+        const presetIds = [...halfHost.querySelectorAll<HTMLButtonElement>("[data-nbdev-lab-preset]")].map((b) => b.getAttribute("data-nbdev-lab-preset"));
+        expect(presetIds).toEqual(["auto", "1440", "1280", "1024", "700", "390"]);
+
+        // 模拟半栏 760px 宽（可用内宽 730px）
+        mockRect(stageWrap, {left: 0, top: 0, width: 760, height: 820});
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId, component: "WorkbenchPage", scene: "default", scenes: [{id: "default", label: "默认"}, {id: "wide", label: "宽栏"}], displayMode: "fill", height: 820},
+            source: fakeLabWin as unknown as Window,
+        }));
+
+        // 2a. 半栏点击 1280：按 1280×760 等比缩放适配进 730px 内宽，去掉底部多余 minHeight 留白
+        const btn1280 = halfHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="1280"]')!;
+        btn1280.click();
+        expect(stageWrap.getAttribute("data-constrained")).toBe("true");
+        expect(stageWrap.getAttribute("data-scaled")).toBe("true");
+        expect(stageWrap.style.minHeight).toBe("");
+        expect(canvasShell.style.width).toBe("730px");
+        expect(bodyWrap.style.width).toBe("730px");
+        expect(bodyWrap.style.height).toBe("433px");
+        expect(iframe.style.width).toBe("1280px");
+        expect(iframe.style.height).toBe("760px");
+        expect(iframe.style.transform).toContain("scale(");
+        expect(dimsLabel.textContent).toBe("1280×760 (57%)");
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, vp: "1280x760"});
+
+        // 2b. 半栏点击 1440：按 1440×820 等比缩放（51%）
+        const btn1440 = halfHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="1440"]')!;
+        btn1440.click();
+        expect(iframe.style.width).toBe("1440px");
+        expect(iframe.style.height).toBe("820px");
+        expect(bodyWrap.style.width).toBe("730px");
+        expect(bodyWrap.style.height).toBe("416px");
+        expect(dimsLabel.textContent).toBe("1440×820 (51%)");
+        expect(childMessages.at(-1)).toEqual({type: "nb-lab:set-state", embedId, vp: "1440x820"});
+
+        // 2c. 缩放态标注精确坐标换算（发送逻辑坐标给子帧，再把子帧逻辑框缩回视觉视口坐标）
+        send({type: "nbdev:state", questions: [], disabledReason: null, canAnnotate: true, annotations: []});
+        send({type: "nbdev:annotate-mode", active: true});
+        const scale1440 = 730 / 1440;
+        mockRect(halfHost, {left: 0, top: 0, width: 760, height: 480});
+        mockRect(shield, {left: 0, top: 0, width: 760, height: 480});
+        mockRect(iframe, {left: 15, top: 42, width: 730, height: 416});
+        page.document.elementsFromPoint = () => [shield, halfHost, page.document.body];
+
+        // 视觉点 (15 + 365, 42 + 208) 对应逻辑点 (720, ~410.3)
+        page.document.dispatchEvent(new page.MouseEvent("pointermove", {bubbles: true, clientX: 380, clientY: 250}));
+        await until(() => childMessages.some((m) => (m as {type?: string})?.type === "nb-lab:probe"), Boolean, 1_000, "等待缩放态 nb-lab:probe");
+        const probeMsg = childMessages.at(-1) as {type: string; embedId: string; x: number; y: number};
+        expect(probeMsg.type).toBe("nb-lab:probe");
+        expect(probeMsg.x).toBeCloseTo(365 / scale1440, 1);
+        expect(probeMsg.y).toBeCloseTo(208 / scale1440, 1);
+
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {
+                type: "nb-lab:probe-result",
+                embedId,
+                node: {
+                    componentName: "EditorHeader",
+                    selector: "header",
+                    tag: "header",
+                    text: "第一章",
+                    rect: {left: 144, top: 82, width: 288, height: 82},
+                },
+            },
+            source: fakeLabWin as unknown as Window,
+        }));
+        page.document.dispatchEvent(new page.MouseEvent("pointerdown", {bubbles: true, button: 0, clientX: 380, clientY: 250}));
+        page.document.dispatchEvent(new page.MouseEvent("pointerup", {bubbles: true, button: 0, clientX: 380, clientY: 250}));
+        // 真实浏览器中 pointerup 后紧跟一次 click（由标注层消费），补发以匹配真实指针序列
+        page.document.dispatchEvent(new page.MouseEvent("click", {bubbles: true, button: 0, clientX: 380, clientY: 250}));
+        const overlayHost = page.document.querySelector("[data-nbdev-overlay-host]")!;
+        const ta = overlayHost.shadowRoot!.querySelector<HTMLTextAreaElement>(".pop-textarea")!;
+        ta.value = "缩放态标头命中准确";
+        ta.dispatchEvent(new page.Event("input", {bubbles: true}));
+        overlayHost.shadowRoot!.querySelector<HTMLFormElement>("form.popover")!.dispatchEvent(new page.Event("submit", {bubbles: true, cancelable: true}));
+        const scaledAnn = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:annotation-add"}> => m.type === "nbdev:annotation-add").at(-1)!;
+        // 逻辑 rect {144, 82, 288, 82} 经 scale1440 映射回视觉 rect：left=15+73=88, top=42+41.57=83.57, w=146, h=41.57
+        // 相对 halfHost (760×480)：x≈11.58%, y≈17.41%, w≈19.21%, h≈8.66%
+        expect(scaledAnn.annotation.target.excerpt).toBe('Lab: WorkbenchPage#default › EditorHeader ("第一章")');
+        expect(scaledAnn.annotation.target.box?.x).toBeCloseTo(11.58, 1);
+        expect(scaledAnn.annotation.target.box?.w).toBeCloseTo(19.21, 1);
+        send({type: "nbdev:annotate-mode", active: false});
+
+        // 2d. 宽横屏态点「全屏」带入 1440x0；切到 390 窄屏后再点「全屏」不带窄 vp（退回满宽 free）
+        const fsBtn = [...halfHost.querySelectorAll<HTMLButtonElement>(".nbdev-lab-ctrl-btn")].find((b) => b.textContent === "全屏")!;
+        fsBtn.click();
+        const fsWide = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-fullscreen"}> => m.type === "nbdev:lab-fullscreen").at(-1)!;
+        expect(new URL(fsWide.url).searchParams.get("vp")).toBe("1440x0");
+
+        halfHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="390"]')!.click();
+        fsBtn.click();
+        const fsNarrow = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-fullscreen"}> => m.type === "nbdev:lab-fullscreen").at(-1)!;
+        expect(new URL(fsNarrow.url).searchParams.get("vp")).toBeNull();
+
+        // 2e. 全宽容器（1600px）点 1440：1:1 无缩放展示
+        mockRect(stageWrap, {left: 0, top: 0, width: 1600, height: 900});
+        btn1440.click();
+        expect(stageWrap.getAttribute("data-scaled")).toBe("false");
+        expect(canvasShell.style.width).toBe("1440px");
+        expect(iframe.style.width).toBe("100%");
+        expect(iframe.style.transform).toBe("");
+        expect(dimsLabel.textContent).toBe("1440×820");
+
+        // 2f. 第二个元素验证 data-width="1280" 初始激活与小高度 tight 组件点 1440 不被强行拉高到 820px
+        await until(() => sent.filter((m) => m.type === "nbdev:lab-ensure").length >= 2, Boolean, 1_000, "等待第二个 lab-ensure");
+        const secondEnsure = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure").at(-1)!;
+        send({type: "nbdev:lab-status", requestId: secondEnsure.requestId, checkout: null, checkoutKey: "main", status: "ready", baseUrl: "http://127.0.0.1:4217"});
+        const tightIframe = presetWidthHost.querySelector<HTMLIFrameElement>("iframe.nbdev-lab-iframe")!;
+        const tightEmbedId = new URL(tightIframe.src).searchParams.get("embedId")!;
+        const tightChildMsgs: unknown[] = [];
+        const fakeTightWin = {postMessage: (msg: unknown) => void tightChildMsgs.push(msg)};
+        Object.defineProperty(tightIframe, "contentWindow", {configurable: true, get: () => fakeTightWin});
+        expect(presetWidthHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="1280"]')?.getAttribute("aria-pressed")).toBe("true");
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId: tightEmbedId, component: "SettingsFieldRow", scene: "modified", scenes: [{id: "modified", label: "已修改"}], displayMode: "tight", height: 240},
+            source: fakeTightWin as unknown as Window,
+        }));
+        presetWidthHost.querySelector<HTMLButtonElement>('[data-nbdev-lab-preset="1440"]')!.click();
+        expect(tightIframe.style.height).toBe("240px");
+        expect(tightChildMsgs.at(-1)).toEqual({type: "nb-lab:set-state", embedId: tightEmbedId, vp: "1440x0"});
     });
 });
