@@ -1,8 +1,7 @@
 <script setup lang="ts">
-/** “工作流”视图（同名 .md）：没有打开的运行时列出这部作品的运行，打开一次就换成它的运行图。 */
-import {computed, onBeforeUnmount, shallowRef, watch} from "vue";
+/** 底部面板“工作流”运行列表视图（同名 .md）：列出这部作品的运行，点任意一行在中间主画布打开它的完整活态拓扑图标签页。 */
+import {computed} from "vue";
 
-import {EmptyState, IconButton} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {formatDuration} from "@notnotype/nb-workflow-ui";
 
@@ -10,48 +9,45 @@ import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 import {shortTime} from "nbook/shared/short-time";
 import {useSecondClock} from "nbook/ui/second-clock";
 
-import type {FlowRunSummary, WorkflowRunHandle} from "../../shared/contracts";
+import type {FlowRunSummary} from "../../shared/contracts";
 import {isLive, runDuration, stateText, toneOf} from "../run-state";
 import {useWorkflowRunText} from "../text";
 import type {RunsUiSession} from "../runs-ui";
-import WorkflowRunPanel from "./WorkflowRunPanel.vue";
 
-const props = defineProps<{context: ViewContext; session: RunsUiSession}>();
+const props = defineProps<{
+    context: ViewContext;
+    session: RunsUiSession;
+    onOpenRun?: (run: string) => void;
+}>();
 
 const text = useWorkflowRunText();
 const port = useText();
 
 const runs = computed(() => props.session.runs.value);
+const activeRun = computed(() => props.session.opened.value?.run ?? null);
 const now = useSecondClock(() => props.context.visible.value && runs.value.some(isLive));
 const titleOf = (run: FlowRunSummary): string => (run.title === null ? run.flow : port.t(run.title));
 
-/** 视图看不见时放掉订阅：图与文字一直在推，没人看就不收。 */
-const handle = shallowRef<WorkflowRunHandle | null>(null);
-watch([() => props.session.opened.value?.run ?? null, () => props.context.visible.value], ([run, visible]) => {
-    if (handle.value?.run === run && visible) return;
-    handle.value?.release();
-    handle.value = run === null || !visible ? null : props.session.track(run);
-}, {immediate: true});
-onBeforeUnmount(() => handle.value?.release());
-
-const parts = computed(() => {
-    const flow = handle.value?.summary.value?.flow;
-    return flow === undefined ? null : props.session.partsOf(flow);
-});
+function pick(run: string): void {
+    props.session.show(run);
+    props.onOpenRun?.(run);
+}
 </script>
 
 <template>
-    <div class="runs-view" data-workflow-runs>
-        <template v-if="session.opened.value !== null">
-            <div v-if="handle !== null" class="runs-view__open">
-                <WorkflowRunPanel :key="handle.run" :handle="handle" :parts="parts" :selected="session.opened.value.node" @update:selected="session.selectNode">
-                    <template #lead><IconButton size="sm" icon-class="i-lucide-arrow-left" :title="text('run.back')" data-workflow-back @click="session.show(null)" /></template>
-                </WorkflowRunPanel>
-            </div>
-        </template>
-        <ul v-else-if="runs.length > 0" class="runs-view__list" role="list" :aria-label="text('list.label')">
+    <div class="runs-view select-none" data-workflow-runs>
+        <ul v-if="runs.length > 0" class="runs-view__list" role="list" :aria-label="text('list.label')">
             <li v-for="run in runs" :key="run.run">
-                <button type="button" class="runs-view__row nb-ui-focus-ring-inset" :data-tone="toneOf(run.state)" data-workflow-row @click="session.show(run.run)">
+                <button
+                    type="button"
+                    class="runs-view__row nb-ui-focus-ring-inset"
+                    :class="{'runs-view__row--active': activeRun === run.run}"
+                    :aria-current="activeRun === run.run ? 'true' : undefined"
+                    :data-tone="toneOf(run.state)"
+                    :data-run="run.run"
+                    data-workflow-row
+                    @click="pick(run.run)"
+                >
                     <span class="runs-view__dot" aria-hidden="true"></span>
                     <span class="runs-view__title" :title="titleOf(run)">{{ titleOf(run) }}</span>
                     <span class="runs-view__state">{{ port.t(stateText(run.state)) }}</span>
@@ -59,7 +55,10 @@ const parts = computed(() => {
                 </button>
             </li>
         </ul>
-        <EmptyState v-else icon-class="i-lucide-workflow" :title="text(session.bound ? 'list.empty' : 'list.noProject')" />
+        <div v-else class="runs-view__empty" role="status" data-workflow-empty>
+            <span class="runs-view__empty-icon i-lucide-workflow" aria-hidden="true"></span>
+            <p class="runs-view__empty-text">{{ text(session.bound ? "list.empty" : "list.noProject") }}</p>
+        </div>
     </div>
 </template>
 
@@ -72,19 +71,11 @@ const parts = computed(() => {
     min-height: 0;
 }
 
-.runs-view__open {
-    position: relative;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-}
-
 .runs-view__list {
     overflow: auto;
     flex: 1;
     margin: 0;
-    padding: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     list-style: none;
 }
 
@@ -94,8 +85,8 @@ const parts = computed(() => {
     align-items: center;
     gap: var(--space-4);
     width: 100%;
-    min-height: 34px;
-    padding: 0 var(--space-4);
+    height: 36px;
+    padding: 0 var(--space-3);
     border: 0;
     border-radius: var(--radius-control);
     background: transparent;
@@ -104,17 +95,22 @@ const parts = computed(() => {
     font-size: var(--text-sm);
     text-align: start;
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .runs-view__row:hover {
     background: var(--bg-hover);
 }
 
+.runs-view__row--active,
+.runs-view__row--active:hover {
+    background: var(--accent-bg);
+}
+
 .runs-view__dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     background: var(--text-muted);
 }
 
@@ -146,5 +142,28 @@ const parts = computed(() => {
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+}
+
+.runs-view__empty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.runs-view__empty-icon {
+    width: 20px;
+    height: 20px;
+    color: var(--text-muted);
+}
+
+.runs-view__empty-text {
+    margin: 0;
+    font-size: var(--text-xs);
 }
 </style>

@@ -1,11 +1,12 @@
-/** “工作流”视图与对话卡片（docs/specs/workflow/host.md 的“窗口里的运行视图”）：运行在内存里，接口与窗口的运行会话一致。 */
+/** “工作流”底部面板运行列表、主画布运行大图页与对话卡片（docs/specs/workflow/host.md 的“窗口里的运行视图”）：运行在内存里，接口与窗口的运行会话一致。 */
 
 import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
-import {ref} from "vue";
+import {reactive, ref} from "vue";
 import type {Component} from "vue";
 
+import type {EditorPageContext} from "nbook/plugins/editor/web/pages";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
@@ -15,6 +16,7 @@ import {SAMPLE_PROJECT, sampleRuns, WAITING_RUN} from "../lab/sample-session";
 import {workflowCatalogs} from "../text";
 import {CARD_DECLARATIONS} from "../tool-cards";
 import WorkflowRunCard from "./WorkflowRunCard.vue";
+import WorkflowRunPage from "./WorkflowRunPage.vue";
 import WorkflowRunsView from "./WorkflowRunsView.vue";
 
 const cleanups: Array<() => void> = [];
@@ -27,49 +29,58 @@ function show(component: Component, props: Record<string, unknown>): VueWrapper 
     cleanups.push(() => wrapper.unmount());
     return wrapper;
 }
-const context: ViewContext = {id: "nbook.workflow.runs", generation: 1, visible: ref(true), location: ref("auxiliarybar")};
+const context: ViewContext = {id: "nbook.workflow.runs", generation: 1, visible: ref(true), location: ref("panel")};
+const pageContext = (arg: string): EditorPageContext<{selected: string | null}> => ({recent: [], arg, state: reactive({selected: null})});
 
-describe("“工作流”视图", () => {
-    it("列出运行，点一次看它的图，箭头回到列表", async () => {
+describe("底部面板“工作流”运行列表视图", () => {
+    it("列出作品运行，点任意一行交由主画布打开完整运行图，激活行保持高亮", async () => {
+        const opened: string[] = [];
         const session = sampleRuns({record: () => undefined});
-        const wrapper = show(WorkflowRunsView, {context, session});
+        const wrapper = show(WorkflowRunsView, {context, session, onOpenRun: (run: string) => opened.push(run)});
         const rows = wrapper.findAll("[data-workflow-row]");
         expect(rows).toHaveLength(5);
         expect(rows[0]!.text()).toContain("回调超时复盘");
         expect(rows[0]!.text()).toContain("等你处理");
         await rows[0]!.trigger("click");
         await flushPromises();
+        expect(opened).toEqual([WAITING_RUN]);
+        expect(rows[0]!.attributes("aria-current")).toBe("true");
+    });
+
+    it("没有运行时写一句", () => {
+        expect(show(WorkflowRunsView, {context, session: sampleRuns({empty: true, record: () => undefined}), onOpenRun: () => undefined}).text()).toContain("这部作品还没有工作流运行");
+    });
+});
+
+describe("主画布“工作流运行”大图页", () => {
+    it("展示完整活态拓扑图与检视器；人工门未登记自定义动作时写去发起处处理", async () => {
+        const session = sampleRuns({record: () => undefined});
+        const wrapper = show(WorkflowRunPage, {context: pageContext(WAITING_RUN), session});
+        await flushPromises();
         expect(wrapper.get("[data-workflow-run]").attributes("data-run")).toBe(WAITING_RUN);
         expect(wrapper.text()).toContain("这一步在发起它的地方处理");
-        await wrapper.get("[data-workflow-back]").trigger("click");
-        expect(wrapper.findAll("[data-workflow-row]")).toHaveLength(5);
     });
 
     it("停下的运行可以接着做；不在这部作品里的写一句，没有空白", async () => {
         const log: string[] = [];
         const session = sampleRuns({record: (name) => log.push(name)});
-        const wrapper = show(WorkflowRunsView, {context, session});
-        session.show("run-stopped");
+        const stopped = show(WorkflowRunPage, {context: pageContext("run-stopped"), session});
         await flushPromises();
-        await wrapper.get("[data-workflow-resume]").trigger("click");
+        await stopped.get("[data-workflow-resume]").trigger("click");
         await flushPromises();
         expect(log).toEqual(["resume"]);
-        expect(wrapper.find("[data-workflow-resume]").exists()).toBe(false);
-        session.show("gone");
+        expect(stopped.find("[data-workflow-resume]").exists()).toBe(false);
+
+        const missing = show(WorkflowRunPage, {context: pageContext("gone"), session});
         await flushPromises();
-        expect(wrapper.text()).toContain("这次运行不在当前作品里");
+        expect(missing.text()).toContain("这次运行不在当前作品里");
     });
 
     it("出错的运行写一句为什么", async () => {
         const session = sampleRuns({record: () => undefined});
-        const wrapper = show(WorkflowRunsView, {context, session});
-        session.show("run-failed");
+        const wrapper = show(WorkflowRunPage, {context: pageContext("run-failed"), session});
         await flushPromises();
         expect(wrapper.get("[data-workflow-failure]").text()).toBe("模型没有给出能用的回答");
-    });
-
-    it("没有运行时写一句", () => {
-        expect(show(WorkflowRunsView, {context, session: sampleRuns({empty: true, record: () => undefined})}).text()).toContain("这部作品还没有工作流运行");
     });
 });
 
@@ -86,7 +97,7 @@ describe("对话里的卡片", () => {
         expect(Object.values(CARD_DECLARATIONS).map((declaration) => declaration.tool)).toEqual([WORKFLOW_TOOL_IDS.run, WORKFLOW_TOOL_IDS.status]);
     });
 
-    it("这部作品的运行写实时的状态，点一下打开运行图", async () => {
+    it("这部作品的运行写实时的状态，点一下在主画布打开运行图", async () => {
         provideEnv();
         const wrapper = card({result: {details: {run: WAITING_RUN, flow: "ops.triage", project: SAMPLE_PROJECT}}});
         expect(wrapper.text()).toContain("回调超时复盘");
@@ -95,7 +106,7 @@ describe("对话里的卡片", () => {
         expect(opened).toEqual([[WAITING_RUN, null]]);
     });
 
-    it("没连上时写暂时连不上，仍能打开：视图里可以重试", () => {
+    it("没连上时写暂时连不上，仍能打开：主画布运行页里可以重试", () => {
         const session = sampleRuns({record: () => undefined});
         cleanups.push(provideRunCardEnv({project: SAMPLE_PROJECT, track: (run) => ({...session.track(run), state: ref("failed")}), open: () => undefined}));
         const wrapper = card({result: {details: {run: "offline", flow: "ops.triage", project: SAMPLE_PROJECT}}});

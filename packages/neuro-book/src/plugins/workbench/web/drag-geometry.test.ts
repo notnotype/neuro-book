@@ -25,7 +25,7 @@ const CONTAINERS: ContainerCatalog = new Map([
     [PROJECT, {title: {"zh-CN": "项目", "en-US": "Project"}, icon: "i", location: "sidebar", order: 0}],
     [AUX, {title: {"zh-CN": "辅助", "en-US": "Aux"}, icon: "i", location: "auxiliarybar", order: 0}],
 ]);
-/** 侧栏：“项目”（文件、大纲两节，当前容器）、“搜索”、“书签”各一个入口；右栏一个容器两节（对话、笔记）；底部面板一节（终端）。 */
+/** 侧栏：“项目”（文件、大纲两节，当前容器）、“搜索”、“书签”各一个入口；右栏两个容器（“辅助”容器含对话、笔记两节，另有一个“设定”隐式容器），触发 36px 第一层区域栏；底部面板一节（终端）。 */
 const CATALOG: ViewCatalog = new Map([
     ["files", VIEW("sidebar", {container: PROJECT, order: 0})],
     ["outline", VIEW("sidebar", {container: PROJECT, order: 1})],
@@ -33,24 +33,26 @@ const CATALOG: ViewCatalog = new Map([
     ["marks", VIEW("sidebar", {order: 2})],
     ["chat", VIEW("auxiliarybar", {container: AUX, order: 0})],
     ["notes", VIEW("auxiliarybar", {container: AUX, order: 1})],
+    ["canon", VIEW("auxiliarybar", {order: 2})],
     ["terminal", VIEW("panel")],
 ]);
 const EXTENT: GridExtent = {width: 1440, height: 900};
 const DOC = defaultLayoutDoc(CATALOG, CONTAINERS);
-/** IDE 的投影：右栏没有侧轨，入口在顶头里（输出 50）。 */
-const LAYOUT = {extent: EXTENT, projection: layoutProjectionOptions({doc: DOC, catalog: CATALOG, viewportWidth: EXTENT.width, hideAuxiliaryRail: true, auxiliaryHeader: true}), dpr: 1};
+/** IDE 的投影：右栏没有侧轨，≥2 个容器时显示 36px 第一层区域切换栏且不合并下方视图头（输出 50）。 */
+const PROJECTION_FOR = (of: LayoutDoc) => layoutProjectionOptions({doc: of, catalog: CATALOG, viewportWidth: EXTENT.width, hideAuxiliaryRail: true, auxiliaryHeader: true});
+const LAYOUT = {extent: EXTENT, projection: PROJECTION_FOR, dpr: 1};
 
 /**
  * 默认布局里每块叶的矩形（1440×900）：活动栏 48、侧栏 275、右栏 394，两条缝各 1，编辑区 721；状态栏 28，上面 872 高。
- * 右栏最上面 48 是顶头（输出 50），两节平分下面的 824。
+ * 右栏最上面 36 是第一层区域切换栏（输出 50），两节平分下面的 836（各 418、417，中间 1px 缝）。
  */
 const LEAVES: Readonly<Record<string, GridDropRect>> = {
     "section:files": {left: 48, top: 0, right: 323, bottom: 436},
     "section:outline": {left: 48, top: 437, right: 323, bottom: 872},
     g0: {left: 324, top: 0, right: 1045, bottom: 671},
     "section:terminal": {left: 324, top: 704, right: 1045, bottom: 872},
-    "section:chat": {left: 1046, top: 48, right: 1440, bottom: 460},
-    "section:notes": {left: 1046, top: 461, right: 1440, bottom: 872},
+    "section:chat": {left: 1046, top: 36, right: 1440, bottom: 454},
+    "section:notes": {left: 1046, top: 455, right: 1440, bottom: 872},
 };
 
 function measured(id: string): LayoutDropPanelGeometry {
@@ -68,8 +70,16 @@ const SIDEBAR_BAND: EntryBand = {
     rect: {left: 0, top: 0, right: 48, bottom: 872},
     entries: [{container: PROJECT, start: 8, end: 40}, {container: "view:search", start: 48, end: 80}, {container: "view:marks", start: 88, end: 120}],
 };
-/** 右栏顶头的入口带（输出 50）：横着排；有两节时没有并进来的头，整行是落点。 */
-const AUX_BAND: EntryBand = {region: "auxiliarybar", axis: "x", row: {left: 1046, top: 0, right: 1440, bottom: 48}, groupEnd: 1250, merged: null, rect: {left: 1046, top: 0, right: 1440, bottom: 48}, entries: [{container: AUX, start: 1056, end: 1148}]};
+/** 右栏第一层区域切换栏的入口带（输出 50）：横着排，始终不与下方第二层视图头合并，整行是落点。 */
+const AUX_BAND: EntryBand = {
+    region: "auxiliarybar",
+    axis: "x",
+    row: {left: 1046, top: 0, right: 1440, bottom: 36},
+    groupEnd: 1250,
+    merged: null,
+    rect: {left: 1046, top: 0, right: 1440, bottom: 36},
+    entries: [{container: AUX, start: 1056, end: 1148}, {container: "view:canon", start: 1152, end: 1244}],
+};
 const PANEL_BAND: EntryBand = {region: "panel", axis: "x", row: {left: 324, top: 672, right: 1045, bottom: 704}, groupEnd: 385, merged: "section:terminal", rect: {left: 324, top: 672, right: 385, bottom: 704}, entries: [{container: "view:terminal", start: 328, end: 360}]};
 
 const KEPT: FrozenGeometry = {
@@ -89,7 +99,7 @@ describe("来源收起后的判定几何", () => {
     it("测试用的叶矩形就是这份布局投影出来的：常数过时了在这里先红", () => {
         const ids = treeLeaves(DOC.tree.root).map((leaf) => leaf.id).filter((id) => id in LEAVES);
         expect(ids.toSorted()).toEqual(Object.keys(LEAVES).toSorted());
-        expect(previewPanelRects(DOC, ids, LAYOUT.projection, EXTENT, 1)).toEqual(LEAVES);
+        expect(previewPanelRects(DOC, ids, PROJECTION_FOR(DOC), EXTENT, 1)).toEqual(LEAVES);
     });
 
     it("侧栏一个容器两节，摘掉上面那节：下面那节上移 437，头高不变、正文长满；摘掉的那节不再是落点", () => {
@@ -118,22 +128,26 @@ describe("来源收起后的判定几何", () => {
         expect(after.geometry.bands.map((band) => band.region)).toEqual(["sidebar", "auxiliarybar"]);
     });
 
-    it("右栏的容器剩一节：剩下那节长满，头并进顶头、排在入口后面；入口带的落点只到入口这一组，入口不动（输出 50）", () => {
+    it("右栏有 ≥2 个容器时当前容器剩一节：剩下那节在第二层长满，不并进第一层区域栏，第一层整行照旧是落点（输出 50）", () => {
         const after = collapse("view:notes");
         expect(panelOf(after, "section:notes")).toBeUndefined();
         expect(panelOf(after, "section:chat")).toEqual({
             id: "section:chat",
-            frame: {left: 1046, top: 0, right: 1440, bottom: 868},
-            strip: {left: 1250, top: 0, right: 1440, bottom: 48},
-            body: {left: 1050, top: 52, right: 1436, bottom: 868},
+            frame: {left: 1050, top: 40, right: 1436, bottom: 868},
+            strip: {left: 1062, top: 40, right: 1424, bottom: 68},
+            body: {left: 1050, top: 68, right: 1436, bottom: 868},
         });
-        expect(after.geometry.bands.find((item) => item.region === "auxiliarybar")).toEqual({...AUX_BAND, merged: "section:chat", rect: {...AUX_BAND.rect, right: 1250}});
+        expect(after.geometry.bands.find((item) => item.region === "auxiliarybar")).toEqual(AUX_BAND);
     });
 
-    it("右栏唯一的容器只剩来源：摘掉后右栏空了，顶头不在，不再是落点", () => {
-        const withoutNotes = must(removeTab(DOC, "view:notes"));
-        const after = collapsedGeometry(KEPT, withoutNotes, must(removeTab(withoutNotes, "view:chat")), LAYOUT);
-        expect(after.geometry.bands.map((band) => band.region)).toEqual(["sidebar", "panel"]);
+    it("右栏摘掉第二个容器只剩 1 个容器（以及再摘空整个右栏）：第一层区域切换栏自动隐藏，余下分节顶到最上面", () => {
+        const singleAux = collapse("view:canon");
+        expect(singleAux.geometry.bands.map((band) => band.region)).toEqual(["sidebar", "panel"]);
+        expect(panelOf(singleAux, "section:chat")?.frame?.top).toBe(4);
+
+        const withoutCanonAndNotes = must(removeTab(must(removeTab(DOC, "view:canon")), "view:notes"));
+        const emptyAux = collapsedGeometry(KEPT, withoutCanonAndNotes, must(removeTab(withoutCanonAndNotes, "view:chat")), LAYOUT);
+        expect(emptyAux.geometry.bands.map((band) => band.region)).toEqual(["sidebar", "panel"]);
     });
 
     it("场景里右栏的入口在右轨上：摘掉一节后右轨还在，整条是落点，入口不动（输出 50）", () => {

@@ -11,6 +11,7 @@ import {
     SASH_PX,
     SHELL_ACTIVITYBAR_WIDTH,
     SHELL_AUXILIARY_HEADER_HEIGHT,
+    SHELL_AUXILIARY_TIER2_HEAD_HEIGHT,
     SHELL_AUXILIARYBAR_MAX_FLOOR_WIDTH,
     SHELL_AUXILIARYBAR_MAX_VIEWPORT_RATIO,
     SHELL_AUXILIARYBAR_MIN_WIDTH,
@@ -30,13 +31,22 @@ import type {CardSpacing} from "../shell/adjacency";
 import {regionContainers} from "./containers";
 
 export const PANEL_HEAD_HEIGHT = SHELL_PANEL_COLLAPSED_HEIGHT;
+
+/** IDE 模式下右栏是否显示第一层区域切换栏：仅在启用右栏顶头且右栏当前有 ≥2 个有成员的容器时出现；单视图时自动隐藏第一层。 */
+export function hasAuxiliaryHeaderStrip(doc: LayoutDoc, auxiliaryHeader?: boolean): boolean {
+    return auxiliaryHeader === true && regionContainers(doc, "auxiliarybar").length >= 2;
+}
+
 /**
  * 每块工具面板的头多高（输出 20、52）：侧栏、右栏里每个容器最上面一节是岛顶行，别的节、底部面板与浮动窗是普通的头。
+ * 右栏顶上出现第一层区域切换栏（`auxiliaryStrip`）时，右栏每个容器最上面一节退为第二层紧凑内头（34px），单视图无第一层时仍为 46px 岛顶行。
  * 按容器算、不看它是不是当前的：切换容器时换上来的那一列在滑进来之前就是对的高度。
  */
-export function panelHeadHeights(doc: LayoutDoc): (panel: string) => number {
-    const tops = new Set((["sidebar", "auxiliarybar"] as const).flatMap((region) => regionContainers(doc, region).flatMap((container) => container.sections.slice(0, 1))));
-    return (panel) => (tops.has(panel) ? SHELL_ISLAND_HEAD_HEIGHT : PANEL_HEAD_HEIGHT);
+export function panelHeadHeights(doc: LayoutDoc, options: {readonly auxiliaryStrip?: boolean} = {}): (panel: string) => number {
+    const sidebarTops = new Set(regionContainers(doc, "sidebar").flatMap((container) => container.sections.slice(0, 1)));
+    const auxTops = new Set(regionContainers(doc, "auxiliarybar").flatMap((container) => container.sections.slice(0, 1)));
+    const auxTopHeight = options.auxiliaryStrip === true ? SHELL_AUXILIARY_TIER2_HEAD_HEIGHT : SHELL_ISLAND_HEAD_HEIGHT;
+    return (panel) => (sidebarTops.has(panel) ? SHELL_ISLAND_HEAD_HEIGHT : auxTops.has(panel) ? auxTopHeight : PANEL_HEAD_HEIGHT);
 }
 export const EDITOR_GROUP_MINIMUM: GridExtent = {width: 220, height: 120};
 /** 新浮动窗的大小：不小于角色的最小尺寸，不大于树区域。 */
@@ -176,17 +186,19 @@ export function layoutProjectionOptions(input: {
     };
     const unboundedAuxiliaryBar = input.unboundedAuxiliaryBar === true;
     const spacing = input.cardSpacing ?? FLAT_CARDS;
+    const auxiliaryStrip = hasAuxiliaryHeaderStrip(input.doc, input.auxiliaryHeader);
     return {
         constraints: (id, panel) => panelConstraints(panel, regionFor(id), input.catalog, input.viewportWidth, input.squeezed, {unboundedAuxiliaryBar}),
         // 主题的缝进几何：活动栏的卡片宽不变，叶宽要加上它和窗体之间的缝与软边。
         barThickness: (bar) => (bar === "activitybar" ? SHELL_ACTIVITYBAR_WIDTH + railInset(spacing) : SHELL_STATUSBAR_HEIGHT),
-        headHeight: panelHeadHeights(input.doc),
+        headHeight: panelHeadHeights(input.doc, {auxiliaryStrip}),
         collapseThreshold: SHELL_DRAG_COLLAPSE_THRESHOLD,
         sashSize: SASH_PX,
-        // 底部面板卡片顶上一行是入口条，当前容器只有一节时那一节的头并进这一行（输出 47）；IDE 布局的右栏同样，那一行是顶头（输出 50）。侧栏的入口在活动栏上。
+        // 底部面板卡片顶上一行是入口条，当前容器只有一节时那一节的头并进这一行（输出 47）；
+        // IDE 布局的右栏在有 ≥2 个容器时才画第一层区域切换栏（`mergeSole: false`，下方第二层始终归活动视图自己的头；单容器时自动隐藏第一层）。
         regionStrip: (region) => {
             if (region === "panel") return {height: PANEL_HEAD_HEIGHT + stripTopInset(spacing), mergeSole: true};
-            return region === "auxiliarybar" && input.auxiliaryHeader === true ? {height: SHELL_AUXILIARY_HEADER_HEIGHT + headerTopInset(spacing), mergeSole: true} : null;
+            return region === "auxiliarybar" && auxiliaryStrip ? {height: SHELL_AUXILIARY_HEADER_HEIGHT + headerTopInset(spacing), mergeSole: false} : null;
         },
         // 右栏外侧的右轨（输出 50）：叶厚同活动栏，卡片宽加上它和窗体之间的缝与软边。展开的宽度由预算给；浮动 Agent 场景下隐藏右轨。
         rail: (region) => (region === "auxiliarybar" && input.hideAuxiliaryRail !== true ? (input.railWidth ?? SHELL_RAIL_WIDTH) + railInset(spacing) : null),

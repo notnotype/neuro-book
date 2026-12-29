@@ -1,9 +1,7 @@
 <script setup lang="ts">
 /**
- * “工作流”视图与对话卡片的场景。视图接内存里的几次运行（`sample-session.ts`）；卡片走真实的 `agent.toolCards` 接收者，用入口里的声明画在
- * 一段 320 像素宽的对话里，点“查看运行图”就在旁边的视图里打开，与产品里“对话在右栏、图在工作流视图”的来回一致。
- *
- * 场景 id 按“-”分词：`list` 列表、`open` 打开一次运行、`empty` 没有运行、`chat` 只有对话、`beside` 对话与图并排、`narrow` 按 390 宽、`english` 英文界面。
+ * “工作流”底部面板列表（`WorkflowRunsView`）、中间主画布运行拓扑页（`WorkflowRunPage`）与对话紧凑卡片（`WorkflowRunCard`）的场景。
+ * 场景 id 按“-”分词：`list` 底部列表、`open` 主画布运行图、`empty` 空列表、`chat` 对话卡片、`beside` 右栏对话 + 主画布拓扑图并排、`narrow` 390 窄宽、`english` 英文界面。
  */
 import {AgentToolStepRow, AgentTurnBlock, provideAgentView} from "@notnotype/nb-agent-ui/lab";
 import type {ToolStep} from "@notnotype/nb-agent-ui/lab";
@@ -11,11 +9,12 @@ import {createAgentViewRegistry} from "@notnotype/nb-agent-ui";
 import type {ToolCallView} from "@notnotype/nb-agent-ui";
 import {builtinContributions} from "@notnotype/nb-agent-ui/vue";
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
-import {computed, onUnmounted, ref} from "vue";
+import {computed, onUnmounted, reactive, ref} from "vue";
 
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import type {AgentToolCardDeclaration, AgentToolCardImplementation} from "nbook/plugins/agent/shared/tool-card-point";
 import {createToolCards} from "nbook/plugins/agent/web/tool-cards";
+import type {EditorPageContext} from "nbook/plugins/editor/web/pages";
 import {conversationContext, labAgentRenderers, labAgentServices, provideLabMarkdown, useLabEventSink} from "nbook/plugins/lab/web/scene-kit";
 import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
@@ -24,6 +23,8 @@ import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import {WORKFLOW_TOOL_IDS} from "../../shared/contracts";
 import {provideRunCardEnv} from "../card-env";
+import WorkflowRunPage from "../components/WorkflowRunPage.vue";
+import type {WorkflowRunPageState} from "../components/WorkflowRunPage.vue";
 import WorkflowRunsView from "../components/WorkflowRunsView.vue";
 import {CARD_DECLARATIONS, CARD_IMPLEMENTATION} from "../tool-cards";
 import {workflowCatalogs} from "../text";
@@ -41,12 +42,22 @@ provideLabMarkdown();
 provideAgentView({renderers: () => labAgentRenderers});
 
 const session = sampleRuns({empty: has("empty"), record});
+const activeRun = ref(WAITING_RUN);
+const pageState = reactive<WorkflowRunPageState>({selected: "t/gate"});
 if (has("open") || has("beside")) session.show(WAITING_RUN, "t/gate");
+
 onUnmounted(provideRunCardEnv({project: SAMPLE_PROJECT, track: session.track, open: (run, node) => {
     record("open", {run, node});
+    activeRun.value = run;
+    if (node !== null) pageState.selected = node;
     session.show(run, node);
 }}));
-const context: ViewContext = {id: "nbook.workflow.runs", generation: 1, visible: ref(true), location: ref("auxiliarybar")};
+const context: ViewContext = {id: "nbook.workflow.runs", generation: 1, visible: ref(true), location: ref("panel")};
+const pageContext = computed<EditorPageContext<WorkflowRunPageState>>(() => ({
+    recent: [],
+    arg: activeRun.value,
+    state: pageState,
+}));
 
 const cards = createToolCards(() => undefined);
 for (const [id, declaration] of Object.entries(CARD_DECLARATIONS)) {
@@ -86,8 +97,11 @@ const steps: ToolStep[] = [
                 <AgentToolStepRow v-else :step="step" :ctx="ctx" :services="services" :registry="registry" expanded />
             </template>
         </div>
-        <div v-if="!has('chat')" class="runs-fixture__view" :data-lab-subject="has('beside') ? undefined : ''" :style="{maxWidth: has('narrow') ? '390px' : undefined}">
-            <WorkflowRunsView :context="context" :session="session" />
+        <div v-if="has('open') || has('beside')" class="runs-fixture__view" :data-lab-subject="has('beside') ? undefined : ''" :style="{maxWidth: has('narrow') ? '390px' : undefined}">
+            <WorkflowRunPage :context="pageContext" :session="session" />
+        </div>
+        <div v-else-if="!has('chat')" class="runs-fixture__view" data-lab-subject :style="{maxWidth: has('narrow') ? '390px' : undefined}">
+            <WorkflowRunsView :context="context" :session="session" @open-run="(run: string) => record('open-run', run)" />
         </div>
     </div>
 </template>

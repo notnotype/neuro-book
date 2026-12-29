@@ -566,10 +566,23 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
  * 在左端连成一组，右端是视图的动作与框架按钮；没有 `afterTitle` 时标题占满中间，保留空白处可拖。
  */
 .workbench-panel-head--view-start {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-2);
     padding-inline: var(--space-2);
+}
+
+/* 白纸接管头（如对话与外部 Agent）底部一条左右内缩 12px 的细分隔线，与下方消息流自然分界；收起态不画。 */
+.workbench-panel-head--view-start:not([data-collapsed])::after {
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    left: 12px;
+    height: var(--border-w, 1px);
+    background: var(--divider);
+    content: "";
+    pointer-events: none;
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-start:empty {

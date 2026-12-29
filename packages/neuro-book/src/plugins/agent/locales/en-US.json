@@ -769,7 +769,7 @@
     },
     "views": {
         "conversation": {
-            "title": "Messages"
+            "title": "Chat"
         },
         "session-groups": {
             "title": "Sessions"

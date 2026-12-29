@@ -4,6 +4,11 @@
             "title": "打开工作流运行"
         }
     },
+    "editorPages": {
+        "run": {
+            "title": "工作流运行"
+        }
+    },
     "views": {
         "runs": {
             "running": "{{running}} 个进行中",

@@ -1191,11 +1191,16 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
         const headerOf = (store: LayoutDocStore) => store.actions.projectionOptions().regionStrip?.("auxiliarybar") ?? null;
         const railOf = (store: LayoutDocStore) => store.actions.projectionOptions().rail?.("auxiliarybar") ?? null;
 
-        it("只有 IDE 布局有顶头，这时没有侧轨；内置与剧情插件的每个场景都没有顶头，Agent 景仍是侧轨", async () => {
+        it("IDE 布局自适应两层顶头：单容器隐藏第一层、多容器出 36px 不合并顶头且无侧轨；每个场景都没有顶头，Agent 景仍是侧轨", async () => {
             const {store} = await open();
             store.actions.acceptExtent({width: 1440, height: 900});
-            expect(headerOf(store)).toMatchObject({mergeSole: true});
+            expect(headerOf(store)).toBeNull();
             expect(railOf(store)).toBeNull();
+
+            expect(store.actions.moveContainer("view:test.s4", "auxiliarybar").ok).toBe(true);
+            expect(headerOf(store)).toEqual({height: 36, mergeSole: false});
+            expect(railOf(store)).toBeNull();
+
             const scenes = buildSceneCatalog([
                 ...BUILTIN_SCENE_CONTRIBUTIONS.map((item) => ({capability: item.capability, id: item.id, plugin: "nbook.workbench", entry: null, location: "browser" as const, declaration: item.declaration})),
                 ...Object.entries(PLOT_SCENES).map(([id, declaration]) => ({capability: BUILTIN_SCENE_CONTRIBUTIONS[0]!.capability, id, plugin: "nbook.plot", entry: null, location: "browser" as const, declaration})),
@@ -1207,7 +1212,24 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
                 expect([scene.id, railOf(store) !== null]).toEqual([scene.id, scene.id === AGENT_SCENE_ID]);
             }
             store.actions.acceptSceneProjection(null);
-            expect(headerOf(store)).not.toBeNull();
+            expect(headerOf(store)).toEqual({height: 36, mergeSole: false});
+        });
+
+        it("defaultPlaced: false 的视图默认不占右栏，经命令打开时按需落位并唤醒两层顶头", async () => {
+            const w = await world();
+            const catalog: ViewCatalog = new Map([
+                ...VIEWS,
+                ["test.on-demand", {title: {"zh-CN": "按需", "en-US": "OnDemand"}, icon: "i", location: "auxiliarybar", layout: "scroll", defaultPlaced: false}],
+            ]);
+            const {store} = await openLayoutDoc(w, "a", "c", false, catalog, GROUPS);
+            store.actions.acceptExtent({width: 1440, height: 900});
+            expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual(["view:test.x1"]);
+            expect(headerOf(store)).toBeNull();
+
+            expect(store.actions.revealView("test.on-demand").ok).toBe(true);
+            expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual(["view:test.x1", "view:test.on-demand"]);
+            expect(store.actions.document().panels.auxiliarybar?.activeContainer).toBe("view:test.on-demand");
+            expect(headerOf(store)).toEqual({height: 36, mergeSole: false});
         });
 
         it("以前存下的布局原样照用：从左边、底部搬到右栏的视图还在右栏，拖过的宽还是那个宽；只是打开不写盘", async () => {

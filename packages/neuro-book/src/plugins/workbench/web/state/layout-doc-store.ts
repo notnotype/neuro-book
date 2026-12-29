@@ -23,7 +23,7 @@ import type {ViewCatalog} from "../views/registry";
 import {CUSTOM_CONTAINER_PREFIX, IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
 import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainerTo, NO_CONTAINERS, regionAnchor, regionContainers, regionSections, sectionLanding, settleContainers, viewHome, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
-import {defaultLayoutDoc, fitsSkeleton, predatesContainers, reconcileViews} from "./default-tree";
+import {defaultLayoutDoc, fitsSkeleton, openNewViewSection, predatesContainers, reconcileViews} from "./default-tree";
 import {guardPlacement} from "./placement";
 import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree} from "./layout-constraints";
 import {FLAT_CARDS} from "../shell/adjacency";
@@ -197,7 +197,7 @@ function defineLayoutDocStore(bound: boolean) {
         const doc = computed<LayoutDoc>(() => settleContainers(reconcileViews(local.value ?? fallback(), catalog.value, containers.value)));
         /** 场景模式下的投影参数；IDE 模式（与未启用场景的测试）为 null，不改动呈现树。 */
         const sceneProjection = shallowRef<SceneProjectionSpec | null>(null);
-        const projectedScene = computed(() => (sceneProjection.value === null ? null : projectSceneLayout(doc.value, sceneProjection.value, extent.value?.width ?? 0)));
+        const projectedScene = computed(() => (sceneProjection.value === null ? null : projectSceneLayout(doc.value, sceneProjection.value, extent.value?.width ?? 0, catalog.value)));
         /** 此刻生效的呈现文档：场景模式下是底层文档的非破坏子集投影，IDE 模式下即底层文档本身。存盘与结构写入始终面向底层 `doc`。 */
         const effectiveDoc = computed<LayoutDoc>(() => projectedScene.value?.doc ?? doc.value);
         const sceneRemoved = computed<ReadonlySet<string>>(() => projectedScene.value?.removedPanels ?? EMPTY_PANEL_SET);
@@ -536,8 +536,16 @@ function defineLayoutDocStore(bound: boolean) {
             return shown.ok ? setActiveContainer(shown.doc, anchor, container) : shown;
         }
 
-        /** 把一个标签放成 `region` 里 `container` 的最后一个分节，区域显示并切到这个容器（输出 23 的“移进一个容器”）。 */
+        /** 把一个标签（或尚未落位的已登记视图）放成 `region` 里 `container` 的最后一个分节，区域显示并切到这个容器（输出 23 的“移进一个容器”）。 */
         function placeInContainer(current: LayoutDoc, key: string, region: PanelName, container: string): LayoutResult {
+            if (findTab(current, key) === null) {
+                const prefix = `${IMPLICIT_CONTAINER_PREFIX}`;
+                const viewId = key.startsWith(prefix) ? key.slice(prefix.length) : null;
+                if (viewId === null || !catalog.value.has(viewId)) return notFound(key);
+                const opened = openNewViewSection(current, viewId, region, container, catalog.value);
+                if (!opened.ok) return {ok: false, code: opened.code, message: opened.message};
+                return showContainer(opened.doc, region, container);
+            }
             const target = sectionLanding(current, region, container);
             if (target === null) return notFound(region);
             const moved = moveTabToEdge(current, {tab: key, target, container}, policy);
@@ -600,7 +608,7 @@ function defineLayoutDocStore(bound: boolean) {
          */
         const moveViewOperation = (viewId: string, target: MoveViewTarget) => (current: LayoutDoc): LayoutResult => {
             const key = viewKey(viewId);
-            if (findTab(current, key) === null) return notFound(key);
+            if (findTab(current, key) === null && !catalog.value.has(viewId)) return notFound(key);
             if ("newContainerIn" in target) return placeInContainer(current, key, target.newContainerIn, `${CUSTOM_CONTAINER_PREFIX}${crypto.randomUUID()}`);
             const {container} = target;
             const region = containerRegion(current, container) ?? declaredRegion(container);
@@ -740,8 +748,8 @@ function defineLayoutDocStore(bound: boolean) {
                         return next.ok && landed !== null ? showContainer(next.doc, landed.region, landed.container) : next;
                     }, {flush: true});
                 },
-                /** 算出这棵呈现树用的选项：预览（落点）要和真实结果同一棵树。 */
-                projectionOptions: (): LayoutProjectionOptions => projectionOptions.value,
+                /** 算出这棵呈现树用的选项：预览（落点）要和真实结果同一棵树；传候选文档时按该文档求自适应顶头等选项。 */
+                projectionOptions: (of?: LayoutDoc): LayoutProjectionOptions => (of === undefined ? projectionOptions.value : optionsFor(of)),
                 acceptViewCatalog: (next: ViewCatalog): void => {
                     catalog.value = next;
                 },
@@ -844,12 +852,17 @@ function defineLayoutDocStore(bound: boolean) {
                 revealView: (viewId: string): LayoutResult => {
                     const key = viewKey(viewId);
                     const found = findTab(doc.value, key);
+                    if (found === null && !catalog.value.has(viewId)) return notFound(key);
                     // 浮动窗在最大化的面板上面，不用退出；它可能被别的窗盖着，提到最前。
                     const floating = found !== null && isFloating(doc.value, found.panel);
-                    if (found !== null && !floating && maximized.value !== found.panel) maximized.value = null;
+                    if (!floating && (found === null || maximized.value !== found.panel)) maximized.value = null;
                     const result = apply((current) => {
                         const hit = findTab(current, key);
-                        if (hit === null) return notFound(key);
+                        if (hit === null) {
+                            const home = homeOf(current, viewId);
+                            const placed = placeInContainer(current, key, home.region, home.container);
+                            return placed.ok ? activateTab(placed.doc, key) : placed;
+                        }
                         if (isFloating(current, hit.panel)) {
                             const activated = activateTab(current, key);
                             return activated.ok ? raiseFloat(activated.doc, hit.panel) : activated;
@@ -859,8 +872,9 @@ function defineLayoutDocStore(bound: boolean) {
                         const shown = region === null || container === undefined ? {ok: true as const, doc: current} : showContainer(current, region, container);
                         const expanded = shown.ok ? setPanelCollapsed(shown.doc, hit.panel, false) : shown;
                         return expanded.ok ? activateTab(expanded.doc, key) : expanded;
-                    }, {flush: true, rebase: false});
-                    if (result.ok && found !== null && !floating) presentRemoved([found.panel]);
+                    }, {flush: true, rebase: found === null});
+                    const landed = result.ok ? findTab(doc.value, key) : null;
+                    if (landed !== null && !isFloating(doc.value, landed.panel)) presentRemoved([landed.panel]);
                     return result;
                 },
                 /**

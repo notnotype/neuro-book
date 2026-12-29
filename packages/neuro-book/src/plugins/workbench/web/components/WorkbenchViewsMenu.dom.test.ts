@@ -11,7 +11,7 @@ import {nextTick} from "vue";
 import type {AuxiliaryHeaderEntry} from "../auxiliary-header";
 import WorkbenchViewsMenu from "./WorkbenchViewsMenu.vue";
 
-const entry = (id: string, label: string, over: Partial<AuxiliaryHeaderEntry> = {}): AuxiliaryHeaderEntry => ({id, label, icon: "i-lucide-square", tooltip: label, viewId: id, current: false, pressed: false, role: "tool", avatar: null, detail: null, waiting: 0, external: false, pinned: false, ...over});
+const entry = (id: string, label: string, over: Partial<AuxiliaryHeaderEntry> = {}): AuxiliaryHeaderEntry => ({id, label, icon: "i-lucide-square", tooltip: label, viewId: id, current: false, pressed: false, role: "tool", detail: null, waiting: 0, external: false, pinned: false, ...over});
 const ENTRIES = [
     entry("canon", "此刻与设定", {pressed: true}),
     entry("flow", "工作流", {waiting: 2, detail: "2 个等你处理"}),

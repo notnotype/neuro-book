@@ -87,6 +87,7 @@
         "stageOpenSecrets": "Open Who Knows What",
         "splitArrange": "Open arrange beside",
         "notChapterFile": "Selected file is not a binder chapter",
+        "needOpenChapter": "Open a chapter manuscript first to view its chapter plot",
         "title": "Chapter Plot",
         "tabBeats": "Outline & Beats",
         "tabForeshadow": "Foreshadowing",
@@ -133,6 +134,9 @@
         }
     },
     "editorPages": {
+        "chapter-cheat": {
+            "title": "Chapter Plot"
+        },
         "causal-net": {
             "title": "Causal Net"
         },

@@ -20,8 +20,10 @@ export const SHELL_PANEL_COLLAPSED_HEIGHT = 32;
 /** 侧栏、右栏最上面一节的头：标题的中线和编辑区标签的文字同高（docs/specs/ui/workbench-layout.md 输出 52 的“岛顶行”）。 */
 export const SHELL_ISLAND_HEAD_HEIGHT = 46;
 
-/** IDE 布局里右栏顶头那一行的高（docs/specs/ui/workbench-layout.md 输出 50 的“右栏的顶头”）。 */
-export const SHELL_AUXILIARY_HEADER_HEIGHT = 48;
+/** IDE 布局里右栏有 ≥2 个容器时顶上第一层区域切换栏的高（docs/specs/ui/workbench-layout.md 输出 50 的“右栏的顶头”）。 */
+export const SHELL_AUXILIARY_HEADER_HEIGHT = 36;
+/** 右栏出现第一层区域切换栏时，紧接其下的第二层活动视图内头高（两层合高 70px）。 */
+export const SHELL_AUXILIARY_TIER2_HEAD_HEIGHT = 34;
 
 /** 左右面板宽度：最小 160，同样没有固定上限。 */
 export const SHELL_PANEL_MIN_WIDTH = 160;

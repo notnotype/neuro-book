@@ -769,7 +769,7 @@
     },
     "views": {
         "conversation": {
-            "title": "消息"
+            "title": "对话"
         },
         "session-groups": {
             "title": "会话"

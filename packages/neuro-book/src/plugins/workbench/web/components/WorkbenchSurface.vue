@@ -237,8 +237,10 @@ const contents = computed(() => {
         return {...item, ...keepLaidOut, ...(fillers.has(item.leaf) ? {active: false} : {})};
     });
 });
-/** 工具面板的头高（输出 52 的“岛顶行”）：头自己按 `--workbench-panel-head-height` 画。 */
-const headHeightOf = computed(() => panelHeadHeights(props.doc));
+/** 工具面板的头高（输出 52 的“岛顶行”）：右栏出现第一层区域切换栏时，右栏顶节退为第二层紧凑头高；头自己按 `--workbench-panel-head-height` 画。 */
+const headHeightOf = computed(() => panelHeadHeights(props.doc, {
+    auxiliaryStrip: props.projection.strips.some((strip) => strip.region === "auxiliarybar"),
+}));
 /** 岛顶行的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
 const headStyleOf = (id: string): Record<string, string> => {
     const height = headHeightOf.value(id);

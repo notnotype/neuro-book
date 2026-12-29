@@ -4,6 +4,11 @@
             "title": "Open workflow run"
         }
     },
+    "editorPages": {
+        "run": {
+            "title": "Workflow run"
+        }
+    },
     "views": {
         "runs": {
             "running": "{{running}} running",

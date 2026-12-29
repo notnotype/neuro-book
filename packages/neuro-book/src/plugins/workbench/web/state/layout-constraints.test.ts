@@ -258,3 +258,24 @@ describe("落点分区与判定一致（docs/specs/ui/workbench-layout.md“落�
         expect(resolveLayoutDrop({...base, source: {kind: "tab", tab: "tab:u"}, point: at("g0", 0.05, 0.5)})?.kind).toBe("edge");
     });
 });
+
+describe("右栏自适应两层顶头与岛顶行高度（输出 50、52）", () => {
+    const headOf = (options: ReturnType<typeof layoutProjectionOptions>, panel: string): number =>
+        typeof options.headHeight === "function" ? options.headHeight(panel) : options.headHeight;
+
+    it("右栏只有 1 个容器时隐藏第一层区域切换栏，最上面一节用 46px 单行顶头；有 ≥2 个容器时浮现 36px 第一层且不合并第二层（34px）", () => {
+        const singleCatalog: ViewCatalog = new Map([["s", VIEW()], ["chat", VIEW({location: "auxiliarybar"})]]);
+        const singleDoc = defaultLayoutDoc(singleCatalog);
+        const singleOptions = layoutProjectionOptions({doc: singleDoc, catalog: singleCatalog, viewportWidth: 1440, hideAuxiliaryRail: true, auxiliaryHeader: true});
+        expect(singleOptions.regionStrip?.("auxiliarybar") ?? null).toBeNull();
+        expect(headOf(singleOptions, panelOf(singleDoc, "chat"))).toBe(46);
+        expect(headOf(singleOptions, panelOf(singleDoc, "s"))).toBe(46);
+
+        const multiCatalog: ViewCatalog = new Map([["s", VIEW()], ["chat", VIEW({location: "auxiliarybar", order: 0})], ["canon", VIEW({location: "auxiliarybar", order: 1})]]);
+        const multiDoc = defaultLayoutDoc(multiCatalog);
+        const multiOptions = layoutProjectionOptions({doc: multiDoc, catalog: multiCatalog, viewportWidth: 1440, hideAuxiliaryRail: true, auxiliaryHeader: true});
+        expect(multiOptions.regionStrip?.("auxiliarybar")).toEqual({height: 36, mergeSole: false});
+        expect(headOf(multiOptions, panelOf(multiDoc, "chat"))).toBe(34);
+        expect(headOf(multiOptions, panelOf(multiDoc, "s"))).toBe(46);
+    });
+});

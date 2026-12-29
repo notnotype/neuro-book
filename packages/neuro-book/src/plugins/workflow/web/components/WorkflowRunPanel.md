@@ -1,5 +1,5 @@
 ---
-验证入口: WorkflowRunsView
+验证入口: WorkflowRunPage
 标签: [state:local, state:inject, env:timer]
 别名: ["运行面板"]
 ---

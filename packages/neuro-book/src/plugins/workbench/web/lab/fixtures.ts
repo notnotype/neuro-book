@@ -127,12 +127,13 @@ export const fixtures: LabFixture[] = [
     }),
     defineLabFixture<AuxiliaryHeaderBoard>({
         component: "WorkbenchAuxiliaryHeader",
-        noInput: "一个场景并排几座右栏，条目、选中与钉选由夹具自己记，没有可登记的 JSON 输入",
+        noInput: "一个场景并排几座右栏，自适应单层/双层顶头、选中与钉选由夹具自己记，没有可登记的 JSON 输入",
         scenes: [
-            {id: "board", label: "大画布：380 看对话、看本章剧情、310 短名、480 钉选、看着“更多”里的、有事等处理"},
-            {id: "more", label: "“更多”展开：内置与第三方两组，搜索、钉、每行的菜单"},
-            {id: "narrow", label: "临界宽度：335 与 310 写“剧情”，336 写全名，270 只剩图标"},
-            {id: "english", label: "英文：名字更长时不溢出"},
+            {id: "single", label: "单视图极简态：仅对话 1 个容器，自动隐藏第一层，46px 单行 Bot 顶头与名单浮层"},
+            {id: "board", label: "自适应全览：单视图极简态、双视图无“更多”直排、多视图 36+34 两层分离、钉选与提醒点"},
+            {id: "more", label: "“更多”展开：内置工具与扩展插件两组，筛选、钉选与每行菜单"},
+            {id: "narrow", label: "临界窄宽：310 单视图紧凑态、336 全名、335 短名“剧情”、260 纯图标"},
+            {id: "english", label: "英文：单视图极简态与多视图两层分离态均不溢出"},
         ],
         load: async () => (await import("./WorkbenchAuxiliaryHeaderFixture.vue")).default,
     }),

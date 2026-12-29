@@ -1,11 +1,12 @@
 ---
 标签: [state:local]
 别名: ["更多视图", "右栏更多菜单"]
+验证入口: WorkbenchAuxiliaryHeader
 ---
 
 # WorkbenchViewsMenu
 
-右栏顶头的“更多”浮层（[`ui/workbench-layout.md`](../../../../../../../docs/specs/ui/workbench-layout.md) 输出 50 的“右栏的顶头”）：右栏里除了对话与本章剧情之外的容器，一个一行。只发事件，切换、钉选与菜单由宿主做。
+右栏第一层区域切换栏的“更多”浮层（[`ui/workbench-layout.md`](../../../../../../../docs/specs/ui/workbench-layout.md) 输出 50 的“右栏的顶头”）：当右栏有 3 个及以上容器时，收纳基础两席之外的工具容器，一个一行（已钉到第一层的仍列在其中以便取消钉选）。只发事件，切换、钉选与菜单由宿主做。
 
 ## 布局
 

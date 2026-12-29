@@ -79,7 +79,7 @@ owners:
 | `nbook.plot.open-secrets` | 无 | 打开或切到“谁知道什么” |
 | `nbook.plot.open-decisions` | 无 | 打开或切到“待定与约束” |
 | `nbook.plot.open-goals` | 无 | 打开或切到“目标表” |
-| `nbook.plot.toggle-chapter-cheat` | 无 | 正文标题的“本章剧情”按钮：屏幕上画着“本章剧情”时收起它，否则打开并聚焦（右栏停在别的视图时切过来）；按钮的按下态跟着它是否画在屏幕上。不进命令面板 |
+| `nbook.plot.toggle-chapter-cheat` | 无 | 正文标题动作区的“本章剧情”带字开关按钮（`showLabel: true`，`aria-pressed` 跟随开合；尚未打开活页夹章节正文且分屏未开时禁用并提示“先打开一章正文才能对照本章剧情”）：IDE 模式下不再默认把 `nbook.plot.chapter-cheat` 塞进右栏，点击打开时通过编辑区原生分屏在当前正文右侧向右分屏（`group: "side"`）打开/聚焦 `nbook.plot.chapter-cheat` 对照页，再次点击对称关闭该分屏标签页并将焦点交回正文；写作景与编排景保持原有的按需右岛 / 轻浮窗“本章剧情”视图与硫酸纸原样不变。不进命令面板 |
 | `nbook.plot.toggle-dual-view` | 无 | “全书剧情双视图”按钮：两张画布没有同时画着时打开它们，同时画着时关掉第二张（因果景里是章节编排以外的那张）；按下态同此。不进命令面板 |
 
 远程合同 `nbook.plot/author`（项目实例提供，`callers: ["browser", "server"]`，同时服务作者界面与剧情插件向 `eval` `canon` 对象贡献的只读方法）：每个方法用同一份读取输入算出一个页面块要的全部东西；结果都带 `version`、`inputDigest`、实际读的线 `line` 与名字表 `names`。读取位置与模式缺省同 `nbook.plot/world`（最新一章末尾、实际模式）。

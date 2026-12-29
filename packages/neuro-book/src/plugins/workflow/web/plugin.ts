@@ -13,6 +13,9 @@ import type {Static} from "typebox";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
+import {EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
+import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {notificationsKey, VIEW_ENTRY, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewEntryFace, ViewEntryOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
@@ -30,30 +33,30 @@ import {createRunsUiSession} from "./runs-ui";
 import {CARD_DECLARATIONS, CARD_IMPLEMENTATION} from "./tool-cards";
 
 export const WORKFLOW_VIEW = "nbook.workflow.runs";
+export const WORKFLOW_RUN_PAGE = "nbook.workflow.run";
 
-/** 右栏“更多”里工作流那一行：几次在跑、几次停着等用户拿主意。 */
+/** 右栏“更多”里工作流那一行（用户若将工作流移入右栏时）：几次在跑、几次停着等用户拿主意。 */
 export function runsFace(runs: readonly Pick<FlowRunSummary, "state">[]): ViewEntryFace {
     const running = runs.filter((run) => run.state === "running").length;
     const waiting = runs.filter((run) => run.state === "waiting").length;
     if (waiting > 0) return {waiting, detail: running > 0 ? workflowText("views.runs.both", {running, waiting}) : workflowText("views.runs.waiting", {waiting})};
     return running > 0 ? {detail: workflowText("views.runs.running", {running})} : {};
 }
-/** 工作台的命令，公开合同（docs/specs/workbench/views.md 输出 14）。 */
-const OPEN_VIEW_COMMAND = "nbook.view.open";
 /** `agent.toolCards` 的点 id：跨插件的运行时导入只能指向对方的 `shared/contracts.ts`，所以写字面量。 */
 const TOOL_CARDS_POINT = "agent.toolCards";
 
 const OPEN_ARGS = Type.Object({run: Type.String({minLength: 1}), node: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
 const OPEN_DECLARATION: WrittenCommandDeclaration = {
     category: workflowText("views.runs.title"),
-    description: "Show one workflow run's live graph in the Workflows view.",
+    description: "Open one workflow run's live topology graph in the main editor canvas.",
     args: OPEN_ARGS,
     effect: "write",
     // 图是给人看的；Agent 用 workflow_status 读进度。
     expose: {agent: "never"},
 };
 
-const VIEW_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-workflow", location: "auxiliarybar", order: 60, layout: "fill", revealRegion: false};
+const VIEW_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-workflow", location: "panel", order: 5, layout: "fill", revealRegion: false};
+const RUN_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-workflow", instances: true, restore: true};
 
 export const workflowBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
@@ -66,6 +69,7 @@ export const workflowBrowserPlugin: PluginDefinition = {
         provides: [workflowRunsUiKey],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: WORKFLOW_VIEW, declaration: VIEW_DECLARATION},
+            {capability: EDITOR_PAGES_POINT, id: WORKFLOW_RUN_PAGE, declaration: RUN_PAGE_DECLARATION},
             {capability: COMMANDS_POINT, id: OPEN_RUN_COMMAND, declaration: OPEN_DECLARATION},
             ...Object.entries(CARD_DECLARATIONS).map(([id, declaration]) => ({capability: TOOL_CARDS_POINT, id, declaration})),
         ],
@@ -88,7 +92,7 @@ export const workflowBrowserPlugin: PluginDefinition = {
             const session = createRunsUiSession({store, bound: project !== null});
             const show = async (run: string, node: string | null) => {
                 session.show(run, node);
-                return await commands.execute(OPEN_VIEW_COMMAND, {viewId: WORKFLOW_VIEW}, {source: "user"});
+                return await commands.execute(OPEN_PAGE_COMMAND, {id: WORKFLOW_RUN_PAGE, arg: run}, {source: "user"});
             };
             const openRun = async (run: string, node: string | null): Promise<void> => {
                 const opened = await show(run, node);
@@ -97,8 +101,23 @@ export const workflowBrowserPlugin: PluginDefinition = {
             context.onStop(provideRunCardEnv({project, track: store.track, open: (run, node) => void openRun(run, node)}));
 
             const view: ViewImplementation & ViewEntryOptIn = {
-                ...boundComponent("WorkflowRunsView", () => import("./components/WorkflowRunsView.vue"), () => ({session})),
+                ...boundComponent("WorkflowRunsView", () => import("./components/WorkflowRunsView.vue"), () => ({
+                    session,
+                    onOpenRun: (run: string) => void openRun(run, null),
+                })),
                 [VIEW_ENTRY]: () => runsFace(store.runs.value),
+                badge: () => {
+                    const waiting = store.runs.value.filter((item) => item.state === "waiting").length;
+                    return waiting > 0 ? waiting : null;
+                },
+            };
+            const runPage: EditorPageImplementation<{selected: string | null}> = {
+                ...boundComponent("WorkflowRunPage", () => import("./components/WorkflowRunPage.vue"), () => ({session})),
+                initialState: () => ({selected: null}),
+                title: (arg) => {
+                    const summary = store.runs.value.find((item) => item.run === arg);
+                    return summary?.title ?? summary?.flow ?? workflowText("editorPages.run.title");
+                },
             };
             const open: CommandImplementation = {
                 run: async (args: unknown) => {
@@ -111,6 +130,7 @@ export const workflowBrowserPlugin: PluginDefinition = {
                 services: [provideServicePerConsumer(workflowRunsUiKey, (consumer) => session.serviceFor(consumer.plugin ?? "", openRun))],
                 contributions: {
                     [WORKBENCH_VIEWS_POINT]: {[WORKFLOW_VIEW]: view},
+                    [EDITOR_PAGES_POINT]: {[WORKFLOW_RUN_PAGE]: runPage},
                     [COMMANDS_POINT]: {[OPEN_RUN_COMMAND]: open},
                     [TOOL_CARDS_POINT]: Object.fromEntries(Object.keys(CARD_DECLARATIONS).map((id) => [id, CARD_IMPLEMENTATION])),
                 },
