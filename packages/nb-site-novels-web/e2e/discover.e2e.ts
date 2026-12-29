@@ -130,13 +130,14 @@ test.describe("首页与搜索页的列表（输出 19）", () => {
         await arrived(page, "[data-library-grid]");
 
         await page.locator("[data-discover-filter-trigger]").click();
-        await page.getByRole("radio", {name: "最新发布", exact: true}).click();
+        await page.locator("[data-discover-sort]").click();
+        await page.getByRole("option", {name: "最新发布", exact: true}).click();
         await expect.poll(() => lastListRequest(fake)).toContain("sort=newest");
         await expect(page.locator("[data-discover-heading]")).toHaveText("最新发布");
         await expect(page.locator('[data-discover-chip="sort"]')).toBeVisible();
         await expect(page.locator("[data-discover-filter-count]")).toHaveText("1");
         await page.keyboard.press("Escape");
-        await expect(page.getByRole("radio", {name: "最新发布", exact: true})).toBeHidden();
+        await expect(page.locator("[data-discover-filter-panel]")).toBeHidden();
 
         await page.locator("[data-discover-clear]").click();
         await expect.poll(() => lastListRequest(fake)).toContain("sort=updated");

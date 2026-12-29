@@ -365,6 +365,29 @@ describe("评论面板的范围", () => {
         await action(wrapper, "comments").trigger("click");
         expect(shown()).toBe("chapter");
     });
+
+    it("无选中段落时只显示章评头、不露禁用段评灰块；选中段落后出现无底槽切层入口并可切回章评", async () => {
+        const wrapper = await shell({paragraphCommentCounts: {p_1: 3}, chapterCommentCount: 2}, {comments: () => h("p", "评论")});
+        await action(wrapper, "comments").trigger("click");
+        const tabs = () => wrapper.get("[data-reader-comments-dock] [data-reader-comments-tabs]");
+        expect(tabs().attributes("role")).not.toBe("radiogroup");
+        expect(tabs().findAll('[role="radio"]')).toHaveLength(0);
+        expect(tabs().text()).toContain("章评");
+        expect(tabs().text()).toContain("2");
+
+        stageOf(wrapper).vm.$emit("open-paragraph-comments", "p_1");
+        await flushPromises();
+        expect(tabs().attributes("role")).toBe("radiogroup");
+        const radios = tabs().findAll('[role="radio"]');
+        expect(radios).toHaveLength(2);
+        expect(radios[0]!.attributes("aria-checked")).toBe("true");
+        expect(radios[0]!.text()).toContain("3");
+        expect(radios[1]!.text()).toContain("2");
+
+        await radios[1]!.trigger("click");
+        expect(root(wrapper).attributes("data-drawer")).toBe("chapter");
+        expect(wrapper.emitted("open-comments")?.at(-1)).toEqual([{kind: "chapter", paragraphKey: null}]);
+    });
 });
 
 describe("阅读方式的降级", () => {

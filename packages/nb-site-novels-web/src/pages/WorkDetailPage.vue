@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import {Badge, Button, Collapsible, CopyButton, EmptyState, Link, SegmentedControl, Separator} from "@notnotype/nb-ui/components";
-import type {BadgeTone, SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {Badge, Button, Collapsible, CopyButton, EmptyState, Link, Separator} from "@notnotype/nb-ui/components";
+import type {BadgeTone} from "@notnotype/nb-ui/components";
 import {
     novelsPagePath,
     type AiDisclosure,
@@ -132,11 +132,6 @@ const allExpanded = computed(() =>
     orderedVolumes.value.length > 0 && orderedVolumes.value.every((g) => openVolumes.value[g.key] === true),
 );
 
-const sortOptions = computed<SegmentedControlOption[]>(() => [
-    {value: "asc", label: t("work.tocSortAsc"), testId: "toc-sort-asc"},
-    {value: "desc", label: t("work.tocSortDesc"), testId: "toc-sort-desc"},
-]);
-
 function serialTone(status: SerialStatus): BadgeTone {
     if (status === "ongoing") return "accent";
     if (status === "completed") return "success";
@@ -172,8 +167,8 @@ function toggleAllVolumes(): void {
     openVolumes.value = next;
 }
 
-function updateSort(value: SegmentedControlValue): void {
-    if (value === "asc" || value === "desc") reversed.value = value === "desc";
+function toggleSort(): void {
+    reversed.value = !reversed.value;
 }
 
 async function loadWork(): Promise<void> {
@@ -550,15 +545,18 @@ onBeforeUnmount(() => {
                         <span class="nd-section-count">{{ t("work.tocTotal", {count: publishedChapters.length}) }}</span>
                     </div>
                     <div v-if="publishedChapters.length > 0" class="nd-section-head__tools">
-                        <SegmentedControl
-                            :model-value="reversed ? 'desc' : 'asc'"
-                            :options="sortOptions"
-                            variant="raised"
-                            size="xs"
-                            :aria-label="t('work.tocSortLabel')"
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            :icon-class="reversed ? 'i-lucide-arrow-up-narrow-wide' : 'i-lucide-arrow-down-narrow-wide'"
+                            :aria-pressed="reversed"
+                            :aria-label="`${t('work.tocSortLabel')}：${reversed ? t('work.tocSortDesc') : t('work.tocSortAsc')}`"
                             data-work-toc-sort
-                            @update:model-value="updateSort"
-                        />
+                            :data-toc-sort="reversed ? 'desc' : 'asc'"
+                            @click="toggleSort"
+                        >
+                            {{ reversed ? t("work.tocSortDesc") : t("work.tocSortAsc") }}
+                        </Button>
                         <Button
                             v-if="orderedVolumes.length >= 2"
                             variant="ghost"

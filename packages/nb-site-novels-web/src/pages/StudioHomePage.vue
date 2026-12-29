@@ -2,19 +2,20 @@
 import {
     Badge,
     Button,
+    ChoiceGroup,
     ModalDialog,
     DropdownMenu,
     EmptyState,
     Field,
     IconButton,
     Input,
-    SegmentedControl,
     Select,
 } from "@notnotype/nb-ui/components";
 import type {
     BadgeTone,
+    ChoiceGroupOption,
+    ChoiceGroupValue,
     DropdownMenuItemData,
-    SegmentedControlOption,
     SelectOption,
 } from "@notnotype/nb-ui/components";
 import {
@@ -52,7 +53,7 @@ const removalDetailWork = ref<WorkSummary | null>(null);
 const removalDetailReason = ref("");
 const removalDetailLoading = ref(false);
 
-// 精简新建作品弹窗（对齐 t05 R2：标题 + AI 标注分段选择 + 连载状态，默认仅自己可见）
+// 精简新建作品弹窗（对齐 t05 R2：标题 + AI 标注定值选块 + 连载状态，默认仅自己可见）
 const createOpen = ref(false);
 const creating = ref(false);
 const createError = ref("");
@@ -60,11 +61,17 @@ const formTitle = ref("");
 const formAi = ref<AiDisclosure>("human");
 const formSerialStatus = ref<SerialStatus>("ongoing");
 
-const aiSegmentOptions = computed<SegmentedControlOption[]>(() => [
+const aiChoiceOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "human", label: t("aiDisclosure.human")},
     {value: "ai_assisted", label: t("aiDisclosure.ai_assisted")},
     {value: "ai_generated", label: t("aiDisclosure.ai_generated")},
 ]);
+
+function onFormAiChange(value: ChoiceGroupValue): void {
+    if (value === "human" || value === "ai_assisted" || value === "ai_generated") {
+        formAi.value = value;
+    }
+}
 
 const serialSelectOptions = computed<SelectOption[]>(() => [
     {value: "ongoing", label: t("serialStatus.ongoing"), tone: "accent"},
@@ -548,7 +555,7 @@ onMounted(() => {
                 </Field>
 
                 <Field :label="t('studio.aiDisclosureLabel')" required group>
-                    <SegmentedControl v-model="formAi" :options="aiSegmentOptions" size="sm" />
+                    <ChoiceGroup :model-value="formAi" :options="aiChoiceOptions" size="sm" @update:model-value="onFormAiChange" />
                 </Field>
 
                 <Field :label="t('studio.serialStatusLabel')" required>

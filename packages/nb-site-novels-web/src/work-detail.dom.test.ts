@@ -149,6 +149,26 @@ describe("作品详情页", () => {
         expect(chapterLinkTexts()).toEqual(expect.arrayContaining(["第一章 雾起", "第二章 渡口"]));
     });
 
+    it("目录正倒序轻切钮：点击切换正序与倒序并翻转卷章顺序", async () => {
+        await openWorkPage();
+
+        const sortBtn = mountEl!.querySelector<HTMLButtonElement>("[data-work-toc-sort]")!;
+        expect(sortBtn.textContent?.trim()).toBe("正序");
+        expect(sortBtn.getAttribute("aria-pressed")).toBe("false");
+        expect(chapterLinkTexts()).toEqual(["序章 归来", "第三章 钟声"]);
+
+        sortBtn.click();
+        await settle();
+        expect(sortBtn.textContent?.trim()).toBe("倒序");
+        expect(sortBtn.getAttribute("aria-pressed")).toBe("true");
+        expect(chapterLinkTexts()).toEqual(["第三章 钟声", "序章 归来"]);
+
+        sortBtn.click();
+        await settle();
+        expect(sortBtn.textContent?.trim()).toBe("正序");
+        expect(chapterLinkTexts()).toEqual(["序章 归来", "第三章 钟声"]);
+    });
+
     it("作品评论默认收起、标题带条数，点标题后出现评论区", async () => {
         await openWorkPage();
 

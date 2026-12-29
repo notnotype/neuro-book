@@ -6,8 +6,8 @@
  * 每项修改都发出完整的新偏好对象；持久化由宿主做（核心的 `createReaderPrefs`）。
  */
 import nbookTheme from "@notnotype/nb-ui/themes/nbook";
-import {Button, Kbd, SegmentedControl, Separator, Switch, Tooltip} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, Kbd, Separator, Switch, Tooltip} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import {
@@ -81,19 +81,19 @@ const FOLIO_LABELS: Readonly<Record<FolioStyle, ReaderTextKey>> = {
 /** 主题按钮的顺序：浅、深、跟随（与核心的 `THEME_MODE_VALUES` 同一组取值，只是画面上跟随放最后）。 */
 const THEME_ORDER: readonly ReaderThemeMode[] = ["light", "dark", "follow"];
 
-const modeOptions = computed<SegmentedControlOption[]>(() => {
+const modeOptions = computed<ChoiceGroupOption[]>(() => {
     const modes: readonly ReadingMode[] = props.canSpread ? ["scroll", "paged-single", "paged-spread"] : ["scroll", "paged-single"];
     return modes.map((mode) => ({value: mode, label: t(MODE_LABELS[mode]), testId: `reader-setting-mode-${mode}`}));
 });
 
 const effectiveModeValue = computed<ReadingMode>(() => (!props.canSpread && props.prefs.mode === "paged-spread" ? "paged-single" : props.prefs.mode));
 
-const fontSizeOptions = FONT_SIZE_VALUES.map((size): SegmentedControlOption => ({value: size, label: String(size), testId: `reader-setting-font-${size}`}));
-const lineHeightOptions = LINE_HEIGHT_VALUES.map((value): SegmentedControlOption => ({value, label: value.toFixed(2), testId: `reader-setting-line-height-${value}`}));
-const paraSpacingOptions = computed<SegmentedControlOption[]>(() => PARA_SPACING_VALUES.map((value) => ({value, label: t(PARA_SPACING_LABELS[value]), testId: `reader-setting-para-spacing-${value}`})));
-const measureOptions = computed<SegmentedControlOption[]>(() => MEASURE_VALUES.map((value) => ({value, label: t(MEASURE_LABELS[value]), testId: `reader-setting-measure-${value}`})));
-const fontFamilyOptions = computed<SegmentedControlOption[]>(() => FONT_FAMILY_VALUES.map((value) => ({value, label: t(FONT_FAMILY_LABELS[value]), testId: `reader-setting-font-family-${value}`})));
-const folioOptions = computed<SegmentedControlOption[]>(() => FOLIO_STYLE_VALUES.map((value) => ({value, label: t(FOLIO_LABELS[value]), testId: `reader-setting-folio-${value}`})));
+const fontSizeOptions = FONT_SIZE_VALUES.map((size): ChoiceGroupOption => ({value: size, label: String(size), testId: `reader-setting-font-${size}`}));
+const lineHeightOptions = LINE_HEIGHT_VALUES.map((value): ChoiceGroupOption => ({value, label: value.toFixed(2), testId: `reader-setting-line-height-${value}`}));
+const paraSpacingOptions = computed<ChoiceGroupOption[]>(() => PARA_SPACING_VALUES.map((value) => ({value, label: t(PARA_SPACING_LABELS[value]), testId: `reader-setting-para-spacing-${value}`})));
+const measureOptions = computed<ChoiceGroupOption[]>(() => MEASURE_VALUES.map((value) => ({value, label: t(MEASURE_LABELS[value]), testId: `reader-setting-measure-${value}`})));
+const fontFamilyOptions = computed<ChoiceGroupOption[]>(() => FONT_FAMILY_VALUES.map((value) => ({value, label: t(FONT_FAMILY_LABELS[value]), testId: `reader-setting-font-family-${value}`})));
+const folioOptions = computed<ChoiceGroupOption[]>(() => FOLIO_STYLE_VALUES.map((value) => ({value, label: t(FOLIO_LABELS[value]), testId: `reader-setting-folio-${value}`})));
 
 const shortcuts = computed(() => [
     {action: t("settings.shortcuts.pagingAction"), keys: t("settings.shortcuts.pagingKeys")},
@@ -119,8 +119,8 @@ const isMinFont = computed(() => props.prefs.fontSize <= FONT_SIZE_VALUES[0]);
 const isMaxFont = computed(() => props.prefs.fontSize >= FONT_SIZE_VALUES[FONT_SIZE_VALUES.length - 1]!);
 const isDefault = computed(() => isDefaultReaderPrefs(props.prefs));
 
-/** 分段控件的值是宽类型；只有落在核心取值表里的才当成新偏好，其余忽略。 */
-function pick<T extends string | number>(allowed: readonly T[], value: SegmentedControlValue): T | undefined {
+/** 选项组的值是宽类型；只有落在核心取值表里的才当成新偏好，其余忽略。 */
+function pick<T extends string | number>(allowed: readonly T[], value: ChoiceGroupValue): T | undefined {
     return allowed.find((candidate) => candidate === value);
 }
 
@@ -128,12 +128,12 @@ function update(patch: Partial<ReaderPrefs>): void {
     emit("update:prefs", {...props.prefs, ...patch});
 }
 
-function updateMode(value: SegmentedControlValue): void {
+function updateMode(value: ChoiceGroupValue): void {
     const mode = pick(["scroll", "paged-single", "paged-spread"] as const, value);
     if (mode !== undefined) update({mode});
 }
 
-function updateFontSize(value: SegmentedControlValue): void {
+function updateFontSize(value: ChoiceGroupValue): void {
     const fontSize = pick(FONT_SIZE_VALUES, value);
     if (fontSize !== undefined) update({fontSize});
 }
@@ -143,27 +143,27 @@ function adjustFontSize(delta: -1 | 1): void {
     if (next !== props.prefs.fontSize) update({fontSize: next});
 }
 
-function updateLineHeight(value: SegmentedControlValue): void {
+function updateLineHeight(value: ChoiceGroupValue): void {
     const lineHeight = pick(LINE_HEIGHT_VALUES, value);
     if (lineHeight !== undefined) update({lineHeight});
 }
 
-function updateParaSpacing(value: SegmentedControlValue): void {
+function updateParaSpacing(value: ChoiceGroupValue): void {
     const paraSpacing = pick(PARA_SPACING_VALUES, value);
     if (paraSpacing !== undefined) update({paraSpacing});
 }
 
-function updateMeasure(value: SegmentedControlValue): void {
+function updateMeasure(value: ChoiceGroupValue): void {
     const measure = pick(MEASURE_VALUES, value);
     if (measure !== undefined) update({measure});
 }
 
-function updateFontFamily(value: SegmentedControlValue): void {
+function updateFontFamily(value: ChoiceGroupValue): void {
     const fontFamily = pick(FONT_FAMILY_VALUES, value);
     if (fontFamily !== undefined) update({fontFamily});
 }
 
-function updateFolio(value: SegmentedControlValue): void {
+function updateFolio(value: ChoiceGroupValue): void {
     const folio = pick(FOLIO_STYLE_VALUES, value);
     if (folio !== undefined) update({folio});
 }
@@ -174,7 +174,7 @@ function updateFolio(value: SegmentedControlValue): void {
         <div class="nbr-settings__group">
             <div class="nbr-settings__row">
                 <span class="nbr-settings__label">{{ t("settings.mode.label") }}</span>
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="effectiveModeValue"
                     :options="modeOptions"
                     size="sm"
@@ -206,10 +206,9 @@ function updateFolio(value: SegmentedControlValue): void {
                             </Button>
                         </span>
                     </Tooltip>
-                    <SegmentedControl
+                    <ChoiceGroup
                         :model-value="prefs.fontSize"
                         :options="fontSizeOptions"
-                        variant="raised"
                         size="sm"
                         full-width
                         :aria-label="t('settings.fontSize.aria')"
@@ -236,10 +235,9 @@ function updateFolio(value: SegmentedControlValue): void {
             <div class="nbr-settings__row">
                 <span class="nbr-settings__label">{{ t("settings.lineHeight.label") }}</span>
                 <div class="nbr-settings__numeric">
-                    <SegmentedControl
+                    <ChoiceGroup
                         :model-value="prefs.lineHeight"
                         :options="lineHeightOptions"
-                        variant="raised"
                         size="sm"
                         full-width
                         :aria-label="t('settings.lineHeight.aria')"
@@ -251,10 +249,9 @@ function updateFolio(value: SegmentedControlValue): void {
 
             <div class="nbr-settings__row">
                 <span class="nbr-settings__label">{{ t("settings.paraSpacing.label") }}</span>
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="prefs.paraSpacing"
                     :options="paraSpacingOptions"
-                    variant="raised"
                     size="sm"
                     full-width
                     :aria-label="t('settings.paraSpacing.aria')"
@@ -266,10 +263,9 @@ function updateFolio(value: SegmentedControlValue): void {
             <div v-if="!hideMeasure && !isMobile" class="nbr-settings__row">
                 <span class="nbr-settings__label">{{ t("settings.measure.label") }}</span>
                 <div class="nbr-settings__numeric">
-                    <SegmentedControl
+                    <ChoiceGroup
                         :model-value="prefs.measure"
                         :options="measureOptions"
-                        variant="raised"
                         size="sm"
                         full-width
                         :aria-label="t('settings.measure.label')"
@@ -281,10 +277,9 @@ function updateFolio(value: SegmentedControlValue): void {
 
             <div class="nbr-settings__row">
                 <span class="nbr-settings__label">{{ t("settings.fontFamily.label") }}</span>
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="prefs.fontFamily"
                     :options="fontFamilyOptions"
-                    variant="raised"
                     size="sm"
                     full-width
                     :aria-label="t('settings.fontFamily.aria')"
@@ -299,7 +294,7 @@ function updateFolio(value: SegmentedControlValue): void {
         <div class="nbr-settings__group">
             <div class="nbr-settings__row">
                 <span class="nbr-settings__label">{{ t("settings.theme.label") }}</span>
-                <!-- nb-ui SegmentedControl 的选项没有前置色块的口子，所以用等宽的 Button 组画带真实主题色的预览。 -->
+                <!-- 主题选项自带浅/深预览色块与右端选中勾，用等宽 Button 组保持色块与勾对齐。 -->
                 <div class="nbr-theme-grid" role="radiogroup" :aria-label="t('settings.theme.aria')" data-reader-setting="theme">
                     <Button
                         v-for="mode in THEME_ORDER"
@@ -323,10 +318,9 @@ function updateFolio(value: SegmentedControlValue): void {
 
             <div class="nbr-settings__row">
                 <span class="nbr-settings__label">{{ t("settings.folio.label") }}</span>
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="prefs.folio"
                     :options="folioOptions"
-                    variant="raised"
                     size="sm"
                     full-width
                     :aria-label="t('settings.folio.label')"
@@ -413,6 +407,11 @@ function updateFolio(value: SegmentedControlValue): void {
 
 .nbr-settings__numeric {
     font-variant-numeric: tabular-nums;
+}
+
+.nbr-settings__numeric :deep([role="radio"]),
+.nbr-settings__font-row :deep([role="radio"]) {
+    padding-inline: var(--space-2);
 }
 
 .nbr-settings__font-row {

@@ -9,7 +9,7 @@
 ## 布局
 
 - 入口按钮：筛选图标、“筛选”、个数徽标（非默认项为 0 时不出）与随开合翻转的箭头。有非默认项或展开时是 `secondary`，否则 `subtle`。
-- 内容：三组 `SegmentedControl`（`raised`、`sm`、占满宽度）——排序（三项）、连载状态（全部加四项）、创作标注（全部加三项），组名在控件上方。连载状态五段各占等宽；“暂停更新”在五段里放不下（手机抽屉里会被截成“暂停…”），段里写短名“暂停”，摘要行的条件芯片仍写全名。
+- 内容：排序为轻量下拉 `Select`（`sm`、占满宽度，三项）；连载状态（全部加四项）与创作标注（全部加三项）为无底槽等宽独立选块 `ChoiceGroup`（`sm`、占满宽度），组名在控件上方。连载状态五项等宽排开，“暂停更新”在 390 窄屏抽屉里放不下，选块里写短名“暂停”，摘要行的条件芯片仍写全名。
 - 桌面浮层底部：分隔线与右对齐的“重置”（已是默认时停用，悬停说明“当前为默认筛选”）。手机抽屉：带拖动手柄，页脚并排“重置”与“查看 N 部”（收起抽屉）。
 
 ## 交互
@@ -42,7 +42,7 @@ type DiscoverFiltersEmits = {
 };
 ```
 
-无 slots、无 expose、不透传 attrs（根随 `compact` 是浮层或抽屉）。开合状态自己持有。钩子：按钮 `data-discover-filter-trigger`、个数 `data-discover-filter-count`、内容根 `data-discover-filter-panel`、各选项 `data-testid="discover-{sort|serial|ai}-值"`（“全部”的值是 `__all__`）、重置 `data-discover-filter-reset`、抽屉的收起按钮 `data-discover-filter-done`。
+无 slots、无 expose、不透传 attrs（根随 `compact` 是浮层或抽屉）。开合状态自己持有。钩子：按钮 `data-discover-filter-trigger`、个数 `data-discover-filter-count`、内容根 `data-discover-filter-panel`、排序下拉触发器 `data-discover-sort`（选项带 `data-value`）、筛选选块 `data-testid="discover-{serial|ai}-值"`（“全部”的值是 `__all__`）、重置 `data-discover-filter-reset`、抽屉的收起按钮 `data-discover-filter-done`。
 
 ## 状态
 
