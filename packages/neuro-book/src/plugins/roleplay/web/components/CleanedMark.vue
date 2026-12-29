@@ -21,7 +21,7 @@ watch(open, async (now) => {
 
 <template>
     <Popover v-model:open="open" align="center" :label="text('cleaned.title')">
-        <template #trigger><button type="button" class="rp-cleaned__trigger nb-ui-focus-ring" data-rp-cleaned>{{ text("stage.cleaned", {count}) }}</button></template>
+        <template #trigger><button type="button" class="rp-cleaned__trigger nb-ui-focus-ring" data-rp-cleaned><span class="rp-cleaned__dot" aria-hidden="true" />{{ text("stage.cleaned", {count}) }}</button></template>
         <div class="rp-cleaned" data-rp-cleaned-detail>
             <p v-if="found === 'loading'" class="rp-cleaned__note" role="status">{{ text("common.loading") }}</p>
             <p v-else-if="found === null" class="rp-cleaned__note" role="alert">{{ text("cleaned.failed") }}</p>
@@ -42,14 +42,27 @@ watch(open, async (now) => {
 
 <style scoped>
 .rp-cleaned__trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 24px;
+    padding: 0 6px;
     border-radius: var(--radius-inline);
-    text-decoration: underline dotted 1px var(--border-strong);
-    text-underline-offset: 4px;
-    transition: color var(--motion-fast) var(--ease-layout);
+    color: var(--text-secondary);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .rp-cleaned__trigger:hover {
-    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--status-success) 11%, transparent);
+    color: var(--status-success);
+}
+
+.rp-cleaned__dot {
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--status-success);
 }
 
 .rp-cleaned {

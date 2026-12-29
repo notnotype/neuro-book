@@ -151,7 +151,7 @@ onBeforeUnmount(() => observer?.disconnect());
                         <span>{{ game.name }}</span>
                         <span v-if="game.card.removed > 0"><CleanedMark :count="game.card.removed" :load="cleaned" /></span>
                         <span data-rp-experimental>{{ text("common.experimental") }}</span>
-                        <button type="button" class="rp-title__change nb-ui-focus-ring" data-rp-change-card @click="emit('shelf')">{{ text("stage.changeCard") }}</button>
+                        <span><button type="button" class="rp-title__change nb-ui-focus-ring" data-rp-change-card @click="emit('shelf')">{{ text("stage.changeCard") }}</button></span>
                     </div>
                     <span class="rp-title__rule" aria-hidden="true" />
                 </header>
@@ -171,6 +171,7 @@ onBeforeUnmount(() => observer?.disconnect());
                     @fork="emit('fork', node.id)"
                     @pick="(picked: boolean) => emit('pick', node.id, picked)"
                     @rewrite="(value: string) => emit('rewrite', node.id, value)"
+                    @lore="emit('lore')"
                 />
                 <CheckCard v-if="waiting && game.check !== null" :check="game.check" :busy="sending" :problem="problem" @roll="rollCheck" @skip="emit('skip-check')" />
                 <article v-if="running" class="rp-writing" data-rp-writing>
@@ -233,6 +234,18 @@ onBeforeUnmount(() => observer?.disconnect());
     container: rp-stage / inline-size;
 }
 
+.rp-stage::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    height: 22px;
+    background: linear-gradient(to bottom, var(--paper-surface), transparent);
+    pointer-events: none;
+    content: "";
+}
+
 .rp-stage__scroll {
     height: 100%;
     overflow: hidden auto;
@@ -243,7 +256,7 @@ onBeforeUnmount(() => observer?.disconnect());
 .rp-stage__column {
     display: flex;
     flex-direction: column;
-    gap: 30px;
+    gap: 24px;
     max-width: calc(36 * 16px + 48px);
     margin: 0 auto;
     padding: 28px 24px 0;
@@ -260,8 +273,8 @@ onBeforeUnmount(() => observer?.disconnect());
 .rp-title__cover {
     width: 44px;
     height: 44px;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: 10px;
+    border: var(--border-w) solid var(--divider);
+    border-radius: calc(var(--radius-panel) - 1px);
     object-fit: cover;
 }
 
@@ -269,18 +282,20 @@ onBeforeUnmount(() => observer?.disconnect());
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--bg-panel);
+    background: var(--bg-sidebar);
+    box-shadow: var(--elevation-raised);
     font-family: var(--rp-font-prose);
     font-size: 22px;
     color: var(--accent-text);
 }
 
 .rp-title__name {
-    margin: 12px 0 0;
+    margin: 10px 0 0;
     font-family: var(--rp-font-prose);
     font-size: 24px;
     font-weight: 600;
     line-height: 1.4;
+    letter-spacing: 0.04em;
     overflow-wrap: anywhere;
 }
 
@@ -291,27 +306,36 @@ onBeforeUnmount(() => observer?.disconnect());
     justify-content: center;
     margin-top: 6px;
     font-size: var(--text-xs);
-    line-height: 22px;
+    line-height: 24px;
     color: var(--text-muted);
+}
+
+.rp-title__meta > * {
+    display: inline-flex;
+    align-items: center;
 }
 
 .rp-title__meta > * + *::before {
     display: inline-block;
     width: 1px;
-    height: 10px;
+    height: 11px;
     margin: 0 10px;
-    background: var(--border-color);
+    background: var(--border-strong);
     content: "";
 }
 
 .rp-title__change {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 6px;
     border-radius: var(--radius-inline);
     color: var(--accent-text);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .rp-title__change:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    background: var(--accent-bg);
 }
 
 .rp-title__rule {
@@ -383,7 +407,14 @@ onBeforeUnmount(() => observer?.disconnect());
     right: 0;
     bottom: 0;
     left: 0;
-    background: linear-gradient(to top, var(--paper-surface) 72%, transparent);
+    z-index: 1;
+    background: linear-gradient(
+        to top,
+        var(--paper-surface) 58%,
+        color-mix(in srgb, var(--paper-surface) 92%, transparent) 72%,
+        color-mix(in srgb, var(--paper-surface) 64%, transparent) 84%,
+        transparent 100%
+    );
     pointer-events: none;
 }
 
@@ -391,6 +422,7 @@ onBeforeUnmount(() => observer?.disconnect());
     position: absolute;
     bottom: 0;
     left: 50%;
+    z-index: 2;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -411,7 +443,7 @@ onBeforeUnmount(() => observer?.disconnect());
     gap: 6px;
     height: 34px;
     padding: 0 6px 0 12px;
-    border-radius: 12px;
+    border-radius: var(--radius-panel);
     font-size: var(--text-xs);
     color: var(--text-secondary);
 }
@@ -451,7 +483,7 @@ onBeforeUnmount(() => observer?.disconnect());
 
 @container rp-stage (max-width: 560px) {
     .rp-stage__column {
-        gap: 24px;
+        gap: 20px;
         padding: 20px 16px 0;
     }
 

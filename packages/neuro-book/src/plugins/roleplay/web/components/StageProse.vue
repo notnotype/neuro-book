@@ -61,8 +61,17 @@ function toggle(key: string): void {
 }
 
 .rp-prose__hit {
-    text-decoration: underline dotted 1.5px color-mix(in srgb, var(--status-warning) 72%, transparent);
-    text-underline-offset: 5px;
+    padding: 0 1px;
+    border-radius: var(--radius-inline);
+    text-decoration: underline dotted 1.5px color-mix(in srgb, var(--status-warning) 78%, transparent);
+    text-decoration-skip-ink: none;
+    text-underline-offset: 4px;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.rp-prose__hit:hover {
+    background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+    color: var(--text-main);
 }
 
 .rp-prose__say {

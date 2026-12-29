@@ -51,25 +51,25 @@ function onKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-    <section ref="root" class="rp-composer nb-surface-glass-elevated" :aria-label="text('composer.label')" data-rp-composer>
+    <section ref="root" class="rp-composer nb-surface-glass-elevated" :class="{'is-director': as === 'director'}" :aria-label="text('composer.label')" data-rp-composer>
         <div class="rp-composer__bar">
             <ChoiceGroup :model-value="as" :options="modes" size="sm" :aria-label="text('composer.mode')" @update:model-value="(value) => emit('update:as', value as 'user' | 'director')" />
             <span v-if="as === 'user'" class="rp-composer__as">{{ text("composer.as", {name: player}) }}</span>
-            <button type="button" class="rp-composer__lore nb-ui-focus-ring" data-rp-lore-count @click="emit('lore')"><span class="rp-composer__dot" :class="{'is-on': loreCount > 0}" aria-hidden="true" />{{ text("composer.lore", {count: loreCount, chars: loreChars}) }}</button>
+            <button type="button" class="rp-composer__lore nb-ui-focus-ring" :class="{'is-on': loreCount > 0}" data-rp-lore-count @click="emit('lore')"><span class="rp-composer__dot" :class="{'is-on': loreCount > 0}" aria-hidden="true" />{{ text("composer.lore", {count: loreCount, chars: loreChars}) }}</button>
         </div>
         <div class="rp-composer__body">
-            <Textarea :model-value="modelValue" variant="bare" autosize :min-rows="1" :max-rows="8" :maxlength="SAY_MAX" :placeholder="as === 'user' ? text('composer.userHint', {name: player}) : text('composer.directorHint')" :aria-label="text('composer.label')" class="rp-composer__input" data-rp-input @update:model-value="(value) => emit('update:modelValue', value)" @keydown="onKey" />
+            <Textarea :model-value="modelValue" variant="bare" autosize :rows="1" :min-rows="1" :max-rows="8" line-height="1.55" :maxlength="SAY_MAX" :placeholder="as === 'user' ? text('composer.userHint', {name: player}) : text('composer.directorHint')" :aria-label="text('composer.label')" class="rp-composer__input" data-rp-input @update:model-value="(value) => emit('update:modelValue', value)" @keydown="onKey" />
             <div class="rp-composer__buttons">
                 <template v-if="problem !== ''">
                     <span v-if="!rolls" class="rp-composer__problem" role="status">{{ problem }}</span>
-                    <Button v-if="rolls" size="sm" variant="primary" :disabled="blocked" data-rp-roll @click="emit('send')">{{ text("check.roll") }}</Button>
-                    <Button v-else size="sm" variant="secondary" data-rp-open-models @click="emit('models')">{{ text("composer.openModels") }}</Button>
+                    <Button v-if="rolls" size="md" variant="primary" :disabled="blocked" data-rp-roll @click="emit('send')">{{ text("check.roll") }}</Button>
+                    <Button v-else size="md" variant="secondary" data-rp-open-models @click="emit('models')">{{ text("composer.openModels") }}</Button>
                 </template>
-                <Button v-else-if="running" size="sm" variant="secondary" icon-class="i-lucide-square" data-rp-stop @click="emit('stop')">{{ text("composer.stop") }}</Button>
+                <Button v-else-if="running" size="md" variant="secondary" icon-class="i-lucide-square" data-rp-stop @click="emit('stop')">{{ text("composer.stop") }}</Button>
                 <span v-else-if="waiting" class="rp-composer__problem" data-rp-waiting>{{ text("composer.waiting") }}</span>
                 <template v-else>
-                    <Button size="sm" variant="ghost" :disabled="blocked" data-rp-proceed @click="emit('proceed')">{{ text("composer.proceed") }}</Button>
-                    <Button size="sm" variant="primary" :disabled="blocked || empty" data-rp-send @click="emit('send')">{{ text("composer.send") }}</Button>
+                    <Button size="md" variant="ghost" :disabled="blocked" data-rp-proceed @click="emit('proceed')">{{ text("composer.proceed") }}</Button>
+                    <Button size="md" variant="primary" :disabled="blocked || empty" data-rp-send @click="emit('send')">{{ text("composer.send") }}</Button>
                 </template>
             </div>
         </div>
@@ -81,14 +81,19 @@ function onKey(event: KeyboardEvent): void {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 10px 12px;
-    border-radius: 16px;
+    padding: 9px 11px 10px;
+    border-radius: calc(var(--radius-panel) + 2px);
+    transition: border-color var(--motion-fast) var(--ease-layout);
+}
+
+.rp-composer.is-director {
+    border-color: color-mix(in srgb, var(--status-warning) 44%, var(--glass-border));
 }
 
 .rp-composer__bar {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
 }
 
@@ -106,19 +111,28 @@ function onKey(event: KeyboardEvent): void {
     flex: none;
     align-items: center;
     gap: 6px;
-    height: 26px;
+    height: var(--control-h-sm);
     margin-left: auto;
-    padding: 0 6px;
-    border-radius: var(--radius-tag);
+    padding: 0 8px;
+    border-radius: var(--radius-button-sm);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
+.rp-composer__lore.is-on {
+    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+    color: color-mix(in srgb, var(--status-warning) 86%, var(--text-main));
+}
+
 .rp-composer__lore:hover {
     background: var(--bg-hover);
     color: var(--text-main);
+}
+
+.rp-composer__lore.is-on:hover {
+    background: color-mix(in srgb, var(--status-warning) 16%, transparent);
 }
 
 .rp-composer__dot {
@@ -135,12 +149,13 @@ function onKey(event: KeyboardEvent): void {
 .rp-composer__body {
     display: flex;
     align-items: flex-end;
-    gap: 10px;
+    gap: 8px;
 }
 
 .rp-composer__input {
     flex: 1 1 auto;
     min-width: 0;
+    padding: 6px 4px;
 }
 
 .rp-composer__buttons {
@@ -152,6 +167,7 @@ function onKey(event: KeyboardEvent): void {
 
 .rp-composer__problem {
     font-size: var(--text-xs);
+    line-height: var(--control-h-md);
     color: var(--text-secondary);
 }
 

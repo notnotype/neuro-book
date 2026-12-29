@@ -34,7 +34,7 @@ withDefaults(defineProps<{card: {readonly id: string; readonly name: string; rea
 }
 
 .rp-cover.is-round {
-    background: var(--bg-subtle);
+    background: radial-gradient(circle at 50% 50%, var(--paper-surface) 0%, var(--bg-sidebar) 100%);
 }
 
 .is-round .rp-cover__seal {
@@ -43,9 +43,10 @@ withDefaults(defineProps<{card: {readonly id: string; readonly name: string; rea
     justify-content: center;
     width: 64px;
     height: 64px;
-    border: var(--border-w) solid var(--border-color);
+    border: var(--border-w) solid var(--divider);
     border-radius: 50%;
     background: var(--paper-surface);
+    box-shadow: var(--elevation-raised);
     font-size: 28px;
 }
 </style>
