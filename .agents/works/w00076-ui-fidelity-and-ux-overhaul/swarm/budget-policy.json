@@ -2,7 +2,8 @@
   "$schema": "../../../schemas/swarm/swarm-budget-policy.schema.json",
   "schemaVersion": "swarm.budget-policy/v1",
   "policyId": "w00076-dual-gate-32x256",
-  "description": "w00076 通用双闸调频与 32 席 / 256 预算三池策略；按 8 核 / 15 GiB 宿主机实测画像配置，并联动 ~/.agents/MODELS.md。",
+  "policyVersion": 2,
+  "description": "w00076 通用双闸调频与 32 席上限 / 256 有成本工作尝试预算（基点 7000/2000/1000 + 最大余数法得 179/51/26）；首日 Gate B 保守 1+1，按 8 核 / 15 GiB 宿主机实测画像配置。",
   "modelsSource": "~/.agents/MODELS.md",
   "concurrency": {
     "maxParallelAgents": 32,
@@ -10,42 +11,20 @@
     "reservedSystemSeats": {
       "l0Chief": 1,
       "auditMin": 1
-    }
+    },
+    "maxLaunchBatchSize": 4
   },
   "callBudget": {
     "totalCallBudget": 256,
-    "pools": {
-      "mainlineRatio": 0.7,
-      "reworkRatio": 0.2,
-      "dynamicReserveRatio": 0.1
+    "poolsBps": {
+      "mainlineBps": 7000,
+      "reworkBps": 2000,
+      "dynamicReserveBps": 1000
     },
+    "remainderTieBreakOrder": ["mainline", "rework", "dynamicReserve"],
     "perTeamSoftCapRatio": 0.25,
-    "reallocationRules": [
-      {
-        "ruleId": "mainline-surplus-to-rework",
-        "fromPool": "mainline",
-        "toPool": "rework",
-        "approver": "l0",
-        "maxTransferRatio": 0.15,
-        "triggerCondition": "当全部已合入节点节省的主线预算大于等于调拨量，且某高优视觉模块需追加第 3 轮 Reflection"
-      },
-      {
-        "ruleId": "dynamic-reserve-for-owner",
-        "fromPool": "dynamicReserve",
-        "toPool": "mainline",
-        "approver": "l0",
-        "maxTransferRatio": 1.0,
-        "triggerCondition": "主人提交 owner_feature 或 owner_core 热插变更请求并经静态检环通过后自动拨款"
-      },
-      {
-        "ruleId": "rework-exhaustion-escalate",
-        "fromPool": "dynamicReserve",
-        "toPool": "rework",
-        "approver": "owner",
-        "maxTransferRatio": 0.5,
-        "triggerCondition": "rework 池耗尽且仍有未通过 C-audit 的阻塞节点时，暂停新派发并请主人拍板是否动用预留池"
-      }
-    ],
+    "forbidL0ReserveRaid": true,
+    "allowOwnerApprovedReallocation": true,
     "exhaustionAction": "drain-running-only"
   },
   "hostProfile": {
@@ -53,15 +32,20 @@
     "cpuCores": 8,
     "totalMemoryGiB": 15,
     "totalSwapGiB": 23,
-    "notes": "2026-12-29 实测 8 核 / 15 GiB RAM / 23 GiB Swap。Agent 会话本身为轻量 HTTP/IO，真正的内存峰值来自并发 vue-tsc、build 与无头 Chrome，必须经 Gate B 彻底解耦。"
+    "notes": "2026-12-29 实测 8 核 / 15 GiB RAM / 23 GiB Swap。重算步骤（vue-tsc 约 2.5 GiB、build、无头浏览器）首日默认 1+1 经 Gate B 租约隔离。"
   },
   "gateAEffectiveSlots": {
     "formula": "min(hardCap, ramTier, loadTier, tokenTier)",
     "samplingIntervalSeconds": 15,
+    "staleTelemetryMaxAgeSeconds": 60,
     "hysteresis": {
       "scaleDownImmediate": true,
       "scaleUpCooldownSeconds": 60,
-      "scaleUpStepMax": 4
+      "scaleUpStepMax": 4,
+      "ramRecoveryMarginGiB": 0.5,
+      "loadRecoveryMarginPerCore": 0.2,
+      "swapRecoveryMaxUsedRatio": 0.75,
+      "swapRecoveryMaxGrowthMiBPerMin": 128
     },
     "ramTiers": [
       { "minAvailableGiB": 6.0, "maxSlots": 32 },
@@ -71,8 +55,10 @@
       { "minAvailableGiB": 0.0, "maxSlots": 2 }
     ],
     "swapGuard": {
+      "windowSeconds": 60,
       "maxGrowthMiBPerMin": 256,
       "penaltyMultiplier": 0.5,
+      "nonCompounding": true,
       "freezeDispatchAboveSwapUsedRatio": 0.8
     },
     "loadTiers": [
@@ -86,29 +72,33 @@
       { "minRemainingPct": 40, "maxSlots": 32, "note": "主力桶充裕，放开至宿主机上限" },
       { "minRemainingPct": 25, "maxSlots": 16, "note": "主力桶进入中位，平滑限速" },
       { "minRemainingPct": 15, "maxSlots": 8, "note": "接近 5h 保护线，收缩低优先级派发" },
-      { "minRemainingPct": 0, "maxSlots": 2, "note": "触发 5h 保护（除非距重置 <= 30 分钟进入冲刺放行）" }
+      { "minRemainingPct": 0, "maxSlots": 0, "note": "触发 5h/7d 保护（除非距重置 <= 30m 且有余量进入限额冲刺）" }
     ]
   },
   "gateBHeavyPermits": {
     "decoupledFromAgentSlots": true,
     "buildTypecheckPermits": {
-      "normalPermits": 2,
+      "defaultPermits": 1,
+      "maxPermits": 2,
       "lowMemPermits": 1,
-      "lowMemThresholdGiB": 3.0,
+      "lowMemThresholdGiB": 4.0,
+      "stepPeakMemoryGiB": 2.5,
       "acquireTimeoutSeconds": 600,
       "coveredCommands": [
-        "vue-tsc",
+        "typecheck",
         "typecheck:web",
-        "bun run build",
-        "check:dist",
+        "build",
+        "test:affected",
         "vitest",
         "bun test"
       ]
     },
     "browserPreviewPermits": {
-      "normalPermits": 3,
+      "defaultPermits": 1,
+      "maxPermits": 3,
       "lowMemPermits": 1,
-      "lowMemThresholdGiB": 3.0,
+      "lowMemThresholdGiB": 3.5,
+      "stepPeakMemoryGiB": 1.0,
       "acquireTimeoutSeconds": 300,
       "coveredCommands": [
         "dev:lab-embed",
@@ -118,132 +108,140 @@
         "playwright"
       ]
     },
-    "combinedMemoryFloorGiB": 2.0,
-    "mutualExclusionBelowFloor": true
+    "combinedMemoryFloorGiB": 2.5,
+    "mutualExclusionBelowFloor": true,
+    "lease": {
+      "heartbeatIntervalSeconds": 15,
+      "suspectTimeoutSeconds": 60,
+      "freezeCapacityOnSuspect": true,
+      "rejectStaleEpoch": true
+    }
   },
   "modelRouting": {
-    "sourcePath": "~/.agents/MODELS.md",
-    "quotaProbeCommand": "orca account list --json",
+    "quotaSource": "orca-account-api",
+    "quotaMaxAgeSeconds": 300,
     "activeMode": "antigravity-7d-drain",
     "modes": {
       "antigravity-7d-drain": {
-        "description": "对应 MODELS.md 当前生效动态策略：Antigravity 7d 优先消耗期，交叉审查与设计发散放开 6-9 席并启用 gemini-4-carbon。",
+        "description": "对应 MODELS.md 2026-12-29 动态策略：Antigravity 7d 优先消耗期（2026-12-29T09:00:00Z 周期结束或余量低于 5% 自动回退常态）。",
         "preferredProviders": ["antigravity", "claude", "codex"],
-        "squadSeatMultiplier": 2.0,
-        "exitCondition": "Antigravity gemini-weekly 剩余 < 5% 或 2026-12-29 09:00 UTC 周期重置且主人切回常态"
+        "expiresAt": "2026-12-29T09:00:00Z",
+        "exitOnBucketRemainingPctBelow": 5,
+        "fallbackMode": "normal"
       },
       "normal": {
-        "description": "常态均衡路由：Neon 主力编码与自由设计，Opus 最新负责 1:1 复原实装，Sonnet 最新负责 UX 走查，Astra 负责架构深审。",
+        "description": "常态均衡路由：Neon 主力编码与自由设计，Opus 最新负责 1:1 复原实装，Sonnet 最新负责 UX 走查，Astra 负责只读深审。",
         "preferredProviders": ["antigravity", "claude", "codex"],
-        "squadSeatMultiplier": 1.0,
-        "exitCondition": "主人切换动态策略"
+        "expiresAt": null,
+        "exitOnBucketRemainingPctBelow": null,
+        "fallbackMode": "normal"
       }
     },
     "roleBindings": {
       "l0-orchestrator": {
         "description": "L0 总主管：状态机编排、账本、检环与 Merge Train 调度",
-        "primary": { "agent": "antigravity", "model": "gemini-4-neon", "effort": "high" },
+        "primary": { "agent": "antigravity", "model": "gemini-4-neon", "quotaBucket": "antigravity:gemini-weekly", "effort": "high" },
         "fallbacks": [
           {
-            "trigger": "antigravity-bucket-exhausted",
-            "target": { "agent": "claude", "model": "claude-sonnet-5-6", "effort": null }
+            "trigger": "bucket-exhausted",
+            "target": { "agent": "claude", "model": "claude-sonnet-5-6", "quotaBucket": "claude:max-5x", "effort": null }
           }
         ]
       },
       "l1-team-lead": {
         "description": "L1 领域战队总监：对账、拆单、整合与自检",
-        "primary": { "agent": "antigravity", "model": "gemini-4-neon", "effort": "high" },
+        "primary": { "agent": "antigravity", "model": "gemini-4-neon", "quotaBucket": "antigravity:gemini-weekly", "effort": "high" },
         "modeOverrides": {
-          "antigravity-7d-drain": { "agent": "antigravity", "model": "gemini-4-carbon", "effort": null }
+          "antigravity-7d-drain": { "agent": "antigravity", "model": "gemini-4-carbon", "quotaBucket": "antigravity:gemini-weekly", "effort": null }
         },
         "fallbacks": [
           {
-            "trigger": "antigravity-carbon-limited",
-            "target": { "agent": "antigravity", "model": "gemini-4-neon", "effort": null }
+            "trigger": "model-unavailable",
+            "target": { "agent": "antigravity", "model": "gemini-4-neon", "quotaBucket": "antigravity:gemini-weekly", "effort": null }
           }
         ]
       },
       "ui-restore-lead": {
         "description": "Tier 0 / Tier 2 核心 UI 复原总监",
-        "primary": { "agent": "claude", "model": "claude-opus-5-6", "effort": null },
+        "primary": { "agent": "claude", "model": "claude-opus-5-6", "quotaBucket": "claude:max-5x", "effort": null },
         "fallbacks": [
           {
-            "trigger": "claude-quota-low",
-            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "effort": null }
+            "trigger": "bucket-exhausted",
+            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "quotaBucket": "antigravity:gemini-weekly", "effort": null }
           }
         ]
       },
       "ui-restore-worker": {
         "description": "对照 comparison-board 活原型与图集 1:1 真机实装主攻位",
-        "primary": { "agent": "claude", "model": "claude-opus-5-6", "effort": null },
+        "primary": { "agent": "claude", "model": "claude-opus-5-6", "quotaBucket": "claude:max-5x", "effort": null },
         "fallbacks": [
           {
-            "trigger": "claude-quota-low",
-            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "effort": null }
+            "trigger": "five-hour-sleep-protect",
+            "target": { "agent": "antigravity", "model": "claude-opus-5-5", "quotaBucket": "antigravity:3p-claude-gpt", "effort": null }
           },
           {
-            "trigger": "claude-5h-sleep-protect",
-            "target": { "agent": "antigravity", "model": "claude-opus-5-5", "effort": null }
+            "trigger": "bucket-exhausted",
+            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "quotaBucket": "antigravity:gemini-weekly", "effort": null }
           }
         ]
       },
       "ui-design-divergent": {
-        "description": "缺态补盲自由设计发散（严守：除非主人点名否则不主动用 Claude）",
-        "primary": { "agent": "antigravity", "model": "gemini-4-neon", "effort": null },
+        "description": "缺态补盲自由设计发散（除非主人点名否则不主动用 Claude）",
+        "primary": { "agent": "antigravity", "model": "gemini-4-neon", "quotaBucket": "antigravity:gemini-weekly", "effort": null },
         "modeOverrides": {
-          "antigravity-7d-drain": { "agent": "antigravity", "model": "gemini-4-neon", "effort": "high" }
+          "antigravity-7d-drain": { "agent": "antigravity", "model": "gemini-4-neon", "quotaBucket": "antigravity:gemini-weekly", "effort": "high" }
         },
         "fallbacks": [
           {
-            "trigger": "antigravity-neon-limited",
-            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "effort": null }
+            "trigger": "model-unavailable",
+            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "quotaBucket": "antigravity:gemini-weekly", "effort": null }
           }
         ]
       },
       "general-coder": {
         "description": "常规编码、看板搭建、Lab fixture 与验证脚本",
-        "primary": { "agent": "antigravity", "model": "gemini-4-neon", "effort": null },
+        "primary": { "agent": "antigravity", "model": "gemini-4-neon", "quotaBucket": "antigravity:gemini-weekly", "effort": null },
         "fallbacks": [
           {
-            "trigger": "antigravity-bucket-exhausted",
-            "target": { "agent": "claude", "model": "claude-sonnet-5-6", "effort": null }
+            "trigger": "bucket-exhausted",
+            "target": { "agent": "claude", "model": "claude-sonnet-5-6", "quotaBucket": "claude:max-5x", "effort": null }
           }
         ]
       },
       "audit-commissar": {
         "description": "独立只读政委与审美质量审查位",
-        "primary": { "agent": "antigravity", "model": "gemini-4-carbon", "effort": null },
+        "primary": { "agent": "antigravity", "model": "gemini-4-carbon", "quotaBucket": "antigravity:gemini-weekly", "effort": null },
         "fallbacks": [
           {
-            "trigger": "antigravity-carbon-limited",
-            "target": { "agent": "claude", "model": "claude-sonnet-5-6", "effort": null }
+            "trigger": "bucket-exhausted",
+            "target": { "agent": "claude", "model": "claude-sonnet-5-6", "quotaBucket": "claude:max-5x", "effort": null }
           }
         ]
       },
       "ux-reviewer": {
         "description": "真机交互走查与体验审查",
-        "primary": { "agent": "claude", "model": "claude-sonnet-5-6", "effort": null },
+        "primary": { "agent": "claude", "model": "claude-sonnet-5-6", "quotaBucket": "claude:max-5x", "effort": null },
         "modeOverrides": {
-          "antigravity-7d-drain": { "agent": "antigravity", "model": "gemini-4-carbon", "effort": null }
+          "antigravity-7d-drain": { "agent": "antigravity", "model": "gemini-4-carbon", "quotaBucket": "antigravity:gemini-weekly", "effort": null }
         },
         "fallbacks": [
           {
-            "trigger": "claude-quota-low",
-            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "effort": null }
+            "trigger": "bucket-exhausted",
+            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "quotaBucket": "antigravity:gemini-weekly", "effort": null }
           }
         ]
       },
       "architecture-advisor": {
         "description": "只读深度架构把关与跨模块影响面审查",
-        "primary": { "agent": "codex", "model": "aihub/gpt-6.3-astra", "effort": null },
+        "primary": { "agent": "codex", "model": "aihub/gpt-6.3-astra", "quotaBucket": "codex:default", "effort": null },
         "fallbacks": [
           {
-            "trigger": "aihub-rate-limited",
-            "target": { "agent": "codex", "model": "sevenai/gpt-6.3-astra", "effort": null }
+            "trigger": "provider-rate-limited",
+            "target": { "agent": "codex", "model": "sevenai/gpt-6.3-astra", "quotaBucket": "codex:default", "effort": null }
           },
           {
-            "trigger": "astra-unavailable",
-            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "effort": null }
+            "trigger": "model-unavailable",
+            "target": { "agent": "antigravity", "model": "gemini-4-carbon", "quotaBucket": "antigravity:gemini-weekly", "effort": null }
           }
         ]
       }
@@ -253,6 +251,7 @@
       "resetBufferMinutes": 30,
       "sleepWhenAboveBuffer": true,
       "sprintWhenWithinBuffer": true,
+      "forbidSprintWhenResetUnknown": true,
       "neverSwitchModelMidSession": true
     }
   }

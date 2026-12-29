@@ -2,22 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://neurobook.dev/schemas/swarm/v1/swarm-topology.schema.json",
   "title": "Universal Hierarchical Swarm Topology & Organization Contract",
-  "description": "项目无关、跨仓库可复用的四级分层蜂群编排拓扑、组织授权、三层防死锁 DAG 与单通道 Merge Train 契约（Draft 2020-12）。",
+  "description": "项目无关、跨仓库可复用的四级分层蜂群编排拓扑、L0 Broker 授权、三层单向防死锁 DAG、三档文件所有权与交接切片契约（Draft 2020-12）。",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schemaVersion",
+    "topologyRevision",
     "swarmId",
     "title",
     "project",
     "workRef",
     "integrationBranch",
-    "modelsSource",
     "budgetPolicyRef",
-    "statePath",
     "organization",
+    "ownershipPolicy",
     "dagRules",
-    "nodes"
+    "nodes",
+    "handoffSlices"
   ],
   "properties": {
     "$schema": {
@@ -25,12 +26,15 @@
       "description": "可选的 IDE 校验提示路径或 $id URI。"
     },
     "schemaVersion": {
-      "const": "swarm.topology/v1",
-      "description": "拓扑契约主版本。"
+      "const": "swarm.topology/v1"
+    },
+    "topologyRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "单调递增拓扑版本号，所有变更请求与审批决策均绑定此版本防过期覆盖。"
     },
     "swarmId": {
-      "$ref": "#/$defs/SlugId",
-      "description": "本次蜂群编排的全局唯一标识（如 w00076-ui-overhaul）。"
+      "$ref": "#/$defs/SlugId"
     },
     "title": {
       "type": "string",
@@ -41,6 +45,12 @@
       "type": "string",
       "maxLength": 2000
     },
+    "profile": {
+      "type": "string",
+      "enum": ["generic", "neurobook-local"],
+      "default": "generic",
+      "description": "generic 表示纯项目无关核心；neurobook-local 启用本机 nbdev/Orca/UI 校验约束。"
+    },
     "project": {
       "type": "object",
       "additionalProperties": false,
@@ -48,8 +58,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "minLength": 1,
-          "description": "目标项目名称（如 neuro-book、cosmos、neurobook-style-lab）。"
+          "minLength": 1
         },
         "repoKind": {
           "type": "string",
@@ -57,13 +66,11 @@
         },
         "defaultBaseBranch": {
           "type": "string",
-          "minLength": 1,
-          "description": "仓库受保护主线分支名（如 master 或 main）。"
+          "minLength": 1
         },
         "worktreeStrategy": {
           "type": "string",
-          "enum": ["orca-child-worktree", "git-worktree", "branch-clone"],
-          "description": "各执行节点获取隔离工作区的策略。"
+          "enum": ["orca-child-worktree", "git-worktree", "branch-clone", "none"]
         }
       }
     },
@@ -74,7 +81,7 @@
       "properties": {
         "system": {
           "type": "string",
-          "enum": ["nbdev", "github", "linear", "jira", "custom"]
+          "enum": ["nbdev", "github", "linear", "jira", "custom", "none"]
         },
         "workId": {
           "type": "string",
@@ -83,40 +90,32 @@
         "taskId": {
           "type": ["string", "null"]
         },
-        "boardArtifactId": {
+        "boardRoute": {
           "type": ["string", "null"],
-          "description": "关联的实时视觉总控面板产物标识（例如 live-board）。"
+          "description": "总控面板页面路由（例如 /swarm/w00076-ui-fidelity-and-ux-overhaul）。"
         },
-        "url": {
+        "legacyBoardAlias": {
           "type": ["string", "null"],
-          "format": "uri"
+          "description": "可选兼容旧链接的精确路由别名。"
         }
       }
     },
     "integrationBranch": {
       "type": "string",
-      "pattern": "^integration/[a-z0-9][a-z0-9._/-]{1,80}$",
-      "description": "Merge Train 隔离总装分支，必须以 integration/ 开头，严禁直接指向 master/main。"
+      "pattern": "^(?!(?:master|main)$)[a-z0-9][a-z0-9._/-]{1,80}$",
+      "description": "Merge Train 隔离总装分支，严禁直接指向受保护主线（master/main）。"
+    },
+    "integrationWorktreeName": {
+      "type": ["string", "null"],
+      "description": "承载 Merge Train 的专用隔离工作区名称（绝不指向主工作区）。"
     },
     "modelsSource": {
-      "type": "string",
-      "minLength": 1,
-      "default": "~/.agents/MODELS.md",
-      "description": "全机唯一选模与动态配额真相源路径。"
+      "type": ["string", "null"],
+      "description": "可选的选模与动态配额参考文档路径（本机 Profile 指向 ~/.agents/MODELS.md，通用项目可为 null）。"
     },
     "budgetPolicyRef": {
-      "type": "string",
-      "minLength": 1,
-      "description": "关联的 swarm-budget-policy 实例路径（相对仓库根或当前目录）。"
-    },
-    "statePath": {
-      "type": "string",
-      "minLength": 1,
-      "description": "初始化/基线状态快照路径（可入库待命态，如 .agents/works/<W>/swarm/state.json）。"
-    },
-    "liveStatePath": {
-      "type": ["string", "null"],
-      "description": "可选的高频运行态覆写路径（建议纳入 .gitignore 或位于 .local/，避免脏化主工作区 Git 状态）。"
+      "$ref": "#/$defs/RelativeFilePath",
+      "description": "相对本配置包目录或仓库根的 budget-policy.json 路径。"
     },
     "organization": {
       "type": "object",
@@ -134,22 +133,29 @@
             },
             "decisionChannel": {
               "type": "string",
-              "enum": ["nbdev-answers", "nbdev-swarm-inbox", "orca-chat", "cli", "pr"]
+              "enum": ["nbdev-swarm-inbox", "nbdev-answers", "orca-chat", "cli", "pr", "custom"]
             },
             "canHotInject": {
-              "const": true,
-              "description": "主人拥有随时热插 owner_feature 与 owner_core 变更请求的绝对权限。"
+              "const": true
             },
             "finalMergeApprovalRequired": {
-              "const": true,
-              "description": "隔离总装分支合入仓库主线分支前必须获得主人终审授权。"
+              "const": true
             }
           }
         },
         "l0Chief": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["roleId", "name", "maxDirectReports", "writesProductCode", "modelRole", "responsibilities"],
+          "required": [
+            "roleId",
+            "name",
+            "maxDirectReports",
+            "writesProductCode",
+            "dispatchMode",
+            "stateSingleWriter",
+            "modelRole",
+            "responsibilities"
+          ],
           "properties": {
             "roleId": {
               "$ref": "#/$defs/NodeId"
@@ -162,22 +168,22 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 7,
-              "default": 7,
-              "description": "L0 总主管直管跨度硬上限（包含 L1 领域战队与独立审计团，建议 <= 7）。"
+              "default": 7
             },
             "writesProductCode": {
-              "const": false,
-              "description": "L0 总主管不直接编写业务产品代码，专注编排、账本、检环、Merge Train 与看板刷新。"
+              "const": false
+            },
+            "dispatchMode": {
+              "const": "l0-broker-only",
+              "description": "所有受管派工统一由单一 Run 的 L0 Broker 发出；L1 持有切片规划与验收决策权，不另开嵌套派发路径。"
+            },
+            "stateSingleWriter": {
+              "const": true,
+              "description": "L0 是账本与投影快照的唯一合法写者。"
             },
             "modelRole": {
               "type": "string",
-              "minLength": 1,
-              "description": "对应 budget-policy 中 modelRouting.roleBindings 的角色键。"
-            },
-            "stateSingleWriter": {
-              "type": "boolean",
-              "default": true,
-              "description": "L0 是否作为 state.json 唯一合法写者（推荐 true，避免多 worker 并发覆盖）。"
+              "minLength": 1
             },
             "responsibilities": {
               "type": "array",
@@ -193,7 +199,6 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 7,
-          "description": "4-6 个按领域/物理目录正交切分的 L1 战队（总数与 auditGroup 合计不得超过 l0Chief.maxDirectReports）。",
           "items": {
             "$ref": "#/$defs/DomainTeam"
           }
@@ -206,6 +211,7 @@
             "name",
             "readOnly",
             "vetoPower",
+            "distinctFromAuthorRequired",
             "maxConcurrentAuditors",
             "subBudget",
             "modelRoles",
@@ -220,12 +226,14 @@
               "minLength": 1
             },
             "readOnly": {
-              "const": true,
-              "description": "横向审计团保持严格只读，不写业务代码、不背交付 KPI。"
+              "const": true
             },
             "vetoPower": {
+              "const": true
+            },
+            "distinctFromAuthorRequired": {
               "const": true,
-              "description": "对不达标的视觉还原、交互或架构质量拥有一票退回权（触发目标节点下一轮 Reflection）。"
+              "description": "独立审计员的身份必须与候选代码作者不同。"
             },
             "maxConcurrentAuditors": {
               "type": "integer",
@@ -269,15 +277,13 @@
           "properties": {
             "branch": {
               "type": "string",
-              "pattern": "^integration/[a-z0-9][a-z0-9._/-]{1,80}$"
+              "pattern": "^(?!(?:master|main)$)[a-z0-9][a-z0-9._/-]{1,80}$"
             },
             "serialOnly": {
-              "const": true,
-              "description": "集成分支合入必须单通道严格串行，杜绝并发合入竞态。"
+              "const": true
             },
             "protectMainWorktree": {
-              "const": true,
-              "description": "在专用隔离 worktree 执行 Merge Train，绝不触碰主工作区分支与未提交改动。"
+              "const": true
             },
             "requireOwnerApprovalForBaseMerge": {
               "const": true
@@ -291,12 +297,83 @@
               "enum": ["bounce-to-l1-lead", "pause-node", "escalate-owner"]
             },
             "gate1": {
-              "$ref": "#/$defs/GateContract",
-              "description": "单节点过关进入 Merge Train 的轻量增量门禁。"
+              "$ref": "#/$defs/GateContract"
             },
             "gate2": {
-              "$ref": "#/$defs/GateContract",
-              "description": "波次或全局合龙后的唯一一次全量终验门禁。"
+              "$ref": "#/$defs/GateContract"
+            }
+          }
+        }
+      }
+    },
+    "ownershipPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pathSyntax", "appendSerializedPaths", "tier0OnlyPaths"],
+      "description": "三档文件所有权策略：exclusive（节点独占）、append_serialized（集成官串行合并结构化增量）、tier0_only（底层负责人独占）。",
+      "properties": {
+        "pathSyntax": {
+          "const": "exact-or-dir-glob",
+          "description": "只允许仓库相对精确路径或 dir/**，拒绝绝对路径、反斜杠、..、裸 ** 与任意通配。"
+        },
+        "appendSerializedPaths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "mergeStrategy"],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/OwnershipPattern"
+              },
+              "mergeStrategy": {
+                "type": "string",
+                "enum": ["locale-key-merge", "changelog-entry-id", "registry-unique-key"]
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "tier0OnlyPaths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnershipPattern"
+          }
+        },
+        "frozenOverlapGrants": {
+          "type": "array",
+          "description": "针对历史外部在制分支跨界占用的逐文件临时独占登记，自动从被侵占节点白名单扣除并冻结相交写入。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sliceId", "holderNodeId", "deductedFromNodeIds", "paths", "reason"],
+            "properties": {
+              "sliceId": {
+                "$ref": "#/$defs/NodeId"
+              },
+              "holderNodeId": {
+                "$ref": "#/$defs/NodeId"
+              },
+              "deductedFromNodeIds": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/NodeId"
+                }
+              },
+              "paths": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/ExactRepoPath"
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -308,7 +385,8 @@
       "required": [
         "requireAcyclic",
         "tierEdgeDirection",
-        "forbidTier1OwnedPathOverlap",
+        "forbidExclusiveOverlap",
+        "requireProductDeliverablesInFinalGate",
         "dynamicNodeIdPrefix",
         "defaultMaxReflectionRounds",
         "defaultStallTimeoutMinutes"
@@ -318,17 +396,17 @@
           "const": true
         },
         "tierEdgeDirection": {
-          "const": "non-decreasing",
-          "description": "所有依赖边必须满足 tier(from) <= tier(to)，禁止低层反向依赖高层。"
+          "const": "non-decreasing"
         },
-        "forbidTier1OwnedPathOverlap": {
+        "forbidExclusiveOverlap": {
+          "const": true
+        },
+        "requireProductDeliverablesInFinalGate": {
           "const": true,
-          "description": "Tier 1 业务节点之间的 ownedPaths 静态零重叠，防止并行文件写冲突。"
+          "description": "除 gate 与 tooling 节点外，所有 product 交付节点及动态新增产品节点都必须被终验门禁可达覆盖。"
         },
         "dynamicNodeIdPrefix": {
-          "type": "string",
-          "const": "dyn-",
-          "description": "运行期通过变更请求热插的新节点 ID 必须以此为前缀。"
+          "const": "dyn-"
         },
         "defaultMaxReflectionRounds": {
           "type": "integer",
@@ -351,12 +429,22 @@
         "$ref": "#/$defs/DagNode"
       }
     },
-    "edges": {
+    "notifications": {
       "type": "array",
-      "description": "可选的显式具名边（补充 dependsOn，用于表达跨层同步广播或定向审计关联）。",
+      "description": "非阻断通知边（sync-broadcast 与 audit）；所有阻塞依赖统一只写在 nodes[].dependsOn，不再允许双轨依赖。",
       "items": {
-        "$ref": "#/$defs/DagEdge"
+        "$ref": "#/$defs/NotificationEdge"
       }
+    },
+    "handoffSlices": {
+      "type": "array",
+      "description": "外部在制工作唯一真相源：每个交付切片一行交接记录，彻底消除 topology 与 state 双重口径。",
+      "items": {
+        "$ref": "#/$defs/HandoffSlice"
+      }
+    },
+    "extensions": {
+      "$ref": "#/$defs/ExtensionBag"
     }
   },
   "$defs": {
@@ -368,11 +456,30 @@
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9_-]{1,48}$"
     },
-    "GlobPath": {
+    "RelativeFilePath": {
       "type": "string",
       "minLength": 1,
-      "pattern": "^(?!/)(?!.*\\.\\.).+$",
-      "description": "相对仓库根的 POSIX 路径或 glob，禁止前导斜杠与父目录穿越。"
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))(?!.*//)[^*?\\[\\]]+$"
+    },
+    "ExactRepoPath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))(?!.*//)[^*?\\[\\]]+$",
+      "description": "仓库相对精确文件路径，禁止任何通配符。"
+    },
+    "OwnershipPattern": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))(?!.*//)(?!\\*\\*$)(?:[^*?\\[\\]]+(?:/\\*\\*)?)$",
+      "description": "三档所有权合法路径：仅接受仓库相对精确路径（a/b/c.ts）或目录前缀（a/b/**），严禁裸 **、任意通配或路径穿越。"
+    },
+    "ExtensionBag": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-[a-z0-9][a-z0-9-]{0,62}$": {}
+      },
+      "description": "显式命名空间扩展袋（仅允许 x-* 前缀键），供项目私有元数据安全演进。"
     },
     "TeamSubBudget": {
       "type": "object",
@@ -385,8 +492,7 @@
         },
         "softCapCalls": {
           "type": "integer",
-          "minimum": 1,
-          "description": "单战队软上限；超过后需 L0 从 rework 或 dynamicReserve 池调剂。"
+          "minimum": 1
         },
         "maxParallelAgents": {
           "type": "integer",
@@ -407,14 +513,12 @@
         "normalSeats": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 6,
-          "description": "常态配额席数（如 1-3 席）。"
+          "maximum": 6
         },
         "burstSeats": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 9,
-          "description": "动态额度消耗期弹性上限（如 3-9 席，遵循 MODELS.md 实时策略）。"
+          "maximum": 9
         },
         "modelRole": {
           "type": "string",
@@ -452,8 +556,7 @@
         },
         "tier": {
           "type": "integer",
-          "enum": [0, 1, 2],
-          "description": "0=公共底座独占层，1=物理正交业务战队层，2=全局合龙与总验层。"
+          "enum": [0, 1, 2]
         },
         "leadRole": {
           "type": "string",
@@ -469,20 +572,18 @@
         "ownedPaths": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/GlobPath"
-          },
-          "description": "本 L1 战队的写权限目录白名单。"
+            "$ref": "#/$defs/OwnershipPattern"
+          }
         },
         "readOnlyPaths": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/GlobPath"
+            "$ref": "#/$defs/OwnershipPattern"
           }
         },
         "integrationLine": {
           "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9._/-]{1,80}$",
-          "description": "本战队的分支/工作区命名前缀。"
+          "pattern": "^[a-z0-9][a-z0-9._/-]{1,80}$"
         },
         "squadTemplates": {
           "type": "array",
@@ -493,10 +594,32 @@
         }
       }
     },
+    "GateStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stepId", "label", "permitClass"],
+      "properties": {
+        "stepId": {
+          "$ref": "#/$defs/SlugId"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commandKind": {
+          "type": "string",
+          "enum": ["audit", "typecheck", "unit-test", "build", "e2e", "docs-check", "governance-check", "diff-boundary", "custom"]
+        },
+        "permitClass": {
+          "type": "string",
+          "enum": ["none", "browser", "build"]
+        }
+      }
+    },
     "GateContract": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "checks", "requiresAuditApproval", "permitClass"],
+      "required": ["name", "trigger", "requiresAuditApproval", "steps"],
       "properties": {
         "name": {
           "type": "string",
@@ -504,14 +627,16 @@
         },
         "trigger": {
           "type": "string",
-          "enum": ["per-node-merge", "wave-complete", "all-merged", "manual"]
+          "enum": ["per-candidate-merge", "all-product-deliverables-merged", "manual"]
         },
-        "checks": {
+        "requiresAuditApproval": {
+          "type": "boolean"
+        },
+        "steps": {
           "type": "array",
           "minItems": 1,
           "items": {
-            "type": "string",
-            "minLength": 1
+            "$ref": "#/$defs/GateStep"
           }
         },
         "forbiddenChecks": {
@@ -519,19 +644,12 @@
           "items": {
             "type": "string",
             "minLength": 1
-          },
-          "description": "本阶段显式禁止执行的重型验证项，防并发测试瓶颈。"
+          }
         },
-        "requiresAuditApproval": {
-          "type": "boolean"
-        },
-        "permitClass": {
-          "type": "string",
-          "enum": ["none", "browser", "build"]
-        },
-        "runCountPerWave": {
-          "type": "integer",
-          "minimum": 1
+        "allowRerunOnCandidateChange": {
+          "type": "boolean",
+          "default": true,
+          "description": "失败修复产生新候选 SHA 后必须允许重跑失效验证项。"
         }
       }
     },
@@ -542,80 +660,116 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["prototype-html", "gallery-image", "spec", "task", "branch", "doc"]
+          "enum": ["prototype-html", "gallery-image", "spec", "task", "doc", "contract"]
         },
         "label": {
           "type": "string",
           "minLength": 1
         },
         "path": {
-          "$ref": "#/$defs/GlobPath"
+          "$ref": "#/$defs/ExactRepoPath"
         },
-        "url": {
+        "refGroup": {
           "type": ["string", "null"]
         }
       }
     },
-    "AbsorbedWork": {
+    "HandoffSlice": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["note"],
+      "required": [
+        "sliceId",
+        "nodeId",
+        "teamId",
+        "project",
+        "sourceCoordinator",
+        "branch",
+        "worktreeName",
+        "knownHeadSha",
+        "touchedPaths",
+        "lastEvidenceAt",
+        "state",
+        "doNotRespawn",
+        "disposition",
+        "note"
+      ],
       "properties": {
-        "workId": {
+        "sliceId": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "teamId": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "project": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceCoordinator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceWorkId": {
+          "type": ["string", "null"]
+        },
+        "sourceTaskId": {
+          "type": ["string", "null"]
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "worktreeName": {
+          "type": ["string", "null"]
+        },
+        "runId": {
           "type": ["string", "null"]
         },
         "taskId": {
           "type": ["string", "null"]
         },
-        "branch": {
+        "dispatchId": {
           "type": ["string", "null"]
         },
-        "active": {
-          "type": "boolean",
-          "default": false,
-          "description": "该收编任务当前是否仍在外部活跃运行中（true 时禁止重复派发）。"
+        "attempt": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "knownHeadSha": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{7,40}$"
+        },
+        "touchedPaths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnershipPattern"
+          }
+        },
+        "lastEvidenceAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["observing", "running", "delivered", "integrated", "released", "unknown"]
         },
         "doNotRespawn": {
-          "type": "boolean",
-          "default": false
+          "type": "boolean"
+        },
+        "disposition": {
+          "type": "string",
+          "enum": [
+            "ready_for_audit",
+            "freeze_overlap",
+            "split_required",
+            "awaiting_owner_decision",
+            "merged_consumed",
+            "in_progress"
+          ]
         },
         "note": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
-    "ExternalHandoff": {
-      "type": ["object", "null"],
-      "additionalProperties": false,
-      "required": ["handedOver", "doNotRespawn", "branches", "scopeNote"],
-      "properties": {
-        "handedOver": {
-          "const": true
-        },
-        "doNotRespawn": {
-          "const": true,
-          "description": "强制保护开关：调度器严禁对此节点重复派发新 worker。"
-        },
-        "sourceCoordinator": {
-          "type": ["string", "null"]
-        },
-        "branches": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "worktreeNames": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "scopeNote": {
           "type": "string",
           "minLength": 1
         }
@@ -628,6 +782,7 @@
         "id",
         "title",
         "kind",
+        "deliverableKind",
         "wave",
         "parentTeamId",
         "tier",
@@ -656,6 +811,11 @@
           "type": "string",
           "enum": ["core", "domain", "squad", "gate", "board", "dynamic"]
         },
+        "deliverableKind": {
+          "type": "string",
+          "enum": ["product", "tooling", "gate"],
+          "description": "product 必进终验屏障；tooling（如看板）独立工具验收不卡产品终验；gate 为只读终验屏障本身。"
+        },
         "wave": {
           "type": "string",
           "minLength": 1
@@ -670,16 +830,14 @@
         "ownedPaths": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/GlobPath"
-          },
-          "description": "节点独占写路径白名单。Tier 1 节点间必须静态零重叠；gate 节点可为空数组。"
+            "$ref": "#/$defs/OwnershipPattern"
+          }
         },
         "readOnlyRefs": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/ReadOnlyRef"
-          },
-          "description": "节点绑定的只读真相源（如定案原型 HTML、高清图集、Spec 与 Task）。"
+          }
         },
         "dependsOn": {
           "type": "array",
@@ -687,18 +845,7 @@
           "items": {
             "$ref": "#/$defs/NodeId"
           },
-          "description": "前置依赖节点 ID 列表；必须满足 tier(dep) <= tier(self) 且全图无环。"
-        },
-        "absorbedWork": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/AbsorbedWork"
-          },
-          "description": "收编的既有在跑任务或分支，避免重复劳动。"
-        },
-        "handoff": {
-          "$ref": "#/$defs/ExternalHandoff",
-          "description": "可选：外部会话移交进来的已在跑节点声明（doNotRespawn=true 时调度器禁止重复开槽，只接管监控与入站 Merge Train）。"
+          "description": "唯一规范阻塞依赖边（前置 -> 当前），满足 tier(dep) <= tier(self) 且全图无环。"
         },
         "maxReflectionRounds": {
           "type": "integer",
@@ -714,8 +861,7 @@
         },
         "heavyClass": {
           "type": "string",
-          "enum": ["light", "browser", "build"],
-          "description": "该节点常态占用的资源级别，决定是否需要向闸门 B 申请重算通行证。"
+          "enum": ["light", "browser", "build"]
         },
         "subBudget": {
           "type": "object",
@@ -786,18 +932,17 @@
         },
         "initialStatus": {
           "type": "string",
-          "enum": ["standby", "blocked", "external_running", "completed"],
+          "enum": ["standby", "external_running", "completed"],
           "default": "standby"
+        },
+        "extensions": {
+          "$ref": "#/$defs/ExtensionBag"
         }
       },
       "allOf": [
         {
           "if": {
-            "properties": {
-              "kind": {
-                "const": "dynamic"
-              }
-            },
+            "properties": { "kind": { "const": "dynamic" } },
             "required": ["kind"]
           },
           "then": {
@@ -810,7 +955,7 @@
         }
       ]
     },
-    "DagEdge": {
+    "NotificationEdge": {
       "type": "object",
       "additionalProperties": false,
       "required": ["from", "to", "kind"],
@@ -823,7 +968,7 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["depends", "sync-broadcast", "audit"]
+          "enum": ["sync-broadcast", "audit"]
         },
         "rationale": {
           "type": "string"

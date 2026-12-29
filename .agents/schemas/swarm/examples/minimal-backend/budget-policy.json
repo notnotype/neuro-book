@@ -1,0 +1,132 @@
+{
+  "$schema": "../../swarm-budget-policy.schema.json",
+  "schemaVersion": "swarm.budget-policy/v1",
+  "policyId": "minimal-backend-64",
+  "policyVersion": 1,
+  "description": "最小非 UI / 非 Orca 通用策略样例（64 席次预算，无 Orca 配额探测）。",
+  "modelsSource": null,
+  "concurrency": {
+    "maxParallelAgents": 8,
+    "minGuaranteedAgents": 2,
+    "reservedSystemSeats": { "l0Chief": 1, "auditMin": 1 },
+    "maxLaunchBatchSize": 2
+  },
+  "callBudget": {
+    "totalCallBudget": 64,
+    "poolsBps": { "mainlineBps": 7000, "reworkBps": 2000, "dynamicReserveBps": 1000 },
+    "remainderTieBreakOrder": ["mainline", "rework", "dynamicReserve"],
+    "perTeamSoftCapRatio": 0.35,
+    "forbidL0ReserveRaid": true,
+    "allowOwnerApprovedReallocation": true,
+    "exhaustionAction": "drain-running-only"
+  },
+  "hostProfile": {
+    "label": "generic-4c-8g",
+    "cpuCores": 4,
+    "totalMemoryGiB": 8,
+    "totalSwapGiB": 4
+  },
+  "gateAEffectiveSlots": {
+    "formula": "min(hardCap, ramTier, loadTier, tokenTier)",
+    "samplingIntervalSeconds": 15,
+    "staleTelemetryMaxAgeSeconds": 60,
+    "hysteresis": {
+      "scaleDownImmediate": true,
+      "scaleUpCooldownSeconds": 60,
+      "scaleUpStepMax": 2,
+      "ramRecoveryMarginGiB": 0.5,
+      "loadRecoveryMarginPerCore": 0.2,
+      "swapRecoveryMaxUsedRatio": 0.75,
+      "swapRecoveryMaxGrowthMiBPerMin": 128
+    },
+    "ramTiers": [
+      { "minAvailableGiB": 4.0, "maxSlots": 8 },
+      { "minAvailableGiB": 2.0, "maxSlots": 4 },
+      { "minAvailableGiB": 0.0, "maxSlots": 2 }
+    ],
+    "swapGuard": {
+      "windowSeconds": 60,
+      "maxGrowthMiBPerMin": 256,
+      "penaltyMultiplier": 0.5,
+      "nonCompounding": true,
+      "freezeDispatchAboveSwapUsedRatio": 0.8
+    },
+    "loadTiers": [
+      { "maxLoadPerCore": 1.5, "maxSlots": 8 },
+      { "maxLoadPerCore": 3.0, "maxSlots": 4 },
+      { "maxLoadPerCore": 99.0, "maxSlots": 2 }
+    ],
+    "tokenTiers": [
+      { "minRemainingPct": 20, "maxSlots": 8 },
+      { "minRemainingPct": 0, "maxSlots": 0 }
+    ]
+  },
+  "gateBHeavyPermits": {
+    "decoupledFromAgentSlots": true,
+    "buildTypecheckPermits": {
+      "defaultPermits": 1,
+      "maxPermits": 2,
+      "lowMemPermits": 1,
+      "lowMemThresholdGiB": 2.5,
+      "stepPeakMemoryGiB": 1.0,
+      "acquireTimeoutSeconds": 300,
+      "coveredCommands": ["cargo test", "go test"]
+    },
+    "browserPreviewPermits": {
+      "defaultPermits": 1,
+      "maxPermits": 1,
+      "lowMemPermits": 0,
+      "lowMemThresholdGiB": 2.0,
+      "stepPeakMemoryGiB": 0.5,
+      "acquireTimeoutSeconds": 120,
+      "coveredCommands": ["none"]
+    },
+    "combinedMemoryFloorGiB": 1.5,
+    "mutualExclusionBelowFloor": true,
+    "lease": {
+      "heartbeatIntervalSeconds": 15,
+      "suspectTimeoutSeconds": 60,
+      "freezeCapacityOnSuspect": true,
+      "rejectStaleEpoch": true
+    }
+  },
+  "modelRouting": {
+    "quotaSource": "none",
+    "quotaMaxAgeSeconds": 300,
+    "activeMode": "normal",
+    "modes": {
+      "normal": {
+        "description": "Default mode",
+        "preferredProviders": ["generic-llm"],
+        "expiresAt": null,
+        "exitOnBucketRemainingPctBelow": null,
+        "fallbackMode": "normal"
+      }
+    },
+    "roleBindings": {
+      "coordinator": {
+        "description": "Coordinator",
+        "primary": { "agent": "generic-cli", "model": "model-fast", "quotaBucket": "generic:default" },
+        "fallbacks": []
+      },
+      "worker": {
+        "description": "Implementation worker",
+        "primary": { "agent": "generic-cli", "model": "model-code", "quotaBucket": "generic:default" },
+        "fallbacks": []
+      },
+      "auditor": {
+        "description": "Read-only auditor",
+        "primary": { "agent": "generic-cli", "model": "model-review", "quotaBucket": "generic:default" },
+        "fallbacks": []
+      }
+    },
+    "windowProtection": {
+      "fiveHourLowRemainingPct": 15,
+      "resetBufferMinutes": 30,
+      "sleepWhenAboveBuffer": true,
+      "sprintWhenWithinBuffer": true,
+      "forbidSprintWhenResetUnknown": true,
+      "neverSwitchModelMidSession": true
+    }
+  }
+}

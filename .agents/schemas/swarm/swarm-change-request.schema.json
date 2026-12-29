@@ -2,126 +2,112 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://neurobook.dev/schemas/swarm/v1/swarm-change-request.schema.json",
   "title": "Universal Swarm Dynamic Topology Change Request Protocol",
-  "description": "统一建模 4 类中途动态改网协议：owner_feature、owner_core、agent_primitive_request、agent_scope_rfc，包含检环/路径碰撞校验结论、热插补丁与审计日志（Draft 2020-12）。",
+  "description": "4 类中途动态改网协议（owner_feature / owner_core / agent_primitive_request / agent_scope_rfc）。按 kind 强互斥封死非法字段组合，所有决策绑定 requestId + baseTopologyRevision + payloadDigest（Draft 2020-12）。",
   "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "schemaVersion",
-    "requestId",
-    "swarmId",
-    "kind",
-    "submittedAt",
-    "submittedBy",
-    "title",
-    "description",
-    "status",
-    "approval",
-    "validationReport",
-    "auditLog"
+  "oneOf": [
+    { "$ref": "#/$defs/OwnerFeatureRequest" },
+    { "$ref": "#/$defs/OwnerCoreRequest" },
+    { "$ref": "#/$defs/AgentPrimitiveRequest" },
+    { "$ref": "#/$defs/AgentScopeRfcRequest" }
   ],
-  "properties": {
-    "$schema": {
-      "type": "string"
-    },
-    "schemaVersion": {
-      "const": "swarm.change-request/v1"
-    },
-    "requestId": {
-      "type": "string",
-      "pattern": "^cr-[0-9]{4,}-[a-z0-9][a-z0-9-]{1,48}$"
-    },
-    "swarmId": {
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
-    },
-    "kind": {
-      "type": "string",
-      "enum": [
-        "owner_feature",
-        "owner_core",
-        "agent_primitive_request",
-        "agent_scope_rfc"
-      ],
-      "description": "1=主人中途加独立新功能；2=主人中途加全站底层改动；3=Agent 异步缺件申购；4=Agent 计划外范围提议（硬闸拦截）。"
-    },
-    "submittedAt": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "submittedBy": {
+  "$defs": {
+    "BaseFields": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["actorType", "actorId"],
+      "required": [
+        "schemaVersion",
+        "requestId",
+        "swarmId",
+        "baseTopologyRevision",
+        "payloadDigest",
+        "submittedAt",
+        "submittedBy",
+        "title",
+        "description",
+        "status",
+        "approval",
+        "validationReport",
+        "auditLog"
+      ],
       "properties": {
-        "actorType": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "const": "swarm.change-request/v1" },
+        "requestId": {
           "type": "string",
-          "enum": ["owner", "l0", "l1", "l2", "audit"]
+          "pattern": "^cr-[0-9]{4,}-[a-z0-9][a-z0-9-]{1,48}$"
         },
-        "actorId": {
+        "swarmId": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
         },
-        "sessionRef": {
-          "type": ["string", "null"]
-        }
+        "baseTopologyRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "提交/校验时的拓扑版本，过期则必须重算并重新确认。"
+        },
+        "payloadDigest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "实质载荷 SHA-256 摘要，决策严格绑定 requestId + baseTopologyRevision + payloadDigest。"
+        },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "submittedBy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["actorType", "actorId", "authenticatedChannel"],
+          "properties": {
+            "actorType": { "type": "string", "enum": ["owner", "l0", "l1", "l2", "audit"] },
+            "actorId": { "type": "string", "minLength": 1 },
+            "authenticatedChannel": {
+              "type": "string",
+              "enum": ["nbdev-swarm-inbox", "orca-run-mailbox", "cli-owner", "audit-channel"]
+            },
+            "sessionRef": { "type": ["string", "null"] }
+          }
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "rationale": { "type": "string", "maxLength": 2000 },
+        "auditLog": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at", "actor", "action", "toStatus", "detail"],
+            "properties": {
+              "at": { "type": "string", "format": "date-time" },
+              "actor": { "type": "string", "minLength": 1 },
+              "action": { "type": "string", "minLength": 1 },
+              "fromStatus": { "type": ["string", "null"] },
+              "toStatus": { "type": "string", "minLength": 1 },
+              "detail": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "extensions": { "$ref": "swarm-topology.schema.json#/$defs/ExtensionBag" }
       }
     },
-    "title": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 160
-    },
-    "description": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 4000
-    },
-    "rationale": {
-      "type": "string",
-      "maxLength": 2000
-    },
-    "status": {
-      "type": "string",
-      "enum": [
-        "submitted",
-        "validating",
-        "approved",
-        "applied",
-        "deferred_to_backlog",
-        "rejected",
-        "rolled_back"
-      ]
-    },
-    "approval": {
+    "ApprovalBlock": {
       "type": "object",
       "additionalProperties": false,
       "required": ["requiredApprover", "decision"],
       "properties": {
-        "requiredApprover": {
-          "type": "string",
-          "enum": ["none", "l0", "audit-and-l0", "owner"]
-        },
-        "decision": {
-          "type": "string",
-          "enum": ["pending", "auto_approved", "approved", "rejected"]
-        },
-        "decidedBy": {
-          "type": ["string", "null"]
-        },
-        "decidedAt": {
-          "type": ["string", "null"],
-          "format": "date-time"
-        },
-        "note": {
-          "type": ["string", "null"]
-        }
+        "requiredApprover": { "type": "string", "enum": ["owner-channel", "audit-and-l0", "owner"] },
+        "decision": { "type": "string", "enum": ["pending", "auto_approved", "approved", "rejected"] },
+        "decidedBy": { "type": ["string", "null"] },
+        "decidedAt": { "type": ["string", "null"], "format": "date-time" },
+        "boundTopologyRevision": { "type": ["integer", "null"], "minimum": 0 },
+        "boundPayloadDigest": { "type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$" },
+        "note": { "type": ["string", "null"] }
       }
     },
-    "validationReport": {
-      "type": "object",
+    "ValidationReport": {
+      "type": ["object", "null"],
       "additionalProperties": false,
       "required": [
+        "computedBySystem",
         "checkedAt",
+        "checkedTopologyRevision",
         "acyclic",
         "cyclePath",
         "tierMonotonicityOk",
@@ -132,25 +118,12 @@
         "fundingPool"
       ],
       "properties": {
-        "checkedAt": {
-          "type": ["string", "null"],
-          "format": "date-time"
-        },
-        "acyclic": {
-          "type": "boolean",
-          "description": "热插后的 DAG 是否严格无环。"
-        },
-        "cyclePath": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "若存在环路，列出首条检测到的环节点序列。"
-        },
-        "tierMonotonicityOk": {
-          "type": "boolean",
-          "description": "所有新增边是否满足 tier(from) <= tier(to)。"
-        },
+        "computedBySystem": { "const": true },
+        "checkedAt": { "type": "string", "format": "date-time" },
+        "checkedTopologyRevision": { "type": "integer", "minimum": 0 },
+        "acyclic": { "type": "boolean" },
+        "cyclePath": { "type": "array", "items": { "type": "string" } },
+        "tierMonotonicityOk": { "type": "boolean" },
         "tierViolations": {
           "type": "array",
           "items": {
@@ -170,314 +143,403 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["existingNodeId", "existingGlob", "requestedGlob"],
+            "required": ["existingNodeId", "existingPath", "requestedPath"],
             "properties": {
               "existingNodeId": { "type": "string" },
-              "existingGlob": { "type": "string" },
-              "requestedGlob": { "type": "string" }
+              "existingPath": { "type": "string" },
+              "requestedPath": { "type": "string" }
             }
           }
         },
-        "budgetAvailable": {
-          "type": "boolean"
-        },
-        "estimatedCalls": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "fundingPool": {
-          "type": "string",
-          "enum": ["mainline", "rework", "dynamicReserve", "none"]
-        }
+        "budgetAvailable": { "type": "boolean" },
+        "estimatedCalls": { "type": "integer", "minimum": 0 },
+        "fundingPool": { "type": "string", "enum": ["mainline", "rework", "dynamicReserve", "none"] }
       }
     },
-    "ownerCoreDetail": {
-      "type": ["object", "null"],
-      "additionalProperties": false,
-      "required": [
-        "targetTier",
-        "incrementalVersionTag",
-        "backwardCompatible",
-        "mergeTrainPriority",
-        "broadcastToActiveTeams"
-      ],
-      "properties": {
-        "targetTier": {
-          "const": 0
-        },
-        "incrementalVersionTag": {
-          "type": "string",
-          "pattern": "^v[0-9]+(?:\\.[0-9]+)*$"
-        },
-        "backwardCompatible": {
-          "type": "boolean"
-        },
-        "breakingMigrationPlan": {
-          "type": ["string", "null"]
-        },
-        "mergeTrainPriority": {
-          "const": "urgent"
-        },
-        "broadcastToActiveTeams": {
-          "const": true
-        }
-      }
-    },
-    "primitiveRequestDetail": {
-      "type": ["object", "null"],
-      "additionalProperties": false,
-      "required": [
-        "requestingNodeId",
-        "targetPackage",
-        "requestedPrimitive",
-        "localFallbackStrategy",
-        "nonBlockingConfirmed",
-        "deduplication"
-      ],
-      "properties": {
-        "requestingNodeId": {
-          "type": "string",
-          "minLength": 1
-        },
-        "targetPackage": {
-          "type": "string",
-          "minLength": 1
-        },
-        "requestedPrimitive": {
-          "type": "string",
-          "minLength": 1
-        },
-        "localFallbackStrategy": {
-          "type": "string",
-          "minLength": 1,
-          "description": "业务队局部兜底先行方案，严禁反向阻塞等待 Tier 0。"
-        },
-        "nonBlockingConfirmed": {
-          "const": true
-        },
-        "deduplication": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["checkedByAudit", "affectedTeamIds"],
+    "DynamicDagNode": {
+      "allOf": [
+        { "$ref": "swarm-topology.schema.json#/$defs/DagNode" },
+        {
           "properties": {
-            "checkedByAudit": {
-              "type": "boolean"
-            },
-            "mergedIntoRequestId": {
-              "type": ["string", "null"]
-            },
-            "affectedTeamIds": {
-              "type": "array",
-              "minItems": 1,
-              "items": {
-                "type": "string"
-              }
-            }
+            "kind": { "const": "dynamic" },
+            "id": { "pattern": "^dyn-[a-z0-9][a-z0-9-]{1,44}$" }
           }
-        },
-        "spawnedTier0NodeId": {
-          "type": ["string", "null"],
-          "pattern": "^dyn-[a-z0-9][a-z0-9-]{1,44}$"
         }
-      }
+      ]
     },
-    "scopeRfcDetail": {
-      "type": ["object", "null"],
-      "additionalProperties": false,
-      "required": ["hardGateBlocked", "budgetBurnForbidden", "ownerDecisionCard"],
-      "properties": {
-        "hardGateBlocked": {
-          "const": true,
-          "description": "硬闸拦截标志：未获主人拍板前禁止建节点、禁止派发 worker、禁止烧预算。"
-        },
-        "budgetBurnForbidden": {
-          "const": true
-        },
-        "promotedToRequestId": {
-          "type": ["string", "null"],
-          "description": "若主人拍板同意，转化生成的新 owner_feature 或 owner_core 请求 ID。"
-        },
-        "ownerDecisionCard": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["problem", "proposedScope", "estimatedCalls", "riskSummary", "recommendedOption", "options"],
+    "Tier0DynamicDagNode": {
+      "allOf": [
+        { "$ref": "#/$defs/DynamicDagNode" },
+        {
           "properties": {
-            "problem": { "type": "string", "minLength": 1 },
-            "proposedScope": { "type": "string", "minLength": 1 },
-            "estimatedCalls": { "type": "integer", "minimum": 1 },
-            "riskSummary": { "type": "string", "minLength": 1 },
-            "recommendedOption": { "type": "string", "minLength": 1 },
-            "options": {
-              "type": "array",
-              "minItems": 2,
-              "items": { "type": "string", "minLength": 1 }
-            }
+            "tier": { "const": 0 }
           }
         }
-      }
+      ]
     },
-    "topologyPatch": {
+    "TopologyPatch": {
       "type": ["object", "null"],
       "additionalProperties": false,
-      "required": ["addNodes", "addEdges", "updateNodeDeps", "broadcastSync"],
+      "required": ["addNodes", "addNotifications", "addDependsOn"],
       "properties": {
         "addNodes": {
           "type": "array",
-          "items": {
-            "$ref": "swarm-topology.schema.json#/$defs/DagNode"
-          }
+          "items": { "$ref": "#/$defs/DynamicDagNode" }
         },
-        "addEdges": {
+        "addNotifications": {
           "type": "array",
-          "items": {
-            "$ref": "swarm-topology.schema.json#/$defs/DagEdge"
-          }
+          "items": { "$ref": "swarm-topology.schema.json#/$defs/NotificationEdge" }
         },
-        "updateNodeDeps": {
+        "addDependsOn": {
+          "type": "array",
+          "description": "只允许对尚未启动的节点补充前置依赖；严禁静默改写已完成或正在运行的节点。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["nodeId", "dependsOnIds"],
+            "properties": {
+              "nodeId": { "type": "string", "minLength": 1 },
+              "dependsOnIds": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Tier0TopologyPatch": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["addNodes", "addNotifications", "addDependsOn"],
+      "properties": {
+        "addNodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/Tier0DynamicDagNode" }
+        },
+        "addNotifications": {
+          "type": "array",
+          "items": { "$ref": "swarm-topology.schema.json#/$defs/NotificationEdge" }
+        },
+        "addDependsOn": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["nodeId"],
+            "required": ["nodeId", "dependsOnIds"],
             "properties": {
               "nodeId": { "type": "string", "minLength": 1 },
-              "addDependsOn": {
+              "dependsOnIds": {
                 "type": "array",
-                "items": { "type": "string", "minLength": 1 }
-              },
-              "removeDependsOn": {
-                "type": "array",
+                "minItems": 1,
                 "items": { "type": "string", "minLength": 1 }
               }
             }
           }
-        },
-        "broadcastSync": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["required", "targetNodeIds"],
-          "properties": {
-            "required": { "type": "boolean" },
-            "targetNodeIds": {
-              "type": "array",
-              "items": { "type": "string" }
-            },
-            "rebaseOntoBranch": {
-              "type": ["string", "null"]
-            },
-            "message": {
-              "type": ["string", "null"]
+        }
+      }
+    },
+    "ApprovedGuard": {
+      "if": {
+        "properties": { "status": { "enum": ["approved", "applied"] } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "approval": {
+            "properties": {
+              "decision": { "enum": ["auto_approved", "approved"] }
+            }
+          },
+          "validationReport": {
+            "type": "object",
+            "properties": {
+              "acyclic": { "const": true },
+              "tierMonotonicityOk": { "const": true },
+              "pathConflicts": { "maxItems": 0 },
+              "budgetAvailable": { "const": true }
             }
           }
         }
       }
     },
-    "auditLog": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["at", "actor", "action", "toStatus", "detail"],
-        "properties": {
-          "at": {
-            "type": "string",
-            "format": "date-time"
+    "OwnerFeatureRequest": {
+      "allOf": [
+        { "$ref": "#/$defs/BaseFields" },
+        { "$ref": "#/$defs/ApprovedGuard" },
+        {
+          "type": "object",
+          "required": ["kind", "topologyPatch"],
+          "properties": {
+            "kind": { "const": "owner_feature" },
+            "status": {
+              "type": "string",
+              "enum": ["submitted", "validating", "approved", "applied", "deferred_to_backlog", "rejected"]
+            },
+            "submittedBy": {
+              "properties": {
+                "actorType": { "const": "owner" },
+                "authenticatedChannel": { "enum": ["nbdev-swarm-inbox", "cli-owner"] }
+              }
+            },
+            "approval": {
+              "$ref": "#/$defs/ApprovalBlock",
+              "properties": { "requiredApprover": { "const": "owner-channel" } }
+            },
+            "validationReport": {
+              "$ref": "#/$defs/ValidationReport",
+              "anyOf": [
+                { "type": "null" },
+                { "properties": { "fundingPool": { "const": "dynamicReserve" } } }
+              ]
+            },
+            "promotedFromRfcId": { "type": ["string", "null"] },
+            "topologyPatch": { "$ref": "#/$defs/TopologyPatch" }
           },
-          "actor": {
-            "type": "string",
-            "minLength": 1
-          },
-          "action": {
-            "type": "string",
-            "minLength": 1
-          },
-          "fromStatus": {
-            "type": ["string", "null"]
-          },
-          "toStatus": {
-            "type": "string",
-            "minLength": 1
-          },
-          "detail": {
-            "type": "string",
-            "minLength": 1
+          "not": {
+            "anyOf": [
+              { "required": ["ownerCoreDetail"] },
+              { "required": ["primitiveRequestDetail"] },
+              { "required": ["scopeRfcDetail"] }
+            ]
           }
         }
-      }
-    }
-  },
-  "allOf": [
-    {
-      "if": {
-        "properties": { "kind": { "const": "owner_feature" } },
-        "required": ["kind"]
-      },
-      "then": {
-        "properties": {
-          "submittedBy": {
-            "properties": { "actorType": { "const": "owner" } }
+      ]
+    },
+    "OwnerCoreRequest": {
+      "allOf": [
+        { "$ref": "#/$defs/BaseFields" },
+        { "$ref": "#/$defs/ApprovedGuard" },
+        {
+          "type": "object",
+          "required": ["kind", "ownerCoreDetail", "topologyPatch"],
+          "properties": {
+            "kind": { "const": "owner_core" },
+            "status": {
+              "type": "string",
+              "enum": ["submitted", "validating", "approved", "applied", "deferred_to_backlog", "rejected"]
+            },
+            "submittedBy": {
+              "properties": {
+                "actorType": { "const": "owner" },
+                "authenticatedChannel": { "enum": ["nbdev-swarm-inbox", "cli-owner"] }
+              }
+            },
+            "approval": {
+              "$ref": "#/$defs/ApprovalBlock",
+              "properties": { "requiredApprover": { "const": "owner-channel" } }
+            },
+            "validationReport": {
+              "$ref": "#/$defs/ValidationReport",
+              "anyOf": [
+                { "type": "null" },
+                { "properties": { "fundingPool": { "const": "dynamicReserve" } } }
+              ]
+            },
+            "promotedFromRfcId": { "type": ["string", "null"] },
+            "ownerCoreDetail": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "targetTier",
+                "backwardCompatible",
+                "mergeTrainPriority",
+                "broadcastToActiveTeams"
+              ],
+              "properties": {
+                "targetTier": { "const": 0 },
+                "assignedCoreVersion": {
+                  "type": ["integer", "null"],
+                  "minimum": 1,
+                  "description": "由 Merge Train 单写者在成功快进后递增分配，失败不消耗版本。"
+                },
+                "backwardCompatible": { "type": "boolean" },
+                "breakingMigrationPlan": { "type": ["string", "null"] },
+                "mergeTrainPriority": { "const": "urgent" },
+                "broadcastToActiveTeams": { "const": true }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": { "backwardCompatible": { "const": false } },
+                    "required": ["backwardCompatible"]
+                  },
+                  "then": {
+                    "required": ["breakingMigrationPlan"],
+                    "properties": {
+                      "breakingMigrationPlan": { "type": "string", "minLength": 1 }
+                    }
+                  }
+                }
+              ]
+            },
+            "topologyPatch": { "$ref": "#/$defs/Tier0TopologyPatch" }
           },
-          "approval": {
-            "properties": { "requiredApprover": { "const": "none" } }
-          },
-          "validationReport": {
-            "properties": { "fundingPool": { "const": "dynamicReserve" } }
+          "not": {
+            "anyOf": [
+              { "required": ["primitiveRequestDetail"] },
+              { "required": ["scopeRfcDetail"] }
+            ]
           }
         }
-      }
+      ]
     },
-    {
-      "if": {
-        "properties": { "kind": { "const": "owner_core" } },
-        "required": ["kind"]
-      },
-      "then": {
-        "required": ["ownerCoreDetail"],
-        "properties": {
-          "submittedBy": {
-            "properties": { "actorType": { "const": "owner" } }
+    "AgentPrimitiveRequest": {
+      "allOf": [
+        { "$ref": "#/$defs/BaseFields" },
+        { "$ref": "#/$defs/ApprovedGuard" },
+        {
+          "type": "object",
+          "required": ["kind", "primitiveRequestDetail", "topologyPatch"],
+          "properties": {
+            "kind": { "const": "agent_primitive_request" },
+            "status": {
+              "type": "string",
+              "enum": ["submitted", "validating", "approved", "applied", "deferred_to_backlog", "rejected"]
+            },
+            "submittedBy": {
+              "properties": {
+                "actorType": { "enum": ["l1", "l2", "audit"] },
+                "authenticatedChannel": { "enum": ["orca-run-mailbox", "audit-channel"] }
+              }
+            },
+            "approval": {
+              "$ref": "#/$defs/ApprovalBlock",
+              "properties": { "requiredApprover": { "const": "audit-and-l0" } }
+            },
+            "validationReport": {
+              "$ref": "#/$defs/ValidationReport",
+              "anyOf": [
+                { "type": "null" },
+                { "properties": { "fundingPool": { "enum": ["mainline", "rework"] } } }
+              ]
+            },
+            "primitiveRequestDetail": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "requestingNodeId",
+                "targetPackage",
+                "requestedPrimitive",
+                "localFallbackStrategy",
+                "nonBlockingConfirmed",
+                "deduplication"
+              ],
+              "properties": {
+                "requestingNodeId": { "type": "string", "minLength": 1 },
+                "targetPackage": { "type": "string", "minLength": 1 },
+                "requestedPrimitive": { "type": "string", "minLength": 1 },
+                "localFallbackStrategy": { "type": "string", "minLength": 1 },
+                "nonBlockingConfirmed": { "const": true },
+                "deduplication": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["auditDecision", "affectedTeamIds"],
+                  "properties": {
+                    "auditDecision": { "type": "string", "enum": ["pending", "approved_new", "merged_existing", "rejected"] },
+                    "auditorId": { "type": ["string", "null"] },
+                    "mergedIntoRequestId": { "type": ["string", "null"] },
+                    "affectedTeamIds": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+                  }
+                }
+              }
+            },
+            "topologyPatch": { "$ref": "#/$defs/Tier0TopologyPatch" }
           },
-          "approval": {
-            "properties": { "requiredApprover": { "const": "none" } }
-          },
-          "ownerCoreDetail": { "type": "object" }
+          "not": {
+            "anyOf": [
+              { "required": ["ownerCoreDetail"] },
+              { "required": ["scopeRfcDetail"] }
+            ]
+          }
         }
-      }
+      ]
     },
-    {
-      "if": {
-        "properties": { "kind": { "const": "agent_primitive_request" } },
-        "required": ["kind"]
-      },
-      "then": {
-        "required": ["primitiveRequestDetail"],
-        "properties": {
-          "approval": {
-            "properties": { "requiredApprover": { "const": "audit-and-l0" } }
+    "AgentScopeRfcRequest": {
+      "allOf": [
+        { "$ref": "#/$defs/BaseFields" },
+        {
+          "type": "object",
+          "required": ["kind", "scopeRfcDetail", "topologyPatch"],
+          "properties": {
+            "kind": { "const": "agent_scope_rfc" },
+            "status": {
+              "type": "string",
+              "enum": ["submitted", "validating", "pending_owner", "approved_promoted", "deferred_to_backlog", "rejected"],
+              "description": "严禁直接进入 applied；Owner 批准后原单封存为 approved_promoted 并单次创建关联新 owner 单。"
+            },
+            "submittedBy": {
+              "properties": {
+                "actorType": { "enum": ["l1", "l2", "audit"] },
+                "authenticatedChannel": { "enum": ["orca-run-mailbox", "audit-channel"] }
+              }
+            },
+            "approval": {
+              "$ref": "#/$defs/ApprovalBlock",
+              "properties": { "requiredApprover": { "const": "owner" } }
+            },
+            "validationReport": {
+              "$ref": "#/$defs/ValidationReport",
+              "anyOf": [
+                { "type": "null" },
+                {
+                  "properties": {
+                    "fundingPool": { "const": "none" },
+                    "estimatedCalls": { "const": 0 }
+                  }
+                }
+              ]
+            },
+            "topologyPatch": {
+              "const": null,
+              "description": "硬闸拦截：agent_scope_rfc 必须携带 null 补丁，禁止建节点、占槽或预扣预算。"
+            },
+            "scopeRfcDetail": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["hardGateBlocked", "budgetBurnForbidden", "ownerDecisionCard"],
+              "properties": {
+                "hardGateBlocked": { "const": true },
+                "budgetBurnForbidden": { "const": true },
+                "promotedToRequestId": { "type": ["string", "null"] },
+                "ownerDecisionCard": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["problem", "proposedScope", "estimatedCalls", "riskSummary", "recommendedOption", "options"],
+                  "properties": {
+                    "problem": { "type": "string", "minLength": 1 },
+                    "proposedScope": { "type": "string", "minLength": 1 },
+                    "estimatedCalls": { "type": "integer", "minimum": 1 },
+                    "riskSummary": { "type": "string", "minLength": 1 },
+                    "recommendedOption": { "type": "string", "minLength": 1 },
+                    "options": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["id", "label"],
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1 },
+                          "label": { "type": "string", "minLength": 1 }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
-          "primitiveRequestDetail": { "type": "object" }
+          "not": {
+            "anyOf": [
+              { "required": ["ownerCoreDetail"] },
+              { "required": ["primitiveRequestDetail"] }
+            ]
+          }
         }
-      }
-    },
-    {
-      "if": {
-        "properties": { "kind": { "const": "agent_scope_rfc" } },
-        "required": ["kind"]
-      },
-      "then": {
-        "required": ["scopeRfcDetail"],
-        "properties": {
-          "approval": {
-            "properties": { "requiredApprover": { "const": "owner" } }
-          },
-          "validationReport": {
-            "properties": { "fundingPool": { "const": "none" } }
-          },
-          "scopeRfcDetail": { "type": "object" },
-          "topologyPatch": { "type": "null" }
-        }
-      }
+      ]
     }
-  ]
+  }
 }

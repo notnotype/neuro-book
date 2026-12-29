@@ -2,95 +2,148 @@
   "$schema": "../../../schemas/swarm/swarm-state.schema.json",
   "schemaVersion": "swarm.state/v1",
   "swarmId": "w00076-ui-overhaul",
-  "title": "NeuroBook w00076 UI 1:1 还原与全站交互体验大修（单一归口待命就绪）",
+  "runId": "run-w00076-standby-seed",
+  "title": "NeuroBook w00076 UI 1:1 还原与全站交互体验大修蜂群编排",
   "projectName": "neuro-book",
-  "topologyRef": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/swarm/topology.json",
-  "budgetPolicyRef": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/swarm/budget-policy.json",
-  "stateRevision": 1,
-  "updatedAt": "2026-12-29T05:08:00Z",
+  "topologyRevision": 2,
+  "policyDigest": "sha256:f04884e2bb120feff5b5df62085d015afb78ff5b3d7a2ba45ac4c8c22015d3b4",
+  "stateRevision": 3,
+  "updatedAt": "2026-12-29T05:40:00Z",
   "lifecyclePhase": "standby",
   "integrationBranch": {
     "name": "integration/w76-swarm-overhaul",
     "worktreeName": "w76-swarm-integration",
     "headSha": "36c824ee55",
+    "coreVersion": 0,
     "mergedNodeIds": [],
     "mergeQueue": []
   },
   "cockpit": {
     "agents": {
       "active": 0,
-      "effectiveCap": 12,
+      "starting": 0,
+      "externalObserved": 3,
+      "systemReservedUnused": 2,
+      "availableForNewDispatch": 0,
+      "effectiveCap": 4,
       "hardCap": 32,
-      "standby": 7,
+      "standby": 9,
       "paused": 0,
       "needsOwner": 0
     },
     "budget": {
       "totalCalls": 256,
       "spentCalls": 14,
-      "remainingCalls": 242,
+      "reservedCalls": 0,
+      "availableCalls": 242,
       "pools": {
-        "mainline": { "allocated": 179, "spent": 14 },
-        "rework": { "allocated": 51, "spent": 0 },
-        "dynamicReserve": { "allocated": 26, "spent": 0 }
+        "mainline": {
+          "allocated": 179,
+          "spent": 14,
+          "reserved": 0,
+          "available": 165
+        },
+        "rework": {
+          "allocated": 51,
+          "spent": 0,
+          "reserved": 0,
+          "available": 51
+        },
+        "dynamicReserve": {
+          "allocated": 26,
+          "spent": 0,
+          "reserved": 0,
+          "available": 26
+        }
+      },
+      "auditBudget": {
+        "allocated": 14,
+        "spent": 0,
+        "reserved": 0,
+        "available": 14
+      },
+      "historicalImport": {
+        "spentCalls": 14,
+        "sourceNote": "导入自 2026-12-29T05:05:00Z 旧版 nb.swarm-board/v1 快照（总量 14，无逐笔凭证故单笔列账不虚构归队）",
+        "importedAt": "2026-12-29T05:35:00Z"
       }
     },
     "hostTelemetry": {
-      "sampledAt": "2026-12-29T05:05:00Z",
+      "sampledAt": "2026-12-29T05:40:00Z",
+      "stale": false,
       "cpuCores": 8,
       "totalMemoryGiB": 15,
-      "availableMemoryGiB": 3.6,
-      "swapUsedGiB": 7.5,
+      "availableMemoryGiB": 7.44,
+      "swapTotalGiB": 23,
+      "swapUsedGiB": 9.5,
       "swapGrowthMiBPerMin": 0,
-      "load1m": 18.0,
-      "load5m": 29.47,
-      "load15m": 29.48,
-      "limitingGate": "ramTier"
+      "load1m": 14.7,
+      "load5m": 19.3,
+      "load15m": 22.4,
+      "limitingGate": "loadTier"
     },
     "permits": {
-      "buildTypecheck": { "inUse": 0, "limit": 2, "holders": [] },
-      "browserPreview": { "inUse": 0, "limit": 3, "holders": [] }
+      "buildTypecheck": {
+        "inUse": 0,
+        "suspectCount": 0,
+        "limit": 1,
+        "leases": []
+      },
+      "browserPreview": {
+        "inUse": 0,
+        "suspectCount": 0,
+        "limit": 1,
+        "leases": []
+      }
     },
     "quotas": [
       {
         "provider": "antigravity",
-        "bucket": "gemini-weekly",
-        "fiveHourUsedPct": 2,
+        "bucket": "antigravity:gemini-weekly",
+        "sampledAt": "2026-12-29T05:40:00Z",
+        "stale": false,
+        "fiveHourUsedPct": 11,
         "fiveHourResetAt": "2026-12-29T09:26:00Z",
-        "sevenDayUsedPct": 0,
+        "sevenDayUsedPct": 3,
         "sevenDayResetAt": "2026-12-29T09:00:00Z",
         "status": "drain_priority",
-        "activeModeNote": "优先消耗期：放开 Carbon 与 6-9 席并发"
+        "activeModeNote": "2026-12-29T09:00:00Z 周期结束自动回退 normal"
       },
       {
         "provider": "antigravity",
-        "bucket": "3p-claude-gpt",
+        "bucket": "antigravity:3p-claude-gpt",
+        "sampledAt": "2026-12-29T05:40:00Z",
+        "stale": false,
         "fiveHourUsedPct": 0,
         "fiveHourResetAt": null,
         "sevenDayUsedPct": 0,
         "sevenDayResetAt": null,
         "status": "healthy",
-        "activeModeNote": "备选 3p 桶（claude-opus-5-5 / claude-sonnet-5-5）"
+        "activeModeNote": "3p 备选桶（重置时刻未返回，禁止冲刺）"
       },
       {
         "provider": "claude",
-        "bucket": "max-5x",
-        "fiveHourUsedPct": 2,
+        "bucket": "claude:max-5x",
+        "sampledAt": "2026-12-29T05:40:00Z",
+        "stale": false,
+        "fiveHourUsedPct": 8,
         "fiveHourResetAt": "2026-12-29T09:10:00Z",
-        "sevenDayUsedPct": 2,
+        "sevenDayUsedPct": 3,
         "sevenDayResetAt": "2027-01-04T23:00:00Z",
         "status": "healthy",
         "activeModeNote": "主力 UI 1:1 复原实装（claude-opus-5-6）"
       },
       {
         "provider": "codex",
-        "bucket": "aihub-gpt-6.3-astra",
+        "bucket": "codex:default",
+        "sampledAt": "2026-12-29T05:40:00Z",
+        "stale": false,
         "fiveHourUsedPct": 7,
         "fiveHourResetAt": null,
         "sevenDayUsedPct": null,
         "sevenDayResetAt": null,
         "status": "healthy",
-        "activeModeNote": "只读顾问深审位"
+        "activeModeNote": "只读深审顾问位（仅返回 5h 读数）"
       }
     ],
     "auditSummary": {
@@ -103,13 +156,18 @@
   "teams": [
     {
       "teamId": "T0-foundation",
-      "name": "底座、看板与公共原语战队",
+      "name": "底座、总控面板与公共原语战队",
       "tier": 0,
       "status": "active",
       "allocatedCalls": 28,
-      "spentCalls": 6,
+      "spentCalls": 0,
+      "reservedCalls": 0,
       "activeAgents": 0,
-      "nodeIds": ["S0-Board", "S0-Core"]
+      "nodeIds": [
+        "S0-Board",
+        "S0-Core-Primitives",
+        "S0-Bot-Fidelity"
+      ]
     },
     {
       "teamId": "T1-writing-world",
@@ -117,9 +175,14 @@
       "tier": 1,
       "status": "active",
       "allocatedCalls": 42,
-      "spentCalls": 4,
+      "spentCalls": 0,
+      "reservedCalls": 0,
       "activeAgents": 0,
-      "nodeIds": ["S1-Writing", "S2-Canon", "S3-Plot"]
+      "nodeIds": [
+        "S1-Writing",
+        "S2-Canon",
+        "S3-Plot"
+      ]
     },
     {
       "teamId": "T2-agent-workflow",
@@ -127,9 +190,13 @@
       "tier": 1,
       "status": "active",
       "allocatedCalls": 30,
-      "spentCalls": 4,
+      "spentCalls": 0,
+      "reservedCalls": 0,
       "activeAgents": 0,
-      "nodeIds": ["S4-Workflow", "S5-Sessions"]
+      "nodeIds": [
+        "S4-Workflow",
+        "S5-Sessions"
+      ]
     },
     {
       "teamId": "T3-discovery-tools",
@@ -138,8 +205,11 @@
       "status": "standby",
       "allocatedCalls": 20,
       "spentCalls": 0,
+      "reservedCalls": 0,
       "activeAgents": 0,
-      "nodeIds": ["S6-SearchRadar"]
+      "nodeIds": [
+        "S6-SearchRadar"
+      ]
     },
     {
       "teamId": "T4-experience-tracks",
@@ -148,8 +218,11 @@
       "status": "standby",
       "allocatedCalls": 20,
       "spentCalls": 0,
+      "reservedCalls": 0,
       "activeAgents": 0,
-      "nodeIds": ["S7-Tracks"]
+      "nodeIds": [
+        "S7-Tracks"
+      ]
     },
     {
       "teamId": "T5-shell-integration",
@@ -158,130 +231,251 @@
       "status": "standby",
       "allocatedCalls": 25,
       "spentCalls": 0,
+      "reservedCalls": 0,
       "activeAgents": 0,
-      "nodeIds": ["S8-Shell", "S9-Sweep"]
+      "nodeIds": [
+        "S8-Shell",
+        "S9-Sweep"
+      ]
     }
   ],
   "nodes": [
     {
       "nodeId": "S0-Board",
-      "title": "全局唯一实时视觉总控看板（t17 live-board）升级与贴图占位符收口",
+      "title": "4400 原生蜂群实时视觉总控面板（/swarm/:workId）与 SQLite 收件箱",
       "parentTeamId": "T0-foundation",
       "tier": 0,
       "wave": "Wave-A",
       "kind": "board",
-      "status": "external_running",
-      "handoff": {
-        "doNotRespawn": true,
-        "branches": ["notnotype/w76-swarm-board", "notnotype/w22-nbdev-paste-placeholder"],
-        "note": "外部移交在跑：t17 初始看板与 w22 贴图序号占位符（勿重复派发；正式看板统一覆盖升级 t17 live-board）"
-      },
+      "deliverableKind": "tooling",
+      "executionStatus": "standby",
+      "integrationStatus": "tooling_only",
+      "canonicalDependsOn": [],
+      "blockedReasons": [],
       "activeSeats": 0,
-      "callsSpent": 2,
-      "reflectionRound": 1,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
       "maxReflectionRounds": 3,
-      "worktree": { "branch": "notnotype/w76-swarm-board", "path": null, "orcaDispatchId": null },
-      "lastHeartbeatAt": "2026-12-29T05:05:00Z",
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
+      "lastHeartbeatAt": null,
       "stalledSince": null,
-      "blockedBy": [],
       "visualEvidence": {
         "references": [
           {
-            "label": "通用分层蜂群 Schema 架构提案",
             "kind": "doc",
-            "path": "docs/proposals/swarm-orchestration-schema.md",
-            "url": null
+            "label": "通用分层蜂群 Schema 架构提案",
+            "path": "docs/proposals/swarm-orchestration-schema.md"
+          },
+          {
+            "kind": "doc",
+            "label": "nbdev 命令行合同",
+            "path": "packages/dev-panel/docs/cli.md"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": "外部移交在跑，待平滑升级覆盖至 swarm.state/v1", "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": null,
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     },
     {
-      "nodeId": "S0-Core",
-      "title": "公共地基：nb-ui 表面圆角控件、分段条退场与 Bot 面板 r6/Agent 景根治",
+      "nodeId": "S0-Core-Primitives",
+      "title": "Tier 0 必需公共原语：nb-ui 控件阶梯、t15 替代切换与缺件补件收口",
       "parentTeamId": "T0-foundation",
       "tier": 0,
       "wave": "Wave-A",
       "kind": "core",
-      "status": "external_running",
-      "handoff": {
-        "doNotRespawn": true,
-        "branches": ["notnotype/w76-t07-batch1", "notnotype/w76-t07-files-r2a"],
-        "note": "外部移交在跑：t07-batch1 Bot 面板 8 P0 + 8 P1 视觉根治与 t07-files 记忆页 R3（勿重复派发）"
-      },
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "not_queued",
+      "canonicalDependsOn": [],
+      "blockedReasons": [],
       "activeSeats": 0,
-      "callsSpent": 4,
-      "reflectionRound": 2,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
       "maxReflectionRounds": 3,
-      "worktree": { "branch": "notnotype/w76-t07-batch1", "path": null, "orcaDispatchId": null },
-      "lastHeartbeatAt": "2026-12-29T05:05:00Z",
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
+      "lastHeartbeatAt": null,
       "stalledSince": null,
-      "blockedBy": [],
       "visualEvidence": {
         "references": [
           {
+            "kind": "prototype-html",
             "label": "全站控件展示台 & 伏笔脉络轴 (t17 r3)",
-            "kind": "prototype-html",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ui-kit-plot/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           },
           {
-            "label": "Bot 聊天 / 委托单切换终稿 (r6)",
-            "kind": "prototype-html",
-            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/bot-delegates/index.html",
-            "url": null
-          },
-          {
-            "label": "Agent 景（同步 Bot r6）",
-            "kind": "prototype-html",
-            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-agent/index.html",
-            "url": null
-          }
-        ],
-        "latestCaptures": [],
-        "labEmbed": { "component": "BotPanelShowcase", "scene": "approval", "checkout": "w76-t07-batch1", "vp": null, "theme": null },
-        "auditVerdict": { "status": "warn", "reviewer": "sibling-audit", "reviewedAt": "2026-12-29T05:05:00Z", "comment": "视觉审查抓出 8 P0 + 8 P1，正在原语层根治；记忆与文件 R3 待拍板迁入。", "defectCount": 16 },
-        "gapList": [
-          { "item": "记忆与文件 R3 丝滑交互拍板后迁入", "kind": "deferred", "severity": "p1", "note": "外部在跑线 t07-files" }
-        ]
-      }
-    },
-    {
-      "nodeId": "S1-Writing",
-      "title": "写作景：本章剧情、此刻与设定与精装目录（外部移交在跑）",
-      "parentTeamId": "T1-writing-world",
-      "tier": 1,
-      "wave": "Wave-B",
-      "kind": "domain",
-      "status": "external_running",
-      "handoff": {
-        "doNotRespawn": true,
-        "branches": ["notnotype/w76-swarm-s1-writing"],
-        "note": "外部移交在跑（t08）：先以局部 token fallback 并行推进，勿重复派发"
-      },
-      "activeSeats": 0,
-      "callsSpent": 4,
-      "reflectionRound": 1,
-      "maxReflectionRounds": 3,
-      "worktree": { "branch": "notnotype/w76-swarm-s1-writing", "path": null, "orcaDispatchId": null },
-      "lastHeartbeatAt": "2026-12-29T05:05:00Z",
-      "stalledSince": null,
-      "blockedBy": ["S0-Core"],
-      "visualEvidence": {
-        "references": [
-          {
-            "label": "写作景（含本章剧情 & 此刻与设定）",
-            "kind": "prototype-html",
-            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-writing/index.html",
-            "url": null
+            "kind": "task",
+            "label": "t15 全站停用分段切换条",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t15-replace-segmented-control/README.md"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": "外部移交在跑，等待首轮 2x 截图与政委过目。", "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": null,
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
+        "gapList": []
+      }
+    },
+    {
+      "nodeId": "S0-Bot-Fidelity",
+      "title": "Bot 面板 r6 与 Agent 景视觉返工（独立里程碑，不阻塞其他业务队）",
+      "parentTeamId": "T0-foundation",
+      "tier": 0,
+      "wave": "Wave-A",
+      "kind": "core",
+      "deliverableKind": "product",
+      "executionStatus": "external_running",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "S0-Core-Primitives"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
+        }
+      ],
+      "activeSeats": 0,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
+      "maxReflectionRounds": 3,
+      "executionRef": {
+        "runtime": "external",
+        "branch": "notnotype/w76-t07-batch1",
+        "workspace": "w76-t07-batch1",
+        "refId": null,
+        "attempt": 1
+      },
+      "lastHeartbeatAt": "2026-12-29T05:27:31Z",
+      "stalledSince": null,
+      "visualEvidence": {
+        "references": [
+          {
+            "kind": "prototype-html",
+            "label": "Bot 聊天 / 委托单切换终稿 (r6)",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/bot-delegates/index.html",
+            "refGroup": "comparison-board-proto"
+          },
+          {
+            "kind": "prototype-html",
+            "label": "Agent 景（同步 Bot r6）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-agent/index.html",
+            "refGroup": "comparison-board-proto"
+          },
+          {
+            "kind": "task",
+            "label": "t07 Bot 面板视觉根治",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t07-fidelity-bot-chat-delegates/README.md"
+          }
+        ],
+        "latestCaptures": [],
+        "labEmbed": null,
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": "3903c70641",
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
+        "gapList": []
+      }
+    },
+    {
+      "nodeId": "S1-Writing",
+      "title": "写作景：本章剧情、此刻与设定与精装目录（已交付 6b38ee7b6d 待审计）",
+      "parentTeamId": "T1-writing-world",
+      "tier": 1,
+      "wave": "Wave-B",
+      "kind": "domain",
+      "deliverableKind": "product",
+      "executionStatus": "external_running",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "S0-Core-Primitives"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
+        },
+        {
+          "kind": "overlap_freeze",
+          "detail": "slice-s1-writing-6b38ee7b6d：存在相交路径冻结待拆解"
+        }
+      ],
+      "activeSeats": 0,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
+      "maxReflectionRounds": 3,
+      "executionRef": {
+        "runtime": "external",
+        "branch": "notnotype/w76-swarm-s1-writing",
+        "workspace": "w76-swarm-s1-writing",
+        "refId": null,
+        "attempt": 1
+      },
+      "lastHeartbeatAt": "2026-12-29T05:38:00Z",
+      "stalledSince": null,
+      "visualEvidence": {
+        "references": [
+          {
+            "kind": "prototype-html",
+            "label": "写作景（含本章剧情 & 此刻与设定）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-writing/index.html",
+            "refGroup": "comparison-board-proto"
+          },
+          {
+            "kind": "task",
+            "label": "t08 本章剧情与此刻与设定",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t08-fidelity-chapter-story-and-now/README.md"
+          }
+        ],
+        "latestCaptures": [],
+        "labEmbed": null,
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": "6b38ee7b6d",
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     },
@@ -292,44 +486,68 @@
       "tier": 1,
       "wave": "Wave-B",
       "kind": "domain",
-      "status": "standby",
-      "handoff": {
-        "doNotRespawn": false,
-        "branches": ["notnotype/w76-t15-batch2-canon", "notnotype/w76-cal-ux-r1a", "notnotype/w76-cal-ux-r1b", "notnotype/w76-cal-ux-r1c"],
-        "note": "本节点整体待命（叫一句即开）；注意收编外部在跑的 t15-batch2-canon 与历法 UX R1 三席，切勿重复派发这两条收尾线"
-      },
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "S0-Core-Primitives"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
+        },
+        {
+          "kind": "owner_decision",
+          "detail": "slice-s2-calendar-ux-r2：calendar-ux-r1 已明确 redo（要求熟悉日历交互并保留自定义天数），当前 r2a..f 正在进行中，等待新决定后由 S2 实装。"
+        }
+      ],
       "activeSeats": 0,
       "callsSpent": 0,
+      "callsReserved": 0,
       "reflectionRound": 0,
       "maxReflectionRounds": 3,
-      "worktree": { "branch": null, "path": null, "orcaDispatchId": null },
-      "lastHeartbeatAt": null,
+      "executionRef": {
+        "runtime": "external",
+        "branch": "notnotype/w76-t15-batch2-canon",
+        "workspace": null,
+        "refId": null,
+        "attempt": 1
+      },
+      "lastHeartbeatAt": "2026-12-29T03:59:39Z",
       "stalledSince": null,
-      "blockedBy": ["S0-Core"],
       "visualEvidence": {
         "references": [
           {
+            "kind": "prototype-html",
             "label": "设定景（目录树 + 活页设定）",
-            "kind": "prototype-html",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-canon/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           },
           {
+            "kind": "prototype-html",
             "label": "剧情设定条目页活页卡 (t17)",
-            "kind": "prototype-html",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/canon-entry/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           },
           {
-            "label": "赛道 1：RPG 角色档案卡终稿",
             "kind": "prototype-html",
+            "label": "赛道 1：RPG 角色档案卡终稿",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/track1-canon-rpg/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": null, "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": "8ce0ec7de7",
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     },
@@ -340,94 +558,148 @@
       "tier": 1,
       "wave": "Wave-B",
       "kind": "domain",
-      "status": "standby",
-      "handoff": null,
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "S0-Core-Primitives"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
+        }
+      ],
       "activeSeats": 0,
       "callsSpent": 0,
+      "callsReserved": 0,
       "reflectionRound": 0,
       "maxReflectionRounds": 3,
-      "worktree": { "branch": null, "path": null, "orcaDispatchId": null },
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
       "lastHeartbeatAt": null,
       "stalledSince": null,
-      "blockedBy": ["S0-Core"],
       "visualEvidence": {
         "references": [
           {
+            "kind": "prototype-html",
             "label": "因果景（真因果网图 × 伏笔 × 知情）",
-            "kind": "prototype-html",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-causal/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           },
           {
+            "kind": "prototype-html",
             "label": "编排景（章节编排 + 伏笔丝弦）",
-            "kind": "prototype-html",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-arrange/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           },
           {
-            "label": "伏笔脉络轴对照 (t17 r3)",
             "kind": "prototype-html",
+            "label": "伏笔脉络轴对照 (t17 r3)",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ui-kit-plot/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": null, "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": null,
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     },
     {
       "nodeId": "S4-Workflow",
-      "title": "工作流运行视图 nb-workflow-ui R2 定案（外部移交在跑）",
+      "title": "工作流运行视图 nb-workflow-ui R2 定案（已交付 608243db0b · 第一优先审计候选）",
       "parentTeamId": "T2-agent-workflow",
       "tier": 1,
       "wave": "Wave-B",
       "kind": "domain",
-      "status": "external_running",
-      "handoff": {
-        "doNotRespawn": true,
-        "branches": ["notnotype/w76-swarm-s4-workflow"],
-        "note": "外部移交在跑（t09）：独立包 nb-workflow-ui 与主应用零冲突，勿重复派发"
-      },
+      "deliverableKind": "product",
+      "executionStatus": "external_running",
+      "integrationStatus": "ready_for_audit",
+      "canonicalDependsOn": [],
+      "blockedReasons": [],
       "activeSeats": 0,
-      "callsSpent": 4,
-      "reflectionRound": 1,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
       "maxReflectionRounds": 3,
-      "worktree": { "branch": "notnotype/w76-swarm-s4-workflow", "path": null, "orcaDispatchId": null },
-      "lastHeartbeatAt": "2026-12-29T05:05:00Z",
+      "executionRef": {
+        "runtime": "external",
+        "branch": "notnotype/w76-swarm-s4-workflow",
+        "workspace": "w76-swarm-s4-workflow",
+        "refId": null,
+        "attempt": 1
+      },
+      "lastHeartbeatAt": "2026-12-29T05:30:00Z",
       "stalledSince": null,
-      "blockedBy": [],
       "visualEvidence": {
         "references": [
           {
+            "kind": "gallery-image",
             "label": "工作流 R2 · 丙底写作管线 L0/L1 亮色",
-            "kind": "gallery-image",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-c-01.webp",
-            "url": null
+            "refGroup": "wf-r2"
           },
           {
+            "kind": "gallery-image",
+            "label": "工作流 R2 · 丙底 Agent 编排与 320px 气泡卡",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-c-02.webp",
+            "refGroup": "wf-r2"
+          },
+          {
+            "kind": "gallery-image",
+            "label": "工作流 R2 · 丙底多 Tick 与 BatchGroup",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-c-03.webp",
+            "refGroup": "wf-r2"
+          },
+          {
+            "kind": "gallery-image",
             "label": "工作流 R2 · 丙底暗色耗时时间线",
-            "kind": "gallery-image",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-c-04.webp",
-            "url": null
+            "refGroup": "wf-r2"
           },
           {
-            "label": "工作流 R2 · 甲（点阵/缩放/绿闪电）",
             "kind": "gallery-image",
+            "label": "工作流 R2 · 甲（点阵/缩放/绿闪电/因果高亮）",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-a-01.webp",
-            "url": null
+            "refGroup": "wf-r2"
           },
           {
-            "label": "工作流 R2 · 乙（阶段分组时间线 + 裁印）",
             "kind": "gallery-image",
+            "label": "工作流 R2 · 乙（阶段分组时间线 + 裁印）",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-b-04.webp",
-            "url": null
+            "refGroup": "wf-r2"
+          },
+          {
+            "kind": "task",
+            "label": "t09 工作流运行视图 1:1 还原",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t09-fidelity-workflow-ui/README.md"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": "外部移交在跑，等待首轮 2x 截图与政委过目。", "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": "608243db0b",
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     },
@@ -438,44 +710,78 @@
       "tier": 1,
       "wave": "Wave-B",
       "kind": "domain",
-      "status": "standby",
-      "handoff": {
-        "doNotRespawn": false,
-        "branches": ["notnotype/w74-t03-star"],
-        "note": "本节点整体待命（叫一句即开）；注意收编外部在跑的 w74/t03 思考控件 R11，勿重复派发该子项"
-      },
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "S0-Core-Primitives"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
+        },
+        {
+          "kind": "owner_decision",
+          "detail": "slice-w74-t03-star-r11：Work 更正为 w00074-external-agent-sessions：r11-star 答复要求收敛为 3 个版本（已发布 r12-star v1 待决），拍板后并轨 S5 且避开 t07 agent 相交文件。"
+        }
+      ],
       "activeSeats": 0,
       "callsSpent": 0,
+      "callsReserved": 0,
       "reflectionRound": 0,
       "maxReflectionRounds": 3,
-      "worktree": { "branch": null, "path": null, "orcaDispatchId": null },
-      "lastHeartbeatAt": null,
+      "executionRef": {
+        "runtime": "external",
+        "branch": "notnotype/w74-t03-star",
+        "workspace": "w74-t03-star",
+        "refId": null,
+        "attempt": 11
+      },
+      "lastHeartbeatAt": "2026-12-29T05:14:59Z",
       "stalledSince": null,
-      "blockedBy": ["S0-Core"],
       "visualEvidence": {
         "references": [
           {
+            "kind": "prototype-html",
             "label": "IDE 右栏 Bot 终稿 (t15)",
-            "kind": "prototype-html",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ide-bots/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           },
           {
+            "kind": "prototype-html",
             "label": "IDE 设置窗其余页终稿 (t15)",
-            "kind": "prototype-html",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ide-settings/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           },
           {
-            "label": "无模型空态终稿 (t15)",
             "kind": "prototype-html",
+            "label": "无模型空态终稿 (t15)",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ide-nomodel/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
+          },
+          {
+            "kind": "task",
+            "label": "t10 会话列表与外部 Agent 重做",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t10-fidelity-sessions-and-ext-agent/README.md"
+          },
+          {
+            "kind": "task",
+            "label": "t14 设置窗口对账（模型页主体已 done）",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t14-settings-audit-models-page/README.md"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": null, "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": "0f081303c6",
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     },
@@ -486,40 +792,118 @@
       "tier": 1,
       "wave": "Wave-B",
       "kind": "domain",
-      "status": "standby",
-      "handoff": null,
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "S0-Core-Primitives"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
+        }
+      ],
       "activeSeats": 0,
       "callsSpent": 0,
+      "callsReserved": 0,
       "reflectionRound": 0,
       "maxReflectionRounds": 3,
-      "worktree": { "branch": null, "path": null, "orcaDispatchId": null },
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
       "lastHeartbeatAt": null,
       "stalledSince": null,
-      "blockedBy": ["S0-Core"],
       "visualEvidence": {
         "references": [
           {
+            "kind": "gallery-image",
             "label": "全书查找 R1 · 丙（亮色双栏浮窗）",
-            "kind": "gallery-image",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-c-01.webp",
-            "url": null
+            "refGroup": "search-r1"
           },
           {
+            "kind": "gallery-image",
+            "label": "全书查找 R1 · 丙（安全替换 Diff）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-c-02.webp",
+            "refGroup": "search-r1"
+          },
+          {
+            "kind": "gallery-image",
+            "label": "全书查找 R1 · 丙（侧边分屏页）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-c-03.webp",
+            "refGroup": "search-r1"
+          },
+          {
+            "kind": "gallery-image",
+            "label": "全书查找 R1 · 丙（暗色纸墨）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-c-04.webp",
+            "refGroup": "search-r1"
+          },
+          {
+            "kind": "gallery-image",
+            "label": "全书查找 R1 · 乙（引语过滤与别名标注）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-b-01.webp",
+            "refGroup": "search-r1"
+          },
+          {
+            "kind": "gallery-image",
             "label": "AI 扫榜 R1 · 甲（亮色番茄总览）",
-            "kind": "gallery-image",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-a-01.webp",
-            "url": null
+            "refGroup": "radar-r1"
           },
           {
-            "label": "导出弹窗 · 丙（EPUB 亮色）",
             "kind": "gallery-image",
+            "label": "AI 扫榜 R1 · 甲（起点单书与段评突刺）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-a-02.webp",
+            "refGroup": "radar-r1"
+          },
+          {
+            "kind": "gallery-image",
+            "label": "AI 扫榜 R1 · 甲（暗色刺猬猫）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-a-03.webp",
+            "refGroup": "radar-r1"
+          },
+          {
+            "kind": "gallery-image",
+            "label": "AI 扫榜 R1 · 丙（右侧三段上下文）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-c-02.webp",
+            "refGroup": "radar-r1"
+          },
+          {
+            "kind": "gallery-image",
+            "label": "AI 扫榜 R1 · 乙（StyleLab 导出与争议评）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-b-02.webp",
+            "refGroup": "radar-r1"
+          },
+          {
+            "kind": "gallery-image",
+            "label": "导出弹窗 · 丙（EPUB 亮色）",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/export-c-01.webp",
-            "url": null
+            "refGroup": "export-dialogue"
+          },
+          {
+            "kind": "gallery-image",
+            "label": "导出弹窗 · 丙（暗色完成态）",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/export-c-03.webp",
+            "refGroup": "export-dialogue"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": null, "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": null,
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     },
@@ -530,61 +914,80 @@
       "tier": 1,
       "wave": "Wave-B",
       "kind": "domain",
-      "status": "standby",
-      "handoff": null,
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "S0-Core-Primitives"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
+        }
+      ],
       "activeSeats": 0,
       "callsSpent": 0,
+      "callsReserved": 0,
       "reflectionRound": 0,
       "maxReflectionRounds": 3,
-      "worktree": { "branch": null, "path": null, "orcaDispatchId": null },
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
       "lastHeartbeatAt": null,
       "stalledSince": null,
-      "blockedBy": ["S0-Core"],
       "visualEvidence": {
         "references": [
           {
+            "kind": "prototype-html",
             "label": "赛道 2：RP 模式一期终稿",
-            "kind": "prototype-html",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/track2-rp-v1/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           },
           {
+            "kind": "prototype-html",
             "label": "赛道 3：行内 AI（FB-2）终稿",
-            "kind": "prototype-html",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/track3-inline-ai/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           },
           {
-            "label": "赛道 4：星空开书引导终稿",
             "kind": "prototype-html",
+            "label": "赛道 4：星空开书引导终稿",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/track4-book-start/index.html",
-            "url": null
+            "refGroup": "comparison-board-proto"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": null, "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": null,
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     },
     {
       "nodeId": "S8-Shell",
-      "title": "Tier 2 壳层合龙：t05 壳层瘦身、t16 顶栏/切景、t06 底部任务栏、对话 OS R4 与 t15 清零",
+      "title": "Tier 2 壳层合龙：t05 壳层瘦身、t16 顶栏/切景、t06 底部任务栏与对话 OS R4",
       "parentTeamId": "T5-shell-integration",
       "tier": 2,
       "wave": "Wave-C",
       "kind": "domain",
-      "status": "standby",
-      "handoff": null,
-      "activeSeats": 0,
-      "callsSpent": 0,
-      "reflectionRound": 0,
-      "maxReflectionRounds": 3,
-      "worktree": { "branch": null, "path": null, "orcaDispatchId": null },
-      "lastHeartbeatAt": null,
-      "stalledSince": null,
-      "blockedBy": [
-        "S0-Core",
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "S0-Core-Primitives",
+        "S0-Bot-Fidelity",
         "S1-Writing",
         "S2-Canon",
         "S3-Plot",
@@ -593,75 +996,510 @@
         "S6-SearchRadar",
         "S7-Tracks"
       ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Bot-Fidelity 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S1-Writing 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S2-Canon 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S3-Plot 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S4-Workflow 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S5-Sessions 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S6-SearchRadar 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S7-Tracks 合入总装分支"
+        }
+      ],
+      "activeSeats": 0,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
+      "maxReflectionRounds": 3,
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
+      "lastHeartbeatAt": null,
+      "stalledSince": null,
       "visualEvidence": {
         "references": [
           {
+            "kind": "gallery-image",
             "label": "对话 OS R4 · 桌面静谧首屏",
-            "kind": "gallery-image",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/diag-r4-d1.webp",
-            "url": null
+            "refGroup": "export-dialogue"
           },
           {
+            "kind": "gallery-image",
             "label": "对话 OS R4 · 桌面双窗对照",
-            "kind": "gallery-image",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/diag-r4-d3.webp",
-            "url": null
+            "refGroup": "export-dialogue"
           },
           {
-            "label": "对话 OS R4 · 移动首屏",
             "kind": "gallery-image",
+            "label": "对话 OS R4 · 移动首屏",
             "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/diag-r4-m1.webp",
-            "url": null
+            "refGroup": "export-dialogue"
+          },
+          {
+            "kind": "task",
+            "label": "t05 壳层席位瘦身",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t05-workbench-shell-slot-slimming/README.md"
+          },
+          {
+            "kind": "task",
+            "label": "t06 IDE 底部面板与后台任务",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t06-ide-bottom-panel-and-tasks/README.md"
+          },
+          {
+            "kind": "task",
+            "label": "t16 顶栏落位与切景动效",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t16-t16-scene-switch-polish/README.md"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": null, "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": null,
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     },
     {
       "nodeId": "S9-Sweep",
-      "title": "全站 19 项最终 2x 总验收与 Gate 2 唯一一次全量验证",
+      "title": "全站 19 项产品交付物最终 2x 总验收与 Gate 2 终验屏障",
       "parentTeamId": "T5-shell-integration",
       "tier": 2,
       "wave": "Wave-C",
       "kind": "gate",
-      "status": "standby",
-      "handoff": null,
+      "deliverableKind": "gate",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "S0-Core-Primitives",
+        "S0-Bot-Fidelity",
+        "S1-Writing",
+        "S2-Canon",
+        "S3-Plot",
+        "S4-Workflow",
+        "S5-Sessions",
+        "S6-SearchRadar",
+        "S7-Tracks",
+        "S8-Shell"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Core-Primitives 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S0-Bot-Fidelity 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S1-Writing 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S2-Canon 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S3-Plot 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S4-Workflow 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S5-Sessions 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S6-SearchRadar 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S7-Tracks 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 S8-Shell 合入总装分支"
+        }
+      ],
       "activeSeats": 0,
       "callsSpent": 0,
+      "callsReserved": 0,
       "reflectionRound": 0,
       "maxReflectionRounds": 2,
-      "worktree": { "branch": null, "path": null, "orcaDispatchId": null },
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
       "lastHeartbeatAt": null,
       "stalledSince": null,
-      "blockedBy": ["S8-Shell"],
       "visualEvidence": {
         "references": [
           {
-            "label": "comparison-board 总对照板入口",
             "kind": "doc",
-            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/index.html",
-            "url": "http://127.0.0.1:4400/artifact/w00066-workbench-redesign/t21-design-fidelity-audit/comparison-board"
+            "label": "comparison-board 总对照板入口",
+            "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/index.html"
+          },
+          {
+            "kind": "task",
+            "label": "t11 全量扫尾与总验收",
+            "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t11-fidelity-full-audit-sweep/README.md"
           }
         ],
         "latestCaptures": [],
         "labEmbed": null,
-        "auditVerdict": { "status": "pending", "reviewer": null, "reviewedAt": null, "comment": null, "defectCount": 0 },
+        "auditVerdict": {
+          "status": "pending",
+          "vetoActive": false,
+          "auditorRef": null,
+          "candidateSha": null,
+          "reviewedAt": null,
+          "comment": null,
+          "defectCount": 0
+        },
         "gapList": []
       }
     }
   ],
-  "changeRequests": [],
+  "notifications": [
+    {
+      "from": "S0-Core-Primitives",
+      "to": "S8-Shell",
+      "kind": "sync-broadcast",
+      "rationale": "Tier 0 公共原语热更新入站 Merge Train 时向在跑业务队与壳层广播同步基准"
+    }
+  ],
+  "handoffSlices": [
+    {
+      "sliceId": "slice-s4-workflow-608243db0b",
+      "nodeId": "S4-Workflow",
+      "teamId": "T2-agent-workflow",
+      "project": "neuro-book",
+      "sourceCoordinator": "w00076-ui-sibling-chat",
+      "sourceWorkId": "w00076-ui-fidelity-and-ux-overhaul",
+      "sourceTaskId": "t09-fidelity-workflow-ui",
+      "branch": "notnotype/w76-swarm-s4-workflow",
+      "worktreeName": "w76-swarm-s4-workflow",
+      "runId": null,
+      "taskId": null,
+      "dispatchId": null,
+      "attempt": 1,
+      "knownHeadSha": "608243db0b",
+      "touchedPaths": [
+        "packages/nb-workflow-ui/**",
+        "packages/neuro-book/src/plugins/workflow/**"
+      ],
+      "lastEvidenceAt": "2026-12-29T05:30:00Z",
+      "state": "delivered",
+      "doNotRespawn": true,
+      "disposition": "ready_for_audit",
+      "note": "第一优先独立只读审计候选：工作树干净、30 文件 100% 落于范围、20 项还原完成、单测 49+34+13 全绿；附 1 条 primitive-request（Button 描边次按钮变体）；实拍截图位于 w76-swarm-s4-workflow/.local/agent/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t09-fidelity-workflow-ui/shots/。"
+    },
+    {
+      "sliceId": "slice-s1-writing-6b38ee7b6d",
+      "nodeId": "S1-Writing",
+      "teamId": "T1-writing-world",
+      "project": "neuro-book",
+      "sourceCoordinator": "w00076-ui-sibling-chat",
+      "sourceWorkId": "w00076-ui-fidelity-and-ux-overhaul",
+      "sourceTaskId": "t08-fidelity-chapter-story-and-now",
+      "branch": "notnotype/w76-swarm-s1-writing",
+      "worktreeName": "w76-swarm-s1-writing",
+      "runId": null,
+      "taskId": null,
+      "dispatchId": null,
+      "attempt": 1,
+      "knownHeadSha": "6b38ee7b6d",
+      "touchedPaths": [
+        "packages/neuro-book/src/plugins/canon/**",
+        "packages/neuro-book/src/plugins/plot/**",
+        "packages/neuro-book/src/plugins/roleplay/**",
+        "packages/neuro-book/CHANGELOG.md"
+      ],
+      "lastEvidenceAt": "2026-12-29T05:38:00Z",
+      "state": "delivered",
+      "doNotRespawn": true,
+      "disposition": "freeze_overlap",
+      "note": "已完工交接为 delivered 待独立审计候选；跨 plot/canon/roleplay 的 30 文件已登记逐文件临时独占冻结（CHANGELOG 归 append_serialized）；附 3 条 primitive-request（Tabs 细节、16/18px 只读状态框原语、12px 基线行内文字动作原语）；实拍截图位于 w76-swarm-s1-writing/.local/agent/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t08-fidelity-chapter-story-and-now/shots/。"
+    },
+    {
+      "sliceId": "slice-s0-board-legacy-ref",
+      "nodeId": "S0-Board",
+      "teamId": "T0-foundation",
+      "project": "neuro-book",
+      "sourceCoordinator": "w00076-ui-sibling-chat",
+      "sourceWorkId": "w00076-ui-fidelity-and-ux-overhaul",
+      "sourceTaskId": "t17-swarm-command-center",
+      "branch": "notnotype/w76-swarm-board",
+      "worktreeName": "w76-swarm-board",
+      "runId": null,
+      "taskId": null,
+      "dispatchId": null,
+      "attempt": 1,
+      "knownHeadSha": "371b047398",
+      "touchedPaths": [
+        "packages/dev-panel/**"
+      ],
+      "lastEvidenceAt": "2026-12-29T05:20:00Z",
+      "state": "released",
+      "doNotRespawn": false,
+      "disposition": "merged_consumed",
+      "note": "已完工仅作视觉布局参考、不合入不发布（旧同步器退出写链）；新版 4400 原生 /swarm/:workId 面板为唯一权威总控面板。"
+    },
+    {
+      "sliceId": "slice-w22-paste-placeholder",
+      "nodeId": "S0-Board",
+      "teamId": "T0-foundation",
+      "project": "neuro-book",
+      "sourceCoordinator": "w00076-ui-sibling-chat",
+      "sourceWorkId": "w00022-dev-panel",
+      "sourceTaskId": null,
+      "branch": "notnotype/w22-nbdev-paste-placeholder",
+      "worktreeName": "w22-nbdev-paste-placeholder",
+      "runId": null,
+      "taskId": null,
+      "dispatchId": null,
+      "attempt": 1,
+      "knownHeadSha": "b60253a18d",
+      "touchedPaths": [
+        "packages/dev-panel/**"
+      ],
+      "lastEvidenceAt": "2026-12-29T05:15:00Z",
+      "state": "integrated",
+      "doNotRespawn": true,
+      "disposition": "merged_consumed",
+      "note": "已由提交 b60253a18d 合入 master，按祖先关系消项。"
+    },
+    {
+      "sliceId": "slice-t07-batch1-bot-fidelity",
+      "nodeId": "S0-Bot-Fidelity",
+      "teamId": "T0-foundation",
+      "project": "neuro-book",
+      "sourceCoordinator": "w00076-ui-sibling-chat",
+      "sourceWorkId": "w00076-ui-fidelity-and-ux-overhaul",
+      "sourceTaskId": "t07-fidelity-bot-chat-delegates",
+      "branch": "notnotype/w76-t07-batch1",
+      "worktreeName": "w76-t07-batch1",
+      "runId": null,
+      "taskId": null,
+      "dispatchId": null,
+      "attempt": 1,
+      "knownHeadSha": "3903c70641",
+      "touchedPaths": [
+        "packages/neuro-book/src/plugins/bots/**",
+        "packages/neuro-book/src/plugins/agent/**",
+        "packages/neuro-book/src/plugins/workbench/**"
+      ],
+      "lastEvidenceAt": "2026-12-29T05:27:31Z",
+      "state": "observing",
+      "doNotRespawn": true,
+      "disposition": "split_required",
+      "note": "lab-batch1-verify 已收 revise（要求横屏或快速切换）；202 差异文件跨 plugins/agent(55) 与 workbench(22)，须冻结相交文件并剥离草稿与记录后交付。"
+    },
+    {
+      "sliceId": "slice-t07-files-drawer-inline",
+      "nodeId": "S0-Bot-Fidelity",
+      "teamId": "T0-foundation",
+      "project": "neuro-book",
+      "sourceCoordinator": "w00076-ui-sibling-chat",
+      "sourceWorkId": "w00076-ui-fidelity-and-ux-overhaul",
+      "sourceTaskId": "t07-fidelity-bot-chat-delegates",
+      "branch": "draft/w00076-t07-files",
+      "worktreeName": null,
+      "runId": null,
+      "taskId": null,
+      "dispatchId": null,
+      "attempt": 1,
+      "knownHeadSha": "a95ae588b1",
+      "touchedPaths": [
+        "packages/neuro-book/src/plugins/bots/**"
+      ],
+      "lastEvidenceAt": "2026-12-29T05:27:34Z",
+      "state": "observing",
+      "doNotRespawn": true,
+      "disposition": "split_required",
+      "note": "files-blind-review 已拍板选择 drawer-inline-edit，当前 a95ae588b1 为 Lab 草稿，待迁入正式插件并剥离草稿目录。"
+    },
+    {
+      "sliceId": "slice-t15-batch2-canon",
+      "nodeId": "S2-Canon",
+      "teamId": "T1-writing-world",
+      "project": "neuro-book",
+      "sourceCoordinator": "w00076-ui-sibling-chat",
+      "sourceWorkId": "w00076-ui-fidelity-and-ux-overhaul",
+      "sourceTaskId": "t15-replace-segmented-control",
+      "branch": "notnotype/w76-t15-batch2-canon",
+      "worktreeName": null,
+      "runId": null,
+      "taskId": null,
+      "dispatchId": null,
+      "attempt": 1,
+      "knownHeadSha": "8ce0ec7de7",
+      "touchedPaths": [
+        "packages/nb-ui/src/components/components.test.ts",
+        "packages/nb-ui/src/components/controls/Tabs.md",
+        "packages/nb-ui/src/components/controls/Tabs.vue",
+        "packages/nb-ui/src/components/controls/useTabsAdapt.ts",
+        "packages/nb-ui/src/components/index.ts",
+        "packages/neuro-book/src/plugins/canon/**"
+      ],
+      "lastEvidenceAt": "2026-12-29T03:59:39Z",
+      "state": "observing",
+      "doNotRespawn": true,
+      "disposition": "split_required",
+      "note": "8ce0ec7de7 含 5 个 nb-ui 文件（Tabs 与 components/index.ts）超出 Tier 1 授权，须先由 S0-Core-Primitives 收编公共控件后再合入业务部分。"
+    },
+    {
+      "sliceId": "slice-s2-calendar-ux-r2",
+      "nodeId": "S2-Canon",
+      "teamId": "T1-writing-world",
+      "project": "neuro-book",
+      "sourceCoordinator": "w00076-ui-sibling-chat",
+      "sourceWorkId": "w00076-ui-fidelity-and-ux-overhaul",
+      "sourceTaskId": "t15-replace-segmented-control",
+      "branch": "notnotype/w76-cal-ux-r2a",
+      "worktreeName": null,
+      "runId": null,
+      "taskId": null,
+      "dispatchId": null,
+      "attempt": 2,
+      "knownHeadSha": "67af88c111",
+      "touchedPaths": [
+        "packages/neuro-book/src/plugins/canon/**"
+      ],
+      "lastEvidenceAt": "2026-12-29T05:27:38Z",
+      "state": "running",
+      "doNotRespawn": true,
+      "disposition": "awaiting_owner_decision",
+      "note": "calendar-ux-r1 已明确 redo（要求熟悉日历交互并保留自定义天数），当前 r2a..f 正在进行中，等待新决定后由 S2 实装。"
+    },
+    {
+      "sliceId": "slice-w74-t03-star-r11",
+      "nodeId": "S5-Sessions",
+      "teamId": "T2-agent-workflow",
+      "project": "neuro-book",
+      "sourceCoordinator": "w00074-external-agent-chat",
+      "sourceWorkId": "w00074-external-agent-sessions",
+      "sourceTaskId": "t03-external-in-main-chat",
+      "branch": "notnotype/w74-t03-star",
+      "worktreeName": "w74-t03-star",
+      "runId": null,
+      "taskId": null,
+      "dispatchId": null,
+      "attempt": 11,
+      "knownHeadSha": "0f081303c6",
+      "touchedPaths": [
+        "packages/neuro-book/src/plugins/agent/**"
+      ],
+      "lastEvidenceAt": "2026-12-29T05:14:59Z",
+      "state": "observing",
+      "doNotRespawn": true,
+      "disposition": "awaiting_owner_decision",
+      "note": "Work 更正为 w00074-external-agent-sessions：r11-star 答复要求收敛为 3 个版本（已发布 r12-star v1 待决），拍板后并轨 S5 且避开 t07 agent 相交文件。"
+    }
+  ],
+  "changeRequests": [
+    {
+      "requestId": "cr-0001-tabs-polish",
+      "kind": "agent_primitive_request",
+      "title": "nb-ui Tabs 细节样式微调",
+      "status": "submitted",
+      "baseTopologyRevision": 2,
+      "payloadDigest": "sha256:8dd0c9b052bddab5e3f5600c5893dbe958c281a6feda4252029c033ea6897cc6",
+      "submittedAt": "2026-12-29T05:40:00Z",
+      "submittedBy": "T1-writing-world",
+      "requiresOwnerAction": false,
+      "ownerDecisionCard": null
+    },
+    {
+      "requestId": "cr-0002-readonly-status-box",
+      "kind": "agent_primitive_request",
+      "title": "nb-ui 16/18px 只读状态框原语",
+      "status": "submitted",
+      "baseTopologyRevision": 2,
+      "payloadDigest": "sha256:e51065f908d36099e921abd731c9a57418c6a90262f7d1c0303b45b5930cdc49",
+      "submittedAt": "2026-12-29T05:40:00Z",
+      "submittedBy": "T1-writing-world",
+      "requiresOwnerAction": false,
+      "ownerDecisionCard": null
+    },
+    {
+      "requestId": "cr-0003-inline-text-action",
+      "kind": "agent_primitive_request",
+      "title": "nb-ui 12px 基线行内文字动作原语",
+      "status": "submitted",
+      "baseTopologyRevision": 2,
+      "payloadDigest": "sha256:a14710e4f3aea58a622bb945ba3f7aae984c503ce94fab2c9398aaae552adb18",
+      "submittedAt": "2026-12-29T05:40:00Z",
+      "submittedBy": "T1-writing-world",
+      "requiresOwnerAction": false,
+      "ownerDecisionCard": null
+    },
+    {
+      "requestId": "cr-0004-button-outline-secondary",
+      "kind": "agent_primitive_request",
+      "title": "nb-ui Button 描边次按钮变体",
+      "status": "submitted",
+      "baseTopologyRevision": 2,
+      "payloadDigest": "sha256:43c4a69241ad4b22fe8f2b730f3760cd25617c1c791bbcee99ee6dbb164c5793",
+      "submittedAt": "2026-12-29T05:40:00Z",
+      "submittedBy": "T2-agent-workflow",
+      "requiresOwnerAction": false,
+      "ownerDecisionCard": null
+    }
+  ],
   "ownerCommands": [],
   "recentEvents": [
     {
-      "at": "2026-12-29T05:08:00Z",
+      "eventId": 1,
+      "at": "2026-12-29T05:40:00Z",
       "level": "info",
       "category": "lifecycle",
       "nodeId": null,
-      "message": "单一归口接管 t17-swarm-command-center/artifacts/live-board 与 integration/w76-swarm-overhaul（w76-swarm-integration）；登记 4 项 external_running 移交节点防重复开槽，其余 7 个新战队保持 standby 待命。"
+      "message": "初始化蜂群 Run run-w00076-standby-seed（standby 待命态，topology rev 2）"
     }
   ]
 }
