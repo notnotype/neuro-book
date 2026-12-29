@@ -1,0 +1,483 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobook.dev/schemas/swarm/v1/swarm-change-request.schema.json",
+  "title": "Universal Swarm Dynamic Topology Change Request Protocol",
+  "description": "统一建模 4 类中途动态改网协议：owner_feature、owner_core、agent_primitive_request、agent_scope_rfc，包含检环/路径碰撞校验结论、热插补丁与审计日志（Draft 2020-12）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "requestId",
+    "swarmId",
+    "kind",
+    "submittedAt",
+    "submittedBy",
+    "title",
+    "description",
+    "status",
+    "approval",
+    "validationReport",
+    "auditLog"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": "swarm.change-request/v1"
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^cr-[0-9]{4,}-[a-z0-9][a-z0-9-]{1,48}$"
+    },
+    "swarmId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "owner_feature",
+        "owner_core",
+        "agent_primitive_request",
+        "agent_scope_rfc"
+      ],
+      "description": "1=主人中途加独立新功能；2=主人中途加全站底层改动；3=Agent 异步缺件申购；4=Agent 计划外范围提议（硬闸拦截）。"
+    },
+    "submittedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "submittedBy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actorType", "actorId"],
+      "properties": {
+        "actorType": {
+          "type": "string",
+          "enum": ["owner", "l0", "l1", "l2", "audit"]
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sessionRef": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "rationale": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "submitted",
+        "validating",
+        "approved",
+        "applied",
+        "deferred_to_backlog",
+        "rejected",
+        "rolled_back"
+      ]
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requiredApprover", "decision"],
+      "properties": {
+        "requiredApprover": {
+          "type": "string",
+          "enum": ["none", "l0", "audit-and-l0", "owner"]
+        },
+        "decision": {
+          "type": "string",
+          "enum": ["pending", "auto_approved", "approved", "rejected"]
+        },
+        "decidedBy": {
+          "type": ["string", "null"]
+        },
+        "decidedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "note": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "validationReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "checkedAt",
+        "acyclic",
+        "cyclePath",
+        "tierMonotonicityOk",
+        "tierViolations",
+        "pathConflicts",
+        "budgetAvailable",
+        "estimatedCalls",
+        "fundingPool"
+      ],
+      "properties": {
+        "checkedAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "acyclic": {
+          "type": "boolean",
+          "description": "热插后的 DAG 是否严格无环。"
+        },
+        "cyclePath": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "若存在环路，列出首条检测到的环节点序列。"
+        },
+        "tierMonotonicityOk": {
+          "type": "boolean",
+          "description": "所有新增边是否满足 tier(from) <= tier(to)。"
+        },
+        "tierViolations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to", "fromTier", "toTier"],
+            "properties": {
+              "from": { "type": "string" },
+              "to": { "type": "string" },
+              "fromTier": { "type": "integer", "enum": [0, 1, 2] },
+              "toTier": { "type": "integer", "enum": [0, 1, 2] }
+            }
+          }
+        },
+        "pathConflicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["existingNodeId", "existingGlob", "requestedGlob"],
+            "properties": {
+              "existingNodeId": { "type": "string" },
+              "existingGlob": { "type": "string" },
+              "requestedGlob": { "type": "string" }
+            }
+          }
+        },
+        "budgetAvailable": {
+          "type": "boolean"
+        },
+        "estimatedCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fundingPool": {
+          "type": "string",
+          "enum": ["mainline", "rework", "dynamicReserve", "none"]
+        }
+      }
+    },
+    "ownerCoreDetail": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": [
+        "targetTier",
+        "incrementalVersionTag",
+        "backwardCompatible",
+        "mergeTrainPriority",
+        "broadcastToActiveTeams"
+      ],
+      "properties": {
+        "targetTier": {
+          "const": 0
+        },
+        "incrementalVersionTag": {
+          "type": "string",
+          "pattern": "^v[0-9]+(?:\\.[0-9]+)*$"
+        },
+        "backwardCompatible": {
+          "type": "boolean"
+        },
+        "breakingMigrationPlan": {
+          "type": ["string", "null"]
+        },
+        "mergeTrainPriority": {
+          "const": "urgent"
+        },
+        "broadcastToActiveTeams": {
+          "const": true
+        }
+      }
+    },
+    "primitiveRequestDetail": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": [
+        "requestingNodeId",
+        "targetPackage",
+        "requestedPrimitive",
+        "localFallbackStrategy",
+        "nonBlockingConfirmed",
+        "deduplication"
+      ],
+      "properties": {
+        "requestingNodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetPackage": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requestedPrimitive": {
+          "type": "string",
+          "minLength": 1
+        },
+        "localFallbackStrategy": {
+          "type": "string",
+          "minLength": 1,
+          "description": "业务队局部兜底先行方案，严禁反向阻塞等待 Tier 0。"
+        },
+        "nonBlockingConfirmed": {
+          "const": true
+        },
+        "deduplication": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["checkedByAudit", "affectedTeamIds"],
+          "properties": {
+            "checkedByAudit": {
+              "type": "boolean"
+            },
+            "mergedIntoRequestId": {
+              "type": ["string", "null"]
+            },
+            "affectedTeamIds": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "spawnedTier0NodeId": {
+          "type": ["string", "null"],
+          "pattern": "^dyn-[a-z0-9][a-z0-9-]{1,44}$"
+        }
+      }
+    },
+    "scopeRfcDetail": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["hardGateBlocked", "budgetBurnForbidden", "ownerDecisionCard"],
+      "properties": {
+        "hardGateBlocked": {
+          "const": true,
+          "description": "硬闸拦截标志：未获主人拍板前禁止建节点、禁止派发 worker、禁止烧预算。"
+        },
+        "budgetBurnForbidden": {
+          "const": true
+        },
+        "promotedToRequestId": {
+          "type": ["string", "null"],
+          "description": "若主人拍板同意，转化生成的新 owner_feature 或 owner_core 请求 ID。"
+        },
+        "ownerDecisionCard": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["problem", "proposedScope", "estimatedCalls", "riskSummary", "recommendedOption", "options"],
+          "properties": {
+            "problem": { "type": "string", "minLength": 1 },
+            "proposedScope": { "type": "string", "minLength": 1 },
+            "estimatedCalls": { "type": "integer", "minimum": 1 },
+            "riskSummary": { "type": "string", "minLength": 1 },
+            "recommendedOption": { "type": "string", "minLength": 1 },
+            "options": {
+              "type": "array",
+              "minItems": 2,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "topologyPatch": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["addNodes", "addEdges", "updateNodeDeps", "broadcastSync"],
+      "properties": {
+        "addNodes": {
+          "type": "array",
+          "items": {
+            "$ref": "swarm-topology.schema.json#/$defs/DagNode"
+          }
+        },
+        "addEdges": {
+          "type": "array",
+          "items": {
+            "$ref": "swarm-topology.schema.json#/$defs/DagEdge"
+          }
+        },
+        "updateNodeDeps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["nodeId"],
+            "properties": {
+              "nodeId": { "type": "string", "minLength": 1 },
+              "addDependsOn": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "removeDependsOn": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        },
+        "broadcastSync": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required", "targetNodeIds"],
+          "properties": {
+            "required": { "type": "boolean" },
+            "targetNodeIds": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "rebaseOntoBranch": {
+              "type": ["string", "null"]
+            },
+            "message": {
+              "type": ["string", "null"]
+            }
+          }
+        }
+      }
+    },
+    "auditLog": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "actor", "action", "toStatus", "detail"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fromStatus": {
+            "type": ["string", "null"]
+          },
+          "toStatus": {
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "kind": { "const": "owner_feature" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "submittedBy": {
+            "properties": { "actorType": { "const": "owner" } }
+          },
+          "approval": {
+            "properties": { "requiredApprover": { "const": "none" } }
+          },
+          "validationReport": {
+            "properties": { "fundingPool": { "const": "dynamicReserve" } }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "owner_core" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "required": ["ownerCoreDetail"],
+        "properties": {
+          "submittedBy": {
+            "properties": { "actorType": { "const": "owner" } }
+          },
+          "approval": {
+            "properties": { "requiredApprover": { "const": "none" } }
+          },
+          "ownerCoreDetail": { "type": "object" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "agent_primitive_request" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "required": ["primitiveRequestDetail"],
+        "properties": {
+          "approval": {
+            "properties": { "requiredApprover": { "const": "audit-and-l0" } }
+          },
+          "primitiveRequestDetail": { "type": "object" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "agent_scope_rfc" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "required": ["scopeRfcDetail"],
+        "properties": {
+          "approval": {
+            "properties": { "requiredApprover": { "const": "owner" } }
+          },
+          "validationReport": {
+            "properties": { "fundingPool": { "const": "none" } }
+          },
+          "scopeRfcDetail": { "type": "object" },
+          "topologyPatch": { "type": "null" }
+        }
+      }
+    }
+  ]
+}

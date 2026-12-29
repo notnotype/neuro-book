@@ -42,6 +42,8 @@ product/
 !/.agents/README.md
 !/.agents/skills/
 !/.agents/skills/**
+!/.agents/schemas/
+!/.agents/schemas/**
 !/.agents/issues/
 !/.agents/issues/**
 !/.agents/works/

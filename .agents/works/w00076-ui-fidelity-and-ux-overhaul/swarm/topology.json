@@ -1,0 +1,1181 @@
+{
+  "$schema": "../../../schemas/swarm/swarm-topology.schema.json",
+  "schemaVersion": "swarm.topology/v1",
+  "swarmId": "w00076-ui-overhaul",
+  "title": "NeuroBook w00076 UI 1:1 还原与全站交互体验大修蜂群编排",
+  "description": "单一归口接管 w00076 蜂群编排：完整映射 w00066/t21 comparison-board 全部 19 项（15 份交互 HTML 活原型 + 4 组 21 张盲评高清图集），如实登记外部移交已在跑的两路业务团（S1-Writing、S4-Workflow）与底座/收尾线（doNotRespawn=true 防止重复建槽），其余新战队（S2/S3/S5/S6/S7/S8/S9）保持 standby 待命，等待 GPT-6.3 Astra 深审修订后由主人一句指令立即可开干。",
+  "project": {
+    "name": "neuro-book",
+    "repoKind": "monorepo",
+    "defaultBaseBranch": "master",
+    "worktreeStrategy": "orca-child-worktree"
+  },
+  "workRef": {
+    "system": "nbdev",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "boardArtifactId": "live-board",
+    "url": "http://127.0.0.1:4400/artifact/w00076-ui-fidelity-and-ux-overhaul/t17-swarm-command-center/live-board"
+  },
+  "integrationBranch": "integration/w76-swarm-overhaul",
+  "modelsSource": "~/.agents/MODELS.md",
+  "budgetPolicyRef": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/swarm/budget-policy.json",
+  "statePath": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/swarm/state.json",
+  "liveStatePath": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t17-swarm-command-center/artifacts/live-board/state.json",
+  "organization": {
+    "owner": {
+      "label": "主人（终审与随时热插）",
+      "decisionChannel": "nbdev-answers",
+      "canHotInject": true,
+      "finalMergeApprovalRequired": true
+    },
+    "l0Chief": {
+      "roleId": "L0-chief",
+      "name": "NeuroBook Swarm Chief（总主管）",
+      "maxDirectReports": 7,
+      "writesProductCode": false,
+      "modelRole": "l0-orchestrator",
+      "stateSingleWriter": true,
+      "responsibilities": [
+        "作为全局单一权威总控（t17-swarm-command-center/artifacts/live-board）唯一写者，维护 DAG 状态、256 席次三池账本与双闸动态调频",
+        "调度 6 个 L1 领域战队与 1 个独立横向审计团（直管跨度 7 <= 7）",
+        "尊重所有 external_running / doNotRespawn=true 外部移交在跑分支，只监控并承接其入站 Merge Train，严禁重复开槽",
+        "对所有动态变更请求执行静态无环检测、Tier 单调性校验与路径防撞检查",
+        "在专用隔离 worktree（w76-swarm-integration）串行运行 integration/w76-swarm-overhaul Merge Train，绝对零触碰主工作区 66 项未提交改动",
+        "消费 nbdev 看板主人插嘴指令并精准路由至对应 L1 战队，不中断其他在跑战队"
+      ]
+    },
+    "l1DomainTeams": [
+      {
+        "teamId": "T0-foundation",
+        "name": "底座、看板与公共原语战队",
+        "description": "独占 Tier 0 公共 UI 基元（nb-ui / nb-agent-ui / Bot 底座）与唯一权威总控看板（t17 live-board）；异步承接 Tier 1 各战队的原语补件申购单。",
+        "tier": 0,
+        "leadRole": "l1-foundation-lead",
+        "leadModelRole": "ui-restore-lead",
+        "subBudget": {
+          "allocatedCalls": 28,
+          "softCapCalls": 40,
+          "maxParallelAgents": 5
+        },
+        "ownedPaths": [
+          "packages/nb-ui/**",
+          "packages/nb-agent-ui/**",
+          "packages/neuro-book/src/ui/**",
+          "packages/neuro-book/src/plugins/bots/**",
+          "packages/dev-panel/**",
+          ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t17-swarm-command-center/**"
+        ],
+        "readOnlyPaths": [
+          ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/**"
+        ],
+        "integrationLine": "swarm/w76/t0-foundation",
+        "squadTemplates": [
+          {
+            "kind": "implement",
+            "normalSeats": 2,
+            "burstSeats": 4,
+            "modelRole": "ui-restore-worker",
+            "notes": "nb-ui、nb-agent-ui 与 Bot 面板地基 1:1 复原"
+          },
+          {
+            "kind": "verify",
+            "normalSeats": 1,
+            "burstSeats": 2,
+            "modelRole": "general-coder",
+            "notes": "nbdev 看板升级（覆盖 t17 live-board）与 Lab 2x 截图验证"
+          }
+        ]
+      },
+      {
+        "teamId": "T1-writing-world",
+        "name": "写作、设定与世界引擎战队",
+        "description": "承接写作景（已移交在跑 S1-Writing）、设定景/活页卡/RPG 档案/历法 UX（S2-Canon）、因果景/编排景/伏笔脉络轴（S3-Plot）。",
+        "tier": 1,
+        "leadRole": "l1-writing-world-lead",
+        "leadModelRole": "l1-team-lead",
+        "subBudget": {
+          "allocatedCalls": 42,
+          "softCapCalls": 56,
+          "maxParallelAgents": 9
+        },
+        "ownedPaths": [
+          "packages/neuro-book/src/plugins/writing/**",
+          "packages/neuro-book/src/plugins/editor/**",
+          "packages/neuro-book/src/plugins/canon/**",
+          "packages/nb-canon/**",
+          "packages/nb-time/**",
+          "packages/neuro-book/src/plugins/plot/**"
+        ],
+        "readOnlyPaths": [
+          "packages/nb-ui/**",
+          ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/**"
+        ],
+        "integrationLine": "swarm/w76/t1-writing-world",
+        "squadTemplates": [
+          {
+            "kind": "design",
+            "normalSeats": 2,
+            "burstSeats": 6,
+            "modelRole": "ui-design-divergent",
+            "notes": "补盲态（如历法 UX）用 Vue + Tailwind 在 Lab 草稿区出稿"
+          },
+          {
+            "kind": "implement",
+            "normalSeats": 3,
+            "burstSeats": 6,
+            "modelRole": "ui-restore-worker",
+            "notes": "S1-Writing（在跑接管）/ S2-Canon / S3-Plot 正交并行"
+          },
+          {
+            "kind": "verify",
+            "normalSeats": 1,
+            "burstSeats": 3,
+            "modelRole": "general-coder",
+            "notes": "dev:lab-embed 轻模式 2x 亮暗宽窄截图对账"
+          }
+        ]
+      },
+      {
+        "teamId": "T2-agent-workflow",
+        "name": "工作流、会话、外接 Agent 与设置战队",
+        "description": "承接工作流 R2 还原（已移交在跑 S4-Workflow）与 IDE 会话列表、外部 Agent 融合、设置窗其余页、无模型空态（S5-Sessions）。",
+        "tier": 1,
+        "leadRole": "l1-agent-workflow-lead",
+        "leadModelRole": "l1-team-lead",
+        "subBudget": {
+          "allocatedCalls": 30,
+          "softCapCalls": 42,
+          "maxParallelAgents": 6
+        },
+        "ownedPaths": [
+          "packages/nb-workflow-ui/**",
+          "packages/neuro-book/src/plugins/workflow/**",
+          "packages/neuro-book/src/plugins/agent/**",
+          "packages/neuro-book/src/plugins/settings/**",
+          "packages/neuro-book/src/plugins/models/**",
+          "packages/nb-models/**"
+        ],
+        "readOnlyPaths": [
+          "packages/nb-ui/**",
+          "packages/nb-agent-ui/**",
+          ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/**"
+        ],
+        "integrationLine": "swarm/w76/t2-agent-workflow",
+        "squadTemplates": [
+          {
+            "kind": "implement",
+            "normalSeats": 2,
+            "burstSeats": 5,
+            "modelRole": "ui-restore-worker",
+            "notes": "接管 S4-Workflow 在跑线并拉起 S5-Sessions（收编 w74/t03 R11 思考控件）"
+          },
+          {
+            "kind": "review",
+            "normalSeats": 1,
+            "burstSeats": 3,
+            "modelRole": "ux-reviewer"
+          }
+        ]
+      },
+      {
+        "teamId": "T3-discovery-tools",
+        "name": "查找、扫榜与导出工具战队",
+        "description": "承接全书智能查找与替换、AI 扫榜看板（观风志）与作品导出弹窗 1:1 还原（S6-SearchRadar）。",
+        "tier": 1,
+        "leadRole": "l1-discovery-tools-lead",
+        "leadModelRole": "l1-team-lead",
+        "subBudget": {
+          "allocatedCalls": 20,
+          "softCapCalls": 32,
+          "maxParallelAgents": 5
+        },
+        "ownedPaths": [
+          "packages/neuro-book/src/plugins/search/**",
+          "packages/neuro-book/src/plugins/radar/**",
+          "packages/nb-radar/**",
+          "packages/neuro-book/src/plugins/export/**"
+        ],
+        "readOnlyPaths": [
+          "packages/nb-ui/**",
+          ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/**"
+        ],
+        "integrationLine": "swarm/w76/t3-discovery-tools",
+        "squadTemplates": [
+          {
+            "kind": "implement",
+            "normalSeats": 2,
+            "burstSeats": 4,
+            "modelRole": "ui-restore-worker"
+          },
+          {
+            "kind": "verify",
+            "normalSeats": 1,
+            "burstSeats": 2,
+            "modelRole": "general-coder"
+          }
+        ]
+      },
+      {
+        "teamId": "T4-experience-tracks",
+        "name": "RP、行内 AI 与开书引导创新赛道战队",
+        "description": "承接 12-23 三大创新赛道终稿：RP 模式一期、行内 AI (FB-2) 与星空开书引导（S7-Tracks）。",
+        "tier": 1,
+        "leadRole": "l1-experience-tracks-lead",
+        "leadModelRole": "l1-team-lead",
+        "subBudget": {
+          "allocatedCalls": 20,
+          "softCapCalls": 32,
+          "maxParallelAgents": 5
+        },
+        "ownedPaths": [
+          "packages/neuro-book/src/plugins/roleplay/**",
+          "packages/neuro-book/src/plugins/inline-ai/**",
+          "packages/neuro-book/src/plugins/book-opening/**",
+          "packages/neuro-book/src/plugins/onboarding/**"
+        ],
+        "readOnlyPaths": [
+          "packages/nb-ui/**",
+          ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/**"
+        ],
+        "integrationLine": "swarm/w76/t4-experience-tracks",
+        "squadTemplates": [
+          {
+            "kind": "implement",
+            "normalSeats": 2,
+            "burstSeats": 4,
+            "modelRole": "ui-restore-worker"
+          }
+        ]
+      },
+      {
+        "teamId": "T5-shell-integration",
+        "name": "壳层合龙、对话 OS 与全站总验战队",
+        "description": "Tier 2 专属战队：在 Tier 0 与全部 Tier 1 节点入总装后解锁，完成 t05 壳层瘦身、t16 顶栏/切景、t06 底部后台任务、对话 OS R4 融合、t15 旧分段条终扫（S8-Shell）与全站 19 项总验收（S9-Sweep）。",
+        "tier": 2,
+        "leadRole": "l1-shell-integration-lead",
+        "leadModelRole": "ui-restore-lead",
+        "subBudget": {
+          "allocatedCalls": 25,
+          "softCapCalls": 34,
+          "maxParallelAgents": 4
+        },
+        "ownedPaths": [
+          "packages/neuro-book/src/plugins/workbench/**",
+          "packages/neuro-book/src/plugins/tasks/**",
+          "packages/nb-workbench-layout/**"
+        ],
+        "readOnlyPaths": [
+          "packages/nb-ui/**",
+          ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/**"
+        ],
+        "integrationLine": "swarm/w76/t5-shell-integration",
+        "squadTemplates": [
+          {
+            "kind": "implement",
+            "normalSeats": 2,
+            "burstSeats": 3,
+            "modelRole": "ui-restore-worker"
+          },
+          {
+            "kind": "verify",
+            "normalSeats": 1,
+            "burstSeats": 3,
+            "modelRole": "audit-commissar",
+            "notes": "Wave C Gate 2 全局唯一一次 build + check:dist + 核心 E2E 冒烟"
+          }
+        ]
+      }
+    ],
+    "auditGroup": {
+      "teamId": "C-Audit",
+      "name": "独立质量与审美监督团（政委）",
+      "readOnly": true,
+      "vetoPower": true,
+      "maxConcurrentAuditors": 6,
+      "subBudget": {
+        "allocatedCalls": 14,
+        "softCapCalls": 24,
+        "maxParallelAgents": 6
+      },
+      "modelRoles": [
+        "audit-commissar",
+        "ux-reviewer",
+        "architecture-advisor"
+      ],
+      "checkDimensions": [
+        "visual-fidelity-against-comparison-board",
+        "anti-ai-slop-and-radius-discipline",
+        "dark-mode-contrast-and-surface-hierarchy",
+        "cross-team-visual-consistency",
+        "gap-list-honesty-and-no-silent-drop",
+        "primitive-request-deduplication"
+      ]
+    },
+    "mergeTrain": {
+      "branch": "integration/w76-swarm-overhaul",
+      "serialOnly": true,
+      "protectMainWorktree": true,
+      "requireOwnerApprovalForBaseMerge": true,
+      "rebasePolicy": "rebase-onto-integration",
+      "conflictResolution": "bounce-to-l1-lead",
+      "gate1": {
+        "name": "Gate 1 · 单节点过关入总装门禁",
+        "trigger": "per-node-merge",
+        "checks": [
+          "C-Audit 独立政委 2x 并排视觉过目签发 pass",
+          "受影响单包增量 typecheck:web（经 Gate B buildTypecheckPermits 串行获取通行证）",
+          "静态正则扫描：无硬编码色值、无中文斜体、无违规 SegmentedControl 新引入",
+          "ownedPaths 边界核验：git diff --name-only 100% 落在该节点声明白名单内"
+        ],
+        "forbiddenChecks": [
+          "全仓 Playwright E2E",
+          "全仓 bun run build",
+          "全仓 Vitest/Bun 全量单测"
+        ],
+        "requiresAuditApproval": true,
+        "permitClass": "build"
+      },
+      "gate2": {
+        "name": "Gate 2 · 全波次总装终验门禁",
+        "trigger": "all-merged",
+        "checks": [
+          "bun run --cwd packages/neuro-book build",
+          "bun run --cwd packages/neuro-book check:dist",
+          "bun run docs:check --since master",
+          "bun run governance:check --since master",
+          "核心 E2E 冒烟与 19 项最终 2x 亮暗宽窄总验收报告"
+        ],
+        "forbiddenChecks": [],
+        "requiresAuditApproval": true,
+        "permitClass": "build",
+        "runCountPerWave": 1
+      }
+    }
+  },
+  "dagRules": {
+    "requireAcyclic": true,
+    "tierEdgeDirection": "non-decreasing",
+    "forbidTier1OwnedPathOverlap": true,
+    "dynamicNodeIdPrefix": "dyn-",
+    "defaultMaxReflectionRounds": 3,
+    "defaultStallTimeoutMinutes": 15
+  },
+  "nodes": [
+    {
+      "id": "S0-Board",
+      "title": "全局唯一实时视觉总控看板（t17 live-board）升级与贴图占位符收口",
+      "description": "统一升级覆盖主区已建的 w00076/t17-swarm-command-center/artifacts/live-board/，兼容旧版 nb.swarm-board/v1 字段并切换至通用 swarm.state/v1，收编已在跑的 w76-swarm-board 与 w22-nbdev-paste-placeholder。",
+      "kind": "board",
+      "wave": "Wave-A",
+      "parentTeamId": "T0-foundation",
+      "tier": 0,
+      "ownedPaths": [
+        "packages/dev-panel/**",
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t17-swarm-command-center/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "doc",
+          "label": "通用分层蜂群 Schema 架构提案",
+          "path": "docs/proposals/swarm-orchestration-schema.md"
+        },
+        {
+          "kind": "doc",
+          "label": "nbdev 命令行合同",
+          "path": "packages/dev-panel/docs/cli.md"
+        }
+      ],
+      "dependsOn": [],
+      "absorbedWork": [
+        {
+          "workId": "w00022-dev-panel",
+          "taskId": null,
+          "branch": "notnotype/w22-nbdev-paste-placeholder",
+          "active": true,
+          "doNotRespawn": true,
+          "note": "外部已在跑：nbdev 评审板 Ctrl+V 贴图自动带 [图 1][图 2] 序号占位符（勿重复派发）"
+        }
+      ],
+      "handoff": {
+        "handedOver": true,
+        "doNotRespawn": true,
+        "sourceCoordinator": "w00076-ui-sibling-chat",
+        "branches": [
+          "notnotype/w76-swarm-board",
+          "notnotype/w22-nbdev-paste-placeholder"
+        ],
+        "worktreeNames": [
+          "w76-swarm-board",
+          "w22-nbdev-paste-placeholder"
+        ],
+        "scopeNote": "已在主区建好 t17-swarm-command-center/artifacts/live-board/state.json，后续正式看板统一覆盖升级该目录，全局只留此一块权威看板。"
+      },
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "light",
+      "subBudget": {
+        "maxCalls": 8,
+        "maxParallelSeats": 2
+      },
+      "modelAssignment": {
+        "leadRole": "general-coder",
+        "workerRoles": ["general-coder"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "唯一权威看板覆盖升级在 w00076/t17-swarm-command-center/artifacts/live-board/，零改代码消费 swarm.state/v1",
+          "展示全局驾驶舱、三层 DAG、每团原定案稿 vs 2x 实装图并排对比墙与直嵌 Lab 入口",
+          "兼容 Ctrl+V 贴图占位符并通过原生提问/批注口回传主人插嘴指令给 L0"
+        ],
+        "visualCompareRequired": false,
+        "gate": "gate1"
+      },
+      "initialStatus": "external_running"
+    },
+    {
+      "id": "S0-Core",
+      "title": "公共地基：nb-ui 表面圆角控件、分段条退场与 Bot 面板 r6/Agent 景根治",
+      "description": "承接原 S0-BotCore 在跑线（t07-batch1 视觉根治 + t07-files 记忆与文件 R3），同步对齐 ui-kit-plot 控件阶梯、bot-delegates (r6) 与 scenes-agent，并为全站落地 t15 拍板的替代切换原语（Wave 1 的 t02/t03/t04 已 done）。",
+      "kind": "core",
+      "wave": "Wave-A",
+      "parentTeamId": "T0-foundation",
+      "tier": 0,
+      "ownedPaths": [
+        "packages/nb-ui/**",
+        "packages/nb-agent-ui/**",
+        "packages/neuro-book/src/ui/**",
+        "packages/neuro-book/src/plugins/bots/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "prototype-html",
+          "label": "全站控件展示台 & 伏笔脉络轴 (t17 r3)",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ui-kit-plot/index.html",
+          "url": "http://127.0.0.1:4400/artifact/w00066-workbench-redesign/t21-design-fidelity-audit/comparison-board"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "Bot 聊天 / 委托单切换终稿 (r6)",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/bot-delegates/index.html"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "Agent 景（同步 Bot r6）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-agent/index.html"
+        },
+        {
+          "kind": "task",
+          "label": "t07 Bot 面板视觉根治",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t07-fidelity-bot-chat-delegates/README.md"
+        },
+        {
+          "kind": "task",
+          "label": "t15 全站停用分段切换条",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t15-replace-segmented-control/README.md"
+        }
+      ],
+      "dependsOn": [],
+      "absorbedWork": [
+        {
+          "workId": "w00076-ui-fidelity-and-ux-overhaul",
+          "taskId": "t07-fidelity-bot-chat-delegates",
+          "branch": "notnotype/w76-t07-batch1",
+          "active": true,
+          "doNotRespawn": true,
+          "note": "外部已在跑：BotPanelShowcase 8 P0 + 8 P1 视觉根治（勿重复派发）"
+        },
+        {
+          "workId": "w00076-ui-fidelity-and-ux-overhaul",
+          "taskId": "t07-fidelity-bot-chat-delegates",
+          "branch": "notnotype/w76-t07-files-r2a",
+          "active": true,
+          "doNotRespawn": true,
+          "note": "外部已在跑：t07-files 记忆与文件 R3 交互评审收尾（勿重复派发）"
+        },
+        {
+          "workId": "w00076-ui-fidelity-and-ux-overhaul",
+          "taskId": "t15-replace-segmented-control",
+          "branch": "notnotype/w76-t15-switch-options",
+          "active": false,
+          "doNotRespawn": false,
+          "note": "落地 t15 拍板的无底槽浮起切换与刻度线档位至 nb-ui"
+        }
+      ],
+      "handoff": {
+        "handedOver": true,
+        "doNotRespawn": true,
+        "sourceCoordinator": "w00076-ui-sibling-chat",
+        "branches": [
+          "notnotype/w76-t07-batch1"
+        ],
+        "worktreeNames": [
+          "w76-t07-batch1"
+        ],
+        "scopeNote": "对应原 live-board 中的 S0-BotCore，正在做 Bot 面板视觉根治与记忆页 R3，接管后直接承接其入站 Merge Train。"
+      },
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "browser",
+      "subBudget": {
+        "maxCalls": 20,
+        "maxParallelSeats": 4
+      },
+      "modelAssignment": {
+        "leadRole": "ui-restore-lead",
+        "workerRoles": ["ui-restore-worker", "general-coder"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "全族控件亮暗 2x 截图对齐 ui-kit-plot，nb-ui 提供 t15 替代切换原语且向后兼容",
+          "Bot 主页聊天/委托单切换与三层侧栏 1:1 还原 bot-delegates (r6) 与 scenes-agent",
+          "t07-batch1 与 t07-files 产物经 C-Audit 过目后串行合入 integration/w76-swarm-overhaul"
+        ],
+        "visualCompareRequired": true,
+        "labFixtures": ["BotPanelShowcase"],
+        "gate": "gate1"
+      },
+      "initialStatus": "external_running"
+    },
+    {
+      "id": "S1-Writing",
+      "title": "写作景：本章剧情、此刻与设定与精装目录（外部移交在跑）",
+      "kind": "domain",
+      "wave": "Wave-B",
+      "parentTeamId": "T1-writing-world",
+      "tier": 1,
+      "ownedPaths": [
+        "packages/neuro-book/src/plugins/writing/**",
+        "packages/neuro-book/src/plugins/editor/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "prototype-html",
+          "label": "写作景（含本章剧情 & 此刻与设定）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-writing/index.html"
+        },
+        {
+          "kind": "task",
+          "label": "t08 本章剧情与此刻与设定",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t08-fidelity-chapter-story-and-now/README.md"
+        }
+      ],
+      "dependsOn": ["S0-Core"],
+      "handoff": {
+        "handedOver": true,
+        "doNotRespawn": true,
+        "sourceCoordinator": "w00076-ui-sibling-chat",
+        "branches": ["notnotype/w76-swarm-s1-writing"],
+        "worktreeNames": ["w76-swarm-s1-writing"],
+        "scopeNote": "已先以局部 token fallback 并行起跑（t08），接管后严禁重复开槽，待其过政委关且 S0-Core 入站后串行合入 integration/w76-swarm-overhaul。"
+      },
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "browser",
+      "subBudget": {
+        "maxCalls": 14,
+        "maxParallelSeats": 3
+      },
+      "modelAssignment": {
+        "leadRole": "l1-team-lead",
+        "workerRoles": ["ui-restore-worker", "general-coder"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "本章剧情与此刻与设定右侧栏 1:1 还原 scenes-writing 层次排印与微动效（根治图#9 裸平列表感）",
+          "精装目录紧凑/含细纲切换对齐定案稿，亮暗 2x 截图通过 C-Audit 验收"
+        ],
+        "visualCompareRequired": true,
+        "gate": "gate1"
+      },
+      "initialStatus": "external_running"
+    },
+    {
+      "id": "S2-Canon",
+      "title": "设定景目录树、活页设定卡、RPG 档案卡与历法 UX 实装",
+      "kind": "domain",
+      "wave": "Wave-B",
+      "parentTeamId": "T1-writing-world",
+      "tier": 1,
+      "ownedPaths": [
+        "packages/neuro-book/src/plugins/canon/**",
+        "packages/nb-canon/**",
+        "packages/nb-time/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "prototype-html",
+          "label": "设定景（目录树 + 活页设定）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-canon/index.html"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "剧情设定条目页活页卡 (t17)",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/canon-entry/index.html"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "赛道 1：RPG 角色档案卡终稿",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/track1-canon-rpg/index.html"
+        }
+      ],
+      "dependsOn": ["S0-Core"],
+      "absorbedWork": [
+        {
+          "workId": "w00076-ui-fidelity-and-ux-overhaul",
+          "taskId": "t15-replace-segmented-control",
+          "branch": "notnotype/w76-t15-batch2-canon",
+          "active": true,
+          "doNotRespawn": true,
+          "note": "外部已在跑：t15-batch2-canon 设定侧分段条替换（勿重复派发）"
+        },
+        {
+          "workId": "w00076-ui-fidelity-and-ux-overhaul",
+          "taskId": "t15-replace-segmented-control",
+          "branch": "notnotype/w76-cal-ux-r1a",
+          "active": true,
+          "doNotRespawn": true,
+          "note": "外部已在跑：历法 UX R1 三席盲评（w76-cal-ux-r1a/b/c，勿重复派发；收齐后由本节点承接实装）"
+        }
+      ],
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "browser",
+      "subBudget": {
+        "maxCalls": 14,
+        "maxParallelSeats": 3
+      },
+      "modelAssignment": {
+        "leadRole": "l1-team-lead",
+        "workerRoles": ["ui-restore-worker", "ui-design-divergent"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "设定景目录树对齐 scenes-canon，1 活页卡 = 1 模块与时光书签带对齐 canon-entry",
+          "RPG 角色档案卡对齐 track1-canon-rpg，并无缝合入 t15-batch2-canon 与历法 UX R1 定案"
+        ],
+        "visualCompareRequired": true,
+        "gate": "gate1"
+      },
+      "initialStatus": "standby"
+    },
+    {
+      "id": "S3-Plot",
+      "title": "因果景（真因果网 × 伏笔 × 知情）、编排景（章节编排 + 伏笔丝弦）与伏笔脉络轴",
+      "kind": "domain",
+      "wave": "Wave-B",
+      "parentTeamId": "T1-writing-world",
+      "tier": 1,
+      "ownedPaths": [
+        "packages/neuro-book/src/plugins/plot/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "prototype-html",
+          "label": "因果景（真因果网图 × 伏笔 × 知情）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-causal/index.html"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "编排景（章节编排 + 伏笔丝弦）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/scenes-arrange/index.html"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "伏笔脉络轴对照 (t17 r3)",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ui-kit-plot/index.html"
+        }
+      ],
+      "dependsOn": ["S0-Core"],
+      "absorbedWork": [
+        {
+          "workId": "w00076-ui-fidelity-and-ux-overhaul",
+          "taskId": "t15-replace-segmented-control",
+          "branch": null,
+          "active": false,
+          "doNotRespawn": false,
+          "note": "完成 plot 插件内全部分段切换条第 3 批清零"
+        }
+      ],
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "browser",
+      "subBudget": {
+        "maxCalls": 14,
+        "maxParallelSeats": 3
+      },
+      "modelAssignment": {
+        "leadRole": "l1-team-lead",
+        "workerRoles": ["ui-restore-worker", "general-coder"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "因果景顶栏、过滤与零挤压抽屉对齐 scenes-causal",
+          "编排景伏笔丝弦与跨章伏笔对齐 scenes-arrange（配合 S8-Shell 消除图#13 双重底栏）",
+          "伏笔脉络轴还原 ui-kit-plot 并清零 plot 分段条"
+        ],
+        "visualCompareRequired": true,
+        "gate": "gate1"
+      },
+      "initialStatus": "standby"
+    },
+    {
+      "id": "S4-Workflow",
+      "title": "工作流运行视图 nb-workflow-ui R2 定案（外部移交在跑）",
+      "kind": "domain",
+      "wave": "Wave-B",
+      "parentTeamId": "T2-agent-workflow",
+      "tier": 1,
+      "ownedPaths": [
+        "packages/nb-workflow-ui/**",
+        "packages/neuro-book/src/plugins/workflow/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "gallery-image",
+          "label": "工作流 R2 · 丙底写作管线 L0/L1 亮色",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-c-01.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "工作流 R2 · 丙底 Agent 编排与 320px 气泡卡",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-c-02.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "工作流 R2 · 丙底多 Tick 与 BatchGroup",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-c-03.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "工作流 R2 · 丙底暗色耗时时间线",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-c-04.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "工作流 R2 · 甲（点阵/缩放/绿闪电/因果高亮）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-a-01.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "工作流 R2 · 乙（阶段分组时间线 + 裁印）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/wf-b-04.webp"
+        },
+        {
+          "kind": "task",
+          "label": "t09 工作流运行视图 1:1 还原",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t09-fidelity-workflow-ui/README.md"
+        }
+      ],
+      "dependsOn": [],
+      "handoff": {
+        "handedOver": true,
+        "doNotRespawn": true,
+        "sourceCoordinator": "w00076-ui-sibling-chat",
+        "branches": ["notnotype/w76-swarm-s4-workflow"],
+        "worktreeNames": ["w76-swarm-s4-workflow"],
+        "scopeNote": "独立包 nb-workflow-ui 与主应用零冲突，已率先并行起跑（t09），接管后严禁重复开槽，直接承接政委验收与 Merge Train。"
+      },
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "browser",
+      "subBudget": {
+        "maxCalls": 12,
+        "maxParallelSeats": 2
+      },
+      "modelAssignment": {
+        "leadRole": "l1-team-lead",
+        "workerRoles": ["ui-restore-worker"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "横向单轨卷轴 + 微缩点链（丙底）、点阵缩放绿闪电因果高亮（甲）、阶段分组时间线与朱红裁印（乙）全部 1:1 到位",
+          "侧栏窄态与全幅亮暗 2x 截图通过 C-Audit 验收"
+        ],
+        "visualCompareRequired": true,
+        "gate": "gate1"
+      },
+      "initialStatus": "external_running"
+    },
+    {
+      "id": "S5-Sessions",
+      "title": "IDE 会话列表、外接 Agent 融合、设置窗其余页、无模型空态与 models Fixture",
+      "kind": "domain",
+      "wave": "Wave-B",
+      "parentTeamId": "T2-agent-workflow",
+      "tier": 1,
+      "ownedPaths": [
+        "packages/neuro-book/src/plugins/agent/**",
+        "packages/neuro-book/src/plugins/settings/**",
+        "packages/neuro-book/src/plugins/models/**",
+        "packages/nb-models/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "prototype-html",
+          "label": "IDE 右栏 Bot 终稿 (t15)",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ide-bots/index.html"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "IDE 设置窗其余页终稿 (t15)",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ide-settings/index.html"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "无模型空态终稿 (t15)",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/ide-nomodel/index.html"
+        },
+        {
+          "kind": "task",
+          "label": "t10 会话列表与外部 Agent 重做",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t10-fidelity-sessions-and-ext-agent/README.md"
+        },
+        {
+          "kind": "task",
+          "label": "t14 设置窗口对账（模型页主体已 done）",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t14-settings-audit-models-page/README.md"
+        }
+      ],
+      "dependsOn": ["S0-Core"],
+      "absorbedWork": [
+        {
+          "workId": "w00074-external-agents-in-main-chat",
+          "taskId": "t03-external-in-main-chat",
+          "branch": "notnotype/w74-t03-star",
+          "active": true,
+          "doNotRespawn": true,
+          "note": "外部已在跑：w74/t03 外部 Agent 并入主对话 + 思考控件 R11 评审收尾（勿重复派发，收齐后由本节点并轨）"
+        }
+      ],
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "browser",
+      "subBudget": {
+        "maxCalls": 18,
+        "maxParallelSeats": 4
+      },
+      "modelAssignment": {
+        "leadRole": "l1-team-lead",
+        "workerRoles": ["ui-restore-worker", "general-coder"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "会话列表去除裸 markdown 链接并重做紧凑行高（图#7），外部 Agent 对齐 ide-bots 与 w74/t03",
+          "设置窗其余全部页对齐 ide-settings，无模型空态对齐 ide-nomodel，补齐 3 个缺失 models Lab fixture"
+        ],
+        "visualCompareRequired": true,
+        "gate": "gate1"
+      },
+      "initialStatus": "standby"
+    },
+    {
+      "id": "S6-SearchRadar",
+      "title": "全书智能查找与替换、AI 扫榜看板（观风志）与作品导出弹窗",
+      "kind": "domain",
+      "wave": "Wave-B",
+      "parentTeamId": "T3-discovery-tools",
+      "tier": 1,
+      "ownedPaths": [
+        "packages/neuro-book/src/plugins/search/**",
+        "packages/neuro-book/src/plugins/radar/**",
+        "packages/nb-radar/**",
+        "packages/neuro-book/src/plugins/export/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "gallery-image",
+          "label": "全书查找 R1 · 丙（亮色双栏浮窗）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-c-01.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "全书查找 R1 · 丙（安全替换 Diff）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-c-02.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "全书查找 R1 · 丙（侧边分屏页）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-c-03.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "全书查找 R1 · 丙（暗色纸墨）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-c-04.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "全书查找 R1 · 乙（引语过滤与别名标注）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/search-b-01.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "AI 扫榜 R1 · 甲（亮色番茄总览）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-a-01.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "AI 扫榜 R1 · 甲（起点单书与段评突刺）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-a-02.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "AI 扫榜 R1 · 甲（暗色刺猬猫）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-a-03.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "AI 扫榜 R1 · 丙（右侧三段上下文）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-c-02.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "AI 扫榜 R1 · 乙（StyleLab 导出与争议评）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/radar-b-02.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "导出弹窗 · 丙（EPUB 亮色）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/export-c-01.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "导出弹窗 · 丙（暗色完成态）",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/export-c-03.webp"
+        }
+      ],
+      "dependsOn": ["S0-Core"],
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "browser",
+      "subBudget": {
+        "maxCalls": 20,
+        "maxParallelSeats": 4
+      },
+      "modelAssignment": {
+        "leadRole": "l1-team-lead",
+        "workerRoles": ["ui-restore-worker", "general-coder"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "全书查找替换还原丙主视觉 + 乙引语过滤/别名标注（亮暗与分屏）",
+          "观风志扫榜看板还原甲骨架 + 丙三段上下文/异动热词 + 乙 StyleLab 导出标识",
+          "导出弹窗还原丙亮暗双态并通过 C-Audit 2x 并排验收"
+        ],
+        "visualCompareRequired": true,
+        "gate": "gate1"
+      },
+      "initialStatus": "standby"
+    },
+    {
+      "id": "S7-Tracks",
+      "title": "RP 模式一期、行内 AI (FB-2) 与星空开书引导 1:1 还原",
+      "kind": "domain",
+      "wave": "Wave-B",
+      "parentTeamId": "T4-experience-tracks",
+      "tier": 1,
+      "ownedPaths": [
+        "packages/neuro-book/src/plugins/roleplay/**",
+        "packages/neuro-book/src/plugins/inline-ai/**",
+        "packages/neuro-book/src/plugins/book-opening/**",
+        "packages/neuro-book/src/plugins/onboarding/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "prototype-html",
+          "label": "赛道 2：RP 模式一期终稿",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/track2-rp-v1/index.html"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "赛道 3：行内 AI（FB-2）终稿",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/track3-inline-ai/index.html"
+        },
+        {
+          "kind": "prototype-html",
+          "label": "赛道 4：星空开书引导终稿",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/prototypes/track4-book-start/index.html"
+        }
+      ],
+      "dependsOn": ["S0-Core"],
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "browser",
+      "subBudget": {
+        "maxCalls": 20,
+        "maxParallelSeats": 4
+      },
+      "modelAssignment": {
+        "leadRole": "l1-team-lead",
+        "workerRoles": ["ui-restore-worker", "general-coder"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "RP 模式一期主舞台与右侧状态栏对齐 track2-rp-v1",
+          "行内 AI (FB-2) 浮层与改写反馈对齐 track3-inline-ai",
+          "星空开书引导与效率表单对齐 track4-book-start 并通过亮暗 2x 政委验收"
+        ],
+        "visualCompareRequired": true,
+        "gate": "gate1"
+      },
+      "initialStatus": "standby"
+    },
+    {
+      "id": "S8-Shell",
+      "title": "Tier 2 壳层合龙：t05 壳层瘦身、t16 顶栏/切景、t06 底部任务栏、对话 OS R4 与 t15 清零",
+      "kind": "domain",
+      "wave": "Wave-C",
+      "parentTeamId": "T5-shell-integration",
+      "tier": 2,
+      "ownedPaths": [
+        "packages/neuro-book/src/plugins/workbench/**",
+        "packages/neuro-book/src/plugins/tasks/**",
+        "packages/nb-workbench-layout/**"
+      ],
+      "readOnlyRefs": [
+        {
+          "kind": "gallery-image",
+          "label": "对话 OS R4 · 桌面静谧首屏",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/diag-r4-d1.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "对话 OS R4 · 桌面双窗对照",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/diag-r4-d3.webp"
+        },
+        {
+          "kind": "gallery-image",
+          "label": "对话 OS R4 · 移动首屏",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/galleries/diag-r4-m1.webp"
+        },
+        {
+          "kind": "task",
+          "label": "t05 壳层席位瘦身",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t05-workbench-shell-slot-slimming/README.md"
+        },
+        {
+          "kind": "task",
+          "label": "t06 IDE 底部面板与后台任务",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t06-ide-bottom-panel-and-tasks/README.md"
+        },
+        {
+          "kind": "task",
+          "label": "t16 顶栏落位与切景动效",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t16-t16-scene-switch-polish/README.md"
+        }
+      ],
+      "dependsOn": [
+        "S0-Core",
+        "S1-Writing",
+        "S2-Canon",
+        "S3-Plot",
+        "S4-Workflow",
+        "S5-Sessions",
+        "S6-SearchRadar",
+        "S7-Tracks"
+      ],
+      "absorbedWork": [
+        {
+          "workId": "w00076-ui-fidelity-and-ux-overhaul",
+          "taskId": "t05-workbench-shell-slot-slimming",
+          "branch": null,
+          "active": false,
+          "doNotRespawn": false,
+          "note": "按 right-review 稿三拍板落地右轨瘦身、底角两态、左栏拆因果/设定及消除图#13 双重底栏"
+        },
+        {
+          "workId": "w00076-ui-fidelity-and-ux-overhaul",
+          "taskId": "t16-t16-scene-switch-polish",
+          "branch": "notnotype/w76-t16-perf-blank",
+          "active": false,
+          "doNotRespawn": false,
+          "note": "合入 A/C/D/E 切景动效与顶栏方案 A"
+        }
+      ],
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "browser",
+      "subBudget": {
+        "maxCalls": 17,
+        "maxParallelSeats": 3
+      },
+      "modelAssignment": {
+        "leadRole": "ui-restore-lead",
+        "workerRoles": ["ui-restore-worker"],
+        "reviewerRole": "audit-commissar"
+      },
+      "acceptance": {
+        "criteria": [
+          "t05 壳层瘦身（图#2/#6/#10/#13）、t06 底部后台任务面板（图#14）与 t16 切景/顶栏全部合龙",
+          "对话 OS R4 桌面与移动壳层入口视觉对齐 diag-r4-* 图集",
+          "全站残留 SegmentedControl 清零且工作台交互顺畅"
+        ],
+        "visualCompareRequired": true,
+        "gate": "gate1"
+      },
+      "initialStatus": "standby"
+    },
+    {
+      "id": "S9-Sweep",
+      "title": "全站 19 项最终 2x 总验收与 Gate 2 唯一一次全量验证",
+      "kind": "gate",
+      "wave": "Wave-C",
+      "parentTeamId": "T5-shell-integration",
+      "tier": 2,
+      "ownedPaths": [],
+      "readOnlyRefs": [
+        {
+          "kind": "doc",
+          "label": "comparison-board 总对照板入口",
+          "path": ".agents/works/w00066-workbench-redesign/tasks/t21-design-fidelity-audit/artifacts/comparison-board/index.html",
+          "url": "http://127.0.0.1:4400/artifact/w00066-workbench-redesign/t21-design-fidelity-audit/comparison-board"
+        },
+        {
+          "kind": "task",
+          "label": "t11 全量扫尾与总验收",
+          "path": ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t11-fidelity-full-audit-sweep/README.md"
+        }
+      ],
+      "dependsOn": ["S8-Shell"],
+      "maxReflectionRounds": 2,
+      "stallTimeoutMinutes": 30,
+      "heavyClass": "build",
+      "subBudget": {
+        "maxCalls": 8,
+        "maxParallelSeats": 2
+      },
+      "modelAssignment": {
+        "leadRole": "audit-commissar",
+        "workerRoles": ["audit-commissar", "general-coder"],
+        "reviewerRole": "architecture-advisor"
+      },
+      "acceptance": {
+        "criteria": [
+          "comparison-board 全部 19 项（15 HTML + 4 图集）逐项产出 2x 真机最终并排图并附差异账本",
+          "integration/w76-swarm-overhaul 通过 Gate 2 唯一一次 build + check:dist + docs:check + governance:check + 核心 E2E 冒烟",
+          "生成面向主人的终审合入报告，等待主人点头后才合入 master"
+        ],
+        "visualCompareRequired": true,
+        "gate": "gate2"
+      },
+      "initialStatus": "standby"
+    }
+  ],
+  "edges": [
+    {
+      "from": "S0-Core",
+      "to": "S8-Shell",
+      "kind": "sync-broadcast",
+      "rationale": "Tier 0 公共原语与 Bot 底座入站 Merge Train 时自动广播在跑战队与 Tier 2 壳层同步基准"
+    }
+  ]
+}

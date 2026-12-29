@@ -1,0 +1,532 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobook.dev/schemas/swarm/v1/swarm-state.schema.json",
+  "title": "Universal Swarm Live State Snapshot & Command Center Data Protocol",
+  "description": "任意项目按本契约写入 state.json，即可零改代码复用通用实时视觉总控面板（Draft 2020-12）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "swarmId",
+    "title",
+    "projectName",
+    "topologyRef",
+    "budgetPolicyRef",
+    "stateRevision",
+    "updatedAt",
+    "lifecyclePhase",
+    "integrationBranch",
+    "cockpit",
+    "teams",
+    "nodes",
+    "changeRequests",
+    "ownerCommands",
+    "recentEvents"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": "swarm.state/v1"
+    },
+    "swarmId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "projectName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "topologyRef": {
+      "type": "string",
+      "minLength": 1
+    },
+    "budgetPolicyRef": {
+      "type": "string",
+      "minLength": 1
+    },
+    "stateRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "单调递增版本号；单写者 L0 每次原子替换 state.json 时 +1。"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lifecyclePhase": {
+      "type": "string",
+      "enum": [
+        "standby",
+        "running",
+        "draining",
+        "paused",
+        "awaiting_owner_merge",
+        "completed",
+        "aborted"
+      ]
+    },
+    "integrationBranch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "headSha", "mergedNodeIds", "mergeQueue"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^integration/[a-z0-9][a-z0-9._/-]{1,80}$"
+        },
+        "worktreeName": {
+          "type": ["string", "null"],
+          "description": "承载 Merge Train 的专用隔离 worktree 名称（绝不指向主工作区）。"
+        },
+        "headSha": {
+          "type": ["string", "null"]
+        },
+        "mergedNodeIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        },
+        "mergeQueue": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["nodeId", "queuedAt", "priority", "gate1Status", "attempts"],
+            "properties": {
+              "nodeId": { "type": "string" },
+              "queuedAt": { "type": "string", "format": "date-time" },
+              "priority": { "type": "string", "enum": ["normal", "urgent"] },
+              "gate1Status": { "type": "string", "enum": ["pending", "running", "passed", "failed"] },
+              "attempts": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "cockpit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agents", "budget", "hostTelemetry", "permits", "quotas", "auditSummary"],
+      "properties": {
+        "agents": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["active", "effectiveCap", "hardCap", "standby", "paused", "needsOwner"],
+          "properties": {
+            "active": { "type": "integer", "minimum": 0 },
+            "effectiveCap": { "type": "integer", "minimum": 1 },
+            "hardCap": { "type": "integer", "minimum": 1 },
+            "standby": { "type": "integer", "minimum": 0 },
+            "paused": { "type": "integer", "minimum": 0 },
+            "needsOwner": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["totalCalls", "spentCalls", "remainingCalls", "pools"],
+          "properties": {
+            "totalCalls": { "type": "integer", "minimum": 1 },
+            "spentCalls": { "type": "integer", "minimum": 0 },
+            "remainingCalls": { "type": "integer", "minimum": 0 },
+            "pools": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["mainline", "rework", "dynamicReserve"],
+              "properties": {
+                "mainline": { "$ref": "#/$defs/BudgetPoolCounter" },
+                "rework": { "$ref": "#/$defs/BudgetPoolCounter" },
+                "dynamicReserve": { "$ref": "#/$defs/BudgetPoolCounter" }
+              }
+            }
+          }
+        },
+        "hostTelemetry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sampledAt",
+            "cpuCores",
+            "totalMemoryGiB",
+            "availableMemoryGiB",
+            "swapUsedGiB",
+            "swapGrowthMiBPerMin",
+            "load1m",
+            "load5m",
+            "load15m",
+            "limitingGate"
+          ],
+          "properties": {
+            "sampledAt": { "type": "string", "format": "date-time" },
+            "cpuCores": { "type": "integer", "minimum": 1 },
+            "totalMemoryGiB": { "type": "number", "exclusiveMinimum": 0 },
+            "availableMemoryGiB": { "type": "number", "minimum": 0 },
+            "swapUsedGiB": { "type": "number", "minimum": 0 },
+            "swapGrowthMiBPerMin": { "type": "number" },
+            "load1m": { "type": "number", "minimum": 0 },
+            "load5m": { "type": "number", "minimum": 0 },
+            "load15m": { "type": "number", "minimum": 0 },
+            "limitingGate": {
+              "type": "string",
+              "enum": ["hardCap", "ramTier", "loadTier", "tokenTier", "swapGuard"]
+            }
+          }
+        },
+        "permits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["buildTypecheck", "browserPreview"],
+          "properties": {
+            "buildTypecheck": { "$ref": "#/$defs/PermitState" },
+            "browserPreview": { "$ref": "#/$defs/PermitState" }
+          }
+        },
+        "quotas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "provider",
+              "bucket",
+              "fiveHourUsedPct",
+              "sevenDayUsedPct",
+              "status"
+            ],
+            "properties": {
+              "provider": { "type": "string", "minLength": 1 },
+              "bucket": { "type": "string", "minLength": 1 },
+              "fiveHourUsedPct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+              "fiveHourResetAt": { "type": ["string", "null"], "format": "date-time" },
+              "sevenDayUsedPct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+              "sevenDayResetAt": { "type": ["string", "null"], "format": "date-time" },
+              "status": {
+                "type": "string",
+                "enum": ["healthy", "drain_priority", "sleep_protect", "sprint_window", "exhausted", "unknown"]
+              },
+              "activeModeNote": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "auditSummary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["greenCount", "yellowCount", "redCount", "activeVetoCount"],
+          "properties": {
+            "greenCount": { "type": "integer", "minimum": 0 },
+            "yellowCount": { "type": "integer", "minimum": 0 },
+            "redCount": { "type": "integer", "minimum": 0 },
+            "activeVetoCount": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "teams": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "teamId",
+          "name",
+          "tier",
+          "status",
+          "allocatedCalls",
+          "spentCalls",
+          "activeAgents",
+          "nodeIds"
+        ],
+        "properties": {
+          "teamId": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "tier": { "type": "integer", "enum": [0, 1, 2] },
+          "status": {
+            "type": "string",
+            "enum": ["standby", "active", "blocked", "completed", "paused"]
+          },
+          "allocatedCalls": { "type": "integer", "minimum": 0 },
+          "spentCalls": { "type": "integer", "minimum": 0 },
+          "activeAgents": { "type": "integer", "minimum": 0 },
+          "nodeIds": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/NodeLiveState"
+      }
+    },
+    "changeRequests": {
+      "type": "array",
+      "description": "提案候选池（RFC / 缺件申购单 / 主人热插记录的轻量索引，完整记录在 change-requests/<id>.json）。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requestId", "kind", "title", "status", "submittedAt", "submittedBy", "requiresOwnerAction"],
+        "properties": {
+          "requestId": { "type": "string", "minLength": 1 },
+          "kind": {
+            "type": "string",
+            "enum": ["owner_feature", "owner_core", "agent_primitive_request", "agent_scope_rfc"]
+          },
+          "title": { "type": "string", "minLength": 1 },
+          "status": {
+            "type": "string",
+            "enum": ["submitted", "validating", "approved", "applied", "deferred_to_backlog", "rejected", "rolled_back"]
+          },
+          "submittedAt": { "type": "string", "format": "date-time" },
+          "submittedBy": { "type": "string", "minLength": 1 },
+          "requiresOwnerAction": { "type": "boolean" },
+          "recordPath": { "type": ["string", "null"] },
+          "summary": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "ownerCommands": {
+      "type": "array",
+      "description": "主人随时插嘴指令队列。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["commandId", "receivedAt", "source", "targetNodeId", "intent", "message", "status"],
+        "properties": {
+          "commandId": { "type": "string", "minLength": 1 },
+          "receivedAt": { "type": "string", "format": "date-time" },
+          "source": {
+            "type": "string",
+            "enum": ["nbdev-answer", "nbdev-annotation", "swarm-inbox", "orca-chat", "cli"]
+          },
+          "targetNodeId": {
+            "type": ["string", "null"],
+            "description": "null 表示全局指令，非空表示定向路由至指定节点。"
+          },
+          "intent": {
+            "type": "string",
+            "enum": ["feedback", "approve", "pause", "resume", "cancel", "inject_feature", "inject_core", "budget_override"]
+          },
+          "message": { "type": "string", "minLength": 1 },
+          "attachmentPaths": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "status": {
+            "type": "string",
+            "enum": ["queued", "routed", "applied", "acknowledged"]
+          },
+          "handledAt": { "type": ["string", "null"], "format": "date-time" },
+          "l0Response": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "recentEvents": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "level", "category", "message"],
+        "properties": {
+          "at": { "type": "string", "format": "date-time" },
+          "level": { "type": "string", "enum": ["info", "warn", "error"] },
+          "category": {
+            "type": "string",
+            "enum": ["lifecycle", "dispatch", "reflection", "audit", "merge", "throttle", "change_request", "owner_command"]
+          },
+          "nodeId": { "type": ["string", "null"] },
+          "message": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "BudgetPoolCounter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allocated", "spent"],
+      "properties": {
+        "allocated": { "type": "integer", "minimum": 0 },
+        "spent": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "PermitState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inUse", "limit", "holders"],
+      "properties": {
+        "inUse": { "type": "integer", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 1 },
+        "holders": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "NodeLiveState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeId",
+        "title",
+        "parentTeamId",
+        "tier",
+        "wave",
+        "kind",
+        "status",
+        "activeSeats",
+        "callsSpent",
+        "reflectionRound",
+        "maxReflectionRounds",
+        "worktree",
+        "blockedBy",
+        "visualEvidence"
+      ],
+      "properties": {
+        "nodeId": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "parentTeamId": { "type": "string", "minLength": 1 },
+        "tier": { "type": "integer", "enum": [0, 1, 2] },
+        "wave": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["core", "domain", "squad", "gate", "board", "dynamic"]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "standby",
+            "blocked",
+            "external_running",
+            "running",
+            "reflecting",
+            "auditing",
+            "queued_merge",
+            "merged",
+            "needs_owner",
+            "paused"
+          ]
+        },
+        "handoff": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["doNotRespawn", "branches"],
+          "properties": {
+            "doNotRespawn": { "type": "boolean" },
+            "branches": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "note": { "type": ["string", "null"] }
+          },
+          "description": "外部移交在跑分支记录；doNotRespawn=true 时 UI 标示外部接管徽章并禁用重复派发。"
+        },
+        "activeSeats": { "type": "integer", "minimum": 0 },
+        "callsSpent": { "type": "integer", "minimum": 0 },
+        "reflectionRound": { "type": "integer", "minimum": 0 },
+        "maxReflectionRounds": { "type": "integer", "minimum": 1 },
+        "worktree": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["branch", "path", "orcaDispatchId"],
+          "properties": {
+            "branch": { "type": ["string", "null"] },
+            "path": { "type": ["string", "null"] },
+            "orcaDispatchId": { "type": ["string", "null"] }
+          }
+        },
+        "lastHeartbeatAt": { "type": ["string", "null"], "format": "date-time" },
+        "stalledSince": { "type": ["string", "null"], "format": "date-time" },
+        "blockedBy": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "visualEvidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["references", "latestCaptures", "labEmbed", "auditVerdict", "gapList"],
+          "properties": {
+            "references": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["label", "kind", "path"],
+                "properties": {
+                  "label": { "type": "string", "minLength": 1 },
+                  "kind": { "type": "string", "enum": ["prototype-html", "gallery-image", "doc"] },
+                  "path": { "type": "string", "minLength": 1 },
+                  "url": { "type": ["string", "null"] }
+                }
+              }
+            },
+            "latestCaptures": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["label", "theme", "viewport", "imagePath", "capturedAt", "round"],
+                "properties": {
+                  "label": { "type": "string", "minLength": 1 },
+                  "theme": { "type": "string", "enum": ["light", "dark"] },
+                  "viewport": { "type": "string", "enum": ["desktop", "narrow", "mobile"] },
+                  "imagePath": { "type": "string", "minLength": 1 },
+                  "capturedAt": { "type": "string", "format": "date-time" },
+                  "round": { "type": "integer", "minimum": 1 }
+                }
+              }
+            },
+            "labEmbed": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["component"],
+              "properties": {
+                "component": { "type": "string", "minLength": 1 },
+                "scene": { "type": ["string", "null"] },
+                "checkout": { "type": ["string", "null"] },
+                "vp": { "type": ["string", "null"] },
+                "theme": { "type": ["string", "null"] }
+              }
+            },
+            "auditVerdict": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "defectCount"],
+              "properties": {
+                "status": { "type": "string", "enum": ["pending", "pass", "warn", "reject"] },
+                "reviewer": { "type": ["string", "null"] },
+                "reviewedAt": { "type": ["string", "null"], "format": "date-time" },
+                "comment": { "type": ["string", "null"] },
+                "defectCount": { "type": "integer", "minimum": 0 }
+              }
+            },
+            "gapList": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["item", "kind", "severity"],
+                "properties": {
+                  "item": { "type": "string", "minLength": 1 },
+                  "kind": { "type": "string", "enum": ["missing", "diff", "blocked-backend", "deferred"] },
+                  "severity": { "type": "string", "enum": ["p0", "p1", "p2"] },
+                  "note": { "type": ["string", "null"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

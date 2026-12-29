@@ -1,0 +1,553 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobook.dev/schemas/swarm/v1/swarm-budget-policy.schema.json",
+  "title": "Universal Swarm Dual-Gate Budget & Throttling Policy",
+  "description": "32 席并行 / 256 预算三池 + 闸门 A（宿主机与配额动态席位）+ 闸门 B（重算通行证信号量池）+ MODELS.md 路由联动策略（Draft 2020-12）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "policyId",
+    "modelsSource",
+    "concurrency",
+    "callBudget",
+    "hostProfile",
+    "gateAEffectiveSlots",
+    "gateBHeavyPermits",
+    "modelRouting"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": "swarm.budget-policy/v1"
+    },
+    "policyId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "modelsSource": {
+      "type": "string",
+      "minLength": 1,
+      "default": "~/.agents/MODELS.md"
+    },
+    "concurrency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxParallelAgents", "minGuaranteedAgents", "reservedSystemSeats"],
+      "properties": {
+        "maxParallelAgents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128,
+          "default": 32,
+          "description": "全蜂群并行代理硬上限（hardCap），默认 32，支持按宿主机画像调整。"
+        },
+        "minGuaranteedAgents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 2,
+          "description": "高压降频时仍保底保留的席位（至少保 L0 总主管 + 1 席紧急/审计）。"
+        },
+        "reservedSystemSeats": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["l0Chief", "auditMin"],
+          "properties": {
+            "l0Chief": {
+              "type": "integer",
+              "const": 1
+            },
+            "auditMin": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            }
+          }
+        }
+      }
+    },
+    "callBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "totalCallBudget",
+        "pools",
+        "perTeamSoftCapRatio",
+        "reallocationRules",
+        "exhaustionAction"
+      ],
+      "properties": {
+        "totalCallBudget": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 4096,
+          "default": 256,
+          "description": "单次编排总代理调用席次预算上限（默认 256）。"
+        },
+        "pools": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mainlineRatio", "reworkRatio", "dynamicReserveRatio"],
+          "description": "三池切分比例；运行时与静态校验器强制 mainlineRatio + reworkRatio + dynamicReserveRatio == 1.0。",
+          "properties": {
+            "mainlineRatio": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 0.95,
+              "default": 0.7
+            },
+            "reworkRatio": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 0.5,
+              "default": 0.2
+            },
+            "dynamicReserveRatio": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 0.4,
+              "default": 0.1
+            }
+          }
+        },
+        "perTeamSoftCapRatio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.6,
+          "default": 0.25,
+          "description": "单个 L1 战队占总预算的软上限比例，防止单团失控抽干全局。"
+        },
+        "reallocationRules": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ruleId", "fromPool", "toPool", "approver", "maxTransferRatio", "triggerCondition"],
+            "properties": {
+              "ruleId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "fromPool": {
+                "type": "string",
+                "enum": ["mainline", "rework", "dynamicReserve"]
+              },
+              "toPool": {
+                "type": "string",
+                "enum": ["mainline", "rework", "dynamicReserve"]
+              },
+              "approver": {
+                "type": "string",
+                "enum": ["l0", "owner"]
+              },
+              "maxTransferRatio": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1
+              },
+              "triggerCondition": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "exhaustionAction": {
+          "type": "string",
+          "enum": ["pause-new-dispatches", "drain-running-only", "escalate-owner"],
+          "default": "drain-running-only"
+        }
+      }
+    },
+    "hostProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpuCores", "totalMemoryGiB", "totalSwapGiB"],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "cpuCores": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "totalMemoryGiB": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "totalSwapGiB": {
+          "type": "number",
+          "minimum": 0
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "gateAEffectiveSlots": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "formula",
+        "samplingIntervalSeconds",
+        "hysteresis",
+        "ramTiers",
+        "swapGuard",
+        "loadTiers",
+        "tokenTiers"
+      ],
+      "description": "闸门 A：实时计算当前可用总并发席位 effectiveSlots = min(hardCap, ramTier, loadTier, tokenTier)。",
+      "properties": {
+        "formula": {
+          "const": "min(hardCap, ramTier, loadTier, tokenTier)"
+        },
+        "samplingIntervalSeconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 300,
+          "default": 15
+        },
+        "hysteresis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scaleDownImmediate", "scaleUpCooldownSeconds", "scaleUpStepMax"],
+          "properties": {
+            "scaleDownImmediate": {
+              "type": "boolean",
+              "default": true,
+              "description": "水位收紧时立刻停止新派发（不强杀已跑任务，待其自然释放）。"
+            },
+            "scaleUpCooldownSeconds": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 600,
+              "default": 60,
+              "description": "水位恢复后连续稳定达到此秒数才允许扩容，防止抖动。"
+            },
+            "scaleUpStepMax": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16,
+              "default": 4
+            }
+          }
+        },
+        "ramTiers": {
+          "type": "array",
+          "minItems": 2,
+          "description": "按宿主机可用内存（availableMemoryGiB）降序排列的席位阶梯。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["minAvailableGiB", "maxSlots"],
+            "properties": {
+              "minAvailableGiB": {
+                "type": "number",
+                "minimum": 0
+              },
+              "maxSlots": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 128
+              }
+            }
+          }
+        },
+        "swapGuard": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxGrowthMiBPerMin", "penaltyMultiplier", "freezeDispatchAboveSwapUsedRatio"],
+          "properties": {
+            "maxGrowthMiBPerMin": {
+              "type": "number",
+              "minimum": 16,
+              "description": "Swap 每分钟净增速超过该阈值时立即触发降频惩罚。"
+            },
+            "penaltyMultiplier": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1,
+              "default": 0.5
+            },
+            "freezeDispatchAboveSwapUsedRatio": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "default": 0.8
+            }
+          }
+        },
+        "loadTiers": {
+          "type": "array",
+          "minItems": 2,
+          "description": "按 1 分钟负载与 CPU 核数比值（load1m / cpuCores）升序排列的席位阶梯。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["maxLoadPerCore", "maxSlots"],
+            "properties": {
+              "maxLoadPerCore": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "maxSlots": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 128
+              }
+            }
+          }
+        },
+        "tokenTiers": {
+          "type": "array",
+          "minItems": 2,
+          "description": "按主力渠道 5h/7d 最低剩余额度百分比降序排列的席位阶梯。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["minRemainingPct", "maxSlots"],
+            "properties": {
+              "minRemainingPct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "maxSlots": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 128
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "gateBHeavyPermits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decoupledFromAgentSlots", "buildTypecheckPermits", "browserPreviewPermits", "combinedMemoryFloorGiB"],
+      "description": "闸门 B：与总并发席位彻底解耦的重算通行证信号量池，防止并发 vue-tsc / build / 无头浏览器打爆内存。",
+      "properties": {
+        "decoupledFromAgentSlots": {
+          "const": true
+        },
+        "buildTypecheckPermits": {
+          "$ref": "#/$defs/PermitPool"
+        },
+        "browserPreviewPermits": {
+          "$ref": "#/$defs/PermitPool"
+        },
+        "combinedMemoryFloorGiB": {
+          "type": "number",
+          "minimum": 0.5,
+          "description": "可用内存低于该红线时两类重算通行证同时缩容至 1 且串行互斥。"
+        },
+        "mutualExclusionBelowFloor": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "modelRouting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourcePath", "quotaProbeCommand", "activeMode", "modes", "roleBindings", "windowProtection"],
+      "properties": {
+        "sourcePath": {
+          "type": "string",
+          "minLength": 1,
+          "default": "~/.agents/MODELS.md"
+        },
+        "quotaProbeCommand": {
+          "type": "string",
+          "minLength": 1,
+          "default": "orca account list --json"
+        },
+        "activeMode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modes": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["description", "preferredProviders", "squadSeatMultiplier", "exitCondition"],
+            "properties": {
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "preferredProviders": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "squadSeatMultiplier": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 3
+              },
+              "exitCondition": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "roleBindings": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/ModelRoleBinding"
+          }
+        },
+        "windowProtection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fiveHourLowRemainingPct",
+            "resetBufferMinutes",
+            "sleepWhenAboveBuffer",
+            "sprintWhenWithinBuffer",
+            "neverSwitchModelMidSession"
+          ],
+          "properties": {
+            "fiveHourLowRemainingPct": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 15,
+              "description": "5 小时窗口剩余额度低于此百分比时触发窗口保护判断。"
+            },
+            "resetBufferMinutes": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 120,
+              "default": 30
+            },
+            "sleepWhenAboveBuffer": {
+              "const": true,
+              "description": "5h 剩余 < 15% 且距重置 > 30 分钟：在安全点休眠保护，避免撞限导致 1h 缓存失效重算。"
+            },
+            "sprintWhenWithinBuffer": {
+              "const": true,
+              "description": "5h 剩余 < 15% 且距重置 <= 30 分钟：放行冲刺吃满当前窗口。"
+            },
+            "neverSwitchModelMidSession": {
+              "const": true,
+              "description": "在跑会话不中途切模，仅在冷缓存或 /compact 后切换。"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "PermitPool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["normalPermits", "lowMemPermits", "lowMemThresholdGiB", "acquireTimeoutSeconds", "coveredCommands"],
+      "properties": {
+        "normalPermits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "lowMemPermits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "lowMemThresholdGiB": {
+          "type": "number",
+          "minimum": 0.5
+        },
+        "acquireTimeoutSeconds": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 3600
+        },
+        "coveredCommands": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "ModelTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "model"],
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "effort": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "ModelRoleBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "primary", "fallbacks"],
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "primary": {
+          "$ref": "#/$defs/ModelTarget"
+        },
+        "modeOverrides": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ModelTarget"
+          }
+        },
+        "fallbacks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["trigger", "target"],
+            "properties": {
+              "trigger": {
+                "type": "string",
+                "minLength": 1
+              },
+              "target": {
+                "$ref": "#/$defs/ModelTarget"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
