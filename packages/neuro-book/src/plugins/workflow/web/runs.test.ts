@@ -225,12 +225,23 @@ describe("流程的主人往视图里放自己的东西", () => {
     });
 });
 
-describe("右栏“更多”里的那一行（docs/specs/ui/workbench-layout.md 输出 50 的“右栏的顶头”）", () => {
-    it("停着等用户的才算等处理；在跑的只写状况；都没有时不写", () => {
-        expect(runsFace([{state: "running"}, {state: "waiting"}, {state: "waiting"}, {state: "completed"}])).toMatchObject({waiting: 2, detail: {key: "views.runs.both", params: {running: 1, waiting: 2}}});
-        expect(runsFace([{state: "waiting"}])).toMatchObject({waiting: 1, detail: {key: "views.runs.waiting"}});
+describe("右栏“更多”与底部入口条页签角标（docs/specs/ui/workbench-layout.md 输出 47、50）", () => {
+    it("停着等用户的才算等处理并给待裁角标；在跑的给运行中角标；都没有时不写", () => {
+        expect(runsFace([{state: "running"}, {state: "waiting"}, {state: "waiting"}, {state: "completed"}])).toMatchObject({
+            waiting: 2,
+            detail: {key: "views.runs.both", params: {running: 1, waiting: 2}},
+            stripBadge: {text: {key: "views.runs.stripWaiting", params: {waiting: 2}}, tone: "warn"},
+        });
+        expect(runsFace([{state: "waiting"}])).toMatchObject({
+            waiting: 1,
+            detail: {key: "views.runs.waiting"},
+            stripBadge: {text: {key: "views.runs.stripWaiting", params: {waiting: 1}}, tone: "warn"},
+        });
         const running = runsFace([{state: "running"}]);
-        expect(running).toMatchObject({detail: {key: "views.runs.running"}});
+        expect(running).toMatchObject({
+            detail: {key: "views.runs.running"},
+            stripBadge: {text: {key: "views.runs.stripRunning", params: {running: 1}}, tone: "info"},
+        });
         expect(running.waiting).toBeUndefined();
         expect(runsFace([{state: "completed"}])).toEqual({});
     });

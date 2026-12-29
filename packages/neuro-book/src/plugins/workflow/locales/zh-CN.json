@@ -14,6 +14,8 @@
             "running": "{{running}} 个进行中",
             "waiting": "{{waiting}} 个等你处理",
             "both": "{{running}} 个进行中 · {{waiting}} 个等你处理",
+            "stripWaiting": "{{waiting}} 待裁",
+            "stripRunning": "{{running}} 运行中",
             "title": "工作流"
         }
     },
@@ -46,7 +48,10 @@
         "label": "全部运行",
         "empty": "这部作品还没有工作流运行",
         "noProject": "打开一部作品后，这里列出它的工作流运行",
-        "yesterday": "昨天"
+        "yesterday": "昨天",
+        "justNow": "刚刚",
+        "decide": "去裁定",
+        "view": "查看"
     },
     "card": {
         "run": "运行工作流",

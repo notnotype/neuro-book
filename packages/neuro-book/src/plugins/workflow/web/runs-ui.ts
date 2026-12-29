@@ -6,7 +6,7 @@
 import {shallowRef} from "@vue/reactivity";
 import type {ShallowRef} from "@vue/reactivity";
 
-import type {FlowRunSummary, WorkflowRunHandle, WorkflowRunParts, WorkflowRunsUi} from "../shared/contracts";
+import type {FlowRunSummary, WorkflowRunHandle, WorkflowRunParts, WorkflowRunRowMeta, WorkflowRunsUi} from "../shared/contracts";
 import type {RunsStore} from "./runs";
 
 export interface RunsUiSession {
@@ -23,11 +23,17 @@ export interface RunsUiSession {
     activeMountedRun(): string | null;
     /** 流程的主人放进来的几块；没有为 null。 */
     partsOf(flow: string): WorkflowRunParts | null;
+    /** 运行列表单行的可选所属范围、步骤摘要与进度。 */
+    describeRun(run: FlowRunSummary): WorkflowRunRowMeta | null;
     /** 交给一个消费插件的服务。 */
     serviceFor(consumer: string, open: (run: string, node: string | null) => Promise<void>): WorkflowRunsUi;
 }
 
-export function createRunsUiSession(options: {readonly store: RunsStore; readonly bound: boolean}): RunsUiSession {
+export function createRunsUiSession(options: {
+    readonly store: RunsStore;
+    readonly bound: boolean;
+    readonly describeRun?: (run: FlowRunSummary) => WorkflowRunRowMeta | null;
+}): RunsUiSession {
     const {store} = options;
     const opened = shallowRef<{readonly run: string; readonly node: string | null} | null>(null);
     const parts = shallowRef<ReadonlyMap<string, WorkflowRunParts>>(new Map());
@@ -60,6 +66,7 @@ export function createRunsUiSession(options: {readonly store: RunsStore; readonl
         },
         activeMountedRun: () => mountedPages.at(-1) ?? null,
         partsOf: (flow) => parts.value.get(flow) ?? null,
+        describeRun: (run) => parts.value.get(run.flow)?.describeRun?.(run) ?? options.describeRun?.(run) ?? null,
         serviceFor: (consumer, open) => ({
             runs: store.runs,
             track: store.track,

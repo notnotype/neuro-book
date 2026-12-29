@@ -9,11 +9,11 @@
 
 ## 布局
 
-占满入口条叶（32px 高的一行），左内边距同面板头。
+占满入口条叶（34px 高的一行暖纸轻头），底部带一条左右内缩 12px 的细分隔线，不设灰底槽。
 
-- **入口**：标题按钮，水平内边距固定 4px（不随主题变），按下是按钮宽度上的一条下划线，同面板头标签带的选中标记。第一个入口的文字和分节头的标题文字同一条竖线。有计数时写在标题后（“通知 2”，`docs/specs/workbench/views.md` 输出 17，超过 99 写“99+”），读屏名称同样带上，量尺按带计数的字量。
-- **按下的块**：底色与下划线都不画在按钮上，是入口这一组里一个独立的块（`data-region-indicator`，`aria-hidden`），大小与位置是按下的那个入口，和活动栏的按下的块同一套（[`use-entry-indicator.ts`](use-entry-indicator.ts)，[`WorkbenchToolStrip`](WorkbenchToolStrip.md)）：`slideToken` 变了、按下的入口也换了的那一次滑过去（`data-sliding`，`--motion-layout`、`--ease-layout`，和区域切换容器时的滚动同时走），滑到一半又换一次时从此刻接着滑；别的原因换了按下的入口、条的宽变了、入口收进“更多”时直接到位；没有按下的入口时在原处淡出，再按下时在新的位置淡入；挂上时第一次放下不淡入（`data-settled` 之前没有过渡）。
-- **并进来的头**：默认插槽，占这一行剩下的宽度。
+- **入口**：无底槽浮纸页签按钮（高 25px，圆角 `--radius-control`），包含细线条图标、`.nb-ui-bold-stable` 粗体预留宽标题（切换选中态 `0px` 挪位）以及可选的极柔和语义计数角标（如 `1 待裁` / `1 运行中` / `2`，超过 99 写 `99+`），读屏名称同样带上，量尺按带图标与角标的完整宽度量。
+- **按下的块**：选中项的温润亮纸片与微抬描边画在入口这一组里一个独立的滑动块上（`data-region-indicator`，`aria-hidden`），大小与位置是按下的那个入口，和活动栏的按下的块同一套（[`use-entry-indicator.ts`](use-entry-indicator.ts)，[`WorkbenchToolStrip`](WorkbenchToolStrip.md)）：`slideToken` 变了、按下的入口也换了的那一次滑过去（`data-sliding`，`--motion-layout`、`--ease-layout`，和区域切换容器时的滚动同时走），滑到一半又换一次时从此刻接着滑；别的原因换了按下的入口、条的宽变了、入口收进“更多”时直接到位；没有按下的入口时在原处淡出，再按下时在新的位置淡入；挂上时第一次放下不淡入（`data-settled` 之前没有过渡）。
+- **并进来的头**：默认插槽，占这一行剩下的宽度，右侧动作区清爽对齐。
 - **放不下时的让位**：先缩并进来的头（它的标题截断），缩到 `headMinWidth` 以下之前，排在后面的入口收进末尾的“更多”，当前容器的入口总在外面。头里视图动作收进“⋯”、框架按钮最后，由头自己按宿主给的预算做（[`WorkbenchPanelHead`](WorkbenchPanelHead.md)）。标题入口的宽度在一行看不见的量尺里量。
 
 ## 交互
@@ -43,6 +43,10 @@ interface RegionStripEntry {
     readonly pressed: boolean;
     /** 计数：写在标题后（只含一个视图的容器，同那个视图的标签）。没有是 null 或不给。 */
     readonly count?: number | null;
+    /** 语义计数角标文字（如“1 待裁”“1 运行中”）；不给时若有 `count` 则按数字（超过 99 写 99+）显示。 */
+    readonly badgeText?: string | null;
+    /** 语义角标色调：`warn`（待裁定/需注意）、`info`（运行中）、`neutral`（默认中性计数）。 */
+    readonly badgeTone?: "warn" | "info" | "neutral";
 }
 
 defineProps<{

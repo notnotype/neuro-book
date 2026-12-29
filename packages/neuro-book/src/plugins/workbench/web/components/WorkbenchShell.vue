@@ -1206,9 +1206,14 @@ function selectRegionEntry(region: PanelName, container: string): void {
 const stripEntries = computed((): Readonly<Record<"auxiliarybar" | "panel", RegionStripEntry[]>> => {
     const entriesOf = (region: "auxiliarybar" | "panel"): RegionStripEntry[] => {
         const showing = regionShowing(region);
-        // 底部面板的入口是容器的标题，只含一个视图的写那个视图的计数（views.md 输出 17）：并成一行时头不写标题，计数只在这里；几个视图的容器各节头
+        // 底部面板的入口是容器的标题，只含一个视图的写那个视图的语义状态角标或计数（views.md 输出 17）：并成一行时头不写标题，角标只在这里；几个视图的容器各节头
         // 已经各写各的数，入口不再写合计。右栏的入口是右轨上的图标，没有节头，写容器的合计。
-        return regionEntries(renderedDoc.value, region, catalog.value, state.value.containers).map((entry) => entryOf(entry, entry.current && showing, (viewId) => (region === "panel" ? (viewId !== null ? props.views.badge?.(viewId) ?? null : null) : containerCount(entry.views))));
+        return regionEntries(renderedDoc.value, region, catalog.value, state.value.containers).map((entry) => {
+            const base = entryOf(entry, entry.current && showing, (viewId) => (region === "panel" ? (viewId !== null ? props.views.badge?.(viewId) ?? null : null) : containerCount(entry.views)));
+            if (region !== "panel" || base.viewId === null) return base;
+            const stripBadge = props.views.entryOf?.(base.viewId)?.stripBadge ?? null;
+            return stripBadge === null ? base : {...base, badgeText: text(stripBadge.text), badgeTone: stripBadge.tone};
+        });
     };
     return {auxiliarybar: entriesOf("auxiliarybar"), panel: entriesOf("panel")};
 });

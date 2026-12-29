@@ -22,7 +22,7 @@ import {Button, IconButton, Popover, ViewSwitch} from "@notnotype/nb-ui/componen
 import type {ViewSwitchOption} from "@notnotype/nb-ui/components";
 import type {WorkflowGraphEdge, WorkflowGraphNode, WorkflowGraphNodeDetail, WorkflowGraphSnapshot} from "@notnotype/nb-workflow/protocol";
 import {WorkflowCompactCard} from "@notnotype/nb-workflow-ui/vue";
-import {computed, reactive, ref, shallowRef, Teleport} from "vue";
+import {computed, defineComponent, h, onBeforeUnmount, reactive, ref, shallowRef, Teleport} from "vue";
 
 import type {EditorPageContext} from "nbook/plugins/editor/web/pages";
 import {useLabEventSink, type LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
@@ -46,9 +46,11 @@ import {effectiveVisibleTabs, regionEntries, regionEntryIntent, regionVisible, t
 import {workbenchCatalogs} from "nbook/plugins/workbench/web/text";
 import type {ViewCatalog} from "nbook/plugins/workbench/web/views/registry";
 import type {PanelHeadSlots} from "nbook/plugins/workbench/web/views/view-head";
-import type {FlowRunState, FlowRunSummary, WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
+import type {FlowRunState, FlowRunSummary, WorkflowRunHandle, WorkflowRunRowMeta} from "nbook/plugins/workflow/shared/contracts";
 import WorkflowRunPage, {type WorkflowRunPageState} from "nbook/plugins/workflow/web/components/WorkflowRunPage.vue";
 import WorkflowRunsView from "nbook/plugins/workflow/web/components/WorkflowRunsView.vue";
+import {runsFace} from "nbook/plugins/workflow/web/plugin";
+import {stateText, toneOf} from "nbook/plugins/workflow/web/run-state";
 import {createRunsUiSession} from "nbook/plugins/workflow/web/runs-ui";
 import {workflowCatalogs} from "nbook/plugins/workflow/web/text";
 import NeuroBookLockup from "nbook/ui/brand/NeuroBookLockup.vue";
@@ -128,7 +130,7 @@ const CATALOG: ViewCatalog = new Map(VIEW_LIST.map((item) => [
 
 const POLICY = createLayoutPolicy();
 
-/** 初始文档：左侧目录 236px、底栏工作流 188px、右栏单视图极简对话 364px，贴合真实 1440/1280 写作比例。 */
+/** 初始文档：左侧目录 204px（含 48px 侧轨共 252px）、底栏运行中心 194px、右栏单视图极简对话 352px，确保 1440 与 1280 宽下主画布均 ≥640px 并排停靠检视器。 */
 function buildInitialDoc(): LayoutDoc {
     const base = defaultLayoutDoc(CATALOG);
     const body = base.tree.root.kind === "branch" ? base.tree.root.children[0] : undefined;
@@ -136,13 +138,13 @@ function buildInitialDoc(): LayoutDoc {
         const sidebarNode = body.children[1];
         const centerNode = body.children[2];
         const auxNode = body.children[3];
-        if (sidebarNode !== undefined) sidebarNode.size = {...sidebarNode.size, width: 244};
-        if (auxNode !== undefined) auxNode.size = {...auxNode.size, width: 368};
+        if (sidebarNode !== undefined) sidebarNode.size = {...sidebarNode.size, width: 204};
+        if (auxNode !== undefined) auxNode.size = {...auxNode.size, width: 352};
         if (centerNode?.kind === "branch") {
             const editorNode = centerNode.children[0];
             const panelNode = centerNode.children[1];
-            if (editorNode !== undefined) editorNode.size = {...editorNode.size, height: 640};
-            if (panelNode !== undefined) panelNode.size = {...panelNode.size, height: 196};
+            if (editorNode !== undefined) editorNode.size = {...editorNode.size, height: 644};
+            if (panelNode !== undefined) panelNode.size = {...panelNode.size, height: 194};
         }
     }
     return settleContainers(base);
@@ -283,12 +285,28 @@ type EditorTabId = "chapter" | "welcome" | `workflow:${string}`;
 interface WorkflowEditorTab {
     readonly id: `workflow:${string}`;
     readonly runId: string;
-    readonly title: string;
+    readonly shortTitle: string;
+    readonly fullTitle: string;
 }
 
-const activeEditorTab = ref<EditorTabId>("chapter");
+const DEFAULT_WF_TAB_ID: `workflow:${string}` = "workflow:run-ch12-continuity";
+const activeEditorTab = ref<EditorTabId>(DEFAULT_WF_TAB_ID);
 const chapterSplitOpen = ref(false);
-const openedWorkflowTabs = ref<WorkflowEditorTab[]>([]);
+const openedWorkflowTabs = ref<WorkflowEditorTab[]>([
+    {
+        id: DEFAULT_WF_TAB_ID,
+        runId: "run-ch12-continuity",
+        shortTitle: english ? "Ch.12 Audit" : "十二章体检",
+        fullTitle: english ? "Ch.12 Continuity Check" : "第十二章连续性体检",
+    },
+]);
+
+function switchToEditorTab(tabId: EditorTabId): void {
+    activeEditorTab.value = tabId;
+    if (!tabId.startsWith("workflow:")) {
+        workflowSession.show(null);
+    }
+}
 
 const isChapterTabActive = computed(() => activeEditorTab.value === "chapter");
 
@@ -366,23 +384,23 @@ function graphLink(from: string, to: string, kind: WorkflowGraphEdge["kind"] = "
 
 const continuityNodes: readonly WorkflowGraphNode[] = english
     ? [
-        graphStep("t/plan", "Extract Ch.12 Audit Scope", 0, 3_800, {kind: "model", stageId: "plan", actorTag: "Director", resolvedModel: "gemini-2.5-pro", ioPreview: "Split Ch.12 Pier Seven draft into four canon & plot verification tracks."}),
+        graphStep("t/plan", "Extract Audit Scope", 0, 3_800, {kind: "model", stageId: "plan", actorTag: "Director", resolvedModel: "gemini-2.5-pro"}),
         graphStep("t/knowing", "Knowledge Ledger · Lin Shen", 3_900, 18_400, {kind: "subagent", stageId: "check", actorTag: "Canonist", resolvedModel: "gemini-2.5-flash"}),
         graphStep("t/time", "Pocket Watch Timeline", 3_900, 11_200, {kind: "tool", stageId: "check", actorTag: "nb-time", cacheHit: true}),
         graphStep("t/foreshadow", "Foreshadow · Brass Key", 3_900, 22_600, {kind: "subagent", stageId: "check", actorTag: "Plotter", resolvedModel: "gemini-2.5-flash"}),
         graphStep("t/titles", "Character Titles & Tone", 3_900, 14_500, {kind: "subagent", stageId: "check", actorTag: "Editor", resolvedModel: "gemini-2.5-flash"}),
         graphStep("t/merge", "Synthesize Findings", 26_700, 12_400, {kind: "model", stageId: "decide", actorTag: "Director", resolvedModel: "gemini-2.5-pro"}),
-        graphStep("t/gate", "Keep 11:40 Hands Hidden?", 39_200, null, {kind: "human_gate", stageId: "decide"}),
+        graphStep("t/gate", "Keep 11:40 Hands Hidden?", 39_200, null, {kind: "human_gate", stageId: "decide", actorTag: "Author"}),
         graphStep("t/report", "Write Revision Notes", null, null, {kind: "model", stageId: "report", actorTag: "Director"}),
     ]
     : [
-        graphStep("t/plan", "拆解第十二章体检项", 0, 3_800, {kind: "model", stageId: "plan", actorTag: "主控", resolvedModel: "gemini-2.5-pro", ioPreview: "按七号码头对峙场景拆出知情账本、时间线、伏笔回收与称谓四路并查。"}),
+        graphStep("t/plan", "拆解体检项", 0, 3_800, {kind: "model", stageId: "plan", actorTag: "主控", resolvedModel: "gemini-2.5-pro"}),
         graphStep("t/knowing", "知情账本 · 林深", 3_900, 18_400, {kind: "subagent", stageId: "check", actorTag: "设定员", resolvedModel: "gemini-2.5-flash"}),
         graphStep("t/time", "怀表时间线校验", 3_900, 11_200, {kind: "tool", stageId: "check", actorTag: "nb-time", cacheHit: true}),
         graphStep("t/foreshadow", "伏笔库 · 盐锈铜钥", 3_900, 22_600, {kind: "subagent", stageId: "check", actorTag: "剧情员", resolvedModel: "gemini-2.5-flash"}),
         graphStep("t/titles", "人物称谓与口吻", 3_900, 14_500, {kind: "subagent", stageId: "check", actorTag: "润色员", resolvedModel: "gemini-2.5-flash"}),
         graphStep("t/merge", "汇总连续性冲突", 26_700, 12_400, {kind: "model", stageId: "decide", actorTag: "主控", resolvedModel: "gemini-2.5-pro"}),
-        graphStep("t/gate", "确认 11:40 暗线留白", 39_200, null, {kind: "human_gate", stageId: "decide"}),
+        graphStep("t/gate", "确认 11:40 暗线留白", 39_200, null, {kind: "human_gate", stageId: "decide", actorTag: "作者裁定"}),
         graphStep("t/report", "生成修订批注", null, null, {kind: "model", stageId: "report", actorTag: "主控"}),
     ];
 
@@ -403,6 +421,7 @@ const continuityGraph: WorkflowGraphSnapshot = {
 const continuityDetail: WorkflowGraphNodeDetail = {
     runId: WAITING_RUN_ID,
     node: continuityNodes[6]!,
+    usage: {inputTokens: 12_400, outputTokens: 1_850, cachedTokens: 6_200, costUsd: 0.006, costComplete: true},
     inputPreview: english
         ? "Option A: Keep Lin Shen unaware of 11:40 until Ch.13 lighthouse confrontation (matches Ch.9 ledger). Option B: Let him glimpse the frozen hands now and move the reveal forward."
         : "方案甲：保持林深此刻不知指针停在 11:40，留到第十三章灯塔摊牌（严格符合第九章知情账本）；方案乙：此处提前露底，把反转前移半章。",
@@ -459,6 +478,168 @@ function shiftedGraph(graph: WorkflowGraphSnapshot, run: string, startsAt: numbe
     };
 }
 
+const continuityCompletedNodes: readonly WorkflowGraphNode[] = continuityNodes.map((node) => {
+    if (node.nodeId === "t/gate") {
+        return {...node, status: "completed", endedAt: (node.startedAt ?? (SAMPLE_NOW - RUN_MS + 39_200)) + 42_000, durationMs: 42_000};
+    }
+    if (node.nodeId === "t/report") {
+        const start = SAMPLE_NOW - RUN_MS + 81_400;
+        return {...node, status: "completed", startedAt: start, endedAt: start + 14_600, durationMs: 14_600, resolvedModel: "gemini-2.5-pro"};
+    }
+    return node;
+});
+
+const nameAuditNodes: readonly WorkflowGraphNode[] = english
+    ? [
+        graphStep("n/scan", "Index Character Roster", 0, 2_900, {kind: "tool", stageId: "plan", actorTag: "nb-canon", cacheHit: true}),
+        graphStep("n/vol1", "Vol.1 Titles (Ch.1–5)", 3_000, 9_400, {kind: "subagent", stageId: "check", actorTag: "Editor", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("n/vol2", "Vol.2 Titles (Ch.6–9)", 3_000, 10_800, {kind: "subagent", stageId: "check", actorTag: "Editor", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("n/vol3", "Vol.3 Titles (Ch.10–13)", 14_000, null, {kind: "subagent", stageId: "check", actorTag: "Editor", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("n/diff", "Compile Title Diff Sheet", null, null, {kind: "model", stageId: "report", actorTag: "Director"}),
+    ]
+    : [
+        graphStep("n/scan", "读取全书人物称谓表", 0, 2_900, {kind: "tool", stageId: "plan", actorTag: "nb-canon", cacheHit: true}),
+        graphStep("n/vol1", "第一卷称谓核对（1–5 章）", 3_000, 9_400, {kind: "subagent", stageId: "check", actorTag: "润色员", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("n/vol2", "第二卷称谓核对（6–9 章）", 3_000, 10_800, {kind: "subagent", stageId: "check", actorTag: "润色员", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("n/vol3", "第三卷称谓核对（10–13 章）", 14_000, null, {kind: "subagent", stageId: "check", actorTag: "润色员", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("n/diff", "汇总称谓偏差清单", null, null, {kind: "model", stageId: "report", actorTag: "主控"}),
+    ];
+
+const nameAuditGraph: WorkflowGraphSnapshot = {
+    runId: "run-name-audit",
+    flow: "writing.continuity",
+    status: "running",
+    activeNodeIds: ["n/vol3"],
+    nodes: nameAuditNodes,
+    edges: [
+        graphLink("n/scan", "n/vol1", "fork"),
+        graphLink("n/scan", "n/vol2", "fork"),
+        graphLink("n/scan", "n/vol3", "fork"),
+        graphLink("n/vol1", "n/diff", "join"),
+        graphLink("n/vol2", "n/diff", "join"),
+        graphLink("n/vol3", "n/diff", "join"),
+    ],
+    updatedAt: SAMPLE_NOW,
+};
+
+const foreshadowNodes: readonly WorkflowGraphNode[] = english
+    ? [
+        graphStep("f/parse", "Scan Ch.11 Drydock Scenes", 0, 4_100, {kind: "model", stageId: "plan", actorTag: "Director", resolvedModel: "gemini-2.5-pro"}),
+        graphStep("f/lamp", "Thread · Cracked Gas Lamp", 4_200, 15_200, {kind: "subagent", stageId: "check", actorTag: "Plotter", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("f/ledger", "Thread · Dockyard Logbook", 4_200, 13_600, {kind: "tool", stageId: "check", actorTag: "nb-story", cacheHit: true}),
+        graphStep("f/cable", "Thread · Severed Mooring", 4_200, 16_900, {kind: "subagent", stageId: "check", actorTag: "Canonist", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("f/verify", "Cross-Check Ch.3 Hooks", 21_300, 11_500, {kind: "model", stageId: "decide", actorTag: "Director", resolvedModel: "gemini-2.5-pro"}),
+        graphStep("f/writeback", "Close 2 Foreshadow Threads", 33_000, 8_400, {kind: "tool", stageId: "report", actorTag: "nb-story"}),
+    ]
+    : [
+        graphStep("f/parse", "扫描第十一章船坞场次", 0, 4_100, {kind: "model", stageId: "plan", actorTag: "主控", resolvedModel: "gemini-2.5-pro"}),
+        graphStep("f/lamp", "伏笔线 · 裂罩旧汽灯", 4_200, 15_200, {kind: "subagent", stageId: "check", actorTag: "剧情员", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("f/ledger", "伏笔线 · 船坞值夜簿", 4_200, 13_600, {kind: "tool", stageId: "check", actorTag: "nb-story", cacheHit: true}),
+        graphStep("f/cable", "伏笔线 · 断缆旧痕", 4_200, 16_900, {kind: "subagent", stageId: "check", actorTag: "设定员", resolvedModel: "gemini-2.5-flash"}),
+        graphStep("f/verify", "对照第三章埋线记录", 21_300, 11_500, {kind: "model", stageId: "decide", actorTag: "主控", resolvedModel: "gemini-2.5-pro"}),
+        graphStep("f/writeback", "标记 2 条伏笔已闭环", 33_000, 8_400, {kind: "tool", stageId: "report", actorTag: "nb-story"}),
+    ];
+
+const foreshadowGraph: WorkflowGraphSnapshot = {
+    runId: "run-ch11-foreshadow",
+    flow: "writing.continuity",
+    status: "completed",
+    activeNodeIds: [],
+    nodes: foreshadowNodes,
+    edges: [
+        ...["lamp", "ledger", "cable"].flatMap((name) => [graphLink("f/parse", `f/${name}`, "fork"), graphLink(`f/${name}`, "f/verify", "join")]),
+        graphLink("f/verify", "f/writeback"),
+    ],
+    updatedAt: SAMPLE_NOW,
+};
+
+const epubProofNodes: readonly WorkflowGraphNode[] = english
+    ? [
+        graphStep("e/collect", "Collect Vol.1 Chapters", 0, 3_200, {kind: "tool", stageId: "plan", actorTag: "nbook-export", cacheHit: true}),
+        graphStep("e/clean", "Strip Author Annotations", 3_300, 6_400, {kind: "tool", stageId: "check", actorTag: "nb-markdown"}),
+        graphStep("e/toc", "Build Volume TOC", 9_800, 5_100, {kind: "action", stageId: "check", actorTag: "nbook-export"}),
+        graphStep("e/cover", "Typeset Cover & Colophon", null, null, {kind: "action", stageId: "decide", actorTag: "nbook-export"}),
+        graphStep("e/pack", "Write EPUB 3 Archive", null, null, {kind: "tool", stageId: "report", actorTag: "nbook-export"}),
+    ]
+    : [
+        graphStep("e/collect", "归集第一卷 13 章正文", 0, 3_200, {kind: "tool", stageId: "plan", actorTag: "导出器", cacheHit: true}),
+        graphStep("e/clean", "剥离作者内联批注", 3_300, 6_400, {kind: "tool", stageId: "check", actorTag: "nb-markdown"}),
+        graphStep("e/toc", "生成卷章目录锚点", 9_800, 5_100, {kind: "action", stageId: "check", actorTag: "导出器"}),
+        graphStep("e/cover", "扉页与版权页排版", null, null, {kind: "action", stageId: "decide", actorTag: "导出器"}),
+        graphStep("e/pack", "封装 EPUB 3 校样包", null, null, {kind: "tool", stageId: "report", actorTag: "导出器"}),
+    ];
+
+const epubProofGraph: WorkflowGraphSnapshot = {
+    runId: "run-epub-proof",
+    flow: "writing.continuity",
+    status: "cancelled",
+    activeNodeIds: [],
+    nodes: epubProofNodes,
+    edges: [
+        graphLink("e/collect", "e/clean"),
+        graphLink("e/clean", "e/toc"),
+        graphLink("e/toc", "e/cover"),
+        graphLink("e/cover", "e/pack"),
+    ],
+    updatedAt: SAMPLE_NOW,
+};
+
+function shortWorkflowTabTitle(runId: string, fallback: string): string {
+    if (runId === WAITING_RUN_ID) return english ? "Ch.12 Audit" : "十二章体检";
+    if (runId === "run-name-audit") return english ? "Name Audit" : "全书称谓";
+    if (runId === "run-ch11-foreshadow") return english ? "Ch.11 Foreshadow" : "十一章伏笔";
+    if (runId === "run-epub-proof") return english ? "EPUB Proof" : "导出校样";
+    return fallback;
+}
+
+function graphTemplateFor(runId: string, state: FlowRunState): WorkflowGraphSnapshot {
+    if (runId === "run-name-audit") return nameAuditGraph;
+    if (runId === "run-ch11-foreshadow") return foreshadowGraph;
+    if (runId === "run-epub-proof") return epubProofGraph;
+    if (state === "completed") {
+        return {...continuityGraph, status: "completed", activeNodeIds: [], nodes: continuityCompletedNodes};
+    }
+    return continuityGraph;
+}
+
+function defaultNodeFor(runId: string): string {
+    if (runId === "run-name-audit") return "n/vol3";
+    if (runId === "run-ch11-foreshadow") return "f/verify";
+    if (runId === "run-epub-proof") return "e/toc";
+    return "t/gate";
+}
+
+function describeDemoRun(run: FlowRunSummary): WorkflowRunRowMeta | null {
+    if (run.run === WAITING_RUN_ID) {
+        return {
+            scope: english ? "Ch.12 · Old Watch in the Tide" : "第十二章 · 潮声里的旧怀表",
+            step: run.state === "waiting"
+                ? (english ? "Waiting · Confirm 11:40 hands" : "待裁定 · 确认 11:40 暗线留白")
+                : (english ? "8 / 8 · Revision notes saved" : "8 / 8 步 · 修订批注已生成"),
+        };
+    }
+    if (run.run === "run-name-audit") {
+        return {
+            scope: english ? "Vol.1–3 · 13 chapters" : "第一至三卷 · 13 章",
+            step: english ? "8 / 13 · Auditing Vol.3 titles" : "8 / 13 步 · 核对第三卷称谓",
+            progress: 0.62,
+        };
+    }
+    if (run.run === "run-ch11-foreshadow") {
+        return {
+            scope: english ? "Ch.11 · Lanterns in the Drydock" : "第十一章 · 干船坞的旧汽灯",
+            step: english ? "6 / 6 · 2 threads closed" : "6 / 6 步 · 2 条伏笔已闭环",
+        };
+    }
+    if (run.run === "run-epub-proof") {
+        return {
+            scope: english ? "Vol.1 · Fog Harbor" : "第一卷 · 雾港旧事",
+            step: english ? "3 / 5 · Paused at cover layout" : "3 / 5 步 · 已暂停于扉页排版",
+        };
+    }
+    return null;
+}
+
 const workflowRuns = shallowRef<readonly FlowRunSummary[]>([
     makeSummary(WAITING_RUN_ID, english ? "Ch.12 Continuity Check" : "第十二章连续性体检", "waiting", 96_000, 96_000),
     makeSummary("run-name-audit", english ? "Bookwide Name Audit" : "全书人物称谓校对", "running", 24_000, 24_000),
@@ -466,52 +647,142 @@ const workflowRuns = shallowRef<readonly FlowRunSummary[]>([
     makeSummary("run-epub-proof", english ? "Export EPUB Proof" : "导出 EPUB 校样", "paused", 52 * MINUTE, 3 * MINUTE),
 ]);
 
+const handleSyncs = new Set<() => void>();
+
 function updateRunState(run: string, state: FlowRunState): void {
-    workflowRuns.value = workflowRuns.value.map((item) => (item.run === run ? {...item, state, endedAt: state === "running" ? null : Date.now()} : item));
+    workflowRuns.value = workflowRuns.value.map((item) => (item.run === run ? {...item, state, ask: state === "waiting" ? item.ask : null, endedAt: state === "running" ? null : item.createdAt + RUN_MS} : item));
+    for (const sync of handleSyncs) sync();
+}
+
+function resolveWaitingGate(decision: "keep" | "approve"): void {
+    updateRunState(WAITING_RUN_ID, "completed");
+    sink("workflow-gate-decision", {run: WAITING_RUN_ID, decision});
 }
 
 function trackWorkflowRun(run: string): WorkflowRunHandle {
     const found = workflowRuns.value.find((item) => item.run === run) ?? null;
     const own = shallowRef(found);
+    const graphRef = shallowRef(found === null ? null : shiftedGraph(graphTemplateFor(run, found.state), run, found.createdAt));
+    const sync = (): void => {
+        const latest = workflowRuns.value.find((item) => item.run === run) ?? null;
+        own.value = latest;
+        graphRef.value = latest === null ? null : shiftedGraph(graphTemplateFor(run, latest.state), run, latest.createdAt);
+    };
+    handleSyncs.add(sync);
     return {
         project: SAMPLE_PROJECT,
         run,
         state: shallowRef(found === null ? "missing" : "ready"),
         summary: own,
-            graph: shallowRef(found === null ? null : shiftedGraph(continuityGraph, run, found.createdAt)),
-            live: shallowRef(new Map()),
-            stopping: shallowRef(false),
-            detail: async (nodeId) => {
-                const node = continuityGraph.nodes.find((item) => item.nodeId === nodeId);
-                if (node === undefined) return {ok: false, code: "unknown-node", detail: nodeId};
-                return {
-                    ok: true,
-                    value: nodeId === continuityDetail.node.nodeId
-                        ? continuityDetail
-                        : {runId: run, node, ...(node.ioPreview === undefined ? {} : {outputPreview: node.ioPreview})},
-                };
-            },
+        graph: graphRef,
+        live: shallowRef(new Map()),
+        stopping: shallowRef(false),
+        detail: async (nodeId) => {
+            const currentGraph = graphRef.value ?? continuityGraph;
+            const node = currentGraph.nodes.find((item) => item.nodeId === nodeId);
+            if (node === undefined) return {ok: false, code: "unknown-node", detail: nodeId};
+            if (run === WAITING_RUN_ID && nodeId === continuityDetail.node.nodeId) {
+                return {ok: true, value: {...continuityDetail, node}};
+            }
+            return {
+                ok: true,
+                value: {
+                    runId: run,
+                    node,
+                    usage: node.kind === "model" || node.kind === "subagent"
+                        ? {inputTokens: 8_420, outputTokens: 1_360, cachedTokens: node.cacheHit === true ? 3_200 : 0, costUsd: 0.0042, costComplete: true}
+                        : undefined,
+                    outputPreview: node.ioPreview ?? (english
+                        ? `Completed ${node.label} with zero schema conflicts.`
+                        : `已完成「${node.label}」，核对结果与当前卷章设定一致。`),
+                },
+            };
+        },
         input: async () => ({ok: true, value: {}}),
         text: async (snapshotId) => ({ok: false, code: "unknown-snapshot", detail: snapshotId}),
         select: async (snapshotId) => ({ok: false, code: "unknown-snapshot", detail: snapshotId}),
         stop: async () => {
             updateRunState(run, "paused");
-            own.value = workflowRuns.value.find((item) => item.run === run) ?? null;
         },
         resume: async () => {
             updateRunState(run, "running");
-            own.value = workflowRuns.value.find((item) => item.run === run) ?? null;
         },
         retry: () => sink("workflow-retry", {run}),
-        release: () => undefined,
+        release: () => {
+            handleSyncs.delete(sync);
+        },
     };
 }
+
+const CompareProseDock = defineComponent({
+    name: "CompareProseDock",
+    setup() {
+        return () => h(
+            "button",
+            {
+                type: "button",
+                class: "ide-wf-prose-btn nb-ui-focus-ring-offset",
+                "data-ide-compare-prose": "",
+                onClick: () => {
+                    switchToEditorTab("chapter");
+                    sink("compare-prose");
+                },
+            },
+            [
+                h("span", {class: "i-lucide-book-open ide-wf-prose-btn__icon", "aria-hidden": "true"}),
+                h("span", {class: "ide-wf-prose-btn__label"}, english ? "Compare Manuscript" : "对照正文"),
+            ],
+        );
+    },
+});
+
+const ContinuityGateActions = defineComponent({
+    name: "ContinuityGateActions",
+    props: {
+        handle: {type: Object, required: true},
+        node: {type: Object, default: null},
+    },
+    setup(componentProps) {
+        return () => {
+            const currentSummary = (componentProps.handle as WorkflowRunHandle).summary.value;
+            const currentNode = componentProps.node as WorkflowGraphNode | null;
+            if (currentSummary?.state !== "waiting" || currentNode?.kind !== "human_gate") return null;
+            return [
+                h(
+                    Button,
+                    {size: "xs", variant: "secondary", "data-ide-gate-keep": "", onClick: () => resolveWaitingGate("keep")},
+                    () => (english ? "Keep Phrasing" : "保留原句"),
+                ),
+                h(
+                    Button,
+                    {size: "xs", variant: "primary", "data-ide-gate-approve": "", onClick: () => resolveWaitingGate("approve")},
+                    () => (english ? "Approve & Annotate" : "批准并生成批注"),
+                ),
+            ];
+        };
+    },
+});
 
 const workflowSession = createRunsUiSession({
     store: {runs: workflowRuns, loaded: shallowRef(true), track: trackWorkflowRun},
     bound: true,
+    describeRun: describeDemoRun,
+});
+workflowSession.serviceFor("writing", async (run, node) => openWorkflowRun(run, node ?? null)).contribute(["writing.continuity"], {
+    dock: CompareProseDock,
+    inspectorActions: ContinuityGateActions,
+    stageLabels: english
+        ? {plan: "Stage 1 · Scope", check: "Stage 2 · Parallel Audit", decide: "Stage 3 · Synthesis & Gate", report: "Stage 4 · Wrap-up"}
+        : {plan: "阶段一 · 拆解", check: "阶段二 · 并行核查", decide: "阶段三 · 汇总与人工门", report: "阶段四 · 收尾"},
+    describeRun: describeDemoRun,
 });
 const waitingRunHandle = trackWorkflowRun(WAITING_RUN_ID);
+const foreshadowRunHandle = trackWorkflowRun("run-ch11-foreshadow");
+onBeforeUnmount(() => {
+    waitingRunHandle.release();
+    foreshadowRunHandle.release();
+});
+const waitingRunSummary = computed(() => workflowRuns.value.find((item) => item.run === WAITING_RUN_ID) ?? workflowRuns.value[0]!);
 const workflowViewContext = {
     id: "workflow.runs",
     generation: 1,
@@ -520,29 +791,37 @@ const workflowViewContext = {
 };
 const activeWorkflowRunId = ref(WAITING_RUN_ID);
 const workflowPageState = reactive<WorkflowRunPageState>({selected: "t/gate"});
+workflowSession.show(WAITING_RUN_ID, "t/gate");
 const workflowPageContext = computed<EditorPageContext<WorkflowRunPageState>>(() => ({
     recent: [],
     arg: activeWorkflowRunId.value,
     state: workflowPageState,
 }));
 
+function runToneOf(runId: string) {
+    const found = workflowRuns.value.find((item) => item.run === runId);
+    return found === undefined ? "stopped" : toneOf(found.state);
+}
+
 function openWorkflowRun(runId: string, node: string | null = null): void {
     const found = workflowRuns.value.find((item) => item.run === runId);
-    const title = found?.title === undefined || found.title === null ? runId : textEngine.port.t(found.title);
+    const fullTitle = found?.title === undefined || found.title === null ? runId : textEngine.port.t(found.title);
+    const shortTitle = shortWorkflowTabTitle(runId, fullTitle);
     const tabId: `workflow:${string}` = `workflow:${runId}`;
     if (!openedWorkflowTabs.value.some((tab) => tab.id === tabId)) {
-        openedWorkflowTabs.value = [...openedWorkflowTabs.value, {id: tabId, runId, title}];
+        openedWorkflowTabs.value = [...openedWorkflowTabs.value, {id: tabId, runId, shortTitle, fullTitle}];
     }
+    const targetNode = node ?? (activeWorkflowRunId.value === runId && workflowPageState.selected !== null ? workflowPageState.selected : defaultNodeFor(runId));
     activeWorkflowRunId.value = runId;
-    workflowPageState.selected = node ?? "t/gate";
-    workflowSession.show(runId, workflowPageState.selected);
+    workflowPageState.selected = targetNode;
+    workflowSession.show(runId, targetNode);
     activeEditorTab.value = tabId;
-    sink("open-workflow-tab", {runId, node});
+    sink("open-workflow-tab", {runId, node: targetNode});
 }
 
 function closeWorkflowTab(tabId: `workflow:${string}`): void {
     openedWorkflowTabs.value = openedWorkflowTabs.value.filter((tab) => tab.id !== tabId);
-    if (activeEditorTab.value === tabId) activeEditorTab.value = "chapter";
+    if (activeEditorTab.value === tabId) switchToEditorTab("chapter");
 }
 
 // ─── 右栏真实 Bot 顶头（单视图 46px / 多视图第二层 34px）与对话状态 ──────
@@ -657,21 +936,51 @@ const ACTIVITY_ITEMS: ReadonlyArray<ToolStripItem> = [
     {id: "settings", title: english ? "Settings" : "设置", icon: "i-lucide-settings", interactive: true, pressed: false, disabledReason: null},
 ];
 
-const panelStripEntries = computed<RegionStripEntry[]>(() => regionEntries(doc.value, "panel", CATALOG).map((entry) => {
-    const viewId = entry.views[0] ?? null;
-    const label = viewId === null ? entry.id : viewTitle(viewId);
-    const count = viewId === "workflow.runs" ? 1 : viewId === "workbench.notifications" ? 2 : null;
-    return {
-        id: entry.id,
-        label,
-        icon: entry.label.icon,
-        tooltip: label,
-        viewId,
-        current: entry.current,
-        pressed: entry.current && panelVisible.value,
-        count,
-    };
-}));
+const panelStripEntries = computed<RegionStripEntry[]>(() => {
+    const wfBadge = runsFace(workflowRuns.value).stripBadge ?? null;
+    return regionEntries(doc.value, "panel", CATALOG).map((entry) => {
+        const viewId = entry.views[0] ?? null;
+        const label = viewId === null ? entry.id : viewTitle(viewId);
+        if (viewId === "workflow.runs") {
+            const waiting = workflowRuns.value.filter((item) => item.state === "waiting").length;
+            return {
+                id: entry.id,
+                label,
+                icon: entry.label.icon,
+                tooltip: label,
+                viewId,
+                current: entry.current,
+                pressed: entry.current && panelVisible.value,
+                count: waiting > 0 ? waiting : null,
+                badgeText: wfBadge === null ? null : textEngine.port.t(wfBadge.text),
+                badgeTone: wfBadge?.tone,
+            };
+        }
+        if (viewId === "tasks.background") {
+            return {
+                id: entry.id,
+                label,
+                icon: entry.label.icon,
+                tooltip: label,
+                viewId,
+                current: entry.current,
+                pressed: entry.current && panelVisible.value,
+                badgeText: english ? "1 running" : "1 运行中",
+                badgeTone: "info",
+            };
+        }
+        return {
+            id: entry.id,
+            label,
+            icon: entry.label.icon,
+            tooltip: label,
+            viewId,
+            current: entry.current,
+            pressed: entry.current && panelVisible.value,
+            count: viewId === "workbench.notifications" ? 2 : null,
+        };
+    });
+});
 
 // ─── 工具面板头属性与事件 ─────────────────────────────────────────────────
 
@@ -827,7 +1136,7 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
                 <span class="ide-titlebar__brand">
                     <NeuroBookLockup class="ide-titlebar__lockup" />
                 </span>
-                <button type="button" class="ide-titlebar__project nb-ui-focus-ring" @click="activeEditorTab = 'chapter'">
+                <button type="button" class="ide-titlebar__project nb-ui-focus-ring" @click="switchToEditorTab('chapter')">
                     <span class="i-lucide-book-open size-3.5 shrink-0 text-(--shell-chrome-text-muted,var(--text-muted))" aria-hidden="true" />
                     <span class="truncate font-medium">{{ english ? "Starflaw" : "星瑕" }}</span>
                     <span class="i-lucide-chevron-down size-3 shrink-0 text-(--shell-chrome-text-muted,var(--text-muted))" aria-hidden="true" />
@@ -961,7 +1270,7 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
                                 :class="{'is-active': activeEditorTab === 'chapter'}"
                                 :aria-selected="activeEditorTab === 'chapter'"
                                 data-ide-editor-tab="chapter"
-                                @click="activeEditorTab = 'chapter'"
+                                @click="switchToEditorTab('chapter')"
                             >
                                 <span class="i-lucide-file-text size-3.5 shrink-0 text-(--accent-main)" aria-hidden="true" />
                                 <span class="truncate">{{ english ? "Ch.12 · Old Watch in the Tide" : "第十二章 · 潮声里的旧怀表" }}</span>
@@ -974,7 +1283,7 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
                                 :class="{'is-active': activeEditorTab === 'welcome'}"
                                 :aria-selected="activeEditorTab === 'welcome'"
                                 data-ide-editor-tab="welcome"
-                                @click="activeEditorTab = 'welcome'"
+                                @click="switchToEditorTab('welcome')"
                             >
                                 <span class="i-lucide-compass size-3.5 shrink-0 text-(--text-muted)" aria-hidden="true" />
                                 <span class="truncate">{{ english ? "Welcome" : "欢迎页" }}</span>
@@ -992,15 +1301,16 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
                                     role="tab"
                                     class="ide-editor-tab__main nb-ui-focus-ring-inset"
                                     :aria-selected="activeEditorTab === wfTab.id"
-                                    @click="openWorkflowRun(wfTab.runId, workflowPageState.selected)"
+                                    :title="wfTab.fullTitle"
+                                    @click="openWorkflowRun(wfTab.runId, null)"
                                 >
-                                    <span class="i-lucide-workflow size-3.5 shrink-0 text-(--status-warning)" aria-hidden="true" />
-                                    <span class="truncate">{{ wfTab.title }}</span>
+                                    <span class="ide-editor-tab__dot" :data-tone="runToneOf(wfTab.runId)" aria-hidden="true" />
+                                    <span class="truncate">{{ wfTab.shortTitle }}</span>
                                 </button>
                                 <button
                                     type="button"
                                     class="ide-editor-tab__close nb-ui-focus-ring-inset"
-                                    :aria-label="english ? `Close ${wfTab.title}` : `关闭 ${wfTab.title}`"
+                                    :aria-label="english ? `Close ${wfTab.fullTitle}` : `关闭 ${wfTab.fullTitle}`"
                                     @click.stop="closeWorkflowTab(wfTab.id)"
                                 >
                                     <span class="i-lucide-x size-3" aria-hidden="true" />
@@ -1089,7 +1399,7 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
                                     {{ english ? "On a non-chapter tab, the 'This Chapter' split toggle in the title bar disables automatically with a tooltip explaining why." : "当前不在章节正文页签，编辑器标题栏的「本章剧情」按钮已自动灰置禁用，悬停会说明原因。" }}
                                 </p>
                                 <div class="ide-welcome__actions">
-                                    <Button size="sm" @click="activeEditorTab = 'chapter'">
+                                    <Button size="sm" @click="switchToEditorTab('chapter')">
                                         {{ english ? "Resume Ch.12 · Old Watch in the Tide" : "继续撰写第十二章 · 潮声里的旧怀表" }}
                                     </Button>
                                     <Button variant="secondary" size="sm" @click="openWorkflowRun(WAITING_RUN_ID, 't/gate')">
@@ -1171,7 +1481,7 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
                                     type="button"
                                     class="ide-tree-row nb-ui-focus-ring-inset"
                                     :class="{'is-selected': ch.active && activeEditorTab === 'chapter'}"
-                                    @click="activeEditorTab = 'chapter'"
+                                    @click="switchToEditorTab('chapter')"
                                 >
                                     <span class="i-lucide-file-text size-3.5 shrink-0 text-(--text-muted)" aria-hidden="true" />
                                     <span class="ide-tree-row__text">
@@ -1223,13 +1533,15 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
 
                     <div v-else-if="contentKey === 'view:tasks.background'" class="ide-panel-list">
                         <div class="ide-panel-row">
-                            <span class="i-lucide-check-circle-2 size-3.5 shrink-0 text-(--status-success)" aria-hidden="true" />
-                            <span class="truncate text-(--text-main)">{{ english ? "Canon knowledge graph indexed (Ch.1–Ch.12)" : "设定与知情图谱增量索引完成（第一至十二章）" }}</span>
-                            <span class="text-(--text-muted) tabular-nums">14:28</span>
+                            <span class="i-lucide-loader-circle ide-panel-spin size-3.5 shrink-0 text-(--status-info)" aria-hidden="true" />
+                            <span class="truncate font-medium text-(--text-main)">{{ english ? "Canon knowledge graph incremental index (Ch.1–Ch.13)" : "设定与知情图谱增量索引（第一至十三章）" }}</span>
+                            <span class="text-(--status-info) tabular-nums">{{ english ? "Indexing Ch.12…" : "正在扫描第十二章…" }}</span>
+                            <span class="text-(--text-muted) tabular-nums">12s</span>
                         </div>
                         <div class="ide-panel-row">
                             <span class="i-lucide-check-circle-2 size-3.5 shrink-0 text-(--status-success)" aria-hidden="true" />
-                            <span class="truncate text-(--text-main)">{{ english ? "Local snapshot saved to SQLite" : "本地工作区快照已落盘" }}</span>
+                            <span class="truncate text-(--text-main)">{{ english ? "Local workspace snapshot saved to SQLite" : "本地工作区快照已落盘" }}</span>
+                            <span class="text-(--text-secondary)">{{ english ? "Completed" : "已完成" }}</span>
                             <span class="text-(--text-muted) tabular-nums">14:25</span>
                         </div>
                     </div>
@@ -1237,9 +1549,10 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
                     <div v-else-if="contentKey === 'view:workbench.notifications'" class="ide-panel-list">
                         <div class="ide-panel-row">
                             <span class="i-lucide-alert-circle size-3.5 shrink-0 text-(--status-warning)" aria-hidden="true" />
-                            <span class="truncate text-(--text-main)">{{ english ? "Ch.12 Continuity Check is waiting for your decision" : "「第十二章连续性体检」有一项裁定等你处理" }}</span>
-                            <button type="button" class="ide-link-btn nb-ui-focus-ring" @click="openWorkflowRun(WAITING_RUN_ID, 't/gate')">
-                                {{ english ? "Open DAG" : "打开图谱" }}
+                            <span class="truncate font-medium text-(--text-main)">{{ english ? "Ch.12 Continuity Check is waiting for your decision" : "「第十二章连续性体检」有一项裁定等你处理" }}</span>
+                            <button type="button" class="ide-link-btn ide-link-btn--warn nb-ui-focus-ring" @click="openWorkflowRun(WAITING_RUN_ID, 't/gate')">
+                                <span>{{ english ? "Decide" : "去裁定" }}</span>
+                                <span class="i-lucide-arrow-up-right size-3" aria-hidden="true" />
                             </button>
                         </div>
                         <div class="ide-panel-row">
@@ -1249,24 +1562,43 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
                         </div>
                     </div>
 
-                    <!-- 4. 右栏对话视图：星璃消息流 + 真实 2 行 WorkflowCompactCard + 完整输入框 -->
+                    <!-- 4. 右栏对话视图：星璃消息流 + 真实 2 行纸墨书签笺 WorkflowCompactCard + 完整输入框 -->
                     <div v-else-if="contentKey === `view:${CHAT_VIEW_ID}`" class="ide-chat-body" data-ide-chat-body>
                         <div class="ide-chat-stream">
+                            <div class="ide-chat-reply">
+                                <p class="ide-chat-reply__text">
+                                    {{ english
+                                        ? "Ch.11 foreshadow threads (cracked gas lamp & dockyard logbook) are both verified and closed."
+                                        : "第十一章船坞场次的两处埋线（裂罩旧汽灯、值夜簿）已核对闭环。" }}
+                                </p>
+                                <WorkflowCompactCard
+                                    :title="english ? 'Ch.11 Foreshadow Check' : '第十一章伏笔回收核查'"
+                                    tone="completed"
+                                    :status-text="english ? '2 threads closed' : '2 条伏笔已闭环'"
+                                    :graph="foreshadowRunHandle.graph.value"
+                                    :duration-ms="120_000"
+                                    :openable="true"
+                                    :active="openWorkflowTabObj?.runId === 'run-ch11-foreshadow'"
+                                    @open="(node: string | null) => openWorkflowRun('run-ch11-foreshadow', node)"
+                                />
+                            </div>
+
                             <div class="ide-chat-bubble ide-chat-bubble--user">
                                 {{ activeChatMessages.user }}
                             </div>
 
                             <div class="ide-chat-reply">
                                 <p class="ide-chat-reply__text">{{ activeChatMessages.reply }}</p>
-                                <!-- 真实 2 行工作流紧凑卡，点击直达中央大画布 WorkflowRunPage DAG -->
+                                <!-- 真实 2 行纸墨书签笺，点击直达中央主画布 WorkflowRunPage -->
                                 <div data-workflow-compact-card>
                                     <WorkflowCompactCard
                                         :title="english ? 'Ch.12 Continuity Check' : '第十二章连续性体检'"
-                                        tone="waiting"
-                                        :status-text="english ? 'Waiting for decision' : '等待裁定'"
+                                        :tone="toneOf(waitingRunSummary.state)"
+                                        :status-text="waitingRunSummary.state === 'waiting' ? (english ? 'Waiting for decision' : '人工门待裁定') : textEngine.port.t(stateText(waitingRunSummary.state))"
                                         :graph="waitingRunHandle.graph.value"
                                         :duration-ms="96_000"
                                         :openable="true"
+                                        :active="openWorkflowTabObj?.runId === WAITING_RUN_ID"
                                         @open="(node: string | null) => openWorkflowRun(WAITING_RUN_ID, node)"
                                     />
                                 </div>
@@ -1638,19 +1970,30 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
     font-size: var(--text-sm);
 }
 
-/* ─── 编辑器页签头 + 真实 TitleActions ─── */
+/* ─── 编辑器页签头（36px 暖纸轻头 + 短名去重浮纸标签） + 真实 TitleActions ─── */
 .ide-editor-head {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
     width: 100%;
-    height: 40px;
+    height: 36px;
     min-width: 0;
     padding-inline: 8px 10px;
-    background: var(--editor-tabs-surface, var(--bg-subtle));
-    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 72%, transparent);
+    background: var(--shell-tool-surface, var(--bg-sidebar));
     user-select: none;
+}
+
+.ide-editor-head::after {
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    left: 12px;
+    height: var(--border-w);
+    background: color-mix(in srgb, var(--divider) 72%, transparent);
+    content: "";
+    pointer-events: none;
 }
 
 .ide-editor-tabs {
@@ -1669,31 +2012,55 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
     gap: 6px;
     min-width: 0;
     max-width: 240px;
-    height: 30px;
-    padding-inline: 10px;
+    height: 26px;
+    padding-inline: 9px;
     border: var(--border-w) solid transparent;
     border-radius: var(--radius-control);
     background: transparent;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font: inherit;
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .ide-editor-tab:hover {
-    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    background: var(--workbench-wash-hover);
     color: var(--text-main);
 }
 
 .ide-editor-tab.is-active {
-    border-color: color-mix(in srgb, var(--text-main) 9%, transparent);
-    background: var(--panel-surface);
+    border-color: color-mix(in srgb, var(--text-main) 10%, transparent);
+    background: var(--surface-elevated, var(--panel-surface));
     color: var(--text-main);
     font-weight: var(--weight-strong);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+    box-shadow: 0 1px 2.5px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+}
+
+.ide-editor-tab__dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--text-muted);
+}
+
+.ide-editor-tab__dot[data-tone="waiting"] {
+    background: var(--status-warning);
+}
+
+.ide-editor-tab__dot[data-tone="running"] {
+    background: var(--status-info);
+}
+
+.ide-editor-tab__dot[data-tone="completed"] {
+    background: var(--status-success);
+}
+
+.ide-editor-tab__dot[data-tone="failed"] {
+    background: var(--status-danger);
 }
 
 .ide-editor-tab--closable {
@@ -2046,39 +2413,97 @@ const openWorkflowTabObj = computed(() => openedWorkflowTabs.value.find((tab) =>
 .ide-panel-list {
     display: grid;
     align-content: start;
-    gap: 4px;
+    gap: 2px;
     height: 100%;
     overflow-y: auto;
-    padding: 8px 12px;
+    padding: 6px 10px 8px;
+    background: var(--panel-surface);
 }
 
 .ide-panel-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) auto auto;
     align-items: center;
-    justify-content: space-between;
     gap: 10px;
-    height: 32px;
-    padding-inline: 8px;
-    border-radius: var(--radius-control);
-    font-size: var(--text-xs);
+    height: 36px;
+    padding-inline: 10px;
+    border-radius: var(--radius-button-md);
+    font-size: var(--text-sm);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .ide-panel-row:hover {
     background: var(--bg-hover);
 }
 
+@keyframes ide-panel-spin-kf {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.ide-panel-spin {
+    animation: ide-panel-spin-kf calc(var(--motion-enter) * 3.6) linear infinite;
+}
+
 .ide-link-btn {
+    display: inline-flex;
     flex: none;
-    height: 22px;
-    padding-inline: 8px;
+    align-items: center;
+    gap: 2px;
+    height: 23px;
+    padding-inline: 7px;
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-tag);
     background: var(--accent-bg);
     color: var(--accent-text);
     font: inherit;
-    font-size: 11px;
-    font-weight: var(--weight-medium);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
     cursor: pointer;
+}
+
+.ide-link-btn--warn {
+    background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+    color: var(--status-warning);
+}
+
+.ide-surface :deep(.ide-wf-prose-btn) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding-inline: 9px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.ide-surface :deep(.ide-wf-prose-btn:hover) {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.ide-surface :deep(.ide-wf-prose-btn__icon) {
+    width: 13px;
+    height: 13px;
+}
+
+@container (max-width: 680px) {
+    .ide-surface :deep(.ide-wf-prose-btn__label) {
+        display: none;
+    }
+
+    .ide-surface :deep(.ide-wf-prose-btn) {
+        padding-inline: 7px;
+    }
 }
 
 /* ─── 右栏对话内容流与输入框 ─── */

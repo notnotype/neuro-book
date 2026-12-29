@@ -21,6 +21,7 @@ import {
     SHELL_PANEL_MIN_HEIGHT,
     SHELL_PANEL_MIN_WIDTH,
     SHELL_RAIL_WIDTH,
+    SHELL_REGION_STRIP_HEIGHT,
     SHELL_SIDEBAR_MAX_WIDTH,
     SHELL_SIDEBAR_MIN_WIDTH,
     SHELL_STATUSBAR_HEIGHT,
@@ -197,7 +198,7 @@ export function layoutProjectionOptions(input: {
         // 底部面板卡片顶上一行是入口条，当前容器只有一节时那一节的头并进这一行（输出 47）；
         // IDE 布局的右栏在有 ≥2 个容器时才画第一层区域切换栏（`mergeSole: false`，下方第二层始终归活动视图自己的头；单容器时自动隐藏第一层）。
         regionStrip: (region) => {
-            if (region === "panel") return {height: PANEL_HEAD_HEIGHT + stripTopInset(spacing), mergeSole: true};
+            if (region === "panel") return {height: SHELL_REGION_STRIP_HEIGHT + stripTopInset(spacing), mergeSole: true};
             return region === "auxiliarybar" && auxiliaryStrip ? {height: SHELL_AUXILIARY_HEADER_HEIGHT + headerTopInset(spacing), mergeSole: false} : null;
         },
         // 右栏外侧的右轨（输出 50）：叶厚同活动栏，卡片宽加上它和窗体之间的缝与软边。展开的宽度由预算给；浮动 Agent 场景下隐藏右轨。

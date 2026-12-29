@@ -605,6 +605,8 @@ export interface ViewEntryFace {
     readonly detail?: DisplayText | null;
     /** 几件事等用户处理。只有新消息不算。 */
     readonly waiting?: number;
+    /** 底部面板入口条页签上的柔和语义状态角标（如“1 待裁”“1 运行中”）；不给时退回数字计数 `badge()`。 */
+    readonly stripBadge?: {readonly text: DisplayText; readonly tone: "warn" | "info" | "neutral"} | null;
 }
 
 export interface ViewEntryOptIn {

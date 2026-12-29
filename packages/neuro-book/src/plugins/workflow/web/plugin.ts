@@ -38,12 +38,23 @@ import {CARD_DECLARATIONS, CARD_IMPLEMENTATION} from "./tool-cards";
 export const WORKFLOW_VIEW = "nbook.workflow.runs";
 export const WORKFLOW_RUN_PAGE = "nbook.workflow.run";
 
-/** 右栏“更多”里工作流那一行（用户若将工作流移入右栏时）：几次在跑、几次停着等用户拿主意。 */
+/** 右栏“更多”与底部入口条页签里工作流那一行：几次在跑、几次停着等用户拿主意。 */
 export function runsFace(runs: readonly Pick<FlowRunSummary, "state">[]): ViewEntryFace {
     const running = runs.filter((run) => run.state === "running").length;
     const waiting = runs.filter((run) => run.state === "waiting").length;
-    if (waiting > 0) return {waiting, detail: running > 0 ? workflowText("views.runs.both", {running, waiting}) : workflowText("views.runs.waiting", {waiting})};
-    return running > 0 ? {detail: workflowText("views.runs.running", {running})} : {};
+    if (waiting > 0) {
+        return {
+            waiting,
+            detail: running > 0 ? workflowText("views.runs.both", {running, waiting}) : workflowText("views.runs.waiting", {waiting}),
+            stripBadge: {text: workflowText("views.runs.stripWaiting", {waiting}), tone: "warn"},
+        };
+    }
+    return running > 0
+        ? {
+            detail: workflowText("views.runs.running", {running}),
+            stripBadge: {text: workflowText("views.runs.stripRunning", {running}), tone: "info"},
+        }
+        : {};
 }
 /** `agent.toolCards` 的点 id：跨插件的运行时导入只能指向对方的 `shared/contracts.ts`，所以写字面量。 */
 const TOOL_CARDS_POINT = "agent.toolCards";
@@ -120,7 +131,7 @@ export const workflowBrowserPlugin: PluginDefinition = {
                 const opened = await show(run, node);
                 if (!opened.ok) notifications.notify({tone: "warning", title: workflowText("views.runs.title"), message: opened.reason});
             };
-            context.onStop(provideRunCardEnv({project, track: store.track, open: (run, node) => void openRun(run, node)}));
+            context.onStop(provideRunCardEnv({project, opened: session.opened, track: store.track, open: (run, node) => void openRun(run, node)}));
 
             const view: ViewImplementation & ViewEntryOptIn = {
                 ...boundComponent("WorkflowRunsView", () => import("./components/WorkflowRunsView.vue"), () => ({

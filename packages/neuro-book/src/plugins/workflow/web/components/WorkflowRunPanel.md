@@ -6,7 +6,7 @@
 
 # WorkflowRunPanel
 
-一次运行的完整视图（[`workflow/host.md`](../../../../../../../docs/specs/workflow/host.md) 的“窗口里的运行视图”）：把运行句柄的活数据接到 nb-workflow-ui 的 `WorkflowRunShell`，三个插槽放流程主人给的组件。本组件不认识任何一条流程。
+一次运行的完整视图（[`workflow/host.md`](../../../../../../../docs/specs/workflow/host.md) 的“窗口里的运行视图”）：把运行句柄的活数据接到 nb-workflow-ui 的 `WorkflowRunShell`（40px 单层工作流页头 + 活态拓扑图/耗时时间线 + 右侧节点检视器），插槽放流程主人给的顶栏动作、产物、底边或检视器动作。本组件不认识任何一条流程。
 
 ## 数据
 

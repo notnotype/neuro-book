@@ -46,7 +46,7 @@ const activeRun = ref(WAITING_RUN);
 const pageState = reactive<WorkflowRunPageState>({selected: "t/gate"});
 if (has("open") || has("beside")) session.show(WAITING_RUN, "t/gate");
 
-onUnmounted(provideRunCardEnv({project: SAMPLE_PROJECT, track: session.track, open: (run, node) => {
+onUnmounted(provideRunCardEnv({project: SAMPLE_PROJECT, opened: session.opened, track: session.track, open: (run, node) => {
     record("open", {run, node});
     activeRun.value = run;
     if (node !== null) pageState.selected = node;

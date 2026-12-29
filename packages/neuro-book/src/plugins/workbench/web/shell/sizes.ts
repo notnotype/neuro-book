@@ -17,6 +17,8 @@ export const SHELL_STATUSBAR_HEIGHT = 28;
 export const SHELL_PANEL_DEFAULT_HEIGHT = 200;
 export const SHELL_PANEL_MIN_HEIGHT = 80;
 export const SHELL_PANEL_COLLAPSED_HEIGHT = 32;
+/** 底部面板卡片顶上的 34px 暖纸入口条高（无底槽浮纸页签）。 */
+export const SHELL_REGION_STRIP_HEIGHT = 34;
 /** 侧栏、右栏最上面一节的头：标题的中线和编辑区标签的文字同高（docs/specs/ui/workbench-layout.md 输出 52 的“岛顶行”）。 */
 export const SHELL_ISLAND_HEAD_HEIGHT = 46;
 
