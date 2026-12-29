@@ -70,6 +70,8 @@ export interface SettingsWorldOptions {
      * 同一个根重启时把上一次的那只再交进来，时间接着走。
      */
     readonly clock?: ManualClock;
+    /** 服务端经 `{project}` 目标调项目实例时的访问控制（`createRemoteRouter` 同名项）。 */
+    readonly projectAccess?: NonNullable<Parameters<typeof createRemoteRouter>[1]>["projectAccess"];
 }
 
 export type HostCapability = NonNullable<Parameters<typeof createApplication>[1]["capabilities"]>[number];
@@ -120,6 +122,7 @@ export async function settingsWorld(root: string, hubPlugins: ReadonlyArray<Plug
 
     let generation = 1;
     const router = createRemoteRouter(hubNode, {
+        ...(options.projectAccess === undefined ? {} : {projectAccess: options.projectAccess}),
         bindProject: async (request) => {
             // 重连时带的是 id：`P` 或 `project-<短名>`。
             const name = request.project === "P" ? "book" : request.project.startsWith("project-") ? request.project.slice("project-".length) : request.project;

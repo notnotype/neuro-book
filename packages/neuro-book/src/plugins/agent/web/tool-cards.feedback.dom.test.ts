@@ -172,4 +172,69 @@ describe("report_issue 的一行经 agent.toolCards 登记", () => {
         await flushPromises();
         expect(wrapper.find("[data-feedback-card='issue']").exists()).toBe(false);
     }, 30_000);
+
+    it("脱敏失败或去重：details 存在时严禁逐字段回退到未脱敏的 call.args", async () => {
+        const redactedFail = issueCall({
+            args: {
+                tool: "edit",
+                category: "canon",
+                errorCode: "SECRET_ERR",
+                issue: "包含未脱敏路径 /Users/alice/novel/ch1.md",
+                expected: "未脱敏预期原文",
+                steps: "未脱敏步骤原文",
+            },
+            result: {
+                text: "已记下。",
+                truncated: false,
+                details: {tool: "edit", category: "canon", issue: ""},
+            },
+        });
+        const {wrapper} = await mountTurn(redactedFail);
+        await vi.waitFor(() => expect(wrapper.text()).toContain("向开发者报告了一个问题"), {timeout: 15_000});
+        await toggle(wrapper).trigger("click");
+        await vi.waitFor(() => expect(wrapper.find("[data-feedback-card='issue']").exists()).toBe(true), {timeout: 15_000});
+        const card = wrapper.get("[data-feedback-card='issue']");
+        expect(card.find("[data-feedback-card-redact-failed]").text()).toBe("脱敏失败，未保存原文");
+        expect(card.text()).not.toContain("/Users/alice/novel/ch1.md");
+        expect(card.text()).not.toContain("未脱敏预期原文");
+        expect(card.text()).not.toContain("未脱敏步骤原文");
+        expect(card.text()).not.toContain("SECRET_ERR");
+    }, 30_000);
+
+    it("format: 2 记下的结构化字段（分类、错误码、预期、步骤）从 details 完整呈现，缺项不回退 args", async () => {
+        const v2Call = issueCall({
+            args: {
+                tool: "canon_chapters",
+                category: "canon",
+                errorCode: "ARG_ONLY",
+                issue: "原始参数",
+                expected: "参数里的预期",
+                steps: "参数里的步骤",
+            },
+            result: {
+                text: "已记下。",
+                truncated: false,
+                details: {
+                    tool: "canon.chapters",
+                    category: "canon",
+                    errorCode: "ENOENT",
+                    issue: "脱敏后简述",
+                    expected: "脱敏后预期",
+                    // 故意省略 steps（模拟去重命中的旧记录无 steps）：不得回退到 args.steps
+                },
+            },
+        });
+        const {wrapper} = await mountTurn(v2Call);
+        await vi.waitFor(() => expect(wrapper.text()).toContain("向开发者报告了一个问题"), {timeout: 15_000});
+        await toggle(wrapper).trigger("click");
+        await vi.waitFor(() => expect(wrapper.find("[data-feedback-card='issue']").exists()).toBe(true), {timeout: 15_000});
+        const card = wrapper.get("[data-feedback-card='issue']");
+        expect(card.text()).toContain("canon.chapters");
+        expect(card.text()).toContain("设定");
+        expect(card.text()).toContain("ENOENT");
+        expect(card.text()).toContain("脱敏后简述");
+        expect(card.text()).toContain("脱敏后预期");
+        expect(card.text()).not.toContain("参数里的步骤");
+        expect(card.text()).not.toContain("ARG_ONLY");
+    }, 30_000);
 });

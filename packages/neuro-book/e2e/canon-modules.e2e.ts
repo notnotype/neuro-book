@@ -232,20 +232,19 @@ test("数值的上限：魔力卡写“/ 上限”并有细条，魔力上限不
     await expect(cardOf(page, "存款").locator("[data-card-max]")).toHaveCount(0);
     await expect(cardOf(page, "存款").locator("[data-card-bar]")).toHaveCount(0);
 
-    // 选中魔力：流水是魔力的；头上的切换切到“上限”，流水换成魔力上限的。
+    // 选中魔力：流水是魔力的；点右上“上限”入口钻进魔力上限的流水，点左侧返回退回魔力流水。
     await cardOf(page, "魔力").click();
     await expect(entryPage(page).getByRole("heading", {name: /^魔力的流水/u})).toBeVisible();
-    const toggle = entryPage(page).locator("[data-ledger-switch]");
-    await expect(toggle).toBeVisible();
-    await toggle.getByRole("radio", {name: "上限", exact: true}).click();
+    const enterCap = entryPage(page).locator("[data-ledger-enter-cap]");
+    await expect(enterCap).toBeVisible();
+    await enterCap.click();
     await expect(entryPage(page).getByRole("heading", {name: /^魔力上限的流水/u})).toBeVisible();
-    await expect(toggle.getByRole("radio", {name: "上限", exact: true})).toBeChecked();
     // 流水里是上限的值（12,000）：本体的流水里没有它。
     await expect(entryPage(page).locator("[data-origin-row]").filter({hasText: /12[,，]?000/u}).first()).toBeVisible();
-    await toggle.getByRole("radio", {name: "魔力", exact: true}).click();
+    await entryPage(page).locator("[data-ledger-back]").click();
     await expect(entryPage(page).getByRole("heading", {name: /^魔力的流水/u})).toBeVisible();
 
-    // 没有上限的卡选中时没有这个切换。
+    // 没有上限的卡选中时没有这个切入入口。
     await cardOf(page, "存款").click();
     await expect(entryPage(page).getByRole("heading", {name: /^存款的流水/u})).toBeVisible();
     await expect(entryPage(page).locator("[data-ledger-switch]")).toHaveCount(0);

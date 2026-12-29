@@ -23,14 +23,17 @@
 import {
     FEEDBACK_INGEST_PREFIX,
     FEEDBACK_PATHS,
+    ISSUE_MAX_BYTES,
     RESPONSE_MAX_BYTES,
     issueBatchShape,
     issueReportIssues,
     messageIssues,
     responseIdentity,
     type IngestFailureCode,
+    type IssueFormat,
     type MessageSchema,
     type ReportSchema,
+    type ReportV2Schema,
 } from "@notnotype/nb-site-feedback-contract";
 import {RATE_LIMIT_WINDOW_MS, type RateLimiter} from "@notnotype/nb-site-rate-limit";
 import {Hono, type Context, type MiddlewareHandler} from "hono";
@@ -176,10 +179,9 @@ export function createIngestApp(options: IngestOptions): Hono {
             await next();
         };
 
-    const limitBody = bodyLimit({maxSize: RESPONSE_MAX_BYTES, onError: (c) => failure(c, "payload_too_large")});
-    const sizeLimit =
-        (code: InvalidCode): MiddlewareHandler =>
-        async (c, next) => {
+    const sizeLimit = (code: InvalidCode, maxSize: number = RESPONSE_MAX_BYTES): MiddlewareHandler => {
+        const limitBody = bodyLimit({maxSize, onError: (c) => failure(c, "payload_too_large")});
+        return async (c, next) => {
             let passed = false;
             try {
                 return await limitBody(c, async () => {
@@ -191,6 +193,7 @@ export function createIngestApp(options: IngestOptions): Hono {
                 return invalidBody(c, code, null);
             }
         };
+    };
 
     /** 读请求体并解析成 JSON；读不成（发送方没发完就断开、不是 JSON）为 null。错误对象里有请求体的片段，不记不传。 */
     const readJson = async (c: Context): Promise<{readonly value: unknown} | null> => {
@@ -272,22 +275,23 @@ export function createIngestApp(options: IngestOptions): Hono {
         }
     });
 
-    /** 报告（protocol 输出 13 到 15、22、23）：外壳不合整批 400；逐份字段不合标 `invalid`，其余照常记入。 */
-    app.post(FEEDBACK_PATHS.issues.slice(FEEDBACK_INGEST_PREFIX.length), jsonOnly("invalid_batch"), admit(options.issuePostLimiter), sizeLimit("invalid_batch"), async (c) => {
+    /** 报告（protocol 输出 13 到 15、22、23）：同时兼容 `format: 1` 与 `format: 2`；外壳不合整批 400；逐份字段不合标 `invalid`，其余照常记入。 */
+    app.post(FEEDBACK_PATHS.issues.slice(FEEDBACK_INGEST_PREFIX.length), jsonOnly("invalid_batch"), admit(options.issuePostLimiter), sizeLimit("invalid_batch", ISSUE_MAX_BYTES), async (c) => {
         const parsed = await readJson(c);
         if (parsed === null) return invalidBody(c, "invalid_batch", null);
         const body = parsed.value;
         const shape = issueBatchShape(body);
         if (shape !== null) return invalidBody(c, "invalid_batch", shape.path === "" ? null : shape.path);
-        const reports = (body as {readonly reports: readonly unknown[]}).reports.map((report, index): ReportInput => {
-            const problems = issueReportIssues(report, `reports.${String(index)}`);
-            if (problems.length === 0) return report as ReportSchema;
+        const batch = body as {readonly format: IssueFormat; readonly reports: readonly unknown[]};
+        const reports = batch.reports.map((report, index): ReportInput => {
+            const problems = issueReportIssues(report, `reports.${String(index)}`, batch.format);
+            if (problems.length === 0) return report as ReportSchema | ReportV2Schema;
             const reportId = (report as {readonly reportId?: unknown} | null)?.reportId;
             return {reportId: typeof reportId === "string" ? reportId : "", invalidField: problems[0]!.path};
         });
         const now = clock.now();
         const source = sourceOf(c);
-        const outcome = guardDb(c, now, () => options.inbox.recordIssues(reports, now, () => options.issueLimiter.check(source)));
+        const outcome = guardDb(c, now, () => options.inbox.recordIssues(reports, now, () => options.issueLimiter.check(source), batch.format));
         if (outcome instanceof Response) return outcome;
         if (outcome.kind === "full") return storageFull(c);
         return c.json(outcome.retryAfter === undefined ? {results: outcome.results} : {results: outcome.results, retryAfter: outcome.retryAfter}, 200);

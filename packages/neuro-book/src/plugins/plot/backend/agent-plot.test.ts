@@ -25,6 +25,7 @@ import {plotAuthorContract} from "../shared/author";
 import {plotChecksContract} from "../shared/checks";
 import {plotWorldContract} from "../shared/contracts";
 import {PLOT_OBJECT_CONTRIBUTIONS, PLOT_OBJECT_TOOL_IDS, plotObjectMethods} from "./agent-plot";
+import {failureResult} from "./agent-plot-common";
 import {remoteAuthor} from "./author";
 
 const serverConsumer: RemoteConsumer = {
@@ -423,5 +424,12 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
         // 每次调用（含失败）都严格成对 acquire/release
         expect(acquired).toBeGreaterThan(0);
         expect(acquired).toBe(released);
+    });
+
+    it("failureResult 在无 problems 时透出 write-failed 的底层 message", () => {
+        const result = failureResult({code: "write-failed", message: "ENOSPC: no space left on device"});
+        expect(result.status).toBe("error");
+        expect(result.code).toBe("write-failed");
+        expect(result.text).toContain("ENOSPC: no space left on device");
     });
 });

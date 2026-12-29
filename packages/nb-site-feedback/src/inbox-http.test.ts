@@ -83,9 +83,10 @@ describe("交报告（输出 13 到 15、21 到 23）", () => {
             ["不是 JSON", () => postIssues("{bad"), null],
             ["不是对象", () => postIssues([]), null],
             ["内容类型不对", () => postIssues({format: 1, reports: [report()]}, {"Content-Type": "text/plain"}), null],
-            ["格式版本不认识", () => postIssues({format: 2, reports: [report()]}), "format"],
+            ["格式版本不认识", () => postIssues({format: 3, reports: [report()]}), "format"],
             ["reports 为空", () => postIssues({format: 1, reports: []}), "reports"],
             ["17 份", () => postIssues({format: 1, reports: Array.from({length: 17}, () => report())}), "reports"],
+            ["format 2 超过 6 份", () => postIssues({format: 2, reports: Array.from({length: 7}, () => report({category: "tool"}))}), "reports"],
             ["外壳多一个字段", () => postIssues({format: 1, reports: [report()], extra: 1}), "extra"],
         ];
         for (const [name, send, field] of cases) {
@@ -117,7 +118,7 @@ describe("交报告（输出 13 到 15、21 到 23）", () => {
         expect(body.retryAfter).toBeGreaterThan(0);
     });
 
-    it("请求次数被限流回 429 rate_limited 与 Retry-After；请求体超过 64 KiB 回 413", async () => {
+    it("请求次数被限流回 429 rate_limited 与 Retry-After；请求体超过 128 KiB 回 413", async () => {
         await module.close();
         start({issuePostLimit: 1});
         expect((await postIssues({format: 1, reports: [report()]})).status).toBe(200);
@@ -125,7 +126,7 @@ describe("交报告（输出 13 到 15、21 到 23）", () => {
         expect({status: limited.status, body: await limited.json(), retryAfter: Number(limited.headers.get("retry-after")) > 0}).toEqual({status: 429, body: {code: "rate_limited"}, retryAfter: true});
         await module.close();
         start();
-        const large = await postIssues(JSON.stringify({format: 1, reports: [report({issue: "x".repeat(70_000)}), ], pad: ""}));
+        const large = await postIssues(JSON.stringify({format: 2, reports: [report({category: "tool", issue: "x".repeat(140_000)})]}));
         expect({status: large.status, body: await large.json()}).toEqual({status: 413, body: {code: "payload_too_large"}});
     });
 
@@ -144,6 +145,68 @@ describe("交报告（输出 13 到 15、21 到 23）", () => {
         expect(new TextEncoder().encode(text).length).toBeLessThan(64 * 1024);
         const response = await postIssues(text);
         expect(((await response.json()) as {results: {status: string}[]}).results.every((entry) => entry.status === "recorded")).toBe(true);
+    });
+
+    it("format 2：6 份写满上限（含 2000 汉字简述、预期、步骤、5 条近期错误）在 128 KiB 之内全部记入，管理端完整返回且可按 category 筛选与删除", async () => {
+        const environment = {appVersion: `1.2.3-${"a".repeat(26)}`, channel: "preview", form: "desktop", os: "windows", locale: "zh-CN"};
+        const maxV2 = (category: string) =>
+            report({
+                tool: "汉".repeat(64),
+                issue: "汉".repeat(2000),
+                category,
+                errorCode: "EPERM",
+                expected: "汉".repeat(500),
+                steps: "汉".repeat(800),
+                recentErrors: Array.from({length: 5}, (_, index) => ({tool: "read", code: `err-${index}`, ageSec: index * 10})),
+                profile: "p".repeat(64),
+                environment,
+            });
+        const reports = [maxV2("canon"), maxV2("canon"), maxV2("tool"), maxV2("ui"), maxV2("cli"), maxV2("provider")];
+        const text = JSON.stringify({format: 2, reports});
+        expect(new TextEncoder().encode(text).length).toBeLessThan(128 * 1024);
+        const res = await postIssues(text);
+        expect(res.status).toBe(200);
+        expect(((await res.json()) as {results: {status: string}[]}).results.every((entry) => entry.status === "recorded")).toBe(true);
+
+        // 也记入一份 v1 老报告，确认管理接口混合返回一致
+        const v1 = report({tool: "legacy_tool"});
+        expect((await postIssues({format: 1, reports: [v1]})).status).toBe(200);
+
+        const canonList = (await (await adminGet(FEEDBACK_ADMIN_PATHS.reports, "?category=canon")).json()) as {
+            total: number;
+            items: Array<{format: number; category: string | null; errorCode: string | null; expected: string | null; steps: string | null; recentErrors: unknown[] | null}>;
+        };
+        expect(canonList.total).toBe(2);
+        expect(canonList.items[0]).toMatchObject({
+            format: 2,
+            category: "canon",
+            errorCode: "EPERM",
+            expected: "汉".repeat(500),
+            steps: "汉".repeat(800),
+            recentErrors: Array.from({length: 5}, (_, index) => ({tool: "read", code: `err-${index}`, ageSec: index * 10})),
+        });
+
+        const legacyList = (await (await adminGet(FEEDBACK_ADMIN_PATHS.reports, "?tool=legacy_tool")).json()) as {
+            total: number;
+            items: Array<{format: number; category: string | null; errorCode: string | null; expected: string | null; steps: string | null; recentErrors: unknown[] | null}>;
+        };
+        expect(legacyList.items[0]).toMatchObject({
+            format: 1,
+            category: null,
+            errorCode: null,
+            expected: null,
+            steps: null,
+            recentErrors: null,
+        });
+
+        // 非法 category 筛选回 validation_failed
+        const badFilter = await adminGet(FEEDBACK_ADMIN_PATHS.reports, "?category=unknown");
+        expect({status: badFilter.status, body: await badFilter.json()}).toEqual({status: 400, body: {error: {code: "validation_failed", fields: ["category"]}}});
+
+        // 按 category 批量删除
+        const deleted = await admin("POST", FEEDBACK_ADMIN_PATHS.reportsDelete, {category: "canon"});
+        expect(await deleted.json()).toEqual({deleted: 2});
+        expect(((await (await adminGet(FEEDBACK_ADMIN_PATHS.reports, "?category=canon")).json()) as {total: number}).total).toBe(0);
     });
 });
 

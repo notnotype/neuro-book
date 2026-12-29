@@ -219,3 +219,132 @@ describe("改状态的操作在写入之前再问一次身份（输出 1）", ()
         expect({status: response.status, asked}).toEqual({status: 200, asked: 1});
     });
 });
+
+describe("按筛选导出报告（GET /admin/reports/export）", () => {
+    const ENVIRONMENT = {appVersion: "0.19.0", channel: "stable", form: "desktop", os: "linux", locale: "zh-CN"} as const;
+
+    it("管理员按筛选导出报告：只问一次身份、带 Cache-Control: no-store、返回完整原文与环境", async () => {
+        const unlimited = () => ({ok: true as const, commit: () => undefined});
+        inbox.recordIssues(
+            [
+                {reportId: "r000000000000000000001", tool: "canon_read", issue: "第一行\n第二行 `code`", profile: "nbook.main", environment: ENVIRONMENT},
+                {reportId: "r000000000000000000002", tool: "plot_write", issue: "其它工具", profile: "nbook.main", environment: {...ENVIRONMENT, appVersion: "0.18.0"}},
+            ],
+            NOW,
+            unlimited,
+        );
+
+        plan = [admin];
+        const response = await call("GET", `${FEEDBACK_ADMIN_PATHS.reportsExport}?tool=canon_read&appVersion=0.19.0`);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(asked).toBe(1);
+        expect(await response.json()).toEqual({
+            items: [
+                {
+                    reportId: "r000000000000000000001",
+                    day: "2026-12-01",
+                    format: 1,
+                    tool: "canon_read",
+                    category: null,
+                    issue: "第一行\n第二行 `code`",
+                    errorCode: null,
+                    expected: null,
+                    steps: null,
+                    recentErrors: null,
+                    profile: "nbook.main",
+                    environment: ENVIRONMENT,
+                },
+            ],
+            total: 1,
+            truncated: false,
+            limit: 5000,
+        });
+    });
+
+    it("导出支持按 category 筛选并返回 format: 2 全部诊断字段", async () => {
+        const unlimited = () => ({ok: true as const, commit: () => undefined});
+        inbox.recordIssues(
+            [
+                {
+                    reportId: "r200000000000000000001",
+                    tool: "canon.chapters",
+                    category: "canon",
+                    issue: "世界设定列表为空",
+                    errorCode: "ENOENT",
+                    expected: "列出全部条目",
+                    steps: "1. 打开作品\n2. 调用工具",
+                    recentErrors: [{tool: "read", code: "ENOENT", ageSec: 15}],
+                    profile: "nbook.main",
+                    environment: ENVIRONMENT,
+                },
+                {
+                    reportId: "r200000000000000000002",
+                    tool: "plot.outline",
+                    category: "plot",
+                    issue: "大纲保存超时",
+                    profile: "nbook.main",
+                    environment: ENVIRONMENT,
+                },
+            ],
+            NOW,
+            unlimited,
+            2,
+        );
+
+        plan = [admin];
+        const response = await call("GET", `${FEEDBACK_ADMIN_PATHS.reportsExport}?category=canon`);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(await response.json()).toEqual({
+            items: [
+                {
+                    reportId: "r200000000000000000001",
+                    day: "2026-12-01",
+                    format: 2,
+                    tool: "canon.chapters",
+                    category: "canon",
+                    issue: "世界设定列表为空",
+                    errorCode: "ENOENT",
+                    expected: "列出全部条目",
+                    steps: "1. 打开作品\n2. 调用工具",
+                    recentErrors: [{tool: "read", code: "ENOENT", ageSec: 15}],
+                    profile: "nbook.main",
+                    environment: ENVIRONMENT,
+                },
+            ],
+            total: 1,
+            truncated: false,
+            limit: 5000,
+        });
+
+        plan = [admin];
+        const badCategory = await call("GET", `${FEEDBACK_ADMIN_PATHS.reportsExport}?category=not-valid`);
+        expect(badCategory.status).toBe(400);
+        expect(await badCategory.json()).toEqual({error: {code: "validation_failed", fields: ["category"]}});
+    });
+
+    it("非管理员、匿名、账号不可用均被拒绝，且带 Cache-Control: no-store", async () => {
+        for (const [answer, status, code] of [
+            [anonymous, 401, "unauthenticated"],
+            [ordinaryUser, 403, "forbidden"],
+            [accountsDown, 503, "unavailable"],
+        ] as const) {
+            asked = 0;
+            plan = [answer];
+            const response = await call("GET", FEEDBACK_ADMIN_PATHS.reportsExport);
+            expect({status: response.status, code: await errorCode(response), cache: response.headers.get("cache-control")}).toEqual({status, code, cache: "no-store"});
+        }
+    });
+
+    it("非法参数或多余查询键回 400 validation_failed 并列出字段", async () => {
+        plan = [admin];
+        const badDate = await call("GET", `${FEEDBACK_ADMIN_PATHS.reportsExport}?from=not-a-day`);
+        expect(badDate.status).toBe(400);
+        expect(await badDate.json()).toEqual({error: {code: "validation_failed", fields: ["from"]}});
+
+        const extraKey = await call("GET", `${FEEDBACK_ADMIN_PATHS.reportsExport}?page=1`);
+        expect(extraKey.status).toBe(400);
+        expect(await extraKey.json()).toEqual({error: {code: "validation_failed", fields: ["page"]}});
+    });
+});

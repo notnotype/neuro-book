@@ -468,6 +468,7 @@ export interface EntriesItem {
     readonly name: string;
     readonly kind: string;
     readonly parent: string | null;
+    readonly sameAs?: string;
     readonly aliases: readonly string[];
     readonly summary: string;
     readonly appeared: boolean;

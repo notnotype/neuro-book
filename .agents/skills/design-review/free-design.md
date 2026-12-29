@@ -1,23 +1,93 @@
-# 自由设计对照：仓库外反向体检模板
+# Stage 1 自由设计模板：纯 HTML 盲评发散与 `nb-ui` 反向体检
 
-> **触发边界已收窄（w00022 t30）**：本模板**仅用于**两类场景——① 怀疑 `nb-ui` 组件库底层配比有缺陷、需要做**零先验反向盲测体检**并产出组件改造清单；② 设计对象本身不属于 `neuro-book` 的独立网页（如 `dev-panel`、`nb-site`）。
->
-> **常规应用内新界面、面板与表单的自由设计**，不再走仓库外纯 HTML：请直接在 Lab 草稿区 `packages/neuro-book/src/plugins/lab/web/drafts/<work>-<task>/[r1-a/]` 下用 Vue SFC + 自由 Tailwind 原子类 + `defineDraftFixture` 编写真机原型（免 `.md`、免 `*Fixture.vue`，三代理盲评按 `r1-a/`、`r1-b/`、`r1-c/` 隔离写入并合入单草稿分支），在 `nbdev` 评审板用 `<div data-nbdev-lab>` 直嵌交互评审，定稿后走 [fidelity.md](fidelity.md#零vue-草稿定稿直迁路径fast-track) 直迁入插件。
+本文件是 [design-review](SKILL.md) Stage 1 的本地执行模板。所有派单统一走 **Orca 原生 Chat**，每次派单前读取 `~/.agents/MODELS.md` 确定当前动态席位数、选模与读图上限，不在模板里写死席位数字或模型 ID。
 
-[design-review](SKILL.md) 的“自由设计对照”一节用到的准备命令与两份说明模板。尖括号里的按这一轮填。
+> **两条 Stage 1 路径速选**：
+> - **路径 A · 纯 HTML + Tailwind（本文件模板）**：主推用于全新页面、大面积视觉重构、多席快速盲评发散、`dev-panel` / `nb-site` 独立网页，以及反向体检 `nb-ui` 底层配比缺陷。
+> - **路径 B · Lab 草稿区 Vue + Tailwind**：适合已有清晰框架、直接做真机交互原型并走 [保留 Gate 2/3 的受控视图直迁](fidelity.md#零vue-草稿定稿直迁路径fast-track) 的场景；目录与三文件写法见 [SKILL.md](SKILL.md#草稿放在哪里)。
 
-## 准备工作目录
+> **令牌尺子差异警告（实测，待 `w00022` 补齐）**：
+> 当前 `/_nbdev/libs/nb-ui-tokens.css` 由 `theme.css`、`tokens.css` 与配色拼成，**尚未包含完整 `themes/nbook/vars.css`**——约 **60 个变量与真机 `nbook` 存在数值偏差**（例如 `--text-sm` 13px 对真机 14px、`--control-h-md/-lg` 32/38px 对 34/42px、`--control-px` 10px 对 14px、`--radius-control/-panel/-dialog` 6/10/10px 对 7/12/14px、`--motion-fast/-base` 120/180ms 对 90/140ms、`--shadow-float` 首层浓度 24% 对 5%），另缺 `--font-emphasis`、`--page-surface`、`--shell-*` 等 36 个变量。
+> 在 `w00022` 补齐全量主题离线包之前，**Stage 2 数值锚定务必在原型与真机两边用 `getComputedStyle` 实测计算值对齐，绝不凭同名 CSS 变量以为一致**。
 
-目录放在仓库外，Gemini 在里面看不到仓库：
+## 一、路径 A-1：产内纯 HTML + Tailwind 多席盲评发散
+
+### 1. 派单短模板（经 Orca 原生 Chat 发给每个盲评席）
+
+路径 A 盲评席**只加载** `~/.agents/skills/frontend-design/SKILL.md`、[house-style.md](house-style.md) 与本段令牌/硬禁项，**不塞整份 `ui-development` 或 `design-language.md`**；隐藏已被否决的旧布局以防锚定。
+
+```markdown
+# Stage 1 盲评席 <席位编号>：<页面名>
+
+开工回复第一行请先列出你实际读到的规则文件标题（至少包含 `frontend-design` 与 `house-style.md`），缺一份即停。
+
+## 用户与主任务
+<谁在什么时候用、第一眼要看到什么、高频主动作是什么、开发者痛点原话。>
+
+## 必须保留的能力清单（不删功能，次要项折叠）
+<逐项列出全部真实功能与状态；说明拟折叠到第二层的项。>
+
+## 真实样本数据（照抄，兼顾稀疏/丰富态）
+<提供真实小说/代理/模型样本，注明待命/无图态如何展示不留空框。>
+
+## 本席空间与交互范式
+<本席专属布局方向（与其他席位明显拉开差异）。>
+
+## 必做活的 2–3 组核心状态转移
+<列出 2–3 组关键状态切换（如展开详情、切筛选、触发主动作），用可逆 CSS 过渡做活，其余留到 Stage 2 补全。>
+
+## 运行环境、宽度与硬禁项
+- 离线引入：
+  `<script src="/_nbdev/libs/tailwind.js"></script>`
+  `<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">`
+  `<script src="/_nbdev/libs/icons.js" defer></script>`
+- 默认亮色起手并响应暗色切换（监听 `window.nbdev.context` / `data-nb-appearance` / `prefers-color-scheme`）；适配宽屏（`1440×900`、`1280×800`）与窄屏（`390px`）零横溢。
+- 隐藏在非激活 Tab 下时暂停持续动画/轮询计时器（监听 `visibilitychange` 或宿主派发的 `nbdev:pane-active` 事件）。
+- 硬禁项：零左粗边框装饰条、零灰底槽分段条、零中文斜体、零卡片套卡片、零内部术语或含糊生造文案、每区至多一个实心主按钮。
+
+## 交回物
+1. 可独立运行的单页 HTML：`<目标路径>`；
+2. 简短交回说明（写进报告或同目录 `notes.md`）：① 实际读到的规则文件；② 空间思路；③ 所做活的 2–3 组转移表（触发 / 属性 / 时长与缓动 / 刻意 `0ms` 理由），供 Stage 2 直接承接。
+```
+
+### 2. Gate 1 预检与 `0ms` 叠层评审板
+
+总管按 `~/.agents/skills/ui-design-workflow/checklist.md#gate-1-pre-board-free-design-light` 逐席亲眼核验后，收齐至 `.agents/works/<workId>/tasks/<taskId>/artifacts/review/r<轮次>/`。
+
+**多方案 Tab 切换板严禁使用 `hidden` / `display: none`**，必须后台预加载并用 `visibility: hidden; pointer-events: none` 叠层实现 `0ms` 瞬切，同时向隐藏 pane 派发状态以暂停持续动画/计时器：
+
+```html
+<div class="relative w-full h-[760px]">
+  <div class="pane active" data-pane="a">
+    <div data-nbdev-embed="r1/a.html" data-height="760"></div>
+  </div>
+  <div class="pane" data-pane="b">
+    <div data-nbdev-embed="r1/b.html" data-height="760"></div>
+  </div>
+</div>
+<style>
+  .pane { position: absolute; inset: 0; visibility: hidden; pointer-events: none; z-index: 0; }
+  .pane.active { visibility: visible; pointer-events: auto; z-index: 1; }
+</style>
+```
+
+> 切 Tab 时同步切换 `active` 类，并仅让激活 pane 运行非必要动画/轮询计时器（隐藏 pane 暂停）。
+
+## 二、路径 A-2：仓库外零先验反向体检 `nb-ui`
+
+仅用于 [自由设计对照](SKILL.md#自由设计对照)：当用 `nb-ui` 搭了几轮仍不好看、需零先验反推基础组件配比缺陷时使用。
+
+### 准备工作目录
+
+目录放仓库外，防止设计席受现有组件束缚：
 
 ```bash
 D=/tmp/<Task 短名>-free-r<轮次>
-mkdir -p $D/vendor $D/tools $D/shots
-# Tailwind v4 的浏览器版，下载一次放进 vendor，说明里禁止上网
-prox curl -sSL https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4/dist/index.global.js -o $D/vendor/tailwind-browser.js
+mkdir -p "$D/vendor" "$D/tools" "$D/shots"
+curl -sSL https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4/dist/index.global.js -o "$D/vendor/tailwind-browser.js"
 ```
 
-截图脚本 `$D/tools/shot.ts`（按绝对路径导入仓库里的 Playwright，用系统 Chrome）：
+本地截图脚本 `$D/tools/shot.ts`（按绝对路径导入仓库 Playwright，使用系统 Chrome）：
 
 ```ts
 // 用法：bun tools/shot.ts <html 文件> <输出 png> <宽>x<高> [dark]
@@ -37,66 +107,52 @@ console.log(JSON.stringify({out, errors, horizontalOverflow: overflow}));
 await browser.close();
 ```
 
-启动（后台；说明另存一份到本地 `designer/brief-r<轮次>.md`）：
+### 说明模板（Orca 派设计席，选模查 `~/.agents/MODELS.md`）
 
-```bash
-cd $D && AGY_CLI_AUTO_COMPACT_OVERRIDE=200K agy --model gemini-4-neon-xhigh --print-timeout 120m --output-format json \
-  -p "读 $D/brief-r<轮次>.md 并按这份说明做。" < /dev/null > $D/r<轮次>.json 2>&1; echo "agy exit=$?" >> $D/r<轮次>.json
-```
-
-## 说明模板（交 Gemini）
-
-不给现有组件名、现版截图与仓库路径：给了它会照着现版改，就看不出组件的不足。
+不给现有组件名、现版截图与仓库路径，避免照现版微调掩盖组件缺陷。
 
 ```markdown
 # 自由设计：<产品一句话>里的“<这一页>”
 
-你是这次的界面设计师，用 HTML 加 Tailwind 自由设计<这一页>。只在本目录（`<D>`）里工作：不要读、不要搜别的目录（尤其不要看任何代码仓库），不要上网，不用任何组件库。Tailwind 已经放在本地：页面里写 `<script src="vendor/tailwind-browser.js"></script>`（Tailwind v4 的浏览器版，直接写原子类，需要主题变量时写在 `<style type="text/tailwindcss">` 的 `@theme` 里）。可以写少量原生 JavaScript 做交互。
+你是这次的界面设计师，用 HTML 加 Tailwind 自由设计<这一页>。只在本目录（`<D>`）内工作：不读也不搜外部代码仓库，不联网，不用任何组件库。页面引入本地 `<script src="vendor/tailwind-browser.js"></script>`（Tailwind v4 浏览器版，需要主题变量写在 `<style type="text/tailwindcss">` 的 `@theme` 中），可写少量原生 JS 做交互。
 
 ## 这一页是做什么的
+<使用场景、用户高频动作、核心诉求、开发者对现版的评价原话。>
 
-<谁在什么时候打开它、要做什么、看重什么（例如长时间看不累）。开发者对现版的评价原话。>
-
-## 页面里的内容（样本数据照抄）
-
-<逐个字段写：名字、取值、可选项、必填、哪些状态要画（例如锁定、开关开着的另一个例子）。>
+## 页面内容与能力清单（样本数据照抄）
+<逐项列出字段/能力、取值、状态（加载、空、错误、锁定、展开等）；不删功能，次要项用渐进披露收纳。>
 
 ## 约束
-
 - 宽屏：<窗口尺寸与所在画布>；窄屏：<宽度与行为>。
-- 中文界面，正文 14px 左右；亮色为主，另出一张深色的。
-- 界面上不写解释系统怎么工作的说明文字；状态变化有过渡；一个强调色；分类色照样本给的。
-- 所有能点的东西有键盘焦点的样子。
+- 中文界面，正文 14px 左右；默认亮色，另配深色状态。
+- 遵守“简约而不简单、文案专业直白”：不写解释内部机制的说明文字；不用左粗边框装饰条、灰底槽分段条与中文斜体；每区至多一个实心主按钮；所有交互控件带清晰键盘焦点。
 
 ## 交付
-
-1. <页面文件，各停在哪个状态>。
-2. 截图：`bun tools/shot.ts <html> shots/<名字>.png <宽>x<高>`（深色在末尾加 `dark`）。至少：<宽屏亮色、宽屏深色、特殊状态、窄屏>。回看截图一次最多看 4 张。
+1. `<页面文件>`（含可点交互状态）。
+2. 截图：`bun tools/shot.ts <html> shots/<名字>.png <宽>x<高>`（深色末尾加 `dark`），覆盖宽屏亮色、宽屏深色、关键状态与窄屏；单次自查读图遵守 `~/.agents/MODELS.md` 读图上限。
 3. 报告 `report.md`：
-   1. 设计思路：<要它说明的重点，例如窗口头部怎么处理、为什么>；信息怎么分区；哪里是这一页用力的地方。
-   2. **零件清单**：用到的每一种零件（字段标签、单行输入、多行输入、下拉、分段选择、多选的标签、开关、复选、标签输入、列表行、行内操作、分区标题、按钮各档、窗口标题栏、页脚……）逐个写：样子、尺寸（高度、内边距、圆角、字号、字重）、颜色（底、边、字、聚焦、悬停、禁用、出错）、和别的零件怎么对齐。这一节最重要。
-   3. 这类界面最容易做丑的几个地方，你是怎么避开的。
-
-时间上限 2 小时。每做完一个交付项，往本目录 `progress.txt` 追加一行。
+   1. 设计思路：视觉焦点、信息分层与状态切换策略。
+   2. **零件清单（最重要）**：逐个记录每种零件的尺寸（高度、内边距、圆角、字号、字重）、各状态颜色与对齐方式。
+   3. 避坑说明：此类界面最容易做丑的地方及解法。
 ```
 
-## 对照说明模板（交 Sonnet 子代理）
+### 对照审查模板（Orca 派只读审查席，选模查 `~/.agents/MODELS.md`）
 
 ```markdown
-只读任务，用中文写。不改任何仓库文件，不 commit。
+只读任务，简体中文，不改任何仓库文件、不提交。
 
-背景：<一句话>。请 Gemini 在仓库之外、不看代码、只用 Tailwind 自由设计了同一页，写了逐个零件的清单。你的任务是拿这份清单和 nb-ui 的现有组件逐项对比，找出 nb-ui 组件设计上的不足。
+背景：<一句话>。设计席在仓库外零先验用 HTML + Tailwind 自由设计了同一页并产出零件清单。请将该清单与 `packages/nb-ui/` 逐项对照，识别基础组件设计缺陷。
 
 材料：
-- 自由设计：`<D>/`（说明 `brief-r<轮次>.md`、报告 `report.md` 的第 2 节零件清单、样式与页面、`shots/` 截图；一次最多看 4 张图）。
-- nb-ui：主工作区 master 的 `packages/nb-ui/`：组件在 `src/components/`，先读同名 `.md`，要数值再读 `.vue` 行段；主题变量 `src/tokens.css` 与 `themes/<主题>/vars.css`；设计语言 `docs/design-language.md` 至少读“四、排版”“五、颜色角色”。
-- 现版：草稿代码 <路径>，截图 <评审板里的路径>。草稿分支没并进的 master 改动：<列出>。
+- 自由设计：`<D>/`（`brief.md`、`report.md` 第 2 节零件清单、页面源码与 `shots/` 截图；遵守读图上限）。
+- `nb-ui`：主干 `packages/nb-ui/`（组件先读同名 `.md`，需精确数值再读 `.vue`；变量读 `src/tokens.css`、`themes/*/vars.css`；设计语言读 `docs/design-language.md`）。
+- 现版参照：<草稿代码或评审板路径>。
 
-要做的：
-1. 清单里每个零件找到 nb-ui 的对应组件（没有就写没有），逐项比较尺寸、内边距、圆角、字号与字重、各状态的颜色、与相邻零件的对齐，数值写具体。
-2. 每个差异三选一：组件缺陷（写改法与对现有调用方的影响）、用法问题（写该怎么用）、口味差异。
-3. 两份截图并排，好看在哪、差在哪，每条落到零件或排版做法上。
-4. <这一轮的重点，例如窗口头部>单独一节：两边怎么画的，nb-ui 能不能画出来，缺什么。
+核查项：
+1. 零件清单逐项映射到 `nb-ui` 组件（无对应则标“缺失”），量化对比高度、内边距、圆角、字号/字重、各状态色与对齐。
+2. 每处差异归类为「组件缺陷（含改法与影响面）/ 用法问题（含正确用法）/ 口味差异」。
+3. 截屏并排指出观感差距落到哪几个零件或排版手法上。
+4. 聚焦本轮重点（如窗口头部、圆角分层）单独给结论。
 
-报告逐条追加写到 `<D>/compare.txt`（每核实一条就追加一次）。最后列“组件缺陷”汇总表：组件、问题、改法、影响面（在 `packages` 下数调用方，排除 `neuro-book-legacy` 与 `node_modules`）。从代码推断、没在浏览器量过的标出来。最终回复只写汇总表和重点那一节的结论。
+输出写入 `<D>/compare.md`，末尾附「组件缺陷汇总表」（组件、问题、改法、影响面调用方数量，排除 `neuro-book-legacy` 与 `node_modules`；仅从代码推断未在真机实测的逐条标明）。
 ```
