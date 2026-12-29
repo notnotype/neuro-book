@@ -6,7 +6,8 @@
 import {describe, expect, it} from "bun:test";
 
 import {agentBlockText} from "./agent-entry-text";
-import {failureText} from "./agent-text";
+import {failureText, WRITE_OPS} from "./agent-text";
+import {CANON_OBJECT_DOCS} from "../shared/agent-object-docs";
 
 const keys = new Map([["jin", "tmp:jin"]]);
 
@@ -43,5 +44,33 @@ describe("世界是旧格式时给模型的话（docs/specs/canon/agent-tools.md
         expect(text).toStartWith("world-format-outdated");
         for (const part of ["nbook migrate <作品目录>", "关掉", "备份", "直接运行"]) expect(text).toContain(part);
         expect(text).not.toContain("不要替");
+    });
+});
+
+describe("write-failed 与兜底失败文案（保留底层 message）", () => {
+    it("write-failed 带 message 时透出底层落盘原因，不丢失成笼统的“没有成功”", () => {
+        const withMsg = failureText({code: "write-failed", message: "EPERM: operation not permitted, fsync"});
+        expect(withMsg).toStartWith("write-failed：");
+        expect(withMsg).toContain("EPERM: operation not permitted, fsync");
+        expect(withMsg).toContain("原世界未改动");
+        expect(withMsg).not.toContain("没有成功");
+
+        const withoutMsg = failureText({code: "write-failed"});
+        expect(withoutMsg).toStartWith("write-failed：");
+        expect(withoutMsg).toContain("写入世界日志失败");
+    });
+
+    it("其它未专列失败码：有 detail 或 message 时透出，都没有时回落“没有成功”", () => {
+        expect(failureText({code: "custom-err", message: "disk full"})).toBe("custom-err：disk full");
+        expect(failureText({code: "custom-err", detail: "route closed"})).toBe("custom-err：route closed");
+        expect(failureText({code: "custom-err"})).toBe("custom-err：没有成功");
+    });
+});
+
+describe("工具说明明确 $代号 顺序限制（不能前向引用后面的 create）", () => {
+    it("WRITE_OPS 与 eval 文档都写明 $代号 不能前向引用后面项的代号", () => {
+        const opsText = WRITE_OPS.join("\n");
+        expect(opsText).toContain("不能前向引用");
+        expect(CANON_OBJECT_DOCS).toContain("不能前向引用");
     });
 });
