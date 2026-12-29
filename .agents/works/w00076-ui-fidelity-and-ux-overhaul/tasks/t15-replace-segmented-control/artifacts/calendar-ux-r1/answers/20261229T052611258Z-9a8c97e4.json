@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "calendar-ux-r1",
+    "answerId": "20261229T052611258Z-9a8c97e4",
+    "artifactVersion": 1,
+    "contentHash": "208e91a17d9548a52e584f6c036e05bfed665c803befa80d880c6d2562062d62",
+    "submittedAt": "2026-12-29T05:26:10.972Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-cal-ux-r1-pick": "redo"
+    },
+    "comments": {
+        "t15-cal-ux-r1-pick": "我感觉不太行啊，能不能做成用户经常用过的那种组件？比如日历组件。这样的话，用户刚好也有个锚点。\n\n还有，方案一最大的缺点是：它的自定义日历最大的特点就是能自定义天数，也就是一个月可能有多少天。这个地方没有让我一眼就看明白一个月有多少天。相反，方案B这里可能做得比较好一些。然后你多出几个版本融合一下，再给我结合。"
+    },
+    "note": null
+}

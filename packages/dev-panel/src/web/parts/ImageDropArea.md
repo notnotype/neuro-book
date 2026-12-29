@@ -26,9 +26,15 @@ interface ImageDropAreaProps {
     /** 不响应粘贴、拖放与选文件（表单只读、提交中）；可选，默认 false */
     disabled?: boolean;
 }
+interface ImageAttachSource {
+    /** 触发方式：粘贴、拖入或点按钮选文件 */
+    kind: "paste" | "drop" | "pick";
+    /** 原始事件的 target（粘贴/拖入时的输入框或节点），选文件时为 null */
+    target: EventTarget | null;
+}
 interface ImageDropAreaEmits {
-    /** 粘贴、拖入或选好了图片文件；至少一张，按剪贴板、拖放或选择框给的顺序 */
-    (event: "files", files: File[]): void;
+    /** 粘贴、拖入或选好了图片文件；至少一张，按剪贴板、拖放或选择框给的顺序，附带触发来源 */
+    (event: "files", files: File[], source: ImageAttachSource): void;
 }
 interface ImageDropAreaSlots {
     /** 被包住的内容；`pick()` 打开文件选择框，`dragging` 是现在是不是拖入态（调用方想换文字时用） */

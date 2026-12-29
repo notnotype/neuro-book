@@ -51,6 +51,8 @@ interface ArtifactLightboxProps {
     questions?: readonly QuestionState[];
     /** 当前答复草稿（供底栏展示选中态与自由说明）；可选，默认 null */
     draft?: AnswerDraft | null;
+    /** 正在上传或上传失败的图片任务列表（透传给底栏快捷作答条）；可选，默认空数组 */
+    uploads?: readonly UploadJob[];
     /** 答复表单只读原因（非空时禁用快捷作答控件）；可选，默认 null */
     answerDisabledReason?: string | null;
 }
@@ -64,6 +66,9 @@ interface ArtifactLightboxEmits {
     "pick-option": [questionId: string, value: unknown];
     "update-comment": [questionId: string, text: string];
     "cancel-edit": [questionId: string];
+    "attach": [questionId: string, files: File[], plannedSeqs?: Array<number | null>];
+    "remove-attachment": [key: string];
+    "dismiss-upload": [key: string];
 }
 ```
 

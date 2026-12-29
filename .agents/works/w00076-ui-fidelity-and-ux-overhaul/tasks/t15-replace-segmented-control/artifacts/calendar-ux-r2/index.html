@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>历法编辑整页 UX 自由设计 R2 · 六席「真实日历锚点 × 每月天数一目了然」盲评</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1520px;margin:0 auto;display:grid;gap:14px}
+h2{font-size:18px;margin:0}
+h3{font-size:14.5px;margin:0;font-weight:600}
+p{margin:0}
+.desc{opacity:.82;margin-top:4px;max-width:1240px}
+.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 76%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.94;line-height:1.65}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 64%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 9%,transparent)}
+.group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.group-label{font-size:12px;opacity:.62;margin-right:4px}
+.btn{font:inherit;font-size:12.5px;padding:5px 11px;border:0;border-radius:8px;background:transparent;color:inherit;opacity:.76;cursor:pointer;transition:background .12s,opacity .12s,box-shadow .12s}
+.btn:hover{opacity:1;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 55%,transparent)}
+.btn.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.kbd{display:inline-block;font:600 11px/1.2 ui-monospace,monospace;padding:1px 5px;border-radius:4px;margin-left:4px;background:color-mix(in srgb,currentColor 8%,transparent);opacity:.72}
+.stage{display:grid;gap:22px}
+.card{display:grid;gap:8px;min-width:0}
+.card[hidden]{display:none}
+.card-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.sub{font-size:12.5px;opacity:.74}
+</style>
+</head>
+<body>
+<main>
+<section data-nbdev-question="t15-cal-ux-r2-pick" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="a:方案 A（经典月历 + 顶部全年天数条）|b:方案 B（桌面年历十二宫格）|c:方案 C（左月天数清单 + 右实景大月历）|d:方案 D（双联摊开活页日历本）|e:方案 E（现代日历选择器 + 天数点阵卡）|f:方案 F（直接操纵挂历 · 末尾 + 格长天数）|mix:融合两家（我在附言写怎么合）|redo:还要再换方向，我来写" data-nbdev-label="「历法编辑整页 UX 重构 R2」六席真实日历锚点盲评，选哪一版或哪几处融合实装？">
+  <h2>历法编辑整页 UX 自由设计 R2 · 六席「真实日历锚点 × 每月天数一目了然」盲评</h2>
+  <p class="desc" data-nbdev-desc>按你对 R1 的两条核心指正重做六套截然不同的方案：① 全员锚定用户日常最熟悉的「真实日历组件」作为心智锚点；② 吸收 R1 方案 B 清晰直观的优点，把「自定义每月天数」做到第一眼就能扫清全年长短月，同时 100% 保留全部真实 <code>nb-time</code> 历法能力（月增删/改天数/统一天数、故事第 1 天、多纪年、闰年、一天时长、模糊词、首次开书模板、越界天数修复）。</p>
+  <div class="note"><strong>浏览提示：</strong>6 席全部共跑在单一草稿分支（<code>w76-cal-ux-drafts</code>）上，默认全宽 <strong>1280×800 横屏</strong>展示；点下方「方案 A ~ F」或按键盘 <span class="kbd">1</span>–<span class="kbd">6</span> 秒切各案，每案右上角均可切换 <strong>日常态（guided）/ 首次引导态（fresh）/ 越界修复态（out-of-range）</strong> 与 <strong>1440 / 1280 / 900 / 390</strong> 预设及亮暗双态。</div>
+</section>
+
+<div class="bar">
+  <div class="group" id="seatTabs" role="group" aria-label="切换方案">
+    <span class="group-label">全宽横屏切换</span>
+    <button type="button" class="btn on" data-seat="a">方案 A <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-seat="b">方案 B <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-seat="c">方案 C <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-seat="d">方案 D <span class="kbd">4</span></button>
+    <button type="button" class="btn" data-seat="e">方案 E <span class="kbd">5</span></button>
+    <button type="button" class="btn" data-seat="f">方案 F <span class="kbd">6</span></button>
+  </div>
+  <div class="group" role="group" aria-label="展示模式">
+    <button type="button" class="btn on" data-view="single">单案全宽细看</button>
+    <button type="button" class="btn" data-view="all">全部 6 案纵向展开</button>
+  </div>
+</div>
+
+<section class="stage" id="stage">
+  <article class="card" data-card="a">
+    <div class="card-head">
+      <h3>方案 A · 经典月历主画布 + 顶部全年月份天数带</h3>
+      <span class="sub">顶部一屏铺开全年各月醒目天数与长短比例条；下方经典月历格实时随天数增减、点日格设故事第 1 天，细则收进下方折叠条</span>
+    </div>
+    <div data-nbdev-lab="DraftW76CalendarUxR2A" data-scene="guided" data-checkout="w76-cal-ux-drafts" data-width="1280" data-height="800" data-min-height="760"></div>
+  </article>
+
+  <article class="card" data-card="b" hidden>
+    <div class="card-head">
+      <h3>方案 B · 桌面年历十二宫格（纸质案头年历）</h3>
+      <span class="sub">一屏尽览全年每张迷你真实月历，每卡右上自带 −/天数/+ 步进与真实日期矩阵长短对比，顶部轻芯片收纳纪年/闰年/昼夜/模糊词</span>
+    </div>
+    <div data-nbdev-lab="DraftW76CalendarUxR2B" data-scene="guided" data-checkout="w76-cal-ux-drafts" data-width="1280" data-height="800" data-min-height="760"></div>
+  </article>
+
+  <article class="card" data-card="c" hidden>
+    <div class="card-head">
+      <h3>方案 C · 左月天数清单 + 右实景大月历双栏工作台</h3>
+      <span class="sub">左栏清晰直读全年每月天数并就地步进，右栏展开舒展大月历 + 第 N 天试算条 + 越界虚线幽灵格一键扩回，底栏 4 芯片管规则</span>
+    </div>
+    <div data-nbdev-lab="DraftW76CalendarUxR2C" data-scene="guided" data-checkout="w76-cal-ux-drafts" data-width="1280" data-height="800" data-min-height="760"></div>
+  </article>
+
+  <article class="card" data-card="d" hidden>
+    <div class="card-head">
+      <h3>方案 D · 双联摊开活页日历本（实体手账锚点）</h3>
+      <span class="sub">左页真实翻页月历（朱砂「起」印 + 第 N 天自动翻页试算），右页 4×3 全年天数矩阵 + 一句话自然语言定起点 + 三行折叠细则</span>
+    </div>
+    <div data-nbdev-lab="DraftW76CalendarUxR2D" data-scene="guided" data-checkout="w76-cal-ux-drafts" data-width="1280" data-height="800" data-min-height="760"></div>
+  </article>
+
+  <article class="card" data-card="e" hidden>
+    <div class="card-head">
+      <h3>方案 E · 现代日历选择器 + 月份天数点阵看板</h3>
+      <span class="sub">顶部三视图分流（日历与月份 / 纪年与闰年 / 昼夜与模糊词）；左面大号天数 + 7 列日格点阵月卡，右面固定大家最眼熟的现代月历组件</span>
+    </div>
+    <div data-nbdev-lab="DraftW76CalendarUxR2E" data-scene="guided" data-checkout="w76-cal-ux-drafts" data-width="1280" data-height="800" data-min-height="760"></div>
+  </article>
+
+  <article class="card" data-card="f" hidden>
+    <div class="card-head">
+      <h3>方案 F · 直接操纵活页挂历（日历末尾直接点 + 长出天数）</h3>
+      <span class="sub">顶部全年天数天际线一览；主体真实挂历最后一天紧挨虚线「+ 加一天」格直接点击加减天数，右侧 4 张克制属性摘要卡按需弹出</span>
+    </div>
+    <div data-nbdev-lab="DraftW76CalendarUxR2F" data-scene="guided" data-checkout="w76-cal-ux-drafts" data-width="1280" data-height="800" data-min-height="760"></div>
+  </article>
+</section>
+</main>
+<script>
+let viewMode = "single";
+let activeSeat = "a";
+const cards = [...document.querySelectorAll("[data-card]")];
+const seatBtns = [...document.querySelectorAll("[data-seat]")];
+const viewBtns = [...document.querySelectorAll("[data-view]")];
+
+function render() {
+  seatBtns.forEach(b => b.classList.toggle("on", b.dataset.seat === activeSeat));
+  viewBtns.forEach(b => b.classList.toggle("on", b.dataset.view === viewMode));
+  cards.forEach(c => {
+    c.hidden = viewMode === "single" && c.dataset.card !== activeSeat;
+  });
+  requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+}
+
+seatBtns.forEach(b => b.addEventListener("click", () => {
+  activeSeat = b.dataset.seat;
+  if (viewMode === "all") {
+    const target = cards.find(c => c.dataset.card === activeSeat);
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  render();
+}));
+
+viewBtns.forEach(b => b.addEventListener("click", () => {
+  viewMode = b.dataset.view;
+  render();
+}));
+
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) return;
+  const map = { "1": "a", "2": "b", "3": "c", "4": "d", "5": "e", "6": "f" };
+  if (map[e.key]) {
+    e.preventDefault();
+    activeSeat = map[e.key];
+    render();
+  }
+});
+</script>
+</body>
+</html>

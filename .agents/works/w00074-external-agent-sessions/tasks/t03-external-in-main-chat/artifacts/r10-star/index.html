@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>思考控件 R10：六大简约星空方向（纯 SVG）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+body{margin:0;padding:12px 18px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1420px;margin:0 auto;display:grid;gap:24px}
+h2{font-size:18px;margin:0}h3{font-size:14.5px;margin:0 0 8px;opacity:.86}p{margin:0}
+.desc{opacity:.8;margin-top:4px;max-width:1080px}
+.row{display:grid;gap:8px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+figure{margin:0;min-width:0}figcaption{font-size:13px;font-weight:600;margin:0 0 6px}
+.sub{font-size:12px;font-weight:400;opacity:.72;display:block;margin-top:2px}
+.crop{position:relative;height:780px;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 13%,transparent)}
+.host{position:absolute;top:0;right:0;width:1440px;height:100%;visibility:hidden}.host.ready{visibility:visible}
+.full{position:absolute;z-index:2;left:8px;bottom:8px;font:inherit;font-size:12px;padding:3px 9px;border:0;border-radius:8px;background:#fffdf8;color:#2b2822;box-shadow:0 1px 4px rgba(60,45,20,.22);cursor:pointer}
+.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 72%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.9;line-height:1.65}
+@media(max-width:960px){.cols{grid-template-columns:1fr}}
+</style></head><body><main>
+<section data-nbdev-question="r10-star-think" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="d1:1 星图织连|d2:2 创世星环|d3:3 赤星脉冲|d4:4 界隙水镜|d5:5 星轨曝光|d6:6 深空焦深|mix:融合两家（我在附言写）|redo:还要换，我来写" data-nbdev-label="「思考」R10 六大简约星空方向（纯 SVG、参考现有 AI 思考金环与星海），选哪一个方向继续精修？">
+  <h2>「思考」R10 六大简约星空方向 · 纯 SVG 活交互对比</h2>
+  <p class="desc" data-nbdev-desc>三组独立 Claude Opus 5.6 设计师参考现有 AI 思考态金环流光（neurobook-mood.js）与「星河开书」四芒星语言，彻底去掉小猫与重特效，给出 6 个截然不同的极简星空大方向（均 44–46px 高、已删「平衡推敲」、打开即微动）。直接点、拖、按方向键或点左下「整屏试」切 2/3/4/6 档、320 窄栏、暗色与旧波纹对照。</p>
+</section>
+
+<section class="row">
+  <h3>上排 · 方向 1 – 3</h3>
+  <div class="cols">
+    <figure><figcaption>1 · 星图织连<span class="sub">逐档连成天琴座（Lyra），拉满成星座</span></figcaption><div class="crop"><div class="host" data-file="ga.html" data-hash="menu&think=d1" data-title="1 星图织连"></div><button type="button" class="full" data-full="ga.html" data-title="方向 1 & 2（星图织连 / 创世星环）">整屏试</button></div></figure>
+    <figure><figcaption>2 · 创世星环<span class="sub">滑轨上的微缩浑仪，随深度增环 + 7秒流光</span></figcaption><div class="crop"><div class="host" data-file="ga.html" data-hash="menu&think=d2" data-title="2 创世星环"></div><button type="button" class="full" data-full="ga.html" data-title="方向 1 & 2（星图织连 / 创世星环）">整屏试</button></div></figure>
+    <figure><figcaption>3 · 赤星脉冲<span class="sub">单颗四芒星核沿星轨伸展尖芒 + 断金环彗光</span></figcaption><div class="crop"><div class="host" data-file="gb.html" data-hash="menu&think=d3" data-title="3 赤星脉冲"></div><button type="button" class="full" data-full="gb.html" data-title="方向 3 & 4（赤星脉冲 / 界隙水镜）">整屏试</button></div></figure>
+  </div>
+</section>
+
+<section class="row">
+  <h3>下排 · 方向 4 – 6</h3>
+  <div class="cols">
+    <figure><figcaption>4 · 界隙水镜<span class="sub">金线分天与水，点亮几颗星、脚下轻晃几笔水纹</span></figcaption><div class="crop"><div class="host" data-file="gb.html" data-hash="menu&think=d4" data-title="4 界隙水镜"></div><button type="button" class="full" data-full="gb.html" data-title="方向 3 & 4（赤星脉冲 / 界隙水镜）">整屏试</button></div></figure>
+    <figure><figcaption>5 · 星轨曝光<span class="sub">长曝光同心弧形星轨，想得越深曝光弧越长</span></figcaption><div class="crop"><div class="host" data-file="gc.html" data-hash="menu&think=d5" data-title="5 星轨曝光"></div><button type="button" class="full" data-full="gc.html" data-title="方向 5 & 6（星轨曝光 / 深空焦深）">整屏试</button></div></figure>
+    <figure><figcaption>6 · 深空焦深<span class="sub">观星准星调焦，逐层显露二等星与微星星河</span></figcaption><div class="crop"><div class="host" data-file="gc.html" data-hash="menu&think=d6" data-title="6 深空焦深"></div><button type="button" class="full" data-full="gc.html" data-title="方向 5 & 6（星轨曝光 / 深空焦深）">整屏试</button></div></figure>
+  </div>
+</section>
+
+<div class="note">性能与边界（如实汇报）：6 个方向全部为纯 SVG + CSS、零新库，拖动每帧脚本均值 0.21–0.36ms，停稳后脚本 0 帧（仅极轻 CSS 呼吸/流光），选「关」落定、切后台、收起后全部 0 帧；2/3/4/6 档宽窄 0 像素挪位、0 报错。均未测真机/触屏/Firefox/Safari；品牌金/赤红/暖白进真机前需登记为主题变量。</div>
+</main>
+<script>
+const wait=new Map();
+document.addEventListener("click",e=>{
+  const f=e.target.closest("[data-full]");
+  if(!f)return;
+  e.stopPropagation();
+  window.nbdev.stage.openFullscreen(f.dataset.full,f.dataset.title);
+},true);
+addEventListener("message",e=>{
+  for(const [h,hash] of wait){
+    const f=h.querySelector("iframe");
+    if(f&&f.contentWindow===e.source){
+      if(e.data?.type==="board:ready")f.contentWindow.postMessage({type:"board:go",acts:[["hash",hash]]},"*");
+      if(e.data?.type==="board:done")h.classList.add("ready");
+    }
+  }
+});
+function mount(s){
+  s._on=true;
+  s.querySelectorAll(".host").forEach(h=>{
+    h.classList.remove("ready");
+    wait.set(h,h.dataset.hash);
+    window.nbdev.embed(h,h.dataset.file,{height:"780px",title:h.dataset.title});
+  });
+}
+function drop(s){s._on=false;for(const h of s.querySelectorAll(".host")){wait.delete(h);h.replaceChildren()}}
+const start=()=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&!e.target._on)mount(e.target);else if(!e.isIntersecting&&e.target._on)drop(e.target)}),{rootMargin:"300px 0px"});document.querySelectorAll("section.row").forEach(s=>io.observe(s))};
+(function w(){window.nbdev?.embed?start():setTimeout(w,60)})();
+</script>
+<template><div data-nbdev-embed="ga.html"></div><div data-nbdev-embed="gb.html"></div><div data-nbdev-embed="gc.html"></div></template>
+</body></html>

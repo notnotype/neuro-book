@@ -1,0 +1,60 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "r8-star",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "思考控件 R8 三席盲评：三套全新原创动效",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1f9a84522152fa80e2ce4a93feb6ef3ee2afa14232953d950d568f9da69ee337",
+    "files": [
+        "a.html",
+        "b.html",
+        "c.html",
+        "index.html",
+        "notes-a.md",
+        "notes-b.md",
+        "notes-c.md"
+    ],
+    "questions": [
+        {
+            "id": "r8-star-think",
+            "type": "single",
+            "label": "「思考」R8 三席全新盲评（均已去掉「平衡推敲」收紧至 46px），选哪一套？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "选方案 A"
+                },
+                {
+                    "value": "b",
+                    "label": "选方案 B"
+                },
+                {
+                    "value": "c",
+                    "label": "选方案 C"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合两家（我在附言写取舍）"
+                },
+                {
+                    "value": "redo",
+                    "label": "还要换方向，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T03:39:43.536Z"
+}

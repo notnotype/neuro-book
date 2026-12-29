@@ -1,7 +1,19 @@
 <script setup lang="ts">
 import {Button} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {ARTIFACT_VIEWPORTS, stageFrameStyle, type ArtifactViewport} from "../host/artifact-stage.js";
+import {
+    ARTIFACT_VIEWPORTS,
+    LAB_FULLSCREEN_VIEWPORTS,
+    LAB_MAX_CANVAS_WIDTH,
+    clampLabCanvasWidth,
+    computeLabFullscreenScale,
+    formatLabFullscreenDims,
+    matchLabFullscreenPreset,
+    parseLabFullscreenInitialViewport,
+    stageFrameStyle,
+    type ArtifactViewport,
+    type LabFullscreenPreset,
+} from "../host/artifact-stage.js";
 import {useBackLayer} from "../host/back-layers.js";
 
 export type {ArtifactViewport};
@@ -49,11 +61,171 @@ const frame = ref<HTMLIFrameElement | null>(null);
 const subpageFrame = ref<HTMLIFrameElement | null>(null);
 const subpageViewport = ref<ArtifactViewport>("auto");
 
+// 全屏 Lab 舞台可调宽度画布（t30 Phase 3：满宽 / 1440 / 1280 / 1024 / 700 / 390 + 窄窗等比适配 + 自由拖宽）
+const labStageArea = ref<HTMLElement | null>(null);
+const labCanvasEl = ref<HTMLElement | null>(null);
+const labPreset = ref<LabFullscreenPreset | "custom">("auto");
+const labCustomWidth = ref<number | null>(null);
+const labDragging = ref(false);
+const labAreaSize = ref<{width: number; height: number}>({width: 0, height: 0});
+const labMeasuredDims = ref<{width: number; height: number}>({width: 0, height: 0});
+let cleanupLabDrag: (() => void) | null = null;
+let labAreaObserver: ResizeObserver | null = null;
+
 const VIEWPORTS = ARTIFACT_VIEWPORTS;
+const LAB_VIEWPORTS = LAB_FULLSCREEN_VIEWPORTS;
 const showBar = computed(() => props.toolbar || Boolean(props.note));
+const isLabFullscreen = computed(() => props.fullscreenSubpage?.kind === "lab");
+const labScale = computed(() => computeLabFullscreenScale(labCustomWidth.value, labAreaSize.value.width));
+const labIsScaled = computed(() => labScale.value < 0.995);
+const labDimsText = computed(() => formatLabFullscreenDims(labMeasuredDims.value.width, labMeasuredDims.value.height, labScale.value));
+const labBubbleText = computed(() => {
+    const {width, height} = labMeasuredDims.value;
+    if (width <= 0 || height <= 0) return "";
+    if (labIsScaled.value) return `${width} × ${height} px (${Math.max(1, Math.round(labScale.value * 100))}%)`;
+    return `${width} × ${height} px`;
+});
+
+function parseLabEmbedId(url: string): string {
+    try {
+        return new URL(url).searchParams.get("embedId") ?? "";
+    } catch {
+        return "";
+    }
+}
+
+function syncLabStageDims(): void {
+    const areaEl = labStageArea.value;
+    if (areaEl) {
+        const areaRect = areaEl.getBoundingClientRect();
+        labAreaSize.value = {width: Math.round(areaRect.width), height: Math.round(areaRect.height)};
+    }
+    const el = labCanvasEl.value;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const scale = labScale.value;
+    const logicalHeight = scale < 0.995 && rect.height > 0 ? Math.round(rect.height / scale) : Math.round(rect.height);
+    labMeasuredDims.value = {
+        width: labCustomWidth.value ?? Math.round(rect.width),
+        height: logicalHeight,
+    };
+}
+
+function syncLabFullscreenVp(width: number | null): void {
+    const sub = props.fullscreenSubpage;
+    const win = subpageFrame.value?.contentWindow;
+    if (!sub || sub.kind !== "lab" || !win) return;
+    win.postMessage({
+        type: "nb-lab:set-state",
+        embedId: parseLabEmbedId(sub.url),
+        vp: width === null ? "free" : `${width}x0`,
+    }, "*");
+}
+
+function pickLabPreset(id: LabFullscreenPreset): void {
+    const spec = LAB_VIEWPORTS.find((entry) => entry.id === id);
+    if (!spec) return;
+    labPreset.value = id;
+    labCustomWidth.value = spec.width;
+    syncLabFullscreenVp(spec.width);
+    requestAnimationFrame(syncLabStageDims);
+}
+
+function resetLabFullscreenWidth(): void {
+    pickLabPreset("auto");
+}
+
+function startLabWidthDrag(event: MouseEvent): void {
+    if (event.button !== 0 || !isLabFullscreen.value) return;
+    event.preventDefault();
+    cleanupLabDrag?.();
+    const areaRect = labStageArea.value?.getBoundingClientRect();
+    const canvasRect = labCanvasEl.value?.getBoundingClientRect();
+    const startX = event.clientX;
+    const startScale = labScale.value > 0 ? labScale.value : 1;
+    const maxUnscaledWidth = Math.max(320, Math.round((areaRect?.width ?? window.innerWidth) - 32));
+    const maxWidth = startScale < 0.995 ? LAB_MAX_CANVAS_WIDTH : maxUnscaledWidth;
+    const startWidth = labCustomWidth.value ?? Math.round(canvasRect?.width ?? maxUnscaledWidth);
+    labDragging.value = true;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
+
+    const onMove = (moveEvent: MouseEvent) => {
+        const nextWidth = clampLabCanvasWidth(startWidth + ((moveEvent.clientX - startX) * 2) / startScale, maxWidth);
+        labCustomWidth.value = nextWidth;
+        labPreset.value = matchLabFullscreenPreset(nextWidth);
+        const curScale = computeLabFullscreenScale(nextWidth, labAreaSize.value.width);
+        const rawHeight = canvasRect?.height ?? labMeasuredDims.value.height;
+        const logicalHeight = curScale < 0.995 && rawHeight > 0 ? Math.round(rawHeight / curScale) : Math.round(rawHeight);
+        labMeasuredDims.value = {width: nextWidth, height: logicalHeight};
+    };
+
+    const finish = () => {
+        if (!labDragging.value) return;
+        labDragging.value = false;
+        document.body.style.userSelect = prevSelect;
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", finish);
+        window.removeEventListener("blur", finish);
+        cleanupLabDrag = null;
+        syncLabFullscreenVp(labCustomWidth.value);
+        syncLabStageDims();
+    };
+
+    cleanupLabDrag = finish;
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", finish);
+    window.addEventListener("blur", finish);
+}
+
+const labCanvasStyle = computed<Record<string, string>>((): Record<string, string> => {
+    if (labCustomWidth.value === null) return {width: "100%"};
+    if (labIsScaled.value) {
+        const visualW = Math.floor(labCustomWidth.value * labScale.value);
+        return {width: `${visualW}px`, boxSizing: "content-box"};
+    }
+    return {width: `${labCustomWidth.value}px`, maxWidth: "100%", boxSizing: "content-box"};
+});
+
+const labIframeStyle = computed<Record<string, string> | undefined>(() => {
+    if (!labIsScaled.value || labCustomWidth.value === null) return undefined;
+    const scale = labScale.value;
+    const availH = Math.max(320, labAreaSize.value.height - 34);
+    const logicalH = Math.round(availH / scale);
+    return {
+        width: `${labCustomWidth.value}px`,
+        height: `${logicalH}px`,
+        maxWidth: "none",
+        flex: "none",
+        transform: `scale(${scale})`,
+        transformOrigin: "0 0",
+    };
+});
+
+watch(labStageArea, (el) => {
+    labAreaObserver?.disconnect();
+    labAreaObserver = null;
+    if (el && typeof ResizeObserver === "function") {
+        labAreaObserver = new ResizeObserver(syncLabStageDims);
+        labAreaObserver.observe(el);
+        syncLabStageDims();
+    }
+});
 
 watch(() => props.fullscreenSubpage, (subpage) => {
-    if (subpage) subpageViewport.value = "auto";
+    cleanupLabDrag?.();
+    if (subpage) {
+        subpageViewport.value = "auto";
+        if (subpage.kind === "lab") {
+            const initial = parseLabFullscreenInitialViewport(subpage.url);
+            labPreset.value = initial.preset;
+            labCustomWidth.value = initial.width;
+        } else {
+            labPreset.value = "auto";
+            labCustomWidth.value = null;
+        }
+        requestAnimationFrame(syncLabStageDims);
+    }
 });
 
 // 自带工具条的全屏（速览面板）在这里登记返回键；受控用法的全屏与子页预览由宿主登记。
@@ -88,6 +260,9 @@ onMounted(() => {
     window.addEventListener("message", onWindowMessage);
 });
 onBeforeUnmount(() => {
+    cleanupLabDrag?.();
+    labAreaObserver?.disconnect();
+    labAreaObserver = null;
     window.removeEventListener("keydown", onWindowKeydown);
     window.removeEventListener("message", onWindowMessage);
 });
@@ -218,7 +393,36 @@ defineExpose({
                         <span>在 Lab 打开</span>
                         <span class="i-lucide-external-link size-3.5" aria-hidden="true" />
                     </a>
-                    <div class="nbdev-stage-group hidden items-center rounded-[var(--radius-control)] border border-[var(--divider)] p-0.5 sm:inline-flex" role="group" aria-label="预览视口">
+                    <div v-if="isLabFullscreen" class="hidden items-center gap-0.5 sm:inline-flex" role="group" aria-label="全屏画布宽度预设">
+                        <button
+                            v-for="item in LAB_VIEWPORTS"
+                            :key="item.id"
+                            type="button"
+                            class="nbdev-stage-btn inline-flex items-center rounded-[var(--radius-control)] px-2 py-1 text-[var(--text-xs)]"
+                            :class="labPreset === item.id ? 'nbdev-stage-btn-active' : undefined"
+                            :aria-pressed="labPreset === item.id"
+                            :title="item.title"
+                            :data-stage-lab-preset="item.id"
+                            @click="pickLabPreset(item.id)"
+                        >
+                            <span>{{ item.label }}</span>
+                        </button>
+                        <span
+                            v-if="labDimsText"
+                            class="nbdev-stage-dims px-1.5 text-[var(--text-xs)] tabular-nums"
+                            data-stage-lab-dims="true"
+                        >{{ labDimsText }}</span>
+                        <button
+                            v-if="labCustomWidth !== null"
+                            type="button"
+                            class="nbdev-stage-btn inline-flex items-center rounded-[var(--radius-control)] px-2 py-1 text-[var(--text-xs)]"
+                            data-stage-lab-reset="true"
+                            @click="resetLabFullscreenWidth"
+                        >
+                            复原
+                        </button>
+                    </div>
+                    <div v-else class="nbdev-stage-group hidden items-center rounded-[var(--radius-control)] border border-[var(--divider)] p-0.5 sm:inline-flex" role="group" aria-label="预览视口">
                         <button
                             v-for="item in VIEWPORTS"
                             :key="item.id"
@@ -236,6 +440,51 @@ defineExpose({
                 </div>
             </header>
             <div
+                v-if="isLabFullscreen"
+                ref="labStageArea"
+                class="relative flex min-h-0 flex-1 overflow-x-auto"
+                :class="labCustomWidth === null ? undefined : 'nbdev-stage-tray justify-center p-4'"
+            >
+                <div
+                    ref="labCanvasEl"
+                    class="nbdev-fs-canvas relative flex h-full min-h-0 flex-col"
+                    :class="[
+                        labCustomWidth === null ? 'flex-1' : 'shrink-0 rounded-[var(--radius-control)] border border-[var(--divider)] shadow-sm',
+                        labDragging ? 'nbdev-fs-canvas--dragging' : undefined,
+                    ]"
+                    :data-stage-lab-scaled="labIsScaled ? 'true' : 'false'"
+                    :style="labCanvasStyle"
+                >
+                    <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+                        <iframe
+                            :key="fullscreenSubpage.url"
+                            ref="subpageFrame"
+                            :src="fullscreenSubpage.url"
+                            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                            referrerpolicy="no-referrer"
+                            class="min-h-0 border-0 bg-transparent"
+                            :class="[labIsScaled ? undefined : 'w-full flex-1', labDragging ? 'pointer-events-none' : undefined]"
+                            :style="labIframeStyle"
+                            :title="fullscreenSubpage.title"
+                            @load="syncLabStageDims"
+                        />
+                    </div>
+                    <div
+                        class="nbdev-fs-handle-e"
+                        role="separator"
+                        aria-label="拖拽调整全屏画布宽度"
+                        title="拖拽调整宽度（双击复原）"
+                        data-stage-lab-resize="e"
+                        @mousedown="startLabWidthDrag"
+                        @dblclick.prevent="resetLabFullscreenWidth"
+                    />
+                    <div v-if="labDragging" class="nbdev-fs-size-bubble" data-stage-lab-size-bubble="true">
+                        {{ labBubbleText }}
+                    </div>
+                </div>
+            </div>
+            <div
+                v-else
                 class="relative flex min-h-0 flex-1 overflow-x-auto"
                 :class="subpageViewport === 'auto' ? undefined : 'nbdev-stage-tray justify-center p-3'"
             >
@@ -281,5 +530,56 @@ defineExpose({
 }
 .nbdev-stage-tray {
     background: var(--bg-subtle);
+}
+.nbdev-stage-dims {
+    color: var(--text-muted);
+}
+.nbdev-fs-canvas {
+    transition: width 160ms ease;
+}
+.nbdev-fs-canvas--dragging {
+    transition: none;
+}
+.nbdev-fs-handle-e {
+    position: absolute;
+    top: 16px;
+    bottom: 16px;
+    right: -6px;
+    width: 12px;
+    cursor: ew-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+}
+.nbdev-fs-handle-e::after {
+    content: "";
+    width: 3px;
+    height: 36px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-muted) 42%, transparent);
+    transition: background-color 100ms ease, height 100ms ease;
+}
+.nbdev-fs-handle-e:hover::after,
+.nbdev-fs-canvas--dragging .nbdev-fs-handle-e::after {
+    height: 52px;
+    background: var(--accent-main);
+}
+.nbdev-fs-size-bubble {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    z-index: 8;
+    pointer-events: none;
+    padding: 3px 9px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--text-main) 88%, transparent);
+    color: var(--bg-main);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+}
+@media (prefers-reduced-motion: reduce) {
+    .nbdev-fs-canvas { transition: none; }
 }
 </style>

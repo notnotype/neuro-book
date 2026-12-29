@@ -5,6 +5,7 @@ import {Badge, Button, Drawer, Input, IconButton, Tooltip} from "@notnotype/nb-u
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
+import {sendJson} from "./host/api.js";
 import {navigateFromLayers, useBackLayer} from "./host/back-layers.js";
 import {relativeTime} from "./host/format.js";
 import {groupInbox, type InboxArtifact} from "./host/inbox.js";
@@ -408,6 +409,22 @@ const notices = computed<ShellNotice[]>(() => {
     return list;
 });
 
+const labPool = computed(() => meta.data.value?.labPool ?? null);
+const labSleeping = ref(false);
+async function sleepLabPool(): Promise<void> {
+    if (labSleeping.value) return;
+    labSleeping.value = true;
+    try {
+        await sendJson("POST", "/api/lab/sleep", {});
+        meta.reload();
+        overview.reload();
+    } catch (error) {
+        console.warn("休眠真机画布受管服务失败", error);
+    } finally {
+        labSleeping.value = false;
+    }
+}
+
 provide(SHELL_HEADER_KEY, {
     narrow,
     navFolded,
@@ -420,6 +437,9 @@ provide(SHELL_HEADER_KEY, {
     attention,
     statusLines,
     notices,
+    labPool,
+    labSleeping,
+    sleepLabPool: () => void sleepLabPool(),
     appearance,
     appearanceLabel,
     cycleAppearance,
@@ -459,7 +479,7 @@ provide(SHELL_HEADER_KEY, {
                     </form>
                     <div class="ml-auto flex items-center gap-2 nbdev-note">
                         <RouterLink v-if="attention > 0" to="/live/sessions?view=notify" aria-label="有要处理的通知，去会话页"><Badge tone="warning" variant="soft" size="sm" icon-class="i-lucide-bell">通知要处理 {{ attention }}</Badge></RouterLink>
-                        <ShellStatus :lines="statusLines" :notices="notices" />
+                        <ShellStatus :lines="statusLines" :notices="notices" :lab-pool="labPool" :lab-sleeping="labSleeping" @sleep-lab="sleepLabPool" />
                         <Tooltip :text="appearanceLabel"><IconButton :icon-class="appearance === 'dark' ? 'i-lucide-moon' : appearance === 'light' ? 'i-lucide-sun' : 'i-lucide-sun-moon'" :aria-label="appearanceLabel" @click="cycleAppearance" /></Tooltip>
                     </div>
                 </header>

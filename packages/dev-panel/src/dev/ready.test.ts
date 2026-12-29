@@ -24,6 +24,9 @@ describe("就绪识别", () => {
         expect(nbook.feed("  ➜ Local:    http://127.0.0.1:9999/")).toEqual({url: "http://127.0.0.1:4217/", ready: false});
         expect(nbook.feed("[dev] backend-ready pid=1 http://127.0.0.1:4219/")).toEqual({url: "http://127.0.0.1:4217/", ready: true});
 
+        const webOnly = createReadyMatcher(null);
+        expect(webOnly.feed("[dev] page-ready http://127.0.0.1:4217/ web-only")).toEqual({url: "http://127.0.0.1:4217/", ready: true});
+
         const custom = createReadyMatcher(/listening on (\S+)/u);
         expect(custom.feed("  ➜ Local:    http://127.0.0.1:3001/")).toEqual({url: null, ready: false});
         expect(custom.feed("server listening on http://127.0.0.1:5000")).toEqual({url: "http://127.0.0.1:5000", ready: true});

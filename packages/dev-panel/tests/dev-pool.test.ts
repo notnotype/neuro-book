@@ -343,4 +343,79 @@ describe("PanelDevPool（w00022/t30 Phase 1 受管进程池与内存护栏）", 
         expect(failed.message).toContain("超时");
         await waitUntil("超时回收后子进程与孙进程全部退出", () => trackedPids.every((pid) => !isPidAlive(pid)), {timeoutMs: 10_000, intervalMs: 50});
     }, 30_000);
+
+    test("Phase 3 轻模式优先（dev:lab-embed）+ 充裕内存热留上限 2 + sleepAll 立即休眠且可再次唤醒", async () => {
+        const fixture = await createFixture("dev-pool-light-mode");
+        const wtA = await fixture.addWorktree("wt-light-a", "feat/light-a");
+        const wtB = await fixture.addWorktree("wt-light-b", "feat/light-b");
+
+        const setupLightApp = async (checkoutRoot: string) => {
+            const appDir = join(checkoutRoot, "packages", "neuro-book");
+            await mkdir(appDir, {recursive: true});
+            const pidFile = join(appDir, "fake-light-pids.txt");
+            const lightCmd = `FAKE_DEV_READY_MS=30 FAKE_DEV_PIDS=${JSON.stringify(pidFile)} FAKE_DEV_STYLE=listhen ${JSON.stringify(process.execPath)} ${JSON.stringify(FAKE_DEV)}`;
+            const fullCmd = `FAKE_DEV_READY_MS=30 FAKE_DEV_PIDS=${JSON.stringify(pidFile)} ${JSON.stringify(process.execPath)} ${JSON.stringify(FAKE_DEV)}`;
+            await writeFile(
+                join(appDir, "package.json"),
+                `${JSON.stringify({name: "fake-light-nbook", scripts: {"dev:lab-embed": lightCmd, dev: fullCmd}}, null, 2)}\n`,
+            );
+            return {pidFile};
+        };
+
+        const mainPids = (await setupLightApp(fixture.main)).pidFile;
+        const aPids = (await setupLightApp(wtA)).pidFile;
+        await setupLightApp(wtB);
+        const checkouts = await checkoutMap(fixture);
+
+        let clock = 2_000_000;
+        let fakeMemMiB = 6144; // 6.0 GiB > 4.5 GiB：轻模式允许热留 2 个实例
+        const pool = new PanelDevPool({
+            mainRoot: fixture.main,
+            env: process.env,
+            log: () => undefined,
+            now: () => clock,
+            readMemAvailableMiB: async () => fakeMemMiB,
+        });
+        closers.push(() => pool.stopAll());
+
+        // 1. 存在 dev:lab-embed 时优先使用轻模式
+        const rMain = await ensureUntilReady(pool, checkouts.get("main")!, "main", "p1");
+        expect(rMain.status).toBe("ready");
+        const snap1 = await pool.statusSnapshot();
+        expect(snap1.managed).toHaveLength(1);
+        expect(snap1.managed[0]?.script).toBe("dev:lab-embed");
+        expect(snap1.managed[0]?.lightMode).toBe(true);
+        expect(snap1.warmLimit).toBe(2);
+
+        // 2. 切板到 wt-light-a（内存 > 4.5 GiB）：热留 2 个轻实例，main 不被立即回收
+        pool.lease({pageSessionId: "p1", checkouts: ["main"], action: "release"});
+        clock += 1_000;
+        const rA = await ensureUntilReady(pool, checkouts.get("wt-light-a")!, "wt-light-a", "p2");
+        expect(rA.status).toBe("ready");
+        const snap2 = await pool.statusSnapshot();
+        expect(snap2.managed.map((m) => m.checkoutKey).sort()).toEqual(["main", "wt-light-a"]);
+
+        // 3. 切板到第 3 个 checkout（wt-light-b）：超出上限 2，按 LRU 回收最早的 main
+        const mainTracked = await readTrackedPids(mainPids);
+        pool.lease({pageSessionId: "p2", checkouts: ["wt-light-a"], action: "release"});
+        clock += 1_000;
+        const rB = await ensureUntilReady(pool, checkouts.get("wt-light-b")!, "wt-light-b", "p3");
+        expect(rB.status).toBe("ready");
+        await waitUntil("第 3 个切板按 LRU 回收最早的 main 轻实例", () => mainTracked.every((pid) => !isPidAlive(pid)), {timeoutMs: 10_000, intervalMs: 50});
+
+        // 4. 立即休眠（sleepAll）停掉全部受管实例，且之后仍可重新唤醒
+        const aTracked = await readTrackedPids(aPids);
+        const slept = await pool.sleepAll();
+        expect(slept.stopped.length).toBeGreaterThanOrEqual(2);
+        await waitUntil("sleepAll 回收 wt-light-a 全部进程", () => aTracked.every((pid) => !isPidAlive(pid)), {timeoutMs: 10_000, intervalMs: 50});
+        expect((await pool.statusSnapshot()).managed).toHaveLength(0);
+
+        // 内存降至 3 GiB（<= 4.5 GiB）后热留上限回落为 1，并仍可重新唤醒
+        fakeMemMiB = 3072;
+        const rewoke = await ensureUntilReady(pool, checkouts.get("main")!, "main", "p4");
+        expect(rewoke.status).toBe("ready");
+        expect((await pool.statusSnapshot()).warmLimit).toBe(1);
+
+        await pool.stopAll();
+    }, 45_000);
 });

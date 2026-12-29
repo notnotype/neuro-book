@@ -2,6 +2,7 @@
 import {Badge, Collapsible} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl, answerText, groupQuestions, isNewQuestion, staleText} from "../host/answers.js";
+import {attachmentKeySeq, imageBadgeLabel} from "../host/attachment-placeholders.js";
 import {relativeTime} from "../host/format.js";
 import type {AnswerAttachment, QuestionState, VersionQuestion} from "../host/types.js";
 import AttachmentStrip, {type AttachmentTile} from "./AttachmentStrip.vue";
@@ -23,7 +24,14 @@ const TYPE_LABEL: Record<VersionQuestion["type"], string> = {single: "单选", m
 function tiles(attachments: readonly AnswerAttachment[] | undefined): AttachmentTile[] {
     const base = props.attachmentBase;
     if (!base || !attachments) return [];
-    return attachments.map((attachment) => ({key: attachment.key, name: attachment.name, src: answerAttachmentUrl(base, attachment.key), state: "ready", error: null, missingText: ATTACHMENT_MISSING_TEXT, width: attachment.width, height: attachment.height, size: attachment.size}));
+    return attachments.map((attachment, index) => {
+        const seq = attachmentKeySeq(attachment.key, index + 1);
+        return {
+            key: attachment.key, name: attachment.name, src: answerAttachmentUrl(base, attachment.key), state: "ready", error: null, missingText: ATTACHMENT_MISSING_TEXT,
+            width: attachment.width, height: attachment.height, size: attachment.size,
+            badge: seq === null ? null : imageBadgeLabel(seq),
+        };
+    });
 }
 
 function outcomeText(state: QuestionState): string {

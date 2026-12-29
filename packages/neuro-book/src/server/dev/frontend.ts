@@ -15,9 +15,11 @@ import type {GateDecision} from "./supervisor";
 export interface DevFrontendOptions {
     readonly host: string;
     readonly port: number;
-    readonly backendUrl: string;
+    readonly backendUrl: string | null;
     readonly configFile: string;
     readonly admit: () => Promise<GateDecision>;
+    /** 纯前端 Lab 嵌入轻模式：不代理 `/api`，并在后台预热 `/lab?embed=1` 入口模块。 */
+    readonly webOnly?: boolean;
 }
 
 export interface DevFrontend {
@@ -25,16 +27,33 @@ export interface DevFrontend {
     close(): Promise<void>;
 }
 
+const LAB_EMBED_WARMUP_FILES = [
+    "./main.ts",
+    "./development-lab-embed.ts",
+    "../plugins/lab/web/embed/mount-lab-embed.ts",
+    "../plugins/lab/web/embed/LabEmbedStage.vue",
+];
+
 export async function startDevFrontend(options: DevFrontendOptions): Promise<DevFrontend> {
     const http = createHttpServer();
     const vite = await createViteServer({
         configFile: options.configFile,
         appType: "spa",
-        server: {middlewareMode: true, hmr: {server: http}, proxy: {"/api": {target: options.backendUrl}}},
+        server: {
+            middlewareMode: true,
+            hmr: {server: http},
+            ...(options.backendUrl ? {proxy: {"/api": {target: options.backendUrl}}} : {}),
+            ...(options.webOnly ? {warmup: {clientFiles: LAB_EMBED_WARMUP_FILES}} : {}),
+        },
     });
     http.on("request", (request: IncomingMessage, response: ServerResponse) => {
         if (!isApiRequest(request)) {
             vite.middlewares(request, response);
+            return;
+        }
+        if (options.webOnly || !options.backendUrl) {
+            response.writeHead(503, {"content-type": "application/json; charset=utf-8"});
+            response.end(JSON.stringify({error: {code: "web-only", message: "纯前端 Lab 轻模式未启动后端。"}}));
             return;
         }
         void options.admit().then((decision) => {

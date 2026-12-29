@@ -244,7 +244,7 @@ const MARKER_ATTRIBUTE = /data-nbdev-question\s*=/u;
 export function scriptWritesQuestionMarkup(text: string): boolean {
     return MARKER_ATTRIBUTE.test(text);
 }
-const REFERENCE_ATTRIBUTES = ["src", "href", "poster", "srcset", "data-nbdev-embed", "data-nbdev-marks"];
+const REFERENCE_ATTRIBUTES = ["src", "href", "poster", "srcset", "data-nbdev-embed", "data-nbdev-marks", "data-poster"];
 
 const SHORT_QUESTION_MAX_CHARS = 400;
 const SHORT_QUESTION_MAX_LINES = 35;

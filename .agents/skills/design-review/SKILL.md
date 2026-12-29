@@ -35,8 +35,9 @@ description: 新界面或界面大改需要开发者拍板外观与交互时使�
 **结果导向、视觉方案优先、真机直嵌优先、少字少死图**（开发者 2026-12-16 定，w00022 t25、t29、t30）。高表现力声明式模板见 [`review-board-expressive.html`](../../../packages/dev-panel/docs/examples/review-board-expressive.html)，极简传统模板见 [`review-board.html`](../../../packages/dev-panel/docs/examples/review-board.html)：
 
 - **活跃期优先 `<div data-nbdev-lab>` 真机直嵌，淘汰手工截 WebP 上板**（w00022 t30）：
+  - **整体大组件优先（铁律，开发者 2026-12-28 定）**：`nbdev` 直嵌 Lab 验收优先嵌**完整页面或整体容器大画布（含完整上下文）**，让开发者在真实布局环境里一次看清整体比例、层级与交互；**严禁把批准卡、提问卡、托盘、单条菜单项等拆成孤立碎片小框单摆**。
   - 凡是 `neuro-book` 的正式组件或 `drafts/` 里的 Vue 自由设计原型，直接写 `<div data-nbdev-lab="<组件名>" data-scene="<场景>" data-checkout="<草稿或实装 checkout>" data-min-height="360"></div>`（`data-checkout` 缺省时自动取当前 Task 执行 checkout，**禁止在 HTML 里硬编码端口号**）。
-  - 面板按需自动唤醒对应 worktree 的 Lab 裸舞台（`/lab?embed=1`），保留真实多层阴影、毛玻璃、hover、点击弹层（自动防裁切托底）与宿主亮暗毫秒级同步；标注模式（`A`）既支持拖拽框选任意区域，也支持单击直接拾取内部 Vue 子组件名与精确框。
+  - 面板优先以纯前端 Vite 轻模式（`dev:lab-embed`）按需唤醒目标 worktree 的 Lab 裸舞台（`/lab?embed=1`），保留真实多层阴影、毛玻璃、hover、点击弹层（自动防裁切托底）与宿主亮暗毫秒级同步；画布内建 `自适应 / 1024 / 700 / 390` 宽度预设、右缘/底缘/右下角自由拖拽调尺寸与全屏响应式调宽；标注模式（`A`）既支持拖拽框选任意区域，也支持单击直接拾取内部 Vue 子组件名与精确框。关板或清理 worktree 前运行 `nbdev artifact freeze`（或 `nbdev artifact close --freeze`）自动冻结 `_posters/` 归档海报，分支清理后历史评审板自动回退展示海报与历史标注。
   - Before / After 真机对照可左放 `data-checkout="main"`、右放实装分支 `data-checkout="<task-checkout>"`（`PanelDevPool` 同板双分支对比临时允许 2 个受管实例，切板即回收）。
   - 仅在非 `neuro-book` 独立网页或几十行纯 CSS 微沙盒时，才退回同产物纯 HTML 的 `<div data-nbdev-embed="r2/demo.html" data-height="560"></div>`（不要自己写 `<iframe src>` 嵌同产物子页）。
 - **零膨胀离线前端库（`/_nbdev/libs/`）**：直接在评审板与子原型 HTML 里引入平台内置库，无需手写大段基础 CSS，也不要往产物目录拷 vendor 文件：

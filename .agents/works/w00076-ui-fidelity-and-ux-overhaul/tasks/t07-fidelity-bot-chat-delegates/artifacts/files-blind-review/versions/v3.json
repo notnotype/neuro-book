@@ -1,0 +1,97 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "files-blind-review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "supersede",
+    "kind": "review",
+    "title": "Bot 面板「记忆与文件」Vue 自由设计三席真机盲评（R2）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "65427ecade4aac8832b492bdee09b753db196e10ab4054b4fd5eb16bfbac3980",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t07-files-r1-pick",
+            "type": "single",
+            "label": "Bot 面板「记忆与文件」三席 Vue 真机盲评（R1），选哪一版？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "选方案 A"
+                },
+                {
+                    "value": "b",
+                    "label": "选方案 B"
+                },
+                {
+                    "value": "c",
+                    "label": "选方案 C"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合两家（我在附言里写取舍）"
+                },
+                {
+                    "value": "redo",
+                    "label": "三稿都不理想，我来写方向"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t07-fidelity-bot-chat-delegates",
+                    "artifactId": "files-blind-review",
+                    "questionId": "t07-files-r2-pick"
+                }
+            }
+        },
+        {
+            "id": "t07-files-r2-pick",
+            "type": "single",
+            "label": "Bot 面板「记忆与文件」R2 三席 Vue 真机盲评（三席均经三轮 2× 打磨），选哪一版？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "选 R2 方案 A"
+                },
+                {
+                    "value": "b",
+                    "label": "选 R2 方案 B"
+                },
+                {
+                    "value": "c",
+                    "label": "选 R2 方案 C"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合两家（我在附言里写取舍）"
+                },
+                {
+                    "value": "redo",
+                    "label": "还要再来一轮，我来写方向"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T04:19:58.582Z"
+}

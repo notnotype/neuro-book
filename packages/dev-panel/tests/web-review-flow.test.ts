@@ -6,11 +6,13 @@ import {emptyAnswerDraft, setDraftValue, type AnswerDraft, type AnswerSubmission
 import {readAnswerDraft, readAnswerDraftSummary, writeAnswerDraft} from "../src/web/host/prefs.js";
 import {SHELL_HEADER_KEY, type ShellHeaderContext} from "../src/web/host/shell-header.js";
 import type {AnswerRecord, ArtifactPageData, QuestionState, RecentSubmittedItem, VersionQuestion} from "../src/web/host/types.js";
+import {imageBytes} from "./fixtures/images.js";
 import {gate} from "./web-env.js";
 
 const {computed, createApp, defineComponent, h, nextTick, ref} = vue;
 const {createMemoryHistory, createRouter} = vueRouter;
 const {startPanelData, stopPanelData} = await import("../src/web/host/panel-data.js");
+const {useAnswerUploads} = await import("../src/web/host/answer-uploads.js");
 
 /**
  * 评审流程第 1 批交互测试（S11）：挂载真实的 ReviewDock、ReviewSheet、RecentSubmittedList、ArtifactPage，
@@ -71,6 +73,9 @@ function makeShell(otherBoards: ShellHeaderContext["inboxArtifacts"]["value"] = 
         cycleAppearance: () => {},
         statusLines: computed(() => []),
         notices: computed(() => []),
+        labPool: computed(() => null),
+        labSleeping: ref(false),
+        sleepLabPool: () => {},
         attention: computed(() => 0),
         inboxArtifacts: computed(() => otherBoards),
     };
@@ -1377,5 +1382,264 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         errBtn!.click();
         await nextTick();
         expect(host.querySelector('[data-review-sheet="true"]') !== null).toBe(true);
+    });
+
+    test("Item 206：ReviewSheet 粘贴多图在光标处插入 [图 N]、删中间图同步清理且不重排旧引用、提交自动重排对齐 1..k、回执/历史/已答态均带编号", async () => {
+        const ReviewSheet = (await import("../src/web/parts/ReviewSheet.vue")).default;
+        let uploadSeq = 0;
+        const uploadIds: string[] = [];
+        ctx.env.respond((call) => {
+            if (call.url === "/api/answer-uploads" && call.method === "POST") {
+                uploadSeq += 1;
+                const uploadId = uploadSeq.toString(16).padStart(32, "0");
+                uploadIds.push(uploadId);
+                return {data: {upload: {uploadId, name: `paste-${uploadSeq}.png`, mime: "image/png", size: 120, width: 10, height: 10}}};
+            }
+            return undefined;
+        });
+
+        const draft = ref<AnswerDraft>(emptyAnswerDraft());
+        const uploads = useAnswerUploads(draft);
+        const view = ref<"form" | "history" | "submitted">("form");
+        const submitted: AnswerSubmission[] = [];
+        const answers = ref<AnswerRecord[]>([]);
+        const receipt = ref<{
+            answerId: string | null;
+            title: string;
+            items: Array<{label: string; value: string; comment?: string | null}>;
+            annotations: AnswerRecord["annotations"];
+            note: string | null;
+            attachmentCount: number;
+            attachments?: AnswerRecord["attachments"];
+        } | null>(null);
+
+        const q1 = makeState(makeQ("q1", {label: "第一题", type: "single"}), "open");
+        const q2 = makeState(makeQ("q2", {label: "第二题", type: "text", options: []}), "open");
+        const questions = ref<QuestionState[]>([q1, q2]);
+
+        const host = mountApp(defineComponent({
+            render: () => h(ReviewSheet, {
+                open: true,
+                view: view.value,
+                questions: questions.value,
+                answers: answers.value,
+                acks: [],
+                latestVersion: 1,
+                pending: false,
+                slowText: "",
+                disabledReason: null,
+                errors: {},
+                uploads: uploads.jobs.value,
+                attachmentBase: "/api/answer-attachments/w00022-dev-panel/t29-review/review",
+                receipt: receipt.value,
+                draft: draft.value,
+                "onUpdate:draft": (next: AnswerDraft) => (draft.value = next),
+                "onUpdate:view": (next: "form" | "history" | "submitted") => (view.value = next),
+                onAttach: (questionId: string | null, files: File[], seqs?: Array<number | null>) => {
+                    void uploads.add(questionId, files, seqs);
+                },
+                onDismissUpload: (key: string) => uploads.dismiss(key),
+                onSubmit: (payload: AnswerSubmission) => void submitted.push(payload),
+            }),
+        }));
+
+        const makePaste = (name: string) => {
+            const file = new File([imageBytes("png")], name, {type: "image/png"});
+            const ev = new Event("paste", {bubbles: true, cancelable: true});
+            Object.defineProperty(ev, "clipboardData", {value: {files: [file], items: []}});
+            return ev;
+        };
+
+        // 1. 打开第 1 题说明框，在文字中间光标处连续 Ctrl+V 贴两张图。
+        const q1Card = host.querySelector<HTMLElement>('[data-q-card="q1"]')!;
+        q1Card.querySelector<HTMLButtonElement>('[data-q-action="open-note"]')!.click();
+        await nextTick();
+        const q1Note = q1Card.querySelector<HTMLTextAreaElement>('[data-note-input="q1"]')!;
+        q1Note.value = "这里边框太粗";
+        q1Note.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        q1Note.focus();
+        q1Note.setSelectionRange(2, 2);
+
+        q1Note.dispatchEvent(makePaste("shot-1.png"));
+        await nextTick();
+        expect(q1Note.value).toBe("这里 [图 1] 边框太粗");
+        expect(q1Note.selectionStart).toBe(8);
+        expect(document.activeElement).toBe(q1Note);
+
+        // 紧接着连贴第 2 张，在光标后形成 [图 1][图 2]。
+        q1Note.dispatchEvent(makePaste("shot-2.png"));
+        await waitUntil("两张图上传完成", () => draft.value.attachments.length === 2, {timeoutMs: 2_000});
+        await nextTick();
+        expect(q1Note.value).toBe("这里 [图 1][图 2] 边框太粗");
+        expect(q1Note.selectionStart).toBe(13);
+        expect([...q1Card.querySelectorAll('[data-tile-badge="true"]')].map((el) => el.textContent?.trim())).toEqual(["图 1", "图 2"]);
+
+        // 2. 删除图 1：文本里 [图 1] 干净移除，图 2 保持原编号不错指。
+        const removeBtn1 = q1Card.querySelector<HTMLButtonElement>('button[aria-label^="去掉 图 1"]')!;
+        expect(removeBtn1).not.toBeNull();
+        removeBtn1.click();
+        await nextTick();
+        expect(draft.value.comments.q1).toBe("这里 [图 2] 边框太粗");
+        await waitUntil("图 1 缩略图从 TransitionGroup 移出", () => q1Card.querySelectorAll('[data-tile-badge="true"]').length === 1, {timeoutMs: 2_000});
+        expect([...q1Card.querySelectorAll('[data-tile-badge="true"]')].map((el) => el.textContent?.trim())).toEqual(["图 2"]);
+
+        // 3. 总附言输入框粘贴图 3（应拿到递增序号 3），并手删文字题里的占位符验证不丢图。
+        const sheetNote = host.querySelector<HTMLTextAreaElement>('[data-sheet-note="true"]')!;
+        sheetNote.value = "整体参考";
+        sheetNote.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        sheetNote.focus();
+        sheetNote.setSelectionRange(4, 4);
+        sheetNote.dispatchEvent(makePaste("shot-3.png"));
+        await waitUntil("图 3 上传完成", () => draft.value.attachments.length === 2, {timeoutMs: 2_000});
+        await nextTick();
+        expect(draft.value.note).toBe("整体参考 [图 3]");
+
+        // 第 2 题粘贴图 4 后，用户手动删掉文本里的 [图 4]，附件栏图 4 仍在且提交不丢图。
+        const q2Text = host.querySelector<HTMLTextAreaElement>('[data-text-input="q2"]')!;
+        q2Text.value = "文字说明";
+        q2Text.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        q2Text.focus();
+        q2Text.setSelectionRange(4, 4);
+        q2Text.dispatchEvent(makePaste("shot-4.png"));
+        await waitUntil("图 4 上传完成", () => draft.value.attachments.length === 3, {timeoutMs: 2_000});
+        await nextTick();
+        expect(draft.value.values.q2).toBe("文字说明 [图 4]");
+        q2Text.value = "文字说明";
+        q2Text.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+
+        // 4. 提交：剩余图 2、3、4 连续重排为 [图 1]、[图 2]（图 4 虽被手删占位符仍随第 3 张上传，顺序完全一致）。
+        host.querySelector<HTMLButtonElement>('[data-sheet-action="submit"]')!.click();
+        await nextTick();
+        expect(submitted).toHaveLength(1);
+        const payload = submitted[0]!;
+        expect(payload.comments.q1).toBe("这里 [图 1] 边框太粗");
+        expect(payload.note).toBe("整体参考 [图 2]");
+        expect(payload.values.q2).toBe("文字说明");
+        expect(payload.attachments).toEqual([
+            {uploadId: uploadIds[1]!, questionId: "q1"},
+            {uploadId: uploadIds[2]!, questionId: null},
+            {uploadId: uploadIds[3]!, questionId: "q2"},
+        ]);
+
+        // 5. 模拟服务端落盘 1.png、2.png、3.png 后，验证回执态、历史态、已答只读态均显示对应编号。
+        const savedAttachments: AnswerRecord["attachments"] = [
+            {key: "20261229T040000000Z-aaaa1111/1.png", questionId: "q1", name: "paste-2.png", mime: "image/png", size: 120, width: 10, height: 10},
+            {key: "20261229T040000000Z-aaaa1111/2.png", questionId: null, name: "paste-3.png", mime: "image/png", size: 120, width: 10, height: 10},
+            {key: "20261229T040000000Z-aaaa1111/3.png", questionId: "q2", name: "paste-4.png", mime: "image/png", size: 120, width: 10, height: 10},
+        ];
+        receipt.value = {
+            answerId: "20261229T040000000Z-aaaa1111",
+            title: "答了 1 题",
+            items: [{label: "第一题", value: "", comment: payload.comments.q1}],
+            annotations: [],
+            note: payload.note,
+            attachmentCount: 3,
+            attachments: savedAttachments,
+        };
+        answers.value = [{
+            answerId: "20261229T040000000Z-aaaa1111",
+            artifactVersion: 1,
+            submittedAt: "2026-12-29T04:00:00.000Z",
+            submittedBy: {kind: "developer", device: "local"},
+            values: payload.values,
+            comments: payload.comments,
+            note: payload.note,
+            annotations: [],
+            attachments: savedAttachments,
+        }];
+        view.value = "submitted";
+        await nextTick();
+        expect(host.textContent).toContain("这里 [图 1] 边框太粗");
+        expect(host.textContent).toContain("整体参考 [图 2]");
+        expect([...host.querySelectorAll('[data-tile-badge="true"]')].map((el) => el.textContent?.trim())).toEqual(["图 1", "图 2", "图 3"]);
+
+        view.value = "history";
+        await nextTick();
+        expect(host.textContent).toContain("这里 [图 1] 边框太粗");
+        expect(host.textContent).toContain("整体参考 [图 2]");
+        expect([...host.querySelectorAll('[data-tile-badge="true"]')].map((el) => el.textContent?.trim())).toEqual(["图 1", "图 2", "图 3"]);
+
+        // 已答只读态（q2 对应 3.png -> 图 3）
+        draft.value = emptyAnswerDraft();
+        questions.value = [
+            makeState(makeQ("q1", {label: "第一题", type: "single"}), "answered", "a", payload.comments.q1),
+            {
+                question: makeQ("q2", {label: "第二题", type: "text", options: []}),
+                state: "answered",
+                answer: {
+                    answerId: "20261229T040000000Z-aaaa1111",
+                    value: "文字说明",
+                    artifactVersion: 1,
+                    submittedAt: "2026-12-29T04:00:00.000Z",
+                    comment: null,
+                    attachments: [savedAttachments[2]!],
+                },
+                stale: null,
+            },
+        ];
+        questions.value[0]!.answer!.attachments = [savedAttachments[0]!];
+        view.value = "form";
+        await nextTick();
+        expect([...host.querySelectorAll('[data-q-card="q1"] [data-tile-badge="true"]')].map((el) => el.textContent?.trim())).toEqual(["图 1"]);
+        expect([...host.querySelectorAll('[data-q-card="q2"] [data-tile-badge="true"]')].map((el) => el.textContent?.trim())).toEqual(["图 3"]);
+    });
+
+    test("Item 206：LightboxBottomBar 的“按我说的来”输入框按 Ctrl+V 贴图立即在光标处插入 [图 1] 并显示带编号缩略图", async () => {
+        const LightboxBottomBar = (await import("../src/web/parts/LightboxBottomBar.vue")).default;
+        const draft = ref<AnswerDraft>({
+            ...emptyAnswerDraft(),
+            values: {q1: "__other__"},
+            touched: {q1: true},
+            comments: {q1: "看细节"},
+        });
+        const attached: Array<{questionId: string; names: string[]; seqs?: Array<number | null>}> = [];
+        const host = mountApp(defineComponent({
+            render: () => h(LightboxBottomBar, {
+                question: makeState(makeQ("q1", {label: "选样式"}), "open"),
+                questionIndex: 1,
+                draft: draft.value,
+                disabledReason: null,
+                marks: [],
+                activeMarkIndex: 0,
+                onPickOption: (qId: string, val: unknown) => (draft.value = setDraftValue(draft.value, qId, val, false)),
+                onUpdateComment: (qId: string, text: string) => (draft.value = {...draft.value, comments: {...draft.value.comments, [qId]: text}}),
+                onAttach: (qId: string, files: File[], seqs?: Array<number | null>) => {
+                    attached.push({questionId: qId, names: files.map((f) => f.name), seqs});
+                    draft.value = {
+                        ...draft.value,
+                        attachments: [...draft.value.attachments, {
+                            uploadId: "1".repeat(32),
+                            questionId: qId,
+                            name: files[0]!.name,
+                            mime: "image/png",
+                            size: 100,
+                            width: 10,
+                            height: 10,
+                            seq: seqs?.[0] ?? 1,
+                        }],
+                    };
+                },
+            }),
+        }));
+
+        // 点“按我说的来”展开输入框，在末尾粘贴图片。
+        host.querySelector<HTMLButtonElement>('[data-lightbox-option="__other__"]')!.click();
+        await nextTick();
+        const ta = host.querySelector<HTMLTextAreaElement>('[data-lightbox-other-input="true"]')!;
+        ta.focus();
+        ta.setSelectionRange(3, 3);
+        const paste = new Event("paste", {bubbles: true, cancelable: true});
+        Object.defineProperty(paste, "clipboardData", {value: {files: [new File([imageBytes("png")], "lb.png", {type: "image/png"})], items: []}});
+        ta.dispatchEvent(paste);
+        await nextTick();
+
+        expect(paste.defaultPrevented).toBe(true);
+        expect(draft.value.comments.q1).toBe("看细节 [图 1]");
+        expect(attached).toEqual([{questionId: "q1", names: ["lb.png"], seqs: [1]}]);
+        expect([...host.querySelectorAll('[data-tile-badge="true"]')].map((el) => el.textContent?.trim())).toEqual(["图 1"]);
     });
 });

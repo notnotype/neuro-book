@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch2-canon",
+    "answerId": "20261229T041033272Z-c9350472",
+    "artifactVersion": 3,
+    "contentHash": "4087291d646d316559de470b3026a7486c5011dc45a09a54a9d8c8ae55b6fa58",
+    "submittedAt": "2026-12-29T04:10:32.997Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-live-b2-v2": "revise"
+    },
+    "comments": {
+        "t15-live-b2-v2": "历法编辑整页这里的用户体验可以重新设计一下。目前我感觉，虽然它对齐了，但你说能不能加强一下呢？我感觉现在这个地方表单是不是有点太多了？用起来的话，用户引导这方面并不是很友好。"
+    },
+    "note": null
+}

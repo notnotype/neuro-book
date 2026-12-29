@@ -1,0 +1,135 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "files-blind-review",
+    "version": 4,
+    "supersedes": 3,
+    "action": "publish",
+    "kind": "review",
+    "title": "Bot 面板「记忆与文件」R3 · 三种丝滑切入与编辑衔接交互",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "2ccdbfdfbf18598acec9eea3a775d330c4535592c38bc0ef314fe29366560e12",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t07-files-r1-pick",
+            "type": "single",
+            "label": "Bot 面板「记忆与文件」三席 Vue 真机盲评（R1），选哪一版？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "选方案 A"
+                },
+                {
+                    "value": "b",
+                    "label": "选方案 B"
+                },
+                {
+                    "value": "c",
+                    "label": "选方案 C"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合两家（我在附言里写取舍）"
+                },
+                {
+                    "value": "redo",
+                    "label": "三稿都不理想，我来写方向"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t07-fidelity-bot-chat-delegates",
+                    "artifactId": "files-blind-review",
+                    "questionId": "t07-files-r2-pick"
+                }
+            }
+        },
+        {
+            "id": "t07-files-r2-pick",
+            "type": "single",
+            "label": "Bot 面板「记忆与文件」R2 三席 Vue 真机盲评（三席均经三轮 2× 打磨），选哪一版？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "选 R2 方案 A"
+                },
+                {
+                    "value": "b",
+                    "label": "选 R2 方案 B"
+                },
+                {
+                    "value": "c",
+                    "label": "选 R2 方案 C"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合两家（我在附言里写取舍）"
+                },
+                {
+                    "value": "redo",
+                    "label": "还要再来一轮，我来写方向"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t07-files-r3-pick",
+            "type": "single",
+            "label": "以 R2-A 视觉为底座的「点击记忆 → 精读 → 进入编辑」3 种丝滑交互，选哪一种直接迁入实装？",
+            "options": [
+                {
+                    "value": "drawer",
+                    "label": "选 1 侧滑宣纸抽页（类 B 丝滑切入）"
+                },
+                {
+                    "value": "expand",
+                    "label": "选 2 原地手风琴书卷（不丢列表上下文）"
+                },
+                {
+                    "value": "peek",
+                    "label": "选 3 动态轻分栏精读（单栏↔分栏）"
+                },
+                {
+                    "value": "drawer-inline-edit",
+                    "label": "选 1 并补后端接口支持抽页内原地轻编辑"
+                },
+                {
+                    "value": "peek-inline-edit",
+                    "label": "选 3 并补后端接口支持右侧原地轻编辑"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 4,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T04:51:39.315Z"
+}

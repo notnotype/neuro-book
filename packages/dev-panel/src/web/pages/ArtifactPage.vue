@@ -8,15 +8,16 @@ import {sendJson, sendJsonKeepalive} from "../host/api.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import {artifactHref, taskHref} from "../host/routes.js";
 import {useNotifyActions} from "../host/notify-actions.js";
-import type {ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../host/types.js";
+import type {AnswerRecord, ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../host/types.js";
 import type {BridgeAnnotationInput, BridgeContext, LabEnsureStatus, LabStatusMessage, LightboxImageItem} from "../bridge/protocol.js";
 import {useAnswerDraft} from "../host/answer-draft.js";
 import {useAnswerUploads} from "../host/answer-uploads.js";
-import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, syncLabFullscreenTheme, useArtifactBridge} from "../host/artifact-bridge.js";
+import {acceptPageAnnotationAdd, acceptPageAnnotationRemove, acceptPageAnnotationUpdate, resolveArtifactSubpageUrl, syncLabFullscreenTheme, useArtifactBridge, type PageAttachmentCursor} from "../host/artifact-bridge.js";
 import {ARTIFACT_VIEWPORTS, type ArtifactViewport} from "../host/artifact-stage.js";
 import {navigateFromLayers, openBackLayer, useBackLayer} from "../host/back-layers.js";
 import {currentTheme} from "../host/theme.js";
-import {answerText, cancelEditDraftQuestion, groupQuestions, hasDraftContent, isQuestionOnPage, nextUnansweredQuestion, ownFlag, ownString, safeAnswerString, setDraftValue, startEditDraftQuestion, type AnswerSubmission} from "../host/answers.js";
+import {answerText, cancelEditDraftQuestion, groupQuestions, hasDraftContent, insertDraftImagePlaceholders, isQuestionOnPage, nextUnansweredQuestion, ownFlag, ownString, removeDraftAttachmentByKey, safeAnswerString, setDraftValue, startEditDraftQuestion, type AnswerSubmission} from "../host/answers.js";
+import {planAttachmentSeqs} from "../host/attachment-placeholders.js";
 import {readAnswerDraftSummary} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
 import {isEditableTarget} from "../host/shortcuts.js";
@@ -86,7 +87,7 @@ const missingByPage = ref<Record<string, string[]>>({});
 const missingAnnotationIds = computed(() => new Set(Object.values(missingByPage.value).flat()));
 
 // ——— Lab 真机嵌入租约与按需唤醒（t30） ———
-const LAB_POLL_INTERVAL_MS = 800;
+const LAB_POLL_INTERVAL_MS = 250;
 const LAB_HEARTBEAT_INTERVAL_MS = 30_000;
 let labSessionSeq = 0;
 const newLabSessionId = () => `lab-${Date.now().toString(36)}-${++labSessionSeq}-${Math.random().toString(36).slice(2, 8)}`;
@@ -255,6 +256,7 @@ watch([() => props.workId, () => props.taskId, () => props.artifactId], () => {
     sheetInitialized.value = false;
     lastRevealedId.value = null;
     lastReceipt.value = null;
+    lastPageAttachInsert = null;
     layerOrder.value = [];
     knownSubpages.clear();
     missingByPage.value = {};
@@ -301,7 +303,10 @@ const formErrors = ref<Record<string, string>>({});
 
 const {draft: answerDraft, clear: clearDraftOnly} = useAnswerDraft(draftTarget.value);
 const uploads = useAnswerUploads(answerDraft);
+/** 记住页内多图同批贴图时上一张图插入后的光标落点，保证连续插入 `[图 1][图 2]` 不错位。 */
+let lastPageAttachInsert: {questionId: string | null; field: "value" | "comment" | "note"; caret: number} | null = null;
 function clearAnswerDraft(): void {
+    lastPageAttachInsert = null;
     uploads.reset();
     clearDraftOnly();
 }
@@ -459,6 +464,44 @@ function onLightboxCancelEdit(questionId: string): void {
     if (bridgeDisabledReason.value !== null) return;
     answerDraft.value = cancelEditDraftQuestion(answerDraft.value, questionId);
 }
+function onLightboxRemoveAttachment(key: string): void {
+    if (bridgeDisabledReason.value !== null) return;
+    answerDraft.value = removeDraftAttachmentByKey(answerDraft.value, key);
+}
+function onPageAttach(questionId: string | null, file: File, cursor: PageAttachmentCursor): void {
+    const planned = planAttachmentSeqs(answerDraft.value.attachments, uploads.jobs.value, [file]);
+    const seq = planned[0] ?? null;
+    if (seq !== null) {
+        const question = questionId === null ? null : data.value?.questions.find((entry) => entry.question.id === questionId)?.question ?? null;
+        const field: "value" | "comment" | "note" = questionId === null
+            ? "note"
+            : cursor.field === "value" && question?.type === "text"
+                ? "value"
+                : cursor.field === "comment"
+                    ? "comment"
+                    : question?.type === "text"
+                        ? "value"
+                        : "comment";
+        const useFollow = cursor.followLast === true
+            && lastPageAttachInsert !== null
+            && lastPageAttachInsert.questionId === questionId
+            && lastPageAttachInsert.field === field;
+        const selectionStart = useFollow ? lastPageAttachInsert!.caret : cursor.selectionStart;
+        const selectionEnd = useFollow ? lastPageAttachInsert!.caret : cursor.selectionEnd;
+        const inserted = insertDraftImagePlaceholders(answerDraft.value, {
+            questionId,
+            field,
+            seqs: [seq],
+            selectionStart,
+            selectionEnd,
+            fromPage: true,
+        });
+        answerDraft.value = inserted.draft;
+        lastPageAttachInsert = {questionId, field, caret: inserted.caret};
+        bridge.notifyAttachInserted(questionId, field, inserted.text, inserted.caret);
+    }
+    void uploads.add(questionId, [file], planned);
+}
 
 const bridge = useArtifactBridge({
     frame: () => frame.value?.contentWindow() ?? null,
@@ -476,7 +519,7 @@ const bridge = useArtifactBridge({
     annotateMode,
     context: () => bridgeContext.value,
     onOpenFullscreen: openSubpageFullscreen,
-    onAttach: (questionId, file) => void uploads.add(questionId, [file]),
+    onAttach: onPageAttach,
     onMissingChange(page, missingIds) {
         const key = page ?? "__main__";
         missingByPage.value = {...missingByPage.value, [key]: missingIds};
@@ -698,7 +741,8 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
                         : answer.attachments.length > 0
                             ? "已提交图片"
                             : "已跳过并提交";
-        const answerId = (outcome.body.data as WriteData & {answer?: {answerId: string}}).answer?.answerId ?? null;
+        const submittedRecord = (outcome.body.data as WriteData & {answer?: AnswerRecord}).answer;
+        const answerId = submittedRecord?.answerId ?? null;
         const okNotice = successNotice(title, outcome.body);
         lastAnswerId.value = answerId;
         lastReceipt.value = {
@@ -710,6 +754,7 @@ async function submitAnswer(answer: AnswerSubmission): Promise<void> {
             annotations: [...answer.annotations],
             note: hasNote ? answer.note!.trim() : null,
             attachmentCount: answer.attachments.length,
+            ...(submittedRecord?.attachments && submittedRecord.attachments.length > 0 ? {attachments: submittedRecord.attachments} : {}),
         };
         revealSheetForOutcome("submitted");
         notify.reload();
@@ -1061,8 +1106,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                     :lines="shell.statusLines.value"
                     :notices="shell.notices.value"
                     :attention="shell.attention.value"
+                    :lab-pool="shell.labPool.value"
+                    :lab-sleeping="shell.labSleeping.value"
                     :suppress-tooltip="topbarTooltips.suppressed.value"
                     @navigate="navigate"
+                    @sleep-lab="shell.sleepLabPool()"
                 />
 
                 <Tooltip :text="shell.appearanceLabel.value" :disabled="topbarTooltips.suppressed.value">
@@ -1169,7 +1217,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 @reveal="revealQuestion"
                 @reveal-annotation="revealAnnotation"
                 @start-annotate="toggleAnnotateMode(false)"
-                @attach="(questionId, files) => uploads.add(questionId, files)"
+                @attach="(questionId, files, seqs) => uploads.add(questionId, files, seqs)"
                 @dismiss-upload="uploads.dismiss"
                 @notify-send="(job, target) => notifyActions.request(job, target)"
                 @notify-skip="(job) => notifyActions.skip(job)"
@@ -1215,7 +1263,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                 @dismiss-notice="notice = null"
                 @reveal="revealQuestion"
                 @reveal-annotation="revealAnnotation"
-                @attach="(questionId, files) => uploads.add(questionId, files)"
+                @attach="(questionId, files, seqs) => uploads.add(questionId, files, seqs)"
                 @dismiss-upload="uploads.dismiss"
                 @notify-send="(job, target) => notifyActions.request(job, target)"
                 @notify-skip="(job) => notifyActions.skip(job)"
@@ -1234,6 +1282,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             :can-annotate="canAnnotate"
             :questions="data?.questions ?? []"
             :draft="answerDraft"
+            :uploads="uploads.jobs.value"
             :answer-disabled-reason="bridgeDisabledReason"
             @update:active-index="(idx) => lightbox && (lightbox = {...lightbox, activeIndex: idx})"
             @close="closeLightbox"
@@ -1243,6 +1292,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
             @pick-option="onLightboxPickOption"
             @update-comment="onLightboxUpdateComment"
             @cancel-edit="onLightboxCancelEdit"
+            @attach="(questionId, files, seqs) => uploads.add(questionId, files, seqs)"
+            @remove-attachment="onLightboxRemoveAttachment"
+            @dismiss-upload="uploads.dismiss"
         />
         <AlertDialog v-model:open="closeAsking" :title="`${closeLabel}？`" :description="closeMessage" :confirm-label="closeLabel" :run="closeReview" />
         <DeveloperMessageDialog :open="notifyActions.compose.value !== null" :compose="notifyActions.compose.value" :pending="notifyActions.pending.value" @send="(job, target, text) => notifyActions.deliver(job, target, text)" @skip="(job) => notifyActions.skip(job)" @cancel="notifyActions.compose.value = null" />

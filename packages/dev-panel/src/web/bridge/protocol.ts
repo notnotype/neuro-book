@@ -73,9 +73,11 @@ export type LabEmbedOptions = {
     theme?: string;
     cw?: string;
     backdrop?: string;
+    width?: number | string;
     height?: number | string;
     minHeight?: number;
     controls?: "auto" | "none";
+    poster?: string | null;
 };
 
 /** `window.nbdev.embedLab` 返回的控制器。 */
@@ -166,6 +168,8 @@ export type ShellMessage =
     | {type: "nbdev:close-layer"}
     /** 宿主关闭放大看图后通知页面归还焦点给触发放大的图片。 */
     | {type: "nbdev:lightbox-closed"}
+    /** 宿主收下页面贴图并插入 `[图 N]` 占位符后，把最新文本与光标落点同步回页面输入框（Item 206）。 */
+    | {type: "nbdev:attach-inserted"; id: string | null; field: "value" | "comment" | "note"; value: string; caret: number}
     /** 宿主回推 Lab 开发服务状态（`nbdev:lab-ensure` 响应与轮询更新，t30）。 */
     | LabStatusMessage;
 
@@ -180,10 +184,21 @@ export type PageMessage =
     /** 页面请求宿主弹出全屏交互原型预览层（相对当前页面的同产物路径）。 */
     | {type: "nbdev:stage-fullscreen"; path: string; title?: string}
     /**
-     * 页面里贴了一张图（事项 #86）：附在题 `id` 上，`null` 是附在整份答复的备注上。`data` 是图片的字节（随消息转移），
+     * 页面里贴了一张图（事项 #86、Item 206）：附在题 `id` 上，`null` 是附在整份答复的备注上。`data` 是图片的字节（随消息转移），
      * 外壳校验种类、大小与题号后上传到面板暂存，传好的才进草稿；提交仍在侧栏。
+     * 可选携带粘贴时的目标输入框与选区，供外壳在原光标处插入 `[图 N]` 占位符。
      */
-    | {type: "nbdev:attach"; id: string | null; name: string; mime: string; data: ArrayBuffer}
+    | {
+          type: "nbdev:attach";
+          id: string | null;
+          name: string;
+          mime: string;
+          data: ArrayBuffer;
+          field?: "value" | "comment";
+          selectionStart?: number;
+          selectionEnd?: number;
+          followLast?: boolean;
+      }
     /** 页面里盖在内容上的层（弹层 `<dialog>`、标注输入框、回复浮层）现在有几层（t27）：外壳据此让返回键先关它们。 */
     | {type: "nbdev:layers"; count: number}
     /** 页内新增一条结构化标注（t27，用户框选元素/区域或回复 Agent 标注）。 */

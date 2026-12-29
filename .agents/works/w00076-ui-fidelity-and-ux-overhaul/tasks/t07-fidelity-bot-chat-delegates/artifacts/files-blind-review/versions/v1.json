@@ -1,0 +1,54 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "files-blind-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "Bot 面板「记忆与文件」Vue 自由设计三席真机盲评（R1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "a697a2abb9dd8489b8ce9fa3f73b61356271543aed48d2738b4d6c0a60db57f4",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t07-files-r1-pick",
+            "type": "single",
+            "label": "Bot 面板「记忆与文件」三席 Vue 真机盲评（R1），选哪一版？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "选方案 A"
+                },
+                {
+                    "value": "b",
+                    "label": "选方案 B"
+                },
+                {
+                    "value": "c",
+                    "label": "选方案 C"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合两家（我在附言里写取舍）"
+                },
+                {
+                    "value": "redo",
+                    "label": "三稿都不理想，我来写方向"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-28T20:43:24.107Z"
+}
