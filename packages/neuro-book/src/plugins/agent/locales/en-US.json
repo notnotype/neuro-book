@@ -1578,6 +1578,10 @@
                 "title": "This engine or model can't view images",
                 "message": "Pick a model that supports images, or remove the images before sending."
             },
+            "persona-unavailable": {
+                "title": "Couldn't bring along the bot's persona and memory",
+                "message": "This message was not sent to {{agent}}. Check that the bot still exists, update {{agent}}, then try again."
+            },
             "project-unavailable": {
                 "title": "The work folder for this conversation wasn't found",
                 "message": "The folder is no longer there. Update its location on the bookshelf and try again, or start a new conversation."

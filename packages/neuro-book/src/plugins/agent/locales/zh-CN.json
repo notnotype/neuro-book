@@ -1578,6 +1578,10 @@
                 "title": "当前引擎或模型不支持看图",
                 "message": "换一个支持看图的模型，或移除图片后再发。"
             },
+            "persona-unavailable": {
+                "title": "这次没能带上 Bot 的人设与记忆",
+                "message": "这句话没有交给 {{agent}}。确认这个 Bot 还在，更新 {{agent}} 后再试。"
+            },
             "project-unavailable": {
                 "title": "找不到这场对话绑定的作品文件夹",
                 "message": "作品文件夹已不在原处。到书架更新作品位置后再试，或新开一场对话。"

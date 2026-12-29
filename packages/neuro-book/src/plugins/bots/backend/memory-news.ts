@@ -110,9 +110,9 @@ export class MemoryNews {
         else if (read.status !== "missing") this.#failed("the memory news record can't be read", {code: read.status});
     }
 
-    /** 会话 `writer` 写成了 bot 目录 `root` 里的这几个文件。 */
-    wrote(writer: string, root: string, addresses: readonly string[]): void {
-        this.#queue = this.#queue.then(() => this.#tell(writer, root, addresses)).catch((error: unknown) => this.#failed(`the chats of ${root} were not told about a memory change: ${message(error)}`, {session: writer}));
+    /** 会话 `writer` 写成了 bot 目录 `root` 里的这几个文件；`label` 是它不在聊天列表里时的叫法。 */
+    wrote(writer: string, root: string, addresses: readonly string[], label = ""): void {
+        this.#queue = this.#queue.then(() => this.#tell(writer, root, addresses, label)).catch((error: unknown) => this.#failed(`the chats of ${root} were not told about a memory change: ${message(error)}`, {session: writer}));
     }
 
     /** 已经到的改动都处理完、存好。 */
@@ -126,12 +126,12 @@ export class MemoryNews {
         this.#stop();
     }
 
-    async #tell(writer: string, root: string, addresses: readonly string[]): Promise<void> {
+    async #tell(writer: string, root: string, addresses: readonly string[], label: string): Promise<void> {
         const paths = await this.#memoryPaths(root, addresses);
         if (paths.length === 0) return;
         const chats = await this.options.chats(root.slice(SCHEME.length));
         const from = chats.find((chat) => chat.sessionId === writer);
-        const title = from?.main === true ? "主聊天" : shortTitle(from?.title ?? "") || "未命名";
+        const title = from?.main === true ? "主聊天" : shortTitle(from?.title ?? label) || "未命名";
         const lines = paths.map((path) => `聊天「${title}」改了记忆：bot://memory/${oneLine(path)}`);
         for (const chat of chats) {
             if (chat.sessionId === writer) continue;

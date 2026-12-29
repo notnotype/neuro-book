@@ -424,25 +424,37 @@ const LABELS_TEXT = `${String(LABELS_LIMIT / 1024)} KiB`;
  */
 const exceeded = (collected: Collected): string => (collected.total > RESIDENT_LIMIT ? `常驻部分超出 ${LIMIT_TEXT} 的上限` : `常驻文件太多，标签合计超出 ${LABELS_TEXT} 的额度`);
 
-/** 槽 `memory` 开头的说明（输出 5）。 */
-const GUIDE = `<memory_guide>
+/** 槽 `memory` 开头的说明（输出 5）；`refresh` 说改动什么时候才进到这里。 */
+const guide = (refresh: string): string => `<memory_guide>
 你的人设在 bot://persona.md，记忆在 bot://memory/ 下（Markdown 文件，可以分子目录）。
 frontmatter 写了 alwaysLoad: true 的记忆文件常驻：和人设一起放在这里，常驻部分合计上限 ${LIMIT_TEXT}。其余记忆不在这里，需要时用 read、grep、glob 在 bot://memory/ 里找。
-要记下的事写进 bot://memory/。几场聊天共用这些文件，改已有的用 edit。改了人设或常驻记忆，要到下一次压缩、/reload 或 /clear 才进到这里。
+要记下的事写进 bot://memory/。几场聊天共用这些文件，改已有的用 edit。改了人设或常驻记忆，${refresh}才进到这里。
 </memory_guide>`;
+const GUIDE = guide("要到下一次压缩、/reload 或 /clear ");
+const EXTERNAL_GUIDE = guide("要到引擎重新打开这场对话");
 
 /**
  * 两个槽的内容（输出 5、7）。人设槽的文字格式（`openTag` 的标签、转义、前后换行）同时是 `health.ts` 里“人设已变”指纹的输入：重启后的指纹取自
  * 日志里存的这段文字，检查时用本函数现渲染再比。改这个格式会让已有会话的指纹全部对不上（升级后每个 bot 都报“人设改过了”），要同时处理，
  * 见 `health.ts` 的 `fingerprintOf`；`memory.test.ts` 的固定字符串用例会先失败。
  */
-export function render(collected: Collected): {readonly persona: string | null; readonly memory: string} {
+export function render(collected: Collected, intro: string = GUIDE): {readonly persona: string | null; readonly memory: string} {
     const shown = collected.persona;
     const persona = shown === null || shown.text === null ? null : `${openTag("persona", shown.source)}\n${shown.text}\n</persona>`;
     const files = collected.files.filter((item) => item.placed !== "none" && item.text !== null).map((item) => `${openTag("memory", item.source)}\n${item.text!}\n</memory>`);
     const missing = shortfall(collected);
     const tail = missing === null ? [] : [`[${exceeded(collected)}，${missing}全文用 read 读。]`];
-    return {persona, memory: [GUIDE, ...files, ...tail].join("\n\n")};
+    return {persona, memory: [intro, ...files, ...tail].join("\n\n")};
+}
+
+/**
+ * 交给外部引擎的人设与常驻记忆（docs/specs/agent/external-sessions.md“Bot 的外部对话”）：口径与内核的两个槽相同，合成一段。
+ * `fallback` 是岗位自带的人设，Bot 没写人设时用它（bots.md 输出 3）。
+ */
+export function externalContext(collected: Collected, fallback: string | null): string {
+    const {persona, memory} = render(collected, EXTERNAL_GUIDE);
+    const own = persona ?? (fallback === null ? null : `<persona>\n${fallback}\n</persona>`);
+    return [...(own === null ? [] : [own]), memory].join("\n\n");
 }
 
 /** 写入之后的提示（输出 8）；没超过时为 null。 */
@@ -528,8 +540,8 @@ export function memoryExtension(options: MemoryExtensionOptions): AgentExtension
 const WRITE_TOOLS: ReadonlySet<string> = new Set([BUILTIN_WRITE_TOOLS.write, ...BUILTIN_WRITE_TOOLS.edits]);
 
 /** 这一次写成的、这个 bot 的人设与 `memory/` 下的文件的全局地址（`write`、`edit` 的 `details.files`）。 */
-function writtenIn(result: ToolResult, root: string): string[] {
-    const files = (result.details as {readonly files?: unknown} | null | undefined)?.files;
+export function writtenIn(details: unknown, root: string): string[] {
+    const files = (details as {readonly files?: unknown} | null | undefined)?.files;
     if (!Array.isArray(files)) return [];
     return files.flatMap((file: unknown) => {
         if (typeof file !== "object" || file === null) return [];
@@ -562,7 +574,7 @@ export function memoryLimitExtension(options: MemoryLimitExtensionOptions): Agen
                 if (!WRITE_TOOLS.has(call.tool)) return result;
                 const root = botRoot(ctx.resources);
                 if (root === null) return result;
-                const written = writtenIn(result, root);
+                const written = writtenIn(result.details, root);
                 if (written.length === 0) return result;
                 if (ctx.session !== undefined) options.wrote(ctx.session.sessionId, root, written);
                 // 抛出交给内核：记 extensionFailed 与诊断，结果用里层的。

@@ -22,8 +22,10 @@ const HeaderSchema = Type.Object({
     /** 引擎侧的会话 id（Codex 的线程 id 或 Antigravity ACP 的 `sessionId`）；第一次发话成功开会话之后才有。 */
     thread: Type.Union([Type.String(), Type.Null()]),
     project: Type.Union([Type.String(), Type.Null()]),
-    /** 派出它的会话 id。第一版没有入口写它，留给以后挂到 Bot 或聊天下面。 */
+    /** 承载它的内置会话 id。 */
     caller: Type.Optional(Type.String()),
+    /** 以哪个 Bot 的身份说话。加这一项之前建的都没有，照旧是普通对话。 */
+    botId: Type.Optional(Type.String()),
     /** 这场对话选的模型与思考等级；没有这两项的是还没定下（包括加这两项之前建的）。 */
     model: Type.Optional(Type.String()),
     effort: Type.Optional(Type.String()),
@@ -229,9 +231,9 @@ export async function loadChats(root: string, report: Report): Promise<ChatRecor
 /** 会话头里没有选的写成没有这个键。 */
 export const pickPatch = ({model, effort}: RuntimePick): Pick<ChatHeader, "model" | "effort"> => ({model: model ?? undefined, effort: effort ?? undefined});
 
-export async function createChat(root: string, options: {readonly project: string | null; readonly runtime?: ExternalRuntime; readonly pick: RuntimePick; readonly now: number}, report: Report): Promise<ChatRecord> {
+export async function createChat(root: string, options: {readonly project: string | null; readonly runtime?: ExternalRuntime; readonly pick: RuntimePick; readonly caller?: string; readonly botId?: string; readonly now: number}, report: Report): Promise<ChatRecord> {
     const id = `chat-${crypto.randomUUID()}`;
-    const chat = new ChatRecord(join(root, id), {schema: 1, id, runtime: options.runtime ?? "codex", thread: null, project: options.project, ...pickPatch(options.pick), title: "", createdAt: options.now, updatedAt: options.now, archived: false, running: false, outcome: null, finished: 0, seen: 0}, report, true);
+    const chat = new ChatRecord(join(root, id), {schema: 1, id, runtime: options.runtime ?? "codex", thread: null, project: options.project, ...(options.caller === undefined ? {} : {caller: options.caller}), ...(options.botId === undefined ? {} : {botId: options.botId}), ...pickPatch(options.pick), title: "", createdAt: options.now, updatedAt: options.now, archived: false, running: false, outcome: null, finished: 0, seen: 0}, report, true);
     const saved = await chat.saveHeader({});
     if (!saved) {
         await rm(chat.directory, {recursive: true, force: true}).catch(() => undefined);
