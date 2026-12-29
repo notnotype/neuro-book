@@ -311,6 +311,19 @@ describe("外部换回内置", () => {
         expect(await ids(session)).toEqual(before);
         expect((await items()).some(({id}) => id === chat)).toBe(false);
     }, 60_000);
+
+    test("换过去说了一句、一个字没回就停下，再换回来：那句话跟着回来，不当成没说过", async () => {
+        const session = await newSession();
+        await tell(session, "开个头", "开好了。");
+        const chat = await moved(session, LOCAL, CODEX);
+        const turns = (await codex.requests("turn/start")).length;
+        ok(await chats().send({chat, text: "先别出声，记住钥匙在井里"}));
+        await waitUntil("引擎收到了", async () => (await codex.requests("turn/start")).length > turns || null, {timeoutMs: 20_000});
+        ok(await chats().stop({chat}));
+        await waitUntil("停下了", async () => (await items()).find(({id}) => id === chat)?.running === false || null, {timeoutMs: 20_000});
+        expect(await change(session, CODEX, LOCAL)).toEqual({ok: true, chat: null});
+        expect(said(await path(session))).toContain("用户：先别出声，记住钥匙在井里");
+    }, 30_000);
 });
 
 describe("没换成", () => {
@@ -359,6 +372,21 @@ describe("没换成", () => {
         // 取消之后马上能再换：上一次已经退干净。
         await waitUntil("能再换", async () => (await change(session, LOCAL, CODEX)).ok || null, {timeoutMs: 20_000});
         expect((await items()).filter(({id}) => !listed.includes(id))).toHaveLength(1);
+    }, 30_000);
+
+    test("整理前情时别的窗口又说了一句：不拿旧的前情换过去，那句话在原来的对话里", async () => {
+        const session = await newSession();
+        await tell(session, `开头的设定${"长".repeat(9_000)}`, "收到。");
+        await tell(session, `最近的一句${"新".repeat(6_000)}`, "好。");
+        const listed = (await items()).length;
+        const summary = endpoint.holdFor(SUMMARY);
+        const switching = change(session, LOCAL, CODEX);
+        await summary.arrived;
+        await tell(session, "刚补的一句", "记下了。");
+        summary.release();
+        expect(await switching).toMatchObject({ok: false, code: "changed"});
+        expect(said(await path(session))).toContain("用户：刚补的一句");
+        expect(await items()).toHaveLength(listed);
     }, 30_000);
 
     test("历史已经写进会话、外部那边还没标上就断电：启动时认出来，不会出现两份；没写进去的仍接着原来那场", async () => {

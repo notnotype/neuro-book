@@ -4,7 +4,7 @@
  *
  * - `读 <文件>`、`改 <文件>：<原文>→<新文>`：真的经 HTTP 调线程配置里的 MCP，带凭据与 `_meta.callId`
  * - `想一想`：先发思考；`子代理`：另一个线程也说话、也结束一轮；`跑命令`：自带工具，并来要越权批准
- * - `慢慢说`：说一半等着，直到中断；`崩溃`：说一半进程退出
+ * - `慢慢说`：说一半等着，直到中断；`先别出声`：一个字不说，等着中断；`崩溃`：说一半进程退出
  * - `额度用完`、`模型没了`、`断网`、`登录过期`、`奇怪的错`：这一轮以对应的错误结束
  *
  * 其余照常回一句，写明这是线程里的第几句，好证明续上的是原来的线程。
@@ -189,6 +189,7 @@ async function run(threadId: string, thread: Thread, text: string, localImages: 
         setTimeout(() => process.exit(0), 30_000);
         return;
     }
+    if (text.includes("先别出声")) return;
     if (text.includes("慢慢说")) {
         emit("item/agentMessage/delta", {itemId: `msg_${turnId}`, delta: "先说半句，"});
         return;
