@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "t05-batch1-verify",
+    "answerId": "20261229T123011506Z-91754634",
+    "artifactVersion": 2,
+    "contentHash": "a7eaa41bc9e659c6ef8372702443638fcb166684ad77d440fa18b65d7e67824a",
+    "submittedAt": "2026-12-29T12:30:11.280Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t05-b1-v2-merge": "merge"
+    },
+    "comments": {
+        "t05-b1-v2-merge": "[图 1]NBDEV这里没有做好，这个地方为什么叠在一起了？不好看。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261229T123011506Z-91754634/1.png",
+            "questionId": "t05-b1-v2-merge",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 140090,
+            "width": 1599,
+            "height": 363
+        }
+    ]
+}
