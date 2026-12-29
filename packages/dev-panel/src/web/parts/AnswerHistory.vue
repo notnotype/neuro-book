@@ -3,6 +3,7 @@ import {Button, Collapsible} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl} from "../host/answers.js";
+import {attachmentKeySeq, imageBadgeLabel} from "../host/attachment-placeholders.js";
 import {relativeTime} from "../host/format.js";
 import type {AnswerRecord, QuestionState} from "../host/types.js";
 import AnnotationList from "./AnnotationList.vue";
@@ -22,11 +23,15 @@ const labels = computed(() => new Map(props.questions.map((state) => [state.ques
 function tiles(answer: AnswerRecord): AttachmentTile[] {
     const base = props.attachmentBase;
     if (!base) return [];
-    return (answer.attachments ?? []).map((attachment) => ({
-        key: attachment.key, name: attachment.name, src: answerAttachmentUrl(base, attachment.key), state: "ready", error: null, missingText: ATTACHMENT_MISSING_TEXT,
-        width: attachment.width, height: attachment.height, size: attachment.size,
-        caption: attachment.questionId === null ? "备注" : labels.value.get(attachment.questionId) ?? attachment.questionId,
-    }));
+    return (answer.attachments ?? []).map((attachment, index) => {
+        const seq = attachmentKeySeq(attachment.key, index + 1);
+        return {
+            key: attachment.key, name: attachment.name, src: answerAttachmentUrl(base, attachment.key), state: "ready", error: null, missingText: ATTACHMENT_MISSING_TEXT,
+            width: attachment.width, height: attachment.height, size: attachment.size,
+            badge: seq === null ? null : imageBadgeLabel(seq),
+            caption: attachment.questionId === null ? "备注" : labels.value.get(attachment.questionId) ?? attachment.questionId,
+        };
+    });
 }
 function meta(answer: AnswerRecord): string {
     const by = answer.submittedBy.kind === "developer" ? "面板" : "代录";

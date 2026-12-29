@@ -3,14 +3,15 @@ import {Button} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 import type {AnswerAnnotation} from "../../core/annotations.js";
 import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, hasExplicitOtherOption, includesOtherValue, otherOptionValue} from "../../core/questions.js";
-import {ATTACHMENT_MISSING_TEXT, activeQuestionsInOrder, answerAttachmentUrl, answerText, buildAnswerSubmission, cancelEditDraftQuestion, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, evaluateAnswerDraft, formatSubmitLabel, hasLeadingQuestionNumber, isNewQuestion, isQuestionFilledInDraft, isQuestionOnPage, ownFlag, ownString, ownValue, safeAnswerString, setDraftValue, staleText, startEditDraftQuestion, type AnswerDraft, type AnswerSubmission} from "../host/answers.js";
+import {ATTACHMENT_MISSING_TEXT, activeQuestionsInOrder, answerAttachmentUrl, answerText, buildAnswerSubmission, cancelEditDraftQuestion, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, evaluateAnswerDraft, formatSubmitLabel, hasLeadingQuestionNumber, insertDraftImagePlaceholders, isNewQuestion, isQuestionFilledInDraft, isQuestionOnPage, ownFlag, ownString, ownValue, removeDraftAttachmentByKey, safeAnswerString, setDraftValue, staleText, startEditDraftQuestion, type AnswerDraft, type AnswerSubmission} from "../host/answers.js";
+import {attachmentKeySeq, imageBadgeLabel, planAttachmentSeqs, resolveDraftAttachmentSeqs, sortByAttachmentSeq} from "../host/attachment-placeholders.js";
 import type {UploadJob} from "../host/answer-uploads.js";
 import {relativeTime} from "../host/format.js";
 import type {AckRecord, AnswerAttachment, AnswerRecord, NotifyAttempt, NotifyJob, QuestionState} from "../host/types.js";
 import type {Notice} from "../host/writes.js";
 import AnnotationList from "./AnnotationList.vue";
 import AttachmentStrip, {type AttachmentTile} from "./AttachmentStrip.vue";
-import ImageDropArea from "./ImageDropArea.vue";
+import ImageDropArea, {type ImageAttachSource} from "./ImageDropArea.vue";
 import NotifyStatus from "./NotifyStatus.vue";
 import QuestionPanel from "./QuestionPanel.vue";
 import WriteResult from "./WriteResult.vue";
@@ -26,6 +27,8 @@ export type SubmitReceipt = {
     annotations: AnswerAnnotation[];
     note: string | null;
     attachmentCount: number;
+    /** 本次提交保存后的附件列表（含最终序号 key），用于在回执里与 `[图 N]` 对照展示。 */
+    attachments?: AnswerAttachment[];
 };
 
 /**
@@ -83,7 +86,7 @@ const emit = defineEmits<{
     reveal: [id: string];
     revealAnnotation: [annotation: AnswerAnnotation];
     startAnnotate: [];
-    attach: [questionId: string | null, files: File[]];
+    attach: [questionId: string | null, files: File[], plannedSeqs?: Array<number | null>];
     dismissUpload: [key: string];
     notifySend: [job: NotifyJob, target: {paneId: string; sessionKey: string}];
     notifySkip: [job: NotifyJob];
@@ -97,6 +100,32 @@ const draft = defineModel<AnswerDraft>("draft", {required: true});
 const bodyEl = ref<HTMLElement | null>(null);
 const noteEl = ref<HTMLTextAreaElement | null>(null);
 const scrolled = ref(false);
+/** 记住各题与总备注输入框最近一次的光标选区，点“附图片”按钮失焦或拖图时仍能精准落到原光标位。 */
+const lastSelections = new Map<string, {field: "value" | "comment" | "note"; start: number; end: number}>();
+
+function recordSelection(scopeKey: string, field: "value" | "comment" | "note", event: Event): void {
+    const el = event.target;
+    if (!(el instanceof HTMLTextAreaElement)) return;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    lastSelections.set(scopeKey, {field, start, end});
+}
+
+function findTextareaFor(questionId: string | null, field: "value" | "comment" | "note"): HTMLTextAreaElement | null {
+    if (questionId === null || field === "note") return noteEl.value;
+    if (field === "value") return bodyEl.value?.querySelector<HTMLTextAreaElement>(`[data-text-input="${questionId}"]`) ?? null;
+    return bodyEl.value?.querySelector<HTMLTextAreaElement>(`[data-other-input="${questionId}"], [data-note-input="${questionId}"]`) ?? null;
+}
+
+function focusTextareaAt(questionId: string | null, field: "value" | "comment" | "note", caret: number): void {
+    void nextTick(() => {
+        const el = findTextareaFor(questionId, field);
+        if (!el) return;
+        el.focus();
+        const clamped = Math.max(0, Math.min(el.value.length, caret));
+        el.setSelectionRange(clamped, clamped);
+    });
+}
 
 const uploading = computed(() => props.uploads.some((job) => job.state === "uploading"));
 const evaluation = computed(() => evaluateAnswerDraft(props.questions, draft.value, uploading.value));
@@ -287,12 +316,85 @@ function openNote(state: QuestionState): void {
     focusInputSelector(`[data-note-input="${id}"]`);
 }
 
-function onAttachQuestion(state: QuestionState, files: File[]): void {
+function onAttachQuestion(state: QuestionState, files: File[], source: ImageAttachSource): void {
     if (props.disabledReason !== null || props.pending) return;
-    if (state.state === "answered" && !ownFlag(draft.value.editing, state.question.id)) {
-        draft.value = startEditDraftQuestion(draft.value, state);
+    const base = ensureEditableDraft(state);
+    const id = state.question.id;
+    let field: "value" | "comment" = state.question.type === "text" ? "value" : "comment";
+    let selectionStart: number | null = null;
+    let selectionEnd: number | null = null;
+
+    if (source.target instanceof HTMLTextAreaElement) {
+        field = source.target.hasAttribute("data-text-input") ? "value" : "comment";
+        selectionStart = source.target.selectionStart ?? source.target.value.length;
+        selectionEnd = source.target.selectionEnd ?? selectionStart;
+    } else {
+        const remembered = lastSelections.get(id);
+        if (remembered && (remembered.field === "comment" || (remembered.field === "value" && state.question.type === "text"))) {
+            field = remembered.field;
+            selectionStart = remembered.start;
+            selectionEnd = remembered.end;
+        }
     }
-    emit("attach", state.question.id, files);
+
+    const plannedSeqs = planAttachmentSeqs(base.attachments, props.uploads, files);
+    const validSeqs = plannedSeqs.filter((seq): seq is number => seq !== null);
+    if (validSeqs.length > 0) {
+        const inserted = insertDraftImagePlaceholders(base, {
+            questionId: id,
+            field,
+            seqs: validSeqs,
+            selectionStart,
+            selectionEnd,
+        });
+        draft.value = inserted.draft;
+        lastSelections.set(id, {field, start: inserted.caret, end: inserted.caret});
+        // 已挂载的输入框立刻同步 DOM 值与光标，保证连续两次极快粘贴（同一 tick 内）不会读到旧光标。
+        const liveEl = source.target instanceof HTMLTextAreaElement ? source.target : findTextareaFor(id, field);
+        if (liveEl) {
+            liveEl.value = inserted.text;
+            liveEl.setSelectionRange(inserted.caret, inserted.caret);
+        }
+        focusTextareaAt(id, field, inserted.caret);
+    } else if (base !== draft.value) {
+        draft.value = base;
+    }
+    emit("attach", id, files, plannedSeqs);
+}
+
+function onAttachNote(files: File[], source: ImageAttachSource): void {
+    if (props.disabledReason !== null || props.pending) return;
+    let selectionStart: number | null = null;
+    let selectionEnd: number | null = null;
+    if (source.target instanceof HTMLTextAreaElement) {
+        selectionStart = source.target.selectionStart ?? source.target.value.length;
+        selectionEnd = source.target.selectionEnd ?? selectionStart;
+    } else {
+        const remembered = lastSelections.get("__note__");
+        if (remembered) {
+            selectionStart = remembered.start;
+            selectionEnd = remembered.end;
+        }
+    }
+    const plannedSeqs = planAttachmentSeqs(draft.value.attachments, props.uploads, files);
+    const validSeqs = plannedSeqs.filter((seq): seq is number => seq !== null);
+    if (validSeqs.length > 0) {
+        const inserted = insertDraftImagePlaceholders(draft.value, {
+            questionId: null,
+            field: "note",
+            seqs: validSeqs,
+            selectionStart,
+            selectionEnd,
+        });
+        draft.value = inserted.draft;
+        lastSelections.set("__note__", {field: "note", start: inserted.caret, end: inserted.caret});
+        if (noteEl.value) {
+            noteEl.value.value = inserted.text;
+            noteEl.value.setSelectionRange(inserted.caret, inserted.caret);
+        }
+        focusTextareaAt(null, "note", inserted.caret);
+    }
+    emit("attach", null, files, plannedSeqs);
 }
 
 function clearPending(state: QuestionState): void {
@@ -335,32 +437,46 @@ function removeAnnotation(id: string): void {
 }
 
 function tilesFor(questionId: string | null): AttachmentTile[] {
-    const ready = draft.value.attachments.filter((attachment) => attachment.questionId === questionId).map((attachment): AttachmentTile => ({
-        key: draftAttachmentKey(attachment),
-        name: attachment.name,
-        src: draftAttachmentUrl(attachment.uploadId),
-        state: "ready",
-        error: null,
-        width: attachment.width,
-        height: attachment.height,
-        size: attachment.size,
-    }));
-    const jobs = props.uploads.filter((job) => job.questionId === questionId).map((job): AttachmentTile => ({
-        key: job.key,
-        name: job.name,
-        src: job.preview,
-        state: job.state,
-        error: job.error,
-        width: null,
-        height: null,
-        size: null,
-    }));
-    return [...ready, ...jobs];
+    const seqByAtt = resolveDraftAttachmentSeqs(draft.value.attachments);
+    const ready = draft.value.attachments
+        .filter((attachment) => attachment.questionId === questionId)
+        .map((attachment) => {
+            const seq = seqByAtt.get(attachment) ?? 1;
+            const tile: AttachmentTile = {
+                key: draftAttachmentKey(attachment),
+                name: attachment.name,
+                src: draftAttachmentUrl(attachment.uploadId),
+                state: "ready",
+                error: null,
+                width: attachment.width,
+                height: attachment.height,
+                size: attachment.size,
+                badge: imageBadgeLabel(seq),
+            };
+            return {seq: seq as number | null, tile};
+        });
+    const jobs = props.uploads
+        .filter((job) => job.questionId === questionId)
+        .map((job) => {
+            const tile: AttachmentTile = {
+                key: job.key,
+                name: job.name,
+                src: job.preview,
+                state: job.state,
+                error: job.error,
+                width: null,
+                height: null,
+                size: null,
+                badge: job.seq !== null ? imageBadgeLabel(job.seq) : null,
+            };
+            return {seq: job.seq, tile};
+        });
+    return sortByAttachmentSeq([...ready, ...jobs]).map((entry) => entry.tile);
 }
 
 function removeTile(key: string): void {
     if (draft.value.attachments.some((attachment) => draftAttachmentKey(attachment) === key)) {
-        draft.value = {...draft.value, attachments: draft.value.attachments.filter((attachment) => draftAttachmentKey(attachment) !== key)};
+        draft.value = removeDraftAttachmentByKey(draft.value, key);
     } else {
         emit("dismissUpload", key);
     }
@@ -369,34 +485,42 @@ function removeTile(key: string): void {
 function answeredTiles(attachments: readonly AnswerAttachment[] | undefined): AttachmentTile[] {
     const base = props.attachmentBase;
     if (!base || !attachments || attachments.length === 0) return [];
-    return attachments.map((attachment) => ({
-        key: attachment.key,
-        name: attachment.name,
-        src: answerAttachmentUrl(base, attachment.key),
-        state: "ready",
-        error: null,
-        missingText: ATTACHMENT_MISSING_TEXT,
-        width: attachment.width,
-        height: attachment.height,
-        size: attachment.size,
-    }));
+    return attachments.map((attachment, index) => {
+        const seq = attachmentKeySeq(attachment.key, index + 1);
+        return {
+            key: attachment.key,
+            name: attachment.name,
+            src: answerAttachmentUrl(base, attachment.key),
+            state: "ready",
+            error: null,
+            missingText: ATTACHMENT_MISSING_TEXT,
+            width: attachment.width,
+            height: attachment.height,
+            size: attachment.size,
+            badge: seq === null ? null : imageBadgeLabel(seq),
+        };
+    });
 }
 
 function historyTiles(answer: AnswerRecord): AttachmentTile[] {
     const base = props.attachmentBase;
     if (!base || !answer.attachments || answer.attachments.length === 0) return [];
-    return answer.attachments.map((attachment) => ({
-        key: attachment.key,
-        name: attachment.name,
-        src: answerAttachmentUrl(base, attachment.key),
-        state: "ready",
-        error: null,
-        missingText: ATTACHMENT_MISSING_TEXT,
-        width: attachment.width,
-        height: attachment.height,
-        size: attachment.size,
-        caption: attachment.questionId === null ? "整份备注" : questionById.value.get(attachment.questionId)?.label ?? attachment.questionId,
-    }));
+    return answer.attachments.map((attachment, index) => {
+        const seq = attachmentKeySeq(attachment.key, index + 1);
+        return {
+            key: attachment.key,
+            name: attachment.name,
+            src: answerAttachmentUrl(base, attachment.key),
+            state: "ready",
+            error: null,
+            missingText: ATTACHMENT_MISSING_TEXT,
+            width: attachment.width,
+            height: attachment.height,
+            size: attachment.size,
+            badge: seq === null ? null : imageBadgeLabel(seq),
+            caption: attachment.questionId === null ? "整份备注" : questionById.value.get(attachment.questionId)?.label ?? attachment.questionId,
+        };
+    });
 }
 
 function historyEntries(answer: AnswerRecord): Array<{label: string; value: string; comment: string}> {
@@ -670,6 +794,12 @@ defineExpose({focusQuestion});
                             </div>
                         </div>
 
+                        <AttachmentStrip
+                            v-if="(receipt.attachments?.length ?? 0) > 0 && attachmentBase"
+                            :items="answeredTiles(receipt.attachments)"
+                            label="这次提交附的图片"
+                        />
+
                         <section class="nbdev-sheet-notify-box" aria-label="采纳与通知进度">
                             <NotifyStatus
                                 :jobs="notifyJobs"
@@ -706,7 +836,7 @@ defineExpose({focusQuestion});
                                 v-slot="{pick}"
                                 class="flex flex-col gap-1.5"
                                 :disabled="disabledReason !== null || pending"
-                                @files="(files) => onAttachQuestion(state, files)"
+                                @files="(files, source) => onAttachQuestion(state, files, source)"
                             >
                                 <div class="nbdev-open-head">
                                     <div class="nbdev-open-title-wrap">
@@ -916,7 +1046,11 @@ defineExpose({focusQuestion});
                                     placeholder="写在这里"
                                     :aria-label="state.question.label"
                                     :data-text-input="state.question.id"
-                                    @input="onTextInput(state, ($event.target as HTMLTextAreaElement).value)"
+                                    @input="onTextInput(state, ($event.target as HTMLTextAreaElement).value); recordSelection(state.question.id, 'value', $event)"
+                                    @focus="recordSelection(state.question.id, 'value', $event)"
+                                    @select="recordSelection(state.question.id, 'value', $event)"
+                                    @keyup="recordSelection(state.question.id, 'value', $event)"
+                                    @mouseup="recordSelection(state.question.id, 'value', $event)"
                                 />
 
                                 <!-- “按我说的来”或“写一句”展开的自适应说明框 -->
@@ -930,7 +1064,11 @@ defineExpose({focusQuestion});
                                     :aria-label="`${state.question.label}：补充说明`"
                                     :data-other-input="isOtherSelected(state) ? state.question.id : undefined"
                                     :data-note-input="!isOtherSelected(state) ? state.question.id : undefined"
-                                    @input="onCommentInput(state, ($event.target as HTMLTextAreaElement).value)"
+                                    @input="onCommentInput(state, ($event.target as HTMLTextAreaElement).value); recordSelection(state.question.id, 'comment', $event)"
+                                    @focus="recordSelection(state.question.id, 'comment', $event)"
+                                    @select="recordSelection(state.question.id, 'comment', $event)"
+                                    @keyup="recordSelection(state.question.id, 'comment', $event)"
+                                    @mouseup="recordSelection(state.question.id, 'comment', $event)"
                                 />
 
                                 <!-- 已有已提交答复的附图（未改答时只读展示） -->
@@ -1006,7 +1144,7 @@ defineExpose({focusQuestion});
                         v-slot="{pick}"
                         class="flex flex-col gap-1.5"
                         :disabled="pending"
-                        @files="(files) => emit('attach', null, files)"
+                        @files="onAttachNote"
                     >
                         <div class="nbdev-note-bar">
                             <textarea
@@ -1018,6 +1156,11 @@ defineExpose({focusQuestion});
                                 placeholder="给整份写一句"
                                 aria-label="整份备注"
                                 data-sheet-note="true"
+                                @input="recordSelection('__note__', 'note', $event)"
+                                @focus="recordSelection('__note__', 'note', $event)"
+                                @select="recordSelection('__note__', 'note', $event)"
+                                @keyup="recordSelection('__note__', 'note', $event)"
+                                @mouseup="recordSelection('__note__', 'note', $event)"
                             />
                             <button
                                 type="button"

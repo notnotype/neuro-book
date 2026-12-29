@@ -1335,4 +1335,39 @@ describe("产物页和页面的对话", () => {
         expect(draftImg.src).toContain("_posters/draft.webp");
         expect(draftHost.querySelector('[data-nbdev-lab-wake-main="true"]')).toBeNull();
     });
+
+    test("Item 206：页面内文字框粘贴图片先刷未防抖文字并附带光标选区；收到 nbdev:attach-inserted 后就地更新文本并落位光标", async () => {
+        const {shell, page, send, block} = mount();
+        const raw: Array<{message: PageMessage; transfer: unknown[]}> = [];
+        shell.postMessage = ((message: PageMessage, _origin: string, transfer: unknown[] = []) => void raw.push({message, transfer})) as typeof shell.postMessage;
+        send(state());
+
+        const ta = block("note")!.querySelector<HTMLTextAreaElement>("textarea")!;
+        ta.value = "前后两段";
+        ta.dispatchEvent(new page.Event("input", {bubbles: true}));
+        ta.focus();
+        ta.setSelectionRange(2, 2);
+
+        const png = new page.File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "in-page.png", {type: "image/png"});
+        const paste = new page.Event("paste", {bubbles: true, cancelable: true});
+        Object.defineProperty(paste, "clipboardData", {value: {files: [png], items: []}});
+        ta.dispatchEvent(paste);
+
+        const attached = await until(() => raw.filter((entry) => entry.message.type === "nbdev:attach"), (entries) => entries.length === 1, 1_000, "页内贴图消息");
+        // 先刷出了还在防抖里的文字草稿，再发 attach 并附带 field 与 selectionStart/End。
+        expect(raw.some((entry) => entry.message.type === "nbdev:draft" && entry.message.id === "note" && entry.message.value === "前后两段")).toBe(true);
+        expect(attached[0]!.message).toMatchObject({
+            type: "nbdev:attach",
+            id: "note",
+            field: "value",
+            selectionStart: 2,
+            selectionEnd: 2,
+        });
+
+        // 外壳插入 [图 1] 后回推 nbdev:attach-inserted，页面内输入框即使仍聚焦也会更新并把光标落到 [图 1] 后。
+        send({type: "nbdev:attach-inserted", id: "note", field: "value", value: "前后 [图 1] 两段", caret: 8});
+        expect(ta.value).toBe("前后 [图 1] 两段");
+        expect(ta.selectionStart).toBe(8);
+        expect(ta.selectionEnd).toBe(8);
+    });
 });
