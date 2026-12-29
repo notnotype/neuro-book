@@ -272,6 +272,9 @@ artifacts/<artifactId>/
 | `data-nbdev-archive` | 写在 `<details>` 上（t29 第 2 批）：折叠展示只作记录的工程明细，统一按次要色样式呈现，不排成题目；发布结构检查自动跳过其内的标注 |
 | `data-nbdev-text-only` | 写在纯文字题元素或其祖先上（t29 第 3 批）：显式标明该题不依赖配图，跳过发布的 `question_far_from_visual` 警告 |
 | `data-nbdev-no-zoom` | 标在图片或其容器上，显式禁止平台默认的点击放大预览（t27） |
+| `data-nbdev-ref="<目标>"` | 写在 `<button>`、`<span>` 等行内元素上：渲染为带 12×12 准星微图标与无障碍语义的组件引用小芯片（`.nbdev-ref-chip`）；鼠标悬停或键盘聚焦时实时聚光高亮目标 `data-nbdev-lab` 或 `data-nbdev-embed` 画布内的匹配元素，点击锁定高亮。`<目标>` 支持 `<选择器>` 或 `<画布作用域>::<选择器>`（匹配 `data-nbdev-lab`、`data-nbdev-id`、`data-nbdev-embed` 或 `id`）。在面板 Markdown 文档、`data-nbdev-desc` 与评审板说明段落中亦可直接写 `@[显示名称](ref:<目标>)`（可选带 `\|tab=<页签id>`）自动转换 |
+| `data-nbdev-tab="<页签id>"` | 配合 `data-nbdev-ref` 使用：点击锁定小芯片时，若页面上有对应的 `.btn[data-tab="<页签id>"]` 或 `[data-tab="<页签id>"]`，自动先切换到该页签再执行高亮定位 |
+| `data-nbdev-id="<作用域>"` | 可选标在 `data-nbdev-lab` 或 `data-nbdev-embed` 宿主元素上，供 `<作用域>::<选择器>` 在同一页有多个同名组件画布时精确指向指定画布 |
 
 图片用普通的 `<img>` 就行，不要自己做看图层：平台让普通图片点开放大，按返回键只关放大层。自己做的看图层（点击处理、`data-zoom-src`、遮罩层）开着时按返回键会直接离开评审页，发布时给 `custom_image_viewer` 警告。图片不要包在链接或按钮里，那样平台不接手。页面确实需要弹层时用 `<dialog>` 加 `showModal()`，返回键会先关它（[panel.md](panel.md#返回键与浮层t27)）。
 

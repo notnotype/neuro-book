@@ -3,7 +3,8 @@
  * 待确认页（docs/specs/story/viewer.md 输出 58、62）：待确认的（先列对不上的）与已处理的，来源筛选，可按对象筛；确认、驳回、
  * 撤销、丢弃。写入之后页面不动：`useRevise` 换成最新的数据，列表按数据版本重取。
  */
-import {SegmentedControl, Tabs} from "@notnotype/nb-ui/components";
+import {FilterBar, Tabs} from "@notnotype/nb-ui/components";
+import type {FilterBarOption} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {useBook} from "../host/book";
@@ -15,6 +16,12 @@ import RevisionCard from "../parts/RevisionCard.vue";
 const book = useBook();
 const tab = ref<"todo" | "done">("todo");
 const source = ref<"all" | RevisionItem["source"]>("all");
+const SOURCE_OPTIONS: FilterBarOption[] = [
+    {value: "all", label: "全部", iconClass: "i-lucide-layers"},
+    {value: "persona-check", label: "马甲核对", iconClass: "i-lucide-user-check"},
+    {value: "extraction", label: "抽取候选", iconClass: "i-lucide-sparkles"},
+    {value: "user", label: "我的", iconClass: "i-lucide-pen-line"},
+];
 /** 人物卡“这个对象的修订”跳过来时只看这个对象的（可清除）。 */
 const entity = ref<string | null>(book.takeJump("entity"));
 const {busy, error, run} = useRevise();
@@ -65,9 +72,11 @@ function open(item: RevisionItem): void {
             <h1 class="story-page-title">待确认 <span class="sub">对图的修订：抽取留下的候选，和你自己的修改。截至{{ book.atLabel.value }}<template v-if="!book.atEnd.value">，拨到“全部读完”能看到全书的</template></span></h1>
             <div class="flex flex-wrap items-center gap-3">
                 <Tabs v-model="tab" size="sm" :items="tabs" aria-label="待确认" />
-                <SegmentedControl v-model="source" size="xs" :options="[{value: 'all', label: '全部'}, {value: 'persona-check', label: '马甲核对'}, {value: 'extraction', label: '抽取候选'}, {value: 'user', label: '我的'}]" aria-label="按来源筛" />
+                <div class="min-w-0 flex-1 basis-56">
+                    <FilterBar size="sm" :model-value="source" :options="SOURCE_OPTIONS" aria-label="按来源筛" data-testid="revisions-source-filter" @update:model-value="value => (source = value as 'all' | RevisionItem['source'])" />
+                </div>
                 <button v-if="entity !== null" type="button" class="story-chip is-on" data-testid="revisions-entity-filter" @click="entity = null">只看“{{ entityLabel }}”的 ×</button>
-                <span class="ml-auto text-[length:var(--text-xs)] text-[var(--text-secondary)]">确认与驳回都可以撤销</span>
+                <span class="ml-auto shrink-0 text-[length:var(--text-xs)] text-[var(--text-secondary)]">确认与驳回都可以撤销</span>
             </div>
             <p v-if="last" class="last" data-testid="revisions-last"><span role="status">{{ last.text }}</span><button type="button" class="ml-2 text-[var(--accent-text)]" data-testid="revisions-last-undo" @click="undoLast">撤销</button></p>
             <p v-if="error" class="text-[length:var(--text-sm)] text-[var(--status-danger)]" role="alert">{{ error }}</p>

@@ -91,7 +91,7 @@ function tab(harness: Harness, value: string): HTMLButtonElement {
 }
 
 function filterButton(harness: Harness, value: string): HTMLButtonElement {
-    return harness.target.querySelector<HTMLButtonElement>(`[data-site-admin-filter] [role=radio][data-value="${value}"]`)!;
+    return harness.target.querySelector<HTMLButtonElement>(`[data-site-admin-filter] button[data-filter-value="${value}"]`)!;
 }
 
 function writes(harness: Harness): {method: string; path: string; body: unknown}[] {

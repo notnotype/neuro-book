@@ -1561,4 +1561,290 @@ describe("产物页和页面的对话", () => {
         expect(tightIframe.style.height).toBe("240px");
         expect(tightChildMsgs.at(-1)).toEqual({type: "nb-lab:set-state", embedId: tightEmbedId, vp: "1440x0"});
     });
+
+    test("组件引用小芯片（@[名称](ref:...) 与 data-nbdev-ref）：悬停/聚焦实时跨帧聚光、作用域与页签切换、锁定与 Escape 解锁、未就绪容错及 embed 脚手架", async () => {
+        const protoHtml = `<!doctype html><html><body>
+            <div id="proto-scroller" style="height:120px;overflow-y:auto;">
+                <div style="height:260px"></div>
+                <button id="proto-target" data-proto-btn="1">原型目标按钮</button>
+            </div>
+        </body></html>`;
+        const fakeFetch = (async () => ({
+            ok: true,
+            status: 200,
+            text: async () => protoHtml,
+        })) as unknown as typeof fetch;
+
+        const html = `
+            <section data-nbdev-question="q1" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="ok:通过|fix:返修">
+                <h2>整体工作台核验</h2>
+                <p data-nbdev-desc>
+                    题条内芯片：@[本章剧情分屏钮](ref:[data-title-action="nbook.plot.title.cheat"])
+                    以及不转换代码 <code>@[字面代码](ref:.literal)</code>。
+                </p>
+                <div class="prose-note">
+                    正文芯片：<button type="button" id="chip-aux" data-nbdev-ref="WorkbenchSurface::[data-workbench-aux-header]">自适应右栏第一层</button>
+                    跨签芯片：<span id="chip-wf" data-nbdev-ref="WorkflowRunsView::[data-workflow-runs]|tab=wf-panel">工作流列表</span>
+                    原型芯片：@[原型按钮](ref:r2/proto.html::[data-proto-btn="1"])
+                    非法芯片：<span id="chip-bad" data-nbdev-ref="[unclosed">坏选择器</span>
+                </div>
+            </section>
+            <div class="tabs">
+                <button type="button" class="btn on" data-tab="main">1 主工作台</button>
+                <button type="button" class="btn" data-tab="wf-panel">2 工作流底栏</button>
+            </div>
+            <div id="pane-main">
+                <div id="lab-wb" data-nbdev-lab="WorkbenchSurface" data-scene="default"></div>
+                <div id="embed-proto" data-nbdev-embed="r2/proto.html" data-height="240"></div>
+            </div>
+            <div id="pane-wf" style="visibility:hidden;opacity:0;pointer-events:none;">
+                <div id="lab-wf" data-nbdev-lab="WorkflowRunsView" data-scene="list"></div>
+            </div>
+            <dialog id="board-dialog">弹层详情</dialog>
+        `;
+
+        const {page, send, sent, block} = mount({html, fetch: fakeFetch});
+        send(state([question("q1", "single")]));
+
+        // Tab 切换逻辑（复刻真实评审板 .is-front / .is-back 切换）
+        const tabMain = page.document.querySelector<HTMLButtonElement>('.btn[data-tab="main"]')!;
+        const tabWf = page.document.querySelector<HTMLButtonElement>('.btn[data-tab="wf-panel"]')!;
+        const paneMain = page.document.querySelector<HTMLElement>("#pane-main")!;
+        const paneWf = page.document.querySelector<HTMLElement>("#pane-wf")!;
+        const switchTab = (id: string) => {
+            tabMain.classList.toggle("on", id === "main");
+            tabWf.classList.toggle("on", id === "wf-panel");
+            paneMain.style.visibility = id === "main" ? "visible" : "hidden";
+            paneMain.style.opacity = id === "main" ? "1" : "0";
+            paneMain.style.pointerEvents = id === "main" ? "auto" : "none";
+            paneWf.style.visibility = id === "wf-panel" ? "visible" : "hidden";
+            paneWf.style.opacity = id === "wf-panel" ? "1" : "0";
+            paneWf.style.pointerEvents = id === "wf-panel" ? "auto" : "none";
+        };
+        tabMain.addEventListener("click", () => switchTab("main"));
+        tabWf.addEventListener("click", () => switchTab("wf-panel"));
+
+        // 1. 验证四种位置的芯片增强：ribbon Shadow DOM 内 [data-nbdev-desc]、声明式 <button>、声明式 <span>（含 |tab=）、正文 @[...](ref:...)
+        const ribbonShadow = block("q1")!;
+        const ribbonChip = ribbonShadow.querySelector<HTMLElement>(".rb-desc.has-refs .nbdev-ref-chip")!;
+        expect(ribbonChip).not.toBeNull();
+        expect(ribbonChip.getAttribute("data-nbdev-ref")).toBe('[data-title-action="nbook.plot.title.cheat"]');
+        expect(ribbonChip.querySelector("svg.nbdev-ref-chip-icon")).not.toBeNull();
+        expect(ribbonShadow.querySelector(".rb-desc code")?.textContent).toBe("@[字面代码](ref:.literal)");
+
+        const chipAux = page.document.querySelector<HTMLButtonElement>("#chip-aux")!;
+        const chipWf = page.document.querySelector<HTMLElement>("#chip-wf")!;
+        const chipProto = [...page.document.querySelectorAll<HTMLElement>(".prose-note .nbdev-ref-chip")].find((el) => el.textContent?.includes("原型按钮"))!;
+        const chipBad = page.document.querySelector<HTMLElement>("#chip-bad")!;
+
+        expect(chipAux.classList.contains("nbdev-ref-chip")).toBe(true);
+        expect([chipWf.getAttribute("role"), chipWf.getAttribute("tabindex"), chipWf.getAttribute("data-nbdev-tab"), chipWf.getAttribute("data-nbdev-ref")]).toEqual([
+            "button",
+            "0",
+            "wf-panel",
+            "WorkflowRunsView::[data-workflow-runs]",
+        ]);
+        expect(chipBad.getAttribute("data-nbdev-ref-invalid")).toBe("true");
+
+        // 等待 data-nbdev-embed 挂载完成，并在独立子 JSDOM 窗口中真实运行 srcdoc 注入的高亮监听脚手架
+        const embedIframe = await until(
+            () => page.document.querySelector<HTMLIFrameElement>("#embed-proto iframe"),
+            (el) => el !== null,
+            2_000,
+            "data-nbdev-embed 挂载",
+        );
+        expect(embedIframe!.srcdoc).toContain("data-nbdev-embed-highlight");
+        const embedDom = new JSDOM(embedIframe!.srcdoc, {url: "http://127.0.0.1:4491/a/p/main/artifacts/review/r2/proto.html", runScripts: "outside-only"});
+        const embedWin = embedDom.window;
+        Object.defineProperty(embedWin, "parent", {configurable: true, get: () => page});
+        const scaffoldCode = embedWin.document.querySelector('script[data-nbdev-embed-highlight="true"]')!.textContent!;
+        embedWin.eval(scaffoldCode);
+        // 将父子窗口双向 postMessage 同步路由，复刻同源 iframe 消息链路
+        embedWin.postMessage = ((msg: unknown) => {
+            embedWin.dispatchEvent(new embedWin.MessageEvent("message", {data: msg, source: page as unknown as Window}));
+        }) as typeof embedWin.postMessage;
+        const origPagePost = page.postMessage.bind(page);
+        page.postMessage = ((msg: unknown) => {
+            page.dispatchEvent(new page.MessageEvent("message", {data: msg, source: embedWin as unknown as Window}));
+        }) as typeof page.postMessage;
+        Object.defineProperty(embedIframe!, "contentWindow", {configurable: true, get: () => embedWin});
+
+        const protoScroller = embedWin.document.querySelector<HTMLElement>("#proto-scroller")!;
+        const protoTarget = embedWin.document.querySelector<HTMLElement>("#proto-target")!;
+        Object.defineProperty(protoScroller, "clientHeight", {configurable: true, value: 120});
+        Object.defineProperty(protoScroller, "scrollHeight", {configurable: true, value: 360});
+        let innerScrolledBy = 0;
+        protoScroller.scrollBy = ((opts?: ScrollToOptions | number) => {
+            if (typeof opts === "object" && opts && typeof opts.top === "number") innerScrolledBy += opts.top;
+        }) as typeof protoScroller.scrollBy;
+        mockRect(protoScroller, {left: 0, top: 10, width: 320, height: 120});
+        mockRect(protoTarget, {left: 24, top: 240, width: 110, height: 32});
+
+        // 2. Lab 尚未就绪时 hover chipAux：0 报错，芯片呈 loading 轻提示；Lab 就绪后立即自动补发点亮！
+        await until(() => sent.some((m) => m.type === "nbdev:lab-ensure"), Boolean, 1_000, "首个 lab-ensure");
+        chipAux.dispatchEvent(new page.MouseEvent("pointerover", {bubbles: true}));
+        expect(chipAux.getAttribute("data-nbdev-ref-status")).toBe("loading");
+        expect(page.document.querySelector("[data-nbdev-ref-tooltip]")?.textContent).toContain("画布加载中");
+
+        // 唤醒 WorkbenchSurface 与 WorkflowRunsView 两个 Lab 实例
+        const firstEnsure = sent.find((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure")!;
+        send({type: "nbdev:lab-status", requestId: firstEnsure.requestId, checkout: null, checkoutKey: "main", status: "ready", baseUrl: "http://127.0.0.1:4217"});
+        const wbIframe = page.document.querySelector<HTMLIFrameElement>("#lab-wb iframe.nbdev-lab-iframe")!;
+        const wbEmbedId = new URL(wbIframe.src).searchParams.get("embedId")!;
+        const wbMsgs: Array<Record<string, unknown>> = [];
+        const fakeWbWin = {
+            postMessage: (msg: Record<string, unknown>) => {
+                wbMsgs.push(msg);
+                if (msg.type === "nb-lab:highlight") {
+                    const matchedCount = msg.selector === "[data-missing]" ? 0 : 1;
+                    page.dispatchEvent(new page.MessageEvent("message", {
+                        data: {type: "nb-lab:highlight-result", embedId: wbEmbedId, requestId: msg.requestId, matchedCount},
+                        source: fakeWbWin as unknown as Window,
+                    }));
+                }
+            },
+        };
+        Object.defineProperty(wbIframe, "contentWindow", {configurable: true, get: () => fakeWbWin});
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId: wbEmbedId, component: "WorkbenchSurface", scene: "default", scenes: [{id: "default", label: "默认"}], displayMode: "fill", height: 760},
+            source: fakeWbWin as unknown as Window,
+        }));
+
+        // 就绪瞬间，仍在 hover 的 chipAux 自动发出 nb-lab:highlight 并收到 matchedCount=1 清掉 loading 态！
+        expect(wbMsgs.at(-1)).toMatchObject({
+            type: "nb-lab:highlight",
+            embedId: wbEmbedId,
+            selector: "[data-workbench-aux-header]",
+            label: "自适应右栏第一层",
+            pinned: false,
+            scrollIntoView: false,
+            scale: 1,
+        });
+        expect(chipAux.hasAttribute("data-nbdev-ref-status")).toBe(false);
+
+        // 唤醒第二个 Lab（WorkflowRunsView）
+        await until(() => sent.filter((m) => m.type === "nbdev:lab-ensure").length >= 2, Boolean, 1_000, "第二个 lab-ensure");
+        const wfEnsure = sent.filter((m): m is Extract<PageMessage, {type: "nbdev:lab-ensure"}> => m.type === "nbdev:lab-ensure").at(-1)!;
+        send({type: "nbdev:lab-status", requestId: wfEnsure.requestId, checkout: null, checkoutKey: "main", status: "ready", baseUrl: "http://127.0.0.1:4217"});
+        const wfIframe = page.document.querySelector<HTMLIFrameElement>("#lab-wf iframe.nbdev-lab-iframe")!;
+        const wfEmbedId = new URL(wfIframe.src).searchParams.get("embedId")!;
+        const wfMsgs: Array<Record<string, unknown>> = [];
+        const fakeWfWin = {
+            postMessage: (msg: Record<string, unknown>) => {
+                wfMsgs.push(msg);
+                if (msg.type === "nb-lab:highlight") {
+                    page.dispatchEvent(new page.MessageEvent("message", {
+                        data: {type: "nb-lab:highlight-result", embedId: wfEmbedId, requestId: msg.requestId, matchedCount: 2},
+                        source: fakeWfWin as unknown as Window,
+                    }));
+                }
+            },
+        };
+        Object.defineProperty(wfIframe, "contentWindow", {configurable: true, get: () => fakeWfWin});
+        page.dispatchEvent(new page.MessageEvent("message", {
+            data: {type: "nb-lab:ready", embedId: wfEmbedId, component: "WorkflowRunsView", scene: "list", scenes: [{id: "list", label: "列表"}], displayMode: "fill", height: 600},
+            source: fakeWfWin as unknown as Window,
+        }));
+
+        // 3. 鼠标移出 chipAux → 发送 nb-lab:clear-highlight
+        chipAux.dispatchEvent(new page.MouseEvent("pointerout", {bubbles: true}));
+        expect(wbMsgs.at(-1)).toEqual({type: "nb-lab:clear-highlight", embedId: wbEmbedId});
+
+        // 4. hover 同产物 HTML 原型芯片（r2/proto.html::[data-proto-btn="1"]）→ 真实触发 embed srcdoc 脚手架绘制聚光框 + 仅滚内部滚动区
+        let outerScrollCalled = false;
+        page.scrollBy = (() => {
+            outerScrollCalled = true;
+        }) as typeof page.scrollBy;
+        chipProto.dispatchEvent(new page.MouseEvent("pointerover", {bubbles: true}));
+        const embedHlHost = embedWin.document.querySelector("[data-nbdev-highlight-host]")!;
+        expect(embedHlHost).not.toBeNull();
+        const embedStage = embedHlHost.shadowRoot!.querySelector(".hl-stage")!;
+        const embedBox = embedHlHost.shadowRoot!.querySelector<HTMLElement>(".hl-box")!;
+        const embedBadge = embedHlHost.shadowRoot!.querySelector<HTMLElement>(".hl-badge")!;
+        expect(embedStage.getAttribute("data-visible")).toBe("true");
+        expect(embedBox.style.left).toBe("21px"); // 24 - 3px pad
+        expect(embedBox.style.width).toBe("116px"); // 110 + 6px pad
+        expect(embedBadge.textContent).toBe("原型按钮");
+        expect(innerScrolledBy).toBeGreaterThan(0);
+        expect(outerScrollCalled).toBe(false);
+        expect(chipProto.hasAttribute("data-nbdev-ref-status")).toBe(false);
+        chipProto.dispatchEvent(new page.MouseEvent("pointerout", {bubbles: true}));
+        expect(embedStage.getAttribute("data-visible")).toBe("false");
+
+        // 5. Ribbon Shadow DOM 内芯片 hover（无作用域，广播给当前可见的 WorkbenchSurface 与 embed，不发给隐藏页签的 WorkflowRunsView）
+        const wfCountBefore = wfMsgs.length;
+        ribbonChip.dispatchEvent(new page.MouseEvent("pointerover", {bubbles: true, composed: true}));
+        expect(wbMsgs.at(-1)).toMatchObject({
+            type: "nb-lab:highlight",
+            selector: '[data-title-action="nbook.plot.title.cheat"]',
+            label: "本章剧情分屏钮",
+        });
+        expect(wfMsgs.length).toBe(wfCountBefore);
+        ribbonChip.dispatchEvent(new page.MouseEvent("pointerout", {bubbles: true, composed: true}));
+
+        // 6. 跨签芯片：未切页签前 hover 提示“点击切换页签并定位该组件”；键盘按 Enter / 点击自动切到 wf-panel 页签、锁定高亮并派发 nbdev:ref-activate
+        chipWf.dispatchEvent(new page.MouseEvent("pointerover", {bubbles: true}));
+        expect(chipWf.getAttribute("data-nbdev-ref-status")).toBe("miss");
+        expect(page.document.querySelector("[data-nbdev-ref-tooltip]")?.textContent).toContain("切换页签");
+
+        const activatedEvents: Array<{ref: string; tab: string | null; pinned: boolean}> = [];
+        page.document.addEventListener("nbdev:ref-activate", ((ev: CustomEvent) => {
+            activatedEvents.push(ev.detail);
+        }) as EventListener);
+
+        chipWf.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        expect(tabWf.classList.contains("on")).toBe(true);
+        expect(chipWf.getAttribute("aria-pressed")).toBe("true");
+        expect(chipWf.getAttribute("data-nbdev-ref-pinned")).toBe("true");
+        expect(chipWf.hasAttribute("data-nbdev-ref-status")).toBe(false);
+        expect(activatedEvents.at(-1)).toEqual({
+            ref: "WorkflowRunsView::[data-workflow-runs]",
+            tab: "wf-panel",
+            pinned: true,
+        });
+        expect(wfMsgs.at(-1)).toMatchObject({
+            type: "nb-lab:highlight",
+            embedId: wfEmbedId,
+            selector: "[data-workflow-runs]",
+            label: "工作流列表",
+            pinned: true,
+            scrollIntoView: true,
+        });
+
+        // 7. 缩放态联动：在锁定高亮期间把画布切到半栏 1440 横屏缩放（730/1440），自动向子帧同步新 scale
+        const wfStageWrap = page.document.querySelector<HTMLElement>("#lab-wf .nbdev-lab-stage-wrap")!;
+        mockRect(wfStageWrap, {left: 0, top: 0, width: 760, height: 700});
+        page.document.querySelector<HTMLButtonElement>('#lab-wf [data-nbdev-lab-preset="1440"]')!.click();
+        expect(wfMsgs.at(-1)).toMatchObject({
+            type: "nb-lab:highlight",
+            embedId: wfEmbedId,
+            selector: "[data-workflow-runs]",
+            pinned: true,
+        });
+        expect((wfMsgs.at(-1)!.scale as number)).toBeCloseTo(730 / 1440, 3);
+
+        // 8. Escape 避让规则：有固定定位 <dialog open> 时按 Escape 不抢先解锁芯片；关闭 dialog 后按 Escape 正常解除锁定并清除高亮
+        const dialog = page.document.querySelector<HTMLDialogElement>("#board-dialog")!;
+        dialog.setAttribute("open", "");
+        dialog.style.position = "fixed";
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        expect(chipWf.getAttribute("data-nbdev-ref-pinned")).toBe("true");
+
+        dialog.removeAttribute("open");
+        page.dispatchEvent(new page.KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        expect(chipWf.hasAttribute("data-nbdev-ref-pinned")).toBe(false);
+        expect(chipWf.getAttribute("aria-pressed")).toBe("false");
+        expect(wfMsgs.at(-1)).toEqual({type: "nb-lab:clear-highlight", embedId: wfEmbedId});
+
+        // 9. 点击锁定后再点页面空白处解除锁定高亮
+        chipWf.dispatchEvent(new page.MouseEvent("pointerout", {bubbles: true}));
+        chipWf.dispatchEvent(new page.MouseEvent("click", {bubbles: true, cancelable: true}));
+        expect(chipWf.getAttribute("data-nbdev-ref-pinned")).toBe("true");
+        paneWf.dispatchEvent(new page.MouseEvent("click", {bubbles: true, cancelable: true}));
+        expect(chipWf.hasAttribute("data-nbdev-ref-pinned")).toBe(false);
+        expect(wfMsgs.at(-1)).toEqual({type: "nb-lab:clear-highlight", embedId: wfEmbedId});
+
+        page.postMessage = origPagePost;
+        embedWin.close();
+    });
 });

@@ -16,8 +16,8 @@
 
 import {MESSAGE_CATEGORIES, MESSAGE_CONTACT} from "@notnotype/nb-site-feedback-contract/constants";
 import type {AdminMessageItem} from "@notnotype/nb-site-feedback-contract/constants";
-import {Badge, Button, DataTable, DateInput, Input, ModalDialog, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
-import type {SegmentedControlValue, TableColumn} from "@notnotype/nb-ui/components";
+import {Badge, Button, DataTable, DateInput, FilterBar, Input, ModalDialog, Switch} from "@notnotype/nb-ui/components";
+import type {FilterBarOption, FilterBarValue, TableColumn} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, shallowRef, watch} from "vue";
 
@@ -81,9 +81,16 @@ const list = useAdminList<Field, AdminMessageItem, never>({
 
 // ---- 筛选 ----
 
-const categoryOptions = computed(() => CATEGORY_FILTERS.map((value) => ({value, label: t(`admin.messages.categories.${value}`)})));
+const CATEGORY_ICONS: Readonly<Record<(typeof CATEGORY_FILTERS)[number], string>> = {
+    all: "i-lucide-layers",
+    problem: "i-lucide-bug",
+    suggestion: "i-lucide-lightbulb",
+    other: "i-lucide-message-square",
+};
 
-function setCategory(value: SegmentedControlValue): void {
+const categoryOptions = computed<FilterBarOption[]>(() => CATEGORY_FILTERS.map((value) => ({value, label: t(`admin.messages.categories.${value}`), iconClass: CATEGORY_ICONS[value]})));
+
+function setCategory(value: FilterBarValue): void {
     const current = state.value;
     if (current === undefined || typeof value !== "string" || value === current.fields.category) return;
     void listRoute.go(withField(current, "category", value), "push");
@@ -229,7 +236,16 @@ function deleted(): void {
         >
             <template #filters>
                 <div class="messages-filters">
-                    <SegmentedControl :model-value="state?.fields.category ?? 'all'" :options="categoryOptions" :aria-label="t('admin.messages.filterLabel')" data-site-admin-filter @update:model-value="setCategory" />
+                    <div class="messages-filters__categories">
+                        <FilterBar
+                            size="sm"
+                            :model-value="state?.fields.category ?? 'all'"
+                            :options="categoryOptions"
+                            :aria-label="t('admin.messages.filterLabel')"
+                            data-site-admin-filter
+                            @update:model-value="setCategory"
+                        />
+                    </div>
                     <Switch :model-value="state?.fields.unread === 'true'" size="sm" :label="t('admin.messages.unreadOnly')" data-site-admin-unread @update:model-value="setUnread" />
                     <div class="messages-filters__days">
                         <span class="messages-filters__days-label">{{ t("admin.messages.filters.day") }}</span>
@@ -323,11 +339,24 @@ function deleted(): void {
     cursor: pointer;
 }
 
+.messages-list :deep(.nb-data-table-bar-start) {
+    flex: 1 1 420px;
+}
+
 .messages-filters {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3) var(--space-5);
+    width: 100%;
+    min-width: 0;
+}
+
+.messages-filters__categories {
+    flex: 0 1 280px;
+    width: 280px;
+    max-width: 100%;
+    min-width: 0;
 }
 
 .messages-filters__days {

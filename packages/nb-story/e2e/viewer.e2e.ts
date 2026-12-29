@@ -282,7 +282,14 @@ test("长列表（验收 6）：第 100 章苏天晴的记录 1 秒内出首屏�
     expect(Date.now() - started).toBeLessThan(1000);
 
     let t = Date.now();
-    await page.getByRole("radio", {name: "不知道"}).click();
+    const stateFilter = page.getByTestId("knowledge-state-filter");
+    const unawareBtn = stateFilter.getByRole("button", {name: "不知道"});
+    if (await unawareBtn.count()) {
+        await unawareBtn.click();
+    } else {
+        await stateFilter.locator("[data-filter-more]").click();
+        await page.getByRole("menuitemradio", {name: /不知道/u}).click();
+    }
     await expect(page.getByTestId("record").first()).toContainText("不知道");
     expect(Date.now() - t).toBeLessThan(1000);
 
@@ -291,9 +298,9 @@ test("长列表（验收 6）：第 100 章苏天晴的记录 1 秒内出首屏�
     await expect(page.getByTestId("record").first()).toContainText("南嘉鱼");
     expect(Date.now() - t).toBeLessThan(1000);
 
-    await page.getByRole("radio", {name: "全部"}).click();
+    await stateFilter.getByRole("button", {name: "全部"}).click();
     await page.getByTestId("entity-card").getByPlaceholder("按字搜").fill("");
-    const total = Number((await page.getByRole("radio", {name: /他知道的/u}).innerText()).match(/\d+/u)![0]);
+    const total = Number(await page.getByTestId("records-knowledge-count").innerText());
     const list = page.getByTestId("entity-card").locator(".story-scroll-y");
     await expect.poll(async () => {
         await list.evaluate(element => element.scrollTo(0, element.scrollHeight));
@@ -327,7 +334,7 @@ test("宽度（验收 7）：宽屏与平板下各页无横向溢出；手机宽
 
 test("记录标记与段落概要（验收 8）", async ({page}) => {
     await open(page, "/book/fox/roster?at=38&entity=e1-1&tab=records");
-    await page.getByRole("radio", {name: /关于他的/u}).click();
+    await page.getByTestId("records-enter-statements").click();
     await expect(page.getByTestId("entity-card")).toContainText("角色的说法");
     await open(page, "/book/fox/source?at=38.57");
     await page.getByTestId("toggle-beats").click();
@@ -345,7 +352,7 @@ test("记录等级（输出 56、57）：关于他的默认收起 3 级，顶部
     expect(all.total).toBeLessThanOrEqual(100);
     await open(page, "/book/fox/roster?at=20&entity=e4-1&tab=records");
     const card = page.getByTestId("entity-card");
-    await card.getByRole("radio", {name: /关于他的/u}).click();
+    await card.getByTestId("records-enter-statements").click();
     const bar = card.getByTestId("toggle-minor-records");
     const rows = card.locator('[data-testid="record"][data-tier]');
     await expect(bar).toHaveText(`展开次要（${minor}）`);
@@ -360,7 +367,7 @@ test("记录等级（输出 56、57）：关于他的默认收起 3 级，顶部
     expect(await colorOf("3")).not.toBe(await colorOf("2"));
     // 展开与否记在浏览器偏好里。
     await page.reload();
-    await card.getByRole("radio", {name: /关于他的/u}).click();
+    await card.getByTestId("records-enter-statements").click();
     await expect(bar).toHaveText(`收起次要（${minor}）`);
     // 依据：第一条说法的“后文又提到”与 tier.explain 的回响一致。
     const first = await rpc<{signals: {echo: {count: number}}}>("tier.explain", {id: all.items[0]!.id});
@@ -377,7 +384,7 @@ test("记录等级（输出 56、57）：关于他的默认收起 3 级，顶部
     // 宽表格与抽屉共用一个开关。
     await card.getByTestId("open-wide").click();
     const wide = page.getByTestId("records-table");
-    await wide.getByRole("radio", {name: /关于他的/u}).click();
+    await wide.getByTestId("records-enter-statements").click();
     const wideBar = wide.getByTestId("toggle-minor-records");
     await expect(wideBar).toHaveText(`展开次要（${minor}）`);
     await expect(wide.locator('[data-testid="wide-record"][data-tier]')).toHaveCount(all.total - minor);
@@ -407,7 +414,7 @@ test("记录等级的依据（输出 57）：平板宽度下抽屉是浮层，�
     await open(page, "/book/fox/roster?at=20&entity=e4-1&tab=records");
     const drawer = page.getByTestId("drawer");
     await expect(drawer).toBeVisible();
-    await drawer.getByRole("radio", {name: /关于他的/u}).click();
+    await drawer.getByTestId("records-enter-statements").click();
     await drawer.locator('[data-testid="record"]').first().getByTestId("tier-badge").click();
     const explain = page.getByTestId("tier-explain");
     await expect(explain).toBeVisible();
@@ -528,9 +535,12 @@ test("关系图的控件选择刷新后保留（输出 22，反馈 4）：类别
     await expect(coLayer).toHaveAttribute("aria-pressed", "true");
     await coLayer.click();
     await page.getByRole("button", {name: "物品", exact: true}).click();
-    await page.getByText("应力", {exact: true}).click();
+    const layoutSelect = page.getByTestId("relations-layout");
+    await layoutSelect.click();
+    await page.getByRole("option", {name: "应力", exact: true}).click();
     await expect(page.getByTestId("relation-graph").locator("canvas").first()).toBeVisible();
-    await page.getByText("同心", {exact: true}).click();
+    await layoutSelect.click();
+    await page.getByRole("option", {name: "同心", exact: true}).click();
     await page.getByTestId("strong-only").click();
     await page.getByTestId("show-anonymous").click();
     await page.getByText("只看选中的周边", {exact: true}).click();
@@ -540,7 +550,7 @@ test("关系图的控件选择刷新后保留（输出 22，反馈 4）：类别
     await expect(page.getByRole("button", {name: "物品", exact: true})).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("checkbox", {name: "显示无名角色"})).toBeChecked();
     await expect(page.getByRole("checkbox", {name: "只看选中的周边"})).toBeChecked();
-    await expect(page.getByRole("radio", {name: "同心"})).toBeChecked();
+    await expect(page.getByTestId("relations-layout")).toContainText("同心");
     await expect(page.getByRole("checkbox", {name: "只画最强的线"})).toBeChecked();
     // 偏好被改坏：回缺省，不报错。
     await page.evaluate(() => window.localStorage.setItem("nbstory:relations-view", "{坏的"));

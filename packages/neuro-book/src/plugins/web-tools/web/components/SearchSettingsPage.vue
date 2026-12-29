@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, Collapsible, Input, NumberInput, SegmentedControl, TagInput} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, Collapsible, Input, NumberInput, TagInput} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onMounted, reactive, ref, watch} from "vue";
 
@@ -257,11 +257,10 @@ watch(() => props.settings.get(BASE_URLS[shown.value]), () => {
 
         <SettingsRow :settings="settings" :setting="providerSetting" layer="user">
             <template #default="row">
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="shown"
                     :options="providerOptions"
                     size="sm"
-                    wrap
                     :aria-label="row.label"
                     :describedby="row.describedby"
                     :disabled="row.disabled || disabled"
@@ -269,7 +268,7 @@ watch(() => props.settings.get(BASE_URLS[shown.value]), () => {
                     @update:model-value="(value) => choose(value as WebProviderId)"
                 >
                     <template #option-prefix="{option}"><ProviderLogo :id="String(option.value)" :name="option.label ?? ''" :size="16" aria-hidden="true" /></template>
-                </SegmentedControl>
+                </ChoiceGroup>
             </template>
         </SettingsRow>
 
@@ -310,11 +309,12 @@ watch(() => props.settings.get(BASE_URLS[shown.value]), () => {
             <Collapsible :open="shown === 'tavily'">
                 <SettingsRow class="search-settings__depth" :settings="settings" :setting="tavilySearchDepth" layer="user">
                     <template #default="row">
-                        <SegmentedControl
+                        <ChoiceGroup
                             :model-value="row.value as string"
                             :options="depthOptions"
                             size="sm"
                             :aria-label="row.label"
+                            :describedby="row.describedby"
                             :disabled="row.disabled || disabled"
                             data-search-depth
                             @update:model-value="(value) => write(tavilySearchDepth, row.label, value as 'basic' | 'advanced')"

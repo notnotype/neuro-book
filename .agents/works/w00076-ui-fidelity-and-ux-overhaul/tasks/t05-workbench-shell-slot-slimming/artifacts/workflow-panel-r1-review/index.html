@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>工作流三形态 + 底部运行中心自由设计 R1（盲评 3 稿 · 完整 5 区 IDE 实景）</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1520px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 12px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.hint{font-size:12.5px;color:var(--muted)}
+.stage{position:relative;display:grid;min-height:920px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.pane-head h3{margin:0;font-size:14.5px;font-weight:600}
+.pane-head .sub{font-size:12.5px;color:var(--muted)}
+.ref-wrap{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px}
+.ref-wrap img{display:block;width:100%;max-width:1440px;height:auto;border-radius:8px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="wf-panel-r1-pick"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="opt1:定方案一（极简书房精装秩序）|opt2:定方案二（微缩图谱珠链与遥测）|opt3:定方案三（双层呼吸头与分组运行中心）|fuse:融合几稿亮点（我在备注写哪稿的哪块）|redo:都不够好，再出一轮"
+  data-nbdev-label="针对你圈出的 4 个红框区（工作流页头、右栏对话工作流卡、底栏页签、底栏运行列表），三套完整 IDE 活原型选哪套定调（或指定融合哪稿哪块）？">
+  <h2>工作流三形态 + 底部运行中心自由设计 R1（盲评 3 稿）</h2>
+  <p class="desc" data-nbdev-desc>
+    三份均为 <strong>1:1 完整 5 区 IDE 实景活原型</strong>（全站 0 分段切换条、0 左边框色条、默认亮色可切暗色与 1440/1280 宽）：可点底栏列表切不同工作流、点右栏对话工作流卡定位主画布、点顶栏「活态拓扑图 ↔ 耗时时间线」实时切换。按 <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> 0ms 瞬切三套方案，按 <span class="kbd">4</span> 对照你原标的 4 红框旧图。
+  </p>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换盲评方案">
+    <button type="button" class="btn on" data-tab="opt1">方案一 · 极简书房秩序 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="opt2">方案二 · 微缩图谱遥测 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="opt3">方案三 · 呼吸头与分组中心 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="ref">原标 4 红框旧图对照 <span class="kbd">4</span></button>
+  </div>
+  <span class="hint">每套原型右上角均可直接切亮/暗色与 1440/1280 宽</span>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="opt1">
+    <div class="pane-head">
+      <h3>方案一：单层 40px 轻头 + 2 行无噪书签笺 + 34px 浮纸底栏页签 + 36px 书目清单表</h3>
+      <span class="sub">克制留白、去重最彻底，对话卡零圆点堆叠</span>
+    </div>
+    <div data-nbdev-embed="a.html" data-height="920" data-min-height="860"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opt2">
+    <div class="pane-head">
+      <h3>方案二：遥测步骤条页头 + 细线并行珠链对话卡 + 语义微点底栏 + 进度条运行列表</h3>
+      <span class="sub">承接并升级活态拓扑图谱基因，右栏微缩珠链一眼看清卡点</span>
+    </div>
+    <div data-nbdev-embed="b.html" data-height="920" data-min-height="860"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opt3">
+    <div class="pane-head">
+      <h3>方案三：双层呼吸页头含「定位待裁节点」+ 联动底条对话卡 + 底栏按待裁/近期分组与快筛</h3>
+      <span class="sub">层次主次分明，底部运行中心自带状态快筛与待裁独立置顶组</span>
+    </div>
+    <div data-nbdev-embed="c.html" data-height="920" data-min-height="860"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="ref">
+    <div class="pane-head">
+      <h3>对照参考：你在 t05-batch1-verify v3 上标出的 4 处红框旧样</h3>
+      <span class="sub">红框 1 工作流页头（重复标题+旧分段条）、红框 2 截断对话卡、红框 3 蓝下划线底栏、红框 4 裸文本运行列表</span>
+    </div>
+    <div class="ref-wrap">
+      <img src="img/red-boxes-before.png" alt="4 个红框旧图对照" />
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = ['opt1', 'opt2', 'opt3', 'ref'];
+  function activate(id) {
+    for (const b of btns) b.classList.toggle('on', b.dataset.tab === id);
+    for (const p of panes) {
+      const active = p.dataset.pane === id;
+      p.classList.toggle('is-front', active);
+      p.classList.toggle('is-back', !active);
+    }
+  }
+  for (const b of btns) b.addEventListener('click', () => activate(b.dataset.tab));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) activate(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

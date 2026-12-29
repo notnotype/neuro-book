@@ -3,7 +3,7 @@
 import {RadioGroupItem, RadioGroupRoot} from "reka-ui";
 import {computed} from "vue";
 
-import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
@@ -71,10 +71,12 @@ const missing = computed(() => (props.themes.some((entry) => entry.id === chosen
             <template #aside>
                 <SettingsFieldRow :context="context" :settings="settings" :setting="appearanceSetting" variant="cell">
                     <template #default="row">
-                        <SegmentedControl
+                        <ChoiceGroup
                             :model-value="row.value"
                             :options="appearanceOptions"
+                            size="sm"
                             :aria-label="row.label"
+                            :describedby="row.describedby"
                             :disabled="row.disabled"
                             @update:model-value="(value) => row.write(value as Appearance)"
                         />
