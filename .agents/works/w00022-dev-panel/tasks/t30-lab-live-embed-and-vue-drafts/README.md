@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t30-lab-live-embed-and-vue-drafts
-status: active
-updated: 2026-12-28
+status: done
+updated: 2026-12-29
 ---
 
 # nbdev 评审板直嵌真实 Lab 画布与 Vue 自由设计多版本体系
