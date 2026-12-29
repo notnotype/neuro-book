@@ -424,6 +424,23 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     // w00043 t19：右轨（docs/specs/ui/workbench-layout.md 输出 50）。
     "shell.auxiliaryRail": {"zh-CN": "右栏的侧轨", "en-US": "Secondary side bar rail"},
     "shell.rail.handle": {"zh-CN": "调整侧轨宽度", "en-US": "Resize side rail"},
+    // w00076 t05：右栏的顶头与“更多”菜单（docs/specs/ui/workbench-layout.md“右栏的顶头”）。
+    "shell.auxiliaryHeader.label": {"zh-CN": "右栏的视图", "en-US": "Secondary side bar views"},
+    "shell.auxiliaryHeader.more": {"zh-CN": "更多", "en-US": "More"},
+    "shell.auxiliaryHeader.moreCurrent": {"zh-CN": "{name}，更多视图", "en-US": "{name}, more views"},
+    "shell.auxiliaryHeader.waiting": {"zh-CN": "{name}，{count} 件等你处理", "en-US": "{name}, {count} waiting for you"},
+    "shell.auxiliaryHeader.moreWaiting": {"zh-CN": "更多，有事等你处理", "en-US": "More, something is waiting for you"},
+    "shell.auxiliaryHeader.roster": {"zh-CN": "打开全部 Bot 与会话", "en-US": "Show all bots and chats"},
+    "shell.auxiliaryHeader.menu": {"zh-CN": "更多视图", "en-US": "More views"},
+    "shell.auxiliaryHeader.search": {"zh-CN": "筛选工具与插件…", "en-US": "Filter tools and plugins…"},
+    "shell.auxiliaryHeader.clear": {"zh-CN": "清除筛选", "en-US": "Clear filter"},
+    "shell.auxiliaryHeader.builtin": {"zh-CN": "内置工具", "en-US": "Built-in tools"},
+    "shell.auxiliaryHeader.plugins": {"zh-CN": "扩展插件", "en-US": "Plugins"},
+    "shell.auxiliaryHeader.empty": {"zh-CN": "没有找到匹配视图", "en-US": "No matching views"},
+    "shell.auxiliaryHeader.pin": {"zh-CN": "钉到顶头", "en-US": "Pin to header"},
+    "shell.auxiliaryHeader.unpin": {"zh-CN": "取消钉住", "en-US": "Unpin"},
+    "shell.auxiliaryHeader.rowMenu": {"zh-CN": "{name}的更多操作", "en-US": "More actions for {name}"},
+    "shell.auxiliaryHeader.short.plot": {"zh-CN": "剧情", "en-US": "Plot"},
     "shell.regionStrip.panel": {"zh-CN": "底部面板的视图容器", "en-US": "Panel containers"},
     // w00026 t24 切片 5：“移动到”的新容器（docs/specs/ui/workbench-layout.md 输出 23）。
     "viewCommands.newContainerIn.sidebar": {"zh-CN": "新容器（侧栏）", "en-US": "New container (Sidebar)"},

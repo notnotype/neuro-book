@@ -5,7 +5,7 @@
 
 # WorkflowRunCard
 
-对话里 `workflow_run`、`workflow_status` 的卡片（[`workflow/host.md`](../../../../../../../docs/specs/workflow/host.md) 的“窗口里的运行视图”、[`agent/contributions.md`](../../../../../../../docs/specs/agent/contributions.md) 输出 28）：用 nb-workflow-ui 的 `WorkflowCompactCard`，至多两行，图不进气泡；运行还在走时跟着变。
+对话里 `workflow_run`、`workflow_status` 的 2 行纸墨书签笺卡片（[`workflow/host.md`](../../../../../../../docs/specs/workflow/host.md) 的“窗口里的运行视图”、[`agent/contributions.md`](../../../../../../../docs/specs/agent/contributions.md) 输出 28）：用 nb-workflow-ui 的 `WorkflowCompactCard`，适配 320–360px 窄对话栏，标题零不必要截断、零杂乱圆点链，图不进气泡；运行还在走时跟着变。
 
 ## 数据
 
@@ -22,7 +22,7 @@ type Props = {
 ## 状态
 
 - 工具还没交回运行时写“正在启动”；被拒或出错写原因，不能打开。
-- 运行属于当前作品时跟踪它，写实时的状态、迷你链与已用时，点“查看运行图”在工作流视图里打开，点链上的一格同时选中那个节点。
+- 运行属于当前作品时跟踪它，第 1 行写状态圆点、完整标题与实时耗时，第 2 行写简明步骤进度/待裁摘要与柔声直达文字钮（`去裁定 ↗` / `查看 ↗`）；点击卡片或文字钮在主画布聚焦对应运行图，该运行已在主画布激活时同步微抬高亮。
 - 运行属于别的作品、或已经清掉（`missing`）时只写一句，不能打开；没连上（`failed`）时写“暂时连不上”，仍能打开，运行视图里有重试。
 
 ## 隐藏通道理由

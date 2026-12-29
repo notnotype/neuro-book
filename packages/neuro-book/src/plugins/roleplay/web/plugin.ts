@@ -43,7 +43,7 @@ const DIALOGS_OVERLAY = "nbook.roleplay.dialogs";
 
 const PAGE: Written<EditorPageDeclaration, "title"> = {icon: "i-lucide-drama", restore: true};
 const LIBRARY: Written<ViewDeclaration, "title"> = {icon: "i-lucide-library", location: "sidebar", order: 60, layout: "fill", minimumSize: {width: 220, height: 160}};
-const RADAR: Written<ViewDeclaration, "title"> = {icon: "i-lucide-book-marked", location: "auxiliarybar", order: 60, layout: "fill", revealRegion: false, minimumSize: {width: 240, height: 160}};
+const RADAR: Written<ViewDeclaration, "title"> = {icon: "i-lucide-book-marked", location: "auxiliarybar", order: 60, layout: "fill", revealRegion: false, defaultPlaced: false, minimumSize: {width: 240, height: 160}};
 const HARVEST: WrittenCommandDeclaration = {
     category: roleplayText("commands.category"),
     description: "Open the dialog that turns picked roleplay passages into a new chapter and lore entries. Nothing is written before the author confirms.",

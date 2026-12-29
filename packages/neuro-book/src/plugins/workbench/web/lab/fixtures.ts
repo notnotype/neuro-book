@@ -20,6 +20,8 @@ import type WorkbenchItemStrip from "nbook/plugins/workbench/web/components/Work
 import type WorkbenchDragFeedback from "nbook/plugins/workbench/web/components/WorkbenchDragFeedback.vue";
 import type WorkbenchViewFrame from "nbook/plugins/workbench/web/components/WorkbenchViewFrame.vue";
 
+/** 右栏顶头的场景把几座右栏并排画，属性全由夹具给，场景里没有能写的。 */
+type AuxiliaryHeaderBoard = abstract new () => {$props: Record<never, never>; $slots: Record<never, never>};
 
 export const fixtures: LabFixture[] = [
     defineLabFixture<typeof WorkbenchCommandPalette>({
@@ -46,6 +48,8 @@ export const fixtures: LabFixture[] = [
                 {id: "default", label: "侧栏、两个编辑组、右栏、面板（平铺）", input: {props: base}},
                 {id: "cards", label: "卡片：缝、圆角、相连按邻接算；右栏与右轨相连，隐藏、显示时角接过去", input: {props: base}},
                 {id: "view-head", label: "标题区：右栏的视图接管面板头（左、中、右三列）", input: {props: base}},
+                {id: "ide-right-ia", label: "完整 IDE 工作台实景：默认单视图极简右栏、本章剧情对称分屏、迁入多视图两层分离与底栏工作流 DAG", input: {props: base}},
+                {id: "ide-right-ia-english", label: "Full IDE Workbench (English): slim single-view right bar, chapter split, two-tier right header & workflow DAG", input: {props: base}},
             ];
         })(),
         load: async () => (await import("./WorkbenchSurfaceFixture.vue")).default,
@@ -123,19 +127,36 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./WorkbenchFloatRailHandleFixture.vue")).default,
     }),
+    defineLabFixture<AuxiliaryHeaderBoard>({
+        component: "WorkbenchAuxiliaryHeader",
+        noInput: "一个场景并排几座右栏，自适应单层/双层顶头、选中与钉选由夹具自己记，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "single", label: "单视图极简态：仅对话 1 个容器，自动隐藏第一层，46px 单行 Bot 顶头与名单浮层"},
+            {id: "board", label: "自适应全览：单视图极简态、双视图无“更多”直排、多视图 36+34 两层分离、钉选与提醒点"},
+            {id: "more", label: "“更多”展开：内置工具与扩展插件两组，筛选、钉选与每行菜单"},
+            {id: "narrow", label: "临界窄宽：310 单视图紧凑态、336 全名、335 短名“剧情”、260 纯图标"},
+            {id: "english", label: "英文：单视图极简态与多视图两层分离态均不溢出"},
+        ],
+        load: async () => (await import("./WorkbenchAuxiliaryHeaderFixture.vue")).default,
+    }),
     defineSubjectFixture<typeof WorkbenchRegionStrip>({
         component: "WorkbenchRegionStrip",
         events: ["select", "context-menu"],
-        class: "h-[32px] w-full",
+        class: "h-[34px] w-full",
         scenes: (() => {
-            const entry = (id: string, label: string, icon: string, current = false) => ({id: `view:${id}`, label, icon, tooltip: label, viewId: id, current, pressed: current});
-            const bottom = [entry("tasks", "后台任务", "i-lucide-list-checks", true), entry("notifications", "通知", "i-lucide-bell"), entry("output", "输出", "i-lucide-terminal")];
+            const entry = (id: string, label: string, icon: string, current = false, extra: Partial<InstanceType<typeof WorkbenchRegionStrip>["$props"]["entries"][number]> = {}) => ({id: `view:${id}`, label, icon, tooltip: label, viewId: id, current, pressed: current, ...extra});
+            const bottom = [
+                entry("workflow", "工作流", "i-lucide-workflow", true, {count: 1, badgeText: "1 待裁", badgeTone: "warn"}),
+                entry("tasks", "后台任务", "i-lucide-list-checks", false, {badgeText: "1 运行中", badgeTone: "info"}),
+                entry("notifications", "通知", "i-lucide-bell", false, {count: 2}),
+            ];
             const base = {moreLabel: "更多", dragHint: "按空格拿起，方向键移动，回车放下"};
             return [
-                {id: "titles", label: "底部面板：标题入口，当前容器带下划线", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom}}},
+                {id: "titles", label: "底部面板：34px 暖纸轻头 + 无底槽浮纸页签与语义计数角标", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom}}},
                 {id: "narrow", label: "放不下：给并进来的头留 160px，后面的入口收进“更多”，当前容器的总在外面（拖窄画布看）", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: [...bottom, entry("problems", "问题", "i-lucide-circle-alert"), entry("terminal", "终端", "i-lucide-square-terminal")], headMinWidth: 160}}},
                 {id: "hidden", label: "区域隐藏着：没有按下的入口", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom.map((item) => ({...item, pressed: false}))}}},
-                {id: "dragging", label: "拖动中：被拖的入口留着位置、看不见，拖着的视图放下会并进的入口高亮", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom, placeholder: "view:output", highlighted: "view:notifications"}}},
+                {id: "dragging", label: "拖动中：被拖的入口留着位置、看不见，拖着的视图放下会并进的入口高亮", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom, placeholder: "view:notifications", highlighted: "view:tasks"}}},
+                {id: "titles-english", label: "Bottom panel floating-paper tabs (English)", input: {props: {moreLabel: "More", dragHint: "Press Space to pick up", region: "panel", label: "Bottom panel views", entries: [entry("workflow", "Workflows", "i-lucide-workflow", true, {count: 1, badgeText: "1 waiting", badgeTone: "warn"}), entry("tasks", "Background Tasks", "i-lucide-list-checks", false, {badgeText: "1 running", badgeTone: "info"}), entry("notifications", "Notifications", "i-lucide-bell", false, {count: 2})]}}},
             ];
         })(),
         subject: () => import("nbook/plugins/workbench/web/components/WorkbenchRegionStrip.vue"),

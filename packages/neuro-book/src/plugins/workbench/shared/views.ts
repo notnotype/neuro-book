@@ -73,6 +73,12 @@ export const ViewDeclarationSchema = Type.Object({
      * 区域只因它在而不显示，用户经它的入口（状态栏条目、命令）打开。
      */
     revealRegion: Type.Optional(Type.Boolean()),
+    /**
+     * 第一次生成布局或补新视图时，要不要自动放进声明的区域（docs/specs/workbench/views.md）；缺省放（true）。
+     * 为假时默认不占区域席位，只在用户经 `nbook.view.open` 命令打开或场景模式按需投影时出现；已有布局记录里已经放上的原样保留。
+     * 给内置视图用，SDK 的 `view()` 不收，第三方插件写了也在编目时去掉（`catalogDeclaration`）。
+     */
+    defaultPlaced: Type.Optional(Type.Boolean()),
     actions: Type.Optional(Type.Array(ViewActionSchema, {maxItems: VIEW_ACTIONS_MAX})),
     /**
      * 布局里还没有这个视图的分节时，新建的那个收起、按这个权重分高度（docs/specs/ui/workbench-layout.md 输出 1、4）；缺省展开、1。

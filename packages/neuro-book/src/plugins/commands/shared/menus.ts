@@ -32,6 +32,7 @@ export interface MenuItemDeclaration {
     readonly extensions?: ReadonlyArray<string>;
     readonly icon?: string;
     readonly placement?: "inline" | "menu";
+    readonly showLabel?: boolean;
 }
 
 const Rank = Type.Integer({minimum: -1_000_000, maximum: 1_000_000});
@@ -50,10 +51,11 @@ const BASE = {
 /** 有“当前文件”的位置加 `extensions`。 */
 export const MENU_EXTENSIONS = {extensions: Type.Optional(Type.Array(Type.String({pattern: "^\\.[^/\\\\\\s]+$"}), {minItems: 1, maxItems: 16}))} satisfies TProperties;
 
-/** 画成按钮的位置加 `icon` 与 `placement`。 */
+/** 画成按钮的位置加 `icon`、`placement` 与可选的 `showLabel`（行内同时显示图标与短文字标签）。 */
 export const MENU_BUTTON = {
     icon: Type.Optional(Key),
     placement: Type.Optional(Type.Union([Type.Literal("inline"), Type.Literal("menu")])),
+    showLabel: Type.Optional(Type.Boolean()),
 } satisfies TProperties;
 
 export interface MenuLocation {
@@ -192,6 +194,7 @@ export interface MenuEntry {
     readonly checked: boolean | null;
     readonly icon: string | null;
     readonly placement: "inline" | "menu";
+    readonly showLabel: boolean;
 }
 
 /** 后缀匹配（menus.md 输出 3）：每个当前文件的名字都以某个后缀结尾（不分大小写）；有文件夹就不匹配。 */
@@ -226,6 +229,7 @@ export function arrangeMenu(items: ReadonlyArray<{readonly id: string; readonly 
             checked: declaration.toggled === undefined ? null : facts.isOn(declaration.toggled),
             icon: declaration.icon ?? null,
             placement: declaration.placement ?? "inline",
+            showLabel: declaration.showLabel === true,
         }});
     }
     shown.sort((a, b) => compare(a.section, b.section) || a.order - b.order || compare(a.entry.id, b.entry.id));

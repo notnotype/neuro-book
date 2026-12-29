@@ -9,7 +9,7 @@ import type {LayoutDoc, LayoutDropPanelGeometry, LayoutFloatRect, LayoutProjecti
 import {translateTabStrip} from "@notnotype/nb-workbench-layout/vue";
 import type {TabStripHeld, TabStripSnapshot} from "@notnotype/nb-workbench-layout/vue";
 
-import {entryStripOf} from "./entry-drop";
+import {entryLeavesOf} from "./entry-drop";
 import type {BarEntryRect} from "./entry-drop";
 import {regionContainers} from "./state/containers";
 import {keepVisible} from "./state/layout-constraints";
@@ -72,16 +72,24 @@ export const centerOf = (rect: GridDropRect): GridDropPoint => ({x: (rect.left +
  * 拿起时量的卡片、头、标签条和面板之间的内外边距不变，所以每块面板按它在两份文档里的矩形差平移、伸缩。收起后不在的面板（来源是它最后一个标签）不再是落点；
  * 回到原处时引擎换回拿起时的几何（nb-layout 的实时布局）。容器还没量到（`extent` 为 null）时照旧用拿起时的。
  */
-export function collapsedGeometry(kept: FrozenGeometry, doc: LayoutDoc, base: LayoutDoc, layout: {readonly extent: GridExtent | null; readonly projection: LayoutProjectionOptions; readonly dpr: number}): FrozenGeometry {
+export function collapsedGeometry(
+    kept: FrozenGeometry,
+    doc: LayoutDoc,
+    base: LayoutDoc,
+    layout: {readonly extent: GridExtent | null; readonly projection: LayoutProjectionOptions | ((of: LayoutDoc) => LayoutProjectionOptions); readonly dpr: number},
+): FrozenGeometry {
     const {extent, projection, dpr} = layout;
     if (extent === null) return kept;
+    const projectionFor = typeof projection === "function" ? projection : () => projection;
+    const beforeProjection = projectionFor(doc);
+    const afterProjection = projectionFor(base);
     // 入口条叶与右轨叶只在呈现里，不在文档的树里：按投影一起量（入口条跟着区域挪、缩没了；右栏空了右轨也不在）。活动栏是条，一直在。
-    const stripLeaves = kept.geometry.bands.flatMap((band) => (band.region === "sidebar" ? [] : [entryStripOf(band.region)]));
+    const stripLeaves = kept.geometry.bands.flatMap((band) => entryLeavesOf(band.region));
     const ids = [...treeLeaves(doc.tree.root).map((leaf) => leaf.id), ...stripLeaves];
-    const before = previewPanelRects(doc, ids, projection, extent, dpr);
-    const after = previewPanelRects(base, ids, projection, extent, dpr);
+    const before = previewPanelRects(doc, ids, beforeProjection, extent, dpr);
+    const after = previewPanelRects(base, ids, afterProjection, extent, dpr);
     // 收起后哪一节并进了入口条（同一个容器剩一节时并进来，第一轮第 2 条后半）：按收起后的投影，不按拿起时的头。
-    const mergedAfter = new Map(projectLayoutDoc(base, projection).strips.map((strip) => [strip.region, strip.merged] as const));
+    const mergedAfter = new Map(projectLayoutDoc(base, afterProjection).strips.map((strip) => [strip.region, strip.merged] as const));
     const moves = new Map<string, EdgeMoves>();
     for (const id of ids) {
         const from = before[id];
@@ -137,7 +145,7 @@ export function bandsAfterCollapse(kept: ReadonlyArray<EntryBand>, base: LayoutD
             return [shift === 0 ? entry : {...entry, start: entry.start - shift, end: entry.end - shift}];
         });
         if (band.region === "sidebar") return [{...band, entries}];
-        const move = moves.get(entryStripOf(band.region));
+        const move = entryLeavesOf(band.region).map((leaf) => moves.get(leaf)).find((found) => found !== undefined);
         if (move === undefined) return [];
         if (band.axis === "y") {
             // 右轨：竖着排，整条挪，入口沿纵轴跟着上沿挪。

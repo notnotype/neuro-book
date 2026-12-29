@@ -60,3 +60,10 @@ export const SCENE_STATE_RECORDS: Readonly<Record<"user" | "project", RecordDefi
     user: defineRecord({key: "workbench.scene", scope: "user", locality: "local", version: 1, schema: SceneStateSchema}),
     project: defineRecord({key: "workbench.scene", scope: "project", locality: "local", version: 1, schema: SceneStateSchema}),
 };
+
+/** 右栏顶头里钉着的容器（docs/specs/ui/workbench-layout.md 输出 50 的“右栏的顶头”）：个人习惯，跨作品一份。 */
+const AuxiliaryHeaderSchema = Type.Object({pinned: Type.Array(Type.String({minLength: 1, maxLength: 320}), {maxItems: 64})}, {additionalProperties: false});
+
+export type AuxiliaryHeaderRecord = Static<typeof AuxiliaryHeaderSchema>;
+
+export const AUXILIARY_HEADER_RECORD: RecordDefinition<AuxiliaryHeaderRecord> = defineRecord({key: "workbench.auxiliary-header", scope: "user", locality: "local", version: 1, schema: AuxiliaryHeaderSchema});

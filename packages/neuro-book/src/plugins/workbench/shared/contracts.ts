@@ -589,6 +589,31 @@ export interface ViewSurfaceOptIn {
 }
 
 /**
+ * 内置视图写自己在右栏顶头里的样子（docs/specs/ui/workbench-layout.md 输出 50 的“右栏的顶头”）：
+ * `const view: ViewImplementation & ViewEntryOptIn = {load, [VIEW_ENTRY]: () => ({...})}`。外壳响应式读它，不加载视图，所以从贡献方自己的状态算。
+ * 不经插件 SDK 导出；没声明的视图按声明的标题与图标画。
+ */
+export const VIEW_ENTRY: unique symbol = Symbol("nbook.workbench/view-entry");
+
+/** 都可以不给：不给的按视图的声明画。 */
+export interface ViewEntryFace {
+    /** 预留给后续批次的视图摘要标题（如当前对话对象）；当前 IDE 右栏第一层区域切换栏严格只用容器/工具声明名，不消费此项。 */
+    readonly title?: DisplayText;
+    /** 预留给后续批次（Batch 2 高频 Bot 快切槽等）的头像地址；当前 IDE 右栏第一层区域切换栏不消费此项。 */
+    readonly avatar?: string | null;
+    /** “更多”菜单里的第二行：此刻的状况。 */
+    readonly detail?: DisplayText | null;
+    /** 几件事等用户处理。只有新消息不算。 */
+    readonly waiting?: number;
+    /** 底部面板入口条页签上的柔和语义状态角标（如“1 待裁”“1 运行中”）；不给时退回数字计数 `badge()`。 */
+    readonly stripBadge?: {readonly text: DisplayText; readonly tone: "warn" | "info" | "neutral"} | null;
+}
+
+export interface ViewEntryOptIn {
+    readonly [VIEW_ENTRY]: () => ViewEntryFace;
+}
+
+/**
  * 视图这一代实例的标题区。视图在自己的组件树里画头，用 `Teleport` 送进这些位置：头与视图共用状态、注入与错误边界，
  * 头渲染出错时实例变成 `render-failed`，面板头退回只写声明标题；标题按钮始终由工作台渲染，拖动、键盘拿起与右键菜单都不经过视图。
  * 实例换代时工作台给新的一份，旧的那份不再收到位置与按下。
@@ -669,6 +694,8 @@ export type ViewRailPlacement =
         readonly side: "start" | "end";
         readonly width: number;
         readonly tooNarrow: boolean;
+        /** 画在顶头的浮层里（IDE 布局的右栏）：盖着内容，视图里打开了一场就请求收起。 */
+        readonly overlay?: boolean;
     }
     | {readonly kind: "window"; readonly width: number; readonly tooNarrow: boolean}
     | {readonly kind: "none"};

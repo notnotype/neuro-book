@@ -15,17 +15,17 @@ import {fitText, textWidth} from "./text-metrics";
 export const GRAPH_TYPE = {title: 13, sub: 11.5, meta: 11, label: 11.5} as const;
 
 export const GRAPH_METRICS = {
-    margin: 28,
-    nodeHeight: 72,
-    batchHeight: 78,
-    gateHeight: 78,
-    minWidth: 152,
-    maxWidth: 236,
-    paddingX: 14,
+    margin: 18,
+    nodeHeight: 70,
+    batchHeight: 76,
+    gateHeight: 76,
+    minWidth: 148,
+    maxWidth: 228,
+    paddingX: 13,
     /** 标题左边的状态点占的宽度。 */
     lead: 18,
-    laneGap: 22,
-    columnGap: 52,
+    laneGap: 18,
+    columnGap: 40,
     viaHeight: 18,
     loopSide: 20,
     loopTop: 40,

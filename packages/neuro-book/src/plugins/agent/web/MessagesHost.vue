@@ -16,6 +16,7 @@ import type {ShallowRef} from "vue";
 
 import type {MessagesAddBot, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 
+import {IconButton} from "@notnotype/nb-ui/components";
 import {AgentMessages} from "@notnotype/nb-agent-ui/vue";
 import type {MessagesSegmentPlacement} from "@notnotype/nb-agent-ui/vue";
 
@@ -91,8 +92,6 @@ if (head !== null) {
 onBeforeUnmount(() => {
     if (head !== null) head.titlePopup.value = null;
 });
-/** 按标题不开列表：列表由右轨展开（输出 44 的 planned）。给一个空操作，`ConversationHost` 就不开它自己的下拉。 */
-const titleAction = (): void => undefined;
 
 // ─── 视图段 ───────────────────────────────────────────────────────────────
 
@@ -123,13 +122,15 @@ const model = createMessagesModel({
     notify: (message) => props.notify(message),
 });
 const {sections, selected, selectedSession, pending, pickBot} = model;
-// 场景把消息视图升格成主舞台（Agent 景）：没有打开会话时自动直达第一位主 Bot。
-// 切离 Agent 景回到 IDE 模式时，如果还没有真正进入会话且仅停留在自动打开的无模型盖层上，撤回该盖层，回到“选一个 bot”。
+// 场景把消息视图升格成主舞台（Agent 景），或 IDE 右栏没有常驻侧轨且已接入模型：没有打开会话时自动直达第一位主 Bot。
 const isStage = computed(() => props.context.stage?.value === true);
+const hasFixedRail = computed(() => placement.value.kind === "edge" || (placement.value.kind === "rail" && placement.value.overlay !== true));
+const popupRoster = computed(() => !ownHead.value && !hasFixedRail.value);
+const autoOpenFirst = computed(() => isStage.value || (popupRoster.value && props.hasModel === true));
 let stageAutoOpened: string | null = null;
 const firstContactKey = computed(() => sections.value.flatMap((section) => section.contacts)[0]?.key ?? null);
-watch([isStage, firstContactKey] as const, ([stage, first], [wasStage]) => {
-    if (stage) {
+watch([autoOpenFirst, firstContactKey] as const, ([autoOpen, first], [wasAuto]) => {
+    if (autoOpen) {
         if (props.host.sessionId.value === null && pending.value === null) {
             if (first !== null) {
                 stageAutoOpened = first;
@@ -138,7 +139,7 @@ watch([isStage, firstContactKey] as const, ([stage, first], [wasStage]) => {
         }
         return;
     }
-    if (wasStage && props.host.sessionId.value === null) {
+    if (wasAuto && props.host.sessionId.value === null) {
         if (pending.value !== null && stageAutoOpened !== null && pending.value.key === stageAutoOpened && pending.value.step === "no-model") {
             props.opener.cancel();
         }
@@ -214,7 +215,38 @@ watch([focusWanted, cover], ([wanted, current]) => {
     }
 });
 
+/** 名单盖在对话上（IDE 右栏面板头下方的浮层）：选好了就收起，不挡着刚打开的那一场。 */
+const overlaid = computed(() => rail?.placement.value.kind === "rail" && rail.placement.value.overlay === true);
+watch([popupRoster, overlaid], ([canPopup, open]) => {
+    if (head !== null) head.titlePopup.value = canPopup ? {expanded: open} : null;
+}, {immediate: true});
+const titleAction = (): void => {
+    if (popupRoster.value) void requestRail(!overlaid.value);
+};
+function leaveList(): void {
+    if (overlaid.value) void requestRail(false);
+}
+
+/** 名单收在浮层里时（IDE 单视图与多视图两层态）：标题按钮末尾补下拉箭头与待处理提醒数，右端补一枚“新开一场对话”。 */
+const headTitleSlot = computed((): HTMLElement | null => {
+    const slots = head?.slots.value ?? null;
+    return popupRoster.value && slots?.title instanceof HTMLElement ? slots.title : null;
+});
+const headEndSlot = computed((): HTMLElement | null => {
+    const slots = head?.slots.value ?? null;
+    return popupRoster.value && slots?.end instanceof HTMLElement ? slots.end : null;
+});
+const waitingTotal = computed(() => sections.value.reduce((sum, section) => sum + section.contacts.reduce((inner, contact) => inner + (contact.chats?.waiting ?? (contact.activity === "waiting" ? 1 : 0)), 0), 0));
+function newChat(): void {
+    const owner = props.host.rootOwner.value;
+    const key = owner === null ? firstContactKey.value : contactKey(owner);
+    const provider = key === null ? undefined : props.providers.find((entry) => key.startsWith(`${entry.plugin}/`))?.provider;
+    if (key !== null && provider?.chatty === true) onTree(key, {type: "chat.create"});
+    else props.host.act({type: "session.create"});
+}
+
 function openContact(key: string): void {
+    leaveList();
     stageAutoOpened = null;
     // 盖着委托单或记忆文件时点它就是要看聊天，已经开着那一场也一样。
     props.conversation.delegates?.hide();
@@ -225,6 +257,7 @@ function openContact(key: string): void {
 
 /** 名单里联系人下面那一层的动作：打开一场走同一条揭示通道，别的交给 `chat-trees.ts`。 */
 function openChat(sessionId: string): void {
+    leaveList();
     stageAutoOpened = null;
     props.conversation.delegates?.hide();
     props.conversation.botFiles?.hide();
@@ -345,6 +378,13 @@ defineExpose({
                 <!-- 盖着时下面的对话不可用并淡出：焦点与读屏只到盖层，透明盖层下露出外壳工具岛的面（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
                 <div class="messages-host__conversation flex h-full min-h-0 w-full flex-col" :class="{'messages-host__conversation--covered': cover !== null}" :inert="cover !== null">
                     <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
+                    <Teleport v-if="headTitleSlot !== null" :to="headTitleSlot">
+                        <span v-if="waitingTotal > 0" class="messages-host__waiting" aria-hidden="true" data-messages-waiting>{{ waitingTotal > 99 ? "99+" : waitingTotal }}</span>
+                        <span class="messages-host__chevron i-lucide-chevron-down" :class="{'is-open': overlaid}" aria-hidden="true" />
+                    </Teleport>
+                    <Teleport v-if="headEndSlot !== null" :to="headEndSlot">
+                        <IconButton class="messages-host__new" size="xs" icon-class="i-lucide-plus" :title="t('conversation.messages.newChat')" :aria-label="t('conversation.messages.newChat')" data-messages-new-chat @click="newChat" />
+                    </Teleport>
                 </div>
                 <Transition name="contact-cover-fade">
                     <ContactCover v-if="cover !== null" :cover="cover" :window-drag="ownHead" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList()" />
@@ -355,6 +395,38 @@ defineExpose({
 </template>
 
 <style scoped>
+/* 几个组件往同一处送：这一枚排在“⋯”之前或最右。 */
+.messages-host__new {
+    order: 9;
+}
+
+.messages-host__waiting {
+    flex-shrink: 0;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
+    background: var(--status-warning-accent, var(--status-warning));
+    color: var(--text-inverse);
+    font-size: 10px;
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+    line-height: 16px;
+    text-align: center;
+}
+
+.messages-host__chevron {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+    color: var(--text-muted);
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.messages-host__chevron.is-open {
+    transform: rotate(180deg);
+}
+
 .messages-host__conversation {
     transition: opacity var(--motion-base) var(--ease-layout);
 }

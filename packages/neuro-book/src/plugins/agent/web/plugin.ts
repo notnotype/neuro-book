@@ -32,9 +32,9 @@ import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey,
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {externalQuotaSlotKey, notificationsKey, quickPickKey, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {externalQuotaSlotKey, notificationsKey, quickPickKey, VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
-import type {TitlebarMenuItemDeclaration, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
+import type {TitlebarMenuItemDeclaration, ViewEntryOptIn, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewContext, ViewImplementation, WorkbenchCompanionImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -74,6 +74,7 @@ import {AGENT_TEXT_NAMESPACE, agentText} from "../shared/text";
 import type zhCN from "../locales/zh-CN.json";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 import {createAgentActivity} from "./activity";
+import {conversationFace} from "./entry-face";
 import {contactStatusOf, createDispatchTrees, worksOf} from "./dispatch";
 import {contactStatusText} from "./work-text";
 import {createWorkTray} from "./work-tray";
@@ -188,17 +189,17 @@ const FILES_REVEAL_COMMAND = "nbook.files.reveal";
 const OPEN_VIEW_COMMAND = "nbook.view.open";
 
 /**
- * “消息”视图（conversation.md 输出 1–3）：沿用对话视图的 id 与位置，已有的布局记录里它就在右栏，不用迁移；取代以前左侧栏的会话面板
+ * “对话”视图（conversation.md 输出 1–3）：沿用对话视图的 id 与位置，已有的布局记录里它就在右栏，不用迁移；取代以前左侧栏的会话面板
  * （`replaces`，workbench/views.md 输出 20）。
  */
-// 消息视图只停右栏或单独浮动（workbench/views.md 输出 22 的“位置限制”，conversation.md 输出 57）。
+// 对话视图只停右栏或单独浮动（workbench/views.md 输出 22 的“位置限制”，conversation.md 输出 57）。
 const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar"};
-/** “会话”视图（conversation.md 输出 82）：缺省在右栏、自己的容器，入口排在消息视图后面；能拖到别的区域。 */
+/** “会话”视图（conversation.md 输出 82）：默认不占右栏席位，经搜索会话或打开视图命令按需唤出；已有布局记录原样保留。 */
 export const SESSION_GROUPS_VIEW = "nbook.agent.session-groups";
-const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1, layout: "fill"};
-/** “Codex”视图：和外部 Agent 的对话单独一个入口，不与内置的会话混放（external-sessions.md）。 */
+const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1, layout: "fill", defaultPlaced: false};
+/** “外部 Agent”视图（external-sessions.md）：新默认布局中不自动占右栏，保住右栏默认仅“对话”一个视图的极简形态；命令面板照常可打开，已有布局记录无损保留。 */
 export const EXTERNAL_CHATS_VIEW = "nbook.agent.external-chats";
-const EXTERNAL_CHATS_DECLARATION: WrittenViewDeclaration = {icon: CODEX_ICON, location: "auxiliarybar", order: 2, layout: "fill"};
+const EXTERNAL_CHATS_DECLARATION: WrittenViewDeclaration = {icon: CODEX_ICON, location: "auxiliarybar", order: 2, layout: "fill", defaultPlaced: false};
 const PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-message-square"};
 const REQUESTS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-activity"};
 const ACTIVITY_DECLARATION: ItemDeclaration = {title: agentText("conversation.activity.title"), alignment: "right", order: 50, priority: 50, command: {id: FOCUS_SESSION_COMMAND}, when: {requires: ["nbook.agent/attention"]}};
@@ -1842,13 +1843,23 @@ export const agentBrowserPlugin: PluginDefinition = {
                 },
             };
 
+            /** 右栏顶头里这一格写谁。标题单独一层：正文流式输出时 `ctx` 每帧换，名字不变就不带着顶头重算。 */
+            const viewSessionTitle = computed((): string | null => {
+                void hostsChanged.value;
+                return hosts.get("view")?.ctx.value.session?.title ?? null;
+            });
+            const face = computed(() => {
+                void hostsChanged.value;
+                return conversationFace(providers.value, hosts.get("view")?.rootOwner.value ?? null, viewSessionTitle.value, activity.items.value);
+            });
             // 浮成只有它一个标签的窗时自绘整个头（workbench/views.md 输出 19 的“自绘头”）；把 bot、最近会话与完整列表借给右轨（输出 21，conversation.md 输出 57）。
-            const view: ViewImplementation & ViewHeadOptIn & ViewOwnHeadOptIn & ViewRailOptIn & ViewSurfaceOptIn = {
+            const view: ViewImplementation & ViewEntryOptIn & ViewHeadOptIn & ViewOwnHeadOptIn & ViewRailOptIn & ViewSurfaceOptIn = {
                 load: () => conversationComponent("view"),
                 [VIEW_HEAD]: "start",
                 [VIEW_SURFACE]: "paper",
                 [VIEW_OWN_HEAD]: {band: MESSAGES_HEAD_BAND},
                 [VIEW_RAIL]: MESSAGES_RAIL_BOUNDS,
+                [VIEW_ENTRY]: () => face.value ?? {},
                 badge: () => (unreadTotal.value > 0 ? unreadTotal.value : null),
             };
             const page: EditorPageImplementation = {load: () => conversationComponent("page")};

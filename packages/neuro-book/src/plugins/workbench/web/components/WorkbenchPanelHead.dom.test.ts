@@ -32,7 +32,7 @@ const ProbeView = defineComponent({
 
 const TAB = {id: "view:nbook.agent.conversation", label: "对话", icon: "i-lucide-message-square"};
 
-function mountHead(initial: PanelViewHead | null) {
+function mountHead(initial: PanelViewHead | null, over: Readonly<Record<string, unknown>> = {}) {
     const viewHead = ref<PanelViewHead | null>(initial);
     const slots = shallowRef<PanelHeadSlots | null>(null);
     const given: Array<PanelHeadSlots | null> = [];
@@ -50,6 +50,7 @@ function mountHead(initial: PanelViewHead | null) {
                 titleOnly: true,
                 frameActions: [{id: "maximize", label: "最大化", icon: "i-lucide-maximize-2", disabled: false}],
                 viewHead: viewHead.value,
+                ...over,
                 onActivate: (id: string) => activated.push(id),
                 onHeadSlots: (next: PanelHeadSlots | null) => {
                     given.push(next);

@@ -548,11 +548,24 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
  * 声明 inline-size 容器并允许左侧起始槽位收缩，供送进来的视图控件（如设定侧栏的 ViewSwitch）按头宽响应窄侧栏，避免把右端按钮顶出裁切。
  */
 .workbench-panel-head--view-start {
+    position: relative;
     container-type: inline-size;
     display: flex;
     align-items: center;
     gap: var(--space-2);
     padding-inline: var(--space-2);
+}
+
+/* 白纸接管头（如对话与外部 Agent）底部一条左右内缩 12px 的细分隔线，与下方消息流自然分界；收起态不画。 */
+.workbench-panel-head--view-start:not([data-collapsed])::after {
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    left: 12px;
+    height: var(--border-w, 1px);
+    background: var(--divider);
+    content: "";
+    pointer-events: none;
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-side,

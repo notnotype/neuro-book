@@ -48,8 +48,10 @@ import {CUSTOM_CONTAINER_PREFIX} from "nbook/plugins/workbench/shared/views";
 
 import {type LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 import GridStructureLeaf from "./GridStructureLeaf.vue";
+import WorkbenchIdeRightIaFixture from "./WorkbenchIdeRightIaFixture.vue";
 
 const props = defineProps<LabFixtureProps>();
+const isIdeRightIa = computed(() => props.scene === "ide-right-ia" || props.scene === "ide-right-ia-english");
 
 const VIEWS = [
     {id: "a", label: "视图 A", icon: "i-lucide-files", location: "sidebar"},
@@ -267,7 +269,8 @@ function viewHeadOf(panelId: string): PanelViewHead | null {
 </script>
 
 <template>
-    <div class="workbench-surface-fixture" :class="{'workbench-surface-fixture--cards': props.scene === 'cards'}" :data-visible-tabs="visibleText" :data-focused-panel="focusedPanel ?? ''" :data-last-menu="lastMenu" @keydown="onKeydown">
+    <WorkbenchIdeRightIaFixture v-if="isIdeRightIa" :scene="props.scene" :input="props.input" />
+    <div v-else class="workbench-surface-fixture" :class="{'workbench-surface-fixture--cards': props.scene === 'cards'}" :data-visible-tabs="visibleText" :data-focused-panel="focusedPanel ?? ''" :data-last-menu="lastMenu" @keydown="onKeydown">
         <div class="workbench-surface-fixture__actions">
             <button v-for="(_, name) in ACTIONS" :key="name" type="button" :data-surface-action="name" @click="ACTIONS[name]?.()">{{ name }}</button>
         </div>

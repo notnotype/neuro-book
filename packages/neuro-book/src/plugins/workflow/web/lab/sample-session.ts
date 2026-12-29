@@ -7,7 +7,7 @@ import type {Text} from "@notnotype/nb-ui/text";
 
 import {triageDetail, triageGraph} from "nbook/plugins/lab/web/scene-kit";
 
-import type {FlowRunState, FlowRunSummary, WorkflowRunHandle} from "../../shared/contracts";
+import type {FlowRunState, FlowRunSummary, WorkflowRunHandle, WorkflowRunRowMeta} from "../../shared/contracts";
 import {createRunsUiSession} from "../runs-ui";
 import type {RunsUiSession} from "../runs-ui";
 
@@ -81,5 +81,21 @@ export function sampleRuns(options: {readonly empty?: boolean; readonly record: 
             release: () => undefined,
         };
     };
-    return createRunsUiSession({store: {runs, loaded: shallowRef(true), track}, bound: true});
+    const describeRun = (run: FlowRunSummary): WorkflowRunRowMeta | null => {
+        switch (run.run) {
+            case WAITING_RUN:
+                return {scope: {"zh-CN": "第十二章 · 旧栈桥", "en-US": "Ch.12 · Old Pier"}, step: {"zh-CN": "等你处理 · 确认修订方案", "en-US": "Needs you · Confirm revision"}};
+            case "run-digest":
+                return {scope: {"zh-CN": "第一至三卷 · 13 章", "en-US": "Vol.1–3 · 13 chapters"}, step: {"zh-CN": "8 / 13 步 · 汇总冲突清单", "en-US": "8 / 13 · Synthesizing conflicts"}, progress: 0.62};
+            case "run-stopped":
+                return {scope: {"zh-CN": "第一卷 · 全卷", "en-US": "Vol.1 · Full"}, step: {"zh-CN": "3 / 5 步 · 已暂停", "en-US": "3 / 5 · Paused"}};
+            case "run-done":
+                return {scope: {"zh-CN": "第十一章 · 干船坞", "en-US": "Ch.11 · Drydock"}, step: {"zh-CN": "6 / 6 步 · 全部通过", "en-US": "6 / 6 · All passed"}};
+            case "run-failed":
+                return {scope: {"zh-CN": "外部监控源", "en-US": "External feed"}, step: {"zh-CN": "出错了 · 模型未返回可用回答", "en-US": "Failed · Unusable model reply"}};
+            default:
+                return null;
+        }
+    };
+    return createRunsUiSession({store: {runs, loaded: shallowRef(true), track}, bound: true, describeRun});
 }

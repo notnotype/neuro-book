@@ -88,6 +88,7 @@ import {createLayoutHost} from "./state/layout-host";
 import {layoutDocStoreFor} from "./state/layout-doc-store";
 import type {LayoutDocStore} from "./state/layout-doc-store";
 import {workbenchState, workbenchStateBindings} from "./state/public-state";
+import {auxiliaryHeaderStore} from "./state/auxiliary-header-store";
 import {buildSceneCatalog, sceneStoreFor} from "./state/scene-store";
 import {createSceneTabs} from "./state/scene-tabs";
 import {unresolvedContainerRefs} from "./state/containers";
@@ -212,6 +213,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             const views = new ViewRegistry(context.declarations.list<ViewDeclaration>(WORKBENCH_VIEWS_POINT), plugins.status === "resolved" ? plugins.instance : null, context.signal, (message) => diagnostics.record({level: "warn", event: "workbench.views", message, source: {plugin: descriptor.id}}));
             const viewContainers = viewContainerCatalog(context.declarations.list<ViewContainerDeclaration>(WORKBENCH_VIEW_CONTAINERS_POINT));
             const scenes = sceneStoreFor(project !== null).create(context, {storage, diagnostics});
+            const auxiliaryHeader = auxiliaryHeaderStore.create(context, {storage, diagnostics});
             scenes.actions.acceptScenes(buildSceneCatalog(context.declarations.list<SceneDeclaration>(WORKBENCH_SCENES_POINT)));
             // 书架建好作品后带的启动场景：参数一读到就去掉；场景记录读完之后再选（记录读入会把先选的盖回去）。
             {
@@ -415,7 +417,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 shell: {load: async () => {
                     layout.acquire();
                     return (await import("./components/WorkbenchShell.vue")).default;
-                }, props: () => ({layout: layout.acquire(), scenes, sceneTabs, commands, views, editorArea, companions, companionHost: CompanionHost, marginSheets, reportCompanionCorner: (reserve: number) => {
+                }, props: () => ({layout: layout.acquire(), scenes, auxiliaryHeader, sceneTabs, commands, views, editorArea, companions, companionHost: CompanionHost, marginSheets, reportCompanionCorner: (reserve: number) => {
                     companionCorner.value = reserve;
                 }, chrome, appearance: resolvedAppearance(), project: projectTitle, sceneTransition: settings.get(sceneTransitionSetting), dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, externalQuota: externalQuotaSnapshot.value, onRefreshExternalQuota: () => void externalQuotaSource.value?.refresh(), onOpenExternalQuotaSettings: () => externalQuotaSource.value?.openSettings(), localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;

@@ -87,6 +87,7 @@
         "stageOpenSecrets": "查看谁知道什么",
         "splitArrange": "并排打开编排",
         "notChapterFile": "所选文件不是活页夹里的章节正文",
+        "needOpenChapter": "先打开一章正文才能对照本章剧情",
         "title": "本章剧情",
         "tabBeats": "细纲与拍卡",
         "tabForeshadow": "伏笔账本",
@@ -133,6 +134,9 @@
         }
     },
     "editorPages": {
+        "chapter-cheat": {
+            "title": "本章剧情"
+        },
         "causal-net": {
             "title": "因果网"
         },

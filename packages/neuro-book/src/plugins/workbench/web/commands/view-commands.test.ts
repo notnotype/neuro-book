@@ -386,4 +386,26 @@ describe("打开视图（docs/specs/ui/workbench-layout.md 输出 35，docs/spec
         expect(await open(store, silent, {})).toEqual({ok: true, value: null});
         expect(JSON.stringify(store.state.doc)).toBe(before);
     });
+
+    it("移动视图支持 defaultPlaced: false 待命视图（views.md 输出 26）：无需先打开即可直接列进候选并迁入右栏", async () => {
+        counter += 1;
+        const w = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(w);
+        const standbyCatalog: ViewCatalog = new Map([
+            ...CATALOG,
+            ["nbook.roleplay.radar", view("此刻与设定", "auxiliarybar", {defaultPlaced: false})],
+        ]);
+        const store = (await openLayoutDoc(w, "w", "c", false, standbyCatalog)).store;
+        expect(findTab(store.actions.document(), viewKey("nbook.roleplay.radar"))).toBeNull();
+        expect(moveTargetsFor(store, "nbook.roleplay.radar")?.some((target) => target.kind === "new-container" && target.region === "auxiliarybar")).toBe(true);
+
+        const chooser = picker((request, index) => {
+            if (index === 0) return {kind: "item", id: "nbook.roleplay.radar"};
+            return {kind: "item", id: request.items.find((item) => item.id === "new:auxiliarybar")!.id};
+        });
+        expect(await run(store, chooser, {})).toEqual({ok: true, value: null});
+        expect(chooser.requests[0]!.items.map((item) => item.id)).toContain("nbook.roleplay.radar");
+        expect(placeOf(store, "nbook.roleplay.radar").region).toBe("auxiliarybar");
+        expect(store.state.doc.panels.auxiliarybar?.hidden).toBeFalsy();
+    });
 });

@@ -57,16 +57,41 @@ function homesOf(viewIds: ReadonlyArray<string>, catalog: ViewCatalog, container
         .sort(byOrder);
 }
 
-/** 一个区域第一次生成时的容器：入口顺序按容器的 (order, key)，容器里的视图按 (order, id)。 */
+/** 一个区域第一次生成时的容器：入口顺序按容器的 (order, key)，容器里的视图按 (order, id)。声明 `defaultPlaced: false` 的视图默认不占席位。 */
 function regionPlan(region: PanelName, catalog: ViewCatalog, containers: ContainerCatalog): ReadonlyArray<{readonly container: string; readonly views: ReadonlyArray<string>}> {
     const groups = new Map<string, {readonly home: ViewHome; readonly views: string[]}>();
-    for (const {viewId, home} of homesOf([...catalog.keys()], catalog, containers)) {
+    const defaultIds = [...catalog.keys()].filter((id) => catalog.get(id)?.defaultPlaced !== false);
+    for (const {viewId, home} of homesOf(defaultIds, catalog, containers)) {
         if (home.location !== region) continue;
         const group = groups.get(home.container) ?? {home, views: []};
         group.views.push(viewId);
         groups.set(home.container, group);
     }
     return [...groups.values()].sort((left, right) => byOrder(left.home, right.home)).map((group) => ({container: group.home.container, views: group.views}));
+}
+
+/**
+ * 把尚未放进文档的一个视图新建为 `region` 里 `container` 的最后一个分节（按需打开 `defaultPlaced: false` 的视图，或场景模式临时投影）。
+ * 容器若是第一次进入这个区域，同步挂到区域锚 `entries` 的末尾；不切换当前容器也不改区域显隐，由调用方按需揭示。
+ */
+export function openNewViewSection(doc: LayoutDoc, viewId: string, region: PanelName, container: string, catalog?: ViewCatalog): {readonly ok: true; readonly doc: LayoutDoc; readonly panel: string} | {readonly ok: false; readonly code: "not-found" | "rejected"; readonly message: string} {
+    const target = sectionLanding(doc, region, container);
+    const anchor = regionAnchor(doc, region);
+    if (target === null || anchor === null) return {ok: false, code: "not-found", message: `Not found: ${region}`};
+    const policy = {...createLayoutPolicy(), newId: (kind: "panel" | "branch"): string => freeId(doc, kind === "branch" ? regionBranchBase(region) : sectionIdBase(viewId))};
+    const id = freeId(doc, sectionIdBase(viewId));
+    const tab = {kind: "view" as const, viewId};
+    const collapsed = catalog !== undefined && startsCollapsed(catalog, viewId, region);
+    const panel: PanelRecord = {role: "tool", tabs: [tab], active: tabKey(tab), container, ...(collapsed ? {collapsed: true} : {})};
+    const opened = openPanelAtEdge(doc, {id, panel, target}, policy);
+    if (!opened.ok) return {ok: false, code: "rejected", message: opened.message};
+    let next = catalog === undefined ? opened.doc : weighSection(doc, opened.doc, id, catalog);
+    const entries = next.panels[anchor]?.entries ?? [];
+    if (!entries.includes(container)) {
+        const listed = setContainerEntries(next, anchor, [...entries, container]);
+        if (listed.ok) next = listed.doc;
+    }
+    return {ok: true, doc: settleContainers(next), panel: id};
 }
 
 /**
@@ -205,7 +230,7 @@ export function reconcileViews(original: LayoutDoc, catalog: ViewCatalog, contai
     // 先摘掉被取代的旧视图、把旧记录里违反位置限制的受限视图分离出来（views.md 输出 22），再补缺的：不然没有缺失视图时直接返回，这两样永远留着。
     const doc = settlePlacements(retireReplacedViews(original, catalog), catalog, placementPolicy);
     const present = new Set(Object.values(doc.panels).flatMap((panel) => panel.tabs.map(tabKey)));
-    const missing = homesOf([...catalog.keys()].filter((id) => !present.has(viewKey(id))), catalog, containers);
+    const missing = homesOf([...catalog.keys()].filter((id) => !present.has(viewKey(id)) && catalog.get(id)?.defaultPlaced !== false), catalog, containers);
     if (missing.length === 0) return doc === original ? doc : settleContainers(doc);
     let next = doc;
     /** 这一次才出现的容器，按区域：补完分节之后按 (order, key) 排进入口顺序。 */
