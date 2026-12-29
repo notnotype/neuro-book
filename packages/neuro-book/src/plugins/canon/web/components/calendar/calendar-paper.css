@@ -1,0 +1,34 @@
+/* 历法编辑几个零件共用的记号与错误行：朱砂印、墨点、写在旁边的错。 */
+.cal-seal {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: var(--radius-inline);
+    background: var(--status-danger);
+    color: var(--paper-surface);
+    font: 600 10px / 16px var(--font-display, var(--font-ui));
+}
+
+.cal-ink {
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--text-main);
+}
+
+.cal-ink.is-hollow {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--text-muted);
+}
+
+.cal-problem {
+    margin: 0;
+    color: var(--status-danger);
+    font-size: var(--text-xs);
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}

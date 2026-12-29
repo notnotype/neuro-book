@@ -35,7 +35,7 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-async function open(values: Record<string, unknown> = {[calendar.key]: STAR}, answer?: () => Promise<CanonResult<PreviewTime>>) {
+async function open(values: Record<string, unknown> = {[calendar.key]: STAR}, answer?: () => Promise<CanonResult<PreviewTime>>, written: readonly UsedDate[] = [LAST]) {
     const scene = createSettingsPageScene({plugin: "nbook.canon", settings: [calendar, dayOne, fuzzyWords] as unknown as ReadonlyArray<SettingDefinition<unknown>>, strict: true, layer: "project", project: {values}, projectTitle: "雾港"});
     const preview = vi.fn(async (stored: StoredTime): Promise<PreviewTime> => {
         const days = (stored.calendar as Calendar).months.find((month) => month.id === "ye")?.days ?? 0;
@@ -44,7 +44,7 @@ async function open(values: Record<string, unknown> = {[calendar.key]: STAR}, an
         return {ok: true, lines: [{line: "main", added: problems, removed: {items: [], statements: {}}}]} as unknown as PreviewTime;
     });
     const keep: CalendarDraftSlot = shallowReactive({draft: null, asking: false});
-    const world: CalendarWorld = {preview: answer ?? (async (stored) => ({ok: true, value: await preview(stored)})), dates: async () => [LAST]};
+    const world: CalendarWorld = {preview: answer ?? (async (stored) => ({ok: true, value: await preview(stored)})), dates: async () => written};
     // 经一层宿主传：test-utils 会把直接给的属性包成深的响应式对象，草稿里的 ref 就被拆开了，产品里不会
     const show = () => {
         const host = mount(defineComponent({setup: () => () => h(CalendarEditor, {settings: scene.settings, world, back: "时间轴", keep})}), {
@@ -68,9 +68,16 @@ async function open(values: Record<string, unknown> = {[calendar.key]: STAR}, an
         book: () => scene.host.project!.values(),
         status: () => wrapper.get("[data-cal-status]").text(),
         days: async (month: string, value: string) => {
+            if (!wrapper.find(`[data-cal-days="${month}"]`).exists()) await wrapper.get(`[data-cal-tile="${month}"]`).trigger("click");
             const holder = wrapper.get(`[data-cal-days="${month}"]`);
             await (holder.element.tagName === "INPUT" ? holder : holder.get("input")).setValue(value);
         },
+        shown: () => {
+            const holder = wrapper.get("[data-cal-days]").element;
+            return (holder instanceof HTMLInputElement ? holder : holder.querySelector("input")!).value;
+        },
+        press: (selector: string) => wrapper.get(selector).trigger("click"),
+        picked: () => wrapper.get("[data-cal-picked]").text(),
         ready: () => vi.waitFor(() => expect(save().element.disabled).toBe(false)),
     };
 }
@@ -176,5 +183,101 @@ describe("CalendarEditor", () => {
         await page.wrapper.get("[data-cal-retry]").trigger("click");
         await page.ready();
         expect(page.status()).toContain("不影响写着的时间");
+    });
+
+    it("月末加一天、减一天：能一直按下去；撤销退回原样，重做再来一遍", async () => {
+        const page = await open();
+        await page.press('[data-cal-tile="jin"]');
+        for (let times = 0; times < 3; times += 1) await page.press("[data-cal-grow]");
+        expect(page.shown()).toBe("39");
+        await page.press("[data-cal-trim]");
+        expect(page.shown()).toBe("38");
+        for (let times = 0; times < 4; times += 1) await page.press("[data-cal-undo]");
+        expect([page.shown(), page.status()]).toEqual(["36", "没有改动"]);
+        expect(page.wrapper.get<HTMLButtonElement>("[data-cal-undo]").element.disabled).toBe(true);
+        await page.press("[data-cal-redo]");
+        expect(page.shown()).toBe("37");
+    });
+
+    it("掉出去的日子：留在月末之后，一键扩回去就不再受影响", async () => {
+        const page = await open();
+        await page.days("ye", "30");
+        expect(page.wrapper.get("[data-cal-out]").attributes("data-cal-day")).toBe("37");
+        await page.press("[data-cal-fit]");
+        expect(page.shown()).toBe("37");
+        expect(page.wrapper.find("[data-cal-out]").exists()).toBe(false);
+        expect(page.status()).toBe("没有改动");
+    });
+
+    it("点一天设成第 1 天，再按第几天跳过去；跨月跨年都翻到那一页", async () => {
+        const page = await open();
+        await page.press('[data-cal-tile="jin"]');
+        await page.press('[data-cal-day="26"]');
+        await page.press("[data-cal-make-day-one]");
+        expect(page.wrapper.findAll("[data-cal-seal]")).toHaveLength(1);
+        await page.press('[data-cal-go-to="42"]');
+        expect(page.picked()).toContain("夜月 31 日");
+        await page.press("[data-cal-go-ten]");
+        expect(page.picked()).toMatch(/22 年 金月 4 日.*第 52 天/u);
+        await page.press("[data-cal-home]");
+        expect(page.picked()).toContain("金月 26 日");
+        await page.ready();
+        await page.press("[data-cal-save]");
+        await flushPromises();
+        expect(page.book()).toMatchObject({[dayOne.key]: {era: "xing", year: 21, month: "jin", day: 26}});
+    });
+
+    it("年历：就地增减天数、加一个月；点一个月回到月历看那个月", async () => {
+        const page = await open();
+        await page.press('[data-testid="cal-year"]');
+        expect(page.wrapper.findAll("[data-cal-mini]")).toHaveLength(2);
+        await page.press('[data-cal-more="jin"]');
+        await page.press("[data-cal-add-mini]");
+        expect(page.wrapper.findAll("[data-cal-mini]")).toHaveLength(3);
+        await page.press('[data-cal-open="jin"]');
+        expect(page.wrapper.get("[data-cal-month]").attributes("data-cal-month")).toBe("jin");
+        expect(page.shown()).toBe("37");
+    });
+
+    it("源文字与月历是同一份：在那边改的带回来，写坏时换不回去", async () => {
+        const page = await open();
+        await page.days("jin", "20");
+        await page.press('[data-testid="cal-source"]');
+        const source = page.wrapper.get<HTMLTextAreaElement>("textarea");
+        expect(source.element.value).toContain('"days": 20');
+        const good = source.element.value.replace("金月", "朔月");
+        await source.setValue("{");
+        expect(page.wrapper.get<HTMLButtonElement>('[data-testid="cal-month"]').element.disabled).toBe(true);
+        expect(page.save().element.disabled).toBe(true);
+        await source.setValue(good);
+        await page.press('[data-testid="cal-month"]');
+        expect(page.wrapper.get('[data-cal-tile="jin"]').text()).toContain("朔月");
+    });
+
+    it("什么都没存过、也没写过日子：先摆出几份历法，挑一份下面就换；写过的作品打开时不摆", async () => {
+        expect((await open()).wrapper.find("[data-cal-starter]").exists()).toBe(false);
+        const page = await open({}, undefined, []);
+        expect(page.wrapper.findAll("[data-cal-template]")).toHaveLength(4);
+        await page.press('[data-cal-template="star"]');
+        expect(page.wrapper.findAll("[data-cal-tile]")).toHaveLength(10);
+        await page.press('[data-cal-template="dynasty"]');
+        expect(page.wrapper.findAll("[data-cal-tile]")).toHaveLength(12);
+        await page.ready();
+        await page.press("[data-cal-save]");
+        await flushPromises();
+        expect(page.book()).toHaveProperty([calendar.key]);
+        await vi.waitFor(() => expect(page.wrapper.find("[data-cal-starter]").exists()).toBe(false));
+    });
+
+    it("右边几张卡平时收着只写现状；里面有错时自己打开，底下一点就到出错的地方", async () => {
+        const page = await open();
+        const fold = () => page.wrapper.get('[data-cal-fold="eras"]');
+        expect(fold().text()).toContain("星纪");
+        expect(fold().attributes("aria-expanded")).toBe("false");
+        await fold().trigger("click");
+        await page.wrapper.get(".cal-era-row input").setValue("");
+        await fold().trigger("click");
+        await page.press("[data-cal-see-problem]");
+        await vi.waitFor(() => expect(fold().attributes("aria-expanded")).toBe("true"));
     });
 });

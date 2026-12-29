@@ -244,6 +244,7 @@ test("改短一个月：先看到掉出去的日子与影响，照样保存后�
     const editor = page.locator("[data-calendar-editor]");
     await expect(editor.locator("[data-cal-status]")).toBeVisible();
     const days = editor.locator('input[data-cal-days="ye"], [data-cal-days="ye"] input');
+    await editor.locator('[data-cal-tile="ye"]').click();
     await expect(days).toHaveValue("37");
     await days.fill("36");
     await expect(editor.locator("[data-cal-out-line]")).toContainText("彗录下证词");
@@ -260,6 +261,7 @@ test("改短一个月：先看到掉出去的日子与影响，照样保存后�
     await expect(page.locator('[data-tl-problem="time-invalid"]')).toHaveCount(0);
     // 又存一次，这回不改回去，确认真的列成问题
     await page.locator("[data-tl-calendar]").click();
+    await editor.locator('[data-cal-tile="ye"]').click();
     await days.fill("36");
     await expect(editor.locator("[data-cal-hurt]")).toBeVisible();
     await editor.locator("[data-cal-save]").click();
@@ -272,6 +274,7 @@ test("历法改到一半：去别的标签、关掉标签再回来都还在，�
     await openTimeline(page);
     await page.locator("[data-tl-calendar]").click();
     const days = page.locator('input[data-cal-days="ye"], [data-cal-days="ye"] input');
+    await page.locator('[data-cal-tile="ye"]').click();
     await days.fill("36");
     const tab = page.locator("[data-editor-tab]").filter({hasText: "时间轴"});
     await expect(tab).toHaveAttribute("data-editor-tab-dirty", "");

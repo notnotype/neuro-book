@@ -150,7 +150,13 @@ function kindOf(path: string, message: string): DraftProblem["kind"] {
     return path.startsWith("/approx/") ? "approx" : "other";
 }
 
-export type CheckedTime = {readonly ok: true; readonly calendar: Calendar; readonly compiled: CompiledCalendar} | {readonly ok: false; readonly problems: readonly DraftProblem[]};
+/** 读得成的一份历法。 */
+export interface CalendarShape {
+    readonly calendar: Calendar;
+    readonly compiled: CompiledCalendar;
+}
+/** 不合法时也带 `shape`：历法本身读得成、只是第 1 天或词表不对时，月格仍要照新的历法画，不然看不出第 1 天掉到了哪里。 */
+export type CheckedTime = ({readonly ok: true} & CalendarShape) | {readonly ok: false; readonly problems: readonly DraftProblem[]; readonly shape: CalendarShape | null};
 
 /** 三项一起查（输出 24）：历法不合法时只报历法，另两项没有依据。 */
 export function checkStored(stored: StoredTime): CheckedTime {
@@ -159,30 +165,33 @@ export function checkStored(stored: StoredTime): CheckedTime {
     if (isRecord(stored.calendar)) for (const list of ["months", "eras", "periods"] as const) for (const [index, item] of (records(stored.calendar[list]) ?? []).entries()) {
         if (typeof item.name !== "string" || item.name.trim() === "") found.push({path: `/${list}/${String(index)}/name`, kind: "name", message: "name is empty"});
     }
-    if (!checked.ok) return {ok: false, problems: [...found, ...checked.problems.map(({path, message}) => ({path, message, kind: kindOf(path, message)}))]};
+    if (!checked.ok) return {ok: false, problems: [...found, ...checked.problems.map(({path, message}) => ({path, message, kind: kindOf(path, message)}))], shape: null};
     const compiled = compileCalendar(checked.calendar);
     const day = stored.dayOne === null ? null : dayOneProblem(compiled, stored.dayOne);
     if (day !== null) found.push({path: "/dayOne", kind: "dayOne", message: day.message});
     for (const {path, message} of resolveFuzzy(stored.fuzzy, checked.calendar).problems) found.push({path, message, kind: kindOf(path, message)});
-    return found.length > 0 ? {ok: false, problems: found} : {ok: true, calendar: checked.calendar, compiled};
+    return found.length > 0 ? {ok: false, problems: found, shape: {calendar: checked.calendar, compiled}} : {ok: true, calendar: checked.calendar, compiled};
 }
 
 /** 草稿自己的检查：多查一样存下来以后就看不出的，没起名与重名的词。 */
 export function checkDraft(draft: CalendarDraft): CheckedTime {
     const checked = checkStored(storedOf(draft));
     const own = draft.words.flatMap((item, index): DraftProblem[] => (item.word.trim() === "" ? [{path: `/words/${item.word}`, kind: "name" as const, message: "word is empty"}] : draft.words.findIndex((other) => other.word === item.word) < index ? [{path: `/words/${item.word}`, kind: "wordTwice" as const, message: "word appears twice"}] : []));
-    return own.length === 0 ? checked : {ok: false, problems: [...(checked.ok ? [] : checked.problems), ...own]};
+    return own.length === 0 ? checked : {ok: false, problems: [...(checked.ok ? [] : checked.problems), ...own], shape: shapeOf(checked)};
 }
+
+/** 这一份里读得成的历法；历法本身不合法时为 null。 */
+export const shapeOf = (checked: CheckedTime | null): CalendarShape | null => (checked === null ? null : checked.ok ? checked : checked.shape);
 
 const unused = (prefix: string, taken: readonly {readonly id: string}[]): string => {
     for (let n = taken.length + 1; ; n += 1) if (!taken.some((item) => item.id === `${prefix}${String(n)}`)) return `${prefix}${String(n)}`;
 };
 export const addMonth = (draft: CalendarDraft, name: string): void => void draft.months.push({id: unused("m", draft.months), name, days: draft.months.at(-1)?.days ?? "30"});
-export const addEra = (draft: CalendarDraft): void => void draft.eras.push({id: unused("e", draft.eras), name: "", start: String((number(draft.eras.at(-1)?.start ?? "0") ?? 0) + (draft.eras.length === 0 ? 1 : 100))});
-export const addPeriod = (draft: CalendarDraft): void => {
+export const addEra = (draft: CalendarDraft, name: string): void => void draft.eras.push({id: unused("e", draft.eras), name, start: String((number(draft.eras.at(-1)?.start ?? "0") ?? 0) + (draft.eras.length === 0 ? 1 : 100))});
+export const addPeriod = (draft: CalendarDraft, name: string): void => {
     const hours = number(draft.hours) ?? 24;
     const from = (number(draft.periods.at(-1)?.to ?? "0") ?? 0) % hours;
-    draft.periods.push({id: unused("p", draft.periods), name: "", from: String(from), to: String((from + 2) % hours)});
+    draft.periods.push({id: unused("p", draft.periods), name, from: String(from), to: String((from + 2) % hours)});
 };
 export const addLeap = (draft: CalendarDraft): void => {
     const month = draft.months.at(-1);
@@ -198,6 +207,37 @@ export function moveMonth(draft: CalendarDraft, index: number, by: 1 | -1): void
     const [month] = draft.months.splice(index, 1);
     if (month !== undefined) draft.months.splice(index + by, 0, month);
 }
+
+/** 闰年规则里写着这个月的那几格。 */
+const leapCells = (draft: CalendarDraft, id: string): {id: string; days: string}[] => draft.leap.flatMap((rule) => rule.months.filter((month) => month.id === id));
+/** 改天数之前的样子：打字会经过“3”再到“38”，闰年多出的几天要按打字之前的差来算。 */
+export interface DaysAnchor {
+    readonly days: number;
+    readonly leap: readonly number[];
+}
+export function daysAnchor(draft: CalendarDraft, id: string): DaysAnchor | null {
+    const days = number(draft.months.find((month) => month.id === id)?.days ?? "");
+    return days === null ? null : {days, leap: leapCells(draft, id).map((cell) => number(cell.days) ?? days)};
+}
+/** 改一个月的天数：闰年规则里的这个月跟着多或少同样几天，闰年比平年多出来的天数不变。 */
+export function setMonthDays(draft: CalendarDraft, id: string, value: string, anchor: DaysAnchor | null = daysAnchor(draft, id)): void {
+    const month = draft.months.find((item) => item.id === id);
+    if (month === undefined) return;
+    month.days = value;
+    const days = number(value);
+    if (anchor === null || days === null || !Number.isInteger(days) || days < 1) return;
+    for (const [index, cell] of leapCells(draft, id).entries()) cell.days = String(Math.max(1, (anchor.leap[index] ?? days) + days - anchor.days));
+}
+export const stepMonthDays = (draft: CalendarDraft, id: string, by: 1 | -1): void => {
+    const days = number(draft.months.find((month) => month.id === id)?.days ?? "") ?? 0;
+    if (days + by >= 1) setMonthDays(draft, id, String(days + by));
+};
+/** 把一个月放长到装得下第 `day` 天，平年与闰年都装得下；本来就够长的不动。 */
+export function fitMonth(draft: CalendarDraft, id: string, day: number): void {
+    for (const cell of [...draft.months.filter((month) => month.id === id), ...leapCells(draft, id)]) if ((number(cell.days) ?? 0) < day) cell.days = String(day);
+}
+/** 草稿里的历法和这一份是不是一样（版本号不算）。 */
+export const sameCalendar = (draft: CalendarDraft, calendar: Calendar): boolean => same({...rawCalendar(draft), version: 1}, {...rawCalendar(draftOf({calendar, dayOne: null, fuzzy: null})!), version: 1});
 
 /** 套模板只换历法：词表不动；第 1 天按第几个月、第几日挪过去，放不下的收到那个月最后一天（输出 22）。 */
 export function applyTemplate(draft: CalendarDraft, calendar: Calendar): CalendarDraft {

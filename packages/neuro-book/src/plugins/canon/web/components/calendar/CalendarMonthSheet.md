@@ -1,0 +1,35 @@
+---
+标签: [state:inject, state:local]
+别名: ["一页月历", "Calendar month sheet"]
+---
+
+# CalendarMonthSheet
+
+一个月的一页月历（[`plot/timeline-worldlines-ui.md`](../../../../../../../../docs/specs/plot/timeline-worldlines-ui.md) 输出 21、23、26）：一天一格、七格一行，月名与天数就地改。
+
+## 布局
+
+页头是翻月、月名、天数和这个月的菜单（往前挪、往后挪、去掉）；下面固定一行写错、放不下的日子或图例，出现与消失时格子不动。格子的高度按最长的那个月留，翻月时页脚不跳。页脚写选中的那天是哪天、写着什么，下面按“故事第几天”跳。
+
+## 状态与交互
+
+- 月末之后的虚线格加一天，最后一天上的减号减一天。刚长出来的一格会落在指针底下，半秒内再点仍算加一天。
+- 改平年天数时，闰年规则里这个月跟着变同样几天；打字经过的半截数不影响这个差。
+- 闰年才有的一天是浅金虚线格，在平年里点它会翻到最近的闰年。
+- 放不下的日子留在月末之后标红，“扩回”把这个月放长到装得下；中间空着的格子点一下也扩到那天。
+- 选中的那天可以设为第 1 天。定了第 1 天以后，页脚的数框写着它是第几天，改数就翻过去。
+- 方向键走一天或一行，`Home`、`End` 到月初月末，`PageUp`、`PageDown` 翻月。整张格子只占一个 Tab 停靠点。
+- 只剩一个月时不能去掉。
+
+## 数据
+
+```ts
+type CalendarMonthSheetProps = {draft: CalendarDraft; compiled: CompiledCalendar | null; live: boolean; view: CalendarView; marks: readonly DayMark[]; origin: CalendarView | null; why: (prefix: string) => string | null; uses: (list: "month" | "era" | "period", id: string) => number; disabled: boolean};
+```
+
+直接改传进来的 `draft`。事件 `update:view`。`live` 为假表示草稿现在读不成历法：格子按填着的天数画，不能设第 1 天、不能按第几天跳。一页最多画 400 格。
+
+## 隐藏通道理由
+
+- `state:inject`：经 `useCanonText()` 取宿主注入的翻译端口。
+- `state:local`：正在打的数、刚长出来的那一格。

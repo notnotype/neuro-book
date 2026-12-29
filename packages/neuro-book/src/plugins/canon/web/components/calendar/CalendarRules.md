@@ -1,23 +1,30 @@
 ---
-标签: [state:inject]
+标签: [state:inject, state:local]
 别名: ["历法规则", "Calendar rules"]
 ---
 
 # CalendarRules
 
-历法编辑的右边，从上到下：第 1 天、纪年、闰年、一天怎么分（几小时、最细到哪一级、时段）、模糊的词各算多久。
+历法编辑的右栏（[`plot/timeline-worldlines-ui.md`](../../../../../../../../docs/specs/plot/timeline-worldlines-ui.md) 输出 21 到 24）：上面一句话写故事从哪天开始，下面三张卡是纪年、闰年、一天与模糊的词。
 
+## 状态与交互
+
+- 第 1 天：没定时一颗按钮把左边选中的那天定下来；定了以后句子里的纪、年、月、日就地改，右上角的叉清掉。
+- 三张卡平时收着，右边用一句话写现状；点开才改。里面有错时自己打开。
+- 新加的纪、时段、词先有个能存的名字，名字全选着，直接打字就换掉。
 - 删掉用着的纪年、时段之前说有几处用着。
-- 内置的词能改数、不能删；自己加的能删。上限空着是没有上限。
+- “最近的闰年”点一下翻到那一年。
+- 内置的词能改数、能还原、不能删；自己加的能删。上限空着是没有上限。
 
 ## 数据
 
 ```ts
-type CalendarRulesProps = {draft: CalendarDraft; why: (prefix: string) => string | null; uses: (list: "month" | "era" | "period", id: string) => number; disabled: boolean};
+type CalendarRulesProps = {draft: CalendarDraft; compiled: CompiledCalendar | null; view: CalendarView; leapYears: readonly {year: number; text: string}[]; why: (prefix: string) => string | null; uses: (list: "month" | "era" | "period", id: string) => number; disabled: boolean};
 ```
 
-直接改传进来的 `draft`，没有事件。
+直接改传进来的 `draft`。事件 `update:view`。暴露 `showWrong()`：打开有错的那几张卡。
 
 ## 隐藏通道理由
 
 - `state:inject`：经 `useCanonText()` 取宿主注入的翻译端口。
+- `state:local`：哪几张卡开着。

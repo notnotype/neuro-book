@@ -5,7 +5,7 @@ import {describe, expect, it} from "bun:test";
 import {GREGORIAN, validateCalendar} from "@notnotype/nb-time";
 import type {Calendar} from "@notnotype/nb-time";
 
-import {addEra, addLeap, addMonth, addPeriod, applyTemplate, checkDraft, draftOf, lookOf, marksOf, moveMonth, removeMonth, storedOf, usesOf} from "./calendar-draft";
+import {addEra, addLeap, addMonth, addPeriod, applyTemplate, checkDraft, daysAnchor, draftOf, fitMonth, lookOf, marksOf, moveMonth, removeMonth, setMonthDays, stepMonthDays, storedOf, usesOf} from "./calendar-draft";
 import type {UsedDate} from "./calendar-draft";
 import {CALENDAR_TEMPLATES, TEMPLATE_CALENDARS} from "./calendar-templates";
 
@@ -35,8 +35,8 @@ describe("历法草稿", () => {
         draft.months[1]!.name = "长夜月";
         moveMonth(draft, 1, -1);
         addMonth(draft, "新月");
-        addEra(draft);
-        addPeriod(draft);
+        addEra(draft, "");
+        addPeriod(draft, "");
         const next = storedOf(draft).calendar as Calendar;
         expect(next.months.map((month) => month.id)).toEqual(["ye", "jin", "m3"]);
         expect(new Set(next.eras!.map((era) => era.id)).size).toBe(2);
@@ -72,7 +72,7 @@ describe("历法草稿", () => {
         draft.hours = "";
         draft.minutes = "0";
         draft.approx.hour = "x";
-        addPeriod(draft);
+        addPeriod(draft, "");
         draft.periods[0]!.to = "30";
         expect(checkDraft(draft).ok).toBe(false);
         draft.unit = "day";
@@ -90,6 +90,21 @@ describe("历法草稿", () => {
         const fine = star();
         fine.unit = "day";
         expect(storedOf(fine).calendar).toMatchObject({periods: STAR.periods});
+    });
+
+    it("改一个月的天数：闰年那几天跟着走；打字经过的半截数不把差弄丢；扩到装得下时只放长", () => {
+        const draft = star();
+        const lengths = () => [draft.months[1]!.days, draft.leap[0]!.months[0]!.days];
+        stepMonthDays(draft, "ye", 1);
+        expect(lengths()).toEqual(["37", "38"]);
+        const before = daysAnchor(draft, "ye");
+        for (const typed of ["", "4", "40"]) setMonthDays(draft, "ye", typed, before);
+        expect(lengths()).toEqual(["40", "41"]);
+        fitMonth(draft, "ye", 41);
+        expect(lengths()).toEqual(["41", "41"]);
+        draft.months[1]!.days = "1";
+        stepMonthDays(draft, "ye", -1);
+        expect(draft.months[1]!.days).toBe("1");
     });
 
     it("套模板：每份模板都合法；第 1 天按第几个月挪过去，词表不动", () => {
