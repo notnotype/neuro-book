@@ -713,6 +713,34 @@
                 "title": "删除这份报告？",
                 "description": "{{tool}} 在 {{day}} 的这份报告会被删除，删除后找不回。",
                 "confirm": "删除"
+            },
+            "detail": {
+                "fields": {
+                    "day": "服务端日（UTC）",
+                    "tool": "工具",
+                    "profile": "Profile",
+                    "environment": "环境",
+                    "reportId": "报告编号",
+                    "issue": "简述原文"
+                },
+                "environment": "{{version}}，{{channel}}、{{form}}、{{os}}、{{locale}}",
+                "copyMarkdown": "复制摘要",
+                "copyJson": "复制 JSON",
+                "copiedMarkdown": "已复制摘要",
+                "copiedJson": "已复制 JSON",
+                "copyFailed": "无法写入剪贴板，请直接选中文字复制",
+                "delete": "删除",
+                "close": "关闭"
+            },
+            "export": {
+                "menu": "导出",
+                "markdown": "导出为 Markdown (.md)",
+                "json": "导出为 JSON (.json)",
+                "emptyHint": "当前筛选下没有可导出的报告",
+                "done": "已导出 {{count}} 份报告",
+                "truncated": "已导出前 {{count}} 份（共 {{total}} 份符合筛选，请缩小筛选范围导出其余）",
+                "empty": "当前筛选下没有可导出的报告",
+                "failed": "导出报告失败：{{reason}}"
             }
         },
         "messages": {

@@ -11,6 +11,7 @@ import {INBOX_URLS, inboxHandlers, report} from "../../testing/inbox-answers";
 import type {InboxServer} from "../../testing/inbox-answers";
 import {SETTLE_TIMEOUT_MS, cleanUp, nextTask, settledAt, startAt} from "../../testing/site-harness";
 import type {Handler, Harness} from "../../testing/site-harness";
+import zhCN from "../../locales/zh-CN.json";
 import adminZhCN from "./locales/zh-CN.json";
 import {SEARCH_PAUSE_MS} from "./use-admin-list";
 
@@ -259,5 +260,204 @@ describe("删除一份", () => {
         dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await vi.waitFor(() => expect(queries(harness, INBOX_URLS.reports)).toHaveLength(listsBefore + 1), {timeout: SETTLE_TIMEOUT_MS});
         expect(dialog.querySelector("[role=alert]")).toBeNull();
+    });
+});
+
+function detailDialog(): HTMLElement | null {
+    return document.body.querySelector<HTMLElement>("[data-site-admin-report-detail]");
+}
+
+async function detailDialogOpen(): Promise<HTMLElement> {
+    await vi.waitFor(() => expect(detailDialog()).not.toBeNull(), {timeout: SETTLE_TIMEOUT_MS});
+    return detailDialog()!;
+}
+
+/** 拦截导出时的浏览器下载（`URL.createObjectURL` + `<a download>`），收集文件名与文件内容。 */
+async function captureDownloads<T>(run: () => Promise<T>): Promise<{readonly result: T; readonly downloads: Array<{readonly filename: string; readonly content: string; readonly type: string}>}> {
+    const downloads: Array<{filename: string; content: string; type: string}> = [];
+    const blobs = new Map<string, Blob>();
+    let seq = 0;
+    const createSpy = vi.spyOn(URL, "createObjectURL").mockImplementation((object: Blob | MediaSource) => {
+        const url = `blob:test-${++seq}`;
+        if (object instanceof Blob) blobs.set(url, object);
+        return url;
+    });
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+        const blob = blobs.get(this.href);
+        if (blob !== undefined) {
+            downloads.push({filename: this.download, content: "", type: blob.type});
+            const slot = downloads.at(-1)!;
+            void blob.text().then((content) => {
+                slot.content = content;
+            });
+        }
+    });
+    try {
+        const result = await run();
+        await vi.waitFor(() => expect(downloads.every((item) => item.content !== "")).toBe(true), {timeout: SETTLE_TIMEOUT_MS});
+        return {result, downloads};
+    } finally {
+        createSpy.mockRestore();
+        revokeSpy.mockRestore();
+        clickSpy.mockRestore();
+    }
+}
+
+async function openExportMenuAndSelect(harness: Harness, label: string): Promise<void> {
+    harness.target.querySelector<HTMLButtonElement>("[data-site-admin-reports-export]")!.click();
+    await vi.waitFor(
+        () => expect([...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].some((item) => item.textContent?.trim() === label)).toBe(true),
+        {timeout: SETTLE_TIMEOUT_MS},
+    );
+    const menuItem = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.trim() === label)!;
+    menuItem.click();
+}
+
+describe("报告全文详情", () => {
+    it("点简述按钮或点行打开详情，完整显示纯文本原文（保留换行、防 XSS）与全部元信息；点行尾删除不误开详情", async () => {
+        const fake = server();
+        fake.reports[0] = report(1, {
+            tool: "read_file",
+            profile: "nbook.writer",
+            issue: "第一行：路径 /a/b/c\n第二行：<script>alert(1)</script> ```fence```",
+            day: "2026-11-20",
+            environment: {appVersion: "1.3.0", channel: "preview", form: "cli", os: "macos", locale: "en-US"},
+        });
+        const harness = await openReports("/admin/reports", fake);
+
+        // 点行尾删除图标不打开详情弹窗，只弹确认框。
+        table(harness).querySelector<HTMLButtonElement>('[data-site-admin-report-delete="report-001"]')!.click();
+        const confirm = await confirmDialogOpen();
+        expect(detailDialog()).toBeNull();
+        confirm.querySelector<HTMLButtonElement>("[data-alert-cancel]")!.click();
+        await vi.waitFor(() => expect(document.body.querySelector("[data-site-admin-confirm]")).toBeNull());
+
+        // 点简述按钮打开详情，内容完整且为纯文本。
+        table(harness).querySelector<HTMLButtonElement>('[data-site-admin-report="report-001"]')!.click();
+        const dialog = await detailDialogOpen();
+        expect(dialog.querySelector("[data-site-admin-report-issue]")!.textContent).toBe("第一行：路径 /a/b/c\n第二行：<script>alert(1)</script> ```fence```");
+        expect(dialog.querySelector("script")).toBeNull();
+        expect(dialog.textContent).toContain("report-001");
+        expect(dialog.textContent).toContain("2026-11-20");
+        expect(dialog.textContent).toContain("nbook.writer");
+        expect(dialog.textContent).toContain(fill(text.detail.environment, {version: "1.3.0", channel: "preview", form: "cli", os: "macos", locale: "en-US"}));
+
+        // 点关闭后，点行内其他单元格同样可以打开详情。
+        dialog.querySelector<HTMLButtonElement>("[data-site-admin-report-detail-close]")!.click();
+        await vi.waitFor(() => expect(detailDialog()).toBeNull());
+        table(harness).querySelector<HTMLElement>('tbody tr td')!.click();
+        await detailDialogOpen();
+    });
+
+    it("详情内支持复制 Markdown 摘要、复制原始 JSON 与失败提示，以及删除此报告并同步刷新", async () => {
+        const fake = server();
+        fake.reports[0] = report(1, {tool: "read_file", issue: "含反引号：```js\ncode\n```", day: "2026-11-20"});
+        const harness = await openReports("/admin/reports", fake);
+        table(harness).querySelector<HTMLButtonElement>('[data-site-admin-report="report-001"]')!.click();
+        const dialog = await detailDialogOpen();
+
+        // 复制 Markdown 摘要（原文含 3 个反引号时自动升级为 4 反引号围栏）。
+        dialog.querySelector<HTMLButtonElement>("[data-site-admin-report-copy-markdown]")!.click();
+        await vi.waitFor(() => expect(dialog.textContent).toContain(text.detail.copiedMarkdown));
+        const copiedMd = await navigator.clipboard.readText();
+        expect(copiedMd).toContain("report-001");
+        expect(copiedMd).toContain("````text\n含反引号：```js\ncode\n```\n````");
+
+        // 复制原始 JSON。
+        dialog.querySelector<HTMLButtonElement>("[data-site-admin-report-copy-json]")!.click();
+        await vi.waitFor(() => expect(dialog.textContent).toContain(text.detail.copiedJson));
+        expect(JSON.parse(await navigator.clipboard.readText())).toEqual(fake.reports[0]);
+
+        // 剪贴板写入失败时状态行显示错误。
+        const writeSpy = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"));
+        dialog.querySelector<HTMLButtonElement>("[data-site-admin-report-copy-json]")!.click();
+        await vi.waitFor(() => expect(dialog.textContent).toContain(text.detail.copyFailed));
+        writeSpy.mockRestore();
+
+        // 在详情里点删除：弹确认框，确认后发出 DELETE、关掉详情、重取列表与汇总。
+        const listsBefore = queries(harness, INBOX_URLS.reports).length;
+        dialog.querySelector<HTMLButtonElement>("[data-site-admin-report-detail-delete]")!.click();
+        const confirm = await confirmDialogOpen();
+        confirm.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
+        await vi.waitFor(() => expect(ids(harness)).not.toContain("report-001"), {timeout: SETTLE_TIMEOUT_MS});
+        await vi.waitFor(() => expect(detailDialog()).toBeNull());
+        expect(queries(harness, INBOX_URLS.reports)).toHaveLength(listsBefore + 1);
+    });
+});
+
+describe("按筛选导出", () => {
+    it("空列表时导出按钮禁用且说明原因", async () => {
+        const harness = startAt("/admin/reports", {
+            session: {role: "admin", consentRequired: false},
+            handlers: inboxHandlers({reports: [], messages: []}),
+        });
+        await settledAt(harness, "/admin/reports", "admin-reports");
+        await vi.waitFor(() => expect(queries(harness, INBOX_URLS.reports)).toHaveLength(1), {timeout: SETTLE_TIMEOUT_MS});
+        const button = harness.target.querySelector<HTMLButtonElement>("[data-site-admin-reports-export]")!;
+        expect(button.disabled).toBe(true);
+        const describedBy = button.getAttribute("aria-describedby");
+        expect(describedBy).toBeTruthy();
+        expect(harness.target.querySelector(`#${describedBy}`)?.textContent?.trim()).toBe(text.export.emptyHint);
+    });
+
+    it("按当前筛选导出全部命中报告（覆盖跨页）为 JSON 与 Markdown，文件名按 UTC 日期", async () => {
+        const harness = await openReports("/admin/reports?tool=read_file");
+        // read_file 共 25 条，超过单页 20 条，导出应覆盖全部 25 条。
+        expect(ids(harness)).toHaveLength(20);
+
+        const jsonRun = await captureDownloads(async () => {
+            await openExportMenuAndSelect(harness, text.export.json);
+            await vi.waitFor(() => expect(harness.target.querySelector('[data-site-admin-reports-exported="done"]')).not.toBeNull(), {timeout: SETTLE_TIMEOUT_MS});
+        });
+        expect(queries(harness, INBOX_URLS.reportsExport)).toEqual([{tool: "read_file"}]);
+        expect(jsonRun.downloads).toHaveLength(1);
+        expect(jsonRun.downloads[0]!.filename).toBe("nb-agent-reports-2026-11-26.json");
+        const parsed = JSON.parse(jsonRun.downloads[0]!.content) as {count: number; total: number; truncated: boolean; filters: Record<string, string>; reports: unknown[]};
+        expect(parsed.count).toBe(25);
+        expect(parsed.total).toBe(25);
+        expect(parsed.truncated).toBe(false);
+        expect(parsed.filters).toEqual({tool: "read_file"});
+        expect(parsed.reports).toHaveLength(25);
+
+        const mdRun = await captureDownloads(async () => {
+            await openExportMenuAndSelect(harness, text.export.markdown);
+            await vi.waitFor(
+                () => {
+                    expect(queries(harness, INBOX_URLS.reportsExport)).toHaveLength(2);
+                    expect(harness.target.querySelector('[data-site-admin-reports-exported="done"]')).not.toBeNull();
+                },
+                {timeout: SETTLE_TIMEOUT_MS},
+            );
+        });
+        expect(mdRun.downloads).toHaveLength(1);
+        expect(mdRun.downloads[0]!.filename).toBe("nb-agent-reports-2026-11-26.md");
+        expect(mdRun.downloads[0]!.content).toContain("# NeuroBook Agent 报告导出");
+        expect(mdRun.downloads[0]!.content).toContain("命中总条数：25（本文件包含 25 条）");
+        expect(mdRun.downloads[0]!.content).toContain("## 25. ");
+    });
+
+    it("超出导出上限时提示截断并在 Markdown 中注明；换筛选后提示收起", async () => {
+        const fake = {...server(), exportLimit: 10};
+        const harness = await openReports("/admin/reports?tool=read_file", fake);
+        const run = await captureDownloads(async () => {
+            await openExportMenuAndSelect(harness, text.export.markdown);
+            await vi.waitFor(() => expect(harness.target.querySelector('[data-site-admin-reports-exported="truncated"]')).not.toBeNull(), {timeout: SETTLE_TIMEOUT_MS});
+        });
+        const status = harness.target.querySelector<HTMLElement>('[data-site-admin-reports-exported="truncated"]')!;
+        expect(status.textContent).toContain(fill(text.export.truncated, {count: 10, total: 25}));
+        expect(run.downloads[0]!.content).toContain("超过单次导出上限 10 条");
+
+        await harness.site.router.push("/admin/reports?tool=grep");
+        await vi.waitFor(() => expect(harness.target.querySelector("[data-site-admin-reports-exported]")).toBeNull());
+    });
+
+    it("导出接口失败时在页头 role=alert 写出错误原因", async () => {
+        const harness = await openReports("/admin/reports?tool=grep", server(), {
+            [`GET ${INBOX_URLS.reportsExport}`]: () => Response.json({error: {code: "unavailable"}}, {status: 503}),
+        });
+        await openExportMenuAndSelect(harness, text.export.json);
+        await vi.waitFor(() => expect(harness.target.querySelector("[data-site-admin-reports-export-error]")).not.toBeNull(), {timeout: SETTLE_TIMEOUT_MS});
+        expect(harness.target.querySelector("[data-site-admin-reports-export-error]")!.textContent).toContain(zhCN.errors.feedback.unavailable);
     });
 });

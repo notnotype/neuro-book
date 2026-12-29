@@ -16,6 +16,8 @@ import {
     IssueBatchSchema,
     MessageSchema,
     PatchSurveyRequest,
+    REPORT_EXPORT_LIMIT,
+    ReportExportResponse,
     ResponseSchema,
     SurveyContentSchema,
     SurveySchema,
@@ -39,6 +41,8 @@ describe("路径与码（照 Spec 手写）", () => {
 
     it("管理接口在 /api/feedback/v1/admin/ 下（site.feedback 输入一节）", () => {
         expect(FEEDBACK_API_PREFIX).toBe("/api/feedback/v1");
+        expect(FEEDBACK_ADMIN_PATHS.reportsExport).toBe("/admin/reports/export");
+        expect(REPORT_EXPORT_LIMIT).toBe(5000);
         expect(Object.values(FEEDBACK_ADMIN_PATHS).every((path) => /^\/admin\/(?:surveys|reports|messages|usage)/u.test(path))).toBe(true);
     });
 
@@ -181,5 +185,14 @@ describe("报告与反馈：schema 与规则对齐", () => {
         for (const [name, sample] of samples) {
             expect({name, schema: Value.Check(MessageSchema, sample)}).toEqual({name, schema: messageIssues(sample).length === 0});
         }
+    });
+
+    it("报告导出响应的形状（GET reports/export）", () => {
+        const item = {...REPORT, day: "2026-11-20"};
+        expect(Value.Check(ReportExportResponse, {items: [item], total: 1, truncated: false, limit: 5000})).toBe(true);
+        expect(Value.Check(ReportExportResponse, {items: [], total: 0, truncated: false, limit: 5000})).toBe(true);
+        expect(Value.Check(ReportExportResponse, {items: [item], total: 5001, truncated: true, limit: 5000})).toBe(true);
+        expect(Value.Check(ReportExportResponse, {items: [item], total: 1, truncated: false, limit: 0})).toBe(false);
+        expect(Value.Check(ReportExportResponse, {items: [item], total: 1, truncated: false, limit: 5000, extra: true})).toBe(false);
     });
 });

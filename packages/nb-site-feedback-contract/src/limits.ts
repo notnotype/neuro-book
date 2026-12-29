@@ -78,6 +78,9 @@ export const SURVEY_STATES = ["draft", "published", "closed"] as const;
 /** 答卷上限的取值（`NB_SITE_FEEDBACK_MAX_RESPONSES` 与 `PATCH` 共用的范围，site.feedback 配置表）。 */
 export const MAX_RESPONSES = {min: 1, max: 100_000} as const;
 
+/** 管理接口单次导出报告的份数上限（`GET reports/export`，site.feedback 接口表）：防大查询与内存峰值。 */
+export const REPORT_EXPORT_LIMIT = 5000;
+
 /**
  * 管理接口翻页的基准（`site.admin` 输出 9、10 的写法）：一两个小写字母加一个不超过 15 位的十进制数。对调用方不透明，原样带回。
  * 问卷列表的基准是创建顺序，逐份答卷的基准是服务端日（`site.feedback` 输出 8），前缀不同；对不对由服务端判。

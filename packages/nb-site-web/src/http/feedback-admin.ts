@@ -19,6 +19,7 @@ import type {
     PageQuery,
     PatchMessageRequest,
     PatchSurveyRequest,
+    ReportExportResponse,
     ReportListResponse,
     ReportQuery,
     ReportSummary,
@@ -60,6 +61,8 @@ export interface FeedbackAdminApi {
     listReports(query: ReportQuery): Promise<Result<ReportListResponse>>;
     /** 按工具汇总的份数，按份数倒序；筛选同 `listReports`，不分页。 */
     reportSummary(query: ReportSummaryQuery): Promise<Result<ReportSummary>>;
+    /** 按当前筛选导出报告（受服务端单次上限截断；筛选同 `listReports`，不分页）。 */
+    exportReports(query: ReportSummaryQuery): Promise<Result<ReportExportResponse>>;
     deleteReport(reportId: string): Promise<Result<EmptyResponse>>;
     /** 删除符合筛选的报告（`POST reports/delete`）：至少给一项筛选，没有时服务端回 `validation_failed`。回实际删掉的份数。 */
     deleteReports(body: DeleteReportsRequest): Promise<Result<DeleteReportsResponse>>;
@@ -101,6 +104,7 @@ export function createFeedbackAdminApi(core: ApiCore): FeedbackAdminApi {
         deleteResponse: (id, responseId) => core.request<EmptyResponse>({method: "DELETE", path: at(FEEDBACK_ADMIN_PATHS.response, {id, responseId})}),
         listReports: (query) => core.request<ReportListResponse>({method: "GET", path: withQuery(at(FEEDBACK_ADMIN_PATHS.reports, {}), query)}),
         reportSummary: (query) => core.request<ReportSummary>({method: "GET", path: withQuery(at(FEEDBACK_ADMIN_PATHS.reportsSummary, {}), query)}),
+        exportReports: (query) => core.request<ReportExportResponse>({method: "GET", path: withQuery(at(FEEDBACK_ADMIN_PATHS.reportsExport, {}), query)}),
         deleteReport: (reportId) => core.request<EmptyResponse>({method: "DELETE", path: at(FEEDBACK_ADMIN_PATHS.report, {reportId})}),
         deleteReports: (body) => core.request<DeleteReportsResponse>({method: "POST", path: at(FEEDBACK_ADMIN_PATHS.reportsDelete, {}), body}),
         listMessages: (query) => core.request<MessageListResponse>({method: "GET", path: withQuery(at(FEEDBACK_ADMIN_PATHS.messages, {}), query)}),

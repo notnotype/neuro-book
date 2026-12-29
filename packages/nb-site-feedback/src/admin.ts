@@ -430,6 +430,20 @@ export function createAdminApp(options: AdminOptions): Hono {
 
     app.get(FEEDBACK_ADMIN_PATHS.reportsSummary, (c) => c.json({tools: inbox.reportSummary(reportFilter(plainQuery(c, ["tool", "appVersion", "from", "to"])))}));
 
+    app.get(FEEDBACK_ADMIN_PATHS.reportsExport, (c) => {
+        const filter = reportFilter(plainQuery(c, ["tool", "appVersion", "from", "to"]));
+        const {rows, total, truncated, limit} = inbox.exportReports(filter);
+        const items: AdminReportItem[] = rows.map((row) => ({
+            reportId: row.report_id,
+            day: formatServerDay(row.day),
+            tool: row.tool,
+            issue: row.issue,
+            profile: row.profile,
+            environment: JSON.parse(row.environment_json) as AdminReportItem["environment"],
+        }));
+        return c.json({items, total, truncated, limit});
+    });
+
     app.post(FEEDBACK_ADMIN_PATHS.reportsDelete, async (c) => {
         const body = await readBody(c, false);
         const unknown = Object.keys(body).filter((key) => !["tool", "appVersion", "from", "to"].includes(key));

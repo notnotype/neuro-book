@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 管理面板的“Agent 的报告”页（w00053 t11 S3；`site.feedback` 输出 24、22）：上面一条带，左边是按工具汇总的份数，右边是报告与反馈两张表的
- * 用量；下面是通用表格，工具条左边是筛选（工具、应用版本是输入框，服务端日是一对日期），右边是“删除符合筛选的报告”。
+ * 用量；下面是通用表格，工具条左边是筛选（工具、应用版本是输入框，服务端日是一对日期），右边是“导出”与“删除符合筛选的报告”。
+ * 点一行（或键盘到简述按钮上回车）打开只读详情对话框，查看 `issue` 完整原文与完整环境，可复制 Markdown 摘要、复制原始 JSON 或删除。
  *
  * 汇总带：按份数倒序最多写前 `TOOL_CHIPS_MAX` 个工具，其余折成一格“其余 N 个”（份数的合计放在它的 `title` 里）；刚好比上限多一个时
  * 不折，因为折起来占的位置与它自己一样。汇总跟着当前筛选走（接口收同样的四项），份数才与表格的总数对得上。
@@ -9,19 +10,22 @@
  * 日期按服务端日（UTC）输入与显示：值就是 `YYYY-MM-DD` 字符串，原样写进地址与请求，不经 `Date`，所以与浏览器的时区无关。
  * 地址里放页码与四项筛选（`list-query.ts`）；工具与应用版本的输入停 300 毫秒才写进地址，日期选定就写。
  *
- * 批量删除只在地址里已生效的筛选至少有一项时可用（输出 22）：看地址而不看输入框里正在打的字，两者在停顿的 300 毫秒里不一致。
- * 确认框里的份数与删除用的筛选都在点开那一刻取定，之后地址再怎么变，写在框里的与实际删的是同一份筛选；份数取表格当时的总数，
- * 所以写“大约”，实际删掉的以回答里的为准，显示在页名旁边。简述等文字都是服务端存下的原文，一律当纯文字显示（不用 `v-html`）。
+ * 导出按当前已生效的筛选调用 `GET reports/export` 拉取全部匹配项（受服务端上限截断），支持导出 Markdown 与 JSON 并触发浏览器下载；
+ * 超过上限时在页头状态位给出截断提示。批量删除只在地址里已生效的筛选至少有一项时可用（输出 22）：看地址而不看输入框里正在打的字，
+ * 两者在停顿的 300 毫秒里不一致。确认框里的份数与删除用的筛选都在点开那一刻取定，之后地址再怎么变，写在框里的与实际删的是同一份筛选；
+ * 份数取表格当时的总数，所以写“大约”，实际删掉的以回答里的为准，显示在页名旁边。简述等文字都是服务端存下的原文，一律当纯文字显示（不用 `v-html`）。
  */
 
 import {APP_VERSION_MAX_LENGTH, ISSUE_TOOL} from "@notnotype/nb-site-feedback-contract/constants";
 import type {AdminReportItem} from "@notnotype/nb-site-feedback-contract/constants";
-import {Button, DataTable, DateInput, IconButton, Input, Progress} from "@notnotype/nb-ui/components";
-import type {TableColumn} from "@notnotype/nb-ui/components";
+import {Button, DataTable, DateInput, DropdownMenu, IconButton, Input, Progress} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, TableColumn} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, shallowRef, watch} from "vue";
 
 import {useSite} from "../../context";
 import type {Result} from "../../http/core";
+import {failureText} from "../../http/failure-text";
 import {createFeedbackAdminApi} from "../../http/feedback-admin";
 import type {ReportSummaryQuery} from "../../http/feedback-admin";
 import {locale} from "../../locale";
@@ -32,6 +36,9 @@ import {formatBytes} from "./format";
 import {goneIsDone} from "./gone-is-done";
 import {matching, searchText, withField} from "./list-query";
 import type {ListSchema} from "./list-query";
+import ReportDetailDialog from "./reports/ReportDetailDialog.vue";
+import {exportFilename, formatReportsExportJson, formatReportsExportMarkdown, triggerFileDownload} from "./reports/report-export";
+import type {ReportExportFormat} from "./reports/report-export";
 import {ADMIN_PAGE_SIZE, useAdminList, useListRoute, useTextFilter} from "./use-admin-list";
 import {useLatestResult} from "./use-latest-result";
 
@@ -58,6 +65,7 @@ type ReportRow = AdminReportItem & {readonly actions?: undefined};
 const {api, clock} = useSite();
 const feedbackApi = createFeedbackAdminApi(api);
 const t = useAdminText();
+const port = useText();
 
 const listRoute = useListRoute(SCHEMA, ROUTE_NAME);
 const state = listRoute.state;
@@ -87,6 +95,13 @@ const list = useAdminList<Field, ReportRow, never>({
 /** 最近一次批量删除实际删掉的份数；换了筛选就收起。 */
 const deletedCount = shallowRef<number>();
 
+/** 最近一次导出的结果提示或失败原因；换了筛选就收起。 */
+type ExportNotice = {readonly kind: "done" | "truncated" | "empty"; readonly text: string};
+const exportNotice = shallowRef<ExportNotice>();
+const exportError = shallowRef("");
+const exporting = shallowRef(false);
+let exportSeq = 0;
+
 let summaryFilter: ReportSummaryQuery = {};
 const summary = useLatestResult(() => feedbackApi.reportSummary(summaryFilter), "feedback");
 const usage = useLatestResult(() => feedbackApi.usage(), "feedback");
@@ -99,8 +114,10 @@ watch(
         const current = state.value;
         if (current === undefined) return;
         summaryFilter = filterOf(current.fields);
-        // 换了筛选，上一次删除的结果提示就与眼前的列表无关了。
+        // 换了筛选，上一次删除与导出的结果提示就与眼前的列表无关了。
         deletedCount.value = undefined;
+        exportNotice.value = undefined;
+        exportError.value = "";
         void summary.reload();
     },
     {immediate: true},
@@ -163,6 +180,85 @@ function environmentText(report: AdminReportItem): string {
     return t("admin.reports.environment", {channel, form, os, locale: language});
 }
 
+// ---- 详情 ----
+
+/** 打开时取定的那一份：列表之后重取、换页，详情里的内容不跟着变。 */
+const detail = shallowRef<AdminReportItem>();
+const detailOpen = shallowRef(false);
+
+function openDetail(report: AdminReportItem): void {
+    detail.value = report;
+    detailOpen.value = true;
+}
+
+// ---- 导出 ----
+
+const EXPORT_EMPTY_HINT_ID = "admin-reports-export-empty-hint";
+
+const exportItems = computed<DropdownMenuItemData[]>(() => [
+    {id: "markdown", label: t("admin.reports.export.markdown"), iconClass: "i-lucide-file-text"},
+    {id: "json", label: t("admin.reports.export.json"), iconClass: "i-lucide-file-code"},
+]);
+
+/** 当前筛选命中的报告为空（或首次载入尚无数据）时不可导出。 */
+const exportEmpty = computed(() => {
+    const total = list.total.value;
+    if (total !== undefined) return total === 0;
+    return list.rows.value.length === 0;
+});
+
+const exportDisabled = computed(() => exporting.value || exportEmpty.value);
+const exportDisabledReason = computed(() => (exportEmpty.value && !exporting.value ? t("admin.reports.export.emptyHint") : undefined));
+
+async function runExport(format: ReportExportFormat): Promise<void> {
+    const current = state.value;
+    if (current === undefined || exporting.value) return;
+    const filter = filterOf(current.fields);
+    const startedFilterKey = filterKey.value;
+    const seq = ++exportSeq;
+
+    exporting.value = true;
+    deletedCount.value = undefined;
+    exportNotice.value = undefined;
+    exportError.value = "";
+
+    try {
+        const result = await feedbackApi.exportReports(filter);
+        if (seq !== exportSeq) return;
+        if (!result.ok) {
+            const failure = result.failure;
+            if (failure.kind === "code" && failure.handled === true) return;
+            if (filterKey.value === startedFilterKey) {
+                exportError.value = t("admin.reports.export.failed", {reason: port.t(failureText("feedback", failure))});
+            }
+            return;
+        }
+        const {items, total, truncated, limit} = result.value;
+        if (items.length === 0) {
+            if (filterKey.value === startedFilterKey) {
+                exportNotice.value = {kind: "empty", text: t("admin.reports.export.empty")};
+            }
+            return;
+        }
+        const nowMs = clock.now();
+        const payload = {exportedAt: new Date(nowMs).toISOString(), filter, items, total, truncated, limit};
+        const content = format === "json" ? formatReportsExportJson(payload) : formatReportsExportMarkdown(payload);
+        const mime = format === "json" ? "application/json;charset=utf-8" : "text/markdown;charset=utf-8";
+        triggerFileDownload(exportFilename(format, nowMs), content, mime);
+        if (filterKey.value === startedFilterKey) {
+            exportNotice.value = truncated
+                ? {kind: "truncated", text: t("admin.reports.export.truncated", {count: numbers.value.format(items.length), total: numbers.value.format(total)})}
+                : {kind: "done", text: t("admin.reports.export.done", {count: numbers.value.format(items.length)})};
+        }
+    } finally {
+        if (seq === exportSeq) exporting.value = false;
+    }
+}
+
+function onExportSelect(id: string): void {
+    if (id === "markdown" || id === "json") void runExport(id);
+}
+
 // ---- 删除 ----
 
 /** 处置之后：表格、汇总与用量都变了。 */
@@ -178,6 +274,18 @@ const deleting = shallowRef<AdminReportItem>();
 function openDelete(report: AdminReportItem): void {
     deleting.value = report;
     deleteOpen.value = true;
+}
+
+function openDeleteFromDetail(): void {
+    const current = detail.value;
+    if (current !== undefined) openDelete(current);
+}
+
+function onSingleDeleted(): void {
+    if (deleting.value !== undefined && detail.value?.reportId === deleting.value.reportId) {
+        detailOpen.value = false;
+    }
+    refreshAll();
 }
 
 const deleteRun = (): Promise<Result<unknown>> => {
@@ -215,7 +323,11 @@ async function bulkRun(): Promise<Result<unknown>> {
     const current = bulk.value;
     if (current === undefined) return {ok: true, value: {}};
     const result = await feedbackApi.deleteReports(current.filter);
-    if (result.ok) deletedCount.value = result.value.deleted;
+    if (result.ok) {
+        exportNotice.value = undefined;
+        exportError.value = "";
+        deletedCount.value = result.value.deleted;
+    }
     return result;
 }
 </script>
@@ -223,14 +335,37 @@ async function bulkRun(): Promise<Result<unknown>> {
 <template>
     <AdminListFrame :title="t('admin.reports.title')" page="admin-reports">
         <template #head>
-            <!-- 实删份数：容器一直在，里面的字出现时读屏才会播报。 -->
-            <span class="reports-deleted" role="status" :data-site-admin-reports-deleted="deletedCount">
-                <Transition name="reports-fade">
-                    <span v-if="deletedCount !== undefined" class="reports-deleted__text admin-num">
-                        <span class="i-lucide-circle-check" aria-hidden="true" />{{ t("admin.reports.delete.done", {count: numbers.format(deletedCount)}) }}
-                    </span>
-                </Transition>
-            </span>
+            <!-- 实删份数与导出反馈：容器一直在，里面的字出现时读屏才会播报，且不推动下方布局。 -->
+            <div class="reports-head-status">
+                <span class="reports-deleted" role="status" :data-site-admin-reports-deleted="deletedCount">
+                    <Transition name="reports-fade">
+                        <span v-if="deletedCount !== undefined" class="reports-deleted__text admin-num">
+                            <span class="i-lucide-circle-check" aria-hidden="true" />{{ t("admin.reports.delete.done", {count: numbers.format(deletedCount)}) }}
+                        </span>
+                    </Transition>
+                </span>
+                <span class="reports-export-status" role="status" :data-site-admin-reports-exported="exportNotice?.kind">
+                    <Transition name="reports-fade">
+                        <span
+                            v-if="exportNotice !== undefined"
+                            class="reports-export-status__text admin-num"
+                            :class="{'is-warning': exportNotice.kind === 'truncated', 'is-muted': exportNotice.kind === 'empty'}"
+                        >
+                            <span
+                                :class="exportNotice.kind === 'truncated' ? 'i-lucide-triangle-alert' : exportNotice.kind === 'empty' ? 'i-lucide-info' : 'i-lucide-circle-check'"
+                                aria-hidden="true"
+                            />{{ exportNotice.text }}
+                        </span>
+                    </Transition>
+                </span>
+                <span class="reports-export-error" role="alert" :data-site-admin-reports-export-error="exportError !== '' ? '' : undefined">
+                    <Transition name="reports-fade">
+                        <span v-if="exportError !== ''" class="reports-export-error__text">
+                            <span class="i-lucide-circle-alert" aria-hidden="true" />{{ exportError }}
+                        </span>
+                    </Transition>
+                </span>
+            </div>
         </template>
         <template #band>
             <section class="reports-band">
@@ -280,8 +415,10 @@ async function bulkRun(): Promise<Result<unknown>> {
             :loading="list.loading.value"
             :error="list.error.value"
             :empty-text="t('admin.reports.empty')"
+            class="reports-list"
             data-site-admin-list="reports"
             @retry="list.reload()"
+            @row-click="openDetail"
         >
             <template #filters>
                 <div class="reports-filters" role="group" :aria-label="t('admin.reports.filters.label')">
@@ -320,19 +457,45 @@ async function bulkRun(): Promise<Result<unknown>> {
                 </div>
             </template>
             <template #actions>
-                <Button variant="danger" size="sm" icon-class="i-lucide-trash-2" :disabled="!hasFilter" :title="hasFilter ? undefined : t('admin.reports.delete.needFilter')" data-site-admin-reports-delete @click="openBulk">
-                    {{ t("admin.reports.delete.matching") }}
-                </Button>
+                <div class="reports-actions">
+                    <span class="reports-export-wrap" :title="exportDisabledReason">
+                        <DropdownMenu :items="exportItems" align="end" :disabled="exportDisabled" @select="onExportSelect">
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                icon-class="i-lucide-download"
+                                :loading="exporting"
+                                :disabled="exportDisabled"
+                                :aria-describedby="exportDisabledReason !== undefined ? EXPORT_EMPTY_HINT_ID : undefined"
+                                data-site-admin-reports-export
+                            >{{ t("admin.reports.export.menu") }}</Button>
+                        </DropdownMenu>
+                        <span v-if="exportDisabledReason !== undefined" :id="EXPORT_EMPTY_HINT_ID" class="sr-only">{{ exportDisabledReason }}</span>
+                    </span>
+                    <Button variant="danger" size="sm" icon-class="i-lucide-trash-2" :disabled="!hasFilter" :title="hasFilter ? undefined : t('admin.reports.delete.needFilter')" data-site-admin-reports-delete @click="openBulk">
+                        {{ t("admin.reports.delete.matching") }}
+                    </Button>
+                </div>
             </template>
             <template #cell-day="{row}"><span class="admin-num">{{ row.day }}</span></template>
             <template #cell-tool="{row}"><span class="reports-cell" :title="row.tool">{{ row.tool }}</span></template>
-            <template #cell-issue="{row}"><span class="reports-cell reports-cell--issue" :title="row.issue">{{ row.issue }}</span></template>
+            <template #cell-issue="{row}">
+                <!-- 简述是按钮：行本身不可聚焦，键盘靠它进详情。点它时不再让整行的点击打开第二次。 -->
+                <button
+                    type="button"
+                    class="reports-issue reports-cell reports-cell--issue nb-ui-focus-ring"
+                    :title="row.issue"
+                    :data-site-admin-report="row.reportId"
+                    @click.stop="openDetail(row)"
+                >{{ row.issue }}</button>
+            </template>
             <template #cell-profile="{row}"><span class="reports-cell admin-muted" :title="row.profile">{{ row.profile }}</span></template>
             <template #cell-environment="{row}"><span class="admin-num" :title="environmentText(row)">{{ row.environment.appVersion }}</span></template>
             <template #cell-actions="{row}">
-                <IconButton size="xs" variant="danger" icon-class="i-lucide-trash-2" :title="t('admin.reports.deleteOne.menu')" :aria-label="t('admin.reports.deleteOne.menu')" :data-site-admin-report-delete="row.reportId" @click="openDelete(row)" />
+                <IconButton size="xs" variant="danger" icon-class="i-lucide-trash-2" :title="t('admin.reports.deleteOne.menu')" :aria-label="t('admin.reports.deleteOne.menu')" :data-site-admin-report-delete="row.reportId" @click.stop="openDelete(row)" />
             </template>
         </DataTable>
+        <ReportDetailDialog v-model:open="detailOpen" :report="detail" @delete="openDeleteFromDetail" />
         <AdminConfirmDialog
             v-model:open="deleteOpen"
             :title="t('admin.reports.deleteOne.title')"
@@ -341,7 +504,7 @@ async function bulkRun(): Promise<Result<unknown>> {
             danger
             owner="feedback"
             :run="deleteRun"
-            @done="refreshAll"
+            @done="onSingleDeleted"
         />
         <AdminConfirmDialog
             v-model:open="bulkOpen"
@@ -357,18 +520,61 @@ async function bulkRun(): Promise<Result<unknown>> {
 </template>
 
 <style scoped>
-.reports-deleted {
+.reports-head-status {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
+    gap: var(--space-3);
     min-height: 1lh;
 }
 
-.reports-deleted__text {
+.reports-deleted,
+.reports-export-status,
+.reports-export-error {
+    display: inline-flex;
+    align-items: center;
+}
+
+.reports-deleted__text,
+.reports-export-status__text,
+.reports-export-error__text {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--status-success);
     font-size: var(--text-xs);
+}
+
+.reports-deleted__text,
+.reports-export-status__text {
+    color: var(--status-success);
+}
+
+.reports-export-status__text.is-warning {
+    color: var(--status-warning);
+}
+
+.reports-export-status__text.is-muted {
+    color: var(--text-muted);
+}
+
+.reports-export-error__text {
+    color: var(--status-danger);
+    user-select: text;
+}
+
+.reports-list :deep(tbody tr) {
+    cursor: pointer;
+}
+
+.reports-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.reports-export-wrap {
+    display: inline-flex;
 }
 
 .reports-fade-enter-active,
@@ -527,8 +733,23 @@ async function bulkRun(): Promise<Result<unknown>> {
     white-space: nowrap;
 }
 
-/* 简述最长 500 个字：给一个上限宽度、超出用省略号，全文在 title 里；不用 `wrap`，免得行高不齐。 */
+/* 简述最长 500 个字：给一个上限宽度、超出用省略号，点开看全文；不用 `wrap`，免得行高不齐。 */
 .reports-cell--issue {
     max-width: min(560px, 48vw);
+}
+
+.reports-issue {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-main);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: color var(--motion-fast);
+}
+
+.reports-issue:hover {
+    color: var(--accent-text);
 }
 </style>

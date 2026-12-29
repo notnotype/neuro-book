@@ -8,12 +8,13 @@
  * 只给测试导入；产品代码不导入它，所以不进构建产物。
  */
 
-import {FEEDBACK_ADMIN_PATHS, FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract/constants";
+import {FEEDBACK_ADMIN_PATHS, FEEDBACK_API_PREFIX, REPORT_EXPORT_LIMIT} from "@notnotype/nb-site-feedback-contract/constants";
 import type {
     AdminMessageItem,
     AdminReportItem,
     DeleteReportsRequest,
     MessageListResponse,
+    ReportExportResponse,
     ReportListResponse,
     ReportSummary,
     UsageResponse,
@@ -27,6 +28,7 @@ const at = (template: string, params: Readonly<Record<string, string>> = {}): st
 export const INBOX_URLS = {
     reports: at(FEEDBACK_ADMIN_PATHS.reports),
     reportsSummary: at(FEEDBACK_ADMIN_PATHS.reportsSummary),
+    reportsExport: at(FEEDBACK_ADMIN_PATHS.reportsExport),
     reportsDelete: at(FEEDBACK_ADMIN_PATHS.reportsDelete),
     report: (reportId: string) => at(FEEDBACK_ADMIN_PATHS.report, {reportId}),
     messages: at(FEEDBACK_ADMIN_PATHS.messages),
@@ -69,6 +71,8 @@ export interface InboxServer {
     messages: AdminMessageItem[];
     maxRows?: number;
     maxBytes?: number;
+    /** 覆盖单次导出报告的上限，用于测试超上限截断提示。 */
+    exportLimit?: number;
 }
 
 function pageOf<Item>(items: readonly Item[], query: URLSearchParams): {items: Item[]; total: number; page: number; pageSize: number; anchor: string} {
@@ -120,6 +124,13 @@ export function inboxHandlers(server: InboxServer): Record<string, Handler> {
             for (const item of server.reports) if (reportMatches(item, filter)) counts.set(item.tool, (counts.get(item.tool) ?? 0) + 1);
             const tools = [...counts].map(([tool, count]) => ({tool, count})).sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool));
             return Response.json({tools} satisfies ReportSummary);
+        },
+        [`GET ${INBOX_URLS.reportsExport}`]: (_body, _server, query) => {
+            const filter = filterOf(query);
+            const matching = newestFirst(server.reports.filter((item) => reportMatches(item, filter)), (item) => item.reportId);
+            const limit = server.exportLimit ?? REPORT_EXPORT_LIMIT;
+            const items = matching.slice(0, limit);
+            return Response.json({items, total: matching.length, truncated: matching.length > limit, limit} satisfies ReportExportResponse);
         },
         [`POST ${INBOX_URLS.reportsDelete}`]: (body) => {
             const filter = (body ?? {}) as ReportFilter;
