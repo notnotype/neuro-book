@@ -118,6 +118,8 @@
         "addBeatNoPov": "No perspective",
         "addBeatSave": "Add to chapter",
         "addBeatCancel": "Cancel",
+        "addBeatDone": "Added to the end of this chapter",
+        "addBeatUndo": "Undo",
         "foreshadowPlace": "Planted in {{chapter}}",
         "foreshadowLast": "Last mentioned in {{chapter}}",
         "foreshadowAgo": "{{count}} chapters ago",

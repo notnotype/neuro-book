@@ -16,6 +16,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ViewHeadSlots} from "nbook/plugins/workbench/shared/contracts";
 
+import {BEAT_TEXT_MAX} from "../../../core/beats/beats";
 import {composeCreateBeatInChapter} from "../../../core/beats/tellings";
 import type {Role} from "../../../core/foreshadowing";
 import type {PlotAuthorClient} from "../../author";
@@ -114,7 +115,11 @@ function goChapter(id: string | null): void {
 }
 
 watch(() => props.reads.connection.value, (connection) => {
-    if (connection === "no-project") pinned.value = null;
+    if (connection === "no-project") {
+        pinned.value = null;
+        drafts.value = {};
+        added.value = null;
+    }
     else if (connection === "online" && !loaded.value) void props.beatsStore.ensureLoaded();
 });
 onMounted(() => {
@@ -283,45 +288,111 @@ function locateInArrange(item: CheatBeat): void {
 // ── 记一拍：写进本章细纲的末尾 ──
 
 const addOpen = ref(false);
-const addText = ref("");
 /** 选择框里“不写视角”的值；视角记录的 id 不会是空串。 */
 const NO_POV = "";
-const addPov = ref(NO_POV);
-const addFailure = ref<string | null>(null);
+type AddDraft = {readonly text: string; readonly pov: string; readonly failure: string | null};
+const EMPTY_DRAFT: AddDraft = {text: "", pov: NO_POV, failure: null};
+/** 草稿按章存：写了一半换到别的章，字留在原来那一章，不会记进新的章；存的途中换了章，没写成的原因也落回原来那一章。 */
+const drafts = ref<Readonly<Record<string, AddDraft>>>({});
+function patchDraft(id: string | null, patch: Partial<AddDraft>): void {
+    if (id !== null) drafts.value = {...drafts.value, [id]: {...(drafts.value[id] ?? EMPTY_DRAFT), ...patch}};
+}
+const addDraft = computed(() => (chapterId.value === null ? EMPTY_DRAFT : (drafts.value[chapterId.value] ?? EMPTY_DRAFT)));
+const addText = computed({get: () => addDraft.value.text, set: (value) => patchDraft(chapterId.value, {text: value})});
+const addPov = computed({get: () => addDraft.value.pov, set: (value) => patchDraft(chapterId.value, {pov: value})});
+const addFailure = computed(() => addDraft.value.failure);
 const adding = ref(false);
 const addBox = useTemplateRef<HTMLElement>("addBox");
+const addButton = useTemplateRef<HTMLButtonElement>("addButton");
 const povOptions = computed<SelectOption[]>(() => [{value: NO_POV, label: text("cheat.addBeatNoPov")}, ...beatState.value.perspectives.map((item) => ({value: item.id, label: item.name}))]);
 
+/** 表单收起后焦点回到“记一拍”：表单里的控件没了，焦点会掉到页面上，接着按的 Ctrl+Z 就到不了这个视图。 */
+function focusAddButton(): void {
+    void nextTick(() => addButton.value?.focus({preventScroll: true}));
+}
+function closeAdd(): void {
+    addOpen.value = false;
+    focusAddButton();
+}
 function openAdd(): void {
-    addOpen.value = !addOpen.value;
-    addFailure.value = null;
-    if (!addOpen.value) return;
-    const last = beats.value.at(-1)?.telling.perspectiveId;
-    addPov.value = last !== undefined && povOptions.value.some((item) => item.value === last) ? last : NO_POV;
+    if (addOpen.value) {
+        closeAdd();
+        return;
+    }
+    addOpen.value = true;
+    undoNoticeId.value = null;
+    if (addText.value === "") {
+        const last = beats.value.at(-1)?.telling.perspectiveId;
+        patchDraft(chapterId.value, {pov: last !== undefined && povOptions.value.some((item) => item.value === last) ? last : NO_POV, failure: null});
+    }
     void nextTick(() => addBox.value?.querySelector("textarea")?.focus({preventScroll: true}));
 }
 async function addBeat(): Promise<void> {
     const target = chapterId.value;
     const words = addText.value.trim();
     if (target === null || words === "" || adding.value || isReadonly.value) return;
+    const pov = addPov.value;
     adding.value = true;
-    addFailure.value = null;
+    patchDraft(target, {failure: null});
     try {
         const outcome = await props.beatsStore.runWorldWrite({
             label: text("cheat.addBeat"),
             origin: "chapter-cheat",
             line: MAIN_LINE,
-            compose: (ctx) => composeCreateBeatInChapter(ctx, {text: words, chapter: target, perspective: addPov.value === NO_POV ? null : addPov.value}),
+            compose: (ctx) => composeCreateBeatInChapter(ctx, {text: words, chapter: target, perspective: pov === NO_POV ? null : pov}),
         });
         if (!outcome.ok) {
-            addFailure.value = outcome.reason;
+            patchDraft(target, {failure: outcome.reason});
             return;
         }
-        addText.value = "";
-        addOpen.value = false;
+        patchDraft(target, EMPTY_DRAFT);
+        // 存的途中换了章：表单已经随换章收起，新的章上不该出现上一章的提示，也不抢焦点。
+        if (chapterId.value !== target) return;
+        if (outcome.revisionId !== undefined) added.value = {chapter: target, revision: outcome.revisionId};
+        closeAdd();
     } finally {
         adding.value = false;
     }
+}
+
+// ── 撤销：与因果网、章节编排共用一份撤销栈 ──
+
+/** 刚在这里记下的一拍。 */
+const added = ref<{readonly chapter: string; readonly revision: string} | null>(null);
+/** 栈是几处共用的：栈顶换成别的写入以后，“撤销”收回的就不是这一拍了，那时不给按钮。 */
+const canTakeBack = computed(() => {
+    const top = props.beatsStore.past.value.at(-1);
+    return added.value !== null && added.value.chapter === chapterId.value && top?.kind === "world" && top.revisionId === added.value.revision;
+});
+/** 从这里撤销、重做后共用 store 给的那条提示；别处操作的提示不显示在这里。 */
+const undoNoticeId = ref<number | null>(null);
+const undoNotice = computed(() => {
+    const notice = props.beatsStore.notice.value;
+    return notice !== null && notice.id === undoNoticeId.value ? notice : null;
+});
+/** 正在收回刚记的那一拍：store 先出栈、写完才给提示，中间留着这一行，免得收起又展开。 */
+const takingBack = ref(false);
+async function stepHistory(kind: "undo" | "redo"): Promise<void> {
+    // 只读时不碰栈：写不进去的一步会被 store 从栈里拿掉，恢复连接后就再也撤销不了。
+    if (isReadonly.value || takingBack.value) return;
+    const before = props.beatsStore.notice.value?.id;
+    takingBack.value = kind === "undo" && canTakeBack.value;
+    try {
+        await props.beatsStore[kind]("chapter-cheat");
+        const after = props.beatsStore.notice.value?.id;
+        if (after !== undefined && after !== before) undoNoticeId.value = after;
+    } finally {
+        takingBack.value = false;
+    }
+    // “撤销”按钮随这一行换掉时焦点会掉到页面上；作者已经去了别处就不抢。
+    await nextTick();
+    if (document.activeElement === document.body) focusAddButton();
+}
+function onKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
+    if ((event.target as Element | null)?.closest?.("input, textarea, [contenteditable='true']")) return;
+    event.preventDefault();
+    void stepHistory(event.shiftKey ? "redo" : "undo");
 }
 
 /** 没有章可看时给几章直接选。 */
@@ -335,7 +406,7 @@ const headAt = computed(() => {
 </script>
 
 <template>
-    <div class="ccv-root" data-plot-chapter-cheat :data-cheat-chapter="chapterId ?? ''">
+    <div class="ccv-root" data-plot-chapter-cheat :data-cheat-chapter="chapterId ?? ''" @keydown="onKeydown">
         <!-- 面板头给了位置就送进去；没有（几个视图叠成标签）时画在自己顶上。 -->
         <header v-if="props.follow === null" v-show="headAt === null && chapter !== null" class="ccv-head">
             <Teleport :to="headAt?.title ?? 'body'" :disabled="headAt === null">
@@ -406,22 +477,37 @@ const headAt = computed(() => {
                                     <span>{{ text("cheat.beatsHeading") }}</span>
                                     <span class="ccv-section__end">
                                         <span v-if="beats.length > 0" class="ccv-section__meta" data-cheat-count>{{ text("cheat.beatCount", {written, total: beats.length}) }}</span>
-                                        <button type="button" class="ccv-link nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" :aria-expanded="addOpen" data-cheat-add-beat @click="openAdd"><span class="i-lucide-plus" aria-hidden="true" />{{ text("cheat.addBeat") }}</button>
+                                        <button ref="addButton" type="button" class="ccv-link nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" :aria-expanded="addOpen" data-cheat-add-beat @click="openAdd"><span class="i-lucide-plus" aria-hidden="true" />{{ text("cheat.addBeat") }}</button>
                                     </span>
                                 </h3>
                                 <Transition name="nb-ui-expand">
                                     <div v-if="addOpen" ref="addBox" class="nb-ui-expand">
-                                        <form class="ccv-add" data-cheat-add-form @submit.prevent="addBeat" @keydown.esc.stop="addOpen = false">
-                                            <Textarea v-model="addText" size="sm" autosize :min-rows="2" :max-rows="6" :maxlength="2000" :placeholder="text('cheat.addBeatPlaceholder')" :aria-label="text('cheat.addBeat')" :invalid="addFailure !== null" data-cheat-add-text @keydown.ctrl.enter.prevent="addBeat" @keydown.meta.enter.prevent="addBeat" />
+                                        <form class="ccv-add" data-cheat-add-form @submit.prevent="addBeat" @keydown.esc.stop="closeAdd">
+                                            <Textarea v-model="addText" size="sm" autosize :min-rows="2" :max-rows="6" :maxlength="BEAT_TEXT_MAX" :placeholder="text('cheat.addBeatPlaceholder')" :aria-label="text('cheat.addBeat')" :invalid="addFailure !== null" data-cheat-add-text @keydown.ctrl.enter.prevent="addBeat" @keydown.meta.enter.prevent="addBeat" />
                                             <div class="ccv-add__row">
                                                 <Select v-model="addPov" size="sm" :options="povOptions" :aria-label="text('cheat.addBeatPov')" data-cheat-add-pov />
-                                                <Button size="sm" variant="ghost" @click="addOpen = false">{{ text("cheat.addBeatCancel") }}</Button>
+                                                <span class="ccv-add__count" data-cheat-add-count>{{ addText.length }}/{{ BEAT_TEXT_MAX }}</span>
+                                                <Button size="sm" variant="ghost" @click="closeAdd">{{ text("cheat.addBeatCancel") }}</Button>
                                                 <Button size="sm" variant="primary" type="submit" :loading="adding" :disabled="addText.trim() === '' || isReadonly" data-cheat-add-save>{{ text("cheat.addBeatSave") }}</Button>
                                             </div>
                                             <p v-if="addFailure !== null" class="ccv-add__failure" role="alert">{{ addFailure }}</p>
                                         </form>
                                     </div>
                                 </Transition>
+                                <div role="status">
+                                    <Transition name="nb-ui-expand">
+                                        <div v-if="!addOpen && (canTakeBack || takingBack || undoNotice !== null)" class="nb-ui-expand">
+                                            <p v-if="canTakeBack || takingBack" class="ccv-undo" data-cheat-added>
+                                                <span>{{ text("cheat.addBeatDone") }}</span>
+                                                <button type="button" class="ccv-link nb-ui-focus-ring" :disabled="isReadonly" :title="readonlyReason ?? undefined" data-cheat-undo @click="stepHistory('undo')">{{ text("cheat.addBeatUndo") }}</button>
+                                            </p>
+                                            <p v-else-if="undoNotice !== null" class="ccv-undo" :data-tone="undoNotice.tone" data-cheat-undo-notice>
+                                                <span>{{ undoNotice.text }}</span>
+                                                <button v-if="undoNotice.action !== undefined" type="button" class="ccv-link nb-ui-focus-ring" @click="undoNotice.action.run()">{{ undoNotice.action.label }}</button>
+                                            </p>
+                                        </div>
+                                    </Transition>
+                                </div>
                                 <p v-if="beats.length === 0" class="ccv-muted" data-cheat-no-beats>{{ text("cheat.noBeats") }}</p>
                                 <ol v-else class="ccv-rows">
                                     <li
@@ -536,7 +622,7 @@ const headAt = computed(() => {
                         <!-- 换页签时只藏不拆：拼过的简报、等着的体检留着。 -->
                         <ChapterLoop
                             v-show="pane === 'beats'"
-                            class="ccv-section ccv-loop"
+                            class="ccv-loop"
                             :reads="props.reads"
                             :client="props.client"
                             :chapter-id="chapter.id"
@@ -800,10 +886,7 @@ const headAt = computed(() => {
     border-top: var(--border-w) solid var(--divider);
 }
 
-/* 写前简报与章节体检两行自带上下留白。 */
-.ccv-loop {
-    padding-block: 5px 0;
-}
+/* 写前简报与章节体检两行自带上下留白，上面不画线：面板的高度正好裁在这里时，这条线会和底栏的线叠成空着的两道。 */
 
 .ccv-section__head {
     display: flex;
@@ -1063,7 +1146,7 @@ const headAt = computed(() => {
 }
 
 .ccv-status[data-status="written"] {
-    color: var(--status-success);
+    color: color-mix(in srgb, var(--status-success) 80%, var(--text-muted));
     font-weight: var(--weight-strong);
 }
 
@@ -1088,6 +1171,28 @@ const headAt = computed(() => {
 .ccv-add__row > :first-child {
     min-width: 0;
     flex: 1;
+}
+
+.ccv-add__count {
+    flex: none;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.ccv-undo {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 8px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 20px;
+}
+
+.ccv-undo[data-tone="warn"] > span {
+    color: var(--status-warning);
 }
 
 .ccv-add__failure {

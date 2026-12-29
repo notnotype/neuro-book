@@ -66,9 +66,9 @@ const groups = computed(() => [
 ].filter((group) => group.rows.length > 0 || group.id === "active"));
 /** 名字下面的一排小签：为什么带着（每轮都带、临时启用）与触发词。带着的那几条，触发词就是文字里出现了的。 */
 const WORDS_MAX = 6;
-const chipsOf = (row: LoreRow): readonly {readonly text: string; readonly hit: boolean}[] => [
-    ...(row.state === "constant" || row.state === "pinned" ? [{text: text(`island.${row.state}`), hit: true}] : []),
-    ...row.words.slice(0, WORDS_MAX).map((word) => ({text: word, hit: row.state === "key"})),
+const chipsOf = (row: LoreRow): readonly {readonly kind: "why" | "word"; readonly text: string; readonly hit: boolean}[] => [
+    ...(row.state === "constant" || row.state === "pinned" ? [{kind: "why", text: text(`island.${row.state}`), hit: true} as const] : []),
+    ...row.words.slice(0, WORDS_MAX).map((word) => ({kind: "word" as const, text: word, hit: row.state === "key"})),
 ];
 const share = computed(() => (props.game === null || props.game.lore.limit === 0 ? 0 : Math.min(1, props.game.lore.chars / props.game.lore.limit)));
 const defaultName = computed(() => text("island.defaultSave", {count: props.game?.rounds ?? 0}));
@@ -119,8 +119,8 @@ function save(): void {
                                 <Switch v-if="row.state !== 'project'" size="sm" :model-value="group.id === 'active'" :aria-label="group.id === 'active' ? text('island.disable', {name: row.name}) : text('island.enable', {name: row.name})" @update:model-value="(on: boolean) => emit('switch', row.id, on ? 'on' : 'off')" />
                             </div>
                             <p v-if="group.id === 'active' || group.id === 'dropped'" class="rp-lore__text">{{ row.text }}</p>
-                            <div class="rp-lore__foot"><p class="rp-lore__words" :aria-label="row.words.length > 0 ? text('island.words', {words: row.words.slice(0, WORDS_MAX).join('、')}) : undefined">
-                                <span v-for="chip in chipsOf(row)" :key="chip.text" class="rp-lore__word" :data-hit="chip.hit ? '' : undefined">{{ chip.text }}</span>
+                            <div class="rp-lore__foot"><p class="rp-lore__words">
+                                <span v-for="(chip, index) in chipsOf(row)" :key="`${index}:${chip.kind}:${chip.text}`" class="rp-lore__word" :data-hit="chip.hit ? '' : undefined">{{ chip.text }}</span>
                             </p><span class="rp-lore__size">{{ text("island.chars", {count: row.chars}) }}</span></div>
                         </li>
                     </ul>

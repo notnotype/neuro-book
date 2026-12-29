@@ -118,6 +118,8 @@
         "addBeatNoPov": "不写视角",
         "addBeatSave": "记入本章",
         "addBeatCancel": "取消",
+        "addBeatDone": "已记在本章末尾",
+        "addBeatUndo": "撤销",
         "foreshadowPlace": "埋于{{chapter}}",
         "foreshadowLast": "上次提及{{chapter}}",
         "foreshadowAgo": "距今 {{count}} 章",

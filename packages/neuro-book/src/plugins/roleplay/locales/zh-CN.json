@@ -157,7 +157,6 @@
         "project": "带上《{{title}}》的设定",
         "constant": "每轮都带",
         "pinned": "临时启用",
-        "words": "触发词 {{words}}",
         "enable": "临时启用 {{name}}",
         "disable": "停用 {{name}}",
         "restore": "恢复 {{name}}",
