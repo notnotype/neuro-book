@@ -4,7 +4,7 @@ import {computed, ref, shallowRef, watch} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
 import type {GapSpec, GapUnit} from "@notnotype/nb-time";
-import {Button, Checkbox, Field, FloatingWindow, Input, NumberInput, SearchSelect, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, ChoiceGroup, Field, FloatingWindow, Input, NumberInput, SearchSelect, Select} from "@notnotype/nb-ui/components";
 
 import type {CreateForkCommand, UpdateForkCommand} from "../../../core/beats/beats";
 import type {WorldLineSummary} from "../../beats/canon-bridge";
@@ -217,7 +217,16 @@ async function save(): Promise<void> {
 <template>
     <FloatingWindow :open="shown" :title="editing === null ? t('time.fork.create') : t('time.fork.edit')" :busy="saving" :dirty="dirty" :initial-focus="initialFocus" @update:open="(open: boolean) => { if (!open) desk.fork.value = null; }">
         <form v-if="target !== null" class="tlf" data-tl-fork @submit.prevent="save">
-            <SegmentedControl :model-value="form.type" :options="typeOptions" :aria-label="t('time.fork.kind')" full-width :disabled="saving" @update:model-value="(value) => (form.type = value as LineType)" />
+            <ChoiceGroup
+                :model-value="form.type"
+                :options="typeOptions"
+                :aria-label="t('time.fork.kind')"
+                full-width
+                class="max-[420px]:grid-flow-row max-[420px]:grid-cols-2"
+                item-class="px-2.5"
+                :disabled="saving"
+                @update:model-value="(value) => (form.type = value as LineType)"
+            />
             <Field size="sm" :label="t('time.fork.name')" :error="tried && missing === 'name' ? t('time.fork.missing.name') : ''" required>
                 <Input v-model="form.name" :autofocus="initialFocus === undefined" :disabled="saving" data-tl-fork-name />
             </Field>
@@ -252,7 +261,15 @@ async function save(): Promise<void> {
 
             <template v-if="editing !== null">
                 <Field size="sm" group :label="t('time.fork.ending')">
-                    <SegmentedControl :model-value="form.end" :options="endingOptions" full-width :disabled="saving" data-tl-fork-end @update:model-value="(value) => (form.end = value as typeof form.end)" />
+                    <ChoiceGroup
+                        :model-value="form.end"
+                        :options="endingOptions"
+                        full-width
+                        item-class="px-2.5"
+                        :disabled="saving"
+                        data-tl-fork-end
+                        @update:model-value="(value) => (form.end = value as typeof form.end)"
+                    />
                 </Field>
                 <Field v-if="form.end !== 'continue'" size="sm" :label="t('time.fork.endAt')" :error="tried && missing === 'endAt' ? t('time.fork.missing.endAt') : ''" required>
                     <SearchSelect v-model="form.endAt" :options="endOptions" :placeholder="t('time.form.of')" :empty-text="t('time.form.noBeat')" :disabled="saving" data-tl-fork-end-at />

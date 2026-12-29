@@ -3,13 +3,17 @@
  * `canon/web/lab/canon-text.ts`。场景 id 以 `-english` 结尾的用英文界面。在夹具的 setup 里调用。
  */
 import {canonCatalogs} from "nbook/plugins/canon/web/text";
+import {PLOT_TEXT_NAMESPACE} from "nbook/plugins/plot/shared/text";
 import {plotCatalogs} from "nbook/plugins/plot/web/text";
+import type {PlotText} from "nbook/plugins/plot/web/text";
+import {boundText} from "nbook/shared/use-plugin-text";
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
-export function providePlotText(scene: string): void {
+export function providePlotText(scene: string): PlotText {
     const engine = createHostTextEngine({locale: scene.endsWith("-english") ? "en-US" : "zh-CN"});
     engine.register("nbook.canon", canonCatalogs.catalogs, canonCatalogs.source);
     engine.register("nbook.plot", plotCatalogs.catalogs, plotCatalogs.source);
     provideHostText(engine.port);
+    return boundText(engine.port, PLOT_TEXT_NAMESPACE);
 }

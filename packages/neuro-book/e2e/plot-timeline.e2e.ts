@@ -60,8 +60,15 @@ test.afterEach(() => {
 const timeline = (page: Page): Locator => page.locator('[data-plot-page="timeline"]');
 const beat = (page: Page, key: string): Locator => timeline(page).locator(`[data-tl-beat="${ids[key]!}"]`);
 const panel = (page: Page): Locator => page.locator("[data-tl-beat-panel]");
-const side = (page: Page, tab: "beat" | "loose" | "problems"): Promise<void> => page.getByTestId(`tl-side-${tab}`).click();
-const scale = (page: Page, value: string): Promise<void> => page.getByTestId(`tl-scale-${value}`).click();
+const SCALE_LABELS: Readonly<Record<string, string>> = {era: "纪", year: "年", month: "月", day: "日", hour: "时段"};
+const side = async (page: Page, tab: "beat" | "loose" | "problems"): Promise<void> => {
+    const btn = page.getByTestId(`tl-side-${tab}`);
+    if ((await btn.count()) > 0) await btn.click();
+};
+const scale = async (page: Page, value: string): Promise<void> => {
+    await timeline(page).locator("[data-tl-scale]").click();
+    await page.getByRole("option", {name: SCALE_LABELS[value] ?? value, exact: true}).click();
+};
 const activeTab = (page: Page): Locator => page.locator('[data-editor-tab][aria-selected="true"] [data-editor-tab-label]');
 /** 换一条线看：经工具条的下拉。 */
 const pickLine = async (page: Page, name: string): Promise<void> => {
@@ -126,10 +133,10 @@ test("按作品自己的历法落格，没落格的按原因分开，换刻度�
     await expect(page.locator('[data-tl-loose="quote"]')).toContainText("打仗的那两年");
     await expect(page.locator('[data-tl-loose="none"]')).toContainText("镜子里露出银白长发");
 
-    await timeline(page).getByRole("radio", {name: "第 N 天"}).click();
+    await timeline(page).getByRole("switch", {name: "按故事第 N 天"}).click();
     await side(page, "beat");
     await expect(panel(page)).toContainText("第 1 天 清晨");
-    await timeline(page).getByRole("radio", {name: "按历法"}).click();
+    await timeline(page).getByRole("switch", {name: "按故事第 N 天"}).click();
 
     for (const value of ["month", "year", "era"]) {
         await scale(page, value);

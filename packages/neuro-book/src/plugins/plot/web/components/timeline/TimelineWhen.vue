@@ -4,7 +4,7 @@ import {computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, w
 
 import type {PreviewWhen} from "@notnotype/nb-canon/schema";
 import type {GapUnit, Statement} from "@notnotype/nb-time";
-import {Button, Checkbox, Input, NumberInput, SearchSelect, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, Input, NumberInput, SearchSelect, Select, ViewSwitch} from "@notnotype/nb-ui/components";
 
 import type {TimelineDesk} from "../../timeline/desk";
 import type {WhenEdit} from "../../timeline/when-edit";
@@ -130,7 +130,17 @@ onMounted(() => root.value?.querySelector<HTMLElement>("input, button[role='comb
 
 <template>
     <div ref="root" class="tlw" data-tl-when @keydown.esc.stop="emit('close')">
-        <SegmentedControl :model-value="mode" :options="[{value: 'text', label: t('time.when.text')}, {value: 'form', label: t('time.when.form'), testId: 'tl-when-form'}]" :aria-label="t('time.when.mode')" full-width @update:model-value="(value) => setMode(value as 'text' | 'form')" />
+        <ViewSwitch
+            size="sm"
+            :model-value="mode"
+            :options="[
+                {value: 'text', label: t('time.when.text'), iconClass: 'i-lucide-message-square-text', testId: 'tl-when-text'},
+                {value: 'form', label: t('time.when.form'), iconClass: 'i-lucide-sliders-horizontal', testId: 'tl-when-form'},
+            ]"
+            :aria-label="t('time.when.mode')"
+            full-width
+            @update:model-value="(value) => setMode(value as 'text' | 'form')"
+        />
 
         <template v-if="mode === 'text'">
             <Input v-model="typed" size="sm" :placeholder="t('time.when.placeholder')" :aria-label="t('time.when.label')" data-tl-when-input @keydown.enter="onEnter" @keydown.down.prevent="walk(1)" @keydown.up.prevent="walk(-1)" />
