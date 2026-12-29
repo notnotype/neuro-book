@@ -22,6 +22,11 @@ export const fixtures: LabFixture[] = [
                 {id: "mixed-tall-english", label: "英文界面", input: placeholder},
                 {id: "mixed-phone-tall-english", label: "英文界面，390 宽", input: placeholder},
                 {id: "mixed-phone-long-english", label: "英文界面，390 宽，拉长到应用组", input: placeholder},
+                {id: "panel", label: "整块底部面板：入口条、扫榜进度与项目任务，可切到通知", input: placeholder},
+                {id: "panel-notifications", label: "整块底部面板：通知页", input: placeholder},
+                {id: "panel-empty", label: "整块底部面板：没有任务", input: placeholder},
+                {id: "loading", label: "读取中（等过 200 毫秒才出现）", input: placeholder},
+                {id: "failed", label: "读取失败，可以重试", input: placeholder},
                 {id: "elsewhere", label: "当前项目没有、其他项目还有 3 件在运行", input: placeholder},
             ];
         })(),

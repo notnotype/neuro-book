@@ -225,6 +225,7 @@ export const fixtures: LabFixture[] = [
             return [
                 {id: "mixed", label: "五条：两条没看过、带动作与详情（右栏隐藏时的宽度）", input: placeholder},
                 {id: "mixed-narrow", label: "默认布局的宽度", input: placeholder},
+                {id: "mixed-phone", label: "390 宽：标题与正文两行", input: placeholder},
                 {id: "empty", label: "没有通知", input: placeholder},
             ];
         })(),

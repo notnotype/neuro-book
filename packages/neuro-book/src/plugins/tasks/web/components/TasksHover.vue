@@ -1,6 +1,5 @@
 <script setup lang="ts">
 /** 状态栏条目的悬停内容（同名 .md）：在跑的后台工作，每件两行，至多 20 件；没有在跑的时是条目的一句说明。 */
-import {Progress} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {tasksText} from "../../shared/text";
@@ -22,8 +21,9 @@ const port = useText();
         <span v-for="(item, index) in store.background.value.items" :key="index" class="tasks-hover__row">
             <span class="tasks-hover__title">{{ port.t(item.title) }}</span>
             <span class="tasks-hover__progress">
-                <Progress v-if="item.progress !== null" :model-value="item.progress" size="sm" />
-                <span v-else class="tasks-hover__indeterminate" role="progressbar" :aria-valuetext="port.t(tasksText('list.running'))"><span class="nb-ui-indeterminate-runner"></span></span>
+                <span v-if="item.progress !== null" class="tasks-hover__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(item.progress)"><i class="tasks-hover__bar-fill" :style="{transform: `translateX(${Math.round(item.progress) - 100}%)`}"></i></span>
+                <span v-else class="tasks-hover__bar" role="progressbar" :aria-valuetext="port.t(tasksText('list.running'))"><i class="tasks-hover__bar-fill nb-ui-indeterminate-runner"></i></span>
+                <span class="tasks-hover__percent" aria-hidden="true">{{ item.progress === null ? "" : `${Math.round(item.progress)}%` }}</span>
             </span>
             <span v-if="item.message !== null" class="tasks-hover__message">{{ port.t(item.message) }}</span>
         </span>
@@ -34,7 +34,7 @@ const port = useText();
 <style scoped>
 .tasks-hover {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 56px;
+    grid-template-columns: minmax(0, 1fr) 84px;
     column-gap: var(--space-3);
     row-gap: var(--space-2);
     width: 16rem;
@@ -49,6 +49,7 @@ const port = useText();
 }
 
 .tasks-hover__title {
+    font-weight: var(--weight-medium);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -57,6 +58,7 @@ const port = useText();
 .tasks-hover__progress {
     display: flex;
     align-items: center;
+    gap: var(--space-2);
 }
 
 .tasks-hover__message {
@@ -67,21 +69,33 @@ const port = useText();
     white-space: nowrap;
 }
 
-.tasks-hover__indeterminate {
-    display: block;
+.tasks-hover__bar {
+    flex: 1 1 0;
     overflow: hidden;
-    width: 100%;
-    height: 6px;
-    border-radius: 999px;
+    min-width: 0;
+    height: 3.5px;
+    border-radius: var(--radius-pill);
     background: color-mix(in srgb, currentColor 18%, transparent);
 }
 
-.tasks-hover__indeterminate > span {
+.tasks-hover__bar-fill {
     display: block;
     height: 100%;
-    border-radius: 999px;
-    background: var(--accent-main);
+    border-radius: var(--radius-pill);
+    background: var(--status-info);
 }
+
+.tasks-hover__bar-fill:not(.nb-ui-indeterminate-runner) {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.tasks-hover__percent {
+    flex: none;
+    width: 2.8em;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+}
+
 .tasks-hover__more {
     grid-column: 1 / -1;
     color: var(--text-muted);
