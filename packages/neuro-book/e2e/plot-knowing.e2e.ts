@@ -194,7 +194,7 @@ test("拍板：确认框看得见、点得到，勾上才能提交；定下以�
     await page.locator("[data-decision-confirm-checkbox]").click();
     await expect(box).toBeChecked();
     await submit.click();
-    const decided = list.getByRole("radio", {name: /^已定/u});
+    const decided = list.locator('[data-decisions-filter] button[data-filter-value="decided"]');
     await decided.click();
     await expect(list.locator("[data-decision-conclusion-text]")).toHaveText("第三卷塌");
     await openCausal(page, "知情表");

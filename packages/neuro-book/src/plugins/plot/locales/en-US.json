@@ -511,6 +511,7 @@
             "kind": "Kind",
             "importance": "Importance",
             "intent": "Tracking",
+            "keepTracking": "Keep tracking",
             "intentActive": "Tracking",
             "intentDropped": "Dropped",
             "interval": "Reminder interval",
@@ -527,11 +528,13 @@
             "pick": "Pick an entry",
             "noMatch": "No matching entries",
             "noNodes": "No nodes yet",
+            "nodeItem": "{{chapter}} {{role}}",
             "addNode": "New node",
             "newNode": "New node",
             "mount": "Attach to",
             "mountBeat": "An existing beat",
             "mountOutline": "A new beat in a chapter",
+            "noBeats": "No beats yet; create a new beat in a chapter first",
             "beat": "Beat",
             "telling": "Telling",
             "tellingNew": "Add an outline telling in the chapter",
@@ -692,7 +695,7 @@
             "label": "Filter decisions",
             "pending": "Pending",
             "decided": "Decided",
-            "closed": "Dropped / Superseded",
+            "closed": "Closed",
             "all": "All"
         },
         "status": {
@@ -1048,6 +1051,7 @@
             "label": "How days are written",
             "date": "Calendar",
             "n": "Day N",
+            "byDayN": "Story Day N",
             "noDayOne": "Set the story start date in the calendar first"
         },
         "ages": {
@@ -1070,7 +1074,7 @@
             "label": "Beat and problems",
             "open": "Open side panel",
             "close": "Close side panel",
-            "beat": "Beat",
+            "beat": "This beat",
             "loose": "Undated",
             "problems": "Problems",
             "allPlaced": "Every beat has a date",

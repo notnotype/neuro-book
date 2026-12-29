@@ -46,10 +46,15 @@ export const timelineFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof TimelineToolbar, "desk" | "narrow" | "sideOpen" | "sideBelow" | "lead">>({
         component: "TimelineToolbar",
         noInput: NO_INPUT,
-        scenes: [{id: "wide", label: "宽"}, {id: "narrow", label: "窄：刻度收成下拉"}, {id: "wide-english", label: "英文界面"}],
+        scenes: [
+            {id: "wide", label: "宽：刻度下拉与按故事第 N 天开关"},
+            {id: "narrow", label: "窄：按钮收成图标"},
+            {id: "no-day-one", label: "未设故事起始日：按故事第 N 天开关停用"},
+            {id: "wide-english", label: "英文界面"},
+        ],
         load: async () => {
             const component = (await import("../components/timeline/TimelineToolbar.vue")).default;
-            return (await kit()).timelinePart((desk, scene) => h(component, {...subject, desk, narrow: scene === "narrow", sideOpen: true}), {});
+            return (await kit()).timelinePart((desk, scene, width) => h(component, {...subject, desk, narrow: scene === "narrow" || width < 760, sideOpen: true}), {"no-day-one": {noDayOne: true}});
         },
     }),
     defineLabFixture<BeatPartOf<typeof TimelineCanvas, "desk" | "narrow">>({
@@ -79,10 +84,16 @@ export const timelineFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof TimelineSide, "desk" | "jumps">>({
         component: "TimelineSide",
         noInput: NO_INPUT,
-        scenes: [{id: "loose", label: "没落格的拍，按原因分"}, {id: "problems", label: "对不上的地方"}, {id: "beat", label: "这一拍"}, {id: "loose-english", label: "英文界面"}],
+        scenes: [
+            {id: "beat", label: "主层：这一拍，顶栏带没落格与问题入口"},
+            {id: "loose", label: "子层：没落格的拍，按原因分，可一键退回"},
+            {id: "problems", label: "子层：对不上的地方，可一键退回"},
+            {id: "beat-english", label: "英文界面：主层"},
+            {id: "loose-english", label: "英文界面：没落格子层"},
+        ],
         load: async () => {
             const component = (await import("../components/timeline/TimelineSide.vue")).default;
-            return (await kit()).timelinePart((desk) => h(component, {...subject, desk, jumps: {}}), {loose: {}, problems: {state: {side: "problems"}}, beat: {state: {side: "beat"}, select: "b-fire"}}, {maxWidth: "340px"});
+            return (await kit()).timelinePart((desk) => h(component, {...subject, desk, jumps: {}}), {beat: {state: {side: "beat"}, select: "b-fire"}, loose: {state: {side: "loose"}}, problems: {state: {side: "problems"}}}, {maxWidth: "340px", height: "540px"});
         },
     }),
     defineLabFixture<BeatPartOf<typeof TimelineBeatPanel, "desk" | "jumps">>({
@@ -97,10 +108,18 @@ export const timelineFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof TimelineWhen, "desk" | "beat" | "from" | "gone">>({
         component: "TimelineWhen",
         noInput: NO_INPUT,
-        scenes: [{id: "add", label: "加一条：打一句中文"}, {id: "change", label: "改一条带原话的"}, {id: "form", label: "没有原话的，直接开表单"}],
+        scenes: [
+            {id: "add", label: "加一条：一句话（ViewSwitch）"},
+            {id: "change", label: "改一条带原话的"},
+            {id: "form", label: "逐项填表单"},
+            {id: "add-english", label: "英文界面"},
+        ],
         load: async () => {
             const component = (await import("../components/timeline/TimelineWhen.vue")).default;
-            const draw = (desk: TimelineDesk, scene: string): VNodeChild => (scene === "change" ? h(component, {...subject, desk, beat: "b-confess", from: whenOf(desk, "b-confess")}) : h(component, {...subject, desk, beat: "b-fog", from: scene === "form" ? whenOf(desk, "b-fog") : null}));
+            const draw = (desk: TimelineDesk, scene: string): VNodeChild => {
+                const base = scene.replace(/-english$/u, "");
+                return base === "change" ? h(component, {...subject, desk, beat: "b-confess", from: whenOf(desk, "b-confess")}) : h(component, {...subject, desk, beat: "b-fog", from: base === "form" ? whenOf(desk, "b-fog") : null});
+            };
             return (await kit()).timelinePart(draw, {}, {maxWidth: "340px"});
         },
     }),
@@ -126,7 +145,13 @@ export const timelineFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof ForkWindow, "desk">>({
         component: "ForkWindow",
         noInput: NO_INPUT,
-        scenes: [{id: "branch", label: "建分支"}, {id: "rollback", label: "建回溯：倒回多久、带着什么"}, {id: "edit", label: "改已有的回溯"}, {id: "rollback-english", label: "英文界面"}],
+        scenes: [
+            {id: "branch", label: "建分支：分叉类型 ChoiceGroup"},
+            {id: "rollback", label: "建回溯：倒回多久、带着什么"},
+            {id: "edit", label: "改已有的回溯：含分叉去向 ChoiceGroup"},
+            {id: "rollback-english", label: "英文界面：建回溯"},
+            {id: "edit-english", label: "英文界面：改回溯与怎么收场"},
+        ],
         load: async () => {
             const component = (await import("../components/timeline/ForkWindow.vue")).default;
             return (await kit()).timelinePart((desk) => h(component, {...subject, desk}), {

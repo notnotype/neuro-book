@@ -511,6 +511,7 @@
             "kind": "种类",
             "importance": "重要程度",
             "intent": "追踪",
+            "keepTracking": "持续追踪",
             "intentActive": "追踪中",
             "intentDropped": "已放弃",
             "interval": "参考间隔",
@@ -527,11 +528,13 @@
             "pick": "选择条目",
             "noMatch": "没有匹配的条目",
             "noNodes": "还没有节点",
+            "nodeItem": "{{chapter}}{{role}}",
             "addNode": "新建节点",
             "newNode": "新节点",
             "mount": "挂在哪",
             "mountBeat": "已有的拍",
             "mountOutline": "选章新建一拍",
+            "noBeats": "还没有拍，可先选章新建一拍",
             "beat": "拍",
             "telling": "讲述",
             "tellingNew": "在所选章补一条细纲讲述",
@@ -692,7 +695,7 @@
             "label": "决策筛选",
             "pending": "待定",
             "decided": "已定",
-            "closed": "已放弃 / 被取代",
+            "closed": "已结束",
             "all": "全部"
         },
         "status": {
@@ -1048,6 +1051,7 @@
             "label": "日子的写法",
             "date": "按历法",
             "n": "第 N 天",
+            "byDayN": "按故事第 N 天",
             "noDayOne": "请先在历法中设置故事起始日"
         },
         "ages": {
@@ -1070,7 +1074,7 @@
             "label": "这一拍与问题",
             "open": "打开右栏",
             "close": "收起右栏",
-            "beat": "拍",
+            "beat": "这一拍",
             "loose": "没落格",
             "problems": "问题",
             "allPlaced": "每一拍都有日子",

@@ -1,198 +1,139 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>右侧栏去竖排图标 · 第 1 批真机验收（单行顶头 + 更多菜单）· 0ms 横屏瞬切对照</title>
-<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>w00076/t05 第 1 批终审（v2）：自适应两层右栏、工作流归底栏主画布与本章剧情分屏</title>
 <style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
 *{box-sizing:border-box}
-body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
-main{max-width:1520px;margin:0 auto;display:grid;gap:14px}
-h2{font-size:18px;margin:0}
-h3{font-size:14px;margin:0;font-weight:600}
-p{margin:0}
-.desc{opacity:.82;margin-top:4px;max-width:1240px}
-.note{font-size:13px;padding:9px 13px;border-radius:10px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 76%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);opacity:.94;line-height:1.65}
-.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 64%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 9%,transparent)}
-.group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
-.group-label{font-size:12px;opacity:.62;margin-right:4px}
-.btn{font:inherit;font-size:12.5px;padding:5px 11px;border:0;border-radius:8px;background:transparent;color:inherit;opacity:.76;cursor:pointer;transition:background .12s,opacity .12s,box-shadow .12s}
-.btn:hover{opacity:1;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 55%,transparent)}
-.btn.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
-.btn-accent{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 16%,transparent)}
-.kbd{display:inline-block;font:600 11px/1.2 ui-monospace,monospace;padding:1px 5px;border-radius:4px;margin-left:4px;background:color-mix(in srgb,currentColor 8%,transparent);opacity:.72}
-
-.stage{position:relative;min-height:850px}
-.stage[data-mode="tab"] .pane{position:absolute;inset:0;width:100%;transition:opacity .08s ease}
-.stage[data-mode="tab"] .pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
-.stage[data-mode="tab"] .pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
-
-.stage[data-mode="side"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
-.stage[data-mode="side"] .pane{position:relative;opacity:1;pointer-events:auto;visibility:visible}
-.stage[data-mode="side"] .pane[data-extra]{display:none}
-
-.pane{display:grid;gap:8px;min-width:0}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1480px;margin:0 auto;padding:18px 20px 36px;display:grid;gap:14px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0 0 10px;color:var(--muted)}
+.note{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:13px;line-height:1.6}
+.note strong{color:var(--fg)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:800px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
 .pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
-.sub{font-size:12.5px;opacity:.72}
-.ref-box{border-radius:14px;overflow:hidden;background:var(--nb-bg-3,#fffdf8);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
-.proto-viewport{position:relative;width:100%;overflow:hidden;background:var(--nb-bg-2,#f6f3ec)}
-.proto-scaler{transform-origin:top left;width:1280px;height:800px}
-.proto-scaler > div{width:1280px;height:800px}
-.shot-grid{padding:12px;display:grid;gap:12px;background:var(--nb-bg-3,#fffdf8)}
-.shot-grid img{display:block;width:100%;height:auto;border-radius:10px;cursor:zoom-in;box-shadow:0 1px 4px rgba(40,30,15,.12)}
-.scale-tag{font:500 11.5px/1 ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:color-mix(in srgb,currentColor 7%,transparent);opacity:.78}
-@media(max-width:1100px){.stage[data-mode="side"]{grid-template-columns:1fr}}
+.sub{font-size:12.5px;color:var(--muted)}
 </style>
 </head>
 <body>
 <main>
-<section data-nbdev-question="t05-live-b1" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="merge:通过，合入本地 master 并立刻放行「顶栏方案 A」与「右侧栏第 2 批」|revise:还有要调的，我来写" data-nbdev-recommend="merge" data-nbdev-label="右侧栏第 1 批（去竖排图标 + 单行顶头 + 更多菜单，已过 Carbon 审查 PASS）可以合入本地 master 吗？">
-  <h2>右侧栏去竖排图标 · 第 1 批真机验收（0ms 预加载横屏瞬切 &amp; 左右横屏并排）</h2>
-  <p class="desc" data-nbdev-desc>分支 <code>notnotype/w76-t05-batch1</code>（Claude Opus 5.6 实装 + Gemini Carbon 纯静态独立审查 <strong>PASS，0 项 Must-Fix，与本地 master 零冲突</strong>）：整条去掉 IDE 右栏最右竖排图标条，换成 <code>right-final</code> 定案的单行顶头（<code>当前 Bot ▾ / 本章剧情 / 更多 ▾</code>），完整保留视图搬家（移左/移底/浮窗/顶头拖拽）、老用户持久化布局、键盘焦点返回与六景隔离（写作/设定/因果/编排/扮演/Agent 均不冒出此顶头）。</p>
-  <div class="note"><strong>4 处细微取舍与验证边界（如实说明）：</strong>① 提醒点放在「更多」图标角上（原稿在行内，为保严格 0px 切换零挪位）；② 380px 宽只放得下 1 个短名钉选（如「工作流」，4 字如「字数统计」自动留在「更多」里防拥挤）；③ 拖走正在看的视图时，右栏松手前先收起（沿用原有拖拽规则）；④ 老用户保留原内容宽度，总宽自然窄掉去掉的那条图标栏；⑤ 已过 4 路 typecheck、370+8+16 DOM、461 单测、docs/governance 与真实整 IDE 走查；<strong>尚未补跑受影响 E2E</strong>（合入后统一按低负载集中测试窗口补齐）。</div>
+<section
+  data-nbdev-question="t05-b1-v2-merge"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="merge:满意，合入本地 master 并立刻解锁顶栏方案 A 与多 Bot 快切/QQ 独立浮窗第 2 批|revise:还有要调的，我来写"
+  data-nbdev-recommend="merge"
+  data-nbdev-label="右侧栏与 IDE 壳层第 1 批终版（自适应两层右栏 + 工作流归底栏主画布 DAG + 本章剧情 IDE 向右对称分屏 + 默认右栏清场）验收满意，可以合入本地 master 吗？">
+  <h2>IDE 右栏与全工作台骨架第 1 批终审（v2 · 按 <code>right-ia-abc</code> 定案实装）</h2>
+  <p class="desc" data-nbdev-desc>
+    分支 <code>notnotype/w76-t05-batch1</code>（提交 <code>772927c206</code>，已同步最新 <code>master</code> 零冲突）：完整落地你拍板的 IDE 最终骨架——
+    ① <strong>自适应两层通用右栏</strong>：去掉右侧竖排图标栏；平时仅停靠「对话」1 个容器时<strong>自动隐藏第一层</strong>（单层 46px 极简如方案 A）；用户迁入第 2 个视图/插件时自动浮现 36px 工具级第一层（<code>[ 对话 ] [ XXX ] [ ⋯ ]</code>，绝不把人名与工具名混排，切视图 0px 挪位）；老用户已保存布局 100% 无损保留；
+    ② <strong>工作流归底栏 + 主画布 DAG</strong>：默认落入底部运行态中心，点击列表或对话内 2 行工作流卡在中央编辑区打开活态拓扑 DAG 标签页（同 run 聚焦不重开）；
+    ③ <strong>本章剧情 IDE 编辑区向右对称分屏</strong>：仅 IDE 模式正文标题栏出现「本章剧情」对称开合按钮（写作景与六大场景严格隔离，切回写作景不夹带双本章剧情），默认右栏彻底清场（外部 Agent / 此刻与设定 / 本章剧情 / 工作流不再抢右栏）。
+  </p>
+  <div class="note">
+    <strong>审查与验证边界：</strong>① 已过 Carbon 独立只读静态代码与兼容性审查并全部闭环（修净多视图内容区 12px <code>insetTop</code> 错位、场景隔离防双按钮与防污染右栏、待命视图可移动、<code>WorkflowRunPage</code> Lab <code>fill</code> 撑满、清理旧 48px/<code>bar:true</code> 死分支与 <code>headerLabels.roster</code> 补齐）；② 已过 9 份单测（187/187）+ 5 份 DOM 测试（57/57）+ <code>docs:check</code> + <code>governance:check</code> + 12 张 2× 实拍总管目检；③ 本板采用<strong>原生 1:1 渲染（零缩放模糊）</strong> + 后台预加载 <strong>0ms 瞬切</strong>，按 <span class="kbd">1</span>–<span class="kbd">6</span> 切换。合入后立即解锁：<strong>顶栏方案 A + 8px 圆角 + RP 露面</strong>（Item 202）与<strong>高频 Bot 小头像快切 + QQ 式独立双栏浮窗</strong>（第 2 批）。
+  </div>
 </section>
 
 <div class="bar">
-  <div class="group" role="group" aria-label="布局模式">
-    <button type="button" class="btn on" data-mode="tab">全宽横屏 0ms 秒切</button>
-    <button type="button" class="btn" data-mode="side">左右横屏并排（真机 vs 定案稿）</button>
-  </div>
-  <div class="group" id="tabBar" role="group" aria-label="切换画布">
-    <button type="button" class="btn on" data-tab="lab">1 真机 Lab 画布 <span class="kbd">1</span></button>
-    <button type="button" class="btn" data-tab="design">2 原定案活原型 (right-final) <span class="kbd">2</span></button>
-    <button type="button" class="btn" data-tab="real">3 真实整页 IDE 2× 实拍 <span class="kbd">3</span></button>
-    <button type="button" class="btn btn-accent" id="btnFlip">⇄ 秒切对照 <span class="kbd">Q</span></button>
-  </div>
-  <div class="group" role="group" aria-label="整页实拍切图">
-    <span class="group-label">整页实拍</span>
-    <button type="button" class="btn on" data-shot="pin">钉选与顶部单行</button>
-    <button type="button" class="btn" data-shot="menu">更多与搬家菜单</button>
-    <button type="button" class="btn" data-shot="tool">切进工具视图</button>
+  <div class="group" role="group" aria-label="切换真机组件">
+    <button type="button" class="btn on" data-tab="single">1 单视图极简右栏 + 本章剧情分屏钮 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="board">2 自适应两层右栏全览 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="more">3「更多」分组筛选与钉选 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="narrow">4 临界窄宽（310/335/260） <span class="kbd">4</span></button>
+    <button type="button" class="btn" data-tab="wf-canvas">5 工作流主画布 DAG 与对话联动 <span class="kbd">5</span></button>
+    <button type="button" class="btn" data-tab="wf-panel">6 工作流底部运行列表 <span class="kbd">6</span></button>
   </div>
 </div>
 
-<section class="stage" id="stage" data-mode="tab">
-  <div class="pane is-front" data-pane="lab">
+<section class="stage">
+  <div class="pane is-front" data-pane="single">
     <div class="pane-head">
-      <h3>真机 Lab 交互画布（WorkbenchAuxiliaryHeader · w76-t05-batch1）</h3>
-      <span class="sub">右上可切 4 场景（board / more / narrow / english）与 1440 / 1280 / 390 及明暗模式</span>
+      <h3>单视图极简右栏 + IDE 正文「本章剧情」向右对称分屏按钮（WorkbenchAuxiliaryHeader · single）</h3>
+      <span class="sub">上方展示 IDE 编辑器标题栏「本章剧情」三态（未按下 / 已分屏按下 / 非章节灰置），下方仅「对话」1 个容器时自动隐藏第一层</span>
     </div>
-    <div data-nbdev-lab="WorkbenchAuxiliaryHeader" data-scene="board" data-checkout="w76-t05-batch1" data-width="1280" data-height="800" data-min-height="760"></div>
+    <div data-nbdev-lab="WorkbenchAuxiliaryHeader" data-scene="single" data-checkout="w76-t05-batch1" data-height="780" data-min-height="700"></div>
   </div>
 
-  <div class="pane is-back" data-pane="design">
+  <div class="pane is-back" data-pane="board">
     <div class="pane-head">
-      <h3>原定案 UI 活原型（w00076/t05 right-final/draft.html · 1280×800 横屏）</h3>
-      <div class="group">
-        <span class="scale-tag" id="protoScaleTag">1280 × 800 (100%)</span>
-        <button type="button" class="btn btn-accent" id="btnRefFull">全屏看原定案活原型</button>
-      </div>
+      <h3>自适应两层右栏全览（WorkbenchAuxiliaryHeader · board · 单视图 / 双视图直排 / 多视图两层分离 / 480 宽栏）</h3>
+      <span class="sub">直接点「对话 ↔ 本章剧情 / 此刻与设定」验证第一层 0px 零挪位、绝不人名工具名混排</span>
     </div>
-    <div class="ref-box">
-      <div class="proto-viewport" id="protoViewport">
-        <div class="proto-scaler" id="protoScaler">
-          <div data-nbdev-embed="ref/draft.html" data-height="800" data-title="右侧栏原定案活原型 (right-final)"></div>
-        </div>
-      </div>
-    </div>
+    <div data-nbdev-lab="WorkbenchAuxiliaryHeader" data-scene="board" data-checkout="w76-t05-batch1" data-height="820" data-min-height="740"></div>
   </div>
 
-  <div class="pane is-back" data-pane="real" data-extra="1">
+  <div class="pane is-back" data-pane="more">
     <div class="pane-head">
-      <h3 id="shotTitle">真实整页 IDE 2× 实拍 · 去掉最右竖排图标条后的单行顶头与钉选</h3>
-      <span class="sub">可点图片放大细看完整工作台外壳效果</span>
+      <h3>「更多」溢出浮层（WorkbenchAuxiliaryHeader · more · 内置工具 / 扩展插件分组、筛选、钉选与红点聚合）</h3>
+      <span class="sub">可在浮层内输入筛选、点图钉钉选到第一层、或查看工作流待处理提醒点</span>
     </div>
-    <div class="ref-box">
-      <div class="shot-grid">
-        <img id="shotImg" src="ref/real-pin.png" alt="真实整页 IDE 2× 实拍" />
-      </div>
+    <div data-nbdev-lab="WorkbenchAuxiliaryHeader" data-scene="more" data-checkout="w76-t05-batch1" data-height="780" data-min-height="700"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="narrow">
+    <div class="pane-head">
+      <h3>临界窄宽自适应（WorkbenchAuxiliaryHeader · narrow · 310 单视图 / 336 全名 / 335 短名剧情 / 260 纯图标）</h3>
+      <span class="sub">右上可切 english 核验英文长词不溢出不换行</span>
     </div>
+    <div data-nbdev-lab="WorkbenchAuxiliaryHeader" data-scene="narrow" data-checkout="w76-t05-batch1" data-height="760" data-min-height="680"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="wf-canvas">
+    <div class="pane-head">
+      <h3>工作流主画布活态 DAG 页与右栏对话紧凑卡联动（WorkflowRunCard · beside）</h3>
+      <span class="sub">左为对话内 2 行工作流卡，右为中央主画布完整 DAG + 节点检视器；右上也可切 WorkflowRunPage（open）看满幅主画布</span>
+    </div>
+    <div data-nbdev-lab="WorkflowRunCard" data-scene="beside" data-checkout="w76-t05-batch1" data-height="760" data-min-height="680"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="wf-panel">
+    <div class="pane-head">
+      <h3>工作流底部面板运行列表（WorkflowRunsView · list · 默认归入底栏运行态中心）</h3>
+      <span class="sub">点击任一行即在中央编辑区打开对应活态拓扑图标签页；右上可切 list-narrow / empty / list-english</span>
+    </div>
+    <div data-nbdev-lab="WorkflowRunsView" data-scene="list" data-checkout="w76-t05-batch1" data-height="620" data-min-height="520"></div>
   </div>
 </section>
 </main>
+
 <script>
-const stage = document.getElementById("stage");
-const tabBar = document.getElementById("tabBar");
-const protoViewport = document.getElementById("protoViewport");
-const protoScaler = document.getElementById("protoScaler");
-const protoScaleTag = document.getElementById("protoScaleTag");
-const shotImg = document.getElementById("shotImg");
-const shotTitle = document.getElementById("shotTitle");
-const panes = [...document.querySelectorAll("[data-pane]")];
-const tabBtns = [...document.querySelectorAll("[data-tab]")];
-const modeBtns = [...document.querySelectorAll("[data-mode]")];
-const shotBtns = [...document.querySelectorAll("[data-shot]")];
-
-const PROTO_W = 1280, PROTO_H = 800;
-const SHOTS = {
-  pin: ["ref/real-pin.png", "真实整页 IDE 2× 实拍 · 去掉最右竖排图标条后的单行顶头与钉选"],
-  menu: ["ref/real-rowmenu.png", "真实整页 IDE 2× 实拍 · 「更多」菜单与视图搬家右键/行尾菜单"],
-  tool: ["ref/real-tool.png", "真实整页 IDE 2× 实拍 · 从「更多」切进工具视图"]
-};
-
-let activeTab = "lab";
-let activeMode = "tab";
-
-function updateProtoScale() {
-  const avail = protoViewport.clientWidth;
-  if (!avail) return;
-  const scale = Math.min(1, avail / PROTO_W);
-  protoScaler.style.transform = scale < 0.999 ? `scale(${scale})` : "none";
-  protoScaler.style.margin = scale >= 0.999 ? "0 auto" : "0";
-  protoViewport.style.height = `${Math.round(PROTO_H * scale)}px`;
-  protoScaleTag.textContent = `${PROTO_W} × ${PROTO_H} (${Math.round(scale * 100)}%)`;
-}
-
-function setTab(tab) {
-  activeTab = tab;
-  tabBtns.forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  panes.forEach(p => {
-    const on = p.dataset.pane === tab;
-    p.classList.toggle("is-front", on);
-    p.classList.toggle("is-back", !on);
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = ['single', 'board', 'more', 'narrow', 'wf-canvas', 'wf-panel'];
+  function activate(id) {
+    for (const b of btns) b.classList.toggle('on', b.dataset.tab === id);
+    for (const p of panes) {
+      const active = p.dataset.pane === id;
+      p.classList.toggle('is-front', active);
+      p.classList.toggle('is-back', !active);
+    }
+  }
+  for (const b of btns) b.addEventListener('click', () => activate(b.dataset.tab));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) activate(order[idx]);
   });
-  requestAnimationFrame(updateProtoScale);
-}
-
-function setMode(mode) {
-  activeMode = mode;
-  stage.dataset.mode = mode;
-  modeBtns.forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
-  tabBar.hidden = mode !== "tab";
-  requestAnimationFrame(() => { updateProtoScale(); window.dispatchEvent(new Event("resize")); });
-}
-
-tabBtns.forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
-modeBtns.forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
-document.getElementById("btnFlip").addEventListener("click", () => {
-  setTab(activeTab === "lab" ? "design" : "lab");
-});
-shotBtns.forEach(b => b.addEventListener("click", () => {
-  shotBtns.forEach(x => x.classList.toggle("on", x === b));
-  const [src, title] = SHOTS[b.dataset.shot];
-  shotImg.src = src;
-  shotImg.alt = title;
-  shotTitle.textContent = title;
-  if (activeMode === "tab") setTab("real");
-}));
-document.getElementById("btnRefFull").addEventListener("click", () => {
-  if (window.nbdev?.stage?.openFullscreen) window.nbdev.stage.openFullscreen("ref/draft.html", "右侧栏原定案活原型 (right-final)");
-  else window.open("ref/draft.html", "_blank");
-});
-document.addEventListener("keydown", e => {
-  if (activeMode !== "tab" || e.metaKey || e.ctrlKey || e.altKey) return;
-  const tag = (e.target && e.target.tagName || "").toLowerCase();
-  if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) return;
-  if (e.key === "1") { e.preventDefault(); setTab("lab"); }
-  else if (e.key === "2") { e.preventDefault(); setTab("design"); }
-  else if (e.key === "3") { e.preventDefault(); setTab("real"); }
-  else if (e.key === "q" || e.key === "Q") { e.preventDefault(); setTab(activeTab === "lab" ? "design" : "lab"); }
-});
-
-new ResizeObserver(updateProtoScale).observe(protoViewport);
-window.addEventListener("resize", updateProtoScale);
-requestAnimationFrame(updateProtoScale);
+})();
 </script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /** 时间轴的一条工具条（同名 .md）：在看的线、刻度、日期写法、年龄、问题、历法、撤销重做、右栏开合。 */
-import {computed, ref, watch} from "vue";
+import {computed, ref, useId, watch} from "vue";
 
 import {MAIN_LINE} from "@notnotype/nb-canon/schema";
-import {Button, Checkbox, DropdownMenu, IconButton, Input, Popover, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, DropdownMenu, IconButton, Input, Popover, Select, Switch} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
 import type {TimelineScale} from "../../pages";
@@ -43,14 +43,9 @@ const onLine = (id: string): void => {
     else if (id.startsWith("line:")) desk.setLine(id.slice(5));
 };
 
-const scaleOptions = computed(() => desk.scales.value.map((value) => ({value, label: t(`time.scale.${value}`), testId: `tl-scale-${value}`})));
-const namingOptions = computed(() => {
-    const none = desk.frame.value?.snapshot.dayOne === undefined;
-    return [
-        {value: "date", label: t("time.naming.date")},
-        {value: "n", label: t("time.naming.n"), disabled: none, ...(none ? {title: t("time.naming.noDayOne")} : {})},
-    ];
-});
+const scaleOptions = computed(() => desk.scales.value.map((value) => ({value, label: t(`time.scale.${value}`)})));
+const noDayOne = computed(() => desk.frame.value?.snapshot.dayOne === undefined);
+const noDayOneDescId = `tl-no-day-one-${useId()}`;
 
 const agesOpen = ref(false);
 watch(desk.active, (now) => {
@@ -85,10 +80,36 @@ const redoLabel = computed(() => desk.store.future.value.at(-1)?.label ?? "");
             <template v-if="!narrow">{{ t("time.fork.short") }}</template>
         </Button>
 
-        <SegmentedControl v-if="!narrow" :model-value="desk.scale.value" :options="scaleOptions" :aria-label="t('time.scale.label')" @update:model-value="(value) => desk.setScale(value as TimelineScale)" />
-        <Select v-else :model-value="desk.scale.value" :options="scaleOptions" size="sm" variant="inline" :aria-label="t('time.scale.label')" data-tl-scale @update:model-value="(value) => desk.setScale(value as TimelineScale)" />
-        <SegmentedControl v-if="!narrow" :model-value="desk.naming.value" :options="namingOptions" :aria-label="t('time.naming.label')" data-tl-naming @update:model-value="(value) => (desk.state.naming = value as 'date' | 'n')" />
-        <Select v-else :model-value="desk.naming.value" :options="namingOptions" size="sm" variant="inline" :aria-label="t('time.naming.label')" data-tl-naming @update:model-value="(value) => (desk.state.naming = value as 'date' | 'n')" />
+        <Select
+            :model-value="desk.scale.value"
+            :options="scaleOptions"
+            size="sm"
+            width="7.25rem"
+            class="shrink-0"
+            :aria-label="t('time.scale.label')"
+            :title="t('time.scale.label')"
+            data-tl-scale
+            @update:model-value="(value: string) => desk.setScale(value as TimelineScale)"
+        >
+            <template #leading>
+                <span class="i-lucide-calendar-range size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            </template>
+        </Select>
+
+        <span class="inline-flex shrink-0 items-center" :title="noDayOne ? t('time.naming.noDayOne') : undefined">
+            <Switch
+                :model-value="desk.naming.value === 'n'"
+                size="sm"
+                label-position="start"
+                label-tone="secondary"
+                :label="t('time.naming.byDayN')"
+                :disabled="noDayOne"
+                :aria-describedby="noDayOne ? noDayOneDescId : undefined"
+                data-tl-naming
+                @update:model-value="(on: boolean) => (desk.state.naming = on ? 'n' : 'date')"
+            />
+            <span v-if="noDayOne" :id="noDayOneDescId" class="sr-only">{{ t("time.naming.noDayOne") }}</span>
+        </span>
 
         <Popover v-model:open="agesOpen" align="start" :label="t('time.ages.title')" content-class="tlt-ages">
             <template #trigger>
