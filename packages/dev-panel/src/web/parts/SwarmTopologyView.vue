@@ -218,7 +218,7 @@ const trainSlotByNode = computed(() => {
         const lay = layoutByNode.value.get(node.nodeId);
         let quietText = "通道待命";
         if (node.deliverableKind === "tooling") quietText = "工具链底座";
-        else if (lay?.tone === "running") quietText = `${lay.pctLabel || "进行中"} · 实装推进中`;
+        else if (lay?.tone === "running") quietText = "进行中";
         else if (lay?.tone === "decision") quietText = "等待拍板后继续";
         else if (lay?.tone === "review") quietText = "已交稿 · 待拆锁入列";
         else if (lay?.tone === "external") quietText = "外部交接观测";
@@ -630,7 +630,6 @@ const galleryNodes = computed(() =>
                                         <span
                                             class="swim-bar-fill"
                                             :class="fillOfTone(layoutByNode.get(node.nodeId)?.tone ?? 'standby')"
-                                            :style="{width: `${layoutByNode.get(node.nodeId)?.fillPct ?? 0}%`}"
                                         />
                                     </span>
 
@@ -661,9 +660,6 @@ const galleryNodes = computed(() =>
                                         </span>
 
                                         <span class="swim-meta-end">
-                                            <span v-if="layoutByNode.get(node.nodeId)?.pctLabel" class="swim-pct">
-                                                {{ layoutByNode.get(node.nodeId)!.pctLabel }}
-                                            </span>
                                             <span class="state-pill" :class="pillOfTone(layoutByNode.get(node.nodeId)?.tone ?? 'standby')">
                                                 {{ layoutByNode.get(node.nodeId)?.badgeLabel }}
                                             </span>
@@ -1246,12 +1242,10 @@ const galleryNodes = computed(() =>
     overflow: hidden;
     pointer-events: none;
 }
+/* 整条铺底色，只表示状态；没有“完成了多少”的数据，不画进度。 */
 .swim-bar-fill {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    transition: width var(--motion-move) var(--ease-layout);
+    inset: 0;
 }
 .fill-running { background-color: color-mix(in srgb, var(--status-info) 10%, transparent); }
 .fill-review  { background-color: color-mix(in srgb, var(--status-warning) 9%, transparent); }
@@ -1318,14 +1312,6 @@ const galleryNodes = computed(() =>
     display: flex;
     align-items: center;
     gap: 6px;
-}
-
-.swim-pct {
-    font-family: var(--font-mono);
-    font-size: 11.5px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    color: var(--text-secondary);
 }
 
 .lane-train {

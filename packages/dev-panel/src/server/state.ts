@@ -14,6 +14,7 @@ import {PANEL_SOURCE_PACKAGES} from "./build.js";
 import {createBranchChangesCache, refreshUncommittedRecords} from "../core/sources.js";
 import {readProjectRecords, readTaskArtifacts, readTransitionState, withTaskArtifacts, type ProjectRecords, type TransitionState} from "../core/status.js";
 import {HerdrMonitor} from "./herdr-monitor.js";
+import {liveAgentsFingerprint, type LiveAgents, type OrcaLiveSource} from "./orca-live.js";
 import type {SessionTitle, SessionTitles} from "./session-titles.js";
 
 /**
@@ -26,12 +27,14 @@ import type {SessionTitle, SessionTitles} from "./session-titles.js";
  *   会话标题（t17）进活动的快照与指纹，GET 时不查盘；但读标题不在这一轮里等：活动算完就用已知的标题发布，
  *   读标题是另一个单飞的后台任务（每轮有预算），读完标题有变化时只改快照里的标题、增加 revision、推送，见 `readTitles`。
  * - **会话**：`HerdrMonitor`。
+ * - **此刻**：Orca 里正在本仓库干活的会话（`orca-live.ts`）。有浏览器连着时每 10 秒读一次；没有浏览器就不读，
+ *   `/api/now` 被直接请求时按需读（`freshNow`）。读失败不算这一块出错：值里自己带 `available` 与原因。
  * - **通知**：`Notifier` 现算的通知任务（t11），变了就经 `notifyChanged()` 推送。
  * 每块的重算单飞并合并；失败时保留上一份，在 `meta` 里标错。只有显示用到的字段变了才增加 revision。
  */
 
 export type Part<T> = {value: T | null; revision: number; at: string | null; error: string | null};
-export type PartName = "records" | "activity" | "sessions" | "notify" | "github";
+export type PartName = "records" | "activity" | "sessions" | "notify" | "github" | "now";
 export type RecordsValue = {records: ProjectRecords; transition: TransitionState; warnings: Warning[]};
 /**
  * `procs`：经 nbdev 起的运行（还活着的，加 24 小时内结束的），“在跑”页的第一块（t14）。
@@ -46,6 +49,9 @@ const TITLE_BUDGET_MS = 2_000;
 const TITLE_STOP_MS = 3_000;
 const CHECK_MS = 5_000;
 const FALLBACK_MS = 30_000;
+const NOW_MS = 10_000;
+/** 比轮询周期长一截：Orca 一次要一两秒，刚好一个周期时请求会与下一轮撞上、白读一遍。 */
+const NOW_STALE_MS = 15_000;
 
 /** 面板代码所在的树（与 `.build-hash` 的输入一致）：master 上只改记录时它不变，所以“代码已更新”不会每次答复都冒出来。 */
 export const CODE_PATHS = ["packages/dev-panel", ...PANEL_SOURCE_PACKAGES.map((name) => `packages/${name}`), "bun.lock"];
@@ -141,6 +147,7 @@ export class PanelState {
     readonly herdr: HerdrMonitor;
     readonly records: Refresher<RecordsValue>;
     readonly activity: Refresher<ActivityValue>;
+    readonly now: Refresher<LiveAgents>;
     checkouts: CheckoutInfo[] = [];
     keys = new Map<string, string>();
     codeKey = "";
@@ -154,7 +161,7 @@ export class PanelState {
     private debounce: ReturnType<typeof setTimeout> | null = null;
     private listeners = new Set<(part: PartName) => void>();
 
-    constructor(readonly context: RepoContext, herdrClient: HerdrClient | null, readonly log: (message: string) => void, private readonly titles: SessionTitles) {
+    constructor(readonly context: RepoContext, herdrClient: HerdrClient | null, readonly log: (message: string) => void, private readonly titles: SessionTitles, readonly orca: OrcaLiveSource) {
         const changed = (part: PartName) => {
             for (const listener of this.listeners) listener(part);
             if (part === "records" || part === "sessions") void this.activity.run();
@@ -165,6 +172,7 @@ export class PanelState {
         }, log);
         this.records = new Refresher("records", () => this.computeRecords(), (value) => JSON.stringify(value.records), changed, log);
         this.activity = new Refresher("activity", () => this.computeActivity(herdrClient), activityFingerprint, changed, log, (value) => ({...value, sessionTitles: this.knownTitlesFor(this.titleKeys)}));
+        this.now = new Refresher("now", () => orca.sample(this.checkouts), liveAgentsFingerprint, changed, log);
     }
 
     sessionsRevision = 0;
@@ -187,7 +195,18 @@ export class PanelState {
     }
 
     revisions(): Record<PartName, number> {
-        return {records: this.records.part.revision, activity: this.activity.part.revision, sessions: this.sessionsRevision, notify: this.notifyRevision, github: this.githubRevision};
+        return {records: this.records.part.revision, activity: this.activity.part.revision, sessions: this.sessionsRevision, notify: this.notifyRevision, github: this.githubRevision, now: this.now.part.revision};
+    }
+
+    /** 值还没有或已经过期（没有浏览器连着时不轮询）就读一次再回。 */
+    async freshNow(): Promise<LiveAgents> {
+        if (this.nowStale()) await this.now.run();
+        return this.now.part.value!;
+    }
+
+    private nowStale(): boolean {
+        const {value, at} = this.now.part;
+        return value === null || at === null || Date.now() - Date.parse(at) > NOW_STALE_MS;
     }
 
     notifyChanged(): void {
@@ -350,6 +369,9 @@ export class PanelState {
             if (this.clients === 0) return;
             void this.refreshUncommitted().then(() => this.records.run());
         }, FALLBACK_MS));
+        this.timers.push(setInterval(() => {
+            if (this.clients > 0) void this.now.run();
+        }, NOW_MS));
     }
 
     /** 上一轮还没跑完时不叠一轮。 */
@@ -370,6 +392,7 @@ export class PanelState {
     clientConnected(): void {
         this.clients += 1;
         this.herdr.setActive(true);
+        if (!this.stopped && this.nowStale()) void this.now.run();
     }
 
     clientDisconnected(): void {
@@ -387,6 +410,7 @@ export class PanelState {
         for (const timer of this.timers) clearInterval(timer);
         if (this.debounce) clearTimeout(this.debounce);
         this.herdr.stop();
+        this.orca.stop();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timedOut = new Promise<true>((resolveTimeout) => {
             timer = setTimeout(() => resolveTimeout(true), TITLE_STOP_MS);

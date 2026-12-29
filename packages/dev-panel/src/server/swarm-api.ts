@@ -1,10 +1,13 @@
 import {closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync} from "node:fs";
 import {basename, extname, isAbsolute, relative, resolve} from "node:path";
 import {isNbdevError, type Warning} from "../core/errors.js";
+import type {AttributionSlice} from "../core/live-attribution.js";
 import {
     allocateBudgetPools,
     buildSeededChangeRequest,
     evaluateGateA,
+    isSwarmNodeWaitingForOwner,
+    ownerDecisionSlices,
     resolveIsolatedSwarmPaths,
     sampleHostTelemetry,
     sampleOrcaQuotas,
@@ -12,8 +15,10 @@ import {
     SwarmStore,
     SWARM_SCHEMA_VERSIONS,
     validateSwarmBundle,
+    type HandoffSlice,
     type HostTelemetrySnapshot,
     type OwnerCommandIntent,
+    type OwnerWaitNode,
     type QuotaSnapshot,
     type ReadOnlyRef,
     type SwarmBudgetPolicy,
@@ -123,10 +128,15 @@ export type SwarmSummary = {
     budgetTotal: number;
     readyCrCount: number;
     auditCrCount: number;
+    /** 恒等于 `ownerItems.length`。 */
     needsOwnerCount: number;
+    ownerItems: SwarmOwnerItem[];
     awaitingFinalMerge: boolean;
     updatedAt: string;
 };
+
+/** 等主人拍板的一件事：节点待定夺、变更请求待批，或总装待终审。首页、「此刻」与角标都列这一份。 */
+export type SwarmOwnerItem = {kind: "node" | "change" | "final"; id: string; title: string; detail: string | null};
 
 type RegisteredCaptureEntry = {
     capture: VisualCapture;
@@ -719,6 +729,7 @@ function buildStandbySnapshot(options: {
                 ...seedState.cockpit,
                 agents: {
                     ...seedState.cockpit.agents,
+                    needsOwner: seedState.nodes.filter((node) => isSwarmNodeWaitingForOwner(node, seedState.handoffSlices)).length,
                     effectiveCap: gateA.effectiveCap,
                     availableForNewDispatch: gateA.availableForNewDispatch,
                 },
@@ -773,7 +784,7 @@ function buildStandbySnapshot(options: {
                 hardCap: policy.concurrency.maxParallelAgents,
                 standby: topology.nodes.length - externalObserved,
                 paused: 0,
-                needsOwner: 0,
+                needsOwner: standbyOwnerNodes(topology).filter((node) => isSwarmNodeWaitingForOwner(node, topology.handoffSlices)).length,
             },
             budget: {
                 totalCalls: policy.callBudget.totalCallBudget,
@@ -931,8 +942,24 @@ function extractWorkNumber(workId: string): string {
     return /^w\d+/iu.exec(workId)?.[0].toLowerCase() ?? workId;
 }
 
-function summarizeChangeRequests(changeRequests: readonly SwarmChangeRequest[]): {readyCrCount: number; auditCrCount: number} {
-    let readyCrCount = 0;
+/** 等主人拍板的节点；切片的说明就是要拍板的事。 */
+function ownerNodeItems(nodes: ReadonlyArray<OwnerWaitNode & {title: string}>, slices: readonly HandoffSlice[]): SwarmOwnerItem[] {
+    return nodes.filter((node) => isSwarmNodeWaitingForOwner(node, slices)).map((node) => ({
+        kind: "node",
+        id: node.nodeId,
+        title: node.title,
+        detail: ownerDecisionSlices(node.nodeId, slices)[0]?.note
+            ?? node.blockedReasons?.find((reason) => reason.kind === "owner_decision")?.detail
+            ?? null,
+    }));
+}
+
+function finalMergeItems(awaiting: boolean, workId: string): SwarmOwnerItem[] {
+    return awaiting ? [{kind: "final", id: workId, title: "总装完成，等你终审放行", detail: null}] : [];
+}
+
+function summarizeChangeRequests(changeRequests: readonly SwarmChangeRequest[]): {readyCrCount: number; auditCrCount: number; items: SwarmOwnerItem[]} {
+    const items: SwarmOwnerItem[] = [];
     let auditCrCount = 0;
     for (const cr of changeRequests) {
         if (SUMMARY_TERMINAL_CR_STATUSES.has(cr.status)) continue;
@@ -944,10 +971,37 @@ function summarizeChangeRequests(changeRequests: readonly SwarmChangeRequest[]):
         } else {
             canApprove = cr.status === "validating";
         }
-        if (canApprove) readyCrCount += 1;
+        if (canApprove) items.push({kind: "change", id: cr.requestId, title: cr.title, detail: null});
         else auditCrCount += 1;
     }
-    return {readyCrCount, auditCrCount};
+    return {readyCrCount: items.length, auditCrCount, items};
+}
+
+/** 没有种子状态时，节点的状态只有配置里的初始值。 */
+function standbyOwnerNodes(topology: SwarmTopology): Array<OwnerWaitNode & {title: string}> {
+    return topology.nodes.map((node) => ({nodeId: node.id, title: node.title, executionStatus: node.initialStatus ?? "standby", integrationStatus: "not_queued"}));
+}
+
+/**
+ * 各蜂群登记的交接切片，供实时会话与分支认出自己属于哪个节点。只读配置包（有内存缓存）；
+ * 运行中的账本可能改过拓扑，但切片的分支与 worktree 登记在配置里。
+ */
+export function listSwarmAttributionSlices(state: PanelState): AttributionSlice[] {
+    return (state.records.part.value?.records.works ?? []).flatMap((work) => {
+        if (!hasSwarmConfig(state, work.workId, work.checkout)) return [];
+        const bundle = loadConfigBundle(state, work.workId, work.checkout);
+        const slices = bundle?.seedState?.handoffSlices ?? bundle?.topology.handoffSlices;
+        // 配置是手写的，形状不对时这个蜂群不参与归属，不让整页出错。
+        if (!Array.isArray(slices)) return [];
+        return slices.filter((slice) => slice.state !== "released").map((slice) => ({
+            swarmWorkId: work.workId,
+            nodeId: slice.nodeId,
+            branch: slice.branch ?? null,
+            worktreeName: slice.worktreeName ?? null,
+            sourceWorkId: slice.sourceWorkId ?? null,
+            sourceTaskId: slice.sourceTaskId ?? null,
+        }));
+    });
 }
 
 function summaryText(value: unknown, fallback: string): string {
@@ -1002,7 +1056,7 @@ function computeSwarmSummary(
                     let activeAgents = 0;
                     let externalObserved = 0;
                     let deliveredNodes = 0;
-                    let needsOwnerNodes = 0;
+                    const liveNodes: Array<OwnerWaitNode & {title: string}> = [];
                     const isTerminalRun = live.lifecyclePhase === "completed" || live.lifecyclePhase === "aborted";
 
                     const deliveredSliceNodes = new Set(
@@ -1017,7 +1071,12 @@ function computeSwarmSummary(
                         const intStatus = rt?.integrationStatus ?? "not_queued";
                         activeAgents += isTerminalRun ? 0 : (rt?.activeSeats ?? 0);
                         if (!isTerminalRun && execStatus === "external_running") externalObserved += 1;
-                        if (!isTerminalRun && execStatus === "needs_owner") needsOwnerNodes += 1;
+                        liveNodes.push({
+                            nodeId: node.id,
+                            title: node.title,
+                            executionStatus: execStatus,
+                            integrationStatus: mergedSet.has(node.id) ? "merged" : intStatus,
+                        });
                         if (
                             mergedSet.has(node.id)
                             || intStatus === "merged"
@@ -1030,11 +1089,11 @@ function computeSwarmSummary(
                         }
                     }
 
-                    const {readyCrCount, auditCrCount} = isTerminalRun
-                        ? {readyCrCount: 0, auditCrCount: 0}
-                        : summarizeChangeRequests(live.changeRequests);
+                    const {readyCrCount, auditCrCount, items: changeItems} = summarizeChangeRequests(isTerminalRun ? [] : live.changeRequests);
                     const awaitingFinalMerge = live.lifecyclePhase === "awaiting_owner_merge";
-                    const needsOwnerCount = isTerminalRun ? 0 : needsOwnerNodes + readyCrCount + (awaitingFinalMerge ? 1 : 0);
+                    const ownerItems = isTerminalRun
+                        ? []
+                        : [...finalMergeItems(awaitingFinalMerge, workId), ...ownerNodeItems(liveNodes, live.topology.handoffSlices), ...changeItems];
 
                     const train = trainProgress(
                         live.topology.nodes.filter((n) => n.deliverableKind === "product").map((n) => n.id),
@@ -1059,7 +1118,8 @@ function computeSwarmSummary(
                         budgetTotal: live.budgetTotal,
                         readyCrCount,
                         auditCrCount,
-                        needsOwnerCount,
+                        needsOwnerCount: ownerItems.length,
+                        ownerItems,
                         awaitingFinalMerge,
                         updatedAt: live.updatedAt,
                     };
@@ -1083,10 +1143,7 @@ function computeSwarmSummary(
     );
 
     let deliveredNodes = 0;
-    let needsOwnerNodes = 0;
     if (seedState) {
-        needsOwnerNodes = seedState.cockpit.agents.needsOwner
-            ?? seedState.nodes.filter((n) => n.executionStatus === "needs_owner").length;
         for (const node of seedState.nodes) {
             if (
                 mergedSet.has(node.nodeId)
@@ -1110,9 +1167,12 @@ function computeSwarmSummary(
     const seededCrs = isTerminalPhase
         ? []
         : (seedState?.changeRequests ?? []).map((cr) => buildSeededChangeRequest(topology, cr));
-    const {readyCrCount, auditCrCount} = summarizeChangeRequests(seededCrs);
+    const {readyCrCount, auditCrCount, items: changeItems} = summarizeChangeRequests(seededCrs);
     const awaitingFinalMerge = lifecyclePhase === "awaiting_owner_merge";
-    const needsOwnerCount = isTerminalPhase ? 0 : needsOwnerNodes + readyCrCount + (awaitingFinalMerge ? 1 : 0);
+    // 种子里的 `cockpit.agents.needsOwner` 是写配置时手填的数，与节点对不上，不用它。
+    const ownerItems = isTerminalPhase
+        ? []
+        : [...finalMergeItems(awaitingFinalMerge, workId), ...ownerNodeItems(seedState?.nodes ?? standbyOwnerNodes(topology), slices), ...changeItems];
     const activeAgents = isTerminalPhase ? 0 : (seedState?.cockpit.agents.active ?? 0);
     const externalObserved = isTerminalPhase
         ? 0
@@ -1142,7 +1202,8 @@ function computeSwarmSummary(
         budgetTotal: seedState?.cockpit.budget.totalCalls ?? policy.callBudget.totalCallBudget,
         readyCrCount,
         auditCrCount,
-        needsOwnerCount,
+        needsOwnerCount: ownerItems.length,
+        ownerItems,
         awaitingFinalMerge,
         updatedAt: summaryText(seedState?.updatedAt, bundle.updatedAtIso),
     };

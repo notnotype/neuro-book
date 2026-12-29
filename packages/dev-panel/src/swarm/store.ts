@@ -45,6 +45,7 @@ import {
     type VisualCapture,
     type VisualEvidence,
 } from "./types.js";
+import {isSwarmNodeWaitingForOwner, ownerDecisionSlices} from "./owner-wait.js";
 import {computePolicyDigest, stableSha256, validateSwarmBundle} from "./validator.js";
 
 /**
@@ -1288,7 +1289,6 @@ export class SwarmStore {
             activeAgents += activeSeats;
             if (execStatus === "standby") standbyCount += 1;
             if (execStatus === "paused") pausedCount += 1;
-            if (execStatus === "needs_owner") needsOwnerCount += 1;
             if (execStatus === "external_running") externalObserved += 1;
 
             const blockedReasons: NodeLiveState["blockedReasons"] = [];
@@ -1297,13 +1297,16 @@ export class SwarmStore {
                     blockedReasons.push({kind: "dependency", detail: `等待前置节点 ${dep} 合入总装分支`});
                 }
             }
+            for (const slice of ownerDecisionSlices(node.id, topology.handoffSlices)) {
+                blockedReasons.push({kind: "owner_decision", detail: `${slice.sliceId}：${slice.note}`});
+            }
             for (const slice of topology.handoffSlices) {
-                if (slice.nodeId === node.id && slice.disposition === "awaiting_owner_decision") {
-                    blockedReasons.push({kind: "owner_decision", detail: `${slice.sliceId}：${slice.note}`});
-                }
                 if (slice.nodeId === node.id && slice.disposition === "freeze_overlap") {
                     blockedReasons.push({kind: "overlap_freeze", detail: `${slice.sliceId}：存在相交路径冻结待拆解`});
                 }
+            }
+            if (isSwarmNodeWaitingForOwner({nodeId: node.id, executionStatus: execStatus, integrationStatus: intStatus, blockedReasons}, topology.handoffSlices)) {
+                needsOwnerCount += 1;
             }
 
             const visual = rt?.visual_json ? (JSON.parse(String(rt.visual_json)) as VisualEvidence) : null;

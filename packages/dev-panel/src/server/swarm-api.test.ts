@@ -620,9 +620,11 @@ describe("Swarm 4400 HTTP API", () => {
             budgetTotal: 256,
             readyCrCount: 0,
             auditCrCount: 4,
-            needsOwnerCount: 0,
+            needsOwnerCount: 2,
             awaitingFinalMerge: false,
         });
+        // 画布上“待拍板”的是哪几个节点，摘要就列哪几个。
+        expect(w76Summary.ownerItems.map((item) => [item.kind, item.id])).toEqual([["node", "S2-Canon"], ["node", "S5-Sessions"]]);
         expect(w76Summary.deliveredNodes).toBeGreaterThanOrEqual(2);
 
         // 2) 单 Work 摘要耗时 < 5ms（连续热读 20 次取平均，确保零外部进程阻塞）

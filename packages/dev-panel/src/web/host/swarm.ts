@@ -16,6 +16,7 @@ import type {
     SwarmTopology,
     VisualCapture,
 } from "../../swarm/types.js";
+import {isSwarmNodeWaitingForOwner} from "../../swarm/owner-wait.js";
 
 /**
  * 4400 蜂群实时视觉总控面板前端视图模型与纯函数辅助。
@@ -695,8 +696,6 @@ export type SwarmVisualTone = "running" | "review" | "decision" | "merged" | "pa
 export type SwimlaneBarLayout = {
     left: number;
     width: number;
-    fillPct: number;
-    pctLabel: string;
     actionText: string;
     tone: SwarmVisualTone;
     badgeLabel: string;
@@ -776,11 +775,7 @@ export function resolveNodeVisualTone(
 ): SwarmVisualTone {
     if (node.executionStatus === "paused") return "paused";
     if (node.integrationStatus === "merged" || node.executionStatus === "completed") return "merged";
-    if (
-        node.executionStatus === "needs_owner"
-        || node.integrationStatus === "conflict_bounced"
-        || node.blockedReasons.some((b) => b.kind === "owner_decision")
-    ) {
+    if (node.integrationStatus === "conflict_bounced" || isSwarmNodeWaitingForOwner(node, slices)) {
         return "decision";
     }
     const activeSlices = slices.filter((s) => s.nodeId === node.nodeId && s.state !== "released" && s.disposition !== "merged_consumed");
@@ -811,10 +806,9 @@ export function resolveNodeBadgeLabel(
     if (node.executionStatus === "paused") return "已暂停";
     if (node.integrationStatus === "merged") return "已合入";
     if (node.executionStatus === "completed") return "已完成";
+    // 排在“冲突退回”之前：两样都占时，角标与首页把它算作等你，画布上也得看得出来。
+    if (isSwarmNodeWaitingForOwner(node, slices)) return "待拍板";
     if (node.integrationStatus === "conflict_bounced") return "冲突退回";
-    if (node.executionStatus === "needs_owner" || node.blockedReasons.some((b) => b.kind === "owner_decision")) {
-        return "待拍板";
-    }
     if (node.integrationStatus === "queued_merge") return "排队总装";
     if (node.integrationStatus === "ready_for_audit" || node.executionStatus === "auditing") {
         return "已交稿·待审";
@@ -863,30 +857,6 @@ export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStat
     };
     sameTierDepth = walkSameTier(node);
 
-    let fillPct = 0;
-    let pctLabel = "";
-    const maxCalls = topoMeta?.subBudget.maxCalls ?? 0;
-    if (node.integrationStatus === "merged" || node.executionStatus === "completed") {
-        fillPct = 100;
-        pctLabel = "100%";
-    } else if (tone === "review") {
-        fillPct = 100;
-        pctLabel = "";
-    } else if (node.executionStatus === "running" || node.executionStatus === "reflecting" || node.executionStatus === "auditing") {
-        if (maxCalls > 0 && node.callsSpent > 0) {
-            fillPct = Math.min(94, Math.max(18, Math.round((node.callsSpent / maxCalls) * 100)));
-        } else {
-            fillPct = node.executionStatus === "auditing" ? 85 : node.executionStatus === "reflecting" ? 60 : 45;
-        }
-        pctLabel = `${fillPct}%`;
-    } else if (tone === "decision") {
-        fillPct = 56;
-        pctLabel = "";
-    } else if (tone === "external") {
-        fillPct = 24;
-        pctLabel = "";
-    }
-
     let left = 28.2;
     let width = 34.8;
     if (node.tier === 0) {
@@ -897,8 +867,6 @@ export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStat
         left = 28.2;
         if (tone === "review" || tone === "merged") {
             width = 70.2;
-        } else if (fillPct > 0) {
-            width = Number((31.5 + (fillPct / 100) * 7.5).toFixed(1));
         } else if (node.canonicalDependsOn.length === 0) {
             width = 36.2;
         } else {
@@ -922,6 +890,11 @@ export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStat
     ).length;
 
     const parts: string[] = [];
+    // 节点没有“做完了百分之几”这种数据，只写账本里真实记下的调用次数。
+    if (node.callsSpent > 0) {
+        const maxCalls = topoMeta?.subBudget.maxCalls ?? 0;
+        parts.push(maxCalls > 0 ? `已用 ${node.callsSpent}/${maxCalls} 次调用` : `已用 ${node.callsSpent} 次调用`);
+    }
     if (realShotCount > 0) {
         parts.push(`${realShotCount} 张 2× 实拍已就绪`);
     }
@@ -950,8 +923,6 @@ export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStat
     return {
         left,
         width,
-        fillPct,
-        pctLabel,
         actionText: parts.join(" · "),
         tone,
         badgeLabel,
@@ -1094,10 +1065,10 @@ export function buildPlainPostureText(options: {
     }
 
     if (snap.lifecyclePhase === "paused") {
-        return "全局调度已暂停：当前保留各席位状态与视觉交稿，点击底部指挥条「恢复调度」可继续派发席位。";
+        return "全局调度已暂停：各节点停在暂停前的状态，已交的稿照常可看。";
     }
     if (snap.lifecyclePhase === "awaiting_owner_merge") {
-        return "全部前置校验已就绪：总装站台终审合入闸门已开放，请复核视觉实拍后批准终审合入。";
+        return "全部前置校验已就绪：总装站台终审合入闸门已开放，等你看过实拍后终审放行。";
     }
 
     const detailById = new Map(data.changeRequestDetails.map((d) => [d.requestId, d]));
@@ -1110,11 +1081,14 @@ export function buildPlainPostureText(options: {
 
     if (snap.lifecyclePhase === "standby" && snap.cockpit.agents.active === 0) {
         const ext = snap.cockpit.agents.externalObserved;
-        const wait = snap.cockpit.agents.standby;
+        // 不用配置里手填的待命数：它与节点的实际状态对不上。
+        const wait = snap.nodes.filter((n) => n.executionStatus === "standby").length;
         const parts = [
             `就绪待命：共 ${snap.nodes.length} 个节点已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
         ];
         if (visualNodeCount > 0) parts.push(`${visualNodeCount} 项已有 2× 实拍可审阅`);
+        const waiting = snap.nodes.filter((n) => isSwarmNodeWaitingForOwner(n, snap.handoffSlices)).length;
+        if (waiting > 0) parts.push(`${waiting} 个节点等你拍板`);
         if (readyCrs > 0) parts.push(`${readyCrs} 项提案待拍板`);
         if (!data.isolatedWritable) parts.push("当前未接入隔离工作区（只读浏览）");
         return `${parts.join("，")}。`;
@@ -1122,7 +1096,7 @@ export function buildPlainPostureText(options: {
 
     const active = snap.cockpit.agents.active;
     const auditReady = snap.nodes.filter((n) => n.integrationStatus === "ready_for_audit").length;
-    const needsOwner = snap.cockpit.agents.needsOwner;
+    const needsOwner = snap.nodes.filter((n) => isSwarmNodeWaitingForOwner(n, snap.handoffSlices)).length;
     const summaryParts = [
         `${active} 个代理正在推进`,
         `${Math.max(auditReady, visualNodeCount)} 项交稿可审阅`,

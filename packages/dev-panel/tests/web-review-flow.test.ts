@@ -639,7 +639,7 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         let rev = 1;
         const {host} = await mountArtifactPage({
             artifact: () => current,
-            revisions: () => ({records: rev, activity: 1, sessions: 1, notify: 1, github: 1}),
+            revisions: () => ({records: rev, activity: 1, sessions: 1, notify: 1, github: 1, now: 1}),
             onAnswerPost: () => {
                 rev = 2;
                 current = artifactFixture({
@@ -672,8 +672,8 @@ describe("ArtifactPage 交互（M1、M2、M3、M4、M5、S6、S11）", () => {
         });
         const ws = ctx.env.sockets().at(-1);
         ws?.open();
-        ws?.push({type: "hello", instance: "i1", revisions: {records: 2, activity: 1, sessions: 1, notify: 1, github: 1}});
-        ws?.push({type: "changed", instance: "i1", parts: ["records"], revisions: {records: 3, activity: 1, sessions: 1, notify: 1, github: 1}});
+        ws?.push({type: "hello", instance: "i1", revisions: {records: 2, activity: 1, sessions: 1, notify: 1, github: 1, now: 1}});
+        ws?.push({type: "changed", instance: "i1", parts: ["records"], revisions: {records: 3, activity: 1, sessions: 1, notify: 1, github: 1, now: 1}});
         await waitUntil("新版 v2 载入后底条切回核对提交", () => host.querySelector('[data-dock-action="open-sheet"]')?.textContent?.trim() === "核对提交", {timeoutMs: 2_000});
     });
 

@@ -1,6 +1,6 @@
 import {readdir, readFile} from "node:fs/promises";
 import {resolve} from "node:path";
-import type {Activity} from "../core/activity.js";
+import {splitResidualRuns, type Activity} from "../core/activity.js";
 import {artifactDirPath, currentContentHash, QUESTIONS_ARTIFACT, questionStates, readArtifact, type ArtifactRef} from "../core/artifacts.js";
 import {branchChangedDocs, listDocPaths, readDocDiff, readDocFile, readDocTree} from "../core/docs.js";
 import {readEditableFile} from "../core/edit-ops.js";
@@ -14,6 +14,7 @@ import type {CheckoutInfo} from "../core/repo.js";
 import {withActivity, type ProjectStatus, type TaskView, type WorkView} from "../core/status.js";
 import {matchRecords, topRecordMatches, type RankableRecord} from "../core/search.js";
 import {readTaskDetail} from "../core/task-detail.js";
+import {nowCounts} from "./now-view.js";
 import type {PanelState} from "./state.js";
 import {hasSwarmConfig, listSwarmSummaries, summarizeSwarm} from "./swarm-api.js";
 
@@ -50,6 +51,8 @@ export function overviewView(state: PanelState, env: NodeJS.ProcessEnv = process
     const {status, warnings} = currentStatus(state);
     const activity = state.activity.part.value?.activity ?? EMPTY_ACTIVITY;
     const validKeys = new Set(activity.leases.filter((lease) => lease.state === "valid").map((lease) => lease.session.key));
+    const unowned = splitResidualRuns(activity.unownedRuns, Date.now()).active;
+    const swarms = listSwarmSummaries(state, env);
     const herdr = state.herdr.current();
     const statusCounts: Record<string, number> = {};
     for (const session of activity.sessions) {
@@ -121,14 +124,15 @@ export function overviewView(state: PanelState, env: NodeJS.ProcessEnv = process
                 })),
             })),
             inbox: status.inbox.map((item) => (item.kind === "question" ? {...item, askerActive: item.askedBy === null ? null : validKeys.has(item.askedBy)} : item)),
-            swarms: listSwarmSummaries(state, env),
+            swarms,
             recentSubmitted,
             // Work 卡片“谁在动”与收件箱提问者的会话标题（t17）：从活动的快照里取，提问者不在活动里也有。
             sessionTitles: state.titlesFor([...status.works.flatMap((work) => work.activeLeases.map((lease) => lease.sessionKey)), ...status.inbox.map((item) => (item.kind === "question" ? item.askedBy : null))]),
             nextWorkNumber: status.nextWorkNumber,
-            sessions: {total: activity.sessions.length, byStatus: statusCounts, unownedRuns: activity.unownedRuns.length, herdr: {available: herdr.available, mode: herdr.mode}},
-            // 左栏“在跑”的数：经 nbdev 起、还没结束的服务加无主的运行（t14）。
-            runs: (state.activity.part.value?.procs ?? []).filter((run) => run.state !== "ended").length + activity.unownedRuns.length,
+            sessions: {total: activity.sessions.length, byStatus: statusCounts, unownedRuns: unowned.length, herdr: {available: herdr.available, mode: herdr.mode}},
+            // 左栏“在跑”的数：经 nbdev 起、还没结束的服务加无主的运行（t14）；残留的旧进程不算，免得角标常年亮着。
+            runs: (state.activity.part.value?.procs ?? []).filter((run) => run.state !== "ended").length + unowned.length,
+            nowCounts: nowCounts(state, status.inbox, swarms),
         },
         warnings,
     };

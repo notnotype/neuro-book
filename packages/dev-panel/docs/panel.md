@@ -109,13 +109,16 @@
 
 ## 接口
 
-读接口全是 `GET`（写接口见下一节）。JSON 接口的外壳是 `{schema: "nbdev.panel-api/v1", ok, data, warnings, errors, instance, revisions}`：`instance` 是服务实例 id（重启后变），`revisions` 是各块数据（`records`、`activity`、`sessions`、`notify`）的版本号；前端只接受更新的数据。预热完成之前回 503（`warming_up`），`/api/meta` 除外。
+读接口全是 `GET`（写接口见下一节）。JSON 接口的外壳是 `{schema: "nbdev.panel-api/v1", ok, data, warnings, errors, instance, revisions}`：`instance` 是服务实例 id（重启后变），`revisions` 是各块数据（`records`、`activity`、`sessions`、`notify`、`github`、`now`）的版本号；前端只接受更新的数据。预热完成之前回 503（`warming_up`），`/api/meta` 除外。
 
 | 接口 | 内容 |
 |---|---|
 | `/api/meta` | 实例 id、启动时刻、是否预热完成、`codeChanged`（面板代码已更新，重启后生效）、`service`（`{unit, restartCommand}`：作为 systemd 服务运行时的单元名与重启命令，前台运行时都是 null，见“常驻”）、前端构建是否失败、herdr 的状态（含 `autoNotify`：这个版本是否自动投递通知）、`audit`（`{enabled, initAt}` 或 `{enabled: false, reason, detail}`）、`notify`（`{pending, attention}`：排队的与要开发者处理的任务数）、`labPool`（`{managed, availableMiB, warmLimit}`：面板内置 `PanelDevPool` 活跃受管服务与宿主机可用内存余量，t30 Phase 3）、各块数据的刷新时刻与错误、产物来源的地址、`mainWritable`（`{ok, code, message}`：主工作区现在能不能写，不在 master 或正在合并、变基时不能，前端据此隐藏写入口）、`terminal`（`{available, reason}`：网页终端能不能用，t12） |
-| `/api/overview` | 首页与左栏：各 Work 与 Task 的摘要（状态、目标、最近更新、当前情况、来源、待答数、谁在动，并保留 `hasSwarm`）、顶层 `swarms: SwarmSummary[]`（全仓蜂群轻量只读摘要）、收件箱（提问带 `askedBy`、`askerActive` 与 `required`）、`recentSubmitted`（最近交过答复的产物列表，由服务端保留全部待采纳并以最近已采纳补足至 20 条上限，仅下发首页展示所需字段，按提交时间倒序，t29 第 1 批）、会话的计数（明细在 `/api/sessions`）；`sessionTitles` 含 Work 卡片“谁在动”的会话与收件箱的提问者（提问者已不在活动里也有） |
-| `/api/swarms` | 全仓蜂群轻量只读摘要列表（`{swarms: SwarmSummary[]}`，零外部进程调用、零截图目录扫描，单 Work < 5ms）：覆盖 `workId`、`workNumber`、`title`、`lifecyclePhase`、`source`、`isolatedWritable`、`activeAgents`、`externalObserved`、`maxAgents`、`totalNodes`、`mergedNodes`、`deliveredNodes`、`budgetAvailable`、`budgetTotal`、`readyCrCount`、`auditCrCount`、`needsOwnerCount`、`awaitingFinalMerge`、`updatedAt`，按优先级（运行中/待主人拍板 → 暂停 → 待命 → 完成）稳定排序 |
+| `/api/overview` | 首页与左栏：各 Work 与 Task 的摘要（状态、目标、最近更新、当前情况、来源、待答数、谁在动，并保留 `hasSwarm`）、顶层 `swarms: SwarmSummary[]`（全仓蜂群轻量只读摘要）、收件箱（提问带 `askedBy`、`askerActive` 与 `required`）、`recentSubmitted`（最近交过答复的产物列表，由服务端保留全部待采纳并以最近已采纳补足至 20 条上限，仅下发首页展示所需字段，按提交时间倒序，t29 第 1 批）、`nowCounts`（`workingCount`、`waitingTotal`、`orcaAvailable`，与 `/api/now` 同一个口径，只看缓存；`orcaAvailable` 为 false 时 `workingCount` 不是现在的数）、会话的计数（明细在 `/api/sessions`）；`sessionTitles` 含 Work 卡片“谁在动”的会话与收件箱的提问者（提问者已不在活动里也有） |
+| `/api/swarms` | 全仓蜂群轻量只读摘要列表（`{swarms: SwarmSummary[]}`，零外部进程调用、零截图目录扫描，单 Work < 5ms）：覆盖 `workId`、`workNumber`、`title`、`lifecyclePhase`、`source`、`isolatedWritable`、`activeAgents`、`externalObserved`、`hardCap`、`totalNodes`、`mergedNodes`、`deliveredNodes`、`budgetAvailable`、`budgetTotal`、`readyCrCount`、`auditCrCount`、`needsOwnerCount`、`ownerItems`（等主人拍板的事，逐条；前者是它的条数）、`awaitingFinalMerge`、`updatedAt`，按优先级（运行中/待主人拍板 → 暂停 → 待命 → 完成）稳定排序 |
+| `/api/now` | “此刻”：`waitingForOwner`（评审板按产物合并、撞号、蜂群待拍板的事、等人的会话）、`workingNow`（Orca 里正在本仓库干活的会话，带归属、当前动作、已跑与静默的分钟数）、`recentDelivered`（近 24 小时的分支末端提交与是否已合入，加新发布的评审板，最多 40 条）、`swarms`（摘要加 `liveAgentCount`）、`sources`（Orca、Git、工作记录各自的取数时间与错误）；见“此刻的数据” |
+| `/api/now/agents/:sessionId/tail` | 一个会话最近的动静：代理自己说的话（脱敏、截 280 字）与工具名；不含提示词与命令输出。会话不在当前快照里 404 |
+| `/api/now/checkouts/:key/diff-stat` | 一个 checkout 相对 master 改了哪些文件（从分叉点比，最多列 200 个）与没提交的文件数（已跟踪、未跟踪分开）；限时 3 秒、不缓存；key 不认识 404 |
 | `/api/work/:workId` | Work 页：完整的 Work（Task 表、产物与文档类产物、谁在动，保留 `hasSwarm` 并附带 `swarm: SwarmSummary \| null`）与相关会话；`readmeHash`（README 的 sha256，状态切换带它）；每个 Task 带 `waiting`（与 `/api/overview` 同一个口径）；`sessionTitles` 含这个 Work 的租约与相关会话 |
 | `/api/task/:workId/:taskId` | Task 页：Task 摘要（含 `readmeHash`）、README 原文、证据（第一层）、链到的 Spec、执行 checkout 的候选与选中的、执行 checkout 上的提交；`sessionTitles` 含这个 Task 的租约 |
 | `/api/artifacts` | 产物列表：有发布记录的（设计稿、讲解与报告、审查、提问集）与没发布的、文档类产物、各 Task 的证据数 |
@@ -125,8 +128,8 @@
 | `/api/docs/diff?checkout=&path=` | 一份文档与 master 的差异（t15 阶段 4 第 4 批），与文档树的“改动”同口径：`change` 取自同一份文档树（新增、改动、删去、`master_only`，不在差异里为 null）；新增、改动、删去是合并基点（`mergeBase`）到这个 checkout 工作区的 `git diff`，含未提交，未跟踪的新文件整份当新增；`master_only` 是主工作区里那一份整份当新增。白名单是这个 checkout 的文档树、它的差异与记录里的文档之并，其余 404 |
 | `/api/files?path=` | 编辑页：主工作区里一个文件的原文与 sha256、种类（Work README、Task README、文档类产物、主工作区文档）、能不能编辑与原因、未提交的改动（已暂存与工作区分开）、是不是暂存区里一次改名的一端、改过它的分支、根级治理入口的非空行上限。编辑白名单之外的路径回 404 |
 | `/api/sessions` | herdr 的状态（可用、订阅还是轮询、漏事件数）与 pane（是否开在本仓库里、`scrollback` 能往回翻多少行，全屏程序或备用屏时是 0；`history` 是能读更早的输出时走哪个接口：`session` 是 `/api/sessions/:paneId/history`（只给 omp，回滚不是 0），`pane` 是 `/api/panes/:paneId/history`（没有会话键、回滚大于 0），读不到为 null，见 `src/server/delivery.ts` 的 `historySource`）、会话持有的租约与它的运行、无主的运行、checkout 列表（是哪个 Work 的执行 worktree）。pane 与会话各带 `title: {text, source} \| null`（t15 阶段 4 第 3 批，决定点 19）：从本机 Agent 的会话文件里读，Claude Code 取会话文件末尾一段里的 `custom-title`、`agent-name`、`ai-title`（先后如此），Codex 取 `session_index.jsonl` 的 `thread_name`（只读末尾 4 MiB，见“缓存与刷新”的会话标题），omp 取会话文件第一行的 `title`；只读、按文件大小与修改时间缓存、不写审计，读不出为 null（见 `src/server/session-titles.ts`）。t17 起取自活动快照里的会话标题（见“缓存与刷新”），与其它几页的 `sessionTitles` 是同一份 |
-| `/api/runs` | “在跑”（t14）：经 nbdev 起的服务（`procs`，登记加现算的状态，还活着的与 24 小时内结束的）、会话派出的运行、无主的运行；后两块按登记的 pid 去重；`sessionTitles` 含各服务的 `startedBy` 与会话派出的运行的属主（属主只剩进程登记、不在活动里也有） |
-| `/api/checkouts` | checkout 页（t14）：分支、HEAD、执行 worktree，加未提交（`tracked` 已跟踪的改动、`untracked` 未跟踪的条数，t15 阶段 4 第 4 批）、相对 master 的领先落后、在跑的服务、`home` 是它的 Task 与它是哪些 Task 的（`tasks`：`home` 加目录名认出的）；请求时现算，每个 checkout 留 10 秒，git 调用各自限时 3 秒，到点的标 `timedOut`、计数为 null |
+| `/api/runs` | “在跑”（t14）：经 nbdev 起的服务（`procs`，登记加现算的状态，还活着的与 24 小时内结束的）、会话派出的运行、无主的运行（`unownedRuns`，最近启动的在前）与残留旧进程（`residualRuns`：派出它的会话已不在，或无主又跑了 24 小时以上；不计入左轨角标）；后几块按登记的 pid 去重；`sessionTitles` 含各服务的 `startedBy` 与会话派出的运行的属主（属主只剩进程登记、不在活动里也有） |
+| `/api/checkouts` | checkout 页（t14）：分支、HEAD、执行 worktree，加未提交（`tracked` 已跟踪的改动、`untracked` 未跟踪的条数，t15 阶段 4 第 4 批）、相对 master 的领先落后、在跑的服务、`home` 是它的 Task 与它是哪些 Task 的（`tasks`：`home` 加目录名认出的）；请求时现算，每个 checkout 留 10 秒，git 调用各自限时 3 秒，到点的标 `timedOut`、计数为 null；带 `?wait=0` 时不等状态算完：立刻给列表，没算出来的 `at` 为 null、`pending` 是它们的个数，后台补算，页面隔一秒再取 |
 | `/api/checkouts/:key/files` | 一个 checkout 的未提交文件（t15 阶段 4 第 4 批）：`staged`、`unstaged`（各带一个状态字母）、`untracked`（未跟踪的目录算一条，带末尾的 `/`），每段最多 300 条（`truncated`）；同样限时、只读，不缓存；key 不认识 404 |
 | `/api/github` | GitHub 只读页（t14）：开着的 PR（检查汇总）与 Issue、状态与取的时刻；见“现场” |
 | `/api/notify?workId=&taskId=` | 通知任务（`jobs`）与最近 24 小时的尝试（`recent`，同一次尝试的意图与结果合成一条，只有意图的标 `intentOnly`）、审计状态、这个 herdr 版本是否自动投递；两个参数可选（见“通知与会话页”） |
@@ -140,6 +143,18 @@
 | `/api/search?q=&checkout=` | 搜索，NDJSON 流（见下） |
 | `/ws` | 先推 `{type: "hello", instance, revisions}`，之后每块数据变了推 `{type: "changed", instance, parts, revisions}` |
 | `/ws/terminal?pane=&terminal=` | 网页终端，一个终端视图一条（见“网页终端”） |
+
+### 此刻的数据
+
+只有三个来源：Orca（会话）、Git（分支）、工作记录（评审板与蜂群配置）。面板不另建调度守护进程，这里全部只读。
+
+- **取数**：有浏览器连着时每 10 秒跑一次 `orca worktree ps --since 3h --json`（4 秒超时，结束整个进程组），变了经 `/ws` 推 `now`；没有浏览器就不跑，接口被直接请求时按需跑一次。命令取 `ORCA_CLI_COMMAND`，再找 `PATH`，再找 `~/.config/orca/cli/bin/orca`。Git 的部分每 5 秒最多读一次。
+- **只给本仓库的会话**：工作区路径必须与某个 checkout 的根完全相等，主机必须是本机；别的仓库的会话不下发，拿它的 id 取尾巴与取不存在的一样是 404。
+- **字段白名单**：不下发提示词、回复原文与命令行。命令类工具只写“在跑命令”，文件类只写文件名；标题与尾巴先脱敏再截断（`src/server/redact.ts`）。
+- **读不到就说读不到**：Orca 超时、退出码不为 0 或输出不对时，保留上一份会话并标 `available: false` 与原因，页面不写成“0 个在干活”。
+- **归属只供显示**（`src/core/live-attribution.ts`）：依次按蜂群登记的分支或 worktree、目录名里的编号（`w76-t05-` 与 `w00076-t05-` 都认，目录没写时看分支）、只对上 Work，都对不上写“未归属”；同号的有几个时不猜。它不参与 Task 执行 checkout 的判定。
+- **静默**：`quietMinutes` 是最后一次动静到现在的分钟数，页面写“N 分钟无新动作”，不判断它是不是卡住了。
+- **等主人拍板**的判定只有一份（`src/swarm/owner-wait.ts`），蜂群摘要、画布、角标与首页共用；待终审的蜂群也算一件。
 
 ### Task 的执行 checkout
 

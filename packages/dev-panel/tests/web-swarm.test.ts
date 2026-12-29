@@ -378,16 +378,15 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
         const layShell = computeSwimlaneBarLayout(shell, data);
         const layGate = computeSwimlaneBarLayout(gate, data);
 
-        // Tier 0 落在底座就绪区（0..26.8%），已合入为 merged 满进度
+        // Tier 0 落在底座就绪区（0..26.8%），已合入为 merged
         expect(layBase.left).toBeLessThan(5);
         expect(layBase.left + layBase.width).toBeLessThan(26.8);
         expect(layBase.tone).toBe("merged");
-        expect(layBase.fillPct).toBe(100);
 
-        // Tier 1 运行中落在并行实装区（26.8..69%），按 6/12 计算出 50%
+        // Tier 1 运行中落在并行实装区（26.8..69%），写真实的调用次数，不写百分比
         expect(layRun.left).toBeGreaterThan(26.8);
-        expect(layRun.fillPct).toBe(50);
-        expect(layRun.pctLabel).toBe("50%");
+        expect(layRun.actionText).toContain("已用 6/12 次调用");
+        expect(layRun.actionText).not.toContain("%");
         expect(resolveNodeVisualTone(domainRun)).toBe("running");
 
         // Tier 2 同层依赖节点向右自动错位，避免重叠穿字

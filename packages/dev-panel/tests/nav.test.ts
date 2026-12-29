@@ -170,6 +170,7 @@ describe("左栏 Work 列表的排列与筛选（t15 阶段 4 第 2 批）", () 
             readyCrCount: 0,
             auditCrCount: 4,
             needsOwnerCount: 0,
+            ownerItems: [],
             awaitingFinalMerge: false,
             updatedAt: "2026-12-29T12:00:00Z",
         };

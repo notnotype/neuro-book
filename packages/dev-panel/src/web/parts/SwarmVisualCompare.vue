@@ -642,12 +642,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                 <div class="drawer-body nb-scroll relative">
                     <!-- 1. 当前进展摘要与上下文快捷拍板条 -->
                     <div class="flex flex-col gap-2 rounded-[var(--radius-button-lg)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
-                        <div class="flex items-center justify-between gap-3 text-[12.5px]">
-                            <span class="text-[var(--text-main)]">{{ nodeLayout.actionText }}</span>
-                            <span v-if="nodeLayout.pctLabel" class="tabular shrink-0 font-mono font-semibold text-[var(--text-secondary)]">
-                                {{ nodeLayout.pctLabel }}
-                            </span>
-                        </div>
+                        <p class="text-[12.5px] text-[var(--text-main)]">{{ nodeLayout.actionText }}</p>
 
                         <div
                             v-if="relatedReadyCr"

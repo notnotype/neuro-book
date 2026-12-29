@@ -47,6 +47,7 @@ export type RecentSubmittedItem = {
     lastAnswer: RecentSubmittedLastAnswer;
 };
 export type SwarmLifecyclePhase = "standby" | "running" | "draining" | "paused" | "awaiting_owner_merge" | "completed" | "aborted";
+export type SwarmOwnerItem = {kind: "node" | "change" | "final"; id: string; title: string; detail: string | null};
 export type SwarmSummary = {
     workId: string;
     workNumber: string;
@@ -66,6 +67,8 @@ export type SwarmSummary = {
     readyCrCount: number;
     auditCrCount: number;
     needsOwnerCount: number;
+    /** 等主人拍板的事，逐条；`needsOwnerCount` 是它的条数。 */
+    ownerItems: SwarmOwnerItem[];
     awaitingFinalMerge: boolean;
     updatedAt: string;
 };
@@ -80,8 +83,10 @@ export type Overview = {
     recentSubmitted?: RecentSubmittedItem[];
     nextWorkNumber: string;
     sessions: {total: number; byStatus: Record<string, number>; unownedRuns: number; herdr: {available: boolean; mode: string}};
-    /** 经 nbdev 起、还没结束的服务加无主的运行（左栏“在跑”的数，t14）。 */
+    /** 经 nbdev 起、还没结束的服务加无主的运行（左栏“在跑”的数，t14）；残留的旧进程不算。 */
     runs: number;
+    /** 与 `/api/now` 的列表同一个口径的计数；`orcaAvailable` 为 false 时 `workingCount` 是读不到之前的数，不能当成现在的。 */
+    nowCounts?: NowCounts;
     /** Work 卡片“谁在动”与收件箱提问者的会话标题（t17），键是完整会话键，读不到标题的键不在里面。 */
     sessionTitles: Record<string, SessionTitle>;
 };
@@ -233,17 +238,46 @@ export type ProcRunView = {
     url: string | null; readyAt: string | null; lastProbeStatus: number | null; endedAt: string | null; exitCode: number | null; signal: string | null;
     state: "starting" | "running" | "orphaned" | "ended"; reason: string | null; supervisorAlive: boolean;
 };
-export type RunsData = {procs: ProcRunView[]; sessions: Array<{key: string; agent: string; label: string | null; alive: boolean | null; runs: RunView[]}>; unownedRuns: RunView[]; sessionTitles: Record<string, SessionTitle>};
+export type RunsData = {procs: ProcRunView[]; sessions: Array<{key: string; agent: string; label: string | null; alive: boolean | null; runs: RunView[]}>; unownedRuns: RunView[]; residualRuns?: RunView[]; sessionTitles: Record<string, SessionTitle>};
 /** `tracked` 已跟踪的改动、`untracked` 未跟踪的条数；`timedOut` 时计数都是 null（t15 阶段 4 第 4 批）。`tasks` 是它是哪些 Task 的（`home` 加目录名认出的）。 */
 export type CheckoutRow = {
     key: string; root: string; branch: string | null; head: string; isMain: boolean; executionOf: string[]; homeOf: Array<{workId: string; taskId: string}>; tasks: Array<{workId: string; taskId: string}>;
     runs: Array<{runId: string; package: string; script: string; state: string; url: string | null}>;
-    tracked: number | null; untracked: number | null; ahead: number | null; behind: number | null; error: string | null; timedOut: boolean; at: string;
+    tracked: number | null; untracked: number | null; ahead: number | null; behind: number | null; error: string | null; timedOut: boolean;
+    /** 状态还没算出来时为 null。 */
+    at: string | null;
 };
 export type CheckoutFilesData = {key: string; staged: Array<{path: string; code: string}>; unstaged: Array<{path: string; code: string}>; untracked: string[]; truncated: boolean; timedOut: boolean; error: string | null};
 export type DocDiffData = {checkout: {key: string; branch: string | null; isMain: boolean}; path: string; change: "added" | "modified" | "deleted" | "master_only" | null; mergeBase: string | null; text: string};
-export type CheckoutsData = {checkouts: CheckoutRow[]};
+/** `pending`：还没算出状态的 checkout 数，不为 0 时页面过一会儿再取。 */
+export type CheckoutsData = {checkouts: CheckoutRow[]; pending?: number};
 export type CheckSummary = {success: number; failure: number; pending: number; failed: Array<{name: string; workflow: string | null; url: string | null}>};
 export type PrView = {number: number; title: string; branch: string; draft: boolean; reviewDecision: string | null; updatedAt: string; url: string | null; checks: CheckSummary; task: {workId: string; taskId: string} | null};
 export type IssueView = {number: number; title: string; labels: string[]; updatedAt: string; url: string | null};
 export type GithubData = {state: "idle" | "ok" | "stale" | "unavailable" | "not_logged_in" | "error"; at: string | null; error: string | null; refreshing: boolean; prs: PrView[]; issues: IssueView[]; truncated: {prs: boolean; issues: boolean}};
+
+/** “此刻”（`GET /api/now`）：形状与服务端 `now-view.ts` 对应。 */
+export type NowCounts = {workingCount: number; waitingTotal: number; orcaAvailable: boolean};
+export type LiveAgent = {
+    sessionId: string; agentType: string; title: string | null; state: "working" | "waiting" | "idle"; action: string | null;
+    startedAt: string | null; updatedAt: string | null; checkoutRoot: string; branch: string | null; quietMinutes: number | null; runningMinutes: number | null;
+} & NowPlacement;
+export type NowPlacement = {rule: "swarm" | "task-number" | "work-number" | "unassigned"; workId: string | null; taskId: string | null; swarmWorkId: string | null; nodeId: string | null; checkoutKey: string | null};
+export type NowWaitingItem =
+    | {kind: "board"; workId: string; taskId: string; artifactId: string; title: string | null; questionCount: number; labels: string[]}
+    | {kind: "conflict"; label: string; ids: string[]}
+    | {kind: "swarm"; workId: string; swarmTitle: string; item: SwarmOwnerItem}
+    | {kind: "agent"; agent: LiveAgent};
+export type NowDeliveredItem =
+    | ({kind: "branch"; branch: string; sha: string; subject: string; at: string; merged: boolean} & NowPlacement)
+    | {kind: "board"; workId: string; taskId: string | null; artifactId: string; title: string | null; at: string; waiting: number};
+export type NowSource = {available: boolean; error: string | null; fetchedAt: string | null};
+export type NowData = {
+    waitingForOwner: NowWaitingItem[]; workingNow: LiveAgent[]; recentDelivered: NowDeliveredItem[]; swarms: Array<SwarmSummary & {liveAgentCount: number}>;
+    sources: {orca: NowSource; git: NowSource; records: {fetchedAt: string | null}};
+};
+export type AgentTailData = {available: boolean; error: string | null; fetchedAt: string | null; entries: Array<{kind: "message"; text: string} | {kind: "tool"; name: string; state: string | null}>};
+export type DiffStatData = {
+    key: string; files: Array<{path: string; added: number | null; removed: number | null}>; fileCount: number; added: number; removed: number; truncated: boolean;
+    tracked: number | null; untracked: number | null; timedOut: boolean; error: string | null;
+};
