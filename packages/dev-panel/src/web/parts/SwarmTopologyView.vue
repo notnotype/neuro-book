@@ -8,6 +8,7 @@ import {
     computeCausalChain,
     computeSwimlaneBarLayout,
     groupNodesIntoSwimlanes,
+    pickLeadRealCaptureIndex,
     type SwarmApiStateData,
     type SwarmMainViewMode,
     type SwarmVisualTone,
@@ -59,13 +60,15 @@ const leadRealShotByNode = computed(() => {
         const ev = buildNodeEvidenceItems(node, props.data);
         const validReals = ev.realCaptures.filter((c) => Boolean(c.url && !brokenThumbs.value[c.url]));
         if (validReals.length > 0) {
+            const leadIdx = pickLeadRealCaptureIndex(validReals, "light");
+            const lead = validReals[leadIdx] ?? validReals[0]!;
             const validDesigns = [
                 ...ev.references.filter((r) => r.isImage || r.openableInIframe),
                 ...ev.designCaptures,
             ];
             map.set(node.nodeId, {
-                url: validReals[0]!.url!,
-                label: validReals[0]!.label,
+                url: lead.url!,
+                label: lead.label,
                 totalReal: validReals.length,
                 totalDesign: validDesigns.length,
             });
@@ -614,7 +617,7 @@ const galleryNodes = computed(() =>
                                                     :class="dotOfTone(layoutByNode.get(node.nodeId)?.tone ?? 'standby')"
                                                     aria-hidden="true"
                                                 />
-                                                <span class="font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+                                                <span class="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
                                                     {{ node.nodeId }}
                                                 </span>
                                                 <span class="swim-title">{{ node.title }}</span>
@@ -1233,6 +1236,7 @@ const galleryNodes = computed(() =>
 }
 
 .swim-title {
+    min-width: 0;
     font-size: 12.5px;
     font-weight: 500;
     color: var(--text-main);

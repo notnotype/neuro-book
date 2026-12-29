@@ -1,10 +1,19 @@
 import {describe, expect, test} from "bun:test";
 import {
     buildNodeEvidenceItems,
+    buildPlainPostureText,
+    buildSmoothCorridorCurve,
+    computeCausalChain,
+    computeSwimlaneBarLayout,
     formatCommandError,
+    formatQuotaShortLabel,
     getChangeApprovalGate,
+    groupNodesIntoSwimlanes,
     isTerminalChangeStatus,
     pickDefaultNodeId,
+    pickLeadRealCaptureIndex,
+    resolveNodeBadgeLabel,
+    resolveNodeVisualTone,
     shouldAcceptSnapshot,
     type SwarmApiStateData,
 } from "../src/web/host/swarm.js";
@@ -68,8 +77,51 @@ function makeMockData(
                 mergedNodeIds: [],
                 mergeQueue: [],
             },
-            cockpit: {} as SwarmApiStateData["snapshot"]["cockpit"],
-            teams: [],
+            cockpit: {
+                agents: {active: 0, standby: nodes.length, externalObserved: 0, completed: 0, needsOwner: 0, effectiveCap: 16, hardCap: 32},
+                budget: {
+                    totalCalls: 256,
+                    spentCalls: 0,
+                    reservedCalls: 0,
+                    availableCalls: 256,
+                    historicalImport: null,
+                    pools: {
+                        mainline: {allocated: 179, spent: 0, reserved: 0, available: 179},
+                        rework: {allocated: 51, spent: 0, reserved: 0, available: 51},
+                        dynamicReserve: {allocated: 26, spent: 2, reserved: 0, available: 24},
+                    },
+                    auditBudget: {allocated: 14, spent: 0, reserved: 0, available: 14},
+                },
+                hostTelemetry: {
+                    sampledAt: "2026-12-29T07:00:00Z",
+                    cpuCores: 8,
+                    totalMemoryGiB: 15.3,
+                    availableMemoryGiB: 6.2,
+                    swapTotalGiB: 23,
+                    swapUsedGiB: 1.4,
+                    swapGrowthMiBPerMin: 0,
+                    load1m: 1.5,
+                    limitingGate: "none",
+                },
+                permits: {
+                    buildTypecheck: {inUse: 0, limit: 1},
+                    browserPreview: {inUse: 0, limit: 1},
+                },
+                quotas: [],
+            } as unknown as SwarmApiStateData["snapshot"]["cockpit"],
+            teams: [
+                {
+                    teamId: "T1-alpha",
+                    name: "甲组核心战队",
+                    tier: 1,
+                    status: "standby",
+                    allocatedCalls: 40,
+                    spentCalls: 3,
+                    reservedCalls: 0,
+                    activeAgents: 0,
+                    nodeIds: nodes.map((n) => n.nodeId),
+                },
+            ],
             nodes,
             handoffSlices: [],
             notifications: [],
@@ -77,7 +129,54 @@ function makeMockData(
             ownerCommands: [],
             recentEvents: [],
         },
-        topology: {} as SwarmApiStateData["topology"],
+        topology: {
+            swarmId: "generic-swarm",
+            topologyRevision: 1,
+            title: "通用蜂群测试总控",
+            description: null,
+            integrationBranch: "integration/generic",
+            integrationWorktreeName: null,
+            workRef: {workId: "w00099-generic", title: "Generic Work"},
+            organization: {
+                l1DomainTeams: [
+                    {
+                        teamId: "T1-alpha",
+                        name: "甲组核心战队",
+                        description: "独立子域",
+                        ownedPaths: ["packages/alpha/**"],
+                        subBudget: {allocatedCalls: 40, maxParallelAgents: 4},
+                    },
+                ],
+                independentAudit: {
+                    auditorId: "A0-Audit",
+                    name: "独立审计席",
+                    vetoPower: true,
+                    subBudget: {allocatedCalls: 14, maxParallelAgents: 2},
+                },
+                mergeTrain: {
+                    mode: "single-channel",
+                    gate1: {name: "Gate 1 编译门禁"},
+                    gate2: {name: "Gate 2 终验门禁"},
+                },
+            },
+            ownershipPolicy: {mode: "disjoint", frozenOverlapGrants: []},
+            nodes: nodes.map((n) => ({
+                id: n.nodeId,
+                title: n.title,
+                description: `描述 ${n.nodeId}`,
+                kind: n.kind,
+                deliverableKind: n.deliverableKind,
+                wave: n.wave,
+                parentTeamId: n.parentTeamId,
+                tier: n.tier,
+                ownedPaths: [`packages/${n.nodeId.toLowerCase()}/**`],
+                dependsOn: n.canonicalDependsOn,
+                heavyClass: "light",
+                subBudget: {maxCalls: 12, maxParallelAgents: 2},
+                modelAssignment: null,
+                acceptance: {criteria: ["验收通过"], requiresVisualEvidence: false},
+            })),
+        } as unknown as SwarmApiStateData["topology"],
         policy: {} as SwarmApiStateData["policy"],
         evidenceUrls: {
             references: {
@@ -183,6 +282,28 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
         expect(items.designCaptures.map((i) => i.id)).toEqual(["cap:cap-design-1"]);
         expect(items.baseCaptures.map((i) => i.id)).toEqual(["cap:cap-base-1"]);
         expect(items.references.length).toBe(2);
+
+        // pickLeadRealCaptureIndex：16:10 舞台与展板优先横屏亮色桌面图，避免先选中窄竖屏手机图
+        const mobileShot = {
+            ...items.realCaptures[0]!,
+            id: "cap:mob",
+            theme: "light" as const,
+            capture: {...cap("mob"), viewport: "mobile" as const, width: 390, height: 844},
+        };
+        const darkDesktopShot = {
+            ...items.realCaptures[0]!,
+            id: "cap:dark-desk",
+            theme: "dark" as const,
+            capture: {...cap("dark-desk"), viewport: "desktop" as const, width: 1440, height: 900, theme: "dark" as const},
+        };
+        const lightDesktopShot = {
+            ...items.realCaptures[0]!,
+            id: "cap:light-desk",
+            theme: "light" as const,
+            capture: {...cap("light-desk"), viewport: "desktop" as const, width: 1440, height: 900, theme: "light" as const},
+        };
+        expect(pickLeadRealCaptureIndex([mobileShot, darkDesktopShot, lightDesktopShot], "light")).toBe(2);
+        expect(pickLeadRealCaptureIndex([mobileShot, darkDesktopShot, lightDesktopShot], "dark")).toBe(1);
     });
 
     test("getChangeApprovalGate + isTerminalChangeStatus + formatCommandError：严守状态机并输出人话提示", () => {
@@ -221,5 +342,109 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
         expect(err409).not.toContain("HTTP");
         expect(err0).not.toContain("HTTP");
         expect(err409).toContain("重新核对");
+    });
+
+    test("groupNodesIntoSwimlanes：按领域战队分组，并为运行期动态热插未归队节点自动生成兜底泳道行", () => {
+        const n1 = makeNode("Alpha-1", {parentTeamId: "T1-alpha"});
+        const nDyn = makeNode("Hotfix-9", {parentTeamId: "T9-unregistered"});
+        const rows = groupNodesIntoSwimlanes(makeMockData([n1, nDyn]));
+
+        expect(rows.length).toBe(2);
+        expect(rows[0]?.shortCode).toBe("T1");
+        expect(rows[0]?.displayName).toBe("甲组核心");
+        expect(rows[0]?.nodes.map((n) => n.nodeId)).toEqual(["Alpha-1"]);
+
+        expect(rows[1]?.teamId).toBe("dyn-pool");
+        expect(rows[1]?.nodes.map((n) => n.nodeId)).toEqual(["Hotfix-9"]);
+    });
+
+    test("computeSwimlaneBarLayout + resolveNodeVisualTone/Badge：按 Tier 0/1/2 与同层依赖深度动态算位，零硬编码节点名", () => {
+        const base = makeNode("K0-Base", {tier: 0, executionStatus: "completed", integrationStatus: "merged"});
+        const domainRun = makeNode("M1-Run", {tier: 1, executionStatus: "running", callsSpent: 6, canonicalDependsOn: ["K0-Base"]});
+        const shell = makeNode("G2-Shell", {tier: 2, canonicalDependsOn: ["M1-Run"]});
+        const gate = makeNode("G2-FinalGate", {tier: 2, deliverableKind: "gate", canonicalDependsOn: ["G2-Shell"]});
+
+        const data = makeMockData([base, domainRun, shell, gate]);
+        const layBase = computeSwimlaneBarLayout(base, data);
+        const layRun = computeSwimlaneBarLayout(domainRun, data);
+        const layShell = computeSwimlaneBarLayout(shell, data);
+        const layGate = computeSwimlaneBarLayout(gate, data);
+
+        // Tier 0 落在底座就绪区（0..26.8%），已合入为 merged 满进度
+        expect(layBase.left).toBeLessThan(5);
+        expect(layBase.left + layBase.width).toBeLessThan(26.8);
+        expect(layBase.tone).toBe("merged");
+        expect(layBase.fillPct).toBe(100);
+
+        // Tier 1 运行中落在并行实装区（26.8..69%），按 6/12 计算出 50%
+        expect(layRun.left).toBeGreaterThan(26.8);
+        expect(layRun.fillPct).toBe(50);
+        expect(layRun.pctLabel).toBe("50%");
+        expect(resolveNodeVisualTone(domainRun)).toBe("running");
+
+        // Tier 2 同层依赖节点向右自动错位，避免重叠穿字
+        expect(layShell.left).toBeGreaterThanOrEqual(70);
+        expect(layGate.left).toBeGreaterThan(layShell.left);
+        expect(resolveNodeBadgeLabel(gate)).toBe("终验守候");
+    });
+
+    test("computeCausalChain + buildSmoothCorridorCurve：递归追踪上下游因果链与总装输送边，生成平滑走廊贝塞尔曲线", () => {
+        const n0 = makeNode("N0");
+        const n1 = makeNode("N1", {canonicalDependsOn: ["N0"]});
+        const n2 = makeNode("N2", {canonicalDependsOn: ["N1"]});
+        const nSide = makeNode("NSide");
+
+        const chain = computeCausalChain("N1", [n0, n1, n2, nSide], ["N1"], []);
+        expect([...chain.ancestors]).toEqual(["N0"]);
+        expect([...chain.descendants]).toEqual(["N2"]);
+        expect(chain.activeEdges.has("N0->N1")).toBe(true);
+        expect(chain.activeEdges.has("N1->N2")).toBe(true);
+        expect(chain.activeEdges.has("N1=>train:N1")).toBe(true);
+        expect(chain.ancestors.has("NSide")).toBe(false);
+
+        // 水平近似直连使用 L，跨行正偏移走走廊 C 曲线，同泳道走 elbow
+        expect(buildSmoothCorridorCurve({x: 100, y: 50}, {x: 220, y: 51}, "corridor")).toContain(" L ");
+        expect(buildSmoothCorridorCurve({x: 100, y: 50}, {x: 240, y: 140}, "corridor")).toContain(" C ");
+        expect(buildSmoothCorridorCurve({x: 180, y: 80}, {x: 210, y: 130}, "elbow")).toContain(" C ");
+    });
+
+    test("formatQuotaShortLabel + buildPlainPostureText：输出直白人话态势概况与聚焦节点因果解读", () => {
+        expect(formatQuotaShortLabel("antigravity:gemini-weekly", "antigravity")).toBe("Gemini");
+        expect(formatQuotaShortLabel("antigravity:3p-5h", "antigravity")).toBe("AGY 3p");
+        expect(formatQuotaShortLabel("claude:max-5x", "claude")).toBe("Claude Max");
+        expect(formatQuotaShortLabel("custom:pool-a", "vendorX")).toBe("vendorX · pool-a");
+
+        const n0 = makeNode("N0", {title: "公共原语基座"});
+        const n1 = makeNode("N1", {title: "章节编排画布", canonicalDependsOn: ["N0"]});
+        const data = makeMockData([n0, n1]);
+
+        const idleText = buildPlainPostureText({
+            data,
+            focusNodeId: null,
+            connectionHealth: "live",
+            pollError: null,
+            writeDisabledReason: null,
+        });
+        expect(idleText).toContain("就绪待命");
+        expect(idleText).toContain("2 个席位已登记");
+
+        const causalText = buildPlainPostureText({
+            data,
+            focusNodeId: "N1",
+            connectionHealth: "live",
+            pollError: null,
+            writeDisabledReason: null,
+        });
+        expect(causalText).toContain("因果解读 · 章节编排画布");
+        expect(causalText).toContain("公共原语基座");
+
+        const errText = buildPlainPostureText({
+            data,
+            focusNodeId: null,
+            connectionHealth: "error",
+            pollError: "socket closed",
+            writeDisabledReason: "轮询连接异常",
+        });
+        expect(errText).toContain("轮询连接异常");
     });
 });

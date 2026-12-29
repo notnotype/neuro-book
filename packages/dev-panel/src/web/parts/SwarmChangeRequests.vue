@@ -178,7 +178,7 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
 <template>
     <section
         id="swarm-popover-cr"
-        class="top-anchored-popover glass-popover w-[min(496px,calc(100vw-28px))] p-4"
+        class="top-anchored-popover glass-popover w-[min(490px,calc(100vw-28px))] p-4"
         :data-open="open"
         aria-label="原语申购与变更审批"
         data-testid="swarm-change-requests"

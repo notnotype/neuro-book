@@ -211,7 +211,7 @@ export function getChangeApprovalGate(
     }
     if (cr.kind === "agent_primitive_request") {
         if (detail?.kind === "agent_primitive_request" && detail.primitiveRequestDetail.deduplication.auditDecision === "pending") {
-            return {canApprove: false, reason: "待 C-Audit 验重与系统试算"};
+            return {canApprove: false, reason: "待独立审计验重与系统试算"};
         }
         if (cr.status !== "validating") {
             return {canApprove: false, reason: "待系统完成拓扑与预算试算"};
@@ -383,6 +383,29 @@ export function buildNodeEvidenceItems(node: NodeLiveState, data: SwarmApiStateD
         baseCaptures,
         allItems: [...realCaptures, ...references, ...designCaptures, ...baseCaptures],
     };
+}
+
+/**
+ * 为 16:10 横屏审片舞台、视觉展板与泳道微缩帧挑选最佳代表实拍图索引：
+ * 优先「横屏桌面且匹配当前亮暗主题」→「任意横屏桌面」→「匹配当前主题」→ 首张（0），避免窄竖屏手机图在 16:10 画幅两侧留黑。
+ */
+export function pickLeadRealCaptureIndex(
+    items: readonly VisualEvidenceItem[],
+    preferredTheme: "light" | "dark" = "light",
+): number {
+    if (items.length <= 1) return 0;
+    const isLandscape = (item: VisualEvidenceItem): boolean => {
+        if (!item.capture) return true;
+        if (item.capture.viewport === "mobile") return false;
+        return item.capture.width >= item.capture.height;
+    };
+    const themedLandscape = items.findIndex((item) => isLandscape(item) && item.theme === preferredTheme);
+    if (themedLandscape >= 0) return themedLandscape;
+    const anyLandscape = items.findIndex((item) => isLandscape(item));
+    if (anyLandscape >= 0) return anyLandscape;
+    const themedAny = items.findIndex((item) => item.theme === preferredTheme);
+    if (themedAny >= 0) return themedAny;
+    return 0;
 }
 
 export function formatShortTime(iso: string | null | undefined): string {

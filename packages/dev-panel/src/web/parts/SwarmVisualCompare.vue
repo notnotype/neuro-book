@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import {
+    IconButton,
+    ViewSwitch,
+    type ViewSwitchOption,
+    type ViewSwitchValue,
+} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 import {
     buildNodeEvidenceItems,
@@ -8,6 +14,7 @@ import {
     DISPOSITION_LABELS,
     getChangeApprovalGate,
     isTerminalChangeStatus,
+    pickLeadRealCaptureIndex,
     resolveNodeVisualTone,
     teamForNode,
     type SwarmApiStateData,
@@ -129,7 +136,10 @@ function isImgAvailable(item: VisualEvidenceItem | null): boolean {
 }
 
 watch(() => node.value?.nodeId, () => {
-    selectedRealIndex.value = 0;
+    const preferredTheme = typeof document !== "undefined" && document.documentElement.getAttribute("data-nb-appearance") === "dark"
+        ? "dark"
+        : "light";
+    selectedRealIndex.value = pickLeadRealCaptureIndex(realCandidates.value, preferredTheme);
     selectedDesignIndex.value = 0;
     selectedBaseIndex.value = 0;
     selectedProtoIndex.value = 0;
@@ -178,6 +188,74 @@ const stageCaptionText = computed(() => {
     if (!item) return "暂无选中图像";
     return `${item.label}${item.metaText ? ` · ${item.metaText}` : ""}`;
 });
+
+const evidenceSideOptions = computed<ViewSwitchOption[]>(() => {
+    const opts: ViewSwitchOption[] = [
+        {
+            value: "real",
+            label: "2× 真机实拍",
+            iconClass: "i-lucide-camera",
+            count: realCandidates.value.length > 0 ? `${selectedRealIndex.value + 1}/${realCandidates.value.length}` : undefined,
+            disabled: realCandidates.value.length === 0,
+            testId: "swarm-flip-real",
+        },
+        {
+            value: "design",
+            label: "定案原稿",
+            iconClass: "i-lucide-swatch-book",
+            count: designCandidates.value.length > 0 ? `${selectedDesignIndex.value + 1}/${designCandidates.value.length}` : undefined,
+            disabled: designCandidates.value.length === 0,
+            testId: "swarm-flip-design",
+        },
+    ];
+    if (baseCandidates.value.length > 0) {
+        opts.push({
+            value: "base",
+            label: "改造前基线",
+            iconClass: "i-lucide-history",
+            count: `${selectedBaseIndex.value + 1}/${baseCandidates.value.length}`,
+            testId: "swarm-flip-base",
+        });
+    }
+    return opts;
+});
+
+const compareModeOptions = computed<ViewSwitchOption[]>(() => {
+    const opts: ViewSwitchOption[] = [
+        {value: "flip", label: "0ms 瞬切", iconClass: "i-lucide-layers", testId: "compare-mode-instant"},
+        {value: "split", label: "并排对照", iconClass: "i-lucide-columns-2", testId: "compare-mode-side"},
+    ];
+    if (protoCandidates.value.length > 0) {
+        opts.push({value: "live-proto", label: "4401 活原型", iconClass: "i-lucide-globe", testId: "compare-mode-proto"});
+    }
+    return opts;
+});
+
+const l2TabOptions: readonly ViewSwitchOption[] = [
+    {value: "scope", label: "文件写权范围", iconClass: "i-lucide-folder-lock", testId: "swarm-l2-scope"},
+    {value: "slice", label: "交接切片与提交", iconClass: "i-lucide-git-branch", testId: "swarm-l2-slice"},
+    {value: "audit", label: "审计验收条款", iconClass: "i-lucide-shield-check", testId: "swarm-l2-audit"},
+];
+
+function onSelectEvidenceSide(val: ViewSwitchValue): void {
+    if (val === "real" || val === "design" || val === "base") {
+        activeSide.value = val;
+        if (compareMode.value === "live-proto") compareMode.value = "flip";
+    }
+}
+
+function onSelectCompareMode(val: ViewSwitchValue): void {
+    if (val === "flip" || val === "split" || val === "live-proto") {
+        compareMode.value = val;
+    }
+}
+
+function onSelectL2Tab(val: ViewSwitchValue): void {
+    if (val === "scope" || val === "slice" || val === "audit") {
+        l2Tab.value = val;
+        l2Collapsed.value = false;
+    }
+}
 
 /** 关联该节点的已就绪待拍板原语申购（可在抽屉进展条一键拍板）。 */
 const relatedReadyCr = computed(() => {
@@ -367,29 +445,25 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                     <!-- S03 免关抽屉连翻控制 + 扩宽审片 + 暂停/恢复 + 关闭 -->
                     <div class="flex shrink-0 items-center gap-1.5">
                         <div class="inline-flex items-center gap-0.5 rounded-[var(--radius-button-md)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-1 py-0.5">
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-quiet nb-btn-icon-sm"
+                            <IconButton
+                                size="xs"
+                                icon-class="i-lucide-chevron-up"
                                 aria-label="上一席代理"
                                 title="上一席代理（↑）"
                                 data-testid="swarm-drawer-prev"
                                 @click="stepNode(-1)"
-                            >
-                                <span class="i-lucide-chevron-up size-3.5" aria-hidden="true" />
-                            </button>
+                            />
                             <span class="tabular px-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
                                 {{ nodeIndex + 1 }} / {{ nodes.length }}
                             </span>
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-quiet nb-btn-icon-sm"
+                            <IconButton
+                                size="xs"
+                                icon-class="i-lucide-chevron-down"
                                 aria-label="下一席代理"
                                 title="下一席代理（↓）"
                                 data-testid="swarm-drawer-next"
                                 @click="stepNode(1)"
-                            >
-                                <span class="i-lucide-chevron-down size-3.5" aria-hidden="true" />
-                            </button>
+                            />
                         </div>
 
                         <button
@@ -425,16 +499,14 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                             </span>
                         </button>
 
-                        <button
-                            type="button"
-                            class="nb-btn nb-btn-quiet nb-btn-icon-sm"
+                        <IconButton
+                            size="sm"
+                            icon-class="i-lucide-x"
                             aria-label="关闭检视抽屉"
                             title="关闭（Esc）"
                             data-testid="swarm-drawer-close"
                             @click="emit('close')"
-                        >
-                            <span class="i-lucide-x size-3.5" aria-hidden="true" />
-                        </button>
+                        />
                     </div>
                 </header>
 
@@ -496,91 +568,26 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                     <!-- 2A. S04 16:10 宽幅审片级 0ms 瞬切视觉舞台（有视觉证据时显示） -->
                     <div v-if="hasVisualStage" class="flex flex-col gap-2.5" data-testid="swarm-visual-stage">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <!-- 面切换：2× 真机实拍 / 定案原稿 / 改造前基线（严格分离） -->
-                            <div class="unboxed-switch" role="tablist" aria-label="视觉证据面切换">
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    class="unboxed-switch-btn is-compact"
-                                    :aria-selected="compareMode !== 'live-proto' && activeSide === 'real'"
-                                    :disabled="realCandidates.length === 0"
-                                    data-testid="swarm-flip-real"
-                                    @click="activeSide = 'real'; if (compareMode === 'live-proto') compareMode = 'flip'"
-                                >
-                                    <span class="i-lucide-camera size-3" aria-hidden="true" />
-                                    <span class="zero-shift-text" data-text="2× 真机实拍"><span>2× 真机实拍</span></span>
-                                    <span v-if="realCandidates.length > 0" class="tabular font-mono text-[11px] text-[var(--text-muted)]">
-                                        {{ selectedRealIndex + 1 }}/{{ realCandidates.length }}
-                                    </span>
-                                </button>
+                            <!-- L2 ViewSwitch：面切换（2× 真机实拍 / 定案原稿 / 改造前基线，严格分离） -->
+                            <ViewSwitch
+                                :model-value="compareMode === 'live-proto' ? null : activeSide"
+                                size="xs"
+                                aria-label="视觉证据面切换"
+                                item-class="h-[calc(var(--control-h-sm)-2px)] rounded-[var(--radius-button-sm)] px-2"
+                                :options="evidenceSideOptions"
+                                @update:model-value="onSelectEvidenceSide"
+                            />
 
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    class="unboxed-switch-btn is-compact"
-                                    :aria-selected="compareMode !== 'live-proto' && activeSide === 'design'"
-                                    :disabled="designCandidates.length === 0"
-                                    data-testid="swarm-flip-design"
-                                    @click="activeSide = 'design'; if (compareMode === 'live-proto') compareMode = 'flip'"
-                                >
-                                    <span class="i-lucide-swatch-book size-3" aria-hidden="true" />
-                                    <span class="zero-shift-text" data-text="定案原稿"><span>定案原稿</span></span>
-                                    <span v-if="designCandidates.length > 0" class="tabular font-mono text-[11px] text-[var(--text-muted)]">
-                                        {{ selectedDesignIndex + 1 }}/{{ designCandidates.length }}
-                                    </span>
-                                </button>
-
-                                <button
-                                    v-if="baseCandidates.length > 0"
-                                    type="button"
-                                    role="tab"
-                                    class="unboxed-switch-btn is-compact"
-                                    :aria-selected="compareMode !== 'live-proto' && activeSide === 'base'"
-                                    data-testid="swarm-flip-base"
-                                    @click="activeSide = 'base'; if (compareMode === 'live-proto') compareMode = 'flip'"
-                                >
-                                    <span class="i-lucide-history size-3" aria-hidden="true" />
-                                    <span class="zero-shift-text" data-text="改造前基线"><span>改造前基线</span></span>
-                                    <span class="tabular font-mono text-[11px] text-[var(--text-muted)]">
-                                        {{ selectedBaseIndex + 1 }}/{{ baseCandidates.length }}
-                                    </span>
-                                </button>
-                            </div>
-
-                            <!-- 叠图瞬切 / 并排对照 / 4401 活原型（相邻项 0.00px 挪位） -->
-                            <div class="unboxed-switch shrink-0" role="group" aria-label="对照显示方式">
-                                <button
-                                    type="button"
-                                    class="unboxed-switch-btn is-compact"
-                                    :data-active="compareMode === 'flip'"
-                                    data-testid="compare-mode-instant"
-                                    @click="compareMode = 'flip'"
-                                >
-                                    <span class="i-lucide-layers size-3" aria-hidden="true" />
-                                    <span class="zero-shift-text" data-text="0ms 瞬切"><span>0ms 瞬切</span></span>
-                                </button>
-                                <button
-                                    type="button"
-                                    class="unboxed-switch-btn is-compact"
-                                    :data-active="compareMode === 'split'"
-                                    data-testid="compare-mode-side"
-                                    @click="compareMode = 'split'"
-                                >
-                                    <span class="i-lucide-columns-2 size-3" aria-hidden="true" />
-                                    <span class="zero-shift-text" data-text="并排对照"><span>并排对照</span></span>
-                                </button>
-                                <button
-                                    v-if="protoCandidates.length > 0"
-                                    type="button"
-                                    class="unboxed-switch-btn is-compact"
-                                    :data-active="compareMode === 'live-proto'"
-                                    data-testid="compare-mode-proto"
-                                    @click="compareMode = 'live-proto'"
-                                >
-                                    <span class="i-lucide-globe size-3" aria-hidden="true" />
-                                    <span class="zero-shift-text" data-text="4401 活原型"><span>4401 活原型</span></span>
-                                </button>
-                            </div>
+                            <!-- L2 ViewSwitch：叠图瞬切 / 并排对照 / 4401 活原型（相邻项 0.00px 挪位） -->
+                            <ViewSwitch
+                                :model-value="compareMode"
+                                size="xs"
+                                aria-label="对照显示方式"
+                                class="shrink-0"
+                                item-class="h-[calc(var(--control-h-sm)-2px)] rounded-[var(--radius-button-sm)] px-2"
+                                :options="compareModeOptions"
+                                @update:model-value="onSelectCompareMode"
+                            />
                         </div>
 
                         <!-- 模式 1：刻意 0ms 瞬切叠图视口（预挂载图像层，仅切 visibility，零 transition） -->
@@ -780,7 +787,7 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                             </button>
                         </div>
 
-                        <!-- 多张截图与原稿快速选片条（例如 S4-Workflow 的 10 张 2× 真机图） -->
+                        <!-- 多张截图与原稿快速选片条（按已登记真机图集与原稿动态排列） -->
                         <div v-if="realCandidates.length > 1 || designCandidates.length > 1 || baseCandidates.length > 0" class="flex flex-col gap-1.5 pt-1">
                             <div v-if="realCandidates.length > 0" class="nb-scroll relative flex items-center gap-1.5 overflow-x-auto pb-1">
                                 <span class="tabular shrink-0 text-[11px] font-medium text-[var(--text-muted)]">真机 ({{ realCandidates.length }})：</span>
@@ -871,38 +878,14 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                     <!-- 3. S08 底部安静 L2 工程详情（三档文件写权 / 交接切片与提交 / 审计验收条款） -->
                     <div class="border-t border-[var(--divider)] pt-2.5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="unboxed-switch" role="tablist" aria-label="L2 工程详情标签">
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    class="unboxed-switch-btn is-compact"
-                                    :aria-selected="l2Tab === 'scope'"
-                                    @click="l2Tab = 'scope'; l2Collapsed = false"
-                                >
-                                    <span class="i-lucide-folder-lock size-3" aria-hidden="true" />
-                                    <span class="zero-shift-text" data-text="文件写权范围"><span>文件写权范围</span></span>
-                                </button>
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    class="unboxed-switch-btn is-compact"
-                                    :aria-selected="l2Tab === 'slice'"
-                                    @click="l2Tab = 'slice'; l2Collapsed = false"
-                                >
-                                    <span class="i-lucide-git-branch size-3" aria-hidden="true" />
-                                    <span class="zero-shift-text" data-text="交接切片与提交"><span>交接切片与提交</span></span>
-                                </button>
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    class="unboxed-switch-btn is-compact"
-                                    :aria-selected="l2Tab === 'audit'"
-                                    @click="l2Tab = 'audit'; l2Collapsed = false"
-                                >
-                                    <span class="i-lucide-shield-check size-3" aria-hidden="true" />
-                                    <span class="zero-shift-text" data-text="审计验收条款"><span>审计验收条款</span></span>
-                                </button>
-                            </div>
+                            <ViewSwitch
+                                :model-value="l2Tab"
+                                size="xs"
+                                aria-label="L2 工程详情标签"
+                                item-class="h-[calc(var(--control-h-sm)-2px)] rounded-[var(--radius-button-sm)] px-2"
+                                :options="l2TabOptions"
+                                @update:model-value="onSelectL2Tab"
+                            />
 
                             <button
                                 type="button"
@@ -1224,69 +1207,6 @@ defineExpose({flipInstant, stepEvidence, stepNode});
     border-color: var(--accent-main);
     background-color: var(--accent-bg);
     color: var(--text-main);
-}
-
-.unboxed-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-}
-.unboxed-switch-btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 8.5px;
-    border-radius: var(--radius-button-sm);
-    border: 1px solid transparent;
-    background-color: transparent;
-    color: var(--text-secondary);
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        border-color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout);
-}
-.unboxed-switch-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-}
-.unboxed-switch-btn:hover:not(:disabled):not([aria-selected="true"]):not([data-active="true"]) {
-    background-color: color-mix(in srgb, var(--text-main) 5%, transparent);
-    color: var(--text-main);
-}
-.unboxed-switch-btn[aria-selected="true"],
-.unboxed-switch-btn[data-active="true"] {
-    background-color: var(--bg-panel);
-    color: var(--text-main);
-    border-color: var(--border-color);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 9%, transparent);
-}
-
-.zero-shift-text {
-    display: inline-grid;
-    align-items: center;
-    justify-items: center;
-}
-.zero-shift-text > span {
-    grid-area: 1 / 1;
-}
-.zero-shift-text::after {
-    content: attr(data-text);
-    grid-area: 1 / 1;
-    font-weight: 600;
-    visibility: hidden;
-    pointer-events: none;
-    user-select: none;
-    height: 0;
-    overflow: hidden;
 }
 
 .nb-btn {

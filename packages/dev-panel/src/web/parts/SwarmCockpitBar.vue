@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import {
+    Button,
+    IconButton,
+    ViewSwitch,
+    type ViewSwitchOption,
+    type ViewSwitchValue,
+} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import {isPlainClick, workHref} from "../host/routes.js";
 import {
@@ -133,6 +140,44 @@ const syncTimeText = computed(() => {
     return `同步 ${t}`;
 });
 
+const viewSwitchOptions = computed<ViewSwitchOption[]>(() => [
+    {value: "swimlane", label: "并行泳道", iconClass: "i-lucide-sliders-horizontal", testId: "swarm-view-swimlane"},
+    {value: "gallery", label: "视觉展板", iconClass: "i-lucide-layout-grid", count: props.visualNodesCount, testId: "swarm-view-gallery"},
+    {value: "org", label: "四级架构", iconClass: "i-lucide-network", testId: "swarm-view-org"},
+]);
+
+function onSelectView(val: ViewSwitchValue): void {
+    if (val === "swimlane" || val === "gallery" || val === "org") {
+        emit("update:activeView", val);
+    }
+}
+
+function formatLimitingGateLabel(gate: string): string {
+    switch (gate) {
+    case "none":
+    case "hard_cap":
+        return "双闸畅通";
+    case "ram":
+    case "gate_a":
+        return "内存水位限速";
+    case "load":
+        return "系统负载限速";
+    case "swap":
+        return "交换分区保护";
+    case "token":
+    case "quota":
+        return "模型配额保护";
+    default:
+        return "双闸平稳";
+    }
+}
+
+function formatRoutingModeLabel(mode: string): string {
+    if (mode === "normal") return "常态均衡路由";
+    if (mode.includes("drain")) return "周期余量优先消耗";
+    return mode;
+}
+
 const pulseStatusBanner = computed(() => {
     if (props.connectionHealth === "error" || props.connectionHealth === "stale") {
         return {dot: "dot-paused", toneCls: "text-[var(--status-danger)]", label: "轮询异常 · 已锁写保护"};
@@ -140,10 +185,11 @@ const pulseStatusBanner = computed(() => {
     if (isPaused.value) {
         return {dot: "dot-paused", toneCls: "text-[var(--status-warning)]", label: "全局调度已手动暂停"};
     }
+    const gateNote = formatLimitingGateLabel(telemetry.value.limitingGate);
     if (snap.value.lifecyclePhase === "standby" && agents.value.active === 0) {
-        return {dot: "dot-standby", toneCls: "text-[var(--text-secondary)]", label: `待命就绪 · 限制闸 ${telemetry.value.limitingGate}`};
+        return {dot: "dot-standby", toneCls: "text-[var(--text-secondary)]", label: `待命就绪 · ${gateNote}`};
     }
-    return {dot: "dot-merged", toneCls: "text-[var(--status-success)]", label: `双闸放行 · 限制闸 ${telemetry.value.limitingGate}`};
+    return {dot: "dot-merged", toneCls: "text-[var(--status-success)]", label: `自动扩缩正常 · ${gateNote}`};
 });
 
 const activeModeInfo = computed(() => props.data.policy.modes[props.data.policy.activeMode] ?? null);
@@ -153,8 +199,15 @@ function quotaBarPct(used: number | null): number {
     return Math.max(0, Math.min(100, used));
 }
 
-function quotaStatusNote(status: string, note?: string | null): string {
-    if (note) return note;
+function quotaStatusNote(status: string, note: string | null | undefined, shortLabel: string): string {
+    if (note) {
+        const trimmed = note.trim();
+        if (trimmed.toLowerCase().startsWith(shortLabel.toLowerCase())) {
+            const rest = trimmed.slice(shortLabel.length).replace(/^[\s·:-]+/u, "").trim();
+            if (rest) return rest;
+        }
+        return trimmed;
+    }
     switch (status) {
     case "drain_priority": return "优先消耗期";
     case "sleep_protect": return "低余量休眠保护";
@@ -178,77 +231,50 @@ function followWork(event: MouseEvent): void {
         <!-- 1. 单条器械顶栏（52px，--bg-sidebar，全屏仅 1 颗实心主按钮） -->
         <header class="topbar" data-testid="swarm-topbar">
             <div class="topbar-left">
-                <button
+                <IconButton
                     v-if="canExpandNav"
-                    type="button"
-                    class="nb-btn nb-btn-quiet nb-btn-icon-sm"
+                    size="sm"
+                    icon-class="i-lucide-panel-left-open"
                     aria-label="打开面板导航"
                     title="打开面板导航"
                     @click="emit('expand-nav')"
-                >
-                    <span class="i-lucide-panel-left-open size-3.5" aria-hidden="true" />
-                </button>
+                />
 
-                <a
+                <Button
+                    as="a"
                     :href="workHref(data.workId)"
-                    class="nb-btn nb-btn-quiet nb-btn-sm shrink-0 no-underline"
+                    variant="ghost"
+                    size="sm"
+                    icon-class="i-lucide-arrow-left"
+                    class="shrink-0"
                     :title="`返回 ${data.workId}`"
                     @click="followWork"
                 >
-                    <span class="i-lucide-arrow-left size-3.5" aria-hidden="true" />
                     <span class="hide-below-1120 font-mono">{{ data.workId.split("-")[0] }}</span>
-                </a>
+                </Button>
 
                 <h1 class="page-title truncate" :title="data.topology.title || snap.title">
                     {{ data.topology.title || snap.title }}
                 </h1>
 
-                <!-- 无灰底槽主视角切换（并行泳道 / 视觉展板 / 四级架构，相邻项 0.00px 跳变） -->
-                <nav class="unboxed-switch shrink-0" role="tablist" aria-label="总控台主视图切换">
-                    <button
-                        type="button"
-                        role="tab"
-                        class="unboxed-switch-btn"
-                        :aria-selected="activeView === 'swimlane'"
-                        data-testid="swarm-view-swimlane"
-                        @click="emit('update:activeView', 'swimlane')"
-                    >
-                        <span class="i-lucide-sliders-horizontal size-3.5" aria-hidden="true" />
-                        <span class="zero-shift-text" data-text="并行泳道"><span>并行泳道</span></span>
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        class="unboxed-switch-btn"
-                        :aria-selected="activeView === 'gallery'"
-                        data-testid="swarm-view-gallery"
-                        @click="emit('update:activeView', 'gallery')"
-                    >
-                        <span class="i-lucide-layout-grid size-3.5" aria-hidden="true" />
-                        <span class="zero-shift-text" data-text="视觉展板"><span>视觉展板</span></span>
-                        <span class="tabular inline-flex min-w-4 justify-center text-[11.5px] text-[var(--text-muted)]">
-                            {{ visualNodesCount }}
-                        </span>
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        class="unboxed-switch-btn"
-                        :aria-selected="activeView === 'org'"
-                        data-testid="swarm-view-org"
-                        @click="emit('update:activeView', 'org')"
-                    >
-                        <span class="i-lucide-network size-3.5" aria-hidden="true" />
-                        <span class="zero-shift-text" data-text="四级架构"><span>四级架构</span></span>
-                    </button>
-                </nav>
+                <!-- L2 ViewSwitch：无灰底槽主视角切换（并行泳道 / 视觉展板 / 四级架构，相邻项 0.00px 跳变） -->
+                <ViewSwitch
+                    :model-value="activeView"
+                    size="sm"
+                    aria-label="总控台主视图切换"
+                    class="shrink-0"
+                    item-class="h-[calc(var(--control-h-sm)+2px)] rounded-[var(--radius-button-md)] text-[length:12.5px]"
+                    :options="viewSwitchOptions"
+                    @update:model-value="onSelectView"
+                />
             </div>
 
             <div class="topbar-right">
                 <!-- 顶栏单行运行脉搏微胶囊 -->
-                <button
-                    type="button"
-                    class="nb-btn nb-btn-paper pulse-pill-btn tabular"
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    class="h-[calc(var(--control-h-sm)+4px)] gap-1.5 rounded-[var(--radius-pill)] border-[var(--border-color)] bg-[var(--bg-panel)] px-3 text-[length:12.5px] text-[color:var(--text-main)] shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-color)_6%,transparent)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] aria-expanded:border-[var(--border-strong)] tabular-nums"
                     :aria-expanded="openPopover === 'pulse'"
                     aria-controls="swarm-popover-pulse"
                     data-testid="swarm-pulse-trigger"
@@ -265,12 +291,13 @@ function followWork(event: MouseEvent): void {
                         总装 {{ trainCounts.merged }}/{{ trainCounts.denom }}
                     </span>
                     <span class="i-lucide-chevron-down size-3 text-[var(--text-muted)]" aria-hidden="true" />
-                </button>
+                </Button>
 
                 <!-- S06 原语申购与变更审批入口 -->
-                <button
-                    type="button"
-                    class="nb-btn nb-btn-paper cr-pill-trigger tabular"
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    class="h-[calc(var(--control-h-sm)+4px)] gap-1.5 rounded-[var(--radius-button-md)] border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 text-[length:12.5px] text-[color:var(--text-main)] shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-color)_6%,transparent)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] aria-expanded:border-[var(--border-strong)] tabular-nums"
                     :aria-expanded="openPopover === 'cr'"
                     aria-controls="swarm-popover-cr"
                     data-testid="swarm-cr-trigger"
@@ -279,32 +306,32 @@ function followWork(event: MouseEvent): void {
                     <span class="status-dot" :class="crBadge.dot" aria-hidden="true" />
                     <span>原语申购</span>
                     <span class="state-pill min-w-[44px]" :class="crBadge.pill">{{ crBadge.text }}</span>
-                </button>
+                </Button>
 
                 <!-- 昼夜纸墨切换钮 -->
-                <button
-                    type="button"
-                    class="nb-btn nb-btn-quiet nb-btn-icon"
+                <IconButton
+                    size="sm"
+                    class="h-[calc(var(--control-h-sm)+4px)] w-[calc(var(--control-h-sm)+4px)] rounded-[var(--radius-button-md)]"
+                    :icon-class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
                     aria-label="切换宣纸昼色与纸墨夜色"
                     title="切换宣纸昼色 / 纸墨夜色"
                     data-testid="swarm-theme-toggle"
                     @click="emit('toggle-appearance')"
-                >
-                    <span :class="appearance === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" class="size-4" aria-hidden="true" />
-                </button>
+                />
 
-                <!-- 全屏唯一实心主色按钮 -->
-                <button
-                    type="button"
-                    class="nb-btn nb-btn-primary"
+                <!-- 全屏唯一实心主色按钮（L2 Button primary） -->
+                <Button
+                    variant="primary"
+                    size="sm"
+                    icon-class="i-lucide-plus"
+                    class="h-[calc(var(--control-h-sm)+4px)] gap-1.5 rounded-[var(--radius-button-md)] px-3 text-[length:12.5px]"
                     :disabled="!canWrite"
                     :title="!canWrite ? (writeDisabledReason ?? '当前只读或连接异常') : undefined"
                     data-testid="swarm-open-inject-btn"
                     @click="emit('open-inject')"
                 >
-                    <span class="i-lucide-plus size-3.5" aria-hidden="true" />
-                    <span>新增需求</span>
-                </button>
+                    新增需求
+                </Button>
             </div>
         </header>
 
@@ -326,23 +353,24 @@ function followWork(event: MouseEvent): void {
                     {{ data.source === "live-ledger" ? "隔离账本" : "待命配置" }}
                 </span>
 
-                <button
-                    type="button"
-                    class="nb-btn nb-btn-quiet nb-btn-sm tabular"
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    class="h-[calc(var(--control-h-sm)-1px)] gap-1.5 px-2.5 tabular-nums"
                     title="立即同步最新蜂群快照（后台每 5 秒静默轮询，零卡片重排）"
                     data-testid="swarm-poll-status"
                     @click="emit('refresh')"
                 >
                     <span class="i-lucide-refresh-cw size-3" :class="syncing ? 'animate-spin' : ''" aria-hidden="true" />
                     <span>{{ syncTimeText }}</span>
-                </button>
+                </Button>
             </div>
         </div>
 
         <!-- 3. 顶栏锚定轻浮层 A：运行脉搏完整遥测 -->
         <section
             id="swarm-popover-pulse"
-            class="top-anchored-popover glass-popover w-[min(484px,calc(100vw-28px))] p-4"
+            class="top-anchored-popover glass-popover w-[min(476px,calc(100vw-28px))] p-4"
             :data-open="openPopover === 'pulse'"
             aria-label="运行脉搏与资源遥测详情"
             data-testid="swarm-popover-pulse"
@@ -390,7 +418,7 @@ function followWork(event: MouseEvent): void {
                             build {{ permits.buildTypecheck.inUse }}/{{ permits.buildTypecheck.limit }} · browser {{ permits.browserPreview.inUse }}/{{ permits.browserPreview.limit }}
                         </div>
                         <div class="mt-0.5 truncate text-[11px] text-[var(--text-muted)]" :title="activeModeInfo?.description ?? data.policy.activeMode">
-                            路由策略：{{ data.policy.activeMode }}
+                            构建与浏览器隔离 · {{ formatRoutingModeLabel(data.policy.activeMode) }}
                         </div>
                     </div>
                 </div>
@@ -450,7 +478,7 @@ function followWork(event: MouseEvent): void {
                             <span class="min-w-0 truncate font-medium text-[var(--text-main)]" :title="q.activeModeNote ?? q.bucket">
                                 {{ formatQuotaShortLabel(q.bucket, q.provider) }}
                                 <span class="ml-1 text-[11px] font-normal text-[var(--text-muted)]">
-                                    {{ quotaStatusNote(q.status, q.activeModeNote) }}
+                                    {{ quotaStatusNote(q.status, q.activeModeNote, formatQuotaShortLabel(q.bucket, q.provider)) }}
                                 </span>
                             </span>
                             <span class="tabular shrink-0 text-[var(--text-secondary)]">
@@ -539,150 +567,6 @@ function followWork(event: MouseEvent): void {
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
-}
-
-.unboxed-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-}
-
-.unboxed-switch-btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    height: 30px;
-    padding: 0 10px;
-    border-radius: var(--radius-button-md);
-    border: 1px solid transparent;
-    background-color: transparent;
-    color: var(--text-secondary);
-    font-size: 12.5px;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        border-color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout);
-}
-.unboxed-switch-btn:hover:not([aria-selected="true"]) {
-    background-color: color-mix(in srgb, var(--text-main) 5%, transparent);
-    color: var(--text-main);
-}
-.unboxed-switch-btn[aria-selected="true"] {
-    background-color: var(--bg-panel);
-    color: var(--text-main);
-    border-color: var(--border-color);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 9%, transparent);
-}
-
-.zero-shift-text {
-    display: inline-grid;
-    align-items: center;
-    justify-items: center;
-}
-.zero-shift-text > span {
-    grid-area: 1 / 1;
-}
-.zero-shift-text::after {
-    content: attr(data-text);
-    grid-area: 1 / 1;
-    font-weight: 600;
-    visibility: hidden;
-    pointer-events: none;
-    user-select: none;
-    height: 0;
-    overflow: hidden;
-}
-
-.nb-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 12px;
-    border-radius: var(--radius-button-md);
-    border: 1px solid transparent;
-    font-size: 12.5px;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        border-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout),
-        opacity var(--motion-fast) var(--ease-layout);
-}
-.nb-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-.nb-btn-sm {
-    height: 27px;
-    padding: 0 9px;
-    font-size: 12px;
-    border-radius: var(--radius-button-sm);
-}
-.nb-btn-icon {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-}
-.nb-btn-icon-sm {
-    width: 27px;
-    height: 27px;
-    padding: 0;
-    border-radius: var(--radius-button-sm);
-}
-
-.pulse-pill-btn {
-    border-radius: var(--radius-pill);
-    padding: 0 12px;
-}
-.cr-pill-trigger {
-    padding: 0 10px;
-}
-
-.nb-btn-primary {
-    background-color: var(--accent-main);
-    color: var(--text-inverse);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 26%, transparent);
-}
-.nb-btn-primary:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--accent-main) 90%, var(--text-main));
-    box-shadow: 0 2px 7px color-mix(in srgb, var(--accent-main) 34%, transparent);
-}
-
-.nb-btn-paper {
-    background-color: var(--bg-panel);
-    color: var(--text-main);
-    border-color: var(--border-color);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
-}
-.nb-btn-paper:hover:not(:disabled) {
-    background-color: var(--bg-hover);
-    border-color: var(--border-strong);
-}
-.nb-btn-paper[aria-expanded="true"] {
-    border-color: var(--border-strong);
-    background-color: var(--bg-panel);
-}
-
-.nb-btn-quiet {
-    background-color: transparent;
-    color: var(--text-secondary);
-}
-.nb-btn-quiet:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-main);
 }
 
 .status-dot {

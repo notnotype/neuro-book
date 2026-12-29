@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import {
+    Checkbox,
+    ChoiceGroup,
+    Field,
+    Input,
+    ModalDialog,
+    NumberInput,
+    Select,
+    Textarea,
+} from "@notnotype/nb-ui/components";
 import {computed, inject, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import {ApiError, getJson, sendJson} from "../host/api.js";
@@ -239,11 +249,6 @@ function openInjectDialog(): void {
     injectOpen.value = true;
 }
 
-function closeInjectDialog(): void {
-    if (injectBusy.value) return;
-    injectOpen.value = false;
-}
-
 function resetInjectForm(): void {
     injectTitle.value = "";
     injectDescription.value = "";
@@ -379,26 +384,24 @@ function onDocumentClick(): void {
 function onKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing) return;
 
-    // 唯一允许的修饰键快捷：⌘K / Ctrl+K 聚焦底部悬浮指挥条
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
-        if (!injectOpen.value && !document.querySelector("[role='dialog'], [role='alertdialog']")) {
-            event.preventDefault();
-            commandDockRef.value?.focusInput();
-        }
+    // 模态框（含 ModalDialog 及其脏表单放弃确认框）打开期间，交由 nb-ui 原语处理焦点环与 Escape
+    if (injectOpen.value || document.querySelector("[role='dialog'], [role='alertdialog']")) {
         return;
     }
 
-    // 任何带 Alt / Ctrl / Meta 的按键一律原样放行给浏览器（绝不劫持 Alt+← 返回键！）
+    // 唯一允许的修饰键快捷：⌘K / Ctrl+K 聚焦底部悬浮指挥条
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        commandDockRef.value?.focusInput();
+        return;
+    }
+
+    // 任何带 Alt / Ctrl / Meta / Shift 的按键一律原样放行给浏览器（绝不劫持 Alt+← 返回键！）
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
         return;
     }
 
     if (event.key === "Escape") {
-        if (injectOpen.value) {
-            event.preventDefault();
-            closeInjectDialog();
-            return;
-        }
         if (openPopover.value) {
             event.preventDefault();
             closePopover(true);
@@ -414,9 +417,6 @@ function onKeydown(event: KeyboardEvent): void {
             return;
         }
     }
-
-    if (injectOpen.value) return;
-    if (document.querySelector("[role='dialog'], [role='alertdialog']")) return;
 
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target && (isEditableTarget(target) || target.closest(INTERACTIVE_KEY_GUARD))) {
@@ -820,122 +820,117 @@ const navigate = (href: string) => void router.push(href);
             />
         </template>
 
-        <!-- 6. R2 居中派发新需求弹窗骨架（Commit 2 归一化为 nb-ui ModalDialog） -->
-        <div
-            v-if="injectOpen"
-            class="r2-modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="swarm-inject-dialog-title"
-            @click.self="!injectDirty && closeInjectDialog()"
+        <!-- 6. L2 归一化派发新需求对话框（不覆写 ModalDialog 圆角/遮罩/投影/动效/焦点环/按钮顺序） -->
+        <!-- 挡页面：网页表单，填写蜂群新需求或核心插单并持久化提交至隔离命令收件箱 -->
+        <ModalDialog
+            v-model:open="injectOpen"
+            title="派发新需求"
+            size="md"
+            confirm-label="派发入列"
+            show-cancel
+            :dirty="injectDirty"
+            :busy="injectBusy"
+            :confirm-disabled="injectConfirmDisabled"
+            :close-on-overlay="false"
+            :status="injectStatusError || (!canWrite && writeDisabledReason ? writeDisabledReason : '')"
+            @confirm="void submitInjectProposal()"
         >
-            <div class="r2-modal-dialog">
-                <h2 id="swarm-inject-dialog-title" class="font-serif-title m-0 text-[17px] font-semibold text-[var(--text-main)]">
-                    派发新需求
-                </h2>
-                <p class="mt-1 mb-4 text-[12.5px] text-[var(--text-secondary)]">
-                    提交后写入隔离命令收件箱，自动织入对应战队泳道与上下游依赖链。
-                </p>
+            <form class="space-y-3.5" novalidate @submit.prevent="void submitInjectProposal()">
+                <Field label="热变更接入方式" size="sm" group>
+                    <ChoiceGroup
+                        :model-value="injectKind"
+                        size="md"
+                        full-width
+                        :disabled="injectBusy"
+                        :options="[
+                            {value: 'owner_feature', label: '独立新模块（并行热插）', iconClass: 'i-lucide-git-fork', testId: 'swarm-inject-kind-feature'},
+                            {value: 'owner_core', label: '改核心底座（高优单写）', iconClass: 'i-lucide-layers', testId: 'swarm-inject-kind-core'},
+                        ]"
+                        @update:model-value="(val) => { if (val === 'owner_feature' || val === 'owner_core') injectKind = val; }"
+                    />
+                </Field>
 
-                <form class="space-y-3.5" novalidate @submit.prevent="void submitInjectProposal()">
-                    <div>
-                        <div class="mb-1.5 text-[12px] font-medium text-[var(--text-secondary)]">热变更接入方式</div>
-                        <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="热变更接入方式">
-                            <button
-                                type="button"
-                                role="radio"
-                                class="choice-card"
-                                :aria-checked="injectKind === 'owner_feature'"
-                                @click="injectKind = 'owner_feature'"
-                            >
-                                <div class="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-main)]">
-                                    <span class="i-lucide-git-fork size-3.5 text-[var(--accent-text)]" aria-hidden="true" />
-                                    <span>独立新模块</span>
-                                </div>
-                                <div class="mt-0.5 text-[11.5px] text-[var(--text-muted)]">并行热插，独占子目录不阻塞他席</div>
-                            </button>
-                            <button
-                                type="button"
-                                role="radio"
-                                class="choice-card"
-                                :aria-checked="injectKind === 'owner_core'"
-                                @click="injectKind = 'owner_core'"
-                            >
-                                <div class="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-main)]">
-                                    <span class="i-lucide-layers size-3.5 text-[var(--status-warning)]" aria-hidden="true" />
-                                    <span>改核心底座</span>
-                                </div>
-                                <div class="mt-0.5 text-[11.5px] text-[var(--text-muted)]">高优单写，合入主线后同步下游</div>
-                            </button>
-                        </div>
-                    </div>
+                <Field label="需求标题" size="sm" required>
+                    <Input
+                        v-model="injectTitle"
+                        :disabled="injectBusy"
+                        :maxlength="140"
+                        placeholder="例如：角色关系图谱导出高清长图"
+                        data-testid="swarm-inject-title"
+                    />
+                </Field>
 
-                    <div>
-                        <label for="swarm-demand-title" class="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">需求标题</label>
-                        <input
-                            id="swarm-demand-title"
-                            v-model="injectTitle"
-                            type="text"
-                            class="nb-field-input"
-                            placeholder="例如：角色关系图谱导出高清长图"
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="指派战队" size="sm">
+                        <Select
+                            v-model="injectTeamId"
+                            :options="teamSelectOptions"
+                            :disabled="injectBusy || teamSelectOptions.length === 0"
+                            placeholder="自动分派"
+                            data-testid="swarm-inject-team"
                         />
-                    </div>
-
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                            <label for="swarm-demand-team" class="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">指派战队</label>
-                            <select id="swarm-demand-team" v-model="injectTeamId" class="nb-field-input">
-                                <option v-for="opt in teamSelectOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="swarm-demand-calls" class="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">预计席次（1–64）</label>
-                            <input id="swarm-demand-calls" v-model="injectCalls" type="text" inputmode="numeric" class="nb-field-input tabular" />
-                        </div>
-                    </div>
-
-                    <div>
-                        <label for="swarm-demand-desc" class="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">目标与验收要求</label>
-                        <textarea
-                            id="swarm-demand-desc"
-                            v-model="injectDescription"
-                            rows="2"
-                            class="nb-field-input resize-none"
-                            placeholder="说明目标界面与关键交互，完成后附上 2× 真机实拍供对照"
+                    </Field>
+                    <Field
+                        label="预计席次（1–64）"
+                        size="sm"
+                        required
+                        :error="parsedInjectCalls === null ? '请输入 1 到 64 之间的整数席次' : ''"
+                    >
+                        <NumberInput
+                            v-model="injectCalls"
+                            min="1"
+                            max="64"
+                            step="1"
+                            :disabled="injectBusy"
+                            data-testid="swarm-inject-calls"
                         />
-                    </div>
+                    </Field>
+                </div>
 
-                    <div class="rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-2.5">
-                        <label class="flex items-center justify-between gap-2 text-[12px] text-[var(--text-main)]">
-                            <span class="flex items-center gap-2">
-                                <input v-model="injectBackwardCompatible" type="checkbox" :disabled="injectKind !== 'owner_core'" />
-                                <span>向后兼容现有业务战队接口</span>
-                            </span>
-                            <span v-if="injectKind !== 'owner_core'" class="text-[11px] text-[var(--text-muted)]">仅核心插单适用</span>
-                        </label>
-                        <input
-                            v-model="injectMigrationPlan"
-                            type="text"
-                            :disabled="injectKind !== 'owner_core' || injectBackwardCompatible"
-                            placeholder="取消向后兼容时，请填写受影响战队的同步迁移方案"
-                            class="nb-field-input mt-2 disabled:opacity-50"
+                <Field label="目标与验收要求" size="sm" required>
+                    <Textarea
+                        v-model="injectDescription"
+                        :rows="3"
+                        :disabled="injectBusy"
+                        :maxlength="2000"
+                        class="resize-none"
+                        placeholder="说明目标界面与关键交互，完成后附上 2× 真机实拍供对照"
+                        data-testid="swarm-inject-desc"
+                    />
+                </Field>
+
+                <!-- 固定占位兼容区：切换独立新模块/改核心底座时对话框外框尺寸 0px 跳变 -->
+                <div class="space-y-2 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <Checkbox
+                            v-model="injectBackwardCompatible"
+                            size="sm"
+                            :disabled="injectBusy || injectKind !== 'owner_core'"
+                            label="向后兼容现有业务战队接口"
                         />
-                    </div>
-
-                    <div class="flex items-center justify-between gap-3 pt-2">
-                        <span class="text-[11.5px]" :class="injectStatusError ? 'text-[var(--status-danger)]' : 'text-[var(--text-muted)]'" role="status">
-                            {{ injectStatusError || (parsedInjectCalls === null ? "请输入 1 到 64 之间的整数席次" : "填写标题与验收要求后即可派发") }}
+                        <span class="shrink-0 text-[11px] text-[var(--text-muted)]">
+                            {{ injectKind === "owner_core" ? "核心插单必填" : "仅核心插单适用" }}
                         </span>
-                        <div class="flex items-center gap-2">
-                            <button type="button" class="modal-btn modal-btn-quiet" @click="closeInjectDialog">取消</button>
-                            <button type="submit" class="modal-btn modal-btn-primary" :disabled="injectConfirmDisabled">
-                                {{ injectBusy ? "派发中…" : "派发入列" }}
-                            </button>
-                        </div>
                     </div>
-                </form>
-            </div>
-        </div>
+                    <Field label="非兼容同步迁移方案" size="sm" hide-label>
+                        <Input
+                            v-model="injectMigrationPlan"
+                            size="sm"
+                            :disabled="injectBusy || injectKind !== 'owner_core' || injectBackwardCompatible"
+                            :maxlength="1000"
+                            placeholder="取消向后兼容时，请填写受影响战队的同步迁移方案"
+                            data-testid="swarm-inject-migration"
+                        />
+                    </Field>
+                </div>
+            </form>
+
+            <template #status>
+                <span>
+                    {{ parsedInjectCalls === null ? "请输入 1 到 64 之间的整数席次" : "填写标题与验收要求后即可派发" }}
+                </span>
+            </template>
+        </ModalDialog>
     </div>
 </template>
 
@@ -948,102 +943,5 @@ const navigate = (href: string) => void router.push(href);
     overflow: hidden;
     background-color: var(--bg-main);
     color: var(--text-main);
-}
-.font-serif-title {
-    font-family: var(--font-display);
-}
-.tabular {
-    font-variant-numeric: tabular-nums;
-}
-
-.r2-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    background-color: var(--overlay-bg);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-}
-.r2-modal-dialog {
-    width: min(512px, 100%);
-    background-color: var(--dialog-surface, var(--bg-panel));
-    backdrop-filter: var(--overlay-blur, blur(8px));
-    -webkit-backdrop-filter: var(--overlay-blur, blur(8px));
-    border-radius: var(--radius-dialog);
-    border: 1px solid var(--border-color);
-    box-shadow: var(--elevation-dialog);
-    padding: 22px 24px 20px;
-}
-.choice-card {
-    padding: 10px 12px;
-    border-radius: calc(var(--radius-button-md) + 1px);
-    border: 1px solid var(--border-color);
-    background-color: var(--bg-subtle);
-    text-align: left;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        border-color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout);
-}
-.choice-card[aria-checked="true"] {
-    background-color: var(--bg-panel);
-    border-color: var(--accent-main);
-    box-shadow: 0 0 0 1px var(--accent-main);
-}
-.nb-field-input {
-    width: 100%;
-    background-color: var(--bg-input);
-    color: var(--text-main);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-control);
-    padding: 7px 10px;
-    font-size: 13px;
-    line-height: 1.45;
-    transition: border-color var(--motion-fast) var(--ease-layout);
-}
-.nb-field-input:hover:not(:disabled) {
-    border-color: var(--border-strong);
-}
-.nb-field-input:focus {
-    outline: 2px solid var(--accent-main);
-    outline-offset: 1px;
-    border-color: var(--accent-main);
-}
-.modal-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 32px;
-    padding: 0 14px;
-    border-radius: var(--radius-button-md);
-    border: 1px solid transparent;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        opacity var(--motion-fast) var(--ease-layout);
-}
-.modal-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-.modal-btn-quiet {
-    background-color: transparent;
-    color: var(--text-secondary);
-}
-.modal-btn-quiet:hover {
-    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-main);
-}
-.modal-btn-primary {
-    background-color: var(--accent-main);
-    color: var(--text-inverse);
-}
-.modal-btn-primary:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--accent-main) 90%, var(--text-main));
 }
 </style>
