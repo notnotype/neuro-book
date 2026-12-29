@@ -28,7 +28,8 @@ import {
 } from "@notnotype/nb-radar";
 import type {RadarClock, RadarSourceProvider, RadarStoragePort} from "@notnotype/nb-radar";
 import {openRadarStore} from "@notnotype/nb-radar/bun-sqlite";
-import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
+import {redactCredentials} from "@notnotype/nb-plugin-format/marketplace";
+import {diagnosticsKey, redactSensitiveText} from "@notnotype/nb-runtime/diagnostics";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {ContributionHandle, ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
@@ -150,7 +151,22 @@ interface TrackedTaskTracker {
     stopAll(): void;
 }
 
-function createRadarTaskTracker(tasks: BackgroundTasks | null, clock: RuntimeClock): TrackedTaskTracker {
+/** 失败原因至多几个字：后台任务的一行编码后不能超过 2 KiB，超出时整行会被清单丢掉，全是汉字也要放得下。 */
+const FAILURE_REASON_MAX = 300;
+
+/**
+ * 失败原因写成后台任务的一行进展。错误的文字会带上请求地址、代理与响应片段，先去掉凭据再截断：反过来做，截断点落在密钥中间时
+ * 剩下的半截认不出来，会漏到界面上。
+ */
+function failureReason(error: unknown): string {
+    const raw = error instanceof Error ? error.message.trim() || error.name : String(error);
+    const line = redactCredentials(redactSensitiveText(raw)).replace(/\s+/gu, " ").trim();
+    const characters = [...line];
+    return characters.length <= FAILURE_REASON_MAX ? line : `${characters.slice(0, FAILURE_REASON_MAX - 1).join("")}…`;
+}
+
+/** 把采集运行投影成后台任务清单的行（docs/specs/radar/data-layer.md）。导出只为测试：失败前的进展要由测试排好先后。 */
+export function createRadarTaskTracker(tasks: Pick<BackgroundTasks, "provide"> | null, clock: RuntimeClock): TrackedTaskTracker {
     interface JobState {
         readonly id: string;
         readonly kind: "collect" | "collect-chapters";
@@ -290,6 +306,8 @@ function createRadarTaskTracker(tasks: BackgroundTasks | null, clock: RuntimeClo
                 return result;
             } catch (err) {
                 job.state = controller.signal.aborted || isAbortError(err) ? "cancelled" : "failed";
+                // 失败行的进展一列只写原因（background-tasks.md 输出 10），不留失败前的最后一句进展。
+                if (job.state === "failed") job.message = failureReason(err);
                 job.endedAt = clock.now();
                 notify();
                 throw err;
