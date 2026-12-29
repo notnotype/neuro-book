@@ -152,7 +152,7 @@ async function openWindow(memory: Memory = {drafts: new Map(), recent: null}, wr
         rememberRules: async () => ({ok: true}) as never,
         notify: (message) => void notices.push(message.key),
         report: fail,
-        shownChat: () => chats.shown.value,
+        isShown: (chat) => chats.shown.value === chat,
     });
     const chats = createExternalChats({
         remote: wrap(page.remote.use(externalChatsContract)),

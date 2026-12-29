@@ -217,7 +217,7 @@ const STANDBY_SAMPLES: readonly StandbyCandidate[] = [
         iconId: "deepseek",
         name: "DeepSeek R1",
         originText: locale === "en-US" ? "DeepSeek · Your connected provider" : "DeepSeek · 自己接的服务商",
-        actionLabel: locale === "en-US" ? "Set as default" : "去设为默认",
+        actionLabel: locale === "en-US" ? "New chat" : "新开一场",
         onPick: () => host.window.openWindow({section: PROVIDERS_SECTION, layer: "user"}),
     },
     {
@@ -225,7 +225,7 @@ const STANDBY_SAMPLES: readonly StandbyCandidate[] = [
         iconId: "anthropic",
         name: "Claude Sonnet 4.5",
         originText: locale === "en-US" ? "Anthropic · Your connected provider" : "Anthropic · 自己接的服务商",
-        actionLabel: locale === "en-US" ? "Set as default" : "去设为默认",
+        actionLabel: locale === "en-US" ? "New chat" : "新开一场",
         onPick: () => host.window.openWindow({section: PROVIDERS_SECTION, layer: "user"}),
     },
 ];

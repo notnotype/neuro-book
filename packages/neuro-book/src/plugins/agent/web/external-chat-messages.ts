@@ -26,6 +26,10 @@ export interface ChatTranscript {
     runningSince(): number | null;
     /** 在跑的这一轮正在做什么。 */
     phase(): "requesting" | "streaming" | "tools";
+    /** 最近一轮为什么失败；没有失败、或又开了一轮时为 null。同一次失败总是同一个对象。 */
+    failure(): ChatFailure | null;
+    /** 引擎回过字、想过或动过工具没有：`last` 只看最近一轮。 */
+    answered(turn?: "any" | "last"): boolean;
 }
 
 const STATUS_OF: Readonly<Record<TurnOutcome, AssistantMessageView["status"]>> = {completed: "done", stopped: "stopped", failed: "error", interrupted: "interrupted"};
@@ -56,6 +60,7 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
     let since: number | null = null;
     let phase: "requesting" | "streaming" | "tools" = "requesting";
     let model = "";
+    let failed: ChatFailure | null = null;
     /** 正在往里添东西的助手消息在 `messages` 里的下标；一轮还没有助手消息时为 null。 */
     let current: number | null = null;
     /** 每个工具条目在哪条消息里。一轮结束之后还会用到：审批的结局可能写在结束之后。 */
@@ -142,6 +147,7 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
         if (current === null && outcome !== "completed") open(`end-${String(last)}`, at);
         if (current !== null && failure !== undefined) patch(current, (message) => ({...message, error: failureText(failure)}));
         settleCurrent(STATUS_OF[outcome]);
+        failed = failure ?? null;
         clearTurnItems();
         spans = spans.map((span) => (span.to === null ? {from: span.from, to: at} : span));
         since = null;
@@ -151,6 +157,7 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
         switch (event.type) {
             case "user": {
                 current = null;
+                failed = null;
                 clearTurnItems();
                 const extraBlocks: ContentBlockView[] = (event.attachments ?? [])
                     .filter((attachment) => !event.text.includes(attachment.uri))
@@ -247,5 +254,10 @@ export function createChatTranscript(failureText: (failure: ChatFailure) => stri
         lastSeq: () => last,
         runningSince: () => since,
         phase: () => phase,
+        failure: () => failed,
+        answered: (turn = "any") => {
+            const from = turn === "any" ? 0 : messages.findLastIndex((message) => message.kind === "user");
+            return messages.slice(Math.max(0, from)).some((message) => message.kind === "assistant" && (message.text !== "" || message.thinking !== "" || message.toolCalls.length > 0));
+        },
     };
 }

@@ -28,6 +28,7 @@ import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTar
 import {roleOfReference, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import {agentGlobalAddress} from "../shared/addresses";
+import type {ExternalRuntime} from "../shared/external-chats";
 import {ownerRootAddress} from "../shared/owner-roots";
 import type {OwnerRoots} from "../shared/owner-roots";
 import {MAIN_PROFILE} from "../shared/contracts";
@@ -389,6 +390,8 @@ export interface SessionHost {
      * 资源管理器的“开着的”据此不列有归属的会话树。
      */
     readonly ownedTree: ComputedRef<boolean | "pending" | undefined>;
+    /** 这个位置正用着外部 Agent 时是哪个引擎、画着哪一场（`unified-host.ts` 给）；只有内置会话的宿主没有。 */
+    readonly external?: {readonly runtime: Readonly<ShallowRef<ExternalRuntime | null>>; readonly shownChat: Readonly<ShallowRef<string | null>>};
     /** 子代理与后台命令卡片的数据与动作（见 `subagent-store.ts`）。 */
     readonly subagents: SubagentStore;
     /** 回到这个位置最近用过的会话；不在了就显示未选择。 */

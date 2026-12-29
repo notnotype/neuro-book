@@ -3,7 +3,7 @@
  * 根的条目、挂载点与授权规则；读写、链接与目录寿命由 `nbook.files` 管理。
  *
  * 写授权是安全边界，只看三样：调用方带不带会话、会话 id 是不是这个 bot 在用的一场聊天（主聊天的 id 由 bot id 定，副聊天按聊天记录，
- * chats.md 输出 10）、此刻的 bot 记录；不读会话头的 `owner`（同步判，Files 在每个请求的热路径上调它，地址里的路径与真实落点各判一次）。
+ * chats.md 输出 10；它的外部对话由 `nbook.agent` 在每次工具调用前告知，agent/external-sessions.md“Bot 的外部对话”）、此刻的 bot 记录；不读会话头的 `owner`（同步判，Files 在每个请求的热路径上调它，地址里的路径与真实落点各判一次）。
  * 聊天写 `bot://` 时问不问由 `nbook.agent` 的审批判（自有根，agent/permissions.md 输出 26），与这里无关：审批放行之后写不写得进仍由这里定。
  */
 
@@ -25,7 +25,7 @@ export interface BotsSchemeOptions {
     /** 此刻 bot 记录里的 bot（后台任务读到记录之前是空的）。 */
     readonly bots: () => ReadonlyArray<{readonly id: string; readonly name: string}>;
     readonly has: (botId: string) => boolean;
-    /** 这个会话是不是这个 bot 在用的副聊天（聊天记录里 `active` 的一项）。 */
+    /** 这个会话是不是这个 bot 在用的副聊天（聊天记录里 `active` 的一项），或它的外部对话。 */
     readonly sideChat: SideChat;
     /** bot 集合或名字变了时调 `listener`（读到记录、建出 bot、改名）；交回的函数撤掉。 */
     readonly onRecordsChanged: (listener: () => void) => () => void;

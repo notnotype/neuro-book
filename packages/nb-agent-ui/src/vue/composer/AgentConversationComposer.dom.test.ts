@@ -4,7 +4,7 @@
  */
 
 import {describe, expect, it, vi} from "vitest";
-import {flushPromises, mount} from "@vue/test-utils";
+import {DOMWrapper, flushPromises, mount} from "@vue/test-utils";
 import {DropdownMenu} from "@notnotype/nb-ui/components";
 
 import {createAgentContext, type AgentContextPatch} from "../../context";
@@ -219,6 +219,162 @@ describe("AgentRoleModelPicker", () => {
         await nextTick();
         expect(handy()).toEqual(["p/5", "p/1"]);
         picker.unmount();
+    });
+
+    describe("外部 Agent", () => {
+        const groups = [
+            {id: "deepseek", name: "DeepSeek"},
+            {id: "external:codex", name: "Codex", origin: "external" as const},
+            {id: "external:antigravity", name: "Antigravity", origin: "external" as const, unavailable: "没有登录", notice: {text: "登录后就能选它的模型", action: {id: "login", label: "去登录"}}},
+        ];
+        const mixed = [
+            {key: "", label: "跟随默认", supportsImages: false},
+            {key: "deepseek/v4", label: "DeepSeek V4", supportsImages: false, groupId: "deepseek", contextWindow: 1_000_000, price: {input: 0.3, output: 1.2}},
+            {key: "external:codex/big", label: "GPT Codex", supportsImages: true, reasoning: true, groupId: "external:codex", priceText: "订阅含"},
+        ];
+        const all = async (props: Parameters<typeof open>[0] = {}) => {
+            const picker = await open({models: mixed, groups, modelKey: "", handy: {starred: ["external:codex/big"], recent: ["deepseek/v4"]}, ...props});
+            inside("[data-model-picker-pages] button:last-child").click();
+            await nextTick();
+            return picker;
+        };
+
+        it("按来路分两块；常用里写出来自哪一家；外部模型写“订阅含”，没给窗口就不写", async () => {
+            const picker = await all();
+            expect([...panel().querySelectorAll("[data-model-picker-realm]")].map((realm) => [realm.getAttribute("data-model-picker-realm"), [...realm.querySelectorAll("[data-group]")].map((group) => group.getAttribute("data-group"))])).toEqual([["provider", ["deepseek"]], ["external", ["external:codex", "external:antigravity"]]]);
+            const handy = [...panel().querySelectorAll("[data-model-picker-handy] [data-model-row]")].map((row) => row.textContent);
+            expect(handy[0]).toContain("Codex");
+            expect(handy[1]).toContain("DeepSeek");
+            const row = inside("[data-group='external:codex'] [data-model-row]").textContent!;
+            expect(row).toContain("订阅含");
+            expect(row).not.toMatch(/\d+[KM]\b/u);
+            picker.unmount();
+        });
+
+        it("大段各自能收起：段头写有几个模型，收起后只剩段头、别的段不动；搜索时照样画出命中的，清空后还收着；下次打开又全开着", async () => {
+            const picker = await all();
+            const head = (id: string) => inside(`[data-model-picker-realm-head='${id}']`);
+            const groupsShown = () => [...panel().querySelectorAll("[data-group]")].map((group) => group.getAttribute("data-group"));
+            const handyRows = () => panel().querySelectorAll("[data-model-picker-handy] [data-model-row]").length;
+            expect(["handy", "provider", "external"].map((id) => [head(id).getAttribute("aria-label"), head(id).getAttribute("aria-expanded")])).toEqual([
+                ["常用与最近，2 个模型", "true"], ["自己接的服务商，1 个模型", "true"], ["外部 Agent · 本机程序，1 个模型", "true"],
+            ]);
+
+            // 组自己收起过的，跟着大段收起再展开还是收着。
+            inside("[data-group-head='external:codex']").click();
+            head("external").click();
+            await nextTick();
+            expect(head("external").getAttribute("aria-expanded")).toBe("false");
+            expect(groupsShown()).toEqual(["deepseek"]);
+            expect(handyRows()).toBe(2);
+            head("handy").click();
+            await nextTick();
+            expect(handyRows()).toBe(0);
+
+            inside("[data-model-picker-search-open]").click();
+            await nextTick();
+            await new DOMWrapper(inside("input")).setValue("codex");
+            expect(groupsShown()).toEqual(["external:codex"]);
+            expect(inside("[data-model-picker-model='external:codex/big']")).not.toBeNull();
+            // 搜索时点段头不改收起状态。
+            head("external").click();
+            await new DOMWrapper(inside("input")).setValue("");
+            expect(head("external").getAttribute("aria-expanded")).toBe("false");
+            expect(groupsShown()).toEqual(["deepseek"]);
+            head("external").click();
+            await nextTick();
+            expect(groupsShown()).toEqual(["deepseek", "external:codex", "external:antigravity"]);
+            expect(inside("[data-group-head='external:codex']").getAttribute("aria-expanded")).toBe("false");
+
+            head("provider").click();
+            await picker.get("[data-model-picker]").trigger("click");
+            await closed();
+            await picker.get("[data-model-picker]").trigger("click");
+            await flushPromises();
+            inside("[data-model-picker-pages] button:last-child").click();
+            await nextTick();
+            expect(["handy", "provider", "external"].map((id) => head(id).getAttribute("aria-expanded"))).toEqual(["true", "true", "true"]);
+            picker.unmount();
+        });
+
+        it("段头在方向键序列里，收起的内容不在；搜到的行随清空收走时，焦点回到那一段的段头", async () => {
+            const picker = await all({handy: null, modelKey: "deepseek/v4"});
+            const head = (id: string) => inside(`[data-model-picker-realm-head='${id}']`);
+            const press = (key: string) => new DOMWrapper(document.activeElement!).trigger("keydown", {key});
+            head("provider").focus();
+            head("provider").click();
+            await nextTick();
+            await press("ArrowDown");
+            expect(document.activeElement).toBe(head("external"));
+            await press("ArrowDown");
+            expect(document.activeElement).toBe(inside("[data-group-head='external:codex']"));
+            await press("ArrowUp");
+            await press("ArrowUp");
+            expect(document.activeElement).toBe(head("provider"));
+
+            picker.vm.openPicker("v4");
+            await flushPromises();
+            inside("[data-model-picker-model='deepseek/v4']").focus();
+            picker.vm.openPicker();
+            await flushPromises();
+            expect(document.activeElement).toBe(head("provider"));
+            picker.unmount();
+        });
+
+        it("挑不了的一家留在原位，写原因与一步动作；点动作只告诉宿主，浮层不关；搜它的名字也找得到", async () => {
+            const picker = await all();
+            expect(inside("[data-group='external:antigravity']").textContent).toContain("登录后就能选它的模型");
+            inside("[data-model-picker-group-act='login']").click();
+            expect(picker.emitted("group-act")).toEqual([["external:antigravity", "login"]]);
+            expect(picker.emitted("select-model")).toBeUndefined();
+            expect(panel()).not.toBeNull();
+            inside("[data-model-picker-search-open]").click();
+            await nextTick();
+            await new DOMWrapper(inside("input")).setValue("antigrav");
+            expect([...panel().querySelectorAll("[data-group]")].map((group) => group.getAttribute("data-group"))).toEqual(["external:antigravity"]);
+            picker.unmount();
+        });
+
+        it("这场对话换不过去的一边：看得到、写“要新开一场”、点不动；角色全换不过去时直接开在全部模型", async () => {
+            const locked = "要新开一场";
+            const picker = await open({
+                models: mixed.map((model) => (model.key.startsWith("external:") ? model : {...model, locked})),
+                roles: roles.map((role) => ({...role, locked})),
+                groups, modelKey: "external:codex/big", effectiveModel: null,
+            });
+            expect(inside("[data-model-picker-view]").getAttribute("data-model-picker-view")).toBe("models");
+            const row = inside("[data-model-picker-model='deepseek/v4']") as HTMLButtonElement;
+            expect(row.disabled).toBe(true);
+            expect(row.textContent).toContain(locked);
+            expect(panel().querySelector("[data-model-picker-default]")).toBeNull();
+            expect((inside("[data-model-picker-model='external:codex/big']") as HTMLButtonElement).disabled).toBe(false);
+            inside("[data-model-picker-pages] button:first-child").click();
+            await nextTick();
+            const role = inside("[data-model-picker-role='role:main']") as HTMLButtonElement;
+            expect(role.disabled).toBe(true);
+            expect(role.textContent).toContain(locked);
+            picker.unmount();
+        });
+
+        it("管理分两处时先选去哪一处；Esc 先收小菜单、焦点回按钮，再关浮层", async () => {
+            const picker = await open({models: mixed, groups, canManageExternal: true});
+            const manage = inside("[data-model-picker-manage]");
+            manage.click();
+            await flushPromises();
+            expect(picker.emitted("manage")).toBeUndefined();
+            expect(document.activeElement).toBe(inside("[data-model-picker-manage-models]"));
+            await new DOMWrapper(document.activeElement!).trigger("keydown", {key: "ArrowDown"});
+            expect(document.activeElement).toBe(inside("[data-model-picker-manage-external]"));
+            await new DOMWrapper(document.activeElement!).trigger("keydown", {key: "Escape"});
+            expect(manage.getAttribute("aria-expanded")).toBe("false");
+            expect(document.activeElement).toBe(manage);
+            manage.click();
+            await flushPromises();
+            inside("[data-model-picker-manage-external]").click();
+            expect(picker.emitted("manage-external")).toHaveLength(1);
+            await closed();
+            picker.unmount();
+        });
     });
 
     it("宿主没给常用记录时没有星", async () => {

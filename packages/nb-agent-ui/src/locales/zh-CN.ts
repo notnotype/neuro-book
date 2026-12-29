@@ -252,6 +252,11 @@ export default {
             effortUnverified: "这个模型没写支持哪几档，按通用档位发送",
             effortProviderDefault: "按服务商的默认",
             unusedGroup: "其他",
+            manageExternal: "管理外部 Agent…",
+            realmProvider: "自己接的服务商",
+            realmProviderNote: "API 密钥或账号直连",
+            realmExternal: "外部 Agent · 本机程序",
+            realmExternalNote: "用官方登录与额度",
         },
         context: "上下文 {{used}} / {{limit}}（{{percent}}）",
         thinking: {

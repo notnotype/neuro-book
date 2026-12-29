@@ -15,9 +15,10 @@ NeuroBook 启动用户电脑上装好、登录好的官方外部 Agent 程序（
 
 不承诺：
 
-- 不与内置 Agent 的会话混放：外部对话有自己的视图与列表，不进会话列表、不挂在 Bot 下、不出现在资源管理器的会话视图里。
-- 没有内置 Agent 的这些能力：Profile、Skill、Bot 记忆、回退、编辑重发、分支、运行中插话与排队、非图片文件附件、上下文详情、费用。
-- 不与“模型”页的服务商混在一起：外部对话的模型来自用户的外部程序账号，不需要在 NeuroBook 里填密钥，也不出现在内置 Agent 的模型清单里。
+- 不合并两边的数据：内置会话在内核的会话日志里，外部对话在自己的目录里。主对话里用外部模型时（输出 33），会话列表里的那一行是承载它的内置会话，外部对话自己不另占一行。
+- 不在一场对话中间换到另一边：说过话之后，内置会话换不成外部模型，外部对话换不成内置模型、也换不成另一个引擎，要新开一场。
+- 没有内置 Agent 的这些能力：Profile、Skill、派子代理、回退、编辑重发、分支、运行中插话与排队、非图片文件附件、上下文详情、费用。
+- 不把外部程序的账号当服务商用：外部对话的模型来自用户的外部程序账号，不需要在 NeuroBook 里填密钥，不出现在“服务商与模型”页，不能绑给模型角色，也不能给后台任务用。选模型的浮层里它们单独一块（输出 29）。
 - 额度只经用户本机官方程序的公开接口或子命令读，不直接请求任何远端网址，不抓网页，不绕过登录，不使用任何第三方反代或切号手段。
 - 不替用户安装外部程序，不读、不存它的登录凭据文件；未登录时仅可受控拉起用户本机已安装的官方登录子命令（`codex login`、`agy login`，标准输入输出全部忽略），由官方程序自身完成浏览器或终端认证。
 - 不限制外部程序自己的工具：Codex 线程不设沙箱（`danger-full-access`）、从不询问（`approvalPolicy: "never"`）；Antigravity 以 `--dangerously-skip-permissions` 启动，只对活跃且未在停止的轮次中带单次放行（`allow_once`）选项的原生权限询问自动放行，永不自动选择永久放行，迟到、已取消或无归属的询问一律回取消。它们的命令与文件操作以本用户的权限直接生效，不经 NeuroBook 的审批，也没有改动来源与撤销；NeuroBook 不另做自检与事后监控。用户在各自程序里装的全局 MCP、技能、钩子与规则文件照样生效。
@@ -40,13 +41,13 @@ NeuroBook 启动用户电脑上装好、登录好的官方外部 Agent 程序（
 - 设置 `nbook.agent/codexEnabled`、`nbook.agent/antigravityEnabled`（用户层，布尔，缺省 `true`）：各引擎的启用总开关；停用时不在状态栏显示其额度，也不自动拉起该程序查额度。
 - 设置 `nbook.agent/codexModels`、`nbook.agent/antigravityModels`（用户层，以模型 id 为键的对象，缺省 `{}`）：逐模型启用开关与单模型默认思考等级覆盖。
 - 设置 `nbook.agent/codexModel`、`nbook.agent/codexEffort`、`nbook.agent/antigravityModel`、`nbook.agent/antigravityEffort`（用户层，字符串，缺省空）：各引擎新对话默认的模型与思考等级；空是没有定，跟着该程序自己的默认配置。
-- 远程合同 `nbook.agent/external-chats`（版本 2，服务端提供，浏览器调用）。`prepare`、`overview`、`login`、`create` 可指定 `runtime`（缺省 `"codex"`）。同源 HTTP 路由 `/api/nbook.agent/external-chats/` 承载外部对话的图片上传、读取与草稿清理；跨站写请求与带跨站来源的读取一律得 403。
+- 远程合同 `nbook.agent/external-chats`（版本 3，服务端提供，浏览器调用）。`prepare`、`overview`、`login`、`create` 可指定 `runtime`（缺省 `"codex"`）。同源 HTTP 路由 `/api/nbook.agent/external-chats/` 承载外部对话的图片上传、读取与草稿清理；跨站写请求与带跨站来源的读取一律得 403。
 - 一句话最长 200000 个字符；不带图片时不能只有空白，带图片时文字可为空。单轮最多附 8 张图片，格式限 PNG、JPEG、GIF、WebP（按文件头与图片尺寸核对，拒绝 SVG 与损坏图片），单张不超过 25 MiB。标题去掉两端空白后 1 到 200 个字符。
 
 ## 输出与可观察行为
 
 1. **先看能不能用。** `prepare` 按所选引擎找到并启动程序、核对协议版本与必需能力（Antigravity 要求 ACP 协议版本 1 且声明支持 HTTP MCP）、核对登录，交回能用（带该引擎的模型清单、各模型是否支持看图与默认配置）或失败码（见“失败与恢复”）。已在运行时直接核对登录；程序的位置换了而该引擎没有对话在跑时，改用新的那个。没登录或必需能力缺失时不保留会话。
-2. **新建。** `create` 按给定的 `runtime`（`"codex"` 或 `"antigravity"`，缺省 `"codex"`）建一场空的外部对话，可绑一本已登记的作品（找不到得 `project-not-found`），绑定之后引擎与作品都不能改；不在此刻启动外部程序。会话头写 `runtime`，可带 `caller`（派出它的会话 id；当前没有入口写它，列表原样交回）。写盘失败时得 `write-failed`，不在内存里留下半截对话。
+2. **新建。** `create` 按给定的 `runtime`（`"codex"` 或 `"antigravity"`，缺省 `"codex"`）建一场空的外部对话，可绑一本已登记的作品（找不到得 `project-not-found`），绑定之后引擎与作品都不能改；不在此刻启动外部程序。会话头写 `runtime`；可带 `caller`（承载它的内置会话 id，输出 33）与 `botId`（以哪个 Bot 的身份说话，输出 27；没有这个 Bot 时得 `bot-not-found`），两样都随列表交回、建好之后不能改。写盘失败时得 `write-failed`，不在内存里留下半截对话。
 3. **发一句。** `send` 先核对引用的图片附件、把草稿暂存图迁入这场对话的媒体目录，再把用户的话（含图文顺序与图片引用）和在跑状态落盘，落盘成功后才应答，再按对话的 `runtime` 开或续会话、交给引擎；落盘失败得 `write-failed`，不丢输入框里的草稿与附件；落盘之后的失败写成这一轮出错，不丢用户的话。对话正在跑时得 `running`；归档的得 `archived`。没有标题时取这句话去掉图片链接后的第一行文字（最多 40 个字符），纯发图时取首张图片的文件名或“图片”。
 4. **回复是流式的。** 回复、思考与命令输出边到边写进记录，同一段每 100 毫秒至多写一条；一段说完时写下全文（只给增量的协议以累积增量成文，多段思考摘要之间保留分段）。停止、出错、进程崩溃或引擎因输出上限与拒答提前收口时，已经到的部分都留着。
 5. **只认自己的会话与当前轮。** 引擎派的子代理若用别的线程或子会话 id，它们的条目不进这场对话的记录，它们的一轮结束也不算这场对话的一轮结束；同一会话里已停止或已结束旧轮迟到的通知与工具回调同样丢弃，不串入新一轮。
@@ -72,7 +73,7 @@ NeuroBook 启动用户电脑上装好、登录好的官方外部 Agent 程序（
 20. **视图。** 标题区写当前对话的标题，点开是统一列表：搜索、按作品或全部、按引擎（Codex、Antigravity）过滤、显示已归档的，每行带所属引擎的图标，行菜单有改名、归档或恢复、删除。处于新对话（未选中已有对话）时，输入框上方有等宽的引擎分段切换（`Codex` | `Antigravity`）；新对话在发出第一句时才按当前选中的引擎建立，绑定窗口开着的作品；选中已有对话后引擎固定为该对话建立时的那一个，切换器收起。没发出去的字按对话存着；重新打开页面回到上次开着的那一场（上次停在新对话时回到上次选着的引擎）。
 21. **用不了时。** 视图打开或切换新对话引擎时先核对当前引擎能不能用；没装、自己填的程序位置无效、没登录、没启动成功时输入框锁住、模型下拉停用且不写上次的模型名，上方一张卡写该引擎的原因和怎么办，带“重试”；没装时有该引擎的官方安装说明；没装、位置无效与没启动成功时有“填写程序位置”（打开设置里对应引擎的那一段）。新对话下即使当前引擎用不了，输入框上方的引擎切换照常可点，能切去另一个引擎。设置里换了某个引擎的程序位置，看过该引擎的窗口随即重新核对，对话与设置页写的一致。已有的对话照样能看。
 22. **管理（三栏常驻目录结构）。** 设置窗口“外部 Agent”页与“服务商与模型”页共享同一套常驻左栏骨架（180px 左栏、不钻入第二层，容器不宽于 740px 时自动折成顶栏下拉；页头副标题写明“外部 Agent 走本机官方程序与自身登录，不反代、不读凭据”，右上与“服务商与模型”页对称互跳），左侧分两组共 5 个平级子页：
-    - **共用 · 用量**（主分区 `nbook.agent.external-usage`）：顶部一眼结论（当前能否继续使用、最近更新时间、一键刷新已启用的两家）；中部并排呈现 Codex 与 Antigravity 的真实额度（兼容单组双时间窗环形仪盘与 Antigravity 多模型组/Codex 子限额进度条、80% 警告黄、100% 满额红，以及按量计费、拉取失败、未安装/未登录/已停用态）；底部在有可用内置服务商模型或另一家空闲外部程序时展示“额度用完时可先换用”。
+    - **共用 · 用量**（主分区 `nbook.agent.external-usage`）：顶部一眼结论（当前能否继续使用、最近更新时间、一键刷新已启用的两家）；中部并排呈现 Codex 与 Antigravity 的真实额度（兼容单组双时间窗环形仪盘与 Antigravity 多模型组/Codex 子限额进度条、80% 警告黄、100% 满额红，以及按量计费、拉取失败、未安装/未登录/已停用态）；底部在有可用内置服务商模型或另一家空闲外部程序时展示“额度用完时可先换用”，每一行的“新开一场”关掉设置、在主对话里新开一场并选好那个模型；已经说过话的那一场不动。
     - **共用 · 读写作品**（`nbook.agent.external` + `nbook.mcp-server.local-service`）：上半张卡收纳外部读写总开关、全站唯一一处两档审批（`执行前先问` / `都放手`）、桌面版关窗行为与终端 `nbook` 命令，以及可展开的全站已记住规则列表（`nbook.agent/permissionRules` 人话翻译与逐条撤回，注明只管经 NeuroBook 读写作品的工具）；下半张卡承载本地服务状态（常态安静收成单行摘要，点“详情”展开完整地址、PID、端口顺延、桌面接管与多实例排障）。
     - **共用 · 接入配置**（`nbook.mcp-server`）：无底槽连接方式切换、作品绑定、非缺省状态根 `--state-root` 门禁与三张客户端配置卡；外部读写总开关关闭时顶部给明确提示与一键开启入口。
     - **本机程序 · Codex / Antigravity**（`nbook.agent.codex`、`nbook.agent.antigravity`）：头部带品牌标志、状态圆点、查看用量快捷跳转、启用总开关与“重新检查”；未安装时提供官方安装指引、复制命令、重新检测与手动填路径；未登录时提供受控唤起官方 `codex login` / `agy login` 的按钮（完成后自动重检，不读存凭据）与终端命令参考；程序位置常态收为单行（写自动找到或手动指定及版本号与路径），点“修改路径”展开带框内“恢复自动”的输入框；下方模型清单卡取代旧双下拉框（零行间横线，支持搜索、无底槽带图标筛选、标星常用、真实能力图标、单模型默认思考档下拉与单模型启用开关，官方协议未报上下文窗口时留空不编造；两家程序页不再重复放置审批档位）。
@@ -80,6 +81,25 @@ NeuroBook 启动用户电脑上装好、登录好的官方外部 Agent 程序（
 24. **对话与状态栏的入口分工。** 输入框旁的下拉列出当前对话（或新对话所选引擎）账号用得了且未在清单里关掉的模型，下面是所选模型支持的思考等级，不支持的模型没有这一项；末项打开设置里对应引擎的那一段。独立外部对话输入框旁不再放单独的额度按钮，套餐额度统一收归工作台底部状态栏右侧按需显示的“外部 Agent 额度”胶囊（仅在至少一家已启用且已登录时显示，点击打开固定外框的双家总览弹层，Esc 关回焦点，见 [`ui.workbench-shell`](../ui/workbench-shell.md) 输出 35）与设置“外部 Agent → 用量”页。
 25. **发图与看图。** 输入框支持粘贴、拖放与选择本地图片附件（PNG、JPEG、GIF、WebP，单张不超过 25 MiB，单轮最多 8 张），以内联图片块与缩略图预览，可点开看大图或单独移除，保留文字草稿与发送快捷键。发出时按正文与图片在输入框里的先后顺序交给引擎：Codex 收到指向本场对话受管媒体文件的 `localImage` 与文字项；Antigravity 在 `initialize` 声明 `promptCapabilities.image` 为真时收到标准 `image`（纯 base64 与 MIME 类型）与文字块。当前引擎或所选模型明确声明不支持看图时，草稿里的图片不丢、发送停用并写明原因，切到支持看图的引擎或模型后即可发送；冷启动握手后才发现不支持时，本轮记为 `image-unsupported` 失败。已发出的用户图片在消息流与重载后的历史记录里保留缩略图与大图预览。
 26. **不完整收口。** Antigravity 的一轮若以 `end_turn` 结束记为 `completed`，以 `cancelled` 结束记为 `stopped`；若因单轮输出令牌上限（`max_tokens`）、请求次数上限（`max_turn_requests`）或模型拒答（`refusal`）提前停下，已流出的思考与文字完整保留，这一轮记为 `failed` 并写出具体原因，不伪装成正常答完。
+
+### Bot 的外部对话
+
+27. **人设与常驻记忆交进系统说明。** 带 `botId` 的外部对话，每次开或续引擎会话时，把这个 Bot 此刻的人设与常驻记忆接在引擎说明后面（Codex 是 `developerInstructions`，Antigravity 是它声明支持的系统说明字段），口径同内核的两个槽（[`bots/memory.md`](../bots/memory.md) 输出 5；Bot 没写人设而岗位自带时用岗位的）。引擎会话开着时改了人设或记忆，到引擎下次重新打开这场对话才进去。人设读不出（Bot 已经删掉、`nbook.bots` 没启用）或引擎收不了系统说明时不发话，这一轮出错 `persona-unavailable`，不顶着空白人设说话。Codex 照旧每次关掉自己的记忆（输出 9）。
+28. **`bot://` 与审批。** 这场对话的 NeuroBook 工具把 `bot://` 改写成这个 Bot 的目录，能写的位置同它的主对话（[`bots/memory.md`](../bots/memory.md) 输出 2）；写了记忆，别的聊天照样收到提醒，常驻超额时工具结果后面照样附提示。归属取自这场对话自己的会话头，不看引擎传来的任何东西。审批规则与普通外部对话相同（输出 12）。引擎自带的命令与补丁工具不认得 `bot://`，系统说明里写明。
+
+### 选模型
+
+29. **两种来路分两块。** 主对话选模型浮层的“全部模型”页依次是：常用与最近（标星与最近用过的，写明各自来自哪家）、自己接的服务商、外部 Agent。外部那一块里 Codex、Antigravity 各一组，数据只来自本机缓存与这个窗口已经问到的结果，打开浮层不起外部进程。设置里停用的一家不出现；逐模型的启用、标星与默认思考等级和设置页是同一份。行里的单价写“订阅含”，上下文窗口官方没给，不写；思考与看图照引擎报的画。
+30. **挑不了的一家留在原位。** 没装、位置无效、没登录或登录过期、额度用完、清单没取到、正在取、正在登录、模型全关着，都把组头留着、写原因，各带至多一个动作：去安装、去设置、去登录、看额度、重试获取。点了动作才起外部进程或打开官方页面。每一组限额都有窗口用满才算额度用完；缓存里过了恢复时刻的不算。
+31. **思考等级共用一套控件。** 引擎报的等级画在同一条滑杆上，`none` 就是“关”，交给引擎时换回 `none`；没有思考等级的模型收起这一格。
+32. **换不过去的看得见、选不了。** 说过话的对话里，另一边的模型与角色（外部对话里还有另一个引擎的模型）标“要新开一场”，点了不动。没说过话的对话与 Bot 的空对话里都能直接选。
+
+### 在主对话里用外部模型
+
+33. **选了就在原处聊。** 右栏、写作浮窗、整页对话与书房看板娘四处，新对话选了外部模型之后，消息、流式、审批、停止与出错都画在这里，不跳到“外部 Agent”视图。第一句发出时建外部对话，记下承载它的内置会话；还没有会话时先建一个。标题、Bot 的名字与头像、归档、在列表里的位置都是承载会话的；没有名字的普通会话跟着外部对话的标题叫。再打开承载会话就接回这场外部对话；外部对话归了档，只要引擎回过话仍接回，换模型时丢下的空场不接回。内置才有的入口（回退、编辑重发、插话与排队、费用、上下文详情）不画。
+34. **草稿跟着走。** 换模型时没发出的字与图片搬到另一边，图片重新存一份；有一张没搬成、图片还在上传，或草稿里有图片以外的文件时不换，写出原因，草稿不动。所选模型不看图时同输出 25。
+35. **发话后用不了。** 额度用完、登录过期、没装、位置无效、模型用不了、工具没接上、记忆关不掉、连不上与没启动成功，画成输入框上方的故障纸签，带一步动作；没装、位置无效、没登录的另有“重新检测”，在终端或设置里弄好后点它就放开发送，没弄好时说明还差什么；换得过去时写明可以在下方换模型，模型键点亮（[`conversation.md`](conversation.md) 输出 42）。同一个模型也能接着用：登录好了、程序又能用了自动放开发送，每轮说完的自动刷新不算（登录过期时它照样可能通过）；额度用完的过了官方给的恢复时刻自动放开，也可以点“已恢复，继续”。第一轮没有回过一个字就失败时，那句话连图片放回输入框，对话仍算没说过话：换模型后直接再发，失败的那一场归档。已经说过话的对话写明要换别处的模型得新开一场。
+36. **只有外部 Agent 也能聊。** 有没有模型的判断把启用着、装好并登录了的外部 Agent 算进去（[`models/connect.md`](../models/connect.md) 输出 17）。没有内置模型时，新对话直接落到最近用过的、否则第一家能用的外部模型上。
 
 ## 状态与转换
 
@@ -102,7 +122,7 @@ NeuroBook 启动用户电脑上装好、登录好的官方外部 Agent 程序（
 ## 副作用与数据
 
 - 记录在状态根的 `agent/external-chats/<对话 id>/`：`header.json`（格式版本 1，`runtime` 为 `"codex"` 或 `"antigravity"`）、`events.jsonl`（一行一条，只追加）与 `media/`（内容寻址的用户图片附件及工具回图快照，日志与远程合同里只存 `extchat-media://` 引用与元信息，不内联原始图片字节；随对话删除整目录清掉）。未发出的草稿上传暂存在 `agent/external-chats/.staging/`，发送迁入、移除草稿附件或启动清理超过 24 小时的陈旧暂存时回收。末尾写了一半的日志行在下次启动时丢掉；日志文件损坏或无权限读取时报错而不当成空历史覆盖；读不懂的会话头不列出、不改写、写诊断。会话头里的 `model`、`effort` 是这场对话定下的模型与思考等级，可以没有。已有 `runtime: "codex"` 的记录无需迁移原样可读。
-- 账号的 `email` 只在实时查到全貌的窗口内存里显示，绝不落盘、不进诊断；本机轻量缓存 `agent.external-runtime-cache`（用户层 `local` 记录）只存脱敏后的可用状态、版本、套餐名、模型清单与上次额度百分比，用于应用启动零冷启展示状态栏胶囊与设置首屏模型清单。
+- 账号的 `email` 只在实时查到全貌的窗口内存里显示，绝不落盘、不进诊断；本机轻量缓存 `agent.external-runtime-cache`（用户层 `shared` 记录，这台机器上的各个客户端共用一份）只存脱敏后的可用状态、版本、套餐名、模型清单与上次额度百分比，用于应用启动零冷启展示状态栏胶囊与设置首屏模型清单。存着的是坏记录或别的版本写下的时按没有处理，下一次写入换掉它。
 - 各引擎自己的会话存档在用户各自的官方 CLI 目录里（`~/.codex/`、`~/.gemini/antigravity-cli/`），NeuroBook 不直接写它们；说过话的会话会出现在对应程序的本地历史里。
 - 工具结果的文字超过 32 KiB 时记录只留开头并标记 `truncated: true`；工具交回的单张图片超过 25 MiB 或格式不合规时不写入媒体快照。
 
@@ -125,8 +145,9 @@ NeuroBook 启动用户电脑上装好、登录好的官方外部 Agent 程序（
 | 11 | `failed` | 其余（含单轮输出达上限或拒答） | 写出引擎的原话或收口原因 |
 | 12 | `image-unsupported` | 当前引擎或所选模型不支持图片输入 | 去掉图片，或换一个支持看图的模型再发 |
 | 13 | `project-unavailable` | 绑定的作品目录打不开或 `.nbook/` 身份冲突 | 回书架核对作品目录后再发 |
+| 14 | `persona-unavailable` | Bot 的人设与记忆读不出，或引擎收不了系统说明 | 没有带着空白人设说话；看看 Bot 还在不在，或更新引擎 |
 
-合同失败码：`not-found`、`running`、`archived`、`project-not-found`、`invalid-title`、`invalid-attachment`、`write-failed`、`agent-stopping`。任何一种失败都不丢已有记录，落盘前失败也不清空输入框草稿，直接再发一句就是重试。
+合同失败码：`not-found`、`running`、`archived`、`project-not-found`、`bot-not-found`、`invalid-title`、`invalid-attachment`、`write-failed`、`agent-stopping`。任何一种失败都不丢已有记录，落盘前失败也不清空输入框草稿，直接再发一句就是重试。
 
 ## 边界与兼容
 
@@ -135,7 +156,7 @@ NeuroBook 启动用户电脑上装好、登录好的官方外部 Agent 程序（
 - **协议**：
   - Codex：走 `codex app-server`，依赖 `thread/memoryMode/set`（握手声明 `experimentalApi: true`），模型清单取自 `model/list`（含 `inputModalities` 看图能力），额度取自 `account/rateLimits/read`，模型、思考等级与 `localImage` 输入项随 `turn/start` 交出。在 codex-cli 0.166.0 上核对过。
   - Antigravity：走 `agy acp --dangerously-skip-permissions`（校验 ACP 协议版本 1 与 `mcpCapabilities.http: true`，按声明的 `sessionCapabilities` 使用 `resume`、`load`、`close`，按 `promptCapabilities.image` 发送 `image` 内容块，stdio JSON-RPC 2.0，客户端不声明 `fs`、`terminal`、`subagents` 能力），模型与思考等级由零落盘探测会话或活动会话的 `configOptions` 与 `models.availableModels` 合成并经 `session/set_config_option` 设定，登录账号辅以 `agy login --status` 读取，额度经 `agy usage --json` 读取。在 agy 1.6.4 上核对过。
-- **已知限制**：Windows 与 macOS 没有实机验过；Codex 的 Code Mode 里跑的脚本不作为条目发出来；Antigravity 对单个 MCP 工具调用的缺省超时是 3 分钟（短于 NeuroBook 审批卡 5 分钟的上限，超时断开时挂起的审批卡随之自动撤下、不会执行）；用户在终端里续聊同一会话时，多出来的轮不补进记录；外部程序自己的文件工具不经 NeuroBook，`.nbook/` 控制目录的保护（[`agent.builtin-tools`](builtin-tools.md)）管不到它，只在系统说明与 MCP 说明里写明不要直接改；额度只在打开弹层、打开设置页与刷新时取，不会自己更新；子代理用的模型由各引擎自己定。
+- **已知限制**：Windows 与 macOS 没有实机验过；Codex 的 Code Mode 里跑的脚本不作为条目发出来；Antigravity 对单个 MCP 工具调用的缺省超时是 3 分钟（短于 NeuroBook 审批卡 5 分钟的上限，超时断开时挂起的审批卡随之自动撤下、不会执行）；用户在终端里续聊同一会话时，多出来的轮不补进记录；外部程序自己的文件工具不经 NeuroBook，`.nbook/` 控制目录的保护（[`agent.builtin-tools`](builtin-tools.md)）管不到它，只在系统说明与 MCP 说明里写明不要直接改；额度只在打开弹层、打开设置页与刷新时取，不会自己更新；子代理用的模型由各引擎自己定；Bot 名单里的未读、在跑与最近一句不算它的外部对话；删掉 Bot 之后，它的外部对话还能看，再发话得 `persona-unavailable`；归档或删掉承载会话不动外部对话，它仍在“外部 Agent”视图的列表里。
 
 ## 验收与 Smoke
 
@@ -156,6 +177,10 @@ NeuroBook 启动用户电脑上装好、登录好的官方外部 Agent 程序（
 15. Codex 线程的沙箱是 `danger-full-access`、从不询问，Antigravity 带 `--dangerously-skip-permissions` 启动并对活跃轮的单次权限请求自动放行；两者的工作目录在绑定作品时都是作品目录，没绑作品或移出书架时是用户主目录，作品搬迁后续聊切到新目录，作品目录身份冲突时报 `project-unavailable`。
 16. 发图与看图：在 Codex 与 Antigravity 对话里粘贴或选择本地图片并配文字发出，引擎按各自协议收到图片与文字，用户消息气泡与重载后的历史里显示图片缩略图并能点开预览大图；引擎不支持看图时输入框拦住发送并保留图文草稿；引擎经 MCP `read` 读取作品图片后，工具卡里显示图片缩略图并能点开预览；删除对话后其媒体目录一并清干净。
 17. 停止、恢复与并发审批：上一轮停止超时后立刻发下一句不串入旧轮输出与旧凭据回调；日志已写下回合结束而会话头残留运行态时重启不重复补记中断；写盘失败时不丢输入框草稿；多窗口并发审批在已拒绝后迟到的“以后都允许”不写入永久规则，同批提交中显式拒绝的一项不被同批的“本会话都批准”放行，等待批准期间目标文件被外部修改时重新出卡核对最新差异。
+18. Bot 的外部对话：引擎收到的系统说明里有这个 Bot 的人设与常驻记忆；经 `bot://` 读写到的是它自己的目录，写别的位置被拒；Bot 删掉后发话得 `persona-unavailable`。
+19. 新对话选外部模型、带字带图发第一句：原处流式回复，会话列表里是一行；切走再切回接着画；另一边的模型都标“要新开一场”。
+20. 第一句就额度用完：话与图回到输入框，纸签写明可以换模型，换过去直接再发成功。
+21. 一家服务商都没接、只登录了一家外部 Agent：四处都没有“接上模型”的第一屏，新对话直接能发；启动到此刻没有起过外部进程。
 
 Smoke：生产构建、真实 Chrome 与假的 `codex app-server`、假的 `agy acp` 走完双引擎切换、发图与工具回图预览、验收 1、4、5、7、9、12 到 16。
 
@@ -168,12 +193,15 @@ Smoke：生产构建、真实 Chrome 与假的 `codex app-server`、假的 `agy 
   - Codex 线程关掉记忆成功之前不交出任何话（输出 9，`chats.test.ts`“每次开线程先关掉它的记忆再交话”“记忆关不掉就不发话”）。
   - 用户的话先落记录再开或续外部会话，任何失败都不丢它（输出 3，`chats.test.ts`）。
   - 只收当前会话 id 的条目与收口，两个引擎的进程按需独立起停、互不串流（输出 5，`chats.test.ts`）。
+  - 人设交不出去就不发话；归属只取自外部对话的会话头（输出 27、28，`chats.test.ts`、`external-chats.test.ts`）。
+  - 有没有模型、选模型浮层与接回外部对话都只读缓存，不起外部进程（输出 29、36，`unified-host.test.ts`）。
+  - 一场对话只在一边：说过话之后另一边选不了，换边时草稿或者整份搬过去、或者不动（输出 32、34，`unified-host.test.ts`）。
   - 审批与“本会话都批准”的作用域是一场对话，不是客户端名（输出 12，`external-chats.test.ts`“本会话都批准只对这一场有效”）。
   - 应用停止后没有残留的外部引擎进程（验收 11，`external-chats.test.ts`）。
 
 ## 证据
 
-- 批准依据：开发者 2026-12-22 的四条决定（独立的对话、照官方原版直接启动、放开经审批改正文、界面复用）、2026-12-24 派单 Item 124（选模型与思考等级、独立管理、合规读取额度）、2026-12-25 决定（解除多余限制，工作目录为作品目录，默认放手），以及 2026-12-26 派单（接入官方 Antigravity ACP，设计见 [w00074 t01](../../../.agents/works/w00074-external-agent-sessions/tasks/t01-eval-and-prototype/design.md)）。
-- 实现入口：[`external-chats.ts`](../../../packages/neuro-book/src/plugins/agent/shared/external-chats.ts)、[`driver.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/driver.ts)、[`chats.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/chats.ts)、[`media.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/media.ts)、[`codex.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/codex.ts)、[`antigravity.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/antigravity.ts)、[`antigravity-driver.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/antigravity-driver.ts)、[`process.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/process.ts)、[`rpc.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/rpc.ts)、[`store.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/store.ts)、[`remote.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/remote.ts)、[`external-chats.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chats.ts)、[`external-runtime-cache.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-runtime-cache.ts)、[`external-quota-status.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-quota-status.ts)、[`permission-rule-text.ts`](../../../packages/neuro-book/src/plugins/agent/web/permission-rule-text.ts)、[`external-chat-messages.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chat-messages.ts)、[`codex-status.ts`](../../../packages/neuro-book/src/plugins/agent/web/codex-status.ts)、[`ExternalUsagePage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/ExternalUsagePage.vue)、[`ExternalAgentRail.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/ExternalAgentRail.vue)、[`ExternalAccessPage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/ExternalAccessPage.vue)、[`CodexPage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/CodexPage.vue)、[`CodexUsage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/CodexUsage.vue)、[`ExternalChatsHost.vue`](../../../packages/neuro-book/src/plugins/agent/web/ExternalChatsHost.vue)、[`ExternalChatsPanel.vue`](../../../packages/neuro-book/src/plugins/agent/web/ExternalChatsPanel.vue)
-- 合同测试：[`chats.test.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/chats.test.ts)、[`antigravity.test.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/antigravity.test.ts)、[`external-chats.test.ts`](../../../packages/neuro-book/src/plugins/agent/external-chats.test.ts)、[`external-chats-view.test.ts`](../../../packages/neuro-book/src/plugins/agent/external-chats-view.test.ts)、[`external-chat-messages.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chat-messages.test.ts)、[`CodexPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/components/CodexPage.dom.test.ts)、[`codex-usage-text.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/codex-usage-text.test.ts)
+- 批准依据：开发者 2026-12-22 的四条决定（独立的对话、照官方原版直接启动、放开经审批改正文、界面复用）、2026-12-24 派单 Item 124（选模型与思考等级、独立管理、合规读取额度）、2026-12-25 决定（解除多余限制，工作目录为作品目录，默认放手），2026-12-26 派单（接入官方 Antigravity ACP，设计见 [w00074 t01](../../../.agents/works/w00074-external-agent-sessions/tasks/t01-eval-and-prototype/design.md)），以及 w00074 t03 第 4 批派单（并入主对话与 Bot，依据该 Task 的定稿 `r6-review`）。
+- 实现入口：[`external-chats.ts`](../../../packages/neuro-book/src/plugins/agent/shared/external-chats.ts)、[`driver.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/driver.ts)、[`chats.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/chats.ts)、[`media.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/media.ts)、[`codex.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/codex.ts)、[`antigravity.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/antigravity.ts)、[`antigravity-driver.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/antigravity-driver.ts)、[`process.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/process.ts)、[`rpc.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/rpc.ts)、[`store.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/store.ts)、[`remote.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/remote.ts)、[`external-chats.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chats.ts)、[`unified-host.ts`](../../../packages/neuro-book/src/plugins/agent/web/unified-host.ts)、[`external-models.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-models.ts)、[`external-runtime-cache.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-runtime-cache.ts)、[`external-quota-status.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-quota-status.ts)、[`permission-rule-text.ts`](../../../packages/neuro-book/src/plugins/agent/web/permission-rule-text.ts)、[`external-chat-messages.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chat-messages.ts)、[`codex-status.ts`](../../../packages/neuro-book/src/plugins/agent/web/codex-status.ts)、[`ExternalUsagePage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/ExternalUsagePage.vue)、[`ExternalAgentRail.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/ExternalAgentRail.vue)、[`ExternalAccessPage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/ExternalAccessPage.vue)、[`CodexPage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/CodexPage.vue)、[`CodexUsage.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/CodexUsage.vue)、[`ExternalChatsHost.vue`](../../../packages/neuro-book/src/plugins/agent/web/ExternalChatsHost.vue)、[`ExternalChatsPanel.vue`](../../../packages/neuro-book/src/plugins/agent/web/ExternalChatsPanel.vue)
+- 合同测试：[`chats.test.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/chats.test.ts)、[`antigravity.test.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external-chats/antigravity.test.ts)、[`external-chats.test.ts`](../../../packages/neuro-book/src/plugins/agent/external-chats.test.ts)、[`external-chats-view.test.ts`](../../../packages/neuro-book/src/plugins/agent/external-chats-view.test.ts)、[`unified-host.test.ts`](../../../packages/neuro-book/src/plugins/agent/unified-host.test.ts)、[`external-models.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-models.test.ts)、[`external-chat-messages.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/external-chat-messages.test.ts)、[`CodexPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/components/CodexPage.dom.test.ts)、[`codex-usage-text.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/codex-usage-text.test.ts)
 - Smoke：[`external-chats.e2e.ts`](../../../packages/neuro-book/e2e/external-chats.e2e.ts)（生产构建、真实 Chrome 与假的 `codex app-server`、假的 `agy acp`）。

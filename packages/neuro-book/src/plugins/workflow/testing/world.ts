@@ -146,6 +146,7 @@ function scriptedSubagents(): {readonly control: ScriptedSubagents; readonly ser
         profiles: () => [],
         toolCatalog: () => [],
         onProfilesChanged: () => () => undefined,
+        provideOwnerContext: () => () => undefined,
         running: () => [],
         entry: unused,
         onSessionsChanged: () => () => undefined,

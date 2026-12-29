@@ -8,7 +8,7 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 
 import {defineRecord} from "nbook/shared/storage";
-import type {RecordHandle} from "nbook/shared/storage";
+import type {RecordHandle, WriteResult} from "nbook/shared/storage";
 
 import {CodexCatalogSchema, CodexUsageSchema, ExternalAccountKindSchema, FailureSchema} from "../shared/external-chats";
 import type {ChatFailure, CodexCatalog, CodexOverview, ExternalRuntime} from "../shared/external-chats";
@@ -34,15 +34,16 @@ export const ExternalRuntimeCacheSchema = Type.Object({
 }, {additionalProperties: false});
 export type ExternalRuntimeCacheData = Static<typeof ExternalRuntimeCacheSchema>;
 
+/** `shared`：装没装、登没登录是这台机器的事。按客户端分开的话，换个浏览器打开会又说没有模型。 */
 export const EXTERNAL_RUNTIME_CACHE_RECORD = defineRecord({
     key: "agent.external-runtime-cache",
     scope: "user",
-    locality: "local",
+    locality: "shared",
     version: 1,
     schema: ExternalRuntimeCacheSchema,
 });
 
-export type ExternalRuntimeCacheHandle = Pick<RecordHandle<ExternalRuntimeCacheData>, "read" | "update">;
+export type ExternalRuntimeCacheHandle = Pick<RecordHandle<ExternalRuntimeCacheData>, "read" | "update" | "reset">;
 
 export interface ExternalRuntimeCache {
     read(runtime: ExternalRuntime): Promise<CachedExternalRuntime | null>;
@@ -99,8 +100,15 @@ export function createExternalRuntimeCache(
             .then(async () => {
                 const handle = await storePromise;
                 if (handle === null) return;
-                const result = await handle.update((current) => apply(current ?? EMPTY_CACHE));
-                if (!result.ok) report(`${result.code}: ${result.detail ?? ""}`);
+                const write = () => handle.update((current) => apply(current ?? EMPTY_CACHE));
+                let result: Awaited<ReturnType<typeof write>> | WriteResult = await write();
+                // 坏记录、别的版本写下的：`update` 不会改写它，留着的话缓存从此写不进去。只是缓存，换成这一次的就行。
+                if (!result.ok && "revision" in result) {
+                    result = await handle.reset(apply(EMPTY_CACHE), {expect: result.revision});
+                    // 另一个窗口先换好了：照常并进去。
+                    if (!result.ok && result.code === "conflict") result = await write();
+                }
+                if (!result.ok) report(`${result.code}: ${result.detail}`);
             })
             .catch((error: unknown) => report(String(error)));
     };

@@ -1578,6 +1578,10 @@
                 "title": "This engine or model can't view images",
                 "message": "Pick a model that supports images, or remove the images before sending."
             },
+            "persona-unavailable": {
+                "title": "Couldn't bring along the bot's persona and memory",
+                "message": "This message was not sent to {{agent}}. Check that the bot still exists, update {{agent}}, then try again."
+            },
             "project-unavailable": {
                 "title": "The work folder for this conversation wasn't found",
                 "message": "The folder is no longer there. Update its location on the bookshelf and try again, or start a new conversation."
@@ -1612,6 +1616,35 @@
             },
             "noneApiKey": "API keys are billed by usage; there are no plan limits",
             "noneGcp": "Google Cloud is billed by usage; there are no plan limits"
+        },
+        "noSession": "The new chat was not created. Send it again.",
+        "picker": {
+            "needsNewChat": "Start a new chat",
+            "included": "Included in plan",
+            "ownConfig": "Use {{agent}}'s own settings",
+            "loggingIn": "Sign in on the page that opened. This updates when you finish.",
+            "loading": "Getting models",
+            "installing": "Check again once it is installed",
+            "notInstalled": "{{agent}} was not found on this computer",
+            "notLoggedIn": "Signed out, or the sign-in expired",
+            "usedUp": "Out of usage",
+            "usedUpUntil": "Out of usage until {{time}}",
+            "allOff": "Every model is turned off",
+            "noCatalog": "No model list yet",
+            "loginHint": "Sign in to continue. What you wrote is still here.",
+            "elsewhere": " To use another provider's model, start a new chat.",
+            "orSwitch": " Or switch models below and send again.",
+            "filesStay": "External agents only take images. Remove the other files from your draft, then switch.",
+            "imageStays": "The images in your draft could not be moved, so the model was not switched. Try again.",
+            "stillUploading": "Images are still uploading. Switch when they finish.",
+            "action": {
+                "install": "Install",
+                "retry": "Try again",
+                "recheck": "Check again",
+                "login": "Sign in",
+                "usage": "See usage",
+                "manage": "Settings"
+            }
         }
     },
     "externalUsage": {
@@ -1662,8 +1695,7 @@
             "meta": "From connected providers or another ready external agent",
             "builtinOrigin": "{{provider}} · Connected provider",
             "externalOrigin": "Local external agent · Available",
-            "openRoles": "Set in Default Models",
-            "openExternalChat": "Open chat"
+            "newChat": "New chat"
         }
     },
     "externalQuota": {

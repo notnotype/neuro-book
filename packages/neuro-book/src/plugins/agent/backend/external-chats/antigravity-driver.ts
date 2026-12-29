@@ -262,6 +262,9 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
         const prepared = await this.#connect();
         if (!prepared.ok) return prepared;
         const {connection} = prepared;
+        if (input.persona !== undefined && !connection.capabilities.standardSystemPrompt && !connection.capabilities.metaSystemPromptAppend) {
+            return {ok: false, failure: {code: "persona-unavailable", detail: "This Antigravity version did not declare a way to receive system instructions"}};
+        }
         const overrides = input.modelOverrides ?? {};
         const initialCatalog = applyExternalModelSettings(connection.catalog, overrides);
         if (connection.catalog.models.length > 0 && initialCatalog.models.length === 0) {
@@ -331,6 +334,7 @@ export class AntigravityAcpDriver implements ExternalRuntimeDriver {
                 endpoint: mcp.endpoint,
                 credential: mcp.credential,
                 capabilities: connection.capabilities,
+                persona: input.persona,
             });
             const startNew = (): Promise<JsonObject> => connection.process.rpc.request("session/new", baseParams, SESSION_MS);
             const loadExisting = async (targetId: string): Promise<JsonObject> => {

@@ -84,11 +84,12 @@ export interface AcpSessionParamsOptions {
     readonly endpoint: string;
     readonly credential: string;
     readonly capabilities: AcpCapabilities;
+    readonly persona?: string;
 }
 
 /** `session/new`、`session/resume` 与 `session/load` 共用的参数。凭据经 stdio JSON-RPC 交给当前会话，不写全局 `mcp_config.json`。 */
-export function acpSessionParams({cwd, cwdKind = "project", endpoint, credential, capabilities}: AcpSessionParamsOptions): JsonObject {
-    const instructions = externalInstructions(cwdKind);
+export function acpSessionParams({cwd, cwdKind = "project", endpoint, credential, capabilities, persona}: AcpSessionParamsOptions): JsonObject {
+    const instructions = externalInstructions(cwdKind, persona);
     return {
         cwd,
         mcpServers: [{

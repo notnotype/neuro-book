@@ -23,6 +23,7 @@ import type {ExternalModelsMap} from "../shared/settings";
 import {agentText} from "../shared/text";
 import {createCodexStatus} from "./codex-status";
 import type {CodexStatus} from "./codex-status";
+import {faultCodes} from "./external-models";
 import type {ExternalRuntimeCache} from "./external-runtime-cache";
 import type {ExternalAnswer, ExternalApprovals} from "./external-approvals";
 import {createChatTranscript} from "./external-chat-messages";
@@ -107,8 +108,23 @@ export interface ExternalChatsDeps {
     readonly modelOverridesFor?: (runtime: ExternalRuntime) => ExternalModelsMap;
     /** 本机脱敏缓存：用于启动零冷启额度与设置页首屏清单水合。 */
     readonly runtimeCache?: ExternalRuntimeCache | null;
+    /** 几份对话数据共用的引擎状态；不给就自建。刷新与换程序位置由独立视图那一份管，各条通道只读。 */
+    readonly runtimes?: Readonly<Record<ExternalRuntime, CodexStatus>>;
+    /** 承载在内置对话位置里（`unified-host.ts`）时给。 */
+    readonly lane?: ExternalLane;
     readonly notify: (message: TextRef) => void;
     readonly report: (code: string, message: string) => void;
+}
+
+/**
+ * 内置对话位置里的外部通道。与独立视图的不同：画出来时不起外部进程（读缓存，发话或用户点重试才起）；新对话的引擎与模型由选择器定，
+ * 不另存；用不了的原因不占可用性的位置，由 `problem` 交给输入框上方的故障纸签。
+ */
+export interface ExternalLane {
+    /** 没有对话时草稿存在哪个名字下；承载的内置会话有了就是它的 id，回到那个会话时字还在。 */
+    draftKey(): string;
+    /** 发出第一句时承载它的内置会话与 Bot；没有会话时先建一个。交回 null 是没建成，字留在输入框里。 */
+    carrier(): Promise<{readonly caller: string; readonly botId: string | null} | null>;
 }
 
 export interface ExternalChats {
@@ -150,6 +166,28 @@ export interface ExternalChats {
     openFor(runtime: ExternalRuntime): void;
     runtimeOf(chat: string): ExternalRuntime;
     act(action: AgentViewAction): void;
+    /** 全部外部对话；承载它的内置会话在 `caller` 里。 */
+    readonly items: Readonly<ShallowRef<readonly ChatItem[]>>;
+    /** 下一轮实际用的模型与思考等级。 */
+    readonly picked: ComputedRef<RuntimePick>;
+    /** 这场对话明确选的思考等级；跟着默认时为 null。 */
+    readonly chosenEffort: ComputedRef<string | null>;
+    /** 此刻拦着这场对话的原因：已知用不了，或上一轮因此失败；换过模型、重试成功后撤下。 */
+    readonly problem: ComputedRef<ChatFailure | null>;
+    failureTitle(failure: ChatFailure): string;
+    failureMessage(failure: ChatFailure): string;
+    /** 新对话，或发过话但引擎一个字都没回就失败了：这时还换得到别处的模型。 */
+    readonly fresh: ComputedRef<boolean>;
+    choose(patch: Partial<RuntimePick>): Promise<void>;
+    /** 开始一段还没发出去的新对话。 */
+    begin(runtime: ExternalRuntime, pick: RuntimePick, text: string): void;
+    /** 离开眼前这一场（没发的字先存下）。 */
+    leave(): void;
+    /** 清掉存在这个名字（对话 id 或新对话的草稿名）下的草稿。 */
+    forgetDraft(key: string): void;
+    /** 输入框里此刻的字。 */
+    draftText(): string;
+    archive(chat: string): Promise<void>;
     remove(chat: string): Promise<void>;
     start(signal: AbortSignal): Promise<void>;
 }
@@ -231,8 +269,8 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         for (const [id, engine] of nextRunning) runningChats.set(id, engine);
         chats.value = result.value.items;
         // 某个外部程序刚说完一轮：此时引擎进程正温热在线，静默刷一次额度与本机缓存。
-        for (const engine of finishedRuntimes) {
-            void runtimes[engine].load();
+        if (lane === undefined) {
+            for (const engine of finishedRuntimes) void runtimes[engine].load();
         }
         // 别的窗口删掉了眼前这一场：回到新对话。
         if (open.value !== null && !result.value.items.some((chat) => chat.id === open.value?.id)) select(null);
@@ -263,9 +301,17 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     // ─── 各引擎能不能用 ─────────────────────────────────────────────────
 
     const statusOpts = {cache: deps.runtimeCache ?? null, now: deps.now};
-    const codex = createCodexStatus(remote, deps.report, "codex", statusOpts);
-    const antigravity = createCodexStatus(remote, deps.report, "antigravity", statusOpts);
-    const runtimes: Readonly<Record<ExternalRuntime, CodexStatus>> = {codex, antigravity};
+    const runtimes: Readonly<Record<ExternalRuntime, CodexStatus>> = deps.runtimes ?? {
+        codex: createCodexStatus(remote, deps.report, "codex", statusOpts),
+        antigravity: createCodexStatus(remote, deps.report, "antigravity", statusOpts),
+    };
+    const {codex, antigravity} = runtimes;
+    const {lane} = deps;
+    /** 画出来就核对引擎能不能用：只有独立视图这样做，通道里等发话或重试。 */
+    const ensureOf = (engine: ExternalRuntime): void => {
+        if (lane === undefined) runtimes[engine].ensure();
+    };
+    const newDraftKey = (): string => lane?.draftKey() ?? NEW_DRAFT;
 
     const failureTitle = (failure: ChatFailure, engine: ExternalRuntime): string => say(`externalChats.failure.${failure.code}.title`, {agent: EXTERNAL_RUNTIME_META[engine].name});
     const failureMessage = (failure: ChatFailure, engine: ExternalRuntime): string => (failure.code === "usage-limit" && failure.resetsAt !== undefined
@@ -413,7 +459,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     const noteDraft = (value: string): void => {
         draftText = value;
         liveDraftText.value = value;
-        unsaved = {chat: selected.value ?? NEW_DRAFT, text: value};
+        unsaved = {chat: selected.value ?? newDraftKey(), text: value};
         cancelSave ??= deps.schedule(flushDraft, DRAFT_SAVE_DELAY_MS);
     };
     const setDraft = (value: string): void => {
@@ -457,13 +503,15 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         open.value = target;
         deps.recent.write(id);
         if (target !== null) {
-            if (drawn.value) runtimes[runtimeOf(target.id)].ensure();
+            if (drawn.value) ensureOf(runtimeOf(target.id));
             void load(target);
         } else if (drawn.value) {
-            runtimes[draftRuntime.value].ensure();
+            ensureOf(draftRuntime.value);
         }
         if (keepDraft) return;
         setDraft("");
+        // 通道的新对话由 `begin` 给字。
+        if (id === null && lane !== undefined) return;
         void deps.drafts.read(id ?? NEW_DRAFT).then((value) => {
             if (value !== null && value !== "" && open.value === target && draftText === "") {
                 if (id === null) adoptDraftScopeFromText(value);
@@ -490,6 +538,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     let runtimeDecided = false;
 
     const persistDraftState = (): void => {
+        if (lane !== undefined) return;
         const current = draftPicks.value;
         const codexPick = current.codex.model === null && current.codex.effort === null ? null : current.codex;
         deps.pick.write(codexPick);
@@ -516,7 +565,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         draftRuntime.value = next;
         notice.value = null;
         persistDraftState();
-        if (drawn.value && selected.value === null) runtimes[next].ensure();
+        if (drawn.value && selected.value === null) ensureOf(next);
     };
 
     const openFor = (targetRuntime: ExternalRuntime): void => {
@@ -527,7 +576,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             touched = true;
             select(null);
         } else if (drawn.value) {
-            runtimes[targetRuntime].ensure();
+            ensureOf(targetRuntime);
         }
     };
 
@@ -551,6 +600,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
     const models = computed(() => effectiveCatalog.value?.models ?? []);
     const choose = async (patch: Partial<RuntimePick>): Promise<void> => {
         touched = true;
+        settledFailure.value = open.value?.transcript.failure() ?? null;
         const next = {...pick.value, ...patch};
         const chat = selected.value;
         if (chat === null) {
@@ -564,6 +614,22 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         else deps.notify(failed("externalChats.actionFailed", result.code));
         if (changing.value === mine) changing.value = null;
     };
+
+    /** 上一轮的失败已经处理过（换了模型、重试成功）：同一次失败不再提。 */
+    const settledFailure = shallowRef<ChatFailure | null>(null);
+    const problem = computed((): ChatFailure | null => {
+        if (blocked.value !== null) return blocked.value;
+        const target = open.value;
+        if (target === null || target.version.value === 0 || running.value !== null) return null;
+        const failure = target.transcript.failure();
+        if (failure === null || failure === settledFailure.value || !faultCodes.has(failure.code)) return null;
+        // 过了官方说的恢复时刻就不再拦着发送。
+        return failure.code === "usage-limit" && failure.resetsAt !== undefined && failure.resetsAt <= now.value ? null : failure;
+    });
+    const fresh = computed(() => {
+        if (open.value === null) return true;
+        return open.value.state.value === "ready" && running.value === null && open.value.version.value > 0 && !open.value.transcript.answered();
+    });
 
     // ─── 图片附件与发图门禁 ─────────────────────────────────────────────
 
@@ -708,10 +774,21 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             const startedFromNew = selected.value === null;
             const usedDraftScope = attachments.some((item) => item.uri.startsWith(`${MEDIA_PREFIX}${draftScope}/`));
             let chat = selected.value;
+            const draftKey = newDraftKey();
             if (chat === null) {
                 const engine = draftRuntime.value;
                 const chosen = draftPicks.value[engine];
-                const created = await remote.create({project: deps.project, ...(engine === "codex" ? {} : {runtime: engine}), pick: chosen});
+                const carrier = await lane?.carrier();
+                if (carrier === null) {
+                    notice.value = agentText("externalChats.noSession");
+                    return;
+                }
+                const created = await remote.create({
+                    project: deps.project,
+                    ...(engine === "codex" ? {} : {runtime: engine}),
+                    pick: chosen,
+                    ...(carrier === undefined ? {} : {caller: carrier.caller, ...(carrier.botId === null ? {} : {botId: carrier.botId})}),
+                });
                 if (!created.ok) {
                     notice.value = failed("externalChats.sendFailed", created.code);
                     return;
@@ -724,16 +801,17 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                     select(chat, {keepDraft: true});
                 }
             }
+            const saidBefore = open.value?.transcript.messages().filter((message) => message.kind === "user").length ?? 0;
             const sent = await remote.send({chat, text: value, ...(attachments.length === 0 ? {} : {attachments})});
             if (!sent.ok) {
                 if (startedFromNew && selected.value === chat) {
                     deps.drafts.write(chat, value);
-                    deps.drafts.write(NEW_DRAFT, "");
+                    deps.drafts.write(draftKey, "");
                 }
                 if (selected.value === chat) notice.value = failed("externalChats.sendFailed", sent.code);
                 return;
             }
-            if (startedFromNew) deps.drafts.write(NEW_DRAFT, "");
+            if (startedFromNew) deps.drafts.write(draftKey, "");
             if (usedDraftScope) {
                 draftScope = makeDraftScope();
                 persistDraftState();
@@ -743,6 +821,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             setDraft("");
             noteDraft("");
             flushDraft();
+            // 失败可能比发送的回应先到：那时输入框里还是这句话，没有放回，到这里补上。只认这次发出去的那一轮。
+            const saidNow = open.value?.transcript.messages().filter((message) => message.kind === "user").length ?? 0;
+            if (lane !== undefined && saidNow > saidBefore && running.value === null) giveBack();
         } finally {
             sending = false;
         }
@@ -807,7 +888,22 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 const engine = activeRuntime.value;
                 if (action.action === "retry") {
                     if (open.value?.state.value === "failed") void load(open.value);
-                    else void runtimes[engine].prepare();
+                    else {
+                        const failure = open.value?.transcript.failure() ?? null;
+                        const status = runtimes[engine];
+                        if (failure?.code === "usage-limit") {
+                            void status.prepare().then(() => {
+                                if (status.failure.value === null) settledFailure.value = failure;
+                            });
+                            return;
+                        }
+                        // 重连着查：装好、登录都发生在程序外面，温着的旧进程不知道。查过了由 `verified` 放开；没过就说一声，否则点了像没反应。
+                        void status.load({reconnect: true}).then(() => {
+                            if (stopped || lane === undefined) return;
+                            if (status.unreachable.value !== null) deps.notify(failed("externalChats.actionFailed", status.unreachable.value));
+                            else if (status.failure.value !== null) deps.notify(agentText(`externalChats.failure.${status.failure.value.code}.title`, {agent: EXTERNAL_RUNTIME_META[engine].name}));
+                        });
+                    }
                 } else if (action.action === "guide") deps.openLink(EXTERNAL_RUNTIME_META[engine].guideUrl);
                 else if (action.action === "locate") openManagerOf(engine);
                 else if (action.action === "restore" && selected.value !== null) act({type: "session.restore", sessionId: selected.value});
@@ -835,7 +931,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
         if (target?.state.value === "failed") return {status: "load-error", message: say("externalChats.loadFailed"), actions: [retry]};
         if (item.value?.archived === true) return {status: "archived", message: say("externalChats.archived"), actions: [{id: "restore", label: say("externalChats.restore")}]};
         const failure = blocked.value;
-        if (failure === null) return {};
+        if (failure === null || lane !== undefined) return {};
         const engine = activeRuntime.value;
         return {
             status: "profile-unavailable",
@@ -966,7 +1062,18 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                 setDraft(saved);
             }
         }
-        currentStatus.value.ensure();
+        ensureOf(activeRuntime.value);
+    };
+
+    /** 一轮失败、一个字都没回：把那句话放回输入框，改好原因就能再发。用户已经在写别的时不动。 */
+    const giveBack = (): void => {
+        const target = open.value;
+        if (target === null || target.transcript.failure() === null || target.transcript.answered("last") || draftText !== "") return;
+        const said = target.transcript.messages().findLast((message) => message.kind === "user");
+        const value = said === undefined ? "" : textOfUserMessage(said);
+        if (value === "") return;
+        setDraft(value);
+        noteDraft(value);
     };
 
     return {
@@ -994,12 +1101,46 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             const entering = state.drawn && !drawn.value;
             drawn.value = state.drawn;
             watched.value = state.drawn && state.watched;
-            if (entering) void enter();
+            // 通道开哪一场由承载它的内置会话定，不恢复上次的。
+            if (entering && lane === undefined) void enter();
         },
         selectRuntime,
         openFor,
         runtimeOf,
         act,
+        items: chats,
+        picked: resolvedPick,
+        chosenEffort: computed(() => pick.value.effort),
+        problem,
+        failureTitle: (failure) => failureTitle(failure, activeRuntime.value),
+        failureMessage: (failure) => failureMessage(failure, activeRuntime.value),
+        fresh,
+        choose,
+        begin(runtime, next, value) {
+            touched = true;
+            if (selected.value !== null) select(null);
+            else flushDraft();
+            uploads.value = new Map();
+            notice.value = null;
+            draftScope = makeDraftScope();
+            draftRuntime.value = runtime;
+            draftPicks.value = {...draftPicks.value, [runtime]: next};
+            setDraft(value);
+            noteDraft(value);
+        },
+        leave() {
+            if (selected.value !== null) select(null);
+            flushDraft();
+            setDraft("");
+            uploads.value = new Map();
+            notice.value = null;
+        },
+        forgetDraft: (key) => deps.drafts.write(key, ""),
+        draftText: () => draftText,
+        async archive(chat) {
+            await run(remote.archive({chat, archived: true}));
+            await refresh();
+        },
         async remove(chat) {
             const result = await remote.remove({chat});
             if (!result.ok) {
@@ -1015,7 +1156,9 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
             effects.run(() => {
                 // 一轮收口：停止的等待结束。
                 watch(running, (since) => {
-                    if (since === null) stopRequestedAt.value = null;
+                    if (since !== null) return;
+                    stopRequestedAt.value = null;
+                    if (lane !== undefined && open.value?.state.value === "ready") giveBack();
                 });
                 // 眼前这场看到哪里了。在跑时不用报：没看过只按一轮结束算。
                 const seq = computed(() => (watched.value && running.value === null && open.value?.state.value === "ready" ? {chat: open.value.id, seq: open.value.version.value === 0 ? 0 : open.value.transcript.lastSeq()} : null));
@@ -1023,11 +1166,18 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
                     if (seq.value !== null && seq.value.seq > 0) void remote.seen(seq.value);
                 });
                 // 换了某个引擎的程序位置：问过该引擎的就接着问新的那个，设置页与对话里看到的一起变；没问过的不为这个去起子进程。
-                for (const engine of externalRuntimes) {
+                for (const engine of lane === undefined ? externalRuntimes : []) {
                     watch(() => executableOf(engine), () => {
                         if (runtimes[engine].asked()) void runtimes[engine].load();
                     });
                 }
+                // 登录好了、程序又能用了：上一轮因为它没成的不再拦着发送。额度不在此列，能登录不等于有额度。
+                // 没装、位置无效是核对本身就能断定的，通过一次就是好了；别的要看 `recovered`，否则每轮说完的自动刷新会把刚出的纸签收走。
+                watch(() => [activeRuntime.value, currentStatus.value.verified.value] as const, ([engine, passed], [lastEngine]) => {
+                    const failure = open.value?.transcript.failure() ?? null;
+                    if (engine !== lastEngine || passed === null || failure === null || failure.code === "usage-limit") return;
+                    if (passed.recovered || failure.code === "not-installed" || failure.code === "invalid-path") settledFailure.value = failure;
+                });
                 // 用时与列表的时间跟着走；没有画着、没有在跑时不走。
                 watch([drawn, running] as const, ([visible, since]) => {
                     cancelTick?.();

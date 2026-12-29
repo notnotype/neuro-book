@@ -22,13 +22,16 @@ import type {ConnectFailureCode, ConnectRequest, modelsSettingsContract} from ".
 /** 只要求方法表（`RemoteClient`）：窗口的 `remote.use` 与 Lab 的内存替身都能给。 */
 type Remote = RemoteClient<typeof modelsSettingsContract>;
 
-export type ConnectPage = "pick" | "ask" | "all" | "key" | "pick-model" | "all-models";
+export type ConnectPage = "pick" | "ask" | "all" | "external" | "key" | "pick-model" | "all-models";
 
 /** 两种自己填地址的接法；其余的目标是模板 id。 */
 export const LOCAL_TARGET = "local";
 export const RELAY_TARGET = "relay";
 /** “ChatGPT 账号”那一行：要登录、没有填密钥的一页，面板状态不认它，由放面板的页面处理。 */
 export const CHATGPT_TARGET = "openai-codex";
+
+/** 外部 Agent 的目标：前缀加它的 id。检测与登录由宿主给（`ExternalAgentConnect`），面板状态只记开着哪一个。 */
+export const EXTERNAL_TARGET = "external:";
 
 /** “这台电脑上的模型”能选的软件：缺省端口与下载页（输出 4）。 */
 export const LOCAL_APPS = {
@@ -206,6 +209,10 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
 
     async function choose(target: string): Promise<void> {
         cancel();
+        if (target.startsWith(EXTERNAL_TARGET)) {
+            patch({page: "external", direction: "forward", target, ...leaveKey()});
+            return;
+        }
         const draft0 = emptyDraft();
         const template = templateOf(target);
         const draft: KeyDraft = {...draft0, region: template !== undefined && template.regions.length > 0 ? template.regions.find((region) => region.id === "cn")?.id ?? template.regions[0]!.id : null};
@@ -241,6 +248,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
             case "pick": return true;
             case "ask":
             case "all": patch({page: "pick", direction: "back"}); return false;
+            case "external": patch({page: "all", direction: "back"}); return false;
             case "key": patch({page: current.from, direction: "back", ...leaveKey()}); return false;
             case "pick-model": patch({page: "key", direction: "back", ...leaveKey()}); return false;
             case "all-models": patch({page: "pick-model", direction: "back"}); return false;

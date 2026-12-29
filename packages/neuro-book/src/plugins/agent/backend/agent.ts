@@ -30,7 +30,7 @@ import type {ProjectsService} from "nbook/shared/projects";
 import type {SettingsService} from "nbook/shared/settings";
 
 import {agentKey, EXTERNAL_PROFILE, SESSION_TITLE_PROFILE, TASK_ID, taskSessionId} from "../shared/contracts";
-import type {AgentRuntimeService, AgentService, CreateResult, ProfileAdmin, SessionViewOptions, StartTaskOptions, StartTaskResult} from "../shared/contracts";
+import type {AgentRuntimeService, AgentService, CreateResult, OwnerContextProvider, ProfileAdmin, SessionViewOptions, StartTaskOptions, StartTaskResult} from "../shared/contracts";
 import type {OwnerRoots} from "../shared/owner-roots";
 import {ON_AGENT_SESSION} from "../shared/points";
 import {agentSettings} from "../shared/settings";
@@ -442,6 +442,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     };
 
     // 每个入口先过停止门；建会话与发起任务整段登记成在途，停止等它们登记完（sessions.md 输出 14）。
+    const ownerContexts = new Map<string, OwnerContextProvider>();
     const service: AgentRuntimeService = {
         create: async (createOptions, issuer) => {
             table.gate();
@@ -506,6 +507,14 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             table.gate();
             return table.running();
         },
+        provideOwnerContext: (plugin, provider) => {
+            table.gate();
+            ownerContexts.set(plugin, provider);
+            return () => {
+                if (ownerContexts.get(plugin) === provider) ownerContexts.delete(plugin);
+            };
+        },
+        ownerContext: (plugin) => ownerContexts.get(plugin) ?? null,
         owned: (plugin) => owned.accessFor(plugin),
     };
 
@@ -739,6 +748,7 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
         },
         onToolFailed: (listener) => tracked(() => service.onToolFailed(listener)),
         onProfilesChanged: (listener) => tracked(() => service.onProfilesChanged(listener)),
+        provideOwnerContext: (provider) => tracked(() => service.provideOwnerContext(plugin, provider)),
         running: () => service.running(),
         entry: async (id) => {
             check();

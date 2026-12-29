@@ -11,6 +11,8 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 export const CHAT_ID_PATTERN = "^chat-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
 export const DRAFT_SCOPE_PATTERN = "^draft-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
 export const EXTERNAL_MEDIA_SCHEME = "extchat-media";
+/** 登记 `bot://` 的插件（docs/specs/bots/memory.md）：Bot 的外部对话里，工具按这个归属改写单数地址。 */
+export const BOT_OWNER_PLUGIN = "nbook.bots";
 export const CHAT_TEXT_LIMIT = 200_000;
 export const CHAT_TITLE_LIMIT = 200;
 export const CHAT_IMAGE_LIMIT = 8;
@@ -39,6 +41,8 @@ export const chatFailures = [
     "failed",
     "image-unsupported",
     "project-unavailable",
+    /** 这场对话归一个 Bot，但人设与常驻记忆读不出或交不给引擎：不带着空白人设继续说话。 */
+    "persona-unavailable",
 ] as const;
 export type ChatFailureCode = (typeof chatFailures)[number];
 
@@ -189,11 +193,16 @@ const ChatItemSchema = Type.Object({
     title: Type.String(),
     /** 绑定的作品：`name` 是短名，登记表里已没有时为 null。 */
     project: Type.Union([Type.Null(), Type.Object({id: Type.String(), name: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false})]),
+    /** 承载它的内置会话：在那个会话里选了外部模型开的，重开那个会话时据此接回。 */
     caller: Type.Optional(Type.String()),
+    /** 以哪个 Bot 的身份说话；没有时是普通对话。 */
+    botId: Type.Optional(Type.String()),
     running: Type.Boolean(),
     waiting: Type.Boolean(),
     /** 最近一轮的结局；还没有完过一轮时为 null。 */
     outcome: Type.Union([Type.Null(), Type.Literal("completed"), Type.Literal("stopped"), Type.Literal("failed"), Type.Literal("interrupted")]),
+    /** 引擎回过话、想过或动过工具；一个字没回就失败或停掉的是 false。 */
+    answered: Type.Boolean(),
     unread: Type.Boolean(),
     archived: Type.Boolean(),
     updatedAt: Type.Number(),
@@ -211,6 +220,7 @@ const Stopping = {"agent-stopping": NoDetail} as const;
 const WriteFailed = {"write-failed": NoDetail} as const;
 /** 模型与等级的名字以后会有新的，只限长度；有没有、支不支持在用的时候按清单核对。 */
 const PickName = Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 200})]);
+const OwnerName = Type.String({minLength: 1, maxLength: 200});
 const PickInput = Type.Object({model: PickName, effort: PickName}, {additionalProperties: false});
 const RecordItem = Type.Unsafe<ChatRecordItem>(Type.Object({}, {additionalProperties: true}));
 
@@ -240,10 +250,10 @@ const methods = {
     },
     list: {input: None, output: Type.Object({items: Type.Array(ChatItemSchema)}, {additionalProperties: false}), effect: "read"},
     create: {
-        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput)}, {additionalProperties: false}),
+        input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput), botId: Type.Optional(OwnerName), caller: Type.Optional(OwnerName)}, {additionalProperties: false}),
         output: ById,
         effect: "write",
-        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail},
+        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail, "bot-not-found": NoDetail},
     },
     send: {
         input: SendInput,
@@ -278,4 +288,4 @@ const events = {
     log: {filter: ById, payload: RecordItem},
 } as const;
 
-export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 2, provider: "server", callers: ["browser"], methods, events});
+export const externalChatsContract = defineRemoteService({id: "nbook.agent/external-chats", version: 3, provider: "server", callers: ["browser"], methods, events});
