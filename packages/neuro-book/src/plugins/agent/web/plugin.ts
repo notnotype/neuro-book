@@ -1302,6 +1302,9 @@ export const agentBrowserPlugin: PluginDefinition = {
                     providerOf,
                     files,
                     t: agentT,
+                    locale: () => (displayLocale(settings) === "en-US" ? "en-US" : "zh-CN"),
+                    now: () => clock.now(),
+                    later: (run) => clock.schedule(run, 2400),
                     openFile: chatTreesHost.openFile,
                 });
                 botFilesByPosition.set(position, entry);

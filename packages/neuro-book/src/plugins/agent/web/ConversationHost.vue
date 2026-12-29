@@ -80,7 +80,7 @@ const props = defineProps<{
     workTray?: WorkTray | null;
     /** 委托单（bots/delegates.md，`delegates.ts`）：开着 bot 的聊天时头上多一个“聊天、委托单”的切换，委托单盖在聊天上。 */
     delegates?: Delegates | null;
-    /** 记忆与文件（`bot-files.ts`）：开着带文件能力的 bot 时头上多出“记忆与文件”，切过来浏览并打开真实文件。 */
+    /** 记忆与文件（`bot-files.ts`）：开着带文件能力的 bot 时头上多出“记忆与文件”，切过来翻阅、就地改人设与记忆。 */
     botFiles?: BotFiles | null;
     /** 副聊天顶部轻标题流（`subchat-bar.ts`，fidelity.md T11）：仅在副聊天出现，主聊天为 null。 */
     subchat?: SubchatBarController | null;
@@ -293,6 +293,7 @@ defineExpose({
         :registry="props.registry"
         :renderers="props.renderers"
         :status-bar="showStatusBar"
+        :view-switch="ownedChat"
         :new-session="!props.noNewSession"
         :welcome="props.welcome"
         :draft-profile="props.draftProfile"
@@ -340,10 +341,7 @@ defineExpose({
                     <BotFilesPane
                         :view="botFilesView"
                         :renderers="props.renderers"
-                        @select="(address) => props.botFiles?.select(address)"
-                        @open="(kind, address) => props.botFiles?.openInEditor(kind, address)"
-                        @reveal="props.botFiles?.revealFolder()"
-                        @retry="props.botFiles?.retry()"
+                        @action="(action) => void props.botFiles?.handle(action)"
                     />
                 </div>
             </Transition>
