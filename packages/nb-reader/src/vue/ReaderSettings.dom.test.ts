@@ -21,7 +21,7 @@ const lastPrefs = (wrapper: Wrapper): ReaderPrefs => {
     return events[events.length - 1]![0]!;
 };
 
-/** 分段控件里按测试标识取一个选项。 */
+/** 选项组里按测试标识取一个选项。 */
 const option = (wrapper: Wrapper, testId: string) => wrapper.get(`[data-testid="${testId}"]`);
 
 describe("ReaderSettings", () => {
