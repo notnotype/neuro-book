@@ -1,0 +1,50 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch6-verify",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "w00074/t03 第 6 批终验（收官）：旧外部对话并入统一名单 + 彻底撤除旧视图",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "85c6f2c820f83f1bc9cc780085e2a63989b06f0fa901dbf0a72ee40039cc8c8b",
+    "files": [
+        "img/01-mixed-list-light.png",
+        "img/02-mixed-list-dark.png",
+        "img/03-session-panel-mixed.png",
+        "img/04-legacy-open-continue.png",
+        "img/05-legacy-switch-slip.png",
+        "img/07-command-codex-scene.png",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t03-b6-merge",
+            "type": "single",
+            "label": "w00074/t03 收官第 6 批（旧外部对话并入统一名单 + 彻底撤除旧独立视图 + 全插件分段条归零，已过跨家族 Neon 两轮静态安全复审 PASS）验收满意，可以合入本地 master 并结项吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并结项外部 Agent 统一融合专项（全 6 批完工）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T19:45:31.057Z"
+}
