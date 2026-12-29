@@ -20,6 +20,9 @@ export const SHELL_PANEL_COLLAPSED_HEIGHT = 32;
 /** 侧栏、右栏最上面一节的头：标题的中线和编辑区标签的文字同高（docs/specs/ui/workbench-layout.md 输出 52 的“岛顶行”）。 */
 export const SHELL_ISLAND_HEAD_HEIGHT = 46;
 
+/** IDE 布局里右栏顶头那一行的高（docs/specs/ui/workbench-layout.md 输出 50 的“右栏的顶头”）。 */
+export const SHELL_AUXILIARY_HEADER_HEIGHT = 48;
+
 /** 左右面板宽度：最小 160，同样没有固定上限。 */
 export const SHELL_PANEL_MIN_WIDTH = 160;
 
@@ -32,14 +35,15 @@ export const SHELL_ACTIVITYBAR_WIDTH = 48;
 export const SHELL_RAIL_WIDTH = SHELL_ACTIVITYBAR_WIDTH;
 
 /**
- * 侧栏、右栏新生成时的宽（叶宽）。整座岛（侧轨在里面）左 320、右 352；岛比叶宽 45：轨 48，减去岛两边缝里算在叶上的 3。
+ * 侧栏、右栏新生成时的宽（叶宽）。左边整座岛（侧轨在里面）320，比叶宽 45：轨 48，减去岛两边缝里算在叶上的 3。
+ * 右边没有侧轨，岛 380（开发者定稿 `right-final`），叶比岛宽出两边的缝与软边，缺省主题里约 14。
  * 左栏按分节标题行露得出两个动作定：标题行的预算（`WorkbenchShell.vue` 的 `headOwnReserve` 与 `buttonBudget`）到 272 才有两个，
  * 留 3 的余量。改那边的留宽时这个数要重算。
  */
 export const SHELL_SIDEBAR_DEFAULT_WIDTH = 275;
 export const SHELL_SIDEBAR_MIN_WIDTH = 160;
 export const SHELL_SIDEBAR_MAX_WIDTH = 560;
-export const SHELL_AUXILIARYBAR_DEFAULT_WIDTH = 307;
+export const SHELL_AUXILIARYBAR_DEFAULT_WIDTH = 394;
 export const SHELL_AUXILIARYBAR_MIN_WIDTH = 160;
 /** 右栏上限：max(360, 视口宽 × 0.45)。 */
 export const SHELL_AUXILIARYBAR_MAX_FLOOR_WIDTH = 360;

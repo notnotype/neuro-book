@@ -7,7 +7,7 @@
 
 import {computed, effect, onScopeDispose, shallowRef} from "@vue/reactivity";
 
-import {activateTab, applyGestureCommit, applyLayoutDrop, carryDynamicTabs, findTab, floatTab, isContainerAnchor, isFloating, isPanelShown, isSectionCollapsed, LAYOUT_MAX_FLOATS, moveTabToEdge, moveTabToStrip, presentationCollapse, projectLayoutDoc, raiseFloat, rebaseForOperation, regionOf, roundFloatRect, removeTab, sameTreeShape, setActiveContainer, setBarHidden, setContainerRail, setFloatRail, setFloatRect, setPanelCollapsed, setPanelHidden, stripDynamicTabs, tabKey, treeEditorAnchor, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
+import {activateTab, applyGestureCommit, applyLayoutDrop, carryDynamicTabs, findTab, floatTab, isContainerAnchor, isFloating, isPanelShown, isSectionCollapsed, LAYOUT_MAX_FLOATS, moveTabToEdge, moveTabToStrip, presentationCollapse, projectLayoutDoc, raiseFloat, rebaseForOperation, regionOf, roundFloatRect, removeTab, sameTreeShape, setActiveContainer, setBarHidden, setContainerEntries, setContainerRail, setFloatRail, setFloatRect, setPanelCollapsed, setPanelHidden, stripDynamicTabs, tabKey, treeEditorAnchor, validateLayoutDoc} from "@notnotype/nb-workbench-layout";
 import {createGrid} from "@notnotype/nb-layout";
 import type {GridExtent, GridFloatInput, LayoutFloatResize} from "@notnotype/nb-layout";
 import type {LayoutBar, LayoutDoc, LayoutDropAction, LayoutFloatRect, LayoutProjection, LayoutProjectionOptions, LayoutResult, PanelName} from "@notnotype/nb-workbench-layout";
@@ -240,7 +240,8 @@ function defineLayoutDocStore(bound: boolean) {
                     viewportWidth: current.width,
                     cardSpacing: cardSpacing.value,
                     unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
-                    hideAuxiliaryRail: scene?.hideAuxiliaryRail === true,
+                    hideAuxiliaryRail: scene === null || scene.hideAuxiliaryRail,
+                    auxiliaryHeader: scene === null,
                     auxiliaryLeading: scene?.auxiliaryLeading === true,
                     ...(scene?.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: scene.collapsedRailWidth}),
                 }),
@@ -283,7 +284,8 @@ function defineLayoutDocStore(bound: boolean) {
                 squeezed: collapse.value.squeezed,
                 cardSpacing: cardSpacing.value,
                 unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
-                hideAuxiliaryRail: scene?.hideAuxiliaryRail === true,
+                hideAuxiliaryRail: scene === null || scene.hideAuxiliaryRail,
+                auxiliaryHeader: scene === null,
                 auxiliaryLeading: scene?.auxiliaryLeading === true,
                 ...(scene?.collapsedRailWidth === undefined ? {} : {collapsedRailWidth: scene.collapsedRailWidth}),
                 ...(budget?.railWidth === undefined ? {} : {railWidth: budget.railWidth}),
@@ -336,6 +338,8 @@ function defineLayoutDocStore(bound: boolean) {
             const requested = bounds === null ? SHELL_RAIL_WIDTH : Math.min(bounds.maximum, Math.max(bounds.minimum, preview ?? intent?.width ?? bounds.width));
             const collapsed: RailState = {container, viewId, bounds, expanded: false, tooNarrow: false, width: SHELL_RAIL_WIDTH, requested};
             const wanted = intent?.expanded === true;
+            // IDE 布局没有右轨：视图段画在顶头的浮层里（输出 50 的“右栏的顶头”），记录里的展开意图留给 Agent 景。
+            if (projectedScene.value === null) return collapsed;
             if (bounds === null || (!wanted && refusedRail.value !== container)) return collapsed;
             const budgeted = budgetFor(current, requested, bounds);
             if (budgeted === null || budgeted.budget.result === "too-narrow") return {...collapsed, tooNarrow: true};
@@ -890,6 +894,15 @@ function defineLayoutDocStore(bound: boolean) {
                  * 把整个容器搬到另一个区域（输出 44 的“移到”“重置”），一次提交；带着什么、目标区域怎么变见 `moveContainerTo`。容器已经在那里时零写入。
                  */
                 moveContainer: (container: string, region: PanelName): LayoutResult => apply((current) => moveContainerTo(current, container, region, policy), {flush: true}),
+                /** 区域里的入口换序：把 `container` 挪到 `before` 前面，`before` 是 null 时挪到最后。有一个不在这个区域时不动。 */
+                moveEntryBefore: (region: PanelName, container: string, before: string | null): void => {
+                    const anchor = regionAnchor(doc.value, region);
+                    const entries = anchor === null ? [] : doc.value.panels[anchor]?.entries ?? [];
+                    if (anchor === null || container === before || !entries.includes(container) || (before !== null && !entries.includes(before))) return;
+                    const rest = entries.filter((id) => id !== container);
+                    const at = before === null ? rest.length : rest.indexOf(before);
+                    apply((current) => setContainerEntries(current, anchor, [...rest.slice(0, at), container, ...rest.slice(at)]), {flush: true});
+                },
                 /** 整个容器搬到这个区域此刻会不会被收下（入口菜单的“移到”“重置”按它列项）。 */
                 permitsMoveContainer: (container: string, region: PanelName): boolean => permits((current) => moveContainerTo(current, container, region, policy)),
                 /**
@@ -943,31 +956,6 @@ function defineLayoutDocStore(bound: boolean) {
                     const next = {...(expanded ? {expanded: true as const} : {}), ...(intent.width === undefined ? {} : {width: intent.width})};
                     const written = apply((doc) => setContainerRail(doc, {anchor, container, intent: next}), {flush: true, rebase: false});
                     return written.ok ? {ok: true, result: "done"} : written;
-                },
-                /**
-                 * 借着常驻视图段的那个视图要展开（输出 50 的“常驻的视图段”）：一次写入里切到它的容器并展开，预算按切过去之后的布局、它自己的视图段算。
-                 * 给不出宽时照样切过去、按收着呈现，回报 `too-narrow` 并把拒绝记在它的容器上。
-                 */
-                requestGuestRailExpanded: (container: string): RailRequestResult => {
-                    const current = doc.value;
-                    const anchor = regionAnchor(current, "auxiliarybar");
-                    const record = anchor === null ? undefined : current.panels[anchor];
-                    if (anchor === null || record?.entries?.includes(container) !== true) return notFound(container);
-                    const switched = setActiveContainer(current, anchor, container);
-                    if (!switched.ok) return switched;
-                    const intent = record.rail?.[container] ?? {};
-                    const bounds = soleRailBounds(switched.doc, container);
-                    const budgeted = bounds === null ? null : budgetFor(switched.doc, Math.min(bounds.maximum, Math.max(bounds.minimum, intent.width ?? bounds.width)), bounds);
-                    const fits = budgeted !== null && budgeted.budget.result !== "too-narrow";
-                    if (fits) maximized.value = null;
-                    refusedRail.value = fits ? null : container;
-                    const written = apply((doc) => {
-                        const moved = setActiveContainer(doc, anchor, container);
-                        if (!moved.ok || !fits) return moved;
-                        return setContainerRail(moved.doc, {anchor, container, intent: {expanded: true, ...(intent.width === undefined ? {} : {width: intent.width})}});
-                    }, {flush: true, rebase: false});
-                    if (!written.ok) return written;
-                    return {ok: true, result: fits ? "done" : "too-narrow"};
                 },
                 /**
                  * 轨宽手柄落账（输出 50 的“轨宽手柄”）：只写这一项的 `width`，取整、夹进视图段声明的范围；等于声明的缺省时不写（意图只记偏离缺省的部分）。

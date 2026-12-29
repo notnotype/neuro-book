@@ -375,7 +375,8 @@ function swapBackdropStyle(inset: readonly number[]): Record<string, string> {
 const swapScene = computed(() => (props.swap?.entering ?? []).map((id) => sceneCorners.value.get(id)).find((scene) => scene !== undefined));
 const surfaceOf = (id: string): "paper" | undefined => {
     if (props.paperPanels.has(id)) return "paper";
-    if (regionOfStripLeaf(id) !== null) {
+    // 右栏的顶头一直是工具面的底色，下面的稿纸从分隔线开始。
+    if (regionOfStripLeaf(id) === "panel") {
         const merged = mergedIn(id);
         if (merged !== null && props.paperPanels.has(merged)) return "paper";
     }

@@ -64,6 +64,11 @@ import WorkbenchDragFeedback from "./WorkbenchDragFeedback.vue";
 import WorkbenchPanelHead from "./WorkbenchPanelHead.vue";
 import type {PanelFrameAction, PanelHeadTab, PanelViewHead} from "./WorkbenchPanelHead.vue";
 import WorkbenchSceneFloat from "./WorkbenchSceneFloat.vue";
+import {auxiliaryRoleOf} from "../auxiliary-header";
+import type {AuxiliaryHeaderEntry} from "../auxiliary-header";
+import type {AuxiliaryHeaderStore} from "../state/auxiliary-header-store";
+import WorkbenchAuxiliaryHeader from "./WorkbenchAuxiliaryHeader.vue";
+import type {RosterElements} from "./WorkbenchAuxiliaryHeader.vue";
 import WorkbenchRegionStrip from "./WorkbenchRegionStrip.vue";
 import type {RegionStripEntry} from "./WorkbenchRegionStrip.vue";
 import WorkbenchStatusBar from "./WorkbenchStatusBar.vue";
@@ -91,6 +96,8 @@ const props = defineProps<{
     layout: LayoutDocStore;
     /** 场景与双维状态 store；未给时按传统 IDE 外壳运行。 */
     scenes?: SceneStore;
+    /** 右栏顶头里钉着哪些视图；不给就钉不住。 */
+    auxiliaryHeader?: AuxiliaryHeaderStore;
     /** 场景里哪些编辑器标签画出来、哪块编辑组不画标签条；与 `scenes` 成对给。 */
     sceneTabs?: Pick<SceneTabs, "shown" | "stagePanel">;
     /** 写作搭子（`workbench.companions`）：浮动 Agent 场景里挂的轻浮层；没有时场景里不画搭子，右下角也没有胶囊。 */
@@ -489,6 +496,16 @@ function floatRailOfView(viewId: string): FloatRailState | null {
     return null;
 }
 
+/** 右栏此刻用顶头（输出 50 的“右栏的顶头”）：IDE 布局。场景里没有，Agent 景仍是右轨。 */
+const headerShown = computed(() => props.layout.actions.projectionOptions().regionStrip?.("auxiliarybar") != null);
+/** 顶头的名单浮层：消息视图的视图段画在里面。 */
+const rosterOpen = ref(false);
+const rosterElements = shallowRef<RosterElements | null>(null);
+const ROSTER_WIDTH = 332;
+watch([headerShown, () => state.value.rail?.guestContainer === undefined && state.value.rail?.viewId != null], ([shown, own]) => {
+    if (!shown || !own) rosterOpen.value = false;
+});
+
 /** 视图的 `request`：只有此刻借着视图段的那个视图能请求（右轨的，或它单独所在的浮动窗的），别的（换了容器、换了位置）是 `revoked`。 */
 function requestViewRail(viewId: string, expanded: boolean): ViewRailRequestResult {
     const floating = floatRailOfView(viewId);
@@ -498,17 +515,20 @@ function requestViewRail(viewId: string, expanded: boolean): ViewRailRequestResu
     }
     const rail = state.value.rail;
     if (rail === null || rail.viewId !== viewId) return "revoked";
-    // 借着常驻视图段（输出 50）：收起已经是收着的；展开等于一次写入里切到它的容器并展开，不走切换容器的原地滚动。
+    if (headerShown.value) {
+        // 名单盖在对话上，先回到对话再打开。
+        if (expanded && rail.guestContainer !== undefined) selectRegionEntry("auxiliarybar", rail.guestContainer);
+        rosterOpen.value = expanded;
+        return "done";
+    }
+    // 借着常驻视图段（输出 50）：收起已经是收着的。
     if (rail.guestContainer !== undefined) {
         if (!expanded) return "done";
-        // 主舞台上换看着别的视图：回到消息视图只改场景的临时状态。
-        if (stageScene.value !== null) {
-            props.scenes?.actions.setAgentRailCollapsed(false);
-            props.scenes?.actions.showStageContainer(stageScene.value.id, null);
-            return state.value.rail?.expanded === true ? "done" : "too-narrow";
-        }
-        const result = props.layout.actions.requestGuestRailExpanded(rail.guestContainer);
-        return result.ok ? result.result : "revoked";
+        // 右轨只在主舞台场景里有：回到消息视图只改场景的临时状态。
+        if (stageScene.value === null) return "revoked";
+        props.scenes?.actions.setAgentRailCollapsed(false);
+        props.scenes?.actions.showStageContainer(stageScene.value.id, null);
+        return state.value.rail?.expanded === true ? "done" : "too-narrow";
     }
     if (props.scenes !== undefined && stageScene.value !== null) {
         props.scenes.actions.setAgentRailCollapsed(!expanded);
@@ -541,6 +561,13 @@ watchEffect(() => {
         if (floating !== null) {
             control.setPlacement({kind: "window", width: floating.width, tooNarrow: floating.tooNarrow});
             control.setExpanded(floating.expanded);
+            continue;
+        }
+        if (headerShown.value) {
+            // 浮层淡出完才收回位置，名单不在淡出前先空掉。
+            const roster = viewId === owner ? rosterElements.value : null;
+            control.setPlacement(roster === null ? {kind: "none"} : {kind: "rail", main: roster.main, foot: roster.foot, head: roster.head, guest: false, side: "end", width: ROSTER_WIDTH, tooNarrow: false, overlay: true});
+            control.setExpanded(roster !== null);
             continue;
         }
         const borrowing = viewId === owner && elements !== null && railSegment.value !== null;
@@ -675,15 +702,17 @@ function headReserved(panelId: string): number {
     return headOwnReserve(panelId) + (region === null ? 0 : stripEntriesReserve(region));
 }
 
+/** 右栏顶头右端留给视图动作的宽：两枚按钮。 */
+const HEADER_ACTIONS_PX = 56;
 /**
- * 并进入口条时入口占的宽：每个入口一份，加“更多”。右栏是 24px 的图标；底部面板的标题入口宽度各不相同，按一个短标题估。
+ * 并进底部面板的入口条时入口占的宽：每个入口一份，加“更多”。标题入口宽度各不相同，按一个短标题估。
  * 按全部入口算，宁可多扣：少扣时视图动作按钮多画出来、被入口条裁掉，多扣时只是早一点收进“⋯”。
  */
 const STRIP_ICON_ENTRY_PX = 26;
 const STRIP_TITLE_ENTRY_PX = 72;
 function stripEntriesReserve(region: PanelName): number {
     const count = regionEntries(renderedDoc.value, region, catalog.value, state.value.containers).length;
-    return count * (region === "panel" ? STRIP_TITLE_ENTRY_PX : STRIP_ICON_ENTRY_PX) + STRIP_ICON_ENTRY_PX;
+    return count * STRIP_TITLE_ENTRY_PX + STRIP_ICON_ENTRY_PX;
 }
 
 /**
@@ -703,8 +732,9 @@ function stripWidthOf(region: PanelName): number | null {
 /** 视图的标题动作（docs/specs/workbench/views.md 输出 10、11）；Lab 里没有命令服务（没有 chrome）时没有。 */
 function viewActionsOf(viewId: string, panelId: string): TitleActionsModel {
     // 和头接管标题区按同一个宽（`headWidthOf`）：区域收起的那段过渡里两边都按显示着的时候算，动作不先收进“⋯”。
-    const width = headWidthOf(panelId);
-    return props.chrome?.viewActions(viewId, catalog.value.get(viewId)?.actions ?? [], resolver, instanceOf(viewId), buttonBudget(width, headReserved(panelId), Number.POSITIVE_INFINITY)) ?? NO_TITLE_ACTIONS;
+    // 并在右栏顶头里时只有右端那一段，和右栏多宽无关。
+    const budget = mergedRegionOf(panelId) === "auxiliarybar" ? buttonBudget(HEADER_ACTIONS_PX, 0, Number.POSITIVE_INFINITY) : buttonBudget(headWidthOf(panelId), headReserved(panelId), Number.POSITIVE_INFINITY);
+    return props.chrome?.viewActions(viewId, catalog.value.get(viewId)?.actions ?? [], resolver, instanceOf(viewId), budget) ?? NO_TITLE_ACTIONS;
 }
 
 /**
@@ -823,11 +853,14 @@ function panelViewHead(panelId: string): PanelViewHead | null {
     const found = headOfPanel(panelId);
     if (found === null) return null;
     const region = mergedRegionOf(panelId);
+    const key = `${found.viewId}:${String(instances.generations.value.get(found.viewId) ?? 0)}`;
+    // 右栏的顶头不写视图的标题，再窄也接管：不然视图在自己的内容里又画一行头。
+    if (region === "auxiliarybar") return {key, popup: found.control.head.titlePopup.value, align: "start"};
     const room = region === null ? headWidthOf(panelId) : stripWidthOf(region) === null ? null : (stripWidthOf(region) as number) - stripEntriesReserve(region);
     const start = found.control.align === "start";
     const frame = start && workbenchMode.value === "scene" ? 0 : FRAME_BUTTON_PX * 2;
     if (room !== null && room - frame - HEAD_PADDING_PX < (start ? VIEW_HEAD_START_MIN_PX : VIEW_HEAD_MIN_PX)) return null;
-    return {key: `${found.viewId}:${String(instances.generations.value.get(found.viewId) ?? 0)}`, popup: found.control.head.titlePopup.value, ...(start ? {align: "start" as const} : {})};
+    return {key, popup: found.control.head.titlePopup.value, ...(start ? {align: "start" as const} : {})};
 }
 
 // ── 视图自绘头（docs/specs/workbench/views.md 输出 19 的“自绘头”） ─────────────
@@ -922,8 +955,11 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
     const fold = foldOf(panelId);
     const title = text(panelTitle(renderedDoc.value, catalog.value, panelId));
     const viewHead = panelViewHead(panelId);
+    const bar = mergedRegionOf(panelId) === "auxiliarybar";
     return {
         panelId,
+        bar,
+        barAfter: bar && viewIdOf(renderedDoc.value.panels[panelId]?.active ?? "") === railOwner.value ? rosterElements.value?.after ?? null : null,
         label: title,
         tabs: headTabs(panelId),
         active: renderedDoc.value.panels[panelId]?.active ?? null,
@@ -935,7 +971,8 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
         titleOnly: titleOnlyPanelIds.value.has(panelId),
         // 标题靠左的头在场景模式里右端归视图：浮动、最大化从标题的右键菜单与命令面板走。
         frameShown: isSceneIsland(panelId) || state.value.overlayPanel === panelId,
-        frameActions: isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId ? [] : frameActionsOf(panelId),
+        // 顶头里只留按下着的（回到正文、还原），浮动与最大化在那一格的右键菜单里。
+        frameActions: bar ? frameActionsOf(panelId).filter((action) => action.pressed === true) : isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId ? [] : frameActionsOf(panelId),
         viewHead,
         fold,
         foldLabel: fold === null ? "" : message(fold.collapsed ? "shell.fold.expand" : "shell.fold.collapse", {title}),
@@ -995,7 +1032,9 @@ function closeMoveMenu(reason: ContextMenuCloseReason): void {
     }
     void nextTick(() => {
         const root = hostEl.value;
-        (root?.querySelector<HTMLElement>(`[data-panel-tab="${CSS.escape(viewKey(opened.viewId))}"]`) ?? root?.querySelector<HTMLElement>(`[data-tool-entry="${CSS.escape(viewSection(doc.value, opened.viewId)?.container ?? "")}"]`))?.focus({preventScroll: true});
+        if (root === null) return;
+        const container = viewSection(doc.value, opened.viewId)?.container;
+        [root.querySelector<HTMLElement>(`[data-panel-tab="${CSS.escape(viewKey(opened.viewId))}"]`), container === undefined ? null : landingElement(root, {kind: "entry", container})].find(reachable)?.focus({preventScroll: true});
     });
 }
 
@@ -1021,7 +1060,14 @@ const moveMenuItems = computed((): ContextMenuItem[] => {
             item.action?.();
         },
     }));
-    const sections = [into, fresh, float, reset, container].filter((section) => section.length > 0);
+    // 右栏的顶头里没有框架按钮：正看着的视图从这里最大化。
+    const maximize: ContextMenuItem[] = owner !== null && home !== null && mergedRegionOf(home) === "auxiliarybar"
+        ? [{label: message("commands.nbook.view.toggle-panel-maximized.title"), action: () => run(TOGGLE_PANEL_MAXIMIZED_COMMAND, {panelId: home})}]
+        : [];
+    // 从顶头与“更多”开的，先列搬到哪一边、浮动与恢复原位，再列并进哪个容器。
+    const placed = [...float, ...maximize];
+    const inHeader = headerShown.value && owner !== null && containerRegion(doc.value, owner) === "auxiliarybar";
+    const sections = (inHeader ? [[...container, ...placed], reset, into, fresh] : [into, fresh, placed, reset, container]).filter((section) => section.length > 0);
     return sections.flatMap((section, index) => (index === 0 ? section : [{separator: true}, ...section]));
 });
 
@@ -1111,7 +1157,7 @@ function prepareRegionSwap(region: PanelName, next: string): void {
         token: (regionSwap.value?.token ?? 0) + 1,
         leaving: sectionsOf(current),
         entering: sectionsOf(next),
-        axis: entriesOnRail(region) ? "height" : "width",
+        axis: entriesOnRail(region, headerShown.value) ? "height" : "width",
         direction: order.indexOf(next) > order.indexOf(current) ? 1 : -1,
     };
 }
@@ -1137,7 +1183,8 @@ function selectRegionEntry(region: PanelName, container: string): void {
         prepareRegionSwap(region, intent.container);
         props.layout.actions.showContainer(intent.container);
     }
-    if (intent.kind === "hide") run(SET_PART_HIDDEN_COMMAND, {part: region, hidden: true});
+    // 顶头在右栏里面，点当前的不收起：收起走标题栏的按钮与命令。
+    if (intent.kind === "hide" && !(region === "auxiliarybar" && headerShown.value)) run(SET_PART_HIDDEN_COMMAND, {part: region, hidden: true});
 }
 
 /**
@@ -1153,6 +1200,58 @@ const stripEntries = computed((): Readonly<Record<"auxiliarybar" | "panel", Regi
     };
     return {auxiliarybar: entriesOf("auxiliarybar"), panel: entriesOf("panel")};
 });
+/** 右栏顶头的条目：同一批入口，加上视图自己写的样子（`VIEW_ENTRY`）与钉没钉。 */
+const headerEntries = computed((): AuxiliaryHeaderEntry[] => {
+    if (!headerShown.value) return [];
+    const viewsOf = new Map(regionEntries(renderedDoc.value, "auxiliarybar", catalog.value, state.value.containers).map((entry) => [entry.id, entry.views]));
+    return stripEntries.value.auxiliarybar.map((entry): AuxiliaryHeaderEntry => {
+        const views = viewsOf.get(entry.id) ?? [];
+        const role = auxiliaryRoleOf(views);
+        const faces = views.flatMap((viewId) => props.views.entryOf?.(viewId) ?? []);
+        const plugin = views.map((viewId) => props.views.pluginOf?.(viewId) ?? null).find((id) => id !== null) ?? null;
+        const face = faces[0];
+        const detail = face?.detail == null ? plugin ?? (views.length > 1 ? views.map(viewTitle).join(message("viewContainers.viewSeparator")) : null) : text(face.detail);
+        return {
+            ...entry,
+            role,
+            ...(face?.title === undefined ? {} : {label: text(face.title)}),
+            ...(role === "plot" && entry.viewId !== null ? {shortLabel: message("shell.auxiliaryHeader.short.plot")} : {}),
+            avatar: face?.avatar ?? null,
+            detail,
+            waiting: faces.reduce((sum, item) => sum + (item.waiting ?? 0), 0),
+            external: plugin !== null,
+            pinned: props.auxiliaryHeader?.state.pinned.includes(entry.id) === true,
+        };
+    });
+});
+const headerLabels = computed(() => ({
+    group: message("shell.auxiliaryHeader.label"),
+    more: message("shell.auxiliaryHeader.more"),
+    moreCurrent: (name: string) => message("shell.auxiliaryHeader.moreCurrent", {name}),
+    moreWaiting: message("shell.auxiliaryHeader.moreWaiting"),
+    waiting: (name: string, count: number) => message("shell.auxiliaryHeader.waiting", {name, count}),
+    roster: message("shell.auxiliaryHeader.roster"),
+    backToChat: message("shell.auxiliaryHeader.backToChat"),
+    menu: message("shell.auxiliaryHeader.menu"),
+    search: message("shell.auxiliaryHeader.search"),
+    clear: message("shell.auxiliaryHeader.clear"),
+    builtin: message("shell.auxiliaryHeader.builtin"),
+    plugins: message("shell.auxiliaryHeader.plugins"),
+    empty: message("shell.auxiliaryHeader.empty"),
+    pin: message("shell.auxiliaryHeader.pin"),
+    unpin: message("shell.auxiliaryHeader.unpin"),
+    rowMenu: (name: string) => message("shell.auxiliaryHeader.rowMenu", {name}),
+}));
+
+/** 钉上：入口也挪到顶头露着的最后一个之后，已经露着的不动，拖动时顶头的次序和文档的次序是同一个。 */
+function pinEntry(container: string, on: boolean): void {
+    props.auxiliaryHeader?.actions.setPinned(container, on);
+    if (!on) return;
+    const others = headerEntries.value.filter((entry) => entry.id !== container);
+    const last = others.findLastIndex((entry) => entry.role !== "tool" || entry.pinned);
+    props.layout.actions.moveEntryBefore("auxiliarybar", container, others[last + 1]?.id ?? null);
+}
+
 const stripEntriesOf = (region: PanelName): RegionStripEntry[] => (region === "sidebar" ? [] : stripEntries.value[region]);
 
 // ── 入口的右键菜单 ────────────────────────────────────────────────────────
@@ -1187,6 +1286,13 @@ function openStripMenu(region: PanelName, merged: string | null, container: stri
         return;
     }
     openContainerMenu(container, at);
+}
+
+/** 右栏顶头与“更多”里一项的菜单：只含一个视图的开那个视图的“移动到”（并进别的容器、浮动、重置、移到左边或底部），几个视图的开容器的。 */
+function openHeaderMenu(container: string, at: {readonly x: number; readonly y: number}): void {
+    const viewId = headerEntries.value.find((entry) => entry.id === container)?.viewId ?? null;
+    if (viewId !== null && canMoveView(viewKey(viewId))) openMoveMenu(viewKey(viewId), at, container);
+    else openContainerMenu(container, at);
 }
 
 /** 一项都没有时不开（容器没有成员了）：空菜单只会吃掉一次按键。 */
@@ -1292,7 +1398,13 @@ function titleIn(head: HTMLElement | null): HTMLElement | null {
 /** 落点在界面上对应的元素；不保证看得见，调用方用 `reachable` 筛。 */
 function landingElement(root: HTMLElement, landing: FocusLanding): HTMLElement | null {
     // 侧栏、右栏的入口在侧轨（`data-tool-entry`），底部面板的在入口条（`data-region-entry`）；容器 id 在三个区域里不重。
-    if (landing.kind === "entry") return root.querySelector<HTMLElement>(`[data-tool-entry="${CSS.escape(landing.container)}"], [data-region-entry="${CSS.escape(landing.container)}"]`);
+    if (landing.kind === "entry") {
+        const id = CSS.escape(landing.container);
+        const entry = root.querySelector<HTMLElement>(`[data-tool-entry="${id}"], [data-region-entry="${id}"]`);
+        if (entry !== null || !headerShown.value || containerRegion(doc.value, landing.container) !== "auxiliarybar") return entry;
+        // 只在“更多”里的：菜单开着就是它那一行（浮层在外壳根外面），否则是“更多”。
+        return root.ownerDocument.querySelector<HTMLElement>(`[data-view-row="${id}"]`) ?? root.querySelector<HTMLElement>("[data-auxiliary-more]");
+    }
     const tab = titleIn(root.querySelector<HTMLElement>(`[data-panel-head="${CSS.escape(landing.panel)}"]`));
     if (landing.kind === "tab") return tab;
     // 切到的分节：里面第一个能聚焦的；内容还没加载出来、或它收成了标题行时给它的标题。
@@ -1347,7 +1459,7 @@ function onHeadMounted(panelId: string): void {
 }
 
 /** 工具面板的落点按 `focusLandings`：同一面板看得见的标签，切走容器后新容器的第一个分节，侧轨（活动栏、右轨）或底部面板入口条里它那个容器的入口。 */
-const panelLandings = (panel: string) => (root: HTMLElement): ReadonlyArray<HTMLElement | null> => focusLandings(doc.value, panel).map((landing) => landingElement(root, landing));
+const panelLandings = (panel: string) => (root: HTMLElement): ReadonlyArray<HTMLElement | null> => focusLandings(doc.value, panel, {auxiliaryHeader: headerShown.value}).map((landing) => landingElement(root, landing));
 
 /** 内容被停放时焦点在里面（表面报上来的）。编辑器的内容没有所属的活动栏入口，去活动编辑组的活动标签。 */
 function onContentParked(key: string): void {
@@ -1701,7 +1813,29 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     </WorkbenchPanelHead>
                 </template>
                 <template #strip="{region, merged, idPrefix}">
+                    <WorkbenchAuxiliaryHeader
+                        v-if="region === 'auxiliarybar'"
+                        v-model:roster-open="rosterOpen"
+                        :entries="headerEntries"
+                        :labels="headerLabels"
+                        :roster="railSegment !== null"
+                        :menu-open="moveMenu !== null || containerMenu !== null"
+                        :drag-hint="message('shell.drag.hint')"
+                        :placeholder="entryPlaceholderIn(headerEntries)"
+                        :highlighted="mergeEntry"
+                        @select="(id: string) => selectRegionEntry('auxiliarybar', id)"
+                        @context-menu="openHeaderMenu"
+                        @pin="pinEntry"
+                        @roster-elements="(elements: RosterElements | null) => (rosterElements = elements)"
+                    >
+                        <WorkbenchPanelHead v-if="merged !== null" :key="merged" v-bind="toolHeadProps(merged, idPrefix)" title-in-entry v-on="toolHeadEvents(merged)" @vue:mounted="onHeadMounted(merged)">
+                            <template v-if="headActions.has(merged)" #actions>
+                                <TitleActions :model="headActions.get(merged)!.model" :identity="viewIdentity(headActions.get(merged)!.viewId)" :more-label="message('shell.moreActions')" @run="(key) => runViewAction(headActions.get(merged)!.viewId, key)" />
+                            </template>
+                        </WorkbenchPanelHead>
+                    </WorkbenchAuxiliaryHeader>
                     <WorkbenchRegionStrip
+                        v-else
                         :region="region"
                         :label="message('shell.regionStrip.panel')"
                         :more-label="message('common.more')"

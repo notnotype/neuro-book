@@ -5,7 +5,7 @@
 
 # WorkbenchRegionStrip
 
-底部面板卡片顶上的入口条（[`ui/workbench-layout.md`](../../../../../../../docs/specs/ui/workbench-layout.md) 输出 47）：区域里一个容器一个入口（输出 41），是这个区域的容器切换器。右栏的入口在右轨上（[`WorkbenchToolStrip`](WorkbenchToolStrip.md)，输出 50），不用它。当前容器只有一节时，那一节的头由宿主放进默认插槽，接在入口后面，不多占一行。列哪些容器、点了做什么、头里画什么都由宿主定。
+底部面板卡片顶上的入口条（[`ui/workbench-layout.md`](../../../../../../../docs/specs/ui/workbench-layout.md) 输出 47）：区域里一个容器一个入口（输出 41），是这个区域的容器切换器。右栏不用它：IDE 布局是顶头（[`WorkbenchAuxiliaryHeader`](WorkbenchAuxiliaryHeader.md)），Agent 景是右轨（[`WorkbenchToolStrip`](WorkbenchToolStrip.md)，输出 50）。当前容器只有一节时，那一节的头由宿主放进默认插槽，接在入口后面，不多占一行。列哪些容器、点了做什么、头里画什么都由宿主定。
 
 ## 布局
 

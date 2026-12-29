@@ -9,7 +9,7 @@ import type {LayoutDoc, LayoutDropPanelGeometry, LayoutFloatRect, LayoutProjecti
 import {translateTabStrip} from "@notnotype/nb-workbench-layout/vue";
 import type {TabStripHeld, TabStripSnapshot} from "@notnotype/nb-workbench-layout/vue";
 
-import {entryStripOf} from "./entry-drop";
+import {entryLeavesOf} from "./entry-drop";
 import type {BarEntryRect} from "./entry-drop";
 import {regionContainers} from "./state/containers";
 import {keepVisible} from "./state/layout-constraints";
@@ -76,7 +76,7 @@ export function collapsedGeometry(kept: FrozenGeometry, doc: LayoutDoc, base: La
     const {extent, projection, dpr} = layout;
     if (extent === null) return kept;
     // 入口条叶与右轨叶只在呈现里，不在文档的树里：按投影一起量（入口条跟着区域挪、缩没了；右栏空了右轨也不在）。活动栏是条，一直在。
-    const stripLeaves = kept.geometry.bands.flatMap((band) => (band.region === "sidebar" ? [] : [entryStripOf(band.region)]));
+    const stripLeaves = kept.geometry.bands.flatMap((band) => entryLeavesOf(band.region));
     const ids = [...treeLeaves(doc.tree.root).map((leaf) => leaf.id), ...stripLeaves];
     const before = previewPanelRects(doc, ids, projection, extent, dpr);
     const after = previewPanelRects(base, ids, projection, extent, dpr);
@@ -137,7 +137,7 @@ export function bandsAfterCollapse(kept: ReadonlyArray<EntryBand>, base: LayoutD
             return [shift === 0 ? entry : {...entry, start: entry.start - shift, end: entry.end - shift}];
         });
         if (band.region === "sidebar") return [{...band, entries}];
-        const move = moves.get(entryStripOf(band.region));
+        const move = entryLeavesOf(band.region).map((leaf) => moves.get(leaf)).find((found) => found !== undefined);
         if (move === undefined) return [];
         if (band.axis === "y") {
             // 右轨：竖着排，整条挪，入口沿纵轴跟着上沿挪。

@@ -573,6 +573,8 @@ export interface ViewHeadSlots {
     readonly end: object;
     /** 标题按钮本身：浮层锚在它上面，关掉后焦点回到它。 */
     readonly handle: object;
+    /** 头并在右栏的顶头里：只有右端一小段，正在和谁说话由顶头写。视图据此少送几样。 */
+    readonly bar?: boolean;
 }
 
 /**
@@ -586,6 +588,29 @@ export type ViewSurface = "tool" | "paper";
 
 export interface ViewSurfaceOptIn {
     readonly [VIEW_SURFACE]: ViewSurface;
+}
+
+/**
+ * 内置视图写自己在右栏顶头里的样子（docs/specs/ui/workbench-layout.md 输出 50 的“右栏的顶头”）：
+ * `const view: ViewImplementation & ViewEntryOptIn = {load, [VIEW_ENTRY]: () => ({...})}`。外壳响应式读它，不加载视图，所以从贡献方自己的状态算。
+ * 不经插件 SDK 导出；没声明的视图按声明的标题与图标画。
+ */
+export const VIEW_ENTRY: unique symbol = Symbol("nbook.workbench/view-entry");
+
+/** 都可以不给：不给的按视图的声明画。 */
+export interface ViewEntryFace {
+    /** 代替视图的标题：此刻在和谁说话。 */
+    readonly title?: DisplayText;
+    /** 头像地址，代替图标。 */
+    readonly avatar?: string | null;
+    /** “更多”菜单里的第二行：此刻的状况。 */
+    readonly detail?: DisplayText | null;
+    /** 几件事等用户处理。只有新消息不算。 */
+    readonly waiting?: number;
+}
+
+export interface ViewEntryOptIn {
+    readonly [VIEW_ENTRY]: () => ViewEntryFace;
 }
 
 /**
@@ -669,6 +694,8 @@ export type ViewRailPlacement =
         readonly side: "start" | "end";
         readonly width: number;
         readonly tooNarrow: boolean;
+        /** 画在顶头的浮层里（IDE 布局的右栏）：盖着内容，视图里打开了一场就请求收起。 */
+        readonly overlay?: boolean;
     }
     | {readonly kind: "window"; readonly width: number; readonly tooNarrow: boolean}
     | {readonly kind: "none"};

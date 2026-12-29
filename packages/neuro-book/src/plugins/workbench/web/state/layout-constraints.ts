@@ -10,6 +10,7 @@ import type {LayoutDoc, LayoutEdge, LayoutEdgeTarget, LayoutFloatRect, LayoutPol
 import {
     SASH_PX,
     SHELL_ACTIVITYBAR_WIDTH,
+    SHELL_AUXILIARY_HEADER_HEIGHT,
     SHELL_AUXILIARYBAR_MAX_FLOOR_WIDTH,
     SHELL_AUXILIARYBAR_MAX_VIEWPORT_RATIO,
     SHELL_AUXILIARYBAR_MIN_WIDTH,
@@ -136,6 +137,8 @@ export function panelConstraints(
  * 和别的卡片同一套规则（`shell/adjacency.ts` 的 `cardInsetPx`，隔着分隔线的内边）。
  */
 const stripTopInset = (spacing: CardSpacing): number => cardInsetPx({kind: "inner", occupied: SASH_PX}, "block", spacing);
+/** 右栏顶头的叶顶上被卡片缩掉的那一截：它上面是标题栏，贴着窗体。 */
+const headerTopInset = (spacing: CardSpacing): number => cardInsetPx({kind: "outer", occupied: 0}, "block", spacing);
 /** 侧轨的叶比卡片宽出的：贴着窗体那一边的缝与软边。 */
 const railInset = (spacing: CardSpacing): number => cardInsetPx({kind: "outer", occupied: 0}, "inline", spacing);
 
@@ -156,8 +159,10 @@ export function layoutProjectionOptions(input: {
     readonly regionWidth?: number;
     /** 场景模式把 Agent 升格为主舞台时放宽右栏最大宽度上限；IDE 模式恒为 false。 */
     readonly unboundedAuxiliaryBar?: boolean;
-    /** 场景模式用浮动 Agent 替代停靠右栏时隐藏 48px 右轨；IDE 模式恒为 false。 */
+    /** 不画右轨：场景用浮动 Agent 替代停靠右栏时，或右栏用顶头（`auxiliaryHeader`）时。 */
     readonly hideAuxiliaryRail?: boolean;
+    /** 右栏卡片顶上是一行顶头（输出 50 的“右栏的顶头”），入口都在里面：只有 IDE 布局有，场景里都不给。 */
+    readonly auxiliaryHeader?: boolean;
     /** 场景给侧栏的窄轨卡片宽（`SceneDeclaration.collapsedRailWidth`）；IDE 模式不给，侧栏收到零。 */
     readonly collapsedRailWidth?: number;
     /** 场景把右栏升格成主舞台：右栏与它的侧轨排到编辑区前面；IDE 模式恒为 false。 */
@@ -178,8 +183,11 @@ export function layoutProjectionOptions(input: {
         headHeight: panelHeadHeights(input.doc),
         collapseThreshold: SHELL_DRAG_COLLAPSE_THRESHOLD,
         sashSize: SASH_PX,
-        // 底部面板卡片顶上一行是入口条，当前容器只有一节时那一节的头并进这一行（输出 47）；侧栏、右栏的入口在各自的侧轨上（输出 22、50）。
-        regionStrip: (region) => (region === "panel" ? {height: PANEL_HEAD_HEIGHT + stripTopInset(spacing), mergeSole: true} : null),
+        // 底部面板卡片顶上一行是入口条，当前容器只有一节时那一节的头并进这一行（输出 47）；IDE 布局的右栏同样，那一行是顶头（输出 50）。侧栏的入口在活动栏上。
+        regionStrip: (region) => {
+            if (region === "panel") return {height: PANEL_HEAD_HEIGHT + stripTopInset(spacing), mergeSole: true};
+            return region === "auxiliarybar" && input.auxiliaryHeader === true ? {height: SHELL_AUXILIARY_HEADER_HEIGHT + headerTopInset(spacing), mergeSole: true} : null;
+        },
         // 右栏外侧的右轨（输出 50）：叶厚同活动栏，卡片宽加上它和窗体之间的缝与软边。展开的宽度由预算给；浮动 Agent 场景下隐藏右轨。
         rail: (region) => (region === "auxiliarybar" && input.hideAuxiliaryRail !== true ? (input.railWidth ?? SHELL_RAIL_WIDTH) + railInset(spacing) : null),
         // 声明的是卡片宽，叶宽加上两侧的缝：右边隔着分隔线，左边没有活动栏时贴着窗体。

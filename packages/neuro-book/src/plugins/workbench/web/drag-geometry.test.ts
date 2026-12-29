@@ -37,19 +37,20 @@ const CATALOG: ViewCatalog = new Map([
 ]);
 const EXTENT: GridExtent = {width: 1440, height: 900};
 const DOC = defaultLayoutDoc(CATALOG, CONTAINERS);
-const LAYOUT = {extent: EXTENT, projection: layoutProjectionOptions({doc: DOC, catalog: CATALOG, viewportWidth: EXTENT.width}), dpr: 1};
+/** IDE 的投影：右栏没有侧轨，入口在顶头里（输出 50）。 */
+const LAYOUT = {extent: EXTENT, projection: layoutProjectionOptions({doc: DOC, catalog: CATALOG, viewportWidth: EXTENT.width, hideAuxiliaryRail: true, auxiliaryHeader: true}), dpr: 1};
 
 /**
- * 默认布局里每块叶的矩形（1440×900）：活动栏 48、侧栏 275、右栏 307、右轨 48（输出 50），三条缝各 1，编辑区 760；状态栏 28，上面 872 高。
- * 右栏顶上没有入口条（入口在右轨上），两节各占一半。
+ * 默认布局里每块叶的矩形（1440×900）：活动栏 48、侧栏 275、右栏 394，两条缝各 1，编辑区 721；状态栏 28，上面 872 高。
+ * 右栏最上面 48 是顶头（输出 50），两节平分下面的 824。
  */
 const LEAVES: Readonly<Record<string, GridDropRect>> = {
     "section:files": {left: 48, top: 0, right: 323, bottom: 436},
     "section:outline": {left: 48, top: 437, right: 323, bottom: 872},
-    g0: {left: 324, top: 0, right: 1084, bottom: 671},
-    "section:terminal": {left: 324, top: 704, right: 1084, bottom: 872},
-    "section:chat": {left: 1085, top: 0, right: 1392, bottom: 436},
-    "section:notes": {left: 1085, top: 437, right: 1392, bottom: 872},
+    g0: {left: 324, top: 0, right: 1045, bottom: 671},
+    "section:terminal": {left: 324, top: 704, right: 1045, bottom: 872},
+    "section:chat": {left: 1046, top: 48, right: 1440, bottom: 460},
+    "section:notes": {left: 1046, top: 461, right: 1440, bottom: 872},
 };
 
 function measured(id: string): LayoutDropPanelGeometry {
@@ -67,9 +68,9 @@ const SIDEBAR_BAND: EntryBand = {
     rect: {left: 0, top: 0, right: 48, bottom: 872},
     entries: [{container: PROJECT, start: 8, end: 40}, {container: "view:search", start: 48, end: 80}, {container: "view:marks", start: 88, end: 120}],
 };
-/** 右轨的入口带（输出 50）：同活动栏竖着排，在右栏外侧。 */
-const AUX_BAND: EntryBand = {region: "auxiliarybar", axis: "y", row: {left: 1392, top: 0, right: 1440, bottom: 872}, groupEnd: 872, merged: null, rect: {left: 1392, top: 0, right: 1440, bottom: 872}, entries: [{container: AUX, start: 8, end: 40}]};
-const PANEL_BAND: EntryBand = {region: "panel", axis: "x", row: {left: 324, top: 672, right: 1084, bottom: 704}, groupEnd: 385, merged: "section:terminal", rect: {left: 324, top: 672, right: 385, bottom: 704}, entries: [{container: "view:terminal", start: 328, end: 360}]};
+/** 右栏顶头的入口带（输出 50）：横着排；有两节时没有并进来的头，整行是落点。 */
+const AUX_BAND: EntryBand = {region: "auxiliarybar", axis: "x", row: {left: 1046, top: 0, right: 1440, bottom: 48}, groupEnd: 1250, merged: null, rect: {left: 1046, top: 0, right: 1440, bottom: 48}, entries: [{container: AUX, start: 1056, end: 1148}]};
+const PANEL_BAND: EntryBand = {region: "panel", axis: "x", row: {left: 324, top: 672, right: 1045, bottom: 704}, groupEnd: 385, merged: "section:terminal", rect: {left: 324, top: 672, right: 385, bottom: 704}, entries: [{container: "view:terminal", start: 328, end: 360}]};
 
 const KEPT: FrozenGeometry = {
     geometry: {panels: Object.keys(LEAVES).map(measured), floats: [], excluded: [], bands: [SIDEBAR_BAND, AUX_BAND, PANEL_BAND], origin: {x: 0, y: 0}},
@@ -109,30 +110,37 @@ describe("来源收起后的判定几何", () => {
         const after = collapse("view:terminal");
         expect(panelOf(after, "g0")).toEqual({
             id: "g0",
-            frame: {left: 328, top: 4, right: 1080, bottom: 867},
-            strip: {left: 340, top: 4, right: 1068, bottom: 32},
-            body: {left: 328, top: 32, right: 1080, bottom: 867},
+            frame: {left: 328, top: 4, right: 1041, bottom: 867},
+            strip: {left: 340, top: 4, right: 1029, bottom: 32},
+            body: {left: 328, top: 32, right: 1041, bottom: 867},
         });
         expect(panelOf(after, "section:terminal")).toBeUndefined();
         expect(after.geometry.bands.map((band) => band.region)).toEqual(["sidebar", "auxiliarybar"]);
     });
 
-    it("右栏的容器剩一节：剩下那节长满、头跟着上沿走；右轨还在，整条是落点，入口不动（输出 50，没有并进来的头）", () => {
+    it("右栏的容器剩一节：剩下那节长满，头并进顶头、排在入口后面；入口带的落点只到入口这一组，入口不动（输出 50）", () => {
         const after = collapse("view:notes");
         expect(panelOf(after, "section:notes")).toBeUndefined();
         expect(panelOf(after, "section:chat")).toEqual({
             id: "section:chat",
-            frame: {left: 1089, top: 4, right: 1388, bottom: 868},
-            strip: {left: 1101, top: 4, right: 1376, bottom: 32},
-            body: {left: 1089, top: 32, right: 1388, bottom: 868},
+            frame: {left: 1046, top: 0, right: 1440, bottom: 868},
+            strip: {left: 1250, top: 0, right: 1440, bottom: 48},
+            body: {left: 1050, top: 52, right: 1436, bottom: 868},
         });
-        expect(after.geometry.bands.find((item) => item.region === "auxiliarybar")).toEqual(AUX_BAND);
+        expect(after.geometry.bands.find((item) => item.region === "auxiliarybar")).toEqual({...AUX_BAND, merged: "section:chat", rect: {...AUX_BAND.rect, right: 1250}});
     });
 
-    it("右栏唯一的容器只剩来源：摘掉后右栏空了，右轨不在，不再是落点", () => {
+    it("右栏唯一的容器只剩来源：摘掉后右栏空了，顶头不在，不再是落点", () => {
         const withoutNotes = must(removeTab(DOC, "view:notes"));
         const after = collapsedGeometry(KEPT, withoutNotes, must(removeTab(withoutNotes, "view:chat")), LAYOUT);
         expect(after.geometry.bands.map((band) => band.region)).toEqual(["sidebar", "panel"]);
+    });
+
+    it("场景里右栏的入口在右轨上：摘掉一节后右轨还在，整条是落点，入口不动（输出 50）", () => {
+        const rail: EntryBand = {region: "auxiliarybar", axis: "y", row: {left: 1392, top: 0, right: 1440, bottom: 872}, groupEnd: 872, merged: null, rect: {left: 1392, top: 0, right: 1440, bottom: 872}, entries: [{container: AUX, start: 8, end: 40}]};
+        const kept: FrozenGeometry = {geometry: {panels: [], floats: [], excluded: [], bands: [rail], origin: {x: 0, y: 0}}, strips: new Map(), heldTab: null};
+        const layout = {...LAYOUT, projection: layoutProjectionOptions({doc: DOC, catalog: CATALOG, viewportWidth: EXTENT.width})};
+        expect(collapsedGeometry(kept, DOC, must(removeTab(DOC, "view:notes")), layout).geometry.bands).toEqual([rail]);
     });
 
     it("来源是它容器唯一的视图：活动栏上它的入口没了，后面的往前补一格（到下一个入口的距离）", () => {

@@ -59,6 +59,12 @@ const props = withDefaults(defineProps<{
      * 内容区名称指向的隐藏标题照旧在，标题按钮（`data-panel-tab`）不在，拖动、右键与焦点落到标题都由宿主交给那个入口。
      */
     titleInEntry?: boolean;
+    /**
+     * 并在右栏的顶头里（输出 50 的“右栏的顶头”）：标题写在顶头的那一格上，这里只剩右端的动作。视图的标题区照样交出去，
+     * 标题与 `afterTitle` 的去处不同：标题只在它弹出东西时画，`afterTitle` 交给 `barAfter`（名单浮层里的一格），没有时藏着。
+     */
+    bar?: boolean;
+    barAfter?: HTMLElement | null;
     frameActions?: ReadonlyArray<PanelFrameAction>;
     /** 框架按钮一直显示，不随鼠标：场景里按需打开的右岛，“关闭”要一眼看得见。 */
     frameShown?: boolean;
@@ -78,7 +84,7 @@ const props = withDefaults(defineProps<{
     ownHead?: {readonly band: number} | null;
     /** 自绘头时视图动作与框架按钮该不该显示：指针或焦点在这块窗的内容上（宿主算，同卡片的 `data-hover-actions-active`）。 */
     actionsShown?: boolean;
-}>(), {draggingTab: null, idPrefix: "workbench-panel", dragHint: "", titleOnly: false, titleInEntry: false, frameActions: () => [], frameShown: false, viewHead: null, fold: null, foldLabel: "", ownHead: null, actionsShown: false});
+}>(), {draggingTab: null, idPrefix: "workbench-panel", dragHint: "", titleOnly: false, titleInEntry: false, bar: false, barAfter: null, frameActions: () => [], frameShown: false, viewHead: null, fold: null, foldLabel: "", ownHead: null, actionsShown: false});
 
 const emit = defineEmits<{
     (event: "activate", id: string): void;
@@ -126,9 +132,10 @@ const headAfterTitle = ref<HTMLElement | null>(null);
 const headEnd = ref<HTMLElement | null>(null);
 const headHandle = ref<HTMLElement | null>(null);
 let slotsGiven = false;
-watch([headStart, headTitle, headAfterTitle, headEnd, headHandle], ([start, title, afterTitle, end, handle]) => {
+watch([headStart, headTitle, headAfterTitle, headEnd, headHandle, () => (props.bar ? props.barAfter : null)], ([start, title, ownAfter, end, handle, barAfter]) => {
+    const afterTitle = barAfter ?? ownAfter;
     const slots: PanelHeadSlots | null = start !== null && title !== null && end !== null && handle !== null
-        ? {start, title, ...(afterTitle !== null ? {afterTitle} : {}), end, handle}
+        ? {start, title, ...(afterTitle !== null ? {afterTitle} : {}), end, handle, ...(props.bar ? {bar: true} : {})}
         : null;
     if (slots === null && !slotsGiven) return;
     slotsGiven = slots !== null;
@@ -186,7 +193,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     <!-- 自绘头时这一条本身就是悬停范围：它不在卡片里，指针在内容上时由宿主给 `actionsShown`。 -->
     <header
         class="workbench-panel-head"
-        :class="{'workbench-panel-head--view': viewHeadShown, 'workbench-panel-head--view-start': viewHeadShown && viewHead!.align === 'start', 'workbench-panel-head--own': ownHeadShown}"
+        :class="{'workbench-panel-head--view': viewHeadShown && !bar, 'workbench-panel-head--view-start': viewHeadShown && !bar && viewHead!.align === 'start', 'workbench-panel-head--own': ownHeadShown, 'workbench-panel-head--bar': bar}"
         :style="viewHeadShown ? {'--view-head-side': `${sideWidth}px`, '--view-head-start': `${Math.ceil(startExtent?.width ?? 0)}px`} : ownHeadShown ? {'--own-head-band': `${ownHead!.band}px`} : undefined"
         :data-panel-head="panelId"
         :data-own-head="ownHeadShown ? '' : undefined"
@@ -213,6 +220,23 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
                 {{ activeTab!.label }}
             </button>
         </h2>
+        <!-- 顶头里：标题没有弹出层时整格藏着，视图照样有地方送。 -->
+        <div v-else-if="viewHeadShown && bar" class="workbench-panel-head__bar">
+            <div :key="`start:${viewHead!.key}`" ref="headStart" class="workbench-panel-head__view-start" data-no-drag data-panel-head-start></div>
+            <button
+                ref="headHandle"
+                type="button"
+                class="workbench-panel-head__view-handle nb-ui-focus-ring-inset"
+                :hidden="viewHead!.popup === null"
+                :aria-haspopup="viewHead!.popup === null ? undefined : 'dialog'"
+                :aria-expanded="viewHead!.popup === null ? undefined : viewHead!.popup.expanded"
+                data-no-drag
+                @click="emit('activate', activeTab!.id)"
+            >
+                <span :key="`title:${viewHead!.key}`" ref="headTitle" class="workbench-panel-head__view-label" data-panel-head-title></span>
+            </button>
+            <div :key="`after:${viewHead!.key}`" ref="headAfterTitle" hidden></div>
+        </div>
         <template v-else-if="viewHeadShown">
             <div ref="startColumn" class="workbench-panel-head__view-side">
                 <!-- 接管时标题按钮是视图的（弹会话列表），展开标记单独一个按钮，算进两侧等宽，标题照旧居中。 -->
@@ -592,6 +616,31 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     flex: 0 0 auto;
     align-items: center;
     gap: var(--space-1);
+}
+
+/* 顶头里：整个头只占右端自己那么宽，标题挤的时候截断。 */
+.workbench-panel-head--bar {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 2px;
+    height: 100%;
+    padding-inline: 0;
+}
+
+.workbench-panel-head--bar .workbench-panel-head__band {
+    display: none;
+}
+
+.workbench-panel-head__bar {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    min-width: 0;
+}
+
+.workbench-panel-head__bar .workbench-panel-head__view-start:empty,
+.workbench-panel-head__bar .workbench-panel-head__view-handle[hidden] {
+    display: none;
 }
 
 .workbench-panel-head__view-after:empty {
