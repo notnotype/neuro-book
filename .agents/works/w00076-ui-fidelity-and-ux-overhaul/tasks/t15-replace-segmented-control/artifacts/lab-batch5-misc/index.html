@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>停用分段切换条第 5 批：书架、搜索、统计、导出、模板、开书、历史与反馈（13 文件 17 处清零）</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1480px;margin:0 auto;padding:18px 20px 36px;display:grid;gap:14px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0 0 10px;color:var(--muted)}
+.note{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:13px;line-height:1.6}
+.note strong{color:var(--fg)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 10px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:800px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="t15-b5-misc-merge"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="merge:通过，合入本地 master 并继续第 6 批（扫榜 radar 与角色扮演 roleplay）|revise:还有要调的，我来写"
+  data-nbdev-recommend="merge"
+  data-nbdev-label="全站停用分段切换条第 5 批（书架/搜索/统计/导出/模板/开书/历史/写作/反馈/JSON 共 13 文件 17 处清零）验收满意，可以合入本地 master 吗？">
+  <h2>全站停用分段切换条 · 第 5 批验收（13 个完整页面与窗口 / 17 处清零）</h2>
+  <p class="desc" data-nbdev-desc>
+    分支 <code>notnotype/w76-t15-batch5-misc</code>（提交 <code>9a2ee86f17</code>，与本地 <code>master</code> 零冲突）：已将书架、模板建书台、一起开书与世界地貌、全书查找替换、作品导出、版本历史、候选稿与写本章、统计页、写反馈与 1–5 问卷评分、JSON 查看器等全部 <strong>13 个文件 / 17 处 <code>SegmentedControl</code></strong> 清零（问卷 1–5 评分按你否决刻度线的定调改用 5 颗等宽独立浮纸 <code>ChoiceGroup</code>，候选稿版本与统计时间窗改用 <code>Select</code>，命中域/引号范围/模板分类改用单行浮纸 <code>FilterBar</code>，书架/历史/统计图表/JSON 改用无底槽 <code>ViewSwitch</code>）。
+  </p>
+  <div class="note">
+    <strong>全部整页/整窗大组件 1:1 直嵌（0ms 预加载瞬切，按 <span class="kbd">1</span>–<span class="kbd">8</span> 切换，零缩放模糊）：</strong>已过 9 份 DOM 测试（109/109 全绿）+ <code>component-index-model</code> 单测（7/7）+ <code>docs:check</code> + <code>governance:check</code> + 两轮 56 张 2× 截图（0 报错 0 溢出 0px 挪位）总管目检。重型全仓 <code>vue-tsc / build / e2e</code> 留入集中回归。
+  </div>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换完整页面与窗口">
+    <button type="button" class="btn on" data-tab="bookshelf">1 书架整页 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="search">2 全书查找整页 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="stats">3 统计整页 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="export">4 导出成书窗 <span class="kbd">4</span></button>
+    <button type="button" class="btn" data-tab="template">5 模板建书台 <span class="kbd">5</span></button>
+    <button type="button" class="btn" data-tab="opening">6 一起开书全屏 <span class="kbd">6</span></button>
+    <button type="button" class="btn" data-tab="history">7 版本历史窗 <span class="kbd">7</span></button>
+    <button type="button" class="btn" data-tab="feedback">8 反馈窗与评分 <span class="kbd">8</span></button>
+  </div>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="bookshelf">
+    <div class="pane-head">
+      <h3>书架整页（BookshelfPage · 卡片 / 列表无底槽 ViewSwitch）</h3>
+      <span class="sub">右上可切 list / english 及明暗与 390 窄屏</span>
+    </div>
+    <div data-nbdev-lab="BookshelfPage" data-scene="cards" data-checkout="w76-t15-batch5-misc" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="search">
+    <div class="pane-head">
+      <h3>全书查找与替换整页（SearchPanel · 命中域 FilterBar 带数 0 条隐藏 + 引号范围 FilterBar）</h3>
+      <span class="sub">可直接点击切换命中域与引号内/外过滤，验证 0px 挪位与窄屏收进「更多」</span>
+    </div>
+    <div data-nbdev-lab="SearchPanel" data-scene="browse" data-checkout="w76-t15-batch5-misc" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="stats">
+    <div class="pane-head">
+      <h3>统计整页（StatsPage · 时间范围 Select + 指标/图表双 ViewSwitch 配竖发丝分隔）</h3>
+      <span class="sub">右上可切 models-bars / default / models-english</span>
+    </div>
+    <div data-nbdev-lab="StatsPage" data-scene="models" data-checkout="w76-t15-batch5-misc" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="export">
+    <div class="pane-head">
+      <h3>作品导出成书窗（ExportDialog · 导出范围与版式二选一 ChoiceGroup，与下方 Select 262px 对齐）</h3>
+      <span class="sub">右上可切 selected-chapters / english 核验 Markdown 双栏版式选项</span>
+    </div>
+    <div data-nbdev-lab="ExportDialog" data-scene="epub" data-checkout="w76-t15-batch5-misc" data-height="760" data-min-height="680"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="template">
+    <div class="pane-head">
+      <h3>模板建书台（TemplateStudioDialog · 分类单行 FilterBar）</h3>
+      <span class="sub">窄屏自动将溢出分类收进「更多」，前排零挪位</span>
+    </div>
+    <div data-nbdev-lab="TemplateStudioDialog" data-scene="with-extension" data-checkout="w76-t15-batch5-misc" data-height="760" data-min-height="680"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="opening">
+    <div class="pane-head">
+      <h3>一起开书全屏（BookOpening + WorldSheet · 顶栏共创/手填与 5 种世界地貌独立 ChoiceGroup）</h3>
+      <span class="sub">已同步登记 Lab fill 撑满模式，390px 下 5 种地貌整齐换行零溢出</span>
+    </div>
+    <div data-nbdev-lab="BookOpening" data-scene="world" data-checkout="w76-t15-batch5-misc" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="history">
+    <div class="pane-head">
+      <h3>版本历史窗（VersionWindow · 与现在对照 / 只看这一版无底槽 ViewSwitch）</h3>
+      <span class="sub">另同批已替换候选稿版本 Select（DraftArtifact）、写这一章档位 ChoiceGroup（StartDraftDialog）与 JsonViewer ViewSwitch</span>
+    </div>
+    <div data-nbdev-lab="VersionWindow" data-scene="default" data-checkout="w76-t15-batch5-misc" data-height="740" data-min-height="660"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="feedback">
+    <div class="pane-head">
+      <h3>反馈窗口宿主（FeedbackWindow · 内含 ComposeStep 类别 ChoiceGroup；问卷 1–5 评分同改 5 颗浮纸块）</h3>
+      <span class="sub">右上可切 from-help / narrow-english 核验完整窗口交互</span>
+    </div>
+    <div data-nbdev-lab="FeedbackWindow" data-scene="from-card-review" data-checkout="w76-t15-batch5-misc" data-height="760" data-min-height="660"></div>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = ['bookshelf', 'search', 'stats', 'export', 'template', 'opening', 'history', 'feedback'];
+  function activate(id) {
+    for (const b of btns) b.classList.toggle('on', b.dataset.tab === id);
+    for (const p of panes) {
+      const active = p.dataset.pane === id;
+      p.classList.toggle('is-front', active);
+      p.classList.toggle('is-back', !active);
+    }
+  }
+  for (const b of btns) b.addEventListener('click', () => activate(b.dataset.tab));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) activate(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>
