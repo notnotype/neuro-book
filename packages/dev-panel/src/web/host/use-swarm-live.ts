@@ -1,4 +1,4 @@
-import {computed, onScopeDispose, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef} from "vue";
+import {computed, nextTick, onScopeDispose, ref, shallowRef, watch, type ComputedRef, type Ref, type ShallowRef} from "vue";
 import {ApiError, getJson} from "./api.js";
 import {isEditableTarget} from "./shortcuts.js";
 import type {SwarmGraphLayout, SwarmGraphNode} from "./swarm-graph.js";
@@ -6,52 +6,74 @@ import type {AgentTailData, DiffStatData} from "./types.js";
 
 /**
  * `/now`（「此刻」）与 `/swarm/:workId`（蜂群总控台）共用的宿主级交互与按需实时取数控制器：
- * - 统一管理当前选中节点 / 专家团（`selectedId`）、L2 扩宽态（`460px ↔ 760px`）、待命计划展开集与「等你拍板」循环聚光；
- * - 对选中节点的 `sessionId` 按需请求 `GET /api/now/agents/:sessionId/tail`，对 `checkoutKey` 按需请求 `GET /api/now/checkouts/:key/diff-stat`，
- *   使用独立 `AbortController` 拦截慢回包竞态，并将已采回的 `DiffStatData` 缓存在 `diffByCheckoutKey` 中反哺画布节点底注；
- * - 统一承载无遮罩键盘快捷键（`↑/↓` 沿图谱连巡、`Space` 0ms 原稿/实拍瞬切、`Esc` 收起浮层或监视窗），严格放行修饰键与输入/复合控件。
+ * - 统一管理当前选中节点 / 专家团（`selectedId`）、L2 扩宽态（`460px ↔ 760px`）、待命计划展开集、分支折叠展开集与「等你拍板」全局多目标聚光；
+ * - 轮询后若原选中节点 ID 变化（如 `agent:<sid>` 升级为编排节点 ID）先按 `sessionId` 自动续绑，若会话已结束或分支已合入则清除画布聚焦变暗并在 L2 内给出温和提示（M2）；
+ * - 对选中节点的 `sessionId` 按需请求 `GET /api/now/agents/:sessionId/tail`，对 `checkoutKey` 按需请求 `GET /api/now/checkouts/:key/diff-stat`（带 30 秒 TTL 自动刷新，S10），
+ *   使用独立 `AbortController` 拦截慢回包竞态；
+ * - 精确限定键盘作用域（M6 + N5 + S7）：输入框内按键一律放行；`Esc` 在全部视图均可收起浮层与监视窗并归还焦点至触发元素；`↑/↓` 仅在图谱视图或 L2 监视窗已打开时切换节点。
  */
 
 const SPACE_INTERACTIVE_SELECTOR =
     "button, a, summary, [role='button'], [role='radio'], [role='tab'], [role='menuitem'], [role='option'], [role='checkbox'], [role='switch']";
 const ARROW_GROUP_SELECTOR = "[role='radiogroup'], [role='tablist'], [role='menu'], [role='listbox']";
+const DIFF_CACHE_TTL_MS = 30_000;
 
 export type SwarmLiveInspectorHandle = {
     flipOrOpenVisual: () => boolean;
     stepEvidence: (delta: -1 | 1) => boolean;
 };
 
+export type EndedTargetNotice = {
+    title: string;
+    workTag: string;
+    detail: string;
+};
+
+export type SwarmLiveLayoutState = {
+    expandedSquadIds: ReadonlySet<string>;
+    expandedBranchSquadIds: ReadonlySet<string>;
+    diffByCheckoutKey: ReadonlyMap<string, DiffStatData>;
+};
+
 export type UseSwarmLiveOptions = {
-    layout: ComputedRef<SwarmGraphLayout>;
-    /** 当前主视图是否启用键盘 `↑/↓` 连巡与 `Space` 瞬切。 */
-    keyboardActive: () => boolean;
-    /** 选中或连巡切到某节点时微调画布平移以保证目标在视野内。 */
+    buildLayout: (state: SwarmLiveLayoutState) => SwarmGraphLayout;
+    /** 页面主数据是否已加载（决定 Esc 是否生效，跨全部子视图均为 true）。 */
+    pageReady: () => boolean;
+    /** 当前是否处于活态图谱视图（未打开 L2 监视窗时，仅图谱视图响应 ↑/↓ 切换节点）。 */
+    isGraphView: () => boolean;
+    /** 选中或 ↑/↓ 切到某节点时微调画布平移以保证目标不被遮挡。 */
     onRevealTarget?: (targetId: string) => void;
     /** 全局展开/收起全部待命节点后重置视野居中。 */
     onFitAndCenter?: () => void;
     /** 绑定右侧 L2 监视窗实例以转发 `Space` 与左右切图。 */
     inspectorRef?: Ref<SwarmLiveInspectorHandle | null>;
-    /** 若宿主另有打开的轻浮层（如运行脉搏、原语申购），按 `Esc` 时优先关闭它。 */
+    /** 若宿主另有打开的轻浮层（如运行状态与额度、变更申请），按 `Esc` 时优先关闭它。 */
     onCloseTopPopover?: () => boolean;
 };
 
 export type SwarmLiveController = {
+    layout: ComputedRef<SwarmGraphLayout>;
     selectedId: Ref<string | null>;
+    endedTargetNotice: Ref<EndedTargetNotice | null>;
     inspectorWide: Ref<boolean>;
     gateSpotlight: Ref<boolean>;
     expandedSquadIds: Ref<Set<string>>;
+    expandedBranchSquadIds: Ref<Set<string>>;
     diffByCheckoutKey: ShallowRef<Map<string, DiffStatData>>;
     tailData: Ref<AgentTailData | null>;
     tailLoading: Ref<boolean>;
     tailError: Ref<string | null>;
     currentDiffData: ComputedRef<DiffStatData | null>;
+    currentDiffFetchedAt: ComputedRef<string | null>;
     diffLoading: Ref<boolean>;
     diffError: Ref<string | null>;
     copiedText: Ref<string | null>;
     selectTarget: (targetId: string | null, opts?: {reveal?: boolean}) => void;
+    closeInspector: (restoreFocus?: boolean) => void;
     stepPatrol: (delta: -1 | 1) => void;
     toggleGateSpotlight: () => void;
     toggleSquadStandby: (squadId: string) => void;
+    toggleSquadBranches: (baseSquadId: string) => void;
     toggleAllStandby: () => void;
     refreshTail: () => void;
     refreshDiff: () => void;
@@ -59,14 +81,34 @@ export type SwarmLiveController = {
     handleKeydown: (event: KeyboardEvent) => void;
 };
 
+function isTargetInLayout(layout: SwarmGraphLayout, targetId: string): boolean {
+    if (targetId.startsWith("squad:")) {
+        const sqId = targetId.slice(6);
+        return layout.placedSquads.some((s) => s.id === sqId);
+    }
+    return layout.placedNodes.has(targetId);
+}
+
 export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveController {
     const selectedId = ref<string | null>(null);
+    const endedTargetNotice = ref<EndedTargetNotice | null>(null);
     const inspectorWide = ref(false);
     const gateSpotlight = ref(false);
-    const gateCycleIdx = ref(0);
     const expandedSquadIds = ref<Set<string>>(new Set());
+    const expandedBranchSquadIds = ref<Set<string>>(new Set());
 
     const diffByCheckoutKey = shallowRef<Map<string, DiffStatData>>(new Map());
+    const diffFetchedIsoByKey = shallowRef<Map<string, string>>(new Map());
+    const diffFetchedMsByKey = new Map<string, number>();
+
+    const layout = computed<SwarmGraphLayout>(() =>
+        options.buildLayout({
+            expandedSquadIds: expandedSquadIds.value,
+            expandedBranchSquadIds: expandedBranchSquadIds.value,
+            diffByCheckoutKey: diffByCheckoutKey.value,
+        }),
+    );
+
     const tailData = ref<AgentTailData | null>(null);
     const tailLoading = ref(false);
     const tailError = ref<string | null>(null);
@@ -79,6 +121,15 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
     let copyTimer: ReturnType<typeof setTimeout> | null = null;
     let keyboardFocusActive = false;
 
+    let lastSelectedMeta: {
+        id: string;
+        sessionId: string | null;
+        title: string;
+        workTag: string;
+    } | null = null;
+    let returnFocusTargetId: string | null = null;
+    let returnFocusElement: HTMLElement | null = null;
+
     const onWindowPointerDown = () => {
         keyboardFocusActive = false;
     };
@@ -89,7 +140,7 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
     const selectedGraphNode = computed<SwarmGraphNode | null>(() => {
         const id = selectedId.value;
         if (!id || id.startsWith("squad:")) return null;
-        return options.layout.value.placedNodes.get(id)?.node ?? null;
+        return layout.value.placedNodes.get(id)?.node ?? null;
     });
 
     const activeSessionId = computed(() => selectedGraphNode.value?.sessionId ?? null);
@@ -100,6 +151,88 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
         if (!key) return null;
         return diffByCheckoutKey.value.get(key) ?? null;
     });
+
+    const currentDiffFetchedAt = computed<string | null>(() => {
+        const key = activeCheckoutKey.value;
+        if (!key) return null;
+        return diffFetchedIsoByKey.value.get(key) ?? null;
+    });
+
+    function rememberSelectedMeta(layout: SwarmGraphLayout, id: string): void {
+        if (id.startsWith("squad:")) {
+            const sq = layout.placedSquads.find((s) => s.id === id.slice(6));
+            if (sq) {
+                lastSelectedMeta = {
+                    id,
+                    sessionId: null,
+                    title: sq.squad.name,
+                    workTag: sq.squad.workTag,
+                };
+            }
+            return;
+        }
+        const n = layout.placedNodes.get(id)?.node;
+        if (n) {
+            lastSelectedMeta = {
+                id,
+                sessionId: n.sessionId,
+                title: n.title,
+                workTag: n.workTag,
+            };
+        }
+    }
+
+    function captureTriggerElement(targetId: string): void {
+        returnFocusTargetId = targetId;
+        if (typeof document === "undefined") return;
+        const active = document.activeElement;
+        if (
+            active instanceof HTMLElement
+            && active !== document.body
+            && !active.closest("[data-testid='swarm-live-inspector']")
+        ) {
+            returnFocusElement = active;
+        }
+    }
+
+    function escapeAttr(val: string): string {
+        if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+            return CSS.escape(val);
+        }
+        return val.replace(/["\\]/gu, "\\$&");
+    }
+
+    function isElementFocusableNow(el: HTMLElement | null): el is HTMLElement {
+        if (!el || !el.isConnected || el.closest("[inert]")) return false;
+        let cur: HTMLElement | null = el;
+        while (cur) {
+            const cs = getComputedStyle(cur);
+            if (cs.display === "none" || cs.visibility === "hidden") return false;
+            cur = cur.parentElement;
+        }
+        return true;
+    }
+
+    function restoreTriggerFocus(): void {
+        if (typeof document === "undefined") return;
+        const tid = returnFocusTargetId;
+        const fallbackEl = returnFocusElement;
+        void nextTick(() => {
+            if (isElementFocusableNow(fallbackEl)) {
+                fallbackEl.focus({preventScroll: true});
+                return;
+            }
+            if (tid) {
+                const selector = tid.startsWith("squad:")
+                    ? `[data-select-squad="${escapeAttr(tid.slice(6))}"]`
+                    : `[data-node-id="${escapeAttr(tid)}"]`;
+                const nodeEl = document.querySelector<HTMLElement>(selector);
+                if (isElementFocusableNow(nodeEl)) {
+                    nodeEl.focus({preventScroll: true});
+                }
+            }
+        });
+    }
 
     function fetchTail(sessionId: string | null): void {
         tailController?.abort();
@@ -134,6 +267,12 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
         })();
     }
 
+    function isDiffFresh(checkoutKey: string): boolean {
+        if (!diffByCheckoutKey.value.has(checkoutKey)) return false;
+        const ts = diffFetchedMsByKey.get(checkoutKey) ?? 0;
+        return Date.now() - ts < DIFF_CACHE_TTL_MS;
+    }
+
     function fetchDiff(checkoutKey: string | null, force = false): void {
         diffController?.abort();
         diffController = null;
@@ -142,7 +281,7 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
             diffLoading.value = false;
             return;
         }
-        if (!force && diffByCheckoutKey.value.has(checkoutKey)) {
+        if (!force && isDiffFresh(checkoutKey)) {
             diffLoading.value = false;
             return;
         }
@@ -156,9 +295,16 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
                     local.signal,
                 );
                 if (local.signal.aborted) return;
+                const nowStamp = Date.now();
+                diffFetchedMsByKey.set(checkoutKey, nowStamp);
+
                 const nextMap = new Map(diffByCheckoutKey.value);
                 nextMap.set(checkoutKey, res.data);
                 diffByCheckoutKey.value = nextMap;
+
+                const nextIso = new Map(diffFetchedIsoByKey.value);
+                nextIso.set(checkoutKey, new Date(nowStamp).toISOString());
+                diffFetchedIsoByKey.value = nextIso;
             } catch (error) {
                 if (local.signal.aborted || activeCheckoutKey.value !== checkoutKey) return;
                 if (error instanceof DOMException && error.name === "AbortError") return;
@@ -182,60 +328,116 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
     watch(activeCheckoutKey, (ckey, prevCkey) => {
         if (ckey !== prevCkey) {
             fetchDiff(ckey, false);
+        } else if (ckey && !isDiffFresh(ckey)) {
+            fetchDiff(ckey, true);
+        }
+    });
+
+    // M2 + S10：每次图谱布局随轮询或异步详情更新时：
+    // 1) 若原选中节点 ID 消失，优先按 sessionId 自动续绑（如 agent:<sid> 升级为编排节点）；若确实已结束，清空 selectedId 恢复全景清晰并在 L2 提示；
+    // 2) 若当前打开的工作树改动统计已超过 30 秒 TTL，后台静默重取最新改动统计。
+    watch(layout, (nextLayout) => {
+        const curId = selectedId.value;
+        if (curId) {
+            if (isTargetInLayout(nextLayout, curId)) {
+                rememberSelectedMeta(nextLayout, curId);
+                endedTargetNotice.value = null;
+            } else {
+                const prevSid = lastSelectedMeta?.sessionId ?? null;
+                const rebound = prevSid
+                    ? nextLayout.nodeList.find((item) => item.node.sessionId === prevSid)
+                    : undefined;
+                if (rebound) {
+                    selectedId.value = rebound.id;
+                    returnFocusTargetId = rebound.id;
+                    rememberSelectedMeta(nextLayout, rebound.id);
+                    endedTargetNotice.value = null;
+                } else {
+                    const prevMeta = lastSelectedMeta;
+                    selectedId.value = null;
+                    lastSelectedMeta = null;
+                    endedTargetNotice.value = {
+                        title: prevMeta?.title ?? "原选中节点已结束",
+                        workTag: prevMeta?.workTag ?? "状态已更新",
+                        detail: "该会话已结束或分支已合入，画布已恢复全景。",
+                    };
+                }
+            }
+        }
+
+        const ckey = activeCheckoutKey.value;
+        if (ckey && !diffLoading.value && !isDiffFresh(ckey)) {
+            fetchDiff(ckey, true);
         }
     });
 
     function selectTarget(targetId: string | null, opts: {reveal?: boolean} = {}): void {
+        endedTargetNotice.value = null;
         if (!targetId) {
             selectedId.value = null;
+            lastSelectedMeta = null;
             gateSpotlight.value = false;
             return;
         }
-        if (!options.layout.value.gateNodeIds.includes(targetId)) {
+        captureTriggerElement(targetId);
+        if (!layout.value.gateNodeIds.includes(targetId)) {
             gateSpotlight.value = false;
         }
         selectedId.value = targetId;
+        rememberSelectedMeta(layout.value, targetId);
         if (opts.reveal) {
             options.onRevealTarget?.(targetId);
+        }
+        // 再次选中同一节点且缓存已过 30s TTL 时触发重取（S10）
+        const ckey = layout.value.placedNodes.get(targetId)?.node.checkoutKey ?? null;
+        if (ckey && !diffLoading.value && !isDiffFresh(ckey)) {
+            fetchDiff(ckey, true);
+        }
+    }
+
+    function closeInspector(restoreFocus = true): void {
+        const hadOpen = selectedId.value !== null || endedTargetNotice.value !== null;
+        selectedId.value = null;
+        endedTargetNotice.value = null;
+        lastSelectedMeta = null;
+        gateSpotlight.value = false;
+        if (restoreFocus && hadOpen) {
+            restoreTriggerFocus();
         }
     }
 
     function stepPatrol(delta: -1 | 1): void {
-        const order = options.layout.value.patrolOrderIds;
+        const order = layout.value.patrolOrderIds;
         if (order.length === 0) return;
         const curIdx = selectedId.value ? order.indexOf(selectedId.value) : -1;
         const nextIdx = curIdx < 0
             ? (delta > 0 ? 0 : order.length - 1)
             : (curIdx + delta + order.length) % order.length;
         gateSpotlight.value = false;
+        endedTargetNotice.value = null;
         const target = order[nextIdx]!;
+        returnFocusTargetId = target;
         selectedId.value = target;
+        rememberSelectedMeta(layout.value, target);
         options.onRevealTarget?.(target);
     }
 
+    // N2：点击「等你拍板 (N)」同时高亮画布上全部待拍板节点（对称开关），不因单设 selectedId 缩成只亮一个
     function toggleGateSpotlight(): void {
-        const gates = options.layout.value.gateNodeIds;
+        const gates = layout.value.gateNodeIds;
         if (gates.length === 0) {
             gateSpotlight.value = false;
             return;
         }
-        if (!gateSpotlight.value) {
-            gateSpotlight.value = true;
-            gateCycleIdx.value = 0;
-            const first = gates[0]!;
-            selectedId.value = first;
-            options.onRevealTarget?.(first);
+        if (gateSpotlight.value) {
+            gateSpotlight.value = false;
             return;
         }
-        const nextIdx = gateCycleIdx.value + 1;
-        if (nextIdx < gates.length) {
-            gateCycleIdx.value = nextIdx;
-            const nextGate = gates[nextIdx]!;
-            selectedId.value = nextGate;
-            options.onRevealTarget?.(nextGate);
-            return;
-        }
-        gateSpotlight.value = false;
+        endedTargetNotice.value = null;
+        selectedId.value = null;
+        lastSelectedMeta = null;
+        gateSpotlight.value = true;
+        options.onRevealTarget?.(gates[0]!);
     }
 
     function toggleSquadStandby(squadId: string): void {
@@ -245,8 +447,15 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
         expandedSquadIds.value = next;
     }
 
+    function toggleSquadBranches(baseSquadId: string): void {
+        const next = new Set(expandedBranchSquadIds.value);
+        if (next.has(baseSquadId)) next.delete(baseSquadId);
+        else next.add(baseSquadId);
+        expandedBranchSquadIds.value = next;
+    }
+
     function toggleAllStandby(): void {
-        const expandable = options.layout.value.placedSquads
+        const expandable = layout.value.placedSquads
             .filter((ps) => ps.squad.standbyCount > 0)
             .map((ps) => ps.id);
         if (expandable.length === 0) return;
@@ -280,39 +489,44 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
 
     function handleKeydown(event: KeyboardEvent): void {
         if (event.defaultPrevented || event.isComposing) return;
-        if (!options.keyboardActive()) return;
-        if (typeof document !== "undefined" && document.querySelector("[role='dialog'], [role='alertdialog']")) {
-            return;
-        }
         if (event.key === "Tab") {
             keyboardFocusActive = true;
             return;
         }
-
+        if (!options.pageReady()) return;
+        if (typeof document !== "undefined" && document.querySelector("[role='dialog'], [role='alertdialog']")) {
+            return;
+        }
         // 严格放行全部带修饰键的组合（绝不劫持浏览器返回 Alt+← 或全局搜索 ⌘K）
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
             return;
         }
 
-        if (event.key === "Escape") {
-            if (options.onCloseTopPopover?.()) {
-                event.preventDefault();
-                return;
-            }
-            if (selectedId.value !== null || gateSpotlight.value) {
-                event.preventDefault();
-                selectedId.value = null;
-                gateSpotlight.value = false;
-                return;
-            }
-        }
-
+        // N5：先检查输入框 / 文本域 / 可编辑区，输入框内按 Esc 或方向键一律交还给输入控件本身
         const target = event.target instanceof HTMLElement ? event.target : null;
         if (target && isEditableTarget(target)) {
             return;
         }
 
+        // M6：Esc 在全部视图（含清单、视觉展板、四级架构、活态图谱）均可收起浮层与 L2 监视窗并归还焦点
+        if (event.key === "Escape") {
+            if (options.onCloseTopPopover?.()) {
+                event.preventDefault();
+                return;
+            }
+            if (selectedId.value !== null || endedTargetNotice.value !== null || gateSpotlight.value) {
+                event.preventDefault();
+                closeInspector(true);
+                return;
+            }
+            return;
+        }
+
+        const inspectorOpen = selectedId.value !== null || endedTargetNotice.value !== null;
+
+        // M6：↑/↓ 切换节点仅在图谱视图（isGraphView）或 L2 监视窗已打开时生效，绝不在未开窗的展板/架构/清单劫持页面滚动
         if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+            if (!options.isGraphView() && !inspectorOpen) return;
             if (target?.closest(ARROW_GROUP_SELECTOR)) return;
             event.preventDefault();
             stepPatrol(event.key === "ArrowUp" ? -1 : 1);
@@ -321,7 +535,6 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
 
         if (selectedId.value !== null && !selectedId.value.startsWith("squad:")) {
             if (event.key === " ") {
-                // 焦点本身就在瞬切舞台按钮上时交由按钮原生 Space 触发，避免同一次按键翻转两次
                 if (target?.closest("[data-testid='swarm-stage-instant'], [data-testid='swarm-flip-hint']")) {
                     return;
                 }
@@ -353,22 +566,28 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
     });
 
     return {
+        layout,
         selectedId,
+        endedTargetNotice,
         inspectorWide,
         gateSpotlight,
         expandedSquadIds,
+        expandedBranchSquadIds,
         diffByCheckoutKey,
         tailData,
         tailLoading,
         tailError,
         currentDiffData,
+        currentDiffFetchedAt,
         diffLoading,
         diffError,
         copiedText,
         selectTarget,
+        closeInspector,
         stepPatrol,
         toggleGateSpotlight,
         toggleSquadStandby,
+        toggleSquadBranches,
         toggleAllStandby,
         refreshTail,
         refreshDiff,

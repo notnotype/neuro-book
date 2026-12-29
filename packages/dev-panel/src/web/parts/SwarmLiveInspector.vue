@@ -11,6 +11,7 @@ import {isPlainClick} from "../host/routes.js";
 import {buildNodeEvidenceItems, SWARM_BTN_PAPER_SM, type SwarmApiStateData} from "../host/swarm.js";
 import type {SwarmGraphLayout, SwarmGraphNode} from "../host/swarm-graph.js";
 import type {AgentTailData, DiffStatData} from "../host/types.js";
+import type {EndedTargetNotice} from "../host/use-swarm-live.js";
 import SwarmVisualCompare from "./SwarmVisualCompare.vue";
 
 /**
@@ -20,22 +21,26 @@ import SwarmVisualCompare from "./SwarmVisualCompare.vue";
 const props = withDefaults(defineProps<{
     layout: SwarmGraphLayout;
     selectedId: string | null;
+    endedNotice?: EndedTargetNotice | null;
     wide?: boolean;
     swarmData?: SwarmApiStateData | null;
     tailData?: AgentTailData | null;
     tailLoading?: boolean;
     tailError?: string | null;
     diffData?: DiffStatData | null;
+    diffFetchedAt?: string | null;
     diffLoading?: boolean;
     diffError?: string | null;
     copiedText?: string | null;
 }>(), {
+    endedNotice: null,
     wide: false,
     swarmData: null,
     tailData: null,
     tailLoading: false,
     tailError: null,
     diffData: null,
+    diffFetchedAt: null,
     diffLoading: false,
     diffError: null,
     copiedText: null,
@@ -58,7 +63,7 @@ type L2Tab = "tail" | "diff" | "visual";
 const activeTab = ref<L2Tab>("tail");
 const visualCompareRef = ref<InstanceType<typeof SwarmVisualCompare> | null>(null);
 
-const isOpen = computed(() => Boolean(props.selectedId && (selectedSquad.value || selectedNode.value)));
+const isOpen = computed(() => Boolean((props.selectedId && (selectedSquad.value || selectedNode.value)) || props.endedNotice));
 
 const selectedSquad = computed(() => {
     const id = props.selectedId;
@@ -106,7 +111,7 @@ const visualEvidenceSummary = computed(() => {
 
 const hasVisualForCurrent = computed(() => visualEvidenceSummary.value.hasVisual);
 
-// 切换监控节点时：若新节点含真实 2× 截图，自动切入「2× 对比」方便一键审片；若新节点无图而原停留在 visual，则回到「实况尾巴」
+// 切换监控节点时：若新节点含真实 2× 截图，自动切入「2× 对比」方便一键审片；若新节点无图而原停留在 visual，则回到「最近动作」
 watch(() => props.selectedId, (nextId, prevId) => {
     if (!nextId || nextId === prevId || nextId.startsWith("squad:")) return;
     if (visualEvidenceSummary.value.realCount > 0) {
@@ -128,7 +133,7 @@ const tabOptions = computed<ViewSwitchOption[]>(() => {
     const opts: ViewSwitchOption[] = [
         {
             value: "tail",
-            label: "实况尾巴",
+            label: "最近动作",
             iconClass: "i-lucide-terminal",
             count: tailCount > 0 ? tailCount : undefined,
             testId: "swarm-l2-tab-tail",
@@ -182,6 +187,44 @@ const squadDiffAggregate = computed(() => {
     }
     return sampled > 0 ? {sampled, files, added, removed} : null;
 });
+
+// S6：动作列表倒序展示（最新一条排在最上方），保留原始序号
+const reversedTailEntries = computed(() => {
+    const entries = props.tailData?.entries ?? [];
+    const total = entries.length;
+    return entries.map((entry, idx) => ({entry, seq: idx + 1, total})).reverse();
+});
+
+const TOOL_STATE_LABELS: Readonly<Record<string, string>> = {
+    completed: "已完成",
+    done: "已完成",
+    succeeded: "已完成",
+    success: "已完成",
+    ok: "已完成",
+    running: "运行中",
+    in_progress: "运行中",
+    working: "运行中",
+    executing: "运行中",
+    active: "运行中",
+    pending: "等待中",
+    queued: "等待中",
+    waiting: "等待中",
+    blocked: "等待中",
+    failed: "失败",
+    error: "失败",
+    cancelled: "已取消",
+    canceled: "已取消",
+    aborted: "已取消",
+    stopped: "已停止",
+    idle: "空闲",
+    timeout: "超时",
+    timed_out: "超时",
+};
+
+function formatToolStateLabel(raw: string): string {
+    const normalized = raw.trim().toLowerCase().replace(/[\s-]+/gu, "_");
+    return TOOL_STATE_LABELS[normalized] ?? raw;
+}
 
 function shortClock(iso: string | null | undefined): string {
     if (!iso) return "实时";
@@ -298,8 +341,8 @@ defineExpose({
                     <div v-if="squadMembers.length === 0" class="rounded-[var(--radius-button-md)] border border-dashed border-[var(--divider)] px-3 py-6 text-center text-[12px] text-[var(--text-secondary)]">
                         {{
                             selectedSquad.squad.standbyCount > 0
-                                ? `本团 ${selectedSquad.squad.standbyCount} 项计划节点当前处于待命收拢态，点击画布团头「+${selectedSquad.squad.standbyCount} 待命」即可展开查看。`
-                                : "本专家团当前暂无活跃会话或待审节点。"
+                                ? `本团 ${selectedSquad.squad.standbyCount} 项计划节点当前已收起，点击画布团头「+${selectedSquad.squad.standbyCount} 待命」即可展开查看。`
+                                : "本专家团当前暂无活跃会话或待验收节点。"
                         }}
                     </div>
 
@@ -349,7 +392,7 @@ defineExpose({
                             <div class="mb-1 flex flex-wrap items-center gap-1.5">
                                 <span class="work-tag">{{ selectedNode.workTag }}</span>
                                 <span class="truncate text-[11.5px] text-[var(--text-muted)]">{{ selectedNode.squadLabel }}</span>
-                                <span v-if="selectedNode.untracked" class="untracked-pill">编排外单兵</span>
+                                <span v-if="selectedNode.untracked" class="untracked-pill">未经调度的会话</span>
                             </div>
                             <h2 class="l2-title font-serif-title" data-testid="swarm-l2-title">{{ selectedNode.title }}</h2>
                         </div>
@@ -471,7 +514,7 @@ defineExpose({
                         size="xs"
                         icon-class="i-lucide-refresh-cw"
                         :loading="tailLoading"
-                        title="立即重读 Orca 实时动作尾巴"
+                        title="立即重读 Orca 最近动作"
                         data-testid="swarm-l2-refresh-tail"
                         @click="emit('refresh-tail')"
                     >
@@ -493,14 +536,14 @@ defineExpose({
 
                 <!-- 单层纵向滚动区（带 position: relative） -->
                 <div class="l2-body nbdev-scroll-y" data-testid="swarm-l2-body">
-                    <!-- 维度 1：实时动态尾巴 -->
+                    <!-- 维度 1：最近动作（倒序最新在上，读取时间独立置于区头） -->
                     <template v-if="activeTab === 'tail'">
                         <div
                             v-if="!layout.orcaOnline && selectedNode.sessionId"
                             class="mb-2.5 rounded-[var(--radius-control)] bg-[color-mix(in_srgb,var(--status-warning)_12%,transparent)] px-3 py-2 text-[11.5px] text-[color-mix(in_srgb,var(--status-warning)_88%,var(--text-main))]"
                             role="status"
                         >
-                            未连上 Orca 守护进程，以下保留断连前快照；恢复后可点右上「刷新」读取最新动作尾巴。
+                            连不上 Orca，以下保留断连前快照；恢复后可点右上「刷新」读取最新动作。
                         </div>
 
                         <template v-if="selectedNode.sessionId">
@@ -510,7 +553,7 @@ defineExpose({
                                 role="status"
                                 aria-busy="true"
                             >
-                                正在读取实时动作尾巴…
+                                正在读取最近动作…
                             </div>
 
                             <div
@@ -519,7 +562,7 @@ defineExpose({
                                 role="alert"
                             >
                                 <div class="text-[var(--text-main)]">
-                                    未能读取会话动作尾巴：{{ tailError ?? tailData?.error ?? "Orca 暂不可用" }}
+                                    未能读取会话最近动作：{{ tailError ?? tailData?.error ?? "Orca 暂不可用" }}
                                 </div>
                                 <div class="mt-2">
                                     <Button
@@ -533,38 +576,48 @@ defineExpose({
                                 </div>
                             </div>
 
-                            <ul
-                                v-else-if="tailData && tailData.entries.length > 0"
-                                class="tail-list select-text"
-                                data-testid="swarm-l2-tail-list"
-                            >
-                                <li
-                                    v-for="(entry, idx) in tailData.entries"
-                                    :key="idx"
-                                    class="tail-item"
+                            <div v-else-if="tailData && reversedTailEntries.length > 0" class="space-y-2">
+                                <div class="tabular flex items-center justify-between px-0.5 text-[11px] text-[var(--text-muted)]">
+                                    <span>最新动作在上 · 共 {{ reversedTailEntries.length }} 条</span>
+                                    <span v-if="tailData.fetchedAt" data-testid="swarm-l2-tail-fetched-at">
+                                        读取于 {{ shortClock(tailData.fetchedAt) }}
+                                    </span>
+                                </div>
+
+                                <ul
+                                    class="tail-list select-text"
+                                    data-testid="swarm-l2-tail-list"
                                 >
-                                    <span class="tail-time font-mono tabular">
-                                        {{ idx === 0 ? shortClock(tailData.fetchedAt) : `#${idx + 1}` }}
-                                    </span>
-                                    <span
-                                        class="tail-kind"
-                                        :class="idx === 0 && layout.orcaOnline ? 'tail-kind--live' : ''"
+                                    <li
+                                        v-for="(row, dispIdx) in reversedTailEntries"
+                                        :key="row.seq"
+                                        class="tail-item"
                                     >
-                                        {{ entry.kind === "tool" ? "工具" : "输出" }}
-                                    </span>
-                                    <span class="tail-text">
-                                        <template v-if="entry.kind === 'tool'">
-                                            <code class="font-mono text-[11.5px]">{{ entry.name }}</code>
-                                            <span v-if="entry.state" class="ml-1.5 text-[11px] text-[var(--text-muted)]">（{{ entry.state }}）</span>
-                                        </template>
-                                        <template v-else>{{ entry.text }}</template>
-                                    </span>
-                                </li>
-                            </ul>
+                                        <span class="tail-time font-mono tabular">
+                                            #{{ row.seq }}
+                                        </span>
+                                        <span
+                                            class="tail-kind"
+                                            :class="dispIdx === 0 && layout.orcaOnline ? 'tail-kind--live' : ''"
+                                        >
+                                            {{ row.entry.kind === "tool" ? "工具" : "输出" }}
+                                        </span>
+                                        <span class="tail-text">
+                                            <template v-if="row.entry.kind === 'tool'">
+                                                <code class="font-mono text-[11.5px]">{{ row.entry.name }}</code>
+                                                <span v-if="row.entry.state" class="ml-1.5 text-[11px] text-[var(--text-muted)]">
+                                                    （{{ formatToolStateLabel(row.entry.state) }}）
+                                                </span>
+                                            </template>
+                                            <template v-else>{{ row.entry.text }}</template>
+                                        </span>
+                                    </li>
+                                </ul>
+                            </div>
 
                             <div v-else class="space-y-2">
                                 <p class="m-0 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-3 py-2 text-[12px] text-[var(--text-secondary)]">
-                                    该会话当前暂无更多可展示的脱敏文本或工具记录。
+                                    该会话暂无更多动作或工具记录。
                                 </p>
                                 <ul class="tail-list select-text">
                                     <li v-for="(step, sIdx) in selectedNode.staticSteps" :key="sIdx" class="tail-item">
@@ -648,6 +701,12 @@ defineExpose({
                                     工作区未提交：已跟踪 {{ diffData.tracked ?? 0 }} · 未跟踪 {{ diffData.untracked ?? 0 }}
                                     <span class="ml-1.5 font-mono">（{{ diffData.key }}）</span>
                                 </div>
+                                <div class="tabular mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] pt-1.5 text-[11px] text-[var(--text-muted)]">
+                                    <span>仅列改动文件与增删行数</span>
+                                    <span v-if="diffFetchedAt" data-testid="swarm-l2-diff-fetched-at">
+                                        统计于 {{ shortClock(diffFetchedAt) }}
+                                    </span>
+                                </div>
                             </div>
 
                             <div
@@ -694,6 +753,37 @@ defineExpose({
                             @open-all-crs="emit('open-all-crs')"
                         />
                     </template>
+                </div>
+            </template>
+
+            <!-- ==================== 模式 C：M2 原选中会话已结束或分支已合入温和提示 ==================== -->
+            <template v-else-if="endedNotice">
+                <header class="l2-head">
+                    <div class="l2-head-top">
+                        <div class="min-w-0 flex-1">
+                            <div class="mb-1 flex flex-wrap items-center gap-1.5">
+                                <span class="work-tag">{{ endedNotice.workTag }}</span>
+                                <span class="text-[11.5px] text-[var(--text-muted)]">会话或分支已收束</span>
+                            </div>
+                            <h2 class="l2-title font-serif-title" data-testid="swarm-l2-title">{{ endedNotice.title }}</h2>
+                        </div>
+                        <IconButton
+                            size="xs"
+                            icon-class="i-lucide-x"
+                            aria-label="关闭实况监视窗"
+                            title="关闭（Esc）"
+                            data-testid="swarm-l2-close"
+                            @click="emit('close')"
+                        />
+                    </div>
+                </header>
+                <div class="l2-body nbdev-scroll-y" data-testid="swarm-l2-ended-notice">
+                    <div class="rounded-[var(--radius-button-md)] bg-[var(--bg-subtle)] p-3.5 text-[12.5px] leading-[1.6] text-[var(--text-secondary)]" role="status">
+                        <div class="font-semibold text-[var(--text-main)]">{{ endedNotice.detail }}</div>
+                        <div class="mt-1.5 text-[12px] text-[var(--text-muted)]">
+                            你可直接点击左侧画布上其它在跑节点继续查看，或按 <code class="font-mono">Esc</code> 收起本窗。
+                        </div>
+                    </div>
                 </div>
             </template>
         </div>

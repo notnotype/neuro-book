@@ -67,21 +67,20 @@ const orca = computed(() => now.data.value?.sources.orca ?? null);
 const listDetails = useAgentDetails();
 
 // ---- 构建本 Work 的四层左→右活态裂变图谱布局 ----
-const graphLayout = computed(() =>
-    buildSwarmLiveGraph({
-        scope: {kind: "work", workId: props.workId},
-        nowData: now.data.value,
-        swarmData: data.value,
-        works: shellHeader?.overviewWorks?.value ?? null,
-        expandedSquadIds: liveCtrl.expandedSquadIds.value,
-        diffByCheckoutKey: liveCtrl.diffByCheckoutKey.value,
-        theme: currentTheme.value,
-    }),
-);
-
 const liveCtrl = useSwarmLiveController({
-    layout: graphLayout,
-    keyboardActive: () => Boolean(data.value) && activeView.value !== "list",
+    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, diffByCheckoutKey}) =>
+        buildSwarmLiveGraph({
+            scope: {kind: "work", workId: props.workId},
+            nowData: now.data.value,
+            swarmData: data.value,
+            works: shellHeader?.overviewWorks?.value ?? null,
+            expandedSquadIds,
+            expandedBranchSquadIds,
+            diffByCheckoutKey,
+            theme: currentTheme.value,
+        }),
+    pageReady: () => Boolean(data.value),
+    isGraphView: () => activeView.value === "graph",
     onRevealTarget: (id) => {
         if (activeView.value === "graph") {
             graphRef.value?.revealTarget(id);
@@ -95,6 +94,8 @@ const liveCtrl = useSwarmLiveController({
         return true;
     },
 });
+
+const graphLayout = liveCtrl.layout;
 
 const visualNodesCount = computed(() => {
     if (!data.value) return 0;
@@ -363,8 +364,9 @@ watch(() => props.workId, () => {
     inFlightController = null;
     inFlightPromise = null;
     data.value = null;
-    liveCtrl.selectTarget(null);
+    liveCtrl.closeInspector(false);
     liveCtrl.expandedSquadIds.value = new Set();
+    liveCtrl.expandedBranchSquadIds.value = new Set();
     openPopover.value = null;
     loading.value = true;
     loadError.value = null;
@@ -478,9 +480,9 @@ const navigate = (href: string) => void router.push(href);
                     @inspect-node="ensureNodeInspectable"
                 />
 
-                <!-- 视图 1（默认）：S01 左→右四层活态树状裂变图谱 -->
+                <!-- 视图 1（默认）：S01 左→右四层活态树状裂变图谱（N6：v-show 保活，切到展板/清单再切回时保留缩放与平移） -->
                 <SwarmLiveGraph
-                    v-if="activeView === 'graph'"
+                    v-show="activeView === 'graph'"
                     ref="graphRef"
                     :layout="graphLayout"
                     :scope-key="`work:${props.workId}`"
@@ -489,23 +491,24 @@ const navigate = (href: string) => void router.push(href);
                     :retrying-orca="retryingOrca"
                     @select="(id) => liveCtrl.selectTarget(id)"
                     @toggle-squad-standby="(sqId) => liveCtrl.toggleSquadStandby(sqId)"
+                    @toggle-squad-branches="(baseId) => liveCtrl.toggleSquadBranches(baseId)"
                     @toggle-gate-spotlight="liveCtrl.toggleGateSpotlight()"
                     @retry-orca="void handleRetryOrca()"
                 />
 
                 <!-- 视图 2 & 3：视觉展板（gallery）与四级架构（org） -->
                 <SwarmTopologyView
-                    v-else-if="activeView === 'gallery' || activeView === 'org'"
+                    v-if="activeView === 'gallery' || activeView === 'org'"
                     :data="data"
                     :active-view="activeView"
                     :selected-node-id="liveCtrl.selectedId.value"
-                    :inspector-open="liveCtrl.selectedId.value !== null"
+                    :inspector-open="liveCtrl.selectedId.value !== null || liveCtrl.endedTargetNotice.value !== null"
                     @inspect-node="ensureNodeInspectable"
                     @switch-view="activeView = 'graph'"
                 />
 
                 <!-- 视图 4：平铺清单（本 Work 实时 Orca 会话 + 各专家团节点台账） -->
-                <div v-else class="nbdev-scroll-y flex-1 px-4 py-4 sm:px-6" data-testid="swarm-list-view">
+                <div v-else-if="activeView === 'list'" class="nbdev-scroll-y flex-1 px-4 py-4 sm:px-6" data-testid="swarm-list-view">
                     <div class="nbdev-stack-page mx-auto w-full max-w-[84rem]">
                         <section class="nbdev-stack" aria-labelledby="swarm-list-live">
                             <h2 id="swarm-list-live" class="nbdev-heading m-0 flex items-center gap-2">
@@ -524,7 +527,7 @@ const navigate = (href: string) => void router.push(href);
                                     @navigate="navigate"
                                 />
                                 <p v-else class="nbdev-empty m-0 px-4 py-5 text-center">
-                                    {{ orca?.available ? "本 Work 当前没有代理在动" : "未连上 Orca（保留上次快照），无法确认实时在动代理" }}
+                                    {{ orca?.available ? "本 Work 当前没有代理在动" : "连不上 Orca（保留上次快照），无法确认实时在动代理" }}
                                 </p>
                             </div>
                         </section>
@@ -543,7 +546,7 @@ const navigate = (href: string) => void router.push(href);
                                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--divider)] bg-[var(--bg-subtle)] px-4 py-2.5">
                                         <span class="font-semibold text-[var(--text-main)]">{{ team.shortCode }} · {{ team.displayName }}</span>
                                         <span class="tabular text-[12px] text-[var(--text-secondary)]">
-                                            {{ team.nodes.length }} 节点 · 预算 {{ team.spentCalls }}/{{ team.allocatedCalls }}
+                                            {{ team.nodes.length }} 节点 · 调用次数 {{ team.spentCalls }}/{{ team.allocatedCalls }}
                                         </span>
                                     </div>
                                     <ul class="m-0 list-none p-0">
@@ -584,16 +587,18 @@ const navigate = (href: string) => void router.push(href);
                     ref="inspectorRef"
                     :layout="graphLayout"
                     :selected-id="liveCtrl.selectedId.value"
+                    :ended-notice="liveCtrl.endedTargetNotice.value"
                     :wide="liveCtrl.inspectorWide.value"
                     :swarm-data="data"
                     :tail-data="liveCtrl.tailData.value"
                     :tail-loading="liveCtrl.tailLoading.value"
                     :tail-error="liveCtrl.tailError.value"
                     :diff-data="liveCtrl.currentDiffData.value"
+                    :diff-fetched-at="liveCtrl.currentDiffFetchedAt.value"
                     :diff-loading="liveCtrl.diffLoading.value"
                     :diff-error="liveCtrl.diffError.value"
                     :copied-text="liveCtrl.copiedText.value"
-                    @close="liveCtrl.selectTarget(null)"
+                    @close="liveCtrl.closeInspector(true)"
                     @select="(id) => ensureNodeInspectable(id)"
                     @step-patrol="(d) => liveCtrl.stepPatrol(d)"
                     @update:wide="(w) => (liveCtrl.inspectorWide.value = w)"

@@ -36,8 +36,8 @@ const readyGroup = computed(() => items.value.filter((cr) => isReadyToApprove(cr
 const waitOrDoneGroup = computed(() => items.value.filter((cr) => !isReadyToApprove(cr)));
 
 const STATUS_PILL_MAP: Record<string, {label: string; cls: string}> = {
-    submitted: {label: "待独立审计验重", cls: "pill-standby"},
-    validating: {label: "已试算待批", cls: "pill-review"},
+    submitted: {label: "待核对", cls: "pill-standby"},
+    validating: {label: "已试算待拍板", cls: "pill-review"},
     pending_owner: {label: "待你拍板", cls: "pill-review"},
     approved: {label: "已批准入库", cls: "pill-merged"},
     approved_promoted: {label: "已批准转化", cls: "pill-merged"},
@@ -98,19 +98,19 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
         class="top-anchored-popover glass-popover w-[min(490px,calc(100%-24px))] p-4"
         :data-open="open"
         :inert="!open || undefined"
-        aria-label="原语申购与变更"
+        aria-label="组件与范围变更申请"
         data-testid="swarm-change-requests"
         @click.stop
     >
         <div class="flex items-baseline justify-between gap-2 border-b border-[var(--divider)] pb-3">
-            <h2 class="font-serif-title m-0 text-[15.5px] font-semibold text-[var(--text-main)]">原语申购与变更</h2>
+            <h2 class="font-serif-title m-0 text-[15.5px] font-semibold text-[var(--text-main)]">组件与范围变更申请</h2>
             <span class="tabular text-[12px] text-[var(--text-muted)]">
-                {{ readyGroup.length }} 项待你拍板 · {{ waitOrDoneGroup.length }} 项待验重/已决
+                {{ readyGroup.length }} 项待你拍板 · {{ waitOrDoneGroup.length }} 项待核对/已处理
             </span>
         </div>
 
         <div v-if="items.length === 0" class="py-8 text-center text-[12.5px] text-[var(--text-secondary)]">
-            当前暂无原语申购或范围变更提案
+            当前暂无组件或范围变更申请
         </div>
 
         <div v-else class="nb-scroll relative max-h-[64vh] space-y-3 overflow-y-auto px-0.5 py-2.5">
@@ -155,10 +155,10 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
                 </article>
             </div>
 
-            <!-- 分组 2：待独立审计验重 / 已处理 -->
+            <!-- 分组 2：待核对 / 已处理 -->
             <div v-if="waitOrDoneGroup.length > 0" class="space-y-2">
                 <div class="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                    待独立审计验重 / 已处理（{{ waitOrDoneGroup.length }}）
+                    待核对 / 已处理（{{ waitOrDoneGroup.length }}）
                 </div>
                 <article
                     v-for="cr in waitOrDoneGroup"

@@ -2,14 +2,14 @@
 import {ViewSwitch, type ViewSwitchOption, type ViewSwitchValue} from "@notnotype/nb-ui/components";
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
-import {getJson} from "../host/api.js";
-import {relativeTime} from "../host/format.js";
+import {ApiError, getJson} from "../host/api.js";
+import {relativeTime, workLabel} from "../host/format.js";
 import {useAgentDetails} from "../host/live-agent.js";
 import {formatSwarmPhase} from "../host/nav.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import {artifactHref, isPlainClick, swarmHref, taskHref, workHref} from "../host/routes.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
-import type {SwarmApiStateData} from "../host/swarm.js";
+import {shouldAcceptSnapshot, type SwarmApiStateData} from "../host/swarm.js";
 import {buildSwarmLiveGraph, type SwarmGraphScope} from "../host/swarm-graph.js";
 import {currentTheme} from "../host/theme.js";
 import type {LiveAgent, NowData, NowDeliveredItem, NowWaitingItem} from "../host/types.js";
@@ -35,52 +35,130 @@ const listDetails = useAgentDetails();
 const activeMode = ref<string>(route.query.view === "list" ? "list" : "repo");
 const retryingOrca = ref(false);
 const swarmStatesByWork = shallowRef<Map<string, SwarmApiStateData>>(new Map());
+const swarmErrorsByWork = shallowRef<Map<string, ApiError>>(new Map());
+const swarmLoadingByWork = shallowRef<Set<string>>(new Set());
+
+const SWARM_POLL_INTERVAL_MS = 10_000;
+let swarmPollTimer: ReturnType<typeof setInterval> | null = null;
+let unmounted = false;
 
 const graphRef = ref<InstanceType<typeof SwarmLiveGraph> | null>(null);
 const inspectorRef = ref<InstanceType<typeof SwarmLiveInspector> | null>(null);
 
-// 登记唯一 44px 岛头面包屑
-onMounted(() => {
-    shellHeader?.registerCrumbs(crumbOwner, [{label: "首页", href: "/"}, {label: "此刻"}]);
-    window.addEventListener("keydown", liveCtrl.handleKeydown);
-});
-onBeforeUnmount(() => {
-    shellHeader?.registerCrumbs(crumbOwner, null);
-    window.removeEventListener("keydown", liveCtrl.handleKeydown);
-    for (const ctrl of swarmFetchControllers.values()) ctrl.abort();
-    swarmFetchControllers.clear();
-});
+function activeSwarmWorkIds(): string[] {
+    const ids = new Set<string>((data.value?.swarms ?? []).map((s) => s.workId));
+    if (activeMode.value.startsWith("work:")) {
+        ids.add(activeMode.value.slice(5));
+    }
+    return [...ids];
+}
 
-// 后台静默预取已登记蜂群的拓扑与 2× 截图清单（点亮全仓图谱的 2× 缩略图并支持 0ms 切全景）
+// M5：随 `/api/now` 刷新及每 10s 持续轮询所需蜂群详情，复用 shouldAcceptSnapshot 防旧覆盖新，不吞掉错误
 const swarmFetchControllers = new Map<string, AbortController>();
-function prefetchSwarmStates(workIds: readonly string[]): void {
+function refreshSwarmStates(workIds: readonly string[], force = false): void {
+    if (unmounted) return;
     for (const wid of workIds) {
-        if (swarmFetchControllers.has(wid)) continue;
+        if (!wid) continue;
+        const existingCtrl = swarmFetchControllers.get(wid);
+        if (existingCtrl) {
+            if (!force) continue;
+            existingCtrl.abort();
+            swarmFetchControllers.delete(wid);
+        }
         const ctrl = new AbortController();
         swarmFetchControllers.set(wid, ctrl);
+
+        const nextLoading = new Set(swarmLoadingByWork.value);
+        nextLoading.add(wid);
+        swarmLoadingByWork.value = nextLoading;
+
         void (async () => {
             try {
                 const res = await getJson<SwarmApiStateData>(`/api/swarm/${encodeURIComponent(wid)}/state`, ctrl.signal);
-                if (ctrl.signal.aborted) return;
-                const next = new Map(swarmStatesByWork.value);
-                next.set(wid, res.data);
-                swarmStatesByWork.value = next;
-            } catch {
-                // 蜂群详情仅作缩略图与全景增强，失败静默退回纯 /api/now 分组
+                if (unmounted || ctrl.signal.aborted) return;
+                const prev = swarmStatesByWork.value.get(wid);
+                const curSnap = prev
+                    ? {
+                        runId: prev.snapshot.runId,
+                        stateRevision: prev.snapshot.stateRevision,
+                        updatedAt: prev.snapshot.updatedAt,
+                        source: prev.source,
+                    }
+                    : null;
+                const incSnap = {
+                    runId: res.data.snapshot.runId,
+                    stateRevision: res.data.snapshot.stateRevision,
+                    updatedAt: res.data.snapshot.updatedAt,
+                    source: res.data.source,
+                };
+                if (shouldAcceptSnapshot(curSnap, incSnap)) {
+                    const nextStates = new Map(swarmStatesByWork.value);
+                    nextStates.set(wid, res.data);
+                    swarmStatesByWork.value = nextStates;
+                }
+                if (swarmErrorsByWork.value.has(wid)) {
+                    const nextErrs = new Map(swarmErrorsByWork.value);
+                    nextErrs.delete(wid);
+                    swarmErrorsByWork.value = nextErrs;
+                }
+            } catch (error) {
+                if (unmounted || ctrl.signal.aborted) return;
+                if (error instanceof DOMException && error.name === "AbortError") return;
+                const apiErr = error instanceof ApiError
+                    ? error
+                    : new ApiError(0, "network", error instanceof Error ? error.message : String(error));
+                const nextErrs = new Map(swarmErrorsByWork.value);
+                nextErrs.set(wid, apiErr);
+                swarmErrorsByWork.value = nextErrs;
             } finally {
                 if (swarmFetchControllers.get(wid) === ctrl) {
                     swarmFetchControllers.delete(wid);
+                    const doneLoading = new Set(swarmLoadingByWork.value);
+                    doneLoading.delete(wid);
+                    swarmLoadingByWork.value = doneLoading;
                 }
             }
         })();
     }
 }
 
+function onVisibilityChange(): void {
+    if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        const ids = activeSwarmWorkIds();
+        if (ids.length > 0) refreshSwarmStates(ids);
+    }
+}
+
+// 登记唯一 44px 岛头面包屑与持续同步定时器
+onMounted(() => {
+    shellHeader?.registerCrumbs(crumbOwner, [{label: "首页", href: "/"}, {label: "此刻"}]);
+    window.addEventListener("keydown", liveCtrl.handleKeydown);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    swarmPollTimer = setInterval(() => {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        const ids = activeSwarmWorkIds();
+        if (ids.length > 0) refreshSwarmStates(ids);
+    }, SWARM_POLL_INTERVAL_MS);
+});
+onBeforeUnmount(() => {
+    unmounted = true;
+    shellHeader?.registerCrumbs(crumbOwner, null);
+    window.removeEventListener("keydown", liveCtrl.handleKeydown);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    if (swarmPollTimer) {
+        clearInterval(swarmPollTimer);
+        swarmPollTimer = null;
+    }
+    for (const ctrl of swarmFetchControllers.values()) ctrl.abort();
+    swarmFetchControllers.clear();
+});
+
+// 每次 /api/now 数据刷新时同步重取活跃蜂群详情（M5）
 watch(
-    () => (data.value?.swarms ?? []).map((s) => s.workId).join(","),
+    () => data.value,
     () => {
-        const ids = (data.value?.swarms ?? []).map((s) => s.workId);
-        if (ids.length > 0) prefetchSwarmStates(ids);
+        const ids = activeSwarmWorkIds();
+        if (ids.length > 0) refreshSwarmStates(ids);
     },
     {immediate: true},
 );
@@ -98,28 +176,47 @@ const scopeKey = computed(() =>
     graphScope.value.kind === "work" ? `work:${graphScope.value.workId}` : "repo",
 );
 
-const graphLayout = computed(() => {
-    const scope = graphScope.value;
-    const targetSwarm = scope.kind === "work" ? (swarmStatesByWork.value.get(scope.workId) ?? null) : null;
-    return buildSwarmLiveGraph({
-        scope,
-        nowData: data.value,
-        swarmData: targetSwarm,
-        swarmStatesByWork: swarmStatesByWork.value,
-        works: shellHeader?.overviewWorks?.value ?? null,
-        expandedSquadIds: liveCtrl.expandedSquadIds.value,
-        diffByCheckoutKey: liveCtrl.diffByCheckoutKey.value,
-        theme: currentTheme.value,
-    });
+const currentWorkSwarmData = computed<SwarmApiStateData | null>(() =>
+    graphScope.value.kind === "work" ? (swarmStatesByWork.value.get(graphScope.value.workId) ?? null) : null,
+);
+const currentWorkSwarmError = computed<{message: string; status?: number} | null>(() => {
+    if (graphScope.value.kind !== "work") return null;
+    const err = swarmErrorsByWork.value.get(graphScope.value.workId);
+    if (!err) return null;
+    const label = workLabel(graphScope.value.workId);
+    const msg = err.message.includes(label) ? err.message : `读取 ${label} 编排状态失败：${err.message}`;
+    return {message: msg, status: err.status};
 });
+const currentWorkSwarmLoading = computed<boolean>(() =>
+    graphScope.value.kind === "work"
+        ? (swarmLoadingByWork.value.has(graphScope.value.workId) || (!currentWorkSwarmData.value && !currentWorkSwarmError.value))
+        : false,
+);
 
 const liveCtrl = useSwarmLiveController({
-    layout: graphLayout,
-    keyboardActive: () => isGraphMode.value && Boolean(data.value),
+    buildLayout: ({expandedSquadIds, expandedBranchSquadIds, diffByCheckoutKey}) => {
+        const scope = graphScope.value;
+        const targetSwarm = scope.kind === "work" ? currentWorkSwarmData.value : null;
+        return buildSwarmLiveGraph({
+            scope,
+            nowData: data.value,
+            swarmData: targetSwarm,
+            swarmStatesByWork: swarmStatesByWork.value,
+            works: shellHeader?.overviewWorks?.value ?? null,
+            expandedSquadIds,
+            expandedBranchSquadIds,
+            diffByCheckoutKey,
+            theme: currentTheme.value,
+        });
+    },
+    pageReady: () => Boolean(data.value),
+    isGraphView: () => isGraphMode.value && (graphScope.value.kind === "repo" || Boolean(currentWorkSwarmData.value)),
     onRevealTarget: (id) => graphRef.value?.revealTarget(id),
     onFitAndCenter: () => void nextTick(() => graphRef.value?.fitAndCenter(true)),
     inspectorRef,
 });
+
+const graphLayout = liveCtrl.layout;
 
 const inspectorSwarmData = computed<SwarmApiStateData | null>(() => {
     if (graphScope.value.kind === "work") {
@@ -151,22 +248,37 @@ const viewSwitchOptions = computed<ViewSwitchOption[]>(() => {
 function onSelectMode(val: ViewSwitchValue): void {
     if (typeof val !== "string" || val === activeMode.value) return;
     activeMode.value = val;
+    if (val.startsWith("work:")) {
+        const wid = val.slice(5);
+        if (!swarmStatesByWork.value.has(wid)) {
+            refreshSwarmStates([wid], true);
+        }
+    }
     if (val === "list") {
-        liveCtrl.selectTarget(null);
         return;
     }
     void nextTick(() => {
         const cur = liveCtrl.selectedId.value;
         if (!cur) return;
+        if (val.startsWith("work:") && !currentWorkSwarmData.value) return;
         if (cur.startsWith("squad:")) {
             const sqId = cur.slice(6);
             if (!graphLayout.value.placedSquads.some((s) => s.id === sqId)) {
-                liveCtrl.selectTarget(null);
+                liveCtrl.closeInspector(false);
             }
         } else if (!graphLayout.value.placedNodes.has(cur)) {
-            liveCtrl.selectTarget(null);
+            liveCtrl.closeInspector(false);
         }
     });
+}
+
+// S8：在 `/now` 的 L2 监视窗点击关联申请「查看全部」时，直达该节点所属 Work 的蜂群总控台
+function onOpenAllCrs(): void {
+    const swId = inspectorSwarmData.value?.workId
+        ?? (graphScope.value.kind === "work" ? graphScope.value.workId : null);
+    if (swId) {
+        navigate(swarmHref(swId));
+    }
 }
 
 const waitingChipCount = computed(() =>
@@ -296,7 +408,7 @@ const navigate = (href: string) => void router.push(href);
                     :model-value="activeMode"
                     size="sm"
                     aria-label="此刻视图切换"
-                    class="shrink-0"
+                    class="now-view-switch shrink-0"
                     :options="viewSwitchOptions"
                     @update:model-value="onSelectMode"
                 />
@@ -332,7 +444,7 @@ const navigate = (href: string) => void router.push(href);
                     <span>等你拍板 ({{ waitingChipCount }})</span>
                 </button>
 
-                <span class="now-live-summary tabular cq-hide-1180" data-testid="now-live-summary">
+                <span class="now-live-summary tabular cq-hide-1280" data-testid="now-live-summary">
                     {{ graphLayout.headerSummary }}
                 </span>
             </div>
@@ -381,9 +493,27 @@ const navigate = (href: string) => void router.push(href);
             <LoadState v-bind="loadStateOf(now)" label="正在读取此刻的代理" @retry="now.reload()" />
         </div>
 
-        <!-- 主模式 A：S01 左→右活态树状裂变图谱 + 无遮罩右侧 L2 实况监视窗 -->
-        <div v-else-if="isGraphMode" class="stage-body" data-testid="now-graph-stage">
+        <!-- 主舞台（N6 + M5 + M6：活态图谱用 v-show 保活缩放平移；Work 全景未就绪显示诚实加载/错误重试，绝不拿全仓冒充；L2 监视窗跨图谱/清单共用 Esc 收起） -->
+        <div v-else class="stage-body" data-testid="now-graph-stage">
+            <!-- M5：切到单项目编排全景而对应蜂群详情仍在加载或请求失败时，展示清晰加载/错误态与重试按钮 -->
+            <div
+                v-if="isGraphMode && graphScope.kind === 'work' && !currentWorkSwarmData"
+                class="mx-auto flex flex-1 items-center justify-center p-6"
+                data-testid="now-work-swarm-loadstate"
+            >
+                <LoadState
+                    :loading="currentWorkSwarmLoading"
+                    :error="currentWorkSwarmError"
+                    :has-data="false"
+                    :label="`正在读取 ${workLabel(graphScope.workId)} 编排全景`"
+                    :subject="`${workLabel(graphScope.workId)} 的蜂群状态`"
+                    @retry="refreshSwarmStates([graphScope.workId], true)"
+                />
+            </div>
+
+            <!-- 主模式 A：S01 左→右活态树状裂变图谱（v-show 切到清单再切回时 100% 保留平移与缩放） -->
             <SwarmLiveGraph
+                v-show="isGraphMode && (graphScope.kind === 'repo' || Boolean(currentWorkSwarmData))"
                 ref="graphRef"
                 :layout="graphLayout"
                 :scope-key="scopeKey"
@@ -392,64 +522,73 @@ const navigate = (href: string) => void router.push(href);
                 :retrying-orca="retryingOrca"
                 @select="(id) => liveCtrl.selectTarget(id)"
                 @toggle-squad-standby="(sqId) => liveCtrl.toggleSquadStandby(sqId)"
+                @toggle-squad-branches="(baseId) => liveCtrl.toggleSquadBranches(baseId)"
                 @toggle-gate-spotlight="liveCtrl.toggleGateSpotlight()"
                 @retry-orca="void handleRetryOrca()"
             />
 
-            <SwarmLiveInspector
-                ref="inspectorRef"
-                :layout="graphLayout"
-                :selected-id="liveCtrl.selectedId.value"
-                :wide="liveCtrl.inspectorWide.value"
-                :swarm-data="inspectorSwarmData"
-                :tail-data="liveCtrl.tailData.value"
-                :tail-loading="liveCtrl.tailLoading.value"
-                :tail-error="liveCtrl.tailError.value"
-                :diff-data="liveCtrl.currentDiffData.value"
-                :diff-loading="liveCtrl.diffLoading.value"
-                :diff-error="liveCtrl.diffError.value"
-                :copied-text="liveCtrl.copiedText.value"
-                @close="liveCtrl.selectTarget(null)"
-                @select="(id) => liveCtrl.selectTarget(id, {reveal: true})"
-                @step-patrol="(d) => liveCtrl.stepPatrol(d)"
-                @update:wide="(w) => (liveCtrl.inspectorWide.value = w)"
-                @refresh-tail="liveCtrl.refreshTail()"
-                @refresh-diff="liveCtrl.refreshDiff()"
-                @copy-text="(t) => void liveCtrl.copyText(t)"
-                @navigate="navigate"
-            />
-        </div>
+            <!-- 主模式 B：保留完整的 P0 四段平铺清单视图（供平铺浏览长提交记录时一键切换） -->
+            <div v-if="!isGraphMode" class="nbdev-scroll-y flex-1 px-4 py-4 sm:px-6" data-testid="now-list-stage">
+                <div class="nbdev-stack-page mx-auto w-full max-w-[90rem]">
+                    <LoadState v-bind="loadStateOf(now)" label="正在读取此刻的代理" @retry="now.reload()" />
 
-        <!-- 主模式 B：保留完整的 P0 四段平铺清单视图（供平铺浏览长提交记录时一键切换） -->
-        <div v-else class="nbdev-scroll-y flex-1 px-4 py-4 sm:px-6" data-testid="now-list-stage">
-            <div class="nbdev-stack-page mx-auto w-full max-w-[90rem]">
-                <LoadState v-bind="loadStateOf(now)" label="正在读取此刻的代理" @retry="now.reload()" />
-
-                <p
-                    v-for="source in sourceTrouble"
-                    :key="source.name"
-                    role="status"
-                    class="nbdev-hint nbdev-hint-warn m-0 flex flex-wrap items-center gap-2"
-                    :data-now-source-error="source.name"
-                >
-                    <span class="i-lucide-unplug nbdev-warn size-3.5" aria-hidden="true" />
-                    <span class="min-w-0 break-words">
-                        读不到 {{ source.name }}<template v-if="source.error">：{{ source.error }}</template>。{{ source.fetchedAt ? `下面是${relativeTime(source.fetchedAt)}读到的` : "还没有读到过" }}
-                    </span>
-                </p>
-
-                <section class="nbdev-stack" aria-labelledby="now-waiting" data-now-section="waiting">
-                    <h2 id="now-waiting" class="nbdev-heading m-0 flex items-center gap-2">
-                        等你拍板
-                        <span class="nbdev-num font-normal" :class="data.waitingForOwner.length > 0 ? 'nbdev-warn' : 'nbdev-secondary'">
-                            {{ data.waitingForOwner.length }}
+                    <p
+                        v-for="source in sourceTrouble"
+                        :key="source.name"
+                        role="status"
+                        class="nbdev-hint nbdev-hint-warn m-0 flex flex-wrap items-center gap-2"
+                        :data-now-source-error="source.name"
+                    >
+                        <span class="i-lucide-unplug nbdev-warn size-3.5" aria-hidden="true" />
+                        <span class="min-w-0 break-words">
+                            读不到 {{ source.name }}<template v-if="source.error">：{{ source.error }}</template>。{{ source.fetchedAt ? `下面是${relativeTime(source.fetchedAt)}读到的` : "还没有读到过" }}
                         </span>
-                    </h2>
-                    <div class="nbdev-paper-card overflow-hidden">
-                        <p v-if="data.waitingForOwner.length === 0" class="nbdev-empty m-0 px-4 py-5 text-center">没有等你拍板的事</p>
-                        <div v-if="waitingAgents.length > 0" :class="waitingRows.length > 0 ? 'border-b border-[var(--divider)]' : ''">
+                    </p>
+
+                    <section class="nbdev-stack" aria-labelledby="now-waiting" data-now-section="waiting">
+                        <h2 id="now-waiting" class="nbdev-heading m-0 flex items-center gap-2">
+                            等你拍板
+                            <span class="nbdev-num font-normal" :class="data.waitingForOwner.length > 0 ? 'nbdev-warn' : 'nbdev-secondary'">
+                                {{ data.waitingForOwner.length }}
+                            </span>
+                        </h2>
+                        <div class="nbdev-paper-card overflow-hidden">
+                            <p v-if="data.waitingForOwner.length === 0" class="nbdev-empty m-0 px-4 py-5 text-center">没有等你拍板的事</p>
+                            <div v-if="waitingAgents.length > 0" :class="waitingRows.length > 0 ? 'border-b border-[var(--divider)]' : ''">
+                                <LiveAgentList
+                                    :agents="waitingAgents"
+                                    :open-id="listDetails.openId.value"
+                                    :tail="listDetails.tail.value"
+                                    :diff="listDetails.diff.value"
+                                    :error="listDetails.error.value"
+                                    @toggle="listDetails.toggle"
+                                    @navigate="navigate"
+                                />
+                            </div>
+                            <ul v-if="waitingRows.length > 0" class="m-0 list-none p-0">
+                                <li v-for="row in waitingRows" :key="row.key" class="border-b border-[var(--divider)] last:border-b-0">
+                                    <component :is="row.href ? 'a' : 'div'" :href="row.href ?? undefined" class="now-row" @click="row.href && follow($event, row.href)">
+                                        <span class="size-4 shrink-0 text-[var(--text-muted)]" :class="row.icon" aria-hidden="true" />
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate font-semibold">{{ row.title }}</span>
+                                            <span class="now-sub">{{ row.sub }}</span>
+                                        </span>
+                                        <span v-if="row.href" class="i-lucide-chevron-right size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                                    </component>
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
+
+                    <section class="nbdev-stack" aria-labelledby="now-working" data-now-section="working">
+                        <h2 id="now-working" class="nbdev-heading m-0 flex items-center gap-2">
+                            正在干活
+                            <span v-if="orca?.available" class="nbdev-secondary nbdev-num font-normal">{{ data.workingNow.length }}</span>
+                        </h2>
+                        <div class="nbdev-paper-card overflow-hidden">
                             <LiveAgentList
-                                :agents="waitingAgents"
+                                v-if="data.workingNow.length > 0"
+                                :agents="data.workingNow"
                                 :open-id="listDetails.openId.value"
                                 :tail="listDetails.tail.value"
                                 :diff="listDetails.diff.value"
@@ -457,100 +596,95 @@ const navigate = (href: string) => void router.push(href);
                                 @toggle="listDetails.toggle"
                                 @navigate="navigate"
                             />
+                            <p v-else class="nbdev-empty m-0 px-4 py-5 text-center">
+                                {{ orca?.available ? "没有代理在动" : "读不到 Orca，不知道有没有代理在动" }}
+                            </p>
                         </div>
-                        <ul v-if="waitingRows.length > 0" class="m-0 list-none p-0">
-                            <li v-for="row in waitingRows" :key="row.key" class="border-b border-[var(--divider)] last:border-b-0">
-                                <component :is="row.href ? 'a' : 'div'" :href="row.href ?? undefined" class="now-row" @click="row.href && follow($event, row.href)">
-                                    <span class="size-4 shrink-0 text-[var(--text-muted)]" :class="row.icon" aria-hidden="true" />
-                                    <span class="min-w-0 flex-1">
-                                        <span class="block truncate font-semibold">{{ row.title }}</span>
-                                        <span class="now-sub">{{ row.sub }}</span>
-                                    </span>
-                                    <span v-if="row.href" class="i-lucide-chevron-right size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                                </component>
-                            </li>
-                        </ul>
-                    </div>
-                </section>
+                    </section>
 
-                <section class="nbdev-stack" aria-labelledby="now-working" data-now-section="working">
-                    <h2 id="now-working" class="nbdev-heading m-0 flex items-center gap-2">
-                        正在干活
-                        <span v-if="orca?.available" class="nbdev-secondary nbdev-num font-normal">{{ data.workingNow.length }}</span>
-                    </h2>
-                    <div class="nbdev-paper-card overflow-hidden">
-                        <LiveAgentList
-                            v-if="data.workingNow.length > 0"
-                            :agents="data.workingNow"
-                            :open-id="listDetails.openId.value"
-                            :tail="listDetails.tail.value"
-                            :diff="listDetails.diff.value"
-                            :error="listDetails.error.value"
-                            @toggle="listDetails.toggle"
-                            @navigate="navigate"
-                        />
-                        <p v-else class="nbdev-empty m-0 px-4 py-5 text-center">
-                            {{ orca?.available ? "没有代理在动" : "读不到 Orca，不知道有没有代理在动" }}
-                        </p>
-                    </div>
-                </section>
-
-                <section class="nbdev-stack" aria-labelledby="now-delivered" data-now-section="delivered">
-                    <h2 id="now-delivered" class="nbdev-heading m-0 flex items-center gap-2">
-                        刚交付
-                        <span class="nbdev-secondary nbdev-num font-normal">{{ data.deliveredTotal }}</span>
-                        <span class="nbdev-secondary text-[length:var(--text-xs)] font-normal">24 小时内</span>
-                    </h2>
-                    <div class="nbdev-paper-card overflow-hidden">
-                        <p v-if="deliveredRows.length === 0" class="nbdev-empty m-0 px-4 py-5 text-center">
-                            {{ git?.available ? "24 小时内没有交付" : "读不到 Git，不知道有没有新提交" }}
-                        </p>
-                        <ul v-else class="m-0 list-none p-0">
-                            <li v-for="row in deliveredRows" :key="row.key" class="border-b border-[var(--divider)] last:border-b-0">
-                                <component :is="row.href ? 'a' : 'div'" :href="row.href ?? undefined" class="now-row" @click="row.href && follow($event, row.href)">
-                                    <span class="size-4 shrink-0 text-[var(--text-muted)]" :class="row.icon" aria-hidden="true" />
-                                    <span class="min-w-0 flex-1">
-                                        <span class="block truncate font-semibold">{{ row.title }}</span>
-                                        <span class="now-sub">{{ row.sub }}</span>
-                                    </span>
-                                    <span v-if="row.done !== null" class="nbdev-status-chip shrink-0" :class="row.done ? 'nbdev-chip-running' : 'nbdev-chip-neutral'">
-                                        {{ row.done ? "已合入" : "未合入" }}
-                                    </span>
-                                    <span class="shrink-0 text-[length:var(--text-xs)] tabular-nums text-[var(--text-muted)]">{{ relativeTime(row.at) }}</span>
-                                </component>
-                            </li>
-                        </ul>
-                        <p v-if="data.deliveredTotal > deliveredRows.length" class="nbdev-secondary m-0 border-t border-[var(--divider)] px-4 py-2 text-[length:var(--text-xs)]">
-                            只列最新 {{ deliveredRows.length }} 条
-                        </p>
-                    </div>
-                </section>
-
-                <section v-if="data.swarms.length > 0" class="nbdev-stack" aria-labelledby="now-swarms" data-now-section="swarms">
-                    <h2 id="now-swarms" class="nbdev-heading m-0 flex items-center gap-2">
-                        编排项目
-                        <span class="nbdev-secondary nbdev-num font-normal">{{ data.swarms.length }}</span>
-                    </h2>
-                    <div class="nbdev-paper-card overflow-hidden">
-                        <ul class="m-0 list-none p-0">
-                            <li v-for="sw in data.swarms" :key="sw.workId" class="border-b border-[var(--divider)] last:border-b-0">
-                                <a :href="swarmHref(sw.workId)" class="now-row" :data-now-swarm="sw.workId" @click="follow($event, swarmHref(sw.workId))">
-                                    <span class="i-lucide-network size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                                    <span class="min-w-0 flex-1">
-                                        <span class="block truncate font-semibold">{{ sw.workNumber }} · {{ sw.title }}</span>
-                                        <span class="now-sub">
-                                            {{ orca?.available ? `在动 ${sw.liveAgentCount}` : "读不到 Orca" }} · 已交稿 {{ sw.deliveredNodes }}/{{ sw.totalNodes }} · 已合入 {{ sw.mergedNodes }}/{{ sw.trainTotal }} · {{ sw.source === "live-ledger" ? "账本" : "配置" }}更新于{{ relativeTime(sw.updatedAt) }}
+                    <section class="nbdev-stack" aria-labelledby="now-delivered" data-now-section="delivered">
+                        <h2 id="now-delivered" class="nbdev-heading m-0 flex items-center gap-2">
+                            刚交付
+                            <span class="nbdev-secondary nbdev-num font-normal">{{ data.deliveredTotal }}</span>
+                            <span class="nbdev-secondary text-[length:var(--text-xs)] font-normal">24 小时内</span>
+                        </h2>
+                        <div class="nbdev-paper-card overflow-hidden">
+                            <p v-if="deliveredRows.length === 0" class="nbdev-empty m-0 px-4 py-5 text-center">
+                                {{ git?.available ? "24 小时内没有交付" : "读不到 Git，不知道有没有新提交" }}
+                            </p>
+                            <ul v-else class="m-0 list-none p-0">
+                                <li v-for="row in deliveredRows" :key="row.key" class="border-b border-[var(--divider)] last:border-b-0">
+                                    <component :is="row.href ? 'a' : 'div'" :href="row.href ?? undefined" class="now-row" @click="row.href && follow($event, row.href)">
+                                        <span class="size-4 shrink-0 text-[var(--text-muted)]" :class="row.icon" aria-hidden="true" />
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate font-semibold">{{ row.title }}</span>
+                                            <span class="now-sub">{{ row.sub }}</span>
                                         </span>
-                                    </span>
-                                    <span class="nbdev-status-chip shrink-0" :class="chipClass(formatSwarmPhase(sw.lifecyclePhase, sw.needsOwnerCount).tone)">
-                                        {{ formatSwarmPhase(sw.lifecyclePhase, sw.needsOwnerCount).label }}
-                                    </span>
-                                </a>
-                            </li>
-                        </ul>
-                    </div>
-                </section>
+                                        <span v-if="row.done !== null" class="nbdev-status-chip shrink-0" :class="row.done ? 'nbdev-chip-running' : 'nbdev-chip-neutral'">
+                                            {{ row.done ? "已合入" : "未合入" }}
+                                        </span>
+                                        <span class="shrink-0 text-[length:var(--text-xs)] tabular-nums text-[var(--text-muted)]">{{ relativeTime(row.at) }}</span>
+                                    </component>
+                                </li>
+                            </ul>
+                            <p v-if="data.deliveredTotal > deliveredRows.length" class="nbdev-secondary m-0 border-t border-[var(--divider)] px-4 py-2 text-[length:var(--text-xs)]">
+                                只列最新 {{ deliveredRows.length }} 条
+                            </p>
+                        </div>
+                    </section>
+
+                    <section v-if="data.swarms.length > 0" class="nbdev-stack" aria-labelledby="now-swarms" data-now-section="swarms">
+                        <h2 id="now-swarms" class="nbdev-heading m-0 flex items-center gap-2">
+                            编排项目
+                            <span class="nbdev-secondary nbdev-num font-normal">{{ data.swarms.length }}</span>
+                        </h2>
+                        <div class="nbdev-paper-card overflow-hidden">
+                            <ul class="m-0 list-none p-0">
+                                <li v-for="sw in data.swarms" :key="sw.workId" class="border-b border-[var(--divider)] last:border-b-0">
+                                    <a :href="swarmHref(sw.workId)" class="now-row" :data-now-swarm="sw.workId" @click="follow($event, swarmHref(sw.workId))">
+                                        <span class="i-lucide-network size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate font-semibold">{{ sw.workNumber }} · {{ sw.title }}</span>
+                                            <span class="now-sub">
+                                                {{ orca?.available ? `在动 ${sw.liveAgentCount}` : "读不到 Orca" }} · 已交稿 {{ sw.deliveredNodes }}/{{ sw.totalNodes }} · 已合入 {{ sw.mergedNodes }}/{{ sw.trainTotal }} · {{ sw.source === "live-ledger" ? "账本" : "配置" }}更新于{{ relativeTime(sw.updatedAt) }}
+                                            </span>
+                                        </span>
+                                        <span class="nbdev-status-chip shrink-0" :class="chipClass(formatSwarmPhase(sw.lifecyclePhase, sw.needsOwnerCount).tone)">
+                                            {{ formatSwarmPhase(sw.lifecyclePhase, sw.needsOwnerCount).label }}
+                                        </span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
+                </div>
             </div>
+
+            <SwarmLiveInspector
+                ref="inspectorRef"
+                :layout="graphLayout"
+                :selected-id="liveCtrl.selectedId.value"
+                :ended-notice="liveCtrl.endedTargetNotice.value"
+                :wide="liveCtrl.inspectorWide.value"
+                :swarm-data="inspectorSwarmData"
+                :tail-data="liveCtrl.tailData.value"
+                :tail-loading="liveCtrl.tailLoading.value"
+                :tail-error="liveCtrl.tailError.value"
+                :diff-data="liveCtrl.currentDiffData.value"
+                :diff-fetched-at="liveCtrl.currentDiffFetchedAt.value"
+                :diff-loading="liveCtrl.diffLoading.value"
+                :diff-error="liveCtrl.diffError.value"
+                :copied-text="liveCtrl.copiedText.value"
+                @close="liveCtrl.closeInspector(true)"
+                @select="(id) => liveCtrl.selectTarget(id, {reveal: true})"
+                @step-patrol="(d) => liveCtrl.stepPatrol(d)"
+                @update:wide="(w) => (liveCtrl.inspectorWide.value = w)"
+                @refresh-tail="liveCtrl.refreshTail()"
+                @refresh-diff="liveCtrl.refreshDiff()"
+                @copy-text="(t) => void liveCtrl.copyText(t)"
+                @navigate="navigate"
+                @open-all-crs="onOpenAllCrs"
+            />
         </div>
     </div>
 </template>
@@ -583,9 +717,14 @@ const navigate = (href: string) => void router.push(href);
     white-space: nowrap;
 }
 
-@container nbdev-main (max-width: 1180px) {
-    .cq-hide-1180 {
+@container nbdev-main (max-width: 1280px) {
+    .cq-hide-1280 {
         display: none !important;
+    }
+}
+@container nbdev-main (max-width: 1120px) {
+    .now-view-switch :deep([role="radio"] > span:first-child) {
+        display: none;
     }
 }
 

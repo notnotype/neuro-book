@@ -28,6 +28,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
     select: [targetId: string | null];
     "toggle-squad-standby": [squadId: string];
+    "toggle-squad-branches": [baseSquadId: string];
     "toggle-gate-spotlight": [];
     "retry-orca": [];
 }>();
@@ -38,6 +39,7 @@ const ZOOM_MAX = 1.30;
 const viewportEl = ref<HTMLElement | null>(null);
 const zoom = ref(1);
 const userZoom = ref<number | null>(null);
+const userMovedViewport = ref(false);
 const panX = ref(16);
 const panY = ref(16);
 const isPanning = ref(false);
@@ -47,8 +49,20 @@ const brokenThumbs = ref<Record<string, boolean>>({});
 const hasFittedOnce = ref(false);
 
 let settleWillChangeTimer: ReturnType<typeof setTimeout> | null = null;
+let suppressHoverTimer: ReturnType<typeof setTimeout> | null = null;
 let resizeObserver: ResizeObserver | null = null;
 let suppressHoverUntilPointerMove = false;
+
+function armHoverSuppression(): void {
+    hoveredId.value = null;
+    suppressHoverUntilPointerMove = true;
+    if (suppressHoverTimer) clearTimeout(suppressHoverTimer);
+    // N1：320ms 自动释放悬停抑制兜底，避免指针从画布外移入首张卡漏掉一次高亮
+    suppressHoverTimer = setTimeout(() => {
+        suppressHoverTimer = null;
+        suppressHoverUntilPointerMove = false;
+    }, 320);
+}
 
 function clampZoom(z: number): number {
     return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
@@ -73,6 +87,8 @@ function pulseMovingViewport(): void {
 function fitAndCenter(resetUserZoom = false): void {
     if (resetUserZoom) {
         userZoom.value = null;
+        userMovedViewport.value = false;
+        pendingRevealId = null;
     }
     const el = viewportEl.value;
     if (!el) return;
@@ -141,6 +157,8 @@ function stepZoom(delta: number): void {
     if (nextZ === prevZ) return;
     pulseMovingViewport();
     userZoom.value = nextZ;
+    userMovedViewport.value = true;
+    pendingRevealId = null;
     panX.value = snapToDpr(cx - ((cx - panX.value) / prevZ) * nextZ);
     panY.value = snapToDpr(cy - ((cy - panY.value) / prevZ) * nextZ);
     zoom.value = nextZ;
@@ -150,33 +168,55 @@ function resetTo100(): void {
     pulseMovingViewport();
     userZoom.value = 1;
     fitAndCenter(false);
+    userMovedViewport.value = true;
 }
 
-// 仅在切换作用域（repo <-> work）时重置缩放居中；10s 轮询数据刷新绝不重置 zoom / panX / panY！
+let pendingRevealId: string | null = null;
+
+// 仅在切换作用域（repo <-> work）时重置缩放居中；轮询数据刷新绝不重置 zoom / panX / panY！
 watch(() => props.scopeKey, () => {
-    hoveredId.value = null;
-    suppressHoverUntilPointerMove = true;
+    armHoverSuppression();
+    pendingRevealId = null;
     void nextTick(() => fitAndCenter(true));
 });
 
-watch(() => props.selectedId, () => {
-    hoveredId.value = null;
-    suppressHoverUntilPointerMove = true;
+// S1：用户尚未主动拖拽/缩放（userMovedViewport === false）时，异步蜂群详情或 Work 标题到位引起世界尺寸变化自动重新适配居中
+watch([() => props.layout.worldW, () => props.layout.worldH], ([w, h], [prevW, prevH]) => {
+    if (w === prevW && h === prevH) return;
+    if (!userMovedViewport.value) {
+        void nextTick(() => {
+            fitAndCenter(false);
+            if (props.selectedId) revealTarget(props.selectedId);
+        });
+    }
+});
+
+watch(() => props.selectedId, (nextId) => {
+    armHoverSuppression();
+    pendingRevealId = nextId ?? null;
 });
 
 onMounted(() => {
     fitAndCenter(true);
     if (typeof ResizeObserver !== "undefined" && viewportEl.value) {
         resizeObserver = new ResizeObserver(() => {
-            hoveredId.value = null;
-            suppressHoverUntilPointerMove = true;
+            const el = viewportEl.value;
+            if (!el || el.clientWidth <= 0 || el.clientHeight <= 0) return;
+            armHoverSuppression();
             if (!hasFittedOnce.value) {
                 fitAndCenter(true);
-            } else if (userZoom.value === null) {
-                fitAndCenter(false);
+                if (props.selectedId) revealTarget(props.selectedId);
+                return;
             }
-            if (props.selectedId) {
-                revealTarget(props.selectedId);
+            // M1：userMovedViewport === false 时随容器可用宽度自适应居中，保证开窗后整图（含最右终站）不被遮挡；
+            // userMovedViewport === true 时严禁重跑 fitAndCenter，保持用户当前 zoom 与 panY，仅在刚选中的目标被监视窗遮住时微调露出！
+            if (!userMovedViewport.value) {
+                fitAndCenter(false);
+                if (props.selectedId) revealTarget(props.selectedId);
+                return;
+            }
+            if (pendingRevealId && pendingRevealId === props.selectedId) {
+                revealTarget(pendingRevealId);
             }
         });
         resizeObserver.observe(viewportEl.value);
@@ -187,6 +227,7 @@ onBeforeUnmount(() => {
     resizeObserver?.disconnect();
     resizeObserver = null;
     if (settleWillChangeTimer) clearTimeout(settleWillChangeTimer);
+    if (suppressHoverTimer) clearTimeout(suppressHoverTimer);
 });
 
 /* ---------------- 双向因果路径高亮计算 ---------------- */
@@ -221,6 +262,11 @@ function nodeFocusAttr(box: PlacedGraphNode): "self" | "near" | "far" | undefine
 
 function setHover(id: string): void {
     if (suppressHoverUntilPointerMove) return;
+    hoveredId.value = id;
+}
+
+// S7：键盘 Tab 聚焦节点或团头时同步点亮双向因果路径
+function setFocusHover(id: string): void {
     hoveredId.value = id;
 }
 
@@ -276,6 +322,10 @@ function onViewportPointerDown(event: PointerEvent): void {
 function onViewportPointerMove(event: PointerEvent): void {
     if (suppressHoverUntilPointerMove) {
         suppressHoverUntilPointerMove = false;
+        if (suppressHoverTimer) {
+            clearTimeout(suppressHoverTimer);
+            suppressHoverTimer = null;
+        }
     }
     if (!dragSession || event.pointerId !== dragSession.pointerId) return;
     const dx = event.clientX - dragSession.startX;
@@ -283,6 +333,8 @@ function onViewportPointerMove(event: PointerEvent): void {
     if (!dragSession.moved && Math.hypot(dx, dy) >= 4) {
         dragSession.moved = true;
         isPanning.value = true;
+        userMovedViewport.value = true;
+        pendingRevealId = null;
     }
     if (dragSession.moved) {
         pulseMovingViewport();
@@ -313,6 +365,8 @@ function onViewportWheel(event: WheelEvent): void {
     const el = viewportEl.value;
     if (!el) return;
     pulseMovingViewport();
+    userMovedViewport.value = true;
+    pendingRevealId = null;
     if (event.ctrlKey || event.metaKey) {
         const rect = el.getBoundingClientRect();
         const mx = event.clientX - rect.left;
@@ -358,13 +412,15 @@ defineExpose({
             v-if="!layout.orcaOnline"
             class="offline-toast"
             role="status"
-            :title="layout.orcaError ?? '未连上 Orca'"
+            :title="layout.orcaError ?? '连不上 Orca'"
             data-testid="swarm-orca-offline-banner"
         >
             <span class="i-lucide-wifi-off size-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
             <span class="min-w-0 truncate">
-                <strong>未连上 Orca（保留上次快照）</strong>
-                <span class="hidden sm:inline"> · 本地 git 交付与待答评审板仍实时可用</span>
+                <strong>连不上 Orca（保留上次快照）</strong>
+                <span class="hidden sm:inline">
+                    · {{ layout.gitAvailable ? "本地 git 提交与待答评审板仍实时可用" : "待答评审板仍可查看，git 沿用上次快照" }}
+                </span>
             </span>
             <Button
                 size="xs"
@@ -448,6 +504,8 @@ defineExpose({
                     @keydown.space.prevent="emit('select', `squad:${ps.id}`)"
                     @pointerenter="setHover(`squad:${ps.id}`)"
                     @pointerleave="clearHover(`squad:${ps.id}`)"
+                    @focus="setFocusHover(`squad:${ps.id}`)"
+                    @blur="clearHover(`squad:${ps.id}`)"
                 >
                     <div class="squad-frame__title-group">
                         <span class="squad-frame__name">{{ ps.squad.name }}</span>
@@ -455,17 +513,31 @@ defineExpose({
                         <span class="squad-frame__counts tabular">{{ ps.squad.summaryText }}</span>
                     </div>
 
-                    <button
-                        v-if="ps.squad.standbyCount > 0"
-                        type="button"
-                        class="standby-chip tabular"
-                        :title="ps.squad.expanded ? '收起本团未开工计划节点' : '展开本团未开工计划节点'"
-                        :aria-expanded="ps.squad.expanded"
-                        :data-toggle-squad-standby="ps.id"
-                        @click.stop="emit('toggle-squad-standby', ps.id)"
-                    >
-                        <span>{{ ps.squad.expanded ? `收起 ${ps.squad.standbyCount} 待命` : `+${ps.squad.standbyCount} 待命` }}</span>
-                    </button>
+                    <div class="flex shrink-0 items-center gap-1">
+                        <button
+                            v-if="ps.squad.hiddenBranchCount > 0 || ps.squad.branchesExpanded"
+                            type="button"
+                            class="standby-chip tabular"
+                            :title="ps.squad.branchesExpanded ? '收起本团更多分支记录' : `展开本团其余 ${ps.squad.hiddenBranchCount} 条分支记录`"
+                            :aria-expanded="ps.squad.branchesExpanded"
+                            :data-toggle-squad-branches="ps.squad.baseId"
+                            @click.stop="emit('toggle-squad-branches', ps.squad.baseId)"
+                        >
+                            <span>{{ ps.squad.branchesExpanded ? "收起更多分支" : `+${ps.squad.hiddenBranchCount} 条` }}</span>
+                        </button>
+
+                        <button
+                            v-if="ps.squad.standbyCount > 0"
+                            type="button"
+                            class="standby-chip tabular"
+                            :title="ps.squad.expanded ? '收起本团未开工计划节点' : '展开本团未开工计划节点'"
+                            :aria-expanded="ps.squad.expanded"
+                            :data-toggle-squad-standby="ps.id"
+                            @click.stop="emit('toggle-squad-standby', ps.id)"
+                        >
+                            <span>{{ ps.squad.expanded ? `收起 ${ps.squad.standbyCount} 待命` : `+${ps.squad.standbyCount} 待命` }}</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -492,6 +564,8 @@ defineExpose({
                     @keydown.space.prevent="emit('select', box.id)"
                     @pointerenter="setHover(box.id)"
                     @pointerleave="clearHover(box.id)"
+                    @focus="setFocusHover(box.id)"
+                    @blur="clearHover(box.id)"
                 >
                     <div class="min-w-0">
                         <div class="node-head">
@@ -505,7 +579,10 @@ defineExpose({
                         <div class="mt-1.5 line-clamp-2 text-[11.5px] leading-[1.45] text-[var(--text-secondary)]">
                             {{ box.node.actionText }}
                         </div>
-                        <div class="tabular mt-1 truncate text-[11px] text-[var(--text-muted)]">
+                        <div
+                            class="tabular mt-1 truncate text-[11px] text-[var(--text-muted)]"
+                            :title="box.node.footRightTitle ?? undefined"
+                        >
                             {{ box.node.footRightText }}
                         </div>
                     </div>
@@ -555,6 +632,8 @@ defineExpose({
                     @click.stop="emit('select', box.id)"
                     @pointerenter="setHover(box.id)"
                     @pointerleave="clearHover(box.id)"
+                    @focus="setFocusHover(box.id)"
+                    @blur="clearHover(box.id)"
                 >
                     <div class="delivered-card-body">
                         <div class="delivered-info">
@@ -587,7 +666,7 @@ defineExpose({
                     </div>
                 </button>
 
-                <!-- 3C. 第 4 层：独立审计与合入 master 终站卡 -->
+                <!-- 3C. 第 4 层：独立验收与合入 master 终站卡 -->
                 <button
                     v-else-if="box.node.kind === 'terminal'"
                     type="button"
@@ -605,6 +684,8 @@ defineExpose({
                     @click.stop="emit('select', box.id)"
                     @pointerenter="setHover(box.id)"
                     @pointerleave="clearHover(box.id)"
+                    @focus="setFocusHover(box.id)"
+                    @blur="clearHover(box.id)"
                 >
                     <div class="min-w-0">
                         <div class="node-head">
@@ -624,11 +705,11 @@ defineExpose({
                         </div>
                     </div>
                     <div class="node-foot tabular">
-                        <span class="truncate">{{ box.node.footRightText }}</span>
+                        <span class="truncate" :title="box.node.footRightTitle ?? undefined">{{ box.node.footRightText }}</span>
                     </div>
                 </button>
 
-                <!-- 3D. 第 3 层：正在干活 / 静默提醒 / 编排外单兵 / 等你拍板 / 已合入 / 待命计划节点 -->
+                <!-- 3D. 第 3 层：调度中的会话 / 静默提醒 / 未经调度的会话 / 等你拍板 / 已合入 / 待命计划节点 -->
                 <button
                     v-else
                     type="button"
@@ -646,6 +727,8 @@ defineExpose({
                     @click.stop="emit('select', box.id)"
                     @pointerenter="setHover(box.id)"
                     @pointerleave="clearHover(box.id)"
+                    @focus="setFocusHover(box.id)"
+                    @blur="clearHover(box.id)"
                 >
                     <div class="node-head">
                         <span class="status-dot-wrap" aria-hidden="true">
@@ -656,7 +739,7 @@ defineExpose({
                             </template>
                         </span>
                         <span class="node-title">{{ box.node.title }}</span>
-                        <span v-if="box.node.untracked" class="node-badge node-badge--untracked">编排外</span>
+                        <span v-if="box.node.untracked" class="node-badge node-badge--untracked">未经调度</span>
                         <span v-else-if="box.node.kind === 'gate'" class="node-badge node-badge--seal">拍板</span>
                         <span v-if="box.node.shortBadge" class="node-badge font-mono">{{ box.node.shortBadge }}</span>
                     </div>
@@ -688,11 +771,11 @@ defineExpose({
             <div class="hud-island hud-legend" aria-hidden="true">
                 <span class="legend-item">
                     <span class="status-dot status-dot--running" />
-                    <span>编排内实干</span>
+                    <span>调度中的会话</span>
                 </span>
                 <span class="legend-item">
                     <span class="legend-line legend-line--dashed" />
-                    <span>编排外单兵</span>
+                    <span>未经调度的会话</span>
                 </span>
                 <span class="legend-item">
                     <span class="status-diamond" />
@@ -703,7 +786,7 @@ defineExpose({
                     <span>已交稿 2× 实拍</span>
                 </span>
                 <span class="legend-item legend-item--hint">
-                    <span>键盘 ↑/↓ 连巡 · 拖拽平移</span>
+                    <span><span class="font-mono">↑/↓</span> 切换节点 · 拖拽平移</span>
                 </span>
             </div>
 
@@ -780,6 +863,7 @@ defineExpose({
     height: 100%;
     position: relative;
     overflow: clip;
+    container: graph-canvas / inline-size;
     background-color: color-mix(in srgb, var(--bg-subtle) 42%, var(--bg-panel));
     background-image: radial-gradient(color-mix(in srgb, var(--text-main) 13%, transparent) 1px, transparent 1px);
     background-size: 18px 18px;
@@ -1346,6 +1430,7 @@ defineExpose({
 }
 .hud-island {
     pointer-events: auto;
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     gap: 3px;
@@ -1358,6 +1443,9 @@ defineExpose({
         0 3px 10px color-mix(in srgb, var(--shadow-color) 8%, transparent);
 }
 .hud-legend {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
     gap: 12px;
     padding: 5px 11px;
     font-size: 11.5px;
@@ -1412,12 +1500,12 @@ defineExpose({
     cursor: not-allowed;
 }
 
-@media (max-width: 960px) {
+@container graph-canvas (max-width: 820px) {
     .legend-item--hint {
         display: none;
     }
 }
-@media (max-width: 720px) {
+@container graph-canvas (max-width: 640px) {
     .hud-legend {
         display: none;
     }

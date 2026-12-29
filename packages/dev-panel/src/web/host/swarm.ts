@@ -757,11 +757,11 @@ export function groupNodesIntoSwimlanes(data: SwarmApiStateData): SwimlaneTeamRo
         rows.push({
             teamId: "dyn-pool",
             shortCode: "DYN",
-            displayName: "动态热插席位",
+            displayName: "运行中新增席位",
             allocatedCalls: snap.cockpit.budget.pools.dynamicReserve.allocated,
             spentCalls: snap.cockpit.budget.pools.dynamicReserve.spent,
             maxParallelAgents: Math.max(1, unassigned.length),
-            roleSummary: "运行期动态注入任务",
+            roleSummary: "运行期新增编排任务",
             nodes: unassigned,
         });
     }
@@ -899,7 +899,7 @@ export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStat
         parts.push(`${realShotCount} 张 2× 实拍已就绪`);
     }
     if (primCount > 0) {
-        parts.push(`${primCount} 项原语申购`);
+        parts.push(`${primCount} 项变更申请`);
     }
     if (activeSlices.length > 0) {
         const primary = activeSlices[0]!;
@@ -1101,7 +1101,7 @@ export function buildPlainPostureText(options: {
     ];
     if (readyCrs > 0 || needsOwner > 0) {
         const pending: string[] = [];
-        if (readyCrs > 0) pending.push(`${readyCrs} 项变更申购`);
+        if (readyCrs > 0) pending.push(`${readyCrs} 项变更申请`);
         if (needsOwner > 0) pending.push(`${needsOwner} 项节点决策`);
         summaryParts.push(`${pending.join("与")}待你拍板`);
     }

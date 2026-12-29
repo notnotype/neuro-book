@@ -611,7 +611,7 @@ describe("SwarmLiveGraph 四层裂变几何与分组引擎", () => {
         });
         assertGraphGeometryInvariants(layout);
         expect(layout.orcaOnline).toBe(false);
-        expect(layout.headerSummary).toContain("未连上 Orca");
+        expect(layout.headerSummary).toContain("连不上 Orca");
         expect(layout.headerSummary).not.toContain("0 代理在动");
         // 断开态所有边禁止流光动画
         expect(layout.edges.every((e) => e.flow === false)).toBe(true);
@@ -739,5 +739,212 @@ describe("SwarmLiveGraph 四层裂变几何与分组引擎", () => {
         expect(expandedLayout.placedNodes.has("S3-Plot")).toBe(true);
         expect(expandedLayout.placedNodes.has("S6-Search")).toBe(true);
         expect(expandedLayout.placedNodes.has("S7-Tracks")).toBe(true);
+    });
+
+    test("M4 回归：将输入 workingNow / waitingForOwner / recentDelivered 数组完全倒序后，全部专家团与节点坐标 100% 逐像素一致", () => {
+        const swarm = makeSwarmFixture();
+        const agents: LiveAgent[] = [
+            makeLiveAgent("ag-a", {startedAt: "2026-12-29T15:10:00Z", updatedAt: "2026-12-29T15:59:59Z", workId: "w00076-ui-fidelity-and-ux-overhaul", taskId: "t05-workbench-shell-slot-slimming"}),
+            makeLiveAgent("ag-b", {startedAt: "2026-12-29T15:20:00Z", updatedAt: "2026-12-29T15:30:00Z", workId: "w00076-ui-fidelity-and-ux-overhaul", taskId: "t05-workbench-shell-slot-slimming"}),
+            makeLiveAgent("ag-c", {startedAt: "2026-12-29T15:15:00Z", updatedAt: "2026-12-29T15:59:58Z", workId: "w00022-dev-panel", taskId: "t31-now"}),
+            makeLiveAgent("ag-d", {startedAt: "2026-12-29T15:15:00Z", updatedAt: "2026-12-29T15:40:00Z", workId: "w00022-dev-panel", taskId: "t32-chip"}),
+            makeLiveAgent("ag-e", {startedAt: "2026-12-29T15:05:00Z", updatedAt: "2026-12-29T15:59:50Z", workId: null, taskId: null, rule: "unassigned"}),
+        ];
+        const waiting: NowData["waitingForOwner"] = [
+            {kind: "board", workId: "w00076-ui-fidelity-and-ux-overhaul", taskId: "t05-workbench-shell-slot-slimming", artifactId: "b1", title: "板 1", questionCount: 1, labels: ["Q1"]},
+            {kind: "board", workId: "w00022-dev-panel", taskId: "t17-swarm", artifactId: "b2", title: "板 2", questionCount: 2, labels: ["Q2"]},
+            {kind: "conflict", label: "w00099", ids: ["a", "b"]},
+        ];
+        const branches: NowData["recentDelivered"] = [
+            {kind: "branch", branch: "notnotype/w76-t18-a", sha: "11111111aaaa", subject: "feat: A", at: "2026-12-29T15:45:00Z", merged: false, rule: "task-number", workId: "w00076-ui-fidelity-and-ux-overhaul", taskId: "t18-fork", swarmWorkId: null, nodeId: null, checkoutKey: null},
+            {kind: "branch", branch: "notnotype/w76-t18-b", sha: "22222222bbbb", subject: "feat: B", at: "2026-12-29T15:45:00Z", merged: false, rule: "task-number", workId: "w00076-ui-fidelity-and-ux-overhaul", taskId: "t18-fork", swarmWorkId: null, nodeId: null, checkoutKey: null},
+            {kind: "branch", branch: "notnotype/w76-t05-m", sha: "33333333cccc", subject: "feat: M", at: "2026-12-29T15:10:00Z", merged: true, rule: "task-number", workId: "w00076-ui-fidelity-and-ux-overhaul", taskId: "t05-workbench-shell-slot-slimming", swarmWorkId: null, nodeId: null, checkoutKey: null},
+            {kind: "branch", branch: "notnotype/w22-t30", sha: "44444444dddd", subject: "fix: panel", at: "2026-12-29T15:20:00Z", merged: true, rule: "work-number", workId: "w00022-dev-panel", taskId: null, swarmWorkId: null, nodeId: null, checkoutKey: null},
+        ];
+
+        const baseSources: NowData["sources"] = {
+            orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+            git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+            records: {fetchedAt: "2026-12-29T15:59:50Z"},
+        };
+
+        const forwardLayout = buildSwarmLiveGraph({
+            scope: {kind: "repo"},
+            nowData: {waitingForOwner: waiting, workingNow: agents, recentDelivered: branches, deliveredTotal: branches.length, swarms: [], sources: baseSources},
+            swarmStatesByWork: new Map([["w00076-ui-fidelity-and-ux-overhaul", swarm]]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        const reversedLayout = buildSwarmLiveGraph({
+            scope: {kind: "repo"},
+            nowData: {
+                waitingForOwner: [...waiting].reverse(),
+                workingNow: [...agents].reverse(),
+                recentDelivered: [...branches].reverse(),
+                deliveredTotal: branches.length,
+                swarms: [],
+                sources: baseSources,
+            },
+            swarmStatesByWork: new Map([["w00076-ui-fidelity-and-ux-overhaul", swarm]]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+
+        expect(reversedLayout.placedSquads.map((s) => ({id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, members: s.memberIds})))
+            .toEqual(forwardLayout.placedSquads.map((s) => ({id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, members: s.memberIds})));
+        expect(reversedLayout.nodeList.map((n) => ({id: n.id, x: n.x, y: n.y, w: n.w, h: n.h})))
+            .toEqual(forwardLayout.nodeList.map((n) => ({id: n.id, x: n.x, y: n.y, w: n.w, h: n.h})));
+        expect(reversedLayout.edges.map((e) => ({id: e.id, path: e.path})))
+            .toEqual(forwardLayout.edges.map((e) => ({id: e.id, path: e.path})));
+    });
+
+    test("M2 + M3 + M5 + S1 + S2 + S3 + S9 + N2 综合回归：消失节点不暗锁、未归组分支不塞第一团、普通分支不冒充已交稿、多蜂群同名 ID 零碰撞", () => {
+        // 1) M3 + S1：3 条普通未合入分支 + 2 条已合入分支，无蜂群交稿证据时终站绝不报“已交稿待核验”，且每团默认最多显示 2 条分支并计入 hiddenBranchCount
+        const fiveBranches: NowData["recentDelivered"] = Array.from({length: 5}, (_, idx) => ({
+            kind: "branch" as const,
+            branch: `notnotype/w76-t99-b${idx + 1}`,
+            sha: `${idx + 1}`.repeat(12),
+            subject: `feat: 提交 ${idx + 1}`,
+            at: `2026-12-29T15:0${idx}:00Z`,
+            merged: idx >= 3,
+            rule: "task-number" as const,
+            workId: "w00076-ui-fidelity-and-ux-overhaul",
+            taskId: "t99-unmatched-task",
+            swarmWorkId: null,
+            nodeId: null,
+            checkoutKey: null,
+        }));
+        const swarmW76 = makeSwarmFixture();
+        const layoutFoldedBranches = buildSwarmLiveGraph({
+            scope: {kind: "repo"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [],
+                recentDelivered: fiveBranches,
+                deliveredTotal: 5,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: false, error: "git 读不出最近的分支", fetchedAt: "2026-12-29T15:59:52Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmStatesByWork: new Map([["w00076-ui-fidelity-and-ux-overhaul", swarmW76]]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(layoutFoldedBranches);
+
+        // t99 匹配不到任何战队：必须进入“w00076 未归组提交”框，绝不塞进 T0-base！
+        const t0Squad = layoutFoldedBranches.placedSquads.find((s) => s.id.endsWith("T0-base"));
+        expect(t0Squad).toBeUndefined();
+        const unmatchedSquad = layoutFoldedBranches.placedSquads.find((s) => s.id === "repo-unmatched-branch:w00076-ui-fidelity-and-ux-overhaul");
+        expect(unmatchedSquad).toBeDefined();
+        expect(unmatchedSquad!.squad.name).toContain("未归组提交");
+        expect(unmatchedSquad!.memberIds.length).toBe(2);
+        expect(unmatchedSquad!.squad.colAIds.length).toBe(1);
+        expect(unmatchedSquad!.squad.colBIds.length).toBe(1);
+        expect(unmatchedSquad!.squad.hiddenBranchCount).toBe(3);
+
+        // 点击 +3 条 展开后，5 条分支全部出现且 0 重叠
+        const layoutExpandedBranches = buildSwarmLiveGraph({
+            scope: {kind: "repo"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [],
+                recentDelivered: fiveBranches,
+                deliveredTotal: 5,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: false, error: "git 读不出最近的分支", fetchedAt: "2026-12-29T15:59:52Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmStatesByWork: new Map([["w00076-ui-fidelity-and-ux-overhaul", swarmW76]]),
+            expandedBranchSquadIds: new Set([unmatchedSquad!.squad.baseId]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(layoutExpandedBranches);
+        expect(layoutExpandedBranches.nodeList.filter((n) => n.id.startsWith("branch:notnotype/w76-t99-")).length).toBe(5);
+
+        // M3：终站只统计真正的 S1-Writing 与 S4-Workflow 2 份已交稿，绝不把 3 条普通未合入分支算进去；且全图零“送达独立审计”/“独立审计通过”编造字样
+        const gate3Node = layoutFoldedBranches.placedNodes.get("gate-3")!.node;
+        expect(gate3Node.actionText).toContain("2 份已交稿待验收");
+        for (const pn of layoutFoldedBranches.nodeList) {
+            expect(pn.node.actionText).not.toContain("送达独立审计");
+            expect(pn.node.actionText).not.toContain("独立审计通过");
+        }
+
+        // S2：git 不可用且保留 fetchedAt（8s 前）时，Chief 展示“git 暂不可用 · 沿用 8s 前”并挂上 gitError
+        const chiefNode = layoutFoldedBranches.placedNodes.get("chief")!.node;
+        expect(chiefNode.footRightText).toContain("git 暂不可用 · 沿用 8s 前");
+        expect(chiefNode.footRightTitle).toBe("git 读不出最近的分支");
+
+        // M2：传入已消失的节点 ID 时，computeGraphFocusSets 必须返回 null，绝不让全图变淡锁死
+        expect(computeGraphFocusSets(layoutFoldedBranches, "agent:already-gone")).toBeNull();
+        expect(computeGraphFocusSets(layoutFoldedBranches, "squad:non-existent")).toBeNull();
+
+        // N2：开启 gateSpotlight 且无单节点覆盖时，同时高亮全部待拍板节点
+        const spotlight = computeGraphFocusSets(layoutFoldedBranches, null, true);
+        expect(spotlight).not.toBeNull();
+        for (const gid of layoutFoldedBranches.gateNodeIds) {
+            expect(spotlight!.selfIds.has(gid)).toBe(true);
+        }
+
+        // M5：当 scope 为单 Work 但 swarmData 尚未到位（null）时，严禁静默回退全仓把别的 Work（w00022）渲染出来
+        const pendingWorkLayout = buildSwarmLiveGraph({
+            scope: {kind: "work", workId: "w00076-ui-fidelity-and-ux-overhaul"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [makeLiveAgent("other-work-ag", {workId: "w00022-dev-panel"})],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmData: null,
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        expect(pendingWorkLayout.placedSquads.every((s) => s.squad.workId === "w00076-ui-fidelity-and-ux-overhaul")).toBe(true);
+        expect(pendingWorkLayout.placedNodes.has("agent:other-work-ag")).toBe(false);
+
+        // S9：两个蜂群（w00076 与 w00088）拥有同名战队 T1-writing 与同名节点 S1-Writing 时，全仓视图加前缀隔离零覆盖
+        const swarmW88: SwarmApiStateData = {
+            ...makeSwarmFixture(),
+            workId: "w00088-second-swarm",
+        };
+        const dualSwarmLayout = buildSwarmLiveGraph({
+            scope: {kind: "repo"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [],
+                recentDelivered: [],
+                deliveredTotal: 0,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmStatesByWork: new Map([
+                ["w00076-ui-fidelity-and-ux-overhaul", swarmW76],
+                ["w00088-second-swarm", swarmW88],
+            ]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        assertGraphGeometryInvariants(dualSwarmLayout);
+        expect(dualSwarmLayout.placedNodes.has("w00076-ui-fidelity-and-ux-overhaul::S1-Writing")).toBe(true);
+        expect(dualSwarmLayout.placedNodes.has("w00088-second-swarm::S1-Writing")).toBe(true);
+        expect(dualSwarmLayout.placedSquads.some((s) => s.id === "w00076-ui-fidelity-and-ux-overhaul::T1-writing")).toBe(true);
+        expect(dualSwarmLayout.placedSquads.some((s) => s.id === "w00088-second-swarm::T1-writing")).toBe(true);
     });
 });

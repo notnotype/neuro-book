@@ -8,6 +8,7 @@ import {
     cleanTeamShortCode,
     DISPOSITION_LABELS,
     pickLeadRealCaptureIndex,
+    resolveNodeBadgeLabel,
     resolveNodeVisualTone,
     type SwarmApiStateData,
 } from "./swarm.js";
@@ -23,9 +24,10 @@ import type {
 /**
  * 左→右四层活态蜂群裂变图谱纯函数几何布局与动态分组引擎（S01 定稿还原）：
  * - 第 1 层（最左）：`NeuroBook Chief` 总调度根卡；
- * - 第 2 层（中部）：专家团宣纸分组容器（全仓按 Work / 编排战队自动聚合且防巨型长条；单项目按 L1 领域战队分组并收拢 `+N 待命`）；
- * - 第 3 层（框内双列）：左列放正在干活、静默提醒、编排外单兵与等你拍板决策卡，右列并排放已交稿 `2×` 实拍卡与最新已合入卡；
- * - 第 4 层（最右）：`独立审计与待验收` → `合入 master` 终站；
+ * - 第 2 层（中部）：专家团宣纸分组容器（全仓按 Work + 真实战队归属自动聚合，未匹配分支入独立「未归组提交」框；单项目按 L1 领域战队分组并收拢 `+N 待命`）；
+ * - 第 3 层（框内双列）：左列放调度中的会话、静默提醒、未经调度的会话与等你拍板决策卡，右列并排放已交稿 `2×` 实拍卡与近期分支提交（默认每团最多 2 条分支，超出以 `+N 条` 展开）；
+ * - 第 4 层（最右）：`独立验收与待确认` → `合入 master` 终站；
+ * - 强制稳定键排序（团按 Work 编号 + 拓扑战队序，卡按 `startedAt` + `sessionId` / 分支时间 + 分支名），不受 `updatedAt` 或输入数组顺序抖动影响；
  * - 零 DOM / Node / Bun 运行时依赖，全部输出坐标保证有限（无 NaN）且任意节点与分组框包围盒 0 重叠。
  */
 
@@ -86,6 +88,7 @@ export type SwarmGraphNode = {
     actionText: string;
     warnAction: boolean;
     footLeftText: string;
+    footRightTitle?: string | null;
     diffCounts: {files: number; added: number; removed: number} | null;
     footRightText: string;
     thumbUrl: string | null;
@@ -110,6 +113,7 @@ export type SwarmGraphNode = {
 
 export type SwarmGraphSquad = {
     id: string;
+    baseId: string;
     name: string;
     workTag: string;
     workId: string | null;
@@ -120,6 +124,8 @@ export type SwarmGraphSquad = {
     standbyIds: string[];
     standbyCount: number;
     foldedMergedCount: number;
+    hiddenBranchCount: number;
+    branchesExpanded: boolean;
     expanded: boolean;
 };
 
@@ -173,6 +179,7 @@ export type SwarmGraphLayout = {
     orcaError: string | null;
     orcaFetchedAt: string | null;
     gitAvailable: boolean;
+    gitError: string | null;
     gitFetchedAt: string | null;
     headerSummary: string;
     totalStandbyCount: number;
@@ -193,6 +200,8 @@ export type BuildSwarmGraphInput = {
     swarmStatesByWork?: ReadonlyMap<string, SwarmApiStateData>;
     works?: readonly OverviewWork[] | null;
     expandedSquadIds?: ReadonlySet<string>;
+    /** 右列超出默认 2 条分支时已点击 `+N 条` 展开的专家团 ID 集合。 */
+    expandedBranchSquadIds?: ReadonlySet<string>;
     /** 已按需拉取过的 checkout diff-stat 缓存，绝不虚构未拉取工作树的增减行数。 */
     diffByCheckoutKey?: ReadonlyMap<string, DiffStatData>;
     theme?: "light" | "dark";
@@ -208,34 +217,38 @@ export const GRAPH_METRICS = {
     deliveredCardW: 312,
     colGap: 28,
     padX: 14,
-    headH: 38,
-    padBottom: 14,
-    rowGap: 10,
-    squadGap: 16,
-    foldedSquadH: 50,
+    headH: 36,
+    padBottom: 10,
+    /** 组内间距 7px <= 0.5 × 组间距 14px（满足 Gate 3 工程清单分组层级比例）。 */
+    rowGap: 7,
+    squadGap: 14,
+    foldedSquadH: 48,
     corridorGap: 78,
     terminalW: 226,
     gate3H: 112,
     masterH: 100,
     terminalGapY: 48,
-    bottomCorridorLaneH: 16,
     /** 单团单列软上限：超出时自动双列均衡或分片，杜绝巨型竖长条。 */
     maxRowsPerSquadCol: 5,
-    /** 全仓视图下单团默认保留的最新已合入分支卡片数（更早的折叠计数，清单视图可看全量）。 */
-    maxMergedBranchesPerRepoSquad: 2,
+    /** 单团右列默认展示的最近分支记录上限（超出收进 `+N 条` 可点胶囊，绝不静默丢弃）。 */
+    defaultVisibleBranchesPerSquad: 2,
     /** 连续无新动作超过该分钟数标为暖琥珀静默提醒。 */
     quietThresholdMinutes: 25,
 } as const;
 
 const FINITE = (v: number): number => (Number.isFinite(v) ? Math.round(v * 10) / 10 : 0);
 
-export function cardHeightOfKind(kind: SwarmGraphNodeKind): number {
+export function cardHeightOfKind(kind: SwarmGraphNodeKind, hasThumb = true): number {
     if (kind === "chief") return GRAPH_METRICS.chiefH;
     if (kind === "terminal") return GRAPH_METRICS.gate3H;
-    if (kind === "delivered") return 102;
+    if (kind === "delivered") return hasThumb ? 102 : 80;
     if (kind === "gate") return 76;
-    if (kind === "standby") return 68;
+    if (kind === "standby") return 78;
     return 80;
+}
+
+function cardHeightOfNode(node: SwarmGraphNode): number {
+    return cardHeightOfKind(node.kind, Boolean(node.thumbUrl));
 }
 
 function cubicPath(x1: number, y1: number, x2: number, y2: number, tension = 0.5): string {
@@ -283,6 +296,49 @@ function conciseMinutes(mins: number | null | undefined, prefix: string): string
     const h = Math.floor(mins / 60);
     const rem = mins % 60;
     return rem > 0 ? `${prefix} ${h}h${rem}m` : `${prefix} ${h}h`;
+}
+
+/**
+ * 稳定排序辅助（M4）：
+ * 代理严格按 `startedAt` 升序 + `sessionId` 字典序排列，绝不随易变的 `updatedAt` 跳位；
+ * 分支按「未合入优先 → 提交时间倒序 → 分支名字典序」，确保输入数组任意乱序/倒序均产出逐像素一致的坐标。
+ */
+function compareLiveAgentsStably(a: LiveAgent, b: LiveAgent): number {
+    const ta = a.startedAt ? Date.parse(a.startedAt) : Number.NaN;
+    const tb = b.startedAt ? Date.parse(b.startedAt) : Number.NaN;
+    const aValid = !Number.isNaN(ta);
+    const bValid = !Number.isNaN(tb);
+    if (aValid && bValid && ta !== tb) return ta - tb;
+    if (aValid !== bValid) return aValid ? -1 : 1;
+    return a.sessionId.localeCompare(b.sessionId);
+}
+
+function waitingItemStableKey(item: NowWaitingItem): string {
+    if (item.kind === "agent") {
+        const ts = item.agent.startedAt ? String(Date.parse(item.agent.startedAt)).padStart(16, "0") : "9999999999999999";
+        return `3:agent:${ts}:${item.agent.sessionId}`;
+    }
+    if (item.kind === "swarm") {
+        return `1:swarm:${item.workId}:${item.item.kind}:${item.item.id}`;
+    }
+    if (item.kind === "board") {
+        return `2:board:${item.workId}/${item.taskId}/${item.artifactId}`;
+    }
+    return `0:conflict:${item.label}`;
+}
+
+function compareWaitingItemsStably(a: NowWaitingItem, b: NowWaitingItem): number {
+    return waitingItemStableKey(a).localeCompare(waitingItemStableKey(b));
+}
+
+function compareDeliveredBranchesStably(
+    a: Extract<NowDeliveredItem, {kind: "branch"}>,
+    b: Extract<NowDeliveredItem, {kind: "branch"}>,
+): number {
+    if (a.merged !== b.merged) return a.merged ? 1 : -1;
+    const cmpAt = b.at.localeCompare(a.at);
+    if (cmpAt !== 0) return cmpAt;
+    return a.branch.localeCompare(b.branch);
 }
 
 function workTitleMap(works: readonly OverviewWork[] | null | undefined): Map<string, OverviewWork> {
@@ -435,7 +491,7 @@ function makeLiveAgentNode(opts: {
         staticSteps: [
             {
                 time: shortClock(agent.updatedAt ?? agent.startedAt),
-                kind: isWaiting ? "待回应" : isQuiet ? "静默" : "采集中",
+                kind: isWaiting ? "待回应" : isQuiet ? "静默" : "运行中",
                 live: orcaOnline && !isWaiting && !isQuiet,
                 warn: isWaiting || isQuiet || !orcaOnline,
                 text: `${agent.agentType} 会话（${agent.branch ?? worktreeName ?? "主仓"}）：${actionText}`,
@@ -543,7 +599,7 @@ function makeWaitingRecordNode(opts: {
         warnAction: true,
         footLeftText: "待主人拍板",
         diffCounts: null,
-        footRightText: "蜂群决策闸",
+        footRightText: "待你拍板",
         thumbUrl: null,
         shotCountLabel: null,
         terminalIcon: null,
@@ -590,7 +646,7 @@ function makeDeliveredBranchNode(opts: {
         squadId,
         squadLabel,
         untracked: false,
-        actionText: isMerged ? `已合入 master · ${cleanBranch}` : `已提交待合流 · ${cleanBranch}`,
+        actionText: isMerged ? `已合入 master · ${cleanBranch}` : `未合入 · ${cleanBranch}`,
         warnAction: false,
         footLeftText: diff.counts
             ? `${diff.counts.files} 文件 +${diff.counts.added} -${diff.counts.removed}`
@@ -618,7 +674,7 @@ function makeDeliveredBranchNode(opts: {
         staticSteps: [
             {
                 time: shortClock(item.at),
-                kind: isMerged ? "已合入" : "分支提交",
+                kind: isMerged ? "已合入" : "未合入",
                 live: isMerged,
                 text: `${item.sha.slice(0, 8)}（${item.branch}）：${item.subject}`,
             },
@@ -642,25 +698,43 @@ function extractTaskRefFromNode(swarmData: SwarmApiStateData, nodeId: string): s
     return null;
 }
 
-function matchTeamForWorkTask(swarmData: SwarmApiStateData, taskId: string | null, branch: string | null): string | null {
+/**
+ * 真实归团匹配（M3）：仅凭明确的 `nodeId`、交接切片或参考产物路径中的 `taskId` / `branch` 归入战队；
+ * 匹配不到时如实返回 `null`，绝不强塞进第一个战队。
+ */
+export function matchTeamForWorkTask(
+    swarmData: SwarmApiStateData,
+    taskId: string | null,
+    branch: string | null,
+    nodeId: string | null = null,
+): string | null {
+    if (nodeId) {
+        const matchedByNode = swarmData.snapshot.nodes.find((n) => n.nodeId === nodeId);
+        if (matchedByNode) return matchedByNode.parentTeamId;
+    }
     const shortT = taskId ? taskLabel(taskId).toLowerCase() : null;
     const branchLower = branch?.toLowerCase() ?? "";
+
+    for (const slice of swarmData.snapshot.handoffSlices) {
+        if (branchLower && slice.branch.toLowerCase() === branchLower) return slice.teamId;
+        if (taskId && slice.sourceTaskId === taskId) return slice.teamId;
+        if (shortT && slice.sourceTaskId?.toLowerCase().startsWith(`${shortT}-`)) return slice.teamId;
+    }
     for (const node of swarmData.snapshot.nodes) {
+        if (branchLower && node.executionRef.branch?.toLowerCase() === branchLower) {
+            return node.parentTeamId;
+        }
         for (const ref of node.visualEvidence?.references ?? []) {
             const p = ref.path.toLowerCase();
             if (taskId && p.includes(`/tasks/${taskId.toLowerCase()}/`)) return node.parentTeamId;
             if (shortT && new RegExp(`/tasks/${shortT}[-/]`, "u").test(p)) return node.parentTeamId;
         }
     }
-    for (const slice of swarmData.snapshot.handoffSlices) {
-        if (taskId && slice.sourceTaskId === taskId) return slice.teamId;
-        if (shortT && slice.sourceTaskId?.toLowerCase().startsWith(`${shortT}-`)) return slice.teamId;
-        if (branchLower && slice.branch.toLowerCase() === branchLower) return slice.teamId;
-    }
     return null;
 }
 
 function makeSwarmTopologyNode(opts: {
+    idPrefix: string;
     node: NodeLiveState;
     swarmData: SwarmApiStateData;
     squadId: string;
@@ -670,7 +744,8 @@ function makeSwarmTopologyNode(opts: {
     theme: "light" | "dark";
     diffByCheckoutKey?: ReadonlyMap<string, DiffStatData>;
 }): {graphNode: SwarmGraphNode; bucket: "colA" | "colB" | "standby"} {
-    const {node, swarmData, squadId, squadLabel, liveAgent, orcaOnline, theme, diffByCheckoutKey} = opts;
+    const {idPrefix, node, swarmData, squadId, squadLabel, liveAgent, orcaOnline, theme, diffByCheckoutKey} = opts;
+    const graphNodeId = `${idPrefix}${node.nodeId}`;
     const snap = swarmData.snapshot;
     const evidence = buildNodeEvidenceItems(node, swarmData);
     const realShots = evidence.realCaptures.filter((c) => Boolean(c.url));
@@ -705,7 +780,7 @@ function makeSwarmTopologyNode(opts: {
         return {
             bucket: "colA",
             graphNode: {
-                id: node.nodeId,
+                id: graphNodeId,
                 kind: isWaiting ? "gate" : "worker",
                 tone,
                 title: conciseTitle,
@@ -746,7 +821,7 @@ function makeSwarmTopologyNode(opts: {
                 staticSteps: [
                     {
                         time: shortClock(liveAgent.updatedAt ?? liveAgent.startedAt),
-                        kind: "实干",
+                        kind: "运行中",
                         live: orcaOnline,
                         text: actionText,
                     },
@@ -755,13 +830,13 @@ function makeSwarmTopologyNode(opts: {
         };
     }
 
-    // 2) 已交稿带 2× 实拍图（或进入审计复核态）的成果节点 → 右列 Col B
+    // 2) 已交稿带真实交付证据（2× 实拍图或已登记待验收状态）的成果节点 → 右列 Col B（绝不编造审计结论）
     if (hasRealShots || rawTone === "review") {
         const leadIdx = pickLeadRealCaptureIndex(realShots, theme);
         const leadShot = realShots[leadIdx] ?? realShots[0] ?? null;
-        const dispText = primarySlice
-            ? DISPOSITION_LABELS[primarySlice.disposition]?.label ?? "已交稿待审"
-            : "已交稿 · 送达独立审计";
+        const dispLabel = primarySlice
+            ? (DISPOSITION_LABELS[primarySlice.disposition]?.label ?? resolveNodeBadgeLabel(node, snap.handoffSlices, hasRealShots))
+            : resolveNodeBadgeLabel(node, snap.handoffSlices, hasRealShots);
         const steps: SwarmGraphStaticStep[] = [];
         if (primarySlice) {
             steps.push({
@@ -775,14 +850,21 @@ function makeSwarmTopologyNode(opts: {
             steps.push({
                 time: `${realShots.length} 张`,
                 kind: "2× 实拍",
-                text: `已采集 ${realShots.length} 张 2× 实拍图，支持按空格键 Space 0ms 瞬切核对原稿`,
+                text: `已登记 ${realShots.length} 张 2× 实拍图，支持按空格键对比设计稿与实拍`,
+            });
+        }
+        if (steps.length === 0) {
+            steps.push({
+                time: shortClock(node.lastHeartbeatAt ?? snap.updatedAt),
+                kind: "状态",
+                text: `${node.nodeId}：${dispLabel}`,
             });
         }
         return {
             bucket: "colB",
             graphNode: {
-                id: node.nodeId,
-                kind: hasRealShots ? "delivered" : "worker",
+                id: graphNodeId,
+                kind: "delivered",
                 tone: "delivered",
                 title: conciseTitle,
                 workTag: `${wShort} / ${node.nodeId}`,
@@ -790,11 +872,11 @@ function makeSwarmTopologyNode(opts: {
                 squadId,
                 squadLabel,
                 untracked: false,
-                actionText: `${dispText} · 送达独立审计`,
+                actionText: hasRealShots ? `${dispLabel} · ${realShots.length} 张 2× 实拍` : dispLabel,
                 warnAction: false,
                 footLeftText: node.nodeId,
                 diffCounts: diff.counts,
-                footRightText: hasRealShots ? "点开 0ms 对比" : (primarySlice?.knownHeadSha?.slice(0, 8) ?? "待审计"),
+                footRightText: hasRealShots ? "对比设计稿与实拍" : (primarySlice?.knownHeadSha?.slice(0, 8) ?? dispLabel),
                 thumbUrl: leadShot?.url ?? null,
                 shotCountLabel: hasRealShots ? `${realShots.length} 张 2×` : null,
                 terminalIcon: null,
@@ -818,12 +900,13 @@ function makeSwarmTopologyNode(opts: {
         };
     }
 
-    // 3) 已合入节点 → 右列 Col B
+    // 3) 已合入 / 已完成节点 → 右列 Col B（严格反映账本真实状态）
     if (rawTone === "merged") {
+        const mergedAction = node.integrationStatus === "merged" ? "已合入总装分支" : "节点已完成";
         return {
             bucket: "colB",
             graphNode: {
-                id: node.nodeId,
+                id: graphNodeId,
                 kind: "merged",
                 tone: "merged",
                 title: conciseTitle,
@@ -832,13 +915,13 @@ function makeSwarmTopologyNode(opts: {
                 squadId,
                 squadLabel,
                 untracked: false,
-                actionText: "已合入总装主线 · 独立审计通过",
+                actionText: mergedAction,
                 warnAction: false,
                 footLeftText: diff.counts
                     ? `${diff.counts.files} 文件 +${diff.counts.added} -${diff.counts.removed}`
                     : (primarySlice?.knownHeadSha ? `SHA ${primarySlice.knownHeadSha.slice(0, 8)}` : node.nodeId),
                 diffCounts: diff.counts,
-                footRightText: "已合入",
+                footRightText: node.integrationStatus === "merged" ? "已合入" : "已完成",
                 thumbUrl: null,
                 shotCountLabel: null,
                 terminalIcon: null,
@@ -860,9 +943,9 @@ function makeSwarmTopologyNode(opts: {
                 staticSteps: [
                     {
                         time: shortClock(node.lastHeartbeatAt ?? snap.updatedAt),
-                        kind: "已合入",
+                        kind: node.integrationStatus === "merged" ? "已合入" : "已完成",
                         live: true,
-                        text: `${node.nodeId} 已完成收口并合入总装主线`,
+                        text: `${node.nodeId}：${mergedAction}`,
                     },
                 ],
             },
@@ -878,7 +961,7 @@ function makeSwarmTopologyNode(opts: {
         return {
             bucket: "colA",
             graphNode: {
-                id: node.nodeId,
+                id: graphNodeId,
                 kind: "gate",
                 tone: "gate",
                 title: conciseTitle,
@@ -925,8 +1008,8 @@ function makeSwarmTopologyNode(opts: {
     // 5) 正在运行或外部交接推进中的节点 → 左列 Col A
     if (rawTone === "running" || rawTone === "external" || rawTone === "paused") {
         const noteText = primarySlice
-            ? `${DISPOSITION_LABELS[primarySlice.disposition]?.label ?? "交接推进"} · ${primarySlice.note}`
-            : (branch ? `分支 ${branch.replace(/^notnotype\//u, "")} 推进中` : "按拓扑计划执行中");
+            ? `${DISPOSITION_LABELS[primarySlice.disposition]?.label ?? "正在交接"} · ${primarySlice.note}`
+            : (branch ? `分支 ${branch.replace(/^notnotype\//u, "")} 进行中` : "按拓扑计划执行中");
         const tone: SwarmGraphTone = rawTone === "paused"
             ? "quiet"
             : !orcaOnline && rawTone === "running"
@@ -937,7 +1020,7 @@ function makeSwarmTopologyNode(opts: {
         return {
             bucket: "colA",
             graphNode: {
-                id: node.nodeId,
+                id: graphNodeId,
                 kind: "worker",
                 tone,
                 title: conciseTitle,
@@ -952,7 +1035,7 @@ function makeSwarmTopologyNode(opts: {
                     ? `${diff.counts.files} 文件 +${diff.counts.added} -${diff.counts.removed}`
                     : (primarySlice?.knownHeadSha ? `SHA ${primarySlice.knownHeadSha.slice(0, 8)}` : node.nodeId),
                 diffCounts: diff.counts,
-                footRightText: rawTone === "external" ? "交接切片在途" : (rawTone === "paused" ? "已暂停" : "推进中"),
+                footRightText: rawTone === "external" ? "正在交接" : (rawTone === "paused" ? "已暂停" : "进行中"),
                 thumbUrl: null,
                 shotCountLabel: null,
                 terminalIcon: null,
@@ -974,7 +1057,7 @@ function makeSwarmTopologyNode(opts: {
                 staticSteps: [
                     {
                         time: shortClock(primarySlice?.lastEvidenceAt ?? node.lastHeartbeatAt),
-                        kind: rawTone === "external" ? "交接态" : "状态",
+                        kind: rawTone === "external" ? "正在交接" : "状态",
                         text: noteText,
                     },
                 ],
@@ -990,7 +1073,7 @@ function makeSwarmTopologyNode(opts: {
     return {
         bucket: "standby",
         graphNode: {
-            id: node.nodeId,
+            id: graphNodeId,
             kind: "standby",
             tone: "standby",
             title: conciseTitle,
@@ -1032,35 +1115,49 @@ function makeSwarmTopologyNode(opts: {
 }
 
 function summarizeSquadCounts(
-    squad: {colAIds: readonly string[]; colBIds: readonly string[]; standbyIds: readonly string[]; foldedMergedCount: number},
+    squad: {
+        colAIds: readonly string[];
+        colBIds: readonly string[];
+        standbyIds: readonly string[];
+        foldedMergedCount: number;
+        hiddenUnmergedCount: number;
+    },
     nodesById: ReadonlyMap<string, SwarmGraphNode>,
     orcaOnline: boolean,
 ): string {
     const visibleIds = [...squad.colAIds, ...squad.colBIds];
     if (visibleIds.length === 0) {
-        return squad.standbyIds.length > 0
-            ? `${squad.standbyIds.length} 项计划待命 · 待前置合流`
-            : "当前无活跃会话";
+        if (squad.standbyIds.length > 0) {
+            return `${squad.standbyIds.length} 项计划待命 · 等待前置完成`;
+        }
+        if (squad.foldedMergedCount > 0) {
+            return `${squad.foldedMergedCount} 已合入`;
+        }
+        return "当前无活跃会话";
     }
     let active = 0;
     let snapshot = 0;
     let delivered = 0;
+    let unmergedBranch = squad.hiddenUnmergedCount;
     let gate = 0;
     let merged = squad.foldedMergedCount;
     for (const id of visibleIds) {
         const n = nodesById.get(id);
         if (!n) continue;
         if (n.kind === "gate") gate += 1;
-        else if (n.kind === "delivered" || n.tone === "delivered") delivered += 1;
+        else if (n.kind === "delivered") delivered += 1;
         else if (n.kind === "merged" || n.tone === "merged") merged += 1;
+        else if (n.id.startsWith("branch:")) unmergedBranch += 1;
         else if (n.tone === "snapshot") snapshot += 1;
         else if (n.tone === "running" || n.tone === "quiet") active += 1;
+        else if (n.tone === "delivered") active += 1;
     }
     const parts: string[] = [];
     if (!orcaOnline && snapshot > 0) parts.push(`${snapshot} 快照`);
     else if (active > 0) parts.push(`${active} 在动`);
     if (delivered > 0) parts.push(`${delivered} 已交稿`);
     if (gate > 0) parts.push(`${gate} 待拍板`);
+    if (unmergedBranch > 0) parts.push(`${unmergedBranch} 未合入`);
     if (merged > 0) parts.push(`${merged} 已合入`);
     if (parts.length === 0 && squad.standbyIds.length > 0) {
         parts.push(`${squad.standbyIds.length} 待命已展开`);
@@ -1070,6 +1167,7 @@ function summarizeSquadCounts(
 
 type SquadDraft = {
     id: string;
+    baseId: string;
     name: string;
     workTag: string;
     workId: string | null;
@@ -1078,13 +1176,26 @@ type SquadDraft = {
     colBIds: string[];
     standbyIds: string[];
     foldedMergedCount: number;
+    hiddenUnmergedCount: number;
+    hiddenBranchCount: number;
+    branchesExpanded: boolean;
+    /** 稳定排序四元组：[组类别 0=蜂群Work/1=普通Work/2=未归属, workId, 团内稳定序号, draftId] */
+    sortRank: [number, string, number, string];
     intraEdges: Array<{from: string; to: string; kind: SwarmGraphEdgeKind; dashed: boolean; flow: boolean}>;
 };
+
+function compareSquadDraftsStably(a: SquadDraft, b: SquadDraft): number {
+    if (a.sortRank[0] !== b.sortRank[0]) return a.sortRank[0] - b.sortRank[0];
+    const cmpWork = a.sortRank[1].localeCompare(b.sortRank[1]);
+    if (cmpWork !== 0) return cmpWork;
+    if (a.sortRank[2] !== b.sortRank[2]) return a.sortRank[2] - b.sortRank[2];
+    return a.sortRank[3].localeCompare(b.sortRank[3]);
+}
 
 /**
  * 防巨型长条平衡器：
  * 1) 若某团无右列（`colBIds.length === 0`）且左列超过 `maxRowsPerSquadCol`，自动平分为左右双列并排；
- * 2) 若左列或右列仍超过单团容量上限（例如单 Work 压入 20 个并发代理），自动切分为紧凑分片组，杜绝单列高耸长条。
+ * 2) 若左列或右列仍超过单团容量上限（例如单 Work 压入 20 个并发代理或展开 30 条分支），自动切分为紧凑分片组，杜绝单列高耸长条。
  */
 function rebalanceDraftSquads(drafts: readonly SquadDraft[], nodesById: Map<string, SwarmGraphNode>): SquadDraft[] {
     const out: SquadDraft[] = [];
@@ -1096,7 +1207,6 @@ function rebalanceDraftSquads(drafts: readonly SquadDraft[], nodesById: Map<stri
             continue;
         }
 
-        // 无右列且总量 <= 2 * maxCol：直接在同框内左右均衡排成双列
         if (d.colBIds.length === 0 && d.colAIds.length <= maxCol * 2) {
             const splitAt = Math.ceil(d.colAIds.length / 2);
             out.push({
@@ -1107,7 +1217,6 @@ function rebalanceDraftSquads(drafts: readonly SquadDraft[], nodesById: Map<stri
             continue;
         }
 
-        // 超大容量（如高压 20 代理同属一团）：按每团左列 maxCol + 右列 maxCol 切分为分片团
         if (d.colBIds.length === 0) {
             const perChunk = maxCol * 2;
             const totalChunks = Math.ceil(d.colAIds.length / perChunk);
@@ -1123,22 +1232,33 @@ function rebalanceDraftSquads(drafts: readonly SquadDraft[], nodesById: Map<stri
                     }
                 }
                 out.push({
+                    ...d,
                     id: chunkId,
+                    baseId: d.baseId,
                     name: chunkName,
-                    workTag: d.workTag,
-                    workId: d.workId,
-                    purpose: d.purpose,
                     colAIds: slice.slice(0, half),
                     colBIds: slice.slice(half),
                     standbyIds: c === 0 ? d.standbyIds : [],
                     foldedMergedCount: c === 0 ? d.foldedMergedCount : 0,
+                    hiddenUnmergedCount: c === 0 ? d.hiddenUnmergedCount : 0,
+                    hiddenBranchCount: c === 0 ? d.hiddenBranchCount : 0,
                     intraEdges: c === 0 ? d.intraEdges : [],
                 });
             }
             continue;
         }
 
-        // 左右两列均存在但某一列超长：按 maxCol 分批切片
+        // 右列很多而左列为空时同样支持双列并排或分片
+        if (d.colAIds.length === 0 && d.colBIds.length <= maxCol * 2) {
+            const splitAt = Math.ceil(d.colBIds.length / 2);
+            out.push({
+                ...d,
+                colAIds: d.colBIds.slice(0, splitAt),
+                colBIds: d.colBIds.slice(splitAt),
+            });
+            continue;
+        }
+
         const chunks = Math.max(
             Math.ceil(d.colAIds.length / maxCol),
             Math.ceil(d.colBIds.length / maxCol),
@@ -1155,15 +1275,16 @@ function rebalanceDraftSquads(drafts: readonly SquadDraft[], nodesById: Map<stri
                 }
             }
             out.push({
+                ...d,
                 id: chunkId,
+                baseId: d.baseId,
                 name: chunkName,
-                workTag: d.workTag,
-                workId: d.workId,
-                purpose: d.purpose,
                 colAIds: subA,
                 colBIds: subB,
                 standbyIds: c === 0 ? d.standbyIds : [],
                 foldedMergedCount: c === 0 ? d.foldedMergedCount : 0,
+                hiddenUnmergedCount: c === 0 ? d.hiddenUnmergedCount : 0,
+                hiddenBranchCount: c === 0 ? d.hiddenBranchCount : 0,
                 intraEdges: c === 0 ? d.intraEdges : [],
             });
         }
@@ -1173,23 +1294,31 @@ function rebalanceDraftSquads(drafts: readonly SquadDraft[], nodesById: Map<stri
 }
 
 function buildWorkScopeDrafts(opts: {
+    idPrefix: string;
     swarmData: SwarmApiStateData;
     nowData: NowData | null;
     orcaOnline: boolean;
     workMap: ReadonlyMap<string, OverviewWork>;
     diffByCheckoutKey?: ReadonlyMap<string, DiffStatData>;
     theme: "light" | "dark";
-}): {nodesById: Map<string, SwarmGraphNode>; drafts: SquadDraft[]} {
-    const {swarmData, nowData, orcaOnline, workMap, diffByCheckoutKey, theme} = opts;
+}): {
+    nodesById: Map<string, SwarmGraphNode>;
+    drafts: SquadDraft[];
+    draftsByRawTeamId: Map<string, SquadDraft>;
+} {
+    const {idPrefix, swarmData, nowData, orcaOnline, workMap, diffByCheckoutKey, theme} = opts;
     const nodesById = new Map<string, SwarmGraphNode>();
-    const draftsByTeam = new Map<string, SquadDraft>();
+    const draftsByRawTeamId = new Map<string, SquadDraft>();
+    const extraDrafts: SquadDraft[] = [];
     const workId = swarmData.workId;
 
-    // 找出本 Work 在 `/api/now` 里的全部活跃与等待会话
+    // 找出本 Work 在 `/api/now` 里的全部活跃与等待会话，并按 startedAt + sessionId 稳定排序（M4）
     const allLiveAgents: LiveAgent[] = [
         ...(nowData?.workingNow ?? []),
         ...(nowData?.waitingForOwner ?? []).flatMap((w) => (w.kind === "agent" ? [w.agent] : [])),
-    ].filter((a) => a.workId === workId || a.swarmWorkId === workId);
+    ]
+        .filter((a) => a.workId === workId || a.swarmWorkId === workId)
+        .sort(compareLiveAgentsStably);
 
     const agentByNodeId = new Map<string, LiveAgent>();
     const untrackedAgents: LiveAgent[] = [];
@@ -1201,11 +1330,13 @@ function buildWorkScopeDrafts(opts: {
         }
     }
 
-    for (const team of swarmData.topology.organization.l1DomainTeams) {
+    swarmData.topology.organization.l1DomainTeams.forEach((team, teamIdx) => {
         const displayName = cleanTeamDisplayName(team.name);
         const code = cleanTeamShortCode(team.teamId);
-        draftsByTeam.set(team.teamId, {
-            id: team.teamId,
+        const squadId = `${idPrefix}${team.teamId}`;
+        draftsByRawTeamId.set(team.teamId, {
+            id: squadId,
+            baseId: squadId,
             name: displayName,
             workTag: `${workLabel(workId)} · ${code}`,
             workId,
@@ -1214,29 +1345,63 @@ function buildWorkScopeDrafts(opts: {
             colBIds: [],
             standbyIds: [],
             foldedMergedCount: 0,
+            hiddenUnmergedCount: 0,
+            hiddenBranchCount: 0,
+            branchesExpanded: false,
+            sortRank: [0, workId, teamIdx, squadId],
             intraEdges: [],
         });
+    });
+
+    // 本 Work 待答评审板先按真实归团收集，匹配不到的绝不塞入第一团（M3）
+    const sortedBoards = (nowData?.waitingForOwner ?? [])
+        .filter((w): w is Extract<NowWaitingItem, {kind: "board"}> => w.kind === "board" && w.workId === workId)
+        .sort(compareWaitingItemsStably);
+    const unmatchedBoards: Array<Extract<NowWaitingItem, {kind: "board"}>> = [];
+    for (const wItem of sortedBoards) {
+        const matchedRawTeamId = matchTeamForWorkTask(swarmData, wItem.taskId, null, null);
+        const targetDraft = matchedRawTeamId ? draftsByRawTeamId.get(matchedRawTeamId) : undefined;
+        if (targetDraft) {
+            const bNode = makeWaitingRecordNode({
+                item: wItem,
+                squadId: targetDraft.id,
+                squadLabel: targetDraft.name,
+            });
+            nodesById.set(bNode.id, bNode);
+            targetDraft.colAIds.push(bNode.id);
+        } else {
+            unmatchedBoards.push(wItem);
+        }
     }
 
+    let dynOrder = 500;
     for (const node of swarmData.snapshot.nodes) {
-        let draft = draftsByTeam.get(node.parentTeamId);
+        const rawTeamKey = node.parentTeamId || "dyn-team";
+        let draft = draftsByRawTeamId.get(rawTeamKey);
         if (!draft) {
+            const dynId = `${idPrefix}${rawTeamKey}`;
             draft = {
-                id: node.parentTeamId || "dyn-team",
-                name: node.parentTeamId || "动态热插专家团",
+                id: dynId,
+                baseId: dynId,
+                name: node.parentTeamId || "运行中新增分组",
                 workTag: `${workLabel(workId)} · DYN`,
                 workId,
-                purpose: "运行期动态编排席位",
+                purpose: "运行期新增编排席位",
                 colAIds: [],
                 colBIds: [],
                 standbyIds: [],
                 foldedMergedCount: 0,
+                hiddenUnmergedCount: 0,
+                hiddenBranchCount: 0,
+                branchesExpanded: false,
+                sortRank: [0, workId, dynOrder++, dynId],
                 intraEdges: [],
             };
-            draftsByTeam.set(draft.id, draft);
+            draftsByRawTeamId.set(rawTeamKey, draft);
         }
         const liveAg = agentByNodeId.get(node.nodeId) ?? null;
         const {graphNode, bucket} = makeSwarmTopologyNode({
+            idPrefix,
             node,
             swarmData,
             squadId: draft.id,
@@ -1252,11 +1417,11 @@ function buildWorkScopeDrafts(opts: {
         else draft.standbyIds.push(graphNode.id);
     }
 
-    // 本 Work 尚未登记进 handoffSlices 的真实活跃会话 → 以「编排外」虚线卡挂入匹配战队或独立单兵区
+    // 本 Work 尚未登记进 handoffSlices 的真实活跃会话 → 以「未经调度」虚线卡挂入匹配战队或独立会话框
     const soloUntracked: LiveAgent[] = [];
     for (const ag of untrackedAgents) {
-        const matchedTeamId = matchTeamForWorkTask(swarmData, ag.taskId, ag.branch);
-        const targetDraft = matchedTeamId ? draftsByTeam.get(matchedTeamId) : undefined;
+        const matchedRawTeamId = matchTeamForWorkTask(swarmData, ag.taskId, ag.branch, ag.nodeId);
+        const targetDraft = matchedRawTeamId ? draftsByRawTeamId.get(matchedRawTeamId) : undefined;
         if (targetDraft) {
             const gNode = makeLiveAgentNode({
                 agent: ag,
@@ -1274,35 +1439,56 @@ function buildWorkScopeDrafts(opts: {
         }
     }
 
-    // 本 Work 待答的 nbdev 评审板（收件箱）一并挂入对应战队，确保拍板项零遗漏
-    for (const wItem of nowData?.waitingForOwner ?? []) {
-        if (wItem.kind !== "board" || wItem.workId !== workId) continue;
-        const matchedTeamId = matchTeamForWorkTask(swarmData, wItem.taskId, null);
-        const targetDraft = (matchedTeamId ? draftsByTeam.get(matchedTeamId) : undefined)
-            ?? [...draftsByTeam.values()][0];
-        if (!targetDraft) continue;
-        const bNode = makeWaitingRecordNode({
-            item: wItem,
-            squadId: targetDraft.id,
-            squadLabel: targetDraft.name,
-        });
-        nodesById.set(bNode.id, bNode);
-        targetDraft.colAIds.unshift(bNode.id);
-    }
-
-    if (soloUntracked.length > 0) {
-        const soloId = `${workId}--untracked-solo`;
-        const soloName = "编排外活跃单兵";
-        const soloDraft: SquadDraft = {
-            id: soloId,
-            name: soloName,
-            workTag: `${workLabel(workId)} · 独立工作树`,
+    if (unmatchedBoards.length > 0) {
+        const boardSqId = `${idPrefix}${workId}--unmatched-boards`;
+        const boardSqName = "未归组评审板";
+        const boardDraft: SquadDraft = {
+            id: boardSqId,
+            baseId: boardSqId,
+            name: boardSqName,
+            workTag: `${workLabel(workId)} · 评审板`,
             workId,
-            purpose: "归属本 Work 但未挂入蜂群切片台账的真实并行工作树会话。",
+            purpose: "归属本 Work 但尚未关联到具体拓扑战队的待答评审板。",
             colAIds: [],
             colBIds: [],
             standbyIds: [],
             foldedMergedCount: 0,
+            hiddenUnmergedCount: 0,
+            hiddenBranchCount: 0,
+            branchesExpanded: false,
+            sortRank: [0, workId, 900, boardSqId],
+            intraEdges: [],
+        };
+        for (const wItem of unmatchedBoards) {
+            const bNode = makeWaitingRecordNode({
+                item: wItem,
+                squadId: boardSqId,
+                squadLabel: boardSqName,
+            });
+            nodesById.set(bNode.id, bNode);
+            boardDraft.colAIds.push(bNode.id);
+        }
+        extraDrafts.push(boardDraft);
+    }
+
+    if (soloUntracked.length > 0) {
+        const soloId = `${idPrefix}${workId}--untracked-solo`;
+        const soloName = "未经调度的活跃会话";
+        const soloDraft: SquadDraft = {
+            id: soloId,
+            baseId: soloId,
+            name: soloName,
+            workTag: `${workLabel(workId)} · 独立工作树`,
+            workId,
+            purpose: "归属本 Work 但未登记进蜂群切片台账的真实并行工作树会话。",
+            colAIds: [],
+            colBIds: [],
+            standbyIds: [],
+            foldedMergedCount: 0,
+            hiddenUnmergedCount: 0,
+            hiddenBranchCount: 0,
+            branchesExpanded: false,
+            sortRank: [0, workId, 920, soloId],
             intraEdges: [],
         };
         for (const ag of soloUntracked) {
@@ -1318,21 +1504,23 @@ function buildWorkScopeDrafts(opts: {
             nodesById.set(gNode.id, gNode);
             soloDraft.colAIds.push(gNode.id);
         }
-        draftsByTeam.set(soloId, soloDraft);
+        extraDrafts.push(soloDraft);
     }
 
-    // 同战队内的拓扑依赖边（如 S0-Core-Primitives -> S0-Bot-Fidelity，或 S8-Shell -> S9-Sweep）
+    // 同战队内的拓扑依赖边
     for (const node of swarmData.snapshot.nodes) {
-        const draft = draftsByTeam.get(node.parentTeamId);
+        const draft = draftsByRawTeamId.get(node.parentTeamId || "dyn-team");
         if (!draft) continue;
+        const toGraphId = `${idPrefix}${node.nodeId}`;
         for (const depId of node.canonicalDependsOn) {
             const depNode = swarmData.snapshot.nodes.find((n) => n.nodeId === depId);
             if (depNode && depNode.parentTeamId === node.parentTeamId) {
-                const targetGraphNode = nodesById.get(node.nodeId);
-                const isStandby = targetGraphNode?.kind === "standby" || nodesById.get(depId)?.kind === "standby";
+                const fromGraphId = `${idPrefix}${depId}`;
+                const targetGraphNode = nodesById.get(toGraphId);
+                const isStandby = targetGraphNode?.kind === "standby" || nodesById.get(fromGraphId)?.kind === "standby";
                 draft.intraEdges.push({
-                    from: depId,
-                    to: node.nodeId,
+                    from: fromGraphId,
+                    to: toGraphId,
                     kind: isStandby ? "standby" : "delivered",
                     dashed: isStandby || !orcaOnline,
                     flow: false,
@@ -1341,37 +1529,79 @@ function buildWorkScopeDrafts(opts: {
         }
     }
 
+    const combined = [...draftsByRawTeamId.values(), ...extraDrafts].sort(compareSquadDraftsStably);
+
     return {
         nodesById,
-        drafts: rebalanceDraftSquads([...draftsByTeam.values()], nodesById),
+        drafts: combined,
+        draftsByRawTeamId,
     };
+}
+
+function applySquadBranchFolding(opts: {
+    draft: SquadDraft;
+    branches: ReadonlyArray<Extract<NowDeliveredItem, {kind: "branch"}>>;
+    expandedBranchSquadIds: ReadonlySet<string>;
+    nodesById: Map<string, SwarmGraphNode>;
+    diffByCheckoutKey?: ReadonlyMap<string, DiffStatData>;
+}): void {
+    const {draft, branches, expandedBranchSquadIds, nodesById, diffByCheckoutKey} = opts;
+    if (branches.length === 0) return;
+
+    const isExpanded = expandedBranchSquadIds.has(draft.baseId) || expandedBranchSquadIds.has(draft.id);
+    const defaultSlot = Math.max(0, GRAPH_METRICS.defaultVisibleBranchesPerSquad - draft.colBIds.length);
+    const limit = isExpanded ? branches.length : defaultSlot;
+    const visible = branches.slice(0, limit);
+    const hidden = branches.slice(limit);
+
+    draft.branchesExpanded = isExpanded;
+    draft.hiddenBranchCount += hidden.length;
+    for (const h of hidden) {
+        if (h.merged) draft.foldedMergedCount += 1;
+        else draft.hiddenUnmergedCount += 1;
+    }
+
+    for (const item of visible) {
+        const bNode = makeDeliveredBranchNode({
+            item,
+            squadId: draft.id,
+            squadLabel: draft.name,
+            diffByCheckoutKey,
+        });
+        nodesById.set(bNode.id, bNode);
+        draft.colBIds.push(bNode.id);
+    }
 }
 
 function buildRepoScopeDrafts(opts: {
     nowData: NowData | null;
     swarmStatesByWork?: ReadonlyMap<string, SwarmApiStateData>;
+    expandedBranchSquadIds: ReadonlySet<string>;
     orcaOnline: boolean;
     workMap: ReadonlyMap<string, OverviewWork>;
     diffByCheckoutKey?: ReadonlyMap<string, DiffStatData>;
     theme: "light" | "dark";
 }): {nodesById: Map<string, SwarmGraphNode>; drafts: SquadDraft[]} {
-    const {nowData, swarmStatesByWork, orcaOnline, workMap, diffByCheckoutKey, theme} = opts;
+    const {nowData, swarmStatesByWork, expandedBranchSquadIds, orcaOnline, workMap, diffByCheckoutKey, theme} = opts;
     const nodesById = new Map<string, SwarmGraphNode>();
     const draftsByKey = new Map<string, SquadDraft>();
     const configuredSwarmWorks = new Set((nowData?.swarms ?? []).map((s) => s.workId));
 
-    const ensureWorkDraft = (workId: string | null): SquadDraft => {
-        const key = workId ?? "__unassigned__";
+    const ensurePlainWorkDraft = (workId: string | null): SquadDraft => {
+        const key = workId ? `work:${workId}` : "work:__unassigned__";
         const existing = draftsByKey.get(key);
         if (existing) return existing;
         const wInfo = workId ? workMap.get(workId) : undefined;
         const swInfo = workId ? (nowData?.swarms ?? []).find((s) => s.workId === workId) : undefined;
-        const rawTitle = wInfo?.title ?? swInfo?.title ?? (workId ? workLabel(workId) : "独立单兵与未归属工作树");
+        const rawTitle = wInfo?.title ?? swInfo?.title ?? (workId ? workLabel(workId) : "独立会话与未归属工作树");
         const cleanName = workId
             ? (rawTitle.length > 18 ? `${rawTitle.slice(0, 17)}…` : rawTitle)
-            : "独立单兵与未归属工作树";
+            : "独立会话与未归属工作树";
+        const sqId = `repo-sq:${workId ?? "__unassigned__"}`;
+        const rankGroup = workId === null ? 2 : (configuredSwarmWorks.has(workId) ? 0 : 1);
         const created: SquadDraft = {
-            id: `repo-sq:${key}`,
+            id: sqId,
+            baseId: sqId,
             name: cleanName,
             workTag: workId ? workLabel(workId) : "未归属",
             workId,
@@ -1380,16 +1610,81 @@ function buildRepoScopeDrafts(opts: {
             colBIds: [],
             standbyIds: [],
             foldedMergedCount: 0,
+            hiddenUnmergedCount: 0,
+            hiddenBranchCount: 0,
+            branchesExpanded: false,
+            sortRank: [rankGroup, workId ?? "~", 0, sqId],
             intraEdges: [],
         };
         draftsByKey.set(key, created);
         return created;
     };
 
-    // 若某个含活跃蜂群的 Work 已预取了 SwarmApiStateData，优先按该蜂群中有活跃/待拍板/2×交稿的战队建组（保留 S4/S1 的真实 2× 缩略图！）
+    const ensureUnmatchedBranchDraft = (workId: string | null): SquadDraft => {
+        const key = `unmatched-branch:${workId ?? "__repo__"}`;
+        const existing = draftsByKey.get(key);
+        if (existing) return existing;
+        const sqId = `repo-unmatched-branch:${workId ?? "__repo__"}`;
+        const name = workId ? `${workLabel(workId)} 未归组提交` : "未归组提交";
+        const workTag = workId ? `${workLabel(workId)} · 分支` : "git 分支";
+        const rankGroup = workId === null ? 2 : (configuredSwarmWorks.has(workId) || swarmStatesByWork?.has(workId) ? 0 : 1);
+        const created: SquadDraft = {
+            id: sqId,
+            baseId: sqId,
+            name,
+            workTag,
+            workId,
+            purpose: workId
+                ? `归属 ${workLabel(workId)} 但未关联到具体编排战队的近期分支提交。`
+                : "尚未匹配到具体 Work 的近期分支提交。",
+            colAIds: [],
+            colBIds: [],
+            standbyIds: [],
+            foldedMergedCount: 0,
+            hiddenUnmergedCount: 0,
+            hiddenBranchCount: 0,
+            branchesExpanded: false,
+            sortRank: [rankGroup, workId ?? "~", 910, sqId],
+            intraEdges: [],
+        };
+        draftsByKey.set(key, created);
+        return created;
+    };
+
+    const ensureUnmatchedGateDraft = (workId: string): SquadDraft => {
+        const key = `unmatched-gate:${workId}`;
+        const existing = draftsByKey.get(key);
+        if (existing) return existing;
+        const sqId = `repo-unmatched-gate:${workId}`;
+        const created: SquadDraft = {
+            id: sqId,
+            baseId: sqId,
+            name: `${workLabel(workId)} 未归组待决项`,
+            workTag: `${workLabel(workId)} · 待拍板`,
+            workId,
+            purpose: `归属 ${workLabel(workId)} 但未关联具体战队的待主人拍板事项。`,
+            colAIds: [],
+            colBIds: [],
+            standbyIds: [],
+            foldedMergedCount: 0,
+            hiddenUnmergedCount: 0,
+            hiddenBranchCount: 0,
+            branchesExpanded: false,
+            sortRank: [0, workId, 900, sqId],
+            intraEdges: [],
+        };
+        draftsByKey.set(key, created);
+        return created;
+    };
+
+    // S9：全仓作用域下预取蜂群详情时，团与节点 ID 统一加 `${swWorkId}::` 前缀，彻底杜绝多蜂群同名战队/节点碰撞覆盖！
     const handledWorksWithSwarmDetail = new Set<string>();
-    for (const [swWorkId, swState] of swarmStatesByWork?.entries() ?? []) {
+    const swarmSubByWork = new Map<string, ReturnType<typeof buildWorkScopeDrafts>>();
+
+    const sortedSwarmEntries = [...(swarmStatesByWork?.entries() ?? [])].sort((a, b) => a[0].localeCompare(b[0]));
+    for (const [swWorkId, swState] of sortedSwarmEntries) {
         const sub = buildWorkScopeDrafts({
+            idPrefix: `${swWorkId}::`,
             swarmData: swState,
             nowData,
             orcaOnline,
@@ -1397,35 +1692,54 @@ function buildRepoScopeDrafts(opts: {
             diffByCheckoutKey,
             theme,
         });
-        // 在「全仓此刻蜂群」视角下，只展示有在动/待拍板/已交稿的活跃专家团，不把纯未开工待命团铺满全仓页
-        const activeTeamDrafts = sub.drafts.filter((d) => d.colAIds.length > 0 || d.colBIds.length > 0);
-        if (activeTeamDrafts.length > 0) {
-            handledWorksWithSwarmDetail.add(swWorkId);
-            for (const d of activeTeamDrafts) {
-                for (const nid of [...d.colAIds, ...d.colBIds]) {
-                    const n = sub.nodesById.get(nid);
-                    if (n) nodesById.set(nid, n);
-                }
-                // 全仓视角默认不挂未开工待命胶囊（切到该 Work 编排全景可展开全拓扑）
-                draftsByKey.set(`sw:${swWorkId}:${d.id}`, {
-                    ...d,
-                    standbyIds: [],
-                    intraEdges: d.intraEdges.filter(
-                        (e) => d.colAIds.includes(e.from) || d.colBIds.includes(e.from),
-                    ),
-                });
+        swarmSubByWork.set(swWorkId, sub);
+        handledWorksWithSwarmDetail.add(swWorkId);
+
+        // 全仓视角默认挂载有在动/待拍板/已交稿的活跃专家团（纯待命空团不铺满全仓页，但后续若有分支归入该战队可按需激活）
+        for (const d of sub.drafts) {
+            if (d.colAIds.length === 0 && d.colBIds.length === 0) continue;
+            for (const nid of [...d.colAIds, ...d.colBIds]) {
+                const n = sub.nodesById.get(nid);
+                if (n) nodesById.set(nid, n);
             }
+            draftsByKey.set(`sw:${d.id}`, {
+                ...d,
+                standbyIds: [],
+                intraEdges: d.intraEdges.filter(
+                    (e) => d.colAIds.includes(e.from) || d.colBIds.includes(e.from),
+                ),
+            });
         }
     }
 
+    const materializeSwarmTeamDraft = (swWorkId: string, rawTeamId: string): SquadDraft | undefined => {
+        const sub = swarmSubByWork.get(swWorkId);
+        const rawDraft = sub?.draftsByRawTeamId.get(rawTeamId);
+        if (!rawDraft) return undefined;
+        const key = `sw:${rawDraft.id}`;
+        const existing = draftsByKey.get(key);
+        if (existing) return existing;
+        const materialized: SquadDraft = {
+            ...rawDraft,
+            colAIds: [],
+            colBIds: [],
+            standbyIds: [],
+            intraEdges: [],
+        };
+        draftsByKey.set(key, materialized);
+        return materialized;
+    };
+
     const activeBranches = new Set<string>();
 
-    // 1) 等你拍板项（评审板、撞号、蜂群待决、waiting 会话）
-    for (const wItem of nowData?.waitingForOwner ?? []) {
+    // 1) 等你拍板项（按稳定键排序，M4）
+    const sortedWaiting = [...(nowData?.waitingForOwner ?? [])].sort(compareWaitingItemsStably);
+    for (const wItem of sortedWaiting) {
         if (wItem.kind === "agent") {
+            if (wItem.agent.branch) activeBranches.add(wItem.agent.branch);
             const targetWork = wItem.agent.swarmWorkId ?? wItem.agent.workId;
             if (targetWork && handledWorksWithSwarmDetail.has(targetWork)) continue;
-            const draft = ensureWorkDraft(targetWork);
+            const draft = ensurePlainWorkDraft(targetWork);
             const untracked = targetWork === null || (configuredSwarmWorks.has(targetWork) && wItem.agent.rule !== "swarm");
             const node = makeLiveAgentNode({
                 agent: wItem.agent,
@@ -1436,36 +1750,42 @@ function buildRepoScopeDrafts(opts: {
                 workMap,
                 diffByCheckoutKey,
             });
-            if (wItem.agent.branch) activeBranches.add(wItem.agent.branch);
             nodesById.set(node.id, node);
             draft.colAIds.push(node.id);
             continue;
         }
+
         const itemWorkId = wItem.kind === "conflict" ? null : wItem.workId;
         if (itemWorkId && handledWorksWithSwarmDetail.has(itemWorkId) && wItem.kind !== "conflict") {
-            // swarm-wait 节点若未在上面出现则补入该 Work 第一个活跃团
             if (wItem.kind === "swarm") {
-                const firstTeam = [...draftsByKey.values()].find((d) => d.workId === itemWorkId);
-                if (firstTeam && !nodesById.has(wItem.item.id)) {
-                    const gNode = makeWaitingRecordNode({item: wItem, squadId: firstTeam.id, squadLabel: firstTeam.name});
-                    nodesById.set(gNode.id, gNode);
-                    firstTeam.colAIds.unshift(gNode.id);
-                }
+                const swState = swarmStatesByWork?.get(itemWorkId);
+                const prefixedNodeId = `${itemWorkId}::${wItem.item.id}`;
+                if (nodesById.has(prefixedNodeId)) continue;
+                const matchedTeamId = swState && wItem.item.kind === "node"
+                    ? matchTeamForWorkTask(swState, null, null, wItem.item.id)
+                    : null;
+                const targetDraft = (matchedTeamId ? materializeSwarmTeamDraft(itemWorkId, matchedTeamId) : undefined)
+                    ?? ensureUnmatchedGateDraft(itemWorkId);
+                const gNode = makeWaitingRecordNode({item: wItem, squadId: targetDraft.id, squadLabel: targetDraft.name});
+                nodesById.set(gNode.id, gNode);
+                targetDraft.colAIds.push(gNode.id);
             }
             continue;
         }
-        const draft = ensureWorkDraft(itemWorkId);
+
+        const draft = itemWorkId === null ? ensurePlainWorkDraft(null) : ensurePlainWorkDraft(itemWorkId);
         const node = makeWaitingRecordNode({item: wItem, squadId: draft.id, squadLabel: draft.name});
         nodesById.set(node.id, node);
         draft.colAIds.push(node.id);
     }
 
-    // 2) 正在干活的 Orca 会话
-    for (const agent of nowData?.workingNow ?? []) {
+    // 2) 正在干活的 Orca 会话（按 startedAt + sessionId 稳定升序，M4）
+    const sortedWorking = [...(nowData?.workingNow ?? [])].sort(compareLiveAgentsStably);
+    for (const agent of sortedWorking) {
         const targetWork = agent.swarmWorkId ?? agent.workId;
         if (agent.branch) activeBranches.add(agent.branch);
         if (targetWork && handledWorksWithSwarmDetail.has(targetWork)) continue;
-        const draft = ensureWorkDraft(targetWork);
+        const draft = ensurePlainWorkDraft(targetWork);
         const untracked = targetWork === null || (configuredSwarmWorks.has(targetWork) && agent.rule !== "swarm");
         const node = makeLiveAgentNode({
             agent,
@@ -1480,52 +1800,94 @@ function buildRepoScopeDrafts(opts: {
         draft.colAIds.push(node.id);
     }
 
-    // 3) 近 24h 分支交付（去重已在跑的分支 & master 本身；每团限制历史已合入展示条数，防止 40 条历史提交拉成巨型长条）
-    const mergedCountInDraft = new Map<string, number>();
-    for (const dItem of nowData?.recentDelivered ?? []) {
-        if (dItem.kind !== "branch") continue;
-        if (dItem.branch === "master" || dItem.branch === "main") continue;
-        if (activeBranches.has(dItem.branch)) continue;
-        const targetWork = dItem.swarmWorkId ?? dItem.workId;
-        let draft: SquadDraft | undefined;
-        if (targetWork && handledWorksWithSwarmDetail.has(targetWork)) {
-            draft = [...draftsByKey.values()].find((d) => d.workId === targetWork);
-        } else {
-            // 若该已合入分支所属 Work 当前既无在跑代理也无待拍板，仅保留最多 2 个最新非活跃交付团，避免全仓图谱被纯历史铺满
-            if (dItem.merged && !draftsByKey.has(targetWork ?? "__unassigned__") && draftsByKey.size >= 4) {
-                continue;
-            }
-            draft = ensureWorkDraft(targetWork);
-        }
-        if (!draft) continue;
+    // 3) 近 24h 分支提交（M3 真实归团，匹配不到进「未归组提交」；S1 默认每团最多 2 条，其余收进 `+N 条` 可点胶囊，零静默丢弃！）
+    const candidateBranches = (nowData?.recentDelivered ?? [])
+        .filter((d): d is Extract<NowDeliveredItem, {kind: "branch"}> =>
+            d.kind === "branch"
+            && d.branch !== "master"
+            && d.branch !== "main"
+            && !activeBranches.has(d.branch),
+        )
+        .sort(compareDeliveredBranchesStably);
 
-        if (dItem.merged) {
-            const seenMerged = mergedCountInDraft.get(draft.id) ?? 0;
-            if (seenMerged >= GRAPH_METRICS.maxMergedBranchesPerRepoSquad) {
-                draft.foldedMergedCount += 1;
-                continue;
+    const branchesByDraft = new Map<SquadDraft, Array<Extract<NowDeliveredItem, {kind: "branch"}>>>();
+    const pushBranchToDraft = (draft: SquadDraft, item: Extract<NowDeliveredItem, {kind: "branch"}>) => {
+        const list = branchesByDraft.get(draft);
+        if (list) list.push(item);
+        else branchesByDraft.set(draft, [item]);
+    };
+
+    // 非活跃纯历史已合入 Work 团最多新建 2 个（按稳定排序后的候选确定性选取）
+    let passiveMergedWorkDrafts = 0;
+
+    for (const dItem of candidateBranches) {
+        const targetWork = dItem.swarmWorkId ?? dItem.workId;
+        if (targetWork && handledWorksWithSwarmDetail.has(targetWork)) {
+            const swState = swarmStatesByWork?.get(targetWork);
+            const matchedRawTeamId = swState
+                ? matchTeamForWorkTask(swState, dItem.taskId, dItem.branch, dItem.nodeId)
+                : null;
+            const teamDraft = matchedRawTeamId
+                ? materializeSwarmTeamDraft(targetWork, matchedRawTeamId)
+                : undefined;
+            if (teamDraft) {
+                // 若该分支已被编排切片节点自身代表（同 branch），避免重复一张分支卡
+                const alreadyRepresented = [...teamDraft.colAIds, ...teamDraft.colBIds].some(
+                    (nid) => nodesById.get(nid)?.branch === dItem.branch,
+                );
+                if (!alreadyRepresented) {
+                    pushBranchToDraft(teamDraft, dItem);
+                }
+            } else {
+                pushBranchToDraft(ensureUnmatchedBranchDraft(targetWork), dItem);
             }
-            mergedCountInDraft.set(draft.id, seenMerged + 1);
-        } else if (draft.colBIds.length >= GRAPH_METRICS.maxRowsPerSquadCol) {
             continue;
         }
 
-        const bNode = makeDeliveredBranchNode({
-            item: dItem,
-            squadId: draft.id,
-            squadLabel: draft.name,
-            diffByCheckoutKey,
-        });
-        nodesById.set(bNode.id, bNode);
-        draft.colBIds.push(bNode.id);
+        if (targetWork === null) {
+            if (dItem.merged && !draftsByKey.has("unmatched-branch:__repo__") && draftsByKey.size >= 5) {
+                continue;
+            }
+            pushBranchToDraft(ensureUnmatchedBranchDraft(null), dItem);
+            continue;
+        }
+
+        const workKey = `work:${targetWork}`;
+        if (dItem.merged && !draftsByKey.has(workKey)) {
+            if (passiveMergedWorkDrafts >= 2 && draftsByKey.size >= 4) {
+                continue;
+            }
+            passiveMergedWorkDrafts += 1;
+        }
+        pushBranchToDraft(ensurePlainWorkDraft(targetWork), dItem);
     }
 
-    // 4) 若全仓完全空闲（0 在跑、0 待拍板、0 近 24h 分支），但存在已登记蜂群摘要或完全空仓，给出诚实待命分组框，绝不空白崩溃
+    for (const [draft, branchList] of branchesByDraft.entries()) {
+        applySquadBranchFolding({
+            draft,
+            branches: branchList,
+            expandedBranchSquadIds,
+            nodesById,
+            diffByCheckoutKey,
+        });
+    }
+
+    // 清理未填入任何可见或折叠节点的空团
+    for (const [k, d] of draftsByKey.entries()) {
+        if (d.colAIds.length === 0 && d.colBIds.length === 0 && d.hiddenBranchCount === 0 && d.standbyIds.length === 0) {
+            draftsByKey.delete(k);
+        }
+    }
+
+    // 4) 若全仓完全空闲（0 在跑、0 待拍板、0 近 24h 分支），给出诚实待命分组框
     if (draftsByKey.size === 0) {
         if ((nowData?.swarms.length ?? 0) > 0) {
-            for (const sw of nowData!.swarms) {
-                draftsByKey.set(`idle-sw:${sw.workId}`, {
-                    id: `idle-sw:${sw.workId}`,
+            const sortedSwarms = [...nowData!.swarms].sort((a, b) => a.workId.localeCompare(b.workId));
+            for (const sw of sortedSwarms) {
+                const sqId = `idle-sw:${sw.workId}`;
+                draftsByKey.set(sqId, {
+                    id: sqId,
+                    baseId: sqId,
                     name: sw.title.length > 18 ? `${sw.title.slice(0, 17)}…` : sw.title,
                     workTag: sw.workNumber,
                     workId: sw.workId,
@@ -1534,36 +1896,65 @@ function buildRepoScopeDrafts(opts: {
                     colBIds: [],
                     standbyIds: [],
                     foldedMergedCount: sw.mergedNodes,
+                    hiddenUnmergedCount: 0,
+                    hiddenBranchCount: 0,
+                    branchesExpanded: false,
+                    sortRank: [0, sw.workId, 0, sqId],
                     intraEdges: [],
                 });
             }
         } else {
             draftsByKey.set("repo-idle", {
                 id: "repo-idle",
+                baseId: "repo-idle",
                 name: "全仓工作树待命中",
                 workTag: "neuro-book",
                 workId: null,
                 purpose: orcaOnline
                     ? "当前 Orca 无活跃代理会话，评审板无待答事项。"
-                    : "未连上 Orca 守护进程，且暂无保留的本仓会话快照。",
+                    : "连不上 Orca，且暂无保留的本仓会话快照。",
                 colAIds: [],
                 colBIds: [],
                 standbyIds: [],
                 foldedMergedCount: 0,
+                hiddenUnmergedCount: 0,
+                hiddenBranchCount: 0,
+                branchesExpanded: false,
+                sortRank: [2, "~", 0, "repo-idle"],
                 intraEdges: [],
             });
         }
     }
 
-    // 排序：有待拍板与在动代理的专家团排最上
-    const ordered = [...draftsByKey.values()].sort((a, b) => {
-        const score = (d: SquadDraft) => (d.colAIds.length > 0 ? 0 : d.colBIds.length > 0 ? 1 : 2);
-        return score(a) - score(b);
-    });
+    const ordered = [...draftsByKey.values()].sort(compareSquadDraftsStably);
 
     return {
         nodesById,
         drafts: rebalanceDraftSquads(ordered, nodesById),
+    };
+}
+
+function buildPendingWorkScopePlaceholder(workId: string): {nodesById: Map<string, SwarmGraphNode>; drafts: SquadDraft[]} {
+    const sqId = `${workId}--loading`;
+    return {
+        nodesById: new Map(),
+        drafts: [{
+            id: sqId,
+            baseId: sqId,
+            name: `${workLabel(workId)} 编排状态未就绪`,
+            workTag: workLabel(workId),
+            workId,
+            purpose: "正在等待或重试读取该 Work 的蜂群状态快照。",
+            colAIds: [],
+            colBIds: [],
+            standbyIds: [],
+            foldedMergedCount: 0,
+            hiddenUnmergedCount: 0,
+            hiddenBranchCount: 0,
+            branchesExpanded: false,
+            sortRank: [0, workId, 0, sqId],
+            intraEdges: [],
+        }],
     };
 }
 
@@ -1574,6 +1965,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
     const nowMs = input.nowMs ?? Date.now();
     const theme = input.theme ?? "light";
     const expandedSet = input.expandedSquadIds ?? new Set<string>();
+    const expandedBranchSet = input.expandedBranchSquadIds ?? new Set<string>();
     const workMap = workTitleMap(input.works);
 
     const orcaSource = input.nowData?.sources.orca ?? null;
@@ -1582,27 +1974,44 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
     const orcaError = orcaSource?.error ?? null;
     const orcaFetchedAt = orcaSource?.fetchedAt ?? null;
     const gitAvailable = gitSource ? gitSource.available : true;
+    const gitError = gitSource?.error ?? null;
     const gitFetchedAt = gitSource?.fetchedAt ?? null;
 
-    const built = input.scope.kind === "work" && input.swarmData
-        ? buildWorkScopeDrafts({
-            swarmData: input.swarmData,
-            nowData: input.nowData,
-            orcaOnline,
-            workMap,
-            diffByCheckoutKey: input.diffByCheckoutKey,
-            theme,
-        })
-        : buildRepoScopeDrafts({
+    // M5：当 scope.kind === "work" 且 swarmData 尚未加载或失败时，严禁静默回退到全仓视图用其它 Work 冒充！
+    let nodesById: Map<string, SwarmGraphNode>;
+    let drafts: SquadDraft[];
+    if (input.scope.kind === "work") {
+        if (input.swarmData) {
+            const sub = buildWorkScopeDrafts({
+                idPrefix: "",
+                swarmData: input.swarmData,
+                nowData: input.nowData,
+                orcaOnline,
+                workMap,
+                diffByCheckoutKey: input.diffByCheckoutKey,
+                theme,
+            });
+            nodesById = sub.nodesById;
+            drafts = rebalanceDraftSquads(sub.drafts, nodesById);
+        } else {
+            const ph = buildPendingWorkScopePlaceholder(input.scope.workId);
+            nodesById = ph.nodesById;
+            drafts = ph.drafts;
+        }
+    } else {
+        const repoBuilt = buildRepoScopeDrafts({
             nowData: input.nowData,
             swarmStatesByWork: input.swarmStatesByWork,
+            expandedBranchSquadIds: expandedBranchSet,
             orcaOnline,
             workMap,
             diffByCheckoutKey: input.diffByCheckoutKey,
             theme,
         });
+        nodesById = repoBuilt.nodesById;
+        drafts = repoBuilt.drafts;
+    }
 
-    const {nodesById, drafts} = built;
     const placedSquads: PlacedGraphSquad[] = [];
     const placedNodes = new Map<string, PlacedGraphNode>();
     const edges: SwarmGraphEdge[] = [];
@@ -1610,12 +2019,12 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
     const twoColWidth = GRAPH_METRICS.padX * 2 + GRAPH_METRICS.cardW + GRAPH_METRICS.colGap + GRAPH_METRICS.deliveredCardW;
     const oneColWidth = GRAPH_METRICS.padX * 2 + GRAPH_METRICS.cardW;
     const anySquadHasTwoCols = drafts.some((d) => {
-        const exp = expandedSet.has(d.id);
+        const exp = expandedSet.has(d.id) || expandedSet.has(d.baseId);
         const stCount = exp ? d.standbyIds.length : 0;
         return d.colBIds.length > 0 || (d.colAIds.length === 0 && stCount > 1);
     });
 
-    let cursorY = 20;
+    let cursorY = 12;
     let maxSquadRight = GRAPH_METRICS.squadX + oneColWidth;
     let totalStandbyCount = 0;
     const expandableSquadIds: string[] = [];
@@ -1624,7 +2033,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         totalStandbyCount += draft.standbyIds.length;
         if (draft.standbyIds.length > 0) expandableSquadIds.push(draft.id);
 
-        const isExpanded = expandedSet.has(draft.id);
+        const isExpanded = expandedSet.has(draft.id) || expandedSet.has(draft.baseId);
         const activeStandbyIds = isExpanded ? draft.standbyIds : [];
         let colAIds = [...draft.colAIds];
         let colBIds = [...draft.colBIds];
@@ -1637,15 +2046,27 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             } else {
                 colAIds = [...colAIds, ...activeStandbyIds];
             }
+        } else if (colAIds.length === 0 && colBIds.length >= 2) {
+            // 纯分支交付组（无左列在动会话/待拍板项）自动左右双列均衡排布，避免左半幅留白并压缩首屏总高（S1）
+            const half = Math.ceil(colBIds.length / 2);
+            colAIds = colBIds.slice(0, half);
+            colBIds = colBIds.slice(half);
         }
 
         const summaryText = summarizeSquadCounts(
-            {colAIds, colBIds, standbyIds: draft.standbyIds, foldedMergedCount: draft.foldedMergedCount},
+            {
+                colAIds,
+                colBIds,
+                standbyIds: draft.standbyIds,
+                foldedMergedCount: draft.foldedMergedCount,
+                hiddenUnmergedCount: draft.hiddenUnmergedCount,
+            },
             nodesById,
             orcaOnline,
         );
         const squadModel: SwarmGraphSquad = {
             id: draft.id,
+            baseId: draft.baseId,
             name: draft.name,
             workTag: draft.workTag,
             workId: draft.workId,
@@ -1656,6 +2077,8 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             standbyIds: draft.standbyIds,
             standbyCount: draft.standbyIds.length,
             foldedMergedCount: draft.foldedMergedCount,
+            hiddenBranchCount: draft.hiddenBranchCount,
+            branchesExpanded: draft.branchesExpanded,
             expanded: isExpanded,
         };
 
@@ -1689,7 +2112,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         for (const nid of colAIds) {
             const node = nodesById.get(nid);
             if (!node) continue;
-            const nh = cardHeightOfKind(node.kind);
+            const nh = cardHeightOfNode(node);
             const box: PlacedGraphNode = {
                 id: nid,
                 node,
@@ -1711,7 +2134,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         for (const nid of colBIds) {
             const node = nodesById.get(nid);
             if (!node) continue;
-            const nh = cardHeightOfKind(node.kind);
+            const nh = cardHeightOfNode(node);
             const box: PlacedGraphNode = {
                 id: nid,
                 node,
@@ -1727,9 +2150,20 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         }
         const colBH = colBBoxes.length > 0 ? yB - innerTop - GRAPH_METRICS.rowGap : 0;
 
-        // 若左列存在需跨过右列直连第 4 层的节点，在框底预留干净走线走廊，杜绝线条横穿右列卡片
-        const needsBottomCorridor = colABoxes.length > 0 && colBBoxes.length > 0;
-        const contentH = Math.max(colAH, colBH) + (needsBottomCorridor ? GRAPH_METRICS.bottomCorridorLaneH : 0);
+        // 计算本团需走底部多车道避让右列卡片的左列节点数（S3 分道防叠线）
+        const intraSources = new Set(draft.intraEdges.map((e) => e.from));
+        let blockedColACount = 0;
+        if (colBBoxes.length > 0) {
+            for (const aBox of colABoxes) {
+                if (intraSources.has(aBox.id) || aBox.node.kind === "gate") continue;
+                const midY = Math.round(aBox.y + aBox.h / 2);
+                if (colBBoxes.some((bb) => midY >= bb.y - 6 && midY <= bb.y + bb.h + 6)) {
+                    blockedColACount += 1;
+                }
+            }
+        }
+        const bottomCorridorH = blockedColACount > 0 ? 14 + Math.max(0, blockedColACount - 1) * 6 : 0;
+        const contentH = Math.max(colAH, colBH) + bottomCorridorH;
         const frameH = GRAPH_METRICS.headH + contentH + GRAPH_METRICS.padBottom;
         const portY = colABoxes.length > 0
             ? FINITE((colABoxes[0]!.y + colABoxes[colABoxes.length - 1]!.y + colABoxes[colABoxes.length - 1]!.h) / 2)
@@ -1753,44 +2187,44 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
 
     const totalSquadsBottom = Math.max(260, cursorY - GRAPH_METRICS.squadGap);
     const terminalX = maxSquadRight + GRAPH_METRICS.corridorGap;
-    const gate3Y = Math.round(Math.max(44, totalSquadsBottom * 0.28 - GRAPH_METRICS.gate3H / 2));
-    const masterY = Math.round(
-        Math.max(
-            gate3Y + GRAPH_METRICS.gate3H + GRAPH_METRICS.terminalGapY,
-            Math.min(
-                Math.max(gate3Y + GRAPH_METRICS.gate3H + GRAPH_METRICS.terminalGapY, totalSquadsBottom - GRAPH_METRICS.masterH - 12),
-                totalSquadsBottom * 0.68 - GRAPH_METRICS.masterH / 2,
-            ),
-        ),
-    );
-    const worldH = Math.max(560, totalSquadsBottom + 28, masterY + GRAPH_METRICS.masterH + 28);
+    // S1：终站锚定在上方固定位，使 1440×900 首屏始终完整呈现全部专家团、底部独立会话与「合入 master」终站！
+    const gate3Y = 44;
+    const masterY = gate3Y + GRAPH_METRICS.gate3H + GRAPH_METRICS.terminalGapY;
+    const worldH = Math.max(460, totalSquadsBottom + 24, masterY + GRAPH_METRICS.masterH + 28);
     const worldW = terminalX + GRAPH_METRICS.terminalW + 28;
 
-    // 汇总实时计数以填充第 1 层 NeuroBook Chief 与第 4 层终站
+    // 汇总实时计数以填充第 1 层 NeuroBook Chief 与第 4 层终站（M3：deliveredNodes 严格只认 kind === "delivered" 真实交稿节点）
     const allMemberNodes = [...placedNodes.values()].map((p) => p.node);
     const activeWorkerNodes = allMemberNodes.filter((n) => n.tone === "running" || n.tone === "quiet");
     const snapshotWorkerNodes = allMemberNodes.filter((n) => n.tone === "snapshot");
     const quietWorkerNodes = allMemberNodes.filter((n) => n.tone === "quiet");
     const gateNodes = allMemberNodes.filter((n) => n.kind === "gate");
-    const delivered2xNodes = allMemberNodes.filter((n) => n.kind === "delivered" || (n.tone === "delivered" && n.kind !== "terminal"));
+    const deliveredNodes = allMemberNodes.filter((n) => n.kind === "delivered");
     const activeSquadCount = placedSquads.filter((s) => !s.folded).length;
 
     const orcaAgeText = orcaOnline
         ? formatSourceAge(orcaFetchedAt, "Orca", nowMs)
-        : `Orca 断连${orcaFetchedAt ? `（${relativeTime(orcaFetchedAt)}快照）` : ""}`;
+        : `连不上 Orca${orcaFetchedAt ? `（${relativeTime(orcaFetchedAt)}快照）` : ""}`;
+    // S2：git 不可用且保留有上次 fetchedAt 时，如实显示「git 暂不可用 · 沿用 Xs 前」
     const gitAgeText = gitAvailable
         ? formatSourceAge(gitFetchedAt, "git", nowMs)
-        : "git 暂不可读";
+        : gitFetchedAt
+            ? `git 暂不可用 · ${formatSourceAge(gitFetchedAt, "沿用", nowMs)}`
+            : "git 暂不可用";
 
+    // N3：离线提示根据 gitAvailable 动态表述，绝不在 git 不可用时谎称 git 实时可用
     let chiefAction: string;
     if (!orcaOnline) {
-        chiefAction = `未连上 Orca（${orcaError ?? "保留上次快照"}）· git 与评审板仍实时可用`;
+        const localFallback = gitAvailable
+            ? "本地 git 提交与评审板仍实时可用"
+            : "待答评审板仍可查看，git 沿用上次快照";
+        chiefAction = `连不上 Orca（${orcaError ?? "保留上次快照"}）· ${localFallback}`;
     } else if (activeWorkerNodes.length > 0) {
         chiefAction = `正在统筹 ${Math.max(1, activeSquadCount)} 个专家团并行推进${gateNodes.length > 0 ? `，${gateNodes.length} 项等你拍板` : ""}`;
-    } else if (gateNodes.length > 0 || delivered2xNodes.length > 0) {
+    } else if (gateNodes.length > 0 || deliveredNodes.length > 0) {
         const parts: string[] = ["当前 0 代理在动"];
         if (gateNodes.length > 0) parts.push(`${gateNodes.length} 项待拍板`);
-        if (delivered2xNodes.length > 0) parts.push(`${delivered2xNodes.length} 份成果待审计`);
+        if (deliveredNodes.length > 0) parts.push(`${deliveredNodes.length} 份已交稿待验收`);
         chiefAction = parts.join(" · ");
     } else {
         chiefAction = "当前 0 代理在动 · 全仓工作树空闲待命";
@@ -1815,6 +2249,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         actionText: chiefAction,
         warnAction: !orcaOnline,
         footLeftText: "",
+        footRightTitle: !gitAvailable && gitError ? gitError : null,
         diffCounts: null,
         footRightText: `${orcaAgeText} · ${gitAgeText}`,
         thumbUrl: null,
@@ -1850,7 +2285,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             },
             ...activeWorkerNodes.slice(0, 5).map((wn) => ({
                 time: wn.shortBadge ?? "在动",
-                kind: wn.untracked ? "编排外" : "实干",
+                kind: wn.untracked ? "未经调度" : "调度中",
                 text: `${wn.title}：${wn.actionText}`,
             })),
             ...gateNodes.slice(0, 3).map((gn) => ({
@@ -1862,7 +2297,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         ],
     };
 
-    const chiefY = Math.round(Math.max(32, (totalSquadsBottom + 20) / 2 - GRAPH_METRICS.chiefH / 2));
+    const chiefY = Math.round(Math.max(44, Math.min(200, (totalSquadsBottom + 20) * 0.28 - GRAPH_METRICS.chiefH / 2)));
     const chiefBox: PlacedGraphNode = {
         id: "chief",
         node: chiefNode,
@@ -1874,27 +2309,27 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
     };
     placedNodes.set("chief", chiefBox);
 
-    // 第 4 层终站 A：独立审计与待验收
-    const auditQueueLabels = delivered2xNodes.map((n) => n.shortBadge ?? n.title).slice(0, 3);
+    // 第 4 层终站 A：独立验收与待确认（S4 扫净内部流程黑话）
+    const auditQueueLabels = deliveredNodes.map((n) => n.shortBadge ?? n.title).slice(0, 3);
     const gate3Node: SwarmGraphNode = {
         id: "gate-3",
         kind: "terminal",
         tone: "delivered",
-        title: "独立审计与待验收",
-        workTag: "双轨还原门禁",
-        shortBadge: "Gate 3",
+        title: "独立验收与待确认",
+        workTag: "交付验收",
+        shortBadge: "待验收",
         squadId: null,
-        squadLabel: "独立质量审查团",
+        squadLabel: "独立质量验收",
         untracked: false,
-        actionText: delivered2xNodes.length > 0
-            ? `${delivered2xNodes.length} 份已交稿待核验${activeWorkerNodes.length > 0 ? ` · ${activeWorkerNodes.length} 条活跃流汇入中` : ""}`
+        actionText: deliveredNodes.length > 0
+            ? `${deliveredNodes.length} 份已交稿待验收${activeWorkerNodes.length > 0 ? ` · ${activeWorkerNodes.length} 个会话进行中` : ""}`
             : activeWorkerNodes.length > 0
-                ? `${activeWorkerNodes.length} 条活跃流推进中 · 待交稿送审`
-                : "当前无排队待审稿件 · 审计通道就绪",
+                ? `${activeWorkerNodes.length} 个会话进行中 · 暂无待验收稿件`
+                : "暂无待验收稿件",
         warnAction: false,
         footLeftText: "",
         diffCounts: null,
-        footRightText: auditQueueLabels.length > 0 ? `${auditQueueLabels.join(" · ")} 候审` : "12 锚点 + 0ms 瞬切门禁",
+        footRightText: auditQueueLabels.length > 0 ? `${auditQueueLabels.join(" · ")} 待验收` : "暂无待验收稿件",
         thumbUrl: null,
         shotCountLabel: null,
         terminalIcon: "shield-check",
@@ -1908,26 +2343,26 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         swarmWorkId: input.scope.kind === "work" ? input.scope.workId : null,
         swarmNodeId: null,
         links: [{label: "产物与评审板列表", href: "/artifacts"}],
-        staticSteps: delivered2xNodes.length > 0
-            ? delivered2xNodes.map((dn) => ({
-                time: dn.shortBadge ?? "待审",
+        staticSteps: deliveredNodes.length > 0
+            ? deliveredNodes.map((dn) => ({
+                time: dn.shortBadge ?? "待验收",
                 kind: dn.shotCountLabel ?? "交稿",
                 live: true,
                 text: `${dn.title}（${dn.actionText}）`,
             }))
-            : [{time: "就绪", kind: "门禁", text: "等待在制工作树完成自检与 2× 实拍后进入独立审计"}],
+            : [{time: "就绪", kind: "状态", text: "当前暂无待验收稿件，工作树完成交稿后在此汇总核对"}],
     };
 
     // 第 4 层终站 B：合入 master
-    const recentMergedBranches = (input.nowData?.recentDelivered ?? []).filter(
-        (d): d is Extract<NowDeliveredItem, {kind: "branch"}> => d.kind === "branch" && d.merged,
-    );
+    const recentMergedBranches = (input.nowData?.recentDelivered ?? [])
+        .filter((d): d is Extract<NowDeliveredItem, {kind: "branch"}> => d.kind === "branch" && d.merged)
+        .sort(compareDeliveredBranchesStably);
     const latestMasterTip = recentMergedBranches.find((b) => b.branch === "master") ?? recentMergedBranches[0] ?? null;
     const integrationHead = input.swarmData?.snapshot.integrationBranch.headSha ?? null;
     const masterActionText = latestMasterTip
         ? `最近合入：${latestMasterTip.subject}`
         : integrationHead
-            ? `总装分支 HEAD ${integrationHead.slice(0, 8)} · 等待合龙`
+            ? `总装分支 HEAD ${integrationHead.slice(0, 8)} · 等待合入`
             : "近 24 小时无新合入提交 · 主线保持干净";
     const masterFootText = latestMasterTip
         ? `HEAD ${latestMasterTip.sha.slice(0, 8)} · ${relativeTime(latestMasterTip.at)}`
@@ -1948,6 +2383,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         actionText: masterActionText,
         warnAction: false,
         footLeftText: "",
+        footRightTitle: !gitAvailable && gitError ? gitError : null,
         diffCounts: null,
         footRightText: masterFootText,
         thumbUrl: null,
@@ -2046,7 +2482,6 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             flow,
         });
 
-        // 团入口 → 左列各节点
         for (const nid of ps.squad.colAIds) {
             const nb = placedNodes.get(nid);
             if (!nb) continue;
@@ -2054,15 +2489,18 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             const ny = Math.round(nb.y + nb.h / 2);
             const n = nb.node;
             const isStandby = n.kind === "standby";
+            const isUnmergedBranch = nid.startsWith("branch:") && n.kind !== "merged";
             const nKind: SwarmGraphEdgeKind = isStandby
                 ? "standby"
                 : n.untracked
                     ? "untracked"
                     : n.kind === "gate"
                         ? "gate"
-                        : n.tone === "running"
-                            ? "live"
-                            : "delivered";
+                        : n.kind === "merged"
+                            ? "merged"
+                            : n.tone === "running"
+                                ? "live"
+                                : "delivered";
             edges.push({
                 id: `e:squad:${ps.id}->${nid}`,
                 from: `squad:${ps.id}`,
@@ -2072,12 +2510,11 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
                 tip: null,
                 kind: nKind,
                 trunk: false,
-                dashed: n.untracked || isStandby || n.tone === "snapshot",
+                dashed: n.untracked || isStandby || n.tone === "snapshot" || isUnmergedBranch,
                 flow: orcaOnline && n.tone === "running",
             });
         }
 
-        // 若该团没有左列、只有右列（例如仅含已交稿/已合入卡片），由团入口平滑连至右列节点
         if (ps.squad.colAIds.length === 0) {
             for (const nid of ps.squad.colBIds) {
                 const nb = placedNodes.get(nid);
@@ -2098,7 +2535,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         }
     });
 
-    // 2) 团内同列/跨列依赖连线
+    // 2) 团内同列/跨列依赖连线（N4：同列非相邻卡片沿左侧内边距微弧绕行，不穿中间卡片）
     for (const draft of drafts) {
         for (const ie of draft.intraEdges) {
             const a = placedNodes.get(ie.from);
@@ -2107,9 +2544,18 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             let path: string;
             let tip: string;
             if (Math.abs(a.x - b.x) < 10 && b.y > a.y) {
-                const x = Math.round(a.x + 32);
-                path = `M ${x} ${FINITE(a.y + a.h)} L ${x} ${FINITE(b.y)}`;
-                tip = arrowTip(x, b.y, "down");
+                const gapBetween = b.y - (a.y + a.h);
+                if (gapBetween > GRAPH_METRICS.rowGap + 6) {
+                    const sideX = FINITE(a.x - 8);
+                    const y1 = FINITE(a.y + a.h * 0.65);
+                    const y2 = FINITE(b.y + b.h * 0.35);
+                    path = `M ${FINITE(a.x)} ${y1} C ${FINITE(sideX - 5)} ${y1}, ${FINITE(sideX - 5)} ${y2}, ${FINITE(b.x)} ${y2}`;
+                    tip = arrowTip(b.x, y2);
+                } else {
+                    const x = Math.round(a.x + 32);
+                    path = `M ${x} ${FINITE(a.y + a.h)} L ${x} ${FINITE(b.y)}`;
+                    tip = arrowTip(x, b.y, "down");
+                }
             } else {
                 const x1 = a.x + a.w;
                 const y1 = Math.round(a.y + a.h / 2);
@@ -2133,10 +2579,9 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         }
     }
 
-    // 3) 各团成果、活跃流与折叠待命团 → 第 4 层终站（`gate-3` 或 `master-merge`）
+    // 3) 各团成果、活跃流与折叠待命团 → 第 4 层终站（S3：统一先水平延伸至 maxSquadRight + 12 走廊外缘再折向终站，彻底杜绝窄团斜线穿透宽团框！）
     type OutgoingSpec = {
         fromId: string;
-        fromIsSquad?: boolean;
         squadId: string | null;
         startX: number;
         startY: number;
@@ -2148,15 +2593,16 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         flow: boolean;
     };
     const outgoing: OutgoingSpec[] = [];
+    const globalCorridorExitX = maxSquadRight + 12;
 
     for (const ps of placedSquads) {
         if (ps.folded) {
             outgoing.push({
                 fromId: `squad:${ps.id}`,
-                fromIsSquad: true,
                 squadId: ps.id,
                 startX: ps.x + ps.w,
                 startY: Math.round(ps.portY),
+                corridorExitX: ps.x + ps.w < maxSquadRight - 4 ? globalCorridorExitX : undefined,
                 targetId: "gate-3",
                 kind: "standby",
                 dashed: true,
@@ -2166,18 +2612,20 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         }
 
         const colBBoxes = ps.squad.colBIds.map((id) => placedNodes.get(id)).filter((b): b is PlacedGraphNode => Boolean(b));
-        const corridorExitX = ps.x + ps.w + 12;
 
-        // 右列节点直接汇入 Gate 3 或 合入 master
-        for (const bBox of colBBoxes) {
+        for (let bIdx = 0; bIdx < colBBoxes.length; bIdx += 1) {
+            const bBox = colBBoxes[bIdx]!;
             const isMerged = bBox.node.kind === "merged" || bBox.node.tone === "merged";
+            const isUnmergedBranch = bBox.id.startsWith("branch:") && !isMerged;
             const isWorkerInColB = bBox.node.kind === "worker" && (bBox.node.tone === "running" || bBox.node.tone === "quiet" || bBox.node.tone === "snapshot");
+            const rightEdge = bBox.x + bBox.w;
             outgoing.push({
                 fromId: bBox.id,
                 squadId: ps.id,
-                startX: bBox.x + bBox.w,
+                startX: rightEdge,
                 startY: Math.round(bBox.y + bBox.h / 2),
-                targetId: isMerged ? "master-merge" : "gate-3",
+                corridorExitX: rightEdge < maxSquadRight - 16 ? globalCorridorExitX + (bIdx % 3) * 4 : undefined,
+                targetId: isMerged || isUnmergedBranch ? "master-merge" : "gate-3",
                 kind: isMerged
                     ? "merged"
                     : bBox.node.kind === "standby"
@@ -2187,25 +2635,38 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
                             : isWorkerInColB && bBox.node.tone === "running"
                                 ? "live"
                                 : "delivered",
-                dashed: bBox.node.kind === "standby" || bBox.node.untracked || bBox.node.tone === "snapshot",
+                dashed: bBox.node.kind === "standby" || bBox.node.untracked || bBox.node.tone === "snapshot" || isUnmergedBranch,
                 flow: orcaOnline && bBox.node.tone === "running",
             });
         }
 
-        // 左列在动/静默/待命节点（不含已有同团下游连线的节点）经避让走廊汇入 Gate 3
+        // 左列在动/静默/待命节点经团底独立分道走廊汇入终站（S3 多车道错位，不压成一线）
         const hasOutgoingIntra = new Set(edges.map((e) => e.from));
+        const colAExits: Array<{aBox: PlacedGraphNode; midY: number; blocked: boolean}> = [];
         for (const nid of ps.squad.colAIds) {
             if (hasOutgoingIntra.has(nid)) continue;
             const aBox = placedNodes.get(nid);
-            if (!aBox) continue;
-            const n = aBox.node;
-            // 待拍板卡停在团内等待主人裁决，不越闸汇入终站
-            if (n.kind === "gate") continue;
-
+            if (!aBox || aBox.node.kind === "gate") continue;
             const midY = Math.round(aBox.y + aBox.h / 2);
-            const blockedByColB = colBBoxes.some((bb) => midY >= bb.y - 6 && midY <= bb.y + bb.h + 6);
-            const laneY = blockedByColB ? Math.round(ps.y + ps.h - 10) : undefined;
+            const blocked = colBBoxes.some((bb) => midY >= bb.y - 6 && midY <= bb.y + bb.h + 6);
+            colAExits.push({aBox, midY, blocked});
+        }
+        const totalBlocked = colAExits.filter((item) => item.blocked).length;
+        let blockedIdx = 0;
+
+        colAExits.forEach(({aBox, midY, blocked}, exitIdx) => {
+            const n = aBox.node;
+            let laneY: number | undefined;
+            if (blocked) {
+                laneY = Math.round(ps.y + ps.h - 8 - (totalBlocked - 1 - blockedIdx) * 6);
+                blockedIdx += 1;
+            } else if (colAExits.length > 1) {
+                // 未被右列遮挡的多张左列卡片也在各自水平高度错开离团锚点 X，避免在右侧走廊汇成同一垂直切线
+                laneY = midY;
+            }
             const isStandby = n.kind === "standby";
+            const isUnmergedBranch = aBox.id.startsWith("branch:") && n.kind !== "merged";
+            const isMerged = n.kind === "merged" || n.tone === "merged";
 
             outgoing.push({
                 fromId: aBox.id,
@@ -2213,24 +2674,25 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
                 startX: aBox.x + aBox.w,
                 startY: midY,
                 laneY,
-                corridorExitX,
-                targetId: "gate-3",
-                kind: isStandby
-                    ? "standby"
-                    : n.untracked
-                        ? "untracked"
-                        : n.tone === "quiet"
-                            ? "gate"
-                            : n.tone === "running"
-                                ? "live"
-                                : "delivered",
-                dashed: isStandby || n.untracked || n.tone === "quiet" || n.tone === "snapshot",
+                corridorExitX: globalCorridorExitX + (exitIdx % 4) * 5,
+                targetId: isMerged || isUnmergedBranch ? "master-merge" : "gate-3",
+                kind: isMerged
+                    ? "merged"
+                    : isStandby
+                        ? "standby"
+                        : n.untracked
+                            ? "untracked"
+                            : n.tone === "quiet"
+                                ? "gate"
+                                : n.tone === "running"
+                                    ? "live"
+                                    : "delivered",
+                dashed: isStandby || n.untracked || n.tone === "quiet" || n.tone === "snapshot" || isUnmergedBranch,
                 flow: orcaOnline && n.tone === "running",
             });
-        }
+        });
     }
 
-    // 按源 Y 排序后均匀分配终站左侧锚点，减少连线交叉
     for (const targetId of ["gate-3", "master-merge"] as const) {
         const tBox = targetId === "gate-3" ? gate3Box : masterBox;
         const group = outgoing
@@ -2245,10 +2707,10 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             if (item.corridorExitX !== undefined) {
                 const exitX = FINITE(item.corridorExitX);
                 const yLane = FINITE(item.laneY ?? item.startY);
-                const cSpan = FINITE(Math.max(32, (x2 - exitX) * 0.56));
+                const cSpan = FINITE(Math.max(26, (x2 - exitX) * 0.55));
                 if (item.laneY !== undefined && Math.abs(item.laneY - item.startY) > 6) {
-                    const stepX = FINITE(item.startX + 14);
-                    path = `M ${FINITE(item.startX)} ${FINITE(item.startY)} C ${stepX} ${FINITE(item.startY)}, ${stepX} ${yLane}, ${FINITE(stepX + 14)} ${yLane} L ${exitX} ${yLane} C ${FINITE(exitX + cSpan)} ${yLane}, ${FINITE(x2 - cSpan)} ${y2}, ${x2} ${y2}`;
+                    const stepX = FINITE(item.startX + 13);
+                    path = `M ${FINITE(item.startX)} ${FINITE(item.startY)} C ${stepX} ${FINITE(item.startY)}, ${stepX} ${yLane}, ${FINITE(stepX + 13)} ${yLane} L ${exitX} ${yLane} C ${FINITE(exitX + cSpan)} ${yLane}, ${FINITE(x2 - cSpan)} ${y2}, ${x2} ${y2}`;
                 } else {
                     path = `M ${FINITE(item.startX)} ${yLane} L ${exitX} ${yLane} C ${FINITE(exitX + cSpan)} ${yLane}, ${FINITE(x2 - cSpan)} ${y2}, ${x2} ${y2}`;
                 }
@@ -2272,7 +2734,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         });
     }
 
-    // 4) Gate 3 独立审计 ↓ 合入 master 闭环主干线
+    // 4) 独立验收与待确认 ↓ 合入 master 闭环主干线
     const gx = Math.round(gate3Box.x + gate3Box.w / 2);
     edges.push({
         id: "e:gate-3->master-merge",
@@ -2290,7 +2752,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
     // 顶部岛头单行状态摘要
     let headerSummary: string;
     if (!orcaOnline) {
-        headerSummary = `未连上 Orca${snapshotWorkerNodes.length > 0 ? ` · 保留 ${snapshotWorkerNodes.length} 快照` : ""} · ${gitAgeText}`;
+        headerSummary = `连不上 Orca${snapshotWorkerNodes.length > 0 ? ` · 保留 ${snapshotWorkerNodes.length} 快照` : ""} · ${gitAgeText}`;
     } else if (input.scope.kind === "work") {
         const activeTeams = placedSquads.filter((s) => !s.folded && !s.standbyOnly).length;
         const standbyTeams = placedSquads.length - activeTeams;
@@ -2302,10 +2764,10 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
     } else {
         headerSummary = activeWorkerNodes.length > 0
             ? `${Math.max(1, activeSquadCount)} 团并行 · ${activeWorkerNodes.length} 代理在动 · ${orcaAgeText}`
-            : `0 代理在动${delivered2xNodes.length > 0 ? ` · ${delivered2xNodes.length} 份成果待审` : ""}${gateNodes.length > 0 ? ` · ${gateNodes.length} 项待拍板` : ""}`;
+            : `0 代理在动${deliveredNodes.length > 0 ? ` · ${deliveredNodes.length} 份已交稿待验收` : ""}${gateNodes.length > 0 ? ` · ${gateNodes.length} 项待拍板` : ""}`;
     }
 
-    // 键盘 ↑/↓ 连续巡检顺序：按专家团从上到下组内节点 → Gate 3 → 合入 master → Chief
+    // 键盘 ↑/↓ 切换节点顺序：按专家团从上到下组内节点 → 独立验收 → 合入 master → Chief
     const patrolOrderIds: string[] = [];
     for (const ps of placedSquads) {
         for (const mid of ps.memberIds) {
@@ -2324,6 +2786,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         orcaError,
         orcaFetchedAt,
         gitAvailable,
+        gitError,
         gitFetchedAt,
         headerSummary,
         totalStandbyCount,
@@ -2337,15 +2800,25 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
     };
 }
 
+function isTargetPresentInLayout(layout: SwarmGraphLayout, targetId: string): boolean {
+    if (targetId.startsWith("squad:")) {
+        const sqId = targetId.slice(6);
+        return layout.placedSquads.some((s) => s.id === sqId);
+    }
+    return layout.placedNodes.has(targetId);
+}
+
 /**
- * 计算悬停、选中或「等你拍板」高亮时的双向因果路径集合（根 → 专家团 → 节点 → 审计 / 合入 master）。
+ * 计算悬停、选中或「等你拍板」高亮时的双向因果路径集合（M2 + N2）：
+ * - 先剔除 `placedNodes` 与 `placedSquads` 中已不存在的目标；若全部不存在则直接返回 `null`（画布 100% 恢复清晰，绝不全暗锁死）；
+ * - `gateSpotlight === true` 且无临时悬停覆盖时，同时高亮全部待拍板节点及其因果链路。
  */
 export function computeGraphFocusSets(
     layout: SwarmGraphLayout,
     focusTargetId: string | null,
     gateSpotlight = false,
 ): SwarmGraphFocusSets | null {
-    if (focusTargetId) {
+    if (focusTargetId && isTargetPresentInLayout(layout, focusTargetId)) {
         return mergeFocusTargets(layout, [focusTargetId]);
     }
     if (gateSpotlight && layout.gateNodeIds.length > 0) {
@@ -2354,13 +2827,16 @@ export function computeGraphFocusSets(
     return null;
 }
 
-function mergeFocusTargets(layout: SwarmGraphLayout, targetIds: readonly string[]): SwarmGraphFocusSets {
+function mergeFocusTargets(layout: SwarmGraphLayout, targetIds: readonly string[]): SwarmGraphFocusSets | null {
+    const validTargets = targetIds.filter((tid) => isTargetPresentInLayout(layout, tid));
+    if (validTargets.length === 0) return null;
+
     const nearNodes = new Set<string>();
     const nearSquads = new Set<string>();
     const nearEdges = new Set<string>();
-    const selfIds = new Set<string>(targetIds);
+    const selfIds = new Set<string>(validTargets);
 
-    for (const tid of targetIds) {
+    for (const tid of validTargets) {
         if (tid.startsWith("squad:")) {
             const sqId = tid.slice(6);
             nearSquads.add(sqId);

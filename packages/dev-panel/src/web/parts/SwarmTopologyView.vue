@@ -196,7 +196,7 @@ function pillOfTone(tone: SwarmVisualTone): string {
                         {{ org.owner.label }}
                     </div>
                     <div class="mt-1 text-[12px] text-[var(--text-secondary)]">
-                        方案选型拍板、原语申购定夺、2× 视觉还原验收与总装合流放行。
+                        方案选型拍板、变更申请定夺、2× 视觉还原验收与总装合入放行。
                     </div>
                 </div>
 
@@ -211,22 +211,22 @@ function pillOfTone(tone: SwarmVisualTone): string {
                         {{ org.l0Chief.name }}
                     </div>
                     <div class="tabular mt-1 text-[12px] text-[var(--text-secondary)]">
-                        统筹 {{ snap.cockpit.budget.totalCalls }} 预算池（余 {{ snap.cockpit.budget.availableCalls }}）、双闸滞回扩缩与单通道合流秩序。
+                        统筹 {{ snap.cockpit.budget.totalCalls }} 次调用额度（剩余 {{ snap.cockpit.budget.availableCalls }}）、并发水位调控与单通道合入秩序。
                     </div>
                 </div>
 
                 <div class="paper-box p-4">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-mono text-[11.5px] text-[var(--text-muted)]">{{ org.auditGroup.teamId }} · 独立只读审计</span>
+                        <span class="font-mono text-[11.5px] text-[var(--text-muted)]">{{ org.auditGroup.teamId }} · 独立只读验收</span>
                         <span class="state-pill pill-review tabular">
-                            专用池 {{ snap.cockpit.budget.auditBudget.available }}/{{ snap.cockpit.budget.auditBudget.allocated }}
+                            专用额度 {{ snap.cockpit.budget.auditBudget.available }}/{{ snap.cockpit.budget.auditBudget.allocated }}
                         </span>
                     </div>
                     <div class="font-serif-title mt-1 text-[15.5px] font-semibold text-[var(--text-main)]">
                         {{ org.auditGroup.name }}
                     </div>
                     <div class="mt-1 text-[12px] text-[var(--text-secondary)]">
-                        与实装隔离：执行公共原语查重、12 锚点计算样式核验与 Gate 3 视觉终审。
+                        与实装隔离：执行公共组件变更核对、设计稿与真机实拍独立比对验收。
                     </div>
                 </div>
             </div>
@@ -243,7 +243,7 @@ function pillOfTone(tone: SwarmVisualTone): string {
                                 {{ teamRow.shortCode }} · {{ teamRow.displayName }}
                             </span>
                             <span class="tabular shrink-0 text-[11.5px] text-[var(--text-muted)]">
-                                预算 {{ teamRow.spentCalls }}/{{ teamRow.allocatedCalls }} · 上限 {{ teamRow.maxParallelAgents }}
+                                调用次数 {{ teamRow.spentCalls }}/{{ teamRow.allocatedCalls }} · 上限 {{ teamRow.maxParallelAgents }}
                             </span>
                         </div>
                         <div class="mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]" :title="teamRow.roleSummary">

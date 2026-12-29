@@ -557,7 +557,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage})
                             class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] pt-2"
                         >
                             <span class="text-[12px] text-[var(--text-main)]">
-                                关联原语申购 <strong class="font-mono">{{ relatedReadyCr.requestId }}</strong>（{{ relatedReadyCr.title }}）{{ relatedCrPendingLock ? "已提交收件" : "已过查重待拍板" }}
+                                关联变更申请 <strong class="font-mono">{{ relatedReadyCr.requestId }}</strong>（{{ relatedReadyCr.title }}）{{ relatedCrPendingLock ? "已提交收件" : "已核对待拍板" }}
                             </span>
                             <div class="flex shrink-0 items-center gap-1.5">
                                 <Button

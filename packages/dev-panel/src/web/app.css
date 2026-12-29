@@ -312,13 +312,29 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
 }
+.nbdev-header-search-short {
+    display: none;
+}
 @container nbdev-main (max-width: 1480px) {
     .nbdev-swarm-inline-only {
         display: none !important;
     }
 }
-@container nbdev-main (max-width: 1120px) {
-    .nbdev-header-search-text {
+@container nbdev-main (max-width: 1400px) {
+    .nbdev-header-search-long {
+        display: none;
+    }
+    .nbdev-header-search-short {
+        display: inline;
+    }
+}
+@container nbdev-main (max-width: 1240px) {
+    .nbdev-header-search-short {
+        display: none;
+    }
+}
+@container nbdev-main (max-width: 1020px) {
+    .nbdev-search-trigger .nbdev-kbd-hint {
         display: none;
     }
 }

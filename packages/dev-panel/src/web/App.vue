@@ -1127,7 +1127,7 @@ provide(SHELL_HEADER_KEY, {
                 class="nbdev-island-header nbdev-main-container"
                 data-island-header="true"
             >
-                <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                <div class="flex items-center gap-1.5" :class="activeSwarmHeader ? 'shrink-0' : 'min-w-0 flex-1'">
                     <IconButton
                         v-if="narrow"
                         size="sm"
@@ -1148,14 +1148,14 @@ provide(SHELL_HEADER_KEY, {
                     </Tooltip>
 
                     <!-- 路由上下文区：在 /swarm/:workId 内置多蜂群一步快速切换器 -->
-                    <div class="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
+                    <div class="flex items-center gap-1.5 text-[13px]" :class="activeSwarmHeader ? 'shrink-0' : 'min-w-0 flex-1'">
                         <template v-if="activeSwarmHeader">
                             <a
                                 :href="nowHref()"
-                                class="shrink-0 rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] no-underline hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
+                                class="nbdev-swarm-crumb-prefix shrink-0 rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] no-underline hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
                                 @click="followHeaderLink($event, nowHref())"
                             >此刻</a>
-                            <span class="shrink-0 text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</span>
+                            <span class="nbdev-swarm-crumb-prefix shrink-0 text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</span>
 
                             <Popover
                                 v-model:open="swarmSwitcherOpen"
@@ -1181,8 +1181,45 @@ provide(SHELL_HEADER_KEY, {
                                     </button>
                                 </template>
 
+                                <!-- S5：中等宽度（1440/1280/1024）收起顶栏内联标题/徽标/Work 页后，在下拉顶部常驻提供完整标题、阶段状态徽标与直达 Work 页入口 -->
+                                <div class="mb-1 rounded-[var(--radius-button-md)] bg-[var(--bg-subtle)] px-2.5 py-2" data-testid="swarm-switcher-current-card">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-mono text-[11.5px] font-semibold text-[var(--accent-main)]">
+                                            当前 · {{ activeSwarmHeader.workNumber }}
+                                        </span>
+                                        <span
+                                            class="nbdev-status-chip shrink-0"
+                                            :class="swarmChipToneClass(activeSwarmHeader.badge.tone)"
+                                        >
+                                            <span class="nbdev-status-dot" aria-hidden="true" />
+                                            {{ activeSwarmHeader.badge.label }}
+                                        </span>
+                                    </div>
+                                    <div class="mt-0.5 text-[12.5px] font-semibold leading-[1.35] text-[var(--text-main)]">
+                                        {{ activeSwarmHeader.title }}
+                                    </div>
+                                    <div class="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--divider)] pt-1.5">
+                                        <a
+                                            :href="workHref(activeSwarmHeader.workId)"
+                                            class="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-main)] no-underline hover:underline"
+                                            data-testid="swarm-switcher-work-link"
+                                            @click="swarmSwitcherOpen = false; followHeaderLink($event, workHref(activeSwarmHeader.workId))"
+                                        >
+                                            <span class="i-lucide-folder-git-2 size-3.5 shrink-0" aria-hidden="true" />
+                                            <span>打开 Work 页</span>
+                                        </a>
+                                        <a
+                                            :href="nowHref()"
+                                            class="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-secondary)] no-underline hover:text-[var(--text-main)] hover:underline"
+                                            @click="swarmSwitcherOpen = false; followHeaderLink($event, nowHref())"
+                                        >
+                                            <span>回到此刻总览</span>
+                                        </a>
+                                    </div>
+                                </div>
+
                                 <div class="px-2 pt-1 pb-1.5 text-[11px] font-medium text-[var(--text-muted)]">
-                                    快速切换活跃蜂群（{{ swarms.length }}）
+                                    切换活跃蜂群（{{ swarms.length }}）
                                 </div>
                                 <div class="nbdev-scroll-y flex max-h-72 flex-col gap-0.5">
                                     <button
@@ -1307,7 +1344,7 @@ provide(SHELL_HEADER_KEY, {
                         </a>
                     </nav>
                     <Button
-                        v-else-if="!narrow && mainWritable?.ok && route.name !== 'new' && route.name !== 'now'"
+                        v-else-if="!narrow && mainWritable?.ok && route.name !== 'new'"
                         :as="RouterLink"
                         :to="newHref(route.name === 'work' || route.name === 'task' ? navCurrent.workId : null)"
                         variant="ghost"
@@ -1340,7 +1377,8 @@ provide(SHELL_HEADER_KEY, {
                         @click="openGlobalSearch(route.name === 'search' ? query : undefined)"
                     >
                         <span class="i-lucide-search size-3.5 shrink-0" aria-hidden="true" />
-                        <span class="nbdev-header-search-text hidden sm:inline">搜 Work、蜂群、产物</span>
+                        <span class="nbdev-header-search-long hidden sm:inline">搜 Work、蜂群、产物</span>
+                        <span class="nbdev-header-search-short hidden sm:inline">搜索</span>
                         <kbd class="nbdev-kbd-hint hidden sm:inline">{{ shortcutLabel("K") }}</kbd>
                     </button>
 
@@ -1623,6 +1661,9 @@ provide(SHELL_HEADER_KEY, {
 @container nbdev-main (max-width: 1120px) {
     .nbdev-island-crumb-title {
         max-width: 32em;
+    }
+    .nbdev-swarm-crumb-prefix {
+        display: none;
     }
 }
 @container nbdev-main (max-width: 920px) {

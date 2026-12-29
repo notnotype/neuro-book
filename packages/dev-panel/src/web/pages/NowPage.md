@@ -1,10 +1,10 @@
 ---
-标签: ["state:local", "state:inject", "io:read", "env:route", "env:global", "env:clipboard", "env:portal"]
+标签: ["state:local", "state:inject", "io:read", "env:timer", "env:route", "env:global", "env:clipboard", "env:portal"]
 ---
 
 # NowPage
 
-“此刻”（`/now`，旧地址 `/swarms` 重定向到这里）：全仓实时蜂群监工总览，严格只读。数据主源为 `GET /api/now`（随 `now`、`records`、`activity` 推送即时重取），对仓内已登记的活跃蜂群后台静默预取 `GET /api/swarm/:workId/state` 以在图谱上点亮真实 `2×` 交稿缩略图，并在右侧无遮罩 L2 实况监视窗内按需请求 `GET /api/now/agents/:sessionId/tail` 与 `GET /api/now/checkouts/:key/diff-stat`。
+“此刻”（`/now`，旧地址 `/swarms` 重定向到这里）：全仓实时蜂群监工总览，严格只读。数据主源为 `GET /api/now`（随 `now`、`records`、`activity` 推送即时重取），对仓内已登记的活跃蜂群随 `now` 刷新及每 10 秒持续同步 `GET /api/swarm/:workId/state`（复用 `shouldAcceptSnapshot` 防旧覆盖新，不吞掉错误；在单项目全景视角下若尚未就绪则展示清晰加载/错误重试态，绝不静默退回全仓数据），并在右侧无遮罩 L2 实况监视窗内按需请求 `GET /api/now/agents/:sessionId/tail` 与 `GET /api/now/checkouts/:key/diff-stat`（带 30 秒 TTL 自动重取）。
 
 ## 布局与三档无底槽视图切换
 
@@ -18,11 +18,11 @@
 
 ## 状态与诚实呈现
 
-- **三态诚实语义**：Orca 断开时画布左上显示淡琥珀浮条「未连上 Orca（保留上次快照）」、停止全部活跃流光并将代理转为虚线快照，绝不谎报「0 代理在动」；本地 git 已合入、`2×` 实拍与待答评审板照常亮起可点。
-- **后台轮询 `0ms` 静默更新**：`now` 推送或重取到达时原地更新节点文案与计数，绝不重置用户的画布缩放倍率、平移坐标或当前选中的 L2 监控节点。
-- **零假进度与零写控制**：页面无任何进度百分比，也无派单、暂停或审批写按钮。
+- **三态诚实语义**：Orca 断开时画布左上显示淡琥珀浮条「连不上 Orca（保留上次快照）」、停止全部活跃流光并将代理转为虚线快照，绝不谎报「0 代理在动」；git 暂不可用且有上次快照时展示「git 暂不可用 · 沿用 Xs 前」。
+- **后台轮询 `0ms` 静默更新与视图保活**：`now` 推送或重取到达时按稳定键排序原地更新节点文案与计数，切换至清单视图再切回图谱时完整保留画布缩放倍率与平移坐标。
+- **零假进度与零写控制**：页面无任何进度百分比，也无派单、暂停或审批写按钮；顶栏保留与其他顶层页一致的 `+ 新建` 入口。
 - **隐藏通道理由**：
   - `state:inject`：可选注入 `SHELL_HEADER_KEY` 以向主浮岛唯一 `44px` 岛头登记面包屑、读取已加载的 `OverviewWork[]` 标题并获取岛头挂载槽；缺失时回退页内工具条。
-  - `io:read`：作为页面宿主订阅 `/api/now`、预取活跃蜂群拓扑，并按需拉取选中代理尾巴与工作树 diff-stat。
+  - `io:read` / `env:timer`：作为页面宿主订阅 `/api/now`、每 10 秒及随 `now` 刷新同步活跃蜂群拓扑，并按需拉取选中代理最近动作与工作树 diff-stat。
   - `env:portal`：桌面宽屏下将单行视图切换簇传送至主浮岛 `44px` 岛头 `#nbdev-island-header-slot`；窄屏或无外壳时就地渲染。
-  - `env:global` / `env:clipboard`：监听键盘 `↑/↓` 巡检、`Space` `0ms` 瞬切、`Esc` 收起（卸载即移除），以及在 L2 监视窗复制分支或工作树名。
+  - `env:global` / `env:clipboard`：监听键盘 `↑/↓` 切换节点（仅图谱或开窗态）、`Space` `0ms` 瞬切、`Esc` 收起并还焦点（卸载即移除），以及在 L2 监视窗复制分支或工作树名。

@@ -14,7 +14,8 @@ import {listSwarmAttributionSlices, listSwarmSummaries, type SwarmOwnerItem, typ
 
 const DAY_MS = 24 * 3_600_000;
 const GIT_TTL_MS = 5_000;
-const GIT_TIMEOUT_MS = 3_000;
+const GIT_TIMEOUT_MS = 5_000;
+const GIT_MAX_TRANSIENT_FAILURES = 1;
 const DELIVERED_LIMIT = 40;
 const SUBJECT_LIMIT = 160;
 
@@ -115,18 +116,24 @@ type GitRecent = {available: boolean; error: string | null; fetchedAt: string | 
 export class NowView {
     private recent: GitRecent = {available: false, error: null, fetchedAt: null, tips: []};
     private recentExpires = 0;
+    private gitFailures = 0;
     private reading: Promise<GitRecent> | null = null;
     /** 分支末端是“把 master 并进来”时，它前面那个自己的提交；提交不会变，按提交号留着。 */
     private readonly ownCommits = new Map<string, {subject: string; at: string} | null>();
 
-    constructor(private readonly state: PanelState, private readonly env: NodeJS.ProcessEnv, private readonly log: (message: string) => void) {}
+    constructor(
+        private readonly state: PanelState,
+        private readonly env: NodeJS.ProcessEnv,
+        private readonly log: (message: string) => void,
+        private readonly clock: () => number = Date.now,
+    ) {}
 
     async view(): Promise<NowData> {
         const {state} = this;
         const [live, git] = await Promise.all([state.freshNow(), this.recentTips()]);
         const works = state.records.part.value?.records.works ?? [];
         const slices = listSwarmAttributionSlices(state);
-        const nowMs = Date.now();
+        const nowMs = this.clock();
         const place = (root: string | null, branch: string | null): Placement => ({
             ...attributeLive({root: root === state.context.mainRoot ? null : root, branch}, works, slices),
             checkoutKey: root === null ? null : state.keyOf(root),
@@ -175,18 +182,30 @@ export class NowView {
     }
 
     private recentTips(): Promise<GitRecent> {
-        if (Date.now() < this.recentExpires) return Promise.resolve(this.recent);
-        this.reading ??= this.readTips().catch((error: unknown) => {
-            if (!(error instanceof Error)) throw error;
-            this.log(`读近 24 小时的分支失败，沿用上一次的：${error.message}`);
-            return {...this.recent, available: false, error: "git 读不出最近的分支"};
-        }).then((recent) => {
-            this.recent = recent;
-            this.recentExpires = Date.now() + GIT_TTL_MS;
-            return recent;
-        }).finally(() => {
-            this.reading = null;
-        });
+        if (this.clock() < this.recentExpires) return Promise.resolve(this.recent);
+        this.reading ??= this.readTips()
+            .then((recent) => {
+                this.gitFailures = 0;
+                return recent;
+            })
+            .catch((error: unknown) => {
+                if (!(error instanceof Error)) throw error;
+                this.gitFailures += 1;
+                if (this.recent.fetchedAt !== null && this.gitFailures <= GIT_MAX_TRANSIENT_FAILURES) {
+                    this.log(`读近 24 小时的分支单次失败（第 ${this.gitFailures} 次），继续沿用上次可用快照：${error.message}`);
+                    return {...this.recent, available: true, error: null};
+                }
+                this.log(`读近 24 小时的分支连续失败（第 ${this.gitFailures} 次），沿用上一次快照并标记暂不可用：${error.message}`);
+                return {...this.recent, available: false, error: "git 读不出最近的分支"};
+            })
+            .then((recent) => {
+                this.recent = recent;
+                this.recentExpires = this.clock() + GIT_TTL_MS;
+                return recent;
+            })
+            .finally(() => {
+                this.reading = null;
+            });
         return this.reading;
     }
 
@@ -204,7 +223,7 @@ export class NowView {
             this.git(["rev-list", "--first-parent", "--since=25.hours", MASTER_REF]),
         ]);
         const onMainline = new Set(splitLines(mainline));
-        const cutoff = Date.now() - DAY_MS;
+        const cutoff = this.clock() - DAY_MS;
         const tips: BranchTip[] = [];
         for (const line of splitLines(refs)) {
             const [branch, sha, unix, counts, ...subject] = line.split("\t") as [string, string, string, string, ...string[]];
@@ -217,7 +236,7 @@ export class NowView {
             const own = branch !== master && /^Merge branch '?(?:master|main)'?/u.test(subject.join("\t")) ? await this.ownCommit(sha) : null;
             tips.push({branch, sha, merged, subject: publicText(own?.subject ?? subject.join("\t"), SUBJECT_LIMIT), at: own?.at ?? new Date(atMs).toISOString()});
         }
-        return {available: true, error: null, fetchedAt: new Date().toISOString(), tips};
+        return {available: true, error: null, fetchedAt: new Date(this.clock()).toISOString(), tips};
     }
 
     private async ownCommit(sha: string): Promise<{subject: string; at: string} | null> {

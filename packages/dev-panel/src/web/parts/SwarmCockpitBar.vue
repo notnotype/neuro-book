@@ -66,10 +66,10 @@ const pulseDotClass = computed(() => {
 
 const crBadge = computed(() => {
     if (props.readyCrCount > 0) {
-        return {dot: "dot-review", pill: "pill-review", text: `${props.readyCrCount} 待批`};
+        return {dot: "dot-review", pill: "pill-review", text: `${props.readyCrCount} 项待拍板`};
     }
     if (props.auditCrCount > 0) {
-        return {dot: "dot-standby", pill: "pill-standby", text: `${props.auditCrCount} 查重`};
+        return {dot: "dot-standby", pill: "pill-standby", text: `${props.auditCrCount} 项待核对`};
     }
     return {dot: "dot-merged", pill: "pill-merged", text: "已清"};
 });
@@ -175,7 +175,7 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
             :model-value="activeView"
             size="sm"
             aria-label="总控台主视图切换"
-            class="shrink-0"
+            class="cockpit-view-switch shrink-0"
             :options="viewSwitchOptions"
             @update:model-value="onSelectView"
         />
@@ -191,7 +191,7 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
             @click="emit('toggle-all-standby')"
         >
             <span class="i-lucide-layers size-3.5 shrink-0" aria-hidden="true" />
-            <span>{{ allStandbyExpanded ? `收起 ${standbyCount} 待命` : `+${standbyCount} 待命` }}</span>
+            <span>{{ allStandbyExpanded ? `收起 ${standbyCount}` : `+${standbyCount}` }}<span class="cq-hide-1040"> 待命</span></span>
         </button>
 
         <!-- 等你拍板快捷聚光定位胶囊 -->
@@ -205,29 +205,29 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
             @click="emit('toggle-gate-spotlight')"
         >
             <span class="i-lucide-stamp size-3.5 shrink-0" aria-hidden="true" />
-            <span>等你拍板 ({{ waitingGateCount }})</span>
+            <span><span class="cq-hide-1040">等你</span>拍板 ({{ waitingGateCount }})</span>
         </button>
 
-        <span class="header-vsep" aria-hidden="true" />
+        <span class="header-vsep cq-hide-1040" aria-hidden="true" />
 
-        <!-- 运行脉搏紧凑触发胶囊 -->
+        <!-- 运行状态与剩余调用次数触发胶囊 -->
         <Button
             variant="ghost"
             size="sm"
             class="h-7 shrink-0 gap-1.5 rounded-[var(--radius-pill)] border-[var(--nbdev-island-border)] bg-[var(--bg-panel)] px-2.5 text-[length:12px] text-[color:var(--text-main)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] aria-expanded:border-[var(--border-strong)] tabular-nums"
             :aria-expanded="openPopover === 'pulse'"
             aria-controls="swarm-popover-pulse"
-            title="查看宿主机双闸、预算余量与模型配额水位"
+            title="查看运行状态、剩余调用次数与模型配额水位"
             data-testid="swarm-pulse-trigger"
             @click.stop="emit('toggle-popover', 'pulse')"
         >
             <span class="status-dot" :class="pulseDotClass" aria-hidden="true" />
-            <span class="cq-hide-1180">预算</span>
+            <span class="cq-hide-1320">剩余调用次数</span>
             <span>{{ budget.availableCalls }}/{{ budget.totalCalls }}</span>
             <span class="i-lucide-chevron-down size-3 text-[var(--text-muted)]" aria-hidden="true" />
         </Button>
 
-        <!-- 原语申购与变更审批入口（仅存在申购记录时显示，遵守“此刻没用的就不出现”） -->
+        <!-- 组件与范围变更申请入口（仅存在申请记录时显示） -->
         <Button
             v-if="hasAnyCr"
             variant="ghost"
@@ -235,11 +235,12 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
             class="h-7 shrink-0 gap-1.5 rounded-[var(--radius-control)] border-[var(--nbdev-island-border)] bg-[var(--bg-panel)] px-2 text-[length:12px] text-[color:var(--text-main)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] aria-expanded:border-[var(--border-strong)] tabular-nums"
             :aria-expanded="openPopover === 'cr'"
             aria-controls="swarm-popover-cr"
+            title="查看组件与范围变更申请"
             data-testid="swarm-cr-trigger"
             @click.stop="emit('toggle-popover', 'cr')"
         >
             <span class="status-dot" :class="crBadge.dot" aria-hidden="true" />
-            <span class="cq-hide-1240">申购</span>
+            <span class="cq-hide-1280">变更申请</span>
             <span class="state-pill" :class="crBadge.pill">{{ crBadge.text }}</span>
         </Button>
 
@@ -264,19 +265,19 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
         />
     </div>
 
-    <!-- 舞台内右锚定轻浮层：运行脉搏完整遥测 -->
+    <!-- 舞台内右锚定轻浮层：运行状态与额度 -->
     <section
         v-else
         id="swarm-popover-pulse"
         class="top-anchored-popover glass-popover w-[min(476px,calc(100%-24px))] p-4"
         :data-open="openPopover === 'pulse'"
         :inert="openPopover !== 'pulse' || undefined"
-        aria-label="运行脉搏与资源遥测详情"
+        aria-label="运行状态与额度详情"
         data-testid="swarm-popover-pulse"
         @click.stop
     >
         <div class="flex items-baseline justify-between gap-2 border-b border-[var(--divider)] pb-3">
-            <h2 class="font-serif-title m-0 text-[15.5px] font-semibold text-[var(--text-main)]">运行脉搏与配额水位</h2>
+            <h2 class="font-serif-title m-0 text-[15.5px] font-semibold text-[var(--text-main)]">运行状态与额度</h2>
             <span class="inline-flex items-center gap-1.5 text-[12px]" :class="pulseStatusBanner.toneCls">
                 <span class="status-dot" :class="pulseStatusBanner.dot" aria-hidden="true" />
                 <span>{{ pulseStatusBanner.label }}</span>
@@ -324,7 +325,7 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
 
         <div class="border-b border-[var(--divider)] py-3">
             <div class="mb-2 flex items-center justify-between text-[12px]">
-                <span class="font-medium text-[var(--text-secondary)]">{{ budget.totalCalls }} 槽预算余量</span>
+                <span class="font-medium text-[var(--text-secondary)]">剩余调用次数（共 {{ budget.totalCalls }} 次）</span>
                 <span class="tabular font-medium text-[var(--text-main)]">
                     {{ budget.availableCalls }} / {{ budget.totalCalls }}
                     <span v-if="budget.historicalImport" class="ml-1 text-[11px] font-normal text-[var(--text-muted)]">
@@ -457,13 +458,23 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-warning) 44%, transparent);
 }
 
-@container nbdev-main (max-width: 1240px) {
-    .cq-hide-1240 {
+@container nbdev-main (max-width: 1320px) {
+    .cq-hide-1320 {
         display: none !important;
     }
 }
-@container nbdev-main (max-width: 1180px) {
-    .cq-hide-1180 {
+@container nbdev-main (max-width: 1280px) {
+    .cq-hide-1280 {
+        display: none !important;
+    }
+}
+@container nbdev-main (max-width: 1120px) {
+    .cockpit-view-switch :deep([role="radio"] > span:first-child) {
+        display: none;
+    }
+}
+@container nbdev-main (max-width: 1040px) {
+    .cq-hide-1040 {
         display: none !important;
     }
 }

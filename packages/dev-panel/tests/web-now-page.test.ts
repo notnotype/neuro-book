@@ -89,7 +89,7 @@ describe("此刻页（默认活态图谱 + 无遮罩 L2 监视窗 + 清单视图
         );
         const offlineBanner = broken.querySelector('[data-testid="swarm-orca-offline-banner"]');
         expect(offlineBanner).not.toBeNull();
-        expect(offlineBanner?.textContent).toContain("未连上 Orca");
+        expect(offlineBanner?.textContent).toContain("连不上 Orca");
         expect(broken.querySelector('[data-node-id="chief"]')?.textContent).not.toContain("0 代理在动");
 
         // 无灰底槽 ViewSwitch 0ms 切换到清单视图
@@ -112,12 +112,17 @@ describe("此刻页（默认活态图谱 + 无遮罩 L2 监视窗 + 清单视图
         expect(host.querySelector("[data-now-source-error]")).toBeNull();
     });
 
-    test("无遮罩右侧 L2 实况监视窗连续点切两个画布节点：慢回包不会污染后选中的节点尾巴", async () => {
+    test("无遮罩右侧 L2 实况监视窗连续点切两个画布节点：慢回包不会污染后选中的节点尾巴，且动作倒序最新在上、读取时间独立展示", async () => {
         const slow = gate();
-        const entry = (text: string) => ({available: true, error: null, fetchedAt: null, entries: [{kind: "message", text}]});
+        const entry = (texts: string[]) => ({
+            available: true,
+            error: null,
+            fetchedAt: "2026-12-29T16:40:05.000Z",
+            entries: texts.map((text) => ({kind: "message", text})),
+        });
         const host = await mountNow(
             nowData({workingNow: [agent("a"), agent("b")]}),
-            (id) => (id === "a" ? {data: entry("甲的动作尾巴"), wait: slow.promise} : {data: entry("乙的动作尾巴")}),
+            (id) => (id === "a" ? {data: entry(["甲的动作"]), wait: slow.promise} : {data: entry(["乙的旧动作", "乙的最新动作"])}),
         );
 
         const graphNode = (id: string) => host.querySelector<HTMLButtonElement>(`[data-node-id="agent:${id}"]`)!;
@@ -126,13 +131,87 @@ describe("此刻页（默认活态图谱 + 无遮罩 L2 监视窗 + 清单视图
         // 左侧图谱无遮罩，直接点第二个节点秒切监控目标
         graphNode("b").click();
         await waitUntil(
-            "L2 监视窗出现乙的动作尾巴",
-            () => host.querySelector('[data-testid="swarm-l2-tail-list"]')?.textContent?.includes("乙的动作尾巴") === true,
+            "L2 监视窗出现乙的最近动作",
+            () => host.querySelector('[data-testid="swarm-l2-tail-list"]')?.textContent?.includes("乙的最新动作") === true,
             {timeoutMs: 3_000},
         );
         slow.open();
         await nextTick();
-        expect(host.querySelector('[data-testid="swarm-l2-body"]')?.textContent).not.toContain("甲的动作尾巴");
+        expect(host.querySelector('[data-testid="swarm-l2-body"]')?.textContent).not.toContain("甲的动作");
+
+        // S6：第一行必须是最新一条（#2 乙的最新动作），读取时间独立显示在列表上方
+        const items = [...host.querySelectorAll('[data-testid="swarm-l2-tail-list"] li')];
+        expect(items[0]?.textContent).toContain("#2");
+        expect(items[0]?.textContent).toContain("乙的最新动作");
+        expect(items[1]?.textContent).toContain("#1");
+        expect(host.querySelector('[data-testid="swarm-l2-tail-fetched-at"]')?.textContent).toContain("读取于");
+
+        // M6：切到清单视图后按 Esc 同样能关闭已打开的 L2 监视窗；N5：焦点在输入框里按 Esc 不误关监视窗
+        graphNode("b").click();
+        await nextTick();
+        expect(host.querySelector('[data-testid="swarm-live-inspector"]')?.getAttribute("data-open")).toBe("true");
+        const fakeInput = document.createElement("input");
+        host.appendChild(fakeInput);
+        fakeInput.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await nextTick();
+        expect(host.querySelector('[data-testid="swarm-live-inspector"]')?.getAttribute("data-open")).toBe("true");
+
+        host.querySelector<HTMLButtonElement>('[data-testid="now-view-list"]')!.click();
+        await nextTick();
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await nextTick();
+        expect(host.querySelector('[data-testid="swarm-live-inspector"]')?.getAttribute("data-open")).toBe("false");
+    });
+
+    test("M5：切到单项目编排全景而蜂群接口报错时，展示错误态与重试按钮，严禁静默退回全仓数据冒充", async () => {
+        ctx.env.respond((call) => {
+            if (call.url === "/api/swarm/w00076-ui-fidelity-and-ux-overhaul/state") {
+                return {status: 500, errors: [{code: "read_failed", message: "蜂群账本读取超时"}]};
+            }
+            return undefined;
+        });
+        const host = await mountNow(
+            nowData({
+                workingNow: [agent("other-work")],
+                swarms: [{
+                    workId: "w00076-ui-fidelity-and-ux-overhaul",
+                    workNumber: "w00076",
+                    title: "UI 还原蜂群",
+                    lifecyclePhase: "running",
+                    source: "standby-config",
+                    isolatedWritable: true,
+                    activeAgents: 1,
+                    externalObserved: 0,
+                    hardCap: 16,
+                    totalNodes: 7,
+                    mergedNodes: 0,
+                    trainTotal: 7,
+                    deliveredNodes: 1,
+                    budgetAvailable: 200,
+                    budgetTotal: 256,
+                    readyCrCount: 0,
+                    auditCrCount: 0,
+                    needsOwnerCount: 0,
+                    ownerItems: [],
+                    awaitingFinalMerge: false,
+                    updatedAt: "2026-12-29T00:00:00.000Z",
+                    liveAgentCount: 1,
+                }],
+            }),
+        );
+
+        // /api/swarm/w00076.../state 未配置响应（返回 404 错误），点击切换到 w00076 编排全景
+        host.querySelector<HTMLButtonElement>('[data-testid="now-view-swarm-w00076"]')!.click();
+        await waitUntil(
+            "展示 w00076 编排全景读取失败态",
+            () => host.querySelector('[data-testid="now-work-swarm-loadstate"]')?.textContent?.includes("w00076") === true,
+            {timeoutMs: 3_000},
+        );
+        const loadBox = host.querySelector('[data-testid="now-work-swarm-loadstate"]')!;
+        expect(loadBox.textContent).toContain("重试");
+        // 画布处于隐藏保护态，绝不用其它会话冒充 w00076 拓扑
+        const graphEl = host.querySelector<HTMLElement>('[data-testid="swarm-live-graph"]')!;
+        expect(graphEl.style.display).toBe("none");
     });
 
     test("清单视图（?view=list）换着点开两个代理：慢回包不会落到后点的那一行里", async () => {
