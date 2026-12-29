@@ -216,12 +216,12 @@ function onReplyKeydown(event: KeyboardEvent): void {
 
 <style scoped>
 .acv-delegates {
-    --radius-panel: 16px;
-    --radius-menu: 14px;
-    --radius-control: 12px;
-    --radius-button-md: 10px;
-    --radius-button-sm: 8px;
-    --radius-window: 16px;
+    --radius-panel: 12px;
+    --radius-menu: 10px;
+    --radius-control: 8px;
+    --radius-button-md: 8px;
+    --radius-button-sm: 6px;
+    --radius-window: 14px;
     container-type: inline-size;
     position: relative;
     display: flex;

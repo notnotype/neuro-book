@@ -3,6 +3,7 @@ import {createKernelTranscript} from "@notnotype/nb-agent-ui";
 import {agentRef} from "@notnotype/nb-agent-ui";
 import type {AgentConversationContext, MessageView, PendingInputView, ToolCallView} from "@notnotype/nb-agent-ui";
 import type {LabFixtureDefinition} from "../define";
+import {SHELL_APPROVAL, SHELL_GROUPS, SHELL_HANDY, SHELL_MODELS, SHELL_ROLES, shellEffortOf} from "./composer.scenes";
 import {harnessReplayEvents} from "./harness-replay";
 import {
     answerMessages,
@@ -644,27 +645,221 @@ export const agentConversationViewScenes: Scene[] = [
     },
     ...botWelcomeScenes(),
     ...roleRowScenes(),
-    {
-        id: "model-notice-role",
-        label: "模型用不了：角色没绑定，提示卡写出角色，按钮去绑定",
-        input: {
-            props: {
-                ctx: conversationContext({availability: {status: "profile-unavailable", title: "“写作”角色还没绑定模型", message: "主创用“写作”角色的模型对话。", icon: "i-lucide-link-2-off", actions: [{id: "bind-role", label: "去绑定"}]}}),
-                newSession: true,
-                teleportTarget: false, locale: "zh-CN",
+    ...(() => {
+        const providerIcon = (key: string, fallback: string) => ({kind: "key" as const, set: "provider" as const, key, fallback});
+        const fullFaultComposer = (patch: Partial<AgentConversationContext["composer"]>): AgentConversationContext["composer"] => ({
+            ...conversationContext().composer,
+            roles: SHELL_ROLES,
+            models: SHELL_MODELS,
+            groups: SHELL_GROUPS,
+            handy: SHELL_HANDY,
+            modes: MODES,
+            approval: SHELL_APPROVAL,
+            effort: shellEffortOf("low"),
+            ...patch,
+        });
+        const fullInteraction = {...conversationContext().interaction, canManageModels: true};
+        const roleUnboundCtx = (): AgentConversationContext => conversationContext({
+            messages: answerMessages,
+            interaction: fullInteraction,
+            usage: {...conversationContext().usage, ...USAGE},
+            availability: {
+                status: "profile-unavailable",
+                title: "“设定考据”还没选模型",
+                message: "主创默认用“设定考据”的模型对话。",
+                icon: "i-lucide-link-2-off",
+                actions: [{id: "bind-role", label: "去选模型"}],
             },
-            model: {viewMode: "turns"},
-        },
-    },
+            composer: fullFaultComposer({
+                modelKey: "role:lore",
+                effectiveModel: null,
+                effort: {kind: "none", levels: [], canOff: false, verified: true, value: null, source: null, follow: null},
+                draft: {text: "帮我检查 [第三章 雨夜](chapter://c3) 的铺垫节奏，把冗余的回忆压紧。", version: 1},
+            }),
+        });
+        const enRoles = SHELL_ROLES.map((role) => {
+            const names: Record<string, string> = {"role:tiny": "Tiny", "role:fast": "Fast", "role:main": "Main", "role:deep": "Deep", "role:compaction": "Compaction", "role:lore": "Lore"};
+            return role.key === "role:main"
+                ? {...role, name: "Main", modelLabel: "GPT-5.4", modelIcon: providerIcon("openrouter", "OpenRouter"), effort: "low"}
+                : {...role, name: names[role.key] ?? role.name};
+        });
+        const enApproval: NonNullable<AgentConversationContext["composer"]["approval"]> = {
+            options: [
+                {key: "ask", label: "Ask before edits", description: "Ask before writing files or running commands", icon: "i-lucide-shield-question"},
+                {key: "yolo", label: "Auto-approve", description: "Run file edits and commands directly", icon: "i-lucide-zap"},
+            ],
+            value: "ask",
+        };
+        const enModes = [
+            {key: "normal", label: "Normal", icon: "i-lucide-feather"},
+            {key: "discuss", label: "Discuss", icon: "i-lucide-messages-square"},
+            {key: "plan", label: "Plan", icon: "i-lucide-clipboard-list"},
+        ];
+
+        return [
+            {
+                id: "model-notice-role",
+                label: "模型故障纸签（角色未选模型）：悬停框上、保留草稿可改，下方角色选择器原位状态点引导切换",
+                input: {
+                    props: {ctx: roleUnboundCtx(), statusBar: true, newSession: true, viewSwitch: true, teleportTarget: false, locale: "zh-CN" as const},
+                    model: {viewMode: "turns" as const},
+                },
+            },
+            {
+                id: "model-fault-role-unbound",
+                label: "模型故障纸签（角色未绑定模型）：满血 Composer + 独立呼吸轻浮纸签 + 原位状态点",
+                input: {
+                    props: {ctx: roleUnboundCtx(), statusBar: true, newSession: true, viewSwitch: true, teleportTarget: false, locale: "zh-CN" as const},
+                    model: {viewMode: "turns" as const},
+                },
+            },
+            {
+                id: "model-fault-key-rejected",
+                label: "模型故障纸签（发话后密钥被拒 401）：流内低噪交代 + 保留草稿与 #1 参考图 + 模型触发器危险圆点",
+                input: {
+                    props: {
+                        ctx: conversationContext({
+                            messages: [
+                                ...answerMessages,
+                                {kind: "user", id: "fk-u", timestamp: FAILURE_NOW - 20_000, intent: "normal", blocks: [{kind: "text", text: "顺着刚才的节奏，把算盘珠子那句改得更冷一些。"}], contentOmitted: false},
+                                {kind: "error", id: "fk-e", timestamp: FAILURE_NOW - 18_000, message: agentRef("harness.causeLine.auth"), retryable: false},
+                            ],
+                            interaction: fullInteraction,
+                            usage: {...conversationContext().usage, ...USAGE},
+                            composer: fullFaultComposer({
+                                roles: SHELL_ROLES.map((role) => (role.key === "role:main" ? {...role, modelLabel: "GPT-5.4", modelIcon: providerIcon("openrouter", "OpenRouter"), effort: "low"} : role)),
+                                modelKey: "role:main",
+                                effectiveModel: "GPT-5.4",
+                                resume: "error-fix",
+                                draft: {text: "另外对照这张草图 ![image #1](session://attachments/人物关系草图.png) 核对方位。", version: 1},
+                                fault: {
+                                    tone: "danger",
+                                    title: "OpenRouter 密钥被拒（401）",
+                                    message: "换好密钥后点“已恢复，继续”，或在下方换用其他模型。",
+                                    icon: "i-lucide-key-round",
+                                    actions: [{id: "set-key", label: "去换密钥"}, {id: "dismiss-fault", label: "已恢复，继续"}],
+                                },
+                            }),
+                        }),
+                        statusBar: true,
+                        newSession: true,
+                        viewSwitch: true,
+                        teleportTarget: false, locale: "zh-CN" as const,
+                    },
+                    model: {viewMode: "turns" as const},
+                },
+            },
+            {
+                id: "model-fault-quota",
+                label: "模型故障纸签（发话后额度用完）：独立呼吸轻浮纸签 + 流内极简单行交代 + 满血 Composer",
+                input: {
+                    props: {
+                        ctx: conversationContext({
+                            messages: [
+                                ...answerMessages,
+                                {kind: "user", id: "fq-u", timestamp: FAILURE_NOW - 20_000, intent: "normal", blocks: [{kind: "text", text: "把结尾最后三句重写一版。"}], contentOmitted: false},
+                                {kind: "error", id: "fq-e", timestamp: FAILURE_NOW - 18_000, message: agentRef("harness.causeLine.quota"), retryable: false},
+                            ],
+                            interaction: fullInteraction,
+                            usage: {...conversationContext().usage, ...USAGE},
+                            composer: fullFaultComposer({
+                                roles: SHELL_ROLES.map((role) => (role.key === "role:main" ? {...role, modelLabel: "DeepSeek Chat", modelIcon: providerIcon("deepseek", "DeepSeek"), effort: "low"} : role)),
+                                modelKey: "role:main",
+                                effectiveModel: "DeepSeek Chat",
+                                resume: "error-fix",
+                                draft: {text: "不用加环境描写，只留动作。", version: 1},
+                                fault: {
+                                    title: "DeepSeek 额度或余额已用完",
+                                    message: "充值后点“已恢复，继续”，或在下方换用其他模型。",
+                                    icon: "i-lucide-gauge",
+                                    actions: [{id: "check-provider", label: "去查看服务商"}, {id: "dismiss-fault", label: "已恢复，继续"}],
+                                },
+                            }),
+                        }),
+                        statusBar: true,
+                        newSession: true,
+                        viewSwitch: true,
+                        teleportTarget: false, locale: "zh-CN" as const,
+                    },
+                    model: {viewMode: "turns" as const},
+                },
+            },
+            {
+                id: "model-fault-disabled",
+                label: "模型故障纸签（模型已停用）：一步重新启用或在下方角色模型器直接切换",
+                input: {
+                    props: {
+                        ctx: conversationContext({
+                            messages: answerMessages,
+                            interaction: fullInteraction,
+                            usage: {...conversationContext().usage, ...USAGE},
+                            availability: {
+                                status: "profile-unavailable",
+                                title: "当前模型 Claude Opus 4.5 已停用",
+                                message: "重新启用该模型，或在下方换用其他可用模型。",
+                                icon: "i-lucide-ban",
+                                actions: [{id: "enable-model", label: "重新启用"}],
+                            },
+                            composer: fullFaultComposer({
+                                modelKey: "anthropic/claude-opus-4-5",
+                                effectiveModel: "Claude Opus 4.5",
+                                effort: shellEffortOf("medium"),
+                                draft: {text: "继续看第五章的伏笔清单。", version: 1},
+                            }),
+                        }),
+                        statusBar: true,
+                        newSession: true,
+                        viewSwitch: true,
+                        teleportTarget: false, locale: "zh-CN" as const,
+                    },
+                    model: {viewMode: "turns" as const},
+                },
+            },
+            {
+                id: "model-fault-en",
+                label: "模型故障纸签（英文界面，按 390px 宽看折行）",
+                input: {
+                    props: {
+                        ctx: conversationContext({
+                            messages: answerMessages,
+                            interaction: fullInteraction,
+                            usage: {...conversationContext().usage, ...USAGE},
+                            composer: fullFaultComposer({
+                                roles: enRoles,
+                                modes: enModes,
+                                approval: enApproval,
+                                effort: shellEffortOf("low", "Main"),
+                                modelKey: "role:main",
+                                effectiveModel: "GPT-5.4",
+                                resume: "error-fix",
+                                draft: {text: "Tighten the rainy-night dialogue in chapter three.", version: 1},
+                                fault: {
+                                    tone: "danger",
+                                    title: "OpenRouter rejected the API key (401)",
+                                    message: "Update the key and click “Fixed, continue”, or switch models below.",
+                                    icon: "i-lucide-key-round",
+                                    actions: [{id: "set-key", label: "Update key"}, {id: "dismiss-fault", label: "Fixed, continue"}],
+                                },
+                            }),
+                        }),
+                        statusBar: true,
+                        newSession: true,
+                        viewSwitch: true,
+                        teleportTarget: false, locale: "en-US" as const,
+                    },
+                    model: {viewMode: "turns" as const},
+                },
+            },
+        ];
+    })(),
     {
         id: "model-notice-provider",
-        label: "模型用不了：一家服务商都没有，第一屏上压着“添加服务商”",
+        label: "已开空会话且一家服务商都没有：框顶内嵌“接上模型”眉区",
         input: {
             props: {
                 ctx: conversationContext({
-                    session: null,
                     messages: [],
-                    availability: {status: "profile-unavailable", title: "还没有可用的模型", message: "先添加一个服务商（DeepSeek、OpenAI、本机的 Ollama 都行），再回来对话。", icon: "i-lucide-plug-zap", actions: [{id: "add-provider", label: "添加服务商"}]},
+                    availability: {status: "profile-unavailable", title: "还没有可用的模型", message: "先添加一个服务商（DeepSeek、OpenAI、本机的 Ollama 都行），再回来对话。", icon: "i-lucide-plug-zap", actions: [{id: "connect-model", label: "接上模型"}]},
                 }),
                 newSession: true, draftProfile: {name: "主创", icon: "i-lucide-feather"},
                 welcome: {title: "NeuroBook 创作工作区", recent: [], total: 0, starters: WELCOME_STARTERS},

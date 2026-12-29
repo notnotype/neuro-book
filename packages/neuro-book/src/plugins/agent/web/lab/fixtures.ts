@@ -231,6 +231,8 @@ export const fixtures: LabFixture[] = [
         component: "ModelDoor",
         scenes: [
             {id: "default", label: "还没有模型：插图、一句话与“接上模型”", input: {props: {name: "星璃"}}},
+            {id: "full-page", label: "编辑区整页对话：统一极简第一屏（单“接上模型”入口）", input: {props: {name: "星璃"}}},
+            {id: "other-bot", label: "非星璃 Bot：用该 Bot 自己的头像", input: {props: {name: "织女", avatar: `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='32' fill='#dce7f5'/><circle cx='32' cy='26' r='11' fill='#4b6b94'/><path d='M14 56c3-11 11-16 18-16s15 5 18 16' fill='#4b6b94'/></svg>")}`}}},
             {id: "english", label: "英文界面", input: {props: {name: "Lyra"}}},
             {id: "default-narrow", label: "390px 宽", input: {props: {name: "星璃"}}},
         ],
@@ -252,6 +254,7 @@ export const fixtures: LabFixture[] = [
         component: "ContactCover",
         scenes: [
             {id: "no-model", label: "还没有模型：第一屏", input: {props: {cover: {kind: "no-model", name: "星璃"}}}},
+            {id: "no-model-page", label: "编辑区整页对话：统一第一屏盖层（底层对话淡出、无双按钮）", input: {props: {cover: {kind: "no-model", name: "星璃"}}}},
             {id: "no-model-narrow", label: "还没有模型、390px 宽", input: {props: {cover: {kind: "no-model", name: "星璃"}}}},
             {id: "no-model-pending", label: "点了联系人才发现没有模型", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "no-model"}}}}},
             {id: "opening", label: "正在打开", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "opening"}}}}},

@@ -108,11 +108,11 @@ onBeforeUnmount(() => {
 <style scoped>
 /* 独立挂载与嵌入态统一采用 Bot 面板分层圆角与克制纸面阴影；高度由宿主容器通过 `--acv-wizard-max-height` 约束，独立展示给足 640px 阅读空间，不再被小视口的 60cqh 压扁。 */
 .acv-wizard-frame {
-    --radius-panel: 16px;
-    --radius-control: 12px;
-    --radius-button-md: 10px;
-    --radius-button-sm: 8px;
-    --radius-tag: 6px;
+    --radius-panel: 12px;
+    --radius-control: 8px;
+    --radius-button-md: 8px;
+    --radius-button-sm: 6px;
+    --radius-tag: 5px;
     display: flex;
     max-height: var(--acv-wizard-max-height, 640px);
     overflow: hidden;

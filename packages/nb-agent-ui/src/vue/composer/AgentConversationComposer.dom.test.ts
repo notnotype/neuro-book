@@ -570,6 +570,24 @@ describe("AgentRoleModelPicker", () => {
         });
     });
 
+    it("按角色 ↔ 全部模型切页：data-model-picker-view 随页签切换，不打断搜索展开与收起", async () => {
+        const picker = await open();
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("roles");
+        inside("[data-model-picker-pages] button:last-child").click();
+        await nextTick();
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("models");
+        const input = await search("DeepSeek");
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("search");
+        expect(document.activeElement).toBe(input);
+        inside("[data-model-picker-search-close]").click();
+        await nextTick();
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("models");
+        inside("[data-model-picker-pages] button:first-child").click();
+        await nextTick();
+        expect(inside("[data-model-picker-view]").dataset.modelPickerView).toBe("roles");
+        picker.unmount();
+    });
+
     it("图标只是视图里的键：表晚到时首字母块换成图标，不用重建视图", async () => {
         const table = shallowRef<Record<string, string>>({});
         const Host = defineComponent({
@@ -630,19 +648,132 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
     }
     const placeholder = (wrapper: ReturnType<typeof mount>) => wrapper.get("textarea").attributes("placeholder");
 
-    it("模型用不了时是提示卡：标题、说明、第一个动作是主按钮，点了发 availability.act；占位写标题，原因优先于中断后继续", async () => {
+    it("模型配置解析失败时内嵌故障眉区：不锁输入框、保留草稿可编辑，发送与继续停用并写明原因；点修复发 availability.act，点推荐模型发 model.set", async () => {
         const {wrapper, actions} = mountWith(ctx({
-            availability: {status: "profile-unavailable", title: "“深度”角色还没绑定模型", message: "主创用“深度”角色的模型对话。", icon: "i-lucide-link-2-off", actions: [{id: "bind-role", label: "去绑定"}]},
-            composer: {resume: "interrupted"},
+            availability: {
+                status: "profile-unavailable",
+                title: "“深度”还没选模型",
+                message: "主创默认用“深度”的模型对话。",
+                icon: "i-lucide-link-2-off",
+                actions: [{id: "bind-role", label: "去选模型"}],
+                alternatives: [
+                    {modelKey: "deepseek/v3.2", label: "DeepSeek V3.2"},
+                    {modelKey: "anthropic/sonnet", label: "Claude Sonnet 4.5"},
+                ],
+            },
+            composer: {
+                resume: "interrupted",
+                draft: {text: "先保留这段打好的草稿", version: 1},
+            },
         }));
-        const card = wrapper.get("[data-notice-card]");
-        expect(card.get(".acv-notice-card__title").text()).toBe("“深度”角色还没绑定模型");
-        expect(card.get(".acv-notice-card__message").text()).toBe("主创用“深度”角色的模型对话。");
+        const card = wrapper.get("[data-fault-brow] [data-notice-card]");
+        expect(wrapper.find(".acv-composer__frame [data-notice-card]").exists()).toBe(false);
+        expect(card.attributes("data-fault-tone")).toBe("warning");
+        expect(card.get(".acv-notice-card__title").text()).toBe("“深度”还没选模型");
+        expect(card.get(".acv-notice-card__message").text()).toBe("主创默认用“深度”的模型对话。");
         expect(card.find(".i-lucide-link-2-off").exists()).toBe(true);
-        expect(placeholder(wrapper)).toBe("“深度”角色还没绑定模型");
+        // 极简单层轻浮纸签不再堆冗余换模芯片排，改由下方模型选择触发器点亮原位状态圆点与语调描边。
+        expect(card.find("[data-fault-alternative]").exists()).toBe(false);
+        const pickerTrigger = wrapper.get("[data-model-picker]");
+        expect(pickerTrigger.attributes("data-fault-tone")).toBe("warning");
+        expect(pickerTrigger.find("[data-model-picker-fault-dot]").exists()).toBe(true);
+        // 输入框绝不锁死成只读，草稿原样留着且可继续编辑。
+        expect(wrapper.get("[data-agent-composer]").attributes("data-readonly")).toBeUndefined();
+        const textarea = wrapper.get("textarea");
+        expect(textarea.attributes("readonly")).toBeUndefined();
+        expect(textarea.attributes("disabled")).toBeUndefined();
+        expect((textarea.element as HTMLTextAreaElement).value).toBe("先保留这段打好的草稿");
+        expect(placeholder(wrapper)).toBe("上次运行已中断。按回车继续，或输入内容后继续");
+        // 发送键被拦住且悬停写明故障原因，回车不提交、不清空草稿。
+        const sendBtn = wrapper.get(".acv-composer__primary");
+        expect(sendBtn.attributes("disabled")).toBeDefined();
+        expect(sendBtn.attributes("title")).toBe("“深度”还没选模型");
+        await textarea.trigger("keydown", {key: "Enter"});
+        expect(actions).toEqual([]);
+        expect((textarea.element as HTMLTextAreaElement).value).toBe("先保留这段打好的草稿");
+
         await card.get("[data-availability-action='bind-role']").trigger("click");
-        expect(actions).toEqual([{type: "availability.act", action: "bind-role"}]);
-        expect(wrapper.find("textarea").attributes("readonly") ?? wrapper.find("textarea").attributes("disabled")).toBeDefined();
+        expect(actions).toEqual([
+            {type: "availability.act", action: "bind-role"},
+        ]);
+        wrapper.unmount();
+    });
+
+    it("发话后遇到运行时模型故障（composer.fault）：独立危险语调纸签悬停框上，保留草稿与图片附件，模型触发器联动危险状态点", async () => {
+        const {wrapper, actions} = mountWith(ctx({
+            composer: {
+                roles: [{key: "role:main", name: "主力", axis: "gradient", isDefault: true, modelLabel: "GPT-5.4", effort: "low"}],
+                modelKey: "role:main",
+                effectiveModel: "GPT-5.4",
+                resume: "error-fix",
+                draft: {text: "对照 ![image #1](sessions://s1/home/attachments/a.png) 再核对一次", version: 1},
+                fault: {
+                    tone: "danger",
+                    title: "OpenRouter 密钥被拒（401）",
+                    message: "换好密钥后点“已恢复，继续”，或在下方换用其他模型。",
+                    icon: "i-lucide-key-round",
+                    actions: [{id: "set-key", label: "去换密钥"}, {id: "dismiss-fault", label: "已恢复，继续"}],
+                    alternatives: [{modelKey: "deepseek/chat", label: "DeepSeek Chat"}],
+                },
+            },
+        }));
+        const card = wrapper.get("[data-fault-brow] [data-notice-card]");
+        expect(wrapper.find(".acv-composer__frame [data-notice-card]").exists()).toBe(false);
+        expect(card.attributes("data-fault-tone")).toBe("danger");
+        expect(card.get(".acv-notice-card__title").text()).toBe("OpenRouter 密钥被拒（401）");
+        expect(card.find("[data-fault-alternative]").exists()).toBe(false);
+        const roleTrigger = wrapper.get("[data-model-picker]");
+        expect(roleTrigger.attributes("data-fault-tone")).toBe("danger");
+        expect(roleTrigger.find("[data-model-picker-fault-dot]").exists()).toBe(true);
+        expect(wrapper.get("textarea").attributes("readonly")).toBeUndefined();
+        expect(wrapper.get(".acv-composer__primary").attributes("disabled")).toBeDefined();
+        expect(wrapper.get(".acv-composer__primary").attributes("title")).toBe("OpenRouter 密钥被拒（401）");
+        await card.get("[data-availability-action='set-key']").trigger("click");
+        expect(actions).toEqual([{type: "availability.act", action: "set-key"}]);
+        wrapper.unmount();
+    });
+
+    it("模型故障态放行不依赖当前故障模型的斜杠命令（/clear、/new 等），并支持点“已恢复，继续”次要动作", async () => {
+        const {wrapper, actions} = mountWith(ctx({
+            composer: {
+                resume: "error-fix",
+                fault: {
+                    title: "DeepSeek 额度或余额已用完",
+                    message: "充值或恢复额度后即可继续发话。",
+                    icon: "i-lucide-gauge",
+                    actions: [{id: "check-provider", label: "去查看服务商"}, {id: "dismiss-fault", label: "已恢复，继续"}],
+                },
+            },
+        }));
+        // 次要动作按钮“已恢复，继续”照常发出 availability.act。
+        await wrapper.get("[data-availability-action='dismiss-fault']").trigger("click");
+        expect(actions.splice(0)).toEqual([{type: "availability.act", action: "dismiss-fault"}]);
+
+        // 普通文字与依赖模型推理的 `/compact` 在故障未解除时仍被拦下。
+        const input = wrapper.get("textarea");
+        await input.setValue("继续往下写");
+        actions.splice(0);
+        expect(wrapper.get(".acv-composer__primary").attributes("disabled")).toBeDefined();
+        await input.trigger("keydown", {key: "Enter"});
+        expect(actions).toEqual([]);
+
+        await input.setValue("/compact");
+        actions.splice(0);
+        expect(wrapper.get(".acv-composer__primary").attributes("disabled")).toBeDefined();
+        await input.trigger("keydown", {key: "Enter"});
+        expect(actions).toEqual([]);
+
+        // 不依赖当前故障模型推理的 `/clear` 与 `/new`：发送键解锁，回车与点击发送均可执行。
+        await input.setValue("/clear");
+        actions.splice(0);
+        expect(wrapper.get(".acv-composer__primary").attributes("disabled")).toBeUndefined();
+        await input.trigger("keydown", {key: "Enter"});
+        expect(actions.splice(0)).toEqual([{type: "command.run", name: "clear", argsText: ""}]);
+
+        await input.setValue("/new");
+        actions.splice(0);
+        await wrapper.get(".acv-composer__primary").trigger("click");
+        expect(actions.splice(0)).toEqual([{type: "command.run", name: "new", argsText: ""}]);
         wrapper.unmount();
     });
 
