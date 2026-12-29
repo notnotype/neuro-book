@@ -14,6 +14,8 @@
 - 通知队列的 `notify` 加 `background`：不是用户刚才的操作引起的通知，对话框开着时发出也不盖在它上面。
 - `useOpenOverlay(open)`（`@notnotype/nb-ui/composables`）：不用 nb-ui 的对话框组件、自己铺满窗口的页面登记一次，通知就会给它让位。
 - `DropdownMenu` 加 `returnFocus`：收起后还焦点之前问一次宿主，选中的命令已经换到别处时可以不还给触发器。
+- `AnchoredPopover` 加 `solid`：浮层用实底、不带背景模糊，给里面有持续动画的浮层用。
+- 主题变量 `--sky-*`（`nbThemeSkyTokens`）：对话里思考控件的三套星空配色，亮暗各一套，主题可以覆盖。
 
 ### 改动
 

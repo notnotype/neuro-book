@@ -142,6 +142,21 @@
         },
         "antigravityEffort": {
             "title": "思考等级"
+        },
+        "thinkingStyle": {
+            "title": "思考动效样式",
+            "description": "选模型时，思考深度滑杆背后的动画",
+            "choices": {
+                "armillary": {
+                    "title": "星渊天仪"
+                },
+                "star-river": {
+                    "title": "星轨聚能"
+                },
+                "eclipse": {
+                    "title": "日冕望渊"
+                }
+            }
         }
     },
     "settingsSections": {
@@ -177,7 +192,8 @@
                 "approval": "审批模式、松紧、动手前先问、每次先问、全部放行",
                 "resume": "继续时怎么发暂停的待发消息、待发消息",
                 "subagents": "子代理最多几层、每个会话同时的子代理",
-                "jobs": "同时在跑的任务、后台任务、命令自动转后台"
+                "jobs": "同时在跑的任务、后台任务、命令自动转后台",
+                "thinkingStyle": "思考、星空、动画样式"
             }
         }
     },
@@ -229,7 +245,14 @@
             "noCredentials": "未设置模型密钥。",
             "unknown": "当前会话选择的模型不存在或不可用。",
             "roleUnbound": "这个助手需要的默认模型还没选。",
-            "unavailable": "不可用"
+            "unavailable": "不可用",
+            "groupNoKey": "还没设置密钥",
+            "groupSignedOut": "还没登录",
+            "groupExpired": "登录已过期",
+            "rowUnusable": "缺地址或协议",
+            "rowMissing": "服务商已下架",
+            "rowIncomplete": "不知道窗口大小",
+            "rowUnsupported": "暂不支持"
         },
         "notice": {
             "noProvider": {

@@ -142,6 +142,21 @@
         },
         "antigravityEffort": {
             "title": "Thinking level"
+        },
+        "thinkingStyle": {
+            "title": "Thinking animation",
+            "description": "The animation behind the thinking slider when you choose a model",
+            "choices": {
+                "armillary": {
+                    "title": "Armillary sphere"
+                },
+                "star-river": {
+                    "title": "Star river"
+                },
+                "eclipse": {
+                    "title": "Eclipse"
+                }
+            }
         }
     },
     "settingsSections": {
@@ -177,7 +192,8 @@
                 "approval": "approval mode, permissions, ask before acting, always ask, allow everything",
                 "resume": "sending paused messages when you continue",
                 "subagents": "sub-agent depth, sub-agents per session, delegation",
-                "jobs": "running jobs, background jobs, move commands to the background"
+                "jobs": "running jobs, background jobs, move commands to the background",
+                "thinkingStyle": "thinking, starry sky, animation style"
             }
         }
     },
@@ -229,7 +245,14 @@
             "noCredentials": "The model's key isn't set.",
             "unknown": "The model this session uses doesn't exist or can't be used.",
             "roleUnbound": "The default model this assistant needs is not chosen yet.",
-            "unavailable": "Unavailable"
+            "unavailable": "Unavailable",
+            "groupNoKey": "No API key yet",
+            "groupSignedOut": "Not signed in",
+            "groupExpired": "Sign-in expired",
+            "rowUnusable": "Missing address or protocol",
+            "rowMissing": "No longer offered",
+            "rowIncomplete": "Unknown context size",
+            "rowUnsupported": "Not supported yet"
         },
         "notice": {
             "noProvider": {

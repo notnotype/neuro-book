@@ -140,10 +140,27 @@ export function failureText(failure: {readonly code: string} & Record<string, un
             return "world-format-outdated：这部作品的世界日志是旧格式，要用 nbook migrate <作品目录> 转换以后才能打开。转换前先确认这部作品已经关掉（开着时世界文件被占用，转换会失败）并且备份过。可以把命令给作者，作者让你做时也可以直接运行；转换完重新打开作品。";
         case "cursor-stale":
             return `cursor-stale：一页页读的中途世界变了。${voice.reread}。`;
+        case "write-failed": {
+            const reason = failureReason(failure);
+            return reason === null
+                ? "write-failed：写入世界日志失败，原世界未改动。"
+                : `write-failed：写入世界日志失败（${reason}），原世界未改动。`;
+        }
         // 读与写都会走到这里，不说“写入”。
-        default:
-            return `${failure.code}：${typeof failure.detail === "string" ? failure.detail : "没有成功"}`;
+        default: {
+            const reason = failureReason(failure);
+            return `${failure.code}：${reason ?? "没有成功"}`;
+        }
     }
+}
+
+/** 失败对象里的原因文字：世界服务落盘失败（`write-failed`）放 `message`，远程路由层放 `detail`；统一先读 `message` 再读 `detail`。 */
+function failureReason(failure: Record<string, unknown>): string | null {
+    for (const key of ["message", "detail"] as const) {
+        const value = failure[key];
+        if (typeof value === "string" && value.trim() !== "") return value.trim();
+    }
+    return null;
 }
 
 /**
@@ -183,6 +200,7 @@ const PROBLEM_HINTS: Readonly<Record<string, string>> = {
     "type-mismatch": "值的类型不对",
     "constraint-violated": "超出了字段的范围",
     "ref-invalid": "引用的条目不存在、已删除或种类不对",
+    "invalid-tree": "上级条目不存在、已删除，或上下级连成了环",
     "unknown-field": "没有这个字段",
     "fields-not-declarable": "这个模块不能在条目上加自己的字段",
     "label-taken": "这个模块里已经有一个叫这个名字的字段，换个名字；要恢复一个去掉过的同名字段，先给现在的那个改名",
@@ -210,7 +228,7 @@ const PROBLEM_HINTS: Readonly<Record<string, string>> = {
  * `canon.edit` 没有剧情意图，按开头的 `add（` 去掉那一行（`agent-object.ts`）。
  */
 export const WRITE_OPS: readonly string[] = [
-    "entry 写条目 id、名字，或同一批里 create 的 \"$代号\"。field 写“模块.字段”，列表元素写“模块.字段[元素].子字段”；模块、字段、元素写 id 或名字都行。名字、简介、别名用 op 本身或 field \"名字\"/\"简介\"。",
+    "entry 写条目 id、名字，或同一批 create 的 \"$代号\"（支持同批任意 create 的前向引用与双向互引）。field 写“模块.字段”，列表元素写“模块.字段[元素].子字段”；模块、字段、元素写 id 或名字都行。名字、简介、别名用 op 本身或 field \"名字\"/\"简介\"。",
     "op：create（name、kind、可选 key 代号、parent、folder、summary、aliases、components 模块列表（不写时用这个种类默认的模块，例如人物带人物与形象；写 [] 是不要默认）、fields 初值 {\"模块.字段\": 值}、text 主文字）；",
     "set（entry、field、value）；replace（entry、field、find、with，把恰好出现一次的 find 换成 with）；",
     "add（entry、field、delta，只在 story）；note（entry、field、text，语义档记一句，只在 story）；",
@@ -220,6 +238,6 @@ export const WRITE_OPS: readonly string[] = [
     "有的模块（canon_read 里标着“可以加字段”）能在某个条目上加它自己的字段：addField（entry、component 模块、label 显示名、kind 缺省 text（还有 number、enum、boolean、list、image、ref），可带 unit、min、max、options、suggestions、precision（\"exact\" 缺省或 \"semantic\"）、value 初值）；renameField（entry、field、label）；removeField（entry、field，数据保留）；restoreField（entry、field，恢复去掉过的）。create 与 addComponent 可以带 declare：create 写 {\"模块\": [声明…]}，addComponent 写 [声明…]。",
     "这一批新建的东西初值写在建它的那一项里，后面不能再改它。引用字段的值写条目名字或 id。",
     "主文字按块存，一块里可以有几段，分块由你定：create 的 text 是一块，addBlock 加一块。会随剧情变的、带秘密的内容各自单独成块，因为剧情里的文字变化是整块替换，给写手的简报按块决定给不给。",
-    "主文字是 Markdown 加标签：<V of=\"模块.字段\" /> 写本条目字段的值，<V entry=\"条目 id\" of=\"模块.字段\" /> 写别的条目的；<V expr=\"panel.魔力 >= 1000\" /> 写算出来的值（式子里的字符串用单引号，可用 round、floor、ceil、min、max、abs、percent）；<If test=\"式子\">…<ElseIf test=\"…\" />…<Else />…</If> 按条件写一段之内的文字；<Ref id=\"条目 id\" /> 写条目的名字（同一批 create 的条目在 entry、id、ref('…') 里写 \"$代号\"）；<Image of=\"模块.图片字段\" alt=\"说明\" /> 或 <Image src=\"路径\" alt=\"说明\" />。要在正文里写 < 加大写字母，写成 \\<。",
+    "主文字是 Markdown 加标签：<V of=\"模块.字段\" /> 写本条目字段的值，<V entry=\"条目 id\" of=\"模块.字段\" /> 写别的条目的；<V expr=\"panel.魔力 >= 1000\" /> 写算出来的值（式子里的字符串用单引号，可用 round、floor、ceil、min、max、abs、percent）；<If test=\"式子\">…<ElseIf test=\"…\" />…<Else />…</If> 按条件写一段之内的文字；<Ref id=\"条目 id\" /> 写条目的名字（同一批任意 create 的条目在 entry、id、ref('…') 里写 \"$代号\"，含前向与互引）；<Image of=\"模块.图片字段\" alt=\"说明\" /> 或 <Image src=\"路径\" alt=\"说明\" />。要在正文里写 < 加大写字母，写成 \\<。",
     "canon_read 读到的标签带着值：<V of=\"panel.魔力\">3110</V>，以及 label、incomplete、unavailable、value、name、path 这些属性。它们只给你看，存下时程序会去掉：set text[块] 整块换掉时照抄带值的写法就行；replace 的 find 是在读到的带值写法里找的，要与读到的一字不差（标签连同属性与中间的值），或者只找标签以外的文字。文字里改了值不会写进字段，改值用 set 写那个字段。canon_read 一页读不全的长块只能用 replace 改局部。",
 ];

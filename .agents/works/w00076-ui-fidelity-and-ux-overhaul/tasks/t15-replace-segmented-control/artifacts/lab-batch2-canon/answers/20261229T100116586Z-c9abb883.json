@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch2-canon",
+    "answerId": "20261229T100116586Z-c9abb883",
+    "artifactVersion": 10,
+    "contentHash": "e12eea429506464a845d6dc68a5625f1da606a61963556c1b08ca24600f77d35",
+    "submittedAt": "2026-12-29T10:01:16.369Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-b2-v5-visual": "merge"
+    },
+    "comments": {},
+    "note": null
+}

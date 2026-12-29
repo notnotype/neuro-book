@@ -182,16 +182,18 @@ test("导航：普通用户的会话进不了两页，也看不到入口", async
 
 // ---- 报告 ----
 
-test("报告：列表按服务端日倒序显示日期、工具、简述、Profile 与应用版本；汇总按份数倒序；两张表的用量", async ({page}) => {
+test("报告：列表按服务端日倒序显示日期、类别、工具、简述、Profile 与应用版本；汇总按份数倒序；两张表的用量", async ({page}) => {
     await openReports(page);
     await expect(rowsOf(page, "reports")).toHaveCount(12);
-    // 最后一格是只有图标的删除按钮，没有文字；它的名字在下一行核对。
-    expect((await cellsOf(rowsOf(page, "reports").nth(1))).slice(0, 5)).toEqual(["2026-12-08", "search_canon", "检索设定时一直转圈，没有结果", "writer", "0.9.3"]);
-    expect((await cellsOf(rowsOf(page, "reports").last())).slice(0, 5)).toEqual(["2026-11-28", "web_fetch", "重定向后丢了查询串", "researcher", "0.9.3"]);
+    // 最后一格是只有图标的删除按钮，没有文字；它的名字在下一行核对。第 2 行是 format: 2，含类别与错误码徽标。
+    expect((await cellsOf(rowsOf(page, "reports").nth(1))).slice(0, 6)).toEqual(["2026-12-08", "设定", "search_canon", "timeout检索设定时一直转圈，没有结果", "writer", "0.9.3"]);
+    await expect(rowsOf(page, "reports").nth(1).locator("[data-site-admin-report-error-code]")).toHaveText("timeout");
+    expect((await cellsOf(rowsOf(page, "reports").last())).slice(0, 6)).toEqual(["2026-11-28", "—", "web_fetch", "重定向后丢了查询串", "researcher", "0.9.3"]);
     await expect(rowsOf(page, "reports").getByRole("button", {name: "删除这份报告"})).toHaveCount(12);
     const days = (await rowsOf(page, "reports").locator("td:first-child").allTextContents()).map((text) => text.trim());
     expect(days).toEqual([...days].sort().reverse());
     await expect(page.getByRole("columnheader", {name: "服务端日"})).toBeVisible();
+    await expect(page.getByRole("columnheader", {name: "类别"})).toBeVisible();
     await expect(page.getByRole("columnheader", {name: "工具"})).toBeVisible();
     await expect(page.getByRole("columnheader", {name: "简述"})).toBeVisible();
 
@@ -214,7 +216,7 @@ test("报告：按工具筛，列表、汇总与请求都带筛选；换成应�
 
     await toolInput(page).fill("search_canon");
     await expect(rowsOf(page, "reports")).toHaveCount(4);
-    expect(await rowsOf(page, "reports").locator("td:nth-child(2)").allTextContents()).toEqual(Array(4).fill("search_canon"));
+    expect(await rowsOf(page, "reports").locator("td:nth-child(3)").allTextContents()).toEqual(Array(4).fill("search_canon"));
     expect(await chips(page).evaluateAll((items) => items.map((item) => [item.getAttribute("data-tool"), item.getAttribute("data-count")]))).toEqual([["search_canon", "4"]]);
     expect(requests(GET_REPORTS).at(-1)).toContain("tool=search_canon");
     expect(requests(GET_SUMMARY).at(-1)).toBe(`${GET_SUMMARY}?tool=search_canon`);
@@ -228,7 +230,7 @@ test("报告：按工具筛，列表、汇总与请求都带筛选；换成应�
     await toolInput(page).fill("");
     await versionInput(page).fill("0.9.4");
     await expect(rowsOf(page, "reports")).toHaveCount(2);
-    expect(await rowsOf(page, "reports").locator("td:nth-child(5)").allTextContents()).toEqual(["0.9.4", "0.9.4"]);
+    expect(await rowsOf(page, "reports").locator("td:nth-child(6)").allTextContents()).toEqual(["0.9.4", "0.9.4"]);
     expect(requests(GET_REPORTS).at(-1)).toContain("appVersion=0.9.4");
     expect(requests(GET_REPORTS).at(-1)).not.toContain("tool=");
 
@@ -287,7 +289,7 @@ test("报告：批量删除带着筛选，先确认份数；取消不删；确�
         ["search_canon", "4"],
         ["web_fetch", "3"],
     ]);
-    expect(await rowsOf(page, "reports").locator("td:nth-child(2)").allTextContents()).not.toContain("edit_chapter");
+    expect(await rowsOf(page, "reports").locator("td:nth-child(3)").allTextContents()).not.toContain("edit_chapter");
 });
 
 test("报告：删除的份数以服务端回的为准，与确认时写的大约份数不同也照服务端的显示", async ({page}) => {
@@ -356,8 +358,27 @@ test("报告：简述当纯文字显示，标签与脚本不生效", async ({pag
     // 先看有没有真的画出标签、脚本有没有跑，再看文字原样：这两条各自能抓住 v-html。
     await expect(list(page, "reports").locator("img, b")).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as {__reportXss?: boolean}).__reportXss)).toBeUndefined();
-    expect((await cellsOf(rowsOf(page, "reports").first()))[2]).toBe(MARKUP_ISSUE);
+    expect((await cellsOf(rowsOf(page, "reports").first()))[3]).toBe(MARKUP_ISSUE);
     expect(fake.reports[0]!.reportId).toBe(MARKUP_ID);
+});
+
+test("报告：按问题类别筛选，点开 format: 2 详情展示结构化诊断字段且初始焦点落在关闭按钮", async ({page}) => {
+    await openReports(page);
+    await expect(rowsOf(page, "reports")).toHaveCount(12);
+
+    await page.locator("[data-site-admin-filter-category]").click();
+    await page.getByRole("option", {name: "设定"}).click();
+    await expect(rowsOf(page, "reports")).toHaveCount(1);
+    expect(requests(GET_REPORTS).at(-1)).toContain("category=canon");
+    expect(await rowsOf(page, "reports").locator("td:nth-child(2)").allTextContents()).toEqual(["设定"]);
+
+    await rowsOf(page, "reports").first().getByRole("button", {name: "检索设定时一直转圈，没有结果"}).click();
+    const reportDetail = page.locator("[data-site-admin-report-detail]");
+    await expect(reportDetail).toBeVisible();
+    await expect(reportDetail.locator("[data-site-admin-report-detail-close]")).toBeFocused();
+    await expect(reportDetail.locator("[data-site-admin-report-steps]")).toContainText("1. 打开设定面板");
+    await expect(reportDetail.locator("[data-site-admin-report-expected]")).toContainText("应返回匹配的角色与地点条目");
+    await expect(reportDetail.locator("[data-site-admin-report-recent-errors]")).toContainText("canon.search");
 });
 
 test("报告：没有报告时列表、汇总与批量删除都是空态", async ({page}) => {
@@ -421,7 +442,7 @@ test("报告：连续换筛选时，晚到的旧请求不覆盖新的结果", as
     await stale;
     await settle(page);
     await expect(rowsOf(page, "reports")).toHaveCount(3);
-    expect(await rowsOf(page, "reports").locator("td:nth-child(2)").allTextContents()).toEqual(["web_fetch", "web_fetch", "web_fetch"]);
+    expect(await rowsOf(page, "reports").locator("td:nth-child(3)").allTextContents()).toEqual(["web_fetch", "web_fetch", "web_fetch"]);
     await expect(toolInput(page)).toHaveValue("web_fetch");
 });
 

@@ -170,7 +170,7 @@ const sourceLine = computed((): {text: string; error: boolean} => {
     }
     if (state.state === "changed") return {text: text("models.source.changed"), error: false};
     if (state.state === "ok" && state.checkedAt !== null) return {text: text("models.source.ok", {time: timeOf(state.checkedAt)}), error: false};
-    return {text: blank.value ? text("models.source.none") : text("models.source.catalog"), error: false};
+    return {text: blank.value || props.template?.modelCount === 0 ? text("models.source.none") : text("models.source.catalog"), error: false};
 });
 
 /** 顶部故障横幅是否已呈现本次模型名单拉取失败或未受理原因：为真时下方不再重复写一遍“拉取失败”与“重新拉取”。 */

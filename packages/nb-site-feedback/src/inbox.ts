@@ -17,7 +17,7 @@
  */
 
 import type {Database} from "bun:sqlite";
-import type {IssueBatchResult, MessageSchema, ReportSchema} from "@notnotype/nb-site-feedback-contract";
+import {REPORT_EXPORT_LIMIT, type IssueBatchResult, type IssueFormat, type MessageSchema, type ReportSchema, type ReportV2Schema} from "@notnotype/nb-site-feedback-contract";
 import type {RateLimitCheck} from "@notnotype/nb-site-rate-limit";
 
 import type {TableLimits} from "./config";
@@ -30,8 +30,8 @@ const utf8 = (text: string | null): number => (text === null ? 0 : Buffer.byteLe
 
 export type ReportResult = IssueBatchResult["results"][number];
 
-/** 交给 `recordIssues` 的一份：合格的报告，或按逐份规则判出问题的（带 `field`，输出 13 的 `invalid`）。 */
-export type ReportInput = ReportSchema | {readonly reportId: string; readonly invalidField: string};
+/** 交给 `recordIssues` 的一份：合格的报告（v1 或 v2），或按逐份规则判出问题的（带 `field`，输出 13 的 `invalid`）。 */
+export type ReportInput = ReportSchema | ReportV2Schema | {readonly reportId: string; readonly invalidField: string};
 
 /** 记入一批报告的结果（输出 13、15、22）。 */
 export type RecordIssuesOutcome = {readonly kind: "full"} | {readonly kind: "results"; readonly results: ReportResult[]; readonly retryAfter: number | undefined};
@@ -46,6 +46,7 @@ export type RecordMessageOutcome =
 /** 报告的筛选：日期是服务端日的编号（含两端）。 */
 export interface ReportFilter {
     readonly tool?: string;
+    readonly category?: string;
     readonly appVersion?: string;
     readonly fromDay?: number;
     readonly toDay?: number;
@@ -67,6 +68,10 @@ export interface ReportRow {
     readonly issue: string;
     readonly profile: string;
     readonly environment_json: string;
+    readonly format: number;
+    readonly category: string | null;
+    readonly error_code: string | null;
+    readonly details_json: string | null;
 }
 
 export interface MessageRow {
@@ -107,6 +112,10 @@ function reportClauses(filter: ReportFilter, anchorDay?: number): {readonly clau
     if (filter.tool !== undefined) {
         clauses.push("tool = $tool");
         params.$tool = filter.tool;
+    }
+    if (filter.category !== undefined) {
+        clauses.push("category = $category");
+        params.$category = filter.category;
     }
     if (filter.appVersion !== undefined) {
         clauses.push("app_version = $appVersion");
@@ -166,14 +175,17 @@ export const REPORT_SUMMARY_MAX_TOOLS = 200;
 export interface InboxOptions {
     /** 批量删除每块的行数，缺省 `DEFAULT_DELETE_CHUNK_ROWS`；测试用小块覆盖跨块的边界。 */
     readonly deleteChunkRows?: number;
+    /** 管理接口单次导出报告的份数上限，缺省 `REPORT_EXPORT_LIMIT`；测试用小上限覆盖截断边界。 */
+    readonly exportLimit?: number;
 }
 
 export function createInboxStore(db: Database, limits: {readonly issues: TableLimits; readonly messages: TableLimits}, options: InboxOptions = {}) {
     const deleteChunkRows = options.deleteChunkRows ?? DEFAULT_DELETE_CHUNK_ROWS;
+    const exportLimit = options.exportLimit ?? REPORT_EXPORT_LIMIT;
     const q = {
         issueExists: db.query<{one: number}, [{$id: string}]>("SELECT 1 AS one FROM feedback_issue WHERE report_id = $id"),
-        insertIssue: db.query<unknown, [{$id: string; $day: number; $tool: string; $issue: string; $profile: string; $version: string; $environment: string; $bytes: number}]>(
-            "INSERT INTO feedback_issue (report_id, day, tool, issue, profile, app_version, environment_json, bytes) VALUES ($id, $day, $tool, $issue, $profile, $version, $environment, $bytes)",
+        insertIssue: db.query<unknown, [{$id: string; $day: number; $tool: string; $issue: string; $profile: string; $version: string; $environment: string; $format: number; $category: string | null; $errorCode: string | null; $details: string | null; $bytes: number}]>(
+            "INSERT INTO feedback_issue (report_id, day, tool, issue, profile, app_version, environment_json, format, category, error_code, details_json, bytes) VALUES ($id, $day, $tool, $issue, $profile, $version, $environment, $format, $category, $errorCode, $details, $bytes)",
         ),
         messageExists: db.query<{one: number}, [{$id: string}]>("SELECT 1 AS one FROM feedback_message WHERE message_id = $id"),
         insertMessage: db.query<unknown, [{$id: string; $day: number; $category: string; $title: string; $body: string; $contact: string | null; $environment: string | null; $bytes: number}]>(
@@ -204,7 +216,28 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
         return used.rows >= table.maxRows || used.bytes >= table.maxBytes;
     };
 
-    const issueBytes = (report: ReportSchema, environment: string): number => ROW_OVERHEAD_BYTES + utf8(report.reportId) + utf8(report.tool) + utf8(report.issue) + utf8(report.profile) + utf8(report.environment.appVersion) + utf8(environment);
+    const issueBytes = (report: ReportSchema | ReportV2Schema, environment: string, category: string | null, errorCode: string | null, details: string | null): number =>
+        ROW_OVERHEAD_BYTES
+        + utf8(report.reportId)
+        + utf8(report.tool)
+        + utf8(report.issue)
+        + utf8(report.profile)
+        + utf8(report.environment.appVersion)
+        + utf8(environment)
+        + utf8(category)
+        + utf8(errorCode)
+        + utf8(details);
+
+    const v2Columns = (report: ReportSchema | ReportV2Schema, format: IssueFormat): {readonly category: string | null; readonly errorCode: string | null; readonly details: string | null} => {
+        if (format !== 2) return {category: null, errorCode: null, details: null};
+        const v2 = report as ReportV2Schema;
+        const detailsObject: Record<string, unknown> = {};
+        if (v2.expected !== undefined) detailsObject.expected = v2.expected;
+        if (v2.steps !== undefined) detailsObject.steps = v2.steps;
+        if (v2.recentErrors !== undefined) detailsObject.recentErrors = v2.recentErrors;
+        const details = Object.keys(detailsObject).length === 0 ? null : JSON.stringify(detailsObject);
+        return {category: v2.category, errorCode: v2.errorCode ?? null, details};
+    };
 
     return {
         /**
@@ -215,6 +248,7 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
             reports: readonly ReportInput[],
             now: number,
             hourly: () => RateLimitCheck,
+            format: IssueFormat = 1,
         ): RecordIssuesOutcome =>
             immediate((): RecordIssuesOutcome => {
                 if (isFull("issue")) return {kind: "full"};
@@ -236,7 +270,8 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
                         continue;
                     }
                     const environment = JSON.stringify(report.environment);
-                    const bytes = issueBytes(report, environment);
+                    const {category, errorCode, details} = v2Columns(report, format);
+                    const bytes = issueBytes(report, environment, category, errorCode, details);
                     q.insertIssue.run({
                         $id: report.reportId,
                         $day: serverDayAt(now),
@@ -245,6 +280,10 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
                         $profile: report.profile,
                         $version: report.environment.appVersion,
                         $environment: environment,
+                        $format: format,
+                        $category: category,
+                        $errorCode: errorCode,
+                        $details: details,
                         $bytes: bytes,
                     });
                     q.addUsage.run({$kind: "issue", $rows: 1, $bytes: bytes});
@@ -273,7 +312,7 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
             const {clauses, params} = reportClauses(filter, anchorDay);
             const rows = db
                 .query<ReportRow, [Record<string, string | number>]>(
-                    `SELECT report_id, day, tool, issue, profile, environment_json FROM feedback_issue${where(clauses)} ORDER BY day DESC, report_id LIMIT $limit OFFSET $offset`,
+                    `SELECT report_id, day, tool, issue, profile, environment_json, format, category, error_code, details_json FROM feedback_issue${where(clauses)} ORDER BY day DESC, report_id LIMIT $limit OFFSET $offset`,
                 )
                 .all({...params, $limit: pageSize, $offset: (page - 1) * pageSize});
             const total = db.query<{count: number}, [Record<string, string | number>]>(`SELECT count(*) AS count FROM feedback_issue${where(clauses)}`).get(params)!.count;
@@ -285,6 +324,25 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
             return db
                 .query<{tool: string; count: number}, [Record<string, string | number>]>(`SELECT tool, count(*) AS count FROM feedback_issue${where(clauses)} GROUP BY tool ORDER BY count DESC, tool LIMIT ${REPORT_SUMMARY_MAX_TOOLS}`)
                 .all(params);
+        },
+
+        /**
+         * 按筛选条件导出报告（按服务端日倒序、同一天按报告编号排，至多 `exportLimit` 份）：多取 1 行判是否超出上限，
+         * 避免把整张表一次读入内存；`total` 为筛选命中的总份数，供界面在截断时提示管理员缩小筛选范围。
+         */
+        exportReports: (filter: ReportFilter): {readonly rows: ReportRow[]; readonly total: number; readonly truncated: boolean; readonly limit: number} => {
+            const {clauses, params} = reportClauses(filter);
+            const rows = db
+                .query<ReportRow, [Record<string, string | number>]>(
+                    `SELECT report_id, day, tool, issue, profile, environment_json, format, category, error_code, details_json FROM feedback_issue${where(clauses)} ORDER BY day DESC, report_id LIMIT $limit`,
+                )
+                .all({...params, $limit: exportLimit + 1});
+            const truncated = rows.length > exportLimit;
+            if (truncated) rows.pop();
+            const total = truncated
+                ? Math.max(db.query<{count: number}, [Record<string, string | number>]>(`SELECT count(*) AS count FROM feedback_issue${where(clauses)}`).get(params)!.count, exportLimit + 1)
+                : rows.length;
+            return {rows, total, truncated, limit: exportLimit};
         },
 
         removeReport: (reportId: string): boolean =>

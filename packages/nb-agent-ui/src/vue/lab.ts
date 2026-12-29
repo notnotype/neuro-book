@@ -9,6 +9,8 @@
 export {default as AgentConversationComposer} from "./composer/AgentConversationComposer.vue";
 export {default as AgentModelPicker} from "./composer/AgentModelPicker.vue";
 export {default as AgentRoleModelPicker} from "./composer/AgentRoleModelPicker.vue";
+export {default as AgentModelRow} from "./composer/AgentModelRow.vue";
+export {default as AgentThinkingSky} from "./composer/AgentThinkingSky.vue";
 export {default as AgentQueuedMessages} from "./composer/AgentQueuedMessages.vue";
 export {default as AgentNoticeCard} from "./composer/AgentNoticeCard.vue";
 export {default as AgentConversationHead} from "./head/AgentConversationHead.vue";

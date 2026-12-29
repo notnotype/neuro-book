@@ -3,9 +3,10 @@ import {computed, onMounted, ref} from "vue";
 
 import type {ModelRow} from "@notnotype/nb-models/contract";
 
-import {modelCost} from "../../../shared/contracts";
+import {isSiliconFlowEndpoint, isSiliconFlowProModel, modelCost} from "../../../shared/contracts";
 import {useModelsText} from "../../text";
 import {priceText} from "../../connect/format";
+import {LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
 import type {ConnectPanelState} from "../../connect/panel-state";
 
 /** 全部模型（同名 .md，connect.md 输出 7）：这家能用的模型，能搜；点一个就选它并回到选模型页。行尾写读 10 万字约多少钱。 */
@@ -22,6 +23,16 @@ const shown = computed(() => {
     return (rows.value ?? []).filter((row) => needle === "" || `${row.id} ${row.name}`.toLowerCase().includes(needle)).slice(0, 200);
 });
 const priced = computed(() => (rows.value ?? []).some((row) => row.price !== null));
+const siliconFlow = computed(() => {
+    const view = props.panel.view.value;
+    const target = view.target ?? "";
+    const templateId = target === LOCAL_TARGET ? "blank-local" : target === RELAY_TARGET ? "blank-openai" : target;
+    const draftUrl = view.draft.url.trim();
+    const tpl = view.templates.find((item) => item.id === templateId);
+    const effectiveUrl = draftUrl !== "" ? draftUrl : (tpl?.regions.find((region) => region.id === view.draft.region)?.baseUrl ?? tpl?.routes[0]?.baseUrl ?? "");
+    return isSiliconFlowEndpoint(templateId, effectiveUrl);
+});
+const proHint = (row: ModelRow): boolean => siliconFlow.value && isSiliconFlowProModel(row.id);
 const read = (row: ModelRow): string => priceText(text, modelCost(row.price).read) ?? "";
 </script>
 
@@ -43,7 +54,10 @@ const read = (row: ModelRow): string => priceText(text, modelCost(row.price).rea
                 :data-connect-model-row="row.id"
                 @click="panel.pickModel(row)"
             >
-                <span class="connect-row__name">{{ row.name }}</span>
+                <span class="allmodels__main">
+                    <span class="allmodels__name">{{ row.name }}</span>
+                    <span v-if="proHint(row)" class="allmodels__hint" data-connect-billing-hint>{{ text("models.siliconflowProHint") }}</span>
+                </span>
                 <span v-if="row.id === chosen" class="i-lucide-check size-3.5 allmodels__check" aria-hidden="true" />
                 <span class="connect-row__end tabular-nums">{{ read(row) }}</span>
             </button>
@@ -89,6 +103,28 @@ const read = (row: ModelRow): string => priceText(text, modelCost(row.price).rea
 }
 .allmodels__rows {
     margin: 0 -10px;
+}
+.allmodels__main {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+}
+.allmodels__name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.allmodels__hint {
+    flex: none;
+    font-size: var(--text-2xs);
+    line-height: 16px;
+    color: var(--text-muted);
+    white-space: nowrap;
 }
 .allmodels__check {
     color: var(--accent-text);

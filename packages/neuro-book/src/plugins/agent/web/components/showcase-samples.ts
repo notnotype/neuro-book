@@ -233,16 +233,17 @@ export function botFileSamples(empty: boolean): Readonly<Record<string, {readonl
 const provider = (key: string, fallback: string) => ({kind: "key" as const, set: "provider" as const, key, fallback});
 const glyph = (name: string) => ({kind: "class" as const, name});
 
-export const RUNTIME: Pick<ComposerView, "models" | "roles" | "groups" | "modelKey" | "effectiveModel" | "thinkingLevels" | "thinking" | "effort"> = {
+export const RUNTIME: Pick<ComposerView, "models" | "roles" | "groups" | "handy" | "modelKey" | "effectiveModel" | "thinkingLevels" | "thinking" | "effort"> = {
+    handy: {starred: ["anthropic/opus"], recent: ["anthropic/sonnet"]},
     modelKey: "role:main",
     effectiveModel: "Claude Sonnet 4.5",
     thinkingLevels: ["low", "medium", "high"],
     thinking: null,
     effort: {kind: "levels", levels: ["low", "medium", "high"], canOff: true, verified: true, value: "medium", source: "role", follow: {source: "role", name: "主力", value: "medium"}},
     roles: [
-        {key: "role:fast", name: "快速", axis: "gradient", modelLabel: "DeepSeek Flash", icon: glyph("i-lucide-zap"), modelIcon: provider("deepseek", "DeepSeek"), effort: "low"},
-        {key: "role:main", name: "主力", axis: "gradient", modelLabel: "Claude Sonnet 4.5", icon: glyph("i-lucide-star"), modelIcon: provider("anthropic", "Anthropic"), effort: "medium"},
-        {key: "role:deep", name: "深度", axis: "gradient", modelLabel: "Claude Opus 4.5", icon: glyph("i-lucide-telescope"), modelIcon: provider("anthropic", "Anthropic"), effort: "high"},
+        {key: "role:fast", name: "快速", axis: "gradient", description: "判断要不要问你、要快的后台任务", modelLabel: "DeepSeek Flash", icon: glyph("i-lucide-zap"), modelIcon: provider("deepseek", "DeepSeek"), effort: "low"},
+        {key: "role:main", name: "主力", axis: "gradient", description: "聊天没指定模型时用它", isDefault: true, modelLabel: "Claude Sonnet 4.5", icon: glyph("i-lucide-star"), modelIcon: provider("anthropic", "Anthropic"), effort: "medium"},
+        {key: "role:deep", name: "深度", axis: "gradient", description: "需要想得深的任务", modelLabel: "Claude Opus 4.5", icon: glyph("i-lucide-telescope"), modelIcon: provider("anthropic", "Anthropic"), effort: "high"},
     ],
     groups: [
         {id: "anthropic", name: "Anthropic", icon: provider("anthropic", "Anthropic")},

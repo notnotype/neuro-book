@@ -115,6 +115,7 @@ import {createConversationFocus, openConversations, withoutOwnedTrees} from "./c
 import {explorerConversations} from "./explorer-conversations";
 import {createSessionHost} from "./session-host";
 import {modelGroups, modelOptions, roleOptions} from "./model-options";
+import {createModelPicks, MODEL_PICKS_RECORD} from "./model-picks";
 import {createModelConnect, hasModelOf} from "./model-gate";
 import type {ConnectOrigin} from "./model-gate";
 import {createLesson} from "./lesson";
@@ -437,7 +438,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 },
             });
             context.onStop(() => modelConnect.dispose());
-            /** 选用数据（只要有凭据的服务商里可用的模型）：选择器与标签用；Profile 页另取按引用的行。 */
+            /** 选用数据（接了的每一家里启用的模型，用不了的也在）：选择器列全部并写原因；Profile 页只给用得了的。 */
             const selection = shallowRef<ReturnType<typeof createSelectionData> | null>(null);
             /** Profile 设置页读的两份：能选的模型、按引用取到的行（角色绑着的与各 Profile 指名的）。 */
             const profileRows = shallowRef<readonly SelectionRow[]>([]);
@@ -449,22 +450,26 @@ export const agentBrowserPlugin: PluginDefinition = {
              * 选用数据换了（行读完、引用取到）或来了新快照：重算角色的模型名与模型列表。角色先于模型换：宿主看着 `models` 重读会话的模型，
              * 这时角色应当已经是新的。`models` 只在它的两样输入（快照、行）真的换了时才重算：宿主每见一次新值就重取一次会话快照。
              */
+            let profileRowsFrom: readonly SelectionRow[] | null = null;
             let modelsBuiltFrom: {readonly snapshot: ModelsSnapshot; readonly rows: readonly SelectionRow[]} | null = null;
             const rebuild = (options: {readonly models: boolean} = {models: true}): void => {
                 const snapshot = modelsSnapshot.value;
                 const data = selection.value;
                 if (snapshot === null || data === null) return;
-                profileRows.value = data.rows.value;
+                if (profileRowsFrom !== data.rows.value) {
+                    profileRowsFrom = data.rows.value;
+                    profileRows.value = data.rows.value.filter((row) => row.usable);
+                }
                 profileLookup.value = data.lookup.value;
                 roles.value = roleOptions(snapshot, data.lookup.value);
                 if (!options.models || !data.ready.value) return;
                 if (modelsBuiltFrom?.snapshot === snapshot && modelsBuiltFrom.rows === data.rows.value) return;
                 modelsBuiltFrom = {snapshot, rows: data.rows.value};
-                models.value = modelOptions(snapshot, data.rows.value);
+                models.value = modelOptions(snapshot, data.rows.value, text.t);
             };
             const takeModels = (snapshot: ModelsSnapshot): void => {
                 modelsSnapshot.value = snapshot;
-                groups.value = modelGroups(snapshot);
+                groups.value = modelGroups(snapshot, text.t);
                 modelsFailed.value = false;
                 roleReferences = snapshot.roles.flatMap((role) => (role.model === null ? [] : [role.model]));
                 wantReferences();
@@ -472,6 +477,11 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const rereads = selection.value?.attach(snapshot) ?? false;
                 rebuild({models: !rereads});
             };
+            /** 标星与最近用过：几个对话位置共用一份。 */
+            const modelPicks = createModelPicks(async () => {
+                const opened = await storage.open(MODEL_PICKS_RECORD);
+                return opened.ok ? opened.handle : null;
+            }, (message) => report("model-picks-failed", message));
             let modelsStarted = false;
             /** 第一次有对话位置或打开 Profile 页时才取：两个都没打开的窗口不多发请求。 */
             const ensureModels = (): void => {
@@ -479,7 +489,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 modelsStarted = true;
                 void (async () => {
                     const modelsRemote = context.remote.use(modelsSettingsContract);
-                    const data = createSelectionData({remote: modelsRemote as unknown as SelectionRemote, ref: (initial) => shallowRef(initial), usable: true, onFailure: (code) => report("models-failed", code)});
+                    const data = createSelectionData({remote: modelsRemote as unknown as SelectionRemote, ref: (initial) => shallowRef(initial), usable: false, onFailure: (code) => report("models-failed", code)});
                     data.subscribe(() => rebuild());
                     selection.value = data;
                     context.signal.addEventListener("abort", () => data.dispose(), {once: true});
@@ -970,6 +980,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                     models: () => models.value,
                     roles: () => roles.value,
                     groups: () => groups.value,
+                    picks: modelPicks,
+                    thinkingStyle: () => settings.get(agentSettings.settings.thinkingStyle),
                     providers: () => modelsSnapshot.value?.providers.map((provider) => ({id: provider.id, name: provider.name, signIn: provider.key.kind === "login"})) ?? null,
                     profiles: () => profiles.value,
                     copy: (value) => void browser.navigator?.clipboard?.writeText(value),

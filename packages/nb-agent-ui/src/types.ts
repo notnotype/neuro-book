@@ -484,7 +484,18 @@ export type ComposerIcon =
     | {kind: "url"; src: string; fallback?: string};
 
 /** 模型库里的一组（服务商）。模型行只带 `groupId`，组的名字与图标在这里写一次。 */
-export type ComposerGroupView = {id: string; name: string; icon?: ComposerIcon};
+export type ComposerGroupView = {
+    id: string;
+    name: string;
+    icon?: ComposerIcon;
+    /** 整组都用不了的原因（例如没有密钥），写在组头上；组里的模型仍列在原位。 */
+    unavailable?: string;
+};
+
+/**
+ * 思考滑杆背后的动画样式：`armillary` 星渊天仪（缺省）、`star-river` 星轨聚能、`eclipse` 日冕望渊。
+ */
+export type ComposerThinkingStyle = "armillary" | "star-river" | "eclipse";
 
 /**
  * 思考档的状态（选择器与角色页共用的语义）：模型的能力、档位、当前显示的档与它的来源。缺省时选择器按 `thinkingLevels` 与
@@ -518,7 +529,7 @@ export type ComposerModelView = {
     group?: string;
     /** 分组键（服务商 id）：宿主给了 `ComposerView.groups` 时按它分组并取组的名字与图标，同名的两家分得开。 */
     groupId?: string;
-    /** 用不了的原因（例如密钥没有设置）；有它时这一项灰掉、不能选，悬停看原因。 */
+    /** 用不了的原因（例如密钥没有设置）；有它时这一项灰掉、不能选，原因写在行里。 */
     unavailable?: string;
     /** 下面三项只在给了 `roles` 的选择器里显示。 */
     contextWindow?: number | null;
@@ -533,6 +544,10 @@ export type ComposerRoleView = {
     key: string;
     name: string;
     axis: "gradient" | "specialist";
+    /** 这个角色干什么用，一句话。 */
+    description?: string;
+    /** “跟随默认”用的就是它：标一个“默认”，选它等于回到跟随。 */
+    isDefault?: boolean;
     /** 绑定的模型的显示名；没绑定时为 null。 */
     modelLabel: string | null;
     /** 用不了的原因。仍然能选：选了之后输入框说明原因，绑定好了就能用。 */
@@ -568,6 +583,9 @@ export type ComposerView = {
     effort?: ComposerEffortView;
     /** 模型库的分组；不给时按每个模型的 `group` 名分组。 */
     groups?: ComposerGroupView[];
+    /** 标过星的与最近用过的模型（`models` 的 key，新的在前），排在全部模型页的最前面；不给时没有标星。 */
+    handy?: {starred: readonly string[]; recent: readonly string[]};
+    thinkingStyle?: ComposerThinkingStyle;
     /** 第一项是普通模式；不是第一项时模式按钮用强调色。 */
     modes: ComposerModeView[];
     mode: string;
@@ -815,6 +833,8 @@ export type BuiltinAgentViewAction =
     // 运行设置
     | {type: "mode.set"; mode: string}
     | {type: "model.set"; modelKey: string}
+    /** 把模型标为常用，或取消。 */
+    | {type: "model.star"; modelKey: string; starred: boolean}
     | {type: "thinking.set"; level: string}
     /** 回到“跟随”：不再明确选档，用角色或模型的默认档。 */
     | {type: "thinking.reset"}

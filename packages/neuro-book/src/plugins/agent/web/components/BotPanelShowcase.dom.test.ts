@@ -153,4 +153,34 @@ describe("BotPanelShowcase 完整 Bot 面板整体画布", () => {
         expect(wrapper.findAll("[data-raw-kind]")).toHaveLength(3);
         wrapper.unmount();
     });
+
+    it("输入框的选模型按钮打开角色优先的浮层：选角色、标星、拨思考档都落到这场聊天上", async () => {
+        const wrapper = mountShowcase("subchat");
+        const trigger = wrapper.get("[data-agent-composer] [data-model-picker]");
+        await trigger.trigger("click");
+        // 浮层第一次打开晚于这一拍才挂到 body 上。
+        await waitUntil("选模型的浮层", () => document.querySelector("[data-model-picker-panel]") !== null);
+        const panel = document.querySelector<HTMLElement>("[data-model-picker-panel]")!;
+        expect([...panel.querySelectorAll("[data-model-picker-role]")].map((row) => row.getAttribute("data-model-picker-role"))).toEqual(["role:fast", "role:main", "role:deep"]);
+        const slider = panel.querySelector<HTMLElement>("[data-model-picker-thinking]")!;
+        expect(slider.getAttribute("role")).toBe("slider");
+        slider.dispatchEvent(new KeyboardEvent("keydown", {key: "End", bubbles: true}));
+        await nextTick();
+        expect(slider.getAttribute("aria-valuenow")).toBe(slider.getAttribute("aria-valuemax"));
+        slider.dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}));
+        await nextTick();
+        expect(slider.getAttribute("aria-valuenow")).toBe("0");
+        panel.querySelector<HTMLElement>("[data-model-picker-role='role:deep']")!.click();
+        await nextTick();
+        expect(trigger.text()).toContain("Claude Opus 4.5");
+
+        panel.querySelectorAll<HTMLElement>("[data-model-picker-pages] button")[1]!.click();
+        await nextTick();
+        expect(panel.querySelectorAll("[data-model-picker-handy] [data-model-row]")).toHaveLength(2);
+        const star = panel.querySelector<HTMLElement>("[data-model-picker-star='deepseek/flash']")!;
+        star.click();
+        await nextTick();
+        expect(star.getAttribute("aria-pressed")).toBe("true");
+        wrapper.unmount();
+    });
 });

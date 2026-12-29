@@ -100,6 +100,18 @@ describe("IssuesTab 列表", () => {
         expect([...row.querySelectorAll("code")].map((code) => code.textContent)).toContain("<path>");
         expect(row.textContent).toContain("刚读完");
         expect(row.textContent).toContain("0.19.2");
+        // format: 2 结构化字段（分类、错误码、预期行为、复现步骤、近期失败工具）所见即所发；v1 老记录不渲染空结构区。
+        expect(row.querySelector("[data-feedback-issue-category]")?.textContent).toBe("设定");
+        expect(row.querySelector("[data-feedback-issue-error-code]")?.textContent).toBe("stale-revision");
+        expect(row.querySelector("[data-feedback-issue-expected]")?.textContent).toContain("紧接读取后的编辑应直接生效");
+        expect(row.querySelector("[data-feedback-issue-steps]")?.textContent).toContain("使用刚返回的修订号提交修改");
+        expect(row.querySelector("[data-feedback-issue-recent-errors]")?.textContent).toContain("canon.read");
+        expect(row.querySelector("[data-feedback-issue-recent-errors]")?.textContent).toContain("write-failed");
+
+        const legacyRow = $("[data-feedback-issue='i-1']")!;
+        expect(legacyRow.querySelector("[data-feedback-issue-category]")).toBeNull();
+        expect(legacyRow.querySelector("[data-feedback-issue-fields]")).toBeNull();
+
         // 四种状态各有各的字。
         const statuses = new Map(all("[data-feedback-issue]").map((item) => [item.getAttribute("data-status"), item.textContent ?? ""]));
         expect(statuses.get("pending")).toContain("待发送");
