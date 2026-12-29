@@ -46,9 +46,35 @@ export type RecentSubmittedItem = {
     adoption: "none" | "waiting" | "adopted" | null;
     lastAnswer: RecentSubmittedLastAnswer;
 };
+export type SwarmLifecyclePhase = "standby" | "running" | "draining" | "paused" | "awaiting_owner_merge" | "completed" | "aborted";
+export type SwarmSummary = {
+    workId: string;
+    workNumber: string;
+    title: string;
+    lifecyclePhase: SwarmLifecyclePhase;
+    source: "live-ledger" | "standby-config";
+    isolatedWritable: boolean;
+    activeAgents: number;
+    externalObserved: number;
+    maxAgents: number;
+    totalNodes: number;
+    mergedNodes: number;
+    deliveredNodes: number;
+    budgetAvailable: number;
+    budgetTotal: number;
+    readyCrCount: number;
+    auditCrCount: number;
+    needsOwnerCount: number;
+    awaitingFinalMerge: boolean;
+    updatedAt: string;
+};
+export type SwarmsListData = {swarms: SwarmSummary[]};
+
 export type Overview = {
     works: OverviewWork[];
     inbox: InboxItem[];
+    /** 仓内已配置蜂群编排的轻量只读摘要列表（按运行中/待主人拍板 → 暂停 → 待命 → 完成稳定排序）。 */
+    swarms?: SwarmSummary[];
     /** 最近交过答复的产物（按最近提交时间倒序，t29 第 1 批）。 */
     recentSubmitted?: RecentSubmittedItem[];
     nextWorkNumber: string;
@@ -99,7 +125,7 @@ export type TaskView = Omit<OverviewTask, "artifactCount" | "leaseCount"> & {
     workId: string; readmePath: string; branch: string | null; checkout: string; checkoutKey: string | null; leases: ActiveLease[]; artifacts: ArtifactSummary[]; documents: DocumentEntry[];
 };
 export type WorkSession = {key: string; agent: string; label: string | null; alive: boolean | null; herdr: {paneId: string; status: string} | null; leases: Array<{taskId: string; lastActivityAt: string; stale: boolean}>; runs: number};
-export type WorkView = Omit<OverviewWork, "tasks"> & {readmePath: string; readmeHash: string | null; artifacts: ArtifactSummary[]; documents: DocumentEntry[]; otherCopies: Array<{branch: string | null; checkout: string}>; tasks: TaskView[]; sessions: WorkSession[]; sessionTitles: Record<string, SessionTitle>};
+export type WorkView = Omit<OverviewWork, "tasks"> & {readmePath: string; readmeHash: string | null; swarm?: SwarmSummary | null; artifacts: ArtifactSummary[]; documents: DocumentEntry[]; otherCopies: Array<{branch: string | null; checkout: string}>; tasks: TaskView[]; sessions: WorkSession[]; sessionTitles: Record<string, SessionTitle>};
 
 export type ExecutionCandidate = {key: string; root: string; branch: string | null; rule: "readme" | "name" | "home" | "work" | "master"};
 export type CommitEntry = {sha: string; date: string; author: string; subject: string};
@@ -155,7 +181,7 @@ export type SessionsData = {
     checkouts: Array<CheckoutRef & {root: string; head: string; executionOf: string[]}>;
 };
 
-export type SearchRecordMatch = {type: "record"; kind: "work" | "task" | "artifact" | "session"; workId?: string; taskId?: string | null; artifactId?: string; title?: string | null; key?: string; label?: string | null};
+export type SearchRecordMatch = {type: "record"; kind: "work" | "swarm" | "task" | "artifact" | "session"; workId?: string; taskId?: string | null; artifactId?: string; title?: string | null; key?: string; label?: string | null};
 export type SearchHit = {type: "hit"; checkout: string; kind: "name" | "content"; path: string; line: number | null; text: string | null};
 export type SearchCheckoutDone = {type: "checkout_done"; checkout: string; count: number; truncated: boolean; elapsedMs: number; error: string | null};
 

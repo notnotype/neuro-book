@@ -325,11 +325,14 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
             }
             if (!ready) return envelope(null, [], {code: "warming_up", message: "面板正在启动"}, 503);
             if (route === "overview" && rest.length === 0) {
-                const {data, warnings} = overviewView(state);
+                const {data, warnings} = overviewView(state, options.env);
                 return envelope(data, warnings, null);
             }
+            if (route === "swarms" && rest.length === 0) {
+                return swarmApi.handleList();
+            }
             if (route === "work" && rest.length === 1) {
-                const view = await workView(state, rest[0]!);
+                const view = await workView(state, rest[0]!, options.env);
                 return view ? envelope(view.data, view.warnings, null) : notFound();
             }
             if (route === "task" && rest.length === 2) {
@@ -447,7 +450,7 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
                 };
                 let truncated = false;
                 try {
-                    for (const match of recordMatches(state, q)) send({type: "record", ...match});
+                    for (const match of recordMatches(state, q, options.env)) send({type: "record", ...match});
                     await searchCheckouts({
                         q,
                         checkouts: targets.map((checkout) => ({key: state.keyOf(checkout.root)!, root: checkout.root, head: checkout.head})),

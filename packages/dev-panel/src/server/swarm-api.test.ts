@@ -6,6 +6,7 @@ import {join, resolve} from "node:path";
 import {locateRepository} from "../core/repo.js";
 import {createLoginTicket} from "./auth.js";
 import {startPanelServer, type PanelServer} from "./serve.js";
+import {listSwarmSummaries, summarizeSwarm, type SwarmSummary} from "./swarm-api.js";
 import {cleanupFixtures, createFixture, git, panelEnv, workReadme, type Fixture} from "../../tests/git-fixture.js";
 
 /**
@@ -518,5 +519,133 @@ describe("Swarm 4400 HTTP API", () => {
         expect(caps.get("s4-workflow--design-board")).toMatchObject({width: 1600, height: 1000, viewport: "desktop"});
         expect(caps.get("s4-workflow--real-sheet-dark")).toMatchObject({width: 780, height: 1688, viewport: "mobile"});
         expect(caps.get("s4-workflow--corrupt-header")).toMatchObject({width: 1440, height: 900, viewport: "desktop"});
+    });
+
+    test("GET /api/swarms、overview.swarms、work.swarm 轻量只读聚合、优先级排序与 GET /api/search kind=swarm 命中", async () => {
+        const panel = await createSwarmPanel("swarm-api-summaries");
+
+        // 再造 3 个不同阶段的蜂群（running、paused、completed）核验优先级稳定排序（运行中/待拍板 → 暂停 → 待命 → 完成）
+        const topoBase = JSON.parse(await readFile(resolve(W76_SWARM_DIR, "topology.json"), "utf8")) as Record<string, unknown>;
+        const policyRaw = await readFile(resolve(W76_SWARM_DIR, "budget-policy.json"), "utf8");
+        const stateBase = JSON.parse(await readFile(resolve(W76_SWARM_DIR, "state.json"), "utf8")) as Record<string, unknown>;
+
+        const seedExtraSwarm = async (workId: string, title: string, phase: string, updatedAt: string) => {
+            await panel.fixture.write(`.agents/works/${workId}/README.md`, workReadme(workId, "status: active\n"));
+            await panel.fixture.write(`.agents/works/${workId}/swarm/topology.json`, JSON.stringify({
+                ...topoBase,
+                swarmId: `${workId}-swarm`,
+                title,
+                workRef: {...(topoBase.workRef as Record<string, unknown>), workId},
+            }));
+            await panel.fixture.write(`.agents/works/${workId}/swarm/budget-policy.json`, policyRaw);
+            await panel.fixture.write(`.agents/works/${workId}/swarm/state.json`, JSON.stringify({
+                ...stateBase,
+                swarmId: `${workId}-swarm`,
+                title,
+                lifecyclePhase: phase,
+                updatedAt,
+            }));
+        };
+
+        await seedExtraSwarm("w00060-done", "已收口历史蜂群", "completed", "2026-12-29T06:00:00Z");
+        await seedExtraSwarm("w00072-paused", "暂停整顿蜂群", "paused", "2026-12-29T07:00:00Z");
+        await seedExtraSwarm("w00074-running", "外部 Agent 并行实装蜂群", "running", "2026-12-29T08:00:00Z");
+        await panel.fixture.commit("seed extra swarms for priority sort");
+        await panel.server.state.records.run();
+
+        // 1) GET /api/swarms 按 running → paused → standby → completed 稳定排序
+        const listRes = await panel.get("/api/swarms");
+        expect(listRes.status).toBe(200);
+        const listBody = await listRes.json() as {ok: boolean; data: {swarms: SwarmSummary[]}};
+        expect(listBody.ok).toBe(true);
+        expect(listBody.data.swarms.map((s) => s.workId)).toEqual([
+            "w00074-running",
+            "w00072-paused",
+            WORK_ID,
+            "w00060-done",
+        ]);
+
+        const w76Summary = listBody.data.swarms.find((s) => s.workId === WORK_ID)!;
+        expect(w76Summary).toMatchObject({
+            workId: WORK_ID,
+            workNumber: "w00076",
+            lifecyclePhase: "standby",
+            source: "standby-config",
+            isolatedWritable: true,
+            totalNodes: 12,
+            budgetAvailable: 242,
+            budgetTotal: 256,
+            readyCrCount: 0,
+            auditCrCount: 4,
+            needsOwnerCount: 0,
+            awaitingFinalMerge: false,
+        });
+        expect(w76Summary.deliveredNodes).toBeGreaterThanOrEqual(2);
+
+        // 2) 单 Work 摘要耗时 < 5ms（连续热读 20 次取平均，确保零外部进程阻塞）
+        const envForBench = {...panelEnv(panel.fixture), NBDEV_SWARM_CHECKOUT_MAP: JSON.stringify({[WORK_ID]: panel.isolatedDir})};
+        summarizeSwarm(panel.server.state, envForBench, WORK_ID);
+        const t0 = performance.now();
+        for (let i = 0; i < 20; i += 1) {
+            const s = summarizeSwarm(panel.server.state, envForBench, WORK_ID);
+            expect(s?.workNumber).toBe("w00076");
+        }
+        const avgMs = (performance.now() - t0) / 20;
+        expect(avgMs).toBeLessThan(5);
+        expect(listSwarmSummaries(panel.server.state, envForBench).length).toBe(4);
+
+        // 3) GET /api/overview 同时保留 works[i].hasSwarm 并附带顶层 swarms[]
+        const ovRes = await panel.get("/api/overview");
+        expect(ovRes.status).toBe(200);
+        const ovBody = await ovRes.json() as {
+            data: {
+                works: Array<{workId: string; hasSwarm: boolean}>;
+                swarms: SwarmSummary[];
+            };
+        };
+        expect(ovBody.data.works.find((w) => w.workId === WORK_ID)?.hasSwarm).toBe(true);
+        expect(ovBody.data.works.find((w) => w.workId === "w00001-plain")?.hasSwarm).toBe(false);
+        expect(ovBody.data.swarms.map((s) => s.workId)).toEqual([
+            "w00074-running",
+            "w00072-paused",
+            WORK_ID,
+            "w00060-done",
+        ]);
+
+        // 4) GET /api/work/:workId 附带 swarm: SwarmSummary | null
+        const work76Res = await panel.get(`/api/work/${WORK_ID}`);
+        expect(work76Res.status).toBe(200);
+        const work76Body = await work76Res.json() as {data: {hasSwarm: boolean; swarm: SwarmSummary | null}};
+        expect(work76Body.data.hasSwarm).toBe(true);
+        expect(work76Body.data.swarm?.workNumber).toBe("w00076");
+
+        const work01Res = await panel.get("/api/work/w00001-plain");
+        expect(work01Res.status).toBe(200);
+        const work01Body = await work01Res.json() as {data: {hasSwarm: boolean; swarm: SwarmSummary | null}};
+        expect(work01Body.data.hasSwarm).toBe(false);
+        expect(work01Body.data.swarm).toBeNull();
+
+        // 5) 写入一条命令切入 live-ledger 后，summarizeSwarm 自动反映 source = "live-ledger"
+        const cmdRes = await panel.post(`/api/swarm/${WORK_ID}/command`, {
+            commandId: "cmd-summary-live-1",
+            intent: "feedback",
+            message: "切入实时账本",
+        });
+        expect(cmdRes.status).toBe(202);
+        const work76LiveBody = await (await panel.get(`/api/work/${WORK_ID}`)).json() as {data: {swarm: SwarmSummary | null}};
+        expect(work76LiveBody.data.swarm?.source).toBe("live-ledger");
+
+        // 6) GET /api/search 搜 "蜂群"、"swarm"、"w00076" 均产出 kind="swarm" 记录类命中
+        for (const query of ["蜂群", "swarm", "w00076"]) {
+            const searchRes = await panel.get(`/api/search?q=${encodeURIComponent(query)}&checkout=main`);
+            expect(searchRes.status).toBe(200);
+            const lines = (await searchRes.text())
+                .trim()
+                .split("\n")
+                .filter(Boolean)
+                .map((line) => JSON.parse(line) as {type: string; kind?: string; workId?: string; title?: string});
+            const swarmRecords = lines.filter((line) => line.type === "record" && line.kind === "swarm");
+            expect(swarmRecords.some((item) => item.workId === WORK_ID)).toBe(true);
+        }
     });
 });

@@ -5,6 +5,7 @@
 import type {SearchRecordMatch} from "./types.js";
 
 export const workHref = (workId: string) => `/work/${workId}`;
+export const swarmsHubHref = () => "/swarms";
 export const swarmHref = (workId: string) => `/swarm/${encodeURIComponent(workId)}`;
 export const taskHref = (workId: string, taskId: string) => `/work/${workId}/task/${taskId}`;
 /** Work 级产物的 Task 段写 `-`，与读接口一致。 */
@@ -23,9 +24,10 @@ export function pageKey(route: {name?: string | symbol | null; params: Record<st
     return `${String(route.name ?? "")}:${JSON.stringify(params)}`;
 }
 
-/** 搜索里记录的匹配去哪一页；会话没有单独的页，去会话列表。 */
+/** 搜索里记录的匹配去哪一页；蜂群直达总控台，会话没有单独的页去会话列表。 */
 export function searchRecordHref(match: SearchRecordMatch): string {
     if (match.kind === "work" && match.workId) return workHref(match.workId);
+    if (match.kind === "swarm" && match.workId) return swarmHref(match.workId);
     if (match.kind === "task" && match.workId && match.taskId) return taskHref(match.workId, match.taskId);
     if (match.kind === "artifact" && match.workId && match.artifactId) return artifactHref(match.workId, match.taskId ?? null, match.artifactId);
     return "/live/sessions";

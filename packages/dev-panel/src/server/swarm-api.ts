@@ -95,6 +95,33 @@ type LoadedConfigBundle = {
     topology: SwarmTopology;
     policy: SwarmBudgetPolicy;
     seedState: SwarmStateSnapshot | null;
+    updatedAtIso: string;
+};
+
+/**
+ * 轻量只读蜂群聚合摘要（供 `GET /api/swarms`、`GET /api/overview` 与 `GET /api/work/:workId` 使用）：
+ * 零外部子进程调用、零截图目录遍历与文件头扫描，单 Work 读取 < 5ms。
+ */
+export type SwarmSummary = {
+    workId: string;
+    workNumber: string;
+    title: string;
+    lifecyclePhase: SwarmStateSnapshot["lifecyclePhase"];
+    source: "live-ledger" | "standby-config";
+    isolatedWritable: boolean;
+    activeAgents: number;
+    externalObserved: number;
+    maxAgents: number;
+    totalNodes: number;
+    mergedNodes: number;
+    deliveredNodes: number;
+    budgetAvailable: number;
+    budgetTotal: number;
+    readyCrCount: number;
+    auditCrCount: number;
+    needsOwnerCount: number;
+    awaitingFinalMerge: boolean;
+    updatedAt: string;
 };
 
 type RegisteredCaptureEntry = {
@@ -167,17 +194,39 @@ export function hasSwarmConfig(state: PanelState, workId: string, preferredRoot?
     return false;
 }
 
-function loadConfigBundle(state: PanelState, workId: string): LoadedConfigBundle | null {
-    for (const root of candidateConfigRoots(state, workId)) {
+const jsonFileCache = new Map<string, {mtimeMs: number; size: number; parsed: unknown; mtimeIso: string}>();
+
+function readCachedJsonFile<T>(filePath: string): {parsed: T; mtimeIso: string} {
+    const stat = statSync(filePath);
+    const cached = jsonFileCache.get(filePath);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+        return {parsed: cached.parsed as T, mtimeIso: cached.mtimeIso};
+    }
+    const parsed = JSON.parse(readFileSync(filePath, "utf8")) as T;
+    const mtimeIso = stat.mtime.toISOString();
+    if (jsonFileCache.size > 256) jsonFileCache.clear();
+    jsonFileCache.set(filePath, {mtimeMs: stat.mtimeMs, size: stat.size, parsed, mtimeIso});
+    return {parsed, mtimeIso};
+}
+
+function loadConfigBundle(state: PanelState, workId: string, preferredRoot?: string | null): LoadedConfigBundle | null {
+    for (const root of candidateConfigRoots(state, workId, preferredRoot)) {
         const dir = resolve(root, ".agents", "works", workId, "swarm");
         const topoPath = resolve(dir, "topology.json");
         const policyPath = resolve(dir, "budget-policy.json");
         if (!isRegularFile(topoPath) || !isRegularFile(policyPath)) continue;
-        const topology = JSON.parse(readFileSync(topoPath, "utf8")) as SwarmTopology;
-        const policy = JSON.parse(readFileSync(policyPath, "utf8")) as SwarmBudgetPolicy;
+        const topoLoaded = readCachedJsonFile<SwarmTopology>(topoPath);
+        const policyLoaded = readCachedJsonFile<SwarmBudgetPolicy>(policyPath);
         const statePath = resolve(dir, "state.json");
-        const seedState = isRegularFile(statePath) ? (JSON.parse(readFileSync(statePath, "utf8")) as SwarmStateSnapshot) : null;
-        return {configRoot: root, configDir: dir, topology, policy, seedState};
+        const seedLoaded = isRegularFile(statePath) ? readCachedJsonFile<SwarmStateSnapshot>(statePath) : null;
+        return {
+            configRoot: root,
+            configDir: dir,
+            topology: topoLoaded.parsed,
+            policy: policyLoaded.parsed,
+            seedState: seedLoaded?.parsed ?? null,
+            updatedAtIso: seedLoaded?.mtimeIso ?? topoLoaded.mtimeIso,
+        };
     }
     return null;
 }
@@ -866,6 +915,246 @@ function validateOwnerProposal(
     return {ok: true, summary: parts.join(" | ").slice(0, MAX_MESSAGE_LEN)};
 }
 
+const SUMMARY_TERMINAL_CR_STATUSES = new Set([
+    "applied",
+    "rejected",
+    "approved_promoted",
+    "approved",
+    "deferred_to_backlog",
+]);
+
+function extractWorkNumber(workId: string): string {
+    return /^w\d+/iu.exec(workId)?.[0].toLowerCase() ?? workId;
+}
+
+function summarizeChangeRequests(changeRequests: readonly SwarmChangeRequest[]): {readyCrCount: number; auditCrCount: number} {
+    let readyCrCount = 0;
+    let auditCrCount = 0;
+    for (const cr of changeRequests) {
+        if (SUMMARY_TERMINAL_CR_STATUSES.has(cr.status)) continue;
+        let canApprove = false;
+        if (cr.kind === "agent_scope_rfc") {
+            canApprove = cr.status === "pending_owner";
+        } else if (cr.kind === "agent_primitive_request") {
+            canApprove = cr.status === "validating" && cr.primitiveRequestDetail.deduplication.auditDecision !== "pending";
+        } else {
+            canApprove = cr.status === "validating";
+        }
+        if (canApprove) readyCrCount += 1;
+        else auditCrCount += 1;
+    }
+    return {readyCrCount, auditCrCount};
+}
+
+/**
+ * 极快只读读取单个 Work 的蜂群聚合摘要（单 Work < 5ms）：
+ * 仅读配置包 JSON（带 mtime 内存缓存）及存在时的只读 SQLite 账本摘要；
+ * 绝不调用 `orca account list` 外部进程、绝不扫描磁盘截图目录或读图片头。
+ */
+export function summarizeSwarm(
+    state: PanelState,
+    env: NodeJS.ProcessEnv,
+    workId: string,
+    preferredRoot?: string | null,
+): SwarmSummary | null {
+    if (!WORK_ID_RE.test(workId)) return null;
+    let bundle: LoadedConfigBundle | null;
+    try {
+        bundle = loadConfigBundle(state, workId, preferredRoot);
+    } catch {
+        return null;
+    }
+    if (!bundle) return null;
+
+    const workNumber = extractWorkNumber(workId);
+    const isolated = resolveTrustedIsolatedPaths(state, env, workId, bundle.topology);
+    const isolatedWritable = isolated !== null;
+
+    if (isolated && existsSync(isolated.paths.dbPath)) {
+        try {
+            const store = new SwarmStore(isolated.paths, {readonly: true});
+            try {
+                const runId = store.getActiveRunId(bundle.topology.swarmId) ?? store.getLatestRunId(bundle.topology.swarmId);
+                if (runId) {
+                    const live = store.readRunSummary(runId);
+                    const mergedSet = new Set(live.mergedNodeIds);
+                    const runtimeByNode = new Map(live.runtimeRows.map((r) => [r.nodeId, r]));
+                    let activeAgents = 0;
+                    let externalObserved = 0;
+                    let deliveredNodes = 0;
+                    let needsOwnerNodes = 0;
+                    const isTerminalRun = live.lifecyclePhase === "completed" || live.lifecyclePhase === "aborted";
+
+                    const deliveredSliceNodes = new Set(
+                        live.topology.handoffSlices
+                            .filter((s) => s.state === "delivered" || s.state === "integrated")
+                            .map((s) => s.nodeId),
+                    );
+
+                    for (const node of live.topology.nodes) {
+                        const rt = runtimeByNode.get(node.id);
+                        const execStatus = rt?.executionStatus ?? node.initialStatus ?? "standby";
+                        const intStatus = rt?.integrationStatus ?? "not_queued";
+                        activeAgents += isTerminalRun ? 0 : (rt?.activeSeats ?? 0);
+                        if (!isTerminalRun && execStatus === "external_running") externalObserved += 1;
+                        if (!isTerminalRun && execStatus === "needs_owner") needsOwnerNodes += 1;
+                        if (
+                            mergedSet.has(node.id)
+                            || intStatus === "merged"
+                            || intStatus === "queued_merge"
+                            || intStatus === "ready_for_audit"
+                            || execStatus === "completed"
+                            || deliveredSliceNodes.has(node.id)
+                        ) {
+                            deliveredNodes += 1;
+                        }
+                    }
+
+                    const {readyCrCount, auditCrCount} = isTerminalRun
+                        ? {readyCrCount: 0, auditCrCount: 0}
+                        : summarizeChangeRequests(live.changeRequests);
+                    const awaitingFinalMerge = live.lifecyclePhase === "awaiting_owner_merge";
+                    const needsOwnerCount = isTerminalRun ? 0 : needsOwnerNodes + readyCrCount + (awaitingFinalMerge ? 1 : 0);
+
+                    return {
+                        workId,
+                        workNumber,
+                        title: live.topology.title,
+                        lifecyclePhase: live.lifecyclePhase,
+                        source: "live-ledger",
+                        isolatedWritable,
+                        activeAgents,
+                        externalObserved,
+                        maxAgents: live.hysteresisCap,
+                        totalNodes: live.topology.nodes.length,
+                        mergedNodes: mergedSet.size,
+                        deliveredNodes,
+                        budgetAvailable: live.budgetAvailable,
+                        budgetTotal: live.budgetTotal,
+                        readyCrCount,
+                        auditCrCount,
+                        needsOwnerCount,
+                        awaitingFinalMerge,
+                        updatedAt: live.updatedAt,
+                    };
+                }
+            } finally {
+                store.close();
+            }
+        } catch {
+            // SQLite 不可读时安全回退只读待命配置摘要
+        }
+    }
+
+    const {topology, policy, seedState} = bundle;
+    const lifecyclePhase = seedState?.lifecyclePhase ?? "standby";
+    const isTerminalPhase = lifecyclePhase === "completed" || lifecyclePhase === "aborted";
+    const mergedSet = new Set(seedState?.integrationBranch.mergedNodeIds ?? []);
+    const slices = seedState?.handoffSlices ?? topology.handoffSlices;
+    const deliveredSliceNodes = new Set(
+        slices.filter((s) => s.state === "delivered" || s.state === "integrated").map((s) => s.nodeId),
+    );
+
+    let deliveredNodes = 0;
+    let needsOwnerNodes = 0;
+    if (seedState) {
+        needsOwnerNodes = seedState.cockpit.agents.needsOwner
+            ?? seedState.nodes.filter((n) => n.executionStatus === "needs_owner").length;
+        for (const node of seedState.nodes) {
+            if (
+                mergedSet.has(node.nodeId)
+                || node.integrationStatus === "merged"
+                || node.integrationStatus === "queued_merge"
+                || node.integrationStatus === "ready_for_audit"
+                || node.executionStatus === "completed"
+                || deliveredSliceNodes.has(node.nodeId)
+            ) {
+                deliveredNodes += 1;
+            }
+        }
+    } else {
+        for (const node of topology.nodes) {
+            if (node.initialStatus === "completed" || deliveredSliceNodes.has(node.id)) {
+                deliveredNodes += 1;
+            }
+        }
+    }
+
+    const seededCrs = isTerminalPhase
+        ? []
+        : (seedState?.changeRequests ?? []).map((cr) => buildSeededChangeRequest(topology, cr));
+    const {readyCrCount, auditCrCount} = summarizeChangeRequests(seededCrs);
+    const awaitingFinalMerge = lifecyclePhase === "awaiting_owner_merge";
+    const needsOwnerCount = isTerminalPhase ? 0 : needsOwnerNodes + readyCrCount + (awaitingFinalMerge ? 1 : 0);
+    const activeAgents = isTerminalPhase ? 0 : (seedState?.cockpit.agents.active ?? 0);
+    const externalObserved = isTerminalPhase
+        ? 0
+        : (seedState?.cockpit.agents.externalObserved
+            ?? topology.nodes.filter((n) => n.initialStatus === "external_running").length);
+
+    return {
+        workId,
+        workNumber,
+        title: topology.title,
+        lifecyclePhase,
+        source: "standby-config",
+        isolatedWritable,
+        activeAgents,
+        externalObserved,
+        maxAgents: seedState?.cockpit.agents.effectiveCap ?? policy.concurrency.maxParallelAgents,
+        totalNodes: seedState?.nodes.length ?? topology.nodes.length,
+        mergedNodes: mergedSet.size,
+        deliveredNodes,
+        budgetAvailable: seedState?.cockpit.budget.availableCalls ?? policy.callBudget.totalCallBudget,
+        budgetTotal: seedState?.cockpit.budget.totalCalls ?? policy.callBudget.totalCallBudget,
+        readyCrCount,
+        auditCrCount,
+        needsOwnerCount,
+        awaitingFinalMerge,
+        updatedAt: seedState?.updatedAt ?? bundle.updatedAtIso,
+    };
+}
+
+function swarmSummaryPriority(item: SwarmSummary): number {
+    if (item.lifecyclePhase === "completed" || item.lifecyclePhase === "aborted") {
+        return 3;
+    }
+    if (
+        item.needsOwnerCount > 0
+        || item.awaitingFinalMerge
+        || item.lifecyclePhase === "running"
+        || item.lifecyclePhase === "draining"
+    ) {
+        return 0;
+    }
+    if (item.lifecyclePhase === "paused") return 1;
+    return 2;
+}
+
+/**
+ * 扫描仓库所有已配置蜂群的 Work 并返回按优先级（运行中/待主人拍板 → 暂停 → 待命 → 完成）稳定排序的只读摘要列表。
+ */
+export function listSwarmSummaries(state: PanelState, env: NodeJS.ProcessEnv): SwarmSummary[] {
+    const works = state.records.part.value?.records.works ?? [];
+    const items: Array<{summary: SwarmSummary; index: number}> = [];
+    for (let i = 0; i < works.length; i += 1) {
+        const work = works[i]!;
+        if (!hasSwarmConfig(state, work.workId, work.checkout)) continue;
+        const summary = summarizeSwarm(state, env, work.workId, work.checkout);
+        if (summary) items.push({summary, index: i});
+    }
+    items.sort((left, right) => {
+        const rankDiff = swarmSummaryPriority(left.summary) - swarmSummaryPriority(right.summary);
+        if (rankDiff !== 0) return rankDiff;
+        const ownerDiff = right.summary.needsOwnerCount - left.summary.needsOwnerCount;
+        if (ownerDiff !== 0) return ownerDiff;
+        const timeDiff = right.summary.updatedAt.localeCompare(left.summary.updatedAt);
+        if (timeDiff !== 0) return timeDiff;
+        return left.index - right.index;
+    });
+    return items.map((entry) => entry.summary);
+}
+
 export function createSwarmApiHandler(deps: SwarmApiDeps) {
     const swapWindow = new SwapRateWindow();
     let cachedQuotas: QuotaSnapshot[] = [];
@@ -1334,5 +1623,11 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
         });
     }
 
-    return {handleState, handleCommand, handleCapture};
+    /** `GET /api/swarms`：返回全仓轻量只读蜂群聚合摘要列表。 */
+    function handleList(): Response {
+        const swarms = listSwarmSummaries(deps.state, deps.env);
+        return deps.envelope({swarms}, [], null);
+    }
+
+    return {handleList, handleState, handleCommand, handleCapture};
 }

@@ -114,8 +114,9 @@
 | 接口 | 内容 |
 |---|---|
 | `/api/meta` | 实例 id、启动时刻、是否预热完成、`codeChanged`（面板代码已更新，重启后生效）、`service`（`{unit, restartCommand}`：作为 systemd 服务运行时的单元名与重启命令，前台运行时都是 null，见“常驻”）、前端构建是否失败、herdr 的状态（含 `autoNotify`：这个版本是否自动投递通知）、`audit`（`{enabled, initAt}` 或 `{enabled: false, reason, detail}`）、`notify`（`{pending, attention}`：排队的与要开发者处理的任务数）、`labPool`（`{managed, availableMiB, warmLimit}`：面板内置 `PanelDevPool` 活跃受管服务与宿主机可用内存余量，t30 Phase 3）、各块数据的刷新时刻与错误、产物来源的地址、`mainWritable`（`{ok, code, message}`：主工作区现在能不能写，不在 master 或正在合并、变基时不能，前端据此隐藏写入口）、`terminal`（`{available, reason}`：网页终端能不能用，t12） |
-| `/api/overview` | 首页与左栏：各 Work 与 Task 的摘要（状态、目标、最近更新、当前情况、来源、待答数、谁在动）、收件箱（提问带 `askedBy`、`askerActive` 与 `required`）、`recentSubmitted`（最近交过答复的产物列表，由服务端保留全部待采纳并以最近已采纳补足至 20 条上限，仅下发首页展示所需字段，按提交时间倒序，t29 第 1 批）、会话的计数（明细在 `/api/sessions`）；`sessionTitles` 含 Work 卡片“谁在动”的会话与收件箱的提问者（提问者已不在活动里也有） |
-| `/api/work/:workId` | Work 页：完整的 Work（Task 表、产物与文档类产物、谁在动）与相关会话；`readmeHash`（README 的 sha256，状态切换带它）；每个 Task 带 `waiting`（与 `/api/overview` 同一个口径）；`sessionTitles` 含这个 Work 的租约与相关会话 |
+| `/api/overview` | 首页与左栏：各 Work 与 Task 的摘要（状态、目标、最近更新、当前情况、来源、待答数、谁在动，并保留 `hasSwarm`）、顶层 `swarms: SwarmSummary[]`（全仓蜂群轻量只读摘要）、收件箱（提问带 `askedBy`、`askerActive` 与 `required`）、`recentSubmitted`（最近交过答复的产物列表，由服务端保留全部待采纳并以最近已采纳补足至 20 条上限，仅下发首页展示所需字段，按提交时间倒序，t29 第 1 批）、会话的计数（明细在 `/api/sessions`）；`sessionTitles` 含 Work 卡片“谁在动”的会话与收件箱的提问者（提问者已不在活动里也有） |
+| `/api/swarms` | 全仓蜂群轻量只读摘要列表（`{swarms: SwarmSummary[]}`，零外部进程调用、零截图目录扫描，单 Work < 5ms）：覆盖 `workId`、`workNumber`、`title`、`lifecyclePhase`、`source`、`isolatedWritable`、`activeAgents`、`externalObserved`、`maxAgents`、`totalNodes`、`mergedNodes`、`deliveredNodes`、`budgetAvailable`、`budgetTotal`、`readyCrCount`、`auditCrCount`、`needsOwnerCount`、`awaitingFinalMerge`、`updatedAt`，按优先级（运行中/待主人拍板 → 暂停 → 待命 → 完成）稳定排序 |
+| `/api/work/:workId` | Work 页：完整的 Work（Task 表、产物与文档类产物、谁在动，保留 `hasSwarm` 并附带 `swarm: SwarmSummary \| null`）与相关会话；`readmeHash`（README 的 sha256，状态切换带它）；每个 Task 带 `waiting`（与 `/api/overview` 同一个口径）；`sessionTitles` 含这个 Work 的租约与相关会话 |
 | `/api/task/:workId/:taskId` | Task 页：Task 摘要（含 `readmeHash`）、README 原文、证据（第一层）、链到的 Spec、执行 checkout 的候选与选中的、执行 checkout 上的提交；`sessionTitles` 含这个 Task 的租约 |
 | `/api/artifacts` | 产物列表：有发布记录的（设计稿、讲解与报告、审查、提问集）与没发布的、文档类产物、各 Task 的证据数 |
 | `/api/artifact/:workId/:taskId/:artifactId?version=` | 产物页：版本列表、题与状态（`version` 只切换题表）、答复、确认、iframe 地址（产物来源上磁盘里的当前页面）、`attachmentBase`（这个产物的 `/api/answer-attachments/…` 地址：答复里图片的 `key` 拼在它后面取原图；Work 级产物为 `null`）、`unpublishedChanges`（磁盘内容与最新一版的 `contentHash` 不同）、记录来源（`source`、`branch`）。Work 级产物的 `taskId` 写 `-` |
@@ -152,7 +153,7 @@
 ### 搜索
 
 - 范围：已检出的 checkout（缺省全部，`checkout=` 只选一个），文件名与内容。`q` 去掉首尾空白后要非空、不含控制字符、长度 2 到 200，否则 400。
-- 最先送缓存里 Work、Task、产物标题与会话的匹配（`{type: "record"}`），按相关度排好、最多 50 条（t15 阶段 4 第 5 批，`core/search.ts` 的 `recordRelevance`：标题或编号与搜索词相同，Work 与 Task 的编号也认 `w00022`、`t15` 这样的短号（产物、会话只按完整编号比）；标题以它开头；编号以它开头；标题包含；编号包含。同分时 Work、Task、产物、会话依次在前；先排再截）；再在各 checkout 上并发搜文件名（`ls-files` 的结果按 checkout 的 HEAD 缓存）与内容（`git grep -I -n -i -F --untracked --exclude-standard`），逐条送 `{type: "hit", checkout, kind, path, line, text}`，每个 checkout 做完送 `{type: "checkout_done", count, truncated, elapsedMs, error}`（先做完的先送），最后 `{type: "end", truncated, aborted, elapsedMs}`。
+- 最先送缓存里 Work、蜂群（`kind: "swarm"`，对配置了蜂群的 Work 匹配 `"swarm"`、`"蜂群"`、`topology.title`、`workId`、`workNumber`，点击直达 `/swarm/:workId`）、Task、产物标题与会话的匹配（`{type: "record"}`），按相关度排好、最多 50 条（t15 阶段 4 第 5 批，`core/search.ts` 的 `recordRelevance`：标题或编号与搜索词相同，Work、蜂群与 Task 的编号也认 `w00022`、`t15` 这样的短号（产物、会话只按完整编号比）；标题以它开头；编号以它开头；标题包含；编号包含。同分时 Work、蜂群、Task、产物、会话依次在前；先排再截）；再在各 checkout 上并发搜文件名（`ls-files` 的结果按 checkout 的 HEAD 缓存）与内容（`git grep -I -n -i -F --untracked --exclude-standard`），逐条送 `{type: "hit", checkout, kind, path, line, text}`，每个 checkout 做完送 `{type: "checkout_done", count, truncated, elapsedMs, error}`（先做完的先送），最后 `{type: "end", truncated, aborted, elapsedMs}`。
 - 排除 `**/evidences/**`、`**/experiments/**`、`**/node_modules/**`；搜索用单独的 Git 调用（不带 `GIT_LITERAL_PATHSPECS`，pathspec 由服务端写死，用户输入只经 `-e`）。结果逐行套段检查。
 - 每个 checkout 的文件名与内容各最多 200 条，读满就结束子进程；5 秒截断。全局同一时刻只跑一组：有新搜索或客户端断开就结束旧的子进程，被取代的那组最后一行带 `aborted: true`。
 

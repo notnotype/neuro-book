@@ -15,7 +15,7 @@ import {withActivity, type ProjectStatus, type TaskView, type WorkView} from "..
 import {matchRecords, topRecordMatches, type RankableRecord} from "../core/search.js";
 import {readTaskDetail} from "../core/task-detail.js";
 import type {PanelState} from "./state.js";
-import {hasSwarmConfig} from "./swarm-api.js";
+import {hasSwarmConfig, listSwarmSummaries, summarizeSwarm} from "./swarm-api.js";
 
 /**
  * 各接口的数据：只读缓存（记录、活动、herdr），少数按需读文件（Task 详情、产物、文档）。
@@ -45,8 +45,8 @@ function waitingOf(work: WorkView): number {
 /** 首页“最近交过”常规下发上限；未采纳（waiting）全部保留，不足上限时按最新提交时间补足已采纳记录。 */
 export const RECENT_SUBMITTED_LIMIT = 20;
 
-/** 首页与左栏：Work 与 Task 的摘要、收件箱（提问者的租约是否还有效）、会话的计数。会话与运行的明细在 `/api/sessions`。 */
-export function overviewView(state: PanelState): {data: unknown; warnings: Warning[]} {
+/** 首页与左栏：Work 与 Task 的摘要、收件箱（提问者的租约是否还有效）、蜂群轻量摘要、会话的计数。会话与运行的明细在 `/api/sessions`。 */
+export function overviewView(state: PanelState, env: NodeJS.ProcessEnv = process.env): {data: unknown; warnings: Warning[]} {
     const {status, warnings} = currentStatus(state);
     const activity = state.activity.part.value?.activity ?? EMPTY_ACTIVITY;
     const validKeys = new Set(activity.leases.filter((lease) => lease.state === "valid").map((lease) => lease.session.key));
@@ -121,6 +121,7 @@ export function overviewView(state: PanelState): {data: unknown; warnings: Warni
                 })),
             })),
             inbox: status.inbox.map((item) => (item.kind === "question" ? {...item, askerActive: item.askedBy === null ? null : validKeys.has(item.askedBy)} : item)),
+            swarms: listSwarmSummaries(state, env),
             recentSubmitted,
             // Work 卡片“谁在动”与收件箱提问者的会话标题（t17）：从活动的快照里取，提问者不在活动里也有。
             sessionTitles: state.titlesFor([...status.works.flatMap((work) => work.activeLeases.map((lease) => lease.sessionKey)), ...status.inbox.map((item) => (item.kind === "question" ? item.askedBy : null))]),
@@ -149,19 +150,21 @@ async function readmeHashOf(root: string, path: string): Promise<string | null> 
     return real === null ? null : sha256(await readFile(real));
 }
 
-export async function workView(state: PanelState, workId: string): Promise<{data: unknown; warnings: Warning[]} | null> {
+export async function workView(state: PanelState, workId: string, env: NodeJS.ProcessEnv = process.env): Promise<{data: unknown; warnings: Warning[]} | null> {
     const {status, warnings} = currentStatus(state);
     const work = findWork(status, workId);
     if (!work) return null;
     const activity = state.activity.part.value?.activity ?? EMPTY_ACTIVITY;
     const sessions = activity.sessions.filter((session) => session.leases.some((lease) => lease.workId === workId));
+    const hasSwarm = hasSwarmConfig(state, work.workId, work.checkout);
     return {
         data: {
             ...work,
             checkoutKey: state.keyOf(work.checkout),
             readmeHash: await readmeHashOf(work.checkout, workReadmePath(work.workId)),
             waiting: waitingOf(work),
-            hasSwarm: hasSwarmConfig(state, work.workId, work.checkout),
+            hasSwarm,
+            swarm: hasSwarm ? summarizeSwarm(state, env, work.workId, work.checkout) : null,
             tasks: work.tasks.map((task) => ({...task, checkoutKey: state.keyOf(task.checkout), waiting: taskWaiting(task)})),
             sessions: sessions.map((session) => ({key: session.key, agent: session.agent, label: session.label, alive: session.alive, herdr: session.herdr, leases: session.leases.filter((lease) => lease.workId === workId), runs: session.runs.length})),
             sessionTitles: state.titlesFor([...work.activeLeases.map((lease) => lease.sessionKey), ...sessions.map((session) => session.key)]),
@@ -402,11 +405,22 @@ export function sessionsView(state: PanelState): {data: unknown; warnings: Warni
     };
 }
 
-/** 搜索结果最前面的：缓存里 Work、Task、产物标题与会话的匹配（几乎不花成本）。 */
-export function recordMatches(state: PanelState, q: string): Array<Record<string, unknown>> {
+/** 搜索结果最前面的：缓存里 Work、蜂群、Task、产物标题与会话的匹配（几乎不花成本）。 */
+export function recordMatches(state: PanelState, q: string, env: NodeJS.ProcessEnv = process.env): Array<Record<string, unknown>> {
     const lower = q.toLowerCase();
     const has = (text: string | null | undefined) => typeof text === "string" && text.toLowerCase().includes(lower);
-    const matches: RankableRecord[] = [...matchRecords({works: state.records.part.value?.records.works ?? []}, q)];
+    const works = state.records.part.value?.records.works ?? [];
+    const matches: RankableRecord[] = [...matchRecords({works}, q)];
+    const keywordHitsSwarm = "swarm".includes(lower) || "蜂群".includes(lower);
+    for (const work of works) {
+        if (!hasSwarmConfig(state, work.workId, work.checkout)) continue;
+        const summary = summarizeSwarm(state, env, work.workId, work.checkout);
+        const swarmTitle = summary?.title ?? work.title ?? "蜂群总控台";
+        const workNumber = summary?.workNumber ?? (/^w\d+/iu.exec(work.workId)?.[0].toLowerCase() ?? work.workId);
+        if (keywordHitsSwarm || has(swarmTitle) || has(work.title) || has(work.workId) || has(workNumber)) {
+            matches.push({kind: "swarm", workId: work.workId, title: swarmTitle});
+        }
+    }
     for (const session of state.activity.part.value?.activity.sessions ?? []) {
         if (has(session.key) || has(session.label)) matches.push({kind: "session", key: session.key, label: session.label});
     }
