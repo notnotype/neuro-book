@@ -1633,6 +1633,7 @@
             "noCatalog": "No model list yet",
             "loginHint": "Sign in to continue. What you wrote is still here.",
             "elsewhere": " To use another provider's model, start a new chat.",
+            "orSwitch": " Or switch models below and send again.",
             "filesStay": "External agents only take images. Remove the other files from your draft, then switch.",
             "imageStays": "The images in your draft could not be moved, so the model was not switched. Try again.",
             "stillUploading": "Images are still uploading. Switch when they finish.",

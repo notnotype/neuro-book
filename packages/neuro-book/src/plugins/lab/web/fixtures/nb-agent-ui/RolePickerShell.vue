@@ -16,13 +16,15 @@ const props = defineProps<{
     composer: Partial<ComposerView>;
     /** 打开后停在哪一页。 */
     page: "roles" | "models";
+    /** 还没说过话的对话；不写是聊到一半的。 */
+    fresh?: boolean;
     /** 壳的宽；不写就铺满画布。 */
     width?: number;
 }>();
 
 const seed = (): AgentConversationContext => {
-    const base = conversationContext({messages: answerMessages});
-    return {...base, interaction: {...base.interaction, canManageModels: true}, composer: {...base.composer, ...props.composer}};
+    const base = conversationContext({messages: props.fresh === true ? [] : answerMessages});
+    return {...base, interaction: {...base.interaction, canManageModels: true, canManageExternal: props.composer.groups?.some((group) => group.origin === "external") === true}, composer: {...base.composer, ...props.composer}};
 };
 const ctx = shallowRef<AgentConversationContext>(seed());
 watch(() => props.composer, () => {

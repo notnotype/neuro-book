@@ -3,6 +3,8 @@ import type {AgentContextInspector, AgentMessageEditor, AgentModelPicker, AgentM
 import type {AgentQueuedMessages} from "@notnotype/nb-agent-ui/lab";
 import type {AgentConversationContext, ComposerView} from "@notnotype/nb-agent-ui";
 import {conversationContext} from "./data";
+import {codexEffort, externalParts, lockModels, READY_ENGINES, sampleEngine} from "./external-samples";
+import type {SampleLocale} from "./external-samples";
 import type {LabFixtureDefinition} from "../define";
 
 type Scene = LabFixtureDefinition<typeof AgentConversationComposer>["scenes"][number];
@@ -267,13 +269,38 @@ const effort = (patch: Partial<NonNullable<ComposerView["effort"]>> = {}): NonNu
 const ENGLISH_ROLE_NAMES: Record<string, string> = {"role:tiny": "Tiny", "role:fast": "Fast", "role:main": "Main", "role:deep": "Deep", "role:compaction": "Compaction", "role:lore": "Lore research"};
 const base = {roles: PICKER_ROLES, models: PICKER_MODELS, groups: PICKER_GROUPS, modelKey: "role:main", effectiveModel: "DeepSeek V4", thinkingLevels: [] as string[], thinking: null, canManage: true};
 const shellEffort = (patch: Partial<NonNullable<ComposerView["effort"]>> = {}): NonNullable<ComposerView["effort"]> => effort({levels: ["low", "medium", "high", "xhigh", "max"], value: "medium", source: "role", follow: {source: "role", name: "主力", value: "medium"}, ...patch});
-const shell = (patch: Partial<ComposerView> = {}, lab: {labOpen?: "models"; labWidth?: number} = {}): RolePickerScene["input"] => ({props: {
+const shell = (patch: Partial<ComposerView> = {}, lab: {labOpen?: "models"; labWidth?: number; labFresh?: boolean; labLocale?: SampleLocale} = {}): RolePickerScene["input"] => ({props: {
     ...({labShell: true, ...lab} as object),
     roles: SHELL_ROLES, models: SHELL_MODELS, groups: SHELL_GROUPS, handy: SHELL_HANDY, modelKey: "", effectiveModel: "Claude Sonnet 4.5",
     thinkingLevels: [], thinking: null, thinkingStyle: "armillary", effort: shellEffort(), ...patch,
 }});
 
+/** 自己接的服务商与外部 Agent 两块并排：引擎各处在什么样子由 `engines` 定。 */
+const both = (engines: Parameters<typeof externalParts>[0], patch: Partial<ComposerView> = {}, lab: Parameters<typeof shell>[1] = {}): RolePickerScene["input"] => {
+    const parts = externalParts(engines, lab?.labLocale);
+    return shell({
+        groups: [...SHELL_GROUPS.slice(0, 2), ...parts.groups],
+        models: [...SHELL_MODELS.filter((model) => model.groupId === undefined || model.groupId === "anthropic" || model.groupId === "deepseek"), ...parts.models],
+        handy: {starred: ["anthropic/claude-opus-4-5", "external:codex/gpt-6-luna"], recent: ["external:antigravity/gemini-4-neon", "deepseek/deepseek-v3.2"]},
+        ...patch,
+    }, {labOpen: "models", labFresh: true, ...lab});
+};
+const CODEX_CHOSEN: Partial<ComposerView> = {modelKey: "external:codex/gpt-6-luna", effectiveModel: null, effort: codexEffort("high")};
+const lockedIn = (side: "builtin" | "external"): Partial<ComposerView> => {
+    const {models} = (both(READY_ENGINES).props as unknown as ComposerView);
+    return {models: lockModels(models, "zh-CN", side), ...(side === "builtin" ? {roles: SHELL_ROLES.map((role) => ({...role, locked: "要新开一场"})), ...CODEX_CHOSEN} : {modelKey: "anthropic/claude-opus-4-5", effectiveModel: "Claude Opus 4.5"})};
+};
+
 export const agentRoleModelPickerScenes: RolePickerScene[] = [
+    {id: "external-ready", label: "整画布：自己接的与外部 Agent 两块，都能选", input: both(READY_ENGINES)},
+    {id: "external-chosen", label: "整画布：选着 Codex 的模型，思考档共用一条滑杆", input: both(READY_ENGINES, CODEX_CHOSEN)},
+    {id: "external-setup", label: "整画布：一家没装、一家没登录，组头留在原位给一步", input: both([sampleEngine("codex", "not-installed"), sampleEngine("antigravity", "antigravity-logged-out")])},
+    {id: "external-used-up", label: "整画布：一家额度用完、一家清单没取到", input: both([sampleEngine("codex", "full"), sampleEngine("antigravity", null)])},
+    {id: "external-loading", label: "整画布：一家正在取、一家正在登录", input: both([sampleEngine("codex", null, {loading: true}), sampleEngine("antigravity", null, {loggingIn: true})])},
+    {id: "external-locked", label: "整画布：聊到一半的内置对话，外部的要新开一场", input: both(READY_ENGINES, lockedIn("external"), {labFresh: false})},
+    {id: "external-locked-builtin", label: "整画布：聊到一半的 Codex 对话，自己接的要新开一场", input: both(READY_ENGINES, lockedIn("builtin"), {labFresh: false})},
+    {id: "external-narrow", label: "整画布：380 宽，两块", input: both(READY_ENGINES, {}, {labWidth: 380})},
+    {id: "external-setup-narrow", label: "整画布：380 宽，没装与没登录", input: both([sampleEngine("codex", "not-installed"), sampleEngine("antigravity", "antigravity-logged-out")], {}, {labWidth: 380})},
     {id: "roles-f2", label: "整画布：按角色，思考是星渊天仪（缺省样式），六档", input: shell()},
     {id: "all-models", label: "整画布：全部模型，常用、没填密钥与下线的留在原位", input: shell({modelKey: "anthropic/claude-opus-4-5", effectiveModel: "Claude Opus 4.5", effort: shellEffort({value: "high", source: "session", follow: {source: "model", value: "medium"}})}, {labOpen: "models"})},
     {id: "tab-switch", label: "整画布：按角色 ↔ 全部模型丝滑切页（顶栏浮纸滑移，外框 0px 零跳变）", input: shell({modelKey: "role:main", effectiveModel: "Claude Sonnet 4.5"})},

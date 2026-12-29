@@ -9,7 +9,7 @@
 import {computed, effectScope, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
-import type {AgentConversationContext, AgentViewAction, ComposerGroupView, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ComposerGroupView, ComposerModelFaultView, ComposerModelView} from "@notnotype/nb-agent-ui";
 import {findPromptLinks} from "@notnotype/nb-markdown";
 import type {TextRef} from "@notnotype/nb-ui/text";
 
@@ -26,8 +26,6 @@ import type {ModelPicks} from "./model-picks";
 import type {SessionHost} from "./session-host";
 
 const NO_PICK: RuntimePick = {model: null, effort: null};
-/** 纸签与提示卡上最多推荐几个能换的模型，同内置宿主。 */
-const ALTERNATIVES = 2;
 /** 内置会话的附件地址（`sessions://<会话>/home/attachments/<文件>`）。 */
 const BUILTIN_ATTACHMENT = /^sessions:\/\/[^/]+\/home\/attachments\//u;
 
@@ -145,38 +143,21 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         }];
     });
 
-    const iconOf = (key: string, groups: readonly ComposerGroupView[], models: readonly ComposerModelView[]) => (
-        groups.find((group) => group.id === models.find((model) => model.key === key)?.groupId)?.icon
-    );
-    /** 故障时能换谁：标星的在前，再是最近用的，再是别家的，最后是同一家的。换不过去的不推荐。 */
-    const alternatives = (models: readonly ComposerModelView[], groups: readonly ComposerGroupView[], skip: {readonly key: string | null; readonly group: string | null}): ComposerModelAlternativeView[] => {
-        const usable = models.filter((model) => model.key !== "" && model.key !== skip.key && model.unavailable === undefined && model.locked === undefined);
-        const {starred, recent} = deps.picks.current();
-        const rank = (model: ComposerModelView): number => {
-            const favourite = starred.includes(model.key) ? 0 : recent.includes(model.key) ? 1 : 2;
-            return (model.groupId === skip.group ? 10 : 0) + favourite;
-        };
-        return usable.toSorted((a, b) => rank(a) - rank(b)).slice(0, ALTERNATIVES).map((model) => {
-            const icon = iconOf(model.key, groups, models);
-            return {modelKey: model.key, label: model.label, ...(icon === undefined ? {} : {icon})};
-        });
-    };
-
-    const faultOf = (failure: ChatFailure, models: readonly ComposerModelView[], groups: readonly ComposerGroupView[]): ComposerModelFaultView => {
+    const faultOf = (failure: ChatFailure, models: readonly ComposerModelView[]): ComposerModelFaultView => {
         const target = lane.activeRuntime.value;
         const {code} = failure;
         const action: ExternalSetupAction = code === "not-installed" ? "install" : code === "invalid-path" ? "manage" : code === "not-logged-in" ? "login" : code === "usage-limit" ? "usage" : "retry";
         // 同一家整个用不了时，换同一家的别的模型没有用。
         const wholeEngine = code !== "model-unavailable";
-        const others = alternatives(models.filter((model) => !wholeEngine || model.groupId !== externalGroupId(target)), groups, {key: currentKey.value, group: externalGroupId(target)});
+        const elsewhere = models.some((model) => model.key !== "" && model.groupId !== externalGroupId(target) && model.unavailable === undefined && model.locked === undefined);
+        const next = !wholeEngine ? "" : !lane.fresh.value ? say("externalChats.picker.elsewhere") : elsewhere ? say("externalChats.picker.orSwitch") : "";
         const message = code === "not-logged-in" ? say("externalChats.picker.loginHint") : lane.failureMessage(failure);
         return {
             tone: "warning",
             title: lane.failureTitle(failure),
-            message: !lane.fresh.value && wholeEngine ? `${message}${say("externalChats.picker.elsewhere")}` : message,
+            message: `${message}${next}`,
             icon: code === "usage-limit" ? "i-lucide-gauge" : code === "not-logged-in" ? "i-lucide-log-in" : "i-lucide-plug-zap",
             actions: code === "model-unavailable" ? [] : [{id: action, label: say(`externalChats.picker.action.${action}`)}],
-            ...(others.length === 0 ? {} : {alternatives: others}),
         };
     };
 
@@ -201,17 +182,10 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         const roles = (outer.composer.roles ?? []).map((role) => (lock === null ? role : {...role, locked: lock}));
         if (!external.value) {
             const models = withLocks([...outer.composer.models, ...modelsOf.value]);
-            // 故障时也推荐外部的：只在还换得过去的新对话里，排在内置的后面。
-            const more = (given: readonly ComposerModelAlternativeView[] | undefined): {alternatives?: ComposerModelAlternativeView[]} => {
-                const all = [...given ?? [], ...alternatives(models.filter((model) => parseExternalModelKey(model.key) !== null), groups, {key: null, group: null})].slice(0, ALTERNATIVES);
-                return all.length === 0 ? {} : {alternatives: all};
-            };
-            const {fault} = outer.composer;
             return {
                 ...outer,
-                availability: outer.availability.status === "profile-unavailable" ? {...outer.availability, ...more(outer.availability.alternatives)} : outer.availability,
                 interaction: {...outer.interaction, ...interaction},
-                composer: {...outer.composer, models, roles, groups, draft: draftOf(outer.composer.draft, false), ...(fault == null ? {} : {fault: {...fault, ...more(fault.alternatives)}})},
+                composer: {...outer.composer, models, roles, groups, draft: draftOf(outer.composer.draft, false)},
             };
         }
         const inner = lane.ctx.value;
@@ -249,7 +223,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
                 handy: deps.picks.current(),
                 ...(outer.composer.thinkingStyle === undefined ? {} : {thinkingStyle: outer.composer.thinkingStyle}),
                 draft: draftOf(inner.composer.draft, true),
-                ...(failure === null ? {} : {fault: faultOf(failure, models, groups)}),
+                ...(failure === null ? {} : {fault: faultOf(failure, models)}),
             },
             ...(outer.dividers === undefined ? {} : {dividers: {...outer.dividers, unreadFrom: null}}),
             ...(outer.reminders === undefined ? {} : {reminders: outer.reminders}),

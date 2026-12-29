@@ -294,9 +294,7 @@ test("第一句就失败：话还在输入框里，纸签给一步动作；能�
     say(place, "额度用完了怎么说");
     await until("纸签出来，话还回来", () => ctx(place).composer.fault != null && ctx(place).composer.draft.text === "额度用完了怎么说" && ctx(place).run.status === "idle");
     expect(ctx(place).composer.fault).toMatchObject({title: "externalChats.failure.usage-limit.title", actions: [{id: "usage"}]});
-    const others = ctx(place).composer.fault!.alternatives!.map((item) => item.modelKey);
-    expect(others.length).toBeGreaterThan(0);
-    expect(others.every((key) => !key.startsWith("external:codex/"))).toBe(true);
+    expect(ctx(place).composer.fault!.message).toContain("externalChats.picker.orSwitch");
     place.host.act({type: "availability.act", action: "usage"});
     expect(place.setups).toEqual(["codex:usage"]);
 
