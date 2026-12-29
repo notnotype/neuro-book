@@ -54,7 +54,7 @@ export const agentNoticeCardScenes: LabFixtureDefinition<typeof AgentNoticeCard>
             title: "OpenRouter 密钥被拒（401）",
             message: "检查或更新密钥后即可继续发话。",
             icon: "i-lucide-key-round",
-            actions: [{id: "set-key", label: "去换密钥"}],
+            actions: [{id: "set-key", label: "去换密钥"}, {id: "dismiss-fault", label: "已恢复，继续"}],
             alternatives: [
                 {modelKey: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", icon: browIcon("deepseek", "DeepSeek")},
                 {modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: browIcon("anthropic", "Anthropic")},

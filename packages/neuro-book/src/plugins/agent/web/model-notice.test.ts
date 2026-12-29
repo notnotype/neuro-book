@@ -9,7 +9,7 @@ import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {testTextPort} from "nbook/shared/testing/text-port";
 
 import {AGENT_TEXT_NAMESPACE} from "../shared/text";
-import {ENABLE_MODEL_ACTION, modelNotice, runtimeModelFault} from "./model-notice";
+import {DISMISS_FAULT_ACTION, ENABLE_MODEL_ACTION, modelNotice, runtimeModelFault} from "./model-notice";
 import {agentCatalogs} from "./text";
 
 const text = testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs});
@@ -96,6 +96,7 @@ describe("发话后的运行时模型故障眉区", () => {
             message: "检查或更新密钥后即可继续发话。",
             icon: "i-lucide-key-round",
             action: {id: "set-key", label: "去换密钥"},
+            dismissAction: {id: DISMISS_FAULT_ACTION, label: "已恢复，继续"},
             target: {section: PROVIDERS_SECTION, focus: "or", layer: "user"},
         });
 
@@ -105,6 +106,7 @@ describe("发话后的运行时模型故障眉区", () => {
             message: "重新登录后即可继续发话。",
             icon: "i-lucide-log-in",
             action: {id: "sign-in", label: "去重新登录"},
+            dismissAction: {id: DISMISS_FAULT_ACTION, label: "已恢复，继续"},
             target: {section: PROVIDERS_SECTION, focus: "chat", layer: "user"},
         });
 
@@ -113,6 +115,7 @@ describe("发话后的运行时模型故障眉区", () => {
             message: "充值或恢复额度后即可继续发话。",
             icon: "i-lucide-gauge",
             action: {id: "check-provider", label: "去查看服务商"},
+            dismissAction: {id: DISMISS_FAULT_ACTION, label: "已恢复，继续"},
             target: {section: PROVIDERS_SECTION, focus: "ds", layer: "user"},
         });
 

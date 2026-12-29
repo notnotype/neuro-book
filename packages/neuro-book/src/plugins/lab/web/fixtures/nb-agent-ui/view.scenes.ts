@@ -697,7 +697,7 @@ export const agentConversationViewScenes: Scene[] = [
                             title: "OpenRouter 密钥被拒（401）",
                             message: "检查或更新密钥后即可继续发话。",
                             icon: "i-lucide-key-round",
-                            actions: [{id: "set-key", label: "去换密钥"}],
+                            actions: [{id: "set-key", label: "去换密钥"}, {id: "dismiss-fault", label: "已恢复，继续"}],
                             alternatives: [
                                 {modelKey: "deepseek-chat", label: "DeepSeek Chat", icon: {kind: "key", set: "provider", key: "deepseek", fallback: "DeepSeek"}},
                                 {modelKey: "claude-sonnet", label: "Claude Sonnet", icon: {kind: "key", set: "provider", key: "anthropic", fallback: "Anthropic"}},
@@ -732,7 +732,7 @@ export const agentConversationViewScenes: Scene[] = [
                             title: "DeepSeek 额度或余额已用完",
                             message: "充值或恢复额度后即可继续发话。",
                             icon: "i-lucide-gauge",
-                            actions: [{id: "check-provider", label: "去查看服务商"}],
+                            actions: [{id: "check-provider", label: "去查看服务商"}, {id: "dismiss-fault", label: "已恢复，继续"}],
                             alternatives: [
                                 {modelKey: "claude-sonnet", label: "Claude Sonnet", icon: {kind: "key", set: "provider", key: "anthropic", fallback: "Anthropic"}},
                             ],
@@ -800,7 +800,7 @@ export const agentConversationViewScenes: Scene[] = [
                             title: "OpenRouter rejected the API key (401)",
                             message: "Check or update the API key to continue.",
                             icon: "i-lucide-key-round",
-                            actions: [{id: "set-key", label: "Update key"}],
+                            actions: [{id: "set-key", label: "Update key"}, {id: "dismiss-fault", label: "Fixed, continue"}],
                             alternatives: [
                                 {modelKey: "deepseek-chat", label: "DeepSeek Chat", icon: {kind: "key", set: "provider", key: "deepseek", fallback: "DeepSeek"}},
                                 {modelKey: "claude-sonnet", label: "Claude Sonnet", icon: {kind: "key", set: "provider", key: "anthropic", fallback: "Anthropic"}},

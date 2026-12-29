@@ -3185,7 +3185,7 @@ describe("中断、设置与模型（输出 7–9）", () => {
         expect(h.ctx().composer.fault).toMatchObject({
             tone: "danger",
             title: "本机 密钥被拒（401）",
-            actions: [{id: "set-key", label: "去换密钥"}],
+            actions: [{id: "set-key", label: "去换密钥"}, {id: "dismiss-fault", label: "已恢复，继续"}],
             alternatives: [
                 {modelKey: "backup/star-m", label: "Star Model"},
                 {modelKey: "backup/recent-m", label: "Recent Model"},
@@ -3210,6 +3210,105 @@ describe("中断、设置与模型（输出 7–9）", () => {
         endpoint.script("换模型后顺利回复");
         h.host.act({type: "run.continue"});
         await until("继续成功拿到回复", () => assistants(h.ctx().messages).some((item) => item.text.includes("换模型后顺利回复")));
+    });
+
+    test("单服务商与有归属的 Bot 主对话遇到 402 额度用完：外部充值后点“已恢复，继续”立即收起眉区并解锁发话（重开同一会话也不再锁死，新一轮再失败仍照报）", async () => {
+        const w = await world();
+        const created = await w.service.create({profile: PROFILE, owner: {id: "lyra"}});
+        if (!created.ok) throw new Error(created.code);
+        const ownedId = created.value.id;
+        const owner: SessionOwner = {plugin: "nbook.bots", id: "lyra"};
+        const owners: SessionOwners = {
+            known: () => owner,
+            ownerOf: async () => owner,
+            identity: () => ({name: "星璃"}),
+            seenOf: () => 0,
+        };
+        const h = await harness(w, {
+            text: zh(),
+            owners,
+            providers: () => [{id: "local", name: "DeepSeek", connection: "conn-only"}],
+        });
+        await h.host.open(ownedId);
+        await until("Bot 主对话就绪", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready");
+
+        endpoint.script({status: 402});
+        h.host.act({type: "composer.submit", text: "帮我看第四章结尾", delivery: "prompt"});
+        await idle(h);
+        await until("单服务商 402 眉区出现", () => h.ctx().composer.fault != null);
+        expect(h.ctx().composer.fault).toMatchObject({
+            title: "DeepSeek 额度或余额已用完",
+            actions: [
+                {id: "check-provider", label: "去查看服务商"},
+                {id: "dismiss-fault", label: "已恢复，继续"},
+            ],
+        });
+        expect(h.ctx().composer.fault?.alternatives).toBeUndefined();
+
+        // 用户在外部充值期间顺手打了补充草稿，然后点“已恢复，继续”：草稿保留、眉区即刻收起、重开同一 Bot 会话也保持解除。
+        h.host.act({type: "composer.draftChanged", text: "已充值好，顺便看第五章衔接"});
+        h.host.act({type: "availability.act", action: "dismiss-fault"});
+        expect(h.ctx().composer.fault).toBeUndefined();
+        expect(h.ctx().composer.draft.text).toBe("已充值好，顺便看第五章衔接");
+
+        await h.host.open(ownedId);
+        await until("重开 Bot 主对话后仍保持解除", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready");
+        expect(h.ctx().composer.fault).toBeUndefined();
+
+        // 新一轮若再次触发 402（新的 runId），眉区照常重新出现；再次解除后直接发话成功。
+        endpoint.script({status: 402});
+        h.host.act({type: "composer.submit", text: "已充值好，顺便看第五章衔接", delivery: "prompt"});
+        await idle(h);
+        await until("新一轮 402 再次提示", () => h.ctx().composer.fault?.title === "DeepSeek 额度或余额已用完");
+        h.host.act({type: "availability.act", action: "dismiss-fault"});
+        expect(h.ctx().composer.fault).toBeUndefined();
+
+        endpoint.script("第五章衔接已看完。");
+        h.host.act({type: "run.continue"});
+        await until("解除后继续顺利拿到回复", () => assistants(h.ctx().messages).some((item) => item.text.includes("第五章衔接已看完")));
+    });
+
+    test("岗位在 profileSettings 直接指定模型引用时：targetReference 精准指向岗位模型，不误排除主力可用模型、也不误启其它停用模型", async () => {
+        const w = await world({"nbook.agent/profileSettings": {[PROFILE]: {model: "local/profile-off"}}});
+        const wantedRefs: Array<string | null> = [];
+        const enabledCalls: string[] = [];
+        const h = await harness(w, {
+            text: zh(),
+            models: () => [
+                {key: "local/m", label: "Main Usable", supportsImages: false, groupId: "local"},
+            ],
+            providers: () => [{id: "local", name: "本机", connection: "conn-1"}],
+            // role:main 绑着可用的 local/m（另设 role:deep 绑着另一个停用模型，确认两者都不会被张冠李戴）。
+            roleModel: (roleId) => (roleId === "main" ? "local/m" : roleId === "deep" ? "local/other-off" : null),
+            profileModel: (profile) => (profile === PROFILE ? "local/profile-off" : null),
+            wantModelReference: (ref) => void wantedRefs.push(ref),
+            lookupModel: (ref) => (
+                ref === "local/profile-off"
+                    ? {name: "Profile Direct Off", enabled: false, status: "ok"}
+                    : ref === "local/other-off"
+                        ? {name: "Wrong Role Off", enabled: false, status: "ok"}
+                        : undefined
+            ),
+            enableModel: async (ref) => {
+                enabledCalls.push(ref);
+                return true;
+            },
+        });
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("岗位直指停用模型的眉区出现", () => h.ctx().availability.status === "profile-unavailable");
+
+        expect(wantedRefs).toContain("local/profile-off");
+        expect(h.ctx().availability).toMatchObject({
+            status: "profile-unavailable",
+            title: "当前模型 Profile Direct Off 已停用",
+            actions: [{id: "enable-model", label: "重新启用"}],
+            // role:main 绑着的可用模型 local/m 绝不被误排除出推荐列表！
+            alternatives: [{modelKey: "local/m", label: "Main Usable"}],
+        });
+
+        h.host.act({type: "availability.act", action: "enable-model"});
+        await until("重新启用的是岗位直指模型", () => enabledCalls.length === 1);
+        expect(enabledCalls).toEqual(["local/profile-off"]);
     });
 
     test("归档：显示原因，能恢复", async () => {

@@ -68,12 +68,16 @@ export interface ModelNotice {
     readonly target: {readonly section: string; readonly focus?: string; readonly layer: "user"};
     /** 模型已停用时可就地一步重新启用的引用（`<服务商>/<模型>`）。 */
     readonly enableReference?: string;
+    /** 运行时凭据或额度故障在外部充值、配额恢复或放行权限后，供用户就地解除眉区并解锁发送/继续的次要动作。 */
+    readonly dismissAction?: {readonly id: string; readonly label: string};
 }
 
 /** 没有服务商时的动作：宿主在当前对话位置打开接上模型的面板（conversation.md 输出 79）；宿主没给这条路时去设置。 */
 export const CONNECT_MODEL_ACTION = "connect-model";
 /** 模型已停用时的动作：宿主直接将该模型重新启用，无需打开设置窗口。 */
 export const ENABLE_MODEL_ACTION = "enable-model";
+/** 运行时故障在外部处理完毕后的动作：宿主将本轮错误标记为已确认解除，立即收起眉区并放行发送与继续。 */
+export const DISMISS_FAULT_ACTION = "dismiss-fault";
 
 /** 按顺序取第一条符合的模型配置故障提示；不用出提示时为 null。 */
 export function modelNotice(input: ModelNoticeInput): ModelNotice | null {
@@ -180,6 +184,8 @@ export function runtimeModelFault(input: RuntimeModelFaultInput): ModelNotice | 
     const providerName = found?.name ?? split?.provider ?? "";
     const target = {section: PROVIDERS_SECTION, ...(split === null ? {} : {focus: split.provider}), layer: "user" as const};
 
+    const dismissAction = {id: DISMISS_FAULT_ACTION, label: t("conversation.notice.dismissFault")};
+
     if (cause.kind === "auth") {
         if (found?.signIn === true) {
             const provider = providerName || "ChatGPT";
@@ -189,6 +195,7 @@ export function runtimeModelFault(input: RuntimeModelFaultInput): ModelNotice | 
                 message: t("conversation.notice.signInExpired.runtimeBody"),
                 icon: "i-lucide-log-in",
                 action: {id: "sign-in", label: t("conversation.notice.signInExpired.action")},
+                dismissAction,
                 target,
             };
         }
@@ -203,6 +210,7 @@ export function runtimeModelFault(input: RuntimeModelFaultInput): ModelNotice | 
             message: t("conversation.notice.keyRejected.body"),
             icon: "i-lucide-key-round",
             action: {id: "set-key", label: t("conversation.notice.keyRejected.action")},
+            dismissAction,
             target,
         };
     }
@@ -215,6 +223,7 @@ export function runtimeModelFault(input: RuntimeModelFaultInput): ModelNotice | 
         message: t("conversation.notice.quotaExhausted.body"),
         icon: "i-lucide-gauge",
         action: {id: "check-provider", label: t("conversation.notice.quotaExhausted.action")},
+        dismissAction,
         target,
     };
 }

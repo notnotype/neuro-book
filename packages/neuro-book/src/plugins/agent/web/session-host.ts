@@ -40,7 +40,7 @@ import type {PendingResolution, PendingViewDeps} from "./pending-view";
 import type {SettingWriteResult} from "nbook/shared/settings";
 import type {OwnerReminder, ProfileEntry} from "../shared/contracts";
 import {modelNeedsText} from "./profile-view";
-import {CONNECT_MODEL_ACTION, ENABLE_MODEL_ACTION, MODEL_KEYS, modelNotice, runtimeModelFault} from "./model-notice";
+import {CONNECT_MODEL_ACTION, DISMISS_FAULT_ACTION, ENABLE_MODEL_ACTION, MODEL_KEYS, modelNotice, runtimeModelFault} from "./model-notice";
 import type {ModelFailure, ModelNotice, ModelNoticeInput} from "./model-notice";
 import type {ModelPicks} from "./model-picks";
 import type {agentSessionsContract, LogItem, RemoteFrame} from "../shared/remote";
@@ -269,6 +269,8 @@ export interface SessionHostDeps {
     readonly providers: () => ModelNoticeInput["providers"];
     /** 角色当前绑定的模型引用（`<服务商>/<模型>`）；未绑定或未知时为 null。 */
     readonly roleModel?: (roleId: string) => string | null;
+    /** 岗位在用户/作品设置里覆盖的 `model`（`role:<角色>` 或 `<服务商>/<模型>`）；未配置时为 null。 */
+    readonly profileModel?: (profile: string) => string | null;
     /** 按引用查模型行（含已停用的行）；未读到时为 undefined，不存在时为 null。 */
     readonly lookupModel?: ModelNoticeInput["lookupModel"];
     /** 登记当前会话直接选中的模型引用，供选用数据按引用补齐模型行（含已停用的行）。 */
@@ -467,8 +469,8 @@ type Current = {
      * 重连不换 `Current`（`onResync` 只刷新）：刷新时会话已空闲就整张清掉（`refreshAfterResync`），兜住重连期间丢了的受理帧。
      */
     clearing: Set<string>;
-    /** 最近一次以模型凭据/额度错误收口的对话运行及其当时的模型与凭据指纹；换模型或更新密钥后指纹变化，眉区即刻收起。 */
-    faultedRun: {readonly runId: unknown; readonly fingerprint: string} | null;
+    /** 最近一次以模型凭据/额度错误收口的对话运行及其当时的模型与凭据指纹；换模型、更新密钥或用户确认已外部恢复后眉区即刻收起。 */
+    faultedRun: {readonly runId: unknown; readonly fingerprint: string; readonly dismissed?: boolean} | null;
 };
 
 /** 子代理卡片与后台命令卡片读的数据：按会话一份，宿主经 `provide` 交给卡片，不进 ctx（推送只替换变了的项）。 */
@@ -615,6 +617,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     };
     let previews = new Map<string, ApprovalPreviewView>();
     let stopRequestedAt: number | null = null;
+    /** 用户已点过“已恢复，继续”的运行时故障轮次（`<sessionId>\0<runId>`）：同一会话重连或切回后不再重复锁住这一轮。 */
+    const dismissedFaultRuns = new Set<string>();
+    const faultRunKey = (session: string, runId: unknown): string => `${session}\u0000${String(runId)}`;
 
     /** 还没写下去的草稿：`at` 是哪个会话的。切会话、发送时先写，定时写的是最新的字。 */
     let cancelDraftSave: (() => void) | null = null;
@@ -899,7 +904,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (turnErr === null) {
             target.faultedRun = null;
         } else if (target.faultedRun?.runId !== turnErr.runId) {
-            target.faultedRun = {runId: turnErr.runId, fingerprint: faultFingerprintOf(target)};
+            const dismissed = dismissedFaultRuns.has(faultRunKey(target.id, turnErr.runId));
+            target.faultedRun = {
+                runId: turnErr.runId,
+                fingerprint: faultFingerprintOf(target),
+                ...(dismissed ? {dismissed: true} : {}),
+            };
         }
         // 一次运行写了新的路径：可能多出分叉（重试、编辑重发），结束时取一次。
         const status = target.transcript.run().status;
@@ -2629,7 +2639,21 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 await actOnReminder(action.id);
                 return;
             case "availability.act": {
-                const activeCard = modelNotice(noticeInput()) ?? activeRuntimeFault(target);
+                const configCard = modelNotice(noticeInput());
+                const runtimeCard = configCard === null ? activeRuntimeFault(target) : null;
+                if (runtimeCard !== null && action.action === DISMISS_FAULT_ACTION && target?.faultedRun != null) {
+                    const key = faultRunKey(target.id, target.faultedRun.runId);
+                    dismissedFaultRuns.delete(key);
+                    dismissedFaultRuns.add(key);
+                    for (const oldest of dismissedFaultRuns) {
+                        if (dismissedFaultRuns.size <= 64) break;
+                        dismissedFaultRuns.delete(oldest);
+                    }
+                    target.faultedRun = {...target.faultedRun, dismissed: true};
+                    bump();
+                    return;
+                }
+                const activeCard = configCard ?? runtimeCard;
                 if (activeCard !== null && action.action === activeCard.action.id) {
                     if (activeCard.action.id === CONNECT_MODEL_ACTION && deps.connectModel !== undefined) {
                         deps.connectModel();
@@ -2671,13 +2695,34 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return `${settings.model ?? ""}\u0000${modelId}\u0000${provider?.connection ?? ""}\u0000${provider?.loginState ?? ""}`;
     }
 
+    /** 当前会话不经角色、直接指定的模型引用（会话自身选了具体模型，或会话跟随默认且岗位在设置里直接指了具体模型）；走角色时为 null。 */
+    function directModelReferenceOf(meta: ReturnType<KernelTranscript["meta"]> | undefined): string | null {
+        const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
+        if (chosen !== null && chosen !== "") {
+            return roleOfReference(chosen) === null ? chosen : null;
+        }
+        const configured = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
+        if (configured !== null && configured !== "") {
+            return roleOfReference(configured) === null ? configured : null;
+        }
+        return null;
+    }
+
     function targetReferenceOf(meta: ReturnType<KernelTranscript["meta"]> | undefined, failure: ModelFailure | null): string | null {
         const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
         if (chosen !== null && chosen !== "") {
             const role = roleOfReference(chosen);
             return role === null ? chosen : deps.roleModel?.(role) ?? null;
         }
-        const role = failure?.role ?? deps.profiles().find((item) => item.key === meta?.profile)?.role ?? "main";
+        if (failure?.role !== undefined) {
+            return deps.roleModel?.(failure.role) ?? null;
+        }
+        const configured = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
+        if (configured !== null && configured !== "") {
+            const role = roleOfReference(configured);
+            return role === null ? configured : deps.roleModel?.(role) ?? null;
+        }
+        const role = deps.profiles().find((item) => item.key === meta?.profile)?.role ?? "main";
         return deps.roleModel?.(role) ?? null;
     }
 
@@ -2733,11 +2778,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         });
     }
 
-    /** 发话后遇到的运行时密钥被拒或额度用完：只要用户尚未换模型也尚未更新该服务商凭据，就返回眉区数据。 */
+    /** 发话后遇到的运行时密钥被拒或额度用完：只要用户尚未换模型、尚未更新该服务商凭据也尚未确认外部恢复，就返回眉区数据。 */
     function activeRuntimeFault(target: Current | null): ModelNotice | null {
         if (target === null || target.loading) return null;
         const turnErr = target.transcript.turnError();
         if (turnErr === null || target.faultedRun === null || target.faultedRun.runId !== turnErr.runId) return null;
+        if (target.faultedRun.dismissed === true) return null;
         if (target.faultedRun.fingerprint !== faultFingerprintOf(target)) return null;
         const meta = target.transcript.meta();
         const resolved = (meta?.model ?? null) as {readonly ok?: boolean; readonly id?: string} | null;
@@ -2754,8 +2800,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     const noticeInput = (): ModelNoticeInput => {
         const meta = current?.transcript.meta();
         const model = (meta?.model ?? null) as ({readonly ok: boolean} & Partial<ModelFailure>) | null;
-        const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
         const failure = model === null || model.ok ? null : {code: model.code ?? "no-model", ...(model.role === undefined ? {} : {role: model.role}), ...(model.provider === undefined ? {} : {provider: model.provider})};
+        const directRef = failure?.role !== undefined ? null : directModelReferenceOf(meta);
         const targetReference = targetReferenceOf(meta, failure);
         const roles = deps.roles() ?? [];
         return {
@@ -2767,7 +2813,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 return found === undefined ? null : deps.text.t(found.name);
             },
             profileName: deps.profiles().find((item) => item.key === meta?.profile)?.name ?? meta?.profile ?? "",
-            modelName: chosen === null || roleOfReference(chosen) !== null ? null : deps.models()?.find((item) => item.key === chosen)?.label ?? deps.lookupModel?.(chosen)?.name ?? chosen,
+            modelName: directRef === null ? null : deps.models()?.find((item) => item.key === directRef)?.label ?? deps.lookupModel?.(directRef)?.name ?? directRef,
             targetReference,
             ...(deps.lookupModel === undefined ? {} : {lookupModel: deps.lookupModel}),
             text: deps.text,
@@ -2868,7 +2914,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             title: runtimeCard.title,
             message: runtimeCard.message,
             icon: runtimeCard.icon,
-            actions: [runtimeCard.action],
+            actions: [runtimeCard.action, ...(runtimeCard.dismissAction === undefined ? [] : [runtimeCard.dismissAction])],
             ...(runtimeAlternatives.length === 0 ? {} : {alternatives: runtimeAlternatives}),
         };
         return createAgentContext({
@@ -2966,11 +3012,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         else modelEpoch += 1;
     }, {flush: "sync"});
 
-    // 当前会话直接选了某个模型引用时，登记给选用数据，以便该模型被停用后仍能查到名字并支持一步重新启用。
+    // 当前会话不经角色、直接选了某个模型引用（含会话跟随默认但岗位在设置里直接指了模型）时，登记给选用数据，以便该模型被停用后仍能查到名字并支持一步重新启用。
     const stopWatchingDirectModel = watch(() => {
         void revision.value;
-        const chosen = (current?.transcript.meta()?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
-        return chosen !== null && chosen !== "" && roleOfReference(chosen) === null ? chosen : null;
+        return directModelReferenceOf(current?.transcript.meta());
     }, (directRef) => {
         deps.wantModelReference?.(directRef);
     }, {immediate: true});

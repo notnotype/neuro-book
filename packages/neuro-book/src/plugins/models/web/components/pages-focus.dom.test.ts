@@ -95,4 +95,32 @@ describe("打开设置时定位", () => {
         await waitUntil("焦点在第一个选项", () => document.activeElement?.closest("[data-connect-provider]") != null, {timeoutMs: 10_000});
         expect(document.querySelector("[data-connect-leave]")).not.toBeNull();
     });
+
+    it("服务商页：新建服务商的定位早于快照推送到达时，不在旧快照上提前吞掉 focus，等新快照推到后自动选中并聚焦登录按钮", async () => {
+        const focus = pending(null);
+        const {remote} = createFakeModelsRemote(SAMPLE_SNAPSHOT);
+        const store = createModelsStore(remote);
+        const connect = createConnectPanel({remote, clock: systemClock});
+        stores.push(store, connect);
+        const wrapper = mount(ProvidersPage, {
+            global,
+            props: {store, connect, writable: true, reportWriteFailure: () => undefined, focus: null, takeFocus: focus.takeFocus},
+            attachTo: document.body,
+        });
+        mounted.push(wrapper);
+        await waitUntil("初始快照已就绪", () => store.snapshot.value !== null, {timeoutMs: 10_000});
+
+        // 模拟外部入口先传入新建服务商 id，而此时当前页面快照里还没有它：takeFocus 不能被提前消费清空。
+        focus.focus.value = "chatgpt";
+        await wrapper.setProps({focus: "chatgpt"});
+        await flushPromises();
+        expect(focus.focus.value).toBe("chatgpt");
+
+        // 新服务商经远端添加并推来快照后，定向聚焦立刻完成。
+        const added = await remote.addProvider({template: "chatgpt"});
+        expect(added.ok).toBe(true);
+        await waitUntil("新快照到达后聚焦登录按钮", () => document.activeElement?.hasAttribute("data-login-start") === true, {timeoutMs: 10_000});
+        expect(focus.focus.value).toBeNull();
+        expect(document.querySelector("[data-provider-detail='chatgpt']")).not.toBeNull();
+    });
 });

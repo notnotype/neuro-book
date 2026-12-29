@@ -83,7 +83,7 @@ type AgentConversationComposerExpose = {
 
 - **正在继续**（`interaction.continuing`）：宿主执行一次继续的几步之间，发送键与待发消息列表的“继续”不可用，编辑器照常可写、不失焦。
 - **可以继续**：空闲，且 `composer.resume` 不为 null（`"interrupted"` 上次运行被中断，`"error"`、`"error-fix"`、`"error-wait"` 上一轮出错，后两种是要先处理、要稍等的出错；缺字段按 null）或待发消息列表里有暂停的条目。这时正文为空的回车与发送按钮都发出 `run.continue`，写了字照常发送（宿主据此一起放行）。运行中有暂停的条目时按运行中的规则，只有待发消息列表头行的“继续”。
-- **模型故障态**（`availability` 为 `profile-unavailable` 或 `composer.fault` 不为空）：输入框**不进只读**，已打好的草稿文字与附件照常可编辑、可增删，模型选择器与 `/model` 命令照常可用；仅停用发送键与继续键并在悬停提示中写明故障标题（没有标题时写说明）。内嵌眉区随 `nb-ui-expand` 过渡展开或收起（高度消费 `--motion-move`、透明度消费 `--motion-fast`、缓动消费 `--ease-layout`）。
+- **模型故障态**（`availability` 为 `profile-unavailable` 或 `composer.fault` 不为空）：输入框**不进只读**，已打好的草稿文字与附件照常可编辑、可增删，模型选择器与不依赖当前故障模型推理的斜杠命令（`/model`、`/new`、`/clear`、`/reload`、`/fork`、`/rename`、`/mode` 及不带正文的 `/plan`）照常可用；普通发话与依赖模型的命令停用发送键与继续键，并在悬停提示中写明故障标题（没有标题时写说明）。内嵌眉区随 `nb-ui-expand` 过渡展开或收起（高度消费 `--motion-move`、透明度消费 `--motion-fast`、缓动消费 `--ease-layout`）。
 - **占位文字**按顺序取第一个：`availability` 为非可编辑的不可用状态（如 `archived`、`load-error`）且有说明时写原因（有 `title` 写 `title`，否则写 `message`）；可以继续时按中断、出错的三档（普通、“处理后”、“稍等片刻”）与暂停的待发消息各写一句，暂停的话与出错同时时三档出错共用合起来的一句；运行中按下一条；其余是“输入消息，回车发送”。
 - **运行中**（含等待回答与停止中）：投递按 `interaction.canSteer`、`canQueue`：回车在允许补充说明时为 steer，否则在允许稍后发送时为 followup；Ctrl/⌘+回车只在允许稍后发送时为 followup。两者都不允许时能写不能发，发送键禁用、标题“运行结束后发送”；登记的 `/` 命令照常执行，这时标题是“发送”。占位文字按允许的组合四选一。正文为空时发送按钮变为停止。
 - **只读**（`availability` 既不是 `ready` 也不是 `profile-unavailable`，或不允许发送）：编辑器只读，添加附件、发送不可用；运行中允许停止时停止按钮仍可用。原因写在外框上方（见布局）与占位文字里。

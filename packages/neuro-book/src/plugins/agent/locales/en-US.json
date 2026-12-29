@@ -306,7 +306,8 @@
                 "titleGeneric": "The current model service quota or balance is used up",
                 "body": "Top up or check your plan to continue.",
                 "action": "Check provider"
-            }
+            },
+            "dismissFault": "Fixed, continue"
         },
         "mode": {
             "unknown": "No such mode. Options: {{options}}",

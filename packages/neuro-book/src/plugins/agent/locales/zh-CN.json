@@ -306,7 +306,8 @@
                 "titleGeneric": "当前模型服务的额度或余额已用完",
                 "body": "充值或恢复额度后即可继续发话。",
                 "action": "去查看服务商"
-            }
+            },
+            "dismissFault": "已恢复，继续"
         },
         "mode": {
             "unknown": "没有这个模式，可选：{{options}}",

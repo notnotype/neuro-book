@@ -721,6 +721,50 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
         wrapper.unmount();
     });
 
+    it("模型故障态放行不依赖当前故障模型的斜杠命令（/clear、/new 等），并支持点“已恢复，继续”次要动作", async () => {
+        const {wrapper, actions} = mountWith(ctx({
+            composer: {
+                resume: "error-fix",
+                fault: {
+                    title: "DeepSeek 额度或余额已用完",
+                    message: "充值或恢复额度后即可继续发话。",
+                    icon: "i-lucide-gauge",
+                    actions: [{id: "check-provider", label: "去查看服务商"}, {id: "dismiss-fault", label: "已恢复，继续"}],
+                },
+            },
+        }));
+        // 次要动作按钮“已恢复，继续”照常发出 availability.act。
+        await wrapper.get("[data-availability-action='dismiss-fault']").trigger("click");
+        expect(actions.splice(0)).toEqual([{type: "availability.act", action: "dismiss-fault"}]);
+
+        // 普通文字与依赖模型推理的 `/compact` 在故障未解除时仍被拦下。
+        const input = wrapper.get("textarea");
+        await input.setValue("继续往下写");
+        actions.splice(0);
+        expect(wrapper.get(".acv-composer__primary").attributes("disabled")).toBeDefined();
+        await input.trigger("keydown", {key: "Enter"});
+        expect(actions).toEqual([]);
+
+        await input.setValue("/compact");
+        actions.splice(0);
+        expect(wrapper.get(".acv-composer__primary").attributes("disabled")).toBeDefined();
+        await input.trigger("keydown", {key: "Enter"});
+        expect(actions).toEqual([]);
+
+        // 不依赖当前故障模型推理的 `/clear` 与 `/new`：发送键解锁，回车与点击发送均可执行。
+        await input.setValue("/clear");
+        actions.splice(0);
+        expect(wrapper.get(".acv-composer__primary").attributes("disabled")).toBeUndefined();
+        await input.trigger("keydown", {key: "Enter"});
+        expect(actions.splice(0)).toEqual([{type: "command.run", name: "clear", argsText: ""}]);
+
+        await input.setValue("/new");
+        actions.splice(0);
+        await wrapper.get(".acv-composer__primary").trigger("click");
+        expect(actions.splice(0)).toEqual([{type: "command.run", name: "new", argsText: ""}]);
+        wrapper.unmount();
+    });
+
     it("别的不可用状态保留一行，占位写说明；ready 时的能力提示也是一行，占位照常", () => {
         const archived = mountWith(ctx({availability: {status: "archived", message: "此会话已归档。", actions: [{id: "restore", label: "恢复"}]}}));
         expect(archived.wrapper.find("[data-notice-card]").exists()).toBe(false);

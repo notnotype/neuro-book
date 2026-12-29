@@ -210,13 +210,24 @@ watch(attachmentStates, (states) => {
     }
 });
 
-const blockedReason = computed(() => {
-    if (faultBlockedReason.value !== null) return faultBlockedReason.value;
+/** 不依赖当前故障模型推理的内置命令：在模型故障眉区展示期间照常允许按回车或点发送键执行。 */
+const FAULT_SAFE_COMMANDS = new Set(["model", "new", "clear", "reload", "fork", "rename", "mode"]);
+function isFaultSafeCommand(submission: ReturnType<typeof resolve>): boolean {
+    if (submission?.kind !== "command") return false;
+    return FAULT_SAFE_COMMANDS.has(submission.name) || (submission.name === "plan" && submission.argsText === "");
+}
+
+const attachmentOrHostBlockedReason = computed(() => {
     switch (sendBlockedReason(liveAttachments.value, attachmentStates.value)) {
         case "failed": return t("composer.blockedFailed");
         case "uploading": return t("composer.blockedUploading");
         case null: return composer.value.sendBlockedReason === undefined ? null : text(composer.value.sendBlockedReason);
     }
+});
+
+const blockedReason = computed(() => {
+    if (!isFaultSafeCommand(resolve(false)) && faultBlockedReason.value !== null) return faultBlockedReason.value;
+    return attachmentOrHostBlockedReason.value;
 });
 
 const deliveries = computed(() => ({steer: props.ctx.interaction.canSteer, followup: props.ctx.interaction.canQueue}));
@@ -334,14 +345,14 @@ function submit(mod: boolean): void {
         return;
     }
     const result = followingUp.value ? null : resolve(mod && !(expanded.value && !deliveries.value.followup));
-    // 模型故障时 `/model` 本地打开选模型浮层仍放行，方便键盘直接换模型；其余发话与服务端命令被故障拦下，草稿与附件不动。
+    // 模型故障时 `/model` 本地打开选模型浮层仍放行；`/new`、`/clear` 等不依赖当前故障模型推理的命令同样放行；其余发话与命令被故障拦下，草稿与附件不动。
     if (result?.kind === "command" && result.name === "model" && rolePickerRef.value !== null) {
         rejectNotice.value = null;
         rolePickerRef.value.openPicker(result.argsText);
         emit("action", {type: "composer.commandHandled"});
         return;
     }
-    if (blockedReason.value !== null) {
+    if ((!isFaultSafeCommand(result) && faultBlockedReason.value !== null) || attachmentOrHostBlockedReason.value !== null) {
         return;
     }
     if (followingUp.value) {

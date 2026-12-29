@@ -149,7 +149,7 @@ export const agentConversationComposerScenes: Scene[] = [
                     title: "Google 密钥被拒（401）",
                     message: "检查或更新密钥后即可继续发话。",
                     icon: "i-lucide-key-round",
-                    actions: [{id: "set-key", label: "去换密钥"}],
+                    actions: [{id: "set-key", label: "去换密钥"}, {id: "dismiss-fault", label: "已恢复，继续"}],
                     alternatives: [
                         {modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: icon("anthropic", "Anthropic")},
                         {modelKey: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", icon: icon("deepseek", "DeepSeek")},
@@ -175,7 +175,7 @@ export const agentConversationComposerScenes: Scene[] = [
                     title: "DeepSeek 额度或余额已用完",
                     message: "充值或恢复额度后即可继续发话。",
                     icon: "i-lucide-gauge",
-                    actions: [{id: "check-provider", label: "去查看服务商"}],
+                    actions: [{id: "check-provider", label: "去查看服务商"}, {id: "dismiss-fault", label: "已恢复，继续"}],
                     alternatives: [
                         {modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: icon("anthropic", "Anthropic")},
                         {modelKey: "custom/qwen3-8b", label: "qwen3:8b", icon: icon("", "我的本地服务")},

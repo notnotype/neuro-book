@@ -144,7 +144,7 @@ export function useLabComposerHost(options: HostOptions) {
             writeComposer({...done, modelKey: requested?.key ?? current.modelKey});
         }
         else if (name === "clear") {
-            options.write({messages: [], composer: {...current, ...done}});
+            options.write({messages: [], composer: {...current, ...done, fault: null, resume: null}});
         }
         else {
             writeComposer(done);
@@ -177,9 +177,9 @@ export function useLabComposerHost(options: HostOptions) {
         }
         switch (action.type) {
             case "availability.act":
-                if (action.action === "enable-model") {
+                if (action.action === "enable-model" || action.action === "dismiss-fault") {
                     options.write({
-                        availability: {status: "ready", message: "", actions: []},
+                        ...(action.action === "enable-model" ? {availability: {status: "ready", message: "", actions: []}} : {}),
                         composer: {...composer(), fault: null},
                     });
                     return true;

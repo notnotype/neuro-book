@@ -727,14 +727,14 @@ const removeDescription = computed(() => {
 
 // ---- 打开时定向聚焦（输出 18） ----
 watch([() => props.focus, snapshot], async ([focus, now]) => {
-    if (focus === null || now === null) return;
-    const target = props.takeFocus();
+    if (focus == null || now === null) return;
+    if (focus !== "add" && !now.providers.some((provider) => provider.id === focus)) return;
+    const target = props.takeFocus?.() ?? null;
     if (target === null || (target === "add" && disabled.value)) return;
     if (target === "add") {
         await openConnect();
         return;
     }
-    if (!now.providers.some((provider) => provider.id === target)) return;
     connecting.value = false;
     selected.value = target;
     await nextTick();
