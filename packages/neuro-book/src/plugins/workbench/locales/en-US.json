@@ -479,6 +479,12 @@
             "openSettings": "Local service settings…",
             "adoptWorkRunning": "Work is currently running. Review and confirm in Local service settings.",
             "adoptFailed": "Couldn't switch to desktop-managed. Open Local service settings to try again."
+        },
+        "externalQuota": {
+            "popoverTitle": "External Agent Usage",
+            "refresh": "Refresh usage",
+            "openSettings": "Manage External Agents…",
+            "primaryGroup": "Primary limit"
         }
     },
     "editorArea": {

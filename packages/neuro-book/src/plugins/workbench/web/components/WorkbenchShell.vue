@@ -22,7 +22,7 @@ import {buttonBudget, NO_TITLE_ACTIONS} from "nbook/ui/menus/title-actions";
 import type {TitleActionsModel} from "nbook/ui/menus/title-actions";
 
 import {editorTabKey, WORKBENCH_FILE_DROP} from "../../shared/contracts";
-import type {SceneTransitionMode, ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost} from "../../shared/contracts";
+import type {SceneTransitionMode, StatusBarExternalQuota, ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost} from "../../shared/contracts";
 import {editorTabIdOf} from "../../shared/editor-panels";
 import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_SCENE_VIEW_FLOAT_COMMAND} from "../../shared/scenes";
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
@@ -118,6 +118,12 @@ const props = defineProps<{
     appearance?: "light" | "dark";
     /** 通知中心里没看过的条数（状态栏铃铛的点）；没有通知服务时不给。 */
     unreadNotifications?: number;
+    /** 状态栏按需显示的外部 Agent 额度胶囊与双家总览弹层数据；没有已启用且已登录的外部程序时为 null。 */
+    externalQuota?: StatusBarExternalQuota | null;
+    /** 点开状态栏外部额度弹层或点弹层内刷新按钮。 */
+    onRefreshExternalQuota?: () => void;
+    /** 点了状态栏外部额度弹层底部的“去外部 Agent 管理…”。 */
+    onOpenExternalQuotaSettings?: () => void;
     /** 状态栏按需显示的本地服务或多实例提示；单实例正常态为 null。 */
     localService?: StatusBarLocalService | null;
     /** 点了状态栏本地服务浮层里的“切换为桌面托管”。 */
@@ -1805,10 +1811,13 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                         :panel-toggle-disabled="!state.ready"
                         :problems="statusProblems"
                         :items="chrome?.statusEntries(resolver) ?? []"
+                        :external-quota="externalQuota ?? null"
                         :local-service="localService ?? null"
                         @run-item="(id) => chrome?.runItem(id)"
                         :unread-notifications="unreadNotifications ?? 0"
                         @open-notifications="run(OPEN_VIEW_COMMAND, {viewId: NOTIFICATIONS_VIEW})"
+                        @refresh-external-quota="onRefreshExternalQuota?.()"
+                        @open-external-quota-settings="onOpenExternalQuotaSettings?.()"
                         @adopt-local-service="onAdoptLocalService?.()"
                         @open-local-service-settings="onOpenLocalServiceSettings?.()"
                         @toggle-panel="run(SET_PART_HIDDEN_COMMAND, {part: 'panel', hidden: panelVisible})"

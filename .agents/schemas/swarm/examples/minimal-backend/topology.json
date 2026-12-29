@@ -1,0 +1,208 @@
+{
+  "$schema": "../../swarm-topology.schema.json",
+  "schemaVersion": "swarm.topology/v1",
+  "topologyRevision": 1,
+  "swarmId": "minimal-backend-refactor",
+  "title": "最小非 UI / 非 Orca 通用后端重构蜂群样例",
+  "description": "验收通用 Schema 核心（profile=generic）零依赖 UI、Lab、nbdev 与 Orca 的跨项目可复用性。",
+  "profile": "generic",
+  "project": {
+    "name": "acme-billing-service",
+    "repoKind": "single-repo",
+    "defaultBaseBranch": "main",
+    "worktreeStrategy": "git-worktree"
+  },
+  "workRef": {
+    "system": "github",
+    "workId": "issue-42",
+    "taskId": null,
+    "boardRoute": null,
+    "legacyBoardAlias": null
+  },
+  "integrationBranch": "integration/billing-v2",
+  "integrationWorktreeName": "wt-billing-integration",
+  "modelsSource": null,
+  "budgetPolicyRef": ".agents/schemas/swarm/examples/minimal-backend/budget-policy.json",
+  "organization": {
+    "owner": {
+      "label": "Tech Lead",
+      "decisionChannel": "cli",
+      "canHotInject": true,
+      "finalMergeApprovalRequired": true
+    },
+    "l0Chief": {
+      "roleId": "L0-coordinator",
+      "name": "Swarm Coordinator",
+      "maxDirectReports": 4,
+      "writesProductCode": false,
+      "dispatchMode": "l0-broker-only",
+      "stateSingleWriter": true,
+      "modelRole": "coordinator",
+      "responsibilities": [
+        "调度全部受管工作与 Merge Train",
+        "维护单一账本与只读投影"
+      ]
+    },
+    "l1DomainTeams": [
+      {
+        "teamId": "T0-core",
+        "name": "Shared Domain Core",
+        "tier": 0,
+        "leadRole": "core-lead",
+        "leadModelRole": "worker",
+        "subBudget": { "allocatedCalls": 8, "softCapCalls": 12, "maxParallelAgents": 2 },
+        "ownedPaths": ["src/core/**"],
+        "integrationLine": "swarm/billing/core",
+        "squadTemplates": [{ "kind": "implement", "normalSeats": 1, "burstSeats": 2, "modelRole": "worker" }]
+      },
+      {
+        "teamId": "T1-services",
+        "name": "Orthogonal Services",
+        "tier": 1,
+        "leadRole": "service-lead",
+        "leadModelRole": "worker",
+        "subBudget": { "allocatedCalls": 14, "softCapCalls": 16, "maxParallelAgents": 3 },
+        "ownedPaths": ["src/invoices/**", "src/ledger/**"],
+        "integrationLine": "swarm/billing/services",
+        "squadTemplates": [{ "kind": "implement", "normalSeats": 2, "burstSeats": 3, "modelRole": "worker" }]
+      },
+      {
+        "teamId": "T2-verify",
+        "name": "Integration Gate",
+        "tier": 2,
+        "leadRole": "verify-lead",
+        "leadModelRole": "auditor",
+        "subBudget": { "allocatedCalls": 4, "softCapCalls": 8, "maxParallelAgents": 1 },
+        "ownedPaths": [],
+        "integrationLine": "swarm/billing/verify",
+        "squadTemplates": [{ "kind": "verify", "normalSeats": 1, "burstSeats": 1, "modelRole": "auditor" }]
+      }
+    ],
+    "auditGroup": {
+      "teamId": "C-Audit",
+      "name": "Independent Code Audit",
+      "readOnly": true,
+      "vetoPower": true,
+      "distinctFromAuthorRequired": true,
+      "maxConcurrentAuditors": 2,
+      "subBudget": { "allocatedCalls": 4, "softCapCalls": 8, "maxParallelAgents": 2 },
+      "modelRoles": ["auditor"],
+      "checkDimensions": ["api-backward-compat", "test-coverage"]
+    },
+    "mergeTrain": {
+      "branch": "integration/billing-v2",
+      "serialOnly": true,
+      "protectMainWorktree": true,
+      "requireOwnerApprovalForBaseMerge": true,
+      "rebasePolicy": "rebase-onto-integration",
+      "conflictResolution": "bounce-to-l1-lead",
+      "gate1": {
+        "name": "Gate 1",
+        "trigger": "per-candidate-merge",
+        "requiresAuditApproval": true,
+        "steps": [{ "stepId": "unit", "label": "Unit tests", "commandKind": "unit-test", "permitClass": "build" }]
+      },
+      "gate2": {
+        "name": "Gate 2",
+        "trigger": "all-product-deliverables-merged",
+        "requiresAuditApproval": true,
+        "steps": [{ "stepId": "full-build", "label": "Full build", "commandKind": "build", "permitClass": "build" }]
+      }
+    }
+  },
+  "ownershipPolicy": {
+    "pathSyntax": "exact-or-dir-glob",
+    "appendSerializedPaths": [
+      { "path": "CHANGELOG.md", "mergeStrategy": "changelog-entry-id" }
+    ],
+    "tier0OnlyPaths": ["src/core/**"]
+  },
+  "dagRules": {
+    "requireAcyclic": true,
+    "tierEdgeDirection": "non-decreasing",
+    "forbidExclusiveOverlap": true,
+    "requireProductDeliverablesInFinalGate": true,
+    "dynamicNodeIdPrefix": "dyn-",
+    "defaultMaxReflectionRounds": 3,
+    "defaultStallTimeoutMinutes": 15
+  },
+  "nodes": [
+    {
+      "id": "N0-types",
+      "title": "Shared Money & Currency Types",
+      "kind": "core",
+      "deliverableKind": "product",
+      "wave": "Wave-1",
+      "parentTeamId": "T0-core",
+      "tier": 0,
+      "ownedPaths": ["src/core/**"],
+      "readOnlyRefs": [],
+      "dependsOn": [],
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "build",
+      "subBudget": { "maxCalls": 8, "maxParallelSeats": 2 },
+      "acceptance": { "criteria": ["Decimal precision tests pass"], "visualCompareRequired": false, "gate": "gate1" },
+      "initialStatus": "standby"
+    },
+    {
+      "id": "N1-invoices",
+      "title": "Invoice Generator Service",
+      "kind": "domain",
+      "deliverableKind": "product",
+      "wave": "Wave-2",
+      "parentTeamId": "T1-services",
+      "tier": 1,
+      "ownedPaths": ["src/invoices/**"],
+      "readOnlyRefs": [],
+      "dependsOn": ["N0-types"],
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "light",
+      "subBudget": { "maxCalls": 7, "maxParallelSeats": 2 },
+      "acceptance": { "criteria": ["Invoice unit suite passes"], "visualCompareRequired": false, "gate": "gate1" },
+      "initialStatus": "standby"
+    },
+    {
+      "id": "N2-ledger",
+      "title": "Double-Entry Ledger Service",
+      "kind": "domain",
+      "deliverableKind": "product",
+      "wave": "Wave-2",
+      "parentTeamId": "T1-services",
+      "tier": 1,
+      "ownedPaths": ["src/ledger/**"],
+      "readOnlyRefs": [],
+      "dependsOn": ["N0-types"],
+      "maxReflectionRounds": 3,
+      "stallTimeoutMinutes": 15,
+      "heavyClass": "light",
+      "subBudget": { "maxCalls": 7, "maxParallelSeats": 2 },
+      "acceptance": { "criteria": ["Ledger balance invariants hold"], "visualCompareRequired": false, "gate": "gate1" },
+      "initialStatus": "standby"
+    },
+    {
+      "id": "N3-final-gate",
+      "title": "Final Integration Gate",
+      "kind": "gate",
+      "deliverableKind": "gate",
+      "wave": "Wave-3",
+      "parentTeamId": "T2-verify",
+      "tier": 2,
+      "ownedPaths": [],
+      "readOnlyRefs": [],
+      "dependsOn": ["N0-types", "N1-invoices", "N2-ledger"],
+      "maxReflectionRounds": 2,
+      "stallTimeoutMinutes": 30,
+      "heavyClass": "build",
+      "subBudget": { "maxCalls": 4, "maxParallelSeats": 1 },
+      "acceptance": { "criteria": ["Full build and integration suite green"], "visualCompareRequired": false, "gate": "gate2" },
+      "initialStatus": "standby"
+    }
+  ],
+  "notifications": [],
+  "handoffSlices": [],
+  "extensions": {
+    "x-acme-team-code": "billing-platform"
+  }
+}

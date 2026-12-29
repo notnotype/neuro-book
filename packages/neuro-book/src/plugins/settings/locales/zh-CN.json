@@ -125,6 +125,20 @@
             "roles": "默认模型",
             "protection": "保护与压缩"
         },
+        "externalTabs": {
+            "access": "读写作品",
+            "mcp": "接入配置",
+            "codex": "Codex",
+            "antigravity": "Antigravity"
+        },
+        "subtitles": {
+            "models": "填 API 密钥或账号直连接进 NeuroBook",
+            "external": "外部 Agent 走本机官方程序与自身登录，不反代、不读凭据"
+        },
+        "jumps": {
+            "toModels": "服务商与模型",
+            "toExternal": "外部 Agent"
+        },
         "resetConfirm": {
             "title": "把这 {{count}} 项都还原？",
             "user": "{{titles}}会回到默认的样子。",

@@ -33,6 +33,7 @@ type Props = {
     loadCommandTarget?: () => Promise<string | null>;
     portShifted?: boolean;
     serviceLabel?: string | null;
+    onEnable?: () => Promise<void>;
 };
 
 async function render(options: Props = {}) {
@@ -53,6 +54,7 @@ async function render(options: Props = {}) {
             loadCommandTarget: options.loadCommandTarget,
             portShifted: options.portShifted ?? false,
             serviceLabel: options.serviceLabel ?? null,
+            onEnable: options.onEnable,
             loadProjects: async () => options.projects === undefined ? [XINGXIA] : options.projects,
             copy: async (text: string) => {
                 copied.push(text);
@@ -71,13 +73,25 @@ const copyButton = (client: string): HTMLButtonElement => document.querySelector
 const copyLabel = (client: string): string => [...copyButton(client).querySelectorAll(".mcp-server-page__swap > span")].find((span) => !span.classList.contains("is-hidden"))?.textContent ?? "";
 
 describe("外部 Agent 设置页", () => {
-    it("总开关关着时没有接法，打开就有", async () => {
-        const {wrapper} = await render({enabled: false});
+    it("总开关关着时没有接法，提供 onEnable 时顶部给明确提示与一键开启入口；无底槽切换不使用 SegmentedControl", async () => {
+        let enableCalls = 0;
+        const {wrapper} = await render({
+            enabled: false,
+            onEnable: async () => {
+                enableCalls += 1;
+            },
+        });
         expect(document.querySelectorAll("[data-mcp-config], [data-mcp-project]")).toHaveLength(0);
+        expect(document.querySelector("[data-mcp-disabled-notice]")?.textContent).toContain("外部读写总开关已关闭");
+        document.querySelector<HTMLButtonElement>("[data-mcp-enable]")!.click();
+        await flushPromises();
+        expect(enableCalls).toBe(1);
+
         await wrapper.setProps({enabled: true});
         await flushPromises();
         expect(document.querySelectorAll("[data-mcp-config]")).toHaveLength(3);
         expect(document.querySelectorAll("[data-mcp-project]")).toHaveLength(1);
+        expect(document.querySelectorAll(".nb-ui-segmented")).toHaveLength(0);
     });
 
     it("缺省绑窗口打开的作品；没有打开作品时配置里不带作品", async () => {

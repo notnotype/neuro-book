@@ -19,7 +19,7 @@ export type OverviewTask = {
 export type OverviewWork = {
     workId: string; title: string | null; status: RecordedValue<WorkStatus>; goal: RecordedValue; updated: RecordedValue; source: "master" | "branch";
     branch: string | null; checkoutKey: string | null; executionRule: string | null; uncommitted: boolean;
-    taskCounts: Record<TaskStatus | "unset" | "invalid", number>; waiting: number; activeLeases: ActiveLease[]; tasks: OverviewTask[];
+    taskCounts: Record<TaskStatus | "unset" | "invalid", number>; waiting: number; hasSwarm?: boolean; activeLeases: ActiveLease[]; tasks: OverviewTask[];
 };
 export type InboxQuestion = {kind: "question"; workId: string; taskId: string; artifactId: string; artifactTitle: string | null; questionId: string; label: string; type: string; required?: boolean; version: number; since: number; askedBy: string | null; askerActive: boolean | null};
 export type ConflictLocation = {source: "main" | "worktree" | "ref"; checkout?: string; ref?: string; head?: string};

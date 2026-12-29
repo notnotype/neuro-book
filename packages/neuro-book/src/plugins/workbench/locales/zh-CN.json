@@ -479,6 +479,12 @@
             "openSettings": "本地服务设置…",
             "adoptWorkRunning": "当前服务有正在运行的工作，请在本地服务设置中确认后切换。",
             "adoptFailed": "没能切换为桌面托管，请打开本地服务设置重试。"
+        },
+        "externalQuota": {
+            "popoverTitle": "外部 Agent 额度",
+            "refresh": "刷新额度",
+            "openSettings": "去外部 Agent 管理…",
+            "primaryGroup": "主限额"
         }
     },
     "editorArea": {

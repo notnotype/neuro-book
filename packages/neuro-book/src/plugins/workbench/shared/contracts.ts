@@ -726,3 +726,64 @@ export function viewRailOf(context: object): ViewRail | null {
 export function attachViewRail(context: object, rail: ViewRail): void {
     viewRails.set(context, rail);
 }
+
+// ─── 底部状态栏右侧“外部 Agent 额度”胶囊与双家总览弹层槽位（docs/specs/ui/workbench-shell.md） ──────────
+
+export interface ExternalQuotaWindowSummary {
+    readonly label: string;
+    readonly usedPercent: number;
+    readonly resetText: string | null;
+}
+
+export interface ExternalQuotaGroupSummary {
+    /** 模型组名（例如 Antigravity 的 Gemini 组、第三方模型组，或 Codex 子限额桶名）；单主限额时为 null。 */
+    readonly name: string | null;
+    readonly windows: readonly ExternalQuotaWindowSummary[];
+}
+
+export interface ExternalQuotaProviderSummary {
+    readonly runtime: "codex" | "antigravity";
+    readonly iconId: "openai-codex" | "google-antigravity";
+    readonly name: string;
+    readonly enabled: boolean;
+    readonly loggedIn: boolean;
+    readonly plan: string | null;
+    readonly state: "ready" | "none" | "failed" | "unavailable" | "loading";
+    readonly stateNote: string | null;
+    readonly groups: readonly ExternalQuotaGroupSummary[];
+}
+
+export interface StatusBarExternalQuota {
+    readonly primary: {
+        readonly runtime: "codex" | "antigravity";
+        readonly iconId: "openai-codex" | "google-antigravity";
+        readonly name: string;
+        readonly usedPercent: number | null;
+        readonly tone: "normal" | "warning" | "danger";
+        readonly valueLabel: string;
+        readonly title: string;
+    };
+    readonly providers: readonly ExternalQuotaProviderSummary[];
+    readonly loading: boolean;
+    readonly updatedLabel: string | null;
+}
+
+/**
+ * 工作台底部状态栏右侧“外部 Agent 额度”胶囊与双家总览弹层的数据源：
+ * - 启动时只读本机缓存、零冷启外部进程；
+ * - 没有任何一家外部 Agent 同时处于“已启用且已登录”时 `snapshot()` 返回 `null`，纯自接 API 用户零打扰；
+ * - 点开弹层或点弹层内刷新时才调 `refresh()` 按需查最新额度。
+ */
+export interface ExternalQuotaBrowserState {
+    snapshot(): StatusBarExternalQuota | null;
+    subscribe(listener: () => void): () => void;
+    refresh(): Promise<void>;
+    openSettings(): void;
+}
+
+/** `nbook.workbench` 提供给 `nbook.agent` 接入底部状态栏外部额度数据源的槽位（保持 `agent → workbench` 单向依赖无环）。 */
+export interface ExternalQuotaSlot {
+    attach(source: ExternalQuotaBrowserState): () => void;
+}
+
+export const externalQuotaSlotKey: ServiceKey<ExternalQuotaSlot> = defineServiceKey<ExternalQuotaSlot>("nbook.workbench/external-quota-slot");

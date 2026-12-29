@@ -126,6 +126,20 @@
             "roles": "Default Models",
             "protection": "Guards & Compaction"
         },
+        "externalTabs": {
+            "access": "Book Access",
+            "mcp": "Connection Config",
+            "codex": "Codex",
+            "antigravity": "Antigravity"
+        },
+        "subtitles": {
+            "models": "Connect providers directly with an API key or account",
+            "external": "External agents run official local programs with their own sign-in; never proxied or credential-read"
+        },
+        "jumps": {
+            "toModels": "Providers & Models",
+            "toExternal": "External Agents"
+        },
         "resetConfirm": {
             "title": "Reset all {{count}} of these?",
             "user": "Back to the default: {{titles}}.",

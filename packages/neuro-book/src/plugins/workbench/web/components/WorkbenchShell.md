@@ -68,6 +68,10 @@ type Props = {
     project: string | null;
     /** 通知中心里没看过的条数（状态栏铃铛的点）；没有通知服务时不给。 */
     unreadNotifications?: number;
+    /** 状态栏按需显示的外部 Agent 额度摘要；无已启用且已登录的外部程序时为 null。 */
+    externalQuota?: StatusBarExternalQuota | null;
+    onRefreshExternalQuota?: () => void;
+    onOpenExternalQuotaSettings?: () => void;
     /** 状态栏按需显示的本地服务/多实例/历史锁提示；正常单实例时为 null。 */
     localService?: StatusBarLocalService | null;
     onAdoptLocalService?: () => void;

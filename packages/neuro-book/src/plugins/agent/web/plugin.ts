@@ -23,7 +23,7 @@ import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts"
 import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {markdownKey} from "nbook/plugins/markdown/shared/contracts";
 import {filesKey, parseResource, schemeTitle} from "nbook/plugins/files/shared/contracts";
-import {connectPanelKey, createSelectionData, modelsSettingsContract, PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
+import {connectPanelKey, createSelectionData, modelsSettingsContract, PROVIDERS_SECTION, ROLES_SECTION} from "nbook/plugins/models/shared/contracts";
 import {publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {EDITOR_ACTIVE_DOCUMENT_KEY} from "nbook/plugins/editor/shared/contracts";
 import type {ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
@@ -32,7 +32,7 @@ import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey,
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {notificationsKey, quickPickKey, VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {externalQuotaSlotKey, notificationsKey, quickPickKey, VIEW_ENTRY, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, VIEW_SURFACE, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
 import type {TitlebarMenuItemDeclaration, ViewEntryOptIn, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn, ViewSurfaceOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
@@ -52,14 +52,14 @@ import {settingsFailureText} from "nbook/ui/settings/setting-text";
 
 import {Type} from "typebox";
 
-import type {AgentConversationServices, AgentViewContribution, AgentViewRegistry, AgentWelcomeView, ComposerGroupView, ComposerIcon, ComposerModelView, RequestTraceAction, RequestTraceQuery} from "@notnotype/nb-agent-ui";
+import type {AgentConversationServices, AgentViewRegistry, AgentWelcomeView, ComposerGroupView, ComposerIcon, ComposerModelView, RequestTraceAction, RequestTraceQuery} from "@notnotype/nb-agent-ui";
 
 import {descriptor} from "../plugin";
-import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwnersPoint, shownProfile, stickerAllowlistUsageKey} from "../shared/contracts";
+import {approvalModeControlKey, ENABLE_EXTERNAL_CALLS_COMMAND, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwnersPoint, shownProfile, stickerAllowlistUsageKey} from "../shared/contracts";
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
-import {agentSettings, ANTIGRAVITY_SECTION, ANTIGRAVITY_SECTION_DECLARATION, CODEX_SECTION, CODEX_SECTION_DECLARATION, EXTERNAL_SECTION, EXTERNAL_SECTION_DECLARATION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
+import {agentSettings, ANTIGRAVITY_SECTION, ANTIGRAVITY_SECTION_DECLARATION, CODEX_SECTION, CODEX_SECTION_DECLARATION, EXTERNAL_SECTION, EXTERNAL_SECTION_DECLARATION, EXTERNAL_USAGE_SECTION, EXTERNAL_USAGE_SECTION_DECLARATION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
 import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point";
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
@@ -93,8 +93,10 @@ import {externalApprovalsContract} from "../shared/external-approvals";
 import {externalChatsContract, ExternalRuntimeSchema, RuntimePickSchema} from "../shared/external-chats";
 import type {ChatImageAttachment} from "../shared/external-chats";
 import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
-import {codexUsagePopover} from "./codex-usage-popover";
 import {ANTIGRAVITY_GUIDE_URL, CODEX_ICON, createExternalChats, EXTERNAL_RUNTIME_META, GUIDE_URL} from "./external-chats";
+import {createExternalQuotaBrowserState, maxUsedPercentOf} from "./external-quota-status";
+import {createExternalRuntimeCache, EXTERNAL_RUNTIME_CACHE_RECORD} from "./external-runtime-cache";
+import type {StandbyCandidate} from "./components/ExternalUsagePage.vue";
 import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-rules";
 import {createProfileWriters, profilesPage} from "./profile-page";
@@ -214,6 +216,7 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
     [OPEN_CODEX_COMMAND]: command("Bring the external agents view to the front for Codex."),
     [OPEN_ANTIGRAVITY_COMMAND]: command("Bring the external agents view to the front for Antigravity."),
+    [ENABLE_EXTERNAL_CALLS_COMMAND]: {...command("Enable external Agents to read and write works."), effect: "write", expose: {human: false, agent: "never"}},
     [REFERENCE_FILES_COMMAND]: command("Insert files as references, followed by an optional text, into the current conversation's input box and focus it; nothing is sent.", Type.Object({addresses: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: 100}), text: Type.Optional(Type.String({maxLength: 20_000}))}, {additionalProperties: false})),
 };
 
@@ -281,7 +284,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         activationEvents: ["onStartup"],
         receives: [STATUS_ITEMS_POINT, TOOL_CARDS_POINT, SESSION_OWNERS_POINT],
         provides: [stickerAllowlistUsageKey, approvalModeControlKey],
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}, {key: publicStateKey, required: false}, {key: windowDesktopKey, required: false}, {key: desktopPreferencesKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}, {key: publicStateKey, required: false}, {key: windowDesktopKey, required: false}, {key: desktopPreferencesKey, required: false}, {key: externalQuotaSlotKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: SESSION_GROUPS_VIEW, declaration: SESSION_GROUPS_DECLARATION},
@@ -300,6 +303,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: SETTINGS_PAGES_POINT, id: SKILLS_SECTION, declaration: SKILLS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: STATUS_LINE_SECTION, declaration: STATUS_LINE_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: REQUESTS_SECTION, declaration: REQUESTS_SECTION_DECLARATION},
+            {capability: SETTINGS_PAGES_POINT, id: EXTERNAL_USAGE_SECTION, declaration: EXTERNAL_USAGE_SECTION_DECLARATION},
             {capability: SETTINGS_PAGES_POINT, id: CODEX_SECTION, declaration: CODEX_SECTION_DECLARATION},
             {capability: SETTINGS_PAGES_POINT, id: ANTIGRAVITY_SECTION, declaration: ANTIGRAVITY_SECTION_DECLARATION},
             {capability: SETTINGS_PAGES_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},
@@ -324,10 +328,12 @@ export const agentBrowserPlugin: PluginDefinition = {
             const connectPanel = connectService.status === "resolved" ? connectService.instance : null;
             // 公开状态：教学的第一句取活动标签里的章节（conversation.md 输出 80）。没有时当作没有活动标签。
             const stateService = await context.services.resolve(publicStateKey);
-            const [desktopResolved, desktopPrefsResolved] = await Promise.all([
+            const [desktopResolved, desktopPrefsResolved, quotaSlotResolved] = await Promise.all([
                 context.services.resolve(windowDesktopKey),
                 context.services.resolve(desktopPreferencesKey),
+                context.services.resolve(externalQuotaSlotKey),
             ]);
+            const quotaSlot = quotaSlotResolved.status === "resolved" ? quotaSlotResolved.instance : null;
             const desktop = desktopResolved.status === "resolved" && desktopResolved.instance.available ? desktopResolved.instance : null;
             const desktopSettings = desktop !== null && desktopPrefsResolved.status === "resolved" ? desktopPrefsResolved.instance : null;
             const desktopFacts = shallowRef<InstallFacts | null>(desktop?.facts() ?? null);
@@ -846,6 +852,10 @@ export const agentBrowserPlugin: PluginDefinition = {
             });
             const formatMoment = (at: number): string => new Intl.DateTimeFormat(displayLocale(settings), {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at);
             const openLink = (href: string): void => void browser.open?.(href, "_blank", "noopener");
+            const externalRuntimeCache = createExternalRuntimeCache(async () => {
+                const opened = await storage.open(EXTERNAL_RUNTIME_CACHE_RECORD);
+                return opened.ok ? opened.handle : null;
+            }, (message) => report("external-runtime-cache-failed", message));
             const externalChats = createExternalChats({
                 remote: context.remote.use(externalChatsContract),
                 approvals: externalApprovals,
@@ -924,6 +934,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                 defaultsFor: (engine) => (engine === "antigravity"
                     ? {model: settings.get(agentSettings.settings.antigravityModel) || null, effort: settings.get(agentSettings.settings.antigravityEffort) || null}
                     : {model: settings.get(agentSettings.settings.codexModel) || null, effort: settings.get(agentSettings.settings.codexEffort) || null}),
+                modelOverridesFor: (engine) => settings.get(engine === "antigravity" ? agentSettings.settings.antigravityModels : agentSettings.settings.codexModels),
+                runtimeCache: externalRuntimeCache,
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (code, message) => report(code, message),
             });
@@ -1654,23 +1666,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const sessionGroupsView: ViewImplementation = {load: sessionGroupsComponent};
 
-            /** 输入框旁看当前外部引擎额度的按钮（external-sessions.md 输出 23、24）。 */
-            const usageButton = computed((): AgentViewContribution => ({
-                source: "nbook.agent.codex",
-                toolbarButtons: [{
-                    id: "codex-usage",
-                    icon: "i-lucide-gauge",
-                    label: agentText("externalChats.usage.title", {agent: EXTERNAL_RUNTIME_META[externalChats.activeRuntime.value].name}),
-                    placement: "after-add",
-                    popover: async () => codexUsagePopover(
-                        (await import("./components/CodexUsagePopover.vue")).default,
-                        () => externalChats.runtimes[externalChats.activeRuntime.value],
-                        formatMoment,
-                        () => externalChats.activeRuntime.value,
-                    ),
-                }],
-            }));
-            /** “外部 Agent”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单，支持图片附件与回显预览。 */
+            /** “外部 Agent”视图（external-sessions.md）：注册表与渲染组件同内置对话，数据是外部对话自己的一份；不给 `@`、`$` 菜单，支持图片附件与回显预览；套餐额度统一收归底部状态栏右侧胶囊与设置“外部 Agent → 用量”页。 */
             const externalChatServices: AgentConversationServices = {resolveAttachmentUrl: attachmentUrl};
             const externalChatsView: ViewImplementation & ViewHeadOptIn & ViewSurfaceOptIn = {
                 [VIEW_HEAD]: "start",
@@ -1683,7 +1679,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         inheritAttrs: false,
                         props: {context: {type: Object, required: true}},
                         setup(props) {
-                            const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}, usageButton.value]));
+                            const registry = computed(() => createAgentViewRegistry([...baseContributions, {source: "agent.toolCards", tools: toolCards.entries.value}]));
                             return () => h(ExternalChatsHost, {context: props.context as ViewContext, chats: externalChats, registry: registry.value, renderers, services: externalChatServices});
                         },
                     });
@@ -1796,6 +1792,10 @@ export const agentBrowserPlugin: PluginDefinition = {
                 [OPEN_ANTIGRAVITY_COMMAND]: {run: () => {
                     externalChats.openFor("antigravity");
                     return commands.execute(OPEN_VIEW_COMMAND, {viewId: EXTERNAL_CHATS_VIEW});
+                }},
+                [ENABLE_EXTERNAL_CALLS_COMMAND]: {run: async () => {
+                    const written = await settings.update(agentSettings.settings.externalCalls, true);
+                    return written.ok ? done : {ok: false, code: "execution-error", reason: settingsFailureText(written.code, text), detail: written.detail};
                 }},
                 // 没有打开作品时去设置的服务商页（conversation.md 输出 79）；消息视图里没开着会话时与第一屏的按钮相同，接好后接着开对话与教学。
                 [CONNECT_MODEL_COMMAND]: {run: async () => {
@@ -1958,6 +1958,66 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 第一个正在等你处理、且此刻不在屏幕上的 Bot（按联系人顺序），顶栏状态点据此点亮并点击切换。 */
             const waitingOtherBot = computed(() => selectWaitingOtherBot(providers.value, activity.items.value, visibleBotKeys.value));
 
+            const externalQuotaState = createExternalQuotaBrowserState({
+                runtimes: externalChats.runtimes,
+                isEnabled: (engine) => settings.get(engine === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled),
+                preferredRuntime: () => (externalChats.drawn.value ? externalChats.activeRuntime.value : null),
+                now: () => clock.now(),
+                formatTime: formatMoment,
+                text,
+                onSettingsChanged: (listener) => settings.onDidChange(listener),
+                openSettings: () => openSettings({section: EXTERNAL_USAGE_SECTION, layer: "user"}),
+                signal: context.signal,
+            });
+            if (quotaSlot !== null) {
+                context.onStop(quotaSlot.attach(externalQuotaState));
+            }
+            const buildStandbyCandidates = (): readonly StandbyCandidate[] => {
+                const items: StandbyCandidate[] = [];
+                const snapshot = modelsSnapshot.value;
+                if (snapshot !== null) {
+                    const providersById = new Map(snapshot.providers.map((provider) => [provider.id, provider] as const));
+                    for (const row of profileRows.value) {
+                        if (items.length >= 3) break;
+                        const provider = providersById.get(row.provider);
+                        const iconId = provider === undefined
+                            ? null
+                            : provider.icon === null
+                                ? provider.template
+                                : provider.icon.kind === "builtin"
+                                    ? provider.icon.key
+                                    : null;
+                        items.push({
+                            key: `${row.provider}/${row.id}`,
+                            iconId,
+                            name: row.name,
+                            originText: text.t(agentText("externalUsage.standby.builtinOrigin", {provider: provider?.name ?? row.provider})),
+                            actionLabel: text.t(agentText("externalUsage.standby.openRoles")),
+                            onPick: () => openSettings({section: ROLES_SECTION, layer: "user"}),
+                        });
+                    }
+                }
+                for (const engine of ["codex", "antigravity"] as const) {
+                    const enabled = settings.get(engine === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled);
+                    const overview = externalChats.runtimes[engine].overview.value;
+                    const maxPct = maxUsedPercentOf(overview);
+                    if (!enabled || overview === null || overview.failure !== null || overview.account === null) continue;
+                    if (maxPct !== null && maxPct >= 80) continue;
+                    items.push({
+                        key: `external:${engine}`,
+                        iconId: engine === "antigravity" ? "google-antigravity" : "openai-codex",
+                        name: EXTERNAL_RUNTIME_META[engine].name,
+                        originText: text.t(agentText("externalUsage.standby.externalOrigin")),
+                        actionLabel: text.t(agentText("externalUsage.standby.openExternalChat")),
+                        onPick: () => {
+                            const targetCmd = engine === "antigravity" ? OPEN_ANTIGRAVITY_COMMAND : OPEN_CODEX_COMMAND;
+                            void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(targetCmd, {}) : closed));
+                        },
+                    });
+                }
+                return items.slice(0, 4);
+            };
+
             const published = bindingsOf(agentState, {
                 active: activity.active,
                 attention: computed(() => activity.active.value || unreadTotal.value > 0),
@@ -2019,7 +2079,10 @@ export const agentBrowserPlugin: PluginDefinition = {
                     })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [SKILLS_SECTION]: settingsPage(async () => {
                         const [{skillsPage}, {default: page}] = await Promise.all([import("./skills-page"), import("./components/SkillsSettingsPage.vue")]);
                         return skillsPage(page, {skills, remote, openFile, notify: (input) => void notifications.notify(input), report});
-                    }), [CODEX_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({runtime: "codex", settings, codex: externalChats.codex, formatTime: formatMoment, onGuide: () => openLink(GUIDE_URL)})), [ANTIGRAVITY_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({runtime: "antigravity", settings, codex: externalChats.antigravity, formatTime: formatMoment, onGuide: () => openLink(ANTIGRAVITY_GUIDE_URL)})), [EXTERNAL_SECTION]: settingsPage(() => import("./components/ExternalAccessPage.vue"), () => ({settings, desktopSettings, showTerminalCommand: desktopFacts.value?.terminalCommand === true})), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
+                    }), [EXTERNAL_USAGE_SECTION]: settingsPage(() => {
+                        ensureModels();
+                        return import("./components/ExternalUsagePage.vue");
+                    }, () => ({settings, codex: externalChats.codex, antigravity: externalChats.antigravity, formatTime: formatMoment, now: () => clock.now(), standbyCandidates: buildStandbyCandidates()})), [CODEX_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({runtime: "codex", settings, codex: externalChats.codex, picks: modelPicks, formatTime: formatMoment, onGuide: () => openLink(GUIDE_URL)})), [ANTIGRAVITY_SECTION]: settingsPage(() => import("./components/CodexPage.vue"), () => ({runtime: "antigravity", settings, codex: externalChats.antigravity, picks: modelPicks, formatTime: formatMoment, onGuide: () => openLink(ANTIGRAVITY_GUIDE_URL)})), [EXTERNAL_SECTION]: settingsPage(() => import("./components/ExternalAccessPage.vue"), () => ({settings, desktopSettings, showTerminalCommand: desktopFacts.value?.terminalCommand === true})), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
                         settings,
                         // 设置窗口盖着编辑区，先关掉它，再打开那一页。
                         onOpen: () => void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(OPEN_REQUESTS_COMMAND, {}) : closed)),
