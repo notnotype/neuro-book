@@ -1,0 +1,66 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "calendar-ux-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "历法编辑整页 UX 自由设计 R2 · 六席真实日历锚点盲评",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "ead46459bc173fec9aeb0c68fe4eb392f4a87dcb5112644076774a38aaa4edeb",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t15-cal-ux-r2-pick",
+            "type": "single",
+            "label": "「历法编辑整页 UX 重构 R2」六席真实日历锚点盲评，选哪一版或哪几处融合实装？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "方案 A（经典月历 + 顶部全年天数条）"
+                },
+                {
+                    "value": "b",
+                    "label": "方案 B（桌面年历十二宫格）"
+                },
+                {
+                    "value": "c",
+                    "label": "方案 C（左月天数清单 + 右实景大月历）"
+                },
+                {
+                    "value": "d",
+                    "label": "方案 D（双联摊开活页日历本）"
+                },
+                {
+                    "value": "e",
+                    "label": "方案 E（现代日历选择器 + 天数点阵卡）"
+                },
+                {
+                    "value": "f",
+                    "label": "方案 F（直接操纵挂历 · 末尾 + 格长天数）"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合两家（我在附言写怎么合）"
+                },
+                {
+                    "value": "redo",
+                    "label": "还要再换方向，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T06:27:23.374Z"
+}
