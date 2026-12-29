@@ -5,8 +5,8 @@
  */
 import {choiceColumns, codePointLength, multiHint, RATING} from "@notnotype/nb-site-feedback-contract/constants";
 import type {Answer} from "@notnotype/nb-site-feedback-contract/constants";
-import {CheckboxGroup, RadioGroup, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
-import type {SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {CheckboxGroup, ChoiceGroup, RadioGroup, Textarea} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {computed, useId} from "vue";
 
 import {problemOf} from "../answers";
@@ -62,8 +62,8 @@ function choose(next: string[]): void {
 }
 
 const RATING_OPTIONS = Array.from({length: RATING.max - RATING.min + 1}, (_, offset) => ({value: RATING.min + offset, label: String(RATING.min + offset)}));
-const rating = computed<SegmentedControlValue>(() => (typeof value.value === "number" ? value.value : null));
-function rate(next: SegmentedControlValue): void {
+const rating = computed<ChoiceGroupValue>(() => (typeof value.value === "number" ? value.value : null));
+function rate(next: ChoiceGroupValue): void {
     if (typeof next === "number") value.value = next;
 }
 /** 评分两端的说明词；两端都是空串时没有这一行。 */
@@ -133,10 +133,11 @@ const multiLabelledby = computed(() => (props.question.required ? `${promptId} $
                 @update:model-value="choose"
             />
             <template v-else-if="question.kind === 'rating'">
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="rating"
-                    variant="keys"
+                    size="md"
                     full-width
+                    item-class="font-mono tabular-nums"
                     :options="RATING_OPTIONS"
                     :required="question.required"
                     :invalid="missing"

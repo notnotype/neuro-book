@@ -126,7 +126,7 @@ export function compactChoiceSegmentLabel(fullLabel: string): string {
 
 /**
  * 二选一 `choice` 选项若两段精炼文字都在 24 个视觉半角单位（约 12 个汉字）以内，
- * 直接渲染为紧凑两段 `SegmentedControl`，避免为二元切换弹出整行下拉菜单。
+ * 直接渲染为紧凑两项 `ChoiceGroup`，避免为二元切换弹出整行下拉菜单。
  */
 export function twoChoiceSegments(
     option: Extract<ExportFormatOption, {readonly kind: "choice"}>,
