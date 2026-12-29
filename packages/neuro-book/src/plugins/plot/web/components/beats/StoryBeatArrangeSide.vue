@@ -2,13 +2,13 @@
 /**
  * 章节编排侧栏（w00039 t54 第十段之二）：竖向 `Splitter` 分两区——“还没讲的拍”与“视角”。
  *
- * - “还没讲的拍”承袭第十段的紧凑两行列表与键盘流，补齐“排入第 N 章”按钮与“全部 / 只看定了”轻筛选；
+ * - “还没讲的拍”承袭第十段的紧凑两行列表与键盘流，补齐“排入第 N 章”按钮与“只看定了”轻筛选开关；
  * - “视角”承袭旧版侧栏的视角区，区头提供“新建视角”，每行悬停可跳至首段、上下调次序、打开编辑视角窗口。
  */
 import {computed, nextTick, ref} from "vue";
 
 import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
-import {Button, IconButton, Input, SegmentedControl, type SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {Button, IconButton, Input, Switch} from "@notnotype/nb-ui/components";
 
 import type {PovSummary} from "../../beats/story-beat-arrange-model";
 import type {Beat, BeatIndex} from "../../beats/story-beat-model";
@@ -101,10 +101,6 @@ function onSplitEnd(sizesPx: readonly number[] | undefined) {
 // ---------------------------------------------------------------------------
 
 const filter = ref<PoolFilter>("all");
-const FILTER_OPTIONS: SegmentedControlOption[] = [
-    {value: "all", get label() { return bt("all"); }},
-    {value: "settled", get label() { return bt("settledOnly"); }},
-];
 
 const filteredUntold = computed(() => (filter.value === "settled" ? props.untold.filter((b) => b.certainty === "settled") : props.untold));
 
@@ -284,14 +280,16 @@ const filteredPovs = computed(() => {
                             <span class="sbas-sec-title">{{ bt("untoldBeats") }}</span>
                             <span class="sbas-sec-count" data-ba-pool-count>{{ filteredUntold.length }}</span>
                         </Button>
-                        <SegmentedControl
+                        <Switch
                             v-if="poolOpen && untold.length > 0"
-                            v-model="filter"
-                            size="xs"
-                            :options="FILTER_OPTIONS"
-                            :aria-label="bt('filterUntoldBeats')"
+                            :model-value="filter === 'settled'"
+                            size="sm"
+                            label-position="start"
+                            label-tone="secondary"
+                            :label="bt('settledOnly')"
                             class="sbas-filter"
                             data-ba-pool-filter
+                            @update:model-value="(on: boolean) => setFilter(on ? 'settled' : 'all')"
                         />
                     </header>
 

@@ -8,7 +8,7 @@
  */
 import {computed, ref, watch} from "vue";
 
-import {IconButton, Input, SegmentedControl, type SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {ChoiceGroup, IconButton, Input, type ChoiceGroupOption} from "@notnotype/nb-ui/components";
 import type {Statement} from "@notnotype/nb-time";
 
 import type {BeatTime} from "../../beats/story-beat-model";
@@ -69,7 +69,7 @@ watch(candidates, (list) => {
     const s = list[0]?.statement;
     edge.value = (s?.kind === "after" || s?.kind === "before") && s.edge === "end" ? "end" : "start";
 });
-const edgeOptions: SegmentedControlOption[] = [
+const edgeOptions: ChoiceGroupOption[] = [
     {value: "start", get label() { return bt("start2"); }},
     {value: "end", get label() { return bt("end2"); }},
 ];
@@ -149,13 +149,15 @@ defineExpose({focus: () => rootRef.value?.querySelector<HTMLInputElement>("[data
                 <span class="bntf-kind">{{ r.reading.kind }}</span>
                 <span class="bntf-read">{{ readingText(r.reading) }}</span>
                 <span v-if="r.quote && r.quote !== r.reading.value" class="bntf-quote" :title="bt('asWritten2', {quote: r.quote})">{{ r.quote }}</span>
-                <SegmentedControl
+                <ChoiceGroup
                     v-if="r.edge"
                     class="bntf-edge"
                     :model-value="r.edge"
                     :options="edgeOptions"
                     :disabled="props.readonly"
-                    size="xs"
+                    size="sm"
+                    item-class="h-[22px] px-2"
+                    focus-ring="inset"
                     :aria-label="bt('relativeToThatBeats')"
                     @update:model-value="(v) => emit('edge', r.index, v as 'start' | 'end')"
                 />
@@ -215,7 +217,7 @@ defineExpose({focus: () => rootRef.value?.querySelector<HTMLInputElement>("[data
                 </div>
                 <div v-if="activeIsRelative" class="bntf-edgepick">
                     <span class="bntf-sub">{{ bt("relativeToThatBeats") }}</span>
-                    <SegmentedControl v-model="edge" :options="edgeOptions" size="xs" :aria-label="bt('relativeToThatBeatsStartOr')" data-bn-time-edge />
+                    <ChoiceGroup :model-value="edge" :options="edgeOptions" size="sm" item-class="h-[22px] px-2" focus-ring="inset" :aria-label="bt('relativeToThatBeatsStartOr')" data-bn-time-edge @update:model-value="(v) => (edge = v as 'start' | 'end')" />
                 </div>
                 <p v-if="previewOf" class="bntf-preview" :class="{'is-warn': previewOf.error || previewOf.issues.length > 0}" data-bn-time-preview>
                     <template v-if="previewOf.error"><span class="i-lucide-ban bntf-ico" aria-hidden="true" />{{ previewOf.error }}</template>
