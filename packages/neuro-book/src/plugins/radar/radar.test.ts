@@ -28,10 +28,11 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import type {DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import type {ServiceKey} from "@notnotype/nb-runtime/services";
+import type {ConsumerIdentity, ServiceKey} from "@notnotype/nb-runtime/services";
 import {locateBuiltinSkills} from "nbook/plugins/agent/backend/skills/builtin-root";
 import {readSkillPackage} from "nbook/plugins/agent/backend/skills/package";
 import {bookOpeningBrowserPlugin} from "nbook/plugins/book-opening/web/plugin";
@@ -45,6 +46,7 @@ import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {statePlugin} from "nbook/plugins/state/shared/plugin";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {storageWorld} from "nbook/plugins/storage/testing/world";
+import {ProviderRegistry} from "nbook/plugins/tasks/backend/providers";
 import {tasksContract} from "nbook/plugins/tasks/shared/contracts";
 import {clockKey} from "nbook/shared/host";
 import {definePlugin} from "nbook/sdk";
@@ -72,6 +74,7 @@ import type {TestWindowClient} from "nbook/server/testing/window-client";
 import type {ToolContext} from "@notnotype/nb-harness/kernel/contracts";
 import {EXTERNAL_PROFILE, MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
 import {createRadarAnalystExtension, executeRadarSlashCommand} from "./backend/guidance";
+import {createRadarTaskTracker} from "./backend/plugin";
 import {createRadarToolImplementations} from "./backend/tools";
 import {descriptor} from "./plugin";
 import {
@@ -1021,6 +1024,47 @@ describe("@notnotype/nb-plugin-sdk/radar 异构第 6 源、冲突冻结、CDP �
             expect(collectDeactivated.detail.code).toBe("platform-unavailable");
         }
     }, 30_000);
+});
+
+describe("采集运行投影成后台任务的行", () => {
+    it("采集抛错后失败行写真实原因，不留失败前的最后一句进展；原因里的密钥与代理口令去掉、超长截断；用户停掉的仍是已取消", async () => {
+        const providers = new ProviderRegistry({clock: new ManualClock(), report: (event, message) => {
+            throw new Error(`${event}: ${message}`);
+        }, changed: () => undefined});
+        const consumer = {plugin: "nbook.radar"} as ConsumerIdentity;
+        const tracker = createRadarTaskTracker({provide: (provider) => providers.provide(consumer, provider)}, new ManualClock());
+        const newest = () => providers.snapshot().rows.at(-1)!;
+        const failWith = async (error: unknown): Promise<string> => {
+            await expect(tracker.runJob("collect", undefined, async (hooks) => {
+                hooks.onProgress("正在采集 番茄男频阅读榜（3/12）", 25);
+                expect(newest()).toMatchObject({state: "running", message: "正在采集 番茄男频阅读榜（3/12）"});
+                throw error;
+            })).rejects.toBe(error);
+            expect(newest()).toMatchObject({state: "failed", progress: null});
+            return String(newest().message);
+        };
+
+        expect(await failWith(new Error("榜单页返回 502，三次重试都没有成功"))).toBe("榜单页返回 502，三次重试都没有成功");
+        expect(await failWith("socket closed")).toBe("socket closed");
+
+        const leaked = await failWith(new Error("proxy http://reader:hunter2@10.0.0.2:7890 refused\n  api_key=abcd1234efgh"));
+        expect(leaked).toContain("10.0.0.2:7890 refused");
+        expect(leaked).not.toContain("hunter2");
+        expect(leaked).not.toContain("abcd1234efgh");
+        expect(leaked).not.toContain("\n");
+
+        // 密钥跨过截断点：先截断再脱敏会漏出前半截。
+        const long = await failWith(new Error(`${"榜".repeat(290)} sk-abcdefghijklmnop`));
+        expect([...long].length).toBeLessThanOrEqual(300);
+        expect(long).not.toContain("sk-");
+
+        const stopped = new AbortController();
+        await expect(tracker.runJob("collect", stopped.signal, async () => {
+            stopped.abort();
+            throw new Error("aborted by user");
+        })).rejects.toThrow("aborted by user");
+        expect(newest()).toMatchObject({state: "cancelled", message: null});
+    });
 });
 
 describe("官方 MCP 五读三写 operationKey 幂等、外部安全护栏、四大看板 RPC 闭环与作品 .nbook/ 物理隔离", () => {
