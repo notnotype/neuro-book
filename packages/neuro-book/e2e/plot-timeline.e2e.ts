@@ -251,10 +251,10 @@ test("改短一个月：先看到掉出去的日子与影响，照样保存后�
     await editor.locator("[data-cal-hurt]").click();
     await expect(editor.locator("[data-cal-hurts]")).toContainText("旧历书上的最后一天");
     await editor.locator("[data-cal-save]").click();
-    await expect(page.locator("[data-tl-notice]")).toContainText("历法存好了");
+    await expect(page.locator("[data-tl-notice]")).toContainText("历法已保存");
     await expect(page.locator("[data-tl-problems]")).toBeVisible();
-    await page.locator("[data-tl-notice]").getByRole("button", {name: "改回上一份"}).click();
-    await expect(page.locator("[data-tl-notice]")).toContainText("改回去了");
+    await page.locator("[data-tl-notice]").getByRole("button", {name: "恢复上一版"}).click();
+    await expect(page.locator("[data-tl-notice]")).toContainText("已恢复");
 
     await page.locator("[data-tl-problems]").click();
     await expect(page.locator('[data-tl-problem="time-conflict"]')).toHaveCount(1);
@@ -266,7 +266,7 @@ test("改短一个月：先看到掉出去的日子与影响，照样保存后�
     await expect(editor.locator("[data-cal-hurt]")).toBeVisible();
     await editor.locator("[data-cal-save]").click();
     await expect(page.locator('[data-tl-problem="time-invalid"]')).toContainText("在这一年只有 36 天");
-    await page.locator("[data-tl-notice]").getByRole("button", {name: "改回上一份"}).click();
+    await page.locator("[data-tl-notice]").getByRole("button", {name: "恢复上一版"}).click();
     await expect(page.locator('[data-tl-problem="time-invalid"]')).toHaveCount(0);
 });
 

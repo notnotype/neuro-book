@@ -62,7 +62,7 @@ const items = computed<DropdownMenuItemData[]>(() => {
         {id: "up", label: text("storyTime.edit.up"), iconClass: "i-lucide-arrow-left", disabled: index.value === 0},
         {id: "down", label: text("storyTime.edit.down"), iconClass: "i-lucide-arrow-right", disabled: index.value === props.draft.months.length - 1},
         {id: "sep", label: "", separator: true},
-        {id: "remove", label: text("storyTime.edit.removeMonth"), iconClass: "i-lucide-trash-2", tone: "danger", disabled: props.draft.months.length === 1, ...(used === 0 ? {} : {description: text("storyTime.edit.uses", {count: used})})},
+        {id: "remove", label: text("storyTime.edit.removeMonth"), iconClass: "i-lucide-trash-2", tone: "danger", disabled: props.draft.months.length === 1, ...(props.draft.months.length === 1 ? {description: text("storyTime.edit.keepOneMonth")} : used === 0 ? {} : {description: text("storyTime.edit.uses", {count: used})})},
     ];
 });
 const act = (id: string): void => {
@@ -218,7 +218,7 @@ const jump = (n: number): void => {
                 <IconButton size="sm" icon-class="i-lucide-chevron-left" :title="text('storyTime.edit.prevMonth')" :aria-label="text('storyTime.edit.prevMonth')" data-cal-month-prev @click="turn(-1)" />
                 <IconButton size="sm" icon-class="i-lucide-chevron-right" :title="text('storyTime.edit.nextMonth')" :aria-label="text('storyTime.edit.nextMonth')" data-cal-month-next @click="turn(1)" />
             </div>
-            <div class="cal-sheet__name"><Input v-model="month.name" variant="inline" :disabled="disabled" :invalid="why(`/months/${index}/name`) !== null" :aria-label="text('storyTime.edit.monthName', {n: index + 1})" data-cal-month-name /></div>
+            <label class="cal-sheet__name"><Input v-model="month.name" variant="inline" :disabled="disabled" :invalid="why(`/months/${index}/name`) !== null" :aria-label="text('storyTime.edit.monthName', {n: index + 1})" data-cal-month-name /><span v-if="!disabled" class="i-lucide-pencil cal-sheet__pencil" aria-hidden="true" /></label>
             <span class="cal-sheet__order">{{ text("storyTime.edit.order", {n: index + 1, count: draft.months.length}) }}</span>
             <div class="cal-sheet__days" @focusout="leaveDays">
                 <NumberInput :model-value="month.days" size="sm" min="1" :max="String(MAX_DAYS)" class="cal-sheet__num" :disabled="disabled" :invalid="why(`/months/${index}/days`) !== null" :aria-label="text('storyTime.edit.monthDays', {name})" :data-cal-days="view.month" @update:model-value="typeDays" />
@@ -298,8 +298,8 @@ const jump = (n: number): void => {
                     <span>{{ text("storyTime.edit.goDayBefore") }}</span>
                     <Input :model-value="typed ?? (number !== null && number > 0 ? String(number) : '')" size="sm" inputmode="numeric" class="cal-go__num" :disabled="!live" :aria-label="text('storyTime.edit.goDay')" data-cal-go @update:model-value="typeDay" @blur="typed = null" @keydown.enter="typed = null" />
                     <span v-if="text('storyTime.edit.goDayAfter').trim() !== ''">{{ text("storyTime.edit.goDayAfter") }}</span>
-                    <Button v-for="n in [1, 42, 100]" :key="n" size="sm" variant="secondary" class="cal-go__chip" :disabled="!live" :aria-label="text('storyTime.edit.dayNumber', {n})" :title="text('storyTime.edit.dayNumber', {n})" :data-cal-go-to="n" @click="jump(n)">{{ n }}</Button>
-                    <Button size="sm" variant="secondary" class="cal-go__chip" :disabled="!live" :aria-label="text('storyTime.edit.plusTen')" :title="text('storyTime.edit.plusTen')" data-cal-go-ten @click="jump(Math.max(1, (number ?? 0) + 10))">+10</Button>
+                    <Button v-for="n in [1, 42, 100]" :key="n" size="sm" variant="secondary" class="cal-go__chip" :disabled="!live" :aria-label="text('storyTime.edit.dayNumber', {n})" :title="text('storyTime.edit.dayNumber', {n})" :data-cal-go-to="n" @click="jump(n)">{{ text("storyTime.edit.goDayChip", {n}) }}</Button>
+                    <Button size="sm" variant="secondary" class="cal-go__chip" :disabled="!live" :aria-label="text('storyTime.edit.plusTen')" :title="text('storyTime.edit.plusTen')" data-cal-go-ten @click="jump(Math.max(1, (number ?? 0) + 10))">{{ text("storyTime.edit.plusTenShort") }}</Button>
                 </template>
                 <span v-else class="cal-go__hint" data-cal-go-hint>{{ text(draft.dayOne !== null && why("/dayOne") !== null ? "storyTime.edit.goDayFix" : "storyTime.edit.goDayNeeds") }}</span>
             </div>
@@ -326,11 +326,32 @@ const jump = (n: number): void => {
 }
 
 .cal-sheet__name {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     flex: 0 1 148px;
     min-width: 0;
     padding-inline-start: 8px;
     color: var(--text-main);
     font: 600 22px / 32px var(--font-display, var(--font-ui));
+}
+
+/* 月名看着像标题：轻轻一支笔说明它能改，正在改时让开 */
+.cal-sheet__pencil {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    color: var(--text-muted);
+    cursor: text;
+    transition: opacity var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.cal-sheet__name:hover .cal-sheet__pencil {
+    color: var(--text-secondary);
+}
+
+.cal-sheet__name:focus-within .cal-sheet__pencil {
+    opacity: 0;
 }
 
 .cal-sheet__order {
@@ -659,6 +680,7 @@ const jump = (n: number): void => {
 
 .cal-go {
     display: flex;
+    flex-wrap: wrap;
     grid-column: 1 / -1;
     align-items: center;
     gap: 6px;

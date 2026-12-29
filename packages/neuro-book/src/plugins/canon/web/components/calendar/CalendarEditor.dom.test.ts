@@ -101,10 +101,10 @@ describe("CalendarEditor", () => {
         expect(page.wrapper.find("[data-cal-out]").exists()).toBe(true);
         expect(page.wrapper.get("[data-cal-out-line]").text()).toContain("旧历书上的最后一天");
         await page.ready();
-        expect(page.status()).toContain("会弄坏 1 处");
+        expect(page.status()).toContain("1 处剧情时间将失效");
         await page.wrapper.get("[data-cal-hurt]").trigger("click");
         expect(page.wrapper.get("[data-cal-hurts]").text()).toContain("夜月在这一年只有 36 天");
-        expect(page.save().text()).toBe("照样保存");
+        expect(page.save().text()).toBe("仍然保存");
         await page.save().trigger("click");
         await flushPromises();
         expect(page.book()).toMatchObject({[calendar.key]: {months: [{days: 36}, {id: "ye", days: 36}]}});
@@ -116,8 +116,8 @@ describe("CalendarEditor", () => {
     it("不合法就存不了，也不去算影响；错写在那一格下面", async () => {
         const page = await open();
         await page.days("jin", "0");
-        expect(page.wrapper.get('[data-cal-month="jin"]').text()).toContain("要是 1 以上的整数");
-        expect(page.status()).toContain("1 处要改");
+        expect(page.wrapper.get('[data-cal-month="jin"]').text()).toContain("请填写 1 以上的整数");
+        expect(page.status()).toContain("1 处配置有误");
         expect(page.save().element.disabled).toBe(true);
         expect(page.preview).not.toHaveBeenCalled();
     });
@@ -133,7 +133,7 @@ describe("CalendarEditor", () => {
         await page.ready();
         await page.scene.settings.update(calendar as never, STAR as never, {layer: "project"});
         await flushPromises();
-        expect(page.status()).toContain("别处刚改过历法");
+        expect(page.status()).toContain("历法已在其他位置修改");
         expect(page.save().element.disabled).toBe(true);
         await page.wrapper.get("[data-cal-rebase]").trigger("click");
         await page.ready();
@@ -178,7 +178,7 @@ describe("CalendarEditor", () => {
         page.keep.asking = true;
         await flushPromises();
         expect(page.keep.asking).toBe(false);
-        expect(page.status()).toContain("改了的还没存");
+        expect(page.status()).toContain("修改尚未保存");
         await page.wrapper.get("[data-cal-discard]").trigger("click");
         expect(page.keep.draft).toBeNull();
     });
@@ -192,7 +192,7 @@ describe("CalendarEditor", () => {
         broken = false;
         await page.wrapper.get("[data-cal-retry]").trigger("click");
         await page.ready();
-        expect(page.status()).toContain("不影响写着的时间");
+        expect(page.status()).toContain("不影响已有剧情时间");
     });
 
     it("月末加一天、减一天：能一直按下去；撤销退回原样，重做再来一遍", async () => {
@@ -203,7 +203,7 @@ describe("CalendarEditor", () => {
         await page.less();
         expect(page.shown()).toBe("38");
         for (let times = 0; times < 4; times += 1) await page.press("[data-cal-undo]");
-        expect([page.shown(), page.status()]).toEqual(["36", "没有改动"]);
+        expect([page.shown(), page.status()]).toEqual(["36", "未修改"]);
         expect(page.wrapper.get<HTMLButtonElement>("[data-cal-undo]").element.disabled).toBe(true);
         await page.press("[data-cal-redo]");
         expect(page.shown()).toBe("37");
@@ -216,7 +216,7 @@ describe("CalendarEditor", () => {
         await page.press("[data-cal-fit]");
         expect(page.shown()).toBe("37");
         expect(page.wrapper.find("[data-cal-out]").exists()).toBe(false);
-        expect(page.status()).toBe("没有改动");
+        expect(page.status()).toBe("未修改");
     });
 
     it("点一天设成第 1 天，再按第几天跳过去；跨月跨年都翻到那一页", async () => {
@@ -392,14 +392,14 @@ describe("CalendarEditor", () => {
     it("第 1 天写着的纪年被去掉：说出原来是哪一纪，不拿错的年份去跳；撤销就回来", async () => {
         const page = await open({[calendar.key]: STAR, [dayOne.key]: {era: "xing", year: 21, month: "jin", day: 26}});
         await page.press('[data-cal-fold="eras"]');
-        expect(page.wrapper.get(".cal-used").text()).toContain("有 1 句话写着它");
+        expect(page.wrapper.get(".cal-used").text()).toContain("1 处剧情引用");
         await page.wrapper.findAll(".cal-era-row button").at(-1)!.trigger("click");
         await flushPromises();
-        expect(page.wrapper.get("[data-cal-gone-era]").text()).toContain("原来是星纪，已去掉");
+        expect(page.wrapper.get("[data-cal-gone-era]").text()).toContain("原纪年「星纪」已删除");
         expect(page.wrapper.get("[data-cal-day-one-era]").text()).toContain("星纪");
         expect(page.wrapper.find("[data-cal-seal]").exists()).toBe(false);
         expect(page.wrapper.find("[data-cal-go-to]").exists()).toBe(false);
-        expect(page.wrapper.get("[data-cal-go-hint]").text()).toContain("要先改好");
+        expect(page.wrapper.get("[data-cal-go-hint]").text()).toContain("请先修正故事起始日");
         expect(page.save().element.disabled).toBe(true);
         await page.key({key: "z"});
         expect(page.wrapper.find("[data-cal-gone-era]").exists()).toBe(false);
@@ -412,7 +412,7 @@ describe("CalendarEditor", () => {
         await page.press('[data-cal-day="5"]');
         expect(page.picked()).toContain("金月 5 日");
         expect(page.wrapper.find("[data-cal-go-to]").exists()).toBe(false);
-        expect(page.wrapper.get("[data-cal-go-hint]").text()).toContain("要先改好");
+        expect(page.wrapper.get("[data-cal-go-hint]").text()).toContain("请先修正故事起始日");
     });
 
     it("天数清空或填 0 离开，再回来一位一位打：闰年多出的几天还是那几天，并说闰年跟着变了", async () => {
@@ -423,7 +423,7 @@ describe("CalendarEditor", () => {
             for (const typed of ["3", "36"]) await page.days("ye", typed);
             expect(page.wrapper.get(".cal-sheet__lengths").text(), wrong).toContain("37");
             for (const typed of ["4", "40"]) await page.days("ye", typed);
-            expect(page.wrapper.get("[data-cal-followed]").text(), wrong).toBe("闰年跟着变成 41 天");
+            expect(page.wrapper.get("[data-cal-followed]").text(), wrong).toBe("闰年同步改为 41 天");
             await page.days("ye", "36");
         }
     });
@@ -431,7 +431,7 @@ describe("CalendarEditor", () => {
     it("一年太长：写在最上面，不是哪一格的错也看得到、点得过去", async () => {
         const page = await open({[calendar.key]: {...STAR, months: Array.from({length: 2000}, (_, at) => ({id: `m${String(at)}`, name: `${String(at)}月`, days: 9999})), hoursPerDay: 1_000_000}});
         const line = page.wrapper.get<HTMLElement>("[data-cal-loose]");
-        expect(line.text()).toContain("一年太长");
+        expect(line.text()).toContain("一年过长");
         const seen = vi.fn();
         line.element.scrollIntoView = seen;
         await page.press("[data-cal-see-problem]");
@@ -443,7 +443,7 @@ describe("CalendarEditor", () => {
         const page = await open();
         await page.press('[data-testid="cal-source"]');
         await page.wrapper.get("textarea").setValue(JSON.stringify({calender: STAR}));
-        expect(page.wrapper.text()).toContain("不认识 calender");
+        expect(page.wrapper.text()).toContain("无法识别 calender");
         expect(page.save().element.disabled).toBe(true);
         expect(page.wrapper.get<HTMLButtonElement>('[data-testid="cal-month"]').element.disabled).toBe(true);
     });
@@ -451,7 +451,7 @@ describe("CalendarEditor", () => {
     it("存着的模糊的词不像样：打开就是源文字，不悄悄换成内置的", async () => {
         const page = await open({[calendar.key]: STAR, [fuzzyWords.key]: {words: "几天"}});
         expect(page.wrapper.get<HTMLTextAreaElement>("textarea").element.value).toContain('"words": "几天"');
-        expect(page.status()).not.toContain("会弄坏");
+        expect(page.status()).not.toContain("将失效");
     });
 
     it("去源文字看一眼、什么都没动就回来：重做的步子还在，收起来的错值也还在", async () => {
@@ -469,5 +469,17 @@ describe("CalendarEditor", () => {
         await page.press('[data-testid="cal-source"]');
         await page.press('[data-testid="cal-month"]');
         expect(held.value.hours).toBe("x");
+    });
+
+    it("叫法直白：时间那张卡写明管什么，按天数查看与设起始日分得开，只剩一个月时说明为什么不能删", async () => {
+        const page = await open({[calendar.key]: {...STAR, months: [STAR.months[0]]}, [dayOne.key]: {era: "xing", year: 21, month: "jin", day: 26}}, undefined, []);
+        const fold = page.wrapper.get('[data-cal-fold="clock"]');
+        expect(fold.text()).toMatch(/一天时长与时间词.*一天 24 小时 · 0 个时段 · \d+ 个时间词/u);
+        await fold.trigger("click");
+        expect(page.wrapper.findAll('[data-cal-section="clock"] h4').map((item) => item.text())).toEqual(["一天时长与时段划分", "正文时间词换算"]);
+        expect(page.wrapper.get('[data-cal-section="day-one"] h3').text()).toBe("故事起始日");
+        expect(page.wrapper.get(".cal-go").text()).toMatch(/^查看故事第\s*天\s*第 1 天/u);
+        await page.press("[data-cal-month-menu]");
+        await vi.waitFor(() => expect(document.body.textContent).toContain("至少保留 1 个月"));
     });
 });

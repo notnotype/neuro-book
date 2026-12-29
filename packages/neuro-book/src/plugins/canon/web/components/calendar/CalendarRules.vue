@@ -80,7 +80,8 @@ const leapSum = computed(() => {
 const clockSum = computed(() => {
     const {unit, hours, minutes, periods, words} = props.draft;
     if (unit === "day") return text("storyTime.edit.clockSumDay", {clock: text("storyTime.edit.clockDay"), words: words.length});
-    const clock = unit === "hour" ? text("storyTime.edit.clockHour", {hours}) : text("storyTime.edit.clockMinute", {hours, minutes});
+    // 一小时 60 分是常情，不写；改过才写出来
+    const clock = unit === "hour" || minutes.trim() === "60" ? text("storyTime.edit.clockHour", {hours}) : text("storyTime.edit.clockMinute", {hours, minutes});
     return text("storyTime.edit.clockSum", {clock, periods: periods.length, words: words.length});
 });
 
@@ -195,7 +196,7 @@ const restoreWord = (item: DraftWord): void => {
                             <span class="cal-muted">{{ text("storyTime.edit.leapEvery") }}</span>
                             <NumberInput v-model="rule.every" size="sm" min="1" class="cal-num" :disabled="disabled" :aria-label="text('storyTime.edit.leapEveryLabel')" />
                             <span class="cal-muted">{{ text("storyTime.edit.leapOffset") }}</span>
-                            <NumberInput v-model="rule.offset" size="sm" min="0" class="cal-num" :disabled="disabled" :aria-label="text('storyTime.edit.leapOffset')" />
+                            <NumberInput v-model="rule.offset" size="sm" min="0" class="cal-num" :disabled="disabled" :aria-label="text('storyTime.edit.leapOffsetLabel')" />
                             <span />
                             <IconButton size="xs" icon-class="i-lucide-x" :disabled="disabled" :title="text('storyTime.edit.removeLeap')" :aria-label="text('storyTime.edit.removeLeap')" @click="draft.leap.splice(index, 1)" />
                         </div>
@@ -225,6 +226,7 @@ const restoreWord = (item: DraftWord): void => {
                     </button>
                 </template>
                 <div class="cal-fold__body">
+                    <h4>{{ text("storyTime.edit.daySection") }}</h4>
                     <div class="cal-inline-field">
                         <span class="cal-muted">{{ text("storyTime.edit.finest") }}</span>
                         <Select v-model="draft.unit" :options="unitOptions" size="sm" width="120px" :disabled="disabled" :aria-label="text('storyTime.edit.finest')" data-cal-unit />
@@ -252,7 +254,8 @@ const restoreWord = (item: DraftWord): void => {
                         </template>
                     </template>
                     <Button size="xs" variant="ghost" icon-class="i-lucide-plus" class="cal-fold__add" :disabled="disabled" v-if="draft.unit !== 'day'" data-cal-add-period @click="newPeriod">{{ text("storyTime.edit.addPeriod") }}</Button>
-                    <h4>{{ text("storyTime.edit.words") }}</h4>
+                    <h4 class="is-next">{{ text("storyTime.edit.words") }}</h4>
+                    <p class="cal-hint">{{ text("storyTime.edit.wordsHint") }}</p>
                     <div class="cal-word-list">
                         <template v-for="(item, index) in draft.words" :key="index">
                             <div class="cal-word-row" :data-cal-word="item.word">
@@ -309,11 +312,23 @@ const restoreWord = (item: DraftWord): void => {
 }
 
 .cal-rules h4 {
-    margin: 8px 0 0;
-    padding-block-start: 14px;
-    border-block-start: var(--border-w) solid var(--divider);
+    margin: 0;
     color: var(--text-main);
     font: 600 var(--text-sm) / 20px var(--font-ui);
+}
+
+.cal-rules h4.is-next {
+    margin-block-start: 8px;
+    padding-block-start: 14px;
+    border-block-start: var(--border-w) solid var(--divider);
+}
+
+/* 紧跟在小标题下面：说的是那一段 */
+.cal-hint {
+    margin: -6px 0 0;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: 16px;
 }
 
 /* 一句话：控件嵌在句子里，放不下就像文字一样折行。 */
@@ -597,7 +612,7 @@ const restoreWord = (item: DraftWord): void => {
     }
 }
 
-/* 窄容器（手机宽）：模糊的词切为规整两行，列仍对齐、绝不横向溢出。 */
+/* 窄容器（手机宽）：时间词切为规整两行，列仍对齐、绝不横向溢出。 */
 @container calendar (max-width: 480px) {
     .cal-word-row {
         grid-template-columns: minmax(0, 1fr) 86px 24px;
@@ -645,8 +660,12 @@ const restoreWord = (item: DraftWord): void => {
     }
 
     .cal-leap-row {
-        grid-template-columns: auto 84px auto 84px minmax(0, 1fr) 24px;
+        grid-template-columns: auto 84px minmax(0, auto) 84px minmax(0, 1fr) 24px;
         gap: 6px;
+    }
+
+    .cal-leap-row .cal-muted {
+        white-space: normal;
     }
 }
 </style>
