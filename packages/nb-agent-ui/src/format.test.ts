@@ -5,7 +5,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {formatListTime, markdownPreviewLine} from "./format";
+import {formatClock, formatClockMinute, formatFullTimestamp, formatListTime, markdownPreviewLine} from "./format";
 
 describe("markdownPreviewLine", () => {
     it.each([
@@ -96,5 +96,22 @@ describe("formatListTime", () => {
 
     it("晚于 now 的时刻（多机时钟差）按同一天写时刻", () => {
         expect(formatListTime(at(10, 21, 8, 0), at(10, 20, 9, 30), "zh-CN")).toBe("08:00");
+    });
+});
+
+describe("formatClockMinute 与 formatFullTimestamp", () => {
+    it("分轮角色行只显示 24 小时制时:分（不含秒，零点为 00:05），悬停完整时间带年月日与秒", () => {
+        const midnight = new Date(2026, 9, 20, 0, 5, 9).getTime();
+        const afternoon = new Date(2026, 9, 20, 16, 40, 23).getTime();
+        expect(formatClockMinute(midnight, "zh-CN")).toBe("00:05");
+        expect(formatClockMinute(midnight, "en-US")).toBe("00:05");
+        expect(formatClockMinute(afternoon, "zh-CN")).toBe("16:40");
+        expect(formatClock(afternoon, "zh-CN")).toBe("16:40:23");
+        const fullZh = formatFullTimestamp(afternoon, "zh-CN");
+        expect(fullZh).toContain("2026");
+        expect(fullZh).toContain("16:40:23");
+        const fullEn = formatFullTimestamp(midnight, "en-US");
+        expect(fullEn).toContain("2026");
+        expect(fullEn).toContain("00:05:09");
     });
 });

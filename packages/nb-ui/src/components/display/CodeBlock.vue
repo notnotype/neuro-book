@@ -11,6 +11,8 @@ export type CodeBlockLine = {text: string; tone?: "added" | "removed" | "muted"}
 const props = withDefaults(defineProps<{
     lines: CodeBlockLine[];
     label?: string;
+    /** 标题行悬停显示的完整文字（例如剥离前缀前的原始资源地址）；省略时同 `label`。 */
+    labelTitle?: string;
     startLine?: number | null;
     truncated?: boolean;
     /** 没有行时显示的文字。 */
@@ -23,6 +25,7 @@ const props = withDefaults(defineProps<{
     bare?: boolean;
 }>(), {
     label: "",
+    labelTitle: undefined,
     startLine: null,
     truncated: false,
     wrap: false,
@@ -38,7 +41,7 @@ const MARKS = {added: "+", removed: "-", muted: " "} as const;
 
 <template>
     <div class="nb-code-block" :class="{'nb-code-block--wrap': props.wrap, 'nb-code-block--bare': props.bare}">
-        <p v-if="props.label" class="nb-code-block__label" :title="props.label">{{ props.label }}</p>
+        <p v-if="props.label" class="nb-code-block__label" :title="props.labelTitle ?? props.label">{{ props.label }}</p>
         <div class="nb-code-block__scroll">
             <p v-if="props.lines.length === 0" class="nb-code-block__empty">{{ emptyLabel }}</p>
             <div

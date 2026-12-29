@@ -46,6 +46,8 @@
      * 只写 SC 会一个都命中不了而退成黑体。
      */
     --font-display: "Fraunces", "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Noto Serif CJK TC", "Noto Serif CJK JP", "Songti SC", "STSong", "FZShuSong-Z01", "SimSun", serif;
+    /* 正文/清样阅读字体：不把装饰性西文字标 Fraunces 排在最前，缺失中文宋体时统一退回 --font-ui，避免标点衬线与汉字黑体割裂。 */
+    --font-prose: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", var(--font-ui);
     --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
     /* 中文没有斜体：italic 是把字形剪切变形，看起来像渲染故障，所以强调换字面不换字形 */
     --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
@@ -487,10 +489,10 @@
     --paper-shadow:
         0 1px 2px color-mix(in srgb, var(--shadow-color) 35%, transparent),
         0 20px 48px -18px color-mix(in srgb, var(--shadow-color) 55%, transparent);
-    --diff-del-bg: color-mix(in srgb, var(--status-danger) 14%, transparent);
-    --diff-del-mark: color-mix(in srgb, var(--status-danger) 24%, transparent);
-    --diff-add-bg: color-mix(in srgb, var(--status-success) 13%, transparent);
-    --diff-add-mark: color-mix(in srgb, var(--status-success) 24%, transparent);
+    --diff-del-bg: color-mix(in srgb, var(--status-danger) 11%, transparent);
+    --diff-del-mark: color-mix(in srgb, var(--status-danger) 20%, transparent);
+    --diff-add-bg: color-mix(in srgb, var(--status-success) 11%, transparent);
+    --diff-add-mark: color-mix(in srgb, var(--status-success) 21%, transparent);
     /* 暗色下没有单独的浮层镜面了，理由见亮色块里删 --glass-sheen 那一段。
        --glass-rim 只画整块窗口的轮廓，不接到浮层上。 */
     --sidebar-surface: color-mix(in srgb, var(--bg-sidebar) 52%, transparent);

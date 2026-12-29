@@ -4,9 +4,27 @@
  */
 import type {AgentLocale} from "./types";
 
-/** 24 小时制的时:分:秒，按界面语言。 */
+/** 24 小时制的时:分:秒，按界面语言（原始视图与请求追踪用）。 */
 export function formatClock(timestamp: number, locale: AgentLocale): string {
-    return new Intl.DateTimeFormat(locale, {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false}).format(timestamp);
+    return new Intl.DateTimeFormat(locale, {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"}).format(timestamp);
+}
+
+/** 24 小时制的时:分，按界面语言（消息流角色行用，悬停看完整时间）。 */
+export function formatClockMinute(timestamp: number, locale: AgentLocale): string {
+    return new Intl.DateTimeFormat(locale, {hour: "2-digit", minute: "2-digit", hourCycle: "h23"}).format(timestamp);
+}
+
+/** 完整日期与 24 小时制时:分:秒，按界面语言（消息时间的悬停提示用）。 */
+export function formatFullTimestamp(timestamp: number, locale: AgentLocale): string {
+    return new Intl.DateTimeFormat(locale, {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+    }).format(timestamp);
 }
 
 const DAY_MS = 86_400_000;

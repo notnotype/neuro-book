@@ -125,6 +125,7 @@ const activeSceneId = computed(() => {
 
 const activeScene = computed(() => fixture.value?.scenes.find((item) => item.id === activeSceneId.value) ?? null);
 const parsedViewport = computed(() => parseLabViewport(viewportParam.value) ?? {width: 0, height: 0});
+const fillDefaultHeight = computed(() => Math.max(FILL_DEFAULT_HEIGHT, fixture.value?.defaultHeight ?? 0));
 
 const canvasStyle = computed<Record<string, string>>(() => {
     const style: Record<string, string> = {};
@@ -144,8 +145,8 @@ const canvasStyle = computed<Record<string, string>>(() => {
         style.minHeight = `${height}px`;
         if (displayMode.value === "fill") style.height = `${height}px`;
     } else if (displayMode.value === "fill") {
-        style.minHeight = `${FILL_DEFAULT_HEIGHT}px`;
-        style.height = `${FILL_DEFAULT_HEIGHT}px`;
+        style.minHeight = `${fillDefaultHeight.value}px`;
+        style.height = `${fillDefaultHeight.value}px`;
     }
     return style;
 });
@@ -317,7 +318,7 @@ function computeHeights(): {contentHeight: number; hasOpenOverlay: boolean; requ
         ? (Number.parseFloat(getComputedStyle(rootEl).paddingTop) || 0) + (Number.parseFloat(getComputedStyle(rootEl).paddingBottom) || 0)
         : 0;
     const explicitHeight = parsedViewport.value.height;
-    const baseFloor = explicitHeight > 0 ? explicitHeight : (displayMode.value === "fill" ? FILL_DEFAULT_HEIGHT : 0);
+    const baseFloor = explicitHeight > 0 ? explicitHeight : (displayMode.value === "fill" ? fillDefaultHeight.value : 0);
     const contentHeight = clampEmbedHeight(Math.max(Math.ceil(measuredStage + paddingY), baseFloor));
 
     let requiredHeight = contentHeight;

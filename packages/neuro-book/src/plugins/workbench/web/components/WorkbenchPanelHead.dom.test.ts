@@ -88,14 +88,19 @@ describe("WorkbenchPanelHead 的标题区", () => {
         expect(end.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it("标题靠左接管：内容照样送进标题按钮与右列，按钮仍是拖动源、点它仍发 activate", async () => {
+    it("标题靠左接管：内容照样送进标题按钮、afterTitle 槽位与右列，按钮仍是拖动源、点它仍发 activate", async () => {
         const {given, activated} = mountHead({key: "nbook.canon.chapters:1", popup: null, align: "start"});
         await waitUntil("内容送进标题按钮", () => given.length === 1 && shown() === "第三章节奏调整");
         expect(document.querySelector(".workbench-panel-head--view-start")).not.toBeNull();
+        expect(given[0]?.afterTitle).toBe(document.querySelector("[data-panel-head-after]"));
+        expect(given[0]?.afterTitle?.hasAttribute("data-no-drag")).toBe(true);
         expect(handle().getAttribute("aria-description")).toBe("按空格拿起");
         expect(document.querySelector("[data-panel-head-end] [data-probe-more]")).not.toBeNull();
         handle().click();
         expect(activated).toEqual([TAB.id]);
+        // 标题容器与按钮都在盒模型内裁切，不因 100% 宽叠加正外边距把右端下拉箭头顶到“⋯”上。
+        expect(handle().closest(".workbench-panel-head__view-title")).not.toBeNull();
+        expect(document.querySelector(".workbench-panel-head__view-handle")?.querySelector("[data-panel-head-title]")).not.toBeNull();
     });
 
     it("内容区的名称来自隐藏的声明标题，与按钮写什么无关", async () => {

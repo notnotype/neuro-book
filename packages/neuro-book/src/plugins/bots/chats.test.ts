@@ -601,4 +601,36 @@ describe("窗口一侧（agent/conversation.md 输出 53）", () => {
         expect(side.list("nobody").state).toEqual({kind: "failed", code: "unknown-bot"});
         stop.abort();
     });
+
+    test("F9：聊天清单加载失败后再次 follow 重试，会立刻清掉旧失败回到 loading 并在重试完成后恢复 ready", async () => {
+        const at = await withMain();
+        ok(await at.client.createChat({botId: "lyra"}));
+        const stop = new AbortController();
+        let failOnce = true;
+        let releaseRetry!: () => void;
+        const retryGate = new Promise<void>((resolve) => {
+            releaseRetry = resolve;
+        });
+        const bots: typeof at.client = {
+            ...at.client,
+            chats: async (input) => {
+                if (failOnce) {
+                    failOnce = false;
+                    return {ok: false, code: "unavailable"};
+                }
+                await retryGate;
+                return at.client.chats(input);
+            },
+        };
+        const side = createSideChats({bots, report: () => undefined, signal: stop.signal});
+        side.follow("lyra");
+        await waitUntil("首次失败记成 failed", () => side.list("lyra").state.kind === "failed");
+
+        // 重试触发瞬间必须同步离开 failed 进入 loading，外部等待方才不会在第一帧按旧失败放弃。
+        side.follow("lyra");
+        expect(side.list("lyra").state.kind).toBe("loading");
+        releaseRetry();
+        await waitUntil("重试后恢复 ready 并带回副聊天", () => side.list("lyra").state.kind === "ready" && side.list("lyra").items.some((item) => item.chatId === "c1"));
+        stop.abort();
+    });
 });

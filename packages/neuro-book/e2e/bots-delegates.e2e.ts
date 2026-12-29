@@ -110,7 +110,8 @@ async function send(page: Page, text: string): Promise<void> {
 /** 新开一场，等它开着；交回会话 id。 */
 async function newChat(page: Page): Promise<string> {
     const before = await rows(page).count();
-    await page.locator("[data-chat-new]").click();
+    await contact(page).hover();
+    await page.locator(`[data-messages-contact-new-chat="${LYRA}"]`).click();
     await expect(rows(page)).toHaveCount(before + 1);
     const current = page.locator('[data-chat][aria-current="true"]:not([data-chat-main])');
     await expect(current).toHaveCount(1);
@@ -133,12 +134,27 @@ test("几场聊天：缺省收着；新开、切换各有各的历史；副聊�
     await treeToggle(page).click();
     await expect(rows(page)).toHaveCount(1);
     await expect(row(page, MAIN)).toHaveAttribute("aria-current", "true");
+    // 主聊天不出现副聊天子栏
+    await expect(chat(page).locator("[data-subchat-bar]")).toHaveCount(0);
 
     await scriptFor("主聊天的话", "主聊天收到。");
     await send(page, "主聊天的话");
     await expect(chat(page).getByText("主聊天收到。")).toBeVisible();
 
+    const headSnapshot = async () => page.evaluate(() => {
+        const keys = ["[data-header-title]", '[data-delegates-switch] [data-value="chat"]', '[data-delegates-switch] [data-value="delegates"]', '[data-delegates-switch] [data-value="files"]'];
+        return keys.map((selector) => {
+            const box = document.querySelector(selector)?.getBoundingClientRect();
+            return box ? {x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height)} : null;
+        });
+    });
+    const headBefore = await headSnapshot();
+
     const side = await newChat(page);
+    // 副聊天在消息区顶部出现极轻子栏（来自哪位 Bot、标题与就地改名），且面板头按钮零像素位移（C2）。
+    await expect(chat(page).locator("[data-subchat-bar]")).toBeVisible();
+    await expect(chat(page).locator("[data-subchat-main]")).toHaveText("星璃");
+    expect(await headSnapshot()).toEqual(headBefore);
     await expect(chat(page).getByText("主聊天收到。")).toHaveCount(0);
     await holdFor("副聊天的话");
     await scriptFor("副聊天的话", "副聊天收到。");
@@ -148,6 +164,8 @@ test("几场聊天：缺省收着；新开、切换各有各的历史；副聊�
 
     // 回主聊天，历史是它自己的；副聊天这时才说完：它那一行与头像上各一点，主聊天的未读不动。
     await row(page, MAIN).click();
+    await expect(chat(page).locator("[data-subchat-bar]")).toHaveCount(0);
+    expect(await headSnapshot()).toEqual(headBefore);
     await expect(chat(page).getByText("主聊天收到。")).toBeVisible();
     await expect(chat(page).getByText("副聊天的话")).toHaveCount(0);
     await releaseHeld("副聊天的话");
@@ -155,8 +173,16 @@ test("几场聊天：缺省收着；新开、切换各有各的历史；副聊�
     await expect(contact(page).locator("[data-messages-others-unread]")).toBeVisible();
     await expect(contact(page).locator("[data-messages-unread]")).toHaveCount(0);
     await row(page, side).click();
+    await expect(chat(page).locator("[data-subchat-bar]")).toBeVisible();
     await expect(chat(page).getByText("副聊天收到。")).toBeVisible();
     await expect(contact(page).locator("[data-messages-others-unread]")).toHaveCount(0);
+
+    // 副聊天顶部轻子栏支持就地改名，改完同步到左侧名单行（C2）。
+    await chat(page).locator("[data-subchat-rename]").click();
+    await page.keyboard.type("卷一提纲");
+    await page.keyboard.press("Enter");
+    await expect(chat(page).locator("[data-subchat-title]")).toHaveText("卷一提纲");
+    await expect(row(page, side)).toContainText("卷一提纲");
 
     await pickMenu(page, side, "改名");
     await page.keyboard.type("第二卷大纲");
@@ -176,11 +202,10 @@ test("几场聊天：缺省收着；新开、切换各有各的历史；副聊�
     await expect(rows(page)).toHaveCount(1);
     await expect(row(page, MAIN)).toHaveAttribute("aria-current", "true");
     await expect(chat(page).getByText("主聊天收到。")).toBeVisible();
-    // 重新打开页面：删掉的不回来，展开着的回到收起。
+    // 重新打开页面：删掉的不回来，展开状态被记住（delegates.md 输出 2）。
     await page.reload();
     await expandList(page);
-    await expect(treeToggle(page)).toHaveAttribute("aria-expanded", "false");
-    await treeToggle(page).click();
+    await expect(treeToggle(page)).toHaveAttribute("aria-expanded", "true");
     await expect(rows(page)).toHaveCount(1);
 });
 
@@ -208,6 +233,8 @@ test("委托单：主聊天里处理副聊天派的活，确认卡批准后做�
     await expect(delegate(page, "改人物卡")).toContainText("去改一下");
 
     await delegate(page, "改人物卡").click();
+    await expect(delegates(page).locator("[data-delegate-breadcrumb]")).toContainText("委托单");
+    await expect(delegates(page).locator("[data-delegate-breadcrumb]")).toContainText("改人物卡");
     await expect(delegates(page).locator("[data-delegate-back]")).toBeFocused();
     const card = delegates(page).locator("[data-delegate-asks]");
     await expect(card).toContainText("人物卡.md");

@@ -128,6 +128,7 @@
         },
         "noSidebar": "这个场景没有侧栏",
         "settings": "设置",
+        "botWaiting": "有别的 Bot 在等你处理",
         "appearance": {
             "toLight": "切换到亮色",
             "toDark": "切换到暗色"

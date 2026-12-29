@@ -297,7 +297,6 @@
                 "reviewer": "Allowed: the approval model approved it"
             }
         },
-        "settleNotice": "Declined when you send: {{count}} pending",
         "createFailed": "Couldn't create a session ({{code}}).",
         "openFailed": "This session can't be opened ({{code}}).",
         "retry": "Retry",
@@ -448,7 +447,19 @@
             "showOutput": "Show output",
             "hideOutput": "Hide output",
             "openOutput": "Open output file {{path}}",
-            "outputUnavailable": "Output is not readable"
+            "outputUnavailable": "Output is not readable",
+            "batchTitle": "Dispatched work · {{count}}",
+            "batchSingle": "Dispatched · {{name}}",
+            "batchWaiting": "{{count}} waiting",
+            "batchRunning": "{{count}} running",
+            "batchDone": "{{count}} done",
+            "batchFailed": "{{count}} failed",
+            "batchStopped": "{{count}} stopped",
+            "batchInterrupted": "{{count}} interrupted",
+            "batchUnknown": "{{count}} unknown",
+            "interruptedTag": "Interrupted",
+            "questionTag": "Asking parent",
+            "batchOpenDetail": "Open task details"
         },
         "eval": {
             "label": "Run code",
@@ -545,11 +556,71 @@
             "memoryFailed": "Could not load the memories ({{code}}).",
             "renameFailed": "Could not rename ({{code}})"
         },
+        "subchat": {
+            "label": "Side chat details",
+            "backToMain": "Back to {{name}}'s main chat",
+            "rename": "Rename",
+            "renameLabel": "New name for this side chat",
+            "renameFailed": "Could not rename ({{code}})"
+        },
         "delegates": {
             "chat": "Chat",
             "delegates": "Delegated",
+            "files": "Memory & Files",
             "switch": "Chat and delegated work",
             "failed": "Could not load the delegated work ({{code}})."
+        },
+        "botFiles": {
+            "label": "Memory and files",
+            "heading": "Persona and memory",
+            "stat": "{{total}} files · {{words}} words",
+            "words": "{{total}} words",
+            "personaFile": "Persona",
+            "personaKind": "Persona",
+            "personaMissing": "No persona yet. {{name}} speaks with the default voice of its role.",
+            "personaEmpty": "This persona is empty.",
+            "memoryGroup": "Shared memory",
+            "count": "{{total}} files",
+            "countMatched": "{{matched}} / {{total}} files",
+            "memoryEmpty": "{{name}} has no shared memory yet",
+            "memoryEmptyHint": "Glossaries, voices and plot threads noted in chats are collected here.",
+            "search": "Search persona and memory",
+            "searchPlaceholder": "Search…",
+            "clearSearch": "Clear search",
+            "noMatch": "Nothing found for “{{query}}”",
+            "noMemoryMatch": "No shared memory mentions “{{query}}”.",
+            "read": "Read {{title}}",
+            "unsaved": "Unsaved",
+            "reveal": "Reveal in explorer",
+            "openInEditor": "Open in main editor",
+            "more": "More",
+            "loading": "Loading…",
+            "retry": "Retry",
+            "readFailed": "Could not read this file ({{code}}).",
+            "emptyContent": "This file is empty.",
+            "back": "Files",
+            "switchFile": "Switch file",
+            "previous": "Previous",
+            "next": "Next",
+            "neighbors": "Previous and next file",
+            "edit": "Edit",
+            "write": "Write persona",
+            "editTip": "Edit (E)",
+            "editing": "Edit {{title}}",
+            "save": "Save",
+            "saving": "Saving…",
+            "saved": "Saved",
+            "cancel": "Cancel",
+            "overwrite": "Overwrite with mine",
+            "leaveTitle": "Unsaved changes",
+            "leaveSave": "Save",
+            "leaveDiscard": "Don't save",
+            "leaveStay": "Keep editing",
+            "saveConflict": "This file was changed elsewhere while you were editing.",
+            "saveGone": "This file no longer exists. Copy your text before leaving.",
+            "saveDenied": "This location is not writable.",
+            "saveTooLarge": "The text is too long to save.",
+            "saveFailed": "Not saved ({{code}}). Your text is still here."
         },
         "lesson": {
             "label": "Learn the basics, step {{index}} of {{total}}",
@@ -701,6 +772,9 @@
         "focus-session": {
             "title": "Go to Agent session"
         },
+        "focus-waiting-bot": {
+            "title": "Switch to waiting bot"
+        },
         "search-sessions": {
             "title": "Search sessions"
         },
@@ -745,6 +819,9 @@
         },
         "canLearn": {
             "reason": "No project is open, or there is no model yet"
+        },
+        "otherBotWaiting": {
+            "reason": "No other bot is waiting for you"
         }
     },
     "settingsPages": {

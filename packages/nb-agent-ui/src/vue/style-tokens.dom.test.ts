@@ -63,4 +63,11 @@ describe("渲染层的样式 token", () => {
     it("豁免都还命中代码（防止豁免变成死条目）", () => {
         expect(findStaleExemptions(RULES, sources, EXEMPTIONS)).toEqual([]);
     });
+
+    it("F11：消息操作条隐去时不可误点（pointer-events: none），无悬停触屏设备上模型、用量与操作条常显可点", () => {
+        const turn = stripStyleComments(readFileSync(join(import.meta.dirname, "stream/AgentConversationTurn.vue"), "utf8"));
+        expect(turn).toMatch(/\.acv-message__actions\s*\{[^}]*pointer-events:\s*none/u);
+        expect(turn).toMatch(/pointer-events:\s*auto/u);
+        expect(turn).toMatch(/@media\s*\(hover:\s*none\)/u);
+    });
 });

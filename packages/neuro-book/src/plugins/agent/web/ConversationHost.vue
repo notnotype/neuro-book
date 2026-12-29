@@ -24,8 +24,12 @@ import type {RunResults, SeenErrors} from "./subagents-panel";
 import {WORKBENCH_REFERENCE_DROP} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewHead, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
 import {useDropTarget} from "@notnotype/nb-layout/vue";
-import {SegmentedControl} from "@notnotype/nb-ui/components";
-import type {SegmentedControlValue} from "@notnotype/nb-ui/components";
+import BotFaceSwitch from "./components/BotFaceSwitch.vue";
+import type {BotFaceOption} from "./components/BotFaceSwitch.vue";
+import BotFilesPane from "./components/BotFilesPane.vue";
+import type {BotFiles} from "./bot-files";
+import SubchatBar from "./components/SubchatBar.vue";
+import type {SubchatBar as SubchatBarController} from "./subchat-bar";
 import {referenceText} from "./mentions";
 import type {WorkTray} from "./work-tray";
 import type {Delegates} from "./delegates";
@@ -74,27 +78,69 @@ const props = defineProps<{
     lesson?: Lesson | null;
     /** “派出去的活”（conversation.md 输出 83，`work-tray.ts`）：bot 的主对话里画在输入框上面，并取代顶栏的子代理入口（输出 43）。 */
     workTray?: WorkTray | null;
-    /** 委托单（bots/delegates.md，`delegates.ts`）：开着 bot 的聊天时头上多一个“聊天、委托单”的切换，委托单盖在聊天上。写作搭子与书房不给。 */
+    /** 委托单（bots/delegates.md，`delegates.ts`）：开着 bot 的聊天时头上多一个“聊天、委托单”的切换，委托单盖在聊天上。 */
     delegates?: Delegates | null;
+    /** 记忆与文件（`bot-files.ts`）：开着带文件能力的 bot 时头上多出“记忆与文件”，切过来翻阅、就地改人设与记忆。 */
+    botFiles?: BotFiles | null;
+    /** 副聊天顶部轻标题流（`subchat-bar.ts`，fidelity.md T11）：仅在副聊天出现，主聊天为 null。 */
+    subchat?: SubchatBarController | null;
 }>();
 
 const t = useAgentPageText();
 
-// ─── 委托单 ──────────────────────────────────────────────────────────────
+// ─── 委托单与记忆文件 ────────────────────────────────────────────────────
 
 const delegatesView = computed(() => props.delegates?.view.value ?? null);
 const delegatesShown = computed(() => props.delegates?.shown.value === true);
-const faces = computed(() => {
-    const waiting = props.delegates?.waiting.value ?? 0;
-    return [
-        {value: "chat", label: t("conversation.delegates.chat")},
-        {value: "delegates", label: t("conversation.delegates.delegates"), ...(waiting > 0 ? {count: waiting} : {})},
-    ];
+const botFilesView = computed(() => props.botFiles?.view.value ?? null);
+const botFilesShown = computed(() => props.botFiles?.shown.value === true);
+const subchatView = computed(() => props.subchat?.view.value ?? null);
+const activeFace = computed(() => (delegatesShown.value ? "delegates" : botFilesShown.value ? "files" : "chat"));
+const covered = computed(() => delegatesShown.value || botFilesShown.value);
+/**
+ * 普通「会话」页保留完整状态栏；Bot 聊天页（含委托单或派活托盘）默认收起常驻工程遥测状态栏，
+ * 仅在断连、费用告警、宿主提醒或运行中按需浮现，避免窄栏与书房聊天出现双层底栏噪音（P0-8）。
+ */
+const showStatusBar = computed(() => {
+    if (props.delegates == null && props.workTray == null) return true;
+    const ctx = props.host.ctx.value;
+    return ctx.connection.status !== "connected"
+        || ctx.usage.costState === "warned"
+        || (ctx.reminders?.length ?? 0) > 0
+        || ctx.run.status !== "idle";
 });
-function showFace(face: SegmentedControlValue): void {
-    if (face === "delegates") props.delegates?.show();
-    else props.delegates?.hide();
+const faces = computed<readonly BotFaceOption[]>(() => {
+    const waiting = props.delegates?.waiting.value ?? 0;
+    const list: BotFaceOption[] = [
+        {value: "chat", label: t("conversation.delegates.chat"), iconClass: "i-lucide-message-square"},
+        {value: "delegates", label: t("conversation.delegates.delegates"), iconClass: "i-lucide-clipboard-list", ...(waiting > 0 ? {count: waiting} : {})},
+    ];
+    if (botFilesView.value !== null) {
+        list.push({
+            value: "files",
+            label: t("conversation.delegates.files"),
+            iconClass: "i-lucide-book-open",
+            ...(props.botFiles?.attention.value === true ? {attention: true} : {}),
+        });
+    }
+    return list;
+});
+function showFace(face: string): void {
+    if (face === "delegates") {
+        props.botFiles?.hide();
+        props.delegates?.show();
+    } else if (face === "files") {
+        props.delegates?.hide();
+        props.botFiles?.show();
+    } else {
+        props.delegates?.hide();
+        props.botFiles?.hide();
+    }
 }
+// 外部入口（如批活条或名单点一件活）直接展开委托单时，同步收起“记忆与文件”盖层。
+watch(delegatesShown, (shown) => {
+    if (shown) props.botFiles?.hide();
+});
 
 /** bot 的主对话（开着的会话有归属）：子代理入口不画，派出去的活在输入框上面管（输出 43、83）。 */
 const ownedChat = computed(() => props.workTray != null && props.host.owner.value != null);
@@ -133,8 +179,10 @@ provide(toolActionKey, (tool, toolId) => toolActionOf(props.registry, tool, tool
 const headTargets = computed(() => {
     const slots = props.head?.slots.value ?? null;
     if (slots === null) return null;
-    const {start, title, end, handle} = slots;
-    return start instanceof HTMLElement && title instanceof HTMLElement && end instanceof HTMLElement && handle instanceof HTMLElement ? {start, title, end, anchor: handle} : null;
+    const {start, title, afterTitle, end, handle} = slots;
+    return start instanceof HTMLElement && title instanceof HTMLElement && end instanceof HTMLElement && handle instanceof HTMLElement
+        ? {start, title, ...(afterTitle instanceof HTMLElement ? {afterTitle} : {}), end, anchor: handle}
+        : null;
 });
 /** 会话列表开着没有：本地持有，按面板头的标题切换、写回标题按钮的 `aria-expanded`；头回到内容里时照旧开着。 */
 const sessionsOpen = ref(false);
@@ -181,8 +229,19 @@ watch([() => props.host.ctx.value.session?.id ?? null, () => props.host.ctx.valu
     if (empty) void props.recent.refresh();
 }, {immediate: true});
 
-/** 顶栏的新建也要先选 Profile。 */
+/** 顶栏的新建也要先选 Profile；一行托盘与批活条的 `work.show` 交给委托单详情。 */
 async function onAction(action: AgentViewAction): Promise<void> {
+    if (action.type === "work.show") {
+        if (props.delegates != null) {
+            if (action.id === null) props.delegates.show();
+            else props.delegates.showWork(action.id);
+            return;
+        }
+        if (action.id !== null) {
+            props.host.act({type: "session.select", sessionId: action.id});
+            return;
+        }
+    }
     if (props.workTray?.handle(action) === true) return;
     if (action.type === "statusLine.toggle") {
         props.statusLine.toggle(action.id);
@@ -233,19 +292,20 @@ defineExpose({
         :services="props.services"
         :registry="props.registry"
         :renderers="props.renderers"
-        status-bar
+        :status-bar="showStatusBar"
+        :view-switch="ownedChat"
         :new-session="!props.noNewSession"
         :welcome="props.welcome"
         :draft-profile="props.draftProfile"
         :status-line="props.statusLine.setting"
+        head-align="start"
         :head-targets="headTargets"
         :head-window-drag="props.head?.ownHead.value === true"
         :sessions-open="sessionsOpen"
         :closable="typeof props.close === 'function'"
         :attention="props.lesson?.attention.value ?? null"
         :tray="props.workTray?.tray.value ?? null"
-        :follow-up="props.workTray?.followUp.value ?? null"
-        :covered="delegatesShown"
+        :covered="covered"
         @update:sessions-open="(open: boolean) => (sessionsOpen = open)"
         @action="onAction"
         @close="props.close?.()"
@@ -253,6 +313,13 @@ defineExpose({
     >
         <template v-if="ownList" #sessions="{close}">
             <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :labels="props.labels" @opened="close()" />
+        </template>
+        <template v-if="subchatView !== null" #stream-top>
+            <SubchatBar
+                :view="subchatView"
+                @open-main="props.subchat?.openMain()"
+                @rename="(title: string) => void props.subchat?.rename(title)"
+            />
         </template>
         <template #composer-top>
             <Transition name="lesson-rise">
@@ -265,17 +332,31 @@ defineExpose({
                 />
             </Transition>
         </template>
-        <template v-if="delegatesView !== null" #cover>
+        <template v-if="delegatesView !== null || botFilesView !== null" #cover>
             <Transition name="delegates-fade">
-                <div v-if="delegatesShown" class="delegates-cover">
+                <div v-if="delegatesShown && delegatesView !== null" class="delegates-cover">
                     <AgentDelegates :view="delegatesView" :renderers="props.renderers" @action="(action) => props.delegates?.handle(action)" />
+                </div>
+                <div v-else-if="botFilesShown && botFilesView !== null" class="delegates-cover">
+                    <BotFilesPane
+                        :view="botFilesView"
+                        :renderers="props.renderers"
+                        @action="(action) => void props.botFiles?.handle(action)"
+                    />
                 </div>
             </Transition>
         </template>
-        <template v-if="!ownedChat || delegatesView !== null" #head-trailing>
-            <SegmentedControl v-if="delegatesView !== null" class="shrink-0" size="xs" :model-value="delegatesShown ? 'delegates' : 'chat'" :options="faces" :aria-label="t('conversation.delegates.switch')" data-delegates-switch @update:model-value="showFace" />
+        <template v-if="delegatesView !== null" #head-after>
+            <BotFaceSwitch
+                :model-value="activeFace"
+                :options="faces"
+                :label="t('conversation.delegates.switch')"
+                :host-el="headTargets?.afterTitle ?? headTargets?.end ?? null"
+                @update:model-value="showFace"
+            />
+        </template>
+        <template v-if="!ownedChat" #head-trailing>
             <SubagentsEntry
-                v-else
                 :profiles="props.subagents.profiles"
                 :seen="props.subagents.seen"
                 :results="props.subagents.results"
@@ -299,8 +380,10 @@ defineExpose({
 .delegates-cover {
     position: absolute;
     inset: 0;
-    /* 和它盖住的聊天区同一个底色：区域的面由外壳按主题给。 */
-    background: var(--shell-tool-surface, var(--panel-surface));
+    z-index: 10;
+    isolation: isolate;
+    /* 和它盖住的聊天白纸同一个底色（fusion.md 第 1 批）。 */
+    background: var(--panel-surface);
 }
 .delegates-fade-enter-active {
     transition: opacity var(--motion-base) var(--ease-layout);

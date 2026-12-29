@@ -47,7 +47,7 @@ describe("AgentDelegates 清单", () => {
 });
 
 describe("AgentDelegates 看一件", () => {
-    it("点一行请宿主换过去，焦点到返回；返回时焦点回到那一行", async () => {
+    it("点一行请宿主换过去，顶部展示“委托单 / 任务标题”面包屑且焦点到返回；点“委托单”返回并把焦点放回那一行", async () => {
         const view = mountDelegates(list);
         const row = view.get<HTMLElement>("[data-delegate='b']");
         row.element.focus();
@@ -55,6 +55,10 @@ describe("AgentDelegates 看一件", () => {
         expect(actionsOf(view)).toEqual([{type: "work.show", id: "b"}]);
         await view.setProps({view: {...list, detail: detail({id: "b"})}});
         await vi.waitFor(() => expect(document.activeElement).toBe(view.get("[data-delegate-back]").element));
+        const crumb = view.get("[data-delegate-breadcrumb]");
+        expect(crumb.text()).toContain("委托单");
+        expect(crumb.text()).toContain("活 b");
+        expect(crumb.get("[aria-current='page']").text()).toBe("活 b");
         await view.get("[data-delegate-back]").trigger("click");
         expect(actionsOf(view).at(-1)).toEqual({type: "work.show", id: null});
         await view.setProps({view: list});
@@ -73,12 +77,12 @@ describe("AgentDelegates 看一件", () => {
         expect(view.get("[data-delegate-reply]").element.contains(document.activeElement)).toBe(true);
     });
 
-    it("停掉、再试、打开会话、去那场聊天都按这一件发；宿主没给的动作不画", async () => {
-        const view = mountDelegates({...list, detail: detail({actions: {stop: true, again: "retry", viewInSessions: false, openSession: true}})});
-        for (const button of ["stop", "again", "open-session", "chat"]) await view.get(`[data-delegate-${button}]`).trigger("click");
-        expect(actionsOf(view)).toEqual([{type: "work.stop", id: "a"}, {type: "work.again", id: "a"}, {type: "work.openSession", id: "a"}, {type: "delegates.openChat", sessionId: "chat-第二卷大纲"}]);
+    it("停掉、再试、在会话里看、打开会话、去那场聊天都按这一件发；宿主没给的动作不画", async () => {
+        const view = mountDelegates({...list, detail: detail({actions: {stop: true, again: "retry", viewInSessions: true, openSession: true}})});
+        for (const button of ["stop", "again", "view-in-sessions", "open-session", "chat"]) await view.get(`[data-delegate-${button}]`).trigger("click");
+        expect(actionsOf(view)).toEqual([{type: "work.stop", id: "a"}, {type: "work.again", id: "a"}, {type: "work.viewInSessions", id: "a"}, {type: "work.openSession", id: "a"}, {type: "delegates.openChat", sessionId: "chat-第二卷大纲"}]);
         const none = mountDelegates({...list, detail: detail({actions: {stop: false, again: null, viewInSessions: false, openSession: false}})});
-        expect(none.find("[data-delegate-stop], [data-delegate-again], [data-delegate-open-session]").exists()).toBe(false);
+        expect(none.find("[data-delegate-stop], [data-delegate-again], [data-delegate-view-in-sessions], [data-delegate-open-session]").exists()).toBe(false);
     });
 
     it("追问：Enter 发、换行与组字时不发；发出去了清空，没成时原话留着、写原因", async () => {
@@ -98,5 +102,24 @@ describe("AgentDelegates 看一件", () => {
         await view.setProps({view: {...list, detail: detail({busy: true})}});
         await view.setProps({view: {...list, detail: detail()}});
         expect(box().element.value).toBe("");
+    });
+
+    it("已完成项的结果卡与末条步骤同文时自动去重，不复读两遍结论", () => {
+        const conclusion = "已整理 6 条口吻准则，建议删去直白心理抒情并压短台词。";
+        const view = mountDelegates({
+            ...list,
+            detail: detail({
+                id: "e",
+                steps: [
+                    {id: "s1", kind: "tool", text: "抽样前 40 章对白", now: false, failed: false},
+                    {id: "s2", kind: "reply", text: conclusion, now: false, failed: false},
+                ],
+                result: conclusion,
+            }),
+        });
+        expect(view.findAll("[data-delegate-steps] li")).toHaveLength(1);
+        expect(view.get("[data-delegate-steps]").text()).toContain("抽样前 40 章对白");
+        expect(view.get("[data-delegate-steps]").text()).not.toContain(conclusion);
+        expect(view.get("[data-delegate-result]").text()).toBe(conclusion);
     });
 });

@@ -89,7 +89,9 @@ const contact = (page: Page, key = LYRA) => rail(page).locator(`[data-strip-cont
 const tray = (page: Page) => chat(page).locator("[data-work-tray]");
 const summary = (page: Page) => tray(page).locator("[data-work-summary]");
 const count = (page: Page, state: "wait" | "run" | "fail") => tray(page).locator(`[data-work-count="${state}"]`);
-const row = (page: Page, name: string) => tray(page).locator("[data-work-row]", {hasText: name});
+const delegates = (page: Page) => chat(page).locator("[data-agent-delegates]");
+const delegateRow = (page: Page, name: string) => delegates(page).locator("[data-delegate]", {hasText: name});
+const face = (page: Page, value: "chat" | "delegates") => page.locator(`[data-delegates-switch] [data-value="${value}"]`);
 const groupsView = (page: Page) => page.locator("[data-session-groups]");
 
 async function openLyra(page: Page): Promise<void> {
@@ -120,37 +122,40 @@ async function dispatchFourteen(page: Page, special: string): Promise<void> {
     await expect(chat(page).getByText("派出去了 14 件。")).toBeVisible();
 }
 
-// 覆盖 conversation.md 输出 43、83：bot 主对话里不画子代理入口，活进输入框上面的一条；收着是汇总（等你、在做、没成各计数，为 0 的不写）；
-// 等你的事项（停靠区）在汇总下面当场答；展开是清单，没完的在前，做完的多于 2 件收成一行。
-test("一场聊天派 14 件：汇总计数、清单收起做完的；没有子代理入口；等你点头的在汇总下面当场答", async ({page}) => {
+// 覆盖 conversation.md 输出 43、83：bot 主对话里不画子代理入口；连续派出的 14 件活在聊天里合成一条折叠进展条，
+// 输入框上面收成一行汇总；派出去的改稿/写入审批点开进委托单详情，批准后切回聊天汇总写“14 件都完了”和“收走”。
+test("一场聊天派 14 件：聊天内合成一条批活、输入框上一行汇总；改稿审批点开进委托单详情批准后收走", async ({page}) => {
     await openLyra(page);
     await scriptFor("改人物卡", {tool: "write", args: {path: "user://人物卡.md", content: "苏晴：二十岁。"}}, "改好了。");
     await dispatchFourteen(page, "改人物卡");
 
     await expect(count(page, "wait")).toHaveText(/1 件等你/u);
     await expect(chat(page).locator("[data-subagents-entry]")).toHaveCount(0);
-    // 停靠区在汇总下面，同一张卡里。
-    const dock = tray(page).locator("[data-agent-dock]");
-    await expect(dock).toBeVisible();
-    expect((await dock.boundingBox())!.y).toBeGreaterThan((await summary(page).boundingBox())!.y);
-    // 13 件做完：清单只露没完的那件与“做完的 13 件”。
-    await expect.poll(async () => (await summary(page).textContent()) ?? "").not.toMatch(/在做/u);
-    await summary(page).click();
-    await expect(tray(page).locator("[data-work-row]")).toHaveCount(1);
-    await expect(row(page, "改人物卡")).toHaveAttribute("data-work-state", "wait");
-    await tray(page).locator("[data-work-done-more]").click();
-    await expect(tray(page).locator("[data-work-row]")).toHaveCount(14);
+    // 同一轮派出的 14 路在消息流里合成一条批活折叠条，不刷出 14 张独立子代理卡片。
+    await expect(chat(page).locator("[data-subagent-batch]")).toHaveCount(1);
+    await expect(chat(page).locator("[data-subagent-card]")).toHaveCount(0);
+    await expect(chat(page).locator("[data-subagent-batch-trigger]")).toContainText("派出去的活 · 14 路");
 
-    // 当场批准：这件接着做完，汇总写“14 件都完了”和“收走”。
-    await dock.locator("[data-approval-decision='allow']").click();
-    await expect(row(page, "改人物卡")).toHaveAttribute("data-work-state", "done");
+    // 13 件做完后写半句草稿再点一行汇总：派出去的 write 审批直接进委托单详情。
+    await expect.poll(async () => (await summary(page).textContent()) ?? "").not.toMatch(/在做/u);
+    await input(page).click();
+    await page.keyboard.type("写一半的草稿");
+    await summary(page).click();
+    await expect(delegates(page)).toBeVisible();
+    await expect(delegates(page).locator("[data-delegate-detail]")).toContainText("改人物卡");
+
+    // 在委托单详情的确认卡批准，点“返回”直接回聊天原位置（草稿还在），汇总写“14 件都完了”和“收走”。
+    await delegates(page).locator("[data-delegate-asks] [data-approval-decision='allow']").click();
+    await expect(delegates(page).locator("[data-delegate-result]")).toContainText("改好了");
+    await delegates(page).locator("[data-delegate-back]").click();
+    await expect(delegates(page)).toHaveCount(0);
+    await expect(input(page)).toContainText("写一半的草稿");
     await expect(summary(page)).toContainText("14 件都完了");
     await tray(page).locator("[data-work-dismiss]").click();
     await expect(summary(page)).toHaveCount(0);
 });
 
-// 覆盖 conversation.md 输出 83、84：看一件在做的，经过用人话；在主聊天里追问这件（插进它这一轮：等它下一次找模型时写进经过）；停掉之后状态是“停掉”。
-// 没成的写原因，“再试一次”重新跑、做完。
+// 覆盖 conversation.md 输出 83、84 与 bots/delegates.md：从一行汇总进入委托单查看清单、详情、再试、追问与停掉。
 test("看一件、追问、停掉；没成的写原因，再试一次后做完", async ({page}) => {
     await openLyra(page);
     await holdFor("慢慢查");
@@ -165,37 +170,35 @@ test("看一件、追问、停掉；没成的写原因，再试一次后做完",
     await expect(count(page, "run")).toHaveText(/2 件在做/u);
     await expect(count(page, "fail")).toHaveText(/1 件没成/u);
 
-    // 没成的：原因写在结果里；再试一次走同一个子会话，这次做完。
+    // 点一行汇总进入委托单：清单里没成的写原因，点开再试一次后做完。
     await summary(page).click();
-    await row(page, "查宋代的计时").click();
-    const item = tray(page).locator("[data-work-item]");
-    await expect(item).toBeVisible();
-    await expect(tray(page).locator("[data-work-back]")).toBeFocused();
-    await expect(tray(page).locator("[data-work-result]")).not.toHaveText("");
+    await expect(delegates(page)).toBeVisible();
+    await delegateRow(page, "查宋代的计时").click();
+    await expect(delegates(page).locator("[data-delegate-back]")).toBeFocused();
+    await expect(delegates(page).locator("[data-delegate-result]")).not.toHaveText("");
     await scriptFor("查宋代的计时", "宋代用漏刻。");
-    await tray(page).locator("[data-work-again]").click();
-    await expect(tray(page).locator("[data-work-again]")).toHaveCount(0);
-    await tray(page).locator("[data-work-back]").click();
-    await expect(row(page, "查宋代的计时")).toHaveAttribute("data-work-state", "done");
+    await delegates(page).locator("[data-delegate-again]").click();
+    await expect(delegates(page).locator("[data-delegate-again]")).toHaveCount(0);
+    await delegates(page).locator("[data-delegate-back]").click();
+    await expect(delegateRow(page, "查宋代的计时")).toHaveAttribute("data-work-state", "done");
 
-    // 在做的那件：看一件时输入框换成追问，发出去插进它这一轮；放行它手上这次模型请求后，追问写进经过，接着做完。
-    await row(page, "慢慢查").click();
-    // 等“看一件”换完（焦点到返回）再点输入框：换画面时卡片在长高，输入框跟着往下走。
-    await expect(tray(page).locator("[data-work-back]")).toBeFocused();
-    await expect(chat(page).locator("[data-composer-follow-up]")).toContainText("慢慢查");
-    await expect(input(page).locator("[data-placeholder]")).toHaveAttribute("data-placeholder", "想让它改查什么，直接说");
-    await send(page, "只看第一章");
+    // 在做的那件：在详情里追问，发出去插进它这一轮；放行它手上这次模型请求后，追问写进经过，接着做完。
+    await delegateRow(page, "慢慢查").click();
+    await expect(delegates(page).locator("[data-delegate-back]")).toBeFocused();
+    const reply = delegates(page).locator("[data-delegate-reply]");
+    await reply.fill("只看第一章");
+    await reply.press("Enter");
     await releaseHeld("慢慢查");
-    await expect(tray(page).locator("[data-work-steps] [data-step-kind='you']")).toContainText("只看第一章");
-    await tray(page).locator("[data-work-back]").click();
-    await expect(row(page, "慢慢查")).toHaveAttribute("data-work-state", "done");
+    await expect(delegates(page).locator("[data-delegate-steps]")).toContainText("只看第一章");
+    await delegates(page).locator("[data-delegate-back]").click();
+    await expect(delegateRow(page, "慢慢查")).toHaveAttribute("data-work-state", "done");
 
     // 停掉：另一件的运行停下，状态是停掉。
-    await row(page, "等着停").click();
-    await tray(page).locator("[data-work-stop]").click();
-    await expect(tray(page).locator("[data-work-stop]")).toHaveCount(0);
-    await tray(page).locator("[data-work-back]").click();
-    await expect(row(page, "等着停")).toHaveAttribute("data-work-state", "stop");
+    await delegateRow(page, "等着停").click();
+    await delegates(page).locator("[data-delegate-stop]").click();
+    await expect(delegates(page).locator("[data-delegate-stop]")).toHaveCount(0);
+    await delegates(page).locator("[data-delegate-back]").click();
+    await expect(delegateRow(page, "等着停")).toHaveAttribute("data-work-state", "stop");
     await releaseHeld("等着停");
 });
 
@@ -212,18 +215,18 @@ test("审批在另一个窗口答掉：这边的等你消失、那件接着做�
         const second = await other.newPage();
         await openLyra(second);
         await expect(count(second, "wait")).toHaveText(/1 件等你/u);
-        await tray(second).locator("[data-agent-dock] [data-approval-decision='allow']").click();
+        await summary(second).click();
+        await delegates(second).locator("[data-delegate-asks] [data-approval-decision='allow']").click();
         await expect(count(page, "wait")).toHaveCount(0);
-        await expect(tray(page).locator("[data-agent-dock]")).toHaveCount(0);
         await expect(summary(page)).toContainText("1 件都完了");
     } finally {
         await other.close();
     }
 });
 
-// 覆盖 conversation.md 输出 82：“会话”视图按 bot 分组列派出去的活，“自己开的”另一组；点一件回到聊天、摊开它；
-// 从“看一件”点“在会话里看”揭示视图、标出那一行；视图拖到左栏照样用。
-test("“会话”视图：按 bot 分组；点一件回到聊天摊开它；在会话里看标出那一行；移到左栏照样用", async ({page}) => {
+// 覆盖 conversation.md 输出 82：“会话”视图按 bot 分组列派出去的活，“自己开的”另一组；点一件回到聊天并在委托单详情里摊开它；
+// 从委托单详情点“在会话里看”揭示视图、标出那一行；视图拖到左栏照样用。
+test("“会话”视图：按 bot 分组；点一件回到聊天在委托单摊开它；在会话里看标出那一行；移到左栏照样用", async ({page}) => {
     await openLyra(page);
     await scriptFor("查节气", "查完了。");
     await scriptFor("列伏笔", "列好了。");
@@ -238,21 +241,20 @@ test("“会话”视图：按 bot 分组；点一件回到聊天摊开它；在
     await group.locator("[data-work-row]", {hasText: "列伏笔"}).click();
     await expect(groupsView(page)).toBeHidden();
     await expect(title(page)).toHaveText("星璃");
-    await expect(tray(page)).toHaveAttribute("data-work-tray-state", "item");
-    await expect(tray(page).locator("[data-work-item]")).toContainText("列伏笔");
+    await expect(delegates(page).locator("[data-delegate-detail]")).toContainText("列伏笔");
 
     // 在会话里看：揭示“会话”视图，那一行标出来。
-    await tray(page).locator("[data-work-view-in-sessions]").click();
+    await delegates(page).locator("[data-delegate-view-in-sessions]").click();
     await expect(groupsView(page)).toBeVisible();
     await expect(groupsView(page).locator("[data-work-highlight]")).toContainText("列伏笔");
 
-    // 移到左栏：在侧栏里照样列、照样点回聊天。
+    // 移到左栏：在侧栏里照样列、照样点回委托单详情。
     await rail(page).locator(`[data-tool-band] [data-tool-entry="view:${SESSIONS_VIEW}"]`).click({button: "right"});
     await page.getByRole("menuitem", {name: "移到侧栏", exact: true}).click();
     await expect(rail(page, "sidebar").locator(`[data-tool-entry="view:${SESSIONS_VIEW}"]`)).toHaveCount(1);
     await expect(groupsView(page)).toBeVisible();
     await groupsView(page).locator("[data-work-row]", {hasText: "查节气"}).click();
-    await expect(tray(page).locator("[data-work-item]")).toContainText("查节气");
+    await expect(delegates(page).locator("[data-delegate-detail]")).toContainText("查节气");
 });
 
 // 覆盖 bots/view.md 输出 10 与 conversation.md 输出 57：加号添一位 bot，建好打开它；12 个 bot 时名单顶行有搜索、按名字筛，收着时头像放不下的并成“+N”。
@@ -261,20 +263,20 @@ test("加号添 bot：建好打开；到 12 个时顶行有搜索、按名字筛
     const toggle = rail(page).locator("[data-rail-toggle]");
     await toggle.click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
-    const head = railSegment(page, "head");
-    const rows = page.locator("[data-messages-list-panel] [data-messages-contact]");
+    const list = page.locator("[data-messages-list-panel]");
+    const rows = list.locator("[data-messages-contact]");
     await expect(rows).toHaveCount(1);
     for (let made = 1; made < 12; made += 1) {
-        await head.locator("[data-messages-add-bot]").click();
+        await list.locator("[data-messages-add-bot]").click();
         // 用“助手”预设：建出来的都叫这个名字，下面按“星璃”搜才只剩她一个。
         await page.locator("[data-add-bot-preset]", {hasText: "助手"}).click();
         await expect(rows).toHaveCount(made + 1);
         // 建好打开它（bots/view.md 输出 10）。
         await expect(title(page)).toHaveText("助手");
     }
-    // 第 9 个起顶行有搜索。
-    await head.locator("[data-messages-search-open]").click();
-    const search = head.locator("[data-messages-search] input");
+    // 名单顶部常驻搜索框，直接按名字与聊天标题筛。
+    const search = list.locator("[data-messages-search] input");
+    await search.click();
     await expect(search).toBeFocused();
     await page.keyboard.type("星璃");
     await expect(rows).toHaveCount(1);

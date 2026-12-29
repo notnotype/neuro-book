@@ -224,6 +224,24 @@ describe("LabEmbedStage 裸舞台嵌入行为", () => {
         }
     });
 
+    it("BotPanelShowcase 按 fixture.defaultHeight=800 以 fill 模式整块直嵌，无 560px 矮框挤压", async () => {
+        const ctx = mountEmbed("?embed=1&c=BotPanelShowcase&s=approval&theme=nbook&cw=light&embedId=emb-bp");
+        cleanups.push(ctx.cleanup);
+
+        const ready = await waitUntil(
+            "BotPanelShowcase 就绪并上报 fill 模式与 800+ 高度",
+            () => ctx.events.find((e): e is Extract<LabEmbedEvent, {type: "nb-lab:ready"}> => e.type === "nb-lab:ready") ?? null,
+            {timeoutMs: 15_000},
+        );
+        expect(ready.displayMode).toBe("fill");
+        expect(ready.component).toBe("BotPanelShowcase");
+        expect(ready.scenes.map((item) => item.id)).toEqual(expect.arrayContaining(["approval", "approval-third-party", "question", "running", "files", "subchat"]));
+        const canvas = ctx.wrapper.find("[data-lab-canvas]");
+        expect(canvas.classes()).toContain("nb-lab-embed-canvas--fill");
+        expect((canvas.element as HTMLElement).style.height).toBe("800px");
+        expect(ctx.wrapper.find("[data-bot-panel-showcase]").exists()).toBe(true);
+    });
+
     it("Phase 2：无 .md 的 defineDraftFixture 草稿直接识别显式 displayMode 并挂载，且支持 nb-lab:probe 精确拾取子元素", async () => {
         const DraftActionButton = defineComponent({
             name: "DraftActionButton",

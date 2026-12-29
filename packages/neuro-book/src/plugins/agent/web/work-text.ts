@@ -18,13 +18,15 @@ export function stepSay(t: AgentT): StepSay {
     return (key, mode, vars) => {
         const count = Number(vars["count"] ?? 1);
         const more = Number(vars["more"] ?? 0);
-        const file = String(vars["file"] ?? "") || t("conversation.dispatch.steps.unknownFile");
+        const rawFile = String(vars["file"] ?? "");
+        // other 分支（例如查设定、运行脚本）本身常无文件参数，不强拼“文件”二字。
+        const file = rawFile !== "" ? rawFile : key === "other" ? "" : t("conversation.dispatch.steps.unknownFile");
         const host = String(vars["host"] ?? "") || t("conversation.dispatch.steps.unknownHost");
         const rawWord = String(vars["word"] ?? "") || t("conversation.dispatch.steps.unknownWord");
         const word = more > 0 ? t("conversation.dispatch.steps.quotedMore", {word: rawWord, more}) : t("conversation.dispatch.steps.quoted", {word: rawWord});
         const form = count > 1 && mode === "done" ? "many" : mode;
         const params = {file, host, word, action: String(vars["action"] ?? ""), count};
-        return t(`conversation.dispatch.steps.${key}.${form}` as Parameters<AgentT>[0], params);
+        return t(`conversation.dispatch.steps.${key}.${form}` as Parameters<AgentT>[0], params).trim();
     };
 }
 

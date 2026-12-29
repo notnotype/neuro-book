@@ -45,6 +45,7 @@ import type {ModelFailure, ModelNoticeInput} from "./model-notice";
 import type {agentSessionsContract, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
+import {parseReceiptSections} from "./receipt-parse";
 import {heldReason} from "./held-reason";
 import {approvalSource} from "./approval-cause";
 import {displayToolName, readChunks} from "./approval-view";
@@ -73,9 +74,8 @@ type PendingSend = {
     readonly commandId: string;
     readonly input: {readonly text: string; readonly attachments?: readonly UploadedAttachment[]};
     readonly replaces?: readonly {readonly id: string; readonly edits: number}[];
-    /** 有归属的会话（bot 档）：运行中的投递方式与一并结算（重发要带上，否则结果未知后重发会丢掉结算）。 */
+    /** 运行中或等批准/提问挂着时的投递方式（重发沿用同一指令 id 与方式，不带 settlePending）。 */
     readonly mode?: "steer" | "followup";
-    readonly settlePending?: "deny";
     /** 恢复方式不是合并、写了字时的放行方式。 */
     readonly release?: "keep" | "followups";
     readonly typed?: string | null;
@@ -355,6 +355,8 @@ export interface SessionHost {
     readonly opened: ShallowRef<number>;
     /** 当前会话的归属：没有会话、没有归属为 null；还没读到为 undefined。消息视图据此切标签、交“看到”。 */
     readonly owner: ComputedRef<SessionOwner | null | undefined>;
+    /** 当前会话所在树的根归属：自己有归属取自己，子会话取祖先链根节点的归属；没有会话或树根无归属为 null。 */
+    readonly rootOwner: ComputedRef<SessionOwner | null>;
     /**
      * 当前会话所在的树有没有归属（conversation.md 输出 72）：自己有归属，或祖先链的根有归属为 true；两处都读到了且没有归属为 false；
      * 没有会话为 false；归属或祖先还没读到、读失败时为 undefined。同步读，不发请求；每次载入重算，不记成终值。
@@ -702,10 +704,40 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return unreadAt < 0 ? start : Math.min(start, unreadAt);
     }
 
-    /** 上次切出的那一段：消息和起点都没变就给同一个数组，视图不因此重算。 */
-    let visible: {readonly all: readonly MessageView[]; readonly from: number; readonly shown: readonly MessageView[]} | null = null;
-    function visibleMessages(all: readonly MessageView[], from: number): readonly MessageView[] {
-        if (visible?.all !== all || visible.from !== from) visible = {all, from, shown: from === 0 ? all : all.slice(from)};
+    const SUBAGENT_TOOLS = new Set(["agent_spawn", "agent_send", "agent_answer", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer"]);
+
+    /** 收集当前会话所有子代理工具调用对应的后台任务 jobId，仅这些任务的回执才由批活折叠条承接（conversation.md 输出 83）。 */
+    function subagentJobIds(all: readonly MessageView[]): ReadonlySet<string> {
+        const ids = new Set<string>();
+        for (const message of all) {
+            if (message.kind !== "assistant") continue;
+            for (const call of message.toolCalls) {
+                if (!SUBAGENT_TOOLS.has(call.name) && (call.toolId === undefined || !SUBAGENT_TOOLS.has(call.toolId))) continue;
+                const jobId = (call.result?.details as {readonly jobId?: unknown} | undefined)?.jobId;
+                if (typeof jobId === "string" && jobId !== "") ids.add(jobId);
+            }
+        }
+        return ids;
+    }
+
+    /** 只隐藏整条回执的每一段都属于本会话子代理批活的回执；后台命令、插件任务、混装回执与短回执照旧显示。 */
+    function isFoldableSubagentReceipt(message: MessageView, jobIds: ReadonlySet<string>): boolean {
+        if (jobIds.size === 0 || message.kind !== "system" || message.source !== "custom") return false;
+        const sections = parseReceiptSections(message.text);
+        return sections.length > 0 && sections.every((section) => section.jobId !== "" && jobIds.has(section.jobId));
+    }
+
+    /** 上次切出的那一段：消息、起点与是否折叠回执都没变就给同一个数组，视图不因此重算。 */
+    let visible: {readonly all: readonly MessageView[]; readonly from: number; readonly foldReceipts: boolean; readonly shown: readonly MessageView[]} | null = null;
+    function visibleMessages(all: readonly MessageView[], from: number, foldReceipts: boolean): readonly MessageView[] {
+        if (visible?.all !== all || visible.from !== from || visible.foldReceipts !== foldReceipts) {
+            const sliced = from === 0 ? all : all.slice(from);
+            const jobIds = foldReceipts ? subagentJobIds(all) : null;
+            const shown = jobIds !== null && jobIds.size > 0 && sliced.some((message) => isFoldableSubagentReceipt(message, jobIds))
+                ? sliced.map((message) => (isFoldableSubagentReceipt(message, jobIds) ? {...message, hiddenInTurns: true as const} : message))
+                : sliced;
+            visible = {all, from, foldReceipts, shown};
+        }
         return visible.shown;
     }
 
@@ -1527,8 +1559,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         };
     }
 
-    /** 发出时会一并以拒绝结算的事项数（有归属的会话）：这个会话自己的同步事项，不含异步提问与后代会话的（runtime.md 输出 111）。 */
-    const settleCount = (target: Current | null): number => (target === null ? 0 : target.transcript.pending().filter((item) => item.async !== true).length);
+    /** 当前会话挂着的同步待处理事项数（不含异步提问与后代会话；conversation.md 输出 52）。 */
+    const pendingSyncCount = (target: Current | null): number => (target === null ? 0 : target.transcript.pending().filter((item) => item.async !== true).length);
 
     /**
      * 待发的提醒排在话的后面（conversation.md 输出 51）：标签“提醒 · 来源”，只能取消。门关着、又没有运行时按留着画，计进“已暂停 N 条”，
@@ -1555,16 +1587,27 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     }
 
     /** 发送结果未知：消息标出来，可以重发或移除，重发带上原来的附件。明确被拒：撤掉，文字与附件放回输入框，说明原因。 */
-    function settleSend(target: Current, optimisticId: string, sent: PendingSend, result: {ok: boolean; code?: string; value?: {readonly value?: {readonly placement?: string}}}): void {
+    function settleSend(target: Current, optimisticId: string, sent: PendingSend, result: {ok: boolean; code?: string; value?: {readonly replayed?: boolean; readonly value?: {readonly placement?: string; readonly runId?: string | null}}}): void {
         if (current !== target) return;
         if (result.ok) {
-            // 受理了。交给运行的（`taken`）等它的 `input` 按 `commandId` 确认：实时帧与重连后按路径重建都会清（nb-agent-ui 的转录器），
-            // 合并的那一条前面还有别人的话先跑时，它要留着显示“前面还有 N 条”。别的去向排队区会显示它，这里撤掉。
-            if (result.value?.value?.placement !== "taken") target.transcript.removeOptimistic(optimisticId);
+            // 与 kernel-transcript 的 `commandAccepted` 同口径：只有开启了新运行（`placement === "taken"` 且 `runId` 为字符串）才保留乐观消息等 `input` 帧；
+            // 排进已有运行/待审批队列（`runId === null`）的撤掉乐观消息，交由排队区展示。若命中幂等重放且本地队列尚无此条（之前丢了实时帧），补拉一次快照同步。
+            const payload = result.value?.value;
+            const opened = payload?.placement === undefined ? typeof payload?.runId === "string" : payload.placement === "taken" && typeof payload.runId === "string";
+            if (!opened) target.transcript.removeOptimistic(optimisticId);
+            if (result.value?.replayed === true && !opened && !target.transcript.queue().some((item) => item.commandId === sent.commandId)) {
+                queueWork(target, () => refreshAfterResync(target));
+            }
             bump();
             return;
         }
         if (UNKNOWN_OUTCOME.has(result.code ?? "")) {
+            // 在途重连后的快照或路径可能已确认这条入队/落盘：不再重新标成 unknown。
+            if (!target.transcript.hasOptimistic(optimisticId) || target.transcript.queue().some((item) => item.commandId === sent.commandId)) {
+                target.transcript.removeOptimistic(optimisticId);
+                bump();
+                return;
+            }
             target.transcript.markOptimisticUnknown(optimisticId);
             unknownSends.set(optimisticId, sent);
         } else {
@@ -1602,27 +1645,16 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
      * （插件命令发的话不动输入框，conversation.md 输出 69）。
      */
     async function deliver(target: Current, input: PendingSend["input"], delivery: "prompt" | "steer" | "followup", typed: string | null, restore: () => void): Promise<void> {
-        // 有归属的会话（bot 档）一律走 `send`：运行中带投递方式，有挂着的同步事项时一并以拒绝结算（`enqueue` 不收 `settlePending`）。
-        const ownedSend = target.owner === null ? null : {
-            ...(delivery === "prompt" ? {} : {mode: delivery}),
-            ...(settleCount(target) > 0 ? {settlePending: "deny" as const} : {}),
-        };
-        if (delivery === "prompt" || ownedSend !== null) {
-            const id = commandId();
-            const optimisticId = `optimistic-${id}`;
-            target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
-            bump();
-            const sent: PendingSend = {commandId: id, input, restore, typed, ...ownedSend};
-            settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, ...ownedSend}));
-            return;
-        }
-        const queued = await remote.enqueue({sessionId: target.id, commandId: commandId(), input, mode: delivery});
-        if (!queued.ok && !UNKNOWN_OUTCOME.has(queued.code) && current === target) {
-            if (typed !== null) setDraft(typed);
-            restore();
-            notice = agentText("conversation.reject.other", {code: queued.code});
-            bump();
-        }
+        // 等批准或同步提问挂着时发话不算拒绝：统一以 followup 进排队，不带 settlePending，批完或答完后自动送到（conversation.md 输出 52）。
+        // 所有发话路径统一走 send + 乐观消息 + settleSend：结果未知（断线、超时、重启）时保留消息、附件与重发按钮，同一 commandId 幂等重发，不静默丢话（输出 6、52）。
+        const hasPendingSync = pendingSyncCount(target) > 0;
+        const mode: "steer" | "followup" | undefined = hasPendingSync ? "followup" : delivery === "prompt" ? undefined : delivery;
+        const id = commandId();
+        const optimisticId = `optimistic-${id}`;
+        target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now(), queued: mode !== undefined});
+        bump();
+        const sent: PendingSend = {commandId: id, input, restore, typed, ...(mode === undefined ? {} : {mode})};
+        settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, ...(mode === undefined ? {} : {mode})}));
     }
 
     /** 继续进行中（含两步之间）：头行的“继续”与发送键不可用（conversation.md 输出 50）。 */
@@ -1665,7 +1697,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 写了字：与普通发送一样有乐观消息，结果未知时可以用同一个指令 id 重发（带上放行方式）。
                 const id = commandId();
                 const optimisticId = `optimistic-${id}`;
-                target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
+                target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now(), queued: mode !== undefined});
                 bump();
                 const sent: PendingSend = {commandId: id, input, release: mode, typed: typed!.text, restore: typed!.restore};
                 settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, release: mode}));
@@ -2441,7 +2473,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 const sent = unknownSends.get(action.messageId);
                 if (sent === undefined || target === null) return;
                 unknownSends.delete(action.messageId);
-                settleSend(target, action.messageId, sent, await remote.send({sessionId: target.id, commandId: sent.commandId, input: sent.input, ...(sent.replaces === undefined ? {} : {replaces: sent.replaces}), ...(sent.release === undefined ? {} : {release: sent.release}), ...(sent.mode === undefined ? {} : {mode: sent.mode}), ...(sent.settlePending === undefined ? {} : {settlePending: sent.settlePending})}));
+                target.transcript.markOptimisticPending(action.messageId);
+                bump();
+                settleSend(target, action.messageId, sent, await remote.send({sessionId: target.id, commandId: sent.commandId, input: sent.input, ...(sent.mode === undefined ? {} : {mode: sent.mode}), ...(sent.replaces === undefined ? {} : {replaces: sent.replaces}), ...(sent.release === undefined ? {} : {release: sent.release})}));
                 return;
             }
             case "message.dismiss":
@@ -2670,7 +2704,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return createAgentContext({
             session: target === null || meta === undefined ? null : {
                 id: target.id,
-                title: target.loading ? deps.text.t(agentText("conversation.loading")) : identity?.name ?? meta.title ?? "",
+                // 归属 Bot 的身份名已就绪时直接保持显示，切换同一位 Bot 的主/副聊天期间不闪回“正在加载…”导致头部按钮右移抖动（C2）。
+                title: identity?.name ?? (target.loading ? deps.text.t(agentText("conversation.loading")) : meta.title ?? ""),
                 ...(identity?.avatar === undefined ? {} : {avatar: identity.avatar}),
                 // 第一屏读 identity，不读 title：联系人读不到时 title 回落成会话自己的标题（agent/conversation 输出 75）。
                 ...(identity === null ? {} : {identity: {name: identity.name, ...(identity.avatar === undefined ? {} : {avatar: identity.avatar})}}),
@@ -2685,7 +2720,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 ...(target.ancestors.length === 0 ? {} : {path: [...target.ancestors].reverse().map((item) => ({id: item.id, title: item.profile === null ? null : (item.owner === undefined ? null : deps.owners?.identity(item.owner)?.name) ?? item.title ?? "", ...(item.icon === undefined ? {} : {icon: item.icon})}))}),
             },
             availability,
-            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: true, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && !target.loading && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), slashCommands: target === undefined || target === null ? [] : pluginCommandsOf(target).map((item) => ({name: item.name, description: item.description ?? item.name, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})})), placement: owned ? "dock" : "wizard", canCreate: !owned},
+            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: pendingSyncCount(target ?? null) === 0, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && !target.loading && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), slashCommands: target === undefined || target === null ? [] : pluginCommandsOf(target).map((item) => ({name: item.name, description: item.description ?? item.name, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})})), placement: owned ? "dock" : "wizard", canCreate: !owned},
             run: run === undefined ? {} : {
                 status: run.status,
                 phase: run.phase === null ? "" : deps.text.t(agentText(PHASE_KEYS[run.phase])),
@@ -2693,7 +2728,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 retry: run.retry,
                 ...(run.kind === null ? {} : {kind: run.kind}),
             },
-            messages: visibleMessages(messages, from),
+            messages: visibleMessages(messages, from, owned),
             // 打开失败时说明与重试在 `availability` 里，这里不再画一行加载。
             history: target === null || target.failed !== null ? {hasMore: false, loading: false, error: null} : {hasMore: messages.length > 0 && (target.loading || from > 0), loading: messages.length > 0 && (target.loading || target.historyLoading), error: null},
             ...(target === null || target === undefined ? {} : {runSpans: target.transcript.runSpans()}),
@@ -2729,7 +2764,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 attachments: [...uploads].map(([localId, entry]) => (entry.state === "ready"
                     ? {localId, state: "ready" as const, target: entry.uploaded!.uri}
                     : entry.state === "failed" ? {localId, state: "failed" as const, error: entry.error ?? ""} : {localId, state: "uploading" as const})),
-                ...(notice !== null ? {notice} : owned && settleCount(target ?? null) > 0 ? {notice: agentText("conversation.settleNotice", {count: settleCount(target ?? null)})} : {}),
+                ...(notice !== null ? {notice} : {}),
             },
             usage: usage === undefined ? {} : {
                 contextTokens: usage.context ?? 0,
@@ -2764,6 +2799,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     const owner = computed(() => {
         void revision.value;
         return current === null ? null : current.owner;
+    });
+
+    const rootOwner = computed((): SessionOwner | null => {
+        void revision.value;
+        if (current === null) return null;
+        return current.owner ?? current.ancestors.at(-1)?.owner ?? null;
     });
 
     const ownedTree = computed((): boolean | "pending" | undefined => {
@@ -2803,6 +2844,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         shownSeq,
         opened,
         owner,
+        rootOwner,
         ownedTree,
         subagents,
         restore,

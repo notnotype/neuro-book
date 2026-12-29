@@ -126,14 +126,14 @@
      * 自定义属性里的 var() 在声明它的元素上就代入了，把混好的颜色存在 :root，套了另一套配色的子树（例如 dev-panel
      * 固定成暗色的终端块）会继承根上的颜色；也不能为此在 .nb-ui-colorway 上再声明一遍（见下面主题层基线的说明）。
      */
-    --scrollbar-thumb-mix: 32%;
-    --scrollbar-thumb-hover-mix: 45%;
-    --scrollbar-thumb-active-mix: 55%;
+    --scrollbar-thumb-mix: 22%;
+    --scrollbar-thumb-hover-mix: 36%;
+    --scrollbar-thumb-active-mix: 48%;
     /*
-     * OverlayScrollbar 滑块的粗细（轨道宽是它加 4px，滑块靠右留 2px）。ScrollArea 的轨道尺寸写死；
-     * 弹出列表里的 PopupScrollbar 有意只有 4px，免得压住菜单项，两者不取它。
+     * OverlayScrollbar 滑块的粗细（轨道宽是它加 4px，滑块靠右留 2px）。4px 在宽窄屏都不喧宾夺主；
+     * ScrollArea 的轨道尺寸写死；弹出列表里的 PopupScrollbar 同样取 4px。
      */
-    --scrollbar-w: 6px;
+    --scrollbar-w: 4px;
 
     /* ==== 主题层基线 ========================================================
      * 以下是**主题**（见 src/theme/）负责填的那批变量的默认取值。
@@ -261,6 +261,8 @@
        横在玻璃对话框中间，整块玻璃就破了。 */
     --strip-surface: var(--bg-subtle);
     --divider: var(--border-color);
+    /* 告警图形与圆点/徽标填充色：暗色直接复用 --status-warning；亮色在下方亮色基线中提亮至暖陶橙，正文级警告文字仍消费 --status-warning 保 4.5:1 对比度。 */
+    --status-warning-accent: var(--status-warning);
 
     /* L1 光学毛玻璃与稿面基线（不装主题时亦完整成立；亮暗自动随 appearance 分档或由主题包细调）。
        --glass-rim 必须是合法的 box-shadow 值（关闭时取 inset 0 0 0 0 transparent，不可写 none），
@@ -275,6 +277,9 @@
     --paper-shadow:
         0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 35%, transparent),
         0 20px 48px -18px color-mix(in srgb, var(--shadow-color, #000) 55%, transparent);
+    /* L1 纸面层级阶梯（nb-ui-surface-model）：暗色“往上更亮”（纸面 -> 轻内面 -> 浮起卡/输入框）；亮色在下方切白纸浮起与暖宣轻底。 */
+    --surface-elevated: color-mix(in srgb, var(--bg-hover) 62%, var(--bg-panel));
+    --surface-subtle-on-paper: color-mix(in srgb, var(--bg-hover) 32%, var(--bg-panel));
 
     /* L1 写作与 Diff 语义（柔和玫瑰/青瓷，亮暗自适应） */
     --diff-del-bg: color-mix(in srgb, var(--status-danger) 14%, transparent);
@@ -411,6 +416,9 @@
     --paper-shadow:
         0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 4%, transparent),
         0 16px 40px -18px color-mix(in srgb, var(--shadow-color, #000) 9%, transparent);
+    --surface-elevated: #ffffff;
+    --surface-subtle-on-paper: color-mix(in srgb, var(--bg-subtle) 68%, var(--bg-panel));
+    --status-warning-accent: #cf631c;
     --diff-del-bg: color-mix(in srgb, var(--status-danger) 8%, transparent);
     --diff-del-mark: color-mix(in srgb, var(--status-danger) 15%, transparent);
     --diff-add-bg: color-mix(in srgb, var(--status-success) 9%, transparent);

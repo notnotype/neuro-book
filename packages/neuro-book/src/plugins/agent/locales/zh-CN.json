@@ -297,7 +297,6 @@
                 "reviewer": "放行：审批模型批准"
             }
         },
-        "settleNotice": "发出会拒绝 {{count}} 项等你处理的事。",
         "createFailed": "新建会话失败（{{code}}）。",
         "openFailed": "无法打开此会话（{{code}}）。",
         "retry": "重试",
@@ -448,7 +447,19 @@
             "showOutput": "看输出",
             "hideOutput": "收起输出",
             "openOutput": "打开输出文件 {{path}}",
-            "outputUnavailable": "输出读不到"
+            "outputUnavailable": "输出读不到",
+            "batchTitle": "派出去的活 · {{count}} 路",
+            "batchSingle": "派出去的活 · {{name}}",
+            "batchWaiting": "{{count}} 件等你",
+            "batchRunning": "{{count}} 件在做",
+            "batchDone": "{{count}} 件已完成",
+            "batchFailed": "{{count}} 件出错",
+            "batchStopped": "{{count}} 件已停止",
+            "batchInterrupted": "{{count}} 件已中断",
+            "batchUnknown": "{{count}} 件状态未知",
+            "interruptedTag": "已中断",
+            "questionTag": "在问父 Agent",
+            "batchOpenDetail": "点击查看这件活的详情"
         },
         "eval": {
             "label": "运行代码",
@@ -545,11 +556,71 @@
             "memoryFailed": "读不到记忆（{{code}}）。",
             "renameFailed": "没改成名字（{{code}}）"
         },
+        "subchat": {
+            "label": "副聊天信息",
+            "backToMain": "回到{{name}}的主聊天",
+            "rename": "改名",
+            "renameLabel": "副聊天的新名字",
+            "renameFailed": "没改成名字（{{code}}）"
+        },
         "delegates": {
             "chat": "聊天",
             "delegates": "委托单",
+            "files": "记忆与文件",
             "switch": "聊天与委托单",
             "failed": "读不到委托单（{{code}}）。"
+        },
+        "botFiles": {
+            "label": "记忆与文件",
+            "heading": "人设与记忆",
+            "stat": "{{total}} 篇 · {{words}} 字",
+            "words": "{{total}} 字",
+            "personaFile": "人设",
+            "personaKind": "人设",
+            "personaMissing": "还没写人设，{{name}}按岗位默认的样子说话。",
+            "personaEmpty": "这份人设还是空的。",
+            "memoryGroup": "共享记忆",
+            "count": "{{total}} 篇",
+            "countMatched": "{{matched}} / {{total}} 篇",
+            "memoryEmpty": "{{name}}还没有共享记忆",
+            "memoryEmptyHint": "聊天里记下的词表、口吻和伏笔，会一篇篇收在这里。",
+            "search": "搜索人设与记忆",
+            "searchPlaceholder": "搜索…",
+            "clearSearch": "清空搜索",
+            "noMatch": "没有找到“{{query}}”",
+            "noMemoryMatch": "共享记忆里没有“{{query}}”。",
+            "read": "阅读{{title}}",
+            "unsaved": "未保存",
+            "reveal": "在资源管理器中查看",
+            "openInEditor": "在主编辑器中打开",
+            "more": "更多",
+            "loading": "正在读取…",
+            "retry": "重试",
+            "readFailed": "读不到这份文件（{{code}}）。",
+            "emptyContent": "这份文件还是空的。",
+            "back": "目录",
+            "switchFile": "换一篇",
+            "previous": "上一篇",
+            "next": "下一篇",
+            "neighbors": "上一篇与下一篇",
+            "edit": "编辑",
+            "write": "写人设",
+            "editTip": "编辑（E）",
+            "editing": "编辑{{title}}",
+            "save": "保存",
+            "saving": "正在保存…",
+            "saved": "已保存",
+            "cancel": "取消",
+            "overwrite": "用我的覆盖",
+            "leaveTitle": "改动还没保存",
+            "leaveSave": "保存",
+            "leaveDiscard": "不保存",
+            "leaveStay": "继续编辑",
+            "saveConflict": "你编辑期间，这份文件在别处改过了。",
+            "saveGone": "这份文件已经不在了，先把写好的字复制走。",
+            "saveDenied": "这个位置不能写。",
+            "saveTooLarge": "内容太长，保存不了。",
+            "saveFailed": "没有保存成功（{{code}}），你写的字还在。"
         },
         "lesson": {
             "label": "学一遍，第 {{index}} 步，共 {{total}} 步",
@@ -701,6 +772,9 @@
         "focus-session": {
             "title": "切到 Agent 会话"
         },
+        "focus-waiting-bot": {
+            "title": "切到等你的 Bot"
+        },
         "search-sessions": {
             "title": "搜索会话"
         },
@@ -745,6 +819,9 @@
         },
         "canLearn": {
             "reason": "没有打开作品，或者还没有模型"
+        },
+        "otherBotWaiting": {
+            "reason": "没有其它 Bot 在等你处理"
         }
     },
     "settingsPages": {

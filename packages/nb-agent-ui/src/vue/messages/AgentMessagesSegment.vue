@@ -635,7 +635,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
 .acv-segment__ring {
     position: absolute;
     inset: 0;
-    border-radius: 50%;
+    border-radius: var(--radius-control);
     box-shadow: inset 0 0 0 2px var(--accent-main);
     opacity: 0;
     pointer-events: none;
@@ -674,13 +674,14 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
 }
 
 .acv-segment__item--bot {
-    border-radius: 50%;
+    border-radius: var(--radius-control);
 }
 
 .acv-segment__avatar {
     width: 30px;
     height: 30px;
-    border-radius: 50%;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-button-sm);
     object-fit: cover;
 }
 

@@ -4,6 +4,7 @@ import {Collapsible} from "@notnotype/nb-ui/components";
 import type {AgentConversationContext, AgentConversationServices, ToolCallView, ToolResultImageView} from "../../types";
 import type {AgentViewRegistry} from "../../registry";
 import AgentCodeBlock from "../parts/AgentCodeBlock.vue";
+import {formatSummaryAddresses} from "../../tool-humanize";
 import {jsonLines, textLines} from "../../tool-detail-lines";
 import RenderGuard from "../parts/RenderGuard.vue";
 import {useAgentText} from "../host";
@@ -56,7 +57,8 @@ function imageLabel(image: ToolResultImageView, index: number): string {
         </RenderGuard>
         <AgentCodeBlock
             v-else-if="diffLines !== null"
-            :label="renderer.summary(props.call)"
+            :label="formatSummaryAddresses(renderer.summary(props.call))"
+            :label-title="renderer.summary(props.call)"
             :lines="diffLines"
         />
         <!-- 没有适配的工具：原样显示参数与结果 -->

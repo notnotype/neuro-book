@@ -27,4 +27,9 @@
     [data-hover-actions-scope]:not(:hover):not(:focus-within):not([data-hover-actions-active]) .workbench-panel-head__actions[data-hover-actions=""]:not([data-nb-agent-reveal]):not(:has([aria-expanded="true"], [data-state="open"])):has([aria-pressed="true"]) button:not([aria-pressed="true"]) {
         opacity: 0;
     }
+
+    /* 标题靠左接管的面板头里，框架按钮脱离文档流浮在“⋯”左侧，隐去时不拦截下方的空白与切换控件点击。 */
+    [data-hover-actions-scope]:not(:hover):not(:focus-within):not([data-hover-actions-active]) .workbench-panel-head--view-start .workbench-panel-head__actions[data-hover-actions="frame"]:not([data-nb-agent-reveal]):not(:has([aria-expanded="true"], [data-state="open"], [aria-pressed="true"])) {
+        pointer-events: none;
+    }
 }

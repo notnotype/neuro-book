@@ -20,12 +20,13 @@ function dock(items: readonly PendingInputView[], options: {held?: boolean; stat
 const actions = (view: ReturnType<typeof dock>) => (view.emitted("action") ?? []).map(([action]) => action as {type: string; batchKey?: string; sessionId?: string; resolutions?: {kind: string; decision?: string}});
 
 describe("AgentDock", () => {
-    it("宿主给了标题时，收起的一条写标题；没有写显示名", async () => {
+    it("宿主给了标题时，收起的一条写标题；没有写中文动作与对象名，不露英文工具名", async () => {
         const view = dock([{...approval("a"), title: "修改设定"}], {state: {collapsed: true, index: 0, wizard: {step: 0, answers: {}, approvals: {}, notes: {}}} as never});
-        expect(view.get("[data-dock-collapsed]").text()).toContain("要你批准 修改设定");
+        expect(view.get("[data-dock-collapsed]").text()).toContain("修改设定");
         view.unmount();
         const plain = dock([approval("a")], {state: {collapsed: true, index: 0, wizard: {step: 0, answers: {}, approvals: {}, notes: {}}} as never});
-        expect(plain.get("[data-dock-collapsed]").text()).toContain("要你批准 write");
+        expect(plain.get("[data-dock-collapsed]").text()).toContain("写入《a》");
+        expect(plain.get("[data-dock-collapsed]").text()).not.toContain("write");
         plain.unmount();
     });
 
@@ -46,7 +47,7 @@ describe("AgentDock", () => {
         expect(view.find("[data-dock-open]").exists()).toBe(false);
         expect(view.get("[data-approval-decision='allow-session']").text()).toBe("本次运行期间都批准");
         await view.get("[data-wizard-collapse]").trigger("click");
-        expect(view.get("[data-dock-collapsed]").text()).toContain("「codex」在《星瑕》：要你批准 write");
+        expect(view.get("[data-dock-collapsed]").text()).toContain("「codex」在《星瑕》：写入《a》");
         view.unmount();
         const bare = dock([{...approval("a"), source: external, remember: {label: "git diff *"}}]);
         expect(bare.get(".acv-wizard-frame__title").text()).toBe("「codex」：修改文件");
@@ -56,7 +57,7 @@ describe("AgentDock", () => {
 
     it("代码里调的工具的事项（带 within）：收起的小条也写明是哪个工具里的调用", () => {
         const view = dock([{...approval("a"), within: {tool: "eval"}}], {held: true});
-        expect(view.get("[data-dock-collapsed]").text()).toContain("子代理「核对员」：eval 里的调用：");
+        expect(view.get("[data-dock-collapsed]").text()).toContain("子代理「核对员」：运行脚本里的调用：写入《a》");
         view.unmount();
     });
 

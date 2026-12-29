@@ -1,5 +1,5 @@
 import {describe, expect, it} from "bun:test";
-import type {AssistantMessageView, MessageView, RunView, ToolCallView, UserMessageView} from "./types";
+import type {AssistantMessageView, MessageView, RunView, SystemMessageView, ToolCallView, UserMessageView} from "./types";
 import {createAgentViewRegistry} from "./registry";
 import {builtinToolRenderers} from "./builtin-tools";
 import {agentRef} from "./text";
@@ -1193,5 +1193,55 @@ describe("插进来的消息的分轮（Spec“分轮视图”的插进来的消
         // 第一轮在它之后才插进来消息：第一轮的消息逐条相同，沿用上一次的数组。
         expect(reuseTurnGroups(before, withInserted)[0]).toBe(before[0]);
         expect(withInserted.map((group) => group.map((message) => message.id))).toEqual([["u1", "a1"], ["x1"], ["u2"]]);
+    });
+});
+
+describe("批活折叠（nodeGroup）与回执折叠（hiddenInTurns）", () => {
+    const batchRegistry = createAgentViewRegistry([{
+        source: "test",
+        tools: [{
+            id: "dispatch",
+            toolNames: ["agent_spawn"],
+            category: "other",
+            icon: "i-lucide-bot",
+            label: "派活",
+            summary: () => "",
+            presentation: "node",
+            groupOf: (_call, {placement}) => (placement === "dock" ? "dispatch" : null),
+        }],
+    }]);
+
+    it("dock 档连续派出的同组 node 合成一条 nodeGroup；wizard 档照旧各自成 node", () => {
+        const messages: MessageView[] = [
+            user("u1", "帮我派两路去查"),
+            assistant("a1", {toolCalls: [{...tool("t1", "agent_spawn", {}), invocation: "inv-1"}, {...tool("t2", "agent_spawn", {}), invocation: "inv-2"}]}),
+            assistant("a2", {text: "已经派出两路了。"}),
+        ];
+        const [dockTurn] = buildTurns({...input(messages), registry: batchRegistry, placement: "dock"});
+        expect(dockTurn!.blocks.map((block) => block.kind)).toEqual(["nodeGroup", "content"]);
+        expect(dockTurn!.pinnedGroups).toHaveLength(1);
+        expect(dockTurn!.pinnedGroups[0]!.steps.map((step) => step.id)).toEqual(["t1", "t2"]);
+        expect(dockTurn!.foldable).toBe(false);
+        expect(defaultTurnExpanded(dockTurn!, true, new Set(["inv-2"]))).toBe(true);
+
+        const [wizardTurn] = buildTurns({...input(messages), registry: batchRegistry, placement: "wizard"});
+        expect(wizardTurn!.blocks.map((block) => block.kind)).toEqual(["node", "node", "content"]);
+        expect(wizardTurn!.pinnedGroups).toHaveLength(0);
+    });
+
+    it("带 hiddenInTurns 的自定义系统消息不单画但保留轮次边界，不把派活那一轮的正文回复吞进过程", () => {
+        const receipt: SystemMessageView = {kind: "system", id: "r1", timestamp: tick(), source: "custom", label: "后台任务", text: "回执正文", hiddenInTurns: true};
+        const messages: MessageView[] = [user("u1", "派活"), assistant("a1", {text: "派出去了。"}), receipt, assistant("a2", {text: "查完了。"})];
+        const groups = splitIntoTurnGroups(messages);
+        expect(groups).toHaveLength(2);
+        expect(groups[0]!.map((message) => message.id)).toEqual(["u1", "a1"]);
+        expect(groups[1]!.map((message) => message.id)).toEqual(["a2"]);
+        const turns = buildTurns(input(messages));
+        expect(turns[0]).toMatchObject({foldable: false, finalReply: {text: "派出去了。"}});
+        expect(turns[1]).toMatchObject({continued: true, finalReply: {text: "查完了。"}});
+        const streamingGroups = splitIntoTurnGroups([user("u1", "派活"), assistant("a1", {text: "派出去了。"}), receipt, assistant("live-2", {status: "streaming"})]);
+        const keysBefore = assignTurnKeys(streamingGroups, new Map());
+        const keysAfter = assignTurnKeys(groups, keysBefore);
+        expect(keysAfter.get("a2")).toBe(keysBefore.get("live-2"));
     });
 });

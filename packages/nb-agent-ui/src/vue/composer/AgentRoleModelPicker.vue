@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
-import {AnchoredPopover, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {AnchoredPopover, Input, ViewSwitch} from "@notnotype/nb-ui/components";
 import {effortViewOf} from "../../composer-effort";
 import {THINKING_LEVEL_KEYS, THINKING_SHORT_KEYS} from "../../composer-actions";
 import {formatTokens} from "../../process-summary";
@@ -412,19 +412,18 @@ onBeforeUnmount(() => {
                     <AgentIcon :icon="currentModelIcon" :size="14" />
                     <span :class="currentRole === null ? 'acv-role-picker__strong' : 'acv-role-picker__muted'" class="acv-role-picker__current-model">{{ usedModel ?? (currentRole === null ? selectedName : t("composer.model.unbound")) }}</span>
                     <span class="acv-role-picker__spacer" />
-                    <SegmentedControl v-model="page" :options="pages" size="xs" class="acv-role-picker__pages" data-model-picker-pages />
+                    <ViewSwitch :model-value="page" :options="pages" size="xs" class="acv-role-picker__pages" data-model-picker-pages @update:model-value="(value) => (page = value === 'models' ? 'models' : 'roles')" />
                 </div>
                 <div class="acv-role-picker__effort" :class="{'is-many': effortKeys.length > 5}">
                     <span class="i-lucide-brain acv-role-picker__icon" aria-hidden="true" />
                     <span class="acv-role-picker__effort-label">{{ t("composer.model.thinking") }}</span>
-                    <SegmentedControl
+                    <ViewSwitch
                         v-if="effortView.kind === 'levels'"
                         :model-value="shown"
                         :options="effortOptions"
-                        variant="raised"
                         size="xs"
                         full-width
-                        :inherited="inherited"
+                        :active-item-class="inherited ? 'is-inherited' : ''"
                         :describedby="noteId"
                         :aria-label="t('composer.model.thinking')"
                         class="acv-role-picker__levels"
@@ -553,8 +552,9 @@ onBeforeUnmount(() => {
     height: 26px;
     align-items: center;
     gap: 4px;
-    padding: 0 6px;
-    border-radius: var(--radius-control);
+    padding: 0 8px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
@@ -562,7 +562,7 @@ onBeforeUnmount(() => {
 
 .acv-role-picker__trigger:hover:not(:disabled),
 .acv-role-picker__trigger[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--text-main) 10%, transparent);
+    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
     color: var(--text-main);
 }
 
@@ -601,6 +601,12 @@ onBeforeUnmount(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* 角色名短、又是用户选的那个：窄时先省略实际用的模型。 */
+.acv-role-picker__trigger .acv-role-picker__name {
+    flex-shrink: 0;
+    max-width: 8em;
 }
 
 .acv-role-picker__trigger .acv-role-picker__level {
@@ -676,7 +682,12 @@ onBeforeUnmount(() => {
 }
 
 .acv-role-picker__strong {
+    flex: 0 1 auto;
+    min-width: 2em;
+    overflow: hidden;
     font-weight: var(--weight-strong);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .acv-role-picker__muted {
@@ -717,6 +728,14 @@ onBeforeUnmount(() => {
 .acv-role-picker__levels {
     min-width: 0;
     flex: 1 1 200px;
+}
+
+/* 跟随来的档不是用户明确选的：不浮起，只画细框。 */
+.acv-role-picker__levels :deep(.is-inherited) {
+    border-color: color-mix(in srgb, var(--accent-main) 62%, transparent);
+    background: transparent;
+    box-shadow: none;
+    color: var(--accent-text);
 }
 
 .acv-role-picker__effort-note {

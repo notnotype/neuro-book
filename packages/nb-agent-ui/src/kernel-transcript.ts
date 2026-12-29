@@ -134,12 +134,16 @@ export type KernelTranscript = {
     applyEvent(event: unknown): "leaf-changed" | null;
     /** 不进日志的帧：`delta`、`status`、`tool`。别的帧忽略。 */
     applyFrame(frame: unknown): void;
-    /** 发送之后、内核确认之前先显示的用户消息。`commandId` 用来和受理事件对上。 */
-    addOptimistic(message: {readonly id: string; readonly commandId: string; readonly text: string; readonly timestamp: number}): void;
+    /** 发送之后、内核确认之前先显示的用户消息。`commandId` 用来和受理事件对上；`queued` 为真时表示它发往队列（`steer`/`followup`），快照里已入队即撤掉。 */
+    addOptimistic(message: {readonly id: string; readonly commandId: string; readonly text: string; readonly timestamp: number; readonly queued?: boolean}): void;
     /** 发送被拒，或用户选择移除。 */
     removeOptimistic(id: string): void;
     /** 连接断开、结果未知。 */
     markOptimisticUnknown(id: string): void;
+    /** 重发发起时回到发送中状态。 */
+    markOptimisticPending(id: string): void;
+    /** 乐观消息是否还在（用于忽略重连快照或路径已确认后的迟到超时）。 */
+    hasOptimistic(id: string): boolean;
     messages(): readonly MessageView[];
     pending(): readonly KernelPending[];
     run(): KernelRun;
@@ -341,7 +345,7 @@ const IDLE_RUN: KernelRun = {status: "idle", phase: null, kind: null, startedAt:
 
 type LiveCall = {readonly id: string; readonly name: string; readonly toolId?: string; args: string};
 type Live = {request: number; next: number; text: string; thinking: string; calls: LiveCall[]; broken: boolean};
-type Optimistic = {readonly commandId: string; view: UserMessageView};
+type Optimistic = {readonly commandId: string; readonly queued: boolean; view: UserMessageView};
 
 /** 别的会话或宿主以自己的身份发来的话的发出者（`input`、`steer` 事件的 `by`，harness/runtime.md 输出 85）；用户发的没有。 */
 export type KernelIssuer = {readonly kind: "session"; readonly id: string} | {readonly kind: "host"; readonly source: {readonly plugin: string; readonly label: string; readonly ref?: string; readonly at?: number}};
@@ -969,7 +973,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 return true;
             case "inputQueued": {
                 const item = queuedOf(data, {state: data.state});
-                if (item !== null) queue = [...queue, item];
+                if (item !== null) {
+                    queue = [...queue, item];
+                    // 结果未知的排队发话若实已进队（回复丢了、帧先到或重连补上），撤掉未确认的乐观消息，由排队区显示。
+                    if (item.commandId !== undefined) optimistic = optimistic.filter((entry) => !(entry.commandId === item.commandId && entry.view.delivery === "unknown"));
+                }
                 return true;
             }
             case "inputEdited": {
@@ -1198,6 +1206,12 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 return queued === null ? [] : [queued];
             }) : [];
             dropOptimisticFor(queue.filter((item) => item.state === "held"));
+            const queuedIds = new Set(queue.flatMap((item) => (item.commandId === undefined ? [] : [item.commandId])));
+            // 队列快照已确认入队：之前标为 unknown 的、以及本来发往队列（steer/followup）的在途乐观消息一并撤掉，交由排队区展示；
+            // 仅保留合并发送且等前面宿主消息跑完的 `pending` 乐观消息（需显示“前面还有 N 条”）。
+            if (queuedIds.size > 0) {
+                optimistic = optimistic.filter((entry) => !((entry.view.delivery === "unknown" || entry.queued) && queuedIds.has(entry.commandId)));
+            }
             notices = Array.isArray(snapshot.notices) ? snapshot.notices.flatMap((item) => {
                 const notice = noticeOf(item);
                 return notice === null ? [] : [notice];
@@ -1270,8 +1284,8 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             }
         },
 
-        addOptimistic({id, commandId, text, timestamp}) {
-            optimistic = [...optimistic, {commandId, view: {kind: "user", id, timestamp, intent: "normal", blocks: text === "" ? [] : [{kind: "text", text}], contentOmitted: false, delivery: "pending"}}];
+        addOptimistic({id, commandId, text, timestamp, queued}) {
+            optimistic = [...optimistic, {commandId, queued: queued === true, view: {kind: "user", id, timestamp, intent: "normal", blocks: text === "" ? [] : [{kind: "text", text}], contentOmitted: false, delivery: "pending"}}];
             touched();
         },
         removeOptimistic(id) {
@@ -1281,6 +1295,13 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         markOptimisticUnknown(id) {
             optimistic = optimistic.map((item) => (item.view.id === id ? {...item, view: {...item.view, delivery: "unknown"}} : item));
             touched();
+        },
+        markOptimisticPending(id) {
+            optimistic = optimistic.map((item) => (item.view.id === id ? {...item, view: {...item.view, delivery: "pending"}} : item));
+            touched();
+        },
+        hasOptimistic(id) {
+            return optimistic.some((item) => item.view.id === id);
         },
 
         messages() {

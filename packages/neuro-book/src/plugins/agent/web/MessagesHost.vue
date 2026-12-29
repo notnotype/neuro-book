@@ -105,8 +105,10 @@ const placement = computed((): MessagesSegmentPlacement => {
 const expanded = computed(() => rail?.expanded.value === true);
 /** 停靠着、区域隐藏或拖到零（视图此刻不可见）：“当前”退成弱描边。 */
 const weak = computed(() => placement.value.kind === "rail" && !props.context.visible.value);
-/** 名单的搜索词：视图段收起时列表拿掉，留在这里。 */
+/** 名单的搜索词：视图段收起时列表拿掉，留在这里；同步给 `chat-trees` 让搜索框同时搜聊天标题。 */
 const botQuery = ref("");
+watch(botQuery, (query) => props.trees.setSearchQuery(query), {immediate: true});
+onBeforeUnmount(() => props.trees.setSearchQuery(""));
 
 // ─── 联系人、选择与“看到”（`messages-model.ts`） ─────────────────────────
 
@@ -216,8 +218,9 @@ watch([focusWanted, cover], ([wanted, current]) => {
 
 function openContact(key: string): void {
     stageAutoOpened = null;
-    // 盖着委托单时点它就是要看聊天，已经开着那一场也一样。
+    // 盖着委托单或记忆文件时点它就是要看聊天，已经开着那一场也一样。
     props.conversation.delegates?.hide();
+    props.conversation.botFiles?.hide();
     void model.openContact(key);
     void revealAndFocus();
 }
@@ -226,6 +229,7 @@ function openContact(key: string): void {
 function openChat(sessionId: string): void {
     stageAutoOpened = null;
     props.conversation.delegates?.hide();
+    props.conversation.botFiles?.hide();
     // 认出是哪一场之前聊天区还是上一场，那时给的焦点会跟着旧的输入框丢掉。
     void revealAndFocus(model.openChat(sessionId));
 }
@@ -345,7 +349,7 @@ defineExpose({
                     <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
                 </div>
                 <Transition name="contact-cover-fade">
-                    <ContactCover v-if="cover !== null" :cover="cover" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList()" />
+                    <ContactCover v-if="cover !== null" :cover="cover" :window-drag="ownHead" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList()" />
                 </Transition>
             </div>
         </AgentMessages>
