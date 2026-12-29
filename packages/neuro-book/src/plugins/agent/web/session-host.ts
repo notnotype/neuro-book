@@ -222,6 +222,13 @@ export function activeCallsOf(tree: readonly TreeItem[], jobs: readonly JobItem[
     ])].sort();
 }
 
+export interface ProfileModelOverride {
+    /** `<服务商>/<模型>`：与 `role` 同在时优先，与后端 `chooseModel` 一致直接按模型引用解析（不走 `role:*`）。 */
+    readonly model?: string;
+    /** 角色 id（如 `"deep"`）：`model` 未设置时覆盖岗位声明的默认角色。 */
+    readonly role?: string;
+}
+
 export interface SessionHostDeps {
     readonly remote: SessionsRemote;
     /** 归属插件登记的单数地址（resources.md 输出 22）：消息里的 `bot://` 这类地址按打开的会话的归属改写。 */
@@ -269,8 +276,8 @@ export interface SessionHostDeps {
     readonly providers: () => ModelNoticeInput["providers"];
     /** 角色当前绑定的模型引用（`<服务商>/<模型>`）；未绑定或未知时为 null。 */
     readonly roleModel?: (roleId: string) => string | null;
-    /** 岗位在用户/作品设置里覆盖的 `model`（`role:<角色>` 或 `<服务商>/<模型>`）；未配置时为 null。 */
-    readonly profileModel?: (profile: string) => string | null;
+    /** 岗位在用户设置里覆盖的模型与角色（`profileSettings[profile]`）；未配置时为 null。 */
+    readonly profileModel?: (profile: string) => ProfileModelOverride | null;
     /** 按引用查模型行（含已停用的行）；未读到时为 undefined，不存在时为 null。 */
     readonly lookupModel?: ModelNoticeInput["lookupModel"];
     /** 登记当前会话直接选中的模型引用，供选用数据按引用补齐模型行（含已停用的行）。 */
@@ -2695,15 +2702,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return `${settings.model ?? ""}\u0000${modelId}\u0000${provider?.connection ?? ""}\u0000${provider?.loginState ?? ""}`;
     }
 
-    /** 当前会话不经角色、直接指定的模型引用（会话自身选了具体模型，或会话跟随默认且岗位在设置里直接指了具体模型）；走角色时为 null。 */
+    /** 当前会话不经角色、直接指定的模型引用（会话自身选了具体模型，或会话跟随默认且岗位在设置里直接指了 `model`）；走角色时为 null。 */
     function directModelReferenceOf(meta: ReturnType<KernelTranscript["meta"]> | undefined): string | null {
         const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
         if (chosen !== null && chosen !== "") {
             return roleOfReference(chosen) === null ? chosen : null;
         }
-        const configured = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
-        if (configured !== null && configured !== "") {
-            return roleOfReference(configured) === null ? configured : null;
+        const override = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
+        if (override?.model !== undefined && override.model !== "") {
+            return override.model;
         }
         return null;
     }
@@ -2717,12 +2724,13 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (failure?.role !== undefined) {
             return deps.roleModel?.(failure.role) ?? null;
         }
-        const configured = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
-        if (configured !== null && configured !== "") {
-            const role = roleOfReference(configured);
-            return role === null ? configured : deps.roleModel?.(role) ?? null;
+        const override = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
+        if (override?.model !== undefined && override.model !== "") {
+            return override.model;
         }
-        const role = deps.profiles().find((item) => item.key === meta?.profile)?.role ?? "main";
+        const role = override?.role !== undefined && override.role !== ""
+            ? override.role
+            : deps.profiles().find((item) => item.key === meta?.profile)?.role ?? "main";
         return deps.roleModel?.(role) ?? null;
     }
 
@@ -2847,7 +2855,13 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
          * “跟随默认”会用哪个角色。正跟随着时看内核这次解析走到的（Profile 设置里改过角色的也算进去了；直接指定了模型的没有角色），
          * 会话自己选了模型时没有这次解析，取 Profile 声明的。
          */
-        const followed = (settings.model ?? null) === null && model?.ok === true ? model.role : profile?.role ?? "main";
+        const profileOverride = meta?.profile === undefined ? null : deps.profileModel?.(meta.profile) ?? null;
+        const fallbackRole = profileOverride?.model !== undefined && profileOverride.model !== ""
+            ? undefined
+            : profileOverride?.role !== undefined && profileOverride.role !== ""
+                ? profileOverride.role
+                : profile?.role ?? "main";
+        const followed = (settings.model ?? null) === null && model?.ok === true ? model.role : fallbackRole;
         const defaultRole = followed === undefined ? null : roleReference(followed);
         const roles = (deps.roles() ?? []).map((role): ComposerRoleView => ({
             key: role.key,
@@ -3012,13 +3026,29 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         else modelEpoch += 1;
     }, {flush: "sync"});
 
+    // 岗位设置里的默认模型或角色换了：同样重读当前会话解析到的模型（打开会话与刚拿到首份快照填上 profile 时不额外重取）。
+    const stopWatchingProfileModel = watch(() => {
+        void revision.value;
+        const id = current?.id ?? "";
+        const profile = current?.transcript.meta()?.profile ?? "";
+        const override = deps.profileModel?.(profile) ?? null;
+        return {id, profile, model: override?.model ?? "", role: override?.role ?? ""};
+    }, (now, was) => {
+        if (was === undefined) return;
+        if (now.id !== was.id) return;
+        if (was.profile === "" && now.profile !== "") return;
+        if (now.profile !== "" && now.model === was.model && now.role === was.role) return;
+        if (current !== null && !current.loading) void refreshModel(current);
+        else modelEpoch += 1;
+    }, {flush: "sync"});
+
     // 当前会话不经角色、直接选了某个模型引用（含会话跟随默认但岗位在设置里直接指了模型）时，登记给选用数据，以便该模型被停用后仍能查到名字并支持一步重新启用。
     const stopWatchingDirectModel = watch(() => {
         void revision.value;
         return directModelReferenceOf(current?.transcript.meta());
     }, (directRef) => {
         deps.wantModelReference?.(directRef);
-    }, {immediate: true});
+    }, {immediate: true, flush: "sync"});
 
     let borrowers = 0;
     let cancelRelease: (() => void) | null = null;
@@ -3133,7 +3163,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             flushDraft();
             disposed = true;
             stopWatchingModels();
+            stopWatchingProfileModel();
             stopWatchingDirectModel();
+            deps.wantModelReference?.(null);
             stopWatchingSeen();
             stopWatchingReminders();
             for (const entry of reminderBusy.values()) entry.cancel?.();

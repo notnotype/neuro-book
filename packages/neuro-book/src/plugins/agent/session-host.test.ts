@@ -3268,8 +3268,32 @@ describe("中断、设置与模型（输出 7–9）", () => {
         await until("解除后继续顺利拿到回复", () => assistants(h.ctx().messages).some((item) => item.text.includes("第五章衔接已看完")));
     });
 
-    test("岗位在 profileSettings 直接指定模型引用时：targetReference 精准指向岗位模型，不误排除主力可用模型、也不误启其它停用模型", async () => {
-        const w = await world({"nbook.agent/profileSettings": {[PROFILE]: {model: "local/profile-off"}}});
+    test("岗位在 profileSettings 覆盖 model 或 role 时：对齐后端解析顺序（model 不走 role:*、role 走角色绑定），且 profileSettings 变化即时刷新会话模型并清理旧直接引用监听", async () => {
+        const baseModels = localModelSettings(endpoint.baseUrl, {compactionRole: true});
+        const w = await world({
+            "nbook.models/providers": [{
+                id: "local",
+                kind: "custom",
+                name: "本机",
+                baseUrl: endpoint.baseUrl,
+                api: "openai-completions",
+                auth: "none",
+                models: [
+                    {id: "m", enabled: true, contextWindow: 32_000},
+                    {id: "profile-off", enabled: false, contextWindow: 32_000},
+                    {id: "deep-off", enabled: false, contextWindow: 32_000},
+                ],
+            }],
+            "nbook.models/roles": {
+                items: ((baseModels["nbook.models/roles"] as {items: {id: string; model: string | null}[]}).items).map((item) => (
+                    item.id === "deep" ? {...item, model: "local/deep-off"} : item
+                )),
+            },
+            "nbook.agent/profileSettings": {[PROFILE]: {model: "local/profile-off"}},
+        });
+        const profileOverrides = shallowRef<Readonly<Record<string, {readonly model?: string; readonly role?: string}>>>({
+            [PROFILE]: {model: "local/profile-off"},
+        });
         const wantedRefs: Array<string | null> = [];
         const enabledCalls: string[] = [];
         const h = await harness(w, {
@@ -3278,15 +3302,18 @@ describe("中断、设置与模型（输出 7–9）", () => {
                 {key: "local/m", label: "Main Usable", supportsImages: false, groupId: "local"},
             ],
             providers: () => [{id: "local", name: "本机", connection: "conn-1"}],
-            // role:main 绑着可用的 local/m（另设 role:deep 绑着另一个停用模型，确认两者都不会被张冠李戴）。
-            roleModel: (roleId) => (roleId === "main" ? "local/m" : roleId === "deep" ? "local/other-off" : null),
-            profileModel: (profile) => (profile === PROFILE ? "local/profile-off" : null),
+            // role:main 绑着可用的 local/m；role:deep 绑着已停用的 local/deep-off。
+            roleModel: (roleId) => (roleId === "main" ? "local/m" : roleId === "deep" ? "local/deep-off" : null),
+            profileModel: (profile) => {
+                const all = profileOverrides.value;
+                return profile === "" ? null : all[profile] ?? null;
+            },
             wantModelReference: (ref) => void wantedRefs.push(ref),
             lookupModel: (ref) => (
                 ref === "local/profile-off"
                     ? {name: "Profile Direct Off", enabled: false, status: "ok"}
-                    : ref === "local/other-off"
-                        ? {name: "Wrong Role Off", enabled: false, status: "ok"}
+                    : ref === "local/deep-off"
+                        ? {name: "Deep Role Off", enabled: false, status: "ok"}
                         : undefined
             ),
             enableModel: async (ref) => {
@@ -3294,21 +3321,56 @@ describe("中断、设置与模型（输出 7–9）", () => {
                 return true;
             },
         });
-        expect(await h.host.create(PROFILE)).not.toBeNull();
+        const createdId = await h.host.create(PROFILE);
+        expect(createdId).not.toBeNull();
         await until("岗位直指停用模型的眉区出现", () => h.ctx().availability.status === "profile-unavailable");
 
-        expect(wantedRefs).toContain("local/profile-off");
+        // 1. setting.model 直指模型：登记直接引用监听，不误排除 role:main 绑着的可用模型 local/m，点“重新启用”开启 local/profile-off。
+        expect(wantedRefs.at(-1)).toBe("local/profile-off");
         expect(h.ctx().availability).toMatchObject({
             status: "profile-unavailable",
             title: "当前模型 Profile Direct Off 已停用",
             actions: [{id: "enable-model", label: "重新启用"}],
-            // role:main 绑着的可用模型 local/m 绝不被误排除出推荐列表！
             alternatives: [{modelKey: "local/m", label: "Main Usable"}],
         });
-
         h.host.act({type: "availability.act", action: "enable-model"});
         await until("重新启用的是岗位直指模型", () => enabledCalls.length === 1);
         expect(enabledCalls).toEqual(["local/profile-off"]);
+
+        // 2. 若 setting.model 被手写成 "role:main"，与后端 resolveReference 一致按字面引用处理，绝不误认成 role:main 绑着的 local/m。
+        profileOverrides.value = {[PROFILE]: {model: "role:main"}};
+        expect(wantedRefs.at(-1)).toBe("role:main");
+        expect(h.ctx().availability).toMatchObject({
+            status: "profile-unavailable",
+            alternatives: [{modelKey: "local/m", label: "Main Usable"}],
+        });
+
+        // 3. 在 Profile 设置页把岗位改为角色覆盖（{role: "deep"}，models 列表本身不变）：
+        // 先让服务端重载设置文件，再推送给窗口的 profileModel，验证宿主清理直接引用监听（wantModelReference(null)）并自动 refreshModel 切到 Deep Role Off。
+        const file1 = JSON.parse(await readFile(w.settings.userFile, "utf8")) as Record<string, unknown>;
+        file1["nbook.agent/profileSettings"] = {[PROFILE]: {role: "deep"}};
+        await writeFile(w.settings.userFile, JSON.stringify(file1));
+        await until("服务端重载 role:deep", async () => {
+            w.settings.clock.advance(RELOAD_DELAY_MS);
+            const snap = await h.client.snapshot({sessionId: createdId!});
+            return snap.ok && !snap.value.model.ok && (snap.value.model as {role?: string}).role === "deep";
+        });
+        profileOverrides.value = {[PROFILE]: {role: "deep"}};
+        expect(wantedRefs.at(-1)).toBeNull();
+        await until("宿主随 profileSettings 变化自动刷新为 Deep Role Off", () => h.ctx().availability.title === "当前模型 Deep Role Off 已停用");
+        expect(h.ctx().availability.alternatives).toEqual([{modelKey: "local/m", label: "Main Usable"}]);
+
+        // 4. 再清空岗位覆盖（回到默认主力角色 main）：不改 models 也能自动刷新会话快照，availability 立即恢复 ready。
+        const file2 = JSON.parse(await readFile(w.settings.userFile, "utf8")) as Record<string, unknown>;
+        file2["nbook.agent/profileSettings"] = {};
+        await writeFile(w.settings.userFile, JSON.stringify(file2));
+        await until("服务端重载空 profileSettings", async () => {
+            w.settings.clock.advance(RELOAD_DELAY_MS);
+            const snap = await h.client.snapshot({sessionId: createdId!});
+            return snap.ok && snap.value.model.ok;
+        });
+        profileOverrides.value = {};
+        await until("清空岗位覆盖后会话模型自动刷新恢复就绪", () => h.ctx().availability.status === "ready" && h.ctx().composer.effectiveModel === "Main Usable");
     });
 
     test("归档：显示原因，能恢复", async () => {

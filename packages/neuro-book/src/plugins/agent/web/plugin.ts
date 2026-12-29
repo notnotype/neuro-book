@@ -1032,7 +1032,16 @@ export const agentBrowserPlugin: PluginDefinition = {
                         connection: provider.connection,
                     })) ?? null,
                     roleModel: (roleId) => modelsSnapshot.value?.roles.find((role) => role.id === roleId)?.model ?? null,
-                    profileModel: (profile) => settings.get(agentSettings.settings.profileSettings)[profile]?.model ?? null,
+                    profileModel: (profile) => {
+                        const all = settings.get(agentSettings.settings.profileSettings);
+                        if (profile === "") return null;
+                        const entry = all[profile];
+                        if (entry === undefined) return null;
+                        return {
+                            ...(entry.model === undefined ? {} : {model: entry.model}),
+                            ...(entry.role === undefined ? {} : {role: entry.role}),
+                        };
+                    },
                     lookupModel: (reference) => profileLookup.value.get(reference),
                     wantModelReference: (reference) => {
                         if (reference === null) {
