@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch3-plot",
+    "answerId": "20261229T110400106Z-de3130ef",
+    "artifactVersion": 1,
+    "contentHash": "136a466b755d767188e0e74818efe79b5894f7732aa3fd5e33ff3d57ae13b879",
+    "submittedAt": "2026-12-29T11:03:59.820Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-b3-plot-merge": "merge"
+    },
+    "comments": {},
+    "note": null
+}
