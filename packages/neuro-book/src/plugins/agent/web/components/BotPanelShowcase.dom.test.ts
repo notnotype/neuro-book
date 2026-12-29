@@ -2,6 +2,8 @@ import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {nextTick} from "vue";
 
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
 import {agentCatalogs} from "../text";
 import {hostTextProvides} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
@@ -57,7 +59,7 @@ describe("BotPanelShowcase 完整 Bot 面板整体画布", () => {
         wrapper.unmount();
     });
 
-    it("question、running、files、subchat 四个场景各挂载对应真实视图并可交互切换", async () => {
+    it("question、running、subchat 三个场景各挂载对应真实视图并可交互切换", async () => {
         const q = mountShowcase("question");
         expect(q.findAll("[data-question-option]").length).toBe(4);
         // 单题单选提问卡省略卡内“其他”框与未选死灰提交按钮
@@ -70,13 +72,6 @@ describe("BotPanelShowcase 完整 Bot 面板整体画布", () => {
         expect(r.find("[data-subagent-batch]").exists()).toBe(true);
         expect(r.find("[data-approval-decision]").exists()).toBe(false);
         r.unmount();
-
-        const f = mountShowcase("files");
-        expect(f.find("[data-bot-files]").exists()).toBe(true);
-        await f.get("[data-bot-file-item='星瑕词表与地名.md']").trigger("click");
-        await nextTick();
-        expect(f.get("[data-bot-files-preview]").text()).toContain("断霜津");
-        f.unmount();
 
         const s = mountShowcase("subchat");
         expect(s.get("[data-subchat-title]").text()).toBe("第二卷时间线核对");
@@ -117,6 +112,45 @@ describe("BotPanelShowcase 完整 Bot 面板整体画布", () => {
         await nextTick();
         expect(wrapper.find("[data-agent-delegates]").exists()).toBe(false);
         expect(wrapper.find("[data-bot-files]").exists()).toBe(false);
+        wrapper.unmount();
+    });
+
+    it("files 场景走完整一圈：检索、开抽页、就地改、Ctrl+S 保存后目录摘要跟着变；files-empty 写空态", async () => {
+        const wrapper = mountShowcase("files");
+        const glossary = "[data-bot-file-item='星瑕词表与地名.md']";
+        await waitUntil("目录读完", () => wrapper.find(glossary).exists() && wrapper.get(glossary).text().includes("断霜津"));
+        await wrapper.get("[data-bot-files-search] input").setValue("漕运");
+        expect(wrapper.findAll("[data-bot-file-item]").map((row) => row.attributes("data-bot-file-item"))).toEqual(["星瑕词表与地名.md"]);
+        await wrapper.get(glossary).trigger("click");
+        expect(wrapper.get("[data-bot-files-preview]").text()).toContain("断霜津");
+        await wrapper.get("[data-bot-files-edit]").trigger("click");
+        const area = wrapper.get("[data-bot-files-editor] textarea");
+        await area.setValue("改过的词表：漕运归货栈管。");
+        await area.trigger("keydown", {key: "s", ctrlKey: true});
+        await waitUntil("回到阅读", () => wrapper.find("[data-bot-files-saved]").exists() && wrapper.find("[data-bot-files-preview]").exists());
+        expect(wrapper.get("[data-bot-files-preview]").text()).toContain("改过的词表");
+        expect(wrapper.get(glossary).text()).toContain("改过的词表");
+        wrapper.unmount();
+
+        const empty = mountShowcase("files-empty");
+        await waitUntil("空态", () => empty.find("[data-bot-files-empty]").exists());
+        empty.unmount();
+    });
+
+    it("输入框是完整的一套：模式、审批、模型角色、上下文、附件入口都在；发出去开始跑，能停；两种视图能换", async () => {
+        const wrapper = mountShowcase("subchat");
+        for (const action of ["mode", "approval", "plus", "send"]) expect([action, wrapper.find(`[data-composer-action='${action}']`).exists()]).toEqual([action, true]);
+        await wrapper.get("[data-composer-action='mode']").trigger("click");
+        expect(wrapper.get("[data-composer-action='mode']").text()).toBe("讨论");
+        await wrapper.get("[data-agent-composer] textarea").setValue("那就改成三日未眠");
+        await wrapper.get("[data-composer-action='send']").trigger("click");
+        await nextTick();
+        expect(wrapper.get("[data-agent-stream]").text()).toContain("那就改成三日未眠");
+        await wrapper.get("[data-composer-action='stop']").trigger("click");
+        expect(wrapper.find("[data-composer-action='stop']").exists()).toBe(false);
+
+        await wrapper.get("[data-header-views] [data-value='raw']").trigger("click");
+        expect(wrapper.findAll("[data-raw-kind]")).toHaveLength(3);
         wrapper.unmount();
     });
 });

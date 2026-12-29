@@ -26,7 +26,7 @@ const renderers: AgentViewRenderers = {
     promptTextView: PromptTextView,
 };
 
-const SCENES = new Set<BotPanelShowcaseScene>(["approval", "approval-third-party", "question", "running", "files", "subchat"]);
+const SCENES = new Set<BotPanelShowcaseScene>(["approval", "approval-third-party", "question", "running", "files", "files-empty", "subchat"]);
 const activeScene = computed<BotPanelShowcaseScene>(() => {
     const raw = (props.input?.props?.["scene"] as string | undefined) ?? props.scene;
     return SCENES.has(raw as BotPanelShowcaseScene) ? (raw as BotPanelShowcaseScene) : "approval";

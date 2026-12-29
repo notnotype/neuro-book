@@ -5,7 +5,7 @@
  * 副聊天 35px 极轻标题流、委托单、记忆与文件页、底部派活汇总条与展开态批准卡 / 提问卡装在同一块整屏画布里。
  * 全部挂载真实产品组件，供 Component Lab 与 `nbdev` 直嵌评审板整块点测。
  */
-import {computed, provide, ref, shallowRef, watch} from "vue";
+import {computed, onScopeDispose, provide, ref, shallowRef, watch} from "vue";
 import {Button} from "@notnotype/nb-ui/components";
 import {
     createAgentContext,
@@ -17,16 +17,13 @@ import {
     type AgentDelegatesView,
     type AgentDelegateView,
     type AgentViewAction,
-    type AgentWorkStepView,
     type AgentWorkTrayView,
     type AgentWorkView,
     type MessageView,
     type MessagesAddBot,
     type MessagesContactSection,
     type MessagesTreeAction,
-    type PendingApprovalView,
     type PendingInputView,
-    type PendingQuestionsView,
     type ToolCallView,
 } from "@notnotype/nb-agent-ui";
 import {
@@ -37,8 +34,12 @@ import {
     type AgentViewRenderers,
 } from "@notnotype/nb-agent-ui/vue";
 
+import {AGENT_MODE_NAMES} from "../../shared/permissions";
 import type {TreeItem} from "../../shared/subagents";
-import type {BotFileEntry, BotFilesView} from "../bot-files";
+import {createBotFiles} from "../bot-files";
+import type {BotFiles, BotFilesAction, BotFilesDeps} from "../bot-files";
+import type {OwnerProvider} from "../owner-providers";
+import {APPROVAL_OPTIONS} from "../session-settings";
 import {subagentContribution} from "../subagent-renderers";
 import {subagentStoreKey, toolActionKey, toolActionOf, type SubagentStore} from "../subagent-store";
 import type {SubchatBarView} from "../subchat-bar";
@@ -48,8 +49,25 @@ import BotFilesPane from "./BotFilesPane.vue";
 import SubagentBatchCard from "./SubagentBatchCard.vue";
 import SubagentCard from "./SubagentCard.vue";
 import SubchatBar from "./SubchatBar.vue";
+import {useShowcaseConversation} from "./showcase-conversation";
+import {createMemoryFiles} from "./showcase-files";
+import {
+    APPROVAL_LONG_DIFF,
+    APPROVAL_THIRD_PARTY,
+    AVATAR_AYAN,
+    AVATAR_LYRA,
+    AVATAR_NOVA,
+    AVATAR_XIAOMAN,
+    botFileSamples,
+    DELEGATE_STEPS,
+    LOOKUP_CALLS,
+    NOW,
+    QUESTION_ENDING,
+    RUNTIME,
+    triggerMenu,
+} from "./showcase-samples";
 
-export type BotPanelShowcaseScene = "approval" | "approval-third-party" | "question" | "running" | "files" | "subchat";
+export type BotPanelShowcaseScene = "approval" | "approval-third-party" | "question" | "running" | "files" | "files-empty" | "subchat";
 
 const props = withDefaults(defineProps<{
     scene?: BotPanelShowcaseScene;
@@ -61,156 +79,6 @@ const props = withDefaults(defineProps<{
 
 const t = useAgentPageText();
 
-// ─── 固定本地基准时间与几何矢量徽记（确定性视觉验收，不随宿主时区错位，也不用单字方块凑数） ──
-
-const NOW = new Date(2026, 11, 28, 10, 30, 0).getTime();
-
-function makeEmblem(bg: string, innerSvg: string): string {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="${bg}"/>${innerSvg}</svg>`;
-    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
-// 星璃：暖紫宣纸底 + 四角星芒与微光点
-const AVATAR_LYRA = makeEmblem(
-    "#ece4f4",
-    `<path d="M20 8.5L22.7 17.3L31.5 20L22.7 22.7L20 31.5L17.3 22.7L8.5 20L17.3 17.3Z" fill="#5e4282"/><circle cx="29.5" cy="11.5" r="1.8" fill="#8b6db0"/>`,
-);
-// 阿砚：暖赭宣纸底 + 镂空方印
-const AVATAR_AYAN = makeEmblem(
-    "#f3e6d8",
-    `<rect x="11" y="11" width="18" height="18" rx="4" stroke="#7c4b23" stroke-width="2.2"/><path d="M16 17.5H24M16 22.5H21.5" stroke="#7c4b23" stroke-width="2.2" stroke-linecap="round"/>`,
-);
-// 小满：竹青宣纸底 + 双叶枝芽
-const AVATAR_XIAOMAN = makeEmblem(
-    "#e1ede3",
-    `<path d="M20 30V16" stroke="#2f6644" stroke-width="2.2" stroke-linecap="round"/><path d="M20 21C14.5 21 12 17.5 12 13C16.5 13 20 15.5 20 21Z" fill="#2f6644"/><path d="M20 18.5C25 18.5 28 15.5 28 11C23.5 11 20 13.5 20 18.5Z" fill="#4f8b63"/>`,
-);
-// 新星：浅青宣纸底 + 轨道星核
-const AVATAR_NOVA = makeEmblem(
-    "#e0eaf4",
-    `<circle cx="20" cy="20" r="4.2" fill="#2c567d"/><ellipse cx="20" cy="20" rx="11.5" ry="5.5" transform="rotate(-28 20 20)" stroke="#2c567d" stroke-width="1.8"/><circle cx="29.2" cy="14.6" r="1.8" fill="#4f7ea8"/>`,
-);
-
-// ─── 写实《星瑕》第 42 章《残炉》清样对比文本（多段，专验展开滚动高度与渐隐） ───
-
-const CHAPTER_BEFORE = [
-    "# 第四十二章 残炉",
-    "",
-    "霜渡北岸的灯火一盏接一盏熄了，只剩码头边半截石碑浸在薄雾里。",
-    "他低头看着掌心，觉得心里非常后悔，早知道就不该把半枚星玦留在北岸，如今连累陆霜也陷入险境，一时竟不知该往哪边走。",
-    "残炉里的灰还剩半点余温，隔着焦木映在他的眉骨上。",
-    "风从破窗灌进来，吹得案头的灯火晃动了一下。沈砚站起身来说：“我们必须天亮前赶到霜渡，否则一切都晚了。”",
-    "廊下的铜铃隔着雾气响了三声，声音闷在湿冷的水汽里，传不到对岸。",
-    "陆霜把包袱里的半册旧账收进怀里，抬头看了他一眼，似乎想问那枚星玦的下落，却又把话咽了回去。",
-    "“北岸的渡船子时就停了，”她说，“真要过去，只能走上游那段废弃的纤道。”",
-    "沈砚没有立刻答应，只是伸手拨了拨炉底快要熄灭的炭灰，心里盘算着这一路可能碰上的巡夜。",
-    "窗外的雾越压越低，连瓦檐滴水的声响都变得格外清晰。",
-    "他合上衣襟，回头又望了残炉一眼，迈步踏上南向的石阶。",
-].join("\n");
-
-const CHAPTER_AFTER = [
-    "# 第四十二章 残炉",
-    "",
-    "断霜津北岸的灯火一盏接一盏熄了，只剩码头边半截石碑浸在薄雾里。",
-    "他摊开掌心，指缝里还粘着北岸带回的冷霜。半枚星玦既已押在渡口，此刻再想退路，只剩炉灰里那截烧断的银簪。",
-    "残炉里的灰还剩半点余温，隔着焦木映在他的眉骨上。",
-    "穿堂风掠过残垣，炉底最后一星余烬明灭两下，映亮他半侧眉骨。沈砚收指入袖，只吐出五个字：“天亮前，过津。”",
-    "廊下的铜铃隔着雾气响了三声，声音闷在湿冷的水汽里，传不到对岸。",
-    "陆霜把半册旧账按进襟内，目光在他空荡荡的腕间停了一瞬，终究没问星玦去了哪里。",
-    "“北岸的渡船子时就停了，”她收紧披风系带，“真要过去，只能走上游那段废弃的纤道。”",
-    "沈砚弯腰捻熄炉边最后一截残香，火光收尽，屋里只余门缝漏进的一线霜色。",
-    "窗外的雾越压越低，连瓦檐滴水的声响都变得格外清晰。",
-    "他合上衣襟，没有回头，转身踏上南向的石阶。",
-].join("\n");
-
-const APPROVAL_LONG_DIFF: PendingApprovalView = {
-    kind: "approval",
-    id: "ap-ch42-edit",
-    toolCallId: "tc-ap-edit",
-    tool: "edit",
-    toolId: "nbook.agent.edit",
-    args: {path: "projects://starflaw/正文/第42章_残炉.md"},
-    preview: {
-        state: "ready",
-        files: [{address: "projects://starflaw/正文/第42章_残炉.md", kind: "diff", before: CHAPTER_BEFORE, after: CHAPTER_AFTER}],
-    },
-};
-
-const APPROVAL_THIRD_PARTY: PendingApprovalView = {
-    kind: "approval",
-    id: "ap-mcp-find",
-    toolCallId: "tc-ap-mcp",
-    tool: "find",
-    toolId: "mcp__github__find",
-    reason: "第三方插件工具执行前须由你核对完整名称与参数",
-    args: {
-        repository: "starflaw/research-notes",
-        query: "断霜津 渡口 铜铃",
-        branch: "vol2-draft",
-        includeArchived: false,
-    },
-    preview: {state: "ready", files: []},
-};
-
-const QUESTION_ENDING: PendingQuestionsView = {
-    kind: "question",
-    id: "q-ch42-ending",
-    toolCallId: "tc-q-ending",
-    questions: [
-        {
-            question: "第 42 章《残炉》结尾怎么收，更贴第二卷的主线节奏？",
-            options: [
-                {label: "留暗线：南向石阶尽头响起第四声铜铃", description: "呼应第一卷渡口旧账，把追兵压在幕后不点破。"},
-                {label: "干脆收束：沈砚踏入雾中，章末不再加新意象", description: "情绪落稳，把悬念留到第 43 章开篇的纤道对峙。"},
-                {label: "补陆霜半句独白：点明银簪与北岸旧约的关系", description: "让读者提前看清两人并非初次联手，降低前文理解门槛。"},
-                {label: "切一笔北岸反视角：炉灰熄尽时有人推开破门", description: "加快第二卷后半段追逃张力，节奏更像悬疑群像。"},
-            ],
-        },
-    ],
-};
-
-// ─── Bot 记忆与文件预设内容 ────────────────────────────────────────────────
-
-const BOT_FILE_CONTENTS: Readonly<Record<string, string>> = {
-    "bots://lyra/PERSONA.md": [
-        "# 星璃 · 长篇统筹与润色搭档",
-        "",
-        "负责《星瑕》全书设定一致性、人物口吻把关与章节精修。",
-        "",
-        "## 工作习惯",
-        "- 动笔改正文前先核对第一卷与设定集里的地名、称谓与器物归属。",
-        "- 沈砚的心理描写偏克制，少用“觉得心里非常后悔”这类直白抒情，多落到手指、器物与停顿。",
-        "- 多路核查任务优先派子代理并行跑，回执汇总后一次性给清样。",
-    ].join("\n"),
-    "bots://lyra/memory/星瑕词表与地名.md": [
-        "# 星瑕词表与地名校对",
-        "",
-        "- **断霜津**：第一卷第 7 章、第 14 章均写作“断霜津”（勿误作“霜渡”）。",
-        "- **半枚星玦**：沈砚在北岸押下的信物，与残炉中烧断的银簪互为对照。",
-        "- **北岸渡船**：子时停渡，此后仅能走上游废弃纤道。",
-    ].join("\n"),
-    "bots://lyra/memory/沈砚对白口吻笔记.md": [
-        "# 沈砚对白与动作口吻",
-        "",
-        "1. 句长偏短，危急处常以四至六字收住（如“天亮前，过津。”）。",
-        "2. 情绪外化依靠手部小动作：收指入袖、捻熄残香、按住剑柄。",
-        "3. 对陆霜留有三分余地，不把底牌在对话里一次说透。",
-    ].join("\n"),
-    "bots://lyra/memory/第二卷伏笔追踪.md": [
-        "# 第二卷待回收伏笔",
-        "",
-        "- [x] 第 14 章炉灰银簪 → 已在第 42 章中段照应。",
-        "- [ ] 廊下铜铃三声与第四声余响 → 视第 42 章结尾定稿决定是否提前。",
-        "- [ ] 陆霜怀里的半册旧账 → 留待第 44 章对质时摊开。",
-    ].join("\n"),
-};
-
-const BOT_MEMORY_FILES: readonly BotFileEntry[] = [
-    {kind: "memory-file", id: "星瑕词表与地名.md", name: "星瑕词表与地名.md", address: "bots://lyra/memory/星瑕词表与地名.md"},
-    {kind: "memory-file", id: "沈砚对白口吻笔记.md", name: "沈砚对白口吻笔记.md", address: "bots://lyra/memory/沈砚对白口吻笔记.md"},
-    {kind: "memory-file", id: "第二卷伏笔追踪.md", name: "第二卷伏笔追踪.md", address: "bots://lyra/memory/第二卷伏笔追踪.md"},
-];
-
 // ─── 注册表与子代理存储（供真实 SubagentBatchCard 渲染 3 路派活条） ──────────
 
 const registry = createAgentViewRegistry([
@@ -218,8 +86,33 @@ const registry = createAgentViewRegistry([
     subagentContribution({card: SubagentCard, batch: SubagentBatchCard}),
 ]);
 
+/** 每场聊天各一份输入框：换聊天时没发出去的字、排队的话都留在原来那场。 */
+const newConversation = () => useShowcaseConversation({
+    now: () => NOW,
+    phase: "正在思考",
+    held: "你停止了这一轮",
+    initial: () => ({
+        ...RUNTIME,
+        modes: [
+            {key: "normal", label: AGENT_MODE_NAMES.normal["zh-CN"], icon: "i-lucide-feather"},
+            {key: "discuss", label: AGENT_MODE_NAMES.discuss["zh-CN"], icon: "i-lucide-messages-square"},
+            {key: "plan", label: AGENT_MODE_NAMES.plan["zh-CN"], icon: "i-lucide-clipboard-list"},
+        ],
+        mode: "normal",
+        approval: {value: "ask", options: [...APPROVAL_OPTIONS]},
+        resume: null,
+        queued: [],
+        attachments: [],
+        recall: ["把第 41 章结尾的“四日未眠”改成“三日未眠”。"],
+        draft: {text: "", version: 0},
+    }),
+});
+const mainConversation = newConversation();
+const subConversation = newConversation();
+
 const services: AgentConversationServices = {
-    resolveTriggerMenu: () => ({items: []}),
+    resolveTriggerMenu: triggerMenu,
+    resolveAttachmentUrl: (target) => mainConversation.attachmentUrl(target) ?? subConversation.attachmentUrl(target),
 };
 
 // ─── 场景交互状态 ──────────────────────────────────────────────────────────
@@ -229,11 +122,11 @@ const botQuery = ref("");
 const activeFace = ref<"chat" | "delegates" | "files">("chat");
 const activeSessionId = ref("session-lyra-main");
 const subchatTitle = ref("第二卷时间线核对");
-const selectedFileAddress = ref("bots://lyra/PERSONA.md");
 const selectedDelegateId = ref<string | null>(null);
 const addBotOpen = ref(false);
-const draftVersion = ref(0);
 const actionNotice = ref<string | null>(null);
+/** 盖着一页时的短提示：输入框上面那条被盖住了，几秒后自己收起。 */
+const coverNotice = ref<string | null>(null);
 const resetSeq = ref(0);
 
 const lyraTreeOpen = ref(true);
@@ -241,22 +134,76 @@ const lyraMainWorksOpen = ref(true);
 const otherTreeOpen = ref<Record<string, boolean>>({});
 const extraLyraChats = shallowRef<readonly {readonly sessionId: string; readonly title: string; readonly at: number}[]>([]);
 const pendingItems = shallowRef<PendingInputView[]>([]);
-const mainExtraMessages = shallowRef<MessageView[]>([]);
-const subchatExtraMessages = shallowRef<MessageView[]>([]);
+
+// ─── 记忆与文件：真实的 createBotFiles，磁盘换成内存 ─────────────────────────
+
+const NOTICE_MS = 2_400;
+const timers = new Set<ReturnType<typeof setTimeout>>();
+function later(run: () => void): () => void {
+    const timer = setTimeout(() => {
+        timers.delete(timer);
+        run();
+    }, NOTICE_MS);
+    timers.add(timer);
+    return () => {
+        clearTimeout(timer);
+        timers.delete(timer);
+    };
+}
+let clearNotice = (): void => undefined;
+function flash(text: string): void {
+    clearNotice();
+    coverNotice.value = text;
+    clearNotice = later(() => {
+        coverNotice.value = null;
+    });
+}
+
+const filesProvider = {
+    contacts: ref([{id: "lyra", name: "星璃", avatar: AVATAR_LYRA}]),
+    files: () => ({persona: "bots://lyra/persona.md", memory: "bots://lyra", memories: "bots://lyra/memory"}),
+    reminders: () => [],
+} as unknown as OwnerProvider;
+const filesHost: BotFilesDeps["host"] = {sessionId: activeSessionId, owner: ref({plugin: "nbook.bots", id: "lyra"})} as unknown as BotFilesDeps["host"];
+
+function newBotFiles(scene: BotPanelShowcaseScene): BotFiles {
+    return createBotFiles({
+        host: filesHost,
+        providerOf: () => filesProvider,
+        files: createMemoryFiles(botFileSamples(scene === "files-empty"), () => NOW),
+        t,
+        locale: () => "zh-CN",
+        now: () => NOW,
+        later,
+        openFile: (file, address) => {
+            flash(file === "memory" ? "真机里会在资源管理器定位到这位 Bot 的目录" : `真机里会在主编辑器打开 ${address.split("/").at(-1) ?? address}`);
+        },
+    });
+}
+const botFiles = shallowRef<BotFiles>(newBotFiles(props.scene));
+const botFilesView = computed(() => botFiles.value.view.value);
+onScopeDispose(() => {
+    botFiles.value.dispose();
+    for (const timer of timers) clearTimeout(timer);
+});
 
 function initForScene(scene: BotPanelShowcaseScene): void {
-    activeFace.value = scene === "files" ? "files" : "chat";
+    const files = scene === "files" || scene === "files-empty";
+    botFiles.value.dispose();
+    botFiles.value = newBotFiles(scene);
+    if (files) botFiles.value.show();
+    activeFace.value = files ? "files" : "chat";
     activeSessionId.value = scene === "subchat" ? "session-lyra-sub1" : "session-lyra-main";
     subchatTitle.value = "第二卷时间线核对";
-    selectedFileAddress.value = "bots://lyra/PERSONA.md";
     selectedDelegateId.value = null;
     addBotOpen.value = false;
     actionNotice.value = null;
+    coverNotice.value = null;
     lyraTreeOpen.value = true;
     lyraMainWorksOpen.value = true;
     extraLyraChats.value = [];
-    mainExtraMessages.value = [];
-    subchatExtraMessages.value = [];
+    mainConversation.reset(scene === "running" ? {status: "running", phase: "等子代理回来", startedAt: NOW - 102_000} : {status: "idle", phase: ""});
+    subConversation.reset({status: "idle", phase: ""});
     if (scene === "approval") {
         pendingItems.value = [APPROVAL_LONG_DIFF];
     } else if (scene === "approval-third-party") {
@@ -425,6 +372,17 @@ const mainMessages = computed<MessageView[]>(() => {
         },
         {
             kind: "assistant",
+            id: "m-a0",
+            timestamp: NOW - 220_000,
+            status: "done",
+            text: "",
+            thinking: "先看清第 42 章现稿里地名出现了几处，再决定要不要翻第一卷。地名、伏笔、口吻三件事互不依赖，可以分开查。",
+            model: "claude-sonnet-4-5",
+            toolCalls: [...LOOKUP_CALLS],
+            contentOmitted: false,
+        },
+        {
+            kind: "assistant",
             id: "m-a1",
             timestamp: NOW - 3 * 60_000,
             status: "done",
@@ -446,7 +404,7 @@ const mainMessages = computed<MessageView[]>(() => {
             toolCalls: [],
             contentOmitted: false,
         },
-        ...mainExtraMessages.value,
+        ...mainConversation.sent.value,
     ];
 });
 
@@ -471,7 +429,7 @@ const subchatMessages = computed<MessageView[]>(() => [
         toolCalls: [],
         contentOmitted: false,
     },
-    ...subchatExtraMessages.value,
+    ...subConversation.sent.value,
 ]);
 
 // ─── 派出去的活与委托单视图 ────────────────────────────────────────────────
@@ -508,22 +466,6 @@ const delegateWorks = computed<AgentDelegateView[]>(() => workItems.value.map((w
     ...work,
     chat: {sessionId: "session-lyra-main", title: "主聊天"},
 })));
-
-const DELEGATE_STEPS: Readonly<Record<string, readonly AgentWorkStepView[]>> = {
-    "sub-place": [
-        {id: "s1", kind: "tool", text: "读取《第07章_渡口.md》", now: false, failed: false},
-        {id: "s2", kind: "tool", text: "检索“霜渡 / 断霜津”出现位置", now: false, failed: false},
-        {id: "s3", kind: "reply", text: "第一卷统一写作“断霜津”，第 42 章有 2 处误作“霜渡”。", now: false, failed: false},
-    ],
-    "sub-foreshadow": [
-        {id: "s1", kind: "tool", text: "检索设定集：银簪与炉灰条目", now: false, failed: false},
-        {id: "s2", kind: "tool", text: "读取《第14章_灰烬.md》", now: true, failed: false},
-    ],
-    "sub-voice": [
-        {id: "s1", kind: "tool", text: "抽样第 1–40 章沈砚对白 38 处", now: false, failed: false},
-        {id: "s2", kind: "reply", text: "已整理 6 条口吻准则，建议删去直白心理抒情并压短台词。", now: false, failed: false},
-    ],
-};
 
 const delegatesView = computed<AgentDelegatesView>(() => {
     const id = selectedDelegateId.value;
@@ -686,21 +628,8 @@ const addBotState = computed<MessagesAddBot>(() => ({
 const faces = computed<readonly BotFaceOption[]>(() => [
     {value: "chat", label: t("conversation.delegates.chat"), iconClass: "i-lucide-message-square"},
     {value: "delegates", label: t("conversation.delegates.delegates"), iconClass: "i-lucide-clipboard-list", ...(pendingItems.value.length > 0 ? {count: pendingItems.value.length} : {})},
-    {value: "files", label: t("conversation.delegates.files"), iconClass: "i-lucide-book-open", attention: props.scene === "files"},
+    {value: "files", label: t("conversation.delegates.files"), iconClass: "i-lucide-book-open", attention: botFiles.value.attention.value},
 ]);
-
-const botFilesView = computed<BotFilesView>(() => {
-    const address = selectedFileAddress.value;
-    const text = BOT_FILE_CONTENTS[address] ?? BOT_FILE_CONTENTS["bots://lyra/PERSONA.md"]!;
-    return {
-        persona: {kind: "persona", id: "persona", name: t("conversation.botFiles.personaFile"), address: "bots://lyra/PERSONA.md"},
-        memoriesAddress: "bots://lyra/memory",
-        memoriesState: {kind: "ready", files: BOT_MEMORY_FILES},
-        selectedAddress: address,
-        preview: {kind: "ready", text},
-        reminders: props.scene === "files" ? [{id: "persona-dirty", text: "星璃的人设说明刚更新，保存后会自动应用到下一轮对话"}] : [],
-    };
-});
 
 const subchatView = computed<SubchatBarView | null>(() => (activeSessionId.value === "session-lyra-sub1"
     ? {
@@ -717,6 +646,7 @@ const subchatView = computed<SubchatBarView | null>(() => (activeSessionId.value
 
 const conversationCtx = computed<AgentConversationContext>(() => {
     const isSubchat = activeSessionId.value === "session-lyra-sub1";
+    const conversation = isSubchat ? subConversation : mainConversation;
     const activePending = isSubchat ? [] : pendingItems.value;
     return createAgentContext({
         session: {
@@ -735,37 +665,35 @@ const conversationCtx = computed<AgentConversationContext>(() => {
             placement: "dock",
             canSend: true,
             canChangeRuntime: true,
+            canChangeMode: true,
             canAnswer: true,
             canSteer: true,
             canQueue: true,
+            canStop: true,
             canCreate: false,
             canMutateHistory: false,
+            canManageModels: true,
+            canRegisterAttachments: true,
+            canInspectContext: true,
+            triggers: ["@", "/", "$"],
+            commands: ["compact", "model", "plan", "mode", "reload", "clear"],
         },
-        run: {status: "idle", phase: ""},
+        run: conversation.run.value,
         messages: isSubchat ? subchatMessages.value : mainMessages.value,
         pendingInputs: activePending,
         dockState: {collapsed: false, index: 0, wizard: {collapsed: false, step: 0, approvals: {}, notes: {}, answers: {}}},
         activeCalls: isRunningScene.value ? ["inv-place", "inv-foreshadow"] : ["inv-foreshadow"],
-        composer: {
-            models: [{key: "claude-sonnet-4-5", label: "Claude Sonnet 4.5", supportsImages: true, group: "Anthropic"}],
-            modelKey: "claude-sonnet-4-5",
-            effectiveModel: "Claude Sonnet 4.5",
-            thinkingLevels: ["low", "medium", "high"],
-            thinking: "medium",
-            modes: [{key: "normal", label: "普通"}, {key: "plan", label: "计划"}],
-            mode: "normal",
-            approval: {
-                value: "ask",
-                options: [
-                    {key: "ask", label: "执行前先问", description: "改文件和运行命令前先等你批准", icon: "i-lucide-shield-question"},
-                    {key: "yolo", label: "都放手", description: "读写文件、运行命令直接执行", icon: "i-lucide-zap", danger: true},
-                ],
+        composer: conversation.composer.value,
+        panels: {
+            contextInspection: {
+                state: "ready",
+                estimated: 28_400,
+                window: 200_000,
+                threshold: 160_000,
+                areas: [{key: "system", tokens: 5_200}, {key: "tools", tokens: 6_900}, {key: "opening", tokens: 3_100}, {key: "history", tokens: 9_800}, {key: "turn", tokens: 3_400}],
+                slots: [],
+                diagnostics: [],
             },
-            resume: null,
-            queued: [],
-            attachments: [],
-            recall: [],
-            draft: {text: "", version: draftVersion.value},
         },
         usage: {contextTokens: 28_400, contextLimit: 200_000, totalTokens: 64_900, input: 46_200, output: 3_100, cacheRead: 15_600, cacheWrite: 0, cacheHitRate: 0.72, cost: 0.04, currency: "USD"},
         now: NOW,
@@ -791,21 +719,16 @@ function onAction(action: AgentViewAction): void {
         activeFace.value = "delegates";
         return;
     }
-    if (action.type === "composer.submit") {
-        const text = action.text.trim();
-        if (text === "") return;
-        const msg: MessageView = {
-            kind: "user",
-            id: `u-live-${Date.now()}`,
-            timestamp: NOW + 10_000,
-            intent: "normal",
-            blocks: [{kind: "text", text}],
-            contentOmitted: false,
-        };
-        if (activeSessionId.value === "session-lyra-sub1") subchatExtraMessages.value = [...subchatExtraMessages.value, msg];
-        else mainExtraMessages.value = [...mainExtraMessages.value, msg];
-        draftVersion.value += 1;
+    if (action.type === "model.manage") {
+        actionNotice.value = "真机里会打开设置的“模型”页";
+        return;
     }
+    if (action.type === "message.copy") {
+        const message = conversationCtx.value.messages.find((item) => item.id === action.messageId);
+        if (message?.kind === "assistant") void navigator.clipboard?.writeText(message.text);
+        return;
+    }
+    (activeSessionId.value === "session-lyra-sub1" ? subConversation : mainConversation).handle(action);
 }
 
 function onDelegatesAction(action: AgentDelegatesAction): void {
@@ -816,6 +739,10 @@ function onDelegatesAction(action: AgentDelegatesAction): void {
         activeFace.value = "chat";
         selectedDelegateId.value = null;
     }
+}
+
+function onFilesAction(action: BotFilesAction): void {
+    void botFiles.value.handle(action);
 }
 
 function onTreeAction(key: string, action: MessagesTreeAction): void {
@@ -865,6 +792,8 @@ function onOpenContact(key: string): void {
 
 function showFace(face: string): void {
     if (face === "delegates" || face === "files" || face === "chat") {
+        if (face === "files") botFiles.value.show();
+        else botFiles.value.hide();
         activeFace.value = face;
         if (face !== "delegates") selectedDelegateId.value = null;
     }
@@ -901,6 +830,7 @@ function restoreScene(): void {
                 :registry="registry"
                 :renderers="props.renderers"
                 head-align="start"
+                view-switch
                 :tray="workTray"
                 :covered="activeFace !== 'chat'"
                 @action="onAction"
@@ -933,13 +863,10 @@ function restoreScene(): void {
                             <AgentDelegates :view="delegatesView" :renderers="props.renderers" @action="onDelegatesAction" />
                         </div>
                         <div v-else-if="activeFace === 'files'" class="bp-showcase__cover">
-                            <BotFilesPane
-                                :view="botFilesView"
-                                :renderers="props.renderers"
-                                @select="(address) => (selectedFileAddress = address)"
-                                @open="(_kind, address) => (actionNotice = `已在编辑器打开 ${address.split('/').at(-1) ?? address}`)"
-                                @reveal="actionNotice = '已在资源管理器定位星璃目录'"
-                            />
+                            <BotFilesPane v-if="botFilesView !== null" :view="botFilesView" :renderers="props.renderers" @action="onFilesAction" />
+                            <Transition name="bp-cover-fade">
+                                <p v-if="coverNotice !== null" class="bp-showcase__toast" role="status">{{ coverNotice }}</p>
+                            </Transition>
                         </div>
                     </Transition>
                 </template>
@@ -1018,6 +945,23 @@ function restoreScene(): void {
     background: color-mix(in srgb, var(--bg-subtle) 55%, var(--panel-surface));
     color: var(--text-secondary);
     font-size: var(--text-xs);
+}
+
+.bp-showcase__toast {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    z-index: 20;
+    max-width: calc(100% - 32px);
+    margin: 0;
+    padding: 7px 12px;
+    border: var(--border-w, 1px) solid var(--divider);
+    border-radius: var(--radius-control);
+    background: var(--surface-elevated, var(--panel-surface));
+    box-shadow: var(--shadow-float);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    transform: translateX(-50%);
 }
 
 .bp-showcase__notice-ico {
