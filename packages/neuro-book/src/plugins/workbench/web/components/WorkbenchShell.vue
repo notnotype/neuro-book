@@ -389,17 +389,67 @@ onBeforeUnmount(() => window.removeEventListener("resize", onWindowResize));
 /** 当前场景在顶栏右侧的动作；IDE 模式里没有。 */
 const sceneActionDecls = computed(() => (workbenchMode.value === "scene" ? (activeScene.value?.declaration.titlebarActions ?? []) : []));
 const sceneActions = computed(() => props.chrome?.sceneActions(sceneActionDecls.value, resolver, (kind, id) => (kind === "view" ? catalog.value.has(id) : props.marginSheets?.component(id) != null)) ?? []);
-const sceneSidebarState = computed(() => {
-    if (workbenchMode.value !== "scene" || activeScene.value === null) return null;
-    if (activeScene.value.declaration.sidebarContainer == null) return null;
-    return {open: props.layout.actions.partVisible("sidebar")};
+/** 场景模式是否拥有左岛：没有左岛的场景（如因果、Agent）不显示左岛收起钮、左岛底设置入口或主区展开钮（方案 A）。 */
+const sceneHasSidebar = computed(() => workbenchMode.value === "scene" && activeScene.value?.declaration.sidebarContainer != null);
+const sceneSidebarPanels = computed<ReadonlyArray<string>>(() => {
+    if (!sceneHasSidebar.value) return [];
+    return regionSections(renderedDoc.value, "sidebar")
+        .filter((section) => isPanelShown(renderedDoc.value, section.panel) && !state.value.sceneRemoved.has(section.panel))
+        .map((section) => section.panel);
 });
+const SCENE_SIDEBAR_COLLAPSE_ACTION = "nbook.workbench.scene-sidebar-collapse";
+const SCENE_SIDEBAR_EXPAND_ACTION = "nbook.workbench.scene-sidebar-expand";
+const isSceneSidebarTop = (panelId: string): boolean => sceneSidebarPanels.value[0] === panelId && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId;
+const isSceneSidebarSettingsShown = (panelId: string): boolean => settingsEntry.value !== null && sceneSidebarPanels.value.at(-1) === panelId && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId;
+const sceneSidebarCollapsed = computed(() => sceneHasSidebar.value && !props.layout.actions.partVisible("sidebar") && state.value.maximized === null);
+/** 呈现树中最左上角的那块编辑组：场景左栏收起时只在这块主区左上角露出展开钮，不随分屏重复。 */
+const firstMainEditorPanel = computed<string | null>(() => {
+    for (const leaf of treeLeaves(renderedDoc.value.tree.root)) {
+        if (renderedDoc.value.panels[leaf.id]?.role === "editor" && !state.value.sceneRemoved.has(leaf.id)) return leaf.id;
+    }
+    return null;
+});
+/** 有标签条的主区（写作、设定）：展开钮内嵌在标签条左端，不压住第一张标签；无标签条的主舞台（编排、扮演）或无编辑器时用主区左上轻浮展开钮。 */
+const editorStripExpandActive = computed(() => sceneSidebarCollapsed.value && editorArea.value !== null && firstMainEditorPanel.value !== null && stagePanel.value !== firstMainEditorPanel.value);
+const floatingSidebarExpandShown = computed(() => sceneSidebarCollapsed.value && !editorStripExpandActive.value);
 /** 场景模式里声明了编辑区沉浸的场景（写作景）：编辑组收起面包屑与格式工具条。IDE 模式永远不收。 */
 const focusEditor = computed(() => workbenchMode.value === "scene" && activeScene.value?.declaration.focusEditor === true);
 /** 主画布占着的那块编辑组：不画标签条与面包屑。IDE 模式里是 null。 */
 const stagePanel = computed(() => props.sceneTabs?.stagePanel() ?? null);
 /** 场景的标签条只列属于它的标签；没有场景的宿主全都列。 */
 const editorTabShown = (tabId: string): boolean => props.sceneTabs?.shown(editorTabKey(tabId)) ?? true;
+
+function collapseSceneSidebar(): void {
+    run(SET_PART_HIDDEN_COMMAND, {part: "sidebar", hidden: true});
+    void nextTick(() => void nextTick(() => {
+        const root = hostEl.value;
+        if (root === null) return;
+        const active = root.ownerDocument.activeElement;
+        if (active !== null && active !== root.ownerDocument.body && active.closest("[inert]") === null && active.isConnected) return;
+        root.querySelector<HTMLElement>("[data-scene-sidebar-expand]")?.focus({preventScroll: true});
+    }));
+}
+
+function expandSceneSidebar(): void {
+    run(SET_PART_HIDDEN_COMMAND, {part: "sidebar", hidden: false});
+    void nextTick(() => void nextTick(() => {
+        const root = hostEl.value;
+        if (root === null) return;
+        const active = root.ownerDocument.activeElement;
+        if (active !== null && active !== root.ownerDocument.body && active.closest("[inert]") === null && active.isConnected) return;
+        root.querySelector<HTMLElement>(`[data-panel-action="${CSS.escape(SCENE_SIDEBAR_COLLAPSE_ACTION)}"]`)?.focus({preventScroll: true});
+    }));
+}
+
+function editorLeadingAction(panelId: string): PanelFrameControl | null {
+    if (!editorStripExpandActive.value || panelId !== firstMainEditorPanel.value) return null;
+    return {
+        id: SCENE_SIDEBAR_EXPAND_ACTION,
+        icon: "i-lucide-panel-left-open",
+        label: message("titlebar.expandSidebar"),
+        run: expandSceneSidebar,
+    };
+}
 
 function run(id: string, args: Record<string, unknown> = {}): void {
     const returning = id === TOGGLE_PANEL_MAXIMIZED_COMMAND && state.value.overlayPanel !== null && state.value.overlayPanel === args.panelId;
@@ -528,9 +578,6 @@ watch([rosterHead, rosterMain, rosterFoot], ([head, main, foot]) => {
         }
     }));
 }, {flush: "post"});
-watch([ideRosterMode, () => state.value.rail?.guestContainer === undefined && state.value.rail?.viewId != null, dragPlaceholder], ([mode, own, dragging]) => {
-    if (!mode || !own || dragging !== null) rosterOpen.value = false;
-});
 
 /** 视图的 `request`：只有此刻借着视图段的那个视图能请求（右轨的，或它单独所在的浮动窗的），别的（换了容器、换了位置）是 `revoked`。 */
 function requestViewRail(viewId: string, expanded: boolean): ViewRailRequestResult {
@@ -879,7 +926,7 @@ function panelViewHead(panelId: string): PanelViewHead | null {
     const key = `${found.viewId}:${String(instances.generations.value.get(found.viewId) ?? 0)}`;
     const room = region === null ? headWidthOf(panelId) : stripWidthOf(region) === null ? null : (stripWidthOf(region) as number) - stripEntriesReserve(region);
     const start = found.control.align === "start";
-    const frame = start && workbenchMode.value === "scene" ? 0 : FRAME_BUTTON_PX * 2;
+    const frame = start && workbenchMode.value === "scene" ? (isSceneSidebarTop(panelId) ? FRAME_BUTTON_PX : 0) : FRAME_BUTTON_PX * 2;
     if (room !== null && room - frame - HEAD_PADDING_PX < (start ? VIEW_HEAD_START_MIN_PX : VIEW_HEAD_MIN_PX)) return null;
     return {key, popup: found.control.head.titlePopup.value, ...(start ? {align: "start" as const} : {})};
 }
@@ -987,9 +1034,15 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
         dragHint: message(fold === null || viewHead !== null ? "shell.drag.hint" : "shell.drag.hintFold"),
         draggingTab: dragPlaceholder.value,
         titleOnly: titleOnlyPanelIds.value.has(panelId),
-        // 标题靠左的头在场景模式里右端归视图：浮动、最大化从标题的右键菜单与命令面板走。
-        frameShown: isSceneIsland(panelId) || state.value.overlayPanel === panelId || (isFloating(renderedDoc.value, panelId) && ownHeadBands.value.has(panelId)),
-        frameActions: isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId ? [] : frameActionsOf(panelId),
+        // 场景左岛顶行右端常显收起钮（方案 A），独立浮窗接管标题带时也常显框架按钮；其它标题靠左的头在场景模式里右端归视图。
+        frameShown: isSceneIsland(panelId) || isSceneSidebarTop(panelId) || state.value.overlayPanel === panelId || (isFloating(renderedDoc.value, panelId) && ownHeadBands.value.has(panelId)),
+        frameActions: isSceneIsland(panelId)
+            ? sceneIslandActions()
+            : isSceneSidebarTop(panelId)
+                ? [{id: SCENE_SIDEBAR_COLLAPSE_ACTION, icon: "i-lucide-panel-left-close", label: message("titlebar.collapseSidebar"), disabled: !state.value.ready}]
+                : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId
+                    ? []
+                    : frameActionsOf(panelId),
         viewHead,
         fold,
         foldLabel: fold === null ? "" : message(fold.collapsed ? "shell.fold.expand" : "shell.fold.collapse", {title}),
@@ -1004,6 +1057,7 @@ function toolHeadEvents(panelId: string): Record<string, (...args: never[]) => v
         action: (action: string) => {
             if (action === TOGGLE_SCENE_VIEW_FLOAT_COMMAND) run(action);
             else if (action === TOGGLE_SCENE_VIEW_COMMAND) closeSceneView();
+            else if (action === SCENE_SIDEBAR_COLLAPSE_ACTION) collapseSceneSidebar();
             else run(action, {panelId});
         },
         "context-menu": (key: string, at: {readonly x: number; readonly y: number}) => openMoveMenu(key, at),
@@ -1601,6 +1655,9 @@ const dragView = computed(() => presentDrag({
 }));
 
 const dragPlaceholder = computed(() => dragView.value.placeholder);
+watch([ideRosterMode, () => state.value.rail?.guestContainer === undefined && state.value.rail?.viewId != null, dragPlaceholder], ([mode, own, dragging]) => {
+    if (!mode || !own || dragging !== null) rosterOpen.value = false;
+});
 const dragSlotPanel = computed(() => dragView.value.slotPanel);
 const mergeTarget = computed(() => dragView.value.mergeTarget);
 const mergeEntry = computed(() => dragView.value.mergeEntry);
@@ -1709,7 +1766,6 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :scenes="titleBarScenes"
                     :active-scene-id="activeScene?.id"
                     :scene-actions="sceneActions"
-                    :scene-sidebar="sceneSidebarState"
                     :appearance="appearance"
                     :settings="settingsEntry"
                     :bot-waiting="otherBotWaiting"
@@ -1731,9 +1787,21 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     <span v-if="project !== null" class="workbench-shell__project">{{ project }}</span>
                 </div>
             </div>
-            <WorkbenchSurface
-                ref="surface"
-                class="workbench-shell__surface"
+            <div class="workbench-shell__surface-wrap">
+                <button
+                    v-if="floatingSidebarExpandShown"
+                    type="button"
+                    class="workbench-shell__sidebar-expand nb-ui-focus-ring"
+                    :aria-label="message('titlebar.expandSidebar')"
+                    :title="message('titlebar.expandSidebar')"
+                    data-scene-sidebar-expand
+                    @click="expandSceneSidebar"
+                >
+                    <span class="i-lucide-panel-left-open size-4" aria-hidden="true"></span>
+                </button>
+                <WorkbenchSurface
+                    ref="surface"
+                    class="workbench-shell__surface"
                 :style="{marginInlineEnd: `${String(companionYield)}px`}"
                 :doc="renderedDoc"
                 :projection="layout.actions.renderedPresentation()"
@@ -1825,7 +1893,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 </template>
                 <template #head="{panelId, idPrefix}">
                     <template v-if="renderedDoc.panels[panelId]?.role === 'editor'">
-                        <component :is="editorArea.head" v-if="editorArea !== null" :key="editorArea.id" :panel-id="panelId" :dragging-tab="dragPlaceholder" :frame-actions="editorFrameActions(panelId)" :focus="focusEditor || stagePanel === panelId" :strip="stagePanel !== panelId" :tab-shown="editorTabShown" />
+                        <component :is="editorArea.head" v-if="editorArea !== null" :key="editorArea.id" :panel-id="panelId" :dragging-tab="dragPlaceholder" :leading-action="editorLeadingAction(panelId)" :frame-actions="editorFrameActions(panelId)" :focus="focusEditor || stagePanel === panelId" :strip="stagePanel !== panelId" :tab-shown="editorTabShown" />
                     </template>
                     <WorkbenchPanelHead v-else v-bind="toolHeadProps(panelId, idPrefix)" v-on="toolHeadEvents(panelId)" @vue:mounted="onHeadMounted(panelId)">
                         <template v-if="headActions.has(panelId)" #actions>
@@ -1933,12 +2001,31 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                         <span>{{ message("shell.missing.view", {viewId: viewIdOf(contentKey)!}) }}</span>
                         <button type="button" class="workbench-shell__missing-close nb-ui-focus-ring" @click="layout.actions.closeTab(contentKey)">{{ message("shell.missing.close") }}</button>
                     </div>
-                    <!-- 场景里画成轻浮窗的视图送进窗里：换形态只搬元素，不重建实例。 -->
+                    <!-- 场景里画成轻浮窗的视图送进窗里：换形态只搬元素，不重建实例；外层壳始终保留同一结构，切模式或加左栏底设置入口时不卸载视图实例。 -->
                     <Teleport v-else-if="viewFrameOf(contentKey) !== null" :to="sceneFloatBody" :disabled="sceneFloatBody === null || sceneFloat?.viewId !== viewIdOf(contentKey)">
-                        <WorkbenchViewFrame v-bind="viewFrameOf(contentKey)!.props" v-on="viewFrameOf(contentKey)!.on" />
+                        <div class="workbench-shell__view-host">
+                            <div class="workbench-shell__view-body">
+                                <WorkbenchViewFrame v-bind="viewFrameOf(contentKey)!.props" v-on="viewFrameOf(contentKey)!.on" />
+                            </div>
+                            <footer v-if="isSceneSidebarSettingsShown(panelId)" class="workbench-shell__scene-sidebar-foot" data-scene-sidebar-foot>
+                                <button
+                                    type="button"
+                                    class="workbench-shell__scene-settings nb-ui-focus-ring nbook-toggle"
+                                    :aria-label="message('titlebar.settings')"
+                                    :title="message('titlebar.settings')"
+                                    :aria-pressed="settingsEntry!.open"
+                                    data-scene-sidebar-settings
+                                    @click="run(TOGGLE_SETTINGS_COMMAND)"
+                                >
+                                    <span class="i-lucide-settings size-3.5 shrink-0" aria-hidden="true"></span>
+                                    <span class="workbench-shell__scene-settings-label">{{ message("titlebar.settings") }}</span>
+                                </button>
+                            </footer>
+                        </div>
                     </Teleport>
                 </template>
-            </WorkbenchSurface>
+                </WorkbenchSurface>
+            </div>
         </div>
         <!-- 搭子是固定定位的浮层，不在网格里：首次挂出后用 v-show + inert + content-visibility 保活，避免热切反复卸载重建。 -->
         <div
@@ -2140,6 +2227,15 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
     overflow: hidden;
 }
 
+.workbench-shell__surface-wrap {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
 .workbench-shell__surface {
     flex: 1 1 auto;
     min-height: 0;
@@ -2147,12 +2243,100 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 }
 
 /* 画布自己写了 `width: 100%`：停靠的搭子靠外侧边距让位，宽度要改回 `auto`，边距才会收窄画布而不是把它推出去。 */
-.workbench-shell > .workbench-shell__surface {
+.workbench-shell__surface-wrap > .workbench-shell__surface {
     width: auto;
 }
 
+/* 无标签条的主舞台场景（编排、扮演）左栏收起时，在主区左上角自然露出的轻盈展开钮（方案 A）。 */
+.workbench-shell__sidebar-expand {
+    position: absolute;
+    top: 10px;
+    left: 16px;
+    z-index: 20;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 85%, transparent);
+    border-radius: var(--radius-button-md);
+    background: color-mix(in srgb, var(--panel-surface) 88%, transparent);
+    box-shadow: var(--elevation-raised);
+    color: var(--text-secondary);
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+
+.workbench-shell__sidebar-expand:hover {
+    border-color: var(--border-strong);
+    background: var(--panel-surface);
+    color: var(--text-main);
+}
+
+.workbench-shell__view-host {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+}
+
+.workbench-shell__view-body {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* 场景模式左栏底部的安静设置入口（方案 A：设置齿轮移出顶栏右段后保留作品菜单、快捷键与左栏底入口）。 */
+.workbench-shell__scene-sidebar-foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    margin-inline: var(--space-3);
+    padding-block: var(--space-1);
+    border-top: var(--border-w) solid var(--divider);
+}
+
+.workbench-shell__scene-settings {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding-inline: 8px;
+    border: 0;
+    border-radius: var(--radius-button-md);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+
+.workbench-shell__scene-settings:hover {
+    background: var(--workbench-wash-hover);
+    color: var(--text-main);
+}
+
+.workbench-shell__scene-settings-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .workbench-shell__surface {
+    .workbench-shell__surface,
+    .workbench-shell__sidebar-expand,
+    .workbench-shell__scene-settings {
         transition: none;
     }
 }
