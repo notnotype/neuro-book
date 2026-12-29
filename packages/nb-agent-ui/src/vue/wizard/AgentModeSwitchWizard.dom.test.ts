@@ -3,6 +3,7 @@ import {describe, expect, it} from "vitest";
 
 import type {PendingModeSwitchView} from "../../types";
 import {EMPTY_WIZARD} from "../../wizard";
+import type {WizardState} from "../../wizard";
 import AgentModeSwitchWizard from "./AgentModeSwitchWizard.vue";
 
 const approval = {value: "ask", options: [{key: "ask", label: "每次询问", description: "", icon: ""}, {key: "allow-writes", label: "放行写入", description: "", icon: ""}]};
@@ -21,9 +22,15 @@ describe("申请切换模式的向导（agent/modes.md 输出 8–10）", () => 
     });
 
     it("有计划：选了别的审批模式，批准时一起交回", async () => {
-        const view = wizard(exitPlan, {...EMPTY_WIZARD, modeSwitch: {m: {approvalMode: "allow-writes"}}});
-        await view.get("[data-mode-switch-approve]").trigger("click");
-        expect(answer(view)).toEqual({approved: true, approvalMode: "allow-writes"});
+        const view = wizard(exitPlan);
+        await view.get("[data-mode-switch-approval] [role='radio'][data-value='allow-writes']").trigger("click");
+        const nextState = view.emitted<[WizardState]>("update:state")?.at(-1)?.[0];
+        expect(nextState?.modeSwitch?.m).toEqual({approvalMode: "allow-writes"});
+
+        const updated = wizard(exitPlan, nextState);
+        expect(updated.get("[data-mode-switch-approval] [role='radio'][data-value='allow-writes']").attributes("aria-checked")).toBe("true");
+        await updated.get("[data-mode-switch-approve]").trigger("click");
+        expect(answer(updated)).toEqual({approved: true, approvalMode: "allow-writes"});
     });
 
     it("有计划、但宿主不知道那个会话的审批模式（后代会话的请求）：不问审批模式，批准不改它", async () => {

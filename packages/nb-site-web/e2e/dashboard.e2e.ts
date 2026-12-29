@@ -320,7 +320,7 @@ test("版本与错误多了在面板里滚：滚动区能用键盘聚焦、以�
     await openDashboard(page, VIEWPORTS[0], "light");
 
     // 从时间范围往后按 Tab：依次停在版本、错误两个滚动区，中间放得下的面板（两张图、系统、留存）不停。
-    await page.locator('[data-site-dashboard-range] [aria-checked="true"]').focus();
+    await page.locator("[data-site-dashboard-range]").focus();
     for (const [id, title] of [["versions", zhCN.admin.dashboard.versions.title], ["errors", zhCN.admin.dashboard.errors.title]] as const) {
         const panel = page.locator(`[data-site-dashboard-panel="${id}"]`);
         const region = panel.locator("[data-site-panel-content]");

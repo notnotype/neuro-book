@@ -4,7 +4,8 @@
  * 审批模式与按钮固定在下面，所以长计划也能边滚边看到要点的按钮。
  */
 import {computed} from "vue";
-import {Button, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, Textarea} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/components";
 
 import type {PendingModeSwitchView} from "../../types";
 import type {WizardState} from "../../wizard";
@@ -32,7 +33,14 @@ const note = computed(() => props.state.notes[props.item.id] ?? "");
 const noted = computed(() => note.value.trim() !== "");
 /** 默认保持当前审批模式，不替用户放宽（开发者 2026-11-06 定）。 */
 const approvalMode = computed(() => props.state.modeSwitch?.[props.item.id]?.approvalMode ?? approval.value?.value ?? "");
-const approvalOptions = computed(() => (approval.value?.options ?? []).map((option) => ({value: option.key, label: text(option.label), title: text(option.description)})));
+const approvalOptions = computed<ChoiceGroupOption[]>(() =>
+    (approval.value?.options ?? []).map((option) => ({
+        value: option.key,
+        label: text(option.label),
+        title: text(option.description),
+        ...(option.icon !== "" ? {iconClass: option.icon} : {}),
+    })),
+);
 const selectedOption = computed(() => approval.value?.options.find((item) => item.key === approvalMode.value));
 const selectedDescription = computed(() => (selectedOption.value === undefined ? "" : text(selectedOption.value.description)));
 const yolo = computed(() => selectedOption.value?.danger === true);
@@ -40,7 +48,8 @@ const yolo = computed(() => selectedOption.value?.danger === true);
 function setNote(value: string): void {
     emit("update:state", {...props.state, notes: {...props.state.notes, [props.item.id]: value}});
 }
-function setApproval(value: string): void {
+function setApproval(value: ChoiceGroupValue): void {
+    if (typeof value !== "string") return;
     emit("update:state", {...props.state, modeSwitch: {...props.state.modeSwitch, [props.item.id]: {approvalMode: value}}});
 }
 function approve(): void {
@@ -68,7 +77,7 @@ function decline(): void {
         <template #foot>
             <div v-if="approval !== undefined" class="acv-mode-switch__approval">
                 <span class="acv-mode-switch__label">{{ t("wizard.modeSwitch.approvalLabel") }}</span>
-                <SegmentedControl :model-value="approvalMode" :options="approvalOptions" size="sm" data-mode-switch-approval @update:model-value="setApproval(String($event))" />
+                <ChoiceGroup :model-value="approvalMode" :options="approvalOptions" size="sm" :aria-label="t('wizard.modeSwitch.approvalLabel')" data-mode-switch-approval @update:model-value="setApproval" />
                 <small class="acv-mode-switch__hint" :class="{'is-danger': yolo}">{{ selectedDescription }}</small>
             </div>
             <Textarea

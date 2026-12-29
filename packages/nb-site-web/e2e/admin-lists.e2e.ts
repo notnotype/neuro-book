@@ -171,7 +171,7 @@ test("刷新与后退回到同一页", async ({page}) => {
     // 刷新丢掉了内存里的基准：刷新后的第一个请求不带它。
     expect(fake.adminRequests.at(-1)?.request).not.toContain("anchor=");
 
-    await page.locator('[data-site-admin-filter] [role=radio][data-value="banned"]').click();
+    await page.locator('[data-site-admin-filter] button[data-filter-value="banned"]').click();
     await expect(page).toHaveURL(/\?filter=banned$/u);
     await page.goBack();
     await expect(page).toHaveURL(/\?page=3$/u);
@@ -185,7 +185,7 @@ test("列表取数失败：原因画在表格区里，工具条与页脚不动",
     const ready = await blocks(page, "users");
 
     fake.admin = (request) => (request.startsWith("GET ") ? fails(503, {error: {code: "unavailable"}})() : undefined);
-    await page.locator('[data-site-admin-filter] [role=radio][data-value="banned"]').click();
+    await page.locator('[data-site-admin-filter] button[data-filter-value="banned"]').click();
     await expect(page.locator(`${table("users")} [role=alert]`)).toContainText(zhCN.errors.identity.unavailable);
     expect(await blocks(page, "users")).toEqual(ready);
 });
