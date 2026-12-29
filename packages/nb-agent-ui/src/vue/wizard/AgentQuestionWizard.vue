@@ -172,7 +172,7 @@ const frameTitle = computed(() => {
 
 <template>
     <div ref="rootRef" class="acv-question">
-        <AgentWizardFrame icon="i-lucide-message-circle-question" :title="frameTitle" :count="count" :tall="question.form !== undefined" @collapse="emit('collapse')">
+        <AgentWizardFrame icon="i-lucide-message-circle-question" :title="frameTitle" :count="count" :tall="question.form !== undefined" wrap-title @collapse="emit('collapse')">
             <p v-if="question.header" class="acv-question__text">{{ question.question }}</p>
             <div
                 v-if="question.options.length > 0"
@@ -211,7 +211,15 @@ const frameTitle = computed(() => {
                 @update:model-value="update({form: $event as JsonValue})"
                 @update:valid="onFormValid($event)"
             />
-            <Input :model-value="answer.other ?? ''" class="acv-question__other" :placeholder="t('wizard.question.otherPlaceholder')" :aria-label="t('wizard.question.otherPlaceholder')" data-question-other @update:model-value="onOtherInput(String($event))" />
+            <Input
+                v-if="!isQuickSingle"
+                :model-value="answer.other ?? ''"
+                class="acv-question__other"
+                :placeholder="t('wizard.question.otherPlaceholder')"
+                :aria-label="t('wizard.question.otherPlaceholder')"
+                data-question-other
+                @update:model-value="onOtherInput(String($event))"
+            />
             <template #foot>
                 <div class="acv-question__actions">
                     <template v-if="confirmingChoice !== null">
@@ -220,12 +228,13 @@ const frameTitle = computed(() => {
                         </span>
                         <Button size="sm" variant="subtle" data-question-undo @click="undoQuickChoice">{{ t("wizard.question.undo") }}</Button>
                     </template>
+                    <span v-else-if="isQuickSingle && maxShortcut > 0" class="acv-question__hint">{{ t("wizard.question.quickHint", {max: maxShortcut}) }}</span>
                     <span v-else-if="maxShortcut > 0" class="acv-question__hint">{{ t("wizard.question.shortcutHint", {max: maxShortcut}) }}</span>
                     <span class="acv-question__spacer" />
                     <Button v-if="props.stoppable" size="sm" variant="subtle" data-question-stop @click="emit('stop')">{{ t("wizard.question.stop") }}</Button>
                     <Button v-if="step > 0" size="sm" variant="subtle" data-question-step="previous" @click="go(-1)">{{ t("wizard.question.previous") }}</Button>
                     <Button v-if="step < total - 1" size="sm" :variant="isAnswered(step) ? 'primary' : 'subtle'" data-question-step="next" @click="go(1)">{{ t("wizard.question.next") }}</Button>
-                    <Button v-else size="sm" variant="primary" :disabled="!allAnswered" data-question-submit @click="submitNow">
+                    <Button v-else-if="!isQuickSingle || confirmingChoice !== null" size="sm" variant="primary" :disabled="!allAnswered" data-question-submit @click="submitNow">
                         {{ confirmingChoice !== null ? t("wizard.question.submitNow") : t("wizard.submit") }}
                     </Button>
                 </div>
@@ -249,18 +258,18 @@ const frameTitle = computed(() => {
 .acv-choice-list {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 8px;
 }
 
 .acv-choice-opt {
     display: flex;
-    align-items: flex-start;
-    gap: 10px;
+    align-items: center;
+    gap: 12px;
     width: 100%;
-    padding: 10px 12px;
-    border: var(--border-w) solid var(--border-color);
+    padding: 12px 14px;
+    border: var(--border-w) solid color-mix(in srgb, var(--divider) 78%, transparent);
     border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-main);
     font-family: var(--font-ui);
     text-align: left;
@@ -269,24 +278,12 @@ const frameTitle = computed(() => {
 }
 
 .acv-choice-opt:hover {
-    border-color: color-mix(in srgb, var(--text-main) 22%, var(--border-color));
-    background: color-mix(in srgb, var(--bg-subtle) 82%, var(--panel-surface));
-}
-
-:root[data-nb-appearance="dark"] .acv-choice-opt {
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
-}
-
-:root[data-nb-appearance="dark"] .acv-choice-opt:hover {
-    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
+    border-color: color-mix(in srgb, var(--text-main) 18%, var(--divider));
+    background: color-mix(in srgb, var(--text-main) 4%, var(--surface-subtle-on-paper, var(--bg-subtle)));
 }
 
 .acv-choice-opt.is-picked {
     border-color: color-mix(in srgb, var(--accent-main) 38%, transparent);
-    background: var(--accent-bg);
-}
-
-:root[data-nb-appearance="dark"] .acv-choice-opt.is-picked {
     background: var(--accent-bg);
 }
 
@@ -295,12 +292,11 @@ const frameTitle = computed(() => {
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
-    margin-top: 1px;
-    border: var(--border-w) solid var(--border-color);
+    width: 24px;
+    height: 24px;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 85%, transparent);
     border-radius: calc(var(--radius-control) - 5px);
-    background: var(--panel-surface);
+    background: var(--surface-elevated, var(--panel-surface));
     color: var(--text-secondary);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
@@ -339,7 +335,6 @@ const frameTitle = computed(() => {
     flex-shrink: 0;
     width: 15px;
     height: 15px;
-    margin-top: 3px;
     color: var(--accent-text);
 }
 
@@ -353,7 +348,7 @@ const frameTitle = computed(() => {
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    min-height: 30px;
+    min-height: 26px;
 }
 
 .acv-question__hint {

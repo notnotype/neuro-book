@@ -6,7 +6,7 @@
  * 预览失败降级保护：当预览加载中、查询失败、存在过大/读失败文件或文件修改工具拿不到改动对比时，直说真实原因，
  * 不把“批准”画成深色主按钮，且按回车不会触发批准，防误批看不见的改动。
  */
-import {computed, ref, watch} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 import {Button, Collapsible, Textarea} from "@notnotype/nb-ui/components";
 
 import type {JsonValue, PendingApprovalView} from "../../types";
@@ -63,9 +63,25 @@ const showArgs = computed(() => !isShell.value && (item.value.preview.state !== 
 const hasSummary = computed(() => item.value.summary !== undefined && item.value.summary !== "");
 const foldArgsBehindSummary = computed(() => hasSummary.value && trustedTool.value);
 const detailsOpen = ref(false);
+/** 拒绝原因框默认收起，点“附说明”按需展开，把有限阅读高度留给 Diff；已填字时始终保持可见。 */
+const noteOpen = ref(false);
+const noteWrapRef = ref<HTMLElement | null>(null);
+const showNoteInput = computed(() => noteOpen.value || noted.value);
 watch(() => item.value.id, () => {
     detailsOpen.value = false;
+    noteOpen.value = noted.value;
 });
+
+function toggleNoteInput(): void {
+    if (showNoteInput.value && !noted.value) {
+        noteOpen.value = false;
+        return;
+    }
+    noteOpen.value = true;
+    void nextTick(() => {
+        noteWrapRef.value?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+    });
+}
 
 const title = computed(() => {
     const what = item.value.title ?? (drawing.value === "shell"
@@ -209,7 +225,7 @@ function go(delta: number): void {
                 <span>{{ t("wizard.approval.previewFailedDetail") }}</span>
             </p>
             <div v-for="file in files" :key="file.address" class="acv-approval__file" :data-preview-file="file.kind">
-                <AgentDiffView v-if="file.kind === 'diff'" :before="file.before" :after="file.after" :label="files.length > 1 ? file.address : ''" />
+                <AgentDiffView v-if="file.kind === 'diff'" embedded :before="file.before" :after="file.after" :label="files.length > 1 ? file.address : ''" />
                 <p v-else-if="file.kind === 'too-large'" class="acv-approval__alert acv-approval__alert--warn">
                     <span class="i-lucide-triangle-alert acv-approval__alert-icon" aria-hidden="true" />
                     <span><strong class="acv-approval__file-name" :title="file.address">{{ formatDisplayAddress(file.address) }}</strong> {{ t("wizard.approval.tooLarge") }}</span>
@@ -250,19 +266,21 @@ function go(delta: number): void {
             </dl>
         </template>
         <template #foot>
-            <Textarea
-                :model-value="note"
-                size="sm"
-                autosize
-                :min-rows="1"
-                :max-rows="4"
-                class="acv-approval__input"
-                :rows="1"
-                :placeholder="t('wizard.approval.notePlaceholder')"
-                :aria-label="t('wizard.approval.notePlaceholder')"
-                data-approval-note
-                @update:model-value="setNote($event)"
-            />
+            <div v-if="showNoteInput" ref="noteWrapRef" class="acv-approval__note-wrap">
+                <Textarea
+                    :model-value="note"
+                    size="sm"
+                    autosize
+                    :min-rows="1"
+                    :max-rows="4"
+                    class="acv-approval__input"
+                    :rows="1"
+                    :placeholder="t('wizard.approval.notePlaceholder')"
+                    :aria-label="t('wizard.approval.notePlaceholder')"
+                    data-approval-note
+                    @update:model-value="setNote($event)"
+                />
+            </div>
             <p v-if="noted" class="acv-approval__hint">{{ t("wizard.approval.noteHint") }}</p>
             <p v-else-if="previewUnavailable" class="acv-approval__hint acv-approval__hint--warn" data-approval-degraded-hint>{{ t("wizard.approval.degradedHint") }}</p>
             <div class="acv-approval__actions" :data-preview-degraded="previewUnavailable ? '' : undefined">
@@ -295,9 +313,29 @@ function go(delta: number): void {
                     data-approval-decision="allow-always"
                     @keydown="onAllowKeydown"
                     @click="pick('allow-always')"
-                >{{ allowAlwaysLabel }}</Button>
-                <span v-if="!batch" class="acv-approval__spacer" />
-                <Button size="sm" :variant="chosen?.decision === 'deny' ? 'primary' : 'subtle'" class="acv-approval__deny-btn" data-approval-decision="deny" @click="pick('deny')">{{ t("wizard.approval.deny") }}</Button>
+                ><span class="acv-approval__always-text">{{ allowAlwaysLabel }}</span></Button>
+                <span v-if="!batch" class="acv-approval__deny-group">
+                    <button
+                        v-if="!noted"
+                        type="button"
+                        class="acv-approval__note-toggle nb-ui-focus-ring"
+                        :aria-expanded="showNoteInput"
+                        data-approval-note-toggle
+                        @click="toggleNoteInput"
+                    >{{ showNoteInput ? t("wizard.approval.hideNote") : t("wizard.approval.addNote") }}</button>
+                    <Button size="sm" :variant="chosen?.decision === 'deny' ? 'primary' : 'subtle'" class="acv-approval__deny-btn" data-approval-decision="deny" @click="pick('deny')">{{ t("wizard.approval.deny") }}</Button>
+                </span>
+                <template v-else>
+                    <button
+                        v-if="!noted"
+                        type="button"
+                        class="acv-approval__note-toggle nb-ui-focus-ring"
+                        :aria-expanded="showNoteInput"
+                        data-approval-note-toggle
+                        @click="toggleNoteInput"
+                    >{{ showNoteInput ? t("wizard.approval.hideNote") : t("wizard.approval.addNote") }}</button>
+                    <Button size="sm" :variant="chosen?.decision === 'deny' ? 'primary' : 'subtle'" class="acv-approval__deny-btn" data-approval-decision="deny" @click="pick('deny')">{{ t("wizard.approval.deny") }}</Button>
+                </template>
             </div>
             <div v-if="batch" class="acv-approval__actions">
                 <Button size="sm" variant="subtle" :disabled="step === 0" data-approval-step="previous" @click="go(-1)">{{ t("wizard.previousItem") }}</Button>
@@ -311,31 +349,23 @@ function go(delta: number): void {
 </template>
 
 <style scoped>
-/* 未知或第三方工具身份条：常显来源插件与完整工具 ID，不折叠，防盲批。 */
+/* 未知或第三方工具身份条：常显来源插件与完整工具 ID，不折叠、不套黄边框盒子，防盲批且无套娃。 */
 .acv-approval__identity {
-    display: inline-flex;
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 5px 8px;
     max-width: 100%;
     margin: 0 0 10px;
-    padding: 6px 10px;
-    border: var(--border-w, 1px) solid color-mix(in srgb, var(--status-warning) 26%, var(--divider));
-    border-radius: calc(var(--radius-control) - 2px);
-    background: color-mix(in srgb, var(--status-warning) 6%, var(--panel-surface));
     font-size: var(--text-xs);
     line-height: 1.45;
-}
-
-:root[data-nb-appearance="dark"] .acv-approval__identity {
-    background: color-mix(in srgb, var(--status-warning) 10%, var(--panel-surface));
 }
 
 .acv-approval__identity-ico {
     flex-shrink: 0;
     width: 13px;
     height: 13px;
-    color: var(--status-warning);
+    color: var(--status-warning-accent, var(--status-warning));
 }
 
 .acv-approval__identity-source {
@@ -344,18 +374,14 @@ function go(delta: number): void {
 }
 
 .acv-approval__identity-id {
-    padding: 1px 6px;
+    padding: 2px 7px;
     border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--panel-surface) 82%, var(--bg-subtle));
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-main);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
     overflow-wrap: anywhere;
-}
-
-:root[data-nb-appearance="dark"] .acv-approval__identity-id {
-    background: color-mix(in srgb, var(--bg-hover) 55%, var(--panel-surface));
 }
 
 .acv-approval__no-args {
@@ -410,26 +436,16 @@ function go(delta: number): void {
     gap: 8px;
     margin: 0 0 8px;
     padding: 9px 12px;
-    border: var(--border-w, 1px) solid var(--divider);
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
+    border-radius: calc(var(--radius-control) - 2px);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-secondary);
     font-size: var(--text-xs);
     line-height: 1.55;
 }
 
-:root[data-nb-appearance="dark"] .acv-approval__alert {
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
-}
-
 .acv-approval__alert--warn {
-    border-color: color-mix(in srgb, var(--status-warning) 30%, transparent);
-    background: color-mix(in srgb, var(--status-warning) 8%, var(--panel-surface));
+    background: color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 9%, var(--surface-elevated, var(--panel-surface)));
     color: var(--text-main);
-}
-
-:root[data-nb-appearance="dark"] .acv-approval__alert--warn {
-    background: color-mix(in srgb, var(--status-warning) 10%, var(--panel-surface));
 }
 
 .acv-approval__alert-icon {
@@ -437,7 +453,7 @@ function go(delta: number): void {
     width: 14px;
     height: 14px;
     margin-top: 2px;
-    color: var(--status-warning);
+    color: var(--status-warning-accent, var(--status-warning));
 }
 
 .acv-approval__file-name {
@@ -448,18 +464,13 @@ function go(delta: number): void {
 .acv-approval__command {
     display: block;
     padding: 10px 12px;
-    border: var(--border-w, 1px) solid var(--divider);
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
+    border-radius: calc(var(--radius-control) - 2px);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-}
-
-:root[data-nb-appearance="dark"] .acv-approval__command {
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
 }
 
 .acv-approval__meta {
@@ -505,13 +516,9 @@ function go(delta: number): void {
 }
 
 .acv-approval__details-btn:hover {
-    border-color: var(--divider);
-    background: color-mix(in srgb, var(--bg-subtle) 58%, var(--panel-surface));
+    border-color: color-mix(in srgb, var(--divider) 70%, transparent);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-main);
-}
-
-:root[data-nb-appearance="dark"] .acv-approval__details-btn:hover {
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
 }
 
 .acv-approval__details-chev {
@@ -528,32 +535,23 @@ function go(delta: number): void {
 .acv-approval__details-count {
     padding: 0 5px;
     border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--bg-subtle) 72%, var(--panel-surface));
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-muted);
     font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
-}
-
-:root[data-nb-appearance="dark"] .acv-approval__details-count {
-    background: color-mix(in srgb, var(--bg-hover) 55%, var(--panel-surface));
 }
 
 .acv-approval__details-body {
     padding-top: 8px;
 }
 
-/* 统一参数单表：整块浅暖底、行间细线，不每个参数套一层带滚动条的 CodeBlock（去卡里套卡与嵌套滚动条）。 */
+/* 统一参数单表：无外框浅暖底、行间细线，不每个参数套一层带滚动条的 CodeBlock（去卡里套卡与嵌套滚动条）。 */
 .acv-approval__args {
     margin: 4px 0 0;
-    border: var(--border-w, 1px) solid var(--divider);
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
+    border-radius: calc(var(--radius-control) - 2px);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     overflow: hidden;
     font-size: var(--text-xs);
-}
-
-:root[data-nb-appearance="dark"] .acv-approval__args {
-    background: color-mix(in srgb, var(--bg-hover) 36%, var(--panel-surface));
 }
 
 .acv-approval__arg-row {
@@ -596,13 +594,17 @@ function go(delta: number): void {
     overflow-wrap: anywhere;
 }
 
-/* 拒绝理由输入条：克制单行自动长高、去掉浏览器拖拽角标，柔和暖底不抢正文焦点。 */
+.acv-approval__note-wrap {
+    width: 100%;
+}
+
+/* 拒绝理由输入条：按需展开，克制单行自动长高、去掉浏览器拖拽角标，柔和暖底不抢正文焦点。 */
 .acv-approval__input {
     resize: none !important;
     min-height: 32px;
     padding: 6px 11px;
-    border-color: var(--divider);
-    background: color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface));
+    border-color: color-mix(in srgb, var(--divider) 85%, transparent);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     font-size: var(--text-xs);
     line-height: 1.5;
     transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
@@ -610,15 +612,7 @@ function go(delta: number): void {
 
 .acv-approval__input:focus {
     border-color: var(--accent-main);
-    background: var(--panel-surface);
-}
-
-:root[data-nb-appearance="dark"] .acv-approval__input {
-    background: color-mix(in srgb, var(--bg-hover) 34%, var(--panel-surface));
-}
-
-:root[data-nb-appearance="dark"] .acv-approval__input:focus {
-    background: var(--panel-surface);
+    background: var(--surface-elevated, var(--panel-surface));
 }
 
 .acv-approval__actions {
@@ -629,11 +623,50 @@ function go(delta: number): void {
 }
 
 .acv-approval__opt-btn {
-    border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 90%, transparent);
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 62%, transparent);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
 }
 
 .acv-approval__always-btn {
     max-width: 100%;
+    min-width: 0;
+}
+
+.acv-approval__always-text {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.acv-approval__deny-group {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.acv-approval__note-toggle {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-button-sm, 8px);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+    user-select: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-approval__note-toggle:hover {
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
+    color: var(--text-main);
 }
 
 .acv-approval__deny-btn {
@@ -644,7 +677,7 @@ function go(delta: number): void {
 
 .acv-approval__deny-btn:hover {
     border-color: color-mix(in srgb, var(--status-danger) 28%, transparent);
-    background: color-mix(in srgb, var(--status-danger) 9%, var(--panel-surface));
+    background: color-mix(in srgb, var(--status-danger) 9%, var(--surface-elevated, var(--panel-surface)));
     color: var(--status-danger);
 }
 
@@ -655,7 +688,16 @@ function go(delta: number): void {
 @media (prefers-reduced-motion: reduce) {
     .acv-approval__details-btn,
     .acv-approval__details-chev,
-    .acv-approval__input {
+    .acv-approval__input,
+    .acv-approval__deny-group {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.acv-approval__note-toggle {
         transition: none;
     }
 }

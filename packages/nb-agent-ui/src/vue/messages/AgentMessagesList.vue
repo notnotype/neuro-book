@@ -443,8 +443,8 @@ onUpdated(() => {
     --radius-panel: 16px;
     --radius-menu: 14px;
     --radius-control: 12px;
-    --radius-button-md: 12px;
-    --radius-button-sm: 10px;
+    --radius-button-md: 10px;
+    --radius-button-sm: 8px;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -475,22 +475,19 @@ onUpdated(() => {
     pointer-events: none;
 }
 
+/* 无框暖凹槽搜索框（side.webp 画法）：静息安静退后，聚焦再现白底轻描边（P1-4）。 */
 .acv-messages-list__search-input {
     width: 100%;
     height: 30px;
     padding: 0 28px 0 30px;
-    border: var(--border-w) solid var(--divider);
+    border: var(--border-w) solid transparent;
     border-radius: var(--radius-button-sm);
-    background: color-mix(in srgb, var(--panel-surface) 82%, var(--bg-sidebar));
+    background: color-mix(in srgb, var(--bg-hover) 58%, var(--bg-sidebar));
     color: var(--text-main);
     font-family: inherit;
     font-size: var(--text-sm);
     line-height: 20px;
     transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
-}
-
-:root[data-nb-appearance="dark"] .acv-messages-list__search-input {
-    background: color-mix(in srgb, var(--bg-hover) 50%, var(--bg-sidebar));
 }
 
 .acv-messages-list__search-input::placeholder {
@@ -500,7 +497,7 @@ onUpdated(() => {
 .acv-messages-list__search-input:focus {
     outline: none;
     border-color: color-mix(in srgb, var(--accent-main) 34%, var(--border-color));
-    background: var(--panel-surface);
+    background: var(--surface-elevated, var(--panel-surface));
 }
 
 .acv-messages-list__search-clear {
@@ -625,18 +622,18 @@ onUpdated(() => {
     background: color-mix(in srgb, var(--bg-hover) 92%, var(--text-main));
 }
 
-/* 展开着：底色标在下面开着的那一场上，这一行只加重名字。 */
+/* 展开且当前命中的父 Bot：轻暖托底（比子选中态浅一档），与侧栏融成有呼吸感的活跃组（P1-4）。 */
+.acv-messages-list__row.is-parent {
+    background: color-mix(in srgb, var(--bg-hover) 42%, var(--bg-sidebar));
+}
+
 .acv-messages-list__row.is-parent .acv-messages-list__name {
     font-weight: var(--weight-strong);
 }
 
-/* 只有首行（名字 + 时间）给右端图标组让位，第二行摘要与未读徽标保持满宽并严格齐右到 R - 5px。 */
+/* 只有首行（名字 + 时间）给右端折叠箭头让位（26px），静息时 `+` 隐藏不挤偏时间戳，与下方聊天时间列严格对齐（P1-4）。 */
 .has-tree .acv-messages-list__line--first {
     padding-inline-end: 26px;
-}
-
-.has-tree.is-expanded .acv-messages-list__line--first {
-    padding-inline-end: 52px;
 }
 
 .acv-messages-list__face {
@@ -655,7 +652,7 @@ onUpdated(() => {
     height: 9px;
     border: 2px solid var(--panel-surface, var(--bg-panel));
     border-radius: var(--radius-pill);
-    background: var(--status-warning);
+    background: var(--status-warning-accent, var(--status-warning));
 }
 
 .acv-messages-list__trail {
@@ -800,8 +797,8 @@ onUpdated(() => {
 
 /*
  * 行尾操作按钮（更多 `…` 与新建聊天 `+`）：
- * - `+` 在展开态默认柔和显露（opacity 0.72），与 `v` 并排且首行时间自动左移让位；
- * - 悬停、键盘聚焦或菜单打开时 `…` 与 `+` 完整显露，首行时间平滑淡出并附暖色左渐隐衬底防超长名字透底；
+ * - 静息时仅留折叠箭头，时间列与下方聊天严格齐右（P1-4）；
+ * - 悬停、键盘聚焦或菜单打开时 `…` 与 `+` 平滑显现，首行时间淡出并附暖色左渐隐衬底防超长名字透底；
  * - 触屏设备（@media (hover: none)）下常显。
  */
 .acv-messages-list__op {
@@ -810,11 +807,6 @@ onUpdated(() => {
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.is-expanded .acv-messages-list__op--new-chat {
-    opacity: 0.72;
-    pointer-events: auto;
 }
 
 .acv-messages-list__own:hover .acv-messages-list__op,
@@ -888,7 +880,7 @@ onUpdated(() => {
 }
 
 .acv-messages-list__second[data-activity="running"] {
-    color: var(--accent-text);
+    color: var(--text-secondary);
 }
 
 .acv-messages-list__second[data-activity="waiting"] {

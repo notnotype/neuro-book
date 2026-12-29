@@ -374,14 +374,16 @@ const menuItems = computed<ContextMenuItem[]>(() => [
 </template>
 
 <style scoped>
+/* 与输入框外框 `.acv-composer__frame` 严格等宽齐缘（0px 外溢），内留 12px 水平内边距与底部芯片齐平；窄屏收拢次要遥测项（P0-8）。 */
 .acv-status {
+    container-type: inline-size;
     position: relative;
     display: flex;
     flex-shrink: 0;
     align-items: center;
     gap: 6px;
-    width: 100%;
-    max-width: calc(var(--acv-column-max, 780px) + 24px);
+    width: calc(100% - 24px);
+    max-width: var(--acv-column-max, 780px);
     min-width: 0;
     height: 24px;
     margin-inline: auto;
@@ -389,6 +391,14 @@ const menuItems = computed<ContextMenuItem[]>(() => [
     color: var(--text-muted);
     font-size: var(--text-2xs);
     white-space: nowrap;
+}
+
+@container (max-width: 440px) {
+    .acv-status__slot[data-status-item="usage"],
+    .acv-status__slot[data-status-item="cost"],
+    .acv-status__slot[data-status-item="model"] {
+        display: none;
+    }
 }
 
 /* 左边占剩下的宽；放不下的部分裁掉（数据项先由脚本收起，最后才裁到提醒）。 */

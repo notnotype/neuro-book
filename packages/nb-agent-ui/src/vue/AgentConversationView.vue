@@ -327,13 +327,32 @@ const welcomeBlocked = computed(() => {
     }
 });
 
-/** 消息流滚到顶了没有：离开顶部才给顶端加渐隐。只在变化时写，滚动时不反复触发渲染。 */
-const streamAtTop = ref(true);
+/** 消息流滚离顶部且有足够高度时才启用顶缘淡出遮罩：流被展开向导压扁到 <220px 时不加遮罩，免得把顶部头像拦腰切半（P1-3）。 */
+const streamFaded = ref(false);
+
+function syncStreamFade(): void {
+    const el = streamRef.value;
+    const faded = el !== null && el.scrollTop > 24 && el.clientHeight > 220;
+    if (faded !== streamFaded.value) streamFaded.value = faded;
+}
 
 function onStreamScroll(): void {
-    const atTop = (streamRef.value?.scrollTop ?? 0) <= 0;
-    if (atTop !== streamAtTop.value) streamAtTop.value = atTop;
+    syncStreamFade();
 }
+
+let streamFadeObserver: ResizeObserver | null = null;
+watch(streamRef, (el, prev) => {
+    if (prev !== null) streamFadeObserver?.unobserve(prev);
+    if (el !== null && typeof ResizeObserver === "function") {
+        streamFadeObserver ??= new ResizeObserver(syncStreamFade);
+        streamFadeObserver.observe(el);
+    }
+    syncStreamFade();
+}, {flush: "post"});
+onBeforeUnmount(() => {
+    streamFadeObserver?.disconnect();
+    streamFadeObserver = null;
+});
 
 // 切换会话后定位到最新内容；各轮的界面状态随组件的 key（含会话 id）一起重建。
 watch(() => props.ctx.session?.id, () => {
@@ -621,7 +640,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             <div class="acv-main" :class="{'is-covered': props.covered}" :inert="props.covered">
                 <div class="acv-body">
                     <!-- 消息流带 data-nb-agent="skip"：应用内 Agent 的界面快照不列消息内容（docs/specs/ui/agent-conversation-view.md“边界与兼容”）；输入框与状态栏在它外面，照常列出。 -->
-                    <div ref="streamRef" class="acv-stream" :class="{'acv-stream--faded': !streamAtTop}" data-agent-stream data-nb-agent="skip" @scroll.passive="onStreamScroll">
+                    <div ref="streamRef" class="acv-stream" :class="{'acv-stream--faded': streamFaded}" data-agent-stream data-nb-agent="skip" @scroll.passive="onStreamScroll">
                         <div ref="contentRef" class="acv-stream__content" :class="{'acv-stream__content--welcome': showWelcome}">
                             <div v-if="slots['stream-top']" class="acv-stream__top">
                                 <slot name="stream-top" />
@@ -849,8 +868,8 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
     --radius-panel: 16px;
     --radius-menu: 14px;
     --radius-control: 12px;
-    --radius-button-md: 12px;
-    --radius-button-sm: 10px;
+    --radius-button-md: 10px;
+    --radius-button-sm: 8px;
     --radius-window: 16px;
     container-type: size;
     display: flex;
@@ -930,9 +949,9 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
     user-select: text;
 }
 
-/* 消息在头下淡出（t29 决定 5）：离开顶部后顶端 16px 渐隐；在顶部时不渐隐，免得盖住第一条。遮罩只看透明度，颜色无关。 */
+/* 消息在头下淡出（t29 决定 5）：离开顶部且可视高度充裕时才加 20px 柔和渐隐；矮流态不裁切顶部头像。 */
 .acv-stream--faded {
-    mask-image: linear-gradient(to bottom, transparent, currentColor 16px);
+    mask-image: linear-gradient(to bottom, transparent, currentColor 20px);
 }
 
 /* 第一屏在消息区里竖直居中（由 AgentWelcome 自身的 margin: auto / 32px auto auto 控制，顶部 stream-top 留在最上方）。 */

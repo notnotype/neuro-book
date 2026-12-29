@@ -21,6 +21,8 @@ const props = defineProps<{
     tall?: boolean;
     /** 内容就是要读的（退出计划的计划全文）：外框放宽到视图的大部分。 */
     large?: boolean;
+    /** 标题允许换行（最多 3 行），用于提问卡等题干本身就是核心信息的场景，避免窄屏把问题截断。 */
+    wrapTitle?: boolean;
 }>();
 
 const emit = defineEmits<{collapse: []}>();
@@ -73,7 +75,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="acv-wizard-frame" :class="{'is-large': props.large, 'is-docked': docked !== null}">
+    <div class="acv-wizard-frame" :class="{'is-large': props.large, 'is-docked': docked !== null, 'is-wrap-title': props.wrapTitle}">
         <div class="acv-wizard-frame__scroll">
             <div class="acv-wizard-frame__head">
                 <span :class="[icon, 'acv-wizard-frame__icon']" aria-hidden="true" />
@@ -108,15 +110,15 @@ onBeforeUnmount(() => {
 .acv-wizard-frame {
     --radius-panel: 16px;
     --radius-control: 12px;
-    --radius-button-md: 12px;
-    --radius-button-sm: 10px;
+    --radius-button-md: 10px;
+    --radius-button-sm: 8px;
     --radius-tag: 6px;
     display: flex;
     max-height: var(--acv-wizard-max-height, 640px);
     overflow: hidden;
     border: var(--border-w, 1px) solid var(--border-color);
     border-radius: var(--radius-panel);
-    background: var(--panel-surface);
+    background: var(--surface-elevated, var(--panel-surface));
     box-shadow:
         0 2px 10px color-mix(in srgb, var(--shadow-color) 7%, transparent),
         0 1px 2px color-mix(in srgb, var(--shadow-color) 5%, transparent);
@@ -125,6 +127,7 @@ onBeforeUnmount(() => {
 
 :root[data-nb-appearance="dark"] .acv-wizard-frame {
     box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
         0 4px 16px color-mix(in srgb, var(--shadow-color) 32%, transparent),
         0 1px 2px color-mix(in srgb, var(--shadow-color) 24%, transparent);
 }
@@ -153,14 +156,22 @@ onBeforeUnmount(() => {
     padding: 13px 16px 10px;
 }
 
+.acv-wizard-frame.is-wrap-title .acv-wizard-frame__head {
+    align-items: flex-start;
+}
+
 .acv-wizard-frame__icon {
     flex-shrink: 0;
     width: 16px;
     height: 16px;
-    color: var(--status-warning);
+    color: var(--status-warning-accent, var(--status-warning));
 }
 
-/* 标题放不下时省略号截断，计数与按钮固定在右边（Spec“输入框与待处理区”）。 */
+.acv-wizard-frame.is-wrap-title .acv-wizard-frame__icon {
+    margin-top: 3px;
+}
+
+/* 标题默认省略号截断，计数与按钮固定在右边（Spec“输入框与待处理区”）；wrapTitle 开启时允许最多 3 行折行以免截断问题。 */
 .acv-wizard-frame__title {
     flex: 0 1 auto;
     min-width: 0;
@@ -171,6 +182,13 @@ onBeforeUnmount(() => {
     line-height: 1.45;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.acv-wizard-frame.is-wrap-title .acv-wizard-frame__title {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    white-space: normal;
 }
 
 /* 停靠的面不用浮层的阴影档、圆角同输入框（design-language.md“停靠的面不用浮层的阴影档”）。 */
@@ -185,7 +203,9 @@ onBeforeUnmount(() => {
 }
 
 :root[data-nb-appearance="dark"] .acv-wizard-frame.is-docked {
-    box-shadow: 0 2px 10px color-mix(in srgb, var(--shadow-color) 28%, transparent);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
+        0 2px 10px color-mix(in srgb, var(--shadow-color) 28%, transparent);
 }
 
 .acv-wizard-frame__detail {
@@ -194,17 +214,13 @@ onBeforeUnmount(() => {
     overflow: hidden;
     padding: 2px 8px;
     border-radius: var(--radius-tag);
-    background: color-mix(in srgb, var(--bg-subtle) 65%, var(--panel-surface));
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-secondary);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     line-height: 1.4;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-:root[data-nb-appearance="dark"] .acv-wizard-frame__detail {
-    background: color-mix(in srgb, var(--bg-hover) 52%, var(--panel-surface));
 }
 
 .acv-wizard-frame__spacer {
@@ -253,7 +269,7 @@ onBeforeUnmount(() => {
     left: 16px;
     z-index: 2;
     height: 24px;
-    background: linear-gradient(to bottom, transparent, var(--panel-surface) 92%);
+    background: linear-gradient(to bottom, transparent, var(--surface-elevated, var(--panel-surface)) 92%);
     pointer-events: none;
 }
 
@@ -267,6 +283,6 @@ onBeforeUnmount(() => {
     flex-direction: column;
     gap: 8px;
     padding: 10px 16px 14px;
-    border-top: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 72%, transparent);
+    border-top: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 55%, transparent);
 }
 </style>

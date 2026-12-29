@@ -15,7 +15,7 @@
 
 怎么画按 `item.toolId` 判：内置的 `nbook.agent.edit`、`nbook.agent.write`、`nbook.agent.edit-replace` 显示预览，`nbook.agent.shell` 显示命令；显示名只是工具 id 的末一段，插件的工具可以叫 `shell`、`write`，它们按“别的工具”画（带第三方命名空间或未确认身份的绝不按短名冒充内置工具，并常显完整工具名、插件来源与全部参数）。没有 `toolId` 的宿主才按显示名判（`approvalDrawing`）。
 
-`edit`、`write`（内置）显示正文字体改动对比（`AgentDiffView`，多文件按文件分节，隐藏内部 URI 前缀并在悬停提示里保留原值，头路径同时读 `args.path` 与 `args.file_path`）；过大或读不了的按真实 `code` 直说原因并列出参数；`shell` 显示命令、工作目录与超时，若带除 `command`/`cwd`/`timeout` 外的额外字段（如 `env`）或缺少 `command` 时把全部内容摆出来（`data-approval-shell-args`）；别的工具列参数。附言框写了字就是拒绝：批准不可点，有提示。
+`edit`、`write`（内置）显示正文字体改动对比（`AgentDiffView` 嵌入态无重复外描边，多文件按文件分节，隐藏内部 URI 前缀并在悬停提示里保留原值，头路径同时读 `args.path` 与 `args.file_path`）；过大或读不了的按真实 `code` 直说原因并列出参数；`shell` 显示命令、工作目录与超时，若带除 `command`/`cwd`/`timeout` 外的额外字段（如 `env`）或缺少 `command` 时把全部内容摆出来（`data-approval-shell-args`）；别的工具列参数。拒绝附言框默认收起在“附说明”（`data-approval-note-toggle`）下以腾出正文阅读空间，点开或已填字时展开；附言框写了字就是拒绝：批准不可点，有提示。
 
 预览不可用保护（加载中、查询失败、存在过大/读失败文件、或文件改写工具没有任何 diff）：提示条说明原因，“批准”退为次要按钮（`secondary`，不再用深色主按钮，标 `data-preview-degraded`），且在批准类按钮上按回车不会触发批准，需核对后显式点击。
 
@@ -35,7 +35,7 @@
 
 属性 `items`（`PendingApprovalView[]`，本组件读 `toolId`、`title`、`summary`、`reason`、`remember`、`always`）、`state`（`WizardState`）；事件 `update:state`、`submit`、`denyAll`（带附言）、`collapse`。状态由 `AgentWizard` 管。
 
-测试与 e2e 用的属性：`data-approval-tool-identity`、`data-approval-tool-plugin`、`data-approval-tool-id`、`data-approval-no-args`、`data-approval-shell-args`、`data-approval-summary`（宿主给的一句话）、`data-approval-details`（原始参数的折叠行）、`data-approval-reason`、`data-approval-decision`（`allow`、`allow-session`、`allow-always`、`deny`）、`data-approval-command`。
+测试与 e2e 用的属性：`data-approval-tool-identity`、`data-approval-tool-plugin`、`data-approval-tool-id`、`data-approval-no-args`、`data-approval-shell-args`、`data-approval-summary`（宿主给的一句话）、`data-approval-details`（原始参数的折叠行）、`data-approval-reason`、`data-approval-note-toggle`（展开/收起拒绝说明输入框）、`data-approval-note`、`data-approval-decision`（`allow`、`allow-session`、`allow-always`、`deny`）、`data-approval-command`。
 
 ## 隐藏通道理由
 

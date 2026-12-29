@@ -18,7 +18,7 @@
   - 右边是未读数胶囊（正整数才写）；
   - 选中的行底色轻暖凸显，`aria-current`；
   - 置顶的行（`pinnedAt` 不为空）在名字后面画一个淡色的小图钉，行上写 `data-contact-pinned`；图钉出现与消失淡入淡出（`opacity`，`--motion-fast`）。行的读屏文字多一段只给读屏的“已置顶”，不写 `aria-label`：行的读屏名由名字、时间、第二行、未读拼成，写了会把它们盖掉；
-  - 首行右端操作组（与行是并列的兄弟，右缘与下级时间戳/箭头严格对齐，不压第二行摘要与未读徽标）：支持树时在折叠箭头旁放轻量 `+` 新建聊天图标按钮（`data-messages-contact-new-chat` / `data-chat-new`，带 tooltip“新建聊天”与读屏名，展开态默认柔和显露且首行时间自动左让，`creating` 时转圈禁点）；悬停、聚焦（`:focus-within`）或菜单开着时，首行时间平滑让位并露出“更多”（`data-messages-contact-more`）与 `+`；藏着时不接指针，点在那里的是这一行，键盘 Tab 仍可达。没有悬停的设备（`@media (hover: none)`，触屏）上操作组一直露着，首行时间一直让位。
+  - 首行右端操作组（与行是并列的兄弟，右缘与下级时间戳/箭头严格对齐，不压第二行摘要与未读徽标）：支持树时在折叠箭头旁放轻量 `+` 新建聊天图标按钮（`data-messages-contact-new-chat` / `data-chat-new`，带 tooltip“新建聊天”与读屏名，`creating` 时转圈禁点）；静息时仅留折叠箭头，让首行时间列与下方各行齐右；悬停、聚焦（`:focus-within`）或菜单开着时，首行时间平滑让位并露出“更多”（`data-messages-contact-more`）与 `+`；藏着时不接指针，点在那里的是这一行，键盘 Tab 仍可达。没有悬停的设备（`@media (hover: none)`，触屏）上操作组一直露着，首行时间一直让位。
 - 联系人带 `tree` 时行尾多一个箭头（`data-messages-tree-toggle`，`aria-expanded`），点了发 `tree`（`tree.toggle`）；展开着时行下面是 `AgentChatTree`（几场聊天、派出去的活、人设与记忆），当前的底色标在里面开着的那一场上，联系人这一行只加重名字。点联系人的行照旧发 `open-contact`，不展开。搜索中也能展开。
 - 联系人的 `othersUnread` 为真（副聊天有新话）时头像右下角一个柔和的点（`data-messages-others-unread`），不并进未读数；出现与消失淡入淡出。
 - 置顶菜单（docs/specs/agent/conversation.md 输出 53 的“置顶入口”）：在行上按右键、`ContextMenu` 键或 Shift+F10，或点“更多”，出 nb-ui 的 `ContextMenu`，只有一项：没置顶时是“置顶”，置顶了是“取消置顶”（按菜单开着时联系人的 `pinnedAt` 写）。选了发 `pin-contact`（联系人 key、目标值与 `settled`），不改本地的次序：宿主调置顶，按新次序交回 `sections`，这次置顶有了结果（成功、失败、没有变化）时调 `settled`，成功的在调之前已交回新次序。搜索中的行同样有。菜单开着时这个联系人从 `sections` 里没了，菜单关掉。键盘打开时菜单在行的左下，“更多”打开时在按钮下面，右键在指针处。联系人的 `pinnable` 为 false（宿主的贡献方不支持置顶）时这一行没有菜单：不画“更多”，时间不让位，右键与按键不拦。

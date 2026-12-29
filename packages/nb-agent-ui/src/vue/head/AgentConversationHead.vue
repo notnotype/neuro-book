@@ -278,12 +278,14 @@ const afterTarget = computed(() => props.targets?.afterTitle ?? props.targets?.e
 
 @container (max-width: 420px) {
     .acv-head--start {
-        gap: 6px;
+        gap: 8px;
         padding: 0 calc(10px + var(--acv-head-inset-end, 0px)) 0 10px;
     }
 
+    /* P2-4：窄屏保留 12px 淡竖线隔开头像名字与图标切换，不挤在一起。 */
     .acv-head__sep {
-        display: none;
+        height: 12px;
+        opacity: 0.72;
     }
 }
 

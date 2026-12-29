@@ -475,6 +475,8 @@ function onTokenActivate(token: PromptToken): void {
 // ─── 展开 ───────────────────────────────────────────────────────────────
 
 const expanded = ref(false);
+/** 正文多行或较长时才常显右上角放大按钮；空输入静息时收起，悬停或聚焦输入框再淡入，减少顶部空白角噪音。 */
+const hasLongDraft = computed(() => currentText.value.includes("\n") || currentText.value.length > 60);
 
 async function toggleExpanded(): Promise<void> {
     expanded.value = !expanded.value;
@@ -629,6 +631,7 @@ defineExpose({
             <IconButton
                 v-if="!inline"
                 class="acv-composer__expand"
+                :class="{'is-idle': !expanded && !hasLongDraft}"
                 size="sm"
                 :icon-class="expanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
                 :title="expanded ? t('composer.collapse') : t('composer.expand')"
@@ -918,11 +921,18 @@ defineExpose({
     flex-direction: column;
     border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-panel);
-    background: var(--bg-input);
+    background: var(--surface-elevated, var(--bg-input));
     box-shadow:
-        0 1px 3px color-mix(in srgb, var(--shadow-color) 5%, transparent),
-        0 6px 22px -6px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+        0 6px 22px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 4%, transparent);
     transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+:root[data-nb-appearance="dark"] .acv-composer__frame {
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
+        0 6px 22px color-mix(in srgb, var(--shadow-color) 32%, transparent),
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 22%, transparent);
 }
 
 .acv-composer.is-expanded .acv-composer__frame {
@@ -974,11 +984,32 @@ defineExpose({
     gap: 2px;
 }
 
-/* 展开按钮在外框右上角，正好在发送按钮上方：它改的是编辑区，不是这一轮的设置。 */
+/* 展开按钮在外框右上角，正好在发送按钮上方：空输入静息时淡隐，悬停输入框或聚焦时平滑显现。 */
 .acv-composer__expand {
     position: absolute;
     top: 6px;
     right: 6px;
+    transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-composer__expand.is-idle {
+    opacity: 0;
+}
+
+.acv-composer__frame:hover .acv-composer__expand.is-idle,
+.acv-composer__expand.is-idle:focus-visible {
+    opacity: 1;
+}
+
+.acv-composer__frame.is-readonly .acv-composer__expand.is-idle {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (hover: none) {
+    .acv-composer__expand.is-idle {
+        opacity: 1;
+    }
 }
 
 .acv-composer__frame:not(.is-inline) .acv-composer__editor {
@@ -993,15 +1024,19 @@ defineExpose({
     gap: 4px;
 }
 
-/* 发送是这一行唯一的主操作：可发时用强调色，空输入时退回浅灰不抢注意力；停止用危险色。 */
+/* 发送是这一行唯一的主操作：28×28 独立圆键，禁用态留清晰淡框与轮廓，不融进白底；停止用危险色。 */
 .acv-composer__primary {
-    border-radius: var(--radius-button-sm);
+    width: 28px;
+    height: 28px;
+    border: var(--border-w) solid transparent;
+    border-radius: var(--radius-pill);
     background: var(--accent-main);
     color: var(--text-inverse);
 }
 
 .acv-composer__primary:disabled {
-    background: var(--bg-subtle);
+    border-color: color-mix(in srgb, var(--text-main) 12%, transparent);
+    background: color-mix(in srgb, var(--text-main) 9%, transparent);
     color: var(--text-muted);
     opacity: 1;
 }
@@ -1029,7 +1064,7 @@ defineExpose({
     margin-left: -4px;
     padding: 0;
     border: 0;
-    border-radius: 0 var(--radius-button-sm) var(--radius-button-sm) 0;
+    border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
     background: var(--status-danger);
     box-shadow: inset 1px 0 0 color-mix(in srgb, var(--text-inverse) 32%, transparent);
     color: var(--text-inverse);
@@ -1061,18 +1096,19 @@ defineExpose({
 .acv-composer__chip {
     display: inline-flex;
     flex: none;
-    height: 27px;
+    height: 26px;
     align-items: center;
     gap: 5px;
     padding: 0 9px;
-    border-radius: max(6px, calc(var(--radius-control) - 3px));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .acv-composer__chip:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--text-main) 10%, transparent);
+    background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
     color: var(--text-main);
 }
 

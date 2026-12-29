@@ -280,7 +280,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "wizard.approval.previewFailed": {"zh-CN": "预览不可用", "en-US": "Preview unavailable"},
     "wizard.approval.tooLarge": {"zh-CN": "文件过大，不显示预览", "en-US": "File too large to preview"},
     "wizard.approval.fileFailed": {"zh-CN": "无法预览：文件可能会被前面的调用修改，或无法读取", "en-US": "Can't preview: an earlier call may change this file, or it can't be read"},
-    "wizard.approval.notePlaceholder": {"zh-CN": "拒绝原因（选填），会发送给模型", "en-US": "Reason for denying (optional); sent to the model"},
+    "wizard.approval.notePlaceholder": {"zh-CN": "说明拒绝原因或希望怎么改（选填）", "en-US": "Reason for denying or what to change (optional)"},
     "wizard.approval.noteHint": {"zh-CN": "已填写拒绝原因，只能拒绝", "en-US": "A reason was entered, so this call can only be denied"},
     "wizard.approval.allow": {"zh-CN": "批准", "en-US": "Approve"},
     "wizard.approval.allowSession": {"zh-CN": "本会话都批准", "en-US": "Approve for this session"},

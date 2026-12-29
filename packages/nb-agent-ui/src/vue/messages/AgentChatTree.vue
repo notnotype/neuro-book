@@ -127,8 +127,8 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                             <span :class="chat.main ? 'i-lucide-house' : 'i-lucide-message-square'" class="acv-tree__icon" aria-hidden="true" />
                             <span class="acv-tree__title">{{ chat.title }}</span>
                             <span v-if="chat.unavailable !== null" class="i-lucide-circle-alert acv-tree__state acv-tree__state--fail" aria-hidden="true" />
-                            <span v-else-if="chat.activity === 'waiting'" class="i-lucide-hand acv-tree__state acv-tree__state--wait" aria-hidden="true" />
-                            <span v-else-if="chat.activity === 'running'" class="i-lucide-loader-circle animate-spin acv-tree__state acv-tree__state--run" aria-hidden="true" />
+                            <span v-else-if="chat.activity === 'waiting'" class="acv-tree__state-dot acv-tree__state-dot--wait" aria-hidden="true" />
+                            <span v-else-if="chat.activity === 'running'" class="acv-tree__spin" aria-hidden="true" />
                             <span v-if="chat.main && unreadCount(chat) > 0" class="acv-tree__count" aria-hidden="true">{{ unreadCount(chat) > 99 ? "99+" : unreadCount(chat) }}</span>
                             <span v-else-if="unreadCount(chat) > 0" class="acv-tree__dot" aria-hidden="true" />
                             <span class="acv-tree__time" aria-hidden="true">{{ timeOf(chat) }}</span>
@@ -157,8 +157,8 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
                         <li v-for="work in chat.works" :key="work.id" class="acv-tree__line acv-tree__line--work" :class="{'can-stop': stoppable(work)}">
                             <button type="button" class="acv-tree__row acv-tree__row--work nb-ui-focus-ring-inset" :title="work.title" :data-tree-work="work.id" :data-work-state="work.state" @click="emit('action', {type: 'work.show', sessionId: chat.sessionId, id: work.id})">
                                 <span class="acv-tree__work-slot" aria-hidden="true">
-                                    <span v-if="work.state === 'run'" class="i-lucide-loader-circle animate-spin acv-tree__work-icon acv-tree__state--run" />
-                                    <span v-else-if="work.state === 'wait'" class="i-lucide-hand acv-tree__work-icon acv-tree__state--wait" />
+                                    <span v-if="work.state === 'run'" class="acv-tree__spin" />
+                                    <span v-else-if="work.state === 'wait'" class="acv-tree__work-dot" data-tone="wait" />
                                     <span v-else class="acv-tree__work-dot" :data-tone="work.state" />
                                 </span>
                                 <span class="sr-only">{{ t(`work.states.${work.state}`) }}</span>
@@ -401,16 +401,19 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     height: 14px;
 }
 
-.acv-tree__work-icon {
-    width: 13px;
-    height: 13px;
-}
-
-.acv-tree__work-dot {
+.acv-tree__work-dot,
+.acv-tree__state-dot {
+    flex-shrink: 0;
     width: 7px;
     height: 7px;
     border-radius: var(--radius-pill);
     background: var(--text-muted);
+}
+
+.acv-tree__state-dot--wait,
+.acv-tree__work-dot[data-tone="wait"] {
+    background: var(--status-warning-accent, var(--status-warning));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 18%, transparent);
 }
 
 .acv-tree__work-dot[data-tone="done"] {
@@ -425,16 +428,31 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     background: var(--text-muted);
 }
 
-.acv-tree__state--wait {
-    color: var(--status-warning);
+/* 统一全站 13px 暖琥珀旋转环（P0-7）。 */
+.acv-tree__spin {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+    border: 1.5px solid color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 26%, transparent);
+    border-top-color: var(--status-warning-accent, var(--status-warning));
+    border-radius: 50%;
+    animation: acv-tree-spin calc(var(--motion-base) * 5) var(--ease-loop) infinite;
 }
 
-.acv-tree__state--run {
-    color: var(--accent-text);
+@keyframes acv-tree-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .acv-tree__state--fail {
     color: var(--status-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .acv-tree__spin {
+        animation: none;
+    }
 }
 
 .acv-tree__title {
@@ -480,11 +498,11 @@ const stoppable = (work: AgentWorkView): boolean => work.state === "run" || work
     width: 6px;
     height: 6px;
     border-radius: var(--radius-pill);
-    background: var(--status-warning);
+    background: var(--status-warning-accent, var(--status-warning));
 }
 
 .acv-tree__dot--warning {
-    background: var(--status-warning);
+    background: var(--status-warning-accent, var(--status-warning));
 }
 
 .acv-tree__chevron {

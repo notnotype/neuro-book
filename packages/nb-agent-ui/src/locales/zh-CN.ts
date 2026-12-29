@@ -497,8 +497,10 @@ export default {
                 editStale: "无法预览：待修改的原文与当前文件对不上，可能已被前面的修改改动",
                 withCode: "无法预览：暂时无法读取该文件（{{code}}）",
             },
-            notePlaceholder: "拒绝原因（选填），会发送给模型",
+            notePlaceholder: "说明拒绝原因或希望怎么改（选填）",
             noteHint: "已填写拒绝原因，只能拒绝",
+            addNote: "附说明",
+            hideNote: "收起说明",
             allow: "批准",
             allowSession: "本会话都批准",
             allowAlways: "以后都允许",
@@ -522,6 +524,11 @@ export default {
             undo: "撤销",
             submitNow: "立即提交",
             shortcutHint: "按数字键 1–{{max}} 可快速选择",
+            quickHint: "点选或按数字键 1–{{max}} 拍板；若均不满意，可在下方回复",
+        },
+        diff: {
+            original: "原稿",
+            proposed: "拟改清样",
         },
     },
     status: {

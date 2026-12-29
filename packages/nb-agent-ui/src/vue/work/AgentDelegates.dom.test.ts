@@ -103,4 +103,23 @@ describe("AgentDelegates 看一件", () => {
         await view.setProps({view: {...list, detail: detail()}});
         expect(box().element.value).toBe("");
     });
+
+    it("已完成项的结果卡与末条步骤同文时自动去重，不复读两遍结论", () => {
+        const conclusion = "已整理 6 条口吻准则，建议删去直白心理抒情并压短台词。";
+        const view = mountDelegates({
+            ...list,
+            detail: detail({
+                id: "e",
+                steps: [
+                    {id: "s1", kind: "tool", text: "抽样前 40 章对白", now: false, failed: false},
+                    {id: "s2", kind: "reply", text: conclusion, now: false, failed: false},
+                ],
+                result: conclusion,
+            }),
+        });
+        expect(view.findAll("[data-delegate-steps] li")).toHaveLength(1);
+        expect(view.get("[data-delegate-steps]").text()).toContain("抽样前 40 章对白");
+        expect(view.get("[data-delegate-steps]").text()).not.toContain(conclusion);
+        expect(view.get("[data-delegate-result]").text()).toBe(conclusion);
+    });
 });

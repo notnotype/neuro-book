@@ -98,7 +98,7 @@ function onSummaryClick(): void {
                 />
                 <span
                     v-else-if="counts.run > 0"
-                    class="i-lucide-loader-circle animate-spin acv-work__icon acv-work__icon--run"
+                    class="acv-work__spin"
                     aria-hidden="true"
                 />
                 <span
@@ -108,7 +108,7 @@ function onSummaryClick(): void {
                 />
                 <span
                     v-else
-                    class="i-lucide-circle-check acv-work__icon acv-work__icon--done"
+                    class="i-lucide-check acv-work__icon acv-work__icon--done"
                     aria-hidden="true"
                 />
 
@@ -170,10 +170,10 @@ function onSummaryClick(): void {
     min-width: 0;
     height: 36px;
     padding: 0 10px 0 12px;
-    border: var(--border-w, 1px) solid var(--divider);
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 85%, transparent);
     border-radius: var(--radius-control);
-    /* 暖宣纸微暖浅面：亮色贴近定稿 #f5f0e6，暗色相对白纸微微提亮。 */
-    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
+    /* 暖宣纸微暖浅面：亮暗统一消费 --surface-subtle-on-paper。 */
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-secondary);
     text-align: start;
     cursor: pointer;
@@ -182,31 +182,41 @@ function onSummaryClick(): void {
 
 .acv-work__bar:hover {
     border-color: var(--border-color);
-    background: color-mix(in srgb, var(--bg-subtle) 82%, var(--panel-surface));
+    background: color-mix(in srgb, var(--text-main) 4%, var(--surface-subtle-on-paper, var(--bg-subtle)));
     color: var(--text-main);
 }
 
-:root[data-nb-appearance="dark"] .acv-work__bar {
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
-}
-
-:root[data-nb-appearance="dark"] .acv-work__bar:hover {
-    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
-}
-
 .acv-work__bar.is-waiting:hover {
-    border-color: color-mix(in srgb, var(--status-warning) 35%, var(--divider));
+    border-color: color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 38%, var(--divider));
 }
 
 .acv-work__dot {
     flex-shrink: 0;
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
 }
 
 .acv-work__dot--wait {
-    background: var(--status-warning);
+    background: var(--status-warning-accent, var(--status-warning));
+    box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 18%, transparent);
+}
+
+/* 统一全站暖琥珀旋转环，与 SubagentBatchCard / AgentDelegates / AgentChatTree 一致（P0-7）。 */
+.acv-work__spin {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
+    border: 1.5px solid color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 26%, transparent);
+    border-top-color: var(--status-warning-accent, var(--status-warning));
+    border-radius: 50%;
+    animation: acv-work-spin calc(var(--motion-base) * 5) var(--ease-loop) infinite;
+}
+
+@keyframes acv-work-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .acv-work__icon {
@@ -215,16 +225,18 @@ function onSummaryClick(): void {
     height: 14px;
 }
 
-.acv-work__icon--run {
-    color: var(--accent-text);
-}
-
 .acv-work__icon--fail {
     color: var(--status-danger);
 }
 
 .acv-work__icon--done {
-    color: var(--text-muted);
+    color: var(--status-success);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .acv-work__spin {
+        animation: none;
+    }
 }
 
 .acv-work__counts {

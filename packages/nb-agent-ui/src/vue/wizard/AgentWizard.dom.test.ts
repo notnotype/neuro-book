@@ -41,6 +41,9 @@ describe("审批向导", () => {
         expect(view.get("[data-approval-details] button").attributes("aria-expanded")).toBe("false");
         expect(view.get("[data-approval-details] button").text()).toContain("2");
         expect(view.find("dl").exists()).toBe(false);
+        expect(view.find("[data-approval-note]").exists()).toBe(false);
+        await view.get("[data-approval-note-toggle]").trigger("click");
+        await nextTick();
         expect(view.get("[data-approval-note] textarea, textarea[data-approval-note]").attributes("rows")).toBe("1");
         await view.get("[data-approval-details] button").trigger("click");
         await nextTick();
@@ -214,6 +217,9 @@ describe("审批向导", () => {
 
     it("附言写了字：批准不可点，拒绝把这段话带上；全部拒绝带一段附言", async () => {
         const view = wizard([approval("a"), approval("b")]);
+        expect(view.find("[data-approval-note]").exists()).toBe(false);
+        await view.get("[data-approval-note-toggle]").trigger("click");
+        await nextTick();
         await view.get("[data-approval-note] textarea, textarea[data-approval-note]").setValue("这段不要改");
         expect(view.get("[data-approval-decision='allow']").attributes("disabled")).toBeDefined();
         expect(view.get("[data-approval-decision='allow-session']").attributes("disabled")).toBeDefined();
@@ -534,50 +540,59 @@ describe("第 5 项：批准与提问卡视觉与安全边界", () => {
         view.unmount();
     });
 
-    it("B2：单选提问卡点选后再填“其他”自动清空预设选项（不提交双答案），再点已选单选项可取消勾选", async () => {
+    it("B2 & P0-3：单题单选无卡内其它框与未选死灰提交、标题可折行，再点已选可取消；多题单选填“其他”清空预设项", async () => {
         const single: PendingInputView = {
             kind: "question",
             id: "q-b2",
             toolCallId: "c-q-b2",
             questions: [{
-                question: "收尾语气？",
+                question: "第 42 章《残炉》结尾怎么收，更贴第二卷整体基调？",
                 options: [{label: "直白点破"}, {label: "借物喻情"}],
             }],
         };
         const view = wizard([single]);
-        // 按数字键 2 选中选项 2
+        // 标题开启折行，单题单选默认无卡内“其他”输入框和死灰“提交”按钮
+        expect(view.get(".acv-wizard-frame").classes()).toContain("is-wrap-title");
+        expect(view.find("[data-question-other]").exists()).toBe(false);
+        expect(view.find("[data-question-submit]").exists()).toBe(false);
+
+        // 按数字键 2 选中选项 2：出现倒计时与“立即提交”
         await view.get("[data-agent-wizard]").trigger("keydown", {key: "2"});
         await nextTick();
         expect(view.get("[data-question-option='2']").attributes("aria-checked")).toBe("true");
+        expect(view.find("[data-question-submit]").exists()).toBe(true);
 
         // 再次点击选项 2 取消勾选并终止倒计时
         await view.get("[data-question-option='2']").trigger("click");
         await nextTick();
         expect(view.get("[data-question-option='2']").attributes("aria-checked")).toBe("false");
         expect(view.find("[data-question-confirming]").exists()).toBe(false);
+        expect(view.find("[data-question-submit]").exists()).toBe(false);
+        view.unmount();
 
-        // 重新选选项 2，随后在“其他”框输入自定义回答：选项 2 必须被清空，提交只发“其他”
-        await view.get("[data-question-option='2']").trigger("click");
+        // 多题中的单选题保留“其他”输入框：选预设后再填自定义回答，必须清空预设项，不提交互斥双答案
+        const multiView = wizard([question]);
+        await multiView.get("[data-question-option='2']").trigger("click");
         await nextTick();
-        expect(view.get("[data-question-option='2']").attributes("aria-checked")).toBe("true");
-        await view.get("[data-question-other] input, input[data-question-other]").setValue("用风雪声收尾，不点破");
+        expect(multiView.get("[data-question-option='2']").attributes("aria-checked")).toBe("true");
+        await multiView.get("[data-question-other] input, input[data-question-other]").setValue("用风雪声收尾，不点破");
         await nextTick();
-        expect(view.get("[data-question-option='2']").attributes("aria-checked")).toBe("false");
-        expect(view.find("[data-question-confirming]").exists()).toBe(false);
-
-        await view.get("[data-question-submit]").trigger("click");
-        expect(submitted(view)).toEqual([{
+        expect(multiView.get("[data-question-option='2']").attributes("aria-checked")).toBe("false");
+        await multiView.get("[data-question-step='next']").trigger("click");
+        await multiView.get("[data-question-option='1']").trigger("click");
+        await multiView.get("[data-question-submit]").trigger("click");
+        expect(submitted(multiView)).toEqual([{
             type: "input.submit",
-            batchKey: "q-b2",
+            batchKey: "q",
             resolutions: {
                 kind: "question",
                 answer: {
-                    text: "收尾语气？ 其他：用风雪声收尾，不点破",
-                    data: {answers: [{selected: [], other: "用风雪声收尾，不点破"}]},
+                    text: "视角？ 其他：用风雪声收尾，不点破\n人物？ 甲",
+                    data: {answers: [{selected: [], other: "用风雪声收尾，不点破"}, {selected: ["甲"]}]},
                 },
             },
         }]);
-        view.unmount();
+        multiView.unmount();
     });
 
     it("B4：内层内容容器高度异步撑高（外盒 clientHeight 不变）时，ResizeObserver 触发底部渐隐提示更新", async () => {

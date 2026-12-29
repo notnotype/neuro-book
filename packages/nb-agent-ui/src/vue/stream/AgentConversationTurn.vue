@@ -233,6 +233,7 @@ function bare(message: UserMessageView): boolean {
                     :actions="messageActionItems(turn.user)"
                     :branch="props.ctx.branches[turn.user.id] ?? null"
                     :branch-disabled="props.ctx.run.status !== 'idle'"
+                    :compact="turn.user.author === undefined"
                     @select="runMessageAction(turn.user, $event)"
                     @branch="emit('action', {type: 'branch.switch', messageId: turn.user.id, direction: $event})"
                 />
@@ -466,8 +467,8 @@ function bare(message: UserMessageView): boolean {
     order: 2;
     justify-content: flex-end;
     gap: 6px;
-    min-height: 18px;
-    margin: 4px 2px 0 0;
+    min-height: 20px;
+    margin: 3px 2px 0 0;
 }
 
 .acv-message[data-self="true"] .acv-message__actions {
@@ -597,6 +598,17 @@ function bare(message: UserMessageView): boolean {
     }
 }
 
+/* 窄屏（≤460px）释放左侧 33px 空白缩进，让助手正文与批活条齐平头像左缘（P1-6）。 */
+@container (max-width: 460px) {
+    .acv-blocks,
+    .acv-turn-end,
+    .acv-user-editor,
+    .acv-user-bare,
+    .acv-user-delivery {
+        --nb-agent-block-indent: 0px;
+    }
+}
+
 /* 窄屏（300-400px）仍保留时间，只压模型标签宽度。 */
 @container (max-width: 400px) {
     .acv-badge--model {
@@ -635,18 +647,14 @@ function bare(message: UserMessageView): boolean {
     order: 1;
     min-width: 0;
     max-width: 78%;
-    padding: 11px 16px;
-    border: var(--border-w, 1px) solid var(--divider);
-    border-radius: 16px 16px 5px 16px;
-    /* 暖宣纸浅暖气泡：亮色贴近定稿 #f5f0e6，暗色相对白纸 --panel-surface 微微提亮而非下沉。 */
-    background: color-mix(in srgb, var(--bg-subtle) 52%, var(--panel-surface));
+    padding: 10px 15px;
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 48%, transparent);
+    border-radius: var(--radius-control);
+    /* 暖宣纸浅暖气泡：四角统一 12px，去尖角尾巴，亮暗统一消费 --surface-subtle-on-paper（P1-2 / P0-6）。 */
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-main);
     font-size: var(--text-md);
     line-height: 1.65;
-}
-
-:root[data-nb-appearance="dark"] .acv-user-bubble {
-    background: color-mix(in srgb, var(--bg-hover) 48%, var(--panel-surface));
 }
 
 .acv-message:not([data-self="true"]) .acv-user-bubble {

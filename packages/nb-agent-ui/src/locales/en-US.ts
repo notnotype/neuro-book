@@ -506,8 +506,10 @@ export default {
                 editStale: "Can't preview: target text no longer matches the current file",
                 withCode: "Can't preview: failed to read this file ({{code}})",
             },
-            notePlaceholder: "Reason for denying (optional); sent to the model",
+            notePlaceholder: "Reason for denying or what to change (optional)",
             noteHint: "A reason was entered, so this call can only be denied",
+            addNote: "Add note",
+            hideNote: "Hide note",
             allow: "Approve",
             allowSession: "Approve for this session",
             allowAlways: "Always allow",
@@ -531,6 +533,11 @@ export default {
             undo: "Undo",
             submitNow: "Send now",
             shortcutHint: "Press 1–{{max}} to pick quickly",
+            quickHint: "Click or press 1–{{max}} to decide, or reply below",
+        },
+        diff: {
+            original: "Original",
+            proposed: "Proposed",
         },
     },
     status: {

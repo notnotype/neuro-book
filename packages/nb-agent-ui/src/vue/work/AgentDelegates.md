@@ -10,10 +10,10 @@
 ## 布局与交互
 
 - 占满父元素，白纸底色（`--panel-surface`），正文居中封顶 740 像素，窄于 460px 时收紧内边距并允许头动作折行、不产生横向滚动。根上写 `data-agent-delegates` 与 `data-delegates-view`（`list`、`item`）。
-- **清单**：按状态分三组（`data-delegates-group`）：“需要你”（等你拍板的）、“进行中”（在做与没成的：没成的要你决定接不接着做）、“已关闭”（停掉与做完的），组名旁附柔和计数徽标，空的组不画。每组用柔和暖纸圆角容器承载，行间仅留内缩发丝线并在悬停时淡出；一件一行（`data-delegate`，按钮）：柔和状态图标徽章、标题、第二行（近况与圆角来源聊天轻胶囊）、右侧时间与轻箭头；等你的行尾写“去处理”柔橙胶囊。整行柔和暖底悬停，点了发 `work.show`。
+- **清单**：按状态分三组（`data-delegates-group`）：“需要你”（等你拍板的）、“进行中”（在做与没成的：没成的要你决定接不接着做）、“已关闭”（停掉与做完的），组名靠左、计数纯灰字右对齐，空的组不画。采用开放宣纸行（去硬外框与满屏胶囊），行间内缩发丝线在悬停时淡出；一件一行（`data-delegate`，按钮）：极简状态点/13px 暖琥珀旋转环/轻勾、标题、第二行（近况与浅灰内联来源聊天）、右侧纯暖橙“去处理”文字提示、时间与轻箭头；390px 窄屏收起行内来源与时间，把空间让给近况。整行柔和暖底悬停，点了发 `work.show`。
 - **看一件**（`detail` 不为 null，`data-delegate-detail`）：
-  - 头：顶行左侧是可访问面包屑（`<nav data-delegate-breadcrumb>`：`‹ 委托单`（`data-delegate-back`，发 `work.show` null，带柔和悬停底色）`/` 当前任务标题 `aria-current="page"`），顶行右侧是“停掉”（`data-delegate-stop`）、“再试一次”或“接着做”（`data-delegate-again`）、“在会话里看”（`data-delegate-view-in-sessions`，`actions.viewInSessions` 为真时）、“打开会话”（`data-delegate-open-session`）；次行是状态胶囊、时间与来自哪一场（`data-delegate-chat`，发 `delegates.openChat`）。头不滚。
-  - 经过（`data-delegate-steps`）：最早的在上，在做的那一条是强调色的点；下面是结果（`data-delegate-result`）。
+  - 头：两层结构（`<nav data-delegate-breadcrumb>` 包住顶行返回与次行主标题）——顶行左侧是轻返回 `‹ 委托单`（`data-delegate-back`，发 `work.show` null），顶行右侧是“停掉”（`data-delegate-stop`）、“再试一次”或“接着做”（`data-delegate-again`）、“在会话里看”（`data-delegate-view-in-sessions`，`actions.viewInSessions` 为真时）、“打开会话”（`data-delegate-open-session`，`i-lucide-arrow-up-right`）；次行是 18px 粗体大标题（`aria-current="page"`）；第三行是无胶囊状态、时间与来自哪一场（`data-delegate-chat`，发 `delegates.openChat`）。头不滚。
+  - 经过（`data-delegate-steps`）：最早的在上，在做的那一条是暖琥珀圆点；下面是无框浅纸结果卡（`data-delegate-result`），若末条步骤文字与结果卡完全相同则自动去重，避免复读。
   - **确认卡**（`data-delegate-asks`）：`asks` 不空时画在经过下面，是停靠区（`AgentDock`）的同一套向导：一次一张，有几件时能翻；答复发 `input.submit`。答完一张焦点到下一张，最后一张答完到追问框。
   - 追问（`data-delegate-reply`、`data-delegate-send`）贴底：`Enter` 发送、`Shift+Enter` 换行，发 `work.followUp`。发出去了清空，没成时原话留着，原因写在上面（`data-delegate-problem`）。换看另一件时清空。
 - 焦点：从清单点进来到返回按钮，返回时回到原来那一行；焦点本来不在这里时不抢。

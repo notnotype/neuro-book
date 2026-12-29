@@ -9,6 +9,7 @@ import {diffRows, foldRows, hunkTexts} from "@notnotype/nb-ui/diff";
 import type {DiffHunk, DiffPiece, DiffRow} from "@notnotype/nb-ui/diff";
 import {useUiText} from "@notnotype/nb-ui/text-port";
 
+import {useAgentText} from "../host";
 import {formatDisplayAddress} from "./display-address";
 
 const props = withDefaults(defineProps<{
@@ -16,9 +17,12 @@ const props = withDefaults(defineProps<{
     after: string;
     label?: string;
     foldContext?: number;
+    /** 嵌在向导卡内部时去掉重复外边框，直接融进暖浅底面（去卡里套卡）。 */
+    embedded?: boolean;
 }>(), {
     label: "",
     foldContext: 2,
+    embedded: false,
 });
 
 defineSlots<{
@@ -28,6 +32,7 @@ defineSlots<{
 const mode = defineModel<"inline" | "split">("mode", {default: "inline"});
 
 const text = useUiText();
+const {t: agentT} = useAgentText();
 const result = computed(() => diffRows(props.before, props.after));
 const groups = computed(() => foldRows(result.value.rows, props.foldContext));
 const unchanged = computed(() => result.value.hunks.length === 0);
@@ -71,7 +76,7 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 </script>
 
 <template>
-    <div class="nb-diff" :data-mode="mode">
+    <div class="nb-diff" :class="{'is-embedded': props.embedded}" :data-mode="mode">
         <div class="nb-diff__bar">
             <span v-if="displayLabel !== ''" class="nb-diff__label" :title="props.label">{{ displayLabel }}</span>
             <span v-if="unchanged" class="nb-diff__note">{{ text("diffView.unchanged") }}</span>
@@ -96,6 +101,10 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
                     <span class="nb-diff__mode-label" :data-label="option.label">{{ option.label }}</span>
                 </button>
             </div>
+        </div>
+        <div v-if="!unchanged" class="nb-diff__cols" aria-hidden="true">
+            <span class="nb-diff__col-head nb-diff__col-head--left">{{ agentT("wizard.diff.original") }}</span>
+            <span class="nb-diff__col-head">{{ agentT("wizard.diff.proposed") }}</span>
         </div>
         <div class="nb-diff__rows">
             <template v-for="group in groups" :key="group.start">
@@ -146,10 +155,16 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     overflow: clip;
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
-    background: var(--panel-surface);
-    font-family: var(--font-display);
+    background: var(--surface-elevated, var(--panel-surface));
+    font-family: var(--font-prose, var(--font-ui));
     font-size: var(--text-sm);
-    line-height: 1.76;
+    line-height: 1.78;
+}
+
+.nb-diff.is-embedded {
+    border: 0;
+    border-radius: calc(var(--radius-control) - 2px);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
 }
 
 .nb-diff__bar {
@@ -159,21 +174,37 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 34px;
+    min-height: 32px;
     padding: 4px 12px;
-    border-bottom: var(--border-w, 1px) solid var(--divider);
-    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
+    border-bottom: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 68%, transparent);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-muted);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
 }
 
-.nb-diff__rows {
-    padding-block: 4px;
+.nb-diff__cols {
+    display: none;
+    border-bottom: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 55%, transparent);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    line-height: 1.4;
+    user-select: none;
 }
 
-:root[data-nb-appearance="dark"] .nb-diff__bar {
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
+.nb-diff__col-head {
+    padding: 4px 14px;
+}
+
+.nb-diff__col-head--left {
+    border-right: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 68%, transparent);
+}
+
+.nb-diff__rows {
+    padding-block: 4px;
 }
 
 .nb-diff__label {
@@ -245,17 +276,11 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 }
 
 .nb-diff__mode-btn.is-active {
-    border-color: color-mix(in srgb, var(--text-main) 9%, transparent);
-    background: var(--panel-surface);
+    border-color: color-mix(in srgb, var(--text-main) 10%, transparent);
+    background: var(--surface-elevated, var(--panel-surface));
     color: var(--text-main);
     font-weight: var(--weight-strong);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
-}
-
-:root[data-nb-appearance="dark"] .nb-diff__mode-btn.is-active {
-    border-color: color-mix(in srgb, var(--text-main) 11%, transparent);
-    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 35%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
 .nb-diff__mode-label {
@@ -289,6 +314,7 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     flex-shrink: 0;
     width: 1ch;
     margin-right: 8px;
+    opacity: 0.42;
     font-family: var(--font-ui);
     user-select: none;
 }
@@ -326,15 +352,17 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     padding: 0 2px;
     border-radius: 3px;
     background: var(--diff-del-mark);
-    color: color-mix(in srgb, var(--status-danger) 82%, var(--text-main));
+    color: color-mix(in srgb, var(--status-danger) 72%, var(--text-main));
     text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--status-danger) 48%, transparent);
+    text-decoration-thickness: 1px;
 }
 
 .nb-diff__row[data-kind="change"] ins {
     padding: 0 2px;
     border-radius: 3px;
     background: var(--diff-add-mark);
-    color: color-mix(in srgb, var(--status-success) 82%, var(--text-main));
+    color: color-mix(in srgb, var(--status-success) 78%, var(--text-main));
 }
 
 .nb-diff__chars {
@@ -358,16 +386,12 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     width: 100%;
     padding: 3px 12px;
     border: 0;
-    background: color-mix(in srgb, var(--bg-subtle) 58%, var(--panel-surface));
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-muted);
     font-family: var(--font-ui);
     font-size: var(--text-2xs);
     text-align: left;
     cursor: pointer;
-}
-
-:root[data-nb-appearance="dark"] .nb-diff__fold {
-    background: color-mix(in srgb, var(--bg-hover) 38%, var(--panel-surface));
 }
 
 .nb-diff__fold:hover {
@@ -387,6 +411,11 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
         display: inline-flex;
     }
 
+    [data-mode="split"] .nb-diff__cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
     [data-mode="split"] .nb-diff__row {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -398,15 +427,11 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     }
 
     [data-mode="split"] .nb-diff__cell[data-empty] {
-        background: color-mix(in srgb, var(--bg-subtle) 48%, var(--panel-surface));
-    }
-
-    :root[data-nb-appearance="dark"] [data-mode="split"] .nb-diff__cell[data-empty] {
-        background: color-mix(in srgb, var(--bg-hover) 32%, var(--panel-surface));
+        background: color-mix(in srgb, var(--text-main) 2%, var(--surface-subtle-on-paper, var(--bg-subtle)));
     }
 
     [data-mode="split"] .nb-diff__cell[data-side="left"] {
-        border-right: var(--border-w, 1px) solid var(--divider);
+        border-right: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 68%, transparent);
     }
 }
 </style>
