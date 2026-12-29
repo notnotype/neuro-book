@@ -1,0 +1,78 @@
+---
+标签: ["state:local"]
+---
+
+# SwarmLiveGraph
+
+左→右四层活态蜂群树状裂变图谱画布（S01 定稿还原，致敬 `nb-workflow-ui` 精装宣纸点阵画布）。在单一视口内将总调度中枢、专家团职责分组框、组内并行在跑代理（含编排外自由单兵虚线挂接与待拍板决策闸）、已交稿 `2×` 真实缩略图卡以及独立审计 / 合入 `master` 终站用平滑三次贝塞尔走廊连接起来，替代平铺表格泳道。
+
+## 布局
+
+- **单根画布视口（`.graph-viewport`）**：占满父级舞台剩余宽高（`flex: 1; min-width: 0; height: 100%`），使用 `overflow: clip` 裁切世界层（避免内部节点聚焦时意外触发容器滚动偏移），背景铺 `18px × 18px` 宣纸点阵（全部由 `--bg-subtle`、`--bg-panel`、`--text-main` 派生）。
+- **四层世界坐标层（`.graph-world`）**：宽高由 `layout.worldW × layout.worldH` 给出，通过 `transform: translate(panX, panY) scale(zoom)` 平移缩放：
+  1. **第 1 层（最左）**：`NeuroBook Chief` 总调度根卡（`228×176`），展示当前作用域一句话统筹状态、数据源新鲜度（`Orca Xs 前 · git Ys 前`），以及可点击的「等你拍板 (N)」与静默超时代理定位芯片；
+  2. **第 2 层（中部）**：专家团宣纸分组容器（`.squad-frame`，圆角 `--radius-dialog`），头部展示团名、Work 标签、组内状态计数与可选 `+N 待命` 虚线展开胶囊；
+  3. **第 3 层（框内双列）**：左列排布正在干活（绿呼吸圆点）、静默提醒（琥珀圆点）、编排外单兵（虚线徽标）与等你拍板（旋转 45° 琥珀菱形 + 楷体「拍板」印章），右列并排排布已交稿 `2×` 实拍卡（含 `104×76` 左上对齐缩略图帧，无图或破图时自动退化为无图交付卡，零空图框）与近期已合入分支卡；
+  4. **第 4 层（最右）**：上方「独立审计与待验收」终站承接已交稿与在跑流，下方「合入 master」终站承接已合入分支并形成垂直合流闭环。
+- **顶部离线诚实浮条（`.offline-toast`）**：仅当 `!layout.orcaOnline` 时浮于左上角，不挤压画布高度，如实告知「未连上 Orca（保留上次快照）」，并提供「重连探测」按钮。
+- **底部悬浮控制栏（`.canvas-hud-bottom`）**：左下角为语义图例胶囊，右下角为 `65%–130%` 缩放与「复位」胶囊（采用 `var(--overlay-blur)` 薄磨砂，减少透明度偏好下退回实心 `--bg-panel`）。
+- **内容变多与 `390×844` 窄屏表现**：节点数增加时由纯函数引擎双列均衡与自动分片扩展世界层尺寸，首次挂载或切换作用域时自动计算最佳缩放比居中纳入视口；视口窄于 `720px`（含 `390×844`）时自动收起左下角长文字图例，仅保留右下角 `≥ 24×24px` 缩放与复位控制岛，画布支持单指/指针拖拽平移，页面级零横向滚动。
+
+## 交互
+
+- **点击节点或专家团头部**：发出 `select(targetId)`（专家团 ID 前缀为 `squad:`），右侧无遮罩 L2 实况监视窗推开或原地切换目标；点击 Chief 卡上的静默芯片直接选中对应代理，点击「等你拍板」芯片发出 `toggle-gate-spotlight`。
+- **悬停或键盘聚焦节点 / 专家团**：双向高亮「Chief → 所属专家团 → 当前节点 → 独立审计 / 合入 master」整条因果路径，其余非关联卡片与连线柔和降透。
+- **展开 / 收起待命计划**：点击专家团头部右上 `+N 待命` 胶囊发出 `toggle-squad-standby(squadId)`。
+- **平移与缩放**：在画布空白处按下指针拖动超过 `4px` 平移视野；未移动直接松开指针发出 `select(null)` 取消选中；普通滚轮双向平移画布，`Ctrl/Meta + 滚轮` 以指针为锚点在 `65%–130%` 之间缩放；底部 `-`、`100%`、`+`、`复位` 按钮支持步进缩放与一键自适应居中。
+- **焦点行为**：每个节点卡与专家团头部均为原生 `<button>` 或 `role="button" tabindex="0"`，支持 `Tab` 聚焦与 `Enter / Space` 选中；挂载与轮询刷新均不劫持当前焦点。
+
+## 数据
+
+```ts
+import type {SwarmGraphLayout} from "../host/swarm-graph.js";
+
+interface SwarmLiveGraphProps {
+    /** 纯函数引擎产出的四层几何布局与贝塞尔边；必填 */
+    layout: SwarmGraphLayout;
+    /** 当前作用域唯一键（如 "repo" 或 "work:w00076-..."），仅当该键变化时才自动重置视野居中；必填 */
+    scopeKey: string;
+    /** 当前选中的节点 ID 或专家团 ID（`squad:<id>`）；受控，默认 null */
+    selectedId?: string | null;
+    /** 是否处于「等你拍板」全局聚光态；受控，默认 false */
+    gateSpotlight?: boolean;
+    /** Orca 重连探测请求是否进行中；默认 false */
+    retryingOrca?: boolean;
+}
+
+interface SwarmLiveGraphEmits {
+    /** 选中节点、专家团或点击空白处取消选中（null）时触发 */
+    (event: "select", targetId: string | null): void;
+    /** 点击某个专家团右上 `+N 待命` 胶囊时触发 */
+    (event: "toggle-squad-standby", squadId: string): void;
+    /** 点击 Chief 卡上的「等你拍板」芯片时触发 */
+    (event: "toggle-gate-spotlight"): void;
+    /** 点击离线浮条上的「重连探测」按钮时触发 */
+    (event: "retry-orca"): void;
+}
+```
+
+- **插槽（slots）**：没有插槽。
+- **暴露方法（expose）**：`defineExpose({fitAndCenter, revealTarget, stepZoom})`，供宿主在全局展开待命节点或键盘 `↑/↓` 巡检跨出可视区时平滑校准视野。
+- **属性透传（attrs）**：组件为单根 `<section>`，未声明的 HTML 属性与 `class` 透传至根元素。
+
+## 状态
+
+- **默认（在线忙碌）**：在跑通路呈现克制的 SVG `stroke-dashoffset` 流光与绿点呼吸光晕，卡片按语义语调着色描边。
+- **全员空闲（0 代理在动）**：无活跃流光，诚实展示「0 代理在动」以及待拍板或已交稿终站状态。
+- **Orca 断开态（`!layout.orcaOnline`）**：左上浮现淡琥珀离线提示条，所有边停止流光，Orca 会话转为虚线快照外观，本地 git 已合入、`2×` 实拍卡与评审板待拍板卡保持亮起可点。
+- **后台轮询静默更新**：`scopeKey` 未变时，`layout` 随 10s/5s 轮询更新以 **`0ms`** 原地替换文案与状态色，严格保留用户当前的 `zoom`、`panX`、`panY` 与 `selectedId`。
+- **状态间过渡**：
+  - 节点与专家团因果聚焦切换（常态 ↔ `self / near / far`）：卡片与分组框过渡 `opacity, border-color, box-shadow`，时长 `var(--motion-base)`（边色 `var(--motion-fast)`）、缓动 `var(--ease-layout)`；SVG 连线过渡 `opacity, stroke, stroke-width`，时长 `var(--motion-base)`、缓动 `var(--ease-layout)`。
+  - 胶囊与缩放按钮悬停/按压：过渡 `background-color, border-color, color`，时长 `var(--motion-fast)`、缓动 `var(--ease-layout)`。
+  - 画布拖拽平移与滚轮缩放：`0ms` 直接跟手更新 `transform`，仅在交互进行中临时挂载 `will-change: transform`，停止 `140ms` 后恢复 `auto` 并按 `devicePixelRatio` 对齐整数设备像素（防卡片文字发虚）。
+  - `prefers-reduced-motion: reduce`：`.swarm-edge__flow` 与 `.status-halo` 关闭循环动画并隐藏流光层，靠实色绿点、虚实线型与菱形印章保持完整可辨识性。
+
+## 不支持
+
+- 不在组件内部直接发起网络请求或定时器轮询（所有实时数据与重连动作由宿主页面传入和执行）。
+- 不提供任何终止、派发或改写代理状态的控制按钮（严格只读监工画布）。
