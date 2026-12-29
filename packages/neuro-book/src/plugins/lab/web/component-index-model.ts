@@ -92,6 +92,8 @@ export function deriveDisplayMode(name: string, kind: LabComponentKind = deriveK
         name === "AgentChatFlow" ||
         name === "ProjectPickerView" ||
         name === "CodeEditorView" ||
+        // 历法编辑：顶栏与保存那一条固定，中间自己滚，要有画布的高度
+        name === "CalendarEditor" ||
         name === "WorkbenchStatusBar" ||
         name === "DesktopTitleBar" ||
         name === "DesktopTitleBarChrome" ||
