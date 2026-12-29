@@ -829,6 +829,8 @@ test.describe("输入框", () => {
     });
 
     test("选模型的浮层：切页、搜索、换档、换到不思考的角色，外框都不动；三套思考动画都只在 Max 发一次光波；“低”与减弱动效时不跑，关掉浮层没有报错", async ({page}) => {
+        // 三个场景各自整页加载一次开发服务的 Lab，慢机器上缺省的一分钟不够。
+        test.setTimeout(180_000);
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
         const canvas = page.locator("[data-model-picker-panel] canvas");
@@ -869,6 +871,13 @@ test.describe("输入框", () => {
         await page.emulateMedia({reducedMotion: "no-preference"});
         await level("max").click();
         await expect(canvas).toHaveAttribute("data-sky-running", "true");
+        // 点过之后接着按方向键就能调；焦点框只在按键之后出现。
+        const slider = page.locator("[data-model-picker-thinking]");
+        await expect(slider).toBeFocused();
+        await expect(slider).toHaveCSS("outline-style", "none");
+        await page.keyboard.press("ArrowLeft");
+        await expect(slider).toHaveAttribute("aria-valuetext", "极高");
+        await expect(slider).toHaveCSS("outline-style", "solid");
         await page.keyboard.press("Escape");
         await expect(panel).toHaveCount(0);
         expect(errors).toEqual([]);

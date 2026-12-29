@@ -107,10 +107,13 @@ function placeAt(event: PointerEvent): number {
     return ((event.clientX - box.left) / box.width) * props.levels.length - 0.5;
 }
 const nearest = (place: number): number => Math.max(0, Math.min(props.levels.length - 1, Math.round(place)));
+/** 焦点是指针给的：不画键盘焦点框，免得盖在星空上（键盘打开的浮层里点一下，浏览器照样算 `:focus-visible`）。按了键就画。 */
+const pointed = ref(false);
 function onPointerDown(event: PointerEvent): void {
     if (event.button !== 0 || press !== null) return;
     press = {id: event.pointerId, x: event.clientX, moved: false};
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    pointed.value = true;
     (event.currentTarget as HTMLElement).focus({preventScroll: true});
     // 左边的“思考”两个字也在滑杆里，按在那里不换档。
     if (placeAt(event) >= -0.5) choose(nearest(placeAt(event)));
@@ -139,6 +142,7 @@ onBeforeUnmount(() => {
 });
 
 function onKeydown(event: KeyboardEvent): void {
+    pointed.value = false;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const last = props.levels.length - 1;
     const to = {ArrowRight: index.value + 1, ArrowUp: index.value + 1, ArrowLeft: index.value - 1, ArrowDown: index.value - 1, Home: 0, End: last}[event.key];
@@ -155,6 +159,7 @@ function onKeydown(event: KeyboardEvent): void {
         <canvas ref="canvas" class="acv-thinking-sky__canvas" aria-hidden="true" />
         <div
             class="acv-thinking-sky__slider"
+            :class="{'is-pointed': pointed}"
             role="slider"
             tabindex="0"
             :aria-label="t('composer.model.thinking')"
@@ -170,6 +175,7 @@ function onKeydown(event: KeyboardEvent): void {
             @pointercancel="endPress"
             @lostpointercapture="endPress"
             @keydown="onKeydown"
+            @blur="pointed = false"
         >
             <span class="acv-thinking-sky__label" aria-hidden="true">{{ t("composer.model.thinking") }}</span>
             <div ref="stops" class="acv-thinking-sky__stops" aria-hidden="true">
@@ -212,7 +218,7 @@ function onKeydown(event: KeyboardEvent): void {
     cursor: grabbing;
 }
 
-.acv-thinking-sky__slider:focus-visible {
+.acv-thinking-sky__slider:focus-visible:not(.is-pointed) {
     outline: 2px solid var(--focus-outline);
     outline-offset: 2px;
 }
