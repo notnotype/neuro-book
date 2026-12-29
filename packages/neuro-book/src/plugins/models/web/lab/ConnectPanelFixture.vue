@@ -35,7 +35,7 @@ const write = (next: Partial<PanelView>): void => {
 
 /** 检测与登录是假的：按钮把状态推到下一步，看得到整条路。 */
 const agents = shallowRef<readonly ExternalAgentRow[]>([
-    {id: "codex", name: "Codex", template: "openai-codex", state: "ready", note: "Plus"},
+    {id: "codex", name: "Codex", template: "openai-codex", state: "ready", note: "ChatGPT Plus"},
     {id: "antigravity", name: "Antigravity", template: "google-antigravity", state: "signed-out", note: null},
 ]);
 const setAgent = (id: string, patch: Partial<ExternalAgentRow>): void => {
@@ -55,7 +55,7 @@ onMounted(async () => {
     if (scene === "all-external") panel.go("all");
     else if (scene.startsWith("external-")) {
         const state = scene.slice("external-".length) as ExternalAgentRow["state"];
-        setAgent("codex", {state, note: state === "ready" ? "Plus" : state === "problem" ? "自定义 Codex 路径无效" : null});
+        setAgent("codex", {state, note: state === "ready" ? "ChatGPT Plus" : state === "problem" ? "自定义 Codex 路径无效" : null});
         panel.go("all");
         await panel.choose(`${EXTERNAL_TARGET}codex`);
     } else if (scene === "ask" || scene === "all") panel.go(scene);
