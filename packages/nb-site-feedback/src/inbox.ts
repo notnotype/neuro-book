@@ -17,7 +17,7 @@
  */
 
 import type {Database} from "bun:sqlite";
-import type {IssueBatchResult, IssueFormat, MessageSchema, ReportSchema, ReportV2Schema} from "@notnotype/nb-site-feedback-contract";
+import {REPORT_EXPORT_LIMIT, type IssueBatchResult, type IssueFormat, type MessageSchema, type ReportSchema, type ReportV2Schema} from "@notnotype/nb-site-feedback-contract";
 import type {RateLimitCheck} from "@notnotype/nb-site-rate-limit";
 
 import type {TableLimits} from "./config";
@@ -175,10 +175,13 @@ export const REPORT_SUMMARY_MAX_TOOLS = 200;
 export interface InboxOptions {
     /** 批量删除每块的行数，缺省 `DEFAULT_DELETE_CHUNK_ROWS`；测试用小块覆盖跨块的边界。 */
     readonly deleteChunkRows?: number;
+    /** 管理接口单次导出报告的份数上限，缺省 `REPORT_EXPORT_LIMIT`；测试用小上限覆盖截断边界。 */
+    readonly exportLimit?: number;
 }
 
 export function createInboxStore(db: Database, limits: {readonly issues: TableLimits; readonly messages: TableLimits}, options: InboxOptions = {}) {
     const deleteChunkRows = options.deleteChunkRows ?? DEFAULT_DELETE_CHUNK_ROWS;
+    const exportLimit = options.exportLimit ?? REPORT_EXPORT_LIMIT;
     const q = {
         issueExists: db.query<{one: number}, [{$id: string}]>("SELECT 1 AS one FROM feedback_issue WHERE report_id = $id"),
         insertIssue: db.query<unknown, [{$id: string; $day: number; $tool: string; $issue: string; $profile: string; $version: string; $environment: string; $format: number; $category: string | null; $errorCode: string | null; $details: string | null; $bytes: number}]>(
@@ -321,6 +324,25 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
             return db
                 .query<{tool: string; count: number}, [Record<string, string | number>]>(`SELECT tool, count(*) AS count FROM feedback_issue${where(clauses)} GROUP BY tool ORDER BY count DESC, tool LIMIT ${REPORT_SUMMARY_MAX_TOOLS}`)
                 .all(params);
+        },
+
+        /**
+         * 按筛选条件导出报告（按服务端日倒序、同一天按报告编号排，至多 `exportLimit` 份）：多取 1 行判是否超出上限，
+         * 避免把整张表一次读入内存；`total` 为筛选命中的总份数，供界面在截断时提示管理员缩小筛选范围。
+         */
+        exportReports: (filter: ReportFilter): {readonly rows: ReportRow[]; readonly total: number; readonly truncated: boolean; readonly limit: number} => {
+            const {clauses, params} = reportClauses(filter);
+            const rows = db
+                .query<ReportRow, [Record<string, string | number>]>(
+                    `SELECT report_id, day, tool, issue, profile, environment_json, format, category, error_code, details_json FROM feedback_issue${where(clauses)} ORDER BY day DESC, report_id LIMIT $limit`,
+                )
+                .all({...params, $limit: exportLimit + 1});
+            const truncated = rows.length > exportLimit;
+            if (truncated) rows.pop();
+            const total = truncated
+                ? Math.max(db.query<{count: number}, [Record<string, string | number>]>(`SELECT count(*) AS count FROM feedback_issue${where(clauses)}`).get(params)!.count, exportLimit + 1)
+                : rows.length;
+            return {rows, total, truncated, limit: exportLimit};
         },
 
         removeReport: (reportId: string): boolean =>

@@ -359,6 +359,76 @@ describe("筛选与翻页（site.feedback 接口表）", () => {
         expect(inbox.reportSummary({appVersion: "0.18.0"})).toEqual([{tool: "plot_write", count: 1}]);
     });
 
+    it("导出报告：按当前筛选与服务端日倒序导出，超出上限时截断并标明总数与上限", () => {
+        inbox = createInboxStore(db, {issues: BIG, messages: BIG}, {exportLimit: 3});
+        const older = NOW - 2 * DAY;
+        inbox.recordIssues(
+            [
+                report({reportId: "r-b".padEnd(22, "0"), tool: "canon_read", issue: "第二条"}),
+                report({reportId: "r-a".padEnd(22, "0"), tool: "canon_read", issue: "第一条"}),
+                report({reportId: "r-c".padEnd(22, "0"), tool: "canon_read", issue: "第三条"}),
+            ],
+            NOW,
+            unlimited,
+        );
+        inbox.recordIssues(
+            [
+                report({reportId: "r-d".padEnd(22, "0"), tool: "canon_read", issue: "第四条", environment: {...ENVIRONMENT, appVersion: "0.18.0"}}),
+                report({reportId: "r-e".padEnd(22, "0"), tool: "plot_write", issue: "别的工具"}),
+            ],
+            older,
+            unlimited,
+        );
+
+        // 命中 4 条、上限 3 条：返回最新 3 条，标 truncated: true 与 total: 4。
+        const truncated = inbox.exportReports({tool: "canon_read"});
+        expect(truncated.rows.map((row) => row.report_id)).toEqual(["r-a".padEnd(22, "0"), "r-b".padEnd(22, "0"), "r-c".padEnd(22, "0")]);
+        expect({total: truncated.total, truncated: truncated.truncated, limit: truncated.limit}).toEqual({total: 4, truncated: true, limit: 3});
+
+        // 正好命中 3 条（加上 fromDay 过滤）：不截断。
+        const exact = inbox.exportReports({tool: "canon_read", fromDay: day(NOW)});
+        expect(exact.rows).toHaveLength(3);
+        expect({total: exact.total, truncated: exact.truncated, limit: exact.limit}).toEqual({total: 3, truncated: false, limit: 3});
+
+        // 命中 0 条：空数组、不截断。
+        const empty = inbox.exportReports({tool: "missing_tool"});
+        expect(empty).toEqual({rows: [], total: 0, truncated: false, limit: 3});
+
+        // format: 2 报告导出保留 format/category/error_code/details_json 并支持按 category 筛选。
+        inbox.recordIssues(
+            [
+                {
+                    reportId: "r-v2".padEnd(22, "0"),
+                    tool: "canon.chapters",
+                    category: "canon",
+                    issue: "v2 导出检查",
+                    errorCode: "EPERM",
+                    expected: "应可读",
+                    steps: "点击刷新",
+                    recentErrors: [{tool: "read", code: "EPERM", ageSec: 8}],
+                    profile: "novel-writer",
+                    environment: ENVIRONMENT,
+                },
+            ],
+            NOW,
+            unlimited,
+            2,
+        );
+        const byCategory = inbox.exportReports({category: "canon"});
+        expect(byCategory.total).toBe(1);
+        expect(byCategory.rows[0]).toMatchObject({
+            report_id: "r-v2".padEnd(22, "0"),
+            format: 2,
+            category: "canon",
+            error_code: "EPERM",
+        });
+        expect(JSON.parse(byCategory.rows[0]!.details_json ?? "{}")).toEqual({
+            expected: "应可读",
+            steps: "点击刷新",
+            recentErrors: [{tool: "read", code: "EPERM", ageSec: 8}],
+        });
+    });
+
     it("汇总的工具个数有上限：份数多的留下，同份数按工具名，截掉的不计入", () => {
         // 每个工具各一份，另有两个工具分别是 3 份、2 份：它们排在最前，其余按名字排。
         const names = Array.from({length: REPORT_SUMMARY_MAX_TOOLS + 5}, (_, index) => `t${String(index).padStart(4, "0")}`);

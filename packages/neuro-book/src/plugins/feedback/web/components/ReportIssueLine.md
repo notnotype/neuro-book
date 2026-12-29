@@ -38,16 +38,16 @@ defineProps<{
 
 没有 emits，没有插槽，没有 expose；未声明的 attribute 落到根节点。
 
-值先取工具结果的 `details`（`{tool, issue}`，服务端记下的、脱敏之后的那一份），结果没有 `details` 时（调用还没有结果）取调用参数里的 `tool` 与 `issue`。
+值按整份单一来源读取：工具结果带有对象形态的 `details`（服务端记下的、脱敏之后的那一份）时，全部字段（`tool`、`category`、`errorCode`、`issue`、`expected`、`steps`）严格只从 `details` 读取，绝不逐字段回退到未脱敏的 `call.args`；结果尚无 `details` 时（调用进行中）才从 `call.args` 读取。当 `details` 存在且 `issue` 为空串（脱敏失败）时，简述位置显示淡色的“脱敏失败，未保存原文”（`data-feedback-card-redact-failed`），并隐藏错误码、预期与步骤。
 
-可观察属性：根节点 `data-feedback-card="issue"`、`data-state`（`running`、`done`）。
+可观察属性：根节点 `data-feedback-card="issue"`、`data-state`（`running`、`done`）；脱敏失败时的简述格 `data-feedback-card-redact-failed`。
 
 ## 状态
 
 | 状态 | 出现时 | 展开后 |
 |---|---|---|
-| `running` | 调用还在生成或执行 | 参数里已有的工具与简述 |
-| `done` | 调用成功 | 工具与简述 |
+| `running` | 调用还在生成或执行 | 参数里已有的工具与结构化字段 |
+| `done` | 调用成功 | 服务端记下的脱敏后工具、分类、错误码、简述、预期与步骤；脱敏失败时显示“脱敏失败，未保存原文”且不回退原文参数 |
 | 失败（出错、参数不合、结果不明） | | 本组件不画；失败原因由详情容器画 |
 
 过渡：展开与收起沿用对话视图的行，本组件不另加。

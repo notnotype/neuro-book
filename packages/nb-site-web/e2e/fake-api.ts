@@ -55,8 +55,10 @@ import {
     PatchMessageRequest,
     PatchSurveyRequest,
     PublishSurveyRequest,
+    REPORT_EXPORT_LIMIT,
     ReplaceSurveyRequest,
     ReplaceSurveyResponse,
+    ReportExportResponse,
     ReportListResponse,
     ReportQuery,
     ReportSummary,
@@ -557,15 +559,22 @@ function queryRecord(query: URLSearchParams): Record<string, string> {
     return Object.fromEntries(query.entries());
 }
 
-type ReportFilter = {readonly tool?: string | undefined; readonly appVersion?: string | undefined; readonly from?: string | undefined; readonly to?: string | undefined};
+type ReportFilter = {readonly tool?: string | undefined; readonly category?: string | undefined; readonly appVersion?: string | undefined; readonly from?: string | undefined; readonly to?: string | undefined};
 
 function reportFilterOf(query: URLSearchParams): ReportFilter {
-    return {tool: query.get("tool") ?? undefined, appVersion: query.get("appVersion") ?? undefined, from: query.get("from") ?? undefined, to: query.get("to") ?? undefined};
+    return {
+        tool: query.get("tool") ?? undefined,
+        category: query.get("category") ?? undefined,
+        appVersion: query.get("appVersion") ?? undefined,
+        from: query.get("from") ?? undefined,
+        to: query.get("to") ?? undefined,
+    };
 }
 
 function reportsMatching(fake: FakeIdentity, filter: ReportFilter, anchor = `d${FAKE_TODAY}`): AdminReportItem[] {
     return byDayThenId(fake.reports.filter((item) =>
         (filter.tool === undefined || item.tool === filter.tool)
+        && (filter.category === undefined || item.category === filter.category)
         && (filter.appVersion === undefined || item.environment.appVersion === filter.appVersion)
         && inRange(item, filter, anchor)));
 }
@@ -613,6 +622,13 @@ function inboxRoute(
             const tools = [...counts].map(([tool, count]) => ({tool, count})).sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool));
             return ok(ReportSummary, {tools});
         }
+        if (rest === "export" && method === "GET") {
+            const invalid = badQuery(ReportSummaryQuery);
+            if (invalid !== undefined) return invalid;
+            const matching = reportsMatching(fake, reportFilterOf(query));
+            const items = matching.slice(0, REPORT_EXPORT_LIMIT);
+            return ok(ReportExportResponse, {items, total: matching.length, truncated: matching.length > REPORT_EXPORT_LIMIT, limit: REPORT_EXPORT_LIMIT});
+        }
         if (rest === "delete" && method === "POST") {
             // 没有筛选项不删（Spec 输出 22）：回 `validation_failed`。
             const filter = (typeof body === "object" && body !== null ? body : {}) as ReportFilter;
@@ -621,7 +637,7 @@ function inboxRoute(
             fake.reports = fake.reports.filter((item) => !doomed.has(item));
             return ok(DeleteReportsResponse, {deleted: doomed.size}, DeleteReportsRequest);
         }
-        if (rest !== undefined && rest !== "summary" && rest !== "delete" && method === "DELETE") {
+        if (rest !== undefined && rest !== "summary" && rest !== "export" && rest !== "delete" && method === "DELETE") {
             const index = fake.reports.findIndex((item) => item.reportId === rest);
             if (index < 0) return notFound();
             fake.reports.splice(index, 1);

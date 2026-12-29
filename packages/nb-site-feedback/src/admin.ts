@@ -42,7 +42,7 @@ import {
 import {Hono, type Context, type MiddlewareHandler} from "hono";
 import type {ContentfulStatusCode} from "hono/utils/http-status";
 
-import {serverDayNumber, type InboxStore, type MessageFilter, type ReportFilter} from "./inbox";
+import {serverDayNumber, type InboxStore, type MessageFilter, type ReportFilter, type ReportRow} from "./inbox";
 import type {FeedbackLog} from "./log";
 import {contentOf, effectiveState, endedAt, formatServerDay, isDbUnavailable, isoTimestamp, serverDayAt, DAY_MS, type FeedbackStore, type Rejection, type SurveyRow} from "./store";
 
@@ -418,32 +418,39 @@ export function createAdminApp(options: AdminOptions): Hono {
 
     // ---- Agent 的报告与用户的反馈（接口表 `reports`、`messages`、`usage`） ----
 
+    const adminReportItem = (row: ReportRow): AdminReportItem => {
+        const details = row.details_json === null ? null : (JSON.parse(row.details_json) as {expected?: string; steps?: string; recentErrors?: RecentErrorSchema[]});
+        return {
+            reportId: row.report_id,
+            day: formatServerDay(row.day),
+            tool: row.tool,
+            issue: row.issue,
+            profile: row.profile,
+            environment: JSON.parse(row.environment_json) as AdminReportItem["environment"],
+            format: row.format === 2 ? 2 : 1,
+            category: (row.category as AdminReportItem["category"]) ?? null,
+            errorCode: row.error_code ?? null,
+            expected: details?.expected ?? null,
+            steps: details?.steps ?? null,
+            recentErrors: details?.recentErrors ?? null,
+        };
+    };
+
     app.get(FEEDBACK_ADMIN_PATHS.reports, (c) => {
         const query = pageQuery(c, ["tool", "category", "appVersion", "from", "to"]);
         const filter = reportFilter(query.extra);
         const anchor = anchorValue(query.anchor, "d", serverDayAt(clock.now()));
         const {rows, total} = inbox.reportsPage(filter, anchor, query.page, query.pageSize);
-        const items: AdminReportItem[] = rows.map((row) => {
-            const details = row.details_json === null ? null : (JSON.parse(row.details_json) as {expected?: string; steps?: string; recentErrors?: RecentErrorSchema[]});
-            return {
-                reportId: row.report_id,
-                day: formatServerDay(row.day),
-                tool: row.tool,
-                issue: row.issue,
-                profile: row.profile,
-                environment: JSON.parse(row.environment_json) as AdminReportItem["environment"],
-                format: row.format === 2 ? 2 : 1,
-                category: (row.category as AdminReportItem["category"]) ?? null,
-                errorCode: row.error_code ?? null,
-                expected: details?.expected ?? null,
-                steps: details?.steps ?? null,
-                recentErrors: details?.recentErrors ?? null,
-            };
-        });
-        return c.json({items, total, page: query.page, pageSize: query.pageSize, anchor: `d${anchor}`});
+        return c.json({items: rows.map(adminReportItem), total, page: query.page, pageSize: query.pageSize, anchor: `d${anchor}`});
     });
 
     app.get(FEEDBACK_ADMIN_PATHS.reportsSummary, (c) => c.json({tools: inbox.reportSummary(reportFilter(plainQuery(c, ["tool", "category", "appVersion", "from", "to"])))}));
+
+    app.get(FEEDBACK_ADMIN_PATHS.reportsExport, (c) => {
+        const filter = reportFilter(plainQuery(c, ["tool", "category", "appVersion", "from", "to"]));
+        const {rows, total, truncated, limit} = inbox.exportReports(filter);
+        return c.json({items: rows.map(adminReportItem), total, truncated, limit});
+    });
 
     app.post(FEEDBACK_ADMIN_PATHS.reportsDelete, async (c) => {
         const body = await readBody(c, false);

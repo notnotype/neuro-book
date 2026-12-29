@@ -44,8 +44,8 @@ export interface IssueServiceOptions {
     readonly random: () => number;
     /** 此刻的环境五项（输出 4）。 */
     readonly environment: () => IssueEnvironment;
-    /** 脱敏（输出 5）：由插件用 `redact` 与收集的已知值组装；`ok` 为假表示核对不过。 */
-    readonly redactor: (text: string, maxCodePoints?: number) => Promise<RedactResult>;
+    /** 脱敏准备（输出 5）：单次 `record` 只收集一次已知值，返回同步脱敏函数复用于本份报告的全部字段；`ok` 为假表示核对不过。 */
+    readonly prepareRedactor: () => Promise<(text: string, maxCodePoints?: number) => RedactResult>;
     /** 工具字段归类（输出 3）。 */
     readonly toolKind: (tool: string) => string;
     /** 采集本会话近期至多 5 条失败工具记录（零参数、零正文）。不给时为空。 */
@@ -149,24 +149,28 @@ export class IssueService {
         const now = clock.now();
         const rawRecent = this.#options.recentErrors?.(sessionId, now) ?? [];
 
-        // 全量走单一脱敏出口：任一字段失败整份标 `never`、不保存任何自由原文。
-        const redactedIssue = await this.#redact(issue, ISSUE_TEXT_V2.maxLength);
-        const redactedErrorCode = errorCode === undefined ? null : await this.#redact(errorCode, ISSUE_ERROR_CODE.maxLength);
-        const redactedExpected = expected === undefined ? null : await this.#redact(expected, ISSUE_EXPECTED.maxLength);
-        const redactedSteps = steps === undefined ? null : await this.#redact(steps, ISSUE_STEPS.maxLength);
+        // 单次记录只收集一次已知值，全量走单一脱敏出口：任一字段失败或收集异常整份标 `never`、不保存任何自由原文。
+        const applyRedact = await this.#prepareRedactor();
+        const redactedIssue = applyRedact === null ? {text: "", ok: false} : this.#redactField(applyRedact, issue, ISSUE_TEXT_V2.maxLength);
+        const redactedErrorCode = errorCode === undefined ? null : (applyRedact === null ? {text: "", ok: false} : this.#redactField(applyRedact, errorCode, ISSUE_ERROR_CODE.maxLength));
+        const redactedExpected = expected === undefined ? null : (applyRedact === null ? {text: "", ok: false} : this.#redactField(applyRedact, expected, ISSUE_EXPECTED.maxLength));
+        const redactedSteps = steps === undefined ? null : (applyRedact === null ? {text: "", ok: false} : this.#redactField(applyRedact, steps, ISSUE_STEPS.maxLength));
         const redactedRecent: IssueRecentError[] = [];
-        let recentFailed = false;
-        for (const item of rawRecent) {
-            const codeResult = await this.#redact(item.code, ISSUE_RECENT_ERROR_CODE.maxLength);
-            if (!codeResult.ok) {
-                recentFailed = true;
-                break;
+        let recentFailed = applyRedact === null && rawRecent.length > 0;
+        if (applyRedact !== null) {
+            for (const item of rawRecent) {
+                const codeResult = this.#redactField(applyRedact, item.code, ISSUE_RECENT_ERROR_CODE.maxLength);
+                if (!codeResult.ok) {
+                    recentFailed = true;
+                    break;
+                }
+                const cleanCode = codeResult.text.trim();
+                if (cleanCode !== "") redactedRecent.push({tool: item.tool, code: cleanCode, ageSec: item.ageSec});
             }
-            const cleanCode = codeResult.text.trim();
-            if (cleanCode !== "") redactedRecent.push({tool: item.tool, code: cleanCode, ageSec: item.ageSec});
         }
         const redactionFailed =
-            !redactedIssue.ok
+            applyRedact === null
+            || !redactedIssue.ok
             || (redactedErrorCode !== null && !redactedErrorCode.ok)
             || (redactedExpected !== null && !redactedExpected.ok)
             || (redactedSteps !== null && !redactedSteps.ok)
@@ -322,10 +326,19 @@ export class IssueService {
         return written.result.count;
     }
 
-    /** 脱敏本身不应抛（纯函数加读登记表）；抛了就按没脱敏成功算，不让一次异常丢掉整个调用。 */
-    async #redact(text: string, maxCodePoints?: number): Promise<RedactResult> {
+    /** 脱敏准备本身不应抛（读登记表）；抛了就按没脱敏成功算，不让一次异常丢掉整个调用。 */
+    async #prepareRedactor(): Promise<((text: string, maxCodePoints?: number) => RedactResult) | null> {
         try {
-            return await this.#options.redactor(text, maxCodePoints);
+            return await this.#options.prepareRedactor();
+        } catch (error) {
+            this.#options.warn("feedback.redaction-failed", "redaction threw; the report is kept as not sent", {error: error instanceof Error ? error.message : String(error)});
+            return null;
+        }
+    }
+
+    #redactField(apply: (text: string, maxCodePoints?: number) => RedactResult, text: string, maxCodePoints?: number): RedactResult {
+        try {
+            return apply(text, maxCodePoints);
         } catch (error) {
             this.#options.warn("feedback.redaction-failed", "redaction threw; the report is kept as not sent", {error: error instanceof Error ? error.message : String(error)});
             return {text: "", ok: false};

@@ -21,7 +21,7 @@ import {RUN_FORM_ENV} from "nbook/shared/run-form";
 import type {ToolCatalogEntry} from "nbook/plugins/agent/shared/contracts";
 
 import {TITLE_CACHE_MS} from "./backend/known-values";
-import {ISSUE_EXPIRY_MS, MAX_ISSUES, MAX_ISSUES_PER_SESSION} from "./shared/issues";
+import {ISSUE_EXPIRY_MS, MAX_ISSUES, MAX_ISSUES_BYTES, MAX_ISSUES_PER_SESSION} from "./shared/issues";
 import type {IssueEnvironment, IssueList, IssueReport, IssuesState, IssueStatus} from "./shared/issues";
 import {feedbackWorld} from "./testing/world";
 import type {FeedbackWorld, FeedbackWorldOptions} from "./testing/world";
@@ -337,6 +337,42 @@ describe("输出 6：本机至多 100 份", () => {
         expect(kept).not.toContain(0);
         expect(kept).toContain(1);
         expect(kept.at(-1)).toBe(-1);
+    });
+
+    it("大体积 format: 2 报告在未达 100 条前触发 768 KiB 字节预算淘汰：先删最旧已处理，再删最旧待发，总编码体积不超限", async () => {
+        const world = await open();
+        const base = clock.now() - 200 * MINUTE;
+        const bigV2 = (index: number, status: IssueStatus): IssueReport => ({
+            ...seededReport(index, status, base + index * MINUTE),
+            format: 2,
+            category: "canon",
+            // 3300 个汉字约 9.9 KiB，80 份约 810 KiB > MAX_ISSUES_BYTES（768 KiB）但远小于 MAX_ISSUES（100）
+            issue: `份${String(index)}-`.padEnd(2000, "字"),
+            expected: "预".repeat(500),
+            steps: "步".repeat(800),
+            errorCode: "EPERM",
+        });
+        // 准备 75 份（约 765 KiB），第 3 份是已发送、第 5 份是不发送，其余是待发
+        const initial: IssueReport[] = Array.from({length: 75}, (_, index) => bigV2(index, index === 3 ? "sent" : index === 5 ? "never" : "pending"));
+        expect(Buffer.byteLength(JSON.stringify(initial), "utf8")).toBeGreaterThan(MAX_ISSUES_BYTES - 25_000);
+        await world.writeIssues(withReports(initial));
+
+        // 连续再写入三份满载 format: 2 报告（各 ~10 KiB），总条数仍 < 100，必然多次触发 MAX_ISSUES_BYTES 淘汰分支
+        await report(world, "新".repeat(2000), {session: "fresh-1", category: "canon", expected: "预".repeat(500), steps: "步".repeat(800)});
+        await report(world, "再".repeat(2000), {session: "fresh-2", category: "canon", expected: "预".repeat(500), steps: "步".repeat(800)});
+        await report(world, "三".repeat(2000), {session: "fresh-3", category: "canon", expected: "预".repeat(500), steps: "步".repeat(800)});
+
+        const stored = await reportsOf(world);
+        expect(stored.length).toBeLessThan(MAX_ISSUES);
+        expect(Buffer.byteLength(JSON.stringify(stored), "utf8")).toBeLessThanOrEqual(MAX_ISSUES_BYTES);
+        // 最旧的已处理（index 3 sent、index 5 never）优先被淘汰，之后才轮到最旧的待发（index 0）
+        const sessionIds = stored.map((entry) => entry.sessionId);
+        expect(sessionIds).not.toContain("seeded-session-3");
+        expect(sessionIds).not.toContain("seeded-session-5");
+        expect(sessionIds).toContain("seeded-session-1");
+        expect(sessionIds).toContain("fresh-1");
+        expect(sessionIds).toContain("fresh-2");
+        expect(sessionIds).toContain("fresh-3");
     });
 });
 

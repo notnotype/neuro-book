@@ -191,7 +191,16 @@ describe("记入、重发与逐份判定（协议输出 13、19，验收 3）", 
         const listed = await site.admin.reports(`?tool=${encodeURIComponent(tool)}`);
         const [item] = (listed.body as ReportListResponse).items;
         const now = await site.process.advanceClock(1);
-        expect(item as unknown).toEqual({...report, day: new Date(now).toISOString().slice(0, 10)});
+        expect(item as unknown).toEqual({
+            ...report,
+            day: new Date(now).toISOString().slice(0, 10),
+            format: 1,
+            category: null,
+            errorCode: null,
+            expected: null,
+            steps: null,
+            recentErrors: null,
+        });
     });
 
     it("输出 13：一批里有的不合格、有的重发、有的新，各自标出，不合格的不记入、其余照常记入；顺序与 reports 相同", async () => {
@@ -402,6 +411,61 @@ describe("装得下（协议输出 23）", () => {
         expect(statusesOf(response, reports)).toEqual(new Array<string>(16).fill("recorded"));
         const listed = await site.admin.reports(`?tool=${encodeURIComponent(astral(64))}&pageSize=100`);
         expect((listed.body as ReportListResponse).total).toBe(16);
+    });
+
+    it("format: 2：6 份按上限写满的中文结构化报告在 128 KiB 之内且全部记入；超过 6 份回 400 invalid_batch；管理接口原样返回全部 v2 字段并支持 category 筛选", async () => {
+        const tool = freshTool();
+        const environment = sampleEnvironment({appVersion: "1.0.0-abcdefghijklmnopqrstuvwxyz", channel: "preview"});
+        const v2Report = (overrides: Json = {}): Json => ({
+            reportId: `${newResponseId()}${newResponseId()}`.slice(0, 64),
+            tool,
+            category: "canon",
+            issue: "字".repeat(2000),
+            errorCode: "write-failed",
+            expected: "预".repeat(500),
+            steps: "步".repeat(800),
+            recentErrors: Array.from({length: 5}, (_, index) => ({tool: "canon.chapters", code: `err-${index}`, ageSec: index * 10})),
+            profile: "p.-_".repeat(16),
+            environment,
+            ...overrides,
+        });
+        const six = Array.from({length: 6}, () => v2Report());
+        const payload = JSON.stringify({format: 2, reports: six});
+        expect(Buffer.byteLength(payload)).toBeLessThanOrEqual(ISSUE_MAX_BYTES);
+        expect(statusesOf(await submitIssues(site.process.url, payload, {from: fresh()}), six)).toEqual(new Array<string>(6).fill("recorded"));
+
+        // format: 2 批次上限为 6 份，7 份整批拒收。
+        const seven = Array.from({length: 7}, () => v2Report());
+        expect(failure(await submitIssues(site.process.url, {format: 2, reports: seven}, {from: fresh()}))).toEqual(invalidBatch("reports"));
+
+        // format: 2 必填 category 与字段上界校验。
+        const badReports = [
+            v2Report({category: "invalid-cat"}),
+            v2Report({issue: "字".repeat(2001)}),
+            v2Report({steps: "步".repeat(801)}),
+        ];
+        const badResults = resultsOf(await submitIssues(site.process.url, {format: 2, reports: badReports}, {from: fresh()}), badReports);
+        expect(badResults.map((result) => result.status)).toEqual(["invalid", "invalid", "invalid"]);
+        expectFieldAt(badResults[0]!.field, 0, "category");
+        expectFieldAt(badResults[1]!.field, 1, "issue");
+        expectFieldAt(badResults[2]!.field, 2, "steps");
+
+        // 管理接口原样返回 format: 2 全部字段并支持按 category 精确筛选。
+        const listed = await site.admin.reports(`?tool=${encodeURIComponent(tool)}&category=canon&pageSize=100`);
+        expect({status: listed.status, valid: Value.Check(ReportListResponse, listed.body)}).toEqual({status: 200, valid: true});
+        const body = listed.body as ReportListResponse;
+        expect(body.total).toBe(6);
+        const first = body.items[0]!;
+        expect(first.format).toBe(2);
+        expect(first.category).toBe("canon");
+        expect(first.errorCode).toBe("write-failed");
+        expect(first.issue).toBe("字".repeat(2000));
+        expect(first.expected).toBe("预".repeat(500));
+        expect(first.steps).toBe("步".repeat(800));
+        expect(first.recentErrors).toHaveLength(5);
+
+        const mismatch = await site.admin.reports(`?tool=${encodeURIComponent(tool)}&category=plot`);
+        expect((mismatch.body as ReportListResponse).total).toBe(0);
     });
 });
 

@@ -458,7 +458,10 @@ async function openIssues(input: {
         clock,
         random: input.random,
         environment: () => environmentOf(displayLocale(settings), env),
-        redactor: async (text, maxCodePoints) => redact(text, await collector.collect(), maxCodePoints),
+        prepareRedactor: async () => {
+            const known = await collector.collect();
+            return (text, maxCodePoints) => redact(text, known, maxCodePoints);
+        },
         toolKind: normalizeTool,
         recentErrors: (sessionId, now) => recentErrors.snapshot(sessionId, now),
         sendSetting,

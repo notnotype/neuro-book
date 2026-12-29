@@ -170,6 +170,14 @@ export const ReportListResponse = strictObject(pageProperties(AdminReportItem));
 /** `GET reports/summary`：按工具汇总的份数，按份数倒序。 */
 export const ReportSummary = strictObject({tools: Type.Array(strictObject({tool: ReportSchema.properties.tool, count: Count}))});
 
+/** `GET reports/export`：按筛选条件导出的报告（受服务端单次上限截断；筛选参数同 `ReportSummaryQuery`）。 */
+export const ReportExportResponse = strictObject({
+    items: Type.Array(AdminReportItem),
+    total: Count,
+    truncated: Type.Boolean(),
+    limit: Type.Integer({minimum: 1}),
+});
+
 /** `POST reports/delete`：筛选项至少给一项（没有时回 `validation_failed`，输出 22）。 */
 export const DeleteReportsRequest = strictObject(
     {
@@ -229,6 +237,7 @@ export type ReportQuery = Static<typeof ReportQuery>;
 export type AdminReportItem = Static<typeof AdminReportItem>;
 export type ReportListResponse = Static<typeof ReportListResponse>;
 export type ReportSummary = Static<typeof ReportSummary>;
+export type ReportExportResponse = Static<typeof ReportExportResponse>;
 export type DeleteReportsRequest = Static<typeof DeleteReportsRequest>;
 export type DeleteReportsResponse = Static<typeof DeleteReportsResponse>;
 export type MessageQuery = Static<typeof MessageQuery>;
