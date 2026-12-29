@@ -1,0 +1,55 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "right-ia-abc",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "IDE 右栏定位与全工作台视图落位演示（方案 A / B / C）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d381f58f769a6754d02a3d1c2810581acf022b9e5ec91f140f7868a60e21fe51",
+    "files": [
+        "index.html",
+        "plan-a.html",
+        "plan-b.html",
+        "plan-c.html"
+    ],
+    "questions": [
+        {
+            "id": "t05-ia-abc-pick",
+            "type": "single",
+            "label": "三套完整 IDE 工作台方案（A / B / C）都已做成可交互活原型，亲手点完后定哪一套骨架？",
+            "options": [
+                {
+                    "value": "plan-a",
+                    "label": "选方案 A（右栏纯做 Bot + 稿纸随手剧情抽屉 + 工作流归底栏与主画布）"
+                },
+                {
+                    "value": "plan-b",
+                    "label": "选方案 B（右栏两层分离留对话/本章剧情 + 工作流归底栏与主画布）"
+                },
+                {
+                    "value": "plan-c",
+                    "label": "选方案 C（右栏两层分离含对话/本章剧情/工作流轻控台 + 大图进主画布）"
+                },
+                {
+                    "value": "hybrid",
+                    "label": "融合几处（下面写明）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "plan-a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T09:49:33.561Z"
+}

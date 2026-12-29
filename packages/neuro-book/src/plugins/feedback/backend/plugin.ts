@@ -62,6 +62,7 @@ import {IssueService} from "./issues";
 import {KnownValueCollector} from "./known-values";
 import {Notices} from "./notices";
 import {MessageService} from "./messages";
+import {RecentErrorRing} from "./recent-errors";
 import {redact} from "./redact";
 import {toolKindOf} from "./tool-kind";
 import {draftImplementation, draftTool, reportImplementation, reportTool} from "./tools";
@@ -441,14 +442,28 @@ async function openIssues(input: {
     const pushList = (): void => track(publish().catch((error: unknown) => warn("feedback.publish-failed", "the issue report list could not be pushed to the windows", {error: errorText(error)})));
 
     // 发送：下面各条路径调 `trigger` 排随机延迟。`sender` 在服务之后才建，记下一份时它已经在了。
+    const normalizeTool = (tool: string): string => toolKindOf(catalogOwner === null ? null : catalogOwner.toolCatalog(), tool);
+    const recentErrors = new RecentErrorRing();
+    let stopToolFailures: (() => void) | null = null;
+    if (catalogOwner?.onToolFailed !== undefined) {
+        try {
+            stopToolFailures = catalogOwner.onToolFailed((event) => recentErrors.record(event, normalizeTool));
+        } catch (error) {
+            warn("feedback.agent-unavailable", "subscribing to tool failures failed; recentErrors will be empty", {error: errorText(error)});
+        }
+    }
     let sender: IssueSender | null = null;
     service = new IssueService({
         cell,
         clock,
         random: input.random,
         environment: () => environmentOf(displayLocale(settings), env),
-        redactor: async (text) => redact(text, await collector.collect()),
-        toolKind: (tool) => toolKindOf(catalogOwner === null ? null : catalogOwner.toolCatalog(), tool),
+        prepareRedactor: async () => {
+            const known = await collector.collect();
+            return (text, maxCodePoints) => redact(text, known, maxCodePoints);
+        },
+        toolKind: normalizeTool,
+        recentErrors: (sessionId, now) => recentErrors.snapshot(sessionId, now),
         sendSetting,
         warn,
         changed: () => {
@@ -504,6 +519,9 @@ async function openIssues(input: {
         stopped = true;
         cancelExpiry?.();
         cancelExpiry = null;
+        stopToolFailures?.();
+        stopToolFailures = null;
+        recentErrors.clear();
         // `issueSender.stop()` 的同步部分在这里就跑完（置上停止），早于 `onStop` 里的中止。
         const senderStopped = issueSender.stop();
         inquirer.stop();

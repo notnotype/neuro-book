@@ -7,7 +7,7 @@
  */
 
 import type {ToolResult} from "@notnotype/nb-harness/kernel/contracts";
-import {ISSUE_PROFILE} from "@notnotype/nb-site-feedback-contract/constants";
+import {ISSUE_CATEGORIES, ISSUE_PROFILE} from "@notnotype/nb-site-feedback-contract/constants";
 
 import {agentTool} from "nbook/plugins/agent/shared/contracts";
 import type {AgentToolImplementation} from "nbook/plugins/agent/shared/contracts";
@@ -68,18 +68,23 @@ export function draftImplementation(service: () => MessageService | null): Agent
  */
 export const reportTool = agentTool(FEEDBACK_REPORT_TOOL, {
     providerName: "report_issue",
-    summary: {"zh-CN": "记一份工具出错的报告", "en-US": "Files a report when a tool misbehaves."},
-    description: "工具的结果与它的说明对不上、或某个能力用不了又说不清原因时调用，给开发者记一份报告。误报没关系，调完接着做原来的事。不要写进作品正文、设定与对话原文。",
+    summary: {"zh-CN": "记一份工具或能力出错的报告", "en-US": "Files a structured report when a tool or capability misbehaves."},
+    description:
+        "工具的结果与说明对不上、或某个能力用不了又说不清原因时调用，给开发者记一份结构化问题报告。请写清触发动作、实际现象与错误码、预期行为和排查线索。误报没关系，调完接着做原来的事。不要写进作品正文、设定与对话原文。",
     parameters: {
         type: "object",
         properties: {
-            tool: {type: "string", description: "出问题的工具名，至多 64 个字"},
-            issue: {type: "string", description: "哪里对不上或用不了：你做了什么、预期是什么、实际是什么；1 到 500 个字"},
+            tool: {type: "string", description: "出问题的工具名、eval 对象方法或内置模块名（如 edit、canon.chapters、ui.snapshot、cli），1 到 64 个字"},
+            category: {type: "string", enum: [...ISSUE_CATEGORIES], description: "问题所属领域：tool / ui / cli / provider / canon / plot / agent / doc / other"},
+            issue: {type: "string", description: "发生了什么、实际现象与排查线索；1 到 2000 个字"},
+            errorCode: {type: "string", description: "返回的错误码或异常标识（可选，如 write-failed、EPERM），1 到 64 个字"},
+            expected: {type: "string", description: "预期应该怎样表现（可选），1 到 500 个字"},
+            steps: {type: "string", description: "触发或复现步骤，按动作概括（可选，不要写正文或本机路径），1 到 800 个字"},
         },
-        required: ["tool", "issue"],
+        required: ["tool", "category", "issue"],
         additionalProperties: false,
     },
-    version: "1",
+    version: "2",
     effect: "read",
     concurrency: "shared",
     group: "反馈",
@@ -88,7 +93,8 @@ export const reportTool = agentTool(FEEDBACK_REPORT_TOOL, {
 
 /** 失败时交给模型的话（issue-reports.md 失败表）：说清哪里不对、下一步怎么办。 */
 const REPORT_FAILURE_TEXT: Readonly<Record<IssueFailure, string>> = {
-    "invalid-report": "tool 或 issue 不合格：tool 是出问题的工具名，1 到 64 个字；issue 去掉首尾空白后 1 到 500 个字，都不能为空。改好再调一次。",
+    "invalid-report":
+        "参数不合格：tool（1 到 64 字）、category（tool/ui/cli/provider/canon/plot/agent/doc/other 之一）、issue（1 到 2000 字）必填；可选 errorCode 至多 64 字、expected 至多 500 字、steps 至多 800 字。改好再调一次。",
     "session-limit": "这次对话已经报告了 10 份，不能再报告了。不用再调这个工具，接着做原来的事。",
     "storage-failed": "没有记下来：本机存不下。不用再报告，接着做原来的事。",
 };
@@ -98,19 +104,39 @@ export function profileKeyOf(key: string): string {
     return key.startsWith("nbook.") && new RegExp(ISSUE_PROFILE.pattern, "u").test(key) ? key : "custom";
 }
 
+function isOptionalString(value: unknown): value is string | undefined {
+    return value === undefined || typeof value === "string";
+}
+
 export function reportImplementation(service: () => IssueService | null): AgentToolImplementation {
     return {
         create: (session) => ({
             execute: async (args): Promise<ToolResult> => {
-                const input = args as {tool?: unknown; issue?: unknown};
+                const input = args as {tool?: unknown; category?: unknown; issue?: unknown; errorCode?: unknown; expected?: unknown; steps?: unknown};
                 const issues = service();
                 if (issues === null) return {text: REPORT_FAILURE_TEXT["storage-failed"], status: "error", code: "storage-failed"};
                 // 参数形状由内核按声明核对过；这里的核对只为不信任调用方（代码调用、别的插件）时不抛。
-                if (typeof input.tool !== "string" || typeof input.issue !== "string") return {text: REPORT_FAILURE_TEXT["invalid-report"], status: "error", code: "invalid-report"};
-                const recorded = await issues.record(session.sessionId, profileKeyOf(session.profile), {tool: input.tool, issue: input.issue});
+                if (
+                    typeof input.tool !== "string"
+                    || typeof input.category !== "string"
+                    || typeof input.issue !== "string"
+                    || !isOptionalString(input.errorCode)
+                    || !isOptionalString(input.expected)
+                    || !isOptionalString(input.steps)
+                ) {
+                    return {text: REPORT_FAILURE_TEXT["invalid-report"], status: "error", code: "invalid-report"};
+                }
+                const recorded = await issues.record(session.sessionId, profileKeyOf(session.profile), {
+                    tool: input.tool,
+                    category: input.category,
+                    issue: input.issue,
+                    ...(input.errorCode === undefined ? {} : {errorCode: input.errorCode}),
+                    ...(input.expected === undefined ? {} : {expected: input.expected}),
+                    ...(input.steps === undefined ? {} : {steps: input.steps}),
+                });
                 if (!recorded.ok) return {text: REPORT_FAILURE_TEXT[recorded.code], status: "error", code: recorded.code};
-                // 对话里的一行（输出 17）展开时画的就是 `details`：记下的工具字段与脱敏后的简述，不是模型写的原文。
-                return {text: "已记下。", details: {tool: recorded.recorded.tool, issue: recorded.recorded.issue}};
+                // 对话里的一行（输出 17）展开时画的就是 `details`：记下的工具、分类与脱敏后的结构化字段，不是模型写的原文。
+                return {text: "已记下。", details: {...recorded.recorded}};
             },
         }),
     };

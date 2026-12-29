@@ -46,7 +46,7 @@ afterEach(async () => {
 let sessions = 0;
 function report(issue: string): Promise<unknown> {
     sessions += 1;
-    return world.callReportTool(`session-${String(sessions)}`, "nbook.agent.main", {tool: "read", issue});
+    return world.callReportTool(`session-${String(sessions)}`, "nbook.agent.main", {tool: "read", category: "tool", issue});
 }
 
 async function started(window: FeedbackWindow, wrap: (api: IssuesApi) => IssuesApi = (api) => api): Promise<IssuesStore> {

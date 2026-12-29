@@ -5,7 +5,7 @@
  */
 import {computed} from "vue";
 
-import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button} from "@notnotype/nb-ui/components";
 
 import type {PanelCard} from "../../panel-cards";
 import type {OriginRow} from "../../rows";
@@ -75,7 +75,7 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
                             <span v-for="(item, index) in card.items" :key="index" class="block">{{ item }}</span>
                         </span>
                         <span v-else class="panel-view__value" :class="card.unknown || card.incomplete ? 'text-[var(--status-warning)]' : 'text-[var(--text-main)]'">
-                            <template v-if="card.cap !== undefined">{{ card.bare }}<span class="panel-view__max" data-card-max>/ {{ card.cap.display }}</span></template>
+                            <template v-if="card.cap !== undefined">{{ card.bare }}<span class="panel-view__max" :class="{'panel-view__max--active': props.selected === card.path && onCap}" data-card-max>/ {{ card.cap.display }}</span></template>
                             <template v-else>{{ card.display }}</template>
                         </span>
                         <span v-if="card.cap !== undefined && card.cap.ratio !== null" class="panel-view__bar" aria-hidden="true"><span data-card-bar :style="{width: percent(card.cap.ratio)}" /></span>
@@ -98,7 +98,21 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
         </div>
         <section v-if="selectedCard !== undefined" class="min-w-[min(16rem,100%)] flex-1 basis-80">
             <header class="panel-view__ledger-head">
-                <h3 class="text-[length:var(--text-sm)] font-semibold">{{ text("panel.ledger", {label: ledgerLabel}) }}</h3>
+                <div v-if="onCap" class="panel-view__ledger-nav">
+                    <button
+                        type="button"
+                        class="panel-view__back nb-ui-focus-ring"
+                        data-ledger-switch
+                        data-ledger-back
+                        @click="emit('update:ledgerOn', 'value')"
+                    >
+                        <span class="i-lucide-arrow-left size-3.5 shrink-0" aria-hidden="true" />
+                        <span>{{ selectedCard.label }}</span>
+                    </button>
+                    <span class="panel-view__sep" aria-hidden="true">/</span>
+                    <h3 class="text-[length:var(--text-sm)] font-semibold">{{ text("panel.ledger", {label: ledgerLabel}) }}</h3>
+                </div>
+                <h3 v-else class="text-[length:var(--text-sm)] font-semibold">{{ text("panel.ledger", {label: ledgerLabel}) }}</h3>
                 <span v-if="selectedCard.cap?.path" class="flex items-center gap-2">
                     <Button
                         v-if="props.editing && onCap"
@@ -110,14 +124,19 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
                         :aria-label="text('edit.label', {label: ledgerLabel})"
                         @click="emit('edit', selectedCard.cap.path)"
                     >{{ text("edit.button") }}</Button>
-                    <SegmentedControl
-                        size="sm"
-                        :model-value="onCap ? 'max' : 'value'"
-                        :options="[{value: 'value', label: selectedCard.label}, {value: 'max', label: text('panel.cap')}]"
-                        :aria-label="text('panel.ledgerOf')"
+                    <button
+                        v-else-if="!onCap"
+                        type="button"
+                        class="panel-view__drill nb-ui-focus-ring"
+                        :title="text('panel.ledger', {label: selectedCard.cap.label})"
                         data-ledger-switch
-                        @update:model-value="(on) => emit('update:ledgerOn', on === 'max' ? 'max' : 'value')"
-                    />
+                        data-ledger-enter-cap
+                        @click="emit('update:ledgerOn', 'max')"
+                    >
+                        <span>{{ text("panel.cap") }}</span>
+                        <span class="panel-view__drill-value">{{ selectedCard.cap.display }}</span>
+                        <span class="i-lucide-chevron-right size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    </button>
                 </span>
             </header>
             <slot name="record" />
@@ -172,6 +191,11 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
     margin-left: 0.375em;
     font-size: var(--text-sm);
     color: var(--text-muted);
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+.panel-view__max--active {
+    color: var(--accent-text);
+    font-weight: var(--weight-strong);
 }
 .panel-view__bar {
     display: block;
@@ -196,9 +220,65 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
     min-height: 2rem;
     margin-bottom: 0.5rem;
 }
+.panel-view__ledger-nav {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+}
+.panel-view__back {
+    display: inline-flex;
+    min-height: 1.75rem;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: -0.375rem;
+    padding-inline: 0.375rem;
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.panel-view__back:hover,
+.panel-view__back:focus-visible {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+.panel-view__sep {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+.panel-view__drill {
+    display: inline-flex;
+    min-height: 1.75rem;
+    align-items: center;
+    gap: 0.375rem;
+    padding-inline: 0.5rem;
+    border: var(--border-w) solid var(--divider);
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.panel-view__drill:hover,
+.panel-view__drill:focus-visible {
+    border-color: var(--border-color);
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+.panel-view__drill-value {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-main);
+}
 @media (prefers-reduced-motion: reduce) {
     .panel-view__bar > span,
-    .panel-view__select {
+    .panel-view__select,
+    .panel-view__max,
+    .panel-view__back,
+    .panel-view__drill {
         transition: none;
     }
 }

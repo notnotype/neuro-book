@@ -27,6 +27,7 @@ import {
     IngestErrorBody,
     IssueBatchResult,
     ReportListResponse,
+    ISSUE_MAX_BYTES,
     RESPONSE_MAX_BYTES,
     UsageResponse,
 } from "@notnotype/nb-site-feedback-contract";
@@ -190,7 +191,16 @@ describe("记入、重发与逐份判定（协议输出 13、19，验收 3）", 
         const listed = await site.admin.reports(`?tool=${encodeURIComponent(tool)}`);
         const [item] = (listed.body as ReportListResponse).items;
         const now = await site.process.advanceClock(1);
-        expect(item as unknown).toEqual({...report, day: new Date(now).toISOString().slice(0, 10)});
+        expect(item as unknown).toEqual({
+            ...report,
+            day: new Date(now).toISOString().slice(0, 10),
+            format: 1,
+            category: null,
+            errorCode: null,
+            expected: null,
+            steps: null,
+            recentErrors: null,
+        });
     });
 
     it("输出 13：一批里有的不合格、有的重发、有的新，各自标出，不合格的不记入、其余照常记入；顺序与 reports 相同", async () => {
@@ -337,7 +347,7 @@ describe("整批的外壳与内容类型（协议输出 14、21，输入一节�
         ["请求体是 JSON 字符串", '"reports"', null],
         ["请求体是 JSON null", "null", null],
         ["没有 format", sampleIssueBatch([sampleReport()], {format: undefined}), "format"],
-        ["format 是 2", sampleIssueBatch([sampleReport()], {format: 2}), "format"],
+        ["format 是 3", sampleIssueBatch([sampleReport()], {format: 3}), "format"],
         ["format 是字符串 1", sampleIssueBatch([sampleReport()], {format: "1"}), "format"],
         ["format 是 null", sampleIssueBatch([sampleReport()], {format: null}), "format"],
         ["没有 reports", {format: 1}, "reports"],
@@ -371,13 +381,13 @@ describe("整批的外壳与内容类型（协议输出 14、21，输入一节�
         for (const headers of fine) expect({headers, status: (await send(batch(), {headers})).status}).toEqual({headers, status: 200});
     });
 
-    it("输入一节：请求体恰好 64 KiB 不是 413（读得出，之后因多出的字段被外壳拒收），多 1 字节与分块传输的大请求体得 413 payload_too_large；过大且内容类型不对时先报内容类型", async () => {
-        const exact = paddedBatch(RESPONSE_MAX_BYTES);
-        const over = paddedBatch(RESPONSE_MAX_BYTES + 1);
-        expect([Buffer.byteLength(exact), Buffer.byteLength(over)]).toEqual([RESPONSE_MAX_BYTES, RESPONSE_MAX_BYTES + 1]);
+    it("输入一节：请求体恰好 128 KiB 不是 413（读得出，之后因多出的字段被外壳拒收），多 1 字节与分块传输的大请求体得 413 payload_too_large；过大且内容类型不对时先报内容类型", async () => {
+        const exact = paddedBatch(ISSUE_MAX_BYTES);
+        const over = paddedBatch(ISSUE_MAX_BYTES + 1);
+        expect([Buffer.byteLength(exact), Buffer.byteLength(over)]).toEqual([ISSUE_MAX_BYTES, ISSUE_MAX_BYTES + 1]);
         expect(failure(await send(exact))).toEqual(invalidBatch("pad"));
         expect(failure(await send(over))).toEqual(rejected(413, "payload_too_large"));
-        expect(failure(await send(chunked(paddedBatch(100_000))))).toEqual(rejected(413, "payload_too_large"));
+        expect(failure(await send(chunked(paddedBatch(ISSUE_MAX_BYTES + 20_000))))).toEqual(rejected(413, "payload_too_large"));
         expect(failure(await send(chunked(exact)))).toEqual(invalidBatch("pad"));
         expect((await send(over, {headers: {"Content-Type": "text/plain"}})).status).toBe(400);
     });
@@ -401,6 +411,61 @@ describe("装得下（协议输出 23）", () => {
         expect(statusesOf(response, reports)).toEqual(new Array<string>(16).fill("recorded"));
         const listed = await site.admin.reports(`?tool=${encodeURIComponent(astral(64))}&pageSize=100`);
         expect((listed.body as ReportListResponse).total).toBe(16);
+    });
+
+    it("format: 2：6 份按上限写满的中文结构化报告在 128 KiB 之内且全部记入；超过 6 份回 400 invalid_batch；管理接口原样返回全部 v2 字段并支持 category 筛选", async () => {
+        const tool = freshTool();
+        const environment = sampleEnvironment({appVersion: "1.0.0-abcdefghijklmnopqrstuvwxyz", channel: "preview"});
+        const v2Report = (overrides: Json = {}): Json => ({
+            reportId: `${newResponseId()}${newResponseId()}`.slice(0, 64),
+            tool,
+            category: "canon",
+            issue: "字".repeat(2000),
+            errorCode: "write-failed",
+            expected: "预".repeat(500),
+            steps: "步".repeat(800),
+            recentErrors: Array.from({length: 5}, (_, index) => ({tool: "canon.chapters", code: `err-${index}`, ageSec: index * 10})),
+            profile: "p.-_".repeat(16),
+            environment,
+            ...overrides,
+        });
+        const six = Array.from({length: 6}, () => v2Report());
+        const payload = JSON.stringify({format: 2, reports: six});
+        expect(Buffer.byteLength(payload)).toBeLessThanOrEqual(ISSUE_MAX_BYTES);
+        expect(statusesOf(await submitIssues(site.process.url, payload, {from: fresh()}), six)).toEqual(new Array<string>(6).fill("recorded"));
+
+        // format: 2 批次上限为 6 份，7 份整批拒收。
+        const seven = Array.from({length: 7}, () => v2Report());
+        expect(failure(await submitIssues(site.process.url, {format: 2, reports: seven}, {from: fresh()}))).toEqual(invalidBatch("reports"));
+
+        // format: 2 必填 category 与字段上界校验。
+        const badReports = [
+            v2Report({category: "invalid-cat"}),
+            v2Report({issue: "字".repeat(2001)}),
+            v2Report({steps: "步".repeat(801)}),
+        ];
+        const badResults = resultsOf(await submitIssues(site.process.url, {format: 2, reports: badReports}, {from: fresh()}), badReports);
+        expect(badResults.map((result) => result.status)).toEqual(["invalid", "invalid", "invalid"]);
+        expectFieldAt(badResults[0]!.field, 0, "category");
+        expectFieldAt(badResults[1]!.field, 1, "issue");
+        expectFieldAt(badResults[2]!.field, 2, "steps");
+
+        // 管理接口原样返回 format: 2 全部字段并支持按 category 精确筛选。
+        const listed = await site.admin.reports(`?tool=${encodeURIComponent(tool)}&category=canon&pageSize=100`);
+        expect({status: listed.status, valid: Value.Check(ReportListResponse, listed.body)}).toEqual({status: 200, valid: true});
+        const body = listed.body as ReportListResponse;
+        expect(body.total).toBe(6);
+        const first = body.items[0]!;
+        expect(first.format).toBe(2);
+        expect(first.category).toBe("canon");
+        expect(first.errorCode).toBe("write-failed");
+        expect(first.issue).toBe("字".repeat(2000));
+        expect(first.expected).toBe("预".repeat(500));
+        expect(first.steps).toBe("步".repeat(800));
+        expect(first.recentErrors).toHaveLength(5);
+
+        const mismatch = await site.admin.reports(`?tool=${encodeURIComponent(tool)}&category=plot`);
+        expect((mismatch.body as ReportListResponse).total).toBe(0);
     });
 });
 
@@ -531,7 +596,7 @@ describe("校验的先后：收件端已满与请求额度用完时（协议输�
         readonly expected: {readonly status: number; readonly body?: unknown};
     }
 
-    const big = "x".repeat(RESPONSE_MAX_BYTES + 1);
+    const big = "x".repeat(ISSUE_MAX_BYTES + 1);
     const post = (body: unknown, init: {readonly from?: string | null; readonly headers?: Record<string, string | null>} = {}) => submitIssues(site.process.url, body, {from: fresh(), ...init});
     const validBatch = () => sampleIssueBatch([sampleReport()]);
 
@@ -713,7 +778,7 @@ describe("凭据、跨域与来源地址（协议输出 20；site.feedback 输�
             recorded: await submitIssues(site.process.url, sampleIssueBatch(), from(SOURCE)),
             invalidReport: await submitIssues(site.process.url, sampleIssueBatch([sampleReport({issue: ""})]), from(MAPPED)),
             invalidBatch: await submitIssues(site.process.url, sampleIssueBatch([sampleReport()], {extra: 1}), from(MAPPED)),
-            tooLarge: await submitIssues(site.process.url, "x".repeat(RESPONSE_MAX_BYTES + 1), from(MAPPED_HEX)),
+            tooLarge: await submitIssues(site.process.url, "x".repeat(ISSUE_MAX_BYTES + 1), from(MAPPED_HEX)),
             // 前四个是同一个来源的几种写法，再加一个带凭据的合格请求，额度 5 用完。
             credentials: await submitIssues(site.process.url, sampleIssueBatch(), {from: SOURCE, headers: {Cookie: `session=${COOKIE}`, Authorization: `Bearer ${CREDENTIAL}`}}),
             limited: await submitIssues(site.process.url, sampleIssueBatch(), from(MAPPED)),

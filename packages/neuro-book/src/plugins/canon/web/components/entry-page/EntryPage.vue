@@ -6,7 +6,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch} from "vue";
 
-import {Button, ContextMenu, IconButton, Input, SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
+import {Button, ContextMenu, IconButton, Input, Select, Switch} from "@notnotype/nb-ui/components";
 import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 
 import type {LineOption} from "../../../shared/reads";
@@ -90,7 +90,7 @@ const props = withDefaults(defineProps<{
     /** 现在不能进对比的原因（有没提交的主文字）；默认空。 */
     compareReason?: string;
     /** 模块分页的几种看法（输出 54），第一个是缺省；空时轻轨右端不出看法。默认空。 */
-    looks?: readonly {readonly value: string; readonly label: string}[];
+    looks?: readonly {readonly value: string; readonly label: string; readonly iconClass?: string}[];
     /** 选中的那一页现在的看法（`looks` 里的值）。默认空串（缺省的那个）。 */
     look?: string;
     /** 内容铺满版心（“全部模块”的两栏）；不铺满时收在一栏的阅读宽度里。版心本身一样宽，换分页时页头不动。默认 false。 */
@@ -165,9 +165,7 @@ const onMenu = (id: string): void => {
 /** 展开与否只跟这一次打开的页面，不进标签状态：位置写在胶囊上，收着也看得到。 */
 const timeOpen = ref(false);
 const TIME_ID = `canon-entry-time-${useId()}`;
-/** 线少时一排按钮，多时用下拉：一排放不下，标签也没法都读完。 */
-const LINES_INLINE = 3;
-/** 按章节自动：窗口的线是空串，下拉与分段里要一个非空的值。 */
+/** 按章节自动：窗口的线是空串，下拉里要一个非空的值。 */
 const AUTO_LINE = "auto";
 const lineChoices = computed(() => [{value: AUTO_LINE, label: text("viewPoint.follow")}, ...props.lineOptions.map((option) => ({value: option.id, label: option.name ?? text("line.main")}))]);
 const chosenLine = computed(() => (props.line === "" ? AUTO_LINE : props.line));
@@ -408,10 +406,7 @@ const alignPanel = (): void => {
                         <div class="entry-time__sheet">
                             <div class="entry-time__tools">
                                 <ViewPointPicker position-only :chapters="props.chapters" :position="props.position" :locked="props.positionLocked" @update:position="(value: string) => emit('update:position', value)" />
-                                <template v-if="props.lineOptions.length > 1">
-                                    <SegmentedControl v-if="props.lineOptions.length <= LINES_INLINE" size="xs" :aria-label="text('viewPoint.lines')" :options="lineChoices" :model-value="chosenLine" :disabled="props.positionLocked !== ''" data-line-choice @update:model-value="(value) => chooseLine(String(value))" />
-                                    <Select v-else size="sm" width="12rem" :aria-label="text('viewPoint.lines')" :options="lineChoices" :model-value="chosenLine" :disabled="props.positionLocked !== ''" data-line-choice @update:model-value="chooseLine" />
-                                </template>
+                                <Select v-if="props.lineOptions.length > 1" size="sm" width="12rem" :aria-label="text('viewPoint.lines')" :options="lineChoices" :model-value="chosenLine" :disabled="props.positionLocked !== ''" data-line-choice @update:model-value="chooseLine" />
                                 <Switch v-if="props.canPlan" class="ml-auto" size="sm" label-position="start" label-tone="secondary" :label="text('entry.planned')" :model-value="props.planned" :disabled="props.positionLocked !== ''" data-view-point-plan @update:model-value="(value: boolean) => emit('update:planned', value)" />
                             </div>
                             <slot name="band" />
@@ -474,7 +469,8 @@ const alignPanel = (): void => {
     background: var(--panel-surface);
 }
 /*
- * 页头的四块（输出 6）：左边藏书票跨满高，右边依次是身份与时间、简介、仪带。按页头自己的宽度（容器查询）换排法，跟着编辑区宽度走，不加过渡。
+ * 页头的四块（输出 6）：上层左边藏书票与右边身份、时间、简介顶底齐平；下层仪带（有数据时）通栏铺满并与藏书票左缘、动作右缘对齐。
+ * 按页头自己的宽度（容器查询）换排法，跟着编辑区宽度走，不加过渡。
  */
 .entry-head {
     container-type: inline-size;
@@ -485,25 +481,26 @@ const alignPanel = (): void => {
     grid-template-areas:
         "plate who time"
         "plate summary summary"
-        "plate telemetry telemetry";
+        "telemetry telemetry telemetry";
     grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 6px 20px;
 }
 .entry-head__grid--bare {
     grid-template-areas:
         "plate who time"
         "plate summary summary";
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
 }
 .entry-head__plate {
     grid-area: plate;
+    width: 88px;
 }
 .entry-head__who {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     grid-area: who;
 }
 .entry-head__name {
@@ -514,7 +511,7 @@ const alignPanel = (): void => {
     font-size: 28px;
     font-weight: 700;
     letter-spacing: 0.02em;
-    line-height: 1.25;
+    line-height: 1.2;
 }
 .entry-head__facts {
     display: flex;
@@ -566,6 +563,7 @@ button.entry-head__stamp:hover:not(:disabled) {
     min-width: 0;
     align-items: center;
     gap: 8px;
+    margin-top: 1px;
     grid-area: time;
 }
 .entry-head__compare {
@@ -603,30 +601,33 @@ button.entry-head__stamp:hover:not(:disabled) {
     font-family: var(--font-emphasis);
     font-size: 16px;
     grid-area: summary;
-    line-height: 1.6;
+    line-height: 1.55;
 }
 .entry-head__telemetry {
     min-width: 0;
-    margin-top: 4px;
+    margin-top: 10px;
     grid-area: telemetry;
 }
-/* 编辑区不宽：时间放不进身份那一行，另起一行。 */
+/* 编辑区不宽：时间放不进身份那一行，另起一行；仪带始终通栏。 */
 @container (max-width: 760px) {
     .entry-head__grid {
         grid-template-areas:
             "plate who"
             "plate time"
             "plate summary"
-            "plate telemetry";
+            "telemetry telemetry";
         grid-template-columns: auto minmax(0, 1fr);
-        grid-template-rows: auto auto auto 1fr;
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
     }
     .entry-head__grid--bare {
         grid-template-areas:
             "plate who"
             "plate time"
             "plate summary";
-        grid-template-rows: auto auto 1fr;
+        grid-template-rows: auto auto minmax(0, 1fr);
+    }
+    .entry-head__time {
+        margin-top: 0;
     }
 }
 /* 手机宽：藏书票缩小、只陪着身份，时间、简介、仪带各占满一行。 */
@@ -642,7 +643,7 @@ button.entry-head__stamp:hover:not(:disabled) {
         gap: 10px 14px;
     }
     .entry-head__plate {
-        width: 84px;
+        width: 76px;
     }
     .entry-head__time {
         gap: 6px;

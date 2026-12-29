@@ -8,6 +8,7 @@ import type {InjectionKey} from "vue";
 import type {ApiCore} from "./http/core";
 import type {IdentityApi} from "./http/identity";
 import type {SiteClock} from "./host/clock";
+import type {DownloadFile} from "./host/download";
 import type {SiteStorage} from "./host/storage";
 import type {SiteTheme} from "./host/theme";
 import type {CurrentAccount} from "./session/account";
@@ -28,6 +29,8 @@ export interface SiteContext {
      * 连同 JS 状态都是离开那一刻的，不放开就一直卡在“发起中”。
      */
     readonly leave: (url: string) => Promise<void>;
+    /** 触发浏览器下载文本文件（`host/download.ts`）；组件测试注入捕获函数以断言文件名与内容。 */
+    readonly downloadFile: DownloadFile;
 }
 
 export const SITE_CONTEXT_KEY: InjectionKey<SiteContext> = Symbol("nb-site.context");

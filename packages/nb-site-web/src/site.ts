@@ -16,6 +16,8 @@ import type {IdentityApi} from "./http/identity";
 import App from "./App.vue";
 import {SITE_CONTEXT_KEY} from "./context";
 import type {SiteClock} from "./host/clock";
+import {browserDownloadFile} from "./host/download";
+import type {DownloadFile} from "./host/download";
 import {createSiteStorage} from "./host/storage";
 import type {SiteStorage} from "./host/storage";
 import {createSiteTheme} from "./host/theme";
@@ -40,6 +42,8 @@ export interface StartSiteOptions {
      * 组件测试给一个记下地址的函数，happy-dom 的窗口不真的跳。
      */
     readonly leave: (url: string) => void;
+    /** 触发文件下载；缺省使用浏览器 Blob 下载（`host/download.ts`），组件测试可注入捕获函数。 */
+    readonly downloadFile?: DownloadFile;
 }
 
 export interface Site {
@@ -129,8 +133,9 @@ export function startSite(options: StartSiteOptions): Site {
         options.leave(url);
     });
 
+    const downloadFile = options.downloadFile ?? browserDownloadFile(win);
     const app = createApp(App);
-    app.provide(SITE_CONTEXT_KEY, {account, theme, api, identity, storage, clock: options.clock, origin: win.location.origin, leave});
+    app.provide(SITE_CONTEXT_KEY, {account, theme, api, identity, storage, clock: options.clock, origin: win.location.origin, leave, downloadFile});
     app.use(router);
     app.mount(options.target);
 

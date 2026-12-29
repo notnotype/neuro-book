@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IDE 右栏与全工作台视图落位演示 · 方案 A / B / C（0ms 横屏瞬切）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:14px 20px 110px;font:14px/1.6 system-ui,"Noto Sans SC",sans-serif;background:var(--nb-bg-1,#ebe7dc);color:var(--nb-text-1,#2b2822)}
+main{max-width:1540px;margin:0 auto;display:grid;gap:14px}
+h2{font-size:18px;margin:0}
+h3{font-size:14px;margin:0;font-weight:600}
+p{margin:0}
+.desc{opacity:.84;margin-top:4px;max-width:1280px}
+.summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.sum-card{padding:10px 13px;border-radius:11px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 78%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);display:grid;gap:4px;font-size:12.5px;line-height:1.55;cursor:pointer;transition:box-shadow .14s,background .14s}
+.sum-card:hover{background:var(--nb-bg-3,#fffdf8);box-shadow:0 1px 6px rgba(45,35,18,.12),0 0 0 1px color-mix(in srgb,currentColor 18%,transparent)}
+.sum-card.on{background:var(--nb-bg-3,#fffdf8);box-shadow:0 2px 10px rgba(45,35,18,.14),0 0 0 1.5px var(--nb-accent,#3d5a73)}
+.sum-title{font-weight:600;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sum-tag{font-size:11px;font-weight:500;padding:1px 6px;border-radius:5px;background:color-mix(in srgb,currentColor 8%,transparent);opacity:.8}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 68%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 9%,transparent)}
+.group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.group-label{font-size:12px;opacity:.62;margin-right:4px}
+.btn{font:inherit;font-size:12.5px;padding:5px 11px;border:0;border-radius:8px;background:transparent;color:inherit;opacity:.76;cursor:pointer;transition:background .12s,opacity .12s,box-shadow .12s}
+.btn:hover{opacity:1;background:color-mix(in srgb,var(--nb-bg-3,#fffdf8) 60%,transparent)}
+.btn.on{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 1px 3px rgba(60,45,20,.16)}
+.btn-accent{background:var(--nb-bg-3,#fffdf8);opacity:1;font-weight:600;box-shadow:0 0 0 1px color-mix(in srgb,currentColor 16%,transparent)}
+.kbd{display:inline-block;font:600 11px/1.2 ui-monospace,monospace;padding:1px 5px;border-radius:4px;margin-left:4px;background:color-mix(in srgb,currentColor 8%,transparent);opacity:.72}
+
+/* 0ms 后台预加载叠层切换（全部保持挂载，严禁 display:none 导致切方案重载变慢） */
+.stage{position:relative;min-height:820px}
+.stage[data-mode="tab"] .pane{position:absolute;inset:0;width:100%;transition:opacity .08s ease}
+.stage[data-mode="tab"] .pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.stage[data-mode="tab"] .pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+
+.stage[data-mode="side"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.stage[data-mode="side"] .pane{position:relative;opacity:1;pointer-events:auto;visibility:visible}
+.stage[data-mode="side"] .pane.is-hidden-side{position:absolute;inset:0;opacity:0;pointer-events:none;visibility:hidden;z-index:0}
+
+.pane{display:grid;gap:8px;min-width:0}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.sub{font-size:12.5px;opacity:.76}
+.proto-box{border-radius:14px;overflow:hidden;background:var(--nb-bg-3,#fffdf8);box-shadow:0 2px 12px rgba(40,30,15,.08),0 0 0 1px color-mix(in srgb,currentColor 12%,transparent)}
+.proto-viewport{position:relative;width:100%;overflow:hidden;background:var(--nb-bg-2,#f6f3ec)}
+.proto-scaler{transform-origin:top left;width:1440px;height:900px}
+.proto-scaler > div{width:1440px;height:900px}
+.scale-tag{font:500 11.5px/1 ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:color-mix(in srgb,currentColor 7%,transparent);opacity:.78}
+@media(max-width:1100px){
+  .summary-grid{grid-template-columns:1fr}
+  .stage[data-mode="side"]{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<main>
+<section data-nbdev-question="t05-ia-abc-pick" data-nbdev-type="single" data-nbdev-layout="ribbon" data-nbdev-options="plan-a:选方案 A（右栏纯做 Bot + 稿纸随手剧情抽屉 + 工作流归底栏与主画布）|plan-b:选方案 B（右栏两层分离留对话/本章剧情 + 工作流归底栏与主画布）|plan-c:选方案 C（右栏两层分离含对话/本章剧情/工作流轻控台 + 大图进主画布）|hybrid:融合几处（下面写明）" data-nbdev-recommend="plan-a" data-nbdev-label="三套完整 IDE 工作台方案（A / B / C）都已做成可交互活原型，亲手点完后定哪一套骨架？">
+  <h2>IDE 右栏定位与全工作台视图落位 · 方案 A / B / C 交互演示（0ms 横屏瞬切）</h2>
+  <p class="desc" data-nbdev-desc>三套原型共用同一套《星瑕》第 42 章真实场景与纸墨三座岛视觉，均已<strong>彻底取消「外部 Agent」独立视图</strong>（并进输入框模型下拉）并<strong>清掉常规写作默认态的扮演「此刻与设定」</strong>；全部后台预加载，按 <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> <strong>0ms 秒切</strong>，画布内所有按钮（Bot 名单、本章剧情、工作流大图/人工门批准、底部面板、扩展插件、亮暗切换、1440/1280 宽窄）都可直接点击体验。</p>
+  <div class="summary-grid" id="summaryCards">
+    <div class="sum-card on" data-pick="a">
+      <div class="sum-title"><span>方案 A · 纯粹 Bot 右栏</span><span class="sum-tag">推荐 · 心智最纯</span></div>
+      <div>右栏 <strong>100% 专精给 Bot 对话</strong>（零杂物串味）；<strong>本章剧情</strong>归正文右上角按需随手抽屉（与写作景统一）；<strong>工作流</strong>列表归底栏运行中心、活态 DAG 开在主画布；插件归左栏。</div>
+    </div>
+    <div class="sum-card" data-pick="b">
+      <div class="sum-title"><span>方案 B · 两层分离陪写栏</span><span class="sum-tag">折中 · 正文最宽</span></div>
+      <div>右栏只留<strong>「对话 / 本章剧情 / ⋯」</strong>，顶头严格拆成两层（区域切换 + 内部星璃头），告别混排串味且正文不被第二条抽屉挤窄；<strong>工作流</strong>归底栏 + 主画布 DAG。</div>
+    </div>
+    <div class="sum-card" data-pick="c">
+      <div class="sum-title"><span>方案 C · 右栏含工作流轻控台</span><span class="sum-tag">右栏一键监控</span></div>
+      <div>右栏两层轻头并列<strong>「对话 / 本章剧情 / 工作流● / ⋯」</strong>；右栏内可发起工作流与一步快批，点「主画布展开全图 ↗」进宽屏 DAG；底栏只管系统级后台任务与通知。</div>
+    </div>
+  </div>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="布局模式">
+    <button type="button" class="btn on" data-mode="tab">全宽 1440 横屏 0ms 秒切</button>
+    <button type="button" class="btn" data-mode="side">左右横屏并排对照</button>
+  </div>
+  <div class="group" id="tabBar" role="group" aria-label="切换方案">
+    <button type="button" class="btn on" data-tab="a">1 方案 A（纯 Bot 右栏）<span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="b">2 方案 B（两层分离陪写栏）<span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="c">3 方案 C（右栏含工作流轻控台）<span class="kbd">3</span></button>
+  </div>
+  <div class="group" id="sidePairBar" role="group" aria-label="并排组合" hidden>
+    <span class="group-label">并排</span>
+    <button type="button" class="btn on" data-pair="a,b">A vs B</button>
+    <button type="button" class="btn" data-pair="a,c">A vs C</button>
+    <button type="button" class="btn" data-pair="b,c">B vs C</button>
+  </div>
+</div>
+
+<section class="stage" id="stage" data-mode="tab">
+  <div class="pane is-front" data-pane="a">
+    <div class="pane-head">
+      <h3>方案 A：右栏纯做 Bot · 本章剧情归稿纸右侧随手抽屉 · 工作流归底栏 + 主画布</h3>
+      <div class="group">
+        <span class="scale-tag" id="tagA">1440 × 900</span>
+        <button type="button" class="btn btn-accent" data-open="plan-a.html#default" data-title="方案 A · 纯粹 Bot 右栏">整屏体验 A</button>
+      </div>
+    </div>
+    <div class="proto-box">
+      <div class="proto-viewport" id="vpA">
+        <div class="proto-scaler" id="scA">
+          <div data-nbdev-embed="plan-a.html#default" data-height="900" data-title="方案 A · 纯粹 Bot 右栏"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane is-back" data-pane="b">
+    <div class="pane-head">
+      <h3>方案 B：右栏两层轻头分离（对话 / 本章剧情 / ⋯）· 工作流归底栏 + 主画布</h3>
+      <div class="group">
+        <span class="scale-tag" id="tagB">1440 × 900</span>
+        <button type="button" class="btn btn-accent" data-open="plan-b.html#default" data-title="方案 B · 两层分离陪写栏">整屏体验 B</button>
+      </div>
+    </div>
+    <div class="proto-box">
+      <div class="proto-viewport" id="vpB">
+        <div class="proto-scaler" id="scB">
+          <div data-nbdev-embed="plan-b.html#default" data-height="900" data-title="方案 B · 两层分离陪写栏"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane is-back" data-pane="c">
+    <div class="pane-head">
+      <h3>方案 C：右栏两层轻头含工作流轻控台（对话 / 本章剧情 / 工作流● / ⋯）· 大图进主画布</h3>
+      <div class="group">
+        <span class="scale-tag" id="tagC">1440 × 900</span>
+        <button type="button" class="btn btn-accent" data-open="plan-c.html#default" data-title="方案 C · 右栏含工作流轻控台">整屏体验 C</button>
+      </div>
+    </div>
+    <div class="proto-box">
+      <div class="proto-viewport" id="vpC">
+        <div class="proto-scaler" id="scC">
+          <div data-nbdev-embed="plan-c.html#default" data-height="900" data-title="方案 C · 右栏含工作流轻控台"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<script>
+const stage = document.getElementById("stage");
+const tabBar = document.getElementById("tabBar");
+const sidePairBar = document.getElementById("sidePairBar");
+const panes = [...document.querySelectorAll("[data-pane]")];
+const tabBtns = [...document.querySelectorAll("[data-tab]")];
+const sumCards = [...document.querySelectorAll("[data-pick]")];
+const modeBtns = [...document.querySelectorAll("[data-mode]")];
+const pairBtns = [...document.querySelectorAll("[data-pair]")];
+const PROTO_W = 1440, PROTO_H = 900;
+
+const items = [
+  { key: "a", vp: document.getElementById("vpA"), sc: document.getElementById("scA"), tag: document.getElementById("tagA") },
+  { key: "b", vp: document.getElementById("vpB"), sc: document.getElementById("scB"), tag: document.getElementById("tagB") },
+  { key: "c", vp: document.getElementById("vpC"), sc: document.getElementById("scC"), tag: document.getElementById("tagC") }
+];
+
+function fitOne(it) {
+  const avail = it.vp.clientWidth;
+  if (!avail) return;
+  const scale = Math.min(1, avail / PROTO_W);
+  it.sc.style.transform = scale < 0.999 ? `scale(${scale})` : "none";
+  it.sc.style.margin = scale >= 0.999 ? "0 auto" : "0";
+  it.vp.style.height = `${Math.round(PROTO_H * scale)}px`;
+  it.tag.textContent = `${PROTO_W} × ${PROTO_H} (${Math.round(scale * 100)}%)`;
+}
+
+function fitAll() { items.forEach(fitOne); }
+
+let activeTab = "a";
+let activeMode = "tab";
+let activePair = ["a", "b"];
+
+function applyVisibility() {
+  if (activeMode === "tab") {
+    panes.forEach(p => {
+      const on = p.dataset.pane === activeTab;
+      p.classList.toggle("is-front", on);
+      p.classList.toggle("is-back", !on);
+      p.classList.remove("is-hidden-side");
+    });
+    tabBtns.forEach(b => b.classList.toggle("on", b.dataset.tab === activeTab));
+    sumCards.forEach(c => c.classList.toggle("on", c.dataset.pick === activeTab));
+  } else {
+    panes.forEach(p => {
+      const show = activePair.includes(p.dataset.pane);
+      p.classList.remove("is-front", "is-back");
+      p.classList.toggle("is-hidden-side", !show);
+    });
+    sumCards.forEach(c => c.classList.toggle("on", activePair.includes(c.dataset.pick)));
+  }
+  requestAnimationFrame(fitAll);
+}
+
+function setTab(tab) {
+  activeTab = tab;
+  if (activeMode !== "tab") setMode("tab");
+  else applyVisibility();
+}
+
+function setMode(mode) {
+  activeMode = mode;
+  stage.dataset.mode = mode;
+  modeBtns.forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  tabBar.hidden = mode !== "tab";
+  sidePairBar.hidden = mode !== "side";
+  applyVisibility();
+}
+
+tabBtns.forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+sumCards.forEach(c => c.addEventListener("click", () => setTab(c.dataset.pick)));
+modeBtns.forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+pairBtns.forEach(b => b.addEventListener("click", () => {
+  activePair = b.dataset.pair.split(",");
+  pairBtns.forEach(x => x.classList.toggle("on", x === b));
+  applyVisibility();
+}));
+document.querySelectorAll("[data-open]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (window.nbdev?.stage?.openFullscreen) window.nbdev.stage.openFullscreen(btn.dataset.open, btn.dataset.title);
+    else window.open(btn.dataset.open, "_blank");
+  });
+});
+
+document.addEventListener("keydown", e => {
+  if (activeMode !== "tab" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) return;
+  if (e.key === "1") { e.preventDefault(); setTab("a"); }
+  else if (e.key === "2") { e.preventDefault(); setTab("b"); }
+  else if (e.key === "3") { e.preventDefault(); setTab("c"); }
+});
+
+items.forEach(it => new ResizeObserver(() => fitOne(it)).observe(it.vp));
+window.addEventListener("resize", fitAll);
+requestAnimationFrame(fitAll);
+</script>
+</body>
+</html>

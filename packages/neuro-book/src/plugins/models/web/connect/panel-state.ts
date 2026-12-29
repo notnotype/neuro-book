@@ -16,7 +16,7 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
 import {parseWindow} from "./format";
-import {createModelConnector, guideOf, reusableFor} from "../../shared/contracts";
+import {createModelConnector, guideOf, isSiliconFlowEndpoint, orderSiliconFlowModels, reusableFor} from "../../shared/contracts";
 import type {ConnectFailureCode, ConnectRequest, modelsSettingsContract} from "../../shared/contracts";
 
 /** 只要求方法表（`RemoteClient`）：窗口的 `remote.use` 与 Lab 的内存替身都能给。 */
@@ -404,7 +404,9 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
             rows.push(...page.value.rows.filter((row) => row.enabled && row.usable));
             offset = page.value.nextOffset;
         }
-        return rows;
+        const target = view.value.target ?? "";
+        const siliconFlow = isSiliconFlowEndpoint(templateIdOf(target), view.value.draft.url || defaultUrl(target, view.value.draft));
+        return [...orderSiliconFlowModels(rows, siliconFlow)];
     }
 
     return {

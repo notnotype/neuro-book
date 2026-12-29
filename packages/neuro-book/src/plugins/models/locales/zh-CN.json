@@ -264,6 +264,7 @@
         "incompleteTip": "要补上下文窗口才能启用",
         "missing": "服务商已不再提供",
         "unlisted": "未在最新名单",
+        "siliconflowProHint": "仅扣充值余额，不可用赠送代金券",
         "unsupported": "不能当对话模型用",
         "priceUnknown": "单价未知",
         "priceIncluded": "订阅包含",

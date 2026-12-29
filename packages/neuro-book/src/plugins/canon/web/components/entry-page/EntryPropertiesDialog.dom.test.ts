@@ -147,14 +147,24 @@ describe("EntryPropertiesDialog", () => {
         await waitUntil("写入结束后 Escape 能关", () => saving.wrapper.emitted("update:open") !== undefined);
     });
 
-    it("入口决定窄时先看哪页：“＋”打开先看“模块”，种类与出场打开先看“基本”；每次重新打开都按入口重来（输出 38、41）", async () => {
+    it("入口决定窄时先看哪层：“＋”打开先看“模块”子层，种类与出场打开先看“基本”；无底槽钻入/返回均可双向切换且重新打开按入口重来（输出 38、41）", async () => {
         const pageOf = (): string | null => document.body.querySelector("[data-entry-properties]")!.getAttribute("data-page");
         const modules = await open({}, "modules");
         expect(pageOf()).toBe("modules");
-        // 作者切到“基本”，关上再打开：又是入口要的那一页。
-        const basicTab = [...document.body.querySelectorAll<HTMLElement>("[data-entry-properties] [role='radio'], [data-entry-properties] button")].find((element) => element.textContent?.trim() === "基本")!;
-        basicTab.click();
-        await waitUntil("切到基本", () => pageOf() === "basic");
+        expect(document.body.querySelector("[data-entry-properties] .nb-ui-trough")).toBeNull();
+        // 作者从“模块”子层返回“基本”，再从“基本”钻入“模块”。
+        const backButton = document.body.querySelector<HTMLButtonElement>("[data-entry-properties-back]")!;
+        expect(backButton.textContent?.trim()).toBe("基本");
+        backButton.click();
+        await waitUntil("返回基本", () => pageOf() === "basic");
+        const enterModules = document.body.querySelector<HTMLButtonElement>("[data-entry-properties-enter-modules]")!;
+        expect(enterModules.textContent).toContain("模块");
+        expect(enterModules.textContent).toContain("形象");
+        enterModules.click();
+        await waitUntil("钻入模块", () => pageOf() === "modules");
+        // 返回“基本”后关上再打开：仍是入口要的“模块”子层。
+        backButton.click();
+        await waitUntil("切回基本", () => pageOf() === "basic");
         await modules.wrapper.setProps({open: false});
         await waitUntil("关上", () => document.body.querySelector("[data-entry-properties]") === null);
         await modules.wrapper.setProps({open: true});

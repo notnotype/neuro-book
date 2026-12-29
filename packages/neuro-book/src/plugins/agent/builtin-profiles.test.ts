@@ -20,7 +20,12 @@ import {titleSessionId} from "@notnotype/nb-harness/kit/sessions";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {definitionAt} from "nbook/manifest";
+import {filesBackendPlugin} from "nbook/plugins/files/backend/plugin";
+import {descriptor as filesDescriptor} from "nbook/plugins/files/plugin";
 import {RELOAD_DELAY_MS} from "nbook/plugins/settings/backend/layer-owner";
+import {projectsKey} from "nbook/shared/projects";
+import type {ProjectsService} from "nbook/shared/projects";
 
 import {adhocProfile} from "./backend/builtin/profiles/adhoc";
 import {loadRules} from "./backend/builtin/profiles/rules";
@@ -62,6 +67,8 @@ interface WorldOptions {
     readonly plugins?: readonly PluginDefinition[];
     /** 建场地之前写进 `<状态根>/user/AGENTS.md`。 */
     readonly userRules?: string;
+    /** 建场地之前写进 `<root>/Book/AGENTS.md` 并启动项目 `P` 的文件服务。 */
+    readonly bookRules?: string;
     /** 用已有的目录（重启）。 */
     readonly at?: string;
 }
@@ -73,7 +80,35 @@ async function world(options: WorldOptions = {}): Promise<AgentWorld> {
         await mkdir(join(base, "state", "user"), {recursive: true});
         await writeFile(join(base, "state", "user", "AGENTS.md"), options.userRules);
     }
-    const created = await agentWorld(base, {plugins: options.plugins ?? [], userSettings: {...localModelSettings(endpoint.baseUrl), ...options.settings}});
+    if (options.bookRules !== undefined) {
+        await mkdir(join(base, "Book"), {recursive: true});
+        await writeFile(join(base, "Book", "AGENTS.md"), options.bookRules);
+    }
+    const bookPath = join(base, "Book");
+    const bookRecord = {id: "P", name: "book", path: bookPath};
+    const bookProjects: ProjectsService = {
+        list: async () => ({ok: true, value: [{...bookRecord, state: "running", generation: 1, metadata: {title: null, description: null, color: null, cover: null}}]}),
+        resolve: async (ref) => ({ok: true, value: ref === "P" || ref === "book" ? bookRecord : null}),
+        acquire: async (ref) => (ref === "P" || ref === "book"
+            ? {status: "acquired", lease: {id: "P", name: "book", generation: 1, revoked: new AbortController().signal, release: () => undefined}}
+            : {status: "rejected", reason: "unknown-project", detail: ref}),
+        register: async () => ({ok: false, reason: "invalid-path", detail: "unused"}),
+        readMetadata: async () => ({ok: false, reason: "unknown-project", detail: "unused"}),
+        create: async () => ({ok: false, reason: "invalid-path", detail: "unused"}),
+        updateMetadata: async () => ({ok: false, reason: "unknown-project", detail: "unused"}),
+        unregister: async () => ({ok: false, reason: "unknown-project", detail: "unused"}),
+    };
+    const created = await agentWorld(base, {
+        plugins: options.plugins ?? [],
+        userSettings: {...localModelSettings(endpoint.baseUrl), ...options.settings},
+        ...(options.bookRules === undefined ? {} : {
+            capabilities: [{id: "host.projects", key: projectsKey, create: () => bookProjects}],
+            projectAccess: (_caller, projectId) => (projectId === "P" ? "allowed" : "denied"),
+        }),
+    });
+    if (options.bookRules !== undefined) {
+        await created.settings.project(1, [definitionAt("project", filesDescriptor, filesBackendPlugin)]);
+    }
     worlds.push(created);
     return created;
 }
@@ -294,15 +329,47 @@ describe("临时帮手", () => {
         expect(await w.service.create({profile: ADHOC_PROFILE})).toMatchObject({ok: false, code: "invalid-initial"});
     });
 
-    test("输出 14：书的路径对没有作品的子会话也成立：提示词里有 projects:// 的地址形式；改了提示词版本升到 5", async () => {
+    test("输出 14：书的路径对没有作品的子会话也成立：提示词里有 projects:// 的地址形式；改了提示词或扩展版本升到 6", async () => {
         // 没有作品的会话（例如 bot 的主对话）派出的子会话：这里的会话就是没有作品的，提示词里要有指明某一本书的地址形式。措辞不锁，只锁地址形式。
         const w = await world();
         const created = await w.service.create({profile: ADHOC_PROFILE, initial: {role: "你是设定核对员。"}});
         if (!created.ok) throw new Error(`create failed: ${created.code}`);
         const request = await turn(created.value, "核对第三章");
         expect(request.system).toContain("projects://");
-        // 改提示词要升版本：版本进 Profile 哈希，打开着的会话据此换上新文字。
-        expect(adhocProfile().version).toBe("5");
+        // 改提示词或扩展要升版本：版本进 Profile 哈希，打开着的会话据此换上新配置。
+        expect(adhocProfile().version).toBe("6");
+    });
+
+    test("输出 14：临时帮手默认引用 nbook.agent.rules，开场读入用户与项目 AGENTS.md；无书或无文件时静默降级且不写诊断", async () => {
+        const both = await world({userRules: "用户级规则：保持客观。", bookRules: "项目级规则：第三人称。"});
+        const withBook = await both.service.create({profile: ADHOC_PROFILE, project: "P", initial: {role: "你是设定核对员。"}});
+        if (!withBook.ok) throw new Error(`create with book failed: ${withBook.code}`);
+        const shownBoth = messagesText(await turn(withBook.value, "核对设定"));
+        expect(both.settings.diagnostics("hub").query({}).records.filter((r) => r.level === "warn" || r.level === "error")).toEqual([]);
+        expect(await withBook.value.diagnostics()).toEqual([]);
+        expect(shownBoth).toContain("user://AGENTS.md");
+        expect(shownBoth).toContain("用户级规则：保持客观。");
+        expect(shownBoth).toContain("project://AGENTS.md");
+        expect(shownBoth).toContain("项目级规则：第三人称。");
+        expect(shownBoth.indexOf("user://AGENTS.md")).toBeLessThan(shownBoth.indexOf("project://AGENTS.md"));
+
+        // 不绑定作品：只读用户级规则，不带 book_rules，不报 rules-unreadable。
+        const noBook = await both.service.create({profile: ADHOC_PROFILE, initial: {role: "你是设定核对员。"}});
+        if (!noBook.ok) throw new Error(`create without book failed: ${noBook.code}`);
+        const shownUser = messagesText(await turn(noBook.value, "核对设定"));
+        expect(shownUser).toContain("user://AGENTS.md");
+        expect(shownUser).toContain("用户级规则：保持客观。");
+        expect(shownUser).not.toContain("book_rules");
+        expect((await noBook.value.diagnostics()).map((item) => item.code)).not.toContain("rules-unreadable");
+
+        // 两个规则文件都没有：开场干净、无诊断。
+        const empty = await world();
+        const plainSession = await empty.service.create({profile: ADHOC_PROFILE, initial: {role: "你是设定核对员。"}});
+        if (!plainSession.ok) throw new Error(`create empty failed: ${plainSession.code}`);
+        const plain = messagesText(await turn(plainSession.value, "核对设定"));
+        expect(plain).not.toContain("user_rules");
+        expect(plain).not.toContain("book_rules");
+        expect((await plainSession.value.diagnostics()).map((item) => item.code)).not.toContain("rules-unreadable");
     });
 
     test("输出 15：主创声明能派它、推荐它，提示词里有什么时候派与可派的它；去掉 agent_spawn 两节都没有", async () => {

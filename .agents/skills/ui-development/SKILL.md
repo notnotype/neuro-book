@@ -1,88 +1,95 @@
 ---
 name: ui-development
-description: 指导 NeuroBook 与 nb-ui 的前端与 UI 开发、组件设计与复用、Token 消费规范。
+description: 修改 NeuroBook 或 nb-ui 的组件、样式、主题，或把定稿写进真机时使用。
 ---
 
-# UI 开发指南
+# UI 开发指南（NeuroBook 本地适配层）
 
-面向 NeuroBook 与 nb-ui 前端界面与组件开发。具体参数以对应真相源为准，本技能只定义路由、复用与 UI 专属检查。
+> 全机通用工作流与三道卡口位于 `~/.agents/skills/ui-design-workflow/`，唯一选模与动态席位位于 `~/.agents/MODELS.md`。**按下方任务分档只读必要文档**，避免小改通读整套设计规范或把组件先验塞给自由盲评席。
 
-## 一、核心真相源
+## 任务分档读盘路由
+
+| 任务类型 | 必读文档（不额外堆砌） |
+|---|---|
+| **小改（1–2 个控件、样式、文案）** | 本文件 + 相关组件同名 `.md`；交付前核对 `~/.agents/skills/ui-design-workflow/checklist.md` 中相关条目 |
+| **新页面 / 界面大改（总管）** | `~/.agents/skills/ui-design-workflow/SKILL.md` + [design-review](../design-review/SKILL.md) + `~/.agents/MODELS.md` |
+| **路径 A 盲评席（纯 HTML 发散）** | `~/.agents/skills/frontend-design/SKILL.md` + [house-style.md](../design-review/house-style.md) + 派单里的令牌说明与硬禁项（**不读本文件与整份 `design-language.md`**） |
+| **路径 B 草稿席（Lab Vue 原型）** | 上一行 + 本文件（L1/L2 与 `nb-ui` 组件同名 `.md`） |
+| **定稿实装（写进真机）** | [fidelity.md](../design-review/fidelity.md) + 本文件 + 相关组件同名 `.md` + [`visual-recipes.md`](../../../packages/nb-ui/docs/visual-recipes.md) |
+| **独立终审（Gate 3）** | `~/.agents/skills/ui-design-workflow/checklist.md`（Gate 3）+ 本 Task 还原清单与定稿原码 |
+
+## 一、本仓核心真相源
 
 | 关注事项 | 唯一真相源 | 说明 |
 |---|---|---|
-| **视觉判据与设计哲学** | [`packages/nb-ui/docs/design-language.md`](../../../packages/nb-ui/docs/design-language.md) | 视觉判据、设计取舍与踩过的坑。 |
-| **开发者点过头的样子** | [`design-review/house-style.md`](../design-review/house-style.md) | 照哪份通过稿画、最常被打回的几条、交稿前怎么并排看和量外框。先读这一份。 |
-| **工程标准** | [`packages/nb-ui/docs/ui-development-spec.md`](../../../packages/nb-ui/docs/ui-development-spec.md) | 跨组件的工程合同：取值消费、浮层外框、弹出列表、滚动条、自检清单。单个组件的参数在同名 `.md`。 |
-| **组件连接与契约约束** | [`docs/standards/code/components.md`](../../../docs/standards/code/components.md) | 明面/隐藏通道划分、frontmatter 标签、同名 `.md` 规范、5 配方与 4 禁止规则。 |
-| **前端工程与存储边界** | [`docs/standards/code/frontend.md`](../../../docs/standards/code/frontend.md) | 客户端存储分层（严禁裸写 localStorage）、Tailwind/CSS 变量、390px 窄屏适配。 |
-| **基础控件组件池** | [`packages/nb-ui/README.md`](../../../packages/nb-ui/README.md) 与 `packages/nb-ui/src/components/index.ts` | 基础控件清单及导出。 |
+| **开发者点过头的样子** | [`design-review/house-style.md`](../design-review/house-style.md) | 通过稿索引、本仓雷区、交稿前并排看与 `check-ui-layout.mjs` 机检。 |
+| **高分视觉配方本** | [`packages/nb-ui/docs/visual-recipes.md`](../../../packages/nb-ui/docs/visual-recipes.md) | 经开发者点头、跨页面复用的 L1+L2+L3 组合配方唯一索引。 |
+| **视觉判据与状态动效总表** | [`packages/nb-ui/docs/design-language.md`](../../../packages/nb-ui/docs/design-language.md) | 纸墨材质、排版刻度、[状态切换总表](../../../packages/nb-ui/docs/design-language.md#状态切换总表)、[动效的行为](../../../packages/nb-ui/docs/design-language.md#动效的行为)与踩过的坑。 |
+| **工程标准** | [`packages/nb-ui/docs/ui-development-spec.md`](../../../packages/nb-ui/docs/ui-development-spec.md) | Token 消费、浮层外框、弹出列表、滚动条与自检清单；单组件参数看同名 `.md`。 |
+| **组件连接与契约约束** | [`docs/standards/code/components.md`](../../../docs/standards/code/components.md) | 明面/隐藏通道、frontmatter 标签、同名 `.md` 规范、5 配方与 4 禁止规则。 |
+| **前端工程与存储边界** | [`docs/standards/code/frontend.md`](../../../docs/standards/code/frontend.md) | 客户端存储分层（严禁裸写 `localStorage`）、Tailwind/CSS 变量、390px 窄屏适配。 |
+| **基础控件组件池** | [`packages/nb-ui/README.md`](../../../packages/nb-ui/README.md) 与 `packages/nb-ui/src/components/index.ts` | 基础控件导出清单（含 `@deprecated` 标记）。 |
 
+## 二、`nb-ui` 做薄定位与三层架构
 
-## 二、三层克制 shadcn UI 架构规范
+**核心策略（2026-12-29 定）：`nb-ui` 绝不丢弃，但持续做薄。** 它只承担两项不可替代的职责：
 
-NeuroBook 前端与 `nb-ui` 统一执行**三层克制 shadcn UI 架构**（实验 C 定案），把跨主题一致性的硬约束留在令牌与交互原语层，把版式与视觉创作权彻底还给页面与业务视图：
+1. **任意换主题系统**：保证 4 套内置主题、自定义配色与 `nb-pet` 等插件实现原子级同步换肤与明暗双态一致。
+2. **全站规范化与归一化**：保证弹窗、菜单、浮层、焦点环、键盘无障碍与页脚按钮顺序全站统一。
+
+在「自由设计 → 还原 → 融合」循环中，把经开发者拍板且预计第二处复用的组合反哺进 [`visual-recipes.md`](../../../packages/nb-ui/docs/visual-recipes.md)，把基础交互缺口直接修回 `nb-ui`。
 
 ### L1 · 主题令牌与光学表面基座（强制）
 
-- 所有主题色（33 色配色契约）、光学毛玻璃表面类（`.nb-surface-glass-elevated` / `.nb-surface-glass-subtle`）、宣纸稿面（`.nb-surface-paper`）、可访问焦点环（`.nb-focus-ring` / `.nb-ui-focus-ring`）、立体浮层投影（`--shadow-float` / `--shadow-float-dragging`）、弹性与布局动效（`--ease-spring` / `--ease-layout` / `--motion-*`）以及写作 Diff 语义色（`--diff-del-*` / `--diff-add-*`）**必须消费 `nb-ui` 令牌**。
-- **严禁在业务视图或组件内硬编码色值**（hex / 非黑白光学叠层 rgba），确保全站 4 套内置主题、自定义配色与未来 `nb-pet` 等插件实现原子级同步换肤与明暗自适应。
+- 33 色配色契约、光学毛玻璃（`.nb-surface-glass-elevated` / `.nb-surface-glass-subtle`）、宣纸稿面（`.nb-surface-paper`）、焦点环（`.nb-focus-ring` / `.nb-ui-focus-ring`）、立体浮层投影（`--shadow-float` / `--shadow-float-dragging`）、动效令牌（`--ease-spring` / `--ease-layout` / `--motion-*`）与写作 Diff 语义色一律消费 `nb-ui` 令牌，业务代码不硬编码 hex 或非黑白光学叠层 rgba。
+- **圆角分层规范（2026-12-27 定）**：按控件高度与角色分层取圆角（`nbook` 默认：矮行/小控件 7px、按钮 7–10px、菜单 10px、面板 12px、对话框 14px；局部更圆仅在该页面作用域覆盖且由令牌推算，不写死裸像素破坏换肤）。严禁拉大全局 `--radius-control` 导致矮行/Tooltip/菜单胶囊化；**改圆角或基础形状 Token 后必拍全族控件同屏回归图**。
 
-### L2 · 核心交互原语（复用 + 鼓励 `cn()` 外观覆写）
+### L2 · 核心交互原语与三档覆写边界
 
-- 高难交互、无障碍、浮层定位与指针手势原语必须复用 `@notnotype/nb-ui/components`（不手写原生元素或重复造轮子）：`Select`、`DropdownMenu`、`ContextMenu`、`Tooltip`、`ModalDialog`、`Popover`、`SegmentedControl`、`Button`、`IconButton`、`Switch`、`Input`、`FloatingShell`、`FloatingWindow`、`SidePanel`、`OverlayScrollbar`、`Collapsible`、`AnchoredPopover`、`SuggestionMenu`、`QuickPick`、`Menubar`、`Tabs`、`Field`、`Checkbox`、`RadioGroup`、`Slider`、`Textarea`、`NumberInput`、`DateInput`、`TagInput`、`SearchSelect`、`AlertDialog`、`Drawer`、`Notification`、`NotificationStack`、`Separator`。
-- **鼓励通过 `class`（经 `cn()` / `tailwind-merge` 合并）及组件开放的外观覆写入口**（如 `contentClass`、`indicatorClass`、`itemClass`、`activeItemClass`、`floating`）自由微调圆角、高度、内边距、底色与密度；通用能力缺口直接改库并补测试与同名 `.md`，不在调用方绕开。
-- 轻浮窗（FA-1）、右缘呼吸停靠（FA-2）与收起态插件挂载位（`nb-pet`）优先使用无风格偏见的 `FloatingShell`；标准设置与对象编辑弹窗继续使用 `FloatingWindow`。
+- 高难交互、无障碍、浮层定位与指针手势原语复用 `@notnotype/nb-ui/components`：`Select`、`DropdownMenu`、`ContextMenu`、`Tooltip`、`ModalDialog`、`Popover`、`ViewSwitch`、`FilterBar`、`ChoiceGroup`、`Button`、`IconButton`、`Switch`、`Input`、`FloatingShell`、`FloatingWindow`、`SidePanel`、`OverlayScrollbar`、`Collapsible`、`AnchoredPopover`、`SuggestionMenu`、`QuickPick`、`Menubar`、`Tabs`、`Field`、`Checkbox`、`CheckboxGroup`、`RadioGroup`、`Slider`、`Textarea`、`NumberInput`、`DateInput`、`TagInput`、`SearchSelect`、`AlertDialog`、`Drawer`、`NotificationStack`、`Separator`。
+- **切换、筛选与表单定值**：用 `ViewSwitch`（无底槽浮起选块）、`FilterBar`（单行带图标 + 超出收进“更多”）、`ChoiceGroup`（表单独立选块）替代已停用的 `SegmentedControl`；新界面严禁再使用灰底槽分段条。
+- **浮层选型**：轻浮窗（FA-1）、右缘呼吸停靠（FA-2）与收起态插件位（`nb-pet`）用 `FloatingShell`；标准设置与对象编辑弹窗用 `FloatingWindow`。
+- **三档外观覆写边界**（页面调贴合，跨页共享壳只在库里改）：
 
-### L3 · 自由排版与页面创作（完全解禁）
+| 档位 | 范围 | 规则 |
+|---|---|---|
+| **页面随便改** | 宽度、外边距、栅格位置、内容排版、卡片内部密度 | 直接写 Tailwind 原子类 |
+| **页面可改，要登记** | 按钮与输入框的高度、内边距、圆角 | 只经同名 `.md` 写明的入口传参；取值用令牌或由令牌推算；登记进 `fidelity.md`；**同一覆写出现在第二个页面时必须升为库变体** |
+| **页面不许改，改库** | 对话框、菜单、提示的圆角、投影、遮罩、入退场；焦点环；键盘行为；页脚按钮顺序 | 与定稿不同就改库或新增变体，并列出受影响调用方 |
 
-- 页面骨架、章节目录、卡片、信息头、空态、通知条、徽章、表格、代码块、浮窗内部布局与排版层次**彻底解放给 Tailwind 原子类 + L1 令牌自由创作**。
-- **严禁在新页面或重构视图中继续套用已标记 `@deprecated` 的旧展示包装件**（`Badge`、`EmptyState`、`Kbd`、`Progress`、`Skeleton`、`Spinner`、`Table`、`DataTable`、`CodeBlock`、`CopyButton`、`InfoTip`、`CollapsibleCard`、`CollapsibleRow`、`Link` 等）。
-- **严禁 AI Slop 模板画法（开发者 2026-12-17 强化）**：引文、Markdown 引用/代码块、选中段与伴读条目**严禁使用左侧粗边框装饰色条（`border-left`）**；严禁浮层内再套同质圆角白卡片墙、严禁双层堆叠顶栏与满屏胶囊噪音、严禁中文斜体（强调与引文一律用楷体 `--font-emphasis`）。
+- **覆写前必查 `cn()` 支持**：实测仅部分 `nb-ui` 组件直接调用 `cn()`（其余为普通类名拼接，冲突顺序不可控）。调用外观类前必查同名 `.md` 是否声明支持 `cn()`，不支持时先改库，严禁用 `!important` 硬顶或绕开造新件。
+
+### L3 · 自由排版与本仓特例
+
+- 页面骨架、目录、卡片、信息头、空态、提示条、徽章、表格、代码块与浮窗内部排版直接用 Tailwind + L1 令牌，优先复用 [`visual-recipes.md`](../../../packages/nb-ui/docs/visual-recipes.md)。新页面不套用 `@deprecated` 展示包装件（`Badge`、`EmptyState`、`Kbd`、`Progress`、`Skeleton`、`Spinner`、`Table`、`DataTable`、`CodeBlock`、`CopyButton`、`InfoTip`、`Notification`、`CollapsibleCard`、`CollapsibleRow`、`Link` 等）。
+- 通用审美与直白专业文案规则见 `~/.agents/skills/ui-design-workflow/SKILL.md` 与 [house-style.md](../design-review/house-style.md)；本仓特例：中文强调与引文一律用楷体 `--font-emphasis`，不用中文斜体；严禁左侧粗边框色条（`border-left`）。
 
 ### 组件复用与伴生文档纪律
 
-1. **扩展原则**：通用变体或插槽通过 props/slots/class（`cn()`）扩展，严禁将业务数据模型写死进通用组件。
-2. **库做不到就改库**：nb-ui、nb-layout 做不到或不好用（缺能力、行为别扭、动效缺一半）时，另开库所属 Work 的 Task 直接改库、补测试与同名 `.md`，不在调用方或草稿里绕开（开发者 2026-12-09 定：t54 原型为绕开 `Splitter` 的收起把分区写成固定高度，丢了收起动画；`Checkbox` 不传文字时显示 true、false，草稿用插槽包住文字绕过）。
-3. **业务复合零件**：放在拥有该能力的插件的前端目录（新应用目录约定见 [`packages/neuro-book/AGENTS.md`](../../../packages/neuro-book/AGENTS.md)；旧应用的划分 `packages/neuro-book-legacy/app/components/<domain>/` 只作参照）。
-4. **伴生同名 `.md` 契约**：查组件必先读同名 `.md` 获取既有契约；改组件必同步更新；新建组件必先写 `.md` 再写 `.vue`。
+1. **完整能力组件本体复用铁律（2026-12-29 定）**：已有成熟领域能力组件直接复用本体（如 Bot 聊天与 Composer 直接复用 `@notnotype/nb-agent-ui` 本体），不写简配克隆；复杂工具页（历法、时间轴、世界引擎等）先锚定用户熟悉的通用心智组件再突出领域差异。
+2. **库做不到就改库**：`nb-ui` / `nb-layout` 缺能力、行为别扭或动效缺一半时，在库所属 Work 开 Task 改库、补测试与同名 `.md`，不在调用方绕开（`w00039 t54` 教训：绕开 `Splitter` 收起丢动画、`Checkbox` 无文字用插槽绕过）。
+3. **业务复合零件**：归属拥有该能力的插件前端目录（约定见 [`packages/neuro-book/AGENTS.md`](../../../packages/neuro-book/AGENTS.md)；旧包只作参照）。
+4. **伴生同名 `.md` 契约**：查组件先读同名 `.md`；改组件同步更新；新建组件先写 `.md` 再写 `.vue`。
 
-## 三、UI 专属检查
+## 三、NeuroBook 本地 UI 专属检查
 
-通用验证范围与停止条件以 [验证门禁](../../../docs/testing/README.md#验证门禁) 为准，本节只补 UI 特有的检查项。
+通用验证门禁见 [验证门禁](../../../docs/testing/README.md#验证门禁)，Gate 3 双重审查与 10 项工程清单正文见 `~/.agents/skills/ui-design-workflow/checklist.md#gate-3-pre-delivery-dual-review`。本节只列本仓本地补充项：
 
-1. 涉及布局或响应式时，确认桌面与 390px 窄屏都没有水平溢出，并在宽窗口（≥1400px）下确认内容列封顶、宽度随内容的元素不拉满整行（见 [`design-language.md`](../../../packages/nb-ui/docs/design-language.md) 的“内容列有上限宽度”）。组件自己是滚动容器时，Lab 的场景检查量不到它内部的溢出，390 宽要看截图；涉及主题 token 时，确认明暗两态对比正常。
-2. 对照 [`ui-development-spec.md` 的开发后自检与易错清单](../../../packages/nb-ui/docs/ui-development-spec.md#8-开发后自检与易错清单)中与本次改动相关的条目。
-3. 对话框组件名不以 Dialog 结尾时，在 `component-index-model.ts` 的撑满列表里登记，否则组件库画布没有高度。
-4. 设计信息流或信息密度高的界面前，先和开发者确认信息的注意力排序（首先看什么、默认折叠什么、什么时候整块收起），写进 Spec 后再出视觉候选；否则视觉迭代会反复推翻版式。
-5. 界面上只留能操作的东西与状态：逐句过一遍新写的文案（标题下的说明、行下提示、说明图标里的话），解释系统内部怎么处理的（“改了以后按通用协议发送”“仍按模板的目录”）删掉、写进组件注释与 Spec（[`design-language.md`](../../../packages/nb-ui/docs/design-language.md) 的“界面不靠说明文字解释自己”）。
-6. 动效与细节打磨：出现与消失、展开与收起、换内容、进行中与完成都有过渡（[`ui-development-spec.md`](../../../packages/nb-ui/docs/ui-development-spec.md#8-开发后自检与易错清单)的“状态变化有动效”）；在 Lab 里逐个状态点一遍，不只看静态截图。交付前在开发服务的真实页面上把主路径点一遍（`nbdev dev start`，浏览器不减弱动效）：e2e 跑的是生产构建并且减弱动效，dom 测试把 `Transition` 换成替身，开发构建里过渡卡住这类问题只有这一步看得到（[UI 验收分档](../../../docs/testing/README.md#ui-验收分档)）。前端实现审查的说明里把第 5、6、8 条列进“重点”，并贴第 9 条的固定检查。
-7. 文字放在固定尺寸里的组件（固定高度的区域、定宽列、单行截断），Lab 至少登记一个英文场景，并按 390 宽截图：英文文案常比中文长一倍，只看中文场景时截断与裁切看不出来。
-8. 按设计语言的八条交互原则（[`design-language.md`](../../../packages/nb-ui/docs/design-language.md) 的“交互：复杂留给系统”）与“按状态变化找该动的地方”过一遍。出静态稿前、界面大改前，请 Gemini 当方案、文案与交互顾问，只出意见、由主会话取舍，最后不另请 GPT 审查（开发者 2026-11-25 定）；2026-12-15 起 Gemini 统一走 agy，命令见全局规则“借用 agy 调 Gemini”，说明里写明只读、不改文件。一份说明最多给 4 张截图并写明每张只读一次：它只看得到最近读的约 5 张，给 8 张时反复重读到时限被截停、没有输出（w00039 t43）；图多就按问题拆成几份并行。
-9. 前端实现审查的说明里，“重点”先写本次特有的风险，再贴下面这段固定检查（条目的正文在 [`design-language.md`](../../../packages/nb-ui/docs/design-language.md) 与 [`ui-development-spec.md`](../../../packages/nb-ui/docs/ui-development-spec.md)，依据见设计语言开头的“依据的设计理论与规范”）：
-
-   ```markdown
-   固定检查（每条给“过 / 不过 / 不适用”，不过的写位置与改法；要在 Lab 里看的写“需在 Lab 复核”）：
-   1. 说明文字：改动里每句不是标签、不是状态的文字（含说明图标里的）按设计语言“四、排版”的三类表归类；约束进了说明图标、内部处理上了界面，都不过。
-   2. 文案：按钮写动作，确认不可逆操作的按钮不写“确定”；错误写清对象与下一步；新名词与已有文案目录的叫法一致（开发规范“4.8 界面文案”）。
-   3. 动效清单：新建或改动的组件，同名 `.md` 的“状态”写了状态之间怎么过渡（属性、时长与缓动令牌）或不过渡的理由；实现与它一致，没有写死时长、没有 `transition-all`。
-   4. 动效行为：来回切换用 `transition`、可折返；过渡期间不停用控件；高频操作没有位移动效；首次挂载不播入场；进出方向与来处一致（设计语言“动效的行为”“进出方向与来处一致”）。
-   5. 反馈：按下后下一帧有回应；超过 1 秒有进行中，超过 10 秒有进度与取消；结果进 `role="status"` 或 `role="alert"` 且不移焦点；停用的控件说得出原因（设计语言“反馈与等待”，开发规范第 5 节第 8、9 条）。
-   6. 确认与通知：每个新确认框写得出它防的是哪种找不回的损失；常规成功不发通知。
-   7. 分组：组内最大间距的 2 倍不超过组间最小间距，组标题贴着本组；一块区域至多一个 `primary` 按钮（设计语言“分组与层次”）。
-   8. 可点区域：可点目标不小于 24×24 或满足 24 像素圆的间距例外，复选、单选、开关的标签可点，危险动作不紧挨常用动作（开发规范第 5 节第 10 到 12 条；`lab:shot` 的“目标小于 24×24”报告）。
-   9. 可达性：新增颜色组合的文字 4.5:1、选中态与焦点 3:1（用令牌算出数字）；状态不只靠颜色；Tab 到的元素不被吸顶区挡住；减弱动效下状态切换仍看得出（设计语言“对比度”“六、无障碍”）。
-   10. 四态：自己显示加载、空、失败的组件，Lab 登记了四态场景；空态有能产生内容的按钮；会变的数字用 `tabular-nums`（开发规范“4.1 状态下限”，设计语言“四、排版”）。
-   ```
-
-10. 评审稿留档与原码交接：大面积盲评的 HTML 在裁决前用 `nbdev artifact publish` 入库；实装时直接读定案 HTML 原稿，和实现并排对照着还原，不照压缩后的 PNG 凭印象重写。
-11. 壳层席位总账：往工作台左栏、右轨、底栏或顶栏加常驻视图或按钮前，先列出全工作台已有的入口。同一功能只留一个入口，页内不再套一层和 IDE 底部面板重复的底栏，长时间的后台任务接进底部面板。
-12. 改了工作台布局、视图开关或持久化状态：交付前在真实的开发或生产服务上走一遍模式或场景往返切换、带旧版已废弃视图 ID 的布局恢复、同一开关连点两次能对称开合；空白状态的单页截图不能代替。
+1. **宿主机低负载验证纪律（2026-12-29 定）**：15 GiB 宿主机上，开发返修与只读审查阶段仅跑 **1–3 个秒级定向单测** 或只读源码核验；重型 `vue-tsc`、全量单测、全量构建与 E2E 留给收口阶段单任务错峰执行。
+2. **多宽度与明暗核验**：核对桌面、宽窗口（≥1400px 内容列封顶、随内容宽度元素不拉满整行）与 390px 窄屏均无水平溢出；组件自身是滚动容器时 Lab 自动化量不到内部溢出，390px 必看实机画面；涉及主题 token 时核对明暗双态。
+3. **固定尺寸组件英文场景**：固定高度、定宽列或单行截断的组件，在 Lab 至少登记一个英文场景并按 390px 核验，防英文长词裁切。
+4. **Lab 撑满登记**：对话框组件名不以 `Dialog` 结尾时，在 `component-index-model.ts` 撑满列表登记，否则 Lab 画布没有高度。
+5. **状态动效与真机手点**：新增或修改任何状态动效前，先查 [`design-language.md` 的「状态切换总表」](../../../packages/nb-ui/docs/design-language.md#状态切换总表) 与 [「动效的行为」](../../../packages/nb-ui/docs/design-language.md#动效的行为)（复用已有行、不另发明时长，表里没有先登记）；交付前在 `nbdev dev start` 真实页面（不减弱动效）逐个状态手点并连点折返测试——e2e 跑生产构建且减弱动效，dom 测试替换了 `Transition`，开发态过渡卡顿只有真机手点能发现（[UI 验收分档](../../../docs/testing/README.md#ui-验收分档)）。
+6. **前端审查派单落点**：派独立审查时按 `~/.agents/MODELS.md` 选模并遵守其中的读图张数上限（单次读图过多会触发截停，依据 `w00039 t43`），将本次特有风险置顶，并按 `~/.agents/skills/ui-design-workflow/checklist.md` 的 Gate 3 结合本仓同名 `.md`、Lab 四态、`lab:shot` 可点区域报告与 `check-ui-layout.mjs` 复核。
+7. **评审稿留档与原码交接**：大面积盲评 HTML 在裁决前经 `nbdev artifact publish` 入库；实装直接对照定案原码，不照压缩截图凭印象重写。
+8. **壳层席位总账**：往工作台左栏、右轨、底栏或顶栏加常驻入口前，先盘点全工作台已有入口；同一功能只留一个入口，页内不再套一层与 IDE 底部面板重复的底栏，长时后台任务接进底部面板。
+9. **布局与持久化往返核验**：改动工作台布局、视图开关或持久化状态时，在真实服务上走一遍模式/场景往返切换、含已废弃视图 ID 的旧布局恢复，以及同一开关连点两次对称开合。
 
 ## 反思回写
 
-按根 `AGENTS.md` 与 [技能索引](../README.md#反思回写) 的约定，对照用户级 Skill `task-reflection` 整理后直接写入，并在交付末尾列出写了什么，不等开发者批准（有异议再改或撤）。UI 类知识的目标位置：
+按根 `AGENTS.md` 与 [技能索引](../README.md#反思回写) 约定，对照 `~/.agents/skills/task-reflection/` 直接回写并在交付末尾列出写了什么：
 
-- 浏览器怪异行为与判据失误：写到 [`design-language.md` 的“踩过的坑”](../../../packages/nb-ui/docs/design-language.md#八踩过的坑)，按“现象 → 根因 → 判据”的格式。
-- 控件参数、交互合同，以及用户提出或纠正的 UI 规范：写到 [`ui-development-spec.md`](../../../packages/nb-ui/docs/ui-development-spec.md) 对应小节；自动化工具查不出的易错项写到其中的开发后自检与易错清单。
-- 视觉判据与设计取舍：写到 `design-language.md` 对应章节。
+- 浏览器怪异行为与判据失误 → [`design-language.md` 的“踩过的坑”](../../../packages/nb-ui/docs/design-language.md#八踩过的坑)（现象 → 根因 → 判据）。
+- 控件参数、交互合同、用户纠正的工程规范与自检项 → [`ui-development-spec.md`](../../../packages/nb-ui/docs/ui-development-spec.md) 对应小节及[开发后自检与易错清单](../../../packages/nb-ui/docs/ui-development-spec.md#8-开发后自检与易错清单)。
+- 视觉判据、设计取舍与新增状态动效行 → [`design-language.md`](../../../packages/nb-ui/docs/design-language.md) 对应章节。
+- 经开发者点头且跨页面复用的高分组合 → [`visual-recipes.md`](../../../packages/nb-ui/docs/visual-recipes.md)（唯一索引）。
