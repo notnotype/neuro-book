@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    AlertDialog,
     Checkbox,
     ChoiceGroup,
     Field,
@@ -9,19 +10,21 @@ import {
     Select,
     Textarea,
 } from "@notnotype/nb-ui/components";
-import {computed, inject, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import {ApiError, getJson, sendJson} from "../host/api.js";
 import {writeAppearance} from "../host/prefs.js";
 import {SHELL_HEADER_KEY} from "../host/shell-header.js";
 import {isEditableTarget} from "../host/shortcuts.js";
 import {
+    findPendingFinalMerge,
     formatCommandError,
     generateCommandId,
     getChangeApprovalGate,
     isTerminalChangeStatus,
     pickDefaultNodeId,
     shouldAcceptSnapshot,
+    type ChangeDecisionReceipt,
     type SwarmApiStateData,
     type SwarmCommandPayload,
     type SwarmCommandResponse,
@@ -29,7 +32,7 @@ import {
 } from "../host/swarm.js";
 import {applyAppearance, currentTheme} from "../host/theme.js";
 import LoadState from "../parts/LoadState.vue";
-import SwarmChangeRequests, {type ChangeDecisionReceipt} from "../parts/SwarmChangeRequests.vue";
+import SwarmChangeRequests from "../parts/SwarmChangeRequests.vue";
 import SwarmCockpitBar from "../parts/SwarmCockpitBar.vue";
 import SwarmCommandInbox from "../parts/SwarmCommandInbox.vue";
 import SwarmTopologyView from "../parts/SwarmTopologyView.vue";
@@ -54,6 +57,7 @@ const loading = ref(true);
 const loadError = ref<ApiError | null>(null);
 const connectionHealth = ref<"live" | "paused_hidden" | "stale" | "error">("live");
 const syncing = ref(false);
+const manualRefreshing = ref(false);
 const pollError = ref<string | null>(null);
 const lastSyncedAt = ref<string | null>(null);
 
@@ -72,6 +76,8 @@ const commandDockRef = ref<InstanceType<typeof SwarmCommandInbox> | null>(null);
 const busyIntent = ref<string | null>(null);
 const busyRequestId = ref<string | null>(null);
 const crReceipts = ref<Record<string, ChangeDecisionReceipt>>({});
+const finalMergeReceipt = ref<ChangeDecisionReceipt | null>(null);
+const finalMergeConfirmOpen = ref(false);
 const inboxSubmitting = ref(false);
 const inboxDraftResetTick = ref(0);
 const lastInboxReceipt = ref<{ok: boolean; text: string} | null>(null);
@@ -219,6 +225,9 @@ function openInspector(nodeId: string): void {
     if (!cmdPinnedManual.value) {
         cmdTargetId.value = nodeId;
     }
+    void nextTick(() => {
+        visualCompareRef.value?.focusDrawer();
+    });
 }
 
 function closeInspector(restoreFocus = false): void {
@@ -372,8 +381,18 @@ function onVisibilityChange(): void {
     }
 }
 
-// ---- M5：全局键盘快捷导航守卫（绝不劫持 Alt+←，严格过滤输入框与控件焦点） ----
-const INTERACTIVE_KEY_GUARD = "button, a, summary, [role='radio'], [role='radiogroup'], [role='tab'], [role='tablist'], [role='menuitem'], [role='option'], [role='checkbox'], [role='switch'], [role='dialog'], [role='alertdialog']";
+// ---- M3 & M5：全局键盘快捷导航守卫（绝不劫持 Alt+←，区分键盘 :focus-visible 按钮与方向键复合控件） ----
+const SPACE_INTERACTIVE_SELECTOR = "button, a, summary, [role='button'], [role='radio'], [role='tab'], [role='menuitem'], [role='option'], [role='checkbox'], [role='switch']";
+const ARROW_GROUP_SELECTOR = "[role='radiogroup'], [role='tablist'], [role='menu'], [role='listbox']";
+
+async function handleManualRefresh(): Promise<void> {
+    manualRefreshing.value = true;
+    try {
+        await pollOnce({forceFresh: true});
+    } finally {
+        manualRefreshing.value = false;
+    }
+}
 
 function onDocumentClick(): void {
     if (openPopover.value) {
@@ -384,8 +403,8 @@ function onDocumentClick(): void {
 function onKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing) return;
 
-    // 模态框（含 ModalDialog 及其脏表单放弃确认框）打开期间，交由 nb-ui 原语处理焦点环与 Escape
-    if (injectOpen.value || document.querySelector("[role='dialog'], [role='alertdialog']")) {
+    // 模态框（含 ModalDialog 及其放弃确认框、终审合入 AlertDialog）打开期间，交由 nb-ui 原语处理焦点环与 Escape
+    if (injectOpen.value || finalMergeConfirmOpen.value || document.querySelector("[role='dialog'], [role='alertdialog']")) {
         return;
     }
 
@@ -419,29 +438,39 @@ function onKeydown(event: KeyboardEvent): void {
     }
 
     const target = event.target instanceof HTMLElement ? event.target : null;
-    if (target && (isEditableTarget(target) || target.closest(INTERACTIVE_KEY_GUARD))) {
+    if (target && isEditableTarget(target)) {
         return;
     }
 
     if (drawerOpen.value) {
         if (event.key === " ") {
+            // M3：仅当键盘用户通过 Tab 使按钮/控件处于 :focus-visible 时放行原生 Space；鼠标点过留下的焦点一律响应 0ms 瞬切
+            const focusedCtrl = target?.closest(SPACE_INTERACTIVE_SELECTOR);
+            if (focusedCtrl && focusedCtrl.matches(":focus-visible")) {
+                return;
+            }
             event.preventDefault();
             visualCompareRef.value?.flipInstant();
-        } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            visualCompareRef.value?.stepNode(-1);
-        } else if (event.key === "ArrowDown") {
-            event.preventDefault();
-            visualCompareRef.value?.stepNode(1);
-        } else if (event.key === "ArrowLeft") {
-            event.preventDefault();
-            if (!visualCompareRef.value?.stepEvidence(-1)) {
-                visualCompareRef.value?.stepNode(-1);
+            return;
+        }
+        if (event.key === "ArrowUp" || event.key === "ArrowDown" || event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            // M3：方向键仅对输入控件与 radiogroup / tablist / menu / listbox 复合选择控件放行
+            if (target?.closest(ARROW_GROUP_SELECTOR)) {
+                return;
             }
-        } else if (event.key === "ArrowRight") {
             event.preventDefault();
-            if (!visualCompareRef.value?.stepEvidence(1)) {
+            if (event.key === "ArrowUp") {
+                visualCompareRef.value?.stepNode(-1);
+            } else if (event.key === "ArrowDown") {
                 visualCompareRef.value?.stepNode(1);
+            } else if (event.key === "ArrowLeft") {
+                if (!visualCompareRef.value?.stepEvidence(-1)) {
+                    visualCompareRef.value?.stepNode(-1);
+                }
+            } else if (event.key === "ArrowRight") {
+                if (!visualCompareRef.value?.stepEvidence(1)) {
+                    visualCompareRef.value?.stepNode(1);
+                }
             }
         }
     }
@@ -481,6 +510,8 @@ watch(() => props.workId, () => {
     pollError.value = null;
     connectionHealth.value = "live";
     crReceipts.value = {};
+    finalMergeReceipt.value = null;
+    finalMergeConfirmOpen.value = false;
     lastInboxReceipt.value = null;
     pendingCommandIds.clear();
     void pollOnce();
@@ -562,8 +593,18 @@ async function sendNodePauseResume(nodeId: string, intent: "pause" | "resume"): 
     }
 }
 
-async function approveFinalMerge(): Promise<void> {
+function requestApproveFinalMerge(): void {
     if (!data.value || !canWrite.value || busyIntent.value) return;
+    if (findPendingFinalMerge(data.value.snapshot.ownerCommands, finalMergeReceipt.value)) return;
+    finalMergeConfirmOpen.value = true;
+}
+
+async function runApproveFinalMerge(): Promise<string | null> {
+    if (!data.value || !canWrite.value) {
+        return writeDisabledReason.value ?? "当前为只读或连接异常态，无法提交终审合入";
+    }
+    const existing = findPendingFinalMerge(data.value.snapshot.ownerCommands, finalMergeReceipt.value);
+    if (existing) return null;
     const {commandId, fullKey} = acquireIdempotentCommandId(
         "final-merge",
         `${data.value.snapshot.runId}:${data.value.snapshot.topologyRevision}`,
@@ -578,10 +619,23 @@ async function approveFinalMerge(): Promise<void> {
             baseTopologyRevision: data.value.snapshot.topologyRevision,
             message: "主人指令：批准总装分支终审合入",
         });
-        if (res.ok) pendingCommandIds.delete(fullKey);
-        lastInboxReceipt.value = res.ok
-            ? {ok: true, text: "✓ 已收件：批准终审合入"}
-            : {ok: false, text: res.message};
+        if (res.ok) {
+            pendingCommandIds.delete(fullKey);
+            finalMergeReceipt.value = {
+                status: "ok",
+                httpStatus: 202,
+                message: "已收件（批准终审合入），等待总装执行",
+            };
+            lastInboxReceipt.value = {ok: true, text: "✓ 已收件：批准终审合入"};
+            return null;
+        }
+        finalMergeReceipt.value = {
+            status: res.httpStatus === 409 ? "conflict" : "error",
+            httpStatus: res.httpStatus,
+            message: res.message,
+        };
+        lastInboxReceipt.value = {ok: false, text: res.message};
+        return res.message;
     } finally {
         busyIntent.value = null;
     }
@@ -739,7 +793,7 @@ const navigate = (href: string) => void router.push(href);
                 :appearance="currentTheme"
                 :can-expand-nav="canExpandNav"
                 :connection-health="connectionHealth"
-                :syncing="syncing"
+                :manual-refreshing="manualRefreshing"
                 :last-synced-at="lastSyncedAt"
                 :poll-error="pollError"
                 :can-write="canWrite"
@@ -748,7 +802,7 @@ const navigate = (href: string) => void router.push(href);
                 @toggle-appearance="toggleAppearanceMode"
                 @expand-nav="handleExpandNav"
                 @navigate="navigate"
-                @refresh="void pollOnce({forceFresh: true})"
+                @refresh="void handleManualRefresh()"
                 @open-inject="openInjectDialog"
             />
 
@@ -774,10 +828,11 @@ const navigate = (href: string) => void router.push(href);
                 :can-write="canWrite"
                 :write-disabled-reason="writeDisabledReason"
                 :busy-intent="busyIntent"
+                :final-merge-receipt="finalMergeReceipt"
                 @hover-node="(id) => (hoveredNodeId = id)"
                 @inspect-node="openInspector"
                 @switch-view="(v) => (activeView = v)"
-                @approve-final-merge="void approveFinalMerge()"
+                @approve-final-merge="requestApproveFinalMerge"
             />
 
             <!-- 4. 右侧滑出宽幅实景检视抽屉（690px ⇄ 1060px 扩宽审片 + ↑/↓ 连翻 + 16:10 0ms 瞬切舞台 + L2 标签） -->
@@ -790,13 +845,15 @@ const navigate = (href: string) => void router.push(href);
                 :disabled-reason="writeDisabledReason"
                 :busy-intent="busyIntent"
                 :busy-request-id="busyRequestId"
+                :receipts="crReceipts"
+                :final-merge-receipt="finalMergeReceipt"
                 @close="closeInspector(true)"
                 @select-node="openInspector"
                 @node-pause="(id) => void sendNodePauseResume(id, 'pause')"
                 @node-resume="(id) => void sendNodePauseResume(id, 'resume')"
                 @approve-cr="(payload) => void handleChangeDecision(payload)"
                 @open-all-crs="openPopover = 'cr'"
-                @approve-final-merge="void approveFinalMerge()"
+                @approve-final-merge="requestApproveFinalMerge"
             />
 
             <!-- 5. S09 贴底居中唯一纸墨毛玻璃指挥条（⌘K 聚焦） -->
@@ -893,7 +950,6 @@ const navigate = (href: string) => void router.push(href);
                         :rows="3"
                         :disabled="injectBusy"
                         :maxlength="2000"
-                        class="resize-none"
                         placeholder="说明目标界面与关键交互，完成后附上 2× 真机实拍供对照"
                         data-testid="swarm-inject-desc"
                     />
@@ -931,6 +987,17 @@ const navigate = (href: string) => void router.push(href);
                 </span>
             </template>
         </ModalDialog>
+
+        <!-- 7. S4：批准总装终审合入归一化二次确认框（nb-ui AlertDialog，动词确认按钮 + 失败原因框内播报） -->
+        <AlertDialog
+            v-model:open="finalMergeConfirmOpen"
+            title="批准总装分支终审合入？"
+            :description="`将向隔离收件箱下达终审放行指令，允许总装分支（${data?.snapshot.integrationBranch.name ?? '总装主线'}）在门禁校验通过后合入目标主线；合入后不可自动撤销。`"
+            confirm-label="确认批准终审合入"
+            cancel-label="取消"
+            tone="neutral"
+            :run="runApproveFinalMerge"
+        />
     </div>
 </template>
 

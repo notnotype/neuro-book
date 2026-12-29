@@ -8,7 +8,7 @@
 
 ## 布局
 
-固定锚定于顶栏右下方（宽 `min(490px, calc(100vw - 28px))`），顶部为衬线标题与待批/查重计数摘要；正文为带 `relative` 的单层纵向滚动区（`max-h-[64vh]`），按状态自动分为「待你拍板」与「待独立审计验重 / 已处理」两组宣纸卡片，无左侧装饰色条，无多颗实心主按钮堆叠。
+固定锚定于顶栏右下方（宽 `min(490px, calc(100vw - 28px))`），关闭态绑定 `:inert="!open || undefined"` 阻止不可见状态下的键盘聚焦；顶部为衬线标题与待批/查重计数摘要；正文为带 `relative` 的单层纵向滚动区（`max-h-[64vh]`），按状态自动分为「待你拍板」与「待独立审计验重 / 已处理」两组宣纸卡片，动作按钮统一使用 `nb-ui` `Button`（`SWARM_BTN_APPROVE_SM` / `SWARM_BTN_PAPER_SM` / `variant="danger-ghost"`），无左侧装饰色条，无多颗实心主按钮堆叠。
 
 ## 交互
 
@@ -19,13 +19,7 @@
 ## 数据
 
 ```ts
-import type {SwarmApiStateData} from "../host/swarm.js";
-
-export type ChangeDecisionReceipt = {
-    status: "ok" | "conflict" | "error";
-    httpStatus: number;
-    message: string;
-};
+import type {ChangeDecisionReceipt, SwarmApiStateData} from "../host/swarm.js";
 
 interface SwarmChangeRequestsProps {
     data: SwarmApiStateData;
@@ -52,8 +46,14 @@ interface SwarmChangeRequestsEmits {
 
 ## 状态
 
-- 浮层开合使用 `--motion-fast` 与 `--ease-layout` 过渡 `opacity, transform`（`transform-origin: top right`）；`prefers-reduced-motion: reduce` 下收掉缩放仅保留淡入淡出。
-- 每张提案卡底部预挂 `role="status"` 状态行，审批中锁定同行按钮防连发，收到回执或 `409` 冲突时原地播报，不改变外框宽度。
+状态转移与动效合同（对接 `packages/nb-ui/docs/design-language.md`「状态切换总表」）：
+
+| 状态轴 | From → To | 触发 | 动或 0ms | 属性与令牌 | 减弱动效时 |
+|---|---|---|---|---|---|
+| 申购轻浮层开合 | `closed ↔ open` | 点击顶栏「原语申购」胶囊 / `Esc` / 外部点击 | `--motion-fast` + `--ease-layout` | `opacity, transform`（`transform-origin: top right`），关闭态置 `inert` | `transform: none`，仅保留 `opacity` |
+| 拍板在途与收件回执 | `idle → busy → queued / conflict` | 点击批准/暂缓/拒绝或后端返回 `202 / 409` | `0ms` | 预挂 `role="status"` 原地更新并锁定同行已收件按钮（`findPendingChangeDecision`），零外框跳变 | `0ms` |
+| 后台轮询列表同步 | `rev N → rev N+1` | 5s 轮询或写后 `forceFresh` | `0ms` | 数据原地更新，保留当前滚动位置与焦点 | `0ms` |
+
 - 空态：当前无任何变更提案时显示简洁空态说明。
 
 ## 不支持

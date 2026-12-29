@@ -8,10 +8,10 @@
 
 ## 布局
 
-固定贴底居中（`bottom: 14px`，宽 `min(820px, calc(100vw - 28px))`），主条高 `46px`，采用光学毛玻璃（`--glass-bg` + `--overlay-blur` + `--glass-rim` + `--shadow-float`）与 `--radius-dialog` 圆角：
-- 左侧：当前绑定目标选择胶囊（打开检视抽屉时自动跟随该节点，旁附「切回全局」快捷按钮；点击向上展开全部节点目标菜单）。
+固定贴底居中（`bottom: 14px`，宽 `min(820px, calc(100vw - 28px))`），主条高 `46px`，采用光学毛玻璃（`--glass-bg` + `--overlay-blur` + `--glass-rim` + `--shadow-float`）与 `--radius-dialog` 圆角；所有动作控件统一复用 `nb-ui` `Button`（窄于 `520px` 时紧凑收纳标签防 `390px` 窄屏溢出）：
+- 左侧：当前绑定目标选择胶囊（打开检视抽屉时自动跟随该节点，旁附「切回全局」快捷按钮；点击向上展开全部节点目标菜单，菜单宽 `min(304px, calc(100vw - 28px))`，关闭态置 `inert`）。
 - 中间：单行透明指令输入框 + 预挂载的 `role="status"` 原地回执文字槽（零宽度跳动、不抢焦点）。
-- 右侧：针对当前绑定目标的快捷「暂停/恢复」按钮（窄于 `720px` 自动收起文字仅留图标）、带等宽计数的「回执」按钮（向上展开最近指令收件记录与可折叠账本审计事件流水）、「发送」按钮。
+- 右侧：针对当前绑定目标的快捷「暂停/恢复」按钮（窄于 `720px` 自动收起文字仅留图标）、带等宽计数的「回执」按钮（向上展开最近指令收件记录与可折叠账本审计事件流水，关闭态置 `inert`）、「发送」按钮。
 
 ## 交互
 
@@ -52,7 +52,14 @@ interface SwarmCommandInboxEmits {
 ## 状态
 
 - `state:local`：单行指令草稿文本、回执浮层内账本审计事件流折叠态。
-- 向上展开的「回执」与「目标菜单」浮层使用 `--motion-fast` 与 `--ease-layout` 过渡 `opacity, transform`（`transform-origin: bottom center / bottom left`）；`prefers-reduced-motion: reduce` 下取消位移缩放仅保留淡入淡出。
+
+状态转移与动效合同（对接 `packages/nb-ui/docs/design-language.md`「状态切换总表」）：
+
+| 状态轴 | From → To | 触发 | 动或 0ms | 属性与令牌 | 减弱动效时 |
+|---|---|---|---|---|---|
+| 向上浮层（目标菜单 / 回执） | `closed ↔ open` | 点击目标胶囊或回执按钮 / `Esc` / 外部点击 | `--motion-fast` + `--ease-layout` | `opacity, transform`（`transform-origin: bottom left / bottom center`），关闭态置 `inert` | `transform: none`，仅保留 `opacity` |
+| 指令发送与回执播报 | `editing → submitting → 202 / err` | `Enter` 或点击「发送」 | `0ms` | 预挂 `role="status"` 原地更新回执文字；仅 `202` 后清空草稿，失败保留草稿 | `0ms` |
+| 账本事件流折叠 | `collapsed ↔ expanded` | 点击「展开账本审计事件流水」 | `0ms` | 列表在浮层滚动容器内即时开合 | `0ms` |
 
 ## 不支持
 

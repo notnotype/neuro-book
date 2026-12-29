@@ -5,11 +5,16 @@ import {
     buildSmoothCorridorCurve,
     computeCausalChain,
     computeSwimlaneBarLayout,
+    findPairedEvidenceIndex,
+    findPendingChangeDecision,
+    findPendingFinalMerge,
     formatCommandError,
     formatQuotaShortLabel,
     getChangeApprovalGate,
     groupNodesIntoSwimlanes,
+    isNodeEligibleForFinalMerge,
     isTerminalChangeStatus,
+    normalizeCaptureSceneKey,
     pickDefaultNodeId,
     pickLeadRealCaptureIndex,
     resolveNodeBadgeLabel,
@@ -17,7 +22,7 @@ import {
     shouldAcceptSnapshot,
     type SwarmApiStateData,
 } from "../src/web/host/swarm.js";
-import type {NodeLiveState, SwarmChangeRequest} from "../src/swarm/types.js";
+import type {NodeLiveState, OwnerCommandRecord, SwarmChangeRequest} from "../src/swarm/types.js";
 
 /**
  * 蜂群总控页前端纯函数单测（S6）：
@@ -414,9 +419,10 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
         expect(formatQuotaShortLabel("claude:max-5x", "claude")).toBe("Claude Max");
         expect(formatQuotaShortLabel("custom:pool-a", "vendorX")).toBe("vendorX · pool-a");
 
-        const n0 = makeNode("N0", {title: "公共原语基座"});
-        const n1 = makeNode("N1", {title: "章节编排画布", canonicalDependsOn: ["N0"]});
-        const data = makeMockData([n0, n1]);
+        const n0 = makeNode("N0", {tier: 0, title: "公共原语基座"});
+        const n1 = makeNode("N1", {tier: 1, title: "章节编排画布（含括号冗余备注）", canonicalDependsOn: ["N0"]});
+        const nSolo = makeNode("N2-Solo", {tier: 1, title: "独立编排引擎", canonicalDependsOn: []});
+        const data = makeMockData([n0, n1, nSolo]);
 
         const idleText = buildPlainPostureText({
             data,
@@ -426,7 +432,7 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
             writeDisabledReason: null,
         });
         expect(idleText).toContain("就绪待命");
-        expect(idleText).toContain("2 个席位已登记");
+        expect(idleText).toContain("3 个席位已登记");
 
         const causalText = buildPlainPostureText({
             data,
@@ -435,8 +441,29 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
             pollError: null,
             writeDisabledReason: null,
         });
-        expect(causalText).toContain("因果解读 · 章节编排画布");
-        expect(causalText).toContain("公共原语基座");
+        expect(causalText).toContain("因果解读 · N1（章节编排画布）");
+        expect(causalText).toContain("前置 N0");
+
+        // S1：Tier 0 无依赖才写“位于上游公共底座”，Tier 1 无依赖节点写“无前置依赖”
+        const tier0Causal = buildPlainPostureText({
+            data,
+            focusNodeId: "N0",
+            connectionHealth: "live",
+            pollError: null,
+            writeDisabledReason: null,
+        });
+        expect(tier0Causal).toContain("位于上游公共底座（无前置依赖）");
+        expect(tier0Causal).toContain("下游牵动 N1");
+
+        const tier1SoloCausal = buildPlainPostureText({
+            data,
+            focusNodeId: "N2-Solo",
+            connectionHealth: "live",
+            pollError: null,
+            writeDisabledReason: null,
+        });
+        expect(tier1SoloCausal).toContain("无前置依赖");
+        expect(tier1SoloCausal).not.toContain("位于上游公共底座");
 
         const errText = buildPlainPostureText({
             data,
@@ -446,5 +473,143 @@ describe("Swarm 前端纯函数（S6 + M4 + M6 + S3 + S4 + S5）", () => {
             writeDisabledReason: "轮询连接异常",
         });
         expect(errText).toContain("轮询连接异常");
+    });
+
+    test("M2 + S3：findPendingChangeDecision / findPendingFinalMerge / isNodeEligibleForFinalMerge 锁定在途指令并收窄终审合入范围", () => {
+        const cmds: OwnerCommandRecord[] = [
+            {
+                commandId: "cmd-cr-1",
+                intent: "approve_change",
+                status: "accepted",
+                targetEntityId: "cr-alpha",
+                message: "",
+                receivedAt: "2026-12-29T08:00:00Z",
+                appliedAt: null,
+            } as unknown as OwnerCommandRecord,
+            {
+                commandId: "cmd-merge-1",
+                intent: "approve_final_merge",
+                status: "routed",
+                targetEntityId: null,
+                message: "",
+                receivedAt: "2026-12-29T08:01:00Z",
+                appliedAt: null,
+            } as unknown as OwnerCommandRecord,
+        ];
+
+        expect(findPendingChangeDecision("cr-alpha", cmds, {})).toContain("已收件（批准）");
+        expect(findPendingChangeDecision("cr-beta", cmds, {})).toBeNull();
+        expect(
+            findPendingChangeDecision("cr-beta", [], {
+                "cr-beta": {status: "ok", httpStatus: 202, message: "指令已入列（暂缓）"},
+            }),
+        ).toBe("指令已入列（暂缓）");
+        expect(
+            findPendingChangeDecision("cr-conflict", [], {
+                "cr-conflict": {status: "conflict", httpStatus: 409, message: "拓扑版本已变更"},
+            }),
+        ).toBeNull();
+
+        expect(findPendingFinalMerge(cmds, null)).toContain("已收件（批准终审合入）");
+        expect(findPendingFinalMerge([], null)).toBeNull();
+
+        // S3：存在 gate 节点时，仅 gate 节点在 awaiting_owner_merge 展示终审合入；不存在 gate 时仅队尾/待合入节点展示
+        const domainNode = makeNode("S1-Writing", {deliverableKind: "product"});
+        const gateNode = makeNode("G2-FinalGate", {tier: 2, deliverableKind: "gate"});
+        const snapWithGate = makeMockData([domainNode, gateNode]).snapshot;
+        expect(isNodeEligibleForFinalMerge(gateNode, snapWithGate)).toBe(false);
+
+        const awaitingWithGate = {...snapWithGate, lifecyclePhase: "awaiting_owner_merge" as const};
+        expect(isNodeEligibleForFinalMerge(gateNode, awaitingWithGate)).toBe(true);
+        expect(isNodeEligibleForFinalMerge(domainNode, awaitingWithGate)).toBe(false);
+
+        const snapNoGate = {
+            ...makeMockData([domainNode, makeNode("S2-Canon")]).snapshot,
+            lifecyclePhase: "awaiting_owner_merge" as const,
+            integrationBranch: {
+                name: "integration/generic",
+                worktreeName: null,
+                headSha: null,
+                coreVersion: 1,
+                mergedNodeIds: ["S1-Writing"],
+                mergeQueue: [{ticketId: "tk-2", nodeId: "S2-Canon", status: "queued", queuedAt: "2026-12-29T08:00:00Z"}] as unknown as SwarmApiStateData["snapshot"]["integrationBranch"]["mergeQueue"],
+            },
+        };
+        expect(isNodeEligibleForFinalMerge(domainNode, snapNoGate)).toBe(false);
+        expect(isNodeEligibleForFinalMerge(snapNoGate.nodes[1]!, snapNoGate)).toBe(true);
+    });
+
+    test("M4 + S6：normalizeCaptureSceneKey / findPairedEvidenceIndex 同场景配对，metaText 不重复主题与倍率", () => {
+        expect(normalizeCaptureSceneKey("real-scene-light.png")).toBe("scene");
+        expect(normalizeCaptureSceneKey("design_toc_dark")).toBe("toc");
+        expect(normalizeCaptureSceneKey("agents-light")).toBe("agents");
+
+        const n = makeNode("S4-Mock", {
+            visualEvidence: {
+                references: [
+                    {kind: "gallery-image", path: "docs/wf-c-01.webp", label: "工作流 R2 · 写作工作流与右侧运行详情"},
+                    {kind: "gallery-image", path: "docs/wf-c-02.webp", label: "工作流 R2 · Agent 编排与气泡卡"},
+                ],
+                latestCaptures: [
+                    {
+                        captureId: "cap-agents",
+                        label: "agents（亮色）",
+                        theme: "light",
+                        viewport: "desktop",
+                        dpr: 2,
+                        width: 2880,
+                        height: 1800,
+                        scene: "agents-light",
+                        round: 1,
+                        capturedAt: "2026-12-29T07:00:00Z",
+                        commitSha: "1234567890abcdef",
+                    },
+                    {
+                        captureId: "cap-world",
+                        label: "world（亮色） · 2×",
+                        theme: "light",
+                        viewport: "desktop",
+                        dpr: 2,
+                        width: 2880,
+                        height: 1800,
+                        scene: "world-light",
+                        round: 1,
+                        capturedAt: "2026-12-29T07:00:00Z",
+                        commitSha: "unknown",
+                    },
+                ],
+                labEmbed: null,
+                auditVerdict: {status: "pending", vetoActive: false, defectCount: 0},
+                gapList: [],
+            },
+        });
+        const mock = makeMockData([n], {"cap-agents": "real", "cap-world": "real"});
+        mock.evidenceUrls.references["docs/wf-c-01.webp"] = {
+            url: "http://127.0.0.1:4401/wf-c-01.webp",
+            kind: "gallery-image",
+            openableInIframe: false,
+            isImage: true,
+        };
+        mock.evidenceUrls.references["docs/wf-c-02.webp"] = {
+            url: "http://127.0.0.1:4401/wf-c-02.webp",
+            kind: "gallery-image",
+            openableInIframe: false,
+            isImage: true,
+        };
+
+        const items = buildNodeEvidenceItems(n, mock);
+        const designPool = items.references.filter((r) => r.isImage);
+
+        // S6：标签已含“亮色”或“2×”时 metaText 不再重复拼接
+        expect(items.realCaptures[0]?.metaText).not.toContain("亮色");
+        expect(items.realCaptures[0]?.metaText).toContain("2×");
+        expect(items.realCaptures[0]?.metaText).toContain("2880×1800");
+        expect(items.realCaptures[1]?.metaText).not.toContain("亮色");
+        expect(items.realCaptures[1]?.metaText).not.toContain("2×");
+        expect(items.realCaptures[1]?.metaText).toBe("2880×1800");
+
+        // M4：agents-light 精准配对到第 2 张 Agent 编排定案图；world-light 无同场景定案图时返回 exactScene: false
+        expect(findPairedEvidenceIndex(items.realCaptures[0]!, designPool)).toEqual({index: 1, exactScene: true});
+        expect(findPairedEvidenceIndex(items.realCaptures[1]!, designPool)).toEqual({index: -1, exactScene: false});
     });
 });

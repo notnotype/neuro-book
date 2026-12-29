@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    Button,
     IconButton,
     ViewSwitch,
     type ViewSwitchOption,
@@ -12,11 +13,19 @@ import {
     cleanTeamShortCode,
     computeSwimlaneBarLayout,
     DISPOSITION_LABELS,
+    findPairedEvidenceIndex,
+    findPendingChangeDecision,
+    findPendingFinalMerge,
     getChangeApprovalGate,
+    isNodeEligibleForFinalMerge,
     isTerminalChangeStatus,
     pickLeadRealCaptureIndex,
     resolveNodeVisualTone,
+    SWARM_BTN_APPROVE_SM,
+    SWARM_BTN_PAPER_SM,
+    SWARM_BTN_QUIET_SM,
     teamForNode,
+    type ChangeDecisionReceipt,
     type SwarmApiStateData,
     type SwarmVisualTone,
     type VisualEvidenceItem,
@@ -34,6 +43,8 @@ const props = defineProps<{
     disabledReason?: string | null;
     busyIntent: string | null;
     busyRequestId: string | null;
+    receipts?: Readonly<Record<string, ChangeDecisionReceipt>>;
+    finalMergeReceipt?: ChangeDecisionReceipt | null;
 }>();
 
 const emit = defineEmits<{
@@ -52,6 +63,7 @@ const emit = defineEmits<{
     "approve-final-merge": [];
 }>();
 
+const drawerAsideRef = ref<HTMLElement | null>(null);
 const drawerWide = ref(false);
 const compareMode = ref<"flip" | "split" | "live-proto">("flip");
 const activeSide = ref<"real" | "design" | "base">("real");
@@ -139,8 +151,10 @@ watch(() => node.value?.nodeId, () => {
     const preferredTheme = typeof document !== "undefined" && document.documentElement.getAttribute("data-nb-appearance") === "dark"
         ? "dark"
         : "light";
-    selectedRealIndex.value = pickLeadRealCaptureIndex(realCandidates.value, preferredTheme);
-    selectedDesignIndex.value = 0;
+    const leadRealIdx = pickLeadRealCaptureIndex(realCandidates.value, preferredTheme);
+    selectedRealIndex.value = leadRealIdx;
+    const pairedDesign = findPairedEvidenceIndex(realCandidates.value[leadRealIdx] ?? null, designCandidates.value);
+    selectedDesignIndex.value = pairedDesign.index >= 0 ? pairedDesign.index : 0;
     selectedBaseIndex.value = 0;
     selectedProtoIndex.value = 0;
     showAllFrozen.value = false;
@@ -173,6 +187,48 @@ const activeStageItem = computed<VisualEvidenceItem | null>(() => {
     return activeDesign.value;
 });
 
+/** M4：检查当前选中的真机图与原稿是否属于同一配对场景，不匹配时在底注与并排栏诚实写明。 */
+const currentPairMatch = computed(() => {
+    if (realCandidates.value.length === 0 || designCandidates.value.length === 0) {
+        return {hasBothSides: false, exactScene: true};
+    }
+    if (activeSide.value === "design") {
+        const m = findPairedEvidenceIndex(activeDesign.value, realCandidates.value);
+        return {hasBothSides: true, exactScene: m.exactScene && m.index === selectedRealIndex.value};
+    }
+    const m = findPairedEvidenceIndex(activeReal.value, designCandidates.value);
+    return {hasBothSides: true, exactScene: m.exactScene && m.index === selectedDesignIndex.value};
+});
+
+function selectRealAt(idx: number): void {
+    if (idx < 0 || idx >= realCandidates.value.length) return;
+    selectedRealIndex.value = idx;
+    activeSide.value = "real";
+    if (compareMode.value === "live-proto") compareMode.value = "flip";
+    const paired = findPairedEvidenceIndex(realCandidates.value[idx] ?? null, designCandidates.value);
+    if (paired.index >= 0) {
+        selectedDesignIndex.value = paired.index;
+        const targetDesign = designCandidates.value[paired.index];
+        if (targetDesign?.openableInIframe) {
+            selectedProtoIndex.value = Math.max(0, protoCandidates.value.findIndex((p) => p.id === targetDesign.id));
+        }
+    }
+}
+
+function selectDesignAt(idx: number): void {
+    if (idx < 0 || idx >= designCandidates.value.length) return;
+    selectedDesignIndex.value = idx;
+    activeSide.value = "design";
+    const refItem = designCandidates.value[idx];
+    if (refItem?.openableInIframe) {
+        selectedProtoIndex.value = Math.max(0, protoCandidates.value.findIndex((p) => p.id === refItem.id));
+    }
+    const paired = findPairedEvidenceIndex(refItem ?? null, realCandidates.value);
+    if (paired.index >= 0) {
+        selectedRealIndex.value = paired.index;
+    }
+}
+
 const flipButtonLabel = computed(() => {
     if (activeSide.value === "real") {
         return activeDesign.value ? "当前：2× 真机实拍 · 按 Space 切原稿" : "当前：2× 真机实拍";
@@ -186,7 +242,15 @@ const flipButtonLabel = computed(() => {
 const stageCaptionText = computed(() => {
     const item = activeStageItem.value;
     if (!item) return "暂无选中图像";
-    return `${item.label}${item.metaText ? ` · ${item.metaText}` : ""}`;
+    const base = `${item.label}${item.metaText ? ` · ${item.metaText}` : ""}`;
+    if (
+        (activeSide.value === "real" || activeSide.value === "design")
+        && currentPairMatch.value.hasBothSides
+        && !currentPairMatch.value.exactScene
+    ) {
+        return `${base} · 无同场景定案原稿，当前为关联对照稿`;
+    }
+    return base;
 });
 
 const evidenceSideOptions = computed<ViewSwitchOption[]>(() => {
@@ -257,22 +321,88 @@ function onSelectL2Tab(val: ViewSwitchValue): void {
     }
 }
 
-/** 关联该节点的已就绪待拍板原语申购（可在抽屉进展条一键拍板）。 */
+/** 关联该节点的已就绪待拍板（或刚在本次会话提交回执）原语申购（M2：防重锁 + 原地回执反馈）。 */
 const relatedReadyCr = computed(() => {
     if (!node.value) return null;
     const detailMap = new Map(props.data.changeRequestDetails.map((d) => [d.requestId, d]));
     for (const cr of snap.value.changeRequests) {
-        if (isTerminalChangeStatus(cr.status)) continue;
         const detail = detailMap.get(cr.requestId);
         const fromNode = detail?.kind === "agent_primitive_request"
             ? detail.primitiveRequestDetail.requestingNodeId
             : cr.submittedBy;
         if (fromNode !== node.value.nodeId) continue;
+        const hasReceipt = Boolean(props.receipts?.[cr.requestId]);
+        if (hasReceipt) return cr;
+        if (isTerminalChangeStatus(cr.status)) continue;
         if (getChangeApprovalGate(cr, detail).canApprove) {
             return cr;
         }
     }
     return null;
+});
+
+const relatedCrReceipt = computed(() =>
+    relatedReadyCr.value ? props.receipts?.[relatedReadyCr.value.requestId] ?? null : null,
+);
+
+const relatedCrPendingLock = computed(() =>
+    relatedReadyCr.value
+        ? findPendingChangeDecision(relatedReadyCr.value.requestId, snap.value.ownerCommands, props.receipts)
+        : null,
+);
+
+const relatedCrBusy = computed(() =>
+    Boolean(relatedReadyCr.value && props.busyRequestId?.startsWith(`${relatedReadyCr.value.requestId}:`)),
+);
+
+const relatedCrApproveDisabled = computed(() => {
+    if (!relatedReadyCr.value) return true;
+    if (!props.canControl || relatedCrBusy.value || Boolean(relatedCrPendingLock.value)) return true;
+    if (isTerminalChangeStatus(relatedReadyCr.value.status)) return true;
+    const detail = props.data.changeRequestDetails.find((d) => d.requestId === relatedReadyCr.value!.requestId);
+    return !getChangeApprovalGate(relatedReadyCr.value, detail).canApprove;
+});
+
+const showFinalMergeRow = computed(() =>
+    Boolean(node.value && isNodeEligibleForFinalMerge(node.value, snap.value)),
+);
+
+const pendingFinalMerge = computed(() =>
+    findPendingFinalMerge(snap.value.ownerCommands, props.finalMergeReceipt),
+);
+
+const pauseDisabledReason = computed(() => {
+    if (!props.canControl) return props.disabledReason ?? "当前只读或连接异常，已锁定控制";
+    if (isNodeMerged.value) return "该节点已合入或已完成，无需暂停";
+    return null;
+});
+
+/** 预挂载在抽屉进展卡底部的可见状态与停用说明（闭合 M2 与 S5 / Checklist #5）。 */
+const drawerActionStatus = computed<{tone: string; text: string}>(() => {
+    if (relatedCrReceipt.value) {
+        const tone = relatedCrReceipt.value.status === "ok"
+            ? "text-[var(--status-success)]"
+            : relatedCrReceipt.value.status === "conflict"
+                ? "text-[var(--status-warning)]"
+                : "text-[var(--status-danger)]";
+        return {tone, text: relatedCrReceipt.value.message};
+    }
+    if (relatedCrPendingLock.value) {
+        return {tone: "text-[var(--status-success)]", text: relatedCrPendingLock.value};
+    }
+    if (showFinalMergeRow.value && props.finalMergeReceipt) {
+        const tone = props.finalMergeReceipt.status === "ok"
+            ? "text-[var(--status-success)]"
+            : "text-[var(--status-danger)]";
+        return {tone, text: props.finalMergeReceipt.message};
+    }
+    if (showFinalMergeRow.value && pendingFinalMerge.value) {
+        return {tone: "text-[var(--status-success)]", text: pendingFinalMerge.value};
+    }
+    if (pauseDisabledReason.value) {
+        return {tone: "text-[var(--text-muted)]", text: pauseDisabledReason.value};
+    }
+    return {tone: "text-[var(--text-muted)]", text: ""};
 });
 
 const upstreamNodes = computed(() => {
@@ -378,18 +508,20 @@ function flipInstant(): void {
     }
 }
 
-/** 切换同面的多张截图；若当前面只有 1 张则不动作（由宿主按需 fallback 连翻节点）。 */
+/** 切换同面的多张截图（同步更新配对的另一面）；若当前面只有 1 张则不动作（由宿主按需 fallback 连翻节点）。 */
 function stepEvidence(delta: -1 | 1): boolean {
     if (compareMode.value === "live-proto" && protoCandidates.value.length > 1) {
         selectedProtoIndex.value = (selectedProtoIndex.value + delta + protoCandidates.value.length) % protoCandidates.value.length;
         return true;
     }
     if (activeSide.value === "real" && realCandidates.value.length > 1) {
-        selectedRealIndex.value = (selectedRealIndex.value + delta + realCandidates.value.length) % realCandidates.value.length;
+        const nextIdx = (selectedRealIndex.value + delta + realCandidates.value.length) % realCandidates.value.length;
+        selectRealAt(nextIdx);
         return true;
     }
     if (activeSide.value === "design" && designCandidates.value.length > 1) {
-        selectedDesignIndex.value = (selectedDesignIndex.value + delta + designCandidates.value.length) % designCandidates.value.length;
+        const nextIdx = (selectedDesignIndex.value + delta + designCandidates.value.length) % designCandidates.value.length;
+        selectDesignAt(nextIdx);
         return true;
     }
     if (activeSide.value === "base" && baseCandidates.value.length > 1) {
@@ -399,7 +531,11 @@ function stepEvidence(delta: -1 | 1): boolean {
     return false;
 }
 
-defineExpose({flipInstant, stepEvidence, stepNode});
+function focusDrawer(): void {
+    drawerAsideRef.value?.focus({preventScroll: true});
+}
+
+defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
 </script>
 
 <template>
@@ -412,9 +548,11 @@ defineExpose({flipInstant, stepEvidence, stepNode});
             @click="emit('close')"
         />
 
-        <!-- 右侧滑出宽幅实景检视抽屉 -->
+        <!-- 右侧滑出宽幅实景检视抽屉（tabindex="-1" 承接打开时焦点，确保 Space 与方向键直接生效） -->
         <aside
-            class="inspector-drawer"
+            ref="drawerAsideRef"
+            tabindex="-1"
+            class="inspector-drawer focus:outline-none"
             :data-open="open"
             :data-wide="drawerWide"
             :inert="!open || undefined"
@@ -466,27 +604,29 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                             />
                         </div>
 
-                        <button
-                            type="button"
-                            class="nb-btn nb-btn-paper nb-btn-sm"
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            :icon-class="drawerWide ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+                            :class="SWARM_BTN_PAPER_SM"
                             :title="drawerWide ? '恢复标准审片宽度' : '扩宽至 1060px 大画幅审片'"
                             data-testid="swarm-drawer-wide-btn"
                             @click="drawerWide = !drawerWide"
                         >
-                            <span :class="drawerWide ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'" class="size-3" aria-hidden="true" />
-                            <span>{{ drawerWide ? "标准宽度" : "扩宽审片" }}</span>
-                        </button>
+                            {{ drawerWide ? "标准宽度" : "扩宽审片" }}
+                        </Button>
 
-                        <button
-                            type="button"
-                            class="nb-btn nb-btn-paper nb-btn-sm"
-                            :disabled="!canControl || Boolean(busyIntent) || isNodeMerged"
-                            :title="!canControl ? (disabledReason ?? '当前只读或连接异常') : isNodeMerged ? '该节点已合入或已完成，无需暂停' : undefined"
-                            data-testid="swarm-node-pause-btn"
-                            @click="isNodePaused ? emit('node-resume', node.nodeId) : emit('node-pause', node.nodeId)"
-                        >
-                            <span :class="isNodeMerged ? 'i-lucide-check' : isNodePaused ? 'i-lucide-play' : 'i-lucide-pause'" class="size-3" aria-hidden="true" />
-                            <span>
+                        <span class="inline-flex" :title="pauseDisabledReason ?? undefined">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                :icon-class="isNodeMerged ? 'i-lucide-check' : isNodePaused ? 'i-lucide-play' : 'i-lucide-pause'"
+                                :class="SWARM_BTN_PAPER_SM"
+                                :disabled="!canControl || Boolean(busyIntent) || isNodeMerged"
+                                :aria-describedby="pauseDisabledReason ? 'swarm-drawer-action-status' : undefined"
+                                data-testid="swarm-node-pause-btn"
+                                @click="isNodePaused ? emit('node-resume', node.nodeId) : emit('node-pause', node.nodeId)"
+                            >
                                 {{
                                     isNodeMerged
                                         ? "已合入"
@@ -496,8 +636,8 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                                 ? "恢复代理"
                                                 : "暂停代理"
                                 }}
-                            </span>
-                        </button>
+                            </Button>
+                        </span>
 
                         <IconButton
                             size="sm"
@@ -526,42 +666,84 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                             class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] pt-2"
                         >
                             <span class="text-[12px] text-[var(--text-main)]">
-                                关联原语申购 <strong class="font-mono">{{ relatedReadyCr.requestId }}</strong>（{{ relatedReadyCr.title }}）已过查重待拍板
+                                关联原语申购 <strong class="font-mono">{{ relatedReadyCr.requestId }}</strong>（{{ relatedReadyCr.title }}）{{ relatedCrPendingLock ? "已提交收件" : "已过查重待拍板" }}
                             </span>
                             <div class="flex shrink-0 items-center gap-1.5">
-                                <button
-                                    type="button"
-                                    class="nb-btn nb-btn-approve-outline nb-btn-sm"
-                                    :disabled="!canControl || Boolean(busyRequestId)"
-                                    @click="emit('approve-cr', {requestId: relatedReadyCr.requestId, action: 'approve', baseTopologyRevision: relatedReadyCr.baseTopologyRevision, payloadDigest: relatedReadyCr.payloadDigest, title: relatedReadyCr.title})"
+                                <span
+                                    class="inline-flex"
+                                    :title="!canControl ? (disabledReason ?? undefined) : relatedCrPendingLock ?? undefined"
                                 >
-                                    <span>批准申购</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    class="nb-btn nb-btn-paper nb-btn-sm"
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        icon-class="i-lucide-check"
+                                        :class="SWARM_BTN_APPROVE_SM"
+                                        :disabled="relatedCrApproveDisabled"
+                                        aria-describedby="swarm-drawer-action-status"
+                                        data-testid="swarm-drawer-approve-cr"
+                                        @click="emit('approve-cr', {requestId: relatedReadyCr.requestId, action: 'approve', baseTopologyRevision: relatedReadyCr.baseTopologyRevision, payloadDigest: relatedReadyCr.payloadDigest, title: relatedReadyCr.title})"
+                                    >
+                                        {{
+                                            relatedCrBusy
+                                                ? "提交中…"
+                                                : relatedCrPendingLock
+                                                    ? "已收件"
+                                                    : "批准申购"
+                                        }}
+                                    </Button>
+                                </span>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    :class="SWARM_BTN_PAPER_SM"
                                     @click="emit('open-all-crs')"
                                 >
-                                    <span>查看全部 ({{ snap.changeRequests.length }})</span>
-                                </button>
+                                    查看全部 ({{ snap.changeRequests.length }})
+                                </Button>
                             </div>
                         </div>
 
                         <div
-                            v-if="snap.lifecyclePhase === 'awaiting_owner_merge'"
+                            v-if="showFinalMergeRow"
                             class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] pt-2"
                         >
                             <span class="text-[12px] text-[var(--text-main)]">
                                 总装分支终审门禁校验已全部通过，等待最终合入放行
                             </span>
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-approve-outline nb-btn-sm shrink-0"
-                                :disabled="!canControl || busyIntent === 'approve_final_merge'"
-                                @click="emit('approve-final-merge')"
+                            <span
+                                class="inline-flex shrink-0"
+                                :title="!canControl ? (disabledReason ?? undefined) : pendingFinalMerge ?? undefined"
                             >
-                                <span>批准终审合入</span>
-                            </button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    icon-class="i-lucide-git-merge"
+                                    :class="SWARM_BTN_APPROVE_SM"
+                                    :disabled="!canControl || busyIntent === 'approve_final_merge' || Boolean(pendingFinalMerge)"
+                                    aria-describedby="swarm-drawer-action-status"
+                                    data-testid="swarm-drawer-approve-final-merge"
+                                    @click="emit('approve-final-merge')"
+                                >
+                                    {{
+                                        busyIntent === "approve_final_merge"
+                                            ? "提交中…"
+                                            : pendingFinalMerge
+                                                ? "已收件待合入"
+                                                : "批准终审合入"
+                                    }}
+                                </Button>
+                            </span>
+                        </div>
+
+                        <!-- 预挂载状态与停用原因行：读屏不丢事件、停用原因可见（闭合 M2 与 S5） -->
+                        <div
+                            id="swarm-drawer-action-status"
+                            role="status"
+                            class="tabular text-[11.5px]"
+                            :class="[drawerActionStatus.tone, drawerActionStatus.text ? '' : 'sr-only']"
+                            data-testid="swarm-drawer-action-status"
+                        >
+                            {{ drawerActionStatus.text }}
                         </div>
                     </div>
 
@@ -642,25 +824,29 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                 <div class="text-[13px] font-medium text-[var(--text-main)]">{{ activeDesign.label }}</div>
                                 <div class="text-[12px] text-[var(--text-secondary)]">该定案参照为可交互 HTML 原型（由 4401 产物源隔离托管）</div>
                                 <div class="mt-1 flex flex-wrap items-center justify-center gap-2">
-                                    <button
-                                        type="button"
-                                        class="nb-btn nb-btn-paper nb-btn-sm"
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        icon-class="i-lucide-globe"
+                                        :class="SWARM_BTN_PAPER_SM"
                                         data-testid="swarm-mount-proto-btn"
                                         @click="compareMode = 'live-proto'"
                                     >
-                                        <span class="i-lucide-globe size-3" aria-hidden="true" />
-                                        <span>在舞台挂载 4401 活原型</span>
-                                    </button>
-                                    <a
+                                        在舞台挂载 4401 活原型
+                                    </Button>
+                                    <Button
                                         v-if="activeDesign.url"
+                                        as="a"
                                         :href="activeDesign.url"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        class="nb-btn nb-btn-quiet nb-btn-sm no-underline"
+                                        variant="ghost"
+                                        size="sm"
+                                        icon-class="i-lucide-external-link"
+                                        :class="SWARM_BTN_QUIET_SM"
                                     >
-                                        <span class="i-lucide-external-link size-3" aria-hidden="true" />
-                                        <span>新标签页打开</span>
-                                    </a>
+                                        新标签页打开
+                                    </Button>
                                 </div>
                             </div>
 
@@ -682,22 +868,24 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                     }}
                                 </span>
                                 <div class="mt-1 flex items-center gap-2">
-                                    <button
+                                    <Button
                                         v-if="activeSide !== 'design' && activeDesign"
-                                        type="button"
-                                        class="nb-btn nb-btn-paper nb-btn-sm"
+                                        variant="ghost"
+                                        size="sm"
+                                        :class="SWARM_BTN_PAPER_SM"
                                         @click="activeSide = 'design'"
                                     >
-                                        <span>查看定案原稿</span>
-                                    </button>
-                                    <button
+                                        查看定案原稿
+                                    </Button>
+                                    <Button
                                         v-if="activeSide !== 'real' && activeReal"
-                                        type="button"
-                                        class="nb-btn nb-btn-paper nb-btn-sm"
+                                        variant="ghost"
+                                        size="sm"
+                                        :class="SWARM_BTN_PAPER_SM"
                                         @click="activeSide = 'real'"
                                     >
-                                        <span>查看 2× 真机实拍</span>
-                                    </button>
+                                        查看 2× 真机实拍
+                                    </Button>
                                 </div>
                             </div>
                         </div>
@@ -706,7 +894,7 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                         <div v-else-if="compareMode === 'split'" class="stage-split-grid" data-testid="swarm-stage-side">
                             <div class="stage-split-pane">
                                 <div class="stage-split-head">
-                                    <span>定案原稿</span>
+                                    <span>定案原稿{{ currentPairMatch.hasBothSides && !currentPairMatch.exactScene ? "（关联对照稿）" : "" }}</span>
                                     <span class="truncate text-[11px] text-[var(--text-muted)]">{{ activeDesign?.label ?? "无" }}</span>
                                 </div>
                                 <div class="stage-split-frame">
@@ -718,7 +906,7 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                     />
                                     <div v-else-if="activeDesign?.openableInIframe" class="flex flex-col items-center gap-2 p-4 text-center text-[11.5px] text-[var(--text-secondary)]">
                                         <span>HTML 活原型请切至「4401 活原型」查看</span>
-                                        <button type="button" class="nb-btn nb-btn-paper nb-btn-sm" @click="compareMode = 'live-proto'">打开活原型</button>
+                                        <Button variant="ghost" size="sm" :class="SWARM_BTN_PAPER_SM" @click="compareMode = 'live-proto'">打开活原型</Button>
                                     </div>
                                     <span v-else class="text-[11.5px] text-[var(--text-muted)]">暂无静态原稿图</span>
                                 </div>
@@ -756,9 +944,9 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                         {{ proto.label }}
                                     </button>
                                 </div>
-                                <button type="button" class="nb-btn nb-btn-quiet nb-btn-sm" @click="compareMode = 'flip'">
-                                    <span>卸载原型返回瞬切</span>
-                                </button>
+                                <Button variant="ghost" size="sm" :class="SWARM_BTN_QUIET_SM" @click="compareMode = 'flip'">
+                                    卸载原型返回瞬切
+                                </Button>
                             </div>
                             <iframe
                                 v-if="activeProto?.url"
@@ -771,23 +959,24 @@ defineExpose({flipInstant, stepEvidence, stepNode});
 
                         <!-- 舞台底注与一键 0ms 瞬切按钮 -->
                         <div v-if="compareMode === 'flip'" class="flex items-center justify-between gap-3">
-                            <div class="truncate text-[12px] text-[var(--text-muted)]" data-testid="swarm-active-evidence-label">
+                            <div class="truncate text-[12px] text-[var(--text-muted)]" :title="stageCaptionText" data-testid="swarm-active-evidence-label">
                                 {{ stageCaptionText }}
                             </div>
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-paper nb-btn-sm tabular shrink-0"
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                icon-class="i-lucide-repeat"
+                                :class="`${SWARM_BTN_PAPER_SM} shrink-0 tabular-nums`"
                                 :disabled="!activeReal && !activeDesign"
                                 title="按空格键 Space 或点击画面 0ms 瞬切原稿与实拍"
                                 data-testid="swarm-flip-toggle"
                                 @click="flipInstant"
                             >
-                                <span class="i-lucide-repeat size-3" aria-hidden="true" />
-                                <span>{{ flipButtonLabel }}</span>
-                            </button>
+                                {{ flipButtonLabel }}
+                            </Button>
                         </div>
 
-                        <!-- 多张截图与原稿快速选片条（按已登记真机图集与原稿动态排列） -->
+                        <!-- 多张截图与原稿快速选片条（按已登记真机图集与原稿动态排列，切换自动同场景配对） -->
                         <div v-if="realCandidates.length > 1 || designCandidates.length > 1 || baseCandidates.length > 0" class="flex flex-col gap-1.5 pt-1">
                             <div v-if="realCandidates.length > 0" class="nb-scroll relative flex items-center gap-1.5 overflow-x-auto pb-1">
                                 <span class="tabular shrink-0 text-[11px] font-medium text-[var(--text-muted)]">真机 ({{ realCandidates.length }})：</span>
@@ -798,7 +987,7 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                     class="shot-chip shrink-0"
                                     :data-active="activeSide === 'real' && selectedRealIndex === idx && compareMode !== 'live-proto'"
                                     :data-testid="`swarm-capture-chip-${idx}`"
-                                    @click="selectedRealIndex = idx; activeSide = 'real'; if (compareMode === 'live-proto') compareMode = 'flip'"
+                                    @click="selectRealAt(idx)"
                                 >
                                     {{ cap.label.replace(/^实装 2x · /u, "") }}
                                 </button>
@@ -812,7 +1001,7 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                     class="shot-chip shrink-0"
                                     :data-active="activeSide === 'design' && selectedDesignIndex === idx && compareMode !== 'live-proto'"
                                     :data-testid="`swarm-ref-chip-${idx}`"
-                                    @click="selectedDesignIndex = idx; activeSide = 'design'; if (refItem.openableInIframe) { selectedProtoIndex = Math.max(0, protoCandidates.findIndex((p) => p.id === refItem.id)); }"
+                                    @click="selectDesignAt(idx)"
                                 >
                                     {{ refItem.label }}
                                 </button>
@@ -834,18 +1023,21 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                 </div>
                                 <div class="flex flex-wrap gap-1.5">
                                     <template v-if="upstreamNodes.length > 0">
-                                        <button
+                                        <Button
                                             v-for="u in upstreamNodes"
                                             :key="u.nodeId"
-                                            type="button"
-                                            class="nb-btn nb-btn-paper nb-btn-sm"
+                                            variant="ghost"
+                                            size="sm"
+                                            :class="SWARM_BTN_PAPER_SM"
                                             @click="emit('select-node', u.nodeId)"
                                         >
                                             <span class="status-dot" :class="dotForOtherNode(u)" aria-hidden="true" />
                                             <span>{{ u.nodeId }}</span>
-                                        </button>
+                                        </Button>
                                     </template>
-                                    <span v-else class="text-[12px] text-[var(--text-secondary)]">无前置依赖（顶层底座节点）</span>
+                                    <span v-else class="text-[12px] text-[var(--text-secondary)]">
+                                        {{ node.tier === 0 ? "无前置依赖（公共底座节点）" : "无前置依赖" }}
+                                    </span>
                                 </div>
                             </div>
 
@@ -855,16 +1047,17 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                 </div>
                                 <div class="flex flex-wrap gap-1.5">
                                     <template v-if="downstreamNodes.length > 0">
-                                        <button
+                                        <Button
                                             v-for="dn in downstreamNodes.slice(0, 6)"
                                             :key="dn.nodeId"
-                                            type="button"
-                                            class="nb-btn nb-btn-paper nb-btn-sm"
+                                            variant="ghost"
+                                            size="sm"
+                                            :class="SWARM_BTN_PAPER_SM"
                                             @click="emit('select-node', dn.nodeId)"
                                         >
                                             <span class="status-dot" :class="dotForOtherNode(dn)" aria-hidden="true" />
                                             <span>{{ dn.nodeId }}</span>
-                                        </button>
+                                        </Button>
                                         <span v-if="downstreamNodes.length > 6" class="tabular self-center text-[11.5px] text-[var(--text-muted)]">
                                             等 {{ downstreamNodes.length }} 席
                                         </span>
@@ -887,15 +1080,16 @@ defineExpose({flipInstant, stepEvidence, stepNode});
                                 @update:model-value="onSelectL2Tab"
                             />
 
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-quiet nb-btn-sm"
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                :class="SWARM_BTN_QUIET_SM"
                                 :aria-expanded="!l2Collapsed"
                                 @click="l2Collapsed = !l2Collapsed"
                             >
                                 <span>{{ l2Collapsed ? "展开明细" : "收起明细" }}</span>
                                 <span :class="l2Collapsed ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3" aria-hidden="true" />
-                            </button>
+                            </Button>
                         </div>
 
                         <div v-if="!l2Collapsed" class="mt-2.5 rounded-[calc(var(--radius-button-md)+1px)] bg-[var(--bg-subtle)] p-3 text-[12px]">
@@ -1207,63 +1401,6 @@ defineExpose({flipInstant, stepEvidence, stepNode});
     border-color: var(--accent-main);
     background-color: var(--accent-bg);
     color: var(--text-main);
-}
-
-.nb-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    border-radius: var(--radius-button-sm);
-    border: 1px solid transparent;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        border-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        opacity var(--motion-fast) var(--ease-layout);
-}
-.nb-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-.nb-btn-sm {
-    height: 27px;
-    padding: 0 9px;
-    font-size: 12px;
-}
-.nb-btn-icon-sm {
-    width: 26px;
-    height: 26px;
-    padding: 0;
-}
-.nb-btn-paper {
-    background-color: var(--bg-panel);
-    color: var(--text-main);
-    border-color: var(--border-color);
-}
-.nb-btn-paper:hover:not(:disabled) {
-    background-color: var(--bg-hover);
-    border-color: var(--border-strong);
-}
-.nb-btn-quiet {
-    background-color: transparent;
-    color: var(--text-secondary);
-}
-.nb-btn-quiet:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-main);
-}
-.nb-btn-approve-outline {
-    background-color: var(--status-success-bg);
-    color: var(--status-success);
-    border-color: var(--status-success-border);
-}
-.nb-btn-approve-outline:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--status-success) 19%, transparent);
 }
 
 .status-dot {

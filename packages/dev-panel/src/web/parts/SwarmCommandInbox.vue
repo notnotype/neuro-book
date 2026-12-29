@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {Button} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 import {
     cleanTeamShortCode,
@@ -6,6 +7,8 @@ import {
     COMMAND_STATUS_LABELS,
     formatShortTime,
     resolveNodeVisualTone,
+    SWARM_BTN_PAPER_SM,
+    SWARM_BTN_QUIET_SM,
     type SwarmApiStateData,
     type SwarmVisualTone,
 } from "../host/swarm.js";
@@ -161,11 +164,12 @@ defineExpose({focusInput, blurInput, isInputFocused});
 
 <template>
     <aside class="command-dock" aria-label="蜂群指挥条" data-testid="swarm-command-inbox">
-        <!-- 向上展开 A：最近指令记录与回执 -->
+        <!-- 向上展开 A：最近指令记录与回执（关闭态 inert 禁键盘/读屏误触） -->
         <div
             id="swarm-popover-receipts"
             class="upward-popover glass-popover left-0 right-0 p-3.5"
             :data-open="openPopover === 'receipts'"
+            :inert="openPopover !== 'receipts' || undefined"
             aria-label="最近指令记录与回执"
             data-testid="swarm-popover-receipts"
             @click.stop
@@ -225,11 +229,12 @@ defineExpose({focusInput, blurInput, isInputFocused});
             </div>
         </div>
 
-        <!-- 向上展开 B：发送对象切换菜单 -->
+        <!-- 向上展开 B：发送对象切换菜单（关闭态 inert 禁键盘/读屏误触） -->
         <div
             id="swarm-popover-cmd-target"
-            class="upward-popover upward-popover-left glass-popover left-0 w-[304px] p-1.5"
+            class="upward-popover upward-popover-left glass-popover left-0 w-[min(304px,calc(100vw-28px))] p-1.5"
             :data-open="openPopover === 'cmdTarget'"
+            :inert="openPopover !== 'cmdTarget' || undefined"
             role="menu"
             aria-label="切换指令发送对象"
             data-testid="swarm-popover-cmd-target"
@@ -271,9 +276,10 @@ defineExpose({focusInput, blurInput, isInputFocused});
         <!-- 贴底唯一毛玻璃指挥条本体 -->
         <div class="command-bar">
             <div class="flex shrink-0 items-center gap-1">
-                <button
-                    type="button"
-                    class="nb-btn nb-btn-paper nb-btn-sm max-w-[186px] px-2.5"
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    :class="`${SWARM_BTN_PAPER_SM} max-w-[186px]`"
                     :aria-expanded="openPopover === 'cmdTarget'"
                     aria-controls="swarm-popover-cmd-target"
                     title="切换指令接收对象"
@@ -283,18 +289,20 @@ defineExpose({focusInput, blurInput, isInputFocused});
                     <span class="status-dot" :class="targetDotClass" aria-hidden="true" />
                     <span class="truncate">{{ targetDisplayLabel }}</span>
                     <span class="i-lucide-chevron-up size-3 text-[var(--text-muted)]" aria-hidden="true" />
-                </button>
+                </Button>
 
-                <button
+                <Button
                     v-if="targetNode"
-                    type="button"
-                    class="nb-btn nb-btn-quiet nb-btn-sm px-2"
+                    variant="ghost"
+                    size="sm"
+                    :class="SWARM_BTN_QUIET_SM"
                     title="一键切回全局总调度"
                     data-testid="swarm-cmd-reset-global"
                     @click="emit('pick-target', 'global', false)"
                 >
-                    <span>切回全局</span>
-                </button>
+                    <span class="hide-below-520">切回全局</span>
+                    <span class="show-below-520">全局</span>
+                </Button>
             </div>
 
             <div class="flex min-w-0 flex-1 items-center">
@@ -306,7 +314,7 @@ defineExpose({focusInput, blurInput, isInputFocused});
                     :disabled="!canWrite"
                     :placeholder="inputPlaceholder"
                     aria-label="输入蜂群指令"
-                    class="w-full bg-transparent px-2 py-1 text-[13px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    class="w-full min-w-0 bg-transparent px-2 py-1 text-[13px] text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                     data-testid="swarm-feedback-input"
                     @keydown="onInputKeydown"
                 />
@@ -321,46 +329,56 @@ defineExpose({focusInput, blurInput, isInputFocused});
             </div>
 
             <div class="flex shrink-0 items-center gap-1">
-                <button
-                    type="button"
-                    class="nb-btn nb-btn-quiet nb-btn-sm"
-                    :disabled="pauseButtonDisabled"
-                    :title="pauseButtonTitle"
-                    data-testid="swarm-global-pause-btn"
-                    @click="onPauseClick"
-                >
-                    <span :class="isTargetPaused ? 'i-lucide-play' : 'i-lucide-pause'" class="size-3" aria-hidden="true" />
-                    <span class="hide-below-720">{{ pauseButtonText }}</span>
-                </button>
+                <span class="inline-flex" :title="pauseButtonTitle">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        :class="SWARM_BTN_QUIET_SM"
+                        :disabled="pauseButtonDisabled"
+                        :aria-label="pauseButtonText"
+                        data-testid="swarm-global-pause-btn"
+                        @click="onPauseClick"
+                    >
+                        <span :class="isTargetPaused ? 'i-lucide-play' : 'i-lucide-pause'" class="size-3" aria-hidden="true" />
+                        <span class="hide-below-720">{{ pauseButtonText }}</span>
+                    </Button>
+                </span>
 
-                <button
-                    type="button"
-                    class="nb-btn nb-btn-quiet nb-btn-sm tabular"
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    :class="`${SWARM_BTN_QUIET_SM} tabular-nums`"
                     :aria-expanded="openPopover === 'receipts'"
                     aria-controls="swarm-popover-receipts"
+                    aria-label="展开最近指令记录与回执"
                     title="展开最近指令记录与回执"
                     data-testid="swarm-receipts-btn"
                     @click.stop="emit('toggle-popover', 'receipts')"
                 >
                     <span class="i-lucide-inbox size-3.5" aria-hidden="true" />
-                    <span>回执</span>
+                    <span class="hide-below-520">回执</span>
                     <span class="inline-flex min-w-3.5 justify-center text-[11.5px] text-[var(--text-muted)]">
                         {{ commands.length }}
                     </span>
-                </button>
+                </Button>
 
-                <button
-                    type="button"
-                    class="nb-btn nb-btn-paper nb-btn-sm px-2.5"
-                    :disabled="!canWrite || !draft.trim() || submitting"
+                <span
+                    class="inline-flex"
                     :title="!canWrite ? (disabledReason ?? '当前不可发送') : '发送指令（Enter）'"
-                    aria-label="发送指令"
-                    data-testid="swarm-feedback-submit"
-                    @click="submitFeedback"
                 >
-                    <span class="i-lucide-corner-down-left size-3" aria-hidden="true" />
-                    <span>{{ submitting ? "发送中…" : "发送" }}</span>
-                </button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        :class="SWARM_BTN_PAPER_SM"
+                        :disabled="!canWrite || !draft.trim() || submitting"
+                        aria-label="发送指令"
+                        data-testid="swarm-feedback-submit"
+                        @click="submitFeedback"
+                    >
+                        <span class="i-lucide-corner-down-left size-3" aria-hidden="true" />
+                        <span class="hide-below-520">{{ submitting ? "发送中…" : "发送" }}</span>
+                    </Button>
+                </span>
             </div>
         </div>
     </aside>
@@ -443,51 +461,6 @@ defineExpose({focusInput, blurInput, isInputFocused});
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
-.nb-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    border-radius: var(--radius-button-sm);
-    border: 1px solid transparent;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        border-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        opacity var(--motion-fast) var(--ease-layout);
-}
-.nb-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-.nb-btn-sm {
-    height: 27px;
-    padding: 0 9px;
-    font-size: 12px;
-}
-.nb-btn-paper {
-    background-color: var(--bg-panel);
-    color: var(--text-main);
-    border-color: var(--border-color);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
-}
-.nb-btn-paper:hover:not(:disabled) {
-    background-color: var(--bg-hover);
-    border-color: var(--border-strong);
-}
-.nb-btn-quiet {
-    background-color: transparent;
-    color: var(--text-secondary);
-}
-.nb-btn-quiet:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-main);
-}
-
 .status-dot {
     width: 7px;
     height: 7px;
@@ -503,9 +476,20 @@ defineExpose({focusInput, blurInput, isInputFocused});
 .dot-standby { background-color: var(--text-muted); opacity: 0.65; }
 .dot-external { background-color: transparent; border: 1.5px solid var(--status-info); }
 
+.show-below-520 {
+    display: none;
+}
 @media (max-width: 720px) {
     .hide-below-720 {
         display: none !important;
+    }
+}
+@media (max-width: 520px) {
+    .hide-below-520 {
+        display: none !important;
+    }
+    .show-below-520 {
+        display: inline !important;
     }
 }
 </style>

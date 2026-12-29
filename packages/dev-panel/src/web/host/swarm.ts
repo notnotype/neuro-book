@@ -109,6 +109,22 @@ export type SwarmCommandResponse = {
     command: OwnerCommandRecord;
 };
 
+export type ChangeDecisionReceipt = {
+    status: "ok" | "conflict" | "error";
+    httpStatus: number;
+    message: string;
+};
+
+/** S9：供总控台各零件复用的 nb-ui Button（cn 合并）纸面与状态描边令牌类，消除各处手写 .nb-btn。 */
+export const SWARM_BTN_PAPER_SM =
+    "h-[calc(var(--control-h-sm)-1px)] gap-1.5 rounded-[var(--radius-button-sm)] border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 text-[length:12px] text-[color:var(--text-main)] shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-color)_6%,transparent)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]";
+
+export const SWARM_BTN_APPROVE_SM =
+    "h-[calc(var(--control-h-sm)-1px)] gap-1.5 rounded-[var(--radius-button-sm)] border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-2.5 text-[length:12px] text-[color:var(--status-success)] hover:bg-[color-mix(in_srgb,var(--status-success)_19%,transparent)]";
+
+export const SWARM_BTN_QUIET_SM =
+    "h-[calc(var(--control-h-sm)-1px)] gap-1.5 rounded-[var(--radius-button-sm)] px-2 text-[length:12px]";
+
 export type VisualEvidenceItem = {
     id: string;
     label: string;
@@ -222,6 +238,54 @@ export function getChangeApprovalGate(
         return {canApprove: false, reason: "待系统完成拓扑与预算试算"};
     }
     return {canApprove: true, reason: null};
+}
+
+/** M2：跨浮层与检视抽屉共用的变更提案在途/已收件防重复锁判定。 */
+export function findPendingChangeDecision(
+    requestId: string,
+    ownerCommands: readonly OwnerCommandRecord[],
+    receipts: Readonly<Record<string, ChangeDecisionReceipt>> = {},
+): string | null {
+    const receipt = receipts[requestId];
+    if (receipt?.status === "ok") return receipt.message;
+    for (const cmd of ownerCommands) {
+        if (cmd.targetEntityId !== requestId) continue;
+        if (cmd.status !== "accepted" && cmd.status !== "routed") continue;
+        if (cmd.intent === "approve_change" || cmd.intent === "reject_change" || cmd.intent === "defer_change") {
+            const label = cmd.intent === "approve_change" ? "批准" : cmd.intent === "reject_change" ? "拒绝" : "暂缓";
+            return `已收件（${label}），等待总管处理`;
+        }
+    }
+    return null;
+}
+
+/** M2：跨总装站台与检视抽屉共用的终审合入在途/已收件防重复锁判定。 */
+export function findPendingFinalMerge(
+    ownerCommands: readonly OwnerCommandRecord[],
+    receipt?: ChangeDecisionReceipt | null,
+): string | null {
+    if (receipt?.status === "ok") return receipt.message;
+    for (const cmd of ownerCommands) {
+        if (cmd.intent !== "approve_final_merge") continue;
+        if (cmd.status === "accepted" || cmd.status === "routed") {
+            return "已收件（批准终审合入），等待总装执行";
+        }
+    }
+    return null;
+}
+
+/** S3：判定检视抽屉内某节点是否应展示终审合入快捷放行条（仅限终验门禁或队尾总装目标，不对无关节点滥显）。 */
+export function isNodeEligibleForFinalMerge(node: NodeLiveState, snap: SwarmStateSnapshot): boolean {
+    if (snap.lifecyclePhase !== "awaiting_owner_merge") return false;
+    const hasGateNodes = snap.nodes.some((n) => n.deliverableKind === "gate");
+    if (hasGateNodes) {
+        return node.deliverableKind === "gate";
+    }
+    if (snap.integrationBranch.mergeQueue.length > 0) {
+        return snap.integrationBranch.mergeQueue.some((t) => t.nodeId === node.nodeId);
+    }
+    const merged = snap.integrationBranch.mergedNodeIds;
+    return merged.length > 0 && merged[merged.length - 1] === node.nodeId;
 }
 
 /** S5：将 HTTP 状态码与接口报错转换为说人话的下一步指引，不裸露 HTTP 0/202/409。 */
@@ -359,6 +423,12 @@ export function buildNodeEvidenceItems(node: NodeLiveState, data: SwarmApiStateD
     for (const cap of node.visualEvidence?.latestCaptures ?? []) {
         const url = data.evidenceUrls.captures[cap.captureId] ?? null;
         const category = data.evidenceUrls.captureCategories[cap.captureId] ?? "real";
+        const themeWord = cap.theme === "dark" ? "暗色" : "亮色";
+        const metaParts: string[] = [];
+        if (!cap.label.includes(themeWord)) metaParts.push(themeWord);
+        if (!/2[x×]/iu.test(cap.label)) metaParts.push(`${cap.dpr}×`);
+        if (cap.width > 1 && cap.height > 1) metaParts.push(`${cap.width}×${cap.height}`);
+        if (cap.commitSha && cap.commitSha !== "unknown") metaParts.push(cap.commitSha.slice(0, 8));
         const item: VisualEvidenceItem = {
             id: `cap:${cap.captureId}`,
             label: cap.label,
@@ -368,7 +438,7 @@ export function buildNodeEvidenceItems(node: NodeLiveState, data: SwarmApiStateD
             url,
             openableInIframe: false,
             isImage: true,
-            metaText: `${cap.theme === "dark" ? "暗色" : "亮色"} · ${cap.dpr}x · ${cap.commitSha.slice(0, 10)}`,
+            metaText: metaParts.join(" · "),
             capture: cap,
         };
         if (category === "real") realCaptures.push(item);
@@ -406,6 +476,100 @@ export function pickLeadRealCaptureIndex(
     const themedAny = items.findIndex((item) => item.theme === preferredTheme);
     if (themedAny >= 0) return themedAny;
     return 0;
+}
+
+const SCENE_KEYWORD_ALIASES: Readonly<Record<string, readonly string[]>> = {
+    agents: ["agents", "agent"],
+    agent: ["agent", "agents"],
+    writing: ["writing", "写作"],
+    world: ["world", "世界"],
+    timeline: ["timeline", "时间线"],
+    scene: ["scene", "写作景", "场景"],
+    story: ["story", "剧情"],
+    foreshadow: ["foreshadow", "伏笔"],
+    people: ["people", "人物", "角色"],
+    toc: ["toc", "目录"],
+    lore: ["lore", "设定"],
+    now: ["now", "此刻"],
+};
+
+/** M4：去掉 `^(real|design|base)-` 与 `-(light|dark)$` 归一化截图场景键。 */
+export function normalizeCaptureSceneKey(rawScene: string): string {
+    const noExt = rawScene.replace(/\.[a-z0-9]+$/iu, "").trim().toLowerCase();
+    return noExt
+        .replace(/^(?:real|design|base)[-_]+/u, "")
+        .replace(/[-_]+(?:light|dark)$/u, "")
+        .replace(/^[-_]+|[-_]+$/gu, "");
+}
+
+function extractItemSceneKey(item: VisualEvidenceItem): string {
+    if (item.capture?.scene) {
+        return normalizeCaptureSceneKey(item.capture.scene);
+    }
+    if (item.ref?.path) {
+        const seg = item.ref.path.split("/").pop() ?? "";
+        const base = seg.replace(/\.[a-z0-9]+$/iu, "");
+        if (base && !/^(?:index|readme|[a-z]+-[a-z]-\d+)$/iu.test(base)) {
+            return normalizeCaptureSceneKey(base);
+        }
+    }
+    return "";
+}
+
+function extractSemanticTokensFromLabel(label: string): string[] {
+    const lower = label.toLowerCase();
+    const out: string[] = [];
+    for (const [canonical, aliases] of Object.entries(SCENE_KEYWORD_ALIASES)) {
+        if (canonical === "agent") continue;
+        if (aliases.some((kw) => lower.includes(kw))) {
+            out.push(canonical);
+        }
+    }
+    return out;
+}
+
+/**
+ * M4：为 0ms 瞬切与并排对照在目标候选列表中寻找同场景配对项：
+ * 1) 归一化场景键精确相等（同主题优先 → 跨主题回退）；
+ * 2) 复合文件名词元或图集语义词元完整命中（同主题优先 → 跨主题回退）；
+ * 3) 无同场景项时返回 `{index: -1, exactScene: false}`，供界面显式提示「无同场景定案原稿」。
+ */
+export function findPairedEvidenceIndex(
+    source: VisualEvidenceItem | null,
+    candidates: readonly VisualEvidenceItem[],
+): {index: number; exactScene: boolean} {
+    if (!source || candidates.length === 0) return {index: -1, exactScene: false};
+    const srcKey = extractItemSceneKey(source);
+    const candKeys = candidates.map((c) => extractItemSceneKey(c));
+
+    if (srcKey) {
+        const exactThemed = candidates.findIndex((c, idx) => candKeys[idx] === srcKey && c.theme === source.theme);
+        if (exactThemed >= 0) return {index: exactThemed, exactScene: true};
+        const exactAny = candidates.findIndex((_, idx) => candKeys[idx] === srcKey);
+        if (exactAny >= 0) return {index: exactAny, exactScene: true};
+    }
+
+    const srcTokens = srcKey
+        ? srcKey.split(/[-_]+/u).filter(Boolean)
+        : extractSemanticTokensFromLabel(source.label);
+
+    if (srcTokens.length > 0) {
+        const matchesAllTokens = (cand: VisualEvidenceItem, candKey: string): boolean => {
+            const candTokens = candKey ? candKey.split(/[-_]+/u).filter(Boolean) : [];
+            const candLabelLower = cand.label.toLowerCase();
+            return srcTokens.every((tok) => {
+                const aliases = SCENE_KEYWORD_ALIASES[tok] ?? [tok];
+                return candTokens.some((ct) => aliases.includes(ct))
+                    || aliases.some((kw) => candLabelLower.includes(kw));
+            });
+        };
+        const tokenThemed = candidates.findIndex((c, idx) => c.theme === source.theme && matchesAllTokens(c, candKeys[idx]!));
+        if (tokenThemed >= 0) return {index: tokenThemed, exactScene: true};
+        const tokenAny = candidates.findIndex((c, idx) => matchesAllTokens(c, candKeys[idx]!));
+        if (tokenAny >= 0) return {index: tokenAny, exactScene: true};
+    }
+
+    return {index: -1, exactScene: false};
 }
 
 export function formatShortTime(iso: string | null | undefined): string {
@@ -794,9 +958,10 @@ export function buildPlainPostureText(options: {
     if (focusNodeId) {
         const node = snap.nodes.find((n) => n.nodeId === focusNodeId);
         if (node) {
-            const byId = new Map(snap.nodes.map((n) => [n.nodeId, n]));
-            const directUp = node.canonicalDependsOn.map((id) => byId.get(id)?.title ?? id);
-            const directDown = snap.nodes.filter((x) => x.canonicalDependsOn.includes(node.nodeId)).map((x) => x.title);
+            const conciseTitle = node.title.replace(/[（(][^）)]*[）)]/gu, "").trim();
+            const shortTitle = conciseTitle.length > 14 ? `${conciseTitle.slice(0, 13)}…` : conciseTitle;
+            const directUp = node.canonicalDependsOn;
+            const directDown = snap.nodes.filter((x) => x.canonicalDependsOn.includes(node.nodeId)).map((x) => x.nodeId);
             const mergedIdx = snap.integrationBranch.mergedNodeIds.indexOf(node.nodeId);
             const queueIdx = snap.integrationBranch.mergeQueue.findIndex((t) => t.nodeId === node.nodeId);
             const realShotCount = (node.visualEvidence?.latestCaptures ?? []).filter(
@@ -805,17 +970,19 @@ export function buildPlainPostureText(options: {
             const badge = resolveNodeBadgeLabel(node, snap.handoffSlices, realShotCount > 0);
 
             const upPart = directUp.length > 0
-                ? `前置依赖「${directUp[0]}」${directUp.length > 1 ? `等 ${directUp.length} 项` : ""}`
-                : "位于上游公共底座（无前置依赖）";
+                ? `前置 ${directUp.slice(0, 2).join("、")}${directUp.length > 2 ? ` 等 ${directUp.length} 项` : ""}`
+                : node.tier === 0
+                    ? "位于上游公共底座（无前置依赖）"
+                    : "无前置依赖";
             const midPart = mergedIdx >= 0
-                ? `总装站台 #${mergedIdx + 1}（已合入主线）`
+                ? `总装站台 #${mergedIdx + 1}（已合入）`
                 : queueIdx >= 0
-                    ? `总装站台候选 #${snap.integrationBranch.mergedNodeIds.length + queueIdx + 1}`
+                    ? `总装候选 #${snap.integrationBranch.mergedNodeIds.length + queueIdx + 1}`
                     : `${badge}${realShotCount > 0 ? `（${realShotCount} 张 2× 实拍）` : ""}`;
             const downPart = directDown.length > 0
-                ? `下游牵动「${directDown[0]}」${directDown.length > 1 ? `等 ${directDown.length} 项任务` : ""}`
+                ? `下游牵动 ${directDown.slice(0, 2).join("、")}${directDown.length > 2 ? ` 等 ${directDown.length} 项` : ""}`
                 : "蜂群终验出口";
-            return `因果解读 · ${node.title}：${upPart} → ${midPart} → ${downPart}。`;
+            return `因果解读 · ${node.nodeId}${shortTitle ? `（${shortTitle}）` : ""}：${upPart} → ${midPart} → ${downPart}。`;
         }
     }
 

@@ -1,20 +1,21 @@
 <script setup lang="ts">
+import {Button} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import type {SwarmChangeRequest} from "../../swarm/types.js";
 import {
     cleanTeamShortCode,
+    findPendingChangeDecision,
     formatShortTime,
     getChangeApprovalGate,
     isTerminalChangeStatus,
+    SWARM_BTN_APPROVE_SM,
+    SWARM_BTN_PAPER_SM,
     teamForNode,
+    type ChangeDecisionReceipt,
     type SwarmApiStateData,
 } from "../host/swarm.js";
 
-export type ChangeDecisionReceipt = {
-    status: "ok" | "conflict" | "error";
-    httpStatus: number;
-    message: string;
-};
+export type {ChangeDecisionReceipt};
 
 /**
  * R2 顶栏右锚定「原语申购与变更审批」双分组毛玻璃轻浮层（S06 部件）。
@@ -45,19 +46,6 @@ const detailById = computed(() => new Map<string, SwarmChangeRequest>(
 ));
 
 const items = computed(() => props.data.snapshot.changeRequests);
-
-/** M2：检测命令收件箱中是否已有尚未消费完毕的审批指令，防止重复连发。 */
-const pendingDecisionByRequest = computed(() => {
-    const map = new Map<string, string>();
-    for (const cmd of props.data.snapshot.ownerCommands) {
-        if (!cmd.targetEntityId) continue;
-        if (cmd.status !== "accepted" && cmd.status !== "routed") continue;
-        if (cmd.intent === "approve_change" || cmd.intent === "reject_change" || cmd.intent === "defer_change") {
-            map.set(cmd.targetEntityId, cmd.intent === "approve_change" ? "批准" : cmd.intent === "reject_change" ? "拒绝" : "暂缓");
-        }
-    }
-    return map;
-});
 
 function isReadyToApprove(cr: SwarmApiStateData["snapshot"]["changeRequests"][number]): boolean {
     if (isTerminalChangeStatus(cr.status)) return false;
@@ -119,11 +107,7 @@ function rowBusy(requestId: string): boolean {
 }
 
 function hasPendingDecision(requestId: string): string | null {
-    const receipt = props.receipts[requestId];
-    if (receipt?.status === "ok") return receipt.message;
-    const queuedLabel = pendingDecisionByRequest.value.get(requestId);
-    if (queuedLabel) return `已收件（${queuedLabel}），等待总管处理`;
-    return null;
+    return findPendingChangeDecision(requestId, props.data.snapshot.ownerCommands, props.receipts);
 }
 
 function approveGate(cr: SwarmApiStateData["snapshot"]["changeRequests"][number]): {disabled: boolean; reason: string | null} {
@@ -180,6 +164,7 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
         id="swarm-popover-cr"
         class="top-anchored-popover glass-popover w-[min(490px,calc(100vw-28px))] p-4"
         :data-open="open"
+        :inert="!open || undefined"
         aria-label="原语申购与变更审批"
         data-testid="swarm-change-requests"
         @click.stop
@@ -233,35 +218,38 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
 
                     <div class="mt-2.5 flex flex-col gap-1.5">
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-sm nb-btn-approve-outline"
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                icon-class="i-lucide-check"
+                                :class="SWARM_BTN_APPROVE_SM"
                                 :disabled="approveGate(cr).disabled"
                                 :aria-describedby="rowStatusNote(cr).text ? `cr-why-${cr.requestId}` : undefined"
                                 :data-testid="`swarm-cr-approve-${cr.requestId}`"
                                 @click="emit('decide', {requestId: cr.requestId, action: 'approve', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
                             >
-                                <span class="i-lucide-check size-3" aria-hidden="true" />
-                                <span>{{ busyRequestId === `${cr.requestId}:approve` ? "提交中…" : "批准" }}</span>
-                            </button>
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-paper nb-btn-sm"
+                                {{ busyRequestId === `${cr.requestId}:approve` ? "提交中…" : "批准" }}
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                :class="SWARM_BTN_PAPER_SM"
                                 :disabled="secondaryGate(cr).disabled"
                                 :data-testid="`swarm-cr-defer-${cr.requestId}`"
                                 @click="emit('decide', {requestId: cr.requestId, action: 'defer', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
                             >
-                                <span>{{ busyRequestId === `${cr.requestId}:defer` ? "提交中…" : "暂缓" }}</span>
-                            </button>
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-quiet nb-btn-sm text-[var(--status-danger)]"
+                                {{ busyRequestId === `${cr.requestId}:defer` ? "提交中…" : "暂缓" }}
+                            </Button>
+                            <Button
+                                variant="danger-ghost"
+                                size="sm"
+                                class="h-[calc(var(--control-h-sm)-1px)] rounded-[var(--radius-button-sm)] px-2.5 text-[length:12px]"
                                 :disabled="secondaryGate(cr).disabled"
                                 :data-testid="`swarm-cr-reject-${cr.requestId}`"
                                 @click="emit('decide', {requestId: cr.requestId, action: 'reject', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
                             >
-                                <span>{{ busyRequestId === `${cr.requestId}:reject` ? "提交中…" : "拒绝" }}</span>
-                            </button>
+                                {{ busyRequestId === `${cr.requestId}:reject` ? "提交中…" : "拒绝" }}
+                            </Button>
                         </div>
                         <p
                             :id="`cr-why-${cr.requestId}`"
@@ -313,35 +301,38 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
 
                     <div v-if="!isTerminalChangeStatus(cr.status)" class="mt-2.5 flex flex-col gap-1.5">
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-paper nb-btn-sm"
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                icon-class="i-lucide-check"
+                                :class="SWARM_BTN_PAPER_SM"
                                 :disabled="approveGate(cr).disabled"
                                 :aria-describedby="`cr-why-${cr.requestId}`"
                                 :data-testid="`swarm-cr-approve-${cr.requestId}`"
                                 @click="emit('decide', {requestId: cr.requestId, action: 'approve', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
                             >
-                                <span class="i-lucide-check size-3" aria-hidden="true" />
-                                <span>批准</span>
-                            </button>
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-paper nb-btn-sm"
+                                批准
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                :class="SWARM_BTN_PAPER_SM"
                                 :disabled="secondaryGate(cr).disabled"
                                 :data-testid="`swarm-cr-defer-${cr.requestId}`"
                                 @click="emit('decide', {requestId: cr.requestId, action: 'defer', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
                             >
-                                <span>{{ busyRequestId === `${cr.requestId}:defer` ? "提交中…" : "暂缓" }}</span>
-                            </button>
-                            <button
-                                type="button"
-                                class="nb-btn nb-btn-quiet nb-btn-sm text-[var(--status-danger)]"
+                                {{ busyRequestId === `${cr.requestId}:defer` ? "提交中…" : "暂缓" }}
+                            </Button>
+                            <Button
+                                variant="danger-ghost"
+                                size="sm"
+                                class="h-[calc(var(--control-h-sm)-1px)] rounded-[var(--radius-button-sm)] px-2.5 text-[length:12px]"
                                 :disabled="secondaryGate(cr).disabled"
                                 :data-testid="`swarm-cr-reject-${cr.requestId}`"
                                 @click="emit('decide', {requestId: cr.requestId, action: 'reject', baseTopologyRevision: cr.baseTopologyRevision, payloadDigest: cr.payloadDigest, title: cr.title})"
                             >
-                                <span>{{ busyRequestId === `${cr.requestId}:reject` ? "提交中…" : "拒绝" }}</span>
-                            </button>
+                                {{ busyRequestId === `${cr.requestId}:reject` ? "提交中…" : "拒绝" }}
+                            </Button>
                         </div>
                         <p
                             :id="`cr-why-${cr.requestId}`"
@@ -412,56 +403,6 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
     .top-anchored-popover[data-open="false"] {
         transform: none;
     }
-}
-
-.nb-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    height: 27px;
-    padding: 0 9px;
-    border-radius: var(--radius-button-sm);
-    border: 1px solid transparent;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        border-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        opacity var(--motion-fast) var(--ease-layout);
-}
-.nb-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-.nb-btn-paper {
-    background-color: var(--bg-panel);
-    color: var(--text-main);
-    border-color: var(--border-color);
-}
-.nb-btn-paper:hover:not(:disabled) {
-    background-color: var(--bg-hover);
-    border-color: var(--border-strong);
-}
-.nb-btn-quiet {
-    background-color: transparent;
-    color: var(--text-secondary);
-}
-.nb-btn-quiet:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
-    color: var(--text-main);
-}
-.nb-btn-approve-outline {
-    background-color: var(--status-success-bg);
-    color: var(--status-success);
-    border-color: var(--status-success-border);
-}
-.nb-btn-approve-outline:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--status-success) 19%, transparent);
 }
 
 .state-pill {

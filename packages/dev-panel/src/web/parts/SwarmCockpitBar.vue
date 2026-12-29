@@ -33,7 +33,7 @@ const props = defineProps<{
     appearance: "light" | "dark";
     canExpandNav?: boolean;
     connectionHealth: "live" | "paused_hidden" | "stale" | "error";
-    syncing: boolean;
+    manualRefreshing: boolean;
     lastSyncedAt: string | null;
     pollError: string | null;
     canWrite: boolean;
@@ -286,8 +286,8 @@ function followWork(event: MouseEvent): void {
                     <span>预算 {{ budget.availableCalls }}/{{ budget.totalCalls }}</span>
                     <span class="hide-below-1260 inline-block h-3 w-px bg-[var(--divider)]" aria-hidden="true" />
                     <span class="hide-below-1260">{{ primaryQuotaSummary }}</span>
-                    <span class="h-3 w-px bg-[var(--divider)]" aria-hidden="true" />
-                    <span :class="trainCounts.merged > 0 ? 'text-[var(--status-success)]' : 'text-[var(--text-secondary)]'">
+                    <span class="hide-below-680 h-3 w-px bg-[var(--divider)]" aria-hidden="true" />
+                    <span class="hide-below-680" :class="trainCounts.merged > 0 ? 'text-[var(--status-success)]' : 'text-[var(--text-secondary)]'">
                         总装 {{ trainCounts.merged }}/{{ trainCounts.denom }}
                     </span>
                     <span class="i-lucide-chevron-down size-3 text-[var(--text-muted)]" aria-hidden="true" />
@@ -319,25 +319,30 @@ function followWork(event: MouseEvent): void {
                     @click="emit('toggle-appearance')"
                 />
 
-                <!-- 全屏唯一实心主色按钮（L2 Button primary） -->
-                <Button
-                    variant="primary"
-                    size="sm"
-                    icon-class="i-lucide-plus"
-                    class="h-[calc(var(--control-h-sm)+4px)] gap-1.5 rounded-[var(--radius-button-md)] px-3 text-[length:12.5px]"
-                    :disabled="!canWrite"
+                <!-- 全屏唯一实心主色按钮（L2 Button primary，停用原因在外层包裹承载悬停并经 aria-describedby 关联常驻可见说明） -->
+                <span
+                    class="inline-flex"
                     :title="!canWrite ? (writeDisabledReason ?? '当前只读或连接异常') : undefined"
-                    data-testid="swarm-open-inject-btn"
-                    @click="emit('open-inject')"
                 >
-                    新增需求
-                </Button>
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        icon-class="i-lucide-plus"
+                        class="h-[calc(var(--control-h-sm)+4px)] gap-1.5 rounded-[var(--radius-button-md)] px-3 text-[length:12.5px]"
+                        :disabled="!canWrite"
+                        :aria-describedby="!canWrite ? 'swarm-write-lock-reason' : undefined"
+                        data-testid="swarm-open-inject-btn"
+                        @click="emit('open-inject')"
+                    >
+                        新增需求
+                    </Button>
+                </span>
             </div>
         </header>
 
         <!-- 2. 顶栏下方单行直白态势与因果解读眉栏（36px，--bg-main，0px 跳变） -->
         <div class="posture-bar" data-testid="swarm-posture-bar">
-            <div class="posture-summary" role="status">
+            <div id="swarm-posture-status" class="posture-summary" role="status">
                 <span class="status-dot" :class="postureDotClass" aria-hidden="true" />
                 <span class="posture-text" :class="pollError ? 'text-[var(--status-danger)]' : ''" :title="postureText">
                     {{ postureText }}
@@ -346,7 +351,16 @@ function followWork(event: MouseEvent): void {
 
             <div class="posture-controls">
                 <span
-                    class="state-pill"
+                    v-if="!canWrite && writeDisabledReason"
+                    id="swarm-write-lock-reason"
+                    class="truncate text-[11.5px] text-[var(--status-warning)]"
+                    data-testid="swarm-write-lock-reason"
+                >
+                    {{ writeDisabledReason }}
+                </span>
+
+                <span
+                    class="state-pill hide-below-680"
                     :class="data.source === 'live-ledger' ? 'pill-merged' : 'pill-standby'"
                     data-testid="swarm-source-badge"
                 >
@@ -357,21 +371,26 @@ function followWork(event: MouseEvent): void {
                     variant="ghost"
                     size="sm"
                     class="h-[calc(var(--control-h-sm)-1px)] gap-1.5 px-2.5 tabular-nums"
-                    title="立即同步最新蜂群快照（后台每 5 秒静默轮询，零卡片重排）"
+                    title="立即同步最新状态"
                     data-testid="swarm-poll-status"
                     @click="emit('refresh')"
                 >
-                    <span class="i-lucide-refresh-cw size-3" :class="syncing ? 'animate-spin' : ''" aria-hidden="true" />
+                    <span
+                        class="i-lucide-refresh-cw size-3"
+                        :class="manualRefreshing ? 'animate-spin motion-reduce:animate-none' : ''"
+                        aria-hidden="true"
+                    />
                     <span>{{ syncTimeText }}</span>
                 </Button>
             </div>
         </div>
 
-        <!-- 3. 顶栏锚定轻浮层 A：运行脉搏完整遥测 -->
+        <!-- 3. 顶栏锚定轻浮层 A：运行脉搏完整遥测（关闭态 inert 禁键盘/读屏误触） -->
         <section
             id="swarm-popover-pulse"
             class="top-anchored-popover glass-popover w-[min(476px,calc(100vw-28px))] p-4"
             :data-open="openPopover === 'pulse'"
+            :inert="openPopover !== 'pulse' || undefined"
             aria-label="运行脉搏与资源遥测详情"
             data-testid="swarm-popover-pulse"
             @click.stop
@@ -519,10 +538,21 @@ function followWork(event: MouseEvent): void {
     position: relative;
     z-index: 36;
 }
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
     .topbar {
-        padding: 0 14px;
+        height: auto;
+        min-height: 52px;
+        flex-wrap: wrap;
+        padding: 8px 14px;
+        row-gap: 6px;
     }
+    .topbar-left,
+    .topbar-right {
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+}
+@media (max-width: 1120px) {
     .hide-below-1120 {
         display: none;
     }
@@ -530,6 +560,18 @@ function followWork(event: MouseEvent): void {
 @media (max-width: 1260px) {
     .hide-below-1260 {
         display: none !important;
+    }
+}
+@media (max-width: 680px) {
+    .hide-below-680 {
+        display: none !important;
+    }
+    .posture-bar {
+        height: auto;
+        min-height: 36px;
+        flex-wrap: wrap;
+        padding: 6px 12px;
+        row-gap: 4px;
     }
 }
 

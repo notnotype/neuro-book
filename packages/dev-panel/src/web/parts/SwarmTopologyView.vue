@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {Button} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import type {NodeLiveState} from "../../swarm/types.js";
 import {
@@ -7,8 +8,12 @@ import {
     cleanTeamShortCode,
     computeCausalChain,
     computeSwimlaneBarLayout,
+    findPendingFinalMerge,
     groupNodesIntoSwimlanes,
     pickLeadRealCaptureIndex,
+    SWARM_BTN_APPROVE_SM,
+    SWARM_BTN_PAPER_SM,
+    type ChangeDecisionReceipt,
     type SwarmApiStateData,
     type SwarmMainViewMode,
     type SwarmVisualTone,
@@ -31,6 +36,7 @@ const props = defineProps<{
     canWrite: boolean;
     writeDisabledReason: string | null;
     busyIntent: string | null;
+    finalMergeReceipt?: ChangeDecisionReceipt | null;
 }>();
 
 const emit = defineEmits<{
@@ -234,12 +240,32 @@ const trainHeaderSummary = computed(() => {
 });
 
 const awaitingOwnerMerge = computed(() => snap.value.lifecyclePhase === "awaiting_owner_merge");
+const pendingFinalMerge = computed(() =>
+    findPendingFinalMerge(snap.value.ownerCommands, props.finalMergeReceipt),
+);
+
 const gateCardSummary = computed(() => {
+    if (pendingFinalMerge.value) {
+        return {
+            pillCls: "pill-merged",
+            pillText: "已收件",
+            note: pendingFinalMerge.value,
+        };
+    }
+    if (props.finalMergeReceipt && props.finalMergeReceipt.status !== "ok") {
+        return {
+            pillCls: "pill-paused",
+            pillText: "需复核",
+            note: props.finalMergeReceipt.message,
+        };
+    }
     if (awaitingOwnerMerge.value) {
         return {
             pillCls: "pill-review",
             pillText: "终审就绪",
-            note: `单通道校验已通过（${mergeBranch.value.name}），可批准合入基准分支`,
+            note: !props.canWrite && props.writeDisabledReason
+                ? props.writeDisabledReason
+                : `单通道校验已通过（${mergeBranch.value.name}），可批准合入基准分支`,
         };
     }
     const productNodes = snap.value.nodes.filter((n) => n.deliverableKind === "product");
@@ -421,14 +447,22 @@ function recomputeEdges(): void {
 let resizeObserver: ResizeObserver | null = null;
 const onWindowResize = () => recomputeEdges();
 
-onMounted(() => {
-    void nextTick(() => {
-        recomputeEdges();
-        if (typeof ResizeObserver !== "undefined" && swimlaneSheetRef.value) {
+// S10：监听 swimlaneSheetRef，在 v-if 切去展板/架构再切回泳道时自动重绑 ResizeObserver
+watch(
+    swimlaneSheetRef,
+    (el) => {
+        resizeObserver?.disconnect();
+        resizeObserver = null;
+        if (el && typeof ResizeObserver !== "undefined") {
             resizeObserver = new ResizeObserver(() => recomputeEdges());
-            resizeObserver.observe(swimlaneSheetRef.value);
+            resizeObserver.observe(el);
         }
-    });
+        void nextTick(() => recomputeEdges());
+    },
+    {immediate: true},
+);
+
+onMounted(() => {
     window.addEventListener("resize", onWindowResize);
 });
 
@@ -617,12 +651,13 @@ const galleryNodes = computed(() =>
                                                     :class="dotOfTone(layoutByNode.get(node.nodeId)?.tone ?? 'standby')"
                                                     aria-hidden="true"
                                                 />
-                                                <span class="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
-                                                    {{ node.nodeId }}
-                                                </span>
-                                                <span class="swim-title">{{ node.title }}</span>
+                                                <span class="swim-title" :title="`${node.nodeId} · ${node.title}`">{{ node.title }}</span>
                                             </span>
-                                            <span class="swim-action">{{ layoutByNode.get(node.nodeId)?.actionText }}</span>
+                                            <span class="swim-action" :title="`${node.nodeId} · ${layoutByNode.get(node.nodeId)?.actionText ?? ''}`">
+                                                <span class="font-mono text-[10.5px] text-[var(--text-secondary)]">{{ node.nodeId }}</span>
+                                                <span aria-hidden="true"> · </span>
+                                                <span>{{ layoutByNode.get(node.nodeId)?.actionText }}</span>
+                                            </span>
                                         </span>
 
                                         <span class="swim-meta-end">
@@ -687,32 +722,52 @@ const galleryNodes = computed(() =>
                                         <span class="text-[12px] font-semibold text-[var(--text-main)]">终审合入闸门</span>
                                         <span class="state-pill" :class="gateCardSummary.pillCls">{{ gateCardSummary.pillText }}</span>
                                     </div>
-                                    <div id="swarm-train-gate-reason" class="mt-1 line-clamp-2 text-[11.5px] text-[var(--text-secondary)]">
+                                    <div
+                                        id="swarm-train-gate-reason"
+                                        role="status"
+                                        class="mt-1 line-clamp-2 text-[11.5px]"
+                                        :class="props.finalMergeReceipt && props.finalMergeReceipt.status !== 'ok' ? 'text-[var(--status-danger)]' : pendingFinalMerge ? 'text-[var(--status-success)]' : 'text-[var(--text-secondary)]'"
+                                    >
                                         {{ gateCardSummary.note }}
                                     </div>
                                 </div>
 
-                                <button
+                                <span
                                     v-if="awaitingOwnerMerge"
-                                    type="button"
-                                    class="nb-btn nb-btn-approve-outline nb-btn-sm w-full"
-                                    :disabled="!canWrite || busyIntent === 'approve_final_merge'"
-                                    :title="!canWrite ? (writeDisabledReason ?? '当前不可终审合入') : undefined"
-                                    data-testid="swarm-approve-final-merge-btn"
-                                    @click="emit('approve-final-merge')"
+                                    class="block w-full"
+                                    :title="!canWrite ? (writeDisabledReason ?? '当前不可终审合入') : pendingFinalMerge ?? undefined"
                                 >
-                                    <span class="i-lucide-git-merge size-3" aria-hidden="true" />
-                                    <span>{{ busyIntent === "approve_final_merge" ? "正在提交…" : "批准终审合入" }}</span>
-                                </button>
-                                <button
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        block
+                                        icon-class="i-lucide-git-merge"
+                                        :class="SWARM_BTN_APPROVE_SM"
+                                        :disabled="!canWrite || busyIntent === 'approve_final_merge' || Boolean(pendingFinalMerge)"
+                                        aria-describedby="swarm-train-gate-reason"
+                                        data-testid="swarm-approve-final-merge-btn"
+                                        @click="emit('approve-final-merge')"
+                                    >
+                                        {{
+                                            busyIntent === "approve_final_merge"
+                                                ? "正在提交…"
+                                                : pendingFinalMerge
+                                                    ? "已收件待合入"
+                                                    : "批准终审合入"
+                                        }}
+                                    </Button>
+                                </span>
+                                <Button
                                     v-else
-                                    type="button"
-                                    class="nb-btn nb-btn-paper nb-btn-sm w-full"
+                                    variant="ghost"
+                                    size="sm"
+                                    block
+                                    :class="SWARM_BTN_PAPER_SM"
                                     disabled
                                     aria-describedby="swarm-train-gate-reason"
                                 >
-                                    <span>暂无待放行项</span>
-                                </button>
+                                    暂无待放行项
+                                </Button>
                             </div>
                         </div>
                     </div>
@@ -734,14 +789,15 @@ const galleryNodes = computed(() =>
                     各席位完成界面实装并上传 2× 真机截图后将自动在此按 16:10 画幅平铺展示；你现在可以在并行泳道跟踪各战队状态，或点开任意节点检视其定案活原型与验收条款。
                 </p>
                 <div class="mt-5 flex items-center justify-center">
-                    <button
-                        type="button"
-                        class="nb-btn nb-btn-paper"
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        icon-class="i-lucide-sliders-horizontal"
+                        :class="SWARM_BTN_PAPER_SM"
                         @click="emit('switch-view', 'swimlane')"
                     >
-                        <span class="i-lucide-sliders-horizontal size-3.5" aria-hidden="true" />
-                        <span>返回并行泳道查看进度</span>
-                    </button>
+                        返回并行泳道查看进度
+                    </Button>
                 </div>
             </div>
 
@@ -1441,52 +1497,60 @@ const galleryNodes = computed(() =>
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-.nb-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 12px;
-    border-radius: var(--radius-button-md);
-    border: 1px solid transparent;
-    font-size: 12.5px;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        border-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        opacity var(--motion-fast) var(--ease-layout);
-}
-.nb-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-.nb-btn-sm {
-    height: 27px;
-    padding: 0 9px;
-    font-size: 12px;
-    border-radius: var(--radius-button-sm);
-}
-.nb-btn-paper {
-    background-color: var(--bg-panel);
-    color: var(--text-main);
-    border-color: var(--border-color);
-}
-.nb-btn-paper:hover:not(:disabled) {
-    background-color: var(--bg-hover);
-    border-color: var(--border-strong);
-}
-.nb-btn-approve-outline {
-    background-color: var(--status-success-bg);
-    color: var(--status-success);
-    border-color: var(--status-success-border);
-}
-.nb-btn-approve-outline:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--status-success) 19%, transparent);
+/* S7：窄屏（<= 860px，含 390×844 手机端）将三列泳道重排为单列纵向战队卡，保持零横向溢出与全部节点可点可读 */
+@media (max-width: 860px) {
+    .workspace-scroll {
+        padding: 4px 10px 92px 10px;
+    }
+    .swimlane-header {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .sh-stages,
+    .sh-train,
+    .stage-guide-layer,
+    .causal-svg {
+        display: none;
+    }
+    .sh-rail {
+        border-right: none;
+    }
+    .lane-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .lane-rail {
+        border-right: none;
+        border-bottom: 1px solid color-mix(in srgb, var(--divider) 65%, transparent);
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+    }
+    .lane-track {
+        padding: 8px 10px;
+        gap: 6px;
+    }
+    .bar-slot,
+    .bar-slot.is-visual-slot {
+        height: auto;
+        min-height: 44px;
+    }
+    .swim-bar {
+        position: relative;
+        left: 0 !important;
+        width: 100% !important;
+        min-height: 44px;
+        padding: 6px 10px;
+    }
+    .lane-train {
+        border-left: none;
+        border-top: 1px solid color-mix(in srgb, var(--divider) 65%, transparent);
+        padding: 8px 10px;
+    }
+    .train-slot {
+        height: auto;
+        min-height: 28px;
+    }
 }
 
 .status-dot {

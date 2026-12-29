@@ -440,4 +440,83 @@ describe("Swarm 4400 HTTP API", () => {
         expect(existsSync(join(fixture.main, ".local", "agent", "works", WORK_ID, "swarm", "swarm.sqlite"))).toBe(false);
         expect((await git(fixture.main, "status", "--porcelain")).trim()).toBe("");
     });
+
+    test("M5：扫描切片目录截图时解析 PNG / WebP / JPEG 真实文件头宽高，按 width < height 判定 mobile/desktop，损坏头回退 1440×900", async () => {
+        const panel = await createSwarmPanel("swarm-api-image-dims");
+        const shotsDir = join(panel.sliceDir, ".local", "agent", "works", WORK_ID, "tasks", "t09-fidelity-workflow-ui", "shots");
+
+        // 1) 构造 744x2232 竖条 PNG IHDR（模拟 S1 real-lore-light.png）与 2912x1784 横屏 PNG IHDR（模拟 real-scene-light.png）
+        const makePngHeader = (w: number, h: number): Buffer => {
+            const buf = Buffer.alloc(33);
+            Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+            buf.writeUInt32BE(13, 8);
+            buf.write("IHDR", 12, "ascii");
+            buf.writeUInt32BE(w, 16);
+            buf.writeUInt32BE(h, 20);
+            buf[24] = 8;
+            buf[25] = 2;
+            return buf;
+        };
+        // 2) 构造 1600x1000 WebP VP8X 头
+        const makeWebpVp8xHeader = (w: number, h: number): Buffer => {
+            const buf = Buffer.alloc(30);
+            buf.write("RIFF", 0, "ascii");
+            buf.writeUInt32LE(22, 4);
+            buf.write("WEBP", 8, "ascii");
+            buf.write("VP8X", 12, "ascii");
+            buf.writeUInt32LE(10, 16);
+            const wm1 = w - 1;
+            const hm1 = h - 1;
+            buf[24] = wm1 & 0xff;
+            buf[25] = (wm1 >> 8) & 0xff;
+            buf[26] = (wm1 >> 16) & 0xff;
+            buf[27] = hm1 & 0xff;
+            buf[28] = (hm1 >> 8) & 0xff;
+            buf[29] = (hm1 >> 16) & 0xff;
+            return buf;
+        };
+        // 3) 构造 780x1688 竖屏 JPEG SOF0 头
+        const makeJpegSof0Header = (w: number, h: number): Buffer => {
+            const buf = Buffer.alloc(20);
+            buf[0] = 0xff;
+            buf[1] = 0xd8;
+            buf[2] = 0xff;
+            buf[3] = 0xc0; // SOF0
+            buf.writeUInt16BE(11, 4);
+            buf[6] = 8;
+            buf.writeUInt16BE(h, 7);
+            buf.writeUInt16BE(w, 9);
+            return buf;
+        };
+
+        await writeFile(join(shotsDir, "real-lore-light.png"), makePngHeader(744, 2232));
+        await writeFile(join(shotsDir, "real-scene-light.png"), makePngHeader(2912, 1784));
+        await writeFile(join(shotsDir, "design-board.webp"), makeWebpVp8xHeader(1600, 1000));
+        await writeFile(join(shotsDir, "real-sheet-dark.jpg"), makeJpegSof0Header(780, 1688));
+        await writeFile(join(shotsDir, "corrupt-header.png"), Buffer.from("not-valid-header"));
+
+        // 等待超过 3s 扫描缓存或建新请求（createSwarmPanel 尚未请求 /state，因此首次请求直接命中最新磁盘）
+        const res = await panel.get(`/api/swarm/${WORK_ID}/state`);
+        expect(res.status).toBe(200);
+        const body = await res.json() as {
+            data: {
+                snapshot: {
+                    nodes: Array<{
+                        nodeId: string;
+                        visualEvidence: {
+                            latestCaptures: Array<{captureId: string; width: number; height: number; viewport: string}>;
+                        } | null;
+                    }>;
+                };
+            };
+        };
+        const s4 = body.data.snapshot.nodes.find((n) => n.nodeId === "S4-Workflow");
+        const caps = new Map((s4?.visualEvidence?.latestCaptures ?? []).map((c) => [c.captureId, c]));
+
+        expect(caps.get("s4-workflow--real-lore-light")).toMatchObject({width: 744, height: 2232, viewport: "mobile"});
+        expect(caps.get("s4-workflow--real-scene-light")).toMatchObject({width: 2912, height: 1784, viewport: "desktop"});
+        expect(caps.get("s4-workflow--design-board")).toMatchObject({width: 1600, height: 1000, viewport: "desktop"});
+        expect(caps.get("s4-workflow--real-sheet-dark")).toMatchObject({width: 780, height: 1688, viewport: "mobile"});
+        expect(caps.get("s4-workflow--corrupt-header")).toMatchObject({width: 1440, height: 900, viewport: "desktop"});
+    });
 });

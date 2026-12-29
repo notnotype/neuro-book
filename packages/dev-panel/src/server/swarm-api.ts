@@ -1,4 +1,4 @@
-import {existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync} from "node:fs";
+import {closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync} from "node:fs";
 import {basename, extname, isAbsolute, relative, resolve} from "node:path";
 import {isNbdevError, type Warning} from "../core/errors.js";
 import {
@@ -270,6 +270,111 @@ function sanitizeCaptureId(raw: string): string {
     return raw.toLowerCase().replace(/[^a-z0-9._-]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 120);
 }
 
+/**
+ * M5：只读解析 PNG（IHDR）、WebP（VP8 / VP8L / VP8X）与 JPEG（SOFn）文件头的真实像素尺寸（零外部依赖）。
+ * 仅读取文件前 64 KiB，读不到或格式异常时返回 null 由调用方回退 1440×900。
+ */
+function readImagePixelDimensions(filePath: string): {width: number; height: number} | null {
+    let fd: number | null = null;
+    try {
+        fd = openSync(filePath, "r");
+        const buf = Buffer.allocUnsafe(65536);
+        const bytesRead = readSync(fd, buf, 0, buf.length, 0);
+        if (bytesRead < 16) return null;
+
+        // 1) PNG: 89 50 4E 47 0D 0A 1A 0A + length(4) + "IHDR"(4) + width(4 BE) + height(4 BE)
+        if (
+            bytesRead >= 24
+            && buf[0] === 0x89
+            && buf[1] === 0x50
+            && buf[2] === 0x4e
+            && buf[3] === 0x47
+            && buf[4] === 0x0d
+            && buf[5] === 0x0a
+            && buf[6] === 0x1a
+            && buf[7] === 0x0a
+            && buf.toString("ascii", 12, 16) === "IHDR"
+        ) {
+            const width = buf.readUInt32BE(16);
+            const height = buf.readUInt32BE(20);
+            if (width >= 1 && height >= 1 && width <= 32768 && height <= 32768) {
+                return {width, height};
+            }
+            return null;
+        }
+
+        // 2) WebP: "RIFF" + size(4) + "WEBP" + chunk("VP8 " | "VP8L" | "VP8X")
+        if (
+            bytesRead >= 30
+            && buf.toString("ascii", 0, 4) === "RIFF"
+            && buf.toString("ascii", 8, 12) === "WEBP"
+        ) {
+            const chunk = buf.toString("ascii", 12, 16);
+            if (chunk === "VP8 " && buf[23] === 0x9d && buf[24] === 0x01 && buf[25] === 0x2a) {
+                const width = buf.readUInt16LE(26) & 0x3fff;
+                const height = buf.readUInt16LE(28) & 0x3fff;
+                if (width >= 1 && height >= 1) return {width, height};
+            } else if (chunk === "VP8L" && buf[20] === 0x2f) {
+                const bits = buf.readUInt32LE(21);
+                const width = (bits & 0x3fff) + 1;
+                const height = ((bits >>> 14) & 0x3fff) + 1;
+                if (width >= 1 && height >= 1) return {width, height};
+            } else if (chunk === "VP8X") {
+                const width = 1 + (buf[24]! | (buf[25]! << 8) | (buf[26]! << 16));
+                const height = 1 + (buf[27]! | (buf[28]! << 8) | (buf[29]! << 16));
+                if (width >= 1 && height >= 1 && width <= 32768 && height <= 32768) {
+                    return {width, height};
+                }
+            }
+            return null;
+        }
+
+        // 3) JPEG: FF D8 ... SOFn (C0..CF 除 C4/C8/CC)
+        if (bytesRead >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+            let offset = 2;
+            while (offset < bytesRead) {
+                if (buf[offset] !== 0xff) {
+                    offset += 1;
+                    continue;
+                }
+                while (offset < bytesRead && buf[offset] === 0xff) offset += 1;
+                if (offset >= bytesRead) break;
+                const marker = buf[offset]!;
+                offset += 1;
+                if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+                    continue;
+                }
+                if (offset + 2 > bytesRead) break;
+                const segLen = buf.readUInt16BE(offset);
+                if (segLen < 2) break;
+                const isSof = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+                if (isSof) {
+                    if (offset + 7 <= bytesRead) {
+                        const height = buf.readUInt16BE(offset + 3);
+                        const width = buf.readUInt16BE(offset + 5);
+                        if (width >= 1 && height >= 1 && width <= 32768 && height <= 32768) {
+                            return {width, height};
+                        }
+                    }
+                    break;
+                }
+                offset += segLen;
+            }
+        }
+        return null;
+    } catch {
+        return null;
+    } finally {
+        if (fd !== null) {
+            try {
+                closeSync(fd);
+            } catch {
+                // 忽略关闭异常
+            }
+        }
+    }
+}
+
 function classifyShotFile(stem: string): {category: "real" | "design" | "base"; theme: "light" | "dark"; viewport: "desktop" | "narrow" | "mobile"; label: string} {
     const lower = stem.toLowerCase();
     const theme: "light" | "dark" = lower.includes("dark") ? "dark" : "light";
@@ -363,6 +468,14 @@ function collectRegisteredCaptures(options: {
             const stem = name.slice(0, -ext.length);
             const captureId = sanitizeCaptureId(`${prefix}--${stem}`);
             const meta = classifyShotFile(stem);
+            const dims = readImagePixelDimensions(realFile);
+            const width = dims?.width ?? 1440;
+            const height = dims?.height ?? 900;
+            const viewport: "desktop" | "narrow" | "mobile" = meta.viewport !== "desktop"
+                ? meta.viewport
+                : width < height
+                    ? "mobile"
+                    : "desktop";
             let capturedAt = capturedFallback;
             try {
                 capturedAt = statSync(realFile).mtime.toISOString();
@@ -379,9 +492,9 @@ function collectRegisteredCaptures(options: {
                     captureId,
                     label: meta.label,
                     theme: meta.theme,
-                    viewport: meta.viewport,
-                    width: 1440,
-                    height: 900,
+                    viewport,
+                    width,
+                    height,
                     dpr: 2,
                     commitSha,
                     scene: stem,
