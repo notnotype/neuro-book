@@ -791,6 +791,7 @@ defineExpose({
                         :groups="composer.groups ?? []"
                         :handy="composer.handy ?? null"
                         :thinking-style="composer.thinkingStyle ?? 'armillary'"
+                        :thinking-lush="composer.thinkingLush ?? false"
                         :anchor="frameRef"
                         :disabled="runtimeDisabled"
                         :show-image-support="acceptFiles || acceptImages"

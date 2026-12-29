@@ -24,6 +24,20 @@ describe("思考动效样式 nbook.agent/thinkingStyle", () => {
     });
 });
 
+describe("思考满档华丽星辉 nbook.agent/thinkingAuraLush", () => {
+    test("用户层、缺省关着，紧跟在动效样式后面", () => {
+        const {key, declaration} = agentSettings.settings.thinkingAuraLush;
+        const style = agentSettings.settings.thinkingStyle.declaration;
+        expect(key).toBe("nbook.agent/thinkingAuraLush");
+        expect(declaration.layers).toEqual(["user"]);
+        expect(declaration.default).toBe(false);
+        expect([declaration.section, declaration.group]).toEqual([style.section, style.group]);
+        const between = Object.values(agentSettings.settings).map((item) => item.declaration)
+            .filter((item) => item.section === style.section && item.group === style.group && (item.order ?? 0) > (style.order ?? 0) && (item.order ?? 0) < (declaration.order ?? 0));
+        expect(between).toEqual([]);
+    });
+});
+
 describe("恢复方式 nbook.agent/resumeMode（输出 47）", () => {
     const {key, declaration} = agentSettings.settings.resumeMode;
 

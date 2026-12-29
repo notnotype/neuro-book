@@ -173,6 +173,10 @@
                     "title": "Eclipse"
                 }
             }
+        },
+        "thinkingAuraLush": {
+            "title": "Lush starlight at high thinking levels",
+            "description": "At High, Extra high and Max, starlight spreads across the whole model picker. When off, the list area stays clear and easy to read"
         }
     },
     "settingsSections": {
@@ -209,7 +213,7 @@
                 "resume": "sending paused messages when you continue",
                 "subagents": "sub-agent depth, sub-agents per session, delegation",
                 "jobs": "running jobs, background jobs, move commands to the background",
-                "thinkingStyle": "thinking, starry sky, animation style"
+                "thinkingStyle": "thinking, starry sky, animation style, lush starlight"
             }
         }
     },

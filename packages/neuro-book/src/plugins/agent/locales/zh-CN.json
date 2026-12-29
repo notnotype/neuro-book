@@ -173,6 +173,10 @@
                     "title": "日冕望渊"
                 }
             }
+        },
+        "thinkingAuraLush": {
+            "title": "思考满档华丽星辉",
+            "description": "在高、极高与 Max 档让星辉漫过整个选模型浮层；关闭时保持列表文字区清爽高可读"
         }
     },
     "settingsSections": {
@@ -209,7 +213,7 @@
                 "resume": "继续时怎么发暂停的待发消息、待发消息",
                 "subagents": "子代理最多几层、每个会话同时的子代理",
                 "jobs": "同时在跑的任务、后台任务、命令自动转后台",
-                "thinkingStyle": "思考、星空、动画样式"
+                "thinkingStyle": "思考、星空、动画样式、华丽星辉"
             }
         }
     },

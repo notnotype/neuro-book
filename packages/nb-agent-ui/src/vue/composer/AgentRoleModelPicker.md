@@ -43,6 +43,7 @@
 - `groups` 不给时按每个模型的 `group` 名分组；给了时模型行只带 `groupId`，同名的两家分得开。
 - `handy` 不给时没有星，也没有“常用与最近”；标星与最近用过由宿主存。
 - `thinkingStyle` 是思考背后的动画样式，缺省 `armillary`。
+- `thinkingLush` 让高、极高、Max 的星辉漫过整张浮层（`data-sky-lush`），外框与选中行也染得更浓；缺省关着。
 - 图标在视图里只是键（`ComposerIcon`），由宿主经 `provideAgentView` 的 `renderers.icons` 在渲染时解析。
 - `openPicker(search?, page?)`：`/model 参数` 用它打开，参数填进搜索。
 

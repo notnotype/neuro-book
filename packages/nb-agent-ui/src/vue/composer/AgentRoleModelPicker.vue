@@ -25,6 +25,8 @@ const props = withDefaults(defineProps<{
     /** 标过星的与最近用过的（模型 key，新的在前）；给了才能标星。 */
     handy?: {starred: readonly string[]; recent: readonly string[]} | null;
     thinkingStyle?: ComposerThinkingStyle;
+    /** 高、极高与最高档的星辉漫过整张浮层；缺省关着，列表文字更清楚。 */
+    thinkingLush?: boolean;
     /** 面板的锚点：输入框，右缘对齐；比面板窄时面板跟着收窄。没有时贴着触发器。 */
     anchor?: Element | null;
     disabled?: boolean;
@@ -40,6 +42,7 @@ const props = withDefaults(defineProps<{
     groups: () => [],
     handy: null,
     thinkingStyle: "armillary",
+    thinkingLush: false,
     anchor: null,
     disabled: false,
     showImageSupport: true,
@@ -646,6 +649,7 @@ onBeforeUnmount(() => {
             :aria-label="t('composer.model.title')"
             tabindex="-1"
             :data-sky-mood="mood"
+            :data-sky-lush="props.thinkingLush ? '' : undefined"
             data-model-picker-panel
             @keydown.esc.stop.prevent="onEscape"
             @keydown="onPanelKeydown"
@@ -861,6 +865,7 @@ onBeforeUnmount(() => {
                     :home="homeLevel"
                     :inherited="inherited"
                     :sky-style="props.thinkingStyle"
+                    :lush="props.thinkingLush"
                     :active="open"
                     :aura="auraRef"
                     :describedby="noteId"
@@ -1051,6 +1056,18 @@ onBeforeUnmount(() => {
 
 .acv-role-picker[data-sky-mood="max"] {
     --mood: 28%;
+}
+
+.acv-role-picker[data-sky-lush][data-sky-mood="high"] {
+    --mood: 16%;
+}
+
+.acv-role-picker[data-sky-lush][data-sky-mood="xhigh"] {
+    --mood: 32%;
+}
+
+.acv-role-picker[data-sky-lush][data-sky-mood="max"] {
+    --mood: 46%;
 }
 
 /* 从下到上：气场、思考的仪器、列表与顶栏。光都在字下面，也都不接指针。 */

@@ -273,6 +273,8 @@ export interface SessionHostDeps {
     readonly picks?: ModelPicks;
     /** 思考滑杆的动画样式；不给时用选择器的缺省。 */
     readonly thinkingStyle?: () => ComposerThinkingStyle;
+    /** 高档的星辉要不要漫过整个浮层；不给时关着。 */
+    readonly thinkingLush?: () => boolean;
     /** 模型服务快照里的服务商（提示卡查名字、判断一家都没有）；还没读到、模型服务不在时为 null。 */
     readonly providers: () => ModelNoticeInput["providers"];
     /** 角色当前绑定的模型引用（`<服务商>/<模型>`）；未绑定或未知时为 null。 */
@@ -2988,6 +2990,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 groups: [...deps.groups()],
                 ...(deps.picks === undefined ? {} : {handy: deps.picks.current()}),
                 ...(deps.thinkingStyle === undefined ? {} : {thinkingStyle: deps.thinkingStyle()}),
+                ...(deps.thinkingLush === undefined ? {} : {thinkingLush: deps.thinkingLush()}),
                 approval: {options: [...APPROVAL_OPTIONS], value: shownApproval(settings.approvalMode)},
                 // 按目录判 Profile 有没有模式；还没有会话时隐式新建的是主创。
                 modes: !modesAvailable(target ?? null) ? [] : MODE_OPTIONS.map((option) => ({...option, label: modeLabel(option.key)})),

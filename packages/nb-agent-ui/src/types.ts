@@ -626,6 +626,8 @@ export type ComposerView = {
     /** 标过星的与最近用过的模型（`models` 的 key，新的在前），排在全部模型页的最前面；不给时没有标星。 */
     handy?: {starred: readonly string[]; recent: readonly string[]};
     thinkingStyle?: ComposerThinkingStyle;
+    /** 高、极高与最高档的星辉漫过整个选模型浮层；缺省关着，列表文字更清楚。 */
+    thinkingLush?: boolean;
     /** 第一项是普通模式；不是第一项时模式按钮用强调色。 */
     modes: ComposerModeView[];
     mode: string;

@@ -16,6 +16,8 @@ const props = withDefaults(defineProps<{
     /** 现在这一档是跟随来的，不是自己选的。 */
     inherited?: boolean;
     skyStyle?: ComposerThinkingStyle;
+    /** 高档的星辉漫过整张浮层；缺省收在滑杆底座与四缘，列表的字更清楚。 */
+    lush?: boolean;
     /** 所在的浮层开着；关上就停掉动画。 */
     active?: boolean;
     /** 垫在整张浮层下面的画布（它的父元素就是浮层）：给了，高档的星辰会漫出滑杆。 */
@@ -25,6 +27,7 @@ const props = withDefaults(defineProps<{
     home: null,
     inherited: false,
     skyStyle: "armillary",
+    lush: false,
     active: true,
     aura: null,
     describedby: undefined,
@@ -69,6 +72,7 @@ const sky = useThinkingSky({
     aura: () => props.aura,
     stops: () => stops.value,
     style: () => props.skyStyle,
+    lush: () => props.lush,
     levels: () => props.levels,
     home: () => (props.home === null ? -1 : props.levels.indexOf(props.home)),
     index: () => index.value,
@@ -174,7 +178,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-    <div ref="root" class="acv-thinking-sky" :class="[`is-${props.skyStyle}`, {'is-custom': own}]">
+    <div ref="root" class="acv-thinking-sky" :class="[`is-${props.skyStyle}`, {'is-custom': own, 'is-lush': props.lush}]">
         <canvas ref="canvas" class="acv-thinking-sky__canvas" aria-hidden="true" />
         <div
             class="acv-thinking-sky__slider"
@@ -229,6 +233,10 @@ function onKeydown(event: KeyboardEvent): void {
     mask-image: linear-gradient(to bottom, transparent calc(var(--sky-rise) - 26px), color-mix(in srgb, var(--text-main) 14%, transparent) calc(var(--sky-rise) - 12px), var(--text-main) var(--sky-rise));
     max-width: none;
     pointer-events: none;
+}
+
+.acv-thinking-sky.is-lush .acv-thinking-sky__canvas {
+    mask-image: none;
 }
 
 .acv-thinking-sky__slider {

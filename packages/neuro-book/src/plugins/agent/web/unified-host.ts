@@ -248,6 +248,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
                 ...(engine === undefined ? {} : {effort: externalEffort(engine, lane.picked.value, lane.chosenEffort.value)}),
                 handy: deps.picks.current(),
                 ...(outer.composer.thinkingStyle === undefined ? {} : {thinkingStyle: outer.composer.thinkingStyle}),
+                ...(outer.composer.thinkingLush === undefined ? {} : {thinkingLush: outer.composer.thinkingLush}),
                 draft: draftOf(inner.composer.draft, true),
                 ...(failure === null ? {} : {fault: faultOf(failure, models)}),
             },

@@ -1165,6 +1165,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     groups: () => groups.value,
                     picks: modelPicks,
                     thinkingStyle: () => settings.get(agentSettings.settings.thinkingStyle),
+                    thinkingLush: () => settings.get(agentSettings.settings.thinkingAuraLush),
                     providers: () => modelsSnapshot.value?.providers.map((provider) => ({
                         id: provider.id,
                         name: provider.name,
