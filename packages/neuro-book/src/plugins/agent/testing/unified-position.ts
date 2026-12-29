@@ -21,6 +21,7 @@ import {createLegReader} from "../web/external-legs";
 import type {ExternalEngine} from "../web/external-models";
 import type {ModelPicks} from "../web/model-picks";
 import {createSessionHost} from "../web/session-host";
+import type {RoleOption} from "../web/session-host";
 import {createUnifiedHost} from "../web/unified-host";
 import type {UnifiedHost} from "../web/unified-host";
 
@@ -41,10 +42,12 @@ export interface Position {
     login(runtime: ExternalRuntime): Promise<unknown>;
     archive(chat: string): Promise<unknown>;
     unhealthy(runtime: ExternalRuntime, code: "not-logged-in" | null): void;
+    /** 窗口里看到这个引擎在设置里关着。服务端的那一份另外写设置。 */
+    turnOff(runtime: ExternalRuntime): void;
 }
 let windows = 0;
 /** 一个对话位置。`drafts` 传同一份就是重新打开页面。 */
-export async function openPosition(serverUrl: string, {builtin = true, models = [BUILTIN], drafts = new Map<string, string>(), imagesReady = Promise.resolve(), builtinUploads = () => true}: {readonly builtin?: boolean; readonly models?: readonly ComposerModelView[]; readonly drafts?: Map<string, string>; readonly imagesReady?: Promise<void>; readonly builtinUploads?: () => boolean} = {}): Promise<Position> {
+export async function openPosition(serverUrl: string, {builtin = true, models = [BUILTIN], drafts = new Map<string, string>(), imagesReady = Promise.resolve(), builtinUploads = () => true, roles = null}: {readonly builtin?: boolean; readonly models?: readonly ComposerModelView[]; readonly drafts?: Map<string, string>; readonly imagesReady?: Promise<void>; readonly builtinUploads?: () => boolean; readonly roles?: readonly RoleOption[] | null} = {}): Promise<Position> {
     const origin = (): string => new URL(serverUrl).origin;
     windows += 1;
     const page = await openTestWindow(`${origin()}/`, `unified-${String(windows)}`);
@@ -68,10 +71,11 @@ export async function openPosition(serverUrl: string, {builtin = true, models = 
     const copied: string[] = [];
     const statuses = {codex: createCodexStatus(chatsRemote, fail, "codex"), antigravity: createCodexStatus(chatsRemote, fail, "antigravity")};
     const broken = shallowRef<Partial<Record<ExternalRuntime, "not-logged-in">>>({});
+    const off = shallowRef<ReadonlySet<ExternalRuntime>>(new Set());
     const engines = computed((): readonly ExternalEngine[] => externalRuntimes.map((runtime) => ({
         runtime,
         name: EXTERNAL_RUNTIME_META[runtime].name,
-        enabled: true,
+        enabled: !off.value.has(runtime),
         failure: broken.value[runtime] === undefined ? statuses[runtime].failure.value : {code: broken.value[runtime]},
         catalog: statuses[runtime].catalog.value,
         overview: statuses[runtime].overview.value,
@@ -98,7 +102,7 @@ export async function openPosition(serverUrl: string, {builtin = true, models = 
         remote: sessions, project: null, projectName: null, now: () => Date.now(), schedule, text, newId: () => crypto.randomUUID(),
         recent: {read: async () => null, write: () => undefined},
         warnCost: () => 0, resumeMode: () => "merge", rememberRules: async () => ({ok: true}),
-        models: () => (builtin ? [...models] : []), roles: () => null, groups: () => [{id: "local", name: "本机"}], providers: () => null,
+        models: () => (builtin ? [...models] : []), roles: () => roles, groups: () => [{id: "local", name: "本机"}], providers: () => null,
         drafts: draftStore,
         attachments: {upload: async (session, file) => (builtinUploads() ? await upload(`sessions/${encodeURIComponent(session)}/attachments`, file) : {ok: false, code: "http-500"})},
         profiles: () => [], copy: () => undefined, openSettings: () => undefined, openRequests: () => undefined, openAddress: () => undefined, openLink: () => undefined,
@@ -155,6 +159,9 @@ export async function openPosition(serverUrl: string, {builtin = true, models = 
         detect: (runtime) => statuses[runtime].load(),
         login: (runtime) => statuses[runtime].login(),
         archive: (chat) => chatsRemote.archive({chat, archived: true}),
+        turnOff: (runtime) => {
+            off.value = new Set([...off.value, runtime]);
+        },
         unhealthy: (runtime, code) => {
             broken.value = code === null ? {} : {[runtime]: code};
         },

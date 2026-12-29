@@ -8,13 +8,14 @@ import {EventEmitter} from "node:events";
 import {mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
-import type {ComposerHandoffChoice, ComposerModelView, MessageView} from "@notnotype/nb-agent-ui";
+import type {ComposerHandoffChoice, ComposerHandoffView, ComposerModelView, MessageView} from "@notnotype/nb-agent-ui";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {PROJECT_LIMIT_DEFAULTS} from "nbook/server/config";
 import {manifestServerPlugins} from "nbook/server/plugins";
 import type {RunningServer} from "nbook/server/start";
 import {startClaimedServer} from "nbook/server/testing/claimed-server";
+import {openTestWindow} from "nbook/server/testing/window-client";
 
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import type {FakeEndpoint} from "./testing/endpoint";
@@ -24,6 +25,8 @@ import {installFakeCodex} from "./testing/fake-codex/install";
 import type {FakeCodex} from "./testing/fake-codex/install";
 import {answered, choose, ctx, firstOf, openPosition, say, until} from "./testing/unified-position";
 import type {Position} from "./testing/unified-position";
+import {userSettingsContract} from "../settings/shared/contracts";
+import {createModelHandoff} from "./web/model-handoff";
 
 let tmp = "";
 let server: RunningServer;
@@ -41,6 +44,8 @@ beforeAll(async () => {
     const local = localModelSettings(endpoint.baseUrl);
     const [provider] = local["nbook.models/providers"] as {models: object[]}[];
     provider!.models.push({id: "blind", enabled: true, contextWindow: 32_000});
+    const {items: roles} = local["nbook.models/roles"] as {items: {id: string; model: string | null}[]};
+    roles.find(({id}) => id === "fast")!.model = "local/blind";
     await writeFile(join(stateRoot, "settings.json"), JSON.stringify({
         "nbook.network/catalogAutoUpdate": false,
         "nbook.agent/externalApprovalMode": "ask",
@@ -188,9 +193,10 @@ describe("换过去接着聊", () => {
         await answered(again, 4);
     }, 60_000);
 
-    test("连着试几个、一句没说：只留最后一道痕；换回原来的就一道都不留", async () => {
+    test("连着试几个、一句没说：只留最后一道痕；换回原来的就一道都不留；草稿一直跟着", async () => {
         const place = await talked();
         const traces = () => lines(ctx(place).messages).filter((line) => line.startsWith("→"));
+        type(place, "写了一半");
         for (const key of [firstOf(place, "codex"), firstOf(place, "antigravity")]) {
             place.host.act({type: "model.set", modelKey: key});
             pick(place, "confirm");
@@ -202,6 +208,7 @@ describe("换过去接着聊", () => {
         pick(place, "confirm");
         await settled(place, LOCAL);
         expect(traces()).toEqual([]);
+        expect(draft(place)).toBe("写了一半");
     }, 60_000);
 
     test("草稿里的图跟着过去、再跟着回来，都发得出去；换回的模型看不了图时只拦发送，图留着", async () => {
@@ -230,7 +237,155 @@ describe("换过去接着聊", () => {
     }, 60_000);
 });
 
+describe("换回看不了图的内置角色", () => {
+    const blind: ComposerModelView = {key: "local/blind", label: "看不了图", supportsImages: false, groupId: "local"};
+    const options = {
+        models: [{key: LOCAL, label: "M", supportsImages: true, groupId: "local"}, blind],
+        roles: [{key: "role:fast", id: "fast", name: "快", axis: "gradient", modelLabel: "看不了图", status: "ok", effort: null}],
+    } as const;
+
+    test("说过话的与还没说过话的都只拦发送；换成看得了图的就放开", async () => {
+        for (const spoken of [true, false]) {
+            const place = spoken ? await talked(options) : await open(options);
+            if (!spoken) {
+                await place.host.create();
+                await until("会话读完", () => ctx(place).availability.status !== "loading");
+            }
+            const codexKey = firstOf(place, "codex");
+            place.host.act({type: "model.set", modelKey: codexKey});
+            if (spoken) pick(place, "confirm");
+            await settled(place, codexKey);
+            type(place, `看 ![image #1](${await attach(place)})`);
+            place.host.act({type: "model.set", modelKey: "role:fast"});
+            if (spoken) pick(place, "confirm");
+            await settled(place, "role:fast");
+            await until("拦着发送", () => ctx(place).composer.sendBlockedReason !== undefined);
+            expect(ctx(place).composer.sendBlockedReason).toMatchObject({key: "externalChats.handoff.noImages"});
+            expect(draft(place)).toStartWith("看 ![image #1](sessions://");
+            // 跟随默认落到的模型看得了图。
+            place.host.act({type: "model.set", modelKey: ""});
+            await until("放开", () => ctx(place).composer.sendBlockedReason === undefined);
+        }
+    }, 60_000);
+});
+
 describe("还没说完", () => {
+    /** 等到这一轮收口、“等说完再换”也撤了；那一刻没有开始换。 */
+    const dropped = async (place: Position, key: string): Promise<void> => {
+        await until("收口", () => ctx(place).run.status === "idle" && ctx(place).composer.handoffQueued === null);
+        expect(ctx(place).composer).toMatchObject({handoff: null, modelKey: key});
+    };
+
+    test("等说完再换：内置那一轮出错、被停下都不算说完，不换", async () => {
+        const place = await talked();
+        const codexKey = firstOf(place, "codex");
+        for (const ending of ["出错", "停下"]) {
+            endpoint.scriptFor("主角叫林小满", {status: 401});
+            const held = endpoint.holdFor("主角叫林小满");
+            say(place, ending);
+            await held.arrived;
+            await until("在回复", () => ctx(place).run.status === "running");
+            place.host.act({type: "model.set", modelKey: codexKey});
+            pick(place, "wait");
+            expect(ctx(place).composer.handoffQueued).not.toBeNull();
+            if (ending === "停下") {
+                place.host.act({type: "composer.stop"});
+                expect(ctx(place).composer.handoffQueued).toBeNull();
+            } else held.release();
+            await dropped(place, LOCAL);
+            held.release();
+        }
+        expect(place.host.external.runtime.value).toBeNull();
+    }, 60_000);
+
+    test("等说完再换：外部那一轮中断、被别处停下都不算说完，不换", async () => {
+        const place = await talked();
+        const codexKey = firstOf(place, "codex");
+        place.host.act({type: "model.set", modelKey: codexKey});
+        pick(place, "confirm");
+        await settled(place, codexKey);
+        say(place, "先说一句");
+        await answered(place, 2);
+        await codex.behave({limits: SPARE, delayMs: 200});
+        for (const text of ["崩溃", "慢慢说"]) {
+            say(place, text);
+            await until("在回复", () => ctx(place).run.status === "running");
+            place.host.act({type: "model.set", modelKey: LOCAL});
+            pick(place, "wait");
+            expect(ctx(place).composer.handoffQueued).not.toBeNull();
+            if (text === "慢慢说") await place.chats.stop({chat: place.host.external.shownChat.value!});
+            await dropped(place, codexKey);
+        }
+    }, 60_000);
+
+    test("后面还有待发的话时停下马上换：换得过去，待发的留着，换回来还在", async () => {
+        const place = await talked();
+        const codexKey = firstOf(place, "codex");
+        const held = endpoint.holdFor("主角叫林小满");
+        say(place, "慢慢说");
+        await held.arrived;
+        await until("在回复", () => ctx(place).run.status === "running");
+        place.host.act({type: "composer.submit", text: "再写一段", delivery: "followup"});
+        await until("待发", () => ctx(place).composer.queued.length === 1);
+        place.host.act({type: "model.set", modelKey: codexKey});
+        pick(place, "stop");
+        await settled(place, codexKey);
+        held.release();
+        say(place, "在外面说的");
+        await answered(place, 2);
+        place.host.act({type: "model.set", modelKey: LOCAL});
+        pick(place, "confirm");
+        await settled(place, LOCAL);
+        expect(ctx(place).composer.queued).toMatchObject([{text: "再写一段", held: {}}]);
+        expect(lines(ctx(place).messages)).not.toContain("用户：再写一段");
+    }, 60_000);
+
+    test("上一句刚说完、待发的还没开口时点停下：等它开口再停；一直不开口也不停在“正在停下”，去问服务端", async () => {
+        for (const opens of [true, false]) {
+            const waits: (() => void)[] = [];
+            const asked: string[] = [];
+            let [running, stops] = [false, 0];
+            const handoff = createModelHandoff({
+                caller: () => "s", from: () => ({key: LOCAL, name: "M"}), occupied: () => "running",
+                stop: () => {
+                    if (running) stops += 1;
+                    return running;
+                },
+                canRunQueued: () => true,
+                carry: async () => ({ok: true, draft: {land: async () => undefined, undo: () => undefined}}),
+                describe: () => ({to: {name: "A"}}) as Omit<ComposerHandoffView, "step">,
+                explain: ({code}) => ({title: code, reason: code}),
+                occupiedText: () => ({kind: "text", key: "x"}), resync: async () => undefined,
+                schedule: (run) => {
+                    waits.push(run);
+                    return () => undefined;
+                },
+                report: () => undefined,
+                remote: {
+                    run: async ({to}: {to: {key: string}}) => {
+                        asked.push(to.key);
+                        return {ok: true, value: {ok: false, code: "queued"}};
+                    },
+                    events: {stage: {subscribe: async () => ({ok: false})}},
+                } as never,
+            });
+            handoff.open({key: "external:codex/a", name: "A"});
+            handoff.choose("stop");
+            expect(handoff.view.value?.step.kind).toBe("settling");
+            waits.shift()!();
+            running = opens;
+            while (waits.length > 0) waits.shift()!();
+            if (opens) {
+                expect(stops).toBe(1);
+                expect(handoff.view.value?.step.kind).toBe("settling");
+            } else {
+                await until("说明原因", () => handoff.view.value?.step.kind === "failed");
+                expect(asked).toEqual(["external:codex/a"]);
+            }
+            handoff.dispose();
+        }
+    });
+
     test("正在回复：等说完再换会排着、能取消；停下马上换等它收口再换", async () => {
         const place = await talked();
         const codexKey = firstOf(place, "codex");
@@ -283,6 +438,38 @@ describe("还没说完", () => {
 });
 
 describe("没换成", () => {
+    test("引擎后来在设置里关了，再点“换回”：写的是模型的名字，换不过去并给一步去开启", async () => {
+        const place = await talked();
+        const codexKey = firstOf(place, "codex");
+        const label = ctx(place).composer.models.find(({key}) => key === codexKey)!.label;
+        place.host.act({type: "model.set", modelKey: codexKey});
+        pick(place, "confirm");
+        await settled(place, codexKey);
+        say(place, "在外面说的");
+        await answered(place, 2);
+        place.host.act({type: "model.set", modelKey: LOCAL});
+        pick(place, "confirm");
+        await settled(place, LOCAL);
+
+        const settings = await openTestWindow(`${new URL(server.url!).origin}/`, "settings", "nbook.settings");
+        const enable = async (value: boolean) => expect(await settings.remote.use(userSettingsContract).edit({key: "nbook.agent/codexEnabled", value})).toMatchObject({ok: true});
+        await enable(false);
+        place.turnOff("codex");
+        expect(ctx(place).composer.models.some(({key}) => key === codexKey)).toBe(false);
+        place.host.act({type: "model.set", modelKey: codexKey});
+        expect(ctx(place).composer.handoff!.to.name).toBe(label);
+        pick(place, "confirm");
+        await until("失败了", () => step(place) === "failed");
+        expect(ctx(place).composer.handoff!.step).toMatchObject({title: {key: "externalChats.handoff.disabled.title"}, fix: {key: "externalChats.handoff.disabled.enable"}});
+        expect(ctx(place).composer.modelKey).toBe(LOCAL);
+        pick(place, "fix");
+        expect(place.setups).toEqual(["codex:manage"]);
+        await enable(true);
+        settings.close();
+        pick(place, "retry");
+        await until("换过去了", () => place.host.external.runtime.value === "codex");
+    }, 60_000);
+
     test("引擎没登录：写明原因、给一步修复，原对话与草稿都没动；修好了再试一次就成", async () => {
         const place = await talked();
         const codexKey = firstOf(place, "codex");

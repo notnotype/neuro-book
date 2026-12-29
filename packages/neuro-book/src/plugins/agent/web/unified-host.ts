@@ -462,7 +462,8 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         if (outside !== null) {
             // 引擎停用了、模型关掉了就不在清单里：从没过滤的清单、换过来时记下的名字里找，不把内部的键写给用户。
             const listed = [...modelsOf.value, ...missingCurrent.value].find((model) => model.key === key)?.label;
-            const known = engineOf(outside.runtime)?.catalog?.models.find(({id}) => id === outside.model)?.name;
+            const engine = engineOf(outside.runtime);
+            const known = (engine?.catalog ?? engine?.overview?.catalog)?.models.find(({id}) => id === outside.model)?.name;
             const back = messages.value.findLast((message) => message.kind === "system" && message.modelSwitch?.back?.modelKey === key);
             const noted = back?.kind === "system" ? back.modelSwitch?.back?.label : undefined;
             return listed ?? known ?? noted ?? outside.model ?? EXTERNAL_RUNTIME_META[outside.runtime].name;
@@ -509,7 +510,8 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
                 return;
             }
             if (chat === null) await arrived();
-            const value = rewrite(draftText());
+            // 换走的那一场一句没说就丢掉了，列表刷新时它已经合上，输入框跟着空了：字在合上那一刻存在它的名下。
+            const value = rewrite(oldChat !== null && lane.selected.value !== oldChat ? await lane.readDraft(oldKey) ?? "" : draftText());
             drafting.value = false;
             if (chat !== null) {
                 if (!wasExternal) native.act({type: "composer.fill", text: ""});

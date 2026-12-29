@@ -21,6 +21,7 @@ import {openTestWindow} from "nbook/server/testing/window-client";
 import type {TestWindowClient} from "nbook/server/testing/window-client";
 
 import {botsContract} from "../bots/shared/contracts";
+import {userSettingsContract} from "../settings/shared/contracts";
 import {MAIN_PROFILE} from "./shared/contracts";
 import {activeChain, externalChatsContract} from "./shared/external-chats";
 import type {ChatItem} from "./shared/external-chats";
@@ -144,6 +145,14 @@ async function moved(caller: string, from: SwitchModel, to: SwitchModel): Promis
     if (!result.ok || !("chat" in result) || result.chat === null) throw new Error(`the switch did not go through: ${JSON.stringify(result)}`);
     return result.chat;
 }
+/** 像用户在设置里改一项。 */
+async function setting(key: string, value: unknown): Promise<void> {
+    windows += 1;
+    const editor = await openTestWindow(`${new URL(server.url!).origin}/`, `settings-${String(windows)}`, "nbook.settings");
+    ok(await editor.remote.use(userSettingsContract).edit({key: `nbook.agent/${key}`, value}));
+    editor.close();
+}
+const waitingInputs = async (sessionId: string) => ok(await sessions().snapshot({sessionId})).buffer.map(({state, input}) => [state, input.text]);
 const threadInstructions = async (): Promise<string> => String((await codex.requests("thread/start")).at(-1)?.params["developerInstructions"]);
 const said = (events: readonly LogEvent[]): string[] => events.flatMap((event) => {
     const data = event.data as {text?: string; content?: {kind: string; text?: string}[]};
@@ -217,6 +226,8 @@ describe("内置换到外部", () => {
         const prompts = (await agy.requests("session/prompt")).slice(-2).map(({params}) => JSON.stringify(params["prompt"]));
         expect(prompts[0]).toContain("用户：主角叫沈砚");
         expect(prompts[1]).not.toContain("主角叫沈砚");
+        // 前情圈在自己的标签里，用户的话从哪里起写明了。
+        expect(prompts[0]).toMatch(/<earlier-conversation>.*用户：主角叫沈砚.*<\/earlier-conversation>.*下面是用户现在说的话：.*第一句/u);
         const read = ok(await chats().read({chat, after: 0})).items.flatMap(({event}) => (event.type === "user" ? [event.text] : []));
         expect(read).toEqual(["第一句", "第二句"]);
         await agy.behave({delayMs: 1});
@@ -326,7 +337,56 @@ describe("外部换回内置", () => {
     }, 30_000);
 });
 
+describe("留着等放行的话", () => {
+    test("不拦换过去，也不拦换回来，自己不开口；两趟之后还在原处等着", async () => {
+        const session = await newSession();
+        await tell(session, "开个头", "开好了。");
+        const held = endpoint.holdFor("开个头");
+        ok(await sessions().send({sessionId: session, commandId: cid(), input: {text: "说到一半"}}));
+        await held.arrived;
+        ok(await sessions().enqueue({sessionId: session, commandId: cid(), input: {text: "先放着"}, mode: "followup"}));
+        ok(await sessions().abort({sessionId: session, commandId: cid(), keepQueue: true}));
+        held.release();
+        await resting(session);
+        expect(await waitingInputs(session)).toEqual([["held", "先放着"]]);
+        const chat = await moved(session, LOCAL, CODEX);
+        await say(chat, "在外面说的");
+        expect(await change(session, CODEX, LOCAL)).toEqual({ok: true, chat: null});
+        expect(said(await path(session)).filter((line) => line.startsWith("用户"))).toEqual(["用户：开个头", "用户：说到一半", "用户：在外面说的"]);
+        expect(await waitingInputs(session)).toEqual([["held", "先放着"]]);
+    }, 30_000);
+});
+
 describe("没换成", () => {
+    test("引擎在设置里关着：说明是关着，不启动它的进程，两边都是原样；开回来就能换", async () => {
+        const session = await newSession();
+        await tell(session, "开个头", "开好了。");
+        const listed = await items();
+        // 重启应用：引擎的进程还没起。
+        await stop();
+        await start();
+        await setting("codexEnabled", false);
+        const launched = (await codex.requests()).length;
+        expect(await change(session, LOCAL, CODEX)).toEqual({ok: false, code: "engine-disabled"});
+        expect(await codex.requests()).toHaveLength(launched);
+        expect(await items()).toHaveLength(listed.length);
+        await setting("codexEnabled", true);
+        await moved(session, LOCAL, CODEX);
+        expect((await codex.requests()).length).toBeGreaterThan(launched);
+    }, 60_000);
+
+    test("引擎开着、它的模型全被关掉：不指定模型也换不过去", async () => {
+        const session = await newSession();
+        await tell(session, "开个头", "开好了。");
+        const overview = ok(await chats().overview({reconnect: false, runtime: "codex"}));
+        const models = (overview as {catalog: {models: readonly {id: string}[]}}).catalog.models;
+        expect(models.length).toBeGreaterThan(0);
+        await setting("codexModels", Object.fromEntries(models.map(({id}) => [id, {enabled: false}])));
+        expect(await change(session, LOCAL, {key: "external:codex/", name: "Codex"})).toEqual({ok: false, code: "engine", failure: {code: "model-unavailable"}});
+        await setting("codexModels", {});
+        await moved(session, LOCAL, {key: "external:codex/", name: "Codex"});
+    }, 60_000);
+
     test("引擎没登录、模型不在、内置模型没有：各说各的原因，两边都是原样，修好再试就成", async () => {
         const session = await newSession();
         await tell(session, "开个头", "开好了。");
