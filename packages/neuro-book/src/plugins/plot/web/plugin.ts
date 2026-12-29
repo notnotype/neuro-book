@@ -29,7 +29,7 @@ import {inlineAiKey} from "nbook/plugins/inline-ai/shared/contracts";
 import {PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
-import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {HIDE_VIEW_COMMAND, OPEN_VIEW_COMMAND, SCENE_AUX_VIEW_STATE, TOGGLE_SCENE_VIEW_COMMAND, VIEW_HEAD, viewHeadOf, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_MODE_STATE, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewDeclaration, ViewHeadOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext, ViewImplementation, WorkbenchMarginSheetImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
@@ -99,6 +99,8 @@ export const EXPERIENCE_TAB = "nbook.plot.experience";
 
 const plotState = definePublicState("nbook.plot", {
     hasProject: {type: "boolean", unready: false, reason: plotText("page.unbound")},
+    /** 工作台处于 IDE 模式（场景模式下“本章剧情”由对应场景顶栏动作承接，不重复露出编辑器标题按钮）。 */
+    inIdeMode: {type: "boolean", unready: false},
     /** 当前已打开活页夹章节正文，或本章剧情已开着可对称收起。 */
     canToggleCheat: {type: "boolean", unready: false, reason: plotText("cheat.needOpenChapter")},
     /** “本章剧情”此刻画在屏幕上（IDE 向右分屏页或场景右岛/浮窗）。 */
@@ -132,7 +134,7 @@ const EDITOR_TITLE_ITEMS: ReadonlyArray<{readonly id: string; readonly declarati
             label: plotText("titleItems.cheat"),
             showLabel: true,
             toggled: plotState.key("cheatShown"),
-            when: {requires: [plotState.key("hasProject")]},
+            when: {requires: [plotState.key("hasProject"), plotState.key("inIdeMode")]},
         },
     },
     {
@@ -396,15 +398,20 @@ export const plotBrowserPlugin: PluginDefinition = {
             /** “本章剧情”视图实例（场景模式右岛/轻浮窗，或老用户留在右栏的视图）与编辑区分屏页的可见态。 */
             const cheatContext = shallowRef<ViewContext | null>(null);
             let cheatPagesMounted = 0;
-            const cheatPageOpen = shallowRef(false);
+            const cheatPageMounted = shallowRef(false);
             const inSceneMode = computed(() => stateText(WORKBENCH_MODE_STATE) === "scene");
+            const inIdeMode = computed(() => !inSceneMode.value);
+            const hostedInSceneAux = computed(() => inSceneMode.value && (stateText(WORKBENCH_ACTIVE_SCENE_STATE) === WRITING_SCENE_ID || stateText(WORKBENCH_ACTIVE_SCENE_STATE) === ARRANGE_SCENE_ID));
+            // 活动页面已经是本章剧情时即视为已打开，消除首次冷点击动态加载组件期间的一帧灰置闪烁。
+            const cheatPageOpen = computed(() => cheatPageMounted.value || stateText(EDITOR_ACTIVE_PAGE_TYPE_KEY) === CHAPTER_CHEAT_PAGE);
             const cheatViewVisible = computed(() => cheatContext.value?.visible.value ?? false);
-            const cheatShown = computed(() => (inSceneMode.value ? cheatViewVisible.value : (cheatPageOpen.value || cheatViewVisible.value)));
-            const canToggleCheat = computed(() => inSceneMode.value || parseBinderChapterId(activeDocument.value) !== null || cheatShown.value);
+            const cheatShown = computed(() => (inSceneMode.value ? (hostedInSceneAux.value && (stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW || cheatViewVisible.value)) : (cheatPageOpen.value || cheatViewVisible.value)));
+            const canToggleCheat = computed(() => arrangeIsland.hosted.value || parseBinderChapterId(activeDocument.value) !== null || (hostedInSceneAux.value && followedChapterDocument.value !== "") || cheatShown.value);
             // 网图要在前面（因果景里换到别的页签就不算），编排页挂着时才向右岛登记自己。
             const dualViewShown = computed(() => causalHub.front.value === "net" && arrangeIsland.page.value !== null);
             const publishedState = bindingsOf(plotState, {
                 hasProject: computed(() => reads.connection.value !== "no-project"),
+                inIdeMode,
                 canToggleCheat,
                 cheatShown,
                 dualViewShown,
@@ -452,14 +459,19 @@ export const plotBrowserPlugin: PluginDefinition = {
                 [OPEN_CHAPTER_CHEAT_COMMAND]: {
                     run: async () => {
                         if (commands === null) return missing;
-                        if (inSceneMode.value) return commands.execute(OPEN_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW});
+                        if (hostedInSceneAux.value) {
+                            if (stateText(SCENE_AUX_VIEW_STATE) === CHAPTER_CHEAT_VIEW || cheatViewVisible.value) return {ok: true, value: null};
+                            return commands.execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW});
+                        }
+                        if (inSceneMode.value) return {ok: false, code: "unavailable", reason: plotText("cheat.needOpenChapter")};
                         return openCheatInIde();
                     },
                 },
                 [TOGGLE_CHAPTER_CHEAT_COMMAND]: {
                     run: async () => {
                         if (commands === null) return missing;
-                        if (inSceneMode.value) return commands.execute(cheatViewVisible.value ? HIDE_VIEW_COMMAND : OPEN_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW});
+                        if (hostedInSceneAux.value) return commands.execute(TOGGLE_SCENE_VIEW_COMMAND, {viewId: CHAPTER_CHEAT_VIEW});
+                        if (inSceneMode.value) return {ok: false, code: "unavailable", reason: plotText("cheat.needOpenChapter")};
                         return cheatShown.value ? closeCheatInIde() : openCheatInIde();
                     },
                 },
@@ -627,10 +639,10 @@ export const plotBrowserPlugin: PluginDefinition = {
                         props: {context: {type: Object as PropType<EditorPageContext<Record<string, never>>>, required: true}},
                         setup() {
                             cheatPagesMounted += 1;
-                            cheatPageOpen.value = true;
+                            cheatPageMounted.value = true;
                             onScopeDispose(() => {
                                 cheatPagesMounted = Math.max(0, cheatPagesMounted - 1);
-                                cheatPageOpen.value = cheatPagesMounted > 0;
+                                cheatPageMounted.value = cheatPagesMounted > 0;
                             });
                             const openArrange = (chapter?: string): void => execute(OPEN_ARRANGE_COMMAND, chapter ? {chapter} : {});
                             const openBeside = async (command: string, args: Readonly<Record<string, string>>, chapterId?: string): Promise<void> => {

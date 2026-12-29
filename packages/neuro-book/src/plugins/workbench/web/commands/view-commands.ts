@@ -109,11 +109,9 @@ function resultOf(result: LayoutResult): CommandResult<null> {
     return {ok: false, code: "invalid-args", reason: TEXT.rejected};
 }
 
-const isPlaced = (store: LayoutDocStore, viewId: string): boolean => findTab(store.actions.document(), viewKey(viewId)) !== null;
-
 /**
  * 这个视图此刻的“移动到”目标（输出 23），菜单（`WorkbenchShell.vue`）与命令面板第二步读同一份：目标表里此刻提交会被拒的（位置限制，views.md 输出 22）不列。
- * 视图不让移动、不在文档里时是 null。
+ * 视图不让移动、既不在文档里也不在视图目录里时是 null。
  */
 export function moveTargetsFor(store: LayoutDocStore, viewId: string): ReadonlyArray<MoveTarget> | null {
     return candidateTargets(store, viewId)?.filter((target) => store.actions.permitsMoveView(viewId, moveTargetItem(target).args)) ?? null;
@@ -127,7 +125,7 @@ const hasMoveTarget = (store: LayoutDocStore, viewId: string): boolean => candid
 
 async function pickAndMove(store: LayoutDocStore, quickPick: QuickPick): Promise<CommandResult<null>> {
     const {catalog} = store.state;
-    const movable = [...catalog.keys()].filter((viewId) => isPlaced(store, viewId) && hasMoveTarget(store, viewId));
+    const movable = [...catalog.keys()].filter((viewId) => hasMoveTarget(store, viewId));
     const pickedView = await quickPick.pick({
         title: TEXT.pickView,
         placeholder: TEXT.pickView,

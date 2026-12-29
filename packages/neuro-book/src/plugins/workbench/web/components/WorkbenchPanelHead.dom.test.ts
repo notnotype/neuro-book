@@ -70,17 +70,6 @@ const handle = () => document.querySelector<HTMLButtonElement>("[data-panel-tab]
 const shown = (): string | undefined => document.querySelector("[data-panel-tab]")?.textContent?.trim();
 
 describe("WorkbenchPanelHead 的标题区", () => {
-    it("并在右栏顶头里：标题写在顶头的那一格上，这里只画视图的动作；`afterTitle` 去宿主给的位置，视图知道自己在顶头里", async () => {
-        const after = document.body.appendChild(document.createElement("div"));
-        const {given} = mountHead({key: "nbook.agent.conversation:1", popup: null, align: "start"}, {bar: true, barAfter: after, titleInEntry: true, frameActions: []});
-        await waitUntil("交出位置", () => given.at(-1) != null);
-        expect(given.at(-1)).toMatchObject({bar: true, afterTitle: after});
-        expect(document.querySelector("[data-panel-tab]")).toBeNull();
-        expect(document.querySelector("[data-panel-head-title]")!.closest("[hidden]")).not.toBeNull();
-        await waitUntil("动作送进来", () => document.querySelector("[data-panel-head] [data-probe-more]") !== null);
-        expect(document.querySelector("[data-probe-more]")!.closest("[hidden]")).toBeNull();
-    });
-
     it("视图接管时：内容送进三列，标题按钮仍是拖动源、带工作台的 id 与拖动描述，名称是视图送进来的文字", async () => {
         const {given} = mountHead({key: "nbook.agent.conversation:1", popup: {expanded: false}});
         await waitUntil("交出位置、内容送进标题按钮", () => given.length === 1 && shown() === "第三章节奏调整");

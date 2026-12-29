@@ -19,14 +19,20 @@ const props = defineProps<{
 
 const runId = computed(() => (props.context.arg ?? "").trim());
 const handle = shallowRef<WorkflowRunHandle | null>(null);
+let releasePage: (() => void) | null = null;
 
 watch(runId, (id) => {
     if (handle.value?.run === id) return;
+    releasePage?.();
+    releasePage = null;
     handle.value?.release();
     handle.value = id === "" ? null : props.session.track(id);
+    if (id !== "") releasePage = props.session.trackPage(id);
 }, {immediate: true});
 
 onBeforeUnmount(() => {
+    releasePage?.();
+    releasePage = null;
     handle.value?.release();
 });
 

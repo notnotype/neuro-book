@@ -50,6 +50,21 @@ describe("底部面板“工作流”运行列表视图", () => {
     it("没有运行时写一句", () => {
         expect(show(WorkflowRunsView, {context, session: sampleRuns({empty: true, record: () => undefined}), onOpenRun: () => undefined}).text()).toContain("这部作品还没有工作流运行");
     });
+
+    it("主画布工作流运行页关闭或切走卸载后，底栏列表清除激活高亮", async () => {
+        const session = sampleRuns({record: () => undefined});
+        const list = show(WorkflowRunsView, {context, session, onOpenRun: () => undefined});
+        const page = mount(WorkflowRunPage, {
+            props: {context: pageContext(WAITING_RUN), session},
+            attachTo: document.body,
+            global: {provide: provideText(testTextPort("zh-CN", {"nbook.workflow": workflowCatalogs}))},
+        });
+        await flushPromises();
+        expect(list.get(`[data-run="${WAITING_RUN}"]`).attributes("aria-current")).toBe("true");
+        page.unmount();
+        await flushPromises();
+        expect(list.get(`[data-run="${WAITING_RUN}"]`).attributes("aria-current")).toBeUndefined();
+    });
 });
 
 describe("主画布“工作流运行”大图页", () => {

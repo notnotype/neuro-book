@@ -728,8 +728,6 @@ function headReserved(panelId: string): number {
     return headOwnReserve(panelId) + (region === null ? 0 : stripEntriesReserve(region));
 }
 
-/** 右栏顶头右端留给视图动作的宽：两枚按钮。 */
-const HEADER_ACTIONS_PX = 56;
 /**
  * 并进底部面板的入口条时入口占的宽：每个入口一份，加“更多”。标题入口宽度各不相同，按一个短标题估。
  * 按全部入口算，宁可多扣：少扣时视图动作按钮多画出来、被入口条裁掉，多扣时只是早一点收进“⋯”。
@@ -758,8 +756,7 @@ function stripWidthOf(region: PanelName): number | null {
 /** 视图的标题动作（docs/specs/workbench/views.md 输出 10、11）；Lab 里没有命令服务（没有 chrome）时没有。 */
 function viewActionsOf(viewId: string, panelId: string): TitleActionsModel {
     // 和头接管标题区按同一个宽（`headWidthOf`）：区域收起的那段过渡里两边都按显示着的时候算，动作不先收进“⋯”。
-    // 并在右栏顶头里时只有右端那一段，和右栏多宽无关。
-    const budget = mergedRegionOf(panelId) === "auxiliarybar" ? buttonBudget(HEADER_ACTIONS_PX, 0, Number.POSITIVE_INFINITY) : buttonBudget(headWidthOf(panelId), headReserved(panelId), Number.POSITIVE_INFINITY);
+    const budget = buttonBudget(headWidthOf(panelId), headReserved(panelId), Number.POSITIVE_INFINITY);
     return props.chrome?.viewActions(viewId, catalog.value.get(viewId)?.actions ?? [], resolver, instanceOf(viewId), budget) ?? NO_TITLE_ACTIONS;
 }
 
@@ -880,8 +877,6 @@ function panelViewHead(panelId: string): PanelViewHead | null {
     if (found === null) return null;
     const region = mergedRegionOf(panelId);
     const key = `${found.viewId}:${String(instances.generations.value.get(found.viewId) ?? 0)}`;
-    // 右栏的顶头不写视图的标题，再窄也接管：不然视图在自己的内容里又画一行头。
-    if (region === "auxiliarybar") return {key, popup: found.control.head.titlePopup.value, align: "start"};
     const room = region === null ? headWidthOf(panelId) : stripWidthOf(region) === null ? null : (stripWidthOf(region) as number) - stripEntriesReserve(region);
     const start = found.control.align === "start";
     const frame = start && workbenchMode.value === "scene" ? 0 : FRAME_BUTTON_PX * 2;
@@ -981,10 +976,8 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
     const fold = foldOf(panelId);
     const title = text(panelTitle(renderedDoc.value, catalog.value, panelId));
     const viewHead = panelViewHead(panelId);
-    const bar = mergedRegionOf(panelId) === "auxiliarybar";
     return {
         panelId,
-        bar,
         label: title,
         tabs: headTabs(panelId),
         active: renderedDoc.value.panels[panelId]?.active ?? null,
@@ -996,8 +989,7 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
         titleOnly: titleOnlyPanelIds.value.has(panelId),
         // 标题靠左的头在场景模式里右端归视图：浮动、最大化从标题的右键菜单与命令面板走。
         frameShown: isSceneIsland(panelId) || state.value.overlayPanel === panelId,
-        // 顶头里只留按下着的（回到正文、还原），浮动与最大化在那一格的右键菜单里。
-        frameActions: bar ? frameActionsOf(panelId).filter((action) => action.pressed === true) : isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId ? [] : frameActionsOf(panelId),
+        frameActions: isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId ? [] : frameActionsOf(panelId),
         viewHead,
         fold,
         foldLabel: fold === null ? "" : message(fold.collapsed ? "shell.fold.expand" : "shell.fold.collapse", {title}),
@@ -1085,14 +1077,9 @@ const moveMenuItems = computed((): ContextMenuItem[] => {
             item.action?.();
         },
     }));
-    // 右栏的顶头里没有框架按钮：正看着的视图从这里最大化。
-    const maximize: ContextMenuItem[] = owner !== null && home !== null && mergedRegionOf(home) === "auxiliarybar"
-        ? [{label: message("commands.nbook.view.toggle-panel-maximized.title"), action: () => run(TOGGLE_PANEL_MAXIMIZED_COMMAND, {panelId: home})}]
-        : [];
     // 从顶头与“更多”开的，先列搬到哪一边、浮动与恢复原位，再列并进哪个容器。
-    const placed = [...float, ...maximize];
     const inHeader = headerShown.value && owner !== null && containerRegion(doc.value, owner) === "auxiliarybar";
-    const sections = (inHeader ? [[...container, ...placed], reset, into, fresh] : [into, fresh, placed, reset, container]).filter((section) => section.length > 0);
+    const sections = (inHeader ? [[...container, ...float], reset, into, fresh] : [into, fresh, float, reset, container]).filter((section) => section.length > 0);
     return sections.flatMap((section, index) => (index === 0 ? section : [{separator: true}, ...section]));
 });
 
@@ -1253,8 +1240,6 @@ const headerLabels = computed(() => ({
     moreCurrent: (name: string) => message("shell.auxiliaryHeader.moreCurrent", {name}),
     moreWaiting: message("shell.auxiliaryHeader.moreWaiting"),
     waiting: (name: string, count: number) => message("shell.auxiliaryHeader.waiting", {name, count}),
-    roster: message("shell.auxiliaryHeader.roster"),
-    backToChat: message("shell.auxiliaryHeader.backToChat"),
     menu: message("shell.auxiliaryHeader.menu"),
     search: message("shell.auxiliaryHeader.search"),
     clear: message("shell.auxiliaryHeader.clear"),
@@ -1581,7 +1566,11 @@ function ghostOf(source: WorkbenchDragSource): {readonly label: string; readonly
     // 整窗本身就在跟手，没有拖影。
     if (source.kind === "panel") return null;
     if (source.kind === "container") {
-        const entry = toolEntries.value.find((item) => item.id === source.container);
+        const entry =
+            toolEntries.value.find((item) => item.id === source.container) ??
+            headerEntries.value.find((item) => item.id === source.container) ??
+            stripEntries.value.auxiliarybar.find((item) => item.id === source.container) ??
+            stripEntries.value.panel.find((item) => item.id === source.container);
         return entry === undefined ? null : {label: entry.label, ...(entry.icon === null ? {} : {icon: entry.icon})};
     }
     const editorTab = editorTabIdOf(source.tab);

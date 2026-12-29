@@ -24,8 +24,8 @@ const NO_PANELS: ReadonlySet<string> = new Set();
  * `headless` 是此刻叶里不画头的工具面板，内容从叶的上边开始：画成并成一行的分节（头在区域的入口条里，输出 47），以及视图自绘头的浮动窗
  * （docs/specs/workbench/views.md 输出 19 的“自绘头”，头是视图画在内容顶上的）。由表面给，它决定离开、最大化过渡里画成什么。
  */
-export function layoutContents(doc: LayoutDoc, editorHeadHeight: (panel: string) => number = () => 0, headless: ReadonlySet<string> = NO_PANELS): GridContentInput[] {
-    const headHeight = panelHeadHeights(doc);
+export function layoutContents(doc: LayoutDoc, editorHeadHeight: (panel: string) => number = () => 0, headless: ReadonlySet<string> = NO_PANELS, options?: {readonly auxiliaryStrip?: boolean}): GridContentInput[] {
+    const headHeight = panelHeadHeights(doc, options);
     return Object.entries(doc.panels).flatMap(([id, panel]): GridContentInput[] => {
         const insetTop = panel.role === "editor" ? editorHeadHeight(id) : headless.has(id) ? 0 : headHeight(id);
         // 空的编辑组也要一块内容：空态的提示在里面。
@@ -49,6 +49,8 @@ export interface VisibilityFacts {
     readonly merged?: ReadonlySet<string>;
     /** 收成窄轨的区域（投影的 `collapsedRails`）：锚记着收起，内容照样看得见。 */
     readonly railed?: ReadonlySet<PanelName>;
+    /** 右栏出现第一层区域切换栏（投影的 `strips` 含 `auxiliarybar`）：右栏顶节退为第二层紧凑头高。 */
+    readonly auxiliaryStrip?: boolean;
 }
 
 /** 投影里并进入口条的分节（输出 47）：它们的头在区域的入口条里。 */
@@ -69,7 +71,7 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
     const doc = hiddenRegionsAtZero(recorded);
     const visible = new Set<string>();
     const floating = new Set(doc.floats.map((float) => float.panel));
-    const headHeight = panelHeadHeights(doc);
+    const headHeight = panelHeadHeights(doc, {auxiliaryStrip: facts.auxiliaryStrip});
     for (const [id, panel] of Object.entries(doc.panels)) {
         // 浮动窗不在呈现尺寸里：活动标签就算可见，被别的窗盖住、别的面板最大化时也算（提案第 6 节）。
         if (panel.active !== null && floating.has(id)) {
@@ -235,11 +237,12 @@ export type MoveTarget =
     | {readonly kind: "reset"; readonly container: string};
 
 /**
- * “移动到”菜单与命令面板第二步的目标表，两处读同一份；视图不在文档里时是 null。按区域（侧栏、右栏、底部面板）、区域里按入口顺序列有成员的容器，跳过视图此刻所在的那个；
+ * “移动到”菜单与命令面板第二步的目标表，两处读同一份；视图既不在文档里也不在视图目录里时是 null（声明 `defaultPlaced: false` 的待命视图可按需建节落位）。
+ * 按区域（侧栏、右栏、底部面板）、区域里按入口顺序列有成员的容器，跳过视图此刻所在的那个；
  * 然后三个区域的新容器；视图不在它声明的容器（没声明的是隐式容器）时最后是“重置位置”（浮动着的不在任何容器里，也有）。可不可以移动由调用方按声明判。
  */
 export function moveTargetsOf(doc: LayoutDoc, viewId: string, views: ViewCatalog, containers: ContainerCatalog = NO_CONTAINERS): ReadonlyArray<MoveTarget> | null {
-    if (findTab(doc, viewKey(viewId)) === null) return null;
+    if (findTab(doc, viewKey(viewId)) === null && !views.has(viewId)) return null;
     const here = viewSection(doc, viewId)?.container ?? null;
     const into = VIEW_LOCATIONS.flatMap((region) => regionContainers(doc, region).flatMap((container): MoveTarget[] => {
         const label = container.id === here ? null : containerLabel(container, views, containers);

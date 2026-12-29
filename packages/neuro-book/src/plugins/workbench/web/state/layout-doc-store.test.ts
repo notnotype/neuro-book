@@ -29,6 +29,8 @@ import {BUSY_LAYOUT_CATALOG, openLayoutDoc} from "../testing/layout-doc";
 import {regionContainers, regionSections, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
 import {PANEL_HEAD_HEIGHT} from "./layout-constraints";
+import {layoutContents} from "./layout-present";
+import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
 import type {ViewCatalog} from "../views/registry";
 import {createLayoutPolicy} from "./layout-constraints";
 import type {LayoutDocStore} from "./layout-doc-store";
@@ -1661,6 +1663,26 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
             expect(containersIn(store.actions.document(), "auxiliarybar").map(([id]) => id)).toEqual([X1]);
             expect(anchorOf(store, "auxiliarybar")?.rail).toBeUndefined();
             expect(anchorOf(store, "sidebar")?.rail).toBeUndefined();
+        });
+
+        it("IDE 右栏单容器顶节 insetTop 为 46px，迁入第二个容器出现第一层区域栏后退为 34px", async () => {
+            const w = await world();
+            const singleCatalog: ViewCatalog = new Map([
+                ["test.side", {title: {"zh-CN": "文件", "en-US": "Files"}, icon: "i-a", location: "sidebar", layout: "scroll"}],
+                ["test.chat", {title: {"zh-CN": "对话", "en-US": "Chat"}, icon: "i-b", location: "auxiliarybar", layout: "fill"}],
+                ["test.extra", {title: {"zh-CN": "此刻与设定", "en-US": "Radar"}, icon: "i-c", location: "auxiliarybar", layout: "fill", defaultPlaced: false}],
+            ]);
+            const {store} = await openLayoutDoc(w, "w", "c", false, singleCatalog);
+            const chatPanel = sectionOf(store, "test.chat");
+            const singleProj = store.actions.presentation();
+            expect(singleProj.strips.some((strip) => strip.region === "auxiliarybar")).toBe(false);
+            expect(layoutContents(store.actions.document(), () => 0, new Set(), {auxiliaryStrip: singleProj.strips.some((strip) => strip.region === "auxiliarybar")}).find((item) => item.leaf === chatPanel)?.insetTop).toBe(SHELL_ISLAND_HEAD_HEIGHT);
+
+            expect(store.actions.moveView("test.extra", {newContainerIn: "auxiliarybar"}).ok).toBe(true);
+            const multiProj = store.actions.presentation();
+            expect(multiProj.strips.some((strip) => strip.region === "auxiliarybar")).toBe(true);
+            const extraPanel = sectionOf(store, "test.extra");
+            expect(layoutContents(store.actions.document(), () => 0, new Set(), {auxiliaryStrip: multiProj.strips.some((strip) => strip.region === "auxiliarybar")}).find((item) => item.leaf === extraPanel)?.insetTop).toBe(SHELL_AUXILIARY_TIER2_HEAD_HEIGHT);
         });
     });
 });

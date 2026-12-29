@@ -573,8 +573,6 @@ export interface ViewHeadSlots {
     readonly end: object;
     /** 标题按钮本身：浮层锚在它上面，关掉后焦点回到它。 */
     readonly handle: object;
-    /** 头并在右栏的顶头里：只有右端一小段，正在和谁说话由顶头写。视图据此少送几样。 */
-    readonly bar?: boolean;
 }
 
 /**
@@ -599,9 +597,9 @@ export const VIEW_ENTRY: unique symbol = Symbol("nbook.workbench/view-entry");
 
 /** 都可以不给：不给的按视图的声明画。 */
 export interface ViewEntryFace {
-    /** 代替视图的标题：此刻在和谁说话。 */
+    /** 预留给后续批次的视图摘要标题（如当前对话对象）；当前 IDE 右栏第一层区域切换栏严格只用容器/工具声明名，不消费此项。 */
     readonly title?: DisplayText;
-    /** 头像地址，代替图标。 */
+    /** 预留给后续批次（Batch 2 高频 Bot 快切槽等）的头像地址；当前 IDE 右栏第一层区域切换栏不消费此项。 */
     readonly avatar?: string | null;
     /** “更多”菜单里的第二行：此刻的状况。 */
     readonly detail?: DisplayText | null;

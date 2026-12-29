@@ -213,7 +213,12 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
             const page = pageOf(addressOf(key) ?? "");
             return page !== null && scenes.state.scenes.some((entry) => entry.declaration.stageSurface === page);
         };
-        const taken = Object.fromEntries(Object.entries(now.actives).filter(([panel, key]) => inScope(of, key) || (panel === guest && !staged(key))));
+        // 目标场景的按需右岛已托管该视图对应的分屏页（如写作景的 `nbook.plot.chapter-cheat`）时，不作为 guest 带入，避免叠出双份。
+        const auxHosted = (key: string): boolean => {
+            const page = pageOf(addressOf(key) ?? "");
+            return page !== null && (of.declaration.onDemandAuxViews ?? []).includes(page);
+        };
+        const taken = Object.fromEntries(Object.entries(now.actives).filter(([panel, key]) => inScope(of, key) || (panel === guest && !staged(key) && !auxHosted(key))));
         return {
             actives: {...kept?.actives, ...taken},
             current: now.current !== null && now.current in taken ? now.current : (kept?.current ?? null),

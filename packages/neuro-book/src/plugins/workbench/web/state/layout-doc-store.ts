@@ -451,7 +451,16 @@ function defineLayoutDocStore(bound: boolean) {
         }
 
         /** 有效可见的标签键（输出 17）。 */
-        const visibleTabs = computed(() => effectiveVisibleTabs(effectiveDoc.value, {sizes: presented.value, preview: preview.value, removed: allRemoved.value, maximized: effectiveMaximized.value, fillers: projection.value.fillers, merged: mergedSections(projection.value), railed: projection.value.collapsedRails}));
+        const visibleTabs = computed(() => effectiveVisibleTabs(effectiveDoc.value, {
+            sizes: presented.value,
+            preview: preview.value,
+            removed: allRemoved.value,
+            maximized: effectiveMaximized.value,
+            fillers: projection.value.fillers,
+            merged: mergedSections(projection.value),
+            railed: projection.value.collapsedRails,
+            auxiliaryStrip: projection.value.strips.some((strip) => strip.region === "auxiliarybar"),
+        }));
 
         async function save(): Promise<void> {
             if (timer !== null) clearTimeout(timer);

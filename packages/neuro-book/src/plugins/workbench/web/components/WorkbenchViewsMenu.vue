@@ -203,7 +203,7 @@ function onOpenChange(open: boolean): void {
     height: min(372px, calc(var(--reka-popover-content-available-height) - 30px));
     min-height: 200px;
     padding: 0;
-    border-radius: 14px;
+    border-radius: var(--radius-dialog);
     overflow: hidden;
 }
 </style>
@@ -226,10 +226,10 @@ function onOpenChange(open: boolean): void {
     gap: 6px;
     height: 32px;
     padding: 0 6px 0 9px;
-    border-radius: 8px;
+    border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--text-main) 5.5%, transparent);
     color: var(--text-muted);
-    transition: background-color var(--motion-fast), box-shadow var(--motion-fast);
+    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .workbench-views-menu__search:focus-within {
@@ -250,7 +250,7 @@ function onOpenChange(open: boolean): void {
     outline: none;
     background: transparent;
     color: var(--text-main);
-    font-size: 13px;
+    font-size: var(--text-sm);
 }
 
 .workbench-views-menu__search input::placeholder {
@@ -261,10 +261,10 @@ function onOpenChange(open: boolean): void {
     display: grid;
     flex: none;
     place-items: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 5px;
-    font-size: 12px;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-control);
+    font-size: var(--text-xs);
 }
 
 .workbench-views-menu__clear:hover {
@@ -287,7 +287,7 @@ function onOpenChange(open: boolean): void {
 .workbench-views-menu__group {
     padding: 8px 8px 4px;
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     font-weight: 600;
 }
 
@@ -296,8 +296,8 @@ function onOpenChange(open: boolean): void {
     align-items: center;
     height: 42px;
     padding-inline-end: 8px;
-    border-radius: 9px;
-    transition: background-color var(--motion-fast);
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .workbench-views-menu__row:hover {
@@ -318,7 +318,7 @@ function onOpenChange(open: boolean): void {
     min-width: 0;
     height: 100%;
     padding-inline-start: 8px;
-    border-radius: 9px;
+    border-radius: var(--radius-control);
     text-align: start;
 }
 
@@ -344,7 +344,7 @@ function onOpenChange(open: boolean): void {
     gap: 6px;
     min-width: 0;
     color: var(--text-main);
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     line-height: 18px;
 }
@@ -362,7 +362,7 @@ function onOpenChange(open: boolean): void {
 
 .workbench-views-menu__detail {
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     line-height: 15px;
 }
 
@@ -385,11 +385,11 @@ function onOpenChange(open: boolean): void {
     place-items: center;
     width: 24px;
     height: 24px;
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     color: var(--text-muted);
-    font-size: 13px;
+    font-size: var(--text-sm);
     opacity: 0;
-    transition: opacity var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
+    transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .workbench-views-menu__row:hover .workbench-views-menu__act,

@@ -361,8 +361,6 @@
             "moreCurrent": "{{name}}, more views",
             "waiting": "{{name}}, {{count}} waiting for you",
             "moreWaiting": "More, something is waiting for you",
-            "roster": "Show all bots and chats",
-            "backToChat": "Back to chat",
             "menu": "More views",
             "search": "Filter tools and plugins…",
             "clear": "Clear filter",

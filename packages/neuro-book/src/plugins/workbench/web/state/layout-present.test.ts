@@ -10,7 +10,7 @@ import type {ContainerCatalog} from "./containers";
 import type {VisibilityFacts} from "./layout-present";
 import {effectiveVisibleTabs, focusLandings, isSoleWindow, layoutContents, layoutStructureKey, moveTargetsOf, panelTitle, regionEntries, regionEntryIntent, regionVisible, standbyViews, titleOnlyPanels} from "./layout-present";
 import {createLayoutPolicy, PANEL_HEAD_HEIGHT} from "./layout-constraints";
-import {SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
+import {SHELL_AUXILIARY_TIER2_HEAD_HEIGHT, SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
 import type {ViewCatalog} from "../views/registry";
 
 const CATALOG: ViewCatalog = new Map([
@@ -73,6 +73,12 @@ describe("内容项", () => {
         const contents = layoutContents(doc(), () => 0, new Set([CHAT]));
         expect(contents.filter((item) => item.leaf === CHAT).map((item) => item.insetTop)).toEqual([0]);
         expect(contents.filter((item) => item.leaf === FILES).map((item) => item.insetTop)).toEqual([SHELL_ISLAND_HEAD_HEIGHT]);
+    });
+
+    test("IDE 右栏多视图出现第一层区域切换栏时，右栏顶节内容 insetTop 退为 34px（单容器为 46px）", () => {
+        expect(layoutContents(doc()).find((item) => item.leaf === CHAT)?.insetTop).toBe(SHELL_ISLAND_HEAD_HEIGHT);
+        expect(layoutContents(doc(), () => 0, new Set(), {auxiliaryStrip: true}).find((item) => item.leaf === CHAT)?.insetTop).toBe(SHELL_AUXILIARY_TIER2_HEAD_HEIGHT);
+        expect(layoutContents(doc(), () => 0, new Set(), {auxiliaryStrip: true}).find((item) => item.leaf === FILES)?.insetTop).toBe(SHELL_ISLAND_HEAD_HEIGHT);
     });
 
     test("视图自绘头的浮动窗：外壳把它放进不画头的集合时内容从窗口顶上开始（上边距 0）；窗里成了标签条（不再只写标题）、头回来，上边距换回面板头那一条（views 输出 19 的“自绘头”）", () => {
@@ -211,6 +217,12 @@ describe("有效可见", () => {
         const short = {...SIZES, [CHAT]: {width: 300, height: 20}};
         expect(effectiveVisibleTabs(doc(), {...FACTS, sizes: short}).has("view:chat")).toBe(false);
         expect(effectiveVisibleTabs(doc(), {...FACTS, sizes: short, merged: new Set([CHAT])}).has("view:chat")).toBe(true);
+    });
+
+    test("右栏多视图带第一层区域栏时，有效可见按 34px 第二层头高判定内容空间", () => {
+        const tight = {...SIZES, [CHAT]: {width: 300, height: 40}};
+        expect(effectiveVisibleTabs(doc(), {...FACTS, sizes: tight}).has("view:chat")).toBe(false);
+        expect(effectiveVisibleTabs(doc(), {...FACTS, sizes: tight, auxiliaryStrip: true}).has("view:chat")).toBe(true);
     });
 
     test("区域从零拉回时按拖动中的几何：还没松手，内容就出现（输出 12）", () => {
@@ -454,6 +466,22 @@ describe("移动到的目标（输出 23、41）", () => {
         expect(rows(moveTargetsOf(defaultLayoutDoc(grouped, groups), "chat", grouped, groups)).slice(0, 2)).toEqual([
             ["container", group, "sidebar", {"zh-CN": "项目", "en-US": "Project"}],
             ["container", "view:output", "panel", {"zh-CN": "输出", "en-US": "Output"}],
+        ]);
+    });
+
+    test("defaultPlaced: false 未落位待命视图也可被 moveTargetsOf 列出目标", () => {
+        const withStandby: ViewCatalog = new Map([
+            ...CATALOG,
+            ["nbook.roleplay.radar", {title: {"zh-CN": "此刻与设定", "en-US": "Radar"}, icon: "i-radar", location: "auxiliarybar", layout: "fill", defaultPlaced: false}],
+        ]);
+        const current = defaultLayoutDoc(withStandby);
+        expect(findTab(current, "view:nbook.roleplay.radar")).toBeNull();
+        expect(rows(moveTargetsOf(current, "nbook.roleplay.radar", withStandby))).toEqual([
+            ["container", "view:files", "sidebar", {"zh-CN": "文件", "en-US": "Files"}],
+            ["container", "view:outline", "sidebar", {"zh-CN": "大纲", "en-US": "Outline"}],
+            ["container", "view:chat", "auxiliarybar", {"zh-CN": "对话", "en-US": "Chat"}],
+            ["container", "view:output", "panel", {"zh-CN": "输出", "en-US": "Output"}],
+            ...FRESH,
         ]);
     });
 });

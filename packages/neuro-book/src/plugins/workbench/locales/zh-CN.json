@@ -361,8 +361,6 @@
             "moreCurrent": "{{name}}，更多视图",
             "waiting": "{{name}}，{{count}} 件等你处理",
             "moreWaiting": "更多，有事等你处理",
-            "roster": "打开全部 Bot 与会话",
-            "backToChat": "回到对话",
             "menu": "更多视图",
             "search": "筛选工具与插件…",
             "clear": "清除筛选",

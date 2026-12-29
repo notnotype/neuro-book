@@ -11,11 +11,14 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
+import {computed, watch} from "vue";
+
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
+import {publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {notificationsKey, VIEW_ENTRY, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewEntryFace, ViewEntryOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
@@ -65,7 +68,7 @@ export const workflowBrowserPlugin: PluginDefinition = {
         location: "browser",
         // 启动即激活：对话里的卡片、别的插件的胶囊都要跟着窗口一起有。
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: notificationsKey}, {key: commandServiceKey}, {key: windowProjectKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: notificationsKey}, {key: commandServiceKey}, {key: windowProjectKey, required: false}, {key: publicStateKey, required: false}],
         provides: [workflowRunsUiKey],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: WORKFLOW_VIEW, declaration: VIEW_DECLARATION},
@@ -90,6 +93,25 @@ export const workflowBrowserPlugin: PluginDefinition = {
                 report: (message) => diagnostics.record({level: "warn", event: "workflow.window", message, source: {plugin: descriptor.id}}),
             });
             const session = createRunsUiSession({store, bound: project !== null});
+            // 主画布分屏切去章节正文或其他页面时同步清除/恢复底栏列表激活高亮。
+            const stateResolved = await context.services.resolve(publicStateKey);
+            if (stateResolved.status === "resolved") {
+                const state = stateResolved.instance;
+                const readText = (key: string): string => {
+                    const entry = state.read(key);
+                    return entry.status === "ready" && typeof entry.value === "string" ? entry.value : "";
+                };
+                const activePageType = computed(() => readText(EDITOR_ACTIVE_PAGE_TYPE_KEY));
+                const activeDocument = computed(() => readText(EDITOR_ACTIVE_DOCUMENT_KEY));
+                context.onStop(watch([activePageType, activeDocument], ([pageType, doc], [prevPageType, prevDoc]) => {
+                    if (pageType === WORKFLOW_RUN_PAGE) {
+                        const mounted = session.activeMountedRun();
+                        if (session.opened.value === null && mounted !== null) session.show(mounted, null);
+                    } else if (prevPageType === WORKFLOW_RUN_PAGE || (doc !== "" && doc !== prevDoc)) {
+                        session.show(null);
+                    }
+                }));
+            }
             const show = async (run: string, node: string | null) => {
                 session.show(run, node);
                 return await commands.execute(OPEN_PAGE_COMMAND, {id: WORKFLOW_RUN_PAGE, arg: run}, {source: "user"});
