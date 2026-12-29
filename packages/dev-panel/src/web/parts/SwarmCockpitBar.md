@@ -4,49 +4,67 @@
 
 # SwarmCockpitBar
 
-蜂群实时总控面板的全局驾驶舱顶栏与核心指标条：显示 Run 生命周期状态、数据源（隔离账本 / 只读待命配置）、连接健康灯与最后同步时间、Merge Train 首屏摘要、全局暂停/恢复与新增需求入口，以及并行席位、三池预算消耗进度（含历史借记与独立审计）、宿主机遥测 + Gate B 租约和渠道额度水位四栏指标。
+蜂群总控台（`/swarm/:workId`）的 R2 单条器械顶栏、单行直白态势/因果解读眉栏与顶栏右锚定「运行脉搏与配额水位」毛玻璃轻浮层。
 
 ## 布局
 
-两段垂直排布：上段为标题、状态标、连接健康灯与快捷控制按钮（390px 窄屏自动换行，不横向溢出），紧随固定高度状态占位行（含首屏 Merge Train 摘要）；下段为一块无套娃的单表面四列指标带（宽屏四列由显式发丝竖线分隔，中屏 2×2 十字分隔，窄屏一列横线分隔）。断线或陈旧时，状态条原地呈现提示文本，不插拔文档流推动下方布局。
+- **单条器械顶栏（`52px`，`--bg-sidebar` 底色，`1px` `--divider` 底线）**：
+  - 左侧：可选展开导航按钮、返回所属 Work 真实链接、衬线主标题 `h1`（`--font-display`，单行截断防挤压）、无灰底槽三视角切换器（`并行泳道`、`视觉展板 N`、`四级架构`，相邻项切换 `0px` 位移）。
+  - 右侧：单行运行脉搏圆角微胶囊（席位 / 预算 / 首桶配额（窄于 `1260px` 自动收起防横溢）/ 总装进度）、原语申购状态胶囊（区分 `N 待批` / `N 查重` / `已清`）、昼夜纸墨切换钮、全屏唯一实心主按钮 `+ 新增需求`。
+- **单行态势与因果解读眉栏（`36px`，`--bg-main` 底色，零文档流挤动）**：
+  - 左侧预挂 `role="status"`：常态显示直白人话概况或连接/只读说明，悬停/选中节点时原地切换为上下游因果人话解读。
+  - 右侧：数据源轻标识（`隔离账本 / 待命配置`）与 `同步 HH:MM:SS` 立即刷新按钮。
+- **运行脉搏轻浮层**：固定锚定在顶栏右下方（`top-right` 缩放淡入，不推挤下方泳道画布），分层呈现双闸滞回宿主机内存/负载/Swap 与 Gate B 重计算租约、三池预算 + 独立审计池 + 历史借记、以及全部模型配额桶的 `5h / 7d` 水位条。
 
 ## 交互
 
-- 点返回链接回所属 Work 页（普通左键发 `navigate`）。
-- 点“刷新”立即重拉状态；点“暂停调度 / 恢复调度”发全局控制意图；点“新增需求”打开插单表单。
-- 连接健康态（`connectionHealth`）与在途标志（`syncing`）分离：断线/陈旧重试在途期间不解锁写按钮，并给出停用原因。
+- 点击主视角切换项发出 `update:activeView`。
+- 点击「运行脉搏」或「原语申购」胶囊发出 `toggle-popover("pulse" | "cr")`。
+- 点击昼夜切换发出 `toggle-appearance`；点击 `+ 新增需求` 发出 `open-inject`；点击同步时间发出 `refresh`。
+- 点击返回链接普通左键发出 `navigate`，中键或带修饰键保留浏览器原生新开标签页。
 
 ## 数据
 
 ```ts
-import type {SwarmApiStateData} from "../host/swarm.js";
+import type {SwarmApiStateData, SwarmMainViewMode} from "../host/swarm.js";
 
 interface SwarmCockpitBarProps {
     data: SwarmApiStateData;
+    activeView: SwarmMainViewMode;
+    focusNodeId: string | null;
+    visualNodesCount: number;
+    readyCrCount: number;
+    auditCrCount: number;
+    openPopover: "pulse" | "cr" | "receipts" | "cmdTarget" | null;
+    appearance: "light" | "dark";
+    canExpandNav?: boolean;
     connectionHealth: "live" | "paused_hidden" | "stale" | "error";
     syncing: boolean;
     lastSyncedAt: string | null;
     pollError: string | null;
-    busyIntent: string | null;
+    canWrite: boolean;
+    writeDisabledReason: string | null;
 }
 
 interface SwarmCockpitBarEmits {
+    (event: "update:activeView", value: SwarmMainViewMode): void;
+    (event: "toggle-popover", name: "pulse" | "cr"): void;
+    (event: "toggle-appearance"): void;
+    (event: "expand-nav"): void;
     (event: "navigate", href: string): void;
     (event: "refresh"): void;
-    (event: "toggle-pause"): void;
     (event: "open-inject"): void;
 }
 ```
 
-无插槽与 expose；attrs 落到根节点。
+无插槽与 expose；未声明 attrs 落到根容器。
 
 ## 状态
 
-- 同步中：刷新图标旋转；按钮外框与健康灯语义不被冲掉。
-- 断线/陈旧：健康灯转告警/危险色，保留上一份指标数据，控制按钮禁用并在同行交代原因。
-- 预算进度条：各池实色段表示已耗与预留占比，浅底表示剩余可用额度，与 `aria-valuenow` 口径一致。
-- 颜色与边框过渡使用 `--motion-fast` 与 `--ease-layout`，不使用 `transition-all`。
+- 轻浮层开合使用 `--motion-fast` 与 `--ease-layout` 过渡 `opacity, transform`（`transform-origin: top right`）；`prefers-reduced-motion: reduce` 下取消缩放位移仅保留淡入淡出。
+- 5 秒后台轮询刷新时时间戳与数值 `0ms` 原地静默更新，不重排不抢焦点。
+- 断线或只读不可写时禁用 `+ 新增需求` 并在眉栏及 `title` 说明原因。
 
 ## 不支持
 
-- 不直接发网络请求或操作轮询计时器；状态与动作全部经 props/emits 由宿主页面驱动。
+- 不直接发网络请求、不读写 `localStorage`、不操作轮询计时器。

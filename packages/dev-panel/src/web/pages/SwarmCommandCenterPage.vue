@@ -1,29 +1,23 @@
 <script setup lang="ts">
-import {
-    Checkbox,
-    ChoiceGroup,
-    Field,
-    Input,
-    ModalDialog,
-    NumberInput,
-    Select,
-    Textarea,
-    type ChoiceGroupOption,
-    type ChoiceGroupValue,
-} from "@notnotype/nb-ui/components";
-import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, inject, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import {ApiError, getJson, sendJson} from "../host/api.js";
+import {writeAppearance} from "../host/prefs.js";
+import {SHELL_HEADER_KEY} from "../host/shell-header.js";
 import {isEditableTarget} from "../host/shortcuts.js";
 import {
     formatCommandError,
     generateCommandId,
+    getChangeApprovalGate,
+    isTerminalChangeStatus,
     pickDefaultNodeId,
     shouldAcceptSnapshot,
     type SwarmApiStateData,
     type SwarmCommandPayload,
     type SwarmCommandResponse,
+    type SwarmMainViewMode,
 } from "../host/swarm.js";
+import {applyAppearance, currentTheme} from "../host/theme.js";
 import LoadState from "../parts/LoadState.vue";
 import SwarmChangeRequests, {type ChangeDecisionReceipt} from "../parts/SwarmChangeRequests.vue";
 import SwarmCockpitBar from "../parts/SwarmCockpitBar.vue";
@@ -32,29 +26,38 @@ import SwarmTopologyView from "../parts/SwarmTopologyView.vue";
 import SwarmVisualCompare from "../parts/SwarmVisualCompare.vue";
 
 /**
- * 通用原生蜂群实时视觉总控页（`/swarm/:workId`）。
- * - 每 5 秒顺序轮询 `GET /api/swarm/:workId/state`，标签页隐藏自动暂停；
+ * 通用原生蜂群实时视觉总控台（`/swarm/:workId`，R2 融合定稿 Stage 2 实装）：
+ * - 单骨架铺满视口（52px 器械顶栏 + 36px 单行态势/因果解读眉栏 + 唯一主滚动槽 + 右侧宽幅检视抽屉 + 贴底唯一毛玻璃指挥条）；
+ * - 每 5 秒顺序轮询 `GET /api/swarm/:workId/state`（0ms 静默更新，隐藏标签页自动暂停）；
  * - 连接健康态（`connectionHealth`）与请求在途标志（`syncing`）分离，断线重连期间绝不误解锁写操作；
  * - 按 `runId + source + stateRevision` 拒收乱序与退步回包；
- * - 所有写操作统一走同源 `POST /api/swarm/:workId/command`（带 CSRF），按载荷签名复用 `commandId` 保障端到端幂等。
+ * - 所有写动作走同源 `POST /api/swarm/:workId/command`，按动作+载荷签名复用 `commandId` 保障端到端真幂等。
  */
 const props = defineProps<{workId: string}>();
 const router = useRouter();
+const shellHeader = inject(SHELL_HEADER_KEY, null);
 
 const POLL_INTERVAL_MS = 5_000;
 
 const data = ref<SwarmApiStateData | null>(null);
 const loading = ref(true);
 const loadError = ref<ApiError | null>(null);
-// M1：健康态与在途标志分离
 const connectionHealth = ref<"live" | "paused_hidden" | "stale" | "error">("live");
 const syncing = ref(false);
 const pollError = ref<string | null>(null);
 const lastSyncedAt = ref<string | null>(null);
 
+const activeView = ref<SwarmMainViewMode>("swimlane");
+const hoveredNodeId = ref<string | null>(null);
 const selectedNodeId = ref<string | null>(null);
-const viewMode = ref<"dag" | "org">("dag");
+const drawerOpen = ref(false);
+const openPopover = ref<"pulse" | "cr" | "receipts" | "cmdTarget" | null>(null);
+
+const cmdTargetId = ref<string>("global");
+const cmdPinnedManual = ref(false);
+
 const visualCompareRef = ref<InstanceType<typeof SwarmVisualCompare> | null>(null);
+const commandDockRef = ref<InstanceType<typeof SwarmCommandInbox> | null>(null);
 
 const busyIntent = ref<string | null>(null);
 const busyRequestId = ref<string | null>(null);
@@ -62,6 +65,9 @@ const crReceipts = ref<Record<string, ChangeDecisionReceipt>>({});
 const inboxSubmitting = ref(false);
 const inboxDraftResetTick = ref(0);
 const lastInboxReceipt = ref<{ok: boolean; text: string} | null>(null);
+
+let drawerReturnFocusEl: HTMLElement | null = null;
+let popoverReturnFocusEl: HTMLElement | null = null;
 
 /** M2：按动作与载荷签名缓存待发送的 `commandId`，失败重试复用同一键保障后端真幂等；成功或改载荷后自动换新。 */
 const pendingCommandIds = new Map<string, string>();
@@ -92,10 +98,6 @@ const injectMigrationPlan = ref("");
 const injectStatusError = ref("");
 const injectBusy = ref(false);
 
-const injectKindOptions: ChoiceGroupOption[] = [
-    {value: "owner_feature", label: "业务新需求（owner_feature）", iconClass: "i-lucide-sparkles"},
-    {value: "owner_core", label: "Tier 0 核心插单（owner_core）", iconClass: "i-lucide-layers"},
-];
 const teamSelectOptions = computed(() =>
     (data.value?.topology.organization.l1DomainTeams ?? []).map((t) => ({
         value: t.teamId,
@@ -103,7 +105,6 @@ const teamSelectOptions = computed(() =>
     })),
 );
 
-// M1：写权限统一由连接健康态与隔离区状态决定
 const canWrite = computed(() =>
     Boolean(data.value?.isolatedWritable)
     && connectionHealth.value !== "error"
@@ -119,7 +120,6 @@ const writeDisabledReason = computed(() => {
     return null;
 });
 
-// S5：严格校验 1..64 整数席次，不静默篡改用户输入
 const parsedInjectCalls = computed<number | null>(() => {
     const raw = injectCalls.value.trim();
     if (!/^\d+$/u.test(raw)) return null;
@@ -131,7 +131,6 @@ const parsedInjectCalls = computed<number | null>(() => {
 const injectDirty = computed(() =>
     injectTitle.value.trim() !== "" || injectDescription.value.trim() !== "" || injectMigrationPlan.value.trim() !== "",
 );
-// M1 + S5：弹窗提交按钮同时检查 canWrite 与席次整数合法性
 const injectConfirmDisabled = computed(() => {
     if (!canWrite.value || injectBusy.value) return true;
     if (!injectTitle.value.trim() || !injectDescription.value.trim()) return true;
@@ -140,16 +139,109 @@ const injectConfirmDisabled = computed(() => {
     return false;
 });
 
-function onInjectKindChange(value: ChoiceGroupValue): void {
-    if (value === "owner_feature" || value === "owner_core") injectKind.value = value;
+// ---- 顶栏动态汇总计数 ----
+const visualNodesCount = computed(() => {
+    if (!data.value) return 0;
+    const cats = data.value.evidenceUrls.captureCategories;
+    return data.value.snapshot.nodes.filter((n) =>
+        (n.visualEvidence?.latestCaptures ?? []).some((c) => (cats[c.captureId] ?? "real") === "real"),
+    ).length;
+});
+
+const crCounts = computed(() => {
+    if (!data.value) return {ready: 0, audit: 0};
+    const detailMap = new Map(data.value.changeRequestDetails.map((d) => [d.requestId, d]));
+    let ready = 0;
+    let audit = 0;
+    for (const cr of data.value.snapshot.changeRequests) {
+        if (isTerminalChangeStatus(cr.status)) continue;
+        if (getChangeApprovalGate(cr, detailMap.get(cr.requestId)).canApprove) ready += 1;
+        else audit += 1;
+    }
+    return {ready, audit};
+});
+
+const focusNodeId = computed(() =>
+    hoveredNodeId.value ?? (drawerOpen.value ? selectedNodeId.value : null),
+);
+
+const canExpandNav = computed(() =>
+    Boolean(shellHeader && (shellHeader.narrow.value || shellHeader.navFolded.value)),
+);
+
+function handleExpandNav(): void {
+    if (!shellHeader) return;
+    if (shellHeader.narrow.value) shellHeader.openDrawer();
+    else shellHeader.expandNav();
+}
+
+function toggleAppearanceMode(): void {
+    const next = currentTheme.value === "dark" ? "light" : "dark";
+    writeAppearance(next);
+    applyAppearance(next);
+}
+
+function togglePopover(name: "pulse" | "cr" | "receipts" | "cmdTarget"): void {
+    if (openPopover.value === name) {
+        openPopover.value = null;
+    } else {
+        popoverReturnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        openPopover.value = name;
+    }
+}
+
+function closePopover(restoreFocus = false): void {
+    if (!openPopover.value) return;
+    openPopover.value = null;
+    if (restoreFocus && popoverReturnFocusEl) {
+        popoverReturnFocusEl.focus({preventScroll: true});
+    }
+    popoverReturnFocusEl = null;
+}
+
+function openInspector(nodeId: string): void {
+    if (!drawerOpen.value) {
+        drawerReturnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    selectedNodeId.value = nodeId;
+    drawerOpen.value = true;
+    openPopover.value = null;
+    if (!cmdPinnedManual.value) {
+        cmdTargetId.value = nodeId;
+    }
+}
+
+function closeInspector(restoreFocus = false): void {
+    if (!drawerOpen.value) return;
+    drawerOpen.value = false;
+    if (!cmdPinnedManual.value) {
+        cmdTargetId.value = "global";
+    }
+    if (restoreFocus && drawerReturnFocusEl) {
+        drawerReturnFocusEl.focus({preventScroll: true});
+    }
+    drawerReturnFocusEl = null;
+}
+
+function handlePickCommandTarget(targetId: string, manualPin: boolean): void {
+    cmdTargetId.value = targetId;
+    cmdPinnedManual.value = manualPin;
+    openPopover.value = null;
 }
 
 function openInjectDialog(): void {
+    if (!canWrite.value) return;
+    openPopover.value = null;
     injectStatusError.value = "";
     if (!injectTeamId.value && teamSelectOptions.value.length > 0) {
         injectTeamId.value = teamSelectOptions.value[0]!.value;
     }
     injectOpen.value = true;
+}
+
+function closeInjectDialog(): void {
+    if (injectBusy.value) return;
+    injectOpen.value = false;
 }
 
 function resetInjectForm(): void {
@@ -190,7 +282,6 @@ function scheduleNextPoll(): void {
 async function pollOnce(options: {forceFresh?: boolean} = {}): Promise<void> {
     if (unmounted) return;
     if (inFlightPromise) {
-        // S4：写命令 202 后若已有在途旧 GET，排一次立即补拉而不等下个 5s 周期
         if (options.forceFresh) rerunAfterFlight = true;
         return inFlightPromise;
     }
@@ -225,6 +316,10 @@ async function pollOnce(options: {forceFresh?: boolean} = {}): Promise<void> {
                 data.value = res.data;
                 if (!selectedNodeId.value || !res.data.snapshot.nodes.some((n) => n.nodeId === selectedNodeId.value)) {
                     selectedNodeId.value = pickDefaultNodeId(res.data);
+                }
+                if (cmdTargetId.value !== "global" && !res.data.snapshot.nodes.some((n) => n.nodeId === cmdTargetId.value)) {
+                    cmdTargetId.value = "global";
+                    cmdPinnedManual.value = false;
                 }
             }
             loading.value = false;
@@ -272,34 +367,90 @@ function onVisibilityChange(): void {
     }
 }
 
-// ---- M5：键盘快捷操作不劫持修饰键、ViewSwitch 漫游、按钮与弹层焦点 ----
+// ---- M5：全局键盘快捷导航守卫（绝不劫持 Alt+←，严格过滤输入框与控件焦点） ----
 const INTERACTIVE_KEY_GUARD = "button, a, summary, [role='radio'], [role='radiogroup'], [role='tab'], [role='tablist'], [role='menuitem'], [role='option'], [role='checkbox'], [role='switch'], [role='dialog'], [role='alertdialog']";
 
+function onDocumentClick(): void {
+    if (openPopover.value) {
+        closePopover(false);
+    }
+}
+
 function onKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    if (event.defaultPrevented || event.isComposing) return;
+
+    // 唯一允许的修饰键快捷：⌘K / Ctrl+K 聚焦底部悬浮指挥条
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+        if (!injectOpen.value && !document.querySelector("[role='dialog'], [role='alertdialog']")) {
+            event.preventDefault();
+            commandDockRef.value?.focusInput();
+        }
         return;
     }
+
+    // 任何带 Alt / Ctrl / Meta 的按键一律原样放行给浏览器（绝不劫持 Alt+← 返回键！）
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+    }
+
+    if (event.key === "Escape") {
+        if (injectOpen.value) {
+            event.preventDefault();
+            closeInjectDialog();
+            return;
+        }
+        if (openPopover.value) {
+            event.preventDefault();
+            closePopover(true);
+            return;
+        }
+        if (drawerOpen.value) {
+            event.preventDefault();
+            closeInspector(true);
+            return;
+        }
+        if (commandDockRef.value?.isInputFocused()) {
+            commandDockRef.value.blurInput();
+            return;
+        }
+    }
+
     if (injectOpen.value) return;
     if (document.querySelector("[role='dialog'], [role='alertdialog']")) return;
+
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target && (isEditableTarget(target) || target.closest(INTERACTIVE_KEY_GUARD))) {
         return;
     }
-    if (event.key === " ") {
-        event.preventDefault();
-        visualCompareRef.value?.flipInstant();
-    } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        visualCompareRef.value?.stepEvidence(-1);
-    } else if (event.key === "ArrowRight") {
-        event.preventDefault();
-        visualCompareRef.value?.stepEvidence(1);
+
+    if (drawerOpen.value) {
+        if (event.key === " ") {
+            event.preventDefault();
+            visualCompareRef.value?.flipInstant();
+        } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            visualCompareRef.value?.stepNode(-1);
+        } else if (event.key === "ArrowDown") {
+            event.preventDefault();
+            visualCompareRef.value?.stepNode(1);
+        } else if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            if (!visualCompareRef.value?.stepEvidence(-1)) {
+                visualCompareRef.value?.stepNode(-1);
+            }
+        } else if (event.key === "ArrowRight") {
+            event.preventDefault();
+            if (!visualCompareRef.value?.stepEvidence(1)) {
+                visualCompareRef.value?.stepNode(1);
+            }
+        }
     }
 }
 
 onMounted(() => {
     void pollOnce();
     document.addEventListener("visibilitychange", onVisibilityChange);
+    document.addEventListener("click", onDocumentClick);
     window.addEventListener("keydown", onKeydown);
 });
 
@@ -308,10 +459,10 @@ onBeforeUnmount(() => {
     clearPollTimer();
     inFlightController?.abort();
     document.removeEventListener("visibilitychange", onVisibilityChange);
+    document.removeEventListener("click", onDocumentClick);
     window.removeEventListener("keydown", onKeydown);
 });
 
-// S4：切 workId 时中止旧请求并清空局部回执与幂等缓存
 watch(() => props.workId, () => {
     clearPollTimer();
     rerunAfterFlight = false;
@@ -319,7 +470,12 @@ watch(() => props.workId, () => {
     inFlightController = null;
     inFlightPromise = null;
     data.value = null;
+    hoveredNodeId.value = null;
     selectedNodeId.value = null;
+    drawerOpen.value = false;
+    openPopover.value = null;
+    cmdTargetId.value = "global";
+    cmdPinnedManual.value = false;
     loading.value = true;
     loadError.value = null;
     pollError.value = null;
@@ -342,12 +498,10 @@ async function dispatchCommand(payload: SwarmCommandPayload): Promise<{ok: true;
     } catch (error) {
         if (error instanceof ApiError) {
             const status = error.status || 0;
-            // M1：网络断开立即把健康态置为 error 锁死危险控制
             if (status === 0) {
                 connectionHealth.value = "error";
                 pollError.value = error.message;
             } else if (status === 409) {
-                // 冲突/过期后立即强制拉取最新快照，方便用户核对
                 void pollOnce({forceFresh: true});
             }
             return {ok: false, httpStatus: status, message: formatCommandError(status, error.message)};
@@ -377,7 +531,7 @@ async function toggleGlobalPause(): Promise<void> {
         });
         if (res.ok) pendingCommandIds.delete(fullKey);
         lastInboxReceipt.value = res.ok
-            ? {ok: true, text: paused ? "已收件：全局恢复调度" : "已收件：全局暂停新派发"}
+            ? {ok: true, text: paused ? "✓ 已收件：恢复调度" : "✓ 已收件：暂停调度"}
             : {ok: false, text: res.message};
     } finally {
         busyIntent.value = null;
@@ -401,7 +555,7 @@ async function sendNodePauseResume(nodeId: string, intent: "pause" | "resume"): 
         });
         if (res.ok) pendingCommandIds.delete(fullKey);
         lastInboxReceipt.value = res.ok
-            ? {ok: true, text: `已收件：${intent === "pause" ? "暂停" : "恢复"} ${nodeId}`}
+            ? {ok: true, text: `✓ 已收件：${intent === "pause" ? "暂停" : "恢复"} ${nodeId}`}
             : {ok: false, text: res.message};
     } finally {
         busyIntent.value = null;
@@ -426,7 +580,7 @@ async function approveFinalMerge(): Promise<void> {
         });
         if (res.ok) pendingCommandIds.delete(fullKey);
         lastInboxReceipt.value = res.ok
-            ? {ok: true, text: "已收件：批准终审合入"}
+            ? {ok: true, text: "✓ 已收件：批准终审合入"}
             : {ok: false, text: res.message};
     } finally {
         busyIntent.value = null;
@@ -441,7 +595,6 @@ async function handleChangeDecision(payload: {
     title: string;
 }): Promise<void> {
     if (!canWrite.value || busyRequestId.value) return;
-    // M4：暂缓走正式 defer_change 意图并严格绑定版本与摘要
     const intent = payload.action === "approve"
         ? "approve_change"
         : payload.action === "reject"
@@ -500,11 +653,10 @@ async function handleSendFeedback(payload: {targetNodeId: string | null; message
         });
         if (res.ok) {
             pendingCommandIds.delete(fullKey);
-            // M2：仅 202 成功后才清空输入框草稿
             inboxDraftResetTick.value += 1;
         }
         lastInboxReceipt.value = res.ok
-            ? {ok: true, text: payload.targetNodeId ? `已收件（发给 ${payload.targetNodeId}）` : "已收件（发给全局 L0）"}
+            ? {ok: true, text: payload.targetNodeId ? `✓ 已收件（${payload.targetNodeId}）` : "✓ 已收件（全局）"}
             : {ok: false, text: res.message};
     } finally {
         inboxSubmitting.value = false;
@@ -547,7 +699,7 @@ async function submitInjectProposal(): Promise<void> {
             return;
         }
         pendingCommandIds.delete(fullKey);
-        lastInboxReceipt.value = {ok: true, text: `已收件新需求：${proposal.title}`};
+        lastInboxReceipt.value = {ok: true, text: `✓ 已收件新需求：${proposal.title}`};
         resetInjectForm();
         injectOpen.value = false;
     } finally {
@@ -559,157 +711,339 @@ const navigate = (href: string) => void router.push(href);
 </script>
 
 <template>
-    <div class="mx-auto flex w-full max-w-[1560px] flex-col gap-5 px-4 py-4 pb-16 sm:px-6" data-testid="swarm-command-center">
-        <LoadState
-            v-if="!data"
-            :loading="loading"
-            :error="loadError"
-            :has-data="false"
-            label="正在读取蜂群总控状态"
-            :subject="`${props.workId} 的蜂群编排`"
-            up-href="/"
-            up-label="回到首页"
-            @navigate="navigate"
-            @retry="void pollOnce({forceFresh: true})"
-        />
+    <div class="swarm-shell" data-testid="swarm-command-center">
+        <div v-if="!data" class="mx-auto flex h-full w-full max-w-[960px] items-center justify-center p-6">
+            <LoadState
+                :loading="loading"
+                :error="loadError"
+                :has-data="false"
+                label="正在读取蜂群总控状态"
+                :subject="`${props.workId} 的蜂群编排`"
+                up-href="/"
+                up-label="回到首页"
+                @navigate="navigate"
+                @retry="void pollOnce({forceFresh: true})"
+            />
+        </div>
 
         <template v-else>
-            <!-- 1. 全局驾驶舱顶栏与核心指标条 -->
+            <!-- 1. 单条器械顶栏 + 运行脉搏轻浮层 + 36px 态势与因果解读眉栏 -->
             <SwarmCockpitBar
+                v-model:active-view="activeView"
                 :data="data"
+                :focus-node-id="focusNodeId"
+                :visual-nodes-count="visualNodesCount"
+                :ready-cr-count="crCounts.ready"
+                :audit-cr-count="crCounts.audit"
+                :open-popover="openPopover"
+                :appearance="currentTheme"
+                :can-expand-nav="canExpandNav"
                 :connection-health="connectionHealth"
                 :syncing="syncing"
                 :last-synced-at="lastSyncedAt"
                 :poll-error="pollError"
-                :busy-intent="busyIntent"
+                :can-write="canWrite"
+                :write-disabled-reason="writeDisabledReason"
+                @toggle-popover="togglePopover"
+                @toggle-appearance="toggleAppearanceMode"
+                @expand-nav="handleExpandNav"
                 @navigate="navigate"
                 @refresh="void pollOnce({forceFresh: true})"
-                @toggle-pause="void toggleGlobalPause()"
                 @open-inject="openInjectDialog"
             />
 
-            <!-- 2. 三层单向 DAG 拓扑网 ⇄ 四级组织架构切换 + Merge Train -->
-            <SwarmTopologyView
-                v-model:mode="viewMode"
+            <!-- 2. 顶栏右锚定浮层 B：S06 原语申购与变更审批双分组浮层 -->
+            <SwarmChangeRequests
                 :data="data"
+                :open="openPopover === 'cr'"
+                :can-decide="canWrite"
+                :disabled-reason="writeDisabledReason"
+                :busy-request-id="busyRequestId"
+                :receipts="crReceipts"
+                @decide="(payload) => void handleChangeDecision(payload)"
+                @inspect-node="openInspector"
+            />
+
+            <!-- 3. 主画布区域（并行泳道 + 走廊贝塞尔连线 + 1:1 总装站台 / 视觉展板 / 四级架构） -->
+            <SwarmTopologyView
+                :data="data"
+                :active-view="activeView"
                 :selected-node-id="selectedNodeId"
-                :can-inject="canWrite"
+                :drawer-open="drawerOpen"
+                :hovered-node-id="hoveredNodeId"
+                :can-write="canWrite"
+                :write-disabled-reason="writeDisabledReason"
                 :busy-intent="busyIntent"
-                @select-node="(id) => (selectedNodeId = id)"
-                @open-inject="openInjectDialog"
+                @hover-node="(id) => (hoveredNodeId = id)"
+                @inspect-node="openInspector"
+                @switch-view="(v) => (activeView = v)"
                 @approve-final-merge="void approveFinalMerge()"
             />
 
-            <!-- 3. 节点检查器 + 横屏全宽 0ms 视觉证据对照墙 -->
+            <!-- 4. 右侧滑出宽幅实景检视抽屉（690px ⇄ 1060px 扩宽审片 + ↑/↓ 连翻 + 16:10 0ms 瞬切舞台 + L2 标签） -->
             <SwarmVisualCompare
-                v-if="selectedNodeId"
                 ref="visualCompareRef"
                 :data="data"
+                :open="drawerOpen"
                 :node-id="selectedNodeId"
                 :can-control="canWrite"
                 :disabled-reason="writeDisabledReason"
                 :busy-intent="busyIntent"
-                @select-node="(id) => (selectedNodeId = id)"
+                :busy-request-id="busyRequestId"
+                @close="closeInspector(true)"
+                @select-node="openInspector"
+                @node-pause="(id) => void sendNodePauseResume(id, 'pause')"
+                @node-resume="(id) => void sendNodePauseResume(id, 'resume')"
+                @approve-cr="(payload) => void handleChangeDecision(payload)"
+                @open-all-crs="openPopover = 'cr'"
+                @approve-final-merge="void approveFinalMerge()"
+            />
+
+            <!-- 5. S09 贴底居中唯一纸墨毛玻璃指挥条（⌘K 聚焦） -->
+            <SwarmCommandInbox
+                ref="commandDockRef"
+                :data="data"
+                :target-id="cmdTargetId"
+                :open-popover="openPopover"
+                :can-write="canWrite"
+                :disabled-reason="writeDisabledReason"
+                :submitting="inboxSubmitting"
+                :busy-intent="busyIntent"
+                :draft-reset-tick="inboxDraftResetTick"
+                :last-receipt="lastInboxReceipt"
+                @toggle-popover="togglePopover"
+                @pick-target="handlePickCommandTarget"
+                @send-feedback="(payload) => void handleSendFeedback(payload)"
+                @toggle-global-pause="void toggleGlobalPause()"
                 @node-pause="(id) => void sendNodePauseResume(id, 'pause')"
                 @node-resume="(id) => void sendNodePauseResume(id, 'resume')"
             />
-
-            <!-- 4. 变更提案 & 原语申购审批区 + 5. 主人随时插嘴 & 命令收件箱 -->
-            <div class="grid grid-cols-1 gap-5 xl:grid-cols-12">
-                <div class="min-w-0 xl:col-span-7">
-                    <SwarmChangeRequests
-                        :data="data"
-                        :can-decide="canWrite"
-                        :disabled-reason="writeDisabledReason"
-                        :busy-request-id="busyRequestId"
-                        :receipts="crReceipts"
-                        @decide="(payload) => void handleChangeDecision(payload)"
-                    />
-                </div>
-                <div class="min-w-0 xl:col-span-5">
-                    <SwarmCommandInbox
-                        :data="data"
-                        :selected-node-id="selectedNodeId"
-                        :can-write="canWrite"
-                        :disabled-reason="writeDisabledReason"
-                        :submitting="inboxSubmitting"
-                        :busy-intent="busyIntent"
-                        :draft-reset-tick="inboxDraftResetTick"
-                        :last-receipt="lastInboxReceipt"
-                        @send-feedback="(payload) => void handleSendFeedback(payload)"
-                        @node-pause="(id) => void sendNodePauseResume(id, 'pause')"
-                        @node-resume="(id) => void sendNodePauseResume(id, 'resume')"
-                    />
-                </div>
-            </div>
         </template>
 
-        <!-- 挡页面：网页表单，填写蜂群新需求或核心插单并持久化提交至隔离命令收件箱 -->
-        <ModalDialog
-            v-model:open="injectOpen"
-            title="新增蜂群热插需求"
-            size="md"
-            confirm-label="提交至收件箱"
-            show-cancel
-            :dirty="injectDirty"
-            :busy="injectBusy"
-            :status="injectStatusError || (!canWrite && writeDisabledReason ? writeDisabledReason : '')"
-            :confirm-disabled="injectConfirmDisabled"
-            :close-on-overlay="false"
-            @confirm="void submitInjectProposal()"
+        <!-- 6. R2 居中派发新需求弹窗骨架（Commit 2 归一化为 nb-ui ModalDialog） -->
+        <div
+            v-if="injectOpen"
+            class="r2-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="swarm-inject-dialog-title"
+            @click.self="!injectDirty && closeInjectDialog()"
         >
-            <div class="flex flex-col gap-3.5">
-                <Field label="变更类型" group>
-                    <ChoiceGroup
-                        :model-value="injectKind"
-                        :options="injectKindOptions"
-                        size="sm"
-                        aria-label="选择变更类型"
-                        @update:model-value="onInjectKindChange"
-                    />
-                </Field>
+            <div class="r2-modal-dialog">
+                <h2 id="swarm-inject-dialog-title" class="font-serif-title m-0 text-[17px] font-semibold text-[var(--text-main)]">
+                    派发新需求
+                </h2>
+                <p class="mt-1 mb-4 text-[12.5px] text-[var(--text-secondary)]">
+                    提交后写入隔离命令收件箱，自动织入对应战队泳道与上下游依赖链。
+                </p>
 
-                <Field label="需求标题" required>
-                    <Input v-model="injectTitle" placeholder="例：为写作景补齐段落字数悬浮统计" />
-                </Field>
-
-                <Field label="目标与验收说明" required>
-                    <Textarea v-model="injectDescription" :rows="3" placeholder="写清改动范围、验收标准与参考原型" />
-                </Field>
-
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Field label="归属战队">
-                        <Select v-model="injectTeamId" :options="teamSelectOptions" />
-                    </Field>
-                    <Field
-                        label="预计消耗席次（1–64）"
-                        :error="parsedInjectCalls === null ? '请输入 1 到 64 之间的整数' : undefined"
-                    >
-                        <NumberInput v-model="injectCalls" min="1" max="64" />
-                    </Field>
-                </div>
-
-                <!-- S5：固定占位不随切换增删节点，消除弹窗高度与按钮跳变 -->
-                <div class="flex flex-col gap-2.5 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <Checkbox v-model="injectBackwardCompatible" :disabled="injectKind !== 'owner_core'">
-                            向后兼容现有业务战队接口
-                        </Checkbox>
-                        <span v-if="injectKind !== 'owner_core'" class="text-[var(--text-2xs)] text-[var(--text-muted)]">仅核心插单适用</span>
+                <form class="space-y-3.5" novalidate @submit.prevent="void submitInjectProposal()">
+                    <div>
+                        <div class="mb-1.5 text-[12px] font-medium text-[var(--text-secondary)]">热变更接入方式</div>
+                        <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="热变更接入方式">
+                            <button
+                                type="button"
+                                role="radio"
+                                class="choice-card"
+                                :aria-checked="injectKind === 'owner_feature'"
+                                @click="injectKind = 'owner_feature'"
+                            >
+                                <div class="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-main)]">
+                                    <span class="i-lucide-git-fork size-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                                    <span>独立新模块</span>
+                                </div>
+                                <div class="mt-0.5 text-[11.5px] text-[var(--text-muted)]">并行热插，独占子目录不阻塞他席</div>
+                            </button>
+                            <button
+                                type="button"
+                                role="radio"
+                                class="choice-card"
+                                :aria-checked="injectKind === 'owner_core'"
+                                @click="injectKind = 'owner_core'"
+                            >
+                                <div class="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-main)]">
+                                    <span class="i-lucide-layers size-3.5 text-[var(--status-warning)]" aria-hidden="true" />
+                                    <span>改核心底座</span>
+                                </div>
+                                <div class="mt-0.5 text-[11.5px] text-[var(--text-muted)]">高优单写，合入主线后同步下游</div>
+                            </button>
+                        </div>
                     </div>
-                    <Field
-                        label="破坏性迁移方案"
-                        :required="injectKind === 'owner_core' && !injectBackwardCompatible"
-                    >
-                        <Textarea
-                            v-model="injectMigrationPlan"
-                            :rows="2"
-                            :disabled="injectKind !== 'owner_core' || injectBackwardCompatible"
-                            placeholder="取消兼容勾选时，说明受影响战队如何同步迁移"
+
+                    <div>
+                        <label for="swarm-demand-title" class="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">需求标题</label>
+                        <input
+                            id="swarm-demand-title"
+                            v-model="injectTitle"
+                            type="text"
+                            class="nb-field-input"
+                            placeholder="例如：角色关系图谱导出高清长图"
                         />
-                    </Field>
-                </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                            <label for="swarm-demand-team" class="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">指派战队</label>
+                            <select id="swarm-demand-team" v-model="injectTeamId" class="nb-field-input">
+                                <option v-for="opt in teamSelectOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="swarm-demand-calls" class="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">预计席次（1–64）</label>
+                            <input id="swarm-demand-calls" v-model="injectCalls" type="text" inputmode="numeric" class="nb-field-input tabular" />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="swarm-demand-desc" class="mb-1 block text-[12px] font-medium text-[var(--text-secondary)]">目标与验收要求</label>
+                        <textarea
+                            id="swarm-demand-desc"
+                            v-model="injectDescription"
+                            rows="2"
+                            class="nb-field-input resize-none"
+                            placeholder="说明目标界面与关键交互，完成后附上 2× 真机实拍供对照"
+                        />
+                    </div>
+
+                    <div class="rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-2.5">
+                        <label class="flex items-center justify-between gap-2 text-[12px] text-[var(--text-main)]">
+                            <span class="flex items-center gap-2">
+                                <input v-model="injectBackwardCompatible" type="checkbox" :disabled="injectKind !== 'owner_core'" />
+                                <span>向后兼容现有业务战队接口</span>
+                            </span>
+                            <span v-if="injectKind !== 'owner_core'" class="text-[11px] text-[var(--text-muted)]">仅核心插单适用</span>
+                        </label>
+                        <input
+                            v-model="injectMigrationPlan"
+                            type="text"
+                            :disabled="injectKind !== 'owner_core' || injectBackwardCompatible"
+                            placeholder="取消向后兼容时，请填写受影响战队的同步迁移方案"
+                            class="nb-field-input mt-2 disabled:opacity-50"
+                        />
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 pt-2">
+                        <span class="text-[11.5px]" :class="injectStatusError ? 'text-[var(--status-danger)]' : 'text-[var(--text-muted)]'" role="status">
+                            {{ injectStatusError || (parsedInjectCalls === null ? "请输入 1 到 64 之间的整数席次" : "填写标题与验收要求后即可派发") }}
+                        </span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" class="modal-btn modal-btn-quiet" @click="closeInjectDialog">取消</button>
+                            <button type="submit" class="modal-btn modal-btn-primary" :disabled="injectConfirmDisabled">
+                                {{ injectBusy ? "派发中…" : "派发入列" }}
+                            </button>
+                        </div>
+                    </div>
+                </form>
             </div>
-        </ModalDialog>
+        </div>
     </div>
 </template>
+
+<style scoped>
+.swarm-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background-color: var(--bg-main);
+    color: var(--text-main);
+}
+.font-serif-title {
+    font-family: var(--font-display);
+}
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+.r2-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background-color: var(--overlay-bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+.r2-modal-dialog {
+    width: min(512px, 100%);
+    background-color: var(--dialog-surface, var(--bg-panel));
+    backdrop-filter: var(--overlay-blur, blur(8px));
+    -webkit-backdrop-filter: var(--overlay-blur, blur(8px));
+    border-radius: var(--radius-dialog);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--elevation-dialog);
+    padding: 22px 24px 20px;
+}
+.choice-card {
+    padding: 10px 12px;
+    border-radius: calc(var(--radius-button-md) + 1px);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-subtle);
+    text-align: left;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+.choice-card[aria-checked="true"] {
+    background-color: var(--bg-panel);
+    border-color: var(--accent-main);
+    box-shadow: 0 0 0 1px var(--accent-main);
+}
+.nb-field-input {
+    width: 100%;
+    background-color: var(--bg-input);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    padding: 7px 10px;
+    font-size: 13px;
+    line-height: 1.45;
+    transition: border-color var(--motion-fast) var(--ease-layout);
+}
+.nb-field-input:hover:not(:disabled) {
+    border-color: var(--border-strong);
+}
+.nb-field-input:focus {
+    outline: 2px solid var(--accent-main);
+    outline-offset: 1px;
+    border-color: var(--accent-main);
+}
+.modal-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: var(--radius-button-md);
+    border: 1px solid transparent;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        opacity var(--motion-fast) var(--ease-layout);
+}
+.modal-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.modal-btn-quiet {
+    background-color: transparent;
+    color: var(--text-secondary);
+}
+.modal-btn-quiet:hover {
+    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+.modal-btn-primary {
+    background-color: var(--accent-main);
+    color: var(--text-inverse);
+}
+.modal-btn-primary:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--accent-main) 90%, var(--text-main));
+}
+</style>

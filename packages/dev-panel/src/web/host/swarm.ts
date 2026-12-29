@@ -2,6 +2,7 @@ import type {
     DagNode,
     DomainTeam,
     HandoffSlice,
+    MergeTicket,
     NodeExecutionStatus,
     NodeIntegrationStatus,
     NodeLiveState,
@@ -396,4 +397,448 @@ export function teamForNode(nodeId: string, teams: readonly DomainTeam[], nodes:
     const meta = nodes.find((n) => n.id === nodeId);
     if (!meta) return null;
     return teams.find((t) => t.teamId === meta.parentTeamId) ?? null;
+}
+
+export type SwarmMainViewMode = "swimlane" | "gallery" | "org";
+export type SwarmVisualTone = "running" | "review" | "decision" | "merged" | "paused" | "standby" | "external";
+
+export type SwimlaneBarLayout = {
+    left: number;
+    width: number;
+    fillPct: number;
+    pctLabel: string;
+    actionText: string;
+    tone: SwarmVisualTone;
+    badgeLabel: string;
+};
+
+export type CausalChainSet = {
+    focusId: string;
+    ancestors: Set<string>;
+    descendants: Set<string>;
+    activeEdges: Set<string>;
+};
+
+export type SwimlaneTeamRow = {
+    teamId: string;
+    shortCode: string;
+    displayName: string;
+    allocatedCalls: number;
+    spentCalls: number;
+    maxParallelAgents: number;
+    roleSummary: string;
+    nodes: NodeLiveState[];
+};
+
+export function cleanTeamShortCode(teamId: string): string {
+    const idx = teamId.indexOf("-");
+    return idx > 0 ? teamId.slice(0, idx) : teamId;
+}
+
+export function cleanTeamDisplayName(name: string): string {
+    return name.replace(/战队$/u, "").trim() || name;
+}
+
+/** 将拓扑节点按领域战队分组为并行泳道行；若存在未落入已知战队的动态节点则自动补兜底行，确保零遗漏。 */
+export function groupNodesIntoSwimlanes(data: SwarmApiStateData): SwimlaneTeamRow[] {
+    const snap = data.snapshot;
+    const teams = data.topology.organization.l1DomainTeams;
+    const liveById = new Map(snap.teams.map((t) => [t.teamId, t]));
+    const assigned = new Set<string>();
+    const rows: SwimlaneTeamRow[] = [];
+
+    for (const team of teams) {
+        const teamNodes = snap.nodes.filter((n) => n.parentTeamId === team.teamId);
+        for (const n of teamNodes) assigned.add(n.nodeId);
+        const live = liveById.get(team.teamId);
+        rows.push({
+            teamId: team.teamId,
+            shortCode: cleanTeamShortCode(team.teamId),
+            displayName: cleanTeamDisplayName(team.name),
+            allocatedCalls: team.subBudget.allocatedCalls,
+            spentCalls: live?.spentCalls ?? 0,
+            maxParallelAgents: team.subBudget.maxParallelAgents,
+            roleSummary: team.description ?? (team.ownedPaths.slice(0, 2).join("、") || "正交隔离工作区"),
+            nodes: teamNodes,
+        });
+    }
+
+    const unassigned = snap.nodes.filter((n) => !assigned.has(n.nodeId));
+    if (unassigned.length > 0) {
+        rows.push({
+            teamId: "dyn-pool",
+            shortCode: "DYN",
+            displayName: "动态热插席位",
+            allocatedCalls: snap.cockpit.budget.pools.dynamicReserve.allocated,
+            spentCalls: snap.cockpit.budget.pools.dynamicReserve.spent,
+            maxParallelAgents: Math.max(1, unassigned.length),
+            roleSummary: "运行期动态注入任务",
+            nodes: unassigned,
+        });
+    }
+    return rows;
+}
+
+export function resolveNodeVisualTone(
+    node: NodeLiveState,
+    slices: readonly HandoffSlice[] = [],
+    hasRealCaptures = false,
+): SwarmVisualTone {
+    if (node.executionStatus === "paused") return "paused";
+    if (node.integrationStatus === "merged" || node.executionStatus === "completed") return "merged";
+    if (
+        node.executionStatus === "needs_owner"
+        || node.integrationStatus === "conflict_bounced"
+        || node.blockedReasons.some((b) => b.kind === "owner_decision")
+    ) {
+        return "decision";
+    }
+    const activeSlices = slices.filter((s) => s.nodeId === node.nodeId && s.state !== "released" && s.disposition !== "merged_consumed");
+    const sliceDelivered = activeSlices.some((s) => s.disposition === "ready_for_audit" || s.disposition === "freeze_overlap" || s.state === "delivered");
+    if (
+        node.integrationStatus === "ready_for_audit"
+        || node.integrationStatus === "queued_merge"
+        || node.executionStatus === "auditing"
+        || sliceDelivered
+        || (node.executionStatus === "external_running" && hasRealCaptures)
+    ) {
+        return "review";
+    }
+    if (node.executionStatus === "running" || node.executionStatus === "reflecting") {
+        return "running";
+    }
+    if (node.executionStatus === "external_running") {
+        return "external";
+    }
+    return "standby";
+}
+
+export function resolveNodeBadgeLabel(
+    node: NodeLiveState,
+    slices: readonly HandoffSlice[] = [],
+    hasRealCaptures = false,
+): string {
+    if (node.executionStatus === "paused") return "已暂停";
+    if (node.integrationStatus === "merged") return "已合入";
+    if (node.executionStatus === "completed") return "已完成";
+    if (node.integrationStatus === "conflict_bounced") return "冲突退回";
+    if (node.executionStatus === "needs_owner" || node.blockedReasons.some((b) => b.kind === "owner_decision")) {
+        return "待拍板";
+    }
+    if (node.integrationStatus === "queued_merge") return "排队总装";
+    if (node.integrationStatus === "ready_for_audit" || node.executionStatus === "auditing") {
+        return "已交稿·待审";
+    }
+    const activeSlices = slices.filter((s) => s.nodeId === node.nodeId && s.state !== "released" && s.disposition !== "merged_consumed");
+    if (activeSlices.some((s) => s.disposition === "freeze_overlap")) return "已交稿·冻结锁";
+    if (activeSlices.some((s) => s.disposition === "ready_for_audit" || s.state === "delivered")) return "已交稿·待复核";
+    if (node.executionStatus === "reflecting") return "反思返工";
+    if (node.executionStatus === "running") return "进行中";
+    if (node.executionStatus === "external_running") {
+        return hasRealCaptures ? "已交稿·待复核" : "外部观测";
+    }
+    if (node.deliverableKind === "gate") return "终验守候";
+    if (node.integrationStatus === "blocked_by_deps" || node.canonicalDependsOn.length > 0) return "等待前置";
+    return "就绪待命";
+}
+
+/**
+ * 100% 通用计算单个节点在三阶段泳道轨道（底座就绪 0..26.8% / 并行实装 26.8..69.0% / 独立审计 69.0..100%）上的几何跨度与人话现状摘要。
+ * 零硬编码任何节点名、战队名或 Work ID。
+ */
+export function computeSwimlaneBarLayout(node: NodeLiveState, data: SwarmApiStateData): SwimlaneBarLayout {
+    const snap = data.snapshot;
+    const nodeById = new Map(snap.nodes.map((n) => [n.nodeId, n]));
+    const topoMeta = data.topology.nodes.find((n) => n.id === node.nodeId);
+    const realShotCount = (node.visualEvidence?.latestCaptures ?? []).filter(
+        (c) => (data.evidenceUrls.captureCategories[c.captureId] ?? "real") === "real",
+    ).length;
+    const tone = resolveNodeVisualTone(node, snap.handoffSlices, realShotCount > 0);
+    const badgeLabel = resolveNodeBadgeLabel(node, snap.handoffSlices, realShotCount > 0);
+
+    // 计算同层依赖深度以在同阶段内自然错位（例如 Tier 2 中终验节点依赖壳层节点）
+    let sameTierDepth = 0;
+    const seen = new Set<string>();
+    const walkSameTier = (cur: NodeLiveState): number => {
+        if (seen.has(cur.nodeId)) return 0;
+        seen.add(cur.nodeId);
+        let maxD = 0;
+        for (const depId of cur.canonicalDependsOn) {
+            const dep = nodeById.get(depId);
+            if (dep && dep.tier === cur.tier) {
+                maxD = Math.max(maxD, 1 + walkSameTier(dep));
+            }
+        }
+        return maxD;
+    };
+    sameTierDepth = walkSameTier(node);
+
+    let fillPct = 0;
+    let pctLabel = "";
+    const maxCalls = topoMeta?.subBudget.maxCalls ?? 0;
+    if (node.integrationStatus === "merged" || node.executionStatus === "completed") {
+        fillPct = 100;
+        pctLabel = "100%";
+    } else if (tone === "review") {
+        fillPct = 100;
+        pctLabel = "";
+    } else if (node.executionStatus === "running" || node.executionStatus === "reflecting" || node.executionStatus === "auditing") {
+        if (maxCalls > 0 && node.callsSpent > 0) {
+            fillPct = Math.min(94, Math.max(18, Math.round((node.callsSpent / maxCalls) * 100)));
+        } else {
+            fillPct = node.executionStatus === "auditing" ? 85 : node.executionStatus === "reflecting" ? 60 : 45;
+        }
+        pctLabel = `${fillPct}%`;
+    } else if (tone === "decision") {
+        fillPct = 56;
+        pctLabel = "";
+    } else if (tone === "external") {
+        fillPct = 24;
+        pctLabel = "";
+    }
+
+    let left = 28.2;
+    let width = 34.8;
+    if (node.tier === 0) {
+        const shift = Math.min(3.2, sameTierDepth * 1.8);
+        left = 1.2 + shift;
+        width = 24.4 - shift;
+    } else if (node.tier === 1) {
+        left = 28.2;
+        if (tone === "review" || tone === "merged") {
+            width = 70.2;
+        } else if (fillPct > 0) {
+            width = Number((31.5 + (fillPct / 100) * 7.5).toFixed(1));
+        } else if (node.canonicalDependsOn.length === 0) {
+            width = 36.2;
+        } else {
+            width = 34.5;
+        }
+    } else {
+        const shift = Math.min(8.8, sameTierDepth * 4.4);
+        left = 70.0 + shift;
+        width = 28.4 - shift;
+    }
+
+    // 生成紧凑直白的单行工序/状态摘要
+    const activeSlices = snap.handoffSlices.filter(
+        (s) => s.nodeId === node.nodeId && s.state !== "released" && s.disposition !== "merged_consumed",
+    );
+    const primCount = data.changeRequestDetails.filter(
+        (d) => d.kind === "agent_primitive_request"
+            && d.status !== "rejected"
+            && d.status !== "applied"
+            && d.primitiveRequestDetail.requestingNodeId === node.nodeId,
+    ).length;
+
+    const parts: string[] = [];
+    if (realShotCount > 0) {
+        parts.push(`${realShotCount} 张 2× 实拍已就绪`);
+    }
+    if (primCount > 0) {
+        parts.push(`${primCount} 项原语申购`);
+    }
+    if (activeSlices.length > 0) {
+        const primary = activeSlices[0]!;
+        const sha = primary.knownHeadSha ? `@ ${primary.knownHeadSha.slice(0, 8)}` : "";
+        const disp = DISPOSITION_LABELS[primary.disposition]?.label ?? primary.disposition;
+        parts.push(`${disp} ${sha}`.trim());
+    } else if (node.blockedReasons.length > 0) {
+        parts.push(node.blockedReasons[0]!.detail);
+    } else if (node.executionRef.branch) {
+        parts.push(`分支 ${node.executionRef.branch}`);
+    } else if (topoMeta?.description) {
+        parts.push(topoMeta.description);
+    } else if (node.deliverableKind === "tooling") {
+        parts.push("总控底座与隔离账本通道");
+    } else if (node.deliverableKind === "gate") {
+        parts.push("全站交付物终验回归门禁");
+    } else {
+        parts.push("隔离工作区已登记，按拓扑顺序推进");
+    }
+
+    return {
+        left,
+        width,
+        fillPct,
+        pctLabel,
+        actionText: parts.join(" · "),
+        tone,
+        badgeLabel,
+    };
+}
+
+/** 双向递归计算聚焦节点的全部上游祖先、下游后代与关联总装输送边。 */
+export function computeCausalChain(
+    focusId: string,
+    nodes: readonly NodeLiveState[],
+    mergedNodeIds: readonly string[],
+    mergeQueue: readonly MergeTicket[],
+): CausalChainSet {
+    const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+    const ancestors = new Set<string>();
+    const descendants = new Set<string>();
+    const activeEdges = new Set<string>();
+
+    const walkUp = (id: string) => {
+        const cur = byId.get(id);
+        if (!cur) return;
+        for (const depId of cur.canonicalDependsOn) {
+            if (!byId.has(depId)) continue;
+            activeEdges.add(`${depId}->${id}`);
+            if (!ancestors.has(depId)) {
+                ancestors.add(depId);
+                walkUp(depId);
+            }
+        }
+    };
+
+    const walkDown = (id: string) => {
+        for (const n of nodes) {
+            if (n.canonicalDependsOn.includes(id)) {
+                activeEdges.add(`${id}->${n.nodeId}`);
+                if (!descendants.has(n.nodeId)) {
+                    descendants.add(n.nodeId);
+                    walkDown(n.nodeId);
+                }
+            }
+        }
+    };
+
+    walkUp(focusId);
+    walkDown(focusId);
+
+    if (mergedNodeIds.includes(focusId) || mergeQueue.some((t) => t.nodeId === focusId)) {
+        activeEdges.add(`${focusId}=>train:${focusId}`);
+    }
+
+    return {focusId, ancestors, descendants, activeEdges};
+}
+
+/** S02 走廊感知平滑 SVG 三次贝塞尔路径生成：控制点严格落在净空走廊内，确保零穿卡、零打结。 */
+export function buildSmoothCorridorCurve(
+    p1: {x: number; y: number},
+    p2: {x: number; y: number},
+    mode: "corridor" | "drop" | "elbow" = "corridor",
+): string {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    if (mode === "elbow") {
+        return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${p1.x.toFixed(1)} ${p2.y.toFixed(1)}, ${(p1.x + dx * 0.35).toFixed(1)} ${p2.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    if (mode === "drop") {
+        return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${p1.x.toFixed(1)} ${(p1.y + dy * 0.65).toFixed(1)}, ${p1.x.toFixed(1)} ${p2.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    if (Math.abs(dy) < 3) {
+        return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    if (dx >= 8) {
+        const c1x = p1.x + dx * 0.52;
+        const c2x = p2.x - dx * 0.48;
+        return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${c1x.toFixed(1)} ${p1.y.toFixed(1)}, ${c2x.toFixed(1)} ${p2.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    const bend = Math.max(12, Math.min(26, Math.abs(dy) * 0.3));
+    return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${(p1.x - bend).toFixed(1)} ${p1.y.toFixed(1)}, ${(p2.x - bend).toFixed(1)} ${p2.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+}
+
+/** 通用提取模型配额桶的可读短名，不硬编码固定供应商表。 */
+export function formatQuotaShortLabel(bucket: string, provider?: string): string {
+    const lower = bucket.toLowerCase();
+    if (lower.includes("gemini")) return "Gemini";
+    if (lower.includes("3p")) return "AGY 3p";
+    if (lower.includes("claude")) return lower.includes("max") ? "Claude Max" : "Claude";
+    if (lower.includes("codex")) return "Codex";
+    const colon = bucket.indexOf(":");
+    if (colon > 0) {
+        const p = provider || bucket.slice(0, colon);
+        const sub = bucket.slice(colon + 1);
+        return `${p} · ${sub}`;
+    }
+    return bucket;
+}
+
+/** 生成顶栏下方单行直白人话态势摘要与悬停/选中节点的上下游因果解读（S07 + S02）。 */
+export function buildPlainPostureText(options: {
+    data: SwarmApiStateData;
+    focusNodeId: string | null;
+    connectionHealth: "live" | "paused_hidden" | "stale" | "error";
+    pollError: string | null;
+    writeDisabledReason: string | null;
+}): string {
+    const {data, focusNodeId, pollError} = options;
+    const snap = data.snapshot;
+
+    if (focusNodeId) {
+        const node = snap.nodes.find((n) => n.nodeId === focusNodeId);
+        if (node) {
+            const byId = new Map(snap.nodes.map((n) => [n.nodeId, n]));
+            const directUp = node.canonicalDependsOn.map((id) => byId.get(id)?.title ?? id);
+            const directDown = snap.nodes.filter((x) => x.canonicalDependsOn.includes(node.nodeId)).map((x) => x.title);
+            const mergedIdx = snap.integrationBranch.mergedNodeIds.indexOf(node.nodeId);
+            const queueIdx = snap.integrationBranch.mergeQueue.findIndex((t) => t.nodeId === node.nodeId);
+            const realShotCount = (node.visualEvidence?.latestCaptures ?? []).filter(
+                (c) => (data.evidenceUrls.captureCategories[c.captureId] ?? "real") === "real",
+            ).length;
+            const badge = resolveNodeBadgeLabel(node, snap.handoffSlices, realShotCount > 0);
+
+            const upPart = directUp.length > 0
+                ? `前置依赖「${directUp[0]}」${directUp.length > 1 ? `等 ${directUp.length} 项` : ""}`
+                : "位于上游公共底座（无前置依赖）";
+            const midPart = mergedIdx >= 0
+                ? `总装站台 #${mergedIdx + 1}（已合入主线）`
+                : queueIdx >= 0
+                    ? `总装站台候选 #${snap.integrationBranch.mergedNodeIds.length + queueIdx + 1}`
+                    : `${badge}${realShotCount > 0 ? `（${realShotCount} 张 2× 实拍）` : ""}`;
+            const downPart = directDown.length > 0
+                ? `下游牵动「${directDown[0]}」${directDown.length > 1 ? `等 ${directDown.length} 项任务` : ""}`
+                : "蜂群终验出口";
+            return `因果解读 · ${node.title}：${upPart} → ${midPart} → ${downPart}。`;
+        }
+    }
+
+    if (pollError) {
+        return `轮询连接异常（已锁定控制并保留最后画面）：${pollError}`;
+    }
+
+    if (snap.lifecyclePhase === "paused") {
+        return "全局调度已暂停：当前保留各席位状态与视觉交稿，点击底部指挥条「恢复调度」可继续派发席位。";
+    }
+    if (snap.lifecyclePhase === "awaiting_owner_merge") {
+        return "全部前置校验已就绪：总装站台终审合入闸门已开放，请复核视觉实拍后批准终审合入。";
+    }
+
+    const detailById = new Map(data.changeRequestDetails.map((d) => [d.requestId, d]));
+    const readyCrs = snap.changeRequests.filter(
+        (cr) => !isTerminalChangeStatus(cr.status) && getChangeApprovalGate(cr, detailById.get(cr.requestId)).canApprove,
+    ).length;
+    const visualNodeCount = snap.nodes.filter((n) =>
+        (n.visualEvidence?.latestCaptures ?? []).some((c) => (data.evidenceUrls.captureCategories[c.captureId] ?? "real") === "real"),
+    ).length;
+
+    if (snap.lifecyclePhase === "standby" && snap.cockpit.agents.active === 0) {
+        const ext = snap.cockpit.agents.externalObserved;
+        const wait = snap.cockpit.agents.standby;
+        const parts = [
+            `就绪待命：共 ${snap.nodes.length} 个席位已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
+        ];
+        if (visualNodeCount > 0) parts.push(`${visualNodeCount} 项已有 2× 实拍可审阅`);
+        if (readyCrs > 0) parts.push(`${readyCrs} 项提案待拍板`);
+        if (!data.isolatedWritable) parts.push("当前未接入隔离工作区（只读浏览）");
+        return `${parts.join("，")}。`;
+    }
+
+    const active = snap.cockpit.agents.active;
+    const auditReady = snap.nodes.filter((n) => n.integrationStatus === "ready_for_audit").length;
+    const needsOwner = snap.cockpit.agents.needsOwner;
+    const summaryParts = [
+        `${active} 个代理正在推进`,
+        `${Math.max(auditReady, visualNodeCount)} 项交稿可审阅`,
+    ];
+    if (readyCrs > 0 || needsOwner > 0) {
+        const pending: string[] = [];
+        if (readyCrs > 0) pending.push(`${readyCrs} 项变更申购`);
+        if (needsOwner > 0) pending.push(`${needsOwner} 项节点决策`);
+        summaryParts.push(`${pending.join("与")}待你拍板`);
+    }
+    return `${summaryParts.join("，")}。`;
 }

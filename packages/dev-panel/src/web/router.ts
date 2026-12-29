@@ -23,7 +23,7 @@ export const router = createRouter({
         {path: "/", name: "home", component: () => import("./pages/HomePage.vue"), meta: {title: "首页"}},
         {path: "/work/:workId", name: "work", component: () => import("./pages/WorkPage.vue"), props: true, meta: {title: "Work"}},
         {path: "/work/:workId/task/:taskId", name: "task", component: () => import("./pages/TaskPage.vue"), props: true, meta: {title: "Task"}},
-        {path: "/swarm/:workId", name: "swarm", component: () => import("./pages/SwarmCommandCenterPage.vue"), props: true, meta: {focus: true, title: "蜂群总控"}},
+        {path: "/swarm/:workId", name: "swarm", component: () => import("./pages/SwarmCommandCenterPage.vue"), props: true, meta: {layout: "fill", focus: true, canvasHeader: true, title: "蜂群总控"}},
         {path: "/artifacts", name: "artifacts", component: () => import("./pages/ArtifactsPage.vue"), meta: {title: "产物"}},
         {path: "/artifact/w00076-ui-fidelity-and-ux-overhaul/t17-swarm-command-center/live-board", redirect: "/swarm/w00076-ui-fidelity-and-ux-overhaul"},
         {path: "/artifact/:workId/:taskId/:artifactId", name: "artifact", component: () => import("./pages/ArtifactPage.vue"), props: true, meta: {layout: "fill", focus: true, canvasHeader: true, title: "产物"}},

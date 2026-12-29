@@ -1,439 +1,1522 @@
 <script setup lang="ts">
-import {Button, ViewSwitch, type ViewSwitchOption, type ViewSwitchValue} from "@notnotype/nb-ui/components";
-import {computed} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import type {NodeLiveState} from "../../swarm/types.js";
 import {
-    NODE_EXEC_LABELS,
-    NODE_INTEGRATION_LABELS,
-    sliceHighlightForNode,
+    buildNodeEvidenceItems,
+    buildSmoothCorridorCurve,
+    cleanTeamShortCode,
+    computeCausalChain,
+    computeSwimlaneBarLayout,
+    groupNodesIntoSwimlanes,
     type SwarmApiStateData,
+    type SwarmMainViewMode,
+    type SwarmVisualTone,
+    type SwimlaneBarLayout,
 } from "../host/swarm.js";
 
-/** 三层单向 DAG 拓扑网与四级组织架构切换视图。契约见同名 .md。 */
+/**
+ * R2 蜂群总控台主画布容器：
+ * 1) 默认主视角 `swimlane`：S05 宣纸主泳道岛 + 1:1 右端总装站台 + S02 同画布走廊感知 SVG 三次贝塞尔真连线；
+ * 2) 次级视角 `gallery`：S01 已交稿 2× 真机实拍大画幅视觉展板（无图态出引导不画空框）；
+ * 3) 次级视角 `org`：S08 四级组织架构（L00 → L0 + 独立审计 → 各领域战队）。
+ * 契约见同名 .md（受控零件 state:local，耦合度 0，零业务节点/战队硬编码）。
+ */
 const props = defineProps<{
     data: SwarmApiStateData;
+    activeView: SwarmMainViewMode;
     selectedNodeId: string | null;
-    mode: "dag" | "org";
-    canInject: boolean;
-    busyIntent?: string | null;
+    drawerOpen: boolean;
+    hoveredNodeId: string | null;
+    canWrite: boolean;
+    writeDisabledReason: string | null;
+    busyIntent: string | null;
 }>();
 
 const emit = defineEmits<{
-    "update:mode": [value: "dag" | "org"];
-    "select-node": [nodeId: string];
-    "open-inject": [];
+    "hover-node": [nodeId: string | null];
+    "inspect-node": [nodeId: string];
+    "switch-view": [view: SwarmMainViewMode];
     "approve-final-merge": [];
 }>();
 
-const modeOptions: ViewSwitchOption[] = [
-    {value: "dag", label: "三层 DAG 拓扑网", iconClass: "i-lucide-git-fork", testId: "swarm-view-dag"},
-    {value: "org", label: "四级组织架构", iconClass: "i-lucide-network", testId: "swarm-view-org"},
-];
-
-function onModeUpdate(value: ViewSwitchValue): void {
-    if (value === "dag" || value === "org") emit("update:mode", value);
-}
-
 const snap = computed(() => props.data.snapshot);
 const org = computed(() => props.data.topology.organization);
+const mergeBranch = computed(() => snap.value.integrationBranch);
 
-const tierGroups = computed(() => [
-    {
-        tier: 0 as const,
-        title: "Tier 0 · 公共底座",
-        subtitle: "核心原语、总控面板与底层返工",
-        nodes: snap.value.nodes.filter((n) => n.tier === 0),
-    },
-    {
-        tier: 1 as const,
-        title: "Tier 1 · 正交业务战队",
-        subtitle: "互不重叠目录并发推进，可异步申购缺件",
-        nodes: snap.value.nodes.filter((n) => n.tier === 1),
-    },
-    {
-        tier: 2 as const,
-        title: "Tier 2 · 壳层合龙 & Gate 2",
-        subtitle: "壳层总装与全站交付物终验屏障",
-        nodes: snap.value.nodes.filter((n) => n.tier === 2),
-    },
-]);
+const swimlaneRows = computed(() => groupNodesIntoSwimlanes(props.data));
 
-/**
- * M6：严格从 `changeRequestDetails` 按 `requestingNodeId` 动态聚合每节点的原语申购条数
- * （零硬编码节点名或魔法数字，跨任意 Work 通用；仅统计未终结的申购）。
- */
-const primitiveRequestsByNode = computed(() => {
-    const counts = new Map<string, number>();
-    for (const detail of props.data.changeRequestDetails) {
-        if (detail.kind !== "agent_primitive_request") continue;
-        if (detail.status === "rejected" || detail.status === "applied") continue;
-        const reqNode = detail.primitiveRequestDetail.requestingNodeId;
-        if (!reqNode) continue;
-        counts.set(reqNode, (counts.get(reqNode) ?? 0) + 1);
-    }
-    return counts;
-});
+const brokenThumbs = ref<Record<string, boolean>>({});
+function onThumbError(url: string | null | undefined): void {
+    if (!url) return;
+    brokenThumbs.value = {...brokenThumbs.value, [url]: true};
+    void nextTick(() => recomputeEdges());
+}
 
-const frozenCountByNode = computed(() => {
-    const map = new Map<string, number>();
-    for (const grant of props.data.topology.ownershipPolicy.frozenOverlapGrants ?? []) {
-        map.set(grant.holderNodeId, (map.get(grant.holderNodeId) ?? 0) + grant.paths.length);
+/** 提取每个节点的首张可用 2× 真机截图 URL（无真机图或图片破损返回 null，确保 0 空图框）。 */
+const leadRealShotByNode = computed(() => {
+    const map = new Map<string, {url: string; label: string; totalReal: number; totalDesign: number}>();
+    for (const node of snap.value.nodes) {
+        const ev = buildNodeEvidenceItems(node, props.data);
+        const validReals = ev.realCaptures.filter((c) => Boolean(c.url && !brokenThumbs.value[c.url]));
+        if (validReals.length > 0) {
+            const validDesigns = [
+                ...ev.references.filter((r) => r.isImage || r.openableInIframe),
+                ...ev.designCaptures,
+            ];
+            map.set(node.nodeId, {
+                url: validReals[0]!.url!,
+                label: validReals[0]!.label,
+                totalReal: validReals.length,
+                totalDesign: validDesigns.length,
+            });
+        }
     }
     return map;
 });
 
-const nodeById = computed(() => new Map(snap.value.nodes.map((n) => [n.nodeId, n])));
-const teamLiveById = computed(() => new Map(snap.value.teams.map((t) => [t.teamId, t])));
-const mergeBranch = computed(() => snap.value.integrationBranch);
-const staleTicketCount = computed(() => mergeBranch.value.mergeQueue.filter((t) => t.ticketState === "stale").length);
-const awaitingOwnerMerge = computed(() => snap.value.lifecyclePhase === "awaiting_owner_merge");
-
-function evidenceCounts(nodeId: string): {captures: number; protos: number; galleries: number} {
-    const node = nodeById.value.get(nodeId);
-    const refs = node?.visualEvidence?.references ?? [];
-    const caps = node?.visualEvidence?.latestCaptures ?? [];
-    const realCaps = caps.filter((c) => (props.data.evidenceUrls.captureCategories[c.captureId] ?? "real") === "real").length;
-    return {
-        captures: realCaps,
-        protos: refs.filter((r) => r.kind === "prototype-html").length,
-        galleries: refs.filter((r) => r.kind === "gallery-image").length,
-    };
-}
-
-function highlightText(nodeId: string): string | null {
-    const frozenCount = frozenCountByNode.value.get(nodeId) ?? 0;
-    const base = sliceHighlightForNode(nodeId, snap.value.handoffSlices);
-    if (!base) return null;
-    if (frozenCount > 0 && base.includes("冻结锁")) {
-        return base.replace("含跨插件冻结锁", `含 ${frozenCount} 个跨插件冻结锁`);
+const layoutByNode = computed(() => {
+    const map = new Map<string, SwimlaneBarLayout>();
+    for (const node of snap.value.nodes) {
+        map.set(node.nodeId, computeSwimlaneBarLayout(node, props.data));
     }
-    return base;
+    return map;
+});
+
+const focusNodeId = computed(() =>
+    props.hoveredNodeId ?? (props.drawerOpen ? props.selectedNodeId : null),
+);
+
+const causalChain = computed(() =>
+    focusNodeId.value
+        ? computeCausalChain(
+            focusNodeId.value,
+            snap.value.nodes,
+            mergeBranch.value.mergedNodeIds,
+            mergeBranch.value.mergeQueue,
+        )
+        : null,
+);
+
+function isNodeInChain(nodeId: string): boolean {
+    const c = causalChain.value;
+    if (!c) return false;
+    return nodeId === c.focusId || c.ancestors.has(nodeId) || c.descendants.has(nodeId);
 }
 
-function pillClass(tone: "neutral" | "info" | "warning" | "success" | "danger"): string {
-    return `topo-pill topo-pill-${tone}`;
+function isNodeDimmed(nodeId: string): boolean {
+    const c = causalChain.value;
+    if (!c) return false;
+    return !isNodeInChain(nodeId);
 }
 
-const GATE1_LABELS: Record<string, {label: string; tone: "neutral" | "info" | "warning" | "success" | "danger"}> = {
-    pending: {label: "Gate 1 待检", tone: "neutral"},
-    running: {label: "Gate 1 校验中", tone: "info"},
-    passed: {label: "Gate 1 通过", tone: "success"},
-    failed: {label: "Gate 1 失败", tone: "danger"},
+function dotOfTone(tone: SwarmVisualTone): string {
+    switch (tone) {
+    case "running": return "dot-running";
+    case "review": return "dot-review";
+    case "decision": return "dot-decision";
+    case "merged": return "dot-merged";
+    case "paused": return "dot-paused";
+    case "external": return "dot-external";
+    default: return "dot-standby";
+    }
+}
+
+function pillOfTone(tone: SwarmVisualTone): string {
+    switch (tone) {
+    case "running":
+    case "external": return "pill-running";
+    case "review":
+    case "decision": return "pill-review";
+    case "merged": return "pill-merged";
+    case "paused": return "pill-paused";
+    default: return "pill-standby";
+    }
+}
+
+function fillOfTone(tone: SwarmVisualTone): string {
+    switch (tone) {
+    case "running": return "fill-running";
+    case "review":
+    case "decision": return "fill-review";
+    case "merged": return "fill-merged";
+    case "paused": return "fill-paused";
+    default: return "fill-none";
+    }
+}
+
+type TrainSlotView =
+    | {kind: "ticket"; nodeId: string; title: string; note: string; stateCls: string; dotCls: string}
+    | {kind: "quiet"; nodeId: string; text: string};
+
+const trainSlotByNode = computed(() => {
+    const map = new Map<string, TrainSlotView>();
+    const mergedIds = mergeBranch.value.mergedNodeIds;
+    const queue = mergeBranch.value.mergeQueue;
+
+    for (const node of snap.value.nodes) {
+        const mergedIdx = mergedIds.indexOf(node.nodeId);
+        if (mergedIdx >= 0) {
+            map.set(node.nodeId, {
+                kind: "ticket",
+                nodeId: node.nodeId,
+                title: node.title,
+                note: `#${mergedIdx + 1} 已合入总装 · core v${mergeBranch.value.coreVersion}`,
+                stateCls: "is-merged",
+                dotCls: "dot-merged",
+            });
+            continue;
+        }
+        const qIdx = queue.findIndex((t) => t.nodeId === node.nodeId);
+        if (qIdx >= 0) {
+            const ticket = queue[qIdx]!;
+            const order = mergedIds.length + qIdx + 1;
+            const gateText = ticket.ticketState === "stale"
+                ? "候选票已失效"
+                : ticket.gate1Status === "passed"
+                    ? "Gate 1 已通过"
+                    : ticket.gate1Status === "running"
+                        ? "正在校验入列"
+                        : ticket.gate1Status === "failed"
+                            ? "Gate 1 未通过"
+                            : "排队等候校验";
+            map.set(node.nodeId, {
+                kind: "ticket",
+                nodeId: node.nodeId,
+                title: node.title,
+                note: `#${order} ${gateText} · rev ${ticket.topologyRevision}`,
+                stateCls: ticket.gate1Status === "running" || ticket.gate1Status === "passed" ? "is-verifying" : "",
+                dotCls: ticket.ticketState === "stale" || ticket.gate1Status === "failed"
+                    ? "dot-paused"
+                    : ticket.gate1Status === "passed" || ticket.gate1Status === "running"
+                        ? "dot-review"
+                        : "dot-standby",
+            });
+            continue;
+        }
+        if (node.integrationStatus === "ready_for_audit") {
+            const shotCount = leadRealShotByNode.value.get(node.nodeId)?.totalReal ?? 0;
+            map.set(node.nodeId, {
+                kind: "ticket",
+                nodeId: node.nodeId,
+                title: node.title,
+                note: shotCount > 0 ? `已交稿（${shotCount} 张 2× 图）· 待首审入列` : "已交稿 · 待首审入列",
+                stateCls: "is-verifying",
+                dotCls: "dot-review",
+            });
+            continue;
+        }
+
+        const lay = layoutByNode.value.get(node.nodeId);
+        let quietText = "通道待命";
+        if (node.deliverableKind === "tooling") quietText = "工具链底座";
+        else if (lay?.tone === "running") quietText = `${lay.pctLabel || "进行中"} · 实装推进中`;
+        else if (lay?.tone === "decision") quietText = "等待拍板后继续";
+        else if (lay?.tone === "review") quietText = "已交稿 · 待拆锁入列";
+        else if (lay?.tone === "external") quietText = "外部交接观测";
+        else if (node.integrationStatus === "blocked_by_deps") quietText = "等待前置合入";
+
+        map.set(node.nodeId, {kind: "quiet", nodeId: node.nodeId, text: quietText});
+    }
+    return map;
+});
+
+const trainHeaderSummary = computed(() => {
+    const merged = mergeBranch.value.mergedNodeIds.length;
+    const queued = mergeBranch.value.mergeQueue.length;
+    const readyAudit = snap.value.nodes.filter((n) => n.integrationStatus === "ready_for_audit").length;
+    if (merged === 0 && queued === 0 && readyAudit === 0) {
+        return "0 入列 · 通道待命";
+    }
+    return `${merged} 合入 · ${readyAudit} 待审 · ${queued} 排队`;
+});
+
+const awaitingOwnerMerge = computed(() => snap.value.lifecyclePhase === "awaiting_owner_merge");
+const gateCardSummary = computed(() => {
+    if (awaitingOwnerMerge.value) {
+        return {
+            pillCls: "pill-review",
+            pillText: "终审就绪",
+            note: `单通道校验已通过（${mergeBranch.value.name}），可批准合入基准分支`,
+        };
+    }
+    const productNodes = snap.value.nodes.filter((n) => n.deliverableKind === "product");
+    const allMerged = productNodes.length > 0 && productNodes.every((n) => mergeBranch.value.mergedNodeIds.includes(n.nodeId));
+    if (allMerged) {
+        return {
+            pillCls: "pill-merged",
+            pillText: "全部已合入",
+            note: "全部产品交付席位均已合入总装主线",
+        };
+    }
+    return {
+        pillCls: "pill-standby",
+        pillText: "守候合龙",
+        note: `待各席位交稿并通过 ${org.value.mergeTrain.gate1.name} / ${org.value.mergeTrain.gate2.name} 后开放终审`,
+    };
+});
+
+function teamCountDesc(nodes: readonly NodeLiveState[]): string {
+    const running = nodes.filter((n) => n.executionStatus === "running" || n.executionStatus === "reflecting").length;
+    const merged = nodes.filter((n) => n.integrationStatus === "merged").length;
+    const ready = nodes.filter((n) => n.integrationStatus === "ready_for_audit" || leadRealShotByNode.value.has(n.nodeId)).length;
+    let desc = `${nodes.length} 项`;
+    if (running > 0) desc += ` · ${running} 在跑`;
+    else if (merged > 0) desc += ` · ${merged} 已合入`;
+    else if (ready > 0) desc += ` · ${ready} 已交稿`;
+    return desc;
+}
+
+// ---- S02 同画布走廊感知 SVG 三次贝塞尔连线动态测量 ----
+type SvgEdgeItem = {
+    key: string;
+    d: string;
+    dashed: boolean;
+    dimmed: boolean;
+    highlighted: boolean;
+    stroke: string;
 };
+type SvgPortItem = {
+    key: string;
+    cx: number;
+    cy: number;
+    filled: boolean;
+    stroke: string;
+};
+
+const swimlaneSheetRef = ref<HTMLElement | null>(null);
+const swimlaneBodyRef = ref<HTMLElement | null>(null);
+const svgViewBox = ref("0 0 1000 400");
+const bgEdges = ref<SvgEdgeItem[]>([]);
+const fgEdges = ref<SvgEdgeItem[]>([]);
+const portCircles = ref<SvgPortItem[]>([]);
+
+function recomputeEdges(): void {
+    const body = swimlaneBodyRef.value;
+    if (!body || props.activeView !== "swimlane") return;
+    const bodyRect = body.getBoundingClientRect();
+    if (bodyRect.width <= 0 || bodyRect.height <= 0) return;
+
+    const w = body.clientWidth || Math.round(bodyRect.width);
+    const h = body.clientHeight || Math.round(bodyRect.height);
+    svgViewBox.value = `0 0 ${w} ${h}`;
+
+    const barEls = new Map<string, HTMLElement>();
+    body.querySelectorAll<HTMLElement>("[data-node-bar]").forEach((el) => {
+        const id = el.getAttribute("data-node-bar");
+        if (id) barEls.set(id, el);
+    });
+
+    const trainEls = new Map<string, HTMLElement>();
+    body.querySelectorAll<HTMLElement>("[data-train-node]").forEach((el) => {
+        const id = el.getAttribute("data-train-node");
+        if (id) trainEls.set(id, el);
+    });
+
+    const pt = (el: HTMLElement, side: "in" | "out" | "bottom") => {
+        const r = el.getBoundingClientRect();
+        const x = side === "out" ? r.right - bodyRect.left : r.left - bodyRect.left;
+        const y = side === "bottom" ? r.bottom - bodyRect.top : r.top + r.height * 0.5 - bodyRect.top;
+        return {x, y};
+    };
+
+    const nodeById = new Map(snap.value.nodes.map((n) => [n.nodeId, n]));
+    const chain = causalChain.value;
+    const nextBg: SvgEdgeItem[] = [];
+    const nextFg: SvgEdgeItem[] = [];
+    const nextPorts: SvgPortItem[] = [];
+
+    // 1) 上下游规范因果依赖曲线
+    for (const target of snap.value.nodes) {
+        const targetEl = barEls.get(target.nodeId);
+        if (!targetEl) continue;
+
+        for (const srcId of target.canonicalDependsOn) {
+            const src = nodeById.get(srcId);
+            const srcEl = barEls.get(srcId);
+            if (!src || !srcEl) continue;
+
+            const srcRect = srcEl.getBoundingClientRect();
+            const tgtRect = targetEl.getBoundingClientRect();
+
+            let p1: {x: number; y: number};
+            let p2: {x: number; y: number};
+            let curveMode: "corridor" | "drop" | "elbow" = "corridor";
+
+            if (src.parentTeamId === target.parentTeamId && srcRect.right > tgtRect.left - 8 && tgtRect.left >= srcRect.left) {
+                p1 = {
+                    x: Math.min(srcRect.left - bodyRect.left + 16, tgtRect.left - bodyRect.left - 10),
+                    y: srcRect.bottom - bodyRect.top,
+                };
+                p2 = pt(targetEl, "in");
+                curveMode = "elbow";
+            } else if (srcRect.right > tgtRect.left + 8) {
+                const corridorX = tgtRect.left - bodyRect.left - 14;
+                p1 = {x: corridorX, y: srcRect.bottom - bodyRect.top};
+                p2 = pt(targetEl, "in");
+                curveMode = "drop";
+            } else {
+                p1 = pt(srcEl, "out");
+                p2 = pt(targetEl, "in");
+            }
+
+            const d = buildSmoothCorridorCurve(p1, p2, curveMode);
+            const edgeKey = `${srcId}->${target.nodeId}`;
+            const isHi = chain ? chain.activeEdges.has(edgeKey) : false;
+            const isDim = Boolean(chain && !isHi);
+            const tgtTone = layoutByNode.value.get(target.nodeId)?.tone ?? "standby";
+            const srcTone = layoutByNode.value.get(srcId)?.tone ?? "standby";
+            const dashed = snap.value.lifecyclePhase === "standby" || tgtTone === "standby";
+
+            let stroke = "var(--accent-main)";
+            if (srcTone === "merged" && tgtTone === "merged") stroke = "var(--status-success)";
+            else if (tgtTone === "decision" || srcTone === "decision") stroke = "var(--status-warning)";
+
+            nextBg.push({key: `bg-${edgeKey}`, d, dashed, dimmed: isDim, highlighted: isHi, stroke});
+            if (isHi) {
+                nextFg.push({key: `fg-${edgeKey}`, d, dashed, dimmed: false, highlighted: true, stroke});
+                nextPorts.push(
+                    {key: `p1-${edgeKey}`, cx: Number(p1.x.toFixed(1)), cy: Number(p1.y.toFixed(1)), filled: false, stroke},
+                    {key: `p2-${edgeKey}`, cx: Number(p2.x.toFixed(1)), cy: Number(p2.y.toFixed(1)), filled: true, stroke},
+                );
+            }
+        }
+    }
+
+    // 2) 已延伸至独立审计右缘的节点 → 右侧 1:1 对齐总装票卡输送短桥
+    for (const [nodeId, slot] of trainSlotByNode.value.entries()) {
+        if (slot.kind !== "ticket") continue;
+        const lay = layoutByNode.value.get(nodeId);
+        if (!lay || lay.left + lay.width < 85) continue;
+        const srcEl = barEls.get(nodeId);
+        const slotEl = trainEls.get(nodeId);
+        if (!srcEl || !slotEl) continue;
+
+        const p1 = pt(srcEl, "out");
+        const p2 = pt(slotEl, "in");
+        const d = buildSmoothCorridorCurve(p1, p2, "corridor");
+        const edgeKey = `${nodeId}=>train:${nodeId}`;
+        const isHi = chain ? (chain.activeEdges.has(edgeKey) || chain.focusId === nodeId) : false;
+        const isDim = Boolean(chain && !isHi);
+        const isMerged = slot.stateCls === "is-merged";
+        const stroke = isMerged ? "var(--status-success)" : "var(--status-warning)";
+
+        nextBg.push({key: `bg-${edgeKey}`, d, dashed: !isMerged, dimmed: isDim, highlighted: isHi, stroke});
+        if (isHi) {
+            nextFg.push({key: `fg-${edgeKey}`, d, dashed: !isMerged, dimmed: false, highlighted: true, stroke});
+            nextPorts.push(
+                {key: `p1-${edgeKey}`, cx: Number(p1.x.toFixed(1)), cy: Number(p1.y.toFixed(1)), filled: false, stroke},
+                {key: `p2-${edgeKey}`, cx: Number(p2.x.toFixed(1)), cy: Number(p2.y.toFixed(1)), filled: true, stroke},
+            );
+        }
+    }
+
+    bgEdges.value = nextBg;
+    fgEdges.value = nextFg;
+    portCircles.value = nextPorts;
+}
+
+let resizeObserver: ResizeObserver | null = null;
+const onWindowResize = () => recomputeEdges();
+
+onMounted(() => {
+    void nextTick(() => {
+        recomputeEdges();
+        if (typeof ResizeObserver !== "undefined" && swimlaneSheetRef.value) {
+            resizeObserver = new ResizeObserver(() => recomputeEdges());
+            resizeObserver.observe(swimlaneSheetRef.value);
+        }
+    });
+    window.addEventListener("resize", onWindowResize);
+});
+
+onBeforeUnmount(() => {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    window.removeEventListener("resize", onWindowResize);
+});
+
+watch(
+    [
+        () => props.data,
+        () => props.activeView,
+        () => props.hoveredNodeId,
+        () => props.selectedNodeId,
+        () => props.drawerOpen,
+    ],
+    () => {
+        void nextTick(() => recomputeEdges());
+    },
+);
+
+// ---- 视觉展板（Gallery）数据列表 ----
+const galleryNodes = computed(() =>
+    snap.value.nodes
+        .filter((n) => leadRealShotByNode.value.has(n.nodeId))
+        .map((node) => ({
+            node,
+            shot: leadRealShotByNode.value.get(node.nodeId)!,
+            layout: layoutByNode.value.get(node.nodeId)!,
+        })),
+);
 </script>
 
 <template>
-    <section class="nbdev-surface flex min-w-0 flex-col" aria-label="蜂群拓扑与组织视图">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--divider)] px-4 py-3">
-            <div class="flex min-w-0 flex-wrap items-center gap-2.5">
-                <h2 class="nbdev-card-title m-0">{{ mode === "dag" ? "三层单向 DAG 拓扑网" : "四级组织架构" }}</h2>
-                <span class="nbdev-note nbdev-num">
-                    {{ org.l1DomainTeams.length }} 战队 + 1 独立审计 · {{ snap.nodes.length }} 节点 · {{ snap.handoffSlices.length }} 交接切片 · 总装已合入 {{ mergeBranch.mergedNodeIds.length }} / 排队 {{ mergeBranch.mergeQueue.length }}
-                </span>
-            </div>
-            <ViewSwitch
-                :model-value="mode"
-                :options="modeOptions"
-                size="sm"
-                aria-label="切换拓扑网与四级组织视图"
-                @update:model-value="onModeUpdate"
-            />
-        </div>
+    <main class="workspace-scroll nb-scroll relative" data-testid="swarm-workspace-scroll">
+        <!-- ==================== 主视图 A：S05 战队水平并行泳道 + 1:1 总装站台 + S02 走廊贝塞尔真连线 ==================== -->
+        <section
+            v-if="activeView === 'swimlane'"
+            aria-label="战队并行推进泳道与总装站台"
+            data-testid="swarm-swimlane-view"
+        >
+            <div ref="swimlaneSheetRef" class="swimlane-sheet">
+                <div class="swimlane-header">
+                    <div class="sh-rail">
+                        <span>{{ swimlaneRows.length }} 大战队泳道</span>
+                        <span class="tabular text-[11px] font-normal text-[var(--text-muted)]">{{ snap.nodes.length }} 席</span>
+                    </div>
+                    <div class="sh-stages">
+                        <div class="sh-stage-cell">
+                            <span>底座就绪</span>
+                            <span class="sh-stage-sub">公共原语与面板</span>
+                        </div>
+                        <div class="sh-stage-cell">
+                            <span>并行实装</span>
+                            <span class="sh-stage-sub">多战队隔离工作树</span>
+                        </div>
+                        <div class="sh-stage-cell">
+                            <span>独立审计</span>
+                            <span class="sh-stage-sub">视觉复核与终验</span>
+                        </div>
+                    </div>
+                    <div class="sh-train" data-testid="swarm-merge-train-header">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="i-lucide-git-merge size-3.5 text-[var(--text-secondary)]" aria-hidden="true" />
+                            <span>总装站台</span>
+                        </span>
+                        <span class="tabular text-[11px] font-normal text-[var(--text-muted)]">{{ trainHeaderSummary }}</span>
+                    </div>
+                </div>
 
-        <!-- 模式 A：三层单向 DAG 拓扑网（默认） -->
-        <div v-if="mode === 'dag'" class="flex flex-col gap-4 p-4" data-testid="swarm-dag-panel">
-            <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 <div
-                    v-for="group in tierGroups"
-                    :key="group.tier"
-                    class="flex min-w-0 flex-col gap-2.5"
-                    :class="group.tier === 1 ? 'lg:col-span-6' : 'lg:col-span-3'"
+                    ref="swimlaneBodyRef"
+                    class="swimlane-body"
+                    @mouseleave="emit('hover-node', null)"
                 >
-                    <div class="flex items-baseline justify-between gap-2 border-b border-[var(--divider)] pb-1.5">
-                        <h3 class="m-0 text-xs font-semibold text-[var(--text-main)]">{{ group.title }}</h3>
-                        <span class="text-[var(--text-2xs)] text-[var(--text-muted)] nbdev-num">{{ group.nodes.length }} 节点</span>
+                    <!-- 阶段净空竖向细标线 -->
+                    <div class="stage-guide-layer" aria-hidden="true">
+                        <div class="stage-guide-line" style="left: 26.8%;" />
+                        <div class="stage-guide-line" style="left: 69.0%;" />
                     </div>
 
-                    <div class="grid grid-cols-1 gap-2" :class="group.tier === 1 ? 'sm:grid-cols-2' : ''">
-                        <button
-                            v-for="node in group.nodes"
-                            :key="node.nodeId"
-                            type="button"
-                            class="dag-node flex min-w-0 flex-col gap-1.5 rounded-[var(--radius-panel)] border p-3 text-left"
-                            :class="selectedNodeId === node.nodeId ? 'dag-node-selected' : 'dag-node-idle'"
-                            :aria-pressed="selectedNodeId === node.nodeId"
-                            :data-testid="`swarm-node-${node.nodeId}`"
-                            @click="emit('select-node', node.nodeId)"
-                        >
-                            <div class="flex items-center justify-between gap-1.5">
-                                <span class="font-mono text-xs font-semibold text-[var(--text-main)]">{{ node.nodeId }}</span>
-                                <div class="flex flex-wrap items-center gap-1">
-                                    <span :class="pillClass(NODE_EXEC_LABELS[node.executionStatus].tone)">{{ NODE_EXEC_LABELS[node.executionStatus].label }}</span>
-                                    <span :class="pillClass(NODE_INTEGRATION_LABELS[node.integrationStatus].tone)">{{ NODE_INTEGRATION_LABELS[node.integrationStatus].label }}</span>
-                                </div>
+                    <!-- S02 走廊感知平滑 SVG 贝塞尔因果连线三层 -->
+                    <svg class="causal-svg causal-svg-bg" :viewBox="svgViewBox" aria-hidden="true">
+                        <path
+                            v-for="edge in bgEdges"
+                            :key="edge.key"
+                            :d="edge.d"
+                            class="causal-edge-bg"
+                            :class="edge.dimmed ? 'is-dimmed' : ''"
+                            stroke-linecap="round"
+                            :stroke-dasharray="edge.dashed ? '3.5 3.5' : undefined"
+                        />
+                    </svg>
+                    <svg class="causal-svg causal-svg-fg" :viewBox="svgViewBox" aria-hidden="true">
+                        <path
+                            v-for="edge in fgEdges"
+                            :key="edge.key"
+                            :d="edge.d"
+                            class="causal-edge-fg"
+                            :stroke="edge.stroke"
+                            stroke-linecap="round"
+                            :stroke-dasharray="edge.dashed ? '3.5 3.5' : undefined"
+                        />
+                    </svg>
+                    <svg class="causal-svg causal-svg-ports" :viewBox="svgViewBox" aria-hidden="true">
+                        <circle
+                            v-for="port in portCircles"
+                            :key="port.key"
+                            :cx="port.cx"
+                            :cy="port.cy"
+                            r="2.8"
+                            :fill="port.filled ? port.stroke : 'var(--bg-panel)'"
+                            :stroke="port.filled ? undefined : port.stroke"
+                            :stroke-width="port.filled ? undefined : '1.6'"
+                        />
+                    </svg>
+
+                    <!-- 各战队并行泳道行 -->
+                    <div
+                        v-for="(teamRow, teamIdx) in swimlaneRows"
+                        :key="teamRow.teamId"
+                        class="lane-row"
+                        :data-testid="`swarm-lane-${teamRow.teamId}`"
+                    >
+                        <div class="lane-rail">
+                            <div class="lane-title-row">
+                                <span class="lane-title truncate" :title="teamRow.displayName">{{ teamRow.displayName }}</span>
+                                <span class="lane-code shrink-0">{{ teamRow.shortCode }}</span>
                             </div>
+                            <div class="lane-meta">预算 {{ teamRow.allocatedCalls }} · 上限 {{ teamRow.maxParallelAgents }}</div>
+                            <div class="lane-meta">{{ teamCountDesc(teamRow.nodes) }}</div>
+                        </div>
 
-                            <p class="m-0 line-clamp-2 text-xs text-[var(--text-secondary)]">{{ node.title }}</p>
+                        <div class="lane-track">
+                            <div
+                                v-for="node in teamRow.nodes"
+                                :key="node.nodeId"
+                                class="bar-slot"
+                                :class="leadRealShotByNode.has(node.nodeId) ? 'is-visual-slot' : ''"
+                            >
+                                <button
+                                    type="button"
+                                    class="swim-bar"
+                                    :class="[
+                                        (layoutByNode.get(node.nodeId)?.tone === 'standby' || layoutByNode.get(node.nodeId)?.tone === 'external') ? 'is-standby-style' : '',
+                                        drawerOpen && selectedNodeId === node.nodeId ? 'is-selected' : '',
+                                        causalChain && isNodeInChain(node.nodeId) ? 'is-in-chain' : '',
+                                        isNodeDimmed(node.nodeId) ? 'is-dimmed' : '',
+                                    ]"
+                                    :style="{
+                                        left: `${layoutByNode.get(node.nodeId)?.left ?? 28.2}%`,
+                                        width: `${layoutByNode.get(node.nodeId)?.width ?? 34.5}%`,
+                                    }"
+                                    :data-node-bar="node.nodeId"
+                                    :data-testid="`swarm-node-${node.nodeId}`"
+                                    :aria-pressed="drawerOpen && selectedNodeId === node.nodeId"
+                                    :aria-label="`${node.nodeId} ${node.title}，${layoutByNode.get(node.nodeId)?.badgeLabel ?? ''}`"
+                                    @mouseenter="emit('hover-node', node.nodeId)"
+                                    @focus="emit('hover-node', node.nodeId)"
+                                    @blur="emit('hover-node', null)"
+                                    @click="emit('inspect-node', node.nodeId)"
+                                >
+                                    <span class="swim-bar-clip">
+                                        <span
+                                            class="swim-bar-fill"
+                                            :class="fillOfTone(layoutByNode.get(node.nodeId)?.tone ?? 'standby')"
+                                            :style="{width: `${layoutByNode.get(node.nodeId)?.fillPct ?? 0}%`}"
+                                        />
+                                    </span>
 
-                            <div v-if="highlightText(node.nodeId)" class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2 py-1 text-[var(--text-2xs)] font-medium text-[var(--text-main)]">
-                                {{ highlightText(node.nodeId) }}
+                                    <span class="swim-bar-content">
+                                        <!-- 有实拍图节点内嵌 56×34 2× 缩略帧；无图节点 0 空图框！ -->
+                                        <img
+                                            v-if="leadRealShotByNode.has(node.nodeId)"
+                                            class="swim-mini-thumb"
+                                            :src="leadRealShotByNode.get(node.nodeId)!.url"
+                                            :alt="`${node.title} 2× 实拍微缩帧`"
+                                            @error="onThumbError(leadRealShotByNode.get(node.nodeId)?.url)"
+                                        />
+
+                                        <span class="swim-text-col">
+                                            <span class="swim-title-row">
+                                                <span
+                                                    class="status-dot"
+                                                    :class="dotOfTone(layoutByNode.get(node.nodeId)?.tone ?? 'standby')"
+                                                    aria-hidden="true"
+                                                />
+                                                <span class="font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+                                                    {{ node.nodeId }}
+                                                </span>
+                                                <span class="swim-title">{{ node.title }}</span>
+                                            </span>
+                                            <span class="swim-action">{{ layoutByNode.get(node.nodeId)?.actionText }}</span>
+                                        </span>
+
+                                        <span class="swim-meta-end">
+                                            <span v-if="layoutByNode.get(node.nodeId)?.pctLabel" class="swim-pct">
+                                                {{ layoutByNode.get(node.nodeId)!.pctLabel }}
+                                            </span>
+                                            <span class="state-pill" :class="pillOfTone(layoutByNode.get(node.nodeId)?.tone ?? 'standby')">
+                                                {{ layoutByNode.get(node.nodeId)?.badgeLabel }}
+                                            </span>
+                                        </span>
+                                    </span>
+                                </button>
                             </div>
+                        </div>
 
-                            <div class="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-1 text-[var(--text-2xs)] text-[var(--text-muted)] nbdev-num">
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                    <span v-if="evidenceCounts(node.nodeId).captures > 0" class="nbdev-ok font-medium">2x图 {{ evidenceCounts(node.nodeId).captures }}</span>
-                                    <span v-if="evidenceCounts(node.nodeId).protos > 0">原型 {{ evidenceCounts(node.nodeId).protos }}</span>
-                                    <span v-if="evidenceCounts(node.nodeId).galleries > 0">图集 {{ evidenceCounts(node.nodeId).galleries }}</span>
-                                    <span
-                                        v-if="(primitiveRequestsByNode.get(node.nodeId) ?? 0) > 0"
-                                        class="nbdev-accent"
-                                        :data-testid="`swarm-node-prim-${node.nodeId}`"
+                        <!-- 右列：1:1 水平对齐的 Merge Train 单通道总装站台 -->
+                        <div class="lane-train" :data-testid="teamIdx === swimlaneRows.length - 1 ? 'swarm-merge-train' : undefined">
+                            <template v-if="teamIdx < swimlaneRows.length - 1">
+                                <div
+                                    v-for="node in teamRow.nodes"
+                                    :key="node.nodeId"
+                                    class="train-slot"
+                                    :class="leadRealShotByNode.has(node.nodeId) ? 'is-visual-slot' : ''"
+                                >
+                                    <button
+                                        v-if="trainSlotByNode.get(node.nodeId)?.kind === 'ticket'"
+                                        type="button"
+                                        class="train-ticket"
+                                        :class="[
+                                            (trainSlotByNode.get(node.nodeId) as Extract<TrainSlotView, {kind: 'ticket'}>).stateCls,
+                                            causalChain && causalChain.focusId === node.nodeId ? 'is-in-chain' : '',
+                                            causalChain && causalChain.focusId !== node.nodeId ? 'is-dimmed' : '',
+                                        ]"
+                                        :data-train-node="node.nodeId"
+                                        @mouseenter="emit('hover-node', node.nodeId)"
+                                        @click="emit('inspect-node', node.nodeId)"
                                     >
-                                        原语申购 {{ primitiveRequestsByNode.get(node.nodeId) }}
+                                        <span class="flex w-full items-center justify-between gap-1.5">
+                                            <span class="truncate text-[12px] font-medium text-[var(--text-main)]">
+                                                {{ node.nodeId }} · {{ (trainSlotByNode.get(node.nodeId) as Extract<TrainSlotView, {kind: 'ticket'}>).title }}
+                                            </span>
+                                            <span
+                                                class="status-dot"
+                                                :class="(trainSlotByNode.get(node.nodeId) as Extract<TrainSlotView, {kind: 'ticket'}>).dotCls"
+                                                aria-hidden="true"
+                                            />
+                                        </span>
+                                        <span class="tabular truncate text-[11px] text-[var(--text-secondary)]">
+                                            {{ (trainSlotByNode.get(node.nodeId) as Extract<TrainSlotView, {kind: 'ticket'}>).note }}
+                                        </span>
+                                    </button>
+                                    <span v-else class="train-quiet-hint">
+                                        {{ (trainSlotByNode.get(node.nodeId) as Extract<TrainSlotView, {kind: 'quiet'}> | undefined)?.text ?? "通道待命" }}
                                     </span>
                                 </div>
-                                <span v-if="node.canonicalDependsOn.length > 0" class="truncate font-mono" :title="`依赖：${node.canonicalDependsOn.join('、')}`">
-                                    ← {{ node.canonicalDependsOn.slice(0, 2).join(", ") }}<template v-if="node.canonicalDependsOn.length > 2"> +{{ node.canonicalDependsOn.length - 2 }}</template>
-                                </span>
-                            </div>
-                        </button>
+                            </template>
 
-                        <!-- 动态热插槽 dyn-xx（放于 Tier 1 末位，随时允许主人热插） -->
-                        <button
-                            v-if="group.tier === 1"
-                            type="button"
-                            class="dag-slot flex min-h-24 flex-col items-center justify-center gap-1 rounded-[var(--radius-panel)] border border-dashed p-3 text-center"
-                            :disabled="!canInject"
-                            :title="canInject ? '提交新需求或 Tier 0 补件' : '只读态或连接异常时暂不可插单'"
-                            data-testid="swarm-dyn-slot"
-                            @click="emit('open-inject')"
-                        >
-                            <span class="i-lucide-circle-plus size-4 text-[var(--accent-main)]" aria-hidden="true" />
-                            <span class="font-mono text-xs font-medium text-[var(--text-main)]">dyn-xx 动态热插槽</span>
-                            <span class="text-[var(--text-2xs)] text-[var(--text-secondary)]">随时注入新需求或 Tier 0 补件</span>
-                        </button>
+                            <!-- 末行总装站台：终审合入闸门操作卡 -->
+                            <div v-else class="train-gate-card">
+                                <div>
+                                    <div class="flex items-center justify-between gap-1.5">
+                                        <span class="text-[12px] font-semibold text-[var(--text-main)]">终审合入闸门</span>
+                                        <span class="state-pill" :class="gateCardSummary.pillCls">{{ gateCardSummary.pillText }}</span>
+                                    </div>
+                                    <div id="swarm-train-gate-reason" class="mt-1 line-clamp-2 text-[11.5px] text-[var(--text-secondary)]">
+                                        {{ gateCardSummary.note }}
+                                    </div>
+                                </div>
+
+                                <button
+                                    v-if="awaitingOwnerMerge"
+                                    type="button"
+                                    class="nb-btn nb-btn-approve-outline nb-btn-sm w-full"
+                                    :disabled="!canWrite || busyIntent === 'approve_final_merge'"
+                                    :title="!canWrite ? (writeDisabledReason ?? '当前不可终审合入') : undefined"
+                                    data-testid="swarm-approve-final-merge-btn"
+                                    @click="emit('approve-final-merge')"
+                                >
+                                    <span class="i-lucide-git-merge size-3" aria-hidden="true" />
+                                    <span>{{ busyIntent === "approve_final_merge" ? "正在提交…" : "批准终审合入" }}</span>
+                                </button>
+                                <button
+                                    v-else
+                                    type="button"
+                                    class="nb-btn nb-btn-paper nb-btn-sm w-full"
+                                    disabled
+                                    aria-describedby="swarm-train-gate-reason"
+                                >
+                                    <span>暂无待放行项</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
+        </section>
 
-            <!-- 异步通知边摘要（非阻断广播边） -->
-            <div v-if="snap.notifications.length > 0" class="flex flex-wrap items-center gap-2 border-t border-[var(--divider)] pt-2.5 text-xs text-[var(--text-secondary)]">
-                <span class="font-medium text-[var(--text-main)]">异步广播边</span>
-                <span v-for="(edge, idx) in snap.notifications" :key="idx" class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[var(--text-2xs)]">
-                    {{ edge.from }} ⇢ {{ edge.to }}（{{ edge.kind }}）
-                </span>
-            </div>
-        </div>
-
-        <!-- 模式 B：四级组织架构 -->
-        <div v-else class="flex flex-col gap-4 p-4" data-testid="swarm-org-panel">
-            <!-- L00 主人 + L0 总主管 -->
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div class="rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold text-[var(--text-main)]">L00 · {{ org.owner.label }}</span>
-                        <span class="topo-pill topo-pill-info">{{ org.owner.decisionChannel }}</span>
-                    </div>
-                    <p class="mt-1 mb-0 text-xs text-[var(--text-secondary)]">随时热插新需求 · 终审批准主线合入 · 拥有全局暂停与否决权</p>
-                </div>
-                <div class="rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold text-[var(--text-main)]">L0 · {{ org.l0Chief.name }}</span>
-                        <span class="topo-pill topo-pill-neutral font-mono">{{ org.l0Chief.modelRole }}</span>
-                    </div>
-                    <p class="mt-1 mb-0 text-xs text-[var(--text-secondary)]">单写者账本 · 单通道 Broker 派发（直管 {{ org.l1DomainTeams.length + 1 }} / {{ org.l0Chief.maxDirectReports }}）· 不写产品代码</p>
-                </div>
-            </div>
-
-            <!-- L1 领域战队 + 独立质量审计团 C-Audit -->
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                <article
-                    v-for="team in org.l1DomainTeams"
-                    :key="team.teamId"
-                    class="flex min-w-0 flex-col gap-2 rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--panel-surface)] p-3"
-                >
-                    <header class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-1.5">
-                                <span class="font-mono text-xs font-semibold text-[var(--text-main)]">{{ team.teamId }}</span>
-                                <span class="topo-pill topo-pill-neutral">Tier {{ team.tier }}</span>
-                            </div>
-                            <h3 class="mt-0.5 mb-0 text-xs font-medium text-[var(--text-main)]">{{ team.name }}</h3>
-                        </div>
-                        <div class="shrink-0 text-right text-[var(--text-2xs)] text-[var(--text-secondary)] nbdev-num">
-                            <div>预算 {{ teamLiveById.get(team.teamId)?.spentCalls ?? 0 }} / {{ team.subBudget.allocatedCalls }}</div>
-                            <div class="text-[var(--text-muted)]">软顶 {{ team.subBudget.softCapCalls }} · 并行 ≤{{ team.subBudget.maxParallelAgents }}</div>
-                        </div>
-                    </header>
-
-                    <!-- L2 节点列表（S5：补齐 aria-pressed） -->
-                    <div class="flex flex-col gap-1.5 border-t border-[var(--divider)] pt-2">
-                        <button
-                            v-for="nid in teamLiveById.get(team.teamId)?.nodeIds ?? []"
-                            :key="nid"
-                            type="button"
-                            class="dag-node flex min-w-0 flex-col gap-1 rounded-[var(--radius-control)] border px-2.5 py-2 text-left"
-                            :class="selectedNodeId === nid ? 'dag-node-selected' : 'dag-node-idle'"
-                            :aria-pressed="selectedNodeId === nid"
-                            @click="emit('select-node', nid)"
-                        >
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="font-mono text-xs font-medium text-[var(--text-main)]">{{ nid }}</span>
-                                <span v-if="nodeById.get(nid)" :class="pillClass(NODE_INTEGRATION_LABELS[nodeById.get(nid)!.integrationStatus].tone)">
-                                    {{ NODE_INTEGRATION_LABELS[nodeById.get(nid)!.integrationStatus].label }}
-                                </span>
-                            </div>
-                            <span v-if="highlightText(nid)" class="text-[var(--text-2xs)] font-medium nbdev-ok">{{ highlightText(nid) }}</span>
-                            <span v-else-if="nodeById.get(nid)" class="truncate text-[var(--text-2xs)] text-[var(--text-secondary)]">{{ nodeById.get(nid)!.title }}</span>
-                        </button>
-                    </div>
-                </article>
-
-                <!-- 独立只读审计团 C-Audit -->
-                <article class="flex min-w-0 flex-col gap-2 rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-3">
-                    <header class="flex items-start justify-between gap-2">
-                        <div>
-                            <div class="flex items-center gap-1.5">
-                                <span class="font-mono text-xs font-semibold text-[var(--text-main)]">{{ org.auditGroup.teamId }}</span>
-                                <span class="topo-pill topo-pill-warning">只读 · 独立否决权</span>
-                            </div>
-                            <h3 class="mt-0.5 mb-0 text-xs font-medium text-[var(--text-main)]">{{ org.auditGroup.name }}</h3>
-                        </div>
-                        <div class="shrink-0 text-right text-[var(--text-2xs)] text-[var(--text-secondary)] nbdev-num">
-                            <div>独立预算 {{ org.auditGroup.subBudget.allocatedCalls }}</div>
-                            <div class="text-[var(--text-muted)]">并发 ≤{{ org.auditGroup.maxConcurrentAuditors }}</div>
-                        </div>
-                    </header>
-                    <p class="m-0 text-xs text-[var(--text-secondary)]">与作者异体审查：对照原定案稿与 2x 真机图签发 pass，同时负责原语申购验重去重。</p>
-                    <div class="flex flex-wrap gap-1.5 pt-1 text-[var(--text-2xs)] nbdev-num">
-                        <span class="topo-pill topo-pill-success">绿灯 {{ snap.cockpit.auditSummary.greenCount }}</span>
-                        <span class="topo-pill topo-pill-warning">黄灯 {{ snap.cockpit.auditSummary.yellowCount }}</span>
-                        <span class="topo-pill topo-pill-danger">红灯/否决 {{ snap.cockpit.auditSummary.redCount }}/{{ snap.cockpit.auditSummary.activeVetoCount }}</span>
-                    </div>
-                </article>
-            </div>
-        </div>
-
-        <!-- 底部 Merge Train 单通道总装流水线（S2：完整渲染已合入链、候选票明细与终审合入入口） -->
-        <footer class="flex flex-col gap-2.5 border-t border-[var(--divider)] bg-[var(--bg-subtle)] px-4 py-3 text-xs" data-testid="swarm-merge-train">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="i-lucide-git-merge size-4 text-[var(--accent-main)]" aria-hidden="true" />
-                    <strong class="font-medium text-[var(--text-main)]">Merge Train 单通道总装</strong>
-                    <span class="font-mono text-[var(--text-secondary)]">{{ mergeBranch.name }}</span>
-                    <span class="topo-pill topo-pill-neutral nbdev-num">core v{{ mergeBranch.coreVersion }}</span>
-                    <span class="topo-pill topo-pill-neutral nbdev-num">已合入 {{ mergeBranch.mergedNodeIds.length }}</span>
-                    <span :class="staleTicketCount > 0 ? 'topo-pill topo-pill-warning nbdev-num' : 'topo-pill topo-pill-neutral nbdev-num'">
-                        排队 {{ mergeBranch.mergeQueue.length }}<template v-if="staleTicketCount > 0">（{{ staleTicketCount }} 失效）</template>
-                    </span>
-                </div>
-                <div class="flex flex-wrap items-center gap-2 text-[var(--text-2xs)] text-[var(--text-secondary)]">
-                    <span>{{ org.mergeTrain.gate1.name }}（{{ org.mergeTrain.gate1.steps.length }} 步）</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{{ org.mergeTrain.gate2.name }}（{{ org.mergeTrain.gate2.steps.length }} 步）</span>
-                    <Button
-                        v-if="awaitingOwnerMerge"
-                        size="sm"
-                        variant="primary"
-                        :disabled="!canInject"
-                        :loading="busyIntent === 'approve_final_merge'"
-                        :title="!canInject ? '连接异常或只读态，暂不可终审合入' : undefined"
-                        data-testid="swarm-approve-final-merge-btn"
-                        @click="emit('approve-final-merge')"
+        <!-- ==================== 次级视图 B：S01 已交稿 2× 真机实拍视觉展板 ==================== -->
+        <section
+            v-else-if="activeView === 'gallery'"
+            aria-label="已交稿视觉展板"
+            data-testid="swarm-gallery-view"
+        >
+            <div v-if="galleryNodes.length === 0" class="swimlane-sheet mx-auto max-w-[680px] px-8 py-12 text-center">
+                <h2 class="font-serif-title m-0 text-[17px] font-semibold text-[var(--text-main)]">
+                    当前暂无已登记的 2× 真机实拍截图
+                </h2>
+                <p class="mx-auto mt-2 max-w-[46em] text-[13px] text-[var(--text-secondary)]">
+                    各席位完成界面实装并上传 2× 真机截图后将自动在此按 16:10 画幅平铺展示；你现在可以在并行泳道跟踪各战队状态，或点开任意节点检视其定案活原型与验收条款。
+                </p>
+                <div class="mt-5 flex items-center justify-center">
+                    <button
+                        type="button"
+                        class="nb-btn nb-btn-paper"
+                        @click="emit('switch-view', 'swimlane')"
                     >
-                        批准终审合入
-                    </Button>
+                        <span class="i-lucide-sliders-horizontal size-3.5" aria-hidden="true" />
+                        <span>返回并行泳道查看进度</span>
+                    </button>
                 </div>
             </div>
 
-            <!-- 已合入节点链 -->
-            <div v-if="mergeBranch.mergedNodeIds.length > 0" class="flex flex-wrap items-center gap-1.5 text-[var(--text-2xs)]">
-                <span class="text-[var(--text-secondary)]">已合入：</span>
-                <span
-                    v-for="mid in mergeBranch.mergedNodeIds"
-                    :key="mid"
-                    class="topo-pill topo-pill-success font-mono"
+            <div v-else class="gallery-grid">
+                <article
+                    v-for="entry in galleryNodes"
+                    :key="entry.node.nodeId"
+                    class="gallery-card"
+                    tabindex="0"
+                    role="button"
+                    :aria-label="`打开 ${entry.node.nodeId} ${entry.node.title} 16:10 0ms 瞬切审片台`"
+                    :data-testid="`swarm-gallery-card-${entry.node.nodeId}`"
+                    @click="emit('inspect-node', entry.node.nodeId)"
+                    @keydown.enter.prevent="emit('inspect-node', entry.node.nodeId)"
+                    @keydown.space.prevent="emit('inspect-node', entry.node.nodeId)"
                 >
-                    {{ mid }}
-                </span>
+                    <div class="gallery-img-frame">
+                        <img
+                            :src="entry.shot.url"
+                            :alt="`${entry.node.title} 2× 真机实拍`"
+                            @error="onThumbError(entry.shot.url)"
+                        />
+                    </div>
+                    <div class="flex flex-col gap-2 p-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex min-w-0 items-center gap-2">
+                                <span class="status-dot" :class="dotOfTone(entry.layout.tone)" aria-hidden="true" />
+                                <h3 class="font-serif-title m-0 truncate text-[16px] font-semibold text-[var(--text-main)]">
+                                    {{ entry.node.nodeId }} · {{ entry.node.title }}
+                                </h3>
+                            </div>
+                            <span class="state-pill shrink-0" :class="pillOfTone(entry.layout.tone)">
+                                {{ entry.layout.badgeLabel }}
+                            </span>
+                        </div>
+                        <p class="m-0 text-[12.5px] text-[var(--text-secondary)]">{{ entry.layout.actionText }}</p>
+                        <div class="flex items-center justify-between border-t border-[var(--divider)] pt-2 text-[12px] text-[var(--text-muted)]">
+                            <span class="tabular">
+                                {{ cleanTeamShortCode(entry.node.parentTeamId) }} · {{ entry.shot.totalReal }} 张 2× 真机图 / {{ entry.shot.totalDesign }} 份原稿参照
+                            </span>
+                            <span class="font-medium text-[var(--accent-text)]">打开 0ms 瞬切舞台</span>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- ==================== 次级视图 C：S08 四级组织架构 ==================== -->
+        <section
+            v-else
+            class="org-wrap"
+            aria-label="四级组织架构"
+            data-testid="swarm-org-panel"
+        >
+            <!-- L00 + L0 + 独立审计顶层架构 -->
+            <div class="grid w-full grid-cols-1 gap-3.5 md:grid-cols-3">
+                <div class="org-node-box">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono text-[11.5px] text-[var(--text-muted)]">L00 · 最高决策层</span>
+                        <span class="state-pill pill-merged">随时插嘴与终裁</span>
+                    </div>
+                    <div class="font-serif-title mt-1 text-[15.5px] font-semibold text-[var(--text-main)]">
+                        {{ org.owner.label }}
+                    </div>
+                    <div class="mt-1 text-[12px] text-[var(--text-secondary)]">
+                        需求热插派发、原语申购拍板、2× 视觉验收与总装终审放行。
+                    </div>
+                </div>
+
+                <div class="org-node-box">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono text-[11.5px] text-[var(--text-muted)]">L0 · 调度中枢</span>
+                        <span class="state-pill pill-running tabular">
+                            席位 {{ snap.cockpit.agents.active }}/{{ snap.cockpit.agents.effectiveCap }}
+                        </span>
+                    </div>
+                    <div class="font-serif-title mt-1 text-[15.5px] font-semibold text-[var(--text-main)]">
+                        {{ org.l0Chief.name }}
+                    </div>
+                    <div class="tabular mt-1 text-[12px] text-[var(--text-secondary)]">
+                        统筹 {{ snap.cockpit.budget.totalCalls }} 预算池（余 {{ snap.cockpit.budget.availableCalls }}）、双闸滞回扩缩与 Merge Train 单通道秩序。
+                    </div>
+                </div>
+
+                <div class="org-node-box">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono text-[11.5px] text-[var(--text-muted)]">{{ org.auditGroup.teamId }} · 独立只读审计</span>
+                        <span class="state-pill pill-review tabular">
+                            专用池 {{ snap.cockpit.budget.auditBudget.available }}/{{ snap.cockpit.budget.auditBudget.allocated }}
+                        </span>
+                    </div>
+                    <div class="font-serif-title mt-1 text-[15.5px] font-semibold text-[var(--text-main)]">
+                        {{ org.auditGroup.name }}
+                    </div>
+                    <div class="mt-1 text-[12px] text-[var(--text-secondary)]">
+                        与实装隔离：执行公共原语查重、12 锚点计算样式核验与视觉终审（绿 {{ snap.cockpit.auditSummary.greenCount }} · 黄 {{ snap.cockpit.auditSummary.yellowCount }} · 红/否决 {{ snap.cockpit.auditSummary.redCount }}/{{ snap.cockpit.auditSummary.activeVetoCount }}）。
+                    </div>
+                </div>
             </div>
 
-            <!-- 排队候选票明细 -->
-            <ul
-                v-if="mergeBranch.mergeQueue.length > 0"
-                class="m-0 flex list-none flex-col gap-1.5 border-t border-[var(--divider)] pt-2 p-0"
-                data-testid="swarm-merge-queue-list"
-            >
-                <li
-                    v-for="ticket in mergeBranch.mergeQueue"
-                    :key="ticket.ticketId"
-                    class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--panel-surface)] px-2.5 py-1.5"
+            <!-- 领域战队网格（L1 / L2） -->
+            <div class="org-teams-grid">
+                <div
+                    v-for="teamRow in swimlaneRows"
+                    :key="teamRow.teamId"
+                    class="org-node-box flex flex-col gap-2.5"
                 >
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="font-mono font-medium text-[var(--text-main)]">{{ ticket.nodeId }}</span>
-                        <span v-if="ticket.priority === 'urgent'" class="topo-pill topo-pill-danger">紧急优先</span>
-                        <span :class="pillClass(GATE1_LABELS[ticket.gate1Status]?.tone ?? 'neutral')">
-                            {{ GATE1_LABELS[ticket.gate1Status]?.label ?? ticket.gate1Status }}
-                        </span>
-                        <span :class="ticket.ticketState === 'stale' ? 'topo-pill topo-pill-warning' : 'topo-pill topo-pill-success'">
-                            {{ ticket.ticketState === "stale" ? "候选票已失效" : "有效候选" }}
-                        </span>
-                        <span v-if="ticket.invalidatedReason" class="nbdev-warn">{{ ticket.invalidatedReason }}</span>
+                    <div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[13.5px] font-semibold text-[var(--text-main)]">
+                                {{ teamRow.shortCode }} · {{ teamRow.displayName }}
+                            </span>
+                            <span class="tabular shrink-0 text-[11.5px] text-[var(--text-muted)]">
+                                预算 {{ teamRow.spentCalls }}/{{ teamRow.allocatedCalls }} · 上限 {{ teamRow.maxParallelAgents }}
+                            </span>
+                        </div>
+                        <div class="mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]" :title="teamRow.roleSummary">
+                            {{ teamRow.roleSummary }}
+                        </div>
                     </div>
-                    <span class="font-mono text-[var(--text-2xs)] text-[var(--text-muted)] nbdev-num">
-                        core v{{ ticket.coreVersion }} · rev {{ ticket.topologyRevision }} · 尝试 {{ ticket.attempts }}
-                    </span>
-                </li>
-            </ul>
-        </footer>
-    </section>
+
+                    <div class="space-y-1.5">
+                        <button
+                            v-for="m in teamRow.nodes"
+                            :key="m.nodeId"
+                            type="button"
+                            class="org-member-btn flex w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-button-md)] border border-transparent bg-[var(--bg-subtle)] px-2.5 py-2 text-left hover:bg-[var(--bg-hover)]"
+                            :aria-pressed="drawerOpen && selectedNodeId === m.nodeId"
+                            @click="emit('inspect-node', m.nodeId)"
+                        >
+                            <span class="flex min-w-0 items-center gap-2">
+                                <span
+                                    class="status-dot"
+                                    :class="dotOfTone(layoutByNode.get(m.nodeId)?.tone ?? 'standby')"
+                                    aria-hidden="true"
+                                />
+                                <span class="truncate text-[12.5px] font-medium text-[var(--text-main)]">
+                                    {{ m.nodeId }} · {{ m.title }}
+                                </span>
+                            </span>
+                            <span
+                                class="state-pill shrink-0"
+                                :class="pillOfTone(layoutByNode.get(m.nodeId)?.tone ?? 'standby')"
+                            >
+                                {{ layoutByNode.get(m.nodeId)?.badgeLabel }}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
 </template>
 
 <style scoped>
-.dag-node {
-    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+.font-serif-title {
+    font-family: var(--font-display);
+}
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+.nb-scroll {
+    position: relative;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-main) 24%, transparent) transparent;
+}
+
+.workspace-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 4px 20px 84px 20px;
+}
+@media (max-width: 1120px) {
+    .workspace-scroll {
+        padding: 4px 14px 84px 14px;
+    }
+}
+
+.swimlane-sheet {
+    --rail-w: 168px;
+    --train-w: 228px;
+    background-color: var(--bg-panel);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shell-island-shadow), var(--paper-shadow);
+    position: relative;
+}
+@media (max-width: 1320px) {
+    .swimlane-sheet {
+        --rail-w: 152px;
+        --train-w: 212px;
+    }
+}
+@media (max-width: 1120px) {
+    .swimlane-sheet {
+        --rail-w: 136px;
+        --train-w: 194px;
+    }
+}
+
+.swimlane-header {
+    display: grid;
+    grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--train-w);
+    border-bottom: 1px solid var(--divider);
+    background-color: color-mix(in srgb, var(--bg-sidebar) 56%, var(--bg-panel));
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    user-select: none;
+}
+
+.sh-rail {
+    padding: 9px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    border-right: 1px solid var(--divider);
+}
+
+.sh-stages {
+    display: grid;
+    grid-template-columns: 26.8% 42.2% 31%;
+}
+
+.sh-stage-cell {
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+.sh-stage-sub {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+@media (max-width: 1180px) {
+    .sh-stage-sub {
+        display: none;
+    }
+}
+
+.sh-train {
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    border-left: 1px solid var(--divider);
+    background-color: color-mix(in srgb, var(--bg-sidebar) 84%, var(--bg-panel));
+    border-radius: 0 var(--radius-panel) 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.swimlane-body {
+    position: relative;
+}
+
+.stage-guide-layer {
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    left: var(--rail-w);
+    right: var(--train-w);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.stage-guide-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background-color: color-mix(in srgb, var(--divider) 85%, transparent);
+}
+
+.causal-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+}
+.causal-svg-bg { z-index: 2; }
+.causal-svg-fg { z-index: 4; }
+.causal-svg-ports { z-index: 6; }
+
+.causal-edge-bg {
+    fill: none;
+    stroke: var(--text-muted);
+    stroke-width: 1.2;
+    opacity: 0.22;
+    transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        stroke var(--motion-fast) var(--ease-layout);
+}
+:root[data-nb-appearance="dark"] .causal-edge-bg {
+    opacity: 0.28;
+}
+.causal-edge-bg.is-dimmed {
+    opacity: 0.06;
+}
+.causal-edge-fg {
+    fill: none;
+    stroke-width: 1.85;
+    opacity: 0.94;
+    transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        stroke var(--motion-fast) var(--ease-layout);
+}
+
+.lane-row {
+    display: grid;
+    grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--train-w);
+    position: relative;
+    border-bottom: 1px solid var(--divider);
+}
+.lane-row:last-child {
+    border-bottom: none;
+}
+.lane-row:last-child .lane-rail {
+    border-radius: 0 0 0 var(--radius-panel);
+}
+.lane-row:last-child .lane-train {
+    border-radius: 0 0 var(--radius-panel) 0;
+}
+
+.lane-rail {
+    padding: 9px 14px;
+    border-right: 1px solid var(--divider);
+    background-color: color-mix(in srgb, var(--bg-sidebar) 28%, var(--bg-panel));
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 2px;
+    min-width: 0;
+    user-select: none;
+}
+
+.lane-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.lane-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.lane-code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.lane-meta {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.lane-track {
+    padding: 7px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    position: relative;
+    justify-content: center;
+    min-width: 0;
+}
+
+.bar-slot {
+    position: relative;
+    width: 100%;
+    height: 41px;
+}
+.bar-slot.is-visual-slot {
+    height: 48px;
+}
+
+.swim-bar {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    z-index: 3;
+    border-radius: calc(var(--radius-button-md) + 1px);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-panel);
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
     cursor: pointer;
+    text-align: left;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+    transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout);
 }
-.dag-node-idle {
-    border-color: var(--divider);
-    background: var(--panel-surface);
+.swim-bar:hover {
+    border-color: var(--border-strong);
+    box-shadow: 0 3px 10px -3px color-mix(in srgb, var(--shadow-color) 15%, transparent);
 }
-.dag-node-idle:hover {
-    border-color: var(--border-strong, var(--divider));
-    background: var(--bg-hover);
+.swim-bar.is-in-chain {
+    z-index: 5;
+    border-color: color-mix(in srgb, var(--accent-main) 58%, var(--border-color));
+    box-shadow: 0 3px 12px -3px color-mix(in srgb, var(--shadow-color) 16%, transparent);
 }
-.dag-node-selected {
+.swim-bar.is-selected {
+    z-index: 5;
     border-color: var(--accent-main);
-    background: color-mix(in srgb, var(--accent-bg) 55%, var(--panel-surface));
-    box-shadow: 0 0 0 1px var(--accent-main);
+    box-shadow:
+        0 0 0 1px var(--accent-main),
+        0 5px 16px -4px color-mix(in srgb, var(--accent-main) 24%, transparent);
 }
-.dag-slot {
-    border-color: var(--border-strong, var(--divider));
-    background: transparent;
+.swim-bar.is-dimmed {
+    z-index: 1;
+    opacity: 0.30;
+}
+.swim-bar.is-standby-style {
+    background-color: color-mix(in srgb, var(--bg-subtle) 65%, var(--bg-panel));
+    border-color: color-mix(in srgb, var(--border-color) 88%, transparent);
+}
+
+.swim-bar-clip {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-button-md);
+    overflow: hidden;
+    pointer-events: none;
+}
+.swim-bar-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    transition: width var(--motion-move) var(--ease-layout);
+}
+.fill-running { background-color: color-mix(in srgb, var(--status-info) 10%, transparent); }
+.fill-review  { background-color: color-mix(in srgb, var(--status-warning) 9%, transparent); }
+.fill-merged  { background-color: color-mix(in srgb, var(--status-success) 9%, transparent); }
+.fill-paused  { background-color: color-mix(in srgb, var(--status-danger) 8%, transparent); }
+.fill-none    { background-color: transparent; }
+
+.swim-bar-content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+
+.swim-mini-thumb {
+    width: 56px;
+    height: 34px;
+    border-radius: calc(var(--radius-control) - 2px);
+    object-fit: cover;
+    object-position: top center;
+    flex-shrink: 0;
+    border: 1px solid color-mix(in srgb, var(--text-main) 12%, transparent);
+    background-color: var(--bg-subtle);
+}
+
+.swim-text-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5px;
+}
+
+.swim-title-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.swim-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.swim-action {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.swim-meta-end {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.swim-pct {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+}
+
+.lane-train {
+    padding: 7px 10px;
+    border-left: 1px solid var(--divider);
+    background-color: color-mix(in srgb, var(--bg-sidebar) 58%, var(--bg-panel));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.train-slot {
+    height: 41px;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+.train-slot.is-visual-slot {
+    height: 48px;
+}
+
+.train-ticket {
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--radius-button-md);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-panel);
+    padding: 0 9px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
     cursor: pointer;
-    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+    text-align: left;
+    min-width: 0;
+    transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
 }
-.dag-slot:hover:not(:disabled) {
-    border-color: var(--accent-main);
-    background: var(--accent-bg);
+.train-ticket:hover {
+    border-color: var(--border-strong);
 }
-.dag-slot:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+.train-ticket.is-verifying {
+    border-color: var(--status-warning-border);
+    background-color: color-mix(in srgb, var(--status-warning-bg) 38%, var(--bg-panel));
 }
-.topo-pill {
+.train-ticket.is-merged {
+    border-color: var(--status-success-border);
+    background-color: color-mix(in srgb, var(--status-success-bg) 28%, var(--bg-panel));
+}
+.train-ticket.is-in-chain {
+    z-index: 5;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main) 55%, transparent);
+}
+.train-ticket.is-dimmed {
+    z-index: 1;
+    opacity: 0.30;
+}
+
+.train-quiet-hint {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    opacity: 0.72;
+    padding: 0 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+}
+
+.train-gate-card {
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    border-radius: calc(var(--radius-button-md) + 1px);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-panel);
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 87px;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+}
+
+.gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    max-width: 1360px;
+    margin: 0 auto;
+}
+@media (max-width: 1080px) {
+    .gallery-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.gallery-card {
+    background-color: var(--bg-panel);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shell-island-shadow), var(--paper-shadow);
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    transition: box-shadow var(--motion-fast) var(--ease-layout);
+}
+.gallery-card:hover {
+    box-shadow:
+        0 0 0 1px var(--border-strong),
+        0 12px 30px -10px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+}
+
+.gallery-img-frame {
+    aspect-ratio: 16 / 10;
+    width: 100%;
+    background-color: var(--bg-subtle);
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    overflow: hidden;
+    border-bottom: 1px solid var(--divider);
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.gallery-img-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: calc(var(--radius-control) - 1px);
+    display: block;
+}
+
+.org-wrap {
+    max-width: 1260px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+}
+.org-node-box {
+    background-color: var(--bg-panel);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shell-island-shadow);
+    padding: 13px 18px;
+}
+.org-teams-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+@media (max-width: 1120px) {
+    .org-teams-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 720px) {
+    .org-teams-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.org-member-btn {
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.nb-btn {
     display: inline-flex;
     align-items: center;
-    border-radius: var(--radius-tag);
-    border: var(--border-w, 1px) solid var(--divider);
-    padding: 0.0625rem 0.375rem;
-    font-size: var(--text-2xs);
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-button-md);
+    border: 1px solid transparent;
+    font-size: 12.5px;
     font-weight: 500;
-    line-height: 1.35;
+    line-height: 1;
     white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout),
+        opacity var(--motion-fast) var(--ease-layout);
 }
-.topo-pill-neutral { background: var(--bg-subtle); color: var(--text-secondary); }
-.topo-pill-info { border-color: var(--status-info-border, var(--divider)); background: var(--status-info-bg, var(--bg-subtle)); color: color-mix(in srgb, var(--status-info) 82%, var(--text-main)); }
-.topo-pill-success { border-color: var(--status-success-border, var(--divider)); background: var(--status-success-bg, var(--bg-subtle)); color: color-mix(in srgb, var(--status-success) 82%, var(--text-main)); }
-.topo-pill-warning { border-color: var(--status-warning-border, var(--divider)); background: var(--status-warning-bg, var(--bg-subtle)); color: color-mix(in srgb, var(--status-warning) 82%, var(--text-main)); }
-.topo-pill-danger { border-color: var(--status-danger-border, var(--divider)); background: var(--status-danger-bg, var(--bg-subtle)); color: color-mix(in srgb, var(--status-danger) 82%, var(--text-main)); }
+.nb-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.nb-btn-sm {
+    height: 27px;
+    padding: 0 9px;
+    font-size: 12px;
+    border-radius: var(--radius-button-sm);
+}
+.nb-btn-paper {
+    background-color: var(--bg-panel);
+    color: var(--text-main);
+    border-color: var(--border-color);
+}
+.nb-btn-paper:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    border-color: var(--border-strong);
+}
+.nb-btn-approve-outline {
+    background-color: var(--status-success-bg);
+    color: var(--status-success);
+    border-color: var(--status-success-border);
+}
+.nb-btn-approve-outline:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--status-success) 19%, transparent);
+}
+
+.status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-pill);
+    flex-shrink: 0;
+    display: inline-block;
+}
+.dot-running { background-color: var(--status-info); box-shadow: 0 0 0 2.5px var(--status-info-bg); }
+.dot-review { background-color: var(--status-warning); box-shadow: 0 0 0 2.5px var(--status-warning-bg); }
+.dot-decision { background-color: var(--status-warning); }
+.dot-merged { background-color: var(--status-success); }
+.dot-paused { background-color: var(--status-danger); }
+.dot-standby { background-color: var(--text-muted); opacity: 0.65; }
+.dot-external { background-color: transparent; border: 1.5px solid var(--status-info); }
+
+.state-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 19px;
+    padding: 0 6.5px;
+    border-radius: var(--radius-pill);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.pill-running { background-color: var(--status-info-bg); color: var(--status-info); }
+.pill-review { background-color: var(--status-warning-bg); color: var(--status-warning); }
+.pill-merged { background-color: var(--status-success-bg); color: var(--status-success); }
+.pill-paused { background-color: var(--status-danger-bg); color: var(--status-danger); }
+.pill-standby { background-color: color-mix(in srgb, var(--text-main) 7%, transparent); color: var(--text-muted); }
 </style>

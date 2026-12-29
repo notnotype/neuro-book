@@ -4,18 +4,24 @@
 
 # SwarmVisualCompare
 
-蜂群节点检查器与横屏全宽视觉证据对照墙：默认展示选定节点的全部原定案稿、2x 真机图与改造前基线图（严格区分，基线图不混入原定案稿），并按 2026-12-29 横屏对照铁律提供**横屏全宽 0ms 瞬切**（原定案稿 ⇄ 2x 真机图，键盘 `Space` / `←` `→`）、可选横屏缩放并排，以及全局至多同时挂载 1 个的 4401 活原型按需 iframe。下方呈现三档文件所有权、交接切片 `handoffSlices`、审计意见与未做/差异清单。
+蜂群总控台右侧滑出宽幅实景检视抽屉（R2 定稿 S04 `16:10` `0ms` 瞬切审片舞台 + S03 免关抽屉连翻器 + S08 抽屉底安静 L2 工程详情标签）。
 
 ## 布局
 
-全宽单表面分区：顶部为节点身份栏与快捷控制（暂停/恢复该节点、全蜂群资产目录展开开关）；中段为全宽横屏对照舞台（绝不挤压成窄竖栏），下方紧跟可横滚的证据条目清单（2x 真机图、原定案稿、改造前基线图三组独立排开）；底段为发丝线分隔的三列明细区（文件所有权、交接切片、验收与审计差异，390px 窄屏折为一列）。
+- **空间避让**：顶部让出顶栏与眉栏（`top: 94px`），底部留出 `72px` 净空给贴底悬浮指挥条，三层各就其位零遮挡；背景配轻半透明遮罩（点击关闭）。默认宽 `min(690px, calc(100vw - 28px))`，开启「扩宽审片」平滑扩展至 `min(1060px, calc(100vw - 28px))`。
+- **抽屉顶栏**：节点状态圆点、衬线标题、状态胶囊、节点 ID 与归属战队元信息；右侧依次为 `↑ / ↓` 免关抽屉连翻器（含 `i / N` 等宽计数）、`扩宽审片 / 标准宽度` 按钮、单代理 `暂停 / 恢复` 按钮与关闭按钮。
+- **抽屉主体（带 `relative` 的单层滚动区）**：
+  1. 当前进展摘要条 + 关联待批原语申购或总装终审闸门的上下文快捷拍板行；
+  2. **有视觉证据节点**：`16:10` 宽幅审片舞台——支持无灰底槽切换 `0ms 瞬切 / 并排对照 / 4401 活原型`；瞬切模式下当前选中的 `2× 真机实拍`、`定案原稿`、`改造前基线` 图像同格预挂载，仅通过 `visibility: visible / hidden`（零过渡）实现真 `0ms` 像素级找茬瞬切；下方提供全部已登记 `2× 真机图`、`定案原稿`、`改造前基线图`（严格独立，绝不混入原定案稿）的场景芯片条；`4401 活原型` 仅在显式切入该模式时按需挂载单个 `<iframe>`，切节点或退出立即卸载；
+  3. **无视觉图像节点**：完全收起舞台（**0 空图框**），展示待拍板决策摘要与上下游依赖跳链卡（点击前驱或后继节点直接免关抽屉跳转）；
+  4. **底部安静 L2 工程详情**：支持一键收起/展开，无底槽切换 `文件写权范围`（含跨插件冻结锁路径）、`交接切片与提交`、`审计验收条款`（含审计评语、验收标准、阻塞原因、未做/差异清单与关联文档链接）。
 
 ## 交互
 
-- `ViewSwitch` 切换三种看法：`0ms 瞬切`（默认）、`横屏并排`、`4401 活原型`（按需单 iframe）。
-- 瞬切模式下点击「正反切换」或由宿主触发 `flipInstant()` 在原定案稿与 2x 真机图之间 0ms 切换（双图同挂 `v-show` 切换，零闪烁）；`stepEvidence(delta)` 支持键盘 `←` / `→` 切图。
-- 全局最多同时挂载 1 个 `<iframe>`：仅在用户显式选定 `4401 活原型` 模式且当前选中项为 `prototype-html` 时挂载；切换节点或退出该模式立即卸载。
-- 展开「全蜂群资产」目录包含全部活原型、定案图集与已登记截图；点击任一条目直达目标节点、对应面与精确索引。
+- 点击遮罩、关闭钮或由宿主收到 `Esc` 发出 `close`。
+- 点击 `↑ / ↓` 或由宿主调用 `stepNode(delta)` 发出 `select-node(nextNodeId)`。
+- 点击 `16:10` 瞬切画面、「正反瞬切」按钮或由宿主调用 `flipInstant()` 在 `2× 真机实拍` 与 `定案原稿` 间 `0ms` 翻转；`stepEvidence(delta)` 切换同面多张截图。
+- 点击「暂停代理 / 恢复代理」发出 `node-pause` / `node-resume`；上下文快捷拍板发出 `approve-cr` / `open-all-crs` / `approve-final-merge`。
 
 ## 数据
 
@@ -24,28 +30,39 @@ import type {SwarmApiStateData} from "../host/swarm.js";
 
 interface SwarmVisualCompareProps {
     data: SwarmApiStateData;
-    nodeId: string;
+    open: boolean;
+    nodeId: string | null;
     canControl: boolean;
     disabledReason?: string | null;
     busyIntent: string | null;
+    busyRequestId: string | null;
 }
 
 interface SwarmVisualCompareEmits {
+    (event: "close"): void;
     (event: "select-node", nodeId: string): void;
     (event: "node-pause", nodeId: string): void;
     (event: "node-resume", nodeId: string): void;
+    (event: "approve-cr", payload: {
+        requestId: string;
+        action: "approve";
+        baseTopologyRevision: number;
+        payloadDigest: string;
+        title: string;
+    }): void;
+    (event: "open-all-crs"): void;
+    (event: "approve-final-merge"): void;
 }
 ```
 
-无插槽；`defineExpose({flipInstant, stepEvidence})` 供宿主页面响应全局键盘快捷键 `Space`、`ArrowLeft`、`ArrowRight`。
+无插槽；`defineExpose({flipInstant, stepEvidence, stepNode})` 供宿主响应全局键盘快捷键。
 
 ## 状态
 
-- `state:local`：当前对照模式（瞬切/并排/活原型）、当前瞬切面（`real` / `design` / `base`）、选中原稿/真机图/基线图/原型索引、缩放适应开关、图片加载失败表（`brokenUrls`）、全蜂群证据目录展开态与跨节点直达目标。
-- 任意图片缺失 URL 或返回 404 时由 `@error` 捕获并渲染体面占位卡，不裸露破图或空白框。
-- 芯片与面切换按钮固定字重防宽度跳变并补齐 `:aria-pressed`；裸文字按钮挂 `.nbdev-hit` 保 ≥ 24×24 热区。
+- `state:local`：抽屉扩宽布尔值、对照模式（`flip` / `split` / `live-proto`）、当前瞬切面（`real` / `design` / `base`）、各面选中索引、L2 标签与收起态、冻结路径展开态、图片 `@error` 破图记录表（`brokenUrls`）。
+- 抽屉滑入使用 `--motion-move` + `--ease-layout`，滑出使用 `--motion-dialog-leave` + `--ease-dialog-leave`，扩宽使用 `--motion-move` + `--ease-layout`，背景轻遮罩使用 `--motion-base`；`prefers-reduced-motion: reduce` 下自动归零位移仅保留遮罩淡入淡出。
+- 瞬切叠图严格 `transition: none`（`0ms`）。
 
 ## 不支持
 
-- 不直接发起 API 请求或修改磁盘文件；节点暂停/恢复交由宿主发 `POST /api/swarm/:workId/command`。
-- 不在未点击活原型前预挂多个 iframe。
+- 不直接发起 HTTP 请求，也不同时挂载多个活原型 `<iframe>`。
