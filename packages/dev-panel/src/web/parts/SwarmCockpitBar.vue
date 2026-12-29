@@ -229,14 +229,6 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
                     :options="viewSwitchOptions"
                     @update:model-value="onSelectView"
                 />
-
-                <!-- 主浮岛宽 > 1120px 时同排内联展示直白态势摘要；<= 1120px 自动落入下方次级态势带 -->
-                <div class="inline-posture" aria-hidden="true">
-                    <span class="status-dot" :class="postureDotClass" />
-                    <span class="truncate" :class="pollError ? 'text-[var(--status-danger)]' : ''" :title="postureText">
-                        {{ postureText }}
-                    </span>
-                </div>
             </div>
 
             <div class="cockpit-right">
@@ -326,12 +318,8 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
             </div>
         </div>
 
-        <!-- 2. 窄容器补充态势带（由 @container nbdev-main 控制在 <= 1120px 或存在只读锁原因时呈现，同时承担常驻 role="status" 播报） -->
-        <div
-            class="posture-substrip"
-            :class="!canWrite && writeDisabledReason ? 'has-lock-note' : ''"
-            data-testid="swarm-posture-bar"
-        >
+        <!-- 2. 态势眉栏：态势摘要只在这里出现一份，同时承担常驻 role="status" 播报；只读原因靠右 -->
+        <div class="posture-substrip" data-testid="swarm-posture-bar">
             <div id="swarm-posture-status" class="posture-summary" role="status">
                 <span class="status-dot" :class="postureDotClass" aria-hidden="true" />
                 <span class="posture-text" :class="pollError ? 'text-[var(--status-danger)]' : ''" :title="postureText">
@@ -515,16 +503,6 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
     flex: 1 1 auto;
 }
 
-.inline-posture {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-    flex: 1 1 0%;
-    font-size: 12px;
-    color: var(--text-secondary);
-}
-
 .cockpit-right {
     display: flex;
     flex-wrap: wrap;
@@ -534,16 +512,13 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
 }
 
 .posture-substrip {
-    display: none;
+    display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
     padding: 5px 16px;
     background-color: var(--bg-panel);
     border-bottom: 1px solid var(--divider);
-}
-.posture-substrip.has-lock-note {
-    display: flex;
 }
 
 @container nbdev-main (max-width: 1240px) {
@@ -553,12 +528,6 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
 }
 
 @container nbdev-main (max-width: 1120px) {
-    .inline-posture {
-        display: none;
-    }
-    .posture-substrip {
-        display: flex;
-    }
     .cockpit-strip,
     .posture-substrip {
         padding-inline: 12px;
