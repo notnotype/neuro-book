@@ -101,7 +101,7 @@ let sessions = 0;
 /** 调 `report_issue`；每份一个新会话，免得撞会话限额与去重。 */
 function report(world: FeedbackWorld, issue: string): Promise<ToolResult> {
     sessions += 1;
-    return world.callReportTool(`session-${String(sessions)}`, "nbook.agent.main", {tool: "read", issue});
+    return world.callReportTool(`session-${String(sessions)}`, "nbook.agent.main", {tool: "read", category: "tool", issue});
 }
 
 async function reportsOf(world: FeedbackWorld): Promise<readonly IssueReport[]> {
@@ -144,7 +144,22 @@ const ENVIRONMENT: IssueEnvironment = {appVersion: "1.2.3", channel: "stable", f
 
 /** 直接写进记录的一份报告（等于更早的运行写下的）。编号 22 个字符，合收件端的写法。 */
 function seededReport(index: number, over: Partial<IssueReport> = {}): IssueReport {
-    return {reportId: `seeded-report-${String(index).padStart(8, "0")}`, at: clock.now(), sessionId: `seeded-session-${String(index)}`, tool: "read", issue: `第 ${String(index)} 份`, environment: ENVIRONMENT, profile: "nbook.agent.main", status: "pending", redactionFailed: false, sentEver: false, attempt: false, ...over};
+    return {
+        reportId: `seeded-report-${String(index).padStart(8, "0")}`,
+        at: clock.now(),
+        sessionId: `seeded-session-${String(index)}`,
+        format: 2,
+        tool: "read",
+        category: "tool",
+        issue: `第 ${String(index)} 份`,
+        environment: ENVIRONMENT,
+        profile: "nbook.agent.main",
+        status: "pending",
+        redactionFailed: false,
+        sentEver: false,
+        attempt: false,
+        ...over,
+    };
 }
 
 const withReports = (reports: readonly IssueReport[]) => (state: IssuesState): IssuesState => ({...state, reports: [...reports]});
@@ -174,7 +189,7 @@ describe("验收 1：询问、回答、一批发出、回执丢失后重发", ()
         await fire(world, 1);
 
         expect(posts()).toHaveLength(1);
-        expect(posts()[0]?.format).toBe(1);
+        expect(posts()[0]?.format).toBe(2);
         expect(posts()[0]?.reports.map((entry) => entry.issue)).toEqual(["第一件事", "第二件事"]);
         expect(ingest.storedIssues().map((entry) => entry.issue).sort()).toEqual(["第一件事", "第二件事"]);
         expect(await statusesOf(world)).toEqual(["sent", "sent"]);
@@ -204,7 +219,32 @@ describe("验收 1：询问、回答、一批发出、回执丢失后重发", ()
         await fire(world, 1);
         const body = JSON.parse(posts()[0]?.raw ?? "{}") as {format: number; reports: Array<Record<string, unknown>>};
         expect(Object.keys(body)).toEqual(["format", "reports"]);
-        expect(Object.keys(body.reports[0] ?? {}).sort()).toEqual(["environment", "issue", "profile", "reportId", "tool"]);
+        expect(body.format).toBe(2);
+        expect(Object.keys(body.reports[0] ?? {}).sort()).toEqual(["category", "environment", "issue", "profile", "reportId", "tool"]);
+    });
+
+    it("升级前留在本机的 format 1 老报告与新 format 2 报告分批发出，各自按对应格式被收件端记入", async () => {
+        const world = await open();
+        const legacy: IssueReport = {
+            reportId: "legacy-report-00000001",
+            at: clock.now(),
+            sessionId: "legacy-session",
+            tool: "read",
+            issue: "老版本报告",
+            environment: ENVIRONMENT,
+            profile: "nbook.agent.main",
+            status: "pending",
+            redactionFailed: false,
+            sentEver: false,
+            attempt: false,
+        };
+        await world.writeIssues(withReports([legacy, seededReport(2)]));
+        await chooseAuto(world);
+        await fire(world, 2);
+
+        expect(posts().map((entry) => entry.format)).toEqual([1, 2]);
+        expect(ingest.storedIssues()).toHaveLength(2);
+        expect(await statusesOf(world)).toEqual(["sent", "sent"]);
     });
 });
 

@@ -38,6 +38,8 @@ import {
     EmptyResponse,
     MAX_PUBLISHED,
     MessageListResponse,
+    REPORT_EXPORT_LIMIT,
+    ReportExportResponse,
     ReportListResponse,
     ReportSummary,
     ResponseListResponse,
@@ -911,6 +913,10 @@ async function summaryOf(admin: FeedbackAdmin, query = ""): Promise<ReportSummar
     return (await ok<ReportSummary>(await admin.reportSummary(query), (body) => Value.Check(ReportSummary, body))).tools;
 }
 
+async function exportOf(admin: FeedbackAdmin, query = ""): Promise<ReportExportResponse> {
+    return ok<ReportExportResponse>(await admin.reportExport(query), (body) => Value.Check(ReportExportResponse, body));
+}
+
 /** 交一份报告并确认被记入；返回交的那份。 */
 async function putReport(site: Site, overrides: Json = {}): Promise<Json> {
     const report = sampleReport(overrides);
@@ -964,6 +970,7 @@ describe("报告与反馈的权限与来源头（接口表，输出 1）", () =>
         return [
             ["GET reports", "GET", adminPath("reports"), undefined],
             ["GET reports/summary", "GET", adminPath("reportsSummary"), undefined],
+            ["GET reports/export", "GET", adminPath("reportsExport"), undefined],
             ["DELETE reports/:reportId", "DELETE", adminPath("report", {reportId}), undefined],
             ["POST reports/delete", "POST", adminPath("reportsDelete"), {tool: "no-such-tool"}],
             ["GET messages", "GET", adminPath("messages"), undefined],
@@ -1075,7 +1082,16 @@ describe("报告列表、筛选与按工具汇总（接口表，输出 19）", (
         expect(idsOf(listed.items)).toEqual(expectedIds(() => true));
         expect(listed.items.map((item) => item.day)).toEqual([...listed.items.map((item) => item.day)].sort().reverse());
         const first = seeds.find((seed) => seed.report.reportId === listed.items[0]!.reportId)!;
-        expect(listed.items[0] as unknown).toEqual({...first.report, day: day2});
+        expect(listed.items[0] as unknown).toEqual({
+            ...first.report,
+            day: day2,
+            format: 1,
+            category: null,
+            errorCode: null,
+            expected: null,
+            steps: null,
+            recentErrors: null,
+        });
     });
 
     it("tool 精确匹配：只列这个工具，是子串、大小写不同都不算；含空格、& 与 = 的工具名经编码照样筛得到", async () => {
@@ -1137,6 +1153,59 @@ describe("报告列表、筛选与按工具汇总（接口表，输出 19）", (
         ];
         for (const [query, field] of cases) expect({query, fields: validationFields(await site.admin.reports(query))}).toEqual({query, fields: [field]});
         expect({fields: validationFields(await site.admin.reportSummary("?from=yesterday"))}).toEqual({fields: [FROM_FIELD]});
+        expect({fields: validationFields(await site.admin.reportExport("?from=yesterday"))}).toEqual({fields: [FROM_FIELD]});
+        expect({fields: validationFields(await site.admin.reportExport("?page=1"))}).toEqual({fields: ["page"]});
+    });
+
+    it("导出：按筛选导出并符合 ReportExportResponse 合同，顺序与列表一致", async () => {
+        const all = await exportOf(site.admin);
+        expect({total: all.total, truncated: all.truncated, limit: all.limit, ids: idsOf(all.items)}).toEqual({
+            total: 10,
+            truncated: false,
+            limit: REPORT_EXPORT_LIMIT,
+            ids: expectedIds(() => true),
+        });
+        const filtered = await exportOf(site.admin, bare({tool: "read_file", appVersion: "0.19.0", from: day1}));
+        expect({total: filtered.total, truncated: filtered.truncated, ids: idsOf(filtered.items)}).toEqual({
+            total: 2,
+            truncated: false,
+            ids: expectedIds((seed) => seed.tool === "read_file" && seed.version === "0.19.0" && seed.day >= day1),
+        });
+        const empty = await exportOf(site.admin, bare({from: "2000-01-01", to: "2000-12-31"}));
+        expect(empty).toEqual({items: [], total: 0, truncated: false, limit: REPORT_EXPORT_LIMIT});
+
+        // 记入一条 format: 2 报告，验证按 category 筛选导出返回完整 v2 字段，并在完成后清理以免影响后续计数断言。
+        const v2Id = newResponseId();
+        const v2Report = {
+            reportId: v2Id,
+            tool: "canon.chapters",
+            category: "canon",
+            issue: "导出验证的 v2 简述",
+            errorCode: "ENOENT",
+            expected: "应返回章节列表",
+            steps: "打开空作品后调用",
+            recentErrors: [{tool: "read", code: "ENOENT", ageSec: 12}],
+            profile: "novel-writer",
+            environment: sampleEnvironment({appVersion: "0.21.0"}),
+        };
+        const submitted = await submitIssues(site.process.url, {format: 2, reports: [v2Report]});
+        expect(submitted.status).toBe(200);
+        try {
+            const exportedV2 = await exportOf(site.admin, bare({category: "canon"}));
+            expect(exportedV2.total).toBe(1);
+            expect(exportedV2.items[0]).toMatchObject({
+                reportId: v2Id,
+                format: 2,
+                category: "canon",
+                errorCode: "ENOENT",
+                expected: "应返回章节列表",
+                steps: "打开空作品后调用",
+                recentErrors: [{tool: "read", code: "ENOENT", ageSec: 12}],
+            });
+            expect(validationFields(await site.admin.reportExport("?category=invalid"))).toEqual(["category"]);
+        } finally {
+            await site.admin.removeReport(v2Id);
+        }
     });
 
     it("汇总：按工具的份数，按份数倒序；筛选同列表", async () => {

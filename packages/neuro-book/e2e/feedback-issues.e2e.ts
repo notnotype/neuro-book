@@ -53,9 +53,9 @@ async function openSession(page: Page): Promise<void> {
 let reportCount = 0;
 
 /** 让模型调一次 `report_issue`，等工具结果回到模型。每次的回复文字不同，免得页面上留着上一次的同名文字。 */
-async function report(page: Page, issue: string, tool = "write"): Promise<void> {
+async function report(page: Page, issue: string, tool = "write", category = "tool"): Promise<void> {
     reportCount += 1;
-    await modelCalls(world!, page, "report_issue", {tool, issue}, `报告第 ${String(reportCount)} 个问题`, `第 ${String(reportCount)} 次报告已记下。`);
+    await modelCalls(world!, page, "report_issue", {tool, category, issue}, `报告第 ${String(reportCount)} 个问题`, `第 ${String(reportCount)} 次报告已记下。`);
 }
 
 /** 收件端收到的、发往报告地址的 POST：每个请求里的报告数。 */

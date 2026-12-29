@@ -16,12 +16,12 @@
  * 在途时设置改成了不发送（状态已是“不发送”）而收件端回了记入的，按实情改成已发送。
  */
 
-import {FEEDBACK_PATHS, ISSUE_RESULT_STATUSES} from "@notnotype/nb-site-feedback-contract";
+import {FEEDBACK_PATHS, ISSUE_BATCH, ISSUE_BATCH_V2, ISSUE_RESULT_STATUSES} from "@notnotype/nb-site-feedback-contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import {errorText} from "nbook/backend/egress";
 
-import {ISSUE_EXPIRY_MS, ISSUE_FORMAT_VERSION} from "../shared/issues";
+import {ISSUE_EXPIRY_MS} from "../shared/issues";
 import type {IssueReport, IssuesState} from "../shared/issues";
 import type {RecordCell} from "./cell";
 import {parseJson} from "./request";
@@ -32,8 +32,10 @@ import type {PostResult} from "./sender";
 
 /** 记下之后到发出的随机延迟的上限（输出 12：0 到 60 秒）。 */
 export const SEND_DELAY_SPAN_MS = 60_000;
-/** 一批至多几份（protocol 输出 13 的外壳）。 */
-export const BATCH_MAX = 16;
+/** 当前版本（`format: 2`）一批至多几份（protocol 输出 13、23 的外壳）。 */
+export const BATCH_MAX = ISSUE_BATCH_V2.max;
+/** 升级前留在本机的 `format: 1` 报告一批至多几份。 */
+export const BATCH_MAX_V1 = ISSUE_BATCH.max;
 /** `storage_full` 没带 `Retry-After` 时等多久（协议规定它带 3600 秒；缺了按这个，不去猜更短）。 */
 const STORAGE_FULL_FALLBACK_MS = 3_600_000;
 /** 整个发送队列在退避表里的键：退避按整队算。 */
@@ -106,21 +108,49 @@ export function settleInterruptedIssues(state: IssuesState): IssuesState {
     return {...state, reports: state.reports.map((report) => (report.attempt ? {...report, attempt: false, sentEver: true} : report))};
 }
 
+/** 判断一份本机报告属于 `format: 1` 还是 `format: 2`（升级前留在本机的老记录缺 `format` 与 `category`，按 1 发）。 */
+function formatOf(report: IssueReport): 1 | 2 {
+    return report.format ?? (report.category !== undefined ? 2 : 1);
+}
+
 /**
- * 下一批发哪几份：待发的、没有尝试在途的、没过期的，按记下的先后。头一份是 `solo` 时它单独一批；否则取前至多 `BATCH_MAX` 份非 `solo` 的
- * （`solo` 的留给之后各自的批）。
+ * 下一批发哪几份：待发的、没有尝试在途的、没过期的，按记下的先后。头一份是 `solo` 时它单独一批；否则取与头一份相同 `format` 的
+ * 前至多 `BATCH_MAX`（v2：6）或 `BATCH_MAX_V1`（v1：16）份非 `solo` 的（`solo` 与不同版本的留给之后的批）。
  */
 export function pickBatch(reports: readonly IssueReport[], now: number): IssueReport[] {
     const eligible = reports.filter((report) => report.status === "pending" && !report.attempt && now - report.at < ISSUE_EXPIRY_MS);
     const first = eligible[0];
     if (first === undefined) return [];
     if (first.solo === true) return [first];
-    return eligible.filter((report) => report.solo !== true).slice(0, BATCH_MAX);
+    const format = formatOf(first);
+    const max = format === 2 ? BATCH_MAX : BATCH_MAX_V1;
+    return eligible.filter((report) => report.solo !== true && formatOf(report) === format).slice(0, max);
 }
 
-/** 请求体：`{format, reports: [{reportId, tool, issue, profile, environment}]}`；来源会话、状态等只在本机的字段不发。 */
+/** 请求体：按批内报告的 `format` 写出 v1 或 v2 协议载荷；来源会话、状态等只在本机的字段不发。 */
 function bodyOf(batch: readonly IssueReport[]): string {
-    return JSON.stringify({format: ISSUE_FORMAT_VERSION, reports: batch.map(({reportId, tool, issue, profile, environment}) => ({reportId, tool, issue, profile, environment}))});
+    const format = formatOf(batch[0]!);
+    if (format === 1) {
+        return JSON.stringify({
+            format: 1,
+            reports: batch.map(({reportId, tool, issue, profile, environment}) => ({reportId, tool, issue, profile, environment})),
+        });
+    }
+    return JSON.stringify({
+        format: 2,
+        reports: batch.map((report) => ({
+            reportId: report.reportId,
+            tool: report.tool,
+            issue: report.issue,
+            category: report.category ?? "other",
+            ...(report.errorCode === undefined ? {} : {errorCode: report.errorCode}),
+            ...(report.expected === undefined ? {} : {expected: report.expected}),
+            ...(report.steps === undefined ? {} : {steps: report.steps}),
+            ...(report.recentErrors === undefined || report.recentErrors.length === 0 ? {} : {recentErrors: report.recentErrors}),
+            profile: report.profile,
+            environment: report.environment,
+        })),
+    });
 }
 
 type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
