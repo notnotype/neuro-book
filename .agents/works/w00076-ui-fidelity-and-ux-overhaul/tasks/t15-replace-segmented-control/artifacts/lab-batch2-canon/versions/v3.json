@@ -1,0 +1,77 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch2-canon",
+    "version": 3,
+    "supersedes": 2,
+    "action": "supersede",
+    "kind": "review",
+    "title": "停用分段切换条第 2 批（设定系统清零）· v2 返修真机直嵌",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "4087291d646d316559de470b3026a7486c5011dc45a09a54a9d8c8ae55b6fa58",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t15-live-b2",
+            "type": "single",
+            "label": "停用分段切换条第 2 批（设定系统 9 文件清零）整体真机效果可以合入吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支并继续下一批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t15-replace-segmented-control",
+                    "artifactId": "lab-batch2-canon",
+                    "questionId": "t15-live-b2-v2"
+                }
+            }
+        },
+        {
+            "id": "t15-live-b2-v2",
+            "type": "single",
+            "label": "设定系统第 2 批返修版（对齐/去下划线/历法重整）可以合入本地主分支并继续第 3 批吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支并继续第 3 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T04:01:05.127Z"
+}
