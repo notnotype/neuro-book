@@ -276,6 +276,7 @@ export const agentBackendPlugin: PluginDefinition = {
                 defaults: () => ({model: settings.get(agentSettings.settings.codexModel) || null, effort: settings.get(agentSettings.settings.codexEffort) || null}),
                 antigravityExecutable: () => settings.get(agentSettings.settings.antigravityPath),
                 antigravityDefaults: () => ({model: settings.get(agentSettings.settings.antigravityModel) || null, effort: settings.get(agentSettings.settings.antigravityEffort) || null}),
+                modelOverrides: (rt) => settings.get(rt === "antigravity" ? agentSettings.settings.antigravityModels : agentSettings.settings.codexModels),
                 endpoint: () => {
                     const origin = address.status === "resolved" ? address.instance.origin() : null;
                     return origin === null ? null : mcpUrl(origin);

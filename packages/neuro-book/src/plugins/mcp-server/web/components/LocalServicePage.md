@@ -6,13 +6,13 @@
 
 # LocalServicePage
 
-设置窗口“外部 Agent”页首屏的本地服务总控台（[`agent/mcp-server.md`](../../../../../../../docs/specs/agent/mcp-server.md)）：向作者清晰呈现当前窗口连接的是哪一类本地服务（桌面版托管、命令行启动、系统后台服务或开发服务）、监听地址、PID 与已运行时长，并在检测到本机同用户还有其它运行中的 NeuroBook 实例时动态展开管理列表，支持一键接管或温和停止。
+设置窗口“外部 Agent → 读写作品”子页下半段的本地服务总控台（[`agent/mcp-server.md`](../../../../../../../docs/specs/agent/mcp-server.md)）：常态安静收成一行摘要（状态圆点、服务身份、已运行时长，以及“详情”与“刷新”按钮），点“详情”平滑展开监听地址、PID、数据目录、端口顺延提醒、桌面接管外置服务、重启/停服控制，以及本机其它运行中 NeuroBook 实例列表。
 
 ## 布局
 
 由一到两组 [`SettingsGroup`](../../../../ui/settings/SettingsGroup.md) 组成：
-1. **“本地服务”卡片**：标题行右侧常驻“刷新”按钮（单实例态同样可主动刷新）。卡片内是单行主信息加常驻播报槽：左侧是状态圆点、服务来源名称与等宽数字（`tabular-nums`）的监听地址、PID、已运行时长、数据目录摘要（默认端口组发生顺延或桌面窗口附着外部实例时附带简短说明）；右侧是当前可用的控制按钮（整块区域至多一个 `primary` 按钮）。若已有上次状态而后续刷新失败，卡片下方紧接一行失败提示与“重试”入口，不遮蔽也不冒充最新状态。`390×844` 下按钮自动换到下一行靠左排布，无横向溢出。
-2. **“本机其它运行中的实例”卡片**：包在受控的 `Collapsible` 内。本机只有当前一个实例时整组闭合隐藏，零视觉打扰；存在其它实例时平滑展开，每行展示实例来源、监听地址、PID、运行时长与数据目录，右侧提供“打开页面”（有 HTTP 地址时）与“停止”按钮。
+1. **“本地服务”卡片**：标题行右侧常驻“详情 / 收起详情”切换按钮与“刷新”按钮。常态只显示单行摘要（状态圆点、服务来源名称与运行时长；若有其它活跃实例或端口顺延则在摘要行尾轻标提醒）。点“详情”（或 `defaultExpanded: true`）后在 `Collapsible` 内展开完整技术详情（`tabular-nums` 监听地址、PID、运行时长、数据目录摘要、端口顺延与桌面外置附着说明）以及控制按钮（整块区域至多一个 `primary` 按钮）。若已有上次状态而后续刷新失败，卡片下方紧接一行失败提示与“重试”入口，不遮蔽也不冒充最新状态。`390×844` 下按钮自动换到下一行靠左排布，无横向溢出。
+2. **“本机其它运行中的实例”卡片**：在详情展开且存在其它实例时经受控 `Collapsible` 展示，每行展示实例来源、版本差异、监听地址、PID、运行时长与数据目录，右侧提供“打开页面”（有 HTTP 地址时）与“停止”按钮。
 
 ## 交互
 
@@ -42,6 +42,8 @@ type Props = {
     now: number;
     /** 桌面壳归属与接管入口。 */
     desktop: LocalServiceDesktopBridge;
+    /** 初始是否展开技术详情与操作区；设置页常态缺省 false（收成一行摘要），单测或排障直达可传 true。 */
+    defaultExpanded?: boolean;
     onRefresh?: () => Promise<void>;
     onRestartCurrent?: (options: {readonly force: boolean}) => Promise<RestartCurrentResult>;
     onStopCurrent?: (options: {readonly force: boolean}) => Promise<StopCurrentResult>;
@@ -51,7 +53,7 @@ type Props = {
 };
 ```
 
-没有自定义 emits、slots 与 expose；attrs 落在根元素上。元素钩子：`data-local-service-page`、`data-local-service-refresh`、`data-local-service-current`、`data-local-service-stale-error`、`data-local-service-adopt`、`data-local-service-restart`、`data-local-service-stop`、`data-local-service-others`、`data-local-service-other="<runId>"`。
+没有自定义 emits、slots 与 expose；attrs 落在根元素上。元素钩子：`data-local-service-page`、`data-local-service-summary`、`data-local-service-toggle-details`、`data-local-service-refresh`、`data-local-service-current`、`data-local-service-stale-error`、`data-local-service-adopt`、`data-local-service-restart`、`data-local-service-stop`、`data-local-service-others`、`data-local-service-other="<runId>"`。
 
 ## 状态
 

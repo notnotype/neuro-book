@@ -40,6 +40,8 @@ export interface OpenSessionInput {
     readonly forceReopen?: boolean;
     readonly chatPick: RuntimePick;
     readonly defaults: RuntimePick;
+    /** 用户在设置页对本引擎配置的逐模型启用开关与单模型默认思考档覆盖。 */
+    readonly modelOverrides?: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>>;
     readonly toolTimeoutSeconds: number;
     /** 仅在驱动确认需要新建或重开远端会话时当场签发新的 MCP 地址与凭据；缓存命中时绝不调用。 */
     readonly acquireMcpAccess: () => {readonly endpoint: string; readonly credential: string} | null;
@@ -83,6 +85,8 @@ export interface ExternalRuntimeDriver {
     readonly clientName: string;
     prepare(): Promise<{readonly ok: true; readonly catalog: CodexCatalog} | {readonly ok: false; readonly failure: ChatFailure}>;
     overview(reconnect: boolean): Promise<CodexOverview>;
+    /** 受控拉起官方命令行登录（不读写凭据、不反代）；退出后回收空闲旧进程以便重检。 */
+    login(): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}>;
     /** 检查这场对话在当前引擎进程上是否已打开且工作目录未变、也没有遗留未确认收口的停止轮次。 */
     hasOpenSession(chatId: string, sessionId: string, cwd: string): boolean;
     openSession(input: OpenSessionInput): Promise<OpenSessionResult>;

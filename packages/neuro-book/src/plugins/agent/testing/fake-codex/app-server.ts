@@ -21,6 +21,17 @@ import type {FakeCodexBehavior} from "./install";
 type Json = Record<string, unknown>;
 
 const [, , directory = "", subcommand] = process.argv;
+if (subcommand === "login") {
+    appendFileSync(join(directory, "requests.jsonl"), `${JSON.stringify({pid: process.pid, method: "cli:login", params: {}})}\n`);
+    const current = JSON.parse(readFileSync(join(directory, "behavior.json"), "utf8")) as FakeCodexBehavior;
+    const holdMs = current.loginHoldMs ?? 0;
+    const exitCode = current.loginExitCode ?? 0;
+    if (holdMs > 0) {
+        setTimeout(() => process.exit(exitCode), holdMs);
+        await new Promise<never>(() => undefined);
+    }
+    process.exit(exitCode);
+}
 if (subcommand !== "app-server") {
     process.stderr.write("fake codex only knows app-server\n");
     process.exit(2);

@@ -30,7 +30,14 @@ provideHostText(engine.port);
 
 const isOff = props.scene === "off" || props.scene === "off-english";
 const isDesktop = props.scene.startsWith("desktop");
+const hasRules = props.scene === "with-rules" || isDesktop;
 const showTerminalCommand = computed(() => (props.input?.props?.["showTerminalCommand"] as boolean | undefined) ?? isDesktop);
+
+const SAMPLE_RULES = [
+    {action: "allow" as const, tool: "nbook.agent.edit-replace", when: {type: "path" as const, access: "write" as const, glob: "chapters/**"}},
+    {action: "allow" as const, tool: "canon_write"},
+    {action: "deny" as const, tool: "nbook.agent.shell", when: {type: "command" as const, pattern: "rm -rf *"}},
+];
 
 const host = createSettingsHost({
     settings: [
@@ -42,8 +49,10 @@ const host = createSettingsHost({
     ...(isOff
         ? {user: {values: {[agentSettings.settings.externalCalls.key]: false}}}
         : isDesktop
-          ? {user: {values: {[desktopDefs.closeLastWindow.key]: "tray", [desktopDefs.terminalCommand.key]: true}}}
-          : {}),
+          ? {user: {values: {[agentSettings.settings.externalApprovalMode.key]: "ask", [agentSettings.settings.permissionRules.key]: SAMPLE_RULES, [desktopDefs.closeLastWindow.key]: "tray", [desktopDefs.terminalCommand.key]: true}}}
+          : hasRules
+            ? {user: {values: {[agentSettings.settings.externalApprovalMode.key]: "ask", [agentSettings.settings.permissionRules.key]: SAMPLE_RULES}}}
+            : {}),
     notify: () => undefined,
     report: () => undefined,
 });

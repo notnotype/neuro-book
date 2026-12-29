@@ -78,6 +78,7 @@ const OTHER_BUSY: OtherLocalInstance = {
 function renderPage(options: {
     overview: LocalServiceOverview | null;
     loadError?: string | null;
+    defaultExpanded?: boolean;
     desktop: LocalServiceDesktopBridge;
     onRefresh?: () => Promise<void>;
     onRestartCurrent?: (input: {readonly force: boolean}) => Promise<RestartCurrentResult>;
@@ -94,6 +95,7 @@ function renderPage(options: {
             overview: options.overview,
             loadError: options.loadError ?? null,
             now: NOW,
+            defaultExpanded: options.defaultExpanded ?? true,
             desktop: options.desktop,
             onRefresh: options.onRefresh,
             onRestartCurrent: options.onRestartCurrent,
@@ -106,6 +108,29 @@ function renderPage(options: {
 }
 
 describe("LocalServicePage", () => {
+    it("常态默认安静收成一行摘要，点“详情 / 收起详情”切换展开完整排障明细", async () => {
+        const wrapper = renderPage({
+            overview: {current: BASE_CURRENT, others: []},
+            defaultExpanded: false,
+            desktop: {inDesktop: true, serverOwned: true},
+        });
+        const toggle = wrapper.get("[data-local-service-toggle-details]");
+        expect(toggle.attributes("aria-expanded")).toBe("false");
+        expect(wrapper.get("[data-local-service-summary]").text()).toContain("桌面版托管服务");
+        expect(wrapper.get("[data-local-service-summary]").text()).toContain("已运行 25 分钟");
+        expect(wrapper.get("[data-local-service-summary]").text()).not.toContain("PID 18420");
+
+        await toggle.trigger("click");
+        await flushPromises();
+        expect(toggle.attributes("aria-expanded")).toBe("true");
+        expect(wrapper.get("[data-local-service-current]").text()).toContain("127.0.0.1:4217");
+        expect(wrapper.get("[data-local-service-current]").text()).toContain("PID 18420");
+
+        await toggle.trigger("click");
+        await flushPromises();
+        expect(toggle.attributes("aria-expanded")).toBe("false");
+    });
+
     it("桌面版自有托管单实例：展示身份、地址与运行时长，不渲染其它实例卡片，也不出现停止服务按钮", () => {
         const wrapper = renderPage({
             overview: {current: BASE_CURRENT, others: []},

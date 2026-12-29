@@ -39,8 +39,8 @@ import type {PaneFocusMover} from "./commands/pane-focus-commands";
 import {PART_COMMAND_DECLARATIONS, partCommands} from "./commands/part-commands";
 import {SCENE_COMMAND_DECLARATIONS, sceneCommands} from "./commands/scene-commands";
 import {VIEW_COMMAND_DECLARATIONS, viewCommands} from "./commands/view-commands";
-import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, notificationsKey, quickPickKey, sceneTransitionSetting, THEME_CHOICES_PROVIDER, THEME_SETTINGS_PAGE, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
-import type {EditorPanelsService, EditorSaveGate, EditorTabInfo, NotificationInput, SceneDeclaration} from "../shared/contracts";
+import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, externalQuotaSlotKey, notificationsKey, quickPickKey, sceneTransitionSetting, THEME_CHOICES_PROVIDER, THEME_SETTINGS_PAGE, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
+import type {EditorPanelsService, EditorSaveGate, EditorTabInfo, ExternalQuotaBrowserState, ExternalQuotaSlot, NotificationInput, SceneDeclaration, StatusBarExternalQuota} from "../shared/contracts";
 import {createEditorPanels} from "../shared/editor-panels";
 import {scenesPoint} from "../shared/scenes";
 import {launchSceneOf, withoutLaunchScene} from "./launch-scene";
@@ -144,7 +144,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
         id: "browser",
         location: "browser",
         dependencies: [{key: diagnosticsKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: windowNavigationKey}, {key: settingsKey}, {key: storageKey}, {key: publicStateKey}, {key: windowPluginsKey, required: false}, {key: windowPluginFilesKey, required: false}, {key: windowTextKey, required: false}, {key: windowDesktopKey, required: false}, {key: windowConnectionKey, required: false}, {key: localServiceStateKey, required: false}],
-        provides: [workbenchRootKey, quickPickKey, notificationsKey, editorPanelsKey, workbenchCatalogKey],
+        provides: [workbenchRootKey, quickPickKey, notificationsKey, editorPanelsKey, workbenchCatalogKey, externalQuotaSlotKey],
         receives: [WORKBENCH_THEMES_POINT, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_VIEWS_POINT, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_COMPANIONS_POINT, WORKBENCH_MARGIN_SHEETS_POINT, WORKBENCH_HOME_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT],
         contributions: [
             {capability: SETTINGS_CHOICES_POINT, id: THEME_CHOICES_PROVIDER, declaration: {}},
@@ -326,6 +326,33 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 openSettings: openLocalServiceSettings,
                 signal: context.signal,
             });
+            const externalQuotaSource = shallowRef<ExternalQuotaBrowserState | null>(null);
+            const externalQuotaSnapshot = shallowRef<StatusBarExternalQuota | null>(null);
+            let unsubscribeExternalQuota: (() => void) | null = null;
+            const externalQuotaSlot: ExternalQuotaSlot = {
+                attach(source) {
+                    unsubscribeExternalQuota?.();
+                    externalQuotaSource.value = source;
+                    externalQuotaSnapshot.value = source.snapshot();
+                    const off = source.subscribe(() => {
+                        if (externalQuotaSource.value === source) {
+                            externalQuotaSnapshot.value = source.snapshot();
+                        }
+                    });
+                    unsubscribeExternalQuota = off;
+                    return () => {
+                        if (externalQuotaSource.value !== source) return;
+                        off();
+                        unsubscribeExternalQuota = null;
+                        externalQuotaSource.value = null;
+                        externalQuotaSnapshot.value = null;
+                    };
+                },
+            };
+            context.onStop(() => {
+                unsubscribeExternalQuota?.();
+                unsubscribeExternalQuota = null;
+            });
             const themes = new ThemeCatalog(context.declarations.list<ThemeDeclaration>(WORKBENCH_THEMES_POINT), (plugin, path) => (plugin === USER_THEME_PLUGIN ? userThemeAssetUrl(path) : pluginFiles.status === "resolved" ? pluginFiles.instance.fileUrl(plugin, path) : null), (id) => diagnostics.record({level: "warn", event: "workbench.theme.unknown", message: `设置里的主题 ${id} 没有已接受的贡献，退回下一层`, data: {id}}), {
                 report: (providerId, problem) => diagnostics.record({level: "warn", event: "workbench.theme.scene-provider", message: `场景提供者 ${providerId} 画不出场景图，用后备图：${problem}`, data: {providerId}}),
                 ignoredFields: (id, plugin, fields) => diagnostics.record({level: "warn", event: "workbench.theme.unknown-fields", message: `主题 ${id} 里有不认识的字段，已忽略：${fields.join("、")}`, data: {id, fields: [...fields]}, source: {plugin}}),
@@ -390,7 +417,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     return (await import("./components/WorkbenchShell.vue")).default;
                 }, props: () => ({layout: layout.acquire(), scenes, sceneTabs, commands, views, editorArea, companions, companionHost: CompanionHost, marginSheets, reportCompanionCorner: (reserve: number) => {
                     companionCorner.value = reserve;
-                }, chrome, appearance: resolvedAppearance(), project: projectTitle, sceneTransition: settings.get(sceneTransitionSetting), dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
+                }, chrome, appearance: resolvedAppearance(), project: projectTitle, sceneTransition: settings.get(sceneTransitionSetting), dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, externalQuota: externalQuotaSnapshot.value, onRefreshExternalQuota: () => void externalQuotaSource.value?.refresh(), onOpenExternalQuotaSettings: () => externalQuotaSource.value?.openSettings(), localService: localServiceStatus.state.value, onAdoptLocalService: () => void localServiceStatus.adopt(), onOpenLocalServiceSettings: openLocalServiceSettings, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;
                     return () => {
                         // 只清自己：外壳重挂的先后可能反过来，不把新外壳交的清掉。
@@ -416,6 +443,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     provideService(quickPickKey, palettes.quickPick),
                     provideService(notificationsKey, {notify: (input) => notifications.notify(input)}),
                     provideService(editorPanelsKey, editorPanels),
+                    provideService(externalQuotaSlotKey, externalQuotaSlot),
                     provideService(workbenchCatalogKey, createWorkbenchCatalog({
                         document: () => layout.current.value?.actions.document() ?? null,
                         views: views.catalog,
