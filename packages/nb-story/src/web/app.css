@@ -94,3 +94,50 @@
     color: var(--text-secondary);
     white-space: nowrap;
 }
+
+/* 记录页签与宽表的轻切层头（他知道的 → 关于他的）：无灰底槽，避免与下方单行筛选条叠成双层横条。 */
+.story-layer-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 4px;
+    border-bottom: var(--border-w, 1px) solid var(--divider);
+    font-size: var(--text-xs);
+}
+.story-layer-current {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: var(--weight-strong);
+    color: var(--text-main);
+}
+.story-layer-entry,
+.story-layer-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.story-layer-entry {
+    margin-left: auto;
+}
+.story-layer-back {
+    padding-left: 6px;
+}
+.story-layer-entry:hover,
+.story-layer-back:hover {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+}
+.story-layer-count {
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-muted);
+}
