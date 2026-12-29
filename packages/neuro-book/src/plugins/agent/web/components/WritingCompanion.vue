@@ -11,7 +11,7 @@
  * 搭子里的“揭示”就是确保展开：`reveal` 走 `OPEN_VIEW_COMMAND`，工作台在写作景里把它处理成展开搭子。对话组件不随收起卸载（保留输入框与
  * 滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。
  */
-import type {ModelConnect} from "../model-gate";
+import {noModelDoorOf, type ModelConnect} from "../model-gate";
 import {computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch} from "vue";
 import type {Component} from "vue";
 
@@ -128,8 +128,13 @@ model.watchSeen(() => expanded.value && focused.value);
 // ─── 盖层、空态与焦点 ───────────────────────────────────────────────────────
 
 const cover = computed((): ContactCoverState | null => {
+    if (pending.value?.step === "no-model") {
+        const key = pending.value.key;
+        return noModelDoorOf(contacts.value.find((contact) => contact.key === key) ?? {key, name: pending.value.name});
+    }
+    if (props.modelConnect.panelAt("view") !== null && pending.value === null) return noModelDoorOf(represented.value);
     // 还没有模型、没有打开的会话、也没有在途的联系人：第一屏（conversation.md 输出 79），与消息视图同一画法。
-    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return {kind: "no-model", name: contacts.value[0]?.name ?? ""};
+    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return noModelDoorOf(represented.value);
     if (pickBot.value) return {kind: "pick-bot"};
     return pending.value === null ? null : {kind: "pending", pending: pending.value};
 });

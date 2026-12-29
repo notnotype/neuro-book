@@ -12,6 +12,21 @@ import type {Component, Ref, ShallowRef} from "vue";
 import {needsModel} from "nbook/plugins/models/shared/contracts";
 import type {ConnectPanelService, ModelsSnapshot} from "nbook/plugins/models/shared/contracts";
 
+const LYRA_CONTACT_KEY = "nbook.bots/lyra";
+
+/** 第一屏“还没有模型”的展示身份：星璃用自带立绘（avatar 为 null），其它 Bot 用自己的头像，没有联系人时名字留空（显示“AI”）。 */
+export function noModelDoorOf(contact: {readonly key: string; readonly name: string; readonly avatar?: string} | null | undefined): {
+    readonly kind: "no-model";
+    readonly name: string;
+    readonly avatar: string | null;
+} {
+    return {
+        kind: "no-model",
+        name: contact?.name ?? "",
+        avatar: contact == null || contact.key === LYRA_CONTACT_KEY ? null : contact.avatar ?? null,
+    };
+}
+
 export function hasModelOf(input: {
     readonly snapshot: ModelsSnapshot | null;
     readonly failed: boolean;

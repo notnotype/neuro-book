@@ -19,8 +19,8 @@
 - **右栏 · 装配控制区（`minmax(0, 1fr)`）**：
   - 上部单层纵向滚动区（`min-height: 0; overflow-y: auto`）：
     1. **导出格式**：标题行右侧同步展示当前格式的摘要，下方为 `3` 列等宽浅槽网格（`role="radiogroup"`，`export.formats` 贡献点 3 种格式排一行，扩展至 4–6 种格式自动折成两行，选中项为抬起浮纸 `--elevation-raised`）；
-    2. **导出范围**：右端以 `tabular-nums` 实时显示选中章数与总字数，下方等宽三段 `SegmentedControl`（全书、选定章节、当前章节）；“选定章节”态在槽下展开紧凑章节勾选盒（顶栏含“全选”“反选”与“已选 X / Y 章”，内部列表上限 `224px` 独立滚动，分卷复选框支持半选短横）；
-    3. **动态格式选项**：一条发丝分隔线之下，按当前格式的 `options` 与 `isOptionVisible` 动态渲染行内选项（`boolean` 渲染整行可点的胶囊 `Switch`；二选一短文案 `choice` 渲染紧凑两段 `SegmentedControl`，三项及以上渲染 `Select`；`text` 渲染 `Input`；`requires: "cover"` 而作品无封面时自动停用并同行写明原因）。
+    2. **导出范围**：右端以 `tabular-nums` 实时显示选中章数与总字数，下方等宽三项独立浮纸选块 `ChoiceGroup`（全书、选定章节、当前章节）；“选定章节”态在下方展开紧凑章节勾选盒（顶栏含“全选”“反选”与“已选 X / Y 章”，内部列表上限 `224px` 独立滚动，分卷复选框支持半选短横）；
+    3. **动态格式选项**：一条发丝分隔线之下，按当前格式的 `options` 与 `isOptionVisible` 动态渲染行内选项（`boolean` 渲染整行可点的胶囊 `Switch`；二选一短文案 `choice` 渲染紧凑两项 `ChoiceGroup`，三项及以上渲染 `Select`；`text` 渲染 `Input`；`requires: "cover"` 而作品无封面时自动停用并同行写明原因）。
   - 底部动作栏（上边线仅在右栏内起止，不横跨左栏）：左侧常驻预挂载的 `role="status"` 状态槽（进行中、导出完成文件名与大小、失败或停用原因，状态切换不抢焦点、不推挤按钮位置），右侧为“取消”与“导出”按钮。
 - **窄屏（容器宽 ≤ 680px，含 `390×844`）**：经 `@container` 自动收敛为单列结构——左栏浓缩为顶部紧凑成书横幅（`40×54px` 迷你书封角标、`导出《书名》`、`文件名 · 章数 · 字数` 与单行作者署名输入），下方接 3 列格式瓷砖、范围分段、选项行（两段选择控件自动撑满行宽）与底部 `1fr 1fr` 等宽“取消 / 导出”双按钮，零页面级横向溢出。
 
@@ -103,7 +103,7 @@ type Emits = {
 - **就绪（`phase === "ready"`）**：左栏成书试样与署名实时联动，右栏格式瓷砖、范围与动态选项可交互，底部“导出”可用（勾选 0 章时停用并给理由）。
 - **导出进行中（`busy === true`）**：底部主按钮进入 `loading`（图标切换为等尺寸加载指示，按钮宽度不跳变），输入控件与关闭锁定，状态槽播报正在生成的文件名或已下载大小。
 - **导出完成（`completed !== null`）**：底部 `role="status"` 以成功语调显示勾号与 `已导出 文件名 · 大小`，左栏铭牌体积同步切换为真实产物大小，焦点留在原处。
-- **动效**：准备阶段切换走 `opacity var(--motion-fast) var(--ease-layout)`；成书试样的封面装帧色、扉页夹层滑入、书口分卷签显隐与 ZIP 背页展开走 `--motion-move` 与 `--ease-layout`，正文首行缩进切换走 `text-indent var(--motion-base) var(--ease-layout)`；格式瓷砖与状态槽显隐走 `--motion-fast` / `--motion-base` 与 `--ease-layout`，范围与开关滑块复用 nb-ui 原语过渡，不使用 `transition-all` 或硬编码时长，并在 `prefers-reduced-motion: reduce` 下关闭位移动画。
+- **动效**：准备阶段切换走 `opacity var(--motion-fast) var(--ease-layout)`；成书试样的封面装帧色、扉页夹层滑入、书口分卷签显隐与 ZIP 背页展开走 `--motion-move` 与 `--ease-layout`，正文首行缩进切换走 `text-indent var(--motion-base) var(--ease-layout)`；格式瓷砖与状态槽显隐走 `--motion-fast` / `--motion-base` 与 `--ease-layout`，范围选块与开关复用 nb-ui 原语过渡，不使用 `transition-all` 或硬编码时长，并在 `prefers-reduced-motion: reduce` 下关闭位移动画。
 
 ## 不支持
 

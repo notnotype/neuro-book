@@ -2,7 +2,8 @@
 /** 候选稿（同名 .md）：正在写时跟着模型一个字一个字出来；写好后看一稿，和上一稿比改了哪里，留住的原句换成楷体。 */
 import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 
-import {Button, SegmentedControl, Spinner} from "@notnotype/nb-ui/components";
+import {Button, Select, Spinner} from "@notnotype/nb-ui/components";
+import type {SelectOption} from "@notnotype/nb-ui/components";
 
 import type {WorkflowRunHandle} from "nbook/plugins/workflow/shared/contracts";
 
@@ -20,10 +21,14 @@ const summary = computed(() => props.handle.summary.value);
 
 /* ---------- 版本 ---------- */
 
-const versions = computed(() => (summary.value?.snapshots ?? []).map((snapshot) => ({
-    value: snapshot.snapshotId,
-    label: !usable(snapshot) ? text("draft.rolledBack", {label: snapshot.label}) : snapshot.parentSnapshotId === null ? text("draft.first", {label: snapshot.label}) : snapshot.label,
-})));
+const versions = computed<SelectOption[]>(() => (summary.value?.snapshots ?? []).map((snapshot) => {
+    const rolledBack = !usable(snapshot);
+    return {
+        value: snapshot.snapshotId,
+        label: rolledBack ? text("draft.rolledBack", {label: snapshot.label}) : snapshot.parentSnapshotId === null ? text("draft.first", {label: snapshot.label}) : snapshot.label,
+        ...(rolledBack ? {tone: "warning" as const} : {iconClass: "i-lucide-file-text"}),
+    };
+}));
 
 /** 只跟着选中的那一稿重读：运行的摘要一直在推，候选本身写好就不变。 */
 const loaded = shallowRef<{readonly id: string; readonly after: DraftText; readonly before: DraftText | null} | null>(null);
@@ -81,7 +86,9 @@ const writing = computed(() => {
 <template>
     <section class="draft" data-writing-draft :data-version="shown?.label">
         <header v-if="versions.length > 0" class="draft__head">
-            <SegmentedControl v-if="versions.length > 1" size="sm" :model-value="shown?.snapshotId ?? ''" :options="versions" :aria-label="text('draft.versions')" data-writing-versions @update:model-value="(id: unknown) => draft.show(String(id))" />
+            <div v-if="versions.length > 1" class="draft__versions">
+                <Select size="sm" :model-value="shown?.snapshotId ?? ''" :options="versions" :aria-label="text('draft.versions')" data-writing-versions @update:model-value="(id: string) => draft.show(id)" />
+            </div>
             <span v-else class="draft__only">{{ versions[0]!.label }}</span>
             <p class="draft__facts"><span v-for="fact in facts" :key="fact">{{ fact }}</span></p>
         </header>
@@ -128,6 +135,12 @@ const writing = computed(() => {
     align-items: center;
     gap: var(--space-3) var(--space-5);
     padding: var(--space-3) var(--space-2);
+}
+
+.draft__versions {
+    flex: none;
+    min-width: 148px;
+    max-width: 260px;
 }
 
 .draft__only {

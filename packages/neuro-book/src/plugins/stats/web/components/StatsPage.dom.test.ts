@@ -93,7 +93,7 @@ describe("统计页", () => {
         expect(weekdays[0]).toBe("一 平均 +300 字");
         expect(weekdays[5]).toBe("六 平均 +700 字");
         expect(weekdays[1]).toBe("二 没有打开作品");
-        expect(root().querySelector("[data-stats-range] button[aria-checked='true']")?.textContent?.trim()).toBe("近 30 天");
+        expect(root().querySelector("[data-stats-range]")?.textContent?.trim()).toBe("近 30 天");
     });
 
     it("换分页、换范围都交回给宿主；换了范围关键数与各块跟着换，热力图不变", async () => {
@@ -101,7 +101,13 @@ describe("统计页", () => {
         const before = levels();
         root().querySelector<HTMLElement>("[data-stats-tab='models']")!.click();
         expect(wrapper.emitted("update:tab")).toEqual([["models"]]);
-        root().querySelector<HTMLElement>("[data-stats-range] button[data-value='1y']")!.click();
+        const rangeTrigger = root().querySelector<HTMLElement>("[data-stats-range]")!;
+        rangeTrigger.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await flushPromises();
+        const yearOption = [...document.querySelectorAll<HTMLElement>("[role='option']")].find((item) => item.textContent?.trim() === "近一年")!;
+        yearOption.focus();
+        yearOption.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await flushPromises();
         expect(wrapper.emitted("update:range")).toEqual([["1y"]]);
 
         await wrapper.setProps({range: "1y"});
@@ -248,7 +254,7 @@ describe("统计页", () => {
     it("英文界面按界面语言写文字、数字与金额", async () => {
         const {root, figures} = await render({locale: "en-US"});
         expect(figures()).toEqual({today: "+700 words", streak: "1 day", range: "+1,000 words", best: "+700 words"});
-        expect(root().querySelector("[data-stats-range] button[aria-checked='true']")?.textContent?.trim()).toBe("30 days");
+        expect(root().querySelector("[data-stats-range]")?.textContent?.trim()).toBe("30 days");
         const models = await render({locale: "en-US", tab: "models", range: "1y"});
         expect(models.figures().cost).toBe("$6.84");
     });

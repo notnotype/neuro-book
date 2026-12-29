@@ -36,7 +36,7 @@ import type {SessionHost} from "./session-host";
 import type {SessionListStore} from "./session-list";
 import {useAgentPageText} from "./text";
 import {useWindowFocus} from "./window-focus";
-import type {ModelConnect} from "./model-gate";
+import {noModelDoorOf, type ModelConnect} from "./model-gate";
 
 const props = defineProps<{
     context: ViewContext;
@@ -146,19 +146,17 @@ watch([isStage, firstContactKey] as const, ([stage, first], [wasStage]) => {
     stageAutoOpened = null;
 }, {immediate: true});
 /** 第一屏的图：星璃画立绘（ModelDoor 自带），别的 bot 用自己的头像（conversation.md 输出 79）。 */
-const LYRA = "nbook.bots/lyra";
-const doorOf = (contact: {readonly key: string; readonly name: string; readonly avatar?: string} | undefined): ContactCoverState => ({kind: "no-model", name: contact?.name ?? "", avatar: contact === undefined || contact.key === LYRA ? null : contact.avatar ?? null});
 const cover = computed((): ContactCoverState | null => {
     const contacts = sections.value.flatMap((section) => section.contacts);
     // 点了联系人才发现没有模型：第一屏写这个联系人。
     if (pending.value?.step === "no-model") {
         const key = pending.value.key;
-        return doorOf(contacts.find((contact) => contact.key === key) ?? {key, name: pending.value.name});
+        return noModelDoorOf(contacts.find((contact) => contact.key === key) ?? {key, name: pending.value.name});
     }
     // 从提示卡打开的接上模型面板盖在开着的会话上，返回就回到会话（conversation.md 输出 79）。
-    if (props.modelConnect.panelAt(props.connectPosition) !== null && pending.value === null) return doorOf(contacts[0]);
+    if (props.modelConnect.panelAt(props.connectPosition) !== null && pending.value === null) return noModelDoorOf(contacts[0]);
     // 还没有模型、没有打开的会话、也没有在途的联系人：第一屏先于“选一个 bot”（conversation.md 输出 79）。名字取第一位联系人。
-    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return doorOf(contacts[0]);
+    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return noModelDoorOf(contacts[0]);
     if (pickBot.value) return {kind: "pick-bot"};
     return pending.value === null ? null : {kind: "pending", pending: pending.value};
 });
