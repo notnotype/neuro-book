@@ -16,7 +16,10 @@ describe("nbook.roleplay 的目录", () => {
     it("两份目录的键一一对应，值都不是空串", () => {
         const zh = flattenCatalog(zhCN);
         const en = flattenCatalog(enUS);
-        expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
+        // 英文的单复数是两条（`_one`、`_other`），中文可以只写一条，按不带后缀的键比。
+        const bare = (key: string) => key.replace(/_(?:one|other)$/u, "");
+        const bases = (catalog: Record<string, string>) => [...new Set(Object.keys(catalog).map(bare))].sort();
+        expect(bases(en)).toEqual(bases(zh));
         for (const value of [...Object.values(zh), ...Object.values(en)]) expect(value.trim()).not.toBe("");
     });
 
