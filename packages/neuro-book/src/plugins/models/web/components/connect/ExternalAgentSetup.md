@@ -1,3 +1,8 @@
+---
+标签: [state:local, state:inject]
+验证入口: ConnectPanel
+---
+
 # ExternalAgentSetup
 
 接上模型面板里一个外部 Agent（Codex、Antigravity）的那一页（[connect.md](../../../../../../../../docs/specs/models/connect.md) 输出 18）：进来就检测，再按结果给一步动作。
