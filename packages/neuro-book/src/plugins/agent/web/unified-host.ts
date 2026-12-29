@@ -433,6 +433,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
                 drafting.value = false;
                 native.act({type: "composer.fill", text: value});
                 native.act({type: "model.set", modelKey});
+                carriedImages.value = new Set(findPromptLinks(value).flatMap((link) => (link.image && BUILTIN_ATTACHMENT.test(link.destination) ? [link.destination] : [])));
                 return true;
             });
             if (moved && abandoned !== null) await lane.archive(abandoned);
@@ -448,16 +449,24 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
     const carriedImages = shallowRef<ReadonlySet<string>>(new Set());
     const imagesStuck = computed((): boolean => {
         if (carriedImages.value.size === 0) return false;
-        const {models, modelKey, draft} = native.ctx.value.composer;
-        const model = models.find((item) => item.key === modelKey);
-        if (model === undefined || model.key === "" || model.unavailable !== undefined || model.supportsImages) return false;
+        // 角色与“跟随默认”本身说不出看不看得了图，看它落到的那个模型。
+        if (native.seesImages.value !== false) return false;
+        const {draft} = native.ctx.value.composer;
         void typed.value;
         return findPromptLinks(draft.text).some((link) => link.image && carriedImages.value.has(link.destination));
     });
 
     const labelOf = (key: string): string => {
         const {models, roles, effectiveModel} = native.ctx.value.composer;
-        if (parseExternalModelKey(key) !== null) return [...modelsOf.value, ...missingCurrent.value].find((model) => model.key === key)?.label ?? key;
+        const outside = parseExternalModelKey(key);
+        if (outside !== null) {
+            // 引擎停用了、模型关掉了就不在清单里：从没过滤的清单、换过来时记下的名字里找，不把内部的键写给用户。
+            const listed = [...modelsOf.value, ...missingCurrent.value].find((model) => model.key === key)?.label;
+            const known = engineOf(outside.runtime)?.catalog?.models.find(({id}) => id === outside.model)?.name;
+            const back = messages.value.findLast((message) => message.kind === "system" && message.modelSwitch?.back?.modelKey === key);
+            const noted = back?.kind === "system" ? back.modelSwitch?.back?.label : undefined;
+            return listed ?? known ?? noted ?? outside.model ?? EXTERNAL_RUNTIME_META[outside.runtime].name;
+        }
         if (!external.value && key === (native.ctx.value.composer.modelKey ?? "") && effectiveModel != null) return effectiveModel;
         const role = roles?.find((item) => item.key === key);
         return role !== undefined ? role.modelLabel ?? role.name : models.find((model) => model.key === key)?.label ?? key;
@@ -560,14 +569,19 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         occupied: () => {
             const [outer, inner] = [native.ctx.value, lane.ctx.value];
             if (outer.run.status === "waiting" || external.value && inner.run.status === "waiting") return "approval";
-            // 排着队的说完会自己接着说；留着的要用户放行，不算。
+            // 排着队的说完会自己接着说；留着的要用户放行，不算。服务端用同一个口径（`switch.ts` 的 `#resting`）。
             const busy = outer.run.status !== "idle" || outer.composer.queued.some((item) => item.held === undefined) || external.value && inner.run.status !== "idle";
             return busy ? "running" : null;
         },
         stop: () => {
-            if (native.ctx.value.run.status !== "idle") native.act({type: "composer.stop"});
-            if (external.value && lane.ctx.value.run.status !== "idle") lane.act({type: "composer.stop"});
+            const busy = [native, ...(external.value ? [lane] : [])].filter((side) => side.ctx.value.run.status !== "idle");
+            for (const side of busy) side.act({type: "composer.stop"});
+            return busy.length > 0;
         },
+        // 外部那边看记录里的最后一条，不看列表里的结局：列表另外推送，会比记录晚到。
+        canRunQueued: () => (external.value
+            ? !lane.fresh.value && lane.ctx.value.messages.findLast((message) => message.kind === "assistant")?.status === "done"
+            : native.turnCompleted()),
         carry: carryDraft,
         describe: (target) => {
             const from = here();
@@ -739,6 +753,11 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
                 if (!external.value) typed.value = action.text;
                 break;
             case "model.handoff": handoff.choose(action.choice); return;
+            // 自己喊停的不是“说完了”。
+            case "composer.stop":
+            case "input.cancelRun":
+                handoff.choose("unqueue");
+                break;
             // 还在换上一个：两次换会互相盖掉草稿。
             case "model.set":
                 if (moving === 0 && !handoff.moving.value) background(setModel(action.modelKey), action.type);

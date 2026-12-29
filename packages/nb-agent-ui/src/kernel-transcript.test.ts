@@ -683,6 +683,15 @@ describe("压缩（runtime.md 输出 46–52，t11）", () => {
         expect(transcript.usage().context).toBe(820);
     });
 
+    test("迁入的回复没有用量：上下文读数不清零，不计进单价未知的次数，消息上也没有用量", () => {
+        const none = {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: null, complete: false};
+        const imported = turn(2, 2).map((event) => (event.type === "assistant" ? {...event, data: {...event.data, usage: none}} : event));
+        const transcript = createKernelTranscript();
+        transcript.applyPath([...turn(1, 1), ...imported]);
+        expect(transcript.usage()).toMatchObject({context: 900, unpriced: 0});
+        expect(transcript.messages().filter((message) => message.kind === "assistant").map((message) => message.usage !== undefined)).toEqual([true, false]);
+    });
+
     test("shake：没有调模型、没有摘要、没有放回；省略的条数写在详情里，原来的消息都还在", () => {
         const transcript = createKernelTranscript();
         transcript.applyPath([...turn(1, 1), ...turn(2, 10), {id: "c", type: "compaction", at: 20, data: {method: "nbook.agent.shake", firstKeptEntryId: "t1", replacement: null, omitted: [{entryId: "r1", placeholder: "…"}, {entryId: "r2", placeholder: "…"}], tokensBefore: 3_000, tokensAfter: 1_000, details: {require: []}}}]);

@@ -114,7 +114,11 @@ export function useLabHandoff({handoff: scene, locale, ctx, write}: {
         from,
         occupied: () => (ctx().pendingInputs.length > 0 ? "approval" : ctx().run.status === "idle" ? null : "running"),
         // 停下不是一瞬间的事：等它收口的那一步看得见。
-        stop: () => void later(settle, 900),
+        stop: () => {
+            later(settle, 900);
+            return true;
+        },
+        canRunQueued: () => true,
         carry: async ({key}) => ({ok: true, draft: {land: async () => land(from(), target(key)), undo: () => undefined}}),
         describe: (to) => handoffPage(from(), to, scene.bot === true ? {name: talk.bot, avatar: BOT_AVATAR} : null),
         explain: (failure, to) => explainSwitch(failure, to, {

@@ -43,7 +43,10 @@ export interface ModelHandoffDeps {
     readonly from: () => SwitchModel;
     /** 有等批准的、正在说（含排着队、说完会自己接着说的），或都没有。响应式。 */
     readonly occupied: () => "approval" | "running" | null;
-    readonly stop: () => void;
+    /** 停下正在说的、撤下等批准的。只有马上要接着说的话、还没开口时没有东西可停，交回 false。 */
+    readonly stop: () => boolean;
+    /** 占着的那一轮真的说完了：停下、出错、中断都不算。`occupied` 归零之后读。 */
+    readonly canRunQueued: () => boolean;
     readonly carry: (target: SwitchModel, signal: AbortSignal) => Promise<{readonly ok: true; readonly draft: CarriedDraft} | {readonly ok: false; readonly reason: TextRef}>;
     /** 这一页除了步骤以外的内容。 */
     readonly describe: (target: HandoffTarget) => Omit<ComposerHandoffView, "step">;
@@ -157,12 +160,30 @@ export function createModelHandoff(deps: ModelHandoffDeps): ModelHandoff {
         enter({kind: "failed", failure: {title: agentText("externalChats.handoff.failed.title"), reason: agentText("externalChats.handoff.failed.unreachable")}});
     });
 
+    /**
+     * 停下，等它收口（下面的监听接着换）。上一句刚说完、待发的那句还没开口的空当里没有东西可停：等它开口再停。一直不开口就照样去换，
+     * 由服务端说明为什么换不了，不停在“正在停下”上。
+     */
+    const settle = (target: HandoffTarget, was: "approval" | "running"): void => {
+        const phase = {kind: "settling", was} as const;
+        enter(phase);
+        const attempt = (left: number): void => {
+            if (current.value?.phase !== phase || deps.stop()) return;
+            if (left === 0) start(target);
+            else deps.schedule(() => attempt(left - 1), RETRY_MS);
+        };
+        attempt(RETRIES);
+    };
+
     scope.run(() => {
         // 停下、撤下之后等它真的收口；“等说完再换”等到这一轮与排着队的都说完。
         watch(deps.occupied, (kind) => {
             if (kind !== null) return;
             if (current.value?.phase.kind === "settling") start(current.value.target);
-            else if (current.value === null && queued.value !== null) start(queued.value);
+            else if (current.value === null && queued.value !== null) {
+                if (deps.canRunQueued()) start(queued.value);
+                else queued.value = null;
+            }
         });
     });
 
@@ -231,8 +252,7 @@ export function createModelHandoff(deps: ModelHandoffDeps): ModelHandoff {
                         start(target);
                         return;
                     }
-                    enter({kind: "settling", was: kind});
-                    deps.stop();
+                    settle(target, kind);
                     return;
                 case "cancel":
                     if (phase.kind === "settling") current.value = null;
@@ -293,9 +313,16 @@ export function explainSwitch(failure: SwitchFailure, target: SwitchModel, deps:
         };
     }
     const {code} = failure;
+    if (code === "engine-disabled" && engine !== undefined) {
+        return {
+            title: agentText("externalChats.handoff.disabled.title", {agent: EXTERNAL_RUNTIME_META[engine].name}),
+            reason: agentText("externalChats.handoff.disabled.reason"),
+            fix: {label: agentText("externalChats.handoff.disabled.enable"), run: () => deps.setup(engine, "manage")},
+        };
+    }
     return {
         title: agentText("externalChats.handoff.failed.title"),
-        reason: agentText(`externalChats.handoff.failed.${code === "engine" || code === "cancelled" ? "unreachable" : code}`),
+        reason: agentText(`externalChats.handoff.failed.${code === "engine" || code === "engine-disabled" || code === "cancelled" ? "unreachable" : code}`),
         ...(code === "builtin-model" ? {fix: {label: agentText("externalChats.picker.action.manage"), run: deps.manageModels}} : {}),
     };
 }

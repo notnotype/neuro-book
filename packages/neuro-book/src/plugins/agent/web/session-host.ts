@@ -410,6 +410,10 @@ export interface SessionHost {
     profileKey(): string;
     /** 开着的会话的 Profile；没开会话、或会话头的快照还没到时为 null（不像 `profileKey` 那样退回主创）。响应式，同上。 */
     sessionProfile(): string | null;
+    /** 当前会话最后一轮说完了没有：停下、出错、中断都不算；没有会话、还没说过话的算。 */
+    turnCompleted(): boolean;
+    /** 当前会话实际用的模型看不看得了图（角色、跟随默认都已落到具体的模型）；还不知道为 null。响应式。 */
+    readonly seesImages: ComputedRef<boolean | null>;
     /** 组件借用，交回归还函数。 */
     borrow(): () => void;
     /**
@@ -2387,6 +2391,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return current?.transcript.meta()?.profile ?? null;
     }
 
+    const seesImages = computed((): boolean | null => {
+        void revision.value;
+        const model = (current?.transcript.meta()?.model ?? null) as {readonly ok?: boolean; readonly id?: string} | null;
+        return model?.ok === true ? deps.models()?.find((item) => item.key === model.id)?.supportsImages ?? null : null;
+    });
+
     function profileKey(): string {
         // `current` 与 transcript 不是响应式的：先读 `revision`，渲染函数与 computed 读它时，快照到了（meta 填上 Profile）会跟着重算。
         void revision.value;
@@ -3124,6 +3134,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         act,
         profileKey,
         sessionProfile,
+        turnCompleted: () => current?.transcript.turnCompleted() ?? true,
+        seesImages,
         borrow() {
             borrowers += 1;
             cancelRelease?.();

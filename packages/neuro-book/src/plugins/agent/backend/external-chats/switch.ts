@@ -38,6 +38,8 @@ export interface ModelSwitcherOptions {
     readonly readLog: (id: string) => Promise<readonly LogEvent[] | null>;
     readonly header: (id: string) => Promise<StorageResult<SessionHeader>>;
     readonly models: ModelPort;
+    /** 这个引擎在设置里开着没有。 */
+    readonly isRuntimeEnabled: (runtime: ExternalRuntime) => boolean;
     readonly files: Pick<WorkspaceFiles, "stage">;
     readonly clock: RuntimeClock;
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
@@ -116,16 +118,18 @@ export class ModelSwitcher {
         for (const listener of [...(this.#listeners.get(caller) ?? [])]) listener(stage);
     }
 
-    /** S 此刻的样子；在说话、等批准或还有排着队的话时不换。 */
+    /** S 此刻的样子；在说话、等批准或还有马上要接着说的话时不换。留着等用户放行的不拦：它不会自己开口，换来换去都还在。 */
     async #resting(caller: string): Promise<{readonly leaf: string | null; readonly settings: CoreSettings; readonly profile: string}> {
         const snapshot = await this.options.session(caller).snapshot().catch(() => stop({code: "session-gone"}));
         if (snapshot.status.state !== "idle") stop({code: "running"});
-        if (snapshot.buffer.length > 0) stop({code: "queued"});
+        if (snapshot.buffer.some(({state}) => state === "ready")) stop({code: "queued"});
         return {leaf: snapshot.leaf, settings: snapshot.settings, profile: snapshot.profile.id};
     }
 
     async #toExternal(caller: string, from: SwitchModel, to: SwitchModel, target: {readonly runtime: ExternalRuntime; readonly model: string | null}, base: readonly ChatHeader[], signal: AbortSignal, guard: () => void): Promise<string> {
         const {chats} = this.options;
+        // `prepare` 会启动引擎的进程，所以先问开关。
+        if (!this.options.isRuntimeEnabled(target.runtime)) return stop({code: "engine-disabled"});
         this.#stage(caller, "checking");
         const [header, resting] = await Promise.all([this.options.header(caller), this.#resting(caller)]);
         if (!header.ok) return stop({code: "session-gone"});
@@ -133,7 +137,8 @@ export class ModelSwitcher {
         guard();
         if (!prepared.ok) return stop({code: "engine", failure: prepared.failure});
         const {models} = applyExternalModelSettings(prepared.catalog, chats.overridesOf(target.runtime));
-        if (target.model !== null && prepared.catalog.models.length > 0 && !models.some(({id}) => id === target.model)) stop({code: "engine", failure: {code: "model-unavailable"}});
+        // 引擎没给清单时没有东西可核对；给了却全被关掉的，不指定模型也没得用。
+        if (prepared.catalog.models.length > 0 && (models.length === 0 || target.model !== null && !models.some(({id}) => id === target.model))) stop({code: "engine", failure: {code: "model-unavailable"}});
         const {owner, project} = header.value;
         const botId = owner?.plugin === BOT_OWNER_PLUGIN ? owner.id : null;
         // 人设读不出时第一句话也会被拒：不先换过去再告诉用户。
@@ -182,7 +187,7 @@ export class ModelSwitcher {
     async #toBuiltin(caller: string, from: SwitchModel, to: SwitchModel, base: readonly ChatHeader[], guard: () => void): Promise<null> {
         const {chats} = this.options;
         this.#stage(caller, "checking");
-        const {settings, profile} = await this.#resting(caller);
+        const {leaf, settings, profile} = await this.#resting(caller);
         const core = {model: to.key === "" ? null : to.key, effort: null};
         const resolved = this.options.models.resolve({settings: {...settings, ...core}, purpose: "turn", profile});
         if (!resolved.ok) return stop({code: "builtin-model", detail: resolved.code});
@@ -204,6 +209,8 @@ export class ModelSwitcher {
             ...importedTurns(header.id, header.runtime, records, images),
         ]);
         const ids = base.map(({id}) => id);
+        // 读记录、存图片的工夫里 S 可能又有了新内容（后台任务的回执、别的窗口）：接在它后面，先后就乱了。
+        if ((await this.#resting(caller)).leaf !== leaf) stop({code: "changed"});
         entries.push(mark(this.options.clock.now(), {type: "model-switch", from, to, digest: false, chats: ids}));
         for (const id of ids) if (!await chats.markReturn(id, "returning")) await this.#keep(ids, {code: "write-failed"});
         try {
@@ -212,7 +219,10 @@ export class ModelSwitcher {
             await this.#keep(ids);
             throw error;
         }
-        const imported = await session.importHistory({commandId: crypto.randomUUID(), entries, patch: {core}});
+        const imported = await session.importHistory({commandId: crypto.randomUUID(), entries, patch: {core}}).catch(async (error: unknown) => {
+            await this.#keep(ids);
+            throw error;
+        });
         if (!imported.ok) await this.#keep(ids, {code: imported.code === "running" ? "running" : "import-failed", detail: imported.code});
         for (const id of ids) await chats.markReturn(id, "returned");
         return null;

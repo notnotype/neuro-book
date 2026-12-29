@@ -30,6 +30,7 @@ import type {ExternalCallResult} from "../../shared/contracts";
 import {headOf} from "../external/text";
 import {AntigravityAcpDriver} from "./antigravity-driver";
 import {bounded, CodexRuntimeDriver, TOOL_TEXT_BYTES} from "./codex";
+import {leadIn} from "./digest";
 import type {ExternalRuntimeDriver, TurnSink} from "./driver";
 import {
     clearChatDraftStaging,
@@ -655,8 +656,8 @@ export class ExternalChats {
         await driver.startTurn({
             chatId: live.record.header.id,
             sessionId: opened.sessionId,
-            text: lead === undefined ? text : `${lead}\n\n${text}`,
-            parts: lead === undefined || parts.length === 0 ? parts : [{kind: "text", text: `${lead}\n\n`}, ...parts],
+            text: lead === undefined ? text : `${leadIn(lead)}${text}`,
+            parts: lead === undefined || parts.length === 0 ? parts : [{kind: "text", text: leadIn(lead)}, ...parts],
             pick: opened.pick,
             sink,
         });

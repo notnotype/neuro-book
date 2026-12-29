@@ -24,13 +24,15 @@ export const switchFailures = [
     "busy",
     /** 有一边还在说话或等批准。 */
     "running",
-    /** 内置那边还有排着队没发出去的话。 */
+    /** 内置那边还有马上要接着说的话；留着等用户放行的不算。 */
     "queued",
     /** 交接途中这场对话又有了新内容。 */
     "changed",
     "session-gone",
     /** 内置那边的模型用不了（没配、没密钥）。 */
     "builtin-model",
+    /** 要换到的外部引擎在设置里关着：不启动它。 */
+    "engine-disabled",
     /** 外部引擎用不了，原因在 `failure`。 */
     "engine",
     "import-failed",

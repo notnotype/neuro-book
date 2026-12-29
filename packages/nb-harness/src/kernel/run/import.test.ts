@@ -6,8 +6,10 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {rm} from "node:fs/promises";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import type {ImportedEntry, Issuer, LogEvent} from "../api/index.js";
+import type {AnyProfile, ImportedEntry, Issuer, LogEvent} from "../api/index.js";
 import {defineExtension} from "../extension/define.js";
+import {defineProfile} from "../extension/profile.js";
+import {summarizingCompaction} from "../testing/compaction.js";
 import {createTestSession, type TestSession, type TestTool} from "../testing/test-session.js";
 
 let root = "";
@@ -116,6 +118,21 @@ describe("输出 147：迁入历史", () => {
         expect(await host.importHistory({commandId: id(), entries: [TURN], patch: {core: {effort: 3}}})).toMatchObject({ok: false, code: "invalid-value"});
         expect((await events(session)).length).toBe(before);
         await session.close();
+    });
+
+    test("迁入的历史没有用量：上下文照内容估，长历史接着说第一句话前照阈值压缩；不计进单价未知的次数", async () => {
+        const profile = defineProfile({id: "lab.compact", version: "1", name: "压缩", description: "压缩测试", system: "系统", compaction: {onThreshold: ["summarize"]}}) as AnyProfile;
+        const session = await createTestSession({...lateClock, store: {root}, profile, compaction: {methods: {summarize: summarizingCompaction}}, modelInfo: {id: "test/small", contextWindow: 100_000, compactAt: 5_000, capabilities: {vision: false, thinking: false}, efforts: []}});
+        session.model.script({text: "你好", usage: {input: 100, output: 1, cost: 1}});
+        await session.say("在吗");
+        const long: ImportedEntry = {...TURN, steps: [{at: START + 20, model: "external:codex/gpt-6", text: "很长的一段。".repeat(2_000)}, {at: START + 30, model: "external:codex/gpt-6", text: "说完了。"}]};
+        await session.raw.as(HOST).importHistory({commandId: id(), entries: [long]});
+        expect((await session.raw.snapshot()).usage).toMatchObject({cost: 1, unpriced: 0});
+        session.model.script({text: "摘要", usage: {cost: 1}}, {text: "好", usage: {cost: 1}});
+        expect((await session.say("接着说")).events.map((event) => event.type)).toContain("compaction");
+        await session.close();
+        await using reopened = await createTestSession({store: {root}, open: session.id, profile, compaction: {methods: {summarize: summarizingCompaction}}});
+        expect((await reopened.raw.snapshot()).usage.unpriced).toBe(0);
     });
 
     test("同一个 commandId 重发只写一次", async () => {

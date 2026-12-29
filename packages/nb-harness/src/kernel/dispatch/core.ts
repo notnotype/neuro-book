@@ -12,6 +12,7 @@
 
 import type {AttachmentPort} from "../api/index.js";
 import {DISPLAY_TEXT_BYTES} from "../api/index.js";
+import {hasUsage} from "../api/model.js";
 import {createAttachmentResolver} from "./attachments.js";
 import type {AttachmentResolver} from "./attachments.js";
 import {randomBytes} from "node:crypto";
@@ -314,7 +315,7 @@ export class SessionCore {
         if (event.type === "modelStarted" || event.type === "assistant" || event.type === "modelEnded" || event.type === "modelFailed") this.requestCounter = Math.max(this.requestCounter, (event.data as {request: number}).request);
         if (event.type === "assistant" || event.type === "modelEnded" || event.type === "modelFailed") {
             const usage = (event.data as {usage?: Usage}).usage;
-            if (usage !== undefined) {
+            if (usage !== undefined && hasUsage(usage)) {
                 const {spend} = this;
                 this.spend = {
                     cost: spend.cost + (usage.cost ?? 0),

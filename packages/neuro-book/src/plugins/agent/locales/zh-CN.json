@@ -1673,6 +1673,11 @@
                 "creating": "正在为 {{model}} 开好新会话…"
             },
             "checkConnection": "检查工具连接",
+            "disabled": {
+                "title": "{{agent}} 停用着",
+                "reason": "在设置里开启它，再回来换。",
+                "enable": "去设置开启"
+            },
             "noImages": "这个模型看不了图。换一个能看图的，或者拿掉草稿里的图片再发",
             "traceNote": "已带前情摘要，前面的记录留在原地",
             "traceNoteBot": "已带前情摘要，人设与记忆留在原地",

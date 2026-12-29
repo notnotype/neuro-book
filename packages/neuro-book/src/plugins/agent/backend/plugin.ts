@@ -330,6 +330,7 @@ export const agentBackendPlugin: PluginDefinition = {
                 },
                 header: (id) => runtime.service.header(id),
                 models: runtime.models,
+                isRuntimeEnabled: (rt) => settings.get(rt === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled),
                 files: context.services.require(workspaceFilesKey),
                 clock,
                 report,
