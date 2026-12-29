@@ -1,0 +1,3150 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ForkWindow 自由设计 R1 · 席位 C（叙事句式交互）</title>
+  <style>
+    /* =========================================================================
+       NeuroBook nbook 主题配色与语义令牌（暖宣纸墨书房美学）
+       ========================================================================= */
+    :root,
+    :root[data-nb-appearance="light"] {
+      color-scheme: light;
+      --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+      --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+      --bg-main: #edeae2;
+      --bg-panel: #fdfbf7;
+      --bg-sidebar: #f5f2eb;
+      --bg-subtle: #f1ede4;
+      --bg-input: #ffffff;
+      --bg-hover: #e6e1d7;
+
+      --text-main: #1f1d1a;
+      --text-secondary: #4d4942;
+      --text-muted: #605b52;
+      --text-inverse: #fdfbf7;
+
+      --border-color: #dcd6ca;
+      --border-strong: #c3bcb0;
+      --divider: rgba(31, 29, 26, 0.09);
+      --control-outline: rgba(31, 29, 26, 0.16);
+      --control-outline-hover: rgba(31, 29, 26, 0.30);
+
+      --accent-main: #2b5f7e;
+      --accent-bg: rgba(43, 95, 126, 0.10);
+      --accent-border: rgba(43, 95, 126, 0.36);
+      --accent-underline: rgba(43, 95, 126, 0.32);
+      --accent-text: #235370;
+
+      --status-info: #1d637d;
+      --status-success: #256d3d;
+      --status-warning: #a84e10;
+      --status-warning-bg: rgba(168, 78, 16, 0.10);
+      --status-warning-border: rgba(168, 78, 16, 0.28);
+      --status-danger: #b4372d;
+      --status-danger-bg: rgba(180, 55, 45, 0.09);
+
+      --shadow-color: 53, 47, 39;
+      --overlay-bg: rgba(53, 47, 39, 0.20);
+      --dialog-surface: rgba(253, 251, 247, 0.97);
+      --dialog-shadow:
+        0 0 0 1px rgba(53, 47, 39, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.94),
+        0 18px 42px -12px rgba(53, 47, 39, 0.22),
+        0 36px 84px -16px rgba(53, 47, 39, 0.28);
+      --card-shadow: 0 1px 2px rgba(53, 47, 39, 0.05);
+      --popover-shadow:
+        0 0 0 1px rgba(53, 47, 39, 0.12),
+        0 8px 24px -4px rgba(53, 47, 39, 0.16);
+      --narrative-bg: #f6f3ec;
+      --narrative-border: rgba(31, 29, 26, 0.08);
+      --focus-ring: 0 0 0 2px rgba(43, 95, 126, 0.72), 0 0 0 4px rgba(43, 95, 126, 0.16);
+
+      /* 严格克制圆角分层：弹窗 12、卡片 10、控件 8、小按钮 6 */
+      --radius-window: 12px;
+      --radius-card: 10px;
+      --radius-control: 8px;
+      --radius-btn-sm: 6px;
+
+      --motion-fast: 110ms;
+      --motion-base: 160ms;
+      --ease-layout: cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    :root[data-nb-appearance="dark"] {
+      color-scheme: dark;
+      --bg-main: #181614;
+      --bg-panel: #26231f;
+      --bg-sidebar: #201d1a;
+      --bg-subtle: #221f1c;
+      --bg-input: #302c27;
+      --bg-hover: #332f2a;
+
+      --text-main: #ede7dc;
+      --text-secondary: #c2bab0;
+      --text-muted: #a49c91;
+      --text-inverse: #181614;
+
+      --border-color: #38332d;
+      --border-strong: #4b453e;
+      --divider: rgba(237, 231, 220, 0.09);
+      --control-outline: rgba(237, 231, 220, 0.16);
+      --control-outline-hover: rgba(237, 231, 220, 0.30);
+
+      --accent-main: #6da4c4;
+      --accent-bg: rgba(109, 164, 196, 0.16);
+      --accent-border: rgba(109, 164, 196, 0.44);
+      --accent-underline: rgba(126, 181, 214, 0.42);
+      --accent-text: #7eb5d6;
+
+      --status-info: #6bc4d8;
+      --status-success: #52bd77;
+      --status-warning: #e3a247;
+      --status-warning-bg: rgba(227, 162, 71, 0.15);
+      --status-warning-border: rgba(227, 162, 71, 0.32);
+      --status-danger: #ed877c;
+      --status-danger-bg: rgba(237, 135, 124, 0.14);
+
+      --shadow-color: 0, 0, 0;
+      --overlay-bg: rgba(0, 0, 0, 0.46);
+      --dialog-surface: rgba(38, 35, 31, 0.97);
+      --dialog-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.10),
+        0 20px 50px -8px rgba(0, 0, 0, 0.56),
+        0 40px 96px -12px rgba(0, 0, 0, 0.68);
+      --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+      --popover-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.12),
+        0 12px 32px -4px rgba(0, 0, 0, 0.62);
+      --narrative-bg: #201d19;
+      --narrative-border: rgba(237, 231, 220, 0.08);
+      --focus-ring: 0 0 0 2px rgba(109, 164, 196, 0.85), 0 0 0 4px rgba(109, 164, 196, 0.22);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    [tabindex]:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =========================================================================
+       外层舞台：支持 1280 桌面整屏 与 390 窄屏实机预览
+       ========================================================================= */
+    .stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-main);
+      overflow: hidden;
+    }
+
+    .viewport-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-main);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: width var(--motion-base) var(--ease-layout), height var(--motion-base) var(--ease-layout);
+    }
+
+    .stage-shell.is-mobile-sim .viewport-frame {
+      width: 390px;
+      height: min(780px, calc(100vh - 56px));
+      border-radius: 16px;
+      box-shadow: 0 0 0 1px var(--border-color), 0 24px 64px rgba(var(--shadow-color), 0.22);
+    }
+
+    /* =========================================================================
+       真实 TimelinePage 语境背景（暖宣纸工作台 + 时间流画布 + 右栏 + 底部世界线轨）
+       ========================================================================= */
+    .workbench-bg {
+      position: relative;
+      flex: 1 1 0;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      padding: 8px;
+      gap: 8px;
+      background: var(--bg-main);
+    }
+
+    .wb-topbar {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px;
+      color: var(--text-muted);
+      font-size: 12px;
+      flex: none;
+    }
+
+    .wb-topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .wb-book-title {
+      font-family: var(--font-display);
+      font-weight: 600;
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    .wb-island {
+      flex: 1 1 0;
+      min-height: 0;
+      background: var(--bg-panel);
+      border-radius: 12px;
+      box-shadow: 0 0 0 1px var(--border-color), 0 1px 3px rgba(var(--shadow-color), 0.08);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .tl-toolbar {
+      height: 46px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--divider);
+      background: var(--bg-panel);
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .tl-tb-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      background: var(--bg-sidebar);
+      color: var(--text-main);
+      font-weight: 500;
+    }
+
+    .tl-tb-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      color: var(--text-secondary);
+    }
+
+    .tl-tb-spacer { flex: 1; }
+
+    .tl-body {
+      flex: 1 1 0;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 292px;
+    }
+
+    .tl-canvas {
+      padding: 18px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow: hidden;
+      background: var(--bg-panel);
+    }
+
+    .tl-month-row {
+      display: grid;
+      grid-template-columns: 92px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .tl-gutter {
+      padding-top: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tl-gutter strong {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .tl-track-grid {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 6px 0 12px;
+      border-top: 1px solid var(--divider);
+    }
+
+    .tl-days-head {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 2px;
+    }
+
+    .tl-beat-lane {
+      position: relative;
+      height: 26px;
+      display: flex;
+      align-items: center;
+    }
+
+    .tl-beat-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      color: var(--text-main);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      white-space: nowrap;
+    }
+
+    .tl-beat-bar.is-accent {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    .tl-beat-bar.is-unwritten {
+      border-style: dashed;
+      color: var(--text-secondary);
+      background: transparent;
+    }
+
+    .tl-beat-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: currentColor;
+      opacity: 0.72;
+    }
+
+    .tl-side {
+      border-left: 1px solid var(--divider);
+      background: var(--bg-sidebar);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .tl-side-h {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .tl-side-title {
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+      margin-top: 2px;
+    }
+
+    .tl-side-meta {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 10px;
+      border-top: 1px solid var(--divider);
+    }
+
+    .tl-rail {
+      flex: none;
+      height: 78px;
+      border-top: 1px solid var(--divider);
+      background: var(--bg-subtle);
+      padding: 8px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .tl-rail-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .tl-rail-head strong {
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    .tl-rail-svg {
+      width: 100%;
+      height: 36px;
+      display: block;
+    }
+
+    /* =========================================================================
+       悬浮评审控制条（位于弹窗外右上角）
+       ========================================================================= */
+    .preview-hud {
+      position: fixed;
+      top: 10px;
+      right: 12px;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 10px;
+      background: var(--dialog-surface);
+      backdrop-filter: blur(10px);
+      box-shadow: var(--popover-shadow);
+      font-size: 12px;
+    }
+
+    .preview-hud.is-hidden {
+      display: none;
+    }
+
+    .hud-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .hud-sep {
+      width: 1px;
+      height: 16px;
+      background: var(--divider);
+      margin: 0 2px;
+    }
+
+    .hud-btn {
+      height: 24px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: background-color var(--motion-fast), color var(--motion-fast);
+    }
+
+    .hud-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .hud-btn.is-active {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    .hud-select {
+      height: 24px;
+      padding: 0 6px;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    /* =========================================================================
+       弹窗遮罩与 ForkWindow 主体（固定 692 × 544px，四态严格 0px 跳动）
+       ========================================================================= */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      background: var(--overlay-bg);
+      backdrop-filter: blur(1.5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .fork-window {
+      position: relative;
+      width: 692px;
+      height: 544px;
+      max-width: 100%;
+      background: var(--dialog-surface);
+      backdrop-filter: blur(12px) saturate(125%);
+      border-radius: var(--radius-window);
+      box-shadow: var(--dialog-shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: visible;
+    }
+
+    /* ---------- 1. 顶部四态语境头（固定 138px） ---------- */
+    .fw-header {
+      flex: none;
+      height: 138px;
+      padding: 14px 20px 12px;
+      border-radius: var(--radius-window) var(--radius-window) 0 0;
+      background: linear-gradient(180deg, var(--bg-sidebar) 0%, var(--bg-panel) 100%);
+      border-bottom: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .fw-top-bar {
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex: none;
+    }
+
+    .fw-title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .fw-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+      line-height: 22px;
+      white-space: nowrap;
+    }
+
+    .fw-parent-tag {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* 无底槽独立浮起四态选块（非灰底槽 SegmentedControl，预留粗体宽度防挪位） */
+    .type-group {
+      display: grid;
+      grid-template-columns: repeat(4, auto);
+      gap: 6px;
+      flex: none;
+    }
+
+    .type-pill {
+      position: relative;
+      height: 30px;
+      padding: 0 11px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      font-size: 13px;
+      line-height: 1;
+      transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
+    }
+
+    .type-pill:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .type-pill[aria-checked="true"] {
+      background: var(--bg-input);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+      box-shadow: 0 1px 2px rgba(var(--shadow-color), 0.08);
+    }
+
+    .type-pill .label-stable {
+      display: inline-grid;
+      place-items: center;
+    }
+
+    .type-pill .label-stable::after {
+      content: attr(data-text);
+      font-weight: 600;
+      height: 0;
+      visibility: hidden;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .type-pill[aria-checked="true"] .label-stable {
+      font-weight: 600;
+    }
+
+    .type-pill svg {
+      width: 14px;
+      height: 14px;
+      flex: none;
+      opacity: 0.78;
+    }
+
+    .type-pill[aria-checked="true"] svg {
+      opacity: 1;
+    }
+
+    /* 顶部自然语言叙事句式摘要带（固定 70px，高雅宋墨稿纸感，零胶囊堆砌） */
+    .fw-narrative {
+      height: 70px;
+      flex: none;
+      padding: 8px 13px;
+      border-radius: var(--radius-card);
+      background: var(--narrative-bg);
+      border: 1px solid var(--narrative-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .fw-narrative-copy {
+      min-width: 0;
+      flex: 1 1 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+    }
+
+    .fw-sentence {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 13.5px;
+      line-height: 20px;
+      color: var(--text-main);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* 克制的文墨强调：细下划线与青黛墨色，摒弃沉重蓝胶囊堆砌 */
+    .fw-sentence .tok {
+      font-weight: 600;
+      color: var(--accent-text);
+      border-bottom: 1.5px solid var(--accent-underline);
+      padding-bottom: 0.5px;
+    }
+
+    .fw-sentence .tok-nowrap {
+      white-space: nowrap;
+    }
+
+    .fw-sentence .tok-warn {
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--status-warning);
+      background: var(--status-warning-bg);
+      border-bottom: 0;
+      padding: 1px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .fw-type-desc {
+      margin: 0;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fw-glyph-box {
+      width: 68px;
+      height: 44px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      background: var(--bg-panel);
+      border: 1px solid var(--divider);
+      color: var(--accent-main);
+    }
+
+    /* ---------- 2. 中部稳定分区（固定 352px） ---------- */
+    .fw-body {
+      flex: none;
+      height: 352px;
+      padding: 13px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 上区：核心起点与时间句式 / 拓扑条（固定 140px） */
+    .fw-upper {
+      flex: none;
+      height: 140px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .fw-row-identity {
+      height: 56px;
+      flex: none;
+      display: grid;
+      grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.2fr);
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .field-head {
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field-label {
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--text-secondary);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .field-req {
+      color: var(--status-danger);
+      margin-left: 2px;
+    }
+
+    .field-err-inline {
+      font-size: 11.5px;
+      line-height: 16px;
+      color: var(--status-danger);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ctrl-input {
+      width: 100%;
+      height: 34px;
+      padding: 0 11px;
+      border: 1px solid var(--control-outline);
+      border-radius: var(--radius-control);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 13.5px;
+      line-height: 32px;
+      transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+    }
+
+    .ctrl-input:hover {
+      border-color: var(--control-outline-hover);
+    }
+
+    .ctrl-input:focus {
+      border-color: var(--accent-main);
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+
+    .ctrl-input.is-error {
+      border-color: var(--status-danger);
+    }
+
+    .ctrl-locked {
+      height: 34px;
+      padding: 0 11px;
+      border: 1px solid var(--divider);
+      border-radius: var(--radius-control);
+      background: var(--bg-subtle);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      min-width: 0;
+    }
+
+    .ctrl-locked svg {
+      width: 13px;
+      height: 13px;
+      color: var(--text-muted);
+      flex: none;
+    }
+
+    .ctrl-locked-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .ctrl-locked-date {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      flex: none;
+    }
+
+    /* 自定义 SearchSelect */
+    .ss-wrap {
+      position: relative;
+      width: 100%;
+    }
+
+    .ss-trigger {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid var(--control-outline);
+      border-radius: var(--radius-control);
+      background: var(--bg-input);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color var(--motion-fast), background-color var(--motion-fast);
+    }
+
+    .ss-trigger:hover:not(:disabled) {
+      border-color: var(--control-outline-hover);
+    }
+
+    .ss-trigger.is-open {
+      border-color: var(--accent-main);
+      box-shadow: var(--focus-ring);
+    }
+
+    .ss-trigger.is-error {
+      border-color: var(--status-danger);
+    }
+
+    .ss-trigger:disabled {
+      background: var(--bg-subtle);
+      border-color: var(--divider);
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    .ss-trigger.is-compact {
+      height: 28px;
+      padding: 0 8px;
+      font-size: 12.5px;
+      border-radius: var(--radius-btn-sm);
+    }
+
+    .ss-icon {
+      width: 13px;
+      height: 13px;
+      color: var(--text-muted);
+      flex: none;
+    }
+
+    .ss-val {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+
+    .ss-val.is-placeholder {
+      color: var(--text-muted);
+    }
+
+    .ss-caret {
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+      flex: none;
+    }
+
+    .ss-menu {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      z-index: 60;
+      min-width: 220px;
+      background: var(--bg-panel);
+      border-radius: 10px;
+      box-shadow: var(--popover-shadow);
+      padding: 4px;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ss-menu.is-open {
+      display: flex;
+    }
+
+    .ss-menu.is-up {
+      top: auto;
+      bottom: calc(100% + 4px);
+    }
+
+    .ss-search {
+      height: 28px;
+      width: 100%;
+      padding: 0 8px;
+      border: 1px solid var(--divider);
+      border-radius: 6px;
+      background: var(--bg-input);
+      font-size: 12.5px;
+      color: var(--text-main);
+    }
+
+    .ss-search:focus {
+      outline: none;
+      border-color: var(--accent-main);
+    }
+
+    .ss-list {
+      max-height: 176px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .ss-opt {
+      width: 100%;
+      min-height: 30px;
+      padding: 5px 8px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+
+    .ss-opt:hover {
+      background: var(--bg-hover);
+    }
+
+    .ss-opt.is-selected {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    .ss-opt-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .ss-opt-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      flex: none;
+    }
+
+    .ss-empty {
+      padding: 10px 8px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* 上区第二行（严格固定 74px！回溯放时间句式控件，非回溯放实时分叉拓扑条） */
+    .fw-row-clause {
+      height: 74px;
+      flex: none;
+    }
+
+    .rollback-clause {
+      height: 74px;
+      display: grid;
+      grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.2fr);
+      gap: 12px;
+    }
+
+    .rollback-right {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    /* 一体式自然句式倒回时间组合控件（三段匀称划分，零空白断层） */
+    .rewind-compound {
+      height: 34px;
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--control-outline);
+      border-radius: var(--radius-control);
+      background: var(--bg-input);
+      overflow: hidden;
+      transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+    }
+
+    .rewind-compound:hover {
+      border-color: var(--control-outline-hover);
+    }
+
+    .rewind-compound:focus-within {
+      border-color: var(--accent-main);
+      box-shadow: var(--focus-ring);
+    }
+
+    .rewind-compound.is-error {
+      border-color: var(--status-danger);
+    }
+
+    .rewind-word-sel {
+      height: 100%;
+      border: 0;
+      background: var(--bg-sidebar);
+      color: var(--text-main);
+      padding: 0 24px 0 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23605b52' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 7px center;
+      border-right: 1px solid var(--divider);
+      flex: none;
+      width: 96px;
+    }
+
+    .rewind-word-sel:focus {
+      outline: none;
+      box-shadow: none;
+    }
+
+    .rewind-num-group {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      padding: 0 6px;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .rewind-num {
+      flex: 1;
+      min-width: 0;
+      height: 24px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: var(--bg-subtle);
+      color: var(--text-main);
+      text-align: center;
+      font-size: 13px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      padding: 0 4px;
+      -moz-appearance: textfield;
+    }
+
+    .rewind-num::-webkit-inner-spin-button,
+    .rewind-num::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .rewind-num:focus {
+      outline: none;
+      border-color: var(--accent-main);
+      background: var(--bg-input);
+      box-shadow: none;
+    }
+
+    .rewind-dash {
+      color: var(--text-muted);
+      font-size: 12px;
+      user-select: none;
+      flex: none;
+    }
+
+    .rewind-unit-sel {
+      height: 100%;
+      width: 68px;
+      flex: none;
+      border: 0;
+      border-left: 1px solid var(--divider);
+      background: var(--bg-sidebar);
+      color: var(--text-main);
+      padding: 0 20px 0 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23605b52' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 6px center;
+    }
+
+    .rewind-unit-sel:hover {
+      background-color: var(--bg-hover);
+    }
+
+    .rewind-unit-sel:focus {
+      outline: none;
+      box-shadow: none;
+    }
+
+    :root[data-nb-appearance="dark"] .rewind-word-sel,
+    :root[data-nb-appearance="dark"] .rewind-unit-sel {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a49c91' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    }
+
+    .rewind-fuzzy-hint {
+      flex: 1;
+      padding: 0 10px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .landing-readout {
+      height: 18px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      line-height: 18px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .landing-readout svg {
+      width: 12px;
+      height: 12px;
+      flex: none;
+    }
+
+    .landing-readout.is-late {
+      color: var(--status-warning);
+      font-weight: 500;
+    }
+
+    .landing-readout.is-ok {
+      color: var(--text-secondary);
+    }
+
+    /* 非回溯形态（分支 / 梦境 / IF）：实时分叉拓扑微缩图条（同样严格 74px，零文字碰撞！） */
+    .topo-strip {
+      height: 74px;
+      border-radius: var(--radius-card);
+      background: var(--bg-sidebar);
+      border: 1px solid var(--divider);
+      padding: 7px 14px 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .topo-strip-head {
+      height: 16px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 16px;
+    }
+
+    .topo-strip-head strong {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .topo-svg-wrap {
+      height: 42px;
+      width: 100%;
+      flex: none;
+    }
+
+    .topo-svg {
+      width: 100%;
+      height: 42px;
+      display: block;
+    }
+
+    .topo-node-btn {
+      cursor: pointer;
+    }
+
+    .topo-node-btn:hover circle.node-ring {
+      stroke-opacity: 0.45;
+    }
+
+    /* ---------- 下区：稳定定高双纸卡（严格固定 174px，5 项携带零滚条零裁切） ---------- */
+    .fw-lower {
+      flex: none;
+      height: 174px;
+      display: grid;
+      grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.2fr);
+      gap: 12px;
+    }
+
+    .fw-lower.is-non-rollback {
+      grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
+    }
+
+    .paper-card {
+      height: 174px;
+      min-width: 0;
+      border-radius: var(--radius-card);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--card-shadow);
+      padding: 10px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .paper-card.is-quiet {
+      background: var(--bg-sidebar);
+      border-color: var(--divider);
+      box-shadow: none;
+    }
+
+    .card-head {
+      height: 20px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .card-title svg {
+      width: 13px;
+      height: 13px;
+      color: var(--text-muted);
+    }
+
+    .card-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .card-link-btn {
+      border: 0;
+      background: transparent;
+      color: var(--accent-text);
+      font-size: 11.5px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .card-link-btn:hover {
+      background: var(--accent-bg);
+    }
+
+    /* 谁记得 + 携带状态卡 */
+    .carry-who-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+
+    .carry-who-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex: none;
+    }
+
+    .carry-grid {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+      gap: 5px 8px;
+      padding-top: 2px;
+    }
+
+    .carry-empty {
+      flex: 1 1 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      border-radius: 7px;
+      padding: 8px 12px;
+      line-height: 1.5;
+    }
+
+    /* 复选框行（≥24px 命中目标，整齐行高防半行露出） */
+    .chk-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      height: 26px;
+      padding: 0 5px;
+      border-radius: 6px;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color var(--motion-fast);
+      min-width: 0;
+      flex: none;
+    }
+
+    .chk-row:hover {
+      background: var(--bg-hover);
+    }
+
+    .chk-box {
+      width: 15px;
+      height: 15px;
+      flex: none;
+      border-radius: 4px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-input);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-inverse);
+      transition: background-color var(--motion-fast), border-color var(--motion-fast);
+    }
+
+    .chk-row.is-checked .chk-box {
+      background: var(--accent-main);
+      border-color: var(--accent-main);
+    }
+
+    .chk-box svg {
+      width: 11px;
+      height: 11px;
+      opacity: 0;
+      transition: opacity var(--motion-fast);
+    }
+
+    .chk-row.is-checked .chk-box svg {
+      opacity: 1;
+    }
+
+    .chk-text {
+      font-size: 12.5px;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .chk-date {
+      font-size: 11px;
+      color: var(--text-muted);
+      flex: none;
+    }
+
+    /* 未讲之拍列表（精确容纳 4 满行，无半行截断） */
+    .untold-list {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-right: 2px;
+    }
+
+    .refused-box {
+      flex: 1 1 0;
+      border-radius: 8px;
+      background: var(--status-warning-bg);
+      border: 1px solid var(--status-warning-border);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      color: var(--status-warning);
+    }
+
+    .refused-box strong {
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .refused-box p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* 编辑态：去向收束（ChoiceGroup 三选 + endAt 节点） */
+    .ending-group {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      flex: none;
+    }
+
+    .end-choice {
+      height: 30px;
+      padding: 0 6px;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-btn-sm);
+      background: var(--bg-sidebar);
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+    }
+
+    .end-choice:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .end-choice[aria-checked="true"] {
+      background: var(--bg-input);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(var(--shadow-color), 0.08);
+    }
+
+    .end-at-block {
+      flex: 1 1 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 4px;
+    }
+
+    .end-at-note {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 16px;
+      min-height: 16px;
+    }
+
+    /* 非回溯右卡：规则摘要 / 编辑态本线概况 */
+    .rule-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1 1 0;
+      justify-content: center;
+    }
+
+    .rule-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      font-size: 12px;
+      line-height: 1.48;
+      color: var(--text-secondary);
+    }
+
+    .rule-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--accent-main);
+      margin-top: 6px;
+      flex: none;
+      opacity: 0.72;
+    }
+
+    .meta-kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex: 1 1 0;
+      justify-content: center;
+    }
+
+    .meta-kv {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      line-height: 18px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .meta-kv:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .meta-k {
+      color: var(--text-muted);
+      flex: none;
+    }
+
+    .meta-v {
+      color: var(--text-main);
+      font-weight: 500;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ---------- 3. 底部动作条（固定 54px） ---------- */
+    .fw-footer {
+      flex: none;
+      height: 54px;
+      padding: 0 20px;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-radius: 0 0 var(--radius-window) var(--radius-window);
+    }
+
+    .fw-status {
+      min-width: 0;
+      flex: 1;
+      font-size: 12.5px;
+      line-height: 18px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fw-status.is-error {
+      color: var(--status-danger);
+      font-weight: 500;
+    }
+
+    .fw-status.is-warn {
+      color: var(--status-warning);
+      font-weight: 500;
+    }
+
+    .fw-status.is-ok {
+      color: var(--status-success);
+      font-weight: 500;
+    }
+
+    .fw-status svg {
+      width: 14px;
+      height: 14px;
+      flex: none;
+    }
+
+    .fw-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+
+    .btn {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: var(--radius-control);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: background-color var(--motion-fast), border-color var(--motion-fast), opacity var(--motion-fast);
+    }
+
+    .btn-ghost {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+    }
+
+    .btn-ghost:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .btn-primary {
+      border: 1px solid transparent;
+      background: var(--accent-main);
+      color: var(--text-inverse);
+      padding: 0 18px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    /* 轻量滚条 */
+    .carry-grid::-webkit-scrollbar,
+    .untold-list::-webkit-scrollbar,
+    .ss-list::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .carry-grid::-webkit-scrollbar-thumb,
+    .untold-list::-webkit-scrollbar-thumb,
+    .ss-list::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 999px;
+    }
+
+    /* =========================================================================
+       窄屏响应式（390px 视口或 .is-mobile-sim）：依然保持外框定高 0px 跳动
+       ========================================================================= */
+    .is-narrow-layout .tl-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .is-narrow-layout .tl-side {
+      display: none;
+    }
+    .is-narrow-layout .tl-toolbar .hide-narrow {
+      display: none;
+    }
+    .is-narrow-layout .modal-backdrop {
+      padding: 12px;
+      align-items: center;
+    }
+    .is-narrow-layout .fork-window {
+      width: 100%;
+      height: 604px;
+      max-height: calc(100% - 8px);
+    }
+    .is-narrow-layout .fw-header {
+      height: 170px;
+      padding: 12px 14px 10px;
+      gap: 8px;
+    }
+    .is-narrow-layout .fw-top-bar {
+      height: auto;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .is-narrow-layout .type-group {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .is-narrow-layout .type-pill {
+      padding: 0 6px;
+      font-size: 12px;
+      height: 28px;
+    }
+    .is-narrow-layout .fw-narrative {
+      height: 68px;
+      padding: 7px 10px;
+    }
+    .is-narrow-layout .fw-glyph-box {
+      display: none;
+    }
+    .is-narrow-layout .fw-body {
+      flex: 1 1 0;
+      height: auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 14px;
+      gap: 12px;
+    }
+    .is-narrow-layout .fw-upper {
+      height: auto;
+      gap: 10px;
+    }
+    .is-narrow-layout .fw-row-identity,
+    .is-narrow-layout .rollback-clause,
+    .is-narrow-layout .fw-lower,
+    .is-narrow-layout .fw-lower.is-non-rollback {
+      height: auto;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+    .is-narrow-layout .fw-row-clause {
+      height: auto;
+    }
+    .is-narrow-layout .paper-card {
+      height: auto;
+      min-height: 132px;
+    }
+    .is-narrow-layout .fw-footer {
+      height: 54px;
+      padding: 0 14px;
+    }
+
+    @media (max-width: 720px) {
+      .tl-body { grid-template-columns: minmax(0, 1fr); }
+      .tl-side { display: none; }
+      .tl-toolbar .hide-narrow { display: none; }
+      .modal-backdrop { padding: 12px; }
+      .fork-window { width: 100%; height: 604px; max-height: calc(100vh - 24px); }
+      .fw-header { height: 170px; padding: 12px 14px 10px; gap: 8px; }
+      .fw-top-bar { height: auto; flex-direction: column; align-items: stretch; gap: 8px; }
+      .type-group { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+      .type-pill { padding: 0 6px; font-size: 12px; height: 28px; }
+      .fw-narrative { height: 68px; padding: 7px 10px; }
+      .fw-glyph-box { display: none; }
+      .fw-body { flex: 1 1 0; height: auto; min-height: 0; overflow-y: auto; padding: 12px 14px; gap: 12px; }
+      .fw-upper { height: auto; gap: 10px; }
+      .fw-row-identity, .rollback-clause, .fw-lower, .fw-lower.is-non-rollback { height: auto; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      .fw-row-clause { height: auto; }
+      .paper-card { height: auto; min-height: 132px; }
+      .fw-footer { height: 54px; padding: 0 14px; }
+      .preview-hud { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 评审交互辅助条（位于弹窗外右上角） -->
+  <aside class="preview-hud" id="previewHud" aria-label="原型评审切换">
+    <div class="hud-group" role="group" aria-label="弹窗模式">
+      <button type="button" class="hud-btn is-active" data-hud-mode="create">新建态</button>
+      <button type="button" class="hud-btn" data-hud-mode="edit">编辑态</button>
+    </div>
+    <span class="hud-sep" aria-hidden="true"></span>
+    <div class="hud-group" role="group" aria-label="明暗外观">
+      <button type="button" class="hud-btn is-active" data-hud-theme="light">亮色</button>
+      <button type="button" class="hud-btn" data-hud-theme="dark">暗色</button>
+    </div>
+    <span class="hud-sep" aria-hidden="true"></span>
+    <div class="hud-group" role="group" aria-label="视口宽度">
+      <button type="button" class="hud-btn is-active" data-hud-vp="1280">1280</button>
+      <button type="button" class="hud-btn" data-hud-vp="390">390</button>
+    </div>
+    <span class="hud-sep" aria-hidden="true"></span>
+    <select class="hud-select" id="hudScene" aria-label="状态场景">
+      <option value="normal">正常推算</option>
+      <option value="late">过晚警告</option>
+      <option value="refused">冲突拒建</option>
+    </select>
+  </aside>
+
+  <div class="stage-shell" id="stageShell">
+    <div class="viewport-frame" id="viewportFrame">
+      <!-- =================================================================
+           真实 TimelinePage 语境背景
+           ================================================================= -->
+      <div class="workbench-bg" aria-hidden="true">
+        <div class="wb-topbar">
+          <div class="wb-topbar-left">
+            <span class="wb-book-title">《钟楼潮汐》</span>
+            <span>时间轴</span>
+            <span>民国二十三年冬</span>
+          </div>
+          <span class="tabular">已排 18 拍 · 2 条世界线</span>
+        </div>
+
+        <div class="wb-island">
+          <header class="tl-toolbar">
+            <span class="tl-tb-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><line x1="3" y1="12" x2="9" y2="12"/><line x1="15" y1="12" x2="21" y2="12"/></svg>
+              主线
+            </span>
+            <span class="tl-tb-ghost hide-narrow">按日刻度</span>
+            <span class="tl-tb-ghost hide-narrow">按故事第 N 天</span>
+            <span class="tl-tb-ghost hide-narrow">年龄（2 人）</span>
+            <span class="tl-tb-spacer"></span>
+            <span class="tl-tb-ghost">历法</span>
+          </header>
+
+          <div class="tl-body">
+            <div class="tl-canvas">
+              <div class="tl-month-row">
+                <div class="tl-gutter">
+                  <strong>1934 年 11 月</strong>
+                  <span>上旬 · 潮汛期</span>
+                </div>
+                <div class="tl-track-grid">
+                  <div class="tl-days-head">
+                    <span>1日</span><span>2日</span><span>3日</span><span>4日</span><span>5日</span>
+                    <span>6日</span><span>7日</span><span>8日</span><span>9日</span><span>10日</span>
+                  </div>
+                  <div class="tl-beat-lane" style="padding-left: 18%;">
+                    <span class="tl-beat-bar"><span class="tl-beat-dot"></span>雨夜渡口灯塔熄灭</span>
+                  </div>
+                  <div class="tl-beat-lane" style="padding-left: 38%;">
+                    <span class="tl-beat-bar is-accent"><span class="tl-beat-dot"></span>沈砚在钟面背后找到一张潮汐图</span>
+                  </div>
+                  <div class="tl-beat-lane" style="padding-left: 48%;">
+                    <span class="tl-beat-bar"><span class="tl-beat-dot"></span>陆停把旧怀表寄存在典当行</span>
+                  </div>
+                  <div class="tl-beat-lane" style="padding-left: 58%;">
+                    <span class="tl-beat-bar is-unwritten"><span class="tl-beat-dot"></span>登记簿上独独少了陆停的名字</span>
+                  </div>
+                  <div class="tl-beat-lane" style="padding-left: 66%;">
+                    <span class="tl-beat-bar is-unwritten"><span class="tl-beat-dot"></span>钟楼失守，铜钥落入港务署</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tl-month-row">
+                <div class="tl-gutter">
+                  <strong>1934 年 11 月</strong>
+                  <span>中旬 · 后续</span>
+                </div>
+                <div class="tl-track-grid">
+                  <div class="tl-days-head">
+                    <span>11日</span><span>12日</span><span>13日</span><span>14日</span><span>15日</span>
+                    <span>16日</span><span>17日</span><span>18日</span><span>19日</span><span>20日</span>
+                  </div>
+                  <div class="tl-beat-lane" style="padding-left: 8%;">
+                    <span class="tl-beat-bar is-unwritten"><span class="tl-beat-dot"></span>码头仓库发现第二份潮汐表</span>
+                  </div>
+                  <div class="tl-beat-lane" style="padding-left: 26%;">
+                    <span class="tl-beat-bar is-unwritten"><span class="tl-beat-dot"></span>沈砚在旧报馆查到三年前船难</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <aside class="tl-side">
+              <div>
+                <div class="tl-side-h">当前选中拍</div>
+                <div class="tl-side-title">沈砚在钟面背后找到一张潮汐图</div>
+              </div>
+              <div class="tl-side-meta">
+                <span>时间：公元 1934 年 11 月 5 日 夜</span>
+                <span>章节：第 12 章正文（已写）</span>
+                <span>在场：沈砚 27 岁、陆停 29 岁</span>
+              </div>
+            </aside>
+          </div>
+
+          <section class="tl-rail">
+            <div class="tl-rail-head">
+              <strong>世界线</strong>
+              <span>主线 · 第 1 到 13 章在讲</span>
+            </div>
+            <svg class="tl-rail-svg" viewBox="0 0 920 36" preserveAspectRatio="none">
+              <line x1="20" y1="12" x2="880" y2="12" stroke="var(--accent-main)" stroke-width="2" stroke-opacity="0.7" />
+              <path d="M 320 12 L 320 22 Q 320 28 328 28 L 620 28" fill="none" stroke="var(--text-muted)" stroke-width="1.5" stroke-dasharray="4 3" />
+              <circle cx="180" cy="12" r="4" fill="var(--accent-main)" />
+              <circle cx="320" cy="12" r="4.5" fill="var(--bg-panel)" stroke="var(--accent-main)" stroke-width="2" />
+              <circle cx="480" cy="12" r="4" fill="var(--accent-main)" />
+              <circle cx="620" cy="12" r="3.5" fill="var(--bg-panel)" stroke="var(--text-muted)" stroke-width="1.5" />
+              <circle cx="420" cy="28" r="3.5" fill="var(--text-muted)" />
+              <circle cx="560" cy="28" r="3.5" fill="var(--bg-panel)" stroke="var(--text-muted)" stroke-width="1.5" />
+            </svg>
+          </section>
+        </div>
+      </div>
+
+      <!-- =================================================================
+           ForkWindow 悬浮弹窗（桌面端固定 692 × 544px，四态严格 0px 跳动）
+           ================================================================= -->
+      <div class="modal-backdrop">
+        <div
+          class="fork-window"
+          id="forkWindow"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fwDialogTitle"
+          data-tl-fork
+        >
+          <!-- 1. 顶部四态语境头 -->
+          <header class="fw-header">
+            <div class="fw-top-bar">
+              <div class="fw-title-wrap">
+                <h2 class="fw-title" id="fwDialogTitle">新建分叉</h2>
+                <span class="fw-parent-tag" id="fwParentTag">基于「主线」</span>
+              </div>
+
+              <!-- 4 种分叉类型：独立浮起选块（非灰底槽 SegmentedControl） -->
+              <div class="type-group" role="radiogroup" aria-label="分叉类型" id="typeGroup">
+                <button type="button" class="type-pill" role="radio" data-type="rollback" aria-checked="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+                  <span class="label-stable" data-text="回溯">回溯</span>
+                </button>
+                <button type="button" class="type-pill" role="radio" data-type="branch" aria-checked="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                  <span class="label-stable" data-text="分支">分支</span>
+                </button>
+                <button type="button" class="type-pill" role="radio" data-type="dream" aria-checked="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                  <span class="label-stable" data-text="梦境">梦境</span>
+                </button>
+                <button type="button" class="type-pill" role="radio" data-type="if" aria-checked="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></svg>
+                  <span class="label-stable" data-text="IF">IF</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 实时自然语言叙事摘要句式 + 类型一句话语义 + 形态微缩图腾 -->
+            <div class="fw-narrative" aria-live="polite">
+              <div class="fw-narrative-copy">
+                <p class="fw-sentence" id="narrativeSentence"></p>
+                <p class="fw-type-desc" id="typeSemantics"></p>
+              </div>
+              <div class="fw-glyph-box" id="typeGlyphBox" aria-hidden="true"></div>
+            </div>
+          </header>
+
+          <!-- 2. 中部稳定分区 -->
+          <main class="fw-body">
+            <!-- 上区：基础起点 + 句式时间控件 / 拓扑微缩条 -->
+            <section class="fw-upper" aria-label="分叉起点与结构">
+              <div class="fw-row-identity">
+                <div class="field">
+                  <div class="field-head">
+                    <label class="field-label" for="forkNameInput">名字<span class="field-req">*</span></label>
+                    <span class="field-err-inline" id="errName"></span>
+                  </div>
+                  <input
+                    id="forkNameInput"
+                    type="text"
+                    class="ctrl-input"
+                    placeholder="例如：回到雨夜客栈前"
+                    autocomplete="off"
+                    data-tl-fork-name
+                  />
+                </div>
+
+                <div class="field">
+                  <div class="field-head">
+                    <span class="field-label">从哪一拍之后分出<span class="field-req" id="cutReqStar">*</span></span>
+                    <span class="field-err-inline" id="errCut"></span>
+                  </div>
+                  <div id="cutControlSlot"></div>
+                </div>
+              </div>
+
+              <!-- 严格定高 74px 语境行：回溯显示触发+倒回多久+着陆；其余三态显示实时拓扑条 -->
+              <div class="fw-row-clause" id="clauseSlot"></div>
+            </section>
+
+            <!-- 下区：严格定高 174px 双纸卡 -->
+            <section class="fw-lower" id="lowerDeck" aria-label="携带、未讲拍与收尾设置"></section>
+          </main>
+
+          <!-- 3. 底部动作条 -->
+          <footer class="fw-footer">
+            <div class="fw-status" id="fwStatus" role="alert"></div>
+            <div class="fw-actions">
+              <button type="button" class="btn btn-ghost" id="btnCancel">取消</button>
+              <button type="button" class="btn btn-primary" id="btnSave" data-tl-fork-save>建分叉</button>
+            </div>
+          </footer>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      /* =====================================================================
+         真实小说样本数据（《钟楼潮汐》）
+         ===================================================================== */
+      const PARENT_BEATS = [
+        { id: "b1", text: "雨夜渡口灯塔熄灭", day: 3, dateLabel: "11月3日", written: true },
+        { id: "b2", text: "沈砚在钟面背后找到一张潮汐图", day: 5, dateLabel: "11月5日", written: true },
+        { id: "b3", text: "陆停把旧怀表寄存在典当行", day: 6, dateLabel: "11月6日", written: true },
+        { id: "b4", text: "登记簿上独独少了陆停的名字", day: 7, dateLabel: "11月7日", written: false },
+        { id: "b5", text: "钟楼失守，铜钥落入港务署", day: 8, dateLabel: "11月8日", written: false },
+        { id: "b6", text: "码头仓库发现第二份潮汐表", day: 9, dateLabel: "11月9日", written: false },
+        { id: "b7", text: "沈砚在旧报馆查到三年前船难", day: 10, dateLabel: "11月10日", written: false },
+        { id: "b8", text: "未定日子的密信残页", day: null, dateLabel: "未知日子", written: false },
+      ];
+
+      const CHILD_BEATS = [
+        { id: "c1", text: "重返钟楼前拦住陆停", dateLabel: "11月5日夜", written: true },
+        { id: "c2", text: "提前取出潮汐图并核对墨迹", dateLabel: "11月6日晨", written: true },
+        { id: "c3", text: "在典当行截下旧怀表", dateLabel: "11月6日午", written: false },
+        { id: "c4", text: "雨夜港务署对峙", dateLabel: "11月7日夜", written: false },
+      ];
+
+      const PEOPLE = [
+        { id: "none", name: "没有人", fields: [] },
+        {
+          id: "p_shen",
+          name: "沈砚",
+          fields: [
+            { path: "ledger", label: "知情账本", kept: true },
+            { path: "watch", label: "旧怀表", kept: true },
+            { path: "injury", label: "内伤值", kept: false },
+            { path: "silver", label: "随身银两", kept: false },
+            { path: "rubbing", label: "潮汐图拓片", kept: false },
+          ],
+        },
+        {
+          id: "p_lu",
+          name: "陆停",
+          fields: [
+            { path: "pass", label: "港务署通行证", kept: true },
+            { path: "key", label: "半截铜钥", kept: true },
+            { path: "cipher", label: "密信口令", kept: false },
+            { path: "watch_no", label: "怀表编号记忆", kept: false },
+          ],
+        },
+        {
+          id: "p_lin",
+          name: "林深",
+          fields: [
+            { path: "roster", label: "钟楼值班表", kept: true },
+            { path: "secret", label: "暗室记忆", kept: true },
+            { path: "signal", label: "联络暗号", kept: false },
+            { path: "wound", label: "内伤值", kept: false },
+          ],
+        },
+      ];
+
+      const FUZZY_WORDS = [
+        { value: "none", label: "具体数字", rangeDays: null, desc: "" },
+        { value: "overnight", label: "一夜之前", rangeDays: [1, 1], desc: "词表换算：1 天" },
+        { value: "few_days", label: "几天前", rangeDays: [2, 4], desc: "词表换算：2 到 4 天" },
+        { value: "half_month", label: "半个月前", rangeDays: [13, 16], desc: "词表换算：13 到 16 天" },
+      ];
+
+      const UNITS = [
+        { value: "minute", label: "分钟", factorDays: 1 / 1440 },
+        { value: "hour", label: "小时", factorDays: 1 / 24 },
+        { value: "day", label: "天", factorDays: 1 },
+        { value: "month", label: "个月", factorDays: 30 },
+        { value: "year", label: "年", factorDays: 365 },
+      ];
+
+      const TYPE_META = {
+        rollback: {
+          label: "回溯",
+          desc: "从后方某一拍倒回更早时刻重演，可指定谁保留原线记忆与随身数值。",
+          defaultName: "重来的那一晚",
+          rules: [],
+        },
+        branch: {
+          label: "分支",
+          desc: "在切口处分出另一条正式走向，后续拍与母线并行演进，可随时并回或终止。",
+          defaultName: "雨夜另择他途",
+          rules: [
+            "切口前的已写拍与母线共享，保持历史一致。",
+            "切口后新增拍仅属本线，可在底部世界线轨随时切换。",
+            "后续编辑时可随时改为「回到原来的线」或「到此为止」。",
+          ],
+        },
+        dream: {
+          label: "梦境",
+          desc: "独立演绎人物的梦境、幻觉或预演片段，所有变化不污染母线事实与账本。",
+          defaultName: "雾中钟楼回声",
+          rules: [
+            "以梦境或幻觉形式展开，不改写母线的人物知情与物件状态。",
+            "适合安排伏笔预演、执念回闪或真假难辨的插叙章。",
+            "章节绑定后仍可与主线同屏对照，边界清晰不串线。",
+          ],
+        },
+        if: {
+          label: "IF",
+          desc: "平行假想支线，用来推演「如果当初换了选择」的另一种结局与因果。",
+          defaultName: "如果陆停未交铜钥",
+          rules: [
+            "纯假想平行线，与主线完全隔离、不触发主线时间冲突。",
+            "可将父线上尚未讲述的拍抄入作为新前提重新改写。",
+            "随时可新建多条 IF 对比不同结局走向，互不干扰。",
+          ],
+        },
+      };
+
+      const END_OPTIONS = [
+        { value: "continue", label: "接着讲" },
+        { value: "return", label: "回到原来的线" },
+        { value: "stop", label: "到此为止" },
+      ];
+
+      /* =====================================================================
+         状态模型
+         ===================================================================== */
+      const state = {
+        mode: "create",
+        theme: "light",
+        viewport: "1280",
+        scene: "normal",
+        type: "rollback",
+        name: "重来的那一晚",
+        cut: "b2",
+        trigger: "b4",
+        word: "none",
+        min: "2",
+        max: "2",
+        unit: "day",
+        who: "p_shen",
+        carry: new Set(["ledger", "watch"]),
+        copied: new Set(["b4"]),
+        end: "continue",
+        endAt: "c4",
+        tried: false,
+        savedMessage: "",
+        openDropdown: null,
+        searchQueries: {},
+      };
+
+      const ICONS = {
+        search: `<svg class="ss-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+        caret: `<svg class="ss-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
+        lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+        check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+        clock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+        warn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+        user: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+        copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
+        flag: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
+        compass: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
+        book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+        ok: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+      };
+
+      const beatById = (id) => PARENT_BEATS.find((b) => b.id === id) || null;
+      const personById = (id) => PEOPLE.find((p) => p.id === id) || PEOPLE[0];
+      const clipText = (s, n) => (!s ? "" : s.length > n ? s.slice(0, n) + "…" : s);
+
+      function getTriggerOptions() {
+        const idx = PARENT_BEATS.findIndex((b) => b.id === state.cut);
+        return idx >= 0 ? PARENT_BEATS.slice(idx + 1) : PARENT_BEATS;
+      }
+
+      function getUntoldBeats() {
+        const idx = PARENT_BEATS.findIndex((b) => b.id === state.cut);
+        const after = idx >= 0 ? PARENT_BEATS.slice(idx + 1) : [];
+        return after.filter((b) => !b.written);
+      }
+
+      function computeBack() {
+        if (state.type !== "rollback") return null;
+        if (state.word !== "none") {
+          const fw = FUZZY_WORDS.find((w) => w.value === state.word);
+          return fw ? { word: fw.value, label: fw.label, rangeDays: fw.rangeDays } : null;
+        }
+        if (state.min.trim() === "" && state.max.trim() === "") return null;
+        const low = Number(state.min.trim() === "" ? state.max : state.min);
+        const high = state.max.trim() === "" ? low : Number(state.max);
+        if (!Number.isInteger(low) || !Number.isInteger(high) || low < 0 || high < low) {
+          return "wrong";
+        }
+        const unitObj = UNITS.find((u) => u.value === state.unit) || UNITS[2];
+        const label = low === high ? `${low} ${unitObj.label}` : `${low}–${high} ${unitObj.label}`;
+        return {
+          min: low,
+          max: high,
+          unit: state.unit,
+          label,
+          rangeDays: [Math.round(low * unitObj.factorDays), Math.round(high * unitObj.factorDays)],
+        };
+      }
+
+      function formatNovDay(day, compact = false) {
+        const prefix = compact ? "1934年" : "公元 1934 年 ";
+        if (day >= 1 && day <= 30) return `${prefix}11月${day}日`;
+        if (day <= 0) return `${prefix}10月${31 + day}日`;
+        return `${prefix}12月${day - 30}日`;
+      }
+
+      function computeLanding() {
+        if (state.type !== "rollback") return null;
+        const trig = beatById(state.trigger);
+        const cut = beatById(state.cut);
+        const back = computeBack();
+        if (!trig || !back || back === "wrong") return null;
+        if (trig.day === null) {
+          return { text: "那一拍还没有日子，算不出落在哪里", fullText: "那一拍还没有日子，算不出落在哪里", late: false, unknown: true };
+        }
+        const loDay = trig.day - back.rangeDays[1];
+        const hiDay = trig.day - back.rangeDays[0];
+        const fullTime = loDay === hiDay
+          ? formatNovDay(loDay, false)
+          : `${formatNovDay(loDay, false)} 至 ${formatNovDay(hiDay, true).replace("1934年", "")}`;
+        const compactTime = loDay === hiDay
+          ? formatNovDay(loDay, true)
+          : `${formatNovDay(loDay, true)}–${formatNovDay(hiDay, true).replace("1934年", "")}`;
+        const late = cut && cut.day !== null && cut.day > hiDay;
+        if (late) {
+          const diff = cut.day - hiDay;
+          return {
+            text: `落在 ${compactTime}，比起点早 ${diff} 天`,
+            fullText: `落在 ${fullTime}，比「${cut.text}」还早 ${diff} 天`,
+            late: true,
+            unknown: false,
+          };
+        }
+        return {
+          text: `落在 ${fullTime}`,
+          fullText: `落在 ${fullTime}`,
+          late: false,
+          unknown: false,
+        };
+      }
+
+      function computeMissing() {
+        if (state.name.trim() === "") return "name";
+        if (!state.cut) return "cut";
+        if (state.type === "rollback" && !state.trigger) return "trigger";
+        if (state.type === "rollback" && computeBack() === "wrong") return "back";
+        if (state.mode === "edit" && state.end !== "continue" && !state.endAt) return "endAt";
+        return null;
+      }
+
+      const MISSING_TEXT = {
+        name: "请先给这条分叉起个名字",
+        cut: "请先选择从哪一拍之后分出",
+        trigger: "回溯线需指定在哪一拍倒回去",
+        back: "倒回多久须为非负整数，且下限不大于上限",
+        endAt: "收尾非「接着讲」时，需指定停在哪一拍",
+      };
+
+      const el = {
+        stage: document.getElementById("stageShell"),
+        frame: document.getElementById("viewportFrame"),
+        hud: document.getElementById("previewHud"),
+        hudScene: document.getElementById("hudScene"),
+        dialogTitle: document.getElementById("fwDialogTitle"),
+        parentTag: document.getElementById("fwParentTag"),
+        typeGroup: document.getElementById("typeGroup"),
+        sentence: document.getElementById("narrativeSentence"),
+        typeSemantics: document.getElementById("typeSemantics"),
+        typeGlyphBox: document.getElementById("typeGlyphBox"),
+        nameInput: document.getElementById("forkNameInput"),
+        errName: document.getElementById("errName"),
+        errCut: document.getElementById("errCut"),
+        cutReqStar: document.getElementById("cutReqStar"),
+        cutSlot: document.getElementById("cutControlSlot"),
+        clauseSlot: document.getElementById("clauseSlot"),
+        lowerDeck: document.getElementById("lowerDeck"),
+        status: document.getElementById("fwStatus"),
+        btnCancel: document.getElementById("btnCancel"),
+        btnSave: document.getElementById("btnSave"),
+      };
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderTypeGlyph(type) {
+        if (type === "rollback") {
+          return `<svg width="52" height="32" viewBox="0 0 52 32" fill="none">
+            <line x1="4" y1="22" x2="48" y2="22" stroke="var(--text-muted)" stroke-width="1.5" stroke-opacity="0.45"/>
+            <path d="M38 22 C38 7, 16 7, 16 19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M12.5 16.5 L16 20 L19.5 16.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="38" cy="22" r="3" fill="currentColor"/>
+            <circle cx="16" cy="22" r="3" fill="var(--bg-panel)" stroke="currentColor" stroke-width="1.8"/>
+          </svg>`;
+        }
+        if (type === "branch") {
+          return `<svg width="52" height="32" viewBox="0 0 52 32" fill="none">
+            <line x1="4" y1="11" x2="48" y2="11" stroke="var(--text-muted)" stroke-width="1.5" stroke-opacity="0.45"/>
+            <path d="M16 11 C22 11, 22 23, 29 23 L46 23" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="16" cy="11" r="3" fill="var(--bg-panel)" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="36" cy="23" r="3" fill="currentColor"/>
+          </svg>`;
+        }
+        if (type === "dream") {
+          return `<svg width="52" height="32" viewBox="0 0 52 32" fill="none">
+            <line x1="4" y1="11" x2="48" y2="11" stroke="var(--text-muted)" stroke-width="1.5" stroke-opacity="0.45"/>
+            <path d="M16 11 C21 24, 34 25, 45 20" stroke="currentColor" stroke-width="1.7" stroke-dasharray="3.5 3" stroke-linecap="round"/>
+            <circle cx="16" cy="11" r="3" fill="var(--bg-panel)" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="35" cy="22" r="2.8" fill="currentColor" fill-opacity="0.75"/>
+          </svg>`;
+        }
+        return `<svg width="52" height="32" viewBox="0 0 52 32" fill="none">
+          <line x1="4" y1="16" x2="20" y2="16" stroke="var(--text-muted)" stroke-width="1.5" stroke-opacity="0.5"/>
+          <path d="M20 16 L31 8 L46 8" stroke="var(--text-muted)" stroke-width="1.5" stroke-opacity="0.45" stroke-linecap="round"/>
+          <path d="M20 16 L31 24 L46 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <rect x="17.2" y="13.2" width="5.6" height="5.6" rx="1" transform="rotate(45 20 16)" fill="var(--bg-panel)" stroke="currentColor" stroke-width="1.7"/>
+          <circle cx="40" cy="24" r="3" fill="currentColor"/>
+        </svg>`;
+      }
+
+      /* 渲染顶部自然语言叙事摘要句式（文墨细下划线，零胶囊杂乱感） */
+      function renderNarrativeHeader() {
+        const meta = TYPE_META[state.type];
+        const cut = beatById(state.cut);
+        const cutLabel = cut ? `「${clipText(cut.text, 10)}」` : "未选起点";
+        const nameLabel = state.name.trim() ? `「${clipText(state.name.trim(), 12)}」` : "未命名分叉";
+
+        let html = "";
+        if (state.type === "rollback") {
+          const trig = beatById(state.trigger);
+          const trigLabel = trig ? `「${clipText(trig.text, 9)}」` : "未选触发拍";
+          const back = computeBack();
+          const landing = computeLanding();
+          const backText = back === "wrong"
+            ? `<span class="tok-warn">倒回时长有误</span>`
+            : back
+              ? `<span class="${landing?.late ? "tok-warn" : "tok tok-nowrap"}">倒回 ${escapeHtml(back.label)}</span>`
+              : `<span class="tok tok-nowrap">未设时长</span>`;
+          const person = personById(state.who);
+          const carrySummary = person.id === "none"
+            ? "无人保留原线记忆"
+            : `由<span class="tok tok-nowrap">${escapeHtml(person.name)}</span>带着 <span class="tok tok-nowrap tabular">${state.carry.size} 项状态</span>`;
+          html = `从<span class="tok">${escapeHtml(cutLabel)}</span>引出回溯线，在<span class="tok">${escapeHtml(trigLabel)}</span>触发并${backText}，${carrySummary}重来。`;
+        } else if (state.type === "branch") {
+          const suffix = state.mode === "edit"
+            ? endSentenceSuffix()
+            : (state.copied.size > 0 ? `并抄入 <span class="tok tabular">${state.copied.size} 拍</span>未讲设想继续推进。` : "沿新抉择独立书写后续章节。");
+          html = `从<span class="tok">${escapeHtml(cutLabel)}</span>分出并行分支<span class="tok">${escapeHtml(nameLabel)}</span>，${suffix}`;
+        } else if (state.type === "dream") {
+          const suffix = state.mode === "edit"
+            ? endSentenceSuffix()
+            : "以梦境或幻觉演绎，不改写母线既有事实。";
+          html = `从<span class="tok">${escapeHtml(cutLabel)}</span>切入梦境线<span class="tok">${escapeHtml(nameLabel)}</span>，${suffix}`;
+        } else {
+          const suffix = state.mode === "edit"
+            ? endSentenceSuffix()
+            : (state.copied.size > 0 ? `带入 <span class="tok tabular">${state.copied.size} 拍</span>未讲设想推演另一套因果。` : "与主线隔离开来推演另一套因果走向。");
+          html = `从<span class="tok">${escapeHtml(cutLabel)}</span>展开 IF 假想<span class="tok">${escapeHtml(nameLabel)}</span>，${suffix}`;
+        }
+
+        el.sentence.innerHTML = html;
+        el.typeSemantics.textContent = meta.desc;
+        el.typeGlyphBox.innerHTML = renderTypeGlyph(state.type);
+      }
+
+      function endSentenceSuffix() {
+        if (state.end === "continue") return `当前设定为<span class="tok">接着讲</span>，与母线保持并行。`;
+        const endBeat = CHILD_BEATS.find((b) => b.id === state.endAt);
+        const at = endBeat ? `「${clipText(endBeat.text, 10)}」` : "未选收束拍";
+        if (state.end === "return") return `演至<span class="tok">${escapeHtml(at)}</span>后<span class="tok">回到原来的线</span>。`;
+        return `演至<span class="tok">${escapeHtml(at)}</span>后<span class="tok">到此为止</span>。`;
+      }
+
+      function buildSearchSelect({ id, value, options, placeholder, disabled = false, error = false, compact = false, openUp = false }) {
+        const selected = options.find((o) => o.value === value);
+        const isOpen = state.openDropdown === id && !disabled;
+        const query = (state.searchQueries[id] || "").trim();
+        const filtered = options.filter((o) => !query || o.label.includes(query) || (o.meta && o.meta.includes(query)));
+
+        return `
+          <div class="ss-wrap" data-ss-id="${id}">
+            <button
+              type="button"
+              class="ss-trigger${isOpen ? " is-open" : ""}${error ? " is-error" : ""}${compact ? " is-compact" : ""}"
+              data-ss-trigger="${id}"
+              ${disabled ? "disabled" : ""}
+              aria-expanded="${isOpen ? "true" : "false"}"
+            >
+              ${compact ? "" : ICONS.search}
+              <span class="ss-val${selected ? "" : " is-placeholder"}">${escapeHtml(selected ? selected.label : placeholder)}</span>
+              ${ICONS.caret}
+            </button>
+            <div class="ss-menu${isOpen ? " is-open" : ""}${openUp ? " is-up" : ""}" data-ss-menu="${id}">
+              <input
+                type="text"
+                class="ss-search"
+                data-ss-search="${id}"
+                placeholder="筛选…"
+                value="${escapeHtml(state.searchQueries[id] || "")}"
+              />
+              <div class="ss-list" role="listbox">
+                ${filtered.length === 0
+                  ? `<div class="ss-empty">没有找到匹配项</div>`
+                  : filtered.map((o) => `
+                      <button
+                        type="button"
+                        role="option"
+                        class="ss-opt${o.value === value ? " is-selected" : ""}"
+                        data-ss-pick="${id}"
+                        data-ss-val="${escapeHtml(o.value)}"
+                      >
+                        <span class="ss-opt-text">${escapeHtml(o.label)}</span>
+                        ${o.meta ? `<span class="ss-opt-meta tabular">${escapeHtml(o.meta)}</span>` : ""}
+                      </button>
+                    `).join("")}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderCutControl() {
+        const missing = computeMissing();
+        const cutBeat = beatById(state.cut);
+        el.cutReqStar.style.display = state.mode === "create" ? "inline" : "none";
+        el.errCut.textContent = state.tried && missing === "cut" ? "请选一拍" : "";
+
+        if (state.mode === "edit") {
+          el.cutSlot.innerHTML = `
+            <div class="ctrl-locked" title="编辑态切口不可变更">
+              ${ICONS.lock}
+              <span class="ctrl-locked-text">${escapeHtml(cutBeat ? cutBeat.text : "未指定")}</span>
+              <span class="ctrl-locked-date tabular">${escapeHtml(cutBeat ? cutBeat.dateLabel : "")}</span>
+            </div>
+          `;
+        } else {
+          el.cutSlot.innerHTML = buildSearchSelect({
+            id: "cut",
+            value: state.cut,
+            options: PARENT_BEATS.map((b) => ({ value: b.id, label: b.text, meta: b.dateLabel })),
+            placeholder: "选一拍作为分叉起点",
+            error: state.tried && missing === "cut",
+          });
+        }
+      }
+
+      /* 渲染上区第二行（严格定高 74px：回溯 vs 非回溯拓扑条） */
+      function renderClauseRow() {
+        const missing = computeMissing();
+        if (state.type === "rollback") {
+          const trigOpts = getTriggerOptions().map((b) => ({ value: b.id, label: b.text, meta: b.dateLabel }));
+          const trigBeat = beatById(state.trigger);
+          const back = computeBack();
+          const landing = computeLanding();
+          const isNum = state.word === "none";
+          const fuzzyObj = FUZZY_WORDS.find((w) => w.value === state.word);
+
+          const landingHtml = landing
+            ? `<div class="landing-readout tabular ${landing.late ? "is-late" : landing.unknown ? "" : "is-ok"}" role="status" title="${escapeHtml(landing.fullText)}" data-tl-fork-landing>
+                 ${landing.late ? ICONS.warn : ICONS.clock}
+                 <span>${escapeHtml(landing.text)}</span>
+               </div>`
+            : `<div class="landing-readout" role="status">
+                 ${ICONS.clock}
+                 <span>设定后实时推算着陆时刻</span>
+               </div>`;
+
+          const trigMeta = trigBeat
+            ? `<div class="landing-readout tabular"><span>触发拍时刻：${escapeHtml(trigBeat.day !== null ? "公元 1934 年 " + trigBeat.dateLabel : "尚未定日子")}</span></div>`
+            : `<div class="landing-readout"><span>从切口之后选取触发拍</span></div>`;
+
+          el.clauseSlot.innerHTML = `
+            <div class="rollback-clause">
+              <div class="field">
+                <div class="field-head">
+                  <span class="field-label">在哪一拍倒回去<span class="field-req">*</span></span>
+                  <span class="field-err-inline">${state.tried && missing === "trigger" ? "请选触发拍" : ""}</span>
+                </div>
+                ${buildSearchSelect({
+                  id: "trigger",
+                  value: state.trigger,
+                  options: trigOpts,
+                  placeholder: "选切口之后的触发拍",
+                  error: state.tried && missing === "trigger",
+                })}
+                ${trigMeta}
+              </div>
+
+              <div class="rollback-right">
+                <div class="field-head">
+                  <span class="field-label">倒回多久</span>
+                  <span class="field-err-inline">${state.tried && missing === "back" ? "需填非负整数" : ""}</span>
+                </div>
+                <div class="rewind-compound${back === "wrong" || (state.tried && missing === "back") ? " is-error" : ""}" data-tl-fork-back>
+                  <select class="rewind-word-sel" id="rewindWordSel" aria-label="倒回表达方式">
+                    ${FUZZY_WORDS.map((w) => `<option value="${w.value}"${w.value === state.word ? " selected" : ""}>${w.label}</option>`).join("")}
+                  </select>
+                  ${isNum ? `
+                    <div class="rewind-num-group">
+                      <input type="number" min="0" class="rewind-num" id="rewindMin" value="${escapeHtml(state.min)}" placeholder="0" aria-label="至少倒回" />
+                      <span class="rewind-dash" aria-hidden="true">–</span>
+                      <input type="number" min="0" class="rewind-num" id="rewindMax" value="${escapeHtml(state.max)}" placeholder="${escapeHtml(state.min || "0")}" aria-label="至多倒回" />
+                    </div>
+                    <select class="rewind-unit-sel" id="rewindUnitSel" aria-label="倒回单位">
+                      ${UNITS.map((u) => `<option value="${u.value}"${u.value === state.unit ? " selected" : ""}>${u.label}</option>`).join("")}
+                    </select>
+                  ` : `
+                    <div class="rewind-fuzzy-hint tabular">${escapeHtml(fuzzyObj ? fuzzyObj.desc : "")}</div>
+                  `}
+                </div>
+                ${landingHtml}
+              </div>
+            </div>
+          `;
+        } else {
+          // 非回溯形态：严谨分层的 SVG 坐标系（日期 y=10、母线 y=21、子线 y=35，零文字遮挡）
+          const nodes = PARENT_BEATS.slice(0, 6);
+          const cutIdx = Math.max(0, Math.min(nodes.length - 1, nodes.findIndex((b) => b.id === state.cut)));
+          const xs = [44, 150, 256, 362, 468, 574];
+          const cutX = xs[cutIdx];
+          const childEndX = 596;
+          const isDream = state.type === "dream";
+          const isIf = state.type === "if";
+          const childPath = isDream
+            ? `M ${cutX} 21 C ${cutX + 18} 36, ${cutX + 42} 37, ${cutX + 76} 36 L ${childEndX} 36`
+            : isIf
+              ? `M ${cutX} 21 L ${cutX + 20} 36 L ${childEndX} 36`
+              : `M ${cutX} 21 C ${cutX + 18} 21, ${cutX + 18} 36, ${cutX + 38} 36 L ${childEndX} 36`;
+
+          const endBadge = state.mode === "edit"
+            ? (state.end === "return"
+                ? `<path d="M ${childEndX - 24} 36 C ${childEndX - 8} 36, ${childEndX - 8} 21, ${childEndX + 6} 21" fill="none" stroke="var(--accent-main)" stroke-width="1.6" stroke-dasharray="2.5 2"/>`
+                : state.end === "stop"
+                  ? `<line x1="${childEndX}" y1="31" x2="${childEndX}" y2="41" stroke="var(--accent-main)" stroke-width="2" stroke-linecap="round"/>`
+                  : `<path d="M ${childEndX - 5} 33 L ${childEndX + 1} 36 L ${childEndX - 5} 39" fill="none" stroke="var(--accent-main)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`)
+            : `<path d="M ${childEndX - 5} 33 L ${childEndX + 1} 36 L ${childEndX - 5} 39" fill="none" stroke="var(--accent-main)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+          const hintRight = state.mode === "create"
+            ? "点击节点可切换起点"
+            : `去向：${END_OPTIONS.find((e) => e.value === state.end)?.label || ""}`;
+
+          el.clauseSlot.innerHTML = `
+            <div class="topo-strip">
+              <div class="topo-strip-head">
+                <span><strong>分叉结构</strong> · 从「${escapeHtml(clipText(nodes[cutIdx].text, 14))}」引出${TYPE_META[state.type].label}线</span>
+                <span>${escapeHtml(hintRight)}</span>
+              </div>
+              <div class="topo-svg-wrap">
+                <svg class="topo-svg" viewBox="0 0 620 42" preserveAspectRatio="xMidYMid meet">
+                  <line x1="20" y1="21" x2="604" y2="21" stroke="var(--border-strong)" stroke-width="1.5" />
+                  <path d="${childPath}" fill="none" stroke="var(--accent-main)" stroke-width="1.9" ${isDream ? 'stroke-dasharray="4 3"' : ""} stroke-linecap="round" />
+                  ${endBadge}
+                  <text x="${Math.min(cutX + 46, 468)}" y="31.5" font-size="10" fill="var(--accent-text)" font-weight="600">${escapeHtml(clipText(state.name.trim() || TYPE_META[state.type].label + "线", 12))}</text>
+                  ${nodes.map((n, i) => {
+                    const x = xs[i];
+                    const isCut = i === cutIdx;
+                    return `
+                      <g class="${state.mode === "create" ? "topo-node-btn" : ""}" data-topo-cut="${n.id}">
+                        <title>${escapeHtml(n.dateLabel + " " + n.text)}</title>
+                        <circle class="node-ring" cx="${x}" cy="21" r="${isCut ? 7.5 : 5.5}" fill="none" stroke="var(--accent-main)" stroke-width="1.4" stroke-opacity="${isCut ? "0.28" : "0"}" />
+                        ${isIf && isCut
+                          ? `<rect x="${x - 3.8}" y="17.2" width="7.6" height="7.6" rx="1.2" transform="rotate(45 ${x} 21)" fill="var(--bg-panel)" stroke="var(--accent-main)" stroke-width="1.9" />`
+                          : `<circle cx="${x}" cy="21" r="${isCut ? 4 : 3}" fill="${isCut ? "var(--accent-main)" : n.written ? "var(--text-secondary)" : "var(--bg-panel)"}" stroke="${isCut ? "var(--accent-main)" : "var(--text-muted)"}" stroke-width="1.5" />`
+                        }
+                        <text x="${x}" y="11" text-anchor="middle" font-size="10" fill="${isCut ? "var(--accent-text)" : "var(--text-muted)"}" font-weight="${isCut ? "600" : "400"}">${escapeHtml(n.dateLabel)}</text>
+                      </g>
+                    `;
+                  }).join("")}
+                </svg>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      /* 渲染下区双纸卡（严格定高 174px） */
+      function renderLowerDeck() {
+        const isRollback = state.type === "rollback";
+        el.lowerDeck.className = `fw-lower${isRollback ? "" : " is-non-rollback"}`;
+
+        const carryCardHtml = buildCarryCard();
+        const untoldCardHtml = buildUntoldCard();
+        const endingCardHtml = buildEndingCard();
+        const infoCardHtml = state.mode === "create" ? buildRulesCard() : buildLineFactsCard();
+
+        if (isRollback) {
+          el.lowerDeck.innerHTML = state.mode === "create"
+            ? carryCardHtml + untoldCardHtml
+            : carryCardHtml + endingCardHtml;
+        } else {
+          el.lowerDeck.innerHTML = state.mode === "create"
+            ? untoldCardHtml + infoCardHtml
+            : endingCardHtml + infoCardHtml;
+        }
+      }
+
+      function buildCarryCard() {
+        const person = personById(state.who);
+        const fields = person.fields;
+        const peopleOpts = PEOPLE.map((p) => ({
+          value: p.id,
+          label: p.name,
+          meta: p.fields.length > 0 ? `${p.fields.length} 项可带` : "",
+        }));
+
+        return `
+          <div class="paper-card" data-tl-fork-carry>
+            <div class="card-head">
+              <span class="card-title">${ICONS.user}携带记忆与状态</span>
+              <span class="card-meta tabular">${person.id === "none" ? "无人携带" : `已选 ${state.carry.size} / ${fields.length} 项`}</span>
+            </div>
+            <div class="carry-who-row">
+              <span class="carry-who-label">谁记得</span>
+              <div style="flex:1; min-width:0;">
+                ${buildSearchSelect({
+                  id: "who",
+                  value: state.who,
+                  options: peopleOpts,
+                  placeholder: "选择携带记忆的人物",
+                  compact: true,
+                  openUp: true,
+                })}
+              </div>
+            </div>
+            ${person.id === "none"
+              ? `<div class="carry-empty">选择「没有人」时，这条回溯线不带走原线记忆或数值，一切从切口自然重演。</div>`
+              : `<div class="carry-grid" role="group" aria-label="带着什么回去">
+                  ${fields.map((f) => {
+                    const on = state.carry.has(f.path);
+                    return `
+                      <label class="chk-row${on ? " is-checked" : ""}" data-carry-toggle="${f.path}">
+                        <span class="chk-box">${ICONS.check}</span>
+                        <span class="chk-text">${escapeHtml(f.label)}</span>
+                      </label>
+                    `;
+                  }).join("")}
+                </div>`
+            }
+          </div>
+        `;
+      }
+
+      function buildUntoldCard() {
+        const untold = getUntoldBeats();
+        const isRefused = state.scene === "refused";
+        const allPicked = untold.length > 0 && untold.every((b) => state.copied.has(b.id));
+
+        return `
+          <div class="paper-card" data-tl-fork-untold>
+            <div class="card-head">
+              <span class="card-title">${ICONS.copy}父线未讲之拍</span>
+              ${isRefused
+                ? `<span class="card-meta" style="color:var(--status-warning);font-weight:500;">存在冲突</span>`
+                : untold.length > 0
+                  ? `<button type="button" class="card-link-btn tabular" id="btnToggleAllUntold">${allPicked ? "清空" : "全选"}（${state.copied.size}/${untold.length}）</button>`
+                  : `<span class="card-meta">无未讲拍</span>`
+              }
+            </div>
+            ${isRefused
+              ? `<div class="refused-box" role="status">
+                   <strong>${ICONS.warn}这样分不出来，换一拍试试</strong>
+                   <p>当前切口与触发约束存在时间线重叠冲突，无法在父线上建立此分叉。请更换起点拍或调整倒回条件。</p>
+                 </div>`
+              : untold.length === 0
+                ? `<div class="carry-empty">切口之后的父线拍都已写进正文，没有可抄入的未讲拍。</div>`
+                : `<div class="untold-list" role="group" aria-label="抄入未讲之拍作设想">
+                    ${untold.map((b) => {
+                      const on = state.copied.has(b.id);
+                      return `
+                        <label class="chk-row${on ? " is-checked" : ""}" data-untold-toggle="${b.id}">
+                          <span class="chk-box">${ICONS.check}</span>
+                          <span class="chk-text" title="${escapeHtml(b.text)}">${escapeHtml(b.text)}</span>
+                          <span class="chk-date tabular">${escapeHtml(b.dateLabel)}</span>
+                        </label>
+                      `;
+                    }).join("")}
+                  </div>`
+            }
+          </div>
+        `;
+      }
+
+      function buildEndingCard() {
+        const missing = computeMissing();
+        const needsEndAt = state.end !== "continue";
+        const endOpts = CHILD_BEATS.map((b) => ({ value: b.id, label: b.text, meta: b.dateLabel }));
+
+        return `
+          <div class="paper-card" data-tl-fork-end>
+            <div class="card-head">
+              <span class="card-title">${ICONS.flag}怎么收尾</span>
+              <span class="card-meta">${needsEndAt ? "需指定收束拍" : "保持并行"}</span>
+            </div>
+            <div class="ending-group" role="radiogroup" aria-label="分叉去向">
+              ${END_OPTIONS.map((opt) => `
+                <button
+                  type="button"
+                  class="end-choice"
+                  role="radio"
+                  data-end-pick="${opt.value}"
+                  aria-checked="${state.end === opt.value ? "true" : "false"}"
+                >${opt.label}</button>
+              `).join("")}
+            </div>
+            <div class="end-at-block">
+              <div class="field-head">
+                <span class="field-label">停在哪一拍${needsEndAt ? '<span class="field-req">*</span>' : ""}</span>
+                <span class="field-err-inline">${state.tried && missing === "endAt" ? "请选一拍" : ""}</span>
+              </div>
+              ${buildSearchSelect({
+                id: "endAt",
+                value: needsEndAt ? state.endAt : "",
+                options: endOpts,
+                placeholder: needsEndAt ? "选择收束节点拍" : "选择「回到原来的线」或「到此为止」后可设",
+                disabled: !needsEndAt,
+                error: state.tried && missing === "endAt",
+                openUp: true,
+              })}
+              <div class="end-at-note">${needsEndAt ? "到达这一拍后，世界线轨将按所选方式收束。" : "「接着讲」不设终点，可随时回此窗口修改去向。"}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      function buildRulesCard() {
+        const meta = TYPE_META[state.type];
+        return `
+          <div class="paper-card is-quiet">
+            <div class="card-head">
+              <span class="card-title">${ICONS.compass}${meta.label}线规则</span>
+              <span class="card-meta">时间轴行为</span>
+            </div>
+            <ul class="rule-list">
+              ${meta.rules.map((r) => `<li class="rule-item"><span class="rule-dot"></span><span>${escapeHtml(r)}</span></li>`).join("")}
+            </ul>
+          </div>
+        `;
+      }
+
+      function buildLineFactsCard() {
+        const cutBeat = beatById(state.cut);
+        return `
+          <div class="paper-card is-quiet">
+            <div class="card-head">
+              <span class="card-title">${ICONS.book}本线现状</span>
+              <span class="card-meta">只读参照</span>
+            </div>
+            <div class="meta-kv-list">
+              <div class="meta-kv"><span class="meta-k">所属母线</span><span class="meta-v">主线</span></div>
+              <div class="meta-kv"><span class="meta-k">起分时刻</span><span class="meta-v tabular">${escapeHtml(cutBeat ? "1934年" + cutBeat.dateLabel : "未定")}</span></div>
+              <div class="meta-kv"><span class="meta-k">线上拍数</span><span class="meta-v tabular">4 拍（2 拍已写）</span></div>
+              <div class="meta-kv"><span class="meta-k">关联章节</span><span class="meta-v tabular">第 14–15 章</span></div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderFooter() {
+        const missing = computeMissing();
+        const isRefused = state.mode === "create" && state.scene === "refused";
+        const landing = computeLanding();
+
+        el.btnSave.textContent = state.mode === "create" ? "建分叉" : "保存";
+        el.btnSave.disabled = isRefused;
+
+        el.status.className = "fw-status";
+        if (state.savedMessage) {
+          el.status.classList.add("is-ok");
+          el.status.innerHTML = `${ICONS.ok}<span>${escapeHtml(state.savedMessage)}</span>`;
+        } else if (isRefused) {
+          el.status.classList.add("is-error");
+          el.status.innerHTML = `${ICONS.warn}<span>当前分叉方案存在冲突，请更换切口拍后再建</span>`;
+        } else if (state.tried && missing) {
+          el.status.classList.add("is-error");
+          el.status.innerHTML = `${ICONS.warn}<span>${escapeHtml(MISSING_TEXT[missing])}</span>`;
+        } else if (landing?.late) {
+          el.status.classList.add("is-warn");
+          el.status.innerHTML = `${ICONS.warn}<span>倒回时刻早于起点拍，建后会在时间轴标为提醒</span>`;
+        } else {
+          const copyText = state.copied.size > 0 ? `将抄入 ${state.copied.size} 拍未讲设想` : "不抄入未讲拍，建后从空白设想起步";
+          el.status.innerHTML = `<span class="tabular">${state.mode === "create" ? copyText : "仅提交改动过的字段，其余保留原值"}</span>`;
+        }
+      }
+
+      function render() {
+        document.documentElement.setAttribute("data-nb-appearance", state.theme);
+        el.stage.classList.toggle("is-mobile-sim", state.viewport === "390");
+        el.frame.classList.toggle("is-narrow-layout", state.viewport === "390");
+
+        document.querySelectorAll("[data-hud-mode]").forEach((b) =>
+          b.classList.toggle("is-active", b.dataset.hudMode === state.mode));
+        document.querySelectorAll("[data-hud-theme]").forEach((b) =>
+          b.classList.toggle("is-active", b.dataset.hudTheme === state.theme));
+        document.querySelectorAll("[data-hud-vp]").forEach((b) =>
+          b.classList.toggle("is-active", b.dataset.hudVp === state.viewport));
+        el.hudScene.value = state.scene;
+
+        el.dialogTitle.textContent = state.mode === "create" ? "新建分叉" : "编辑分叉";
+        el.parentTag.textContent = state.mode === "create" ? "基于「主线」" : "母线：主线";
+        el.typeGroup.querySelectorAll(".type-pill").forEach((btn) => {
+          btn.setAttribute("aria-checked", btn.dataset.type === state.type ? "true" : "false");
+        });
+
+        if (el.nameInput.value !== state.name) {
+          el.nameInput.value = state.name;
+        }
+        const missing = computeMissing();
+        const nameErr = state.tried && missing === "name";
+        el.nameInput.classList.toggle("is-error", nameErr);
+        el.errName.textContent = nameErr ? "必填" : "";
+
+        renderNarrativeHeader();
+        renderCutControl();
+        renderClauseRow();
+        renderLowerDeck();
+        renderFooter();
+      }
+
+      /* =====================================================================
+         事件绑定
+         ===================================================================== */
+      el.typeGroup.addEventListener("click", (e) => {
+        const btn = e.target.closest(".type-pill");
+        if (!btn) return;
+        const nextType = btn.dataset.type;
+        if (nextType === state.type) return;
+        const prevDefault = TYPE_META[state.type].defaultName;
+        state.type = nextType;
+        if (state.name === prevDefault || state.name.trim() === "") {
+          state.name = TYPE_META[nextType].defaultName;
+        }
+        state.savedMessage = "";
+        state.openDropdown = null;
+        render();
+      });
+
+      el.nameInput.addEventListener("input", (e) => {
+        state.name = e.target.value;
+        state.savedMessage = "";
+        renderNarrativeHeader();
+        const missing = computeMissing();
+        const nameErr = state.tried && missing === "name";
+        el.nameInput.classList.toggle("is-error", nameErr);
+        el.errName.textContent = nameErr ? "必填" : "";
+        if (state.type !== "rollback") renderClauseRow();
+        renderFooter();
+      });
+
+      document.getElementById("forkWindow").addEventListener("click", (e) => {
+        const trigger = e.target.closest("[data-ss-trigger]");
+        if (trigger && !trigger.disabled) {
+          e.stopPropagation();
+          const id = trigger.dataset.ssTrigger;
+          state.openDropdown = state.openDropdown === id ? null : id;
+          render();
+          if (state.openDropdown) {
+            const input = document.querySelector(`[data-ss-search="${id}"]`);
+            if (input) input.focus();
+          }
+          return;
+        }
+
+        const pick = e.target.closest("[data-ss-pick]");
+        if (pick) {
+          e.stopPropagation();
+          const id = pick.dataset.ssPick;
+          const val = pick.dataset.ssVal;
+          state.openDropdown = null;
+          state.searchQueries[id] = "";
+          state.savedMessage = "";
+
+          if (id === "cut") {
+            state.cut = val;
+            const validTriggers = getTriggerOptions();
+            if (!validTriggers.some((b) => b.id === state.trigger)) {
+              state.trigger = validTriggers[0]?.id || "";
+            }
+            const validUntold = new Set(getUntoldBeats().map((b) => b.id));
+            state.copied = new Set([...state.copied].filter((cid) => validUntold.has(cid)));
+          } else if (id === "trigger") {
+            state.trigger = val;
+          } else if (id === "who") {
+            state.who = val;
+            const p = personById(val);
+            state.carry = new Set(p.fields.filter((f) => f.kept).map((f) => f.path));
+          } else if (id === "endAt") {
+            state.endAt = val;
+          }
+          render();
+          return;
+        }
+
+        const carryRow = e.target.closest("[data-carry-toggle]");
+        if (carryRow) {
+          const path = carryRow.dataset.carryToggle;
+          if (state.carry.has(path)) state.carry.delete(path);
+          else state.carry.add(path);
+          state.savedMessage = "";
+          render();
+          return;
+        }
+
+        const untoldRow = e.target.closest("[data-untold-toggle]");
+        if (untoldRow) {
+          const bid = untoldRow.dataset.untoldToggle;
+          if (state.copied.has(bid)) state.copied.delete(bid);
+          else state.copied.add(bid);
+          state.savedMessage = "";
+          render();
+          return;
+        }
+
+        if (e.target.closest("#btnToggleAllUntold")) {
+          const untold = getUntoldBeats();
+          const allPicked = untold.every((b) => state.copied.has(b.id));
+          state.copied = allPicked ? new Set() : new Set(untold.map((b) => b.id));
+          state.savedMessage = "";
+          render();
+          return;
+        }
+
+        const endChoice = e.target.closest("[data-end-pick]");
+        if (endChoice) {
+          state.end = endChoice.dataset.endPick;
+          state.savedMessage = "";
+          state.openDropdown = null;
+          render();
+          return;
+        }
+
+        const topoNode = e.target.closest("[data-topo-cut]");
+        if (topoNode && state.mode === "create") {
+          state.cut = topoNode.dataset.topoCut;
+          const validUntold = new Set(getUntoldBeats().map((b) => b.id));
+          state.copied = new Set([...state.copied].filter((cid) => validUntold.has(cid)));
+          state.savedMessage = "";
+          render();
+          return;
+        }
+
+        if (!e.target.closest(".ss-menu") && state.openDropdown) {
+          state.openDropdown = null;
+          render();
+        }
+      });
+
+      document.getElementById("forkWindow").addEventListener("input", (e) => {
+        if (e.target.matches("[data-ss-search]")) {
+          const id = e.target.dataset.ssSearch;
+          state.searchQueries[id] = e.target.value;
+          const pos = e.target.selectionStart;
+          render();
+          const fresh = document.querySelector(`[data-ss-search="${id}"]`);
+          if (fresh) {
+            fresh.focus();
+            fresh.setSelectionRange(pos, pos);
+          }
+          return;
+        }
+        if (e.target.id === "rewindMin" || e.target.id === "rewindMax") {
+          if (e.target.id === "rewindMin") state.min = e.target.value;
+          else state.max = e.target.value;
+          state.scene = "normal";
+          state.savedMessage = "";
+          renderNarrativeHeader();
+          const landing = computeLanding();
+          const landingEl = document.querySelector("[data-tl-fork-landing]");
+          if (landingEl && landing) {
+            landingEl.className = `landing-readout tabular ${landing.late ? "is-late" : landing.unknown ? "" : "is-ok"}`;
+            landingEl.title = landing.fullText;
+            landingEl.innerHTML = `${landing.late ? ICONS.warn : ICONS.clock}<span>${escapeHtml(landing.text)}</span>`;
+          }
+          renderFooter();
+        }
+      });
+
+      document.getElementById("forkWindow").addEventListener("change", (e) => {
+        if (e.target.id === "rewindWordSel") {
+          state.word = e.target.value;
+          state.savedMessage = "";
+          render();
+          return;
+        }
+        if (e.target.id === "rewindUnitSel") {
+          state.unit = e.target.value;
+          state.savedMessage = "";
+          render();
+        }
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest(".ss-wrap") && state.openDropdown) {
+          state.openDropdown = null;
+          render();
+        }
+      });
+
+      el.btnSave.addEventListener("click", () => {
+        state.tried = true;
+        const missing = computeMissing();
+        if (missing || (state.mode === "create" && state.scene === "refused")) {
+          state.savedMessage = "";
+          render();
+          return;
+        }
+        state.savedMessage = state.mode === "create"
+          ? `已建${TYPE_META[state.type].label}线「${clipText(state.name.trim(), 12)}」`
+          : `已保存对「${clipText(state.name.trim(), 12)}」的修改`;
+        render();
+      });
+
+      el.btnCancel.addEventListener("click", () => {
+        state.tried = false;
+        state.savedMessage = "";
+        state.openDropdown = null;
+        render();
+      });
+
+      el.hud.addEventListener("click", (e) => {
+        const modeBtn = e.target.closest("[data-hud-mode]");
+        if (modeBtn) {
+          state.mode = modeBtn.dataset.hudMode;
+          state.tried = false;
+          state.savedMessage = "";
+          state.openDropdown = null;
+          render();
+          return;
+        }
+        const themeBtn = e.target.closest("[data-hud-theme]");
+        if (themeBtn) {
+          state.theme = themeBtn.dataset.hudTheme;
+          render();
+          return;
+        }
+        const vpBtn = e.target.closest("[data-hud-vp]");
+        if (vpBtn) {
+          state.viewport = vpBtn.dataset.hudVp;
+          state.openDropdown = null;
+          render();
+        }
+      });
+
+      el.hudScene.addEventListener("change", (e) => {
+        applyScene(e.target.value);
+        render();
+      });
+
+      function applyScene(scene) {
+        state.scene = scene;
+        state.savedMessage = "";
+        if (scene === "late") {
+          state.type = "rollback";
+          state.word = "none";
+          state.cut = "b2";
+          state.trigger = "b4";
+          state.min = "4";
+          state.max = "4";
+          state.unit = "day";
+        } else if (scene === "refused") {
+          state.mode = "create";
+        } else {
+          state.word = "none";
+          state.min = "2";
+          state.max = "2";
+          state.unit = "day";
+        }
+      }
+
+      const params = new URLSearchParams(location.search);
+      if (params.get("theme") === "dark") state.theme = "dark";
+      if (params.get("mode") === "edit") state.mode = "edit";
+      if (params.get("viewport") === "390") state.viewport = "390";
+      if (["rollback", "branch", "dream", "if"].includes(params.get("type"))) {
+        state.type = params.get("type");
+        state.name = TYPE_META[state.type].defaultName;
+      }
+      if (["normal", "late", "refused"].includes(params.get("scene"))) {
+        applyScene(params.get("scene"));
+      }
+      if (params.get("end") && ["continue", "return", "stop"].includes(params.get("end"))) {
+        state.end = params.get("end");
+      }
+      if (params.get("hud") === "0") {
+        el.hud.classList.add("is-hidden");
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>
