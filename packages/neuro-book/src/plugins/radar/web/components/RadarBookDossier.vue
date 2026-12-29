@@ -3,7 +3,6 @@ import {computed, ref, watch} from "vue";
 
 import {
     Button,
-    Collapsible,
     DropdownMenu,
     IconButton,
     Input,
@@ -19,18 +18,16 @@ import {
     computeBookAgeDays,
     distinctFormerTitles,
     formatMetricValue,
-    formatShortMonthDay,
     formatWordCount,
     resolveRadarLabel,
     supportsCapability,
 } from "../formatters";
 import {useRadarText} from "../text";
-import {
-    buildDossierTrajectoryChart,
-    buildPulseBuckets,
-    LONG_CHAPTER_PULSE_THRESHOLD,
-    sliceZoomedPulses,
-} from "./RadarBookDossier";
+import {medianCommentCount} from "./RadarBookDossier";
+import RadarCommentCard from "./RadarCommentCard.vue";
+import RadarDossierTrajectory from "./RadarDossierTrajectory.vue";
+import RadarParaContext from "./RadarParaContext.vue";
+import RadarPulseSpectrum from "./RadarPulseSpectrum.vue";
 import RadarSamplingPanel from "./RadarSamplingPanel.vue";
 
 defineOptions({name: "RadarBookDossier"});
@@ -52,9 +49,8 @@ const emit = defineEmits<{
 const t = useRadarText();
 
 const watchNoteDraft = ref("");
-const authorPsOpen = ref(false);
 const supplementPanelOpen = ref(false);
-const pulseZoomCenterIdx = ref<number | null>(null);
+const introOpen = ref(false);
 
 const dossier = computed(() => props.controller.dossierData.value);
 const formerTitles = computed(() => {
@@ -76,15 +72,7 @@ watch(
 watch(
     [() => props.controller.selectedWorkUid.value, () => dossier.value?.selectedChapterId],
     () => {
-        pulseZoomCenterIdx.value = null;
         supplementPanelOpen.value = false;
-    },
-);
-
-watch(
-    () => paraCtx.value?.chapterId,
-    () => {
-        authorPsOpen.value = false;
     },
 );
 
@@ -98,23 +86,6 @@ function handleSaveWatchNote(): void {
 const bookAgeDays = computed(() =>
     computeBookAgeDays(work.value?.firstPublishedAt, props.controller.currentSnapshotDate.value),
 );
-
-const benchmarkOptions = computed<SelectOption[]>(() => {
-    const curUid = work.value?.workUid;
-    const curPlat = work.value?.platform;
-    const candidates = (props.controller.worksPage.value?.rows ?? [])
-        .filter((r) => r.workUid !== curUid && r.platform === curPlat);
-    return [
-        {value: "", label: t("dossier.compareSelectPlaceholder")},
-        ...candidates.map((r) => ({
-            value: r.workUid,
-            label: `${r.rankPos !== null ? `#${r.rankPos} ` : ""}${r.title}`,
-        })),
-    ];
-});
-
-// 单书 30 日名次 (#1 在顶) + 主指标分轨 + 1 本同站参照书虚线轨迹（缺采日自动断开）
-const trajectoryChart = computed(() => buildDossierTrajectoryChart(dossier.value?.timeline));
 
 const sampledChapters = computed(() =>
     (dossier.value?.toc ?? []).filter(
@@ -174,66 +145,64 @@ const pulseMode = computed<"pulse" | "chapter-centric" | "app-only" | "zero-comm
     return "pulse";
 });
 
-const maxPulseCommentCount = computed(() => {
-    let maxC = 1;
-    for (const p of dossier.value?.paragraphPulses ?? []) {
-        if (p.observed && (p.commentCount ?? 0) > maxC) {
-            maxC = p.commentCount!;
-        }
-    }
-    return maxC;
-});
-
-function pulseBarHeightPct(commentCount: number | null): number {
-    if (commentCount === null || commentCount <= 0) return 10;
-    return Math.min(100, Math.max(16, Math.round((commentCount / maxPulseCommentCount.value) * 100)));
-}
-
-const activePulseStat = computed(() => {
-    const idx = paraCtx.value?.selectedParaIndex ?? dossier.value?.defaultSelectedParaIndex ?? 0;
-    return (dossier.value?.paragraphPulses ?? []).find((p) => p.paraIndex === idx) ?? null;
-});
-
-const isLongChapterPulse = computed(
-    () => (dossier.value?.paragraphPulses.length ?? 0) > LONG_CHAPTER_PULSE_THRESHOLD,
+const platformName = computed(() =>
+    props.controller.platforms.value.find((p) => p.platform === work.value?.platform)?.displayName ?? work.value?.platform ?? "",
 );
 
-const pulseBuckets = computed(() => {
-    if (!isLongChapterPulse.value || pulseZoomCenterIdx.value !== null) return [];
-    const activeIdx = paraCtx.value?.selectedParaIndex ?? dossier.value?.defaultSelectedParaIndex ?? null;
-    return buildPulseBuckets(dossier.value?.paragraphPulses ?? [], activeIdx);
-});
+/** 当前榜单页里的这一行：名次与周期涨幅只有榜单行带着；不在这一页时不显示，不拿旧值顶替。 */
+const boardRow = computed(() => (props.controller.worksPage.value?.rows ?? []).find((r) => r.workUid === work.value?.workUid) ?? null);
 
-const zoomedPulseWindow = computed(() => {
-    const pulses = dossier.value?.paragraphPulses ?? [];
-    if (!isLongChapterPulse.value) {
-        return {
-            items: pulses,
-            startParaIndex: pulses[0]?.paraIndex ?? 0,
-            endParaIndex: pulses[pulses.length - 1]?.paraIndex ?? 0,
-        };
-    }
-    if (pulseZoomCenterIdx.value === null) {
-        return {items: [], startParaIndex: 0, endParaIndex: 0};
-    }
-    return sliceZoomedPulses(pulses, pulseZoomCenterIdx.value);
-});
-
-watch(
-    () => paraCtx.value?.selectedParaIndex,
-    (nextIdx) => {
-        if (nextIdx === undefined || !isLongChapterPulse.value || pulseZoomCenterIdx.value === null) return;
-        const win = zoomedPulseWindow.value;
-        if (nextIdx < win.startParaIndex || nextIdx > win.endParaIndex) {
-            pulseZoomCenterIdx.value = nextIdx;
-        }
-    },
-);
-
-function handleSelectPulseBucket(peakParaIndex: number): void {
-    pulseZoomCenterIdx.value = peakParaIndex;
-    void props.controller.selectParagraph(peakParaIndex);
+interface StatCell {
+    readonly key: string;
+    readonly label: string;
+    readonly value: string;
 }
+
+const statCells = computed<StatCell[]>(() => {
+    const data = dossier.value;
+    if (data === null) return [];
+    const locale = props.controller.locale.value;
+    const cells = data.metrics.map((m): StatCell => ({
+        key: m.key,
+        label: resolveRadarLabel(m.label, locale, m.key),
+        value: formatMetricValue(
+            data.work.extraMetrics[m.key] ?? (data.work.primaryMetricKey === m.key ? data.work.primaryMetricValue : null),
+            m,
+            {locale, literalSnapshot: data.literalSnapshot, withUnit: true},
+        ),
+    }));
+    const pct = boardRow.value?.periodResetCrossed === false ? boardRow.value.metricDeltaPct : null;
+    if (pct !== null && Number.isFinite(pct)) {
+        cells.push({
+            key: "__delta__",
+            label: t("dossier.statTrend", {days: props.controller.compareDays.value}),
+            value: `${pct > 0 ? "+" : ""}${pct.toFixed(1)}%`,
+        });
+    }
+    return cells;
+});
+
+const serialText = computed(() => {
+    const status = work.value?.serialStatus;
+    if (status === "ongoing") return t("table.statusOngoing");
+    if (status === "completed") return t("table.statusCompleted");
+    if (status === "hiatus") return t("table.statusHiatus");
+    return "";
+});
+
+/** 简介长过三行左右才给展开钮。 */
+const introLong = computed(() => (work.value?.introText?.length ?? 0) > 88);
+
+const chapterFacts = computed(() => {
+    const toc = selectedTocEntry.value;
+    if (toc === null) return "";
+    const median = medianCommentCount(dossier.value?.paragraphPulses ?? []);
+    return [
+        toc.volumeName,
+        toc.charCount !== null ? t("dossier.chapterChars", {count: toc.charCount.toLocaleString("en-US")}) : null,
+        median !== null ? t("dossier.chapterMedian", {count: median}) : null,
+    ].filter(Boolean).join(" · ");
+});
 
 const showSupplementPanel = computed(() => {
     const uid = work.value?.workUid;
@@ -246,16 +215,6 @@ const showSupplementPanel = computed(() => {
         (props.controller.samplingResultNotice.value !== null && props.controller.samplingResultNotice.value.workUid === uid)
     );
 });
-
-function handlePulseKeydown(ev: KeyboardEvent): void {
-    if (ev.key === "ArrowLeft") {
-        ev.preventDefault();
-        void props.controller.stepParagraph(-1);
-    } else if (ev.key === "ArrowRight") {
-        ev.preventDefault();
-        void props.controller.stepParagraph(1);
-    }
-}
 
 const moreStudyMenuItems = computed<DropdownMenuItemData[]>(() => {
     const uid = work.value?.workUid;
@@ -323,6 +282,7 @@ const dossierScrollRef = ref<HTMLElement | null>(null);
 watch(
     () => props.controller.selectedWorkUid.value,
     () => {
+        introOpen.value = false;
         if (dossierScrollRef.value) {
             dossierScrollRef.value.scrollTop = 0;
         }
@@ -336,7 +296,7 @@ watch(
         class="flex h-full w-full flex-col bg-[var(--bg-panel)] text-[length:var(--text-xs)]"
     >
         <!-- 顶部导航/收起栏 -->
-        <div class="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--divider)] bg-[var(--panel-surface)] px-3.5 py-2 select-none">
+        <div class="flex shrink-0 items-center justify-between gap-2 px-4 pt-2.5 pb-1 select-none">
             <div class="flex min-w-0 items-center gap-1.5">
                 <Button
                     v-if="showBackButton"
@@ -348,12 +308,15 @@ watch(
                 >
                     {{ t("dossier.backToList") }}
                 </Button>
-                <span v-if="work" class="truncate text-[length:var(--text-2xs)] text-[var(--text-muted)]">
-                    {{ work.mainCategory }}{{ work.subCategory ? ` · ${work.subCategory}` : "" }}
+                <span v-if="work" class="truncate text-[length:var(--text-xs)] text-[var(--text-muted)]">
+                    {{ t("dossier.eyebrow", {platform: platformName}) }}
                 </span>
             </div>
 
-            <div class="flex items-center gap-1">
+            <div class="flex shrink-0 items-center gap-1">
+                <span v-if="boardRow && boardRow.rankPos !== null" class="pr-1 text-[length:var(--text-xs)] tabular-nums text-[var(--text-secondary)]">
+                    {{ t("dossier.currentRank", {rank: boardRow.rankPos}) }}<template v-if="work && work.honorBadges.length > 0"> · {{ work.honorBadges[0] }}</template>
+                </span>
                 <button
                     v-if="work"
                     type="button"
@@ -379,7 +342,7 @@ watch(
         </div>
 
         <!-- 主体单层滚动区 -->
-        <div ref="dossierScrollRef" class="min-h-0 flex-1 overflow-y-auto px-3.5 py-3 nb-ui-scrollbar-thin">
+        <div ref="dossierScrollRef" class="min-h-0 flex-1 overflow-y-auto px-4 pb-4 nb-ui-scrollbar-thin">
             <div
                 v-if="controller.dossierLoading.value && !dossier"
                 role="status"
@@ -426,45 +389,36 @@ watch(
                 </div>
 
                 <!-- 作品档案头 -->
-                <div class="space-y-1.5 pb-3">
-                    <div class="flex flex-wrap items-baseline gap-2">
-                        <h2 class="font-[family-name:var(--font-display)] text-[length:var(--text-lg)] font-semibold text-[var(--text-main)] select-text">
+                <div class="flex flex-col gap-2 pb-4">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <h2 class="font-[family-name:var(--font-display)] text-[length:var(--text-xl)] leading-8 font-semibold text-[var(--text-main)] select-text">
                             {{ work.title }}
                         </h2>
                         <span
                             v-if="dossier.latestLiveTitle"
                             data-testid="radar-latest-live-title-badge"
-                            class="rounded-[var(--radius-inline)] border border-[var(--border-accent)] bg-[var(--accent-bg)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--accent-text)]"
+                            class="rounded-[var(--radius-tag)] bg-[var(--accent-bg)] px-1.5 text-[length:var(--text-2xs)] leading-[18px] text-[var(--accent-text)]"
                         >
                             {{ t("dossier.latestLiveTitleBadge", {title: dossier.latestLiveTitle}) }}
                         </span>
                         <span
                             v-if="formerTitles.length > 0"
-                            class="rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-secondary)]"
+                            class="rounded-[var(--radius-tag)] border border-[var(--border-color)] px-1.5 text-[length:var(--text-2xs)] leading-[16px] text-[var(--text-secondary)]"
                         >
                             {{ t("table.formerTitleBadge", {titles: formerTitles.join(" / ")}) }}
                         </span>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                    <div class="-mt-1 flex flex-wrap items-center gap-x-1.5 text-[length:var(--text-sm)] tabular-nums text-[var(--text-secondary)]">
                         <span class="font-medium text-[var(--text-main)]">{{ work.authorRaw }}</span>
-                        <span class="rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[length:var(--text-2xs)] text-[var(--text-muted)]">
-                            {{ work.authorTier || t("dossier.authorTierFallback") }}
-                        </span>
-                        <span class="tabular-nums">{{ formatWordCount(work.wordCount, controller.locale.value) }}</span>
-                        <span v-if="bookAgeDays !== null" class="tabular-nums text-[var(--text-muted)]">
-                            · {{ t("dossier.bookAgeDays", {days: bookAgeDays}) }}
-                        </span>
-                        <span v-if="work.vipStartChapter" class="tabular-nums text-[var(--text-muted)]">
-                            · {{ t("dossier.vipStartAt", {chapter: work.vipStartChapter}) }}
-                        </span>
+                        <span v-if="work.authorTier">（{{ work.authorTier }}）</span>
+                        <span>· {{ [work.mainCategory, work.subCategory].filter(Boolean).join(" / ") }}</span>
+                        <span>· {{ formatWordCount(work.wordCount, controller.locale.value) }}<template v-if="serialText">（{{ serialText }}）</template></span>
                     </div>
 
-                    <!-- 连载节律 -->
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)]">
-                        <span v-if="dossier.timeline.cadence.dailyWordsAvg !== null && dossier.timeline.cadence.dailyWordsAvg > 0">
-                            {{ t("dossier.cadenceDaily", {words: Math.round(dossier.timeline.cadence.dailyWordsAvg).toLocaleString("en-US")}) }}
-                        </span>
+                    <div class="-mt-1 flex flex-wrap items-center gap-x-1.5 text-[length:var(--text-xs)] tabular-nums text-[var(--text-muted)]">
+                        <span v-if="bookAgeDays !== null">{{ t("dossier.bookAgeDays", {days: bookAgeDays}) }}</span>
+                        <span v-if="work.vipStartChapter">· {{ t("dossier.vipStartAt", {chapter: work.vipStartChapter}) }}</span>
                         <!-- 只观测过一天时没有“更新了几天”可言 -->
                         <span v-if="dossier.timeline.cadence.observedDays7d > 0">
                             · {{ t("dossier.cadenceObserved", {obs: dossier.timeline.cadence.observedDays7d, upd: dossier.timeline.cadence.observedDays7d > 1 ? dossier.timeline.cadence.updatedDays7d : "—"}) }}
@@ -474,115 +428,54 @@ watch(
                         </span>
                     </div>
 
-                    <!-- 全部扩展指标概览胶囊（覆盖被主表折叠的差异指标） -->
-                    <div v-if="dossier.metrics.length > 0" class="flex flex-wrap items-center gap-1.5 pt-1">
-                        <span
-                            v-for="m in dossier.metrics"
-                            :key="m.key"
-                            class="inline-flex items-center gap-1 rounded-[var(--radius-tag)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[length:var(--text-2xs)] tabular-nums"
+                    <dl v-if="statCells.length > 0" class="radar-stats mt-1" data-testid="radar-dossier-stats">
+                        <div v-for="cell in statCells" :key="cell.key" class="min-w-0">
+                            <dt class="truncate text-[length:var(--text-xs)] text-[var(--text-secondary)]">{{ cell.label }}</dt>
+                            <dd class="text-[length:var(--text-md)] font-bold tabular-nums text-[var(--text-main)]">{{ cell.value }}</dd>
+                        </div>
+                    </dl>
+
+                    <div v-if="work.introText" class="mt-1 text-[length:var(--text-sm)] leading-[1.7] text-[var(--text-secondary)]">
+                        <p class="select-text" :class="introLong && !introOpen ? 'line-clamp-3' : ''">{{ work.introText }}</p>
+                        <button
+                            v-if="introLong"
+                            type="button"
+                            class="nb-focus-ring min-h-6 cursor-pointer rounded-[var(--radius-inline)] text-[length:var(--text-xs)] text-[var(--accent-text)]"
+                            :aria-expanded="introOpen"
+                            @click="introOpen = !introOpen"
                         >
-                            <span class="text-[var(--text-muted)]">
-                                {{ resolveRadarLabel(m.label, controller.locale.value, m.key) }}
-                            </span>
-                            <span class="font-medium text-[var(--text-main)]">
-                                {{
-                                    formatMetricValue(
-                                        work.extraMetrics[m.key] ?? (work.primaryMetricKey === m.key ? work.primaryMetricValue : null),
-                                        m,
-                                        {locale: controller.locale.value, literalSnapshot: dossier.literalSnapshot, withUnit: true},
-                                    )
-                                }}
-                            </span>
+                            {{ introOpen ? t("dossier.introLess") : t("dossier.introMore") }}
+                        </button>
+                    </div>
+
+                    <div v-if="work.tags.length > 0" class="flex flex-wrap gap-1.5">
+                        <span
+                            v-for="tag in work.tags"
+                            :key="tag"
+                            class="rounded-[var(--radius-tag)] border border-[var(--border-color)] px-2 text-[length:var(--text-xs)] leading-[22px] text-[var(--text-secondary)]"
+                        >
+                            {{ tag }}
                         </span>
                     </div>
 
-                    <!-- 盯盘关注备注原地编辑 -->
-                    <div v-if="work.isStarred" class="pt-1">
-                        <Input
-                            v-model="watchNoteDraft"
-                            size="sm"
-                            :placeholder="t('dossier.watchNotePlaceholder')"
-                            data-testid="radar-watch-note-input"
-                            @blur="handleSaveWatchNote"
-                            @keydown.enter="handleSaveWatchNote"
-                        />
-                    </div>
+                    <!-- 盯盘备注原地编辑 -->
+                    <Input
+                        v-if="work.isStarred"
+                        v-model="watchNoteDraft"
+                        size="sm"
+                        :placeholder="t('dossier.watchNotePlaceholder')"
+                        data-testid="radar-watch-note-input"
+                        @blur="handleSaveWatchNote"
+                        @keydown.enter="handleSaveWatchNote"
+                    />
                 </div>
 
-                <!-- 30 日名次/主指标双轨走势 + 同站参照书虚线 -->
-                <div class="border-t border-[var(--divider)] py-2.5 select-none">
-                    <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-                        <div>
-                            <div class="text-[length:var(--text-xs)] font-semibold text-[var(--text-main)]">
-                                {{ t("dossier.trajectoryTitle") }}
-                            </div>
-                            <div class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
-                                {{ t("dossier.trajectoryAxisNote") }}
-                            </div>
-                        </div>
-
-                        <div class="w-[152px]">
-                            <Select
-                                size="sm"
-                                :model-value="controller.compareBenchmarkWorkUid.value ?? ''"
-                                :options="benchmarkOptions"
-                                data-testid="radar-benchmark-select"
-                                @update:model-value="(val) => controller.setCompareBenchmarkWork(val || null)"
-                            />
-                        </div>
-                    </div>
-
-                    <div v-if="trajectoryChart.ready" class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] p-2">
-                        <svg
-                            :viewBox="`0 0 ${trajectoryChart.width} ${trajectoryChart.height}`"
-                            class="h-[88px] w-full overflow-visible"
-                            role="img"
-                            :aria-label="t('dossier.trajectoryTitle')"
-                        >
-                            <path
-                                v-if="trajectoryChart.metricPath"
-                                :d="trajectoryChart.metricPath"
-                                fill="none"
-                                stroke="var(--status-info)"
-                                stroke-width="1.3"
-                                stroke-dasharray="5 2 1.5 2"
-                            />
-                            <path
-                                v-if="trajectoryChart.comparePath"
-                                :d="trajectoryChart.comparePath"
-                                fill="none"
-                                stroke="var(--text-muted)"
-                                stroke-width="1.4"
-                                stroke-dasharray="4 3"
-                            />
-                            <path
-                                v-if="trajectoryChart.rankPath"
-                                :d="trajectoryChart.rankPath"
-                                fill="none"
-                                stroke="var(--accent-main)"
-                                stroke-width="1.8"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            />
-                        </svg>
-                        <div class="mt-1 flex items-center justify-between text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)]">
-                            <span>{{ formatShortMonthDay(trajectoryChart.startDate) }}</span>
-                            <span>#{{ trajectoryChart.minRank }} — #{{ trajectoryChart.maxRank }}</span>
-                            <span>{{ formatShortMonthDay(trajectoryChart.endDate) }}</span>
-                        </div>
-                    </div>
-                    <div
-                        v-else
-                        class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-2 text-[length:var(--text-2xs)] text-[var(--text-muted)]"
-                    >
-                        {{ t("macro.day1TrendLockedTitle") }}
-                    </div>
-                </div>
+                <RadarDossierTrajectory class="border-t border-[var(--divider)] pt-3.5 pb-4" :controller="controller" />
 
                 <!-- 单书未深采原位引导笺 + 真实目录锁章缺口预演 -->
                 <div
                     v-if="sampledChapters.length === 0"
-                    class="mt-1 space-y-2.5 border-t border-[var(--divider)] pt-3"
+                    class="space-y-2.5 border-t border-[var(--divider)] pt-3.5"
                 >
                     <RadarSamplingPanel
                         :controller="controller"
@@ -592,7 +485,13 @@ watch(
                 </div>
 
                 <!-- 已采章节：章节选择器 + 按需缺章补采入口 + 局部吸顶脉冲条 + 三段原文上下文 + 双桶热评/章评/书评 -->
-                <div v-else class="mt-1 space-y-2.5 border-t border-[var(--divider)] pt-3">
+                <div v-else class="space-y-2.5 border-t border-[var(--divider)] pt-3.5">
+                    <div class="flex items-center justify-between gap-2 select-none">
+                        <h3 class="text-[length:var(--text-sm)] font-bold text-[var(--text-main)]">{{ t("dossier.corpusTitle") }}</h3>
+                        <span class="rounded-[var(--radius-tag)] bg-[var(--status-success-bg)] px-1.5 text-[length:var(--text-2xs)] leading-[18px] tabular-nums text-[var(--status-success)]">
+                            {{ t("table.sampledChaptersBadge", {count: sampledChapters.length}) }}
+                        </span>
+                    </div>
                     <div class="flex items-center justify-between gap-2 select-none">
                         <div class="min-w-0 flex-1">
                             <Select
@@ -613,6 +512,10 @@ watch(
                             {{ t("dossier.supplementChaptersBtn") }}
                         </Button>
                     </div>
+
+                    <p v-if="chapterFacts" class="-mt-1 text-[length:var(--text-xs)] tabular-nums text-[var(--text-muted)]">
+                        {{ chapterFacts }}
+                    </p>
 
                     <RadarSamplingPanel
                         v-if="showSupplementPanel"
@@ -661,121 +564,7 @@ watch(
                             {{ t("dossier.pulseZeroCommentsBanner") }}
                         </div>
 
-                        <!-- 甲席整章全段吸顶脉冲条（长章 >120 段默认区间聚合防千节点压力，点击区间放大局部真实段；未观测段留白，支持左右方向键步进） -->
-                        <div
-                            v-else-if="dossier.paragraphPulses.length > 0"
-                            tabindex="0"
-                            role="slider"
-                            :aria-label="t('dossier.pulseStickyHeader', {total: dossier.paragraphPulses.length})"
-                            :aria-valuemin="1"
-                            :aria-valuemax="Math.max(1, dossier.paragraphPulses.length)"
-                            :aria-valuenow="(paraCtx?.selectedParaIndex ?? 0) + 1"
-                            data-testid="radar-sticky-pulse-bar"
-                            class="nb-focus-ring sticky top-0 z-10 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--panel-surface)] p-2 select-none"
-                            @keydown="handlePulseKeydown"
-                        >
-                            <div class="mb-1 flex flex-wrap items-center justify-between gap-1 text-[length:var(--text-2xs)] text-[var(--text-muted)]">
-                                <span v-if="isLongChapterPulse && pulseZoomCenterIdx === null">
-                                    {{ t("dossier.pulseBucketedHeader", {total: dossier.paragraphPulses.length, bins: pulseBuckets.length}) }}
-                                </span>
-                                <span v-else-if="isLongChapterPulse && pulseZoomCenterIdx !== null">
-                                    {{
-                                        t("dossier.pulseZoomWindowHeader", {
-                                            start: zoomedPulseWindow.startParaIndex + 1,
-                                            end: zoomedPulseWindow.endParaIndex + 1,
-                                            total: dossier.paragraphPulses.length,
-                                        })
-                                    }}
-                                </span>
-                                <span v-else>
-                                    {{ t("dossier.pulseStickyHeader", {total: dossier.paragraphPulses.length}) }}
-                                </span>
-
-                                <div class="flex items-center gap-2">
-                                    <span v-if="dossier.paragraphPulses.some((p) => !p.observed)">
-                                        {{ t("dossier.pulseUnobservedGap") }}
-                                    </span>
-                                    <button
-                                        v-if="isLongChapterPulse && pulseZoomCenterIdx !== null"
-                                        type="button"
-                                        data-testid="radar-pulse-reset-zoom-btn"
-                                        class="nb-focus-ring rounded-[var(--radius-inline)] px-1 font-medium text-[var(--accent-text)] underline"
-                                        @click.stop="pulseZoomCenterIdx = null"
-                                    >
-                                        {{ t("dossier.pulseResetZoom") }}
-                                    </button>
-                                </div>
-                            </div>
-
-                            <!-- 长章（>120 段）默认区间聚合模式 -->
-                            <div
-                                v-if="isLongChapterPulse && pulseZoomCenterIdx === null"
-                                data-testid="radar-pulse-buckets"
-                                class="flex h-11 items-end gap-[2px] overflow-x-auto pt-1 nb-ui-scrollbar-thin"
-                            >
-                                <template v-for="b in pulseBuckets" :key="b.bucketIdx">
-                                    <div
-                                        v-if="b.allUnobserved"
-                                        :data-testid="`radar-pulse-bucket-gap-${b.bucketIdx}`"
-                                        class="h-full min-w-[4px] flex-1 border-b border-dotted border-[var(--border-strong)]"
-                                        :title="t('dossier.pulseUnobservedGap')"
-                                    />
-                                    <button
-                                        v-else
-                                        type="button"
-                                        :data-testid="`radar-pulse-bucket-${b.bucketIdx}`"
-                                        :aria-label="t('dossier.pulseBucketAria', {start: b.startParaIndex + 1, end: b.endParaIndex + 1, count: b.maxCommentCount ?? 0})"
-                                        tabindex="-1"
-                                        class="group relative flex h-full min-w-[6px] flex-1 items-end rounded-t-[2px] nb-focus-ring"
-                                        @click="handleSelectPulseBucket(b.peakParaIndex)"
-                                    >
-                                        <span
-                                            class="w-full rounded-t-[2px]"
-                                            :class="b.containsActive
-                                                ? 'bg-[var(--accent-main)]'
-                                                : b.allShortOrTailMeme
-                                                    ? 'bg-[var(--border-strong)] group-hover:bg-[var(--text-muted)]'
-                                                    : 'bg-[var(--status-info)] opacity-65 group-hover:opacity-100'"
-                                            :style="{height: `${pulseBarHeightPct(b.maxCommentCount)}%`}"
-                                            style="transition: height var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);"
-                                        />
-                                    </button>
-                                </template>
-                            </div>
-
-                            <!-- 常规章节全量单段模式 / 长章局部放大窗口模式 -->
-                            <div v-else class="flex h-11 items-end gap-[2px] overflow-x-auto pt-1 nb-ui-scrollbar-thin">
-                                <template v-for="pt in zoomedPulseWindow.items" :key="pt.paraId">
-                                    <!-- 未观测段：画空白缺口虚线底，绝不画伪零矮柱 -->
-                                    <div
-                                        v-if="!pt.observed"
-                                        :data-testid="`radar-pulse-gap-${pt.paraIndex}`"
-                                        class="h-full min-w-[4px] flex-1 border-b border-dotted border-[var(--border-strong)]"
-                                        :title="t('dossier.pulseUnobservedGap')"
-                                    />
-                                    <button
-                                        v-else
-                                        type="button"
-                                        :data-testid="`radar-pulse-bar-${pt.paraIndex}`"
-                                        :aria-label="t('dossier.pulseBarAria', {index: pt.paraIndex + 1, count: pt.commentCount ?? 0})"
-                                        tabindex="-1"
-                                        class="group relative flex h-full min-w-[6px] flex-1 items-end rounded-t-[2px] nb-focus-ring"
-                                        @click="controller.selectParagraph(pt.paraIndex)"
-                                    >
-                                        <span
-                                            class="w-full rounded-t-[2px]"
-                                            :class="paraCtx?.selectedParaIndex === pt.paraIndex
-                                                ? 'bg-[var(--accent-main)]'
-                                                : pt.isShortOrTailMeme
-                                                    ? 'bg-[var(--border-strong)] group-hover:bg-[var(--text-muted)]'
-                                                    : 'bg-[var(--status-info)] opacity-65 group-hover:opacity-100'"
-                                            :style="{height: `${pulseBarHeightPct(pt.commentCount)}%`}"
-                                            style="transition: height var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);"
-                                        />
-                                    </button>
-                                </template>
-                            </div>
-                        </div>
+                        <RadarPulseSpectrum v-else-if="dossier.paragraphPulses.length > 0" :controller="controller" />
 
                         <!-- 段落上下文加载失败态（绝不残留上一本书的正文） -->
                         <div
@@ -794,238 +583,56 @@ watch(
                             </Button>
                         </div>
 
-                        <!-- 丙席 [前段] + 高亮锚点段 + [后段] 三段原文上下文（零左侧粗边框） -->
-                        <div v-else-if="paraCtx" data-testid="radar-three-para-context" class="space-y-2">
-                            <!-- 前段（章首不跨章借段） -->
-                            <button
-                                v-if="paraCtx.previousParagraph"
-                                type="button"
-                                data-testid="radar-para-prev"
-                                class="nb-focus-ring block w-full rounded-[var(--radius-control)] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)]"
-                                @click="controller.selectParagraph(paraCtx.previousParagraph.paraIndex)"
-                            >
-                                <div class="mb-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
-                                    {{ t("dossier.paraPrevLabel", {index: paraCtx.previousParagraph.paraIndex + 1}) }}
-                                </div>
-                                <p class="font-[family-name:var(--font-display)] text-[length:var(--text-sm)] leading-[var(--leading-reading)] text-[var(--text-secondary)] select-text">
-                                    {{ paraCtx.previousParagraph.text }}
-                                </p>
-                            </button>
-                            <div
-                                v-else
-                                data-testid="radar-para-start-boundary"
-                                class="px-2.5 text-[length:var(--text-2xs)] text-[var(--text-muted)] select-none"
-                            >
-                                {{ t("dossier.paraStartBoundary") }}
-                            </div>
+                        <RadarParaContext v-else-if="paraCtx" :controller="controller" :context="paraCtx" />
 
-                            <!-- 当前高亮锚点段（暖纸笺底 + 1px 细环 + 页边章印，严禁 border-left 色条） -->
-                            <div
-                                data-testid="radar-para-anchor"
-                                class="radar-anchor-para rounded-[var(--radius-panel)] border border-[var(--border-accent)] px-3 py-2.5"
-                            >
-                                <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[length:var(--text-2xs)] select-none">
-                                    <span class="font-semibold tabular-nums text-[var(--accent-text)]">
-                                        {{ t("dossier.paraAnchorLabel", {index: paraCtx.currentParagraph.paraIndex + 1}) }}
-                                    </span>
-                                    <div class="flex flex-wrap items-center gap-1.5 tabular-nums text-[var(--text-secondary)]">
-                                        <span v-if="activePulseStat?.commentCount !== null && activePulseStat?.commentCount !== undefined">
-                                            {{ t("dossier.paraCommentCount", {count: activePulseStat.commentCount}) }}
-                                        </span>
-                                        <span v-if="activePulseStat?.chapterMedianRatio !== null && activePulseStat?.chapterMedianRatio !== undefined">
-                                            · {{ t("dossier.paraRatioMedian", {ratio: activePulseStat.chapterMedianRatio.toFixed(1)}) }}
-                                        </span>
-                                        <span v-if="paraCtx.currentParagraph.isDialogue">
-                                            · {{ t("dossier.paraDialogueTag", {pct: Math.round(paraCtx.currentParagraph.dialogueCharRatio * 100)}) }}
-                                        </span>
-                                        <span
-                                            v-if="paraCtx.currentParagraph.isStatPanel"
-                                            class="rounded-[var(--radius-inline)] bg-[var(--bg-subtle)] px-1"
-                                        >
-                                            {{ t("dossier.paraStatPanelTag") }}
-                                        </span>
-                                        <span
-                                            v-if="paraCtx.currentParagraph.isShortOrTailMeme"
-                                            class="rounded-[var(--radius-inline)] bg-[var(--status-warning-bg)] px-1 text-[var(--status-warning)]"
-                                        >
-                                            {{ t("dossier.paraTailMemeTag") }}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <p class="font-[family-name:var(--font-display)] text-[length:var(--text-md)] leading-[var(--leading-reading)] text-[var(--text-main)] select-text">
-                                    {{ paraCtx.currentParagraph.text }}
-                                </p>
-                            </div>
-
-                            <!-- 后段（章末不跨章借段） -->
-                            <button
-                                v-if="paraCtx.nextParagraph"
-                                type="button"
-                                data-testid="radar-para-next"
-                                class="nb-focus-ring block w-full rounded-[var(--radius-control)] px-2.5 py-1.5 text-left hover:bg-[var(--bg-hover)]"
-                                @click="controller.selectParagraph(paraCtx.nextParagraph.paraIndex)"
-                            >
-                                <div class="mb-0.5 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
-                                    {{ t("dossier.paraNextLabel", {index: paraCtx.nextParagraph.paraIndex + 1}) }}
-                                </div>
-                                <p class="font-[family-name:var(--font-display)] text-[length:var(--text-sm)] leading-[var(--leading-reading)] text-[var(--text-secondary)] select-text">
-                                    {{ paraCtx.nextParagraph.text }}
-                                </p>
-                            </button>
-                            <div
-                                v-else
-                                data-testid="radar-para-end-boundary"
-                                class="px-2.5 text-[length:var(--text-2xs)] text-[var(--text-muted)] select-none"
-                            >
-                                {{ t("dossier.paraEndBoundary") }}
-                            </div>
-
-                            <!-- 独立折叠剥离的「作者有话说」 -->
-                            <Collapsible v-if="paraCtx.authorPsText" v-model:open="authorPsOpen">
-                                <template #trigger>
-                                    <button
-                                        type="button"
-                                        data-testid="radar-author-ps-toggle"
-                                        class="nb-focus-ring flex w-full items-center justify-between rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-[length:var(--text-2xs)] text-[var(--text-secondary)] hover:text-[var(--text-main)]"
-                                    >
-                                        <span>{{ t("dossier.authorPsToggle") }}</span>
-                                        <span
-                                            class="h-3.5 w-3.5"
-                                            :class="authorPsOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-                                        />
-                                    </button>
-                                </template>
-                                <div class="mt-1 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-3 py-2 text-[length:var(--text-xs)] text-[var(--text-secondary)] select-text">
-                                    {{ paraCtx.authorPsText }}
-                                </div>
-                            </Collapsible>
-                        </div>
-
-                        <!-- 乙席双桶脱敏热评：高赞 Top 10 + 高回复·待辨争议 (replyCount >= 3) -->
-                        <div
-                            v-if="paraCtx && pulseMode === 'pulse'"
-                            class="space-y-3 border-t border-[var(--divider)] pt-2.5"
-                        >
-                            <!-- 桶 1：高赞热评 Top 10 -->
-                            <div>
-                                <div class="mb-1.5 text-[length:var(--text-xs)] font-semibold text-[var(--text-main)] select-none">
+                        <!-- 高赞与回复多（replyCount >= 3）两组段评 -->
+                        <div v-if="paraCtx && pulseMode === 'pulse'" class="space-y-3 pt-1">
+                            <div class="space-y-1.5">
+                                <h4 class="text-[length:var(--text-xs)] font-semibold text-[var(--text-main)] select-none">
                                     {{ t("dossier.bucketTopLiked") }}
-                                </div>
-                                <div v-if="paraCtx.topLikedComments.length > 0" class="space-y-1.5">
-                                    <div
-                                        v-for="cmt in paraCtx.topLikedComments"
-                                        :key="cmt.commentIdHash"
-                                        class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-2"
-                                    >
-                                        <p class="radar-comment-kaiti text-[length:var(--text-xs)] leading-relaxed text-[var(--text-main)] select-text">
-                                            {{ cmt.textRedacted }}
-                                        </p>
-                                        <div class="mt-1 flex flex-wrap items-center gap-2 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
-                                            <span>{{ t("dossier.commentLikes", {count: cmt.likeCount}) }}</span>
-                                            <span>· {{ t("dossier.commentReplies", {count: cmt.replyCount}) }}</span>
-                                            <span
-                                                v-if="cmt.isAuthorReply"
-                                                class="rounded-[var(--radius-inline)] bg-[var(--accent-bg)] px-1 text-[var(--accent-text)]"
-                                            >
-                                                {{ t("dossier.authorRepliedBadge") }}
-                                            </span>
-                                            <span
-                                                v-if="cmt.sourceScope === 'platform_featured'"
-                                                class="rounded-[var(--radius-inline)] border border-[var(--border-color)] px-1"
-                                            >
-                                                {{ t("dossier.featuredScopeBadge") }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <p v-else class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
+                                </h4>
+                                <RadarCommentCard v-for="cmt in paraCtx.topLikedComments" :key="cmt.commentIdHash" :comment="cmt" kind="liked" />
+                                <p v-if="paraCtx.topLikedComments.length === 0" class="text-[var(--text-muted)]">
                                     {{ t("dossier.noParaComments") }}
                                 </p>
                             </div>
-
-                            <!-- 桶 2：高回复·待辨争议 (reply_count >= 3) -->
-                            <div data-testid="radar-controversial-bucket">
-                                <div class="mb-1.5 flex items-center gap-1.5 text-[length:var(--text-xs)] font-semibold text-[var(--text-main)] select-none">
-                                    <span>{{ t("dossier.bucketControversial") }}</span>
-                                </div>
-                                <div v-if="paraCtx.controversialComments.length > 0" class="space-y-1.5">
-                                    <div
-                                        v-for="cmt in paraCtx.controversialComments"
-                                        :key="cmt.commentIdHash"
-                                        data-testid="radar-controversial-comment-item"
-                                        class="rounded-[var(--radius-control)] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-2.5 py-2"
-                                    >
-                                        <p class="radar-comment-kaiti text-[length:var(--text-xs)] leading-relaxed text-[var(--text-main)] select-text">
-                                            {{ cmt.textRedacted }}
-                                        </p>
-                                        <div class="mt-1 flex flex-wrap items-center gap-2 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-secondary)] select-none">
-                                            <span class="font-medium text-[var(--status-warning)]">
-                                                {{ t("dossier.commentReplies", {count: cmt.replyCount}) }}
-                                            </span>
-                                            <span>· {{ t("dossier.commentLikes", {count: cmt.likeCount}) }}</span>
-                                            <span v-if="cmt.isAuthorReply" class="text-[var(--accent-text)]">
-                                                · {{ t("dossier.authorRepliedBadge") }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <p v-else class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
+                            <div class="space-y-1.5" data-testid="radar-controversial-bucket">
+                                <h4 class="text-[length:var(--text-xs)] font-semibold text-[var(--text-main)] select-none">
+                                    {{ t("dossier.bucketControversial") }}
+                                </h4>
+                                <RadarCommentCard
+                                    v-for="cmt in paraCtx.controversialComments"
+                                    :key="cmt.commentIdHash"
+                                    data-testid="radar-controversial-comment-item"
+                                    :comment="cmt"
+                                    kind="disputed"
+                                />
+                                <p v-if="paraCtx.controversialComments.length === 0" class="text-[var(--text-muted)]">
                                     {{ t("dossier.noControversialComments") }}
                                 </p>
                             </div>
                         </div>
 
-                        <!-- 按章盖楼平台（如晋江）：在三段正文下方自动聚焦展示本章章评楼 -->
+                        <!-- 只有章评的平台（如晋江）：本章评论直接接在三段正文下面 -->
                         <div
                             v-else-if="paraCtx && pulseMode === 'chapter-centric'"
                             data-testid="radar-inline-chapter-comments"
-                            class="space-y-1.5 border-t border-[var(--divider)] pt-2.5"
+                            class="space-y-1.5 pt-1"
                         >
-                            <div class="mb-1 text-[length:var(--text-xs)] font-semibold text-[var(--text-main)] select-none">
+                            <h4 class="text-[length:var(--text-xs)] font-semibold text-[var(--text-main)] select-none">
                                 {{ t("dossier.tabChapterComments") }}
-                            </div>
-                            <template v-if="paraCtx.chapterCommentsPage.length > 0">
-                                <div
-                                    v-for="cmt in paraCtx.chapterCommentsPage"
-                                    :key="cmt.commentIdHash"
-                                    class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-2"
-                                >
-                                    <p class="radar-comment-kaiti text-[length:var(--text-xs)] leading-relaxed text-[var(--text-main)] select-text">
-                                        {{ cmt.textRedacted }}
-                                    </p>
-                                    <div class="mt-1 flex items-center gap-2 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
-                                        <span>{{ t("dossier.commentLikes", {count: cmt.likeCount}) }}</span>
-                                        <span>· {{ t("dossier.commentReplies", {count: cmt.replyCount}) }}</span>
-                                        <span v-if="cmt.createdAtBucket">· {{ cmt.createdAtBucket }}</span>
-                                    </div>
-                                </div>
-                            </template>
-                            <p v-else class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">
+                            </h4>
+                            <RadarCommentCard v-for="cmt in paraCtx.chapterCommentsPage" :key="cmt.commentIdHash" :comment="cmt" kind="plain" />
+                            <p v-if="paraCtx.chapterCommentsPage.length === 0" class="text-[var(--text-muted)]">
                                 {{ t("dossier.noChapterComments") }}
                             </p>
                         </div>
                     </div>
 
-                    <!-- Tab 2：本章章评（晋江等盖楼平台与起点/刺猬猫章末评论） -->
+                    <!-- Tab 2：本章章评 -->
                     <div v-else-if="controller.dossierActiveTab.value === 'chapter_comments'" class="space-y-1.5" data-testid="radar-chapter-comments-panel">
-                        <template v-if="(paraCtx?.chapterCommentsPage.length ?? 0) > 0">
-                            <div
-                                v-for="cmt in paraCtx!.chapterCommentsPage"
-                                :key="cmt.commentIdHash"
-                                class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-2"
-                            >
-                                <p class="radar-comment-kaiti text-[length:var(--text-xs)] leading-relaxed text-[var(--text-main)] select-text">
-                                    {{ cmt.textRedacted }}
-                                </p>
-                                <div class="mt-1 flex items-center gap-2 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
-                                    <span>{{ t("dossier.commentLikes", {count: cmt.likeCount}) }}</span>
-                                    <span>· {{ t("dossier.commentReplies", {count: cmt.replyCount}) }}</span>
-                                    <span v-if="cmt.createdAtBucket">· {{ cmt.createdAtBucket }}</span>
-                                </div>
-                            </div>
-                        </template>
-                        <p v-else class="py-4 text-center text-[var(--text-muted)]">
+                        <RadarCommentCard v-for="cmt in paraCtx?.chapterCommentsPage ?? []" :key="cmt.commentIdHash" :comment="cmt" kind="plain" />
+                        <p v-if="(paraCtx?.chapterCommentsPage.length ?? 0) === 0" class="py-4 text-center text-[var(--text-muted)]">
                             {{ t("dossier.noChapterComments") }}
                         </p>
                     </div>
@@ -1074,24 +681,7 @@ watch(
                         </div>
 
                         <div v-if="dossier.reviewSummary.featuredReviews.length > 0" class="space-y-1.5">
-                            <div
-                                v-for="rev in dossier.reviewSummary.featuredReviews"
-                                :key="rev.commentIdHash"
-                                class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2.5 py-2"
-                            >
-                                <p class="radar-comment-kaiti text-[length:var(--text-xs)] leading-relaxed text-[var(--text-main)] select-text">
-                                    {{ rev.textRedacted }}
-                                </p>
-                                <div class="mt-1 flex flex-wrap items-center gap-2 text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)] select-none">
-                                    <span v-if="rev.ratingRaw !== null && rev.ratingScale !== null">
-                                        {{ rev.ratingRaw }}/{{ rev.ratingScale }}
-                                    </span>
-                                    <span v-if="rev.readerProgressChapters !== null" class="text-[var(--text-secondary)]">
-                                        {{ t("dossier.reviewReaderProgress", {chapters: rev.readerProgressChapters}) }}
-                                    </span>
-                                    <span>· {{ t("dossier.commentLikes", {count: rev.likeCount}) }}</span>
-                                </div>
-                            </div>
+                            <RadarCommentCard v-for="rev in dossier.reviewSummary.featuredReviews" :key="rev.commentIdHash" :comment="rev" kind="plain" />
                         </div>
                         <p v-else class="py-3 text-center text-[var(--text-muted)]">
                             {{ t("dossier.noBookReviews") }}
@@ -1104,7 +694,7 @@ watch(
         <!-- 底部克制生态出口：零污染立项开书 + 带预览 Agent 深析 + 更多研读动作（含按需 StyleLab 与 P2 预留槽位） -->
         <div
             v-if="work"
-            class="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-t border-[var(--divider)] bg-[var(--panel-surface)] px-3.5 py-2 select-none"
+            class="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-t border-[var(--divider)] px-4 py-2 select-none"
         >
             <div class="flex flex-wrap items-center gap-1.5">
                 <Button
@@ -1154,12 +744,13 @@ watch(
 </template>
 
 <style scoped>
-.radar-anchor-para {
-    background-color: color-mix(in srgb, var(--accent-bg) 52%, var(--bg-panel));
-}
-
-.radar-comment-kaiti {
-    font-family: var(--font-emphasis, var(--font-display));
-    font-style: normal;
+.radar-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    background-color: color-mix(in srgb, var(--bg-input) 45%, var(--bg-panel));
 }
 </style>
