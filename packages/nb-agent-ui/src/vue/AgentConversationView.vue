@@ -866,16 +866,16 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 </template>
 
 <style scoped>
-/* 尺寸容器：停靠区的 60cqh 相对这里（它不在 `.acv-body` 里）。白纸表面 + 780px 统一内容与输入框列宽；仅在本界面作用域内分层放大圆角，不动全局 nb-ui 令牌。 */
+/* 尺寸容器：停靠区的 60cqh 相对这里（它不在 `.acv-body` 里）。白纸表面 + 780px 统一内容与输入框列宽；在本界面作用域内采用克制分层的器物圆角。 */
 .agent-conversation-view {
     --acv-column-max: 780px;
     --acv-dock-max-height: 60cqh;
-    --radius-panel: 16px;
-    --radius-menu: 14px;
-    --radius-control: 12px;
-    --radius-button-md: 10px;
-    --radius-button-sm: 8px;
-    --radius-window: 16px;
+    --radius-panel: 12px;
+    --radius-menu: 10px;
+    --radius-control: 8px;
+    --radius-button-md: 8px;
+    --radius-button-sm: 6px;
+    --radius-window: 14px;
     container-type: size;
     display: flex;
     flex-direction: column;

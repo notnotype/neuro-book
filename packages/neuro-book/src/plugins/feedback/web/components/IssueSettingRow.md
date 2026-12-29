@@ -6,11 +6,11 @@
 
 # IssueSettingRow
 
-设置窗口“问卷与反馈”一组里的一行：“Agent 碰到问题时”，右边一个两选一的分段控件“自动发给开发者”“不发”（[`feedback.issue-reports`](../../../../../../../docs/specs/feedback/issue-reports.md) 输出 8、10）。由 [`SurveySettingsPage`](SurveySettingsPage.md) 摆在问卷下面；没回答过时，有待发的报告会另弹询问（同一 Spec 输出 9）。
+设置窗口“问卷与反馈”一组里的一行：“Agent 碰到问题时”，右边一个两选一的表单定值选块“自动发给开发者”“不发”（[`feedback.issue-reports`](../../../../../../../docs/specs/feedback/issue-reports.md) 输出 8、10）。由 [`SurveySettingsPage`](SurveySettingsPage.md) 摆在问卷下面；没回答过时，有待发的报告会另弹询问（同一 Spec 输出 9）。
 
 ## 布局
 
-[`SettingsActionRow`](../../../../ui/settings/SettingsActionRow.md) 包一个小号 `SegmentedControl`。还没回答过时两项都不选；选了以后不能回到“没选”，所以没有“恢复默认”，也没有已修改圆点。前提不成立时两项停用，原因（此构建不发送 / 已关闭（环境变量）/ 基础统计已关 / 还没看过发送说明）写在行的说明位置，分段控件的 `aria-describedby` 指向行里的标题与说明。第一次读到状态之前两项也停用，说明位置空着。
+[`SettingsActionRow`](../../../../ui/settings/SettingsActionRow.md) 包一个小号 `ChoiceGroup`。还没回答过时两项都不选；选了以后不能回到“没选”，所以没有“恢复默认”，也没有已修改圆点。前提不成立时两项停用，原因（此构建不发送 / 已关闭（环境变量）/ 基础统计已关 / 还没看过发送说明）写在行的说明位置，控件的 `aria-describedby` 指向行里的标题与说明。第一次读到状态之前两项也停用，说明位置空着。
 
 ## 交互
 
@@ -37,12 +37,12 @@ defineEmits<{
 |---|---|
 | `data-feedback-issue-setting="unasked\|auto\|never"` | 行的根元素；读到状态之前没有 |
 | `data-feedback-issue-block="dev\|env\|basic-off\|no-notice"` | 行的根元素，前提不成立时才有 |
-| 两个选项 | 分段控件的按钮，值在 `data-value="auto\|never"` |
+| 两个选项 | 选块按钮，值在 `data-value="auto\|never"` |
 
 ## 状态
 
 - 没回答、已选自动发送、已选不发送、前提不成立（停用）、还没读到（停用）。
-- 选中项的滑块移动由 `SegmentedControl` 自己做。
+- 选中态浮起与描边过渡由 `ChoiceGroup` 自己做。
 
 ## 不支持
 

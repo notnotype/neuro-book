@@ -23,10 +23,10 @@ import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts"
 import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {markdownKey} from "nbook/plugins/markdown/shared/contracts";
 import {filesKey, parseResource, schemeTitle} from "nbook/plugins/files/shared/contracts";
-import {connectPanelKey, createSelectionData, modelsSettingsContract, PROVIDERS_SECTION, ROLES_SECTION} from "nbook/plugins/models/shared/contracts";
+import {connectPanelKey, createSelectionData, modelsSettingsContract, PROVIDERS_SECTION, ROLES_SECTION, splitReference} from "nbook/plugins/models/shared/contracts";
 import {publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {EDITOR_ACTIVE_DOCUMENT_KEY} from "nbook/plugins/editor/shared/contracts";
-import type {ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
+import type {ModelConfig, ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
 import {pluginsRegistryContract} from "nbook/plugins/plugins/shared/contracts";
 import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
@@ -452,7 +452,8 @@ export const agentBrowserPlugin: PluginDefinition = {
             const profileLookup = shallowRef<ReadonlyMap<string, ModelRow | null>>(new Map());
             let roleReferences: readonly string[] = [];
             let pageReferences: readonly string[] = [];
-            const wantReferences = (): void => selection.value?.want([...roleReferences, ...pageReferences]);
+            const hostReferences = new Map<ConversationPosition, string>();
+            const wantReferences = (): void => selection.value?.want([...roleReferences, ...pageReferences, ...hostReferences.values()]);
             /**
              * 选用数据换了（行读完、引用取到）或来了新快照：重算角色的模型名与模型列表。角色先于模型换：宿主看着 `models` 重读会话的模型，
              * 这时角色应当已经是新的。`models` 只在它的两样输入（快照、行）真的换了时才重算：宿主每见一次新值就重取一次会话快照。
@@ -489,16 +490,52 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const opened = await storage.open(MODEL_PICKS_RECORD);
                 return opened.ok ? opened.handle : null;
             }, (message) => report("model-picks-failed", message));
+            const modelsRemote = context.remote.use(modelsSettingsContract);
+            const configOfModelRow = (model: ModelRow, enabled: boolean): ModelConfig => ({
+                id: model.id,
+                enabled,
+                origin: model.origin,
+                name: model.name,
+                group: model.group,
+                ...(model.contextWindow === null ? {} : {contextWindow: model.contextWindow}),
+                ...(model.maxOutput === null ? {} : {maxOutput: model.maxOutput}),
+                vision: model.vision,
+                reasoning: model.reasoning,
+                efforts: [...model.efforts],
+                ...(model.compaction === null ? {} : {compaction: model.compaction}),
+                price: model.price,
+                headers: {...model.headers},
+            });
+            const enableModelByReference = async (reference: string): Promise<boolean> => {
+                const split = splitReference(reference);
+                if (split === null) return false;
+                let row = profileLookup.value.get(reference) ?? null;
+                if (row === null) {
+                    const fetched = await modelsRemote.modelsByReference({references: [reference]});
+                    if (!fetched.ok) {
+                        report("enable-model-failed", fetched.code);
+                        return false;
+                    }
+                    row = fetched.value[0]?.row ?? null;
+                }
+                if (row === null) return false;
+                const updated = await modelsRemote.upsertModel({provider: split.provider, model: configOfModelRow(row, true)});
+                if (!updated.ok) {
+                    report("enable-model-failed", updated.code);
+                    return false;
+                }
+                return true;
+            };
             let modelsStarted = false;
             /** 第一次有对话位置或打开 Profile 页时才取：两个都没打开的窗口不多发请求。 */
             const ensureModels = (): void => {
                 if (modelsStarted) return;
                 modelsStarted = true;
                 void (async () => {
-                    const modelsRemote = context.remote.use(modelsSettingsContract);
                     const data = createSelectionData({remote: modelsRemote as unknown as SelectionRemote, ref: (initial) => shallowRef(initial), usable: false, onFailure: (code) => report("models-failed", code)});
                     data.subscribe(() => rebuild());
                     selection.value = data;
+                    wantReferences();
                     context.signal.addEventListener("abort", () => data.dispose(), {once: true});
                     const subscription = await modelsRemote.events.changed.subscribe({}, takeModels);
                     if (!subscription.ok) {
@@ -599,26 +636,31 @@ export const agentBrowserPlugin: PluginDefinition = {
                 return {ok: false, code: "execution-error", reason: agentText("reference.readonly")};
             };
             /**
-             * 还没有模型时插不进（第一屏盖着输入框）的文字：打开“接上模型”，接好、输入框露出来之后再插（conversation.md 输出 61）。
+             * 还没有模型时插不进（第一屏盖着输入框）的文字：打开当前位置的“接上模型”，接好、输入框露出来之后再插（conversation.md 输出 61）。
              * 等的途中又来一段就接在后面。
              */
-            const waitingForModel = shallowRef<string | null>(null);
+            const waitingForModel = shallowRef<{readonly position: "view" | "page"; readonly text: string} | null>(null);
             const insertAt = (handle: ComposerHandle | undefined, position: ConversationPosition, pending: string): CommandResult<null> => {
                 if (handle?.insertIntoComposer(pending) === true) return {ok: true, value: null};
-                if (hasModel.value !== false || position !== "view") return notInserted();
-                waitingForModel.value = waitingForModel.value === null ? pending : `${waitingForModel.value.trimEnd()}\n${pending}`;
-                modelConnect.open("view");
+                if (hasModel.value !== false || (position !== "view" && position !== "page")) return notInserted();
+                const previous = waitingForModel.value;
+                waitingForModel.value = {
+                    position,
+                    text: previous === null ? pending : `${previous.text.trimEnd()}\n${pending}`,
+                };
+                modelConnect.open(position);
                 void notifications.notify({tone: "info", message: agentText("reference.modelFirst")});
                 return {ok: true, value: null};
             };
             watch(() => {
                 void composersChanged.value;
-                return waitingForModel.value !== null && hasModel.value === true && composerAt("view")?.composerReady?.() === true;
+                const waiting = waitingForModel.value;
+                return waiting !== null && hasModel.value === true && composerAt(waiting.position)?.composerReady?.() === true;
             }, (ready) => {
-                const pending = waitingForModel.value;
-                if (!ready || pending === null) return;
+                const waiting = waitingForModel.value;
+                if (!ready || waiting === null) return;
                 waitingForModel.value = null;
-                if (composerAt("view")?.insertIntoComposer(pending) !== true) notInserted();
+                if (composerAt(waiting.position)?.insertIntoComposer(waiting.text) !== true) notInserted();
             }, {flush: "post"});
             const insertPending = (handle: ComposerHandle): void => {
                 if (pendingReference === null) return;
@@ -995,14 +1037,42 @@ export const agentBrowserPlugin: PluginDefinition = {
                     groups: () => groups.value,
                     picks: modelPicks,
                     thinkingStyle: () => settings.get(agentSettings.settings.thinkingStyle),
-                    providers: () => modelsSnapshot.value?.providers.map((provider) => ({id: provider.id, name: provider.name, signIn: provider.key.kind === "login"})) ?? null,
+                    providers: () => modelsSnapshot.value?.providers.map((provider) => ({
+                        id: provider.id,
+                        name: provider.name,
+                        signIn: provider.key.kind === "login",
+                        ...(provider.key.kind === "login" ? {loginState: provider.key.state} : {}),
+                        connection: provider.connection,
+                    })) ?? null,
+                    roleModel: (roleId) => modelsSnapshot.value?.roles.find((role) => role.id === roleId)?.model ?? null,
+                    profileModel: (profile) => {
+                        const all = settings.get(agentSettings.settings.profileSettings);
+                        if (profile === "") return null;
+                        const entry = all[profile];
+                        if (entry === undefined) return null;
+                        return {
+                            ...(entry.model === undefined ? {} : {model: entry.model}),
+                            ...(entry.role === undefined ? {} : {role: entry.role}),
+                        };
+                    },
+                    lookupModel: (reference) => profileLookup.value.get(reference),
+                    wantModelReference: (reference) => {
+                        if (reference === null) {
+                            if (!hostReferences.delete(position)) return;
+                        } else {
+                            if (hostReferences.get(position) === reference) return;
+                            hostReferences.set(position, reference);
+                        }
+                        wantReferences();
+                    },
+                    enableModel: enableModelByReference,
                     profiles: () => profiles.value,
                     copy: (value) => void browser.navigator?.clipboard?.writeText(value),
                     openSettings,
-                    // 提示卡的“接上模型”：揭示消息视图，面板盖在它开着的会话上（conversation.md 输出 79）。
+                    // 故障眉区的“接上模型”：在当前对话位置原地打开面板，返回或接好仍在原会话（右栏同时揭示消息视图，conversation.md 输出 79）。
                     connectModel: () => {
-                        modelConnect.open("view", "notice");
-                        void revealMessages();
+                        modelConnect.open(position, "notice");
+                        if (position === "view") void revealMessages();
                     },
                     openRequests: (target) => void commands.execute(OPEN_REQUESTS_COMMAND, target),
                     openAddress,
@@ -1146,11 +1216,12 @@ export const agentBrowserPlugin: PluginDefinition = {
 
             // 组件与渲染组件用到时才加载（nb-agent-ui 的 Vue 层不小）。
             const loadVue = async () => {
-                const [{builtinContributions}, {createAgentViewRegistry}, {default: ConversationHost}, {default: MessagesHost}, {default: AgentFormRenderer}, {default: SubagentCard}, {default: SubagentBatchCard}, {default: BackgroundCommandCard}, {subagentContribution}, {default: EvalDetail}, {evalContribution}] = await Promise.all([
+                const [{builtinContributions}, {createAgentViewRegistry}, {default: ConversationHost}, {default: MessagesHost}, {default: PageConversationHost}, {default: AgentFormRenderer}, {default: SubagentCard}, {default: SubagentBatchCard}, {default: BackgroundCommandCard}, {subagentContribution}, {default: EvalDetail}, {evalContribution}] = await Promise.all([
                     import("@notnotype/nb-agent-ui/vue"),
                     import("@notnotype/nb-agent-ui"),
                     import("./ConversationHost.vue"),
                     import("./MessagesHost.vue"),
+                    import("./PageConversationHost.vue"),
                     import("./form-renderer.vue"),
                     import("./components/SubagentCard.vue"),
                     import("./components/SubagentBatchCard.vue"),
@@ -1159,7 +1230,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     import("./components/EvalDetail.vue"),
                     import("./eval-renderer"),
                 ]);
-                return {builtinContributions, createAgentViewRegistry, ConversationHost, MessagesHost, AgentFormRenderer, SubagentCard, SubagentBatchCard, BackgroundCommandCard, subagentContribution, EvalDetail, evalContribution};
+                return {builtinContributions, createAgentViewRegistry, ConversationHost, MessagesHost, PageConversationHost, AgentFormRenderer, SubagentCard, SubagentBatchCard, BackgroundCommandCard, subagentContribution, EvalDetail, evalContribution};
             };
             let vue: ReturnType<typeof loadVue> | null = null;
             const vueOnce = () => (vue ??= loadVue());
@@ -1436,7 +1507,7 @@ export const agentBrowserPlugin: PluginDefinition = {
 
             const conversationComponent = async (position: "view" | "page"): Promise<Component> => {
                 const {createAgentViewRegistry, baseContributions, renderers, servicesFor} = await conversationParts();
-                const {ConversationHost, MessagesHost} = await vueOnce();
+                const {MessagesHost, PageConversationHost} = await vueOnce();
                 const {services} = servicesFor(() => hostAt(position));
                 return defineComponent({
                     name: "AgentConversationPosition",
@@ -1466,8 +1537,19 @@ export const agentBrowserPlugin: PluginDefinition = {
                         return () => {
                             const host = hostAt(position);
                             const conversation = conversationProps(position, host, registry.value, services.value, renderers);
-                            // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
-                            if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
+                            // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面同样在还没有模型时覆盖统一第一屏，有模型后只画对话。
+                            if (position === "page" || props.context === null) {
+                                return focusable(position, h(PageConversationHost, {
+                                    conversation,
+                                    head,
+                                    host,
+                                    providers: providers.value,
+                                    hasModel: hasModel.value,
+                                    modelConnect,
+                                    connectPosition: position,
+                                    ref: handleRef,
+                                }));
+                            }
                             if (companionMounted.value > 0 && !(props.context as ViewContext).visible.value) return focusable(position, h("div"));
                             return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, trees: chatTrees, treesHost: chatTreesHost, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };

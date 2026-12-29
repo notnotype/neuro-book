@@ -177,6 +177,11 @@ export type KernelTranscript = {
      * 判据照内核 `start` 能不能接着跑（`kernel-state.ts` 的 `lastChat`）写，两者的对照由测试守着；用户停止的，内核接、这里不给。
      */
     continuable(): ResumeState | null;
+    /**
+     * 叶子上最后一次对话运行在空闲收口时的错误原因（含运行编号与最后一条对话模型请求的状态码），供宿主对密钥被拒、额度用完等模型故障
+     * 在输入框顶部展示内嵌修复与一键换模型眉区；最后一轮正常结束、已被清空或仍在运行时为 null。
+     */
+    turnError(): {readonly runId: unknown; readonly cause: Cause} | null;
     problems(): readonly KernelTranscriptProblem[];
 };
 
@@ -235,7 +240,7 @@ function errorText(error: JsonRecord, pinned: boolean, status?: number): Text {
 }
 
 /** 内核 `lastChat` 的界面镜像（`kernel-state.ts`）：叶子上最后一次对话运行的收口方式与最后一轮有没有正常结束。 */
-type LastChat = {readonly runId: unknown; readonly end: string | null; readonly lastTurnCompleted: boolean; readonly error: {readonly kind: string | null; readonly code: string | null} | null};
+type LastChat = {readonly runId: unknown; readonly end: string | null; readonly lastTurnCompleted: boolean; readonly error: {readonly kind: string | null; readonly code: string | null; readonly status?: number} | null};
 
 /** 状态帧里的重发：`attempt`、`max` 必须是数字（日志与帧是不可信输入），`resumeAt` 是等待到的时刻。 */
 type StatusRetry = {readonly attempt: number; readonly max: number; readonly resumeAt: number | null};
@@ -859,7 +864,13 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 // 只压缩的运行不碰 `lastChat`（内核同样）：它被打断时没有可继续的东西，“继续”会续跑已经完成的上一轮。
                 if (lastChat !== null && lastChat.runId === data.runId) {
                     const ended = isRecord(data.error) ? data.error : null;
-                    lastChat = {...lastChat, end: reason, error: ended === null ? null : {kind: stringField(ended, "kind"), code: stringField(ended, "code")}};
+                    const endedKind = ended === null ? null : stringField(ended, "kind");
+                    const status = endedKind !== null && failure !== null && failure.kind === endedKind ? failure.status : undefined;
+                    lastChat = {
+                        ...lastChat,
+                        end: reason,
+                        error: ended === null ? null : {kind: endedKind, code: stringField(ended, "code"), ...(status === undefined ? {} : {status})},
+                    };
                 }
                 if (spanFrom !== null) {
                     // 被打断的收口批整批是重开（或关闭）那一刻的时间，取时间戳严格早于它的最后一个路径事件；没有更早的取这一段的起点。
@@ -1347,6 +1358,18 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             // 出错的还要会话空闲：收口事件与空闲状态帧到达先后不定，没落定时先不给。
             if (last.end !== "error" || run.status !== "idle") return null;
             return errorResumeState(last.error ?? {});
+        },
+        turnError: () => {
+            const last = lastChat;
+            if (last === null || last.lastTurnCompleted || last.end !== "error" || run.status !== "idle" || last.error?.kind === null || last.error?.kind === undefined) return null;
+            return {
+                runId: last.runId,
+                cause: {
+                    kind: last.error.kind,
+                    ...(last.error.code === null ? {} : {code: last.error.code}),
+                    ...(last.error.status === undefined ? {} : {status: last.error.status}),
+                },
+            };
         },
         problems: () => problems,
     };

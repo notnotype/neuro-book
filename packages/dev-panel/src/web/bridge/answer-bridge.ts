@@ -9,6 +9,18 @@ import {createLabEmbedController} from "./lab-embed.js";
 import {createLightboxTrigger} from "./lightbox-trigger.js";
 import {createPageLayers} from "./page-layers.js";
 import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
+import {
+    REF_CHIP_CORE_CSS,
+    REF_CHIP_SHADOW_DARK_CSS,
+    buildRibbonDescFragment,
+    createRefHighlightController,
+    injectEmbedHighlightScaffold,
+    installSubpageHighlightReceiver,
+    isCanvasHostVisible,
+    matchesCanvasHostScope,
+    type CanvasHighlightDispatchSummary,
+    type CanvasHighlightRequest,
+} from "./ref-highlight.js";
 
 /**
  * 评审板页面里的桥接与 `window.nbdev` 富交互 SDK（t23、t25、t27）：
@@ -77,8 +89,9 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         lastSelection: {field: "value" | "comment"; start: number; end: number} | null;
     };
     const blocks = new Map<string, Block>();
-    const embeddedIframes = new Map<HTMLIFrameElement, {subpage: string}>();
+    const embeddedIframes = new Map<HTMLIFrameElement, {subpage: string; hostEl: HTMLElement; highlighted: boolean}>();
     const usedSubpages = new Map<string, number>();
+    let lightboxOpen = false;
 
     let currentSubpage: string | null = null;
     let currentQuestions: BridgeQuestion[] = [];
@@ -142,6 +155,9 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         isInFrame: () => inFrame,
         getDevUrls: () => currentContext.devUrls,
         onProbeChange: (el) => annotate.refreshHoverFor(el),
+        onHighlightResult: (payload) => refHighlight.handleHighlightResult(payload),
+        onCanvasReady: () => refHighlight.notifyCanvasReady(),
+        onChildEscape: () => refHighlight.handleChildEscape(),
     });
 
     const agentMarks = createAgentMarksController({
@@ -170,8 +186,71 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         getMarksForImage: (img) => agentMarks.getMarksForImage(img),
         getCardLightboxMeta: (img) => agentMarks.getCardLightboxMeta(img),
         onOpen(gallery, activeIndex) {
+            lightboxOpen = true;
             post({type: "nbdev:lightbox-open", gallery, activeIndex});
         },
+    });
+
+    function highlightEmbedIframes(req: CanvasHighlightRequest): CanvasHighlightDispatchSummary {
+        const matched: Array<{iframe: HTMLIFrameElement; info: {subpage: string; hostEl: HTMLElement; highlighted: boolean}}> = [];
+        for (const [iframe, info] of [...embeddedIframes]) {
+            if (!iframe.isConnected) {
+                embeddedIframes.delete(iframe);
+                continue;
+            }
+            if (req.scope === null || matchesCanvasHostScope(info.hostEl, req.scope) || info.subpage === req.scope) {
+                matched.push({iframe, info});
+            }
+        }
+        const visible = matched.filter(({info}) => isCanvasHostVisible(info.hostEl));
+        const visibleIframes = new Set(visible.map((entry) => entry.iframe));
+        for (const [iframe, info] of embeddedIframes) {
+            if (!visibleIframes.has(iframe) && info.highlighted) {
+                info.highlighted = false;
+                iframe.contentWindow?.postMessage({type: "nb-lab:clear-highlight"}, "*");
+            }
+        }
+
+        let sentCount = 0;
+        let loadingCount = 0;
+        for (const {iframe, info} of visible) {
+            if (iframe.contentWindow) {
+                info.highlighted = true;
+                iframe.contentWindow.postMessage({
+                    type: "nb-lab:highlight",
+                    requestId: req.requestId,
+                    selector: req.selector,
+                    label: req.label,
+                    pinned: req.pinned,
+                    scrollIntoView: req.scrollIntoView,
+                }, "*");
+                sentCount += 1;
+            } else {
+                loadingCount += 1;
+            }
+        }
+        return {sentCount, loadingCount, totalMatched: matched.length};
+    }
+
+    function clearEmbedHighlights(): void {
+        for (const [iframe, info] of [...embeddedIframes]) {
+            if (!iframe.isConnected) {
+                embeddedIframes.delete(iframe);
+                continue;
+            }
+            if (info.highlighted) {
+                info.highlighted = false;
+                iframe.contentWindow?.postMessage({type: "nb-lab:clear-highlight"}, "*");
+            }
+        }
+    }
+
+    const refHighlight = createRefHighlightController({
+        highlightLabs: (req) => labEmbed.highlight(req),
+        clearLabs: () => labEmbed.clearHighlight(),
+        highlightEmbeds: highlightEmbedIframes,
+        clearEmbeds: clearEmbedHighlights,
+        hasBlockingLayer: () => lightboxOpen || annotate.isModeActive() || annotate.isComposerOpen() || agentMarks.isReplyOpen(),
     });
 
     // ---------- 底部审阅条让位：页底留空位 + 聚焦输入框自动滚到条上方，绝不让审阅条跳动 ----------
@@ -829,6 +908,21 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+.rb-desc.has-refs {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.55;
+}
+.rb-desc code {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--nb-hover);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+}
+${REF_CHIP_CORE_CSS}
+${REF_CHIP_SHADOW_DARK_CSS}
 .rb-opts {
     min-width: 0;
     display: flex;
@@ -1717,10 +1811,11 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         root.append(box);
     }
 
-    function readRibbonSourceMeta(target: HTMLElement, question: BridgeQuestion): {desc: string; optionDescs: Map<string, string>; hiddenNodes: HTMLElement[]} {
+    function readRibbonSourceMeta(target: HTMLElement, question: BridgeQuestion): {desc: string; descNode: HTMLElement | null; optionDescs: Map<string, string>; hiddenNodes: HTMLElement[]} {
         const hiddenNodes: HTMLElement[] = [];
         const optionDescs = new Map<string, string>();
         let desc = "";
+        let descNode: HTMLElement | null = null;
 
         // 找本题范围内的首标题（不进选项元素）、[data-nbdev-desc] 与 [data-nbdev-option]，由单行题条统一呈现并收起原始节点。
         for (const el of target.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
@@ -1731,7 +1826,10 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         for (const el of target.querySelectorAll<HTMLElement>("[data-nbdev-desc]")) {
             if (el.closest("[data-nbdev-question]") !== target || el.closest("[data-nbdev-option]")) continue;
             const text = el.textContent?.replace(/\s+/gu, " ").trim() ?? "";
-            if (desc === "" && text !== "") desc = text;
+            if (desc === "" && text !== "") {
+                desc = text;
+                descNode = el;
+            }
             hiddenNodes.push(el);
         }
         if (question.type === "single" || question.type === "multi") {
@@ -1748,7 +1846,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 }
             }
         }
-        return {desc, optionDescs, hiddenNodes};
+        return {desc, descNode, optionDescs, hiddenNodes};
     }
 
     function createRibbonToolIcon(kind: "comment" | "attach" | "clear"): HTMLSpanElement {
@@ -1787,7 +1885,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         teardownInline(block);
         injectPageLayoutStyle();
 
-        const {desc, optionDescs, hiddenNodes} = readRibbonSourceMeta(target, question);
+        const {desc, descNode, optionDescs, hiddenNodes} = readRibbonSourceMeta(target, question);
         for (const node of hiddenNodes) node.setAttribute("data-nbdev-ribbon-hidden", "true");
         block.ribbon = {
             hiddenNodes,
@@ -1818,7 +1916,18 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         }
         head.append(titleRow);
         if (desc !== "" && question.state !== "answered") {
-            head.append(element("p", {class: "rb-desc", title: desc}, desc));
+            if (descNode) {
+                const rich = buildRibbonDescFragment(descNode, document);
+                if (rich.hasChips) {
+                    const p = element("p", {class: "rb-desc has-refs"});
+                    p.append(rich.fragment);
+                    head.append(p);
+                } else {
+                    head.append(element("p", {class: "rb-desc", title: rich.plainText || desc}, rich.plainText || desc));
+                }
+            } else {
+                head.append(element("p", {class: "rb-desc", title: desc}, desc));
+            }
         }
         rb.append(head);
 
@@ -2306,7 +2415,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             throw new Error(message);
         }
         const html = await response.text();
-        const prepared = injectBaseHref(html, targetUrl);
+        const prepared = injectEmbedHighlightScaffold(injectBaseHref(html, targetUrl));
         const iframe = element("iframe", {
             sandbox: "allow-scripts allow-forms allow-popups",
             referrerpolicy: "no-referrer",
@@ -2321,7 +2430,10 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         targetEl.setAttribute("data-nbdev-embed-mounted", "true");
         targetEl.replaceChildren(iframe);
         const subpage = allocateSubpageKey(relativePath);
-        embeddedIframes.set(iframe, {subpage});
+        embeddedIframes.set(iframe, {subpage, hostEl: targetEl, highlighted: false});
+        iframe.addEventListener("load", () => {
+            refHighlight.notifyCanvasReady();
+        });
         return iframe;
     }
 
@@ -2445,18 +2557,33 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             } else if (data.type === "nbdev:close-layer") {
                 pageLayers.closeTop();
             } else if (data.type === "nbdev:lightbox-closed") {
+                lightboxOpen = false;
                 lightboxTrigger.restoreFocus();
                 for (const [iframe] of embeddedIframes) {
                     iframe.contentWindow?.postMessage({type: "nbdev:lightbox-closed"} satisfies ShellMessage, "*");
                 }
             } else if (data.type === "nbdev:attach-inserted") {
                 applyAttachInserted(data);
+            } else if (data.type === "nbdev:ref-highlight") {
+                refHighlight.activateExternal(data);
             }
             return;
         }
 
         const child = findEmbeddedEntry(event.source);
         if (!child) return;
+        const rawChildMsg = data as unknown as {type?: unknown; requestId?: unknown; matchedCount?: unknown};
+        if (rawChildMsg.type === "nb-lab:highlight-result") {
+            refHighlight.handleHighlightResult({
+                ...(typeof rawChildMsg.requestId === "string" ? {requestId: rawChildMsg.requestId} : {}),
+                matchedCount: typeof rawChildMsg.matchedCount === "number" && Number.isFinite(rawChildMsg.matchedCount) ? rawChildMsg.matchedCount : 0,
+            });
+            return;
+        }
+        if (rawChildMsg.type === "nb-lab:escape") {
+            refHighlight.handleChildEscape();
+            return;
+        }
         if (data.type === "nbdev:ready") {
             child.iframe.contentWindow?.postMessage({type: "nbdev:subpage", page: child.subpage} satisfies ShellMessage, "*");
             child.iframe.contentWindow?.postMessage({type: "nbdev:context", context: snapshotContext()} satisfies ShellMessage, "*");
@@ -2464,6 +2591,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             if (annotate.isModeActive()) {
                 child.iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: true, silent: true} satisfies ShellMessage, "*");
             }
+            refHighlight.notifyCanvasReady();
             return;
         }
         if (data.type === "nbdev:annotation-add") {
@@ -2529,9 +2657,12 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         pageLayers.init();
     }
 
+    installSubpageHighlightReceiver(window);
     lightboxTrigger.init();
+    refHighlight.init();
     const onDomReady = () => {
         if (document.querySelector("details[data-nbdev-archive]")) injectPageLayoutStyle();
+        refHighlight.scanAndEnhance();
         autoMountEmbeds();
         labEmbed.scanAndMount();
         mountDeclarativeCrops();

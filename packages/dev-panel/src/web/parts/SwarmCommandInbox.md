@@ -4,13 +4,13 @@
 
 # SwarmCommandInbox
 
-蜂群总控台贴底居中的唯一纸墨毛玻璃悬浮指挥条（R2 定稿 S09 部件）：支持 `⌘K / Ctrl+K` 一键聚焦、自动跟随当前检视代理或切回全局总调度、`Enter` 发送指令并原地柔和回执，以及向上展开「发送对象菜单」与「最近指令与收件回执」轻浮层。
+蜂群总控台贴底居中的唯一纸墨毛玻璃悬浮指挥条（R2 定稿 S09 部件，承载于 `S01` 主浮岛舞台底部）：支持 `⌘. / Ctrl+.`（及 `⌘J`）一键聚焦（与全局搜索 `⌘K / Ctrl+K` 完全解耦零冲突）、自动跟随当前检视代理或切回全局总调度、`Enter` 发送指令并原地柔和回执，以及向上展开「发送对象菜单」与「最近指令与收件回执」轻浮层。
 
 ## 布局
 
-固定贴底居中（`bottom: 14px`，宽 `min(820px, calc(100vw - 28px))`），主条高 `46px`，采用光学毛玻璃（`--glass-bg` + `--overlay-blur` + `--glass-rim` + `--shadow-float`）与 `--radius-dialog` 圆角；所有动作控件统一复用 `nb-ui` `Button`（窄于 `520px` 时紧凑收纳标签防 `390px` 窄屏溢出）：
+相对主舞台内容容器贴底居中（`position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%)`，宽 `min(760px, calc(100% - 24px))`，展开 `260px` 次浮岛时自动按主舞台水平居中），主条高 `46px`，采用光学毛玻璃（`--glass-bg` + `--overlay-blur` + `--glass-rim` + `--shadow-float`）与 `--radius-dialog` 圆角；所有动作控件统一复用 `nb-ui` `Button`（主浮岛窄于 `520px` 时紧凑收纳标签防 `390px` 窄屏溢出）：
 - 左侧：当前绑定目标选择胶囊（打开检视抽屉时自动跟随该节点，旁附「切回全局」快捷按钮；点击向上展开全部节点目标菜单，菜单宽 `min(304px, calc(100vw - 28px))`，关闭态置 `inert`）。
-- 中间：单行透明指令输入框 + 预挂载的 `role="status"` 原地回执文字槽（零宽度跳动、不抢焦点）。
+- 中间：单行透明指令输入框（只读待命或断线态置 `readonly` 与 `aria-disabled="true"`，既阻止误输入又允许 `⌘. / Ctrl+.` 聚焦朗读只读原因）+ 预挂载的 `role="status"` 原地回执文字槽（零宽度跳动、不抢焦点）。
 - 右侧：针对当前绑定目标的快捷「暂停/恢复」按钮（窄于 `720px` 自动收起文字仅留图标）、带等宽计数的「回执」按钮（向上展开最近指令收件记录与可折叠账本审计事件流水，关闭态置 `inert`）、「发送」按钮。
 
 ## 交互
@@ -47,7 +47,7 @@ interface SwarmCommandInboxEmits {
 }
 ```
 
-无插槽；`defineExpose({focusInput, blurInput, isInputFocused})` 供宿主响应 `⌘K / Ctrl+K` 与 `Esc`。
+无插槽；`defineExpose({focusInput, blurInput, isInputFocused})` 供宿主响应 `⌘. / Ctrl+.`（及 `⌘J`）与 `Esc`。
 
 ## 状态
 

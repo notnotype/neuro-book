@@ -8,7 +8,7 @@ import type {ModelsSnapshot} from "nbook/plugins/models/shared/contracts";
 
 import {nextTick, shallowRef} from "vue";
 
-import {createModelConnect, hasModelOf} from "./model-gate";
+import {createModelConnect, hasModelOf, noModelDoorOf} from "./model-gate";
 
 const role = (id: string, model: string | null) => ({id, model}) as ModelsSnapshot["roles"][number];
 const snapshot = (roles: ReturnType<typeof role>[], providers: string[] = []) => ({roles, providers: providers.map((id) => ({id}))}) as unknown as ModelsSnapshot;
@@ -28,6 +28,12 @@ describe("还没有模型", () => {
     it("读不到模型服务当成有，还没读到为 null", () => {
         expect(hasModelOf({snapshot: null, failed: true, profileModels: []})).toBe(true);
         expect(hasModelOf({snapshot: null, failed: false, profileModels: []})).toBeNull();
+    });
+
+    it("统一第一屏身份：星璃用内置立绘（avatar 为 null），其他 Bot 保留其头像，无联系人回落空名字（显示“AI”）", () => {
+        expect(noModelDoorOf({key: "nbook.bots/lyra", name: "星璃", avatar: "/lyra.png"})).toEqual({kind: "no-model", name: "星璃", avatar: null});
+        expect(noModelDoorOf({key: "nbook.bots/vega", name: "织女", avatar: "/vega.png"})).toEqual({kind: "no-model", name: "织女", avatar: "/vega.png"});
+        expect(noModelDoorOf(null)).toEqual({kind: "no-model", name: "", avatar: null});
     });
 });
 

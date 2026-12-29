@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>w00076/t05 第 1 批终审（v2）：自适应两层右栏、工作流归底栏主画布与本章剧情分屏</title>
+<title>w00076/t05 第 1 批终审（v3）：完整 IDE 工作台实景 + 单组件细看</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
 @media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
-main{max-width:1480px;margin:0 auto;padding:18px 20px 36px;display:grid;gap:14px}
+main{max-width:1520px;margin:0 auto;padding:18px 20px 36px;display:grid;gap:14px}
 h2{margin:0 0 6px;font-size:18px;font-weight:650}
 h3{margin:0;font-size:14.5px;font-weight:600}
 p.desc{margin:0 0 10px;color:var(--muted)}
@@ -18,10 +18,11 @@ p.desc{margin:0 0 10px;color:var(--muted)}
 .kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
 .bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
 .group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tag{font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--pill);color:var(--muted);margin-right:2px}
 .btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
 .btn:hover{background:var(--pill)}
 .btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
-.stage{position:relative;display:grid;min-height:800px}
+.stage{position:relative;display:grid;min-height:920px}
 .pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
 .pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
 .pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
@@ -32,82 +33,85 @@ p.desc{margin:0 0 10px;color:var(--muted)}
 <body>
 <main>
 <section
-  data-nbdev-question="t05-b1-v2-merge"
+  data-nbdev-question="t05-b1-v3-merge"
   data-nbdev-type="single"
   data-nbdev-layout="ribbon"
   data-nbdev-options="merge:满意，合入本地 master 并立刻解锁顶栏方案 A 与多 Bot 快切/QQ 独立浮窗第 2 批|revise:还有要调的，我来写"
   data-nbdev-recommend="merge"
-  data-nbdev-label="右侧栏与 IDE 壳层第 1 批终版（自适应两层右栏 + 工作流归底栏主画布 DAG + 本章剧情 IDE 向右对称分屏 + 默认右栏清场）验收满意，可以合入本地 master 吗？">
-  <h2>IDE 右栏与全工作台骨架第 1 批终审（v2 · 按 <code>right-ia-abc</code> 定案实装）</h2>
+  data-nbdev-label="完整 IDE 工作台 5 区实景（Tab 1）与单组件细看（Tab 2–6）已全部补齐；右侧栏与 IDE 壳层第 1 批终版可以合入本地 master 吗？">
+  <h2>IDE 右栏与全工作台骨架第 1 批终审（v3 · 完整 5 区 IDE 工作台实景 + 单组件细看）</h2>
   <p class="desc" data-nbdev-desc>
-    分支 <code>notnotype/w76-t05-batch1</code>（提交 <code>772927c206</code>，已同步最新 <code>master</code> 零冲突）：完整落地你拍板的 IDE 最终骨架——
-    ① <strong>自适应两层通用右栏</strong>：去掉右侧竖排图标栏；平时仅停靠「对话」1 个容器时<strong>自动隐藏第一层</strong>（单层 46px 极简如方案 A）；用户迁入第 2 个视图/插件时自动浮现 36px 工具级第一层（<code>[ 对话 ] [ XXX ] [ ⋯ ]</code>，绝不把人名与工具名混排，切视图 0px 挪位）；老用户已保存布局 100% 无损保留；
-    ② <strong>工作流归底栏 + 主画布 DAG</strong>：默认落入底部运行态中心，点击列表或对话内 2 行工作流卡在中央编辑区打开活态拓扑 DAG 标签页（同 run 聚焦不重开）；
-    ③ <strong>本章剧情 IDE 编辑区向右对称分屏</strong>：仅 IDE 模式正文标题栏出现「本章剧情」对称开合按钮（写作景与六大场景严格隔离，切回写作景不夹带双本章剧情），默认右栏彻底清场（外部 Agent / 此刻与设定 / 本章剧情 / 工作流不再抢右栏）。
+    分支 <code>notnotype/w76-t05-batch1</code>（提交 <code>99d25f2a9b</code>，已合入最新 <code>master</code> 零冲突）：已按你的要求补齐<strong>完整 5 区 IDE 工作台大组件实景</strong>作首屏第 1 号主签，并把「验收板首屏必嵌完整宿主大组件/整页/整工作台、单组件仅作补充页签」写死进仓库 <code>.agents/skills/design-review/{SKILL.md,fidelity.md}</code> 与长期记忆。
   </p>
   <div class="note">
-    <strong>审查与验证边界：</strong>① 已过 Carbon 独立只读静态代码与兼容性审查并全部闭环（修净多视图内容区 12px <code>insetTop</code> 错位、场景隔离防双按钮与防污染右栏、待命视图可移动、<code>WorkflowRunPage</code> Lab <code>fill</code> 撑满、清理旧 48px/<code>bar:true</code> 死分支与 <code>headerLabels.roster</code> 补齐）；② 已过 9 份单测（187/187）+ 5 份 DOM 测试（57/57）+ <code>docs:check</code> + <code>governance:check</code> + 12 张 2× 实拍总管目检；③ 本板采用<strong>原生 1:1 渲染（零缩放模糊）</strong> + 后台预加载 <strong>0ms 瞬切</strong>，按 <span class="kbd">1</span>–<span class="kbd">6</span> 切换。合入后立即解锁：<strong>顶栏方案 A + 8px 圆角 + RP 露面</strong>（Item 202）与<strong>高频 Bot 小头像快切 + QQ 式独立双栏浮窗</strong>（第 2 批）。
+    <strong>直接在首屏（1 号签）可亲手体验的 4 项真机联动（按 <span class="kbd">1</span>–<span class="kbd">6</span> 0ms 瞬切，原生 1:1 零缩放模糊）：</strong>
+    ① 默认右栏仅「对话」1 个容器时<strong>完全隐藏第一层</strong>（单层 46px 极简如方案 A，去掉旧竖排图标栏）；
+    ② 点顶栏右上 <strong>「模拟迁入视图」</strong> → 右栏现场浮现真实 36px 工具级第一层（<code>[ 对话 ] [ 此刻与设定 ] [ ⋯ ]</code>），点 <code>⋯</code> 打开真实「更多」浮层筛选与钉选；
+    ③ 点中央正文页签头 <strong>「本章剧情」</strong> → 中央编辑区向右对称分屏，再点一次对称关闭，切「欢迎页」自动灰置禁用；
+    ④ 点底栏 <strong>「工作流」</strong> 任一行或右栏对话里的 <strong>「查看运行图」</strong> → 中央主画布打开真实活态拓扑 DAG 标签页与节点检视器。
   </div>
 </section>
 
 <div class="bar">
-  <div class="group" role="group" aria-label="切换真机组件">
-    <button type="button" class="btn on" data-tab="single">1 单视图极简右栏 + 本章剧情分屏钮 <span class="kbd">1</span></button>
-    <button type="button" class="btn" data-tab="board">2 自适应两层右栏全览 <span class="kbd">2</span></button>
-    <button type="button" class="btn" data-tab="more">3「更多」分组筛选与钉选 <span class="kbd">3</span></button>
-    <button type="button" class="btn" data-tab="narrow">4 临界窄宽（310/335/260） <span class="kbd">4</span></button>
-    <button type="button" class="btn" data-tab="wf-canvas">5 工作流主画布 DAG 与对话联动 <span class="kbd">5</span></button>
-    <button type="button" class="btn" data-tab="wf-panel">6 工作流底部运行列表 <span class="kbd">6</span></button>
+  <div class="group" role="group" aria-label="切换真机大组件与单组件细看">
+    <span class="tag">完整工作台</span>
+    <button type="button" class="btn on" data-tab="full">1 完整 IDE 工作台 5 区实景 <span class="kbd">1</span></button>
+    <span class="tag" style="margin-left:4px">单组件细看</span>
+    <button type="button" class="btn" data-tab="single">2 单视图右栏 + 本章剧情三态 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="board">3 两层分离全览 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="more">4「更多」分组筛选与钉选 <span class="kbd">4</span></button>
+    <button type="button" class="btn" data-tab="narrow">5 临界窄宽（310/335/260） <span class="kbd">5</span></button>
+    <button type="button" class="btn" data-tab="wf-canvas">6 工作流主画布与对话联动 <span class="kbd">6</span></button>
   </div>
 </div>
 
 <section class="stage">
-  <div class="pane is-front" data-pane="single">
+  <div class="pane is-front" data-pane="full">
     <div class="pane-head">
-      <h3>单视图极简右栏 + IDE 正文「本章剧情」向右对称分屏按钮（WorkbenchAuxiliaryHeader · single）</h3>
-      <span class="sub">上方展示 IDE 编辑器标题栏「本章剧情」三态（未按下 / 已分屏按下 / 非章节灰置），下方仅「对话」1 个容器时自动隐藏第一层</span>
+      <h3>完整 IDE 工作台 5 区实景（WorkbenchSurface · ide-right-ia · 顶栏 / 左章节 / 中央正文与分屏 / 右自适应两层栏 / 底栏工作流与状态栏）</h3>
+      <span class="sub">试试点「本章剧情」对称分屏、点顶栏「模拟迁入视图」触发右栏两层、点底栏/对话工作流打开主画布 DAG；右上可切暗色与 1440/1280 宽</span>
+    </div>
+    <div data-nbdev-lab="WorkbenchSurface" data-scene="ide-right-ia" data-checkout="w76-t05-batch1" data-height="900" data-min-height="820"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="single">
+    <div class="pane-head">
+      <h3>单组件细看 · 单视图极简右栏 + IDE 正文「本章剧情」三态（WorkbenchAuxiliaryHeader · single）</h3>
+      <span class="sub">上方对照未按下 / 已分屏按下 / 非章节灰置三态，下方对照单视图极简右栏与 Bot 名单浮层</span>
     </div>
     <div data-nbdev-lab="WorkbenchAuxiliaryHeader" data-scene="single" data-checkout="w76-t05-batch1" data-height="780" data-min-height="700"></div>
   </div>
 
   <div class="pane is-back" data-pane="board">
     <div class="pane-head">
-      <h3>自适应两层右栏全览（WorkbenchAuxiliaryHeader · board · 单视图 / 双视图直排 / 多视图两层分离 / 480 宽栏）</h3>
-      <span class="sub">直接点「对话 ↔ 本章剧情 / 此刻与设定」验证第一层 0px 零挪位、绝不人名工具名混排</span>
+      <h3>单组件细看 · 自适应两层右栏全览（WorkbenchAuxiliaryHeader · board）</h3>
+      <span class="sub">单视图 / 双视图直排 / 多视图两层分离 / 480 宽栏同屏对照，切视图 0px 挪位</span>
     </div>
     <div data-nbdev-lab="WorkbenchAuxiliaryHeader" data-scene="board" data-checkout="w76-t05-batch1" data-height="820" data-min-height="740"></div>
   </div>
 
   <div class="pane is-back" data-pane="more">
     <div class="pane-head">
-      <h3>「更多」溢出浮层（WorkbenchAuxiliaryHeader · more · 内置工具 / 扩展插件分组、筛选、钉选与红点聚合）</h3>
-      <span class="sub">可在浮层内输入筛选、点图钉钉选到第一层、或查看工作流待处理提醒点</span>
+      <h3>单组件细看 ·「更多」溢出浮层（WorkbenchAuxiliaryHeader · more）</h3>
+      <span class="sub">内置工具 / 扩展插件分组、筛选、钉选到第一层与待处理红点聚合</span>
     </div>
     <div data-nbdev-lab="WorkbenchAuxiliaryHeader" data-scene="more" data-checkout="w76-t05-batch1" data-height="780" data-min-height="700"></div>
   </div>
 
   <div class="pane is-back" data-pane="narrow">
     <div class="pane-head">
-      <h3>临界窄宽自适应（WorkbenchAuxiliaryHeader · narrow · 310 单视图 / 336 全名 / 335 短名剧情 / 260 纯图标）</h3>
-      <span class="sub">右上可切 english 核验英文长词不溢出不换行</span>
+      <h3>单组件细看 · 临界窄宽自适应（WorkbenchAuxiliaryHeader · narrow）</h3>
+      <span class="sub">310 单视图 / 336 全名 / 335 短名剧情 / 260 纯图标；右上可切 english</span>
     </div>
     <div data-nbdev-lab="WorkbenchAuxiliaryHeader" data-scene="narrow" data-checkout="w76-t05-batch1" data-height="760" data-min-height="680"></div>
   </div>
 
   <div class="pane is-back" data-pane="wf-canvas">
     <div class="pane-head">
-      <h3>工作流主画布活态 DAG 页与右栏对话紧凑卡联动（WorkflowRunCard · beside）</h3>
-      <span class="sub">左为对话内 2 行工作流卡，右为中央主画布完整 DAG + 节点检视器；右上也可切 WorkflowRunPage（open）看满幅主画布</span>
+      <h3>单组件细看 · 工作流主画布活态 DAG 与对话紧凑卡联动（WorkflowRunCard · beside）</h3>
+      <span class="sub">左为对话内 2 行工作流卡，右为中央主画布完整 DAG + 节点检视器</span>
     </div>
     <div data-nbdev-lab="WorkflowRunCard" data-scene="beside" data-checkout="w76-t05-batch1" data-height="760" data-min-height="680"></div>
-  </div>
-
-  <div class="pane is-back" data-pane="wf-panel">
-    <div class="pane-head">
-      <h3>工作流底部面板运行列表（WorkflowRunsView · list · 默认归入底栏运行态中心）</h3>
-      <span class="sub">点击任一行即在中央编辑区打开对应活态拓扑图标签页；右上可切 list-narrow / empty / list-english</span>
-    </div>
-    <div data-nbdev-lab="WorkflowRunsView" data-scene="list" data-checkout="w76-t05-batch1" data-height="620" data-min-height="520"></div>
   </div>
 </section>
 </main>
@@ -116,7 +120,7 @@ p.desc{margin:0 0 10px;color:var(--muted)}
 (() => {
   const btns = [...document.querySelectorAll('.btn[data-tab]')];
   const panes = [...document.querySelectorAll('.pane[data-pane]')];
-  const order = ['single', 'board', 'more', 'narrow', 'wf-canvas', 'wf-panel'];
+  const order = ['full', 'single', 'board', 'more', 'narrow', 'wf-canvas'];
   function activate(id) {
     for (const b of btns) b.classList.toggle('on', b.dataset.tab === id);
     for (const p of panes) {

@@ -148,7 +148,8 @@ test("作品开着时打开统计：今天的格子、关键数、状态栏的�
     await expect(stats(page).locator("[data-stats-chart-kind] button[aria-checked='true']")).toHaveText("条形");
 
     // 换到近一年：走势一周一段，回到写作页条形的标题跟着换；热力图不变。
-    await stats(page).locator("[data-stats-range] button[data-value='1y']").click();
+    await stats(page).locator("[data-stats-range]").click();
+    await page.getByRole("option", {name: "近一年", exact: true}).click();
     await expect(stats(page)).toContainText("每周用量");
     await stats(page).locator("[data-stats-tab='writing']").click();
     await expect(stats(page)).toContainText("近一年净增");

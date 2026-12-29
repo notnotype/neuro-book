@@ -81,6 +81,7 @@ export function deriveDisplayMode(name: string, kind: LabComponentKind = deriveK
         // 对话框，名字不以 Dialog 结尾：撑满画布，对话框才有高度可用。
         name === "AgentModelCatalog" ||
         name === "OnboardingWizard" ||
+        name === "BookOpening" ||
         // 剧情的两张视图与它们的页面撑满画布；其余是产品里贴着画布边、停在画布里的零件，要有一块画布才有地方摆。
         name === "StoryBeatNet" ||
         name === "StoryBeatArrange" ||

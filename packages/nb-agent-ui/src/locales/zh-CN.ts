@@ -278,6 +278,10 @@ export default {
             file: "当前会话不能添加文件，已忽略 {{count}} 个",
             dismiss: "关闭提示",
         },
+        fault: {
+            switchPrefix: "或换用",
+            switchTo: "切换至 {{model}}",
+        },
         queued: {
             edit: "取出来改",
             remove: "删除",

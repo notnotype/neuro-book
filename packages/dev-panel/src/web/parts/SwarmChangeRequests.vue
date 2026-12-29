@@ -162,7 +162,7 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
 <template>
     <section
         id="swarm-popover-cr"
-        class="top-anchored-popover glass-popover w-[min(490px,calc(100vw-28px))] p-4"
+        class="top-anchored-popover glass-popover w-[min(490px,calc(100%-24px))] p-4"
         :data-open="open"
         :inert="!open || undefined"
         aria-label="原语申购与变更审批"
@@ -381,9 +381,9 @@ function rowStatusNote(cr: SwarmApiStateData["snapshot"]["changeRequests"][numbe
 }
 
 .top-anchored-popover {
-    position: fixed;
-    top: 58px;
-    right: 20px;
+    position: absolute;
+    top: 8px;
+    right: 14px;
     z-index: 48;
     transform-origin: top right;
     opacity: 1;

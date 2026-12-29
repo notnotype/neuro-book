@@ -110,6 +110,8 @@ export type SwarmCommandResponse = {
 };
 
 export type ChangeDecisionReceipt = {
+    /** 收件成功时记下指令号；收件箱里这条指令有了结果，回执就过期。 */
+    commandId?: string;
     status: "ok" | "conflict" | "error";
     httpStatus: number;
     message: string;
@@ -286,6 +288,83 @@ export function isNodeEligibleForFinalMerge(node: NodeLiveState, snap: SwarmStat
     }
     const merged = snap.integrationBranch.mergedNodeIds;
     return merged.length > 0 && merged[merged.length - 1] === node.nodeId;
+}
+
+/**
+ * R2-3：为检视抽屉挑选当前节点关联的原语申购或范围变更提案：
+ * 1) 第一遍优先返回尚未拍板（无 `ok` 回执且无在途 `accepted/routed` 审批指令）且已过查重可立即批准的提案，避免拍完第 1 条挡住同节点第 2 条；
+ * 2) 第二遍回退返回带近期回执或在途指令的提案，确保刚拍完时原地回执依然可见。
+ */
+export function pickRelatedNodeChangeRequest(
+    nodeId: string,
+    changeRequests: SwarmStateSnapshot["changeRequests"],
+    changeRequestDetails: readonly SwarmChangeRequest[],
+    ownerCommands: readonly OwnerCommandRecord[],
+    receipts: Readonly<Record<string, ChangeDecisionReceipt>> = {},
+): SwarmStateSnapshot["changeRequests"][number] | null {
+    const detailMap = new Map(changeRequestDetails.map((d) => [d.requestId, d]));
+    const belongsToNode = (cr: SwarmStateSnapshot["changeRequests"][number]): boolean => {
+        const detail = detailMap.get(cr.requestId);
+        const fromNode = detail?.kind === "agent_primitive_request"
+            ? detail.primitiveRequestDetail.requestingNodeId
+            : cr.submittedBy;
+        return fromNode === nodeId;
+    };
+
+    for (const cr of changeRequests) {
+        if (!belongsToNode(cr)) continue;
+        if (isTerminalChangeStatus(cr.status)) continue;
+        const detail = detailMap.get(cr.requestId);
+        if (!getChangeApprovalGate(cr, detail).canApprove) continue;
+        if (findPendingChangeDecision(cr.requestId, ownerCommands, receipts)) continue;
+        return cr;
+    }
+
+    for (const cr of changeRequests) {
+        if (!belongsToNode(cr)) continue;
+        if (receipts[cr.requestId]) return cr;
+        if (!isTerminalChangeStatus(cr.status) && findPendingChangeDecision(cr.requestId, ownerCommands, receipts)) {
+            return cr;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * R2-2：每接受一份快照就清理已失效的本机决策回执。`ok` 回执会锁住按钮，下面任一情况要放开：
+ * - 回执对应的指令已是 `applied`、`rejected` 或 `stale`（指令有结果时 `stateRevision` 不一定推进）；
+ * - 提案已进入终态或不再存在于快照中（`crReceipts`）；
+ * - 生命周期已离开 `awaiting_owner_merge`（`finalMergeReceipt`）。
+ */
+export function pruneStaleDecisionReceipts(
+    snap: SwarmStateSnapshot,
+    crReceipts: Readonly<Record<string, ChangeDecisionReceipt>>,
+    finalMergeReceipt: ChangeDecisionReceipt | null,
+): {
+    crReceipts: Record<string, ChangeDecisionReceipt>;
+    finalMergeReceipt: ChangeDecisionReceipt | null;
+} {
+    const settled = new Set(snap.ownerCommands
+        .filter((cmd) => cmd.status === "applied" || cmd.status === "rejected" || cmd.status === "stale")
+        .map((cmd) => cmd.commandId));
+    const isSettled = (receipt: ChangeDecisionReceipt) => receipt.commandId !== undefined && settled.has(receipt.commandId);
+    const crMap = new Map(snap.changeRequests.map((cr) => [cr.requestId, cr]));
+    const nextCrReceipts: Record<string, ChangeDecisionReceipt> = {};
+    for (const [reqId, receipt] of Object.entries(crReceipts)) {
+        const cr = crMap.get(reqId);
+        if (!cr || isTerminalChangeStatus(cr.status) || isSettled(receipt)) continue;
+        nextCrReceipts[reqId] = receipt;
+    }
+
+    let nextFinalMerge = finalMergeReceipt;
+    if (nextFinalMerge && (snap.lifecyclePhase !== "awaiting_owner_merge" || isSettled(nextFinalMerge))) {
+        nextFinalMerge = null;
+    }
+    return {
+        crReceipts: nextCrReceipts,
+        finalMergeReceipt: nextFinalMerge,
+    };
 }
 
 /** S5：将 HTTP 状态码与接口报错转换为说人话的下一步指引，不裸露 HTTP 0/202/409。 */
@@ -570,6 +649,30 @@ export function findPairedEvidenceIndex(
     }
 
     return {index: -1, exactScene: false};
+}
+
+/**
+ * R2-1：当前选中的真机图与定案原稿是否同场景。两个方向任一配上就算：配对优先同主题，
+ * 只查一个方向时，一边只有单一主题、另一边亮暗两张，点选另一主题那张会被误判为不同场景。
+ */
+export function isCurrentEvidencePairExact(
+    realCandidates: readonly VisualEvidenceItem[],
+    selectedRealIndex: number,
+    designCandidates: readonly VisualEvidenceItem[],
+    selectedDesignIndex: number,
+): {hasBothSides: boolean; exactScene: boolean} {
+    if (realCandidates.length === 0 || designCandidates.length === 0) {
+        return {hasBothSides: false, exactScene: true};
+    }
+    const pairsWith = (source: VisualEvidenceItem | undefined, candidates: readonly VisualEvidenceItem[], index: number) => {
+        const match = findPairedEvidenceIndex(source ?? null, candidates);
+        return match.exactScene && match.index === index;
+    };
+    return {
+        hasBothSides: true,
+        exactScene: pairsWith(realCandidates[selectedRealIndex], designCandidates, selectedDesignIndex)
+            || pairsWith(designCandidates[selectedDesignIndex], realCandidates, selectedRealIndex),
+    };
 }
 
 export function formatShortTime(iso: string | null | undefined): string {
@@ -1009,7 +1112,7 @@ export function buildPlainPostureText(options: {
         const ext = snap.cockpit.agents.externalObserved;
         const wait = snap.cockpit.agents.standby;
         const parts = [
-            `就绪待命：共 ${snap.nodes.length} 个席位已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
+            `就绪待命：共 ${snap.nodes.length} 个节点已登记（${wait} 项待命${ext > 0 ? `、${ext} 项外部交接` : ""}）`,
         ];
         if (visualNodeCount > 0) parts.push(`${visualNodeCount} 项已有 2× 实拍可审阅`);
         if (readyCrs > 0) parts.push(`${readyCrs} 项提案待拍板`);

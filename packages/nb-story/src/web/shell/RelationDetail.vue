@@ -3,7 +3,8 @@
  * 人物卡关系页签里展开的一行（docs/specs/story/viewer.md 输出 10）：两个对象之间的身份连接、全部说法（按类别筛，
  * 最近的在前）、一起出场的情节、互相知道的事。数据来自 `entity.relation`。
  */
-import {SegmentedControl} from "@notnotype/nb-ui/components";
+import {FilterBar} from "@notnotype/nb-ui/components";
+import type {FilterBarOption} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {useBook} from "../host/book";
@@ -40,14 +41,14 @@ const statements = computed(() => {
     const list = [...(detail.data.value?.statements ?? [])].reverse();
     return list.filter(item => family.value === "all" || (family.value === "relation" ? RELATION.has(item.family) : family.value === "attitude" ? item.family === "attitude" : !RELATION.has(item.family) && item.family !== "attitude"));
 });
-const familyOptions = computed(() => {
+const familyOptions = computed<FilterBarOption[]>(() => {
     const list = detail.data.value?.statements ?? [];
     const count = (test: (family: string) => boolean) => list.filter(item => test(item.family)).length;
     return [
-        {value: "all", label: `全部 ${list.length}`},
-        {value: "relation", label: `关系 ${count(item => RELATION.has(item))}`},
-        {value: "attitude", label: `态度 ${count(item => item === "attitude")}`},
-        {value: "other", label: `其他 ${count(item => !RELATION.has(item) && item !== "attitude")}`},
+        {value: "all", label: "全部", iconClass: "i-lucide-layers", count: list.length},
+        {value: "relation", label: "关系", iconClass: "i-lucide-link-2", count: count(item => RELATION.has(item))},
+        {value: "attitude", label: "态度", iconClass: "i-lucide-heart", count: count(item => item === "attitude")},
+        {value: "other", label: "其他", iconClass: "i-lucide-shapes", count: count(item => !RELATION.has(item) && item !== "attitude")},
     ];
 });
 const episodes = computed(() => [...(detail.data.value?.episodes ?? [])].reverse());
@@ -61,8 +62,18 @@ const episodes = computed(() => [...(detail.data.value?.episodes ?? [])].reverse
 
             <section v-if="detail.data.value.statements.length">
                 <div class="flex flex-wrap items-center gap-2">
-                    <h4>两人之间的说法</h4>
-                    <SegmentedControl v-model="family" size="xs" :options="familyOptions" aria-label="说法的类别" />
+                    <h4 class="shrink-0">两人之间的说法</h4>
+                    <div class="min-w-0 flex-1 basis-48">
+                        <FilterBar
+                            size="sm"
+                            hide-empty
+                            :model-value="family"
+                            :options="familyOptions"
+                            aria-label="说法的类别"
+                            data-testid="relation-family-filter"
+                            @update:model-value="value => (family = value as 'all' | 'relation' | 'attitude' | 'other')"
+                        />
+                    </div>
                 </div>
                 <ul class="rows">
                     <li v-for="item in allStatements ? statements : statements.slice(0, SHOWN)" :key="item.id" class="row">

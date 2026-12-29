@@ -1,4 +1,5 @@
 import type {DefaultTreeAdapterMap} from "parse5";
+import {stripComponentRefSyntax} from "./component-ref.js";
 import {findCustomViewerImages, findCustomViewerScriptHit, type CustomViewerImage, type CustomViewerScriptHit} from "./page-viewers.js";
 import {cssReferences, scriptImports, srcsetUrls, type TextReference} from "./references.js";
 import {problemText} from "./problem-text.js";
@@ -271,7 +272,7 @@ function isArchiveElement(element: Element): boolean {
 }
 
 function collapse(text: string): string {
-    return text.replace(/\s+/gu, " ").trim();
+    return stripComponentRefSyntax(text).replace(/\s+/gu, " ").trim();
 }
 
 function lineSpanOf(element: Element): number {

@@ -8,7 +8,7 @@
 
 ## 布局
 
-固定锚定于顶栏右下方（宽 `min(490px, calc(100vw - 28px))`），关闭态绑定 `:inert="!open || undefined"` 阻止不可见状态下的键盘聚焦；顶部为衬线标题与待批/查重计数摘要；正文为带 `relative` 的单层纵向滚动区（`max-h-[64vh]`），按状态自动分为「待你拍板」与「待独立审计验重 / 已处理」两组宣纸卡片，动作按钮统一使用 `nb-ui` `Button`（`SWARM_BTN_APPROVE_SM` / `SWARM_BTN_PAPER_SM` / `variant="danger-ghost"`），无左侧装饰色条，无多颗实心主按钮堆叠。
+相对主舞台内容容器右上角锚定（`position: absolute; top: 8px; right: 14px`，宽 `min(490px, calc(100% - 24px))`，永远位于主浮岛 44px 岛头与控制细带下方，窄屏零遮挡），关闭态绑定 `:inert="!open || undefined"` 阻止不可见状态下的键盘聚焦；顶部为衬线标题与待批/查重计数摘要；正文为带 `relative` 的单层纵向滚动区（`max-h-[64vh]`），按状态自动分为「待你拍板」与「待独立审计验重 / 已处理」两组宣纸卡片，动作按钮统一使用 `nb-ui` `Button`（`SWARM_BTN_APPROVE_SM` / `SWARM_BTN_PAPER_SM` / `variant="danger-ghost"`），无左侧装饰色条，无多颗实心主按钮堆叠。
 
 ## 交互
 

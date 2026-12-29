@@ -5,12 +5,12 @@ import type {GenderChannel} from "@notnotype/nb-radar/contracts";
 import {
     Button,
     DropdownMenu,
+    FilterBar,
     IconButton,
     Popover,
-    SegmentedControl,
     Select,
     type DropdownMenuItemData,
-    type SegmentedControlOption,
+    type FilterBarOption,
     type SelectOption,
 } from "@notnotype/nb-ui/components";
 
@@ -50,16 +50,16 @@ const inactiveDropdownItems = computed<DropdownMenuItemData[]>(() =>
     })),
 );
 
-const channelOptions = computed<SegmentedControlOption[]>(() => [
-    {value: "mixed", label: t("masthead.channelAll")},
-    {value: "male", label: t("masthead.channelMale")},
-    {value: "female", label: t("masthead.channelFemale")},
+const channelOptions = computed<FilterBarOption[]>(() => [
+    {value: "mixed", label: t("masthead.channelAll"), iconClass: "i-lucide-layers"},
+    {value: "male", label: t("masthead.channelMale"), iconClass: "i-lucide-mars"},
+    {value: "female", label: t("masthead.channelFemale"), iconClass: "i-lucide-venus"},
 ]);
 
-const compareOptions = computed<SegmentedControlOption[]>(() => [
-    {value: 1, label: t("masthead.compare1d")},
-    {value: 7, label: t("masthead.compare7d")},
-    {value: 30, label: t("masthead.compare30d")},
+const compareOptions = computed<SelectOption[]>(() => [
+    {value: "1", label: t("masthead.compare1d")},
+    {value: "7", label: t("masthead.compare7d")},
+    {value: "30", label: t("masthead.compare30d")},
 ]);
 
 const boardOptions = computed<SelectOption[]>(() => {
@@ -253,14 +253,20 @@ onBeforeUnmount(() => navObserver?.disconnect());
                 </nav>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5">
-                <SegmentedControl
-                    size="xs"
-                    :model-value="controller.genderChannel.value"
-                    :options="channelOptions"
-                    :aria-label="t('masthead.channelAll')"
-                    @update:model-value="(val) => controller.setGenderChannel(val as GenderChannel)"
-                />
+            <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                <div
+                    class="min-w-0 max-w-full shrink-0"
+                    :class="controller.locale.value.startsWith('en') ? 'w-[264px]' : 'w-[198px]'"
+                >
+                    <FilterBar
+                        size="sm"
+                        :model-value="controller.genderChannel.value"
+                        :options="channelOptions"
+                        :aria-label="t('masthead.channelAll')"
+                        data-testid="radar-channel-filter"
+                        @update:model-value="(val) => controller.setGenderChannel(val as GenderChannel)"
+                    />
+                </div>
 
                 <div class="w-[168px] shrink-0">
                     <Select
@@ -272,13 +278,16 @@ onBeforeUnmount(() => navObserver?.disconnect());
                     />
                 </div>
 
-                <SegmentedControl
-                    size="xs"
-                    :model-value="controller.compareDays.value"
-                    :options="compareOptions"
-                    :aria-label="t('masthead.compare7d')"
-                    @update:model-value="(val) => controller.setCompareDays(Number(val) as 1 | 7 | 30)"
-                />
+                <div class="w-[98px] shrink-0">
+                    <Select
+                        size="sm"
+                        :model-value="String(controller.compareDays.value)"
+                        :options="compareOptions"
+                        :aria-label="t('masthead.compare7d')"
+                        data-testid="radar-compare-select"
+                        @update:model-value="(val) => controller.setCompareDays(Number(val) as 1 | 7 | 30)"
+                    />
+                </div>
 
                 <!-- 历史快照日期回拨器 ◀ YYYY-MM-DD ▶ -->
                 <div

@@ -3,7 +3,8 @@
  * 数值（docs/specs/story/viewer.md 输出 12）：按资源切换，余额画成阶梯线，下面逐笔列出变化、余额与原因；原文报数与
  * 累加对不上的一笔标出差额，页顶写有几处对不上。任务按进行中、已完成筛，最近有变化的在前；道具列出得到与用掉。
  */
-import {SegmentedControl} from "@notnotype/nb-ui/components";
+import {FilterBar, Select} from "@notnotype/nb-ui/components";
+import type {FilterBarOption, SelectOption} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import {useBook} from "../host/book";
@@ -19,6 +20,9 @@ const tasks = computed(() => (tracks.data.value?.tracks ?? []).filter(track => t
 const items = computed(() => (tracks.data.value?.tracks ?? []).filter(track => track.kind === "item"));
 const chosen = ref<string>("");
 const keyOf = (track: {owner: {id: string}; name: string}) => `${track.owner.id}|${track.name}`;
+const resourceOptions = computed<SelectOption[]>(() =>
+    resources.value.map(track => ({value: keyOf(track), label: `${track.owner.label} · ${track.name}`, iconClass: "i-lucide-coins"})),
+);
 watch(resources, value => {
     if (!value.some(track => keyOf(track) === chosen.value)) chosen.value = value[0] ? keyOf(value[0]) : "";
 }, {immediate: true});
@@ -28,8 +32,16 @@ const points = computed(() =>
     (detail.data.value?.entries ?? []).flatMap(entry => (entry.balance === null ? [] : [{chapter: Number(entry.refs[0]?.split(".")[0] ?? 1), balance: entry.balance, relative: entry.relative, gap: entry.gap}])),
 );
 const taskFilter = ref<"active" | "done">("active");
-const shownTasks = computed(() => tasks.value.filter(track => (taskFilter.value === "active" ? String(track.current).startsWith("进行中") : !String(track.current).startsWith("进行中"))));
+const isActiveTask = (track: {current: string | number | null}) => String(track.current).startsWith("进行中");
+const taskOptions = computed<FilterBarOption[]>(() => [
+    {value: "active", label: "进行中", iconClass: "i-lucide-circle-dot", count: tasks.value.filter(isActiveTask).length},
+    {value: "done", label: "已完成", iconClass: "i-lucide-circle-check", count: tasks.value.filter(track => !isActiveTask(track)).length},
+]);
+const shownTasks = computed(() => tasks.value.filter(track => (taskFilter.value === "active" ? isActiveTask(track) : !isActiveTask(track))));
 const itemTrack = ref<string>("");
+const itemOptions = computed<SelectOption[]>(() =>
+    items.value.map(track => ({value: keyOf(track), label: `${track.owner.label} · ${track.name}`, iconClass: "i-lucide-package"})),
+);
 watch(items, value => {
     if (!value.some(track => keyOf(track) === itemTrack.value)) itemTrack.value = value[0] ? keyOf(value[0]) : "";
 }, {immediate: true});
@@ -43,7 +55,7 @@ const itemDetail = useStoryQuery("ledger.track", () => (itemCurrent.value ? {tra
             <h1 class="story-page-title">数值 <span class="sub">截至{{ book.atLabel.value }}</span></h1>
             <PageState :loading="tracks.loading.value && !tracks.data.value" :error="tracks.error.value?.text ?? null" @retry="tracks.reload()" />
             <section v-if="resources.length" class="story-block">
-                <SegmentedControl v-model="chosen" size="sm" :options="resources.map(track => ({value: keyOf(track), label: `${track.owner.label} · ${track.name}`}))" aria-label="选一项资源" />
+                <Select class="w-64 max-w-full" size="sm" :model-value="chosen" :options="resourceOptions" aria-label="选一项资源" data-testid="ledger-resource-select" @update:model-value="value => (chosen = value)" />
                 <template v-if="current">
                     <p class="mt-2 text-[length:var(--text-sm)]">
                         当前 <b>{{ current.current ?? "—" }}</b><span v-if="current.relative">（起始金额不明，是相对值）</span>
@@ -69,7 +81,7 @@ const itemDetail = useStoryQuery("ledger.track", () => (itemCurrent.value ? {tra
             </section>
             <section class="story-block">
                 <h2>任务</h2>
-                <SegmentedControl v-model="taskFilter" size="xs" :options="[{value: 'active', label: '进行中'}, {value: 'done', label: '已完成'}]" aria-label="任务状态" />
+                <FilterBar size="sm" :model-value="taskFilter" :options="taskOptions" aria-label="任务状态" data-testid="ledger-task-filter" @update:model-value="value => (taskFilter = value as 'active' | 'done')" />
                 <ul class="mt-2 flex flex-col gap-1 text-[length:var(--text-sm)]">
                     <li v-for="task in shownTasks" :key="keyOf(task)" class="flex items-baseline gap-2">{{ task.name.replace(/^任务[：:]/u, "") }}<span class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ task.current }}</span><RefLink class="ml-auto" :ref-text="task.lastRef" /></li>
                     <li v-if="shownTasks.length === 0" class="text-[var(--text-muted)]">没有</li>
@@ -77,7 +89,7 @@ const itemDetail = useStoryQuery("ledger.track", () => (itemCurrent.value ? {tra
             </section>
             <section v-if="items.length" class="story-block">
                 <h2>道具</h2>
-                <SegmentedControl v-if="items.length > 1" v-model="itemTrack" size="xs" :options="items.map(track => ({value: keyOf(track), label: `${track.owner.label} · ${track.name}`}))" aria-label="选一项道具" />
+                <Select v-if="items.length > 1" class="mb-1 w-64 max-w-full" size="sm" :model-value="itemTrack" :options="itemOptions" aria-label="选一项道具" data-testid="ledger-item-select" @update:model-value="value => (itemTrack = value)" />
                 <ul class="mt-1 flex flex-col gap-1 text-[length:var(--text-sm)]">
                     <li v-for="entry in itemDetail.data.value?.entries ?? []" :key="entry.id">{{ entry.op === "get" ? "得到" : entry.op === "use" ? "用掉" : "失去" }} {{ entry.item?.label ?? "" }}：{{ entry.reason }} <RefLink v-if="entry.refs[0]" :ref-text="entry.refs[0]" /></li>
                 </ul>

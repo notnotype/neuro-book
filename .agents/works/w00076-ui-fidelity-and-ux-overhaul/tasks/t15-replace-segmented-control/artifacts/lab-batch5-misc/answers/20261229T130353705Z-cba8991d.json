@@ -1,0 +1,41 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch5-misc",
+    "answerId": "20261229T130353705Z-cba8991d",
+    "artifactVersion": 1,
+    "contentHash": "fc40b108b01b2813722d3a52afca166b942e40a83e31492d954dc8a744b79801",
+    "submittedAt": "2026-12-29T13:03:53.463Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-b5-misc-merge": "merge"
+    },
+    "comments": {
+        "t15-b5-misc-merge": "[图 1]1. 这个地方我改导出范围，点击导出范围会导致整个卡片的高度发生变化。\n2. 导出范围这个地方的组件你用的是什么？为什么没有用我们之前那个组件？\n3. 这个地方会有一个横向滚动条。 [图 2]\n---\n然后这个组件的话，你全都给我直接替换掉，没问题。之后不需要再发评审版问我了，我这里看到的问题大部分都是原来的那些UI的问题。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261229T130353705Z-cba8991d/1.png",
+            "questionId": "t15-b5-misc-merge",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 127895,
+            "width": 968,
+            "height": 610
+        },
+        {
+            "key": "20261229T130353705Z-cba8991d/2.png",
+            "questionId": "t15-b5-misc-merge",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 132094,
+            "width": 985,
+            "height": 630
+        }
+    ]
+}

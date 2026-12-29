@@ -4,8 +4,8 @@
  * - 左栏实时渲染随格式、作品信息、署名与版式开关动态变化的实体成书试样与产物铭牌；
  * - 右栏 100% 由 `export.formats` 已注册格式列表与声明式选项驱动，只收集范围与格式选项并发出事件。
  */
-import {Button, Checkbox, Input, ModalDialog, SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, ChoiceGroup, Input, ModalDialog, Select, Switch} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, ref, useId, watch} from "vue";
 
@@ -65,6 +65,7 @@ const emit = defineEmits<{
 }>();
 
 const DIALOG_WIDTH = 736;
+const DIALOG_HEIGHT = "min(560px, calc(100cqh - 32px))";
 const DIALOG_MAX_HEIGHT = "min(720px, calc(100cqh - 32px))";
 
 const port = useText();
@@ -213,7 +214,7 @@ const colophonSizeLabel = computed(() => {
 
 const previewTocChapters = computed(() => effectiveChapters.value.slice(0, 3));
 
-const scopeOptions = computed<SegmentedControlOption[]>(() => [
+const scopeOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "all", label: text("dialog.scopeAll"), testId: "export-scope-all"},
     {value: "selected", label: text("dialog.scopeSelected"), testId: "export-scope-selected"},
     {
@@ -264,7 +265,7 @@ const footerStatus = computed<{readonly tone: "idle" | "neutral" | "success" | "
     return {tone: "idle", message: ""};
 });
 
-function choiceSegmentsOf(option: ExportFormatOption): SegmentedControlOption[] | null {
+function choiceSegmentsOf(option: ExportFormatOption): ChoiceGroupOption[] | null {
     if (option.kind !== "choice") return null;
     const segments = twoChoiceSegments(option, localized);
     if (segments === null) return null;
@@ -503,6 +504,7 @@ function onUpdateOpen(nextOpen: boolean): void {
         :show-header="false"
         :show-footer="false"
         :width="DIALOG_WIDTH"
+        :height="DIALOG_HEIGHT"
         :max-height="DIALOG_MAX_HEIGHT"
         initial-focus="[data-export-confirm]"
         :busy="busy"
@@ -701,7 +703,7 @@ function onUpdateOpen(nextOpen: boolean): void {
 
                 <div class="export-dialog__divider-v" aria-hidden="true"></div>
 
-                <!-- 右栏 · 装配控制区（3 列格式浅槽瓷砖 + 导出范围 + 动态选项 + 右栏专属底部动作条） -->
+                <!-- 右栏 · 装配控制区（3 列无底槽格式纸片 + 导出范围 + 动态选项 + 右栏专属底部动作条） -->
                 <section class="export-dialog__controls">
                     <div class="export-dialog__scroll nb-ui-scrollbar-thin">
                         <!-- 1. 动态导出格式（export.formats 开放贡献点） -->
@@ -720,7 +722,7 @@ function onUpdateOpen(nextOpen: boolean): void {
                             <div
                                 v-else
                                 ref="formatTrayRef"
-                                class="export-dialog__format-tray"
+                                class="export-dialog__format-grid"
                                 role="radiogroup"
                                 :aria-labelledby="formatGroupLabelId"
                                 data-export-formats
@@ -731,7 +733,8 @@ function onUpdateOpen(nextOpen: boolean): void {
                                     :key="tile.format.id"
                                     type="button"
                                     role="radio"
-                                    class="export-dialog__format-tile"
+                                    class="export-dialog__format-tile nb-ui-focus-ring-offset"
+                                    :class="activeFormat?.id === tile.format.id ? 'nb-ui-plate-lift' : 'nb-ui-choice-idle'"
                                     :aria-checked="activeFormat?.id === tile.format.id"
                                     :tabindex="activeFormat?.id === tile.format.id ? 0 : -1"
                                     :disabled="busy"
@@ -760,7 +763,7 @@ function onUpdateOpen(nextOpen: boolean): void {
                             </div>
 
                             <template v-else>
-                                <SegmentedControl
+                                <ChoiceGroup
                                     :model-value="scope"
                                     :options="scopeOptions"
                                     size="md"
@@ -768,7 +771,6 @@ function onUpdateOpen(nextOpen: boolean): void {
                                     :disabled="busy"
                                     :aria-label="text('dialog.scopeLabel')"
                                     :describedby="currentChapter === null ? currentUnavailableId : undefined"
-                                    indicator-class="bg-[var(--export-trough-paper)]"
                                     data-export-scope
                                     @update:model-value="onScopeChange"
                                 />
@@ -876,11 +878,10 @@ function onUpdateOpen(nextOpen: boolean): void {
                                         :data-export-option="option.key"
                                     >
                                         <span class="export-dialog__option-label">{{ localized(option.title) }}</span>
-                                        <SegmentedControl
+                                        <ChoiceGroup
                                             size="sm"
                                             full-width
-                                            class="export-dialog__choice-seg"
-                                            indicator-class="bg-[var(--export-trough-paper)]"
+                                            class="export-dialog__choice-group"
                                             item-class="px-2"
                                             :aria-label="localized(option.title)"
                                             :model-value="String(activeOptionValues[option.key] ?? option.default)"
@@ -1008,7 +1009,7 @@ function onUpdateOpen(nextOpen: boolean): void {
     font-variant-numeric: tabular-nums;
 }
 
-/* 加载与失败态维持成书台基准高度，切换至就绪态时不产生大幅闪跳 */
+/* 加载与失败态铺满固定成书台高度，切换至就绪态时零高度跳动 */
 .export-dialog__state {
     display: flex;
     flex: 1;
@@ -1016,7 +1017,7 @@ function onUpdateOpen(nextOpen: boolean): void {
     align-items: center;
     justify-content: center;
     gap: var(--space-3);
-    min-height: 460px;
+    min-height: 0;
     padding: var(--space-6);
     color: var(--text-secondary);
     font-size: var(--text-sm);
@@ -1054,7 +1055,6 @@ function onUpdateOpen(nextOpen: boolean): void {
  * 成书台双栏壳（全部颜色派生自 nb-ui 语义令牌，遵循层级轴“往上更亮”）
  * ========================================================================= */
 .export-dialog__shell {
-    --export-trough-paper: var(--bg-panel);
     --export-cover-top: color-mix(in srgb, var(--accent-main) 88%, var(--text-main));
     --export-cover-bottom: color-mix(in srgb, var(--accent-main) 70%, var(--text-main));
     --export-cover-ink: var(--text-inverse);
@@ -1076,7 +1076,6 @@ function onUpdateOpen(nextOpen: boolean): void {
 }
 
 :root[data-nb-appearance="dark"] .export-dialog__shell {
-    --export-trough-paper: color-mix(in srgb, var(--bg-input) 88%, var(--text-main) 5%);
     --export-cover-top: color-mix(in srgb, var(--accent-main) 46%, var(--bg-panel));
     --export-cover-bottom: color-mix(in srgb, var(--accent-main) 32%, var(--bg-main));
     --export-cover-ink: var(--text-main);
@@ -1666,8 +1665,9 @@ function onUpdateOpen(nextOpen: boolean): void {
     flex-direction: column;
     gap: var(--space-4);
     min-height: 0;
-    margin-right: -4px;
-    padding-right: 4px;
+    margin: -4px -8px 0 -8px;
+    padding: 4px 8px;
+    overflow-x: hidden;
     overflow-y: auto;
 }
 
@@ -1695,15 +1695,11 @@ function onUpdateOpen(nextOpen: boolean): void {
     white-space: nowrap;
 }
 
-/* ---- 3 列等宽浅槽格式瓷砖（3 格式 1 行，4–6 种扩展格式优雅折成 2 行） ---- */
-.export-dialog__format-tray {
+/* ---- 3 列等宽无底槽独立格式纸片（与下方 ChoiceGroup 材质、圆角与浮起层次统一） ---- */
+.export-dialog__format-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-    padding: 3px;
-    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 55%, transparent);
-    border-radius: calc(var(--radius-control) + 1px);
-    background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
+    gap: var(--space-3);
 }
 
 .export-dialog__format-tile {
@@ -1714,39 +1710,38 @@ function onUpdateOpen(nextOpen: boolean): void {
     justify-content: center;
     gap: 2px;
     min-width: 0;
-    min-height: 52px;
-    padding: 7px 10px;
-    border: var(--border-w) solid transparent;
-    border-radius: max(2px, calc(var(--radius-control) + 1px - var(--border-w) - 3px));
-    background-color: transparent;
+    min-height: 54px;
+    padding: 8px 10px;
+    border-width: var(--border-w);
+    border-style: solid;
+    border-radius: var(--radius-button-md);
     text-align: left;
     cursor: pointer;
     transition:
         background-color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-base) var(--ease-layout),
         border-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout);
+        color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-layout),
+        opacity var(--motion-fast) var(--ease-layout),
+        outline-color var(--motion-fast) var(--ease-layout);
 }
 
-.export-dialog__format-tile:hover:not(:disabled):not([aria-checked="true"]) {
-    background-color: var(--overlay-item-active);
+.export-dialog__format-tile:active:not(:disabled) {
+    transform: scale(0.985);
 }
 
-.export-dialog__format-tile[aria-checked="true"] {
-    border-color: color-mix(in srgb, var(--text-main) 11%, transparent);
-    background-color: var(--export-trough-paper);
-    box-shadow: var(--elevation-raised);
+.export-dialog__format-tile:hover:not(:disabled):not([aria-checked="true"]) .export-dialog__format-name {
+    color: var(--text-main);
 }
 
-.export-dialog__format-tile:focus-visible {
-    z-index: 1;
-    outline: 2px solid var(--focus-outline);
-    outline-offset: 1px;
+.export-dialog__format-tile:hover:not(:disabled):not([aria-checked="true"]) .export-dialog__format-icon {
+    color: var(--text-secondary);
 }
 
 .export-dialog__format-tile:disabled {
     cursor: not-allowed;
-    opacity: 0.48;
+    opacity: 0.45;
 }
 
 .export-dialog__format-top {
@@ -1965,10 +1960,11 @@ function onUpdateOpen(nextOpen: boolean): void {
 }
 
 .export-dialog__switch-row {
-    width: calc(100% + 16px);
+    display: flex;
+    width: auto;
     min-height: 36px;
-    margin-inline: -8px;
-    padding: 4px 8px;
+    margin-inline: -6px;
+    padding: 4px 6px;
     justify-content: space-between;
     border-radius: var(--radius-button-sm);
     transition: background-color var(--motion-fast) var(--ease-layout);
@@ -1983,9 +1979,10 @@ function onUpdateOpen(nextOpen: boolean): void {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+    width: auto;
     min-height: 36px;
-    margin-inline: -8px;
-    padding: 4px 8px;
+    margin-inline: -6px;
+    padding: 4px 6px;
     border-radius: var(--radius-button-sm);
 }
 
@@ -1997,14 +1994,14 @@ function onUpdateOpen(nextOpen: boolean): void {
     line-height: 20px;
 }
 
-.export-dialog__choice-seg {
+.export-dialog__choice-group {
     flex-shrink: 0;
     width: 262px;
 }
 
 .export-dialog__choice-select {
     flex-shrink: 0;
-    width: 236px;
+    width: 262px;
 }
 
 /* ---- 右栏底部动作条（仅在右栏内起止，状态槽常驻零跳动） ---- */
@@ -2224,7 +2221,7 @@ function onUpdateOpen(nextOpen: boolean): void {
         gap: 6px;
     }
 
-    .export-dialog__choice-seg,
+    .export-dialog__choice-group,
     .export-dialog__choice-select {
         width: 100%;
     }
@@ -2252,6 +2249,10 @@ function onUpdateOpen(nextOpen: boolean): void {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .export-dialog__format-tile:active:not(:disabled) {
+        transform: none;
+    }
+
     .export-phase-enter-active,
     .export-phase-leave-active,
     .export-book__inner-sheet,

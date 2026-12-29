@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "t05-batch1-verify",
+    "answerId": "20261229T130112207Z-9377e278",
+    "artifactVersion": 3,
+    "contentHash": "23bad84cc6c422377c686727c7997d21d8505f3e7115e2852d75734f5579e138",
+    "submittedAt": "2026-12-29T13:01:11.976Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t05-b1-v3-merge": "revise"
+    },
+    "comments": {
+        "t05-b1-v3-merge": "[图 1]红线方框标出来的这些地方有点丑。这里打回去重新设计。我记得之前是不是出过评审稿的？出过设计稿的。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261229T130112207Z-9377e278/1.png",
+            "questionId": "t05-b1-v3-merge",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 242433,
+            "width": 1480,
+            "height": 1126
+        }
+    ]
+}

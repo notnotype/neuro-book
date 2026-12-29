@@ -11,7 +11,7 @@ Agent 对话的纯视图：会话的头、消息流、待处理区、输入框�
 
 ## 布局
 
-自上而下：头、消息流、停靠区或一行待处理汇总（见 [`AgentDock`](wizard/AgentDock.md) 与 [`AgentWorkTray`](work/AgentWorkTray.md)）、输入框、状态栏。整页使用白纸底色（`--panel-surface`），宽屏下正文流、一行待处理条、输入框与状态栏统一封顶 780px 居中，窄至 300px 时自动收窄。bot 档里没有派出去的活时停靠区默认先收成安静的一行，点了再就地展开；有派出去的活时由 `AgentWorkTray` 收成一行汇总，选择题与单次非改稿审批点开就地答，派出去的改稿与设定入库点了进委托单详情。根节点是尺寸容器：停靠区的 40% 限高相对它。会话列表不在视图里：嵌入页面的左栏或下拉用单独导出的 [`AgentSessionList`](AgentSessionList.md)，由宿主摆放。头与输入框固定，消息流占据剩余高度并独立滚动；头与消息流、消息流与输入框之间没有底色与横线，消息流离开顶部后顶端 16px 渐隐。
+自上而下：头、消息流、停靠区或一行待处理汇总（见 [`AgentDock`](wizard/AgentDock.md) 与 [`AgentWorkTray`](work/AgentWorkTray.md)）、输入框、状态栏。整页使用白纸底色（`--panel-surface`），宽屏下正文流、一行待处理条、输入框与状态栏统一封顶 780px 居中，窄至 300px 时自动收窄；对话作用域内统一采用克制分层的器物圆角（面板与输入框外框 `--radius-panel: 12px`、菜单 `10px`、消息与错误气泡 `10px`、控件 `--radius-control: 8px`、小按钮 `--radius-button-sm: 6px`、浮窗 `14px`）。bot 档里没有派出去的活时停靠区默认先收成安静的一行，点了再就地展开；有派出去的活时由 `AgentWorkTray` 收成一行汇总，选择题与单次非改稿审批点开就地答，派出去的改稿与设定入库点了进委托单详情。根节点是尺寸容器：停靠区的 40% 限高相对它。会话列表不在视图里：嵌入页面的左栏或下拉用单独导出的 [`AgentSessionList`](AgentSessionList.md)，由宿主摆放。头与输入框固定，消息流占据剩余高度并独立滚动；头与消息流、消息流与输入框之间没有底色与横线，消息流离开顶部后顶端 16px 渐隐。
 
 头由 [`AgentConversationHead`](head/AgentConversationHead.md) 画：`headAlign: "center"`（缺省）三列居中；`headAlign: "start"` 为白纸第一行（44px 高、无底色无横线），圆角方头像、名字与 `#head-after` 切换紧挨靠左连成一组。给了 `headTargets` 时各段送到视图之外（工作台面板头的标题区），内容顶上不画头；位置来了又走时头不重建，开着的会话列表与菜单不丢。
 

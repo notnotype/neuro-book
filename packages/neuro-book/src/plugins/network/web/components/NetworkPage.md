@@ -9,7 +9,7 @@
 
 ## 布局
 
-单列，内容列由设置窗口封顶。代理方式是一行标题加三段的 `SegmentedControl`，在卡片外面：它管着下面整张卡片。卡片是 [`SettingsGroup`](../../../../ui/settings/SettingsGroup.md)，第一行是路线图：这台电脑、代理、外面三站，经代理时两段虚线往外走，不经时中间一站让开、线接成实线；图是装饰（`aria-hidden`），同样的意思写在图下一句。其余是 [`SettingsRow`](../../../../ui/settings/SettingsRow.md) 与 [`SettingsActionRow`](../../../../ui/settings/SettingsActionRow.md)，控件右缘对齐；代理地址是单行输入（随行宽收窄，最宽 280px）。小字任意处折行，390 宽与英文下不撑出页面。
+单列，内容列由设置窗口封顶。代理方式是一行标题加三项独立选块的 `ChoiceGroup`，在卡片外面：它管着下面整张卡片。卡片是 [`SettingsGroup`](../../../../ui/settings/SettingsGroup.md)，第一行是路线图：这台电脑、代理、外面三站，经代理时两段虚线往外走，不经时中间一站让开、线接成实线；图是装饰（`aria-hidden`），同样的意思写在图下一句。其余是 [`SettingsRow`](../../../../ui/settings/SettingsRow.md) 与 [`SettingsActionRow`](../../../../ui/settings/SettingsActionRow.md)，控件右缘对齐；代理地址是单行输入（随行宽收窄，最宽 280px）。小字任意处折行，390 宽与英文下不撑出页面。
 
 ## 交互
 

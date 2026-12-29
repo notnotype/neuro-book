@@ -6,7 +6,8 @@
  *
  * 校验同作品信息对话框：能事先防住的（没选模板、书名空着）让按钮不可用，提交之后才知道的失败由宿主经 `status` 写在页脚状态行。
  */
-import {Button, Field, Input, ModalDialog, SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
+import {Button, Field, FilterBar, Input, ModalDialog, Select, Switch} from "@notnotype/nb-ui/components";
+import type {FilterBarOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import ColorSwatches from "nbook/ui/color/ColorSwatches.vue";
 import {computed, nextTick, ref, useId, watch} from "vue";
@@ -92,7 +93,21 @@ const opened = ref({location: ""});
 
 const localized = (value: {readonly "zh-CN": string; readonly "en-US": string}): string => textOf(value, port.locale.value);
 
+const FILTER_ICONS: Readonly<Record<StudioFilter, string>> = {
+    all: "i-lucide-layout-grid",
+    novel: "i-lucide-book-open",
+    sample: "i-lucide-book-marked",
+    extension: "i-lucide-puzzle",
+};
+
 const filters = computed(() => availableFilters(props.templates ?? []));
+const filterOptions = computed<FilterBarOption[]>(() =>
+    filters.value.map((value) => ({
+        value,
+        label: filterLabel(value),
+        iconClass: FILTER_ICONS[value],
+    })),
+);
 const shown = computed(() => filterTemplates(props.templates ?? [], filter.value));
 const selected = computed(() => props.templates?.find((template) => template.id === selectedId.value) ?? null);
 const accent = computed(() => selected.value?.accent.color ?? "#6b7280");
@@ -370,10 +385,10 @@ const canNext = computed(() => {
                                 <Button variant="secondary" size="sm" data-studio-retry @click="emit('retry-templates')">{{ text('studio.retry') }}</Button>
                             </div>
                             <template v-else>
-                                <SegmentedControl
+                                <FilterBar
                                     :model-value="filter"
-                                    :options="filters.map((value) => ({value, label: filterLabel(value)}))"
-                                    variant="pill"
+                                    :options="filterOptions"
+                                    size="sm"
                                     :aria-label="text('studio.filtersLabel')"
                                     data-studio-filters
                                     @update:model-value="(value) => onFilter(String(value))"
