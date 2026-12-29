@@ -877,10 +877,35 @@ describe("SwarmLiveGraph 四层裂变几何与分组引擎", () => {
             expect(pn.node.actionText).not.toContain("独立审计通过");
         }
 
-        // S2：git 不可用且保留 fetchedAt（8s 前）时，Chief 展示“git 暂不可用 · 沿用 8s 前”并挂上 gitError
+        // S2 + R6：git 不可用且保留 fetchedAt（8s 前）时，Chief 展示“git 暂不可用 · 沿用 8s 前”并挂上 gitError；
+        // 且无在动会话时绝不把历史分支框或“未归组提交”框算作“并行推进”团队
         const chiefNode = layoutFoldedBranches.placedNodes.get("chief")!.node;
         expect(chiefNode.footRightText).toContain("git 暂不可用 · 沿用 8s 前");
         expect(chiefNode.footRightTitle).toBe("git 读不出最近的分支");
+        expect(chiefNode.actionText).toContain("当前无在动团队（共 3 组）");
+        expect(layoutFoldedBranches.headerSummary).toContain("当前无在动团队 · 共 3 组");
+
+        // R6：仅有 1 个团队含真实在动会话、另有未归组分支框与已交稿无在动团队时，推进中团队严格统计为 1 团（共 4 组），绝不虚报 4 团并行
+        const oneActiveTeamLayout = buildSwarmLiveGraph({
+            scope: {kind: "repo"},
+            nowData: {
+                waitingForOwner: [],
+                workingNow: [makeLiveAgent("ag-t0", {workId: "w00076-ui-fidelity-and-ux-overhaul", swarmWorkId: "w00076-ui-fidelity-and-ux-overhaul", nodeId: "S0-Board"})],
+                recentDelivered: fiveBranches,
+                deliveredTotal: 5,
+                swarms: [],
+                sources: {
+                    orca: {available: true, error: null, fetchedAt: "2026-12-29T15:59:58Z"},
+                    git: {available: true, error: null, fetchedAt: "2026-12-29T15:59:55Z"},
+                    records: {fetchedAt: "2026-12-29T15:59:50Z"},
+                },
+            },
+            swarmStatesByWork: new Map([["w00076-ui-fidelity-and-ux-overhaul", swarmW76]]),
+            works: WORKS,
+            nowMs: NOW_MS,
+        });
+        expect(oneActiveTeamLayout.placedNodes.get("chief")!.node.actionText).toContain("1 团推进中（共 3 组） · 1 代理在动");
+        expect(oneActiveTeamLayout.headerSummary).toContain("1 团推进中（共 3 组） · 1 代理在动");
 
         // M2：传入已消失的节点 ID 时，computeGraphFocusSets 必须返回 null，绝不让全图变淡锁死
         expect(computeGraphFocusSets(layoutFoldedBranches, "agent:already-gone")).toBeNull();

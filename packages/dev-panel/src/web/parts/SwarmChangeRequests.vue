@@ -11,7 +11,7 @@ import {
     type SwarmApiStateData,
 } from "../host/swarm.js";
 
-/** 蜂群页右上角的“原语申购与变更”浮层：只列出每条变更走到哪一步，不提供批准、暂缓、拒绝。契约见同名 .md。 */
+/** 蜂群页右上角的“组件与范围变更申请”浮层：只列出每条变更走到哪一步，不提供批准、暂缓、拒绝。契约见同名 .md。 */
 const props = defineProps<{
     data: SwarmApiStateData;
     open: boolean;

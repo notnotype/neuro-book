@@ -190,6 +190,8 @@ export type SwarmGraphLayout = {
     placedNodes: Map<string, PlacedGraphNode>;
     nodeList: PlacedGraphNode[];
     edges: SwarmGraphEdge[];
+    /** 单 Work 作用域尚未拿到 swarmData 时的加载占位标识（供控制器区分真实消失与初始等待）。 */
+    isPendingPlaceholder?: boolean;
 };
 
 export type BuildSwarmGraphInput = {
@@ -756,8 +758,8 @@ function makeSwarmTopologyNode(opts: {
     );
     const primarySlice = activeSlices[0] ?? null;
     const taskId = primarySlice?.sourceTaskId ?? extractTaskRefFromNode(swarmData, node.nodeId);
-    const checkoutKey = liveAgent?.checkoutKey ?? primarySlice?.worktreeName ?? node.executionRef.workspace ?? null;
-    const branch = liveAgent?.branch ?? primarySlice?.branch ?? node.executionRef.branch ?? null;
+    const checkoutKey = liveAgent?.checkoutKey ?? primarySlice?.worktreeName ?? node.executionRef?.workspace ?? null;
+    const branch = liveAgent?.branch ?? primarySlice?.branch ?? node.executionRef?.branch ?? null;
     const diff = diffFromCache(checkoutKey, diffByCheckoutKey);
 
     const conciseTitle = node.title.replace(/（已交付[^）]*）/gu, "").trim() || node.title;
@@ -1320,10 +1322,11 @@ function buildWorkScopeDrafts(opts: {
         .filter((a) => a.workId === workId || a.swarmWorkId === workId)
         .sort(compareLiveAgentsStably);
 
+    const knownNodeIds = new Set(swarmData.snapshot.nodes.map((n) => n.nodeId));
     const agentByNodeId = new Map<string, LiveAgent>();
     const untrackedAgents: LiveAgent[] = [];
     for (const ag of allLiveAgents) {
-        if (ag.swarmWorkId === workId && ag.nodeId && !agentByNodeId.has(ag.nodeId)) {
+        if (ag.swarmWorkId === workId && ag.nodeId && knownNodeIds.has(ag.nodeId) && !agentByNodeId.has(ag.nodeId)) {
             agentByNodeId.set(ag.nodeId, ag);
         } else {
             untrackedAgents.push(ag);
@@ -1549,7 +1552,11 @@ function applySquadBranchFolding(opts: {
     if (branches.length === 0) return;
 
     const isExpanded = expandedBranchSquadIds.has(draft.baseId) || expandedBranchSquadIds.has(draft.id);
-    const defaultSlot = Math.max(0, GRAPH_METRICS.defaultVisibleBranchesPerSquad - draft.colBIds.length);
+    // 左列仅 1 张活跃/待拍板卡且右列尚无交稿卡时默认配 1 条最新分支保持单行紧凑高度，其余情况默认最多 2 条，超出全部收进 `+N 条` 胶囊
+    const baseCap = draft.colAIds.length === 1 && draft.colBIds.length === 0
+        ? 1
+        : GRAPH_METRICS.defaultVisibleBranchesPerSquad;
+    const defaultSlot = Math.max(0, baseCap - draft.colBIds.length);
     const limit = isExpanded ? branches.length : defaultSlot;
     const visible = branches.slice(0, limit);
     const hidden = branches.slice(limit);
@@ -1980,6 +1987,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
     // M5：当 scope.kind === "work" 且 swarmData 尚未加载或失败时，严禁静默回退到全仓视图用其它 Work 冒充！
     let nodesById: Map<string, SwarmGraphNode>;
     let drafts: SquadDraft[];
+    let isPendingPlaceholder = false;
     if (input.scope.kind === "work") {
         if (input.swarmData) {
             const sub = buildWorkScopeDrafts({
@@ -1997,6 +2005,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             const ph = buildPendingWorkScopePlaceholder(input.scope.workId);
             nodesById = ph.nodesById;
             drafts = ph.drafts;
+            isPendingPlaceholder = true;
         }
     } else {
         const repoBuilt = buildRepoScopeDrafts({
@@ -2187,20 +2196,28 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
 
     const totalSquadsBottom = Math.max(260, cursorY - GRAPH_METRICS.squadGap);
     const terminalX = maxSquadRight + GRAPH_METRICS.corridorGap;
-    // S1：终站锚定在上方固定位，使 1440×900 首屏始终完整呈现全部专家团、底部独立会话与「合入 master」终站！
+    // S1 + R4：终站锚定在画布右上方，配合右列分支默认收拢，常规 <= 7 组可在 1440×900 首屏内完整呈现；
+    // 同时保持 65% 字号可读缩放下界，当并发组数继续增多超出单屏高度时不缩破下界，末尾卡片经拖拽或滚轮浏览。
     const gate3Y = 44;
     const masterY = gate3Y + GRAPH_METRICS.gate3H + GRAPH_METRICS.terminalGapY;
     const worldH = Math.max(460, totalSquadsBottom + 24, masterY + GRAPH_METRICS.masterH + 28);
     const worldW = terminalX + GRAPH_METRICS.terminalW + 28;
 
-    // 汇总实时计数以填充第 1 层 NeuroBook Chief 与第 4 层终站（M3：deliveredNodes 严格只认 kind === "delivered" 真实交稿节点）
+    // 汇总实时计数以填充第 1 层 NeuroBook Chief 与第 4 层终站（M3 + R6：activeSquadCount 严格只统计含真实在动会话的专家团，不含历史分支组与未归组框）
     const allMemberNodes = [...placedNodes.values()].map((p) => p.node);
     const activeWorkerNodes = allMemberNodes.filter((n) => n.tone === "running" || n.tone === "quiet");
     const snapshotWorkerNodes = allMemberNodes.filter((n) => n.tone === "snapshot");
     const quietWorkerNodes = allMemberNodes.filter((n) => n.tone === "quiet");
     const gateNodes = allMemberNodes.filter((n) => n.kind === "gate");
     const deliveredNodes = allMemberNodes.filter((n) => n.kind === "delivered");
-    const activeSquadCount = placedSquads.filter((s) => !s.folded).length;
+    const totalGroupCount = placedSquads.length;
+    const activeSquadCount = placedSquads.filter((ps) => {
+        if (ps.folded || ps.standbyOnly || ps.id.startsWith("repo-unmatched-")) return false;
+        return ps.memberIds.some((mid) => {
+            const n = placedNodes.get(mid)?.node;
+            return Boolean(n && n.kind === "worker" && (n.tone === "running" || n.tone === "quiet"));
+        });
+    }).length;
 
     const orcaAgeText = orcaOnline
         ? formatSourceAge(orcaFetchedAt, "Orca", nowMs)
@@ -2212,7 +2229,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             ? `git 暂不可用 · ${formatSourceAge(gitFetchedAt, "沿用", nowMs)}`
             : "git 暂不可用";
 
-    // N3：离线提示根据 gitAvailable 动态表述，绝不在 git 不可用时谎称 git 实时可用
+    // N3 + R6：离线提示根据 gitAvailable 动态表述；在线时如实区分推进中的专家团数与总分组数
     let chiefAction: string;
     if (!orcaOnline) {
         const localFallback = gitAvailable
@@ -2220,14 +2237,17 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
             : "待答评审板仍可查看，git 沿用上次快照";
         chiefAction = `连不上 Orca（${orcaError ?? "保留上次快照"}）· ${localFallback}`;
     } else if (activeWorkerNodes.length > 0) {
-        chiefAction = `正在统筹 ${Math.max(1, activeSquadCount)} 个专家团并行推进${gateNodes.length > 0 ? `，${gateNodes.length} 项等你拍板` : ""}`;
+        const squadClause = activeSquadCount > 0
+            ? `${activeSquadCount} 团推进中（共 ${totalGroupCount} 组）`
+            : `独立会话运行中（共 ${totalGroupCount} 组）`;
+        chiefAction = `${squadClause} · ${activeWorkerNodes.length} 代理在动${gateNodes.length > 0 ? ` · ${gateNodes.length} 项等你拍板` : ""}`;
     } else if (gateNodes.length > 0 || deliveredNodes.length > 0) {
-        const parts: string[] = ["当前 0 代理在动"];
+        const parts: string[] = [`当前无在动团队（共 ${totalGroupCount} 组）`, "0 代理在动"];
         if (gateNodes.length > 0) parts.push(`${gateNodes.length} 项待拍板`);
         if (deliveredNodes.length > 0) parts.push(`${deliveredNodes.length} 份已交稿待验收`);
         chiefAction = parts.join(" · ");
     } else {
-        chiefAction = "当前 0 代理在动 · 全仓工作树空闲待命";
+        chiefAction = "当前无在动团队 · 0 代理在动 · 全仓工作树空闲待命";
     }
 
     const chiefTone: SwarmGraphTone = !orcaOnline
@@ -2749,22 +2769,19 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         flow: false,
     });
 
-    // 顶部岛头单行状态摘要
+    // 顶部岛头单行状态摘要（R6：严格区分有在动会话的推进中专家团数与总分组数）
     let headerSummary: string;
     if (!orcaOnline) {
         headerSummary = `连不上 Orca${snapshotWorkerNodes.length > 0 ? ` · 保留 ${snapshotWorkerNodes.length} 快照` : ""} · ${gitAgeText}`;
     } else if (input.scope.kind === "work") {
-        const activeTeams = placedSquads.filter((s) => !s.folded && !s.standbyOnly).length;
-        const standbyTeams = placedSquads.length - activeTeams;
-        const parts = [`${activeTeams} 团推进`];
-        if (standbyTeams > 0) parts.push(`${standbyTeams} 团待命`);
-        if (activeWorkerNodes.length > 0) parts.push(`${activeWorkerNodes.length} 代理在动`);
-        else parts.push("0 代理在动");
-        headerSummary = parts.join(" · ");
+        const squadPart = activeSquadCount > 0
+            ? `${activeSquadCount} 团推进中（共 ${totalGroupCount} 组）`
+            : `当前无在动团队 · 共 ${totalGroupCount} 组`;
+        headerSummary = `${squadPart} · ${activeWorkerNodes.length} 代理在动`;
     } else {
         headerSummary = activeWorkerNodes.length > 0
-            ? `${Math.max(1, activeSquadCount)} 团并行 · ${activeWorkerNodes.length} 代理在动 · ${orcaAgeText}`
-            : `0 代理在动${deliveredNodes.length > 0 ? ` · ${deliveredNodes.length} 份已交稿待验收` : ""}${gateNodes.length > 0 ? ` · ${gateNodes.length} 项待拍板` : ""}`;
+            ? `${activeSquadCount > 0 ? `${activeSquadCount} 团推进中（共 ${totalGroupCount} 组）` : `共 ${totalGroupCount} 组`} · ${activeWorkerNodes.length} 代理在动 · ${orcaAgeText}`
+            : `当前无在动团队 · 共 ${totalGroupCount} 组 · 0 代理在动${deliveredNodes.length > 0 ? ` · ${deliveredNodes.length} 份待验收` : ""}${gateNodes.length > 0 ? ` · ${gateNodes.length} 项待拍板` : ""}`;
     }
 
     // 键盘 ↑/↓ 切换节点顺序：按专家团从上到下组内节点 → 独立验收 → 合入 master → Chief
@@ -2797,6 +2814,7 @@ export function buildSwarmLiveGraph(input: BuildSwarmGraphInput): SwarmGraphLayo
         placedNodes,
         nodeList: [...placedNodes.values()],
         edges,
+        isPendingPlaceholder,
     };
 }
 

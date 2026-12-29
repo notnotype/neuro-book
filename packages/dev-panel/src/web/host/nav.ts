@@ -85,7 +85,7 @@ export function describeSwarmPosture(swarm: SwarmSummary): string {
     } else if (swarm.readyCrCount > 0) {
         parts.push(`${swarm.readyCrCount} 项变更等待拍板`);
     } else if (swarm.auditCrCount > 0) {
-        parts.push(`${swarm.auditCrCount} 项原语待审计查重`);
+        parts.push(`${swarm.auditCrCount} 项变更申请待核对`);
     }
     return parts.join(" · ");
 }

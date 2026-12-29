@@ -30,7 +30,7 @@ import {
 } from "../host/swarm.js";
 
 /**
- * R2 右侧滑出宽幅实景检视抽屉（690px ⇄ 1060px 扩宽审片 + ↑/↓ 免关抽屉连翻 + 16:10 0ms 瞬切舞台 + 底部 L2 工程详情标签）。
+ * R2 右侧滑出宽幅实景检视抽屉（690px ⇄ 1060px 扩宽审片 + ↑/↓ 免关抽屉切换 + 16:10 原地切图舞台 + 底部 L2 工程详情标签）。
  * 契约见同名 .md（受控零件 state:local，耦合度 0）。
  */
 const props = withDefaults(defineProps<{
@@ -265,7 +265,7 @@ const evidenceSideOptions = computed<ViewSwitchOption[]>(() => {
 
 const compareModeOptions = computed<ViewSwitchOption[]>(() => {
     const opts: ViewSwitchOption[] = [
-        {value: "flip", label: "0ms 瞬切", iconClass: "i-lucide-layers", testId: "compare-mode-instant"},
+        {value: "flip", label: "原地切图", iconClass: "i-lucide-layers", testId: "compare-mode-instant"},
         {value: "split", label: "并排对照", iconClass: "i-lucide-columns-2", testId: "compare-mode-side"},
     ];
     if (protoCandidates.value.length > 0) {
@@ -300,7 +300,7 @@ function onSelectL2Tab(val: ViewSwitchValue): void {
     }
 }
 
-/** R2-3：关联该节点的原语申购（优先返回尚未拍板的待批申购，避免拍完第 1 条挡住同节点第 2 条）。 */
+/** R2-3：关联该节点的变更申请（优先返回尚未拍板的待批申请，避免拍完第 1 条挡住同节点第 2 条）。 */
 const relatedReadyCr = computed(() => {
     if (!node.value) return null;
     return pickRelatedNodeChangeRequest(
@@ -408,7 +408,7 @@ function stepNode(delta: -1 | 1): void {
     emit("select-node", nodes.value[nextIdx]!.nodeId);
 }
 
-/** S04：0ms 瞬切（仅翻转预挂载图像的 visibility，零闪烁零过渡）。 */
+/** S04：原地切图（仅翻转预挂载图像的 visibility，零闪烁零过渡）。 */
 function flipInstant(): void {
     if (!hasVisualStage.value) return;
     if (compareMode.value !== "flip") {
@@ -580,7 +580,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage})
 
                     </div>
 
-                    <!-- 2A. S04 16:10 宽幅审片级 0ms 瞬切视觉舞台（有视觉证据时显示） -->
+                    <!-- 2A. S04 16:10 宽幅审片级原地切图视觉舞台（有视觉证据时显示） -->
                     <div v-if="hasVisualStage" class="flex flex-col gap-2.5" data-testid="swarm-visual-stage">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <!-- L2 ViewSwitch：面切换（2× 真机实拍 / 定案原稿 / 改造前基线，严格分离） -->
@@ -593,7 +593,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage})
                                 @update:model-value="onSelectEvidenceSide"
                             />
 
-                            <!-- L2 ViewSwitch：叠图瞬切 / 并排对照 / 4401 活原型（相邻项 0.00px 挪位） -->
+                            <!-- L2 ViewSwitch：原地切图 / 并排对照 / 4401 活原型（相邻项 0.00px 挪位） -->
                             <ViewSwitch
                                 :model-value="compareMode"
                                 size="xs"
@@ -605,11 +605,11 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage})
                             />
                         </div>
 
-                        <!-- 模式 1：刻意 0ms 瞬切叠图视口（预挂载图像层，仅切 visibility，零 transition） -->
+                        <!-- 模式 1：原地切图叠图视口（预挂载图像层，仅切 visibility，零 transition） -->
                         <div
                             v-if="compareMode === 'flip'"
                             class="stage-flip-viewport"
-                            title="点击画面或按 Space 键 0ms 切换定案原稿与 2× 真机实拍"
+                            title="点击画面或按 Space 键原地切换定案原稿与 2× 真机实拍"
                             data-testid="swarm-stage-instant"
                             @click="flipInstant"
                         >
@@ -778,7 +778,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage})
                                     </button>
                                 </div>
                                 <Button variant="ghost" size="sm" :class="SWARM_BTN_QUIET_SM" @click="compareMode = 'flip'">
-                                    卸载原型返回瞬切
+                                    卸载原型返回原地切图
                                 </Button>
                             </div>
                             <iframe
@@ -790,7 +790,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage})
                             />
                         </div>
 
-                        <!-- 舞台底注与一键 0ms 瞬切按钮 -->
+                        <!-- 舞台底注与一键原地切图按钮 -->
                         <div v-if="compareMode === 'flip'" class="flex items-center justify-between gap-3">
                             <div class="truncate text-[12px] text-[var(--text-muted)]" :title="stageCaptionText" data-testid="swarm-active-evidence-label">
                                 {{ stageCaptionText }}
@@ -801,7 +801,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage})
                                 icon-class="i-lucide-repeat"
                                 :class="`${SWARM_BTN_PAPER_SM} shrink-0 tabular-nums`"
                                 :disabled="!activeReal && !activeDesign"
-                                title="按空格键 Space 或点击画面 0ms 瞬切原稿与实拍"
+                                title="按空格键 Space 或点击画面原地切换原稿与实拍"
                                 data-testid="swarm-flip-toggle"
                                 @click="flipInstant"
                             >
@@ -1155,7 +1155,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer, hasVisualStage})
     gap: 14px;
 }
 
-/* 刻意 0ms 瞬切叠图画幅：严禁任何 transition，仅切换预挂 img 的 visibility */
+/* 原地切图叠图画幅：严禁任何 transition，仅切换预挂 img 的 visibility */
 .stage-flip-viewport {
     position: relative;
     width: 100%;

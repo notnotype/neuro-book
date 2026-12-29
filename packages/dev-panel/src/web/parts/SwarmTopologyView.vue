@@ -142,7 +142,7 @@ function pillOfTone(tone: SwarmVisualTone): string {
                     :data-selected="inspectorOpen && selectedNodeId === entry.node.nodeId ? 'true' : undefined"
                     tabindex="0"
                     role="button"
-                    :aria-label="`打开 ${entry.node.nodeId} ${entry.node.title} 16:10 0ms 瞬切审片台`"
+                    :aria-label="`打开 ${entry.node.nodeId} ${entry.node.title} 16:10 原地切图对比`"
                     :data-testid="`swarm-gallery-card-${entry.node.nodeId}`"
                     @click="emit('inspect-node', entry.node.nodeId)"
                     @keydown.enter.prevent="emit('inspect-node', entry.node.nodeId)"
@@ -172,7 +172,7 @@ function pillOfTone(tone: SwarmVisualTone): string {
                             <span class="tabular">
                                 {{ cleanTeamShortCode(entry.node.parentTeamId) }} · {{ entry.shot.totalReal }} 张 2× 真机图 / {{ entry.shot.totalDesign }} 份原稿参照
                             </span>
-                            <span class="font-medium text-[var(--accent-text,var(--accent-main))]">打开 0ms 瞬切舞台</span>
+                            <span class="font-medium text-[var(--accent-text,var(--accent-main))]">打开原地切图对比</span>
                         </div>
                     </div>
                 </article>

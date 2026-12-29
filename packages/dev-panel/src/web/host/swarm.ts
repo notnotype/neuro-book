@@ -292,8 +292,8 @@ export function isNodeEligibleForFinalMerge(node: NodeLiveState, snap: SwarmStat
 }
 
 /**
- * R2-3：为检视抽屉挑选当前节点关联的原语申购或范围变更提案：
- * 1) 第一遍优先返回尚未拍板（无 `ok` 回执且无在途 `accepted/routed` 审批指令）且已过查重可立即批准的提案，避免拍完第 1 条挡住同节点第 2 条；
+ * R2-3：为检视抽屉挑选当前节点关联的组件与范围变更申请：
+ * 1) 第一遍优先返回尚未拍板（无 `ok` 回执且无在途 `accepted/routed` 审批指令）且已核对可立即批准的提案，避免拍完第 1 条挡住同节点第 2 条；
  * 2) 第二遍回退返回带近期回执或在途指令的提案，确保刚拍完时原地回执依然可见。
  */
 export function pickRelatedNodeChangeRequest(
@@ -609,7 +609,7 @@ function extractSemanticTokensFromLabel(label: string): string[] {
 }
 
 /**
- * M4：为 0ms 瞬切与并排对照在目标候选列表中寻找同场景配对项：
+ * M4：为原地切图与并排对照在目标候选列表中寻找同场景配对项：
  * 1) 归一化场景键精确相等（同主题优先 → 跨主题回退）；
  * 2) 复合文件名词元或图集语义词元完整命中（同主题优先 → 跨主题回退）；
  * 3) 无同场景项时返回 `{index: -1, exactScene: false}`，供界面显式提示「无同场景定案原稿」。

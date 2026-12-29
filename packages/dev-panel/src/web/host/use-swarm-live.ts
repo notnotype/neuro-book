@@ -79,7 +79,14 @@ export type SwarmLiveController = {
     refreshDiff: () => void;
     copyText: (text: string) => Promise<void>;
     handleKeydown: (event: KeyboardEvent) => void;
+    /** 供宿主在切换作用域/视图或主动收起分组时包裹状态变更，同步换算或静默清空选中，绝不误报“会话已结束”（R1）。 */
+    runUserLayoutChange: (mutate: () => void) => void;
 };
+
+function stripWorkPrefix(id: string): string {
+    const sep = id.indexOf("::");
+    return sep >= 0 ? id.slice(sep + 2) : id;
+}
 
 function isTargetInLayout(layout: SwarmGraphLayout, targetId: string): boolean {
     if (targetId.startsWith("squad:")) {
@@ -124,11 +131,16 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
     let lastSelectedMeta: {
         id: string;
         sessionId: string | null;
+        swarmWorkId: string | null;
+        swarmNodeId: string | null;
+        squadWorkId: string | null;
+        strippedSquadBaseId: string | null;
         title: string;
         workTag: string;
     } | null = null;
     let returnFocusTargetId: string | null = null;
     let returnFocusElement: HTMLElement | null = null;
+    let userLayoutChangeDepth = 0;
 
     const onWindowPointerDown = () => {
         keyboardFocusActive = false;
@@ -158,24 +170,32 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
         return diffFetchedIsoByKey.value.get(key) ?? null;
     });
 
-    function rememberSelectedMeta(layout: SwarmGraphLayout, id: string): void {
+    function rememberSelectedMeta(curLayout: SwarmGraphLayout, id: string): void {
         if (id.startsWith("squad:")) {
-            const sq = layout.placedSquads.find((s) => s.id === id.slice(6));
+            const sq = curLayout.placedSquads.find((s) => s.id === id.slice(6));
             if (sq) {
                 lastSelectedMeta = {
                     id,
                     sessionId: null,
+                    swarmWorkId: null,
+                    swarmNodeId: null,
+                    squadWorkId: sq.squad.workId,
+                    strippedSquadBaseId: stripWorkPrefix(sq.squad.baseId),
                     title: sq.squad.name,
                     workTag: sq.squad.workTag,
                 };
             }
             return;
         }
-        const n = layout.placedNodes.get(id)?.node;
+        const n = curLayout.placedNodes.get(id)?.node;
         if (n) {
             lastSelectedMeta = {
                 id,
                 sessionId: n.sessionId,
+                swarmWorkId: n.swarmWorkId,
+                swarmNodeId: n.swarmNodeId,
+                squadWorkId: null,
+                strippedSquadBaseId: null,
                 title: n.title,
                 workTag: n.workTag,
             };
@@ -333,37 +353,80 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
         }
     });
 
-    // M2 + S10：每次图谱布局随轮询或异步详情更新时：
-    // 1) 若原选中节点 ID 消失，优先按 sessionId 自动续绑（如 agent:<sid> 升级为编排节点）；若确实已结束，清空 selectedId 恢复全景清晰并在 L2 提示；
+    function findReboundTargetId(nextLayout: SwarmGraphLayout): string | null {
+        const meta = lastSelectedMeta;
+        if (!meta) return null;
+        if (meta.strippedSquadBaseId) {
+            const matchedSquad = nextLayout.placedSquads.find(
+                (ps) =>
+                    ps.squad.workId === meta.squadWorkId
+                    && stripWorkPrefix(ps.squad.baseId) === meta.strippedSquadBaseId,
+            );
+            return matchedSquad ? `squad:${matchedSquad.id}` : null;
+        }
+        if (meta.sessionId) {
+            const bySession = nextLayout.nodeList.find((item) => item.node.sessionId === meta.sessionId);
+            if (bySession) return bySession.id;
+        }
+        if (meta.swarmWorkId && meta.swarmNodeId) {
+            const bySwarmNode = nextLayout.nodeList.find(
+                (item) =>
+                    item.node.swarmWorkId === meta.swarmWorkId
+                    && item.node.swarmNodeId === meta.swarmNodeId,
+            );
+            if (bySwarmNode) return bySwarmNode.id;
+        }
+        return null;
+    }
+
+    function reconcileSelectionWithLayout(nextLayout: SwarmGraphLayout, isUserChange: boolean): void {
+        const curId = selectedId.value;
+        if (!curId) return;
+        if (isTargetInLayout(nextLayout, curId)) {
+            rememberSelectedMeta(nextLayout, curId);
+            endedTargetNotice.value = null;
+            return;
+        }
+        const reboundId = findReboundTargetId(nextLayout);
+        if (reboundId) {
+            selectedId.value = reboundId;
+            returnFocusTargetId = reboundId;
+            rememberSelectedMeta(nextLayout, reboundId);
+            endedTargetNotice.value = null;
+            return;
+        }
+        // R1：用户主动切作用域/视图、收起分支/待命节点，或单 Work 作用域尚在加载占位时，静默清空选中，绝不误报“该会话已结束”
+        if (isUserChange || userLayoutChangeDepth > 0 || nextLayout.isPendingPlaceholder) {
+            selectedId.value = null;
+            lastSelectedMeta = null;
+            endedTargetNotice.value = null;
+            return;
+        }
+        const prevMeta = lastSelectedMeta;
+        selectedId.value = null;
+        lastSelectedMeta = null;
+        endedTargetNotice.value = {
+            title: prevMeta?.title ?? "原选中节点已结束",
+            workTag: prevMeta?.workTag ?? "状态已更新",
+            detail: "该会话已结束或分支已合入，画布已恢复全景。",
+        };
+    }
+
+    function runUserLayoutChange(mutate: () => void): void {
+        userLayoutChangeDepth += 1;
+        try {
+            mutate();
+            reconcileSelectionWithLayout(layout.value, true);
+        } finally {
+            userLayoutChangeDepth -= 1;
+        }
+    }
+
+    // M2 + R1 + S10：每次图谱布局随轮询或异步详情更新时：
+    // 1) 若原选中节点 ID 消失，优先按 sessionId / (swarmWorkId + swarmNodeId) 自动续绑；若属数据源轮询真实结束才在 L2 提示；
     // 2) 若当前打开的工作树改动统计已超过 30 秒 TTL，后台静默重取最新改动统计。
     watch(layout, (nextLayout) => {
-        const curId = selectedId.value;
-        if (curId) {
-            if (isTargetInLayout(nextLayout, curId)) {
-                rememberSelectedMeta(nextLayout, curId);
-                endedTargetNotice.value = null;
-            } else {
-                const prevSid = lastSelectedMeta?.sessionId ?? null;
-                const rebound = prevSid
-                    ? nextLayout.nodeList.find((item) => item.node.sessionId === prevSid)
-                    : undefined;
-                if (rebound) {
-                    selectedId.value = rebound.id;
-                    returnFocusTargetId = rebound.id;
-                    rememberSelectedMeta(nextLayout, rebound.id);
-                    endedTargetNotice.value = null;
-                } else {
-                    const prevMeta = lastSelectedMeta;
-                    selectedId.value = null;
-                    lastSelectedMeta = null;
-                    endedTargetNotice.value = {
-                        title: prevMeta?.title ?? "原选中节点已结束",
-                        workTag: prevMeta?.workTag ?? "状态已更新",
-                        detail: "该会话已结束或分支已合入，画布已恢复全景。",
-                    };
-                }
-            }
-        }
+        reconcileSelectionWithLayout(nextLayout, false);
 
         const ckey = activeCheckoutKey.value;
         if (ckey && !diffLoading.value && !isDiffFresh(ckey)) {
@@ -441,17 +504,21 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
     }
 
     function toggleSquadStandby(squadId: string): void {
-        const next = new Set(expandedSquadIds.value);
-        if (next.has(squadId)) next.delete(squadId);
-        else next.add(squadId);
-        expandedSquadIds.value = next;
+        runUserLayoutChange(() => {
+            const next = new Set(expandedSquadIds.value);
+            if (next.has(squadId)) next.delete(squadId);
+            else next.add(squadId);
+            expandedSquadIds.value = next;
+        });
     }
 
     function toggleSquadBranches(baseSquadId: string): void {
-        const next = new Set(expandedBranchSquadIds.value);
-        if (next.has(baseSquadId)) next.delete(baseSquadId);
-        else next.add(baseSquadId);
-        expandedBranchSquadIds.value = next;
+        runUserLayoutChange(() => {
+            const next = new Set(expandedBranchSquadIds.value);
+            if (next.has(baseSquadId)) next.delete(baseSquadId);
+            else next.add(baseSquadId);
+            expandedBranchSquadIds.value = next;
+        });
     }
 
     function toggleAllStandby(): void {
@@ -460,7 +527,9 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
             .map((ps) => ps.id);
         if (expandable.length === 0) return;
         const allOpen = expandable.every((id) => expandedSquadIds.value.has(id));
-        expandedSquadIds.value = allOpen ? new Set() : new Set(expandable);
+        runUserLayoutChange(() => {
+            expandedSquadIds.value = allOpen ? new Set() : new Set(expandable);
+        });
         options.onFitAndCenter?.();
     }
 
@@ -593,5 +662,6 @@ export function useSwarmLiveController(options: UseSwarmLiveOptions): SwarmLiveC
         refreshDiff,
         copyText,
         handleKeydown,
+        runUserLayoutChange,
     };
 }

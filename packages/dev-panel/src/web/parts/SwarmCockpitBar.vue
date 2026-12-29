@@ -66,12 +66,12 @@ const pulseDotClass = computed(() => {
 
 const crBadge = computed(() => {
     if (props.readyCrCount > 0) {
-        return {dot: "dot-review", pill: "pill-review", text: `${props.readyCrCount} 项待拍板`};
+        return {dot: "dot-review", pill: "pill-review", text: `${props.readyCrCount} 项待拍板`, shortText: `${props.readyCrCount} 项`};
     }
     if (props.auditCrCount > 0) {
-        return {dot: "dot-standby", pill: "pill-standby", text: `${props.auditCrCount} 项待核对`};
+        return {dot: "dot-standby", pill: "pill-standby", text: `${props.auditCrCount} 项待核对`, shortText: `${props.auditCrCount} 项`};
     }
-    return {dot: "dot-merged", pill: "pill-merged", text: "已清"};
+    return {dot: "dot-merged", pill: "pill-merged", text: "已清", shortText: "已清"};
 });
 
 const hasAnyCr = computed(() =>
@@ -210,7 +210,7 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
 
         <span class="header-vsep cq-hide-1040" aria-hidden="true" />
 
-        <!-- 运行状态与剩余调用次数触发胶囊 -->
+        <!-- 运行状态与剩余调用次数触发胶囊（R3：1280/1024 下显示清晰短标签「额度 242/256」而非裸数字） -->
         <Button
             variant="ghost"
             size="sm"
@@ -223,11 +223,12 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
         >
             <span class="status-dot" :class="pulseDotClass" aria-hidden="true" />
             <span class="cq-hide-1320">剩余调用次数</span>
+            <span class="cq-show-1320">额度</span>
             <span>{{ budget.availableCalls }}/{{ budget.totalCalls }}</span>
             <span class="i-lucide-chevron-down size-3 text-[var(--text-muted)]" aria-hidden="true" />
         </Button>
 
-        <!-- 组件与范围变更申请入口（仅存在申请记录时显示） -->
+        <!-- 组件与范围变更申请入口（R3：1280/1024 下显示清晰短标签「变更 4 项」） -->
         <Button
             v-if="hasAnyCr"
             variant="ghost"
@@ -240,8 +241,10 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
             @click.stop="emit('toggle-popover', 'cr')"
         >
             <span class="status-dot" :class="crBadge.dot" aria-hidden="true" />
-            <span class="cq-hide-1280">变更申请</span>
-            <span class="state-pill" :class="crBadge.pill">{{ crBadge.text }}</span>
+            <span class="cq-hide-1320">变更申请</span>
+            <span class="cq-show-1320">变更</span>
+            <span class="state-pill cq-hide-1320" :class="crBadge.pill">{{ crBadge.text }}</span>
+            <span class="state-pill cq-show-inline-1320" :class="crBadge.pill">{{ crBadge.shortText }}</span>
         </Button>
 
         <IconButton
@@ -458,14 +461,22 @@ function quotaStatusNote(status: string, note: string | null | undefined, shortL
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-warning) 44%, transparent);
 }
 
+.cq-show-1320,
+.cq-show-inline-1320 {
+    display: none !important;
+}
 @container nbdev-main (max-width: 1320px) {
+    .cockpit-inline-controls {
+        gap: 4px;
+    }
     .cq-hide-1320 {
         display: none !important;
     }
-}
-@container nbdev-main (max-width: 1280px) {
-    .cq-hide-1280 {
-        display: none !important;
+    .cq-show-1320 {
+        display: inline !important;
+    }
+    .cq-show-inline-1320 {
+        display: inline-flex !important;
     }
 }
 @container nbdev-main (max-width: 1120px) {

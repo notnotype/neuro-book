@@ -741,7 +741,7 @@ defineExpose({
                         </div>
                     </template>
 
-                    <!-- 维度 3：2× 视觉 0ms 瞬切对比舞台（直接复用经 Gate 3 验证的 SwarmVisualCompare 本体） -->
+                    <!-- 维度 3：2× 视觉原地切图对比舞台（直接复用经 Gate 3 验证的 SwarmVisualCompare 本体） -->
                     <template v-else-if="activeTab === 'visual' && swarmData && matchedSwarmNode">
                         <SwarmVisualCompare
                             ref="visualCompareRef"

@@ -396,7 +396,7 @@ const navigate = (href: string) => void router.push(href);
         <template v-else>
             <h1 tabindex="-1" class="sr-only">{{ data.topology.title || data.snapshot.title }}</h1>
 
-            <!-- 桌面宽屏：将单行 ViewSwitch、+N 待命、等你拍板、脉搏与申购直接传送入唯一 44px 岛头（彻底消灭多重顶栏） -->
+            <!-- 桌面宽屏：将单行 ViewSwitch、+N 待命、等你拍板、额度与变更申请直接传送入唯一 44px 岛头（彻底消灭多重顶栏） -->
             <Teleport v-if="headerPortalEl" :to="headerPortalEl">
                 <SwarmCockpitBar
                     v-model:active-view="activeView"
@@ -473,7 +473,7 @@ const navigate = (href: string) => void router.push(href);
                     @refresh="void handleManualRefresh()"
                 />
 
-                <!-- 右上锚定轻浮层 B：原语申购与变更审批（只读） -->
+                <!-- 右上锚定轻浮层 B：组件与范围变更申请（只读） -->
                 <SwarmChangeRequests
                     :data="data"
                     :open="openPopover === 'cr'"

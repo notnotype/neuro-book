@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ViewSwitch, type ViewSwitchOption, type ViewSwitchValue} from "@notnotype/nb-ui/components";
+import {Button, ViewSwitch, type ViewSwitchOption, type ViewSwitchValue} from "@notnotype/nb-ui/components";
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {ApiError, getJson} from "../host/api.js";
@@ -35,6 +35,7 @@ const listDetails = useAgentDetails();
 const activeMode = ref<string>(route.query.view === "list" ? "list" : "repo");
 const retryingOrca = ref(false);
 const swarmStatesByWork = shallowRef<Map<string, SwarmApiStateData>>(new Map());
+const swarmFetchedAtByWork = shallowRef<Map<string, string>>(new Map());
 const swarmErrorsByWork = shallowRef<Map<string, ApiError>>(new Map());
 const swarmLoadingByWork = shallowRef<Set<string>>(new Set());
 
@@ -96,6 +97,9 @@ function refreshSwarmStates(workIds: readonly string[], force = false): void {
                     nextStates.set(wid, res.data);
                     swarmStatesByWork.value = nextStates;
                 }
+                const nextFetched = new Map(swarmFetchedAtByWork.value);
+                nextFetched.set(wid, new Date().toISOString());
+                swarmFetchedAtByWork.value = nextFetched;
                 if (swarmErrorsByWork.value.has(wid)) {
                     const nextErrs = new Map(swarmErrorsByWork.value);
                     nextErrs.delete(wid);
@@ -245,31 +249,62 @@ const viewSwitchOptions = computed<ViewSwitchOption[]>(() => {
     return opts;
 });
 
+// R2：当蜂群详情刷新失败且当前正在显示图谱（含已有旧快照或全仓视图后台拉取失败）时，诚实给出温和失效提示与重试按钮
+const staleSwarmTrouble = computed<{
+    workIds: string[];
+    text: string;
+    detail: string;
+    retrying: boolean;
+} | null>(() => {
+    if (!isGraphMode.value) return null;
+    if (graphScope.value.kind === "work") {
+        const wid = graphScope.value.workId;
+        const cached = swarmStatesByWork.value.get(wid);
+        const err = swarmErrorsByWork.value.get(wid);
+        if (!cached || !err) return null;
+        const ts = swarmFetchedAtByWork.value.get(wid) ?? cached.snapshot.updatedAt;
+        return {
+            workIds: [wid],
+            text: `${workLabel(wid)} 蜂群状态更新失败，当前沿用${relativeTime(ts)}的数据`,
+            detail: err.message,
+            retrying: swarmLoadingByWork.value.has(wid),
+        };
+    }
+    const failedIds = activeSwarmWorkIds().filter((wid) => swarmErrorsByWork.value.has(wid));
+    if (failedIds.length === 0) return null;
+    const firstId = failedIds[0]!;
+    const firstErr = swarmErrorsByWork.value.get(firstId)!;
+    const firstCached = swarmStatesByWork.value.get(firstId);
+    const labelStr = failedIds.map((id) => workLabel(id)).join("、");
+    if (firstCached) {
+        const ts = swarmFetchedAtByWork.value.get(firstId) ?? firstCached.snapshot.updatedAt;
+        return {
+            workIds: failedIds,
+            text: `${labelStr} 蜂群状态更新失败，当前沿用${relativeTime(ts)}的数据`,
+            detail: firstErr.message,
+            retrying: failedIds.some((id) => swarmLoadingByWork.value.has(id)),
+        };
+    }
+    return {
+        workIds: failedIds,
+        text: `${labelStr} 蜂群详情读取失败，当前仅显示基础会话与分支`,
+        detail: firstErr.message,
+        retrying: failedIds.some((id) => swarmLoadingByWork.value.has(id)),
+    };
+});
+
 function onSelectMode(val: ViewSwitchValue): void {
     if (typeof val !== "string" || val === activeMode.value) return;
-    activeMode.value = val;
+    // R1：包裹在 runUserLayoutChange 内同步换算或静默清空选中项，绝不晚于 watch(layout) 误报“该会话已结束”
+    liveCtrl.runUserLayoutChange(() => {
+        activeMode.value = val;
+    });
     if (val.startsWith("work:")) {
         const wid = val.slice(5);
-        if (!swarmStatesByWork.value.has(wid)) {
+        if (!swarmStatesByWork.value.has(wid) || swarmErrorsByWork.value.has(wid)) {
             refreshSwarmStates([wid], true);
         }
     }
-    if (val === "list") {
-        return;
-    }
-    void nextTick(() => {
-        const cur = liveCtrl.selectedId.value;
-        if (!cur) return;
-        if (val.startsWith("work:") && !currentWorkSwarmData.value) return;
-        if (cur.startsWith("squad:")) {
-            const sqId = cur.slice(6);
-            if (!graphLayout.value.placedSquads.some((s) => s.id === sqId)) {
-                liveCtrl.closeInspector(false);
-            }
-        } else if (!graphLayout.value.placedNodes.has(cur)) {
-            liveCtrl.closeInspector(false);
-        }
-    });
 }
 
 // S8：在 `/now` 的 L2 监视窗点击关联申请「查看全部」时，直达该节点所属 Work 的蜂群总控台
@@ -493,39 +528,66 @@ const navigate = (href: string) => void router.push(href);
             <LoadState v-bind="loadStateOf(now)" label="正在读取此刻的代理" @retry="now.reload()" />
         </div>
 
-        <!-- 主舞台（N6 + M5 + M6：活态图谱用 v-show 保活缩放平移；Work 全景未就绪显示诚实加载/错误重试，绝不拿全仓冒充；L2 监视窗跨图谱/清单共用 Esc 收起） -->
+        <!-- 主舞台（N6 + M5 + R2 + M6：活态图谱用 v-show 保活缩放平移；Work 全景未就绪显示诚实加载/错误重试，旧数据轮询失败显示沿用提示条与重试） -->
         <div v-else class="stage-body" data-testid="now-graph-stage">
-            <!-- M5：切到单项目编排全景而对应蜂群详情仍在加载或请求失败时，展示清晰加载/错误态与重试按钮 -->
-            <div
-                v-if="isGraphMode && graphScope.kind === 'work' && !currentWorkSwarmData"
-                class="mx-auto flex flex-1 items-center justify-center p-6"
-                data-testid="now-work-swarm-loadstate"
-            >
-                <LoadState
-                    :loading="currentWorkSwarmLoading"
-                    :error="currentWorkSwarmError"
-                    :has-data="false"
-                    :label="`正在读取 ${workLabel(graphScope.workId)} 编排全景`"
-                    :subject="`${workLabel(graphScope.workId)} 的蜂群状态`"
-                    @retry="refreshSwarmStates([graphScope.workId], true)"
+            <div v-show="isGraphMode" class="flex min-h-0 min-w-0 flex-1 flex-col">
+                <!-- R2：已有旧蜂群快照后续刷新失败（或全仓后台蜂群详情读取失败）时的轻量诚实提示条 -->
+                <div
+                    v-if="staleSwarmTrouble && (graphScope.kind === 'repo' || Boolean(currentWorkSwarmData))"
+                    role="status"
+                    class="now-stale-banner"
+                    :title="staleSwarmTrouble.detail"
+                    data-testid="now-swarm-stale-banner"
+                >
+                    <span class="i-lucide-alert-circle size-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
+                    <span class="min-w-0 flex-1 truncate">
+                        {{ staleSwarmTrouble.text }}
+                    </span>
+                    <Button
+                        size="xs"
+                        variant="secondary"
+                        icon-class="i-lucide-refresh-cw"
+                        :loading="staleSwarmTrouble.retrying"
+                        class="shrink-0 bg-[var(--bg-input)] shadow-[0_0_0_1px_var(--divider)]"
+                        data-testid="now-swarm-stale-retry"
+                        @click="refreshSwarmStates(staleSwarmTrouble.workIds, true)"
+                    >
+                        重试
+                    </Button>
+                </div>
+
+                <!-- M5：切到单项目编排全景而对应蜂群详情仍在首次加载或请求失败时，展示清晰加载/错误态与重试按钮 -->
+                <div
+                    v-if="graphScope.kind === 'work' && !currentWorkSwarmData"
+                    class="mx-auto flex flex-1 items-center justify-center p-6"
+                    data-testid="now-work-swarm-loadstate"
+                >
+                    <LoadState
+                        :loading="currentWorkSwarmLoading"
+                        :error="currentWorkSwarmError"
+                        :has-data="false"
+                        :label="`正在读取 ${workLabel(graphScope.workId)} 编排全景`"
+                        :subject="`${workLabel(graphScope.workId)} 的蜂群状态`"
+                        @retry="refreshSwarmStates([graphScope.workId], true)"
+                    />
+                </div>
+
+                <!-- 主模式 A：S01 左→右活态树状裂变图谱（v-show 切到清单再切回时 100% 保留平移与缩放） -->
+                <SwarmLiveGraph
+                    v-show="graphScope.kind === 'repo' || Boolean(currentWorkSwarmData)"
+                    ref="graphRef"
+                    :layout="graphLayout"
+                    :scope-key="scopeKey"
+                    :selected-id="liveCtrl.selectedId.value"
+                    :gate-spotlight="liveCtrl.gateSpotlight.value"
+                    :retrying-orca="retryingOrca"
+                    @select="(id) => liveCtrl.selectTarget(id)"
+                    @toggle-squad-standby="(sqId) => liveCtrl.toggleSquadStandby(sqId)"
+                    @toggle-squad-branches="(baseId) => liveCtrl.toggleSquadBranches(baseId)"
+                    @toggle-gate-spotlight="liveCtrl.toggleGateSpotlight()"
+                    @retry-orca="void handleRetryOrca()"
                 />
             </div>
-
-            <!-- 主模式 A：S01 左→右活态树状裂变图谱（v-show 切到清单再切回时 100% 保留平移与缩放） -->
-            <SwarmLiveGraph
-                v-show="isGraphMode && (graphScope.kind === 'repo' || Boolean(currentWorkSwarmData))"
-                ref="graphRef"
-                :layout="graphLayout"
-                :scope-key="scopeKey"
-                :selected-id="liveCtrl.selectedId.value"
-                :gate-spotlight="liveCtrl.gateSpotlight.value"
-                :retrying-orca="retryingOrca"
-                @select="(id) => liveCtrl.selectTarget(id)"
-                @toggle-squad-standby="(sqId) => liveCtrl.toggleSquadStandby(sqId)"
-                @toggle-squad-branches="(baseId) => liveCtrl.toggleSquadBranches(baseId)"
-                @toggle-gate-spotlight="liveCtrl.toggleGateSpotlight()"
-                @retry-orca="void handleRetryOrca()"
-            />
 
             <!-- 主模式 B：保留完整的 P0 四段平铺清单视图（供平铺浏览长提交记录时一键切换） -->
             <div v-if="!isGraphMode" class="nbdev-scroll-y flex-1 px-4 py-4 sm:px-6" data-testid="now-list-stage">
@@ -740,6 +802,18 @@ const navigate = (href: string) => void router.push(href);
 }
 .now-fallback-bar::-webkit-scrollbar {
     display: none;
+}
+
+.now-stale-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    font-size: 12px;
+    color: var(--text-main);
+    background-color: color-mix(in srgb, var(--status-warning) 9%, var(--bg-panel));
+    border-bottom: 1px solid color-mix(in srgb, var(--status-warning) 26%, var(--divider));
+    flex-shrink: 0;
 }
 
 .now-pill {
