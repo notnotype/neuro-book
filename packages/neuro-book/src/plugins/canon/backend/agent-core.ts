@@ -148,7 +148,7 @@ const ENTRY_ID = /^e\d+$/u;
 export async function resolveEntry(context: Context, given: string, keys: ReadonlyMap<string, string>): Promise<{readonly id: string} | {readonly problem: string}> {
     if (given.startsWith("$")) {
         const tmp = keys.get(given.slice(1));
-        return tmp === undefined ? {problem: `没有代号 ${given}：代号由同一批前面的 create 用 key 起`} : {id: tmp};
+        return tmp === undefined ? {problem: `没有代号 ${given}：代号由同一批 create 用 key 起`} : {id: tmp};
     }
     if (ENTRY_ID.test(given)) {
         const entry = await context.call("entry", {id: given, position: context.position, mode: "actual"});
@@ -297,16 +297,14 @@ async function writeBlock(context: Context, entry: string, path: string, submitt
     return {op: {op: "set", at: {entry, path}, value: written.source, read: current.source}, ...(written.notes.length === 0 ? {} : {notes: written.notes}), ...(unchanged ? {unchanged: true as const} : {})};
 }
 
-/** 模型写的一项换成内核的操作；名字、地址与引用都在这里换成 id。 */
-async function translate(context: Context, edit: Edit, index: number, keys: Map<string, string>): Promise<Translated | {readonly problem: string}> {
+/** 模型写的一项换成内核的操作；名字、地址与引用都在这里换成 id。`keys` 在 `publishEdits` 预扫描时已收齐本批全部 `create` 的代号。 */
+async function translate(context: Context, edit: Edit, index: number, keys: ReadonlyMap<string, string>): Promise<Translated | {readonly problem: string}> {
     const at = (problem: string) => ({problem: `第 ${String(index + 1)} 项（${edit.op}）：${problem}`});
     if (edit.op === "create") {
         if (typeof edit.name !== "string" || typeof edit.kind !== "string") return at("create 要写 name 与 kind。");
-        // 没写代号的用“#第几项”：模型写的代号里不会有，不会撞上。
+        // 没写代号的用“#第几项”：预扫描阶段已登记好 `key -> tmp:${key}`，支持同批前向与双向引用。
         const key = typeof edit.key === "string" ? edit.key : `#${String(index + 1)}`;
-        if (keys.has(key)) return at(`代号“${key}”在这一批里前面已经用过；每个新条目的 key 各不相同。`);
-        const tmp = `tmp:${key}`;
-        keys.set(key, tmp);
+        const tmp = keys.get(key)!;
         let parent: string | null = null;
         if (typeof edit.parent === "string") {
             const resolved = await resolveEntry(context, edit.parent, keys);
@@ -376,6 +374,8 @@ async function translate(context: Context, edit: Edit, index: number, keys: Map<
     const entry = await resolveEntry(context, edit.entry, keys);
     if ("problem" in entry) return at(entry.problem);
     const id = entry.id;
+    // 同批新建的条目不支持再由其它项直接修改（无论是前面还是后面的 create），初值与模块/字段声明统一写在 create 里。
+    if (id.startsWith("tmp:")) return at("这一批新建的条目，初值与属性写在 create 里。");
     switch (edit.op) {
         case "delete":
         case "restore":
@@ -607,6 +607,13 @@ export async function publishEdits(context: Context, request: PublishRequest): P
         if (stale !== null) return worldFailed(stale, context.voice);
     }
     const keys = new Map<string, string>();
+    // 预扫描整批 create 的代号（agent-tools.md 输出 7）：让主文字、parent 与引用字段都能前向引用或互引同批的新建条目。
+    for (const [index, edit] of edits.entries()) {
+        if (edit.op !== "create") continue;
+        const key = typeof edit.key === "string" ? edit.key : `#${String(index + 1)}`;
+        if (keys.has(key)) return failed("bad-edit", `第 ${String(index + 1)} 项（create）：代号“${key}”在这一批里前面已经用过；每个新条目的 key 各不相同。`, {failure: {op: index}});
+        keys.set(key, `tmp:${key}`);
+    }
     const ops: EntryOp[] = [];
     // 每个操作是第几项：交回的块与现在相同的不写（不进 ops），内核回话里的操作序号要换回项号。
     const opEdits: number[] = [];

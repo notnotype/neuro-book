@@ -247,4 +247,77 @@ describe("共用状态、真修订撤销栈与编辑一拍窗口（plot.beat-edi
         expect(await store.undo("causal-net")).toBe(true);
         expect(store.beatState(MAIN_LINE)?.beats.find((b) => b.id === b1)?.text).toBe("深夜敲门");
     });
+
+    it("修改在场人物时完整保留既有的 mentioned 成员与现存成员的马甲（as），且 participants 投影不把 mentioned 混进在场栏", async () => {
+        const {reads, client, other} = await setupWorld();
+        const ids = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:p1"}, after: drafts.person("tmp:p1", "星瑕")},
+            {ref: {kind: "entry", id: "tmp:p2"}, after: drafts.person("tmp:p2", "幕后人")},
+            {ref: {kind: "entry", id: "tmp:p3"}, after: drafts.person("tmp:p3", "星瑾")},
+            {ref: {kind: "entry", id: "tmp:alias1"}, after: drafts.person("tmp:alias1", "夜行客", {sameAs: "tmp:p1"})},
+            {
+                ref: {kind: "change", id: "tmp:beat"},
+                after: drafts.change("tmp:beat", {kind: "chapter", chapter: "1", key: 1}, {
+                    text: "雨夜试探",
+                    booked: false,
+                    cast: [
+                        {who: "tmp:p1", role: "present", as: "tmp:alias1"},
+                        {who: "tmp:p2", role: "mentioned"},
+                    ],
+                }),
+            },
+        ]);
+        const p1 = ids["tmp:p1"]!;
+        const p2 = ids["tmp:p2"]!;
+        const p3 = ids["tmp:p3"]!;
+        const alias1 = ids["tmp:alias1"]!;
+        const beat = ids["tmp:beat"]!;
+
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+        expect((await store.ensureLoaded(true)).ok).toBe(true);
+
+        // participants 只投影 present 成员（不含 mentioned）。
+        expect(store.beatState(MAIN_LINE)?.beats.find((b) => b.id === beat)?.participants).toEqual(["星瑕"]);
+
+        const worldId = ref(MAIN_LINE);
+        const beatId = ref<string | null>(beat);
+        store.openBeatEditor("causal-net", beat);
+        const state = computed(() => {
+            void store.dataRevision.value;
+            return store.beatState(worldId.value);
+        });
+        const idx = computed(() => (state.value ? buildBeatIndex(state.value) : null));
+        const view = computed(() => (idx.value ? buildWorldView(idx.value, worldId.value) : null));
+        const times = computed(() => (idx.value && view.value ? solveBeatTimes(idx.value, view.value) : null));
+        const host = useRealBeatEditHost({
+            store,
+            origin: "causal-net",
+            worldId,
+            beatId,
+            state,
+            idx,
+            view,
+            times,
+            onStartPick: () => undefined,
+            onGoBeat: (id) => {
+                beatId.value = id;
+            },
+        });
+
+        // 在 UI 的在场人物栏保留星瑕并新增星瑾。
+        host.handlers.participants(["星瑕", "星瑾"]);
+        await waitUntil(
+            "在场人物更新完成",
+            () => (store.beatState(MAIN_LINE)?.beats.find((b) => b.id === beat)?.participants.length ?? 0) === 2,
+            {timeoutMs: 8000},
+        );
+
+        const rawChange = store.snapshot.value?.changes.find((c) => c.id === beat);
+        expect(rawChange?.cast).toEqual([
+            {who: p1, role: "present", as: alias1},
+            {who: p3, role: "present"},
+            {who: p2, role: "mentioned"},
+        ]);
+    });
 });

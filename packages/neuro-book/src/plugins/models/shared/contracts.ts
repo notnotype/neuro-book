@@ -30,6 +30,7 @@ export type {ConnectFailureCode} from "./connect-failure";
 export {needsModel} from "./needs-model";
 export {guideOf, PROVIDER_GUIDES} from "./provider-guides";
 export type {ProviderGuide} from "./provider-guides";
+export {isSiliconFlowEndpoint, isSiliconFlowProModel, orderSiliconFlowModels} from "./siliconflow";
 export {cnyOf, modelCost, USD_TO_CNY} from "./cny";
 export type {CnyEstimate} from "./cny";
 /** 两页的分区 id：对话的提示卡按它们打开设置并定位（docs/specs/agent/conversation.md 输出 42）。 */

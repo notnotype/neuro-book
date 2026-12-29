@@ -389,12 +389,29 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
         return matched ? {entry: matched.id} : {label: trimmed};
     }
 
-    function resolveCastInput(names: readonly string[]): NonNullable<StoryChangeDraft["cast"]> {
+    /**
+     * 把编辑窗里的在场人物名列表合成 `StoryChangeDraft["cast"]`：
+     * - 留在列表里的既有 `present` 成员原样保留（保住 `who` 与马甲 `as`）；
+     * - 原本的 `role: "mentioned"` 成员（不进在场列表）原样附回，避免 UI 编辑在场人物时静默丢失或改写为 `present`。
+     */
+    function resolveCastInput(beatId: string, names: readonly string[]): NonNullable<StoryChangeDraft["cast"]> {
         const snap = options.store.snapshot.value;
-        return names.map((name) => {
+        const existing = snap?.changes.find((item) => item.id === beatId)?.cast ?? [];
+        const labelOf = (member: NonNullable<StoryChangeDraft["cast"]>[number]): string | null =>
+            member.who !== undefined ? (snap?.entryById.get(member.who)?.name ?? member.who) : (member.label ?? null);
+        const existingPresent = existing.filter((member) => member.role !== "mentioned");
+        const preservedMentioned = existing.filter((member) => member.role === "mentioned").map((member) => ({...member}));
+        const usedPresent = new Set<number>();
+        const nextPresent: NonNullable<StoryChangeDraft["cast"]>[number][] = names.map((name) => {
+            const matchIdx = existingPresent.findIndex((member, idx) => !usedPresent.has(idx) && labelOf(member) === name);
+            if (matchIdx >= 0) {
+                usedPresent.add(matchIdx);
+                return {...existingPresent[matchIdx]!};
+            }
             const matched = snap?.entries.find((e) => e.name === name && (e.kind === ENTRY_TYPES.person || e.kind === "人物" || e.kind === ENTRY_TYPES.organization));
             return matched ? {who: matched.id, role: "present" as const} : {label: name, role: "present" as const};
         });
+        return [...nextPresent, ...preservedMentioned];
     }
 
     const handlers = {
@@ -459,7 +476,7 @@ export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
         participants: (names: string[]) => {
             const b = beat.value;
             if (!b) return;
-            void runFieldWrite("participants", bt("editParticipants"), b.id, true, (ctx) => composeSetBeatCast(ctx, b.id, resolveCastInput(names)));
+            void runFieldWrite("participants", bt("editParticipants"), b.id, true, (ctx) => composeSetBeatCast(ctx, b.id, resolveCastInput(b.id, names)));
         },
 
         place: (v: string, targetBeatId: string) =>

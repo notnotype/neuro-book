@@ -27,8 +27,10 @@ const props = withDefaults(defineProps<{
     includedInPlan?: boolean;
     /** 所属服务商是登录型：测模型鉴权失败时改写登录失效与“去重新登录”。 */
     isLogin?: boolean;
+    /** 计费方式轻提示（如硅基流动 `Pro/` 模型的“仅扣充值余额，不可用赠送代金券”），为空时不显示。 */
+    billingHint?: string;
     disabled?: boolean;
-}>(), {check: undefined, roles: () => [], displayId: "", hideId: false, includedInPlan: false, isLogin: false, disabled: false});
+}>(), {check: undefined, roles: () => [], displayId: "", hideId: false, includedInPlan: false, isLogin: false, billingHint: "", disabled: false});
 
 const emit = defineEmits<{
     (e: "toggle", enabled: boolean): void;
@@ -53,7 +55,7 @@ const shownId = computed(() => {
     const value = props.displayId !== "" ? props.displayId : props.model.id;
     return value === props.model.name ? "" : value;
 });
-const hasTags = computed(() => props.roles.length > 0 || props.model.overridden.length > 0 || props.model.origin === "manual" || props.model.unlisted);
+const hasTags = computed(() => props.roles.length > 0 || props.model.overridden.length > 0 || props.model.origin === "manual" || props.model.unlisted || props.billingHint !== "");
 
 /** 缺上下文窗口时已有“缺上下文窗口”行内按钮提醒，不再多排短横线。 */
 const windowLabel = computed(() => (props.model.contextWindow === null ? "" : tokensText(props.model.contextWindow)));
@@ -135,6 +137,7 @@ function goToKey(): void {
                     </span>
                     <template #content>
                         <span v-if="incomplete" class="model-row__tip">{{ text("models.incompleteTip") }}</span>
+                        <span v-if="billingHint !== ''" class="model-row__tip">{{ billingHint }}</span>
                         <span class="model-row__tip" data-model-facts>{{ facts }}</span>
                     </template>
                 </Tooltip>
@@ -146,6 +149,7 @@ function goToKey(): void {
                     <Transition name="model-row-fade">
                         <span v-if="model.unlisted" class="model-row__tag model-row__tag--info" data-model-unlisted>{{ text("models.unlisted") }}</span>
                     </Transition>
+                    <span v-if="billingHint !== ''" class="model-row__tag model-row__tag--warn" :title="billingHint" data-model-billing-hint>{{ billingHint }}</span>
                 </span>
                 <span v-if="missing" class="model-row__warn" :title="text('models.missing')">{{ text("models.missing") }}</span>
                 <span v-else-if="unsupported" class="model-row__warn" :title="text('models.unsupported')" data-model-unsupported>{{ text("models.unsupported") }}</span>
@@ -370,6 +374,11 @@ function goToKey(): void {
 .model-row__tag--info {
     background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-secondary);
+}
+
+.model-row__tag--warn {
+    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+    color: var(--status-warning);
 }
 
 .model-row-fade-enter-active,

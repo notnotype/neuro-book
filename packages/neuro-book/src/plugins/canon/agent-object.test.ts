@@ -361,4 +361,41 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         expect(same.details).toEqual(plain.details);
         await close();
     }, 90_000);
+
+    it("同批 create 支持主文字与字段的前向引用与双向互引；重复 key 或不存在的 $代号 被拒（输出 7）", async () => {
+        const {run, close} = await scene();
+        // 1. 前向引用（父索引在子条目之前，主文字引用后面的子条目）+ 双向互引（A 与 B 在主文字和字段上互相引用）。
+        const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "前向与互引", edits: [
+            {op: "create", key: "index", name: "学院索引", kind: "组织", text: '成员：<Ref id="$alice" />、<Ref id="$bob" />。'},
+            {op: "create", key: "alice", name: "星瑕", kind: "人物", parent: "$index", fields: {"人物.所属": "$index"}, text: '搭档是 <Ref id="$bob" />。'},
+            {op: "create", key: "bob", name: "星瑾", kind: "人物", parent: "$index", fields: {"人物.所属": "$index"}, text: '搭档是 <Ref id="$alice" />。'},
+        ]});
+        expect(built.status).not.toBe("error");
+        const ids = built.details.ids as Record<string, string>;
+        const [indexId, aliceId, bobId] = [ids.index!, ids.alice!, ids.bob!];
+
+        const indexEntry = await call(run, OBJECT_TOOL_IDS.get, {entry: indexId});
+        const aliceEntry = await call(run, OBJECT_TOOL_IDS.get, {entry: aliceId});
+        const bobEntry = await call(run, OBJECT_TOOL_IDS.get, {entry: bobId});
+        expect((indexEntry.details.text as Array<{text: string}>)[0]?.text).toContain(`<Ref id="${aliceId}"`);
+        expect((indexEntry.details.text as Array<{text: string}>)[0]?.text).toContain(`<Ref id="${bobId}"`);
+        expect((aliceEntry.details.text as Array<{text: string}>)[0]?.text).toContain(`<Ref id="${bobId}"`);
+        expect((bobEntry.details.text as Array<{text: string}>)[0]?.text).toContain(`<Ref id="${aliceId}"`);
+
+        // 2. 重复 key 在预扫描阶段即拒收。
+        const dup = await call(run, OBJECT_TOOL_IDS.edit, {title: "重复代号", version: bobEntry.details.version, edits: [
+            {op: "create", key: "dup", name: "甲", kind: "人物"},
+            {op: "create", key: "dup", name: "乙", kind: "人物"},
+        ]});
+        expect(dup).toMatchObject({status: "error", code: "bad-edit", details: {item: 2}});
+        expect(dup.text).toContain("已经用过");
+
+        // 3. 引用不存在的 $代号 被拒收并说明是同批 create 的代号。
+        const missing = await call(run, OBJECT_TOOL_IDS.edit, {title: "缺失代号", version: bobEntry.details.version, edits: [
+            {op: "create", key: "only", name: "丙", kind: "人物", text: '引用 <Ref id="$nobody" />'},
+        ]});
+        expect(missing).toMatchObject({status: "error", code: "bad-edit", details: {item: 1}});
+        expect(missing.text).toContain("$nobody 不是这一批 create 的代号");
+        await close();
+    }, 90_000);
 });

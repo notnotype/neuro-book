@@ -11,6 +11,7 @@ import {Value} from "typebox/value";
 
 import data from "./provider-guides.json";
 import {PROVIDER_GUIDES, ProviderGuideSchema} from "./provider-guides";
+import {isSiliconFlowEndpoint, isSiliconFlowProModel, orderSiliconFlowModels} from "./siliconflow";
 
 describe("拿密钥的资料（输出 14）", () => {
     it("每一条都合格：键都认识、网址都是 https、有网址就写了核实的日期与依据", () => {
@@ -23,12 +24,42 @@ describe("拿密钥的资料（输出 14）", () => {
         expect(Value.Check(ProviderGuideSchema, {name: "x", aliases: [], unknown: 1})).toBe(false);
     });
 
-    it("每一条对得上一个模板，偏好的模型都在这家的打包目录里（输出 8）", () => {
-        const templates = new Set(listTemplates().map((template) => template.id));
+    it("每一条对得上一个模板，偏好的模型都在这家的打包目录里（动态模板无打包行时跳过目录校对；硅基流动偏好不含 Pro/）（输出 8）", () => {
+        const templates = new Map(listTemplates().map((template) => [template.id, template]));
         for (const [id, guide] of Object.entries(PROVIDER_GUIDES)) {
-            expect(templates.has(id), id).toBe(true);
+            const template = templates.get(id);
+            expect(template, id).toBeDefined();
             const known = new Set(chatModels(id).map((model) => model.id));
-            for (const model of guide.prefer ?? []) expect(known.has(model), `${id}/${model}`).toBe(true);
+            if (known.size > 0) {
+                for (const model of guide.prefer ?? []) expect(known.has(model), `${id}/${model}`).toBe(true);
+            }
+            if (id === "siliconflow") {
+                expect((guide.prefer ?? []).length).toBeGreaterThan(0);
+                for (const model of guide.prefer ?? []) expect(model.toLowerCase().startsWith("pro/"), `${id}/${model}`).toBe(false);
+            }
         }
+    });
+
+    it("硅基流动识别与 Pro/ 排序辅助：按模板或 api.siliconflow.cn 识别，Pro/ 仅扣充值余额排在后面", () => {
+        expect(isSiliconFlowEndpoint("siliconflow", null)).toBe(true);
+        expect(isSiliconFlowEndpoint("blank-openai", "https://api.siliconflow.cn/v1")).toBe(true);
+        expect(isSiliconFlowEndpoint("blank-openai", "https://api.openai.com/v1")).toBe(false);
+        expect(isSiliconFlowProModel("Pro/deepseek-ai/DeepSeek-V3")).toBe(true);
+        expect(isSiliconFlowProModel("pro/Qwen/Qwen3-32B")).toBe(true);
+        expect(isSiliconFlowProModel("deepseek-ai/DeepSeek-V3")).toBe(false);
+
+        const sample = [
+            {id: "Pro/deepseek-ai/DeepSeek-V3"},
+            {id: "deepseek-ai/DeepSeek-V3"},
+            {id: "Pro/Qwen/Qwen3-32B"},
+            {id: "Qwen/Qwen3-32B"},
+        ];
+        expect(orderSiliconFlowModels(sample, true).map((item) => item.id)).toEqual([
+            "deepseek-ai/DeepSeek-V3",
+            "Qwen/Qwen3-32B",
+            "Pro/deepseek-ai/DeepSeek-V3",
+            "Pro/Qwen/Qwen3-32B",
+        ]);
+        expect(orderSiliconFlowModels(sample, false)).toEqual(sample);
     });
 });

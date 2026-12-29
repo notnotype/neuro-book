@@ -46,6 +46,32 @@ const KEYED_LOGIN: Readonly<Record<string, {readonly name: string}>> = {anthropi
  */
 export const CHATGPT_TEMPLATE = "chatgpt";
 
+/** 硅基流动中国站模板 id：OMP 打包目录刻意不收其静态模型，靠 `/models` 动态发现。 */
+export const SILICONFLOW_TEMPLATE = "siliconflow";
+
+/**
+ * OMP 打包目录刻意不收静态模型、靠服务商 `/models` 动态拉取的模板：给出官方协议与国内站默认地址，添加并填密钥后自动拉取。
+ * 若上游目录未来开始收录同 id 服务商，模板表仍只列一份。
+ */
+const DYNAMIC_TEMPLATES: readonly Template[] = [
+    {
+        id: SILICONFLOW_TEMPLATE,
+        name: "SiliconFlow",
+        group: "china",
+        logo: "siliconflow",
+        blank: false,
+        addable: true,
+        reason: null,
+        modelCount: 0,
+        regions: [],
+        routes: [{api: "openai-completions", baseUrl: "https://api.siliconflow.cn/v1"}],
+        access: "key",
+    },
+];
+const DYNAMIC_IDS = new Set(DYNAMIC_TEMPLATES.map((template) => template.id));
+
+export const isDynamicTemplate = (id: string): boolean => DYNAMIC_IDS.has(id);
+
 let table: readonly Template[] | undefined;
 
 function reasonOf(id: string, access: string, routes: Template["routes"]): Template["reason"] {
@@ -56,28 +82,32 @@ function reasonOf(id: string, access: string, routes: Template["routes"]): Templ
 }
 
 export function listTemplates(): readonly Template[] {
-    table ??= [
-        ...listCatalog()
-            .filter((provider) => provider.models.some((model) => model.wire !== null) || ALWAYS_LISTED.has(provider.id))
-            .map((provider): Template => {
-                const routes = templateRoutes(provider.id).map((route) => ({...route}));
-                const keyed = KEYED_LOGIN[provider.id];
-                const access = keyed === undefined ? provider.access : "key";
-                const reason = reasonOf(provider.id, access, routes);
-                return {
-                    id: provider.id,
-                    name: keyed?.name ?? provider.name,
-                    group: GROUPS[provider.id] ?? "other",
-                    logo: provider.id,
-                    blank: false,
-                    addable: reason === null,
-                    reason,
-                    modelCount: chatModels(provider.id).length,
-                    regions: [...(REGIONS[provider.id] ?? [])].map((region) => ({...region})),
-                    routes,
-                    access: access === "login" ? "login" : access === "keyless" ? "keyless" : "key",
-                };
-            }),
+    if (table !== undefined) return table;
+    const fromCatalog = listCatalog()
+        .filter((provider) => provider.models.some((model) => model.wire !== null) || ALWAYS_LISTED.has(provider.id))
+        .map((provider): Template => {
+            const routes = templateRoutes(provider.id).map((route) => ({...route}));
+            const keyed = KEYED_LOGIN[provider.id];
+            const access = keyed === undefined ? provider.access : "key";
+            const reason = reasonOf(provider.id, access, routes);
+            return {
+                id: provider.id,
+                name: keyed?.name ?? provider.name,
+                group: GROUPS[provider.id] ?? "other",
+                logo: provider.id,
+                blank: false,
+                addable: reason === null,
+                reason,
+                modelCount: chatModels(provider.id).length,
+                regions: [...(REGIONS[provider.id] ?? [])].map((region) => ({...region})),
+                routes,
+                access: access === "login" ? "login" : access === "keyless" ? "keyless" : "key",
+            };
+        });
+    const existing = new Set(fromCatalog.map((template) => template.id));
+    table = [
+        ...fromCatalog,
+        ...DYNAMIC_TEMPLATES.filter((template) => !existing.has(template.id)),
         {id: CHATGPT_TEMPLATE, name: "ChatGPT", group: "international", logo: "openai", blank: false, addable: true, reason: null, modelCount: chatModels("openai").length, regions: [], routes: [{api: "openai-responses", baseUrl: CHATGPT_API_BASE}], access: "login"},
         // 本机服务不要密钥（access: keyless），addProvider 据此建出 auth: none；别的空白模板都要密钥。
         ...BLANK_TEMPLATES.map((id): Template => ({id, name: id, group: "custom", logo: null, blank: true, addable: true, reason: null, modelCount: 0, regions: [], routes: [], access: id === "blank-local" ? "keyless" : "key"})),
@@ -86,6 +116,9 @@ export function listTemplates(): readonly Template[] {
 }
 
 export const templateOf = (id: string): Template | undefined => listTemplates().find((template) => template.id === id);
+
+/** 模板的路由表：覆盖目录模板与 `DYNAMIC_TEMPLATES`（避免动态模板因打包目录无行而取不到默认地址）。 */
+export const templateRoutesOf = (id: string): Template["routes"] => templateOf(id)?.routes ?? [];
 
 /** 模板的缺省协议：空白模板是它自己的，目录模板取第一条路由（混合协议的每个模型各用各的，这里只给界面显示用）。 */
 export function defaultApi(id: string): Template["routes"][number]["api"] | null {

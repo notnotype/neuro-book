@@ -646,6 +646,9 @@ export function projectToBeatState(
         const resolvedBeatLabels = beatLabels(view, c);
         const participants: string[] = [];
         for (const member of c.cast ?? []) {
+            // 仅把实际在场（`present`）投影进 `participants`，`mentioned`（仅提及）不混入在场列表，
+            // 编辑在场人物时由 `beat-edit-host.ts` 原样保留原有 `mentioned` 成员与马甲 `as`。
+            if (member.role === "mentioned") continue;
             if (member.who) {
                 const name = snapshot.entryById.get(member.who)?.name ?? member.who;
                 if (!participants.includes(name)) participants.push(name);

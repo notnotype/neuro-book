@@ -18,8 +18,8 @@ describe("Agent 交回的一块主文字", () => {
         expect(agentBlockText('<div>旧</div>', keys, {tags: null, verbatim: true, current: '<div>旧</div>'})).toEqual({source: "<div>旧</div>", notes: [], unchanged: true});
     });
 
-    it("不是这一批前面的代号拒收；去值后写成规范写法", () => {
-        expect(agentBlockText('<Ref id="$nobody" />', keys, {tags: null})).toEqual({problem: expect.stringContaining("$nobody 不是这一批前面 create 的代号")});
+    it("不是这一批 create 的代号拒收；去值后写成规范写法", () => {
+        expect(agentBlockText('<Ref id="$nobody" />', keys, {tags: null})).toEqual({problem: expect.stringContaining("$nobody 不是这一批 create 的代号")});
         expect(agentBlockText('<V  of="a.b">3</V>', keys, {tags: null})).toEqual({source: '<V of="a.b" />', notes: []});
     });
 
@@ -67,10 +67,13 @@ describe("write-failed 与兜底失败文案（保留底层 message）", () => {
     });
 });
 
-describe("工具说明明确 $代号 顺序限制（不能前向引用后面的 create）", () => {
-    it("WRITE_OPS 与 eval 文档都写明 $代号 不能前向引用后面项的代号", () => {
+describe("工具说明准确写明同批 create $代号 支持前向与互引", () => {
+    it("WRITE_OPS 与 eval 文档都写明同批 create 的 $代号 支持前向与互引", () => {
         const opsText = WRITE_OPS.join("\n");
-        expect(opsText).toContain("不能前向引用");
-        expect(CANON_OBJECT_DOCS).toContain("不能前向引用");
+        expect(opsText).toContain("同批任意 create");
+        expect(opsText).toContain("前向");
+        expect(opsText).not.toContain("不能前向引用");
+        expect(CANON_OBJECT_DOCS).toContain("支持前向引用与双向互引");
+        expect(CANON_OBJECT_DOCS).not.toContain("不能前向引用");
     });
 });

@@ -4,10 +4,10 @@ import {computed, ref, watch} from "vue";
 import type {ModelRow} from "@notnotype/nb-models/contract";
 import {Button, DropdownMenu} from "@notnotype/nb-ui/components";
 
-import {guideOf, modelCost} from "../../../shared/contracts";
+import {guideOf, isSiliconFlowEndpoint, isSiliconFlowProModel, modelCost} from "../../../shared/contracts";
 import {useModelsText} from "../../text";
 import {priceText, readsText} from "../../connect/format";
-import {LOCAL_TARGET} from "../../connect/panel-state";
+import {LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
 import type {ConnectPanelState} from "../../connect/panel-state";
 
 /**
@@ -29,6 +29,12 @@ watch(() => view.value.connected?.provider, async (provider) => {
 }, {immediate: true});
 
 const place = computed(() => ({local: view.value.target === LOCAL_TARGET || view.value.current.auth === "none", plan: guideOf(view.value.target ?? "")?.plan === true}));
+const templateId = computed(() => {
+    const target = view.value.target ?? "";
+    return target === LOCAL_TARGET ? "blank-local" : target === RELAY_TARGET ? "blank-openai" : target;
+});
+const siliconFlow = computed(() => isSiliconFlowEndpoint(templateId.value, view.value.draft.url));
+const proBillingHint = computed(() => chosen.value !== null && siliconFlow.value && isSiliconFlowProModel(chosen.value.id));
 function costLine(row: ModelRow): string | null {
     const cost = modelCost(row.price, place.value);
     if (cost.read.kind === "free" || cost.read.kind === "plan") return priceText(text, cost.read);
@@ -59,6 +65,7 @@ function select(id: string): void {
                     <b>{{ chosen.name }}</b>
                     <small v-if="readsText(text, chosen.contextWindow) !== null">{{ readsText(text, chosen.contextWindow) }}</small>
                     <small v-if="costLine(chosen) !== null">{{ costLine(chosen) }}</small>
+                    <small v-if="proBillingHint" class="pickmodel__billing-hint" data-connect-billing-hint>{{ text("models.siliconflowProHint") }}</small>
                 </span>
                 <span class="i-lucide-chevron-down size-4" aria-hidden="true" />
             </button>
@@ -104,6 +111,9 @@ function select(id: string): void {
     font-size: var(--text-xs);
     line-height: 20px;
     font-variant-numeric: tabular-nums;
+}
+.pickmodel__card .pickmodel__billing-hint {
+    color: var(--status-warning);
 }
 .pickmodel__use {
     height: 38px;
