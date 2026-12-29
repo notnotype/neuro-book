@@ -402,8 +402,8 @@ defineExpose({composerReady: (): boolean => !empty.value && cover.value === null
     --radius-panel: 16px;
     --radius-menu: 14px;
     --radius-control: 12px;
-    --radius-button-md: 12px;
-    --radius-button-sm: 10px;
+    --radius-button-md: 10px;
+    --radius-button-sm: 8px;
 }
 
 /* 单层合并头：bot 头像 chip、“聊天 | 委托单”、更多菜单与停靠/收起排在一行，整条空白处仍是 FloatingShell 的拖动把手。 */

@@ -97,6 +97,18 @@ const botFilesShown = computed(() => props.botFiles?.shown.value === true);
 const subchatView = computed(() => props.subchat?.view.value ?? null);
 const activeFace = computed(() => (delegatesShown.value ? "delegates" : botFilesShown.value ? "files" : "chat"));
 const covered = computed(() => delegatesShown.value || botFilesShown.value);
+/**
+ * 普通「会话」页保留完整状态栏；Bot 聊天页（含委托单或派活托盘）默认收起常驻工程遥测状态栏，
+ * 仅在断连、费用告警、宿主提醒或运行中按需浮现，避免窄栏与书房聊天出现双层底栏噪音（P0-8）。
+ */
+const showStatusBar = computed(() => {
+    if (props.delegates == null && props.workTray == null) return true;
+    const ctx = props.host.ctx.value;
+    return ctx.connection.status !== "connected"
+        || ctx.usage.costState === "warned"
+        || (ctx.reminders?.length ?? 0) > 0
+        || ctx.run.status !== "idle";
+});
 const faces = computed<readonly BotFaceOption[]>(() => {
     const waiting = props.delegates?.waiting.value ?? 0;
     const list: BotFaceOption[] = [
@@ -280,7 +292,7 @@ defineExpose({
         :services="props.services"
         :registry="props.registry"
         :renderers="props.renderers"
-        status-bar
+        :status-bar="showStatusBar"
         :new-session="!props.noNewSession"
         :welcome="props.welcome"
         :draft-profile="props.draftProfile"

@@ -30,6 +30,11 @@ describe("BotPanelShowcase 完整 Bot 面板整体画布", () => {
         expect(wrapper.find("[data-subagent-batch]").exists()).toBe(true);
         expect(wrapper.find("[data-approval-decision='allow']").exists()).toBe(true);
         expect(wrapper.text()).toContain("断霜津北岸");
+        // 输入框完全可编辑（非只读死灰）、默认不挂常驻工程状态栏、常规批准卡不写冗余内部模式句
+        expect(wrapper.get("[data-agent-composer]").attributes("data-readonly")).toBeUndefined();
+        expect(wrapper.find("[data-agent-status]").exists()).toBe(false);
+        expect(wrapper.find("[data-approval-reason]").exists()).toBe(false);
+        expect(wrapper.find("[data-approval-note]").exists()).toBe(false);
 
         // 点击批准后清空卡片并出现恢复按钮，点恢复可复原卡片供反复验收
         await wrapper.get("[data-approval-decision='allow']").trigger("click");
@@ -55,6 +60,9 @@ describe("BotPanelShowcase 完整 Bot 面板整体画布", () => {
     it("question、running、files、subchat 四个场景各挂载对应真实视图并可交互切换", async () => {
         const q = mountShowcase("question");
         expect(q.findAll("[data-question-option]").length).toBe(4);
+        // 单题单选提问卡省略卡内“其他”框与未选死灰提交按钮
+        expect(q.find("[data-question-other]").exists()).toBe(false);
+        expect(q.find("[data-question-submit]").exists()).toBe(false);
         q.unmount();
 
         const r = mountShowcase("running");

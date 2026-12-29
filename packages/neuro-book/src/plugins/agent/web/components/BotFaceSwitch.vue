@@ -163,6 +163,7 @@ function onKeydown(event: KeyboardEvent): void {
     align-items: center;
     gap: 3px;
     padding: 2px 1px;
+    overflow: visible;
     background: transparent;
     user-select: none;
 }
@@ -175,6 +176,7 @@ function onKeydown(event: KeyboardEvent): void {
     gap: 5px;
     height: 30px;
     padding: 0 10px;
+    overflow: visible;
     border: var(--border-w, 1px) solid transparent;
     border-radius: calc(var(--radius-control) - 3px);
     background: transparent;
@@ -193,22 +195,20 @@ function onKeydown(event: KeyboardEvent): void {
     color: var(--text-main);
 }
 
+/* 选中项消费 --surface-elevated（亮色纯白 #ffffff、暗色高一阶暖炭 #2e2a26），真浮于纸面之上（P1-5 / P0-6）。 */
 .bf-switch__tab.is-active {
-    border-color: color-mix(in srgb, var(--text-main) 9%, transparent);
-    background: var(--panel-surface);
+    border-color: color-mix(in srgb, var(--text-main) 11%, transparent);
+    background: var(--surface-elevated, var(--panel-surface));
     color: var(--text-main);
     font-weight: var(--weight-strong);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
-}
-
-:root[data-nb-appearance="dark"] .bf-switch__tab:hover {
-    background: color-mix(in srgb, var(--bg-hover) 45%, transparent);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 10%, transparent);
 }
 
 :root[data-nb-appearance="dark"] .bf-switch__tab.is-active {
-    border-color: color-mix(in srgb, var(--text-main) 11%, transparent);
-    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
-    box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 35%, transparent);
+    border-color: color-mix(in srgb, var(--text-main) 12%, transparent);
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 6%, transparent),
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 35%, transparent);
 }
 
 /* 粗体预留宽：选中态字重变粗时按钮宽度保持 0px 变化，不推挤相邻项。 */
@@ -245,7 +245,7 @@ function onKeydown(event: KeyboardEvent): void {
     height: 17px;
     padding: 0 5px;
     border-radius: var(--radius-pill);
-    background: var(--status-warning);
+    background: var(--status-warning-accent, var(--status-warning));
     color: var(--text-inverse);
     font-size: 10.5px;
     font-weight: var(--weight-strong);
@@ -259,12 +259,16 @@ function onKeydown(event: KeyboardEvent): void {
     width: 6px;
     height: 6px;
     border-radius: var(--radius-pill);
-    background: var(--status-warning);
+    background: var(--status-warning-accent, var(--status-warning));
 }
 
-/* 窄栏紧凑态：每个图标按钮固定 32×30px，角标与提醒点挂在图标右上角，选中切换零挪位。 */
+/* 窄栏紧凑态：每个图标按钮固定 36×30px，角标外挂右上角加纸面色切口，与居中 14px 图标保持 0% 重叠（P0-2）。 */
+.bf-switch.is-compact {
+    gap: 5px;
+}
+
 .bf-switch.is-compact .bf-switch__tab {
-    width: 32px;
+    width: 36px;
     height: 30px;
     padding: 0;
     gap: 0;
@@ -272,19 +276,21 @@ function onKeydown(event: KeyboardEvent): void {
 
 .bf-switch.is-compact .bf-switch__count {
     position: absolute;
-    top: 1px;
-    right: 1px;
+    top: -3px;
+    right: -4px;
     min-width: 14px;
     height: 14px;
     padding: 0 3px;
     font-size: 9.5px;
     line-height: 14px;
+    box-shadow: 0 0 0 1.5px var(--panel-surface);
 }
 
 .bf-switch.is-compact .bf-switch__dot {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: 2px;
+    right: 3px;
+    box-shadow: 0 0 0 1.5px var(--panel-surface);
 }
 
 @media (prefers-reduced-motion: reduce) {

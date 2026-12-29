@@ -239,6 +239,7 @@ function openDetail(row: BatchRow): void {
                         <span v-else class="sb-batch__dot" :data-tone="rowDotTone(row.model.state)" aria-hidden="true" />
                         <span class="sb-batch__item-main">
                             <span class="sb-batch__item-name">{{ row.model.name }}</span>
+                            <span class="sb-batch__item-sep" aria-hidden="true">·</span>
                             <span class="sb-batch__item-line" :title="rowDetailTitle(row)">{{ rowDetail(row) }}</span>
                         </span>
                         <span class="sb-batch__item-tag" :data-tone="rowTag(row).tone">{{ rowTag(row).text }}</span>
@@ -250,18 +251,16 @@ function openDetail(row: BatchRow): void {
 </template>
 
 <style scoped>
+/* 100% 占满所在正文内容列，与正文、托盘、输入框右缘严格齐平（P1-1）。 */
 .sb-batch {
     container-type: inline-size;
-    max-width: 620px;
-    border: var(--border-w) solid var(--divider);
+    width: 100%;
+    max-width: 100%;
+    border: var(--border-w) solid color-mix(in srgb, var(--divider) 85%, transparent);
     border-radius: var(--radius-control);
-    /* 暖宣纸微暖浅面：亮色贴近定稿 #f5f0e6，暗色相对白纸微微提亮。 */
-    background: color-mix(in srgb, var(--bg-subtle) 50%, var(--panel-surface));
+    /* 暖宣纸微暖浅面：亮暗统一消费 --surface-subtle-on-paper（P0-6）。 */
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     overflow: hidden;
-}
-
-:root[data-nb-appearance="dark"] .sb-batch {
-    background: color-mix(in srgb, var(--bg-hover) 45%, var(--panel-surface));
 }
 
 .sb-batch__trigger {
@@ -282,12 +281,8 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__trigger:hover {
-    background: color-mix(in srgb, var(--bg-subtle) 82%, var(--panel-surface));
+    background: color-mix(in srgb, var(--text-main) 4%, var(--surface-subtle-on-paper, var(--bg-subtle)));
     color: var(--text-main);
-}
-
-:root[data-nb-appearance="dark"] .sb-batch__trigger:hover {
-    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
 }
 
 .sb-batch__title {
@@ -340,8 +335,8 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__dot[data-tone="waiting"] {
-    background: var(--status-warning);
-    box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--status-warning) 18%, transparent);
+    background: var(--status-warning-accent, var(--status-warning));
+    box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 18%, transparent);
 }
 
 .sb-batch__dot[data-tone="failed"] {
@@ -352,14 +347,15 @@ function openDetail(row: BatchRow): void {
     background: var(--status-success);
 }
 
+/* 统一全站 13px 暖琥珀旋转环（P0-7）。 */
 .sb-batch__spin {
     flex-shrink: 0;
-    width: 12px;
-    height: 12px;
-    border: 1.5px solid color-mix(in srgb, var(--status-warning) 24%, transparent);
-    border-top-color: var(--status-warning);
+    width: 13px;
+    height: 13px;
+    border: 1.5px solid color-mix(in srgb, var(--status-warning-accent, var(--status-warning)) 26%, transparent);
+    border-top-color: var(--status-warning-accent, var(--status-warning));
     border-radius: 50%;
-    animation: sb-batch-spin 0.9s var(--ease-loop) infinite;
+    animation: sb-batch-spin calc(var(--motion-base) * 5) var(--ease-loop) infinite;
 }
 
 @keyframes sb-batch-spin {
@@ -414,12 +410,8 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__item:not(:disabled):hover {
-    background: color-mix(in srgb, var(--bg-subtle) 82%, var(--panel-surface));
+    background: color-mix(in srgb, var(--text-main) 4%, var(--surface-subtle-on-paper, var(--bg-subtle)));
     color: var(--text-main);
-}
-
-:root[data-nb-appearance="dark"] .sb-batch__item:not(:disabled):hover {
-    background: color-mix(in srgb, var(--bg-hover) 72%, var(--panel-surface));
 }
 
 .sb-batch__item-main {
@@ -438,6 +430,12 @@ function openDetail(row: BatchRow): void {
     font-weight: var(--weight-medium);
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.sb-batch__item-sep {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    opacity: 0.65;
 }
 
 .sb-batch__item-line {
@@ -463,7 +461,7 @@ function openDetail(row: BatchRow): void {
 }
 
 .sb-batch__item-tag[data-tone="run"] {
-    color: var(--status-warning);
+    color: var(--text-muted);
 }
 
 .sb-batch__item-tag[data-tone="fail"] {

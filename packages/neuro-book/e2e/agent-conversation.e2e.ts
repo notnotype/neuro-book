@@ -420,6 +420,7 @@ test("验收 2：Agent 改文件：向导显示 diff，收起再展开，批准�
 
     await script({tool: "edit", args: {path: "project://正文/第三章.md", old_string: "巷口的灯灭了。", new_string: "灯还亮着。"}}, "那就不改");
     await send(page, "再改一处");
+    await wizard.locator("[data-approval-note-toggle]").click();
     await wizard.locator("[data-approval-note] textarea, textarea[data-approval-note]").fill("这句不要动");
     await expect(wizard.locator("[data-approval-decision='allow']")).toBeDisabled();
     await wizard.locator("[data-approval-decision='deny']").click();

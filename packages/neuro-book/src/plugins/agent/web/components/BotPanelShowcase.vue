@@ -10,6 +10,7 @@ import {Button} from "@notnotype/nb-ui/components";
 import {
     createAgentContext,
     createAgentViewRegistry,
+    formatListTime,
     type AgentConversationContext,
     type AgentConversationServices,
     type AgentDelegatesAction,
@@ -60,19 +61,35 @@ const props = withDefaults(defineProps<{
 
 const t = useAgentPageText();
 
-// ─── 固定基准时间与内联头像（确定性视觉验收，不随本地时钟漂移） ──────────────
+// ─── 固定本地基准时间与几何矢量徽记（确定性视觉验收，不随宿主时区错位，也不用单字方块凑数） ──
 
-const NOW = Date.parse("2026-12-28T10:30:00+08:00");
+const NOW = new Date(2026, 11, 28, 10, 30, 0).getTime();
 
-function makeAvatar(bg: string, fg: string, ch: string): string {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="${bg}"/><text x="20" y="25.5" font-family="system-ui, sans-serif" font-size="18" font-weight="600" text-anchor="middle" fill="${fg}">${ch}</text></svg>`;
+function makeEmblem(bg: string, innerSvg: string): string {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="12" fill="${bg}"/>${innerSvg}</svg>`;
     return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-const AVATAR_LYRA = makeAvatar("#e8dff2", "#4e3470", "星");
-const AVATAR_AYAN = makeAvatar("#f2e3d4", "#6e4320", "砚");
-const AVATAR_XIAOMAN = makeAvatar("#ddebe0", "#2f5a3a", "满");
-const AVATAR_NOVA = makeAvatar("#dce6f2", "#2b4a6f", "新");
+// 星璃：暖紫宣纸底 + 四角星芒与微光点
+const AVATAR_LYRA = makeEmblem(
+    "#ece4f4",
+    `<path d="M20 8.5L22.7 17.3L31.5 20L22.7 22.7L20 31.5L17.3 22.7L8.5 20L17.3 17.3Z" fill="#5e4282"/><circle cx="29.5" cy="11.5" r="1.8" fill="#8b6db0"/>`,
+);
+// 阿砚：暖赭宣纸底 + 镂空方印
+const AVATAR_AYAN = makeEmblem(
+    "#f3e6d8",
+    `<rect x="11" y="11" width="18" height="18" rx="4" stroke="#7c4b23" stroke-width="2.2"/><path d="M16 17.5H24M16 22.5H21.5" stroke="#7c4b23" stroke-width="2.2" stroke-linecap="round"/>`,
+);
+// 小满：竹青宣纸底 + 双叶枝芽
+const AVATAR_XIAOMAN = makeEmblem(
+    "#e1ede3",
+    `<path d="M20 30V16" stroke="#2f6644" stroke-width="2.2" stroke-linecap="round"/><path d="M20 21C14.5 21 12 17.5 12 13C16.5 13 20 15.5 20 21Z" fill="#2f6644"/><path d="M20 18.5C25 18.5 28 15.5 28 11C23.5 11 20 13.5 20 18.5Z" fill="#4f8b63"/>`,
+);
+// 新星：浅青宣纸底 + 轨道星核
+const AVATAR_NOVA = makeEmblem(
+    "#e0eaf4",
+    `<circle cx="20" cy="20" r="4.2" fill="#2c567d"/><ellipse cx="20" cy="20" rx="11.5" ry="5.5" transform="rotate(-28 20 20)" stroke="#2c567d" stroke-width="1.8"/><circle cx="29.2" cy="14.6" r="1.8" fill="#4f7ea8"/>`,
+);
 
 // ─── 写实《星瑕》第 42 章《残炉》清样对比文本（多段，专验展开滚动高度与渐隐） ───
 
@@ -112,7 +129,6 @@ const APPROVAL_LONG_DIFF: PendingApprovalView = {
     toolCallId: "tc-ap-edit",
     tool: "edit",
     toolId: "nbook.agent.edit",
-    reason: "审批模式是“执行前先问”",
     args: {path: "projects://starflaw/正文/第42章_残炉.md"},
     preview: {
         state: "ready",
@@ -466,7 +482,7 @@ const workItems = computed<AgentWorkView[]>(() => [
         title: "核对第 42 章霜渡地名",
         state: isRunningScene.value ? "run" : "wait",
         line: isRunningScene.value ? "正在读《第07章_渡口.md》" : "发现第 7 章有 1 处旧注，等你确认是否同步改为“断霜津”",
-        time: isRunningScene.value ? "0:46" : "1 分钟前",
+        time: isRunningScene.value ? "0:46" : formatListTime(NOW - 60_000, NOW, "zh-CN"),
     },
     {
         id: "sub-foreshadow",
@@ -480,7 +496,7 @@ const workItems = computed<AgentWorkView[]>(() => [
         title: "整理沈砚对白口吻",
         state: "done",
         line: "已整理 6 条口吻准则，建议删去直白抒情并压短台词",
-        time: "2 分钟前",
+        time: formatListTime(NOW - 2 * 60_000, NOW, "zh-CN"),
     },
 ]);
 
@@ -715,7 +731,16 @@ const conversationCtx = computed<AgentConversationContext>(() => {
             summaryState: "idle",
         },
         availability: {status: "ready", message: "", actions: []},
-        interaction: {placement: "dock", canCreate: false, canMutateHistory: false},
+        interaction: {
+            placement: "dock",
+            canSend: true,
+            canChangeRuntime: true,
+            canAnswer: true,
+            canSteer: true,
+            canQueue: true,
+            canCreate: false,
+            canMutateHistory: false,
+        },
         run: {status: "idle", phase: ""},
         messages: isSubchat ? subchatMessages.value : mainMessages.value,
         pendingInputs: activePending,
@@ -875,7 +900,6 @@ function restoreScene(): void {
                 :services="services"
                 :registry="registry"
                 :renderers="props.renderers"
-                status-bar
                 head-align="start"
                 :tray="workTray"
                 :covered="activeFace !== 'chat'"
@@ -928,20 +952,22 @@ function restoreScene(): void {
 .bp-showcase {
     --radius-panel: 16px;
     --radius-control: 12px;
-    --radius-button-md: 12px;
-    --radius-button-sm: 10px;
+    --radius-button-md: 10px;
+    --radius-button-sm: 8px;
     --radius-tag: 6px;
     container-type: inline-size;
     display: flex;
+    gap: 8px;
     width: 100%;
     height: 100%;
     min-height: 0;
-    padding: 8px 10px 10px 4px;
+    padding: 8px;
     overflow: hidden;
-    background: var(--bg-sidebar);
+    background: var(--bg-main);
     color: var(--text-main);
 }
 
+/* 左栏与右纸面构成对称 16px 圆角双岛，中间 8px 案台呼吸缝（P1-4）。 */
 .bp-showcase__sidebar {
     display: flex;
     flex: 0 0 268px;
@@ -949,6 +975,9 @@ function restoreScene(): void {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    border: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 72%, transparent);
+    border-radius: var(--radius-panel);
+    background: var(--bg-sidebar);
 }
 
 .bp-showcase__paper {

@@ -94,7 +94,8 @@ function onRenameKeydown(event: KeyboardEvent): void {
                     data-subchat-rename
                     @click="startRename"
                 >
-                    {{ t("conversation.subchat.rename") }}
+                    <span class="i-lucide-pencil sc-bar__op-ico" aria-hidden="true" />
+                    <span>{{ t("conversation.subchat.rename") }}</span>
                 </button>
             </div>
         </div>
@@ -103,7 +104,7 @@ function onRenameKeydown(event: KeyboardEvent): void {
 </template>
 
 <style scoped>
-/* 定稿 .chat-context-crumb / fidelity.md T11：35px 极轻居中过渡标题流，位于白纸消息流最顶部，绝非第二层工具条。 */
+/* 副聊天消息流顶部极轻上下文标题条：宽窄屏统一与主内容列左对齐，“改名”紧跟标题旁悬停显现（P1-7）。 */
 .sc-bar {
     container-type: inline-size;
     flex-shrink: 0;
@@ -117,21 +118,21 @@ function onRenameKeydown(event: KeyboardEvent): void {
 .sc-bar::after {
     content: "";
     position: absolute;
-    right: 16px;
+    right: 0;
     bottom: 0;
-    left: 16px;
+    left: 0;
     height: 1px;
-    background: var(--divider);
+    background: color-mix(in srgb, var(--divider) 78%, transparent);
 }
 
 .sc-bar__row {
     position: relative;
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 7px;
+    justify-content: flex-start;
+    gap: 6px;
     min-height: 25px;
-    padding-inline: 64px;
+    padding-inline: 0;
     color: var(--text-muted);
     font-size: 12.5px;
     line-height: 1.4;
@@ -139,6 +140,7 @@ function onRenameKeydown(event: KeyboardEvent): void {
 
 .sc-bar__bot {
     flex-shrink: 0;
+    margin-left: -6px;
     padding: 2px 6px;
     border: 0;
     border-radius: var(--radius-tag);
@@ -152,12 +154,8 @@ function onRenameKeydown(event: KeyboardEvent): void {
 }
 
 .sc-bar__bot:hover:not(:disabled) {
-    background: var(--bg-subtle);
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
     color: var(--text-main);
-}
-
-:root[data-nb-appearance="dark"] .sc-bar__bot:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--bg-hover) 55%, var(--panel-surface));
 }
 
 .sc-bar__bot:disabled {
@@ -167,11 +165,12 @@ function onRenameKeydown(event: KeyboardEvent): void {
 .sc-bar__sep {
     flex-shrink: 0;
     color: var(--text-muted);
+    opacity: 0.65;
 }
 
 .sc-bar__title {
     min-width: 0;
-    max-width: 380px;
+    max-width: 440px;
     overflow: hidden;
     color: var(--text-main);
     font-size: 12.5px;
@@ -186,18 +185,25 @@ function onRenameKeydown(event: KeyboardEvent): void {
 }
 
 .sc-bar__ops {
-    position: absolute;
-    top: 50%;
-    right: 0;
     display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 2px;
-    transform: translateY(-50%);
+    opacity: 0.45;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.sc-bar:hover .sc-bar__ops,
+.sc-bar:focus-within .sc-bar__ops {
+    opacity: 1;
 }
 
 .sc-bar__op {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     height: 24px;
-    padding: 0 8px;
+    padding: 0 7px;
     border: 0;
     border-radius: 7px;
     background: transparent;
@@ -209,42 +215,32 @@ function onRenameKeydown(event: KeyboardEvent): void {
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-.sc-bar__op:hover {
-    background: var(--bg-subtle);
-    color: var(--text-main);
+.sc-bar__op-ico {
+    width: 11px;
+    height: 11px;
 }
 
-:root[data-nb-appearance="dark"] .sc-bar__op:hover {
-    background: color-mix(in srgb, var(--bg-hover) 55%, var(--panel-surface));
+.sc-bar__op:hover {
+    background: var(--surface-subtle-on-paper, var(--bg-subtle));
+    color: var(--text-main);
 }
 
 .sc-bar__problem {
     margin: 6px 0 0;
     color: var(--status-danger);
     font-size: var(--text-xs);
-    text-align: center;
+    text-align: left;
 }
 
-@container (max-width: 520px) {
-    .sc-bar::after {
-        right: 0;
-        left: 0;
-    }
-
-    .sc-bar__row {
-        justify-content: flex-start;
-        padding-inline: 0;
-    }
-
+@media (hover: none) {
     .sc-bar__ops {
-        position: static;
-        margin-left: auto;
-        transform: none;
+        opacity: 1;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .sc-bar__bot,
+    .sc-bar__ops,
     .sc-bar__op {
         transition: none;
     }
