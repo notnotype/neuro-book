@@ -218,9 +218,15 @@ function onKeydown(event: KeyboardEvent): void {
     user-select: none;
 }
 
-/* 画布垫在字下面、不占位置；它比控件大，光可以漫进上面的列表。 */
+/*
+ * 画布垫在字下面、不占位置；它比控件大，光可以往上伸。伸进列表的那一截收到几乎没有：滚到底的那一行就贴在控件上方，字要看得清。
+ * `--sky-rise` 是画布顶边到控件顶边的距离，由画布定尺寸时写上；控件上方 12px 起就是列表。
+ */
 .acv-thinking-sky__canvas {
+    --sky-rise: 0px;
+
     position: absolute;
+    mask-image: linear-gradient(to bottom, transparent calc(var(--sky-rise) - 26px), color-mix(in srgb, var(--text-main) 14%, transparent) calc(var(--sky-rise) - 12px), var(--text-main) var(--sky-rise));
     max-width: none;
     pointer-events: none;
 }

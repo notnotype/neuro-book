@@ -276,6 +276,20 @@ const realms = computed(() => {
 /** 组开着没有：有话要说的组没有模型行，也算开着。 */
 const isOpen = (section: Section): boolean => (section.notice === null ? rowsOf(section).rows.length > 0 : searching.value || !folded.value.has(section.id));
 const searching = computed(() => query.value.trim() !== "");
+
+/** 用户收起过的大段：常用与最近、两种来路。和组一样，下次打开又是全开着。 */
+const HANDY_REALM = "handy";
+const foldedRealms = ref<ReadonlySet<string>>(new Set());
+/** 搜索时命中的一律画出来，清空后回到原来的收起状态。 */
+const isRealmOpen = (id: string): boolean => searching.value || !foldedRealms.value.has(id);
+function toggleRealm(id: string): void {
+    // 搜索时点了看不出变化，也就不改，免得清空后莫名收起。
+    if (searching.value) return;
+    const next = new Set(foldedRealms.value);
+    if (!next.delete(id)) next.add(id);
+    foldedRealms.value = next;
+}
+const countOf = (list: readonly Section[]): number => list.reduce((sum, section) => sum + section.models.length, 0);
 const showRoles = computed(() => page.value === "roles" && !searching.value);
 
 /** 用户收起过的组，与点过“展开全部”的组。 */
@@ -292,6 +306,7 @@ function rowsOf(section: Section): {rows: ComposerModelView[]; partial: boolean}
     return {rows: section.models.slice(from, from + FIRST_ROWS), partial: true};
 }
 function toggleSection(section: Section): void {
+    if (searching.value) return;
     const next = new Set(folded.value);
     if (!next.delete(section.id)) next.add(section.id);
     folded.value = next;
@@ -353,6 +368,7 @@ function toggle(): void {
     managing.value = false;
     folded.value = new Set();
     unfolded.value = new Set();
+    foldedRealms.value = new Set();
     collectHandy();
     open.value = true;
     // 面板传送到 body，焦点进去之后 Tab 才在面板里走。
@@ -484,17 +500,21 @@ function onPanelKeydown(event: KeyboardEvent): void {
     items[to]?.focus();
 }
 
-/** 焦点在行上、行被收起（搜索清空后回到默认的收起状态）时，焦点落到那一组的组头，不掉到页面上。 */
+/** 焦点在行上、行被收起（搜索清空后回到默认的收起状态）时，焦点落到那一组的组头；整段都收着就落到段头，不掉到页面上。 */
 let lastGroup: string | null = null;
+let lastRealm: string | null = null;
 function onBodyFocusin(event: FocusEvent): void {
-    const group = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-group]")?.dataset.group;
+    const target = event.target as HTMLElement | null;
+    const group = target?.closest<HTMLElement>("[data-group]")?.dataset.group;
     if (group !== undefined) lastGroup = group;
+    lastRealm = target?.closest<HTMLElement>("[data-model-picker-realm]")?.dataset.modelPickerRealm ?? lastRealm;
 }
 watch(query, () => {
     void nextTick(() => {
         const panel = panelRef.value;
         if (!open.value || panel === null || panel.contains(document.activeElement)) return;
-        const head = lastGroup === null ? null : [...(bodyRef.value?.querySelectorAll<HTMLElement>("[data-group-head]") ?? [])].find((item) => item.dataset.groupHead === lastGroup);
+        const heads = [...(bodyRef.value?.querySelectorAll<HTMLElement>("[data-group-head], [data-model-picker-realm-head]") ?? [])];
+        const head = heads.find((item) => item.dataset.groupHead !== undefined && item.dataset.groupHead === lastGroup) ?? heads.find((item) => item.dataset.modelPickerRealmHead !== undefined && item.dataset.modelPickerRealmHead === lastRealm);
         (head ?? panel).focus();
     });
 });
@@ -663,7 +683,7 @@ onBeforeUnmount(() => {
                         <span class="i-lucide-settings-2 acv-role-picker__icon" aria-hidden="true" /><span class="acv-role-picker__word">{{ t("composer.model.manageShort") }}</span>
                     </button>
                     <Transition name="acv-role-picker-menu">
-                        <div v-if="managing" ref="manageRef" class="acv-role-picker__menu nb-ui-popover-surface nb-ui-menu-surface" role="menu" :aria-label="t('composer.model.manage')" data-model-picker-manage-menu @keydown="onManageKeydown" @focusout="onManageFocusout">
+                        <div v-if="managing" ref="manageRef" class="acv-role-picker__menu nb-ui-popover-surface nb-ui-popover-surface--solid nb-ui-menu-surface" role="menu" :aria-label="t('composer.model.manage')" data-model-picker-manage-menu @keydown="onManageKeydown" @focusout="onManageFocusout">
                             <button type="button" role="menuitem" class="acv-role-picker__menu-item nb-ui-menu-item" data-model-picker-manage-models @click="goManage('manage')">
                                 <span class="i-lucide-sliders-horizontal acv-role-picker__icon" aria-hidden="true" />{{ t("composer.model.manage") }}
                             </button>
@@ -724,14 +744,28 @@ onBeforeUnmount(() => {
                         <button type="button" class="acv-role-picker__link" data-model-picker-search-clear @click="clearSearch">{{ t("composer.model.searchClear") }}</button>
                     </div>
                     <section v-if="!searching && (handyModels.length > 0 || awayFromDefault)" class="acv-role-picker__section" data-model-picker-handy>
-                        <div class="acv-role-picker__caption">
-                            <span>{{ handyModels.length > 0 ? t("composer.model.handy") : t("composer.model.providers") }}</span>
+                        <div class="acv-role-picker__caption" :class="{'has-head': handyModels.length > 0}">
+                            <button
+                                v-if="handyModels.length > 0"
+                                type="button"
+                                class="acv-role-picker__realm-head"
+                                :aria-expanded="isRealmOpen(HANDY_REALM)"
+                                :aria-label="t('composer.model.groupLabel', {name: t('composer.model.handy'), count: handyModels.length})"
+                                :data-model-picker-realm-head="HANDY_REALM"
+                                data-roving
+                                @click="toggleRealm(HANDY_REALM)"
+                            >
+                                <span class="i-lucide-chevron-right acv-role-picker__chev" :class="{'is-open': isRealmOpen(HANDY_REALM)}" aria-hidden="true" />
+                                <span class="acv-role-picker__realm-name">{{ t("composer.model.handy") }}</span>
+                                <span class="acv-role-picker__count">{{ handyModels.length }}</span>
+                            </button>
+                            <span v-else>{{ t("composer.model.providers") }}</span>
                             <button v-if="awayFromDefault" type="button" class="acv-role-picker__link" data-model-picker-default @click="backToDefault">
                                 <span class="i-lucide-rotate-ccw acv-role-picker__icon" aria-hidden="true" />{{ t("composer.model.backToDefault") }}
                             </button>
                         </div>
                         <AgentModelRow
-                            v-for="model in handyModels"
+                            v-for="model in isRealmOpen(HANDY_REALM) ? handyModels : []"
                             :key="model.key"
                             :model="model"
                             :facts="factsOf(model)"
@@ -748,10 +782,22 @@ onBeforeUnmount(() => {
                         />
                     </section>
                     <div v-for="realm in realms" :key="realm.id" class="acv-role-picker__realm" :data-model-picker-realm="realm.id">
-                    <div v-if="realm.name !== null" class="acv-role-picker__caption acv-role-picker__realm-head">
-                        <span>{{ realm.name }}</span><span class="acv-role-picker__realm-note">{{ realm.note }}</span>
-                    </div>
-                    <section v-for="section in realm.sections" :key="section.id" class="acv-role-picker__section" :data-group="section.id">
+                    <button
+                        v-if="realm.name !== null"
+                        type="button"
+                        class="acv-role-picker__realm-head"
+                        :aria-expanded="isRealmOpen(realm.id)"
+                        :aria-label="countOf(realm.sections) === 0 ? realm.name : t('composer.model.groupLabel', {name: realm.name, count: countOf(realm.sections)})"
+                        :data-model-picker-realm-head="realm.id"
+                        data-roving
+                        @click="toggleRealm(realm.id)"
+                    >
+                        <span class="i-lucide-chevron-right acv-role-picker__chev" :class="{'is-open': isRealmOpen(realm.id)}" aria-hidden="true" />
+                        <span class="acv-role-picker__realm-name">{{ realm.name }}</span>
+                        <span v-if="countOf(realm.sections) > 0" class="acv-role-picker__count">{{ countOf(realm.sections) }}</span>
+                        <span class="acv-role-picker__realm-note">{{ realm.note }}</span>
+                    </button>
+                    <section v-for="section in isRealmOpen(realm.id) ? realm.sections : []" :key="section.id" class="acv-role-picker__section" :data-group="section.id">
                         <button
                             type="button"
                             class="acv-role-picker__group-head"
@@ -996,15 +1042,15 @@ onBeforeUnmount(() => {
 }
 
 .acv-role-picker[data-sky-mood="high"] {
-    --mood: 16%;
+    --mood: 12%;
 }
 
 .acv-role-picker[data-sky-mood="xhigh"] {
-    --mood: 32%;
+    --mood: 20%;
 }
 
 .acv-role-picker[data-sky-mood="max"] {
-    --mood: 46%;
+    --mood: 28%;
 }
 
 /* 从下到上：气场、思考的仪器、列表与顶栏。光都在字下面，也都不接指针。 */
@@ -1016,9 +1062,10 @@ onBeforeUnmount(() => {
     pointer-events: none;
 }
 
+/* 比列表高一层：“管理”的小菜单从这里垂到列表上，同一层时后画的列表会盖住它。 */
 .acv-role-picker__top {
     position: relative;
-    z-index: 1;
+    z-index: 2;
     display: flex;
     height: 44px;
     flex: none;
@@ -1163,7 +1210,7 @@ onBeforeUnmount(() => {
     /* 右边是滚动条的槽，一直留着：两页有没有滚动条，行都一样宽。 */
     padding: 5px 0 0 8px;
     /* 下沿没有线：行滚到底部时化进星空里。 */
-    mask-image: linear-gradient(to bottom, var(--text-main) calc(100% - 16px), transparent);
+    mask-image: linear-gradient(to bottom, var(--text-main) calc(100% - 10px), transparent);
     scrollbar-gutter: stable;
     scrollbar-width: thin;
 }
@@ -1201,16 +1248,43 @@ onBeforeUnmount(() => {
     gap: 6px;
 }
 
+/* 段头整条能点；箭头与下面的组头同一条左边线，名字没有图标、字色更淡，看得出是上一级。 */
 .acv-role-picker__realm-head {
-    gap: 8px;
-    padding-right: 8px;
-    font-weight: var(--weight-strong);
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 7px;
+    padding: 0 8px 0 6px;
+    border-radius: var(--radius-control);
+    color: var(--text-muted);
+    text-align: left;
     white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.acv-role-picker__realm-head:hover {
+    background: var(--overlay-item-active, var(--bg-hover));
+    color: var(--text-main);
+}
+
+.acv-role-picker__caption.has-head {
+    height: 28px;
+    gap: 4px;
+    padding-left: 0;
+}
+
+.acv-role-picker__realm-name {
+    flex: none;
+    font-weight: var(--weight-strong);
 }
 
 .acv-role-picker__realm-note {
+    min-width: 0;
+    margin-left: auto;
     overflow: hidden;
-    font-weight: var(--weight-normal);
     text-overflow: ellipsis;
 }
 
@@ -1286,6 +1360,7 @@ onBeforeUnmount(() => {
 
 /* 贴着滚动区边缘的行，焦点环画在里面才不被裁掉。 */
 .acv-role-picker__row:focus-visible,
+.acv-role-picker__realm-head:focus-visible,
 .acv-role-picker__group-head:focus-visible {
     outline: 2px solid var(--focus-outline);
     outline-offset: -2px;

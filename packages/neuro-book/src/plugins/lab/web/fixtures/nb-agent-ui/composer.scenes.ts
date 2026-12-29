@@ -294,6 +294,8 @@ const lockedIn = (side: "builtin" | "external"): Partial<ComposerView> => {
 export const agentRoleModelPickerScenes: RolePickerScene[] = [
     {id: "external-ready", label: "整画布：自己接的与外部 Agent 两块，都能选", input: both(READY_ENGINES)},
     {id: "external-chosen", label: "整画布：选着 Codex 的模型，思考档共用一条滑杆", input: both(READY_ENGINES, CODEX_CHOSEN)},
+    {id: "external-star-river", label: "整画布：两块，Max，星轨聚能", input: both(READY_ENGINES, {thinkingStyle: "star-river", effort: shellEffort({value: "max", source: "session"})})},
+    {id: "external-eclipse", label: "整画布：两块，Max，日冕望渊", input: both(READY_ENGINES, {thinkingStyle: "eclipse", effort: shellEffort({value: "max", source: "session"})})},
     {id: "external-setup", label: "整画布：一家没装、一家没登录，组头留在原位给一步", input: both([sampleEngine("codex", "not-installed"), sampleEngine("antigravity", "antigravity-logged-out")])},
     {id: "external-used-up", label: "整画布：一家额度用完、一家清单没取到", input: both([sampleEngine("codex", "full"), sampleEngine("antigravity", null)])},
     {id: "external-loading", label: "整画布：一家正在取、一家正在登录", input: both([sampleEngine("codex", null, {loading: true}), sampleEngine("antigravity", null, {loggingIn: true})])},

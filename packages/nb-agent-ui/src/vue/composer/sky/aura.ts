@@ -1,8 +1,8 @@
 /**
  * 思考星空漫出底部的那一层：垫在整张浮层的字下面，和滑杆背后的仪器（三套场景）共用一个时钟、同一颗主星。
  *
- * 逐级递进：关与低什么都不画；中只有主星上方一抹微光；高的星云漫上来，边上有几枚细星；极高整张浮层在星图里，星尘沿四缘慢慢走；
- * 最高档全开，落位时一道发丝光波从主星荡过整张浮层。字在上面，所以亮的东西都放在四缘和字够不着的空处，中间只留极淡的底。
+ * 逐级递进：关与低什么都不画；中只有主星上方一抹微光；高的边上有几枚细星；极高起星尘沿四缘慢慢走；最高档全开，落位时一道发丝光波从
+ * 主星荡过整张浮层。华丽的都收在滑杆底座与窄窄的四缘；列表的字底下最后统一再擦淡一遍（`paintHush`），三套画都不用各自躲字。
  */
 
 import {TAU, clamp, css, lerp, mask, mix, mod, ramp, seeded, tiledNoise} from "./math";
@@ -58,8 +58,8 @@ function paintVeil(inks: Inks, width: number, height: number, rail: number, tall
                 let share: number;
                 if (tall) {
                     const side = Math.min(px, width - px) + warp * 34;
-                    share = clamp(0.16 + 0.84 * Math.exp(-((Math.max(0, side) / 52) ** 2)) + 0.12 * Math.exp(-((py / 46) ** 2)), 0, 1) * ramp(up, -34, 40);
-                } else share = Math.exp(-((Math.max(0, up + warp * 60) / 92) ** 1.7)) * ramp(up, -44, 6);
+                    share = clamp(0.06 + 0.94 * Math.exp(-((Math.max(0, side) / 26) ** 2)) + 0.12 * Math.exp(-((py / 46) ** 2)), 0, 1) * ramp(up, -34, 40);
+                } else share = Math.exp(-((Math.max(0, up + warp * 60) / 44) ** 1.7)) * ramp(up, -44, 6);
                 // 山脊噪声拧出细丝：只有团块的话，亮底上看着像水渍。
                 const thread = (1 - Math.abs(noise(nx * 1.7 + warp * 2.6, ny * 2.1 + 17, 64, 3) * 2 - 1)) ** 5;
                 const density = share * (inks.dark ? 0.72 * ramp(body, 0.32, 0.8) + 0.4 * thread * ramp(body, 0.28, 0.6) : 0.5 * ramp(body, 0.24, 0.9) + 0.3 * thread * ramp(body, 0.3, 0.66));
@@ -71,6 +71,19 @@ function paintVeil(inks: Inks, width: number, height: number, rail: number, tall
             }
         }
         context.putImageData(image, 0, 0);
+    });
+}
+
+/** 列表的下沿离控件顶边多远：浮层底舱的上内边距。 */
+const FOOT_PAD = 12;
+/** 擦淡列表底下那一片的蒙版：两侧各留一条窄边，底部在滑杆底座上方化开。 */
+function paintHush(width: number, height: number, floor: number): HTMLCanvasElement {
+    return sheet(width, height, (context) => {
+        context.fillStyle = addStops(context.createLinearGradient(0, 0, width, 0), [[4 / width, mask(0)], [14 / width, mask(1)], [1 - 14 / width, mask(1)], [1 - 4 / width, mask(0)]]);
+        context.fillRect(0, 0, width, height);
+        context.globalCompositeOperation = "destination-in";
+        context.fillStyle = addStops(context.createLinearGradient(0, 0, 0, height), [[0, mask(0)], [4 / height, mask(1)], [floor / height, mask(1)], [(floor + 16) / height, mask(0)]]);
+        context.fillRect(0, 0, width, height);
     });
 }
 
@@ -98,16 +111,16 @@ function strewStars(width: number, rail: number): Star[] {
         }
     };
     const margin = (from: number, to: number) => (): readonly [number, number] => [random() < 0.5 ? lerp(3.5, 9, random()) : width - lerp(3.5, 9, random()), lerp(from, to, random())];
-    const horizon = (rise: number) => (): readonly [number, number] => [lerp(10, width - 10, random()), rail - 22 - random() * rise];
+    const horizon = (rise: number) => (): readonly [number, number] => [lerp(10, width - 10, random()), rail - 10 - random() * rise];
     const anywhere = (): readonly [number, number] => [lerp(6, width - 6, random()), lerp(8, rail - 40, random())];
     put(4, 2, 0.45, 0.7, horizon(10), false);
     put(5, 3, 2.4, 3.6, horizon(12), true);
     put(4, 3, 1.9, 2.8, margin(rail * 0.45, rail - 40), true);
-    put(18, 3, 0.4, 0.8, horizon(52), false);
+    put(14, 3, 0.4, 0.8, horizon(18), false);
     put(8, 4, 2, 3.4, margin(56, rail - 40), true);
-    put(46, 4, 0.35, 0.7, anywhere, false);
+    put(12, 4, 0.35, 0.7, anywhere, false);
     put(4, 5, 2.6, 4, margin(50, rail - 40), true);
-    put(30, 5, 0.35, 0.75, anywhere, false);
+    put(8, 5, 0.35, 0.75, anywhere, false);
     return stars;
 }
 
@@ -145,16 +158,17 @@ export function createAura(context: Context, host: Element, layout: AuraLayout, 
     const xAt = (place: number): number => layout.left + layout.start + layout.column * place;
     const key = `${style} ${String(W)} ${String(H)} ${String(Y)} ${JSON.stringify(inks)}`;
     const veil = (tall: boolean): HTMLCanvasElement => keptSheet(`aura ${String(tall)} ${key}`, () => paintVeil(inks, W, H, Y, tall));
+    const hush = keptSheet(`hush ${String(W)} ${String(H)} ${String(Y)}`, () => paintHush(W, H, layout.top - FOOT_PAD));
     const stars = strewStars(W, Y);
     const rim = rimPath(W, H);
     const random = seeded(887);
-    const motes = Array.from({length: 120}, (_, index): Mote => ({at: random(), inset: 3 + (random() + random()) * 8, radius: 0.32 + random() ** 3 * 0.75, pace: 0.7 + random() * 0.6, phase: random() * TAU, need: index < 70 ? 4 : 5}));
+    const motes = Array.from({length: 84}, (_, index): Mote => ({at: random(), inset: 3 + (random() + random()) * 8, radius: 0.32 + random() ** 3 * 0.75, pace: 0.7 + random() * 0.6, phase: random() * TAU, need: index < 50 ? 4 : 5}));
     const light: GlobalCompositeOperation = inks.dark ? "lighter" : "source-over";
     /** 亮色靠颜料，暗色靠光：同一笔在两边要的浓淡不同。 */
     const tone = (onLight: number, onDark: number): number => (inks.dark ? onDark : onLight);
 
     /** 会走动的亮星经过字底下时自己隐去：只在两侧窄边与底部上方的空处亮。 */
-    const quiet = (x: number, y: number): number => Math.max(ramp(Math.abs(x - W / 2), W / 2 - 18, W / 2 - 10), ramp(y, Y - 46, Y - 38));
+    const quiet = (x: number, y: number): number => Math.max(ramp(Math.abs(x - W / 2), W / 2 - 18, W / 2 - 10), ramp(y, Y - 26, Y - 18));
 
     let position = 0;
     let time = 3.1;
@@ -425,6 +439,12 @@ export function createAura(context: Context, host: Element, layout: AuraLayout, 
                     context.fill();
                 }
             }
+            // 列表底下擦淡；光波荡过的那两秒放开一点，过去就收回来。
+            context.globalCompositeOperation = "destination-out";
+            context.globalAlpha = 0.88 - 0.4 * spark;
+            context.drawImage(hush, 0, 0, W, H);
+            context.globalAlpha = 1;
+            context.globalCompositeOperation = light;
             drawRim(x, grown(3), grown(4), spark);
             if (front !== null && wave !== null) drawWave(wave.x, front);
 
