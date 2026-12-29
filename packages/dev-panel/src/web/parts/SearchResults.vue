@@ -51,7 +51,7 @@ function toggleHistory(checkout: string): void {
     else next.add(checkout);
     historyOpen.value = next;
 }
-const KIND_LABEL: Record<SearchRecordMatch["kind"], string> = {work: "Work", task: "Task", artifact: "产物", session: "会话"};
+const KIND_LABEL: Record<SearchRecordMatch["kind"], string> = {work: "Work", swarm: "蜂群", task: "Task", artifact: "产物", session: "会话"};
 /** 标题开头常常又写一遍编号（“w00032 t05 Profile 设置页”）：前面已经有“w00032/t05”，去掉重复的（t22）。 */
 function withoutLeadingIds(title: string, ids: readonly string[]): string {
     let rest = title;
@@ -73,7 +73,7 @@ function recordText(match: SearchRecordMatch): string {
 <template>
     <div class="flex flex-col gap-5">
         <section v-if="records.length > 0" class="flex flex-col gap-1">
-            <h2 class="nbdev-heading">Work、Task、产物与会话</h2>
+            <h2 class="nbdev-heading">Work、蜂群、Task、产物与会话</h2>
             <ul class="flex flex-col">
                 <li v-for="(match, index) in records" :key="index">
                     <!-- 手机上一行放不下：最多折成两行，命中的字不会被截在省略号后面（t22）。 -->

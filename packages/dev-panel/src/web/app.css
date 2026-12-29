@@ -132,9 +132,11 @@
  * 改一处就是改全部。与上面的原子类一样不分层；类名都带 nbdev- 前缀，免得与 nb-ui 或 Tailwind 撞名。
  */
 .nbdev-title {
-    font-size: var(--text-xl);
+    font-family: var(--font-display);
+    font-size: calc(var(--text-xl) + 4px);
     font-weight: 600;
-    line-height: 1.3;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
 }
 /* 页面分节的区标题用 --text-lg：nbook 主题里 --text-md 与正文的 --text-sm 同为 13px，用它区标题就和正文一样大。 */
 .nbdev-heading {
@@ -205,6 +207,151 @@
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-panel);
     background: var(--panel-surface);
+}
+
+/* ==========================================================================
+   S01 宣纸浮岛双层壳器物层次与 @container 容器查询基座（明暗全由 nbook L1 令牌派生）
+   ========================================================================== */
+:root {
+    --nbdev-island-border: color-mix(in srgb, var(--text-main) 8%, transparent);
+    --nbdev-island-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 4.5%, transparent),
+        0 6px 20px color-mix(in srgb, var(--shadow-color) 4%, transparent);
+    --nbdev-subisland-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 4%, transparent),
+        0 4px 14px color-mix(in srgb, var(--shadow-color) 3.5%, transparent);
+    --nbdev-rail-active-shadow:
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 9%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--text-main) 6%, transparent);
+    --nbdev-pill-shadow:
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--text-main) 7%, transparent);
+}
+
+:root[data-nb-appearance="dark"] {
+    --nbdev-island-border: color-mix(in srgb, var(--text-main) 9%, transparent);
+    --nbdev-island-shadow:
+        0 2px 6px color-mix(in srgb, var(--shadow-color) 28%, transparent),
+        0 10px 28px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+    --nbdev-subisland-shadow:
+        0 2px 5px color-mix(in srgb, var(--shadow-color) 24%, transparent),
+        0 6px 18px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+    --nbdev-rail-active-shadow:
+        0 2px 6px color-mix(in srgb, var(--shadow-color) 35%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent);
+    --nbdev-pill-shadow:
+        0 1px 4px color-mix(in srgb, var(--shadow-color) 32%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent);
+}
+
+.nbdev-main-container {
+    container-type: inline-size;
+    container-name: nbdev-main;
+}
+
+.nbdev-paper-card {
+    background: var(--bg-panel);
+    border: var(--border-w, 1px) solid var(--nbdev-island-border);
+    border-radius: var(--radius-button-lg);
+    transition:
+        border-color var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+.nbdev-paper-card--tinted {
+    background: var(--bg-subtle);
+}
+.nbdev-paper-card--interactive:hover {
+    border-color: color-mix(in srgb, var(--accent-main) 34%, transparent);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+}
+
+/* 语义状态微胶囊：圆点 + 柔底，零装饰竖线 */
+.nbdev-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--radius-pill);
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.nbdev-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    flex-shrink: 0;
+}
+.nbdev-chip-running {
+    background: color-mix(in srgb, var(--status-success) 13%, transparent);
+    color: var(--status-success);
+}
+.nbdev-chip-running .nbdev-status-dot { background: var(--status-success); }
+.nbdev-chip-warning {
+    background: color-mix(in srgb, var(--status-warning) 13%, transparent);
+    color: color-mix(in srgb, var(--status-warning) 88%, var(--text-main));
+}
+.nbdev-chip-warning .nbdev-status-dot { background: var(--status-warning); }
+.nbdev-chip-info {
+    background: color-mix(in srgb, var(--status-info) 13%, transparent);
+    color: var(--status-info);
+}
+.nbdev-chip-info .nbdev-status-dot { background: var(--status-info); }
+.nbdev-chip-neutral {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+}
+.nbdev-chip-neutral .nbdev-status-dot { background: var(--text-muted); }
+
+/* 预算与进度细轨 */
+.nbdev-budget-track {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    overflow: hidden;
+}
+.nbdev-budget-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background: var(--accent-main);
+    transition: width var(--motion-move) var(--ease-layout);
+}
+
+/* 跨主浮岛宽度的 @container 响应式规则（展开 260px 次浮岛时自动优雅收敛） */
+.nbdev-home-swarm-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+.nbdev-hub-card-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.85fr);
+    gap: 18px;
+    align-items: center;
+}
+@container nbdev-main (max-width: 1120px) {
+    .nbdev-header-search-text {
+        display: none;
+    }
+    .nbdev-swarm-inline-only {
+        display: none !important;
+    }
+}
+@container nbdev-main (max-width: 920px) {
+    .nbdev-home-swarm-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .nbdev-hub-card-grid {
+        grid-template-columns: 1fr;
+    }
+}
+@container nbdev-main (max-width: 740px) {
+    .nbdev-home-swarm-grid {
+        grid-template-columns: 1fr;
+    }
 }
 /* 要开发者先处理的面层（新建页“结果未知”锁住表单、编辑页的冲突差异）：边框用警告色。 */
 .nbdev-surface.nbdev-surface-warn {

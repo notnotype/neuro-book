@@ -70,11 +70,11 @@ describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27、t30�
         expect(doc).toContain('标签: ["state:local", "env:global"]');
     });
 
-    test("全屏就地渲染成 fixed：外壳的正文格不隔离层级，产物页不再用 Splitter 推挤画布，顶栏不保留重复标注钮（t29 第 1 批）", () => {
-        // nb-layout 的 Splitter 缺省让每块面板自成层叠上下文，只有 overflow: "visible" 的不隔离（Splitter.md“布局”）。层叠在测试环境里量不到，按源码钉住。
-        const appLines = readFileSync(join(import.meta.dir, "../src/web/App.vue"), "utf8").split("\n").filter((line) => line.includes("{id: CONTENT,"));
-        expect(appLines).toHaveLength(1);
-        expect(appLines[0]).toContain('overflow: "visible"');
+    test("全屏就地渲染成 fixed：外壳在产物路由不挂尺寸容器包含块，产物页不再用 Splitter 推挤画布，顶栏不保留重复标注钮（t29 第 1 批、S01 浮岛外壳）", () => {
+        // CSS container-type: inline-size 会创建 fixed 后代的包含块；外壳在 artifact 路由显式豁免主浮岛容器包含块，确保 fixed inset-0 全屏铺满视口。
+        const appVue = readFileSync(join(import.meta.dir, "../src/web/App.vue"), "utf8");
+        expect(appVue).toContain('route.name !== "artifact"');
+        expect(appVue).toContain("enableMainIslandContainer");
 
         const page = readFileSync(join(import.meta.dir, "../src/web/pages/ArtifactPage.vue"), "utf8");
         expect(page).not.toContain("<Splitter");

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {Button, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, Textarea} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {SAY_MAX} from "../../shared/contracts";
@@ -36,7 +37,7 @@ const emit = defineEmits<{
 const text = useRoleplayText();
 const root = ref<HTMLElement | null>(null);
 defineExpose({focus: () => root.value?.querySelector("textarea")?.focus()});
-const modes = computed(() => [{value: "user", label: text("composer.user")}, {value: "director", label: text("composer.director")}]);
+const modes = computed<ChoiceGroupOption[]>(() => [{value: "user", label: text("composer.user")}, {value: "director", label: text("composer.director")}]);
 const empty = computed(() => props.modelValue.trim() === "");
 /** 没有模型，而这一句只有骰子：由程序掷，不用主持。 */
 const rolls = computed(() => props.problem !== "" && props.localDice && props.as === "user" && onlyDice(props.modelValue));
@@ -52,7 +53,7 @@ function onKey(event: KeyboardEvent): void {
 <template>
     <section ref="root" class="rp-composer nb-surface-glass-elevated" :aria-label="text('composer.label')" data-rp-composer>
         <div class="rp-composer__bar">
-            <SegmentedControl :model-value="as" :options="modes" size="xs" variant="raised" :aria-label="text('composer.mode')" @update:model-value="(value) => emit('update:as', value as 'user' | 'director')" />
+            <ChoiceGroup :model-value="as" :options="modes" size="sm" :aria-label="text('composer.mode')" @update:model-value="(value) => emit('update:as', value as 'user' | 'director')" />
             <span v-if="as === 'user'" class="rp-composer__as">{{ text("composer.as", {name: player}) }}</span>
             <button type="button" class="rp-composer__lore nb-ui-focus-ring" data-rp-lore-count @click="emit('lore')"><span class="rp-composer__dot" :class="{'is-on': loreCount > 0}" aria-hidden="true" />{{ text("composer.lore", {count: loreCount, chars: loreChars}) }}</button>
         </div>
