@@ -50,6 +50,8 @@ describe("PendingView", () => {
         expect(rowOf(wrapper, "pending", "a").get("[data-pending-row-place]").text()).toBe("第 2 章");
         expect(rowOf(wrapper, "pending", "b").attributes("aria-current")).toBe("true");
         expect(rowOf(wrapper, "pending", "a").attributes("aria-current")).toBeUndefined();
+        // 行首的标记写出是哪一组，不只靠颜色分辨。
+        expect(rowOf(wrapper, "pending", "a").get("[data-pending-mark]").attributes("aria-label")).toBe("待处理");
 
         await wrapper.findAll("[data-pending-toggle]")[1]!.trigger("click");
         await wrapper.findAll("[data-pending-toggle]")[0]!.trigger("click");
