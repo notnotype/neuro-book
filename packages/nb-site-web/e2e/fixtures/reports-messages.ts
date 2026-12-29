@@ -34,10 +34,23 @@ export const MARKUP_ID = reportId(1);
  */
 export function feedbackReports(): AdminReportItem[] {
     return [
-        {reportId: MARKUP_ID, day: "2026-12-08", tool: "edit_chapter", issue: MARKUP_ISSUE, profile: "writer", environment: CANARY_LINUX},
-        {reportId: reportId(2), day: "2026-12-08", tool: "search_canon", issue: "检索设定时一直转圈，没有结果", profile: "writer", environment: STABLE_WINDOWS},
-        {reportId: reportId(3), day: "2026-12-07", tool: "edit_chapter", issue: "改写后的段落丢了开头的缩进", profile: "editor", environment: STABLE_MAC},
-        {reportId: reportId(4), day: "2026-12-06", tool: "web_fetch", issue: "抓取网页时返回了空正文", profile: "researcher", environment: STABLE_WINDOWS},
+        {reportId: MARKUP_ID, day: "2026-12-08", format: 1, tool: "edit_chapter", category: null, issue: MARKUP_ISSUE, errorCode: null, expected: null, steps: null, recentErrors: null, profile: "writer", environment: CANARY_LINUX},
+        {
+            reportId: reportId(2),
+            day: "2026-12-08",
+            format: 2,
+            tool: "search_canon",
+            category: "canon",
+            issue: "检索设定时一直转圈，没有结果",
+            errorCode: "timeout",
+            expected: "应返回匹配的角色与地点条目",
+            steps: "1. 打开设定面板\n2. 输入角色名并回车",
+            recentErrors: [{tool: "canon.search", code: "timeout", ageSec: 18}],
+            profile: "writer",
+            environment: STABLE_WINDOWS,
+        },
+        {reportId: reportId(3), day: "2026-12-07", format: 2, tool: "edit_chapter", category: "tool", issue: "改写后的段落丢了开头的缩进", errorCode: "indent-lost", expected: null, steps: null, recentErrors: null, profile: "editor", environment: STABLE_MAC},
+        {reportId: reportId(4), day: "2026-12-06", format: 1, tool: "web_fetch", category: null, issue: "抓取网页时返回了空正文", errorCode: null, expected: null, steps: null, recentErrors: null, profile: "researcher", environment: STABLE_WINDOWS},
         {reportId: reportId(5), day: "2026-12-05", tool: "edit_chapter", issue: "章节编号写成了重复的两个", profile: "writer", environment: STABLE_WINDOWS},
         {reportId: reportId(6), day: "2026-12-04", tool: "search_canon", issue: "同名角色只返回了一个", profile: "writer", environment: STABLE_MAC},
         {reportId: reportId(7), day: "2026-12-03", tool: "edit_chapter", issue: "撤销之后文本没有回到原样", profile: "editor", environment: PREVIEW_CLI},

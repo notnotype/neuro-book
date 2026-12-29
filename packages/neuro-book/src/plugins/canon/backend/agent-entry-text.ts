@@ -57,7 +57,7 @@ export type AgentBlockText = {readonly source: string; readonly notes: readonly 
 /**
  * Agent 交回的一块主文字写成要存的源文：太长的不读；先去 BOM、换行统一成 LF（与内核写入前的规范化相同，免得开头的 BOM 让读法与存下的
  * 不同）；去值；指向同一批新建条目的 `$代号`（`V` 的 `entry`、`Ref` 的 `id`、式子里的 `ref('…')`）换成它的临时 id，发布时内核再换成
- * 正式 id（components.md 输出 18）。`keys` 是这一批到这一项为止的代号表。
+ * 正式 id（components.md 输出 18）。`keys` 是这一批全部 `create` 的代号表（预扫描已收齐，支持前向与双向引用）。
  *
  * `current` 是这一块当时的带值写法（新加的块没有）：交回的值与它不同的几处写成提示；当时的文字里已有的 `$` 开头的 id（作者手写的）按
  * 出现的次数原样留着，不当成代号；`unchanged` 是去值以后与当时相同（当时的文字去值就是存下的源文的规范写法，交回的一侧去值时已写成
@@ -120,7 +120,7 @@ function readBlockText(submitted: string, keys: ReadonlyMap<string, string>, opt
             if (tmp === undefined) missing.add(id);
             return tmp ?? id;
         }, options.tags);
-        if (missing.size > 0) return {problem: `主文字里的 ${[...missing].join("、")} 不是这一批前面 create 的代号；新建的条目先 create（key 写代号），再在后面的项里用“$代号”。`};
+        if (missing.size > 0) return {problem: `主文字里的 ${[...missing].join("、")} 不是这一批 create 的代号；同批新建的条目在 create 里用 key 起代号，再用“$代号”引用。`};
     }
     if (source.length > MAX_BLOCK_LENGTH) return {problem: TOO_LONG};
     return {source, notes, ...(unchanged === undefined ? {} : {unchanged})};

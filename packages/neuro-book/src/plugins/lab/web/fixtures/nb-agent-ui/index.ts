@@ -23,7 +23,9 @@ import type {
     AgentSessionTree,
     AgentMessageEditor,
     AgentModelPicker,
+    AgentModelRow,
     AgentRoleModelPicker,
+    AgentThinkingSky,
     AgentApprovalWizard,
     AgentQuestionWizard,
     AgentModeSwitchWizard,
@@ -61,7 +63,7 @@ import {agentModelCatalogScenes} from "./catalog.scenes";
 import {agentSessionChildRowsScenes, agentSessionListScenes, agentSessionPanelScenes} from "./session-list.scenes";
 import {agentRequestTraceScenes} from "./requests.scenes";
 import {agentDelegatesScenes, agentWorkGroupsScenes, agentWorkTrayScenes} from "./work.scenes";
-import {agentContextInspectorScenes, agentConversationComposerScenes, agentMessageEditorScenes, agentModelPickerScenes, agentQueuedMessagesScenes, agentRoleModelPickerScenes, agentSessionTreeScenes} from "./composer.scenes";
+import {agentContextInspectorScenes, agentConversationComposerScenes, agentMessageEditorScenes, agentModelPickerScenes, agentModelRowScenes, agentQueuedMessagesScenes, agentRoleModelPickerScenes, agentSessionTreeScenes, agentThinkingSkyScenes} from "./composer.scenes";
 import {agentConversationHeadScenes, agentNoticeCardScenes, agentWelcomeScenes} from "./head.scenes";
 import {
     agentChainSummaryScenes,
@@ -237,8 +239,13 @@ export const nbAgentUiFixtures: LabFixture[] = [
     }),
     defineSubjectFixture<typeof AgentRoleModelPicker>({
         component: "AgentRoleModelPicker", scenes: agentRoleModelPickerScenes, subject: rolePickerSubject,
-        events: ["select-model", "select-thinking", "reset-thinking", "manage"],
+        events: ["select-model", "select-thinking", "reset-thinking", "star-model", "manage"],
         writeBack: {"select-model": {layer: "props", key: "modelKey"}, "select-thinking": {layer: "props", key: "thinking"}},
+    }),
+    defineSubjectFixture<typeof AgentModelRow>({component: "AgentModelRow", scenes: agentModelRowScenes, subject: agentSubject("AgentModelRow"), events: ["select", "star"], class: "w-[380px]"}),
+    defineSubjectFixture<typeof AgentThinkingSky>({
+        component: "AgentThinkingSky", scenes: agentThinkingSkyScenes, subject: agentSubject("AgentThinkingSky"),
+        events: ["select"], writeBack: {select: {layer: "props", key: "value"}}, class: "w-[380px]",
     }),
     defineLabFixture<typeof AgentStatusBar>({component: "AgentStatusBar", scenes: agentStatusBarScenes, load: async () => (await import("./AgentStatusBarFixture.vue")).default}),
     defineSubjectFixture<typeof AgentWizard>({component: "AgentWizard", scenes: agentWizardScenes, subject: agentSubject("AgentWizard"), events: ["action"], class: "w-full"}),

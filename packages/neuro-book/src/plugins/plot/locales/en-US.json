@@ -1044,7 +1044,7 @@
             "label": "How days are written",
             "date": "Calendar",
             "n": "Day N",
-            "noDayOne": "Set day 1 in the calendar first"
+            "noDayOne": "Set the story start date in the calendar first"
         },
         "ages": {
             "title": "Show ages",
@@ -1057,7 +1057,7 @@
             "open": "Edit calendar and time words",
             "short": "Calendar",
             "saved": "Calendar saved",
-            "undo": "Restore the previous one",
+            "undo": "Restore Previous Version",
             "undone": "Restored"
         },
         "undo": "Undo {{label}}",

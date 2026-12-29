@@ -267,6 +267,7 @@
         "incompleteTip": "Fill in the context window to enable it",
         "missing": "No longer offered by the provider",
         "unlisted": "Not in latest list",
+        "siliconflowProHint": "Paid balance only (vouchers excluded)",
         "unsupported": "Not usable as a chat model",
         "priceUnknown": "Price unknown",
         "priceIncluded": "Included in plan",

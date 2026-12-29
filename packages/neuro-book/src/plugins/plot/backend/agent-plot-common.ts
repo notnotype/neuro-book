@@ -120,10 +120,16 @@ export function failureResult(failure: CanonFailure, requestId?: string): ToolRe
         const rec = item as {code: string; message: string; path?: string};
         return `${rec.path === undefined ? "" : `${rec.path}: `}${rec.message || rec.code}`;
     }).join("；");
+    const fallbackReason = typeof failure.message === "string" && failure.message.trim() !== ""
+        ? failure.message.trim()
+        : typeof failure.detail === "string" && failure.detail.trim() !== ""
+            ? failure.detail.trim()
+            : "";
+    const reasonText = detailText !== "" ? detailText : fallbackReason;
     const recovery = failure.code === "write-unknown" && requestId !== undefined
         ? `（结局不明，可用同一 requestId "${requestId}" 重试或调 canon.history 核对）`
         : "";
-    const text = `操作失败（${failure.code}）${detailText === "" ? "" : `：${detailText}`}${extra}${recovery}`;
+    const text = `操作失败（${failure.code}）${reasonText === "" ? "" : `：${reasonText}`}${extra}${recovery}`;
     return failed(failure.code, text, {
         ...(problems.length === 0 ? {} : {problems}),
         ...(failure.code === "write-unknown" && requestId !== undefined ? {requestId} : {}),

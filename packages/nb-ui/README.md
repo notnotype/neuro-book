@@ -311,6 +311,7 @@ const store = createThemeStore({storageKey: "my-app-theme", defaultId: "nbook"})
 
 - [开发规范](docs/ui-development-spec.md)：工程合同、token 消费、浮层与滚动条、自检清单。
 - [设计语言](docs/design-language.md)：材质、层级、中文排版与动效的判据和取舍。
+- [高分视觉配方本](docs/visual-recipes.md)：经开发者点头通过、跨页面复用的 L1+L2+L3 组合配方。
 - [主题作者规范](docs/authoring-themes.md)：主题包的结构、合同与装载。
 - [从 0.3 升级到 0.4](docs/migration-0.4.md)：公开 API 收成一套写法后的逐项对照。
 - [从 0.4 升级到 0.5](docs/migration-0.5.md)：弹窗分成挡页面的 `ModalDialog` 与不挡页面的 `FloatingWindow` 后的改法。

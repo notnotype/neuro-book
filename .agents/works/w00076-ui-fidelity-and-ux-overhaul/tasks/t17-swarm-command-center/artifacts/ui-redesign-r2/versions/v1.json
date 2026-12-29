@@ -1,0 +1,53 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "artifactId": "ui-redesign-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "蜂群总控台 UI 融合定稿 R2（S05 + S02 + S09 与全 9 席精华）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5665f0cae55eed5bbf6ec84942174d8ed49320c7a7513f77aacdaf98b1455692",
+    "files": [
+        "index.html",
+        "r2/assets/s1-design-scene-light.webp",
+        "r2/assets/s1-real-scene-light.webp",
+        "r2/assets/s1-real-story-light.webp",
+        "r2/assets/s4-design-agents-light.webp",
+        "r2/assets/s4-design-timeline-dark.webp",
+        "r2/assets/s4-real-agents-dark.webp",
+        "r2/assets/s4-real-agents-light.webp",
+        "r2/assets/s4-real-world-light.webp",
+        "r2/index.html"
+    ],
+    "questions": [
+        {
+            "id": "swarm-ui-r2-approve",
+            "type": "single",
+            "label": "蜂群总控台 R2 融合定稿：是否锁定此稿进入 Stage 2 真机还原实装？",
+            "options": [
+                {
+                    "value": "approve",
+                    "label": "锁定 R2 定稿，进入 Stage 2 真机还原实装"
+                },
+                {
+                    "value": "polish",
+                    "label": "按我的意见再精修一轮 R2"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "approve"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T10:19:52.424Z"
+}

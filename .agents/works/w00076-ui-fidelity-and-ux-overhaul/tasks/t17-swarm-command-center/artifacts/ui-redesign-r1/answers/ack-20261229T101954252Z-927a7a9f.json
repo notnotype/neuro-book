@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "artifactId": "ui-redesign-r1",
+    "ackId": "20261229T101954252Z-927a7a9f",
+    "answers": [
+        "20261229T084302670Z-6e7cb3d7"
+    ],
+    "through": "20261229T084302670Z-6e7cb3d7",
+    "included": [
+        ".agents/works/w00076-ui-fidelity-and-ux-overhaul/tasks/t17-swarm-command-center/README.md"
+    ],
+    "ackedAt": "2026-12-29T10:19:54.252Z"
+}

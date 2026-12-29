@@ -87,5 +87,14 @@
     "xiaomi": {"name": "小米 MiMo", "aliases": []},
     "stepfun": {"name": "阶跃星辰", "aliases": []},
     "qianfan": {"name": "百度千帆", "aliases": ["百度"]},
+    "siliconflow": {
+        "name": "硅基流动",
+        "aliases": ["siliconflow", "siliconcloud", "硅基"],
+        "site": "硅基流动",
+        "keyUrl": "https://cloud.siliconflow.cn/account/ak",
+        "keyPrefix": "sk-",
+        "prefer": ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-R1", "Qwen/Qwen3-235B-A22B"],
+        "checked": {"date": "2026-12-29", "basis": "硅基流动中国站 API Key 页与 pi-catalog siliconflow-cn 认证配置"}
+    },
     "mistral": {"name": "Mistral", "aliases": [], "abroad": true}
 }

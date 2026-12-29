@@ -5,7 +5,7 @@
  */
 import {computed, ref, shallowRef, useId, watch} from "vue";
 
-import {Button, Collapsible, FloatingWindow, Field, Input, SearchSelect, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, FloatingWindow, Field, Input, SearchSelect} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 import EntryPicker from "../entries/EntryPicker.vue";
@@ -101,6 +101,15 @@ const placeSummary = computed(() => {
     else if (draft.parent !== null) parts.push(text("newEntry.under", {name: draft.parentName}));
     return parts.join(" · ");
 });
+/** 窄时“模块”子层入口的摘要：当前生效与待添加的模块名（去掉拟移除的）。 */
+const modulesSummary = computed(() => {
+    const adding = new Set(props.draft.adding);
+    const removing = new Set(props.draft.removing);
+    return props.items
+        .filter((item) => (item.present && !removing.has(item.value)) || (!item.present && adding.has(item.value)))
+        .map((item) => item.label)
+        .join(" · ");
+});
 /** 选择器只交回 id：名字从这一次查找的结果里取。 */
 const nameIn = (results: EntryResults, id: string): string => (results.kind === "done" ? (results.items.find((item) => item.id === id)?.name ?? "") : "");
 
@@ -133,14 +142,6 @@ const onKeydown = (event: KeyboardEvent): void => {
     >
         <div class="entry-properties-frame" @keydown="onKeydown">
             <div class="entry-properties" :data-page="page" data-entry-properties>
-                <div class="entry-properties__pages">
-                    <SegmentedControl
-                        :model-value="page"
-                        :options="[{value: 'basic', label: text('properties.basic')}, {value: 'modules', label: text('properties.modules')}]"
-                        :aria-label="text('properties.title', {name: props.entry.name})"
-                        @update:model-value="(value) => (page = value === 'modules' ? 'modules' : 'basic')"
-                    />
-                </div>
                 <div class="entry-properties__basic" data-entry-properties-basic>
                     <Field :label="text('move.kind')">
                         <div class="flex flex-col gap-2">
@@ -209,11 +210,23 @@ const onKeydown = (event: KeyboardEvent): void => {
                             </div>
                         </Collapsible>
                     </div>
+                    <div class="entry-properties__drill-entry">
+                        <button type="button" class="entry-properties__section-head nb-ui-focus-ring" data-entry-properties-enter-modules @click="page = 'modules'">
+                            <span class="entry-properties__section-label">{{ text("properties.modules") }}</span>
+                            <span class="entry-properties__section-summary">{{ modulesSummary }}</span>
+                            <span class="i-lucide-chevron-right entry-properties__chevron" aria-hidden="true" />
+                        </button>
+                    </div>
                 </div>
                 <!-- 右栏不撑高这一行：高度跟左栏走，列表在栏里滚（同新建条目对话框）。 -->
                 <div class="entry-properties__modules" data-entry-properties-modules>
                     <div class="entry-properties__modules-inner" role="group" :aria-labelledby="modulesLabel">
                         <div class="entry-properties__modules-head">
+                            <button type="button" class="entry-properties__back nb-ui-focus-ring" data-entry-properties-back @click="page = 'basic'">
+                                <span class="i-lucide-arrow-left size-3.5 shrink-0" aria-hidden="true" />
+                                <span>{{ text("properties.basic") }}</span>
+                            </button>
+                            <span class="entry-properties__back-sep" aria-hidden="true">/</span>
                             <span :id="modulesLabel" class="text-[length:var(--text-sm)] [font-weight:var(--weight-medium)] text-[var(--text-main)]">{{ text("properties.modules") }}</span>
                         </div>
                         <ComponentChecklist
@@ -253,8 +266,10 @@ const onKeydown = (event: KeyboardEvent): void => {
     grid-template-rows: minmax(20rem, auto);
     gap: 16px 32px;
 }
-.entry-properties__pages {
+.entry-properties__drill-entry {
     display: none;
+    margin-top: -12px;
+    border-bottom: var(--border-w) solid var(--divider);
 }
 .entry-properties__basic {
     display: flex;
@@ -277,20 +292,51 @@ const onKeydown = (event: KeyboardEvent): void => {
     display: flex;
     height: 24px;
     align-items: center;
+    gap: 6px;
+}
+.entry-properties__back {
+    display: none;
+    min-height: 28px;
+    align-items: center;
+    gap: 4px;
+    margin-left: -6px;
+    padding: 2px 6px;
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.entry-properties__back:hover,
+.entry-properties__back:focus-visible {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+.entry-properties__back-sep {
+    display: none;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
 }
 @container (max-width: 560px) {
     .entry-properties {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(22rem, auto);
+        grid-template-rows: minmax(22rem, auto);
     }
-    .entry-properties__pages {
+    .entry-properties__drill-entry {
         display: block;
+    }
+    .entry-properties__modules-head {
+        height: auto;
+        min-height: 28px;
+        padding-bottom: 6px;
+        border-bottom: var(--border-w) solid var(--divider);
+    }
+    .entry-properties__back,
+    .entry-properties__back-sep {
+        display: inline-flex;
     }
     .entry-properties[data-page="basic"] .entry-properties__modules,
     .entry-properties[data-page="modules"] .entry-properties__basic {
-        display: none;
-    }
-    .entry-properties__modules-head {
         display: none;
     }
 }

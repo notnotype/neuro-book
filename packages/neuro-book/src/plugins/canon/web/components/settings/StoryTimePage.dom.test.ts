@@ -79,7 +79,7 @@ describe("StoryTimePage", () => {
     it("什么都没填时写着公历与内置的一份；第 1 天离开输入框就写进这本书，清空就去掉", async () => {
         const page = await open();
         expect(page.wrapper.get("[data-story-calendar]").text()).toBe("公历");
-        expect(page.wrapper.get("[data-story-words]").text()).toBe("用内置的一份");
+        expect(page.wrapper.get("[data-story-words]").text()).toBe("使用内置换算");
         await page.writeDay("1999-10-4");
         expect(page.book()[dayOne.key]).toMatchObject({year: 1999, day: 4});
         expect(page.wrapper.find("[data-story-day-one-problem]").exists()).toBe(false);
@@ -102,7 +102,7 @@ describe("StoryTimePage", () => {
         const page = await open();
         const source = await page.openSource("[data-story-calendar-edit]");
         await page.write(source, "{");
-        expect((await shown("[data-cal-status]")).textContent).toContain("写得不对");
+        expect((await shown("[data-cal-status]")).textContent).toContain("内容无效");
         expect((await shown<HTMLButtonElement>("[data-cal-save]")).disabled).toBe(true);
         const own = {...GREGORIAN, months: Array.from({length: 10}, (_, index) => ({id: `x${String(index + 1)}`, name: `${String(index + 1)}月`, days: 36})), leap: []};
         await page.write(source, {calendar: own, dayOne: null, fuzzyWords: null});
@@ -120,6 +120,6 @@ describe("StoryTimePage", () => {
         await page.write(await page.openSource("[data-story-words-edit]"), {calendar: null, dayOne: null, fuzzyWords: own});
         await page.save();
         expect(page.book()).toEqual({[fuzzyWords.key]: own});
-        expect(page.wrapper.get("[data-story-words]").text()).toBe("改了 1 个词");
+        expect(page.wrapper.get("[data-story-words]").text()).toBe("已修改 1 个词");
     });
 });

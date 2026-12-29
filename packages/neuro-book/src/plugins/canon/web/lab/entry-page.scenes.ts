@@ -15,10 +15,20 @@ import type WorldStatus from "nbook/plugins/canon/web/components/entry-page/Worl
 const value = (path: string, label: string, display: string, extra: Record<string, unknown> = {}) => ({path, entry: null, label, raw: display, display, ...extra});
 const chapters = [{chapter: "1", index: 1, title: "雨夜的来客", start: "1:start", end: "1:end"}, {chapter: "2", index: 2, title: null, start: "2:start", end: "2:end"}];
 const tabs = [
-    {value: "data:character", label: "人物", iconClass: "i-lucide-user-round", segment: "own" as const, removable: true},
+    {value: "data:character", label: "人物", iconClass: "i-lucide-user-round", segment: "own" as const, removable: true, looks: true},
     {value: "text", label: "文字", iconClass: "i-lucide-file-text", segment: "own" as const},
-    {value: "data:panel", label: "数值", iconClass: "i-lucide-gauge", segment: "own" as const, removable: true},
+    {value: "data:panel", label: "数值", iconClass: "i-lucide-gauge", segment: "own" as const, removable: true, looks: true},
     {value: "plot", label: "涉及情节", iconClass: "i-lucide-git-commit-horizontal", segment: "view" as const, count: 4},
+];
+const entryLineOptions = [
+    {id: "main", name: null, depth: 0},
+    {id: "l1", name: "重来的那个晚上", depth: 1},
+    {id: "l2", name: "旧钟楼失火之前", depth: 1},
+];
+const entryLooks = [
+    {value: "card", label: "用户", iconClass: "i-lucide-layout-panel-top"},
+    {value: "agent", label: "AI", iconClass: "i-lucide-bot"},
+    {value: "raw", label: "原始", iconClass: "i-lucide-braces"},
 ];
 const page = {props: {status: "normal" as const, name: "星瑕", summary: "第三魔法学院一年级，靠打工交学费", sameAs: null, chapters, tabs, kind: "人物", appears: "一开始就在"}, model: {position: "2:end", planned: false, tab: "text"}};
 
@@ -57,7 +67,7 @@ export const fixtures: LabFixture[] = [
             {id: "sheet", label: "人物的档案头：单字藏书票、四格仪带、时光胶囊与双章对比", input: {props: {...page.props, editable: true, aliases: ["小瑕", "夜王"], plateAction: "add" as const, cells: panelCells, changeCount: 5, canCompare: true}, model: page.model}},
             {id: "sheet-compare", label: "双章对比：仪带叠着基准那一侧", input: {props: {...page.props, cells: panelCells, cellChanges: panelChanges, changeCount: 5, canCompare: true}, model: {...page.model, comparing: true}}},
             {id: "editable-english", label: "页头可编辑（英文界面）", input: {props: {...page.props, editable: true, aliases: ["Xia"]}, model: page.model}},
-            {id: "looks", label: "轻轨右端的三种看法", input: {props: {...page.props, editable: true, looks: [{value: "card", label: "用户"}, {value: "agent", label: "AI"}, {value: "raw", label: "原始"}]}, model: {...page.model, tab: "data:character", look: "card"}}},
+            {id: "looks", label: "档案头、世界线视角下拉与轻轨无底槽看法切换", input: {props: {...page.props, editable: true, aliases: ["小瑕", "夜王"], cells: panelCells, changeCount: 5, canCompare: true, canPlan: true, lineOptions: entryLineOptions, resolvedLine: "main", looks: entryLooks}, model: {...page.model, tab: "data:character", look: "card", line: ""}}},
         ],
         load: async () => (await import("./EntryPageFixture.vue")).default,
     }),
@@ -115,14 +125,19 @@ export const fixtures: LabFixture[] = [
                 {value: "extra:experience", label: "经历", iconClass: "i-lucide-footprints", segment: "view" as const},
                 {value: "plot", label: "涉及情节", iconClass: "i-lucide-git-commit-horizontal", segment: "view" as const, count: 12},
             ];
-            const looks = [{value: "card", label: "用户"}, {value: "agent", label: "AI"}, {value: "raw", label: "原始"}];
+            const looks = entryLooks;
+            const englishLooks = [
+                {value: "card", label: "Reader", iconClass: "i-lucide-layout-panel-top"},
+                {value: "agent", label: "AI", iconClass: "i-lucide-bot"},
+                {value: "raw", label: "Raw", iconClass: "i-lucide-braces"},
+            ];
             const menu = [{id: "properties", label: "条目属性…", iconClass: "i-lucide-sliders-horizontal"}, {id: "delete", label: "删除条目", iconClass: "i-lucide-trash-2", tone: "danger" as const}];
             const base = {tabs: many, panelId: "lab-panel", canManage: true, menu, looks};
             return [
                 {id: "sample", label: "十个分页：放不下时横滑", input: {props: base, model: {modelValue: "all", look: "card"}}},
                 {id: "few", label: "两个分页，这一页没有看法", input: {props: {...base, tabs: many.slice(2, 4), looks: []}, model: {modelValue: "text", look: ""}}},
                 {id: "blocked", label: "写不了：管理模块不可用", input: {props: {...base, reason: "世界只读"}, model: {modelValue: "data:panel", look: "raw"}}},
-                {id: "sample-english", label: "英文界面", input: {props: {...base, tabs: [{...many[0]!, label: "All modules"}, {...many[1]!, label: "Person"}, {...many[6]!, label: "Goals and attitudes"}, {...many[9]!, label: "Related plot"}], looks: [{value: "card", label: "Reader"}, {value: "agent", label: "AI"}, {value: "raw", label: "Raw"}]}, model: {modelValue: "all", look: "card"}}},
+                {id: "sample-english", label: "英文界面", input: {props: {...base, tabs: [{...many[0]!, label: "All modules"}, {...many[1]!, label: "Person"}, {...many[6]!, label: "Goals and attitudes"}, {...many[9]!, label: "Related plot"}], looks: englishLooks}, model: {modelValue: "all", look: "card"}}},
             ];
         })(),
         load: async () => (await import("./EntryRailFixture.vue")).default,

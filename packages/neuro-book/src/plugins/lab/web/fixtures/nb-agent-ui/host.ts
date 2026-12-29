@@ -13,7 +13,7 @@ import AgentFormRenderer from "nbook/plugins/agent/web/form-renderer.vue";
 import EvalDetail from "nbook/plugins/agent/web/components/EvalDetail.vue";
 import {evalContribution} from "nbook/plugins/agent/web/eval-renderer";
 import {createAgentViewRegistry} from "@notnotype/nb-agent-ui";
-import type {AgentConversationServices, AgentViewRegistry} from "@notnotype/nb-agent-ui";
+import type {AgentConversationServices, AgentViewRegistry, ComposerView} from "@notnotype/nb-agent-ui";
 import * as nbAgentUiLab from "@notnotype/nb-agent-ui/lab";
 import {builtinContributions} from "@notnotype/nb-agent-ui/vue";
 import type {AgentViewRenderers} from "@notnotype/nb-agent-ui/vue";
@@ -29,6 +29,7 @@ import type {DisplayLocale} from "nbook/shared/localized-text";
 import {providerIcon} from "nbook/ui/provider-icons";
 
 import {agentSceneLocale, provideAgentSceneText} from "./agent-text";
+import RolePickerShell from "./RolePickerShell.vue";
 import {labAttachmentUrls} from "./data";
 import {labDomainToolsContribution, labStatusItemsContribution} from "./domain-tools";
 
@@ -66,7 +67,7 @@ export function withAgentHost(inner: Component, options: {plain?: boolean; frame
 
 /**
  * 模型选择器：面板锚在输入框那样的一块宽框上（缺省锚点是触发器，面板贴着触发器向两边展开、在窄画布里被裁掉），
- * 框放在画布底部，面板向上弹。
+ * 框放在画布底部，面板向上弹。场景写了 `labShell` 时换成整块画布的上下文壳（`RolePickerShell.vue`）。
  */
 export function rolePickerSubject(): {default: Component} {
     const Picker = nbAgentUiLab.AgentRoleModelPicker as Component;
@@ -76,10 +77,10 @@ export function rolePickerSubject(): {default: Component} {
         inheritAttrs: false,
         setup: (_props, {attrs}) => {
             const frame = shallowRef<HTMLElement | null>(null);
-            const picker = shallowRef<{openPicker(search?: string): void} | null>(null);
+            const picker = shallowRef<{openPicker(search?: string, at?: "roles" | "models"): void} | null>(null);
             // 场景属性：`labOpen: "models"` 挂上后直接打开面板的模型库页（截图要点面板里的页签，而面板传送在舞台外，点不到）；
-            // `labWidth` 是锚框的宽（面板同宽，窄屏与两列版式靠它）；`labLocale: "en-US"` 换成英文界面（英文比中文长一倍，截断只在英文里看得出）。
-            const {labOpen, labWidth, labLocale, ...rest} = attrs as Record<string, unknown>;
+            // `labWidth` 是锚框的宽（比面板窄时面板跟着收窄）；`labLocale: "en-US"` 换成英文界面（英文比中文长一倍，截断只在英文里看得出）。
+            const {labOpen, labWidth, labLocale, labShell, ...rest} = attrs as Record<string, unknown>;
             // 同一个 `setup` 里后调用的才覆盖祖先的端口，只给后代（选择器）英文的。
             if (labLocale === "en-US") provideAgentSceneText(() => "en-US");
             // 档位的写回在这里做：真实宿主选了档、点了“用默认”之后是服务端回写 `effort`，Lab 没有服务端，就地换成对应的视图，
@@ -88,6 +89,11 @@ export function rolePickerSubject(): {default: Component} {
             const shown = (): Effort | undefined => {
                 const given = rest.effort as Effort | undefined;
                 return override.value !== null && override.value.from === given ? override.value.effort : given;
+            };
+            const stars = shallowRef<{from: unknown; starred: readonly string[]} | null>(null);
+            const handy = (): {starred: readonly string[]; recent: readonly string[]} | undefined => {
+                const given = rest.handy as {starred: readonly string[]; recent: readonly string[]} | undefined;
+                return given !== undefined && stars.value?.from === given ? {...given, starred: stars.value.starred} : given;
             };
             const forward = (name: string, ...args: unknown[]): void => {
                 const handler = rest[name];
@@ -103,13 +109,19 @@ export function rolePickerSubject(): {default: Component} {
                 if (current?.follow != null) override.value = {from: rest.effort, effort: {...current, value: current.follow.value ?? current.value, source: current.follow.source}};
                 forward("onResetThinking");
             };
+            const onStarModel = (key: string, starred: boolean): void => {
+                const others = (handy()?.starred ?? []).filter((item) => item !== key);
+                stars.value = {from: rest.handy, starred: starred ? [key, ...others] : others};
+                forward("onStarModel", key, starred);
+            };
             onMounted(() => {
-                if (labOpen === "models") picker.value?.openPicker(" ");
+                if (labOpen === "models") picker.value?.openPicker("", "models");
                 else if (labOpen === "roles") picker.value?.openPicker();
             });
             return () => {
+                if (labShell === true) return h(RolePickerShell, {composer: rest as Partial<ComposerView>, page: labOpen === "models" ? "models" : "roles", ...(typeof labWidth === "number" ? {width: labWidth} : {})});
                 const width = typeof labWidth === "number" ? labWidth : 420;
-                return h("div", {ref: frame, style: `width: ${String(width)}px; max-width: calc(100% - 18px); margin-top: 460px; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 12px; box-sizing: content-box;`}, [h(Picker, {...rest, effort: shown(), onSelectThinking, onResetThinking, ref: picker, anchor: frame.value})]);
+                return h("div", {ref: frame, style: `width: ${String(width)}px; max-width: calc(100% - 18px); margin-top: 460px; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 12px; box-sizing: content-box;`}, [h(Picker, {...rest, effort: shown(), handy: handy(), onSelectThinking, onResetThinking, onStarModel, ref: picker, anchor: frame.value})]);
             };
         },
     });

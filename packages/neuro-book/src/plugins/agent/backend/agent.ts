@@ -477,6 +477,27 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             table.gate();
             return tools.catalog();
         },
+        onToolFailed: (listener) => {
+            table.gate();
+            return table.onLog((sessionId, frame) => {
+                const {type, data, at} = frame.event;
+                if (type !== "toolResult" && type !== "nestedToolResult") return;
+                const record = data as {readonly tool?: unknown; readonly status?: unknown; readonly code?: unknown};
+                if (typeof record.tool !== "string") return;
+                if (record.status !== "error" && record.status !== "denied" && record.status !== "blocked" && record.status !== "unknown") return;
+                try {
+                    listener({
+                        sessionId,
+                        tool: record.tool,
+                        status: record.status,
+                        ...(typeof record.code === "string" && record.code !== "" ? {code: record.code} : {}),
+                        at,
+                    });
+                } catch (error) {
+                    options.report("tool-failure-listener-failed", `a tool failure listener threw: ${error instanceof Error ? error.message : String(error)}`);
+                }
+            });
+        },
         onProfilesChanged: (listener) => {
             table.gate();
             return onCatalogChanged(listener);
@@ -716,6 +737,7 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
             check();
             return service.toolCatalog();
         },
+        onToolFailed: (listener) => tracked(() => service.onToolFailed(listener)),
         onProfilesChanged: (listener) => tracked(() => service.onProfilesChanged(listener)),
         running: () => service.running(),
         entry: async (id) => {

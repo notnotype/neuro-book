@@ -263,6 +263,15 @@ export interface OwnedSessionsAccess {
     changeProfile(sessionId: string, profile: string): Promise<ChangeOwnedProfileResult>;
 }
 
+/** 一次工具调用没有成功时的最小摘要（不含参数、输出、路径与正文），供诊断/问题报告采集近期失败记录。 */
+export interface ToolFailureNotice {
+    readonly sessionId: string;
+    readonly tool: string;
+    readonly status: "error" | "denied" | "blocked" | "unknown";
+    readonly code?: string;
+    readonly at: number;
+}
+
 /** 别的插件经 `agentKey` 拿到的门面：按调用方生成，视图的发出者见 `SessionViewOptions`。 */
 export interface AgentService extends OwnedSessionsAccess {
     /** 建会话；交回的是视图（sessions.md 输出 6）。`owner` 见 `AgentCreateOptions`。 */
@@ -278,6 +287,11 @@ export interface AgentService extends OwnedSessionsAccess {
     profiles(): readonly ProfileEntry[];
     /** 工具目录（contributions.md 输出 17）：别的插件按工具名认出它是哪个插件的工具（例如 `nbook.feedback` 的问题报告）。 */
     toolCatalog(): readonly ToolCatalogEntry[];
+    /**
+     * 监听所有已打开会话里的工具失败结果（`toolResult`、`nestedToolResult` 且 `status !== "ok"`）。
+     * 只交出 `{sessionId, tool, status, code, at}`，不暴露参数、输出、文件路径与正文；门面作废时自动退订。
+     */
+    onToolFailed?(listener: (event: ToolFailureNotice) => void): () => void;
     /**
      * Profile 目录每变一次调 `listener()`，时刻同远程事件 `profileCatalogChanged`；调用时 `profiles()` 已是新目录（sessions.md
      * 输出 33）。交回退订函数；调用方停止（门面作废）时一并取消。监听者抛错只写诊断，不影响别的监听者。
@@ -301,6 +315,7 @@ export interface AgentRuntimeService {
     list: AgentService["list"];
     profiles: AgentService["profiles"];
     toolCatalog: AgentService["toolCatalog"];
+    onToolFailed(listener: (event: ToolFailureNotice) => void): () => void;
     onProfilesChanged: AgentService["onProfilesChanged"];
     running: AgentService["running"];
     /** 一个归属插件看得到的那一份；门面按调用方取。 */

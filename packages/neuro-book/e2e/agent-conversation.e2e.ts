@@ -697,7 +697,7 @@ test("状态栏可自定义（conversation.md 输出 45、46）：右键勾选�
     await expect.poll(rightOrder).toEqual(["model", "usage"]);
 });
 
-test("模型选择器：面板与输入框同宽；选没绑定的角色出提示卡，“去绑定”打开角色页、焦点在这个角色上；绑定之后不刷新页面就恢复；状态栏窄时用量照样可见", async ({page}, testInfo) => {
+test("模型选择器：面板与输入框右缘对齐、切页和搜索时外框不动；选没绑定的角色出提示卡，“去绑定”打开角色页、焦点在这个角色上；绑定之后不刷新页面就恢复；状态栏窄时用量照样可见", async ({page}, testInfo) => {
     await openConversation(page);
     await send(page, "先说一句");
     await expect(page.locator("[data-agent-status]")).toBeVisible();
@@ -707,12 +707,15 @@ test("模型选择器：面板与输入框同宽；选没绑定的角色出提�
     await expect(panel).toBeVisible();
     const frame = await page.locator(".acv-composer__frame").boundingBox();
     const box = await panel.boundingBox();
-    expect(Math.abs(box!.width - frame!.width)).toBeLessThan(2);
+    expect(Math.abs(box!.x + box!.width - (frame!.x + frame!.width))).toBeLessThan(3);
     await page.screenshot({path: testInfo.outputPath("picker-roles.png")});
-    const before = box!.height;
     await panel.locator("[data-model-picker-pages] button").last().click();
+    await expect(panel.locator("[data-model-picker-model]").first()).toBeVisible();
+    expect(await panel.boundingBox()).toEqual(box);
+    await panel.locator("[data-model-picker-search-open]").click();
     await expect(panel.locator("[data-model-picker-search]")).toBeVisible();
-    expect((await panel.boundingBox())!.height).toBe(before);
+    expect(await panel.boundingBox()).toEqual(box);
+    await panel.locator("[data-model-picker-search-close]").click();
     await page.screenshot({path: testInfo.outputPath("picker-models.png")});
     await panel.locator("[data-model-picker-pages] button").first().click();
 
@@ -891,7 +894,10 @@ test("输入框：@ 引用项目文件；/rename、/model、/new；草稿切会�
     await page.keyboard.press("Enter");
     await expect(page.locator("[data-model-picker-panel]")).toBeVisible();
     await expect(page.locator("[data-model-picker-search] input, input[data-model-picker-search]")).toHaveValue("本机");
+    // 第一下收起搜索，第二下关浮层。
     await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-model-picker-panel]")).toHaveCount(0);
 
     await input(page).click();
     await page.keyboard.press("ArrowUp");

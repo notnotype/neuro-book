@@ -266,12 +266,14 @@ test("验收 5 的页头：作品有两条线时，展开时光胶囊选一条�
     await expect(lineItem(page)).toHaveText("故事线：按章节自动");
 
     await openTime(page);
-    await expect(lineChoice(page).getByRole("radio", {name: "按章节自动"})).toBeChecked();
-    await lineChoice(page).getByRole("radio", {name: "重来的那个晚上"}).click();
+    await expect(lineChoice(page)).toContainText("按章节自动");
+    await lineChoice(page).click();
+    await page.getByRole("option", {name: "重来的那个晚上"}).click();
     await expect(capsule).toContainText("重来的那个晚上");
     await expect(lineItem(page)).toHaveText("故事线：重来的那个晚上");
 
-    await lineChoice(page).getByRole("radio", {name: "按章节自动"}).click();
+    await lineChoice(page).click();
+    await page.getByRole("option", {name: "按章节自动"}).click();
     await expect(capsule).toContainText("主线");
     await expect(lineItem(page)).toHaveText("故事线：按章节自动");
 });

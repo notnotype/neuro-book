@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch1-verify",
+    "answerId": "20261229T093750061Z-f0e993ae",
+    "artifactVersion": 3,
+    "contentHash": "5eefacd767358a1b711f22716d66eac543b272391f282e9f6438fdf63c59bff1",
+    "submittedAt": "2026-12-29T09:37:49.636Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t03-b1-v2-aura": "merge"
+    },
+    "comments": {
+        "t03-b1-v2-aura": "可以，没有问题了。补上这个动画，比如按角色切换全部模型，这里的切换动画就行了。"
+    },
+    "note": null
+}

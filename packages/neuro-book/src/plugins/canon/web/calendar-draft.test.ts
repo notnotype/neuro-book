@@ -5,7 +5,7 @@ import {describe, expect, it} from "bun:test";
 import {GREGORIAN, validateCalendar} from "@notnotype/nb-time";
 import type {Calendar} from "@notnotype/nb-time";
 
-import {addEra, addLeap, addMonth, addPeriod, applyTemplate, checkDraft, draftOf, lookOf, marksOf, moveMonth, removeMonth, storedOf, usesOf} from "./calendar-draft";
+import {addEra, addLeap, addMonth, addPeriod, applyTemplate, checkDraft, checkStored, daysAnchor, draftOf, fitMonth, lookOf, marksOf, MAX_DAYS, moveMonth, removeMonth, setMonthDays, stepMonthDays, storedOf, usesOf} from "./calendar-draft";
 import type {UsedDate} from "./calendar-draft";
 import {CALENDAR_TEMPLATES, TEMPLATE_CALENDARS} from "./calendar-templates";
 
@@ -35,8 +35,8 @@ describe("历法草稿", () => {
         draft.months[1]!.name = "长夜月";
         moveMonth(draft, 1, -1);
         addMonth(draft, "新月");
-        addEra(draft);
-        addPeriod(draft);
+        addEra(draft, "");
+        addPeriod(draft, "");
         const next = storedOf(draft).calendar as Calendar;
         expect(next.months.map((month) => month.id)).toEqual(["ye", "jin", "m3"]);
         expect(new Set(next.eras!.map((era) => era.id)).size).toBe(2);
@@ -72,7 +72,7 @@ describe("历法草稿", () => {
         draft.hours = "";
         draft.minutes = "0";
         draft.approx.hour = "x";
-        addPeriod(draft);
+        addPeriod(draft, "");
         draft.periods[0]!.to = "30";
         expect(checkDraft(draft).ok).toBe(false);
         draft.unit = "day";
@@ -90,6 +90,58 @@ describe("历法草稿", () => {
         const fine = star();
         fine.unit = "day";
         expect(storedOf(fine).calendar).toMatchObject({periods: STAR.periods});
+    });
+
+    it("改一个月的天数：闰年那几天跟着走；打字经过的半截数不把差弄丢；扩到装得下时只放长", () => {
+        const draft = star();
+        const lengths = () => [draft.months[1]!.days, draft.leap[0]!.months[0]!.days];
+        stepMonthDays(draft, "ye", 1);
+        expect(lengths()).toEqual(["37", "38"]);
+        const before = daysAnchor(draft, "ye");
+        for (const typed of ["", "4", "40"]) setMonthDays(draft, "ye", typed, before);
+        expect(lengths()).toEqual(["40", "41"]);
+        fitMonth(draft, "ye", 41);
+        expect(lengths()).toEqual(["41", "42"]);
+        draft.months[1]!.days = "1";
+        stepMonthDays(draft, "ye", -1);
+        expect(draft.months[1]!.days).toBe("1");
+    });
+
+    it("扩到装得下：平年够长、闰年反而短的那种只补闰年；已经够长的不动", () => {
+        const draft = star();
+        draft.leap[0]!.months[0]!.days = "30";
+        fitMonth(draft, "ye", 34);
+        expect([draft.months[1]!.days, draft.leap[0]!.months[0]!.days]).toEqual(["36", "34"]);
+    });
+
+    it("天数填得不对时没有差可守：清空、填 0、小数都取不到依据，闰年那几天不跟着乱跳", () => {
+        const draft = star();
+        for (const wrong of ["", "0", "3.5", "-1", "9007199254740993"]) {
+            draft.months[1]!.days = wrong;
+            expect(daysAnchor(draft, "ye"), wrong).toBeNull();
+            setMonthDays(draft, "ye", "40");
+            expect(draft.leap[0]!.months[0]!.days, wrong).toBe("37");
+        }
+    });
+
+    it("大得离谱的数当场指出来：一个月最多几天指到那个月，大到不精确的不当成合法的数；一年太长指得出名目", () => {
+        const kinds = (change: (draft: ReturnType<typeof star>) => void) => {
+            const draft = star();
+            change(draft);
+            const checked = checkDraft(draft);
+            return checked.ok ? [] : checked.problems.map(({path, kind}) => [path, kind]);
+        };
+        expect(kinds((draft) => { draft.months[0]!.days = String(MAX_DAYS); })).toEqual([]);
+        expect(kinds((draft) => { draft.months[0]!.days = String(MAX_DAYS + 1); })).toEqual([["/months/0/days", "tooLong"]]);
+        expect(kinds((draft) => { draft.months[0]!.days = "9007199254740993"; })).toEqual([["/months/0/days", "positive"]]);
+        const long = {...STAR, months: STAR.months.map((month) => ({...month, days: 9_000_000_000}))};
+        const checked = checkStored({calendar: long, dayOne: null, fuzzy: null});
+        expect(checked.ok ? [] : checked.problems.filter((problem) => problem.path === "").map((problem) => problem.kind)).toEqual(["yearLong"]);
+    });
+
+    it("模糊的词不像样就读不成一格一格的：交给源文字，不悄悄换回内置", () => {
+        for (const fuzzy of ["几天", [], {words: "x"}, {words: []}, {words: {几天: 3}}, {approx: 2}]) expect(draftOf({calendar: STAR, dayOne: null, fuzzy}), JSON.stringify(fuzzy)).toBeNull();
+        expect(checkStored({calendar: STAR, dayOne: null, fuzzy: {approx: 2}}).ok).toBe(false);
     });
 
     it("套模板：每份模板都合法；第 1 天按第几个月挪过去，词表不动", () => {
