@@ -4,6 +4,7 @@ import {computed} from "vue";
 
 import type {TelemetryCell, TelemetryChange} from "../../telemetry";
 import {useCanonText} from "../../text";
+import "../../sheet-tone.css";
 
 const props = withDefaults(defineProps<{
     cells: readonly TelemetryCell[];
@@ -79,9 +80,9 @@ const spoken = (cell: TelemetryCell, change: TelemetryChange | undefined): strin
 .telemetry__grid {
     display: grid;
     grid-template-columns: repeat(var(--telemetry-columns), minmax(0, 1fr));
-    border: var(--border-w) solid var(--divider);
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 78%, transparent);
     border-radius: var(--radius-panel);
-    background: var(--bg-subtle);
+    background: var(--canon-inset-bg);
     padding: 8px 4px;
 }
 .telemetry__cell {
@@ -91,15 +92,15 @@ const spoken = (cell: TelemetryCell, change: TelemetryChange | undefined): strin
     flex-direction: column;
     gap: 3px;
     border-radius: 8px;
-    padding: 3px 14px;
+    padding: 4px 14px;
     text-align: left;
     transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout), outline-color var(--motion-fast) var(--ease-layout);
 }
 .telemetry__cell--active:hover {
-    background: var(--panel-surface);
+    background: var(--canon-folio-bg);
 }
 .telemetry__cell[data-open] {
-    background: var(--panel-surface);
+    background: var(--canon-folio-bg);
     box-shadow: inset 0 0 0 1px var(--border-accent);
 }
 /* 格与格之间一条竖发丝线，上下留边，不顶到外框。 */
@@ -228,7 +229,7 @@ const spoken = (cell: TelemetryCell, change: TelemetryChange | undefined): strin
     grid-template-columns: repeat(4, 1fr);
 }
 .telemetry__ticks > i + i {
-    border-left: 1px solid var(--bg-subtle);
+    box-shadow: -1px 0 0 var(--canon-inset-bg);
 }
 .telemetry__pips {
     gap: 7px;

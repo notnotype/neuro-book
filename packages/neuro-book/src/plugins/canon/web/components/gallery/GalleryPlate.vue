@@ -49,14 +49,21 @@ const seal = (name: string): string => [...new Intl.Segmenter(undefined, {granul
     min-width: 0;
     gap: 18px;
     padding: 18px;
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-panel);
-    background: var(--bg-subtle);
-    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+    border: var(--border-w) solid var(--canon-folio-border);
+    border-radius: calc(var(--radius-panel) + 2px);
+    background: var(--canon-folio-bg);
+    box-shadow: var(--canon-folio-shadow);
+    transition:
+        border-color var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-layout);
 }
 
 .gallery-plate:hover {
     border-color: var(--border-strong);
+    box-shadow: var(--canon-folio-shadow-hover);
+    transform: translateY(-1px);
 }
 
 /* 整枚可点：名字的按钮铺满展签，小按钮再浮在它上面。 */
@@ -89,15 +96,16 @@ const seal = (name: string): string => [...new Intl.Segmenter(undefined, {granul
 .gallery-plate__book {
     position: relative;
     display: flex;
-    width: 78px;
-    height: 94px;
+    width: 82px;
+    height: 98px;
     flex: none;
     align-items: center;
     justify-content: center;
     border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-control);
-    background: var(--panel-surface);
+    border-radius: calc(var(--radius-control) + 2px);
+    background: var(--canon-inset-bg);
     color: var(--text-main);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
 }
 
 .gallery-plate__book::before {
@@ -105,12 +113,13 @@ const seal = (name: string): string => [...new Intl.Segmenter(undefined, {granul
     position: absolute;
     inset: 4px;
     border: var(--border-w) solid var(--divider);
-    border-radius: max(2px, calc(var(--radius-control) - 4px));
+    border-radius: max(2px, calc(var(--radius-control) - 3px));
 }
 
 .gallery-plate__icon {
     width: 28px;
     height: 28px;
+    color: var(--text-secondary);
 }
 
 .gallery-plate__seal {
@@ -118,16 +127,17 @@ const seal = (name: string): string => [...new Intl.Segmenter(undefined, {granul
     right: 8px;
     bottom: 8px;
     display: flex;
-    width: 18px;
-    height: 18px;
+    width: 19px;
+    height: 19px;
     align-items: center;
     justify-content: center;
-    border: var(--border-w) solid color-mix(in srgb, var(--status-danger) 60%, transparent);
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--status-danger) 9%, var(--panel-surface));
+    border: var(--border-w) solid var(--status-danger-border);
+    border-radius: var(--radius-inline);
+    background: var(--status-danger-bg);
     color: var(--status-danger);
     font-family: var(--font-display);
     font-size: 11px;
+    font-weight: var(--weight-strong);
     line-height: 1;
 }
 
@@ -203,6 +213,7 @@ const seal = (name: string): string => [...new Intl.Segmenter(undefined, {granul
 
 .gallery-plate__chip {
     position: relative;
+    z-index: 1;
     max-width: 10em;
     height: 22px;
     overflow: hidden;
@@ -225,6 +236,12 @@ const seal = (name: string): string => [...new Intl.Segmenter(undefined, {granul
 @container (max-width: 320px) {
     .gallery-plate__book {
         display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gallery-plate:hover {
+        transform: none;
     }
 }
 </style>

@@ -7,6 +7,7 @@
 import {IconButton, SidePanel} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
+import "../../sheet-tone.css";
 
 const props = withDefaults(defineProps<{
     open: boolean;
@@ -135,7 +136,7 @@ const text = useCanonText();
 .edit-drawer__ledger {
     flex: 1 0 auto;
     padding: 16px 24px 24px;
-    background: color-mix(in srgb, var(--bg-subtle) 70%, transparent);
+    background: var(--canon-inset-bg);
 }
 .edit-drawer__ledger-title {
     display: flex;

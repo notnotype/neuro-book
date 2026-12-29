@@ -165,4 +165,36 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         await nextTick();
         expect(findingUpdates).toEqual([true]);
     });
+
+    it("激活筛选时漏斗右上角显出圆点并在树上方展示已选条件摘要条，点清掉条件一键还原；0 命中时不重复画摘要条", async () => {
+        const wrapper = mount(EntriesPanel, {
+            attachTo: document.body,
+            props: {
+                mode: "tree",
+                finding: false,
+                query: "",
+                filter: {...NO_FILTER, kind: "人物", appeared: true},
+                kinds: [{kind: "人物", count: 6, iconClass: "i-lucide-user-round"}],
+                volumes: [{title: "第一卷 伪装日常"}],
+                hits: 4,
+                total: 10,
+                gallery: {active: false},
+            },
+            global: {provide: provideText(port)},
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        expect(wrapper.find(".entries-panel__filter-dot[data-active]").exists()).toBe(true);
+        const strip = wrapper.get("[data-entries-active-filter]");
+        expect(strip.text()).toContain("人物 · 已出场");
+        expect(strip.text()).toContain("4 / 10");
+        expect(wrapper.get("[data-entries-gallery]").text()).toContain("10");
+
+        await wrapper.get("[data-entries-filter-reset]").trigger("click");
+        expect(wrapper.emitted("update:filter")).toEqual([[NO_FILTER]]);
+
+        await wrapper.setProps({hits: 0});
+        expect(wrapper.find("[data-entries-active-filter]").exists()).toBe(false);
+        expect(wrapper.find("[data-entries-none]").exists()).toBe(true);
+    });
 });

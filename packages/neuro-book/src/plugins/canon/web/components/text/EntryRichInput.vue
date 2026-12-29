@@ -1445,12 +1445,15 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding-left: 8px;
-    border-left: 2px solid var(--border-color);
-    transition: border-color var(--motion-fast) var(--ease-layout);
+    padding: 8px 10px;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 72%, transparent);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
 }
 .entry-chip-pop__branch[data-taken] {
-    border-left-color: var(--accent-main);
+    border-color: var(--border-accent);
+    background: var(--accent-bg);
 }
 .entry-chip-pop__branch-head {
     display: flex;

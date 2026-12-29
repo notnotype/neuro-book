@@ -434,7 +434,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 if (items.length === 0) return null;
                 const active = options.activePageType?.() || null;
                 return h("nav", {
-                    class: "flex shrink-0 flex-col gap-0.5 border-b border-[color-mix(in_srgb,var(--divider)_60%,transparent)] px-1.5 py-2",
+                    class: "relative flex shrink-0 flex-col gap-0.5 px-1.5 py-2 after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:h-[var(--border-w)] after:bg-[color-mix(in_srgb,var(--divider)_72%,transparent)]",
                     "aria-label": port.t(text("views.entries.overviewLabel")),
                     "data-sidebar-items": "",
                 }, items.map((item) => {
@@ -443,7 +443,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                         key: item.id,
                         type: "button",
                         class: [
-                            "flex h-7 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[length:var(--text-sm)] transition-colors nb-ui-focus-ring",
+                            "flex h-7 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[length:var(--text-sm)] transition-[background-color,color] duration-[var(--motion-fast)] ease-[var(--ease-layout)] nb-ui-focus-ring",
                             isActive
                                 ? "bg-[var(--accent-bg)] font-medium text-[var(--accent-text)]"
                                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]",

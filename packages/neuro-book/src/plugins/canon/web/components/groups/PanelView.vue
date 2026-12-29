@@ -10,6 +10,7 @@ import {Button} from "@notnotype/nb-ui/components";
 import type {PanelCard} from "../../panel-cards";
 import type {OriginRow} from "../../rows";
 import {useCanonText} from "../../text";
+import "../../sheet-tone.css";
 import OriginList from "./OriginList.vue";
 
 const props = withDefaults(defineProps<{
@@ -63,7 +64,6 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
                         type="button"
                         :aria-pressed="props.selected === card.path"
                         class="panel-view__select nb-ui-focus-ring"
-                        :class="props.selected === card.path ? 'border-[var(--accent-main)]' : 'border-[var(--divider)]'"
                         :data-card="card.path"
                         @click="emit('select', card.path)"
                     >
@@ -164,12 +164,23 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
     flex-direction: column;
     width: 100%;
     min-width: 0;
-    padding: 0.5rem 0.75rem;
-    border-width: var(--border-w);
-    border-style: solid;
-    border-radius: var(--radius-control);
+    padding: 0.625rem 0.8125rem;
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 76%, transparent);
+    border-radius: var(--radius-control-lg);
+    background: var(--canon-inset-bg);
     text-align: left;
-    transition: border-color var(--motion-fast) var(--ease-layout);
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+.panel-view__select:hover {
+    border-color: var(--border-strong);
+}
+.panel-view__select[aria-pressed="true"] {
+    border-color: var(--accent-main);
+    background: var(--canon-folio-bg);
+    box-shadow: var(--canon-folio-shadow);
 }
 /* 编辑时值的那一行右边留出“改”的位置，长的值不钻到按钮底下。 */
 .panel-view__card--editing .panel-view__select {
@@ -199,8 +210,8 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
 }
 .panel-view__bar {
     display: block;
-    height: 0.1875rem;
-    margin-top: 0.375rem;
+    height: 0.3125rem;
+    margin-top: 0.4375rem;
     border-radius: 999px;
     background: color-mix(in srgb, var(--text-main) 10%, transparent);
     overflow: hidden;

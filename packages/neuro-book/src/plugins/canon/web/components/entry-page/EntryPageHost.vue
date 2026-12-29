@@ -2200,8 +2200,8 @@ const compareLatest = computed(() => {
             <ComponentAgentView v-else-if="tab === ALL && dataLook === 'agent'" v-bind="agentView" :position="positionLabel(position, chapters, text)" @retry="world.retry()" />
             <ComponentRawView v-else-if="tab === ALL && dataLook === 'raw'" v-bind="rawView" @more="rawChanges.more()" @retry="world.retry()" />
             <div v-else-if="tab === ALL" class="@container" data-module-overview>
-                <div class="grid items-start gap-x-10 gap-y-7" :class="overviewColumns.length > 1 ? '@min-[50rem]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''">
-                <div v-for="(column, index) in overviewColumns" :key="index" class="flex min-w-0 flex-col gap-7">
+                <div class="grid items-start gap-5" :class="overviewColumns.length > 1 ? '@min-[50rem]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''">
+                <div v-for="(column, index) in overviewColumns" :key="index" class="flex min-w-0 flex-col gap-5">
                     <ModuleCard
                         v-for="card in column"
                         :key="card.namespace"
