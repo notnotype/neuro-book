@@ -4,7 +4,8 @@
  * `session-tree.ts`，这里只管显示与键盘。外框与开关在视图里。
  */
 import {computed, nextTick, ref, watch} from "vue";
-import {Button, IconButton, Input, SegmentedControl, Spinner} from "@notnotype/nb-ui/components";
+import {Button, FilterBar, IconButton, Input, Spinner, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {FilterBarOption, FilterBarValue, ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
 
 import {
     graphEdgePath,
@@ -48,14 +49,37 @@ const selected = ref<string | null>(null);
 const bodyRef = ref<HTMLElement | null>(null);
 
 const ready = computed(() => (props.tree.state === "ready" ? props.tree : null));
-const modes = computed(() => [{label: t("panel.tree.list"), value: "list"}, {label: t("panel.tree.graph"), value: "graph"}]);
+const modes = computed<ViewSwitchOption[]>(() => [
+    {label: t("panel.tree.list"), value: "list", iconClass: "i-lucide-list-tree"},
+    {label: t("panel.tree.graph"), value: "graph", iconClass: "i-lucide-git-fork"},
+]);
+
+function setMode(value: ViewSwitchValue): void {
+    if (value === "list" || value === "graph") mode.value = value;
+}
 
 /** 每条分支一种颜色，当前路径（0）独占强调色；别的分支多于颜色时循环。 */
 const LANE_COLORS = ["var(--accent-main)", "var(--status-success)", "var(--status-warning)", "var(--status-danger)"];
 const laneColor = (lane: number): string => (lane === 0 ? LANE_COLORS[0]! : LANE_COLORS[1 + (lane - 1) % (LANE_COLORS.length - 1)]!);
 /** 缩进线最多画几层：分叉多的长会话能到几十层，标签会被挤没。更深的只留最里面几层，前面写“还有几层”。 */
 const MAX_GUIDES = 6;
-const filters = computed(() => (["default", "no-tools", "user", "all"] as const).map((value) => ({label: t(`panel.tree.filter.${value}`), value})));
+const FILTER_ICONS: Readonly<Record<SessionTreeFilter, string>> = {
+    default: "i-lucide-list-filter",
+    "no-tools": "i-lucide-message-square",
+    user: "i-lucide-user",
+    all: "i-lucide-layers",
+};
+const filters = computed<FilterBarOption[]>(() =>
+    (["default", "no-tools", "user", "all"] as const).map((value) => ({
+        label: t(`panel.tree.filter.${value}`),
+        value,
+        iconClass: FILTER_ICONS[value],
+    })),
+);
+
+function setFilter(value: FilterBarValue): void {
+    if (value === "default" || value === "no-tools" || value === "user" || value === "all") filter.value = value;
+}
 
 const rows = computed(() => (ready.value === null ? [] : sessionTreeRows({nodes: ready.value.nodes, activePath: ready.value.activePath, filter: filter.value, query: query.value, collapsed: collapsed.value})));
 /** 节点数不随收起变化，两种视图一样。 */
@@ -210,11 +234,13 @@ watch(selected, () => {
                     <IconButton size="sm" icon-class="i-lucide-arrow-down" :title="t('panel.tree.down')" :aria-label="t('panel.tree.down')" :aria-pressed="direction === 'down'" :class="{'is-on': direction === 'down'}" data-tree-direction="down" @click="direction = 'down'" />
                     <IconButton size="sm" icon-class="i-lucide-arrow-right" :title="t('panel.tree.right')" :aria-label="t('panel.tree.right')" :aria-pressed="direction === 'right'" :class="{'is-on': direction === 'right'}" data-tree-direction="right" @click="direction = 'right'" />
                 </div>
-                <SegmentedControl v-model="mode" :options="modes" size="xs" class="acv-tree__modes" data-tree-modes />
+                <ViewSwitch :model-value="mode" :options="modes" size="xs" class="acv-tree__modes" data-tree-modes @update:model-value="setMode" />
             </div>
             <div class="acv-tree__filters">
                 <Input v-model="query" size="sm" icon-class="i-lucide-search" class="acv-tree__search" :placeholder="t('panel.tree.search')" :aria-label="t('panel.tree.search')" data-tree-search />
-                <SegmentedControl v-model="filter" :options="filters" size="xs" class="acv-tree__filter" data-tree-filter />
+                <div class="acv-tree__filter-wrap">
+                    <FilterBar :model-value="filter" :options="filters" size="sm" data-tree-filter @update:model-value="setFilter" />
+                </div>
             </div>
             <div ref="bodyRef" class="acv-tree__body" tabindex="0" role="tree" :aria-label="t('panel.tree.title')" :aria-activedescendant="selected === null ? undefined : `tree-item-${selected}`" data-tree-body @keydown="onKeydown">
                 <template v-if="mode === 'list'">
@@ -342,17 +368,18 @@ watch(selected, () => {
 }
 
 .acv-tree__modes {
-    width: 112px;
     flex: none;
 }
 
 .acv-tree__search {
-    min-width: 120px;
-    flex: 1;
+    min-width: 140px;
+    flex: 1 1 160px;
 }
 
-.acv-tree__filter {
-    flex: none;
+.acv-tree__filter-wrap {
+    flex: 1 1 300px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .acv-tree__body {

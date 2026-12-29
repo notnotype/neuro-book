@@ -6,7 +6,7 @@
 
 import {choiceColumns, FEEDBACK_PATHS, multiHint, RATING} from "@notnotype/nb-site-feedback-contract/constants";
 import type {Question, SurveyContent} from "@notnotype/nb-site-feedback-contract/constants";
-import {Button, Checkbox, CheckboxGroup, CodeBlock, RadioGroup, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, CheckboxGroup, ChoiceGroup, CodeBlock, RadioGroup, Textarea} from "@notnotype/nb-ui/components";
 import type {CodeBlockLine} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
@@ -73,7 +73,7 @@ const rawLines = computed<CodeBlockLine[]>(() => JSON.stringify({surveyId: props
                                 <RadioGroup v-if="question.kind === 'single'" variant="tile" size="sm" :columns="columns(question)" :options="options(question)" />
                                 <CheckboxGroup v-else-if="question.kind === 'multi'" :model-value="[]" variant="tile" :columns="columns(question)" :options="options(question)" />
                                 <template v-else-if="question.kind === 'rating'">
-                                    <SegmentedControl :model-value="null" variant="keys" full-width :options="RATING_OPTIONS" />
+                                    <ChoiceGroup :model-value="null" size="md" full-width item-class="font-mono tabular-nums" :options="RATING_OPTIONS" />
                                     <div v-if="question.lowLabel !== '' || question.highLabel !== ''" class="survey-preview__ends">
                                         <span>{{ question.lowLabel }}</span>
                                         <span>{{ question.highLabel }}</span>

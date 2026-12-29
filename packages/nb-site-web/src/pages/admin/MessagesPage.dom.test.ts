@@ -107,12 +107,12 @@ describe("列表与筛选", () => {
 
     it("类别筛选写进地址（push）并取，回到第 1 页；选“全部”时地址里不留参数", async () => {
         const harness = await openMessages("/admin/messages?page=2");
-        harness.target.querySelector<HTMLButtonElement>('[data-site-admin-filter] [role=radio][data-value="suggestion"]')!.click();
+        harness.target.querySelector<HTMLButtonElement>('[data-site-admin-filter] button[data-filter-value="suggestion"]')!.click();
         await settledAt(harness, "/admin/messages?category=suggestion", "admin-messages");
         await vi.waitFor(() => expect(ids(harness)).toHaveLength(15));
         expect(listQueries(harness).at(-1)).toEqual({page: "1", pageSize: "20", category: "suggestion"});
 
-        harness.target.querySelector<HTMLButtonElement>('[data-site-admin-filter] [role=radio][data-value="all"]')!.click();
+        harness.target.querySelector<HTMLButtonElement>('[data-site-admin-filter] button[data-filter-value="all"]')!.click();
         await settledAt(harness, "/admin/messages", "admin-messages");
         await vi.waitFor(() => expect(ids(harness)).toHaveLength(20));
     });

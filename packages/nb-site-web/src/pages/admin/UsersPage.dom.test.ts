@@ -93,15 +93,15 @@ function query(harness: Harness): Record<string, unknown> {
 
 /** 筛选项：值、写着的字与条数、选中没有。 */
 function filters(harness: Harness): {value: string; text: string; checked: boolean}[] {
-    return [...harness.target.querySelectorAll<HTMLButtonElement>("[data-site-admin-filter] [role=radio]")].map((button) => ({
-        value: button.dataset.value ?? "",
+    return [...harness.target.querySelectorAll<HTMLButtonElement>("[data-site-admin-filter] button[data-filter-value]")].map((button) => ({
+        value: button.dataset.filterValue ?? "",
         text: button.textContent?.replace(/\s+/gu, "") ?? "",
-        checked: button.getAttribute("aria-checked") === "true",
+        checked: button.getAttribute("aria-pressed") === "true",
     }));
 }
 
 function filterButton(harness: Harness, value: string): HTMLButtonElement {
-    return harness.target.querySelector<HTMLButtonElement>(`[data-site-admin-filter] [role=radio][data-value="${value}"]`)!;
+    return harness.target.querySelector<HTMLButtonElement>(`[data-site-admin-filter] button[data-filter-value="${value}"]`)!;
 }
 
 function searchInput(harness: Harness): HTMLInputElement {
@@ -168,11 +168,11 @@ describe("取数与地址", () => {
         expect(listQueries(harness)).toEqual([{page: "1", pageSize: "20"}]);
         expect(rows(harness)).toHaveLength(20);
         expect(rows(harness)[0]).toBe("user1");
+        // FilterBar 开启 hide-empty：0 条且未选中的“邮箱待补”自动隐藏。
         expect(filters(harness)).toEqual([
             {value: "all", text: `${text.filters.all}45`, checked: true},
             {value: "admin", text: `${text.filters.admin}2`, checked: false},
             {value: "banned", text: `${text.filters.banned}15`, checked: false},
-            {value: "email_pending", text: `${text.filters.email_pending}0`, checked: false},
         ]);
         expect(table(harness).querySelector(".nb-data-table-count")?.textContent).toContain("45");
     });
