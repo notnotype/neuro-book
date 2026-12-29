@@ -1,0 +1,41 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch2-canon",
+    "answerId": "20261229T033034985Z-693685c2",
+    "artifactVersion": 1,
+    "contentHash": "66f42c1809ae2ee532f98b11f8c8e8d0385bfd0afbda2a179ca10243528b6e61",
+    "submittedAt": "2026-12-29T03:30:34.764Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-live-b2": "revise"
+    },
+    "comments": {
+        "t15-live-b2": "我标注的这些地方，都觉得不太好：\n1. 头像这个地方没有对齐。\n2. 星霞这个地方感觉也没有对齐。我感觉主要就是没有对齐，懂吗？\n3. 魔力回溯次数、存款、处境这些地方，是不是你乱搞的呀？这些地方是什么呀？换一个别的条目也是这样子的吗？\n4. 人物文字数值这个地方，它的这种样式我并不是很喜欢，下边框很丑。\n\n历法这里要重做，这个地方完全没有对齐。\n\n而且你这个图放到这里，给你看一下。它这里高度太小了，放在这里可能是NBDev的问题吧。之前不是说要加那个Canvas的吗？画布的吗？那我能拖拽调整这个组件的宽高。这个历法整体看起来挺丑的。"
+    },
+    "note": "这一个给NBDV优化一下：\n1. 我说的那一点，给这个组件展示加一个Canvas，也就是一个画布，我可以拖拽来控制这个组件的宽高。不然有些组件太小，或者高度太小、宽度太小。\n\n2. 副图的话，我直接按Ctrl+V粘贴。这个图你要加个顺序吧？加个顺序，然后在文字输入这里来个图的占位符。现在好像是直接把这个图附在消息末尾。",
+    "attachments": [
+        {
+            "key": "20261229T033034985Z-693685c2/1.png",
+            "questionId": "t15-live-b2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 86435,
+            "width": 1609,
+            "height": 598
+        },
+        {
+            "key": "20261229T033034985Z-693685c2/2.png",
+            "questionId": "t15-live-b2",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 192399,
+            "width": 1544,
+            "height": 951
+        }
+    ]
+}
