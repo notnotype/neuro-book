@@ -988,7 +988,7 @@ function toolHeadProps(panelId: string, idPrefix: string): InstanceType<typeof W
         draggingTab: dragPlaceholder.value,
         titleOnly: titleOnlyPanelIds.value.has(panelId),
         // 标题靠左的头在场景模式里右端归视图：浮动、最大化从标题的右键菜单与命令面板走。
-        frameShown: isSceneIsland(panelId) || state.value.overlayPanel === panelId,
+        frameShown: isSceneIsland(panelId) || state.value.overlayPanel === panelId || (isFloating(renderedDoc.value, panelId) && ownHeadBands.value.has(panelId)),
         frameActions: isSceneIsland(panelId) ? sceneIslandActions() : viewHead?.align === "start" && workbenchMode.value === "scene" && !isFloating(renderedDoc.value, panelId) && state.value.overlayPanel !== panelId ? [] : frameActionsOf(panelId),
         viewHead,
         fold,

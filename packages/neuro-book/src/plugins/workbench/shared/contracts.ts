@@ -670,6 +670,11 @@ export interface ViewRailBounds {
      * 消息视图用它让 bot 头像一直在侧轨上。
      */
     readonly persistent?: boolean;
+    /**
+     * 浮成单标签窗时是否继续由工作台挂右缘视图段与轨宽手柄（ui/workbench-layout.md 输出 51）；缺省 true。
+     * 为 false 时视图在浮窗内自持响应式双栏布局（例如对话视图的 QQ 式双栏独立浮窗）。
+     */
+    readonly floatingEdge?: boolean;
 }
 
 export interface ViewRailOptIn {

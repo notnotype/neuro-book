@@ -588,6 +588,11 @@
         },
         "messages": {
             "newChat": "New chat",
+            "quickSwitch": "Quick switch bots",
+            "floatSidebarTitle": "Bots & Chats",
+            "openRoster": "Show bots list",
+            "closeRoster": "Hide bots list",
+            "dockToRight": "Dock to right sidebar",
             "noModel": {
                 "title": "Ready to write",
                 "body": "Connect an AI model and\n{{name}} can talk through the plot and read your pages.",

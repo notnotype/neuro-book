@@ -75,7 +75,14 @@ function railBoundsOf(implementation: ViewImplementation): ViewRailBounds | null
     const {width, minimum, maximum, chatMinimum} = bounds;
     const positive = [width, minimum, maximum, chatMinimum].every((value) => typeof value === "number" && Number.isFinite(value) && value > 0);
     if (!positive || minimum > maximum || width < minimum || width > maximum) return null;
-    return bounds.persistent === true ? {width, minimum, maximum, chatMinimum, persistent: true} : {width, minimum, maximum, chatMinimum};
+    return {
+        width,
+        minimum,
+        maximum,
+        chatMinimum,
+        ...(bounds.persistent === true ? {persistent: true} : {}),
+        ...(bounds.floatingEdge === false ? {floatingEdge: false} : {}),
+    };
 }
 
 /**
@@ -86,7 +93,7 @@ export const THIRD_PARTY_VIEW_ORDER = 1000;
 
 function catalogDeclaration(descriptor: ContributionDescriptor<ViewDeclaration>): ViewDeclaration {
     if (manifestFormat.isBuiltinId(descriptor.plugin)) return descriptor.declaration;
-    const {collapsed: _collapsed, weight: _weight, defaultPlaced: _defaultPlaced, ...declaration} = descriptor.declaration;
+    const {collapsed: _collapsed, weight: _weight, defaultPlaced: _defaultPlaced, floatSize: _floatSize, ...declaration} = descriptor.declaration;
     return {...declaration, order: declaration.order ?? THIRD_PARTY_VIEW_ORDER};
 }
 

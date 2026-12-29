@@ -347,13 +347,13 @@ function defineLayoutDocStore(bound: boolean) {
             const {budget, limit} = budgeted;
             return {...collapsed, expanded: true, width: budget.width, limit, ...(budget.regionWidth === undefined ? {} : {regionWidth: budget.regionWidth})};
         }
-        /** 浮动窗里那唯一一个标签的视图段声明；不是单标签的视图窗、视图没声明时是 null。 */
+        /** 浮动窗里那唯一一个标签的视图段声明；不是单标签的视图窗、视图没声明或声明自持双栏浮窗（`floatingEdge: false`）时是 null。 */
         function floatRailOf(of: LayoutDoc, panel: string): {readonly viewId: string; readonly bounds: ViewRailBounds} | null {
             const tabs = of.panels[panel]?.tabs ?? [];
             const tab = tabs.length === 1 ? tabs[0] : undefined;
             if (tab?.kind !== "view") return null;
             const bounds = railBounds.value(tab.viewId);
-            return bounds === null ? null : {viewId: tab.viewId, bounds};
+            return bounds === null || bounds.floatingEdge === false ? null : {viewId: tab.viewId, bounds};
         }
         /**
          * 浮动窗的视图段（输出 51 的“矩形”）：展开要的宽能不能给，只看窗口：展开后窗的宽（记录宽加差值）放得进树区域就给，放不进按收着呈现、标 `tooNarrow`。
@@ -723,12 +723,13 @@ function defineLayoutDocStore(bound: boolean) {
                     if (found === null || record === undefined) return notFound(key);
                     if (doc.value.floats.length >= LAYOUT_MAX_FLOATS) return {ok: false, code: "limit-exceeded", message: "Too many floating windows"};
                     const minimum = panelConstraints({role: record.role, tabs: [found.tab], active: key}, null, catalog.value, extent.value?.width ?? 0).minimumSize;
+                    const declaredFloatSize = found.tab.kind === "view" ? catalog.value.get(found.tab.viewId)?.floatSize : undefined;
                     const remembered = doc.value.floatRects?.[key];
                     const rect = remembered !== undefined
                         ? rememberedFloatRect(remembered, extent.value, minimum, doc.value.floats.map((float) => float.rect))
                         : preferredRect !== undefined
                             ? wholeInTree({...preferredRect, width: Math.max(preferredRect.width, minimum.width), height: Math.max(preferredRect.height, minimum.height)}, extent.value)
-                            : defaultFloatRect(extent.value, minimum, doc.value.floats.length);
+                            : defaultFloatRect(extent.value, minimum, doc.value.floats.length, declaredFloatSize);
                     const editorTab = editorTabIdOf(key);
                     if (editorTab !== null) return viaEditor(key, (drag) => drag.drop(editorTab, {kind: "float", rect}, undefined, false));
                     return apply((current) => floatTab(current, {tab: key, rect}, policy), {flush: true});
