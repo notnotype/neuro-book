@@ -19,6 +19,8 @@ export interface ChapterReads {
     readonly foreshadows: Readonly<ShallowRef<readonly CheatForeshadow[]>>;
     readonly guards: Readonly<ShallowRef<readonly CheatGuard[]>>;
     readonly people: Readonly<ShallowRef<readonly StagePerson[]>>;
+    /** 能一点就换过去看的几个人：本章在场的，没有时是缺省点名的。只看一个人时也列着。 */
+    readonly stage: Readonly<ShallowRef<readonly {readonly id: string; readonly name: string}[]>>;
     /** 能换成谁的眼睛看：到这一章为止出场的人物与组织。 */
     readonly candidates: Readonly<ShallowRef<readonly {readonly id: string; readonly name: string}[]>>;
     /** 此刻的结果是这一章的；换了章还没读到时为假，不拿上一章的数当这一章的。 */
@@ -50,6 +52,7 @@ export function useChapterReads(options: {
     const foreshadows = shallowRef<readonly CheatForeshadow[]>([]);
     const guards = shallowRef<readonly CheatGuard[]>([]);
     const people = shallowRef<readonly StagePerson[]>([]);
+    const stage = shallowRef<readonly {readonly id: string; readonly name: string}[]>([]);
     const candidates = shallowRef<readonly {readonly id: string; readonly name: string}[]>([]);
     const readFor = ref<string | null>(null);
     const failed = ref(false);
@@ -59,6 +62,7 @@ export function useChapterReads(options: {
         foreshadows.value = [];
         guards.value = [];
         people.value = [];
+        stage.value = [];
         readFor.value = null;
         failed.value = false;
     }
@@ -90,6 +94,12 @@ export function useChapterReads(options: {
             foreshadows.value = ledger.ok ? chapterForeshadows(id, ledger.value.items, ledger.value.names) : [];
             guards.value = before !== null && before.ok ? chapterGuards(before.value, nameOfRef, text) : [];
             people.value = secrets.ok ? stagePeople(secrets.value, present, (entry) => nameOfRef({kind: "entry", id: entry}), text, only) : [];
+            // 只看一个人、本章又没有拍写着人时，服务不再给缺省的几个：留着上一次的。
+            if (!secrets.ok) stage.value = [];
+            else if (present.length > 0 || only === null) {
+                const names = secrets.value.names;
+                stage.value = (present.length > 0 ? present : secrets.value.people).slice(0, STAGE_PEOPLE_MAX).map((person) => ({id: person, name: names[person]?.name ?? nameOfRef({kind: "entry", id: person}) ?? person}));
+            }
             candidates.value = secrets.ok ? peopleOptions(secrets.value.candidates, secrets.value.names) : [];
             failed.value = !ledger.ok || !secrets.ok;
             readFor.value = id;
@@ -99,5 +109,5 @@ export function useChapterReads(options: {
     }
     watch(() => [chapterId.value, beatsStore.dataRevision.value, reads.connection.value, actor?.value] as const, ([id]) => void readChapter(id), {immediate: true});
 
-    return {foreshadows, guards, people, candidates, failed, read: computed(() => readFor.value !== null && readFor.value === chapterId.value)};
+    return {foreshadows, guards, people, stage, candidates, failed, read: computed(() => readFor.value !== null && readFor.value === chapterId.value)};
 }

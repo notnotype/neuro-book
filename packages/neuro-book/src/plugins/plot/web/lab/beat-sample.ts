@@ -28,8 +28,8 @@ export const REWIND_LINE = "line-rewind";
 const PEOPLE: Readonly<Record<string, string>> = {shen: "沈砚", lu: "陆停", zhou: "老周", wu: "阿芜"};
 const PLACES: Readonly<Record<string, string>> = {dock: "旧码头", tower: "钟楼", archive: "档案馆", attic: "阿芜家阁楼"};
 
-type Told = {
-    readonly chapter: "c1" | "c2" | "c3" | "c4";
+export type Told = {
+    readonly chapter: string;
     readonly order: number;
     readonly pov?: string;
     /** 写进正文的那一句；没有时是细纲。 */
@@ -38,7 +38,7 @@ type Told = {
     readonly breakBefore?: boolean;
 };
 
-type SampleBeat = {
+export type SampleBeat = {
     readonly id: string;
     readonly text: string;
     readonly description?: string;
@@ -118,7 +118,7 @@ const BEATS: readonly SampleBeat[] = [
 const BY = {kind: "author"} as const;
 const dateOfDay = (day: number): NonNullable<StoryChange["when"]>[number] => ({kind: "date", year: 1934, month: "m11", day: 2 + day, basis: {kind: "author"}});
 
-function toChange(beat: SampleBeat): StoryChange {
+export function toChange(beat: SampleBeat): StoryChange {
     const has = (flag: NonNullable<SampleBeat["flags"]>[number]): boolean => beat.flags?.includes(flag) === true;
     const when = beat.when ?? (beat.day === undefined ? undefined : [dateOfDay(beat.day)]);
     return {
@@ -253,6 +253,8 @@ export function sampleReads(connection: WorldConnection = "online", blocked: Can
         line,
         setLine: (next) => (line.value = next),
         lineOptions: computed(() => []),
+        // 共享 store 另读一份历法来发现作品设置改了；场景里历法不会变，一直是“还没读到”。
+        useRead: () => computed(() => null),
         // 场景里世界不变：输入变了才再读，读到之前留着旧的，同真的读取层。
         useExternal: <I, T>(_method: string, input: () => I | null, fetch: ExternalFetch<I, T>) => {
             const read = shallowRef<ReadState<T>>({data: undefined, error: null, loading: true, stale: true});

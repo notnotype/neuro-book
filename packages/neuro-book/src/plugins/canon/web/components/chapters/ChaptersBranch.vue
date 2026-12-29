@@ -177,7 +177,12 @@ const memoOf = (node: Item, at: number): unknown[] => {
 .chapters-volume + .chapters-volume,
 .chapters-item + .chapters-volume,
 .chapters-volume + .chapters-item {
-    margin-top: var(--space-2);
+    margin-top: 5px;
+}
+
+/* 展开的一卷后面多空一些：下一卷不贴着上一卷的末章。 */
+.chapters-volume:has(> [aria-expanded="true"]) + :is(.chapters-volume, .chapters-item) {
+    margin-top: 12px;
 }
 
 /*
@@ -198,7 +203,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
     grid-template-columns: 14px minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 6px;
-    padding: 4px var(--space-2) 4px calc(6px + var(--depth) * 12px);
+    padding: 3px 6px 3px calc(4px + var(--depth) * 12px);
     color: var(--text-secondary);
     cursor: default;
     user-select: none;
@@ -229,7 +234,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
 .chapters-volume__name {
     min-width: 0;
     overflow: hidden;
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-xs) + 0.5px);
     font-weight: var(--weight-medium);
     line-height: 20px;
     text-overflow: ellipsis;
@@ -250,7 +255,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
 .chapters-volume__bar {
     grid-column: 2 / -1;
     height: 2px;
-    margin-top: 3px;
+    margin-top: 5px;
     overflow: hidden;
     border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--text-main) 8%, transparent);
@@ -279,13 +284,18 @@ const memoOf = (node: Item, at: number): unknown[] => {
     grid-template-columns: 11px minmax(20px, auto) minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 6px;
-    padding: 5px var(--space-2) 5px calc(4px + max(var(--depth), 1) * 9px);
+    padding: 4.5px 6px 4.5px calc(4px + max(var(--depth), 1) * 9px);
     color: var(--text-main);
     cursor: default;
     user-select: none;
     content-visibility: auto;
     contain-intrinsic-height: auto 32px;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+/* 每一章都带微摘时行距放宽，两行一组才分得开。 */
+[data-outlined] .chapters-row {
+    padding-block: 7px;
 }
 
 .chapters-row:hover {
@@ -301,7 +311,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
     background-color: transparent;
 }
 
-/* 正交双态：目录多选集（aria-selected）用淡强调底与常规字重，当前编辑章（aria-current）用实强调底、强调文字色与粗字重。 */
+/* 正交双态：目录多选集（aria-selected）用淡强调底与常规字重，当前编辑章（aria-current）用实强调底与粗字重，章名仍是正文色，序号、字数与微摘转强调色。 */
 .chapters-row[aria-selected="true"]:not([aria-current="true"]) {
     background-color: color-mix(in srgb, var(--accent-main) 11%, transparent);
     color: var(--text-main);
@@ -327,7 +337,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
 .chapters-row[aria-current="true"],
 .chapters-row[aria-current="true"]:hover {
     background-color: var(--accent-bg);
-    color: var(--accent-text);
+    color: var(--text-main);
 }
 
 /* 当前编辑章同时被选入多选集：保留实强调底与粗字重，叠加一圈 1px 强调色内描边（无左边框色条）区分“已入批”；失焦时同步淡化，键盘焦点环由末尾规则覆盖。 */
@@ -356,6 +366,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
     width: 5px;
     height: 5px;
     background: currentColor;
+    opacity: 0.7;
 }
 
 .chapters-row[data-progress="writing"] .chapters-row__glyph {
@@ -377,7 +388,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
 .chapters-row__name {
     min-width: 0;
     overflow: hidden;
-    font-size: var(--text-md);
+    font-size: calc(var(--text-sm) - 0.5px);
     line-height: 20px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -419,8 +430,9 @@ const memoOf = (node: Item, at: number): unknown[] => {
 
 .chapters-row__digest-line {
     overflow: hidden;
+    padding-top: 1px;
     color: var(--text-muted);
-    font-size: var(--text-xs);
+    font-size: calc(var(--text-xs) - 0.5px);
     line-height: 18px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -431,9 +443,13 @@ const memoOf = (node: Item, at: number): unknown[] => {
     font-variant-numeric: tabular-nums;
 }
 
-/* 当前编辑章的底色上，次级色不够 4.5:1：随行的文字色。 */
+/* 当前编辑章的底色上，次级色不够 4.5:1：用强调文字色。 */
 .chapters-row[aria-current="true"] :is(.chapters-row__glyph, .chapters-row__index, .chapters-row__words, .chapters-row__digest-line) {
-    color: inherit;
+    color: var(--accent-text);
+}
+
+.chapters-row[aria-current="true"] .chapters-row__index {
+    font-weight: var(--weight-strong);
 }
 
 /* 起名时输入框占到行尾：窄侧栏里给名字最多的地方。 */
@@ -448,7 +464,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
 }
 
 .chapters-volume__naming {
-    font-size: var(--text-sm);
+    font-size: calc(var(--text-xs) + 0.5px);
     font-weight: var(--weight-medium);
 }
 
@@ -459,7 +475,7 @@ const memoOf = (node: Item, at: number): unknown[] => {
 
 .chapters-row__naming,
 .chapters-draft__name {
-    font-size: var(--text-md);
+    font-size: calc(var(--text-sm) - 0.5px);
 }
 
 .chapters-volume__naming ~ .chapters-volume__stats,

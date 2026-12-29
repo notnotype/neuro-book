@@ -228,6 +228,15 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
         expect(netCalls).toEqual([beat]);
         expect(arrangeCalls).toEqual(["2"]);
 
+        // 记一拍：排进这一章的末尾；空着时存不了
+        await wrapper.get("[data-cheat-add-beat]").trigger("click");
+        expect(wrapper.get("[data-cheat-add-save]").attributes("disabled")).toBeDefined();
+        await wrapper.get("[data-cheat-add-form] textarea").setValue("钟停在十一点五十九分");
+        await wrapper.get("[data-cheat-add-form]").trigger("submit");
+        await waitUntil("新的一拍排在末尾", () => wrapper.findAll("[data-cheat-beat]").length === 3, {timeoutMs: 10_000});
+        expect(wrapper.findAll("[data-cheat-beat]").at(-1)!.text()).toContain("钟停在十一点五十九分");
+        await waitUntil("存好以后表单收起", () => !wrapper.find("[data-cheat-add-form]").exists());
+
         // 5. 换页签：本章的拍没写人物，人物一页说清楚，不留空白
         await wrapper.find("[data-tab-value='people']").trigger("click");
         await waitUntil("人物一页", () => wrapper.find("[data-cheat-pane='people']").exists());
@@ -313,7 +322,8 @@ describe("原生 nb-layout 视图「本章剧情」（ChapterCheatView）", () =
         await choose("星瑕");
         await waitUntil("只剩星瑕", () => wrapper.findAll("[data-cheat-stage-person]").map((item) => item.attributes("data-cheat-stage-person")).join() === xiaId, {timeoutMs: 12_000});
         expect(wrapper.get("[data-cheat-stage-item]").attributes("data-cheat-stage-degree")).toBe("unaware");
-        expect(wrapper.get("[data-cheat-actor]").text()).toBe("星瑕");
+        const strip = wrapper.get("[data-cheat-pane='people'] [role='radiogroup']");
+        expect(strip.findAll("[role='radio']").map((item) => [item.text(), item.attributes("aria-checked")])).toEqual([["在场的人", "false"], ["星瑾", "false"], ["星瑕", "true"]]);
         await choose("在场的人");
         await waitUntil("在场的人回来", () => wrapper.find(`[data-cheat-stage-person="${jinId}"]`).exists(), {timeoutMs: 12_000});
     });

@@ -198,6 +198,10 @@ export const beatFixtures: LabFixture[] = [
         component: "ChapterCheatView",
         noInput: "内容全部来自共享 store 与世界的读取",
         scenes: [
+            {id: "writing", label: "写作景整景：目录、稿纸与本章剧情（《星瑕》第 87 章）"},
+            {id: "story", label: "定稿第 87 章：细纲与拍卡"},
+            {id: "story-foreshadow", label: "定稿第 87 章：伏笔账本"},
+            {id: "story-people", label: "定稿第 87 章：人物与知情"},
             {id: "sample", label: "第 1 章的细纲与拍"},
             {id: "pick", label: "编辑的不是章：列前几章供选"},
             {id: "loading", label: "读取中"},
