@@ -658,9 +658,10 @@ const writtenCounts = computed<ReadonlyMap<string, number>>(() => {
     }
     return map;
 });
+const wordCountFormat = new Intl.NumberFormat();
 const wordsText = (chapter: string): string => {
     const count = props.words?.(chapter) ?? null;
-    return count === null || count === 0 ? "" : text("arrange.rhythm.words", {count, value: new Intl.NumberFormat().format(count)});
+    return count === null || count === 0 ? "" : text("arrange.rhythm.words", {count, value: wordCountFormat.format(count)});
 };
 
 /** 卡底展开了“本场另有 N 拍没讲”的卡 key 集合（只展开点过的那几张）。 */
@@ -5044,7 +5045,7 @@ function onChapterHeadClick(chapterId: string) {
     min-height: 0;
     overflow: hidden;
     /* 亮色：画布是纸面，章列深一档，拍卡回到纸面。暗色只往亮里叠：画布最暗，章列、拍卡依次亮起来。穿线与视角轨的描边取同一个底色。 */
-    --sba-canvas: light-dark(var(--bg-panel), var(--bg-main));
+    --sba-canvas: var(--bg-panel);
     /* 写到的那一章用朱砂，口径同节奏带与伏笔脉络轴。 */
     --sba-now: var(--status-danger);
     background: var(--sba-canvas);
@@ -5053,6 +5054,9 @@ function onChapterHeadClick(chapterId: string) {
 }
 .sba:focus {
     outline: none;
+}
+:root[data-nb-appearance="dark"] .sba {
+    --sba-canvas: var(--bg-main);
 }
 /* 挂载时才量得到宽度、定下侧栏开不开；那一次直接就位，不播收起的过渡。 */
 .sba[data-ba-ready="false"] {

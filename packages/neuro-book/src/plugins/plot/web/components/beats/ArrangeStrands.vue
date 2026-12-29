@@ -552,9 +552,11 @@ const onBeadFocus = (item: StrandBead): void => {
     pointer-events: none;
 }
 .ast-row:hover {
+    --ast-row-paper: color-mix(in srgb, var(--text-main) 4%, var(--ast-paper));
     background: color-mix(in srgb, var(--text-main) 4%, transparent);
 }
 .ast-row.is-selected {
+    --ast-row-paper: color-mix(in srgb, var(--accent-main) 9%, var(--ast-paper));
     background: color-mix(in srgb, var(--accent-main) 9%, transparent);
 }
 .ast-row.is-dropped {
@@ -602,20 +604,21 @@ const onBeadFocus = (item: StrandBead): void => {
     outline: 2px solid transparent;
     outline-offset: -2px;
 }
-/* 垫在珠子后面：纸底要盖住穿过的线，不能盖到珠子的下沿。 */
+/* 垫在珠子后面：纸底要盖住穿过的线，不能盖到珠子的下沿；底色与过渡跟着整行走，悬停、选中时看不出接缝。 */
 .ast-bead__chapter {
     position: absolute;
     top: 16px;
     left: 50%;
     z-index: -1;
     padding: 0 2px;
-    background: var(--ast-paper);
+    background: var(--ast-row-paper, var(--ast-paper));
     color: var(--text-muted);
     font-size: 10px;
     font-variant-numeric: tabular-nums;
     line-height: 10px;
     pointer-events: none;
     transform: translateX(-50%);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 .ast-bead:focus-visible {
     outline-color: var(--accent-main);
@@ -739,7 +742,8 @@ const onBeadFocus = (item: StrandBead): void => {
     .ast-toggle,
     .ast-caret,
     .ast-fold,
-    .ast-row {
+    .ast-row,
+    .ast-bead__chapter {
         transition: none;
     }
 }
