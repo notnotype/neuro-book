@@ -124,6 +124,7 @@ async function copy(kind: CopyKind): Promise<void> {
         :width="640"
         :title="props.report?.tool ?? ''"
         :status="copyError"
+        initial-focus="[data-site-admin-report-detail-close]"
         data-site-admin-report-detail
         @update:open="emit('update:open', $event)"
     >
@@ -165,30 +166,30 @@ async function copy(kind: CopyKind): Promise<void> {
                 </li>
             </ul>
         </section>
-        <template #footer="{cancel}">
-            <div class="reports-detail-footer">
-                <Button variant="danger" size="md" icon-class="i-lucide-trash-2" data-site-admin-report-detail-delete @click="emit('delete')">
-                    {{ t("admin.reports.detail.delete") }}
+        <template #footer-leading>
+            <Button variant="danger" size="md" icon-class="i-lucide-trash-2" class="shrink-0" data-site-admin-report-detail-delete @click="emit('delete')">
+                {{ t("admin.reports.detail.delete") }}
+            </Button>
+        </template>
+        <template #footer="{cancel, fillsRow}">
+            <div class="reports-detail-actions" :class="{'reports-detail-actions--narrow': fillsRow}">
+                <Button
+                    variant="secondary"
+                    size="md"
+                    :icon-class="copiedKind === 'markdown' ? 'i-lucide-check' : 'i-lucide-copy'"
+                    data-site-admin-report-copy-markdown
+                    @click="copy('markdown')"
+                >{{ t("admin.reports.detail.copyMarkdown") }}</Button>
+                <Button
+                    variant="secondary"
+                    size="md"
+                    :icon-class="copiedKind === 'json' ? 'i-lucide-check' : 'i-lucide-braces'"
+                    data-site-admin-report-copy-json
+                    @click="copy('json')"
+                >{{ t("admin.reports.detail.copyJson") }}</Button>
+                <Button variant="primary" size="md" data-site-admin-report-detail-close @click="cancel">
+                    {{ t("admin.reports.detail.close") }}
                 </Button>
-                <div class="reports-detail-actions">
-                    <Button
-                        variant="secondary"
-                        size="md"
-                        :icon-class="copiedKind === 'markdown' ? 'i-lucide-check' : 'i-lucide-copy'"
-                        data-site-admin-report-copy-markdown
-                        @click="copy('markdown')"
-                    >{{ t("admin.reports.detail.copyMarkdown") }}</Button>
-                    <Button
-                        variant="secondary"
-                        size="md"
-                        :icon-class="copiedKind === 'json' ? 'i-lucide-check' : 'i-lucide-braces'"
-                        data-site-admin-report-copy-json
-                        @click="copy('json')"
-                    >{{ t("admin.reports.detail.copyJson") }}</Button>
-                    <Button variant="primary" size="md" data-site-admin-report-detail-close @click="cancel">
-                        {{ t("admin.reports.detail.close") }}
-                    </Button>
-                </div>
             </div>
         </template>
     </ModalDialog>
@@ -313,19 +314,18 @@ async function copy(kind: CopyKind): Promise<void> {
     white-space: pre-wrap;
 }
 
-.reports-detail-footer {
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-}
-
 .reports-detail-actions {
     display: flex;
+    flex: 0 0 auto;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3);
+    justify-content: flex-end;
+    gap: var(--space-2) var(--space-3);
+}
+
+/* 390px 窄屏时 DialogSurface 会把页脚设为 flex-wrap + rowGap: 0；动作组独占下一行并留足上间距，避免与左缘删除按钮贴死。 */
+.reports-detail-actions--narrow {
+    flex: 1 0 100%;
+    margin-top: var(--space-3);
 }
 </style>

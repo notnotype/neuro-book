@@ -315,9 +315,10 @@ describe("报告全文详情", () => {
         confirm.querySelector<HTMLButtonElement>("[data-alert-cancel]")!.click();
         await vi.waitFor(() => expect(document.body.querySelector("[data-site-admin-confirm]")).toBeNull());
 
-        // 点简述按钮打开详情，内容完整且为纯文本。
+        // 点简述按钮打开详情，内容完整且为纯文本；初始焦点落在关闭按钮而非危险删除按钮。
         table(harness).querySelector<HTMLButtonElement>('[data-site-admin-report="report-001"]')!.click();
         const dialog = await detailDialogOpen();
+        await vi.waitFor(() => expect(document.activeElement).toBe(dialog.querySelector("[data-site-admin-report-detail-close]")));
         expect(dialog.querySelector("[data-site-admin-report-issue]")!.textContent).toBe("第一行：路径 /a/b/c\n第二行：<script>alert(1)</script> ```fence```");
         expect(dialog.querySelector("script")).toBeNull();
         expect(dialog.textContent).toContain("report-001");
