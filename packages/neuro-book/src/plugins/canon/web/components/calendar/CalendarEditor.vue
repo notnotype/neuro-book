@@ -383,9 +383,10 @@ const discard = (): void => {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     min-height: 48px;
-    padding: 8px 12px;
+    padding: 8px 24px 8px 16px;
+    border-block-end: var(--border-w) solid var(--divider);
 }
 
 .cal-space {
@@ -393,27 +394,34 @@ const discard = (): void => {
 }
 
 .cal-scroll {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-height: 0;
-    padding: 8px 24px 32px;
+    padding: 20px 24px 36px;
     overflow: hidden auto;
 }
 
 .cal-form {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(330px, 372px);
-    gap: 40px;
+    grid-template-columns: minmax(0, 1fr) minmax(424px, 464px);
+    align-items: start;
+    gap: 36px;
     max-width: 1240px;
     margin-inline: auto;
+}
+
+.cal-main {
+    min-width: 0;
 }
 
 .cal-facts {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    gap: 4px 20px;
+    gap: 6px 24px;
     margin: 20px 0 0;
-    padding-block-start: 16px;
-    border-block-start: var(--border-w) solid var(--divider);
+    padding: 14px 16px;
+    border: var(--border-w) solid var(--divider);
+    border-radius: var(--radius-panel);
+    background: var(--bg-subtle);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
     line-height: 20px;
@@ -536,7 +544,7 @@ const discard = (): void => {
     rotate: 180deg;
 }
 
-@container calendar (max-width: 860px) {
+@container calendar (max-width: 940px) {
     .cal-form {
         grid-template-columns: minmax(0, 1fr);
         gap: 28px;
@@ -544,8 +552,12 @@ const discard = (): void => {
 }
 
 @container calendar (max-width: 560px) {
-    .cal-scroll {
+    .cal-top {
         padding-inline: 14px;
+    }
+
+    .cal-scroll {
+        padding: 16px 14px 28px;
     }
 
     .cal-foot {

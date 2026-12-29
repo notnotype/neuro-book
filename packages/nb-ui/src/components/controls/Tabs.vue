@@ -31,6 +31,7 @@ export type TabsItem = {
     note?: string;
 };
 export type TabsSize = Extract<ControlSize, "sm" | "md">;
+export type TabsVariant = "underline" | "plate";
 
 defineOptions({inheritAttrs: false});
 
@@ -39,6 +40,8 @@ const props = withDefaults(defineProps<{
     items: TabsItem[];
     ariaLabel?: string;
     size?: TabsSize;
+    /** 外观形态：`underline`（默认，底部指示线）或 `plate`（无底槽浮纸块，同 ViewSwitch）。 */
+    variant?: TabsVariant;
     /** 标签栏下方的底边线；铺在本来就没有线的标题行里（工作台平铺的工具区标题行）时关掉。 */
     baseline?: boolean;
     /** 放不下时：`scroll` 在标签栏内横向滚动；`adapt` 逐级让位（截断、只留图标、收进“更多”）；`more` 不截断、不去字，直接收进“更多”。 */
@@ -54,6 +57,7 @@ const props = withDefaults(defineProps<{
 } & /* @vue-ignore */ HTMLAttributes>(), {
     ariaLabel: "",
     size: "md",
+    variant: "underline",
     baseline: true,
     overflow: "scroll",
     maxItemWidth: 96,
@@ -117,22 +121,49 @@ function handleKeydown(event: KeyboardEvent): void {
     });
 }
 
+const isPlate = computed(() => props.variant === "plate");
+
 function tabClass(item: TabsItem): string {
+    if (isPlate.value) {
+        if (isSelected(item)) {
+            return "nb-ui-plate text-[var(--text-main)] [font-weight:var(--weight-strong)]";
+        }
+        return "text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_6%,transparent)] hover:text-[var(--text-main)]";
+    }
     if (isSelected(item)) {
         return "text-[var(--text-main)] after:bg-[var(--accent-main)]";
     }
     return "text-[var(--text-secondary)] hover:text-[var(--text-main)] after:bg-transparent";
 }
 
-const countClass = computed(() => (props.plainCount
-    ? "font-mono tabular-nums text-[length:var(--text-2xs)] text-[var(--text-muted)]"
-    : "rounded-[var(--radius-pill)] bg-[var(--bg-subtle)] px-[var(--space-1)] font-mono text-[length:var(--text-2xs)] text-[var(--text-muted)]"));
+function tabIconClass(item: TabsItem): string {
+    if (!isPlate.value) return "";
+    return isSelected(item)
+        ? "text-[var(--accent-main)]"
+        : "text-[var(--text-muted)] group-hover:text-[var(--text-secondary)]";
+}
+
+function tabCountClass(item: TabsItem): string {
+    if (isPlate.value && props.plainCount) {
+        return isSelected(item)
+            ? "font-mono tabular-nums text-[length:var(--text-2xs)] text-[var(--accent-text)]"
+            : "font-mono tabular-nums text-[length:var(--text-2xs)] text-[var(--text-muted)]";
+    }
+    return props.plainCount
+        ? "font-mono tabular-nums text-[length:var(--text-2xs)] text-[var(--text-muted)]"
+        : "rounded-[var(--radius-pill)] bg-[var(--bg-subtle)] px-[var(--space-1)] font-mono text-[length:var(--text-2xs)] text-[var(--text-muted)]";
+}
 
 /** 标签的盒子：真实标签与测量层共用，测出来的宽度才对得上。 */
 const tabBoxClass = computed(() => [
-    "relative inline-flex shrink-0 items-center gap-[var(--space-2)] whitespace-nowrap [font-weight:var(--weight-medium)]",
+    "group relative inline-flex shrink-0 items-center gap-[var(--space-2)] whitespace-nowrap [font-weight:var(--weight-medium)]",
+    isPlate.value ? "box-border border-[length:var(--border-w)] border-transparent rounded-[var(--radius-control)]" : "",
     props.size === "sm" ? "h-[var(--control-h-sm)] px-[calc(var(--control-px)*0.8)] text-[length:var(--text-xs)]" : "h-[var(--control-h-md)] px-[var(--control-px)] text-[length:var(--text-sm)]",
 ]);
+
+const tabBehaviorClass = computed(() => (isPlate.value
+    ? "nb-ui-focus-ring-offset cursor-pointer transition-[background-color,border-color,color,box-shadow,transform,opacity,outline-color] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.975] disabled:cursor-not-allowed disabled:opacity-45"
+    : "nb-ui-focus-ring-inset transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:transition-colors after:[transition-duration:var(--motion-fast)] after:[transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:opacity-45"));
 
 // ── 宽度适配（overflow="adapt"，同名 .md） ─────────────────────────────────
 
@@ -154,7 +185,7 @@ const adapt = useTabsAdapt({
     maxItemWidth: () => itemLimit.value,
     // `more` 的宽度由根自己申明，不随收起来的多少变，不会来回切。
     hysteresis: () => (whole.value ? 0 : undefined),
-    remeasureOn: () => [props.items, itemLimit.value, props.size, moreText.value],
+    remeasureOn: () => [props.items, itemLimit.value, props.size, props.variant, moreText.value],
     root: rootRef,
     layer: measureRef,
     list: tablistRef,
@@ -298,7 +329,17 @@ function handleWheel(event: WheelEvent): void {
         :style="whole && naturalWidth > 0 ? {width: `${naturalWidth}px`, maxWidth: '100%'} : undefined"
         :data-tabs-level="adapt.level"
     >
-        <div ref="tablistRef" role="tablist" :aria-label="props.ariaLabel || undefined" class="flex min-w-0 items-end gap-[var(--space-2)] overflow-hidden" :class="props.flush ? 'nb-ui-tabs-flush' : ''" @keydown="handleKeydown">
+        <div
+            ref="tablistRef"
+            role="tablist"
+            :aria-label="props.ariaLabel || undefined"
+            class="flex min-w-0"
+            :class="[
+                isPlate ? 'items-center gap-[var(--space-1)] overflow-x-clip py-1.5 -my-1.5 px-1 -mx-1' : 'items-end gap-[var(--space-2)] overflow-hidden',
+                props.flush ? 'nb-ui-tabs-flush' : '',
+            ]"
+            @keydown="handleKeydown"
+        >
             <button
                 v-for="item in visibleItems"
                 :key="item.value"
@@ -313,19 +354,18 @@ function handleWheel(event: WheelEvent): void {
                 :aria-selected="isSelected(item)"
                 :tabindex="isSelected(item) ? 0 : -1"
                 :disabled="item.disabled"
-                class="nb-ui-focus-ring-inset transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:transition-colors after:[transition-duration:var(--motion-fast)] after:[transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:opacity-45"
-                :class="[tabBoxClass, tabClass(item)]"
+                :class="[tabBehaviorClass, tabBoxClass, tabClass(item)]"
                 :style="truncating ? {...(whole ? {} : {maxWidth: `${props.maxItemWidth}px`}), ...(adapt.level === 3 ? {flexShrink: 1, minWidth: '0'} : {})} : undefined"
                 @click="select(item, $event)"
             >
-                <span v-if="item.iconClass" :class="item.iconClass" class="h-[1.15em] w-[1.15em] shrink-0"></span>
-                <span v-if="!iconOnly(item)" class="min-w-0 truncate">{{ item.label }}<Transition name="nb-ui-tabs-note"><span v-if="item.note" class="nb-ui-tabs-note"><span class="nb-ui-tabs-note__text"><span class="sr-only">，</span>{{ item.note }}</span></span></Transition></span>
-                <span v-if="item.count !== undefined && !iconOnly(item)" :class="countClass">{{ item.count }}</span>
+                <span v-if="item.iconClass" :class="[item.iconClass, tabIconClass(item)]" class="h-[1.15em] w-[1.15em] shrink-0 transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"></span>
+                <span v-if="!iconOnly(item)" class="min-w-0 truncate" :class="isPlate && !item.note ? 'nb-ui-bold-stable' : ''" :data-label="isPlate && !item.note ? item.label : undefined"><span v-if="isPlate && !item.note">{{ item.label }}</span><template v-else>{{ item.label }}<Transition name="nb-ui-tabs-note"><span v-if="item.note" class="nb-ui-tabs-note"><span class="nb-ui-tabs-note__text"><span class="sr-only">，</span>{{ item.note }}</span></span></Transition></template></span>
+                <span v-if="item.count !== undefined && !iconOnly(item)" :class="tabCountClass(item)">{{ item.count }}</span>
                 <span v-if="item.menu !== undefined" class="nb-ui-tabs-menu-mark i-lucide-chevron-down" :data-shown="isSelected(item) ? '' : undefined" :data-open="isSelected(item) && item.menu.open ? '' : undefined" aria-hidden="true"></span>
             </button>
         </div>
         <DropdownMenu v-if="moreItems.length > 0" :items="moreItems" align="end" @select="selectHidden">
-            <button type="button" class="nb-ui-focus-ring-inset text-[var(--text-secondary)] hover:text-[var(--text-main)]" :class="tabBoxClass" data-tabs-more>
+            <button type="button" class="text-[var(--text-secondary)] hover:text-[var(--text-main)]" :class="[isPlate ? 'nb-ui-focus-ring-offset hover:bg-[color-mix(in_srgb,var(--text-main)_6%,transparent)]' : 'nb-ui-focus-ring-inset', tabBoxClass]" data-tabs-more>
                 {{ moreText }} {{ moreItems.length }}<span class="i-lucide-chevron-down h-[1em] w-[1em]" aria-hidden="true"></span>
             </button>
         </DropdownMenu>
@@ -333,7 +373,7 @@ function handleWheel(event: WheelEvent): void {
         <div ref="measureRef" class="nb-ui-tabs-adapt__measure" aria-hidden="true" inert>
             <span v-for="item in props.items" :key="item.value" v-bind="whole ? item.attrs : {}" :class="tabBoxClass" data-measure-tab>
                 <span v-if="item.iconClass" :class="item.iconClass" class="h-[1.15em] w-[1.15em] shrink-0"></span>
-                <span>{{ item.label }}<span v-if="item.note" class="nb-ui-tabs-note__text">{{ item.note }}</span></span>
+                <span :class="isPlate && !item.note ? 'nb-ui-bold-stable' : ''" :data-label="isPlate && !item.note ? item.label : undefined"><span v-if="isPlate && !item.note">{{ item.label }}</span><template v-else>{{ item.label }}<span v-if="item.note" class="nb-ui-tabs-note__text">{{ item.note }}</span></template></span>
                 <span v-if="item.count !== undefined" class="font-mono text-[length:var(--text-2xs)]" :class="props.plainCount ? '' : 'px-[var(--space-1)]'">{{ item.count }}</span>
                 <span v-if="item.menu !== undefined" class="nb-ui-tabs-menu-mark"></span>
             </span>
@@ -341,7 +381,7 @@ function handleWheel(event: WheelEvent): void {
             <span :class="tabBoxClass" data-measure-more>{{ moreText }} {{ props.items.length }}<span class="h-[1em] w-[1em]"></span></span>
         </div>
     </div>
-    <div v-else ref="tablistRef" v-bind="attrs" role="tablist" :aria-label="props.ariaLabel || undefined" class="nb-ui-tabs-scroll flex items-end gap-[var(--space-2)] overflow-x-auto" :class="[props.baseline ? 'border-b-[length:var(--border-w)] border-[color:var(--divider)]' : '', props.flush ? 'nb-ui-tabs-flush' : '']" :data-fade-start="fadeStart ? '' : undefined" :data-fade-end="fadeEnd ? '' : undefined" @keydown="handleKeydown" @wheel="handleWheel" @scroll="updateFade">
+    <div v-else ref="tablistRef" v-bind="attrs" role="tablist" :aria-label="props.ariaLabel || undefined" class="nb-ui-tabs-scroll flex overflow-x-auto" :class="[isPlate ? 'items-center gap-[var(--space-1)] py-1.5 -my-1.5 px-1 -mx-1' : 'items-end gap-[var(--space-2)]', props.baseline ? 'border-b-[length:var(--border-w)] border-[color:var(--divider)]' : '', props.flush ? 'nb-ui-tabs-flush' : '']" :data-fade-start="fadeStart ? '' : undefined" :data-fade-end="fadeEnd ? '' : undefined" @keydown="handleKeydown" @wheel="handleWheel" @scroll="updateFade">
         <button
             v-for="item in props.items"
             :key="item.value"
@@ -354,13 +394,12 @@ function handleWheel(event: WheelEvent): void {
             :aria-selected="isSelected(item)"
             :tabindex="isSelected(item) ? 0 : -1"
             :disabled="item.disabled"
-            class="nb-ui-focus-ring-inset transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:transition-colors after:[transition-duration:var(--motion-fast)] after:[transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:opacity-45"
-            :class="[tabBoxClass, tabClass(item)]"
+            :class="[tabBehaviorClass, tabBoxClass, tabClass(item)]"
             @click="select(item, $event)"
         >
-            <span v-if="item.iconClass" :class="item.iconClass" class="h-[1.15em] w-[1.15em] shrink-0"></span>
-            <span>{{ item.label }}<Transition name="nb-ui-tabs-note"><span v-if="item.note" class="nb-ui-tabs-note"><span class="nb-ui-tabs-note__text"><span class="sr-only">，</span>{{ item.note }}</span></span></Transition></span>
-            <span v-if="item.count !== undefined" :class="countClass">{{ item.count }}</span>
+            <span v-if="item.iconClass" :class="[item.iconClass, tabIconClass(item)]" class="h-[1.15em] w-[1.15em] shrink-0 transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"></span>
+            <span :class="isPlate && !item.note ? 'nb-ui-bold-stable' : ''" :data-label="isPlate && !item.note ? item.label : undefined"><span v-if="isPlate && !item.note">{{ item.label }}</span><template v-else>{{ item.label }}<Transition name="nb-ui-tabs-note"><span v-if="item.note" class="nb-ui-tabs-note"><span class="nb-ui-tabs-note__text"><span class="sr-only">，</span>{{ item.note }}</span></span></Transition></template></span>
+            <span v-if="item.count !== undefined" :class="tabCountClass(item)">{{ item.count }}</span>
             <span v-if="item.menu !== undefined" class="nb-ui-tabs-menu-mark i-lucide-chevron-down" :data-shown="isSelected(item) ? '' : undefined" :data-open="isSelected(item) && item.menu.open ? '' : undefined" aria-hidden="true"></span>
         </button>
     </div>

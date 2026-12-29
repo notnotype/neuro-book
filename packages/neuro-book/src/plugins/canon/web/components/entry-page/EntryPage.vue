@@ -469,7 +469,8 @@ const alignPanel = (): void => {
     background: var(--panel-surface);
 }
 /*
- * 页头的四块（输出 6）：左边藏书票跨满高，右边依次是身份与时间、简介、仪带。按页头自己的宽度（容器查询）换排法，跟着编辑区宽度走，不加过渡。
+ * 页头的四块（输出 6）：上层左边藏书票与右边身份、时间、简介顶底齐平；下层仪带（有数据时）通栏铺满并与藏书票左缘、动作右缘对齐。
+ * 按页头自己的宽度（容器查询）换排法，跟着编辑区宽度走，不加过渡。
  */
 .entry-head {
     container-type: inline-size;
@@ -480,25 +481,26 @@ const alignPanel = (): void => {
     grid-template-areas:
         "plate who time"
         "plate summary summary"
-        "plate telemetry telemetry";
+        "telemetry telemetry telemetry";
     grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 6px 20px;
 }
 .entry-head__grid--bare {
     grid-template-areas:
         "plate who time"
         "plate summary summary";
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
 }
 .entry-head__plate {
     grid-area: plate;
+    width: 88px;
 }
 .entry-head__who {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     grid-area: who;
 }
 .entry-head__name {
@@ -509,7 +511,7 @@ const alignPanel = (): void => {
     font-size: 28px;
     font-weight: 700;
     letter-spacing: 0.02em;
-    line-height: 1.25;
+    line-height: 1.2;
 }
 .entry-head__facts {
     display: flex;
@@ -561,6 +563,7 @@ button.entry-head__stamp:hover:not(:disabled) {
     min-width: 0;
     align-items: center;
     gap: 8px;
+    margin-top: 1px;
     grid-area: time;
 }
 .entry-head__compare {
@@ -598,30 +601,33 @@ button.entry-head__stamp:hover:not(:disabled) {
     font-family: var(--font-emphasis);
     font-size: 16px;
     grid-area: summary;
-    line-height: 1.6;
+    line-height: 1.55;
 }
 .entry-head__telemetry {
     min-width: 0;
-    margin-top: 4px;
+    margin-top: 10px;
     grid-area: telemetry;
 }
-/* 编辑区不宽：时间放不进身份那一行，另起一行。 */
+/* 编辑区不宽：时间放不进身份那一行，另起一行；仪带始终通栏。 */
 @container (max-width: 760px) {
     .entry-head__grid {
         grid-template-areas:
             "plate who"
             "plate time"
             "plate summary"
-            "plate telemetry";
+            "telemetry telemetry";
         grid-template-columns: auto minmax(0, 1fr);
-        grid-template-rows: auto auto auto 1fr;
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
     }
     .entry-head__grid--bare {
         grid-template-areas:
             "plate who"
             "plate time"
             "plate summary";
-        grid-template-rows: auto auto 1fr;
+        grid-template-rows: auto auto minmax(0, 1fr);
+    }
+    .entry-head__time {
+        margin-top: 0;
     }
 }
 /* 手机宽：藏书票缩小、只陪着身份，时间、简介、仪带各占满一行。 */
@@ -637,7 +643,7 @@ button.entry-head__stamp:hover:not(:disabled) {
         gap: 10px 14px;
     }
     .entry-head__plate {
-        width: 84px;
+        width: 76px;
     }
     .entry-head__time {
         gap: 6px;

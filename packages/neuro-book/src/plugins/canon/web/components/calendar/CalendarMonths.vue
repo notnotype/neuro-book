@@ -31,6 +31,8 @@ const rows = computed(() => props.draft.months.map((month, index) => {
         out: own.filter((mark) => mark.out),
     };
 }));
+/** 放不下、掉出某个月份末尾的日子：统一收在月份列表下方提示，绝不插进月份条中间打断节奏。 */
+const outMarks = computed(() => rows.value.flatMap((row) => row.out.map((mark) => ({monthName: row.name, mark}))));
 const widest = computed(() => Math.max(1, ...rows.value.map((row) => Math.max(row.longest, ...row.out.map((mark) => mark.day)))));
 const cell = computed(() => 100 / widest.value);
 const items = (index: number, id: string): DropdownMenuItemData[] => {
@@ -69,11 +71,14 @@ const titleOf = (id: string, day: number): string => props.marks.filter((mark) =
                     <IconButton size="sm" icon-class="i-lucide-ellipsis-vertical" :disabled="disabled" :title="text('storyTime.edit.more', {name: row.name})" :aria-label="text('storyTime.edit.more', {name: row.name})" />
                 </DropdownMenu>
                 <p v-if="why(`/months/${row.index}`) !== null" class="cal-problem" role="status">{{ why(`/months/${row.index}`) }}</p>
-                <p v-for="mark in row.out" :key="`${mark.used.change}:${mark.day}`" class="cal-problem" data-cal-out-line>
-                    {{ text("storyTime.edit.outOfMonth", {beat: mark.used.text, month: row.name, day: mark.day}) }}<q v-if="mark.used.statement.quote !== undefined">{{ mark.used.statement.quote }}</q>
-                </p>
             </li>
         </ol>
+        <div v-if="outMarks.length > 0" class="cal-out-list" role="status">
+            <p v-for="{monthName, mark} in outMarks" :key="`${mark.used.change}:${mark.day}`" class="cal-out-item" data-cal-out-line>
+                <span class="i-lucide-triangle-alert size-3.5 shrink-0" aria-hidden="true" />
+                <span>{{ text("storyTime.edit.outOfMonth", {beat: mark.used.text, month: monthName, day: mark.day}) }}<q v-if="mark.used.statement.quote !== undefined">{{ mark.used.statement.quote }}</q></span>
+            </p>
+        </div>
         <p v-if="why('/months') !== null && draft.months.length === 0" class="cal-problem" role="status">{{ why("/months") }}</p>
     </section>
 </template>
@@ -83,19 +88,21 @@ const titleOf = (id: string, day: number): string => props.marks.filter((mark) =
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-block-end: 8px;
+    min-height: 28px;
+    margin-block-end: 12px;
 }
 
 .cal-months h3 {
     margin: 0;
     color: var(--text-main);
-    font: 600 var(--text-lg) / 1.4 var(--font-display, var(--font-ui));
+    font: 600 var(--text-lg) / 28px var(--font-display, var(--font-ui));
+    font-variant-numeric: tabular-nums;
 }
 
 .cal-months ol {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -103,14 +110,14 @@ const titleOf = (id: string, day: number): string => props.marks.filter((mark) =
 
 .cal-months li {
     display: grid;
-    grid-template-columns: 84px minmax(0, 1fr) 104px auto;
+    grid-template-columns: 80px minmax(0, 1fr) 96px 28px;
     align-items: center;
     gap: 0 10px;
 }
 
 .cal-strip {
     position: relative;
-    height: 20px;
+    height: 22px;
 }
 
 .cal-strip > * {
@@ -120,7 +127,7 @@ const titleOf = (id: string, day: number): string => props.marks.filter((mark) =
 
 .cal-days {
     inset-inline-start: 0;
-    border-radius: 2px;
+    border-radius: 3px;
     background:
         linear-gradient(90deg, transparent calc(100% - 1px), var(--bg-panel) 0) 0 0 / var(--one) 100%,
         linear-gradient(90deg, transparent 80%, color-mix(in srgb, var(--text-main) 14%, transparent) 0) 0 0 / var(--five) 100%,
@@ -134,7 +141,7 @@ const titleOf = (id: string, day: number): string => props.marks.filter((mark) =
 .cal-leap {
     inset-inline-start: 0;
     border: 1px dashed var(--border-strong);
-    border-radius: 2px;
+    border-radius: 3px;
 }
 
 .cal-strip b {
@@ -155,14 +162,40 @@ const titleOf = (id: string, day: number): string => props.marks.filter((mark) =
 
 .cal-problem {
     grid-column: 1 / -1;
-    margin: 2px 0 4px;
+    margin: 4px 0 2px;
     color: var(--status-danger);
     font-size: var(--text-xs);
     line-height: 18px;
     overflow-wrap: anywhere;
 }
 
-.cal-problem q {
+.cal-out-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-block-start: 14px;
+    padding: 10px 12px;
+    border: var(--border-w) solid var(--status-danger-border);
+    border-radius: var(--radius-control);
+    background: var(--status-danger-bg);
+}
+
+.cal-out-item {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0;
+    color: var(--status-danger);
+    font-size: var(--text-xs);
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+
+.cal-out-item > .i-lucide-triangle-alert {
+    align-self: center;
+}
+
+.cal-out-item q {
     margin-inline-start: 6px;
     font-family: var(--font-emphasis, KaiTi, STKaiti, "Kaiti SC", serif);
     font-size: var(--text-sm);
@@ -171,7 +204,7 @@ const titleOf = (id: string, day: number): string => props.marks.filter((mark) =
 
 @container calendar (max-width: 560px) {
     .cal-months li {
-        grid-template-columns: 72px minmax(0, 1fr) 92px auto;
+        grid-template-columns: 68px minmax(0, 1fr) 88px 28px;
         gap: 0 6px;
     }
 }

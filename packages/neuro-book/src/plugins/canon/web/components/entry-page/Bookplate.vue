@@ -93,8 +93,8 @@ const disabled = computed(() => props.action === "add" && props.reason !== "");
 /* 竖排的小标与大字、小印各占一角，互不压住：大字居中、按票框的宽取字号（手机上票框缩小），小标贴左上，小印贴右下。 */
 .bookplate__caption {
     position: absolute;
-    top: 9px;
-    left: 8px;
+    top: 7px;
+    left: 6px;
     color: var(--text-muted);
     font-family: var(--font-display);
     font-size: 10px;
@@ -111,11 +111,11 @@ const disabled = computed(() => props.action === "add" && props.reason !== "");
 }
 .bookplate__seal {
     position: absolute;
-    right: 8px;
-    bottom: 8px;
+    right: 6px;
+    bottom: 6px;
     display: flex;
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     align-items: center;
     justify-content: center;
     border: var(--border-w) solid var(--status-danger-border);
@@ -123,7 +123,7 @@ const disabled = computed(() => props.action === "add" && props.reason !== "");
     background: var(--status-danger-bg);
     color: var(--status-danger);
     font-family: var(--font-display);
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
     line-height: 1;
 }

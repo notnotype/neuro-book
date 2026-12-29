@@ -16,12 +16,16 @@ import {provideCanonText} from "./canon-text";
 
 const {calendar, dayOne, fuzzyWords} = canonSettings.settings;
 const basis = {kind: "author"} as const;
-const USED: readonly UsedDate[] = [
+const USED_VALID: readonly UsedDate[] = [
     {change: "c1", text: "两个孩子在堤上埋下一只铁盒", statement: {kind: "date", era: "jingan", year: 1, month: "m3", day: 12, basis}},
     {change: "c2", text: "老周认出箱上的火漆", statement: {kind: "date", era: "jingan", year: 3, month: "m2", day: 4, quote: "二月初四", basis}},
+    {change: "c3", text: "档案馆深夜起火", statement: {kind: "date", era: "jingan", year: 3, month: "m2", day: 36, quote: "二月的最后一天", basis}},
+];
+const USED_OVERFLOW: readonly UsedDate[] = [
+    ...USED_VALID.slice(0, 2),
     {change: "c3", text: "档案馆深夜起火", statement: {kind: "date", era: "jingan", year: 3, month: "m2", day: 37, quote: "二月的最后一天", basis}},
 ];
-const world: CalendarWorld = {preview: async () => ({ok: true, value: {ok: true, lines: []}}), dates: async () => USED};
+const world: CalendarWorld = {preview: async () => ({ok: true, value: {ok: true, lines: []}}), dates: async () => USED_VALID};
 
 const fixtureProps = {scene: {type: String, required: true}} as const;
 type Values = Readonly<Record<string, unknown>>;
@@ -48,8 +52,8 @@ export function calendarPartFixture(part: "months" | "rules", values: Values): C
             const draft = ref<CalendarDraft>(draftOf({calendar: values[calendar.key], dayOne: values[dayOne.key], fuzzy: values[fuzzyWords.key]})!);
             return () => {
                 const checked = checkDraft(draft.value);
-                const shared = {"data-lab-subject": "", draft: draft.value, why: () => null, uses: (list: "month" | "era" | "period", id: string) => usesOf(USED, list, id), disabled: props.scene === "locked"};
-                return h("div", {style: {width: "100%", containerType: "inline-size", containerName: "calendar"}}, [part === "months" ? h(CalendarMonths, {...shared, marks: checked.ok ? marksOf(checked.calendar, checked.compiled, USED) : []}) : h(CalendarRules, shared)]);
+                const shared = {"data-lab-subject": "", draft: draft.value, why: () => null, uses: (list: "month" | "era" | "period", id: string) => usesOf(USED_OVERFLOW, list, id), disabled: props.scene === "locked"};
+                return h("div", {style: {width: "100%", containerType: "inline-size", containerName: "calendar"}}, [part === "months" ? h(CalendarMonths, {...shared, marks: checked.ok ? marksOf(checked.calendar, checked.compiled, USED_OVERFLOW) : []}) : h(CalendarRules, shared)]);
             };
         },
     });

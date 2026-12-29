@@ -86,7 +86,7 @@ export type {FocusRingStyle} from "./controls/focus-ring";
 export type {MenubarItemData, MenubarMenuData} from "./popup/Menubar.vue";
 export type {SegmentedControlOption, SegmentedControlSize, SegmentedControlValue, SegmentedControlVariant} from "./controls/SegmentedControl.vue";
 export type {SwitchSize} from "./controls/Switch.vue";
-export type {TabsItem, TabsSize} from "./controls/Tabs.vue";
+export type {TabsItem, TabsSize, TabsVariant} from "./controls/Tabs.vue";
 export type {ViewSwitchOption, ViewSwitchSize, ViewSwitchValue} from "./controls/ViewSwitch.vue";
 export type {BadgeSize, BadgeTone, BadgeVariant} from "./display/Badge.vue";
 export type {CodeBlockLine} from "./display/CodeBlock.vue";
