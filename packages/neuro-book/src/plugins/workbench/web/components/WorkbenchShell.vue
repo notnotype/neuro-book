@@ -1240,6 +1240,7 @@ const headerLabels = computed(() => ({
     moreCurrent: (name: string) => message("shell.auxiliaryHeader.moreCurrent", {name}),
     moreWaiting: message("shell.auxiliaryHeader.moreWaiting"),
     waiting: (name: string, count: number) => message("shell.auxiliaryHeader.waiting", {name, count}),
+    roster: message("shell.auxiliaryHeader.roster"),
     menu: message("shell.auxiliaryHeader.menu"),
     search: message("shell.auxiliaryHeader.search"),
     clear: message("shell.auxiliaryHeader.clear"),

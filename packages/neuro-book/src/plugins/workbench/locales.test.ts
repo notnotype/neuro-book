@@ -430,6 +430,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "shell.auxiliaryHeader.moreCurrent": {"zh-CN": "{name}，更多视图", "en-US": "{name}, more views"},
     "shell.auxiliaryHeader.waiting": {"zh-CN": "{name}，{count} 件等你处理", "en-US": "{name}, {count} waiting for you"},
     "shell.auxiliaryHeader.moreWaiting": {"zh-CN": "更多，有事等你处理", "en-US": "More, something is waiting for you"},
+    "shell.auxiliaryHeader.roster": {"zh-CN": "打开全部 Bot 与会话", "en-US": "Show all bots and chats"},
     "shell.auxiliaryHeader.menu": {"zh-CN": "更多视图", "en-US": "More views"},
     "shell.auxiliaryHeader.search": {"zh-CN": "筛选工具与插件…", "en-US": "Filter tools and plugins…"},
     "shell.auxiliaryHeader.clear": {"zh-CN": "清除筛选", "en-US": "Clear filter"},
