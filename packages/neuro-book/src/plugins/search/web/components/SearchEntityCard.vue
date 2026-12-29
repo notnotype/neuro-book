@@ -15,7 +15,6 @@ const props = defineProps<{
     entity: SearchEntityCardModel;
     excludedAliases: ReadonlySet<string>;
     aliasCounts: Readonly<Record<string, number>>;
-    replaceMode: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -85,7 +84,7 @@ const allChips = computed(() => {
             {{ entity.summary }}
         </p>
 
-        <div v-if="entity.aliases.length > 0 && !replaceMode" class="search-entity-card__aliases">
+        <div v-if="entity.aliases.length > 0" class="search-entity-card__aliases">
             <span class="search-entity-card__alias-hint">{{ text("ui.entityAliasHint") }}</span>
             <button
                 v-for="chip in allChips"
@@ -124,8 +123,8 @@ const allChips = computed(() => {
     flex-direction: column;
     gap: var(--space-4);
     margin-bottom: var(--space-5);
-    padding: 11px 12px;
-    border-radius: var(--radius-control);
+    padding: 12px;
+    border-radius: var(--radius-panel);
     background: var(--bg-panel);
     border: var(--border-w) solid var(--border-color);
     user-select: none;
@@ -165,7 +164,7 @@ const allChips = computed(() => {
     white-space: nowrap;
     font-family: var(--font-display);
     font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-normal);
     color: var(--text-main);
 }
 
