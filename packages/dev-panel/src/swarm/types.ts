@@ -641,6 +641,7 @@ export type OwnerCommandIntent =
     | "feedback"
     | "approve_change"
     | "reject_change"
+    | "defer_change"
     | "pause"
     | "resume"
     | "cancel"

@@ -1,12 +1,14 @@
 import {existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync} from "node:fs";
-import {basename, dirname, extname, isAbsolute, relative, resolve} from "node:path";
+import {basename, extname, isAbsolute, relative, resolve} from "node:path";
 import {isNbdevError, type Warning} from "../core/errors.js";
 import {
     allocateBudgetPools,
+    buildSeededChangeRequest,
     evaluateGateA,
     resolveIsolatedSwarmPaths,
     sampleHostTelemetry,
     sampleOrcaQuotas,
+    SwapRateWindow,
     SwarmStore,
     SWARM_SCHEMA_VERSIONS,
     validateSwarmBundle,
@@ -28,7 +30,8 @@ import {readFields, statusOf, type Envelope, type Schema} from "./writes.js";
 
 /**
  * 裁定 2 & 5：4400 同源蜂群总控面板受限 HTTP 通道。
- * - `GET /api/swarm/:workId/state`：优先读隔离区 SQLite 账本实时投影；未初始化时只读加载校验后的待命配置，零主区写入。
+ * - `GET /api/swarm/:workId/state`：严格只读（绝不递增 state_revision、绝不写库或覆写磁盘 state.json）；
+ *   优先以只读连接读取隔离区 SQLite 账本，未初始化时只读加载校验后的待命配置，并在内存中叠加最新遥测与配额。
  * - `POST /api/swarm/:workId/command`：<= 32 KiB 白名单字段，服务端定 actor/receivedAt/workId，只写隔离区 SQLite 收件箱。
  * - `GET /api/swarm/:workId/capture/:captureId`：仅按已登记白名单 captureId 读取私有 2x 截图，realpath 守卫防逃逸。
  */
@@ -36,15 +39,20 @@ import {readFields, statusOf, type Envelope, type Schema} from "./writes.js";
 const WORK_ID_RE = /^[a-z0-9][a-z0-9-]{1,80}$/u;
 const COMMAND_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const CAPTURE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+const WORKTREE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u;
+const SHA256_DIGEST_RE = /^sha256:[0-9a-f]{64}$/u;
 const ALLOWED_CAPTURE_EXTS = new Set([".png", ".webp", ".jpg", ".jpeg"]);
 const MAX_COMMAND_BODY_BYTES = 32 * 1024;
 const MAX_MESSAGE_LEN = 4000;
 const QUOTA_REFRESH_MS = 60_000;
+const QUOTA_PROBE_TIMEOUT_MS = 12_000;
+const CAPTURE_CACHE_TTL_MS = 3_000;
 
 const ALLOWED_INTENTS = new Set<OwnerCommandIntent>([
     "feedback",
     "approve_change",
     "reject_change",
+    "defer_change",
     "pause",
     "resume",
     "cancel",
@@ -96,6 +104,11 @@ type RegisteredCaptureEntry = {
     filePath: string;
     allowedRoot: string;
     ext: string;
+};
+
+type CaptureScanResult = {
+    byNode: Map<string, Array<{capture: VisualCapture; category: "real" | "design" | "base"}>>;
+    byId: Map<string, RegisteredCaptureEntry>;
 };
 
 export type SwarmEvidenceRefLink = {
@@ -199,7 +212,8 @@ function parseCheckoutMap(raw: string | undefined): Record<string, string> {
 }
 
 /**
- * 仅从服务端受信配置（环境变量映射、独立隔离根或已登记非主工作区 integration worktree）解析隔离路径，
+ * SF-3：仅从显式服务端环境变量（`NBDEV_SWARM_CHECKOUT_MAP` / `NBDEV_SWARM_ISOLATED_ROOT`）或
+ * 本仓受管 `state.checkouts`（`!isMain && !prunable`）解析隔离路径，移除对 `dirname(mainRoot)` 兄弟目录的盲探，
  * 并经 `resolveIsolatedSwarmPaths` 硬拒绝落入主工作区。
  */
 function resolveTrustedIsolatedPaths(
@@ -213,7 +227,8 @@ function resolveTrustedIsolatedPaths(
     if (map[workId]) candidates.push(map[workId]!);
     if (env.NBDEV_SWARM_ISOLATED_ROOT?.trim()) candidates.push(env.NBDEV_SWARM_ISOLATED_ROOT.trim());
 
-    const integrationName = topology.integrationWorktreeName ?? null;
+    const rawName = topology.integrationWorktreeName ?? null;
+    const integrationName = rawName && WORKTREE_NAME_RE.test(rawName) ? rawName : null;
     for (const checkout of state.checkouts) {
         if (checkout.prunable || checkout.isMain) continue;
         if (integrationName && basename(checkout.root) === integrationName) {
@@ -221,12 +236,6 @@ function resolveTrustedIsolatedPaths(
         } else if (checkout.branch === topology.integrationBranch) {
             candidates.push(checkout.root);
         }
-    }
-    if (integrationName) {
-        const siblingOfCaller = resolve(dirname(state.context.callerRoot), integrationName);
-        if (existsSync(siblingOfCaller)) candidates.push(siblingOfCaller);
-        const siblingOfMain = resolve(dirname(state.context.mainRoot), integrationName);
-        if (existsSync(siblingOfMain)) candidates.push(siblingOfMain);
     }
 
     for (const rawCandidate of candidates) {
@@ -287,17 +296,13 @@ function classifyShotFile(stem: string): {category: "real" | "design" | "base"; 
     };
 }
 
+/** SF-3：切片 worktree 只从本仓受管 `state.checkouts` 解析，校验单段标识符，绝不盲探仓库父目录。 */
 function resolveSliceCheckoutRoot(state: PanelState, worktreeName: string | null, branch: string): string | null {
+    const validName = worktreeName && WORKTREE_NAME_RE.test(worktreeName) ? worktreeName : null;
     for (const checkout of state.checkouts) {
         if (checkout.prunable) continue;
-        if (worktreeName && basename(checkout.root) === worktreeName) return checkout.root;
+        if (validName && basename(checkout.root) === validName) return checkout.root;
         if (checkout.branch === branch) return checkout.root;
-    }
-    if (worktreeName) {
-        const siblingCaller = resolve(dirname(state.context.callerRoot), worktreeName);
-        if (existsSync(siblingCaller)) return siblingCaller;
-        const siblingMain = resolve(dirname(state.context.mainRoot), worktreeName);
-        if (existsSync(siblingMain)) return siblingMain;
     }
     return null;
 }
@@ -315,10 +320,7 @@ function collectRegisteredCaptures(options: {
     fallbackCommitSha: string;
     fallbackUpdatedAt: string;
     isolatedRoot: string | null;
-}): {
-    byNode: Map<string, Array<{capture: VisualCapture; category: "real" | "design" | "base"}>>;
-    byId: Map<string, RegisteredCaptureEntry>;
-} {
+}): CaptureScanResult {
     const byNode = new Map<string, Array<{capture: VisualCapture; category: "real" | "design" | "base"}>>();
     const byId = new Map<string, RegisteredCaptureEntry>();
 
@@ -521,25 +523,28 @@ function buildStandbySnapshot(options: {
     policy: SwarmBudgetPolicy;
     seedState: SwarmStateSnapshot | null;
     telemetry: HostTelemetrySnapshot;
-    quotas: QuotaSnapshot[];
+    liveQuotas: QuotaSnapshot[];
     nowIso: string;
 }): SwarmStateSnapshot {
-    const {topology, policy, seedState, telemetry, quotas, nowIso} = options;
-    const effectiveQuotas = quotas.length > 0 ? quotas : (seedState?.cockpit.quotas ?? []);
+    const {topology, policy, seedState, telemetry, liveQuotas, nowIso} = options;
     const active = seedState?.cockpit.agents.active ?? 0;
     const externalObserved = seedState?.cockpit.agents.externalObserved ?? topology.nodes.filter((n) => n.initialStatus === "external_running").length;
     const systemReservedUnused = policy.concurrency.reservedSystemSeats.l0Chief + policy.concurrency.reservedSystemSeats.auditMin;
+    // MF-2：绝不把已过期的 seedState.cockpit.quotas 喂进 Gate A 导致误锁 tokenTier；仅把实时探测配额交由 Gate A 评估
     const gateA = evaluateGateA({
         policy,
         telemetry,
-        quotas: effectiveQuotas,
+        quotas: liveQuotas,
         occupancy: {active, starting: 0, externalObserved, systemReservedUnused},
         previous: {
-            currentCap: seedState?.cockpit.agents.effectiveCap ?? Math.min(policy.concurrency.maxLaunchBatchSize, policy.concurrency.maxParallelAgents),
+            currentCap: policy.concurrency.maxParallelAgents,
             recoverySinceMs: null,
         },
         nowMs: Date.parse(nowIso) || Date.now(),
     });
+    const displayQuotas: QuotaSnapshot[] = liveQuotas.length > 0
+        ? gateA.evaluatedQuotas
+        : (seedState?.cockpit.quotas ?? []).map((q) => ({...q, stale: true, status: "unknown"}));
 
     if (seedState) {
         return {
@@ -555,7 +560,7 @@ function buildStandbySnapshot(options: {
                     ...telemetry,
                     limitingGate: gateA.limitingGate,
                 },
-                quotas: effectiveQuotas,
+                quotas: displayQuotas,
             },
             nodes: seedState.nodes.map((node) => ({
                 ...node,
@@ -622,7 +627,7 @@ function buildStandbySnapshot(options: {
                 buildTypecheck: {inUse: 0, suspectCount: 0, limit: policy.gateBHeavyPermits.buildTypecheckPermits.defaultPermits, leases: []},
                 browserPreview: {inUse: 0, suspectCount: 0, limit: policy.gateBHeavyPermits.browserPreviewPermits.defaultPermits, leases: []},
             },
-            quotas: effectiveQuotas,
+            quotas: displayQuotas,
             auditSummary: {greenCount: 0, yellowCount: 0, redCount: 0, activeVetoCount: 0},
         },
         teams: topology.organization.l1DomainTeams.map((team) => ({
@@ -728,7 +733,11 @@ function validateOwnerProposal(
     if (estimatedCalls !== null && (!Number.isInteger(estimatedCalls) || estimatedCalls < 1 || estimatedCalls > 64)) {
         return {ok: false, message: "ownerProposal.estimatedCalls 必须为 1..64 的整数"};
     }
-    const backwardCompatible = proposal.backwardCompatible === undefined ? true : Boolean(proposal.backwardCompatible);
+    // SF-6：严格布尔校验，拒绝字符串 "false" 被 Boolean("false") 误判为 true
+    if (proposal.backwardCompatible !== undefined && typeof proposal.backwardCompatible !== "boolean") {
+        return {ok: false, message: "ownerProposal.backwardCompatible 必须是布尔值"};
+    }
+    const backwardCompatible = proposal.backwardCompatible === undefined ? true : proposal.backwardCompatible;
     const breakingMigrationPlan = typeof proposal.breakingMigrationPlan === "string" ? proposal.breakingMigrationPlan.trim() : "";
     if (intent === "inject_core" && !backwardCompatible && !breakingMigrationPlan) {
         return {ok: false, message: "破坏性核心改动（inject_core）必须填写迁移方案（breakingMigrationPlan）"};
@@ -745,41 +754,71 @@ function validateOwnerProposal(
 }
 
 export function createSwarmApiHandler(deps: SwarmApiDeps) {
-    let lastSwapUsedGiB: number | null = null;
-    let lastTelemetryAtMs: number | null = null;
+    const swapWindow = new SwapRateWindow();
     let cachedQuotas: QuotaSnapshot[] = [];
+    let lastQuotaWarning: string | null = null;
     let lastQuotaFetchMs = 0;
-    let quotaRefreshing = false;
+    let quotaProbePromise: Promise<void> | null = null;
+    const captureCache = new Map<string, {atMs: number; result: CaptureScanResult}>();
 
-    function maybeRefreshQuotas(policy: SwarmBudgetPolicy): void {
+    async function refreshQuotasIfNeeded(policy: SwarmBudgetPolicy, awaitFirstMs = 0): Promise<void> {
         if (deps.env.NBDEV_SWARM_NO_QUOTA_PROBE === "1") return;
         if (policy.modelRouting.quotaSource !== "orca-account-api") return;
         const now = Date.now();
-        if (quotaRefreshing || now - lastQuotaFetchMs < QUOTA_REFRESH_MS) return;
-        quotaRefreshing = true;
-        lastQuotaFetchMs = now;
-        void sampleOrcaQuotas({timeoutMs: 3_000}).then((res) => {
-            if (res.quotas.length > 0) cachedQuotas = res.quotas;
-        }).catch(() => undefined).finally(() => {
-            quotaRefreshing = false;
-        });
+        if (!quotaProbePromise && (now - lastQuotaFetchMs >= QUOTA_REFRESH_MS || lastQuotaFetchMs === 0)) {
+            lastQuotaFetchMs = now;
+            quotaProbePromise = sampleOrcaQuotas({timeoutMs: QUOTA_PROBE_TIMEOUT_MS})
+                .then((res) => {
+                    if (res.quotas.length > 0) {
+                        cachedQuotas = res.quotas;
+                        lastQuotaWarning = null;
+                    } else {
+                        lastQuotaWarning = res.warning;
+                    }
+                })
+                .catch((error) => {
+                    lastQuotaWarning = `orca account list 采样失败：${error instanceof Error ? error.message : String(error)}`;
+                })
+                .finally(() => {
+                    quotaProbePromise = null;
+                });
+        }
+        // 首查预热：等待最多 awaitFirstMs 让热态配额（通常 0.7s 内）首帧即就绪，冷态不阻塞请求
+        if (quotaProbePromise && cachedQuotas.length === 0 && awaitFirstMs > 0) {
+            await Promise.race([
+                quotaProbePromise,
+                new Promise<void>((resolveTimer) => setTimeout(resolveTimer, awaitFirstMs)),
+            ]);
+        }
     }
 
     async function readLiveTelemetry(): Promise<HostTelemetrySnapshot> {
-        const now = new Date();
-        const sampled = await sampleHostTelemetry({
-            now,
-            previousSwapUsedGiB: lastSwapUsedGiB,
-            previousSampledAtMs: lastTelemetryAtMs,
-        });
-        if (!sampled.stale) {
-            lastSwapUsedGiB = sampled.swapUsedGiB;
-            lastTelemetryAtMs = now.getTime();
-        }
-        return sampled;
+        return sampleHostTelemetry({now: new Date(), swapWindow});
     }
 
-    /** `GET /api/swarm/:workId/state` */
+    function getCapturesCached(options: {
+        workId: string;
+        topology: SwarmTopology;
+        registeredCapturesByNode: ReadonlyMap<string, readonly VisualCapture[]>;
+        fallbackCommitSha: string;
+        fallbackUpdatedAt: string;
+        isolatedRoot: string | null;
+    }): CaptureScanResult {
+        const key = `${options.workId}::${options.isolatedRoot ?? ""}::${options.topology.topologyRevision}`;
+        const now = Date.now();
+        const cached = captureCache.get(key);
+        if (cached && (now - cached.atMs) < CAPTURE_CACHE_TTL_MS) {
+            return cached.result;
+        }
+        const result = collectRegisteredCaptures({
+            state: deps.state,
+            ...options,
+        });
+        captureCache.set(key, {atMs: now, result});
+        return result;
+    }
+
+    /** `GET /api/swarm/:workId/state`（MF-3 严格只读：不写库、不自增 state_revision、不覆写磁盘 state.json） */
     async function handleState(workId: string, requestHost: string): Promise<Response> {
         if (!WORK_ID_RE.test(workId)) {
             return deps.envelope(null, [], {code: "invalid_work_id", message: `非法 workId：${workId}`}, 400);
@@ -798,9 +837,14 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
         }
 
         const isolated = resolveTrustedIsolatedPaths(deps.state, deps.env, workId, bundle.topology);
-        const telemetry = await readLiveTelemetry();
-        maybeRefreshQuotas(bundle.policy);
+        const [telemetry] = await Promise.all([
+            readLiveTelemetry(),
+            refreshQuotasIfNeeded(bundle.policy, 1_500),
+        ]);
         const warnings: Warning[] = [];
+        if (lastQuotaWarning) {
+            warnings.push({code: "quota_probe_unavailable", message: lastQuotaWarning});
+        }
         const artifactBase = deps.artifactBaseOf(requestHost);
         const nowIso = new Date().toISOString();
 
@@ -811,17 +855,19 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
         let changeRequestDetails: SwarmChangeRequest[] = [];
 
         if (isolated && existsSync(isolated.paths.dbPath)) {
-            const store = new SwarmStore(isolated.paths);
+            const store = new SwarmStore(isolated.paths, {readonly: true});
             try {
-                const runId = store.getActiveRunId();
+                const runId = store.getActiveRunId(bundle.topology.swarmId);
                 if (runId) {
                     const ctx = store.getRunContext(runId);
                     topology = ctx.topology;
                     policy = ctx.policy;
                     changeRequestDetails = ctx.changeRequests;
-                    const quotas = cachedQuotas.length > 0 ? cachedQuotas : (bundle.seedState?.cockpit.quotas ?? []);
-                    store.updateTelemetry(telemetry, quotas);
-                    snapshot = store.projectStateSnapshot(runId, nowIso);
+                    snapshot = store.readStateSnapshot(runId, {
+                        telemetry,
+                        quotas: cachedQuotas,
+                        nowIso,
+                    });
                     source = "live-ledger";
                 } else {
                     const validation = validateSwarmBundle(bundle.topology, bundle.policy, bundle.seedState);
@@ -837,9 +883,12 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
                         policy: bundle.policy,
                         seedState: bundle.seedState,
                         telemetry,
-                        quotas: cachedQuotas,
+                        liveQuotas: cachedQuotas,
                         nowIso,
                     });
+                    changeRequestDetails = (bundle.seedState?.changeRequests ?? []).map((cr) =>
+                        buildSeededChangeRequest(bundle.topology, cr),
+                    );
                 }
             } finally {
                 store.close();
@@ -859,16 +908,18 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
                 policy: bundle.policy,
                 seedState: bundle.seedState,
                 telemetry,
-                quotas: cachedQuotas,
+                liveQuotas: cachedQuotas,
                 nowIso,
             });
+            changeRequestDetails = (bundle.seedState?.changeRequests ?? []).map((cr) =>
+                buildSeededChangeRequest(bundle.topology, cr),
+            );
         }
 
         const registeredCapturesByNode = new Map<string, readonly VisualCapture[]>(
             snapshot.nodes.map((node) => [node.nodeId, node.visualEvidence?.latestCaptures ?? []]),
         );
-        const captures = collectRegisteredCaptures({
-            state: deps.state,
+        const captures = getCapturesCached({
             workId,
             topology,
             registeredCapturesByNode,
@@ -983,6 +1034,19 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
             ? fields.payloadDigest.trim()
             : null;
 
+        // MF-5：审批/拒绝/暂缓变更请求强制要求绑定 changeRequestId + baseTopologyRevision + payloadDigest
+        if (rawIntent === "approve_change" || rawIntent === "reject_change" || rawIntent === "defer_change") {
+            if (!changeRequestId) {
+                return deps.envelope(null, [], {code: "missing_target_entity", message: `${rawIntent} 必须提供 changeRequestId`}, 400);
+            }
+            if (baseTopologyRevision === null) {
+                return deps.envelope(null, [], {code: "missing_target_revision", message: `${rawIntent} 必须提供非负整数 baseTopologyRevision`}, 400);
+            }
+            if (!payloadDigest || !SHA256_DIGEST_RE.test(payloadDigest)) {
+                return deps.envelope(null, [], {code: "missing_target_digest", message: `${rawIntent} 必须提供完整的 sha256 payloadDigest`}, 400);
+            }
+        }
+
         let message = typeof fields.message === "string" ? fields.message.trim() : "";
         if (message.length > MAX_MESSAGE_LEN) {
             return deps.envelope(null, [], {code: "message_too_long", message: `指令正文不能超过 ${MAX_MESSAGE_LEN} 字符`}, 400);
@@ -1004,6 +1068,7 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
                 feedback: "",
                 approve_change: `批准变更请求 ${changeRequestId ?? ""}`.trim(),
                 reject_change: `拒绝变更请求 ${changeRequestId ?? ""}`.trim(),
+                defer_change: `暂缓变更请求 ${changeRequestId ?? ""}`.trim(),
                 pause: targetNodeId ? `暂停节点 ${targetNodeId}` : "全局暂停新派发",
                 resume: targetNodeId ? `恢复节点 ${targetNodeId}` : "全局恢复调度",
                 cancel: targetNodeId ? `取消节点 ${targetNodeId}` : "取消当前 Run",
@@ -1031,7 +1096,7 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
         const telemetry = await readLiveTelemetry();
         const store = new SwarmStore(isolated.paths);
         try {
-            let runId = store.getActiveRunId();
+            let runId = store.getActiveRunId(bundle.topology.swarmId);
             if (!runId) {
                 const validation = validateSwarmBundle(bundle.topology, bundle.policy);
                 if (!validation.ok) {
@@ -1048,7 +1113,7 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
                     historicalImport: bundle.seedState?.cockpit.budget.historicalImport ?? null,
                     seedState: bundle.seedState,
                     telemetry,
-                    quotas: cachedQuotas.length > 0 ? cachedQuotas : (bundle.seedState?.cockpit.quotas ?? []),
+                    quotas: cachedQuotas,
                     nowIso,
                 });
                 runId = init.runId;
@@ -1101,9 +1166,9 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
             (bundle.seedState?.nodes ?? []).map((n) => [n.nodeId, n.visualEvidence?.latestCaptures ?? []]),
         );
         if (isolated && existsSync(isolated.paths.dbPath)) {
-            const store = new SwarmStore(isolated.paths);
+            const store = new SwarmStore(isolated.paths, {readonly: true});
             try {
-                const runId = store.getActiveRunId();
+                const runId = store.getActiveRunId(bundle.topology.swarmId);
                 if (runId) {
                     const ctx = store.getRunContext(runId);
                     topology = ctx.topology;
@@ -1114,8 +1179,7 @@ export function createSwarmApiHandler(deps: SwarmApiDeps) {
             }
         }
 
-        const captures = collectRegisteredCaptures({
-            state: deps.state,
+        const captures = getCapturesCached({
             workId,
             topology,
             registeredCapturesByNode,

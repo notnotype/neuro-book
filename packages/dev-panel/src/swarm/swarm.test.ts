@@ -15,11 +15,14 @@ import {
     findFirstCycle,
     GateBLeaseManager,
     invalidateStaleMergeTickets,
+    normalizeTimestampIso,
+    parseOrcaAccountList,
     parseOwnershipPattern,
     promoteApprovedRfc,
     resolveActiveRoutingMode,
     resolveIsolatedSwarmPaths,
     submitChangeRequest,
+    SwapRateWindow,
     SwarmStore,
     validateChangeRequest,
     validateChangeRequestInvariants,
@@ -754,8 +757,355 @@ describe("SQLite 账本、幂等启动、命令收件箱与隔离路径守卫（
             expect(stJson.ok).toBe(true);
             expect(stJson.data.runId).toBe(j1.data.runId);
             expect(stJson.data.cockpit.budget.spentCalls).toBe(14);
+            // MF-6：nbdev swarm init 必须同步传入 seedState，保留 4 条预置原语申购
+            expect(stJson.data.changeRequests.length).toBe(4);
         } finally {
             rmSync(tmpRoot, {recursive: true, force: true});
         }
+    });
+});
+
+describe("审查收口回归（MF-1..MF-6 + SF-1..SF-6）", () => {
+    test("MF-1：SwapRateWindow 60s 滑窗消除短间隔放大与瞬时 26 MiB 抖动误降档", () => {
+        const win = new SwapRateWindow();
+        const t0 = 1_700_000_000_000;
+        const baseKiB = 18 * 1024 * 1024; // 18 GiB
+
+        // 首帧冷启动 -> 0
+        expect(win.record(baseKiB, t0)).toBe(0);
+        // 5s 后下降 705 MiB（原实现会算出 -7050.1M/m）：窗口未满 30s 应安全归 0
+        expect(win.record(baseKiB - 705 * 1024, t0 + 5_000)).toBe(0);
+        // 10s 后正向瞬时抖动 +26 MiB（原实现误触发 > 256 降档）：窗口未满 30s 且累计净增未超 256 MiB -> 0
+        expect(win.record(baseKiB + 26 * 1024, t0 + 10_000)).toBe(0);
+        // 15s 后真实突发暴涨 +300 MiB（累计净增 > 256 MiB）：立刻上报净增触发保护
+        expect(win.record(baseKiB + 300 * 1024, t0 + 15_000)).toBe(300);
+
+        // 匀速增长场景：每 5s 涨 20 MiB，60s 后准确算出 240 MiB/min；高频 1s 请求不破坏基线
+        const steady = new SwapRateWindow();
+        for (let sec = 0; sec <= 60; sec += 1) {
+            const rate = steady.record(baseKiB + sec * 4 * 1024, t0 + sec * 1000);
+            if (sec === 60) {
+                expect(rate).toBeGreaterThanOrEqual(235);
+                expect(rate).toBeLessThanOrEqual(245);
+            }
+        }
+    });
+
+    test("MF-2 + SF-5：解析真实扁平 antigravity.buckets 与 Unix 毫秒 resetsAt，并正确接入 Gate A 与主桶路由", () => {
+        const {policy} = loadBundle(W76_DIR);
+        const nowIso = "2026-12-29T08:00:00.000Z";
+        const nowMs = Date.parse(nowIso);
+        const in15MinMs = nowMs + 15 * 60_000;
+        const in5DaysMs = nowMs + 5 * 86_400_000;
+
+        // 模拟本机真实 `orca account list --json` 扁平 4 桶 + 毫秒数字时间戳结构（含 10 分钟前的上游缓存 updatedAt）
+        const tenMinAgoMs = nowMs - 10 * 60_000;
+        const rawOrcaJson = JSON.stringify({
+            result: {
+                rateLimits: {
+                    claude: {
+                        planType: "max_5x",
+                        updatedAt: tenMinAgoMs,
+                        session: {usedPercent: 88, resetsAt: in15MinMs}, // 5h 剩 12% 且距重置 15m -> sprint_window
+                        weekly: {usedPercent: 10, resetsAt: in5DaysMs},
+                    },
+                    codex: {
+                        updatedAt: tenMinAgoMs,
+                        session: {usedPercent: 5, resetsAt: in15MinMs},
+                        weekly: {usedPercent: 12, resetsAt: in5DaysMs},
+                    },
+                    antigravity: {
+                        updatedAt: tenMinAgoMs,
+                        buckets: [
+                            {id: "gemini-weekly", usedPercent: 15, windowMinutes: 10080, resetsAt: in5DaysMs},
+                            {id: "gemini-5h", usedPercent: 20, windowMinutes: 300, resetsAt: in15MinMs},
+                            {id: "3p-weekly", usedPercent: 99, windowMinutes: 10080, resetsAt: in5DaysMs}, // 3p 7d 耗尽
+                            {id: "3p-5h", usedPercent: 20, windowMinutes: 300, resetsAt: in15MinMs}, // 3p 5h 充裕但 7d 耗尽 -> exhausted
+                        ],
+                    },
+                },
+            },
+        });
+
+        expect(normalizeTimestampIso(in15MinMs)).toBe(new Date(in15MinMs).toISOString());
+        const quotas = parseOrcaAccountList(rawOrcaJson, nowIso);
+        const byBucket = new Map(quotas.map((q) => [q.bucket, q]));
+
+        // Antigravity 正确组装出 gemini-weekly 与 3p-claude-gpt 两个完整双窗桶，所有时间戳都是合法 ISO 字符串
+        expect(byBucket.get("antigravity:gemini-weekly")?.fiveHourUsedPct).toBe(20);
+        expect(byBucket.get("antigravity:gemini-weekly")?.sevenDayUsedPct).toBe(15);
+        expect(byBucket.get("antigravity:3p-claude-gpt")?.fiveHourUsedPct).toBe(20);
+        expect(byBucket.get("antigravity:3p-claude-gpt")?.sevenDayUsedPct).toBe(99);
+        expect(byBucket.get("claude:max-5x")?.fiveHourResetAt).toBe(new Date(in15MinMs).toISOString());
+
+        // Claude 毫秒 resetsAt 经规范化后正确触发 sprint_window（不再因 Date.parse(number) NaN 误判 sleep_protect）
+        const claudeDecision = evaluateQuotaBucket(policy, byBucket.get("claude:max-5x")!, nowMs);
+        expect(claudeDecision.status).toBe("sprint_window");
+        expect(claudeDecision.canDispatch).toBe(true);
+
+        // SF-5：antigravity:3p-claude-gpt 耗尽时，主桶仍是 antigravity:gemini-weekly（85% 余量），不应混淆导致误回退
+        const routing = resolveActiveRoutingMode(policy, [byBucket.get("antigravity:3p-claude-gpt")!, byBucket.get("antigravity:gemini-weekly")!], nowMs);
+        expect(routing.mode).toBe("antigravity-7d-drain");
+
+        // Gate A：单桶（3p）耗尽不把其它健康渠道锁死到 4 席，且 evaluatedQuotas 回写各桶真实状态
+        const gate = evaluateGateA({
+            policy,
+            telemetry: makeHealthyTelemetry({sampledAt: nowIso, availableMemoryGiB: 8.0, load1m: 2.0}),
+            quotas,
+            occupancy: {active: 0, starting: 0, externalObserved: 0, systemReservedUnused: 2},
+            previous: {currentCap: 32, recoverySinceMs: null},
+            nowMs,
+        });
+        expect(gate.effectiveCap).toBe(32);
+        expect(gate.limitingGate).toBe("hardCap");
+        const eval3p = gate.evaluatedQuotas.find((q) => q.bucket === "antigravity:3p-claude-gpt")!;
+        expect(eval3p.status).toBe("exhausted");
+        const evalClaude = gate.evaluatedQuotas.find((q) => q.bucket === "claude:max-5x")!;
+        expect(evalClaude.status).toBe("sprint_window");
+    });
+
+    test("MF-3 + MF-4：只读模式不增 stateRevision/不写 state.json；滞回与 Gate B 租约跨实例持久化", async () => {
+        const tmpRoot = await createTestTmpRoot("swarm-mf3", "dev-panel swarm mf3");
+        const isoDir = resolve(tmpRoot, "isolated-wt");
+        mkdirSync(isoDir, {recursive: true});
+        const paths = resolveIsolatedSwarmPaths({checkoutRoot: isoDir, workId: "w00076-ui-fidelity-and-ux-overhaul"});
+        const {topology, policy, state: seedState} = loadBundle(W76_DIR);
+        const t0 = Date.parse("2026-12-29T06:00:00.000Z");
+
+        try {
+            // 1. L0 写者初始化并获取一张持久化 Gate B 租约，随后以低内存触发滞回降档并在 t0+65s 升档
+            const writer = new SwarmStore(paths);
+            const init = writer.initOrResumeRun({
+                topology,
+                policy,
+                seedState,
+                telemetry: makeHealthyTelemetry({sampledAt: new Date(t0).toISOString(), availableMemoryGiB: 3.0}),
+                nowIso: new Date(t0).toISOString(),
+            });
+            const leaseRes = writer.acquirePermitLease(init.runId, {
+                leaseId: "lease-persist-1",
+                permitClass: "build",
+                holder: "S4-Workflow",
+                attempt: 1,
+                pid: 4242,
+                startTicks: 100,
+                availableMemoryGiB: 6.0,
+                nowIso: new Date(t0).toISOString(),
+            });
+            expect(leaseRes.ok).toBe(true);
+            // 先记录 8 GiB 恢复起点（t0+10s -> currentCap 保持原值但 recoverySinceMs 落盘）
+            writer.updateTelemetry(makeHealthyTelemetry({sampledAt: new Date(t0 + 10_000).toISOString(), availableMemoryGiB: 8.0, load1m: 1.0}), []);
+            const s1 = writer.projectStateSnapshot(init.runId, new Date(t0 + 10_000).toISOString());
+            const revBeforeRead = s1.stateRevision;
+            const diskBeforeRead = readFileSync(paths.statePath, "utf8");
+            writer.close();
+
+            // 2. 只读实例连续读取两次：不得自增 stateRevision，不得改动磁盘 state.json，且能读到持久化 Gate B 租约
+            const reader = new SwarmStore(paths, {readonly: true});
+            const r1 = reader.readStateSnapshot(init.runId, {
+                telemetry: makeHealthyTelemetry({sampledAt: new Date(t0 + 15_000).toISOString(), availableMemoryGiB: 8.0}),
+                nowIso: new Date(t0 + 15_000).toISOString(),
+            });
+            const r2 = reader.readStateSnapshot(init.runId, {
+                telemetry: makeHealthyTelemetry({sampledAt: new Date(t0 + 20_000).toISOString(), availableMemoryGiB: 8.0}),
+                nowIso: new Date(t0 + 20_000).toISOString(),
+            });
+            expect(r1.stateRevision).toBe(revBeforeRead);
+            expect(r2.stateRevision).toBe(revBeforeRead);
+            expect(r1.cockpit.permits.buildTypecheck.inUse).toBe(1);
+            expect(readFileSync(paths.statePath, "utf8")).toBe(diskBeforeRead);
+            reader.close();
+
+            // 3. 新建写者实例在 t0+75s（满 60s 冷却）投影：滞回持久化生效，成功从 4 升档到 8
+            const writer2 = new SwarmStore(paths);
+            writer2.updateTelemetry(makeHealthyTelemetry({sampledAt: new Date(t0 + 75_000).toISOString(), availableMemoryGiB: 8.0, load1m: 1.0}), []);
+            const s2 = writer2.projectStateSnapshot(init.runId, new Date(t0 + 75_000).toISOString());
+            expect(s2.cockpit.agents.effectiveCap).toBeGreaterThan(s1.cockpit.agents.effectiveCap);
+            expect(s2.cockpit.permits.buildTypecheck.inUse).toBe(1);
+            writer2.close();
+        } finally {
+            rmSync(tmpRoot, {recursive: true, force: true});
+        }
+    });
+
+    test("MF-5 + MF-6 + SF-2 + SF-5：审批强绑定、种子原语验重补丁闭环、cancel 压制 resume、审计与节点预算上限", async () => {
+        const tmpRoot = await createTestTmpRoot("swarm-mf56", "dev-panel swarm mf56");
+        const isoDir = resolve(tmpRoot, "isolated-wt");
+        mkdirSync(isoDir, {recursive: true});
+        const paths = resolveIsolatedSwarmPaths({checkoutRoot: isoDir, workId: "w00076-ui-fidelity-and-ux-overhaul"});
+        const {topology: baseTopo, policy, state: seedState} = loadBundle(W76_DIR);
+        const topology = structuredClone(baseTopo);
+        topology.organization.l1DomainTeams.find((t) => t.teamId === "T0-foundation")!.ownedPaths.push("packages/nb-ui-ext/**");
+        const nowIso = "2026-12-29T06:00:00.000Z";
+        const store = new SwarmStore(paths);
+        try {
+            const init = store.initOrResumeRun({topology, policy, seedState, nowIso});
+            const cr = init.state.changeRequests.find((c) => c.requestId === "cr-0001-tabs-polish")!;
+            expect(cr).toBeDefined();
+
+            // MF-5：省略版本或摘要 -> 400；对 submitted 态直接 approve_change -> 409
+            const missingRev = store.enqueueCommand({
+                runId: init.runId,
+                commandId: "cmd-no-rev",
+                source: "nbdev-swarm-inbox",
+                targetNodeId: null,
+                targetEntityId: cr.requestId,
+                targetRevision: null,
+                targetDigest: null,
+                intent: "approve_change",
+                message: "try bypass",
+            });
+            expect(!missingRev.ok && missingRev.httpStatus === 400).toBe(true);
+
+            const earlyApprove = store.enqueueCommand({
+                runId: init.runId,
+                commandId: "cmd-early-approve",
+                source: "nbdev-swarm-inbox",
+                targetNodeId: null,
+                targetEntityId: cr.requestId,
+                targetRevision: cr.baseTopologyRevision,
+                targetDigest: cr.payloadDigest,
+                intent: "approve_change",
+                message: "approve submitted",
+            });
+            expect(!earlyApprove.ok && earlyApprove.httpStatus === 409 && earlyApprove.code === "not_ready_for_approval").toBe(true);
+
+            // defer_change 绑定版本与摘要：错误版本 -> 409，正确版本与摘要 -> 202
+            const deferStale = store.enqueueCommand({
+                runId: init.runId,
+                commandId: "cmd-defer-stale",
+                source: "nbdev-swarm-inbox",
+                targetNodeId: null,
+                targetEntityId: cr.requestId,
+                targetRevision: cr.baseTopologyRevision + 9,
+                targetDigest: cr.payloadDigest,
+                intent: "defer_change",
+                message: "defer",
+            });
+            expect(!deferStale.ok && deferStale.httpStatus === 409).toBe(true);
+
+            const deferOk = store.enqueueCommand({
+                runId: init.runId,
+                commandId: "cmd-defer-ok",
+                source: "nbdev-swarm-inbox",
+                targetNodeId: null,
+                targetEntityId: cr.requestId,
+                targetRevision: cr.baseTopologyRevision,
+                targetDigest: cr.payloadDigest,
+                intent: "defer_change",
+                message: "defer ok",
+            });
+            expect(deferOk.ok && deferOk.httpStatus === 202).toBe(true);
+
+            // MF-6：为 submitted 态种子原语申购登记审计验重与补丁 -> 完整走通 validate -> decide -> apply
+            const enriched = store.enrichStoredPrimitiveRequest({
+                runId: init.runId,
+                requestId: cr.requestId,
+                auditDecision: "approved_new",
+                auditorId: "C-Audit",
+                topologyPatch: {
+                    addNodes: [makeDynamicNode("dyn-tabs-polish", 0, "T0-foundation", ["packages/nb-ui-ext/tabs-polish/**"], ["S0-Core-Primitives"])],
+                    addNotifications: [],
+                    addDependsOn: [],
+                },
+                nowIso,
+            });
+            expect(enriched.ok).toBe(true);
+            const validated = store.validateStoredChange(init.runId, cr.requestId, nowIso);
+            expect(validated.ok && validated.value.status === "validating").toBe(true);
+            const decided = store.decideStoredChange({
+                runId: init.runId,
+                requestId: cr.requestId,
+                expectedTopologyRevision: topology.topologyRevision,
+                expectedPayloadDigest: validated.ok ? validated.value.payloadDigest : "",
+                decision: "approve",
+                actorId: "owner",
+                actorRole: "owner",
+                nowIso,
+            });
+            expect(decided.ok && decided.value.status === "approved").toBe(true);
+            const applied = store.applyStoredChange(init.runId, cr.requestId, nowIso);
+            expect(applied.ok && applied.value.topology.topologyRevision === topology.topologyRevision + 1).toBe(true);
+
+            // SF-5：节点 subBudget.maxCalls 与审计子预算拦截
+            const dynNodeReserve1 = store.reserveAttempt({runId: init.runId, nodeId: "dyn-tabs-polish", sliceId: "slice-dyn", attempt: 1, teamId: "T0-foundation", kind: "initial_dispatch"});
+            const dynNodeReserve2 = store.reserveAttempt({runId: init.runId, nodeId: "dyn-tabs-polish", sliceId: "slice-dyn", attempt: 2, teamId: "T0-foundation", kind: "initial_dispatch"});
+            const dynNodeReserve3 = store.reserveAttempt({runId: init.runId, nodeId: "dyn-tabs-polish", sliceId: "slice-dyn", attempt: 3, teamId: "T0-foundation", kind: "initial_dispatch"});
+            const dynNodeReserve4 = store.reserveAttempt({runId: init.runId, nodeId: "dyn-tabs-polish", sliceId: "slice-dyn", attempt: 4, teamId: "T0-foundation", kind: "initial_dispatch"});
+            const dynNodeOver = store.reserveAttempt({runId: init.runId, nodeId: "dyn-tabs-polish", sliceId: "slice-dyn", attempt: 5, teamId: "T0-foundation", kind: "initial_dispatch"});
+            expect(dynNodeReserve1.ok && dynNodeReserve2.ok && dynNodeReserve3.ok && dynNodeReserve4.ok).toBe(true);
+            expect(!dynNodeOver.ok && dynNodeOver.code === "insufficient_budget").toBe(true);
+
+            // SF-2：cancel 置 aborted 并把同批较早 resume 标为 stale；MF-6：aborted 后 getActiveRunId 返回 null
+            store.enqueueCommand({runId: init.runId, commandId: "cmd-r-before-cancel", source: "nbdev-swarm-inbox", targetNodeId: null, intent: "resume", message: "resume"});
+            store.enqueueCommand({runId: init.runId, commandId: "cmd-cancel-global", source: "nbdev-swarm-inbox", targetNodeId: null, intent: "cancel", message: "abort run"});
+            const handled = store.consumePendingCommands(init.runId, nowIso);
+            expect(handled.find((h) => h.commandId === "cmd-cancel-global")?.status).toBe("applied");
+            expect(handled.find((h) => h.commandId === "cmd-r-before-cancel")?.status).toBe("stale");
+            expect(store.getActiveRunId(topology.swarmId)).toBeNull();
+        } finally {
+            store.close();
+            rmSync(tmpRoot, {recursive: true, force: true});
+        }
+    });
+
+    test("SF-1 + SF-3 + SF-4 + SF-6：首张 Gate B 租约内存检查、非法 worktreeName、同批 addNodes 重叠与坏 JSON 防护", () => {
+        const {topology, policy} = loadBundle(MINIMAL_DIR);
+        const now = "2026-12-29T06:00:00Z";
+
+        // SF-1：首张 Gate B 租约在可用内存仅 0.2 GiB 时必须被拒
+        const mgr = new GateBLeaseManager(policy);
+        const lowMem = mgr.acquire({
+            leaseId: "lease-oom-1",
+            permitClass: "build",
+            holder: "N0-types",
+            attempt: 1,
+            pid: 1001,
+            startTicks: 1,
+            availableMemoryGiB: 0.2,
+            nowIso: now,
+        });
+        expect(!lowMem.ok && lowMem.code === "memory_below_floor").toBe(true);
+
+        // SF-3 & SF-6：非法 worktreeName 与无条件 readOnlyRefs 路径语法校验 & 损坏输入结构守卫
+        const badTopo = structuredClone(topology);
+        badTopo.integrationWorktreeName = "../evil-escape";
+        badTopo.nodes[0]!.readOnlyRefs = [{kind: "spec", path: "../outside.md", label: "bad"}];
+        const resBad = validateSwarmBundle(badTopo, policy);
+        expect(resBad.errors.some((e) => e.code === "invalid_worktree_name")).toBe(true);
+        expect(resBad.errors.some((e) => e.code === "invalid_ref_path")).toBe(true);
+
+        const malformed = validateSwarmBundle({} as SwarmTopology, {} as SwarmBudgetPolicy);
+        expect(malformed.ok).toBe(false);
+        expect(malformed.errors.some((e) => e.code === "invalid_structure")).toBe(true);
+
+        // SF-4：同批 addNodes 内部路径重叠与超出父战队边界在 validateChangeRequest 阶段即被拦截
+        const subOverlap = submitChangeRequest(topology, {
+            requestId: "cr-overlap-batch",
+            kind: "owner_feature",
+            actor: {actorType: "owner", actorId: "owner", authenticatedChannel: "nbdev-swarm-inbox"},
+            title: "同批重叠",
+            description: "两个动态节点重叠",
+            topologyPatch: {
+                addNodes: [
+                    makeDynamicNode("dyn-a", 1, "T1-services", ["src/invoices/sub/**"], ["N0-types"]),
+                    makeDynamicNode("dyn-b", 1, "T1-services", ["src/invoices/sub/child/**"], ["N0-types"]),
+                ],
+                addNotifications: [],
+                addDependsOn: [],
+            },
+            nowIso: now,
+        });
+        expect(subOverlap.ok).toBe(true);
+        const valOverlap = validateChangeRequest({
+            request: subOverlap.ok ? subOverlap.value : (() => { throw new Error(); })(),
+            topology,
+            policy,
+            poolAvailable: {mainline: 40, rework: 12, dynamicReserve: 6},
+            runningOrCompletedNodeIds: new Set(),
+            nowIso: now,
+        });
+        expect(valOverlap.ok).toBe(false);
+        expect(!valOverlap.ok && valOverlap.error.code === "validation_failed").toBe(true);
     });
 });

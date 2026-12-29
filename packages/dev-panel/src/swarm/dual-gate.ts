@@ -212,6 +212,8 @@ export type GateAEvaluation = {
     activeRoutingMode: string;
     routingModeFallbackReason: string | null;
     bucketDecisions: Record<string, BucketGateDecision>;
+    /** 回写评估状态后的实时配额快照（供状态快照直接展示，避免陈旧/休眠桶在 UI 里仍显绿色健康）。 */
+    evaluatedQuotas: QuotaSnapshot[];
 };
 
 function matchDescendingTier(value: number, tiers: ReadonlyArray<{threshold: number; maxSlots: number}>): number {
@@ -246,7 +248,30 @@ export function resolveActiveRoutingMode(
     }
     if (modeSpec.exitOnBucketRemainingPctBelow !== null && modeSpec.exitOnBucketRemainingPctBelow !== undefined) {
         const primaryProvider = modeSpec.preferredProviders[0];
-        const matched = quotas.find((q) => q.provider === primaryProvider && q.sevenDayUsedPct !== null);
+        // SF-5：按当前模式或主角色显式引用的 quotaBucket 定位主力桶，避免 antigravity 下 gemini-weekly 与 3p 双桶混淆
+        const preferredBuckets: string[] = [];
+        for (const binding of Object.values(policy.modelRouting.roleBindings)) {
+            const overrideTarget = binding.modeOverrides?.[configured];
+            if (overrideTarget && overrideTarget.quotaBucket.startsWith(`${primaryProvider}:`) && !preferredBuckets.includes(overrideTarget.quotaBucket)) {
+                preferredBuckets.push(overrideTarget.quotaBucket);
+            }
+        }
+        for (const binding of Object.values(policy.modelRouting.roleBindings)) {
+            if (binding.primary.quotaBucket.startsWith(`${primaryProvider}:`) && !preferredBuckets.includes(binding.primary.quotaBucket)) {
+                preferredBuckets.push(binding.primary.quotaBucket);
+            }
+        }
+        let matched: QuotaSnapshot | undefined;
+        for (const bucketName of preferredBuckets) {
+            const found = quotas.find((q) => q.bucket === bucketName && q.sevenDayUsedPct !== null);
+            if (found) {
+                matched = found;
+                break;
+            }
+        }
+        if (!matched) {
+            matched = quotas.find((q) => q.provider === primaryProvider && q.sevenDayUsedPct !== null);
+        }
         if (matched && matched.sevenDayUsedPct !== null) {
             const remaining = 100 - matched.sevenDayUsedPct;
             if (remaining < modeSpec.exitOnBucketRemainingPctBelow) {
@@ -356,7 +381,7 @@ export function evaluateQuotaBucket(
     return {
         bucket: quota.bucket,
         allowedSlots: tierSlots,
-        status: quota.status === "drain_priority" ? "drain_priority" : "healthy",
+        status: tierSlots <= 0 ? "exhausted" : (quota.status === "drain_priority" ? "drain_priority" : "healthy"),
         reason: `最低窗口余量 ${lowestRemaining.toFixed(1)}%`,
         canDispatch: tierSlots > 0,
     };
@@ -379,9 +404,18 @@ export function evaluateGateA(options: {
     const {mode: activeRoutingMode, fallbackReason: routingModeFallbackReason} = resolveActiveRoutingMode(policy, quotas, nowMs);
 
     const bucketDecisions: Record<string, BucketGateDecision> = {};
-    for (const q of quotas) {
-        bucketDecisions[q.bucket] = evaluateQuotaBucket(policy, q, nowMs);
-    }
+    const evaluatedQuotas: QuotaSnapshot[] = quotas.map((q) => {
+        const decision = evaluateQuotaBucket(policy, q, nowMs);
+        bucketDecisions[q.bucket] = decision;
+        const status: QuotaSnapshot["status"] = decision.status === "healthy" && activeRoutingMode !== "normal" && q.provider === policy.modelRouting.modes[activeRoutingMode]?.preferredProviders[0] && q.bucket.endsWith("weekly")
+            ? "drain_priority"
+            : decision.status;
+        return {
+            ...q,
+            stale: q.stale || decision.status === "unknown",
+            status,
+        };
+    });
 
     const sampledMs = Date.parse(telemetry.sampledAt);
     const isStale = telemetry.stale
@@ -401,6 +435,7 @@ export function evaluateGateA(options: {
             activeRoutingMode,
             routingModeFallbackReason,
             bucketDecisions,
+            evaluatedQuotas,
         };
     }
 
@@ -416,12 +451,21 @@ export function evaluateGateA(options: {
         gateA.loadTiers.map((t) => ({threshold: t.maxLoadPerCore, maxSlots: t.maxSlots})),
     );
 
-    let rawHostCap = Math.min(hardCap, ramCap, loadCap);
+    // 3. Token 阶梯（MF-2）：取当前健康可派发渠道桶中的最高允许并发上限（单桶耗尽只降级该角色 fallback，不封死其它健康渠道）
+    const decisionList = Object.values(bucketDecisions);
+    const healthyDecisions = decisionList.filter((b) => b.canDispatch);
+    const hasAnyHealthyBucket = quotas.length === 0 || healthyDecisions.length > 0;
+    const tokenCap = quotas.length === 0
+        ? hardCap
+        : (healthyDecisions.length > 0 ? Math.max(...healthyDecisions.map((b) => b.allowedSlots)) : 0);
+
+    let rawHostCap = Math.min(hardCap, ramCap, loadCap, tokenCap);
     let limitingGate: HostTelemetrySnapshot["limitingGate"] = "hardCap";
-    if (ramCap < hardCap && ramCap <= loadCap) limitingGate = "ramTier";
+    if (tokenCap < hardCap && tokenCap <= ramCap && tokenCap <= loadCap) limitingGate = "tokenTier";
+    else if (ramCap < hardCap && ramCap <= loadCap) limitingGate = "ramTier";
     else if (loadCap < hardCap && loadCap < ramCap) limitingGate = "loadTier";
 
-    // 3. Swap 防护：无 Swap 跳过比例；> 80% 冻新派；60s 净增 > 256 MiB/min 仅单次 0.5x 向下取整
+    // 4. Swap 防护：无 Swap 跳过比例；> 80% 冻新派；60s 净增 > 256 MiB/min 仅单次 0.5x 向下取整
     const swapUsedRatio = telemetry.swapTotalGiB > 0 ? telemetry.swapUsedGiB / telemetry.swapTotalGiB : 0;
     const swapFrozen = telemetry.swapTotalGiB > 0 && swapUsedRatio > gateA.swapGuard.freezeDispatchAboveSwapUsedRatio;
     if (swapFrozen) {
@@ -433,7 +477,7 @@ export function evaluateGateA(options: {
         limitingGate = "swapGuard";
     }
 
-    // 4. 滞回防抖：降档立即生效并清零冷却；升档须同时满足回升裕量 + 连续 60s + 每次最多 +4
+    // 5. 滞回防抖：降档立即生效并清零冷却；升档须同时满足回升裕量 + 连续 60s + 每次最多 +4
     let effectiveCap = previous.currentCap;
     let recoverySinceMs = previous.recoverySinceMs;
 
@@ -453,20 +497,18 @@ export function evaluateGateA(options: {
         );
         const swapRecovered = (telemetry.swapTotalGiB === 0 || swapUsedRatio <= gateA.hysteresis.swapRecoveryMaxUsedRatio)
             && telemetry.swapGrowthMiBPerMin <= gateA.hysteresis.swapRecoveryMaxGrowthMiBPerMin;
-        const marginSupportsScaleUp = swapRecovered && Math.min(hardCap, ramWithMargin, loadWithMargin) > previous.currentCap;
+        const marginSupportsScaleUp = swapRecovered && Math.min(hardCap, ramWithMargin, loadWithMargin, tokenCap) > previous.currentCap;
 
         if (!marginSupportsScaleUp) {
             recoverySinceMs = null;
         } else if (recoverySinceMs === null) {
             recoverySinceMs = nowMs;
         } else if ((nowMs - recoverySinceMs) >= gateA.hysteresis.scaleUpCooldownSeconds * 1000) {
-            effectiveCap = Math.min(nextCandidateCap, ramWithMargin, loadWithMargin, hardCap);
+            effectiveCap = Math.min(nextCandidateCap, ramWithMargin, loadWithMargin, tokenCap, hardCap);
             recoverySinceMs = null;
         }
     }
 
-    // 若全部已配置渠道桶都不可派发，标示 tokenTier 限制但保持单桶隔离决策
-    const hasAnyHealthyBucket = quotas.length === 0 || Object.values(bucketDecisions).some((b) => b.canDispatch);
     if (!hasAnyHealthyBucket && effectiveCap > 0) {
         limitingGate = "tokenTier";
     }
@@ -491,6 +533,7 @@ export function evaluateGateA(options: {
         activeRoutingMode,
         routingModeFallbackReason,
         bucketDecisions,
+        evaluatedQuotas,
     };
 }
 
@@ -568,8 +611,8 @@ export class GateBLeaseManager {
             };
         }
 
-        // 单次步骤峰值内存检查（保守保留 0.5 GiB 系统余量）
-        if (input.availableMemoryGiB < pool.stepPeakMemoryGiB + 0.5 && this.leases.size > 0) {
+        // 单次步骤峰值内存检查（SF-1：首张租约亦严守峰值内存 + 0.5 GiB 余量，防宿主机低内存 OOM）
+        if (input.availableMemoryGiB < pool.stepPeakMemoryGiB + 0.5) {
             return {
                 ok: false,
                 code: "memory_below_floor",
@@ -628,6 +671,22 @@ export class GateBLeaseManager {
         if (entry.lease.state !== "suspect") return {ok: false, code: "not_suspect"};
         this.leases.delete(leaseId);
         return {ok: true};
+    }
+
+    /** 导出内存租约供持久化至 SQLite `permit_leases`。 */
+    exportLeases(): Array<{permitClass: GateBClass; lease: PermitLease}> {
+        return [...this.leases.values()].map((e) => ({permitClass: e.permitClass, lease: {...e.lease}}));
+    }
+
+    /** 从 SQLite `permit_leases` 恢复既有租约与最大 epoch。 */
+    restoreLeases(entries: ReadonlyArray<{permitClass: GateBClass; lease: PermitLease}>): void {
+        this.leases.clear();
+        let maxEpoch = this.epochCounter;
+        for (const item of entries) {
+            this.leases.set(item.lease.leaseId, {permitClass: item.permitClass, lease: {...item.lease}});
+            if (item.lease.epoch > maxEpoch) maxEpoch = item.lease.epoch;
+        }
+        this.epochCounter = maxEpoch;
     }
 
     snapshot(availableMemoryGiB: number): {buildTypecheck: {inUse: number; suspectCount: number; limit: number; leases: PermitLease[]}; browserPreview: {inUse: number; suspectCount: number; limit: number; leases: PermitLease[]}} {

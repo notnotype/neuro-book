@@ -107,6 +107,7 @@
     },
     "integrationWorktreeName": {
       "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$",
       "description": "承载 Merge Train 的专用隔离工作区名称（绝不指向主工作区）。"
     },
     "modelsSource": {
@@ -722,7 +723,8 @@
           "minLength": 1
         },
         "worktreeName": {
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
         },
         "runId": {
           "type": ["string", "null"]

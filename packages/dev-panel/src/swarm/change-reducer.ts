@@ -1,5 +1,6 @@
 import {
     parseOwnershipPattern,
+    patternContains,
     patternsOverlap,
     type ParsedOwnershipPattern,
 } from "./paths.js";
@@ -291,7 +292,7 @@ export function validateChangeRequest(options: {
         }
     }
 
-    // 路径冲突检查（按路径段精确判交集）
+    // 路径冲突检查（SF-4：既有节点 + 同批新增节点两两重叠 + 父战队 ownedPaths 边界 + tier0OnlyPaths）
     const existingParsed: Array<{nodeId: string; pattern: ParsedOwnershipPattern}> = [];
     for (const n of topology.nodes) {
         for (const p of n.ownedPaths) {
@@ -299,7 +300,26 @@ export function validateChangeRequest(options: {
             if (parsed.ok) existingParsed.push({nodeId: n.id, pattern: parsed.pattern});
         }
     }
+    const teamsById = new Map(topology.organization.l1DomainTeams.map((t) => [t.teamId, t]));
+    const tier0Parsed = topology.ownershipPolicy.tier0OnlyPaths
+        .map((raw) => parseOwnershipPattern(raw))
+        .filter((r): r is {ok: true; pattern: ParsedOwnershipPattern} => r.ok)
+        .map((r) => r.pattern);
+    const addedParsed: Array<{nodeId: string; pattern: ParsedOwnershipPattern}> = [];
+
     for (const addNode of patch.addNodes) {
+        const team = teamsById.get(addNode.parentTeamId);
+        if (!team) {
+            return {ok: false, error: {code: "validation_failed", httpStatus: 400, message: `新增节点 ${addNode.id} 指向未知战队：${addNode.parentTeamId}`}};
+        }
+        if (team.tier !== addNode.tier) {
+            return {ok: false, error: {code: "validation_failed", httpStatus: 400, message: `新增节点 ${addNode.id} (Tier ${addNode.tier}) 与父战队 ${team.teamId} (Tier ${team.tier}) 层级不符`}};
+        }
+        const teamOwnedParsed = team.ownedPaths
+            .map((raw) => parseOwnershipPattern(raw))
+            .filter((r): r is {ok: true; pattern: ParsedOwnershipPattern} => r.ok)
+            .map((r) => r.pattern);
+
         for (const reqPath of addNode.ownedPaths) {
             const parsedReq = parseOwnershipPattern(reqPath);
             if (!parsedReq.ok) {
@@ -310,6 +330,32 @@ export function validateChangeRequest(options: {
                     pathConflicts.push({existingNodeId: ex.nodeId, existingPath: ex.pattern.raw, requestedPath: reqPath});
                 }
             }
+            // 同批新增节点两两重叠检查
+            for (const sibling of addedParsed) {
+                if (sibling.nodeId !== addNode.id && patternsOverlap(sibling.pattern, parsedReq.pattern)) {
+                    pathConflicts.push({existingNodeId: sibling.nodeId, existingPath: sibling.pattern.raw, requestedPath: reqPath});
+                }
+            }
+            // 父战队 ownedPaths 边界检查
+            if (!teamOwnedParsed.some((tp) => patternContains(tp, parsedReq.pattern))) {
+                pathConflicts.push({
+                    existingNodeId: `team:${team.teamId}`,
+                    existingPath: team.ownedPaths.join(", ") || "(empty)",
+                    requestedPath: reqPath,
+                });
+            }
+            // 非 Tier 0 触碰 tier0OnlyPaths 检查
+            if (addNode.tier !== 0) {
+                const hitTier0 = tier0Parsed.find((t0) => patternsOverlap(t0, parsedReq.pattern));
+                if (hitTier0) {
+                    pathConflicts.push({
+                        existingNodeId: "tier0OnlyPaths",
+                        existingPath: hitTier0.raw,
+                        requestedPath: reqPath,
+                    });
+                }
+            }
+            addedParsed.push({nodeId: addNode.id, pattern: parsedReq.pattern});
         }
     }
 
@@ -605,6 +651,88 @@ export function invalidateStaleMergeTickets(options: {
         };
     });
     return {queue: nextQueue, invalidatedTicketIds};
+}
+
+/**
+ * MF-6：为处于 `submitted` 态的 `agent_primitive_request` 登记独立审计验重结论与拟应用的 `topologyPatch`，
+ * 同步重算 `payloadDigest`，使其可完整走通 `submitted -> validating -> approved -> applied`。
+ */
+export function enrichPrimitiveRequest(options: {
+    request: SwarmChangeRequest;
+    topology: SwarmTopology;
+    auditDecision: "approved_new" | "merged_existing" | "rejected";
+    auditorId: string;
+    mergedIntoRequestId?: string | null;
+    affectedTeamIds?: string[];
+    topologyPatch?: TopologyPatch | null;
+    note?: string;
+    nowIso: string;
+}): ReducerResult<SwarmChangeRequest> {
+    const {request, topology, auditDecision, auditorId, mergedIntoRequestId, affectedTeamIds, topologyPatch, note, nowIso} = options;
+    if (request.kind !== "agent_primitive_request") {
+        return {ok: false, error: {code: "invalid_payload", httpStatus: 400, message: "仅 agent_primitive_request 支持审计验重补全"}};
+    }
+    if (request.status !== "submitted" && request.status !== "validating") {
+        return {ok: false, error: {code: "invalid_transition", httpStatus: 409, message: `当前状态 ${request.status} 不可更新审计验重结论`}};
+    }
+    if (auditDecision === "merged_existing" && !mergedIntoRequestId?.trim()) {
+        return {ok: false, error: {code: "invalid_payload", httpStatus: 400, message: "merged_existing 必须指定 mergedIntoRequestId"}};
+    }
+
+    const nextPatch: TopologyPatch | null = auditDecision === "merged_existing"
+        ? {addNodes: [], addNotifications: [], addDependsOn: []}
+        : (topologyPatch !== undefined ? topologyPatch : request.topologyPatch);
+    const nextDetail = {
+        ...request.primitiveRequestDetail,
+        deduplication: {
+            auditDecision,
+            auditorId,
+            mergedIntoRequestId: mergedIntoRequestId ?? null,
+            affectedTeamIds: affectedTeamIds && affectedTeamIds.length > 0
+                ? affectedTeamIds
+                : request.primitiveRequestDetail.deduplication.affectedTeamIds,
+        },
+    };
+    const nextDigest = computeChangePayloadDigest({
+        kind: request.kind,
+        swarmId: topology.swarmId,
+        title: request.title,
+        description: request.description,
+        topologyPatch: nextPatch,
+        detail: nextDetail,
+    });
+    const nextStatus = auditDecision === "rejected" ? "rejected" : "submitted";
+    const updated: SwarmChangeRequest = {
+        ...request,
+        baseTopologyRevision: topology.topologyRevision,
+        payloadDigest: nextDigest,
+        status: nextStatus,
+        primitiveRequestDetail: nextDetail,
+        topologyPatch: nextPatch,
+        approval: auditDecision === "rejected"
+            ? {
+                ...request.approval,
+                decision: "rejected",
+                decidedBy: auditorId,
+                decidedAt: nowIso,
+                boundTopologyRevision: topology.topologyRevision,
+                boundPayloadDigest: nextDigest,
+                note: note ?? "独立审计验重驳回",
+            }
+            : request.approval,
+        auditLog: [
+            ...request.auditLog,
+            {
+                at: nowIso,
+                actor: auditorId,
+                action: "audit_deduplicate",
+                fromStatus: request.status,
+                toStatus: nextStatus,
+                detail: note ?? `独立审计验重结论：${auditDecision}`,
+            },
+        ],
+    };
+    return {ok: true, value: updated};
 }
 
 /** 将已批准封存的 `agent_scope_rfc` 单次转化为关联的 `owner_feature` / `owner_core` 请求（重新走门禁）。 */

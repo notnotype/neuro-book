@@ -207,6 +207,7 @@ export const COMMAND_INTENT_LABELS: Record<OwnerCommandIntent, string> = {
     feedback: "插嘴指令",
     approve_change: "批准变更",
     reject_change: "拒绝变更",
+    defer_change: "暂缓变更",
     pause: "暂停",
     resume: "恢复",
     cancel: "取消",

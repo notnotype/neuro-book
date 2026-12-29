@@ -135,7 +135,7 @@ describe("Swarm 4400 HTTP API", () => {
         expect(w76?.hasSwarm).toBe(true);
         expect(w01?.hasSwarm).toBe(false);
 
-        // 2) 未初始化 SQLite 时回退只读待命配置，绝不创建 sqlite 文件
+        // 2) 未初始化 SQLite 时回退只读待命配置，绝不创建 sqlite 文件，且暴露完整种子 changeRequestDetails（M6）
         const stateRes = await panel.get(`/api/swarm/${WORK_ID}/state`);
         expect(stateRes.status).toBe(200);
         const stateBody = await stateRes.json() as {
@@ -145,6 +145,7 @@ describe("Swarm 4400 HTTP API", () => {
                 isolatedWritable: boolean;
                 artifactBase: string;
                 snapshot: {swarmId: string; nodes: Array<{nodeId: string; visualEvidence?: {latestCaptures: Array<{captureId: string}>} | null}>};
+                changeRequestDetails: Array<{requestId: string; kind: string; primitiveRequestDetail?: {requestingNodeId: string}}>;
                 evidenceUrls: {captures: Record<string, string>; references: Record<string, {url: string | null}>};
             };
         };
@@ -153,6 +154,8 @@ describe("Swarm 4400 HTTP API", () => {
         expect(stateBody.data.isolatedWritable).toBe(true);
         expect(stateBody.data.artifactBase).toContain(`:${panel.server.artifactPort}/a/`);
         expect(stateBody.data.snapshot.swarmId).toBe("w00076-ui-overhaul");
+        expect(stateBody.data.changeRequestDetails.length).toBe(4);
+        expect(stateBody.data.changeRequestDetails.every((c) => Boolean(c.primitiveRequestDetail?.requestingNodeId))).toBe(true);
 
         // 隔离区和主工作区都未产生 sqlite 文件
         const isoDb = join(panel.isolatedDir, ".local", "agent", "works", WORK_ID, "swarm", "swarm.sqlite");
@@ -207,13 +210,14 @@ describe("Swarm 4400 HTTP API", () => {
         });
         expect(rConflict.status).toBe(409);
 
-        // 4) 此时 GET /state 切为 live-ledger 且能读到刚才持久化的命令
+        // 4) 此时 GET /state 切为 live-ledger 且严格只读：连续 GET 不自增 stateRevision、不覆写磁盘 state.json（MF-3）
         const liveRes = await panel.get(`/api/swarm/${WORK_ID}/state`);
         expect(liveRes.status).toBe(200);
         const liveBody = await liveRes.json() as {
             data: {
                 source: string;
                 snapshot: {
+                    stateRevision: number;
                     ownerCommands: Array<{commandId: string; message: string}>;
                     changeRequests: Array<{requestId: string; baseTopologyRevision: number; payloadDigest: string}>;
                 };
@@ -222,9 +226,24 @@ describe("Swarm 4400 HTTP API", () => {
         expect(liveBody.data.source).toBe("live-ledger");
         expect(liveBody.data.snapshot.ownerCommands.some((c) => c.commandId === "cmd-feedback-001")).toBe(true);
 
-        // 5) 审批变更请求：版本过期 -> 409，摘要不匹配 -> 409，版本+摘要匹配 -> 202
+        const stateFilePath = join(panel.isolatedDir, ".local", "agent", "works", WORK_ID, "swarm", "state.json");
+        const stateDiskBefore = await readFile(stateFilePath, "utf8");
+        const liveRes2 = await panel.get(`/api/swarm/${WORK_ID}/state`);
+        expect(liveRes2.status).toBe(200);
+        const liveBody2 = await liveRes2.json() as {data: {snapshot: {stateRevision: number}}};
+        expect(liveBody2.data.snapshot.stateRevision).toBe(liveBody.data.snapshot.stateRevision);
+        expect(await readFile(stateFilePath, "utf8")).toBe(stateDiskBefore);
+
+        // 5) 审批变更请求（MF-5）：缺版本/摘要 -> 400；版本过期/摘要不匹配 -> 409；submitted 直接 approve -> 409；defer_change / reject_change 绑定正确 -> 202
         const cr = liveBody.data.snapshot.changeRequests.find((c) => c.requestId === "cr-0001-tabs-polish")!;
         expect(cr).toBeDefined();
+
+        const rMissingBinding = await panel.post(`/api/swarm/${WORK_ID}/command`, {
+            commandId: "cmd-approve-missing-binding",
+            intent: "approve_change",
+            changeRequestId: cr.requestId,
+        });
+        expect(rMissingBinding.status).toBe(400);
 
         const rStaleRev = await panel.post(`/api/swarm/${WORK_ID}/command`, {
             commandId: "cmd-approve-stale-rev",
@@ -244,14 +263,56 @@ describe("Swarm 4400 HTTP API", () => {
         });
         expect(rStaleDigest.status).toBe(409);
 
-        const rApproveOk = await panel.post(`/api/swarm/${WORK_ID}/command`, {
-            commandId: "cmd-approve-ok",
+        // submitted 态尚未完成 C-Audit 验重与系统试算，禁止直接 approve_change -> 409
+        const rApproveSubmitted = await panel.post(`/api/swarm/${WORK_ID}/command`, {
+            commandId: "cmd-approve-submitted",
             intent: "approve_change",
             changeRequestId: cr.requestId,
             baseTopologyRevision: cr.baseTopologyRevision,
             payloadDigest: cr.payloadDigest,
         });
-        expect(rApproveOk.status).toBe(202);
+        expect(rApproveSubmitted.status).toBe(409);
+
+        // defer_change 过期版本返 409，版本+摘要一致返 202
+        const rDeferStale = await panel.post(`/api/swarm/${WORK_ID}/command`, {
+            commandId: "cmd-defer-stale",
+            intent: "defer_change",
+            changeRequestId: cr.requestId,
+            baseTopologyRevision: cr.baseTopologyRevision + 1,
+            payloadDigest: cr.payloadDigest,
+        });
+        expect(rDeferStale.status).toBe(409);
+
+        const rDeferOk = await panel.post(`/api/swarm/${WORK_ID}/command`, {
+            commandId: "cmd-defer-ok",
+            intent: "defer_change",
+            changeRequestId: cr.requestId,
+            baseTopologyRevision: cr.baseTopologyRevision,
+            payloadDigest: cr.payloadDigest,
+        });
+        expect(rDeferOk.status).toBe(202);
+
+        const rRejectOk = await panel.post(`/api/swarm/${WORK_ID}/command`, {
+            commandId: "cmd-reject-ok",
+            intent: "reject_change",
+            changeRequestId: cr.requestId,
+            baseTopologyRevision: cr.baseTopologyRevision,
+            payloadDigest: cr.payloadDigest,
+        });
+        expect(rRejectOk.status).toBe(202);
+
+        // SF-6：ownerProposal.backwardCompatible 传字符串 "false" 必须返 400
+        const rBadBool = await panel.post(`/api/swarm/${WORK_ID}/command`, {
+            commandId: "cmd-bad-bool",
+            intent: "inject_change",
+            ownerProposal: {
+                kind: "owner_core",
+                title: "核心热插",
+                description: "测试非布尔拒绝",
+                backwardCompatible: "false",
+            },
+        });
+        expect(rBadBool.status).toBe(400);
 
         // 6) 未知节点 -> 404
         const rUnknownNode = await panel.post(`/api/swarm/${WORK_ID}/command`, {

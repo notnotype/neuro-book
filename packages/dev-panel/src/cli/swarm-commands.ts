@@ -144,6 +144,7 @@ export const SWARM_COMMANDS: Record<string, CommandSpec> = {
                     policy,
                     integrationHeadSha: stringValue(values, "integration-sha") ?? seedState?.integrationBranch.headSha ?? null,
                     historicalImport: seedState?.cockpit.budget.historicalImport ?? null,
+                    seedState,
                     telemetry,
                     quotas: quotaProbe.quotas,
                 });
@@ -192,16 +193,18 @@ export const SWARM_COMMANDS: Record<string, CommandSpec> = {
                 throw new NbdevError("run_not_found", `尚未在该隔离工作区初始化蜂群账本：${paths.dbPath}`, {details: {dbPath: paths.dbPath}});
             }
 
-            const store = new SwarmStore(paths);
+            const store = new SwarmStore(paths, {readonly: true});
             try {
                 const runId = store.getActiveRunId();
                 if (!runId) {
-                    throw new NbdevError("run_not_found", "账本中无可用 Run");
+                    throw new NbdevError("run_not_found", "账本中无可用活动 Run");
                 }
                 const telemetry = await sampleHostTelemetry();
                 const quotaProbe = values["no-quota-probe"] === true ? {quotas: [], warning: null} : await sampleOrcaQuotas();
-                store.updateTelemetry(telemetry, quotaProbe.quotas);
-                const snapshot = store.projectStateSnapshot(runId);
+                const snapshot = store.readStateSnapshot(runId, {
+                    telemetry,
+                    quotas: quotaProbe.quotas,
+                });
 
                 const readyAudit = snapshot.nodes.filter((n) => n.integrationStatus === "ready_for_audit").map((n) => n.nodeId);
                 return {

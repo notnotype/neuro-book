@@ -5,6 +5,7 @@ import {dirname, resolve} from "node:path";
 import {
     applyChangeRequest,
     decideChangeRequest,
+    enrichPrimitiveRequest,
     invalidateStaleMergeTickets,
     submitChangeRequest,
     validateChangeRequest,
@@ -20,6 +21,9 @@ import {
     type AttemptKind,
     type BudgetAttemptRecord,
     type GateAHysteresisState,
+    type GateBAcquireInput,
+    type GateBAcquireResult,
+    type GateBClass,
 } from "./dual-gate.js";
 import {
     SWARM_SCHEMA_VERSIONS,
@@ -31,11 +35,13 @@ import {
     type NodeLiveState,
     type OwnerCommandIntent,
     type OwnerCommandRecord,
+    type PermitLease,
     type QuotaSnapshot,
     type SwarmBudgetPolicy,
     type SwarmChangeRequest,
     type SwarmStateSnapshot,
     type SwarmTopology,
+    type TopologyPatch,
     type VisualCapture,
     type VisualEvidence,
 } from "./types.js";
@@ -112,20 +118,33 @@ export type EnqueueCommandResult =
     | {ok: true; httpStatus: 202; idempotentReplay: boolean; command: OwnerCommandRecord}
     | {ok: false; httpStatus: 400 | 404 | 409; code: string; message: string};
 
+export type SwarmStoreOptions = {
+    /** 只读打开（供 4400 `GET /state` 与只读 `nbdev swarm status` 使用）：不跑 DDL，不写库，不写盘。 */
+    readonly?: boolean;
+};
+
+const SHA256_DIGEST_RE = /^sha256:[0-9a-f]{64}$/u;
+const TERMINAL_CR_STATUSES = new Set(["applied", "rejected", "approved_promoted", "approved", "deferred_to_backlog"]);
+
 export class SwarmStore {
     readonly paths: SwarmStorePaths;
+    readonly isReadonly: boolean;
     private readonly db: Database;
-    readonly gateB: GateBLeaseManager | null = null;
-    private hysteresis: GateAHysteresisState = {currentCap: 4, recoverySinceMs: null};
     private latestTelemetry: HostTelemetrySnapshot;
     private latestQuotas: QuotaSnapshot[] = [];
 
-    constructor(paths: SwarmStorePaths) {
+    constructor(paths: SwarmStorePaths, options: SwarmStoreOptions = {}) {
         this.paths = paths;
-        mkdirSync(paths.dir, {recursive: true});
-        this.db = new Database(paths.dbPath, {create: true});
-        this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;");
-        this.initSchema();
+        this.isReadonly = options.readonly === true;
+        if (this.isReadonly) {
+            this.db = new Database(paths.dbPath, {readonly: true});
+            this.db.exec("PRAGMA busy_timeout = 5000;");
+        } else {
+            mkdirSync(paths.dir, {recursive: true});
+            this.db = new Database(paths.dbPath, {create: true});
+            this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;");
+            this.initSchema();
+        }
         this.latestTelemetry = {
             sampledAt: new Date().toISOString(),
             stale: true,
@@ -140,6 +159,12 @@ export class SwarmStore {
             load15m: 0,
             limitingGate: "staleTelemetry",
         };
+    }
+
+    private assertWritable(action: string): void {
+        if (this.isReadonly) {
+            throw new Error(`SwarmStore 以只读模式打开，禁止执行写操作：${action}`);
+        }
     }
 
     close(): void {
@@ -158,11 +183,27 @@ export class SwarmStore {
                 integration_head_sha TEXT,
                 core_version INTEGER NOT NULL DEFAULT 0,
                 state_revision INTEGER NOT NULL DEFAULT 0,
+                hysteresis_cap INTEGER NOT NULL DEFAULT 4,
+                hysteresis_recovery_since_ms INTEGER,
                 historical_spent INTEGER NOT NULL DEFAULT 0,
                 historical_note TEXT,
                 historical_imported_at TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS permit_leases (
+                lease_id TEXT PRIMARY KEY,
+                run_id TEXT NOT NULL,
+                permit_class TEXT NOT NULL,
+                epoch INTEGER NOT NULL,
+                attempt INTEGER NOT NULL,
+                holder TEXT NOT NULL,
+                pid INTEGER,
+                start_ticks INTEGER,
+                last_heartbeat_at TEXT NOT NULL,
+                state TEXT NOT NULL,
+                FOREIGN KEY (run_id) REFERENCES runs(run_id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS node_runtime (
@@ -265,10 +306,21 @@ export class SwarmStore {
                 FOREIGN KEY (run_id) REFERENCES runs(run_id) ON DELETE CASCADE
             );
         `);
+        // 兼容既有账本迁移：按需补齐持久化滞回列
+        const runCols = new Set(
+            this.db.query<{name: string}, []>("PRAGMA table_info(runs)").all().map((c) => c.name),
+        );
+        if (!runCols.has("hysteresis_cap")) {
+            this.db.exec("ALTER TABLE runs ADD COLUMN hysteresis_cap INTEGER NOT NULL DEFAULT 4;");
+        }
+        if (!runCols.has("hysteresis_recovery_since_ms")) {
+            this.db.exec("ALTER TABLE runs ADD COLUMN hysteresis_recovery_since_ms INTEGER;");
+        }
     }
 
-    /** 幂等初始化或恢复同一 swarmId 的唯一活动 Run（重复调用同一句启动只返回一个活动 Run，绝不重复扣款）。 */
+    /** 幂等初始化或恢复同一 swarmId 的唯一活动 Run（BEGIN IMMEDIATE 事务防并发重入与重复扣款）。 */
     initOrResumeRun(options: InitRunOptions): InitRunResult {
+        this.assertWritable("initOrResumeRun");
         const check = validateSwarmBundle(options.topology, options.policy);
         if (!check.ok) {
             throw new Error(`准入校验失败：${check.errors.map((e) => `[${e.code}] ${e.message}`).join("；")}`);
@@ -277,25 +329,24 @@ export class SwarmStore {
         if (options.telemetry) this.latestTelemetry = options.telemetry;
         if (options.quotas) this.latestQuotas = options.quotas;
 
-        const existing = this.db
-            .query<{run_id: string}, [string]>("SELECT run_id FROM runs WHERE swarm_id = ? AND lifecycle_phase NOT IN ('completed', 'aborted') ORDER BY created_at DESC LIMIT 1")
-            .get(options.topology.swarmId);
-
-        if (existing) {
-            const state = this.projectStateSnapshot(existing.run_id, nowIso);
-            return {created: false, runId: existing.run_id, state};
-        }
-
-        const runId = options.runId ?? `run-${options.topology.swarmId}-${nowIso.replace(/[-:TZ.]/gu, "").slice(0, 14)}`;
         const policyDigest = computePolicyDigest(options.policy);
+        const initialCap = Math.min(options.policy.concurrency.maxLaunchBatchSize, options.policy.concurrency.maxParallelAgents);
 
-        const tx = this.db.transaction(() => {
+        const initTx = this.db.transaction((): {created: boolean; runId: string} => {
+            const existing = this.db
+                .query<{run_id: string}, [string]>("SELECT run_id FROM runs WHERE swarm_id = ? AND lifecycle_phase NOT IN ('completed', 'aborted') ORDER BY created_at DESC LIMIT 1")
+                .get(options.topology.swarmId);
+            if (existing) {
+                return {created: false, runId: existing.run_id};
+            }
+
+            const runId = options.runId ?? `run-${options.topology.swarmId}-${nowIso.replace(/[-:TZ.]/gu, "").slice(0, 14)}-${randomBytes(3).toString("hex")}`;
             this.db.run(
                 `INSERT INTO runs (
                     run_id, swarm_id, lifecycle_phase, topology_json, policy_json, policy_digest,
-                    integration_head_sha, core_version, state_revision,
+                    integration_head_sha, core_version, state_revision, hysteresis_cap, hysteresis_recovery_since_ms,
                     historical_spent, historical_note, historical_imported_at, created_at, updated_at
-                ) VALUES (?, ?, 'standby', ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?)`,
+                ) VALUES (?, ?, 'standby', ?, ?, ?, ?, 0, 1, ?, NULL, ?, ?, ?, ?, ?)`,
                 [
                     runId,
                     options.topology.swarmId,
@@ -303,6 +354,7 @@ export class SwarmStore {
                     JSON.stringify(options.policy),
                     policyDigest,
                     options.integrationHeadSha ?? null,
+                    initialCap,
                     options.historicalImport?.spentCalls ?? 0,
                     options.historicalImport?.sourceNote ?? null,
                     options.historicalImport?.importedAt ?? null,
@@ -392,21 +444,27 @@ export class SwarmStore {
             }
 
             this.appendEventInternal(runId, nowIso, "info", "lifecycle", null, `初始化蜂群 Run ${runId}（standby 待命态，topology rev ${options.topology.topologyRevision}）`);
+            return {created: true, runId};
         });
-        tx();
 
-        this.hysteresis = {
-            currentCap: Math.min(options.policy.concurrency.maxLaunchBatchSize, options.policy.concurrency.maxParallelAgents),
-            recoverySinceMs: null,
-        };
+        const {created, runId} = initTx.immediate();
         const state = this.projectStateSnapshot(runId, nowIso);
-        return {created: true, runId, state};
+        return {created, runId, state};
     }
 
+    /** 查询唯一活动 Run（MF-6：按 swarmId 过滤且排除已 completed / aborted 的历史 Run）。 */
     getActiveRunId(swarmId?: string): string | null {
         const row = swarmId
-            ? this.db.query<{run_id: string}, [string]>("SELECT run_id FROM runs WHERE swarm_id = ? ORDER BY created_at DESC LIMIT 1").get(swarmId)
-            : this.db.query<{run_id: string}, []>("SELECT run_id FROM runs ORDER BY created_at DESC LIMIT 1").get();
+            ? this.db
+                .query<{run_id: string}, [string]>(
+                    "SELECT run_id FROM runs WHERE swarm_id = ? AND lifecycle_phase NOT IN ('completed', 'aborted') ORDER BY created_at DESC LIMIT 1",
+                )
+                .get(swarmId)
+            : this.db
+                .query<{run_id: string}, []>(
+                    "SELECT run_id FROM runs WHERE lifecycle_phase NOT IN ('completed', 'aborted') ORDER BY created_at DESC LIMIT 1",
+                )
+                .get();
         return row?.run_id ?? null;
     }
 
@@ -438,7 +496,7 @@ export class SwarmStore {
         return out;
     }
 
-    /** 256 席次账务：按 `(runId, nodeId, sliceId, attempt)` 幂等预留一笔有成本尝试，防止重复启动双扣。 */
+    /** 256 席次账务：按 `(runId, nodeId, sliceId, attempt)` 在 BEGIN IMMEDIATE 事务内幂等预留一笔有成本尝试（含审计子预算与节点 maxCalls 校验）。 */
     reserveAttempt(input: {
         runId: string;
         nodeId: string;
@@ -449,67 +507,97 @@ export class SwarmStore {
         overridePool?: BudgetPoolName;
         nowIso?: string;
     }): {ok: true; idempotentReplay: boolean; record: BudgetAttemptRecord} | {ok: false; code: "insufficient_budget"; message: string} {
+        this.assertWritable("reserveAttempt");
         const nowIso = input.nowIso ?? new Date().toISOString();
         const attemptKey = makeAttemptKey(input.runId, input.nodeId, input.sliceId, input.attempt);
-        const existing = this.db.query<Record<string, unknown>, [string]>("SELECT * FROM budget_attempts WHERE attempt_key = ?").get(attemptKey);
-        if (existing) {
-            return {ok: true, idempotentReplay: true, record: rowToAttempt(existing)};
-        }
 
-        const run = this.loadRunRow(input.runId);
-        const policy = JSON.parse(run.policy_json) as SwarmBudgetPolicy;
-        const topology = JSON.parse(run.topology_json) as SwarmTopology;
-        const attempts = this.listAttempts(input.runId);
-        const summary = computeLedgerSummary(policy, topology.organization.auditGroup.subBudget.allocatedCalls, run.historical_spent, attempts);
-        const {cost, pool, isAudit} = attemptCostAndPool(input.kind, input.overridePool);
+        const tx = this.db.transaction((): {ok: true; idempotentReplay: boolean; record: BudgetAttemptRecord} | {ok: false; code: "insufficient_budget"; message: string} => {
+            const existing = this.db.query<Record<string, unknown>, [string]>("SELECT * FROM budget_attempts WHERE attempt_key = ?").get(attemptKey);
+            if (existing) {
+                return {ok: true, idempotentReplay: true, record: rowToAttempt(existing)};
+            }
 
-        if (cost > 0 && summary.pools[pool].available < cost) {
-            return {
-                ok: false,
-                code: "insufficient_budget",
-                message: `预算池 ${pool} 余量不足（available=${summary.pools[pool].available}，需要 ${cost}）`,
+            const run = this.loadRunRow(input.runId);
+            const policy = JSON.parse(run.policy_json) as SwarmBudgetPolicy;
+            const topology = JSON.parse(run.topology_json) as SwarmTopology;
+            const attempts = this.listAttempts(input.runId);
+            const summary = computeLedgerSummary(policy, topology.organization.auditGroup.subBudget.allocatedCalls, run.historical_spent, attempts);
+            const {cost, pool, isAudit} = attemptCostAndPool(input.kind, input.overridePool);
+
+            if (cost > 0 && summary.pools[pool].available < cost) {
+                return {
+                    ok: false,
+                    code: "insufficient_budget",
+                    message: `预算池 ${pool} 余量不足（available=${summary.pools[pool].available}，需要 ${cost}）`,
+                };
+            }
+            // SF-5：独立审计主线子预算检查
+            if (cost > 0 && isAudit && pool === "mainline" && summary.auditBudget.available < cost) {
+                return {
+                    ok: false,
+                    code: "insufficient_budget",
+                    message: `独立审计子预算余量不足（available=${summary.auditBudget.available}，需要 ${cost}）`,
+                };
+            }
+            // SF-5：节点 subBudget.maxCalls 检查
+            if (cost > 0) {
+                const targetNode = topology.nodes.find((n) => n.id === input.nodeId);
+                if (targetNode) {
+                    const nodeUsed = attempts
+                        .filter((a) => a.nodeId === input.nodeId && a.cost > 0 && a.status !== "released")
+                        .reduce((acc, a) => acc + a.cost, 0);
+                    if (nodeUsed + cost > targetNode.subBudget.maxCalls) {
+                        return {
+                            ok: false,
+                            code: "insufficient_budget",
+                            message: `节点 ${input.nodeId} 已达 subBudget.maxCalls 上限（${nodeUsed}/${targetNode.subBudget.maxCalls}）`,
+                        };
+                    }
+                }
+            }
+
+            const record: BudgetAttemptRecord = {
+                attemptKey,
+                runId: input.runId,
+                nodeId: input.nodeId,
+                sliceId: input.sliceId,
+                attempt: input.attempt,
+                teamId: input.teamId,
+                pool,
+                isAudit,
+                cost,
+                status: cost === 0 ? "spent" : "reserved",
+                kind: input.kind,
+                createdAt: nowIso,
+                updatedAt: nowIso,
             };
-        }
-
-        const record: BudgetAttemptRecord = {
-            attemptKey,
-            runId: input.runId,
-            nodeId: input.nodeId,
-            sliceId: input.sliceId,
-            attempt: input.attempt,
-            teamId: input.teamId,
-            pool,
-            isAudit,
-            cost,
-            status: cost === 0 ? "spent" : "reserved",
-            kind: input.kind,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-        };
-        this.db.run(
-            `INSERT INTO budget_attempts (
-                attempt_key, run_id, node_id, slice_id, attempt, team_id, pool, is_audit, cost, status, kind, created_at, updated_at, reason
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-            [
-                record.attemptKey,
-                record.runId,
-                record.nodeId,
-                record.sliceId,
-                record.attempt,
-                record.teamId,
-                record.pool,
-                record.isAudit ? 1 : 0,
-                record.cost,
-                record.status,
-                record.kind,
-                record.createdAt,
-                record.updatedAt,
-            ],
-        );
-        return {ok: true, idempotentReplay: false, record};
+            this.db.run(
+                `INSERT INTO budget_attempts (
+                    attempt_key, run_id, node_id, slice_id, attempt, team_id, pool, is_audit, cost, status, kind, created_at, updated_at, reason
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+                [
+                    record.attemptKey,
+                    record.runId,
+                    record.nodeId,
+                    record.sliceId,
+                    record.attempt,
+                    record.teamId,
+                    record.pool,
+                    record.isAudit ? 1 : 0,
+                    record.cost,
+                    record.status,
+                    record.kind,
+                    record.createdAt,
+                    record.updatedAt,
+                ],
+            );
+            return {ok: true, idempotentReplay: false, record};
+        });
+        return tx.immediate();
     }
 
     commitAttempt(runId: string, nodeId: string, sliceId: string, attempt: number, nowIso = new Date().toISOString()): boolean {
+        this.assertWritable("commitAttempt");
         const key = makeAttemptKey(runId, nodeId, sliceId, attempt);
         const res = this.db.run("UPDATE budget_attempts SET status = 'spent', updated_at = ? WHERE attempt_key = ? AND status = 'reserved'", [nowIso, key]);
         return res.changes > 0;
@@ -517,18 +605,16 @@ export class SwarmStore {
 
     /** 仅当明确未开始运行前释放预留；已进入 spent 的尝试不回退。 */
     releaseAttempt(runId: string, nodeId: string, sliceId: string, attempt: number, reason: string, nowIso = new Date().toISOString()): boolean {
+        this.assertWritable("releaseAttempt");
         const key = makeAttemptKey(runId, nodeId, sliceId, attempt);
         const res = this.db.run("UPDATE budget_attempts SET status = 'released', updated_at = ?, reason = ? WHERE attempt_key = ? AND status = 'reserved'", [nowIso, reason, key]);
         return res.changes > 0;
     }
 
-    /** 裁定 5：幂等命令收件箱写入（供 4400 POST /api/swarm/:workId/command 直接调用，持久化后即回 202）。 */
+    /** 裁定 5 + MF-4 + MF-5：在 BEGIN IMMEDIATE 事务内原子写入幂等命令收件箱，强制绑定审批版本/摘要并校验状态机就绪态。 */
     enqueueCommand(input: EnqueueCommandInput): EnqueueCommandResult {
+        this.assertWritable("enqueueCommand");
         const nowIso = input.nowIso ?? new Date().toISOString();
-        const runRow = this.db.query<{run_id: string; topology_json: string}, [string]>("SELECT run_id, topology_json FROM runs WHERE run_id = ?").get(input.runId);
-        if (!runRow) {
-            return {ok: false, httpStatus: 404, code: "run_not_found", message: `找不到 Run：${input.runId}`};
-        }
         if (!input.commandId.trim() || !input.message.trim()) {
             return {ok: false, httpStatus: 400, code: "invalid_command", message: "commandId 与 message 不能为空"};
         }
@@ -543,114 +629,137 @@ export class SwarmStore {
             message: input.message,
         });
 
-        // 幂等检查：同 (runId, commandId) 同内容回原回执，不同内容回 409
-        const existing = this.db
-            .query<Record<string, unknown>, [string, string]>("SELECT * FROM owner_commands WHERE run_id = ? AND command_id = ?")
-            .get(input.runId, input.commandId);
-        if (existing) {
-            if (existing.payload_digest !== digest) {
-                return {
-                    ok: false,
-                    httpStatus: 409,
-                    code: "command_conflict",
-                    message: `commandId ${input.commandId} 已存在但载荷不同，拒绝覆盖`,
-                };
+        const tx = this.db.transaction((): EnqueueCommandResult => {
+            const runRow = this.db
+                .query<{run_id: string; topology_json: string}, [string]>("SELECT run_id, topology_json FROM runs WHERE run_id = ?")
+                .get(input.runId);
+            if (!runRow) {
+                return {ok: false, httpStatus: 404, code: "run_not_found", message: `找不到 Run：${input.runId}`};
             }
-            return {ok: true, httpStatus: 202, idempotentReplay: true, command: rowToCommand(existing)};
-        }
 
-        // 若是审批/拒绝变更请求，入队前立即核对目标实体版本与摘要，过期直接回 409
-        if (input.intent === "approve_change" || input.intent === "reject_change") {
-            if (!input.targetEntityId) {
-                return {ok: false, httpStatus: 400, code: "missing_target_entity", message: `${input.intent} 必须指定 targetEntityId（requestId）`};
+            // 幂等检查：同 (runId, commandId) 同内容回原回执，不同内容回 409
+            const existing = this.db
+                .query<Record<string, unknown>, [string, string]>("SELECT * FROM owner_commands WHERE run_id = ? AND command_id = ?")
+                .get(input.runId, input.commandId);
+            if (existing) {
+                if (existing.payload_digest !== digest) {
+                    return {
+                        ok: false,
+                        httpStatus: 409,
+                        code: "command_conflict",
+                        message: `commandId ${input.commandId} 已存在但载荷不同，拒绝覆盖`,
+                    };
+                }
+                return {ok: true, httpStatus: 202, idempotentReplay: true, command: rowToCommand(existing)};
             }
-            const crRow = this.db
-                .query<{base_topology_revision: number; payload_digest: string; status: string}, [string, string]>(
-                    "SELECT base_topology_revision, payload_digest, status FROM change_requests WHERE run_id = ? AND request_id = ?",
-                )
-                .get(input.runId, input.targetEntityId);
-            if (!crRow) {
-                return {ok: false, httpStatus: 404, code: "change_request_not_found", message: `找不到变更请求：${input.targetEntityId}`};
-            }
-            const topology = JSON.parse(runRow.topology_json) as SwarmTopology;
-            if (input.targetRevision !== undefined && input.targetRevision !== null && (input.targetRevision !== crRow.base_topology_revision || input.targetRevision !== topology.topologyRevision)) {
-                return {ok: false, httpStatus: 409, code: "stale_target", message: `审批目标版本已过期（提交 ${input.targetRevision}，当前 ${topology.topologyRevision}）`};
-            }
-            if (input.targetDigest && input.targetDigest !== crRow.payload_digest) {
-                return {ok: false, httpStatus: 409, code: "stale_target", message: "审批目标 payloadDigest 不匹配，请求内容已变更"};
-            }
-        }
 
-        const maxSeqRow = this.db.query<{max_seq: number | null}, [string]>("SELECT MAX(seq) AS max_seq FROM owner_commands WHERE run_id = ?").get(input.runId);
-        const nextSeq = (maxSeqRow?.max_seq ?? 0) + 1;
+            // MF-5：审批/拒绝/暂缓变更请求强制要求 requestId + baseTopologyRevision + payloadDigest 三者齐全并校验状态就绪
+            if (input.intent === "approve_change" || input.intent === "reject_change" || input.intent === "defer_change") {
+                if (!input.targetEntityId || !input.targetEntityId.trim()) {
+                    return {ok: false, httpStatus: 400, code: "missing_target_entity", message: `${input.intent} 必须指定 targetEntityId（requestId）`};
+                }
+                if (input.targetRevision === undefined || input.targetRevision === null || !Number.isInteger(input.targetRevision) || input.targetRevision < 0) {
+                    return {ok: false, httpStatus: 400, code: "missing_target_revision", message: `${input.intent} 必须提供非负整数 baseTopologyRevision`};
+                }
+                if (!input.targetDigest || !SHA256_DIGEST_RE.test(input.targetDigest)) {
+                    return {ok: false, httpStatus: 400, code: "missing_target_digest", message: `${input.intent} 必须提供完整 sha256 payloadDigest`};
+                }
+                const crRow = this.db
+                    .query<{base_topology_revision: number; payload_digest: string; status: string}, [string, string]>(
+                        "SELECT base_topology_revision, payload_digest, status FROM change_requests WHERE run_id = ? AND request_id = ?",
+                    )
+                    .get(input.runId, input.targetEntityId);
+                if (!crRow) {
+                    return {ok: false, httpStatus: 404, code: "change_request_not_found", message: `找不到变更请求：${input.targetEntityId}`};
+                }
+                const topology = JSON.parse(runRow.topology_json) as SwarmTopology;
+                if (input.targetRevision !== crRow.base_topology_revision || input.targetRevision !== topology.topologyRevision) {
+                    return {ok: false, httpStatus: 409, code: "stale_target", message: `审批目标版本已过期（提交 ${input.targetRevision}，当前 ${topology.topologyRevision}）`};
+                }
+                if (input.targetDigest !== crRow.payload_digest) {
+                    return {ok: false, httpStatus: 409, code: "stale_target", message: "审批目标 payloadDigest 不匹配，请求内容已变更"};
+                }
+                if (TERMINAL_CR_STATUSES.has(crRow.status)) {
+                    return {ok: false, httpStatus: 409, code: "already_decided", message: `变更请求 ${input.targetEntityId} 已处于终态（${crRow.status}），不可重复决策`};
+                }
+                if (input.intent === "approve_change" && crRow.status === "submitted") {
+                    return {ok: false, httpStatus: 409, code: "not_ready_for_approval", message: `变更请求 ${input.targetEntityId} 尚处于 submitted（未完成审计验重与系统试算），不能直接批准`};
+                }
+            }
 
-        this.db.run(
-            `INSERT INTO owner_commands (
-                run_id, command_id, payload_digest, received_at, source, target_node_id, target_entity_id,
-                target_revision, target_digest, intent, message, status, handled_at, reason, seq
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted', NULL, NULL, ?)`,
-            [
-                input.runId,
-                input.commandId,
-                digest,
-                nowIso,
-                input.source,
-                input.targetNodeId,
-                input.targetEntityId ?? null,
-                input.targetRevision ?? null,
-                input.targetDigest ?? null,
-                input.intent,
-                input.message,
-                nextSeq,
-            ],
-        );
-        this.appendEventInternal(input.runId, nowIso, "info", "owner_command", input.targetNodeId, `收件 ${input.intent} (${input.commandId})：${input.message.slice(0, 80)}`);
+            const maxSeqRow = this.db.query<{max_seq: number | null}, [string]>("SELECT MAX(seq) AS max_seq FROM owner_commands WHERE run_id = ?").get(input.runId);
+            const nextSeq = (maxSeqRow?.max_seq ?? 0) + 1;
 
-        const inserted = this.db
-            .query<Record<string, unknown>, [string, string]>("SELECT * FROM owner_commands WHERE run_id = ? AND command_id = ?")
-            .get(input.runId, input.commandId)!;
-        return {ok: true, httpStatus: 202, idempotentReplay: false, command: rowToCommand(inserted)};
+            this.db.run(
+                `INSERT INTO owner_commands (
+                    run_id, command_id, payload_digest, received_at, source, target_node_id, target_entity_id,
+                    target_revision, target_digest, intent, message, status, handled_at, reason, seq
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted', NULL, NULL, ?)`,
+                [
+                    input.runId,
+                    input.commandId,
+                    digest,
+                    nowIso,
+                    input.source,
+                    input.targetNodeId,
+                    input.targetEntityId ?? null,
+                    input.targetRevision ?? null,
+                    input.targetDigest ?? null,
+                    input.intent,
+                    input.message,
+                    nextSeq,
+                ],
+            );
+            this.appendEventInternal(input.runId, nowIso, "info", "owner_command", input.targetNodeId, `收件 ${input.intent} (${input.commandId})：${input.message.slice(0, 80)}`);
+
+            const inserted = this.db
+                .query<Record<string, unknown>, [string, string]>("SELECT * FROM owner_commands WHERE run_id = ? AND command_id = ?")
+                .get(input.runId, input.commandId)!;
+            return {ok: true, httpStatus: 202, idempotentReplay: false, command: rowToCommand(inserted)};
+        });
+        return tx.immediate();
     }
 
     /**
      * 消费待处理命令：
      * - 严格把 `pause` / `cancel` 排在其它动作前优先执行；
-     * - 若收件队列中存在序号更新的 `pause`，所有序号较早的 `resume` 自动标为 `stale`，绝不允许晚到/旧的 `resume` 越过更新的 `pause`。
+     * - 若收件队列中存在序号更新的 `pause` 或 `cancel`（SF-2），所有序号较早的 `resume` 自动标为 `stale`，绝不允许越过暂停或取消。
      */
     consumePendingCommands(runId: string, nowIso = new Date().toISOString()): OwnerCommandRecord[] {
-        const pendingRows = this.db
-            .query<Record<string, unknown>, [string]>("SELECT * FROM owner_commands WHERE run_id = ? AND status = 'accepted' ORDER BY seq ASC")
-            .all(runId);
-        if (pendingRows.length === 0) return [];
+        this.assertWritable("consumePendingCommands");
+        const tx = this.db.transaction((): OwnerCommandRecord[] => {
+            const pendingRows = this.db
+                .query<Record<string, unknown>, [string]>("SELECT * FROM owner_commands WHERE run_id = ? AND status = 'accepted' ORDER BY seq ASC")
+                .all(runId);
+            if (pendingRows.length === 0) return [];
 
-        const latestPauseSeqByScope = new Map<string, number>();
-        for (const row of pendingRows) {
-            if (row.intent === "pause") {
-                const scope = (row.target_node_id as string | null) ?? "__GLOBAL__";
-                latestPauseSeqByScope.set(scope, Math.max(latestPauseSeqByScope.get(scope) ?? 0, Number(row.seq)));
+            const latestStopSeqByScope = new Map<string, number>();
+            for (const row of pendingRows) {
+                if (row.intent === "pause" || row.intent === "cancel") {
+                    const scope = (row.target_node_id as string | null) ?? "__GLOBAL__";
+                    latestStopSeqByScope.set(scope, Math.max(latestStopSeqByScope.get(scope) ?? 0, Number(row.seq)));
+                }
             }
-        }
 
-        // 排序：pause / cancel 绝对优先，其次按原始 seq 升序
-        const prioritized = [...pendingRows].sort((a, b) => {
-            const pa = a.intent === "pause" || a.intent === "cancel" ? 0 : 1;
-            const pb = b.intent === "pause" || b.intent === "cancel" ? 0 : 1;
-            return (pa - pb) || (Number(a.seq) - Number(b.seq));
-        });
+            // 排序：pause / cancel 绝对优先，其次按原始 seq 升序
+            const prioritized = [...pendingRows].sort((a, b) => {
+                const pa = a.intent === "pause" || a.intent === "cancel" ? 0 : 1;
+                const pb = b.intent === "pause" || b.intent === "cancel" ? 0 : 1;
+                return (pa - pb) || (Number(a.seq) - Number(b.seq));
+            });
 
-        const handled: OwnerCommandRecord[] = [];
-        const tx = this.db.transaction(() => {
+            const handled: OwnerCommandRecord[] = [];
             for (const row of prioritized) {
                 const cmd = rowToCommand(row);
                 const seq = Number(row.seq);
                 const scope = cmd.targetNodeId ?? "__GLOBAL__";
 
                 if (cmd.intent === "resume") {
-                    const newerGlobalPause = latestPauseSeqByScope.get("__GLOBAL__") ?? 0;
-                    const newerNodePause = latestPauseSeqByScope.get(scope) ?? 0;
-                    if (Math.max(newerGlobalPause, newerNodePause) > seq) {
-                        this.markCommandStatus(runId, cmd.commandId, "stale", nowIso, "被更新的 pause 指令取代，禁止越过暂停");
-                        handled.push({...cmd, status: "stale", handledAt: nowIso, reason: "被更新的 pause 指令取代，禁止越过暂停"});
+                    const newerGlobalStop = latestStopSeqByScope.get("__GLOBAL__") ?? 0;
+                    const newerNodeStop = latestStopSeqByScope.get(scope) ?? 0;
+                    if (Math.max(newerGlobalStop, newerNodeStop) > seq) {
+                        this.markCommandStatus(runId, cmd.commandId, "stale", nowIso, "被更新的 pause/cancel 指令取代，禁止越过暂停或取消");
+                        handled.push({...cmd, status: "stale", handledAt: nowIso, reason: "被更新的 pause/cancel 指令取代，禁止越过暂停或取消"});
                         continue;
                     }
                     if (cmd.targetNodeId === null) {
@@ -674,12 +783,25 @@ export class SwarmStore {
                     continue;
                 }
 
+                if (cmd.intent === "cancel") {
+                    if (cmd.targetNodeId === null) {
+                        this.db.run("UPDATE runs SET lifecycle_phase = 'aborted', updated_at = ? WHERE run_id = ?", [nowIso, runId]);
+                        this.appendEventInternal(runId, nowIso, "warn", "lifecycle", null, `全局取消指令 (${cmd.commandId}) 已将 Run 置为 aborted`);
+                    } else {
+                        this.db.run("UPDATE node_runtime SET execution_status = 'paused', active_seats = 0 WHERE run_id = ? AND node_id = ?", [runId, cmd.targetNodeId]);
+                        this.appendEventInternal(runId, nowIso, "warn", "owner_command", cmd.targetNodeId, `节点取消指令 (${cmd.commandId}) 已停止节点 ${cmd.targetNodeId}`);
+                    }
+                    this.markCommandStatus(runId, cmd.commandId, "applied", nowIso, "已优先取消目标范围");
+                    handled.push({...cmd, status: "applied", handledAt: nowIso, reason: "已优先取消目标范围"});
+                    continue;
+                }
+
                 this.markCommandStatus(runId, cmd.commandId, "routed", nowIso, "已路由至 L0 协调器处理");
                 handled.push({...cmd, status: "routed", handledAt: nowIso, reason: "已路由至 L0 协调器处理"});
             }
+            return handled;
         });
-        tx();
-        return handled;
+        return tx.immediate();
     }
 
     private markCommandStatus(runId: string, commandId: string, status: OwnerCommandRecord["status"], handledAt: string, reason: string): void {
@@ -689,8 +811,46 @@ export class SwarmStore {
         );
     }
 
+    /** MF-6：为已入库的 `agent_primitive_request` 登记审计验重结论与 `topologyPatch`，同步重算 `payloadDigest`。 */
+    enrichStoredPrimitiveRequest(options: {
+        runId: string;
+        requestId: string;
+        auditDecision: "approved_new" | "merged_existing" | "rejected";
+        auditorId: string;
+        mergedIntoRequestId?: string | null;
+        affectedTeamIds?: string[];
+        topologyPatch?: TopologyPatch | null;
+        note?: string;
+        nowIso?: string;
+    }): ReducerResult<SwarmChangeRequest> {
+        this.assertWritable("enrichStoredPrimitiveRequest");
+        const nowIso = options.nowIso ?? new Date().toISOString();
+        const tx = this.db.transaction((): ReducerResult<SwarmChangeRequest> => {
+            const run = this.loadRunRow(options.runId);
+            const topology = JSON.parse(run.topology_json) as SwarmTopology;
+            const cr = this.loadChangeRequest(options.runId, options.requestId);
+            const res = enrichPrimitiveRequest({
+                request: cr,
+                topology,
+                auditDecision: options.auditDecision,
+                auditorId: options.auditorId,
+                mergedIntoRequestId: options.mergedIntoRequestId,
+                affectedTeamIds: options.affectedTeamIds,
+                topologyPatch: options.topologyPatch,
+                note: options.note,
+                nowIso,
+            });
+            if (!res.ok) return res;
+            this.saveChangeRequest(options.runId, res.value, nowIso);
+            this.appendEventInternal(options.runId, nowIso, "info", "change_request", null, `审计验重 ${options.requestId}：${options.auditDecision}`);
+            return res;
+        });
+        return tx.immediate();
+    }
+
     /** 变更请求全流程持久化包装：submit -> validate -> decide -> apply（带事务与旧 Merge 票自动失效）。 */
     submitAndStoreChange(runId: string, input: SubmitChangeInput): ReducerResult<SwarmChangeRequest> {
+        this.assertWritable("submitAndStoreChange");
         const run = this.loadRunRow(runId);
         const topology = JSON.parse(run.topology_json) as SwarmTopology;
         const res = submitChangeRequest(topology, input);
@@ -813,7 +973,7 @@ export class SwarmStore {
             }
             this.appendEventInternal(runId, nowIso, "info", "change_request", null, `已应用 ${requestId}，拓扑升至 rev ${res.value.topology.topologyRevision}，失效旧票 ${inv.invalidatedTicketIds.length} 张`);
         });
-        tx();
+        tx.immediate();
 
         return {ok: true, value: {topology: res.value.topology, request: res.value.request, invalidatedTickets: inv.invalidatedTicketIds}};
     }
@@ -861,16 +1021,153 @@ export class SwarmStore {
         this.db.run("UPDATE node_runtime SET visual_json = ? WHERE run_id = ? AND node_id = ?", [JSON.stringify(visual), runId, nodeId]);
     }
 
+    /** MF-3：持久化 Gate B 租约管理（经 SQLite `permit_leases` 表，重启或跨实例投影不丢租约）。 */
+    acquirePermitLease(runId: string, input: GateBAcquireInput): GateBAcquireResult {
+        this.assertWritable("acquirePermitLease");
+        const tx = this.db.transaction((): GateBAcquireResult => {
+            const run = this.loadRunRow(runId);
+            const policy = JSON.parse(run.policy_json) as SwarmBudgetPolicy;
+            const mgr = this.buildGateBManager(runId, policy);
+            const res = mgr.acquire(input);
+            this.syncPermitLeases(runId, mgr);
+            return res;
+        });
+        return tx.immediate();
+    }
+
+    heartbeatPermitLease(runId: string, leaseId: string, epoch: number, nowIso = new Date().toISOString()): {ok: true; lease: PermitLease} | {ok: false; code: "not_found" | "stale_epoch"} {
+        this.assertWritable("heartbeatPermitLease");
+        const tx = this.db.transaction(() => {
+            const run = this.loadRunRow(runId);
+            const policy = JSON.parse(run.policy_json) as SwarmBudgetPolicy;
+            const mgr = this.buildGateBManager(runId, policy);
+            const res = mgr.heartbeat(leaseId, epoch, nowIso);
+            if (res.ok) this.syncPermitLeases(runId, mgr);
+            return res;
+        });
+        return tx.immediate();
+    }
+
+    releasePermitLease(runId: string, leaseId: string, epoch: number): {ok: true} | {ok: false; code: "not_found" | "stale_epoch"} {
+        this.assertWritable("releasePermitLease");
+        const tx = this.db.transaction(() => {
+            const run = this.loadRunRow(runId);
+            const policy = JSON.parse(run.policy_json) as SwarmBudgetPolicy;
+            const mgr = this.buildGateBManager(runId, policy);
+            const res = mgr.release(leaseId, epoch);
+            if (res.ok) this.syncPermitLeases(runId, mgr);
+            return res;
+        });
+        return tx.immediate();
+    }
+
+    private loadPermitLeases(runId: string): Array<{permitClass: GateBClass; lease: PermitLease}> {
+        return this.db
+            .query<Record<string, unknown>, [string]>("SELECT * FROM permit_leases WHERE run_id = ? ORDER BY epoch ASC")
+            .all(runId)
+            .map((r) => ({
+                permitClass: r.permit_class as GateBClass,
+                lease: {
+                    leaseId: String(r.lease_id),
+                    epoch: Number(r.epoch),
+                    attempt: Number(r.attempt),
+                    holder: String(r.holder),
+                    pid: r.pid !== null && r.pid !== undefined ? Number(r.pid) : null,
+                    startTicks: r.start_ticks !== null && r.start_ticks !== undefined ? Number(r.start_ticks) : null,
+                    lastHeartbeatAt: String(r.last_heartbeat_at),
+                    state: r.state as PermitLease["state"],
+                },
+            }));
+    }
+
+    private buildGateBManager(runId: string, policy: SwarmBudgetPolicy): GateBLeaseManager {
+        const mgr = new GateBLeaseManager(policy);
+        mgr.restoreLeases(this.loadPermitLeases(runId));
+        return mgr;
+    }
+
+    private syncPermitLeases(runId: string, mgr: GateBLeaseManager): void {
+        this.db.run("DELETE FROM permit_leases WHERE run_id = ?", [runId]);
+        for (const item of mgr.exportLeases()) {
+            this.db.run(
+                `INSERT INTO permit_leases (
+                    lease_id, run_id, permit_class, epoch, attempt, holder, pid, start_ticks, last_heartbeat_at, state
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    item.lease.leaseId,
+                    runId,
+                    item.permitClass,
+                    item.lease.epoch,
+                    item.lease.attempt,
+                    item.lease.holder,
+                    item.lease.pid,
+                    item.lease.startTicks,
+                    item.lease.lastHeartbeatAt,
+                    item.lease.state,
+                ],
+            );
+        }
+    }
+
     updateTelemetry(telemetry: HostTelemetrySnapshot, quotas: QuotaSnapshot[]): void {
         this.latestTelemetry = telemetry;
         this.latestQuotas = quotas;
     }
 
     /**
+     * MF-3：严格只读快照组装（供 4400 `GET /api/swarm/:workId/state` 与 `nbdev swarm status` 使用）：
+     * 绝不递增 `state_revision`、绝不写 SQLite、绝不覆写磁盘 `state.json`；
+     * 从 SQLite 读取持久化滞回与 `permit_leases` 并在内存中叠加实时遥测与配额。
+     */
+    readStateSnapshot(
+        runId: string,
+        options: {
+            telemetry?: HostTelemetrySnapshot;
+            quotas?: QuotaSnapshot[];
+            nowIso?: string;
+            gateB?: GateBLeaseManager;
+        } = {},
+    ): SwarmStateSnapshot {
+        const nowIso = options.nowIso ?? new Date().toISOString();
+        const telemetry = options.telemetry ?? this.latestTelemetry;
+        const quotas = options.quotas ?? this.latestQuotas;
+        return this.assembleSnapshot(runId, {
+            nowIso,
+            telemetry,
+            quotas,
+            gateB: options.gateB,
+            persist: false,
+        });
+    }
+
+    /**
      * 从 SQLite 账本投影完整的只读 `state.json` 快照，并以同目录 `tmp + fsync + rename` 原子落盘。
-     * 所有合计数均由账本现算，绝不手填。
+     * 仅 L0 单写者或显式写路径调用；同步持久化 Gate A 滞回与递增 `state_revision`。
      */
     projectStateSnapshot(runId: string, nowIso = new Date().toISOString(), gateB?: GateBLeaseManager): SwarmStateSnapshot {
+        this.assertWritable("projectStateSnapshot");
+        const snapshot = this.assembleSnapshot(runId, {
+            nowIso,
+            telemetry: this.latestTelemetry,
+            quotas: this.latestQuotas,
+            gateB,
+            persist: true,
+        });
+        atomicWriteJson(this.paths.statePath, snapshot);
+        return snapshot;
+    }
+
+    private assembleSnapshot(
+        runId: string,
+        options: {
+            nowIso: string;
+            telemetry: HostTelemetrySnapshot;
+            quotas: QuotaSnapshot[];
+            gateB?: GateBLeaseManager;
+            persist: boolean;
+        },
+    ): SwarmStateSnapshot {
+        const {nowIso, telemetry, quotas, gateB, persist} = options;
         const run = this.loadRunRow(runId);
         const topology = JSON.parse(run.topology_json) as SwarmTopology;
         const policy = JSON.parse(run.policy_json) as SwarmBudgetPolicy;
@@ -971,20 +1268,24 @@ export class SwarmStore {
             };
         });
 
+        const previousHysteresis: GateAHysteresisState = {
+            currentCap: Number.isFinite(run.hysteresis_cap) ? run.hysteresis_cap : Math.min(policy.concurrency.maxLaunchBatchSize, policy.concurrency.maxParallelAgents),
+            recoverySinceMs: run.hysteresis_recovery_since_ms ?? null,
+        };
+        const nowMs = Date.parse(nowIso) || Date.now();
         const gateAEval = evaluateGateA({
             policy,
-            telemetry: this.latestTelemetry,
-            quotas: this.latestQuotas,
+            telemetry,
+            quotas,
             occupancy: {
                 active: activeAgents,
                 starting: 0,
                 externalObserved,
                 systemReservedUnused: policy.concurrency.reservedSystemSeats.l0Chief + policy.concurrency.reservedSystemSeats.auditMin,
             },
-            previous: this.hysteresis,
-            nowMs: Date.parse(nowIso) || Date.now(),
+            previous: previousHysteresis,
+            nowMs,
         });
-        this.hysteresis = gateAEval.nextHysteresis;
 
         const teams = topology.organization.l1DomainTeams.map((team) => {
             const teamNodes = nodes.filter((n) => n.parentTeamId === team.teamId);
@@ -1006,27 +1307,28 @@ export class SwarmStore {
             };
         });
 
-        const nextRevision = run.state_revision + 1;
-        this.db.run("UPDATE runs SET state_revision = ?, updated_at = ? WHERE run_id = ?", [nextRevision, nowIso, runId]);
+        let revision = run.state_revision;
+        let updatedAt = run.updated_at;
+        if (persist) {
+            const persistTx = this.db.transaction(() => {
+                revision = run.state_revision + 1;
+                updatedAt = nowIso;
+                this.db.run(
+                    "UPDATE runs SET state_revision = ?, hysteresis_cap = ?, hysteresis_recovery_since_ms = ?, updated_at = ? WHERE run_id = ?",
+                    [revision, gateAEval.nextHysteresis.currentCap, gateAEval.nextHysteresis.recoverySinceMs, nowIso, runId],
+                );
+                if (gateB) {
+                    this.syncPermitLeases(runId, gateB);
+                }
+            });
+            persistTx.immediate();
+        }
 
-        const permits = gateB
-            ? gateB.snapshot(this.latestTelemetry.availableMemoryGiB)
-            : {
-                buildTypecheck: {
-                    inUse: 0,
-                    suspectCount: 0,
-                    limit: policy.gateBHeavyPermits.buildTypecheckPermits.defaultPermits,
-                    leases: [],
-                },
-                browserPreview: {
-                    inUse: 0,
-                    suspectCount: 0,
-                    limit: policy.gateBHeavyPermits.browserPreviewPermits.defaultPermits,
-                    leases: [],
-                },
-            };
+        const effectiveGateB = gateB ?? this.buildGateBManager(runId, policy);
+        effectiveGateB.sweepSuspects(nowMs);
+        const permits = effectiveGateB.snapshot(telemetry.availableMemoryGiB);
 
-        const snapshot: SwarmStateSnapshot = {
+        return {
             schemaVersion: SWARM_SCHEMA_VERSIONS.state,
             swarmId: topology.swarmId,
             runId,
@@ -1034,8 +1336,8 @@ export class SwarmStore {
             projectName: topology.project.name,
             topologyRevision: topology.topologyRevision,
             policyDigest: run.policy_digest,
-            stateRevision: nextRevision,
-            updatedAt: nowIso,
+            stateRevision: revision,
+            updatedAt,
             lifecyclePhase: run.lifecycle_phase as SwarmStateSnapshot["lifecyclePhase"],
             integrationBranch: {
                 name: topology.integrationBranch,
@@ -1069,11 +1371,11 @@ export class SwarmStore {
                         : null,
                 },
                 hostTelemetry: {
-                    ...this.latestTelemetry,
+                    ...telemetry,
                     limitingGate: gateAEval.limitingGate,
                 },
                 permits,
-                quotas: this.latestQuotas,
+                quotas: gateAEval.evaluatedQuotas,
                 auditSummary: {greenCount, yellowCount, redCount, activeVetoCount},
             },
             teams,
@@ -1095,9 +1397,6 @@ export class SwarmStore {
             ownerCommands: commands,
             recentEvents: events,
         };
-
-        atomicWriteJson(this.paths.statePath, snapshot);
-        return snapshot;
     }
 
     private loadRunRow(runId: string): {
@@ -1110,10 +1409,13 @@ export class SwarmStore {
         integration_head_sha: string | null;
         core_version: number;
         state_revision: number;
+        hysteresis_cap: number;
+        hysteresis_recovery_since_ms: number | null;
         historical_spent: number;
         historical_note: string | null;
         historical_imported_at: string | null;
         created_at: string;
+        updated_at: string;
     } {
         const row = this.db.query<Record<string, unknown>, [string]>("SELECT * FROM runs WHERE run_id = ?").get(runId);
         if (!row) throw new Error(`找不到 Run：${runId}`);
@@ -1128,8 +1430,8 @@ export class SwarmStore {
 
     private saveChangeRequest(runId: string, cr: SwarmChangeRequest, nowIso: string): void {
         this.db.run(
-            "UPDATE change_requests SET status = ?, base_topology_revision = ?, request_json = ?, updated_at = ? WHERE run_id = ? AND request_id = ?",
-            [cr.status, cr.baseTopologyRevision, JSON.stringify(cr), nowIso, runId, cr.requestId],
+            "UPDATE change_requests SET status = ?, base_topology_revision = ?, payload_digest = ?, request_json = ?, updated_at = ? WHERE run_id = ? AND request_id = ?",
+            [cr.status, cr.baseTopologyRevision, cr.payloadDigest, JSON.stringify(cr), nowIso, runId, cr.requestId],
         );
     }
 
@@ -1219,7 +1521,21 @@ function rowToAttempt(row: Record<string, unknown>): BudgetAttemptRecord {
     };
 }
 
-function buildSeededChangeRequest(
+function inferRequestingNodeId(topology: SwarmTopology, submittedBy: string): string {
+    if (topology.nodes.some((n) => n.id === submittedBy)) return submittedBy;
+    const teamNodes = topology.nodes.filter((n) => n.parentTeamId === submittedBy);
+    if (teamNodes.length === 0) return submittedBy;
+    // 优先匹配该战队中已交稿（delivered）的切片对应节点，再匹配外部在跑节点，最后取战队首个节点
+    const deliveredNode = teamNodes.find((n) =>
+        topology.handoffSlices.some((s) => s.nodeId === n.id && s.state === "delivered"),
+    );
+    if (deliveredNode) return deliveredNode.id;
+    const externalNode = teamNodes.find((n) => n.initialStatus === "external_running");
+    if (externalNode) return externalNode.id;
+    return teamNodes[0]!.id;
+}
+
+export function buildSeededChangeRequest(
     topology: SwarmTopology,
     summary: SwarmStateSnapshot["changeRequests"][number],
 ): SwarmChangeRequest {
@@ -1313,7 +1629,7 @@ function buildSeededChangeRequest(
         kind: "agent_primitive_request",
         status: (summary.status as Extract<SwarmChangeRequest, {kind: "agent_primitive_request"}>["status"]) ?? "submitted",
         primitiveRequestDetail: {
-            requestingNodeId: summary.submittedBy,
+            requestingNodeId: inferRequestingNodeId(topology, summary.submittedBy),
             targetPackage: "packages/nb-ui",
             requestedPrimitive: summary.title,
             localFallbackStrategy: "沿用局部样式兜底，等待 Tier 0 补件广播",

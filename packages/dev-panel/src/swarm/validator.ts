@@ -55,8 +55,13 @@ export type SwarmValidationResult = {
 const NODE_ID_RE = /^[A-Za-z][A-Za-z0-9_-]{1,48}$/u;
 const SLUG_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/u;
 const DYN_ID_RE = /^dyn-[a-z0-9][a-z0-9-]{1,44}$/u;
+const WORKTREE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u;
 const SHA256_RE = /^sha256:[0-9a-f]{64}$/u;
 const PROTECTED_BRANCH_RE = /^(?:master|main)$/u;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 /** 对规范化 JSON 计算稳定 SHA-256 摘要（按对象键字典序排序）。 */
 export function stableSha256(value: unknown): string {
@@ -156,6 +161,50 @@ export function validateSwarmBundle(
         warnings.push({severity: "warning", code, path, message, ...(details ? {details} : {})});
     };
 
+    // 0. 外部损坏 JSON 顶层结构防空守卫（SF-6）：拒绝缺关键子对象时抛 TypeError
+    if (
+        !isRecord(topology)
+        || !isRecord(policy)
+        || !isRecord(topology.project)
+        || !isRecord(topology.organization)
+        || !isRecord(topology.organization.l0Chief)
+        || !Array.isArray(topology.organization.l1DomainTeams)
+        || !isRecord(topology.organization.auditGroup)
+        || !isRecord(topology.organization.mergeTrain)
+        || !isRecord(topology.ownershipPolicy)
+        || !Array.isArray(topology.ownershipPolicy.tier0OnlyPaths)
+        || !Array.isArray(topology.ownershipPolicy.appendSerializedPaths)
+        || !isRecord(topology.dagRules)
+        || !Array.isArray(topology.nodes)
+        || !Array.isArray(topology.handoffSlices)
+        || !isRecord(policy.concurrency)
+        || !isRecord(policy.callBudget)
+        || !isRecord(policy.callBudget.poolsBps)
+        || !isRecord(policy.gateAEffectiveSlots)
+        || !Array.isArray(policy.gateAEffectiveSlots.ramTiers)
+        || !Array.isArray(policy.gateAEffectiveSlots.loadTiers)
+        || !Array.isArray(policy.gateAEffectiveSlots.tokenTiers)
+        || !isRecord(policy.gateBHeavyPermits)
+        || !isRecord(policy.modelRouting)
+        || !isRecord(policy.modelRouting.modes)
+        || !isRecord(policy.modelRouting.roleBindings)
+    ) {
+        addErr("invalid_structure", "bundle", "topology 或 budget-policy 缺少必需的顶层结构字段或字段类型错误");
+        return {
+            ok: false,
+            errors,
+            warnings,
+            summary: {
+                teamCount: 0,
+                nodeCount: 0,
+                productDeliverableCount: 0,
+                dependencyEdgeCount: 0,
+                allocatedPools: null,
+                policyDigest: isRecord(policy) ? computePolicyDigest(policy) : "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            },
+        };
+    }
+
     const policyDigest = computePolicyDigest(policy);
 
     // 1. 顶层版本与基本身份校验
@@ -173,6 +222,9 @@ export function validateSwarmBundle(
     }
     if (PROTECTED_BRANCH_RE.test(topology.integrationBranch) || topology.integrationBranch === topology.project.defaultBaseBranch) {
         addErr("protected_branch_target", "topology.integrationBranch", `隔离总装分支不得指向受保护主线：${topology.integrationBranch}`);
+    }
+    if (topology.integrationWorktreeName !== undefined && topology.integrationWorktreeName !== null && !WORKTREE_NAME_RE.test(topology.integrationWorktreeName)) {
+        addErr("invalid_worktree_name", "topology.integrationWorktreeName", `非法隔离工作区单段名：${topology.integrationWorktreeName}`);
     }
     if (topology.organization.mergeTrain.branch !== topology.integrationBranch) {
         addErr("branch_mismatch", "topology.organization.mergeTrain.branch", "mergeTrain.branch 必须与顶层 integrationBranch 一致");
@@ -406,6 +458,9 @@ export function validateSwarmBundle(
         } else if (targetNode.parentTeamId !== slice.teamId) {
             addErr("slice_team_mismatch", `${p}.teamId`, `切片 ${slice.sliceId} 的 teamId (${slice.teamId}) 与节点父队 (${targetNode.parentTeamId}) 不一致`);
         }
+        if (slice.worktreeName !== null && !WORKTREE_NAME_RE.test(slice.worktreeName)) {
+            addErr("invalid_worktree_name", `${p}.worktreeName`, `切片 ${slice.sliceId} 包含非法 worktreeName：${slice.worktreeName}`);
+        }
         for (const tp of slice.touchedPaths) {
             const parsed = parseOwnershipPattern(tp);
             if (!parsed.ok) addErr("invalid_ownership_path", `${p}.touchedPaths`, parsed.reason);
@@ -425,15 +480,15 @@ export function validateSwarmBundle(
         }
     }
 
-    // 8. 只读真相源物理存在性校验（如提供了 repoRoot）
-    if (options.checkRefExistence && options.repoRoot) {
-        for (const node of topology.nodes) {
-            for (const ref of node.readOnlyRefs) {
-                const parsed = parseExactRepoPath(ref.path);
-                if (!parsed.ok) {
-                    addErr("invalid_ref_path", `node:${node.id}`, parsed.reason);
-                    continue;
-                }
+    // 8. 只读真相源路径语法无条件校验（SF-6），物理存在性按 checkRefExistence 核验
+    for (const node of topology.nodes) {
+        for (const ref of node.readOnlyRefs) {
+            const parsed = parseExactRepoPath(ref.path);
+            if (!parsed.ok) {
+                addErr("invalid_ref_path", `node:${node.id}`, parsed.reason);
+                continue;
+            }
+            if (options.checkRefExistence && options.repoRoot) {
                 const abs = resolve(options.repoRoot, ref.path);
                 if (!existsSync(abs)) {
                     addErr("missing_readonly_ref", `node:${node.id}`, `只读真相源不存在：${ref.path}`);

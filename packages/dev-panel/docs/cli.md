@@ -39,6 +39,9 @@
 | `nbdev worktree new <workRef> <taskRef>` | `--slug <短名>`（缺省 Task 的 slug）、`--type`（缺省 `feat`）、`--from`（缺省 `master`）、`--as` | `nbdev.worktree-new/v1` |
 | `nbdev find <词>` | `--in <checkout key 或 all>`（缺省 all）、`--name`（只找文件名，不跑内容搜索，条数与截断只算文件名）、`--limit <n>`（每个 checkout，缺省 20） | `nbdev.find/v1` |
 | `nbdev shot [-- <参数…>]` | `--checkout`、`--package`（缺省 `packages/neuro-book`）、`--work <workRef> --task <taskRef>`、`--url <地址>`、`--page <同源路径>`（截产品页面，交给 `page:shot`）；`--` 之后的参数原样交给 `lab:shot`（带 `--page` 时交给 `page:shot`） | `nbdev.shot/v1` |
+| `nbdev swarm validate` | `--dir <配置目录>`（必填）、`--root <仓库根>`（缺省 cwd）、`--skip-ref-check` | `nbdev.swarm-validate/v1` |
+| `nbdev swarm init` | `--work <workId>`、`--config-dir <配置目录>`、`--checkout <隔离工作区路径>`（必填，硬拒绝主工作区）、`--integration-sha <sha>`、`--no-quota-probe` | `nbdev.swarm-init/v1` |
+| `nbdev swarm status` | `--work <workId>`、`--checkout <隔离工作区路径>`（必填）、`--no-quota-probe` | `nbdev.swarm-status/v1` |
 
 - `workRef` 是完整 id（`w00022-dev-panel`）或编号（`w00022`）；`taskRef` 是完整 id 或编号（`t06`、`t100`）。
 - `<提问>` 写 `<artifactId>#<题号>`；Task 提问集里的题可以只写题号。`--by` 另可写 `<workRef>/<taskRef>/<artifactId>#<题号>` 指向别的 Task。
@@ -119,6 +122,8 @@
 - 参数：交给 `lab:shot` 的是 `--url <地址> --out <目录>`，交给 `page:shot` 的是 `--url <地址> --path <路径> --out <目录>`，再接 `--` 之后的参数，原样、顺序不变（`page:shot` 的点击、等待步骤按出现的顺序执行）。路径是否同源由 `page:shot` 自己核对。
 - 不要在 `--` 之后再给 `--out`：输出目录由 nbdev 定，再给一个会让它报 0 个文件。
 - 不注入浏览器路径。`package.json` 里没有要用的脚本报 `shot_unavailable`（3，`details.script` 是缺的脚本名 `lab:shot` 或 `page:shot`），`package.json` 不是合法 JSON 报 `invalid_record`（1，`details.path`）；脚本失败报 `shot_failed`（1），带它 stderr 的末尾。
+
+**`swarm validate` / `swarm init` / `swarm status`**：通用分层蜂群编排命令，只在指定的非主区隔离 worktree 下读写 `.local/agent/works/<W>/swarm/`（SQLite 账本与投影快照），硬拒绝写入主工作区 Git 树：`validate` 只读校验拓扑 DAG、预算基点守恒、三档文件所有权与交接切片引用；`init` 幂等初始化或恢复隔离区 Run（同步保留种子 `state.json` 节点详情与预置变更单）；`status` 以严格只读连接读取当前活动 Run 状态并叠加实时宿主机遥测与配额评估。
 
 ### 会话与租约
 
