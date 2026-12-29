@@ -20,9 +20,9 @@ afterEach(() => {
 /** 把收到的属性写在元素上，三个按钮各发一个事件：测的是承载组件交了什么、转回了什么。 */
 const Buddy = defineComponent({
     name: "Buddy",
-    props: {mode: {type: String, required: true}, position: {type: Object, default: null}, topInset: {type: Number, default: 0}},
+    props: {mode: {type: String, required: true}, position: {type: Object, default: null}, topInset: {type: Number, default: 0}, active: {type: Boolean, default: true}},
     emits: ["expand", "update:mode", "update:position", "update:dockedWidth"],
-    setup: (props, {emit}) => () => h("div", {"data-test-buddy": "", "data-mode": props.mode, "data-top-inset": String(props.topInset), "data-position": props.position === null ? "none" : JSON.stringify(props.position)}, [
+    setup: (props, {emit}) => () => h("div", {"data-test-buddy": "", "data-mode": props.mode, "data-top-inset": String(props.topInset), "data-active": String(props.active), "data-position": props.position === null ? "none" : JSON.stringify(props.position)}, [
         h("button", {"data-test-mode": "", onClick: () => emit("update:mode", "dock")}),
         h("button", {"data-test-position": "", onClick: () => emit("update:position", {x: 30, y: 40})}),
         h("button", {"data-test-docked": "", onClick: () => emit("update:dockedWidth", 400)}),
@@ -30,7 +30,7 @@ const Buddy = defineComponent({
     ]),
 });
 
-function host(provider: CompanionProvider | null, props: {mode?: CompanionMode; position?: CompanionPosition | null} = {}) {
+function host(provider: CompanionProvider | null, props: {mode?: CompanionMode; position?: CompanionPosition | null; active?: boolean} = {}) {
     const current = shallowRef<CompanionProvider | null>(provider);
     const reports: string[] = [];
     const events: Array<[string, unknown]> = [];
@@ -40,6 +40,7 @@ function host(provider: CompanionProvider | null, props: {mode?: CompanionMode; 
         mode: props.mode ?? "float",
         position: props.position ?? null,
         topInset: 36,
+        ...(props.active === undefined ? {} : {active: props.active}),
         "onUpdate:mode": (value: CompanionMode) => events.push(["mode", value]),
         "onUpdate:position": (value: CompanionPosition) => events.push(["position", value]),
         "onUpdate:dockedWidth": (value: number) => events.push(["docked", value]),
@@ -52,12 +53,12 @@ function host(provider: CompanionProvider | null, props: {mode?: CompanionMode; 
 const ready = (id: string, component: Component): CompanionProvider => ({id, load: async () => component});
 
 describe("写作搭子承载组件", () => {
-    it("加载完才出现；形态、位置与标题栏高度原样交给搭子，搭子的事件原样转回", async () => {
-        const {wrapper, events} = host(ready("test.a.buddy", Buddy), {mode: "dock", position: {x: 10, y: 20}});
+    it("加载完才出现；形态、位置、标题栏高度与激活态原样交给搭子，搭子的事件原样转回", async () => {
+        const {wrapper, events} = host(ready("test.a.buddy", Buddy), {mode: "dock", position: {x: 10, y: 20}, active: false});
         expect(wrapper.find("[data-test-buddy]").exists()).toBe(false);
         await flushPromises();
         const buddy = wrapper.get("[data-test-buddy]");
-        expect(buddy.attributes()).toMatchObject({"data-mode": "dock", "data-top-inset": "36", "data-position": JSON.stringify({x: 10, y: 20})});
+        expect(buddy.attributes()).toMatchObject({"data-mode": "dock", "data-top-inset": "36", "data-active": "false", "data-position": JSON.stringify({x: 10, y: 20})});
         await wrapper.get("[data-test-mode]").trigger("click");
         await wrapper.get("[data-test-position]").trigger("click");
         await wrapper.get("[data-test-docked]").trigger("click");

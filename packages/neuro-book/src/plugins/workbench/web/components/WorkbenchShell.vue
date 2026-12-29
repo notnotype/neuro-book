@@ -1810,6 +1810,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :mode="scenes.state.companion.mode"
                 :position="scenes.state.companion.position"
                 :top-inset="SHELL_TITLEBAR_HEIGHT"
+                :active="companionShown"
                 data-workbench-companion
                 @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"
                 @update:position="(next: CompanionPosition) => scenes?.actions.setCompanionPosition(next)"

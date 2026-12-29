@@ -1528,23 +1528,33 @@ export const agentBrowserPlugin: PluginDefinition = {
                             mode: {type: String as PropType<CompanionMode>, required: true},
                             position: {type: Object as PropType<CompanionPosition | null>, default: null},
                             topInset: {type: Number, default: 0},
+                            active: {type: Boolean, default: true},
                         },
                         emits: ["expand", "update:mode", "update:position", "update:dockedWidth"],
                         setup(props, {emit}) {
                             const registry = positionRegistry(createAgentViewRegistry, baseContributions);
                             showPosition("view");
                             const handleRef = composerRef("view");
-                            companionMounted.value += 1;
-                            const companionHandle = companionVisibility.attach(props.mode !== "collapsed");
-                            const stopCompanionVisible = watch(() => props.mode !== "collapsed", (open) => {
+                            // 外壳切景后用 v-show 停放搭子不销毁实例：停放时撤回 companionMounted 与可见态，避免与消息视图同时挂两份 view 对话或压死顶栏等待点。
+                            let counted = false;
+                            const syncMounted = (active: boolean): void => {
+                                if (active === counted) return;
+                                counted = active;
+                                companionMounted.value += active ? 1 : -1;
+                            };
+                            const stopCompanionActive = watch(() => props.active, syncMounted, {immediate: true});
+                            const companionHandle = companionVisibility.attach(props.active && props.mode !== "collapsed");
+                            const stopCompanionVisible = watch(() => props.active && props.mode !== "collapsed", (open) => {
                                 companionHandle.set(open);
                             }, {immediate: true});
                             onBeforeUnmount(() => {
+                                stopCompanionActive();
                                 stopCompanionVisible();
                                 companionHandle.detach();
-                                companionMounted.value -= 1;
+                                syncMounted(false);
                             });
                             return () => {
+                                if (!props.active) return h("div");
                                 const host = hostAt("view");
                                 // 写作景浮窗保持已通过的“聊天 | 委托单”单层合并头，不追加第三格挤占 400px 窄头。
                                 return focusable("view", h(WritingCompanion, {

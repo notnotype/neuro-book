@@ -78,18 +78,21 @@ export class CompanionSlot implements CompanionSource {
     }
 }
 
-/** 外壳交给搭子组件的属性（`mode`、`position`、`topInset`）与它发回的事件；字段与 nb-ui `FloatingShell` 的同名属性、事件一致。 */
+/** 外壳交给搭子组件的属性（`mode`、`position`、`topInset`、`active`）与它发回的事件；字段与 nb-ui `FloatingShell` 的同名属性、事件一致。 */
 export interface CompanionHostProps {
     readonly mode: CompanionMode;
     readonly position: CompanionPosition | null;
     /** 标题栏的高度：浮窗拖动与停靠时让出这一条。 */
     readonly topInset: number;
+    /** 当前场景是否展示搭子；外壳切去 Agent 景或 IDE 模式时通过 `v-show` 停放并传入 false，贡献方据此撤下与消息视图冲突的对话占用。 */
+    readonly active?: boolean;
 }
 
 const HOST_PROPS = {
     mode: {type: String as PropType<CompanionMode>, required: true},
     position: {type: Object as PropType<CompanionPosition | null>, default: null},
     topInset: {type: Number, default: 0},
+    active: {type: Boolean, default: true},
 } as const;
 const HOST_EMITS = ["expand", "update:mode", "update:position", "update:dockedWidth"];
 
@@ -133,6 +136,7 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
                 mode: props.mode,
                 position: props.position,
                 topInset: props.topInset,
+                active: props.active,
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),
                 "onUpdate:dockedWidth": (value: number) => emit("update:dockedWidth", value),
@@ -152,6 +156,7 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
                 mode: props.mode,
                 position: props.position,
                 topInset: props.topInset,
+                active: props.active,
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),
                 "onUpdate:dockedWidth": (value: number) => emit("update:dockedWidth", value),
