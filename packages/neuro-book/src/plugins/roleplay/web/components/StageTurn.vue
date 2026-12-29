@@ -32,6 +32,7 @@ const emit = defineEmits<{
     (e: "fork"): void;
     (e: "pick", picked: boolean): void;
     (e: "rewrite", text: string): void;
+    (e: "lore"): void;
 }>();
 
 const text = useRoleplayText();
@@ -95,10 +96,10 @@ function onKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-    <article ref="root" class="rp-turn" :class="[`is-${node.kind}`, {'is-editing': editing}]" :data-rp-node="node.id" :data-rp-kind="node.kind" :aria-label="node.kind === 'director' ? text('turn.director') : speaker">
+    <article ref="root" class="rp-turn" :class="[`is-${node.kind}`, {'is-editing': editing, 'is-here': here}]" :data-rp-node="node.id" :data-rp-kind="node.kind" :aria-label="node.kind === 'director' ? text('turn.director') : speaker">
         <header class="rp-turn__head">
             <span v-if="node.kind !== 'director'" class="rp-turn__seal" aria-hidden="true">{{ sealOf(speaker) }}</span>
-            <span v-else class="rp-turn__note-icon i-lucide-megaphone" aria-hidden="true" />
+            <span v-else class="rp-turn__seal is-director" aria-hidden="true"><span class="rp-turn__note-icon i-lucide-megaphone" /></span>
             <span class="rp-turn__name">{{ node.kind === "director" ? text("turn.director") : speaker }}</span>
             <span v-if="node.kind === 'opening'" class="rp-turn__tag">{{ text("turn.opening") }}</span>
             <span v-if="node.partial" class="rp-turn__tag">{{ text("stage.partial") }}</span>
@@ -125,7 +126,7 @@ function onKey(event: KeyboardEvent): void {
             </div>
         </header>
         <div v-if="editing" class="rp-turn__editor" @keydown="onKey">
-            <Textarea v-model="draft" autosize :min-rows="3" :max-rows="18" :maxlength="EDIT_MAX" :aria-label="text('turn.editLabel')" />
+            <Textarea v-model="draft" autosize :rows="3" :min-rows="3" :max-rows="18" :maxlength="EDIT_MAX" :aria-label="text('turn.editLabel')" />
             <div class="rp-turn__editor-foot">
                 <Button size="sm" variant="ghost" @click="leave">{{ text("common.cancel") }}</Button>
                 <Button size="sm" variant="primary" :disabled="draft.trim() === '' || locked" data-rp-save-edit @click="save">{{ replies ? text("turn.saveAndReply") : text("turn.saveEdit") }}</Button>
@@ -141,6 +142,10 @@ function onKey(event: KeyboardEvent): void {
             <ul v-if="node.rolls.length > 0" class="rp-turn__rolls" :aria-label="text('turn.rolls')">
                 <RollLine v-for="(roll, index) in node.rolls" :key="roll.id ?? index" tag="li" :roll="roll" />
             </ul>
+            <button v-if="here && node.kind === 'host' && node.lore.length > 0" type="button" class="rp-turn__whisper nb-ui-focus-ring" data-rp-lore-whisper @click="emit('lore')">
+                <span class="rp-turn__whisper-dot" aria-hidden="true" />
+                <span>{{ text("stage.lore", {names: node.lore.join("、")}) }}</span>
+            </button>
         </div>
     </article>
 </template>
@@ -156,13 +161,13 @@ function onKey(event: KeyboardEvent): void {
 .rp-turn.is-user,
 .rp-turn.is-director {
     padding: 14px 18px 16px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--bg-subtle) 62%, transparent);
+    border-radius: var(--radius-panel);
+    background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
 }
 
 .rp-turn.is-director {
-    gap: 4px;
-    padding-block: 10px 12px;
+    gap: 6px;
+    padding-block: 11px 13px;
 }
 
 /* 自己当容器：动作收不收成图标看这一行够不够宽，不靠外面是谁。 */
@@ -186,19 +191,25 @@ function onKey(event: KeyboardEvent): void {
     background: var(--bg-subtle);
     font-family: var(--rp-font-prose);
     font-size: 12px;
+    font-weight: 600;
     color: var(--accent-text);
 }
 
 .is-user .rp-turn__seal {
+    border: var(--border-w) solid var(--divider);
     background: var(--paper-surface);
     color: var(--text-secondary);
 }
 
+.rp-turn__seal.is-director {
+    background: color-mix(in srgb, var(--status-warning) 13%, transparent);
+    color: var(--status-warning);
+}
+
 .rp-turn__note-icon {
     flex: none;
-    width: 14px;
-    height: 14px;
-    color: var(--text-muted);
+    width: 13px;
+    height: 13px;
 }
 
 .rp-turn__name {
@@ -248,6 +259,10 @@ function onKey(event: KeyboardEvent): void {
 .rp-turn__action > [class^="i-"] {
     width: 13px;
     height: 13px;
+}
+
+.rp-turn.is-here .rp-turn__action {
+    opacity: 0.85;
 }
 
 .rp-turn:hover .rp-turn__action,
@@ -343,6 +358,35 @@ function onKey(event: KeyboardEvent): void {
     margin: 0;
     padding: 0;
     list-style: none;
+}
+
+.rp-turn__whisper {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-height: 28px;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: var(--border-w) dashed var(--divider);
+    border-radius: var(--radius-inline);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    text-align: left;
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.rp-turn__whisper:hover {
+    color: var(--text-main);
+}
+
+.rp-turn__whisper-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--status-warning);
 }
 
 .rp-turn__prose.is-next,
