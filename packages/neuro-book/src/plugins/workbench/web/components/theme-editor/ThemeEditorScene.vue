@@ -5,7 +5,7 @@
  */
 import {computed, ref, watch} from "vue";
 
-import {SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
+import {ChoiceGroup, Select, Switch, ViewSwitch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {useWorkbenchText} from "../../text";
@@ -115,7 +115,7 @@ const setPreview = (value: unknown): void => {
                 <span>{{ text("themeEditor.scene.loading.scene") }}</span>
             </div>
             <p v-if="sceneName === null" class="theme-editor-scene__hint" data-loading-scene-note>{{ text("themeEditor.scene.loading.noScene") }}</p>
-            <SegmentedControl size="sm" :model-value="loadingIndicator" :options="indicatorOptions" :aria-label="text('themeEditor.scene.loading.indicator')" data-loading-indicator @update:model-value="setLoadingIndicator" />
+            <ChoiceGroup size="sm" :model-value="loadingIndicator" :options="indicatorOptions" :aria-label="text('themeEditor.scene.loading.indicator')" data-loading-indicator @update:model-value="setLoadingIndicator" />
             <!-- 预览：选中的进度样式用加载页同一份样式画（host-loading.css 的 `.nb-host-indicator`），颜色取正在编辑的主题；减弱动效时静止。 -->
             <div class="theme-editor-scene__loading-preview" data-loading-preview aria-hidden="true">
                 <span class="nb-host-indicator" :data-host-indicator="loadingIndicator" />
@@ -124,7 +124,7 @@ const setPreview = (value: unknown): void => {
 
         <section class="theme-editor-scene__block" data-scene-preview>
             <h3 class="theme-editor-scene__title">{{ text("themeEditor.scene.preview.title") }}</h3>
-            <SegmentedControl size="sm" :model-value="previewValue" :options="previewOptions" :aria-label="text('themeEditor.scene.preview.title')" data-preview-state @update:model-value="setPreview" />
+            <ViewSwitch size="sm" :model-value="previewValue" :options="previewOptions" :aria-label="text('themeEditor.scene.preview.title')" data-preview-state @update:model-value="setPreview" />
             <p class="theme-editor-scene__hint">{{ text("themeEditor.scene.preview.hint") }}</p>
         </section>
     </div>

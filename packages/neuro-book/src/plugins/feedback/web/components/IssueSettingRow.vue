@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * 设置窗口“问卷与反馈”一组里的“Agent 碰到问题时”（同名 .md；docs/specs/feedback/issue-reports.md 输出 8、10）：两选一的分段控件，没回答过时两项都不选。
+ * 设置窗口“问卷与反馈”一组里的“Agent 碰到问题时”（同名 .md；docs/specs/feedback/issue-reports.md 输出 8、10）：两选一的表单选块（`ChoiceGroup`），没回答过时两项都不选。
  * 不用 `SettingsRow`：它的“恢复默认”会把这个三态的设置恢复成“没问过”，而这个设置只能回答不能撤回。写入交给宿主。
  */
-import {SegmentedControl} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {ChoiceGroup} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
@@ -26,18 +26,18 @@ const emit = defineEmits<{
 const text = useFeedbackText();
 const {issueReports} = feedbackSettings.settings;
 
-const options = computed<SegmentedControlOption[]>(() => [
+const options = computed<ChoiceGroupOption[]>(() => [
     {value: "auto", label: text("page.issues.auto")},
     {value: "never", label: text("page.issues.never")},
 ]);
 
 /** 没回答过时传 null：两项都不选中。 */
-const selected = computed<SegmentedControlValue>(() => props.status?.setting ?? null);
+const selected = computed<ChoiceGroupValue>(() => props.status?.setting ?? null);
 const blocked = computed(() => props.status?.blocked ?? null);
 const reason = computed(() => (blocked.value === null ? null : text(ISSUE_REASON_KEY[blocked.value])));
 const disabled = computed(() => props.status === null || blocked.value !== null);
 
-function choose(value: SegmentedControlValue): void {
+function choose(value: ChoiceGroupValue): void {
     if (value === "auto" || value === "never") emit("answer", value);
 }
 </script>
@@ -51,7 +51,7 @@ function choose(value: SegmentedControlValue): void {
         :data-feedback-issue-setting="status === null ? undefined : (status.setting ?? 'unasked')"
         :data-feedback-issue-block="blocked ?? undefined"
     >
-        <SegmentedControl
+        <ChoiceGroup
             :model-value="selected"
             :options="options"
             size="sm"

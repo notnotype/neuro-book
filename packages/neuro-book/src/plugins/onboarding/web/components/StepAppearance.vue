@@ -2,7 +2,7 @@
 /** 第一步：主题、明暗与界面语言（同名 .md）；点选即写，主题卡片的预览按当前明暗取。 */
 import {computed, nextTick, onMounted, ref, useId, watch} from "vue";
 
-import {Button, Collapsible, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, Collapsible} from "@notnotype/nb-ui/components";
 
 import type {OnboardingChange, OnboardingView} from "../onboarding";
 import {useOnboardingText} from "../text";
@@ -120,9 +120,10 @@ const onCardKeydown = (event: KeyboardEvent): void => {
         <div class="step-appearance__controls">
             <div class="step-appearance__control">
                 <span class="step-appearance__label" aria-hidden="true">{{ text("appearance.scheme") }}</span>
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="view.appearance"
                     :options="APPEARANCES.map((item) => ({value: item, label: text(`appearance.schemes.${item}`)}))"
+                    size="sm"
                     :aria-label="text('appearance.scheme')"
                     data-first-run-scheme
                     @update:model-value="(value) => emit('change', {key: 'appearance', value: value as Appearance})"
@@ -130,9 +131,10 @@ const onCardKeydown = (event: KeyboardEvent): void => {
             </div>
             <div class="step-appearance__control">
                 <span class="step-appearance__label" aria-hidden="true">{{ text("appearance.locale") }}</span>
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="view.locale"
                     :options="view.locales.map((item) => ({value: item.value, label: item.label}))"
+                    size="sm"
                     :aria-label="text('appearance.locale')"
                     data-first-run-locale
                     @update:model-value="(value) => emit('change', {key: 'locale', value: String(value)})"
