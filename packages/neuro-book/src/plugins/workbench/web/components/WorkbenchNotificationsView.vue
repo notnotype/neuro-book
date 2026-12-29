@@ -278,6 +278,7 @@ function openDetail(entry: CenterEntry): void {
 /* 移除是收拾用的，平时退后一档；触屏没有悬停，所以不藏起来。 */
 .notifications-view__remove {
     opacity: 0.6;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .notifications-view__row:hover .notifications-view__remove,

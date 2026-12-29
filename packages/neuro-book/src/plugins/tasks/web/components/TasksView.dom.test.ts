@@ -5,7 +5,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {computed, nextTick, ref, shallowRef} from "vue";
 
 import {provideText} from "nbook/shared/testing/text-port";
@@ -276,7 +276,7 @@ describe("TasksView", () => {
         for (const row of wrapper.findAll("[data-row]")) row.element.scrollIntoView = () => void scrolled.push(row.attributes("data-row") ?? null);
         fake.located.value = {row: "own:t.b"};
         await flushPromises();
-        expect(scrolled).toEqual(["own:t.b"]);
+        expect(scrolled[0]).toBe("own:t.b");
         expect(wrapper.findAll("[data-located]").map((row) => row.attributes("data-row"))).toEqual(["own:t.b"]);
     });
 
@@ -309,6 +309,59 @@ describe("TasksView", () => {
         const {wrapper} = mountView(fakeStore([]).store, fakeRows([project("p-z", "长夜", true), project("p-a", "雾港", false), project("p-b", "白昼", false)]).rows);
         // id 的先后与名字的先后相反：按 id 排会得到 p-a 在前。
         expect(wrapper.findAll("[data-group]").map((group) => group.attributes("data-group"))).toEqual(["project:p-z", "project:p-b", "project:p-a"]);
+    });
+});
+
+describe("TasksView 的定位时序", () => {
+    const proto = Element.prototype as {scrollIntoView: Element["scrollIntoView"]; getAnimations: Element["getAnimations"]};
+    const original = {scrollIntoView: proto.scrollIntoView, getAnimations: proto.getAnimations};
+    let scrolled: Array<string | undefined> = [];
+    beforeEach(() => {
+        scrolled = [];
+        proto.scrollIntoView = function scroll(this: Element) {
+            scrolled.push((this as HTMLElement).dataset.row);
+        };
+    });
+    afterEach(() => {
+        Object.assign(proto, original);
+    });
+
+    it("行到了、读取提示还没收起时，定位留到列表画出来再做", async () => {
+        const items = [task("t.a")];
+        const fake = fakeRows([app(items)]);
+        const arrived = fake.payload.value;
+        fake.payload.value = null;
+        const {wrapper} = mountView(fakeStore(items).store, fake.rows, ref(true));
+        await vi.waitFor(() => expect(wrapper.find("[data-tasks-loading]").exists()).toBe(true), {timeout: 5_000});
+        fake.payload.value = arrived;
+        fake.located.value = {row: "own:t.a"};
+        await flushPromises();
+        expect(wrapper.find("[data-tasks-loading]").exists()).toBe(true);
+        expect(scrolled).toEqual([]);
+        await vi.waitFor(() => expect(wrapper.find('[data-row="own:t.a"][data-located]').exists()).toBe(true), {timeout: 5_000});
+        expect(scrolled[0]).toBe("own:t.a");
+    });
+
+    it("收起的组展开后再滚一次；等展开时又来一次定位，旧的那次不再滚", async () => {
+        const items = [task("t.a"), task("t.b")];
+        const fake = fakeRows([app(items)]);
+        fake.rows.toggleGroup("app");
+        const {wrapper} = mountView(fakeStore(items).store, fake.rows);
+        const finish: Array<() => void> = [];
+        // 展开动画由用例结束：只有折叠内容那一层报出一段正在放的动画。
+        proto.getAnimations = function animations(this: Element) {
+            if (!this.classList.contains("nb-collapsible-content")) return [];
+            return [{finished: new Promise<void>((resolve) => finish.push(resolve))} as unknown as Animation];
+        };
+        fake.rows.toggleGroup("app");
+        fake.located.value = {row: "own:t.a"};
+        await vi.waitFor(() => expect(finish).toHaveLength(1), {timeout: 5_000});
+        expect(scrolled).toEqual(["own:t.a"]);
+        fake.located.value = {row: "own:t.b"};
+        await vi.waitFor(() => expect(finish).toHaveLength(2), {timeout: 5_000});
+        for (const done of finish) done();
+        await vi.waitFor(() => expect(scrolled).toEqual(["own:t.a", "own:t.b", "own:t.b"]), {timeout: 5_000});
+        expect(wrapper.findAll("[data-located]").map((row) => row.attributes("data-row"))).toEqual(["own:t.b"]);
     });
 });
 

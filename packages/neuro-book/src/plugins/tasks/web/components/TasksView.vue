@@ -136,15 +136,35 @@ const percentOf = (row: ListedRow): number | null => (row.progress === null ? nu
 
 const loading = useDelayedVisibility(() => props.context.visible.value && props.rows.payload.value === null && !props.rows.failed.value);
 
-/** 定位（同名 .md 的“交互”）：组由仓库展开，这里等它画出来再滚到那一行、垫一会儿底色。 */
+/**
+ * 定位（同名 .md 的“交互”）：组由仓库展开，这里滚到那一行、垫一会儿底色。先后有两处要等：
+ * - 行到了，“正在读取”可能还在它的最短停留里，列表没画出来：目标先留在 `pendingLocate`，读取提示收起后再用；
+ * - 组刚展开时高度还在长，第一次滚动只到得了此刻的底：展开动画结束后再滚一次。
+ * 等待期间来了新的定位或视图卸载，`currentLocate` 就不再是这一个，旧的不再滚。
+ */
 const rootEl = ref<HTMLElement | null>(null);
 const locatedRow = shallowRef<string | null>(null);
+let pendingLocate: {readonly row: string} | null = null;
+let currentLocate: {readonly row: string} | null = null;
 let locatedTimer: ReturnType<typeof setTimeout> | null = null;
-watch(() => props.rows.located.value, async (target) => {
-    if (target === null) return;
+
+const rowElement = (key: string): HTMLElement | undefined => [...(rootEl.value?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].find((row) => row.dataset.row === key);
+const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+/** 等这一行外面各层正在放的动画结束；被取消的也算结束。行里转圈、短条这类循环动画不在外层，不会等到。 */
+async function outerAnimationsSettled(element: HTMLElement): Promise<void> {
+    const running: Animation[] = [];
+    for (let node = element.parentElement; node !== null && node !== rootEl.value; node = node.parentElement) running.push(...(node.getAnimations?.() ?? []));
+    await Promise.allSettled(running.map((animation) => animation.finished));
+}
+
+async function reveal(target: {readonly row: string}): Promise<void> {
+    currentLocate = target;
     await nextTick();
-    const element = [...(rootEl.value?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].find((row) => row.dataset.row === target.row);
-    if (element === undefined) return;
+    // 组刚展开时，它的行可能晚一帧才挂上。
+    if (rowElement(target.row) === undefined) await nextFrame();
+    const element = rowElement(target.row);
+    if (currentLocate !== target || element === undefined) return;
     element.scrollIntoView({block: "nearest"});
     locatedRow.value = target.row;
     if (locatedTimer !== null) clearTimeout(locatedTimer);
@@ -152,8 +172,23 @@ watch(() => props.rows.located.value, async (target) => {
         locatedRow.value = null;
         locatedTimer = null;
     }, LOCATED_MS);
+    await nextFrame();
+    await outerAnimationsSettled(element);
+    if (currentLocate === target && element.isConnected) element.scrollIntoView({block: "nearest"});
+}
+
+watch(() => props.rows.located.value, (target) => {
+    pendingLocate = target;
+});
+watch([() => props.rows.located.value, loading], () => {
+    if (loading.value || pendingLocate === null) return;
+    const target = pendingLocate;
+    pendingLocate = null;
+    void reveal(target);
 });
 onBeforeUnmount(() => {
+    pendingLocate = null;
+    currentLocate = null;
     if (locatedTimer !== null) clearTimeout(locatedTimer);
 });
 const stopping = (row: ListedRow): boolean => props.rows.stopping.value.has(row.key);
