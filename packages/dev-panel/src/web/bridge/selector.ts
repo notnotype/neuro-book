@@ -45,7 +45,7 @@ function isUniqueSelector(doc: Document, selector: string, target: Element): boo
 
 export function isBridgeElement(el: Element | null): boolean {
     if (!el) return false;
-    return el.closest(`[${OVERLAY_ATTR}], [${ANSWER_ATTR}], [data-nbdev-marks-popover], [data-nbdev-opt-ui], [data-nbdev-lab-controls], .nbdev-mk-overlay`) !== null;
+    return el.closest(`[${OVERLAY_ATTR}], [${ANSWER_ATTR}], [data-nbdev-highlight-host], [data-nbdev-ref-tooltip], [data-nbdev-marks-popover], [data-nbdev-opt-ui], [data-nbdev-lab-controls], .nbdev-mk-overlay`) !== null;
 }
 
 /**
