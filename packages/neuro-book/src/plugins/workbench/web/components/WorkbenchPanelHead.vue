@@ -530,19 +530,26 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     gap: var(--space-1);
 }
 
+.workbench-panel-head__view-start {
+    min-width: 0;
+}
+
 .workbench-panel-head__view-side {
     display: flex;
     align-items: center;
     gap: var(--space-1);
     justify-self: start;
+    min-width: 0;
 }
 
 /*
  * 标题靠左的接管（`ViewHeadAlign` 的 `"start"`）：两侧不必等宽，标题与紧随其后的控件（`afterTitle`，例如 Bot 聊天的“聊天 | 委托单”）
  * 在左端连成一组，右端是视图的动作与框架按钮；没有 `afterTitle` 时标题占满中间，保留空白处可拖。
+ * 声明 inline-size 容器并允许左侧起始槽位收缩，供送进来的视图控件（如设定侧栏的 ViewSwitch）按头宽响应窄侧栏，避免把右端按钮顶出裁切。
  */
 .workbench-panel-head--view-start {
     position: relative;
+    container-type: inline-size;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -559,6 +566,12 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     background: var(--divider);
     content: "";
     pointer-events: none;
+}
+
+.workbench-panel-head--view-start .workbench-panel-head__view-side,
+.workbench-panel-head--view-start .workbench-panel-head__view-start {
+    flex: 0 1 auto;
+    min-width: 0;
 }
 
 .workbench-panel-head--view-start .workbench-panel-head__view-start:empty {
