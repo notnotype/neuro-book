@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "lab-batch1-verify",
+    "answerId": "20261229T052320526Z-794caa35",
+    "artifactVersion": 9,
+    "contentHash": "dc0f4ab0ce14f83d0c2872e84526ef413410e10e2fede7424af9398693e3407b",
+    "submittedAt": "2026-12-29T05:23:19.806Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t07-live-b1-v5": "revise"
+    },
+    "comments": {
+        "t07-live-b1-v5": "[图 1]你这个左右并排对照看的都是竖屏的，但我想左右并排对照看横屏的。或者提供一个更好的切换方法，能够让我频繁切换。\n\n还有，你看我这个图，这里为什么没有横屏的这个让我点啊？\n\n---\n我这里再问个问题：这个聊天用的是我们的nb agent ui组件吗？你不要单独造一个组件，直接用这个nb agent ui就行了，它这个做得比这个好一些。\n\n还有，NBA UI有一些东西这里好像没有实现。nb agent ui那里不是有多个视图吗？把样式改一下，实现一下就行了。下面这个Composor\n也是一样的。这个聊天的话，你就参考我们之前做过的nb agent ui那些东西来实现就行了。\n\n还有，模型选择这边还好，还有那个记忆文件这个地方，其他agent好像还在做吧？要不要等他们做完之后，再一起做这个实装呢？"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261229T052320526Z-794caa35/1.png",
+            "questionId": "t07-live-b1-v5",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 32396,
+            "width": 1013,
+            "height": 154
+        }
+    ]
+}
