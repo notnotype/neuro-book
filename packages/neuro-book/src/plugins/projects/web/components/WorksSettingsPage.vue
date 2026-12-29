@@ -4,7 +4,7 @@
  * 服务端实际会用的缺省目录（docs/specs/workbench/bookshelf.md 输出 21）。下面一行“启动时打开”，上次的作品或书架
  * （docs/specs/runtime/projects.md 的“启动时打开”）。
  */
-import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import type {SettingLayer, SettingsService} from "nbook/shared/settings";
@@ -132,11 +132,12 @@ async function pick(path: string): Promise<void> {
             :layer="layer"
             @write-failed="(failure) => emit('write-failed', {setting: 'startupOpen', code: failure.code, detail: failure.detail})"
         >
-            <SegmentedControl
+            <ChoiceGroup
                 :model-value="row.value as string"
                 :options="startupOptions"
                 size="sm"
                 :aria-label="row.label"
+                :describedby="row.describedby"
                 :disabled="row.disabled || writingStartup"
                 data-works-startup
                 @update:model-value="(value) => chooseStartup(value as 'last-work' | 'shelf')"
