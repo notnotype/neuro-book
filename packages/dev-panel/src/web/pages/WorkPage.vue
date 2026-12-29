@@ -7,7 +7,7 @@ import {renderInlineMarkdown, renderMarkdown} from "../host/markdown.js";
 import {taskPeekHref} from "../host/peek.js";
 import {emptyExpansion, MAX_EXPANDED, toggleExpansion, type TaskTableDetail} from "../host/task-expand.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
-import {docHref, editHref, newHref, sessionHref} from "../host/routes.js";
+import {docHref, editHref, newHref, sessionHref, swarmHref} from "../host/routes.js";
 import {useStatusChange} from "../host/status-change.js";
 import type {Meta, TaskPageData, WorkView} from "../host/types.js";
 import ActionLink from "../parts/ActionLink.vue";
@@ -96,6 +96,7 @@ const currentHtml = computed<Record<string, string>>(() => Object.fromEntries((w
     <PageShell :crumbs="[{label: '首页', href: '/'}, {label: workLabel(props.workId)}]" :title="work.data.value?.title ?? props.workId" @navigate="navigate">
         <template v-if="work.data.value" #status><StatusChip :status="work.data.value.status" size="md" /></template>
         <template v-if="work.data.value" #actions>
+            <ActionLink v-if="work.data.value.hasSwarm" :href="swarmHref(work.data.value.workId)" icon="i-lucide-network" @navigate="navigate">蜂群总控面板</ActionLink>
             <StatusSwitch :status="work.data.value.status.value" :options="WORK_STATUSES" :subject="workLabel(work.data.value.workId)" :disabled-reason="writeBlocked" :pending="status.write.pending.value" :slow-text="status.write.slowText.value" @confirm="status.change" />
             <template v-if="!writeBlocked">
                 <ActionLink :href="editHref(work.data.value.readmePath)" icon="i-lucide-pencil" @navigate="navigate">编辑 README</ActionLink>

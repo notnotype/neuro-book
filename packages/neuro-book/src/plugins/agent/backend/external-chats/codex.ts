@@ -8,14 +8,14 @@ import {homedir} from "node:os";
 import type {ToolImage} from "@notnotype/nb-harness/kernel/contracts";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {resolveRuntime} from "../../shared/external-chats";
+import {applyExternalModelSettings, resolveRuntime} from "../../shared/external-chats";
 import type {ChatEvent, ChatFailure, ChatFailureCode, CodexCatalog, CodexModel, CodexOverview, CodexUsage, RuntimePick} from "../../shared/external-chats";
 import {headOf} from "../external/text";
 import {EMBEDDED_MCP_SERVER, externalInstructions, isNeurobookMcpServer} from "./driver";
 import type {ExternalRuntimeDriver, OpenSessionInput, OpenSessionResult, StartTurnInput, TurnSink} from "./driver";
 import type {TurnInputPart} from "./media";
-import {locateCodex, startCodex} from "./process";
-import type {CodexProcess} from "./process";
+import {locateCodex, spawnOfficialLogin, startCodex} from "./process";
+import type {CodexProcess, OfficialLoginRun} from "./process";
 import {asObject, CodexRpcError} from "./rpc";
 import type {JsonObject} from "./rpc";
 
@@ -380,15 +380,27 @@ async function readCatalog(codex: CodexProcess, account: boolean): Promise<{read
     return {catalog: {models, configured}, complete};
 }
 
-function resolveCodexPick(catalog: CodexCatalog, catalogComplete: boolean, picks: readonly RuntimePick[]): RuntimePick {
+function resolveCodexPick(
+    rawCatalog: CodexCatalog,
+    effectiveCatalog: CodexCatalog,
+    catalogComplete: boolean,
+    overrides: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>>,
+    picks: readonly RuntimePick[],
+): RuntimePick {
     if (!catalogComplete) {
-        const explicitModel = picks.map((pick) => pick.model).find((model) => model !== null) ?? catalog.configured.model;
-        if (explicitModel !== null && !catalog.models.some((item) => item.id === explicitModel)) {
-            const explicitEffort = picks.map((pick) => pick.effort).find((effort) => effort !== null) ?? catalog.configured.effort;
-            return {model: explicitModel, effort: explicitEffort ?? null};
+        const explicitModel = picks.map((pick) => pick.model).find((model) => model !== null) ?? effectiveCatalog.configured.model;
+        if (
+            explicitModel !== null
+            && overrides[explicitModel]?.enabled !== false
+            && !rawCatalog.models.some((item) => item.id === explicitModel)
+        ) {
+            const explicitEffort = picks.map((pick) => pick.effort).find((effort) => effort !== null)
+                ?? overrides[explicitModel]?.defaultEffort
+                ?? effectiveCatalog.configured.effort;
+            return {model: explicitModel, effort: explicitEffort || null};
         }
     }
-    return resolveRuntime(catalog, picks);
+    return resolveRuntime(effectiveCatalog, picks);
 }
 
 function retireTurnId(connection: CodexConnection, threadId: string, turnId: string | null): void {
@@ -418,12 +430,36 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
 
     #connecting: Promise<PreparedCodex> | null = null;
     #connection: CodexConnection | null = null;
+    #loginPromise: Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> | null = null;
+    #loginRun: OfficialLoginRun | null = null;
     /** 最近一次起来的那个程序是什么版本：没登录时进程已经关了，设置页照样写得出。 */
     #version: {readonly executable: string; readonly version: string | null} | null = null;
     #cancelIdle: () => void = () => undefined;
     #stopping = false;
 
     constructor(private readonly options: CodexDriverOptions) {}
+
+    login(): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> {
+        if (this.#stopping) return Promise.resolve({ok: false, failure: {code: "start-failed"}});
+        return (this.#loginPromise ??= this.#runLogin().finally(() => {
+            this.#loginPromise = null;
+        }));
+    }
+
+    async #runLogin(): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> {
+        const located = await locateCodex(this.options.executable(), this.options.env);
+        if (this.#stopping) return {ok: false, failure: {code: "start-failed"}};
+        if (located.executable === null) return {ok: false, failure: {code: located.failure}};
+        const run = spawnOfficialLogin(located.executable, ["login"], {cwd: homedir(), env: this.options.env, clock: this.options.clock});
+        this.#loginRun = run;
+        try {
+            const outcome = await run.result;
+            if (outcome.ok && !this.#stopping) this.closeWhenIdle();
+            return outcome;
+        } finally {
+            if (this.#loginRun === run) this.#loginRun = null;
+        }
+    }
 
     async prepare(): Promise<{readonly ok: true; readonly catalog: CodexCatalog} | {readonly ok: false; readonly failure: ChatFailure}> {
         const prepared = await this.#ready();
@@ -470,7 +506,12 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
         const prepared = await this.#connect();
         if (!prepared.ok) return prepared;
         const {connection} = prepared;
-        const pick = resolveCodexPick(connection.catalog, connection.catalogComplete, [input.chatPick, input.defaults]);
+        const overrides = input.modelOverrides ?? {};
+        const effectiveCatalog = applyExternalModelSettings(connection.catalog, overrides);
+        if (connection.catalog.models.length > 0 && effectiveCatalog.models.length === 0) {
+            return {ok: false, failure: {code: "model-unavailable"}};
+        }
+        const pick = resolveCodexPick(connection.catalog, effectiveCatalog, connection.catalogComplete, overrides, [input.chatPick, input.defaults]);
         const existingId = input.existingSessionId;
         const existingEntry = existingId === null ? undefined : connection.threads.get(existingId);
         const needsReopen = input.forceReopen === true
@@ -478,7 +519,7 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
             || (existingEntry !== undefined && existingEntry.cwd !== input.cwd);
 
         if (existingId !== null && existingEntry?.chatId === input.chatId && !needsReopen) {
-            return {ok: true, sessionId: existingId, catalog: connection.catalog, pick};
+            return {ok: true, sessionId: existingId, catalog: effectiveCatalog, pick};
         }
 
         const {rpc} = connection.process;
@@ -520,7 +561,7 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
             return {ok: false, failure: {code: "memory-not-isolated", detail: error instanceof Error ? error.message : String(error)}};
         }
         connection.threads.set(thread, {chatId: input.chatId, cwd: input.cwd});
-        return {ok: true, sessionId: thread, catalog: connection.catalog, pick};
+        return {ok: true, sessionId: thread, catalog: effectiveCatalog, pick};
     }
 
     async startTurn({chatId, sessionId, text: promptText, parts, pick, sink}: StartTurnInput): Promise<void> {
@@ -663,10 +704,16 @@ export class CodexRuntimeDriver implements ExternalRuntimeDriver {
         this.#stopping = true;
         const connection = this.#connection;
         const connecting = this.#connecting;
+        const loginRun = this.#loginRun;
+        const loginPromise = this.#loginPromise;
         this.#connection = null;
+        this.#loginRun = null;
         this.#cancelIdle();
-        await connection?.process.terminate();
-        await connecting;
+        await Promise.all([
+            connection?.process.terminate(),
+            loginRun?.terminate(),
+        ]);
+        await Promise.all([connecting, loginPromise]);
     }
 
     // ─── 内部 ───────────────────────────────────────────────────────────

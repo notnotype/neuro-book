@@ -81,6 +81,8 @@ export interface ExternalChatsOptions {
     readonly antigravityExecutable?: () => string;
     /** 设置里 Antigravity 新对话默认用的模型与思考等级。 */
     readonly antigravityDefaults?: () => RuntimePick;
+    /** 设置里各外部引擎的逐模型开关与单模型默认思考档覆盖。 */
+    readonly modelOverrides?: (runtime: ExternalRuntime) => Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>>;
     /** NeuroBook 的 MCP 入口此刻的地址；服务端还没在听时为 null。 */
     readonly endpoint: () => string | null;
     readonly toolTimeoutSeconds: number;
@@ -108,6 +110,7 @@ interface Turn {
     /** 接纳这一轮时同步拍下的对话选择与设置默认，避免启动期间并发 `configure` 或改设置篡改本轮或被本轮反写覆盖。 */
     readonly frozenChatPick: RuntimePick;
     readonly frozenDefaults: RuntimePick;
+    readonly frozenModelOverrides: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>>;
     readonly hadExplicitModel: boolean;
     readonly hadExplicitEffort: boolean;
     /** 已经由自己的 MCP 写下结果的条目：引擎随后报的同一个结果不再写。 */
@@ -222,6 +225,10 @@ export class ExternalChats {
     #defaults(runtime: ExternalRuntime): RuntimePick {
         if (runtime === "antigravity") return this.options.antigravityDefaults?.() ?? NO_PICK;
         return this.options.defaults();
+    }
+
+    #modelOverrides(runtime: ExternalRuntime): Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>> {
+        return this.options.modelOverrides?.(runtime) ?? {};
     }
 
     async #resolveProjectBinding(project: string | null): Promise<ProjectBindingResult> {
@@ -358,6 +365,11 @@ export class ExternalChats {
         return this.#driver(runtime).overview(reconnect);
     }
 
+    /** 受控拉起所选引擎的官方命令行登录，不读写凭据、不反代。 */
+    login(runtime: ExternalRuntime = "codex"): Promise<{readonly ok: true} | {readonly ok: false; readonly failure: ChatFailure}> {
+        return this.#driver(runtime).login();
+    }
+
     async send(
         chat: string,
         text: string,
@@ -386,6 +398,7 @@ export class ExternalChats {
             cancelTimer: () => undefined,
             frozenChatPick: pickOf(currentHeader),
             frozenDefaults: this.#defaults(currentHeader.runtime),
+            frozenModelOverrides: this.#modelOverrides(currentHeader.runtime),
             hadExplicitModel: currentHeader.model !== undefined,
             hadExplicitEffort: currentHeader.effort !== undefined,
             answered: new Set(),
@@ -463,6 +476,7 @@ export class ExternalChats {
             forceReopen,
             chatPick: turn.frozenChatPick,
             defaults: turn.frozenDefaults,
+            modelOverrides: turn.frozenModelOverrides,
             toolTimeoutSeconds: this.options.toolTimeoutSeconds,
             acquireMcpAccess: () => {
                 const currentEndpoint = this.options.endpoint();

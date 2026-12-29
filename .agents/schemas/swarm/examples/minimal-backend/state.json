@@ -1,0 +1,304 @@
+{
+  "$schema": "../../swarm-state.schema.json",
+  "schemaVersion": "swarm.state/v1",
+  "swarmId": "minimal-backend-refactor",
+  "runId": "run-minimal-backend-seed",
+  "title": "最小非 UI / 非 Orca 通用后端重构蜂群样例",
+  "projectName": "acme-billing-service",
+  "topologyRevision": 1,
+  "policyDigest": "sha256:49f3da0abee55c0860dd3baf9330423f6cb31a136c0e812667701f816c06bf4d",
+  "stateRevision": 3,
+  "updatedAt": "2026-12-29T05:40:00Z",
+  "lifecyclePhase": "standby",
+  "integrationBranch": {
+    "name": "integration/billing-v2",
+    "worktreeName": "wt-billing-integration",
+    "headSha": "1111111",
+    "coreVersion": 0,
+    "mergedNodeIds": [],
+    "mergeQueue": []
+  },
+  "cockpit": {
+    "agents": {
+      "active": 0,
+      "starting": 0,
+      "externalObserved": 0,
+      "systemReservedUnused": 2,
+      "availableForNewDispatch": 0,
+      "effectiveCap": 2,
+      "hardCap": 8,
+      "standby": 4,
+      "paused": 0,
+      "needsOwner": 0
+    },
+    "budget": {
+      "totalCalls": 64,
+      "spentCalls": 0,
+      "reservedCalls": 0,
+      "availableCalls": 64,
+      "pools": {
+        "mainline": {
+          "allocated": 45,
+          "spent": 0,
+          "reserved": 0,
+          "available": 45
+        },
+        "rework": {
+          "allocated": 13,
+          "spent": 0,
+          "reserved": 0,
+          "available": 13
+        },
+        "dynamicReserve": {
+          "allocated": 6,
+          "spent": 0,
+          "reserved": 0,
+          "available": 6
+        }
+      },
+      "auditBudget": {
+        "allocated": 4,
+        "spent": 0,
+        "reserved": 0,
+        "available": 4
+      },
+      "historicalImport": null
+    },
+    "hostTelemetry": {
+      "sampledAt": "2026-12-29T05:40:00Z",
+      "stale": false,
+      "cpuCores": 4,
+      "totalMemoryGiB": 8,
+      "availableMemoryGiB": 5,
+      "swapTotalGiB": 4,
+      "swapUsedGiB": 0.2,
+      "swapGrowthMiBPerMin": 0,
+      "load1m": 1.2,
+      "load5m": 1.1,
+      "load15m": 1,
+      "limitingGate": "hardCap"
+    },
+    "permits": {
+      "buildTypecheck": {
+        "inUse": 0,
+        "suspectCount": 0,
+        "limit": 1,
+        "leases": []
+      },
+      "browserPreview": {
+        "inUse": 0,
+        "suspectCount": 0,
+        "limit": 1,
+        "leases": []
+      }
+    },
+    "quotas": [],
+    "auditSummary": {
+      "greenCount": 0,
+      "yellowCount": 0,
+      "redCount": 0,
+      "activeVetoCount": 0
+    }
+  },
+  "teams": [
+    {
+      "teamId": "T0-core",
+      "name": "Shared Domain Core",
+      "tier": 0,
+      "status": "standby",
+      "allocatedCalls": 8,
+      "spentCalls": 0,
+      "reservedCalls": 0,
+      "activeAgents": 0,
+      "nodeIds": [
+        "N0-types"
+      ]
+    },
+    {
+      "teamId": "T1-services",
+      "name": "Orthogonal Services",
+      "tier": 1,
+      "status": "standby",
+      "allocatedCalls": 14,
+      "spentCalls": 0,
+      "reservedCalls": 0,
+      "activeAgents": 0,
+      "nodeIds": [
+        "N1-invoices",
+        "N2-ledger"
+      ]
+    },
+    {
+      "teamId": "T2-verify",
+      "name": "Integration Gate",
+      "tier": 2,
+      "status": "standby",
+      "allocatedCalls": 4,
+      "spentCalls": 0,
+      "reservedCalls": 0,
+      "activeAgents": 0,
+      "nodeIds": [
+        "N3-final-gate"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "nodeId": "N0-types",
+      "title": "Shared Money & Currency Types",
+      "parentTeamId": "T0-core",
+      "tier": 0,
+      "wave": "Wave-1",
+      "kind": "core",
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "not_queued",
+      "canonicalDependsOn": [],
+      "blockedReasons": [],
+      "activeSeats": 0,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
+      "maxReflectionRounds": 3,
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
+      "lastHeartbeatAt": null,
+      "stalledSince": null,
+      "visualEvidence": null
+    },
+    {
+      "nodeId": "N1-invoices",
+      "title": "Invoice Generator Service",
+      "parentTeamId": "T1-services",
+      "tier": 1,
+      "wave": "Wave-2",
+      "kind": "domain",
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "N0-types"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 N0-types 合入总装分支"
+        }
+      ],
+      "activeSeats": 0,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
+      "maxReflectionRounds": 3,
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
+      "lastHeartbeatAt": null,
+      "stalledSince": null,
+      "visualEvidence": null
+    },
+    {
+      "nodeId": "N2-ledger",
+      "title": "Double-Entry Ledger Service",
+      "parentTeamId": "T1-services",
+      "tier": 1,
+      "wave": "Wave-2",
+      "kind": "domain",
+      "deliverableKind": "product",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "N0-types"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 N0-types 合入总装分支"
+        }
+      ],
+      "activeSeats": 0,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
+      "maxReflectionRounds": 3,
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
+      "lastHeartbeatAt": null,
+      "stalledSince": null,
+      "visualEvidence": null
+    },
+    {
+      "nodeId": "N3-final-gate",
+      "title": "Final Integration Gate",
+      "parentTeamId": "T2-verify",
+      "tier": 2,
+      "wave": "Wave-3",
+      "kind": "gate",
+      "deliverableKind": "gate",
+      "executionStatus": "standby",
+      "integrationStatus": "blocked_by_deps",
+      "canonicalDependsOn": [
+        "N0-types",
+        "N1-invoices",
+        "N2-ledger"
+      ],
+      "blockedReasons": [
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 N0-types 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 N1-invoices 合入总装分支"
+        },
+        {
+          "kind": "dependency",
+          "detail": "等待前置节点 N2-ledger 合入总装分支"
+        }
+      ],
+      "activeSeats": 0,
+      "callsSpent": 0,
+      "callsReserved": 0,
+      "reflectionRound": 0,
+      "maxReflectionRounds": 2,
+      "executionRef": {
+        "runtime": "none",
+        "branch": null,
+        "workspace": null,
+        "refId": null,
+        "attempt": null
+      },
+      "lastHeartbeatAt": null,
+      "stalledSince": null,
+      "visualEvidence": null
+    }
+  ],
+  "notifications": [],
+  "handoffSlices": [],
+  "changeRequests": [],
+  "ownerCommands": [],
+  "recentEvents": [
+    {
+      "eventId": 1,
+      "at": "2026-12-29T05:40:00Z",
+      "level": "info",
+      "category": "lifecycle",
+      "nodeId": null,
+      "message": "初始化蜂群 Run run-minimal-backend-seed（standby 待命态，topology rev 1）"
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import {Badge, Input, Select, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue";
 import {statusDisplay, taskLabel, workLabel, type Tone} from "../host/format.js";
 import {arrangeNavWorks, entryActive, foldNavTasks, NAV_ARRANGES, NAV_GROUPS, NAV_RECENT_DAYS, type NavArrange, type NavCount} from "../host/nav.js";
-import {isPlainClick, taskHref, workHref} from "../host/routes.js";
+import {isPlainClick, swarmHref, taskHref, workHref} from "../host/routes.js";
 import type {OverviewWork} from "../host/types.js";
 
 /** 面板的导航：上段固定入口、下段单独滚动的 Work 树；桌面左栏与手机抽屉共用。契约见同名 .md。 */
@@ -52,10 +52,17 @@ function branchesOf(works: readonly OverviewWork[]): Branch[] {
         const open = isOpen(work.workId);
         const fold = foldNavTasks(work.tasks, props.current.workId === work.workId ? props.current.taskId : null);
         const showAll = allTasksOpen.value[work.workId] === true;
-        const tasks = open ? (showAll ? work.tasks : fold.shown).map((task): Row => {
-            const taskPath = taskHref(work.workId, task.taskId);
-            return {...IDLE_ROW, key: `t:${work.workId}/${task.taskId}`, kind: "task", workId: work.workId, href: taskPath, number: taskLabel(task.taskId), title: task.title ?? task.taskId, current: props.current.path === taskPath, ancestor: props.current.path !== taskPath && props.current.workId === work.workId && props.current.taskId === task.taskId};
-        }) : [];
+        const swarmPath = swarmHref(work.workId);
+        const swarmRow: Row[] = open && work.hasSwarm
+            ? [{...IDLE_ROW, key: `s:${work.workId}`, kind: "task", workId: work.workId, href: swarmPath, number: "蜂群", title: "蜂群总控面板", current: props.current.path === swarmPath, ancestor: false}]
+            : [];
+        const tasks = open ? [
+            ...swarmRow,
+            ...(showAll ? work.tasks : fold.shown).map((task): Row => {
+                const taskPath = taskHref(work.workId, task.taskId);
+                return {...IDLE_ROW, key: `t:${work.workId}/${task.taskId}`, kind: "task", workId: work.workId, href: taskPath, number: taskLabel(task.taskId), title: task.title ?? task.taskId, current: props.current.path === taskPath, ancestor: props.current.path !== taskPath && props.current.workId === work.workId && props.current.taskId === task.taskId};
+            }),
+        ] : [];
         const foldRow: Row | null = open && fold.folded > 0 ? {...IDLE_ROW, key: `f:${work.workId}`, kind: "fold", workId: work.workId, href: "", number: "", title: showAll ? "收起一部分 Task" : `其余 ${fold.folded} 个 Task`, open: showAll} : null;
         const status = statusDisplay(work.status);
         return {work: {key: `w:${work.workId}`, kind: "work", workId: work.workId, href, number: workLabel(work.workId), title: work.title ?? work.workId, current: props.current.path === href, ancestor: props.current.path !== href && props.current.workId === work.workId, open, tone: status.tone, marked: status.marked, statusText: status.label, waiting: work.waiting, moving: work.activeLeases.length > 0}, tasks, fold: foldRow};

@@ -22,7 +22,7 @@ export const ExternalRuntimeSchema = Type.Unsafe<ExternalRuntime>(Type.Union(ext
 
 export const externalAccountKinds = ["chatgpt", "google", "gcp", "api-key", "other"] as const;
 export type ExternalAccountKind = (typeof externalAccountKinds)[number];
-const ExternalAccountKindSchema = Type.Unsafe<ExternalAccountKind>(Type.Union(externalAccountKinds.map((kind) => Type.Literal(kind))));
+export const ExternalAccountKindSchema = Type.Unsafe<ExternalAccountKind>(Type.Union(externalAccountKinds.map((kind) => Type.Literal(kind))));
 
 /** `prepare` 的失败与一轮出错的原因用同一组码（失败与恢复的表）。 */
 export const chatFailures = [
@@ -42,7 +42,7 @@ export const chatFailures = [
 ] as const;
 export type ChatFailureCode = (typeof chatFailures)[number];
 
-const FailureSchema = Type.Object({
+export const FailureSchema = Type.Object({
     code: Type.Unsafe<ChatFailureCode>(Type.Union(chatFailures.map((code) => Type.Literal(code)))),
     /** Codex 的原话，只进“详情”。 */
     detail: Type.Optional(Type.String()),
@@ -69,8 +69,27 @@ export const RuntimePickSchema = Type.Object({model: Nullable, effort: Nullable}
 export type RuntimePick = Static<typeof RuntimePickSchema>;
 
 /** Codex 给的模型清单与用户在 Codex 自己的配置里写的那一份。用自己的服务商（不是 OpenAI 账号）时清单为空。 */
-const CodexCatalogSchema = Type.Object({models: Type.Array(CodexModelSchema), configured: RuntimePickSchema}, {additionalProperties: false});
+export const CodexCatalogSchema = Type.Object({models: Type.Array(CodexModelSchema), configured: RuntimePickSchema}, {additionalProperties: false});
 export type CodexCatalog = Static<typeof CodexCatalogSchema>;
+
+/** 按用户在设置页里的逐模型开关与默认思考档过滤并覆盖外部引擎清单；全部被关掉时交回空模型列表。 */
+export function applyExternalModelSettings(
+    catalog: CodexCatalog,
+    overrides: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>>,
+): CodexCatalog {
+    const models = catalog.models
+        .filter((model) => overrides[model.id]?.enabled !== false)
+        .map((model) => {
+            const preferred = overrides[model.id]?.defaultEffort;
+            if (preferred === undefined || preferred === "") return model;
+            if (!model.efforts.includes(preferred)) return model;
+            return {...model, defaultEffort: preferred};
+        });
+    const configuredModel = catalog.configured.model !== null && overrides[catalog.configured.model]?.enabled === false
+        ? null
+        : catalog.configured.model;
+    return {models, configured: {...catalog.configured, model: configuredModel}};
+}
 
 /**
  * 实际用哪个模型与思考等级：`picks` 从最优先的来源排起（这场对话选的、设置里的默认），最后是 Codex 自己的配置与清单的缺省项。
@@ -88,7 +107,7 @@ export function resolveRuntime({models, configured}: CodexCatalog, picks: readon
  * 套餐额度：`limits` 一项是一组限额，第一项是 Codex 的主限额（没有名字），其余是个别模型另算的。窗口多长由 `minutes` 说（300 是 5 小时，
  * 10080 是一周），各套餐不一样，不能写死。`none`：这个账号没有套餐额度（按 API 用量计费等）；`failed`：这次没有取到。
  */
-const CodexUsageSchema = Type.Union([
+export const CodexUsageSchema = Type.Union([
     Type.Object({
         state: Type.Literal("ready"),
         limits: Type.Array(Type.Object({
@@ -212,6 +231,13 @@ const methods = {
     },
     /** 设置页与额度弹层看的全貌。`reconnect`：该引擎没有对话在跑时先重启进程，刚装的版本、刚换的账号才认得到。 */
     overview: {input: Type.Object({reconnect: Type.Boolean(), runtime: Type.Optional(ExternalRuntimeSchema)}, {additionalProperties: false}), output: CodexOverviewSchema, effect: "write", errors: Stopping},
+    /** 受控拉起本机官方程序的登录命令（`codex login` / `agy login`），不反代、不读写凭据；结束后关闭空闲旧连接供重检。 */
+    login: {
+        input: RuntimeInput,
+        output: Type.Union([Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}), Type.Object({ok: Type.Literal(false), failure: FailureSchema}, {additionalProperties: false})]),
+        effect: "write",
+        errors: Stopping,
+    },
     list: {input: None, output: Type.Object({items: Type.Array(ChatItemSchema)}, {additionalProperties: false}), effect: "read"},
     create: {
         input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput)}, {additionalProperties: false}),

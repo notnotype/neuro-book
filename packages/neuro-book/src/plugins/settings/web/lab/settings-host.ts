@@ -17,8 +17,8 @@ import type {ContributionDescriptor, ContributionHandle, EntryState, RevokeReaso
 import {SETTINGS_CHOICES_POINT, SETTINGS_PAGES_POINT, SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/contracts";
 import type {SettingsChoicesDeclaration, SettingsPageDeclaration, SettingsSectionDeclaration} from "nbook/plugins/settings/shared/contracts";
 import {createSettingsInstance} from "nbook/plugins/settings/shared/instance";
-import {completeSectionDeclaration} from "nbook/plugins/settings/shared/sections";
-import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
+import {completePageDeclaration, completeSectionDeclaration} from "nbook/plugins/settings/shared/sections";
+import type {WrittenSettingsPageDeclaration, WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 import {acceptedSettingOf} from "nbook/plugins/settings/shared/point";
 import type {SettingsInstance} from "nbook/plugins/settings/shared/instance";
 import type {AcceptedSetting} from "nbook/plugins/settings/shared/layers";
@@ -53,12 +53,20 @@ export interface HostLayer {
 /** 场景里的分区：list 来自 `settings.sections`，page 来自 `settings.pages`。 */
 export type HostSection =
     | {readonly id: string; readonly plugin: string; readonly kind: "list"; readonly declaration: WrittenSettingsSectionDeclaration}
-    | {readonly id: string; readonly plugin: string; readonly kind: "page"; readonly declaration: SettingsPageDeclaration};
+    | {readonly id: string; readonly plugin: string; readonly kind: "page"; readonly declaration: WrittenSettingsPageDeclaration};
+
+export interface HostCatalogEntry {
+    readonly plugin: string;
+    readonly catalogs: Parameters<ReturnType<typeof createHostTextEngine>["register"]>[1];
+    readonly source: Parameters<ReturnType<typeof createHostTextEngine>["register"]>[2];
+}
 
 export interface SettingsHostOptions {
     /** 已接受的配置项：声明者插件与定义。 */
     readonly settings: ReadonlyArray<{readonly plugin: string; readonly definition: SettingDefinition<unknown>}>;
     readonly sections: ReadonlyArray<HostSection>;
+    /** 额外注册进宿主翻译引擎的插件消息目录。 */
+    readonly catalogs?: ReadonlyArray<HostCatalogEntry>;
     /** 选项提供者：id 与贡献它的插件（贡献在插件的 `browser` 入口上）。 */
     readonly choices?: ReadonlyArray<{readonly id: string; readonly plugin: string}>;
     /** 各插件 `browser` 入口声明的激活事件；没给的插件不声明。 */
@@ -150,7 +158,11 @@ export function createSettingsHost(options: SettingsHostOptions): SettingsHost {
         const written = {capability: SETTINGS_SECTIONS_POINT, id: section.id, plugin: section.plugin, entry: null, location: "browser", declaration: section.declaration} as const;
         return [{...written, declaration: completeSectionDeclaration(written) as SettingsSectionDeclaration}];
     });
-    const pages: ContributionDescriptor<SettingsPageDeclaration>[] = options.sections.flatMap((section) => section.kind === "page" ? [{capability: SETTINGS_PAGES_POINT, id: section.id, plugin: section.plugin, entry: "browser", location: "browser", declaration: section.declaration}] : []);
+    const pages: ContributionDescriptor<SettingsPageDeclaration>[] = options.sections.flatMap((section) => {
+        if (section.kind !== "page") return [];
+        const written = {capability: SETTINGS_PAGES_POINT, id: section.id, plugin: section.plugin, entry: "browser", location: "browser", declaration: section.declaration} as const;
+        return [{...written, declaration: completePageDeclaration(written) as SettingsPageDeclaration}];
+    });
     // 触发激活事件交给场景；内核的“已触发”结果在这里只用作诊断，场景自己决定交付。
     const trigger = async (event: string): Promise<TriggerActivationResult> => {
         onTrigger(event);
@@ -188,6 +200,9 @@ export function createSettingsHost(options: SettingsHostOptions): SettingsHost {
     engine.register("nbook.settings", settingsCatalogs.catalogs, settingsCatalogs.source);
     // 场景里的主题、明暗两项是 nbook.workbench 的配置项，标题与选项的文字在它的目录里。
     engine.register("nbook.workbench", workbenchCatalogs.catalogs, workbenchCatalogs.source);
+    for (const extra of options.catalogs ?? []) {
+        engine.register(extra.plugin, extra.catalogs, extra.source);
+    }
     const settingsWindow = createSettingsWindow({
         source,
         settings: service("nbook.settings"),

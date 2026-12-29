@@ -71,8 +71,10 @@ describe("标签页标题（2e）", () => {
             pageTitle(route("edit", "编辑", {}, {path: "a/b/README.md"}), works),
             pageTitle(route("search", "搜索", {}, {q: "滚动"}), works),
             pageTitle(route("runs", "在跑"), works),
+            pageTitle(route("swarm", "蜂群总控", {workId: "w00022-dev-panel"}), works),
+            pageTitle(route("swarm", "蜂群总控", {workId: "w00022-dev-panel"}), null),
             pageTitle(route(null, null), works),
-        ]).toEqual(["首页 · nbdev", "开发者面板 · nbdev", "面板界面打磨 · nbdev", "w00022-dev-panel/t15-ui-polish · nbdev", "uxq · nbdev", "AGENTS.md · nbdev", "文档 · nbdev", "编辑 README.md · nbdev", "搜索 滚动 · nbdev", "在跑 · nbdev", "nbdev"]);
+        ]).toEqual(["首页 · nbdev", "开发者面板 · nbdev", "面板界面打磨 · nbdev", "w00022-dev-panel/t15-ui-polish · nbdev", "uxq · nbdev", "AGENTS.md · nbdev", "文档 · nbdev", "编辑 README.md · nbdev", "搜索 滚动 · nbdev", "在跑 · nbdev", "开发者面板 · 蜂群总控 · nbdev", "w00022-dev-panel · 蜂群总控 · nbdev", "nbdev"]);
     });
 });
 

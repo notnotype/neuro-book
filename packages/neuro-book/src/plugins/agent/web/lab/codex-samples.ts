@@ -18,7 +18,8 @@ export type CodexSample =
     | "several"
     | "antigravity-ready"
     | "antigravity-logged-out"
-    | "antigravity-gcp";
+    | "antigravity-gcp"
+    | "antigravity-usage-failed";
 
 const READY: CodexOverview = {
     executable: "/usr/local/bin/codex",
@@ -27,9 +28,9 @@ const READY: CodexOverview = {
     account: {kind: "chatgpt", email: "writer@example.com", plan: "plus"},
     catalog: {
         models: [
-            {id: "gpt-6-luna", name: "GPT-6 Luna", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", isDefault: true},
-            {id: "gpt-6-sol", name: "GPT-6 Sol", efforts: ["medium", "high"], defaultEffort: "high", isDefault: false},
-            {id: "gpt-6-mini", name: "GPT-6 Mini", efforts: [], defaultEffort: null, isDefault: false},
+            {id: "gpt-6-luna", name: "GPT-6 Luna", supportsImages: true, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", isDefault: true},
+            {id: "gpt-6-sol", name: "GPT-6 Sol", supportsImages: true, efforts: ["medium", "high"], defaultEffort: "high", isDefault: false},
+            {id: "gpt-6-mini", name: "GPT-6 Mini", supportsImages: false, efforts: [], defaultEffort: null, isDefault: false},
         ],
         configured: {model: null, effort: null},
     },
@@ -44,10 +45,10 @@ const ANTIGRAVITY_READY: CodexOverview = {
     account: {kind: "google", email: "author@example.com", plan: "Google AI Ultra"},
     catalog: {
         models: [
-            {id: "gemini-4-neon", name: "Gemini Neon", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high", isDefault: true},
-            {id: "gemini-4-carbon", name: "Gemini Carbon", efforts: ["low", "medium", "high"], defaultEffort: "medium", isDefault: false},
-            {id: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)", efforts: [], defaultEffort: null, isDefault: false},
-            {id: "claude-opus-5-5", name: "Claude Opus 5.5", efforts: ["low", "medium", "high"], defaultEffort: "high", isDefault: false},
+            {id: "gemini-4-neon", name: "Gemini Neon", supportsImages: true, efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high", isDefault: true},
+            {id: "gemini-4-carbon", name: "Gemini Carbon", supportsImages: true, efforts: ["low", "medium", "high"], defaultEffort: "medium", isDefault: false},
+            {id: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)", supportsImages: false, efforts: [], defaultEffort: null, isDefault: false},
+            {id: "claude-opus-5-5", name: "Claude Opus 5.5", supportsImages: true, efforts: ["low", "medium", "high"], defaultEffort: "high", isDefault: false},
         ],
         configured: {model: null, effort: null},
     },
@@ -90,5 +91,6 @@ export function codexOverviewSample(sample: CodexSample = "ready"): CodexOvervie
         case "antigravity-ready": return ANTIGRAVITY_READY;
         case "antigravity-logged-out": return unusable(ANTIGRAVITY_READY, {failure: {code: "not-logged-in"}});
         case "antigravity-gcp": return {...ANTIGRAVITY_READY, account: {kind: "gcp", email: null, plan: null}, usage: {state: "none"}};
+        case "antigravity-usage-failed": return {...ANTIGRAVITY_READY, usage: {state: "failed", detail: "timeout"}};
     }
 }
