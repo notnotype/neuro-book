@@ -20,12 +20,31 @@ export function isEditableTarget(target: ShortcutTarget): boolean {
     return target.isContentEditable || target.closest(".xterm") !== null;
 }
 
-/** 这次按键要不要把焦点挪到搜索框。 */
+/** 这次按键要不要把焦点挪到搜索框（`/` 或 `Ctrl+K / ⌘K`）。 */
 export function wantsSearchFocus(event: ShortcutKey, target: ShortcutTarget): boolean {
     if (event.isComposing || event.defaultPrevented) return false;
     const slash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey;
     const commandK = event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
     if (!slash && !commandK) return false;
     if (isEditableTarget(target)) return false;
+    return !(target?.closest("[role='dialog'], [role='alertdialog']"));
+}
+
+/** `Ctrl+\` 或 `⌘\` 展开/收起上下文次浮岛（即使焦点在普通输入框内也可触发，组字或模态弹窗或 xterm 内不抢）。 */
+export function wantsSidebarToggle(event: ShortcutKey, target: ShortcutTarget): boolean {
+    if (event.isComposing || event.defaultPrevented) return false;
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false;
+    if (event.key !== "\\") return false;
+    if (target?.closest(".xterm")) return false;
+    return !(target?.closest("[role='dialog'], [role='alertdialog']"));
+}
+
+/** `Ctrl+. / ⌘.` 或 `Ctrl+J / ⌘J` 聚焦蜂群总控台底部指挥条（与全局搜索 `Ctrl+K / ⌘K` 完全解耦零死锁）。 */
+export function wantsSwarmCommandFocus(event: ShortcutKey, target: ShortcutTarget): boolean {
+    if (event.isComposing || event.defaultPrevented) return false;
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false;
+    const lower = event.key.toLowerCase();
+    if (event.key !== "." && lower !== "j") return false;
+    if (target?.closest(".xterm")) return false;
     return !(target?.closest("[role='dialog'], [role='alertdialog']"));
 }

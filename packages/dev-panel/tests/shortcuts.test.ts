@@ -1,7 +1,13 @@
 import {describe, expect, test} from "bun:test";
-import {wantsSearchFocus, type ShortcutKey, type ShortcutTarget} from "../src/web/host/shortcuts.js";
+import {
+    wantsSearchFocus,
+    wantsSidebarToggle,
+    wantsSwarmCommandFocus,
+    type ShortcutKey,
+    type ShortcutTarget,
+} from "../src/web/host/shortcuts.js";
 
-/** 外壳的搜索快捷键（t15 阶段 2d）：焦点在可编辑的地方、对话框里时不抢。 */
+/** 外壳的全局快捷键：搜索（/ 与 Ctrl+K / ⌘K）、侧浮岛收放（Ctrl+\ / ⌘\）与蜂群底部指挥条聚焦（Ctrl+. / ⌘. / ⌘J）互不冲突。 */
 const key = (value: string, mods: Partial<ShortcutKey> = {}): ShortcutKey => ({key: value, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false, defaultPrevented: false, ...mods});
 const element = (tagName: string, options: {type?: string; editable?: boolean; inside?: string[]} = {}): ShortcutTarget => ({
     tagName,
@@ -24,5 +30,19 @@ describe("搜索快捷键", () => {
             expect([wantsSearchFocus(key("/"), target), wantsSearchFocus(key("k", {ctrlKey: true}), target)]).toEqual([false, false]);
         }
         expect([wantsSearchFocus(key("/", {isComposing: true}), null), wantsSearchFocus(key("/", {defaultPrevented: true}), null)]).toEqual([false, false]);
+    });
+
+    test("Ctrl+\\ / ⌘\\ 切换侧浮岛，Ctrl+. / ⌘. / ⌘J 聚焦蜂群底部指挥条，与 Ctrl+K 彻底解耦且不抢模态框或 xterm", () => {
+        expect(wantsSidebarToggle(key("\\", {ctrlKey: true}), element("BODY"))).toBe(true);
+        expect(wantsSidebarToggle(key("\\", {metaKey: true}), element("INPUT"))).toBe(true);
+        expect(wantsSidebarToggle(key("\\", {ctrlKey: true}), element("BUTTON", {inside: ["dialog"]}))).toBe(false);
+        expect(wantsSidebarToggle(key("\\", {ctrlKey: true}), element("DIV", {inside: [".xterm"]}))).toBe(false);
+
+        expect(wantsSwarmCommandFocus(key(".", {ctrlKey: true}), element("BODY"))).toBe(true);
+        expect(wantsSwarmCommandFocus(key(".", {metaKey: true}), element("BUTTON"))).toBe(true);
+        expect(wantsSwarmCommandFocus(key("j", {metaKey: true}), element("BODY"))).toBe(true);
+        expect(wantsSwarmCommandFocus(key("k", {ctrlKey: true}), element("BODY"))).toBe(false);
+        expect(wantsSwarmCommandFocus(key(".", {ctrlKey: true}), element("BUTTON", {inside: ["alertdialog"]}))).toBe(false);
+        expect(wantsSwarmCommandFocus(key(".", {ctrlKey: true}), element("TEXTAREA", {inside: [".xterm"]}))).toBe(false);
     });
 });
