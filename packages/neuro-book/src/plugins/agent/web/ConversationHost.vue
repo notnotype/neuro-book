@@ -293,7 +293,7 @@ defineExpose({
         :registry="props.registry"
         :renderers="props.renderers"
         :status-bar="showStatusBar"
-        :view-switch="ownedChat"
+        :view-switch="ownedChat && props.head?.slots.value?.bar !== true"
         :new-session="!props.noNewSession"
         :welcome="props.welcome"
         :draft-profile="props.draftProfile"

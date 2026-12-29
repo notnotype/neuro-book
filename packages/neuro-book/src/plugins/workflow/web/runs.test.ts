@@ -10,6 +10,7 @@ import type {Reply} from "../testing/model";
 import {streamed} from "../testing/model";
 import {workflowWorld} from "../testing/world";
 import {appendDelta, createRunsStore} from "./runs";
+import {runsFace} from "./plugin";
 import type {RunsStore} from "./runs";
 import {createRunsUiSession} from "./runs-ui";
 
@@ -221,5 +222,16 @@ describe("流程的主人往视图里放自己的东西", () => {
         expect(session.partsOf("test.writer.note")).toBeNull();
         await service.open("run-1");
         expect(opened).toEqual(["run-1", null]);
+    });
+});
+
+describe("右栏“更多”里的那一行（docs/specs/ui/workbench-layout.md 输出 50 的“右栏的顶头”）", () => {
+    it("停着等用户的才算等处理；在跑的只写状况；都没有时不写", () => {
+        expect(runsFace([{state: "running"}, {state: "waiting"}, {state: "waiting"}, {state: "completed"}])).toMatchObject({waiting: 2, detail: {key: "views.runs.both", params: {running: 1, waiting: 2}}});
+        expect(runsFace([{state: "waiting"}])).toMatchObject({waiting: 1, detail: {key: "views.runs.waiting"}});
+        const running = runsFace([{state: "running"}]);
+        expect(running).toMatchObject({detail: {key: "views.runs.running"}});
+        expect(running.waiting).toBeUndefined();
+        expect(runsFace([{state: "completed"}])).toEqual({});
     });
 });

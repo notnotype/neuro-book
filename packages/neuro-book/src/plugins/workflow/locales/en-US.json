@@ -6,6 +6,9 @@
     },
     "views": {
         "runs": {
+            "running": "{{running}} running",
+            "waiting": "{{waiting}} waiting for you",
+            "both": "{{running}} running · {{waiting}} waiting for you",
             "title": "Workflows"
         }
     },

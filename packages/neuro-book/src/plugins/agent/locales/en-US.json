@@ -517,6 +517,7 @@
             "expand": "Expand {{name}}"
         },
         "messages": {
+            "newChat": "New chat",
             "noModel": {
                 "title": "Ready to write",
                 "body": "Connect an AI model and\n{{name}} can talk through the plot and read your pages.",

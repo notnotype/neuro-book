@@ -16,6 +16,7 @@ import type {ShallowRef} from "vue";
 
 import type {MessagesAddBot, MessagesTreeAction} from "@notnotype/nb-agent-ui";
 
+import {IconButton} from "@notnotype/nb-ui/components";
 import {AgentMessages} from "@notnotype/nb-agent-ui/vue";
 import type {MessagesSegmentPlacement} from "@notnotype/nb-agent-ui/vue";
 
@@ -216,7 +217,27 @@ watch([focusWanted, cover], ([wanted, current]) => {
     }
 });
 
+/** 名单盖在对话上（右栏顶头的浮层）：选好了就收起，不挡着刚打开的那一场。 */
+const overlaid = computed(() => rail?.placement.value.kind === "rail" && rail.placement.value.overlay === true);
+function leaveList(): void {
+    if (overlaid.value) void requestRail(false);
+}
+
+/** 头并在右栏的顶头里时右端多一枚“新开一场对话”：名单在浮层里，不用先打开它。 */
+const barEnd = computed((): HTMLElement | null => {
+    const slots = head?.slots.value ?? null;
+    return slots?.bar === true && slots.end instanceof HTMLElement ? slots.end : null;
+});
+function newChat(): void {
+    const owner = props.host.rootOwner.value;
+    const key = owner === null ? firstContactKey.value : contactKey(owner);
+    const provider = key === null ? undefined : props.providers.find((entry) => key.startsWith(`${entry.plugin}/`))?.provider;
+    if (key !== null && provider?.chatty === true) onTree(key, {type: "chat.create"});
+    else props.host.act({type: "session.create"});
+}
+
 function openContact(key: string): void {
+    leaveList();
     stageAutoOpened = null;
     // 盖着委托单或记忆文件时点它就是要看聊天，已经开着那一场也一样。
     props.conversation.delegates?.hide();
@@ -227,6 +248,7 @@ function openContact(key: string): void {
 
 /** 名单里联系人下面那一层的动作：打开一场走同一条揭示通道，别的交给 `chat-trees.ts`。 */
 function openChat(sessionId: string): void {
+    leaveList();
     stageAutoOpened = null;
     props.conversation.delegates?.hide();
     props.conversation.botFiles?.hide();
@@ -347,6 +369,9 @@ defineExpose({
                 <!-- 盖着时下面的对话不可用并淡出：焦点与读屏只到盖层，透明盖层下露出外壳工具岛的面（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
                 <div class="messages-host__conversation flex h-full min-h-0 w-full flex-col" :class="{'messages-host__conversation--covered': cover !== null}" :inert="cover !== null">
                     <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
+                    <Teleport v-if="barEnd !== null" :to="barEnd">
+                        <IconButton class="messages-host__new" size="sm" icon-class="i-lucide-plus" :title="t('conversation.messages.newChat')" :aria-label="t('conversation.messages.newChat')" data-messages-new-chat @click="newChat" />
+                    </Teleport>
                 </div>
                 <Transition name="contact-cover-fade">
                     <ContactCover v-if="cover !== null" :cover="cover" :window-drag="ownHead" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList()" />
@@ -357,6 +382,11 @@ defineExpose({
 </template>
 
 <style scoped>
+/* 几个组件往同一处送：这一枚总在最右。 */
+.messages-host__new {
+    order: 9;
+}
+
 .messages-host__conversation {
     transition: opacity var(--motion-base) var(--ease-layout);
 }

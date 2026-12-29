@@ -13,7 +13,8 @@ import type {Static} from "typebox";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {notificationsKey, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, VIEW_ENTRY, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewEntryFace, ViewEntryOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 import {windowProjectKey} from "nbook/shared/projects";
@@ -23,11 +24,20 @@ import {descriptor} from "../plugin";
 import {OPEN_RUN_COMMAND, workflowRunsContract, workflowRunsUiKey} from "../shared/contracts";
 import {workflowText} from "../shared/text";
 import {provideRunCardEnv} from "./card-env";
+import type {FlowRunSummary} from "../shared/contracts";
 import {createRunsStore} from "./runs";
 import {createRunsUiSession} from "./runs-ui";
 import {CARD_DECLARATIONS, CARD_IMPLEMENTATION} from "./tool-cards";
 
 export const WORKFLOW_VIEW = "nbook.workflow.runs";
+
+/** 右栏“更多”里工作流那一行：几次在跑、几次停着等用户拿主意。 */
+export function runsFace(runs: readonly Pick<FlowRunSummary, "state">[]): ViewEntryFace {
+    const running = runs.filter((run) => run.state === "running").length;
+    const waiting = runs.filter((run) => run.state === "waiting").length;
+    if (waiting > 0) return {waiting, detail: running > 0 ? workflowText("views.runs.both", {running, waiting}) : workflowText("views.runs.waiting", {waiting})};
+    return running > 0 ? {detail: workflowText("views.runs.running", {running})} : {};
+}
 /** 工作台的命令，公开合同（docs/specs/workbench/views.md 输出 14）。 */
 const OPEN_VIEW_COMMAND = "nbook.view.open";
 /** `agent.toolCards` 的点 id：跨插件的运行时导入只能指向对方的 `shared/contracts.ts`，所以写字面量。 */
@@ -86,7 +96,10 @@ export const workflowBrowserPlugin: PluginDefinition = {
             };
             context.onStop(provideRunCardEnv({project, track: store.track, open: (run, node) => void openRun(run, node)}));
 
-            const view: ViewImplementation = boundComponent("WorkflowRunsView", () => import("./components/WorkflowRunsView.vue"), () => ({session}));
+            const view: ViewImplementation & ViewEntryOptIn = {
+                ...boundComponent("WorkflowRunsView", () => import("./components/WorkflowRunsView.vue"), () => ({session})),
+                [VIEW_ENTRY]: () => runsFace(store.runs.value),
+            };
             const open: CommandImplementation = {
                 run: async (args: unknown) => {
                     const {run, node} = args as Static<typeof OPEN_ARGS>;

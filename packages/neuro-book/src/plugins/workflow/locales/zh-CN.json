@@ -6,6 +6,9 @@
     },
     "views": {
         "runs": {
+            "running": "{{running}} 个进行中",
+            "waiting": "{{waiting}} 个等你处理",
+            "both": "{{running}} 个进行中 · {{waiting}} 个等你处理",
             "title": "工作流"
         }
     },

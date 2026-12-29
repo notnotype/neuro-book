@@ -517,6 +517,7 @@
             "expand": "展开{{name}}"
         },
         "messages": {
+            "newChat": "新开一场对话",
             "noModel": {
                 "title": "现在就能写",
                 "body": "接上一个 AI 模型，\n{{name}}就能陪你聊剧情、看稿子。",
