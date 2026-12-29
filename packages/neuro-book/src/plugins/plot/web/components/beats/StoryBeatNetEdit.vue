@@ -8,15 +8,15 @@ import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import {
     AnchoredPopover,
     Button,
+    ChoiceGroup,
     FloatingWindow,
     IconButton,
     Input,
-    SegmentedControl,
     Select,
     Switch,
     TagInput,
     Textarea,
-    type SegmentedControlOption,
+    type ChoiceGroupOption,
     type SelectOption,
 } from "@notnotype/nb-ui/components";
 
@@ -143,7 +143,7 @@ const emit = defineEmits<{
 }>();
 
 const povOptions = computed<SelectOption[]>(() => (props.perspectives ?? []).map((p) => ({value: p.id, label: p.name})));
-const certaintyOptions: SegmentedControlOption[] = [
+const certaintyOptions: ChoiceGroupOption[] = [
     {value: "settled", get label() { return bt("settled"); }},
     {value: "idea", get label() { return bt("idea"); }},
 ];
@@ -408,11 +408,13 @@ defineExpose({focusField, flush: flushNow, restoreDraft, deactivate});
         <template #header-extra>
             <span v-if="props.data" class="bne-extra">
                 <span class="bne-save-state" :class="{'is-readonly': props.readonly}" data-bn-edit-state>{{ headerStateText }}</span>
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="props.data.certainty"
                     :options="certaintyOptions"
                     :disabled="props.readonly"
-                    size="xs"
+                    size="sm"
+                    item-class="h-[24px] px-2"
+                    focus-ring="inset"
                     :aria-label="bt('certainty')"
                     data-bn-edit-certainty
                     @update:model-value="(v) => emit('certainty', v as BeatCertainty)"

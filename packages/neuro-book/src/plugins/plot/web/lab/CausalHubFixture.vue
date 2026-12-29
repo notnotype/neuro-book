@@ -13,7 +13,7 @@ import {createCausalHub} from "../beats/causal-hub";
 import CausalHubPage from "../components/beats/CausalHubPage.vue";
 import {CAUSAL_HUB_TABS} from "../pages";
 import type {CausalHubTab, CausalNetPageState} from "../pages";
-import {sampleBeatsStore, sampleReads} from "./beat-sample";
+import {SAMPLE_CALENDAR_ANSWER, sampleBeatsStore, sampleReads} from "./beat-sample";
 import {longSample} from "./foreshadow-sample";
 import {providePlotText} from "./plot-text";
 import {attitudes, candidates, goals, names, people, rows} from "./tables-sample";
@@ -35,7 +35,12 @@ const pages: Readonly<Record<string, unknown>> = {
 const settled = (data: unknown) => ({data, error: null, loading: false, stale: false});
 const extra = {
     usePosition: () => computed(() => ({position: {kind: "initial"}, line: "main"})),
-    useRead: () => computed(() => settled({...stamp, items: chapters, binder: foreshadows.binder})),
+    useRead: (method: string, input: () => unknown) =>
+        computed(() => {
+            if (input() === null) return null;
+            if (method === "time") return settled({...stamp, answer: SAMPLE_CALENDAR_ANSWER});
+            return settled({...stamp, items: chapters, binder: foreshadows.binder});
+        }),
     useExternalList: (method: string) => ({state: computed(() => ({...settled(pages[method]), items: (pages[method] as {items: unknown[]}).items, more: false, pages: [pages[method]]})), more: () => undefined}),
     PageHead: () => h("span", {class: "text-[length:var(--text-xs)] text-[var(--text-muted)]"}, props.scene.endsWith("-english") ? "Viewing: end of the latest chapter" : "在看：最新一章末尾"),
 } as unknown as Partial<CanonReads>;
@@ -50,5 +55,7 @@ const state = reactive<CausalNetPageState>({worldId: "", direction: "auto", tab}
 </script>
 
 <template>
-    <CausalHubPage data-lab-subject class="h-full w-full" :reads="reads" :client="client" :beats-store="store" :state="state" :hub="hub" :open="() => undefined" :open-arrange="() => undefined" :timeline="timeline" />
+    <div style="height: max(560px, calc(100vh - 32px)); width: 100%">
+        <CausalHubPage data-lab-subject class="h-full w-full" :reads="reads" :client="client" :beats-store="store" :state="state" :hub="hub" :open="() => undefined" :open-arrange="() => undefined" :timeline="timeline" />
+    </div>
 </template>

@@ -9,7 +9,7 @@
 
 ## 布局与交互
 
-- 五页：`CausalNetPage`、`LedgerPage`、`SecretsPage`、`GoalsPage` 带 `hub`，`TimelinePage` 带 `lead`，工具画在各自的岛头里；页签叠在岛头左边，宽度量好写进 `--hub-start-pad`。岛窄于 860 像素时页签自己占一行。
+- 五页：`CausalNetPage`、`LedgerPage`、`SecretsPage`、`GoalsPage` 带 `hub`，`TimelinePage` 带 `lead`，工具画在各自的岛头里；左侧无底槽 `ViewSwitch` 页签（首项“因果网”带主网图锚点图标并与其余四张专项表留出微距）叠在岛头左边，宽度量好写进 `--hub-start-pad`。岛窄于 860 像素时页签自己占一行。
 - 第一次去到才挂上，之后保留实例。离开前台的页签加 `inert`，淡出结束后切为 `display: none` 移出布局与循环动画树；离场前保存内部滚动偏移并在切回时恢复，各页量尺寸忽略 0 宽高，不会误切窄版。
 - 进出因果景时因果网的实例不重建。
 - 要去的页签可以从外面给（`hub.request`，命令用）；页面还没挂上时先记着，挂上时取走。

@@ -186,6 +186,12 @@ export type BeatSampleKind = "sample" | "empty" | "failed" | "pending" | "stale"
 
 const STAMP = {version: 1, textDigest: "lab", inputDigest: "lab"} as const;
 const REFUSED: CanonFailure = {code: "external-failed", detail: "Lab 里没有世界可写"};
+export const SAMPLE_CALENDAR_ANSWER = {
+    kind: "calendar" as const,
+    ...calendarSummary(GREGORIAN, DEFAULT_FUZZY),
+    source: "builtin" as const,
+    dayOne: {year: 1934, month: "m11", day: 3},
+};
 
 /** 世界服务的读取结果；只实现共享 store 与“本章剧情”会调的方法，别的一律拒绝。`extra` 补上别的页面要的读取。 */
 export function sampleClient(kind: BeatSampleKind, extra: (changes: readonly StoryChange[], stamp: typeof STAMP) => Readonly<Record<string, (input: Record<string, unknown>) => unknown>> = () => ({})): PlotAuthorClient {
@@ -220,7 +226,7 @@ export function sampleClient(kind: BeatSampleKind, extra: (changes: readonly Sto
         ledger: () => ({...page([]), names: {}}),
         secrets: () => ({...page([]), counts: {all: 0, readerOnly: 0, readerUnaware: 0, noPlan: 0}, candidates: [], main: [], people: [], names: {}}),
         entries: () => page([...Object.entries(PEOPLE).map(([id, name]) => ({id, name, kind: "人物", aliases: []})), ...Object.entries(PLACES).map(([id, name]) => ({id, name, kind: "地点", aliases: []}))]),
-        time: () => ({...stamp, answer: {kind: "calendar", ...calendarSummary(GREGORIAN, DEFAULT_FUZZY), source: "builtin", dayOne: {year: 1934, month: "m11", day: 3}}}),
+        time: () => ({...stamp, answer: SAMPLE_CALENDAR_ANSWER}),
         getPlacement: () => ({placement: kind === "empty" ? emptyCanvasPlacement() : {shape: 1, lines: {[MAIN_LINE]: {crossOrder: [], freePositions: {"b-child": {nearBeatId: "b-seal", dCol: 1, dy: 40}}}}}}),
         ...extra(changes, STAMP),
     };
@@ -253,6 +259,16 @@ export function sampleReads(connection: WorldConnection = "online", blocked: Can
         line,
         setLine: (next) => (line.value = next),
         lineOptions: computed(() => []),
+        useRead: ((method: string, input: () => unknown) => {
+            if (method === "time") {
+                return computed(() =>
+                    state.value === "no-project" || input() === null
+                        ? null
+                        : {data: {...STAMP, answer: SAMPLE_CALENDAR_ANSWER}, error: null, loading: false, stale: false},
+                );
+            }
+            throw new Error(`剧情样本的读取层 useRead 没有 ${method}：场景用到了新的读取，到 beat-sample.ts 补上`);
+        }) as CanonReads["useRead"],
         // 场景里世界不变：输入变了才再读，读到之前留着旧的，同真的读取层。
         useExternal: <I, T>(_method: string, input: () => I | null, fetch: ExternalFetch<I, T>) => {
             const read = shallowRef<ReadState<T>>({data: undefined, error: null, loading: true, stale: true});
