@@ -20,6 +20,8 @@ import type WorkbenchItemStrip from "nbook/plugins/workbench/web/components/Work
 import type WorkbenchDragFeedback from "nbook/plugins/workbench/web/components/WorkbenchDragFeedback.vue";
 import type WorkbenchViewFrame from "nbook/plugins/workbench/web/components/WorkbenchViewFrame.vue";
 
+/** 右栏顶头的场景把几座右栏并排画，属性全由夹具给，场景里没有能写的。 */
+type AuxiliaryHeaderBoard = abstract new () => {$props: Record<never, never>; $slots: Record<never, never>};
 
 export const fixtures: LabFixture[] = [
     defineLabFixture<typeof WorkbenchCommandPalette>({
@@ -122,6 +124,17 @@ export const fixtures: LabFixture[] = [
             {id: "narrowest", label: "拖到最窄 200", input: {props: {width: 200, bounds: {minimum: 200, maximum: 420, width: 260}, revision: "lab", label: "调整视图段的宽度"}}},
         ],
         load: async () => (await import("./WorkbenchFloatRailHandleFixture.vue")).default,
+    }),
+    defineLabFixture<AuxiliaryHeaderBoard>({
+        component: "WorkbenchAuxiliaryHeader",
+        noInput: "一个场景并排几座右栏，条目、选中与钉选由夹具自己记，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "board", label: "大画布：380 看对话、看本章剧情、310 短名、480 钉选、看着“更多”里的、有事等处理"},
+            {id: "more", label: "“更多”展开：内置与第三方两组，搜索、钉、每行的菜单"},
+            {id: "narrow", label: "临界宽度：335 与 310 写“剧情”，336 写全名，270 只剩图标"},
+            {id: "english", label: "英文：名字更长时不溢出"},
+        ],
+        load: async () => (await import("./WorkbenchAuxiliaryHeaderFixture.vue")).default,
     }),
     defineSubjectFixture<typeof WorkbenchRegionStrip>({
         component: "WorkbenchRegionStrip",
