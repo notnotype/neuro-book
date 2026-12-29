@@ -1,88 +1,59 @@
 <script setup lang="ts">
-/** 输入框顶部内嵌的模型故障与一键换用眉区（同名 .md）：直白写明原因、一步去处理，并列出当前可用模型点一下即换。 */
-import {computed} from "vue";
-
+/** 输入框上方独立悬停的模型故障轻浮暖纸签（同名 .md）：极简单层卡片，直白写明原因与一步修复/解除动作，不焊进输入框、不堆冗余模型芯片。 */
 import type {ComposerModelFaultView} from "../../types";
-import {useAgentText} from "../host";
-import AgentIcon from "./AgentIcon.vue";
 
 defineOptions({name: "AgentNoticeCard"});
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
     notice: ComposerModelFaultView;
-    /** 内嵌在输入框外框顶部时为真；单独渲染（如组件独立场景）时保留四边描边与圆角。 */
-    embedded?: boolean;
-}>(), {
-    embedded: false,
-});
+}>();
+
+const isCjkQuoteTitle = (title: string | undefined): boolean => title !== undefined && /^[\u201c\u300c\u300e]/u.test(title);
 
 const emit = defineEmits<{
     (e: "act", action: string): void;
-    (e: "select-model", modelKey: string): void;
 }>();
-
-const {t} = useAgentText();
-
-const alternatives = computed(() => props.notice.alternatives ?? []);
-const hasControls = computed(() => props.notice.actions.length > 0 || alternatives.value.length > 0);
 </script>
 
 <template>
-    <div
+    <aside
         class="acv-notice-card"
-        :class="{'is-embedded': props.embedded}"
         :data-fault-tone="props.notice.tone ?? 'warning'"
         role="alert"
         data-composer-availability
         data-notice-card
     >
         <div class="acv-notice-card__body">
-            <div class="acv-notice-card__top">
-                <span
-                    :class="[props.notice.icon ?? (props.notice.tone === 'danger' ? 'i-lucide-circle-alert' : 'i-lucide-triangle-alert'), 'acv-notice-card__icon']"
-                    aria-hidden="true"
-                />
+            <div class="acv-notice-card__lead">
+                <span class="acv-notice-card__well" aria-hidden="true">
+                    <span
+                        :class="[props.notice.icon ?? (props.notice.tone === 'danger' ? 'i-lucide-circle-alert' : 'i-lucide-triangle-alert'), 'acv-notice-card__icon']"
+                    />
+                </span>
                 <div class="acv-notice-card__copy">
-                    <p v-if="props.notice.title !== undefined" class="acv-notice-card__title">{{ props.notice.title }}</p>
+                    <p
+                        v-if="props.notice.title !== undefined"
+                        class="acv-notice-card__title"
+                        :class="{'is-cjk-quote': isCjkQuoteTitle(props.notice.title)}"
+                    >{{ props.notice.title }}</p>
                     <p v-if="props.notice.message !== ''" class="acv-notice-card__message">{{ props.notice.message }}</p>
                 </div>
             </div>
-            <div v-if="hasControls" class="acv-notice-card__actions">
-                <div v-if="props.notice.actions.length > 0" class="acv-notice-card__fix">
-                    <button
-                        v-for="(item, index) in props.notice.actions"
-                        :key="item.id"
-                        type="button"
-                        class="acv-notice-card__btn nb-ui-focus-ring"
-                        :class="index === 0 ? 'is-primary' : 'is-secondary'"
-                        :data-availability-action="item.id"
-                        @click="emit('act', item.id)"
-                    >
-                        {{ item.label }}
-                    </button>
-                </div>
-                <div v-if="alternatives.length > 0" class="acv-notice-card__alts">
-                    <span
-                        v-if="props.notice.actions.length > 0"
-                        class="acv-notice-card__alt-prefix"
-                    >{{ t("composer.fault.switchPrefix") }}</span>
-                    <button
-                        v-for="alt in alternatives"
-                        :key="alt.modelKey === '' ? '__default__' : alt.modelKey"
-                        type="button"
-                        class="acv-notice-card__alt nb-ui-focus-ring"
-                        :title="t('composer.fault.switchTo', {model: alt.label})"
-                        :aria-label="t('composer.fault.switchTo', {model: alt.label})"
-                        :data-fault-alternative="alt.modelKey"
-                        @click="emit('select-model', alt.modelKey)"
-                    >
-                        <AgentIcon :icon="alt.icon" :fallback="alt.label" :size="13" />
-                        <span class="acv-notice-card__alt-label">{{ alt.label }}</span>
-                    </button>
-                </div>
+            <div v-if="props.notice.actions.length > 0" class="acv-notice-card__actions">
+                <button
+                    v-for="(item, index) in props.notice.actions"
+                    :key="item.id"
+                    type="button"
+                    class="acv-notice-card__btn nb-ui-focus-ring"
+                    :class="index === 0 ? 'is-primary' : 'is-secondary'"
+                    :data-availability-action="item.id"
+                    @click="emit('act', item.id)"
+                >
+                    {{ item.label }}
+                </button>
             </div>
         </div>
-    </div>
+    </aside>
 </template>
 
 <style scoped>
@@ -91,54 +62,65 @@ const hasControls = computed(() => props.notice.actions.length > 0 || alternativ
     container-type: inline-size;
     display: block;
     min-width: 0;
-    border: var(--border-w) solid color-mix(in srgb, var(--acv-brow-tone) 18%, var(--border-color));
+    border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-panel);
-    background-color: color-mix(in srgb, var(--acv-brow-tone) 3.8%, var(--surface-elevated, var(--bg-panel)));
+    background-color: var(--surface-elevated, var(--bg-panel));
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--bg-panel) 94%, transparent),
+        0 4px 14px -4px color-mix(in srgb, var(--shadow-color) 9%, transparent),
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 5%, transparent);
 }
 
 :root[data-nb-appearance="dark"] .acv-notice-card {
-    background-color: color-mix(in srgb, var(--acv-brow-tone) 7.5%, var(--surface-elevated, var(--bg-input)));
-    border-color: color-mix(in srgb, var(--acv-brow-tone) 22%, var(--border-color));
+    border-color: color-mix(in srgb, var(--text-main) 12%, var(--border-color));
+    background-color: color-mix(in srgb, var(--text-main) 3%, var(--surface-elevated, var(--bg-input)));
+    box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--text-main) 7%, transparent),
+        0 8px 20px -4px color-mix(in srgb, var(--shadow-color) 42%, transparent),
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 28%, transparent);
 }
 
 .acv-notice-card[data-fault-tone="danger"] {
     --acv-brow-tone: var(--status-danger);
 }
 
-/* 内嵌在输入框外框顶部：圆角与外框内侧同心，只留底部分隔细线，无外阴影、无左边框竖色条。 */
-.acv-notice-card.is-embedded {
-    border: 0;
-    border-bottom: var(--border-w) solid color-mix(in srgb, var(--acv-brow-tone) 15%, var(--border-color));
-    border-radius: max(0px, calc(var(--radius-panel) - var(--border-w))) max(0px, calc(var(--radius-panel) - var(--border-w))) 0 0;
-}
-
-:root[data-nb-appearance="dark"] .acv-notice-card.is-embedded {
-    border-bottom-color: color-mix(in srgb, var(--acv-brow-tone) 20%, var(--border-color));
-}
-
-/* 窄屏基线（< 480px，含 320px/390px 侧栏）：两段紧凑排列，动作与换用芯片同高自然折行。 */
 .acv-notice-card__body {
     display: flex;
     min-width: 0;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 13px;
 }
 
-.acv-notice-card__top {
+.acv-notice-card__lead {
     display: flex;
     min-width: 0;
-    align-items: flex-start;
-    gap: 7px;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 10px;
 }
 
-/* 14px 图标中心落在 2 + 7 = 9px，与首行 18px 行高中线严丝合缝。 */
-.acv-notice-card__icon {
+/* 32×32（8px 圆角）柔和语义图标徽章，与右侧两行文案等高呼应。 */
+.acv-notice-card__well {
+    display: inline-flex;
     flex-shrink: 0;
-    width: 14px;
-    height: 14px;
-    margin-top: 2px;
+    width: 32px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-control);
+    background-color: color-mix(in srgb, var(--acv-brow-tone) 10%, var(--bg-panel));
     color: var(--acv-brow-tone);
+}
+
+:root[data-nb-appearance="dark"] .acv-notice-card__well {
+    background-color: color-mix(in srgb, var(--acv-brow-tone) 15%, var(--bg-panel));
+}
+
+.acv-notice-card__icon {
+    width: 15px;
+    height: 15px;
 }
 
 .acv-notice-card__copy {
@@ -152,54 +134,39 @@ const hasControls = computed(() => props.notice.actions.length > 0 || alternativ
 .acv-notice-card__title {
     margin: 0;
     color: var(--text-main);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font-size: calc(var(--text-sm) - 1px);
+    font-weight: var(--weight-strong);
     line-height: 18px;
     overflow-wrap: anywhere;
+}
+
+.acv-notice-card__title.is-cjk-quote {
+    text-indent: -0.4em;
 }
 
 .acv-notice-card__message {
     margin: 0;
     color: var(--text-muted);
     font-size: var(--text-xs);
-    line-height: 16px;
+    line-height: 17px;
     overflow-wrap: anywhere;
 }
 
 .acv-notice-card__actions {
     display: flex;
-    min-width: 0;
-    flex-wrap: wrap;
+    flex-shrink: 0;
     align-items: center;
-    gap: 5px 8px;
-    padding-left: 21px;
+    gap: 6px;
 }
 
-.acv-notice-card__fix,
-.acv-notice-card__alts {
+/* 纸签按钮统一 28px 高与 6px 小按钮圆角（var(--radius-button-sm)），全签至多一个主按钮，次要操作为干净细边纸钮。 */
+.acv-notice-card__btn {
     display: inline-flex;
-    min-width: 0;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
-}
-
-.acv-notice-card__alt-prefix {
     flex: none;
-    padding: 0 1px 0 0;
-    color: var(--text-muted);
-    font-size: var(--text-2xs);
-    line-height: 16px;
-    user-select: none;
-}
-
-/* 眉区内全部按钮与推荐模型换用块统一 26px 紧凑高度与克制圆角（var(--radius-button-sm) = 6px），杜绝胶囊与刺眼实心色块。 */
-.acv-notice-card__btn,
-.acv-notice-card__alt {
-    display: inline-flex;
-    height: 26px;
+    height: 28px;
     align-items: center;
     justify-content: center;
+    padding: 0 11px;
     border-radius: var(--radius-button-sm);
     font-size: var(--text-xs);
     line-height: 1;
@@ -209,133 +176,57 @@ const hasControls = computed(() => props.notice.actions.length > 0 || alternativ
     transition:
         background-color var(--motion-fast) var(--ease-layout),
         border-color var(--motion-fast) var(--ease-layout),
-        color var(--motion-fast) var(--ease-layout),
-        box-shadow var(--motion-fast) var(--ease-layout);
+        color var(--motion-fast) var(--ease-layout);
 }
 
-.acv-notice-card__btn {
-    flex: none;
-    padding: 0 9px;
-}
-
-/* 主修复动作：柔和微染描边面，清晰可点且不与输入框右下角实心发送键抢重心。 */
 .acv-notice-card__btn.is-primary {
-    border: var(--border-w) solid color-mix(in srgb, var(--accent-main) 32%, var(--border-color));
-    background-color: color-mix(in srgb, var(--accent-main) 9%, var(--bg-panel));
-    color: var(--accent-text);
+    border: var(--border-w) solid transparent;
+    background-color: var(--accent-main);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 22%, transparent);
+    color: var(--text-inverse);
     font-weight: var(--weight-medium);
 }
 
 .acv-notice-card__btn.is-primary:hover {
-    border-color: color-mix(in srgb, var(--accent-main) 48%, var(--border-color));
-    background-color: color-mix(in srgb, var(--accent-main) 14.5%, var(--bg-panel));
+    background-color: color-mix(in srgb, var(--accent-main) 88%, var(--text-main));
 }
 
-/* 次要动作（如“已恢复，继续”）：无描边极轻底幽灵钮，减少连续线框堆叠，与主操作等高同圆角。 */
 .acv-notice-card__btn.is-secondary {
-    padding: 0 8px;
-    border: var(--border-w) solid transparent;
-    background-color: color-mix(in srgb, var(--text-main) 4.8%, transparent);
-    color: var(--text-secondary);
+    border: var(--border-w) solid var(--border-color);
+    background-color: var(--bg-panel);
+    color: var(--text-main);
     font-weight: var(--weight-normal);
 }
 
-.acv-notice-card__btn.is-secondary:hover {
-    border-color: color-mix(in srgb, var(--text-main) 14%, var(--border-color));
-    background-color: color-mix(in srgb, var(--text-main) 8.5%, transparent);
-    color: var(--text-main);
-}
-
-/* 推荐模型换用片：1px 极细边暖纸片 + 极轻纸面接触影，无纯白浮雕厚阴影、无胶囊圆角，与旁侧按钮同源。 */
-.acv-notice-card__alt {
-    min-width: 24px;
-    max-width: 100%;
-    gap: 5px;
-    padding: 0 8px;
-    border: var(--border-w) solid color-mix(in srgb, var(--text-main) 6%, var(--border-color));
-    background-color: var(--bg-panel);
-    box-shadow: 0 1px 1.5px color-mix(in srgb, var(--shadow-color) 4%, transparent);
-    color: var(--text-main);
-    font-weight: var(--weight-medium);
-}
-
-:root[data-nb-appearance="dark"] .acv-notice-card__alt {
-    border-color: color-mix(in srgb, var(--text-main) 10%, var(--border-color));
+:root[data-nb-appearance="dark"] .acv-notice-card__btn.is-secondary {
     background-color: color-mix(in srgb, var(--text-main) 5%, var(--bg-panel));
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 20%, transparent);
 }
 
-.acv-notice-card__alt:hover {
-    border-color: color-mix(in srgb, var(--accent-main) 44%, var(--border-color));
-    background-color: color-mix(in srgb, var(--accent-main) 6.5%, var(--bg-panel));
-    color: var(--accent-text);
+.acv-notice-card__btn.is-secondary:hover {
+    border-color: color-mix(in srgb, var(--text-main) 18%, var(--border-color));
+    background-color: var(--bg-subtle);
 }
 
-.acv-notice-card__alt-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* 中等宽度（480px–699px）：首行左文案右修复动作，次行紧凑排开换用模型，消灭右侧空白。 */
-@container (min-width: 480px) and (max-width: 699px) {
+/* 窄栏（<= 460px，含 380px/320px 侧栏）：自然折为紧凑两行，操作组左缘与标题左缘（32 + 10 = 42px）严丝合缝对齐。 */
+@container (max-width: 460px) {
     .acv-notice-card__body {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: center;
-        column-gap: 12px;
-        row-gap: 6px;
-        padding: 8px 12px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 9px;
+        padding: 10px 11px;
+    }
+
+    .acv-notice-card__lead {
+        align-items: flex-start;
+    }
+
+    .acv-notice-card__well {
+        margin-top: 1px;
     }
 
     .acv-notice-card__actions {
-        display: contents;
-    }
-
-    .acv-notice-card__fix {
-        grid-column: 2;
-        grid-row: 1;
-        flex-wrap: nowrap;
-        gap: 6px;
-        justify-self: end;
-    }
-
-    .acv-notice-card__alts {
-        grid-column: 1 / -1;
-        padding-left: 21px;
-    }
-}
-
-/* 宽屏（≥ 700px，含 780px 标准对话列）：单条紧凑建筑横条，左主副说明、右操作与换用片一体对齐，零死白。 */
-@container (min-width: 700px) {
-    .acv-notice-card__body {
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        padding: 8px 12px;
-    }
-
-    .acv-notice-card__top {
-        flex: 1 1 0;
-    }
-
-    .acv-notice-card__actions {
-        flex: 0 0 auto;
-        flex-wrap: nowrap;
-        gap: 8px;
-        padding-left: 0;
-    }
-
-    .acv-notice-card__fix,
-    .acv-notice-card__alts {
-        flex-wrap: nowrap;
-        flex-shrink: 0;
-    }
-
-    .acv-notice-card__alt {
-        max-width: 172px;
+        flex-wrap: wrap;
+        padding-left: 42px;
     }
 }
 </style>

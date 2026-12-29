@@ -666,11 +666,17 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
                 draft: {text: "先保留这段打好的草稿", version: 1},
             },
         }));
-        const card = wrapper.get(".acv-composer__frame [data-fault-brow] [data-notice-card]");
+        const card = wrapper.get("[data-fault-brow] [data-notice-card]");
+        expect(wrapper.find(".acv-composer__frame [data-notice-card]").exists()).toBe(false);
         expect(card.attributes("data-fault-tone")).toBe("warning");
         expect(card.get(".acv-notice-card__title").text()).toBe("“深度”还没选模型");
         expect(card.get(".acv-notice-card__message").text()).toBe("主创默认用“深度”的模型对话。");
         expect(card.find(".i-lucide-link-2-off").exists()).toBe(true);
+        // 极简单层轻浮纸签不再堆冗余换模芯片排，改由下方模型选择触发器点亮原位状态圆点与语调描边。
+        expect(card.find("[data-fault-alternative]").exists()).toBe(false);
+        const pickerTrigger = wrapper.get("[data-model-picker]");
+        expect(pickerTrigger.attributes("data-fault-tone")).toBe("warning");
+        expect(pickerTrigger.find("[data-model-picker-fault-dot]").exists()).toBe(true);
         // 输入框绝不锁死成只读，草稿原样留着且可继续编辑。
         expect(wrapper.get("[data-agent-composer]").attributes("data-readonly")).toBeUndefined();
         const textarea = wrapper.get("textarea");
@@ -687,37 +693,43 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
         expect((textarea.element as HTMLTextAreaElement).value).toBe("先保留这段打好的草稿");
 
         await card.get("[data-availability-action='bind-role']").trigger("click");
-        await card.get("[data-fault-alternative='deepseek/v3.2']").trigger("click");
         expect(actions).toEqual([
             {type: "availability.act", action: "bind-role"},
-            {type: "model.set", modelKey: "deepseek/v3.2"},
         ]);
         wrapper.unmount();
     });
 
-    it("发话后遇到运行时模型故障（composer.fault）：错误语调内嵌框顶，保留草稿与图片附件，只拦发送并支持一键换用备选模型", async () => {
+    it("发话后遇到运行时模型故障（composer.fault）：独立危险语调纸签悬停框上，保留草稿与图片附件，模型触发器联动危险状态点", async () => {
         const {wrapper, actions} = mountWith(ctx({
             composer: {
+                roles: [{key: "role:main", name: "主力", axis: "gradient", isDefault: true, modelLabel: "GPT-5.4", effort: "low"}],
+                modelKey: "role:main",
+                effectiveModel: "GPT-5.4",
                 resume: "error-fix",
                 draft: {text: "对照 ![image #1](sessions://s1/home/attachments/a.png) 再核对一次", version: 1},
                 fault: {
                     tone: "danger",
                     title: "OpenRouter 密钥被拒（401）",
-                    message: "检查或更新密钥后即可继续发话。",
+                    message: "换好密钥后点“已恢复，继续”，或在下方换用其他模型。",
                     icon: "i-lucide-key-round",
-                    actions: [{id: "set-key", label: "去换密钥"}],
+                    actions: [{id: "set-key", label: "去换密钥"}, {id: "dismiss-fault", label: "已恢复，继续"}],
                     alternatives: [{modelKey: "deepseek/chat", label: "DeepSeek Chat"}],
                 },
             },
         }));
-        const card = wrapper.get(".acv-composer__frame [data-notice-card]");
+        const card = wrapper.get("[data-fault-brow] [data-notice-card]");
+        expect(wrapper.find(".acv-composer__frame [data-notice-card]").exists()).toBe(false);
         expect(card.attributes("data-fault-tone")).toBe("danger");
         expect(card.get(".acv-notice-card__title").text()).toBe("OpenRouter 密钥被拒（401）");
+        expect(card.find("[data-fault-alternative]").exists()).toBe(false);
+        const roleTrigger = wrapper.get("[data-model-picker]");
+        expect(roleTrigger.attributes("data-fault-tone")).toBe("danger");
+        expect(roleTrigger.find("[data-model-picker-fault-dot]").exists()).toBe(true);
         expect(wrapper.get("textarea").attributes("readonly")).toBeUndefined();
         expect(wrapper.get(".acv-composer__primary").attributes("disabled")).toBeDefined();
         expect(wrapper.get(".acv-composer__primary").attributes("title")).toBe("OpenRouter 密钥被拒（401）");
-        await card.get("[data-fault-alternative='deepseek/chat']").trigger("click");
-        expect(actions).toEqual([{type: "model.set", modelKey: "deepseek/chat"}]);
+        await card.get("[data-availability-action='set-key']").trigger("click");
+        expect(actions).toEqual([{type: "availability.act", action: "set-key"}]);
         wrapper.unmount();
     });
 

@@ -297,12 +297,12 @@
                 "title": "{{provider}} sign-in expired",
                 "bodyRole": "The model chosen for “{{role}}” needs you to sign in to {{provider}} again.",
                 "bodyModel": "{{model}} needs you to sign in to {{provider}} again.",
-                "runtimeBody": "Sign in again to continue.",
+                "runtimeBody": "Sign in again and click “Fixed, continue”, or switch models below.",
                 "action": "Sign in again"
             },
             "modelDisabled": {
                 "title": "Model {{model}} is turned off",
-                "body": "Turn this model back on to continue.",
+                "body": "Turn this model back on, or switch to another model below.",
                 "action": "Turn back on"
             },
             "providerRemoved": {
@@ -314,13 +314,13 @@
                 "titleStatus": "{{provider}} rejected the API key ({{status}})",
                 "title": "{{provider}} API key is invalid or rejected",
                 "titleGeneric": "The current model service rejected the API key",
-                "body": "Check or update the API key to continue.",
+                "body": "Update the key and click “Fixed, continue”, or switch models below.",
                 "action": "Update key"
             },
             "quotaExhausted": {
                 "title": "{{provider}} quota or balance is used up",
                 "titleGeneric": "The current model service quota or balance is used up",
-                "body": "Top up or check your plan to continue.",
+                "body": "Top up and click “Fixed, continue”, or switch models below.",
                 "action": "Check provider"
             },
             "dismissFault": "Fixed, continue"

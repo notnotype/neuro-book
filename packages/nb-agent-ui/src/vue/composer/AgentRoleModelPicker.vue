@@ -30,6 +30,8 @@ const props = withDefaults(defineProps<{
     disabled?: boolean;
     showImageSupport?: boolean;
     canManage?: boolean;
+    /** 当前会话存在模型故障时透传语调，在触发器左侧点亮克制语义小圆点与淡描边，引导就地切换可用模型。 */
+    faultTone?: "warning" | "danger" | null;
 }>(), {
     effectiveModel: null,
     effort: null,
@@ -40,6 +42,7 @@ const props = withDefaults(defineProps<{
     disabled: false,
     showImageSupport: true,
     canManage: false,
+    faultTone: null,
 });
 
 const emit = defineEmits<{
@@ -523,6 +526,7 @@ onBeforeUnmount(() => {
         ref="triggerRef"
         type="button"
         class="acv-role-picker__trigger"
+        :data-fault-tone="props.faultTone ?? undefined"
         :disabled="props.disabled"
         :title="triggerText"
         :aria-expanded="open"
@@ -531,6 +535,7 @@ onBeforeUnmount(() => {
         data-model-picker
         @click="toggle"
     >
+        <span v-if="props.faultTone !== null" class="acv-role-picker__fault-dot" data-model-picker-fault-dot aria-hidden="true" />
         <AgentIcon v-if="currentRoleIcon !== null" :icon="currentRoleIcon" :size="12" class="acv-role-picker__ticon" />
         <span class="acv-role-picker__text">
             <!-- 选了角色：角色名 · 服务商图标 实际用的模型；选了模型或跟随默认：服务商图标 名字 · 实际用的模型。 -->
@@ -740,17 +745,58 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 4px;
     padding: 0 8px;
+    border: var(--border-w) solid transparent;
     border-radius: var(--radius-button-sm);
     background: color-mix(in srgb, var(--surface-subtle-on-paper, var(--bg-subtle)) 82%, transparent);
     color: var(--text-secondary);
     font-size: var(--text-xs);
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
 }
 
 .acv-role-picker__trigger:hover:not(:disabled),
 .acv-role-picker__trigger[aria-expanded="true"] {
     background: color-mix(in srgb, var(--text-main) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
     color: var(--text-main);
+}
+
+.acv-role-picker__trigger[data-fault-tone="warning"] {
+    border-color: color-mix(in srgb, var(--status-warning) 22%, var(--border-color));
+    background: color-mix(in srgb, var(--status-warning) 5%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    color: var(--text-main);
+}
+
+.acv-role-picker__trigger[data-fault-tone="warning"]:hover:not(:disabled),
+.acv-role-picker__trigger[data-fault-tone="warning"][aria-expanded="true"] {
+    border-color: color-mix(in srgb, var(--status-warning) 36%, var(--border-color));
+    background: color-mix(in srgb, var(--status-warning) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+}
+
+.acv-role-picker__trigger[data-fault-tone="danger"] {
+    border-color: color-mix(in srgb, var(--status-danger) 22%, var(--border-color));
+    background: color-mix(in srgb, var(--status-danger) 5%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+    color: var(--text-main);
+}
+
+.acv-role-picker__trigger[data-fault-tone="danger"]:hover:not(:disabled),
+.acv-role-picker__trigger[data-fault-tone="danger"][aria-expanded="true"] {
+    border-color: color-mix(in srgb, var(--status-danger) 36%, var(--border-color));
+    background: color-mix(in srgb, var(--status-danger) 9%, var(--surface-subtle-on-paper, var(--bg-subtle)));
+}
+
+.acv-role-picker__fault-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-right: 1px;
+    border-radius: 50%;
+    background: var(--status-warning);
+}
+
+.acv-role-picker__trigger[data-fault-tone="danger"] .acv-role-picker__fault-dot {
+    background: var(--status-danger);
 }
 
 .acv-role-picker__trigger:focus-visible,

@@ -43,7 +43,7 @@ const roleIcon = (name: string) => ({kind: "class" as const, name});
 /**
  * 整块画布与输入框共用的角色与模型样例：真实的对话视图，接了四家服务商（一家没填密钥，星标过的与最近用过的各有几个）。
  */
-const SHELL_ROLES = [
+export const SHELL_ROLES = [
     {key: "role:tiny", name: "轻量", axis: "gradient" as const, description: "起标题、打标签这类小事", modelLabel: "Claude Haiku 4.5", icon: roleIcon("i-lucide-feather"), modelIcon: icon("anthropic", "Anthropic"), effort: "off"},
     {key: "role:fast", name: "快速", axis: "gradient" as const, description: "判断要不要问你、要快的后台任务", modelLabel: "DeepSeek V3.2", icon: roleIcon("i-lucide-zap"), modelIcon: icon("deepseek", "DeepSeek"), effort: "low"},
     {key: "role:main", name: "主力", axis: "gradient" as const, description: "聊天没指定模型时用它", isDefault: true, modelLabel: "Claude Sonnet 4.5", icon: roleIcon("i-lucide-star"), modelIcon: icon("anthropic", "Anthropic"), effort: "medium"},
@@ -51,25 +51,43 @@ const SHELL_ROLES = [
     {key: "role:compaction", name: "压缩", axis: "specialist" as const, description: "对话太长时写摘要", modelLabel: "DeepSeek V3.2", icon: roleIcon("i-lucide-fold-vertical"), modelIcon: icon("deepseek", "DeepSeek"), effort: "off"},
     {key: "role:lore", name: "设定考据", axis: "specialist" as const, description: "查年代、器物与地理", modelLabel: null, unavailable: "这个角色还没有绑定模型", icon: roleIcon("i-lucide-library")},
 ];
-const SHELL_GROUPS = [
+export const SHELL_GROUPS = [
     {id: "anthropic", name: "Anthropic", icon: icon("anthropic", "Anthropic")},
     {id: "deepseek", name: "DeepSeek", icon: icon("deepseek", "DeepSeek")},
+    {id: "openrouter", name: "OpenRouter", icon: icon("openrouter", "OpenRouter")},
     {id: "google", name: "Google", icon: icon("google", "Google"), unavailable: "没填密钥"},
     {id: "custom", name: "我的本地服务", icon: icon("", "我的本地服务")},
 ];
-const SHELL_MODELS = [
+export const SHELL_MODELS = [
     {key: "", label: "跟随默认", supportsImages: false},
     {key: "anthropic/claude-opus-4-5", label: "Claude Opus 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 200_000, reasoning: true, price: {input: 5, output: 25}},
     {key: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 1_000_000, reasoning: true, price: {input: 3, output: 15}},
     {key: "anthropic/claude-haiku-4-5", label: "Claude Haiku 4.5", supportsImages: true, group: "Anthropic", groupId: "anthropic", contextWindow: 200_000, reasoning: true, price: {input: 1, output: 5}},
     {key: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", supportsImages: false, group: "DeepSeek", groupId: "deepseek", contextWindow: 128_000, reasoning: false, price: {input: 0.28, output: 0.42}},
     {key: "deepseek/deepseek-chat", label: "DeepSeek Chat", supportsImages: false, group: "DeepSeek", groupId: "deepseek", contextWindow: 128_000, reasoning: false, price: {input: 0.27, output: 1.1}},
+    {key: "openrouter/gpt-5.4", label: "GPT-5.4", supportsImages: true, group: "OpenRouter", groupId: "openrouter", contextWindow: 400_000, reasoning: true, price: {input: 2.5, output: 10}},
     {key: "google/gemini-3.1-pro", label: "Gemini 3.1 Pro", supportsImages: true, group: "Google", groupId: "google", contextWindow: 1_000_000, reasoning: true, price: {input: 2, output: 12}, unavailable: "没填密钥"},
     {key: "google/gemini-2.5-pro", label: "Gemini 2.5 Pro", supportsImages: true, group: "Google", groupId: "google", contextWindow: 1_000_000, reasoning: true, price: {input: 1.25, output: 10}, unavailable: "没填密钥"},
     {key: "custom/qwen3-8b", label: "qwen3:8b", supportsImages: false, group: "我的本地服务", groupId: "custom", contextWindow: 32_768, reasoning: true},
     {key: "custom/old", label: "glm-4-9b-chat", supportsImages: false, group: "我的本地服务", groupId: "custom", contextWindow: 8_192, reasoning: false, unavailable: "服务商已下线这个模型"},
 ];
-const SHELL_HANDY = {starred: ["anthropic/claude-opus-4-5"], recent: ["anthropic/claude-sonnet-4-5", "deepseek/deepseek-v3.2", "google/gemini-3.1-pro"]};
+export const SHELL_HANDY = {starred: ["anthropic/claude-opus-4-5"], recent: ["anthropic/claude-sonnet-4-5", "deepseek/deepseek-v3.2", "google/gemini-3.1-pro"]};
+export const SHELL_APPROVAL: NonNullable<ComposerView["approval"]> = {
+    options: [
+        {key: "ask", label: "执行前先问", description: "改文件和运行命令之前等你批准", icon: "i-lucide-shield-question"},
+        {key: "yolo", label: "都放手", description: "读写文件、运行命令都直接做", icon: "i-lucide-zap"},
+    ],
+    value: "ask",
+};
+export const shellEffortOf = (value: "off" | "low" | "medium" | "high" | "xhigh" | "max" = "low", roleName = "主力"): NonNullable<ComposerView["effort"]> => ({
+    kind: "levels",
+    levels: ["low", "medium", "high", "xhigh", "max"],
+    canOff: true,
+    verified: true,
+    value,
+    source: "role",
+    follow: {source: "role", name: roleName, value},
+});
 
 export const agentConversationComposerScenes: Scene[] = [
     {id: "idle", label: "空闲", input: {props: {ctx: composerCtx()}}},
@@ -105,13 +123,14 @@ export const agentConversationComposerScenes: Scene[] = [
     {id: "inline-full", label: "单行版式，上下文快满", input: {props: {ctx: composerCtx({draft: {text: "还剩多少？", version: 1}}, {...NO_FILES, usage: {...conversationContext().usage, contextTokens: 212_000, contextLimit: 200_000}}), layout: "inline"}}},
     {
         id: "fault-role-draft",
-        label: "故障眉区（角色未选模型）：不锁输入框、保留草稿，点可用模型立刻切换发送",
+        label: "故障轻浮纸签（角色未选模型）：独立悬停框上、保留草稿，下方模型选择器原位状态点引导切换",
         input: {props: {ctx: composerCtx(
             {
                 roles: SHELL_ROLES,
                 models: SHELL_MODELS,
                 groups: SHELL_GROUPS,
                 handy: SHELL_HANDY,
+                approval: SHELL_APPROVAL,
                 modelKey: "role:lore",
                 effectiveModel: null,
                 draft: {text: "帮我查一下清末江南漕运的官职叫法，对照 [第三章 雨夜](chapter://c3)。", version: 1},
@@ -123,23 +142,21 @@ export const agentConversationComposerScenes: Scene[] = [
                     message: "主创默认用“设定考据”的模型对话。",
                     icon: "i-lucide-link-2-off",
                     actions: [{id: "bind-role", label: "去选模型"}],
-                    alternatives: [
-                        {modelKey: "anthropic/claude-opus-4-5", label: "Claude Opus 4.5", icon: icon("anthropic", "Anthropic")},
-                        {modelKey: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", icon: icon("deepseek", "DeepSeek")},
-                    ],
                 },
             },
         )}},
     },
     {
         id: "fault-key-rejected",
-        label: "故障眉区（发话后密钥被拒 401）：草稿与图片附件完好保留，可一键换模型",
+        label: "故障轻浮纸签（发话后密钥被拒 401）：草稿与图片附件完好保留，模型触发器联动危险圆点",
         input: {props: {ctx: composerCtx(
             {
                 roles: SHELL_ROLES,
                 models: SHELL_MODELS,
                 groups: SHELL_GROUPS,
                 handy: SHELL_HANDY,
+                approval: SHELL_APPROVAL,
+                effort: shellEffortOf("medium"),
                 modelKey: "google/gemini-3.1-pro",
                 effectiveModel: "Gemini 3.1 Pro",
                 resume: "error-fix",
@@ -147,52 +164,48 @@ export const agentConversationComposerScenes: Scene[] = [
                 fault: {
                     tone: "danger",
                     title: "Google 密钥被拒（401）",
-                    message: "检查或更新密钥后即可继续发话。",
+                    message: "换好密钥后点“已恢复，继续”，或在下方换用其他模型。",
                     icon: "i-lucide-key-round",
                     actions: [{id: "set-key", label: "去换密钥"}, {id: "dismiss-fault", label: "已恢复，继续"}],
-                    alternatives: [
-                        {modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: icon("anthropic", "Anthropic")},
-                        {modelKey: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", icon: icon("deepseek", "DeepSeek")},
-                    ],
                 },
             },
         )}},
     },
     {
         id: "fault-quota",
-        label: "故障眉区（额度用完）：提醒语调 + 2 个推荐可用模型",
+        label: "故障轻浮纸签（额度用完）：提醒语调独立悬停 + 模型触发器琥珀圆点",
         input: {props: {ctx: composerCtx(
             {
-                roles: SHELL_ROLES,
+                roles: SHELL_ROLES.map((role) => (role.key === "role:main" ? {...role, modelLabel: "DeepSeek Chat", modelIcon: icon("deepseek", "DeepSeek"), effort: "low"} : role)),
                 models: SHELL_MODELS,
                 groups: SHELL_GROUPS,
                 handy: SHELL_HANDY,
-                modelKey: "deepseek/deepseek-v3.2",
-                effectiveModel: "DeepSeek V3.2",
+                approval: SHELL_APPROVAL,
+                effort: shellEffortOf("low"),
+                modelKey: "role:main",
+                effectiveModel: "DeepSeek Chat",
                 resume: "error-fix",
                 draft: {text: "把药铺掌柜的台词再压冷两分。", version: 1},
                 fault: {
                     title: "DeepSeek 额度或余额已用完",
-                    message: "充值或恢复额度后即可继续发话。",
+                    message: "充值后点“已恢复，继续”，或在下方换用其他模型。",
                     icon: "i-lucide-gauge",
                     actions: [{id: "check-provider", label: "去查看服务商"}, {id: "dismiss-fault", label: "已恢复，继续"}],
-                    alternatives: [
-                        {modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: icon("anthropic", "Anthropic")},
-                        {modelKey: "custom/qwen3-8b", label: "qwen3:8b", icon: icon("", "我的本地服务")},
-                    ],
                 },
             },
         )}},
     },
     {
         id: "fault-disabled",
-        label: "故障眉区（模型已停用）：一步重新启用，无需进设置",
+        label: "故障轻浮纸签（模型已停用）：一步重新启用，无需进设置",
         input: {props: {ctx: composerCtx(
             {
                 roles: SHELL_ROLES,
                 models: SHELL_MODELS,
                 groups: SHELL_GROUPS,
                 handy: SHELL_HANDY,
+                approval: SHELL_APPROVAL,
+                effort: shellEffortOf("medium"),
                 modelKey: "anthropic/claude-opus-4-5",
                 effectiveModel: "Claude Opus 4.5",
                 draft: {text: "继续梳理第四章的时间线。", version: 1},
@@ -201,13 +214,9 @@ export const agentConversationComposerScenes: Scene[] = [
                 availability: {
                     status: "profile-unavailable",
                     title: "当前模型 Claude Opus 4.5 已停用",
-                    message: "重新启用该模型后即可继续发话。",
+                    message: "重新启用该模型，或在下方换用其他可用模型。",
                     icon: "i-lucide-ban",
                     actions: [{id: "enable-model", label: "重新启用"}],
-                    alternatives: [
-                        {modelKey: "anthropic/claude-sonnet-4-5", label: "Claude Sonnet 4.5", icon: icon("anthropic", "Anthropic")},
-                        {modelKey: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2", icon: icon("deepseek", "DeepSeek")},
-                    ],
                 },
             },
         )}},

@@ -28,6 +28,7 @@
 
 ## 状态
 
+- **模型故障原位联动**（`faultTone` 为 `"warning"` 或 `"danger"`）：触发器左侧呈现 `6px` 语义状态小圆点（`data-model-picker-fault-dot`）并叠上极柔和的同语调淡描边与微染底（`data-fault-tone`），引导用户在当前模型不可用时直接点开切换可用模型；故障消除（`faultTone` 回到 `null`）后立即归回纯净态，触发器外框高度 `0px` 不变。
 - **页签与主体切换动效**：在浮层已打开的状态下切换“按角色 ↔ 全部模型”时，顶栏浮纸选中片以 `transform` 与 `width` 沿未缩放布局盒平滑滑移（消费 `--motion-move` 与 `--ease-layout`，页签按钮自身位置与字重零挪位），列表主体以轻柔淡入配 6px 方向微移衔接（`playContentEnter`，消费 `--motion-base` 与 `--ease-layout`）；浮层外框宽高保持 0px 零跳变，首次打开不播切页滑移，系统开启 `prefers-reduced-motion: reduce` 时关闭位移直接切换。
 
 ## 数据

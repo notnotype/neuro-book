@@ -297,12 +297,12 @@
                 "title": "{{provider}} 登录已过期",
                 "bodyRole": "“{{role}}”选的模型需要重新登录 {{provider}}。",
                 "bodyModel": "{{model}} 需要重新登录 {{provider}}。",
-                "runtimeBody": "重新登录后即可继续发话。",
+                "runtimeBody": "重新登录后点“已恢复，继续”，或在下方换用其他模型。",
                 "action": "去重新登录"
             },
             "modelDisabled": {
                 "title": "当前模型 {{model}} 已停用",
-                "body": "重新启用该模型后即可继续发话。",
+                "body": "重新启用该模型，或在下方换用其他可用模型。",
                 "action": "重新启用"
             },
             "providerRemoved": {
@@ -314,13 +314,13 @@
                 "titleStatus": "{{provider}} 密钥被拒（{{status}}）",
                 "title": "{{provider}} 密钥无效或被拒",
                 "titleGeneric": "当前模型服务的密钥无效或被拒",
-                "body": "检查或更新密钥后即可继续发话。",
+                "body": "换好密钥后点“已恢复，继续”，或在下方换用其他模型。",
                 "action": "去换密钥"
             },
             "quotaExhausted": {
                 "title": "{{provider}} 额度或余额已用完",
                 "titleGeneric": "当前模型服务的额度或余额已用完",
-                "body": "充值或恢复额度后即可继续发话。",
+                "body": "充值后点“已恢复，继续”，或在下方换用其他模型。",
                 "action": "去查看服务商"
             },
             "dismissFault": "已恢复，继续"

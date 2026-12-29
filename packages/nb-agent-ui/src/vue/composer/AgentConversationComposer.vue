@@ -51,10 +51,11 @@ const composer = computed(() => props.ctx.composer);
 /** 在追问一件派出去的活：发出的字走 `work.followUp`，不按主对话的运行状态换停止、继续与排队。 */
 const followingUp = computed(() => props.followUp !== null);
 const running = computed(() => !followingUp.value && props.ctx.run.status !== "idle");
-/** 模型用不了（`profile-unavailable`）时不锁死输入框：草稿与附件保留可改，只拦住发送并在框顶内嵌故障眉区。 */
+/** 模型用不了（`profile-unavailable`）时不锁死输入框：草稿与附件保留可改，只拦住发送并在输入框正上方悬停独立故障纸签。 */
 const editableAvailability = computed(() => props.ctx.availability.status === "ready" || props.ctx.availability.status === "profile-unavailable");
 const readonly = computed(() => !editableAvailability.value || !props.ctx.interaction.canSend);
 const faultView = computed(() => (props.ctx.availability.status === "profile-unavailable" ? props.ctx.availability : composer.value.fault ?? null));
+const faultTone = computed<"warning" | "danger" | null>(() => (faultView.value === null ? null : faultView.value.tone ?? "warning"));
 const faultBlockedReason = computed(() => {
     if (faultView.value === null) return null;
     const reason = faultView.value.title ?? faultView.value.message;
@@ -500,7 +501,8 @@ function onTokenActivate(token: PromptToken): void {
 // ─── 展开 ───────────────────────────────────────────────────────────────
 
 const expanded = ref(false);
-/** 正文多行或较长时才常显右上角放大按钮；空输入静息时收起，悬停或聚焦输入框再淡入，减少顶部空白角噪音。 */
+/** 有草稿正文时轻显右上角展开按钮（多行或展开后常显），完全空输入静息时收起、悬停或聚焦输入框再淡入。 */
+const hasDraft = computed(() => currentText.value.trim() !== "");
 const hasLongDraft = computed(() => currentText.value.includes("\n") || currentText.value.length > 60);
 
 async function toggleExpanded(): Promise<void> {
@@ -603,19 +605,17 @@ defineExpose({
             <span class="acv-composer__follow-text">{{ t("work.followUp", {title: props.followUp.title}) }}</span>
             <IconButton size="xs" icon-class="i-lucide-x" :title="t('work.followUpEnd')" :aria-label="t('work.followUpEnd')" data-composer-follow-up-end @click="emit('action', {type: 'work.followUpEnd'})" />
         </div>
-        <div ref="frameRef" class="acv-composer__frame" :class="{'is-readonly': readonly, 'is-inline': inline, 'has-fault': faultView !== null}" :data-composer-layout="inline ? 'inline' : 'stacked'">
-            <Transition v-if="!inline" name="nb-ui-expand">
-                <div v-if="faultView !== null" class="nb-ui-expand acv-composer__brow-wrap" data-fault-brow>
-                    <div>
-                        <AgentNoticeCard
-                            :notice="faultView"
-                            embedded
-                            @act="emit('action', {type: 'availability.act', action: $event})"
-                            @select-model="emit('action', {type: 'model.set', modelKey: $event})"
-                        />
-                    </div>
+        <Transition v-if="!inline" name="nb-ui-expand">
+            <div v-if="faultView !== null" class="nb-ui-expand acv-composer__slip-wrap" data-fault-brow>
+                <div class="acv-composer__slip-inner">
+                    <AgentNoticeCard
+                        :notice="faultView"
+                        @act="emit('action', {type: 'availability.act', action: $event})"
+                    />
                 </div>
-            </Transition>
+            </div>
+        </Transition>
+        <div ref="frameRef" class="acv-composer__frame" :class="{'is-readonly': readonly, 'is-inline': inline, 'has-fault': faultView !== null}" :data-composer-layout="inline ? 'inline' : 'stacked'">
             <div v-if="inline && leadingButtons.length > 0" class="acv-composer__leading">
                 <IconButton
                     v-for="button in leadingButtons"
@@ -666,7 +666,7 @@ defineExpose({
                 <IconButton
                     v-if="!inline"
                     class="acv-composer__expand"
-                    :class="{'is-idle': !expanded && !hasLongDraft}"
+                    :class="{'is-idle': !expanded && !hasDraft, 'is-quiet': !expanded && hasDraft && !hasLongDraft}"
                     size="sm"
                     :icon-class="expanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
                     :title="expanded ? t('composer.collapse') : t('composer.expand')"
@@ -795,6 +795,7 @@ defineExpose({
                         :disabled="runtimeDisabled"
                         :show-image-support="acceptFiles || acceptImages"
                         :can-manage="props.ctx.interaction.canManageModels"
+                        :fault-tone="faultTone"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"
                         @reset-thinking="emit('action', {type: 'thinking.reset'})"
@@ -811,6 +812,7 @@ defineExpose({
                         :disabled-reason="props.ctx.availability.title ?? null"
                         :show-image-support="acceptFiles || acceptImages"
                         :can-manage="props.ctx.interaction.canManageModels"
+                        :fault-tone="faultTone"
                         @select-model="emit('action', {type: 'model.set', modelKey: $event})"
                         @select-thinking="emit('action', {type: 'thinking.set', level: $event})"
                         @manage="emit('action', {type: 'model.manage'})"
@@ -986,8 +988,21 @@ defineExpose({
     background-color: color-mix(in srgb, var(--accent-main) 12%, var(--bg-input));
 }
 
-.acv-composer__brow-wrap {
+/* 独立悬停于输入框外框正上方的轻浮纸签容器：抵消外层 gap 后由内部留出精确 10px（窄栏 8px）呼吸间隙，同时留 2px 余量防止 overflow:hidden 裁切卡片四边柔影。 */
+.acv-composer__slip-wrap {
     min-width: 0;
+    margin: -2px -2px -6px;
+}
+
+.acv-composer__slip-inner {
+    min-width: 0;
+    padding: 2px 6px 10px;
+}
+
+@container (max-width: 460px) {
+    .acv-composer__slip-inner {
+        padding: 2px 2px 8px;
+    }
 }
 
 .acv-composer__editor {
@@ -1029,8 +1044,14 @@ defineExpose({
     opacity: 0;
 }
 
+.acv-composer__expand.is-quiet {
+    opacity: 0.55;
+}
+
 .acv-composer__frame:hover .acv-composer__expand.is-idle,
-.acv-composer__expand.is-idle:focus-visible {
+.acv-composer__frame:hover .acv-composer__expand.is-quiet,
+.acv-composer__expand.is-idle:focus-visible,
+.acv-composer__expand.is-quiet:focus-visible {
     opacity: 1;
 }
 
@@ -1183,11 +1204,6 @@ defineExpose({
     align-items: flex-end;
     gap: 2px;
     padding: 4px 6px;
-}
-
-.acv-composer__frame.is-inline .acv-composer__brow-wrap {
-    flex: 1 0 100%;
-    margin: -4px -6px 4px;
 }
 
 /*

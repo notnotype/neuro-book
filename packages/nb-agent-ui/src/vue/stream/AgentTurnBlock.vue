@@ -248,7 +248,10 @@ function isProseNode(step: ToolStep): boolean {
         />
     </div>
 
-    <p v-else class="acv-block acv-bubble" data-error>{{ text(props.block.message) }}</p>
+    <p v-else class="acv-block acv-bubble" data-error>
+        <span class="acv-bubble__dot" aria-hidden="true" />
+        <span class="acv-bubble__error-text">{{ text(props.block.message) }}</span>
+    </p>
 </template>
 
 <style scoped>
@@ -277,16 +280,35 @@ function isProseNode(step: ToolStep): boolean {
     color: var(--text-secondary);
 }
 
+/* 消息流里的克制故障记号：圆点 + 次级色清晰交代，不与底部悬浮故障纸签叠成两块大横幅。 */
 .acv-bubble[data-error] {
-    padding: 8px 13px;
-    border: var(--border-w, 1px) solid var(--status-danger-border);
-    border-radius: var(--nb-agent-bubble-radius, var(--radius-button-lg));
-    background: var(--status-danger-bg);
-    color: var(--status-danger);
-    font-size: var(--text-sm);
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: calc(var(--text-sm) - 1px);
     line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+.acv-bubble__dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: var(--status-danger);
+}
+
+.acv-bubble__error-text {
+    min-width: 0;
+    flex: 1 1 auto;
 }
 
 .acv-notice__row {

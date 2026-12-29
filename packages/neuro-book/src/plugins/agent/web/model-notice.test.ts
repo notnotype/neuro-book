@@ -59,7 +59,7 @@ describe("配置解析失败的故障眉区", () => {
             lookupModel: () => ({name: "DeepSeek Reasoner", enabled: false, status: "ok"}),
         })).toEqual({
             title: "当前模型 DeepSeek Reasoner 已停用",
-            message: "重新启用该模型后即可继续发话。",
+            message: "重新启用该模型，或在下方换用其他可用模型。",
             icon: "i-lucide-ban",
             action: {id: ENABLE_MODEL_ACTION, label: "重新启用"},
             target: {section: PROVIDERS_SECTION, focus: "deepseek", layer: "user"},
@@ -93,7 +93,7 @@ describe("发话后的运行时模型故障眉区", () => {
         expect(runtimeModelFault({cause: {kind: "auth", status: 401}, modelId: "or/claude-sonnet", providers, text})).toEqual({
             tone: "danger",
             title: "OpenRouter 密钥被拒（401）",
-            message: "检查或更新密钥后即可继续发话。",
+            message: "换好密钥后点“已恢复，继续”，或在下方换用其他模型。",
             icon: "i-lucide-key-round",
             action: {id: "set-key", label: "去换密钥"},
             dismissAction: {id: DISMISS_FAULT_ACTION, label: "已恢复，继续"},
@@ -103,7 +103,7 @@ describe("发话后的运行时模型故障眉区", () => {
         expect(runtimeModelFault({cause: {kind: "auth", status: 401}, modelId: "chat/gpt-5", providers, text})).toEqual({
             tone: "danger",
             title: "ChatGPT 登录已过期",
-            message: "重新登录后即可继续发话。",
+            message: "重新登录后点“已恢复，继续”，或在下方换用其他模型。",
             icon: "i-lucide-log-in",
             action: {id: "sign-in", label: "去重新登录"},
             dismissAction: {id: DISMISS_FAULT_ACTION, label: "已恢复，继续"},
@@ -112,7 +112,7 @@ describe("发话后的运行时模型故障眉区", () => {
 
         expect(runtimeModelFault({cause: {kind: "quota", status: 402}, modelId: "ds/deepseek-chat", providers, text})).toEqual({
             title: "DeepSeek 额度或余额已用完",
-            message: "充值或恢复额度后即可继续发话。",
+            message: "充值后点“已恢复，继续”，或在下方换用其他模型。",
             icon: "i-lucide-gauge",
             action: {id: "check-provider", label: "去查看服务商"},
             dismissAction: {id: DISMISS_FAULT_ACTION, label: "已恢复，继续"},
