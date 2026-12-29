@@ -118,7 +118,7 @@ owners:
 
 压缩（压缩方法与放回的内容由宿主经 `SessionEnv.compaction` 交进来）：
 
-46. 每个边界在取走 steer 之后估算上下文：上一次回复的用量（服务商给了 `totalTokens` 用它，否则 `input + cacheRead + cacheWrite + output`；它之后压缩过的，取压缩的 `tokensAfter`）加之后路径上新增的对话事件（按 UTF-8 字节数每 3 字节一个 token 估算，被省略的条目按占位算）。超过触发点（模型端口给了 `compactAt` 用它，否则模型窗口 − max(窗口的 15%, 16,384)（预留量最多取窗口的一半，小窗口的模型不会算出负数）；两者都没有时不按阈值压缩）时先压缩再算请求；Profile 写 `compaction: false` 时不压缩。压缩失败只诊断 `compaction-failed`，请求照发。
+46. 每个边界在取走 steer 之后估算上下文：上一次回复的用量（服务商给了 `totalTokens` 用它，否则 `input + cacheRead + cacheWrite + output`；它之后压缩过的，取压缩的 `tokensAfter`；没有用量记录的回复——`complete` 为 `false` 又全是 0，例如迁入的——不当基数，照内容估算，接着往前找）加之后路径上新增的对话事件（按 UTF-8 字节数每 3 字节一个 token 估算，被省略的条目按占位算）。超过触发点（模型端口给了 `compactAt` 用它，否则模型窗口 − max(窗口的 15%, 16,384)（预留量最多取窗口的一半，小窗口的模型不会算出负数）；两者都没有时不按阈值压缩）时先压缩再算请求；Profile 写 `compaction: false` 时不压缩。压缩失败只诊断 `compaction-failed`，请求照发。
 47. 方法按 Profile 的 `compaction.onThreshold` 或 `onOverflow` 依次调用，没写时取 `SessionEnv.compaction.order`，都没有时这次压缩失败；内核不认识任何方法名，实现取自 `SessionEnv.compaction.methods`，没有的算失败。手动压缩用 `onThreshold`。每个方法经压缩拦截链（出错时跳过这一层）；它拿到的 `CompactionJob` 带原因（`threshold`、`overflow`、`manual`）、压缩前的请求（`purpose: "compaction"`，和对话请求同一算法：会话的模型与推理档，跳过本次运行已撤回的扩展）、合法切点（对话里还在的每一轮的 `turnStarted`，与进行中这一轮每一步的回复，各带保留下来的 token 估算）、压缩前的 token 估算、要求（Profile 的 `compaction.require` 加 `compact` 的要求）、`model`（发出的请求 `purpose: "compaction"`，经模型拦截链，写 `modelStarted`、`modelEnded`；选项 `sessionModel: true` 时按对话请求解析模型，记录的用途不变）与 `modelInfo`（同样的选项，交回这次会用的模型的窗口与输出上限，解析不到是 null）。方法交回 `{failed}`，或结果不合格（不是对象、缺字段、`method` 不是真正调用的那个、切点不在合法切点里、省略的条目不在对话里或占位为空、token 不是有限的非负数、`details` 不是 JSON，诊断 `compaction-invalid`）时换下一个；全部失败时不写压缩事件。压缩前的请求算不出来时（Profile 出错、请求不合格）这次压缩直接失败，不拿空请求去压缩。切点的保留量与压缩前的估算里，被省略的条目按占位算。
 48. 有一个方法成功时，同一个写入批里写 `compaction{method, firstKeptEntryId, replacement, omitted, tokensBefore, tokensAfter, details?, restored?}` 与放回的内容：`SessionEnv.compaction.restore(context, {signal, method, replacement, path, contextWindow})` 交回 `{notices, restored?}`，`notices` 的每一段写一条 `notice{code: "restored"}`（位置章按写入时的轮），`restored` 进压缩事件，不进请求。`path` 是压缩前的路径。放回参数另有 `kept(entryId)`：这条事件在压缩之后是否仍在上下文里，宿主用它跳过仍在上下文里的内容、不放第二份（[`agent/skills.md`](../agent/skills.md) 输出 16）。
 49. 压缩之后的对话：切点之前的已提交轮去掉，摘要（来源 `{kind: "summary", compactionId}`）排在剩下的已提交轮前面（`<History last>` 只要最近几轮时不放摘要）；切点在进行中这一轮里时，这一轮的输入与附带内容留着，切点之前的步去掉；`firstKeptEntryId` 为 null 时已提交的轮与进行中这一轮的步都去掉；`replacement` 为 null 时留着上一次的摘要。`omitted` 的条目渲染成占位（消息与工具调用照样在），含有它们的已提交轮重新渲染一次。写了 `resetOnCompaction` 的片回到初始值，`opening()` 重读开场。回退到压缩之前时路径上没有它，对话就是压缩前的。
@@ -151,7 +151,7 @@ owners:
 
 累计：
 
-70. `SessionCore` 按日志里全部 `assistant`、`modelEnded`、`modelFailed` 的 `usage` 累计会话的费用，不分分支：`cost` 是数字就累加，是 null 就给 `unpriced` 加一。回退不减，重开后还在，日志更早的会话打开时一样算出来；fork 把复制来的路径上的用量算进新会话。快照的 `usage` 是 `{cost, unpriced}`，处理函数与拦截经 `ctx.spend` 读（[`harness/extensions.md`](extensions.md) 输出 30）。
+70. `SessionCore` 按日志里全部 `assistant`、`modelEnded`、`modelFailed` 的 `usage` 累计会话的费用，不分分支：`cost` 是数字就累加，是 null 就给 `unpriced` 加一；没有用量记录的（输出 46）不算。回退不减，重开后还在，日志更早的会话打开时一样算出来；fork 把复制来的路径上的用量算进新会话。快照的 `usage` 是 `{cost, unpriced}`，处理函数与拦截经 `ctx.spend` 读（[`harness/extensions.md`](extensions.md) 输出 30）。
 71. 一层多次调用 `next`（可以并发）：整条链结束后，给最后发出的那次之外的每次请求写 `modelEnded` 或 `modelFailed`，它们的用量不丢。
 72. `setGeneratedMeta({title?, description?})` 给宿主写自动生成的标题与说明。两项去掉首尾空白后都没有内容得 `empty-meta`。有 `title` 时：最近一次 `titleChanged` 是 `by: "user"` 就不写标题，否则写 `titleChanged{by: "auto"}`；结果 `titleApplied` 说明写没写。判断与写入在同一个受理里，`setTitle` 不会被晚到的自动结果盖掉。这条指令只给宿主，不进远程合同（内核的 `hostOnlyCommands`）。
 73. 有 `description` 时写 `descriptionChanged{description}`（会话级控制事件，经出站过滤的文字映射）；快照的 `description` 随之变化，没写过时为 null。
@@ -285,6 +285,11 @@ owners:
     - 三处唤起的判定（输出 116）与收口时推迟的指令（输出 104）都不再开运行。运行的收口途中到达的外部事实照常随收口写出；此后扩展写的外部事实丢掉，写诊断 `late-result-dropped`。
     - 查询、订阅、`log`、`fork`、预览照常。重开一个已退役的会话不写日志（上次没收口的运行除外，照 [`session.md`](session.md) 输出 15 结算，不唤起、不接着跑），不调扩展的 `mount`；开着时插件或 Profile 的变化不重新装配，撤回的扩展直接摘下。快照的 `readOnly` 是 `{code: "session-retired"}`。
 146. **从叶子分页读路径。** `pathPage({leaf?, limit?})` 从 `leaf`（缺省当前叶子）往根读至多 `limit` 条（缺省 128，至多 2,000，小于 1 按 1），交回 `{events, next}`：`events` 按路径正序，`next` 是下一页的 `leaf`，null 表示到根；`leaf` 为 null 时是空页。先定这一页再过出站（输出 54），整页都不可见时 `events` 为空、`next` 照常往根推进。`leaf` 不存在、属于别的会话或是会话级事件时返回 null。逐页读完拼起来与同一个 `leaf` 的 `path()` 相同，期间回退、切分支、有新事件都不影响。
+147. **迁入历史。** `importHistory({entries, patch?})` 把别处已经发生过的对话接在当前叶子后面，成功值 `{}`。只给宿主：它在 `hostOnlyCommands` 里，会话身份发得 `not-allowed`。
+    - `entries` 按先后，每项是一轮说完了的话（用户的话与附件，以及若干步：回复、思考、模型名、工具调用与结果）或一个记号。每一轮写成一次完整、以 `completed` 收口的对话运行，记号写成 path 控制事件 `hostMarked{data}`；`patch` 同 `changeSettings`。这些与受理记录在同一个写入批里，要么都写下、要么都没有。
+    - 不开运行、不调模型、不开唤起的门；扩展的状态照常归约，但不对这一批的 path 事件反应。之后的请求、压缩、回退、分支、`fork` 与重开看到的，和在这里说过的没有两样；用量按没有记录算（输出 46、70）：长的历史迁进来之后，第一次请求之前照样按阈值压缩。`hostMarked` 不进请求，内核不解释它。
+    - 事件的 `at` 取给的时刻，但不早于它前面的 path 事件、不晚于现在。
+    - 有运行在跑或叶子上有暂停的运行时得 `running`，只读得 `read-only`，设置不合法同 `changeSettings`；拒绝时不写日志。
 
 ## 状态与转换
 

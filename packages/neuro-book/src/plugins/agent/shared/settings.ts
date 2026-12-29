@@ -288,6 +288,17 @@ export const agentSettings = defineSettings("nbook.agent", {
         order: 20,
         choices: [{value: "armillary"}, {value: "star-river"}, {value: "eclipse"}],
     },
+    /** 高、极高与最高档的星辉漫过整个选模型浮层；关着时收在滑杆与四缘，列表文字更清楚。 */
+    thinkingAuraLush: {
+        schema: Type.Boolean(),
+        default: false,
+        title: agentText("settings.thinkingAuraLush.title"),
+        description: agentText("settings.thinkingAuraLush.description"),
+        layers: ["user"],
+        section: CONVERSATIONS_SECTION,
+        group: "resume",
+        order: 21,
+    },
     warnCost: {
         schema: Type.Number({minimum: 0}),
         default: 0,

@@ -173,6 +173,10 @@
                     "title": "日冕望渊"
                 }
             }
+        },
+        "thinkingAuraLush": {
+            "title": "思考满档华丽星辉",
+            "description": "在高、极高与 Max 档让星辉漫过整个选模型浮层；关闭时保持列表文字区清爽高可读"
         }
     },
     "settingsSections": {
@@ -209,7 +213,7 @@
                 "resume": "继续时怎么发暂停的待发消息、待发消息",
                 "subagents": "子代理最多几层、每个会话同时的子代理",
                 "jobs": "同时在跑的任务、后台任务、命令自动转后台",
-                "thinkingStyle": "思考、星空、动画样式"
+                "thinkingStyle": "思考、星空、动画样式、华丽星辉"
             }
         }
     },
@@ -1625,7 +1629,6 @@
         },
         "noSession": "没有建成新对话，请再发一次",
         "picker": {
-            "needsNewChat": "要新开一场",
             "included": "订阅含",
             "ownConfig": "照 {{agent}} 自己的配置",
             "loggingIn": "在打开的浏览器页面里登录，完成后这里会自己更新",
@@ -1638,7 +1641,6 @@
             "allOff": "模型都关着",
             "noCatalog": "还没取到模型清单",
             "loginHint": "登录后就能接着发，写好的话都还在。",
-            "elsewhere": "要换别处的模型，请新开一场。",
             "orSwitch": "也可以在下方换一个模型接着发。",
             "filesStay": "外部 Agent 只收图片，拿掉草稿里的其它文件再换",
             "imageStays": "草稿里的图片没有搬过去，所以没有换模型，请再试一次",
@@ -1650,6 +1652,49 @@
                 "login": "去登录",
                 "usage": "看额度",
                 "manage": "去设置"
+            }
+        },
+        "handoff": {
+            "tagBuiltin": "自己接的服务商",
+            "tagExternal": "外部 Agent",
+            "tagBot": "还是{{name}}",
+            "noteBuiltin": "前面的原话、回复和图片完整带过去，随时能换回",
+            "noteExternal": "前面的记录留在原地，带前情摘要接着聊（随时能换回）",
+            "noteExternalBot": "{{name}}的人设、记忆和原记录留在原地，带前情摘要接着聊（随时能换回）",
+            "running": "{{name}}还在说这一条",
+            "approval": "对话里还有一处等你点头",
+            "settling": {
+                "running": "正在停下这一条…",
+                "approval": "正在撤下，文件不会改动…"
+            },
+            "stage": {
+                "draft": "正在带上写了一半的话…",
+                "checking": "正在核对 {{model}}…",
+                "digest": "正在整理前情…",
+                "importing": "正在把前面的对话搬过去…",
+                "creating": "正在为 {{model}} 开好新会话…"
+            },
+            "checkConnection": "检查工具连接",
+            "disabled": {
+                "title": "{{agent}} 停用着",
+                "reason": "在设置里开启它，再回来换。",
+                "enable": "去设置开启"
+            },
+            "noImages": "这个模型看不了图。换一个能看图的，或者拿掉草稿里的图片再发",
+            "traceNote": "已带前情摘要，前面的记录留在原地",
+            "traceNoteBot": "已带前情摘要，人设与记忆留在原地",
+            "failed": {
+                "title": "没有换成",
+                "unreachable": "没等到 NeuroBook 的回应。",
+                "busy": "这场对话正在另一处换模型，等它换完再试。",
+                "running": "对话又说起来了，等这一条说完再换。",
+                "queued": "还有待发的话没发出去，先发出去或拿掉。",
+                "changed": "整理的时候对话里又多了新内容。",
+                "session-gone": "这场对话已经打不开了。",
+                "builtin-model": "这个模型现在用不了，核对一下它的服务商和密钥。",
+                "import-failed": "前面的对话没能搬过去。",
+                "write-failed": "没能写进磁盘，看看剩余空间和文件夹权限。",
+                "agent-stopping": "NeuroBook 正在关闭。"
             }
         }
     },
@@ -1701,7 +1746,7 @@
             "meta": "来自已接通的服务商或另一家空闲外部程序",
             "builtinOrigin": "{{provider}} · 自己接的服务商",
             "externalOrigin": "本机外部程序 · 余量充足",
-            "newChat": "新开一场"
+            "useNow": "现在换用"
         }
     },
     "externalQuota": {

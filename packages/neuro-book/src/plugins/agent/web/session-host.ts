@@ -16,7 +16,7 @@ import type {ComputedRef, ShallowRef} from "vue";
 import {createAgentContext, createKernelTranscript, startsTurnGroup} from "@notnotype/nb-agent-ui";
 import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, BranchView, ComposerRoleView, ComposerThinkingStyle, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, BranchView, ComposerRoleView, ComposerThinkingStyle, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, ModelSwitchView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {Text} from "@notnotype/nb-ui/text";
 import {isText, isTextRef} from "@notnotype/nb-ui/text";
@@ -28,6 +28,7 @@ import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTar
 import {roleOfReference, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import {agentGlobalAddress} from "../shared/addresses";
+import {BOT_OWNER_PLUGIN} from "../shared/external-chats";
 import type {ExternalRuntime} from "../shared/external-chats";
 import {ownerRootAddress} from "../shared/owner-roots";
 import type {OwnerRoots} from "../shared/owner-roots";
@@ -44,6 +45,9 @@ import {modelNeedsText} from "./profile-view";
 import {CONNECT_MODEL_ACTION, DISMISS_FAULT_ACTION, ENABLE_MODEL_ACTION, MODEL_KEYS, modelNotice, runtimeModelFault} from "./model-notice";
 import type {ModelFailure, ModelNotice, ModelNoticeInput} from "./model-notice";
 import type {ModelPicks} from "./model-picks";
+import {parseModelSwitchMark} from "../shared/model-switch";
+import {switchView} from "./external-legs";
+import {originIcon} from "./external-models";
 import type {agentSessionsContract, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
@@ -273,6 +277,8 @@ export interface SessionHostDeps {
     readonly picks?: ModelPicks;
     /** 思考滑杆的动画样式；不给时用选择器的缺省。 */
     readonly thinkingStyle?: () => ComposerThinkingStyle;
+    /** 高档的星辉要不要漫过整个浮层；不给时关着。 */
+    readonly thinkingLush?: () => boolean;
     /** 模型服务快照里的服务商（提示卡查名字、判断一家都没有）；还没读到、模型服务不在时为 null。 */
     readonly providers: () => ModelNoticeInput["providers"];
     /** 角色当前绑定的模型引用（`<服务商>/<模型>`）；未绑定或未知时为 null。 */
@@ -404,6 +410,10 @@ export interface SessionHost {
     profileKey(): string;
     /** 开着的会话的 Profile；没开会话、或会话头的快照还没到时为 null（不像 `profileKey` 那样退回主创）。响应式，同上。 */
     sessionProfile(): string | null;
+    /** 当前会话最后一轮说完了没有：停下、出错、中断都不算；没有会话、还没说过话的算。 */
+    turnCompleted(): boolean;
+    /** 当前会话实际用的模型看不看得了图（角色、跟随默认都已落到具体的模型）；还不知道为 null。响应式。 */
+    readonly seesImages: ComputedRef<boolean | null>;
     /** 组件借用，交回归还函数。 */
     borrow(): () => void;
     /**
@@ -1406,7 +1416,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, firstVisible: undefined, historyLoading: false, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set(), faultedRun: null};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, switchOf: switchOfMark, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, firstVisible: undefined, historyLoading: false, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set(), faultedRun: null};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;
@@ -1569,6 +1579,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     const failedToOpen = (id: string): boolean => current?.id === id && current.failed !== null;
     /** 经函数读：`await` 之后 TypeScript 仍按之前的判断把 `current` 收窄成 null。 */
     const headerUnreadable = (): boolean => current?.headerUnreadable === true;
+
+    /** 日志里的换模型记号；图标按此刻的模型表取，取不到就不画。 */
+    function switchOfMark(data: unknown): ModelSwitchView | null {
+        const mark = parseModelSwitchMark(data);
+        return mark === null ? null : switchView(mark.from, mark.to, !mark.digest ? null : current?.owner?.plugin === BOT_OWNER_PLUGIN ? "bot" : "chat", originIcon(mark.to.key, deps.models() ?? [], deps.groups?.() ?? []));
+    }
 
     async function restore(): Promise<void> {
         // 恢复期间用户又打开了别的会话（`open` 记了号，还在读会话头）：让给它，不恢复。
@@ -2375,6 +2391,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return current?.transcript.meta()?.profile ?? null;
     }
 
+    const seesImages = computed((): boolean | null => {
+        void revision.value;
+        const model = (current?.transcript.meta()?.model ?? null) as {readonly ok?: boolean; readonly id?: string} | null;
+        return model?.ok === true ? deps.models()?.find((item) => item.key === model.id)?.supportsImages ?? null : null;
+    });
+
     function profileKey(): string {
         // `current` 与 transcript 不是响应式的：先读 `revision`，渲染函数与 computed 读它时，快照到了（meta 填上 Profile）会跟着重算。
         void revision.value;
@@ -2988,6 +3010,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 groups: [...deps.groups()],
                 ...(deps.picks === undefined ? {} : {handy: deps.picks.current()}),
                 ...(deps.thinkingStyle === undefined ? {} : {thinkingStyle: deps.thinkingStyle()}),
+                ...(deps.thinkingLush === undefined ? {} : {thinkingLush: deps.thinkingLush()}),
                 approval: {options: [...APPROVAL_OPTIONS], value: shownApproval(settings.approvalMode)},
                 // 按目录判 Profile 有没有模式；还没有会话时隐式新建的是主创。
                 modes: !modesAvailable(target ?? null) ? [] : MODE_OPTIONS.map((option) => ({...option, label: modeLabel(option.key)})),
@@ -3111,6 +3134,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         act,
         profileKey,
         sessionProfile,
+        turnCompleted: () => current?.transcript.turnCompleted() ?? true,
+        seesImages,
         borrow() {
             borrowers += 1;
             cancelRelease?.();

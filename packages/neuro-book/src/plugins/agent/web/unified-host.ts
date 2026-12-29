@@ -3,28 +3,38 @@
  * 宿主加一条外部通道（`external-chats.ts` 的 `lane`）。选了外部模型时，消息、发话、停止、审批、草稿换成通道的，会话的身份（标题、Bot 的
  * 名字与头像、在列表里的位置）仍是内置会话的：外部对话记着承载它的会话（`caller`），再打开那个会话就接回来。
  *
- * 两边的日志各存各的，这里不合并：一场对话要么全在内置会话里，要么全在一场外部对话里。所以说过话之后另一边的模型看得见、选不了。
+ * 聊到一半换到另一边：内置会话后面接着一段或几段外部对话（`activeChain`），两边的日志仍各存各的，这里只在画的时候接成一条时间线
+ * （`external-legs.ts`）。还没说过话时换边只搬草稿；说过话的走 `model-handoff.ts`。
  */
 
 import {computed, effectScope, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
-import type {AgentConversationContext, AgentViewAction, ComposerGroupView, ComposerModelFaultView, ComposerModelView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ComposerModelFaultView, ComposerModelView, MessageView, RunSpanView} from "@notnotype/nb-agent-ui";
 import {findPromptLinks} from "@notnotype/nb-markdown";
+import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {TextRef} from "@notnotype/nb-ui/text";
 
+import {roleOfReference} from "nbook/plugins/models/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
 
-import {BOT_OWNER_PLUGIN, EXTERNAL_MEDIA_SCHEME} from "../shared/external-chats";
+import {activeChain, BOT_OWNER_PLUGIN, EXTERNAL_MEDIA_SCHEME} from "../shared/external-chats";
 import type {ChatFailure, ChatItem, ExternalRuntime, RuntimePick} from "../shared/external-chats";
+import type {modelSwitchContract, SwitchModel} from "../shared/model-switch";
 import {agentText} from "../shared/text";
 import {EXTERNAL_RUNTIME_META} from "./external-chats";
 import type {ExternalChats, ExternalLane} from "./external-chats";
-import {engineConnected, engineNotice, externalEffort, externalGroupId, externalGroups, externalModelKey, externalModels, levelToEffort, parseExternalModelKey, runtimeOfGroup} from "./external-models";
+import {joinTimeline, switchTrace, tidyTraces} from "./external-legs";
+import type {LegReader} from "./external-legs";
+import {engineConnected, engineNotice, externalEffort, externalGroupId, externalGroups, externalModelKey, externalModels, levelToEffort, originIcon, parseExternalModelKey, runtimeOfGroup} from "./external-models";
 import type {ExternalEngine, ExternalTexts} from "./external-models";
+import {createModelHandoff, explainSwitch, handoffPage} from "./model-handoff";
+import type {CarriedDraft, HandoffTarget} from "./model-handoff";
 import type {ModelPicks} from "./model-picks";
 import type {SessionHost} from "./session-host";
 
+/** 换回内置后等迁进来的历史到齐，最多这么久。 */
+const ARRIVAL_MS = 3_000;
 const NO_PICK: RuntimePick = {model: null, effort: null};
 /** 内置会话的附件地址（`sessions://<会话>/home/attachments/<文件>`）。 */
 const BUILTIN_ATTACHMENT = /^sessions:\/\/[^/]+\/home\/attachments\//u;
@@ -34,6 +44,10 @@ export type ExternalSetupAction = "install" | "retry" | "login" | "usage" | "man
 export interface UnifiedHostDeps {
     readonly native: SessionHost;
     readonly createLane: (lane: ExternalLane) => ExternalChats;
+    readonly switches: Pick<RemoteClient<typeof modelSwitchContract>, "run" | "events">;
+    /** 读接着的前几段；几个位置共用一份。 */
+    readonly legs: LegReader;
+    readonly schedule: (run: () => void, delay: number) => () => void;
     /** 还没有会话时，外部草稿存在哪个名字下（按位置分开）。 */
     readonly draftKey: string;
     /** 两个引擎此刻的样子；响应式。 */
@@ -51,6 +65,7 @@ export interface UnifiedHostDeps {
     readonly setup: (runtime: ExternalRuntime, action: ExternalSetupAction) => void;
     /** 设置里“外部 Agent”那一页。 */
     readonly openExternalSettings: () => void;
+    readonly copy: (text: string) => void;
     readonly notify: (message: TextRef) => void;
     readonly report: (code: string, message: string) => void;
     /** 页面此刻看不看得见：看着时一轮说完就算看过。 */
@@ -66,7 +81,7 @@ export interface UnifiedHost extends SessionHost {
     };
     /** 新开一场并选好模型（内置或外部的键）。 */
     startWith(modelKey: string): Promise<void>;
-    /** 眼前是新对话就地换成这个模型，已经说过话的另开一场。 */
+    /** 就地换用这个模型：新对话直接换，说过话的先在输入框上方问“换用它接着聊”。 */
     chooseOrStart(modelKey: string): Promise<void>;
     start(signal: AbortSignal): Promise<void>;
 }
@@ -131,14 +146,10 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
     const modelsOf = computed(() => externalModels(deps.engines(), texts));
     const engineOf = (target: ExternalRuntime): ExternalEngine | undefined => deps.engines().find((engine) => engine.runtime === target);
 
-    /** 说过话之后只能在同一边里换；外部那边还要是同一个引擎。 */
-    const locked = computed(() => say("externalChats.picker.needsNewChat"));
-    const lockedFor = (key: string): boolean => {
-        const target = parseExternalModelKey(key);
-        if (external.value) return !lane.fresh.value && target?.runtime !== lane.activeRuntime.value;
-        return target !== null && !nativeEmpty.value;
-    };
-    const withLocks = (models: readonly ComposerModelView[]): ComposerModelView[] => models.map((model) => (lockedFor(model.key) ? {...model, locked: locked.value} : model));
+    /** 内置会话后面接着的几段外部对话，从早到晚；正聊着的是最后一段。 */
+    const chain = computed((): readonly ChatItem[] => (native.sessionId.value === null ? [] : activeChain(lane.items.value, native.sessionId.value)));
+    /** 这场对话还没说过话：换边只要搬草稿。第一句就失败的不算说过，那一场丢掉就是。 */
+    const unspoken = computed(() => nativeEmpty.value && chain.value.length <= 1 && chain.value[0]?.switched === undefined && lane.fresh.value);
 
     /** 这场对话用着的外部模型不在清单里（清单没取到、这个模型被关掉了）：补一行，触发器上才有名字。 */
     const currentKey = computed(() => externalModelKey(lane.activeRuntime.value, lane.picked.value.model));
@@ -165,8 +176,8 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         const action: ExternalSetupAction = code === "not-installed" ? "install" : code === "invalid-path" ? "manage" : code === "not-logged-in" ? "login" : code === "usage-limit" ? "usage" : "retry";
         // 同一家整个用不了时，换同一家的别的模型没有用。
         const wholeEngine = code !== "model-unavailable";
-        const elsewhere = models.some((model) => model.key !== "" && model.groupId !== externalGroupId(target) && model.unavailable === undefined && model.locked === undefined);
-        const next = !wholeEngine ? "" : !lane.fresh.value ? say("externalChats.picker.elsewhere") : elsewhere ? say("externalChats.picker.orSwitch") : "";
+        const elsewhere = models.some((model) => model.key !== "" && model.groupId !== externalGroupId(target) && model.unavailable === undefined);
+        const next = wholeEngine && elsewhere ? say("externalChats.picker.orSwitch") : "";
         const primary = {id: action, label: say(`externalChats.picker.action.${action}`)};
         // 在外面（终端、安装页、设置）弄好的，回来点它就能接着发。打开过安装页的，多半已经装好，放在前面。
         const recheck = {id: "retry", label: say("externalChats.picker.action.recheck")};
@@ -198,18 +209,43 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         version: draft.version * 2 + (odd ? 1 : 0),
     });
 
+    /** 正在换的时候停在换之前的样子：历史先写进新的一边、旧的一边随后才让位，中间那一下两边都有。 */
+    let steady: readonly MessageView[] = [];
+    const messages = computed((): readonly MessageView[] => {
+        if (handoff.moving.value) return steady;
+        const inner = native.ctx.value.messages;
+        const parts = chain.value.map((chat, index) => ({
+            trace: switchTrace(chat, originIcon(chat.switched?.to.key ?? "", [], [])),
+            messages: chat.id === lane.selected.value ? lane.ctx.value.messages : index < chain.value.length - 1 ? deps.legs.of(chat).messages : [],
+        }));
+        // 还没有会话的外部新对话不在链上。
+        const joined = chain.value.length === 0 && external.value ? lane.ctx.value.messages : joinTimeline(inner, parts);
+        steady = tidyTraces(joined, external.value ? currentKey.value : native.ctx.value.composer.modelKey ?? "");
+        return steady;
+    });
+    const runSpans = computed((): readonly RunSpanView[] => [
+        ...native.ctx.value.runSpans ?? [],
+        ...chain.value.slice(0, -1).flatMap((chat) => deps.legs.of(chat).spans),
+        ...lane.ctx.value.runSpans ?? [],
+    ].toSorted((a, b) => a.from - b.from));
+    const reading = computed(() => external.value && chain.value.slice(0, -1).some((chat) => deps.legs.of(chat).state === "loading"));
+
     const ctx = computed((): AgentConversationContext => {
         const outer = native.ctx.value;
         const groups = [...outer.composer.groups ?? [], ...groupsOf.value];
-        const interaction = {canChangeRuntime: true, canManageModels: true, canManageExternal: true};
-        const lock = external.value && !lane.fresh.value ? locked.value : null;
-        const roles = (outer.composer.roles ?? []).map((role) => (lock === null ? role : {...role, locked: lock}));
+        // 交接时不收新话、新图：字照样能写，换过去时一起带走。
+        const interaction = {canChangeRuntime: !handoff.moving.value, canManageModels: true, canManageExternal: true, ...(handoff.moving.value ? {canSend: false, canRegisterAttachments: false, canRegisterImages: false} : {})};
+        const switching = {handoff: handoff.view.value, handoffQueued: handoff.queued.value};
         if (!external.value) {
-            const models = withLocks([...outer.composer.models, ...modelsOf.value]);
+            const models = [...outer.composer.models, ...modelsOf.value];
             return {
                 ...outer,
+                messages: messages.value,
                 interaction: {...outer.interaction, ...interaction},
-                composer: {...outer.composer, models, roles, groups, draft: draftOf(outer.composer.draft, false)},
+                composer: {
+                    ...outer.composer, ...switching, models, groups, draft: draftOf(outer.composer.draft, false),
+                    ...(imagesStuck.value ? {sendBlockedReason: agentText("externalChats.handoff.noImages")} : {}),
+                },
             };
         }
         const inner = lane.ctx.value;
@@ -217,17 +253,20 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         const meta = EXTERNAL_RUNTIME_META[target];
         // 没有内置模型时没有“默认”可回，不给那一步。
         const builtins = deps.builtinModel() === false ? outer.composer.models.filter((model) => model.key !== "") : outer.composer.models;
-        const models = withLocks([...builtins, ...modelsOf.value, ...missingCurrent.value]);
+        const models = [...builtins, ...modelsOf.value, ...missingCurrent.value];
         const engine = engineOf(target);
         const failure = lane.problem.value;
         const {fault: _none, ...composer} = inner.composer;
         const carried = outer.session !== null && nativeReady.value;
         return {
             ...inner,
+            messages: messages.value,
+            runSpans: runSpans.value,
+            history: outer.history,
             session: !carried
                 ? inner.session
                 : {...outer.session!, ...(outer.session!.identity === undefined ? {title: outer.session!.title === "" ? inner.session?.title ?? "" : outer.session!.title, profileName: meta.name, profileIcon: meta.icon} : {})},
-            availability: outer.availability.status === "archived" ? outer.availability : inner.availability,
+            availability: outer.availability.status === "archived" ? outer.availability : reading.value ? {...inner.availability, status: "loading"} : inner.availability,
             interaction: {
                 ...inner.interaction,
                 ...interaction,
@@ -238,16 +277,19 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
             },
             composer: {
                 ...composer,
+                ...switching,
                 models,
-                roles,
+                roles: outer.composer.roles ?? [],
                 groups,
                 modelKey: currentKey.value,
                 effectiveModel: null,
                 thinkingLevels: [],
                 thinking: null,
+                recall: [...new Set([...composer.recall, ...outer.composer.recall])],
                 ...(engine === undefined ? {} : {effort: externalEffort(engine, lane.picked.value, lane.chosenEffort.value)}),
                 handy: deps.picks.current(),
                 ...(outer.composer.thinkingStyle === undefined ? {} : {thinkingStyle: outer.composer.thinkingStyle}),
+                ...(outer.composer.thinkingLush === undefined ? {} : {thinkingLush: outer.composer.thinkingLush}),
                 draft: draftOf(inner.composer.draft, true),
                 ...(failure === null ? {} : {fault: faultOf(failure, models)}),
             },
@@ -257,6 +299,23 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
     });
 
     // ─── 换边 ───────────────────────────────────────────────────────────
+
+    /** 经那一边的输入框传一张图，等到它有结果。 */
+    const uploadInto = async (file: File, to: {readonly act: (action: AgentViewAction) => void; readonly ctx: Readonly<Ref<AgentConversationContext>>}): Promise<{readonly localId: string; readonly target: string | null}> => {
+        const localId = `moved-${deps.newId()}`;
+        to.act({type: "composer.attachmentAdded", localId, kind: "image", file});
+        const target = await new Promise<string | null>((resolve) => {
+            // 立即的那次回调里 `stop` 还没有赋值：已经有结果时由后面那一句停。
+            let done = false;
+            const stop = watch(() => to.ctx.value.composer.attachments.find((item) => item.localId === localId), (entry) => {
+                if (done || entry === undefined || entry.state === "uploading") return;
+                done = true;
+                queueMicrotask(() => stop());
+                resolve(entry.state === "ready" ? entry.target : null);
+            }, {immediate: true, flush: "sync"});
+        });
+        return {localId, target};
+    };
 
     /**
      * 把草稿里的图片换到另一边：读回来、在那边重新上传、改写地址。有一张没成就整个不换，两边的草稿都不动。
@@ -276,19 +335,8 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         if (!await ready()) return null;
         const added = new Map<string, string>();
         const moved = await Promise.all(files.map(async ({uri, file}): Promise<readonly [string, string] | null> => {
-            const localId = `moved-${deps.newId()}`;
+            const {localId, target} = await uploadInto(file!, to);
             added.set(uri, localId);
-            to.act({type: "composer.attachmentAdded", localId, kind: "image", file: file!});
-            const target = await new Promise<string | null>((resolve) => {
-                // 立即的那次回调里 `stop` 还没有赋值：已经有结果时由后面那一句停。
-                let done = false;
-                const stop = watch(() => to.ctx.value.composer.attachments.find((item) => item.localId === localId), (entry) => {
-                    if (done || entry === undefined || entry.state === "uploading") return;
-                    done = true;
-                    queueMicrotask(() => stop());
-                    resolve(entry.state === "ready" ? entry.target : null);
-                }, {immediate: true, flush: "sync"});
-            });
             return target === null ? null : [uri, target];
         }));
         if (moved.some((pair) => pair === null)) {
@@ -385,15 +433,184 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
                 drafting.value = false;
                 native.act({type: "composer.fill", text: value});
                 native.act({type: "model.set", modelKey});
+                carriedImages.value = new Set(findPromptLinks(value).flatMap((link) => (link.image && BUILTIN_ATTACHMENT.test(link.destination) ? [link.destination] : [])));
                 return true;
             });
             if (moved && abandoned !== null) await lane.archive(abandoned);
         });
     };
 
+    // ─── 说过话之后换边 ─────────────────────────────────────────────────
+
+    /** 内置那边输入框里此刻的字：打字时原地写进草稿、不换版本，看不到变化，所以另记一份。 */
+    const typed = shallowRef("");
+    const draftText = (): string => (external.value ? lane.draftText() : native.ctx.value.composer.draft.text);
+    /** 换模型带到内置那边的图片：选的模型看不了图时拦着发送，图留在草稿里。 */
+    const carriedImages = shallowRef<ReadonlySet<string>>(new Set());
+    const imagesStuck = computed((): boolean => {
+        if (carriedImages.value.size === 0) return false;
+        // 角色与“跟随默认”本身说不出看不看得了图，看它落到的那个模型。
+        if (native.seesImages.value !== false) return false;
+        const {draft} = native.ctx.value.composer;
+        void typed.value;
+        return findPromptLinks(draft.text).some((link) => link.image && carriedImages.value.has(link.destination));
+    });
+
+    const labelOf = (key: string): string => {
+        const {models, roles, effectiveModel} = native.ctx.value.composer;
+        const outside = parseExternalModelKey(key);
+        if (outside !== null) {
+            // 引擎停用了、模型关掉了就不在清单里：从没过滤的清单、换过来时记下的名字里找，不把内部的键写给用户。
+            const listed = [...modelsOf.value, ...missingCurrent.value].find((model) => model.key === key)?.label;
+            const engine = engineOf(outside.runtime);
+            const known = (engine?.catalog ?? engine?.overview?.catalog)?.models.find(({id}) => id === outside.model)?.name;
+            const back = messages.value.findLast((message) => message.kind === "system" && message.modelSwitch?.back?.modelKey === key);
+            const noted = back?.kind === "system" ? back.modelSwitch?.back?.label : undefined;
+            return listed ?? known ?? noted ?? outside.model ?? EXTERNAL_RUNTIME_META[outside.runtime].name;
+        }
+        if (!external.value && key === (native.ctx.value.composer.modelKey ?? "") && effectiveModel != null) return effectiveModel;
+        const role = roles?.find((item) => item.key === key);
+        return role !== undefined ? role.modelLabel ?? role.name : models.find((model) => model.key === key)?.label ?? key;
+    };
+    const iconOf = (key: string) => {
+        const {models, groups, roles} = native.ctx.value.composer;
+        return roles?.find((role) => role.key === key)?.modelIcon ?? originIcon(key, models, groups ?? []);
+    };
+    const here = (): SwitchModel => {
+        const key = external.value ? currentKey.value : native.ctx.value.composer.modelKey ?? "";
+        return {key, name: labelOf(key)};
+    };
+
+    /** 草稿里要搬的图片在新的一边存好。眼前的草稿一个字不动，`land` 才换过去。 */
+    const carryDraft = async (target: SwitchModel, signal: AbortSignal): Promise<{readonly ok: true; readonly draft: CarriedDraft} | {readonly ok: false; readonly reason: TextRef}> => {
+        if (uploading()) return {ok: false, reason: agentText("externalChats.picker.stillUploading")};
+        const outside = parseExternalModelKey(target.key) !== null;
+        const [place, wasExternal, oldChat] = [native.sessionId.value!, external.value, lane.selected.value];
+        const oldKey = oldChat ?? place;
+        const links = findPromptLinks(draftText()).filter((link) => link.destination.startsWith(`${EXTERNAL_MEDIA_SCHEME}://`) || outside && BUILTIN_ATTACHMENT.test(link.destination));
+        if (links.some((link) => !link.image)) return {ok: false, reason: agentText("externalChats.picker.filesStay")};
+        const uris = [...new Set(links.map((link) => link.destination))];
+        const files = await Promise.all(uris.map(deps.readImage));
+        const stays = {ok: false, reason: agentText("externalChats.picker.imageStays")} as const;
+        if (files.some((file) => file === null) || signal.aborted) return stays;
+        const stored = await (outside ? lane.stash(files as File[]) : attach(files as File[]));
+        if (stored === null) return stays;
+        const moved = new Map(uris.map((uri, index) => [uri, stored.uris[index]!]));
+        const rewrite = (value: string): string => findPromptLinks(value).toReversed().reduce((text, link) => {
+            const address = moved.get(link.destination);
+            return address === undefined ? text : text.slice(0, link.start) + text.slice(link.start, link.end).replace(link.destination, () => address) + text.slice(link.end);
+        }, value);
+        const land = async (chat: string | null): Promise<void> => {
+            await lane.refresh();
+            // 换的时候用户去了别的会话：字存到新的一边名下，回来就在。
+            if (native.sessionId.value !== place) {
+                const value = rewrite(await lane.readDraft(oldKey) ?? "");
+                lane.writeDraft(oldKey, "");
+                lane.writeDraft(chat ?? place, value);
+                return;
+            }
+            if (chat === null) await arrived();
+            // 换走的那一场一句没说就丢掉了，列表刷新时它已经合上，输入框跟着空了：字在合上那一刻存在它的名下。
+            const value = rewrite(oldChat !== null && lane.selected.value !== oldChat ? await lane.readDraft(oldKey) ?? "" : draftText());
+            drafting.value = false;
+            if (chat !== null) {
+                if (!wasExternal) native.act({type: "composer.fill", text: ""});
+                lane.adopt(chat, value);
+            } else {
+                lane.leave();
+                native.act({type: "composer.fill", text: value});
+                carriedImages.value = new Set(moved.values());
+            }
+            if (oldChat !== null && oldChat !== chat) lane.forgetDraft(oldChat);
+            remember(target.key);
+        };
+        return {ok: true, draft: {land: (chat) => whileMoving(() => land(chat)), undo: stored.drop}};
+    };
+    /** 经内置那边的输入框传图：它要在发送时认得这几张，光有地址不够。 */
+    const attach = async (files: readonly File[]): Promise<{readonly uris: readonly string[]; readonly drop: () => void} | null> => {
+        const uploaded = await Promise.all(files.map((file) => uploadInto(file, native)));
+        const drop = (): void => {
+            for (const {localId} of uploaded) native.act({type: "composer.attachmentRemoved", localId});
+        };
+        if (uploaded.every((entry) => entry.target !== null)) return {uris: uploaded.map((entry) => entry.target!), drop};
+        drop();
+        return null;
+    };
+    /** 迁进来的历史经日志订阅到达，可能比回话晚：等看得见了再把外部那几段撤下，免得中间空一下。 */
+    const arrived = async (): Promise<void> => {
+        const before = steady.filter((message) => message.kind === "user").length;
+        await new Promise<void>((resolve) => {
+            const enough = computed(() => native.ctx.value.history.hasMore || native.ctx.value.messages.filter((message) => message.kind === "user").length >= before);
+            if (enough.value) {
+                resolve();
+                return;
+            }
+            const stop = watch(enough, () => finish(), {flush: "sync"});
+            const cancel = deps.schedule(() => finish(), ARRIVAL_MS);
+            const finish = (): void => {
+                stop();
+                cancel();
+                resolve();
+            };
+        });
+    };
+    const remember = (key: string): void => {
+        if (parseExternalModelKey(key) === null) {
+            if (key !== "" && roleOfReference(key) === null) deps.picks.used(key);
+            return;
+        }
+        // 键里没写模型时（“用这一家”）记实际落到的那一个；清单里没有的不记。
+        const used = parseExternalModelKey(key)!.model === null ? currentKey.value : key;
+        if (modelsOf.value.some((model) => model.key === used)) deps.picks.used(used);
+    };
+
+    const handoff = createModelHandoff({
+        remote: deps.switches,
+        caller: () => native.sessionId.value,
+        from: here,
+        occupied: () => {
+            const [outer, inner] = [native.ctx.value, lane.ctx.value];
+            if (outer.run.status === "waiting" || external.value && inner.run.status === "waiting") return "approval";
+            // 排着队的说完会自己接着说；留着的要用户放行，不算。服务端用同一个口径（`switch.ts` 的 `#resting`）。
+            const busy = outer.run.status !== "idle" || outer.composer.queued.some((item) => item.held === undefined) || external.value && inner.run.status !== "idle";
+            return busy ? "running" : null;
+        },
+        stop: () => {
+            const busy = [native, ...(external.value ? [lane] : [])].filter((side) => side.ctx.value.run.status !== "idle");
+            for (const side of busy) side.act({type: "composer.stop"});
+            return busy.length > 0;
+        },
+        // 外部那边看记录里的最后一条，不看列表里的结局：列表另外推送，会比记录晚到。
+        canRunQueued: () => (external.value
+            ? !lane.fresh.value && lane.ctx.value.messages.findLast((message) => message.kind === "assistant")?.status === "done"
+            : native.turnCompleted()),
+        carry: carryDraft,
+        describe: (target) => handoffPage(target, native.ctx.value.session?.identity ?? null),
+        explain: (failure, target) => explainSwitch(failure, target, {
+            engineMessage: (reason, engine) => (reason.code === "not-logged-in" ? say("externalChats.picker.loginHint") : lane.failureMessage(reason, engine)),
+            setup: deps.setup,
+            manageModels: () => native.act({type: "model.manage"}),
+        }),
+        occupiedText: (kind) => {
+            const name = native.ctx.value.session?.identity?.name ?? (external.value ? EXTERNAL_RUNTIME_META[lane.activeRuntime.value].name : native.ctx.value.session?.profileName ?? "");
+            return agentText(kind === "approval" ? "externalChats.handoff.approval" : "externalChats.handoff.running", {name});
+        },
+        resync: () => lane.refresh(),
+        schedule: deps.schedule,
+        report: deps.report,
+    });
+
+    /** 换用一个模型。要先问一句时同步给出 `handoff`：选模型浮层收起、焦点交给浮签，都在同一拍。 */
     const setModel = async (modelKey: string): Promise<void> => {
-        if (lockedFor(modelKey)) return;
         const target = parseExternalModelKey(modelKey);
+        const sameSide = external.value ? target?.runtime === lane.activeRuntime.value : target === null;
+        if (!sameSide && !unspoken.value && native.sessionId.value !== null) {
+            const icon = iconOf(modelKey);
+            handoff.open({key: modelKey, name: labelOf(modelKey), ...(icon === undefined ? {} : {icon})} satisfies HandoffTarget);
+            return;
+        }
+        // 同一边里换了别的，原来排着的那次就不作数了。
+        handoff.choose("unqueue");
         if (target === null) {
             if (external.value) await toBuiltin(modelKey);
             else {
@@ -404,20 +621,13 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         }
         if (external.value && lane.activeRuntime.value === target.runtime) await lane.choose({model: target.model});
         else if (!await toExternal(target.runtime, {model: target.model, effort: null})) return;
-        // 键里没写模型时（“用这一家”）记实际落到的那一个；清单里没有的不记。
-        const used = target.model === null ? currentKey.value : modelKey;
-        if (modelsOf.value.some((model) => model.key === used)) deps.picks.used(used);
+        remember(modelKey);
     };
 
     // ─── 跟着内置会话走 ─────────────────────────────────────────────────
 
-    /** 承载在这个会话里的外部对话。归了档的不算，除非引擎回过话：用户在别处归档的那场仍要看得到，换模型时丢下的空场不要。 */
-    const attached = computed((): ChatItem | null => {
-        const id = native.sessionId.value;
-        if (id === null || !nativeEmpty.value) return null;
-        const mine = lane.items.value.filter((chat) => chat.caller === id && (!chat.archived || chat.answered));
-        return mine.toSorted((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
-    });
+    /** 接着内置会话的最后一段：打开这个会话就接着它聊。归了档的不算，除非引擎回过话（`activeChain`）。 */
+    const attached = computed((): ChatItem | null => (nativeReady.value ? chain.value.at(-1) ?? null : null));
     /** 只有外部 Agent 能用时，新对话直接用它：上次用的那一家在前。 */
     const fallback = computed((): {readonly runtime: ExternalRuntime; readonly model: string | null} | null => {
         if (deps.builtinModel() !== false) return null;
@@ -430,6 +640,26 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         return engine === undefined ? null : {runtime: engine.runtime, model: null};
     });
 
+    const leaveSession = (): void => {
+        handoff.leave();
+        deps.legs.forget();
+        carriedImages.value = new Set();
+        drafting.value = false;
+        lane.leave();
+    };
+    /** 这场对话在别处换了模型：跟过去，写了一半的字留着。带图的字存在原来那一段名下，不拿一张发不出去的图过去。 */
+    const followAway = (chat: string | null): void => {
+        const value = lane.draftText();
+        const plain = findPromptLinks(value).every((link) => !link.destination.startsWith(`${EXTERNAL_MEDIA_SCHEME}://`));
+        if (chat !== null) {
+            if (value !== "" && plain) lane.adopt(chat, value);
+            else lane.act({type: "session.select", sessionId: chat});
+            return;
+        }
+        lane.leave();
+        if (value !== "" && plain) native.act({type: "composer.fill", text: value});
+    };
+
     const scope = effectScope(true);
     scope.run(() => {
         watch(lane.selected, (chat) => {
@@ -438,18 +668,23 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         // 换了会话：先离开外部那一场。同步做，视图不会把上一场的消息画到这个会话名下。
         watch(native.opened, () => {
             if (moving > 0) return;
-            drafting.value = false;
-            lane.leave();
+            leaveSession();
         }, {flush: "sync"});
         watch(native.sessionId, (id) => {
             if (moving > 0 || id !== null) return;
-            drafting.value = false;
-            lane.leave();
+            leaveSession();
         }, {flush: "sync"});
-        watch(() => attached.value?.id ?? null, (chat) => {
-            if (chat === null || moving > 0 || lane.selected.value === chat || drafting.value && lane.draftText() !== "") return;
+        watch(() => (handoff.moving.value ? undefined : attached.value?.id ?? null), (chat) => {
+            if (chat === undefined || moving > 0 || lane.selected.value === chat) return;
+            if (chat === null) {
+                // 别的窗口把它换回了内置模型。
+                if (lane.items.value.find(({id}) => id === lane.selected.value)?.returned === true) followAway(null);
+                return;
+            }
+            if (drafting.value && lane.draftText() !== "") return;
             drafting.value = false;
-            lane.act({type: "session.select", sessionId: chat});
+            if (lane.selected.value === null) lane.act({type: "session.select", sessionId: chat});
+            else followAway(chat);
         }, {immediate: true});
         // 没有内置模型：新对话落到外部模型上。等外部对话的列表读到再定，免得盖住要接回来的那一场。
         watch(() => {
@@ -502,15 +737,28 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         await setModel(modelKey);
     };
 
+    /** 这条消息在眼前这一边（外部是正聊着的那一段）自己的记录里。 */
+    const owned = (id: string): boolean => (external.value ? lane.ctx.value : native.ctx.value).messages.some((message) => message.id === id);
+
     function act(action: AgentViewAction): void {
         switch (action.type) {
             // 字还在输入框里，搬完再按。
             case "composer.submit":
-                if (frozen > 0) return;
+                if (frozen > 0 || handoff.moving.value) return;
+                break;
+            case "composer.draftChanged":
+            case "composer.fill":
+                if (!external.value) typed.value = action.text;
+                break;
+            case "model.handoff": handoff.choose(action.choice); return;
+            // 自己喊停的不是“说完了”。
+            case "composer.stop":
+            case "input.cancelRun":
+                handoff.choose("unqueue");
                 break;
             // 还在换上一个：两次换会互相盖掉草稿。
             case "model.set":
-                if (moving === 0) background(setModel(action.modelKey), action.type);
+                if (moving === 0 && !handoff.moving.value) background(setModel(action.modelKey), action.type);
                 return;
             case "model.star": deps.picks.star(action.modelKey, action.starred); return;
             case "model.manage": native.act(action); return;
@@ -527,8 +775,30 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
             case "session.archive":
             case "session.restore":
             case "reminder.act":
+            case "history.loadPrevious":
                 native.act(action);
                 return;
+            // 时间线上几段的消息编号各归各的：按眼前这一份取字。
+            case "message.copy": {
+                const message = messages.value.find((item) => item.id === action.messageId);
+                if (message !== undefined && !owned(action.messageId)) {
+                    deps.copy(message.kind === "assistant" ? message.text : message.kind === "user" ? message.blocks.flatMap((block) => (block.kind === "text" ? [block.text] : [])).join("\n") : "");
+                    return;
+                }
+                break;
+            }
+            case "tool.copy": {
+                const holder = messages.value.find((item) => item.kind === "assistant" && item.toolCalls.some((call) => call.id === action.toolCallId));
+                if (external.value && holder !== undefined && !owned(holder.id)) {
+                    if (native.ctx.value.messages.includes(holder)) native.act(action);
+                    else {
+                        const call = holder.kind === "assistant" ? holder.toolCalls.find(({id}) => id === action.toolCallId) : undefined;
+                        deps.copy(JSON.stringify({args: call?.args, result: call?.result?.text ?? call?.error}, null, 2));
+                    }
+                    return;
+                }
+                break;
+            }
         }
         if (!external.value) {
             native.act(action);
@@ -563,6 +833,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         },
         dispose() {
             scope.stop();
+            handoff.dispose();
             lane.leave();
             native.dispose();
         },
@@ -570,7 +841,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         startWith,
         async chooseOrStart(modelKey) {
             await idle();
-            await (lockedFor(modelKey) ? startWith(modelKey) : setModel(modelKey));
+            await setModel(modelKey);
         },
         start: (signal) => lane.start(signal),
     };

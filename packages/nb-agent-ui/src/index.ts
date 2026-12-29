@@ -10,8 +10,8 @@
 export type {
     AgentConversationContext, AgentConversationServices, AgentLocale, AgentViewAction, AgentViewMode, AssistantMessageStatus,
     AgentSessionListItem, AgentSessionListState, MessagesAddBot, MessagesChat, MessagesChatTree, MessagesMemoryList, MessagesTreeAction, MessagesContact, AgentDelegateView, AgentDelegatesAction, AgentDelegatesView, MessagesContactSection, AgentWorkDetailView, AgentWorkGroup, AgentWorkState, AgentWorkStepView, AgentWorkTrayView, AgentWorkView, ApprovalPreviewView, AssistantMessageView, AvailabilityStatus, AvailabilityView, BranchView, BuiltinAgentViewAction, ComposerAttachmentView,
-    SessionPanelFilter, ComposerApprovalOption, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, ComposerModeView, ComposerRoleView, ComposerThinkingStyle, SessionTreeView, ContextInspectionView, SystemPromptView, ComposerView, ConnectionView, HostReminderView, ContentBlockView, EditingView, ErrorMessageView, HistoryView,
-    DividersView, InteractionView, JsonValue, LocalizedText, MessageAnnotationView, MessageView, PanelsView, PendingApprovalView, PendingInputCommon, PendingInputView, PendingQuestionsView,
+    SessionPanelFilter, ComposerApprovalOption, ComposerEffortView, ComposerGroupView, ComposerHandoffChoice, ComposerHandoffStep, ComposerHandoffView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, ComposerModeView, ComposerRoleView, ComposerThinkingStyle, SessionTreeView, ContextInspectionView, SystemPromptView, ComposerView, ConnectionView, HostReminderView, ContentBlockView, EditingView, ErrorMessageView, HistoryView,
+    DividersView, InteractionView, JsonValue, LocalizedText, MessageAnnotationView, MessageView, ModelSwitchView, PanelsView, PendingApprovalView, PendingInputCommon, PendingInputView, PendingQuestionsView,
     PendingModeSwitchView, RunSpanView,
     CompactionView, PendingQuestionView, PluginAgentViewAction,
     Cause, ResumeState, RunStatus, RunView, SessionView, SubmitDelivery, SystemMessageSource, SystemMessageView, ToolCallStatus, ToolCallView,

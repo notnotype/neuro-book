@@ -49,6 +49,7 @@ export const kernelEventSpecs = {
     compaction: {scope: "path", kind: "ctrl"},
     reloaded: {scope: "path", kind: "ctrl"},
     contextCleared: {scope: "path", kind: "ctrl"},
+    hostMarked: {scope: "path", kind: "ctrl"},
     extensionFailed: {scope: "path", kind: "ctrl"},
     reactionLimit: {scope: "path", kind: "ctrl"},
 } as const satisfies SpecTable;

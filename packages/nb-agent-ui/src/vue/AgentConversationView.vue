@@ -443,6 +443,30 @@ function pendingPreviewText(item: PendingInputView): string {
     return item.source === undefined ? what : sourceLine(t, item.source, what);
 }
 
+/** 等批准的向导在时输入框让位；换模型的浮签长在输入框上，它在时两样都画。 */
+const composerShown = computed(() => !waitingForUser.value || (props.ctx.composer.handoff ?? null) !== null);
+
+/**
+ * “先去处理”：带到等批准的地方、亮一下。停靠区收着时先展开。向导在消息流末尾，停靠区在输入框上方，两处同时只有一处有事项。
+ */
+function reviewPending(): void {
+    const dock = waitingForUser.value ? null : readDockState(props.ctx.dockState, placement.value === "dock");
+    if (dock?.collapsed === true) onAction({type: "dock.state", state: {...dock, collapsed: false} as unknown as typeof props.ctx.dockState & object});
+    void nextTick(() => {
+        if (waitingForUser.value) scrollToLatest();
+        const target = waitingForUser.value ? contentRef.value?.querySelector<HTMLElement>("[data-agent-wizard]") ?? null : dockRef.value?.$el as HTMLElement | undefined ?? null;
+        if (target === null) return;
+        target.scrollIntoView({block: "nearest"});
+        // 焦点只到容器，不落在某个按钮上：接着按回车不会替用户作答。
+        target.focus({preventScroll: true});
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true || typeof target.animate !== "function") return;
+        const glow = "0 0 0 3px color-mix(in srgb, var(--accent-main) 45%, transparent)";
+        // 亮的是外层容器，它自己没有圆角：借里面那张卡片的。
+        const borderRadius = getComputedStyle(target.querySelector(".acv-wizard-frame") ?? target).borderRadius;
+        target.animate([{boxShadow: "0 0 0 0 transparent", borderRadius}, {boxShadow: glow, borderRadius, offset: 0.25}, {boxShadow: glow, borderRadius, offset: 0.6}, {boxShadow: "0 0 0 0 transparent", borderRadius}], {duration: 1400, easing: "ease-out"});
+    });
+}
+
 const trayPreview = computed(() => {
     const first = inlineDockedInputs.value[0];
     if (first !== undefined) return pendingPreviewText(first);
@@ -506,6 +530,7 @@ function onAction(action: ViewAction) {
     }
     if (action.type === "composer.submit" || action.type === "command.run") scrollToLatest();
     emit("action", action);
+    if (action.type === "model.handoff" && action.choice === "review") reviewPending();
     if (placement.value === "dock" && action.type === "input.submit") rememberAlongside(action);
 }
 
@@ -786,7 +811,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                     <slot name="composer-top" />
                 </div>
                 <AgentConversationComposer
-                    v-show="!waitingForUser"
+                    v-show="composerShown"
                     ref="composerRef"
                     @escape="emit('escape')"
                     :ctx="props.ctx"
@@ -794,7 +819,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                     :registry="props.registry"
                     :layout="props.composerLayout"
                     :follow-up="props.followUp"
-                    v-bind="{inert: waitingForUser}"
+                    v-bind="{inert: !composerShown}"
                     @action="onAction"
                 />
                 <AgentStatusBar

@@ -31,6 +31,7 @@ import {providerIcon} from "nbook/ui/provider-icons";
 import {agentSceneLocale, provideAgentSceneText} from "./agent-text";
 import RolePickerShell from "./RolePickerShell.vue";
 import {labAttachmentUrls} from "./data";
+import type {LabHandoff} from "./lab-handoff";
 import {labDomainToolsContribution, labStatusItemsContribution} from "./domain-tools";
 
 /** Lab 里的图标解析端口：同应用，服务商图标按键取（表是动态导入的，晚到时首字母换成图标）。 */
@@ -80,7 +81,7 @@ export function rolePickerSubject(): {default: Component} {
             const picker = shallowRef<{openPicker(search?: string, at?: "roles" | "models"): void} | null>(null);
             // 场景属性：`labOpen: "models"` 挂上后直接打开面板的模型库页（截图要点面板里的页签，而面板传送在舞台外，点不到）；
             // `labWidth` 是锚框的宽（比面板窄时面板跟着收窄）；`labLocale: "en-US"` 换成英文界面（英文比中文长一倍，截断只在英文里看得出）。
-            const {labOpen, labWidth, labLocale, labShell, labFresh, ...rest} = attrs as Record<string, unknown>;
+            const {labOpen, labWidth, labLocale, labShell, labFresh, labHandoff, ...rest} = attrs as Record<string, unknown>;
             // 同一个 `setup` 里后调用的才覆盖祖先的端口，只给后代（选择器）英文的。
             if (labLocale === "en-US") provideAgentSceneText(() => "en-US");
             // 档位的写回在这里做：真实宿主选了档、点了“用默认”之后是服务端回写 `effort`，Lab 没有服务端，就地换成对应的视图，
@@ -119,7 +120,7 @@ export function rolePickerSubject(): {default: Component} {
                 else if (labOpen === "roles") picker.value?.openPicker();
             });
             return () => {
-                if (labShell === true) return h(RolePickerShell, {composer: rest as Partial<ComposerView>, page: labOpen === "models" ? "models" : "roles", fresh: labFresh === true, ...(typeof labWidth === "number" ? {width: labWidth} : {})});
+                if (labShell === true) return h(RolePickerShell, {composer: rest as Partial<ComposerView>, page: labOpen === "models" ? "models" : "roles", fresh: labFresh === true, locale: labLocale === "en-US" ? "en-US" : "zh-CN", ...(labHandoff === undefined ? {} : {handoff: labHandoff as LabHandoff}), ...(typeof labWidth === "number" ? {width: labWidth} : {})});
                 const width = typeof labWidth === "number" ? labWidth : 420;
                 return h("div", {ref: frame, style: `width: ${String(width)}px; max-width: calc(100% - 18px); margin-top: 460px; padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 12px; box-sizing: content-box;`}, [h(Picker, {...rest, effort: shown(), handy: handy(), onSelectThinking, onResetThinking, onStarModel, ref: picker, anchor: frame.value})]);
             };

@@ -1,6 +1,7 @@
 /** 会话列表用的索引 `index.json`：由事件算出，只是缓存；与日志对不上时按日志重建（session.md 输出 19）。 */
 
 import {replyText, runLine, type ContentBlock, type EventData, type IndexedRun, type KernelEvents, type LogEvent, type SessionHeader, type SessionIndexEntry, type Usage} from "../api/index.js";
+import {hasUsage} from "../api/model.js";
 
 /** 索引留几次运行的收口：子代理卡片按 `runId` 找终态用，不必保留全部。 */
 const INDEXED_RUNS = 20;
@@ -75,7 +76,7 @@ export function advanceIndex(fold: IndexFold, events: readonly LogEvent[]): Inde
 function spendAfter(index: SessionIndexEntry, event: LogEvent): Pick<SessionIndexEntry, "spend"> | null {
     if (event.type !== "assistant" && event.type !== "modelEnded" && event.type !== "modelFailed") return null;
     const usage = (event.data as {usage?: Usage}).usage;
-    if (usage === undefined) return null;
+    if (usage === undefined || !hasUsage(usage)) return null;
     const spend = index.spend ?? {cost: 0, unpriced: 0};
     return {spend: {cost: spend.cost + (usage.cost ?? 0), unpriced: spend.unpriced + (usage.cost === null ? 1 : 0)}};
 }

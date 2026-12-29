@@ -438,7 +438,7 @@ function answerMessage(answer: Extract<TurnBlock, {kind: "content" | "node"}>, b
 }
 
 function isDividerSource(message: SystemMessageView): boolean {
-    return message.source === "compaction" || message.source === "branch_summary" || message.source === "reloaded" || message.source === "context_cleared";
+    return message.source === "compaction" || message.source === "branch_summary" || message.source === "reloaded" || message.source === "context_cleared" || message.source === "model_switch";
 }
 
 function findFinalReply(body: readonly MessageView[]): AssistantMessageView | null {

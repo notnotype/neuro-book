@@ -20,12 +20,13 @@
   - 有一组的 `origin` 是 `external` 时，按来路分两块：“自己接的服务商”与“外部 Agent · 本机程序”，各有一行段头；没有外部的组时只有一块、不写段头。
   - 大段（“常用与最近”与两种来路）的段头整条能点，点了收起、再点展开，写着段里有几个模型；底下各组自己的收起状态留着。缺省全开，下次打开浮层又是全开。搜索时命中的一律画出来、点段头与组头不改收起状态，清空后回到原样。
   - 组带 `notice` 时不列模型，改写那句话与至多一个动作（去登录、重试获取）；点动作发 `group-act`，浮层不关，宿主改了数据这里跟着变。组里没有模型时靠它留在原位，按组名也搜得到。
-  - 模型带 `locked`（例如“要新开一场”）时灰掉、不能选，原因用次要色写在行尾：它不是出错。全部角色都带 `locked` 时，角色页同样灰掉，浮层直接开在全部模型。
+  - 模型带 `locked`（宿主说明换不过去的原因）时灰掉、不能选，原因用次要色写在行尾：它不是出错。全部角色都带 `locked` 时，角色页同样灰掉，浮层直接开在全部模型。
   - 选模型关浮层。
 - 思考（[`AgentThinkingSky`](AgentThinkingSky.md)）在底部，两页共用：
   - 不支持思考的模型整块不画，地方让给列表；只会固定思考的写一行“当前模型固定开启深度思考”。
   - 选了立刻显示，停 200 毫秒才发一次 `select-thinking`，连着拨只发最后一档；写出去之后最多等 1.5 秒宿主回写，写失败时控件放手回到宿主的值。换角色、换模型或卸载时先把没发的发出去；点“还原”则取消它。
   - 右侧一格：跟随着时写“跟随主力”，自己改过后换成“还原”，点了发 `reset-thinking`。档位是未验证的梯级时后面有问号。
+- 只管选模型：选了要先问一句的模型，照样发 `select-model` 并关上，确认由输入框上方的 [`AgentModelHandoff`](AgentModelHandoff.md) 接着做。浮层打开时发 `open`。expose 有 `openPicker(search?, at?)`、`reopen()`（回到关上时的那一页）与 `focusTrigger()`。
 - 底部没有分隔线：列表的下沿化进思考的星空里。高、极高、Max 时星辉收在滑杆底座与四缘的窄边，列表的字底下几乎是素的，外框与选中行跟着染一点（`data-sky-mood`）；更低的档浮层是素的。
 - 键盘：搜索框、段头、组头、行在同一条上下键序列里，Home、End 到首末；左右键在一行与它的星之间来回。当前行带 `aria-current`。Esc 先收起搜索，再关浮层、焦点回到触发器。点外面、焦点离开、`disabled` 变真时关闭。
 - 钩子：`data-model-picker`（触发器）、`-panel`、`-pages`、`-page-plate`、`-view`、`-search-open`、`-search`、`-search-close`、`-search-clear`、`-role`、`-default`（用回默认）、`-handy`（常用一段）、`-model`、`-star`、`-show-all`、`-effort`（底部那一块，值是思考能力的种类）、`-thinking`、`-effort-note`、`-reset`、`-manage`、`-manage-menu`、`-manage-models`、`-manage-external`、`-realm`（来路，值是 `provider`、`external` 或 `all`）、`-realm-head`（段头，值另有 `handy`）、`-notice`、`-group-act`；组带 `data-group`，组头带 `data-group-head`。
@@ -43,6 +44,7 @@
 - `groups` 不给时按每个模型的 `group` 名分组；给了时模型行只带 `groupId`，同名的两家分得开。
 - `handy` 不给时没有星，也没有“常用与最近”；标星与最近用过由宿主存。
 - `thinkingStyle` 是思考背后的动画样式，缺省 `armillary`。
+- `thinkingLush` 让高、极高、Max 的星辉漫过整张浮层（`data-sky-lush`），外框与选中行也染得更浓；缺省关着。
 - 图标在视图里只是键（`ComposerIcon`），由宿主经 `provideAgentView` 的 `renderers.icons` 在渲染时解析。
 - `openPicker(search?, page?)`：`/model 参数` 用它打开，参数填进搜索。
 

@@ -14,6 +14,7 @@
 自上而下：待发消息、非模型类可用性说明、拒收提示、独立悬停的模型故障轻浮纸签（按需）、输入框外框。
 
 - **待发消息列表**：`ctx.composer.queued` 不为空时由 [`AgentQueuedMessages`](AgentQueuedMessages.md) 显示在外框上方。它的“取出来改”“删除”“继续”依次发出 `queued.edit`、`queued.remove`、`run.continue`，点“继续”后焦点回编辑器；“继续”在停止中、宿主正在继续（`interaction.continuing`）、存在未解除的模型故障（`profile-unavailable` 或 `composer.fault`）、`availability` 不是 `ready` 或不允许发送时不可用，悬停写原因。
+- **说完再换**：`ctx.composer.handoffQueued` 不为空时，外框上方一行“说完这一条后自动换用 某模型”，右端“不换了”发 `model.handoff {choice: "unqueue"}`。
 - **非模型类可用性说明**：`availability` 不是 `profile-unavailable` 且有 `message` 时（已归档、打开失败，以及 `ready` 时的模型能力提示）在外框上方画一行淡色说明加恢复动作按钮，点按钮发 `availability.act`。
 - **拒收提示**：添加的附件被拒收时，外框上方一行淡色说明，右端可关闭；发送或宿主换了草稿时也会消失。
 - **独立模型故障纸签与输入框外框**：外框采用面板圆角（`--radius-panel`）、描边与输入底色，焦点在框内时描边换成焦点色，只读时用只读底色，模式与模型选择触发片消费 `--radius-button-sm`；外框自身始终保持纯净完整。`availability` 为 `profile-unavailable`（模型解析失败）或宿主给出 `composer.fault`（发话后遇到密钥被拒、额度用完等模型故障）时，在外框正上方悬停独立的 [`AgentNoticeCard`](AgentNoticeCard.md) 极简单层轻浮暖纸签（两者之间留 `10px`、窄屏 `8px` 呼吸间隙，随 `nb-ui-expand` 展开或收起，恢复时输入框外框自身 `0px` 跳动），同时向工具栏右下角的模型选择器透传 `faultTone` 点亮克制语义小圆点与淡描边，引导就地切换可用模型。外框内是编辑器（不带自己的外框，附件条在正文上方）和工具栏。
@@ -40,6 +41,9 @@
 - 附件：编辑器的 `attachment-add`、`attachment-retry`、`attachment-remove` 依次发出 `composer.attachmentAdded`、`composer.attachmentRetry`、`composer.attachmentRemoved`。“添加附件”（仅允许图片时为“添加图片”）打开文件选择，选中的文件插在光标处，与粘贴相同。`interaction.canRegisterAttachments` 为真时接受文件与图片；只设 `interaction.canRegisterImages` 为真时只接受图片、拒绝非图片文件。被拒收时显示提示：会话不能添加图片、会话不能添加文件，分别说明。
 - 点击正文里的标签或附件卡片：引用与选区发出 `reference.open`，技能发出 `skill.open`，文件发出 `attachment.open`，图片发出 `image.preview` 的 action，由对话视图打开原图预览；规则与已发送消息相同。
 - 模式按钮点击与 Shift+Tab 相同；模型与思考档位在下拉或浮层里选，发出 `model.set`、`thinking.set`；浮层里标星发出 `model.star`。不允许修改运行设置时三者都禁用。`interaction.canManageModels` 为真时下拉末尾有“管理模型…”，发出 `model.manage`。既不允许登记附件也不允许添加图片时下拉不标“不支持图片”。
+- 换模型接着聊：`ctx.composer.handoff` 不为空时，在模型故障纸签的那个位置画 [`AgentModelHandoff`](AgentModelHandoff.md)，每个按钮发 `model.handoff {choice}`；走到哪一步、写什么都由宿主给。它在时故障纸签让位，收走后回来；`handoffQueued` 是同一位置的一行，与故障纸签可以并存。几样之间换来换去时，高度从旧的接到新的。
+  - 确认与失败时点返回，收起浮签并重新打开选模型浮层；回复中、等批准时的“先不换”与 Esc 只收起。浮签还在时点模型按钮，先发 `back` 再打开浮层；`settling` 与 `moving` 时模型按钮停用。点别处、在输入框里打字都不收起它。
+  - 刚出现时焦点到浮签；换了一步，焦点还在签上才跟到新按钮。收走后焦点回到模型按钮；“先去处理”的焦点由对话视图带走。
 - 登记的工具栏按钮点击后发出各自的 action；带 `trigger` 的按钮（例如 nb-story 的 `+`）不发 action，而是让编辑器聚焦到末尾、插入这个触发字符并打开它的菜单（编辑器的 `openTrigger`：前一个字不是空白或标点时先补空格）；带 `popover` 的按钮（例如表情）在按钮旁开 nb-ui 的 `AnchoredPopover`（下方放不下时翻到上方），里面是它交回的组件，交给组件 `insert(text)`（经编辑器的 `insertText` 插在光标处）与 `close(options?)`（关上；缺省焦点回编辑器且光标不动，编辑器的 `focus("keep")`，`restoreFocus: false` 时不抢焦点）；按钮带 `aria-expanded`，按下时不夺焦点（面板不会先失焦关上），再点一下关上；只读时关上；弹层的代码加载失败时不开。同时只开一个弹层。
 - 展开/收起只改变高度与回车的含义，不改变正文；切换后焦点留在编辑器。
 - 停止的下拉箭头与停止按钮同为危险色、拼成一个按钮，随停止按钮出现与消失；它是独立的按钮（读屏名“更多停止方式”，`aria-haspopup="menu"`、`aria-expanded`），用 nb-ui 的受控 `DropdownMenu` 打开。停止中用 `aria-disabled` 不可用、不打开菜单（保留焦点）；`stopClearing` 变空或停止按钮消失时菜单关上。菜单关上时焦点回编辑器（光标不动）：停止按钮随运行收口一起消失，焦点留在触发器上会掉到页面上；点菜单外面关上的不抢，焦点随用户点的位置。

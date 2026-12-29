@@ -2851,9 +2851,10 @@ describe("中断、设置与模型（输出 7–9）", () => {
         const seen: string[] = [];
         const picks = {current: () => ({starred: ["local/m"], recent: []}), star: (key: string, on: boolean) => void seen.push(`star ${key} ${String(on)}`), used: (key: string) => void seen.push(`used ${key}`)};
         const role = (id: string) => ({key: `role:${id}`, id, name: id, axis: "gradient" as const, modelLabel: "M", status: "ok" as const, effort: null, description: `${id} 的用途`});
-        const h = await started(w, {picks, thinkingStyle: () => "eclipse", roles: () => [role("main"), role("deep")]});
+        const h = await started(w, {picks, thinkingStyle: () => "eclipse", thinkingLush: () => true, roles: () => [role("main"), role("deep")]});
         expect(h.ctx().composer.handy).toEqual({starred: ["local/m"], recent: []});
         expect(h.ctx().composer.thinkingStyle).toBe("eclipse");
+        expect(h.ctx().composer.thinkingLush).toBe(true);
         const marked = () => h.ctx().composer.roles?.map((item) => [item.key, item.isDefault === true, item.description]);
         expect(marked()).toEqual([["role:main", true, "main 的用途"], ["role:deep", false, "deep 的用途"]]);
         h.host.act({type: "model.set", modelKey: "role:deep"});

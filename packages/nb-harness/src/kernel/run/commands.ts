@@ -8,7 +8,7 @@
  * 发出者的权限都经 `permissions.ts`（输出 108）。
  */
 
-import type {Attributed, CommandMap, CommandName, CommandResult, InputMode, Issuer, JsonValue, LogEvent, ModelPort, PendingNotice, Placement, ReleaseMode, Resources, UserInput} from "../api/index.js";
+import type {Attributed, CommandMap, CommandName, CommandResult, InputMode, Issuer, JsonValue, LogEvent, ModelPort, PendingNotice, Placement, ReleaseMode, Resources, Usage, UserInput} from "../api/index.js";
 import {noContinueCodes} from "../api/codes.js";
 import {LogBrokenError, type EventDraft, type SessionCore} from "../dispatch/core.js";
 import {canonicalJson, sha256} from "../log/json.js";
@@ -19,7 +19,7 @@ import {ctrl} from "./writes.js";
 import {reactToWritten, writeAndReact, type ReactHost} from "../dispatch/reactions.js";
 import {defaultSettings, type ViewEnvironment} from "../extension/ctx.js";
 import {byField, interceptInput, queuedData} from "./input.js";
-import {settingsProblem} from "./settings.js";
+import {settingsProblem, type SettingsProblem} from "./settings.js";
 import {releaseClaims, type Claim} from "./interaction.js";
 import {firstWake, gateDraft, gateOpen, hasWake, userRunsChat, wakeRunDrafts} from "./wake.js";
 
@@ -52,8 +52,9 @@ const AFTER_REASSEMBLY = Symbol("after-reassembly");
  * - `written`、`launch`、`after`：要会话健康才做的事。`written` 在这一个队列项里、受理批与它引出的反应都写下之后做；`after` 在队列项
  *   结束之后做（例如装上扩展：它自己要排队写日志，不能在这一项里等），做完时句柄坏了，指令交回 log-broken。反应批写失败时都不做，
  *   内存停在受理批，重开以文件为准。
+ * `past`：批里的 path 事件是早已发生过的，扩展的状态照常归约，但不引出反应（反应会对着旧事做新事：发请求、写文件）。
  */
-export type Outcome<K extends CommandName> = {value: CommandMap[K]["value"]; drafts: EventDraft[]; launch?: string; launchOptions?: {compact?: {require: readonly string[]}}; committed?: () => void; written?: () => Promise<void>; after?: () => Promise<void>} | {fail: string; detail?: Attributed | Record<string, JsonValue>};
+export type Outcome<K extends CommandName> = {value: CommandMap[K]["value"]; drafts: EventDraft[]; launch?: string; launchOptions?: {compact?: {require: readonly string[]}}; past?: true; committed?: () => void; written?: () => Promise<void>; after?: () => Promise<void>} | {fail: string; detail?: Attributed | Record<string, JsonValue>};
 
 /** 受理一条指令：查重发、校验、写受理批、需要时开始运行。 */
 export async function accept<K extends CommandName>(host: CommandHost, name: K, args: CommandMap[K]["args"] & {commandId: string}, decide: () => Outcome<K> | Promise<Outcome<K>>): Promise<CommandResult<K>> {
@@ -94,7 +95,7 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
         // 受理批写下了：反应批写失败不改这个事实（句柄进损坏状态，之后的写入都得 log-broken）。别的异常照旧交给调用方。
         let reactionsBroken = false;
         try {
-            await reactToWritten(core, written, host.react);
+            await reactToWritten(core, outcome.past === true ? written.filter((event) => event.scope === "session") : written, host.react);
         } catch (error) {
             if (!(error instanceof LogBrokenError)) throw error;
             reactionsBroken = true;
@@ -650,23 +651,87 @@ export function archiveCommand(host: CommandHost, args: CommandMap["archive"]["a
  */
 export function changeSettingsCommand(host: CommandHost, args: CommandMap["changeSettings"]["args"] & {commandId: string}): Promise<CommandResult<"changeSettings">> {
     return accept(host, "changeSettings", args, () => {
+        const written = settingsDrafts(host.core, args.patch);
+        return "fail" in written ? written : {value: {changed: written.changed, scheduled: host.control.idle ? "now" : "next-boundary"}, drafts: written.drafts};
+    });
+}
+
+type SettingsPatch = CommandMap["changeSettings"]["args"]["patch"];
+
+function settingsDrafts(core: SessionCore, settings: SettingsPatch): {fail: SettingsProblem["code"]; detail?: Record<string, JsonValue>} | {drafts: EventDraft[]; changed: string[]} {
+    const problem = settingsProblem(core.assembly, settings);
+    if (problem !== null) {
+        const {code, ...detail} = problem;
+        return {fail: code, ...(code === "unknown-extension" ? {} : {detail: detail as Record<string, JsonValue>})};
+    }
+    const drafts: EventDraft[] = [];
+    const changed: string[] = [];
+    for (const [extension, values] of Object.entries(settings)) {
+        // 扩展的组按生效值比：缺省值合并用户改过的（与视图读到的一样），提交与缺省相同的值不算变化。
+        const item = core.assembly.order.find((entry) => entry.definition.id === extension);
+        const current = (extension === "core" ? core.session.kernel.core : {...(item === undefined ? {} : defaultSettings(item.definition)), ...core.session.kernel.settings[extension]}) as Record<string, unknown>;
+        const patch = Object.fromEntries(Object.entries(values).filter(([key, value]) => JSON.stringify(current[key]) !== JSON.stringify(value)));
+        if (Object.keys(patch).length === 0) continue;
+        changed.push(extension);
+        drafts.push({type: "settingsChanged", kind: "ctrl", scope: "session", data: {extension, patch}});
+    }
+    return {drafts, changed};
+}
+
+const NO_USAGE: Usage = {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: null, complete: false};
+
+/**
+ * 迁入历史（runtime.md 输出 147）。每一轮写成一次完整、已收口的运行，所以归约、压缩、回退、分支与重开看到的和在这里聊的没有两样；
+ * 半截的轮由宿主先整理成说完了的（内核里没有“别处中断的轮”，写成中断会让“继续”去接一次不存在的运行）。
+ */
+export function importHistoryCommand(host: CommandHost, issuer: Issuer, args: CommandMap["importHistory"]["args"] & {commandId: string}): Promise<CommandResult<"importHistory">> {
+    return accept(host, "importHistory", args, (): Outcome<"importHistory"> => {
+        if (issuer.kind === "session") return {fail: "not-allowed"};
         const {core} = host;
-        const problem = settingsProblem(core.assembly, args.patch);
-        if (problem !== null) {
-            const {code, ...detail} = problem;
-            return {fail: code, ...(code === "unknown-extension" ? {} : {detail: detail as Record<string, JsonValue>})};
-        }
+        const problem = refreshProblem(host);
+        if (problem !== null) return problem;
+        const settings = settingsDrafts(core, args.patch ?? {});
+        if ("fail" in settings) return settings;
+        // 时刻只往后走：来源的时钟与这里的不一定一致，倒着的时刻会让界面把一轮的用时算成负数。
+        const now = core.clock.now();
+        let last = core.leaf === null ? 0 : core.byId.get(core.leaf)?.at ?? 0;
         const drafts: EventDraft[] = [];
-        const changed: string[] = [];
-        for (const [extension, values] of Object.entries(args.patch)) {
-            // 扩展的组按生效值比：缺省值合并用户改过的（与视图读到的一样），提交与缺省相同的值不算变化。
-            const item = core.assembly.order.find((entry) => entry.definition.id === extension);
-            const current = (extension === "core" ? core.session.kernel.core : {...(item === undefined ? {} : defaultSettings(item.definition)), ...core.session.kernel.settings[extension]}) as Record<string, unknown>;
-            const patch = Object.fromEntries(Object.entries(values).filter(([key, value]) => JSON.stringify(current[key]) !== JSON.stringify(value)));
-            if (Object.keys(patch).length === 0) continue;
-            changed.push(extension);
-            drafts.push({type: "settingsChanged", kind: "ctrl", scope: "session", data: {extension, patch}});
+        const push = (at: number, draft: EventDraft): void => {
+            last = Math.max(last, Math.min(at, now));
+            drafts.push({...draft, at: last});
+        };
+        const say = (type: "input" | "assistant" | "toolResult", data: object): EventDraft => ({type, kind: "conv", scope: "path", data: data as JsonValue});
+        for (const entry of args.entries) {
+            if (entry.kind === "mark") {
+                push(entry.at, ctrl("hostMarked", {data: entry.data}));
+                continue;
+            }
+            const runId = core.newId();
+            const turnId = core.newId();
+            const inputId = core.newId();
+            const {text, payload, attachments} = entry.input;
+            push(entry.at, ctrl("runStarted", {runId, kind: "chat"}));
+            push(entry.at, ctrl("turnStarted", {turnId, inputId}));
+            push(entry.at, say("input", {text, queued: inputId, ...(payload === undefined ? {} : {payload}), ...(attachments === undefined || attachments.length === 0 ? {} : {attachments})}));
+            for (const step of entry.steps) {
+                const calls = step.calls ?? [];
+                push(step.at, say("assistant", {
+                    request: core.reserveRequest(),
+                    content: [...(step.thinking === undefined || step.thinking === "" ? [] : [{kind: "thinking", text: step.thinking}]), ...(step.text === "" ? [] : [{kind: "text", text: step.text}])],
+                    toolCalls: calls.map((item) => item.call),
+                    stopReason: calls.length === 0 ? "stop" : "tool",
+                    usage: NO_USAGE,
+                    model: step.model,
+                    ...(step.effort === undefined ? {} : {effort: step.effort}),
+                }));
+                for (const {call, result} of calls) {
+                    push(step.at, ctrl("toolStarted", {callId: call.id, tool: call.tool, args: call.args, invocation: core.newId()}));
+                    push(step.at, say("toolResult", {callId: call.id, tool: call.tool, ...result}));
+                }
+            }
+            push(entry.endedAt, ctrl("turnEnded", {turnId, reason: "completed"}));
+            push(entry.endedAt, ctrl("runEnded", {runId, reason: "completed"}));
         }
-        return {value: {changed, scheduled: host.control.idle ? "now" : "next-boundary"}, drafts};
+        return {value: {}, drafts: [...drafts, ...settings.drafts], past: true};
     });
 }

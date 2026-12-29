@@ -12,7 +12,7 @@ import {homedir} from "node:os";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {CHAT_PAGE_BYTES, CHAT_TITLE_LIMIT} from "../../shared/external-chats";
+import {activeChain, CHAT_PAGE_BYTES, CHAT_TITLE_LIMIT} from "../../shared/external-chats";
 import type {
     ApprovalOutcome,
     ChatEvent,
@@ -30,6 +30,7 @@ import type {ExternalCallResult} from "../../shared/contracts";
 import {headOf} from "../external/text";
 import {AntigravityAcpDriver} from "./antigravity-driver";
 import {bounded, CodexRuntimeDriver, TOOL_TEXT_BYTES} from "./codex";
+import {leadIn} from "./digest";
 import type {ExternalRuntimeDriver, TurnSink} from "./driver";
 import {
     clearChatDraftStaging,
@@ -39,7 +40,7 @@ import {
 } from "./media";
 import type {TurnInputPart} from "./media";
 import {ChatWriteError, createChat, loadChats, pickPatch} from "./store";
-import type {ChatHeader, ChatRecord} from "./store";
+import type {ChatHandoff, ChatHeader, ChatRecord} from "./store";
 
 /** 某个引擎没有一场在跑满这么久就关掉它的进程。 */
 export const IDLE_MS = 10 * 60_000;
@@ -117,6 +118,8 @@ export interface ExternalChatsOptions {
 export interface ChatPlace {
     readonly caller?: string;
     readonly botId?: string;
+    /** 从别的模型换过来接着聊的。 */
+    readonly handoff?: ChatHandoff;
 }
 
 interface PendingMcpCall {
@@ -174,11 +177,13 @@ export class ExternalChats {
     readonly #credentials = new Map<string, CredentialEntry>();
     readonly #changed = new Set<() => void>();
     readonly #log = new Map<string, Set<(item: ChatRecordItem) => void>>();
+    /** 正在换模型的对话：读到的历史要与提交时的一样，这期间不收新的话、不归档不删除。 */
+    readonly #held = new Set<string>();
     readonly #drivers: ReadonlyMap<ExternalRuntime, ExternalRuntimeDriver>;
     #stopped: Promise<void> | null = null;
 
     private constructor(private readonly options: ExternalChatsOptions) {
-        const hasBusyFor = (runtime: ExternalRuntime): boolean => [...this.#live.values()].some((live) => live.record.header.runtime === runtime && busy(live));
+        const hasBusyFor = (runtime: ExternalRuntime): boolean => [...this.#live.values()].some((live) => live.record.header.runtime === runtime && this.#busy(live));
         const codex = new CodexRuntimeDriver({
             clock: options.clock,
             env: options.env,
@@ -259,6 +264,73 @@ export class ExternalChats {
         return path === null ? {kind: "unregistered"} : {kind: "bound", path};
     }
 
+    // ─── 换模型（`switch.ts`） ──────────────────────────────────────────
+
+    /** 这个内置会话此刻接着的几场外部对话，从早到晚。 */
+    chain(caller: string): readonly ChatHeader[] {
+        const links = [...this.#live.values()].map(({record: {header}}) => ({...linkOf(header), header}));
+        return activeChain(links, caller).map(({header}) => header);
+    }
+
+    /** 有一场在说话、在收口或被别的交接占着时交回 null；占住之后由交回的函数放开。 */
+    hold(chats: readonly string[]): (() => void) | null {
+        const lives = chats.map((chat) => this.#live.get(chat));
+        if (lives.some((live) => live === undefined || this.#busy(live))) return null;
+        for (const chat of chats) this.#held.add(chat);
+        return () => {
+            for (const chat of chats) this.#held.delete(chat);
+        };
+    }
+
+    /** 一场的全部记录；读不出来为 null，不当作空的。 */
+    async records(chat: string): Promise<readonly ChatRecordItem[] | null> {
+        const live = this.#live.get(chat);
+        if (live === undefined) return null;
+        const events = await live.record.events();
+        return live.record.eventsUnreadable ? null : [...events];
+    }
+
+    /** 换模型时丢下的一场：没有说过话的删掉，说过的（那句失败了）收进归档。要在放开 `hold` 之后调。 */
+    async discard(chat: string): Promise<void> {
+        const said = (await this.records(chat))?.length !== 0;
+        await (said ? this.archive(chat, true) : this.remove(chat));
+    }
+
+    /** 标记迁回内置会话的进度；`false` 是没写成。 */
+    async markReturn(chat: string, state: "returning" | "returned" | "kept"): Promise<boolean> {
+        const live = this.#live.get(chat);
+        if (live === undefined) return false;
+        const patch = {returning: state === "returning" ? true : undefined, returned: state === "returned" ? true : undefined};
+        // 历史已经在内置会话里了：写盘没成也不能让这次运行里看到两份，盘上的 `returning` 留给下次启动核对。
+        if (state === "returned") {
+            live.record.update(patch);
+            this.#notify();
+            return true;
+        }
+        return (await this.#update(live, patch)).ok;
+    }
+
+    /** 上次停在迁入前后的那些，交给启动时的核对。 */
+    returning(): readonly ChatHeader[] {
+        return [...this.#live.values()].map(({record}) => record.header).filter((header) => header.returning === true);
+    }
+
+    /** 此刻的人设与常驻记忆；读不出为 null。 */
+    async persona(chat: string, botId: string): Promise<string | null> {
+        return await (this.options.persona?.(botId) ?? Promise.resolve(null)).catch((error: unknown) => {
+            this.options.report("external-chat-persona-failed", "the persona of an external bot chat could not be read", {chat, bot: botId, message: error instanceof Error ? error.message : String(error)});
+            return null;
+        });
+    }
+
+    overridesOf(runtime: ExternalRuntime): ReturnType<NonNullable<ExternalChatsOptions["modelOverrides"]>> {
+        return this.#modelOverrides(runtime);
+    }
+
+    #busy(live: Live): boolean {
+        return live.turn !== null || live.closing || this.#held.has(live.record.header.id);
+    }
+
     // ─── 列表与管理 ─────────────────────────────────────────────────────
 
     async list(): Promise<ChatItem[]> {
@@ -273,11 +345,14 @@ export class ExternalChats {
             running: header.running,
             waiting: this.options.waiting(header.id),
             outcome: header.outcome,
-            answered: header.answered ?? header.outcome === "completed",
+            answered: answeredOf(header),
             unread: header.finished > header.seen,
             archived: header.archived,
+            createdAt: header.createdAt,
             updatedAt: header.updatedAt,
             pick: pickOf(header),
+            ...(header.handoff === undefined ? {} : {switched: {from: header.handoff.from, to: header.handoff.to, at: header.createdAt, ...(header.handoff.previous === undefined ? {} : {previous: header.handoff.previous})}}),
+            ...(header.returned === true ? {returned: true as const} : {}),
         }));
     }
 
@@ -315,14 +390,14 @@ export class ExternalChats {
     async archive(chat: string, archived: boolean): Promise<Done<"not-found" | "running" | "write-failed">> {
         const live = this.#live.get(chat);
         if (live === undefined) return NOT_FOUND;
-        if (busy(live)) return {ok: false, code: "running"};
+        if (this.#busy(live)) return {ok: false, code: "running"};
         return this.#update(live, {archived});
     }
 
     async remove(chat: string): Promise<Done<"not-found" | "running">> {
         const live = this.#live.get(chat);
         if (live === undefined) return NOT_FOUND;
-        if (busy(live)) return {ok: false, code: "running"};
+        if (this.#busy(live)) return {ok: false, code: "running"};
         this.#live.delete(chat);
         this.#revokeChat(chat);
         this.#driver(live.record.header.runtime).forgetChat(chat);
@@ -406,14 +481,14 @@ export class ExternalChats {
         const {header} = live.record;
         if (!this.#live.has(chat)) return NOT_FOUND;
         if (header.archived) return {ok: false, code: "archived"};
-        if (busy(live)) return {ok: false, code: "running"};
+        if (this.#busy(live)) return {ok: false, code: "running"};
 
         const media = await prepareUserTurnMedia(this.options.root, chat, text, attachments);
         if (!media.ok) return media;
         if (this.stopping) return {ok: false, code: "agent-stopping"};
         if (!this.#live.has(chat)) return NOT_FOUND;
         if (live.record.header.archived) return {ok: false, code: "archived"};
-        if (busy(live)) return {ok: false, code: "running"};
+        if (this.#busy(live)) return {ok: false, code: "running"};
 
         const currentHeader = live.record.header;
         const turn: Turn = {
@@ -492,10 +567,7 @@ export class ExternalChats {
         // 每一轮都现读：引擎会话还开着时用不上它，但 Bot 已经删掉的对话在这里就停下，不顶着旧人设接着说。
         let persona: string | null = null;
         if (header.botId !== undefined) {
-            persona = await (this.options.persona?.(header.botId) ?? Promise.resolve(null)).catch((error: unknown) => {
-                this.options.report("external-chat-persona-failed", "the persona of an external bot chat could not be read", {chat: header.id, bot: header.botId, message: error instanceof Error ? error.message : String(error)});
-                return null;
-            });
+            persona = await this.persona(header.id, header.botId);
             if (gone()) return;
             if (persona === null) {
                 await this.#finish(live, "failed", {code: "persona-unavailable"});
@@ -516,6 +588,7 @@ export class ExternalChats {
             modelOverrides: turn.frozenModelOverrides,
             toolTimeoutSeconds: this.options.toolTimeoutSeconds,
             ...(persona === null ? {} : {persona}),
+            ...(header.handoff === undefined ? {} : {history: header.handoff.digest}),
             acquireMcpAccess: () => {
                 const currentEndpoint = this.options.endpoint();
                 if (currentEndpoint === null) return null;
@@ -578,7 +651,16 @@ export class ExternalChats {
                 if (live.turn === turn) void this.#finish(live, outcome, failure);
             },
         };
-        await driver.startTurn({chatId: live.record.header.id, sessionId: opened.sessionId, text, parts, pick: opened.pick, sink});
+        // 没有地方收系统说明的引擎：前情随第一句话交过去；记录里只留用户的原话。
+        const lead = opened.instructed === false && !hasDeliveredTurn ? header.handoff?.digest : undefined;
+        await driver.startTurn({
+            chatId: live.record.header.id,
+            sessionId: opened.sessionId,
+            text: lead === undefined ? text : `${leadIn(lead)}${text}`,
+            parts: lead === undefined || parts.length === 0 ? parts : [{kind: "text", text: leadIn(lead)}, ...parts],
+            pick: opened.pick,
+            sink,
+        });
     }
 
     /** 这一轮的唯一出口。 */
@@ -755,7 +837,16 @@ export class ExternalChats {
     }
 }
 
-const busy = (live: Live): boolean => live.turn !== null || live.closing;
+const answeredOf = (header: ChatHeader): boolean => header.answered ?? header.outcome === "completed";
+const linkOf = (header: ChatHeader) => ({
+    id: header.id,
+    ...(header.caller === undefined ? {} : {caller: header.caller}),
+    returned: header.returned === true,
+    archived: header.archived,
+    answered: answeredOf(header),
+    createdAt: header.createdAt,
+    ...(header.handoff?.previous === undefined ? {} : {switched: {previous: header.handoff.previous}}),
+});
 
 function titleOf(text: string): string {
     const line = text.trim().split("\n")[0]!.trim();

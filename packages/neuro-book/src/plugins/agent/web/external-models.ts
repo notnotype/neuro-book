@@ -3,12 +3,12 @@
  * 不起外部进程。纯函数。
  */
 
-import type {ComposerEffortView, ComposerGroupView, ComposerModelView} from "@notnotype/nb-agent-ui";
+import type {ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView} from "@notnotype/nb-agent-ui";
 
 import type {ExternalAgentRow} from "nbook/plugins/models/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
 
-import {applyExternalModelSettings} from "../shared/external-chats";
+import {applyExternalModelSettings, externalModelKey, parseExternalModelKey} from "../shared/external-chats";
 import type {ChatFailure, ChatFailureCode, CodexCatalog, CodexModel, CodexOverview, ExternalRuntime, RuntimePick} from "../shared/external-chats";
 import type {ExternalModelsMap} from "../shared/settings";
 import {agentText} from "../shared/text";
@@ -27,16 +27,9 @@ export const faultCodes: ReadonlySet<ChatFailureCode> = new Set<ChatFailureCode>
     "not-installed", "invalid-path", "not-logged-in", "usage-limit", "model-unavailable", "tools-unavailable", "memory-not-isolated", "network", "start-failed",
 ]);
 
-const KEY_PREFIX = "external:";
+export {externalModelKey, parseExternalModelKey};
+export const externalGroupId = (runtime: ExternalRuntime): string => `external:${runtime}`;
 
-/** 模型的键：`external:<引擎>/<模型 id>`。模型 id 为空是“照引擎自己的配置”。 */
-export const externalModelKey = (runtime: ExternalRuntime, model: string | null): string => `${KEY_PREFIX}${runtime}/${model ?? ""}`;
-export const externalGroupId = (runtime: ExternalRuntime): string => `${KEY_PREFIX}${runtime}`;
-
-export function parseExternalModelKey(key: string): {readonly runtime: ExternalRuntime; readonly model: string | null} | null {
-    const found = /^external:(codex|antigravity)\/(.*)$/su.exec(key);
-    return found === null ? null : {runtime: found[1] as ExternalRuntime, model: found[2] === "" ? null : found[2]!};
-}
 export function runtimeOfGroup(groupId: string): ExternalRuntime | null {
     return groupId === "external:codex" ? "codex" : groupId === "external:antigravity" ? "antigravity" : null;
 }
@@ -88,6 +81,14 @@ function modelsOf(engine: ExternalEngine, say: Say): readonly CodexModel[] {
         return [{id: "", name: catalog.configured.model ?? say("externalChats.picker.ownConfig", {agent: engine.name}), efforts: [], defaultEffort: null, isDefault: true}];
     }
     return applyExternalModelSettings(catalog, engine.overrides).models;
+}
+
+/** 一个模型键的来路图标：外部的是那个引擎，内置的取它所在的组。 */
+export function originIcon(key: string, models: readonly ComposerModelView[], groups: readonly ComposerGroupView[]): ComposerIcon | undefined {
+    const runtime = parseExternalModelKey(key)?.runtime;
+    if (runtime !== undefined) return {kind: "key", set: "provider", key: PROVIDER_ICONS[runtime]};
+    const groupId = models.find((model) => model.key === key)?.groupId;
+    return groupId === undefined ? undefined : groups.find((group) => group.id === groupId)?.icon;
 }
 
 type Notice = NonNullable<ComposerGroupView["notice"]>;

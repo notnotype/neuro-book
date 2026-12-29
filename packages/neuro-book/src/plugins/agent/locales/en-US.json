@@ -173,6 +173,10 @@
                     "title": "Eclipse"
                 }
             }
+        },
+        "thinkingAuraLush": {
+            "title": "Lush starlight at high thinking levels",
+            "description": "At High, Extra high and Max, starlight spreads across the whole model picker. When off, the list area stays clear and easy to read"
         }
     },
     "settingsSections": {
@@ -209,7 +213,7 @@
                 "resume": "sending paused messages when you continue",
                 "subagents": "sub-agent depth, sub-agents per session, delegation",
                 "jobs": "running jobs, background jobs, move commands to the background",
-                "thinkingStyle": "thinking, starry sky, animation style"
+                "thinkingStyle": "thinking, starry sky, animation style, lush starlight"
             }
         }
     },
@@ -1625,7 +1629,6 @@
         },
         "noSession": "The new chat was not created. Send it again.",
         "picker": {
-            "needsNewChat": "Start a new chat",
             "included": "Included in plan",
             "ownConfig": "Use {{agent}}'s own settings",
             "loggingIn": "Sign in on the page that opened. This updates when you finish.",
@@ -1638,7 +1641,6 @@
             "allOff": "Every model is turned off",
             "noCatalog": "No model list yet",
             "loginHint": "Sign in to continue. What you wrote is still here.",
-            "elsewhere": " To use another provider's model, start a new chat.",
             "orSwitch": " Or switch models below and send again.",
             "filesStay": "External agents only take images. Remove the other files from your draft, then switch.",
             "imageStays": "The images in your draft could not be moved, so the model was not switched. Try again.",
@@ -1650,6 +1652,49 @@
                 "login": "Sign in",
                 "usage": "See usage",
                 "manage": "Settings"
+            }
+        },
+        "handoff": {
+            "tagBuiltin": "your provider",
+            "tagExternal": "external agent",
+            "tagBot": "still {{name}}",
+            "noteBuiltin": "Every earlier message, reply and image comes along. Switch back any time.",
+            "noteExternal": "The record stays here and a summary goes along. Switch back any time.",
+            "noteExternalBot": "{{name}}'s persona, memory and record stay here; a summary goes along. Switch back any time.",
+            "running": "{{name}} is still replying",
+            "approval": "Something is waiting for your approval",
+            "settling": {
+                "running": "Stopping this reply…",
+                "approval": "Withdrawing the request; no files change…"
+            },
+            "stage": {
+                "draft": "Bringing your draft along…",
+                "checking": "Checking {{model}}…",
+                "digest": "Summarizing the conversation…",
+                "importing": "Moving the conversation over…",
+                "creating": "Opening a session for {{model}}…"
+            },
+            "checkConnection": "Check connection",
+            "disabled": {
+                "title": "{{agent}} is turned off",
+                "reason": "Turn it on in Settings, then switch.",
+                "enable": "Turn on in Settings"
+            },
+            "noImages": "This model can't see images. Pick one that can, or remove the images from your draft",
+            "traceNote": "Summary carried over; the earlier record stays in place",
+            "traceNoteBot": "Summary carried over; persona and memory stay in place",
+            "failed": {
+                "title": "Couldn't switch",
+                "unreachable": "NeuroBook didn't respond.",
+                "busy": "This conversation is being switched somewhere else. Try again when that finishes.",
+                "running": "The conversation started up again. Switch when this reply is done.",
+                "queued": "Some messages are still waiting to be sent. Send or remove them first.",
+                "changed": "New content arrived while the summary was being made.",
+                "session-gone": "This conversation can no longer be opened.",
+                "builtin-model": "This model isn't available right now. Check its provider and key.",
+                "import-failed": "The earlier conversation couldn't be moved over.",
+                "write-failed": "Couldn't write to disk. Check free space and folder permissions.",
+                "agent-stopping": "NeuroBook is shutting down."
             }
         }
     },
@@ -1701,7 +1746,7 @@
             "meta": "From connected providers or another ready external agent",
             "builtinOrigin": "{{provider}} · Connected provider",
             "externalOrigin": "Local external agent · Available",
-            "newChat": "New chat"
+            "useNow": "Use now"
         }
     },
     "externalQuota": {

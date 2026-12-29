@@ -20,7 +20,7 @@ import {causeLine} from "./cause";
 import {errorResumeState} from "./continue-codes";
 import {agentRef} from "./text";
 import type {AgentTextKey} from "./text";
-import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
+import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ModelSwitchView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
 
 export type KernelTranscriptProblem = {readonly source: string; readonly reason: string};
 
@@ -177,6 +177,8 @@ export type KernelTranscript = {
      * 判据照内核 `start` 能不能接着跑（`kernel-state.ts` 的 `lastChat`）写，两者的对照由测试守着；用户停止的，内核接、这里不给。
      */
     continuable(): ResumeState | null;
+    /** 叶子上最后一次对话运行说完了没有：停下、出错、中断都不算；还没说过话的算。运行收口之后读。 */
+    turnCompleted(): boolean;
     /**
      * 叶子上最后一次对话运行在空闲收口时的错误原因（含运行编号与最后一条对话模型请求的状态码），供宿主对密钥被拒、额度用完等模型故障
      * 在输入框顶部展示内嵌修复与一键换模型眉区；最后一轮正常结束、已被清空或仍在运行时为 null。
@@ -295,6 +297,8 @@ function usageView(usage: unknown): UsageView | null {
     if (!isRecord(usage)) return null;
     const [input, output, cacheRead, cacheWrite] = ["input", "output", "cacheRead", "cacheWrite"].map((key) => numberField(usage, key));
     if (input === null || output === null || cacheRead === null || cacheWrite === null) return null;
+    // 不完整又全是 0 是没有用量记录（内核的 `hasUsage`）：迁入的历史都是这样，当成 0 会把上下文清零、把每条都数成单价未知。
+    if (usage.complete === false && [input, output, cacheRead, cacheWrite, numberField(usage, "totalTokens")].every((count) => count === null || count === 0)) return null;
     return {input: input!, output: output!, cacheRead: cacheRead!, cacheWrite: cacheWrite!, cost: usage.cost === null ? null : numberField(usage, "cost")};
 }
 
@@ -446,6 +450,11 @@ export type KernelTranscriptOptions = {
      * 本包不认识也不拼键（docs/specs/agent/conversation.md 输出 77）。
      */
     readonly toolFailureTextOf?: (failure: KernelToolFailure) => Text | undefined;
+    /**
+     * 宿主迁入历史时留在路径上的记号（`hostMarked`，harness/runtime.md 输出 147）认成一次换模型；`data` 的形状由宿主认。交回 `null`
+     * 或不给时这个记号不画。
+     */
+    readonly switchOf?: (data: JsonValue) => ModelSwitchView | null;
 };
 
 /**
@@ -930,6 +939,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 logged.push({kind: "system", id, timestamp: at, source: "custom", label: agentRef("kernel.hostNotice", {name}), text: stringField(data, "text") ?? "", modelVisible: true});
                 return;
             }
+            case "hostMarked": {
+                const change = options.switchOf?.(toJsonValue(data.data ?? null)) ?? null;
+                if (change !== null) logged.push({kind: "system", id, timestamp: at, source: "model_switch", label: agentRef("stream.switchedTo", {model: change.model}), text: "", modelSwitch: change});
+                return;
+            }
             case "notice":
                 // `tools-changed`、`restored` 只和模型有关。
                 if (data.code === "result-requested") logged.push({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.resultRequested"), text: ""});
@@ -1359,6 +1373,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             if (last.end !== "error" || run.status !== "idle") return null;
             return errorResumeState(last.error ?? {});
         },
+        turnCompleted: () => lastChat === null || lastChat.lastTurnCompleted && lastChat.end !== "aborted" && lastChat.end !== "error" && lastChat.end !== "interrupted",
         turnError: () => {
             const last = lastChat;
             if (last === null || last.lastTurnCompleted || last.end !== "error" || run.status !== "idle" || last.error?.kind === null || last.error?.kind === undefined) return null;

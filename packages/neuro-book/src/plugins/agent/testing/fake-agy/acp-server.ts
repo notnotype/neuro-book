@@ -386,7 +386,7 @@ async function handle(method: string, params: Json): Promise<Json> {
                         ...(current.sessionClose === false ? {} : {close: {}}),
                         ...(current.sessionLoad === false ? {} : {load: {}}),
                     },
-                    _meta: {antigravity: {tier: true, systemPrompt: {append: true}}},
+                    _meta: {antigravity: {tier: true, ...(current.systemPrompt === false ? {} : {systemPrompt: {append: true}})}},
                 },
             };
         }

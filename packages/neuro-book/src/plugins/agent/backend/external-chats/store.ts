@@ -26,6 +26,19 @@ const HeaderSchema = Type.Object({
     caller: Type.Optional(Type.String()),
     /** 以哪个 Bot 的身份说话。加这一项之前建的都没有，照旧是普通对话。 */
     botId: Type.Optional(Type.String()),
+    /**
+     * 从别的模型换过来接着聊的才有。`digest` 是交给引擎的前情，每次开或续会话都带着它；和会话头一起写下，换模型要么整个成了、要么
+     * 什么都没有。`previous` 是前一段外部对话。
+     */
+    handoff: Type.Optional(Type.Object({
+        from: Type.Object({key: Type.String(), name: Type.String()}),
+        to: Type.Object({key: Type.String(), name: Type.String()}),
+        previous: Type.Optional(Type.String()),
+        digest: Type.String(),
+    })),
+    /** 内容已经迁回承载它的内置会话。`returning` 是正要迁：启动时还看得到它，说明上次停在迁入的前后，要到会话里核对。 */
+    returned: Type.Optional(Type.Boolean()),
+    returning: Type.Optional(Type.Boolean()),
     /** 这场对话选的模型与思考等级；没有这两项的是还没定下（包括加这两项之前建的）。 */
     model: Type.Optional(Type.String()),
     effort: Type.Optional(Type.String()),
@@ -43,6 +56,7 @@ const HeaderSchema = Type.Object({
     seen: Type.Integer({minimum: 0}),
 });
 export type ChatHeader = Static<typeof HeaderSchema>;
+export type ChatHandoff = NonNullable<ChatHeader["handoff"]>;
 
 type Report = (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 
@@ -233,9 +247,9 @@ export async function loadChats(root: string, report: Report): Promise<ChatRecor
 /** 会话头里没有选的写成没有这个键。 */
 export const pickPatch = ({model, effort}: RuntimePick): Pick<ChatHeader, "model" | "effort"> => ({model: model ?? undefined, effort: effort ?? undefined});
 
-export async function createChat(root: string, options: {readonly project: string | null; readonly runtime?: ExternalRuntime; readonly pick: RuntimePick; readonly caller?: string; readonly botId?: string; readonly now: number}, report: Report): Promise<ChatRecord> {
+export async function createChat(root: string, options: {readonly project: string | null; readonly runtime?: ExternalRuntime; readonly pick: RuntimePick; readonly caller?: string; readonly botId?: string; readonly handoff?: ChatHandoff; readonly now: number}, report: Report): Promise<ChatRecord> {
     const id = `chat-${crypto.randomUUID()}`;
-    const chat = new ChatRecord(join(root, id), {schema: 1, id, runtime: options.runtime ?? "codex", thread: null, project: options.project, ...(options.caller === undefined ? {} : {caller: options.caller}), ...(options.botId === undefined ? {} : {botId: options.botId}), ...pickPatch(options.pick), title: "", createdAt: options.now, updatedAt: options.now, archived: false, running: false, outcome: null, finished: 0, seen: 0}, report, true);
+    const chat = new ChatRecord(join(root, id), {schema: 1, id, runtime: options.runtime ?? "codex", thread: null, project: options.project, ...(options.caller === undefined ? {} : {caller: options.caller}), ...(options.botId === undefined ? {} : {botId: options.botId}), ...(options.handoff === undefined ? {} : {handoff: options.handoff}), ...pickPatch(options.pick), title: "", createdAt: options.now, updatedAt: options.now, archived: false, running: false, outcome: null, finished: 0, seen: 0}, report, true);
     const saved = await chat.saveHeader({});
     if (!saved) {
         await rm(chat.directory, {recursive: true, force: true}).catch(() => undefined);

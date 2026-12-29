@@ -630,6 +630,24 @@ describe("AgentRoleModelPicker", () => {
         picker.unmount();
     });
 
+    it("华丽漫溢缺省关着；打开后高档的浮层带上标记，低档照样是素的，开关不动档位也不发光波", async () => {
+        const six = ["low", "medium", "high", "xhigh", "max"];
+        const picker = await open({effort: levels({levels: six, value: "max", source: "session"})});
+        const lush = () => panel().hasAttribute("data-sky-lush");
+        const sky = () => panel().querySelector(".acv-thinking-sky")!.classList.contains("is-lush");
+        expect([lush(), sky()]).toEqual([false, false]);
+        for (const thinkingStyle of ["armillary", "star-river", "eclipse"] as const) {
+            await picker.setProps({thinkingStyle, thinkingLush: true});
+            expect([lush(), sky(), level(), waves()]).toEqual([true, true, "Max", 0]);
+            await picker.setProps({thinkingLush: false});
+            expect([lush(), sky()]).toEqual([false, false]);
+        }
+        await picker.setProps({thinkingLush: true, effort: levels({levels: six, value: "low", source: "session"})});
+        expect(panel().getAttribute("data-sky-mood")).toBeNull();
+        await vi.waitFor(() => expect(panel().querySelector<HTMLElement>("canvas[data-sky-style]")!.dataset.skyRunning).toBe("false"));
+        picker.unmount();
+    });
+
     it("不能思考的模型整块收走；固定思考的写一句；没验证的档位加问号；只能降档的模型没有“关闭”", async () => {
         const none = await open({effort: {kind: "none", levels: [], canOff: false, verified: true, value: null, source: null}});
         expect(slider()).toBeNull();
@@ -825,8 +843,8 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
         const card = wrapper.get("[data-fault-brow] [data-notice-card]");
         expect(wrapper.find(".acv-composer__frame [data-notice-card]").exists()).toBe(false);
         expect(card.attributes("data-fault-tone")).toBe("warning");
-        expect(card.get(".acv-notice-card__title").text()).toBe("“深度”还没选模型");
-        expect(card.get(".acv-notice-card__message").text()).toBe("主创默认用“深度”的模型对话。");
+        expect(card.get("[data-slip-title]").text()).toBe("“深度”还没选模型");
+        expect(card.get("[data-slip-message]").text()).toBe("主创默认用“深度”的模型对话。");
         expect(card.find(".i-lucide-link-2-off").exists()).toBe(true);
         // 极简单层轻浮纸签不再堆冗余换模芯片排，改由下方模型选择触发器点亮原位状态圆点与语调描边。
         expect(card.find("[data-fault-alternative]").exists()).toBe(false);
@@ -876,7 +894,7 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
         const card = wrapper.get("[data-fault-brow] [data-notice-card]");
         expect(wrapper.find(".acv-composer__frame [data-notice-card]").exists()).toBe(false);
         expect(card.attributes("data-fault-tone")).toBe("danger");
-        expect(card.get(".acv-notice-card__title").text()).toBe("OpenRouter 密钥被拒（401）");
+        expect(card.get("[data-slip-title]").text()).toBe("OpenRouter 密钥被拒（401）");
         expect(card.find("[data-fault-alternative]").exists()).toBe(false);
         const roleTrigger = wrapper.get("[data-model-picker]");
         expect(roleTrigger.attributes("data-fault-tone")).toBe("danger");
