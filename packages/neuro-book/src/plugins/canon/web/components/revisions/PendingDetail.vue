@@ -82,10 +82,18 @@ const text = useCanonText();
     overflow-wrap: anywhere;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: var(--space-2);
-    padding-left: var(--space-3);
-    border-left: 2px solid var(--divider);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
     color: var(--text-secondary);
+}
+
+.pending-detail__quote blockquote {
+    font-family: var(--font-emphasis);
+    font-size: 15px;
+    line-height: 1.65;
 }
 
 .pending-detail__facts {

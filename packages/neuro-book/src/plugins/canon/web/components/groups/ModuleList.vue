@@ -8,6 +8,7 @@ import {shallowRef} from "vue";
 import {Button, DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
+import "../../sheet-tone.css";
 import {keyedShape, type ModuleListRow, type ModuleListShape} from "./module-list";
 
 const props = withDefaults(defineProps<{
@@ -287,14 +288,31 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
     border-bottom: var(--border-w) solid var(--divider);
 }
 .module-list__rel-head {
-    padding: 0.25rem 0;
+    padding: 0.25rem 0.375rem;
+    margin-inline: -0.375rem;
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--text-muted);
 }
 .module-list__rel-row {
     min-height: 2.75rem;
-    padding: 0.375rem 0;
+    padding: 0.375rem 0.375rem;
+    margin-inline: -0.375rem;
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.module-list__rel-row:hover {
+    background: color-mix(in srgb, var(--bg-hover) 55%, transparent);
+}
+[data-rel-attitude] .module-list__rel-btn:not(.module-list__name--empty) > span:first-child {
+    align-self: flex-start;
+    max-width: 100%;
+    border-radius: var(--radius-pill);
+    background: var(--canon-inset-bg);
+    padding: 1px 8px;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
 }
 .module-list__rel-cell {
     display: flex;

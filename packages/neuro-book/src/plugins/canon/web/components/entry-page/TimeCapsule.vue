@@ -143,6 +143,7 @@ const mark = computed(() => (props.positionGone ? text("entry.positionGone") : p
     text-overflow: ellipsis;
 }
 .time-capsule__count {
+    flex-shrink: 0;
     border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--text-main) 7%, transparent);
     padding: 1px 6px;
@@ -165,6 +166,11 @@ const mark = computed(() => (props.positionGone ? text("entry.positionGone") : p
     }
     .time-capsule__pill {
         flex: 1;
+        height: 30px;
+    }
+    .time-capsule__step {
+        width: 24px;
+        height: 24px;
     }
     .time-capsule__trigger {
         flex: 1;

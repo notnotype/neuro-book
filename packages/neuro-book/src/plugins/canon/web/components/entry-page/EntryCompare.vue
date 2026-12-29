@@ -11,6 +11,7 @@ import {playContentEnter} from "@notnotype/nb-ui/composables";
 import type {CompareAnchors, CompareGroup, CompareRow} from "../../entry-compare";
 import {INITIAL_POSITION} from "../../positions";
 import {useCanonText} from "../../text";
+import "../../sheet-tone.css";
 import {addressKey} from "../text/entry-text";
 import {overviewSides} from "./overview-columns";
 
@@ -193,41 +194,49 @@ watch(() => [props.anchors.base, props.anchors.target, props.onlyChanged].join("
     color: var(--text-muted);
     font-size: var(--text-sm);
 }
-/* 与“全部模块”同一张两栏的档案：同样的分栏、方印与节头。 */
+/* 与“全部模块”同一张两栏活页档案：同样的分栏、宣纸活页卡、方印与节头。 */
 .entry-compare__sheet {
     display: grid;
     align-items: start;
-    gap: 28px 40px;
-    margin-top: 20px;
+    gap: 20px;
+    margin-top: 18px;
 }
 .entry-compare__column {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 28px;
+    gap: 20px;
 }
 @container (min-width: 50rem) {
     .entry-compare__sheet[data-columns="2"] {
         grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     }
 }
+.entry-compare__group {
+    min-width: 0;
+    border: var(--border-w) solid var(--canon-folio-border);
+    border-radius: calc(var(--radius-panel) + 2px);
+    background: var(--canon-folio-bg);
+    box-shadow: var(--canon-folio-shadow);
+    padding: 14px 20px 18px;
+}
 .entry-compare__group-head {
     display: flex;
     min-height: 36px;
     align-items: center;
     gap: 9px;
-    border-bottom: var(--border-w) solid var(--border-color);
-    padding-bottom: 6px;
+    border-bottom: var(--border-w) solid var(--divider);
+    padding-bottom: 10px;
 }
 .entry-compare__seal {
     display: inline-flex;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     border: var(--border-w) solid var(--border-accent);
-    border-radius: 5px;
+    border-radius: 6px;
     background: var(--accent-bg);
     color: var(--accent-text);
     font-family: var(--font-display);
@@ -238,7 +247,7 @@ watch(() => [props.anchors.base, props.anchors.target, props.onlyChanged].join("
 .entry-compare__group-name {
     margin: 0;
     font-family: var(--font-display);
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 700;
 }
 .entry-compare__group-count {
