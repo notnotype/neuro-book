@@ -17,9 +17,11 @@ import {
     findPendingChangeDecision,
     findPendingFinalMerge,
     getChangeApprovalGate,
+    isCurrentEvidencePairExact,
     isNodeEligibleForFinalMerge,
     isTerminalChangeStatus,
     pickLeadRealCaptureIndex,
+    pickRelatedNodeChangeRequest,
     resolveNodeVisualTone,
     SWARM_BTN_APPROVE_SM,
     SWARM_BTN_PAPER_SM,
@@ -187,18 +189,12 @@ const activeStageItem = computed<VisualEvidenceItem | null>(() => {
     return activeDesign.value;
 });
 
-/** M4：检查当前选中的真机图与原稿是否属于同一配对场景，不匹配时在底注与并排栏诚实写明。 */
-const currentPairMatch = computed(() => {
-    if (realCandidates.value.length === 0 || designCandidates.value.length === 0) {
-        return {hasBothSides: false, exactScene: true};
-    }
-    if (activeSide.value === "design") {
-        const m = findPairedEvidenceIndex(activeDesign.value, realCandidates.value);
-        return {hasBothSides: true, exactScene: m.exactScene && m.index === selectedRealIndex.value};
-    }
-    const m = findPairedEvidenceIndex(activeReal.value, designCandidates.value);
-    return {hasBothSides: true, exactScene: m.exactScene && m.index === selectedDesignIndex.value};
-});
+const currentPairMatch = computed(() => isCurrentEvidencePairExact(
+    realCandidates.value,
+    selectedRealIndex.value,
+    designCandidates.value,
+    selectedDesignIndex.value,
+));
 
 function selectRealAt(idx: number): void {
     if (idx < 0 || idx >= realCandidates.value.length) return;
@@ -248,7 +244,7 @@ const stageCaptionText = computed(() => {
         && currentPairMatch.value.hasBothSides
         && !currentPairMatch.value.exactScene
     ) {
-        return `${base} · 无同场景定案原稿，当前为关联对照稿`;
+        return `${base} · 暂无同场景定案原稿，当前保留上一张参照`;
     }
     return base;
 });
@@ -321,24 +317,16 @@ function onSelectL2Tab(val: ViewSwitchValue): void {
     }
 }
 
-/** 关联该节点的已就绪待拍板（或刚在本次会话提交回执）原语申购（M2：防重锁 + 原地回执反馈）。 */
+/** R2-3：关联该节点的原语申购（优先返回尚未拍板的待批申购，避免拍完第 1 条挡住同节点第 2 条）。 */
 const relatedReadyCr = computed(() => {
     if (!node.value) return null;
-    const detailMap = new Map(props.data.changeRequestDetails.map((d) => [d.requestId, d]));
-    for (const cr of snap.value.changeRequests) {
-        const detail = detailMap.get(cr.requestId);
-        const fromNode = detail?.kind === "agent_primitive_request"
-            ? detail.primitiveRequestDetail.requestingNodeId
-            : cr.submittedBy;
-        if (fromNode !== node.value.nodeId) continue;
-        const hasReceipt = Boolean(props.receipts?.[cr.requestId]);
-        if (hasReceipt) return cr;
-        if (isTerminalChangeStatus(cr.status)) continue;
-        if (getChangeApprovalGate(cr, detail).canApprove) {
-            return cr;
-        }
-    }
-    return null;
+    return pickRelatedNodeChangeRequest(
+        node.value.nodeId,
+        snap.value.changeRequests,
+        props.data.changeRequestDetails,
+        snap.value.ownerCommands,
+        props.receipts,
+    );
 });
 
 const relatedCrReceipt = computed(() =>
@@ -894,7 +882,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                         <div v-else-if="compareMode === 'split'" class="stage-split-grid" data-testid="swarm-stage-side">
                             <div class="stage-split-pane">
                                 <div class="stage-split-head">
-                                    <span>定案原稿{{ currentPairMatch.hasBothSides && !currentPairMatch.exactScene ? "（关联对照稿）" : "" }}</span>
+                                    <span>定案原稿{{ currentPairMatch.hasBothSides && !currentPairMatch.exactScene ? "（暂无同场景，保留上一张参照）" : "" }}</span>
                                     <span class="truncate text-[11px] text-[var(--text-muted)]">{{ activeDesign?.label ?? "无" }}</span>
                                 </div>
                                 <div class="stage-split-frame">
@@ -1043,7 +1031,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
 
                             <div class="space-y-1.5 rounded-[var(--radius-button-md)] bg-[var(--bg-subtle)] p-2.5">
                                 <div class="tabular text-[11.5px] font-medium text-[var(--text-muted)]">
-                                    下游解锁席位（{{ downstreamNodes.length }}）
+                                    下游解锁节点（{{ downstreamNodes.length }}）
                                 </div>
                                 <div class="flex flex-wrap gap-1.5">
                                     <template v-if="downstreamNodes.length > 0">
@@ -1059,7 +1047,7 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
                                             <span>{{ dn.nodeId }}</span>
                                         </Button>
                                         <span v-if="downstreamNodes.length > 6" class="tabular self-center text-[11.5px] text-[var(--text-muted)]">
-                                            等 {{ downstreamNodes.length }} 席
+                                            等 {{ downstreamNodes.length }} 个节点
                                         </span>
                                     </template>
                                     <span v-else class="text-[12px] text-[var(--text-secondary)]">终验出口门禁</span>
@@ -1235,11 +1223,8 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
 }
 
 .drawer-scrim {
-    position: fixed;
-    top: 88px;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    position: absolute;
+    inset: 0;
     z-index: 43;
     background-color: var(--overlay-bg);
     opacity: 0;
@@ -1252,11 +1237,11 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
 }
 
 .inspector-drawer {
-    position: fixed;
-    top: 94px;
-    right: 14px;
-    bottom: 72px;
-    width: min(690px, calc(100vw - 28px));
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    bottom: 68px;
+    width: min(690px, calc(100% - 24px));
     z-index: 44;
     background-color: var(--bg-panel);
     border-radius: var(--radius-dialog);
@@ -1276,7 +1261,19 @@ defineExpose({flipInstant, stepEvidence, stepNode, focusDrawer});
         width var(--motion-move) var(--ease-layout);
 }
 .inspector-drawer[data-wide="true"] {
-    width: min(1060px, calc(100vw - 28px));
+    width: min(1060px, calc(100% - 24px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .inspector-drawer,
+    .inspector-drawer[data-open="true"] {
+        transform: none;
+        transition: opacity var(--motion-fast) var(--ease-layout);
+    }
+    .inspector-drawer[data-open="false"] {
+        opacity: 0;
+        pointer-events: none;
+    }
 }
 
 .drawer-header {

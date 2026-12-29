@@ -23,7 +23,8 @@ updated: 2026-12-29
 - 2026-12-29（R2 定稿已锁定）：主人在 Orca Item #208（e4872）正式锁定 `ui-redesign-r2`，立即在 `notnotype/w76-t17-swarm-panel` 分支启动 Stage 2 真机还原实装（`gemini-4-carbon`）：先补齐 `fusion.md`、`fidelity.md`（12 锚点 `getComputedStyle` 数值表 + 封闭式 10 列状态转移矩阵），再按「先搬后换」两步提交重塑 `/swarm/:workId`（100% 保留既有双审 PASS 的后端引擎、SQLite 账本与 4400 三端点），完工后走独立非实装者 Gate 3 双轨终审。
 - 2026-12-29（Stage 2 过审合入上线）：Gate 3 二轮独立只读复核（Claude Sonnet 5.6）给出 `PASS`（5/5 阻断项闭合、`swarm-api` 真实尺寸头解析安全），经主人拍板安全快进合入本地 `master`（`e53fac3f81`）并重启 `nbdev` 4400 上线，保持 `w00076` 待命。
 - 2026-12-29（`nbdev-swarm-nav-r1` 决定，`20261229T122434685Z-e291a1d5`）：主人实机发现 `nbdev` 缺一级 Swarm 入口并要求重做衔接交互；9 席盲评后正式拍板选定 **`S03`（左缘 48px 图标轨 + 可抽拉上下文侧栏）**，并明确指示「顺手把 `nbdev` 的外壳也重做一下，可以派出自由设计」。
+- 2026-12-29（`nbdev-shell-redesign-r1` 单席锁定，`20261229T125102450Z-000afd36`）：5 席自由设计盲评后，主人直接单选锁定 **`S01`（宣纸浮岛双层壳 · 与 NeuroBook 主应用同源圆角浮岛 + 52px 图标轨 + 260px 独立浮岛上下文侧栏 + 44px 零双层岛头）**，无跨席修改备注，Stage 1 正式收敛定稿，立即进入 Stage 2 真机实装与后端蜂群聚合摘要接口落地。
 
 ## 下一步
 
-按新调低的 Antigravity 并发配额（严格 `< 6`，派 5 席：`4 Neon + 1 Carbon`）开展「以 `S03` 48px 图标轨为骨架的 `nbdev` 全外壳重塑」自由设计盲评并上板，定稿融合后一并落盘真机（同步补齐 `GET /api/swarms` 聚合摘要接口、解决 `Ctrl+K` 死锁与展开侧栏容器自适应，并顺手清零 Gate 3 二轮 5 处非阻断细节）。
+在隔离分支 `notnotype/w76-t17-swarm-panel`（同步最新 `master`）按新版 UI Skill 执行 `S01` 宣纸浮岛双层壳 Stage 2 真机还原实装（含 `GET /api/swarms` 聚合摘要、`/api/overview` 与 `/api/work/:workId` 渐进挂接、全局搜索命中蜂群、52px 左轨 + 浮岛侧栏 + `/swarms` 蜂群中枢 + 首页/Work 衔接 + `@container` 容器查询彻底修复 `Neu...` 挤残 + `Ctrl+K`/`Ctrl+.` 解锁，顺手清零上轮 Gate 3 的 5 处非阻断细节），完成后交独立非实装者（Claude Sonnet 5.6）执行 Gate 3 双轨只读终审。

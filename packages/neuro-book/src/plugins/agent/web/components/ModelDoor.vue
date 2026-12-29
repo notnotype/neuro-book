@@ -54,8 +54,7 @@ const shownName = computed(() => (props.name === "" ? "AI" : props.name));
     border-radius: 50%;
     object-fit: cover;
 }
-/* 选择器整个写在 `:global()` 里：`:global(a) .b` 在 scoped 样式里会被编译成只剩 `a`，滤镜就落到整个页面上。 */
-:global(html[data-nb-appearance="dark"] .model-door__image) {
+:root[data-nb-appearance="dark"] .model-door__image {
     filter: brightness(0.92);
 }
 .model-door__title {

@@ -1,13 +1,81 @@
 import {daysSince} from "./format.js";
-import type {OverviewTask, OverviewWork} from "./types.js";
+import type {OverviewTask, OverviewWork, SwarmLifecyclePhase, SwarmSummary} from "./types.js";
 
 /**
- * 左栏的描述表与 Work 树的取舍（t15 阶段 2b）。左栏的条目从这里来，路由仍在 `router.ts` 里显式声明；
- * 零件 `PanelNav` 按它画，桌面左栏与手机抽屉共用。本文件不用 DOM 类型（L1 测试在 Node 类型下导入它）。
+ * 左栏的描述表、左轨上下文路由与 Work 树的取舍（t15 阶段 2b；w00076 t17 升级 S01 浮岛双层壳）。
+ * 左栏的条目从这里来，路由仍在 `router.ts` 里显式声明；
+ * 零件 `IconRail` 与 `PanelNav` 按它画，桌面次浮岛与手机抽屉共用。本文件不用 DOM 类型（L1 测试在 Node 类型下导入它）。
  */
 
+/** 左缘 52px 图标轨的六大上下文维度。 */
+export type RailContext = "home" | "swarms" | "works" | "artifacts" | "docs" | "live";
+
+export function railContextForRoute(path: string): RailContext {
+    if (path === "/") return "home";
+    if (path === "/swarms" || path.startsWith("/swarm/")) return "swarms";
+    if (path === "/artifacts" || path.startsWith("/artifact/")) return "artifacts";
+    if (path === "/docs" || path.startsWith("/docs/")) return "docs";
+    if (path.startsWith("/live/")) return "live";
+    return "works";
+}
+
+export type SwarmPhaseBadge = {
+    label: string;
+    tone: "running" | "warning" | "info" | "neutral";
+};
+
+/** 跨左轨、次浮岛、首页、Work 页、蜂群中枢与岛头快切共用的蜂群阶段展示文案与色调。 */
+export function formatSwarmPhase(
+    phase: SwarmLifecyclePhase,
+    needsOwnerCount = 0,
+): SwarmPhaseBadge {
+    if (phase === "awaiting_owner_merge") return {label: "待终审放行", tone: "warning"};
+    if (needsOwnerCount > 0 && phase !== "completed" && phase !== "aborted") {
+        return {label: "待你拍板", tone: "warning"};
+    }
+    switch (phase) {
+    case "running":
+        return {label: "运行中", tone: "running"};
+    case "draining":
+        return {label: "排空收口", tone: "info"};
+    case "paused":
+        return {label: "已暂停", tone: "warning"};
+    case "completed":
+        return {label: "已完成", tone: "running"};
+    case "aborted":
+        return {label: "已中止", tone: "neutral"};
+    default:
+        return {label: "待命就绪", tone: "neutral"};
+    }
+}
+
+export function describeSwarmPosture(swarm: SwarmSummary): string {
+    const parts: string[] = [];
+    if (swarm.lifecyclePhase === "running" || swarm.lifecyclePhase === "draining") {
+        parts.push(`活跃 ${swarm.activeAgents} 席`);
+    } else if (swarm.externalObserved > 0) {
+        parts.push(`共 ${swarm.totalNodes} 节点（${swarm.externalObserved} 个外部交接）`);
+    } else {
+        parts.push(`共 ${swarm.totalNodes} 节点已登记`);
+    }
+    if (swarm.deliveredNodes > 0) {
+        parts.push(`已交稿 ${swarm.deliveredNodes}/${swarm.totalNodes} 节点`);
+    }
+    if (swarm.mergedNodes > 0) {
+        parts.push(`总装 ${swarm.mergedNodes}/${swarm.trainTotal}`);
+    }
+    if (swarm.awaitingFinalMerge) {
+        parts.push("总装门禁等待终审合入");
+    } else if (swarm.readyCrCount > 0) {
+        parts.push(`${swarm.readyCrCount} 项变更等待拍板`);
+    } else if (swarm.auditCrCount > 0) {
+        parts.push(`${swarm.auditCrCount} 项原语待审计查重`);
+    }
+    return parts.join(" · ");
+}
+
 /** 条目右边的计数从宿主给的哪一项来。 */
-export type NavCount = "inbox" | "sessions" | "runs";
+export type NavCount = "inbox" | "swarms" | "sessions" | "runs";
 export type NavEntry = {
     key: string;
     label: string;
@@ -21,25 +89,30 @@ export type NavEntry = {
 };
 export type NavGroup = {title: string | null; entries: NavEntry[]};
 
-/** 上段固定的条目：首页与新建、资料、现场。Work 树在它们下面，单独滚动。 */
+export const LIVE_ENTRIES: NavEntry[] = [
+    {key: "sessions", label: "会话", icon: "i-lucide-terminal", href: "/live/sessions", match: "prefix", count: "sessions"},
+    {key: "runs", label: "在跑", icon: "i-lucide-activity", href: "/live/runs", match: "prefix", count: "runs"},
+    {key: "checkouts", label: "checkout", icon: "i-lucide-git-fork", href: "/live/checkouts", match: "prefix"},
+    {key: "github", label: "GitHub", icon: "i-lucide-git-pull-request", href: "/live/github", match: "prefix"},
+];
+
+/** 上段固定的条目：首页、蜂群与新建、资料、现场。Work 树在它们下面，单独滚动。 */
 export const NAV_GROUPS: NavGroup[] = [
     {title: null, entries: [
         {key: "home", label: "首页与收件箱", icon: "i-lucide-inbox", href: "/", match: "exact", count: "inbox"},
+        {key: "swarms", label: "蜂群中枢", icon: "i-lucide-network", href: "/swarms", match: "prefix", count: "swarms"},
         {key: "new", label: "新建 Work 或 Task", icon: "i-lucide-plus", href: "/new", match: "exact", needsWritable: true},
     ]},
     {title: "资料", entries: [
-        {key: "artifacts", label: "产物", icon: "i-lucide-files", href: "/artifacts", match: "prefix"},
+        {key: "artifacts", label: "产物", icon: "i-lucide-layers", href: "/artifacts", match: "prefix"},
         {key: "docs", label: "文档", icon: "i-lucide-book-open", href: "/docs", match: "prefix"},
     ]},
-    {title: "现场", entries: [
-        {key: "sessions", label: "会话", icon: "i-lucide-terminal", href: "/live/sessions", match: "prefix", count: "sessions"},
-        {key: "runs", label: "在跑", icon: "i-lucide-activity", href: "/live/runs", match: "prefix", count: "runs"},
-        {key: "checkouts", label: "checkout", icon: "i-lucide-git-fork", href: "/live/checkouts", match: "prefix"},
-        {key: "github", label: "GitHub", icon: "i-lucide-git-pull-request", href: "/live/github", match: "prefix"},
-    ]},
+    {title: "现场", entries: LIVE_ENTRIES},
 ];
 
 export function entryActive(entry: NavEntry, path: string): boolean {
+    if (entry.key === "swarms" && path.startsWith("/swarm/")) return true;
+    if (entry.key === "artifacts" && path.startsWith("/artifact/")) return true;
     return entry.match === "exact" ? path === entry.href : path === entry.href || path.startsWith(`${entry.href}/`);
 }
 
@@ -59,9 +132,10 @@ export function splitNavWorks(works: readonly OverviewWork[], now: Date = new Da
     return {shown, more};
 }
 
-/** 左栏 Work 列表的排列方式（t15 阶段 4 第 2 批，开发者 10-14：多给些办法快速找到 Work）。只用记录里已有的字段。 */
-export type NavArrange = "number" | "updated" | "attention" | "status";
+/** 左栏 Work 列表的排列方式（t15 阶段 4 第 2 批；w00076 t17 新增默认“含蜂群置顶”）。只用记录里已有的字段。 */
+export type NavArrange = "swarm" | "number" | "updated" | "attention" | "status";
 export const NAV_ARRANGES: ReadonlyArray<{value: NavArrange; label: string}> = [
+    {value: "swarm", label: "含蜂群置顶"},
     {value: "number", label: "按编号"},
     {value: "updated", label: "最近更新在前"},
     {value: "attention", label: "有事等我在前"},
@@ -118,10 +192,30 @@ const STATUS_GROUPS: ReadonlyArray<{key: string; label: string; foldable: boolea
 
 /**
  * 左栏 Work 列表按排列方式分组与排序。有筛选词时不再收进“更多”：筛出来的都列出来（找的往往正是不活跃的那个）。
+ * `swarm`（含蜂群置顶）把所有 `hasSwarm === true` 的 Work 永远置顶成组且不被收进“更多”，其余按活跃/最近更新列在下方；
  * 按编号保持服务端的顺序；按状态分组时组内按最近更新。
  */
 export function arrangeNavWorks(works: readonly OverviewWork[], arrange: NavArrange, query: string, now: Date = new Date()): NavWorkGroup[] {
     const matched = works.filter((work) => matchesWork(work, query));
+    if (arrange === "swarm") {
+        const swarmWorks = matched.filter((work) => work.hasSwarm === true).sort(byAttention);
+        const plainWorks = matched.filter((work) => work.hasSwarm !== true);
+        if (query.trim() !== "") {
+            return [
+                ...(swarmWorks.length > 0 ? [{key: "swarm", label: `含蜂群编排（${swarmWorks.length}）`, works: swarmWorks, foldable: false}] : []),
+                ...(plainWorks.length > 0 ? [{key: "matched", label: swarmWorks.length > 0 ? "其余匹配 Work" : null, works: plainWorks, foldable: false}] : []),
+            ];
+        }
+        const {shown, more} = splitNavWorks(plainWorks, now);
+        const orderedShown = [...shown].sort(byUpdated);
+        return [
+            ...(swarmWorks.length > 0 ? [{key: "swarm", label: `含蜂群编排 · 置顶（${swarmWorks.length}）`, works: swarmWorks, foldable: false}] : []),
+            ...(orderedShown.length > 0 || swarmWorks.length === 0
+                ? [{key: "shown", label: swarmWorks.length > 0 ? `近期工作树（${orderedShown.length}）` : null, works: orderedShown, foldable: false}]
+                : []),
+            ...(more.length > 0 ? [{key: "more", label: `${more.length} 个（完成、搁置或 ${NAV_RECENT_DAYS} 天没有更新）`, works: more, foldable: true}] : []),
+        ];
+    }
     const sorter = arrange === "updated" ? byUpdated : arrange === "attention" ? byAttention : null;
     const sort = (list: OverviewWork[]) => (sorter ? [...list].sort(sorter) : list);
     if (arrange === "status") {

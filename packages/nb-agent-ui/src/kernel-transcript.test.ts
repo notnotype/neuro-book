@@ -1223,9 +1223,15 @@ describe("原因按请求号对应，错误块写原因（输出 18）", () => {
         expect(lastError(compaction)).toMatchObject({message: {key: "harness.causeLine.disconnected"}});
     });
 
-    test("拦截层不调 next、没有 modelStarted 的失败按对话请求处理，状态码照用", () => {
+    test("拦截层不调 next、没有 modelStarted 的失败按对话请求处理，状态码照用；turnError 在空闲收口时给出 runId 与含状态码的原因", () => {
         const transcript = pathOf([runStarted(), turnStarted(), failed(1, "provider", {status: 500}), turnEnded("error"), runEnded("error", "r", {kind: "provider"})]);
         expect(lastError(transcript)).toMatchObject({message: {key: "harness.causeLine.providerStatus", params: {status: 500}}});
+        expect(transcript.turnError()).toEqual({runId: "r", cause: {kind: "provider", status: 500}});
+
+        const authFailed = pathOf([runStarted("r-auth"), turnStarted(), modelStarted(1), failed(1, "auth", {status: 401}), turnEnded("error"), runEnded("error", "r-auth", {kind: "auth"})]);
+        expect(authFailed.turnError()).toEqual({runId: "r-auth", cause: {kind: "auth", status: 401}});
+        authFailed.applyEvent(ev("contextCleared"));
+        expect(authFailed.turnError()).toBeNull();
     });
 
     test("内核与守卫写的码用自己的说法，比原因优先；首事件超时的错误块指向设置", () => {

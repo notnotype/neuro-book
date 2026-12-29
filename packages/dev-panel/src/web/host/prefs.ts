@@ -94,10 +94,33 @@ export function writeNavCollapsed(value: boolean): void {
     write("nav-collapsed", String(value));
 }
 
-/** 左栏 Work 列表的排列方式（t15 阶段 4 第 2 批）；读到不认识的值按缺省（按编号）。 */
+/** S01 上下文次浮岛三态模式：固定停靠（docked）/ 浮层速览（overlay）/ 收起（collapsed），向后兼容旧 nav-collapsed。 */
+export type SidebarMode = "docked" | "overlay" | "collapsed";
+
+export function readSidebarMode(): SidebarMode {
+    const value = read("sidebar-mode");
+    if (value === "docked" || value === "overlay" || value === "collapsed") return value;
+    return readNavCollapsed() ? "collapsed" : "docked";
+}
+
+export function writeSidebarMode(value: SidebarMode): void {
+    write("sidebar-mode", value);
+    writeNavCollapsed(value === "collapsed");
+}
+
+/** 次浮岛展开时的偏好停靠方式（固定停靠 vs 浮层速览）。 */
+export function readSidebarExpandMode(): "docked" | "overlay" {
+    return read("sidebar-expand-mode") === "overlay" ? "overlay" : "docked";
+}
+
+export function writeSidebarExpandMode(value: "docked" | "overlay"): void {
+    write("sidebar-expand-mode", value);
+}
+
+/** 左栏 Work 列表的排列方式（t15 阶段 4 第 2 批；w00076 t17 缺省升级为“含蜂群置顶”）。 */
 export function readNavArrange(): NavArrange {
     const value = read("nav-arrange");
-    return NAV_ARRANGES.some((entry) => entry.value === value) ? (value as NavArrange) : "number";
+    return NAV_ARRANGES.some((entry) => entry.value === value) ? (value as NavArrange) : "swarm";
 }
 
 export function writeNavArrange(value: NavArrange): void {

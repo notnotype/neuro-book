@@ -726,15 +726,44 @@ const removeDescription = computed(() => {
 });
 
 // ---- 打开时定向聚焦（输出 18） ----
+// 新建服务商从别的入口立即跳过来时，本页的快照推送可能比跳转晚一拍；只做有界短等，超时仍不存在就是未知或已删的 id，按输出 18 取走清空、什么都不做。
+const UNKNOWN_FOCUS_TIMEOUT_MS = 450;
+let pendingUnknownFocus: {readonly target: string; readonly timer: ReturnType<typeof setTimeout>} | null = null;
+function clearUnknownFocusTimer(): void {
+    if (pendingUnknownFocus === null) return;
+    clearTimeout(pendingUnknownFocus.timer);
+    pendingUnknownFocus = null;
+}
+onBeforeUnmount(clearUnknownFocusTimer);
+
 watch([() => props.focus, snapshot], async ([focus, now]) => {
-    if (focus === null || now === null) return;
-    const target = props.takeFocus();
+    if (focus == null) {
+        clearUnknownFocusTimer();
+        return;
+    }
+    if (now === null) return;
+    if (focus !== "add" && !now.providers.some((provider) => provider.id === focus)) {
+        if (pendingUnknownFocus?.target !== focus) {
+            clearUnknownFocusTimer();
+            pendingUnknownFocus = {
+                target: focus,
+                timer: setTimeout(() => {
+                    pendingUnknownFocus = null;
+                    if (props.focus === focus && !(snapshot.value?.providers.some((provider) => provider.id === focus) ?? false)) {
+                        props.takeFocus?.();
+                    }
+                }, UNKNOWN_FOCUS_TIMEOUT_MS),
+            };
+        }
+        return;
+    }
+    clearUnknownFocusTimer();
+    const target = props.takeFocus?.() ?? null;
     if (target === null || (target === "add" && disabled.value)) return;
     if (target === "add") {
         await openConnect();
         return;
     }
-    if (!now.providers.some((provider) => provider.id === target)) return;
     connecting.value = false;
     selected.value = target;
     await nextTick();

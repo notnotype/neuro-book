@@ -14,7 +14,7 @@
 - 信息条目（`notice`）：收在过程里的系统提醒，淡色一行，写标签和正文第一行（经 `renderers.markdownPreview` 去掉 Markdown 标记）；整行是按钮，点开在下方显示全文（Markdown，淡色小字）。插进来的消息（`source: "custom"`）不走这里，由 [`AgentInsertedEntry`](AgentInsertedEntry.md) 画。
 - 分隔线（`divider`）：上下文压缩、分支摘要、重取开场（`reloaded`）、清空上下文（`context_cleared`）居中一条线，标签由消息给；带摘要正文或压缩详情（`message.compaction`）时标签可点，点开在线下先显示压缩详情（[`AgentCompactionDetail`](AgentCompactionDetail.md)），再显示摘要全文。整理工具结果的压缩没有摘要，详情是它唯一的内容。重取开场与清空上下文的线没有正文，只是一行字、不能点。
 - steer：左侧强调色竖线的浅底条，“补充说明”标签后面是 `AgentUserContent`；还在发送时末尾一个小转圈，投递状态未知时下一行是 `AgentDeliveryNotice`。
-- 错误：危险色气泡。
+- 错误：克制低噪单行/轻量提示（危险色小圆点加次要色错误文字），不铺整条大红底框，避免与底部独立故障纸签叠成双重横幅。
 
 ## 数据
 

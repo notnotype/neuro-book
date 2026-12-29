@@ -3,6 +3,8 @@
  * 只有数据宿主（`panel-data.ts`）与页面经这里取数，零件不碰它。
  */
 
+export type {SwarmLifecyclePhase, SwarmSummary, SwarmsListData} from "./types.js";
+
 export type PartName = "records" | "activity" | "sessions" | "notify" | "github";
 export type Revisions = Record<PartName, number>;
 export type ApiWarning = {code: string; message: string; details?: Record<string, unknown>};

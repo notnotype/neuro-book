@@ -8,8 +8,8 @@
  * <JsonViewer :value="someObject" />
  * <JsonViewer :value="someObject" mode="text" :max-height="200" />
  */
-import {IconButton as NbIconButton, SegmentedControl as NbSegmentedControl} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {IconButton as NbIconButton, ViewSwitch as NbViewSwitch} from "@notnotype/nb-ui/components";
+import type {ViewSwitchOption, ViewSwitchValue} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 import JsonEditorVue from "json-editor-vue";
 import {Mode} from "vanilla-jsoneditor";
@@ -100,7 +100,7 @@ const canToggleExpand = computed(() => currentMode.value !== Mode.table);
 /**
  * 模式切换按钮定义。
  */
-const modeButtons: SegmentedControlOption[] = [
+const modeButtons: ViewSwitchOption[] = [
     { value: Mode.text, iconClass: "i-lucide-file-json-2", title: "切换到文本模式" },
     { value: Mode.tree, iconClass: "i-lucide-git-branch", title: "切换到树形模式" },
     { value: Mode.table, iconClass: "i-lucide-table-properties", title: "切换到表格模式" },
@@ -109,7 +109,7 @@ const modeButtons: SegmentedControlOption[] = [
 /**
  * 切换查看模式。
  */
-function switchMode(value: SegmentedControlValue) {
+function switchMode(value: ViewSwitchValue) {
     currentMode.value = value as JsonViewerMode;
 }
 
@@ -179,7 +179,7 @@ function handleEditorUpdate(value: unknown): void {
     <div class="json-viewer" :class="{'json-viewer--readonly': props.readOnly}" :style="containerStyle">
         <!-- 自定义工具栏 -->
         <div v-if="props.mainMenuBar" class="json-viewer__toolbar">
-            <NbSegmentedControl
+            <NbViewSwitch
                 size="sm"
                 aria-label="查看模式"
                 :options="modeButtons"

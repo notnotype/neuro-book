@@ -4,8 +4,8 @@
  * - 左栏实时渲染随格式、作品信息、署名与版式开关动态变化的实体成书试样与产物铭牌；
  * - 右栏 100% 由 `export.formats` 已注册格式列表与声明式选项驱动，只收集范围与格式选项并发出事件。
  */
-import {Button, Checkbox, Input, ModalDialog, SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, ChoiceGroup, Input, ModalDialog, Select, Switch} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, ref, useId, watch} from "vue";
 
@@ -213,7 +213,7 @@ const colophonSizeLabel = computed(() => {
 
 const previewTocChapters = computed(() => effectiveChapters.value.slice(0, 3));
 
-const scopeOptions = computed<SegmentedControlOption[]>(() => [
+const scopeOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "all", label: text("dialog.scopeAll"), testId: "export-scope-all"},
     {value: "selected", label: text("dialog.scopeSelected"), testId: "export-scope-selected"},
     {
@@ -264,7 +264,7 @@ const footerStatus = computed<{readonly tone: "idle" | "neutral" | "success" | "
     return {tone: "idle", message: ""};
 });
 
-function choiceSegmentsOf(option: ExportFormatOption): SegmentedControlOption[] | null {
+function choiceSegmentsOf(option: ExportFormatOption): ChoiceGroupOption[] | null {
     if (option.kind !== "choice") return null;
     const segments = twoChoiceSegments(option, localized);
     if (segments === null) return null;
@@ -760,7 +760,7 @@ function onUpdateOpen(nextOpen: boolean): void {
                             </div>
 
                             <template v-else>
-                                <SegmentedControl
+                                <ChoiceGroup
                                     :model-value="scope"
                                     :options="scopeOptions"
                                     size="md"
@@ -768,7 +768,6 @@ function onUpdateOpen(nextOpen: boolean): void {
                                     :disabled="busy"
                                     :aria-label="text('dialog.scopeLabel')"
                                     :describedby="currentChapter === null ? currentUnavailableId : undefined"
-                                    indicator-class="bg-[var(--export-trough-paper)]"
                                     data-export-scope
                                     @update:model-value="onScopeChange"
                                 />
@@ -876,11 +875,10 @@ function onUpdateOpen(nextOpen: boolean): void {
                                         :data-export-option="option.key"
                                     >
                                         <span class="export-dialog__option-label">{{ localized(option.title) }}</span>
-                                        <SegmentedControl
+                                        <ChoiceGroup
                                             size="sm"
                                             full-width
-                                            class="export-dialog__choice-seg"
-                                            indicator-class="bg-[var(--export-trough-paper)]"
+                                            class="export-dialog__choice-group"
                                             item-class="px-2"
                                             :aria-label="localized(option.title)"
                                             :model-value="String(activeOptionValues[option.key] ?? option.default)"
@@ -1997,14 +1995,14 @@ function onUpdateOpen(nextOpen: boolean): void {
     line-height: 20px;
 }
 
-.export-dialog__choice-seg {
+.export-dialog__choice-group {
     flex-shrink: 0;
     width: 262px;
 }
 
 .export-dialog__choice-select {
     flex-shrink: 0;
-    width: 236px;
+    width: 262px;
 }
 
 /* ---- 右栏底部动作条（仅在右栏内起止，状态槽常驻零跳动） ---- */
@@ -2224,7 +2222,7 @@ function onUpdateOpen(nextOpen: boolean): void {
         gap: 6px;
     }
 
-    .export-dialog__choice-seg,
+    .export-dialog__choice-group,
     .export-dialog__choice-select {
         width: 100%;
     }
