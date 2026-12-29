@@ -1,0 +1,46 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t19-fork-window-redesign",
+    "artifactId": "fork-real-verify",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "w00076/t19 ForkWindow 真机融合实装终验",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "dc99d3ef217b86664494f9e431b1b5f7f89ffaa7d0b7bd95040348974e206d20",
+    "files": [
+        "img/real-if-light.png",
+        "img/real-rollback-light.png",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "fork-real-merge",
+            "type": "single",
+            "label": "ForkWindow 真机融合实装（方案一双栏成书台底座 + 方案二单行倒回控件与一屏零裁切排版 + 方案三实时自然语言摘要，实测全部 11 种状态 560px 零跳动）验收满意可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master 并结项"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T16:46:04.180Z"
+}
