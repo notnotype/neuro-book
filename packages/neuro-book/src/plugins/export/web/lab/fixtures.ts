@@ -4,11 +4,13 @@ import type ExportDialog from "nbook/plugins/export/web/components/ExportDialog.
 import {withExportText} from "./export-text";
 import {
     LAB_EXPORT_BOOK,
+    LAB_EXPORT_BOOK_COMPLETED,
     LAB_EXPORT_BOOK_EMPTY,
     LAB_EXPORT_BOOK_NO_COVER,
     LAB_EXPORT_EXTENDED_FORMATS,
     LAB_EXPORT_FORMATS,
     LAB_EXPORT_VOLUMES,
+    LAB_EXPORT_VOLUMES_COMPLETED,
 } from "./fixture-data";
 
 export const fixtures: LabFixture[] = [
@@ -75,6 +77,22 @@ export const fixtures: LabFixture[] = [
                         initialScope: "current",
                         initialFormatId: "nbook.export.txt",
                         completed: {fileName: "星瑕.txt", sizeText: "38.4 KB"},
+                    },
+                },
+            },
+            {
+                id: "epub-completed",
+                label: "EPUB 导出完成（成功状态与实际大小）",
+                input: {
+                    props: {
+                        open: true,
+                        phase: "ready",
+                        book: LAB_EXPORT_BOOK_COMPLETED,
+                        volumes: LAB_EXPORT_VOLUMES_COMPLETED,
+                        formats: LAB_EXPORT_FORMATS,
+                        currentChapterId: "2",
+                        initialAuthor: "北境守灯人",
+                        completed: {fileName: "星瑕.epub", sizeText: "10.0 KB"},
                     },
                 },
             },

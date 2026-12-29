@@ -14,7 +14,7 @@ import type {
     SearchHitContext,
     SearchOpenTarget,
 } from "../../shared/contracts";
-import {buildTextSegments} from "../search-model";
+import {buildTextSegments, markRelatedTerms} from "../search-model";
 import {useSearchText} from "../text";
 
 defineOptions({name: "SearchPreviewPane"});
@@ -31,8 +31,11 @@ const props = withDefaults(defineProps<{
     plannedEdit: ReplaceEditPreview | null;
     exempted: boolean;
     executingReplace: boolean;
+    /** 与当前查找同指一个设定的称呼；在前后段与命中段里弱标出来，不参与步进与替换。 */
+    relatedTerms?: ReadonlyArray<string>;
     narrowBackVisible?: boolean;
 }>(), {
+    relatedTerms: () => [],
     narrowBackVisible: false,
 });
 
@@ -55,7 +58,7 @@ const chapterHeading = computed(() => {
     if (meta === null) return props.hit?.title ?? "";
     if (meta.inBinder && meta.chapterNumber !== undefined) {
         const padded = String(meta.chapterNumber).padStart(2, "0");
-        return `第 ${padded} 章  ${meta.chapterTitle}`;
+        return `${text("ui.chapterNumber", {num: padded})}\u3000${meta.chapterTitle}`;
     }
     return meta.chapterTitle;
 });
@@ -92,12 +95,20 @@ const focusParagraphRanges = computed(() => {
 });
 
 const focusSegments = computed(() =>
-    buildTextSegments(
-        focusParagraphText.value,
-        focusParagraphRanges.value,
-        showInlineDiff.value ? {active: true, replacement: effectiveReplacement.value} : undefined,
+    markRelatedTerms(
+        buildTextSegments(
+            focusParagraphText.value,
+            focusParagraphRanges.value,
+            showInlineDiff.value ? {active: true, replacement: effectiveReplacement.value} : undefined,
+        ),
+        props.relatedTerms,
     ),
 );
+
+const neighborSegments = (paragraph: string) =>
+    markRelatedTerms([{kind: "plain", text: paragraph}], props.relatedTerms);
+const beforeSegments = computed(() => neighborSegments(props.context?.beforeParagraph ?? ""));
+const afterSegments = computed(() => neighborSegments(props.context?.afterParagraph ?? ""));
 
 const quoteBadgeLabel = computed(() => {
     const qk = chapterMeta.value?.quoteKind;
@@ -234,7 +245,10 @@ const snippetSegments = computed(() =>
                         class="search-preview__neighbor select-text"
                         data-search-context-before
                     >
-                        {{ context.beforeParagraph }}
+                        <template v-for="(seg, idx) in beforeSegments" :key="idx">
+                            <mark v-if="seg.kind === 'related'" class="search-preview__related">{{ seg.text }}</mark>
+                            <template v-else>{{ seg.text }}</template>
+                        </template>
                     </p>
 
                     <div
@@ -254,8 +268,7 @@ const snippetSegments = computed(() =>
                             </span>
                             <span
                                 v-else-if="quoteBadgeLabel !== null"
-                                class="search-preview__focus-badge"
-                                :class="{'search-preview__focus-badge--accent': chapterMeta.quoteKind === 'inside-quotes'}"
+                                class="search-preview__focus-badge search-preview__focus-badge--accent"
                             >
                                 {{ quoteBadgeLabel }}
                             </span>
@@ -264,6 +277,7 @@ const snippetSegments = computed(() =>
                         <p class="search-preview__focus-text select-text">
                             <template v-for="(seg, idx) in focusSegments" :key="idx">
                                 <mark v-if="seg.kind === 'mark'" class="search-preview__mark">{{ seg.text }}</mark>
+                                <mark v-else-if="seg.kind === 'related'" class="search-preview__related">{{ seg.text }}</mark>
                                 <del v-else-if="seg.kind === 'del'" class="search-preview__diff-del">{{ seg.text }}</del>
                                 <ins v-else-if="seg.kind === 'ins'" class="search-preview__diff-ins">{{ seg.text }}</ins>
                                 <template v-else>{{ seg.text }}</template>
@@ -276,7 +290,10 @@ const snippetSegments = computed(() =>
                         class="search-preview__neighbor select-text"
                         data-search-context-after
                     >
-                        {{ context.afterParagraph }}
+                        <template v-for="(seg, idx) in afterSegments" :key="idx">
+                            <mark v-if="seg.kind === 'related'" class="search-preview__related">{{ seg.text }}</mark>
+                            <template v-else>{{ seg.text }}</template>
+                        </template>
                     </p>
 
                     <p v-if="context?.truncated" class="search-preview__truncated">
@@ -379,7 +396,7 @@ const snippetSegments = computed(() =>
     gap: var(--space-3);
     height: 30px;
     padding: 0 10px;
-    border-radius: var(--radius-button-sm);
+    border-radius: var(--radius-button-md);
     border: var(--border-w) solid var(--border-color);
     background: var(--bg-panel);
     color: var(--text-main);
@@ -425,7 +442,7 @@ const snippetSegments = computed(() =>
     overflow: hidden;
     text-overflow: ellipsis;
     font-family: var(--font-display);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-normal);
     color: var(--text-main);
 }
 
@@ -448,7 +465,7 @@ const snippetSegments = computed(() =>
     justify-content: center;
     width: 28px;
     height: 28px;
-    border-radius: var(--radius-button-sm);
+    border-radius: var(--radius-button-md);
     border: var(--border-w) solid color-mix(in srgb, var(--text-main) 12%, transparent);
     background: var(--bg-sidebar);
     color: var(--text-secondary);
@@ -473,7 +490,7 @@ const snippetSegments = computed(() =>
     align-items: center;
     height: 28px;
     padding: 0 10px;
-    border-radius: var(--radius-button-sm);
+    border-radius: var(--radius-button-md);
     border: var(--border-w) solid color-mix(in srgb, var(--text-main) 12%, transparent);
     background: var(--bg-sidebar);
     color: var(--text-secondary);
@@ -502,7 +519,7 @@ const snippetSegments = computed(() =>
     gap: 5px;
     height: 28px;
     padding: 0 12px;
-    border-radius: var(--radius-button-sm);
+    border-radius: var(--radius-button-md);
     border: var(--border-w) solid color-mix(in srgb, var(--accent-main) 32%, transparent);
     background: var(--accent-bg);
     color: var(--accent-text);
@@ -546,7 +563,7 @@ const snippetSegments = computed(() =>
     margin: 0;
     font-family: var(--font-display);
     font-size: var(--text-xl);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-normal);
     line-height: var(--leading-tight);
     color: var(--text-main);
 }
@@ -585,9 +602,9 @@ const snippetSegments = computed(() =>
     flex-direction: column;
     gap: 6px;
     padding: 12px 16px 14px;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--status-warning) 7%, var(--bg-panel));
-    border: var(--border-w) solid color-mix(in srgb, var(--status-warning) 26%, var(--border-color));
+    border-radius: var(--radius-panel);
+    background: color-mix(in srgb, var(--search-gold) 7%, var(--bg-panel));
+    border: var(--border-w) solid color-mix(in srgb, var(--search-gold) 38%, var(--border-color));
     transition:
         background-color var(--motion-fast) var(--ease-layout),
         border-color var(--motion-fast) var(--ease-layout),
@@ -647,8 +664,16 @@ const snippetSegments = computed(() =>
 .search-preview__mark {
     padding: 0 2px;
     border-radius: var(--radius-inline);
-    background: color-mix(in srgb, var(--status-warning) 28%, transparent);
-    box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--status-warning) 60%, transparent);
+    background: color-mix(in srgb, var(--search-gold) 42%, transparent);
+    box-shadow: inset 0 -1.5px 0 var(--search-gold);
+    color: inherit;
+}
+
+/* 同一设定的其他称呼：同色、更浅、不带底线，让当前命中仍是段里最重的一处。 */
+.search-preview__related {
+    padding: 0 2px;
+    border-radius: var(--radius-inline);
+    background: color-mix(in srgb, var(--search-gold) 20%, transparent);
     color: inherit;
 }
 

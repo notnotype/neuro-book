@@ -65,8 +65,8 @@ const emit = defineEmits<{
 }>();
 
 const DIALOG_WIDTH = 736;
-const DIALOG_HEIGHT = "min(560px, calc(100cqh - 32px))";
-const DIALOG_MAX_HEIGHT = "min(720px, calc(100cqh - 32px))";
+const DIALOG_HEIGHT = "min(512px, calc(100cqh - 32px))";
+const DIALOG_MAX_HEIGHT = "min(512px, calc(100cqh - 32px))";
 
 const port = useText();
 const text = useExportText();
@@ -968,7 +968,7 @@ function onUpdateOpen(nextOpen: boolean): void {
                             <Button
                                 variant="secondary"
                                 :disabled="busy"
-                                class="export-dialog__action-btn"
+                                class="export-dialog__action-btn export-dialog__cancel-btn"
                                 data-export-cancel
                                 @click="onCancelClick"
                             >
@@ -1055,6 +1055,9 @@ function onUpdateOpen(nextOpen: boolean): void {
  * 成书台双栏壳（全部颜色派生自 nb-ui 语义令牌，遵循层级轴“往上更亮”）
  * ========================================================================= */
 .export-dialog__shell {
+    /* 本窗的输入、格式纸片与按钮统一用大一档圆角，与 14px 外框相称。 */
+    --radius-control: var(--radius-control-lg);
+    --radius-button-md: var(--radius-button-lg);
     --export-cover-top: color-mix(in srgb, var(--accent-main) 88%, var(--text-main));
     --export-cover-bottom: color-mix(in srgb, var(--accent-main) 70%, var(--text-main));
     --export-cover-ink: var(--text-inverse);
@@ -1663,7 +1666,7 @@ function onUpdateOpen(nextOpen: boolean): void {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-6);
     min-height: 0;
     margin: -4px -8px 0 -8px;
     padding: 4px 8px;
@@ -1674,7 +1677,7 @@ function onUpdateOpen(nextOpen: boolean): void {
 .export-dialog__section {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--space-4);
 }
 
 .export-dialog__section-head {
@@ -2068,7 +2071,18 @@ function onUpdateOpen(nextOpen: boolean): void {
     display: grid;
     flex-shrink: 0;
     grid-template-columns: repeat(2, minmax(88px, auto));
-    gap: var(--space-2);
+    gap: var(--space-4);
+}
+
+/* 取消键是纸色细边，与导出主按钮拉开主次。 */
+.export-dialog__cancel-btn {
+    border-color: color-mix(in srgb, var(--text-main) 14%, transparent);
+    background-color: var(--bg-sidebar);
+}
+
+.export-dialog__cancel-btn:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--text-main) 24%, transparent);
+    background-color: var(--bg-hover);
 }
 
 /* =========================================================================
