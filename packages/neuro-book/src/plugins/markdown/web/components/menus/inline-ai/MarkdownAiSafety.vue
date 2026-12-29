@@ -28,8 +28,8 @@ const time = computed(() => {
 <template>
     <Popover side="bottom" align="end" :label="text('ai.safety.label')" content-class="w-[296px] max-w-full">
         <template #trigger>
-            <button type="button" class="markdown-ai-safety" :data-reverted="props.reverted ? '' : undefined" data-inline-ai-safety>
-                <span class="i-lucide-history size-[13px]" aria-hidden="true" />
+            <button type="button" class="markdown-ai-safety nb-ui-focus-ring-offset" :data-reverted="props.reverted ? '' : undefined" data-inline-ai-safety>
+                <span class="markdown-ai-safety__dot" aria-hidden="true" />
                 <span>{{ text(props.reverted ? "ai.safety.reverted" : "ai.safety.changed") }}</span>
             </button>
         </template>
@@ -52,7 +52,7 @@ const time = computed(() => {
     padding: 0 10px;
     border: 1px solid var(--border-color);
     border-radius: var(--radius-pill);
-    background: transparent;
+    background: var(--bg-subtle);
     color: var(--text-secondary);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
@@ -62,13 +62,19 @@ const time = computed(() => {
 
 .markdown-ai-safety:hover,
 .markdown-ai-safety[aria-expanded="true"] {
-    background: var(--bg-subtle);
+    background: var(--bg-hover);
     color: var(--text-main);
 }
 
-.markdown-ai-safety:focus-visible {
-    outline: 2px solid var(--accent-main);
-    outline-offset: 2px;
+.markdown-ai-safety__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--status-success);
+}
+
+.markdown-ai-safety[data-reverted] .markdown-ai-safety__dot {
+    background: var(--status-warning);
 }
 
 .markdown-ai-safety__panel {

@@ -28,7 +28,7 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
 </script>
 
 <template>
-    <div v-if="props.deep && props.beat !== null" class="markdown-ai-next nb-surface-glass-subtle" role="group" :aria-label="text('ai.continueRegion')" data-inline-ai-continue="beat">
+    <div v-if="props.deep && props.beat !== null" class="markdown-ai-next markdown-ai-docked nb-surface-glass-elevated" role="group" :aria-label="text('ai.continueRegion')" data-inline-ai-continue="beat">
         <div class="markdown-ai-next__beat">
             <p class="markdown-ai-next__title"><span class="markdown-ai-next__order">{{ text("ai.nextBeat", {order: props.beat.order}) }}</span><span class="markdown-ai-next__text" :title="props.beat.text">{{ props.beat.text }}</span></p>
             <p v-if="props.caution !== null" class="markdown-ai-next__caution" :title="props.caution">{{ text("ai.caution", {text: props.caution}) }}</p>
@@ -38,28 +38,30 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
             <Button size="sm" variant="primary" data-inline-ai-beat @mousedown.prevent @click="emit('beat')">{{ text("ai.writeBeat") }}</Button>
         </div>
     </div>
-    <div v-else class="markdown-ai-continue" role="group" :aria-label="text('ai.continueRegion')" data-inline-ai-continue="plain">
-        <Button size="xs" variant="ghost" :kbd="props.shortcut" data-inline-ai-write @mousedown.prevent @click="emit('continue')">{{ text("ai.continue") }}</Button>
+    <div v-else class="markdown-ai-continue nb-surface-glass-subtle" role="group" :aria-label="text('ai.continueRegion')" data-inline-ai-continue="plain">
+        <Button size="xs" variant="accent" :kbd="props.shortcut" data-inline-ai-write @mousedown.prevent @click="emit('continue')">{{ text("ai.continue") }}</Button>
+        <span v-if="props.beat !== null" class="markdown-ai-continue__sep" aria-hidden="true" />
         <Button v-if="props.beat !== null" size="xs" variant="ghost" kbd="/" data-inline-ai-pick @mousedown.prevent @click="emit('pick')">{{ text("ai.fromBeat") }}</Button>
     </div>
 </template>
 
+<style scoped src="./docked.css"></style>
 <style scoped>
 .markdown-ai-continue {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-    padding: 3px;
+    gap: 4px;
+    height: 32px;
+    box-sizing: border-box;
+    padding: 0 4px;
     border-radius: var(--radius-pill);
     font-family: var(--font-ui);
-    opacity: 0.72;
-    transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
 }
 
-.markdown-ai-continue:hover,
-.markdown-ai-continue:focus-within {
-    background: var(--bg-subtle);
-    opacity: 1;
+.markdown-ai-continue__sep {
+    width: 1px;
+    height: 12px;
+    background: var(--border-color);
 }
 
 .markdown-ai-next {
@@ -68,7 +70,7 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
     align-items: center;
     gap: 14px;
     width: 100%;
-    padding: 9px 10px 9px 14px;
+    padding: 8px 10px 8px 14px;
     border-radius: var(--radius-panel);
     font-family: var(--font-ui);
 }
@@ -89,17 +91,21 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
 .markdown-ai-next__title {
     color: var(--text-main);
     font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
 }
 
 .markdown-ai-next__order {
     margin-inline-end: 8px;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
+    padding: 1px 6px;
+    border-radius: var(--radius-tag);
+    background: var(--status-success-bg);
+    color: var(--status-success);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
 }
 
 .markdown-ai-next__caution {
-    margin-top: 2px;
+    margin-top: 4px;
     color: var(--status-warning);
     font-size: var(--text-xs);
 }
@@ -108,7 +114,7 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
     display: flex;
     flex-shrink: 0;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
 }
 
 @container (max-width: 520px) {

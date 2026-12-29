@@ -4,7 +4,7 @@
 
 # MarkdownAiPrompt
 
-写改稿要求的浮笺（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 输出 4）：第一行输入框与唯一的实底按钮，第二行这次带给模型的参考与“转交、取消”，有要留意的事时多一行。
+写改稿要求的浮笺（[`workbench/inline-ai.md`](../../../../../../../../../docs/specs/workbench/inline-ai.md) 输出 4）：第一行输入框与唯一的实底按钮，第二行这次带给模型的参考与“转交、取消”，有要留意的事时多一行，行首一个小点。影子在 `docked.css`，与审阅条、下一拍的带子共用。
 
 ## 交互
 

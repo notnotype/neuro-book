@@ -1,0 +1,16 @@
+/*
+ * 停靠在正文里的薄笺（写要求的浮笺、审阅条、下一拍的带子）共用的影子：一圈细边加近处两层，比浮层轻，不像要盖住正文。
+ * 深色底上同样浓度的影子看不见，另给一档。
+ */
+.markdown-ai-docked {
+    box-shadow:
+        var(--glass-rim),
+        0 2px 8px -2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+        0 8px 20px -8px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+}
+
+:root[data-nb-appearance="dark"] .markdown-ai-docked {
+    box-shadow:
+        var(--glass-rim),
+        0 4px 14px -2px color-mix(in srgb, var(--shadow-color) 45%, transparent);
+}

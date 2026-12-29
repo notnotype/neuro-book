@@ -33,9 +33,9 @@ const text = usePluginText<typeof zhCN>("nbook.markdown");
 .markdown-ai-undo {
     display: inline-flex;
     align-items: center;
-    gap: 9px;
-    height: 36px;
-    padding: 0 6px 0 13px;
+    gap: 10px;
+    height: 34px;
+    padding: 0 6px 0 12px;
     border-radius: var(--radius-pill);
     color: var(--text-main);
     font-size: var(--text-xs);
