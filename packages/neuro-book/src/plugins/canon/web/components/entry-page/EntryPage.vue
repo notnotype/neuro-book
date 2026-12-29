@@ -306,8 +306,8 @@ const alignPanel = (): void => {
             <slot name="deleted" />
         </div>
         <template v-else>
-            <!-- 页头跟着内容滚走，只有轻轨吸顶：页头高，吸顶会占掉小半个视口。 -->
-            <header class="entry-page__column mx-auto pt-4">
+            <!-- 页头跟着内容滚走，只有轻轨吸顶：页头高，吸顶会占掉小半个视口。WorldStatus 自身常驻 28px 固定高度，不再叠 pt-4 造成 44px 空带。 -->
+            <header class="entry-page__column mx-auto">
                 <WorldStatus :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
                 <div class="entry-head">
                     <div class="entry-head__grid" :class="props.cells.length === 0 ? 'entry-head__grid--bare' : ''">
@@ -643,10 +643,10 @@ button.entry-head__stamp:hover:not(:disabled) {
         margin-top: 0;
     }
 }
-/* 手机宽：藏书票缩小、只陪着身份，时间、简介、仪带各占满一行。 */
+/* 手机宽：藏书票缩小、只陪着身份，时间、简介、仪带各占满一行；收紧左右内边距使 390px 窄屏时光胶囊章名与数值单位不折断。 */
 @container (max-width: 560px) {
     .entry-head {
-        padding: 14px 16px;
+        padding: 12px 10px;
     }
     .entry-head__grid,
     .entry-head__grid--bare {
@@ -656,7 +656,7 @@ button.entry-head__stamp:hover:not(:disabled) {
             "summary summary"
             "telemetry telemetry";
         grid-template-rows: none;
-        gap: 10px 14px;
+        gap: 10px 12px;
     }
     .entry-head__plate {
         width: 76px;
@@ -665,7 +665,9 @@ button.entry-head__stamp:hover:not(:disabled) {
         gap: 6px;
     }
     .entry-head__compare {
-        padding-inline: 9px;
+        height: 30px;
+        padding-inline: 8px;
+        font-size: var(--text-xs);
     }
 }
 /* 展开的时光书签带：收起时高度为 0，展开把下面的内容平滑推开。 */
@@ -725,10 +727,10 @@ button.entry-head__stamp:hover:not(:disabled) {
 }
 @media (max-width: 480px) {
     .entry-page__column {
-        padding-inline: 16px;
+        padding-inline: 10px;
     }
     .entry-page__reading {
-        padding: 16px;
+        padding: 14px 12px;
     }
 }
 .entry-editable {

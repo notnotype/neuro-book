@@ -75,9 +75,15 @@ function closeFind(): void {
 /* ---------- 筛选 ---------- */
 
 const filtering = shallowRef(false);
+const filterButton = useTemplateRef<{$el: HTMLElement}>("filterButton");
 watch(filtering, (open) => emit("filtering", open));
 const used = computed(() => filterCount(props.filter));
 const change = (part: Partial<EntryFilter>): void => emit("update:filter", {...props.filter, ...part});
+function clearFilterFromStrip(): void {
+    emit("update:filter", NO_FILTER);
+    filterButton.value?.$el.focus({preventScroll: true});
+    void nextTick(() => filterButton.value?.$el.focus({preventScroll: true}));
+}
 const kindOptions = computed<FilterBarOption[]>(() => [
     {value: null, label: text("entriesPanel.any"), iconClass: FILTER_ALL_ICON, ...(props.total === null ? {} : {count: props.total})},
     ...props.kinds.map(({kind, count, iconClass}) => ({
@@ -107,6 +113,19 @@ const filterSummary = computed(() => {
     if (props.filter.foreshadowed) parts.push(text("entriesPanel.foreshadowed"));
     return parts.join(" · ");
 });
+/** 离场收起过渡期间保留上一帧摘要与命中数，避免摘要条还没收完文字先变空。 */
+const lastFilterSummary = shallowRef("");
+const lastHitsLabel = shallowRef("");
+watch(filterSummary, (summary) => {
+    if (summary !== "") lastFilterSummary.value = summary;
+}, {immediate: true});
+watch([() => props.hits, () => props.total, used], ([hits, total, activeCount]) => {
+    if (activeCount > 0 && total !== null && hits !== null) {
+        lastHitsLabel.value = text("entriesPanel.hits", {count: hits, total});
+    }
+}, {immediate: true});
+const shownFilterSummary = computed(() => filterSummary.value || lastFilterSummary.value);
+const shownHitsLabel = computed(() => (props.total !== null && props.hits !== null ? text("entriesPanel.hits", {count: props.hits, total: props.total}) : lastHitsLabel.value));
 
 /** 面板头里的位置；合同不带 DOM 类型，在这里认成元素。 */
 const headAt = computed(() => {
@@ -132,7 +151,7 @@ const headAt = computed(() => {
                     <Popover v-model:open="filtering" align="start" :title="text('entriesPanel.filterTitle')" content-class="w-[min(22rem,calc(100vw-24px))]">
                         <template #trigger>
                             <span class="entries-panel__filter-trigger">
-                                <IconButton size="xs" icon-class="i-lucide-list-filter" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" class="nbook-toggle" data-entries-filter />
+                                <IconButton ref="filterButton" size="xs" icon-class="i-lucide-list-filter" :aria-pressed="used > 0" :aria-label="filterTitle" :title="filterTitle" class="nbook-toggle" data-entries-filter />
                                 <span class="entries-panel__filter-dot" :data-active="used > 0 ? '' : undefined" aria-hidden="true" />
                             </span>
                         </template>
@@ -186,9 +205,9 @@ const headAt = computed(() => {
             <div v-if="used > 0 && props.hits !== 0" class="nb-ui-expand flex-none">
                 <div>
                     <div class="entries-panel__active-filter" role="status" data-entries-active-filter>
-                        <span class="entries-panel__active-text" :title="filterSummary">{{ filterSummary }}</span>
-                        <span v-if="props.total !== null && props.hits !== null" class="entries-panel__active-hits">{{ text("entriesPanel.hits", {count: props.hits, total: props.total}) }}</span>
-                        <button type="button" class="entries-panel__active-clear nb-ui-focus-ring" data-entries-filter-reset @click="emit('update:filter', NO_FILTER)">{{ text("entriesPanel.clear") }}</button>
+                        <span class="entries-panel__active-text" :title="shownFilterSummary">{{ shownFilterSummary }}</span>
+                        <span v-if="shownHitsLabel !== ''" class="entries-panel__active-hits">{{ shownHitsLabel }}</span>
+                        <button type="button" class="entries-panel__active-clear nb-ui-focus-ring" data-entries-filter-reset @click="clearFilterFromStrip">{{ text("entriesPanel.clear") }}</button>
                     </div>
                 </div>
             </div>
@@ -314,10 +333,11 @@ const headAt = computed(() => {
 
 .entries-panel__active-filter {
     display: flex;
+    min-height: 28px;
     align-items: center;
     gap: var(--space-2);
     margin: 2px var(--space-3) var(--space-1);
-    padding: 3px var(--space-2) 3px var(--space-3);
+    padding: 2px var(--space-1) 2px var(--space-3);
     border-radius: var(--radius-control);
     background: var(--accent-bg);
     color: var(--accent-text);
@@ -340,9 +360,14 @@ const headAt = computed(() => {
 }
 
 .entries-panel__active-clear {
+    display: inline-flex;
+    min-width: 24px;
+    min-height: 24px;
     flex-shrink: 0;
-    padding: 1px 6px;
-    border-radius: var(--radius-inline);
+    align-items: center;
+    justify-content: center;
+    padding-inline: var(--space-3);
+    border-radius: max(2px, calc(var(--radius-control) - 2px));
     color: var(--accent-text);
     font-size: var(--text-2xs);
     font-weight: var(--weight-medium);

@@ -166,7 +166,7 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         expect(findingUpdates).toEqual([true]);
     });
 
-    it("激活筛选时漏斗右上角显出圆点并在树上方展示已选条件摘要条，点清掉条件一键还原；0 命中时不重复画摘要条", async () => {
+    it("激活筛选时漏斗右上角显出圆点并在树上方展示已选条件摘要条，点清掉条件一键还原并将焦点归还筛选按钮；0 命中时不重复画摘要条", async () => {
         const wrapper = mount(EntriesPanel, {
             attachTo: document.body,
             props: {
@@ -190,10 +190,15 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         expect(strip.text()).toContain("4 / 10");
         expect(wrapper.get("[data-entries-gallery]").text()).toContain("10");
 
+        const resetButton = wrapper.get("[data-entries-filter-reset]").element as HTMLButtonElement;
+        resetButton.focus();
         await wrapper.get("[data-entries-filter-reset]").trigger("click");
         expect(wrapper.emitted("update:filter")).toEqual([[NO_FILTER]]);
+        await wrapper.setProps({filter: NO_FILTER, hits: null});
+        await nextTick();
+        expect(document.activeElement).toBe(wrapper.get("[data-entries-filter]").element);
 
-        await wrapper.setProps({hits: 0});
+        await wrapper.setProps({filter: {...NO_FILTER, kind: "人物"}, hits: 0});
         expect(wrapper.find("[data-entries-active-filter]").exists()).toBe(false);
         expect(wrapper.find("[data-entries-none]").exists()).toBe(true);
     });

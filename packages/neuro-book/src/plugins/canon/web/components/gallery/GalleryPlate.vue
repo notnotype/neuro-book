@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 图鉴墙的一枚展签（说明在 `GalleryPage.md`）：左边藏书票，右边这份设定是谁、常和谁同场。 */
 import type {CatalogItem} from "../../entry-catalog";
+import "../../sheet-tone.css";
 import {useCanonText} from "../../text";
 import GalleryBars from "./GalleryBars.vue";
 
