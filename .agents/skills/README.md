@@ -6,8 +6,8 @@ current Work/Task 以 [工作入口](../works/AGENTS.md) 为准，legacy provena
 
 - [doc-review](doc-review/SKILL.md)：目标读者视角的可理解性、歧义与链接审查，按需独立复核。
 - [diagnosing-bugs](diagnosing-bugs/SKILL.md)：复杂故障或性能回退诊断。
-- [ui-development](ui-development/SKILL.md)：UI 界面与组件开发的真相源路由、组件复用决策、UI 专属检查与回写位置。
-- [design-review](design-review/SKILL.md)：新界面或界面大改要开发者拍板时的注意力排序、草稿 worktree 里的静态稿、本机 HTML 评审板与决定记录，以及不受组件库限制的自由设计对照。
+- [ui-development](ui-development/SKILL.md)：全机通用 `~/.agents/skills/ui-design-workflow/` 的本仓前端与组件适配层：明确 `nb-ui` 做薄与 Visual Recipes 演进、L1–L3 架构、圆角分层、本体复用、低负载验证与回写位置。
+- [design-review](design-review/SKILL.md)：全机通用 `~/.agents/skills/ui-design-workflow/` 的本仓评审适配层：对接 `~/.agents/MODELS.md` 动态多席盲评、纯 HTML+Tailwind 发散与 Lab Vue 草稿两条 Stage 1 路径、`nbdev` 评审板硬规，以及定稿直迁与还原。
 - [implementation-planning](implementation-planning/SKILL.md)：实现非平凡 Task 前写实施计划（plan.md），交开发者确认后再实施。
 - [reviewing](reviewing/SKILL.md)：审查设计稿或一段实现；默认请另一个模型独立审查，可交叉审查，逐条核实后再修改。
 - [autonomous-delivery](autonomous-delivery/SKILL.md)：只在开发者显式指定时用：开发者不在场时按“计划 → 设计审查 → 实施 → 实现审查（不阻塞）→ 下一步”自主推进 Work，待确认的点记账事后追认。
