@@ -275,7 +275,9 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
         const refreshed = await remote.refreshSource({provider});
         if (signal.aborted) return null;
         if (!refreshed.ok && refreshed.code !== "no-credentials") return failed("unavailable", refreshed.code);
-        const deadline = clock.now() + (isBlankTemplate(request.template) ? options.listingTimeoutMs ?? LISTING_TIMEOUT_MS : options.catalogWaitMs ?? CATALOG_WAIT_MS);
+        const template = await templateOf(request.template);
+        if (signal.aborted) return null;
+        const deadline = clock.now() + (isBlankTemplate(request.template) || (template?.modelCount ?? 0) === 0 ? options.listingTimeoutMs ?? LISTING_TIMEOUT_MS : options.catalogWaitMs ?? CATALOG_WAIT_MS);
         let settled: SnapshotProvider | undefined;
         for (;;) {
             settled = (await snapshot())?.providers.find((item) => item.id === provider);
