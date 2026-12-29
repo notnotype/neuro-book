@@ -138,28 +138,48 @@ function currentAppearance(): "light" | "dark" {
 }
 
 /** 仅滚动 iframe 内部的滚动容器与子帧自身窗口，不调用会冒泡滚动外层父页面的 `element.scrollIntoView()`。 */
-function scrollIntoIframeViewOnly(target: Element): void {
-    if (typeof window === "undefined" || typeof document === "undefined") return;
+function scrollIntoIframeViewOnly(targets: readonly Element[]): void {
+    if (targets.length === 0 || typeof window === "undefined" || typeof document === "undefined") return;
+    const primary = targets[0]!;
     const behavior: ScrollBehavior = isReducedMotion() ? "auto" : "smooth";
 
-    let cur: HTMLElement | null = target.parentElement;
+    const unionRect = () => {
+        const first = primary.getBoundingClientRect();
+        let top = first.top;
+        let bottom = first.bottom;
+        let left = first.left;
+        let right = first.right;
+        for (let i = 1; i < Math.min(targets.length, 12); i += 1) {
+            const r = targets[i]!.getBoundingClientRect();
+            top = Math.min(top, r.top);
+            bottom = Math.max(bottom, r.bottom);
+            left = Math.min(left, r.left);
+            right = Math.max(right, r.right);
+        }
+        return {top, bottom, left, right, width: right - left, height: bottom - top};
+    };
+
+    let cur: HTMLElement | null = primary.parentElement;
     while (cur && cur !== document.body && cur !== document.documentElement) {
         if (typeof getComputedStyle === "function") {
             const cs = getComputedStyle(cur);
             const canScrollY = (cs.overflowY === "auto" || cs.overflowY === "scroll" || cs.overflowY === "overlay") && cur.scrollHeight > cur.clientHeight + 2;
             const canScrollX = (cs.overflowX === "auto" || cs.overflowX === "scroll" || cs.overflowX === "overlay") && cur.scrollWidth > cur.clientWidth + 2;
             if (canScrollY || canScrollX) {
-                const tr = target.getBoundingClientRect();
+                const u = unionRect();
+                const pr = primary.getBoundingClientRect();
                 const sr = cur.getBoundingClientRect();
                 let dy = 0;
                 let dx = 0;
                 if (canScrollY && sr.height > 0) {
                     const padY = Math.min(28, Math.round(sr.height * 0.14));
+                    const tr = u.height <= sr.height - padY * 2 ? u : pr;
                     if (tr.top < sr.top + padY) dy = tr.top - (sr.top + padY);
                     else if (tr.bottom > sr.bottom - padY) dy = Math.min(tr.top - (sr.top + padY), tr.bottom - (sr.bottom - padY));
                 }
                 if (canScrollX && sr.width > 0) {
                     const padX = Math.min(28, Math.round(sr.width * 0.14));
+                    const tr = u.width <= sr.width - padX * 2 ? u : pr;
                     if (tr.left < sr.left + padX) dx = tr.left - (sr.left + padX);
                     else if (tr.right > sr.right - padX) dx = Math.min(tr.left - (sr.left + padX), tr.right - (sr.right - padX));
                 }
@@ -178,8 +198,10 @@ function scrollIntoIframeViewOnly(target: Element): void {
     const vh = window.innerHeight || document.documentElement.clientHeight || 0;
     const scroller = document.scrollingElement ?? document.documentElement;
     if (vh > 0 && scroller && scroller.scrollHeight > vh + 2) {
-        const tr = target.getBoundingClientRect();
+        const u = unionRect();
+        const pr = primary.getBoundingClientRect();
         const padY = Math.min(36, Math.round(vh * 0.15));
+        const tr = u.height <= vh - padY * 2 ? u : pr;
         let dy = 0;
         if (tr.top < padY) dy = tr.top - padY;
         else if (tr.bottom > vh - padY) dy = Math.min(tr.top - padY, tr.bottom - (vh - padY));
@@ -188,6 +210,41 @@ function scrollIntoIframeViewOnly(target: Element): void {
             else scroller.scrollTop += dy;
         }
     }
+}
+
+function clipRectToScrollAncestors(el: Element): {left: number; top: number; width: number; height: number} | null {
+    const r = el.getBoundingClientRect();
+    let left = r.left;
+    let top = r.top;
+    let right = r.right;
+    let bottom = r.bottom;
+    if (typeof getComputedStyle === "function") {
+        let cur = el.parentElement;
+        while (cur && cur !== document.body && cur !== document.documentElement) {
+            const cs = getComputedStyle(cur);
+            const clipsY = cs.overflowY === "auto" || cs.overflowY === "scroll" || cs.overflowY === "hidden" || cs.overflowY === "clip";
+            const clipsX = cs.overflowX === "auto" || cs.overflowX === "scroll" || cs.overflowX === "hidden" || cs.overflowX === "clip";
+            if (clipsY || clipsX) {
+                const sr = cur.getBoundingClientRect();
+                const overlaps = right > sr.left && left < sr.right && bottom > sr.top && top < sr.bottom;
+                if (sr.width > 0 && sr.height > 0 && overlaps) {
+                    if (clipsX) {
+                        left = Math.max(left, sr.left);
+                        right = Math.min(right, sr.right);
+                    }
+                    if (clipsY) {
+                        top = Math.max(top, sr.top);
+                        bottom = Math.min(bottom, sr.bottom);
+                    }
+                }
+            }
+            cur = cur.parentElement;
+        }
+    }
+    const width = right - left;
+    const height = bottom - top;
+    if (width <= 2 || height <= 2) return null;
+    return {left, top, width, height};
 }
 
 export function createLabHighlightOverlay(options: LabHighlightOverlayOptions): LabHighlightOverlay {
@@ -308,7 +365,8 @@ export function createLabHighlightOverlay(options: LabHighlightOverlayOptions): 
         const rects: Array<{left: number; top: number; width: number; height: number}> = [];
 
         for (const el of live.slice(0, 12)) {
-            const r = el.getBoundingClientRect();
+            const r = clipRectToScrollAncestors(el);
+            if (!r) continue;
             const bx = r.left - pad;
             const by = r.top - pad;
             const bw = r.width + pad * 2;
@@ -328,6 +386,10 @@ export function createLabHighlightOverlay(options: LabHighlightOverlayOptions): 
             box.style.borderRadius = borderR;
             box.style.boxShadow = shadowCss;
             boxesWrap.append(box);
+        }
+        if (rects.length === 0) {
+            stageEl.setAttribute("data-visible", "false");
+            return;
         }
         veilPath.setAttribute("d", d);
 
@@ -357,13 +419,22 @@ export function createLabHighlightOverlay(options: LabHighlightOverlayOptions): 
             const edge = 6 * inv;
 
             let top = primary.top - scaledH - gap;
+            let left = Math.min(Math.max(edge, primary.left), Math.max(edge, vw - scaledW - edge));
             if (top < edge) {
-                top = primary.top + primary.height + gap;
-                if (top + scaledH > vh - edge) {
+                const belowTop = primary.top + primary.height + gap;
+                if (belowTop + scaledH <= vh - edge) {
+                    top = belowTop;
+                } else if (primary.left - scaledW - gap >= edge) {
+                    // 矮画布或贴边条内上下都放不下时，优先摆在聚光框左/右侧垂直居中，不遮挡目标文字
+                    left = primary.left - scaledW - gap;
+                    top = Math.min(Math.max(edge, primary.top + (primary.height - scaledH) / 2), Math.max(edge, vh - scaledH - edge));
+                } else if (primary.left + primary.width + gap + scaledW <= vw - edge) {
+                    left = primary.left + primary.width + gap;
+                    top = Math.min(Math.max(edge, primary.top + (primary.height - scaledH) / 2), Math.max(edge, vh - scaledH - edge));
+                } else {
                     top = Math.max(edge, primary.top + edge);
                 }
             }
-            const left = Math.min(Math.max(edge, primary.left), Math.max(edge, vw - scaledW - edge));
             badgeEl.style.left = `${left}px`;
             badgeEl.style.top = `${top}px`;
         } else {
@@ -433,7 +504,7 @@ export function createLabHighlightOverlay(options: LabHighlightOverlayOptions): 
 
         ensureMounted();
         if (req.scrollIntoView !== false) {
-            scrollIntoIframeViewOnly(matched[0]!);
+            scrollIntoIframeViewOnly(matched);
         }
         resizeObserver?.disconnect();
         if (typeof ResizeObserver === "function") {

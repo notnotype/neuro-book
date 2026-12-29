@@ -145,6 +145,11 @@ function onClick(event: MouseEvent): void {
     event.preventDefault();
     emit("navigate", anchor.getAttribute("href") ?? "/");
 }
+
+defineExpose({
+    clearPinned: (dispatchClear = true) => unpinCurrent(dispatchClear),
+    hasPinned: () => pinnedChip.value !== null,
+});
 </script>
 
 <template>

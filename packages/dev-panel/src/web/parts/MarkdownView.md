@@ -34,9 +34,15 @@ interface MarkdownViewEmits {
     /** 鼠标悬停、键盘聚焦或点击锁定 `.nbdev-ref-chip` 时发出，供并排画布联动高亮 */
     (event: "refHighlight", payload: MarkdownRefHighlightPayload): void;
 }
+interface MarkdownViewExpose {
+    /** 清除当前锁定的组件引用小芯片（可选择是否向宿主派发清除高亮） */
+    clearPinned(dispatchClear?: boolean): void;
+    /** 当前是否有锁定的组件引用小芯片 */
+    hasPinned(): boolean;
+}
 ```
 
-没有插槽与 expose。正文样式是 app.css 的 `.nbdev-markdown`（阅读刻度、表格横向滚动）。
+没有插槽，不透传额外 attrs 到内部节点。正文样式是 app.css 的 `.nbdev-markdown`（阅读刻度、表格横向滚动）。
 
 ## 注意事项
 

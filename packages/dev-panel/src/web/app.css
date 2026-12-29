@@ -506,8 +506,8 @@
     opacity: 1;
 }
 .nbdev-ref-chip:focus-visible {
-    outline: 2px solid var(--focus-outline, var(--accent-main));
-    outline-offset: 2px;
+    outline: 2px solid color-mix(in srgb, var(--accent-main) 58%, transparent);
+    outline-offset: 1px;
 }
 .nbdev-ref-chip[data-nbdev-ref-pinned="true"],
 .nbdev-ref-chip[aria-pressed="true"] {

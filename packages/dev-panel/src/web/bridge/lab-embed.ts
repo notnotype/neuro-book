@@ -408,6 +408,10 @@ const LAB_STYLE = `
 .nbdev-lab-stage-wrap[data-constrained="true"] .nbdev-lab-controls {
     opacity: 1;
 }
+.nbdev-lab-stage-wrap[data-highlighting="true"][data-constrained="false"]:not(:hover):not(:focus-within) .nbdev-lab-controls {
+    opacity: 0;
+    pointer-events: none;
+}
 :root[data-nb-appearance="dark"] .nbdev-lab-controls {
     border-color: var(--divider, rgba(255, 255, 255, 0.16));
     background: color-mix(in srgb, var(--bg-panel, #222326) 90%, transparent);
@@ -1990,6 +1994,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
     }
 
     function clearInstanceHighlight(instance: LabInstance): void {
+        instance.stageWrap.removeAttribute("data-highlighting");
         if (!instance.activeHighlight) return;
         instance.activeHighlight = null;
         if (instance.ready && instance.iframe?.contentWindow) {
@@ -2029,6 +2034,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
                 enqueueInit(instance);
             }
             if (instance.ready && instance.iframe?.contentWindow) {
+                instance.stageWrap.setAttribute("data-highlighting", "true");
                 instance.activeHighlight = {
                     selector: req.selector,
                     label: req.label,
