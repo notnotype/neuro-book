@@ -658,7 +658,11 @@
                 "unsupported-auth": "还不能接",
                 "transport": "还不能接",
                 "needs-address": "要自己的地址，还不能接"
-            }
+            },
+            "externalGroup": "外部 Agent",
+            "builtinGroup": "接进 NeuroBook",
+            "externalReady": "已就绪",
+            "externalHint": "用你在官方程序里的登录"
         },
         "key": {
             "region": "在哪个站注册",
@@ -808,6 +812,21 @@
             "fen": "{{n}} 分",
             "mao": "{{n}} 毛",
             "yuan": "{{n}} 元"
+        },
+        "external": {
+            "checking": "正在看这台电脑上装了没有",
+            "missing": "没找到 {{name}}",
+            "missingHelp": "按官方说明装好，再回来重新检测。",
+            "install": "打开安装说明",
+            "recheck": "重新检测",
+            "signedOut": "{{name}} 装好了，还没登录",
+            "signedOutHelp": "登录走 {{name}} 官方的流程，花的是你的套餐额度。",
+            "signIn": "去登录",
+            "signingIn": "在打开的浏览器页面里登录",
+            "signingInHelp": "完成后这里会自己更新。",
+            "ready": "{{name}} 可以用了",
+            "plan": "套餐：{{plan}}",
+            "start": "开始聊"
         }
     }
 }

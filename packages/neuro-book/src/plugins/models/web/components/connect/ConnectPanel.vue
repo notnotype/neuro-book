@@ -4,12 +4,14 @@ import {computed, nextTick, onMounted, ref, watch} from "vue";
 import {Button, IconButton, OverlayScrollbar} from "@notnotype/nb-ui/components";
 
 import {guideOf} from "../../../shared/contracts";
+import type {ExternalAgentConnect} from "../../../shared/contracts";
 import ProviderIcon from "../ProviderIcon.vue";
 import {useModelsText} from "../../text";
 import AllModelsList from "./AllModelsList.vue";
 import AllProviders from "./AllProviders.vue";
+import ExternalAgentSetup from "./ExternalAgentSetup.vue";
 import ModelQuestions from "./ModelQuestions.vue";
-import {CHATGPT_TARGET, LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET, relayName} from "../../connect/panel-state";
+import {CHATGPT_TARGET, EXTERNAL_TARGET, LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET, relayName} from "../../connect/panel-state";
 import type {ConnectPanelState} from "../../connect/panel-state";
 import PickModel from "./PickModel.vue";
 import PickProvider from "./PickProvider.vue";
@@ -30,7 +32,9 @@ const props = withDefaults(defineProps<{
     chatgpt?: {readonly added: boolean} | null;
     /** 打开设置里的“服务商与模型”；填密钥页据此给一个去处。放在设置里（`inline`）时不给。 */
     openSettings?: () => void;
-}>(), {inline: false, leavable: true, chatgpt: null, openSettings: undefined});
+    /** 本机外部 Agent 的检测与登录；不给时“别的接法”里没有这一组。 */
+    external?: ExternalAgentConnect | null;
+}>(), {inline: false, leavable: true, chatgpt: null, openSettings: undefined, external: null});
 const emit = defineEmits<{
     (e: "leave"): void;
     /** 点了“ChatGPT 账号”：登录不在面板里做，交给宿主。 */
@@ -45,7 +49,9 @@ const keyForm = ref<InstanceType<typeof ProviderKeyForm> | null>(null);
 onMounted(() => void props.panel.load());
 
 const target = computed(() => view.value.target ?? "");
+const agent = computed(() => props.external?.rows().find((row) => `${EXTERNAL_TARGET}${row.id}` === target.value) ?? null);
 const targetName = computed(() => {
+    if (agent.value !== null) return agent.value.name;
     if (target.value === LOCAL_TARGET) return text("connect.all.local");
     if (target.value === RELAY_TARGET) return text("connect.all.relay");
     return guideOf(target.value)?.name ?? view.value.templates.find((template) => template.id === target.value)?.name ?? target.value;
@@ -57,7 +63,7 @@ const connectedName = computed(() => {
     return targetName.value;
 });
 /** 填密钥页标题里的图标：本机按选的软件，中转站用空白模板的首字母块。 */
-const iconTemplate = computed(() => (target.value === LOCAL_TARGET ? view.value.draft.local : target.value === RELAY_TARGET ? "blank-openai" : target.value));
+const iconTemplate = computed(() => (agent.value !== null ? agent.value.template : target.value === LOCAL_TARGET ? view.value.draft.local : target.value === RELAY_TARGET ? "blank-openai" : target.value));
 const iconName = computed(() => (target.value === LOCAL_TARGET ? LOCAL_APPS[view.value.draft.local].name : targetName.value));
 
 function back(): void {
@@ -92,7 +98,7 @@ watch(() => view.value.page, async (page) => {
                 <template v-if="view.page === 'pick'">{{ !inline ? text("connect.pick.title") : leavable ? text("connect.pick.another") : text("connect.pick.first") }}</template>
                 <template v-else-if="view.page === 'ask'">{{ text("connect.ask.title") }}</template>
                 <template v-else-if="view.page === 'all'">{{ text("connect.all.title") }}</template>
-                <template v-else-if="view.page === 'key'">
+                <template v-else-if="view.page === 'key' || view.page === 'external'">
                     <ProviderIcon :template="iconTemplate" :name="iconName" :size="20" />
                     <span class="truncate">{{ targetName }}</span>
                 </template>
@@ -110,7 +116,10 @@ watch(() => view.value.page, async (page) => {
                 <div :key="view.page" class="connect-panel__page" :class="view.direction === 'back' ? 'connect-panel__page--back' : 'connect-panel__page--forward'">
                     <PickProvider v-if="view.page === 'pick'" :templates="view.templates" :recommended-price="view.recommendedPrice" @choose="panel.choose($event)" @others="panel.go('all')" />
                     <ModelQuestions v-else-if="view.page === 'ask'" :recommended-price="view.recommendedPrice" />
-                    <AllProviders v-else-if="view.page === 'all'" :templates="view.templates" :chatgpt="chatgpt" @choose="(id) => id === CHATGPT_TARGET ? emit('sign-in') : panel.choose(id)" />
+                    <AllProviders v-else-if="view.page === 'all'" :templates="view.templates" :chatgpt="chatgpt" :external="external?.rows() ?? []" @choose="(id) => id === CHATGPT_TARGET ? emit('sign-in') : panel.choose(id)" />
+                    <template v-else-if="view.page === 'external'">
+                        <ExternalAgentSetup v-if="agent !== null && external !== null" :key="agent.id" :row="agent" @detect="external.detect(agent.id)" @install="external.install(agent.id)" @sign-in="external.signIn(agent.id)" @start="external.start(agent.id)" />
+                    </template>
                     <ProviderKeyForm v-else-if="view.page === 'key'" ref="keyForm" :panel="panel" :name="targetName" :open-settings="inline ? undefined : openSettings" />
                     <PickModel v-else-if="view.page === 'pick-model'" :panel="panel" />
                     <AllModelsList v-else :panel="panel" />
