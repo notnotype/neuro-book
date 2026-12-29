@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "calendar-ux-r1",
+    "ackId": "20261229T052738215Z-c76d7378",
+    "answers": [
+        "20261229T052611258Z-9a8c97e4"
+    ],
+    "through": "20261229T052611258Z-9a8c97e4",
+    "included": [],
+    "ackedAt": "2026-12-29T05:27:38.215Z"
+}
