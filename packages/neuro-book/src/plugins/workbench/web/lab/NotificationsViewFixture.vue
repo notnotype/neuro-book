@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * “通知”视图的 Lab 场景：真实的通知服务与中心，在底部面板大小的框里摆。发出时刻用固定的时钟（今天上午、昨天），场景每次
- * 一样；前三条在视图“可见”时发出所以算看过，后两条没看过。场景 id 带 `empty` 的不发通知，带 `narrow` 的按默认布局的宽度摆。
+ * 一样；前三条在视图“可见”时发出所以算看过，后两条没看过。场景 id 带 `empty` 的不发通知，带 `narrow` 的按默认布局的宽度摆，带 `phone` 的按 390 宽摆。
  */
 import {useText} from "@notnotype/nb-ui/text-port";
 import {onBeforeUnmount, ref} from "vue";
@@ -36,7 +36,7 @@ const context: ViewContext = {id: "nbook.workbench.notifications", generation: 1
 </script>
 
 <template>
-    <div class="notifications-fixture" :style="{width: scene.includes('narrow') ? 'min(648px, 100%)' : 'min(1040px, 100%)'}">
+    <div class="notifications-fixture" :style="{width: scene.includes('phone') ? 'min(390px, 100%)' : scene.includes('narrow') ? 'min(648px, 100%)' : 'min(1040px, 100%)'}">
         <WorkbenchNotificationsView :context="context" :center="notifications.center" />
     </div>
 </template>

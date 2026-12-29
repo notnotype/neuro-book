@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** “后台任务”视图（同名 .md）：按归属分组；分组行来自 `RowsStore`，自己的任务的通知与“看过”来自 `TasksStore`。 */
-import {Badge, Button, Collapsible, CopyButton, IconButton, ModalDialog, Progress} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, CopyButton, IconButton, ModalDialog} from "@notnotype/nb-ui/components";
+import {useDelayedVisibility} from "@notnotype/nb-ui/composables";
 import {useText, useUiText} from "@notnotype/nb-ui/text-port";
-import {computed, ref, Transition, TransitionGroup, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, shallowRef, Transition, TransitionGroup, useId, watch} from "vue";
 
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 import {fullTime, shortTime} from "nbook/shared/short-time";
@@ -25,12 +26,18 @@ const props = defineProps<{
 const port = useText();
 const uiText = useUiText();
 
-const STATE_ICON: Readonly<Record<Exclude<RowState, "running" | "waiting">, string>> = {
-    succeeded: "i-lucide-circle-check",
-    failed: "i-lucide-circle-x",
-    cancelled: "i-lucide-circle-slash",
-    interrupted: "i-lucide-circle-pause",
-};
+/** 状态标记的名字：几种标记形状不同，读屏与悬停另有这个词，不只靠颜色分辨。 */
+const STATE_LABEL = {
+    running: "list.running",
+    waiting: "list.waiting",
+    succeeded: "outcome.succeeded",
+    failed: "outcome.failed",
+    cancelled: "outcome.cancelled",
+    interrupted: "outcome.interrupted",
+} as const satisfies Readonly<Record<RowState, string>>;
+
+/** 定位到的行底色停留多久再淡去。 */
+const LOCATED_MS = 1_600;
 
 // 输出 13、28：视图有效可见、并且页面在前台才算看得见；不可见时也不订阅分组行。
 useForegroundVisibility(props.context.visible, (visible) => {
@@ -124,7 +131,31 @@ const onlyElsewhere = computed(() => nothingListed.value && elsewhere.value > 0)
 const shown = computed(() => shownOwnTasks(props.rows.payload.value, props.rows.collapsed.value));
 watch(() => [...shown.value].join("\u0000"), () => props.store.setShown(shown.value), {immediate: true});
 
-const stateLabel = (row: ListedRow): string => port.t(tasksText(row.state === "waiting" ? "list.waiting" : "list.running"));
+const stateLabel = (state: RowState): string => port.t(tasksText(STATE_LABEL[state]));
+const percentOf = (row: ListedRow): number | null => (row.progress === null ? null : Math.round(row.progress));
+
+const loading = useDelayedVisibility(() => props.context.visible.value && props.rows.payload.value === null && !props.rows.failed.value);
+
+/** 定位（同名 .md 的“交互”）：组由仓库展开，这里等它画出来再滚到那一行、垫一会儿底色。 */
+const rootEl = ref<HTMLElement | null>(null);
+const locatedRow = shallowRef<string | null>(null);
+let locatedTimer: ReturnType<typeof setTimeout> | null = null;
+watch(() => props.rows.located.value, async (target) => {
+    if (target === null) return;
+    await nextTick();
+    const element = [...(rootEl.value?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].find((row) => row.dataset.row === target.row);
+    if (element === undefined) return;
+    element.scrollIntoView({block: "nearest"});
+    locatedRow.value = target.row;
+    if (locatedTimer !== null) clearTimeout(locatedTimer);
+    locatedTimer = setTimeout(() => {
+        locatedRow.value = null;
+        locatedTimer = null;
+    }, LOCATED_MS);
+});
+onBeforeUnmount(() => {
+    if (locatedTimer !== null) clearTimeout(locatedTimer);
+});
 const stopping = (row: ListedRow): boolean => props.rows.stopping.value.has(row.key);
 
 const detail = ref<{readonly title: string; readonly text: string; readonly truncated: boolean} | null>(null);
@@ -160,65 +191,81 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
 </script>
 
 <template>
-    <div class="tasks-view" data-tasks-view>
-        <p v-if="empty" class="tasks-view__empty">{{ port.t(tasksText("list.empty")) }}</p>
-        <p v-else-if="onlyElsewhere" class="tasks-view__empty" data-rows-elsewhere>{{ port.t(tasksText("list.elsewhere", {count: elsewhere})) }}</p>
+    <div ref="rootEl" class="tasks-view" data-tasks-view>
+        <div v-if="rows.failed.value" class="tasks-view__empty" role="alert" data-tasks-failed>
+            <span class="tasks-view__empty-icon tasks-view__empty-icon--failed i-lucide-circle-alert" aria-hidden="true"></span>
+            <p class="tasks-view__empty-text">{{ port.t(tasksText("list.loadFailed")) }}</p>
+            <Button size="xs" variant="secondary" focus-ring="inset" data-tasks-reload @click="rows.reload()">{{ port.t(tasksText("list.reload")) }}</Button>
+        </div>
+        <div v-else-if="loading" class="tasks-view__empty" role="status" aria-busy="true" data-tasks-loading>
+            <span class="tasks-view__spin i-lucide-loader-circle" aria-hidden="true"></span>
+            <p class="tasks-view__empty-text">{{ port.t(tasksText("list.loading")) }}</p>
+        </div>
+        <div v-else-if="empty" class="tasks-view__empty" data-tasks-empty>
+            <span class="tasks-view__empty-icon i-lucide-list-checks" aria-hidden="true"></span>
+            <p class="tasks-view__empty-text">{{ port.t(tasksText("list.empty")) }}</p>
+        </div>
+        <div v-else-if="onlyElsewhere" class="tasks-view__empty">
+            <span class="tasks-view__empty-icon i-lucide-folders" aria-hidden="true"></span>
+            <p class="tasks-view__empty-text" data-rows-elsewhere>{{ port.t(tasksText("list.elsewhere", {count: elsewhere})) }}</p>
+            <Button size="xs" variant="secondary" focus-ring="inset" data-rows-show-all @click="rows.setAll(true)">{{ port.t(tasksText("list.showAll")) }}</Button>
+        </div>
         <template v-else>
             <TransitionGroup tag="div" name="tasks-motion" class="tasks-view__groups" v-bind="{role: 'list', 'aria-label': port.t(tasksText('views.list.title'))}">
                 <section v-for="group in groups" :key="group.key" class="tasks-group" :data-kind="group.kind" :data-waiting="group.waiting || undefined" :data-group="group.key" role="listitem">
-                    <div class="tasks-view__grid tasks-group__head" :data-head-kind="group.kind === 'session' ? 'session' : 'caption'">
+                    <div class="tasks-view__grid tasks-group__head" :data-head-kind="group.kind === 'session' ? 'session' : 'caption'" :data-state="group.waiting ? 'waiting' : group.head?.row.state">
                         <span class="tasks-view__lead">
                             <IconButton size="xs" focus-ring="inset" :icon-class="'i-lucide-chevron-down tasks-group__chevron'" :data-collapsed="group.collapsed || undefined" :aria-expanded="!group.collapsed" :aria-label="toggleLabel(group)" :title="toggleLabel(group)" data-group-toggle @click="rows.toggleGroup(group.key)" />
                         </span>
                         <span class="tasks-view__icon">
                             <template v-if="group.kind === 'session'">
-                                <span v-if="group.waiting" class="i-lucide-message-circle-warning tasks-group__waiting-icon" role="img" :aria-label="port.t(tasksText('list.waiting'))"></span>
-                                <span v-else-if="group.head !== null" class="i-lucide-loader-circle tasks-view__spin" role="img" :aria-label="port.t(tasksText('list.running'))"></span>
-                                <span v-else class="i-lucide-messages-square" aria-hidden="true"></span>
+                                <span v-if="group.waiting" class="tasks-view__dot" role="img" :aria-label="stateLabel('waiting')" :title="stateLabel('waiting')"></span>
+                                <span v-else-if="group.head !== null" class="i-lucide-loader-circle tasks-view__spin" role="img" :aria-label="stateLabel('running')" :title="stateLabel('running')"></span>
+                                <span v-else class="i-lucide-messages-square tasks-group__kind-icon" aria-hidden="true"></span>
                             </template>
-                            <span v-else :class="group.kind === 'project' ? 'i-lucide-book-open' : 'i-lucide-app-window'" aria-hidden="true"></span>
+                            <span v-else :class="group.kind === 'project' ? 'i-lucide-book-open' : 'i-lucide-app-window'" class="tasks-group__kind-icon" aria-hidden="true"></span>
                         </span>
                         <span :id="titleId(group.key)" class="tasks-group__title" :title="group.title">
                             <span class="tasks-group__name">{{ group.title }}</span>
-                            <Transition name="tasks-fade"><Badge v-if="group.waiting" size="sm" variant="soft" tone="warning">{{ port.t(tasksText("list.waiting")) }}</Badge></Transition>
+                            <Transition name="tasks-fade"><span v-if="group.waiting" class="tasks-group__badge">{{ port.t(tasksText("list.waiting")) }}</span></Transition>
                             <span v-if="group.kind !== 'session' || group.collapsed" class="tasks-group__count">{{ group.count }}</span>
                         </span>
                         <span class="tasks-view__status" :title="group.head?.status" data-group-status>{{ group.head?.status }}</span>
                         <span class="tasks-view__progress"></span>
                         <span class="tasks-view__time" :title="group.head?.time.full">{{ group.head?.time.short }}</span>
                         <span class="tasks-view__actions">
-                            <Button v-if="group.open !== null" size="sm" variant="ghost" focus-ring="inset" :aria-describedby="titleId(group.key)" data-group-open @click="openGroup(group)">{{ port.t(tasksText("list.open")) }}</Button>
-                            <Button v-if="group.head?.row.stoppable" class="tasks-view__steady" size="sm" variant="ghost" focus-ring="inset" :disabled="stopping(group.head.row)" :aria-describedby="titleId(group.key)" data-group-stop @click="stopRow(group.head.row)">{{ port.t(tasksText(stopping(group.head.row) ? "list.stopping" : "list.stop")) }}</Button>
+                            <Button v-if="group.open !== null" size="xs" variant="accent" focus-ring="inset" :class="group.waiting ? 'text-[var(--status-warning)]' : ''" :aria-describedby="titleId(group.key)" data-group-open @click="openGroup(group)"><span class="tasks-view__go-label">{{ port.t(tasksText("list.open")) }}</span><span class="tasks-view__go i-lucide-arrow-up-right" aria-hidden="true"></span></Button>
+                            <Button v-if="group.head?.row.stoppable" class="tasks-view__steady" size="xs" variant="ghost" focus-ring="inset" :disabled="stopping(group.head.row)" :aria-describedby="titleId(group.key)" data-group-stop @click="stopRow(group.head.row)">{{ port.t(tasksText(stopping(group.head.row) ? "list.stopping" : "list.stop")) }}</Button>
                         </span>
                         <span class="tasks-view__remove"></span>
                     </div>
                     <Collapsible :open="!group.collapsed">
                         <TransitionGroup tag="ul" name="tasks-motion" class="tasks-group__rows" v-bind="LIST_ROLE">
-                            <li v-for="{row, title, kind, status, time} in group.rows" :key="row.key" class="tasks-view__grid tasks-view__row" :data-state="row.state" :data-row="row.key">
-                                <span class="tasks-view__lead"><span class="tasks-view__guide" aria-hidden="true"></span></span>
+                            <li v-for="{row, title, kind, status, time} in group.rows" :key="row.key" class="tasks-view__grid tasks-view__row" :data-state="row.state" :data-row="row.key" :data-located="locatedRow === row.key || undefined">
+                                <span class="tasks-view__lead"></span>
                                 <span class="tasks-view__icon">
-                                    <span v-if="row.state === 'running'" class="i-lucide-loader-circle tasks-view__spin" role="img" :aria-label="stateLabel(row)"></span>
-                                    <span v-else-if="row.state === 'waiting'" class="i-lucide-message-circle-warning tasks-group__waiting-icon" role="img" :aria-label="stateLabel(row)"></span>
-                                    <span v-else :class="STATE_ICON[row.state]" aria-hidden="true"></span>
+                                    <span v-if="row.state === 'running'" class="i-lucide-loader-circle tasks-view__spin" role="img" :aria-label="stateLabel(row.state)" :title="stateLabel(row.state)"></span>
+                                    <span v-else class="tasks-view__dot" role="img" :aria-label="stateLabel(row.state)" :title="stateLabel(row.state)"></span>
                                 </span>
                                 <span :id="titleId(row.key)" class="tasks-view__title" :title="kind === null ? title : `${kind} ${title}`"><span v-if="kind !== null" class="tasks-view__kind">{{ kind }}</span>{{ title }}</span>
                                 <span class="tasks-view__status" :title="status" data-task-status>{{ status }}</span>
                                 <span class="tasks-view__progress">
                                     <template v-if="isLive(row.state)">
-                                        <Progress v-if="row.progress !== null" :model-value="row.progress" size="sm" />
-                                        <span v-else class="tasks-view__indeterminate" role="progressbar" :aria-valuetext="stateLabel(row)"><span class="nb-ui-indeterminate-runner"></span></span>
+                                        <span v-if="percentOf(row) !== null" class="tasks-view__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percentOf(row)!" :aria-labelledby="titleId(row.key)"><i class="tasks-view__bar-fill" :style="{transform: `translateX(${percentOf(row)! - 100}%)`}"></i></span>
+                                        <span v-else class="tasks-view__bar" role="progressbar" :aria-valuetext="stateLabel(row.state)" :aria-labelledby="titleId(row.key)"><i class="tasks-view__bar-fill nb-ui-indeterminate-runner"></i></span>
+                                        <span class="tasks-view__percent" aria-hidden="true">{{ percentOf(row) === null ? "" : `${percentOf(row)}%` }}</span>
                                     </template>
                                 </span>
                                 <span class="tasks-view__time" :title="time.full">{{ time.short }}</span>
                                 <span class="tasks-view__actions">
                                     <template v-if="row.own !== null">
-                                        <Button v-if="row.state === 'running' && row.own.cancellable" class="tasks-view__steady" size="sm" variant="ghost" focus-ring="inset" :disabled="row.own.cancelRequested" :aria-describedby="titleId(row.key)" data-task-cancel @click="store.cancel(row.own.id)">{{ port.t(tasksText(row.own.cancelRequested ? "list.cancelling" : "list.cancel")) }}</Button>
-                                        <Button v-if="row.own.retryable" size="sm" variant="ghost" focus-ring="inset" :aria-describedby="titleId(row.key)" data-task-retry @click="store.retry(row.own.id)">{{ port.t(tasksText("list.retry")) }}</Button>
-                                        <Button v-if="row.own.hasDetail" size="sm" variant="ghost" focus-ring="inset" :aria-describedby="titleId(row.key)" data-task-detail @click="openDetail(row)">{{ port.t(tasksText("list.detail")) }}</Button>
+                                        <Button v-if="row.state === 'running' && row.own.cancellable" class="tasks-view__steady" size="xs" variant="ghost" focus-ring="inset" :disabled="row.own.cancelRequested" :aria-describedby="titleId(row.key)" data-task-cancel @click="store.cancel(row.own.id)">{{ port.t(tasksText(row.own.cancelRequested ? "list.cancelling" : "list.cancel")) }}</Button>
+                                        <Button v-if="row.own.retryable" size="xs" variant="accent" focus-ring="inset" :aria-describedby="titleId(row.key)" data-task-retry @click="store.retry(row.own.id)">{{ port.t(tasksText("list.retry")) }}</Button>
+                                        <Button v-if="row.own.hasDetail" size="xs" variant="ghost" focus-ring="inset" :aria-describedby="titleId(row.key)" data-task-detail @click="openDetail(row)">{{ port.t(tasksText("list.detail")) }}</Button>
                                     </template>
                                     <template v-else>
-                                        <Button v-if="row.open !== null" size="sm" variant="ghost" focus-ring="inset" :aria-describedby="titleId(row.key)" data-row-open @click="openRow(row)">{{ port.t(tasksText("list.open")) }}</Button>
-                                        <Button v-if="row.stoppable" class="tasks-view__steady" size="sm" variant="ghost" focus-ring="inset" :disabled="stopping(row)" :aria-describedby="titleId(row.key)" data-row-stop @click="stopRow(row)">{{ port.t(tasksText(stopping(row) ? "list.stopping" : "list.stop")) }}</Button>
+                                        <Button v-if="row.open !== null" size="xs" variant="accent" focus-ring="inset" :class="row.state === 'waiting' ? 'text-[var(--status-warning)]' : ''" :aria-describedby="titleId(row.key)" data-row-open @click="openRow(row)"><span class="tasks-view__go-label">{{ port.t(tasksText("list.open")) }}</span><span class="tasks-view__go i-lucide-arrow-up-right" aria-hidden="true"></span></Button>
+                                        <Button v-if="row.stoppable" class="tasks-view__steady" size="xs" variant="ghost" focus-ring="inset" :disabled="stopping(row)" :aria-describedby="titleId(row.key)" data-row-stop @click="stopRow(row)">{{ port.t(tasksText(stopping(row) ? "list.stopping" : "list.stop")) }}</Button>
                                     </template>
                                 </span>
                                 <span class="tasks-view__remove">
@@ -230,7 +277,7 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
                 </section>
             </TransitionGroup>
             <p v-if="more > 0" class="tasks-view__note" data-rows-more>{{ port.t(tasksText("list.more", {count: more})) }}</p>
-            <p v-if="elsewhere > 0" class="tasks-view__note" data-rows-elsewhere>{{ port.t(tasksText("list.elsewhere", {count: elsewhere})) }}</p>
+            <p v-if="elsewhere > 0" class="tasks-view__note"><span data-rows-elsewhere>{{ port.t(tasksText("list.elsewhere", {count: elsewhere})) }}</span><Button size="xs" variant="accent" focus-ring="inset" data-rows-show-all @click="rows.setAll(true)">{{ port.t(tasksText("list.showAll")) }}</Button></p>
         </template>
         <!-- 挡页面：只看，查看单条任务的脱敏诊断原文与复制 -->
         <ModalDialog
@@ -260,22 +307,41 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
     height: 100%;
     min-height: 0;
     overflow: auto;
-    padding: var(--space-1) var(--space-2);
+    padding: 6px 10px 8px;
+    background: var(--panel-surface);
     /* 窄时换排法看的是视图自己的宽度（底部面板可以很窄），不是窗口宽度。 */
     container-type: inline-size;
 }
 
-/* 空的时候说明居中（输出 10）。 */
+/* 空、读取中与读取失败同一个版式：图标、一句话、能做的事，居中。 */
 .tasks-view__empty {
     display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    margin: 0;
-    padding: var(--space-3);
-    color: var(--text-muted);
-    font-size: var(--text-sm);
+    gap: var(--space-2);
+    padding: var(--space-4);
+    color: var(--text-secondary);
     text-align: center;
+}
+
+.tasks-view__empty-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--text-muted);
+}
+
+.tasks-view__empty-icon--failed {
+    color: var(--status-danger);
+}
+
+.tasks-view__empty-text {
+    max-width: 34em;
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
 }
 
 /* 块级排列，不用 flex：离开的组与行改成 absolute 时，块级里它停在原处淡出；flex 里会跳到容器顶部。 */
@@ -284,21 +350,21 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
 }
 
 .tasks-group + .tasks-group {
-    margin-top: 2px;
+    margin-top: var(--space-2);
 }
 
-
-/* 每组一个网格，各组同一套列（时间与按钮定宽），所以组与组之间各列对齐；标题与进展按 2 比 3 分剩下的宽度，标题至少 8 个字宽。不到 600px 宽的排法在文件末尾。 */
+/* 每组一个网格，各组同一套列（进度、时间与按钮定宽），所以组与组之间各列对齐。窄的排法在文件末尾。 */
 .tasks-view__grid {
     display: grid;
-    grid-template-columns: 20px 16px minmax(8em, 2fr) minmax(0, 3fr) 96px 4.5em 10.5em 24px;
-    column-gap: var(--space-3);
+    grid-template-columns: 20px 18px minmax(8em, 1.32fr) minmax(0, 1.12fr) 96px 4.5em 10em 24px;
+    column-gap: 10px;
     align-items: center;
-    min-height: 28px;
+    min-height: 36px;
     padding-inline: var(--space-2);
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-button-md);
     font-size: var(--text-sm);
     line-height: var(--leading-ui);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
 .tasks-view__row:hover,
@@ -306,21 +372,29 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
     background: color-mix(in srgb, var(--text-main) 5%, transparent);
 }
 
-/* 会话块：一块浅底的圆角块；块里有等你处理的行时是浅警示色底（决定 5）。 */
+/* 从状态栏定位到的那一行：垫一层强调色淡底，停一会儿再淡去。 */
+.tasks-view__row[data-located],
+.tasks-view__row[data-located]:hover {
+    background: var(--accent-bg);
+}
+
+/* 会话块：一块浅底的圆角块；块里有等你处理的行时是浅警示色底，画法同工作流列表的选中行。 */
 .tasks-group[data-kind="session"] {
-    padding-block: 2px;
-    border-radius: var(--radius-control);
-    background: color-mix(in srgb, var(--text-main) 4%, transparent);
-    transition: background-color var(--motion-base) var(--ease-layout);
+    border-radius: var(--radius-button-md);
+    background: color-mix(in srgb, var(--text-main) 3%, transparent);
+    transition:
+        background-color var(--motion-base) var(--ease-layout),
+        box-shadow var(--motion-base) var(--ease-layout);
 }
 
 .tasks-group[data-kind="session"][data-waiting] {
-    background: color-mix(in srgb, var(--status-warning) 9%, transparent);
+    background: color-mix(in srgb, var(--status-warning) 7%, transparent);
+    box-shadow: inset 0 0 0 var(--border-w) color-mix(in srgb, var(--status-warning) 24%, transparent);
 }
 
-.tasks-group[data-kind="project"],
-.tasks-group[data-kind="app"] {
-    margin-top: var(--space-1);
+/* 项目与应用的组头是一行小标题，比行矮一档，靠近它自己的行。 */
+.tasks-group__head[data-head-kind="caption"] {
+    min-height: 28px;
 }
 
 .tasks-group__rows {
@@ -334,17 +408,6 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
     display: flex;
     align-items: center;
     justify-content: center;
-    align-self: stretch;
-}
-
-.tasks-view__guide {
-    width: 1px;
-    height: 100%;
-    background: color-mix(in srgb, var(--text-main) 14%, transparent);
-}
-
-.tasks-group[data-kind="session"] .tasks-view__guide {
-    background: transparent;
 }
 
 :deep(.tasks-group__chevron) {
@@ -355,32 +418,58 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
     transform: rotate(-90deg);
 }
 
-/* 状态变了（在跑到失败、中断）图标的颜色过渡过去；图标用 currentColor，跟着外框的颜色。 */
 .tasks-view__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
-    color: var(--text-secondary);
-    transition: color var(--motion-fast) var(--ease-layout);
+    display: grid;
+    place-items: center;
 }
 
-.tasks-view__icon > span {
-    width: 14px;
-    height: 14px;
+.tasks-group__kind-icon {
+    width: 13px;
+    height: 13px;
+    color: var(--text-muted);
 }
 
-[data-state="succeeded"] .tasks-view__icon { color: var(--status-success, var(--text-secondary)); }
-[data-state="failed"] .tasks-view__icon { color: var(--status-danger); }
-[data-state="interrupted"] .tasks-view__icon { color: var(--status-warning); }
+/*
+ * 状态标记与工作流列表同一套：在跑转圈、等你处理是带晕的橙点、完成是绿点、已取消是空心圈；已中断是橙色空心圈，失败是红色菱形。
+ * 失败与完成不只差颜色：失败的进展一列只写原因，形状也要分得开。
+ */
+.tasks-view__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--radius-pill);
+    box-shadow: inset 0 0 0 1.5px var(--text-muted);
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
 
-.tasks-group__waiting-icon {
-    color: var(--status-warning);
+[data-state="waiting"] .tasks-view__dot {
+    background: var(--status-warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-warning) 14%, transparent);
+}
+
+[data-state="succeeded"] .tasks-view__dot {
+    background: var(--status-success);
+    box-shadow: none;
+}
+
+[data-state="failed"] .tasks-view__dot {
+    border-radius: 1.5px;
+    background: var(--status-danger);
+    box-shadow: none;
+    transform: rotate(45deg);
+}
+
+[data-state="interrupted"] .tasks-view__dot {
+    box-shadow: inset 0 0 0 1.5px var(--status-warning);
 }
 
 .tasks-view__spin {
-    animation: tasks-view-spin 1s linear infinite;
+    flex: none;
+    width: 13px;
+    height: 13px;
+    color: var(--status-info);
+    animation: tasks-view-spin calc(var(--motion-enter) * 3.6) linear infinite;
 }
 
 @keyframes tasks-view-spin {
@@ -412,13 +501,28 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
 
 [data-head-kind="session"] .tasks-group__name {
     color: var(--text-main);
-    font-weight: 600;
+    font-weight: var(--weight-strong);
 }
 
 [data-head-kind="caption"] .tasks-group__name {
     color: var(--text-secondary);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: var(--weight-medium);
+}
+
+/* 与底部入口条的角标同一种画法。 */
+.tasks-group__badge {
+    flex: none;
+    height: 16px;
+    padding-inline: 5px;
+    border-radius: var(--radius-tag);
+    background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+    /* 徽标压在浅警示底的会话块上，两层橙底叠起来原色对比度不到 4.5，往正文色混一些。 */
+    color: color-mix(in srgb, var(--status-warning) 78%, var(--text-main));
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-strong);
+    line-height: 16px;
+    white-space: nowrap;
 }
 
 .tasks-group__count {
@@ -438,42 +542,79 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
 
 .tasks-view__title {
     color: var(--text-main);
+    font-weight: var(--weight-medium);
 }
 
 .tasks-view__kind {
-    margin-inline-end: var(--space-2);
+    margin-inline-end: 7px;
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
 }
 
 .tasks-view__status {
     color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
     transition: color var(--motion-fast) var(--ease-layout);
 }
 
-[data-state="failed"] .tasks-view__status {
+[data-state="running"] > .tasks-view__status {
+    color: var(--status-info);
+    font-weight: var(--weight-medium);
+}
+
+[data-state="waiting"] > .tasks-view__status {
+    color: var(--status-warning);
+    font-weight: var(--weight-medium);
+}
+
+[data-state="failed"] > .tasks-view__status {
     color: var(--status-danger);
+    font-weight: var(--weight-medium);
+}
+
+[data-state="cancelled"] > .tasks-view__status {
+    color: var(--text-muted);
 }
 
 .tasks-view__progress {
     display: flex;
     align-items: center;
+    gap: var(--space-2);
 }
 
-.tasks-view__indeterminate {
-    display: block;
+.tasks-view__bar {
+    flex: 1 1 0;
     overflow: hidden;
-    width: 100%;
-    height: 6px;
-    border-radius: 999px;
+    min-width: 0;
+    height: 3.5px;
+    border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--text-main) 10%, transparent);
 }
 
-.tasks-view__indeterminate > span {
+.tasks-view__bar-fill {
     display: block;
     height: 100%;
-    border-radius: 999px;
-    background: var(--accent-main);
+    border-radius: var(--radius-pill);
+    background: var(--status-info);
+}
+
+.tasks-view__bar-fill:not(.nb-ui-indeterminate-runner) {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+[data-state="waiting"] .tasks-view__bar-fill {
+    background: var(--status-warning);
+}
+
+.tasks-view__percent {
+    flex: none;
+    width: 2.8em;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
 }
 
 .tasks-view__time {
@@ -487,7 +628,12 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
 .tasks-view__actions {
     display: flex;
     justify-content: flex-end;
-    gap: var(--space-1);
+    gap: 2px;
+}
+
+.tasks-view__go {
+    width: 11px;
+    height: 11px;
 }
 
 /* “停止”变“正在停止”、“取消”变“正在取消”时宽度不变，旁边的“打开”不被挤动。 */
@@ -495,16 +641,29 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
     min-width: 6em;
 }
 
+/* 移除是收拾用的，平时退后一档；触屏没有悬停，所以不藏起来。 */
 .tasks-view__remove {
     display: flex;
     justify-content: center;
+    opacity: 0.6;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.tasks-view__row:hover .tasks-view__remove,
+.tasks-view__remove:focus-within {
+    opacity: 1;
 }
 
 .tasks-view__note {
-    margin: var(--space-2) 0 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 28px;
+    margin: var(--space-1) 0 0;
     padding-inline: var(--space-2);
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
 }
 
 /*
@@ -542,32 +701,63 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
     opacity: 0;
 }
 
+/* 默认布局里底部面板约 650px 宽：进度只留条，把宽度让给标题与进展。 */
+@container (max-width: 760px) {
+    .tasks-view__grid {
+        grid-template-columns: 20px 18px minmax(8em, 1.32fr) minmax(0, 1.12fr) 38px 3.6em 9.4em 24px;
+        column-gap: var(--space-2);
+    }
+
+    .tasks-view__percent {
+        display: none;
+    }
+}
+
 /*
  * 视图不到 600px 宽（例如 390 宽的窗口）：一行放不下，每件改排两行：第一行缩进、图标、标题、时间、按钮、移除，第二行在标题下面放进展，
  * 进度条在它右边。
  */
 @container (max-width: 600px) {
     .tasks-view__grid {
-        grid-template-columns: 20px 16px minmax(0, 1fr) minmax(3.5em, max-content) max-content 24px;
+        grid-template-columns: 20px 18px minmax(0, 1fr) minmax(3em, max-content) max-content 24px;
         column-gap: var(--space-2);
-        padding-block: 2px;
+        padding-block: var(--space-1);
     }
 
-    .tasks-view__lead { grid-area: 1 / 1 / 3 / 2; }
-    /* 组头的收起箭头对着第一行（标题那一行），不在两行中间。 */
-    .tasks-group__head .tasks-view__lead { grid-area: 1 / 1; }
+    .tasks-view__lead { grid-area: 1 / 1; }
     .tasks-view__icon { grid-area: 1 / 2; }
     .tasks-view__title,
     .tasks-group__title { grid-area: 1 / 3; }
     .tasks-view__time { grid-area: 1 / 4; }
     .tasks-view__actions { grid-area: 1 / 5; }
     .tasks-view__remove { grid-area: 1 / 6; }
-    .tasks-view__status { grid-area: 2 / 3 / 3 / 5; }
-    .tasks-view__progress { grid-area: 2 / 5 / 3 / 7; }
+    .tasks-view__status { grid-area: 2 / 3 / 3 / 4; }
+    .tasks-group__head .tasks-view__status { grid-column-end: 7; }
+    .tasks-view__progress {
+        grid-area: 2 / 4 / 3 / 7;
+        justify-self: end;
+        width: 116px;
+    }
+
+    .tasks-view__percent {
+        display: block;
+    }
 
     .tasks-view__status:empty,
     .tasks-view__progress:empty {
         display: none;
+    }
+}
+
+/* 手机宽：“打开”只画箭头，名字留给读屏，宽度让给标题。 */
+@container (max-width: 460px) {
+    .tasks-view__go-label {
+        position: absolute;
+        overflow: hidden;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 }
 

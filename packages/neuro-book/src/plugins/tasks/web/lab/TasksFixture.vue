@@ -7,15 +7,21 @@
  * 场景 id 以 `hover` 开头的画悬停内容；带 `empty` 的清单为空、带 `elsewhere` 的只有别的项目在跑；带 `narrow` 的按默认布局的宽度摆、带 `phone` 的按 390 宽摆；带 `tall`
  * 的面板拉高看全、带 `long` 的再拉长到能看到末尾的应用组；带 `all` 的是全部项目；以 `english` 结尾的用英文界面。
  */
-import {computed, ref, shallowRef} from "vue";
+import {computed, onBeforeUnmount, ref, shallowRef} from "vue";
 
 import TasksHover from "nbook/plugins/tasks/web/components/TasksHover.vue";
 import TasksView from "nbook/plugins/tasks/web/components/TasksView.vue";
 import type {BackgroundSummary, ListedRow, RowGroup, RowsPayload, TaskItem} from "nbook/plugins/tasks/shared/contracts";
+import {tasksText} from "nbook/plugins/tasks/shared/text";
 import type {RowsStore} from "nbook/plugins/tasks/web/rows";
 import type {TasksStore} from "nbook/plugins/tasks/web/store";
 import {tasksCatalogs} from "nbook/plugins/tasks/web/text";
+import {workbenchText} from "nbook/plugins/workbench/shared/text";
+import WorkbenchNotificationsView from "nbook/plugins/workbench/web/components/WorkbenchNotificationsView.vue";
+import WorkbenchRegionStrip from "nbook/plugins/workbench/web/components/WorkbenchRegionStrip.vue";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
+import {createNotifications} from "nbook/plugins/workbench/web/notifications";
+import {workbenchCatalogs} from "nbook/plugins/workbench/web/text";
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
@@ -28,6 +34,7 @@ const has = (part: string): boolean => props.scene.split("-").includes(part);
 
 const engine = createHostTextEngine({locale: has("english") ? "en-US" : "zh-CN"});
 engine.register("nbook.tasks", tasksCatalogs.catalogs, tasksCatalogs.source);
+engine.register("nbook.workbench", workbenchCatalogs.catalogs, workbenchCatalogs.source);
 provideHostText(engine.port);
 
 const today = new Date();
@@ -64,13 +71,20 @@ const SESSIONS: RowGroup[] = [
     ]},
 ];
 
-const payload = computed<RowsPayload>(() => {
+/** 扫榜采集（`nbook.radar` 提供的行）：在跑的带确定进度，等人机验证的是等你处理。 */
+const RADAR: readonly ListedRow[] = [
+    {...agentRow("collect", {title: "扫榜采集", message: "起点中文网 · 月票榜，第 3 页", progress: 62, startedAt: at(0, 10, 43), open: {command: "nbook.radar.open-run-status", args: {runId: "r1"}}}), key: "p:nbook.radar:1:collect", source: {kind: "provider", plugin: "nbook.radar"}, kind: "nbook.radar.collect", kindLabel: null},
+    {...agentRow("chapters", {title: "章节与互动语料采样", message: "请在扫榜浏览器窗口完成人机验证", progress: 18, state: "waiting", startedAt: at(0, 10, 38), open: {command: "nbook.radar.open-run-status", args: {runId: "r2"}}}), key: "p:nbook.radar:1:chapters", source: {kind: "provider", plugin: "nbook.radar"}, kind: "nbook.radar.collect-chapters", kindLabel: null},
+];
+
+const payload = computed<RowsPayload | null>(() => {
+    if (has("loading") || has("failed")) return null;
     if (has("empty")) return {version: 1, groups: [], more: 0, elsewhere: 0};
     if (has("elsewhere")) return {version: 1, groups: [], more: 0, elsewhere: 3};
     const projects: RowGroup[] = [{kind: "project", project: "p-fog", title: "雾港", current: true, rows: [own("t2"), own("t5")]}];
     if (has("all")) projects.push({kind: "project", project: "p-night", title: "长夜", current: false, rows: [own("t7")]});
-    const app: RowGroup = {kind: "app", rows: [own("t1"), own("t3"), own("t4"), own("t6")]};
-    return {version: 1, groups: [...SESSIONS, ...projects, app], more: has("more") ? 12 : 0, elsewhere: has("all") ? 0 : 1};
+    const app: RowGroup = {kind: "app", rows: [...RADAR, own("t1"), own("t3"), own("t4"), own("t6")]};
+    return {version: 1, groups: has("panel") ? [...projects, app] : [...SESSIONS, ...projects, app], more: has("more") ? 12 : 0, elsewhere: has("all") ? 0 : 1};
 });
 
 const items = shallowRef<readonly TaskItem[]>(has("empty") ? [] : OWN);
@@ -100,6 +114,8 @@ const rows: RowsStore = {
     all: shallowRef(has("all")),
     collapsed,
     stopping: shallowRef(new Set(has("stopping") ? ["p:nbook.agent:1:bun run build:epub"] : [])),
+    failed: shallowRef(has("failed")),
+    located: shallowRef(null),
     hasProject: computed(() => true),
     setVisible: () => undefined,
     setAll: (value) => record("setAll", {value}),
@@ -109,6 +125,8 @@ const rows: RowsStore = {
         else next.add(key);
         collapsed.value = next;
     },
+    reload: () => record("reload"),
+    locate: (what) => record("locate", {what}),
     stop: async (key) => {
         record("stop", {key});
         const current = rows.payload.value;
@@ -124,13 +142,33 @@ const rows: RowsStore = {
     open: async (target) => record("open", {command: target.command}),
     start: () => undefined,
 };
-const context: ViewContext = {id: "nbook.tasks.list", generation: 1, visible: ref(false), location: ref("panel")};
+const TASKS_VIEW_ID = "nbook.tasks.list";
+const context: ViewContext = {id: TASKS_VIEW_ID, generation: 1, visible: ref(has("loading")), location: ref("panel")};
+/** 场景 id 带 `panel` 的画整块底部面板：真实的入口条，点“通知”换成通知视图，看两页与入口条是不是一套。 */
+const tab = ref<"tasks" | "notifications">(has("notifications") ? "notifications" : "tasks");
+const notifications = createNotifications(() => undefined, engine.port);
+onBeforeUnmount(() => notifications.dispose());
+if (has("panel") && !has("empty")) {
+    notifications.notify({tone: "success", title: "已导出《雾港》", message: "保存在 导出/雾港.epub。", action: {label: "打开", run: () => undefined}});
+    notifications.notify({tone: "error", title: "初始化 Skill pdf-tools", message: "连不上 registry.npmjs.org（超时）", action: {label: "重试", run: () => undefined}, detail: "error: ETIMEDOUT"});
+}
+const entries = computed(() => [
+    {id: "tasks", label: engine.port.t(tasksText("views.list.title")), icon: "i-lucide-list-checks", tooltip: "", viewId: TASKS_VIEW_ID, current: tab.value === "tasks", pressed: tab.value === "tasks", badgeText: has("empty") ? null : engine.port.t(tasksText("views.list.stripRunning", {count: 5})), badgeTone: "info" as const},
+    {id: "notifications", label: engine.port.t(workbenchText("views.notifications.title")), icon: "i-lucide-bell", tooltip: "", viewId: "nbook.workbench.notifications", current: tab.value === "notifications", pressed: tab.value === "notifications", count: notifications.center.unread.value},
+]);
 const width = has("phone") ? "min(390px, 100%)" : has("narrow") ? "min(648px, 100%)" : "min(1040px, 100%)";
 </script>
 
 <template>
     <div v-if="has('hover')" class="tasks-fixture__hover nb-ui-tooltip-surface">
         <TasksHover :store="store" data-lab-subject />
+    </div>
+    <div v-else-if="has('panel')" class="tasks-fixture__region" :style="{width}" data-lab-subject>
+        <div class="tasks-fixture__strip"><WorkbenchRegionStrip region="panel" label="底部面板" more-label="更多" :entries="entries" @select="(id) => (tab = id === 'tasks' ? 'tasks' : 'notifications')" /></div>
+        <div class="tasks-fixture__body">
+            <TasksView v-if="tab === 'tasks'" :context="context" :store="store" :rows="rows" />
+            <WorkbenchNotificationsView v-else :context="context" :center="notifications.center" />
+        </div>
     </div>
     <div v-else class="tasks-fixture__panel" :data-tall="has('tall') || undefined" :data-long="has('long') || undefined" :style="{width}">
         <TasksView :context="context" :store="store" :rows="rows" data-lab-subject />
@@ -140,6 +178,7 @@ const width = has("phone") ? "min(390px, 100%)" : has("narrow") ? "min(648px, 10
 <style scoped>
 /* 底部面板在 1440×900 的默认布局里约 196px 高（扣掉 32px 的面板头）。 */
 .tasks-fixture__panel {
+    overflow: hidden;
     height: 164px;
     border-radius: var(--radius-panel);
     background: var(--panel-surface);
@@ -151,6 +190,26 @@ const width = has("phone") ? "min(390px, 100%)" : has("narrow") ? "min(648px, 10
 
 .tasks-fixture__panel[data-long] {
     height: 1000px;
+}
+
+/* 整块底部面板：34px 入口条加内容，外框同工作台的区域卡片。 */
+.tasks-fixture__region {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    height: 420px;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-panel);
+}
+
+.tasks-fixture__strip {
+    flex: none;
+    height: 34px;
+}
+
+.tasks-fixture__body {
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 /* 同 nb-ui 提示框的面，只为在 Lab 里看清悬停内容。 */

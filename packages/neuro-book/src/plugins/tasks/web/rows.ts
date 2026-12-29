@@ -6,7 +6,9 @@
  * 新范围的。同一代里推送与读的先后由远程链路保证（先订阅再读，读到的不会比推送旧）。
  *
  * 订阅结束（服务端入口停了、重连后重建失败）或第一次就没订上时，旧行上的停止与打开都已作废：清掉不画，视图下一次显示时重新订阅
- * （同 `models-store.ts`）。
+ * （同 `models-store.ts`），或者用户点“重试”。没有行可画时 `failed` 为真，视图写明读取失败，不留一块空白。
+ *
+ * 定位：从状态栏条目点进来时，视图可能还没显示、手里是隐藏之前的旧行。`locate` 先记下要找什么，等这一代订阅的行到了再挑，不在旧行里找。
  */
 
 import {computed, shallowRef} from "@vue/reactivity";
@@ -32,10 +34,18 @@ export interface RowsStore {
     readonly stopping: ShallowRef<ReadonlySet<string>>;
     /** 窗口有没有绑定项目：没有时范围开关没有意义。 */
     readonly hasProject: ComputedRef<boolean>;
+    /** 这一代订阅读不到行（订不上、读失败或订阅中途结束），并且没有行可画。 */
+    readonly failed: ShallowRef<boolean>;
+    /** 最近一次定位到的行；每次定位是新的对象，同一行再定位一次视图也看得到。 */
+    readonly located: ShallowRef<{readonly row: string} | null>;
     /** 视图有效可见与否：可见时才订阅。 */
     setVisible(visible: boolean): void;
     setAll(all: boolean): void;
     toggleGroup(key: string): void;
+    /** 读取失败后重新订阅。 */
+    reload(): void;
+    /** 定位到最新的一件：在跑的后台工作，或失败的自己的任务。它的组收起时展开；当前范围里没有时不动。 */
+    locate(what: LocateTarget): void;
     /** 停提供方的一行；结果写成提示（输出 24）。 */
     stop(key: string, title: Text): Promise<void>;
     /** 打开一行或一个会话块；命令须是 `plugin` 贡献的，失败写成提示（输出 25）。 */
@@ -57,6 +67,25 @@ export function shownOwnTasks(payload: RowsPayload | null, collapsed: ReadonlySe
     return new Set(rows.flatMap((row) => (row.own !== null && row.state !== "running" && row.state !== "waiting" ? [row.own.id] : [])));
 }
 
+export type LocateTarget = "running" | "failed";
+
+/**
+ * 要定位的那一行：在跑的取开始得最晚的，与状态栏 `background` 的第一件是同一个次序，条目写着哪件的标题就落在哪件上（前台的行状态栏不数，
+ * 这里也跳过）；失败的取结束得最晚的自己的任务。
+ */
+export function locateRow(payload: RowsPayload, what: LocateTarget): {readonly group: string; readonly row: string} | null {
+    let found: {readonly group: string; readonly row: string; readonly at: number} | null = null;
+    for (const group of payload.groups) {
+        for (const row of group.rows) {
+            const hit = what === "running" ? (row.state === "running" || row.state === "waiting") && !row.foreground : row.state === "failed" && row.own !== null;
+            if (!hit) continue;
+            const at = Date.parse(what === "running" ? row.startedAt : (row.endedAt ?? row.startedAt));
+            if (found === null || at > found.at) found = {group: groupKey(group), row: row.key, at};
+        }
+    }
+    return found === null ? null : {group: found.group, row: found.row};
+}
+
 export interface RowsStoreOptions {
     readonly remote: RemoteClient<typeof tasksContract>;
     /** 窗口绑定的项目 id；书架页之类没有项目的窗口为 null。 */
@@ -72,6 +101,11 @@ export function createRowsStore(options: RowsStoreOptions): RowsStore {
     const all = shallowRef(false);
     const collapsed = shallowRef<ReadonlySet<string>>(new Set());
     const stopping = shallowRef<ReadonlySet<string>>(new Set());
+    const failed = shallowRef(false);
+    const located = shallowRef<{readonly row: string} | null>(null);
+    let wanted: LocateTarget | null = null;
+    /** `payload` 是这一代订阅读到的；换代之后、新的行到之前为假。 */
+    let fresh = false;
     let visible = false;
     let stopped = false;
     let generation = 0;
@@ -79,19 +113,46 @@ export function createRowsStore(options: RowsStoreOptions): RowsStore {
 
     const filter = () => ({project: options.project, all: all.value || options.project === null});
 
+    /** 有行可用时完成等着的定位。 */
+    const settleLocate = (): void => {
+        if (wanted === null || !fresh || payload.value === null) return;
+        const target = locateRow(payload.value, wanted);
+        wanted = null;
+        if (target === null) return;
+        if (collapsed.value.has(target.group)) collapsed.value = new Set([...collapsed.value].filter((key) => key !== target.group));
+        located.value = {row: target.row};
+    };
+
     const resubscribe = (): void => {
         generation += 1;
         release?.();
         release = null;
+        fresh = false;
+        failed.value = false;
         if (!visible || stopped) return;
         const mine = generation;
         const take = (next: RowsPayload): void => {
-            if (mine === generation) payload.value = next;
+            if (mine !== generation) return;
+            payload.value = next;
+            fresh = true;
+            failed.value = false;
+            settleLocate();
+        };
+        /** 行都作废了：清掉不画，写明读取失败。 */
+        const lose = (): void => {
+            if (mine !== generation) return;
+            payload.value = null;
+            fresh = false;
+            failed.value = true;
         };
         const read = async (): Promise<void> => {
             const result = await remote.rows(filter());
             if (result.ok) take(result.value);
-            else report(`tasks: rows failed: ${result.code}`);
+            else {
+                report(`tasks: rows failed: ${result.code}`);
+                // 手里有行（这一代推来的，或隐藏之前的）时照旧画着，等下一次推送；一行都没有时才写读取失败。
+                if (payload.value === null) lose();
+            }
         };
         void (async () => {
             let ended = false;
@@ -102,12 +163,12 @@ export function createRowsStore(options: RowsStoreOptions): RowsStore {
                     if (mine !== generation) return;
                     report(`tasks: rows subscription ended: ${reason}`);
                     release = null;
-                    payload.value = null;
+                    lose();
                 },
             });
             if (!subscription.ok) {
                 report(`tasks: rows subscribe failed: ${subscription.code}`);
-                if (mine === generation) payload.value = null;
+                lose();
                 return;
             }
             if (mine !== generation || ended) {
@@ -124,10 +185,13 @@ export function createRowsStore(options: RowsStoreOptions): RowsStore {
         all,
         collapsed,
         stopping,
+        failed,
+        located,
         hasProject: computed(() => options.project !== null),
         setVisible(next) {
             if (next === visible) return;
             visible = next;
+            if (!next) wanted = null;
             resubscribe();
         },
         setAll(next) {
@@ -140,6 +204,11 @@ export function createRowsStore(options: RowsStoreOptions): RowsStore {
             if (next.has(key)) next.delete(key);
             else next.add(key);
             collapsed.value = next;
+        },
+        reload: resubscribe,
+        locate(what) {
+            wanted = what;
+            settleLocate();
         },
         async stop(key, title) {
             if (stopping.value.has(key)) return;

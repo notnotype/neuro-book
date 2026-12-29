@@ -150,8 +150,12 @@ export const tasksBrowserPlugin: PluginDefinition = {
             };
             const show: CommandImplementation = {
                 run: async () => {
+                    // 视图一显示，画着的失败就算看过：要找什么在打开之前定。
+                    const target = store.background.value.count > 0 ? "running" : store.unseenFailure.value ? "failed" : null;
                     const opened = await commands.execute(OPEN_VIEW_COMMAND, {viewId: TASKS_VIEW}, {source: "user"});
-                    return opened.ok ? {ok: true, value: null} : opened;
+                    if (!opened.ok) return opened;
+                    if (target !== null) rows.locate(target);
+                    return {ok: true, value: null};
                 },
             };
             const toggleAllProjects: CommandImplementation = {

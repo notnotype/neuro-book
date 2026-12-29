@@ -40,8 +40,8 @@ import {PUSH_INTERVAL_MS} from "./backend/remote";
 import {tasksText} from "./shared/text";
 import {tasksWorld} from "./testing/world";
 import type {TasksClient, TasksWorld} from "./testing/world";
-import type {ProvidedRow, RowsPayload, StopOutcome, TaskProvider} from "./shared/contracts";
-import {createRowsStore, shownOwnTasks} from "./web/rows";
+import type {ListedRow, ProvidedRow, RowsPayload, StopOutcome, TaskProvider} from "./shared/contracts";
+import {createRowsStore, locateRow, shownOwnTasks} from "./web/rows";
 import type {RowsStore} from "./web/rows";
 import {createTasksStore} from "./web/store";
 import type {TasksStore} from "./web/store";
@@ -463,6 +463,71 @@ describe("分组行的仓库（输出 22–26）", () => {
         show();
         expect(own.store.unseenFailure.value).toBe(false);
         expect(own.notifications.sent[0]!.dismissed).toBe(false);
+    });
+});
+
+describe("定位到一行", () => {
+    const at = (minute: number): string => new Date(Date.UTC(2026, 0, 1, 10, minute)).toISOString();
+    const row = (key: string, extra: Partial<ListedRow>): ListedRow => ({key, source: {kind: "own", id: key}, kind: "nbook.tasks.task", kindLabel: null, title: key, message: null, state: "running", progress: null, startedAt: at(0), endedAt: null, foreground: false, stoppable: false, open: null, own: null, ...extra});
+    const own = {id: "x", cancellable: false, cancelRequested: false, retryable: false, hasDetail: false};
+
+    test("在跑的取开始得最晚的后台工作，跳过前台的行；失败的只取自己的、结束得最晚的；没有时为 null", () => {
+        const payload: RowsPayload = {version: 1, more: 0, elsewhere: 0, groups: [
+            {kind: "session", session: "s", title: "会话", open: null, head: null, waiting: false, rows: [row("chat", {foreground: true, startedAt: at(50)}), row("captcha", {state: "waiting", startedAt: at(20)})]},
+            {kind: "app", rows: [row("old", {startedAt: at(10)}), row("mine-early", {state: "failed", own, endedAt: at(30)}), row("mine-late", {state: "failed", own, endedAt: at(35)}), row("provider", {state: "failed", endedAt: at(40)})]},
+        ]};
+        expect(locateRow(payload, "running")).toEqual({group: "session:s", row: "captcha"});
+        expect(locateRow(payload, "failed")).toEqual({group: "app", row: "mine-late"});
+        expect(locateRow({...payload, groups: []}, "running")).toBeNull();
+    });
+
+    /** 手控的远程：订阅与读的结果由用例给，推送由用例发。 */
+    function manualRows() {
+        const subscriptions: Array<{push(payload: RowsPayload): void; end(): void}> = [];
+        let readable = true;
+        let current: RowsPayload = page([]);
+        const remote = {
+            rows: async () => (readable ? {ok: true, value: current} : {ok: false, code: "disconnected"}),
+            events: {rowsChanged: {subscribe: async (_filter: unknown, push: (payload: RowsPayload) => void, options: {onEnd(reason: string): void}) => {
+                if (!readable) return {ok: false, code: "disconnected"};
+                subscriptions.push({push, end: () => options.onEnd("provider-stopped")});
+                return {ok: true, value: {release: () => undefined}};
+            }}},
+        } as unknown as Parameters<typeof createRowsStore>[0]["remote"];
+        const rows = createRowsStore({remote, project: null, commands: {} as Pick<CommandService, "get" | "execute">, notifications: recorder(), report: () => undefined});
+        return {rows, subscriptions, setReadable: (next: boolean) => void (readable = next), setCurrent: (next: RowsPayload) => void (current = next)};
+    }
+    const page = (listed: ListedRow[]): RowsPayload => ({version: 1, groups: listed.length === 0 ? [] : [{kind: "app", rows: listed}], more: 0, elsewhere: 0});
+
+    test("视图重新显示时不在隐藏之前的旧行里找：等这一代的行到了再定位，并展开它的组", async () => {
+        const {rows, setCurrent} = manualRows();
+        setCurrent(page([row("old", {})]));
+        rows.setVisible(true);
+        await waitUntil("第一次读到行", () => rows.payload.value !== null);
+        rows.toggleGroup("app");
+        rows.setVisible(false);
+        rows.locate("running");
+        setCurrent(page([row("old", {}), row("new", {startedAt: at(5)})]));
+        rows.setVisible(true);
+        expect(rows.located.value).toBeNull();
+        await waitUntil("定位完成", () => rows.located.value !== null);
+        expect(rows.located.value).toEqual({row: "new"});
+        expect(rows.collapsed.value.has("app")).toBe(false);
+    });
+
+    test("订不上或订阅中途结束时报读取失败；重试读到后清掉", async () => {
+        const {rows, subscriptions, setReadable} = manualRows();
+        setReadable(false);
+        rows.setVisible(true);
+        await waitUntil("读取失败", () => rows.failed.value);
+        expect(rows.payload.value).toBeNull();
+        setReadable(true);
+        rows.reload();
+        await waitUntil("读到行", () => rows.payload.value !== null);
+        expect(rows.failed.value).toBe(false);
+        subscriptions[0]!.end();
+        expect(rows.failed.value).toBe(true);
+        expect(rows.payload.value).toBeNull();
     });
 });
 

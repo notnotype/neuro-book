@@ -68,16 +68,21 @@ function fakeStore(initial: readonly TaskItem[], summary: BackgroundSummary = {c
 }
 
 /** 按接口写的分组行的仓库替身：收起真的切换，别的方法记下调用。 */
-function fakeRows(groups: readonly RowGroup[], extra: {more?: number; elsewhere?: number; all?: boolean; stopping?: readonly string[]} = {}) {
+function fakeRows(groups: readonly RowGroup[], extra: {more?: number; elsewhere?: number; all?: boolean; stopping?: readonly string[]; failed?: boolean} = {}) {
     const calls: string[] = [];
     const visibility: boolean[] = [];
     const collapsed = shallowRef<ReadonlySet<string>>(new Set());
     const payload = shallowRef<RowsPayload | null>({version: 1, groups: [...groups], more: extra.more ?? 0, elsewhere: extra.elsewhere ?? 0});
+    if (extra.failed === true) payload.value = null;
+    const failed = shallowRef(extra.failed ?? false);
+    const located = shallowRef<{readonly row: string} | null>(null);
     const rows: RowsStore = {
         payload,
         all: shallowRef(extra.all ?? false),
         collapsed,
         stopping: shallowRef(new Set(extra.stopping ?? [])),
+        failed,
+        located,
         hasProject: computed(() => true),
         setVisible: (visible) => void visibility.push(visible),
         setAll: (all) => void calls.push(`all ${String(all)}`),
@@ -87,11 +92,13 @@ function fakeRows(groups: readonly RowGroup[], extra: {more?: number; elsewhere?
             else next.add(key);
             collapsed.value = next;
         },
+        reload: () => void calls.push("reload"),
+        locate: (what) => void calls.push(`locate ${what}`),
         stop: async (key) => void calls.push(`stop ${key}`),
         open: async (target, plugin) => void calls.push(`open ${target.command} ${plugin}`),
         start: () => undefined,
     };
-    return {rows, calls, visibility, payload};
+    return {rows, calls, visibility, payload, located};
 }
 
 function engine() {
@@ -233,9 +240,44 @@ describe("TasksView", () => {
         const all = mountView(fakeStore(items).store, fakeRows([app(items)], {elsewhere: 3, all: true}).rows);
         expect(all.wrapper.find("[data-rows-elsewhere]").exists()).toBe(false);
         // 当前项目什么都没有、其他项目在跑：不写“没有后台任务”，空状态的位置只写那一句。
-        const elsewhere = mountView(fakeStore([]).store, fakeRows([], {elsewhere: 3}).rows);
-        expect(elsewhere.wrapper.get(".tasks-view__empty").text()).toBe("其他项目还有 3 件在运行");
-        expect(elsewhere.wrapper.findAll("[data-rows-elsewhere]")).toHaveLength(1);
+        const others = fakeRows([], {elsewhere: 3});
+        const elsewhere = mountView(fakeStore([]).store, others.rows);
+        expect(elsewhere.wrapper.find("[data-tasks-empty]").exists()).toBe(false);
+        expect(elsewhere.wrapper.findAll("[data-rows-elsewhere]").map((note) => note.text())).toEqual(["其他项目还有 3 件在运行"]);
+        await elsewhere.wrapper.get("[data-rows-show-all]").trigger("click");
+        expect(others.calls).toEqual(["all true"]);
+    });
+
+    it("读不到行时写明读取失败、可以重试，不留空白，也不说成没有任务", async () => {
+        const fake = fakeRows([], {failed: true});
+        const {wrapper} = mountView(fakeStore([]).store, fake.rows);
+        expect(wrapper.get('[role="alert"]').text()).toContain("无法读取后台任务");
+        expect(wrapper.find("[data-tasks-empty]").exists()).toBe(false);
+        await wrapper.get("[data-tasks-reload]").trigger("click");
+        expect(fake.calls).toEqual(["reload"]);
+    });
+
+    it("确定进度报出百分比，不确定进度不报数；结束的行没有进度条", () => {
+        const items = [task("t.known", {progress: 42.4}), task("t.unknown"), task("t.done", {state: "succeeded", endedAt: NOW})];
+        const {wrapper} = mountView(fakeStore(items).store, fakeRows([app(items)]).rows);
+        const bar = (id: string) => wrapper.find(`[data-row="own:${id}"] [role="progressbar"]`);
+        expect(bar("t.known").attributes("aria-valuenow")).toBe("42");
+        expect(wrapper.get('[data-row="own:t.known"]').text()).toContain("42%");
+        expect(bar("t.unknown").attributes("aria-valuenow")).toBeUndefined();
+        expect(wrapper.get('[data-row="own:t.unknown"]').text()).not.toContain("%");
+        expect(bar("t.done").exists()).toBe(false);
+    });
+
+    it("定位到一行：滚到看得见的地方，并标出这一行", async () => {
+        const items = [task("t.a"), task("t.b")];
+        const fake = fakeRows([app(items)]);
+        const {wrapper} = mountView(fakeStore(items).store, fake.rows);
+        const scrolled: (string | null)[] = [];
+        for (const row of wrapper.findAll("[data-row]")) row.element.scrollIntoView = () => void scrolled.push(row.attributes("data-row") ?? null);
+        fake.located.value = {row: "own:t.b"};
+        await flushPromises();
+        expect(scrolled).toEqual(["own:t.b"]);
+        expect(wrapper.findAll("[data-located]").map((row) => row.attributes("data-row"))).toEqual(["own:t.b"]);
     });
 
     it("组头写开始时刻：会话块的组头带它自己那一行的开始时刻，悬停写“开始于”；项目组与应用组的组头没有时刻（输出 26）", () => {
