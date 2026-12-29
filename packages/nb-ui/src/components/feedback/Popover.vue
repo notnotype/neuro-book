@@ -8,7 +8,7 @@ import {
     PopoverTrigger,
 } from "reka-ui";
 import type {HTMLAttributes} from "vue";
-import {computed, onBeforeUnmount, ref, useId, useSlots, watch} from "vue";
+import {computed, mergeProps, onBeforeUnmount, ref, useId, useSlots, watch} from "vue";
 import {usePopoverLayer} from "../../composables/usePopoverLayer";
 import {cn} from "../../utils/cn";
 import type {ClassValue} from "../../utils/cn";
@@ -166,6 +166,9 @@ function setTriggerRef(element: unknown): void {
  */
 let interactedOutside = false;
 let resetOutsideTimer: ReturnType<typeof setTimeout> | null = null;
+function onContentFocusin(): void {
+    interactedOutside = false;
+}
 onBeforeUnmount(() => {
     if (resetOutsideTimer !== null) {
         clearTimeout(resetOutsideTimer);
@@ -208,8 +211,9 @@ function onCloseAutoFocus(event: Event): void {
         </PopoverTrigger>
 
         <PopoverPortal>
+            <!-- Reka PopoverContent 未声明原生 focusin emit，经 mergeProps 合并透传监听以避开 checkUnknownEvents 报错并保留调用方 @focusin。 -->
             <PopoverContent
-                v-bind="omitClass($attrs)"
+                v-bind="mergeProps(omitClass($attrs), {onFocusin: onContentFocusin})"
                 :side="props.side"
                 :side-offset="props.sideOffset"
                 :align="props.align"
@@ -225,7 +229,6 @@ function onCloseAutoFocus(event: Event): void {
                 @close-auto-focus="onCloseAutoFocus"
                 @open-auto-focus="onOpenAutoFocus"
                 @interact-outside="onInteractOutside"
-                @focusin="interactedOutside = false"
                 @escape-key-down="interactedOutside = false"
             >
                 <template v-if="structured()">
