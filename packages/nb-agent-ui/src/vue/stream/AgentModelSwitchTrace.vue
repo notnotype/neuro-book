@@ -80,6 +80,7 @@ const {t, text} = useAgentText();
 }
 
 .acv-switch-trace__note {
+    padding-bottom: 8px;
     color: var(--text-muted);
     font-size: var(--text-2xs);
     text-align: center;

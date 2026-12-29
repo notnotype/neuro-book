@@ -578,7 +578,7 @@ export type ComposerModelView = {
     groupId?: string;
     /** 用不了的原因（例如密钥没有设置）；有它时这一项灰掉、不能选，原因写在行里。 */
     unavailable?: string;
-    /** 模型本身是好的，只是这场对话换不过去（例如“要新开一场”）：同样灰掉、不能选，但不当作出错来画。 */
+    /** 模型本身是好的，只是这场对话换不过去（原因由宿主写）：同样灰掉、不能选，但不当作出错来画。 */
     locked?: string;
     /** 下面三项只在给了 `roles` 的选择器里显示。 */
     contextWindow?: number | null;
@@ -603,7 +603,7 @@ export type ComposerRoleView = {
     modelLabel: string | null;
     /** 用不了的原因。仍然能选：选了之后输入框说明原因，绑定好了就能用。 */
     unavailable?: string;
-    /** 这场对话换不到角色上（例如“要新开一场”）：灰掉、不能选。 */
+    /** 这场对话换不到角色上（原因由宿主写）：灰掉、不能选。 */
     locked?: string;
     /** 角色自己的图标（内置角色有缺省图标，自建的可以挑）；缺省时选择器画通用图标。 */
     icon?: ComposerIcon;
