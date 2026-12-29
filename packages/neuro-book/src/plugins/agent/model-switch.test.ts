@@ -361,6 +361,7 @@ describe("没换成", () => {
     test("引擎在设置里关着：说明是关着，不启动它的进程，两边都是原样；开回来就能换", async () => {
         const session = await newSession();
         await tell(session, "开个头", "开好了。");
+        const {chat: old} = ok(await chats().create({project}));
         const listed = await items();
         // 重启应用：引擎的进程还没起。
         await stop();
@@ -368,6 +369,9 @@ describe("没换成", () => {
         await setting("codexEnabled", false);
         const launched = (await codex.requests()).length;
         expect(await change(session, LOCAL, CODEX)).toEqual({ok: false, code: "engine-disabled"});
+        // 窗口还没看到设置变了就发来的：新建与接着说都拒绝。
+        expect(await chats().create({project})).toMatchObject({ok: false, code: "engine-disabled"});
+        expect(await chats().send({chat: old, text: "在吗"})).toMatchObject({ok: false, code: "engine-disabled"});
         expect(await codex.requests()).toHaveLength(launched);
         expect(await items()).toHaveLength(listed.length);
         await setting("codexEnabled", true);
@@ -499,6 +503,16 @@ describe("旧的外部对话", () => {
         expect(await change(again.session, CODEX, LOCAL)).toEqual({ok: true, chat: null});
         expect(said(await path(again.session))).toContain("用户：主角的怀表停在几点？");
         expect(await chain(again.session)).toEqual([]);
+    }, 30_000);
+
+    test("归着档的不接：没有多出来的会话；恢复之后照常", async () => {
+        const chat = await loose("收起来的");
+        ok(await chats().archive({chat, archived: true}));
+        const before = await listedSessions();
+        expect(ok(await switches().adopt({chat}))).toEqual({ok: false, code: "archived"});
+        expect(await listedSessions()).toBe(before);
+        ok(await chats().archive({chat, archived: false}));
+        expect(ok(await switches().adopt({chat}))).toMatchObject({ok: true});
     }, 30_000);
 
     test("正在答时不建，原来那场接着说；没有这一场时照实回", async () => {

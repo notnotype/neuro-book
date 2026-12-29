@@ -27,6 +27,8 @@ defineOptions({name: "DeskCompanion"});
 
 const props = defineProps<{
     providers: readonly {readonly plugin: string; readonly provider: SessionOwnerProvider}[];
+    /** 主对话接着的外部对话有没有没看过的回复；不给就只数归属插件的。 */
+    externalUnread?: (sessionId: string) => boolean;
     activity: readonly ActivityItem[];
     /** 有没有可用的模型：没有为 false，还没读到为 null。 */
     hasModel: boolean | null;
@@ -60,7 +62,10 @@ const opener = createContactOpener({
 const contact = computed(() => {
     for (const {plugin, provider} of props.providers) {
         const first = provider.contacts.value[0];
-        if (first !== undefined) return {...first, key: contactKey({plugin, id: first.id}), unread: first.unread ?? 0};
+        if (first === undefined) continue;
+        const own = first.unread ?? 0;
+        const outside = first.sessionId !== null && props.externalUnread?.(first.sessionId) === true;
+        return {...first, key: contactKey({plugin, id: first.id}), own, unread: own + (outside ? 1 : 0)};
     }
     return null;
 });
@@ -82,8 +87,9 @@ const badge = computed(() => {
 const bubble = computed(() => {
     if (contact.value === null) return null;
     if (waiting.value) return {waiting: true, text: t("conversation.desk.waiting")};
+    // 最后一句来自会话自己的日志：没看过的只在外部对话里时，不把旧话当新话说。
     const last = contact.value.last;
-    return contact.value.unread > 0 && last !== null ? {waiting: false, text: last.text} : null;
+    return contact.value.own > 0 && last !== null ? {waiting: false, text: last.text} : null;
 });
 const label = computed(() => {
     const current = contact.value;

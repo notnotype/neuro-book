@@ -37,7 +37,7 @@ const Conversation = defineComponent({
     },
 });
 
-function setup(contacts: OwnerContact[] = [LYRA], locale: "zh-CN" | "en-US" = "zh-CN") {
+function setup(contacts: OwnerContact[] = [LYRA], locale: "zh-CN" | "en-US" = "zh-CN", externalUnread?: (sessionId: string) => boolean) {
     const contactList = shallowRef(contacts);
     const state = shallowRef<OwnerContactsState>({kind: "ready"});
     const opens: string[] = [];
@@ -84,6 +84,7 @@ function setup(contacts: OwnerContact[] = [LYRA], locale: "zh-CN" | "en-US" = "z
     const Host = defineComponent({
         setup() {
             return () => h(DeskCompanion, {
+                externalUnread,
                 providers: providers.value, activity: activity.value, hasModel: true, host, conversation: Conversation,
                 modelConnect: {panelAt: () => null, position: () => null, open: () => undefined, finish: () => undefined, leave: () => undefined}, ensureStarted: () => undefined,
                 "onUpdate:mood": (mood: string) => moods.push(mood),
@@ -130,6 +131,17 @@ describe("书房的看板娘入口", () => {
         expect(bubble()).toBe("等你处理");
         expect(button()?.getAttribute("aria-label")).toBe("星璃，等你处理");
         expect(moods.at(-1)).toBe("ask");
+    });
+
+    it("主对话在外部模型上的未读也计数；只有它没看过时不把会话里的旧话写进气泡", async () => {
+        const {contactList} = setup([LYRA], "zh-CN", (id) => id === "bot-lyra");
+        await flushPromises();
+        expect(badge()).toBe("1");
+        expect(bubble()).toBeNull();
+        contactList.value = [{...LYRA, unread: 2, last: {text: "新的一句", at: 3}}];
+        await flushPromises();
+        expect(badge()).toBe("3");
+        expect(bubble()).toBe("新的一句");
     });
 
     it("联系人改名（botsChanged 推来新名字）后，入口按钮的名称与打开的面板标题跟着变，不用重开", async () => {

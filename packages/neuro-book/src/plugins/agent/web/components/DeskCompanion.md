@@ -30,6 +30,8 @@
 ```ts
 type DeskCompanionProps = {
     providers: readonly {plugin: string; provider: SessionOwnerProvider}[];
+    /** 主对话接着的外部对话有没有没看过的回复，计入未读；不给就只数归属插件的。 */
+    externalUnread?: (sessionId: string) => boolean;
     activity: readonly ActivityItem[];
     /** 有没有可用的模型：没有为 false，还没读到为 null。 */
     hasModel: boolean | null;

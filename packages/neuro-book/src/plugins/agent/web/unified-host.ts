@@ -73,6 +73,11 @@ export interface UnifiedHostDeps {
     readonly copy: (text: string) => void;
     readonly notify: (message: TextRef) => void;
     readonly report: (code: string, message: string) => void;
+    /**
+     * 这个位置的对话此刻画没画在屏幕上。视图收起、切到别的视图、搭子收成胶囊时组件不卸载，借用数看不出来；没画着时回复算没看过，
+     * 等批准的事项改由页面底部的兜底卡接。
+     */
+    readonly viewVisible: Readonly<Ref<boolean>>;
     /** 页面此刻看不看得见：看着时一轮说完就算看过。 */
     readonly pageVisible: Readonly<Ref<boolean>>;
 }
@@ -178,14 +183,24 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         }];
     });
 
+    /** 有没有别家的模型可以换过去。 */
+    const elsewhere = (models: readonly ComposerModelView[]): boolean => models.some((model) => model.key !== "" && model.groupId !== externalGroupId(lane.activeRuntime.value) && model.unavailable === undefined);
+    /** 正用着的引擎在设置里关着：发话会启动它的进程，所以拦在发送之前。 */
+    const engineOff = computed(() => external.value && engineOf(lane.activeRuntime.value)?.enabled === false);
+    const offFault = (models: readonly ComposerModelView[]): ComposerModelFaultView => ({
+        tone: "warning",
+        title: say("externalChats.handoff.disabled.title", {agent: EXTERNAL_RUNTIME_META[lane.activeRuntime.value].name}),
+        message: `${say("externalChats.picker.disabledHint")}${elsewhere(models) ? say("externalChats.picker.orSwitch") : ""}`,
+        icon: "i-lucide-plug-zap",
+        actions: [{id: "manage" satisfies ExternalSetupAction, label: say("externalChats.handoff.disabled.enable")}],
+    });
     const faultOf = (failure: ChatFailure, models: readonly ComposerModelView[]): ComposerModelFaultView => {
         const target = lane.activeRuntime.value;
         const {code} = failure;
         const action: ExternalSetupAction = code === "not-installed" ? "install" : code === "invalid-path" ? "manage" : code === "not-logged-in" ? "login" : code === "usage-limit" ? "usage" : "retry";
         // 同一家整个用不了时，换同一家的别的模型没有用。
         const wholeEngine = code !== "model-unavailable";
-        const elsewhere = models.some((model) => model.key !== "" && model.groupId !== externalGroupId(target) && model.unavailable === undefined);
-        const next = wholeEngine && elsewhere ? say("externalChats.picker.orSwitch") : "";
+        const next = wholeEngine && elsewhere(models) ? say("externalChats.picker.orSwitch") : "";
         const primary = {id: action, label: say(`externalChats.picker.action.${action}`)};
         // 在外面（终端、安装页、设置）弄好的，回来点它就能接着发。打开过安装页的，多半已经装好，放在前面。
         const recheck = {id: "retry", label: say("externalChats.picker.action.recheck")};
@@ -299,7 +314,8 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
                 ...(outer.composer.thinkingStyle === undefined ? {} : {thinkingStyle: outer.composer.thinkingStyle}),
                 ...(outer.composer.thinkingLush === undefined ? {} : {thinkingLush: outer.composer.thinkingLush}),
                 draft: draftOf(inner.composer.draft, true),
-                ...(failure === null ? {} : {fault: faultOf(failure, models)}),
+                // 正在说的那一轮让它说完，说完再写。
+                ...(engineOff.value && inner.run.status === "idle" ? {fault: offFault(models)} : failure === null ? {} : {fault: faultOf(failure, models)}),
             },
             ...(outer.dividers === undefined ? {} : {dividers: {...outer.dividers, unreadFrom: null}}),
             ...(outer.reminders === undefined ? {} : {reminders: outer.reminders}),
@@ -781,7 +797,10 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
 
     const borrowed = shallowRef(0);
     scope.run(() => {
-        watch([borrowed, external, deps.pageVisible] as const, ([count, on, visible]) => lane.setVisible({drawn: count > 0 && on, watched: count > 0 && on && visible}), {immediate: true, flush: "sync"});
+        watch([borrowed, external, deps.viewVisible, deps.pageVisible] as const, ([count, on, shown, visible]) => {
+            const drawn = count > 0 && on && shown;
+            lane.setVisible({drawn, watched: drawn && visible});
+        }, {immediate: true, flush: "sync"});
     });
 
     // ─── 动作 ───────────────────────────────────────────────────────────
@@ -808,7 +827,7 @@ export function createUnifiedHost(deps: UnifiedHostDeps): UnifiedHost {
         switch (action.type) {
             // 字还在输入框里，搬完再按。
             case "composer.submit":
-                if (frozen > 0 || handoff.moving.value) return;
+                if (frozen > 0 || handoff.moving.value || engineOff.value) return;
                 break;
             case "composer.draftChanged":
             case "composer.fill":

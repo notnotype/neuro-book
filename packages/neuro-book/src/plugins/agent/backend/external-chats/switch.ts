@@ -125,6 +125,8 @@ export class ModelSwitcher {
         const header = chats.headerOf(chat);
         if (header === null) return {ok: false, code: "session-gone"};
         if (header.caller !== undefined) return {ok: true, session: header.caller};
+        // 接住它的会话是没归档的：两边各说各的，名单里就成了一场归档不掉的对话。
+        if (header.archived) return {ok: false, code: "archived"};
         if (this.#active.has(chat)) return {ok: false, code: "busy"};
         this.#active.add(chat);
         const release = chats.hold([chat]);

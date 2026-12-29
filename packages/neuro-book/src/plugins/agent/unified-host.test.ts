@@ -467,3 +467,62 @@ test("按引擎新开一场：眼前是没说过话的普通对话就用它，�
     expect(place.host.sessionId.value).not.toBe(blank);
     expect(ctx(place).messages).toEqual([]);
 });
+
+test("对话藏着时答完：不算看过，未读留着，也不算画在屏幕上（等批准的事项由底部的卡接）；露出来就算看过", async () => {
+    const place = await position();
+    await place.detect("codex");
+    await place.host.create();
+    await choose(place, firstOf(place, "codex"));
+    say(place, "你好");
+    await answered(place, 1);
+    const chat = place.host.external.shownChat.value!;
+    const listed = async () => {
+        const list = await place.chats.list({});
+        return list.ok ? list.value.items.find((item) => item.id === chat) : undefined;
+    };
+    await until("看着时答完的算看过", async () => (await listed())?.unread === false);
+
+    place.show(false);
+    expect(place.host.external.shownChat.value).toBeNull();
+    say(place, "再说一句");
+    await answered(place, 2);
+    await until("服务端也收口了", async () => (await listed())?.running === false);
+    // 露出来的那一下才报看过：藏着时先等一个来回，误报的那次会赶在前面到。
+    await place.chats.list({});
+    expect((await listed())?.unread).toBe(true);
+
+    place.show(true);
+    expect(place.host.external.shownChat.value).toBe(chat);
+    await until("看过了", async () => (await listed())?.unread === false);
+});
+
+test("引擎在设置里关着：新对话与说过话的都拦住发送、字留着、给一步去开启，不启动它的进程", async () => {
+    const place = await position();
+    await place.detect("codex");
+    await place.host.create();
+    await choose(place, firstOf(place, "codex"));
+    say(place, "你好");
+    await answered(place, 1);
+    const asked = (await codex.requests("turn/start")).length;
+
+    place.turnOff("codex");
+    say(place, "还在吗");
+    const {composer} = ctx(place);
+    expect(composer.fault).toMatchObject({title: "externalChats.handoff.disabled.title", actions: [{id: "manage", label: "externalChats.handoff.disabled.enable"}]});
+    expect(composer.draft.text).toBe("还在吗");
+    place.host.act({type: "availability.act", action: "manage"});
+    expect(place.setups).toEqual(["codex:manage"]);
+
+    // 命令“和 Antigravity 说话”打开的新对话：从没问过它，也不去问。
+    place.turnOff("antigravity");
+    const launched = (await agy.requests()).length;
+    expect(await place.host.startWith("external:antigravity/")).toBe(true);
+    const before = await sessionCount(place);
+    say(place, "在吗");
+    expect(ctx(place).composer).toMatchObject({fault: {actions: [{id: "manage"}]}, draft: {text: "在吗"}});
+    const list = await place.chats.list({});
+    expect(list.ok && list.value.items.some((item) => item.caller === place.host.sessionId.value)).toBe(false);
+    expect(await sessionCount(place)).toBe(before);
+    expect(await agy.requests()).toHaveLength(launched);
+    expect(await codex.requests("turn/start")).toHaveLength(asked);
+});

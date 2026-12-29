@@ -29,6 +29,8 @@ export const switchFailures = [
     /** 交接途中这场对话又有了新内容。 */
     "changed",
     "session-gone",
+    /** 这场对话归了档，先恢复才能换。 */
+    "archived",
     /** 内置那边的模型用不了（没配、没密钥）。 */
     "builtin-model",
     /** 要换到的外部引擎在设置里关着：不启动它。 */

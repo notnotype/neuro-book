@@ -601,6 +601,7 @@ export function createExternalChats(deps: ExternalChatsDeps): ExternalChats {
 
     const failed = (key: "externalChats.sendFailed" | "externalChats.actionFailed", code: string): TextRef => {
         if (code === "agent-stopping") return agentText("externalChats.stopping");
+        if (code === "engine-disabled") return agentText("externalChats.handoff.disabled.title", {agent: EXTERNAL_RUNTIME_META[activeRuntime.value].name});
         if (code === "project-not-found") return agentText("externalChats.projectGone");
         if (code === "invalid-attachment") return agentText("externalChats.invalidAttachment");
         if (code === "write-failed") return agentText("externalChats.writeFailed");

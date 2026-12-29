@@ -76,7 +76,9 @@ test.afterEach(() => {
 });
 
 const view = (page: Page) => page.locator("[data-messages-chat]");
-const composer = (page: Page) => view(page).locator("[data-agent-composer] [contenteditable='true']");
+/** 场景模式的写作景里对话画在写作搭子里，消息视图不画。 */
+const companion = (page: Page) => page.locator("[data-writing-companion]");
+const composer = (page: Page, inside = view(page)) => inside.locator("[data-agent-composer] [contenteditable='true']");
 /** 会话面板默认不在布局里，经命令打开；对话与它同在右栏，打开一个就盖住另一个。 */
 async function openSessions(page: Page): Promise<void> {
     await page.keyboard.press("Control+Shift+P");
@@ -88,12 +90,12 @@ const chapter = (): Promise<string> => readFile(join(projectDir, "chapter.md"), 
 const stream = (page: Page) => view(page).locator("[data-agent-stream]");
 const AGENT_NAMES: Readonly<Record<ExternalRuntime, string>> = {codex: "Codex", antigravity: "Antigravity"};
 
-async function talkWith(page: Page, engine: ExternalRuntime): Promise<void> {
+async function talkWith(page: Page, engine: ExternalRuntime, inside = view(page)): Promise<void> {
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type(`和 ${AGENT_NAMES[engine]} 说话`);
     await page.getByRole("option", {name: `和 ${AGENT_NAMES[engine]} 说话`}).first().click();
-    await expect(view(page)).toBeVisible();
-    await expect(composer(page)).toBeFocused();
+    await expect(inside).toBeVisible();
+    await expect(composer(page, inside)).toBeFocused();
 }
 /** 用户的路：命令面板里“和 Codex 说话”，主对话里开一场选好它的模型的新对话。 */
 async function openCodex(page: Page): Promise<void> {
@@ -102,13 +104,13 @@ async function openCodex(page: Page): Promise<void> {
     await talkWith(page, "codex");
 }
 let windows = 0;
-/** 独立视图还在时建的那种外部对话：没有承载它的会话。现在的界面建不出来，经远程合同建。 */
+/** 独立视图还在时、在这本作品里建的那种外部对话：没有承载它的会话。现在的界面建不出来，经远程合同建。 */
 async function legacyChat(title: string, runtime: ExternalRuntime): Promise<string> {
     windows += 1;
     const other = await openTestWindow(`${new URL(server.url).origin}/`, `legacy-${String(windows)}`);
     try {
         const chats = other.remote.use(externalChatsContract);
-        const created = await chats.create({project: null, runtime});
+        const created = await chats.create({project: "book", runtime});
         if (!created.ok) throw new Error(created.code);
         const {chat} = created.value;
         for (const result of [await chats.rename({chat, title}), await chats.send({chat, text: `${title}的第一句`})]) if (!result.ok) throw new Error(result.code);
@@ -171,7 +173,7 @@ test("没登录：写清楚怎么办；登录后点重新检测，提示收起�
     await expect(view(page)).toContainText("第 1 句");
 });
 
-test("引擎在设置里关着：命令照样打开对话并写明已关，“去设置开启”落到它的那一段，不起它的进程", async ({page}) => {
+test("引擎在设置里关着：命令照样打开对话并写明已关，发不出去，“去设置开启”落到它的那一段，不起它的进程", async ({page}) => {
     const file = join(stateRoot, "settings.json");
     const enabled = page.locator("[data-codex-page='antigravity'] [data-codex-enable-switch]");
     await page.goto(new URL("/?project=book", server.url).href);
@@ -185,10 +187,13 @@ test("引擎在设置里关着：命令照样打开对话并写明已关，“�
 
     const started = (await agy.requests("initialize")).length;
     await talkWith(page, "antigravity");
-    const toast = page.locator("[data-notification-stack] [role='status']").filter({hasText: "Antigravity"});
-    await expect(toast).toBeVisible();
+    const card = view(page).locator("[data-notice-card]");
+    await expect(card).toContainText("Antigravity 停用着");
+    await page.keyboard.insertText("在吗");
+    await page.keyboard.press("Enter");
+    await expect(composer(page)).toContainText("在吗");
     expect(await agy.requests("initialize")).toHaveLength(started);
-    await toast.getByRole("button").first().click();
+    await card.getByRole("button", {name: "去设置开启"}).click();
     await expect(settingsWindow(page).locator("[data-codex-page='antigravity']")).toBeVisible();
     await enabled.click();
     await expect.poll(async () => JSON.parse(await readFile(file, "utf8"))["nbook.agent/antigravityEnabled"] !== false).toBe(true);
@@ -233,7 +238,9 @@ test("场景模式里经命令面板打开；没看着时答完的有角标，�
     await codex.behave({delayMs: 800});
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-mode-ready", "true");
-    await talkWith(page, "codex");
+    await talkWith(page, "codex", companion(page));
+    // 搭子已经展开着再来一次：焦点从命令面板回到输入框。
+    await talkWith(page, "codex", companion(page));
     await enterIdeMode(page);
     // 前面的用例可能留下关页面之后才答完的对话，所以比的是多出来的这一场。
     const unread = async (): Promise<number> => Number(/(\d+) 条新消息/u.exec(await page.locator("[data-workbench-status-bar]").textContent() ?? "")?.[1] ?? "0");

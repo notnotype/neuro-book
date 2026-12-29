@@ -127,6 +127,7 @@ import {createModelConnect, hasAnyModel, hasModelOf} from "./model-gate";
 import {createCodexStatus} from "./codex-status";
 import {engineConnected, externalAgentRow, externalModelKey, externalModels} from "./external-models";
 import type {ExternalEngine} from "./external-models";
+import {createPendingFocus} from "./pending-focus";
 import {createUnifiedHost} from "./unified-host";
 import type {ExternalSetupAction, UnifiedHost} from "./unified-host";
 import type {ConnectOrigin} from "./model-gate";
@@ -711,7 +712,7 @@ export const agentBrowserPlugin: PluginDefinition = {
              * 交接，先挂新的、后卸旧的或反过来）：每个实例在自己的 `setup` 里取一个函数 ref，各记各的，卸掉哪个删哪个，用最后挂上的。
              * 没有画着的对话时命令先揭示消息视图，要插的文字留在 `pendingReference`，消息视图的对话挂上时取走。
              */
-            /** `revealAndFocus` 只有消息视图有（MessagesHost）：搭子与页面上的对话没有揭示通道。 */
+            /** `revealAndFocus` 只有消息视图（MessagesHost）与写作搭子有：页面与书房里的对话没有揭示通道。 */
             /** `composerReady`：输入框没被盖住（响应式），只有消息视图与搭子有。 */
             type ComposerHandle = {insertIntoComposer(text: string): boolean; composerReady?(): boolean; revealAndFocus?(settled?: Promise<unknown>): void};
             const composers = new Map<ConversationPosition, readonly ComposerHandle[]>();
@@ -724,6 +725,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             const pageVisibility = createVisibilityTracker();
             const deskVisibility = createVisibilityTracker();
             const composerAt = (position: ConversationPosition): ComposerHandle | undefined => composers.get(position)?.at(-1);
+            const viewFocus = createPendingFocus({current: () => composerAt("view"), expire: (run) => clock.schedule(run, FOCUS_WORK_WITHIN_MS)});
             let pendingReference: string | null = null;
             /** 插不进时（输入框只读、被盖住或藏着）告诉用户：资源管理器的右键只把命令的失败记进诊断。 */
             const notInserted = (): CommandResult<null> => {
@@ -777,7 +779,9 @@ export const agentBrowserPlugin: PluginDefinition = {
                     if (mine === null) return;
                     composers.set(position, [...(composers.get(position) ?? []), mine]);
                     composersChanged.value += 1;
-                    if (position === "view") insertPending(mine);
+                    if (position !== "view") return;
+                    insertPending(mine);
+                    viewFocus.mounted(mine);
                 };
             };
             const focusedHost = computed((): UnifiedHost | null => {
@@ -934,7 +938,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             /**
              * “会话”视图里选了、新建了会话（conversation.md 输出 57 的“打开”、82）：消息视图走它自己的揭示通道，揭示完焦点交给输入框。
              * 新建时等消息视图的宿主换下 `created.from`（最多 `FOCUS_WORK_WITHIN_MS`）再给：换之前给的焦点会跟着旧的输入框丢掉。
-             * 写作搭子占着 `view` 位置时没有消息视图的通道，只揭示。
+             * 消息视图还没画出来时没有通道，只揭示。
              */
             function openedFromGroups(created: {readonly from: string | null} | null): void {
                 const messages = composerAt("view");
@@ -1249,6 +1253,9 @@ export const agentBrowserPlugin: PluginDefinition = {
                     openExternalSettings: () => openSettings({section: EXTERNAL_SECTION, layer: "user"}),
                     notify: (message) => void notifications.notify({tone: "warning", message}),
                     report: (code, message) => report(code, message),
+                    // 写作搭子与消息视图是同一个位置的两种画法，哪个露着都算。
+                    viewVisible: position === "view" ? computed(() => viewVisibility.visible.value || companionVisibility.visible.value)
+                        : position === "page" ? pageVisibility.visible : deskVisibility.visible,
                     pageVisible,
                 });
                 if (browser.location?.pathname.startsWith("/lab") !== true) {
@@ -1745,6 +1752,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             onBeforeUnmount(() => deskHandle.detach());
                             return () => h(DeskCompanion, {
                                 providers: providers.value,
+                                externalUnread: (id: string) => conversations.sessionUnread(id),
                                 activity: activity.items.value,
                                 hasModel: hasModel.value,
                                 host,
@@ -1811,6 +1819,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                                     host,
                                     opener: messagesOpener(),
                                     providers: providers.value,
+                                    externalUnread: (id: string) => conversations.sessionUnread(id),
                                     hasModel: hasModel.value,
                                     modelConnect,
                                     reveal: revealMessages,
@@ -1984,7 +1993,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 return shown.ok ? {ok: true, value: hostAt(lastPosition === "page" ? "page" : "view")} : shown;
             };
             const done = {ok: true, value: null} as const;
-            /** 在消息视图里新开一场、选好这家的模型。这家用不了时照样开好，输入框上方的纸签或通知给出下一步。 */
+            /** 在消息视图里新开一场、选好这家的模型。这家用不了、在设置里关着时照样开好，下一步写在输入框上方的纸签里。 */
             const talkWith = async (engine: ExternalRuntime): Promise<CommandResult<null>> => {
                 ensureStarted();
                 messagesOpener().cancel();
@@ -1992,13 +2001,9 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
                 if (!shown.ok) return shown;
                 if (!started) return {ok: false, code: "execution-error", reason: agentText("externalChats.noSession")};
-                composerAt("view")?.revealAndFocus?.();
+                viewFocus.request();
+                // 关着的不去问它：问就会启动它的进程。
                 if (settings.get(engine === "antigravity" ? agentSettings.settings.antigravityEnabled : agentSettings.settings.codexEnabled)) externalStatuses[engine].ensure();
-                else void notifications.notify({
-                    tone: "warning",
-                    message: agentText("externalChats.handoff.disabled.title", {agent: EXTERNAL_RUNTIME_META[engine].name}),
-                    action: {label: agentText("externalChats.handoff.disabled.enable"), run: () => openSettings({section: engine === "antigravity" ? ANTIGRAVITY_SECTION : CODEX_SECTION, layer: "user"})},
-                });
                 return done;
             };
             const commandImplementations: Record<string, CommandImplementation> = {

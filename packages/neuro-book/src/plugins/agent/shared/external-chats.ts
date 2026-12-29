@@ -296,13 +296,13 @@ const methods = {
         input: Type.Object({project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]), runtime: Type.Optional(ExternalRuntimeSchema), pick: Type.Optional(PickInput), botId: Type.Optional(OwnerName), caller: Type.Optional(OwnerName)}, {additionalProperties: false}),
         output: ById,
         effect: "write",
-        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail, "bot-not-found": NoDetail},
+        errors: {...Stopping, ...WriteFailed, "project-not-found": NoDetail, "bot-not-found": NoDetail, "engine-disabled": NoDetail},
     },
     send: {
         input: SendInput,
         output: None,
         effect: "write",
-        errors: {...NotFound, ...Stopping, ...WriteFailed, "running": NoDetail, "archived": NoDetail, "invalid-attachment": NoDetail},
+        errors: {...NotFound, ...Stopping, ...WriteFailed, "running": NoDetail, "archived": NoDetail, "invalid-attachment": NoDetail, "engine-disabled": NoDetail},
     },
     /** 换这场对话的模型与思考等级，下一轮起用；在跑时也能换。 */
     configure: {input: Type.Object({...Chat, pick: PickInput}, {additionalProperties: false}), output: None, effect: "write", errors: {...NotFound, ...WriteFailed}},

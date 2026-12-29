@@ -44,6 +44,8 @@ export interface Position {
     unhealthy(runtime: ExternalRuntime, code: "not-logged-in" | null): void;
     /** 窗口里看到这个引擎在设置里关着。服务端的那一份另外写设置。 */
     turnOff(runtime: ExternalRuntime): void;
+    /** 视图藏起来或露出来；对话组件不卸载。 */
+    show(visible: boolean): void;
 }
 let windows = 0;
 /** 一个对话位置。`drafts` 与 `recent` 传同一份就是重新打开页面。 */
@@ -110,6 +112,7 @@ export async function openPosition(serverUrl: string, {builtin = true, models = 
         skills: {selected: () => undefined, address: () => null}, ownerRoots: new Map(), picks,
         report: fail,
     });
+    const viewVisible = shallowRef(true);
     const host = createUnifiedHost({
         native,
         createLane: (lane) => createExternalChats({
@@ -142,7 +145,7 @@ export async function openPosition(serverUrl: string, {builtin = true, models = 
         openExternalSettings: () => void setups.push("settings"),
         notify: (message) => void notices.push(message.key),
         report: fail,
-        pageVisible: shallowRef(true),
+        viewVisible, pageVisible: shallowRef(true),
     });
     await Promise.all([approvals.start(stop.signal), host.start(stop.signal)]);
     const giveBack = host.borrow();
@@ -162,6 +165,9 @@ export async function openPosition(serverUrl: string, {builtin = true, models = 
         archive: (chat) => chatsRemote.archive({chat, archived: true}),
         turnOff: (runtime) => {
             off.value = new Set([...off.value, runtime]);
+        },
+        show: (visible) => {
+            viewVisible.value = visible;
         },
         unhealthy: (runtime, code) => {
             broken.value = code === null ? {} : {[runtime]: code};
