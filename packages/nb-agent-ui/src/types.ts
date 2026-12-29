@@ -149,7 +149,18 @@ export type AssistantMessageView = {
 };
 
 /** `reloaded`、`context_cleared`：重取开场、清空上下文的线（ui/agent-conversation-view.md 的“消息”），没有正文。 */
-export type SystemMessageSource = "prompt" | "reminder" | "compaction" | "branch_summary" | "custom" | "reloaded" | "context_cleared";
+export type SystemMessageSource = "prompt" | "reminder" | "compaction" | "branch_summary" | "custom" | "reloaded" | "context_cleared" | "model_switch";
+
+/** 聊到一半换过模型的一道轻痕（`model_switch`）：宿主按自己的记录给，视图只画。 */
+export type ModelSwitchView = {
+    /** 换到的模型的显示名与图标。 */
+    model: string;
+    icon?: ComposerIcon;
+    /** 下面的一行小字，例如带过去的是什么；不给就只有一行。 */
+    note?: Text;
+    /** 能换回的那个模型：点“换回”发 `model.set`。不给时没有“换回”。 */
+    back?: {modelKey: string; label: string};
+};
 
 /** 一次压缩的详情（`compaction` 分隔线展开后看到的）：数字与字符串，宿主和适配器各自填，视图自己配文案。 */
 export type CompactionView = {
@@ -183,8 +194,12 @@ export type SystemMessageView = {
      * （ui/agent-conversation-view.md 的“分轮视图”）。其它来源不读它。
      */
     modelVisible?: boolean;
+    /** 为真时分轮视图不单独画这一条（例如 bot 聊天里已并入“派出去的活”折叠条的后台回执），原始视图照常显示。 */
+    hiddenInTurns?: boolean;
     /** `source` 是 `compaction` 时的详情；没有时分隔线只有摘要。 */
     compaction?: CompactionView;
+    /** `source` 是 `model_switch` 时的内容。 */
+    modelSwitch?: ModelSwitchView;
 };
 
 export type ErrorMessageView = {
@@ -234,6 +249,26 @@ export type SessionView = {
     identity?: {name: string; avatar?: string};
 };
 
+/** 模型用不了或发话出错时，眉区里供一键切换后继续发话的可用模型推荐项。 */
+export type ComposerModelAlternativeView = {
+    modelKey: string;
+    label: string;
+    icon?: ComposerIcon;
+};
+
+/**
+ * 输入框顶部的内嵌模型故障与快速切换眉区：既承接配置解析失败（`availability.status === "profile-unavailable"`），
+ * 也承接发话后遇到的密钥被拒、额度用完等模型故障（`composer.fault`）。输入框保持可编辑、草稿与附件原样保留，仅停用发送。
+ */
+export type ComposerModelFaultView = {
+    tone?: "warning" | "danger";
+    title?: string;
+    message: string;
+    icon?: string;
+    actions: Array<{id: string; label: string}>;
+    alternatives?: ComposerModelAlternativeView[];
+};
+
 export type AvailabilityStatus = "ready" | "loading" | "empty" | "unselected" | "archived" | "profile-unavailable" | "load-error";
 
 export type AvailabilityView = {
@@ -242,9 +277,11 @@ export type AvailabilityView = {
     message: string;
     /** 可执行的恢复动作；点击发出 `availability.act`。 */
     actions: Array<{id: string; label: string}>;
-    /** 提示卡的标题与图标（`profile-unavailable` 画成提示卡，见 AgentNoticeCard.md）；标题也是输入框的占位。 */
+    /** 故障眉区的标题、图标、语调与推荐可用模型（`profile-unavailable` 画成输入框顶部内嵌眉区，见 AgentNoticeCard.md）。 */
     title?: string;
     icon?: string;
+    tone?: "warning" | "danger";
+    alternatives?: ComposerModelAlternativeView[];
 };
 
 export type InteractionView = {
@@ -280,6 +317,8 @@ export type InteractionView = {
     canOpenTree?: boolean;
     /** 宿主有管理模型的地方（例如设置页）：为真时模型下拉的末尾有“管理模型…”，发出 `model.manage`。 */
     canManageModels: boolean;
+    /** 宿主另有管理外部 Agent 的地方：为真时“管理”点开是两项，另一项发出 `model.manageExternal`。 */
+    canManageExternal?: boolean;
     /** 宿主支持的触发字符；不给时登记的都算。宿主没做的（例如还没有 Skill 时的 `$`）不打开空菜单。 */
     triggers?: readonly string[];
     /** 宿主支持的输入框命令名（不含 `/`）；不给时登记的命令都显示。宿主没做的命令不进菜单，免得发出去没有反应。 */
@@ -375,8 +414,8 @@ export type PendingInputSource = {sessionId: string; name: string; icon: string;
 export type PendingInputCommon = {
     source?: PendingInputSource;
     async?: true;
-    /** 嵌套调用的事项（例如 eval 的代码里调的写工具）：`tool` 是外层工具显示给用户的名字，向导标题写明是它里面的调用。 */
-    within?: {tool: string};
+    /** 嵌套调用的事项（例如 eval 的代码里调的写工具）：`tool` 是外层工具显示名，`toolId` 是外层完整工具 id，避免第三方外层工具按短名冒充内置工具。 */
+    within?: {tool: string; toolId?: string};
 };
 
 /**
@@ -482,7 +521,28 @@ export type ComposerIcon =
     | {kind: "url"; src: string; fallback?: string};
 
 /** 模型库里的一组（服务商）。模型行只带 `groupId`，组的名字与图标在这里写一次。 */
-export type ComposerGroupView = {id: string; name: string; icon?: ComposerIcon};
+export type ComposerGroupView = {
+    id: string;
+    name: string;
+    icon?: ComposerIcon;
+    /** 整组都用不了的原因（例如没有密钥），写在组头上；组里的模型仍列在原位。 */
+    unavailable?: string;
+    /**
+     * 模型从哪来：`provider` 是接进宿主的服务商（缺省），`external` 是本机的外部 Agent 程序。有一组是 `external` 时，
+     * 全部模型页按来路分成两块。
+     */
+    origin?: "provider" | "external";
+    /**
+     * 这一组此刻挑不了模型（没安装、没登录、清单没取到）：组里不列模型，改写这句话与一个动作。没有模型的组靠它留在原位。
+     * 点了动作发 `model.groupAct`，浮层不关；宿主要带用户去别处时自己处理。
+     */
+    notice?: {text: string; tone?: "warning" | "neutral"; action?: {id: string; label: string}};
+};
+
+/**
+ * 思考滑杆背后的动画样式：`armillary` 星渊天仪（缺省）、`star-river` 星轨聚能、`eclipse` 日冕望渊。
+ */
+export type ComposerThinkingStyle = "armillary" | "star-river" | "eclipse";
 
 /**
  * 思考档的状态（选择器与角色页共用的语义）：模型的能力、档位、当前显示的档与它的来源。缺省时选择器按 `thinkingLevels` 与
@@ -516,13 +576,17 @@ export type ComposerModelView = {
     group?: string;
     /** 分组键（服务商 id）：宿主给了 `ComposerView.groups` 时按它分组并取组的名字与图标，同名的两家分得开。 */
     groupId?: string;
-    /** 用不了的原因（例如密钥没有设置）；有它时这一项灰掉、不能选，悬停看原因。 */
+    /** 用不了的原因（例如密钥没有设置）；有它时这一项灰掉、不能选，原因写在行里。 */
     unavailable?: string;
+    /** 模型本身是好的，只是这场对话换不过去（原因由宿主写）：同样灰掉、不能选，但不当作出错来画。 */
+    locked?: string;
     /** 下面三项只在给了 `roles` 的选择器里显示。 */
     contextWindow?: number | null;
     reasoning?: boolean;
     /** 每百万 token 的输入、输出单价。 */
     price?: {input: number; output: number} | null;
+    /** 不按 token 计价时写在单价的位置，例如“订阅含”；有它时不看 `price`。 */
+    priceText?: string;
 };
 
 /** 模型角色（`roles` 非空时输入框用带角色的选择器）。 */
@@ -531,10 +595,16 @@ export type ComposerRoleView = {
     key: string;
     name: string;
     axis: "gradient" | "specialist";
+    /** 这个角色干什么用，一句话。 */
+    description?: string;
+    /** “跟随默认”用的就是它：标一个“默认”，选它等于回到跟随。 */
+    isDefault?: boolean;
     /** 绑定的模型的显示名；没绑定时为 null。 */
     modelLabel: string | null;
     /** 用不了的原因。仍然能选：选了之后输入框说明原因，绑定好了就能用。 */
     unavailable?: string;
+    /** 这场对话换不到角色上（原因由宿主写）：灰掉、不能选。 */
+    locked?: string;
     /** 角色自己的图标（内置角色有缺省图标，自建的可以挑）；缺省时选择器画通用图标。 */
     icon?: ComposerIcon;
     /** 绑定的模型的服务商图标。 */
@@ -552,6 +622,33 @@ export type ComposerApprovalOption = {
     danger?: boolean;
 };
 
+/** 换模型走到了哪一步。`text` 都是宿主写好的一句（`running` 与 `approval` 当标题用，句末不加标点），阶段是真实发生的事，不带百分比。 */
+export type ComposerHandoffStep =
+    | {kind: "confirm"}
+    /** 正在回复：等说完再换，或停下马上换。 */
+    | {kind: "running"; text: Text}
+    /** 有等批准的事项：先去处理，或撤下再换。 */
+    | {kind: "approval"; text: Text}
+    /** 选了停下或撤下，在等它真正收口。 */
+    | {kind: "settling"; text: Text}
+    | {kind: "moving"; text: Text; cancelling?: boolean}
+    /** `fix` 是一步修复动作的字（去登录、看额度……）；不给就没有这个按钮。 */
+    | {kind: "failed"; title: Text; reason: Text; fix?: Text};
+
+/** 聊到一半换到另一条来路的模型：画成输入框上方的一张浮签（AgentModelHandoff.md）。 */
+export type ComposerHandoffView = {
+    /** 要换到的模型。 */
+    to: {name: string; icon?: ComposerIcon};
+    /** 确认时跟在标题后面的一句：还是谁，或换去的是哪条来路。 */
+    tag: Text;
+    /** 什么留在原地、什么带过去，合成一句。 */
+    note: Text;
+    step: ComposerHandoffStep;
+};
+
+/** 浮签上点了什么；`unqueue` 是输入框上方“说完后自动换用”的取消。 */
+export type ComposerHandoffChoice = "back" | "confirm" | "wait" | "stop" | "review" | "withdraw" | "cancel" | "retry" | "fix" | "unqueue";
+
 export type ComposerView = {
     models: ComposerModelView[];
     modelKey: string | null;
@@ -566,6 +663,15 @@ export type ComposerView = {
     effort?: ComposerEffortView;
     /** 模型库的分组；不给时按每个模型的 `group` 名分组。 */
     groups?: ComposerGroupView[];
+    /** 标过星的与最近用过的模型（`models` 的 key，新的在前），排在全部模型页的最前面；不给时没有标星。 */
+    handy?: {starred: readonly string[]; recent: readonly string[]};
+    thinkingStyle?: ComposerThinkingStyle;
+    /** 高、极高与最高档的星辉漫过整个选模型浮层；缺省关着，列表文字更清楚。 */
+    thinkingLush?: boolean;
+    /** 正在换模型：不为 null 时选模型浮层自己打开，画换模型的那一页。 */
+    handoff?: ComposerHandoffView | null;
+    /** 定了等这一轮说完再换：输入框上方一条，写要换到谁，能取消。 */
+    handoffQueued?: {model: string; icon?: ComposerIcon} | null;
     /** 第一项是普通模式；不是第一项时模式按钮用强调色。 */
     modes: ComposerModeView[];
     mode: string;
@@ -581,6 +687,8 @@ export type ComposerView = {
     notice?: Text;
     /** 宿主当前禁止发送的原因（例如草稿含图片但所选引擎或模型不支持看图）：保持输入框可编辑、模型可切换，仅停用发送。 */
     sendBlockedReason?: Text;
+    /** 发话后遇到密钥被拒、额度用完等模型故障时的内嵌眉区；与 `profile-unavailable` 共用同一块眉区，不锁输入框、仅停用发送。 */
+    fault?: ComposerModelFaultView | null;
     /**
      * 排队的话（ui/agent-conversation-view.md 的排队区）。没有 `author` 的是用户自己的；`editable` 缺省为真；`held` 表示留着，
      * 原因文案由宿主写好。
@@ -813,10 +921,17 @@ export type BuiltinAgentViewAction =
     // 运行设置
     | {type: "mode.set"; mode: string}
     | {type: "model.set"; modelKey: string}
+    /** 把模型标为常用，或取消。 */
+    | {type: "model.star"; modelKey: string; starred: boolean}
     | {type: "thinking.set"; level: string}
     /** 回到“跟随”：不再明确选档，用角色或模型的默认档。 */
     | {type: "thinking.reset"}
     | {type: "model.manage"}
+    | {type: "model.manageExternal"}
+    /** 换模型的浮签（`ComposerView.handoff`）与“说完后自动换用”的按钮。`review` 另由视图带到等批准的地方。 */
+    | {type: "model.handoff"; choice: ComposerHandoffChoice}
+    /** 点了一组里的动作（`ComposerGroupView.notice.action`）。 */
+    | {type: "model.groupAct"; groupId: string; action: string}
     | {type: "runtime.reset"}
     // 提问
     | {
@@ -1094,9 +1209,9 @@ export type AgentDelegatesView = {
     readonly detail: (AgentWorkDetailView & {readonly asks: readonly PendingInputView[]}) | null;
 };
 
-/** 委托单发出的动作：看一件、停掉、再试、追问同 `work.*`；`input.submit` 是确认卡的答复。 */
+/** 委托单发出的动作：看一件、停掉、再试、在会话里看、追问同 `work.*`；`input.submit` 是确认卡的答复。 */
 export type AgentDelegatesAction =
-    | Extract<BuiltinAgentViewAction, {type: "work.show" | "work.stop" | "work.again" | "work.openSession" | "work.followUp" | "input.submit"}>
+    | Extract<BuiltinAgentViewAction, {type: "work.show" | "work.stop" | "work.again" | "work.openSession" | "work.viewInSessions" | "work.followUp" | "input.submit"}>
     | {readonly type: "delegates.openChat"; readonly sessionId: string}
     | {readonly type: "delegates.retry"};
 

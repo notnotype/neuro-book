@@ -5,10 +5,10 @@
  *   已有的一行只写改过的字段，“清除记录”去掉这一行（剧情里记成从这里起不再有，初始的从初值里拿掉）；若角色尚未启用 `nbook.plot.knowing` 模块或缺少显式行，保存时先补上空模块、再从所选位置记这一条（两条修订）；
  * - `plan`：为该秘密新建揭示讲述（细纲讲述）或挂接待定决策。
  */
-import {computed, shallowRef, watch} from "vue";
+import {computed, nextTick, shallowRef, useTemplateRef, watch} from "vue";
 
 import type {ChapterItem, Decision, Entry, EntryOp, Mark, ReadPosition, StoryChangeDraft, TellingDraft} from "@notnotype/nb-canon/schema";
-import {Button, Field, Input, Popover, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, Field, Input, Popover, Select} from "@notnotype/nb-ui/components";
 
 import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure} from "nbook/plugins/canon/shared/contracts";
@@ -76,6 +76,15 @@ const note = shallowRef("");
 
 /* ---------- 揭示 / 决策表单 ---------- */
 const planTab = shallowRef<"reveal" | "decision">("reveal");
+const popoverBody = useTemplateRef<HTMLElement>("popoverBody");
+const goPlanTab = (next: "reveal" | "decision"): void => {
+    if (planTab.value === next) return;
+    planTab.value = next;
+    error.value = "";
+    void nextTick(() => {
+        popoverBody.value?.querySelector<HTMLElement>(next === "decision" ? "[data-knowing-back-reveal]" : "[data-knowing-enter-decision]")?.focus({preventScroll: true});
+    });
+};
 const revealChapter = shallowRef("");
 const revealMode = shallowRef<"hint" | "explicit">("hint");
 const revealAnchor = shallowRef("");
@@ -210,10 +219,6 @@ const scopeOptions = computed(() => {
         {value: "initial", label: text("secrets.scopeInitial")},
     ];
 });
-const planTabOptions = computed(() => [
-    {value: "reveal", label: text("secrets.planTabReveal")},
-    {value: "decision", label: text("secrets.planTabDecision")},
-]);
 const revealModeOptions = computed(() => [
     {value: "hint", label: text("secrets.revealModeHint")},
     {value: "explicit", label: text("secrets.revealModeExplicit")},
@@ -459,7 +464,7 @@ const savePlan = async (): Promise<void> => {
         content-class="w-80 select-text"
         @update:open="(v: boolean) => { if (!saving) emit('update:open', v); }"
     >
-        <div v-if="props.target !== null" class="flex flex-col gap-3 text-[length:var(--text-xs)]" data-knowing-popover>
+        <div v-if="props.target !== null" ref="popoverBody" class="flex flex-col gap-3 text-[length:var(--text-xs)]" data-knowing-popover>
             <p class="text-[length:var(--text-sm)] font-medium text-[var(--text-main)]">{{ popoverLabel }}</p>
 
             <div v-if="props.stale" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--status-warning)]" data-popover-stale>
@@ -500,7 +505,6 @@ const savePlan = async (): Promise<void> => {
             </template>
 
             <template v-else>
-                <SegmentedControl size="sm" :options="planTabOptions" :model-value="planTab" @update:model-value="(v) => (planTab = v as 'reveal' | 'decision')" />
                 <template v-if="planTab === 'reveal'">
                     <Field :label="text('secrets.revealChapterLabel')">
                         <Select size="sm" :disabled="readOnly || saving" :options="chapterOptions" :model-value="revealChapter" data-reveal-chapter @update:model-value="(v: string) => (revealChapter = v)" />
@@ -513,6 +517,19 @@ const savePlan = async (): Promise<void> => {
                     </Field>
                 </template>
                 <template v-else>
+                    <div class="knowing-subhead" data-knowing-decision-head>
+                        <button
+                            type="button"
+                            class="knowing-back nb-ui-focus-ring"
+                            data-knowing-back-reveal
+                            @click="goPlanTab('reveal')"
+                        >
+                            <span class="i-lucide-arrow-left size-3.5 shrink-0" aria-hidden="true" />
+                            <span>{{ text("secrets.planTabReveal") }}</span>
+                        </button>
+                        <span class="text-[var(--text-muted)]" aria-hidden="true">/</span>
+                        <span class="min-w-0 truncate font-[var(--weight-strong)] text-[var(--text-main)]">{{ text("secrets.planTabDecision") }}</span>
+                    </div>
                     <Field :label="text('secrets.decisionTextLabel')">
                         <Input size="sm" :disabled="readOnly || saving" :placeholder="text('secrets.decisionTextPlaceholder')" :model-value="decisionText" data-secret-decision-text @update:model-value="(v: string) => (decisionText = v)" />
                     </Field>
@@ -533,7 +550,77 @@ const savePlan = async (): Promise<void> => {
                     <Button size="sm" variant="ghost" :disabled="saving" @click="emit('update:open', false)">{{ text("decisions.cancel") }}</Button>
                     <Button size="sm" :disabled="readOnly || saving || props.stale" data-secret-plan-save @click="savePlan">{{ text("decisions.save") }}</Button>
                 </div>
+                <div v-if="planTab === 'reveal'" class="border-t border-[var(--divider)] pt-2.5">
+                    <button
+                        type="button"
+                        class="knowing-drill nb-ui-focus-ring"
+                        data-knowing-enter-decision
+                        @click="goPlanTab('decision')"
+                    >
+                        <span class="i-lucide-circle-help size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                        <span class="min-w-0 flex-1 truncate text-left">{{ text("secrets.planTabDecision") }}</span>
+                        <span class="i-lucide-chevron-right size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    </button>
+                </div>
             </template>
         </div>
     </Popover>
 </template>
+
+<style scoped>
+.knowing-drill {
+    display: flex;
+    width: 100%;
+    min-height: 30px;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: var(--border-w) solid var(--divider);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+.knowing-drill:hover,
+.knowing-drill:focus-visible {
+    border-color: var(--border-color);
+    background: var(--overlay-item-active);
+    color: var(--text-main);
+}
+.knowing-subhead {
+    display: flex;
+    min-height: 26px;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 6px;
+    border-bottom: var(--border-w) solid var(--divider);
+}
+.knowing-back {
+    display: inline-flex;
+    min-height: 24px;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-left: -4px;
+    padding: 2px 6px;
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+.knowing-back:hover,
+.knowing-back:focus-visible {
+    background: var(--overlay-item-active);
+    color: var(--text-main);
+}
+</style>

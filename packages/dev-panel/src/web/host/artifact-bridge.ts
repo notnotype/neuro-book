@@ -98,12 +98,31 @@ export function acceptPageComment(input: {questions: readonly QuestionState[]; d
     return {draft: {...input.draft, comments: nextComments, commenting: nextCommenting}};
 }
 
+/** 页面贴图时可选携带的输入框光标提示（Item 206）。 */
+export type PageAttachmentCursor = {
+    field?: "value" | "comment";
+    selectionStart?: number;
+    selectionEnd?: number;
+    followLast?: boolean;
+};
+
 /**
  * 页面里贴了一张图（事项 #86）：合格就返回要上传的文件与它附在哪（题号，或 null 表示备注），不合格返回原因。
  * 只收附在这一版里待答的题或备注上的图（已答的题在侧栏“改答”时再贴），表单只读时不收；种类与大小先按声明查一道，
  * 上传时服务端再按文件头认一遍。
  */
-export function acceptPageAttachment(input: {questions: readonly QuestionState[]; disabledReason: string | null; id: unknown; name: unknown; mime: unknown; data: unknown}): {questionId: string | null; file: File} | {rejected: string} {
+export function acceptPageAttachment(input: {
+    questions: readonly QuestionState[];
+    disabledReason: string | null;
+    id: unknown;
+    name: unknown;
+    mime: unknown;
+    data: unknown;
+    field?: unknown;
+    selectionStart?: unknown;
+    selectionEnd?: unknown;
+    followLast?: unknown;
+}): {questionId: string | null; file: File; cursor: PageAttachmentCursor} | {rejected: string} {
     if (input.disabledReason !== null) return {rejected: `表单现在只读：${input.disabledReason}`};
     if (input.id !== null && typeof input.id !== "string") return {rejected: "题号不是字符串或 null"};
     if (typeof input.id === "string" && !groupQuestions(input.questions).pending.some((entry) => entry.question.id === input.id)) return {rejected: `${input.id} 不是这一版里待答的题`};
@@ -114,7 +133,20 @@ export function acceptPageAttachment(input: {questions: readonly QuestionState[]
     if (mime !== "" && !Object.hasOwn(ATTACHMENT_TYPES, mime)) return {rejected: `不收 ${mime}：只能附 PNG、JPEG、WebP 或 GIF 图片`};
     if (data.byteLength === 0 || data.byteLength > MAX_ATTACHMENT_BYTES) return {rejected: data.byteLength === 0 ? "图片是空文件" : `图片超过 ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB`};
     const name = typeof input.name === "string" && input.name.trim() !== "" ? input.name.slice(0, 300) : "页面里贴的图片";
-    return {questionId: input.id as string | null, file: new File([data], name, {type: mime})};
+    const field = input.field === "value" || input.field === "comment" ? input.field : undefined;
+    const selectionStart = typeof input.selectionStart === "number" && Number.isInteger(input.selectionStart) && input.selectionStart >= 0 ? input.selectionStart : undefined;
+    const selectionEnd = typeof input.selectionEnd === "number" && Number.isInteger(input.selectionEnd) && input.selectionEnd >= 0 ? input.selectionEnd : undefined;
+    const followLast = input.followLast === true ? true : undefined;
+    return {
+        questionId: input.id as string | null,
+        file: new File([data], name, {type: mime}),
+        cursor: {
+            ...(field !== undefined ? {field} : {}),
+            ...(selectionStart !== undefined ? {selectionStart} : {}),
+            ...(selectionEnd !== undefined ? {selectionEnd} : {}),
+            ...(followLast ? {followLast} : {}),
+        },
+    };
 }
 
 /**
@@ -382,7 +414,7 @@ export type ArtifactBridgeOptions = {
     /** 页面调用 `nbdev.stage.openFullscreen` 时触发；由宿主校验并打开全屏预览层。 */
     onOpenFullscreen?: (target: {path: string; title: string | null}) => void;
     /** 页面里贴了一张图且校验通过（`acceptPageAttachment`）：宿主上传，传好的写进草稿；可选，没给时页面贴的图丢掉。 */
-    onAttach?: (questionId: string | null, file: File) => void;
+    onAttach?: (questionId: string | null, file: File, cursor: PageAttachmentCursor) => void;
     /** 页面汇报找不到目标元素的标注 id（按页面键分区）。 */
     onMissingChange?: (page: string | null, missingIds: string[]) => void;
     /** 用户在页内按 Esc 退出标注模式。 */
@@ -410,6 +442,7 @@ export type ArtifactBridgeHandle = {
     setAnnotateMode: (active: boolean, opts?: {focus?: boolean}) => void;
     revealAnnotation: (id: string, page?: string | null) => void;
     notifyLightboxClosed: () => void;
+    notifyAttachInserted: (id: string | null, field: "value" | "comment" | "note", value: string, caret: number) => void;
 };
 
 /**
@@ -680,12 +713,23 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
 
         if (data.type === "nbdev:attach") {
             if (!options.onAttach) return;
-            const outcome = acceptPageAttachment({questions, disabledReason: options.disabledReason(), id: data.id, name: data.name, mime: data.mime, data: data.data});
+            const outcome = acceptPageAttachment({
+                questions,
+                disabledReason: options.disabledReason(),
+                id: data.id,
+                name: data.name,
+                mime: data.mime,
+                data: data.data,
+                field: data.field,
+                selectionStart: data.selectionStart,
+                selectionEnd: data.selectionEnd,
+                followLast: data.followLast,
+            });
             if ("rejected" in outcome) {
                 console.warn("评审板页面发来的图片没收：", outcome.rejected);
                 return;
             }
-            options.onAttach(outcome.questionId, outcome.file);
+            options.onAttach(outcome.questionId, outcome.file, outcome.cursor);
             return;
         }
 
@@ -746,6 +790,9 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): ArtifactBridg
             const subWin = unwrapWindow(rawSub?.window);
             if (subWin && readySubpageWindow === subWin) postTo(subWin, {type: "nbdev:lightbox-closed"});
             else if (mainReady) postTo(unwrapWindow(options.frame()), {type: "nbdev:lightbox-closed"});
+        },
+        notifyAttachInserted(id, field, value, caret) {
+            if (mainReady) postTo(unwrapWindow(options.frame()), {type: "nbdev:attach-inserted", id, field, value, caret});
         },
     };
 }

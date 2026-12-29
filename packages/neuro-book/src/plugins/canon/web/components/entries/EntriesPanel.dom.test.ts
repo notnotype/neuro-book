@@ -5,10 +5,12 @@
 
 import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
-import {nextTick} from "vue";
+import {defineComponent, h, nextTick, shallowRef} from "vue";
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import WorkbenchPanelHead from "nbook/plugins/workbench/web/components/WorkbenchPanelHead.vue";
+import type {PanelHeadSlots} from "nbook/plugins/workbench/web/views/view-head";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {NO_FILTER} from "../../entry-catalog";
@@ -51,6 +53,11 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         const modes = wrapper.get("[data-entries-modes]");
         expect(modes.attributes("role")).toBe("radiogroup");
         expect(modes.classes()).not.toContain("nb-ui-trough");
+        // 未接管面板头（回退到独立头）时，右端三枚操作按钮成组包裹，不拆散换行。
+        const actions = wrapper.get("[data-entries-actions]");
+        expect(actions.find("[data-entries-find]").exists()).toBe(true);
+        expect(actions.find("[data-entries-filter]").exists()).toBe(true);
+        expect(actions.find("[data-entries-create]").exists()).toBe(true);
         const modeButtons = modes.findAll("[role='radio']");
         expect(modeButtons).toHaveLength(2);
         expect(modeButtons[0]!.find(".i-lucide-folder-tree").exists()).toBe(true);
@@ -87,5 +94,75 @@ describe("EntriesPanel 看法切换与筛选浮层", () => {
         appearedButtons[2]!.click();
         await nextTick();
         expect(wrapper.emitted("update:filter")?.[1]).toEqual([{...NO_FILTER, appeared: false}]);
+    });
+
+    it("接管 align=start 面板头时：看法切换与三枚按钮落入左右槽位、不重复显示独立头，且切换选项保留完整名称提示", async () => {
+        const slots = shallowRef<PanelHeadSlots | null>(null);
+        const modeUpdates: string[] = [];
+        const findingUpdates: boolean[] = [];
+        const Host = defineComponent({
+            setup: () => () => [
+                h(WorkbenchPanelHead, {
+                    panelId: "sidebar",
+                    label: "设定",
+                    tabs: [{id: "view:nbook.canon.entries", label: "设定", icon: "i-lucide-book-open"}],
+                    active: "view:nbook.canon.entries",
+                    moreLabel: "更多",
+                    titleOnly: true,
+                    viewHead: {key: "nbook.canon.entries:1", popup: null, align: "start"},
+                    onHeadSlots: (next: PanelHeadSlots | null) => { slots.value = next; },
+                }),
+                h(EntriesPanel, {
+                    mode: "tree",
+                    finding: false,
+                    query: "",
+                    filter: NO_FILTER,
+                    kinds: [],
+                    volumes: [],
+                    hits: null,
+                    total: 0,
+                    creatable: true,
+                    headSlots: slots.value,
+                    "onUpdate:mode": (value: string) => modeUpdates.push(value),
+                    "onUpdate:finding": (value: boolean) => findingUpdates.push(value),
+                }),
+            ],
+        });
+
+        const wrapper = mount(Host, {
+            attachTo: document.body,
+            global: {provide: provideText(port)},
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        await waitUntil("面板头槽位就绪并承接切换与操作按钮", () => document.querySelector("[data-panel-head-start] [data-entries-modes]") !== null);
+
+        const head = document.querySelector<HTMLElement>(".workbench-panel-head--view-start")!;
+        const viewStart = head.querySelector<HTMLElement>("[data-panel-head-start]")!;
+        const modes = viewStart.querySelector<HTMLElement>("[data-entries-modes]")!;
+        const viewEnd = head.querySelector<HTMLElement>("[data-panel-head-end]")!;
+        const ownHeader = document.querySelector<HTMLElement>(".entries-panel__head")!;
+
+        // 接管后独立头隐藏，控件完整落入面板头左右槽位。
+        expect(ownHeader.style.display).toBe("none");
+        expect(modes.closest(".workbench-panel-head__view-side")).not.toBeNull();
+        expect(viewEnd.querySelector("[data-entries-find]")).not.toBeNull();
+        expect(viewEnd.querySelector("[data-entries-filter]")).not.toBeNull();
+        expect(viewEnd.querySelector("[data-entries-create]")).not.toBeNull();
+
+        // 切换按钮保留完整 title 与 aria-label（窄侧栏隐藏图标或截断文字时仍可读全名），点击正常切换。
+        const radios = Array.from(modes.querySelectorAll<HTMLButtonElement>("[role='radio']"));
+        expect(radios.map((radio) => [radio.getAttribute("title"), radio.getAttribute("aria-label")])).toEqual([
+            ["目录树", "目录树"],
+            ["按分类", "按分类"],
+        ]);
+        radios[1]!.click();
+        await nextTick();
+        expect(modeUpdates).toEqual(["kind"]);
+
+        // 末端搜索按钮在 Teleport 到面板头后仍正常触发。
+        viewEnd.querySelector<HTMLButtonElement>("[data-entries-find]")!.click();
+        await nextTick();
+        expect(findingUpdates).toEqual([true]);
     });
 });

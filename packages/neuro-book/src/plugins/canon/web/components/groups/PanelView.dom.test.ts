@@ -37,7 +37,7 @@ describe("PanelView", () => {
         expect(wrapper.emitted("select")).toEqual([["panel.物品"]]);
     });
 
-    it("带上限的卡写“值 / 上限”与细条；流水头上切到上限时标题写上限的名字、旁边“改”改的是上限；没有上限路径的卡没有切换", async () => {
+    it("带上限的卡写“值 / 上限”与细条；流水头点上限入口钻进上限流水，标题写上限的名字、旁边有“改”与返回本体入口；没有上限路径的卡没有切入入口", async () => {
         const capped = {...card("panel.魔力", "魔力", "3,110"), bare: "3,110", cap: {path: "panel.魔力上限", label: "魔力上限", display: "12,000", ratio: 0.25}, editable: true};
         const constant = {...card("panel.体力", "体力", "130"), bare: "130", cap: {path: null, label: "", display: "100", ratio: 1}};
         const wrapper = mount(PanelView, {props: {cards: [capped, constant], selected: "panel.魔力", editing: true}, global: {provide: provideText(port)}});
@@ -45,15 +45,24 @@ describe("PanelView", () => {
         expect(wrapper.get("[data-card='panel.魔力']").text()).toBe("魔力3,110/ 12,000");
         expect(wrapper.get("[data-card='panel.魔力'] [data-card-bar]").attributes("style")).toContain("width: 25%");
         expect(wrapper.get("[data-card='panel.体力'] [data-card-bar]").attributes("style")).toContain("width: 100%");
-        // 本体的“改”在卡里；流水看本体时头上没有“改”。
+        // 本体的“改”在卡里；流水看本体时头上没有“改”，右端是钻进上限流水的入口。
         expect(wrapper.findAll("[data-edit='panel.魔力']")).toHaveLength(1);
         expect(wrapper.find("[data-edit='panel.魔力上限']").exists()).toBe(false);
-        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        const enterCap = wrapper.get("[data-ledger-enter-cap]");
+        expect(enterCap.text()).toContain("上限");
+        expect(enterCap.text()).toContain("12,000");
+        await enterCap.trigger("click");
         expect(wrapper.emitted("update:ledgerOn")).toEqual([["max"]]);
         await wrapper.setProps({ledgerOn: "max"});
         expect(wrapper.get("h3").text()).toBe("魔力上限的流水");
+        expect(wrapper.get("[data-card='panel.魔力'] [data-card-max]").classes()).toContain("panel-view__max--active");
         await wrapper.get("[data-edit='panel.魔力上限']").trigger("click");
         expect(wrapper.emitted("edit")).toEqual([["panel.魔力上限"]]);
+        // 在上限层点返回回到本体流水，左侧值卡常驻。
+        const back = wrapper.get("[data-ledger-back]");
+        expect(back.text()).toContain("魔力");
+        await back.trigger("click");
+        expect(wrapper.emitted("update:ledgerOn")).toEqual([["max"], ["value"]]);
         await wrapper.setProps({selected: "panel.体力", ledgerOn: "value"});
         expect(wrapper.find("[data-ledger-switch]").exists()).toBe(false);
     });

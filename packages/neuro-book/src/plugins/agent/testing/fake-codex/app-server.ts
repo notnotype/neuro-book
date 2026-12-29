@@ -4,7 +4,7 @@
  *
  * - `读 <文件>`、`改 <文件>：<原文>→<新文>`：真的经 HTTP 调线程配置里的 MCP，带凭据与 `_meta.callId`
  * - `想一想`：先发思考；`子代理`：另一个线程也说话、也结束一轮；`跑命令`：自带工具，并来要越权批准
- * - `慢慢说`：说一半等着，直到中断；`崩溃`：说一半进程退出
+ * - `慢慢说`：说一半等着，直到中断；`先别出声`：一个字不说，等着中断；`崩溃`：说一半进程退出
  * - `额度用完`、`模型没了`、`断网`、`登录过期`、`奇怪的错`：这一轮以对应的错误结束
  *
  * 其余照常回一句，写明这是线程里的第几句，好证明续上的是原来的线程。
@@ -18,9 +18,23 @@ import {Client, StreamableHTTPClientTransport} from "@modelcontextprotocol/clien
 
 import type {FakeCodexBehavior} from "./install";
 
+/** 用户的话里写裸文件名时当作作品里的文件，写了方案的地址照原样。 */
+const addressOf = (path: string): string => (path.includes("://") ? path : `project://${path}`);
+
 type Json = Record<string, unknown>;
 
 const [, , directory = "", subcommand] = process.argv;
+if (subcommand === "login") {
+    appendFileSync(join(directory, "requests.jsonl"), `${JSON.stringify({pid: process.pid, method: "cli:login", params: {}})}\n`);
+    const current = JSON.parse(readFileSync(join(directory, "behavior.json"), "utf8")) as FakeCodexBehavior;
+    const holdMs = current.loginHoldMs ?? 0;
+    const exitCode = current.loginExitCode ?? 0;
+    if (holdMs > 0) {
+        setTimeout(() => process.exit(exitCode), holdMs);
+        await new Promise<never>(() => undefined);
+    }
+    process.exit(exitCode);
+}
 if (subcommand !== "app-server") {
     process.stderr.write("fake codex only knows app-server\n");
     process.exit(2);
@@ -175,6 +189,7 @@ async function run(threadId: string, thread: Thread, text: string, localImages: 
         setTimeout(() => process.exit(0), 30_000);
         return;
     }
+    if (text.includes("先别出声")) return;
     if (text.includes("慢慢说")) {
         emit("item/agentMessage/delta", {itemId: `msg_${turnId}`, delta: "先说半句，"});
         return;
@@ -222,19 +237,19 @@ async function run(threadId: string, thread: Thread, text: string, localImages: 
     const concurrentRead = /并发读 (\S+) (\S+)/u.exec(text);
     if (concurrentRead !== null) {
         await Promise.all([
-            call("read", {path: `project://${concurrentRead[1]!}`}),
-            call("read", {path: `project://${concurrentRead[2]!}`}),
+            call("read", {path: addressOf(concurrentRead[1]!)}),
+            call("read", {path: addressOf(concurrentRead[2]!)}),
         ]);
     } else {
         const read = /读 (\S+)/u.exec(text);
-        if (read !== null) await call("read", {path: `project://${read[1]!}`});
+        if (read !== null) await call("read", {path: addressOf(read[1]!)});
     }
     const edit = /改 (\S+)：(.+)→(.+)/u.exec(text);
     const imageSummary = localImages.length === 0
         ? ""
         : ` [收到本地图片 ${String(localImages.length)} 张:${localImages.map((imgPath) => `${String(statSync(imgPath).size)}B`).join(",")}]`;
     let reply = `第 ${String(history.length)} 句：好的。${imageSummary}`;
-    if (edit !== null) reply = `第 ${String(history.length)} 句：${(await call("edit", {path: `project://${edit[1]!}`, old_string: edit[2]!, new_string: edit[3]!})).split("\n").join(" ")}${imageSummary}`;
+    if (edit !== null) reply = `第 ${String(history.length)} 句：${(await call("edit", {path: addressOf(edit[1]!), old_string: edit[2]!, new_string: edit[3]!})).split("\n").join(" ")}${imageSummary}`;
     await speak(reply, earlyMsgId);
     if (!signal.aborted) finish({status: "completed", error: null});
 }

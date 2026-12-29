@@ -6,7 +6,7 @@
  * 面板开着期间自己借用宿主（`host.borrow()`）：打开会话之前一定有借用，面板里的对话组件晚挂上、或面板在它挂上之前就关了，订阅都照
  * 现有的 30 秒规则放开。联系人的打开、盖层与“看到”在 `contact-opener.ts`，与消息视图同一套。
  */
-import type {ModelConnect} from "../model-gate";
+import {noModelDoorOf, type ModelConnect} from "../model-gate";
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import type {Component} from "vue";
 
@@ -41,6 +41,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     (e: "update:mood", mood: "ask" | "idle"): void;
+    (e: "update:open", open: boolean): void;
 }>();
 
 const t = useAgentPageText();
@@ -98,6 +99,7 @@ const open = ref(false);
 const shownKey = ref<string | null>(null);
 let giveBack: (() => void) | null = null;
 watch(open, (now) => {
+    emit("update:open", now);
     if (now) {
         giveBack = props.host.borrow();
         // 面板每打开一次算一次打开：未读线按此刻重新定（conversation.md 输出 55）。已经开着这个主对话时 `openContact` 不再打开。
@@ -127,10 +129,15 @@ function close(): void {
 
 /** 盖层：在途的联系人按它的步骤；面板里没有会话时写“找不到 bot”，不露出会隐式新建会话的第一屏。 */
 const cover = computed((): ContactCoverState | null => {
+    if (opener.pending.value?.step === "no-model") {
+        const key = opener.pending.value.key;
+        return noModelDoorOf(contact.value?.key === key ? contact.value : {key, name: opener.pending.value.name});
+    }
     if (opener.pending.value !== null) return {kind: "pending", pending: opener.pending.value};
+    if (props.modelConnect.panelAt("desk") !== null) return noModelDoorOf(contact.value);
     if (props.host.sessionId.value !== null) return null;
     // 还没有模型时先接上模型（conversation.md 输出 79），不说“找不到 bot”。
-    return props.hasModel === false ? {kind: "no-model", name: contact.value?.name ?? ""} : {kind: "missing"};
+    return props.hasModel === false ? noModelDoorOf(contact.value) : {kind: "missing"};
 });
 
 const focused = useWindowFocus();

@@ -1,5 +1,5 @@
 import {emptyAnswerDraft, hasDraftContent, parseAnswerDraft, type AnswerDraft} from "./answers.js";
-import {NAV_ARRANGES, type NavArrange} from "./nav.js";
+import {NAV_ARRANGES, NAV_WIDTH_DEFAULT, NAV_WIDTH_MAX, NAV_WIDTH_MIN, type NavArrange} from "./nav.js";
 
 /**
  * 面板的偏好（明暗、左栏各组的展开、左栏的宽度与收起、左栏 Work 列表的排列方式、通知里“知道了”的尝试、审计与“代码已更新”提示的“知道了”）与答复表单的草稿：只在这一处读写 localStorage，组件不碰浏览器存储。
@@ -62,11 +62,14 @@ export function writeNavOpen(value: Record<string, boolean>): void {
     write("nav-open", JSON.stringify(value));
 }
 
-/** 左栏的宽度（用户拖出来的，CSS px）：缺省 300（D4）；读到的不是正数时按缺省。夹在上下限之内由外壳做。 */
-export const NAV_WIDTH_DEFAULT = 300;
+/**
+ * 左栏的宽度（用户拖出来的，CSS px）。读到的不是正数时按缺省；超出范围时夹回（旧外壳存过 200 到 480）。
+ * 这里只夹固定范围；按视口再收窄由外壳做，且不回写，窗口放宽后恢复用户选的宽度。
+ */
 export function readNavWidth(): number {
     const value = Number(read("nav-width"));
-    return Number.isFinite(value) && value > 0 ? value : NAV_WIDTH_DEFAULT;
+    if (!Number.isFinite(value) || value <= 0) return NAV_WIDTH_DEFAULT;
+    return Math.min(NAV_WIDTH_MAX, Math.max(NAV_WIDTH_MIN, value));
 }
 
 export function writeNavWidth(value: number): void {
@@ -94,10 +97,26 @@ export function writeNavCollapsed(value: boolean): void {
     write("nav-collapsed", String(value));
 }
 
-/** 左栏 Work 列表的排列方式（t15 阶段 4 第 2 批）；读到不认识的值按缺省（按编号）。 */
+/** 次浮岛只有展开与收起两态。 */
+export type SidebarMode = "docked" | "collapsed";
+
+/** 旧版还存过 `overlay`（浮层速览，已删）：它当时也是看得见的，按展开读。 */
+export function readSidebarMode(): SidebarMode {
+    const value = read("sidebar-mode");
+    if (value === "docked" || value === "overlay") return "docked";
+    if (value === "collapsed") return "collapsed";
+    return readNavCollapsed() ? "collapsed" : "docked";
+}
+
+export function writeSidebarMode(value: SidebarMode): void {
+    write("sidebar-mode", value);
+    writeNavCollapsed(value === "collapsed");
+}
+
+/** 左栏 Work 列表的排列方式，缺省“有事等我在前”。 */
 export function readNavArrange(): NavArrange {
     const value = read("nav-arrange");
-    return NAV_ARRANGES.some((entry) => entry.value === value) ? (value as NavArrange) : "number";
+    return NAV_ARRANGES.some((entry) => entry.value === value) ? (value as NavArrange) : "attention";
 }
 
 export function writeNavArrange(value: NavArrange): void {

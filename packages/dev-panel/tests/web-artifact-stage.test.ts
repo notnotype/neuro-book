@@ -1,7 +1,15 @@
 import {describe, expect, test} from "bun:test";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
-import {ARTIFACT_VIEWPORTS, LAB_FULLSCREEN_VIEWPORTS, clampLabCanvasWidth, stageFrameStyle} from "../src/web/host/artifact-stage.js";
+import {
+    ARTIFACT_VIEWPORTS,
+    LAB_FULLSCREEN_VIEWPORTS,
+    clampLabCanvasWidth,
+    computeLabFullscreenScale,
+    formatLabFullscreenDims,
+    parseLabFullscreenInitialViewport,
+    stageFrameStyle,
+} from "../src/web/host/artifact-stage.js";
 
 describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27、t30）", () => {
     test("视口模拟档位覆盖自适应、1440px 与 390px，样式只设目标宽度且保留亮色兜底", () => {
@@ -11,19 +19,35 @@ describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27、t30�
         expect(stageFrameStyle("390")).toEqual({"color-scheme": "light", background: "#fff", width: "390px", minWidth: "390px"});
     });
 
-    test("Phase 3 全屏 Lab 宽度预设覆盖满宽/1024/700/390 与拖拽宽度夹取，组件与 ShellStatus 契约一致", () => {
+    test("Phase 3 全屏 Lab 宽度预设覆盖满宽/1440/1280/1024/700/390、窄窗等比适配与拖拽宽度夹取，组件与 ShellStatus 契约一致", () => {
         expect(LAB_FULLSCREEN_VIEWPORTS.map((entry) => [entry.id, entry.width])).toEqual([
             ["auto", null],
+            ["1440", 1440],
+            ["1280", 1280],
             ["1024", 1024],
             ["700", 700],
             ["390", 390],
         ]);
+        expect(parseLabFullscreenInitialViewport("http://127.0.0.1:4217/lab?embed=1&c=App&vp=1440x0")).toEqual({preset: "1440", width: 1440});
+        expect(parseLabFullscreenInitialViewport("http://127.0.0.1:4217/lab?embed=1&c=App&vp=1280x0")).toEqual({preset: "1280", width: 1280});
+        // 窄屏 vp 或缺失参数打开全屏时一律回到满宽，不退化成窄框
+        expect(parseLabFullscreenInitialViewport("http://127.0.0.1:4217/lab?embed=1&c=App&vp=700x0")).toEqual({preset: "auto", width: null});
+        expect(parseLabFullscreenInitialViewport("http://127.0.0.1:4217/lab?embed=1&c=App")).toEqual({preset: "auto", width: null});
+
+        expect(computeLabFullscreenScale(1440, 1600)).toBe(1);
+        expect(computeLabFullscreenScale(null, 1200)).toBe(1);
+        const narrowScale = computeLabFullscreenScale(1440, 1280);
+        expect(narrowScale).toBeCloseTo(1246 / 1440, 4);
+        expect(formatLabFullscreenDims(1440, 900, narrowScale)).toBe("1440×900 (87%)");
+        expect(formatLabFullscreenDims(1440, 900, 1)).toBe("1440 × 900");
+
         expect(clampLabCanvasWidth(120, 1200)).toBe(320);
         expect(clampLabCanvasWidth(700, 1200)).toBe(700);
         expect(clampLabCanvasWidth(1800, 1200)).toBe(1200);
 
         const frameVue = readFileSync(join(import.meta.dir, "../src/web/parts/ArtifactFrame.vue"), "utf8");
         expect(frameVue).toContain("data-stage-lab-preset");
+        expect(frameVue).toContain("data-stage-lab-scaled");
         expect(frameVue).toContain('data-stage-lab-resize="e"');
         expect(frameVue).toContain('data-stage-lab-size-bubble="true"');
         expect(frameVue).toContain("pointer-events-none");
@@ -46,11 +70,11 @@ describe("ArtifactFrame 舞台工具条辅助与组件契约（t25、t27、t30�
         expect(doc).toContain('标签: ["state:local", "env:global"]');
     });
 
-    test("全屏就地渲染成 fixed：外壳的正文格不隔离层级，产物页不再用 Splitter 推挤画布，顶栏不保留重复标注钮（t29 第 1 批）", () => {
-        // nb-layout 的 Splitter 缺省让每块面板自成层叠上下文，只有 overflow: "visible" 的不隔离（Splitter.md“布局”）。层叠在测试环境里量不到，按源码钉住。
-        const appLines = readFileSync(join(import.meta.dir, "../src/web/App.vue"), "utf8").split("\n").filter((line) => line.includes("{id: CONTENT,"));
-        expect(appLines).toHaveLength(1);
-        expect(appLines[0]).toContain('overflow: "visible"');
+    test("全屏就地渲染成 fixed：外壳在产物路由不挂尺寸容器包含块，产物页不再用 Splitter 推挤画布，顶栏不保留重复标注钮（t29 第 1 批、S01 浮岛外壳）", () => {
+        // CSS container-type: inline-size 会创建 fixed 后代的包含块；外壳在 artifact 路由显式豁免主浮岛容器包含块，确保 fixed inset-0 全屏铺满视口。
+        const appVue = readFileSync(join(import.meta.dir, "../src/web/App.vue"), "utf8");
+        expect(appVue).toContain('route.name !== "artifact"');
+        expect(appVue).toContain("enableMainIslandContainer");
 
         const page = readFileSync(join(import.meta.dir, "../src/web/pages/ArtifactPage.vue"), "utf8");
         expect(page).not.toContain("<Splitter");

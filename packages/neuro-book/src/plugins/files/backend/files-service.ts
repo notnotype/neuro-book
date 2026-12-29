@@ -223,7 +223,7 @@ export function createFilesService(options: FilesServiceOptions): FilesService {
             const text = decodeText(read.bytes);
             if (text === null) return {ok: false, code: "not-text", detail: {detail: `${path} 不是 UTF-8 文本`}};
             if (encodedTextBytes(text) > TEXT_BUDGET_BYTES) return {ok: false, code: "too-large", detail: {detail: `${path} 超过正文上限`}};
-            return {ok: true, value: {text, baseline: {hash: hashOf(read.bytes)}}};
+            return {ok: true, value: {text, baseline: {hash: hashOf(read.bytes)}, modifiedAt: read.resolved.stats.mtimeMs}};
         },
 
         write: async (path, text, baseline, temporaryPath, committed) => {

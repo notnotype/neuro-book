@@ -102,7 +102,7 @@ function sizeClass(): string {
  */
 function variantClass(): string {
     if (props.disabled && !props.loading && (props.variant === "primary" || props.variant === "danger")) {
-        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)]";
+        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] border-[color-mix(in_srgb,var(--text-main)_12%,transparent)] text-[var(--text-main)]";
     }
     if (props.variant === "secondary") {
         return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)] hover:bg-[color-mix(in_srgb,var(--text-main)_18%,transparent)] hover:shadow-[var(--button-secondary-shadow-hover)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)] disabled:hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]";

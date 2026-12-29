@@ -361,4 +361,74 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         expect(same.details).toEqual(plain.details);
         await close();
     }, 90_000);
+
+    it("同批 create 支持主文字与字段的前向引用与双向互引；重复 key 或不存在的 $代号 被拒（输出 7）", async () => {
+        const {run, close} = await scene();
+        // 1. 前向引用（父索引在子条目之前，主文字引用后面的子条目）+ 双向互引（A 与 B 在主文字和字段上互相引用）。
+        const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "前向与互引", edits: [
+            {op: "create", key: "index", name: "学院索引", kind: "组织", text: '成员：<Ref id="$alice" />、<Ref id="$bob" />。'},
+            {op: "create", key: "alice", name: "星瑕", kind: "人物", parent: "$index", fields: {"人物.所属": "$index"}, text: '搭档是 <Ref id="$bob" />。'},
+            {op: "create", key: "bob", name: "星瑾", kind: "人物", parent: "$index", fields: {"人物.所属": "$index"}, text: '搭档是 <Ref id="$alice" />。'},
+        ]});
+        expect(built.status).not.toBe("error");
+        const ids = built.details.ids as Record<string, string>;
+        const [indexId, aliceId, bobId] = [ids.index!, ids.alice!, ids.bob!];
+
+        const indexEntry = await call(run, OBJECT_TOOL_IDS.get, {entry: indexId});
+        const aliceEntry = await call(run, OBJECT_TOOL_IDS.get, {entry: aliceId});
+        const bobEntry = await call(run, OBJECT_TOOL_IDS.get, {entry: bobId});
+        expect((indexEntry.details.text as Array<{text: string}>)[0]?.text).toContain(`<Ref id="${aliceId}"`);
+        expect((indexEntry.details.text as Array<{text: string}>)[0]?.text).toContain(`<Ref id="${bobId}"`);
+        expect((aliceEntry.details.text as Array<{text: string}>)[0]?.text).toContain(`<Ref id="${bobId}"`);
+        expect((bobEntry.details.text as Array<{text: string}>)[0]?.text).toContain(`<Ref id="${aliceId}"`);
+
+        // 2. 重复 key 在预扫描阶段即拒收。
+        const dup = await call(run, OBJECT_TOOL_IDS.edit, {title: "重复代号", version: bobEntry.details.version, edits: [
+            {op: "create", key: "dup", name: "甲", kind: "人物"},
+            {op: "create", key: "dup", name: "乙", kind: "人物"},
+        ]});
+        expect(dup).toMatchObject({status: "error", code: "bad-edit", details: {item: 2}});
+        expect(dup.text).toContain("已经用过");
+
+        // 3. 引用不存在的 $代号 被拒收并说明是同批 create 的代号。
+        const missing = await call(run, OBJECT_TOOL_IDS.edit, {title: "缺失代号", version: bobEntry.details.version, edits: [
+            {op: "create", key: "only", name: "丙", kind: "人物", text: '引用 <Ref id="$nobody" />'},
+        ]});
+        expect(missing).toMatchObject({status: "error", code: "bad-edit", details: {item: 1}});
+        expect(missing.text).toContain("$nobody 不是这一批 create 的代号");
+
+        // 4. 非法 key（以 $ 或 # 开头、空串/含首尾空白）直接被拒收；未写 key 的匿名 create 不可被 "$#1" 暗中引用。
+        const dollarKey = await call(run, OBJECT_TOOL_IDS.edit, {title: "带美元符key", version: bobEntry.details.version, edits: [
+            {op: "create", key: "$bad", name: "丁", kind: "人物"},
+        ]});
+        expect(dollarKey).toMatchObject({status: "error", code: "bad-edit", details: {item: 1}});
+        expect(dollarKey.text).toContain('key 不带开头的 "$"');
+
+        const hashKey = await call(run, OBJECT_TOOL_IDS.edit, {title: "带井号key", version: bobEntry.details.version, edits: [
+            {op: "create", key: "#1", name: "戊", kind: "人物"},
+        ]});
+        expect(hashKey).toMatchObject({status: "error", code: "bad-edit", details: {item: 1}});
+        expect(hashKey.text).toContain('不能以 "#" 开头');
+
+        const blankKey = await call(run, OBJECT_TOOL_IDS.edit, {title: "空白key", version: bobEntry.details.version, edits: [
+            {op: "create", key: " a ", name: "己", kind: "人物"},
+        ]});
+        expect(blankKey).toMatchObject({status: "error", code: "bad-edit", details: {item: 1}});
+
+        const anonRef = await call(run, OBJECT_TOOL_IDS.edit, {title: "暗引匿名项", version: bobEntry.details.version, edits: [
+            {op: "create", name: "匿名项", kind: "人物"},
+            {op: "create", key: "refAnon", name: "引用方", kind: "人物", text: '尝试引用 <Ref id="$#1" />'},
+        ]});
+        expect(anonRef).toMatchObject({status: "error", code: "bad-edit", details: {item: 2}});
+        expect(anonRef.text).toContain("$#1 不是这一批 create 的代号");
+
+        // 5. move.after 拦截同批新建的 $代号，直接回明确的 bad-edit（不落到内核误报 order-exhausted）。
+        const moveAfterTmp = await call(run, OBJECT_TOOL_IDS.edit, {title: "move.after写代号", version: bobEntry.details.version, edits: [
+            {op: "create", key: "newSib", name: "新兄弟", kind: "人物", parent: indexId},
+            {op: "move", entry: aliceId, after: "$newSib"},
+        ]});
+        expect(moveAfterTmp).toMatchObject({status: "error", code: "bad-edit", details: {item: 2}});
+        expect(moveAfterTmp.text).toContain("move 的 after 只能填已有的兄弟条目");
+        await close();
+    }, 90_000);
 });

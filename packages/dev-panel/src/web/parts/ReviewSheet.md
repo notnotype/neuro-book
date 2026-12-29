@@ -19,7 +19,7 @@
 - 每道活动题按自然顺序平铺（标题开头已有编号如 `1. ` 时不重复再加一遍序号）；单选按静态选项数与字长自动选分段浅槽（≤3 项且计入推荐标签宽后 ≤9 字，支持左右方向键切换）或软底选项条，选中后不切换布局；多选用软底复选条，确认用二选浅槽，文字用自适应高度输入框（并保留补充说明框）。
 - 每道单选与多选题末尾均带“按我说的来”（无障碍名称“其他，按我说的来”）；选中后立即展开并聚焦自由输入框，写入该题说明。
 - 已答题直接显示当前选中项；点击任意选项、写一句或附图片自动进入改答态，点工具栏“取消改答”复原；改答中清空原值时报错禁止提交，绝不静默回交旧答案；未动过的已答题不重新提交。
-- 每题支持粘贴/拖入/选择图片（复用 `ImageDropArea` 与 `AttachmentStrip`），页面上有的题支持点击定位图标回到画面。
+- 每题与整份备注支持粘贴/拖入/选择图片（复用 `ImageDropArea` 与 `AttachmentStrip`）：添加有效图片时按单调递增序号分配 `图 N` 徽标，并立即在当前输入框光标处（或记忆光标/末尾）插入 `[图 N]` 占位符且保持焦点；从附件栏去掉某张图时同步清理对应的 `[图 N]`；页面上有的题支持点击定位图标回到画面。
 - 整份备注采用单行高自适应 `<textarea>`：平时只占一行高（32px），支持回车换行并保留已有换行符。
 - 提交校验与载荷打包完全复用 `host/answers.ts` 的 `evaluateAnswerDraft` 与 `buildAnswerSubmission`。
 - 底部状态栏按优先级显示校验报错（“有 N 处需要修改”+“去改”）、未答必答题或未答题（“去答”），点击滚动到该题或备注并聚焦。
@@ -39,6 +39,7 @@ type SubmitReceipt = {
     annotations: AnswerAnnotation[];
     note: string | null;
     attachmentCount: number;
+    attachments?: AnswerAttachment[];
 };
 
 type Props = {
@@ -81,7 +82,7 @@ type Emits = {
     reveal: [id: string];
     revealAnnotation: [annotation: AnswerAnnotation];
     startAnnotate: [];
-    attach: [questionId: string | null, files: File[]];
+    attach: [questionId: string | null, files: File[], plannedSeqs?: Array<number | null>];
     dismissUpload: [key: string];
     notifySend: [job: NotifyJob, target: {paneId: string; sessionKey: string}];
     notifySkip: [job: NotifyJob];

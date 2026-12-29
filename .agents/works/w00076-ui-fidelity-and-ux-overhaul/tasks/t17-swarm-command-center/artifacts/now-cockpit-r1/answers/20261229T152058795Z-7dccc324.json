@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "artifactId": "now-cockpit-r1",
+    "answerId": "20261229T152058795Z-7dccc324",
+    "artifactVersion": 1,
+    "contentHash": "f3eab20a9c76b67d776adf1a0b60591c2785a987933d76322209ce2bfe04284c",
+    "submittedAt": "2026-12-29T15:20:52.077Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "now-cockpit-r1-pick": "__other__"
+    },
+    "comments": {
+        "now-cockpit-r1-pick": "它这里最大的问题是不是看不到这个编排状况呢？我看不到它是怎么分这个专家团。是怎么swarming的？用表格式、表格卡片式展示可能不是那么直观。对于我来说，如果想看swarming的话。"
+    },
+    "note": null
+}

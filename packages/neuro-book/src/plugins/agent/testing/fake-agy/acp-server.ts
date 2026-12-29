@@ -16,6 +16,9 @@ import {Client, StreamableHTTPClientTransport} from "@modelcontextprotocol/clien
 
 import type {FakeAgyBehavior, FakeAgyGroup} from "./install";
 
+/** 用户的话里写裸文件名时当作作品里的文件，写了方案的地址照原样。 */
+const addressOf = (path: string): string => (path.includes("://") ? path : `project://${path}`);
+
 type Json = Record<string, unknown>;
 
 const [, , directory = "", subcommand = "", ...restArgs] = process.argv;
@@ -63,6 +66,18 @@ if (subcommand === "login" && restArgs.includes("--status")) {
     }
     process.stdout.write("Signed in as author@example.com (Google OAuth).\n");
     process.exit(0);
+}
+
+if (subcommand === "login") {
+    recordRequest("cli:login");
+    const current = behavior();
+    const holdMs = current.loginHoldMs ?? 0;
+    const exitCode = current.loginExitCode ?? 0;
+    if (holdMs > 0) {
+        setTimeout(() => process.exit(exitCode), holdMs);
+        await new Promise<never>(() => undefined);
+    }
+    process.exit(exitCode);
 }
 
 if (subcommand === "usage" && restArgs.includes("--json")) {
@@ -331,12 +346,12 @@ async function runPrompt(sessionId: string, session: AcpSession, text: string, i
         const concurrentRead = /并发读 (\S+) (\S+)/u.exec(text);
         if (concurrentRead !== null) {
             await Promise.all([
-                callMcp("read", {path: `project://${concurrentRead[1]!}`}),
-                callMcp("read", {path: `project://${concurrentRead[2]!}`}),
+                callMcp("read", {path: addressOf(concurrentRead[1]!)}),
+                callMcp("read", {path: addressOf(concurrentRead[2]!)}),
             ]);
         } else {
             const read = /读 (\S+)/u.exec(text);
-            if (read !== null) await callMcp("read", {path: `project://${read[1]!}`});
+            if (read !== null) await callMcp("read", {path: addressOf(read[1]!)});
         }
         const edit = /改 (\S+)：(.+)→(.+)/u.exec(text);
         const imageSummary = imageBlocks.length === 0
@@ -344,7 +359,7 @@ async function runPrompt(sessionId: string, session: AcpSession, text: string, i
             : ` [收到 ACP 图片 ${String(imageBlocks.length)} 张:${imageBlocks.map((block) => `${block.mimeType}/${String(Buffer.from(block.data, "base64").byteLength)}B`).join(",")}]`;
         let reply = `第 ${String(history.length)} 句：好的。${imageSummary}`;
         if (edit !== null) {
-            const editResult = await callMcp("edit", {path: `project://${edit[1]!}`, old_string: edit[2]!, new_string: edit[3]!});
+            const editResult = await callMcp("edit", {path: addressOf(edit[1]!), old_string: edit[2]!, new_string: edit[3]!});
             reply = `第 ${String(history.length)} 句：${editResult.split("\n").join(" ")}${imageSummary}`;
         }
         await speak(reply);
@@ -371,7 +386,7 @@ async function handle(method: string, params: Json): Promise<Json> {
                         ...(current.sessionClose === false ? {} : {close: {}}),
                         ...(current.sessionLoad === false ? {} : {load: {}}),
                     },
-                    _meta: {antigravity: {tier: true, systemPrompt: {append: true}}},
+                    _meta: {antigravity: {tier: true, ...(current.systemPrompt === false ? {} : {systemPrompt: {append: true}})}},
                 },
             };
         }

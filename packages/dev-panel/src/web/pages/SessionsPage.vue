@@ -236,17 +236,16 @@ const phoneDetail = computed(() => tier.value === "phone" && showDetailOnPhone.v
             <!-- 页头只在 herdr 不正常时写原因；正常时 herdr 的版本、推送、对账这些收进标题旁的说明图标（t22，开发者定）。 -->
             <template v-if="data" #meta>
                 <template v-if="!data.herdr.available">
-                    <Badge tone="warning" variant="soft" size="sm">herdr 不可用</Badge>
-                    <span>{{ data.herdr.error ?? "连不上 herdr" }}：租约照常按会话进程与 24 小时判断，看不到会话的状态</span>
+                    <span class="nbdev-warn">{{ data.herdr.error ?? "连不上 herdr" }}：租约照常按会话进程与 24 小时判断，看不到会话的状态</span>
                 </template>
                 <Tooltip v-else :text="herdrNote"><button type="button" class="nbdev-hit inline-flex size-5 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)]" :aria-label="herdrNote"><span class="i-lucide-info size-3.5" aria-hidden="true" /></button></Tooltip>
             </template>
             <LoadState v-bind="loadStateOf(sessions)" label="正在读取会话" @retry="sessions.reload()" />
-            <div v-if="data" class="grid min-h-0 flex-1" :class="[tier === 'wide' ? 'grid-cols-[330px_minmax(0,1fr)]' : tier === 'medium' ? 'grid-cols-[260px_minmax(0,1fr)]' : 'grid-cols-1', phoneDetail ? '' : 'gap-4']">
-                <aside v-if="tier === 'wide' || tier === 'medium' || (tier === 'phone' && !showDetailOnPhone)" class="nbdev-surface relative min-h-0 overflow-y-auto" aria-label="会话列表">
+            <div v-if="data" class="grid min-h-0 flex-1" :class="[tier === 'wide' ? 'grid-cols-[330px_minmax(0,1fr)]' : tier === 'medium' ? 'grid-cols-[260px_minmax(0,1fr)]' : 'grid-cols-1', !phoneDetail && 'nbdev-divider border-t']">
+                <aside v-if="tier === 'wide' || tier === 'medium' || (tier === 'phone' && !showDetailOnPhone)" class="relative min-h-0 overflow-y-auto" :class="tier !== 'phone' && 'nbdev-divider border-r'" aria-label="会话列表">
                     <SessionList :agents="rows.agents" :panes="rows.panes" :elsewhere="rows.elsewhere" :selected="showNotify ? 'notify' : paneId" :attention="attention" :unowned-runs="data.unownedRuns.length" :compact="tier === 'medium'" @select="select" @notify="openNotify" @navigate="navigate" />
                 </aside>
-                <section v-if="tier !== 'phone' || showDetailOnPhone" class="flex min-h-0 min-w-0 flex-col overflow-hidden" :class="phoneDetail ? 'nbdev-phone-detail' : 'nbdev-surface'" aria-label="详情">
+                <section v-if="tier !== 'phone' || showDetailOnPhone" class="flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="详情">
                     <div v-if="tier === 'switch'" class="nbdev-divider shrink-0 border-b px-3 py-2">
                         <Select :model-value="switchValue" :options="switchOptions" placeholder="切换会话" aria-label="切换会话" size="sm" @update:model-value="onSwitch" />
                     </div>
@@ -360,9 +359,3 @@ const phoneDetail = computed(() => tier.value === "phone" && showDetailOnPhone.v
         </PageShell>
     </div>
 </template>
-
-<style scoped>
-.nbdev-phone-detail {
-    background: var(--panel-surface);
-}
-</style>

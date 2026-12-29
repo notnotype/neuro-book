@@ -5,7 +5,7 @@
  */
 import {computed, shallowRef, watch} from "vue";
 
-import {Button, Field, FloatingWindow, Input, NumberInput, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, Field, FloatingWindow, Input, NumberInput, Select} from "@notnotype/nb-ui/components";
 
 import type {ForeshadowCreateInput} from "../foreshadow-desk";
 import {FORESHADOW_IMPORTANCE, FORESHADOW_KINDS} from "../foreshadow-writes";
@@ -58,7 +58,12 @@ watch(
 const kindOptions = computed(() => FORESHADOW_KINDS.map((value) => ({value, label: text(`ledger.kind.${value}`)})));
 const importanceOptions = computed(() => FORESHADOW_IMPORTANCE.map((value) => ({value, label: text(`ledger.importance.${value}`)})));
 const placementOptions = computed(() => [
-    {value: "chapter", label: text("timeline.create.placeChapter"), disabled: props.total === 0},
+    {
+        value: "chapter",
+        label: text("timeline.create.placeChapter"),
+        disabled: props.total === 0,
+        ...(props.total === 0 ? {title: text("timeline.noChapters")} : {}),
+    },
     {value: "later", label: text("timeline.create.placeLater")},
 ]);
 const chapterValue = computed(() => {
@@ -95,12 +100,12 @@ const save = async (): Promise<void> => {
                     <Select :options="kindOptions" :model-value="kind" :disabled="saving" @update:model-value="(value: string) => (kind = value)" />
                 </Field>
                 <Field :label="text('timeline.drawer.importance')" group>
-                    <SegmentedControl full-width :options="importanceOptions" :model-value="importance" :disabled="saving" @update:model-value="(value) => (importance = String(value))" />
+                    <ChoiceGroup full-width item-class="px-2" :options="importanceOptions" :model-value="importance" :disabled="saving" @update:model-value="(value) => (importance = String(value))" />
                 </Field>
             </div>
-            <div class="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
-                <Field :label="text('timeline.create.place')" group>
-                    <SegmentedControl full-width :options="placementOptions" :model-value="placement" :disabled="saving" data-ledger-create-place @update:model-value="(value) => (placement = value as 'chapter' | 'later')" />
+            <div class="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-3 max-[440px]:grid-cols-1">
+                <Field :label="text('timeline.create.place')" :description="props.total === 0 ? text('timeline.noChapters') : ''" group>
+                    <ChoiceGroup full-width item-class="px-2" :options="placementOptions" :model-value="placement" :disabled="saving" data-ledger-create-place @update:model-value="(value) => (placement = value as 'chapter' | 'later')" />
                 </Field>
                 <Field v-if="placement === 'chapter'" :label="text('timeline.create.chapter')">
                     <div class="flex items-center gap-2">

@@ -93,8 +93,8 @@ export interface WorkbenchOverlayImplementation {
 }
 
 /**
- * 写作搭子的实现（`workbench.companions`，`shared/companions.ts`）：只取得组件定义。组件收 `CompanionHostProps` 的三个属性
- * （`mode`、`position`、`topInset`），发 `update:mode`、`update:position`、`update:dockedWidth`，其余数据由贡献方在 `load()` 里绑好。
+ * 写作搭子的实现（`workbench.companions`，`shared/companions.ts`）：只取得组件定义。组件收 `CompanionHostProps` 的属性
+ * （`mode`、`position`、`topInset`、`active`），发 `update:mode`、`update:position`、`update:dockedWidth`，其余数据由贡献方在 `load()` 里绑好。
  * 加载失败或渲染出错只影响搭子自己。
  */
 export interface WorkbenchCompanionImplementation {
@@ -148,7 +148,7 @@ export interface EditorAreaParts {
     readonly host: Component;
     /** 一个标签的内容：编辑组每个标签一个，空的编辑组一个，属性 `panelId`、`tabId`（空的编辑组是 null）与 `context`。标签移到别的组时不重建，`panelId` 跟着变。 */
     readonly group: Component;
-    /** 一个编辑组的头（标签条、标题动作、提示条）：画在外框里，属性 `panelId`、`draggingTab`（正被实时布局拖着、还在标签条里的标签键）、`frameActions`（外壳的框架按钮，浮动窗的“回到停靠”）、`strip`（画不画标签条那一行；场景的主画布不画，提示条照样有）、`tabShown`（这个标签 id 列不列进标签条）。不给时没有头，内容占满这块面板。 */
+    /** 一个编辑组的头（标签条、标题动作、提示条）：画在外框里，属性 `panelId`、`draggingTab`（正被实时布局拖着、还在标签条里的标签键）、`leadingAction`（场景左栏收起时贴在标签条左端的展开钮）、`frameActions`（外壳的框架按钮，浮动窗的“回到停靠”）、`strip`（画不画标签条那一行；场景的主画布不画，提示条照样有）、`tabShown`（这个标签 id 列不列进标签条）。不给时没有头，内容占满这块面板。 */
     readonly head?: Component;
 }
 

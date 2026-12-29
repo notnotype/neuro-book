@@ -1,0 +1,981 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurobook.dev/schemas/swarm/v1/swarm-topology.schema.json",
+  "title": "Universal Hierarchical Swarm Topology & Organization Contract",
+  "description": "项目无关、跨仓库可复用的四级分层蜂群编排拓扑、L0 Broker 授权、三层单向防死锁 DAG、三档文件所有权与交接切片契约（Draft 2020-12）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "topologyRevision",
+    "swarmId",
+    "title",
+    "project",
+    "workRef",
+    "integrationBranch",
+    "budgetPolicyRef",
+    "organization",
+    "ownershipPolicy",
+    "dagRules",
+    "nodes",
+    "handoffSlices"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "可选的 IDE 校验提示路径或 $id URI。"
+    },
+    "schemaVersion": {
+      "const": "swarm.topology/v1"
+    },
+    "topologyRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "单调递增拓扑版本号，所有变更请求与审批决策均绑定此版本防过期覆盖。"
+    },
+    "swarmId": {
+      "$ref": "#/$defs/SlugId"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "profile": {
+      "type": "string",
+      "enum": ["generic", "neurobook-local"],
+      "default": "generic",
+      "description": "generic 表示纯项目无关核心；neurobook-local 启用本机 nbdev/Orca/UI 校验约束。"
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "repoKind", "defaultBaseBranch", "worktreeStrategy"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repoKind": {
+          "type": "string",
+          "enum": ["monorepo", "single-repo"]
+        },
+        "defaultBaseBranch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "worktreeStrategy": {
+          "type": "string",
+          "enum": ["orca-child-worktree", "git-worktree", "branch-clone", "none"]
+        }
+      }
+    },
+    "workRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["system", "workId"],
+      "properties": {
+        "system": {
+          "type": "string",
+          "enum": ["nbdev", "github", "linear", "jira", "custom", "none"]
+        },
+        "workId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "taskId": {
+          "type": ["string", "null"]
+        },
+        "boardRoute": {
+          "type": ["string", "null"],
+          "description": "总控面板页面路由（例如 /swarm/w00076-ui-fidelity-and-ux-overhaul）。"
+        },
+        "legacyBoardAlias": {
+          "type": ["string", "null"],
+          "description": "可选兼容旧链接的精确路由别名。"
+        }
+      }
+    },
+    "integrationBranch": {
+      "type": "string",
+      "pattern": "^(?!(?:master|main)$)[a-z0-9][a-z0-9._/-]{1,80}$",
+      "description": "Merge Train 隔离总装分支，严禁直接指向受保护主线（master/main）。"
+    },
+    "integrationWorktreeName": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$",
+      "description": "承载 Merge Train 的专用隔离工作区名称（绝不指向主工作区）。"
+    },
+    "modelsSource": {
+      "type": ["string", "null"],
+      "description": "可选的选模与动态配额参考文档路径（本机 Profile 指向 ~/.agents/MODELS.md，通用项目可为 null）。"
+    },
+    "budgetPolicyRef": {
+      "$ref": "#/$defs/RelativeFilePath",
+      "description": "相对本配置包目录或仓库根的 budget-policy.json 路径。"
+    },
+    "organization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "l0Chief", "l1DomainTeams", "auditGroup", "mergeTrain"],
+      "properties": {
+        "owner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label", "decisionChannel", "canHotInject", "finalMergeApprovalRequired"],
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "decisionChannel": {
+              "type": "string",
+              "enum": ["nbdev-swarm-inbox", "nbdev-answers", "orca-chat", "cli", "pr", "custom"]
+            },
+            "canHotInject": {
+              "const": true
+            },
+            "finalMergeApprovalRequired": {
+              "const": true
+            }
+          }
+        },
+        "l0Chief": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "roleId",
+            "name",
+            "maxDirectReports",
+            "writesProductCode",
+            "dispatchMode",
+            "stateSingleWriter",
+            "modelRole",
+            "responsibilities"
+          ],
+          "properties": {
+            "roleId": {
+              "$ref": "#/$defs/NodeId"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxDirectReports": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7,
+              "default": 7
+            },
+            "writesProductCode": {
+              "const": false
+            },
+            "dispatchMode": {
+              "const": "l0-broker-only",
+              "description": "所有受管派工统一由单一 Run 的 L0 Broker 发出；L1 持有切片规划与验收决策权，不另开嵌套派发路径。"
+            },
+            "stateSingleWriter": {
+              "const": true,
+              "description": "L0 是账本与投影快照的唯一合法写者。"
+            },
+            "modelRole": {
+              "type": "string",
+              "minLength": 1
+            },
+            "responsibilities": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "l1DomainTeams": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "items": {
+            "$ref": "#/$defs/DomainTeam"
+          }
+        },
+        "auditGroup": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "teamId",
+            "name",
+            "readOnly",
+            "vetoPower",
+            "distinctFromAuthorRequired",
+            "maxConcurrentAuditors",
+            "subBudget",
+            "modelRoles",
+            "checkDimensions"
+          ],
+          "properties": {
+            "teamId": {
+              "$ref": "#/$defs/NodeId"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "readOnly": {
+              "const": true
+            },
+            "vetoPower": {
+              "const": true
+            },
+            "distinctFromAuthorRequired": {
+              "const": true,
+              "description": "独立审计员的身份必须与候选代码作者不同。"
+            },
+            "maxConcurrentAuditors": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9
+            },
+            "subBudget": {
+              "$ref": "#/$defs/TeamSubBudget"
+            },
+            "modelRoles": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "checkDimensions": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "mergeTrain": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "branch",
+            "serialOnly",
+            "protectMainWorktree",
+            "requireOwnerApprovalForBaseMerge",
+            "rebasePolicy",
+            "conflictResolution",
+            "gate1",
+            "gate2"
+          ],
+          "properties": {
+            "branch": {
+              "type": "string",
+              "pattern": "^(?!(?:master|main)$)[a-z0-9][a-z0-9._/-]{1,80}$"
+            },
+            "serialOnly": {
+              "const": true
+            },
+            "protectMainWorktree": {
+              "const": true
+            },
+            "requireOwnerApprovalForBaseMerge": {
+              "const": true
+            },
+            "rebasePolicy": {
+              "type": "string",
+              "enum": ["ff-or-merge-commit", "rebase-onto-integration", "squash-per-node"]
+            },
+            "conflictResolution": {
+              "type": "string",
+              "enum": ["bounce-to-l1-lead", "pause-node", "escalate-owner"]
+            },
+            "gate1": {
+              "$ref": "#/$defs/GateContract"
+            },
+            "gate2": {
+              "$ref": "#/$defs/GateContract"
+            }
+          }
+        }
+      }
+    },
+    "ownershipPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pathSyntax", "appendSerializedPaths", "tier0OnlyPaths"],
+      "description": "三档文件所有权策略：exclusive（节点独占）、append_serialized（集成官串行合并结构化增量）、tier0_only（底层负责人独占）。",
+      "properties": {
+        "pathSyntax": {
+          "const": "exact-or-dir-glob",
+          "description": "只允许仓库相对精确路径或 dir/**，拒绝绝对路径、反斜杠、..、裸 ** 与任意通配。"
+        },
+        "appendSerializedPaths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "mergeStrategy"],
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/OwnershipPattern"
+              },
+              "mergeStrategy": {
+                "type": "string",
+                "enum": ["locale-key-merge", "changelog-entry-id", "registry-unique-key"]
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "tier0OnlyPaths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnershipPattern"
+          }
+        },
+        "frozenOverlapGrants": {
+          "type": "array",
+          "description": "针对历史外部在制分支跨界占用的逐文件临时独占登记，自动从被侵占节点白名单扣除并冻结相交写入。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sliceId", "holderNodeId", "deductedFromNodeIds", "paths", "reason"],
+            "properties": {
+              "sliceId": {
+                "$ref": "#/$defs/NodeId"
+              },
+              "holderNodeId": {
+                "$ref": "#/$defs/NodeId"
+              },
+              "deductedFromNodeIds": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/NodeId"
+                }
+              },
+              "paths": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/ExactRepoPath"
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "dagRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requireAcyclic",
+        "tierEdgeDirection",
+        "forbidExclusiveOverlap",
+        "requireProductDeliverablesInFinalGate",
+        "dynamicNodeIdPrefix",
+        "defaultMaxReflectionRounds",
+        "defaultStallTimeoutMinutes"
+      ],
+      "properties": {
+        "requireAcyclic": {
+          "const": true
+        },
+        "tierEdgeDirection": {
+          "const": "non-decreasing"
+        },
+        "forbidExclusiveOverlap": {
+          "const": true
+        },
+        "requireProductDeliverablesInFinalGate": {
+          "const": true,
+          "description": "除 gate 与 tooling 节点外，所有 product 交付节点及动态新增产品节点都必须被终验门禁可达覆盖。"
+        },
+        "dynamicNodeIdPrefix": {
+          "const": "dyn-"
+        },
+        "defaultMaxReflectionRounds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 3
+        },
+        "defaultStallTimeoutMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120,
+          "default": 15
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/DagNode"
+      }
+    },
+    "notifications": {
+      "type": "array",
+      "description": "非阻断通知边（sync-broadcast 与 audit）；所有阻塞依赖统一只写在 nodes[].dependsOn，不再允许双轨依赖。",
+      "items": {
+        "$ref": "#/$defs/NotificationEdge"
+      }
+    },
+    "handoffSlices": {
+      "type": "array",
+      "description": "外部在制工作唯一真相源：每个交付切片一行交接记录，彻底消除 topology 与 state 双重口径。",
+      "items": {
+        "$ref": "#/$defs/HandoffSlice"
+      }
+    },
+    "extensions": {
+      "$ref": "#/$defs/ExtensionBag"
+    }
+  },
+  "$defs": {
+    "SlugId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$"
+    },
+    "NodeId": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{1,48}$"
+    },
+    "RelativeFilePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))(?!.*//)[^*?\\[\\]]+$"
+    },
+    "ExactRepoPath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))(?!.*//)[^*?\\[\\]]+$",
+      "description": "仓库相对精确文件路径，禁止任何通配符。"
+    },
+    "OwnershipPattern": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*\\\\)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*(?:^|/)\\.(?:/|$))(?!.*//)(?!\\*\\*$)(?:[^*?\\[\\]]+(?:/\\*\\*)?)$",
+      "description": "三档所有权合法路径：仅接受仓库相对精确路径（a/b/c.ts）或目录前缀（a/b/**），严禁裸 **、任意通配或路径穿越。"
+    },
+    "ExtensionBag": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-[a-z0-9][a-z0-9-]{0,62}$": {}
+      },
+      "description": "显式命名空间扩展袋（仅允许 x-* 前缀键），供项目私有元数据安全演进。"
+    },
+    "TeamSubBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allocatedCalls", "softCapCalls", "maxParallelAgents"],
+      "properties": {
+        "allocatedCalls": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "softCapCalls": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxParallelAgents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        }
+      }
+    },
+    "SquadTemplate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "normalSeats", "burstSeats", "modelRole"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["design", "implement", "review", "verify"]
+        },
+        "normalSeats": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "burstSeats": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9
+        },
+        "modelRole": {
+          "type": "string",
+          "minLength": 1
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "DomainTeam": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "teamId",
+        "name",
+        "tier",
+        "leadRole",
+        "leadModelRole",
+        "subBudget",
+        "ownedPaths",
+        "integrationLine",
+        "squadTemplates"
+      ],
+      "properties": {
+        "teamId": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "tier": {
+          "type": "integer",
+          "enum": [0, 1, 2]
+        },
+        "leadRole": {
+          "type": "string",
+          "minLength": 1
+        },
+        "leadModelRole": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subBudget": {
+          "$ref": "#/$defs/TeamSubBudget"
+        },
+        "ownedPaths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnershipPattern"
+          }
+        },
+        "readOnlyPaths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnershipPattern"
+          }
+        },
+        "integrationLine": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._/-]{1,80}$"
+        },
+        "squadTemplates": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SquadTemplate"
+          }
+        }
+      }
+    },
+    "GateStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stepId", "label", "permitClass"],
+      "properties": {
+        "stepId": {
+          "$ref": "#/$defs/SlugId"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commandKind": {
+          "type": "string",
+          "enum": ["audit", "typecheck", "unit-test", "build", "e2e", "docs-check", "governance-check", "diff-boundary", "custom"]
+        },
+        "permitClass": {
+          "type": "string",
+          "enum": ["none", "browser", "build"]
+        }
+      }
+    },
+    "GateContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "trigger", "requiresAuditApproval", "steps"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "type": "string",
+          "enum": ["per-candidate-merge", "all-product-deliverables-merged", "manual"]
+        },
+        "requiresAuditApproval": {
+          "type": "boolean"
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/GateStep"
+          }
+        },
+        "forbiddenChecks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "allowRerunOnCandidateChange": {
+          "type": "boolean",
+          "default": true,
+          "description": "失败修复产生新候选 SHA 后必须允许重跑失效验证项。"
+        }
+      }
+    },
+    "ReadOnlyRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "label", "path"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["prototype-html", "gallery-image", "spec", "task", "doc", "contract"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/ExactRepoPath"
+        },
+        "refGroup": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "HandoffSlice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sliceId",
+        "nodeId",
+        "teamId",
+        "project",
+        "sourceCoordinator",
+        "branch",
+        "worktreeName",
+        "knownHeadSha",
+        "touchedPaths",
+        "lastEvidenceAt",
+        "state",
+        "doNotRespawn",
+        "disposition",
+        "note"
+      ],
+      "properties": {
+        "sliceId": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "nodeId": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "teamId": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "project": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceCoordinator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceWorkId": {
+          "type": ["string", "null"]
+        },
+        "sourceTaskId": {
+          "type": ["string", "null"]
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "worktreeName": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+        },
+        "runId": {
+          "type": ["string", "null"]
+        },
+        "taskId": {
+          "type": ["string", "null"]
+        },
+        "dispatchId": {
+          "type": ["string", "null"]
+        },
+        "attempt": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "knownHeadSha": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{7,40}$"
+        },
+        "touchedPaths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnershipPattern"
+          }
+        },
+        "lastEvidenceAt": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["observing", "running", "delivered", "integrated", "released", "unknown"]
+        },
+        "doNotRespawn": {
+          "type": "boolean"
+        },
+        "disposition": {
+          "type": "string",
+          "enum": [
+            "ready_for_audit",
+            "freeze_overlap",
+            "split_required",
+            "awaiting_owner_decision",
+            "merged_consumed",
+            "in_progress"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "DagNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "deliverableKind",
+        "wave",
+        "parentTeamId",
+        "tier",
+        "ownedPaths",
+        "readOnlyRefs",
+        "dependsOn",
+        "maxReflectionRounds",
+        "stallTimeoutMinutes",
+        "heavyClass",
+        "subBudget",
+        "acceptance"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["core", "domain", "squad", "gate", "board", "dynamic"]
+        },
+        "deliverableKind": {
+          "type": "string",
+          "enum": ["product", "tooling", "gate"],
+          "description": "product 必进终验屏障；tooling（如看板）独立工具验收不卡产品终验；gate 为只读终验屏障本身。"
+        },
+        "wave": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentTeamId": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "tier": {
+          "type": "integer",
+          "enum": [0, 1, 2]
+        },
+        "ownedPaths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OwnershipPattern"
+          }
+        },
+        "readOnlyRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReadOnlyRef"
+          }
+        },
+        "dependsOn": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/NodeId"
+          },
+          "description": "唯一规范阻塞依赖边（前置 -> 当前），满足 tier(dep) <= tier(self) 且全图无环。"
+        },
+        "maxReflectionRounds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 3
+        },
+        "stallTimeoutMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120,
+          "default": 15
+        },
+        "heavyClass": {
+          "type": "string",
+          "enum": ["light", "browser", "build"]
+        },
+        "subBudget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxCalls", "maxParallelSeats"],
+          "properties": {
+            "maxCalls": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxParallelSeats": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9
+            }
+          }
+        },
+        "modelAssignment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["leadRole", "workerRoles"],
+          "properties": {
+            "leadRole": {
+              "type": "string",
+              "minLength": 1
+            },
+            "workerRoles": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "reviewerRole": {
+              "type": ["string", "null"]
+            }
+          }
+        },
+        "acceptance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["criteria", "visualCompareRequired", "gate"],
+          "properties": {
+            "criteria": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "visualCompareRequired": {
+              "type": "boolean"
+            },
+            "labFixtures": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "gate": {
+              "type": "string",
+              "enum": ["gate1", "gate2", "none"]
+            }
+          }
+        },
+        "initialStatus": {
+          "type": "string",
+          "enum": ["standby", "external_running", "completed"],
+          "default": "standby"
+        },
+        "extensions": {
+          "$ref": "#/$defs/ExtensionBag"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "kind": { "const": "dynamic" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "pattern": "^dyn-[a-z0-9][a-z0-9-]{1,44}$"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "NotificationEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "kind"],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "to": {
+          "$ref": "#/$defs/NodeId"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["sync-broadcast", "audit"]
+        },
+        "rationale": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

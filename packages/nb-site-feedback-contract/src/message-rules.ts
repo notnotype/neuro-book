@@ -14,8 +14,18 @@
 import {
     FORMAT_VERSION,
     ISSUE_BATCH,
+    ISSUE_BATCH_V2,
+    ISSUE_CATEGORIES,
+    ISSUE_ERROR_CODE,
+    ISSUE_EXPECTED,
+    ISSUE_FORMAT_VERSIONS,
     ISSUE_PROFILE,
+    ISSUE_RECENT_ERRORS,
+    ISSUE_RECENT_ERROR_AGE,
+    ISSUE_RECENT_ERROR_CODE,
+    ISSUE_STEPS,
     ISSUE_TEXT,
+    ISSUE_TEXT_V2,
     ISSUE_TOOL,
     MESSAGE_BODY,
     MESSAGE_CATEGORIES,
@@ -61,30 +71,81 @@ function formatIssue(value: Record<string, unknown>): Issue | null {
     return null;
 }
 
+function issueFormatIssue(value: Record<string, unknown>): Issue | null {
+    if (value.format === undefined) return {path: "format", reason: "missing"};
+    if (typeof value.format !== "number") return {path: "format", reason: "type"};
+    if (!(ISSUE_FORMAT_VERSIONS as readonly number[]).includes(value.format)) return {path: "format", reason: "out_of_range"};
+    return null;
+}
+
 /**
- * 报告整批的外壳（protocol 输出 14）：是对象、`format` 是认识的版本、`reports` 是 1 到 16 项的数组、没有不认识的字段。
- * 合格回 null，否则回第一处问题；路径为空串表示请求体不是对象（`field` 为 null）。
+ * 报告整批的外壳（protocol 输出 14）：是对象、`format` 是认识的版本（1 或 2）、`reports` 是合格长度的数组（`format: 1` 为 1 到 16 项，
+ * `format: 2` 为 1 到 6 项）、没有不认识的字段。合格回 null，否则回第一处问题；路径为空串表示请求体不是对象（`field` 为 null）。
  */
 export function issueBatchShape(body: unknown): Issue | null {
     if (!isRecord(body)) return {path: "", reason: "type"};
-    const format = formatIssue(body);
+    const format = issueFormatIssue(body);
     if (format !== null) return format;
     const reports = body.reports;
     if (!Array.isArray(reports)) return {path: "reports", reason: reports === undefined ? "missing" : "type"};
-    if (reports.length < ISSUE_BATCH.min || reports.length > ISSUE_BATCH.max) return {path: "reports", reason: "out_of_range"};
+    const batch = body.format === 2 ? ISSUE_BATCH_V2 : ISSUE_BATCH;
+    if (reports.length < batch.min || reports.length > batch.max) return {path: "reports", reason: "out_of_range"};
     return extraKeys("", body, ["format", "reports"])[0] ?? null;
 }
 
-/** 一份报告的全部问题（protocol 报告表）；路径以 `path` 开头，整批里的第 n 份传 `reports.n`。 */
-export function issueReportIssues(report: unknown, path = ""): Issue[] {
+function recentErrorIssues(value: unknown, path: string): Issue[] {
+    if (!Array.isArray(value)) return [{path, reason: "type"}];
+    if (value.length < ISSUE_RECENT_ERRORS.min || value.length > ISSUE_RECENT_ERRORS.max) return [{path, reason: "out_of_range"}];
+    const issues: Issue[] = [];
+    for (let index = 0; index < value.length; index += 1) {
+        const item = value[index];
+        const itemPath = join(path, index);
+        if (!isRecord(item)) {
+            issues.push({path: itemPath, reason: "type"});
+            continue;
+        }
+        issues.push(...extraKeys(itemPath, item, ["tool", "code", "ageSec"]));
+        const toolProblem = textIssue(join(itemPath, "tool"), item.tool, ISSUE_TOOL);
+        if (toolProblem !== null) issues.push(toolProblem);
+        const codeProblem = textIssue(join(itemPath, "code"), item.code, ISSUE_RECENT_ERROR_CODE);
+        if (codeProblem !== null) issues.push(codeProblem);
+        const age = item.ageSec;
+        if (age === undefined) issues.push({path: join(itemPath, "ageSec"), reason: "missing"});
+        else if (typeof age !== "number" || !Number.isInteger(age)) issues.push({path: join(itemPath, "ageSec"), reason: "type"});
+        else if (age < ISSUE_RECENT_ERROR_AGE.min || age > ISSUE_RECENT_ERROR_AGE.max) issues.push({path: join(itemPath, "ageSec"), reason: "out_of_range"});
+    }
+    return issues;
+}
+
+const REPORT_V1_KEYS = ["reportId", "tool", "issue", "profile", "environment"] as const;
+const REPORT_V2_KEYS = ["reportId", "tool", "issue", "category", "errorCode", "expected", "steps", "recentErrors", "profile", "environment"] as const;
+
+/**
+ * 一份报告的全部问题（protocol 报告表）；路径以 `path` 开头，整批里的第 n 份传 `reports.n`。
+ * `format` 缺省为 `1`，保持老版本规则完全不变；`format: 2` 放宽 `issue` 到 2000 码点并校验结构化诊断字段。
+ */
+export function issueReportIssues(report: unknown, path = "", format: 1 | 2 = 1): Issue[] {
     if (!isRecord(report)) return [{path, reason: "type"}];
-    const issues: Issue[] = [...extraKeys(path, report, ["reportId", "tool", "issue", "profile", "environment"])];
+    const knownKeys = format === 2 ? REPORT_V2_KEYS : REPORT_V1_KEYS;
+    const issues: Issue[] = [...extraKeys(path, report, knownKeys)];
     const id = report.reportId;
     if (typeof id !== "string") issues.push({path: join(path, "reportId"), reason: id === undefined ? "missing" : "type"});
     else if (!ID_RE.test(id)) issues.push({path: join(path, "reportId"), reason: "pattern"});
-    for (const [key, limit] of [["tool", ISSUE_TOOL], ["issue", ISSUE_TEXT]] as const) {
-        const problem = textIssue(join(path, key), report[key], limit);
-        if (problem !== null) issues.push(problem);
+    const toolProblem = textIssue(join(path, "tool"), report.tool, ISSUE_TOOL);
+    if (toolProblem !== null) issues.push(toolProblem);
+    const issueProblem = textIssue(join(path, "issue"), report.issue, format === 2 ? ISSUE_TEXT_V2 : ISSUE_TEXT);
+    if (issueProblem !== null) issues.push(issueProblem);
+    if (format === 2) {
+        const category = report.category;
+        if (typeof category !== "string") issues.push({path: join(path, "category"), reason: category === undefined ? "missing" : "type"});
+        else if (!(ISSUE_CATEGORIES as readonly string[]).includes(category)) issues.push({path: join(path, "category"), reason: "pattern"});
+        for (const [key, limit] of [["errorCode", ISSUE_ERROR_CODE], ["expected", ISSUE_EXPECTED], ["steps", ISSUE_STEPS]] as const) {
+            if (report[key] !== undefined) {
+                const problem = textIssue(join(path, key), report[key], limit);
+                if (problem !== null) issues.push(problem);
+            }
+        }
+        if (report.recentErrors !== undefined) issues.push(...recentErrorIssues(report.recentErrors, join(path, "recentErrors")));
     }
     const profile = report.profile;
     if (typeof profile !== "string") issues.push({path: join(path, "profile"), reason: profile === undefined ? "missing" : "type"});
@@ -146,12 +207,43 @@ export function messageDraftIssue(draft: {readonly title: string; readonly body:
     return null;
 }
 
-/** 应用一侧判报告的两个文字字段（issue-reports.md 输入一节）：去掉首尾空白后的码点数，工具名至多 64、简述 1 到 500。 */
-export function issueDraftIssue(report: {readonly tool: string; readonly issue: string}): "invalid-tool" | "invalid-issue" | null {
+export type IssueDraftProblem =
+    | "invalid-tool"
+    | "invalid-category"
+    | "invalid-issue"
+    | "invalid-error-code"
+    | "invalid-expected"
+    | "invalid-steps";
+
+/**
+ * 应用一侧判 `format: 2` 报告的文字与分类字段（issue-reports.md 输入一节）：
+ * - 必填：`tool`（去掉首尾空白后 1 到 64 个码点）、`category`（9 项分类之一）、`issue`（1 到 2000 个码点）；
+ * - 可选：`errorCode`（至多 64）、`expected`（至多 500）、`steps`（至多 800），给了空白串按省略算，仍须是合格 Unicode。
+ */
+export function issueDraftIssue(report: {
+    readonly tool: string;
+    readonly category: string;
+    readonly issue: string;
+    readonly errorCode?: string;
+    readonly expected?: string;
+    readonly steps?: string;
+}): IssueDraftProblem | null {
     const toolLength = codePointLength(report.tool.trim());
     if (!isWellFormedText(report.tool) || toolLength < ISSUE_TOOL.minLength || toolLength > ISSUE_TOOL.maxLength) return "invalid-tool";
+    if (!(ISSUE_CATEGORIES as readonly string[]).includes(report.category)) return "invalid-category";
     const issue = report.issue.trim();
     const length = codePointLength(issue);
-    if (!isWellFormedText(report.issue) || length < ISSUE_TEXT.minLength || length > ISSUE_TEXT.maxLength) return "invalid-issue";
+    if (!isWellFormedText(report.issue) || length < ISSUE_TEXT_V2.minLength || length > ISSUE_TEXT_V2.maxLength) return "invalid-issue";
+    const optionalChecks: readonly [string | undefined, number, IssueDraftProblem][] = [
+        [report.errorCode, ISSUE_ERROR_CODE.maxLength, "invalid-error-code"],
+        [report.expected, ISSUE_EXPECTED.maxLength, "invalid-expected"],
+        [report.steps, ISSUE_STEPS.maxLength, "invalid-steps"],
+    ];
+    for (const [raw, maxLength, problem] of optionalChecks) {
+        if (raw === undefined) continue;
+        if (!isWellFormedText(raw)) return problem;
+        const trimmed = raw.trim();
+        if (trimmed.length > 0 && codePointLength(trimmed) > maxLength) return problem;
+    }
     return null;
 }

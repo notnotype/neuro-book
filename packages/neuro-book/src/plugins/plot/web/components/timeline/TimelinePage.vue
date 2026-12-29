@@ -104,6 +104,7 @@ watch([() => props.ask?.value, () => desk.frame.value === null], ([asked, waitin
     if (asked == null || waiting) return;
     props.ask!.value = null;
     if (asked.rail === true) props.state.railOpen = true;
+    if (asked.fork !== undefined) desk.fork.value = asked.fork;
     if (asked.beat === undefined) return;
     if (desk.frame.value!.model.byId.has(asked.beat)) desk.select(asked.beat, {reveal: true});
     else props.beatsStore.showNotice(text("time.beatMissing"), {tone: "warn"});

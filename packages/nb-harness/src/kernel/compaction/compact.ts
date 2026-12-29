@@ -18,6 +18,7 @@ import type {RequestEffort} from "../api/reasoning.js";
 import {chainLayers, failureDrafts, runChain} from "../run/chain.js";
 import {ctrl} from "../run/writes.js";
 import {committedTurns} from "../state/history.js";
+import {hasUsage, usageTotal} from "../api/model.js";
 import type {UserAttachment} from "../api/basics.js";
 import {computeRequest} from "../view/request.js";
 
@@ -48,8 +49,6 @@ function estimateEvent(event: LogEvent, omitted: ReadonlyMap<string, string>): n
     const calls = event.type === "assistant" ? JSON.stringify((event.data as {toolCalls?: unknown}).toolCalls ?? []) : "";
     return estimateTokens(placeholder + calls);
 }
-/** 回复的用量：服务商给了总数用总数，否则四项相加（runtime.md 输出 46）。 */
-const usageTotal = (usage: Usage): number => (finiteNonNegative(usage.totalTokens) ? usage.totalTokens : usage.input + usage.cacheRead + usage.cacheWrite + usage.output);
 
 /**
  * 触发点：模型端口给了 `compactAt`（宿主按全局与按模型的配置算好的，t11 决定 1）用它；否则缺省为
@@ -74,7 +73,11 @@ export function estimateContext(core: SessionCore): number {
     const omitted = core.leafState.kernel.history.omitted;
     let added = 0;
     for (let event = core.leaf === null ? undefined : core.byId.get(core.leaf); event !== undefined; event = event.parent === null ? undefined : core.byId.get(event.parent)) {
-        if (event.type === "assistant") return usageTotal((event.data as {usage: Usage}).usage) + added;
+        if (event.type === "assistant") {
+            const {usage} = event.data as {usage: Usage};
+            // 迁入的回复没有用量，当成 0 就把它之前的整段对话漏掉了：照内容估，接着往前找。
+            if (hasUsage(usage)) return usageTotal(usage) + added;
+        }
         if (event.type === "compaction") {
             const after = (event.data as {tokensAfter: unknown}).tokensAfter;
             return (finiteNonNegative(after) ? after : 0) + added;

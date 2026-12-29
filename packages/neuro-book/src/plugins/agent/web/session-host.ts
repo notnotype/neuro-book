@@ -16,7 +16,7 @@ import type {ComputedRef, ShallowRef} from "vue";
 import {createAgentContext, createKernelTranscript, startsTurnGroup} from "@notnotype/nb-agent-ui";
 import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelAlternativeView, ComposerModelFaultView, ComposerModelView, BranchView, ComposerRoleView, ComposerThinkingStyle, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, ModelSwitchView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {Text} from "@notnotype/nb-ui/text";
 import {isText, isTextRef} from "@notnotype/nb-ui/text";
@@ -25,9 +25,11 @@ import type {TextResolver} from "nbook/shared/localized-text";
 import type {TextRef} from "@notnotype/nb-ui/text";
 import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTarget, SessionOwner, SlashCommandInfo} from "@notnotype/nb-harness/kernel/contracts";
 
-import {roleOfReference, roleReference} from "nbook/plugins/models/shared/contracts";
+import {roleOfReference, roleReference, splitReference} from "nbook/plugins/models/shared/contracts";
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import {agentGlobalAddress} from "../shared/addresses";
+import {BOT_OWNER_PLUGIN} from "../shared/external-chats";
+import type {ExternalRuntime} from "../shared/external-chats";
 import {ownerRootAddress} from "../shared/owner-roots";
 import type {OwnerRoots} from "../shared/owner-roots";
 import {MAIN_PROFILE} from "../shared/contracts";
@@ -40,11 +42,16 @@ import type {PendingResolution, PendingViewDeps} from "./pending-view";
 import type {SettingWriteResult} from "nbook/shared/settings";
 import type {OwnerReminder, ProfileEntry} from "../shared/contracts";
 import {modelNeedsText} from "./profile-view";
-import {CONNECT_MODEL_ACTION, MODEL_KEYS, modelNotice} from "./model-notice";
-import type {ModelFailure, ModelNoticeInput} from "./model-notice";
+import {CONNECT_MODEL_ACTION, DISMISS_FAULT_ACTION, ENABLE_MODEL_ACTION, MODEL_KEYS, modelNotice, runtimeModelFault} from "./model-notice";
+import type {ModelFailure, ModelNotice, ModelNoticeInput} from "./model-notice";
+import type {ModelPicks} from "./model-picks";
+import {parseModelSwitchMark} from "../shared/model-switch";
+import {switchView} from "./external-legs";
+import {originIcon} from "./external-models";
 import type {agentSessionsContract, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
+import {parseReceiptSections} from "./receipt-parse";
 import {heldReason} from "./held-reason";
 import {approvalSource} from "./approval-cause";
 import {displayToolName, readChunks} from "./approval-view";
@@ -73,9 +80,8 @@ type PendingSend = {
     readonly commandId: string;
     readonly input: {readonly text: string; readonly attachments?: readonly UploadedAttachment[]};
     readonly replaces?: readonly {readonly id: string; readonly edits: number}[];
-    /** 有归属的会话（bot 档）：运行中的投递方式与一并结算（重发要带上，否则结果未知后重发会丢掉结算）。 */
+    /** 运行中或等批准/提问挂着时的投递方式（重发沿用同一指令 id 与方式，不带 settlePending）。 */
     readonly mode?: "steer" | "followup";
-    readonly settlePending?: "deny";
     /** 恢复方式不是合并、写了字时的放行方式。 */
     readonly release?: "keep" | "followups";
     readonly typed?: string | null;
@@ -221,6 +227,13 @@ export function activeCallsOf(tree: readonly TreeItem[], jobs: readonly JobItem[
     ])].sort();
 }
 
+export interface ProfileModelOverride {
+    /** `<服务商>/<模型>`：与 `role` 同在时优先，与后端 `chooseModel` 一致直接按模型引用解析（不走 `role:*`）。 */
+    readonly model?: string;
+    /** 角色 id（如 `"deep"`）：`model` 未设置时覆盖岗位声明的默认角色。 */
+    readonly role?: string;
+}
+
 export interface SessionHostDeps {
     readonly remote: SessionsRemote;
     /** 归属插件登记的单数地址（resources.md 输出 22）：消息里的 `bot://` 这类地址按打开的会话的归属改写。 */
@@ -260,8 +273,24 @@ export interface SessionHostDeps {
     readonly roles: () => readonly RoleOption[] | null;
     /** 模型库的分组（服务商的名字与图标引用）；模型行只带 `groupId`。 */
     readonly groups: () => readonly ComposerGroupView[];
+    /** 标过星的与最近用过的模型；不给时选择器里没有标星。 */
+    readonly picks?: ModelPicks;
+    /** 思考滑杆的动画样式；不给时用选择器的缺省。 */
+    readonly thinkingStyle?: () => ComposerThinkingStyle;
+    /** 高档的星辉要不要漫过整个浮层；不给时关着。 */
+    readonly thinkingLush?: () => boolean;
     /** 模型服务快照里的服务商（提示卡查名字、判断一家都没有）；还没读到、模型服务不在时为 null。 */
     readonly providers: () => ModelNoticeInput["providers"];
+    /** 角色当前绑定的模型引用（`<服务商>/<模型>`）；未绑定或未知时为 null。 */
+    readonly roleModel?: (roleId: string) => string | null;
+    /** 岗位在用户设置里覆盖的模型与角色（`profileSettings[profile]`）；未配置时为 null。 */
+    readonly profileModel?: (profile: string) => ProfileModelOverride | null;
+    /** 按引用查模型行（含已停用的行）；未读到时为 undefined，不存在时为 null。 */
+    readonly lookupModel?: ModelNoticeInput["lookupModel"];
+    /** 登记当前会话直接选中的模型引用，供选用数据按引用补齐模型行（含已停用的行）。 */
+    readonly wantModelReference?: (reference: string | null) => void;
+    /** 将已停用的模型一步重新启用；成功交回 true，失败交回 false（回退到打开设置）。 */
+    readonly enableModel?: (reference: string) => Promise<boolean>;
     readonly profiles: () => readonly ProfileEntry[];
     readonly copy: (text: string) => void;
     /** 打开设置；给了 `target` 时到那个分区、交给那一页 `focus`（settings-window.md 输出 15）。 */
@@ -341,6 +370,8 @@ export interface RoleOption {
     readonly modelIcon?: ComposerIcon;
     /** 角色的默认思考档（`off` 或档位）；没设为 null。 */
     readonly effort: string | null;
+    /** 干什么用，一句话。 */
+    readonly description?: string | TextRef;
 }
 
 export interface SessionHost {
@@ -355,6 +386,8 @@ export interface SessionHost {
     readonly opened: ShallowRef<number>;
     /** 当前会话的归属：没有会话、没有归属为 null；还没读到为 undefined。消息视图据此切标签、交“看到”。 */
     readonly owner: ComputedRef<SessionOwner | null | undefined>;
+    /** 当前会话所在树的根归属：自己有归属取自己，子会话取祖先链根节点的归属；没有会话或树根无归属为 null。 */
+    readonly rootOwner: ComputedRef<SessionOwner | null>;
     /**
      * 当前会话所在的树有没有归属（conversation.md 输出 72）：自己有归属，或祖先链的根有归属为 true；两处都读到了且没有归属为 false；
      * 没有会话为 false；归属或祖先还没读到、读失败时为 undefined。同步读，不发请求；每次载入重算，不记成终值。
@@ -363,6 +396,8 @@ export interface SessionHost {
      * 资源管理器的“开着的”据此不列有归属的会话树。
      */
     readonly ownedTree: ComputedRef<boolean | "pending" | undefined>;
+    /** 这个位置正用着外部 Agent 时是哪个引擎、画着哪一场（`unified-host.ts` 给）；只有内置会话的宿主没有。 */
+    readonly external?: {readonly runtime: Readonly<ShallowRef<ExternalRuntime | null>>; readonly shownChat: Readonly<ShallowRef<string | null>>};
     /** 子代理与后台命令卡片的数据与动作（见 `subagent-store.ts`）。 */
     readonly subagents: SubagentStore;
     /** 回到这个位置最近用过的会话；不在了就显示未选择。 */
@@ -375,6 +410,10 @@ export interface SessionHost {
     profileKey(): string;
     /** 开着的会话的 Profile；没开会话、或会话头的快照还没到时为 null（不像 `profileKey` 那样退回主创）。响应式，同上。 */
     sessionProfile(): string | null;
+    /** 当前会话最后一轮说完了没有：停下、出错、中断都不算；没有会话、还没说过话的算。 */
+    turnCompleted(): boolean;
+    /** 当前会话实际用的模型看不看得了图（角色、跟随默认都已落到具体的模型）；还不知道为 null。响应式。 */
+    readonly seesImages: ComputedRef<boolean | null>;
     /** 组件借用，交回归还函数。 */
     borrow(): () => void;
     /**
@@ -450,6 +489,8 @@ type Current = {
      * 重连不换 `Current`（`onResync` 只刷新）：刷新时会话已空闲就整张清掉（`refreshAfterResync`），兜住重连期间丢了的受理帧。
      */
     clearing: Set<string>;
+    /** 最近一次以模型凭据/额度错误收口的对话运行及其当时的模型与凭据指纹；换模型、更新密钥或用户确认已外部恢复后眉区即刻收起。 */
+    faultedRun: {readonly runId: unknown; readonly fingerprint: string; readonly dismissed?: boolean} | null;
 };
 
 /** 子代理卡片与后台命令卡片读的数据：按会话一份，宿主经 `provide` 交给卡片，不进 ctx（推送只替换变了的项）。 */
@@ -596,6 +637,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     };
     let previews = new Map<string, ApprovalPreviewView>();
     let stopRequestedAt: number | null = null;
+    /** 用户已点过“已恢复，继续”的运行时故障轮次（`<sessionId>\0<runId>`）：同一会话重连或切回后不再重复锁住这一轮。 */
+    const dismissedFaultRuns = new Set<string>();
+    const faultRunKey = (session: string, runId: unknown): string => `${session}\u0000${String(runId)}`;
 
     /** 还没写下去的草稿：`at` 是哪个会话的。切会话、发送时先写，定时写的是最新的字。 */
     let cancelDraftSave: (() => void) | null = null;
@@ -702,10 +746,40 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return unreadAt < 0 ? start : Math.min(start, unreadAt);
     }
 
-    /** 上次切出的那一段：消息和起点都没变就给同一个数组，视图不因此重算。 */
-    let visible: {readonly all: readonly MessageView[]; readonly from: number; readonly shown: readonly MessageView[]} | null = null;
-    function visibleMessages(all: readonly MessageView[], from: number): readonly MessageView[] {
-        if (visible?.all !== all || visible.from !== from) visible = {all, from, shown: from === 0 ? all : all.slice(from)};
+    const SUBAGENT_TOOLS = new Set(["agent_spawn", "agent_send", "agent_answer", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer"]);
+
+    /** 收集当前会话所有子代理工具调用对应的后台任务 jobId，仅这些任务的回执才由批活折叠条承接（conversation.md 输出 83）。 */
+    function subagentJobIds(all: readonly MessageView[]): ReadonlySet<string> {
+        const ids = new Set<string>();
+        for (const message of all) {
+            if (message.kind !== "assistant") continue;
+            for (const call of message.toolCalls) {
+                if (!SUBAGENT_TOOLS.has(call.name) && (call.toolId === undefined || !SUBAGENT_TOOLS.has(call.toolId))) continue;
+                const jobId = (call.result?.details as {readonly jobId?: unknown} | undefined)?.jobId;
+                if (typeof jobId === "string" && jobId !== "") ids.add(jobId);
+            }
+        }
+        return ids;
+    }
+
+    /** 只隐藏整条回执的每一段都属于本会话子代理批活的回执；后台命令、插件任务、混装回执与短回执照旧显示。 */
+    function isFoldableSubagentReceipt(message: MessageView, jobIds: ReadonlySet<string>): boolean {
+        if (jobIds.size === 0 || message.kind !== "system" || message.source !== "custom") return false;
+        const sections = parseReceiptSections(message.text);
+        return sections.length > 0 && sections.every((section) => section.jobId !== "" && jobIds.has(section.jobId));
+    }
+
+    /** 上次切出的那一段：消息、起点与是否折叠回执都没变就给同一个数组，视图不因此重算。 */
+    let visible: {readonly all: readonly MessageView[]; readonly from: number; readonly foldReceipts: boolean; readonly shown: readonly MessageView[]} | null = null;
+    function visibleMessages(all: readonly MessageView[], from: number, foldReceipts: boolean): readonly MessageView[] {
+        if (visible?.all !== all || visible.from !== from || visible.foldReceipts !== foldReceipts) {
+            const sliced = from === 0 ? all : all.slice(from);
+            const jobIds = foldReceipts ? subagentJobIds(all) : null;
+            const shown = jobIds !== null && jobIds.size > 0 && sliced.some((message) => isFoldableSubagentReceipt(message, jobIds))
+                ? sliced.map((message) => (isFoldableSubagentReceipt(message, jobIds) ? {...message, hiddenInTurns: true as const} : message))
+                : sliced;
+            visible = {all, from, foldReceipts, shown};
+        }
         return visible.shown;
     }
 
@@ -846,6 +920,17 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     function afterChange(target: Current): void {
         if (current !== target || disposed) return;
         reportProblems(target);
+        const turnErr = target.loading ? null : target.transcript.turnError();
+        if (turnErr === null) {
+            target.faultedRun = null;
+        } else if (target.faultedRun?.runId !== turnErr.runId) {
+            const dismissed = dismissedFaultRuns.has(faultRunKey(target.id, turnErr.runId));
+            target.faultedRun = {
+                runId: turnErr.runId,
+                fingerprint: faultFingerprintOf(target),
+                ...(dismissed ? {dismissed: true} : {}),
+            };
+        }
         // 一次运行写了新的路径：可能多出分叉（重试、编辑重发），结束时取一次。
         const status = target.transcript.run().status;
         if (status === "idle" && lastRunStatus !== "idle") void loadBranchPoints(target);
@@ -1331,7 +1416,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, firstVisible: undefined, historyLoading: false, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set()};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, switchOf: switchOfMark, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, firstVisible: undefined, historyLoading: false, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set(), faultedRun: null};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;
@@ -1495,6 +1580,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     /** 经函数读：`await` 之后 TypeScript 仍按之前的判断把 `current` 收窄成 null。 */
     const headerUnreadable = (): boolean => current?.headerUnreadable === true;
 
+    /** 日志里的换模型记号；图标按此刻的模型表取，取不到就不画。 */
+    function switchOfMark(data: unknown): ModelSwitchView | null {
+        const mark = parseModelSwitchMark(data);
+        return mark === null ? null : switchView(mark.from, mark.to, !mark.digest ? null : current?.owner?.plugin === BOT_OWNER_PLUGIN ? "bot" : "chat", originIcon(mark.to.key, deps.models() ?? [], deps.groups?.() ?? []));
+    }
+
     async function restore(): Promise<void> {
         // 恢复期间用户又打开了别的会话（`open` 记了号，还在读会话头）：让给它，不恢复。
         const asked = routing;
@@ -1527,8 +1618,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         };
     }
 
-    /** 发出时会一并以拒绝结算的事项数（有归属的会话）：这个会话自己的同步事项，不含异步提问与后代会话的（runtime.md 输出 111）。 */
-    const settleCount = (target: Current | null): number => (target === null ? 0 : target.transcript.pending().filter((item) => item.async !== true).length);
+    /** 当前会话挂着的同步待处理事项数（不含异步提问与后代会话；conversation.md 输出 52）。 */
+    const pendingSyncCount = (target: Current | null): number => (target === null ? 0 : target.transcript.pending().filter((item) => item.async !== true).length);
 
     /**
      * 待发的提醒排在话的后面（conversation.md 输出 51）：标签“提醒 · 来源”，只能取消。门关着、又没有运行时按留着画，计进“已暂停 N 条”，
@@ -1555,16 +1646,27 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     }
 
     /** 发送结果未知：消息标出来，可以重发或移除，重发带上原来的附件。明确被拒：撤掉，文字与附件放回输入框，说明原因。 */
-    function settleSend(target: Current, optimisticId: string, sent: PendingSend, result: {ok: boolean; code?: string; value?: {readonly value?: {readonly placement?: string}}}): void {
+    function settleSend(target: Current, optimisticId: string, sent: PendingSend, result: {ok: boolean; code?: string; value?: {readonly replayed?: boolean; readonly value?: {readonly placement?: string; readonly runId?: string | null}}}): void {
         if (current !== target) return;
         if (result.ok) {
-            // 受理了。交给运行的（`taken`）等它的 `input` 按 `commandId` 确认：实时帧与重连后按路径重建都会清（nb-agent-ui 的转录器），
-            // 合并的那一条前面还有别人的话先跑时，它要留着显示“前面还有 N 条”。别的去向排队区会显示它，这里撤掉。
-            if (result.value?.value?.placement !== "taken") target.transcript.removeOptimistic(optimisticId);
+            // 与 kernel-transcript 的 `commandAccepted` 同口径：只有开启了新运行（`placement === "taken"` 且 `runId` 为字符串）才保留乐观消息等 `input` 帧；
+            // 排进已有运行/待审批队列（`runId === null`）的撤掉乐观消息，交由排队区展示。若命中幂等重放且本地队列尚无此条（之前丢了实时帧），补拉一次快照同步。
+            const payload = result.value?.value;
+            const opened = payload?.placement === undefined ? typeof payload?.runId === "string" : payload.placement === "taken" && typeof payload.runId === "string";
+            if (!opened) target.transcript.removeOptimistic(optimisticId);
+            if (result.value?.replayed === true && !opened && !target.transcript.queue().some((item) => item.commandId === sent.commandId)) {
+                queueWork(target, () => refreshAfterResync(target));
+            }
             bump();
             return;
         }
         if (UNKNOWN_OUTCOME.has(result.code ?? "")) {
+            // 在途重连后的快照或路径可能已确认这条入队/落盘：不再重新标成 unknown。
+            if (!target.transcript.hasOptimistic(optimisticId) || target.transcript.queue().some((item) => item.commandId === sent.commandId)) {
+                target.transcript.removeOptimistic(optimisticId);
+                bump();
+                return;
+            }
             target.transcript.markOptimisticUnknown(optimisticId);
             unknownSends.set(optimisticId, sent);
         } else {
@@ -1602,27 +1704,16 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
      * （插件命令发的话不动输入框，conversation.md 输出 69）。
      */
     async function deliver(target: Current, input: PendingSend["input"], delivery: "prompt" | "steer" | "followup", typed: string | null, restore: () => void): Promise<void> {
-        // 有归属的会话（bot 档）一律走 `send`：运行中带投递方式，有挂着的同步事项时一并以拒绝结算（`enqueue` 不收 `settlePending`）。
-        const ownedSend = target.owner === null ? null : {
-            ...(delivery === "prompt" ? {} : {mode: delivery}),
-            ...(settleCount(target) > 0 ? {settlePending: "deny" as const} : {}),
-        };
-        if (delivery === "prompt" || ownedSend !== null) {
-            const id = commandId();
-            const optimisticId = `optimistic-${id}`;
-            target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
-            bump();
-            const sent: PendingSend = {commandId: id, input, restore, typed, ...ownedSend};
-            settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, ...ownedSend}));
-            return;
-        }
-        const queued = await remote.enqueue({sessionId: target.id, commandId: commandId(), input, mode: delivery});
-        if (!queued.ok && !UNKNOWN_OUTCOME.has(queued.code) && current === target) {
-            if (typed !== null) setDraft(typed);
-            restore();
-            notice = agentText("conversation.reject.other", {code: queued.code});
-            bump();
-        }
+        // 等批准或同步提问挂着时发话不算拒绝：统一以 followup 进排队，不带 settlePending，批完或答完后自动送到（conversation.md 输出 52）。
+        // 所有发话路径统一走 send + 乐观消息 + settleSend：结果未知（断线、超时、重启）时保留消息、附件与重发按钮，同一 commandId 幂等重发，不静默丢话（输出 6、52）。
+        const hasPendingSync = pendingSyncCount(target) > 0;
+        const mode: "steer" | "followup" | undefined = hasPendingSync ? "followup" : delivery === "prompt" ? undefined : delivery;
+        const id = commandId();
+        const optimisticId = `optimistic-${id}`;
+        target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now(), queued: mode !== undefined});
+        bump();
+        const sent: PendingSend = {commandId: id, input, restore, typed, ...(mode === undefined ? {} : {mode})};
+        settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, ...(mode === undefined ? {} : {mode})}));
     }
 
     /** 继续进行中（含两步之间）：头行的“继续”与发送键不可用（conversation.md 输出 50）。 */
@@ -1665,7 +1756,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 写了字：与普通发送一样有乐观消息，结果未知时可以用同一个指令 id 重发（带上放行方式）。
                 const id = commandId();
                 const optimisticId = `optimistic-${id}`;
-                target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
+                target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now(), queued: mode !== undefined});
                 bump();
                 const sent: PendingSend = {commandId: id, input, release: mode, typed: typed!.text, restore: typed!.restore};
                 settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, release: mode}));
@@ -2300,6 +2391,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return current?.transcript.meta()?.profile ?? null;
     }
 
+    const seesImages = computed((): boolean | null => {
+        void revision.value;
+        const model = (current?.transcript.meta()?.model ?? null) as {readonly ok?: boolean; readonly id?: string} | null;
+        return model?.ok === true ? deps.models()?.find((item) => item.key === model.id)?.supportsImages ?? null : null;
+    });
+
     function profileKey(): string {
         // `current` 与 transcript 不是响应式的：先读 `revision`，渲染函数与 computed 读它时，快照到了（meta 填上 Profile）会跟着重算。
         void revision.value;
@@ -2441,7 +2538,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 const sent = unknownSends.get(action.messageId);
                 if (sent === undefined || target === null) return;
                 unknownSends.delete(action.messageId);
-                settleSend(target, action.messageId, sent, await remote.send({sessionId: target.id, commandId: sent.commandId, input: sent.input, ...(sent.replaces === undefined ? {} : {replaces: sent.replaces}), ...(sent.release === undefined ? {} : {release: sent.release}), ...(sent.mode === undefined ? {} : {mode: sent.mode}), ...(sent.settlePending === undefined ? {} : {settlePending: sent.settlePending})}));
+                target.transcript.markOptimisticPending(action.messageId);
+                bump();
+                settleSend(target, action.messageId, sent, await remote.send({sessionId: target.id, commandId: sent.commandId, input: sent.input, ...(sent.mode === undefined ? {} : {mode: sent.mode}), ...(sent.replaces === undefined ? {} : {replaces: sent.replaces}), ...(sent.release === undefined ? {} : {release: sent.release})}));
                 return;
             }
             case "message.dismiss":
@@ -2456,7 +2555,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 await changeSettings({approvalMode: action.mode});
                 return;
             case "model.set":
+                // 角色与跟随默认不算“用过的模型”。
+                if (action.modelKey !== "" && roleOfReference(action.modelKey) === null) deps.picks?.used(action.modelKey);
                 await changeSettings({model: action.modelKey === "" ? null : action.modelKey});
+                return;
+            case "model.star":
+                deps.picks?.star(action.modelKey, action.starred);
                 return;
             case "thinking.set":
                 await changeSettings({effort: action.level});
@@ -2567,10 +2671,30 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 await actOnReminder(action.id);
                 return;
             case "availability.act": {
-                const modelCard = modelNotice(noticeInput());
-                if (modelCard !== null && action.action === modelCard.action.id) {
-                    if (modelCard.action.id === CONNECT_MODEL_ACTION && deps.connectModel !== undefined) deps.connectModel();
-                    else deps.openSettings(modelCard.target);
+                const configCard = modelNotice(noticeInput());
+                const runtimeCard = configCard === null ? activeRuntimeFault(target) : null;
+                if (runtimeCard !== null && action.action === DISMISS_FAULT_ACTION && target?.faultedRun != null) {
+                    const key = faultRunKey(target.id, target.faultedRun.runId);
+                    dismissedFaultRuns.delete(key);
+                    dismissedFaultRuns.add(key);
+                    for (const oldest of dismissedFaultRuns) {
+                        if (dismissedFaultRuns.size <= 64) break;
+                        dismissedFaultRuns.delete(oldest);
+                    }
+                    target.faultedRun = {...target.faultedRun, dismissed: true};
+                    bump();
+                    return;
+                }
+                const activeCard = configCard ?? runtimeCard;
+                if (activeCard !== null && action.action === activeCard.action.id) {
+                    if (activeCard.action.id === CONNECT_MODEL_ACTION && deps.connectModel !== undefined) {
+                        deps.connectModel();
+                    } else if (activeCard.action.id === ENABLE_MODEL_ACTION && activeCard.enableReference !== undefined && deps.enableModel !== undefined) {
+                        const enabled = await deps.enableModel(activeCard.enableReference);
+                        if (!enabled) deps.openSettings(activeCard.target);
+                    } else {
+                        deps.openSettings(activeCard.target);
+                    }
                 }
                 else if (action.action === "restore" && target !== null) await remote.archive({sessionId: target.id, commandId: commandId(), archived: false});
                 else if (action.action === "retry" && target !== null) await open(target.id);
@@ -2593,22 +2717,138 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return [...own, ...descendants];
     }
 
+    function faultFingerprintOf(target: Current): string {
+        const meta = target.transcript.meta();
+        const settings = (meta?.settings ?? {}) as {readonly model?: string | null};
+        const model = (meta?.model ?? null) as {readonly ok?: boolean; readonly id?: string} | null;
+        const modelId = model?.ok === true && typeof model.id === "string" ? model.id : "";
+        const split = modelId === "" ? null : splitReference(modelId);
+        const provider = split === null ? undefined : deps.providers()?.find((item) => item.id === split.provider);
+        return `${settings.model ?? ""}\u0000${modelId}\u0000${provider?.connection ?? ""}\u0000${provider?.loginState ?? ""}`;
+    }
+
+    /** 当前会话不经角色、直接指定的模型引用（会话自身选了具体模型，或会话跟随默认且岗位在设置里直接指了 `model`）；走角色时为 null。 */
+    function directModelReferenceOf(meta: ReturnType<KernelTranscript["meta"]> | undefined): string | null {
+        const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
+        if (chosen !== null && chosen !== "") {
+            return roleOfReference(chosen) === null ? chosen : null;
+        }
+        const override = meta?.profile == null || meta.profile === "" ? null : deps.profileModel?.(meta.profile) ?? null;
+        if (override?.model !== undefined && override.model !== "") {
+            return override.model;
+        }
+        return null;
+    }
+
+    function targetReferenceOf(meta: ReturnType<KernelTranscript["meta"]> | undefined, failure: ModelFailure | null): string | null {
+        const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
+        if (chosen !== null && chosen !== "") {
+            const role = roleOfReference(chosen);
+            return role === null ? chosen : deps.roleModel?.(role) ?? null;
+        }
+        if (failure?.role !== undefined) {
+            return deps.roleModel?.(failure.role) ?? null;
+        }
+        const override = meta?.profile == null || meta.profile === "" ? null : deps.profileModel?.(meta.profile) ?? null;
+        if (override?.model !== undefined && override.model !== "") {
+            return override.model;
+        }
+        const role = override?.role !== undefined && override.role !== ""
+            ? override.role
+            : deps.profiles().find((item) => item.key === meta?.profile)?.role ?? "main";
+        return deps.roleModel?.(role) ?? null;
+    }
+
+    /** 按常用（标星）→ 最近用过 → 已绑定角色（主力/快速/深度）→ 其余可用内置模型，动态挑至多 2 个当前可直接发话的模型。 */
+    function recommendAlternatives(options: {
+        readonly excludeModels: ReadonlySet<string>;
+        readonly excludeProvider?: string | null;
+        readonly deprioritizeProvider?: string | null;
+    }): ComposerModelAlternativeView[] {
+        const providers = deps.providers();
+        if (providers !== null && providers.length === 0) return [];
+        const allModels = deps.models();
+        if (allModels === null || allModels.length === 0) return [];
+        const usable = allModels.filter((item) => (
+            item.key !== ""
+            && item.unavailable === undefined
+            && !options.excludeModels.has(item.key)
+            && (options.excludeProvider == null || item.groupId !== options.excludeProvider)
+        ));
+        if (usable.length === 0) return [];
+        const byKey = new Map(usable.map((item) => [item.key, item] as const));
+        const picks = deps.picks?.current();
+        const roleBound = ["main", "fast", "deep"]
+            .map((roleId) => deps.roleModel?.(roleId) ?? null)
+            .filter((key): key is string => key !== null);
+        const candidates: ComposerModelView[] = [];
+        const seen = new Set<string>();
+        const push = (key: string): void => {
+            if (seen.has(key)) return;
+            const found = byKey.get(key);
+            if (found === undefined) return;
+            seen.add(key);
+            candidates.push(found);
+        };
+        for (const key of picks?.starred ?? []) push(key);
+        for (const key of picks?.recent ?? []) push(key);
+        for (const key of roleBound) push(key);
+        for (const item of usable) push(item.key);
+        const ordered = options.deprioritizeProvider == null
+            ? candidates
+            : [
+                ...candidates.filter((item) => item.groupId !== options.deprioritizeProvider),
+                ...candidates.filter((item) => item.groupId === options.deprioritizeProvider),
+            ];
+        const groups = deps.groups();
+        return ordered.slice(0, 2).map((item) => {
+            const icon = item.groupId === undefined ? undefined : groups.find((group) => group.id === item.groupId)?.icon;
+            return {
+                modelKey: item.key,
+                label: item.label,
+                ...(icon === undefined ? {} : {icon}),
+            };
+        });
+    }
+
+    /** 发话后遇到的运行时密钥被拒或额度用完：只要用户尚未换模型、尚未更新该服务商凭据也尚未确认外部恢复，就返回眉区数据。 */
+    function activeRuntimeFault(target: Current | null): ModelNotice | null {
+        if (target === null || target.loading) return null;
+        const turnErr = target.transcript.turnError();
+        if (turnErr === null || target.faultedRun === null || target.faultedRun.runId !== turnErr.runId) return null;
+        if (target.faultedRun.dismissed === true) return null;
+        if (target.faultedRun.fingerprint !== faultFingerprintOf(target)) return null;
+        const meta = target.transcript.meta();
+        const resolved = (meta?.model ?? null) as {readonly ok?: boolean; readonly id?: string} | null;
+        const modelId = resolved?.ok === true && typeof resolved.id === "string" ? resolved.id : null;
+        return runtimeModelFault({
+            cause: turnErr.cause,
+            modelId,
+            providers: deps.providers(),
+            text: deps.text,
+        });
+    }
+
     /** 提示卡的输入（model-notice.ts）：组上下文与处理按钮按同一份算。 */
     const noticeInput = (): ModelNoticeInput => {
         const meta = current?.transcript.meta();
         const model = (meta?.model ?? null) as ({readonly ok: boolean} & Partial<ModelFailure>) | null;
-        const chosen = (meta?.settings as {readonly model?: string | null} | undefined)?.model ?? null;
+        const failure = model === null || model.ok ? null : {code: model.code ?? "no-model", ...(model.role === undefined ? {} : {role: model.role}), ...(model.provider === undefined ? {} : {provider: model.provider})};
+        const directRef = failure?.role !== undefined ? null : directModelReferenceOf(meta);
+        const targetReference = targetReferenceOf(meta, failure);
         const roles = deps.roles() ?? [];
         return {
             session: current !== null && meta !== undefined,
-            failure: model === null || model.ok ? null : {code: model.code ?? "no-model", ...(model.role === undefined ? {} : {role: model.role}), ...(model.provider === undefined ? {} : {provider: model.provider})},
+            failure,
             providers: deps.providers(),
             roleName: (role) => {
                 const found = roles.find((item) => item.key === roleReference(role));
                 return found === undefined ? null : deps.text.t(found.name);
             },
             profileName: deps.profiles().find((item) => item.key === meta?.profile)?.name ?? meta?.profile ?? "",
-            modelName: chosen === null || roleOfReference(chosen) !== null ? null : deps.models()?.find((item) => item.key === chosen)?.label ?? chosen,
+            modelName: directRef === null ? null : deps.models()?.find((item) => item.key === directRef)?.label ?? deps.lookupModel?.(directRef)?.name ?? directRef,
+            targetReference,
+            ...(deps.lookupModel === undefined ? {} : {lookupModel: deps.lookupModel}),
             text: deps.text,
         };
     };
@@ -2635,6 +2875,19 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }));
         const warnCost = deps.warnCost();
         const models = deps.models();
+        const settings = (meta?.settings ?? {}) as {model?: string | null; effort?: string | null; approvalMode?: string};
+        /**
+         * “跟随默认”会用哪个角色。正跟随着时看内核这次解析走到的（Profile 设置里改过角色的也算进去了；直接指定了模型的没有角色），
+         * 会话自己选了模型时没有这次解析，取 Profile 声明的。
+         */
+        const profileOverride = meta?.profile == null || meta.profile === "" ? null : deps.profileModel?.(meta.profile) ?? null;
+        const fallbackRole = profileOverride?.model !== undefined && profileOverride.model !== ""
+            ? undefined
+            : profileOverride?.role !== undefined && profileOverride.role !== ""
+                ? profileOverride.role
+                : profile?.role ?? "main";
+        const followed = (settings.model ?? null) === null && model?.ok === true ? model.role : fallbackRole;
+        const defaultRole = followed === undefined ? null : roleReference(followed);
         const roles = (deps.roles() ?? []).map((role): ComposerRoleView => ({
             key: role.key,
             name: deps.text.t(role.name),
@@ -2644,8 +2897,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             ...(role.icon === undefined ? {} : {icon: role.icon}),
             ...(role.modelIcon === undefined ? {} : {modelIcon: role.modelIcon}),
             effort: role.effort,
+            ...(role.description === undefined ? {} : {description: deps.text.t(role.description)}),
+            ...(role.key === defaultRole ? {isDefault: true} : {}),
         }));
-        const settings = (meta?.settings ?? {}) as {model?: string | null; effort?: string | null; approvalMode?: string};
         /**
          * 模型能力提示（conversation.md 输出 32）：`ready` 时的 `message` 不拦发送。模型列表是懒取的、只有可用的模型，查不到时不说：
          * 用不了的情况上面已经按 `profile-unavailable` 说了。
@@ -2656,7 +2910,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             if (found === undefined) return "";
             return modelNeedsText(profile.modelNeeds, {vision: found.supportsImages, reasoning: found.reasoning ?? false, contextWindow: found.contextWindow ?? null}, deps.text);
         };
-        const modelCard = modelNotice(noticeInput());
+        const currentNoticeInput = noticeInput();
+        const modelCard = modelNotice(currentNoticeInput);
+        const configAlternatives = modelCard === null ? [] : recommendAlternatives({
+            excludeModels: new Set([
+                ...(settings.model != null && settings.model !== "" ? [settings.model] : []),
+                ...(currentNoticeInput.targetReference != null ? [currentNoticeInput.targetReference] : []),
+            ]),
+            excludeProvider: currentNoticeInput.failure?.code === "no-credentials" ? currentNoticeInput.failure.provider ?? null : null,
+        });
         // 快照或归属还没到：加载中（归属没读到时档位按最严的一档，这时画不出可操作的东西）。
         const availability = target !== null && (target.loading || target.owner === undefined) && target.failed === null
             ? {status: "loading" as const, message: "", actions: []}
@@ -2665,12 +2927,40 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             : meta?.archived === true
                 ? {status: "archived" as const, message: deps.text.t(agentText("conversation.archived")), actions: [{id: "restore", label: deps.text.t(agentText("conversation.restore"))}]}
                 : modelCard !== null
-                    ? {status: "profile-unavailable" as const, title: modelCard.title, message: modelCard.message, icon: modelCard.icon, actions: [modelCard.action]}
+                    ? {
+                        status: "profile-unavailable" as const,
+                        ...(modelCard.tone === undefined ? {} : {tone: modelCard.tone}),
+                        title: modelCard.title,
+                        message: modelCard.message,
+                        icon: modelCard.icon,
+                        actions: [modelCard.action],
+                        ...(configAlternatives.length === 0 ? {} : {alternatives: configAlternatives}),
+                    }
                     : {status: "ready" as const, message: modelGapMessage(), actions: []};
+        const runtimeCard = availability.status === "ready" ? activeRuntimeFault(target ?? null) : null;
+        const runtimeCause = target === null || target.loading ? null : target.transcript.turnError()?.cause ?? null;
+        const runtimeSplit = model?.ok === true ? splitReference(model.id) : null;
+        const runtimeAlternatives = runtimeCard === null ? [] : recommendAlternatives({
+            excludeModels: new Set([
+                ...(model?.ok === true ? [model.id] : []),
+                ...(settings.model != null && settings.model !== "" ? [settings.model] : []),
+            ]),
+            excludeProvider: runtimeCause?.kind === "auth" ? runtimeSplit?.provider ?? null : null,
+            deprioritizeProvider: runtimeCause?.kind === "quota" ? runtimeSplit?.provider ?? null : null,
+        });
+        const composerFault: ComposerModelFaultView | null = runtimeCard === null ? null : {
+            ...(runtimeCard.tone === undefined ? {} : {tone: runtimeCard.tone}),
+            title: runtimeCard.title,
+            message: runtimeCard.message,
+            icon: runtimeCard.icon,
+            actions: [runtimeCard.action, ...(runtimeCard.dismissAction === undefined ? [] : [runtimeCard.dismissAction])],
+            ...(runtimeAlternatives.length === 0 ? {} : {alternatives: runtimeAlternatives}),
+        };
         return createAgentContext({
             session: target === null || meta === undefined ? null : {
                 id: target.id,
-                title: target.loading ? deps.text.t(agentText("conversation.loading")) : identity?.name ?? meta.title ?? "",
+                // 归属 Bot 的身份名已就绪时直接保持显示，切换同一位 Bot 的主/副聊天期间不闪回“正在加载…”导致头部按钮右移抖动（C2）。
+                title: identity?.name ?? (target.loading ? deps.text.t(agentText("conversation.loading")) : meta.title ?? ""),
                 ...(identity?.avatar === undefined ? {} : {avatar: identity.avatar}),
                 // 第一屏读 identity，不读 title：联系人读不到时 title 回落成会话自己的标题（agent/conversation 输出 75）。
                 ...(identity === null ? {} : {identity: {name: identity.name, ...(identity.avatar === undefined ? {} : {avatar: identity.avatar})}}),
@@ -2685,7 +2975,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 ...(target.ancestors.length === 0 ? {} : {path: [...target.ancestors].reverse().map((item) => ({id: item.id, title: item.profile === null ? null : (item.owner === undefined ? null : deps.owners?.identity(item.owner)?.name) ?? item.title ?? "", ...(item.icon === undefined ? {} : {icon: item.icon})}))}),
             },
             availability,
-            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: true, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && !target.loading && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), slashCommands: target === undefined || target === null ? [] : pluginCommandsOf(target).map((item) => ({name: item.name, description: item.description ?? item.name, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})})), placement: owned ? "dock" : "wizard", canCreate: !owned},
+            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: pendingSyncCount(target ?? null) === 0, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && !target.loading && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), slashCommands: target === undefined || target === null ? [] : pluginCommandsOf(target).map((item) => ({name: item.name, description: item.description ?? item.name, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})})), placement: owned ? "dock" : "wizard", canCreate: !owned},
             run: run === undefined ? {} : {
                 status: run.status,
                 phase: run.phase === null ? "" : deps.text.t(agentText(PHASE_KEYS[run.phase])),
@@ -2693,7 +2983,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 retry: run.retry,
                 ...(run.kind === null ? {} : {kind: run.kind}),
             },
-            messages: visibleMessages(messages, from),
+            messages: visibleMessages(messages, from, owned),
             // 打开失败时说明与重试在 `availability` 里，这里不再画一行加载。
             history: target === null || target.failed !== null ? {hasMore: false, loading: false, error: null} : {hasMore: messages.length > 0 && (target.loading || from > 0), loading: messages.length > 0 && (target.loading || target.historyLoading), error: null},
             ...(target === null || target === undefined ? {} : {runSpans: target.transcript.runSpans()}),
@@ -2718,6 +3008,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 thinking: settings.effort ?? null,
                 ...(model?.ok === true && model.reasoning !== undefined ? {effort: effortViewFor(model.reasoning, model.effectiveEffort ?? null, model.effortSource ?? null, followOf(model, roles))} : {}),
                 groups: [...deps.groups()],
+                ...(deps.picks === undefined ? {} : {handy: deps.picks.current()}),
+                ...(deps.thinkingStyle === undefined ? {} : {thinkingStyle: deps.thinkingStyle()}),
+                ...(deps.thinkingLush === undefined ? {} : {thinkingLush: deps.thinkingLush()}),
                 approval: {options: [...APPROVAL_OPTIONS], value: shownApproval(settings.approvalMode)},
                 // 按目录判 Profile 有没有模式；还没有会话时隐式新建的是主创。
                 modes: !modesAvailable(target ?? null) ? [] : MODE_OPTIONS.map((option) => ({...option, label: modeLabel(option.key)})),
@@ -2729,7 +3022,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 attachments: [...uploads].map(([localId, entry]) => (entry.state === "ready"
                     ? {localId, state: "ready" as const, target: entry.uploaded!.uri}
                     : entry.state === "failed" ? {localId, state: "failed" as const, error: entry.error ?? ""} : {localId, state: "uploading" as const})),
-                ...(notice !== null ? {notice} : owned && settleCount(target ?? null) > 0 ? {notice: agentText("conversation.settleNotice", {count: settleCount(target ?? null)})} : {}),
+                ...(composerFault === null ? {} : {fault: composerFault}),
+                ...(notice !== null ? {notice} : {}),
             },
             usage: usage === undefined ? {} : {
                 contextTokens: usage.context ?? 0,
@@ -2758,12 +3052,40 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         else modelEpoch += 1;
     }, {flush: "sync"});
 
+    // 岗位设置里的默认模型或角色换了：同样重读当前会话解析到的模型（打开会话、无 Profile 会话或刚拿到首份快照填上 profile 时不额外重取）。
+    const stopWatchingProfileModel = watch(() => {
+        void revision.value;
+        const id = current?.id ?? "";
+        const profile = current?.transcript.meta()?.profile ?? "";
+        const override = deps.profileModel?.(profile) ?? null;
+        return {id, profile, model: override?.model ?? "", role: override?.role ?? ""};
+    }, (now, was) => {
+        if (was === undefined || now.id !== was.id || now.profile === "" || now.profile !== was.profile) return;
+        if (now.model === was.model && now.role === was.role) return;
+        if (current !== null && !current.loading) void refreshModel(current);
+        else modelEpoch += 1;
+    }, {flush: "sync"});
+
+    // 当前会话不经角色、直接选了某个模型引用（含会话跟随默认但岗位在设置里直接指了模型）时，登记给选用数据，以便该模型被停用后仍能查到名字并支持一步重新启用。
+    const stopWatchingDirectModel = watch(() => {
+        void revision.value;
+        return directModelReferenceOf(current?.transcript.meta());
+    }, (directRef) => {
+        deps.wantModelReference?.(directRef);
+    }, {immediate: true, flush: "sync"});
+
     let borrowers = 0;
     let cancelRelease: (() => void) | null = null;
 
     const owner = computed(() => {
         void revision.value;
         return current === null ? null : current.owner;
+    });
+
+    const rootOwner = computed((): SessionOwner | null => {
+        void revision.value;
+        if (current === null) return null;
+        return current.owner ?? current.ancestors.at(-1)?.owner ?? null;
     });
 
     const ownedTree = computed((): boolean | "pending" | undefined => {
@@ -2803,6 +3125,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         shownSeq,
         opened,
         owner,
+        rootOwner,
         ownedTree,
         subagents,
         restore,
@@ -2811,6 +3134,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         act,
         profileKey,
         sessionProfile,
+        turnCompleted: () => current?.transcript.turnCompleted() ?? true,
+        seesImages,
         borrow() {
             borrowers += 1;
             cancelRelease?.();
@@ -2864,6 +3189,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             flushDraft();
             disposed = true;
             stopWatchingModels();
+            stopWatchingProfileModel();
+            stopWatchingDirectModel();
+            deps.wantModelReference?.(null);
             stopWatchingSeen();
             stopWatchingReminders();
             for (const entry of reminderBusy.values()) entry.cancel?.();

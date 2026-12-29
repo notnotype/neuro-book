@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>w00076/t19 ForkWindow 真机融合实装终验（0px 跳动 · 完整时间轴宿主实景）</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1480px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:960px){.cmp{grid-template-columns:1fr}}
+.cmp-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.cmp-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
+.cmp-card header span.muted{font-weight:400;color:var(--muted)}
+.cmp-card img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:820px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="fork-real-merge"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="merge:通过，合入本地 master 并结项|revise:还有要调的，我来写"
+  data-nbdev-recommend="merge"
+  data-nbdev-label="ForkWindow 真机融合实装（方案一双栏成书台底座 + 方案二单行倒回控件与一屏零裁切排版 + 方案三实时自然语言摘要，实测全部 11 种状态 560px 零跳动）验收满意可以合入本地 master 吗？">
+  <h2>w00076/t19 ForkWindow 真机融合实装终验</h2>
+  <p class="desc" data-nbdev-desc>
+    分支 <code>notnotype/w76-t19-fork-window</code>（<code>b42c6129dd</code>，相对最新本地 <code>master</code> 零冲突，34 项单测 + 11 项 <code>TimelinePage.dom.test.ts</code> + <code>docs/governance</code> 全绿，并顺手修复 <code>endOptions</code> 泄露父线拍的真实 Bug）：
+    以方案一 760×560px 双栏成书台与实时 SVG 叙事轨迹图为底座，融合方案二单行「倒回多久」与紧凑双列（回溯态连「带着什么回去」与 3 拍未讲设想一屏完整可见、零半截裁切）及方案三实时双语自然语言结构摘要；实测新建/编辑全部 4 种类型 × 3 种去向与 390px 窄屏均严格 <strong>0px 高度跳动</strong>、0 横滚条。下方先看<strong>真机回溯 vs IF 等高并排 2× 实拍</strong>，紧接着 Tab 1 直接是 <strong>1:1 完整时间轴宿主真机可点预览</strong>（按 <span class="kbd">1</span>–<span class="kbd">4</span> 0ms 瞬切）。
+  </p>
+</section>
+
+<section class="cmp" aria-label="真机回溯与 IF 严格等高并排实拍">
+  <article class="cmp-card">
+    <header><span>真机实装 · 回溯态（560px 定高 · 一屏完整零裁切）</span><span class="muted">单行倒回多久 + 携带项 + 未讲拍全可见</span></header>
+    <img src="img/real-rollback-light.png" alt="ForkWindow 真机回溯态 2x 实拍" />
+  </article>
+  <article class="cmp-card">
+    <header><span>真机实装 · IF 态（560px 定高 · 0px 跳动零死白）</span><span class="muted">动态虚线轨迹 + 母线未讲拍 + IF 规则卡</span></header>
+    <img src="img/real-if-light.png" alt="ForkWindow 真机 IF 态 2x 实拍" />
+  </article>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换完整时间轴宿主真机场景">
+    <button type="button" class="btn on" data-tab="rollback">1 完整时间轴 · 建回溯分叉（可点四态切） <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="if">2 完整时间轴 · 建 IF 分叉 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="edit">3 完整时间轴 · 改分支与收尾去向 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="en">4 英文界面对照 <span class="kbd">4</span></button>
+  </div>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="rollback">
+    <div class="pane-head">
+      <h3>完整时间轴宿主 · 建回溯分叉（TimelinePage · fork-rollback）</h3>
+      <span class="sub">可直接点左栏「回溯 / 分支 / 梦境 / IF」体验 0px 高度跳动与 SVG 轨迹/自然语言摘要实时联动，右上可切暗色与 390px 手机态</span>
+    </div>
+    <div data-nbdev-lab="TimelinePage" data-scene="fork-rollback" data-checkout="w76-t19-fork-window" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="if">
+    <div class="pane-head">
+      <h3>完整时间轴宿主 · 建 IF 分叉（TimelinePage · fork-if）</h3>
+      <span class="sub">核对 IF 态下母线未讲拍清单与前序承接关系卡的丰满度与零空洞</span>
+    </div>
+    <div data-nbdev-lab="TimelinePage" data-scene="fork-if" data-checkout="w76-t19-fork-window" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="edit">
+    <div class="pane-head">
+      <h3>完整时间轴宿主 · 改分支分叉（TimelinePage · fork-branch-edit）</h3>
+      <span class="sub">体验「接着讲 / 回到原来的线 / 到此为止」三态切换 0px 跳动与实时汇回轨迹</span>
+    </div>
+    <div data-nbdev-lab="TimelinePage" data-scene="fork-branch-edit" data-checkout="w76-t19-fork-window" data-height="800" data-min-height="720"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="en">
+    <div class="pane-head">
+      <h3>完整时间轴宿主 · 英文界面对照（TimelinePage · fork-rollback-english）</h3>
+      <span class="sub">核对英文双语摘要、SVG 标注与单行倒回控件零溢出</span>
+    </div>
+    <div data-nbdev-lab="TimelinePage" data-scene="fork-rollback-english" data-checkout="w76-t19-fork-window" data-height="800" data-min-height="720"></div>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = ['rollback', 'if', 'edit', 'en'];
+  function activate(id) {
+    for (const b of btns) b.classList.toggle('on', b.dataset.tab === id);
+    for (const p of panes) {
+      const active = p.dataset.pane === id;
+      p.classList.toggle('is-front', active);
+      p.classList.toggle('is-back', !active);
+    }
+  }
+  for (const b of btns) b.addEventListener('click', () => activate(b.dataset.tab));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) activate(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

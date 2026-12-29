@@ -8,8 +8,8 @@
  * - 页头失败整页换成带重试的错误；列表失败（首次、换排序）只换列表区，页头留着；“加载更多”失败写在列表下面那一行。
  * 排序是页内状态，不进地址。
  */
-import {Button, EmptyState, SegmentedControl, Skeleton} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {Button, EmptyState, Select, Skeleton} from "@notnotype/nb-ui/components";
+import type {SelectOption} from "@notnotype/nb-ui/components";
 import type {AuthorPageResponse} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
@@ -122,9 +122,9 @@ const shownTotal = computed(() => (list.phase.value === "ready" ? list.total.val
 const listFailureText = computed(() => (list.failure.value === null ? "" : ctx.formatFailure(list.failure.value)));
 const skeletonCount = computed(() => (author.value === undefined ? SKELETON_COUNT : Math.max(1, Math.min(SKELETON_COUNT, author.value.workCount))));
 
-const sortOptions = computed<SegmentedControlOption[]>(() => AUTHOR_SORTS.map((value) => ({value, label: t(SORT_TEXT_KEY[value]), testId: `author-sort-${value}`})));
+const sortOptions = computed<SelectOption[]>(() => AUTHOR_SORTS.map((value) => ({value, label: t(SORT_TEXT_KEY[value])})));
 
-function onSort(value: SegmentedControlValue): void {
+function onSort(value: string): void {
     if (value === "updated" || value === "words") sort.value = value;
 }
 
@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
             <div class="au__catalog" aria-hidden="true">
                 <div class="au__bar">
                     <Skeleton shape="text" width="88px" height="18px" />
-                    <Skeleton shape="block" width="148px" height="28px" />
+                    <Skeleton shape="block" width="116px" height="28px" />
                 </div>
                 <div class="au__rule" />
                 <div class="au__grid">
@@ -194,7 +194,7 @@ onBeforeUnmount(() => {
 
                     <!-- 槽位定高：只有一部作品时排序不可见且 inert，工具行与首条的位置不变。 -->
                     <div class="au__sort" :class="{'is-visible': showSort}" :aria-hidden="!showSort" :inert="!showSort || undefined" data-author-sort-slot>
-                        <SegmentedControl :model-value="sort" :options="sortOptions" variant="raised" size="sm" :aria-label="t('author.sortLabel')" data-author-sort @update:model-value="onSort" />
+                        <Select :model-value="sort" :options="sortOptions" size="sm" :width="116" :aria-label="t('author.sortLabel')" data-author-sort @update:model-value="onSort" />
                     </div>
                 </div>
                 <div class="au__rule" aria-hidden="true" />

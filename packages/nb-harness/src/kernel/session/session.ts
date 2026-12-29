@@ -21,7 +21,7 @@ import {reactToWritten, writeAndReact, type ReactHost} from "../dispatch/reactio
 import type {ViewEnvironment} from "../extension/ctx.js";
 import {assemble, type Assembly} from "../extension/assemble.js";
 import {gateDraft} from "../run/wake.js";
-import {abortCommand, accept, archiveCommand, type Outcome, changeSettingsCommand, clearCommand, editCommand, enqueueCommand, noticeCommand, wakeIfDue, releaseCommand, reloadCommand, removeCommand, removeNoticeCommand, resumeCommand, retireCommand, sendCommand, setGeneratedMetaCommand, setTitleCommand, startCommand, type CommandHost} from "../run/commands.js";
+import {abortCommand, accept, archiveCommand, type Outcome, changeSettingsCommand, clearCommand, editCommand, enqueueCommand, importHistoryCommand, noticeCommand, wakeIfDue, releaseCommand, reloadCommand, removeCommand, removeNoticeCommand, resumeCommand, retireCommand, sendCommand, setGeneratedMetaCommand, setTitleCommand, startCommand, type CommandHost} from "../run/commands.js";
 import {compact, compactionCuts, estimateContext, triggerPoint} from "../compaction/compact.js";
 import {requestEffort} from "../api/reasoning.js";
 import {resolveCommand} from "../run/interaction.js";
@@ -413,6 +413,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
         setTitle: (args) => closedGuard(() => setTitleCommand(host, args)),
         archive: (args) => closedGuard(() => archiveCommand(host, args)),
         setGeneratedMeta: (args) => closedGuard(() => setGeneratedMetaCommand(host, args)),
+        importHistory: (args) => closedGuard(() => importHistoryCommand(host, issuer, args)),
         retire: (args) => closedGuard(() => retireCommand(host, issuer, args)),
         async snapshot(): Promise<SessionSnapshot> {
             const kernel = core.session.kernel;

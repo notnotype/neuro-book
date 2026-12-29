@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "artifactId": "swarm-graph-r2",
+    "answerId": "20261229T154641870Z-83cb17ec",
+    "artifactVersion": 1,
+    "contentHash": "233178da806732a7ad81c77e73e82585ffd91482f0cce157011afe5b2da6ba54",
+    "submittedAt": "2026-12-29T15:46:41.592Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "swarm-graph-r2-pick": "s01"
+    },
+    "comments": {},
+    "note": "S03 看起来也可以，保留后。我用一段时间看看体验如何"
+}

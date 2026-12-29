@@ -44,7 +44,7 @@ describe("数据宿主的收口", () => {
         const scope = effectScope();
         const resource = scope.run(() => useResource<{n: number}>(() => "/api/overview", ["records"]))!;
         await until(() => resource.data.value, (value) => value !== null);
-        socket.push({type: "changed", instance: "i1", parts: ["records"], revisions: {records: 2, activity: 1, sessions: 1, notify: 1, github: 1}});
+        socket.push({type: "changed", instance: "i1", parts: ["records"], revisions: {records: 2, activity: 1, sessions: 1, notify: 1, github: 1, now: 1}});
         await until(() => web.env.calls.length, (count) => count === 2);
         scope.stop();
         stopPanelData();
@@ -66,7 +66,7 @@ describe("登录失效与重新登录（1.5）", () => {
         expect(panelState.unauthorized).toBe(true);
         expect(socket.closedWith).not.toBeNull();
         const before = web.env.calls.length;
-        socket.push({type: "changed", instance: "i1", parts: ["records"], revisions: {records: 5, activity: 1, sessions: 1, notify: 1, github: 1}});
+        socket.push({type: "changed", instance: "i1", parts: ["records"], revisions: {records: 5, activity: 1, sessions: 1, notify: 1, github: 1, now: 1}});
         resource.reload();
         await Bun.sleep(1_200);
         expect([web.env.calls.length, web.env.sockets().length]).toEqual([before, 1]);
@@ -126,7 +126,7 @@ describe("登录失效与重新登录（1.5）", () => {
 });
 
 describe("推送触发的重取单飞（1.6）", () => {
-    const revisions = (records: number) => ({records, activity: 1, sessions: 1, notify: 1, github: 1});
+    const revisions = (records: number) => ({records, activity: 1, sessions: 1, notify: 1, github: 1, now: 1});
 
     test("每 30 毫秒一条推送、每次请求 80 毫秒：不中止，推送期间照样接受数据，停下后恰好补取一次、拿到最后的状态", async () => {
         let state = 0;

@@ -59,6 +59,7 @@ const everyCommand = (view: SessionApi, questionId: string): Record<string, () =
     setTitle: () => view.setTitle({commandId: id(), title: "新标题"}),
     archive: () => view.archive({commandId: id(), archived: true}),
     setGeneratedMeta: () => view.setGeneratedMeta({commandId: id(), title: "自动"}),
+    importHistory: () => view.as(HOST).importHistory({commandId: id(), entries: [{kind: "mark", at: 1, data: {}}]}),
 });
 
 describe("输出 145：退役之后不再开运行", () => {

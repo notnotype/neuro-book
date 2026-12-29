@@ -35,7 +35,7 @@ export interface ExternalApprovalsDeps {
     readonly notify: (message: TextRef) => void;
     readonly report: (message: string) => void;
     /** 这个窗口正画着哪一场外部对话：它的事项画在对话里，不进页面底部的卡。 */
-    readonly shownChat: () => string | null;
+    readonly isShown: (chat: string) => boolean;
 }
 
 /** 向导交来的决定。`allow-always` 先写用户规则，再按“本次运行期间都批准”应答。 */
@@ -119,7 +119,7 @@ export function createExternalApprovals(deps: ExternalApprovalsDeps): ExternalAp
         modeName: (mode) => mode,
     };
     const waiting = computed(() => raw.value.filter((item) => !answering.value.has(item.id)));
-    const items = computed(() => waiting.value.filter((item) => item.chat === undefined || item.chat.id !== deps.shownChat()).map((item) => approvalView({id: item.id, callId: item.id, request: item, preview: previews.value.get(item.id)}, {
+    const items = computed(() => waiting.value.filter((item) => item.chat === undefined || !deps.isShown(item.chat.id)).map((item) => approvalView({id: item.id, callId: item.id, request: item, preview: previews.value.get(item.id)}, {
         source: {
             // 同一个客户端在同一本作品上就是同一个来源；向导不用它打开什么。
             sessionId: `${item.client}\n${item.project?.id ?? ""}`,

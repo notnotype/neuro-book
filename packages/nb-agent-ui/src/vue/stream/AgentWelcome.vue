@@ -104,7 +104,7 @@ function pick(text: string): void {
                         </span>
                     </Transition>
                 </div>
-                <ul class="acv-welcome__list">
+                <ul class="acv-welcome__list acv-welcome__starters">
                     <li v-for="(starter, index) in starters" :key="index">
                         <Tooltip :text="hoverOf(starter.text)" side="top">
                             <button type="button" class="acv-welcome__starter nb-ui-focus-ring" :class="{'acv-welcome__starter--blocked': lock !== null}" :aria-disabled="lock !== null ? 'true' : undefined" data-welcome-starter @click="pick(starter.text)">
@@ -121,11 +121,12 @@ function pick(text: string): void {
 
 <style scoped>
 .acv-welcome {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: 20px;
     width: 100%;
-    max-width: 460px;
+    max-width: 560px;
     margin: auto;
     padding: 8px 0;
     user-select: none;
@@ -138,15 +139,17 @@ function pick(text: string): void {
     text-align: center;
 }
 
-/* bot 档：顶对齐，起手式晚到时只是在下面多出一块，头像与名字不动。 */
+/* bot 档：顶对齐，起手式晚到时只是在下面多出一块，头像与名字不动；宽屏与定稿一致 680px 三列起手卡。 */
 .acv-welcome--identity {
-    margin: 24px auto auto;
+    max-width: 680px;
+    margin: 32px auto auto;
 }
 
 .acv-welcome__avatar {
-    width: 40px;
-    height: 40px;
-    margin-bottom: 10px;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 12px;
+    border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-panel);
     object-fit: cover;
 }
@@ -298,19 +301,41 @@ function pick(text: string): void {
     font-size: var(--text-2xs);
 }
 
+.acv-welcome__starters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
 .acv-welcome__starter {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    align-items: flex-start;
+    gap: 8px;
     width: 100%;
-    padding: 8px 10px;
+    height: 100%;
+    padding: 11px 13px;
+    border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
+    background: var(--bg-subtle);
     text-align: left;
-    transition: background-color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
 }
 
 .acv-welcome__starter:hover {
+    border-color: color-mix(in srgb, var(--accent-main) 34%, var(--divider));
     background: var(--bg-hover);
+}
+
+@container (max-width: 520px) {
+    .acv-welcome__starters {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+    }
+
+    .acv-welcome__starter {
+        align-items: center;
+        padding: 9px 11px;
+    }
 }
 
 .acv-welcome__actions {
@@ -322,26 +347,30 @@ function pick(text: string): void {
 /* 不可点：看得出是停着的，悬停说原因；不改变布局。 */
 .acv-welcome__starter--blocked,
 .acv-welcome__starter--blocked:hover {
-    background: transparent;
+    border-color: var(--divider);
+    background: var(--bg-subtle);
     cursor: not-allowed;
     opacity: 0.55;
 }
 
 .acv-welcome__starter-icon {
     flex-shrink: 0;
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
+    margin-top: 2px;
     color: var(--accent-text);
 }
 
 .acv-welcome__starter-text {
     flex: 1 1 0;
     min-width: 0;
+    display: -webkit-box;
     overflow: hidden;
     color: var(--text-main);
     font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.5;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
 }
 
 .acv-welcome__starter:hover .acv-welcome__starter-text {

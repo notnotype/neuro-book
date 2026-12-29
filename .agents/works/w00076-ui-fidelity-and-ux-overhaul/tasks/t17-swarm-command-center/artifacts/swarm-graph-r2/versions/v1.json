@@ -1,0 +1,57 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t17-swarm-command-center",
+    "artifactId": "swarm-graph-r2",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "「此刻」活态蜂群编排图谱 × 实时实况监工台 R2（3 席自由设计）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "233178da806732a7ad81c77e73e82585ffd91482f0cce157011afe5b2da6ba54",
+    "files": [
+        "assets/s1-design-scene-light.webp",
+        "assets/s1-real-scene-light.webp",
+        "assets/s4-design-agents-light.webp",
+        "assets/s4-real-agents-dark.webp",
+        "assets/s4-real-agents-light.webp",
+        "assets/s4-real-world-light.webp",
+        "index.html",
+        "s01/index.html",
+        "s02/index.html",
+        "s03/index.html"
+    ],
+    "questions": [
+        {
+            "id": "swarm-graph-r2-pick",
+            "type": "single",
+            "label": "「此刻」活态蜂群编排图谱 × 实时实况监工台（3 席真实数据图谱）：选哪套或如何融合接入实时底座？",
+            "options": [
+                {
+                    "value": "s01",
+                    "label": "S01 左向右活态树状裂变图谱（推荐）"
+                },
+                {
+                    "value": "s02",
+                    "label": "S02 自上而下指挥层级蜂巢树"
+                },
+                {
+                    "value": "s03",
+                    "label": "S03 空间星群专家团沙盘"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "s01"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T15:44:34.798Z"
+}

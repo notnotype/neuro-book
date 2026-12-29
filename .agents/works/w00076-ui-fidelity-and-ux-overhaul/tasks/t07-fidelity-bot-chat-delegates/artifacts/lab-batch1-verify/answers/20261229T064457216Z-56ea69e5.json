@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t07-fidelity-bot-chat-delegates",
+    "artifactId": "lab-batch1-verify",
+    "answerId": "20261229T064457216Z-56ea69e5",
+    "artifactVersion": 11,
+    "contentHash": "1f008ed2da4647054e255640bae39c7ea9a575d4636105c6d1d6c48740b60fe1",
+    "submittedAt": "2026-12-29T06:44:56.970Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t07-live-b1-v6": "merge-now"
+    },
+    "comments": {},
+    "note": null
+}

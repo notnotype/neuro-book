@@ -1,52 +1,78 @@
 <script setup lang="ts">
-import type {SplitterGestureState} from "@notnotype/nb-layout";
-import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
-import {Badge, Button, Drawer, Input, IconButton, Tooltip} from "@notnotype/nb-ui/components";
+import { Button, Drawer, IconButton, Input, ModalDialog, Popover, Tooltip} from "@notnotype/nb-ui/components";
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
-import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, watchEffect} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
-import {sendJson} from "./host/api.js";
+import {sendJson, streamLines} from "./host/api.js";
 import {navigateFromLayers, useBackLayer} from "./host/back-layers.js";
-import {relativeTime} from "./host/format.js";
-import {groupInbox, type InboxArtifact} from "./host/inbox.js";
-import {pageKey} from "./host/routes.js";
-import {confirmRelogin, panelState, startPanelData, stopPanelData, useResource} from "./host/panel-data.js";
-import {readAppearance, readDismissedAudit, readDismissedCode, readNavArrange, readNavCollapsed, readNavOpen, readNavWidth, writeAppearance, writeDismissedAudit, writeDismissedCode, writeNavArrange, writeNavCollapsed, writeNavOpen, writeNavWidth, type Appearance} from "./host/prefs.js";
-import {applyAppearance, followSystem} from "./host/theme.js";
+import {relativeTime, taskLabel, workLabel} from "./host/format.js";
+import {groupInbox, pendingCount, type InboxArtifact} from "./host/inbox.js";
+import {
+    byAttention,
+    clampNavWidth,
+    describeSwarmPosture,
+    formatSwarmPhase,
+    entryActive,
+    LIVE_ENTRIES,
+    NAV_WIDTH_DEFAULT,
+    navWidthMax,
+    pageTitle,
+    railContextForRoute,
+    type NavArrange,
+    type RailContext,
+} from "./host/nav.js";
 import {attentionCount} from "./host/notify-actions.js";
-import {pageTitle, type NavArrange} from "./host/nav.js";
-import {isEditableTarget, wantsSearchFocus} from "./host/shortcuts.js";
-import {SHELL_HEADER_KEY} from "./host/shell-header.js";
+import {confirmRelogin, panelState, startPanelData, stopPanelData, useResource} from "./host/panel-data.js";
+import {
+    readAppearance,
+    readDismissedAudit,
+    readDismissedCode,
+    readNavArrange,
+    readNavOpen,
+    readNavWidth,
+    readSidebarMode,
+    writeAppearance,
+    writeDismissedAudit,
+    writeDismissedCode,
+    writeNavArrange,
+    writeNavOpen,
+    writeNavWidth,
+    writeSidebarMode,
+    type Appearance,
+    type SidebarMode,
+} from "./host/prefs.js";
+import {docHref, isPlainClick, newHref, nowHref, pageKey, searchRecordHref, swarmHref, workHref} from "./host/routes.js";
+import {selectedIndexOf} from "./host/search-selection.js";
+import {SHELL_HEADER_KEY, type ShellCrumb, type SwarmIslandBridge} from "./host/shell-header.js";
+import {isEditableTarget, shortcutLabel, wantsSearchFocus, wantsSidebarToggle} from "./host/shortcuts.js";
+import {applyAppearance, currentTheme, followSystem} from "./host/theme.js";
+import type {Meta, NotifyData, Overview, SearchHit, SearchRecordMatch, SwarmSummary} from "./host/types.js";
+import IconRail from "./parts/IconRail.vue";
 import PanelNav from "./parts/PanelNav.vue";
 import ShellStatus, {type ShellNotice, type StatusLine} from "./parts/ShellStatus.vue";
-import type {Meta, NotifyData, Overview} from "./host/types.js";
+import SidebarResizer from "./parts/SidebarResizer.vue";
 
 /**
- * 外壳：左栏（`PanelNav`）、顶栏（搜索、通知要处理的计数、状态槽 `ShellStatus`、明暗）、页面。
- * 外壳与页面按组件规范豁免（它们是宿主）；左栏的展开、宽度、收起与明暗经 host/prefs.ts 记住。
- * 左栏与正文是 nb-layout 的 `Splitter` 的两块面板（t15 阶段 2c；w00026 t14 从 nb-ui 冻结的那一份迁过来）：可拖宽度、可收起；窄于 1024px 时同一个 Splitter 把左栏收成 0、禁用拖动，
- * 导航改由抽屉显示。面板按 id 渲染，断点来回切换时正文（RouterView 与页面实例）不重挂。
+ * nbdev 外壳：暖宣纸底盘上从左到右是 52px 图标轨、可拖宽的次浮岛（展开或收起两态，窄于 1024px 时改成抽屉）、主浮岛。
+ * 主浮岛顶上 44px 岛头是全站唯一的面包屑与搜索入口；系统状态与明暗只在左轨（窄屏没有左轨，移到岛头）。
  */
 startPanelData();
 onBeforeUnmount(stopPanelData);
+
 const route = useRoute();
 const router = useRouter();
-const overview = useResource<Overview>(() => "/api/overview", ["records", "activity"]);
+const overview = useResource<Overview>(() => "/api/overview", ["records", "activity", "now"]);
 const meta = useResource<Meta>(() => "/api/meta", ["records", "activity", "sessions", "notify"]);
 const notify = useResource<NotifyData>(() => "/api/notify", ["notify"]);
 const attention = computed(() => attentionCount(notify.data.value));
-/** 代码更新之后怎么重启：作为服务运行时给 systemctl 命令（不放重启按钮：面板不经 HTTP 结束自己）。 */
+
 const restartHint = computed(() => {
     const command = meta.data.value?.service.restartCommand;
     return command ? `代码已更新：运行 ${command} 后生效` : "代码已更新：在终端重启 nbdev panel serve 后生效";
 });
 
-/** 登录失效的提示：出现时把焦点放进去；“我已重新登录”重探之后解除，失败写明原因。 */
+// ---- 登录失效阻挡层 ----
 const authDialog = ref<HTMLElement | null>(null);
-/**
- * 登录失效的阻挡层压在一切浮层之上：页面的速览面板（z-30、z-40）、nb-ui 的抽屉与对话框（NB_Z_INDEX.dialog 起，多个模态按打开顺序往上）。
- * 留出几层给同时开着的模态，仍低于右下角的通知。层级取 nb-ui 的登记常量，所以写成绑定的 style。
- */
 const AUTH_LAYER = {zIndex: NB_Z_INDEX.dialog + 40};
 const relogging = ref(false);
 const reloginError = ref<string | null>(null);
@@ -63,21 +89,28 @@ async function relogin(): Promise<void> {
     }
 }
 
+// ---- 明暗三态（system / light / dark） ----
 const appearance = ref<Appearance>(readAppearance());
-const appearanceLabel = computed(() => ({system: "明暗：跟随系统", light: "明暗：亮", dark: "明暗：暗"})[appearance.value]);
-function cycleAppearance(): void {
-    appearance.value = appearance.value === "system" ? "light" : appearance.value === "light" ? "dark" : "system";
-    writeAppearance(appearance.value);
-    applyAppearance(appearance.value);
+const appearanceLabel = computed(() => ({system: "跟随系统", light: "亮色", dark: "暗色"})[appearance.value]);
+
+function setAppearance(value: Appearance): void {
+    appearance.value = value;
+    writeAppearance(value);
+    applyAppearance(value);
 }
+/** 按现在看到的明暗反过来切：跟随系统时也一次就变，不用先经过一个看起来没变化的状态。 */
+function toggleAppearance(): void {
+    setAppearance(currentTheme.value === "dark" ? "light" : "dark");
+}
+
 let unfollow: () => void = () => undefined;
 onMounted(() => {
     unfollow = followSystem(() => appearance.value);
 });
 onBeforeUnmount(() => unfollow());
 
+// ---- Work 树展开与排列偏好 ----
 const navOpen = ref<Record<string, boolean>>(readNavOpen());
-/** 左栏 Work 列表的排列方式（桌面左栏与抽屉共用一份）。 */
 const navArrange = ref<NavArrange>(readNavArrange());
 function setNavArrange(value: NavArrange): void {
     navArrange.value = value;
@@ -87,104 +120,112 @@ function toggleWork(workId: string, open: boolean): void {
     navOpen.value = {...navOpen.value, [workId]: open};
     writeNavOpen(navOpen.value);
 }
-/** 导航的“当前页”：路径不含查询参数；Work 级产物的 taskId 写成 `-`，不算 Task。 */
+
 const navCurrent = computed(() => {
     const one = (value: unknown) => (typeof value === "string" ? value : null);
     const taskId = one(route.params.taskId);
     return {path: route.path, workId: one(route.params.workId), taskId: taskId === "-" ? null : taskId};
 });
-// 进入一个 Work（路由的 workId 变了）时展开它，哪怕偏好里记的是收起：否则当前 Task 不在树里、高亮不了。
-// 只在 workId 变化时做，开发者在同一个 Work 里手动收起仍然有效。
+
 watch(() => navCurrent.value.workId, (workId) => {
     if (workId && navOpen.value[workId] === false) toggleWork(workId, true);
 }, {immediate: true});
+
+// ---- 窄屏抽屉与桌面次浮岛（展开 / 收起） ----
 const drawerOpen = ref(false);
 useBackLayer(() => drawerOpen.value, () => (drawerOpen.value = false));
 
-// ---- 左栏的宽度与收起（D4、决定点 7、8） ----
 const viewportWidth = ref(window.innerWidth);
 const onViewportResize = () => {
     viewportWidth.value = window.innerWidth;
 };
 onMounted(() => window.addEventListener("resize", onViewportResize));
 onBeforeUnmount(() => window.removeEventListener("resize", onViewportResize));
-/** 抽屉的断点是 lg（1024）：窄于它时左栏收进抽屉。会话页的“手机”判定（767px 或粗指针）管接管，与它分开。 */
+
 const narrow = computed(() => viewportWidth.value < 1024);
 watch(narrow, (value) => {
     if (!value) drawerOpen.value = false;
 });
-/** 面板 id 也是分隔线的可读名（Splitter 拿它拼“调整 导航 与 正文 的宽度”）。 */
-const NAV = "导航";
-const CONTENT = "正文";
-const NAV_SLOT = `panel-${NAV}` as const;
-const CONTENT_SLOT = `panel-${CONTENT}` as const;
-/** 用户要的宽度：渲染前同步读出（免得刷新时先 300 再跳），拖完写回。窗口窄时由上限夹住，变宽时恢复到它。 */
-const navWidth = ref(readNavWidth());
-const navCollapsed = ref(readNavCollapsed());
-/**
- * 进专注页（路由元信息 `focus`，评审板）时自动收起的左栏（t23）：不写进偏好，离开专注页就恢复；
- * 在专注页里点“展开左栏”就照开发者的，专注页之间来回切换不再收起。左栏本来就收着时不管它。
- */
-const focusCollapsed = ref(false);
-watch(() => route.meta.focus === true, (focus) => {
-    focusCollapsed.value = focus && !navCollapsed.value;
-}, {immediate: true});
-const navFolded = computed(() => navCollapsed.value || focusCollapsed.value);
-type NavCollapse = NonNullable<SplitterPanelConfig["collapse"]>;
-/**
- * 用 computed 生成：Splitter 未受控时，`panels` 换了对象就按 defaultSizePx 重新分配；模板里写字面量数组的话，外壳每 15 秒的
- * 时钟重渲染都会把左栏弹回缺省宽度。这里的值只随宽度、收起与视口变，重新分配是幂等的。
- */
-const panels = computed<SplitterPanelConfig[]>(() => [
-    {
-        id: NAV,
-        defaultSizePx: navWidth.value,
-        minSizePx: 200,
-        maxSizePx: Math.min(480, Math.floor(viewportWidth.value * 0.4)),
-        sizing: "fixed",
-        // 拖到最小宽度以内再过 80px 就收起（D4）。收起后分隔线禁用（不可拖、不进 Tab 顺序），由顶栏的“展开左栏”展开（决定点 8）：
-        // 否则收起时键盘要先经过一条看不见的分隔线才到“展开左栏”。expandThreshold 只在拖动中途反悔时用到。
-        collapse: {collapsedSize: 0, restoreSize: navWidth.value, collapseThreshold: 80, expandThreshold: 80, collapsed: narrow.value || navFolded.value} satisfies NavCollapse,
-    },
-    // 页面里就地渲染的 fixed 浮层（速览面板、产物的全屏）要盖住左栏与分隔线：缺省的面板自成层叠上下文，浮层出不去。
-    {id: CONTENT, minSizePx: 360, sizing: "weight", overflow: "visible"},
-]);
-/** 左栏宽 0（收起、窄屏）时整块 inert：宽 0 与裁切不会把条目移出 Tab 顺序和读屏树。 */
-const navHidden = computed(() => narrow.value || navFolded.value);
-const shellButton = (name: "collapse-nav" | "expand-nav" | "open-nav") => document.querySelector<HTMLElement>(`[data-shell="${name}"]`);
-/**
- * 点“收起左栏”“展开左栏”之后（`fromButton`），按下去的那个按钮或者被 inert、或者被移除，焦点交给对面的那个按钮；
- * 拖动分隔线收起时不挪，焦点已经在别处时也不挪。
- */
-function setNavCollapsed(value: boolean, fromButton = false): void {
-    navCollapsed.value = value;
-    if (!value) focusCollapsed.value = false;
-    writeNavCollapsed(value);
-    if (!fromButton) return;
+
+const sidebarMode = ref<SidebarMode>(readSidebarMode());
+/** 专注页（评审板、蜂群总控、文档）缺省收起；在专注页里展开只记在这里，不改别的页的偏好，离开就忘。 */
+const focusOpen = ref(false);
+
+watch(() => route.meta.focus === true, () => {
+    focusOpen.value = false;
+});
+
+const effectiveSidebarMode = computed<SidebarMode>(() => {
+    if (narrow.value) return "collapsed";
+    if (route.meta.focus === true) return focusOpen.value ? "docked" : "collapsed";
+    return sidebarMode.value;
+});
+const navFolded = computed(() => effectiveSidebarMode.value === "collapsed");
+const sidebarHidden = computed(() => narrow.value || effectiveSidebarMode.value === "collapsed");
+
+// 记下的是用户选的宽度，画出来的按当前视口收窄。
+const navWidthChosen = ref(readNavWidth());
+const navWidth = computed(() => clampNavWidth(navWidthChosen.value, viewportWidth.value));
+const navResizing = ref(false);
+function commitNavWidth(width: number): void {
+    navWidthChosen.value = width;
+    writeNavWidth(width);
+}
+
+/** 评审板用自己的顶栏，展开按钮叫 `expand-nav`；焦点归还时两个都认。 */
+const shellButton = (name: "toggle-nav" | "collapse-nav" | "open-nav") =>
+    document.querySelector<HTMLElement>(name === "toggle-nav" ? "[data-shell=\"toggle-nav\"], [data-shell=\"expand-nav\"]" : `[data-shell="${name}"]`);
+
+function setSidebarMode(next: SidebarMode): void {
+    if (route.meta.focus === true) {
+        focusOpen.value = next === "docked";
+    } else {
+        sidebarMode.value = next;
+        writeSidebarMode(next);
+    }
     void nextTick(() => {
         const active = document.activeElement;
-        const lost = !active || active === document.body || active.closest("aside") !== null;
-        if (lost) shellButton(value ? "expand-nav" : "collapse-nav")?.focus();
+        const lost = !active || active === document.body;
+        // 评审板的展开按钮展开后就不在了，焦点交给侧栏里的收起按钮；收起时反过来。
+        if (next === "docked") {
+            if (lost) shellButton("collapse-nav")?.focus();
+        } else if (lost || active.closest("[data-context-island]") !== null) shellButton("toggle-nav")?.focus();
     });
 }
-/** 拖完（或键盘调完）：收起状态要回写，否则下一次重新分配又展开；展开着时记下新宽度。 */
-function onNavGestureEnd(state: SplitterGestureState): void {
-    const collapsed = state.collapsed[NAV];
-    if (collapsed !== undefined) setNavCollapsed(collapsed);
-    const width = state.sizesPx[0];
-    if (!navCollapsed.value && width !== undefined && width > 0) {
-        navWidth.value = width;
-        writeNavWidth(width);
+
+function toggleSidebar(): void {
+    if (narrow.value) {
+        drawerOpen.value = !drawerOpen.value;
+        return;
     }
+    setSidebarMode(effectiveSidebarMode.value === "collapsed" ? "docked" : "collapsed");
 }
-watch(() => route.fullPath, () => {
+
+// ---- 左轨上下文选择 ----
+const manualRailContext = ref<RailContext | null>(null);
+watch(() => route.path, () => {
+    manualRailContext.value = null;
     drawerOpen.value = false;
 });
-/**
- * 用 Esc、遮罩或关闭按钮关掉抽屉（路由没变）：焦点回到“打开导航”。nb-ui 的 Drawer 只把焦点还给它自己登记的触发器，
- * 这里的按钮在顶栏，没有登记，不补的话焦点掉到 body。抽屉有退场动画，等它把焦点交出来（落到 body）再接；
- * 换了页的交给 focusPageHeading。
- */
+
+const activeRailContext = computed<RailContext>(() =>
+    manualRailContext.value ?? railContextForRoute(route.path),
+);
+
+/** 左轨的去处：不在那一页就去那一页，已经在了才开合次浮岛。 */
+function onSelectRailContext(context: RailContext, href: string | null): void {
+    if (href !== null) {
+        if (router.resolve(href).path === route.path) toggleSidebar();
+        else navigateFromLayers(router, href);
+        return;
+    }
+    // 「工作树」没有自己的页面，只把次浮岛切到工作树。
+    const showing = activeRailContext.value === context && !navFolded.value;
+    manualRailContext.value = context;
+    setSidebarMode(showing ? "collapsed" : "docked");
+}
+
+// ---- 窄屏抽屉关闭后归还焦点 ----
 let drawerReturn: ReturnType<typeof setTimeout> | null = null;
 watch(drawerOpen, (open, wasOpen) => {
     if (drawerReturn) clearTimeout(drawerReturn);
@@ -200,7 +241,6 @@ watch(drawerOpen, (open, wasOpen) => {
             shellButton("open-nav")?.focus();
             return;
         }
-        // 焦点还在退场中的抽屉里：再等一会儿；已经在别处（开发者点了页面）就不管。
         if (active.closest(".nbdev-drawer") && (tries += 1) < 40) drawerReturn = setTimeout(settle, 50);
     };
     drawerReturn = setTimeout(settle, 50);
@@ -209,21 +249,108 @@ onBeforeUnmount(() => {
     if (drawerReturn) clearTimeout(drawerReturn);
 });
 
+// ---- 聚合蜂群摘要与收件箱计数 ----
 const mainWritable = computed(() => meta.data.value?.mainWritable ?? null);
-/* 收件箱按行数：一块 30 道题的评审是一件事，不是 30 件；同步提供待审产物给产物页顶栏快速切板。 */
+const swarms = computed<SwarmSummary[]>(() => overview.data.value?.swarms ?? []);
 const inboxRows = computed(() => groupInbox(overview.data.value?.inbox ?? []));
-const inboxArtifacts = computed<InboxArtifact[]>(() => inboxRows.value.filter((row): row is InboxArtifact => row.kind === "artifact"));
-const navCounts = computed(() => ({inbox: inboxRows.value.length, sessions: overview.data.value?.sessions.total, runs: overview.data.value?.runs}));
-const navWritable = computed(() => (mainWritable.value ? {ok: mainWritable.value.ok, code: mainWritable.value.code} : null));
+const inboxArtifacts = computed<InboxArtifact[]>(() =>
+    inboxRows.value.filter((row): row is InboxArtifact => row.kind === "artifact"),
+);
+const pending = computed(() => pendingCount(overview.data.value));
+/** 读不到 Orca 时是 null：界面上不写 0，免得被看成没有代理在动。 */
+const working = computed(() => {
+    const counts = overview.data.value?.nowCounts;
+    return counts?.orcaAvailable ? counts.workingCount : null;
+});
+const liveCount = computed(() =>
+    (overview.data.value?.sessions.total ?? 0) + (overview.data.value?.runs ?? 0),
+);
+const navCounts = computed(() => ({
+    inbox: pending.value ?? undefined,
+    working: working.value ?? undefined,
+    sessions: overview.data.value?.sessions.total,
+    runs: overview.data.value?.runs,
+}));
+const navWritable = computed(() =>
+    mainWritable.value ? {ok: mainWritable.value.ok, code: mainWritable.value.code} : null,
+);
 
+// ---- 岛头面包屑：由当前页面登记，外壳不按路由名各写一份 ----
+const headerCrumbs = shallowRef<{owner: symbol; items: readonly ShellCrumb[]} | null>(null);
+function registerCrumbs(owner: symbol, items: readonly ShellCrumb[] | null): void {
+    if (items) headerCrumbs.value = {owner, items};
+    else if (headerCrumbs.value?.owner === owner) headerCrumbs.value = null;
+}
+
+// ---- 总控台与此刻页 44px 单层岛头桥接与多蜂群快速切换下拉 ----
+const headerSlotEl = ref<HTMLElement | null>(null);
+const overviewWorks = computed(() => overview.data.value?.works ?? null);
+const headerPortalTarget = computed<HTMLElement | null>(() =>
+    !narrow.value && !canvasHeader.value ? headerSlotEl.value : null,
+);
+const swarmBridge = ref<SwarmIslandBridge | null>(null);
+function registerSwarmBridge(bridge: SwarmIslandBridge | null): void {
+    swarmBridge.value = bridge;
+}
+const swarmSwitcherOpen = ref(false);
+
+const currentWork = computed(() => {
+    const wid = navCurrent.value.workId;
+    if (!wid) return null;
+    return overview.data.value?.works.find((w) => w.workId === wid) ?? null;
+});
+
+const currentSwarmSummary = computed(() => {
+    const wid = navCurrent.value.workId;
+    if (!wid) return null;
+    return swarms.value.find((sw) => sw.workId === wid) ?? null;
+});
+
+const activeSwarmHeader = computed(() => {
+    if (route.name !== "swarm") return null;
+    const wid = navCurrent.value.workId ?? "";
+    const bridge = swarmBridge.value?.workId === wid ? swarmBridge.value : null;
+    const summary = currentSwarmSummary.value;
+    const phase = bridge?.lifecyclePhase ?? summary?.lifecyclePhase ?? "standby";
+    const needsOwner = bridge?.needsOwnerCount ?? summary?.needsOwnerCount ?? 0;
+    const badge = formatSwarmPhase(phase, needsOwner);
+    return {
+        workId: wid,
+        workNumber: summary?.workNumber ?? workLabel(wid),
+        title: bridge?.title ?? summary?.title ?? currentWork.value?.title ?? wid,
+        badge,
+        bridge,
+    };
+});
+
+function swarmChipToneClass(tone: "running" | "warning" | "info" | "neutral"): string {
+    if (tone === "running") return "nbdev-chip-running";
+    if (tone === "warning") return "nbdev-chip-warning";
+    if (tone === "info") return "nbdev-chip-info";
+    return "nbdev-chip-neutral";
+}
+
+function switchSwarmTo(targetWorkId: string): void {
+    swarmSwitcherOpen.value = false;
+    const href = swarmHref(targetWorkId);
+    if (route.path === href) return;
+    navigateFromLayers(router, href);
+}
+
+// ---- 全局搜索与快速直达命令面板 (⌘K / Ctrl+K / /) ----
 const query = ref(typeof route.query.q === "string" ? route.query.q : "");
 watch(() => route.query.q, (value) => {
     if (typeof value === "string") query.value = value;
 });
+
 function submitSearch(): void {
     const q = query.value.trim();
-    if (q.length >= 2) navigateFromLayers(router, {name: "search", query: {q}});
+    if (q.length >= 2) {
+        searchModalOpen.value = false;
+        navigateFromLayers(router, {name: "search", query: {q}});
+    }
 }
+
 function navigateFromNav(href: string): void {
     if (router.resolve(href).fullPath === route.fullPath) {
         drawerOpen.value = false;
@@ -231,30 +358,392 @@ function navigateFromNav(href: string): void {
     }
     navigateFromLayers(router, href);
 }
-/** `/` 与 Ctrl+K 聚焦搜索框（判定见 host/shortcuts.ts）：冒泡阶段监听，焦点在可编辑的地方或对话框里时不处理。 */
-const searchForm = ref<HTMLFormElement | null>(null);
-const canvasHeader = computed(() => route.meta.canvasHeader === true);
-const searchShortcutTick = ref(0);
-function onShortcut(event: KeyboardEvent): void {
-    if (panelState.unauthorized) return;
-    if (!wantsSearchFocus(event, event.target instanceof HTMLElement ? event.target : null)) return;
-    if (canvasHeader.value) {
-        event.preventDefault();
-        searchShortcutTick.value += 1;
+
+function followHeaderLink(event: MouseEvent, href: string): void {
+    if (!isPlainClick(event)) return;
+    event.preventDefault();
+    navigateFromNav(href);
+}
+
+type CommandEntry = {
+    key: string;
+    group: string;
+    icon: string;
+    label: string;
+    sub: string;
+    href?: string;
+    run: () => void;
+};
+
+const searchModalOpen = ref(false);
+const modalQuery = ref("");
+const modalSelectedKey = ref<string | null>(null);
+const modalRecords = shallowRef<SearchRecordMatch[]>([]);
+const modalHits = shallowRef<SearchHit[]>([]);
+const modalSearching = ref(false);
+let modalSearchController: AbortController | null = null;
+let modalSearchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function openGlobalSearch(initialQuery?: string): void {
+    modalQuery.value = initialQuery !== undefined ? initialQuery : "";
+    modalSelectedKey.value = null;
+    searchModalOpen.value = true;
+}
+
+const KIND_META: Record<SearchRecordMatch["kind"], {label: string; icon: string}> = {
+    swarm: {label: "蜂群", icon: "i-lucide-network"},
+    work: {label: "Work", icon: "i-lucide-folder-git-2"},
+    task: {label: "Task", icon: "i-lucide-file-text"},
+    artifact: {label: "产物", icon: "i-lucide-layers"},
+    session: {label: "会话", icon: "i-lucide-terminal"},
+};
+
+function formatSearchRecordLabel(match: SearchRecordMatch): {label: string; sub: string} {
+    if (match.kind === "session") {
+        return {label: match.label ?? match.key ?? "会话", sub: match.key ?? "实时会话"};
+    }
+    const ids = [
+        match.workId ? workLabel(match.workId) : null,
+        match.taskId ? taskLabel(match.taskId) : null,
+    ].filter((v): v is string => v !== null);
+    const prefix = ids.join(" / ");
+    const title = match.title ?? match.artifactId ?? match.taskId ?? match.workId ?? "";
+    if (match.kind === "swarm") {
+        return {
+            label: `${prefix} · ${title}`,
+            sub: "蜂群总控台 · 一键进入",
+        };
+    }
+    return {
+        label: prefix ? `${prefix} · ${title}` : title,
+        sub: match.workId ?? "",
+    };
+}
+
+async function runModalSearch(raw: string): Promise<void> {
+    modalSearchController?.abort();
+    const q = raw.trim();
+    if (q.length < 2) {
+        modalRecords.value = [];
+        modalHits.value = [];
+        modalSearching.value = false;
         return;
     }
-    const input = searchForm.value?.querySelector("input");
-    if (!input) return;
-    event.preventDefault();
-    input.focus();
-    input.select();
+    const local = new AbortController();
+    modalSearchController = local;
+    modalSearching.value = true;
+    const recBuf: SearchRecordMatch[] = [];
+    const hitBuf: SearchHit[] = [];
+    let painted = false;
+    const flush = () => {
+        if (modalSearchController !== local) return;
+        painted = true;
+        modalRecords.value = [...recBuf];
+        modalHits.value = [...hitBuf];
+    };
+    // 边到边显示：全文检索要扫每个 checkout，等流结束才显示会空等几秒。攒 60 毫秒一批，免得逐条重排。
+    const frame = setInterval(() => {
+        if (recBuf.length + hitBuf.length > 0) flush();
+    }, 60);
+    try {
+        await streamLines(`/api/search?q=${encodeURIComponent(q)}`, (line) => {
+            if (line.type === "record" && recBuf.length < 24) {
+                recBuf.push(line as SearchRecordMatch);
+                if (!painted) flush();
+            } else if (line.type === "hit" && hitBuf.length < 12) {
+                const hit = line as SearchHit;
+                if (hit.path.endsWith(".md") && !hit.path.startsWith(".agents/tasks/")) {
+                    hitBuf.push(hit);
+                }
+            }
+        }, local.signal);
+    } catch (caught) {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        console.warn("全局搜索没有完成，显示已经到的结果", caught);
+    } finally {
+        clearInterval(frame);
+        flush();
+        if (modalSearchController === local) modalSearching.value = false;
+    }
+}
+
+watch(modalQuery, (val) => {
+    modalSelectedKey.value = null;
+    if (modalSearchTimer) clearTimeout(modalSearchTimer);
+    // 改词就清掉上一个词的命中，并让还在路上的旧搜索不能再写回来：留着的话，快速回车会打开上一个词的结果。
+    modalSearchController?.abort();
+    modalSearchController = null;
+    modalRecords.value = [];
+    modalHits.value = [];
+    modalSearching.value = val.trim().length >= 2;
+    if (!modalSearching.value) return;
+    modalSearchTimer = setTimeout(() => void runModalSearch(val), 120);
+});
+
+watch(searchModalOpen, (open) => {
+    if (!open) {
+        modalSearchController?.abort();
+        if (modalSearchTimer) clearTimeout(modalSearchTimer);
+        modalSearching.value = false;
+    }
+});
+
+onBeforeUnmount(() => {
+    modalSearchController?.abort();
+    if (modalSearchTimer) clearTimeout(modalSearchTimer);
+});
+
+const quickCommandEntries = computed<CommandEntry[]>(() => {
+    const page = (key: string, icon: string, label: string, sub: string, href: string): CommandEntry =>
+        ({key: `nav:${key}`, group: "页面", icon, label, sub, href, run: () => navigateFromNav(href)});
+    const entries: CommandEntry[] = [
+        page("home", "i-lucide-inbox", "首页与收件箱", pending.value ? `${pending.value} 件等你` : "", "/"),
+        page("now", "i-lucide-radio", "此刻", working.value === null ? "" : `${working.value} 个在动`, nowHref()),
+        page("artifacts", "i-lucide-layers", "产物与评审板", "", "/artifacts"),
+        page("docs", "i-lucide-book-open", "文档", "", "/docs"),
+        page("sessions", "i-lucide-terminal", "会话与通知", `${overview.data.value?.sessions.total ?? 0} 个会话`, "/live/sessions"),
+        page("runs", "i-lucide-activity", "在跑", `${overview.data.value?.runs ?? 0} 个`, "/live/runs"),
+        page("checkouts", "i-lucide-git-fork", "checkout", "", "/live/checkouts"),
+        page("github", "i-lucide-git-pull-request", "GitHub", "", "/live/github"),
+        ...(mainWritable.value?.ok ? [page("new", "i-lucide-plus", "新建 Work 或 Task", "", newHref())] : []),
+    ];
+
+    for (const sw of swarms.value) {
+        const phase = formatSwarmPhase(sw.lifecyclePhase, sw.needsOwnerCount);
+        entries.push({
+            key: `swarm:${sw.workId}`,
+            group: "蜂群",
+            icon: "i-lucide-network",
+            label: `${sw.workNumber} · ${sw.title}`,
+            sub: `${phase.label} · ${describeSwarmPosture(sw)}`,
+            href: swarmHref(sw.workId),
+            run: () => navigateFromNav(swarmHref(sw.workId)),
+        });
+    }
+
+    const topWorks = [...(overview.data.value?.works ?? [])].sort(byAttention).slice(0, 6);
+    for (const w of topWorks) {
+        entries.push({
+            key: `work:${w.workId}`,
+            group: "Work",
+            icon: "i-lucide-folder-git-2",
+            label: `${workLabel(w.workId)} · ${w.title ?? w.workId}`,
+            sub: `${w.tasks.length} 个 Task${w.hasSwarm ? " · 含蜂群" : ""}`,
+            href: workHref(w.workId),
+            run: () => navigateFromNav(workHref(w.workId)),
+        });
+    }
+
+    entries.push(
+        {
+            key: "act:sidebar",
+            group: "外壳",
+            icon: "i-lucide-panel-left",
+            label: navFolded.value ? "展开侧栏" : "收起侧栏",
+            sub: shortcutLabel("\\"),
+            run: () => toggleSidebar(),
+        },
+        {
+            key: "act:theme",
+            group: "外壳",
+            icon: "i-lucide-sun-moon",
+            label: currentTheme.value === "dark" ? "切到亮色" : "切到暗色",
+            sub: `现在是${appearanceLabel.value}`,
+            run: () => toggleAppearance(),
+        },
+        {
+            key: "act:theme-system",
+            group: "外壳",
+            icon: "i-lucide-monitor",
+            label: "明暗跟随系统",
+            sub: "",
+            run: () => setAppearance("system"),
+        },
+    );
+    return entries;
+});
+
+const modalEntries = computed<CommandEntry[]>(() => {
+    const q = modalQuery.value.trim();
+    const lower = q.toLowerCase();
+    if (q.length < 2) {
+        if (!lower) return quickCommandEntries.value;
+        return quickCommandEntries.value.filter(
+            (e) =>
+                e.label.toLowerCase().includes(lower)
+                || e.sub.toLowerCase().includes(lower)
+                || e.group.toLowerCase().includes(lower),
+        );
+    }
+
+    const list: CommandEntry[] = [];
+    const seenHrefs = new Set<string>();
+
+    // 先合并本地蜂群即时命中（保证即使搜索流刚发出，搜“蜂群”/编号也零延迟呈现）
+    const swarmKeywordHit = lower.includes("swarm") || lower.includes("蜂群");
+    for (const sw of swarms.value) {
+        if (
+            swarmKeywordHit
+            || sw.workId.toLowerCase().includes(lower)
+            || sw.workNumber.toLowerCase().includes(lower)
+            || sw.title.toLowerCase().includes(lower)
+        ) {
+            const href = swarmHref(sw.workId);
+            seenHrefs.add(href);
+            const phase = formatSwarmPhase(sw.lifecyclePhase, sw.needsOwnerCount);
+            list.push({
+                key: `instant-swarm:${sw.workId}`,
+                group: "蜂群",
+                icon: "i-lucide-network",
+                label: `${sw.workNumber} · ${sw.title}`,
+                sub: `${phase.label} · ${describeSwarmPosture(sw)}`,
+                href,
+                run: () => navigateFromNav(href),
+            });
+        }
+    }
+
+    for (const rec of modalRecords.value) {
+        const href = searchRecordHref(rec);
+        if (seenHrefs.has(href)) continue;
+        seenHrefs.add(href);
+        const metaInfo = KIND_META[rec.kind];
+        const formatted = formatSearchRecordLabel(rec);
+        list.push({
+            key: `rec:${rec.kind}:${href}`,
+            group: metaInfo.label,
+            icon: metaInfo.icon,
+            label: formatted.label,
+            sub: formatted.sub,
+            href,
+            run: () => navigateFromNav(href),
+        });
+    }
+
+    for (const hit of modalHits.value) {
+        const href = docHref(hit.checkout, hit.path);
+        if (seenHrefs.has(href)) continue;
+        seenHrefs.add(href);
+        list.push({
+            key: `doc:${hit.checkout}:${hit.path}`,
+            group: "文档",
+            icon: "i-lucide-book-open",
+            label: hit.path,
+            sub: `${hit.checkout}${hit.text ? ` · ${hit.text.trim().slice(0, 48)}` : ""}`,
+            href,
+            run: () => navigateFromNav(href),
+        });
+    }
+
+    list.push({
+        key: `full-search:${q}`,
+        group: "全文检索",
+        icon: "i-lucide-search",
+        label: `在全文搜索页查看“${q}”全部代码与文件命中`,
+        sub: `/search?q=${q}`,
+        run: () => {
+            query.value = q;
+            navigateFromLayers(router, {name: "search", query: {q}});
+        },
+    });
+
+    return list;
+});
+
+/** 同组的排在一起，组头只画一次；组的先后取第一次出现的位置，`index` 是方向键走的顺序。 */
+const modalGroups = computed(() => {
+    const groups = new Map<string, CommandEntry[]>();
+    for (const entry of modalEntries.value) groups.set(entry.group, [...(groups.get(entry.group) ?? []), entry]);
+    let index = 0;
+    return [...groups].map(([name, entries]) => ({name, entries: entries.map((entry) => ({entry, index: index++}))}));
+});
+const modalOrdered = computed(() => modalGroups.value.flatMap((group) => group.entries.map(({entry}) => entry)));
+const modalSelectedIndex = computed(() => selectedIndexOf(modalOrdered.value, modalSelectedKey.value));
+const modalList = ref<HTMLElement | null>(null);
+function selectModalIndex(index: number): void {
+    modalSelectedKey.value = modalOrdered.value[index]?.key ?? null;
+    void nextTick(() => modalList.value?.querySelector(`[data-cmd-index="${index}"]`)?.scrollIntoView({block: "nearest"}));
+}
+
+function executeModalEntry(entry: CommandEntry | undefined): void {
+    if (!entry) return;
+    searchModalOpen.value = false;
+    entry.run();
+}
+
+function onModalInputKeydown(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    const total = modalOrdered.value.length;
+    if (event.key === "ArrowDown") {
+        event.preventDefault();
+        if (total > 0) selectModalIndex((modalSelectedIndex.value + 1) % total);
+    } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        if (total > 0) selectModalIndex((modalSelectedIndex.value - 1 + total) % total);
+    } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (modalOrdered.value[modalSelectedIndex.value]) {
+            executeModalEntry(modalOrdered.value[modalSelectedIndex.value]);
+        } else if (modalQuery.value.trim().length >= 2) {
+            query.value = modalQuery.value.trim();
+            submitSearch();
+        }
+    }
+}
+
+const canvasHeader = computed(() => route.meta.canvasHeader === true);
+const crumbsInHeader = computed(() => !narrow.value && !canvasHeader.value);
+/**
+ * 产物全屏（`fixed inset-0`）与 Task 页速览面板（`PeekPanel` `position: fixed`）依赖视口坐标系；
+ * `container-type: inline-size` 会建立包含块困住 `fixed` 后代，因此在 `artifact` 与 `task` 路由仅对岛头启用容器查询，
+ * 其余页面（首页、此刻、Work 页、蜂群总控台）在整座主浮岛开启 `@container nbdev-main`。
+ */
+const enableMainIslandContainer = computed(
+    () => route.name !== "artifact" && route.name !== "task",
+);
+
+function onShortcut(event: KeyboardEvent): void {
+    if (panelState.unauthorized) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+
+    // Ctrl+K / ⌘K 在全站（含已打开的搜索框自身）对称开合全局搜索面板，绝不与页面局部快捷键死锁
+    if (
+        !event.isComposing
+        && !event.defaultPrevented
+        && (event.ctrlKey || event.metaKey)
+        && !event.altKey
+        && !event.shiftKey
+        && event.key.toLowerCase() === "k"
+        && !target?.closest(".xterm")
+    ) {
+        if (searchModalOpen.value) {
+            event.preventDefault();
+            searchModalOpen.value = false;
+            return;
+        }
+        if (!target?.closest("[role='dialog'], [role='alertdialog']")) {
+            event.preventDefault();
+            openGlobalSearch();
+            return;
+        }
+    }
+
+    if (wantsSidebarToggle(event, target)) {
+        event.preventDefault();
+        toggleSidebar();
+        return;
+    }
+
+    if (wantsSearchFocus(event, target)) {
+        event.preventDefault();
+        openGlobalSearch();
+    }
 }
 onMounted(() => document.addEventListener("keydown", onShortcut));
 onBeforeUnmount(() => document.removeEventListener("keydown", onShortcut));
 
-// ---- 可访问性（t15 阶段 2e） ----
+// ---- 可访问性与焦点引导 ----
 const mainEl = ref<HTMLElement | null>(null);
-/** 页标题（main 里的 h1）拿得到焦点；它是程序挪过去的落点，不进 Tab 顺序。 */
 function focusHeading(heading: HTMLElement): void {
     if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
     heading.focus({preventScroll: true});
@@ -274,11 +763,6 @@ function stopHeadingWait(): void {
     if (headingTimer) clearTimeout(headingTimer);
     headingTimer = null;
 }
-/**
- * 换了页（路由名或路径参数变了）：正文回到顶上，焦点放到新页面的标题，读屏器从这里读起。标题常在数据到了之后才出现，
- * 最多等 5 秒；这期间开发者已经把焦点挪到别处（点进文档树、在输入框里打字）就不抢。查询参数变化（会话页选会话、文档页选文档）
- * 不走这里，焦点留在原处。
- */
 function focusPageHeading(): void {
     stopHeadingWait();
     const main = mainEl.value;
@@ -301,22 +785,32 @@ function focusPageHeading(): void {
     headingObserver.observe(main, {childList: true, subtree: true});
     headingTimer = setTimeout(stopHeadingWait, 5_000);
 }
-// 打开面板时路由先是没有名字的起始位置，第一次解析到页面不算“换页”：焦点留在文档开头，第一次 Tab 是“跳到主内容”。
 watch(() => ({key: pageKey(route), named: route.name !== undefined && route.name !== null}), (next, previous) => {
     if (previous?.named && next.key !== previous.key) void nextTick(focusPageHeading);
 });
 onBeforeUnmount(stopHeadingWait);
-/** 标签页标题“页面名 · nbdev”（host/nav.ts 的 pageTitle）。 */
-const asStrings = (value: Record<string, unknown>) => Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+
+const asStrings = (value: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 watchEffect(() => {
-    document.title = pageTitle({name: typeof route.name === "string" ? route.name : null, title: route.meta.title ?? null, params: asStrings(route.params), query: asStrings(route.query)}, overview.data.value?.works ?? null);
+    document.title = pageTitle(
+        {
+            name: typeof route.name === "string" ? route.name : null,
+            title: route.meta.title ?? null,
+            params: asStrings(route.params),
+            query: asStrings(route.query),
+        },
+        overview.data.value?.works ?? null,
+    );
 });
 
+// ---- ShellStatus 运行现场与代码/审计提醒 ----
 const tick = ref(Date.now());
 const ticker = setInterval(() => {
     tick.value = Date.now();
 }, 15_000);
 onBeforeUnmount(() => clearInterval(ticker));
+
 const freshness = computed(() => {
     void tick.value;
     const at = meta.data.value?.parts.records?.at;
@@ -324,38 +818,63 @@ const freshness = computed(() => {
 });
 const PART_LABEL: Record<string, string> = {records: "记录", activity: "活动"};
 
-/**
- * 状态槽下半的各项状态（t15 阶段 2d）：推送、herdr、数据新旧，有一样不正常时点变黄并写出是哪一样。
- */
-const shellResources = [{label: "左栏与收件箱", resource: overview}, {label: "面板状态", resource: meta}, {label: "通知", resource: notify}];
+const shellResources = [
+    {label: "左栏与收件箱", resource: overview},
+    {label: "面板状态", resource: meta},
+    {label: "通知", resource: notify},
+];
 const statusLines = computed<StatusLine[]>(() => {
     const connection = panelState.connection;
     const herdr = meta.data.value?.herdr;
     const lines: StatusLine[] = [
-        {label: "推送", text: connection === "open" ? "已连接" : connection === "connecting" ? "正在连接" : "断开了，正在重连", ok: connection === "open"},
+        {
+            label: "推送",
+            text: connection === "open" ? "已连接" : connection === "connecting" ? "正在连接" : "断开了，正在重连",
+            ok: connection === "open",
+            short: connection === "connecting" ? "WS 连接中" : "WS 重连中",
+        },
     ];
-    if (herdr) lines.push({label: "herdr", text: !herdr.available ? `不可用${herdr.error ? `：${herdr.error}` : ""}` : herdr.mode === "subscribed" ? `已订阅${herdr.version ? `（${herdr.version}）` : ""}` : "轮询中", ok: herdr.available});
-    // 外壳自己的三份数据（左栏与收件箱、面板状态、通知）有一份重取失败，左栏、计数与提示就停在上一份；第一次就失败时提示根本出不来。
-    // 不按 parts.records.at 的年龄判断：没有变化时它本来就会很旧。
+    if (herdr) {
+        lines.push({
+            label: "herdr",
+            text: !herdr.available
+                ? `不可用${herdr.error ? `：${herdr.error}` : ""}`
+                : herdr.mode === "subscribed"
+                    ? `已订阅${herdr.version ? `（${herdr.version}）` : ""}`
+                    : "轮询中",
+            ok: herdr.available,
+            short: "herdr 不可用",
+        });
+    }
     const failed = shellResources.find((entry) => entry.resource.error.value !== null);
     if (failed) {
         const {error, receivedAt} = failed.resource;
-        lines.push({label: "数据", text: `（${failed.label}）重取失败：${error.value!.message}${receivedAt.value ? `，显示的是${relativeTime(receivedAt.value)}读到的` : "，还没有读到过"}`, ok: false});
+        lines.push({
+            label: "数据",
+            text: `（${failed.label}）重取失败：${error.value!.message}${receivedAt.value ? `，显示的是${relativeTime(receivedAt.value)}读到的` : "，还没有读到过"}`,
+            ok: false,
+            short: "数据重取失败",
+        });
     } else {
         lines.push({label: "数据", text: freshness.value, ok: true});
     }
-    if (meta.data.value?.codeChanged) lines.push({label: "代码", text: restartHint.value.replace(/^代码已更新：/u, "已更新，"), ok: true});
+    if (meta.data.value?.codeChanged) {
+        lines.push({label: "代码", text: restartHint.value.replace(/^代码已更新：/u, "已更新，"), ok: true});
+    }
     const audit = meta.data.value?.audit;
-    if (audit && !audit.enabled) lines.push({label: "审计", text: audit.reason === "not_initialized" ? "未开启（运行 bun run --cwd packages/dev-panel audit-init 开启）" : `不可用：${audit.detail}`, ok: audit.reason === "not_initialized"});
+    if (audit && !audit.enabled) {
+        lines.push({
+            label: "审计",
+            text: audit.reason === "not_initialized"
+                ? "未开启（运行 bun run --cwd packages/dev-panel audit-init 开启）"
+                : `不可用：${audit.detail}`,
+            ok: audit.reason === "not_initialized",
+            short: "审计不可用",
+        });
+    }
     return lines;
 });
-/**
- * 状态槽上半的提示（t15 阶段 2d）：要开发者做点什么、或者显示的东西可能不对的情形。
- */
-/**
- * “代码已更新”（t22）：可以“知道了”，按面板服务的实例 id 记住（重启之后代码再变会重新出现），关掉后状态点的详情里还有一行；
- * 作为服务运行时给“复制命令”。复制在外壳里做（剪贴板是宿主的事），失败时按钮写明，命令照样在提示的文字里。
- */
+
 const codeDismissed = ref(readDismissedCode());
 const codeCopy = ref<"idle" | "copied" | "failed">("idle");
 function dismissCode(): void {
@@ -375,11 +894,7 @@ async function copyRestartCommand(): Promise<void> {
         codeCopy.value = "failed";
     }
 }
-/**
- * 审计有两类“没开”：`not_initialized` 是这台机器的配置（多半有意不用通知与代打字），提示可以“知道了”，关掉后只在状态气泡的
- * 详情里留一行；初始化过又坏了的（`bad_owner`、`bad_mode`、`not_regular`、`unreadable`）是故障，提示常驻、不能关。
- * “知道了”按“原因 + 审计文件路径”记，换了路径或原因会重新出现。
- */
+
 const auditDismissed = ref(readDismissedAudit());
 const auditKey = computed(() => {
     const audit = meta.data.value?.audit;
@@ -390,21 +905,58 @@ function dismissAudit(): void {
     auditDismissed.value = auditKey.value;
     writeDismissedAudit(auditKey.value);
 }
+
 const notices = computed<ShellNotice[]>(() => {
     const data = meta.data.value;
     const list: ShellNotice[] = [];
     if (data?.codeChanged && codeDismissed.value !== data.instance) {
-        const action = data.service.restartCommand ? {label: codeCopy.value === "copied" ? "已复制" : codeCopy.value === "failed" ? "复制失败" : "复制命令", run: () => void copyRestartCommand()} : undefined;
+        const action = data.service.restartCommand
+            ? {
+                label: codeCopy.value === "copied" ? "已复制" : codeCopy.value === "failed" ? "复制失败" : "复制命令",
+                run: () => void copyRestartCommand(),
+            }
+            : undefined;
         list.push({key: "code", tone: "info", icon: "i-lucide-refresh-cw", text: restartHint.value, dismiss: dismissCode, action});
     }
-    if (data?.build.failed) list.push({key: "build", tone: "danger", icon: "i-lucide-triangle-alert", text: `前端构建失败，用的是旧版${data.build.message ? `：${data.build.message}` : ""}`});
+    if (data?.build.failed) {
+        list.push({
+            key: "build",
+            tone: "danger",
+            short: "构建失败",
+            icon: "i-lucide-triangle-alert",
+            text: `前端构建失败，用的是旧版${data.build.message ? `：${data.build.message}` : ""}`,
+        });
+    }
     if (data && !data.audit.enabled) {
-        if (data.audit.reason !== "not_initialized") list.push({key: "audit", tone: "danger", icon: "i-lucide-shield-alert", text: `审计不可用：不发通知，也不能替你打字或按键。${data.audit.detail}`});
-        else if (auditDismissed.value !== auditKey.value) list.push({key: "audit", tone: "warning", icon: "i-lucide-shield-off", text: "审计未开启：不发通知，也不能替你打字或按键。运行 bun run --cwd packages/dev-panel audit-init 开启", dismiss: dismissAudit});
+        if (data.audit.reason !== "not_initialized") {
+            list.push({
+                key: "audit",
+                tone: "danger",
+                short: "审计不可用",
+                icon: "i-lucide-shield-alert",
+                text: `审计不可用：不发通知，也不能替你打字或按键。${data.audit.detail}`,
+            });
+        } else if (auditDismissed.value !== auditKey.value) {
+            list.push({
+                key: "audit",
+                tone: "warning",
+                short: "审计未开启",
+                icon: "i-lucide-shield-off",
+                text: "审计未开启：不发通知，也不能替你打字或按键。运行 bun run --cwd packages/dev-panel audit-init 开启",
+                dismiss: dismissAudit,
+            });
+        }
     }
     for (const [name, part] of Object.entries(data?.parts ?? {})) {
-        // 后台重算失败：服务端保留上一份，页面显示的就是它。
-        if (part.error !== null) list.push({key: `part-${name}`, tone: "warning", icon: "i-lucide-history", text: `后台重算${PART_LABEL[name] ?? name}失败，显示的是上一份：${part.error}`});
+        if (part.error !== null) {
+            list.push({
+                key: `part-${name}`,
+                tone: "warning",
+                short: "后台重算失败",
+                icon: "i-lucide-history",
+                text: `后台重算${PART_LABEL[name] ?? name}失败，显示的是上一份：${part.error}`,
+            });
+        }
     }
     return list;
 });
@@ -428,10 +980,13 @@ async function sleepLabPool(): Promise<void> {
 provide(SHELL_HEADER_KEY, {
     narrow,
     navFolded,
+    sidebarMode: effectiveSidebarMode,
     openDrawer: () => {
         drawerOpen.value = true;
     },
-    expandNav: () => setNavCollapsed(false, true),
+    expandNav: () => setSidebarMode("docked"),
+    toggleSidebar: () => toggleSidebar(),
+    openGlobalSearch,
     query,
     submitSearch,
     attention,
@@ -442,75 +997,790 @@ provide(SHELL_HEADER_KEY, {
     sleepLabPool: () => void sleepLabPool(),
     appearance,
     appearanceLabel,
-    cycleAppearance,
+    toggleAppearance,
+    crumbsInHeader,
+    registerCrumbs,
     inboxArtifacts,
-    searchShortcutTick,
+    swarms,
+    overviewWorks,
+    headerPortalTarget,
+    registerSwarmBridge,
 });
 </script>
 
 <template>
-    <!-- 登录失效时页面不卸载（草稿、填了一半的答复都还在），盖一层提示、整个外壳 inert；重新登录后点按钮接着用（t15）。 -->
+    <!-- 登录失效阻挡层 -->
     <div v-if="panelState.unauthorized" class="shell-scrim fixed inset-0 flex items-center justify-center p-6" :style="AUTH_LAYER">
-        <section ref="authDialog" role="alertdialog" aria-modal="true" aria-labelledby="auth-lost-title" aria-describedby="auth-lost-message" class="flex max-w-md flex-col gap-3 rounded-[var(--radius-panel)] p-5 nbdev-surface">
+        <section
+            ref="authDialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="auth-lost-title"
+            aria-describedby="auth-lost-message"
+            class="flex max-w-md flex-col gap-3 rounded-[var(--radius-panel)] p-5 nbdev-surface"
+        >
             <h2 id="auth-lost-title" class="font-semibold">没有登录，或登录已失效</h2>
-            <p class="nbdev-secondary" id="auth-lost-message">在终端运行 <code>nbdev panel open</code>，用它给的一次性链接登录（在这个浏览器的另一个标签页里打开也行；面板重启后要重新登录）。这一页还开着，没保存的改动都在；登录后点下面的按钮接着用。</p>
-            <p class="nbdev-warn nbdev-small" v-if="reloginError" role="status">{{ reloginError }}</p>
+            <p id="auth-lost-message" class="nbdev-secondary">
+                在终端运行 <code>nbdev panel open</code>，用它给的一次性链接登录（在这个浏览器的另一个标签页里打开也行；面板重启后要重新登录）。这一页还开着，没保存的改动都在；登录后点下面的按钮接着用。
+            </p>
+            <p v-if="reloginError" class="nbdev-warn nbdev-small" role="status">{{ reloginError }}</p>
             <Button variant="primary" :loading="relogging" @click="relogin">我已重新登录</Button>
         </section>
     </div>
-    <a href="#nbdev-main" class="nbdev-skip" :inert="panelState.unauthorized || undefined" @click.prevent="skipToMain">跳到主内容</a>
-    <Splitter class="h-full" :panels="panels" :sash-sizes="[narrow ? 0 : 1]" :disabled="navHidden" :inert="panelState.unauthorized || undefined" @gesture-end="onNavGestureEnd">
-        <template #[NAV_SLOT]>
-            <aside class="shell-nav h-full overflow-hidden" aria-label="导航" :inert="navHidden || undefined">
-                <PanelNav :works="overview.data.value?.works ?? null" :current="navCurrent" :expanded="navOpen" :counts="navCounts" :writable="navWritable" :arrange="navArrange" @navigate="navigateFromNav" @toggle="toggleWork" @arrange="setNavArrange">
+
+    <a href="#nbdev-main" class="nbdev-skip" :inert="panelState.unauthorized || undefined" @click.prevent="skipToMain">
+        跳到主内容
+    </a>
+
+    <!-- 暖宣纸底盘：52px 左轨、次浮岛、主浮岛 -->
+    <div
+        class="nbdev-desk"
+        :style="{'--nbdev-nav-width': `${navWidth}px`}"
+        :data-resizing="navResizing || undefined"
+        :data-canvas="canvasHeader || undefined"
+        :inert="panelState.unauthorized || undefined"
+        data-shell-desk="true"
+    >
+        <!-- 1. 左缘 52px 常驻轻透图标轨 -->
+        <IconRail
+            :active-context="activeRailContext"
+            :pending="pending"
+            :working="working"
+            :work-count="overview.data.value?.works.length ?? 0"
+            :live-count="liveCount"
+            :appearance="appearance"
+            :resolved-appearance="currentTheme"
+            @select-context="onSelectRailContext"
+            @toggle-appearance="toggleAppearance"
+            @set-appearance="setAppearance"
+        >
+            <template v-if="!narrow" #status>
+                <ShellStatus
+                    compact
+                    side="right"
+                    :lines="statusLines"
+                    :notices="notices"
+                    :attention="attention"
+                    :lab-pool="labPool"
+                    :lab-sleeping="labSleeping"
+                    @navigate="navigateFromNav"
+                    @sleep-lab="sleepLabPool"
+                />
+            </template>
+        </IconRail>
+
+        <!-- 2. 第二座独立圆角次浮岛（展开 / 收起） -->
+        <aside
+            class="nbdev-context-slot hidden lg:block"
+            :data-mode="effectiveSidebarMode"
+            aria-label="上下文侧栏"
+            :inert="sidebarHidden || undefined"
+        >
+            <div class="nbdev-context-island" data-context-island="true">
+                <PanelNav
+                    :works="overview.data.value?.works ?? null"
+                    :current="navCurrent"
+                    :expanded="navOpen"
+                    :counts="navCounts"
+                    :writable="navWritable"
+                    :arrange="navArrange"
+                    :context="activeRailContext"
+                    :swarms="swarms"
+                    @navigate="navigateFromNav"
+                    @toggle="toggleWork"
+                    @arrange="setNavArrange"
+                >
                     <template #actions>
-                        <Tooltip text="收起左栏"><IconButton icon-class="i-lucide-panel-left-close" aria-label="收起左栏" data-shell="collapse-nav" @click="setNavCollapsed(true, true)" /></Tooltip>
+                        <Tooltip :text="`收起侧栏（${shortcutLabel('\\')}）`">
+                            <IconButton
+                                size="xs"
+                                icon-class="i-lucide-panel-left-close"
+                                aria-label="收起侧栏"
+                                data-shell="collapse-nav"
+                                @click="setSidebarMode('collapsed')"
+                            />
+                        </Tooltip>
                     </template>
                 </PanelNav>
-            </aside>
-        </template>
-        <template #[CONTENT_SLOT]>
-            <div class="flex h-full min-h-0 min-w-0 flex-col">
-                <header v-if="!canvasHeader" class="shell-toolbar nbdev-divider flex min-w-0 flex-wrap items-center gap-2 border-b px-3 py-2">
-                    <IconButton v-if="narrow" icon-class="i-lucide-menu" aria-label="打开导航" data-shell="open-nav" @click="drawerOpen = true" />
-                    <Tooltip v-else-if="navFolded" text="展开左栏"><IconButton icon-class="i-lucide-panel-left-open" aria-label="展开左栏" data-shell="expand-nav" @click="setNavCollapsed(false, true)" /></Tooltip>
-                    <form ref="searchForm" class="min-w-0 max-w-xl flex-1 basis-48" role="search" @submit.prevent="submitSearch">
-                        <Input v-model="query" placeholder="搜索 Work、Task、产物、会话与文件（/ 或 Ctrl+K）" aria-label="搜索" aria-keyshortcuts="/ Control+K" />
-                    </form>
-                    <div class="ml-auto flex items-center gap-2 nbdev-note">
-                        <RouterLink v-if="attention > 0" to="/live/sessions?view=notify" aria-label="有要处理的通知，去会话页"><Badge tone="warning" variant="soft" size="sm" icon-class="i-lucide-bell">通知要处理 {{ attention }}</Badge></RouterLink>
-                        <ShellStatus :lines="statusLines" :notices="notices" :lab-pool="labPool" :lab-sleeping="labSleeping" @sleep-lab="sleepLabPool" />
-                        <Tooltip :text="appearanceLabel"><IconButton :icon-class="appearance === 'dark' ? 'i-lucide-moon' : appearance === 'light' ? 'i-lucide-sun' : 'i-lucide-sun-moon'" :aria-label="appearanceLabel" @click="cycleAppearance" /></Tooltip>
-                    </div>
-                </header>
-                <!-- 一页一个竖向滚动者：流式页面由 main 滚，铺满的页面（文档页）由它的分栏各自滚（路由元信息 layout）。 -->
-                <main id="nbdev-main" ref="mainEl" tabindex="-1" class="relative min-h-0 flex-1" :class="route.meta.layout === 'fill' ? 'overflow-hidden' : 'nbdev-scroll-y'">
-                    <!-- 按路由名与路径参数重建页面实例，查询参数变化不重建（t15）。 -->
-                    <RouterView v-slot="{Component, route: viewRoute}">
-                        <component :is="Component" :key="pageKey(viewRoute)" />
-                    </RouterView>
-                </main>
             </div>
-        </template>
-    </Splitter>
-    <Drawer v-model:open="drawerOpen" direction="left" title="导航" content-class="nbdev-drawer">
-        <!-- 抽屉正文自己有左右内边距，导航不再叠一层。 -->
-        <PanelNav :inset="false" :works="overview.data.value?.works ?? null" :current="navCurrent" :expanded="navOpen" :counts="navCounts" :writable="navWritable" :arrange="navArrange" @navigate="navigateFromNav" @toggle="toggleWork" @arrange="setNavArrange" />
+            <SidebarResizer
+                v-if="effectiveSidebarMode === 'docked'"
+                :width="navWidth"
+                :max="navWidthMax(viewportWidth)"
+                :default-width="NAV_WIDTH_DEFAULT"
+                @resize="navWidthChosen = $event"
+                @commit="commitNavWidth"
+                @dragging="navResizing = $event"
+                @collapse="setSidebarMode('collapsed')"
+            />
+        </aside>
+
+        <!-- 3. 第三座主内容圆角纸面浮岛 + 唯一 44px 一体化岛头 -->
+        <div
+            class="nbdev-main-island"
+            :class="{'nbdev-main-container': enableMainIslandContainer}"
+            data-main-island="true"
+        >
+            <!-- 零双层顶栏：44px 一体化岛头 -->
+            <header
+                v-if="!canvasHeader"
+                class="nbdev-island-header nbdev-main-container"
+                data-island-header="true"
+            >
+                <div class="flex items-center gap-1.5" :class="activeSwarmHeader ? 'shrink-0' : 'min-w-0 flex-1'">
+                    <IconButton
+                        v-if="narrow"
+                        size="sm"
+                        icon-class="i-lucide-menu"
+                        aria-label="打开导航"
+                        data-shell="open-nav"
+                        @click="drawerOpen = true"
+                    />
+                    <Tooltip v-else :text="`${navFolded ? '展开侧栏' : '收起侧栏'}（${shortcutLabel('\\')}）`">
+                        <IconButton
+                            size="sm"
+                            icon-class="i-lucide-panel-left"
+                            :aria-label="navFolded ? '展开侧栏' : '收起侧栏'"
+                            :aria-expanded="!navFolded"
+                            data-shell="toggle-nav"
+                            @click="toggleSidebar()"
+                        />
+                    </Tooltip>
+
+                    <!-- 路由上下文区：在 /swarm/:workId 内置多蜂群一步快速切换器 -->
+                    <div class="flex items-center gap-1.5 text-[13px]" :class="activeSwarmHeader ? 'shrink-0' : 'min-w-0 flex-1'">
+                        <template v-if="activeSwarmHeader">
+                            <a
+                                :href="nowHref()"
+                                class="nbdev-swarm-crumb-prefix shrink-0 rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] no-underline hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
+                                @click="followHeaderLink($event, nowHref())"
+                            >此刻</a>
+                            <span class="nbdev-swarm-crumb-prefix shrink-0 text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</span>
+
+                            <Popover
+                                v-model:open="swarmSwitcherOpen"
+                                side="bottom"
+                                align="start"
+                                content-class="w-80 p-1.5"
+                                label="快速切换活跃蜂群"
+                            >
+                                <template #trigger>
+                                    <button
+                                        type="button"
+                                        class="nbdev-swarm-switcher-btn"
+                                        data-swarm-switcher="true"
+                                        aria-label="快速切换活跃蜂群"
+                                    >
+                                        <span class="shrink-0 font-mono text-[12px] font-semibold tabular-nums text-[var(--accent-main)]">
+                                            {{ activeSwarmHeader.workNumber }}
+                                        </span>
+                                        <span class="nbdev-island-crumb-title nbdev-swarm-crumb-title truncate font-semibold text-[var(--text-main)]">
+                                            {{ activeSwarmHeader.title }}
+                                        </span>
+                                        <span class="i-lucide-chevron-down size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                                    </button>
+                                </template>
+
+                                <!-- S5：中等宽度（1440/1280/1024）收起顶栏内联标题/徽标/Work 页后，在下拉顶部常驻提供完整标题、阶段状态徽标与直达 Work 页入口 -->
+                                <div class="mb-1 rounded-[var(--radius-button-md)] bg-[var(--bg-subtle)] px-2.5 py-2" data-testid="swarm-switcher-current-card">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-mono text-[11.5px] font-semibold text-[var(--accent-main)]">
+                                            当前 · {{ activeSwarmHeader.workNumber }}
+                                        </span>
+                                        <span
+                                            class="nbdev-status-chip shrink-0"
+                                            :class="swarmChipToneClass(activeSwarmHeader.badge.tone)"
+                                        >
+                                            <span class="nbdev-status-dot" aria-hidden="true" />
+                                            {{ activeSwarmHeader.badge.label }}
+                                        </span>
+                                    </div>
+                                    <div class="mt-0.5 text-[12.5px] font-semibold leading-[1.35] text-[var(--text-main)]">
+                                        {{ activeSwarmHeader.title }}
+                                    </div>
+                                    <div class="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--divider)] pt-1.5">
+                                        <a
+                                            :href="workHref(activeSwarmHeader.workId)"
+                                            class="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-main)] no-underline hover:underline"
+                                            data-testid="swarm-switcher-work-link"
+                                            @click="swarmSwitcherOpen = false; followHeaderLink($event, workHref(activeSwarmHeader.workId))"
+                                        >
+                                            <span class="i-lucide-folder-git-2 size-3.5 shrink-0" aria-hidden="true" />
+                                            <span>打开 Work 页</span>
+                                        </a>
+                                        <a
+                                            :href="nowHref()"
+                                            class="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-secondary)] no-underline hover:text-[var(--text-main)] hover:underline"
+                                            @click="swarmSwitcherOpen = false; followHeaderLink($event, nowHref())"
+                                        >
+                                            <span>回到此刻总览</span>
+                                        </a>
+                                    </div>
+                                </div>
+
+                                <div class="px-2 pt-1 pb-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                                    切换活跃蜂群（{{ swarms.length }}）
+                                </div>
+                                <div class="nbdev-scroll-y flex max-h-72 flex-col gap-0.5">
+                                    <button
+                                        v-for="item in swarms"
+                                        :key="item.workId"
+                                        type="button"
+                                        class="nbdev-switcher-item"
+                                        :data-active="item.workId === activeSwarmHeader.workId"
+                                        @click="switchSwarmTo(item.workId)"
+                                    >
+                                        <span
+                                            class="mt-1.5 size-1.5 shrink-0 rounded-full"
+                                            :class="
+                                                formatSwarmPhase(item.lifecyclePhase, item.needsOwnerCount).tone === 'running'
+                                                    ? 'bg-[var(--status-success)]'
+                                                    : formatSwarmPhase(item.lifecyclePhase, item.needsOwnerCount).tone === 'warning'
+                                                        ? 'bg-[var(--status-warning)]'
+                                                        : 'bg-[var(--text-muted)]'
+                                            "
+                                            aria-hidden="true"
+                                        />
+                                        <span class="min-w-0 flex-1 text-left">
+                                            <span class="flex items-center justify-between gap-2">
+                                                <span class="truncate text-[12.5px] font-semibold text-[var(--text-main)]">
+                                                    {{ item.workNumber }} · {{ item.title }}
+                                                </span>
+                                                <span
+                                                    v-if="item.needsOwnerCount > 0"
+                                                    class="shrink-0 text-[11px] font-semibold tabular-nums nbdev-warn"
+                                                >{{ item.needsOwnerCount }} 待批</span>
+                                                <span v-else class="shrink-0 text-[11px] text-[var(--text-muted)]">
+                                                    {{ formatSwarmPhase(item.lifecyclePhase, item.needsOwnerCount).label }}
+                                                </span>
+                                            </span>
+                                            <span class="mt-0.5 block truncate text-[11.5px] tabular-nums text-[var(--text-muted)]">
+                                                {{ describeSwarmPosture(item) }}
+                                            </span>
+                                        </span>
+                                    </button>
+                                </div>
+                                <div class="mt-1 border-t border-[var(--divider)] pt-1">
+                                    <a
+                                        :href="nowHref()"
+                                        class="nbdev-switcher-item items-center text-[12px] font-medium text-[var(--accent-main)] no-underline"
+                                        @click="swarmSwitcherOpen = false; followHeaderLink($event, nowHref())"
+                                    >
+                                        <span class="i-lucide-layout-grid size-3.5 shrink-0" aria-hidden="true" />
+                                        看全部蜂群
+                                    </a>
+                                </div>
+                            </Popover>
+
+                            <span
+                                class="nbdev-status-chip nbdev-swarm-inline-only shrink-0"
+                                :class="swarmChipToneClass(activeSwarmHeader.badge.tone)"
+                            >
+                                <span class="nbdev-status-dot" aria-hidden="true" />
+                                {{ activeSwarmHeader.badge.label }}
+                            </span>
+                        </template>
+
+                        <nav v-else-if="crumbsInHeader && headerCrumbs" aria-label="面包屑导航" class="flex min-w-0 items-center" data-shell="crumbs">
+                            <ol class="m-0 flex min-w-0 list-none items-center gap-1.5 p-0">
+                                <template v-for="(item, index) in headerCrumbs.items" :key="index">
+                                    <li v-if="index > 0" class="shrink-0 text-[12px] text-[var(--text-muted)]" aria-hidden="true">/</li>
+                                    <li class="flex" :class="index === headerCrumbs.items.length - 1 ? 'min-w-0' : 'shrink-0'">
+                                        <a
+                                            v-if="item.href && index < headerCrumbs.items.length - 1"
+                                            :href="item.href"
+                                            class="nb-ui-focus-ring rounded-[var(--radius-inline)] px-1.5 py-0.5 text-[12.5px] text-[var(--text-muted)] no-underline hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
+                                            @click="followHeaderLink($event, item.href)"
+                                        >{{ item.label }}</a>
+                                        <span
+                                            v-else
+                                            class="nbdev-island-crumb-title truncate px-1.5"
+                                            :class="index === headerCrumbs.items.length - 1 ? 'font-semibold text-[var(--text-main)]' : 'text-[12.5px] text-[var(--text-muted)]'"
+                                            :aria-current="index === headerCrumbs.items.length - 1 ? 'page' : undefined"
+                                        >{{ item.label }}</span>
+                                    </li>
+                                </template>
+                            </ol>
+                        </nav>
+                        <a v-else-if="narrow" href="/" class="px-1.5 font-semibold text-[var(--text-main)] no-underline" @click="followHeaderLink($event, '/')">nbdev</a>
+                    </div>
+                </div>
+
+                <!-- 页面单层工具槽：供 /now 与 /swarm/:workId 直接在唯一 44px 岛头内挂载 ViewSwitch 与快捷芯片（零叠层顶栏） -->
+                <div
+                    v-show="!narrow"
+                    id="nbdev-island-header-slot"
+                    ref="headerSlotEl"
+                    class="nbdev-header-portal-slot"
+                    data-shell="page-controls"
+                />
+
+                <!-- 右侧：这一页的动作、告警（正常时没有）、搜索 -->
+                <div class="flex shrink-0 items-center gap-1.5">
+                    <template v-if="activeSwarmHeader">
+                        <Button
+                            :as="RouterLink"
+                            :to="workHref(activeSwarmHeader.workId)"
+                            variant="ghost"
+                            size="sm"
+                            icon-class="i-lucide-folder-git-2"
+                            class="nbdev-swarm-inline-only"
+                            title="打开关联 Work 详情页"
+                        >
+                            Work 页
+                        </Button>
+                    </template>
+                    <nav v-else-if="!narrow && activeRailContext === 'live'" aria-label="现场" class="flex items-center gap-0.5" data-shell="live-links">
+                        <a
+                            v-for="entry in LIVE_ENTRIES"
+                            :key="entry.key"
+                            :href="entry.href"
+                            class="nbdev-header-link nb-ui-focus-ring"
+                            :aria-current="entryActive(entry, route.path) ? 'page' : undefined"
+                            @click="followHeaderLink($event, entry.href)"
+                        >
+                            {{ entry.label }}
+                            <span v-if="entry.count && navCounts[entry.count]" class="tabular-nums text-[var(--text-muted)]">{{ navCounts[entry.count] }}</span>
+                        </a>
+                    </nav>
+                    <Button
+                        v-else-if="!narrow && mainWritable?.ok && route.name !== 'new'"
+                        :as="RouterLink"
+                        :to="newHref(route.name === 'work' || route.name === 'task' ? navCurrent.workId : null)"
+                        variant="ghost"
+                        size="sm"
+                        icon-class="i-lucide-plus"
+                        data-shell="new"
+                    >
+                        新建
+                    </Button>
+
+                    <ShellStatus
+                        v-if="!narrow"
+                        alert
+                        :announce="false"
+                        :lines="statusLines"
+                        :notices="notices"
+                        :attention="attention"
+                        :lab-pool="labPool"
+                        :lab-sleeping="labSleeping"
+                        @navigate="navigateFromNav"
+                        @sleep-lab="sleepLabPool"
+                    />
+
+                    <button
+                        type="button"
+                        class="nbdev-search-trigger"
+                        :aria-label="`全局搜索（${shortcutLabel('K')} 或 /）`"
+                        aria-keyshortcuts="/ Control+K Meta+K"
+                        data-shell="search-trigger"
+                        @click="openGlobalSearch(route.name === 'search' ? query : undefined)"
+                    >
+                        <span class="i-lucide-search size-3.5 shrink-0" aria-hidden="true" />
+                        <span class="nbdev-header-search-long hidden sm:inline">搜 Work、蜂群、产物</span>
+                        <span class="nbdev-header-search-short hidden sm:inline">搜索</span>
+                        <kbd class="nbdev-kbd-hint hidden sm:inline">{{ shortcutLabel("K") }}</kbd>
+                    </button>
+
+                    <!-- 窄屏没有左轨，状态与明暗放在这里。 -->
+                    <template v-if="narrow">
+                        <ShellStatus
+                            compact
+                            :lines="statusLines"
+                            :notices="notices"
+                            :attention="attention"
+                            :lab-pool="labPool"
+                            :lab-sleeping="labSleeping"
+                            @navigate="navigateFromNav"
+                            @sleep-lab="sleepLabPool"
+                        />
+                        <IconButton
+                            size="sm"
+                            :icon-class="currentTheme === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun'"
+                            :aria-label="currentTheme === 'dark' ? '切到亮色' : '切到暗色'"
+                            data-shell="appearance-toggle"
+                            @click="toggleAppearance"
+                        />
+                    </template>
+                </div>
+            </header>
+
+            <!-- 页面滚动区：单页单滚动所有者 -->
+            <main id="nbdev-main" ref="mainEl" tabindex="-1" class="relative min-h-0 flex-1" :class="route.meta.layout === 'fill' ? 'overflow-hidden' : 'nbdev-scroll-y'">
+                <RouterView v-slot="{Component, route: viewRoute}">
+                    <component :is="Component" :key="pageKey(viewRoute)" />
+                </RouterView>
+            </main>
+        </div>
+    </div>
+
+    <!-- 窄屏（< 1024px）左侧抽屉导航 -->
+    <Drawer v-model:open="drawerOpen" direction="left" title="面板导航" content-class="nbdev-drawer">
+        <PanelNav
+            :inset="false"
+            in-drawer
+            :works="overview.data.value?.works ?? null"
+            :current="navCurrent"
+            :expanded="navOpen"
+            :counts="navCounts"
+            :writable="navWritable"
+            :arrange="navArrange"
+            :swarms="swarms"
+            @navigate="navigateFromNav"
+            @toggle="toggleWork"
+            @arrange="setNavArrange"
+        />
     </Drawer>
+
+    <!-- 挡页面：只看，全局搜索与快速直达命令面板 -->
+    <ModalDialog
+        v-model:open="searchModalOpen"
+        title="全局搜索与快速直达"
+        :show-header="false"
+        :show-footer="false"
+        :dirty="false"
+        size="md"
+        flush
+    >
+        <div class="flex flex-col" data-global-search-modal="true">
+            <div class="flex items-center gap-2.5 border-b border-[var(--divider)] px-3.5 py-2.5">
+                <span class="i-lucide-search size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                <div class="min-w-0 flex-1">
+                    <Input
+                        v-model="modalQuery"
+                        variant="bare"
+                        size="md"
+                        autofocus
+                        clearable
+                        placeholder="搜索 Work、蜂群、Task、产物、会话或文件…"
+                        aria-label="全局搜索关键词"
+                        @keydown="onModalInputKeydown"
+                    />
+                </div>
+                <span v-if="modalSearching" class="i-lucide-loader-2 size-3.5 shrink-0 animate-spin text-[var(--text-muted)]" aria-label="搜索中" />
+                <kbd class="nbdev-kbd-hint">ESC</kbd>
+            </div>
+
+            <div ref="modalList" class="nbdev-scroll-y max-h-[360px] p-2">
+                <p v-if="modalEntries.length === 0" class="px-3 py-6 text-center text-[13px] text-[var(--text-secondary)]">
+                    没有匹配的 Work、蜂群或动作
+                </p>
+                <div v-else class="flex flex-col gap-2" role="listbox" aria-label="搜索与直达结果">
+                    <div v-for="group in modalGroups" :key="group.name" role="group" :aria-label="group.name" class="flex flex-col gap-0.5">
+                        <p class="m-0 px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--text-muted)]" aria-hidden="true">{{ group.name }}</p>
+                        <button
+                            v-for="{entry, index} in group.entries"
+                            :key="entry.key"
+                            type="button"
+                            role="option"
+                            :aria-selected="index === modalSelectedIndex"
+                            class="nbdev-cmd-item"
+                            :data-active="index === modalSelectedIndex"
+                            :data-cmd-index="index"
+                            :data-cmd-href="entry.href ?? undefined"
+                            @mousemove="modalSelectedKey = entry.key"
+                            @click="executeModalEntry(entry)"
+                        >
+                            <span :class="entry.icon" class="size-4 shrink-0 text-[var(--accent-main)]" aria-hidden="true" />
+                            <span class="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[var(--text-main)]">{{ entry.label }}</span>
+                            <span v-if="entry.sub" class="max-w-[45%] shrink-0 truncate text-[11.5px] text-[var(--text-muted)]">{{ entry.sub }}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] bg-[var(--bg-subtle)] px-3.5 py-2 text-[11.5px] text-[var(--text-muted)]">
+                <span>↑↓ 选择 · Enter 打开</span>
+            </div>
+        </div>
+    </ModalDialog>
 </template>
 
 <style scoped>
-/* 外壳的几块面层底色各只用一次，写在这里，不进 app.css 的语义类。 */
 .shell-scrim {
     background: color-mix(in srgb, var(--bg-main) 75%, transparent);
 }
-.shell-nav {
-    background: var(--sidebar-surface, var(--bg-sidebar));
+
+.nbdev-desk {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-main);
+    position: relative;
+    overflow: hidden;
 }
-.shell-toolbar {
-    background: var(--toolbar-surface, var(--bg-main));
+@media (min-width: 1024px) {
+    .nbdev-desk {
+        padding: 8px 8px 8px 0;
+    }
+    .nbdev-desk[data-canvas] {
+        padding: 0;
+    }
 }
-.nbdev-status:hover, .nbdev-status:focus-visible {
+
+/* 次浮岛槽位：展开按用户宽度，收起为 0。 */
+.nbdev-context-slot {
+    flex: 0 0 0px;
+    width: 0px;
+    margin-right: 0px;
+    position: relative;
+    z-index: 25;
+    transition:
+        flex-basis var(--motion-layout) var(--ease-layout),
+        width var(--motion-layout) var(--ease-layout),
+        margin-right var(--motion-layout) var(--ease-layout);
+}
+.nbdev-context-slot[data-mode="docked"] {
+    flex: 0 0 var(--nbdev-nav-width);
+    width: var(--nbdev-nav-width);
+    margin-right: 8px;
+}
+
+.nbdev-context-island {
+    width: var(--nbdev-nav-width);
+    height: 100%;
+    background: var(--bg-sidebar);
+    border: var(--border-w, 1px) solid var(--nbdev-island-border);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--nbdev-subisland-shadow);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-10px);
+    transition:
+        opacity var(--motion-move) var(--ease-layout),
+        transform var(--motion-move) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+.nbdev-context-slot[data-mode="docked"] .nbdev-context-island {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(0);
+}
+/* 拖宽时宽度要跟手，过渡会让浮岛落后指针。 */
+.nbdev-desk[data-resizing] {
+    cursor: col-resize;
+    user-select: none;
+}
+.nbdev-desk[data-resizing] .nbdev-context-slot,
+.nbdev-desk[data-resizing] .nbdev-context-island {
+    transition: none;
+}
+
+/* 主纸面浮岛 */
+.nbdev-main-island {
+    flex: 1 1 0%;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    overflow: hidden;
+    position: relative;
+}
+@media (min-width: 1024px) {
+    .nbdev-main-island {
+        border: var(--border-w, 1px) solid var(--nbdev-island-border);
+        border-radius: var(--radius-panel);
+        box-shadow: var(--nbdev-island-shadow);
+    }
+    /* 画布页（评审板）：纸面铺到窗口边，只留与左轨之间的一条线；次浮岛展开时它自己仍是浮岛，四周要留缝。 */
+    .nbdev-desk[data-canvas] .nbdev-main-island {
+        border-width: 0 0 0 var(--border-w, 1px);
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .nbdev-desk[data-canvas] .nbdev-context-slot[data-mode="docked"] {
+        margin-block: 8px;
+    }
+}
+
+/* 44px 一体化岛头 */
+.nbdev-island-header {
+    height: 44px;
+    flex: 0 0 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 14px 0 10px;
+    border-bottom: var(--border-w, 1px) solid var(--divider);
+    background: var(--bg-panel);
+    z-index: 15;
+}
+
+.nbdev-header-link {
+    display: inline-flex;
+    height: 28px;
+    align-items: center;
+    gap: 5px;
+    padding: 0 8px;
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+.nbdev-header-link:hover {
     background: var(--bg-hover);
+    color: var(--text-main);
+}
+.nbdev-header-link[aria-current="page"] {
+    background: var(--bg-hover);
+    color: var(--text-main);
+    font-weight: 600;
+}
+
+.nbdev-header-portal-slot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 0 1 auto;
+}
+.nbdev-header-portal-slot:empty {
+    display: none;
+}
+
+.nbdev-island-crumb-title {
+    max-width: 42em;
+}
+.nbdev-swarm-crumb-title {
+    max-width: 14em;
+}
+@container nbdev-main (max-width: 1520px) {
+    .nbdev-swarm-crumb-title {
+        display: none;
+    }
+}
+@container nbdev-main (max-width: 1120px) {
+    .nbdev-island-crumb-title {
+        max-width: 32em;
+    }
+    .nbdev-swarm-crumb-prefix {
+        display: none;
+    }
+}
+@container nbdev-main (max-width: 920px) {
+    .nbdev-island-crumb-title {
+        max-width: 22em;
+    }
+}
+@container nbdev-main (max-width: 640px) {
+    .nbdev-island-crumb-title {
+        max-width: 12em;
+    }
+}
+
+.nbdev-swarm-switcher-btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    min-width: 0;
+    max-width: 100%;
+    height: 28px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    border-radius: var(--radius-control);
+    border: var(--border-w, 1px) solid transparent;
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout);
+}
+.nbdev-swarm-switcher-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--nbdev-island-border);
+}
+
+.nbdev-switcher-item {
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 7px 9px;
+    border: none;
+    border-radius: var(--radius-button-md);
+    background: transparent;
+    color: var(--text-main);
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+.nbdev-switcher-item:hover {
+    background: var(--overlay-item-active);
+}
+.nbdev-switcher-item[data-active="true"] {
+    background: var(--bg-panel);
+    box-shadow: var(--nbdev-pill-shadow);
+}
+
+.nbdev-search-trigger {
+    height: 28px;
+    padding: 0 9px;
+    border-radius: var(--radius-control);
+    border: var(--border-w, 1px) solid var(--nbdev-island-border);
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+.nbdev-search-trigger:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.nbdev-kbd-hint {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: calc(var(--radius-control) - 2px);
+    background: var(--bg-panel);
+    color: var(--text-muted);
+    border: var(--border-w, 1px) solid var(--nbdev-island-border);
+    line-height: 1.3;
+}
+
+.nbdev-cmd-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: var(--radius-button-md);
+    background: transparent;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+.nbdev-cmd-item:hover,
+.nbdev-cmd-item[data-active="true"] {
+    background: var(--overlay-item-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nbdev-context-slot,
+    .nbdev-context-island {
+        transition: opacity var(--motion-fast) var(--ease-layout);
+        transform: none !important;
+    }
 }
 </style>

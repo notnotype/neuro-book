@@ -2,7 +2,7 @@
 /** 节点检视器（同名 .md）：一个节点的元信息、用量、输入输出与批处理子项。放在哪由宿主定，`placement` 只换外形与关闭手势。 */
 import {computed, onMounted, ref, useTemplateRef, watch} from "vue";
 
-import {Button, IconButton, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, IconButton, ViewSwitch} from "@notnotype/nb-ui/components";
 import type {WorkflowGraphBatchItem, WorkflowGraphNode, WorkflowGraphNodeDetail} from "@notnotype/nb-workflow/protocol";
 
 import {formatCost, formatDuration, formatTokens} from "../format";
@@ -15,7 +15,7 @@ const props = withDefaults(defineProps<{
     node: WorkflowGraphNode;
     detail?: WorkflowGraphNodeDetail | null;
     state?: WorkflowDetailState;
-    /** `island` 是右侧浮岛，`sheet` 是窄处从底边升起的一张。 */
+    /** `island` 是右侧列/浮岛，`sheet` 是窄处从底边升起的一张。 */
     placement?: "island" | "sheet";
     now?: number;
 }>(), {detail: null, state: "ready", placement: "island", now: undefined});
@@ -61,7 +61,7 @@ watch(() => props.node.nodeId, () => {
     filter.value = "all";
 });
 
-// 从底边升起时把焦点接过来，Escape 才有人收；浮岛不抢焦点，用户可能正用键盘在图上走。
+// 从底边升起时把焦点接过来，Escape 才有人收；右侧列/浮岛不抢焦点，用户可能正用键盘在图上走。
 onMounted(() => {
     if (props.placement === "sheet") root.value?.focus({preventScroll: true});
 });
@@ -70,7 +70,8 @@ onMounted(() => {
 <template>
     <aside
         ref="root"
-        class="inspector nb-surface-glass-elevated"
+        class="inspector"
+        :class="placement === 'sheet' ? 'nb-surface-glass-elevated' : 'inspector--island'"
         tabindex="-1"
         :aria-label="t('inspector.label')"
         :data-placement="placement"
@@ -84,18 +85,19 @@ onMounted(() => {
                 <h3 class="inspector__title">{{ node.label }}</h3>
                 <p class="inspector__facts">
                     <span class="inspector__chip">{{ node.actorTag ?? t(KIND_TEXT[node.kind]) }}</span>
+                    <span v-if="node.actorTag !== undefined">{{ t(KIND_TEXT[node.kind]) }}</span>
                     <span v-if="node.round > 0">{{ t("inspector.round", {round: node.round}) }}</span>
-                    <span class="inspector__status"><span class="inspector__dot" aria-hidden="true"></span>{{ t(TONE_TEXT[tone]) }}</span>
-                    <span v-if="node.cacheHit" class="inspector__status"><svg class="inspector__bolt" viewBox="0 0 16 16" aria-hidden="true"><path :d="BOLT_PATH" /></svg>{{ t("node.cacheHit") }}</span>
+                    <span class="inspector__status">{{ t(TONE_TEXT[tone]) }}</span>
+                    <span v-if="node.cacheHit" class="inspector__cache"><svg class="inspector__bolt" viewBox="0 0 16 16" aria-hidden="true"><path :d="BOLT_PATH" /></svg>{{ t("node.cacheHit") }}</span>
                 </p>
             </div>
-            <IconButton size="sm" icon-class="i-lucide-x" :title="t('inspector.close')" data-workflow-inspector-close @click="emit('close')" />
+            <IconButton size="xs" icon-class="i-lucide-x" :title="t('inspector.close')" data-workflow-inspector-close @click="emit('close')" />
         </header>
 
         <div class="inspector__body">
             <dl class="inspector__grid">
                 <div v-if="node.resolvedModel !== undefined"><dt>{{ t("inspector.model") }}</dt><dd class="inspector__mono">{{ node.resolvedModel }}</dd></div>
-                <div><dt>{{ t("inspector.duration") }}</dt><dd>{{ elapsed === null ? t("inspector.none") : formatDuration(elapsed) }}</dd></div>
+                <div><dt>{{ t("inspector.duration") }}</dt><dd>{{ elapsed === null ? (tone === "waiting" ? t(TONE_TEXT[tone]) : t("inspector.none")) : formatDuration(elapsed) }}</dd></div>
                 <div v-if="usage !== null">
                     <dt>{{ t("inspector.usage") }}</dt>
                     <dd>{{ formatTokens(usage.inputTokens) }} / {{ formatTokens(usage.outputTokens) }}<small v-if="usage.cachedTokens > 0">{{ t("inspector.cached", {tokens: formatTokens(usage.cachedTokens)}) }}</small></dd>
@@ -110,7 +112,7 @@ onMounted(() => {
             </div>
 
             <section v-if="items.length > 0" class="inspector__section" data-workflow-batch>
-                <SegmentedControl v-model="filter" class="inspector__filter" size="xs" :options="filters" :aria-label="t('inspector.items')" data-workflow-batch-filter />
+                <ViewSwitch v-model="filter" class="inspector__filter" size="xs" :options="filters" :aria-label="t('inspector.items')" data-workflow-batch-filter />
                 <p v-if="shownItems.length === 0" class="inspector__note">{{ t("inspector.noFlagged") }}</p>
                 <ul v-else class="inspector__items">
                     <li v-for="item in shownItems" :key="item.key" class="inspector__item" :data-tone="item.status" :data-flagged="needsLook(item) ? '' : undefined" :data-workflow-batch-item="item.key">
@@ -125,10 +127,13 @@ onMounted(() => {
             <section v-if="current?.findings !== undefined && current.findings.length > 0" class="inspector__section">
                 <h4>{{ t("inspector.findings") }}</h4>
                 <ul class="inspector__findings">
-                    <li v-for="finding in current.findings" :key="finding.findingId" :data-severity="finding.severity">
-                        <span class="inspector__severity">{{ t(`severity.${finding.severity}`) }}</span>
-                        <span>{{ finding.summary }}</span>
-                        <span class="inspector__verified">{{ t(finding.verified ? "inspector.verified" : "inspector.unverified") }}</span>
+                    <li v-for="finding in current.findings" :key="finding.findingId" class="inspector__finding" :data-severity="finding.severity">
+                        <div class="inspector__finding-head">
+                            <span class="inspector__finding-pip" aria-hidden="true"></span>
+                            <span class="inspector__severity">{{ t(`severity.${finding.severity}`) }}</span>
+                            <span class="inspector__verified">{{ t(finding.verified ? "inspector.verified" : "inspector.unverified") }}</span>
+                        </div>
+                        <div class="inspector__finding-text">{{ finding.summary }}</div>
                     </li>
                 </ul>
             </section>
@@ -139,6 +144,9 @@ onMounted(() => {
             </section>
             <slot :node="node" :detail="current" />
         </div>
+        <footer v-if="$slots.foot" class="inspector__foot">
+            <slot name="foot" :node="node" :detail="current" />
+        </footer>
     </aside>
 </template>
 
@@ -149,10 +157,15 @@ onMounted(() => {
     overflow: hidden;
     flex-direction: column;
     min-height: 0;
-    border-radius: var(--radius-window);
+    border-radius: var(--radius-panel);
     outline: none;
     color: var(--text-main);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
+}
+
+.inspector--island {
+    border: var(--border-w) solid var(--border-color);
+    background: var(--bg-panel);
 }
 
 .inspector[data-placement="sheet"] {
@@ -161,7 +174,7 @@ onMounted(() => {
 
 .inspector[data-tone="running"],
 .inspector__item[data-tone="running"] {
-    --tone: var(--accent-main);
+    --tone: var(--status-info);
 }
 
 .inspector[data-tone="waiting"] {
@@ -182,7 +195,7 @@ onMounted(() => {
     align-self: center;
     width: 32px;
     height: 4px;
-    margin-top: var(--space-4);
+    margin-top: var(--space-3);
     border-radius: var(--radius-pill);
     background: var(--border-strong);
 }
@@ -191,9 +204,9 @@ onMounted(() => {
     display: flex;
     flex: none;
     align-items: flex-start;
-    gap: var(--space-4);
-    padding: var(--space-5) var(--space-5) var(--space-5) var(--space-6);
-    border-bottom: 1px solid var(--border-color);
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: 11px 11px 8px 14px;
 }
 
 .inspector__heading {
@@ -204,120 +217,165 @@ onMounted(() => {
 .inspector__title {
     margin: 0;
     overflow-wrap: anywhere;
-    font-size: var(--text-md);
+    color: var(--text-main);
+    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-    line-height: 1.45;
+    line-height: 1.38;
 }
 
 .inspector__facts {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-4);
-    margin: var(--space-2) 0 0;
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
+    gap: var(--space-1) var(--space-3);
+    margin: 3px 0 0;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
 }
 
 .inspector__chip {
-    padding: 1px var(--space-3);
-    border-radius: var(--radius-tag);
+    padding: 1px 6px;
+    border-radius: var(--radius-inline);
     background: var(--accent-bg);
     color: var(--accent-text);
+    font-weight: var(--weight-medium);
 }
 
 .inspector__status {
+    color: var(--tone);
+    font-weight: var(--weight-strong);
+}
+
+.inspector__cache {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
+    color: var(--status-success);
 }
 
 .inspector__dot {
     flex: none;
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: var(--radius-pill);
     background: var(--tone);
 }
 
 .inspector__bolt {
-    width: 12px;
-    height: 12px;
+    width: 11px;
+    height: 11px;
     fill: var(--status-success);
 }
 
 .inspector__body {
+    display: flex;
     overflow: hidden auto;
     flex: 1;
+    flex-direction: column;
+    gap: 10px;
     min-height: 0;
-    padding: var(--space-5) var(--space-6) var(--space-6);
+    padding: 0 11px 12px 14px;
     overscroll-behavior: contain;
 }
 
 .inspector__grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-5) var(--space-6);
+    gap: 6px 8px;
     margin: 0;
+    padding: 7px 9px;
+    border-radius: var(--radius-control);
+    background: var(--bg-sidebar);
 }
 
-.inspector__grid dt,
-.inspector__section h4 {
+.inspector__grid dt {
     margin: 0;
     color: var(--text-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
     font-weight: var(--weight-normal);
+    line-height: 1.3;
 }
 
 .inspector__grid dd {
-    margin: var(--space-1) 0 0;
+    margin: 1px 0 0;
     overflow-wrap: anywhere;
+    color: var(--text-main);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
+    line-height: 1.35;
 }
 
 .inspector__grid small {
     display: block;
     color: var(--text-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-normal);
 }
 
 .inspector__mono {
     font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    line-height: 1.6;
+    font-size: var(--text-2xs);
+    line-height: 1.45;
 }
 
 .inspector__section {
-    margin-top: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.inspector__section h4 {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-strong);
 }
 
 .inspector__preview {
     max-height: 13em;
-    margin: var(--space-3) 0 0;
+    margin: 0;
+    padding: var(--space-3) 10px;
     overflow: auto;
-    line-height: 1.65;
+    border-radius: var(--radius-control);
+    background: var(--paper-surface);
+    box-shadow: inset 0 0 0 var(--border-w) var(--border-color);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.58;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
 
 .inspector__preview[data-kind="error"] {
     color: var(--status-danger);
+    box-shadow: inset 0 0 0 var(--border-w) color-mix(in srgb, var(--status-danger) 26%, var(--border-color));
 }
 
 .inspector__note {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    margin: var(--space-5) 0 0;
+    gap: var(--space-3);
+    margin: 0;
     color: var(--text-muted);
+    font-size: var(--text-xs);
 }
 
 .inspector__items,
 .inspector__findings {
-    margin: var(--space-4) 0 0;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
     padding: 0;
     list-style: none;
+}
+
+.inspector__items {
+    border-radius: var(--radius-control);
+    background: var(--paper-surface);
+    box-shadow: inset 0 0 0 var(--border-w) var(--border-color);
+    padding: 0 var(--space-3);
 }
 
 .inspector__item {
@@ -325,9 +383,9 @@ onMounted(() => {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--space-1) var(--space-4);
-    padding-block: var(--space-3);
-    border-bottom: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+    gap: var(--space-1) var(--space-3);
+    padding-block: var(--space-2);
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--border-color) 60%, transparent);
 }
 
 .inspector__item:last-child {
@@ -342,39 +400,90 @@ onMounted(() => {
 
 .inspector__item-time {
     color: var(--text-muted);
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
 }
 
 .inspector__item-note {
     grid-column: 2 / -1;
     color: var(--status-danger);
-    font-size: var(--text-xs);
-    line-height: 1.5;
+    font-size: var(--text-2xs);
+    line-height: 1.45;
     overflow-wrap: anywhere;
 }
 
-.inspector__findings li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: var(--space-4);
-    padding-block: var(--space-2);
-    line-height: 1.5;
+.inspector__findings {
+    gap: 6px;
+}
+
+.inspector__finding {
+    padding: 7px 9px;
+    border-radius: var(--radius-control);
+    background: var(--paper-surface);
+    box-shadow: inset 0 0 0 var(--border-w) var(--border-color);
+    line-height: 1.48;
+}
+
+.inspector__finding-head {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 2px;
+}
+
+.inspector__finding-pip {
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: calc(var(--radius-inline) * 0.4);
+    transform: rotate(45deg);
+    background: var(--status-warning);
+}
+
+.inspector__finding[data-severity="blocker"] .inspector__finding-pip {
+    background: var(--status-danger);
 }
 
 .inspector__severity {
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    line-height: 1.7;
+    color: var(--text-main);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-strong);
 }
 
-[data-severity="blocker"] .inspector__severity {
+.inspector__finding[data-severity="blocker"] .inspector__severity {
     color: var(--status-danger);
 }
 
 .inspector__verified {
+    margin-inline-start: auto;
     color: var(--text-muted);
+    font-size: var(--text-2xs);
+}
+
+.inspector__finding-text {
+    color: var(--text-secondary);
     font-size: var(--text-xs);
-    line-height: 1.7;
+}
+
+.inspector__foot {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 9px 11px 11px 14px;
+}
+
+.inspector__foot::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 12px;
+    left: 15px;
+    height: var(--border-w);
+    background: color-mix(in srgb, var(--divider) 72%, transparent);
+    pointer-events: none;
 }
 </style>

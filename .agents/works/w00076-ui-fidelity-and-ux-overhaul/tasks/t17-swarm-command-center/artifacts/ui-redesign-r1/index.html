@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蜂群总控台 UI 自由设计 R1（9 席盲评）</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-style: normal;
+  }
+  em, i { font-style: normal; }
+
+  .r1-shell {
+    width: 100%;
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 12px 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .r1-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+  }
+
+  .r1-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .r1-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    white-space: nowrap;
+  }
+  .r1-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+  }
+  .r1-tab[aria-selected="true"] {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-weight: 600;
+    border-color: var(--border-color);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 8%, transparent);
+  }
+  .r1-tab-label {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .r1-tab-label::after {
+    content: attr(data-label);
+    font-weight: 600;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+    user-select: none;
+  }
+  .r1-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    opacity: 0.72;
+  }
+  .r1-tab[aria-selected="true"] .r1-num {
+    color: var(--accent);
+    opacity: 1;
+  }
+
+  .r1-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .r1-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+  }
+  .r1-btn:hover {
+    background: var(--bg-hover);
+  }
+
+  .r1-meta-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 4px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    min-height: 22px;
+  }
+  .r1-meta-title {
+    color: var(--text-main);
+    font-weight: 600;
+  }
+
+  .r1-stage-wrap {
+    position: relative;
+    width: 100%;
+    height: max(760px, calc(100vh - 188px));
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+  }
+
+  /* 9 席后台预加载，严禁使用 display:none 或 hidden，仅通过 visibility 叠层实现 0ms 秒切 */
+  .r1-pane {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: var(--bg-main);
+  }
+  .r1-pane[data-active="true"] {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 2;
+  }
+  .r1-pane > [data-nbdev-embed] {
+    width: 100%;
+    height: 100%;
+  }
+  .r1-pane iframe {
+    width: 100% !important;
+    height: 100% !important;
+    border: 0 !important;
+    display: block;
+  }
+
+  .r1-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .r1-table th, .r1-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--divider);
+    vertical-align: top;
+  }
+  .r1-table th {
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body class="antialiased">
+<main class="r1-shell">
+  <section
+    data-nbdev-question="swarm-ui-r1-pick"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-options="s01:S01 编辑部画廊|s02:S02 真连线流水线|s03:S03 杂志双栏巡检|s04:S04 剧场舞台胶片轨|s05:S05 并行进度泳道|s06:S06 部门工作室卡板|s07:S07 日报态势巡检|s08:S08 分屏地图档案袋|s09:S09 瑞士网格指挥条"
+    data-nbdev-recommend="s08"
+    class="flex flex-col gap-2.5"
+  >
+    <h2>蜂群总控台 UI 重构 R1（9 席盲评）：选哪一席作为基础骨架进入融合精修？</h2>
+    <p data-nbdev-desc>推荐 S08 分屏地图档案袋（兼顾左侧真连线全局流向与右侧零滚动看图插嘴）；偏好纯翻看代理工作重点看 S03 / S04，偏好全盘流水线看 S02 / S05；想跨席融合请选「其他，按我说的来」直接点名哪席的哪块。</p>
+
+    <div class="r1-bar" data-nbdev-skip>
+      <div class="r1-tabs" role="tablist" aria-label="9 席自由设计方案切换">
+        <button type="button" class="r1-tab" role="tab" data-seat="s01" aria-selected="false">
+          <span data-nb-icon="layout-grid"></span><span class="r1-num">1</span><span class="r1-tab-label" data-label="编辑部画廊">编辑部画廊</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s02" aria-selected="false">
+          <span data-nb-icon="git-branch"></span><span class="r1-num">2</span><span class="r1-tab-label" data-label="真连线流水线">真连线流水线</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s03" aria-selected="false">
+          <span data-nb-icon="panel-left"></span><span class="r1-num">3</span><span class="r1-tab-label" data-label="杂志双栏巡检">杂志双栏巡检</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s04" aria-selected="false">
+          <span data-nb-icon="film"></span><span class="r1-num">4</span><span class="r1-tab-label" data-label="剧场舞台胶片轨">剧场舞台胶片轨</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s05" aria-selected="false">
+          <span data-nb-icon="gantt-chart"></span><span class="r1-num">5</span><span class="r1-tab-label" data-label="并行进度泳道">并行进度泳道</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s06" aria-selected="false">
+          <span data-nb-icon="building-2"></span><span class="r1-num">6</span><span class="r1-tab-label" data-label="部门工作室卡板">部门工作室卡板</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s07" aria-selected="false">
+          <span data-nb-icon="newspaper"></span><span class="r1-num">7</span><span class="r1-tab-label" data-label="日报态势巡检">日报态势巡检</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s08" aria-selected="true">
+          <span data-nb-icon="columns-2"></span><span class="r1-num">8</span><span class="r1-tab-label" data-label="分屏地图档案袋">分屏地图档案袋</span>
+        </button>
+        <button type="button" class="r1-tab" role="tab" data-seat="s09" aria-selected="false">
+          <span data-nb-icon="command"></span><span class="r1-num">9</span><span class="r1-tab-label" data-label="瑞士网格指挥条">瑞士网格指挥条</span>
+        </button>
+      </div>
+
+      <div class="r1-actions">
+        <button type="button" class="r1-btn" id="btn-prev" title="切换到上一席">
+          <span data-nb-icon="chevron-left"></span>上一席
+        </button>
+        <button type="button" class="r1-btn" id="btn-next" title="切换到下一席">
+          下一席<span data-nb-icon="chevron-right"></span>
+        </button>
+        <button type="button" class="r1-btn" id="btn-fullscreen" title="全屏试玩当前方案">
+          <span data-nb-icon="expand"></span>全屏试玩
+        </button>
+      </div>
+    </div>
+
+    <div class="r1-meta-strip" data-nbdev-skip>
+      <div>
+        <span class="r1-meta-title" id="active-seat-title">S08 · 空间分屏地图档案袋</span>
+        <span class="mx-2 opacity-40">·</span>
+        <span id="active-seat-summary">左 38% 交互式微缩三层连线 DAG 与总装入口，右 62% 首屏零滚动实景档案袋、0ms 瞬切与插嘴框</span>
+      </div>
+      <div class="text-xs opacity-75">9 席已后台预加载 · 0ms 瞬切 · 数字键 1–9 快切</div>
+    </div>
+
+    <div class="r1-stage-wrap" id="r1-stage">
+      <div class="r1-pane" data-seat-pane="s01" data-active="false">
+        <div data-nbdev-embed="s01/index.html" data-height="860" data-title="S01 编辑部画廊总览"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s02" data-active="false">
+        <div data-nbdev-embed="s02/index.html" data-height="860" data-title="S02 真连线活态流水线"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s03" data-active="false">
+        <div data-nbdev-embed="s03/index.html" data-height="860" data-title="S03 杂志双栏巡检台"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s04" data-active="false">
+        <div data-nbdev-embed="s04/index.html" data-height="860" data-title="S04 剧场大舞台与底部胶片轨"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s05" data-active="false">
+        <div data-nbdev-embed="s05/index.html" data-height="860" data-title="S05 并行进度时间线泳道"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s06" data-active="false">
+        <div data-nbdev-embed="s06/index.html" data-height="860" data-title="S06 部门工作室卡板"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s07" data-active="false">
+        <div data-nbdev-embed="s07/index.html" data-height="860" data-title="S07 书卷日报态势巡检"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s08" data-active="true">
+        <div data-nbdev-embed="s08/index.html" data-height="860" data-title="S08 空间分屏地图档案袋"></div>
+      </div>
+      <div class="r1-pane" data-seat-pane="s09" data-active="false">
+        <div data-nbdev-embed="s09/index.html" data-height="860" data-title="S09 纸墨瑞士网格与底部指挥条"></div>
+      </div>
+    </div>
+  </section>
+
+  <details data-nbdev-archive>
+    <summary>附：9 席空间范式与差异速览表（只作参考对照，不需要答）</summary>
+    <div class="px-4 pb-4 pt-2">
+      <table class="r1-table">
+        <thead>
+          <tr>
+            <th>席位</th>
+            <th>空间范式</th>
+            <th>核心亮点</th>
+            <th>适用偏好</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="r1-num font-semibold">S01</td>
+            <td>编辑部画廊总览</td>
+            <td>大尺寸实拍展板开场，点击滑出 940px 宽幅 0ms 瞬切检视抽屉</td>
+            <td>爱逛画展式大卡片浏览、按需拉抽屉细看</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S02</td>
+            <td>真连线活态流水线</td>
+            <td>真实走廊感知 SVG 贝塞尔连线贯通四泳道直抵总装站台，悬停高亮整条依赖链</td>
+            <td>最看重全局流向、阻塞关系与总装进站一目了然</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S03</td>
+            <td>杂志双栏巡检台</td>
+            <td>左窄栏按状态分组（键盘 ↑/↓ 像翻相册连看 12 席），右 75% 黄金大舞台配贴底插嘴条</td>
+            <td>高频点开逐个巡检每个代理做了什么、顺手留指令</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S04</td>
+            <td>剧场舞台与胶片轨</td>
+            <td>居中 16:10 审片大舞台 + 右窄代理工作卡 + 底部水平缩略胶片轨 10 秒连翻 12 席</td>
+            <td>视觉成果审片优先、喜欢剪辑台胶片翻看手感</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S05</td>
+            <td>并行进度时间线泳道</td>
+            <td>6 大战队水平泳道进度条 + 跨泳道依赖线 + 右端对齐总装站台列</td>
+            <td>最关心各战队并行百分比与谁最先冲线进总装</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S06</td>
+            <td>部门工作室卡板</td>
+            <td>按创作部门与独立审计室分区陈列，代理卡内嵌多张缩略图预览</td>
+            <td>偏向真实公司部门分工视角、清单与预览并重</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S07</td>
+            <td>书卷日报态势巡检</td>
+            <td>顶部一句话衬线态势摘要 + 3 栏此刻焦点 + 舒展 3 列实景卡</td>
+            <td>每次点开想 3 秒抓住重点、贴近 NeuroBook 书卷气质</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S08</td>
+            <td>分屏地图档案袋（推荐）</td>
+            <td>左 38% 真连线微缩 DAG 地图与总装线 + 右 62% 首屏零滚动实景档案袋与 0ms 瞬切</td>
+            <td>同时要全盘依赖结构与首屏零滚动高密巡检</td>
+          </tr>
+          <tr>
+            <td class="r1-num font-semibold">S09</td>
+            <td>纸墨瑞士网格指挥条</td>
+            <td>极致大留白去框化大图成果流 + 贴底毛玻璃悬浮指挥条（⌘K 随时插嘴）</td>
+            <td>偏爱极简设计工具质感与随时随地悬浮发指令</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  const SEATS = [
+    { id: "s01", title: "S01 · 编辑部画廊总览", summary: "大尺寸已交稿视觉展板开场，四视角无底槽切换，点击滑出 940px 宽幅 0ms 瞬切检视抽屉" },
+    { id: "s02", title: "S02 · 真连线活态流水线", summary: "真实 SVG 贝塞尔连线贯通底座→并行→终验→总装四泳道，悬停高亮整条依赖链，下方配宽幅 0ms 瞬切" },
+    { id: "s03", title: "S03 · 杂志双栏巡检台", summary: "左侧按状态分组目录（支持 ↑/↓ 连续翻看），右侧 75% 黄金大舞台配 0ms 瞬切与贴底插嘴条" },
+    { id: "s04", title: "S04 · 剧场大舞台与底部胶片轨", summary: "居中 16:10 审片大舞台 + 右侧窄代理工作卡 + 底部水平 12 席缩略胶片轨丝滑连翻" },
+    { id: "s05", title: "S05 · 并行进度时间线泳道", summary: "6 战队水平泳道进度条 + 跨泳道依赖连线 + 右端总装站台列，一键侧滑 0ms 验收舞台" },
+    { id: "s06", title: "S06 · 部门工作室卡板", summary: "按 6 大创作部门与独立审计室分区陈列，代理卡内横排多张实拍缩略图，顶部单行总管脉搏" },
+    { id: "s07", title: "S07 · 书卷日报态势巡检", summary: "顶部衬线体一句话态势摘要 + 3 栏此刻焦点 + 3 列舒展实景卡片，右上收纳系统脉搏" },
+    { id: "s08", title: "S08 · 空间分屏地图档案袋", summary: "左 38% 交互式微缩三层连线 DAG 与总装入口，右 62% 首屏零滚动实景档案袋、0ms 瞬切与插嘴框" },
+    { id: "s09", title: "S09 · 纸墨瑞士网格与底部指挥条", summary: "极致留白去框化大图成果流 + 贴底纸墨毛玻璃悬浮指挥条（⌘K 随时给当前代理或全局发指令）" }
+  ];
+
+  let currentIndex = 7; // 默认停在推荐席 S08
+
+  const tabs = Array.from(document.querySelectorAll(".r1-tab"));
+  const panes = Array.from(document.querySelectorAll(".r1-pane"));
+  const titleEl = document.getElementById("active-seat-title");
+  const summaryEl = document.getElementById("active-seat-summary");
+
+  function selectSeatByIndex(idx) {
+    const safeIdx = ((idx % SEATS.length) + SEATS.length) % SEATS.length;
+    currentIndex = safeIdx;
+    const seat = SEATS[safeIdx];
+    for (const tab of tabs) {
+      tab.setAttribute("aria-selected", tab.dataset.seat === seat.id ? "true" : "false");
+    }
+    for (const pane of panes) {
+      pane.dataset.active = pane.dataset.seatPane === seat.id ? "true" : "false";
+    }
+    if (titleEl) titleEl.textContent = seat.title;
+    if (summaryEl) summaryEl.textContent = seat.summary;
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      const idx = SEATS.findIndex((s) => s.id === tab.dataset.seat);
+      if (idx >= 0) selectSeatByIndex(idx);
+    });
+  }
+
+  document.getElementById("btn-prev")?.addEventListener("click", () => selectSeatByIndex(currentIndex - 1));
+  document.getElementById("btn-next")?.addEventListener("click", () => selectSeatByIndex(currentIndex + 1));
+  document.getElementById("btn-fullscreen")?.addEventListener("click", () => {
+    const seat = SEATS[currentIndex];
+    if (window.nbdev && window.nbdev.stage && typeof window.nbdev.stage.openFullscreen === "function") {
+      window.nbdev.stage.openFullscreen(seat.id + "/index.html", seat.title);
+    } else {
+      window.open(seat.id + "/index.html", "_blank", "noopener");
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable)) return;
+    if (e.key >= "1" && e.key <= "9") {
+      selectSeatByIndex(Number(e.key) - 1);
+    }
+  });
+
+  function syncTheme(theme) {
+    if (theme === "dark" || theme === "light") {
+      document.documentElement.dataset.nbAppearance = theme;
+    }
+  }
+  if (window.nbdev && window.nbdev.context && window.nbdev.context.theme) {
+    syncTheme(window.nbdev.context.theme);
+  }
+  if (window.nbdev && typeof window.nbdev.onContextChange === "function") {
+    window.nbdev.onContextChange((ctx) => {
+      if (ctx && ctx.theme) syncTheme(ctx.theme);
+    });
+  }
+})();
+</script>
+</body>
+</html>

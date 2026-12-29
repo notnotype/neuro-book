@@ -75,17 +75,16 @@ describe("AgentChatTree 列出什么", () => {
         expect(actionsOf(view).slice(1)).toEqual([{type: "work.stop", sessionId: "main", id: "a"}, {type: "work.show", sessionId: "main", id: "b"}]);
     });
 
-    it("读失败写原因与重试，上次读到的照列；正在新开时再点不发", async () => {
+    it("读失败写原因与重试，上次读到的照列；树底部不再画独占一行的“+ 新聊天”，错误原因仍显示", async () => {
         const view = mountTree(tree({state: {kind: "failed", message: "读不到聊天（disconnected）。"}}));
         expect(view.get("[data-chat-tree-failed]").text()).toContain("读不到聊天");
         expect(view.findAll("[data-chat]")).toHaveLength(2);
         await view.get("[data-chat-tree-failed] button").trigger("click");
         expect(actionsOf(view)).toEqual([{type: "tree.retry"}]);
 
-        const creating = mountTree(tree({creating: true, problem: "最多 100 场"}));
-        await creating.get("[data-chat-new]").trigger("click");
-        expect(actionsOf(creating)).toEqual([]);
-        expect(creating.get("[data-chat-tree-problem]").text()).toBe("最多 100 场");
+        const withProblem = mountTree(tree({creating: true, problem: "最多 100 场"}));
+        expect(withProblem.find("[data-chat-new]").exists()).toBe(false);
+        expect(withProblem.get("[data-chat-tree-problem]").text()).toBe("最多 100 场");
     });
 });
 
@@ -160,5 +159,26 @@ describe("名单里的入口", () => {
         expect(view.get("[data-chat='side']").attributes("aria-current")).toBe("true");
         await view.get("[data-chat='main']").trigger("click");
         expect(view.emitted("tree")!.at(-1)).toEqual(["nbook.bots/lyra", {type: "chat.open", sessionId: "main"}]);
+    });
+
+    it("Bot 行右端轻量“+”新建聊天按钮发 chat.create；正在新开时禁点不重复发，且树内没有独占行", async () => {
+        const view = mount(AgentMessagesList, {props: {sections: sections(true), selectedContact: "nbook.bots/lyra", selectedSession: "main", now: NOW, locale: "zh-CN"}, attachTo: document.body});
+        expect(view.find("[data-chat-tree] [data-chat-new]").exists()).toBe(false);
+        const addBtn = view.get("[data-messages-contact-new-chat='nbook.bots/lyra']");
+        expect(addBtn.attributes("aria-label")).toContain("新建聊天");
+        await addBtn.trigger("click");
+        expect(view.emitted("tree")).toEqual([["nbook.bots/lyra", {type: "chat.create"}]]);
+
+        await view.setProps({
+            sections: [{key: "nbook.bots", state: {kind: "ready"}, contacts: [
+                {key: "nbook.bots/lyra", name: "星璃", unread: 0, activity: "idle", last: null, tree: tree({open: true, creating: true, problem: "最多 100 场"})},
+            ]}],
+        });
+        await flushPromises();
+        const creatingBtn = view.get("[data-messages-contact-new-chat='nbook.bots/lyra']");
+        expect(creatingBtn.attributes("disabled")).toBeDefined();
+        await creatingBtn.trigger("click");
+        expect(view.emitted("tree")).toHaveLength(1);
+        expect(view.get("[data-chat-tree-problem]").text()).toBe("最多 100 场");
     });
 });

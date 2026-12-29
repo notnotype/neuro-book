@@ -2,6 +2,7 @@
     "views": {
         "list": {
             "title": "后台任务",
+            "stripRunning": "{{count}} 运行中",
             "actions": {
                 "nbook": {
                     "tasks": {

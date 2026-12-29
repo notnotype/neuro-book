@@ -11,10 +11,10 @@
 
 一张 `SettingsGroup` 卡片，自上而下：
 
-- 用谁搜：分段选择，每段前面是 [`ProviderLogo`](../../../../ui/provider-icons/ProviderLogo.md)；
+- 用谁搜：`ChoiceGroup` 独立选块，每项前面是 [`ProviderLogo`](../../../../ui/provider-icons/ProviderLogo.md)；
 - 密钥（[`ApiKeyField`](ApiKeyField.md)）；
 - 通不通：右边“测一下”，结果写在行下的状态行；
-- 搜得多细：只有 Tavily 有，换过去时按高度展开；
+- 搜得多细：只有 Tavily 有，换过去时按高度展开（`ChoiceGroup` 独立选块）；
 - 每次看几条、不去这些网站；
 - 接口地址：能点开的一行（`SettingsDisclosureRow`），收着时写现在用的地址，改过的默认开着。
 
@@ -39,7 +39,7 @@ defineProps<{
 }>();
 ```
 
-没有 emits、slots 与 expose；attrs 落在根元素上。可观察的属性：根 `data-search-settings`、`data-search-detail="<卡片此刻写的那家>"`，分段选择 `data-search-provider`（每段 `data-value`），检测按钮 `data-search-check`、它那一行 `data-search-check-row`，接口地址那一行的按钮 `data-search-advanced`。
+没有 emits、slots 与 expose；attrs 落在根元素上。可观察的属性：根 `data-search-settings`、`data-search-detail="<卡片此刻写的那家>"`，服务商选块 `data-search-provider`（每项 `data-value`），检测按钮 `data-search-check`、它那一行 `data-search-check-row`，接口地址那一行的按钮 `data-search-advanced`。
 
 ## 不支持
 

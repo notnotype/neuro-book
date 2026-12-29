@@ -126,14 +126,14 @@
      * 自定义属性里的 var() 在声明它的元素上就代入了，把混好的颜色存在 :root，套了另一套配色的子树（例如 dev-panel
      * 固定成暗色的终端块）会继承根上的颜色；也不能为此在 .nb-ui-colorway 上再声明一遍（见下面主题层基线的说明）。
      */
-    --scrollbar-thumb-mix: 32%;
-    --scrollbar-thumb-hover-mix: 45%;
-    --scrollbar-thumb-active-mix: 55%;
+    --scrollbar-thumb-mix: 22%;
+    --scrollbar-thumb-hover-mix: 36%;
+    --scrollbar-thumb-active-mix: 48%;
     /*
-     * OverlayScrollbar 滑块的粗细（轨道宽是它加 4px，滑块靠右留 2px）。ScrollArea 的轨道尺寸写死；
-     * 弹出列表里的 PopupScrollbar 有意只有 4px，免得压住菜单项，两者不取它。
+     * OverlayScrollbar 滑块的粗细（轨道宽是它加 4px，滑块靠右留 2px）。4px 在宽窄屏都不喧宾夺主；
+     * ScrollArea 的轨道尺寸写死；弹出列表里的 PopupScrollbar 同样取 4px。
      */
-    --scrollbar-w: 6px;
+    --scrollbar-w: 4px;
 
     /* ==== 主题层基线 ========================================================
      * 以下是**主题**（见 src/theme/）负责填的那批变量的默认取值。
@@ -261,6 +261,8 @@
        横在玻璃对话框中间，整块玻璃就破了。 */
     --strip-surface: var(--bg-subtle);
     --divider: var(--border-color);
+    /* 告警图形与圆点/徽标填充色：暗色直接复用 --status-warning；亮色在下方亮色基线中提亮至暖陶橙，正文级警告文字仍消费 --status-warning 保 4.5:1 对比度。 */
+    --status-warning-accent: var(--status-warning);
 
     /* L1 光学毛玻璃与稿面基线（不装主题时亦完整成立；亮暗自动随 appearance 分档或由主题包细调）。
        --glass-rim 必须是合法的 box-shadow 值（关闭时取 inset 0 0 0 0 transparent，不可写 none），
@@ -275,12 +277,85 @@
     --paper-shadow:
         0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 35%, transparent),
         0 20px 48px -18px color-mix(in srgb, var(--shadow-color, #000) 55%, transparent);
+    /* L1 纸面层级阶梯（nb-ui-surface-model）：暗色“往上更亮”（纸面 -> 轻内面 -> 浮起卡/输入框）；亮色在下方切白纸浮起与暖宣轻底。 */
+    --surface-elevated: color-mix(in srgb, var(--bg-hover) 62%, var(--bg-panel));
+    --surface-subtle-on-paper: color-mix(in srgb, var(--bg-hover) 32%, var(--bg-panel));
 
     /* L1 写作与 Diff 语义（柔和玫瑰/青瓷，亮暗自适应） */
     --diff-del-bg: color-mix(in srgb, var(--status-danger) 14%, transparent);
     --diff-del-mark: color-mix(in srgb, var(--status-danger) 24%, transparent);
     --diff-add-bg: color-mix(in srgb, var(--status-success) 13%, transparent);
     --diff-add-mark: color-mix(in srgb, var(--status-success) 24%, transparent);
+
+    /* 思考星空（对话里选模型浮层的思考控件，画在画布上）：三套画各用自己的一组，亮色那一套在下面按明暗分档。
+       画布用 getComputedStyle 读这些变量，主题要换色就在自己的 vars.css 里覆盖，不用改画法。
+       明暗要一起覆盖：画布按 --sky-paper 的亮度决定光是叠加（暗底）还是照常盖上去（亮底）。 */
+    /* 公共：思考块的底（浮层在它下面换成这块实底）、自己改过的档名、空心默认星的描边 */
+    --sky-paper: var(--bg-panel);
+    --sky-text: #e6bd93;
+    --sky-text-eclipse: #f3c78f;
+    --sky-mark: #e1b285;
+    /* 星渊天仪（缺省） */
+    --sky-armillary-ink: #f1e8d8;
+    --sky-armillary-gold: #e1b285;
+    --sky-armillary-hot: #ffdca2;
+    --sky-armillary-red: #e28068;
+    --sky-armillary-core: #fffaf0;
+    --sky-armillary-pip: #ffffff;
+    --sky-armillary-gilt-deep: #ce9c62;
+    --sky-armillary-gilt-shine: #fff0d0;
+    --sky-armillary-nebula-1: #eebe70;
+    --sky-armillary-nebula-2: #dec2a0;
+    --sky-armillary-nebula-3: #e2a05e;
+    --sky-armillary-nebula-4: #9e8670;
+    /* 星轨聚能 */
+    --sky-river-dim: #8d867b;
+    --sky-river-ink: #fbf1de;
+    --sky-river-gold: #dca45c;
+    --sky-river-hot: #fff3da;
+    --sky-river-bright: #ffcd7e;
+    --sky-river-red: #f0584a;
+    --sky-river-star: #fff6e4;
+    --sky-river-star-soft: #fff6e4;
+    --sky-river-dust: #fff3da;
+    --sky-river-silk-1: #fac080;
+    --sky-river-silk-2: #e4924e;
+    --sky-river-silk-3: #d06242;
+    --sky-river-glow-1: #fff0d0;
+    --sky-river-glow-2: #ffce7c;
+    --sky-river-glow-3: #ec9c48;
+    --sky-river-glow-4: #d87c32;
+    --sky-river-ember-1: #ff6e52;
+    --sky-river-ember-2: #e24630;
+    --sky-river-ember-3: #c43424;
+    /* 日冕望渊 */
+    --sky-eclipse-ink: #f8eedb;
+    --sky-eclipse-star: #f4e4c6;
+    --sky-eclipse-dust: #f4e4c6;
+    --sky-eclipse-gold: #dba970;
+    --sky-eclipse-deep: #a9763f;
+    --sky-eclipse-glint: #fff3d8;
+    --sky-eclipse-own: #ffcf8f;
+    --sky-eclipse-red: #d2414a;
+    --sky-eclipse-ember: #d2414a;
+    --sky-eclipse-aura: #e8a95c;
+    --sky-eclipse-rail: rgb(240 228 206 / 0.26);
+    --sky-eclipse-tick: #8f8473;
+    --sky-eclipse-idle: #b9ab95;
+    --sky-eclipse-hoop: #94866f;
+    --sky-eclipse-pip: #fffaf0;
+    --sky-eclipse-corona-inner: #dba970;
+    --sky-eclipse-corona-outer: #fff3d8;
+    --sky-eclipse-disc: #ffe3b0;
+    --sky-eclipse-flash: #fffdf6;
+    --sky-eclipse-flash-core: #ffffff;
+    --sky-eclipse-dial-1: #4b4035;
+    --sky-eclipse-dial-2: #332b24;
+    --sky-eclipse-dial-3: #241e19;
+    --sky-eclipse-dial-shadow: rgb(0 0 0 / 0.55);
+    --sky-eclipse-moon-1: #241812;
+    --sky-eclipse-moon-2: #180f0c;
+    --sky-eclipse-moon-3: #0b0807;
 
     /* 语法着色（源码编辑器；以后代码块、JSON 查看器着色时用同一组）。缺省全部由配色变量推导，每套配色、只改配色的
        声明式主题都自动有一套，十个变量各取不同的来源，相邻的成分（键与值、属性名与数值）不会同色。
@@ -411,10 +486,79 @@
     --paper-shadow:
         0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 4%, transparent),
         0 16px 40px -18px color-mix(in srgb, var(--shadow-color, #000) 9%, transparent);
+    --surface-elevated: #ffffff;
+    --surface-subtle-on-paper: color-mix(in srgb, var(--bg-subtle) 68%, var(--bg-panel));
+    --status-warning-accent: #cf631c;
     --diff-del-bg: color-mix(in srgb, var(--status-danger) 8%, transparent);
     --diff-del-mark: color-mix(in srgb, var(--status-danger) 15%, transparent);
     --diff-add-bg: color-mix(in srgb, var(--status-success) 9%, transparent);
     --diff-add-mark: color-mix(in srgb, var(--status-success) 16%, transparent);
+
+    /* 思考星空的亮色一套：墨、烫金与赤，不用白光。 */
+    /* 公共：思考块的底（浮层在它下面换成这块实底）、自己改过的档名、空心默认星的描边 */
+    --sky-text: #7d5518;
+    --sky-text-eclipse: #871222;
+    --sky-mark: #a8762f;
+    /* 星渊天仪（缺省） */
+    --sky-armillary-ink: #2b2620;
+    --sky-armillary-gold: #a8762f;
+    --sky-armillary-hot: #be8022;
+    --sky-armillary-red: #871222;
+    --sky-armillary-core: #871222;
+    --sky-armillary-pip: #fff0d4;
+    --sky-armillary-gilt-deep: #7a521c;
+    --sky-armillary-gilt-shine: #d69e42;
+    --sky-armillary-nebula-1: #be8832;
+    --sky-armillary-nebula-2: #9e7446;
+    --sky-armillary-nebula-3: #b87a32;
+    --sky-armillary-nebula-4: #685a4e;
+    /* 星轨聚能 */
+    --sky-river-dim: #8b857b;
+    --sky-river-ink: #26221d;
+    --sky-river-gold: #a8762f;
+    --sky-river-hot: #8a5a17;
+    --sky-river-bright: #c8892a;
+    --sky-river-red: #9c1c26;
+    --sky-river-star: #26221d;
+    --sky-river-star-soft: #7d6340;
+    --sky-river-dust: #6d5637;
+    --sky-river-silk-1: #e8be6c;
+    --sky-river-silk-2: #d49a46;
+    --sky-river-silk-3: #ce704e;
+    --sky-river-glow-1: #fff4d6;
+    --sky-river-glow-2: #f6ce74;
+    --sky-river-glow-3: #e8b24e;
+    --sky-river-glow-4: #e2a848;
+    --sky-river-ember-1: #ce4830;
+    --sky-river-ember-2: #d4603a;
+    --sky-river-ember-3: #d87842;
+    /* 日冕望渊 */
+    --sky-eclipse-ink: #231e18;
+    --sky-eclipse-star: #4a3517;
+    --sky-eclipse-dust: #5a4526;
+    --sky-eclipse-gold: #a8762f;
+    --sky-eclipse-deep: #7d5518;
+    --sky-eclipse-glint: #d99a35;
+    --sky-eclipse-own: #871222;
+    --sky-eclipse-red: #9c1b2c;
+    --sky-eclipse-ember: #b8642c;
+    --sky-eclipse-aura: #d59a45;
+    --sky-eclipse-rail: rgb(43 36 28 / 0.24);
+    --sky-eclipse-tick: #a3977f;
+    --sky-eclipse-idle: #6f6353;
+    --sky-eclipse-hoop: #a08f73;
+    --sky-eclipse-pip: #f8dfae;
+    --sky-eclipse-corona-inner: #9c4a1c;
+    --sky-eclipse-corona-outer: #c98a2b;
+    --sky-eclipse-disc: #e2a040;
+    --sky-eclipse-flash: #fff4d6;
+    --sky-eclipse-dial-1: #ffffff;
+    --sky-eclipse-dial-2: #fdf8ec;
+    --sky-eclipse-dial-3: #efe1c6;
+    --sky-eclipse-dial-shadow: rgb(92 62 24 / 0.34);
+    --sky-eclipse-moon-1: #4a1a1e;
+    --sky-eclipse-moon-2: #2a1212;
+    --sky-eclipse-moon-3: #1c0e0c;
 }
 
 /* 减少透明度与高对比度：未装主题时 L1 光学表面同样回退为实底无模糊，--glass-rim 取透明内阴影以免破坏组合 box-shadow。 */

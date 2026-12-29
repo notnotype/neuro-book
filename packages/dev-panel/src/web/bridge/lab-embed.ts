@@ -1,11 +1,37 @@
 import {isDraftComponentName, posterRelPathForLabEmbed} from "../../core/poster-key.js";
+import {
+    CANVAS_WIDTH_PRESETS,
+    LANDSCAPE_CANVAS_HEIGHT_THRESHOLD,
+    MAX_CANVAS_WIDTH,
+    MAX_EMBED_HEIGHT,
+    MIN_CANVAS_HEIGHT,
+    MIN_CANVAS_WIDTH,
+    clampCanvasWidth,
+    classifyToolbarDensity,
+    clientPointToIframeLogical,
+    computeCanvasFitLayout,
+    formatCanvasDimsLabel,
+    formatCanvasSizeBubble,
+    iframeLogicalRectToClientRect,
+    matchCanvasWidthPreset,
+    parseInitialCanvasDims,
+    type CanvasWidthPreset,
+    type NamedCanvasWidthPreset,
+} from "./lab-layout.js";
 import type {LabEmbedHandle, LabEmbedOptions, LabStatusMessage, PageMessage} from "./protocol.js";
+import {
+    isCanvasHostVisible,
+    matchesCanvasHostScope,
+    type CanvasHighlightDispatchSummary,
+    type CanvasHighlightRequest,
+} from "./ref-highlight.js";
 
 /**
  * 评审板页面内直嵌真实 Component Lab 画布的客户端控制器（w00022/t30 Phase 1）：
- * - 自动扫描 `[data-nbdev-lab]`，通过 `IntersectionObserver`（`rootMargin: "600px 0px"`）与并发队列（上限 2）按需唤醒；
+ * - 自动扫描 `[data-nbdev-lab]`，通过 `IntersectionObserver`（`rootMargin: "600px 0px"`）与并发队列按需唤醒；
  * - 自动在容器上标记 `data-nbdev-no-select`，避免在选卡内点击组件误触外层选项；
- * - 提供右上角轻量悬浮工具胶囊（多场景快切、重载、全屏舞台、`在 Lab 打开 ↗`），无灰底槽、无左边框、无中文斜体；
+ * - 提供右上角单行轻量悬浮工具胶囊（`自适应 / 1440 / 1280 / 1024 / 700 / 390`、逻辑尺寸与缩放比、复原、多场景快切、重载、全屏、`在 Lab 打开 ↗`），无灰底槽、无左边框、无中文斜体；
+ * - 当选中的横屏桌面预设（如 `1440` / `1280`）超出当前宿主容器宽度时，保持 iframe 真实逻辑尺寸并平滑等比缩放适配进容器，同步换算拖拽与标注坐标；
  * - 跟随宿主亮暗切换向 `data-cw="auto"` 子帧发 `nb-lab:set-state`，响应 `nb-lab:resize` 平滑托底防浮层裁切；
  * - 响应 `nbdev:annotate-mode` 同步切换 `.nbdev-lab-annotate-shield` 透明捕获护罩，使框选标注与真机交互零冲突；
  * - 精准识别远程 SSH 未转发端口、`mem_low`、`missing_checkout` 与 `failed` 状态并展示可操作提示卡。
@@ -14,21 +40,11 @@ import type {LabEmbedHandle, LabEmbedOptions, LabStatusMessage, PageMessage} fro
 const MAX_CONCURRENT_INIT = 3;
 const DEFAULT_TIGHT_MIN_HEIGHT = 220;
 const DEFAULT_FILL_MIN_HEIGHT = 520;
-const MIN_CANVAS_WIDTH = 280;
-const MAX_CANVAS_WIDTH = 2400;
-const MIN_CANVAS_HEIGHT = 160;
-const MAX_EMBED_HEIGHT = 2400;
 const LAB_STYLE_ATTR = "data-nbdev-lab-style";
+/** 受限托盘左右内边距（14px × 2）与外壳左右边框（1px × 2）合计。 */
+const CONSTRAINED_CHROME_INSET_X = 30;
 
-type CanvasWidthPreset = "auto" | "1024" | "700" | "390" | "custom";
 type ResizeAxis = "e" | "s" | "se";
-
-const CANVAS_WIDTH_PRESETS: ReadonlyArray<{id: Exclude<CanvasWidthPreset, "custom">; label: string; title: string; width: number | null}> = [
-    {id: "auto", label: "自适应", title: "自适应（满宽）", width: null},
-    {id: "1024", label: "1024", title: "1024 桌面宽", width: 1024},
-    {id: "700", label: "700", title: "700 窄窗", width: 700},
-    {id: "390", label: "390", title: "390 手机", width: 390},
-];
 
 type LabProbeNode = {
     componentName: string;
@@ -70,6 +86,12 @@ type LabChildEvent =
         type: "nb-lab:probe-result";
         embedId: string;
         node: LabProbeNode | null;
+    }
+    | {
+        type: "nb-lab:highlight-result";
+        embedId: string;
+        requestId?: string;
+        matchedCount: number;
     };
 
 export type LabResolvedSubTarget = {
@@ -84,6 +106,9 @@ export type LabEmbedControllerOptions = {
     isInFrame: () => boolean;
     getDevUrls: () => string[];
     onProbeChange?: (el: HTMLElement) => void;
+    onHighlightResult?: (payload: {embedId: string; requestId?: string; matchedCount: number}) => void;
+    onCanvasReady?: () => void;
+    onChildEscape?: () => void;
 };
 
 export type LabEmbedController = {
@@ -95,6 +120,8 @@ export type LabEmbedController = {
     probeAt: (el: Element | null, clientX: number, clientY: number) => void;
     resolveSubTarget: (el: Element) => LabResolvedSubTarget | null;
     clearProbes: () => void;
+    highlight: (req: CanvasHighlightRequest) => CanvasHighlightDispatchSummary;
+    clearHighlight: () => void;
 };
 
 type InstanceConfig = {
@@ -105,6 +132,7 @@ type InstanceConfig = {
     theme: string;
     cw: string;
     backdrop: string;
+    explicitWidth: number | null;
     fixedHeight: string | null;
     explicitMinHeight: number | null;
     controls: "auto" | "none";
@@ -122,7 +150,7 @@ type LabInstance = {
     sizeBubble: HTMLElement;
     handles: HTMLElement[];
     controlsBar: HTMLElement | null;
-    presetButtons: Map<Exclude<CanvasWidthPreset, "custom">, HTMLButtonElement>;
+    presetButtons: Map<NamedCanvasWidthPreset, HTMLButtonElement>;
     dimsLabel: HTMLElement | null;
     resetBtn: HTMLButtonElement | null;
     sceneSelect: HTMLSelectElement | null;
@@ -137,6 +165,9 @@ type LabInstance = {
     activePreset: CanvasWidthPreset;
     customWidth: number | null;
     customHeight: number | null;
+    presetHeight: number | null;
+    overlayHeightOverride: number | null;
+    currentScale: number;
     lastAutoHeight: number;
     draggingResize: boolean;
     cleanupDrag: (() => void) | null;
@@ -151,6 +182,7 @@ type LabInstance = {
     lastProbe: LabProbeNode | null;
     pendingProbe: {x: number; y: number} | null;
     probeFrame: number | null;
+    activeHighlight: {selector: string; label: string; pinned: boolean} | null;
 };
 
 const LAB_STYLE = `
@@ -178,14 +210,14 @@ const LAB_STYLE = `
     transition: background-color 140ms ease, padding 140ms ease;
 }
 .nbdev-lab-stage-wrap[data-constrained="true"] {
-    padding: 40px 14px 16px;
+    padding: 42px 14px 16px;
     background-color: var(--bg-subtle, rgba(120, 114, 102, 0.055));
-    background-image: radial-gradient(rgba(120, 114, 102, 0.16) 1px, transparent 1px);
+    background-image: radial-gradient(color-mix(in srgb, var(--text-muted, #6f6a60) 24%, transparent) 1px, transparent 1px);
     background-size: 16px 16px;
 }
 :root[data-nb-appearance="dark"] .nbdev-lab-stage-wrap[data-constrained="true"] {
-    background-color: rgba(0, 0, 0, 0.22);
-    background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+    background-color: var(--bg-subtle, rgba(0, 0, 0, 0.22));
+    background-image: radial-gradient(color-mix(in srgb, var(--text-muted, #a6a198) 18%, transparent) 1px, transparent 1px);
 }
 .nbdev-lab-canvas-shell {
     position: relative;
@@ -196,17 +228,19 @@ const LAB_STYLE = `
     transition: width 160ms ease;
 }
 .nbdev-lab-stage-wrap[data-constrained="true"] .nbdev-lab-canvas-shell {
+    box-sizing: content-box;
     border-radius: 8px;
     border: 1px solid var(--divider, rgba(120, 114, 102, 0.24));
     background: var(--bg-panel, #faf9f6);
-    box-shadow: 0 4px 16px rgba(24, 22, 18, 0.06);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--text-main, #181612) 7%, transparent);
 }
 :root[data-nb-appearance="dark"] .nbdev-lab-stage-wrap[data-constrained="true"] .nbdev-lab-canvas-shell {
-    border-color: rgba(255, 255, 255, 0.14);
+    border-color: var(--divider, rgba(255, 255, 255, 0.14));
     background: var(--bg-panel, #222326);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
 }
-.nbdev-lab-canvas-shell[data-resizing="true"] {
+.nbdev-lab-canvas-shell[data-resizing="true"],
+.nbdev-lab-stage-wrap[data-scaled="true"] .nbdev-lab-canvas-shell {
     transition: none;
 }
 .nbdev-lab-canvas-shell[data-resizing="true"] .nbdev-lab-iframe {
@@ -214,6 +248,7 @@ const LAB_STYLE = `
     transition: none;
 }
 .nbdev-lab-body {
+    position: relative;
     width: 100%;
     border-radius: inherit;
     overflow: hidden;
@@ -224,6 +259,11 @@ const LAB_STYLE = `
     border: 0;
     background: transparent;
     transition: height 140ms ease;
+}
+/* 缩放横屏态：覆盖评审板可能自带的 iframe { max-width: 100% }，确保逻辑宽按真实像素渲染再等比缩放。 */
+.nbdev-lab-stage-wrap[data-scaled="true"] .nbdev-lab-iframe {
+    max-width: none;
+    transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
     .nbdev-lab-iframe,
@@ -340,24 +380,27 @@ const LAB_STYLE = `
 }
 .nbdev-lab-controls {
     position: absolute;
-    top: 8px;
+    top: 6px;
     right: 8px;
     z-index: 14;
     display: inline-flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 2px;
     max-width: calc(100% - 16px);
-    padding: 3px 6px;
+    height: 28px;
+    padding: 0 6px;
+    box-sizing: border-box;
     border-radius: 999px;
-    border: 1px solid rgba(120, 114, 102, 0.24);
-    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid var(--divider, rgba(120, 114, 102, 0.24));
+    background: color-mix(in srgb, var(--bg-panel, #ffffff) 90%, transparent);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    color: #2b2924;
+    color: var(--text-main, #2b2924);
     font-size: 11.5px;
     line-height: 1.4;
-    opacity: 0.78;
+    opacity: 0.82;
+    overflow: hidden;
     transition: opacity 120ms ease;
 }
 .nbdev-lab-host:hover .nbdev-lab-controls,
@@ -365,54 +408,62 @@ const LAB_STYLE = `
 .nbdev-lab-stage-wrap[data-constrained="true"] .nbdev-lab-controls {
     opacity: 1;
 }
+.nbdev-lab-stage-wrap[data-highlighting="true"][data-constrained="false"]:not(:hover):not(:focus-within) .nbdev-lab-controls {
+    opacity: 0;
+    pointer-events: none;
+}
 :root[data-nb-appearance="dark"] .nbdev-lab-controls {
-    border-color: rgba(255, 255, 255, 0.16);
-    background: rgba(34, 35, 38, 0.88);
-    color: #eceae4;
+    border-color: var(--divider, rgba(255, 255, 255, 0.16));
+    background: color-mix(in srgb, var(--bg-panel, #222326) 90%, transparent);
+    color: var(--text-main, #eceae4);
 }
 .nbdev-lab-preset-group {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 1px;
+    flex: none;
 }
 .nbdev-lab-ctrl-sep {
     width: 1px;
     height: 12px;
-    margin: 0 3px;
-    background: rgba(120, 114, 102, 0.25);
+    margin: 0 2px;
+    background: var(--divider, rgba(120, 114, 102, 0.25));
     flex: none;
 }
 :root[data-nb-appearance="dark"] .nbdev-lab-ctrl-sep {
-    background: rgba(255, 255, 255, 0.16);
+    background: var(--divider, rgba(255, 255, 255, 0.16));
 }
 .nbdev-lab-dim-label {
-    padding: 0 5px;
+    padding: 0 4px;
     font-variant-numeric: tabular-nums;
     font-size: 11px;
     color: var(--text-muted, #6f6a60);
     white-space: nowrap;
+    flex: none;
 }
 :root[data-nb-appearance="dark"] .nbdev-lab-dim-label {
-    color: #a6a198;
+    color: var(--text-muted, #a6a198);
 }
 .nbdev-lab-ctrl-select {
-    max-width: 160px;
+    max-width: 128px;
+    min-width: 0;
     height: 22px;
     padding: 0 6px;
     border-radius: 999px;
-    border: 1px solid rgba(120, 114, 102, 0.25);
+    border: 1px solid var(--divider, rgba(120, 114, 102, 0.25));
     background: transparent;
     color: inherit;
     font: inherit;
     cursor: pointer;
+    flex: 0 1 auto;
 }
 .nbdev-lab-ctrl-btn,
 .nbdev-lab-ctrl-link {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     height: 22px;
-    padding: 0 7px;
+    padding: 0 6px;
     border: 0;
     border-radius: 999px;
     background: transparent;
@@ -421,23 +472,66 @@ const LAB_STYLE = `
     text-decoration: none;
     cursor: pointer;
     white-space: nowrap;
+    flex: none;
 }
 .nbdev-lab-ctrl-btn[aria-pressed="true"] {
-    background: rgba(43, 95, 126, 0.14);
-    color: var(--accent-text, #235370);
+    background: var(--accent-bg, rgba(43, 95, 126, 0.14));
+    color: var(--accent-text, var(--accent-main, #235370));
     font-weight: 500;
 }
 :root[data-nb-appearance="dark"] .nbdev-lab-ctrl-btn[aria-pressed="true"] {
-    background: rgba(109, 164, 196, 0.22);
-    color: #85bad8;
+    background: var(--accent-bg, rgba(109, 164, 196, 0.22));
+    color: var(--accent-text, #85bad8);
 }
 .nbdev-lab-ctrl-btn:hover,
 .nbdev-lab-ctrl-link:hover {
-    background: rgba(120, 114, 102, 0.14);
+    background: var(--bg-hover, rgba(120, 114, 102, 0.14));
 }
 :root[data-nb-appearance="dark"] .nbdev-lab-ctrl-btn:hover,
 :root[data-nb-appearance="dark"] .nbdev-lab-ctrl-link:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--bg-hover, rgba(255, 255, 255, 0.12));
+}
+/* 半栏与窄容器密度分层：单行不换行、不压盖右侧动作按钮。 */
+.nbdev-lab-stage-wrap[data-toolbar-wide="false"] .nbdev-lab-open-long {
+    display: none;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="compact"] .nbdev-lab-controls {
+    gap: 1px;
+    padding: 0 5px;
+    font-size: 11px;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="compact"] .nbdev-lab-ctrl-btn,
+.nbdev-lab-stage-wrap[data-toolbar-density="compact"] .nbdev-lab-ctrl-link {
+    padding: 0 5px;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="compact"] .nbdev-lab-dim-label {
+    padding: 0 3px;
+    font-size: 10.5px;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="compact"] .nbdev-lab-ctrl-select {
+    max-width: 92px;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="tight"] .nbdev-lab-controls {
+    gap: 1px;
+    padding: 0 4px;
+    font-size: 11px;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="tight"] .nbdev-lab-ctrl-btn,
+.nbdev-lab-stage-wrap[data-toolbar-density="tight"] .nbdev-lab-ctrl-link {
+    padding: 0 4px;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="tight"] [data-nbdev-lab-preset-secondary="true"]:not([aria-pressed="true"]) {
+    display: none;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="tight"] .nbdev-lab-open-long,
+.nbdev-lab-stage-wrap[data-toolbar-density="tight"] .nbdev-lab-open-short {
+    display: none;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="tight"] .nbdev-lab-dim-label {
+    display: none;
+}
+.nbdev-lab-stage-wrap[data-toolbar-density="tight"] .nbdev-lab-ctrl-select {
+    max-width: 72px;
 }
 .nbdev-lab-annotate-shield {
     position: absolute;
@@ -632,6 +726,14 @@ function normalizeFixedHeight(raw: string | number | null | undefined): string |
     return trimmed;
 }
 
+function parsePxNumber(raw: string | null | undefined): number | null {
+    if (!raw) return null;
+    const match = /^(\d+(?:\.\d+)?)px$/iu.exec(raw.trim());
+    if (!match) return null;
+    const parsed = Number(match[1]);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null;
+}
+
 function readConfigFromElement(el: HTMLElement): InstanceConfig {
     const component = (el.getAttribute("data-nbdev-lab") ?? "").trim();
     const scene = (el.getAttribute("data-scene") ?? "").trim();
@@ -640,6 +742,7 @@ function readConfigFromElement(el: HTMLElement): InstanceConfig {
     const theme = (el.getAttribute("data-theme") ?? "nbook").trim() || "nbook";
     const cw = (el.getAttribute("data-cw") ?? "auto").trim() || "auto";
     const backdrop = (el.getAttribute("data-backdrop") ?? "panel").trim() || "panel";
+    const explicitWidth = parsePositiveInt(el.getAttribute("data-width"));
     const fixedHeight = normalizeFixedHeight(el.getAttribute("data-height"));
     const explicitMinHeight = parsePositiveInt(el.getAttribute("data-min-height"));
     const controls = el.getAttribute("data-controls")?.trim() === "none" ? "none" : "auto";
@@ -652,6 +755,7 @@ function readConfigFromElement(el: HTMLElement): InstanceConfig {
         theme,
         cw,
         backdrop,
+        explicitWidth,
         fixedHeight,
         explicitMinHeight,
         controls,
@@ -669,6 +773,7 @@ function configFromOptions(options: LabEmbedOptions): InstanceConfig {
         theme: (options.theme ?? "nbook").trim() || "nbook",
         cw: (options.cw ?? "auto").trim() || "auto",
         backdrop: (options.backdrop ?? "panel").trim() || "panel",
+        explicitWidth: parsePositiveInt(options.width),
         fixedHeight: normalizeFixedHeight(options.height),
         explicitMinHeight: parsePositiveInt(options.minHeight),
         controls: options.controls === "none" ? "none" : "auto",
@@ -708,46 +813,103 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         return instance.displayMode === "fill" ? DEFAULT_FILL_MIN_HEIGHT : DEFAULT_TIGHT_MIN_HEIGHT;
     }
 
-    function initialCanvasDims(vp: string): {width: number | null; height: number | null; preset: CanvasWidthPreset} {
-        if (vp === "phone") return {width: 390, height: null, preset: "390"};
-        if (vp === "tablet") return {width: 768, height: null, preset: "custom"};
-        if (vp === "1024" || vp === "700" || vp === "390") {
-            return {width: Number(vp), height: null, preset: vp};
-        }
-        const match = /^(\d{1,5})x(\d{1,5})$/u.exec(vp);
-        if (match) {
-            const w = Number(match[1]);
-            const width = w > 0 ? Math.min(MAX_CANVAS_WIDTH, Math.max(MIN_CANVAS_WIDTH, w)) : null;
-            const preset: CanvasWidthPreset = width === null ? "auto" : width === 1024 ? "1024" : width === 700 ? "700" : width === 390 ? "390" : "custom";
-            return {width, height: null, preset};
-        }
-        return {width: null, height: null, preset: "auto"};
+    function isLandscapeCanvas(instance: LabInstance): boolean {
+        if (instance.displayMode === "fill") return true;
+        if (instance.config.fixedHeight !== null) return true;
+        if ((instance.config.explicitMinHeight ?? 0) >= LANDSCAPE_CANVAS_HEIGHT_THRESHOLD) return true;
+        return instance.lastAutoHeight >= LANDSCAPE_CANVAS_HEIGHT_THRESHOLD;
     }
 
-    function effectiveVpParam(instance: LabInstance): string {
-        if (instance.customWidth === null && instance.customHeight === null) {
+    function effectiveTargetHeight(instance: LabInstance): number | null {
+        return instance.customHeight ?? instance.presetHeight;
+    }
+
+    function effectiveLogicalHeight(instance: LabInstance): number {
+        if (instance.overlayHeightOverride !== null) return instance.overlayHeightOverride;
+        const explicit = effectiveTargetHeight(instance);
+        if (explicit !== null) return explicit;
+        const fixedPx = parsePxNumber(instance.config.fixedHeight);
+        if (fixedPx !== null) return fixedPx;
+        const iframeStylePx = parsePxNumber(instance.iframe?.style.height);
+        if (iframeStylePx !== null) return iframeStylePx;
+        if (instance.iframe) {
+            const rectH = instance.iframe.getBoundingClientRect().height;
+            if (rectH > 0) {
+                const safeScale = instance.currentScale > 0 ? instance.currentScale : 1;
+                return Math.round(rectH / safeScale);
+            }
+        }
+        return instance.lastAutoHeight || minHeightFor(instance);
+    }
+
+    function effectiveVpParam(instance: LabInstance, opts: {forFullscreen?: boolean} = {}): string {
+        if (opts.forFullscreen) {
+            // 进入全屏舞台时若当前已是宽横屏预设（1440 / 1280），沿用宽度并放开高度铺满全屏；
+            // 窄预设或自适应一律放开为 free，确保全屏不会退化成窄框。
+            if (instance.customWidth !== null && instance.customWidth >= 1280) {
+                return `${instance.customWidth}x0`;
+            }
+            return "free";
+        }
+        const targetH = effectiveTargetHeight(instance);
+        if (instance.customWidth === null && targetH === null) {
             return instance.config.vp && instance.config.vp !== "free" ? instance.config.vp : "free";
         }
         const w = instance.customWidth ?? 0;
-        const h = instance.customHeight ?? 0;
+        const h = targetH ?? 0;
         return w === 0 && h === 0 ? "free" : `${w}x${h}`;
     }
 
-    function measureCanvasDims(instance: LabInstance): {width: number; height: number} {
-        const shellRect = instance.canvasShell.getBoundingClientRect();
-        const iframeRect = instance.iframe?.getBoundingClientRect();
-        const width = instance.customWidth ?? Math.round(shellRect.width || iframeRect?.width || 0);
-        const height = instance.customHeight ?? Math.round(iframeRect?.height || Number.parseFloat(instance.iframe?.style.height ?? "") || instance.lastAutoHeight || minHeightFor(instance));
-        return {width: Math.max(0, width), height: Math.max(0, height)};
+    function measureStageWidth(instance: LabInstance): number {
+        const rectW = instance.stageWrap.getBoundingClientRect().width;
+        return Math.round(rectW || instance.stageWrap.clientWidth || 0);
     }
 
     function updateCanvasChrome(instance: LabInstance): void {
         const constrained = instance.customWidth !== null;
-        instance.stageWrap.setAttribute("data-constrained", constrained ? "true" : "false");
-        instance.canvasShell.style.width = constrained ? `${instance.customWidth}px` : "100%";
+        const stageW = measureStageWidth(instance);
+        const containerInnerW = stageW > 0 ? Math.max(MIN_CANVAS_WIDTH, stageW - CONSTRAINED_CHROME_INSET_X) : 0;
+        const logicalH = effectiveLogicalHeight(instance);
+        const layout = computeCanvasFitLayout({
+            logicalWidth: instance.customWidth,
+            logicalHeight: logicalH,
+            containerInnerWidth: containerInnerW,
+        });
 
-        if (instance.iframe && instance.customHeight !== null) {
-            instance.iframe.style.height = `${instance.customHeight}px`;
+        const prevScale = instance.currentScale;
+        instance.currentScale = layout.scale;
+        instance.stageWrap.setAttribute("data-constrained", constrained ? "true" : "false");
+        instance.stageWrap.setAttribute("data-scaled", layout.scaled ? "true" : "false");
+        instance.stageWrap.setAttribute("data-toolbar-density", classifyToolbarDensity(stageW));
+        instance.stageWrap.setAttribute("data-toolbar-wide", stageW <= 0 || stageW >= 820 ? "true" : "false");
+
+        if (layout.scaled && layout.visualWidth !== null) {
+            // 受限态外壳为 content-box：width 直接等于内容区视觉宽，1px 边框向外扩，不吞掉 iframe 逻辑宽。
+            instance.canvasShell.style.width = `${layout.visualWidth}px`;
+            instance.bodyWrap.style.width = `${layout.visualWidth}px`;
+            instance.bodyWrap.style.height = `${layout.visualHeight}px`;
+            // 缩放后视觉高度小于原始 fixedHeight 时放开 stageWrap 的最小高度，避免底部出现大片空托盘。
+            instance.stageWrap.style.minHeight = "";
+            if (instance.iframe) {
+                instance.iframe.style.width = `${layout.logicalWidth}px`;
+                instance.iframe.style.height = `${layout.logicalHeight}px`;
+                instance.iframe.style.transform = `scale(${layout.scale})`;
+                instance.iframe.style.transformOrigin = "0 0";
+            }
+        } else {
+            instance.canvasShell.style.width = constrained ? `${instance.customWidth}px` : "100%";
+            instance.bodyWrap.style.width = "";
+            instance.bodyWrap.style.height = "";
+            instance.stageWrap.style.minHeight = instance.config.fixedHeight ?? `${minHeightFor(instance)}px`;
+            if (instance.iframe) {
+                instance.iframe.style.width = "100%";
+                instance.iframe.style.transform = "";
+                instance.iframe.style.transformOrigin = "";
+                const targetH = instance.overlayHeightOverride ?? effectiveTargetHeight(instance);
+                if (targetH !== null) {
+                    instance.iframe.style.height = `${targetH}px`;
+                }
+            }
         }
 
         const showHandles = Boolean(instance.iframe && instance.iframe.isConnected) && !annotateMode;
@@ -755,40 +917,77 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             handle.hidden = !showHandles;
         }
 
-        const {width, height} = measureCanvasDims(instance);
+        const shellRect = instance.canvasShell.getBoundingClientRect();
+        const displayW = instance.customWidth ?? Math.round(shellRect.width || stageW || 0);
+        const displayH = logicalH;
+
         if (instance.dimsLabel) {
-            instance.dimsLabel.textContent = width > 0 && height > 0 ? `${width} × ${height}` : "";
-            instance.dimsLabel.hidden = width <= 0 || height <= 0;
+            const label = formatCanvasDimsLabel(displayW, displayH, layout.scale);
+            instance.dimsLabel.textContent = label;
+            instance.dimsLabel.title = layout.scaled ? `逻辑尺寸 ${displayW}×${displayH}，当前等比缩放 ${layout.scalePercent}% 适配容器` : `${displayW}×${displayH}`;
+            instance.dimsLabel.hidden = label === "";
         }
         if (instance.sizeBubble) {
-            instance.sizeBubble.textContent = `${width} × ${height} px`;
+            instance.sizeBubble.textContent = formatCanvasSizeBubble(displayW, displayH, layout.scale);
             instance.sizeBubble.hidden = !instance.draggingResize;
         }
         for (const [presetId, btn] of instance.presetButtons) {
             btn.setAttribute("aria-pressed", instance.activePreset === presetId ? "true" : "false");
         }
         if (instance.resetBtn) {
-            instance.resetBtn.hidden = instance.customWidth === null && instance.customHeight === null;
+            instance.resetBtn.hidden = instance.customWidth === null && instance.customHeight === null && instance.presetHeight === null;
+        }
+        if (instance.activeHighlight && instance.ready && instance.iframe?.contentWindow && Math.abs(prevScale - layout.scale) > 0.001) {
+            instance.iframe.contentWindow.postMessage({
+                type: "nb-lab:highlight",
+                embedId: instance.embedId,
+                selector: instance.activeHighlight.selector,
+                label: instance.activeHighlight.label,
+                pinned: instance.activeHighlight.pinned,
+                scrollIntoView: false,
+                scale: layout.scale,
+            }, "*");
         }
     }
 
     function notifyIframeViewport(instance: LabInstance): void {
         if (!instance.iframe?.contentWindow) return;
         const w = instance.customWidth ?? 0;
-        const h = instance.customHeight ?? 0;
+        const h = effectiveTargetHeight(instance) ?? 0;
         const vp = w === 0 && h === 0 ? "free" : `${w}x${h}`;
         instance.iframe.contentWindow.postMessage({
             type: "nb-lab:set-state",
             embedId: instance.embedId,
             vp,
         }, "*");
+        if (instance.activeHighlight && instance.ready) {
+            instance.iframe.contentWindow.postMessage({
+                type: "nb-lab:highlight",
+                embedId: instance.embedId,
+                selector: instance.activeHighlight.selector,
+                label: instance.activeHighlight.label,
+                pinned: instance.activeHighlight.pinned,
+                scrollIntoView: false,
+                scale: instance.currentScale,
+            }, "*");
+        }
     }
 
-    function applyCanvasPreset(instance: LabInstance, preset: Exclude<CanvasWidthPreset, "custom">): void {
+    function applyCanvasPreset(instance: LabInstance, preset: NamedCanvasWidthPreset): void {
         const spec = CANVAS_WIDTH_PRESETS.find((item) => item.id === preset);
         if (!spec) return;
         instance.activePreset = preset;
         instance.customWidth = spec.width;
+        instance.overlayHeightOverride = null;
+        if (spec.landscapeHeight !== null && instance.customHeight === null && isLandscapeCanvas(instance)) {
+            instance.presetHeight = spec.landscapeHeight;
+        } else {
+            instance.presetHeight = null;
+            if (instance.iframe && instance.customHeight === null) {
+                const restored = instance.config.fixedHeight ?? `${Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), instance.lastAutoHeight))}px`;
+                instance.iframe.style.height = restored;
+            }
+        }
         updateCanvasChrome(instance);
         notifyIframeViewport(instance);
         updateSceneControls(instance);
@@ -798,9 +997,15 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         instance.activePreset = "auto";
         instance.customWidth = null;
         instance.customHeight = null;
-        if (instance.iframe && !instance.config.fixedHeight) {
-            const restored = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), instance.lastAutoHeight));
-            instance.iframe.style.height = `${restored}px`;
+        instance.presetHeight = null;
+        instance.overlayHeightOverride = null;
+        if (instance.iframe) {
+            if (instance.config.fixedHeight) {
+                instance.iframe.style.height = instance.config.fixedHeight;
+            } else {
+                const restored = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), instance.lastAutoHeight));
+                instance.iframe.style.height = `${restored}px`;
+            }
         }
         updateCanvasChrome(instance);
         notifyIframeViewport(instance);
@@ -815,12 +1020,13 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         instance.cleanupDrag?.();
         const shellRect = instance.canvasShell.getBoundingClientRect();
         const stageRect = instance.stageWrap.getBoundingClientRect();
-        const iframeRect = instance.iframe.getBoundingClientRect();
         const startX = downEvent.clientX;
         const startY = downEvent.clientY;
+        const startScale = instance.currentScale > 0 ? instance.currentScale : 1;
         const startWidth = instance.customWidth ?? Math.max(MIN_CANVAS_WIDTH, Math.round(shellRect.width || stageRect.width || 800));
-        const startHeight = instance.customHeight ?? Math.max(MIN_CANVAS_HEIGHT, Math.round(iframeRect.height || Number.parseFloat(instance.iframe.style.height) || minHeightFor(instance)));
-        const maxAvailableWidth = Math.max(MIN_CANVAS_WIDTH, Math.round((stageRect.width || startWidth) - 28));
+        const startHeight = Math.max(MIN_CANVAS_HEIGHT, effectiveLogicalHeight(instance));
+        const maxUnscaledWidth = Math.max(MIN_CANVAS_WIDTH, Math.round((stageRect.width || startWidth) - 28));
+        const maxDragWidth = startScale < 0.995 ? MAX_CANVAS_WIDTH : Math.min(MAX_CANVAS_WIDTH, maxUnscaledWidth);
 
         instance.draggingResize = true;
         instance.canvasShell.setAttribute("data-resizing", "true");
@@ -834,14 +1040,16 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             const dx = moveEvent.clientX - startX;
             const dy = moveEvent.clientY - startY;
             if (axis === "e" || axis === "se") {
-                // 画布水平居中：右缘移动 dx，总宽变化 2 * dx，使右缘严格跟手。
-                const rawWidth = startWidth + dx * 2;
-                const clampedWidth = Math.min(Math.min(MAX_CANVAS_WIDTH, maxAvailableWidth), Math.max(MIN_CANVAS_WIDTH, Math.round(rawWidth)));
+                // 画布水平居中：右缘移动 dx，总宽变化 2 * dx / startScale，使视觉右缘严格跟手。
+                const rawWidth = startWidth + (dx * 2) / startScale;
+                const clampedWidth = Math.min(maxDragWidth, clampCanvasWidth(rawWidth));
                 instance.customWidth = clampedWidth;
-                instance.activePreset = clampedWidth === 1024 ? "1024" : clampedWidth === 700 ? "700" : clampedWidth === 390 ? "390" : "custom";
+                instance.activePreset = matchCanvasWidthPreset(clampedWidth);
             }
             if (axis === "s" || axis === "se") {
-                const rawHeight = startHeight + dy;
+                const rawHeight = startHeight + dy / startScale;
+                instance.presetHeight = null;
+                instance.overlayHeightOverride = null;
                 instance.customHeight = Math.min(MAX_EMBED_HEIGHT, Math.max(MIN_CANVAS_HEIGHT, Math.round(rawHeight)));
             }
             updateCanvasChrome(instance);
@@ -868,14 +1076,14 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         window.addEventListener("blur", finish);
     }
 
-    function buildLabUrl(instance: LabInstance, embed: boolean): string {
+    function buildLabUrl(instance: LabInstance, embed: boolean, opts: {forFullscreen?: boolean} = {}): string {
         const base = (instance.baseUrl ?? "").replace(/\/+$/u, "");
         const params = new URLSearchParams();
         if (embed) params.set("embed", "1");
         params.set("c", instance.config.component);
         const scene = instance.currentScene || instance.config.scene;
         if (scene) params.set("s", scene);
-        const vp = effectiveVpParam(instance);
+        const vp = effectiveVpParam(instance, opts);
         if (vp && vp !== "free") params.set("vp", vp);
         if (instance.config.theme) params.set("theme", instance.config.theme);
         params.set("cw", effectiveCw(instance.config));
@@ -1142,8 +1350,9 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         iframe.src = src;
         iframe.title = `${instance.config.component}${instance.currentScene ? ` (${instance.currentScene})` : ""} 真机画布`;
         iframe.setAttribute("referrerpolicy", "no-referrer");
-        iframe.style.height = instance.customHeight !== null
-            ? `${instance.customHeight}px`
+        const initialTargetH = effectiveTargetHeight(instance);
+        iframe.style.height = initialTargetH !== null
+            ? `${initialTargetH}px`
             : (instance.config.fixedHeight ?? `${minHeightFor(instance)}px`);
         instance.iframe = iframe;
         instance.bodyWrap.replaceChildren(iframe);
@@ -1198,6 +1407,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             btn.textContent = spec.label;
             btn.title = spec.title;
             btn.setAttribute("data-nbdev-lab-preset", spec.id);
+            if (spec.secondaryOnTight) btn.setAttribute("data-nbdev-lab-preset-secondary", "true");
             btn.setAttribute("aria-pressed", instance.activePreset === spec.id ? "true" : "false");
             btn.addEventListener("click", () => applyCanvasPreset(instance, spec.id));
             instance.presetButtons.set(spec.id, btn);
@@ -1268,7 +1478,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             if (!instance.baseUrl) return;
             controllerOptions.postToHost({
                 type: "nbdev:lab-fullscreen",
-                url: buildLabUrl(instance, true),
+                url: buildLabUrl(instance, true, {forFullscreen: true}),
                 title: `${instance.config.component}${instance.currentScene ? ` · ${instance.currentScene}` : ""}`,
                 openExternalUrl: buildLabUrl(instance, false),
                 followTheme: instance.config.cw === "auto",
@@ -1279,7 +1489,21 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         openLink.className = "nbdev-lab-ctrl-link";
         openLink.target = "_blank";
         openLink.rel = "noopener noreferrer";
-        openLink.textContent = "在 Lab 打开 ↗";
+        openLink.title = "在 Lab 打开";
+        openLink.setAttribute("aria-label", "在 Lab 打开");
+        const openPrefix = document.createElement("span");
+        openPrefix.className = "nbdev-lab-open-long";
+        openPrefix.textContent = "在 ";
+        const openMid = document.createElement("span");
+        openMid.className = "nbdev-lab-open-short";
+        openMid.textContent = "Lab";
+        const openSuffix = document.createElement("span");
+        openSuffix.className = "nbdev-lab-open-long";
+        openSuffix.textContent = " 打开";
+        const openArrow = document.createElement("span");
+        openArrow.setAttribute("aria-hidden", "true");
+        openArrow.textContent = " ↗";
+        openLink.append(openPrefix, openMid, openSuffix, openArrow);
         openLink.hidden = true;
         instance.openLink = openLink;
 
@@ -1312,7 +1536,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         seq += 1;
         const embedId = `lab-emb-${scopeId}-${seq}`;
         const requestId = `lab-req-${scopeId}-${seq}`;
-        const initDims = initialCanvasDims(config.vp);
+        const initDims = parseInitialCanvasDims(config.vp, config.explicitWidth);
 
         el.setAttribute("data-nbdev-lab-mounted", "true");
         el.setAttribute("data-nbdev-no-select", "");
@@ -1368,6 +1592,9 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             activePreset: initDims.preset,
             customWidth: initDims.width,
             customHeight: initDims.height,
+            presetHeight: null,
+            overlayHeightOverride: null,
+            currentScale: 1,
             lastAutoHeight: config.explicitMinHeight ?? DEFAULT_TIGHT_MIN_HEIGHT,
             draggingResize: false,
             cleanupDrag: null,
@@ -1382,6 +1609,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             lastProbe: null,
             pendingProbe: null,
             probeFrame: null,
+            activeHighlight: null,
         };
 
         const handleE = createResizeHandle(instance, "e", "拖拽调整画布宽度");
@@ -1399,10 +1627,11 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         el.replaceChildren(stageWrap);
 
         if (typeof ResizeObserver === "function") {
+            // 观察外层容器 stageWrap 而非 canvasShell：修改 canvasShell 缩放宽度时不会反向触发 ResizeObserver 循环。
             const ro = new ResizeObserver(() => {
                 if (!instance.destroyed) updateCanvasChrome(instance);
             });
-            ro.observe(canvasShell);
+            ro.observe(stageWrap);
             instance.resizeObserver = ro;
         }
 
@@ -1455,14 +1684,14 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             if (data.scene) instance.el.setAttribute("data-scene", data.scene);
             const autoH = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), Math.ceil(Number(data.height) || 0)));
             instance.lastAutoHeight = autoH;
-            if (!instance.config.fixedHeight && instance.customHeight === null && instance.iframe) {
+            if (!instance.config.fixedHeight && effectiveTargetHeight(instance) === null && instance.iframe) {
                 instance.iframe.style.height = `${autoH}px`;
-                instance.stageWrap.style.minHeight = `${minHeightFor(instance)}px`;
             }
             updateCanvasChrome(instance);
             updateSceneControls(instance);
             warmedUp = true;
             releaseInitSlot(instance);
+            controllerOptions.onCanvasReady?.();
             return;
         }
 
@@ -1470,13 +1699,26 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             const required = Math.ceil(Number(data.requiredHeight) || Number(data.contentHeight) || 0);
             const nextAutoH = Math.min(MAX_EMBED_HEIGHT, Math.max(minHeightFor(instance), required));
             instance.lastAutoHeight = nextAutoH;
+            const targetH = effectiveTargetHeight(instance);
             if (!instance.config.fixedHeight && instance.iframe) {
-                if (instance.customHeight === null) {
+                if (targetH === null) {
+                    instance.overlayHeightOverride = null;
                     instance.iframe.style.height = `${nextAutoH}px`;
-                } else if (data.hasOpenOverlay) {
-                    instance.iframe.style.height = `${Math.min(MAX_EMBED_HEIGHT, Math.max(instance.customHeight, required))}px`;
+                } else if (data.hasOpenOverlay && required > targetH) {
+                    instance.overlayHeightOverride = Math.min(MAX_EMBED_HEIGHT, required);
+                    instance.iframe.style.height = `${instance.overlayHeightOverride}px`;
                 } else {
-                    instance.iframe.style.height = `${instance.customHeight}px`;
+                    instance.overlayHeightOverride = null;
+                    instance.iframe.style.height = `${targetH}px`;
+                }
+            } else if (instance.config.fixedHeight && instance.iframe) {
+                const baseH = targetH ?? parsePxNumber(instance.config.fixedHeight);
+                if (data.hasOpenOverlay && baseH !== null && required > baseH) {
+                    instance.overlayHeightOverride = Math.min(MAX_EMBED_HEIGHT, required);
+                    instance.iframe.style.height = `${instance.overlayHeightOverride}px`;
+                } else if (instance.overlayHeightOverride !== null) {
+                    instance.overlayHeightOverride = null;
+                    instance.iframe.style.height = targetH !== null ? `${targetH}px` : instance.config.fixedHeight;
                 }
             }
             updateCanvasChrome(instance);
@@ -1487,6 +1729,20 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             clearInstanceProbe(instance);
             warmedUp = true;
             releaseInitSlot(instance);
+            return;
+        }
+
+        if (data.type === "nb-lab:escape") {
+            controllerOptions.onChildEscape?.();
+            return;
+        }
+
+        if (data.type === "nb-lab:highlight-result") {
+            controllerOptions.onHighlightResult?.({
+                embedId,
+                ...(typeof data.requestId === "string" ? {requestId: data.requestId} : {}),
+                matchedCount: typeof data.matchedCount === "number" && Number.isFinite(data.matchedCount) ? data.matchedCount : 0,
+            });
             return;
         }
 
@@ -1641,14 +1897,13 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
             return;
         }
         const iframeRect = targetInstance.iframe.getBoundingClientRect();
-        const x = clientX - iframeRect.left;
-        const y = clientY - iframeRect.top;
-        if (x < 0 || y < 0 || x > iframeRect.width || y > iframeRect.height) {
+        const logicalPoint = clientPointToIframeLogical(clientX, clientY, iframeRect, targetInstance.currentScale);
+        if (!logicalPoint) {
             clearInstanceProbe(targetInstance);
             return;
         }
         targetInstance.probeActive = true;
-        targetInstance.pendingProbe = {x, y};
+        targetInstance.pendingProbe = logicalPoint;
         const flush = () => {
             targetInstance.probeFrame = null;
             const coords = targetInstance.pendingProbe;
@@ -1677,20 +1932,10 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         const instance = byElement.get(hostEl);
         if (!instance || instance.destroyed || !instance.ready || !instance.iframe || !instance.probeActive || !instance.lastProbe) return null;
         const iframeRect = instance.iframe.getBoundingClientRect();
-        if (iframeRect.width <= 0 || iframeRect.height <= 0) return null;
-        const {rect} = instance.lastProbe;
-        const left = Math.max(iframeRect.left, iframeRect.left + rect.left);
-        const top = Math.max(iframeRect.top, iframeRect.top + rect.top);
-        const right = Math.min(iframeRect.right, iframeRect.left + rect.left + rect.width);
-        const bottom = Math.min(iframeRect.bottom, iframeRect.top + rect.top + rect.height);
-        // 越界矩形（与 iframe 视口无交集或可见区过小）直接回退整画布标注，杜绝 iframe 外 4×4 幽灵框。
-        if (right <= left || bottom <= top || right - left < 2 || bottom - top < 2) {
-            return null;
-        }
-        const width = Math.min(iframeRect.right - left, Math.max(4, right - left));
-        const height = Math.min(iframeRect.bottom - top, Math.max(4, bottom - top));
+        const mapped = iframeLogicalRectToClientRect(instance.lastProbe.rect, iframeRect, instance.currentScale);
+        if (!mapped) return null;
         return {
-            rect: {left, top, width, height},
+            rect: mapped,
             excerpt: formatProbeExcerpt(instance, instance.lastProbe),
             tag: instance.lastProbe.tag || "div",
         };
@@ -1748,6 +1993,76 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         }
     }
 
+    function clearInstanceHighlight(instance: LabInstance): void {
+        instance.stageWrap.removeAttribute("data-highlighting");
+        if (!instance.activeHighlight) return;
+        instance.activeHighlight = null;
+        if (instance.ready && instance.iframe?.contentWindow) {
+            instance.iframe.contentWindow.postMessage({
+                type: "nb-lab:clear-highlight",
+                embedId: instance.embedId,
+            }, "*");
+        }
+    }
+
+    function clearHighlight(): void {
+        for (const instance of instances.values()) {
+            clearInstanceHighlight(instance);
+        }
+    }
+
+    function highlight(req: CanvasHighlightRequest): CanvasHighlightDispatchSummary {
+        const matched: LabInstance[] = [];
+        for (const instance of instances.values()) {
+            if (instance.destroyed || !instance.el.isConnected) continue;
+            if (req.scope === null || matchesCanvasHostScope(instance.el, req.scope)) {
+                matched.push(instance);
+            }
+        }
+        const visible = matched.filter((inst) => isCanvasHostVisible(inst.el));
+        const visibleSet = new Set(visible);
+        for (const instance of instances.values()) {
+            if (!visibleSet.has(instance)) {
+                clearInstanceHighlight(instance);
+            }
+        }
+
+        let sentCount = 0;
+        let loadingCount = 0;
+        for (const instance of visible) {
+            if (!instance.initialized && !instance.queued) {
+                enqueueInit(instance);
+            }
+            if (instance.ready && instance.iframe?.contentWindow) {
+                instance.stageWrap.setAttribute("data-highlighting", "true");
+                instance.activeHighlight = {
+                    selector: req.selector,
+                    label: req.label,
+                    pinned: req.pinned,
+                };
+                instance.iframe.contentWindow.postMessage({
+                    type: "nb-lab:highlight",
+                    embedId: instance.embedId,
+                    requestId: req.requestId,
+                    selector: req.selector,
+                    label: req.label,
+                    pinned: req.pinned,
+                    scrollIntoView: req.scrollIntoView,
+                    scale: instance.currentScale,
+                }, "*");
+                sentCount += 1;
+            } else {
+                loadingCount += 1;
+            }
+        }
+
+        return {
+            sentCount,
+            loadingCount,
+            totalMatched: matched.length,
+        };
+    }
+
     return {
         scanAndMount,
         embedLab,
@@ -1757,5 +2072,7 @@ export function createLabEmbedController(controllerOptions: LabEmbedControllerOp
         probeAt,
         resolveSubTarget,
         clearProbes,
+        highlight,
+        clearHighlight,
     };
 }

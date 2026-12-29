@@ -3,8 +3,8 @@
  * 全书图（docs/specs/story/viewer.md 输出 30、31）：默认按章节（故事线），可切到按关联（对象、主线或逐段情节、秘密、
  * 悬念四类点，悬念默认不显示）。
  */
-import {ContextMenu, Checkbox, Input, SegmentedControl} from "@notnotype/nb-ui/components";
-import type {ContextMenuItem} from "@notnotype/nb-ui/components";
+import {ContextMenu, Checkbox, Input, ViewSwitch} from "@notnotype/nb-ui/components";
+import type {ContextMenuItem, ViewSwitchOption} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import {useBook} from "../host/book";
@@ -18,6 +18,14 @@ import StoryNetwork from "../graph/StoryNetwork.vue";
 const book = useBook();
 const arrange = ref<"storyline" | "force">("storyline");
 const grain = ref<"arc" | "episode">("arc");
+const ARRANGE_OPTIONS: ViewSwitchOption[] = [
+    {value: "storyline", label: "按章节", iconClass: "i-lucide-chart-gantt"},
+    {value: "force", label: "按关联", iconClass: "i-lucide-network"},
+];
+const GRAIN_OPTIONS: ViewSwitchOption[] = [
+    {value: "arc", label: "按主线", iconClass: "i-lucide-route"},
+    {value: "episode", label: "逐段情节", iconClass: "i-lucide-list-tree"},
+];
 const TYPES = [{id: "entity", label: "对象"}, {id: "arc", label: "主线"}, {id: "episode", label: "情节"}, {id: "secret", label: "秘密"}, {id: "question", label: "悬念"}] as const;
 const hidden = ref<string[]>(["question"]);
 // 书关掉了秘密（ingest.md 输出 18）：没有这类点，类型开关与图例里也不出它。
@@ -84,9 +92,10 @@ function openNode(id: string): void {
     <div class="story-page flex flex-col" data-testid="page-book-graph">
         <div class="flex flex-wrap items-center gap-2 px-3 py-2 select-none">
             <h1 class="story-page-title mb-0">全书图 <span class="sub">截至{{ book.atLabel.value }}</span></h1>
-            <SegmentedControl v-model="arrange" size="xs" :options="[{value: 'storyline', label: '按章节'}, {value: 'force', label: '按关联'}]" aria-label="排布" />
+            <ViewSwitch size="xs" :model-value="arrange" :options="ARRANGE_OPTIONS" aria-label="排布" @update:model-value="value => (arrange = value as 'storyline' | 'force')" />
             <template v-if="arrange === 'force'">
-                <SegmentedControl v-model="grain" size="xs" :options="[{value: 'arc', label: '按主线'}, {value: 'episode', label: '逐段情节'}]" aria-label="情节的粒度" />
+                <span class="h-3.5 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
+                <ViewSwitch size="xs" :model-value="grain" :options="GRAIN_OPTIONS" aria-label="情节的粒度" @update:model-value="value => (grain = value as 'arc' | 'episode')" />
                 <button v-for="type in typeChips" :key="type.id" type="button" class="story-chip" :class="hidden.includes(type.id) ? '' : 'is-on'" :aria-pressed="!hidden.includes(type.id)" @click="toggle(type.id)">{{ type.label }}</button>
                 <Checkbox v-model="neighborhood" label="只看选中的周边" />
                 <span class="text-[length:var(--text-2xs)] text-[var(--text-secondary)]">单击选中 · 双击打开 · 右键更多 · F 只看周边</span>

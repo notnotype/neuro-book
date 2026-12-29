@@ -29,6 +29,8 @@ let chats: ExternalChats;
 let endpoint: string | null = null;
 let executable = "";
 let defaults: RuntimePick = {model: null, effort: null};
+let personas: ReadonlyMap<string, string> = new Map();
+let codexModelOverrides: Readonly<Record<string, {readonly enabled?: boolean; readonly defaultEffort?: string}>> = {};
 let mcp: ReturnType<typeof Bun.serve>;
 const reports: string[] = [];
 
@@ -38,11 +40,13 @@ const open = (): Promise<ExternalChats> => ExternalChats.open({
     env: process.env,
     executable: () => executable,
     defaults: () => defaults,
+    modelOverrides: () => codexModelOverrides,
     endpoint: () => endpoint,
     toolTimeoutSeconds: 360,
     projectNames: async () => new Map([["p1", "长夜"]]),
     projectPath: async (project) => (project === "p1" ? join(root, "book") : null),
     cancelApprovals: () => undefined,
+    persona: async (botId) => personas.get(botId) ?? null,
     waiting: () => false,
     report: (code) => void reports.push(code),
 });
@@ -55,6 +59,8 @@ beforeEach(async () => {
     await codex.behave({delayMs: 1});
     executable = codex.executable;
     defaults = {model: null, effort: null};
+    codexModelOverrides = {};
+    personas = new Map();
     // 真的 MCP 入口，凭据由被测的对话服务认；工具不在这一层测。
     const handle = createMcpEndpoint({clock: systemClock, report: () => undefined, agent: {
         project: async () => null,
@@ -162,6 +168,25 @@ describe("一轮", () => {
         }
         // 每条线程都关一次记忆，在第一句话之前。
         expect((await codex.requests("thread/memoryMode/set")).map(({params}) => (params as {mode: string}).mode)).toEqual(["disabled", "disabled", "disabled", "disabled"]);
+    }, 30_000);
+
+    test("Bot 的对话每次开与续都带着此刻的人设；人设读不出时这句话不交给引擎；普通对话不带", async () => {
+        personas = new Map([["lyra", "<persona>星璃</persona>"]]);
+        const [bot, plain] = [await chats.create(null, undefined, "codex", {botId: "lyra"}), await chats.create(null)];
+        await say(bot, "你好");
+        await say(plain, "你好");
+        await chats.stopAll();
+        chats = await open();
+        personas = new Map([["lyra", "<persona>改过的星璃</persona>"]]);
+        await say(bot, "接着说");
+        const instructions = [...await codex.requests("thread/start"), ...await codex.requests("thread/resume")].map(({params}) => String(params["developerInstructions"]));
+        expect(instructions.map((text) => /<persona>.*<\/persona>/u.exec(text)?.[0] ?? null)).toEqual(["<persona>星璃</persona>", null, "<persona>改过的星璃</persona>"]);
+        expect((await codex.requests("thread/memoryMode/set")).every(({params}) => params["mode"] === "disabled")).toBe(true);
+
+        const turns = (await codex.requests("turn/start")).length;
+        personas = new Map();
+        expect(await say(bot, "还在吗")).toMatchObject({outcome: "failed", failure: {code: "persona-unavailable"}});
+        expect(await codex.requests("turn/start")).toHaveLength(turns);
     }, 30_000);
 
     test("Codex 来问命令、补丁时都同意；要用户填写的问不了，回拒绝；认不出的不冒充同意", () => {
@@ -375,6 +400,70 @@ describe("模型与思考等级", () => {
         chats = await open();
         expect((await item(chat)).pick).toEqual({model: null, effort: null});
         expect(await say(chat, "还在吗")).toMatchObject({outcome: "completed"});
+    }, 30_000);
+
+    test("逐模型开关与单模型默认思考档覆盖在后端真实生效；全部模型被关掉时报 model-unavailable", async () => {
+        // 停用默认模型 fake-large，并将 fake-quick 的默认思考档改为 low
+        codexModelOverrides = {
+            "fake-large": {enabled: false},
+            "fake-quick": {defaultEffort: "low"},
+        };
+        const first = await chats.create(null);
+        expect(await say(first, "停用默认模型后自动切到下一可用模型")).toEqual({type: "turn-finished", outcome: "completed"});
+        expect((await item(first)).pick).toEqual({model: "fake-quick", effort: "low"});
+
+        // 重新启用 fake-large 并覆盖默认思考档为 xhigh
+        codexModelOverrides = {
+            "fake-large": {defaultEffort: "xhigh"},
+        };
+        const second = await chats.create(null);
+        expect(await say(second, "应用思考档覆盖")).toEqual({type: "turn-finished", outcome: "completed"});
+        expect((await item(second)).pick).toEqual({model: "fake-large", effort: "xhigh"});
+        expect(await handed()).toEqual([
+            ["fake-quick", "low"],
+            ["fake-large", "xhigh"],
+        ]);
+
+        // 清单非空但所有模型均被用户停用时，返回 model-unavailable
+        codexModelOverrides = {
+            "fake-large": {enabled: false},
+            "fake-quick": {enabled: false},
+            "fake-small": {enabled: false},
+        };
+        const blocked = await chats.create(null);
+        expect(await say(blocked, "全部停用")).toMatchObject({
+            outcome: "failed",
+            failure: {code: "model-unavailable"},
+        });
+    }, 30_000);
+
+    test("官方登录并发去重与停机零孤儿：跨 locate 空档并发点击只起 1 个子进程，定位期间或登录途中停机均彻底收口", async () => {
+        // 1. 并发触发 login()：跨 await locateCodex 合并为同一次运行，只拉起 1 个 codex login 子进程
+        await codex.behave({delayMs: 1, loginHoldMs: 40});
+        const [resA, resB] = await Promise.all([chats.login("codex"), chats.login("codex")]);
+        expect(resA).toEqual({ok: true});
+        expect(resB).toEqual({ok: true});
+        expect(await codex.requests("cli:login")).toHaveLength(1);
+
+        // 2. 在途登录进程遇到 stopAll()：立即终止子进程并收口，0 残留
+        await codex.behave({delayMs: 1, loginHoldMs: 60_000});
+        const inFlightLogin = chats.login("codex");
+        await waitUntil("codex login 子进程已拉起", async () => (await codex.requests("cli:login")).length === 2 || null);
+        const runningLoginPid = (await codex.requests("cli:login"))[1]!.pid;
+        expect(alive(runningLoginPid)).toBe(true);
+        await chats.stopAll();
+        expect(alive(runningLoginPid)).toBe(false);
+        expect(await inFlightLogin).toEqual({ok: false, failure: {code: "not-logged-in"}});
+
+        // 3. login() 刚进入 await locateCodex 异步空档时立刻 stopAll()：locate 返回后重检 #stopping，绝不补起孤儿进程
+        await codex.behave({delayMs: 1, loginHoldMs: 60_000});
+        chats = await open();
+        const racingLogin = chats.login("codex");
+        const stopDuringLocate = chats.stopAll();
+        const [raceOutcome] = await Promise.all([racingLogin, stopDuringLocate]);
+        expect(raceOutcome).toEqual({ok: false, failure: {code: "start-failed"}});
+        expect(await codex.requests("cli:login")).toHaveLength(2);
+        chats = await open();
     }, 30_000);
 });
 

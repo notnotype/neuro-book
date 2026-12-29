@@ -17,10 +17,12 @@
 - `edit` 的目标、`grep` 与 `glob` 的搜索根在宿主开放时收本机绝对路径；`BuiltinToolTexts` 多了 `searchRoot`，写明搜索根收哪几种写法。
 - `./kernel` 交出 `DEFAULT_CORE_SETTINGS`。
 - `SessionQueries.pathPage({leaf?, limit?})`：从指定叶子往根分页读路径，每页内仍按路径正序，`next` 是下一页的叶子。长会话可以先读最近一段，不用每次取整条 `path()`。自己实现 `SessionQueries` 的要补上这个方法。
+- `SessionApi.importHistory({entries, patch?})`（只给宿主）：把别处已经发生过的对话按原来的时刻接进会话，不开运行、不调模型；`patch` 与历史同批生效。类型 `ImportedEntry`、`ImportedStep`。随之有新的内核事件 `hostMarked`，自己逐个列出内核事件的代码要补上它。
 - `ModelRequest.params` 多了可选的 `cacheRetention`（`"none"`、`"short"`、`"long"`），按次指定提示词缓存保留期。
 
 ### 修复
 
+- 没有用量记录的回复与失败的请求（`complete` 为 `false` 又全是 0）不再当成“用了 0”：上下文估算照内容算、接着往前找，累计花费不把它们计进 `unpriced`。
 - `OmpTransport.maxHttpAttempts` 在 `openai-responses` 与 `anthropic-messages` 协议上同样按上限截断内层 HTTP 重发，不再只对 `openai-completions` 生效。
 - `buildResolution` 对配置带 `login` 标记的登录型订阅服务商按 0 美元物化（`priceKnown: true`），不再沿用目录的按量美元单价导致 `usage.cost` 为正数并误触发 `costGuard`；令牌数与 API 密钥服务商计费不变。
 

@@ -28,6 +28,11 @@ async function openAuthor(page: Page, username = "linqing"): Promise<void> {
 const titlesOf = (page: Page) => page.locator('[data-author-works-grid] [data-discover-field="title"]');
 const topOf = (page: Page, selector: string): Promise<number> => page.locator(selector).first().evaluate((element) => element.getBoundingClientRect().top);
 
+async function selectAuthorSort(page: Page, label: string): Promise<void> {
+    await page.locator("[data-author-sort]").click();
+    await page.getByRole("option", {name: label, exact: true}).click();
+}
+
 const WORKS_REQUEST = `GET ${API}/works?`;
 
 test.describe("页头与作品列表（输出 23）", () => {
@@ -105,7 +110,7 @@ test.describe("页头与作品列表（输出 23）", () => {
             await held;
             await route.fallback();
         });
-        await page.getByTestId("author-sort-words").click();
+        await selectAuthorSort(page, "字数最多");
         await expect(page.locator("[data-author-works-loading]")).toBeVisible();
         expect(await topOf(page, "[data-author-sort-slot]"), "加载中工具行不动").toBe(barTop);
         // 骨架网格与真实网格同一个起点。
@@ -120,7 +125,7 @@ test.describe("页头与作品列表（输出 23）", () => {
         expect(await titlesOf(page).allTextContents()).not.toEqual(updatedOrder);
 
         // 切回去：回到第一种顺序。
-        await page.getByTestId("author-sort-updated").click();
+        await selectAuthorSort(page, "最近更新");
         await expect(titlesOf(page).first()).toHaveText("雾港纪事");
         expect(await titlesOf(page).allTextContents()).toEqual(updatedOrder);
     });
@@ -144,7 +149,7 @@ test.describe("页头与作品列表（输出 23）", () => {
             listBlocked = false;
             return route.fulfill({status: 503, contentType: "application/json", body: JSON.stringify({error: "unavailable", message: ""})});
         });
-        await page.getByTestId("author-sort-words").click();
+        await selectAuthorSort(page, "字数最多");
         await expect(page.locator("[data-author-works-error]")).toBeVisible();
         await expect(page.locator("[data-author-name]")).toHaveText("林青");
         await page.locator("[data-author-works-retry]").click();

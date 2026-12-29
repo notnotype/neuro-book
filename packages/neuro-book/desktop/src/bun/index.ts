@@ -92,7 +92,7 @@ const TRAY_OPEN = "nbook.tray.open";
 const TRAY_QUIT = "nbook.tray.quit";
 /** 托盘图标在 100% 缩放下的边长；按建图标那一刻主显示器的缩放比例放大，之后不随缩放重建（已知限制）。 */
 const TRAY_ICON_PX = 16;
-/** 产品窗口最小尺寸的窗口过程（`win32.ts` 运行时编译它，见源码开头）。 */
+/** 窗口外框纠偏与产品窗口最小尺寸共用的窗口过程（`win32.ts` 运行时编译它，见源码开头）。 */
 const minSizeSource = join(PATHS.RESOURCES_FOLDER, "app", "min-size.c");
 /**
  * 页面能自己画标题栏的 WebView2 最低主版本：WebView2 的非客户区支持（CSS `app-region` 成为系统标题栏命中）从 123 起才有，
@@ -386,10 +386,10 @@ async function main(): Promise<void> {
         else if (url.protocol === "http:" || url.protocol === "https:") Utils.openExternal(url.href);
     };
 
-    /** 窗口的图标（所有窗口）与无标题栏窗口的样式（输出 10）；没做成的写日志，窗口照常可用。 */
+    /** 窗口的图标（所有窗口）与无标题栏窗口的样式及 WM_NCCALCSIZE 纠偏（输出 10）；没做成的写日志，窗口照常可用。 */
     const adoptWindow = (win: BrowserWindow, label: WindowId | string, frame: boolean): void => {
         const hwnd = win.ptr as Pointer | null;
-        const problems = [...(frame ? adoptCustomFrame(hwnd) : []), ...setWindowIcon(hwnd, iconFile)];
+        const problems = [...(frame ? adoptCustomFrame(hwnd, minSizeSource) : []), ...setWindowIcon(hwnd, iconFile)];
         if (problems.length > 0) log(`desktop.frame.adopt-failed window=${String(label)} ${problems.join("; ")}`);
     };
 

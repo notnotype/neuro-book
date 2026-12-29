@@ -1,21 +1,20 @@
 ---
-标签: [state:local, state:inject]
+标签: [state:inject]
 别名: ["派出去的活", "Work tray"]
 ---
 
 # AgentWorkTray
 
-bot 主对话里输入框上面“派出去的活”那一条（docs/specs/agent/conversation.md 输出 83）：收着是一行汇总，点开是清单，点一件是“看一件”（经过、结果、动作）。纯视图：活、状态、经过的字与能做的动作都由宿主算好交进来，组件只画、只发动作（`AgentViewAction` 的 `work.*`）。停靠区（`AgentDock`）由 `AgentConversationView` 放进 `dock` 插槽，画在汇总下面。
+bot 聊天里输入框上方安静的一行待处理与派活汇总（docs/specs/agent/conversation.md 输出 83）：平时只占一行（如“1 件等你 · 2 件在做”），与正文和输入框同宽居中；不再自带展开清单、看一件与就地追问，这三项统一由 [`AgentDelegates`](AgentDelegates.md) 接管。纯视图：活与状态由宿主给，这里只画一行汇总、发 `work.toggle` / `work.show` / `work.dismiss`，并在需要就地作答时在 `dock` 插槽里展开停靠区（[`AgentDock`](../wizard/AgentDock.md)）。
 
 ## 布局与交互
 
-- 外形是贴着输入框的一张卡（圆角同输入框、细边、轻阴影），左右与输入框对齐，限高（视图高的一半），里面自己滚。
-- **汇总**（`data-work-summary`，一个按钮占满一行）：按 `wait`、`run`、`fail` 写“N 件等你”“N 件在做”“N 件没成”，各带状态图标（等你是举手、警示色；在做是转圈、强调色；没成是感叹号、危险色），为 0 的不写；都不在等、不在做时写“N 件都完了”，右边一个“收走”（`data-work-dismiss`，发 `work.dismiss`）。最右是展开收起的箭头。点汇总发 `work.toggle`。`dismissed` 为真时汇总不画（停靠区照画）。
-- **停靠区**（插槽 `dock`）：在汇总下面，内容、作答与焦点都是 `AgentDock` 自己的。看一件时不画（审批卡高，会把经过挤出卡外），看的正是等你的那件时照画；汇总里的“N 件等你”一直在。
-- **清单**（`open` 为真、没有 `detail`）：一件一行（`data-work-row`，按钮）：状态图标、标题、第二行（`line`，没成是危险色、等你是警示色）、右边的时间。没做完的在前（宿主排好），做完的多于 2 件时收进“做完的 N 件”（`data-work-done-more`，点了展开，组件自己记）。点一行发 `work.show`。
-- **看一件**（`detail` 不为 null）：头是返回（发 `work.show` null）、标题、状态与时间；右边“在会话里看”（`actions.viewInSessions` 为真才有）与“打开会话”（`actions.openSession`）。正文是经过（`steps`：最早的在上，一条一个点，在做的那一条点是强调色并写 `data-step-now`，失败的写 `data-step-failed`、淡危险色；你的追问与它的回复用正文色；还在读时写“正在读经过…”，没有时写“还没有经过”），下面是结果（`result`）。最下面是动作：在做时“停掉”，没成“再试一次”、停掉“接着做”（`actions.again`）；`busy` 时按钮转圈、不能点；`problem` 写在动作上面（危险色）。
-- 换画面（汇总 ↔ 清单 ↔ 看一件）时内容淡入（`--motion-fast`）；减少动效时直接换。
-- 焦点：进“看一件”时焦点到返回按钮；返回时回到清单里那一行（找不到时到汇总）。
+- 外形是贴着输入框上方的一行浅底细边条（高 36px，无重投影、无卡套卡），宽封顶与正文及输入框对齐（`var(--acv-column-max, 780px)`），窄至 300px 时预览文字先截断，件数完整保留。
+- **汇总**（`data-work-summary`，整行按钮）：依次写“N 件等你”“N 件在做”“N 件没成”（以 `·` 分隔），为 0 的不写；主对话自身的待处理数经 `extraWaiting` 合并进“N 件等你”，不在输入框上方叠两行；都不在等、不在做时写“N 件都完了”，右边一个“收走”（`data-work-dismiss`，发 `work.dismiss`）。`dismissed` 为真且没有任何等你处理的事项时不画这一行。
+- **点一行去哪里**：
+  - `inlineExpandable` 为真（存在选择题、模式切换、单次非改稿/非设定审批，或主对话自身审批）时：发出 `work.toggle {open: !inlineOpen}`，由对话视图就地展开或收起停靠区；
+  - `inlineExpandable` 为假（等你处理的是派出去的改稿/设定入库，或只有进行中/已完成/失败的活）时：发出 `work.show {id}`（优先第一件在等的活，或唯一一件未完成的活，否则 `null` 打开委托单清单），由宿主进入委托单。
+- **就地停靠区**（插槽 `dock`）：仅在 `inlineOpen` 为真时画在原位取代汇总行，由卡片头自身的收起按钮承担折叠，避免同时出现两枚收起按钮。
 
 ## 数据
 
@@ -23,6 +22,14 @@ bot 主对话里输入框上面“派出去的活”那一条（docs/specs/agent
 type AgentWorkTrayProps = {
     tray: AgentWorkTrayView;
     locale?: AgentLocale;
+    /** 主对话自身（非子代理）挂着的待处理件数，并进“N 件等你”。默认 0。 */
+    extraWaiting?: number;
+    /** 最紧要一件等你处理的事的简短预览。默认空串。 */
+    preview?: string;
+    /** 点击是就地展开停靠区（true）还是进入委托单（false）。默认 false。 */
+    inlineExpandable?: boolean;
+    /** 就地停靠区是否展开着。默认 false。 */
+    inlineOpen?: boolean;
 };
 
 type AgentWorkTrayEmits = {
@@ -30,23 +37,23 @@ type AgentWorkTrayEmits = {
 };
 
 type AgentWorkTraySlots = {
-    /** 停靠区（AgentDock），画在汇总下面。 */
+    /** 展开的就地停靠区（AgentDock）。 */
     dock?(): unknown;
 };
 ```
 
-类型 `AgentWorkTrayView`、`AgentWorkView`、`AgentWorkDetailView`、`AgentWorkStepView` 见 `src/types.ts`。根上写 `data-work-tray` 与 `data-work-tray-state`（`summary`、`list`、`item`）。
+根上写 `data-work-tray` 与 `data-work-tray-state`（`summary`、`inline`）。
 
 ## 状态
 
-- 一件都没有时宿主不画它（`AgentConversationView` 只在有活时放）。
-- 经过还在读、读不到（宿主只给当前一步）、没有结果：见上。
+- 一件活都没有时宿主不画它（`AgentConversationView` 改画 `AgentDock`）。
+- 悬停改变背景与边框色，使用 `--motion-fast` 与 `--ease-layout` 过渡；不做位移动效。
 
 ## 不支持
 
-- 不自己算状态、时间与经过的字（宿主按 docs/specs/agent/conversation.md 输出 83、84 写）。
-- 不画消息流里的“派出去 N 件活”折叠行。
+- 不在托盘内展开活的清单、看一件的经过或就地追问（统一由 `AgentDelegates` 承接）。
+- 不画消息流里的“派出去 N 路”批活折叠条。
 
 ## 隐藏通道理由
 
-`state:inject`：翻译端口（`provideAgentText`）。`state:local`：“做完的 N 件”展开着没有；返回时要把焦点给哪一行。
+`state:inject`：翻译端口（`provideAgentText`）。

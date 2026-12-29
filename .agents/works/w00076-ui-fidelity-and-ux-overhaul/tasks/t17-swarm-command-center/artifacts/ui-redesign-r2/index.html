@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蜂群总控台 UI 融合定稿 R2（S05 + S02 + S09 与全 9 席精华）</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-style: normal;
+  }
+  em, i { font-style: normal; }
+  .r2-shell {
+    width: 100%;
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 12px 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .r2-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .r2-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-md, 8px);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .r2-btn:hover { background: var(--bg-hover); }
+  .r2-stage {
+    width: 100%;
+    height: max(780px, calc(100vh - 168px));
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+  }
+  .r2-stage > [data-nbdev-embed],
+  .r2-stage iframe {
+    width: 100% !important;
+    height: 100% !important;
+    border: 0 !important;
+    display: block;
+  }
+  .r2-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .r2-table th, .r2-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--divider);
+    vertical-align: top;
+  }
+  .r2-table th {
+    color: var(--text-secondary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body class="antialiased">
+<main class="r2-shell">
+  <section
+    data-nbdev-question="swarm-ui-r2-approve"
+    data-nbdev-type="single"
+    data-nbdev-layout="ribbon"
+    data-nbdev-options="approve:锁定 R2 定稿，进入 Stage 2 真机还原实装|polish:按我的意见再精修一轮 R2"
+    data-nbdev-recommend="approve"
+    class="flex flex-col gap-2.5"
+  >
+    <h2>蜂群总控台 R2 融合定稿：是否锁定此稿进入 Stage 2 真机还原实装？</h2>
+    <p data-nbdev-desc>推荐锁定进入实装：以 S05 并行泳道 + 1:1 总装站台为主骨架，合一 S02 走廊贝塞尔因果连线与 S09 瑞士纸墨贴底指挥条，内置运行中 / 全待命 / 初期无图三种数据态与 0ms 瞬切对照；有局部微调请直接点底部「标注」框选或写「补一句」。</p>
+
+    <div class="r2-toolbar" data-nbdev-skip>
+      <div>
+        <strong style="color: var(--text-main);">试玩提示：</strong>
+        悬停或点任意泳道条看双向因果连线与宽幅检视抽屉（抽屉内 `Space` 0ms 瞬切、`↑/↓` 连翻 12 席）· 顶部可切「并行泳道 / 视觉展板 / 四级架构」与三种真实数据态 · `⌘K` 聚焦底部悬浮指挥条
+      </div>
+      <button type="button" class="r2-btn" id="btn-fullscreen">
+        <span data-nb-icon="expand"></span>全屏试玩 R2
+      </button>
+    </div>
+
+    <div class="r2-stage">
+      <div data-nbdev-embed="r2/index.html" data-height="860" data-title="蜂群总控台 R2 融合定稿"></div>
+    </div>
+  </section>
+
+  <details data-nbdev-archive>
+    <summary>附：9 席部件来源表与 R2 签名状态转移清单（只作记录参考，不需要答）</summary>
+    <div class="px-4 pb-4 pt-2 flex flex-col gap-4">
+      <table class="r2-table">
+        <thead>
+          <tr><th>部件</th><th>来源席位</th><th>保留并统一转译</th><th>舍弃（防重复堆砌）</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>6 战队并行泳道 + 1:1 总装站台</td><td><strong>S05（主骨架）</strong></td><td>四阶段水平推进条 + 内进度底色 + 右端对齐总装站台与终审合入闸门</td><td>阶段模板序号、抽屉重复插嘴框、原语独占整页</td></tr>
+          <tr><td>走廊感知 SVG 贝塞尔因果连线与微缩图</td><td><strong>S02（因果合一）</strong></td><td>直接叠加主泳道，常态极淡、悬停/选中高亮整条因果链与眉栏人话解读，已交稿节点嵌 2× 缩略帧</td><td>另开第二张割裂 DAG 图、下半屏固定腰斩检视区</td></tr>
+          <tr><td>瑞士纸墨留白与贴底唯一指挥条</td><td><strong>S09（美学与输入）</strong></td><td>暖宣纸三层明度 + 衬线标题 + 贴底居中毛玻璃指挥条（⌘K 聚焦，自动绑定当前代理或全局）</td><td>独立依赖分视图、主画布顶部原位撑开推跳</td></tr>
+          <tr><td>16:10 宽幅 0ms 瞬切审片舞台</td><td>S04</td><td>右侧检视抽屉内置双预挂 visibility 0ms 瞬切（Space）+ 并排对照 + 一键扩宽审片</td><td>底部重复胶片轨、自写灯箱抢返回键</td></tr>
+          <tr><td>免关抽屉 12 席连翻控制</td><td>S03</td><td>抽屉顶栏 ↑/↓ 与席位计数，不关抽屉直翻全部 12 席</td><td>常驻 294px 左目录（防双侧栏）</td></tr>
+          <tr><td>大画幅「视觉展板」次级视角</td><td>S01</td><td>顶栏 ViewSwitch 一键集中看已交稿 2× 实拍大卡，无图态出直白引导不画空框</td><td>画廊抢占首屏默认位</td></tr>
+          <tr><td>原语申购双分组轻浮层</td><td>S06</td><td>顶栏微胶囊展开，区分待拍板（可点）与待审计验重（禁用带原因）</td><td>六部门大卡墙重复主视图</td></tr>
+          <tr><td>单行直白态势摘要</td><td>S07</td><td>顶栏下方单行直白概况，悬停节点原地切换为因果人话解读</td><td>三栏大横幅与文艺生造词</td></tr>
+          <tr><td>抽屉底安静 L2 工程标签与四级架构</td><td>S08</td><td>文件写权/切片/审计条款收折于抽屉底标签，顶栏可切四级架构</td><td>永久左右分屏压缩泳道横幅</td></tr>
+        </tbody>
+      </table>
+
+      <table class="r2-table">
+        <thead>
+          <tr><th>状态转移（From → To）</th><th>触发</th><th>动效 / 0ms</th><th>属性与令牌</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>泳道常态 ↔ 因果链双向聚焦</td><td>用户悬停/选中</td><td>动画（可折返）</td><td>opacity / border-color / stroke（--motion-fast 90ms）</td></tr>
+          <tr><td>右侧检视抽屉收起 ↔ 680px ↔ 1060px 扩宽</td><td>用户点击/Esc</td><td>动画（右缘来回可折返）</td><td>transform / width / opacity（--motion-move 280ms / --motion-dialog-leave 260ms）</td></tr>
+          <tr><td>底栏指挥条展开回执/目标菜单 + 原地状态字</td><td>用户点击/发送</td><td>动画（就近展开）</td><td>opacity / transform（--motion-fast 90ms）</td></tr>
+          <tr><td>16:10 舞台定案原稿 ↔ 2× 真机图</td><td>Space / 点击</td><td><strong>刻意 0ms 瞬切</strong></td><td>visibility（双图预挂零闪烁）</td></tr>
+          <tr><td>主视角切换 / 三种数据态切换 / 抽屉 ↑↓ 连翻</td><td>用户点击/方向键</td><td><strong>刻意 0ms 瞬切</strong></td><td>0px 相邻位移，无叠影</td></tr>
+          <tr><td>5 秒后台轮询刷新</td><td>数据到达</td><td><strong>刻意 0ms 静默更新</strong></td><td>仅原地改时间戳与状态点，绝不重排或抢焦点</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<script>
+(function () {
+  document.getElementById("btn-fullscreen")?.addEventListener("click", () => {
+    if (window.nbdev && window.nbdev.stage && typeof window.nbdev.stage.openFullscreen === "function") {
+      window.nbdev.stage.openFullscreen("r2/index.html", "蜂群总控台 R2 融合定稿");
+    } else {
+      window.open("r2/index.html", "_blank", "noopener");
+    }
+  });
+  function syncTheme(theme) {
+    if (theme === "dark" || theme === "light") {
+      document.documentElement.dataset.nbAppearance = theme;
+    }
+  }
+  if (window.nbdev?.context?.theme) syncTheme(window.nbdev.context.theme);
+  window.nbdev?.onContextChange?.((ctx) => { if (ctx?.theme) syncTheme(ctx.theme); });
+})();
+</script>
+</body>
+</html>

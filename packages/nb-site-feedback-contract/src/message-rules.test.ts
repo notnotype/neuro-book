@@ -5,11 +5,20 @@
 
 import {describe, expect, it} from "bun:test";
 
+import {ISSUE_BATCH_V2, ISSUE_CATEGORIES, ISSUE_MAX_BYTES} from "./limits";
 import {issueBatchShape, issueDraftIssue, issueReportIssues, messageDraftIssue, messageIssues} from "./message-rules";
 import type {Issue} from "./rules";
 
 const ENVIRONMENT = {appVersion: "0.19.0", channel: "stable", form: "desktop", os: "linux", locale: "zh-CN"};
 const REPORT = {reportId: "r".repeat(22), tool: "canon_read", issue: "返回的版本与说明对不上", profile: "nbook.main", environment: ENVIRONMENT};
+const REPORT_V2 = {
+    ...REPORT,
+    category: "canon" as const,
+    errorCode: "version-mismatch",
+    expected: "返回最新修订版本",
+    steps: "1. 读取条目\n2. 对比返回值与说明",
+    recentErrors: [{tool: "canon.chapters", code: "not-found", ageSec: 12}],
+};
 const MESSAGE = {format: 1, messageId: "m".repeat(22), category: "problem", title: "标题", body: "正文"};
 
 function list(issues: Issue[]): string[] {
@@ -17,9 +26,11 @@ function list(issues: Issue[]): string[] {
 }
 
 describe("报告整批的外壳（protocol 输出 14）", () => {
-    it("合格", () => {
+    it("合格：format 1 至多 16 份，format 2 至多 6 份", () => {
         expect(issueBatchShape({format: 1, reports: [REPORT]})).toBeNull();
         expect(issueBatchShape({format: 1, reports: Array.from({length: 16}, () => REPORT)})).toBeNull();
+        expect(issueBatchShape({format: 2, reports: [REPORT_V2]})).toBeNull();
+        expect(issueBatchShape({format: 2, reports: Array.from({length: ISSUE_BATCH_V2.max}, () => REPORT_V2)})).toBeNull();
     });
 
     it("请求体不是对象时路径为空串（field 为 null）", () => {
@@ -28,12 +39,13 @@ describe("报告整批的外壳（protocol 输出 14）", () => {
 
     it.each([
         ["format 缺", {reports: [REPORT]}, "format"],
-        ["format 不是认识的版本", {format: 2, reports: [REPORT]}, "format"],
+        ["format 不是认识的版本", {format: 3, reports: [REPORT]}, "format"],
         ["format 不是数字", {format: "1", reports: [REPORT]}, "format"],
         ["reports 缺", {format: 1}, "reports"],
         ["reports 不是数组", {format: 1, reports: {}}, "reports"],
         ["reports 为空", {format: 1, reports: []}, "reports"],
-        ["reports 17 项", {format: 1, reports: Array.from({length: 17}, () => REPORT)}, "reports"],
+        ["format 1 的 reports 17 项", {format: 1, reports: Array.from({length: 17}, () => REPORT)}, "reports"],
+        ["format 2 的 reports 7 项", {format: 2, reports: Array.from({length: ISSUE_BATCH_V2.max + 1}, () => REPORT_V2)}, "reports"],
         ["外壳有不认识的字段", {format: 1, reports: [REPORT], extra: 1}, "extra"],
     ])("%s", (_name, body, field) => {
         expect(issueBatchShape(body)?.path).toBe(field);
@@ -70,6 +82,85 @@ describe("一份报告（protocol 报告表）", () => {
 
     it("多余的键、缺的键各报一处，路径带前缀", () => {
         expect(list(issueReportIssues({...REPORT, extra: 1, tool: undefined}, "reports.1"))).toEqual(["reports.1.extra:unknown_field", "reports.1.tool:missing"]);
+    });
+
+    it("format 1 拒收 format 2 才有的字段（严格向后兼容）", () => {
+        expect(list(issueReportIssues(REPORT_V2, "reports.0", 1))).toContain("reports.0.category:unknown_field");
+    });
+});
+
+describe("一份 format 2 报告（protocol 报告表与输出 23）", () => {
+    it("合格：仅必填项、或带全量可选结构化字段", () => {
+        expect(issueReportIssues({...REPORT, category: "tool"}, "reports.0", 2)).toEqual([]);
+        expect(issueReportIssues(REPORT_V2, "reports.0", 2)).toEqual([]);
+        for (const category of ISSUE_CATEGORIES) expect(issueReportIssues({...REPORT, category}, "reports.0", 2)).toEqual([]);
+    });
+
+    it("category 必填且只在 9 项枚举内", () => {
+        expect(list(issueReportIssues(REPORT, "reports.0", 2))).toEqual(["reports.0.category:missing"]);
+        expect(list(issueReportIssues({...REPORT, category: "unknown"}, "reports.0", 2))).toEqual(["reports.0.category:pattern"]);
+        expect(list(issueReportIssues({...REPORT, category: 1}, "reports.0", 2))).toEqual(["reports.0.category:type"]);
+    });
+
+    it("边界：issue 2000、errorCode 64、expected 500、steps 800 个四字节码点合格，多一个不合格，空串不合格", () => {
+        expect(issueReportIssues({
+            ...REPORT,
+            category: "tool",
+            issue: "𝄞".repeat(2000),
+            errorCode: "𝄞".repeat(64),
+            expected: "𝄞".repeat(500),
+            steps: "𝄞".repeat(800),
+            recentErrors: Array.from({length: 5}, () => ({tool: "𝄞".repeat(64), code: "𝄞".repeat(64), ageSec: 86400})),
+        }, "reports.0", 2)).toEqual([]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", issue: "𝄞".repeat(2001)}, "reports.0", 2))).toEqual(["reports.0.issue:too_long"]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", errorCode: "x".repeat(65)}, "reports.0", 2))).toEqual(["reports.0.errorCode:too_long"]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", expected: "x".repeat(501)}, "reports.0", 2))).toEqual(["reports.0.expected:too_long"]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", steps: "x".repeat(801)}, "reports.0", 2))).toEqual(["reports.0.steps:too_long"]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", errorCode: "", expected: "", steps: ""}, "reports.0", 2))).toEqual([
+            "reports.0.errorCode:too_short",
+            "reports.0.expected:too_short",
+            "reports.0.steps:too_short",
+        ]);
+    });
+
+    it("recentErrors 校验：0 到 5 项、字段完整、ageSec 为 0..86400 整数、拒收多余键", () => {
+        expect(issueReportIssues({...REPORT, category: "tool", recentErrors: []}, "reports.0", 2)).toEqual([]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", recentErrors: "bad"}, "reports.0", 2))).toEqual(["reports.0.recentErrors:type"]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", recentErrors: Array.from({length: 6}, () => ({tool: "read", code: "err", ageSec: 0}))}, "reports.0", 2))).toEqual([
+            "reports.0.recentErrors:out_of_range",
+        ]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", recentErrors: [{tool: "read", code: "err", ageSec: -1, args: "leak"}]}, "reports.0", 2))).toEqual([
+            "reports.0.recentErrors.0.args:unknown_field",
+            "reports.0.recentErrors.0.ageSec:out_of_range",
+        ]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", recentErrors: [{tool: "read", code: "err", ageSec: 1.5}]}, "reports.0", 2))).toEqual([
+            "reports.0.recentErrors.0.ageSec:type",
+        ]);
+        expect(list(issueReportIssues({...REPORT, category: "tool", recentErrors: [{tool: "read", code: "err", ageSec: 86401}]}, "reports.0", 2))).toEqual([
+            "reports.0.recentErrors.0.ageSec:out_of_range",
+        ]);
+    });
+
+    it("装得下（protocol 输出 23）：最坏 3 字节汉字与 4 字节码点写满一整批（6 份），紧凑 UTF-8 JSON 均严格小于 ISSUE_MAX_BYTES（128 KiB）", () => {
+        const makeMax = (char: string) => ({
+            reportId: "r".repeat(64),
+            tool: char.repeat(64),
+            issue: char.repeat(2000),
+            category: "provider" as const,
+            errorCode: char.repeat(64),
+            expected: char.repeat(500),
+            steps: char.repeat(800),
+            recentErrors: Array.from({length: 5}, () => ({tool: char.repeat(64), code: char.repeat(64), ageSec: 86400})),
+            profile: "a".repeat(64),
+            environment: {appVersion: "1.2.3-canary.1234567890123456789", channel: "preview" as const, form: "desktop" as const, os: "windows" as const, locale: "zh-CN" as const},
+        });
+        for (const char of ["汉", "𝄞"]) {
+            const batch = {format: 2 as const, reports: Array.from({length: ISSUE_BATCH_V2.max}, () => makeMax(char))};
+            expect(issueBatchShape(batch)).toBeNull();
+            for (const [index, item] of batch.reports.entries()) expect(issueReportIssues(item, `reports.${index}`, 2)).toEqual([]);
+            const bytes = Buffer.byteLength(JSON.stringify(batch), "utf8");
+            expect(bytes).toBeLessThan(ISSUE_MAX_BYTES);
+        }
     });
 });
 
@@ -136,13 +227,26 @@ describe("应用一侧判草稿（messages.md 输入一节）", () => {
     });
 });
 
-describe("应用一侧判报告的两个字段（issue-reports.md 输入一节）", () => {
-    it("工具名 1 到 64 个码点，简述 1 到 500 个码点，都按去掉首尾空白后算", () => {
-        expect(issueDraftIssue({tool: "canon_read", issue: "对不上"})).toBeNull();
-        expect(issueDraftIssue({tool: ` ${"x".repeat(64)} `, issue: ` ${"𝄞".repeat(500)} `})).toBeNull();
-        expect(issueDraftIssue({tool: "x".repeat(65), issue: "a"})).toBe("invalid-tool");
-        expect(issueDraftIssue({tool: "  ", issue: "a"})).toBe("invalid-tool");
-        expect(issueDraftIssue({tool: "t", issue: "x".repeat(501)})).toBe("invalid-issue");
-        expect(issueDraftIssue({tool: "t", issue: " \n "})).toBe("invalid-issue");
+describe("应用一侧判报告的字段（issue-reports.md 输入一节）", () => {
+    it("tool 1..64、category 9 项枚举、issue 1..2000、可选 errorCode 64 / expected 500 / steps 800（按去掉首尾空白后的码点算）", () => {
+        expect(issueDraftIssue({tool: "canon_read", category: "canon", issue: "对不上"})).toBeNull();
+        expect(issueDraftIssue({
+            tool: ` ${"x".repeat(64)} `,
+            category: "tool",
+            issue: ` ${"𝄞".repeat(2000)} `,
+            errorCode: ` ${"e".repeat(64)} `,
+            expected: ` ${"𝄞".repeat(500)} `,
+            steps: ` ${"𝄞".repeat(800)} `,
+        })).toBeNull();
+        expect(issueDraftIssue({tool: "t", category: "other", issue: "x", errorCode: "  ", expected: "", steps: "\n"})).toBeNull();
+        expect(issueDraftIssue({tool: "x".repeat(65), category: "tool", issue: "a"})).toBe("invalid-tool");
+        expect(issueDraftIssue({tool: "  ", category: "tool", issue: "a"})).toBe("invalid-tool");
+        expect(issueDraftIssue({tool: "t", category: "bad", issue: "a"})).toBe("invalid-category");
+        expect(issueDraftIssue({tool: "t", category: "tool", issue: "x".repeat(2001)})).toBe("invalid-issue");
+        expect(issueDraftIssue({tool: "t", category: "tool", issue: " \n "})).toBe("invalid-issue");
+        expect(issueDraftIssue({tool: "t", category: "tool", issue: "a", errorCode: "x".repeat(65)})).toBe("invalid-error-code");
+        expect(issueDraftIssue({tool: "t", category: "tool", issue: "a", expected: "x".repeat(501)})).toBe("invalid-expected");
+        expect(issueDraftIssue({tool: "t", category: "tool", issue: "a", steps: "x".repeat(801)})).toBe("invalid-steps");
+        expect(issueDraftIssue({tool: "t", category: "tool", issue: "a", steps: "\uD800"})).toBe("invalid-steps");
     });
 });

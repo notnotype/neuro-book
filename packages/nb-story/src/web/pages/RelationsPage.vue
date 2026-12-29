@@ -4,8 +4,8 @@
  * 图里搜名字。单击一个点只选中它；双击、Enter 或右键菜单打开人物卡（人物，停在关系页签）或连线说明；F 或右键菜单
  * 切换“只看周边”。右侧抽屉已经开着时，跟着选中的点换内容。
  */
-import {ContextMenu, Checkbox, Input, Select, IconButton, Popover, SegmentedControl, Slider} from "@notnotype/nb-ui/components";
-import type {ContextMenuItem} from "@notnotype/nb-ui/components";
+import {ContextMenu, Checkbox, Input, Select, IconButton, Popover, Slider} from "@notnotype/nb-ui/components";
+import type {ContextMenuItem, SelectOption} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import type {EntityKind} from "../../core/dataset";
@@ -26,6 +26,12 @@ const KIND_GROUPS: ReadonlyArray<{id: string; label: string; kinds: EntityKind[]
     {id: "task", label: "任务", kinds: ["task"]},
 ];
 const LAYERS = [{id: "relation", label: "关系说法"}, {id: "co", label: "同场"}, {id: "know", label: "认知"}] as const;
+const LAYOUT_OPTIONS: SelectOption[] = [
+    {value: "force", label: "力导向", iconClass: "i-lucide-sparkles"},
+    {value: "concentric", label: "同心", iconClass: "i-lucide-target"},
+    {value: "circle", label: "环形", iconClass: "i-lucide-circle"},
+    {value: "stress", label: "应力", iconClass: "i-lucide-waypoints"},
+];
 
 // 控件的选择（类别、连线层、门槛、排版、只看周边、无名角色）存在浏览器偏好里，刷新、换书后仍是这样（反馈 4）。
 const saved = readRelationsView();
@@ -131,7 +137,9 @@ function onSelect(id: string, via: "click" | "menu"): void {
                 </div>
             </Popover>
             <span class="text-[var(--text-secondary)]">排版</span>
-            <SegmentedControl v-model="layout" size="xs" :options="[{value: 'force', label: '力导向'}, {value: 'concentric', label: '同心'}, {value: 'circle', label: '环形'}, {value: 'stress', label: '应力'}]" aria-label="排版方式" />
+            <div class="w-28">
+                <Select :model-value="layout" size="sm" :options="LAYOUT_OPTIONS" aria-label="排版方式" data-testid="relations-layout" @update:model-value="value => (layout = value as GraphLayout)" />
+            </div>
             <IconButton size="xs" icon-class="i-lucide-refresh-cw" aria-label="重新排版" title="重新排版" @click="relayoutKey += 1" />
             <Checkbox v-model="neighborhood" label="只看选中的周边" />
             <Checkbox v-model="strongOnly" label="只画最强的线" title="每个点只留它最强的三条线，图上的线少一些" data-testid="strong-only" />

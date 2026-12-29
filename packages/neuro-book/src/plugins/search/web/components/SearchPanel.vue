@@ -5,8 +5,8 @@
  * - 严格遵守 L1 语义令牌与双轴表面模型：内部全部为纯不透明纸墨色阶，零嵌套模糊、零左边框色条、零中文斜体、零 Tab 彩色上边框；
  * - 窄屏（容器宽 `<= 720px`，含 `600px` 与 `390px`）自动收折为「单栏列表 ⇄ 单栏三段语境详情（带返回按钮）」。
  */
-import {Button, DropdownMenu, SegmentedControl} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData, SegmentedControlOption} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, FilterBar} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, FilterBarOption} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onMounted, ref, useId, watch} from "vue";
 
 import {
@@ -81,17 +81,17 @@ watch(() => c.value.replaceMode.value, (enabled) => {
     }
 });
 
-const domainOptions = computed<SegmentedControlOption[]>(() => [
-    {value: "all", label: text("ui.domainAll"), count: c.value.domainCounts.value.all, testId: "search-domain-all"},
-    {value: SEARCH_DOMAIN_CHAPTERS, label: text("ui.domainChapters"), count: c.value.domainCounts.value.chapters, testId: "search-domain-chapters"},
-    {value: SEARCH_DOMAIN_ENTITIES, label: text("ui.domainEntities"), count: c.value.domainCounts.value.entities, testId: "search-domain-entities"},
-    {value: SEARCH_DOMAIN_BEATS, label: text("ui.domainBeats"), count: c.value.domainCounts.value.beats, testId: "search-domain-beats"},
+const domainOptions = computed<FilterBarOption[]>(() => [
+    {value: "all", label: text("ui.domainAll"), iconClass: "i-lucide-layout-grid", count: c.value.domainCounts.value.all, testId: "search-domain-all"},
+    {value: SEARCH_DOMAIN_CHAPTERS, label: text("ui.domainChapters"), iconClass: "i-lucide-book-open", count: c.value.domainCounts.value.chapters, testId: "search-domain-chapters"},
+    {value: SEARCH_DOMAIN_ENTITIES, label: text("ui.domainEntities"), iconClass: "i-lucide-library", count: c.value.domainCounts.value.entities, testId: "search-domain-entities"},
+    {value: SEARCH_DOMAIN_BEATS, label: text("ui.domainBeats"), iconClass: "i-lucide-git-branch", count: c.value.domainCounts.value.beats, testId: "search-domain-beats"},
 ]);
 
-const quoteOptions = computed<SegmentedControlOption[]>(() => [
-    {value: "all", label: text("ui.quoteAll"), testId: "search-quote-all"},
-    {value: "inside-quotes", label: text("ui.quoteInside"), testId: "search-quote-inside"},
-    {value: "outside-quotes", label: text("ui.quoteOutside"), testId: "search-quote-outside"},
+const quoteOptions = computed<FilterBarOption[]>(() => [
+    {value: "all", label: text("ui.quoteAll"), iconClass: "i-lucide-align-left", testId: "search-quote-all"},
+    {value: "inside-quotes", label: text("ui.quoteInside"), iconClass: "i-lucide-quote", testId: "search-quote-inside"},
+    {value: "outside-quotes", label: text("ui.quoteOutside"), iconClass: "i-lucide-book-open-text", testId: "search-quote-outside"},
 ]);
 
 const matchOptionItems = computed<DropdownMenuItemData[]>(() => [
@@ -859,28 +859,31 @@ function onJumpChapter(chapterId: string): void {
                 </div>
             </div>
 
-            <!-- 第二行：三域分段胶囊 + 平铺式引号语境切换（方案乙吸收项） + 分卷筛选 -->
+            <!-- 第二行：命中域单行浮纸筛选（0 条隐藏）+ 引号语境单行筛选 + 分卷筛选 -->
             <div class="search-panel__filter-row">
-                <SegmentedControl
-                    size="sm"
-                    :wrap="true"
-                    :aria-label="text('ui.domainsLabel')"
-                    :model-value="c.activeDomain.value"
-                    :options="domainOptions"
-                    data-search-domain-tabs
-                    @update:model-value="onDomainUpdate"
-                />
+                <div class="search-panel__domain-wrap">
+                    <FilterBar
+                        size="sm"
+                        hide-empty
+                        :aria-label="text('ui.domainsLabel')"
+                        :model-value="c.activeDomain.value"
+                        :options="domainOptions"
+                        data-search-domain-tabs
+                        @update:model-value="onDomainUpdate"
+                    />
+                </div>
 
                 <div class="search-panel__scope-group">
-                    <SegmentedControl
-                        size="sm"
-                        :wrap="true"
-                        :aria-label="text('ui.quoteModeLabel')"
-                        :model-value="c.quoteMode.value"
-                        :options="quoteOptions"
-                        data-search-quote-tabs
-                        @update:model-value="onQuoteUpdate"
-                    />
+                    <div class="search-panel__quote-wrap">
+                        <FilterBar
+                            size="sm"
+                            :aria-label="text('ui.quoteModeLabel')"
+                            :model-value="c.quoteMode.value"
+                            :options="quoteOptions"
+                            data-search-quote-tabs
+                            @update:model-value="onQuoteUpdate"
+                        />
+                    </div>
 
                     <DropdownMenu
                         v-if="c.availableVolumes.value.length > 0"
@@ -1787,15 +1790,28 @@ function onJumpChapter(chapterId: string): void {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 6px 12px;
     flex-wrap: wrap;
+}
+
+.search-panel__domain-wrap {
+    flex: 1 1 380px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .search-panel__scope-group {
     display: flex;
+    flex: 1 1 460px;
     align-items: center;
     gap: var(--space-3);
-    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.search-panel__quote-wrap {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 .search-panel__scope-btn {

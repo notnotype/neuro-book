@@ -10,8 +10,8 @@
  */
 import {isAllowedHref} from "@notnotype/nb-markdown/editor";
 import type {CommentInfo} from "@notnotype/nb-markdown/editor";
-import {AnchoredPopover, Badge, Button, IconButton, Input, SegmentedControl, Select, Separator, SuggestionMenu, Textarea, Tooltip} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption, SegmentedControlValue, SelectOption, SuggestionMenuGroup} from "@notnotype/nb-ui/components";
+import {AnchoredPopover, Badge, Button, ChoiceGroup, IconButton, Input, Select, Separator, SuggestionMenu, Textarea, Tooltip} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, ChoiceGroupValue, SelectOption, SuggestionMenuGroup} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
 import type {Ref} from "vue";
 
@@ -103,7 +103,7 @@ const commentDraft = ref("");
 const linkHrefDraft = ref("");
 const linkLabelDraft = ref("");
 
-const alignSegmentOptions = computed<SegmentedControlOption[]>(() =>
+const alignChoiceOptions = computed<ChoiceGroupOption[]>(() =>
     ALIGN_ITEMS.map((item) => ({value: item.value, iconClass: item.iconClass, title: t(item.labelKey)})),
 );
 const calloutOptions = computed<SelectOption[]>(() => CALLOUT_KINDS.map((item) => ({value: item.value, label: t(item.labelKey)})));
@@ -225,7 +225,7 @@ function handleBilingualInput(value: string): void {
     emit("update-bilingual", value);
 }
 
-function handleAlignSegment(value: SegmentedControlValue): void {
+function handleAlignChange(value: ChoiceGroupValue): void {
     if (typeof value === "string") emit("update-align", value as AlignOption);
 }
 
@@ -402,15 +402,14 @@ defineExpose({contains});
             </template>
 
             <template v-else-if="dialectBlock.kind === 'align'">
-                <SegmentedControl
+                <ChoiceGroup
                     :model-value="dialectBlock.alignValue ?? 'left'"
-                    :options="alignSegmentOptions"
-                    :size="touch ? 'touch' : 'xs'"
+                    :options="alignChoiceOptions"
+                    :size="touch ? 'touch' : 'sm'"
                     :full-width="touch"
-                    variant="raised"
                     :aria-label="t('studio.editor.tools.alignMenu')"
                     data-dialect-align-control
-                    @update:model-value="handleAlignSegment"
+                    @update:model-value="handleAlignChange"
                 />
             </template>
         </div>
@@ -691,8 +690,9 @@ defineExpose({contains});
 
 .set-card__quote {
     margin: 0;
-    padding-left: var(--space-3);
-    border-left: calc(var(--border-w) * 2) solid var(--divider);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    background-color: var(--bg-subtle);
     font-family: var(--font-display);
     font-size: var(--text-xs);
     color: var(--text-muted);

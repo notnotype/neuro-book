@@ -533,4 +533,68 @@ describe("新建、来历与传输（后端审查的修正）", () => {
         expect(Buffer.byteLength(JSON.stringify(first.value))).toBeLessThan(1024 * 1024);
         expect((await allRows(id)).length).toBe(12);
     });
+
+    it("硅基流动国内站内置动态模板与排序：模板可添加且指向 api.siliconflow.cn/v1；模型列表将非 Pro/ 排在 Pro/ 之前", async () => {
+        const templates = new Map(listTemplates().map((template) => [template.id, template]));
+        expect(templates.get("siliconflow")).toMatchObject({
+            id: "siliconflow",
+            name: "SiliconFlow",
+            group: "china",
+            addable: true,
+            reason: null,
+            access: "key",
+            blank: false,
+            routes: [{api: "openai-completions", baseUrl: "https://api.siliconflow.cn/v1"}],
+        });
+
+        const {call, allRows} = await start();
+        const sfId = await added(call, {template: "siliconflow"});
+        expect(sfId).toBe("siliconflow");
+        expect(await call("setModels", {
+            provider: sfId,
+            add: [
+                {id: "Pro/deepseek-ai/DeepSeek-V3", enabled: true, contextWindow: 64_000, origin: "manual"},
+                {id: "deepseek-ai/DeepSeek-V3", enabled: true, contextWindow: 64_000, origin: "manual"},
+                {id: "Pro/Qwen/Qwen3-32B", enabled: true, contextWindow: 32_768, origin: "manual"},
+                {id: "Qwen/Qwen3-32B", enabled: true, contextWindow: 32_768, origin: "manual"},
+            ],
+            remove: [],
+        })).toEqual({ok: true, value: null});
+        expect((await allRows(sfId)).map((row) => row.id)).toEqual([
+            "Qwen/Qwen3-32B",
+            "deepseek-ai/DeepSeek-V3",
+            "Pro/Qwen/Qwen3-32B",
+            "Pro/deepseek-ai/DeepSeek-V3",
+        ]);
+
+        // 通过空白模板填 api.siliconflow.cn 地址时，同样把非 Pro/ 排在前面。
+        const customId = await added(call, {template: "blank-openai", name: "自定义硅基", baseUrl: "https://api.siliconflow.cn/v1"});
+        expect(await call("setModels", {
+            provider: customId,
+            add: [
+                {id: "Pro/deepseek-ai/DeepSeek-R1", enabled: true, contextWindow: 64_000, origin: "manual"},
+                {id: "deepseek-ai/DeepSeek-R1", enabled: true, contextWindow: 64_000, origin: "manual"},
+            ],
+            remove: [],
+        })).toEqual({ok: true, value: null});
+        expect((await allRows(customId)).map((row) => row.id)).toEqual([
+            "deepseek-ai/DeepSeek-R1",
+            "Pro/deepseek-ai/DeepSeek-R1",
+        ]);
+
+        // 基于 siliconflow 模板把地址改到国际站或第三方中转时，不再触发中国站 Pro/ 重排（按默认字母序）。
+        const intlId = await added(call, {template: "siliconflow", name: "硅基国际", baseUrl: "https://api.siliconflow.com/v1"});
+        expect(await call("setModels", {
+            provider: intlId,
+            add: [
+                {id: "Pro/deepseek-ai/DeepSeek-R1", enabled: true, contextWindow: 64_000, origin: "manual"},
+                {id: "deepseek-ai/DeepSeek-R1", enabled: true, contextWindow: 64_000, origin: "manual"},
+            ],
+            remove: [],
+        })).toEqual({ok: true, value: null});
+        expect((await allRows(intlId)).map((row) => row.id)).toEqual([
+            "Pro/deepseek-ai/DeepSeek-R1",
+            "deepseek-ai/DeepSeek-R1",
+        ]);
+    });
 });

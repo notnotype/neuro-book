@@ -9,6 +9,18 @@ import {createLabEmbedController} from "./lab-embed.js";
 import {createLightboxTrigger} from "./lightbox-trigger.js";
 import {createPageLayers} from "./page-layers.js";
 import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
+import {
+    REF_CHIP_CORE_CSS,
+    REF_CHIP_SHADOW_DARK_CSS,
+    buildRibbonDescFragment,
+    createRefHighlightController,
+    injectEmbedHighlightScaffold,
+    installSubpageHighlightReceiver,
+    isCanvasHostVisible,
+    matchesCanvasHostScope,
+    type CanvasHighlightDispatchSummary,
+    type CanvasHighlightRequest,
+} from "./ref-highlight.js";
 
 /**
  * 评审板页面里的桥接与 `window.nbdev` 富交互 SDK（t23、t25、t27）：
@@ -74,10 +86,12 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         ribbon: RibbonBinding | null;
         pendingText: {timer: ReturnType<typeof setTimeout>; value: string} | null;
         pendingComment: {timer: ReturnType<typeof setTimeout>; value: string} | null;
+        lastSelection: {field: "value" | "comment"; start: number; end: number} | null;
     };
     const blocks = new Map<string, Block>();
-    const embeddedIframes = new Map<HTMLIFrameElement, {subpage: string}>();
+    const embeddedIframes = new Map<HTMLIFrameElement, {subpage: string; hostEl: HTMLElement; highlighted: boolean}>();
     const usedSubpages = new Map<string, number>();
+    let lightboxOpen = false;
 
     let currentSubpage: string | null = null;
     let currentQuestions: BridgeQuestion[] = [];
@@ -141,6 +155,9 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         isInFrame: () => inFrame,
         getDevUrls: () => currentContext.devUrls,
         onProbeChange: (el) => annotate.refreshHoverFor(el),
+        onHighlightResult: (payload) => refHighlight.handleHighlightResult(payload),
+        onCanvasReady: () => refHighlight.notifyCanvasReady(),
+        onChildEscape: () => refHighlight.handleChildEscape(),
     });
 
     const agentMarks = createAgentMarksController({
@@ -169,8 +186,71 @@ import type {BridgeContext, BridgeQuestion, DraftStateSnapshot, EmbedOptions, Nb
         getMarksForImage: (img) => agentMarks.getMarksForImage(img),
         getCardLightboxMeta: (img) => agentMarks.getCardLightboxMeta(img),
         onOpen(gallery, activeIndex) {
+            lightboxOpen = true;
             post({type: "nbdev:lightbox-open", gallery, activeIndex});
         },
+    });
+
+    function highlightEmbedIframes(req: CanvasHighlightRequest): CanvasHighlightDispatchSummary {
+        const matched: Array<{iframe: HTMLIFrameElement; info: {subpage: string; hostEl: HTMLElement; highlighted: boolean}}> = [];
+        for (const [iframe, info] of [...embeddedIframes]) {
+            if (!iframe.isConnected) {
+                embeddedIframes.delete(iframe);
+                continue;
+            }
+            if (req.scope === null || matchesCanvasHostScope(info.hostEl, req.scope) || info.subpage === req.scope) {
+                matched.push({iframe, info});
+            }
+        }
+        const visible = matched.filter(({info}) => isCanvasHostVisible(info.hostEl));
+        const visibleIframes = new Set(visible.map((entry) => entry.iframe));
+        for (const [iframe, info] of embeddedIframes) {
+            if (!visibleIframes.has(iframe) && info.highlighted) {
+                info.highlighted = false;
+                iframe.contentWindow?.postMessage({type: "nb-lab:clear-highlight"}, "*");
+            }
+        }
+
+        let sentCount = 0;
+        let loadingCount = 0;
+        for (const {iframe, info} of visible) {
+            if (iframe.contentWindow) {
+                info.highlighted = true;
+                iframe.contentWindow.postMessage({
+                    type: "nb-lab:highlight",
+                    requestId: req.requestId,
+                    selector: req.selector,
+                    label: req.label,
+                    pinned: req.pinned,
+                    scrollIntoView: req.scrollIntoView,
+                }, "*");
+                sentCount += 1;
+            } else {
+                loadingCount += 1;
+            }
+        }
+        return {sentCount, loadingCount, totalMatched: matched.length};
+    }
+
+    function clearEmbedHighlights(): void {
+        for (const [iframe, info] of [...embeddedIframes]) {
+            if (!iframe.isConnected) {
+                embeddedIframes.delete(iframe);
+                continue;
+            }
+            if (info.highlighted) {
+                info.highlighted = false;
+                iframe.contentWindow?.postMessage({type: "nb-lab:clear-highlight"}, "*");
+            }
+        }
+    }
+
+    const refHighlight = createRefHighlightController({
+        highlightLabs: (req) => labEmbed.highlight(req),
+        clearLabs: () => labEmbed.clearHighlight(),
+        highlightEmbeds: highlightEmbedIframes,
+        clearEmbeds: clearEmbedHighlights,
+        hasBlockingLayer: () => lightboxOpen || annotate.isModeActive() || annotate.isComposerOpen() || agentMarks.isReplyOpen(),
     });
 
     // ---------- 底部审阅条让位：页底留空位 + 聚焦输入框自动滚到条上方，绝不让审阅条跳动 ----------
@@ -322,13 +402,28 @@ details[data-nbdev-archive] > summary {
         return null;
     }
 
-    async function attachImage(id: string | null, file: Blob, name?: string): Promise<void> {
+    async function attachImage(
+        id: string | null,
+        file: Blob,
+        name?: string,
+        cursor?: {field?: "value" | "comment"; selectionStart?: number; selectionEnd?: number; followLast?: boolean},
+    ): Promise<void> {
         const problem = imageProblem(file);
         if (problem) throw new Error(problem);
         if (!inFrame) return;
         const data = await file.arrayBuffer();
         const fileName = name ?? (typeof (file as File).name === "string" ? (file as File).name : "");
-        post({type: "nbdev:attach", id, name: fileName, mime: file.type, data}, [data]);
+        post({
+            type: "nbdev:attach",
+            id,
+            name: fileName,
+            mime: file.type,
+            data,
+            ...(cursor?.field ? {field: cursor.field} : {}),
+            ...(cursor?.selectionStart !== undefined ? {selectionStart: cursor.selectionStart} : {}),
+            ...(cursor?.selectionEnd !== undefined ? {selectionEnd: cursor.selectionEnd} : {}),
+            ...(cursor?.followLast ? {followLast: true} : {}),
+        }, [data]);
     }
 
     function imageFiles(transfer: DataTransfer | null): File[] {
@@ -342,16 +437,101 @@ details[data-nbdev-archive] > summary {
         });
     }
 
-    function attachFromBlock(id: string, block: Block, files: readonly File[]): void {
-        for (const file of files) {
-            attachImage(id, file).catch((error: unknown) => {
-                const status = block.root.querySelector(".status");
-                if (status) {
-                    status.className = "status error";
-                    status.textContent = error instanceof Error ? error.message : String(error);
-                }
-            });
+    function trackBlockSelection(ta: HTMLTextAreaElement, block: Block, field: "value" | "comment"): void {
+        const update = () => {
+            const start = ta.selectionStart ?? ta.value.length;
+            const end = ta.selectionEnd ?? start;
+            block.lastSelection = {field, start, end};
+        };
+        ta.addEventListener("input", update);
+        ta.addEventListener("focus", update);
+        ta.addEventListener("select", update);
+        ta.addEventListener("keyup", update);
+        ta.addEventListener("mouseup", update);
+    }
+
+    function fieldOfBlockTextarea(ta: HTMLTextAreaElement): "value" | "comment" {
+        if (ta.classList.contains("other-input") || ta.classList.contains("rb-comment-input")) return "comment";
+        return "value";
+    }
+
+    function attachFromBlock(id: string, block: Block, files: readonly File[], sourceTarget?: EventTarget | null): void {
+        // 先把还没到防抖时间的文字刷给外壳，避免外壳往旧文本里插入 `[图 N]` 覆盖刚打的字。
+        flushText(id, block);
+        flushComment(id, block);
+        const question = currentQuestions.find((entry) => entry.id === id) ?? null;
+        let field: "value" | "comment" = question?.type === "text" ? "value" : "comment";
+        let selectionStart: number | undefined;
+        let selectionEnd: number | undefined;
+        if (sourceTarget instanceof HTMLTextAreaElement) {
+            field = fieldOfBlockTextarea(sourceTarget);
+            selectionStart = sourceTarget.selectionStart ?? sourceTarget.value.length;
+            selectionEnd = sourceTarget.selectionEnd ?? selectionStart;
+        } else if (block.lastSelection) {
+            if (block.lastSelection.field === "comment" || question?.type === "text") {
+                field = block.lastSelection.field;
+                selectionStart = block.lastSelection.start;
+                selectionEnd = block.lastSelection.end;
+            }
         }
+        // 按顺序发送同一批图片，确保多图一次粘贴/选择按原序插入 `[图 1][图 2]`。
+        void (async () => {
+            let sentValid = 0;
+            for (const file of files) {
+                try {
+                    await attachImage(id, file, undefined, {
+                        field,
+                        ...(sentValid === 0 && selectionStart !== undefined ? {selectionStart, selectionEnd} : {}),
+                        ...(sentValid > 0 ? {followLast: true} : {}),
+                    });
+                    sentValid += 1;
+                } catch (error: unknown) {
+                    const status = block.root.querySelector(".status");
+                    if (status) {
+                        status.className = "status error";
+                        status.textContent = error instanceof Error ? error.message : String(error);
+                    }
+                }
+            }
+        })();
+    }
+
+    function applyAttachInserted(message: Extract<ShellMessage, {type: "nbdev:attach-inserted"}>): void {
+        if (message.id === null || message.field === "note") return;
+        const block = blocks.get(message.id);
+        if (!block) return;
+        const {root} = block;
+        let ta: HTMLTextAreaElement | null = null;
+        if (message.field === "value") {
+            if (block.pendingText) {
+                clearTimeout(block.pendingText.timer);
+                block.pendingText = null;
+            }
+            ta = root.querySelector<HTMLTextAreaElement>("textarea.rb-text-input")
+                ?? root.querySelector<HTMLTextAreaElement>("textarea:not(.other-input):not(.rb-comment-input)");
+        } else {
+            if (block.pendingComment) {
+                clearTimeout(block.pendingComment.timer);
+                block.pendingComment = null;
+            }
+            block.commentOpen = true;
+            const container = root.querySelector<HTMLElement>(".rb-extra, .inline-comment, .other-wrap");
+            if (container) container.hidden = false;
+            root.querySelector<HTMLButtonElement>("button.comment-toggle")?.setAttribute("aria-expanded", "true");
+            ta = root.querySelector<HTMLTextAreaElement>("textarea.rb-comment-input, textarea.other-input");
+        }
+        if (!ta) return;
+        ta.value = message.value;
+        const caret = Math.max(0, Math.min(ta.value.length, message.caret));
+        block.lastSelection = {field: message.field, start: caret, end: caret};
+        if (message.field === "comment") block.syncCommentHeight?.();
+        const clearBtn = root.querySelector<HTMLButtonElement>("button.clear");
+        if (clearBtn) {
+            if (block.ribbonMode) clearBtn.setAttribute("data-empty", "false");
+            else clearBtn.hidden = false;
+        }
+        ta.focus();
+        ta.setSelectionRange(caret, caret);
     }
 
     function snapshotContext(): Readonly<BridgeContext> {
@@ -728,6 +908,21 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+.rb-desc.has-refs {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.55;
+}
+.rb-desc code {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--nb-hover);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+}
+${REF_CHIP_CORE_CSS}
+${REF_CHIP_SHADOW_DARK_CSS}
 .rb-opts {
     min-width: 0;
     display: flex;
@@ -1115,6 +1310,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             ribbon: null,
             pendingText: null,
             pendingComment: null,
+            lastSelection: null,
         };
         blocks.set(id, block);
         return block;
@@ -1143,7 +1339,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             const files = imageFiles(event.clipboardData);
             if (files.length === 0) return;
             event.preventDefault();
-            attachFromBlock(id, block, files);
+            attachFromBlock(id, block, files, event.target);
         });
         zone.addEventListener("dragenter", (event) => {
             if (!carriesFiles(event)) return;
@@ -1164,7 +1360,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             zone.removeAttribute("data-dragging");
             if (!carriesFiles(event)) return;
             event.preventDefault();
-            attachFromBlock(id, block, imageFiles(event.dataTransfer));
+            attachFromBlock(id, block, imageFiles(event.dataTransfer), event.target);
         });
     }
 
@@ -1440,6 +1636,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         });
         if (disabledReason !== null) commentInput.disabled = true;
         bindResizableCommentTextarea(commentInput, block);
+        trackBlockSelection(commentInput, block, "comment");
         commentInput.addEventListener("input", () => {
             if (block.pendingComment) clearTimeout(block.pendingComment.timer);
             block.pendingComment = {value: commentInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1521,6 +1718,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         box.append(legend);
         if (question.type === "text") {
             const textarea = element("textarea", {"aria-label": question.label, rows: "3"});
+            trackBlockSelection(textarea, block, "value");
             textarea.addEventListener("input", () => {
                 if (block.pendingText) clearTimeout(block.pendingText.timer);
                 block.pendingText = {value: textarea.value, timer: setTimeout(() => flushText(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1569,6 +1767,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                     placeholder: "请填写其他想法或补充说明（可选，可拖右下角调高）",
                 });
                 bindResizableCommentTextarea(otherInput, block);
+                trackBlockSelection(otherInput, block, "comment");
                 otherInput.addEventListener("input", () => {
                     if (block.pendingComment) clearTimeout(block.pendingComment.timer);
                     block.pendingComment = {value: otherInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1612,10 +1811,11 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         root.append(box);
     }
 
-    function readRibbonSourceMeta(target: HTMLElement, question: BridgeQuestion): {desc: string; optionDescs: Map<string, string>; hiddenNodes: HTMLElement[]} {
+    function readRibbonSourceMeta(target: HTMLElement, question: BridgeQuestion): {desc: string; descNode: HTMLElement | null; optionDescs: Map<string, string>; hiddenNodes: HTMLElement[]} {
         const hiddenNodes: HTMLElement[] = [];
         const optionDescs = new Map<string, string>();
         let desc = "";
+        let descNode: HTMLElement | null = null;
 
         // 找本题范围内的首标题（不进选项元素）、[data-nbdev-desc] 与 [data-nbdev-option]，由单行题条统一呈现并收起原始节点。
         for (const el of target.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
@@ -1626,7 +1826,10 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         for (const el of target.querySelectorAll<HTMLElement>("[data-nbdev-desc]")) {
             if (el.closest("[data-nbdev-question]") !== target || el.closest("[data-nbdev-option]")) continue;
             const text = el.textContent?.replace(/\s+/gu, " ").trim() ?? "";
-            if (desc === "" && text !== "") desc = text;
+            if (desc === "" && text !== "") {
+                desc = text;
+                descNode = el;
+            }
             hiddenNodes.push(el);
         }
         if (question.type === "single" || question.type === "multi") {
@@ -1643,7 +1846,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 }
             }
         }
-        return {desc, optionDescs, hiddenNodes};
+        return {desc, descNode, optionDescs, hiddenNodes};
     }
 
     function createRibbonToolIcon(kind: "comment" | "attach" | "clear"): HTMLSpanElement {
@@ -1682,7 +1885,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         teardownInline(block);
         injectPageLayoutStyle();
 
-        const {desc, optionDescs, hiddenNodes} = readRibbonSourceMeta(target, question);
+        const {desc, descNode, optionDescs, hiddenNodes} = readRibbonSourceMeta(target, question);
         for (const node of hiddenNodes) node.setAttribute("data-nbdev-ribbon-hidden", "true");
         block.ribbon = {
             hiddenNodes,
@@ -1713,7 +1916,18 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         }
         head.append(titleRow);
         if (desc !== "" && question.state !== "answered") {
-            head.append(element("p", {class: "rb-desc", title: desc}, desc));
+            if (descNode) {
+                const rich = buildRibbonDescFragment(descNode, document);
+                if (rich.hasChips) {
+                    const p = element("p", {class: "rb-desc has-refs"});
+                    p.append(rich.fragment);
+                    head.append(p);
+                } else {
+                    head.append(element("p", {class: "rb-desc", title: rich.plainText || desc}, rich.plainText || desc));
+                }
+            } else {
+                head.append(element("p", {class: "rb-desc", title: desc}, desc));
+            }
         }
         rb.append(head);
 
@@ -1774,6 +1988,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
                 placeholder: "写在这里",
             });
             if (disabled) textInput.disabled = true;
+            trackBlockSelection(textInput, block, "value");
             textInput.addEventListener("input", () => {
                 if (block.pendingText) clearTimeout(block.pendingText.timer);
                 block.pendingText = {value: textInput.value, timer: setTimeout(() => flushText(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -1836,6 +2051,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         });
         if (disabled) commentInput.disabled = true;
         bindResizableCommentTextarea(commentInput, block);
+        trackBlockSelection(commentInput, block, "comment");
         commentInput.addEventListener("input", () => {
             if (block.pendingComment) clearTimeout(block.pendingComment.timer);
             block.pendingComment = {value: commentInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
@@ -2199,7 +2415,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             throw new Error(message);
         }
         const html = await response.text();
-        const prepared = injectBaseHref(html, targetUrl);
+        const prepared = injectEmbedHighlightScaffold(injectBaseHref(html, targetUrl));
         const iframe = element("iframe", {
             sandbox: "allow-scripts allow-forms allow-popups",
             referrerpolicy: "no-referrer",
@@ -2214,7 +2430,10 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         targetEl.setAttribute("data-nbdev-embed-mounted", "true");
         targetEl.replaceChildren(iframe);
         const subpage = allocateSubpageKey(relativePath);
-        embeddedIframes.set(iframe, {subpage});
+        embeddedIframes.set(iframe, {subpage, hostEl: targetEl, highlighted: false});
+        iframe.addEventListener("load", () => {
+            refHighlight.notifyCanvasReady();
+        });
         return iframe;
     }
 
@@ -2338,16 +2557,33 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             } else if (data.type === "nbdev:close-layer") {
                 pageLayers.closeTop();
             } else if (data.type === "nbdev:lightbox-closed") {
+                lightboxOpen = false;
                 lightboxTrigger.restoreFocus();
                 for (const [iframe] of embeddedIframes) {
                     iframe.contentWindow?.postMessage({type: "nbdev:lightbox-closed"} satisfies ShellMessage, "*");
                 }
+            } else if (data.type === "nbdev:attach-inserted") {
+                applyAttachInserted(data);
+            } else if (data.type === "nbdev:ref-highlight") {
+                refHighlight.activateExternal(data);
             }
             return;
         }
 
         const child = findEmbeddedEntry(event.source);
         if (!child) return;
+        const rawChildMsg = data as unknown as {type?: unknown; requestId?: unknown; matchedCount?: unknown};
+        if (rawChildMsg.type === "nb-lab:highlight-result") {
+            refHighlight.handleHighlightResult({
+                ...(typeof rawChildMsg.requestId === "string" ? {requestId: rawChildMsg.requestId} : {}),
+                matchedCount: typeof rawChildMsg.matchedCount === "number" && Number.isFinite(rawChildMsg.matchedCount) ? rawChildMsg.matchedCount : 0,
+            });
+            return;
+        }
+        if (rawChildMsg.type === "nb-lab:escape") {
+            refHighlight.handleChildEscape();
+            return;
+        }
         if (data.type === "nbdev:ready") {
             child.iframe.contentWindow?.postMessage({type: "nbdev:subpage", page: child.subpage} satisfies ShellMessage, "*");
             child.iframe.contentWindow?.postMessage({type: "nbdev:context", context: snapshotContext()} satisfies ShellMessage, "*");
@@ -2355,6 +2591,7 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
             if (annotate.isModeActive()) {
                 child.iframe.contentWindow?.postMessage({type: "nbdev:annotate-mode", active: true, silent: true} satisfies ShellMessage, "*");
             }
+            refHighlight.notifyCanvasReady();
             return;
         }
         if (data.type === "nbdev:annotation-add") {
@@ -2420,9 +2657,12 @@ label.opt input:disabled, .opt-inline input:disabled { opacity: 0.55; }
         pageLayers.init();
     }
 
+    installSubpageHighlightReceiver(window);
     lightboxTrigger.init();
+    refHighlight.init();
     const onDomReady = () => {
         if (document.querySelector("details[data-nbdev-archive]")) injectPageLayoutStyle();
+        refHighlight.scanAndEnhance();
         autoMountEmbeds();
         labEmbed.scanAndMount();
         mountDeclarativeCrops();

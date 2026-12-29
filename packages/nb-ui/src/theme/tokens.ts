@@ -95,9 +95,10 @@ export type NbDesignToken = typeof nbDesignTokens[number];
  * 加载器用后者判断一个主题的 declares 是不是在重复声明已有变量。
  */
 
-/** 展示字体、字距、控件与容器的尺寸刻度：主题最直观的「密度」维度 */
+/** 展示字体、正文字体、字距、控件与容器的尺寸刻度：主题最直观的「密度」维度 */
 export const nbThemeMetricTokens = [
     "--font-display",
+    "--font-prose",
     "--tracking-ui",
     "--control-h-sm",
     "--control-h-md",
@@ -155,6 +156,7 @@ export const nbThemeRoleTokens = [
     "--overlay-item-active",
     "--strip-surface",
     "--divider",
+    "--status-warning-accent",
 ] as const;
 
 /** 交互反馈：拖动边界的悬停线、拖放的落点高亮。主题决定线是实线还是发光、两端缩不缩、高亮多深。 */
@@ -209,6 +211,8 @@ export const nbThemeSurfaceTokens = [
     "--glass-sheen",
     "--paper-surface",
     "--paper-shadow",
+    "--surface-elevated",
+    "--surface-subtle-on-paper",
 ] as const;
 
 /** 写作与 Diff 语义：柔和玫瑰/青瓷语义底色与高亮标记，亮暗自适应。 */
@@ -219,6 +223,75 @@ export const nbThemeDiffTokens = [
     "--diff-add-mark",
 ] as const;
 
+/**
+ * 思考星空：对话里选模型浮层的思考控件（nb-agent-ui 的 `AgentThinkingSky`）画在画布上的颜色，按三套画分组（`armillary`、
+ * `river`、`eclipse`）。画布经 `getComputedStyle` 读它们，亮暗各一套。
+ */
+export const nbThemeSkyTokens = [
+    "--sky-paper",
+    "--sky-text",
+    "--sky-text-eclipse",
+    "--sky-mark",
+    "--sky-armillary-ink",
+    "--sky-armillary-gold",
+    "--sky-armillary-hot",
+    "--sky-armillary-red",
+    "--sky-armillary-core",
+    "--sky-armillary-pip",
+    "--sky-armillary-gilt-deep",
+    "--sky-armillary-gilt-shine",
+    "--sky-armillary-nebula-1",
+    "--sky-armillary-nebula-2",
+    "--sky-armillary-nebula-3",
+    "--sky-armillary-nebula-4",
+    "--sky-river-dim",
+    "--sky-river-ink",
+    "--sky-river-gold",
+    "--sky-river-hot",
+    "--sky-river-bright",
+    "--sky-river-red",
+    "--sky-river-star",
+    "--sky-river-star-soft",
+    "--sky-river-dust",
+    "--sky-river-silk-1",
+    "--sky-river-silk-2",
+    "--sky-river-silk-3",
+    "--sky-river-glow-1",
+    "--sky-river-glow-2",
+    "--sky-river-glow-3",
+    "--sky-river-glow-4",
+    "--sky-river-ember-1",
+    "--sky-river-ember-2",
+    "--sky-river-ember-3",
+    "--sky-eclipse-ink",
+    "--sky-eclipse-star",
+    "--sky-eclipse-dust",
+    "--sky-eclipse-gold",
+    "--sky-eclipse-deep",
+    "--sky-eclipse-glint",
+    "--sky-eclipse-own",
+    "--sky-eclipse-red",
+    "--sky-eclipse-ember",
+    "--sky-eclipse-aura",
+    "--sky-eclipse-rail",
+    "--sky-eclipse-tick",
+    "--sky-eclipse-idle",
+    "--sky-eclipse-hoop",
+    "--sky-eclipse-pip",
+    "--sky-eclipse-corona-inner",
+    "--sky-eclipse-corona-outer",
+    "--sky-eclipse-disc",
+    "--sky-eclipse-flash",
+    "--sky-eclipse-flash-core",
+    "--sky-eclipse-dial-1",
+    "--sky-eclipse-dial-2",
+    "--sky-eclipse-dial-3",
+    "--sky-eclipse-dial-shadow",
+    "--sky-eclipse-moon-1",
+    "--sky-eclipse-moon-2",
+    "--sky-eclipse-moon-3",
+] as const;
+
 /** 主题层基线的合集 */
 export const nbThemeTokens = [
     ...nbThemeMetricTokens,
@@ -226,6 +299,7 @@ export const nbThemeTokens = [
     ...nbThemeRoleTokens,
     ...nbThemeSurfaceTokens,
     ...nbThemeDiffTokens,
+    ...nbThemeSkyTokens,
     ...nbThemeFeedbackTokens,
     ...nbThemeSyntaxTokens,
 ] as const;

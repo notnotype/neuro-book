@@ -20,7 +20,7 @@ import {causeLine} from "./cause";
 import {errorResumeState} from "./continue-codes";
 import {agentRef} from "./text";
 import type {AgentTextKey} from "./text";
-import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
+import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ModelSwitchView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
 
 export type KernelTranscriptProblem = {readonly source: string; readonly reason: string};
 
@@ -134,12 +134,16 @@ export type KernelTranscript = {
     applyEvent(event: unknown): "leaf-changed" | null;
     /** 不进日志的帧：`delta`、`status`、`tool`。别的帧忽略。 */
     applyFrame(frame: unknown): void;
-    /** 发送之后、内核确认之前先显示的用户消息。`commandId` 用来和受理事件对上。 */
-    addOptimistic(message: {readonly id: string; readonly commandId: string; readonly text: string; readonly timestamp: number}): void;
+    /** 发送之后、内核确认之前先显示的用户消息。`commandId` 用来和受理事件对上；`queued` 为真时表示它发往队列（`steer`/`followup`），快照里已入队即撤掉。 */
+    addOptimistic(message: {readonly id: string; readonly commandId: string; readonly text: string; readonly timestamp: number; readonly queued?: boolean}): void;
     /** 发送被拒，或用户选择移除。 */
     removeOptimistic(id: string): void;
     /** 连接断开、结果未知。 */
     markOptimisticUnknown(id: string): void;
+    /** 重发发起时回到发送中状态。 */
+    markOptimisticPending(id: string): void;
+    /** 乐观消息是否还在（用于忽略重连快照或路径已确认后的迟到超时）。 */
+    hasOptimistic(id: string): boolean;
     messages(): readonly MessageView[];
     pending(): readonly KernelPending[];
     run(): KernelRun;
@@ -173,6 +177,13 @@ export type KernelTranscript = {
      * 判据照内核 `start` 能不能接着跑（`kernel-state.ts` 的 `lastChat`）写，两者的对照由测试守着；用户停止的，内核接、这里不给。
      */
     continuable(): ResumeState | null;
+    /** 叶子上最后一次对话运行说完了没有：停下、出错、中断都不算；还没说过话的算。运行收口之后读。 */
+    turnCompleted(): boolean;
+    /**
+     * 叶子上最后一次对话运行在空闲收口时的错误原因（含运行编号与最后一条对话模型请求的状态码），供宿主对密钥被拒、额度用完等模型故障
+     * 在输入框顶部展示内嵌修复与一键换模型眉区；最后一轮正常结束、已被清空或仍在运行时为 null。
+     */
+    turnError(): {readonly runId: unknown; readonly cause: Cause} | null;
     problems(): readonly KernelTranscriptProblem[];
 };
 
@@ -231,7 +242,7 @@ function errorText(error: JsonRecord, pinned: boolean, status?: number): Text {
 }
 
 /** 内核 `lastChat` 的界面镜像（`kernel-state.ts`）：叶子上最后一次对话运行的收口方式与最后一轮有没有正常结束。 */
-type LastChat = {readonly runId: unknown; readonly end: string | null; readonly lastTurnCompleted: boolean; readonly error: {readonly kind: string | null; readonly code: string | null} | null};
+type LastChat = {readonly runId: unknown; readonly end: string | null; readonly lastTurnCompleted: boolean; readonly error: {readonly kind: string | null; readonly code: string | null; readonly status?: number} | null};
 
 /** 状态帧里的重发：`attempt`、`max` 必须是数字（日志与帧是不可信输入），`resumeAt` 是等待到的时刻。 */
 type StatusRetry = {readonly attempt: number; readonly max: number; readonly resumeAt: number | null};
@@ -286,6 +297,8 @@ function usageView(usage: unknown): UsageView | null {
     if (!isRecord(usage)) return null;
     const [input, output, cacheRead, cacheWrite] = ["input", "output", "cacheRead", "cacheWrite"].map((key) => numberField(usage, key));
     if (input === null || output === null || cacheRead === null || cacheWrite === null) return null;
+    // 不完整又全是 0 是没有用量记录（内核的 `hasUsage`）：迁入的历史都是这样，当成 0 会把上下文清零、把每条都数成单价未知。
+    if (usage.complete === false && [input, output, cacheRead, cacheWrite, numberField(usage, "totalTokens")].every((count) => count === null || count === 0)) return null;
     return {input: input!, output: output!, cacheRead: cacheRead!, cacheWrite: cacheWrite!, cost: usage.cost === null ? null : numberField(usage, "cost")};
 }
 
@@ -341,7 +354,7 @@ const IDLE_RUN: KernelRun = {status: "idle", phase: null, kind: null, startedAt:
 
 type LiveCall = {readonly id: string; readonly name: string; readonly toolId?: string; args: string};
 type Live = {request: number; next: number; text: string; thinking: string; calls: LiveCall[]; broken: boolean};
-type Optimistic = {readonly commandId: string; view: UserMessageView};
+type Optimistic = {readonly commandId: string; readonly queued: boolean; view: UserMessageView};
 
 /** 别的会话或宿主以自己的身份发来的话的发出者（`input`、`steer` 事件的 `by`，harness/runtime.md 输出 85）；用户发的没有。 */
 export type KernelIssuer = {readonly kind: "session"; readonly id: string} | {readonly kind: "host"; readonly source: {readonly plugin: string; readonly label: string; readonly ref?: string; readonly at?: number}};
@@ -437,6 +450,11 @@ export type KernelTranscriptOptions = {
      * 本包不认识也不拼键（docs/specs/agent/conversation.md 输出 77）。
      */
     readonly toolFailureTextOf?: (failure: KernelToolFailure) => Text | undefined;
+    /**
+     * 宿主迁入历史时留在路径上的记号（`hostMarked`，harness/runtime.md 输出 147）认成一次换模型；`data` 的形状由宿主认。交回 `null`
+     * 或不给时这个记号不画。
+     */
+    readonly switchOf?: (data: JsonValue) => ModelSwitchView | null;
 };
 
 /**
@@ -855,7 +873,13 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 // 只压缩的运行不碰 `lastChat`（内核同样）：它被打断时没有可继续的东西，“继续”会续跑已经完成的上一轮。
                 if (lastChat !== null && lastChat.runId === data.runId) {
                     const ended = isRecord(data.error) ? data.error : null;
-                    lastChat = {...lastChat, end: reason, error: ended === null ? null : {kind: stringField(ended, "kind"), code: stringField(ended, "code")}};
+                    const endedKind = ended === null ? null : stringField(ended, "kind");
+                    const status = endedKind !== null && failure !== null && failure.kind === endedKind ? failure.status : undefined;
+                    lastChat = {
+                        ...lastChat,
+                        end: reason,
+                        error: ended === null ? null : {kind: endedKind, code: stringField(ended, "code"), ...(status === undefined ? {} : {status})},
+                    };
                 }
                 if (spanFrom !== null) {
                     // 被打断的收口批整批是重开（或关闭）那一刻的时间，取时间戳严格早于它的最后一个路径事件；没有更早的取这一段的起点。
@@ -915,6 +939,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 logged.push({kind: "system", id, timestamp: at, source: "custom", label: agentRef("kernel.hostNotice", {name}), text: stringField(data, "text") ?? "", modelVisible: true});
                 return;
             }
+            case "hostMarked": {
+                const change = options.switchOf?.(toJsonValue(data.data ?? null)) ?? null;
+                if (change !== null) logged.push({kind: "system", id, timestamp: at, source: "model_switch", label: agentRef("stream.switchedTo", {model: change.model}), text: "", modelSwitch: change});
+                return;
+            }
             case "notice":
                 // `tools-changed`、`restored` 只和模型有关。
                 if (data.code === "result-requested") logged.push({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.resultRequested"), text: ""});
@@ -969,7 +998,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 return true;
             case "inputQueued": {
                 const item = queuedOf(data, {state: data.state});
-                if (item !== null) queue = [...queue, item];
+                if (item !== null) {
+                    queue = [...queue, item];
+                    // 结果未知的排队发话若实已进队（回复丢了、帧先到或重连补上），撤掉未确认的乐观消息，由排队区显示。
+                    if (item.commandId !== undefined) optimistic = optimistic.filter((entry) => !(entry.commandId === item.commandId && entry.view.delivery === "unknown"));
+                }
                 return true;
             }
             case "inputEdited": {
@@ -1198,6 +1231,12 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 return queued === null ? [] : [queued];
             }) : [];
             dropOptimisticFor(queue.filter((item) => item.state === "held"));
+            const queuedIds = new Set(queue.flatMap((item) => (item.commandId === undefined ? [] : [item.commandId])));
+            // 队列快照已确认入队：之前标为 unknown 的、以及本来发往队列（steer/followup）的在途乐观消息一并撤掉，交由排队区展示；
+            // 仅保留合并发送且等前面宿主消息跑完的 `pending` 乐观消息（需显示“前面还有 N 条”）。
+            if (queuedIds.size > 0) {
+                optimistic = optimistic.filter((entry) => !((entry.view.delivery === "unknown" || entry.queued) && queuedIds.has(entry.commandId)));
+            }
             notices = Array.isArray(snapshot.notices) ? snapshot.notices.flatMap((item) => {
                 const notice = noticeOf(item);
                 return notice === null ? [] : [notice];
@@ -1270,8 +1309,8 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             }
         },
 
-        addOptimistic({id, commandId, text, timestamp}) {
-            optimistic = [...optimistic, {commandId, view: {kind: "user", id, timestamp, intent: "normal", blocks: text === "" ? [] : [{kind: "text", text}], contentOmitted: false, delivery: "pending"}}];
+        addOptimistic({id, commandId, text, timestamp, queued}) {
+            optimistic = [...optimistic, {commandId, queued: queued === true, view: {kind: "user", id, timestamp, intent: "normal", blocks: text === "" ? [] : [{kind: "text", text}], contentOmitted: false, delivery: "pending"}}];
             touched();
         },
         removeOptimistic(id) {
@@ -1281,6 +1320,13 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         markOptimisticUnknown(id) {
             optimistic = optimistic.map((item) => (item.view.id === id ? {...item, view: {...item.view, delivery: "unknown"}} : item));
             touched();
+        },
+        markOptimisticPending(id) {
+            optimistic = optimistic.map((item) => (item.view.id === id ? {...item, view: {...item.view, delivery: "pending"}} : item));
+            touched();
+        },
+        hasOptimistic(id) {
+            return optimistic.some((item) => item.view.id === id);
         },
 
         messages() {
@@ -1326,6 +1372,19 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             // 出错的还要会话空闲：收口事件与空闲状态帧到达先后不定，没落定时先不给。
             if (last.end !== "error" || run.status !== "idle") return null;
             return errorResumeState(last.error ?? {});
+        },
+        turnCompleted: () => lastChat === null || lastChat.lastTurnCompleted && lastChat.end !== "aborted" && lastChat.end !== "error" && lastChat.end !== "interrupted",
+        turnError: () => {
+            const last = lastChat;
+            if (last === null || last.lastTurnCompleted || last.end !== "error" || run.status !== "idle" || last.error?.kind === null || last.error?.kind === undefined) return null;
+            return {
+                runId: last.runId,
+                cause: {
+                    kind: last.error.kind,
+                    ...(last.error.code === null ? {} : {code: last.error.code}),
+                    ...(last.error.status === undefined ? {} : {status: last.error.status}),
+                },
+            };
         },
         problems: () => problems,
     };

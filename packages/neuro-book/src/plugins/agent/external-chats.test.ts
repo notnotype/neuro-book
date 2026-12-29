@@ -215,6 +215,50 @@ test("重启应用：记录一字不差，接着聊的是原来的线程；停�
     expect((await events(chat)).findLast((event) => event.type === "assistant")).toMatchObject({text: "第 2 句：好的。"});
 }, 60_000);
 
+for (const runtime of ["codex", "antigravity"] as const) {
+    test(`Bot 的外部对话（${runtime}）：人设与常驻记忆进系统说明，bot:// 读写到它自己的目录，免问与审批同内置对话`, async () => {
+        const home = join(stateRoot, "bots", "lyra");
+        await waitUntil("缺省 Bot 建好", async () => await readFile(join(home, "persona.md"), "utf8").catch(() => null), {timeoutMs: 20_000});
+        await writeFile(join(home, "persona.md"), "你叫星璃，说话像海风。\n");
+        await mkdir(join(home, "memory"), {recursive: true});
+        await writeFile(join(home, "memory", "habit.md"), "---\nalwaysLoad: true\n---\n作者每晚九点动笔。\n");
+        await writeFile(join(home, "memory", "cold.md"), "这一份不常驻。\n");
+
+        const created = await chats().create({project: null, runtime, botId: "lyra", caller: "main-lyra"});
+        if (!created.ok) throw new Error(created.code);
+        const chat = created.value.chat;
+        expect(await item(chat)).toMatchObject({botId: "lyra", caller: "main-lyra", project: null});
+        // 写自己的记忆不问，改人设要问：与 Bot 的内置对话同一套规则。
+        await send(chat, "读 bot://memory/habit.md 再改 bot://memory/habit.md：九点→十点");
+        expect(await idle(chat)).toMatchObject({outcome: "completed"});
+        expect(await readFile(join(home, "memory", "habit.md"), "utf8")).toContain("每晚十点动笔");
+        await send(chat, "读 bot://persona.md 再改 bot://persona.md：海风→晚风");
+        const pending = await card();
+        expect(pending).toMatchObject({tool: "nbook.agent.edit-replace", chat: {id: chat}});
+        expect(JSON.stringify(await approvals().preview({id: pending.id}))).toContain("晚风");
+        expect(await readFile(join(home, "persona.md"), "utf8")).toContain("海风");
+        await answer(pending.id, "allow");
+        expect(await idle(chat)).toMatchObject({outcome: "completed"});
+        expect(await readFile(join(home, "persona.md"), "utf8")).toContain("晚风");
+
+        const instructions = runtime === "codex"
+            ? String((await codex.requests("thread/start")).at(-1)!.params["developerInstructions"])
+            : (await agy.requests("session/new")).at(-1)!.params["_meta"] as {antigravity: {systemPrompt: {append: string}}};
+        const text = typeof instructions === "string" ? instructions : instructions.antigravity.systemPrompt.append;
+        expect(text).toContain("你叫星璃，说话像海风。");
+        expect(text).toContain("作者每晚九点动笔。");
+        expect(text).not.toContain("这一份不常驻");
+    }, 60_000);
+}
+
+test("没有这个 Bot 时建不了；普通对话认不出 bot://", async () => {
+    expect(await chats().create({project: null, botId: "nobody"})).toMatchObject({ok: false, code: "bot-not-found"});
+    const chat = await create();
+    await send(chat, "读 bot://persona.md");
+    await idle(chat);
+    expect((await events(chat)).find((event) => event.type === "tool-result")).toMatchObject({ok: false});
+}, 60_000);
+
 test("Antigravity ACP 经 call_mcp_tool（无 _meta.callId）读正文与改正文：审批卡标 Antigravity 并配对同一条目，重启后续聊且停止后无残留进程", async () => {
     const file = await chapter("agy-one.md");
     const chat = await create("antigravity");

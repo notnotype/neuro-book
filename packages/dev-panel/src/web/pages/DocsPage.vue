@@ -18,6 +18,7 @@ import TruncatedText from "../parts/TruncatedText.vue";
 /**
  * 文档页（t03 第二轮文档页）：左边按类型的树，顶部切 checkout（缺省主工作区；从 Task 进入时是它的执行 checkout，`prefer` 带上候选），
  * 不是主工作区时标出来并列出与 master 的差异；右边渲染 Markdown，frontmatter 变成徽章，带最近的改动与哪些分支改了它。
+ * 路由带 `focus`：进来时外壳收起工作树，一屏只有文档树这一棵。
  * t15 阶段 4 第 4 批：在差异里的文档可以切到“与 master 的差异”（`?view=diff`，与文档树同口径，删去的与 master 才有的只有差异）；
  * “只看有差异的”写进网址（`?changed=1`）；手机上文档树收进抽屉。
  */

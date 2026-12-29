@@ -1,0 +1,3843 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蜂群总控 · 活态进度泳道 — w00076 全站 UI 大修</title>
+
+  <!-- 离线兜底纸墨令牌：放在 nb-ui-tokens.css 之前，确保在 nbdev 中由真实单源令牌自然覆写，离线直开也保持同等纸墨观感 -->
+  <style>
+    :root, :root[data-nb-appearance="light"] {
+      color-scheme: light;
+      --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      --font-display: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --bg-main: #edeae2;
+      --bg-panel: #fdfbf7;
+      --bg-sidebar: #f5f2eb;
+      --bg-subtle: #f1ede4;
+      --bg-input: #fdfbf7;
+      --bg-hover: #e6e1d7;
+      --text-main: #1f1d1a;
+      --text-secondary: #4d4942;
+      --text-muted: #605b52;
+      --text-inverse: #fdfbf7;
+      --border-color: #dcd6ca;
+      --border-strong: #c3bcb0;
+      --border-accent: color-mix(in srgb, #2b5f7e 46%, #dcd6ca);
+      --accent-main: #2b5f7e;
+      --accent-bg: rgba(43, 95, 126, 0.11);
+      --accent-text: #235370;
+      --selection-bg: rgba(43, 95, 126, 0.22);
+      --status-info: #1d637d;
+      --status-info-bg: rgba(29, 99, 125, 0.11);
+      --status-info-border: rgba(29, 99, 125, 0.26);
+      --status-success: #256d3d;
+      --status-success-bg: rgba(37, 109, 61, 0.11);
+      --status-success-border: rgba(37, 109, 61, 0.26);
+      --status-warning: #8b5413;
+      --status-warning-bg: rgba(139, 84, 19, 0.12);
+      --status-warning-border: rgba(139, 84, 19, 0.28);
+      --status-danger: #b4372d;
+      --status-danger-bg: rgba(180, 55, 45, 0.10);
+      --status-danger-border: rgba(180, 55, 45, 0.26);
+      --shadow-color: #352f27;
+      --overlay-bg: rgba(53, 47, 39, 0.18);
+      --radius-control: 7px;
+      --radius-button-sm: 7px;
+      --radius-button-md: 8px;
+      --radius-button-lg: 10px;
+      --radius-panel: 12px;
+      --radius-menu: 10px;
+      --radius-dialog: 14px;
+      --radius-pill: 999px;
+      --motion-fast: 120ms;
+      --motion-base: 180ms;
+      --motion-move: 280ms;
+      --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+      --elevation-popover: 0 0 0 1px color-mix(in srgb, var(--text-main) 8%, transparent), 0 8px 24px -4px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+      --elevation-dialog: 0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent), 0 18px 44px -6px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+    }
+    :root[data-nb-appearance="dark"] {
+      color-scheme: dark;
+      --bg-main: #181614;
+      --bg-panel: #26231f;
+      --bg-sidebar: #201d1a;
+      --bg-subtle: #221f1c;
+      --bg-input: #302c27;
+      --bg-hover: #332f2a;
+      --text-main: #ede7dc;
+      --text-secondary: #c2bab0;
+      --text-muted: #a49c91;
+      --text-inverse: #181614;
+      --border-color: #38332d;
+      --border-strong: #4b453e;
+      --border-accent: color-mix(in srgb, #6da4c4 46%, #38332d);
+      --accent-main: #6da4c4;
+      --accent-bg: rgba(109, 164, 196, 0.16);
+      --accent-text: #7eb5d6;
+      --selection-bg: rgba(109, 164, 196, 0.30);
+      --status-info: #6bc4d8;
+      --status-info-bg: rgba(107, 196, 216, 0.14);
+      --status-info-border: rgba(107, 196, 216, 0.30);
+      --status-success: #52bd77;
+      --status-success-bg: rgba(82, 189, 119, 0.14);
+      --status-success-border: rgba(82, 189, 119, 0.30);
+      --status-warning: #e3a247;
+      --status-warning-bg: rgba(227, 162, 71, 0.14);
+      --status-warning-border: rgba(227, 162, 71, 0.30);
+      --status-danger: #ed877c;
+      --status-danger-bg: rgba(237, 135, 124, 0.14);
+      --status-danger-border: rgba(237, 135, 124, 0.30);
+      --shadow-color: #000000;
+      --overlay-bg: rgba(0, 0, 0, 0.42);
+      --elevation-popover: 0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent), 0 12px 32px -4px rgba(0, 0, 0, 0.56);
+      --elevation-dialog: 0 0 0 1px color-mix(in srgb, var(--text-main) 12%, transparent), 0 22px 54px -6px rgba(0, 0, 0, 0.68);
+    }
+  </style>
+
+  <!-- nbdev 离线共享库（必填，严禁外网 CDN） -->
+  <script src="/_nbdev/libs/tailwind.js"></script>
+  <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+  <script src="/_nbdev/libs/icons.js" defer></script>
+
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      font-style: normal;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.48;
+      letter-spacing: 0;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    ::selection {
+      background: var(--selection-bg);
+    }
+
+    /* 局部语义别名：兼容 --accent 与 --divider 消费 */
+    :root {
+      --s-accent: var(--accent, var(--accent-main));
+      --s-divider: var(--divider, var(--border-color));
+      --s-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", var(--font-display), Georgia, serif;
+      --s-paper-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent),
+                        0 8px 24px -10px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+      --s-chip-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+                       0 0 0 1px var(--s-divider);
+      --s-rail-w: 172px;
+      --s-train-w: 224px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .font-serif-title {
+      font-family: var(--s-serif);
+    }
+
+    .font-mono-code {
+      font-family: var(--font-mono);
+    }
+
+    /* 细滚动条：跟随 --text-main 现场混色 */
+    .nb-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--text-main) 24%, transparent) transparent;
+    }
+    .nb-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .nb-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .nb-scroll::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--text-main) 24%, transparent);
+      border-radius: 999px;
+    }
+    .nb-scroll::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--text-main) 38%, transparent);
+    }
+
+    /* 焦点环 */
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--s-accent);
+      outline-offset: 2px;
+    }
+
+    /* 整页骨架 */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      background: var(--bg-main);
+    }
+
+    /* 顶栏：单层克制，不堆叠双层顶栏 */
+    .topbar {
+      height: 54px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 18px;
+      background: var(--bg-sidebar);
+      border-bottom: 1px solid var(--s-divider);
+      user-select: none;
+      position: relative;
+      z-index: 30;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-family: var(--s-serif);
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+      letter-spacing: 0.01em;
+    }
+
+    .brand-work {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: color-mix(in srgb, var(--text-main) 6%, transparent);
+      white-space: nowrap;
+    }
+
+    /* 状态切换触发器 */
+    .status-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--radius-button-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+    }
+    .status-trigger:hover {
+      background: var(--bg-hover);
+      border-color: var(--s-divider);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .dot-running { background: var(--status-info); }
+    .dot-success { background: var(--status-success); }
+    .dot-warning { background: var(--status-warning); }
+    .dot-danger { background: var(--status-danger); }
+    .dot-muted { background: var(--text-muted); opacity: 0.55; }
+
+    @keyframes gentle-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.48; transform: scale(0.86); }
+    }
+    .dot-live {
+      animation: gentle-pulse 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    /* 无底槽视图切换与筛选（零位跳变：隐藏粗体撑宽） */
+    .flat-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .flat-switch-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--radius-button-md);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 400;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .flat-switch-btn:hover:not(.is-active) {
+      background: color-mix(in srgb, var(--text-main) 5%, transparent);
+      color: var(--text-main);
+    }
+
+    .flat-switch-btn.is-active {
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-weight: 600;
+      border-color: var(--s-divider);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 9%, transparent);
+    }
+
+    /* 零像素跳变：按粗体提前留宽 */
+    .zero-shift-label {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .zero-shift-label::after {
+      content: attr(data-label);
+      font-weight: 600;
+      height: 0;
+      visibility: hidden;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .fixed-count-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 17px;
+      padding: 0 5px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+    }
+    .fixed-count-pill.is-neutral {
+      background: color-mix(in srgb, var(--text-main) 7%, transparent);
+      color: var(--text-muted);
+    }
+    .fixed-count-pill.is-zero {
+      opacity: 0.45;
+      background: color-mix(in srgb, var(--text-main) 6%, transparent);
+      color: var(--text-muted);
+    }
+
+    /* 顶栏右侧脉搏摘要与动作 */
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .pulse-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: var(--radius-button-md);
+      border: 1px solid var(--s-divider);
+      background: var(--bg-panel);
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color var(--motion-fast) var(--ease-layout), background var(--motion-fast) var(--ease-layout);
+    }
+    .pulse-pill:hover, .pulse-pill.is-open {
+      border-color: var(--border-strong);
+      color: var(--text-main);
+    }
+    .pulse-metric {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .pulse-sep {
+      width: 1px;
+      height: 12px;
+      background: var(--s-divider);
+    }
+
+    /* 按钮刻度：全屏至多 1 颗实底主按钮 */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--radius-button-md);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+      border: 1px solid transparent;
+      transition: background var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+    }
+    .btn:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+    .btn:disabled {
+      opacity: 0.46;
+      cursor: not-allowed;
+    }
+    .btn-sm {
+      height: 28px;
+      padding: 0 10px;
+      font-size: 12.5px;
+      border-radius: var(--radius-button-sm);
+    }
+    .btn-primary {
+      background: var(--s-accent);
+      color: var(--text-inverse);
+      border-color: transparent;
+    }
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.07);
+    }
+    .btn-secondary {
+      background: var(--bg-panel);
+      color: var(--text-main);
+      border-color: var(--s-divider);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+    .btn-subtle {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      border-color: color-mix(in srgb, var(--s-accent) 24%, transparent);
+    }
+    .btn-subtle:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--s-accent) 18%, transparent);
+    }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-secondary);
+      border-color: transparent;
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+    .btn-danger-ghost {
+      background: transparent;
+      color: var(--status-danger);
+      border-color: transparent;
+    }
+    .btn-danger-ghost:hover:not(:disabled) {
+      background: var(--status-danger-bg);
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+    }
+    .icon-btn-sm {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+    }
+
+    /* 弹出式遥测面板（不挤压文档流） */
+    .popover-panel {
+      position: fixed;
+      background: var(--bg-panel);
+      border: 1px solid var(--s-divider);
+      border-radius: var(--radius-panel);
+      box-shadow: var(--elevation-popover);
+      z-index: 60;
+      opacity: 0;
+      transform: translateY(-6px);
+      pointer-events: none;
+      transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+    }
+    .popover-panel.is-open {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .telemetry-popover {
+      top: 60px;
+      right: 18px;
+      width: min(760px, calc(100vw - 36px));
+      padding: 18px 20px;
+    }
+
+    .status-menu {
+      top: 52px;
+      left: 190px;
+      width: 264px;
+      padding: 6px;
+      border-radius: var(--radius-menu);
+    }
+    .menu-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 13px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .menu-row:hover {
+      background: var(--bg-hover);
+    }
+
+    /* 主体内容区：暖灰案台承托温润宣纸主舞台 */
+    .workspace-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 16px 16px;
+      gap: 10px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 轻量次级工具带（单行无底槽筛选 + 依赖连线开关 + 指挥收件箱） */
+    .subbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 32px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    /* 主宣纸画布 */
+    .paper-stage {
+      flex: 1;
+      min-height: 0;
+      background: var(--bg-panel);
+      border: 1px solid var(--s-divider);
+      border-radius: var(--radius-panel);
+      box-shadow: var(--s-paper-shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 泳道时间线网格 */
+    .swimlane-head {
+      display: grid;
+      grid-template-columns: var(--s-rail-w) minmax(0, 1fr) var(--s-train-w);
+      border-bottom: 1px solid var(--s-divider);
+      background: color-mix(in srgb, var(--bg-sidebar) 55%, var(--bg-panel));
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .head-rail {
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      border-right: 1px solid color-mix(in srgb, var(--s-divider) 80%, transparent);
+    }
+
+    .head-phases {
+      display: grid;
+      grid-template-columns: 26% 46% 28%;
+      position: relative;
+    }
+    .head-phase-cell {
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      border-right: 1px dashed color-mix(in srgb, var(--s-divider) 85%, transparent);
+    }
+    .head-phase-cell:last-child {
+      border-right: none;
+    }
+    .phase-sub {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    .head-train {
+      padding: 10px 14px;
+      background: color-mix(in srgb, var(--bg-sidebar) 90%, var(--bg-panel));
+      border-left: 1px solid var(--s-divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    /* 泳道可滚动主体 */
+    .swimlane-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    .swimlane-canvas {
+      position: relative;
+      min-height: 100%;
+    }
+
+    /* 阶段竖向细标线（穿透所有泳道） */
+    .phase-guides {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--s-rail-w);
+      right: var(--s-train-w);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .phase-guide-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 0;
+      border-left: 1px dashed color-mix(in srgb, var(--s-divider) 72%, transparent);
+    }
+
+    /* SVG 跨泳道依赖连线层 */
+    .dep-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+      overflow: visible;
+    }
+    .dep-path {
+      fill: none;
+      stroke: var(--text-muted);
+      stroke-width: 1.25;
+      opacity: 0.22;
+      transition: opacity var(--motion-fast) var(--ease-layout), stroke var(--motion-fast) var(--ease-layout), stroke-width var(--motion-fast) var(--ease-layout);
+    }
+    .dep-path.is-dashed {
+      stroke-dasharray: 4 4;
+    }
+    .dep-path.is-dim {
+      opacity: 0.06;
+    }
+    .dep-path.is-active {
+      stroke: var(--s-accent);
+      stroke-width: 1.8;
+      opacity: 0.86;
+    }
+    .dep-dot {
+      fill: var(--text-muted);
+      opacity: 0.3;
+      transition: opacity var(--motion-fast) var(--ease-layout), fill var(--motion-fast) var(--ease-layout);
+    }
+    .dep-dot.is-dim { opacity: 0.06; }
+    .dep-dot.is-active { fill: var(--s-accent); opacity: 0.95; }
+
+    /* 单条战队泳道 */
+    .lane-row {
+      display: grid;
+      grid-template-columns: var(--s-rail-w) minmax(0, 1fr) var(--s-train-w);
+      border-bottom: 1px solid color-mix(in srgb, var(--s-divider) 75%, transparent);
+      position: relative;
+      z-index: 3;
+    }
+    .lane-row:last-child {
+      border-bottom: none;
+    }
+
+    .lane-rail {
+      padding: 10px 14px;
+      border-right: 1px solid color-mix(in srgb, var(--s-divider) 80%, transparent);
+      background: color-mix(in srgb, var(--bg-sidebar) 28%, var(--bg-panel));
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 3px;
+      user-select: none;
+    }
+    .lane-code-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .lane-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .lane-code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .lane-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .lane-track {
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+      min-height: 60px;
+      justify-content: flex-start;
+    }
+
+    .capsule-slot {
+      position: relative;
+      height: 44px;
+      width: 100%;
+    }
+
+    /* 核心进度胶囊条（绝不用左边框色条，全周圆角纸墨浮层 + 柔和内进度填充） */
+    .agent-capsule {
+      position: absolute;
+      top: 0;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--s-divider);
+      background: var(--bg-panel);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 11px;
+      cursor: pointer;
+      text-align: left;
+      overflow: hidden;
+      user-select: none;
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+      transition: border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout), background var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+    }
+
+    .agent-capsule:hover {
+      border-color: var(--border-strong);
+      box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+    }
+
+    .agent-capsule.is-selected {
+      border-color: var(--s-accent);
+      box-shadow: 0 0 0 1px var(--s-accent), 0 6px 16px -4px color-mix(in srgb, var(--s-accent) 24%, transparent);
+    }
+
+    .agent-capsule.is-dimmed {
+      opacity: 0.34;
+    }
+
+    .agent-capsule.is-standby {
+      border-style: dashed;
+      background: color-mix(in srgb, var(--bg-subtle) 75%, var(--bg-panel));
+    }
+
+    /* 胶囊内部柔和进度底色 + 底部细刻度线 */
+    .capsule-fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      pointer-events: none;
+      transition: width var(--motion-move) var(--ease-layout);
+    }
+    .capsule-fill.tone-success {
+      background: color-mix(in srgb, var(--status-success) 10%, transparent);
+    }
+    .capsule-fill.tone-running {
+      background: color-mix(in srgb, var(--status-info) 10%, transparent);
+    }
+    .capsule-fill.tone-warning {
+      background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+    }
+    .capsule-fill.tone-muted {
+      background: color-mix(in srgb, var(--text-main) 4%, transparent);
+    }
+
+    .capsule-bar {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      height: 2px;
+      pointer-events: none;
+      transition: width var(--motion-move) var(--ease-layout);
+    }
+    .capsule-bar.tone-success { background: color-mix(in srgb, var(--status-success) 55%, transparent); }
+    .capsule-bar.tone-running { background: color-mix(in srgb, var(--status-info) 65%, transparent); }
+    .capsule-bar.tone-warning { background: color-mix(in srgb, var(--status-warning) 60%, transparent); }
+    .capsule-bar.tone-muted { background: transparent; }
+
+    .capsule-content {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .capsule-thumb {
+      width: 44px;
+      height: 28px;
+      border-radius: 5px;
+      object-fit: cover;
+      border: 1px solid color-mix(in srgb, var(--text-main) 14%, transparent);
+      flex-shrink: 0;
+      background: var(--bg-subtle);
+    }
+
+    .capsule-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .capsule-title-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .capsule-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .capsule-phrase {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .capsule-end {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .capsule-pct {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      min-width: 34px;
+      text-align: right;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .chip-success { background: var(--status-success-bg); color: var(--status-success); }
+    .chip-info { background: var(--status-info-bg); color: var(--status-info); }
+    .chip-warning { background: var(--status-warning-bg); color: var(--status-warning); }
+    .chip-danger { background: var(--status-danger-bg); color: var(--status-danger); }
+    .chip-muted { background: color-mix(in srgb, var(--text-main) 7%, transparent); color: var(--text-muted); }
+
+    /* 右侧总装站台列（Merge Train），与左侧胶囊行 1:1 水平对齐 */
+    .lane-train {
+      padding: 8px 12px;
+      border-left: 1px solid var(--s-divider);
+      background: color-mix(in srgb, var(--bg-sidebar) 65%, var(--bg-panel));
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 6px;
+    }
+
+    .train-ticket {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 44px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--s-divider);
+      background: var(--bg-panel);
+      cursor: pointer;
+      width: 100%;
+      text-align: left;
+      transition: border-color var(--motion-fast) var(--ease-layout), background var(--motion-fast) var(--ease-layout);
+    }
+    .train-ticket:hover {
+      border-color: var(--border-strong);
+      background: color-mix(in srgb, var(--bg-panel) 90%, var(--bg-hover));
+    }
+    .train-ticket.is-active-train {
+      border-color: color-mix(in srgb, var(--status-info) 45%, var(--s-divider));
+      background: color-mix(in srgb, var(--status-info-bg) 55%, var(--bg-panel));
+    }
+    .train-ticket.is-merged {
+      background: color-mix(in srgb, var(--status-success-bg) 35%, var(--bg-panel));
+      border-color: color-mix(in srgb, var(--status-success) 26%, var(--s-divider));
+    }
+    .train-slot-empty {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      opacity: 0.55;
+      padding: 0 8px;
+      user-select: none;
+    }
+
+    .train-gate-box {
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--s-divider);
+      background: var(--bg-panel);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      min-height: 94px;
+    }
+
+    /* 一键穿透检视右侧舞台面板 */
+    .inspector-scrim {
+      position: fixed;
+      inset: 54px 0 0 0;
+      background: var(--overlay-bg);
+      z-index: 44;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--motion-base) var(--ease-layout);
+    }
+    .inspector-scrim.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .inspector-drawer {
+      position: fixed;
+      top: 62px;
+      right: 12px;
+      bottom: 12px;
+      width: min(700px, calc(100vw - 24px));
+      background: var(--bg-panel);
+      border: 1px solid var(--s-divider);
+      border-radius: var(--radius-dialog);
+      box-shadow: var(--elevation-dialog);
+      z-index: 45;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: translateX(calc(100% + 24px));
+      transition: transform var(--motion-move) var(--ease-layout), width var(--motion-move) var(--ease-layout);
+    }
+    .inspector-drawer.is-open {
+      transform: translateX(0);
+    }
+    .inspector-drawer.is-wide {
+      width: min(1140px, calc(100vw - 32px));
+    }
+
+    .inspector-header {
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid var(--s-divider);
+      background: color-mix(in srgb, var(--bg-sidebar) 45%, var(--bg-panel));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .inspector-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .inspector-footer {
+      padding: 10px 14px;
+      border-top: 1px solid var(--s-divider);
+      background: var(--bg-sidebar);
+      flex-shrink: 0;
+    }
+
+    /* 0ms 瞬切横屏视觉舞台：严禁 display:none，双图常驻仅切 visibility */
+    .stage-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      border-radius: 10px;
+      border: 1px solid var(--s-divider);
+      background: var(--bg-subtle);
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+    }
+    .stage-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+    }
+    .stage-layer img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 6px;
+      display: block;
+    }
+    .stage-layer.is-hidden-layer {
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .stage-layer.is-visible-layer {
+      visibility: visible;
+    }
+
+    .side-by-side-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .sbs-card {
+      border: 1px solid var(--s-divider);
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .sbs-head {
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--s-divider);
+      background: var(--bg-panel);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .sbs-img-wrap {
+      aspect-ratio: 16 / 10;
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sbs-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 5px;
+    }
+
+    /* 四级组织架构视图 */
+    .org-view {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 24px 28px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+    .org-tier-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--s-divider);
+      border-radius: var(--radius-panel);
+      padding: 14px 18px;
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+    }
+    .org-grid {
+      width: 100%;
+      max-width: 1180px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .org-member-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: var(--bg-subtle);
+      cursor: pointer;
+      text-align: left;
+      transition: background var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+    }
+    .org-member-btn:hover {
+      background: var(--bg-hover);
+      border-color: var(--s-divider);
+    }
+
+    /* 原语申购全页视图 */
+    .cr-view {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 22px 28px 32px;
+    }
+    .cr-container {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .cr-card {
+      padding: 16px 18px;
+      border-radius: var(--radius-panel);
+      border: 1px solid var(--s-divider);
+      background: var(--bg-panel);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    /* 居中模态框：不是三段式盒子，无 ×，统一容器留白 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--overlay-bg);
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--motion-base) var(--ease-layout);
+    }
+    .modal-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .modal-surface {
+      width: min(500px, 100%);
+      background: var(--bg-panel);
+      border: 1px solid var(--s-divider);
+      border-radius: var(--radius-dialog);
+      box-shadow: var(--elevation-dialog);
+      padding: 22px 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      transform: scale(0.97) translateY(6px);
+      transition: transform var(--motion-base) var(--ease-layout);
+    }
+    .modal-backdrop.is-open .modal-surface {
+      transform: scale(1) translateY(0);
+    }
+
+    .choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .choice-tile {
+      padding: 11px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--s-divider);
+      background: var(--bg-subtle);
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color var(--motion-fast) var(--ease-layout), background var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+    }
+    .choice-tile:hover {
+      border-color: var(--border-strong);
+    }
+    .choice-tile.is-selected {
+      background: var(--bg-panel);
+      border-color: var(--s-accent);
+      box-shadow: 0 0 0 1px var(--s-accent);
+    }
+
+    .nb-input, .nb-textarea, .nb-select {
+      width: 100%;
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--s-divider);
+      border-radius: var(--radius-control);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      padding: 7px 10px;
+      transition: border-color var(--motion-fast) var(--ease-layout);
+    }
+    .nb-input:focus, .nb-textarea:focus, .nb-select:focus {
+      border-color: var(--s-accent);
+      outline: none;
+    }
+    .nb-textarea {
+      resize: vertical;
+      min-height: 76px;
+      line-height: 1.5;
+    }
+
+    /* 轻量提示条（role="status"，不抢焦点不推布局） */
+    .live-toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      border: 1px solid var(--s-divider);
+      border-radius: 999px;
+      padding: 7px 15px;
+      font-size: 12.5px;
+      box-shadow: var(--elevation-popover);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      z-index: 95;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+    }
+    .live-toast.is-show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 全局指挥收件箱浮层 */
+    .inbox-popover {
+      top: 100px;
+      right: 18px;
+      width: min(440px, calc(100vw - 36px));
+      max-height: min(560px, calc(100vh - 124px));
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 响应式适配：1280 与 1024 零横向溢出、不裁切 */
+    @media (max-width: 1280px) {
+      :root {
+        --s-rail-w: 152px;
+        --s-train-w: 204px;
+      }
+      .topbar {
+        padding: 0 14px;
+        gap: 8px;
+      }
+      .brand-work {
+        display: none;
+      }
+    }
+
+    @media (max-width: 1080px) {
+      :root {
+        --s-rail-w: 136px;
+        --s-train-w: 184px;
+      }
+      .pulse-hide-narrow {
+        display: none;
+      }
+      .org-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .side-by-side-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark">
+          <span class="brand-title">全站 UI 大修</span>
+          <span class="brand-work">w00076</span>
+        </div>
+
+        <!-- 状态切换：运行中 / 就绪待命 -->
+        <button id="statusMenuBtn" class="status-trigger" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span id="headerStatusDot" class="status-dot dot-running dot-live"></span>
+          <span id="headerStatusText" class="tabular">运行中 · 4 个代理在忙 · 2 项待看</span>
+          <span data-nb-icon="chevron-down" style="font-size: 13px; color: var(--text-muted);"></span>
+        </button>
+
+        <span style="width: 1px; height: 18px; background: var(--s-divider);"></span>
+
+        <!-- 无底槽主视角切换 -->
+        <nav class="flat-switch" aria-label="主视角切换">
+          <button class="flat-switch-btn is-active" type="button" data-view="swimlanes">
+            <span data-nb-icon="rows-3" style="font-size: 14px;"></span>
+            <span class="zero-shift-label" data-label="并行泳道">并行泳道</span>
+          </button>
+          <button class="flat-switch-btn" type="button" data-view="org">
+            <span data-nb-icon="network" style="font-size: 14px;"></span>
+            <span class="zero-shift-label" data-label="组织架构">组织架构</span>
+          </button>
+          <button class="flat-switch-btn" type="button" data-view="requests">
+            <span data-nb-icon="stamp" style="font-size: 14px;"></span>
+            <span class="zero-shift-label" data-label="原语申购">原语申购</span>
+            <span id="navCrBadge" class="fixed-count-pill">1</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <!-- 轻量脉搏摘要：点击展开完整遥测 -->
+        <button id="telemetryBtn" class="pulse-pill" type="button" aria-expanded="false">
+          <span class="pulse-metric">
+            <span id="pulseHealthDot" class="status-dot dot-success"></span>
+            <span id="pulseSeats" class="tabular">席位 4/18</span>
+          </span>
+          <span class="pulse-sep pulse-hide-narrow"></span>
+          <span id="pulseBudget" class="pulse-metric tabular pulse-hide-narrow">预算 214/256</span>
+          <span class="pulse-sep"></span>
+          <span id="pulseMerge" class="pulse-metric tabular">总装 2/12</span>
+          <span data-nb-icon="chevron-down" style="font-size: 13px; color: var(--text-muted);"></span>
+        </button>
+
+        <button id="themeToggleBtn" class="btn btn-ghost icon-btn" type="button" aria-label="切换明暗外观" title="切换明暗外观">
+          <span id="themeIcon" data-nb-icon="moon" style="font-size: 15px;"></span>
+        </button>
+
+        <button id="pauseAllBtn" class="btn btn-secondary" type="button">
+          <span id="pauseAllIcon" data-nb-icon="pause" style="font-size: 13px;"></span>
+          <span id="pauseAllLabel" class="zero-shift-label" data-label="暂停调度">暂停调度</span>
+        </button>
+
+        <!-- 全屏唯一主色实心按钮 -->
+        <button id="addDemandBtn" class="btn btn-primary" type="button">
+          <span data-nb-icon="plus" style="font-size: 14px;"></span>
+          <span>新增需求</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 状态切换下拉菜单 -->
+    <div id="statusMenu" class="popover-panel status-menu" role="menu">
+      <button class="menu-row" type="button" data-mode="running">
+        <span style="display:flex;align-items:center;gap:8px;">
+          <span class="status-dot dot-running"></span>
+          <span>
+            <div style="font-weight:500;">运行中（实时协作态）</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">4 席并发推进 · 2 项视觉交稿待看</div>
+          </span>
+        </span>
+        <span id="modeCheckRunning" data-nb-icon="check" style="font-size:14px;color:var(--s-accent);"></span>
+      </button>
+      <button class="menu-row" type="button" data-mode="standby">
+        <span style="display:flex;align-items:center;gap:8px;">
+          <span class="status-dot dot-muted"></span>
+          <span>
+            <div style="font-weight:500;">就绪待命（首启预览）</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">6 战队归位起跑线 · 预算 256/256</div>
+          </span>
+        </span>
+        <span id="modeCheckStandby" data-nb-icon="check" style="font-size:14px;color:var(--s-accent);visibility:hidden;"></span>
+      </button>
+    </div>
+
+    <!-- 运行脉搏完整底层遥测浮层（不挤动主画面） -->
+    <section id="telemetryPopover" class="popover-panel telemetry-popover" aria-label="运行脉搏与底层遥测">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span data-nb-icon="gauge" style="font-size:15px;color:var(--s-accent);"></span>
+          <span style="font-size:14px;font-weight:600;">运行脉搏与配额明细</span>
+          <span id="teleGateChip" class="status-chip chip-success">双闸健康 · 自动扩缩正常</span>
+        </div>
+        <button id="closeTelemetryBtn" class="btn btn-ghost icon-btn-sm" type="button" aria-label="收起遥测">
+          <span data-nb-icon="x" style="font-size:14px;"></span>
+        </button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;">
+        <!-- 左：宿主机与双闸滞回 -->
+        <div style="padding:12px 14px;border-radius:10px;background:var(--bg-subtle);border:1px solid var(--s-divider);display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--text-secondary);">
+            <span style="display:inline-flex;align-items:center;gap:6px;"><span data-nb-icon="cpu" style="font-size:13px;"></span>宿主机与双闸滞回</span>
+            <span class="tabular" style="font-weight:500;color:var(--status-success);">Gate A / B 畅通</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
+            <div>
+              <div style="color:var(--text-muted);font-size:11px;">并发席位</div>
+              <div id="teleSeatsVal" class="tabular" style="font-weight:600;margin-top:2px;">4 / 18（硬上限 32）</div>
+            </div>
+            <div>
+              <div style="color:var(--text-muted);font-size:11px;">可用内存 / CPU</div>
+              <div class="tabular" style="font-weight:600;margin-top:2px;">5.5 / 15.3 GiB · 8 核</div>
+            </div>
+            <div>
+              <div style="color:var(--text-muted);font-size:11px;">Swap 速率与滞回</div>
+              <div class="tabular" style="font-weight:500;margin-top:2px;">正常 · 无回退抖动</div>
+            </div>
+            <div>
+              <div style="color:var(--text-muted);font-size:11px;">Gate B 重计算租约</div>
+              <div class="tabular" style="font-weight:600;margin-top:2px;">build 0/1 · browser 0/1</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右：256 预算三池 + 独立审计 -->
+        <div style="padding:12px 14px;border-radius:10px;background:var(--bg-subtle);border:1px solid var(--s-divider);display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--text-secondary);">
+            <span style="display:inline-flex;align-items:center;gap:6px;"><span data-nb-icon="layers" style="font-size:13px;"></span>256 预算三池明细</span>
+            <span id="teleBudgetSummary" class="tabular" style="color:var(--text-main);">余量 214 / 256</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;">
+            <div style="display:grid;grid-template-columns:72px 1fr 56px;align-items:center;gap:8px;">
+              <span style="color:var(--text-secondary);">主线池</span>
+              <div style="height:6px;border-radius:999px;background:var(--bg-hover);overflow:hidden;"><div style="width:81%;height:100%;background:var(--s-accent);border-radius:999px;"></div></div>
+              <span class="tabular" style="text-align:right;color:var(--text-muted);">145/179</span>
+            </div>
+            <div style="display:grid;grid-template-columns:72px 1fr 56px;align-items:center;gap:8px;">
+              <span style="color:var(--text-secondary);">返工池</span>
+              <div style="height:6px;border-radius:999px;background:var(--bg-hover);overflow:hidden;"><div style="width:84%;height:100%;background:var(--status-warning);border-radius:999px;"></div></div>
+              <span class="tabular" style="text-align:right;color:var(--text-muted);">43/51</span>
+            </div>
+            <div style="display:grid;grid-template-columns:72px 1fr 56px;align-items:center;gap:8px;">
+              <span style="color:var(--text-secondary);">预留池</span>
+              <div style="height:6px;border-radius:999px;background:var(--bg-hover);overflow:hidden;"><div style="width:100%;height:100%;background:var(--status-success);border-radius:999px;"></div></div>
+              <span class="tabular" style="text-align:right;color:var(--text-muted);">26/26</span>
+            </div>
+            <div style="display:grid;grid-template-columns:72px 1fr 56px;align-items:center;gap:8px;">
+              <span style="color:var(--text-secondary);">独立审计</span>
+              <div style="height:6px;border-radius:999px;background:var(--bg-hover);overflow:hidden;"><div style="width:100%;height:100%;background:var(--status-info);border-radius:999px;"></div></div>
+              <span class="tabular" style="text-align:right;color:var(--text-muted);">14/14</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 四通道 5h / 7d 配额水位 -->
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--s-divider);">
+        <div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:8px;">四通道配额水位（5h / 7d）</div>
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;">
+          <div style="padding:9px 11px;border-radius:8px;border:1px solid var(--s-divider);background:var(--bg-panel);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+              <span style="font-weight:600;font-size:12px;">Antigravity Gemini</span>
+            </div>
+            <div class="tabular" style="font-size:12px;margin-top:5px;color:var(--text-main);">5h 56% · 7d 14%</div>
+            <div style="height:4px;margin-top:6px;border-radius:999px;background:var(--bg-hover);overflow:hidden;"><div style="width:56%;height:100%;background:var(--status-info);"></div></div>
+            <div style="font-size:11px;color:var(--status-info);margin-top:4px;">优先消耗期</div>
+          </div>
+          <div style="padding:9px 11px;border-radius:8px;border:1px solid var(--s-divider);background:var(--bg-panel);">
+            <div style="font-weight:600;font-size:12px;">Antigravity 3p</div>
+            <div class="tabular" style="font-size:12px;margin-top:5px;color:var(--text-main);">5h 0% · 7d 0%</div>
+            <div style="height:4px;margin-top:6px;border-radius:999px;background:var(--bg-hover);overflow:hidden;"><div style="width:2%;height:100%;background:var(--status-success);"></div></div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">空闲备用</div>
+          </div>
+          <div style="padding:9px 11px;border-radius:8px;border:1px solid var(--s-divider);background:var(--bg-panel);">
+            <div style="font-weight:600;font-size:12px;">Claude Max</div>
+            <div class="tabular" style="font-size:12px;margin-top:5px;color:var(--text-main);">5h 26% · 7d 6%</div>
+            <div style="height:4px;margin-top:6px;border-radius:999px;background:var(--bg-hover);overflow:hidden;"><div style="width:26%;height:100%;background:var(--status-success);"></div></div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">水位充裕</div>
+          </div>
+          <div style="padding:9px 11px;border-radius:8px;border:1px solid var(--s-divider);background:var(--bg-panel);">
+            <div style="font-weight:600;font-size:12px;">Codex Astra</div>
+            <div class="tabular" style="font-size:12px;margin-top:5px;color:var(--text-main);">总消耗 8%</div>
+            <div style="height:4px;margin-top:6px;border-radius:999px;background:var(--bg-hover);overflow:hidden;"><div style="width:8%;height:100%;background:var(--status-success);"></div></div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">水位充裕</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 全局指挥收件箱浮层 -->
+    <section id="inboxPopover" class="popover-panel inbox-popover" aria-label="指挥收件箱与随时插嘴">
+      <div style="padding:12px 14px;border-bottom:1px solid var(--s-divider);display:flex;align-items:center;justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:7px;">
+          <span data-nb-icon="inbox" style="font-size:14px;color:var(--s-accent);"></span>
+          <span style="font-weight:600;font-size:13.5px;">指挥收件箱</span>
+          <span id="inboxTotalTag" class="fixed-count-pill is-neutral">2</span>
+        </div>
+        <button id="closeInboxBtn" class="btn btn-ghost icon-btn-sm" type="button" aria-label="关闭收件箱">
+          <span data-nb-icon="x" style="font-size:14px;"></span>
+        </button>
+      </div>
+      <div id="globalInboxList" class="nb-scroll" style="flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px;max-height:290px;"></div>
+      <div style="padding:12px 14px;border-top:1px solid var(--s-divider);background:var(--bg-sidebar);display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div class="flat-switch" id="globalTargetSwitch">
+            <button class="flat-switch-btn is-active" type="button" data-global-target="orchestrator" style="height:26px;font-size:12px;padding:0 8px;">
+              <span data-nb-icon="zap" style="font-size:12px;"></span>
+              <span class="zero-shift-label" data-label="全局总调度">全局总调度</span>
+            </button>
+            <button class="flat-switch-btn" type="button" data-global-target="selected" style="height:26px;font-size:12px;padding:0 8px;">
+              <span data-nb-icon="message-square" style="font-size:12px;"></span>
+              <span id="globalTargetAgentLabel" class="zero-shift-label" data-label="当前代理">当前代理</span>
+            </button>
+          </div>
+          <span style="font-size:11px;color:var(--text-muted);">Ctrl/⌘ + Enter</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input id="globalDirectiveInput" class="nb-input" type="text" placeholder="随时插嘴一句，例如：先让工作流战队进总装..." />
+          <button id="globalDirectiveSendBtn" class="btn btn-subtle btn-sm" type="button" style="height:32px;padding:0 12px;">
+            <span data-nb-icon="send" style="font-size:13px;"></span>
+            <span>发送</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 主工作区 -->
+    <main class="workspace-body">
+      <!-- 泳道视角专属的轻量筛选与快捷栏 -->
+      <div id="swimlaneSubbar" class="subbar">
+        <div class="flat-switch" id="filterBar" role="toolbar" aria-label="按进度状态筛选">
+          <button class="flat-switch-btn is-active" type="button" data-filter="all">
+            <span data-nb-icon="layers" style="font-size: 13px;"></span>
+            <span class="zero-shift-label" data-label="全部">全部</span>
+            <span id="fCountAll" class="fixed-count-pill is-neutral">12</span>
+          </button>
+          <button class="flat-switch-btn" type="button" data-filter="attention">
+            <span data-nb-icon="eye" style="font-size: 13px; color: var(--status-warning);"></span>
+            <span class="zero-shift-label" data-label="待我看">待我看</span>
+            <span id="fCountAttention" class="fixed-count-pill">3</span>
+          </button>
+          <button class="flat-switch-btn" type="button" data-filter="running">
+            <span data-nb-icon="activity" style="font-size: 13px; color: var(--status-info);"></span>
+            <span class="zero-shift-label" data-label="进行中">进行中</span>
+            <span id="fCountRunning" class="fixed-count-pill is-neutral">4</span>
+          </button>
+          <button class="flat-switch-btn" type="button" data-filter="merged">
+            <span data-nb-icon="circle-check" style="font-size: 13px; color: var(--status-success);"></span>
+            <span class="zero-shift-label" data-label="已合入">已合入</span>
+            <span id="fCountMerged" class="fixed-count-pill is-neutral">2</span>
+          </button>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="toggleLinesBtn" class="flat-switch-btn is-active" type="button" title="显示或隐藏跨泳道前置依赖连线">
+            <span data-nb-icon="git-branch" style="font-size: 13px;"></span>
+            <span class="zero-shift-label" data-label="依赖连线">依赖连线</span>
+          </button>
+          <button id="openInboxBtn" class="btn btn-secondary btn-sm" type="button" style="height:30px;">
+            <span data-nb-icon="inbox" style="font-size: 13px;"></span>
+            <span>指挥收件箱</span>
+            <span id="subbarInboxCount" class="fixed-count-pill is-neutral">2</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 视图 1：核心活态进度泳道剧场 -->
+      <section id="viewSwimlanes" class="paper-stage" aria-label="并行泳道进度剧场">
+        <!-- 泳道表头 -->
+        <div class="swimlane-head">
+          <div class="head-rail">
+            <span>6 大战队泳道</span>
+            <span id="laneSummaryCount" class="tabular" style="font-weight:400;color:var(--text-muted);">12 项</span>
+          </div>
+          <div class="head-phases">
+            <div class="head-phase-cell">
+              <span>01 底座就绪</span>
+              <span class="phase-sub">Tier 0</span>
+            </div>
+            <div class="head-phase-cell">
+              <span>02 并行实装</span>
+              <span class="phase-sub">Tier 1 · 多线并进</span>
+            </div>
+            <div class="head-phase-cell">
+              <span>03 独立审计</span>
+              <span class="phase-sub">实拍复核</span>
+            </div>
+          </div>
+          <div class="head-train">
+            <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text-main);">
+              <span data-nb-icon="git-merge" style="font-size:13px;color:var(--s-accent);"></span>
+              <span>总装站台</span>
+            </span>
+            <span id="trainHeadStats" class="tabular" style="font-size:11px;color:var(--text-muted);">2 进 · 1 校 · 1 排</span>
+          </div>
+        </div>
+
+        <!-- 首启待命提示条（仅在“就绪待命”预览态显示） -->
+        <div id="standbyBanner" style="display:none;padding:12px 18px;border-bottom:1px solid var(--s-divider);background:var(--bg-subtle);align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span data-nb-icon="flag" style="font-size:15px;color:var(--s-accent);"></span>
+            <div>
+              <div style="font-weight:600;font-size:13px;">蜂群已编组完成，6 支战队在起跑线就绪待命</div>
+              <div style="font-size:12px;color:var(--text-muted);">底座任务就绪后将自动放行 7 条业务并行线，最后汇入单通道总装站台。</div>
+            </div>
+          </div>
+          <button id="launchSwarmBtn" class="btn btn-subtle btn-sm" type="button">
+            <span data-nb-icon="play" style="font-size:13px;"></span>
+            <span>启动蜂群调度</span>
+          </button>
+        </div>
+
+        <!-- 泳道滚动区 + SVG 连线层 -->
+        <div id="swimlaneScroll" class="swimlane-scroll nb-scroll">
+          <div id="swimlaneCanvas" class="swimlane-canvas">
+            <div class="phase-guides" aria-hidden="true">
+              <div class="phase-guide-line" style="left: 26%;"></div>
+              <div class="phase-guide-line" style="left: 72%;"></div>
+            </div>
+            <svg id="depSvg" class="dep-svg" aria-hidden="true"></svg>
+            <div id="lanesContainer"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 2：四级组织架构 -->
+      <section id="viewOrg" class="paper-stage" style="display:none;" aria-label="四级组织架构">
+        <div id="orgContainer" class="org-view nb-scroll"></div>
+      </section>
+
+      <!-- 视图 3：原语申购与热变更 -->
+      <section id="viewRequests" class="paper-stage" style="display:none;" aria-label="原语申购与热变更">
+        <div id="requestsContainer" class="cr-view nb-scroll"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 右侧一键穿透检视抽屉 + 横屏 0ms 瞬切舞台 -->
+  <div id="inspectorScrim" class="inspector-scrim"></div>
+  <aside id="inspectorDrawer" class="inspector-drawer" aria-label="代理工作详情与视觉验收舞台">
+    <div class="inspector-header">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <span id="inspStatusDot" class="status-dot dot-warning"></span>
+          <h2 id="inspTitle" class="font-serif-title" style="margin:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">工作流运行视图还原</h2>
+          <span id="inspCode" class="brand-work">S4-Workflow</span>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <button id="inspPrevBtn" class="btn btn-ghost icon-btn-sm" type="button" title="上一个代理（↑）" aria-label="上一个代理">
+            <span data-nb-icon="chevron-left" style="font-size:15px;"></span>
+          </button>
+          <span id="inspIndexLabel" class="tabular" style="font-size:11.5px;color:var(--text-muted);min-width:34px;text-align:center;">4/12</span>
+          <button id="inspNextBtn" class="btn btn-ghost icon-btn-sm" type="button" title="下一个代理（↓）" aria-label="下一个代理">
+            <span data-nb-icon="chevron-right" style="font-size:15px;"></span>
+          </button>
+          <span style="width:1px;height:16px;background:var(--s-divider);margin:0 4px;"></span>
+          <button id="inspPauseBtn" class="btn btn-secondary btn-sm" type="button">
+            <span id="inspPauseIcon" data-nb-icon="pause" style="font-size:12px;"></span>
+            <span id="inspPauseLabel">暂停</span>
+          </button>
+          <button id="inspWideBtn" class="btn btn-ghost icon-btn-sm" type="button" title="展开宽屏验收舞台" aria-label="切换宽屏舞台">
+            <span id="inspWideIcon" data-nb-icon="maximize-2" style="font-size:14px;"></span>
+          </button>
+          <button id="inspCloseBtn" class="btn btn-ghost icon-btn-sm" type="button" title="关闭详情（Esc）" aria-label="关闭详情">
+            <span data-nb-icon="x" style="font-size:15px;"></span>
+          </button>
+        </div>
+      </div>
+
+      <div id="inspMetaLine" style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);"></div>
+
+      <!-- 抽屉内无底槽标签切换：独立稳定行，切换任意标签与代理 0px 跳变 -->
+      <div class="flat-switch" id="inspTabs" role="tablist">
+        <button class="flat-switch-btn is-active" type="button" role="tab" data-insp-tab="visual">
+          <span data-nb-icon="image" style="font-size:13px;"></span>
+          <span class="zero-shift-label" data-label="视觉验收">视觉验收</span>
+        </button>
+        <button class="flat-switch-btn" type="button" role="tab" data-insp-tab="directive">
+          <span data-nb-icon="message-square" style="font-size:13px;"></span>
+          <span class="zero-shift-label" data-label="插嘴指令">插嘴指令</span>
+        </button>
+        <button class="flat-switch-btn" type="button" role="tab" data-insp-tab="cr">
+          <span data-nb-icon="stamp" style="font-size:13px;"></span>
+          <span class="zero-shift-label" data-label="原语申购">原语申购</span>
+          <span id="inspCrCount" class="fixed-count-pill is-neutral">0</span>
+        </button>
+        <button class="flat-switch-btn" type="button" role="tab" data-insp-tab="eng">
+          <span data-nb-icon="file-code-2" style="font-size:13px;"></span>
+          <span class="zero-shift-label" data-label="工程详情">工程详情</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 抽屉正文 -->
+    <div id="inspectorBody" class="inspector-body nb-scroll"></div>
+
+    <!-- 底部常驻快捷插嘴条（看图时也能顺手留一句指令） -->
+    <div class="inspector-footer">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <select id="quickTargetSelect" class="nb-select" style="width:166px;height:32px;padding:0 8px;flex-shrink:0;" aria-label="指令接收对象">
+          <option value="current">发给当前代理</option>
+          <option value="orchestrator">发给全局总调度</option>
+        </select>
+        <input id="quickDirectiveInput" class="nb-input" type="text" style="height:32px;" placeholder="顺手留一句指令（Ctrl/⌘ + Enter 立即发送）" />
+        <button id="quickDirectiveSendBtn" class="btn btn-subtle btn-sm" type="button" style="height:32px;padding:0 12px;flex-shrink:0;">
+          <span data-nb-icon="send" style="font-size:13px;"></span>
+          <span>发送</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- + 新增需求 居中模态框（统一容器留白，无头尾条，无 ×） -->
+  <div id="addModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+    <div class="modal-surface">
+      <div>
+        <h3 id="addModalTitle" style="margin:0;font-size:15px;font-weight:600;color:var(--text-main);">新增需求进蜂群</h3>
+        <div style="font-size:12.5px;color:var(--text-muted);margin-top:4px;">选择热插方式，提交后将直接排入对应战队泳道。</div>
+      </div>
+
+      <div class="choice-grid" id="demandKindGroup">
+        <button class="choice-tile is-selected" type="button" data-kind="parallel">
+          <span style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;color:var(--text-main);">
+            <span data-nb-icon="split" style="font-size:14px;color:var(--s-accent);"></span>
+            <span>独立新模块</span>
+          </span>
+          <span style="font-size:11.5px;color:var(--text-muted);">并行热插进业务泳道，不阻塞现有进度</span>
+        </button>
+        <button class="choice-tile" type="button" data-kind="foundation">
+          <span style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;color:var(--text-main);">
+            <span data-nb-icon="shield-check" style="font-size:14px;color:var(--status-warning);"></span>
+            <span>改核心底座</span>
+          </span>
+          <span style="font-size:11.5px;color:var(--text-muted);">高优单写进底座泳道，合入后同步下游</span>
+        </button>
+      </div>
+
+      <div id="demandSquadRow" style="display:flex;flex-direction:column;gap:5px;">
+        <label for="demandSquadSelect" style="font-size:12.5px;font-weight:500;color:var(--text-secondary);">归属战队泳道</label>
+        <select id="demandSquadSelect" class="nb-select">
+          <option value="T1">T1 · 写作与世界观</option>
+          <option value="T2">T2 · Agent 与工作流</option>
+          <option value="T3">T3 · 查找工具</option>
+          <option value="T4" selected>T4 · 创新体验</option>
+        </select>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <label for="demandTitleInput" style="font-size:12.5px;font-weight:500;color:var(--text-secondary);">需求标题</label>
+        <input id="demandTitleInput" class="nb-input" type="text" placeholder="例如：章节批注时间轴与导出卡片" />
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <label for="demandDescInput" style="font-size:12.5px;font-weight:500;color:var(--text-secondary);">补充要求（选填）</label>
+        <textarea id="demandDescInput" class="nb-textarea" placeholder="写明验收重点或需要对齐的参考页面"></textarea>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button id="cancelDemandBtn" class="btn btn-secondary" type="button">取消</button>
+        <button id="submitDemandBtn" class="btn btn-primary" type="button" disabled>派发进蜂群</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 非侵入状态播报 -->
+  <div id="liveToast" class="live-toast" role="status" aria-live="polite">
+    <span data-nb-icon="circle-check" style="font-size:14px;color:var(--status-success);"></span>
+    <span id="liveToastText"></span>
+  </div>
+
+  <!-- 预加载全部 8 张真实资产，保证 0ms 瞬切零首帧解码延迟 -->
+  <div aria-hidden="true" style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden;left:-9999px;top:-9999px;">
+    <img src="../assets/s4-real-agents-light.webp" alt="" />
+    <img src="../assets/s4-real-agents-dark.webp" alt="" />
+    <img src="../assets/s4-real-world-light.webp" alt="" />
+    <img src="../assets/s4-design-agents-light.webp" alt="" />
+    <img src="../assets/s4-design-timeline-dark.webp" alt="" />
+    <img src="../assets/s1-real-scene-light.webp" alt="" />
+    <img src="../assets/s1-design-scene-light.webp" alt="" />
+    <img src="../assets/s1-real-story-light.webp" alt="" />
+  </div>
+
+  <script>
+    (() => {
+      // ================== 1. 真实样本数据 ==================
+      const SQUADS = [
+        { id: "T0", name: "底座与总控", budget: 42, cap: 4, tier: "Tier 0" },
+        { id: "T1", name: "写作与世界观", budget: 68, cap: 5, tier: "Tier 1" },
+        { id: "T2", name: "Agent 与工作流", budget: 56, cap: 4, tier: "Tier 1" },
+        { id: "T3", name: "查找工具", budget: 24, cap: 2, tier: "Tier 1" },
+        { id: "T4", name: "创新体验", budget: 32, cap: 3, tier: "Tier 1" },
+        { id: "T5", name: "壳层合龙", budget: 34, cap: 2, tier: "Tier 2" },
+      ];
+
+      const INITIAL_AGENTS = [
+        {
+          id: "S0-Core-Primitives",
+          title: "公共控件原语补齐",
+          squad: "T0",
+          tier: 0,
+          status: "merged",
+          statusLabel: "已合入",
+          progress: 100,
+          phrase: "按钮与无灰底槽切换器、圆角分层已并入主线",
+          left: 1,
+          width: 97,
+          anchorOutPct: 24,
+          deps: [],
+          trainState: "merged",
+          trainOrder: 1,
+          branch: "swarm/w76-s0-core-primitives",
+          commit: "a4f291c",
+          testSummary: "nb-ui 142 单测全绿",
+          writeScopes: [
+            { mode: "底座专属", path: "packages/nb-ui/src/components/{Button,ViewSwitch,ChoiceGroup}.vue" },
+            { mode: "底座专属", path: "packages/nb-ui/src/tokens.css" }
+          ],
+          auditClauses: [
+            { ok: true, text: "无灰底槽切换在亮暗两态下相邻项 0px 跳变" },
+            { ok: true, text: "控件圆角按 7 / 8 / 10 / 12 / 14 阶梯分层" },
+            { ok: true, text: "全套 4 主题配色令牌消费检查通过" }
+          ],
+          diffs: "无遗留差异，已作为上游基线放行 7 条业务并行线。",
+          visuals: []
+        },
+        {
+          id: "S0-Board",
+          title: "总控视觉面板升级",
+          squad: "T0",
+          tier: 0,
+          status: "merged",
+          statusLabel: "已合入",
+          progress: 100,
+          phrase: "验收工具链、真机截屏与隔离账本已就绪",
+          left: 1,
+          width: 97,
+          deps: [],
+          trainState: "merged",
+          trainOrder: 2,
+          branch: "swarm/w76-s0-board",
+          commit: "c81e04b",
+          testSummary: "dev-panel 58 单测全绿",
+          writeScopes: [
+            { mode: "底座专属", path: "packages/dev-panel/src/server/artifact-libs.ts" },
+            { mode: "串行追加", path: "packages/dev-panel/src/web/router.ts" }
+          ],
+          auditClauses: [
+            { ok: true, text: "离线共享库（Tailwind、纸墨令牌、图标）零外网加载" },
+            { ok: true, text: "2× 真机截图与定案原稿同源对照链路打通" }
+          ],
+          diffs: "无遗留差异。",
+          visuals: []
+        },
+        {
+          id: "S0-Bot-Fidelity",
+          title: "Bot 聊天与委托单终稿还原",
+          squad: "T0",
+          tier: 0,
+          status: "running",
+          statusLabel: "进行中",
+          progress: 72,
+          phrase: "正在精修记忆抽屉与气泡排版",
+          left: 26,
+          width: 46,
+          deps: ["S0-Core-Primitives"],
+          trainState: null,
+          branch: "swarm/w76-s0-bot-fidelity",
+          commit: "9e7d31a",
+          testSummary: "nb-agent-ui 64 测通过 · 剩 2 项暗色微调",
+          writeScopes: [
+            { mode: "独占写权", path: "packages/nb-agent-ui/src/components/ChatThread.vue" },
+            { mode: "独占写权", path: "packages/nb-agent-ui/src/components/DelegateCard.vue" }
+          ],
+          auditClauses: [
+            { ok: true, text: "委托单批准卡保持标题、改前改后、双按钮三段结构" },
+            { ok: false, text: "记忆抽屉暗色投影与 390px 窄屏收口（进行中）" }
+          ],
+          diffs: "记忆抽屉展开后在暗色下边缘偏淡，预计 12 分钟内自验交稿。",
+          visuals: []
+        },
+        {
+          id: "S1-Writing",
+          title: "写作景：本章剧情、此刻与目录",
+          squad: "T1",
+          tier: 1,
+          status: "review",
+          statusLabel: "已交稿·待复核",
+          progress: 100,
+          phrase: "本章剧情、双密度目录与此刻还原完成 · 20 张实拍",
+          left: 26,
+          width: 72,
+          deps: ["S0-Core-Primitives"],
+          trainState: "queued",
+          trainOrder: 4,
+          thumb: "../assets/s1-real-scene-light.webp",
+          branch: "swarm/w76-s1-writing-scene",
+          commit: "f20b9c4",
+          testSummary: "writing 88 单测全绿 · 20 张 2× 真机图已齐",
+          writeScopes: [
+            { mode: "独占写权", path: "packages/neuro-book/src/plugins/writing/web/**" },
+            { mode: "串行追加", path: "packages/neuro-book/src/plugins/lab/web/fixtures/writing.ts" }
+          ],
+          auditClauses: [
+            { ok: true, text: "双密度目录与章节正文间距 1:1 对齐定案原稿" },
+            { ok: true, text: "本章剧情与伏笔抽屉无左边框色条、无斜体" },
+            { ok: false, text: "附带 3 条原语申购待独立审计查重后并入" }
+          ],
+          diffs: "已附 3 条原语申购（cr-0001 / cr-0002 / cr-0003），不影响当前写作景主路径预览。",
+          visuals: [
+            {
+              id: "s1-scene",
+              label: "写作景全屏 · 亮色",
+              realSrc: "../assets/s1-real-scene-light.webp",
+              realCaption: "2× 真机实拍 · 写作景双密度目录与此刻",
+              designSrc: "../assets/s1-design-scene-light.webp",
+              designCaption: "定案原稿 · 写作景全屏亮色"
+            },
+            {
+              id: "s1-story",
+              label: "本章剧情与伏笔 · 亮色",
+              realSrc: "../assets/s1-real-story-light.webp",
+              realCaption: "2× 真机实拍 · 本章剧情与伏笔面板",
+              designSrc: "../assets/s1-design-scene-light.webp",
+              designCaption: "定案原稿 · 写作景整体对照基准"
+            }
+          ]
+        },
+        {
+          id: "S2-Canon",
+          title: "设定景：目录树、活页与 RPG 档案",
+          squad: "T1",
+          tier: 1,
+          status: "running",
+          statusLabel: "进行中",
+          progress: 45,
+          phrase: "正在联调角色档案活页卡与自定义历法",
+          left: 26,
+          width: 36,
+          deps: ["S0-Core-Primitives"],
+          trainState: null,
+          branch: "swarm/w76-s2-canon-scene",
+          commit: "6d110e8",
+          testSummary: "nb-canon 41 测通过 · 活页卡排版中",
+          writeScopes: [
+            { mode: "独占写权", path: "packages/neuro-book/src/plugins/canon/web/**" }
+          ],
+          auditClauses: [
+            { ok: true, text: "左侧设定目录树采用 plain 无框形态与细分隔线" },
+            { ok: false, text: "RPG 角色活页卡 2× 真机对照待产出" }
+          ],
+          diffs: "自定义历法时间跨度选择器刚接通 nb-time，下一步出实拍图。",
+          visuals: []
+        },
+        {
+          id: "S3-Plot",
+          title: "因果网与章节编排景",
+          squad: "T1",
+          tier: 1,
+          status: "running",
+          statusLabel: "进行中",
+          progress: 30,
+          phrase: "正在绘制伏笔丝弦与双屏联动",
+          left: 26,
+          width: 32,
+          deps: ["S0-Core-Primitives"],
+          trainState: null,
+          branch: "swarm/w76-s3-plot-scene",
+          commit: "44b89c2",
+          testSummary: "nb-story 视图联调中",
+          writeScopes: [
+            { mode: "独占写权", path: "packages/neuro-book/src/plugins/plot/web/**" }
+          ],
+          auditClauses: [
+            { ok: false, text: "伏笔丝弦与章节泳道双屏联动定位核对" },
+            { ok: false, text: "亮暗双色板曲线对比度 ≥ 3:1 核验" }
+          ],
+          diffs: "处于早期实装，预计本批次后半程交稿。",
+          visuals: []
+        },
+        {
+          id: "S4-Workflow",
+          title: "工作流运行视图还原",
+          squad: "T2",
+          tier: 1,
+          status: "review",
+          statusLabel: "已交稿·待验收",
+          progress: 100,
+          phrase: "20/20 项 1:1 还原 · 96 单测全绿 · 附 1 条待拍板申购",
+          left: 26,
+          width: 72,
+          deps: ["S0-Core-Primitives"],
+          trainState: "verifying",
+          trainOrder: 3,
+          thumb: "../assets/s4-real-agents-light.webp",
+          branch: "swarm/w76-s4-workflow-ui",
+          commit: "e91a50f",
+          testSummary: "96 单测全绿 · 10 张 2× 真机图 + 6 张定案原稿",
+          writeScopes: [
+            { mode: "独占写权", path: "packages/nb-workflow-ui/src/**" },
+            { mode: "独占写权", path: "packages/neuro-book/src/plugins/workflow/web/**" }
+          ],
+          auditClauses: [
+            { ok: true, text: "20/20 项视觉验收项 1:1 还原定案原稿" },
+            { ok: true, text: "亮暗两态 Agent 编排拓扑与世界推演实拍一致" },
+            { ok: true, text: "附带原语申购 cr-0004 已通过独立审计验重，影响低" }
+          ],
+          diffs: "所有功能与视觉项已完成，当前正在 Merge Train 校验入列，批准 cr-0004 或终审合入即可落主线。",
+          visuals: [
+            {
+              id: "s4-agents-light",
+              label: "Agent 编排 · 亮色",
+              realSrc: "../assets/s4-real-agents-light.webp",
+              realCaption: "2× 真机实拍 · 亮色 Agent 编排拓扑",
+              designSrc: "../assets/s4-design-agents-light.webp",
+              designCaption: "定案原稿 · 亮色 Agent 编排拓扑"
+            },
+            {
+              id: "s4-agents-dark",
+              label: "Agent 编排与时间线 · 暗色",
+              realSrc: "../assets/s4-real-agents-dark.webp",
+              realCaption: "2× 真机实拍 · 暗色 Agent 编排拓扑",
+              designSrc: "../assets/s4-design-timeline-dark.webp",
+              designCaption: "定案原稿 · 暗色时间线与节点"
+            },
+            {
+              id: "s4-world-light",
+              label: "世界推演 · 亮色",
+              realSrc: "../assets/s4-real-world-light.webp",
+              realCaption: "2× 真机实拍 · 亮色世界推演视图",
+              designSrc: "../assets/s4-design-agents-light.webp",
+              designCaption: "定案原稿 · 工作流亮色规范基准"
+            }
+          ]
+        },
+        {
+          id: "S5-Sessions",
+          title: "IDE 会话、外接 Agent 与设置窗",
+          squad: "T2",
+          tier: 1,
+          status: "decision",
+          statusLabel: "待拍板",
+          progress: 58,
+          phrase: "等待确认外接 Agent 入口位置",
+          left: 26,
+          width: 42,
+          deps: ["S0-Core-Primitives"],
+          trainState: null,
+          branch: "swarm/w76-s5-sessions-settings",
+          commit: "7a0c12d",
+          testSummary: "设置窗重构完成 · 暂停等入口拍板",
+          writeScopes: [
+            { mode: "独占写权", path: "packages/neuro-book/src/plugins/settings/web/**" },
+            { mode: "独占写权", path: "packages/neuro-book/src/plugins/sessions/web/**" }
+          ],
+          auditClauses: [
+            { ok: true, text: "设置窗白色分组卡标题在卡外、内容列 720px 封顶" },
+            { ok: false, text: "待主人拍板：外接 Agent 入口放在顶栏还是会话侧栏底端" }
+          ],
+          diffs: "可直接用下方插嘴输入框回复「放顶栏」或「放侧栏」，代理收到后立刻续跑。",
+          visuals: []
+        },
+        {
+          id: "S6-SearchRadar",
+          title: "全书查找替换与 AI 观风志",
+          squad: "T3",
+          tier: 1,
+          status: "standby",
+          statusLabel: "待命",
+          progress: 0,
+          phrase: "等待下一批席位释放",
+          left: 26,
+          width: 30,
+          deps: ["S0-Core-Primitives"],
+          trainState: null,
+          branch: "swarm/w76-s6-search-radar",
+          commit: "未开写",
+          testSummary: "任务切片已校验，随时起跑",
+          writeScopes: [
+            { mode: "独占写权", path: "packages/neuro-book/src/plugins/search/web/**" },
+            { mode: "独占写权", path: "packages/neuro-book/src/plugins/radar/web/**" }
+          ],
+          auditClauses: [
+            { ok: false, text: "待分配并发席位后启动实装" }
+          ],
+          diffs: "S4 或 S1 完成合入释放席位后将自动接棒启动。",
+          visuals: []
+        },
+        {
+          id: "S7-Tracks",
+          title: "RP 一期、行内 AI 与星空开书",
+          squad: "T4",
+          tier: 1,
+          status: "running",
+          statusLabel: "进行中",
+          progress: 60,
+          phrase: "正在收口写作景行内改稿浮窗",
+          left: 26,
+          width: 44,
+          deps: ["S0-Core-Primitives"],
+          trainState: null,
+          branch: "swarm/w76-s7-tracks",
+          commit: "b31e88a",
+          testSummary: "inline-ai 36 测通过 · 浮窗定位精调中",
+          writeScopes: [
+            { mode: "独占写权", path: "packages/neuro-book/src/plugins/tracks/web/**" }
+          ],
+          auditClauses: [
+            { ok: true, text: "行内改稿浮窗贴选区弹出，不挤压正文排版" },
+            { ok: false, text: "星空开书与 RP 对话流暗色纸墨对比度复核" }
+          ],
+          diffs: "行内 AI 浮窗即将完成，随后进入星空开书收尾。",
+          visuals: []
+        },
+        {
+          id: "S8-Shell",
+          title: "桌面壳层瘦身、顶栏切景与对话 OS",
+          squad: "T5",
+          tier: 2,
+          status: "waiting",
+          statusLabel: "等待前置",
+          progress: 0,
+          phrase: "待业务战队合龙后整合顶栏与右轨",
+          left: 56,
+          width: 32,
+          deps: ["S1-Writing", "S4-Workflow", "S7-Tracks"],
+          trainState: null,
+          branch: "swarm/w76-s8-shell-merge",
+          commit: "待上游合龙",
+          testSummary: "等待 Tier 1 核心业务景合入",
+          writeScopes: [
+            { mode: "底座专属", path: "packages/neuro-book/src/web/shell/**" }
+          ],
+          auditClauses: [
+            { ok: false, text: "顶栏切景入口总账唯一，无重复底栏" },
+            { ok: false, text: "往返切景与旧视图 ID 布局恢复真机走查" }
+          ],
+          diffs: "等待写作景、工作流景与创新体验合入后启动合龙。",
+          visuals: []
+        },
+        {
+          id: "S9-Sweep",
+          title: "全站 19 项 2× 视觉总验收",
+          squad: "T5",
+          tier: 2,
+          status: "waiting",
+          statusLabel: "终验守候",
+          progress: 0,
+          phrase: "最后一道视觉与回归门禁",
+          left: 66,
+          width: 32,
+          deps: ["S8-Shell"],
+          trainState: null,
+          branch: "swarm/w76-s9-visual-sweep",
+          commit: "守候终验",
+          testSummary: "待壳层合龙后执行 19 项 2× 全站扫描",
+          writeScopes: [
+            { mode: "串行追加", path: "packages/neuro-book/e2e/visual-sweep.e2e.ts" }
+          ],
+          auditClauses: [
+            { ok: false, text: "19 项 2× 亮暗真机截图与定案原稿逐项核对" },
+            { ok: false, text: "390px / 1024px / 1440px 零横向溢出回归" }
+          ],
+          diffs: "作为终验守门人，将在全站合龙后出具最终验收单。",
+          visuals: []
+        }
+      ];
+
+      const INITIAL_CRS = [
+        {
+          id: "cr-0004",
+          title: "给 Button 新增描边次要变体",
+          sourceSquad: "T2 · 工作流战队",
+          agentId: "S4-Workflow",
+          auditPassed: true,
+          status: "ready", // ready | pending_audit | approved | deferred | rejected
+          summary: "用于工作流画布工具栏次要动作，已过独立审计验重，影响范围低，合入主线零返工。",
+          reason: ""
+        },
+        {
+          id: "cr-0001",
+          title: "Tabs 细节间距与选中态微调",
+          sourceSquad: "T1 · 写作景战队",
+          agentId: "S1-Writing",
+          auditPassed: false,
+          status: "pending_audit",
+          summary: "收紧写作景右侧栏多标签间距，保持切换时相邻标签 0px 跳变。",
+          reason: "等待独立审计查重通过后开放批准"
+        },
+        {
+          id: "cr-0002",
+          title: "16px 只读状态框原语",
+          sourceSquad: "T1 · 写作景战队",
+          agentId: "S1-Writing",
+          auditPassed: false,
+          status: "pending_audit",
+          summary: "用于章节剧情伏笔清点条目的只读状态标记，避免页面自造勾选框。",
+          reason: "等待独立审计查重通过后开放批准"
+        },
+        {
+          id: "cr-0003",
+          title: "12px 基线行内文字操作原语",
+          sourceSquad: "T1 · 写作景战队",
+          agentId: "S1-Writing",
+          auditPassed: false,
+          status: "pending_audit",
+          summary: "统一“此刻”与设定摘要中的轻文字动作对齐与悬停反馈。",
+          reason: "等待独立审计查重通过后开放批准"
+        }
+      ];
+
+      const INITIAL_INBOX = [
+        {
+          id: "msg-1",
+          targetId: "S4-Workflow",
+          targetName: "工作流运行视图还原",
+          text: "暗色时间线里节点连线对比度很舒服，验重过了就可以直接排进总装。",
+          time: "15:42",
+          receipt: "已收件 · 代理已确认"
+        },
+        {
+          id: "msg-2",
+          targetId: "orchestrator",
+          targetName: "全局总调度",
+          text: "优先保写作景和工作流两条线出图，其余战队稳步推进。",
+          time: "15:18",
+          receipt: "已收件 · 已调高优先级"
+        }
+      ];
+
+      // ================== 2. 应用状态 ==================
+      const state = {
+        swarmMode: "running", // running | standby
+        pausedAll: false,
+        view: "swimlanes", // swimlanes | org | requests
+        filter: "all", // all | attention | running | merged
+        showLines: true,
+        hoveredAgentId: null,
+        selectedAgentId: null,
+        inspectorOpen: false,
+        inspectorWide: false,
+        inspectorTab: "visual", // visual | directive | cr | eng
+        compareMode: "flip", // flip | side
+        flipLayer: "real", // real | design
+        visualIndexByAgent: {},
+        globalDirectiveTarget: "orchestrator", // orchestrator | selected
+        agents: structuredClone(INITIAL_AGENTS),
+        crs: structuredClone(INITIAL_CRS),
+        inbox: structuredClone(INITIAL_INBOX),
+        demandKind: "parallel",
+        customSeq: 10
+      };
+
+      // ================== 3. 工具与辅助 ==================
+      const $ = (sel, root = document) => root.querySelector(sel);
+      const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $("#liveToast");
+        $("#liveToastText").textContent = msg;
+        el.classList.add("is-show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("is-show"), 2600);
+      }
+
+      function nowTimeStr() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function agentTone(agent) {
+        if (state.swarmMode === "standby") return "muted";
+        if (agent.paused) return "muted";
+        if (agent.status === "merged") return "success";
+        if (agent.status === "running") return "running";
+        if (agent.status === "review" || agent.status === "decision") return "warning";
+        return "muted";
+      }
+
+      function agentDotClass(agent) {
+        if (state.swarmMode === "standby") return "dot-muted";
+        if (agent.paused) return "dot-muted";
+        if (agent.status === "merged") return "dot-success";
+        if (agent.status === "running") return state.pausedAll ? "dot-running" : "dot-running dot-live";
+        if (agent.status === "review" || agent.status === "decision") return "dot-warning";
+        return "dot-muted";
+      }
+
+      function agentMatchesFilter(agent) {
+        if (state.swarmMode === "standby") return true;
+        if (state.filter === "all") return true;
+        if (state.filter === "attention") return agent.status === "review" || agent.status === "decision";
+        if (state.filter === "running") return agent.status === "running";
+        if (state.filter === "merged") return agent.status === "merged";
+        return true;
+      }
+
+      function getRelatedAgentIds(agentId) {
+        const related = new Set([agentId]);
+        const target = state.agents.find(a => a.id === agentId);
+        if (target) {
+          target.deps.forEach(d => related.add(d));
+        }
+        state.agents.forEach(a => {
+          if (a.deps.includes(agentId)) related.add(a.id);
+        });
+        return related;
+      }
+
+      function syncIcons() {
+        if (window.nbdevIcons && typeof window.nbdevIcons.render === "function") {
+          window.nbdevIcons.render(document);
+        }
+      }
+
+      // ================== 4. 昼夜双态同步（支持 nbdev 上下文与页内切换） ==================
+      function applyAppearance(appearance) {
+        const mode = appearance === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-nb-appearance", mode);
+        const icon = $("#themeIcon");
+        if (icon) {
+          icon.setAttribute("data-nb-icon", mode === "dark" ? "sun" : "moon");
+          syncIcons();
+        }
+      }
+
+      if (window.nbdev && typeof window.nbdev.onContextChange === "function") {
+        window.nbdev.onContextChange((ctx) => {
+          if (ctx && ctx.appearance) applyAppearance(ctx.appearance);
+        });
+      }
+
+      // ================== 5. 顶栏与统计同步 ==================
+      function updateHeaderAndCounts() {
+        const isStandby = state.swarmMode === "standby";
+        const runningCount = isStandby ? 0 : state.agents.filter(a => a.status === "running" && !a.paused).length;
+        const reviewCount = isStandby ? 0 : state.agents.filter(a => a.status === "review").length;
+        const attentionCount = isStandby ? 0 : state.agents.filter(a => a.status === "review" || a.status === "decision").length;
+        const mergedCount = isStandby ? 0 : state.agents.filter(a => a.status === "merged").length;
+        const verifyingCount = isStandby ? 0 : state.agents.filter(a => a.trainState === "verifying").length;
+        const queuedCount = isStandby ? 0 : state.agents.filter(a => a.trainState === "queued").length;
+        const readyCrCount = state.crs.filter(c => c.status === "ready").length;
+
+        // 顶部状态按钮
+        const dot = $("#headerStatusDot");
+        const txt = $("#headerStatusText");
+        if (isStandby) {
+          dot.className = "status-dot dot-muted";
+          txt.textContent = `就绪待命 · ${state.agents.length} 项任务已排阵`;
+        } else if (state.pausedAll) {
+          dot.className = "status-dot dot-warning";
+          txt.textContent = `已暂停调度 · ${attentionCount} 项待看`;
+        } else {
+          dot.className = "status-dot dot-running dot-live";
+          txt.textContent = `运行中 · ${runningCount} 个代理在忙 · ${reviewCount} 项已交稿待看`;
+        }
+
+        $("#modeCheckRunning").style.visibility = isStandby ? "hidden" : "visible";
+        $("#modeCheckStandby").style.visibility = isStandby ? "visible" : "hidden";
+
+        // 脉搏摘要
+        $("#pulseHealthDot").className = isStandby ? "status-dot dot-muted" : (state.pausedAll ? "status-dot dot-warning" : "status-dot dot-success");
+        $("#pulseSeats").textContent = `席位 ${runningCount}/18`;
+        $("#pulseBudget").textContent = isStandby ? "预算 256/256" : "预算 214/256";
+        $("#pulseMerge").textContent = `总装 ${mergedCount}/${state.agents.length}`;
+        $("#teleSeatsVal").textContent = `${runningCount} / 18（硬上限 32）`;
+        $("#teleBudgetSummary").textContent = isStandby ? "余量 256 / 256" : "余量 214 / 256";
+        $("#teleGateChip").textContent = isStandby ? "待命 · 随时放行" : (state.pausedAll ? "调度已人工暂停" : "双闸健康 · 自动扩缩正常");
+
+        // 暂停按钮
+        $("#pauseAllIcon").setAttribute("data-nb-icon", state.pausedAll ? "play" : "pause");
+        $("#pauseAllLabel").textContent = state.pausedAll ? "继续调度" : "暂停调度";
+        $("#pauseAllLabel").setAttribute("data-label", state.pausedAll ? "继续调度" : "暂停调度");
+
+        // 申购与筛选计数
+        const navBadge = $("#navCrBadge");
+        navBadge.textContent = String(readyCrCount);
+        navBadge.className = readyCrCount > 0 ? "fixed-count-pill" : "fixed-count-pill is-zero";
+
+        $("#fCountAll").textContent = String(state.agents.length);
+        $("#fCountAttention").textContent = String(attentionCount);
+        $("#fCountAttention").className = attentionCount > 0 ? "fixed-count-pill" : "fixed-count-pill is-zero";
+        $("#fCountRunning").textContent = String(runningCount);
+        $("#fCountMerged").textContent = String(mergedCount);
+
+        $("#laneSummaryCount").textContent = `${state.agents.length} 项`;
+        $("#trainHeadStats").textContent = isStandby ? "等待首班" : `${mergedCount} 进 · ${verifyingCount} 校 · ${queuedCount} 排`;
+
+        $("#subbarInboxCount").textContent = String(state.inbox.length);
+        $("#inboxTotalTag").textContent = String(state.inbox.length);
+
+        // 首启态横幅
+        $("#standbyBanner").style.display = isStandby ? "flex" : "none";
+      }
+
+      // ================== 6. 渲染核心泳道进度剧场 ==================
+      function renderSwimlanes() {
+        const container = $("#lanesContainer");
+        const isStandby = state.swarmMode === "standby";
+        const focusId = state.hoveredAgentId || (state.inspectorOpen ? state.selectedAgentId : null);
+        const relatedSet = focusId ? getRelatedAgentIds(focusId) : null;
+
+        let html = "";
+        for (const squad of SQUADS) {
+          const laneAgents = state.agents.filter(a => a.squad === squad.id);
+          const activeInLane = isStandby ? 0 : laneAgents.filter(a => a.status === "running" && !a.paused).length;
+          const mergedInLane = isStandby ? 0 : laneAgents.filter(a => a.status === "merged").length;
+
+          // 中间泳道胶囊
+          let capsulesHtml = "";
+          for (const agent of laneAgents) {
+            const matched = agentMatchesFilter(agent);
+            const isSelected = state.inspectorOpen && state.selectedAgentId === agent.id;
+            const dimmedByHover = relatedSet && !relatedSet.has(agent.id);
+            const dimmed = !matched || dimmedByHover;
+            const tone = agentTone(agent);
+            const dotCls = agentDotClass(agent);
+
+            const leftPct = isStandby ? (agent.tier === 0 ? 1 : agent.tier === 1 ? 26 : 62) : agent.left;
+            const widthPct = isStandby ? (agent.tier === 0 ? 24 : 34) : agent.width;
+            const pct = isStandby ? 0 : agent.progress;
+            const isStandbyCap = isStandby || agent.status === "standby" || agent.status === "waiting" || agent.paused;
+
+            const phraseText = isStandby
+              ? "已编组就绪，等待蜂群启动"
+              : (agent.paused ? "已手动暂停，随时可恢复" : agent.phrase);
+
+            const linkedReadyCr = state.crs.filter(c => c.agentId === agent.id && c.status === "ready").length;
+            const linkedPendingCr = state.crs.filter(c => c.agentId === agent.id && c.status === "pending_audit").length;
+
+            let endTagHtml = "";
+            if (isStandby) {
+              endTagHtml = `<span class="status-chip chip-muted">就绪</span>`;
+            } else if (agent.paused) {
+              endTagHtml = `<span class="status-chip chip-muted">已暂停</span><span class="capsule-pct">${pct}%</span>`;
+            } else if (agent.status === "merged") {
+              endTagHtml = `<span class="status-chip chip-success">已合入</span><span class="capsule-pct">100%</span>`;
+            } else if (agent.status === "review") {
+              const crHint = linkedReadyCr > 0 ? ` · ${linkedReadyCr} 申购` : (linkedPendingCr > 0 ? ` · ${linkedPendingCr} 查重` : "");
+              endTagHtml = `<span class="status-chip chip-warning">${escapeHtml(agent.statusLabel)}${crHint}</span>`;
+            } else if (agent.status === "decision") {
+              endTagHtml = `<span class="status-chip chip-warning">待拍板</span><span class="capsule-pct">${pct}%</span>`;
+            } else if (agent.status === "running") {
+              endTagHtml = `<span class="capsule-pct" style="color:var(--status-info);">${pct}%</span>`;
+            } else {
+              endTagHtml = `<span class="status-chip chip-muted">${escapeHtml(agent.statusLabel)}</span>`;
+            }
+
+            const thumbHtml = (!isStandby && agent.thumb)
+              ? `<img class="capsule-thumb" src="${escapeHtml(agent.thumb)}" alt="${escapeHtml(agent.title)}缩略图" />`
+              : "";
+
+            capsulesHtml += `
+              <div class="capsule-slot">
+                <button
+                  type="button"
+                  class="agent-capsule ${isSelected ? "is-selected" : ""} ${dimmed ? "is-dimmed" : ""} ${isStandbyCap ? "is-standby" : ""}"
+                  data-agent-id="${escapeHtml(agent.id)}"
+                  style="left:${leftPct}%;width:${widthPct}%;"
+                  title="${escapeHtml(agent.title)} — 点击穿透检视"
+                >
+                  <div class="capsule-fill tone-${tone}" style="width:${pct}%;"></div>
+                  <div class="capsule-bar tone-${tone}" style="width:${pct}%;"></div>
+                  <div class="capsule-content">
+                    <span class="status-dot ${dotCls}"></span>
+                    ${thumbHtml}
+                    <div class="capsule-text">
+                      <div class="capsule-title-line">
+                        <span class="capsule-title">${escapeHtml(agent.title)}</span>
+                      </div>
+                      <div class="capsule-phrase">${escapeHtml(phraseText)}</div>
+                    </div>
+                    <div class="capsule-end">${endTagHtml}</div>
+                  </div>
+                </button>
+              </div>
+            `;
+          }
+
+          // 右侧总装站台列：与每条代理胶囊 1:1 水平对齐
+          let trainHtml = "";
+          if (isStandby) {
+            if (squad.id === "T5") {
+              trainHtml = `<div class="train-gate-box"><div style="font-size:12px;font-weight:600;color:var(--text-secondary);">终审合入闸门</div><div style="font-size:11.5px;color:var(--text-muted);">等待蜂群发车后开启单通道校验</div></div>`;
+            } else {
+              trainHtml = laneAgents.map(() => `<div class="train-slot-empty">等待发车</div>`).join("");
+            }
+          } else if (squad.id === "T5") {
+            const verifyingAgent = state.agents.find(a => a.trainState === "verifying");
+            const queuedAgent = state.agents.find(a => a.trainState === "queued");
+            if (verifyingAgent) {
+              trainHtml = `
+                <div class="train-gate-box">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span style="font-size:12px;font-weight:600;color:var(--text-main);">终审合入闸门</span>
+                    <span class="status-chip chip-info">单通道</span>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    校验中：<strong style="color:var(--text-main);font-weight:500;">${escapeHtml(verifyingAgent.title)}</strong>
+                  </div>
+                  <button id="approveMergeGateBtn" type="button" class="btn btn-subtle btn-sm" style="width:100%;">
+                    <span data-nb-icon="git-merge" style="font-size:13px;"></span>
+                    <span>批准终审合入</span>
+                  </button>
+                </div>
+              `;
+            } else if (queuedAgent) {
+              trainHtml = `
+                <div class="train-gate-box">
+                  <div style="font-size:12px;font-weight:600;color:var(--text-main);">下一班排队</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(queuedAgent.title)}</div>
+                  <button id="approveMergeGateBtn" type="button" class="btn btn-subtle btn-sm" style="width:100%;">
+                    <span data-nb-icon="git-merge" style="font-size:13px;"></span>
+                    <span>放行并批准合入</span>
+                  </button>
+                </div>
+              `;
+            } else {
+              trainHtml = `
+                <div class="train-gate-box">
+                  <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--status-success);">
+                    <span data-nb-icon="circle-check" style="font-size:14px;"></span>
+                    <span>本批交稿已全部入线</span>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--text-muted);">等待其余在跑战队抵达站台</div>
+                </div>
+              `;
+            }
+          } else {
+            for (const item of laneAgents) {
+              if (item.trainState === "merged") {
+                trainHtml += `
+                  <button type="button" class="train-ticket is-merged" data-open-agent="${escapeHtml(item.id)}">
+                    <span style="min-width:0;display:flex;flex-direction:column;gap:1px;">
+                      <span style="font-size:12px;font-weight:500;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.title)}</span>
+                      <span class="tabular" style="font-size:11px;color:var(--status-success);">#${item.trainOrder} 已合入主线</span>
+                    </span>
+                    <span data-nb-icon="circle-check" style="font-size:14px;color:var(--status-success);flex-shrink:0;"></span>
+                  </button>
+                `;
+              } else if (item.trainState === "verifying") {
+                trainHtml += `
+                  <button type="button" class="train-ticket is-active-train" data-open-agent="${escapeHtml(item.id)}">
+                    <span style="min-width:0;display:flex;flex-direction:column;gap:1px;">
+                      <span style="font-size:12px;font-weight:600;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.title)}</span>
+                      <span class="tabular" style="font-size:11px;color:var(--status-info);">#${item.trainOrder} 正在校验入列</span>
+                    </span>
+                    <span class="status-dot dot-running dot-live"></span>
+                  </button>
+                `;
+              } else if (item.trainState === "queued") {
+                trainHtml += `
+                  <button type="button" class="train-ticket" data-open-agent="${escapeHtml(item.id)}">
+                    <span style="min-width:0;display:flex;flex-direction:column;gap:1px;">
+                      <span style="font-size:12px;font-weight:500;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.title)}</span>
+                      <span class="tabular" style="font-size:11px;color:var(--text-muted);">#${item.trainOrder} 排队等候总装</span>
+                    </span>
+                    <span data-nb-icon="clock" style="font-size:13px;color:var(--text-muted);flex-shrink:0;"></span>
+                  </button>
+                `;
+              } else {
+                const slotHint = item.paused ? "已暂停" : (item.status === "decision" ? "等待拍板" : (item.status === "running" ? `${item.progress}% 奔赴站台` : "未入列"));
+                trainHtml += `<div class="train-slot-empty tabular">${escapeHtml(slotHint)}</div>`;
+              }
+            }
+          }
+
+          html += `
+            <div class="lane-row" data-squad="${squad.id}">
+              <div class="lane-rail">
+                <div class="lane-code-row">
+                  <span class="lane-name">${escapeHtml(squad.name)}</span>
+                  <span class="lane-code">${squad.id}</span>
+                </div>
+                <div class="lane-meta tabular">
+                  <span>预算 ${squad.budget}</span>
+                  <span>上限 ${squad.cap}</span>
+                </div>
+                <div class="lane-meta tabular" style="margin-top:2px;">
+                  <span>${laneAgents.length} 项</span>
+                  ${!isStandby && activeInLane > 0 ? `<span style="color:var(--status-info);">${activeInLane} 在跑</span>` : ""}
+                  ${!isStandby && mergedInLane > 0 ? `<span style="color:var(--status-success);">${mergedInLane} 已合入</span>` : ""}
+                </div>
+              </div>
+              <div class="lane-track">${capsulesHtml}</div>
+              <div class="lane-train">${trainHtml}</div>
+            </div>
+          `;
+        }
+
+        container.innerHTML = html;
+        syncIcons();
+        requestAnimationFrame(drawDependencyLines);
+      }
+
+      // ================== 7. 绘制跨泳道前置依赖 SVG 曲线 ==================
+      function drawDependencyLines() {
+        const svg = $("#depSvg");
+        const canvas = $("#swimlaneCanvas");
+        if (!svg || !canvas) return;
+        if (!state.showLines || state.view !== "swimlanes") {
+          svg.innerHTML = "";
+          return;
+        }
+
+        const canvasRect = canvas.getBoundingClientRect();
+        if (canvasRect.width === 0) return;
+
+        const focusId = state.hoveredAgentId || (state.inspectorOpen ? state.selectedAgentId : null);
+        const capMap = new Map();
+        $$(".agent-capsule", canvas).forEach(el => {
+          capMap.set(el.getAttribute("data-agent-id"), el.getBoundingClientRect());
+        });
+
+        let paths = "";
+        let dots = "";
+
+        for (const agent of state.agents) {
+          const toRect = capMap.get(agent.id);
+          if (!toRect) continue;
+          const x2 = toRect.left - canvasRect.left;
+          const y2 = toRect.top - canvasRect.top + toRect.height / 2;
+
+          for (const depId of agent.deps) {
+            const fromRect = capMap.get(depId);
+            if (!fromRect) continue;
+
+            const depAgent = state.agents.find(a => a.id === depId);
+            const fromLeft = fromRect.left - canvasRect.left;
+            const fromRight = fromRect.right - canvasRect.left;
+            const fromBottom = fromRect.bottom - canvasRect.top;
+            const fromCenterY = fromRect.top - canvasRect.top + fromRect.height / 2;
+
+            let d;
+            if (depAgent && depAgent.anchorOutPct && state.swarmMode !== "standby") {
+              // 底座主线沿着 26% 左侧留白通道垂直下探，优雅弯折接入各业务泳道起点，不穿字
+              const gutterX = Math.max(fromLeft + 16, x2 - 22);
+              const startY = fromBottom;
+              const r = 10;
+              const bendY = Math.max(startY + r, y2 - r);
+              d = `M ${gutterX.toFixed(1)} ${startY.toFixed(1)} L ${gutterX.toFixed(1)} ${bendY.toFixed(1)} Q ${gutterX.toFixed(1)} ${y2.toFixed(1)} ${(gutterX + r).toFixed(1)} ${y2.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+            } else if (fromRight <= x2 - 12) {
+              // 标准前后接力：从上游右缘顺滑连入下游左缘
+              const dx = Math.max(22, (x2 - fromRight) * 0.48);
+              d = `M ${fromRight.toFixed(1)} ${fromCenterY.toFixed(1)} C ${(fromRight + dx).toFixed(1)} ${fromCenterY.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+            } else {
+              // 横向有交叠（如 S4/S1 → S8 或 S8 → S9）：从上游底边贴近下游入口处下垂弯入，避免斜穿文字
+              const dropX = Math.min(fromRight - 16, Math.max(fromLeft + 18, x2 - 20));
+              const startY = fromBottom;
+              const r = 10;
+              const bendY = Math.max(startY + 4, y2 - r);
+              d = `M ${dropX.toFixed(1)} ${startY.toFixed(1)} L ${dropX.toFixed(1)} ${bendY.toFixed(1)} Q ${dropX.toFixed(1)} ${y2.toFixed(1)} ${(dropX + r).toFixed(1)} ${y2.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+            }
+
+            const isHighlighted = focusId && (focusId === agent.id || focusId === depId);
+            const isDim = focusId && !isHighlighted;
+            const isWaitingEdge = agent.status === "waiting" || agent.status === "standby" || state.swarmMode === "standby";
+
+            const cls = [
+              "dep-path",
+              isWaitingEdge ? "is-dashed" : "",
+              isHighlighted ? "is-active" : (isDim ? "is-dim" : "")
+            ].filter(Boolean).join(" ");
+
+            const dotCls = [
+              "dep-dot",
+              isHighlighted ? "is-active" : (isDim ? "is-dim" : "")
+            ].filter(Boolean).join(" ");
+
+            paths += `<path class="${cls}" d="${d}" />`;
+            dots += `<circle class="${dotCls}" cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${isHighlighted ? 3.2 : 2.2}" />`;
+          }
+        }
+
+        svg.innerHTML = paths + dots;
+      }
+
+      // ================== 8. 渲染四级组织架构视图 ==================
+      function renderOrgView() {
+        const root = $("#orgContainer");
+        const isStandby = state.swarmMode === "standby";
+        const runningCount = isStandby ? 0 : state.agents.filter(a => a.status === "running" && !a.paused).length;
+        const readyCr = state.crs.filter(c => c.status === "ready").length;
+        const pendingAuditCr = state.crs.filter(c => c.status === "pending_audit").length;
+
+        const squadCardsHtml = SQUADS.map(squad => {
+          const members = state.agents.filter(a => a.squad === squad.id);
+          const rows = members.map(m => {
+            const pct = isStandby ? 0 : m.progress;
+            return `
+              <button type="button" class="org-member-btn" data-open-agent="${escapeHtml(m.id)}">
+                <span style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="status-dot ${agentDotClass(m)}"></span>
+                  <span style="min-width:0;">
+                    <div style="font-size:12.5px;font-weight:500;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.title)}</div>
+                    <div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(isStandby ? "待命" : m.statusLabel)}</div>
+                  </span>
+                </span>
+                <span class="tabular" style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-secondary);flex-shrink:0;">${pct}%</span>
+              </button>
+            `;
+          }).join("");
+
+          return `
+            <div class="org-tier-card" style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div>
+                  <div style="font-size:13.5px;font-weight:600;color:var(--text-main);">${escapeHtml(squad.name)}</div>
+                  <div class="tabular" style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${squad.id} · 预算 ${squad.budget} · 并行上限 ${squad.cap}</div>
+                </div>
+                <span class="status-chip chip-muted">${squad.tier}</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px;">${rows}</div>
+            </div>
+          `;
+        }).join("");
+
+        root.innerHTML = `
+          <!-- L00 主人 -->
+          <div class="org-tier-card" style="width:min(480px, 100%);display:flex;align-items:center;justify-content:space-between;gap:14px;">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div style="width:36px;height:36px;border-radius:10px;background:var(--accent-bg);color:var(--accent-text);display:flex;align-items:center;justify-content:center;">
+                <span data-nb-icon="sparkles" style="font-size:17px;"></span>
+              </div>
+              <div>
+                <div style="font-size:14px;font-weight:600;">L00 · 主人（决策与视觉终审）</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">拍板原语申购、随时插嘴改向、批准总装合入</div>
+              </div>
+            </div>
+            <span class="status-chip ${readyCr > 0 ? "chip-warning" : "chip-success"}">${readyCr > 0 ? `${readyCr} 条待拍板` : "暂无待拍板"}</span>
+          </div>
+
+          <div style="width:1px;height:18px;background:var(--border-strong);"></div>
+
+          <!-- L0 总管 + 旁侧独立审计 -->
+          <div style="width:min(860px, 100%);display:grid;grid-template-columns:1.3fr 1fr;gap:16px;align-items:stretch;">
+            <div class="org-tier-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <div style="width:36px;height:36px;border-radius:10px;background:var(--status-info-bg);color:var(--status-info);display:flex;align-items:center;justify-content:center;">
+                  <span data-nb-icon="zap" style="font-size:17px;"></span>
+                </div>
+                <div>
+                  <div style="font-size:14px;font-weight:600;">L0 · 总管调度（Orchestrator）</div>
+                  <div class="tabular" style="font-size:12px;color:var(--text-muted);margin-top:2px;">当前并发 ${runningCount}/18 · 双闸守护 · 单通道总装编排</div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="orgMessageOrchBtn">发全局指令</button>
+            </div>
+
+            <div class="org-tier-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <div style="width:36px;height:36px;border-radius:10px;background:var(--status-warning-bg);color:var(--status-warning);display:flex;align-items:center;justify-content:center;">
+                  <span data-nb-icon="shield-check" style="font-size:17px;"></span>
+                </div>
+                <div>
+                  <div style="font-size:14px;font-weight:600;">独立审计（旁侧独立）</div>
+                  <div class="tabular" style="font-size:12px;color:var(--text-muted);margin-top:2px;">独立预算 14/14 · ${pendingAuditCr} 条原语验重中</div>
+                </div>
+              </div>
+              <span class="status-chip chip-info">零隶属</span>
+            </div>
+          </div>
+
+          <div style="width:1px;height:18px;background:var(--border-strong);"></div>
+
+          <!-- L1 六大战队 -->
+          <div style="width:100%;max-width:1180px;display:flex;align-items:center;justify-content:space-between;">
+            <span style="font-size:12.5px;font-weight:600;color:var(--text-secondary);">L1 / L2 · 六大业务战队与在岗代理（点击任意成员直达详情与实拍舞台）</span>
+          </div>
+          <div class="org-grid">${squadCardsHtml}</div>
+        `;
+        syncIcons();
+      }
+
+      // ================== 9. 渲染原语申购单 ==================
+      function renderCrItemHtml(cr, compact = false) {
+        let badgeHtml = "";
+        if (cr.status === "ready") badgeHtml = `<span class="status-chip chip-warning">已过验重 · 待你拍板</span>`;
+        else if (cr.status === "pending_audit") badgeHtml = `<span class="status-chip chip-muted">待独立审计验重</span>`;
+        else if (cr.status === "approved") badgeHtml = `<span class="status-chip chip-success">已批准合入</span>`;
+        else if (cr.status === "deferred") badgeHtml = `<span class="status-chip chip-muted">已暂缓</span>`;
+        else if (cr.status === "rejected") badgeHtml = `<span class="status-chip chip-danger">已拒绝</span>`;
+
+        const canApprove = cr.status === "ready";
+        const isFinal = cr.status === "approved" || cr.status === "rejected";
+
+        const approveBtnHtml = cr.status === "pending_audit"
+          ? `<span title="${escapeHtml(cr.reason)}" style="display:inline-flex;">
+               <button type="button" class="btn btn-secondary btn-sm" disabled aria-describedby="reason-${cr.id}">批准合入</button>
+             </span>`
+          : `<button type="button" class="btn btn-subtle btn-sm" data-cr-action="approve" data-cr-id="${cr.id}" ${!canApprove ? "disabled" : ""}>批准合入</button>`;
+
+        const actionsHtml = isFinal
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-cr-action="reset" data-cr-id="${cr.id}">
+               <span data-nb-icon="rotate-ccw" style="font-size:12px;"></span>
+               <span>撤回决定</span>
+             </button>`
+          : `
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+              ${approveBtnHtml}
+              <button type="button" class="btn btn-secondary btn-sm" data-cr-action="defer" data-cr-id="${cr.id}" ${cr.status === "deferred" ? "disabled" : ""}>暂缓</button>
+              <button type="button" class="btn btn-danger-ghost btn-sm" data-cr-action="reject" data-cr-id="${cr.id}">拒绝</button>
+            </div>
+          `;
+
+        const disabledNote = cr.status === "pending_audit"
+          ? `<div id="reason-${cr.id}" style="font-size:11.5px;color:var(--text-muted);margin-top:6px;display:flex;align-items:center;gap:5px;">
+               <span data-nb-icon="clock" style="font-size:12px;"></span>
+               <span>${escapeHtml(cr.reason)}（可先暂缓或拒绝）</span>
+             </div>`
+          : "";
+
+        return `
+          <div class="cr-card" style="${compact ? "padding:13px 14px;flex-direction:column;gap:10px;" : ""}">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="font-mono-code" style="font-size:11.5px;color:var(--text-muted);">${cr.id}</span>
+                <span style="font-size:13.5px;font-weight:600;color:var(--text-main);">${escapeHtml(cr.title)}</span>
+                ${badgeHtml}
+              </div>
+              <div style="font-size:12.5px;color:var(--text-secondary);margin-top:6px;max-width:34em;">${escapeHtml(cr.summary)}</div>
+              <div style="display:flex;align-items:center;gap:10px;margin-top:7px;font-size:12px;color:var(--text-muted);">
+                <span>来自：${escapeHtml(cr.sourceSquad)}</span>
+                <button type="button" class="btn btn-ghost btn-sm" style="height:22px;padding:0 6px;font-size:11.5px;color:var(--accent-text);" data-open-agent="${escapeHtml(cr.agentId)}">查看对应代理</button>
+              </div>
+              ${disabledNote}
+            </div>
+            <div style="flex-shrink:0;${compact ? "width:100%;display:flex;justify-content:flex-end;" : ""}">
+              ${actionsHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderRequestsView() {
+        const root = $("#requestsContainer");
+        const readyList = state.crs.filter(c => c.status === "ready");
+        const restList = state.crs.filter(c => c.status !== "ready");
+
+        root.innerHTML = `
+          <div class="cr-container">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+              <div>
+                <h2 class="font-serif-title" style="margin:0;font-size:18px;font-weight:600;">原语申购与热变更池</h2>
+                <div style="font-size:12.5px;color:var(--text-muted);margin-top:3px;">公共原语改动经独立审计验重后开放批准，避免各战队重复造轮子。</div>
+              </div>
+              <span class="tabular" style="font-size:12.5px;color:var(--text-secondary);">共 ${state.crs.length} 条 · ${readyList.length} 条待你拍板</span>
+            </div>
+            ${readyList.length > 0 ? `
+              <div style="font-size:12px;font-weight:600;color:var(--status-warning);margin-top:6px;">待你拍板（已通过独立审计验重）</div>
+              ${readyList.map(c => renderCrItemHtml(c, false)).join("")}
+            ` : ""}
+            <div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-top:8px;">其余申购与审计排队</div>
+            ${restList.map(c => renderCrItemHtml(c, false)).join("")}
+          </div>
+        `;
+        syncIcons();
+      }
+
+      // ================== 10. 渲染右侧穿透检视抽屉与 0ms 瞬切舞台 ==================
+      function openInspector(agentId, preferredTab = null) {
+        const agent = state.agents.find(a => a.id === agentId);
+        if (!agent) return;
+        state.selectedAgentId = agentId;
+        state.inspectorOpen = true;
+
+        if (preferredTab) {
+          state.inspectorTab = preferredTab;
+        } else {
+          // 系统自动判断最贴合的首选标签：有视觉产出的直达视觉验收舞台
+          state.inspectorTab = agent.visuals && agent.visuals.length > 0 ? "visual" : "directive";
+        }
+
+        $("#inspectorDrawer").classList.add("is-open");
+        $("#inspectorScrim").classList.toggle("is-open", state.inspectorWide || window.innerWidth <= 1120);
+        renderInspector();
+        renderSwimlanes();
+      }
+
+      function closeInspector() {
+        state.inspectorOpen = false;
+        $("#inspectorDrawer").classList.remove("is-open");
+        $("#inspectorScrim").classList.remove("is-open");
+        renderSwimlanes();
+      }
+
+      function renderInspector() {
+        const agent = state.agents.find(a => a.id === state.selectedAgentId);
+        if (!agent) return;
+
+        const idx = state.agents.findIndex(a => a.id === agent.id);
+        const squad = SQUADS.find(s => s.id === agent.squad);
+        const linkedCrs = state.crs.filter(c => c.agentId === agent.id);
+        const readyLinked = linkedCrs.filter(c => c.status === "ready").length;
+
+        $("#inspStatusDot").className = `status-dot ${agentDotClass(agent)}`;
+        $("#inspTitle").textContent = agent.title;
+        $("#inspCode").textContent = agent.id;
+        $("#inspIndexLabel").textContent = `${idx + 1}/${state.agents.length}`;
+
+        // 暂停 / 恢复单代理
+        const isMerged = agent.status === "merged";
+        const pauseBtn = $("#inspPauseBtn");
+        pauseBtn.disabled = isMerged || state.swarmMode === "standby";
+        $("#inspPauseIcon").setAttribute("data-nb-icon", agent.paused ? "play" : "pause");
+        $("#inspPauseLabel").textContent = agent.paused ? "恢复" : "暂停";
+
+        // 宽屏切换图标
+        $("#inspWideIcon").setAttribute("data-nb-icon", state.inspectorWide ? "minimize-2" : "maximize-2");
+        $("#inspectorDrawer").classList.toggle("is-wide", state.inspectorWide);
+        $("#inspectorScrim").classList.toggle("is-open", state.inspectorOpen && (state.inspectorWide || window.innerWidth <= 1120));
+
+        // 头部元信息
+        const pct = state.swarmMode === "standby" ? 0 : agent.progress;
+        $("#inspMetaLine").innerHTML = `
+          <span>${escapeHtml(squad ? `${squad.id} · ${squad.name}` : agent.squad)}</span>
+          <span style="color:var(--border-strong);">·</span>
+          <span class="tabular" style="font-weight:600;color:var(--text-main);">${pct}%</span>
+          <span style="color:var(--border-strong);">·</span>
+          <span>${escapeHtml(agent.paused ? "已手动暂停" : (state.swarmMode === "standby" ? "就绪待命" : agent.statusLabel))}</span>
+        `;
+
+        // 标签状态与计数
+        $$("[data-insp-tab]", $("#inspTabs")).forEach(btn => {
+          btn.classList.toggle("is-active", btn.getAttribute("data-insp-tab") === state.inspectorTab);
+        });
+        const crBadge = $("#inspCrCount");
+        crBadge.textContent = String(linkedCrs.length);
+        crBadge.className = readyLinked > 0 ? "fixed-count-pill" : (linkedCrs.length > 0 ? "fixed-count-pill is-neutral" : "fixed-count-pill is-zero");
+
+        // 更新底部发给当前代理文案
+        $("#quickTargetSelect").options[0].text = `发给：${agent.id}`;
+        $("#globalTargetAgentLabel").textContent = agent.id;
+        $("#globalTargetAgentLabel").setAttribute("data-label", agent.id);
+
+        // 渲染对应标签正文
+        const body = $("#inspectorBody");
+        if (state.inspectorTab === "visual") {
+          renderVisualStageTab(body, agent);
+        } else if (state.inspectorTab === "directive") {
+          renderDirectiveTab(body, agent);
+        } else if (state.inspectorTab === "cr") {
+          renderInspectorCrTab(body, agent, linkedCrs);
+        } else {
+          renderEngineeringTab(body, agent);
+        }
+
+        syncIcons();
+      }
+
+      function renderVisualStageTab(body, agent) {
+        const visuals = agent.visuals || [];
+        if (visuals.length === 0) {
+          body.innerHTML = `
+            <div style="padding:28px 20px;border-radius:10px;border:1px dashed var(--border-strong);background:var(--bg-subtle);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;">
+              <span data-nb-icon="image" style="font-size:24px;color:var(--text-muted);"></span>
+              <div style="font-size:13.5px;font-weight:600;color:var(--text-main);">该代理尚未交出 2× 真机截图</div>
+              <div style="font-size:12.5px;color:var(--text-muted);max-width:30em;">当前状态：${escapeHtml(agent.phrase)}。完成自验后将自动挂入此处进行定案原稿 0ms 瞬切对照。</div>
+              <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center;">
+                <button type="button" class="btn btn-secondary btn-sm" data-open-agent="S4-Workflow">去验收工作流 2× 实拍</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-agent="S1-Writing">去验收写作景 2× 实拍</button>
+              </div>
+            </div>
+            <div style="padding:14px 16px;border-radius:10px;border:1px solid var(--s-divider);background:var(--bg-panel);">
+              <div style="font-size:12.5px;font-weight:600;color:var(--text-secondary);margin-bottom:8px;">当前进展摘要</div>
+              <div style="font-size:13px;color:var(--text-main);">${escapeHtml(agent.diffs)}</div>
+            </div>
+          `;
+          return;
+        }
+
+        const activePairIdx = Math.min(state.visualIndexByAgent[agent.id] || 0, visuals.length - 1);
+        const pair = visuals[activePairIdx];
+
+        const pairChipsHtml = visuals.map((v, i) => `
+          <button type="button" class="flat-switch-btn ${i === activePairIdx ? "is-active" : ""}" data-visual-idx="${i}" style="height:28px;font-size:12px;">
+            <span data-nb-icon="image" style="font-size:12px;"></span>
+            <span class="zero-shift-label" data-label="${escapeHtml(v.label)}">${escapeHtml(v.label)}</span>
+          </button>
+        `).join("");
+
+        let stageContentHtml = "";
+        if (state.compareMode === "flip") {
+          const isReal = state.flipLayer === "real";
+          stageContentHtml = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div class="flat-switch">
+                <button id="flipToRealBtn" type="button" class="flat-switch-btn ${isReal ? "is-active" : ""}" style="height:28px;font-size:12px;">
+                  <span class="status-dot dot-success"></span>
+                  <span class="zero-shift-label" data-label="2× 真机实拍">2× 真机实拍</span>
+                </button>
+                <button id="flipToDesignBtn" type="button" class="flat-switch-btn ${!isReal ? "is-active" : ""}" style="height:28px;font-size:12px;">
+                  <span class="status-dot dot-running"></span>
+                  <span class="zero-shift-label" data-label="定案原稿">定案原稿</span>
+                </button>
+              </div>
+              <span style="font-size:11.5px;color:var(--text-muted);">点击画面或按 <kbd style="font-family:var(--font-mono);padding:1px 5px;border-radius:4px;border:1px solid var(--s-divider);background:var(--bg-subtle);color:var(--text-secondary);">Space</kbd> 0ms 瞬切</span>
+            </div>
+
+            <!-- 双图常驻、仅切 visibility 实现真正 0ms 瞬切 -->
+            <div id="instantFlipStage" class="stage-frame" title="点击或按空格键 0ms 瞬切实拍与定案原稿">
+              <div id="layerReal" class="stage-layer ${isReal ? "is-visible-layer" : "is-hidden-layer"}">
+                <img src="${escapeHtml(pair.realSrc)}" alt="${escapeHtml(pair.realCaption)}" />
+              </div>
+              <div id="layerDesign" class="stage-layer ${!isReal ? "is-visible-layer" : "is-hidden-layer"}">
+                <img src="${escapeHtml(pair.designSrc)}" alt="${escapeHtml(pair.designCaption)}" />
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-secondary);">
+              <span id="stageCaptionText">${escapeHtml(isReal ? pair.realCaption : pair.designCaption)}</span>
+              <span style="color:var(--text-muted);">${escapeHtml(agent.testSummary)}</span>
+            </div>
+          `;
+        } else {
+          stageContentHtml = `
+            <div class="side-by-side-grid">
+              <div class="sbs-card">
+                <div class="sbs-head">
+                  <span style="display:inline-flex;align-items:center;gap:6px;"><span class="status-dot dot-running"></span>定案原稿</span>
+                  <span style="font-size:11px;color:var(--text-muted);">对照基准</span>
+                </div>
+                <div class="sbs-img-wrap">
+                  <img src="${escapeHtml(pair.designSrc)}" alt="${escapeHtml(pair.designCaption)}" />
+                </div>
+              </div>
+              <div class="sbs-card">
+                <div class="sbs-head">
+                  <span style="display:inline-flex;align-items:center;gap:6px;"><span class="status-dot dot-success"></span>2× 真机实拍</span>
+                  <span style="font-size:11px;color:var(--text-muted);">本轮交稿</span>
+                </div>
+                <div class="sbs-img-wrap">
+                  <img src="${escapeHtml(pair.realSrc)}" alt="${escapeHtml(pair.realCaption)}" />
+                </div>
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--text-muted);display:flex;justify-content:space-between;">
+              <span>${escapeHtml(pair.realCaption)}</span>
+              <span>提示：点击右上角展开图标可切换宽屏并排视野</span>
+            </div>
+          `;
+        }
+
+        // 若该代理在总装站台待验收，给出一步批准入列快捷条
+        const trainActionBar = (agent.trainState === "verifying" || agent.trainState === "queued")
+          ? `
+            <div style="padding:11px 14px;border-radius:10px;border:1px solid var(--s-divider);background:var(--bg-subtle);display:flex;align-items:center;justify-content:space-between;gap:12px;">
+              <div style="font-size:12.5px;color:var(--text-secondary);">
+                总装状态：<strong style="color:var(--text-main);font-weight:600;">${agent.trainState === "verifying" ? "正在校验入列（#3）" : "排队等待总装（#4）"}</strong>
+              </div>
+              <button type="button" class="btn btn-subtle btn-sm" data-approve-agent-merge="${escapeHtml(agent.id)}">
+                <span data-nb-icon="git-merge" style="font-size:13px;"></span>
+                <span>批准合入主线</span>
+              </button>
+            </div>
+          `
+          : "";
+
+        body.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div class="flat-switch">${pairChipsHtml}</div>
+            <div class="flat-switch">
+              <button type="button" class="flat-switch-btn ${state.compareMode === "flip" ? "is-active" : ""}" data-compare-mode="flip" style="height:28px;font-size:12px;">
+                <span data-nb-icon="layers-2" style="font-size:12px;"></span>
+                <span class="zero-shift-label" data-label="0ms 瞬切">0ms 瞬切</span>
+              </button>
+              <button type="button" class="flat-switch-btn ${state.compareMode === "side" ? "is-active" : ""}" data-compare-mode="side" style="height:28px;font-size:12px;">
+                <span data-nb-icon="columns-2" style="font-size:12px;"></span>
+                <span class="zero-shift-label" data-label="并排对照">并排对照</span>
+              </button>
+            </div>
+          </div>
+
+          ${stageContentHtml}
+          ${trainActionBar}
+        `;
+      }
+
+      // 真正的 0ms 瞬切（不重建 DOM，只切 visibility 和按钮高亮）
+      function flipVisualLayer(nextLayer) {
+        const agent = state.agents.find(a => a.id === state.selectedAgentId);
+        if (!agent || !agent.visuals || agent.visuals.length === 0) return;
+        const target = nextLayer || (state.flipLayer === "real" ? "design" : "real");
+        state.flipLayer = target;
+
+        const layerReal = $("#layerReal");
+        const layerDesign = $("#layerDesign");
+        if (!layerReal || !layerDesign) return;
+
+        const isReal = target === "real";
+        layerReal.classList.toggle("is-visible-layer", isReal);
+        layerReal.classList.toggle("is-hidden-layer", !isReal);
+        layerDesign.classList.toggle("is-visible-layer", !isReal);
+        layerDesign.classList.toggle("is-hidden-layer", isReal);
+
+        const btnReal = $("#flipToRealBtn");
+        const btnDesign = $("#flipToDesignBtn");
+        if (btnReal) btnReal.classList.toggle("is-active", isReal);
+        if (btnDesign) btnDesign.classList.toggle("is-active", !isReal);
+
+        const pair = agent.visuals[Math.min(state.visualIndexByAgent[agent.id] || 0, agent.visuals.length - 1)];
+        const cap = $("#stageCaptionText");
+        if (cap && pair) cap.textContent = isReal ? pair.realCaption : pair.designCaption;
+      }
+
+      function renderDirectiveTab(body, agent) {
+        const relatedInbox = state.inbox.filter(m => m.targetId === agent.id || m.targetId === "orchestrator");
+
+        const itemsHtml = relatedInbox.length > 0
+          ? relatedInbox.map(m => `
+              <div style="padding:11px 13px;border-radius:9px;border:1px solid var(--s-divider);background:var(--bg-subtle);display:flex;flex-direction:column;gap:5px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;">
+                  <span style="font-weight:600;color:var(--text-main);">发给：${escapeHtml(m.targetName)}</span>
+                  <span class="tabular" style="color:var(--text-muted);">${escapeHtml(m.time)}</span>
+                </div>
+                <div style="font-size:13px;color:var(--text-main);">${escapeHtml(m.text)}</div>
+                <div style="font-size:11.5px;color:var(--status-success);display:flex;align-items:center;gap:4px;">
+                  <span data-nb-icon="check-check" style="font-size:13px;"></span>
+                  <span>${escapeHtml(m.receipt)}</span>
+                </div>
+              </div>
+            `).join("")
+          : `<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:12.5px;">还没有发给该代理的插嘴记录，可直接从下方输入。</div>`;
+
+        body.innerHTML = `
+          <div style="padding:13px 15px;border-radius:10px;border:1px solid var(--s-divider);background:var(--bg-panel);display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:12.5px;font-weight:600;color:var(--text-secondary);">实时动作</span>
+              <span class="tabular" style="font-size:12px;color:var(--text-muted);">进度 ${state.swarmMode === "standby" ? 0 : agent.progress}%</span>
+            </div>
+            <div style="font-size:13.5px;color:var(--text-main);">${escapeHtml(agent.phrase)}</div>
+            <div style="font-size:12.5px;color:var(--text-muted);">${escapeHtml(agent.diffs)}</div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:12.5px;font-weight:600;color:var(--text-secondary);">指令收件箱（当前代理与全局调度）</div>
+            ${itemsHtml}
+          </div>
+        `;
+      }
+
+      function renderInspectorCrTab(body, agent, linkedCrs) {
+        const otherCrs = state.crs.filter(c => c.agentId !== agent.id);
+        body.innerHTML = `
+          ${linkedCrs.length > 0
+            ? `<div style="font-size:12px;font-weight:600;color:var(--text-secondary);">本代理附带的原语申购（${linkedCrs.length} 条）</div>
+               ${linkedCrs.map(c => renderCrItemHtml(c, true)).join("")}`
+            : `<div style="padding:18px;border-radius:10px;border:1px dashed var(--s-divider);color:var(--text-muted);font-size:12.5px;text-align:center;">该代理未提交原语申购。</div>`
+          }
+          <div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-top:6px;">全蜂群其余原语申购（${otherCrs.length} 条）</div>
+          ${otherCrs.map(c => renderCrItemHtml(c, true)).join("")}
+        `;
+      }
+
+      function renderEngineeringTab(body, agent) {
+        const scopesHtml = agent.writeScopes.map(s => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:7px;background:var(--bg-subtle);border:1px solid var(--s-divider);">
+            <span class="font-mono-code" style="font-size:12px;color:var(--text-main);word-break:break-all;user-select:text;">${escapeHtml(s.path)}</span>
+            <span class="status-chip ${s.mode === "底座专属" ? "chip-warning" : (s.mode === "独占写权" ? "chip-info" : "chip-muted")}" style="flex-shrink:0;">${escapeHtml(s.mode)}</span>
+          </div>
+        `).join("");
+
+        const auditHtml = agent.auditClauses.map(c => `
+          <div style="display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-bottom:1px solid color-mix(in srgb, var(--s-divider) 65%, transparent);">
+            <span data-nb-icon="${c.ok ? "circle-check" : "clock"}" style="font-size:14px;margin-top:2px;color:${c.ok ? "var(--status-success)" : "var(--status-warning)"};flex-shrink:0;"></span>
+            <span style="font-size:12.5px;color:var(--text-main);">${escapeHtml(c.text)}</span>
+          </div>
+        `).join("");
+
+        body.innerHTML = `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div style="padding:11px 13px;border-radius:9px;border:1px solid var(--s-divider);background:var(--bg-subtle);">
+              <div style="font-size:11.5px;color:var(--text-muted);">交接分支与切片</div>
+              <div class="font-mono-code" style="font-size:12px;color:var(--text-main);margin-top:4px;user-select:text;word-break:break-all;">${escapeHtml(agent.branch)}</div>
+              <div class="font-mono-code tabular" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">提交 ${escapeHtml(agent.commit)}</div>
+            </div>
+            <div style="padding:11px 13px;border-radius:9px;border:1px solid var(--s-divider);background:var(--bg-subtle);">
+              <div style="font-size:11.5px;color:var(--text-muted);">自动化回归摘要</div>
+              <div style="font-size:12.5px;color:var(--text-main);font-weight:500;margin-top:4px;">${escapeHtml(agent.testSummary)}</div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">前置依赖：${agent.deps.length > 0 ? escapeHtml(agent.deps.join("、")) : "无前置"}</div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:7px;">
+            <div style="font-size:12.5px;font-weight:600;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
+              <span data-nb-icon="folder-lock" style="font-size:13px;"></span>
+              <span>文件写权范围</span>
+            </div>
+            ${scopesHtml}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <div style="font-size:12.5px;font-weight:600;color:var(--text-secondary);margin-bottom:2px;">独立审计验收条款</div>
+            ${auditHtml}
+          </div>
+
+          <div style="padding:11px 13px;border-radius:9px;border:1px solid var(--s-divider);background:var(--bg-subtle);">
+            <div style="font-size:12px;font-weight:600;color:var(--text-secondary);">未做差异与交接备注</div>
+            <div style="font-size:12.5px;color:var(--text-main);margin-top:4px;">${escapeHtml(agent.diffs)}</div>
+          </div>
+        `;
+      }
+
+      // ================== 11. 全局收件箱渲染与发送 ==================
+      function renderGlobalInbox() {
+        const list = $("#globalInboxList");
+        list.innerHTML = state.inbox.map(m => `
+          <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--s-divider);background:var(--bg-subtle);display:flex;flex-direction:column;gap:4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;">
+              <span style="font-weight:600;color:var(--text-main);">${escapeHtml(m.targetName)}</span>
+              <span class="tabular" style="color:var(--text-muted);">${escapeHtml(m.time)}</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--text-main);">${escapeHtml(m.text)}</div>
+            <div style="font-size:11px;color:var(--status-success);display:flex;align-items:center;gap:4px;">
+              <span data-nb-icon="check-check" style="font-size:12px;"></span>
+              <span>${escapeHtml(m.receipt)}</span>
+            </div>
+          </div>
+        `).join("");
+        syncIcons();
+      }
+
+      function sendDirective(targetMode, rawText) {
+        const text = rawText.trim();
+        if (!text) return;
+
+        let targetId = "orchestrator";
+        let targetName = "全局总调度";
+        if (targetMode !== "orchestrator") {
+          const ag = state.agents.find(a => a.id === state.selectedAgentId) || state.agents.find(a => a.id === "S4-Workflow");
+          if (ag) {
+            targetId = ag.id;
+            targetName = ag.title;
+            // 若是待拍板的 S5-Sessions，发指令后贴心推进状态反馈
+            if (ag.id === "S5-Sessions" && ag.status === "decision") {
+              ag.status = "running";
+              ag.statusLabel = "进行中";
+              ag.progress = 64;
+              ag.phrase = `已收到主人拍板：「${text.slice(0, 18)}${text.length > 18 ? "…" : ""}」，正在续跑`;
+            }
+          }
+        }
+
+        state.inbox.unshift({
+          id: `msg-${Date.now()}`,
+          targetId,
+          targetName,
+          text,
+          time: nowTimeStr(),
+          receipt: "已收件 · 已送达工作流队列"
+        });
+
+        updateHeaderAndCounts();
+        renderGlobalInbox();
+        renderSwimlanes();
+        if (state.inspectorOpen) renderInspector();
+        showToast(`指令已送达「${targetName}」`);
+      }
+
+      // ================== 12. 业务操作：原语审批、总装合入、新增需求 ==================
+      function handleCrAction(crId, action) {
+        const cr = state.crs.find(c => c.id === crId);
+        if (!cr) return;
+        if (action === "approve") {
+          if (cr.status !== "ready") return;
+          cr.status = "approved";
+          showToast(`已批准 ${cr.id}（${cr.title}）合入公共原语`);
+        } else if (action === "defer") {
+          cr.status = "deferred";
+          showToast(`已暂缓 ${cr.id}`);
+        } else if (action === "reject") {
+          cr.status = "rejected";
+          showToast(`已拒绝 ${cr.id}`);
+        } else if (action === "reset") {
+          cr.status = cr.auditPassed ? "ready" : "pending_audit";
+          showToast(`已撤回对 ${cr.id} 的决定`);
+        }
+        renderAll();
+      }
+
+      function approveMergeAgent(agentId) {
+        const target = agentId
+          ? state.agents.find(a => a.id === agentId)
+          : (state.agents.find(a => a.trainState === "verifying") || state.agents.find(a => a.trainState === "queued"));
+        if (!target) return;
+
+        target.status = "merged";
+        target.statusLabel = "已合入";
+        target.progress = 100;
+        target.trainState = "merged";
+        target.phrase = "已通过终审门禁并合入主线";
+
+        // 自动把下一位排队的提升为正在校验入列
+        const nextQueued = state.agents.find(a => a.trainState === "queued");
+        if (nextQueued) {
+          nextQueued.trainState = "verifying";
+        }
+
+        state.inbox.unshift({
+          id: `msg-merge-${Date.now()}`,
+          targetId: target.id,
+          targetName: target.title,
+          text: "批准终审合入主线。",
+          time: nowTimeStr(),
+          receipt: "已合入 · 总装站台自动推进"
+        });
+
+        showToast(`已批准「${target.title}」合入主线`);
+        renderAll();
+      }
+
+      function switchView(viewName) {
+        state.view = viewName;
+        $$("[data-view]").forEach(btn => {
+          btn.classList.toggle("is-active", btn.getAttribute("data-view") === viewName);
+        });
+        $("#swimlaneSubbar").style.display = viewName === "swimlanes" ? "flex" : "none";
+        $("#viewSwimlanes").style.display = viewName === "swimlanes" ? "flex" : "none";
+        $("#viewOrg").style.display = viewName === "org" ? "flex" : "none";
+        $("#viewRequests").style.display = viewName === "requests" ? "flex" : "none";
+
+        if (viewName === "swimlanes") {
+          renderSwimlanes();
+        } else if (viewName === "org") {
+          renderOrgView();
+        } else if (viewName === "requests") {
+          renderRequestsView();
+        }
+      }
+
+      function renderAll() {
+        updateHeaderAndCounts();
+        renderGlobalInbox();
+        if (state.view === "swimlanes") renderSwimlanes();
+        else if (state.view === "org") renderOrgView();
+        else if (state.view === "requests") renderRequestsView();
+        if (state.inspectorOpen) renderInspector();
+      }
+
+      // ================== 13. 浮层协调管理 ==================
+      function closeAllPopovers(except = null) {
+        const list = [
+          { id: "statusMenu", btn: "statusMenuBtn" },
+          { id: "telemetryPopover", btn: "telemetryBtn" },
+          { id: "inboxPopover", btn: "openInboxBtn" }
+        ];
+        for (const item of list) {
+          if (item.id === except) continue;
+          const el = $(`#${item.id}`);
+          const btn = $(`#${item.btn}`);
+          if (el) el.classList.remove("is-open");
+          if (btn) {
+            btn.classList.remove("is-open");
+            btn.setAttribute("aria-expanded", "false");
+          }
+        }
+      }
+
+      function togglePopover(popId, btnId) {
+        const pop = $(`#${popId}`);
+        const btn = $(`#${btnId}`);
+        const opening = !pop.classList.contains("is-open");
+        closeAllPopovers(opening ? popId : null);
+        pop.classList.toggle("is-open", opening);
+        if (btn) {
+          btn.classList.toggle("is-open", opening);
+          btn.setAttribute("aria-expanded", String(opening));
+        }
+      }
+
+      // ================== 14. 事件绑定 ==================
+      function bindEvents() {
+        // 顶部主视角切换
+        $$("[data-view]").forEach(btn => {
+          btn.addEventListener("click", () => switchView(btn.getAttribute("data-view")));
+        });
+
+        // 顶部筛选栏
+        $$("[data-filter]", $("#filterBar")).forEach(btn => {
+          btn.addEventListener("click", () => {
+            state.filter = btn.getAttribute("data-filter");
+            $$("[data-filter]", $("#filterBar")).forEach(b => b.classList.toggle("is-active", b === btn));
+            renderSwimlanes();
+          });
+        });
+
+        // 依赖连线开关
+        $("#toggleLinesBtn").addEventListener("click", () => {
+          state.showLines = !state.showLines;
+          $("#toggleLinesBtn").classList.toggle("is-active", state.showLines);
+          drawDependencyLines();
+        });
+
+        // 顶部状态菜单
+        $("#statusMenuBtn").addEventListener("click", (e) => {
+          e.stopPropagation();
+          togglePopover("statusMenu", "statusMenuBtn");
+        });
+        $$("[data-mode]", $("#statusMenu")).forEach(btn => {
+          btn.addEventListener("click", () => {
+            state.swarmMode = btn.getAttribute("data-mode");
+            closeAllPopovers();
+            renderAll();
+            showToast(state.swarmMode === "standby" ? "已切换至「就绪待命」首启预览" : "已恢复「运行中」实时进度");
+          });
+        });
+        $("#launchSwarmBtn").addEventListener("click", () => {
+          state.swarmMode = "running";
+          renderAll();
+          showToast("蜂群调度已启动，6 支战队按依赖顺序进入泳道");
+        });
+
+        // 脉搏遥测展开
+        $("#telemetryBtn").addEventListener("click", (e) => {
+          e.stopPropagation();
+          togglePopover("telemetryPopover", "telemetryBtn");
+        });
+        $("#closeTelemetryBtn").addEventListener("click", () => closeAllPopovers());
+
+        // 全局收件箱展开
+        $("#openInboxBtn").addEventListener("click", (e) => {
+          e.stopPropagation();
+          togglePopover("inboxPopover", "openInboxBtn");
+        });
+        $("#closeInboxBtn").addEventListener("click", () => closeAllPopovers());
+
+        // 明暗外观切换
+        $("#themeToggleBtn").addEventListener("click", () => {
+          const cur = document.documentElement.getAttribute("data-nb-appearance") === "dark" ? "dark" : "light";
+          applyAppearance(cur === "dark" ? "light" : "dark");
+        });
+
+        // 暂停/继续总调度
+        $("#pauseAllBtn").addEventListener("click", () => {
+          if (state.swarmMode === "standby") {
+            state.swarmMode = "running";
+            state.pausedAll = false;
+            renderAll();
+            showToast("蜂群已启动运行");
+            return;
+          }
+          state.pausedAll = !state.pausedAll;
+          renderAll();
+          showToast(state.pausedAll ? "已暂停新任务派发，在跑代理保持安全断点" : "已恢复全局调度");
+        });
+
+        // 泳道代理胶囊点击与悬停（事件委托）
+        const lanesEl = $("#lanesContainer");
+        lanesEl.addEventListener("click", (e) => {
+          const mergeGateBtn = e.target.closest("#approveMergeGateBtn");
+          if (mergeGateBtn) {
+            approveMergeAgent();
+            return;
+          }
+          const openBtn = e.target.closest("[data-open-agent]");
+          if (openBtn) {
+            openInspector(openBtn.getAttribute("data-open-agent"));
+            return;
+          }
+          const cap = e.target.closest(".agent-capsule");
+          if (cap) {
+            openInspector(cap.getAttribute("data-agent-id"));
+          }
+        });
+
+        lanesEl.addEventListener("mouseover", (e) => {
+          const cap = e.target.closest(".agent-capsule");
+          const id = cap ? cap.getAttribute("data-agent-id") : null;
+          if (id !== state.hoveredAgentId) {
+            state.hoveredAgentId = id;
+            updateHoverHighlight();
+          }
+        });
+        lanesEl.addEventListener("mouseleave", () => {
+          if (state.hoveredAgentId !== null) {
+            state.hoveredAgentId = null;
+            updateHoverHighlight();
+          }
+        });
+
+        // 组织架构视图点击代理与全局指令
+        $("#orgContainer").addEventListener("click", (e) => {
+          if (e.target.closest("#orgMessageOrchBtn")) {
+            togglePopover("inboxPopover", "openInboxBtn");
+            setTimeout(() => $("#globalDirectiveInput").focus(), 60);
+            return;
+          }
+          const btn = e.target.closest("[data-open-agent]");
+          if (btn) openInspector(btn.getAttribute("data-open-agent"));
+        });
+
+        // 原语申购视图事件委托
+        $("#requestsContainer").addEventListener("click", (e) => {
+          const actBtn = e.target.closest("[data-cr-action]");
+          if (actBtn) {
+            handleCrAction(actBtn.getAttribute("data-cr-id"), actBtn.getAttribute("data-cr-action"));
+            return;
+          }
+          const openBtn = e.target.closest("[data-open-agent]");
+          if (openBtn) openInspector(openBtn.getAttribute("data-open-agent"));
+        });
+
+        // 右侧穿透检视抽屉交互
+        $("#inspCloseBtn").addEventListener("click", closeInspector);
+        $("#inspectorScrim").addEventListener("click", closeInspector);
+        $("#inspWideBtn").addEventListener("click", () => {
+          state.inspectorWide = !state.inspectorWide;
+          renderInspector();
+        });
+        $("#inspPrevBtn").addEventListener("click", () => stepSelectedAgent(-1));
+        $("#inspNextBtn").addEventListener("click", () => stepSelectedAgent(1));
+        $("#inspPauseBtn").addEventListener("click", () => {
+          const ag = state.agents.find(a => a.id === state.selectedAgentId);
+          if (!ag || ag.status === "merged") return;
+          ag.paused = !ag.paused;
+          renderAll();
+          showToast(ag.paused ? `已暂停「${ag.title}」` : `已恢复「${ag.title}」运行`);
+        });
+
+        $$("[data-insp-tab]", $("#inspTabs")).forEach(btn => {
+          btn.addEventListener("click", () => {
+            state.inspectorTab = btn.getAttribute("data-insp-tab");
+            renderInspector();
+          });
+        });
+
+        $("#inspectorBody").addEventListener("click", (e) => {
+          const visualIdxBtn = e.target.closest("[data-visual-idx]");
+          if (visualIdxBtn && state.selectedAgentId) {
+            state.visualIndexByAgent[state.selectedAgentId] = Number(visualIdxBtn.getAttribute("data-visual-idx"));
+            state.flipLayer = "real";
+            renderInspector();
+            return;
+          }
+          const modeBtn = e.target.closest("[data-compare-mode]");
+          if (modeBtn) {
+            state.compareMode = modeBtn.getAttribute("data-compare-mode");
+            renderInspector();
+            return;
+          }
+          if (e.target.closest("#flipToRealBtn")) {
+            flipVisualLayer("real");
+            return;
+          }
+          if (e.target.closest("#flipToDesignBtn")) {
+            flipVisualLayer("design");
+            return;
+          }
+          if (e.target.closest("#instantFlipStage")) {
+            flipVisualLayer();
+            return;
+          }
+          const approveMergeBtn = e.target.closest("[data-approve-agent-merge]");
+          if (approveMergeBtn) {
+            approveMergeAgent(approveMergeBtn.getAttribute("data-approve-agent-merge"));
+            return;
+          }
+          const crBtn = e.target.closest("[data-cr-action]");
+          if (crBtn) {
+            handleCrAction(crBtn.getAttribute("data-cr-id"), crBtn.getAttribute("data-cr-action"));
+            return;
+          }
+          const openBtn = e.target.closest("[data-open-agent]");
+          if (openBtn) {
+            openInspector(openBtn.getAttribute("data-open-agent"));
+          }
+        });
+
+        // 抽屉底部快捷插嘴
+        const sendQuick = () => {
+          const inp = $("#quickDirectiveInput");
+          if (!inp.value.trim()) return;
+          sendDirective($("#quickTargetSelect").value, inp.value);
+          inp.value = "";
+        };
+        $("#quickDirectiveSendBtn").addEventListener("click", sendQuick);
+        $("#quickDirectiveInput").addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !e.shiftKey)) {
+            e.preventDefault();
+            sendQuick();
+          }
+        });
+
+        // 全局收件箱插嘴
+        $$("[data-global-target]", $("#globalTargetSwitch")).forEach(btn => {
+          btn.addEventListener("click", () => {
+            state.globalDirectiveTarget = btn.getAttribute("data-global-target");
+            $$("[data-global-target]", $("#globalTargetSwitch")).forEach(b => b.classList.toggle("is-active", b === btn));
+          });
+        });
+        const sendGlobal = () => {
+          const inp = $("#globalDirectiveInput");
+          if (!inp.value.trim()) return;
+          sendDirective(state.globalDirectiveTarget, inp.value);
+          inp.value = "";
+        };
+        $("#globalDirectiveSendBtn").addEventListener("click", sendGlobal);
+        $("#globalDirectiveInput").addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !e.shiftKey)) {
+            e.preventDefault();
+            sendGlobal();
+          }
+        });
+
+        // + 新增需求居中模态框
+        const openAddModal = () => {
+          closeAllPopovers();
+          $("#addModal").classList.add("is-open");
+          setTimeout(() => $("#demandTitleInput").focus(), 60);
+        };
+        const closeAddModal = () => {
+          $("#addModal").classList.remove("is-open");
+        };
+        $("#addDemandBtn").addEventListener("click", openAddModal);
+        $("#cancelDemandBtn").addEventListener("click", closeAddModal);
+        $("#addModal").addEventListener("click", (e) => {
+          if (e.target === $("#addModal")) closeAddModal();
+        });
+
+        $$("[data-kind]", $("#demandKindGroup")).forEach(tile => {
+          tile.addEventListener("click", () => {
+            state.demandKind = tile.getAttribute("data-kind");
+            $$("[data-kind]", $("#demandKindGroup")).forEach(t => t.classList.toggle("is-selected", t === tile));
+            $("#demandSquadRow").style.display = state.demandKind === "parallel" ? "flex" : "none";
+          });
+        });
+
+        $("#demandTitleInput").addEventListener("input", (e) => {
+          $("#submitDemandBtn").disabled = e.target.value.trim().length === 0;
+        });
+
+        $("#submitDemandBtn").addEventListener("click", () => {
+          const title = $("#demandTitleInput").value.trim();
+          const desc = $("#demandDescInput").value.trim();
+          if (!title) return;
+
+          const isFoundation = state.demandKind === "foundation";
+          const squadId = isFoundation ? "T0" : $("#demandSquadSelect").value;
+          const id = `${isFoundation ? "S0" : "S" + state.customSeq++}-HotAdd`;
+
+          const newAgent = {
+            id,
+            title,
+            squad: squadId,
+            tier: isFoundation ? 0 : 1,
+            status: "running",
+            statusLabel: isFoundation ? "高优单写" : "进行中",
+            progress: 12,
+            phrase: desc || (isFoundation ? "高优底座单写已启动，完成后自动通知下游" : "并行热插进业务泳道，正在拉起工作树"),
+            left: isFoundation ? 10 : 26,
+            width: 34,
+            deps: isFoundation ? [] : ["S0-Core-Primitives"],
+            trainState: null,
+            branch: `swarm/w76-${id.toLowerCase()}`,
+            commit: "刚刚创建",
+            testSummary: "热插节点已接入自动回归",
+            writeScopes: [
+              { mode: isFoundation ? "底座专属" : "独占写权", path: isFoundation ? "packages/nb-ui/src/components/**" : `packages/neuro-book/src/plugins/${id.toLowerCase()}/**` }
+            ],
+            auditClauses: [
+              { ok: false, text: "首版交稿后进入独立审计与 2× 视觉验收" }
+            ],
+            diffs: desc || "由主人于本轮实时热插派发。",
+            visuals: []
+          };
+
+          state.agents.push(newAgent);
+          if (state.swarmMode === "standby") state.swarmMode = "running";
+          state.inbox.unshift({
+            id: `msg-add-${Date.now()}`,
+            targetId: id,
+            targetName: title,
+            text: `新增需求（${isFoundation ? "改核心底座·高优单写" : "独立新模块·并行热插"}）${desc ? "：" + desc : ""}`,
+            time: nowTimeStr(),
+            receipt: "已收件 · 已排入泳道"
+          });
+
+          $("#demandTitleInput").value = "";
+          $("#demandDescInput").value = "";
+          $("#submitDemandBtn").disabled = true;
+          closeAddModal();
+          switchView("swimlanes");
+          renderAll();
+          showToast(`已将「${title}」排入 ${squadId} 泳道`);
+
+          // 温和滚动至新胶囊并打开检视
+          requestAnimationFrame(() => {
+            const cap = $(`.agent-capsule[data-agent-id="${id}"]`);
+            if (cap) cap.scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+        });
+
+        // 点空白收起顶部浮层
+        document.addEventListener("click", (e) => {
+          if (!e.target.closest(".popover-panel") && !e.target.closest("#statusMenuBtn") && !e.target.closest("#telemetryBtn") && !e.target.closest("#openInboxBtn") && !e.target.closest("#orgMessageOrchBtn")) {
+            closeAllPopovers();
+          }
+        });
+
+        // 键盘快捷导航（严格过滤 Alt/Ctrl/Meta 与输入框焦点，不劫持浏览器历史）
+        document.addEventListener("keydown", (e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          const tag = document.activeElement ? document.activeElement.tagName : "";
+          const inInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (document.activeElement && document.activeElement.isContentEditable);
+
+          if (e.key === "Escape") {
+            if ($("#addModal").classList.contains("is-open")) {
+              closeAddModal();
+              return;
+            }
+            closeAllPopovers();
+            if (state.inspectorOpen) closeInspector();
+            return;
+          }
+
+          if (inInput) return;
+
+          // 空格 0ms 瞬切视觉舞台
+          if (e.key === " " && state.inspectorOpen && state.inspectorTab === "visual" && state.compareMode === "flip") {
+            const ag = state.agents.find(a => a.id === state.selectedAgentId);
+            if (ag && ag.visuals && ag.visuals.length > 0) {
+              e.preventDefault();
+              flipVisualLayer();
+              return;
+            }
+          }
+
+          // 方向键快速连续翻看不同代理
+          if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !$("#addModal").classList.contains("is-open")) {
+            e.preventDefault();
+            stepSelectedAgent(e.key === "ArrowDown" ? 1 : -1);
+          }
+        });
+
+        // 视口变化与滚动时重绘 SVG 连线
+        const ro = new ResizeObserver(() => requestAnimationFrame(drawDependencyLines));
+        ro.observe($("#swimlaneCanvas"));
+        window.addEventListener("resize", () => requestAnimationFrame(drawDependencyLines));
+      }
+
+      // 轻量悬停链条高亮（不重建 DOM，零闪动）
+      function updateHoverHighlight() {
+        const focusId = state.hoveredAgentId || (state.inspectorOpen ? state.selectedAgentId : null);
+        const relatedSet = focusId ? getRelatedAgentIds(focusId) : null;
+
+        $$(".agent-capsule", $("#lanesContainer")).forEach(el => {
+          const id = el.getAttribute("data-agent-id");
+          const ag = state.agents.find(a => a.id === id);
+          const matched = ag ? agentMatchesFilter(ag) : true;
+          const dimmed = !matched || (relatedSet && !relatedSet.has(id));
+          el.classList.toggle("is-dimmed", Boolean(dimmed));
+        });
+        drawDependencyLines();
+      }
+
+      function stepSelectedAgent(delta) {
+        if (!state.selectedAgentId) {
+          openInspector(state.agents[0].id);
+          return;
+        }
+        const idx = state.agents.findIndex(a => a.id === state.selectedAgentId);
+        const nextIdx = (idx + delta + state.agents.length) % state.agents.length;
+        openInspector(state.agents[nextIdx].id);
+      }
+
+      // ================== 15. 启动 ==================
+      function init() {
+        bindEvents();
+        renderAll();
+        // 等待 icons.js defer 加载完成后再同步一次
+        window.addEventListener("load", () => {
+          syncIcons();
+          requestAnimationFrame(drawDependencyLines);
+        });
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>

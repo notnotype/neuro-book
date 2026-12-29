@@ -26,18 +26,20 @@ import type {DragEnd} from "@notnotype/nb-layout";
 import {layoutMotionMs, Splitter, useDragSession, type DragQuery, type DragSessionOptions, type DragState, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
 import {
     Button,
+    ChoiceGroup,
     ContextMenu,
     DropdownMenu,
     IconButton,
     Input,
     Popover,
     QuickPick,
-    SegmentedControl,
+    ViewSwitch,
+    type ChoiceGroupOption,
     type ContextMenuItem,
     type DropdownMenuItemData,
     type QuickPickItem,
-    type SegmentedControlOption,
     type SuggestionMenuGroup,
+    type ViewSwitchOption,
 } from "@notnotype/nb-ui/components";
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 
@@ -280,7 +282,7 @@ const scrollY = ref(0);
 const dirChoice = ref<DirChoice>(props.initialDirection);
 // 自动方向看整块地方、不看画布：按画布算的话，打开侧栏画布变窄（窄版是变矮），方向会自己跳。
 const dir = computed<ArrangeDir>(() => (dirChoice.value === "auto" ? arrangeDirectionFor(areaW.value, areaH.value) : dirChoice.value));
-const directionOptions: SegmentedControlOption[] = [
+const directionOptions: (ViewSwitchOption & ChoiceGroupOption)[] = [
     {value: "auto", get label() { return bt("auto"); }},
     {value: "horizontal", get label() { return bt("horizontal"); }},
     {value: "vertical", get label() { return bt("vertical"); }},
@@ -290,7 +292,7 @@ const layout = ref<ArrangeLayout>(props.initialLayout);
 const isLanes = computed(() => dir.value === "horizontal" && layout.value === "lanes" && hasPerspectives.value);
 watch(dirChoice, (v) => emit("update:direction", v));
 watch(layout, (v) => emit("update:layout", v));
-const layoutOptions: SegmentedControlOption[] = [
+const layoutOptions: (ViewSwitchOption & ChoiceGroupOption)[] = [
     {value: "single", get label() { return bt("singleColumn"); }},
     {value: "lanes", get label() { return bt("byPov"); }},
 ];
@@ -3870,9 +3872,10 @@ function onChapterHeadClick(chapterId: string) {
             <!-- 中组：怎么看（方向、单轴/多视角、视角线、按标签穿线、图例；不足 1080 宽收进“视图”浮层） -->
             <div class="sba-head-group is-view">
                 <template v-if="!narrowTopbar">
-                    <SegmentedControl v-model="dirChoice" :options="directionOptions" size="sm" variant="raised" :aria-label="bt('direction')" data-ba-dir-choice />
+                    <ViewSwitch :model-value="dirChoice" :options="directionOptions" size="sm" focus-ring="inset" :aria-label="bt('direction')" data-ba-dir-choice @update:model-value="(v) => (dirChoice = v as DirChoice)" />
                     <template v-if="dir === 'horizontal' && hasChapters && hasPerspectives">
-                        <SegmentedControl v-model="layout" :options="layoutOptions" size="sm" variant="raised" :aria-label="bt('horizontalLayout')" data-ba-layout-choice />
+                        <span class="sba-head-sep" aria-hidden="true" />
+                        <ViewSwitch :model-value="layout" :options="layoutOptions" size="sm" focus-ring="inset" :aria-label="bt('horizontalLayout')" data-ba-layout-choice @update:model-value="(v) => (layout = v as ArrangeLayout)" />
                         <Button
                             v-if="isLanes"
                             size="xs"
@@ -3963,11 +3966,11 @@ function onChapterHeadClick(chapterId: string) {
                         <div class="sba-view-pop" data-ba-view-popover>
                             <div class="sba-view-row">
                                 <span class="sba-view-label">{{ bt("direction") }}</span>
-                                <SegmentedControl v-model="dirChoice" :options="directionOptions" size="sm" variant="raised" :aria-label="bt('direction')" data-ba-dir-choice />
+                                <ChoiceGroup :model-value="dirChoice" :options="directionOptions" size="sm" :aria-label="bt('direction')" data-ba-dir-choice @update:model-value="(v) => (dirChoice = v as DirChoice)" />
                             </div>
                             <div v-if="dir === 'horizontal' && hasChapters && hasPerspectives" class="sba-view-row">
                                 <span class="sba-view-label">{{ bt("layout") }}</span>
-                                <SegmentedControl v-model="layout" :options="layoutOptions" size="sm" variant="raised" :aria-label="bt('horizontalLayout')" data-ba-layout-choice />
+                                <ChoiceGroup :model-value="layout" :options="layoutOptions" size="sm" :aria-label="bt('horizontalLayout')" data-ba-layout-choice @update:model-value="(v) => (layout = v as ArrangeLayout)" />
                             </div>
                             <div v-if="isLanes && hasChapters" class="sba-view-row">
                                 <span class="sba-view-label">{{ bt("cardsByPov") }}</span>

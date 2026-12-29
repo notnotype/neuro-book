@@ -21,12 +21,36 @@ const RECORD_MAX_BYTES = 1024 * 1024;
 export const FEEDBACK_REPORT_TOOL = "nbook.feedback.report_issue";
 
 /** 应用现在的报告格式版本（协议的 `format`，输出 16）：高于同意时记下的版本时，自动发送回到没问过。 */
-export const ISSUE_FORMAT_VERSION = 1;
+export const ISSUE_FORMAT_VERSION = 2;
 
-/** 本机至多存几份报告（输出 6）、一个会话至多记几份（输出 2）、待发的报告存几天（输出 13）。 */
+/** 本机至多存几份报告（输出 6）、本机记录字节预算上限（小于 1 MiB 存储与 RPC 帧上限）、一个会话至多记几份（输出 2）、待发的报告存几天（输出 13）。 */
 export const MAX_ISSUES = 100;
+export const MAX_ISSUES_BYTES = 768 * 1024;
 export const MAX_ISSUES_PER_SESSION = 10;
 export const ISSUE_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** 问题报告的领域分类（protocol 报告表）。 */
+export const ISSUE_CATEGORIES = ["tool", "ui", "cli", "provider", "canon", "plot", "agent", "doc", "other"] as const;
+export type IssueCategory = (typeof ISSUE_CATEGORIES)[number];
+const CategorySchema = Type.Union([
+    Type.Literal("tool"),
+    Type.Literal("ui"),
+    Type.Literal("cli"),
+    Type.Literal("provider"),
+    Type.Literal("canon"),
+    Type.Literal("plot"),
+    Type.Literal("agent"),
+    Type.Literal("doc"),
+    Type.Literal("other"),
+]);
+
+/** 本会话近期失败工具记录的一条摘要（不含参数、路径与正文）。 */
+const IssueRecentErrorSchema = Type.Object({
+    tool: Type.String(),
+    code: Type.String(),
+    ageSec: Type.Integer({minimum: 0}),
+}, {additionalProperties: false});
+export type IssueRecentError = Static<typeof IssueRecentErrorSchema>;
 
 /** 报告的状态（输出 7 与“状态与转换”）：待发送、已发送、被拒、不发送。 */
 export const ISSUE_STATUSES = ["pending", "sent", "rejected", "never"] as const;
@@ -51,8 +75,12 @@ export type IssueEnvironment = Static<typeof IssueEnvironmentSchema>;
  * - `reportId`：记下时生成的随机串，协议里的 `reportId`，只用于重发去重。
  * - `at`：记下的时刻；过期（输出 13）与列表的先后都按它。
  * - `sessionId`：来源会话，只在本机，用于会话限额与去重，不发送。
- * - `tool`：已按输出 3 归类的工具字段。
+ * - `format`：这份报告的协议格式版本（缺省按 1，兼容升级前留在本机的 v1 历史记录）。
+ * - `tool`：已按输出 3 归类的工具/模块字段。
+ * - `category`：`format: 2` 问题域分类。
  * - `issue`：脱敏之后的简述，存下的就是将要发送的全文；`redactionFailed` 为真时它是空串，原文没有存。
+ * - `errorCode`、`expected`、`steps`：`format: 2` 可选结构化诊断字段，均已过脱敏。
+ * - `recentErrors`：`format: 2` 自动快照的本会话近期至多 5 条失败工具记录（`{tool, code, ageSec}`）。
  * - `profile`：会话的 Profile key，内置的照写，其余是 `custom`。
  * - `sentEver`、`attempt`：同待发的反馈（有没有一次请求可能已经到了服务端；此刻有一次尝试在途），由发送队列写。
  * - `solo`：整批被收件端按外壳不合或过大拒收（输出 12）之后标上，之后这一份单独成批发；落进记录，重启后仍记得。缺省按假：
@@ -62,8 +90,14 @@ const IssueReportSchema = Type.Object({
     reportId: Type.String(),
     at: Type.Number(),
     sessionId: Type.String(),
+    format: Type.Optional(Type.Union([Type.Literal(1), Type.Literal(2)])),
     tool: Type.String(),
+    category: Type.Optional(CategorySchema),
     issue: Type.String(),
+    errorCode: Type.Optional(Type.String()),
+    expected: Type.Optional(Type.String()),
+    steps: Type.Optional(Type.String()),
+    recentErrors: Type.Optional(Type.Array(IssueRecentErrorSchema)),
     environment: IssueEnvironmentSchema,
     profile: Type.String(),
     status: StatusSchema,
@@ -75,10 +109,9 @@ const IssueReportSchema = Type.Object({
 export type IssueReport = Static<typeof IssueReportSchema>;
 
 /**
- * 报告的记录。大小上界：一份最坏是简述至多 500 个码点（脱敏之后已截断）、工具字段至多 64 个码点，存成 JSON 时每个码点至多 6 个字节
- * （控制字符写成 `\u00XX`；别的字符至多 4 个字节的 UTF-8，`"` 与 `\` 是 2 个字节），合计约 3.4 KB；编号至多 64 字节、会话编号按
- * 至多 200 字节、Profile 至多 64 字节、环境约 200 字节、其余字段（含 `solo`）约 200 字节，一份约 4.1 KB；至多 `MAX_ISSUES`（100）份，合计约
- * 410 KB，加三个标量小于 1 KB，小于 1 MiB。
+ * 报告的记录。大小上界：一份最坏的 `format: 2` 报告（简述 2000 码点、预期 500、步骤 800、错误码 64、5 条近期失败）按紧凑 JSON
+ * 约 13–17 KB；本机保留至多 `MAX_ISSUES`（100）份，同时在写入时按 `MAX_ISSUES_BYTES`（768 KiB）修剪最旧记录，确保总体积始终
+ * 远小于 1 MiB 存储与 RPC 帧上限。
  */
 export const IssuesStateSchema = Type.Object({
     reports: Type.Array(IssueReportSchema),
@@ -101,8 +134,14 @@ export function emptyIssues(): IssuesState {
 const IssueViewSchema = Type.Object({
     reportId: Type.String(),
     at: Type.Number(),
+    format: Type.Optional(Type.Union([Type.Literal(1), Type.Literal(2)])),
     tool: Type.String(),
+    category: Type.Optional(CategorySchema),
     issue: Type.String(),
+    errorCode: Type.Optional(Type.String()),
+    expected: Type.Optional(Type.String()),
+    steps: Type.Optional(Type.String()),
+    recentErrors: Type.Optional(Type.Array(IssueRecentErrorSchema)),
     environment: IssueEnvironmentSchema,
     profile: Type.String(),
     status: StatusSchema,

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>模型故障恢复体验 · 4 席自由设计 R1 盲评（完整 nb-agent-ui Composer）</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1480px;margin:0 auto;padding:18px 20px 36px;display:grid;gap:14px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0 0 10px;color:var(--muted)}
+.note{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:13px;line-height:1.6}
+.note strong{color:var(--fg)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 12px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:840px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="t03-fault-r1-pick"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="seat-a:选方案一（出错轮次一体化全宽恢复卡 + 纯净输入框）|seat-b:选方案二（独立呼吸轻浮纸签 + 流内极简单行交代）|seat-c:选方案三（右下角模型触发位原生下拉生长恢复卡）|seat-d:选方案四（流尾窄幅书房校勘笺 + 模型键原位琥珀联动）|mix:融合某几份的优点（我来写怎么合）|redo:都不够好，再画一轮"
+  data-nbdev-recommend="seat-d"
+  data-nbdev-label="四套跳出「框顶贴眉区」的新范式（全部配完整 nb-agent-ui Composer，支持 4 故障/宽窄/亮暗/实点换模）点完后定哪一版或怎么融合？">
+  <h2>模型故障恢复体验 · 4 席自由设计 R1 盲评（0ms 预加载瞬切 · 1:1 原生清晰）</h2>
+  <p class="desc" data-nbdev-desc>
+    全部 4 套候选均彻底抛弃“在输入框顶上硬贴长方形眉区”与“红框+眉区双重堆叠”的旧做法，并完整呈现 <code>@notnotype/nb-agent-ui</code> 真实 Composer 能力（<code>+</code> 附件与引用、模式、审批、<code>↗</code> 展开、角色优先选模型、<code>#1</code> 参考图草稿保留、上下文环与用量状态行）。每套均可直接在画布内切换 <strong>4 类故障</strong>（额度用完 / 密钥 401 带图 / 模型已停用 / 角色未绑）、<strong>920 宽栏 ↔ 380 侧栏</strong>、<strong>亮色 ↔ 暗色</strong>，并亲手点推荐模型或「已恢复，继续」体验恢复瞬间的 0px 位移与草稿保护。
+  </p>
+  <div class="note">
+    <strong>四套范式一览（按 <span class="kbd">1</span>–<span class="kbd">4</span> 0ms 瞬切，原生 1:1 零缩放模糊）：</strong>
+    ① <strong>方案一</strong>：把故障诊断与一键换模合并进出错那一轮的全宽恢复卡，底部输入框 100% 纯净，恢复后原地收成一条青绿就绪胶囊；
+    ② <strong>方案二</strong>：独立轻浮暖纸签悬停在完整输入框上方 10px（留出呼吸间隙不劈框），流内只留 1 行极轻文字交代；
+    ③ <strong>方案三</strong>：出问题的是模型不是输入框——紧凑恢复卡直接从右下角模型选择器下方带细尖角生长出来，空间因果最直觉；
+    ④ <strong>方案四</strong>：流尾窄幅活页校勘换模笺（收紧阅读宽度不摊满全行）+ 底部零眉区满血输入框与模型键原位琥珀联动。
+  </div>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换 4 套盲评原型">
+    <button type="button" class="btn on" data-tab="a">方案一 · 出错轮次一体化恢复卡 <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="b">方案二 · 独立呼吸轻浮纸签 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="c">方案三 · 模型锚点原生生长卡 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="d">方案四 · 流尾窄幅校勘换模笺 <span class="kbd">4</span></button>
+  </div>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="a">
+    <div class="pane-head">
+      <h3>方案一 · 出错轮次一体化恢复卡 + 100% 纯净完整输入框</h3>
+      <span class="sub">亮点：消除重复报错，恢复后就地收拢为青绿确认条，模型按钮仅以极轻圆点提示</span>
+    </div>
+    <div data-nbdev-embed="a.html" data-height="860"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="b">
+    <div class="pane-head">
+      <h3>方案二 · 独立呼吸轻浮纸签 + 流内极简单行交代</h3>
+      <span class="sub">亮点：独立悬停在完整输入框上方 10px，不切分输入框外框，换模后如纸片轻盈退场</span>
+    </div>
+    <div data-nbdev-embed="b.html" data-height="860"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="c">
+    <div class="pane-head">
+      <h3>方案三 · 右下角模型触发位原生下拉生长恢复卡</h3>
+      <span class="sub">亮点：谁出错从谁那里长出——恢复卡带细尖角锚在模型按钮下方，正文输入区完全无异物</span>
+    </div>
+    <div data-nbdev-embed="c.html" data-height="860"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="d">
+    <div class="pane-head">
+      <h3>方案四 · 流尾窄幅书房校勘换模笺 + 模型键原位琥珀联动</h3>
+      <span class="sub">亮点：克制窄幅活页纸卡 + 象牙触感一键换模键帽 + 零眉区完整输入框与模型键琥珀态联动</span>
+    </div>
+    <div data-nbdev-embed="d.html" data-height="860"></div>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = ['a', 'b', 'c', 'd'];
+  function activate(id) {
+    for (const b of btns) b.classList.toggle('on', b.dataset.tab === id);
+    for (const p of panes) {
+      const active = p.dataset.pane === id;
+      p.classList.toggle('is-front', active);
+      p.classList.toggle('is-back', !active);
+    }
+  }
+  for (const b of btns) b.addEventListener('click', () => activate(b.dataset.tab));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) activate(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {ChoiceGroup} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import type {Mode} from "../../shared/contracts";
@@ -10,7 +11,7 @@ defineProps<{mode: Mode; locked?: boolean}>();
 const emit = defineEmits<{(e: "mode", mode: Mode): void}>();
 
 const text = useRoleplayText();
-const options = computed(() => (["narrate", "simulate"] as const).map((value) => ({value, label: text(`mode.${value}`), title: text(`mode.${value}Hint`)})));
+const options = computed<ChoiceGroupOption[]>(() => (["narrate", "simulate"] as const).map((value) => ({value, label: text(`mode.${value}`), title: text(`mode.${value}Hint`)})));
 </script>
 
 <template>

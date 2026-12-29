@@ -30,7 +30,7 @@ import type {
     UserMessageView,
 } from "./types";
 import type {AgentViewRegistry, FileChangeView, ToolEffects, ToolRendererEntry} from "./registry";
-import {callEffects, presentationOf} from "./registry";
+import {callEffects, groupKeyOf, presentationOf} from "./registry";
 import {agentRef} from "./text";
 import {toolCallPhase} from "./tool-status";
 
@@ -104,6 +104,8 @@ export type TurnBlock =
     | ChainBlock
     | {kind: "content"; id: string; message: AssistantMessageView; final: boolean}
     | {kind: "node"; id: string; step: ToolStep}
+    /** 同一轮里连续出现的同组 `node` 调用合成一条（例如 bot 聊天里派出去的活，conversation.md 输出 83）。 */
+    | {kind: "nodeGroup"; id: string; group: string; steps: ToolStep[]}
     | {kind: "notice"; id: string; message: SystemMessageView}
     /** 没有文字的助手消息上的附注，单独一行；分轮时与信息条目同样对待。有文字时附注跟着文字画，不成块。 */
     | {kind: "annotations"; id: string; message: AssistantMessageView}
@@ -155,6 +157,8 @@ export type ConversationTurn = {
     trailing: TurnBlock[];
     /** 过程里的分隔线（一轮中途的压缩）：整轮收起时也要看得到，视图放在整轮摘要行与结果之间；展开时它们就在过程里。 */
     processDividers: TurnBlock[];
+    /** 过程里的同组批活（`nodeGroup`）：整轮收起时仍露在正文旁，原地更新进度并承接完成后的回执。 */
+    pinnedGroups: Extract<TurnBlock, {kind: "nodeGroup"}>[];
     finalReply: AssistantMessageView | null;
     /**
      * 结果所在的消息：最后一个结果块（最终回复或结果节点）所属的 assistant 消息；助手一侧的消息操作作用于它。
@@ -235,6 +239,8 @@ export type TurnEnvironment = {
     now: number;
     /** 各次运行在跑的区间（`AgentConversationContext.runSpans`）；不给时整轮都算在跑。 */
     runSpans?: readonly RunSpanView[];
+    /** 视图档位（`ctx.interaction.placement`），用于判断是否把同组 `node` 合并成 `nodeGroup`。 */
+    placement?: "wizard" | "dock";
 };
 
 export type BuildTurnsInput = TurnEnvironment & {messages: readonly MessageView[]};
@@ -294,10 +300,18 @@ export function startsTurnGroup(message: MessageView): boolean {
  */
 export function splitIntoTurnGroups(messages: readonly MessageView[]): MessageView[][] {
     const groups: MessageView[][] = [];
+    let splitNext = false;
     for (const message of messages) {
+        // 已并入批活条目的回执等系统条目在分轮视图里不单画，但仍保留轮次边界：
+        // 回执之后被唤起的续接回复另起一组，免得把派活那一轮的正文回复吞进折叠的“过程”里。
+        if (message.kind === "system" && message.hiddenInTurns === true) {
+            if (groups.length > 0) splitNext = true;
+            continue;
+        }
         const current = groups.at(-1);
-        if (startsTurnGroup(message) || current === undefined || isInserted(current[0]!)) {
+        if (splitNext || startsTurnGroup(message) || current === undefined || isInserted(current[0]!)) {
             groups.push([message]);
+            splitNext = false;
         } else {
             current.push(message);
         }
@@ -320,7 +334,7 @@ export function assignTurnKeys(groups: readonly (readonly MessageView[])[], prev
     let before: readonly MessageView[] | undefined;
     for (const group of groups) {
         const head = group[0]!;
-        if (before !== undefined && isInserted(before[0]!) && !isInserted(head) && !(head.kind === "user" && head.intent === "normal")) {
+        if (before !== undefined && !isInserted(head) && !(head.kind === "user" && head.intent === "normal")) {
             keys.set(head.id, `${keys.get(before[0]!.id)!}:after`);
         } else {
             const kept = group.find((message) => previous.has(message.id));
@@ -343,7 +357,7 @@ export function buildTurn(group: readonly MessageView[], environment: TurnEnviro
     const finalReply = findFinalReply(body);
     const status = resolveStatus(body, context);
     const finished = status !== "running" && status !== "waiting";
-    const blocks = buildBlocks(body, finalReply, finished, context.registry);
+    const blocks = buildBlocks(body, finalReply, finished, context.registry, context.placement ?? "wizard");
     const truncatedStart = user === null && context.isFirst && context.history.hasMore;
     const leadingCount = user === null && !truncatedStart ? blocks.findIndex((block) => block.kind !== "divider") : 0;
     const leading = blocks.splice(0, leadingCount < 0 ? blocks.length : leadingCount);
@@ -354,6 +368,10 @@ export function buildTurn(group: readonly MessageView[], environment: TurnEnviro
     // 结果区里的结果节点显示为结果，不是过程：不计入整轮摘要的操作次数。它们改的文件照常算进改动文件与读改文件数。
     const outcomeCalls = new Set(blocks.slice(outcomeStart).flatMap((block) => (block.kind === "node" && isAnswer(block, context.registry) ? [block.step.call.id] : [])));
     const tools = collectTools(body);
+    const processSlice = blocks.slice(0, outcomeStart);
+    const pinnedGroups = processSlice.filter((block): block is Extract<TurnBlock, {kind: "nodeGroup"}> => block.kind === "nodeGroup");
+    // 过程里全都是已经合成一条的批活时，本身就是折叠态，不再额外套一层“过程 · N 次操作”。
+    const hasFoldableProcess = processSlice.some((block) => block.kind !== "nodeGroup");
     return {
         id: head.id,
         user,
@@ -361,7 +379,8 @@ export function buildTurn(group: readonly MessageView[], environment: TurnEnviro
         leading,
         blocks,
         trailing,
-        processDividers: blocks.slice(0, outcomeStart).filter((block) => block.kind === "divider"),
+        processDividers: processSlice.filter((block) => block.kind === "divider"),
+        pinnedGroups,
         finalReply,
         outcomeMessage: answer === null ? null : answerMessage(answer, body),
         outcomeCallId,
@@ -369,7 +388,7 @@ export function buildTurn(group: readonly MessageView[], environment: TurnEnviro
         metrics: computeMetrics(group, tools, outcomeCalls, status, truncatedStart, context.now, context.runSpans, context.registry),
         changedFiles: collectChangedFiles(tools, context.registry),
         outcomeStart,
-        foldable: finished && outcomeStart > 0,
+        foldable: finished && outcomeStart > 0 && hasFoldableProcess,
         inserted: null,
         // 非开头的组只有被插进来的消息拆开的后一组没有用户消息。
         continued: user === null && !context.isFirst,
@@ -390,6 +409,7 @@ function buildInserted(message: SystemMessageView, context: TurnContext): Conver
         blocks: [],
         trailing: [],
         processDividers: [],
+        pinnedGroups: [],
         finalReply: null,
         outcomeMessage: null,
         outcomeCallId: null,
@@ -418,7 +438,7 @@ function answerMessage(answer: Extract<TurnBlock, {kind: "content" | "node"}>, b
 }
 
 function isDividerSource(message: SystemMessageView): boolean {
-    return message.source === "compaction" || message.source === "branch_summary" || message.source === "reloaded" || message.source === "context_cleared";
+    return message.source === "compaction" || message.source === "branch_summary" || message.source === "reloaded" || message.source === "context_cleared" || message.source === "model_switch";
 }
 
 function findFinalReply(body: readonly MessageView[]): AssistantMessageView | null {
@@ -445,6 +465,7 @@ function buildBlocks(
     finalReply: AssistantMessageView | null,
     finished: boolean,
     registry: AgentViewRegistry,
+    placement: "wizard" | "dock",
 ): TurnBlock[] {
     const blocks: TurnBlock[] = [];
     let chain: FlatEntry[] = [];
@@ -508,7 +529,14 @@ function buildBlocks(
                     const rejectedOutcome = renderer.outcome === true && (phase === "error" || (finished && phase === "running"));
                     if (presentationOf(renderer, call) === "node" && !rejectedOutcome) {
                         flush();
-                        blocks.push({kind: "node", id: call.id, step});
+                        const group = groupKeyOf(renderer, call, placement);
+                        if (group !== null) {
+                            const last = blocks.at(-1);
+                            if (last?.kind === "nodeGroup" && last.group === group) last.steps.push(step);
+                            else blocks.push({kind: "nodeGroup", id: `group:${group}:${call.id}`, group, steps: [step]});
+                        } else {
+                            blocks.push({kind: "node", id: call.id, step});
+                        }
                     } else {
                         append(step);
                     }
@@ -847,6 +875,7 @@ export function hasActiveCall(turn: ConversationTurn, activeCalls: ReadonlySet<s
     if (activeCalls.size === 0) return false;
     return turn.blocks.some((block) => {
         if (block.kind === "node") return block.step.call.invocation !== undefined && activeCalls.has(block.step.call.invocation);
+        if (block.kind === "nodeGroup") return block.steps.some((step) => step.call.invocation !== undefined && activeCalls.has(step.call.invocation));
         if (block.kind !== "chain") return false;
         return block.entries.some((entry) => {
             const calls = entry.kind === "tool" ? [entry.call] : entry.kind === "toolGroup" ? entry.tools.map((tool) => tool.call) : [];

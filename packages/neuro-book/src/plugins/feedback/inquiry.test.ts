@@ -51,7 +51,7 @@ async function open(options: FeedbackWorldOptions = {}): Promise<FeedbackWorld> 
 let sessions = 0;
 function report(world: FeedbackWorld, issue: string): Promise<unknown> {
     sessions += 1;
-    return world.callReportTool(`session-${String(sessions)}`, "nbook.agent.main", {tool: "read", issue});
+    return world.callReportTool(`session-${String(sessions)}`, "nbook.agent.main", {tool: "read", category: "tool", issue});
 }
 
 /** 让出事件循环，给“本不该发生的交出”一个发生的机会。 */

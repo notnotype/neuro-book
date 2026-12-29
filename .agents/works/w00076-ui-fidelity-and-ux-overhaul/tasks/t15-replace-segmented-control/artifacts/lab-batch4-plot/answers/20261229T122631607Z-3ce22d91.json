@@ -1,0 +1,41 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch4-plot",
+    "answerId": "20261229T122631607Z-3ce22d91",
+    "artifactVersion": 1,
+    "contentHash": "e33a090ed45fca5f1dddcba8ee32f2aa145a309526b6b8a4e1533196c0e83a10",
+    "submittedAt": "2026-12-29T12:26:31.003Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-b4-plot-merge": "merge"
+    },
+    "comments": {
+        "t15-b4-plot-merge": "[图 1][图 2]这两个状态高度不一样，需要调整。而且这一个表单可以自由设计一轮，现在有点丑。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261229T122631607Z-3ce22d91/1.png",
+            "questionId": "t15-b4-plot-merge",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 65394,
+            "width": 612,
+            "height": 644
+        },
+        {
+            "key": "20261229T122631607Z-3ce22d91/2.png",
+            "questionId": "t15-b4-plot-merge",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 53889,
+            "width": 623,
+            "height": 477
+        }
+    ]
+}

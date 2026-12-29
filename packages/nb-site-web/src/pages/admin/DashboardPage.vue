@@ -14,8 +14,8 @@
  * （`tests/build.test.ts` 的 `DASHBOARD_SOURCE`）：图表模块只经这里的子组件导入，ECharts 跟着看板的块走。
  */
 
-import {Badge, SegmentedControl} from "@notnotype/nb-ui/components";
-import type {SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {Badge, Select} from "@notnotype/nb-ui/components";
+import type {SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
@@ -54,10 +54,10 @@ const source = createDashboardSource(api);
 // ---- 时间范围 ----
 
 const range = computed(() => rangeFromQuery(route.query.range));
-const rangeOptions = computed(() => DASHBOARD_RANGES.map((value) => ({value, label: t(`admin.dashboard.ranges.d${value}`)})));
+const rangeOptions = computed<SelectOption[]>(() => DASHBOARD_RANGES.map((value) => ({value: String(value), label: t(`admin.dashboard.ranges.d${value}`), iconClass: "i-lucide-calendar"})));
 
-function setRange(value: SegmentedControlValue): void {
-    const next = rangeFromQuery(String(value));
+function setRange(value: string): void {
+    const next = rangeFromQuery(value);
     if (next === range.value) return;
     const {range: _previous, ...rest} = route.query;
     void router.replace({query: {...rest, ...rangeQuery(next)}});
@@ -274,7 +274,15 @@ const failedSummary = computed(() => {
                         <li v-for="item in legend" :key="item.name"><i class="dashboard-legend__key" :style="{background: item.color}" />{{ item.name }}</li>
                     </ul>
                     <!-- 时间范围只管这一张图（t14：放在页头时像是管整页），放在它的标题行。面板取数失败时标题行照样在，可以换范围。 -->
-                    <SegmentedControl class="dashboard-range" size="xs" :model-value="range" :options="rangeOptions" :aria-label="t('admin.dashboard.range')" data-site-dashboard-range @update:model-value="setRange" />
+                    <Select
+                        variant="inline"
+                        class="shrink-0 self-center text-[length:var(--text-xs)]"
+                        :model-value="String(range)"
+                        :options="rangeOptions"
+                        :aria-label="t('admin.dashboard.range')"
+                        data-site-dashboard-range
+                        @update:model-value="setRange"
+                    />
                 </template>
                 <TrendChart v-if="activeOption !== undefined" id="active" :label="activeLabel" :option="activeOption" />
             </DashboardPanel>
@@ -391,12 +399,6 @@ const failedSummary = computed(() => {
     flex-direction: column;
     gap: 12px;
     container-type: inline-size;
-}
-
-/* 标题行只有 22 像素高、按基线排；范围控件比它高，居中摆、不撑高标题行，免得与同一排的在线图错开。 */
-.dashboard-range {
-    flex: none;
-    align-self: center;
 }
 
 .dashboard-fade-enter-active {

@@ -45,6 +45,8 @@ type Props = {
     maximized?: string | null;
     /** 头只写标题的面板：没有标签带，内容是以标题命名的 `region`，不是 `tabpanel`。默认空集。 */
     titleOnlyPanels?: ReadonlySet<string>;
+    /** 声明了白纸底色（`VIEW_SURFACE: "paper"`）的工具面板：整张卡片与飞行态裁切层使用 `--panel-surface`（`data-panel-surface="paper"`）。默认空集。 */
+    paperPanels?: ReadonlySet<string>;
     /**
      * 视图自绘头的面板 → 右端按钮让出的宽度（CSS px）。只认此刻画成浮动窗的：外框里不画头，内容从窗口顶上开始（同并成一行的 `headless`）、
      * 四个角都裁圆，内容外层写 `data-own-head` 与 `--workbench-own-head-inset-end`；头由宿主画在 `own-head` 插槽里。默认空表。

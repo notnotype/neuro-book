@@ -4,6 +4,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
+import {shallowRef} from "vue";
 import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
@@ -12,6 +13,7 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {createFakeModelsRemote} from "nbook/plugins/models/web/lab/fake-remote";
 import {SAMPLE_SNAPSHOT} from "nbook/plugins/models/web/lab/sample";
 
+import type {ExternalAgentRow} from "../../../shared/contracts";
 import {MODELS_TEXT_NAMESPACE} from "../../../shared/text";
 import {modelsCatalogs} from "../../text";
 import ConnectPanel from "./ConnectPanel.vue";
@@ -45,6 +47,39 @@ const type = async (selector: string, value: string): Promise<void> => {
 };
 
 describe("接上模型面板", () => {
+    it("别的接法：没有外部 Agent 时不分组；有时分两组，点一家原地检测，装好、登录、开始聊各一步（输出 18）", async () => {
+        const {wrapper} = await render();
+        document.querySelector<HTMLButtonElement>("[data-connect-others]")!.click();
+        await vi.waitFor(() => expect(page()).toBe("all"));
+        expect(document.body.textContent).not.toContain("接进 NeuroBook");
+
+        const row = shallowRef<ExternalAgentRow>({id: "codex", name: "Codex", template: "openai-codex", state: "unknown", note: null});
+        const calls: string[] = [];
+        const call = (name: string) => (id: string) => void calls.push(`${name}:${id}`);
+        await wrapper.setProps({external: {rows: () => [row.value], detect: call("detect"), install: call("install"), signIn: call("sign-in"), start: call("start")}});
+        expect(document.body.textContent).toContain("接进 NeuroBook");
+        document.querySelector<HTMLButtonElement>("[data-connect-provider='external:codex']")!.click();
+        await vi.waitFor(() => expect(page()).toBe("external"));
+        await vi.waitFor(() => expect(calls).toEqual(["detect:codex"]));
+
+        const click = async (state: ExternalAgentRow["state"], target: string): Promise<void> => {
+            row.value = {...row.value, state};
+            const button = await vi.waitFor(() => {
+                const found = document.querySelector<HTMLButtonElement>(`[data-external-setup='${state}'] [${target}]`);
+                expect(found).not.toBeNull();
+                return found!;
+            });
+            button.click();
+        };
+        await click("missing", "data-external-install");
+        await click("signed-out", "data-external-sign-in");
+        await click("ready", "data-external-start");
+        expect(calls).toEqual(["detect:codex", "install:codex", "sign-in:codex", "start:codex"]);
+
+        document.querySelector<HTMLButtonElement>("[data-connect-back]")!.click();
+        await vi.waitFor(() => expect(page()).toBe("all"));
+    });
+
     it("选一家：推荐 DeepSeek 与常用四家里能加的、“别的接法”；没有核实过的话不出现（输出 1）", async () => {
         await render();
         expect(document.querySelector("[data-connect-provider='deepseek']")!.textContent).toContain("推荐");

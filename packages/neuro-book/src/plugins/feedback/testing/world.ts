@@ -25,7 +25,7 @@ import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
 import {definitionAt} from "nbook/manifest";
 import {agentKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
-import type {AgentService, AgentToolImplementation, ToolCatalogEntry} from "nbook/plugins/agent/shared/contracts";
+import type {AgentService, AgentToolImplementation, ToolCatalogEntry, ToolFailureNotice} from "nbook/plugins/agent/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {NOTICE, telemetryWorld} from "nbook/plugins/telemetry/testing/world";
@@ -104,6 +104,8 @@ export interface FeedbackWorld {
     readonly stateRoot: string;
     /** 以某个会话与 Profile 的身份调工具 `report_issue`（同 `callDraftTool`，直接用入口交出的实现）；参数原样交给工具。 */
     callReportTool(sessionId: string, profile: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>;
+    /** 模拟 `nbook.agent` 推送一条工具失败事件（`onToolFailed`），用于验证 `recentErrors` 采集与防泄漏。 */
+    emitToolFailure(event: ToolFailureNotice): void;
     /** 读问题报告的记录；没有为 null。 */
     issues(): Promise<IssuesState | null>;
     /** 以插件的身份直接改写问题报告的记录，不经服务端入口：等于更早的运行或别的进程写的。 */
@@ -148,6 +150,7 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
     let reportTool: AgentToolImplementation | null = null;
     const registry = testProjects(options.projects);
     const holds = new Map<string, {arrive(): void; readonly released: Promise<void>}>();
+    const failureListeners = new Set<(event: ToolFailureNotice) => void>();
     const home = join(root, "home");
     const stateRoot = join(root, "state");
     const definition = createFeedbackBackendPlugin({release: true, origin: "", random: Math.random, ...options.params});
@@ -175,7 +178,17 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
         hostCapabilities: [
             {id: "host.projects", key: projectsKey, create: () => registry.service},
             {id: "host.user-directories", key: userDirectoriesKey, create: () => ({home, documents: null})},
-            ...(options.toolCatalog === undefined ? [] : [{id: "host.agent-catalog", key: agentKey, create: () => ({toolCatalog: () => options.toolCatalog ?? []}) as unknown as AgentService}]),
+            ...(options.toolCatalog === undefined ? [] : [{
+                id: "host.agent-catalog",
+                key: agentKey,
+                create: () => ({
+                    toolCatalog: () => options.toolCatalog ?? [],
+                    onToolFailed: (listener: (event: ToolFailureNotice) => void) => {
+                        failureListeners.add(listener);
+                        return () => void failureListeners.delete(listener);
+                    },
+                }) as unknown as AgentService,
+            }]),
         ],
         ...(options.userSettings === undefined ? {} : {userSettings: options.userSettings}),
         serverPlugins: [definitionAt("server", descriptor, wrapped)],
@@ -195,6 +208,9 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
             if (reportTool === null) throw new Error("nbook.feedback did not contribute report_issue");
             const implementation = await reportTool.create({sessionId, profile}, {} as never);
             return implementation.execute(args, {signal: new AbortController().signal, callId: "c", invocation: "i", sessionId, initial: undefined, read: () => undefined} as unknown as ToolContext) as Promise<ToolResult>;
+        },
+        emitToolFailure: (event) => {
+            for (const listener of [...failureListeners]) listener(event);
         },
         setIssueSetting: async (value) => {
             const written = await own().settings.update(feedbackSettings.settings.issueReports, value, {layer: "user"});

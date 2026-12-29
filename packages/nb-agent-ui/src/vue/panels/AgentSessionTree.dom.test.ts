@@ -93,7 +93,8 @@ describe("AgentSessionTree", () => {
         await view.get("[data-tree-search] input, input[data-tree-search]").setValue("没有这个");
         expect(view.text()).toContain("没有匹配的节点");
         await view.get("[data-tree-search] input, input[data-tree-search]").setValue("");
-        await view.findAll("[data-tree-filter] button")[2]!.trigger("click");
+        await view.get("[data-tree-filter] button[data-filter-value='user']").trigger("click");
+        expect(view.get("[data-tree-filter] button[data-filter-value='user']").attributes("aria-pressed")).toBe("true");
         expect(view.findAll("[data-tree-row]").map((row) => row.attributes("data-tree-row"))).toEqual(["u1", "u2", "u3"]);
     });
 

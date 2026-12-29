@@ -27,9 +27,14 @@ const whenOf = (desk: TimelineDesk, beat: string, index = 0) => desk.whenOf(beat
 export const timelineFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof TimelinePage, "reads" | "client" | "beatsStore" | "state" | "jumps" | "activeDocument" | "ask" | "lead" | "calendar">>({
         component: "TimelinePage",
+        defaultHeight: 740,
         noInput: "读取、共享 store 与页面状态由夹具给",
         scenes: [
             {id: "ready", label: "按日：画布、没落格的拍、世界线"},
+            {id: "fork-rollback", label: "在完整时间轴上建回溯分叉（ForkWindow）"},
+            {id: "fork-if", label: "在完整时间轴上建 IF 分叉（ForkWindow）"},
+            {id: "fork-dream", label: "在完整时间轴上建梦境分叉（ForkWindow）"},
+            {id: "fork-branch-edit", label: "在完整时间轴上改分支分叉（ForkWindow）"},
             {id: "month", label: "按月"},
             {id: "ages", label: "标出两个人几岁，有一个没写出生"},
             {id: "rewind", label: "看回溯出来的线：抹掉的拍划掉留在原位"},
@@ -40,16 +45,22 @@ export const timelineFixtures: LabFixture[] = [
             {id: "offline", label: "断线：只读"},
             {id: "no-project", label: "窗口没打开作品"},
             {id: "ready-english", label: "英文界面"},
+            {id: "fork-rollback-english", label: "英文界面：在时间轴上建回溯分叉"},
         ],
         load: async () => (await kit()).timelinePage((await import("../components/timeline/TimelinePage.vue")).default),
     }),
     defineLabFixture<BeatPartOf<typeof TimelineToolbar, "desk" | "narrow" | "sideOpen" | "sideBelow" | "lead">>({
         component: "TimelineToolbar",
         noInput: NO_INPUT,
-        scenes: [{id: "wide", label: "宽"}, {id: "narrow", label: "窄：刻度收成下拉"}, {id: "wide-english", label: "英文界面"}],
+        scenes: [
+            {id: "wide", label: "宽：刻度下拉与按故事第 N 天开关"},
+            {id: "narrow", label: "窄：按钮收成图标"},
+            {id: "no-day-one", label: "未设故事起始日：按故事第 N 天开关停用"},
+            {id: "wide-english", label: "英文界面"},
+        ],
         load: async () => {
             const component = (await import("../components/timeline/TimelineToolbar.vue")).default;
-            return (await kit()).timelinePart((desk, scene) => h(component, {...subject, desk, narrow: scene === "narrow", sideOpen: true}), {});
+            return (await kit()).timelinePart((desk, scene, width) => h(component, {...subject, desk, narrow: scene === "narrow" || width < 760, sideOpen: true}), {"no-day-one": {noDayOne: true}});
         },
     }),
     defineLabFixture<BeatPartOf<typeof TimelineCanvas, "desk" | "narrow">>({
@@ -79,10 +90,16 @@ export const timelineFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof TimelineSide, "desk" | "jumps">>({
         component: "TimelineSide",
         noInput: NO_INPUT,
-        scenes: [{id: "loose", label: "没落格的拍，按原因分"}, {id: "problems", label: "对不上的地方"}, {id: "beat", label: "这一拍"}, {id: "loose-english", label: "英文界面"}],
+        scenes: [
+            {id: "beat", label: "主层：这一拍，顶栏带没落格与问题入口"},
+            {id: "loose", label: "子层：没落格的拍，按原因分，可一键退回"},
+            {id: "problems", label: "子层：对不上的地方，可一键退回"},
+            {id: "beat-english", label: "英文界面：主层"},
+            {id: "loose-english", label: "英文界面：没落格子层"},
+        ],
         load: async () => {
             const component = (await import("../components/timeline/TimelineSide.vue")).default;
-            return (await kit()).timelinePart((desk) => h(component, {...subject, desk, jumps: {}}), {loose: {}, problems: {state: {side: "problems"}}, beat: {state: {side: "beat"}, select: "b-fire"}}, {maxWidth: "340px"});
+            return (await kit()).timelinePart((desk) => h(component, {...subject, desk, jumps: {}}), {beat: {state: {side: "beat"}, select: "b-fire"}, loose: {state: {side: "loose"}}, problems: {state: {side: "problems"}}}, {maxWidth: "340px", height: "540px"});
         },
     }),
     defineLabFixture<BeatPartOf<typeof TimelineBeatPanel, "desk" | "jumps">>({
@@ -97,10 +114,18 @@ export const timelineFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof TimelineWhen, "desk" | "beat" | "from" | "gone">>({
         component: "TimelineWhen",
         noInput: NO_INPUT,
-        scenes: [{id: "add", label: "加一条：打一句中文"}, {id: "change", label: "改一条带原话的"}, {id: "form", label: "没有原话的，直接开表单"}],
+        scenes: [
+            {id: "add", label: "加一条：一句话（ViewSwitch）"},
+            {id: "change", label: "改一条带原话的"},
+            {id: "form", label: "逐项填表单"},
+            {id: "add-english", label: "英文界面"},
+        ],
         load: async () => {
             const component = (await import("../components/timeline/TimelineWhen.vue")).default;
-            const draw = (desk: TimelineDesk, scene: string): VNodeChild => (scene === "change" ? h(component, {...subject, desk, beat: "b-confess", from: whenOf(desk, "b-confess")}) : h(component, {...subject, desk, beat: "b-fog", from: scene === "form" ? whenOf(desk, "b-fog") : null}));
+            const draw = (desk: TimelineDesk, scene: string): VNodeChild => {
+                const base = scene.replace(/-english$/u, "");
+                return base === "change" ? h(component, {...subject, desk, beat: "b-confess", from: whenOf(desk, "b-confess")}) : h(component, {...subject, desk, beat: "b-fog", from: base === "form" ? whenOf(desk, "b-fog") : null});
+            };
             return (await kit()).timelinePart(draw, {}, {maxWidth: "340px"});
         },
     }),
@@ -125,14 +150,28 @@ export const timelineFixtures: LabFixture[] = [
     }),
     defineLabFixture<BeatPartOf<typeof ForkWindow, "desk">>({
         component: "ForkWindow",
+        defaultHeight: 640,
         noInput: NO_INPUT,
-        scenes: [{id: "branch", label: "建分支"}, {id: "rollback", label: "建回溯：倒回多久、带着什么"}, {id: "edit", label: "改已有的回溯"}, {id: "rollback-english", label: "英文界面"}],
+        scenes: [
+            {id: "rollback", label: "建回溯：双栏轨迹预览、倒回多久与带着什么"},
+            {id: "branch", label: "建分支：并行轨迹预览与未讲拍"},
+            {id: "dream", label: "建梦境：幻景轨迹与边界说明"},
+            {id: "if", label: "建 IF：假想分支与未讲拍"},
+            {id: "edit", label: "改已有的回溯：含分叉去向 ChoiceGroup"},
+            {id: "edit-branch", label: "改已有的分支：收束回到母线"},
+            {id: "rollback-english", label: "英文界面：建回溯"},
+            {id: "edit-english", label: "英文界面：改回溯与怎么收场"},
+        ],
         load: async () => {
             const component = (await import("../components/timeline/ForkWindow.vue")).default;
-            return (await kit()).timelinePart((desk) => h(component, {...subject, desk}), {
-                branch: {ready: (desk) => (desk.fork.value = {kind: "create", cut: "b-chart", trigger: null})},
-                rollback: {ready: (desk) => (desk.fork.value = {kind: "create", cut: "b-chart", trigger: "b-pass"})},
-                edit: {ready: (desk) => (desk.fork.value = {kind: "edit", line: REWIND_LINE})},
+            const {FORK_PRESETS, timelinePart} = await kit();
+            return timelinePart((desk) => h(component, {...subject, desk}), {
+                rollback: {ready: (desk) => (desk.fork.value = FORK_PRESETS.rollback!)},
+                branch: {ready: (desk) => (desk.fork.value = FORK_PRESETS.branch!)},
+                dream: {ready: (desk) => (desk.fork.value = FORK_PRESETS.dream!)},
+                if: {ready: (desk) => (desk.fork.value = FORK_PRESETS.if!)},
+                edit: {ready: (desk) => (desk.fork.value = FORK_PRESETS.edit!)},
+                "edit-branch": {ready: (desk) => (desk.fork.value = FORK_PRESETS["edit-branch"]!)},
             });
         },
     }),

@@ -8,10 +8,13 @@ const props = withDefaults(defineProps<{
     disabled?: boolean;
     /** 分支切换不可点（运行中），别的操作照常。 */
     branchDisabled?: boolean;
+    /** 紧凑模式（用户气泡底行用，20×20 避免把时间戳向下撑开断层）。 */
+    compact?: boolean;
 }>(), {
     actions: () => [],
     branch: null,
     disabled: false,
+    compact: false,
 });
 
 const emit = defineEmits<{
@@ -23,11 +26,11 @@ const {t} = useAgentText();
 </script>
 
 <template>
-    <div class="agent-message-actions">
+    <div class="agent-message-actions" :class="{'is-compact': props.compact}">
         <div v-if="props.branch && props.branch.total > 1" class="agent-message-actions__branch">
             <IconButton
                 icon-class="i-lucide-chevron-left"
-                size="sm"
+                :size="props.compact ? 'xs' : 'sm'"
                 :disabled="props.disabled || props.branchDisabled || props.branch.index <= 1"
                 :title="t('messageAction.previousBranch')"
                 :aria-label="t('messageAction.previousBranch')"
@@ -38,7 +41,7 @@ const {t} = useAgentText();
             </span>
             <IconButton
                 icon-class="i-lucide-chevron-right"
-                size="sm"
+                :size="props.compact ? 'xs' : 'sm'"
                 :disabled="props.disabled || props.branchDisabled || props.branch.index >= props.branch.total"
                 :title="t('messageAction.nextBranch')"
                 :aria-label="t('messageAction.nextBranch')"
@@ -49,7 +52,7 @@ const {t} = useAgentText();
             v-for="action in props.actions"
             :key="action.id"
             :icon-class="action.icon"
-            size="sm"
+            :size="props.compact ? 'xs' : 'sm'"
             :disabled="props.disabled"
             :title="action.label"
             :aria-label="action.label"
@@ -63,6 +66,11 @@ const {t} = useAgentText();
     display: inline-flex;
     align-items: center;
     gap: 2px;
+}
+
+.agent-message-actions.is-compact :deep(button) {
+    width: 20px;
+    height: 20px;
 }
 
 /* 分支切换装在一个描边小框里，和旁边的单个操作按钮区分开。 */

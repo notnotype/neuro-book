@@ -5,7 +5,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 
-import {Button, EmptyState, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, EmptyState, Select, ViewSwitch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {useWorkbenchText} from "../../text";
@@ -282,7 +282,7 @@ const rejectedText = computed(() => {
                 <Button size="sm" variant="ghost" icon-class="i-lucide-eraser" :loading="sweep.kind === 'working'" :disabled="sweep.kind === 'working' || sweep.kind === 'ask' || model.assetWork.value > 0 || !model.canClean.value" data-sweep @click="startSweep">{{ text("themeEditor.library.sweep") }}</Button>
             </div>
             <div class="theme-editor__view">
-                <SegmentedControl
+                <ViewSwitch
                     size="sm"
                     :model-value="model.appearance.value"
                     :options="appearanceOptions"
@@ -352,7 +352,7 @@ const rejectedText = computed(() => {
                         </label>
                         <div class="theme-editor__field">
                             <span>{{ text("themeEditor.basic.base") }}</span>
-                            <SegmentedControl
+                            <ChoiceGroup
                                 size="sm"
                                 :model-value="model.current.value.declaration.base"
                                 :options="[{value: 'nbook', label: text('themeEditor.basic.baseNbook')}, {value: 'macos', label: text('themeEditor.basic.baseMacos')}]"

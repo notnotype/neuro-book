@@ -1,9 +1,38 @@
-/** 场景顶栏的分档：每一档的两侧要放得下（docs/specs/ui/workbench-shell.md 输出 46）。 */
+/** 场景顶栏的分档与全展/整收下拉判定（docs/specs/ui/workbench-shell.md 输出 46）。 */
 
-import {expect, it} from "bun:test";
+import {describe, expect, it} from "bun:test";
 
-import {sceneBarTier} from "./scene-bar";
+import {SCENE_BAR_INLINE_MIN_WIDTH, sceneBarTier, scenesFitInline} from "./scene-bar";
 
-it("还没量到按宽屏画；1440 带字、1024 只留图标、800 横排三景、390 收成一枚下拉", () => {
-    expect([0, 1440, 1180, 1179, 1024, 880, 879, 800, 720, 719, 390].map(sceneBarTier)).toEqual(["wide", "wide", "wide", "medium", "medium", "medium", "compact", "compact", "compact", "narrow", "narrow"]);
+describe("sceneBarTier", () => {
+    it("还没量到按宽屏画；≥ 1180 宽屏带字、1020–1179 中等宽动作纯图标、720–1019 紧凑整收下拉、< 720 最窄进作品菜单", () => {
+        expect([0, 1440, 1180, 1179, 1080, 1020, 1019, 960, 920, 720, 719, 390].map(sceneBarTier)).toEqual([
+            "wide", "wide", "wide",
+            "medium", "medium", "medium",
+            "compact", "compact", "compact", "compact",
+            "narrow", "narrow",
+        ]);
+    });
+});
+
+describe("scenesFitInline", () => {
+    it("≥ 1020px 时 6 景（含扮演）完整展开平铺，绝不单藏 1 个；< 1020px 整体收为下拉", () => {
+        expect(SCENE_BAR_INLINE_MIN_WIDTH).toBe(1020);
+        expect(scenesFitInline(0, 6)).toBe(true);
+        expect(scenesFitInline(1440, 6)).toBe(true);
+        expect(scenesFitInline(1180, 6)).toBe(true);
+        expect(scenesFitInline(1080, 6)).toBe(true);
+        expect(scenesFitInline(1020, 6)).toBe(true);
+        expect(scenesFitInline(1019, 6)).toBe(false);
+        expect(scenesFitInline(960, 6)).toBe(false);
+        expect(scenesFitInline(920, 6)).toBe(false);
+        expect(scenesFitInline(390, 6)).toBe(false);
+    });
+
+    it("插件追加自定义场景超过 6 个时，宽够全部平铺，放不下整体收为下拉", () => {
+        expect(scenesFitInline(1440, 8)).toBe(true);
+        expect(scenesFitInline(1080, 8)).toBe(true);
+        expect(scenesFitInline(1020, 10)).toBe(false);
+        expect(scenesFitInline(1440, 0)).toBe(false);
+    });
 });

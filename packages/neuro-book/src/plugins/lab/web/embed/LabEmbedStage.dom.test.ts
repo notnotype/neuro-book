@@ -224,6 +224,24 @@ describe("LabEmbedStage 裸舞台嵌入行为", () => {
         }
     });
 
+    it("BotPanelShowcase 按 fixture.defaultHeight=800 以 fill 模式整块直嵌，无 560px 矮框挤压", async () => {
+        const ctx = mountEmbed("?embed=1&c=BotPanelShowcase&s=approval&theme=nbook&cw=light&embedId=emb-bp");
+        cleanups.push(ctx.cleanup);
+
+        const ready = await waitUntil(
+            "BotPanelShowcase 就绪并上报 fill 模式与 800+ 高度",
+            () => ctx.events.find((e): e is Extract<LabEmbedEvent, {type: "nb-lab:ready"}> => e.type === "nb-lab:ready") ?? null,
+            {timeoutMs: 15_000},
+        );
+        expect(ready.displayMode).toBe("fill");
+        expect(ready.component).toBe("BotPanelShowcase");
+        expect(ready.scenes.map((item) => item.id)).toEqual(expect.arrayContaining(["approval", "approval-third-party", "question", "running", "files", "subchat"]));
+        const canvas = ctx.wrapper.find("[data-lab-canvas]");
+        expect(canvas.classes()).toContain("nb-lab-embed-canvas--fill");
+        expect((canvas.element as HTMLElement).style.height).toBe("800px");
+        expect(ctx.wrapper.find("[data-bot-panel-showcase]").exists()).toBe(true);
+    });
+
     it("Phase 2：无 .md 的 defineDraftFixture 草稿直接识别显式 displayMode 并挂载，且支持 nb-lab:probe 精确拾取子元素", async () => {
         const DraftActionButton = defineComponent({
             name: "DraftActionButton",
@@ -316,6 +334,131 @@ describe("LabEmbedStage 裸舞台嵌入行为", () => {
         } finally {
             document.elementFromPoint = origElementFromPoint;
             const idx = labFixtures.indexOf(syntheticFixture);
+            if (idx >= 0) labFixtures.splice(idx, 1);
+        }
+    });
+
+    it("响应 nb-lab:highlight 绘制聚光高亮框与角标、仅滚内部滚动区、兼容缩放补偿并容错非法选择器", async () => {
+        const ScrollableDraftView = defineComponent({
+            name: "ScrollableDraftView",
+            setup() {
+                return () => h("div", {class: "hl-test-root"}, [
+                    h("div", {"data-scroll-pane": "1", style: {height: "140px", overflowY: "auto"}}, [
+                        h("button", {type: "button", "data-title-action": "nbook.plot.title.cheat"}, "本章剧情"),
+                        h("div", {"data-run-item": "a"}, "运行 1"),
+                        h("div", {"data-run-item": "b"}, "运行 2"),
+                    ]),
+                ]);
+            },
+        });
+        const hlFixture = defineDraftFixture({
+            component: "SyntheticHighlightDraft999",
+            title: "高亮测试草稿",
+            displayMode: "fill",
+            scenes: [{id: "default", label: "默认"}],
+            load: async () => ({default: ScrollableDraftView}),
+        });
+        labFixtures.push(hlFixture);
+
+        try {
+            const ctx = mountEmbed("?embed=1&c=SyntheticHighlightDraft999&s=default&cw=light&embedId=emb-hl");
+            cleanups.push(ctx.cleanup);
+
+            await waitUntil("高亮测试草稿就绪", () => ctx.events.some((e) => e.type === "nb-lab:ready"), {timeoutMs: 15_000});
+
+            const scrollPane = ctx.wrapper.find("[data-scroll-pane]").element as HTMLElement;
+            const plotBtn = ctx.wrapper.find('[data-title-action="nbook.plot.title.cheat"]').element as HTMLElement;
+            const runItems = ctx.wrapper.findAll("[data-run-item]").map((w) => w.element as HTMLElement);
+
+            Object.defineProperty(scrollPane, "clientHeight", {configurable: true, value: 140});
+            Object.defineProperty(scrollPane, "scrollHeight", {configurable: true, value: 420});
+            let innerScrollDelta = 0;
+            scrollPane.scrollBy = ((opts?: ScrollToOptions | number) => {
+                if (typeof opts === "object" && opts && typeof opts.top === "number") innerScrollDelta += opts.top;
+            }) as typeof scrollPane.scrollBy;
+
+            let nativeScrollIntoViewCalled = false;
+            plotBtn.scrollIntoView = () => {
+                nativeScrollIntoViewCalled = true;
+            };
+
+            scrollPane.getBoundingClientRect = () => ({
+                top: 20, left: 10, right: 410, bottom: 160, width: 400, height: 140, x: 10, y: 20, toJSON: () => ({}),
+            });
+            plotBtn.getBoundingClientRect = () => ({
+                top: 260, left: 48, right: 136, bottom: 292, width: 88, height: 32, x: 48, y: 260, toJSON: () => ({}),
+            });
+            runItems[0]!.getBoundingClientRect = () => ({
+                top: 40, left: 24, right: 224, bottom: 68, width: 200, height: 28, x: 24, y: 40, toJSON: () => ({}),
+            });
+            runItems[1]!.getBoundingClientRect = () => ({
+                top: 76, left: 24, right: 224, bottom: 104, width: 200, height: 28, x: 24, y: 76, toJSON: () => ({}),
+            });
+
+            // 1. 单目标 + scale=0.5 缩放补偿 + 内部滚动区自动滚入视野（不触发原生 scrollIntoView 拉扯外层页面）
+            ctx.sendCommand({
+                type: "nb-lab:highlight",
+                embedId: "emb-hl",
+                requestId: "req-1",
+                selector: '[data-title-action="nbook.plot.title.cheat"]',
+                label: "本章剧情分屏钮",
+                pinned: true,
+                scrollIntoView: true,
+                scale: 0.5,
+            });
+
+            const res1 = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:highlight-result"}> => e.type === "nb-lab:highlight-result").at(-1);
+            expect(res1).toEqual({type: "nb-lab:highlight-result", embedId: "emb-hl", requestId: "req-1", matchedCount: 1});
+            expect(innerScrollDelta).toBeGreaterThan(0);
+            expect(nativeScrollIntoViewCalled).toBe(false);
+
+            const hlHost = document.documentElement.querySelector("[data-nbdev-highlight-host]")!;
+            expect(hlHost).not.toBeNull();
+            const boxes1 = hlHost.shadowRoot!.querySelectorAll<HTMLElement>("[data-lab-highlight-box]");
+            expect(boxes1.length).toBe(1);
+            // scale=0.5 → invScale=2 → pad=6px, borderWidth=4px
+            expect(boxes1[0]!.style.left).toBe("42px");
+            expect(boxes1[0]!.style.top).toBe("254px");
+            expect(boxes1[0]!.style.width).toBe("100px");
+            expect(boxes1[0]!.style.height).toBe("44px");
+            expect(Number.parseFloat(boxes1[0]!.style.borderWidth)).toBe(4);
+            expect(boxes1[0]!.getAttribute("data-pinned")).toBe("true");
+            const badge1 = hlHost.shadowRoot!.querySelector<HTMLElement>(".hl-badge")!;
+            expect(badge1.hidden).toBe(false);
+            expect(badge1.textContent).toBe("本章剧情分屏钮");
+            expect(badge1.style.transform).toBe("scale(2)");
+
+            // 2. 多元素匹配：同时框住 2 处，角标显示计数
+            ctx.sendCommand({
+                type: "nb-lab:highlight",
+                requestId: "req-2",
+                selector: "[data-run-item]",
+                label: "运行行",
+                pinned: false,
+                scrollIntoView: false,
+            });
+            const res2 = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:highlight-result"}> => e.type === "nb-lab:highlight-result").at(-1);
+            expect(res2?.matchedCount).toBe(2);
+            expect(hlHost.shadowRoot!.querySelectorAll("[data-lab-highlight-box]").length).toBe(2);
+            expect(badge1.textContent).toBe("运行行 · 2 处");
+
+            // 3. 非法 CSS 选择器与不存在的元素：0 异常并回传 matchedCount=0，聚光层收起
+            ctx.sendCommand({
+                type: "nb-lab:highlight",
+                embedId: "emb-hl",
+                requestId: "req-bad",
+                selector: "[unclosed-selector",
+                label: "坏选择器",
+            });
+            const resBad = ctx.events.filter((e): e is Extract<LabEmbedEvent, {type: "nb-lab:highlight-result"}> => e.type === "nb-lab:highlight-result").at(-1);
+            expect(resBad).toEqual({type: "nb-lab:highlight-result", embedId: "emb-hl", requestId: "req-bad", matchedCount: 0});
+            expect(hlHost.shadowRoot!.querySelector(".hl-stage")?.getAttribute("data-visible")).toBe("false");
+
+            // 4. 卸载时彻底移除 documentElement 下的高亮宿主节点
+            ctx.cleanup();
+            expect(document.documentElement.querySelector("[data-nbdev-highlight-host]")).toBeNull();
+        } finally {
+            const idx = labFixtures.indexOf(hlFixture);
             if (idx >= 0) labFixtures.splice(idx, 1);
         }
     });

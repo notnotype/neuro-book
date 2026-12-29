@@ -4,6 +4,7 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {MAX_ANNOTATION_NOTE_LENGTH, type AnswerAnnotation, type PercentBox} from "../../core/annotations.js";
 import {layoutMarkLabels, type PlacedLabel} from "../bridge/marks-layout.js";
 import {activeQuestionsInOrder, evaluateAnswerDraft, ownFlag, ownString, type AnswerDraft} from "../host/answers.js";
+import type {UploadJob} from "../host/answer-uploads.js";
 import {useBackLayer} from "../host/back-layers.js";
 import type {BridgeAnnotationInput, LightboxImageItem, LightboxMark} from "../bridge/protocol.js";
 import {readLightboxCompareMode, writeLightboxCompareMode, type LightboxCompareMode} from "../host/prefs.js";
@@ -33,10 +34,12 @@ const props = withDefaults(defineProps<{
     canAnnotate: boolean;
     questions?: readonly QuestionState[];
     draft?: AnswerDraft | null;
+    uploads?: readonly UploadJob[];
     answerDisabledReason?: string | null;
 }>(), {
     questions: () => [],
     draft: null,
+    uploads: () => [],
     answerDisabledReason: null,
 });
 
@@ -50,6 +53,9 @@ const emit = defineEmits<{
     "pick-option": [questionId: string, value: unknown];
     "update-comment": [questionId: string, text: string];
     "cancel-edit": [questionId: string];
+    attach: [questionId: string, files: File[], plannedSeqs?: Array<number | null>];
+    "remove-attachment": [key: string];
+    "dismiss-upload": [key: string];
 }>();
 
 const rootEl = ref<HTMLElement | null>(null);
@@ -1289,6 +1295,7 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                 :question="activeQuestionEntry?.state ?? null"
                 :question-index="activeQuestionEntry?.index ?? 1"
                 :draft="draft"
+                :uploads="uploads"
                 :disabled-reason="answerDisabledReason"
                 :problem="activeQuestionProblem"
                 :can-cancel-edit="activeQuestionCanCancelEdit"
@@ -1297,6 +1304,9 @@ const zoomPercent = computed(() => `${Math.round(scale.value * 100)}%`);
                 @pick-option="(qId, val) => emit('pick-option', qId, val)"
                 @update-comment="(qId, text) => emit('update-comment', qId, text)"
                 @cancel-edit="(qId) => emit('cancel-edit', qId)"
+                @attach="(qId, files, seqs) => emit('attach', qId, files, seqs)"
+                @remove-attachment="(key) => emit('remove-attachment', key)"
+                @dismiss-upload="(key) => emit('dismiss-upload', key)"
                 @step-mark="stepActiveMark"
                 @open-mark="(mark) => activeItem && openMarkReply(activeItem, mark)"
                 @height-change="(h) => (bottomDockReservePx = h)"

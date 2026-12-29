@@ -141,12 +141,17 @@ describe("WorkflowRunCapsule 与 WorkflowCompactCard", () => {
         expect(wrapper.find("[data-workflow-stop], [data-workflow-toggle]").exists()).toBe(false);
     });
 
-    it("卡片两行，“查看运行图”与点节点都发出 open；图还没到时写一句说明", async () => {
-        const wrapper = mount(WorkflowCompactCard, {props: {title: "演示", tone: "completed", graph: twoRoundLoop(), durationMs: 1000}});
+    it("卡片两行纸墨书签笺：第 1 行标题与耗时，第 2 行步骤进度与直达动作；点击发出 open，图未到时写说明", async () => {
+        const wrapper = mount(WorkflowCompactCard, {props: {title: "演示", tone: "waiting", graph: twoRoundLoop(), durationMs: 1000}});
         expect(wrapper.element.children).toHaveLength(2);
+        expect(wrapper.text()).toContain("演示");
+        expect(wrapper.text()).toContain("1.0s");
+        expect(wrapper.get("[data-workflow-open]").text()).toContain("去裁定");
         await wrapper.get("[data-workflow-open]").trigger("click");
-        await wrapper.get('[data-workflow-chain-node="prepare"]').trigger("click");
-        expect(wrapper.emitted("open")).toEqual([[null], ["prepare"]]);
+        await wrapper.trigger("click");
+        expect(wrapper.emitted("open")).toEqual([[null], [null]]);
+        await wrapper.setProps({tone: "completed"});
+        expect(wrapper.get("[data-workflow-open]").text()).toContain("查看");
         await wrapper.setProps({graph: null, note: "正在读取", openable: false});
         expect(wrapper.text()).toContain("正在读取");
         expect(wrapper.find("[data-workflow-open]").exists()).toBe(false);

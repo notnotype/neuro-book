@@ -35,7 +35,10 @@ export function useTabsAdapt(options: TabsAdaptOptions): Readonly<ShallowRef<Tab
         const list = options.list.value;
         if (!options.enabled() || root === null || layer === null || list === null) return;
         const items = options.items();
-        const natural = Array.from(layer.querySelectorAll<HTMLElement>("[data-measure-tab]"), (element) => element.getBoundingClientRect().width);
+        const natural = Array.from(layer.querySelectorAll<HTMLElement>("[data-measure-tab]"), (element) => {
+            const style = getComputedStyle(element);
+            return element.getBoundingClientRect().width + (Number.parseFloat(style.marginLeft) || 0) + (Number.parseFloat(style.marginRight) || 0);
+        });
         if (natural.length !== items.length) return;
         const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
         options.onNatural?.(Math.ceil(natural.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, natural.length - 1)));

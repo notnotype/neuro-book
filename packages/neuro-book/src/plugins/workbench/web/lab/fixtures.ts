@@ -20,6 +20,8 @@ import type WorkbenchItemStrip from "nbook/plugins/workbench/web/components/Work
 import type WorkbenchDragFeedback from "nbook/plugins/workbench/web/components/WorkbenchDragFeedback.vue";
 import type WorkbenchViewFrame from "nbook/plugins/workbench/web/components/WorkbenchViewFrame.vue";
 
+/** 右栏顶头的场景把几座右栏并排画，属性全由夹具给，场景里没有能写的。 */
+type AuxiliaryHeaderBoard = abstract new () => {$props: Record<never, never>; $slots: Record<never, never>};
 
 export const fixtures: LabFixture[] = [
     defineLabFixture<typeof WorkbenchCommandPalette>({
@@ -46,6 +48,12 @@ export const fixtures: LabFixture[] = [
                 {id: "default", label: "侧栏、两个编辑组、右栏、面板（平铺）", input: {props: base}},
                 {id: "cards", label: "卡片：缝、圆角、相连按邻接算；右栏与右轨相连，隐藏、显示时角接过去", input: {props: base}},
                 {id: "view-head", label: "标题区：右栏的视图接管面板头（左、中、右三列）", input: {props: base}},
+                {id: "ide-right-ia", label: "完整 IDE 工作台实景：默认单视图极简右栏、本章剧情对称分屏、迁入多视图两层分离与底栏工作流 DAG", input: {props: base}},
+                {id: "ide-right-ia-english", label: "Full IDE Workbench (English): slim single-view right bar, chapter split, two-tier right header & workflow DAG", input: {props: base}},
+                {id: "scene-topbar-plan-a", label: "场景模式 · 顶栏方案 A：6 景含扮演全展、左岛收起钮与底栏设置、8px 按章节自动与无底槽浮纸切换", input: {props: base}},
+                {id: "scene-topbar-plan-a-collapsed", label: "场景模式 · 左栏收起：主区左上角自然露出展开钮，顶栏左上清爽留给《星瑕》", input: {props: base}},
+                {id: "scene-topbar-plan-a-ide", label: "IDE 模式 · 无底槽浮纸模式切换 + 完整三座岛与活动栏底设置齿轮", input: {props: base}},
+                {id: "scene-topbar-plan-a-english", label: "Scene Mode · Topbar Plan A (English): 6 scenes inline / dropdown, left-island collapse & expand", input: {props: base}},
             ];
         })(),
         load: async () => (await import("./WorkbenchSurfaceFixture.vue")).default,
@@ -123,19 +131,36 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./WorkbenchFloatRailHandleFixture.vue")).default,
     }),
+    defineLabFixture<AuxiliaryHeaderBoard>({
+        component: "WorkbenchAuxiliaryHeader",
+        noInput: "一个场景并排几座右栏，自适应单层/双层顶头、选中与钉选由夹具自己记，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "single", label: "单视图极简态：仅对话 1 个容器，自动隐藏第一层，46px 单行 Bot 顶头与名单浮层"},
+            {id: "board", label: "自适应全览：单视图极简态、双视图无“更多”直排、多视图 36+34 两层分离、钉选与提醒点"},
+            {id: "more", label: "“更多”展开：内置工具与扩展插件两组，筛选、钉选与每行菜单"},
+            {id: "narrow", label: "临界窄宽：310 单视图紧凑态、336 全名、335 短名“剧情”、260 纯图标"},
+            {id: "english", label: "英文：单视图极简态与多视图两层分离态均不溢出"},
+        ],
+        load: async () => (await import("./WorkbenchAuxiliaryHeaderFixture.vue")).default,
+    }),
     defineSubjectFixture<typeof WorkbenchRegionStrip>({
         component: "WorkbenchRegionStrip",
         events: ["select", "context-menu"],
-        class: "h-[32px] w-full",
+        class: "h-[34px] w-full",
         scenes: (() => {
-            const entry = (id: string, label: string, icon: string, current = false) => ({id: `view:${id}`, label, icon, tooltip: label, viewId: id, current, pressed: current});
-            const bottom = [entry("tasks", "后台任务", "i-lucide-list-checks", true), entry("notifications", "通知", "i-lucide-bell"), entry("output", "输出", "i-lucide-terminal")];
+            const entry = (id: string, label: string, icon: string, current = false, extra: Partial<InstanceType<typeof WorkbenchRegionStrip>["$props"]["entries"][number]> = {}) => ({id: `view:${id}`, label, icon, tooltip: label, viewId: id, current, pressed: current, ...extra});
+            const bottom = [
+                entry("workflow", "工作流", "i-lucide-workflow", true, {count: 1, badgeText: "1 待裁", badgeTone: "warn"}),
+                entry("tasks", "后台任务", "i-lucide-list-checks", false, {badgeText: "1 运行中", badgeTone: "info"}),
+                entry("notifications", "通知", "i-lucide-bell", false, {count: 2}),
+            ];
             const base = {moreLabel: "更多", dragHint: "按空格拿起，方向键移动，回车放下"};
             return [
-                {id: "titles", label: "底部面板：标题入口，当前容器带下划线", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom}}},
+                {id: "titles", label: "底部面板：34px 暖纸轻头 + 无底槽浮纸页签与语义计数角标", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom}}},
                 {id: "narrow", label: "放不下：给并进来的头留 160px，后面的入口收进“更多”，当前容器的总在外面（拖窄画布看）", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: [...bottom, entry("problems", "问题", "i-lucide-circle-alert"), entry("terminal", "终端", "i-lucide-square-terminal")], headMinWidth: 160}}},
                 {id: "hidden", label: "区域隐藏着：没有按下的入口", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom.map((item) => ({...item, pressed: false}))}}},
-                {id: "dragging", label: "拖动中：被拖的入口留着位置、看不见，拖着的视图放下会并进的入口高亮", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom, placeholder: "view:output", highlighted: "view:notifications"}}},
+                {id: "dragging", label: "拖动中：被拖的入口留着位置、看不见，拖着的视图放下会并进的入口高亮", input: {props: {...base, region: "panel", label: "底部面板的视图容器", entries: bottom, placeholder: "view:notifications", highlighted: "view:tasks"}}},
+                {id: "titles-english", label: "Bottom panel floating-paper tabs (English)", input: {props: {moreLabel: "More", dragHint: "Press Space to pick up", region: "panel", label: "Bottom panel views", entries: [entry("workflow", "Workflows", "i-lucide-workflow", true, {count: 1, badgeText: "1 waiting", badgeTone: "warn"}), entry("tasks", "Background Tasks", "i-lucide-list-checks", false, {badgeText: "1 running", badgeTone: "info"}), entry("notifications", "Notifications", "i-lucide-bell", false, {count: 2})]}}},
             ];
         })(),
         subject: () => import("nbook/plugins/workbench/web/components/WorkbenchRegionStrip.vue"),
@@ -207,54 +232,194 @@ export const fixtures: LabFixture[] = [
     }),
     defineLabFixture<typeof WorkbenchStatusBar>({
         component: "WorkbenchStatusBar",
-        scenes: [
-            {id: "no-project", label: "未打开项目（单实例正常态：无服务胶囊）", input: {props: {project: null, panelHidden: false, panelToggleDisabled: false, problems: []}}},
-            {id: "project", label: "项目名", input: {props: {project: "长篇小说《雾港》第二部", panelHidden: false, panelToggleDisabled: false, problems: []}}},
-            {id: "unsaved", label: "布局未保存", input: {props: {project: "雾港", panelHidden: false, panelToggleDisabled: false, problems: [{record: "customizations", kind: "unsaved", code: "unavailable"}]}}},
-            {id: "unread", label: "布局未读取", input: {props: {project: "雾港", panelHidden: false, panelToggleDisabled: false, problems: [{record: "side", kind: "unread", code: "corrupt"}]}}},
-            {id: "hidden", label: "面板已隐藏、按钮不可用", input: {props: {project: null, panelHidden: true, panelToggleDisabled: true, problems: []}}},
-            {id: "bell-unread", label: "铃铛：有 2 条没看过的通知", input: {props: {project: "雾港", panelHidden: true, panelToggleDisabled: false, problems: [], unreadNotifications: 2}}},
-            {
-                id: "external-cli",
-                label: "按需胶囊：桌面连着命令行服务（点开看接管浮层）",
-                input: {
-                    props: {
-                        project: "雾港",
-                        panelHidden: false,
-                        panelToggleDisabled: false,
-                        problems: [],
-                        localService: {
-                            kind: "external-cli",
-                            label: "命令行服务 :4217",
-                            title: "当前连接着命令行启动的服务",
-                            summary: "地址 127.0.0.1:4217 · PID 26104。关闭桌面窗口不会自动停止此服务，可切换为桌面托管以恢复系统托盘。",
-                            canAdopt: true,
+        scenes: (() => {
+            const dualProviders = [
+                {
+                    runtime: "codex" as const,
+                    iconId: "openai-codex" as const,
+                    name: "Codex",
+                    enabled: true,
+                    loggedIn: true,
+                    plan: "ChatGPT Plus",
+                    state: "ready" as const,
+                    stateNote: null,
+                    groups: [
+                        {
+                            name: null,
+                            windows: [
+                                {label: "5 小时", usedPercent: 42, resetText: "2 小时 30 分后重置"},
+                                {label: "每周", usedPercent: 78, resetText: "3 天 4 小时后重置"},
+                            ],
+                        },
+                    ],
+                },
+                {
+                    runtime: "antigravity" as const,
+                    iconId: "google-antigravity" as const,
+                    name: "Antigravity",
+                    enabled: true,
+                    loggedIn: true,
+                    plan: "Google AI Ultra",
+                    state: "ready" as const,
+                    stateNote: null,
+                    groups: [
+                        {
+                            name: "Gemini Models",
+                            windows: [
+                                {label: "5 小时", usedPercent: 31, resetText: "2 小时 0 分后重置"},
+                                {label: "每周", usedPercent: 72, resetText: "2 天 20 小时后重置"},
+                            ],
+                        },
+                        {
+                            name: "Claude and GPT models",
+                            windows: [
+                                {label: "5 小时", usedPercent: 18, resetText: "4 小时 0 分后重置"},
+                                {label: "每周", usedPercent: 40, resetText: "5 天 0 小时后重置"},
+                            ],
+                        },
+                    ],
+                },
+            ];
+            return [
+                {id: "no-project", label: "未打开项目（单实例正常态：无服务胶囊）", input: {props: {project: null, panelHidden: false, panelToggleDisabled: false, problems: []}}},
+                {id: "project", label: "项目名", input: {props: {project: "长篇小说《雾港》第二部", panelHidden: false, panelToggleDisabled: false, problems: []}}},
+                {id: "unsaved", label: "布局未保存", input: {props: {project: "雾港", panelHidden: false, panelToggleDisabled: false, problems: [{record: "customizations", kind: "unsaved", code: "unavailable"}]}}},
+                {id: "unread", label: "布局未读取", input: {props: {project: "雾港", panelHidden: false, panelToggleDisabled: false, problems: [{record: "side", kind: "unread", code: "corrupt"}]}}},
+                {id: "hidden", label: "面板已隐藏、按钮不可用", input: {props: {project: null, panelHidden: true, panelToggleDisabled: true, problems: []}}},
+                {id: "bell-unread", label: "铃铛：有 2 条没看过的通知", input: {props: {project: "雾港", panelHidden: true, panelToggleDisabled: false, problems: [], unreadNotifications: 2}}},
+                {
+                    id: "external-quota-normal",
+                    label: "按需外部额度胶囊：正常态（Codex 42%，点开看双家总览弹层）",
+                    input: {
+                        props: {
+                            project: "星瑕",
+                            panelHidden: false,
+                            externalQuota: {
+                                primary: {runtime: "codex", iconId: "openai-codex", name: "Codex", usedPercent: 42, tone: "normal", valueLabel: "42%", title: "Codex · 已用 42%"},
+                                providers: dualProviders,
+                                loading: false,
+                                updatedLabel: "12/24 14:30 更新",
+                            },
                         },
                     },
                 },
-            },
-            {
-                id: "multi-instance",
-                label: "按需胶囊：本机多实例运行中",
-                input: {
-                    props: {
-                        project: "雾港",
-                        panelHidden: false,
-                        panelToggleDisabled: false,
-                        problems: [],
-                        localService: {
-                            kind: "multi-instance",
-                            label: "2 个服务运行中",
-                            title: "本机有 2 个 NeuroBook 服务运行中",
-                            summary: "当前窗口连接 127.0.0.1:4317，本机另有 1 个活跃实例，可在设置中查看或停止。",
-                            canAdopt: false,
+                {
+                    id: "external-quota-warning",
+                    label: "按需外部额度胶囊：余量偏紧告警（86% 警告黄）",
+                    input: {
+                        props: {
+                            project: "星瑕",
+                            panelHidden: false,
+                            externalQuota: {
+                                primary: {runtime: "codex", iconId: "openai-codex", name: "Codex", usedPercent: 86, tone: "warning", valueLabel: "86%", title: "Codex · 已用 86%"},
+                                providers: dualProviders,
+                                loading: false,
+                                updatedLabel: "12/24 14:30 更新",
+                            },
                         },
                     },
                 },
-            },
-        ],
-        // 场景 `hidden` 一直是英文界面，id 被引用，所以点名。
-        load: async () => withWorkbenchText(createSubjectFixture<typeof WorkbenchStatusBar>((await import("nbook/plugins/workbench/web/components/WorkbenchStatusBar.vue")).default, {events: ["toggle-panel", "retry", "discard", "adopt-local-service", "open-local-service-settings"], class: "w-full"}), ["hidden"]),
+                {
+                    id: "external-quota-exhausted",
+                    label: "按需外部额度胶囊：额度已满（100% 危险红）",
+                    input: {
+                        props: {
+                            project: "星瑕",
+                            panelHidden: false,
+                            externalQuota: {
+                                primary: {runtime: "antigravity", iconId: "google-antigravity", name: "Antigravity", usedPercent: 100, tone: "danger", valueLabel: "100%", title: "Antigravity · 已用 100%"},
+                                providers: dualProviders,
+                                loading: false,
+                                updatedLabel: "12/24 14:30 更新",
+                            },
+                        },
+                    },
+                },
+                {
+                    id: "external-quota-popover",
+                    label: "外部 Agent 额度双家总览弹层展开（固定外框：Codex + Antigravity 双模型组）",
+                    input: {
+                        props: {
+                            project: "星瑕",
+                            panelHidden: false,
+                            externalQuota: {
+                                primary: {runtime: "codex", iconId: "openai-codex", name: "Codex", usedPercent: 78, tone: "normal", valueLabel: "78%", title: "Codex · 已用 78%"},
+                                providers: dualProviders,
+                                loading: false,
+                                updatedLabel: "12/24 14:30 更新",
+                            },
+                        },
+                    },
+                },
+                {
+                    id: "external-quota-english",
+                    label: "英文界面：外部额度双家弹层展开（窄窗自动收短为图标 + 百分比）",
+                    input: {
+                        props: {
+                            project: "Starflaw",
+                            panelHidden: false,
+                            externalQuota: {
+                                primary: {runtime: "codex", iconId: "openai-codex", name: "Codex", usedPercent: 86, tone: "warning", valueLabel: "86%", title: "Codex · 86% used"},
+                                providers: [
+                                    {
+                                        ...dualProviders[0]!,
+                                        groups: [{name: null, windows: [{label: "5h", usedPercent: 42, resetText: "Resets in 2h 30m"}, {label: "Weekly", usedPercent: 86, resetText: "Resets in 3d 4h"}]}],
+                                    },
+                                    {
+                                        ...dualProviders[1]!,
+                                        groups: [
+                                            {name: "Gemini Models", windows: [{label: "5h", usedPercent: 31, resetText: "Resets in 2h 0m"}, {label: "Weekly", usedPercent: 72, resetText: "Resets in 2d 20h"}]},
+                                            {name: "Claude and GPT models", windows: [{label: "5h", usedPercent: 18, resetText: "Resets in 4h 0m"}, {label: "Weekly", usedPercent: 40, resetText: "Resets in 5d 0h"}]},
+                                        ],
+                                    },
+                                ],
+                                loading: false,
+                                updatedLabel: "Updated Dec 24, 2:30 PM",
+                            },
+                        },
+                    },
+                },
+                {
+                    id: "external-cli",
+                    label: "按需胶囊：桌面连着命令行服务（点开看接管浮层）",
+                    input: {
+                        props: {
+                            project: "雾港",
+                            panelHidden: false,
+                            panelToggleDisabled: false,
+                            problems: [],
+                            localService: {
+                                kind: "external-cli",
+                                label: "命令行服务 :4217",
+                                title: "当前连接着命令行启动的服务",
+                                summary: "地址 127.0.0.1:4217 · PID 26104。关闭桌面窗口不会自动停止此服务，可切换为桌面托管以恢复系统托盘。",
+                                canAdopt: true,
+                            },
+                        },
+                    },
+                },
+                {
+                    id: "multi-instance",
+                    label: "按需胶囊：本机多实例运行中",
+                    input: {
+                        props: {
+                            project: "雾港",
+                            panelHidden: false,
+                            panelToggleDisabled: false,
+                            problems: [],
+                            localService: {
+                                kind: "multi-instance",
+                                label: "2 个服务运行中",
+                                title: "本机有 2 个 NeuroBook 服务运行中",
+                                summary: "当前窗口连接 127.0.0.1:4317，本机另有 1 个活跃实例，可在设置中查看或停止。",
+                                canAdopt: false,
+                            },
+                        },
+                    },
+                },
+            ];
+        })(),
+        load: async () => (await import("./WorkbenchStatusBarFixture.vue")).default,
     }),
     defineLabFixture<typeof WorkbenchTitleBar>({
         component: "WorkbenchTitleBar",
@@ -278,7 +443,7 @@ export const fixtures: LabFixture[] = [
                 {id: "no-shelf", label: "没有书架插件：作品下拉没有“回到书架”，标志不可点", input: {props: {...base, project: "雾港"}}},
                 {id: "items", label: "带条目", input: {props: {...base, project: "雾港", items: [{id: "test.items.sync", text: "已同步", title: "同步状态", alignment: "right" as const, order: 0, priority: 0, command: null, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
                 {id: "long", label: "长英文项目名、英文界面与条目（窄宽度验收 35）", input: {props: {...base, project: "The Lighthouse Keeper's Chronicle, Volume Two", items: [{id: "test.items.sync", text: "Synced", title: "Sync status", alignment: "right" as const, order: 0, priority: 0, command: null, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
-                {id: "scene", label: "场景模式：五景、动作计数、支线胶囊", input: {props: {...base, project: "雾港", shelf: "回到书架", mode: "scene" as const, settings: {open: false}, appearance: "light" as const, activeSceneId: "nbook.scene.canon", sceneSidebar: {open: true}, scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}], sceneActions: [{id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: true, badge: 12, dot: false, disabledReason: null}, {id: "history", title: "改动记录", icon: "i-lucide-history", pressed: false, badge: null, dot: true, disabledReason: null}], items: [{id: "test.items.line", text: "如果她没有上船", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.pick", args: {}}, tooltip: null, state: "warning" as const, disabledReason: null, icon: null, hover: null}]}}},
+                {id: "scene", label: "场景模式：6 景含扮演全展、无底槽浮纸切换、8px 故事线", input: {props: {...base, project: "星瑕", shelf: "回到书架", mode: "scene" as const, settings: {open: false}, appearance: "light" as const, activeSceneId: "nbook.scene.writing", scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}, {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"}], sceneActions: [{id: "vellum", title: "硫酸纸", icon: "i-lucide-sticky-note", pressed: false, badge: null, dot: false, disabledReason: null}, {id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}], items: [{id: "test.items.line", text: "按章节自动", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.pick", args: {}}, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}]}}},
             ];
         })(),
         // 场景 `long` 一直是英文界面，id 被 e2e 引用，所以点名。
@@ -288,16 +453,23 @@ export const fixtures: LabFixture[] = [
         component: "WorkbenchSceneBar",
         scenes: (() => {
             const base = {
-                width: 1440, project: "雾港" as string | null, activeSceneId: "nbook.scene.canon", sidebar: {open: true, disabled: false}, appearance: "light" as const, settings: {open: false}, menuItems: [{id: "back", label: "回到书架"}],
-                scenes: [{id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"}, {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"}, {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"}, {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"}, {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"}],
-                actions: [{id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: true, badge: 12, dot: false, disabledReason: null}, {id: "history", title: "改动记录", icon: "i-lucide-history", pressed: false, badge: null, dot: true, disabledReason: null}],
-                leading: [{id: "test.items.line", text: "如果她没有上船", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.pick", args: {}}, tooltip: null, state: "warning" as const, disabledReason: null, icon: null, hover: null}],
+                width: 1440, project: "星瑕" as string | null, activeSceneId: "nbook.scene.writing", appearance: "light" as const, menuItems: [{id: "back", label: "回到书架"}, {id: "settings", label: "设置"}],
+                scenes: [
+                    {id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"},
+                    {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"},
+                    {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"},
+                    {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"},
+                    {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"},
+                    {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"},
+                ],
+                actions: [{id: "vellum", title: "硫酸纸", icon: "i-lucide-sticky-note", pressed: false, badge: null, dot: false, disabledReason: null}, {id: "cheat", title: "本章剧情", icon: "i-lucide-scroll-text", pressed: false, badge: null, dot: false, disabledReason: null}],
+                leading: [{id: "test.items.line", text: "按章节自动", title: "故事线", alignment: "left" as const, order: 0, priority: 0, command: {id: "test.pick", args: {}}, tooltip: null, state: "normal" as const, disabledReason: null, icon: null, hover: null}],
             };
             return [
-                {id: "wide", label: "宽屏：支线胶囊、计数与提醒点", input: {props: base}},
-                {id: "medium", label: "中等宽：1000", input: {props: {...base, width: 1000}}},
-                {id: "narrow", label: "窄屏：390，场景与动作收进菜单", input: {props: {...base, width: 390}}},
-                {id: "no-sidebar", label: "没有左岛的场景、没有打开项目", input: {props: {...base, project: null, sidebar: null, leading: []}}},
+                {id: "wide", label: "宽屏 1440：6 景含扮演全展、8px 按章节自动、无侧栏钮与齿轮", input: {props: base}},
+                {id: "medium", label: "中等宽 1080：动作纯图标、6 景含扮演仍完整平铺", input: {props: {...base, width: 1080}}},
+                {id: "compact", label: "紧凑宽 920：整排场景优雅收为「当前场景 ▾」下拉", input: {props: {...base, width: 920}}},
+                {id: "narrow", label: "窄屏 390：场景下拉、动作与前置进作品菜单", input: {props: {...base, width: 390}}},
                 {id: "wide-english", label: "英文界面", input: {props: base}},
             ];
         })(),

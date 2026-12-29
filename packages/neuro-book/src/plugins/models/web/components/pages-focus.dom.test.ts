@@ -6,7 +6,7 @@
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
-import {ref} from "vue";
+import {defineComponent, h, ref} from "vue";
 
 import {createFakeModelsRemote} from "nbook/plugins/models/web/lab/fake-remote";
 import {SAMPLE_LOGIN_PROVIDERS, SAMPLE_SNAPSHOT} from "nbook/plugins/models/web/lab/sample";
@@ -94,5 +94,73 @@ describe("打开设置时定位", () => {
         render(ProvidersPage, focus);
         await waitUntil("焦点在第一个选项", () => document.activeElement?.closest("[data-connect-provider]") != null, {timeoutMs: 10_000});
         expect(document.querySelector("[data-connect-leave]")).not.toBeNull();
+    });
+
+    it("服务商页：新建服务商的定位早于快照推送到达时，不在旧快照上提前吞掉 focus，等新快照推到后自动选中并聚焦登录按钮", async () => {
+        const focus = pending(null);
+        const {remote} = createFakeModelsRemote(SAMPLE_SNAPSHOT);
+        const store = createModelsStore(remote);
+        const connect = createConnectPanel({remote, clock: systemClock});
+        stores.push(store, connect);
+        const Host = defineComponent({
+            setup: () => () => h(ProvidersPage, {
+                store,
+                connect,
+                writable: true,
+                reportWriteFailure: () => undefined,
+                focus: focus.focus.value,
+                takeFocus: focus.takeFocus,
+            }),
+        });
+        const wrapper = mount(Host, {global, attachTo: document.body});
+        mounted.push(wrapper);
+        await waitUntil("初始快照已就绪", () => store.snapshot.value !== null, {timeoutMs: 10_000});
+
+        // 模拟外部入口先传入新建服务商 id，而此时当前页面快照里还没有它：短窗口内 takeFocus 不被提前消费清空。
+        focus.focus.value = "chatgpt";
+        await flushPromises();
+        expect(focus.focus.value).toBe("chatgpt");
+
+        // 新服务商经远端添加并推来快照后，定向聚焦立刻完成。
+        const added = await remote.addProvider({template: "chatgpt"});
+        expect(added.ok).toBe(true);
+        await waitUntil("新快照到达后聚焦登录按钮", () => document.activeElement?.hasAttribute("data-login-start") === true, {timeoutMs: 10_000});
+        expect(focus.focus.value).toBeNull();
+        expect(document.querySelector("[data-provider-detail='chatgpt']")).not.toBeNull();
+    });
+
+    it("服务商页：未知或已删的服务商 id 在有界窗口后自动取走清空，之后新增同名 id 服务商不会幽灵抢焦点或关掉添加面板", async () => {
+        const focus = pending("chatgpt");
+        const {remote} = createFakeModelsRemote(SAMPLE_SNAPSHOT);
+        const store = createModelsStore(remote);
+        const connect = createConnectPanel({remote, clock: systemClock});
+        stores.push(store, connect);
+        const Host = defineComponent({
+            setup: () => () => h(ProvidersPage, {
+                store,
+                connect,
+                writable: true,
+                reportWriteFailure: () => undefined,
+                focus: focus.focus.value,
+                takeFocus: focus.takeFocus,
+            }),
+        });
+        const wrapper = mount(Host, {global, attachTo: document.body});
+        mounted.push(wrapper);
+
+        // 快照里始终没有 chatgpt：有界超时后按输出 18 取走 focus 并什么都不做，默认仍停在第一家服务商。
+        await waitUntil("未知服务商定位被有界消费", () => focus.focus.value === null, {timeoutMs: 5_000});
+        expect(document.querySelector(`[data-provider-detail='${SAMPLE_SNAPSHOT.providers[0]!.id}']`)).not.toBeNull();
+
+        // 用户随后点开“添加服务商”，哪怕后台此时新增了同名 chatgpt 服务商，也不会被旧定位幽灵抢焦点或强行关掉添加面板。
+        focus.focus.value = "add";
+        await waitUntil("打开添加服务商面板", () => document.querySelector("[data-connect-leave]") !== null, {timeoutMs: 10_000});
+        expect(focus.focus.value).toBeNull();
+
+        const added = await remote.addProvider({template: "chatgpt"});
+        expect(added.ok).toBe(true);
+        await flushPromises();
+        expect(document.querySelector("[data-connect-leave]")).not.toBeNull();
+        expect(document.querySelector("[data-provider-detail='chatgpt']")).toBeNull();
     });
 });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 设置窗口“外观”页的稿纸（同名 .md）：一段示例正文按真实的字体、字号与行距排在纸上，三项设置写在纸底虚掉的地方。 */
-import {Input, SegmentedControl, Slider} from "@notnotype/nb-ui/components";
+import {ChoiceGroup, Input, Slider} from "@notnotype/nb-ui/components";
 import {computed, ref, shallowRef, watch} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
@@ -74,9 +74,10 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
             <div class="typography-page__dock">
                 <SettingsFieldRow v-slot="row" class="typography-page__font" :context="context" :settings="settings" :setting="fontFamily" variant="cell">
                     <div class="typography-page__stack">
-                        <SegmentedControl
+                        <ChoiceGroup
                             :model-value="proseFontOf(row.value)"
                             :options="fontOptions"
+                            size="sm"
                             :aria-label="row.label"
                             :describedby="row.describedby"
                             :disabled="row.disabled"
@@ -206,7 +207,7 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
     grid-row: span 2;
 }
 
-/* 标题对着第一行的分段控件，自己填的那一格在它下面，和右边的行距同一行。 */
+/* 标题对着第一行的字体选块，自己填的那一格在它下面，和右边的行距同一行。 */
 .typography-page__font :deep(.settings-row__main) {
     align-items: flex-start;
 }
@@ -215,14 +216,9 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
     min-height: 40px;
 }
 
-/* 四段等分一格宽，缺省的左右内边距会把英文的“Theme”挤出省略号。 */
-.typography-page__stack :deep([role="radio"]) {
-    padding-inline: var(--space-1);
-}
-
 .typography-page__stack {
     display: grid;
-    grid-auto-rows: 40px;
+    grid-auto-rows: minmax(40px, auto);
     align-items: center;
     gap: 12px;
 }
@@ -247,15 +243,36 @@ const SAMPLE = ["p1", "p2", "p3", "p4", "p5"] as const;
 /* 卡片是尺寸容器：窄了就一项一行，纸跟着长高，示例正文仍露出上面几行。 */
 @container (max-width: 600px) {
     .typography-page {
-        height: 500px;
+        height: 520px;
     }
 
     .typography-page__mist {
-        height: 320px;
+        height: 340px;
     }
 
     .typography-page__dock {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* 窄屏下标题独立占行，避免修改后出现“还原”把字体选块挤换行。 */
+    .typography-page__font :deep(.settings-row__main) {
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-4);
+    }
+
+    .typography-page__font :deep(.settings-row__title) {
+        min-height: 0;
+    }
+
+    .typography-page__font :deep(.settings-row__control),
+    .typography-page__font :deep(.settings-row__field) {
+        width: 100%;
+        justify-content: flex-start;
+        margin-left: 0;
+    }
+
+    .typography-page__stack {
+        width: 100%;
     }
 }
 </style>

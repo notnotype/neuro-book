@@ -1,11 +1,13 @@
 <script setup lang="ts">
-/** 状态栏（同名 .md）：项目名、布局记录的问题、按需显示的本地服务胶囊、通知铃铛与面板显隐按钮；只发事件，不执行命令。 */
-import {AnchoredPopover, Button} from "@notnotype/nb-ui/components";
+/** 状态栏（同名 .md）：项目名、布局记录的问题、按需显示的外部 Agent 额度胶囊与本地服务胶囊、通知铃铛与面板显隐按钮；只发事件，不执行命令。 */
+import {AnchoredPopover, Button, IconButton} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, onBeforeUnmount, ref, watch} from "vue";
 import type {StorageFailure} from "nbook/shared/storage";
+import ProviderLogo from "nbook/ui/provider-icons/ProviderLogo.vue";
 import {codeText} from "nbook/web/failure-text";
 
+import type {StatusBarExternalQuota} from "../../shared/contracts";
 import {useWorkbenchText} from "../text";
 import {workbenchText} from "../../shared/text";
 import type {WorkbenchTextKey} from "../../shared/text";
@@ -13,7 +15,7 @@ import type {StripEntry} from "../items/registry";
 import type {StatusBarLocalService} from "../local-service-status";
 import WorkbenchItemStrip from "./WorkbenchItemStrip.vue";
 
-export type {StatusBarLocalService};
+export type {StatusBarExternalQuota, StatusBarLocalService};
 
 export interface StatusBarProblem {
     readonly record: string;
@@ -32,14 +34,20 @@ const props = withDefaults(defineProps<{
     items?: StripEntry[];
     /** 通知中心里没看过的条数（docs/specs/workbench/notifications.md 输出 17）；大于 0 时铃铛带点。 */
     unreadNotifications?: number;
+    /** 按需显示的外部 Agent 额度胶囊与双家总览弹层数据；没有已启用且已登录的外部程序时为 null，不渲染任何节点。 */
+    externalQuota?: StatusBarExternalQuota | null;
     /** 按需显示的本地服务或多实例提示；正常单实例桌面托管或单实例浏览器时为 null，不渲染任何节点。 */
     localService?: StatusBarLocalService | null;
+    /** 浮层避让边界元素（缺省 null，即浏览器视口；Lab 嵌入窄画布传入舞台容器使 390px 画布内不越左缘）。 */
+    popoverBoundary?: Element | null;
 }>(), {
     panelToggleDisabled: false,
     problems: () => [],
     items: () => [],
     unreadNotifications: 0,
+    externalQuota: null,
     localService: null,
+    popoverBoundary: null,
 });
 
 const emit = defineEmits<{
@@ -48,6 +56,8 @@ const emit = defineEmits<{
     (event: "discard", record: string): void;
     (event: "run-item", itemId: string): void;
     (event: "open-notifications"): void;
+    (event: "refresh-external-quota"): void;
+    (event: "open-external-quota-settings"): void;
     (event: "adopt-local-service"): void;
     (event: "open-local-service-settings"): void;
 }>();
@@ -92,14 +102,40 @@ const problemText = computed(() => {
     return text(problem.kind === "unsaved" ? "statusBar.unsaved" : "statusBar.unread", {reason: reason(problem.code)});
 });
 
-// ── 按需本地服务浮层 ──
+function windowToneOf(percent: number): "normal" | "warning" | "danger" {
+    if (percent >= 100) return "danger";
+    if (percent >= 80) return "warning";
+    return "normal";
+}
+
+// ── 按需外部额度弹层与本地服务浮层 ──
+
+const quotaOpen = ref(false);
+const quotaAnchor = ref<HTMLElement | null>(null);
+const quotaPopover = ref<InstanceType<typeof AnchoredPopover> | null>(null);
 
 const serviceOpen = ref(false);
 const serviceAnchor = ref<HTMLElement | null>(null);
 const servicePopover = ref<InstanceType<typeof AnchoredPopover> | null>(null);
 
+function toggleQuotaPopover(): void {
+    const next = !quotaOpen.value;
+    quotaOpen.value = next;
+    if (next) {
+        serviceOpen.value = false;
+        emit("refresh-external-quota");
+    }
+}
+
+function openQuotaSettings(): void {
+    quotaOpen.value = false;
+    emit("open-external-quota-settings");
+}
+
 function toggleServicePopover(): void {
-    serviceOpen.value = !serviceOpen.value;
+    const next = !serviceOpen.value;
+    serviceOpen.value = next;
+    if (next) quotaOpen.value = false;
 }
 
 function openServiceSettings(): void {
@@ -108,20 +144,33 @@ function openServiceSettings(): void {
 }
 
 function onGlobalKeydown(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || !serviceOpen.value) return;
-    event.preventDefault();
-    event.stopPropagation();
-    serviceOpen.value = false;
-    serviceAnchor.value?.querySelector<HTMLButtonElement>("button")?.focus();
+    if (event.key !== "Escape") return;
+    if (quotaOpen.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        quotaOpen.value = false;
+        quotaAnchor.value?.querySelector<HTMLButtonElement>("button")?.focus();
+        return;
+    }
+    if (serviceOpen.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        serviceOpen.value = false;
+        serviceAnchor.value?.querySelector<HTMLButtonElement>("button")?.focus();
+    }
 }
 
 function onGlobalPointerdown(event: PointerEvent): void {
-    if (!serviceOpen.value) return;
     const target = event.target;
     if (!(target instanceof Node)) return;
-    if (serviceAnchor.value?.contains(target) === true) return;
-    if (servicePopover.value?.contains(target) === true) return;
-    serviceOpen.value = false;
+    if (quotaOpen.value) {
+        const insideQuota = quotaAnchor.value?.contains(target) === true || quotaPopover.value?.contains(target) === true;
+        if (!insideQuota) quotaOpen.value = false;
+    }
+    if (serviceOpen.value) {
+        const insideService = serviceAnchor.value?.contains(target) === true || servicePopover.value?.contains(target) === true;
+        if (!insideService) serviceOpen.value = false;
+    }
 }
 
 let detachGlobal: (() => void) | null = null;
@@ -131,14 +180,18 @@ function removeGlobalListeners(): void {
 }
 
 watch(
-    [serviceOpen, () => props.localService !== null] as const,
-    ([open, present]) => {
-        if (!present && serviceOpen.value) {
+    [serviceOpen, () => props.localService !== null, quotaOpen, () => props.externalQuota !== null] as const,
+    ([sOpen, sPresent, qOpen, qPresent]) => {
+        if (!sPresent && serviceOpen.value) {
             serviceOpen.value = false;
             return;
         }
+        if (!qPresent && quotaOpen.value) {
+            quotaOpen.value = false;
+            return;
+        }
         removeGlobalListeners();
-        if (open && present && typeof document !== "undefined") {
+        if (((sOpen && sPresent) || (qOpen && qPresent)) && typeof document !== "undefined") {
             document.addEventListener("keydown", onGlobalKeydown, true);
             document.addEventListener("pointerdown", onGlobalPointerdown, true);
             detachGlobal = () => {
@@ -167,6 +220,153 @@ onBeforeUnmount(removeGlobalListeners);
         </div>
         <WorkbenchItemStrip :entries="rightItems" :item-height="24" align="end" @run="(id) => emit('run-item', id)" />
         <div class="workbench-status-bar__right">
+            <span v-if="externalQuota !== null" ref="quotaAnchor" class="workbench-status-bar__service-anchor">
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    focus-ring="inset"
+                    class="workbench-status-bar__button workbench-status-bar__quota-btn"
+                    :class="{
+                        'workbench-status-bar__quota-btn--warning': externalQuota.primary.tone === 'warning',
+                        'workbench-status-bar__quota-btn--danger': externalQuota.primary.tone === 'danger',
+                    }"
+                    :aria-expanded="quotaOpen"
+                    :aria-label="externalQuota.primary.title"
+                    :title="externalQuota.primary.title"
+                    data-status-external-quota
+                    @click="toggleQuotaPopover"
+                >
+                    <span class="workbench-status-bar__quota-inner">
+                        <ProviderLogo :id="externalQuota.primary.iconId" :name="externalQuota.primary.name" :size="13" />
+                        <span class="workbench-status-bar__quota-name">{{ externalQuota.primary.name }}</span>
+                        <span
+                            v-if="externalQuota.primary.usedPercent !== null"
+                            class="workbench-status-bar__quota-track"
+                            aria-hidden="true"
+                        >
+                            <span
+                                class="workbench-status-bar__quota-fill"
+                                :class="`workbench-status-bar__quota-fill--${externalQuota.primary.tone}`"
+                                :style="{width: `${externalQuota.primary.usedPercent}%`}"
+                            />
+                        </span>
+                        <span class="workbench-status-bar__quota-val">{{ externalQuota.primary.valueLabel }}</span>
+                    </span>
+                </Button>
+                <AnchoredPopover
+                    ref="quotaPopover"
+                    :open="quotaOpen"
+                    :anchor="quotaAnchor"
+                    side="top"
+                    align="end"
+                    :side-offset="6"
+                    :collision-boundary="popoverBoundary"
+                >
+                    <div
+                        class="workbench-status-bar__quota-popover"
+                        role="dialog"
+                        :aria-label="text('statusBar.externalQuota.popoverTitle')"
+                        data-status-external-quota-popover
+                    >
+                        <div class="workbench-status-bar__quota-head">
+                            <span class="workbench-status-bar__quota-title">{{ text("statusBar.externalQuota.popoverTitle") }}</span>
+                            <IconButton
+                                size="xs"
+                                variant="default"
+                                :aria-label="text('statusBar.externalQuota.refresh')"
+                                :title="text('statusBar.externalQuota.refresh')"
+                                data-status-refresh-external-quota
+                                @click="!externalQuota.loading && emit('refresh-external-quota')"
+                            >
+                                <span
+                                    class="i-lucide-refresh-cw workbench-status-bar__quota-refresh-icon"
+                                    :class="{'workbench-status-bar__quota-refresh-icon--spin': externalQuota.loading}"
+                                    aria-hidden="true"
+                                />
+                            </IconButton>
+                        </div>
+
+                        <div class="workbench-status-bar__quota-body nb-ui-scrollbar-thin">
+                            <div
+                                v-for="provider in externalQuota.providers"
+                                :key="provider.runtime"
+                                class="workbench-status-bar__quota-block"
+                                :data-status-quota-provider="provider.runtime"
+                            >
+                                <div class="workbench-status-bar__quota-who">
+                                    <ProviderLogo :id="provider.iconId" :name="provider.name" :size="15" />
+                                    <span class="workbench-status-bar__quota-who-name">{{ provider.name }}</span>
+                                    <span v-if="provider.plan !== null" class="workbench-status-bar__quota-who-plan">{{ provider.plan }}</span>
+                                </div>
+
+                                <template v-if="provider.state === 'ready'">
+                                    <div
+                                        v-for="(group, gIdx) in provider.groups"
+                                        :key="`${provider.runtime}:${group.name ?? 'main'}:${gIdx}`"
+                                        class="workbench-status-bar__quota-group"
+                                    >
+                                        <span
+                                            v-if="group.name !== null || provider.groups.length > 1"
+                                            class="workbench-status-bar__quota-group-name"
+                                        >
+                                            {{ group.name ?? text("statusBar.externalQuota.primaryGroup") }}
+                                        </span>
+                                        <div
+                                            v-for="(win, wIdx) in group.windows"
+                                            :key="`${win.label}:${wIdx}`"
+                                            class="workbench-status-bar__quota-meter"
+                                            data-status-quota-window
+                                        >
+                                            <div class="workbench-status-bar__quota-meter-top">
+                                                <span class="workbench-status-bar__quota-meter-lbl">
+                                                    {{ win.label }} · <strong :class="`workbench-status-bar__quota-pct--${windowToneOf(win.usedPercent)}`">{{ win.usedPercent }}%</strong>
+                                                </span>
+                                                <span v-if="win.resetText !== null" class="workbench-status-bar__quota-reset">{{ win.resetText }}</span>
+                                            </div>
+                                            <div
+                                                class="workbench-status-bar__quota-bar"
+                                                role="progressbar"
+                                                :aria-label="`${provider.name} ${group.name ? `${group.name} ` : ''}${win.label}`"
+                                                :aria-valuemin="0"
+                                                :aria-valuemax="100"
+                                                :aria-valuenow="win.usedPercent"
+                                            >
+                                                <span
+                                                    class="workbench-status-bar__quota-bar-fill"
+                                                    :class="`workbench-status-bar__quota-bar-fill--${windowToneOf(win.usedPercent)}`"
+                                                    :style="{width: `${win.usedPercent}%`}"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <p
+                                    v-else
+                                    class="workbench-status-bar__quota-note"
+                                    :class="{'workbench-status-bar__quota-note--danger': provider.state === 'failed'}"
+                                    :role="provider.state === 'failed' ? 'alert' : undefined"
+                                >
+                                    {{ provider.stateNote }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="workbench-status-bar__quota-foot">
+                            <span class="workbench-status-bar__quota-updated">{{ externalQuota.updatedLabel ?? "" }}</span>
+                            <button
+                                type="button"
+                                class="workbench-status-bar__quota-manage nb-ui-focus-ring"
+                                data-status-open-external-quota-settings
+                                @click="openQuotaSettings"
+                            >
+                                {{ text("statusBar.externalQuota.openSettings") }}
+                            </button>
+                        </div>
+                    </div>
+                </AnchoredPopover>
+            </span>
+
             <span v-if="localService !== null" ref="serviceAnchor" class="workbench-status-bar__service-anchor">
                 <Button
                     size="sm"
@@ -194,6 +394,7 @@ onBeforeUnmount(removeGlobalListeners);
                     side="top"
                     align="end"
                     :side-offset="6"
+                    :collision-boundary="popoverBoundary"
                 >
                     <div
                         class="workbench-status-bar__popover"
@@ -326,6 +527,295 @@ onBeforeUnmount(removeGlobalListeners);
 .workbench-status-bar__service-anchor {
     display: inline-flex;
     align-items: center;
+}
+
+/* ── 外部 Agent 额度胶囊与固定外框双家总览弹层 ── */
+.workbench-status-bar__quota-btn--warning {
+    color: var(--status-warning);
+    font-weight: var(--weight-medium);
+}
+
+.workbench-status-bar__quota-btn--danger {
+    color: var(--status-danger);
+    font-weight: var(--weight-medium);
+}
+
+.workbench-status-bar__quota-inner {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.workbench-status-bar__quota-name {
+    white-space: nowrap;
+}
+
+.workbench-status-bar__quota-track {
+    display: inline-block;
+    width: 28px;
+    height: 4px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--text-main) 13%, transparent);
+}
+
+.workbench-status-bar__quota-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent-main);
+    transition: width var(--motion-move) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+.workbench-status-bar__quota-fill--warning {
+    background: var(--status-warning);
+}
+
+.workbench-status-bar__quota-fill--danger {
+    background: var(--status-danger);
+}
+
+.workbench-status-bar__quota-val {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    .workbench-status-bar__quota-name,
+    .workbench-status-bar__quota-track {
+        display: none;
+    }
+}
+
+.workbench-status-bar__quota-popover {
+    display: flex;
+    width: min(320px, calc(100vw - 16px));
+    height: min(300px, calc(100vh - 56px));
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: max(2px, calc(var(--radius-panel) - var(--border-w)));
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    user-select: none;
+}
+
+.workbench-status-bar__quota-head {
+    display: flex;
+    height: 38px;
+    flex: none;
+    align-items: center;
+    padding: 0 8px 0 14px;
+    border-bottom: var(--border-w) solid var(--divider);
+}
+
+.workbench-status-bar__quota-title {
+    margin-inline-end: auto;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    color: var(--text-main);
+}
+
+.workbench-status-bar__quota-refresh-icon {
+    display: block;
+    width: 13px;
+    height: 13px;
+}
+
+.workbench-status-bar__quota-refresh-icon--spin {
+    animation: workbench-quota-spin 1s linear infinite;
+}
+
+@keyframes workbench-quota-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.workbench-status-bar__quota-body {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    padding: 10px 14px;
+    overflow-y: auto;
+}
+
+.workbench-status-bar__quota-block {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.workbench-status-bar__quota-block + .workbench-status-bar__quota-block {
+    padding-top: 10px;
+    border-top: var(--border-w) solid var(--divider);
+}
+
+.workbench-status-bar__quota-who {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: 18px;
+}
+
+.workbench-status-bar__quota-who-name {
+    color: var(--text-main);
+}
+
+.workbench-status-bar__quota-who-plan {
+    margin-inline-start: auto;
+    overflow: hidden;
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-normal);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+}
+
+.workbench-status-bar__quota-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.workbench-status-bar__quota-group-name {
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    line-height: 15px;
+    color: var(--text-secondary);
+}
+
+.workbench-status-bar__quota-meter {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.workbench-status-bar__quota-meter-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.workbench-status-bar__quota-meter-lbl {
+    color: var(--text-secondary);
+}
+
+.workbench-status-bar__quota-meter-lbl strong {
+    font-weight: var(--weight-strong);
+    color: var(--text-main);
+}
+
+.workbench-status-bar__quota-pct--warning {
+    color: var(--status-warning) !important;
+}
+
+.workbench-status-bar__quota-pct--danger {
+    color: var(--status-danger) !important;
+}
+
+.workbench-status-bar__quota-reset {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.workbench-status-bar__quota-bar {
+    height: 5px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--text-main) 10%, transparent);
+}
+
+.workbench-status-bar__quota-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent-main);
+    transition: width var(--motion-move) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+.workbench-status-bar__quota-bar-fill--warning {
+    background: var(--status-warning);
+}
+
+.workbench-status-bar__quota-bar-fill--danger {
+    background: var(--status-danger);
+}
+
+.workbench-status-bar__quota-note {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 17px;
+    color: var(--text-muted);
+    user-select: text;
+}
+
+.workbench-status-bar__quota-note--danger {
+    color: var(--status-danger);
+}
+
+.workbench-status-bar__quota-foot {
+    display: flex;
+    height: 36px;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 0 10px 0 14px;
+    border-top: var(--border-w) solid var(--divider);
+    background: color-mix(in srgb, var(--panel-surface) 45%, transparent);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.workbench-status-bar__quota-updated {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.workbench-status-bar__quota-manage {
+    display: inline-flex;
+    min-height: 24px;
+    flex-shrink: 0;
+    align-items: center;
+    padding: 2px 6px;
+    margin-inline-end: -4px;
+    border: 0;
+    border-radius: var(--radius-button-sm);
+    background: transparent;
+    color: var(--accent-text);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.workbench-status-bar__quota-manage:hover {
+    background: color-mix(in srgb, var(--accent-main) 10%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workbench-status-bar__quota-fill,
+    .workbench-status-bar__quota-bar-fill {
+        transition: none;
+    }
+
+    .workbench-status-bar__quota-refresh-icon--spin {
+        animation: none;
+    }
 }
 
 .workbench-status-bar__service-inner {

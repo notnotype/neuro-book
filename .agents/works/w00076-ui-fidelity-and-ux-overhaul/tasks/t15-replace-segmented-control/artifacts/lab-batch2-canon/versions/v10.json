@@ -1,0 +1,179 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t15-replace-segmented-control",
+    "artifactId": "lab-batch2-canon",
+    "version": 10,
+    "supersedes": 9,
+    "action": "supersede",
+    "kind": "review",
+    "title": "设定系统第 2 批终审（Gemini Carbon 对标 R2 纸墨重塑版）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e12eea429506464a845d6dc68a5625f1da606a61963556c1b08ca24600f77d35",
+    "files": [
+        "index.html",
+        "ref/r2-b.png",
+        "ref/r2-d.png",
+        "ref/r2-f.png"
+    ],
+    "questions": [
+        {
+            "id": "t15-live-b2",
+            "type": "single",
+            "label": "停用分段切换条第 2 批（设定系统 9 文件清零）整体真机效果可以合入吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支并继续下一批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t15-replace-segmented-control",
+                    "artifactId": "lab-batch2-canon",
+                    "questionId": "t15-live-b2-v2"
+                }
+            }
+        },
+        {
+            "id": "t15-live-b2-v2",
+            "type": "single",
+            "label": "设定系统第 2 批返修版（对齐/去下划线/历法重整）可以合入本地主分支并继续第 3 批吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地主分支并继续第 3 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "superseded",
+                "in": 5,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t15-replace-segmented-control",
+                    "artifactId": "lab-batch2-canon",
+                    "questionId": "t15-b2-v3-final"
+                }
+            }
+        },
+        {
+            "id": "t15-b2-v3-final",
+            "type": "single",
+            "label": "设定系统第 2 批终审（历法 B+D+F 融合且修完 UX P0/P1 与代码 M1–M3）可以过关合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，补跑集中校验后合入本地 master 并推进第 3 批"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 4,
+            "outcome": {
+                "kind": "superseded",
+                "in": 8,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t15-replace-segmented-control",
+                    "artifactId": "lab-batch2-canon",
+                    "questionId": "t15-b2-v4-copy"
+                }
+            }
+        },
+        {
+            "id": "t15-b2-v4-copy",
+            "type": "single",
+            "label": "设定系统第 2 批（历法 B+D+F 融合 + 145 条直白产品文案重构 + UI 规范补齐）可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "文案与交互都满意，集中补跑全检并合入本地 master"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 7,
+            "outcome": {
+                "kind": "superseded",
+                "in": 10,
+                "by": {
+                    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+                    "taskId": "t15-replace-segmented-control",
+                    "artifactId": "lab-batch2-canon",
+                    "questionId": "t15-b2-v5-visual"
+                }
+            }
+        },
+        {
+            "id": "t15-b2-v5-visual",
+            "type": "single",
+            "label": "设定系统第 2 批（Gemini Carbon 对标 R2-B/D/F 纸墨重塑 + 145 条直白文案 + UX/数据全修）可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "视觉与交互都过关，解完 CHANGELOG 小冲突并集中补跑校验后合入本地 master"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 9,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T09:41:39.644Z"
+}

@@ -52,17 +52,12 @@ const failed: AgentWorkDetailView = {
 type TrayScene = LabFixtureDefinition<typeof AgentWorkTray>["scenes"][number];
 const tray = {works: FOURTEEN, dismissed: false, open: false, detail: null};
 export const agentWorkTrayScenes: TrayScene[] = [
-    {id: "summary", label: "汇总：2 件等你、3 件在做、1 件没成", input: {props: {tray, locale: "zh-CN"}}},
-    {id: "summary-dock", label: "汇总下面是停靠区（等你点头的当场答）", input: {props: {tray, locale: "zh-CN"}, slots: {dock: true}}},
-    {id: "list-fourteen", label: "一场聊天派了 14 件：没完的在前，做完的 7 件收成一行", input: {props: {tray: {...tray, open: true}, locale: "zh-CN"}}},
-    {id: "list-three", label: "三件：等你、在做、做完", input: {props: {tray: {...tray, works: THREE, open: true}, locale: "zh-CN"}}},
-    {id: "item-running", label: "看一件在做的：经过里有你插的话，在做的一步标出来；停掉、在会话里看、打开会话", input: {props: {tray: {...tray, open: true, detail: running}, locale: "zh-CN"}}},
-    {id: "item-stopping", label: "停掉正在路上：按钮转圈", input: {props: {tray: {...tray, open: true, detail: {...running, busy: true}}, locale: "zh-CN"}}},
-    {id: "item-failed", label: "看一件没成的：原因与再试一次", input: {props: {tray: {...tray, open: true, detail: failed}, locale: "zh-CN"}}},
-    {id: "item-problem", label: "再试接不上：原因写在按钮上面", input: {props: {tray: {...tray, open: true, detail: {...failed, problem: "接不上：这件活的会话已经删了"}}, locale: "zh-CN"}}},
-    {id: "item-loading", label: "经过还在读", input: {props: {tray: {...tray, open: true, detail: {...running, steps: null}}, locale: "zh-CN"}}},
+    {id: "summary", label: "一行汇总：2 件等你 · 3 件在做 · 1 件没成", input: {props: {tray, locale: "zh-CN"}}},
+    {id: "summary-preview", label: "带预告：点开进委托单详情", input: {props: {tray, preview: "修改《第五章》", locale: "zh-CN"}}},
+    {id: "summary-dock", label: "点开就地答（下面展开停靠区）", input: {props: {tray, inlineExpandable: true, inlineOpen: true, locale: "zh-CN"}, slots: {dock: true}}},
+    {id: "three", label: "三件：1 件等你 · 1 件在做", input: {props: {tray: {...tray, works: THREE}, locale: "zh-CN"}}},
     {id: "settled", label: "都完了：“3 件都完了”和“收走”，没成的照样计数", input: {props: {tray: {...tray, works: SETTLED}, locale: "zh-CN"}}},
-    {id: "english", label: "英文", input: {props: {tray: {...tray, open: true}, locale: "en-US"}}},
+    {id: "english", label: "英文一行汇总", input: {props: {tray, locale: "en-US"}}},
 ];
 
 type GroupsScene = LabFixtureDefinition<typeof AgentWorkGroups>["scenes"][number];

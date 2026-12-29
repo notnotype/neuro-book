@@ -7,10 +7,12 @@ import {useAgentText} from "../host";
 const props = withDefaults(defineProps<{
     lines: CodeLine[];
     label?: string;
+    labelTitle?: string;
     startLine?: number | null;
     truncated?: boolean;
 }>(), {
     label: "",
+    labelTitle: undefined,
     startLine: null,
     truncated: false,
 });
@@ -22,6 +24,7 @@ const {t} = useAgentText();
     <CodeBlock
         :lines="props.lines"
         :label="props.label"
+        :label-title="props.labelTitle"
         :start-line="props.startLine"
         :truncated="props.truncated"
         :empty-text="t('toolDetail.empty')"

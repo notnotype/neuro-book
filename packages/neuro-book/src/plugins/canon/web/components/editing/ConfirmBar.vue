@@ -7,7 +7,7 @@
  */
 import {computed, nextTick, onMounted, ref} from "vue";
 
-import {Button, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ChoiceGroup, Input} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 import type {ConfirmBarKind, EditIntent} from "./confirm-bar";
@@ -155,9 +155,9 @@ const onKeydown = (event: KeyboardEvent): void => {
         <h3 v-if="props.variant === 'bar'" class="mb-2 font-semibold text-[var(--text-main)]">{{ text("edit.heading", {label: props.label}) }}</h3>
         <FieldInput :kind="props.kind" :value="props.value" :label="props.label" :options="props.options" :unit="props.unit" :ref-results="props.refResults" :ref-name="props.refName" :rows="props.rows" :inline="props.variant === 'inline'" :prose="props.variant === 'inline' && multiline" @update:value="(value: unknown) => emit('update:value', value)" @search-ref="(query: string) => emit('search-ref', query)" />
         <!-- 页顶的确认条（通用字段表、变更详情页）照旧的排法：意图一行、预览写回哪里与带来的变化、原因，按钮靠右。 -->
-        <div v-if="props.variant === 'bar' && intentOptions.length > 1" class="mt-2 flex items-center gap-2" data-edit-intent>
+        <div v-if="props.variant === 'bar' && intentOptions.length > 1" class="mt-2 flex flex-wrap items-center gap-2" data-edit-intent>
             <span class="text-[var(--text-secondary)]">{{ text("edit.intent") }}</span>
-            <SegmentedControl size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
+            <ChoiceGroup size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
         </div>
         <!--
             抽屉：输入下面是意图二选一、“发生了什么”与一块预览槽（写入位置、变动、连带三行）。“发生了什么”的位置一直留着、槽里的行数
@@ -166,7 +166,7 @@ const onKeydown = (event: KeyboardEvent): void => {
         <div v-if="props.variant === 'drawer'" class="confirm-bar__well" data-confirm-well>
             <div v-if="intentOptions.length > 1" data-edit-intent @click="onIntentClick">
                 <p class="confirm-bar__caption" aria-hidden="true">{{ text("edit.intent") }}</p>
-                <SegmentedControl full-width size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
+                <ChoiceGroup full-width size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
             </div>
             <div v-if="noteReserved" class="confirm-bar__note" :class="noteShown ? '' : 'confirm-bar__note--hidden'" :inert="!noteShown" :data-edit-note="noteShown ? '' : undefined" data-edit-note-slot>
                 <Input size="sm" :model-value="props.note ?? ''" :aria-label="text('edit.note')" :placeholder="text('edit.notePlaceholder', {fallback: props.noteFallback})" @update:model-value="(value: string) => emit('update:note', value)" />
@@ -242,7 +242,7 @@ const onKeydown = (event: KeyboardEvent): void => {
             <SameNameHint v-if="props.error === ''" :found="props.sameName" @open="(id: string) => emit('open-same', id)" />
             <div class="mt-2 flex flex-wrap items-center gap-1">
                 <div v-if="intentOptions.length > 1" class="min-w-0" data-edit-intent @click="onIntentClick">
-                    <SegmentedControl variant="raised" size="xs" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
+                    <ChoiceGroup size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="intentOptions" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
                 </div>
                 <Button v-if="props.error !== '' && props.recheck" size="sm" variant="ghost" @click="emit('recheck')">{{ text("failure.recheck") }}</Button>
                 <span class="flex-1" />

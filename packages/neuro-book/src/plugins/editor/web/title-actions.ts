@@ -150,6 +150,7 @@ export function createEditorTitleActions(options: {
                 disabledReason: item.enabled ? null : (item.reason ?? item.label),
                 ...(item.checked === null ? {} : {pressed: item.checked}),
                 ...(item.shortcut === null ? {} : {shortcut: item.shortcut}),
+                ...(item.showLabel ? {showLabel: true} : {}),
             }})));
             return {group, model: (maxButtons) => assembleTitleActions(own, contributed, Math.min(maxButtons, EDITOR_TITLE_MAX_BUTTONS)), identity: `${group}|${tab?.id ?? ""}|${tab?.address ?? ""}`};
         },

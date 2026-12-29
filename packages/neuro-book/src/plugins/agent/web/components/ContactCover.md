@@ -5,12 +5,13 @@
 
 # ContactCover
 
-盖在聊天区上的一层（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 53，[`bots/view.md`](../../../../../../../docs/specs/bots/view.md) 输出 3、7）：点联系人到聊天出现之间（没有模型、正在打开、打不开），联系人不能用，消息视图里还没选 bot，或找不到 bot（书房面板里没有会话；按会话 id 进的主对话的 bot 已删除）。消息视图（`MessagesHost`）与书房的看板娘面板（`DeskCompanion`）共用。
+盖在聊天区上的一层（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 53、79，[`bots/view.md`](../../../../../../../docs/specs/bots/view.md) 输出 3、7）：点联系人到聊天出现之间（没有模型、正在打开、打不开），联系人不能用，消息视图里还没选 bot，或找不到 bot（书房面板里没有会话；按会话 id 进的主对话的 bot 已删除）。消息视图（`MessagesHost`）、编辑区整页对话（`PageConversationHost`）、写作搭子浮窗（`WritingCompanion`）与书房的看板娘面板（`DeskCompanion`）四处共用。
 
 ## 布局
 
 - 铺满聊天区（绝对定位，`inset: 0`），不给面（背景透明，透出工作台工具岛、下角场景图或搭子与侧面板的毛玻璃），内容在中间竖排：
-  - 没有模型：插头图标、标题“先添加一个模型服务商”、一句说明、主按钮“去添加”；
+  - 传入 `windowDrag`（自绘头的浮动窗）时，顶端留一条高 `--acv-head-height`（缺省 40px）的透明拖动区（`data-window-drag`），其余内容在其下方居中铺满：没有配置模型或正在打开时，浮窗顶端仍可拖动与右键“移动到”，且接上模型面板不会与拖动区重叠；
+  - 没有模型：渲染 [`ModelDoor`](ModelDoor.md) 第一屏（星璃插图或当前非星璃 Bot 的圆形头像、标题“现在就能写”、一句说明与“接上模型”按钮），打开面板后原地切换为 `connectPanel`；
   - 正在打开：转圈与“正在打开对话…”；
   - 打不开：“打不开和 {名字} 的对话（{码}）。”与“重试”；
   - 联系人不能用：归属插件写好的原因（例如“找不到岗位 Profile user.writer”，`data-messages-unavailable`，`role="alert"`）与“重试”；原因原样显示，不加别的说明；
@@ -34,6 +35,8 @@ type ContactCoverProps = {
     closable?: boolean;
     /** 接上模型面板的组件（`model-gate.ts` 的 `panelAt`）：给了就在没有模型的那一步里画它，盖住第一屏。 */
     connectPanel?: Component | null;
+    /** 处于自绘头的浮动窗时为 true：在盖层顶端留一条 `data-window-drag` 拖动带，使无模型等盖层态仍可拖动浮窗。 */
+    windowDrag?: boolean;
 };
 
 type ContactCoverEmits = {

@@ -47,17 +47,35 @@ export function rulesToRemember(request: {readonly tool?: string; readonly remem
 }
 
 /** 加在末尾：第一条命中算数，放在末尾才不会盖过已有的拒绝。一样的不重复写。 */
+export function samePermissionRule(left: Rule, right: Rule): boolean {
+    return JSON.stringify([left.tool, left.when, left.action, left.reason]) === JSON.stringify([right.tool, right.when, right.action, right.reason]);
+}
+
 export function appendRules(rules: readonly Rule[], added: readonly Rule[]): readonly Rule[] {
     const same = (left: Rule, right: Rule): boolean => JSON.stringify([left.tool, left.when, left.action]) === JSON.stringify([right.tool, right.when, right.action]);
     return added.reduce((list, rule) => (list.some((item) => same(item, rule)) ? list : [...list, rule]), rules);
 }
 
+/** 撤回一条与目标内容一致的规则（优先按索引对准，若并发写挪了位置则退回删除第一条内容相同的规则）。 */
+export function removeRule(rules: readonly Rule[], target: Rule, hintIndex?: number): readonly Rule[] {
+    if (hintIndex !== undefined && hintIndex >= 0 && hintIndex < rules.length && samePermissionRule(rules[hintIndex]!, target)) {
+        return [...rules.slice(0, hintIndex), ...rules.slice(hintIndex + 1)];
+    }
+    const index = rules.findIndex((item) => samePermissionRule(item, target));
+    return index < 0 ? rules : [...rules.slice(0, index), ...rules.slice(index + 1)];
+}
+
 export interface RulesWriter {
     /** 加到末尾。别处抢先写了（另一个窗口、设置文件）就按新值再合并一次。 */
     append(rules: readonly Rule[]): Promise<SettingWriteResult>;
+    /** 从用户规则里撤回指定的一条。 */
+    revoke(target: Rule, hintIndex?: number): Promise<SettingWriteResult>;
 }
 
 export function createRulesWriter(settings: SettingsService): RulesWriter {
     const writer = createSettingWriter(settings, agentSettings.settings.permissionRules);
-    return {append: (rules) => writer.edit((current) => appendRules(current, rules) as Rule[])};
+    return {
+        append: (rules) => writer.edit((current) => appendRules(current, rules) as Rule[]),
+        revoke: (target, hintIndex) => writer.edit((current) => removeRule(current, target, hintIndex) as Rule[]),
+    };
 }

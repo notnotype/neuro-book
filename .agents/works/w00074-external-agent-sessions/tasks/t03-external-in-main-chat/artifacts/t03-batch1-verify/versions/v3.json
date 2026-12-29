@@ -1,0 +1,79 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00074-external-agent-sessions",
+    "taskId": "t03-external-in-main-chat",
+    "artifactId": "t03-batch1-verify",
+    "version": 3,
+    "supersedes": 2,
+    "action": "supersede",
+    "kind": "review",
+    "title": "角色优先选模型浮层 + 全浮层思考星辰气场（v2 精修版）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5eefacd767358a1b711f22716d66eac543b272391f282e9f6438fdf63c59bff1",
+    "files": [
+        "index.html",
+        "ref/f2.html",
+        "ref/r6-m.html"
+    ],
+    "questions": [
+        {
+            "id": "t03-b1-verify",
+            "type": "single",
+            "label": "w00074/t03 第 1 批（角色优先选模型浮层 + 思考 F1/F2/F3 默认 F2 仅最高档波动，Carbon 审查 PASS）可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "通过，合入本地 master（继续下一批）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00074-external-agent-sessions",
+                    "taskId": "t03-external-in-main-chat",
+                    "artifactId": "t03-batch1-verify",
+                    "questionId": "t03-b1-v2-aura"
+                }
+            }
+        },
+        {
+            "id": "t03-b1-v2-aura",
+            "type": "single",
+            "label": "选模型浮层 5 点精修（单行模型 + 去横线羽化 + 顶栏管理 + 全浮层星辰破界气场）可以合入本地 master 吗？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "效果满意，合入本地 master（继续下一批）"
+                },
+                {
+                    "value": "revise",
+                    "label": "还有要调的，我来写"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T09:28:55.245Z"
+}

@@ -1,0 +1,58 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00076-ui-fidelity-and-ux-overhaul",
+    "taskId": "t05-workbench-shell-slot-slimming",
+    "artifactId": "workflow-panel-r1-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "工作流三形态 + 底部运行中心自由设计 R1（盲评 3 稿）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f13232a7d2f558947ebcc2660687555bc66772b25faac7401a5bd156610da81f",
+    "files": [
+        "a.html",
+        "b.html",
+        "c.html",
+        "img/red-boxes-before.png",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "wf-panel-r1-pick",
+            "type": "single",
+            "label": "针对你圈出的 4 个红框区（工作流页头、右栏对话工作流卡、底栏页签、底栏运行列表），三套完整 IDE 活原型选哪套定调（或指定融合哪稿哪块）？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "定方案一（极简书房精装秩序）"
+                },
+                {
+                    "value": "opt2",
+                    "label": "定方案二（微缩图谱珠链与遥测）"
+                },
+                {
+                    "value": "opt3",
+                    "label": "定方案三（双层呼吸头与分组运行中心）"
+                },
+                {
+                    "value": "fuse",
+                    "label": "融合几稿亮点（我在备注写哪稿的哪块）"
+                },
+                {
+                    "value": "redo",
+                    "label": "都不够好，再出一轮"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-29T14:59:38.251Z"
+}

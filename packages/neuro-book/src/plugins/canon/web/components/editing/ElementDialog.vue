@@ -4,7 +4,7 @@
  */
 import {shallowRef} from "vue";
 
-import {FloatingWindow, Field, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {ChoiceGroup, Field, FloatingWindow, Input} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 import type {EditIntent} from "./confirm-bar";
@@ -91,9 +91,9 @@ defineExpose({
                 </template>
                 <FieldInput v-else :kind="field.kind" :value="props.values[field.id]" :label="field.label" :options="field.options ?? []" :unit="field.unit ?? ''" :ref-results="props.refResults" :ref-name="props.refNames[field.id]" @update:value="(value: unknown) => emit('update:value', field.id, value)" @search-ref="(query: string) => emit('search-ref', field.id, query)" />
             </Field>
-            <div v-if="props.intents.length > 1" class="flex items-center gap-2 text-[length:var(--text-sm)]">
+            <div v-if="props.intents.length > 1" class="flex flex-wrap items-center gap-2 text-[length:var(--text-sm)]">
                 <span class="text-[var(--text-secondary)]">{{ text("edit.intent") }}</span>
-                <SegmentedControl size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="props.intents.map((intent) => ({value: intent, label: text(intent === 'creative' ? 'edit.creative' : 'edit.story')}))" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
+                <ChoiceGroup size="sm" :aria-label="text('edit.intent')" :model-value="props.intent" :options="props.intents.map((intent) => ({value: intent, label: text(intent === 'creative' ? 'edit.creative' : 'edit.story')}))" @update:model-value="(value) => emit('update:intent', value as EditIntent)" />
             </div>
             <p v-if="props.error !== ''" role="alert" class="text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ props.error }}</p>
         </div>

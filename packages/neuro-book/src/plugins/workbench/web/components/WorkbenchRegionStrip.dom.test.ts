@@ -46,10 +46,16 @@ describe("WorkbenchRegionStrip", () => {
         ]);
     });
 
-    it("计数（views.md 输出 17）：写在标题后，读屏名称同样带上，超过 99 写 99+", () => {
-        const counted = [{...entry("view:notes", "通知", true), count: 2}, entry("view:tasks", "后台任务"), {...entry("view:mail", "消息"), count: 120}];
+    it("计数与柔和语义状态角标：写在标题后，读屏名称同样带上，超过 99 写 99+", () => {
+        const counted: RegionStripEntry[] = [
+            {...entry("view:workflow", "工作流", true), count: 1, badgeText: "1 待裁", badgeTone: "warn"},
+            {...entry("view:tasks", "后台任务"), badgeText: "1 运行中", badgeTone: "info"},
+            {...entry("view:notes", "通知"), count: 2},
+            {...entry("view:mail", "消息"), count: 120},
+        ];
         const titles = mount(WorkbenchRegionStrip, {props: {region: "panel", label: "视图容器", moreLabel: "更多", entries: counted}, attachTo: document.body});
-        expect(titles.findAll("[data-region-entry]").map((button) => button.text())).toEqual(["通知 2", "后台任务", "消息 99+"]);
+        expect(titles.findAll("[data-region-entry]").map((button) => button.text())).toEqual(["工作流 1 待裁", "后台任务 1 运行中", "通知 2", "消息 99+"]);
+        expect(titles.findAll("[data-region-badge]").map((badge) => badge.attributes("data-tone"))).toEqual(["warn", "info", "neutral", "neutral"]);
         expect(titles.find("[data-tool-count]").exists()).toBe(false);
     });
 

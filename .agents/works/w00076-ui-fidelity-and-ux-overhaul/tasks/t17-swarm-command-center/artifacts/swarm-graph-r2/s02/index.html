@@ -1,0 +1,3437 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>此刻 · 活态蜂群编排图谱（S02 指挥层级蜂巢树）</title>
+  <script src="/_nbdev/libs/tailwind.js"></script>
+  <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+  <script src="/_nbdev/libs/icons.js" defer></script>
+  <style>
+    .hidden { display: none !important; }
+
+    :root,
+    :root[data-nb-appearance="light"] {
+      color-scheme: light;
+      --bg-main: #edeae2;
+      --bg-panel: #fdfbf7;
+      --bg-sidebar: #f5f2eb;
+      --bg-subtle: #f1ede4;
+      --bg-input: #ffffff;
+      --bg-hover: #e6e1d7;
+      --text-main: #1f1d1a;
+      --text-secondary: #4d4942;
+      --text-muted: #605b52;
+      --accent-main: #2b5f7e;
+      --accent-bg: rgba(43, 95, 126, 0.11);
+      --divider: color-mix(in srgb, #1f1d1a 9%, transparent);
+      --status-info: #1d637d;
+      --status-success: #256d3d;
+      --status-warning: #a84e10;
+      --status-danger: #b4372d;
+
+      --surface-node: #ffffff;
+      --surface-squad: #f6f3ec;
+      --surface-squad-border: rgba(31, 29, 26, 0.09);
+      --surface-card-border: rgba(31, 29, 26, 0.11);
+      --surface-shadow-island: 0 1px 2px rgba(31, 29, 26, 0.05), 0 8px 24px rgba(31, 29, 26, 0.045);
+      --surface-shadow-node: 0 1px 2px rgba(31, 29, 26, 0.04), 0 2px 6px rgba(31, 29, 26, 0.03);
+      --surface-shadow-node-hover: 0 3px 10px rgba(31, 29, 26, 0.08), 0 1px 3px rgba(31, 29, 26, 0.05);
+      --surface-shadow-pill: 0 1px 2px rgba(31, 29, 26, 0.07), 0 0 0 1px rgba(31, 29, 26, 0.07);
+      --edge-base: rgba(31, 29, 26, 0.24);
+      --edge-soft: rgba(31, 29, 26, 0.14);
+      --edge-active: rgba(43, 95, 126, 0.78);
+      --edge-review: rgba(168, 78, 16, 0.78);
+      --edge-merged: rgba(37, 109, 61, 0.68);
+      --badge-success-bg: rgba(37, 109, 61, 0.10);
+      --badge-warning-bg: rgba(168, 78, 16, 0.11);
+      --badge-danger-bg: rgba(180, 55, 45, 0.10);
+      --badge-info-bg: rgba(29, 99, 125, 0.10);
+      --badge-muted-bg: rgba(31, 29, 26, 0.06);
+      --diff-add-bg: rgba(37, 109, 61, 0.10);
+      --diff-del-bg: rgba(180, 55, 45, 0.10);
+      --canvas-dot: rgba(31, 29, 26, 0.075);
+
+      --font-display: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-emphasis: "Kaiti SC", "STKaiti", "BiauKai", "FangSong", serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    :root[data-nb-appearance="dark"] {
+      color-scheme: dark;
+      --bg-main: #181614;
+      --bg-panel: #26231f;
+      --bg-sidebar: #201d1a;
+      --bg-subtle: #221f1c;
+      --bg-input: #302c27;
+      --bg-hover: #332f2a;
+      --text-main: #ede7dc;
+      --text-secondary: #c2bab0;
+      --text-muted: #a49c91;
+      --accent-main: #6da4c4;
+      --accent-bg: rgba(109, 164, 196, 0.16);
+      --divider: color-mix(in srgb, #ede7dc 9%, transparent);
+      --status-info: #6bc4d8;
+      --status-success: #52bd77;
+      --status-warning: #e3a247;
+      --status-danger: #ed877c;
+
+      --surface-node: #2e2a25;
+      --surface-squad: #221f1c;
+      --surface-squad-border: rgba(237, 231, 220, 0.09);
+      --surface-card-border: rgba(237, 231, 220, 0.11);
+      --surface-shadow-island: 0 1px 3px rgba(0, 0, 0, 0.32), 0 10px 28px rgba(0, 0, 0, 0.28);
+      --surface-shadow-node: 0 1px 2px rgba(0, 0, 0, 0.26), 0 2px 6px rgba(0, 0, 0, 0.18);
+      --surface-shadow-node-hover: 0 4px 12px rgba(0, 0, 0, 0.34), 0 1px 3px rgba(0, 0, 0, 0.22);
+      --surface-shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(237, 231, 220, 0.12);
+      --edge-base: rgba(237, 231, 220, 0.26);
+      --edge-soft: rgba(237, 231, 220, 0.14);
+      --edge-active: rgba(109, 164, 196, 0.84);
+      --edge-review: rgba(227, 162, 71, 0.84);
+      --edge-merged: rgba(82, 189, 119, 0.72);
+      --badge-success-bg: rgba(82, 189, 119, 0.14);
+      --badge-warning-bg: rgba(227, 162, 71, 0.16);
+      --badge-danger-bg: rgba(237, 135, 124, 0.15);
+      --badge-info-bg: rgba(107, 196, 216, 0.14);
+      --badge-muted-bg: rgba(237, 231, 220, 0.08);
+      --diff-add-bg: rgba(82, 189, 119, 0.14);
+      --diff-del-bg: rgba(237, 135, 124, 0.14);
+      --canvas-dot: rgba(237, 231, 220, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-serif-title {
+      font-family: var(--font-display);
+      letter-spacing: -0.01em;
+    }
+
+    .font-kai {
+      font-family: var(--font-emphasis);
+      font-style: normal;
+    }
+
+    .font-mono-code {
+      font-family: var(--font-mono);
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 外壳布局：52px 轻透左轨 + 12px 圆角主宣纸浮岛 */
+    .app-shell {
+      display: flex;
+      width: 100%;
+      height: 100vh;
+      background: var(--bg-main);
+      padding: 8px 8px 8px 0;
+      overflow: hidden;
+    }
+
+    .left-rail {
+      width: 52px;
+      flex: 0 0 52px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+      background: transparent;
+      user-select: none;
+    }
+
+    .rail-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .rail-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .rail-btn.is-active {
+      background: var(--bg-panel);
+      color: var(--accent-main);
+      box-shadow: var(--surface-shadow-pill);
+    }
+
+    .rail-btn:focus-visible,
+    .switch-pill:focus-visible,
+    .node-card:focus-visible,
+    .squad-head-btn:focus-visible,
+    .icon-btn:focus-visible,
+    .decision-chip:focus-visible,
+    .audit-hub-chip:focus-visible {
+      outline: 2px solid var(--accent-main);
+      outline-offset: 1px;
+    }
+
+    .paper-island {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+      background: var(--bg-panel);
+      border-radius: 12px;
+      border: 1px solid var(--divider);
+      box-shadow: var(--surface-shadow-island);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 唯一 44px 单层岛头 */
+    .island-header {
+      height: 44px;
+      flex: 0 0 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--divider);
+      background: var(--bg-panel);
+      user-select: none;
+    }
+
+    /* 无灰底槽浮动胶囊 ViewSwitch */
+    .view-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .switch-pill {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .switch-pill:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .switch-pill.is-active {
+      background: var(--bg-input);
+      color: var(--text-main);
+      box-shadow: var(--surface-shadow-pill);
+    }
+
+    .switch-pill.is-active .pill-icon {
+      color: var(--accent-main);
+    }
+
+    /* 粗体预留宽，防止切换态 1px 挪位 */
+    .switch-pill .pill-label {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .switch-pill .pill-label::after {
+      content: attr(data-text);
+      font-weight: 600;
+      height: 0;
+      visibility: hidden;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: none;
+    }
+    .switch-pill.is-active .pill-label {
+      font-weight: 600;
+    }
+
+    .header-divider {
+      width: 1px;
+      height: 16px;
+      background: var(--divider);
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 7px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    /* 主工作区：左侧活态蜂群图谱画布 + 右侧无遮罩 L2 实况监视窗 */
+    .workspace-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .graph-viewport {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      position: relative;
+      background-color: var(--bg-panel);
+      background-image: radial-gradient(circle, var(--canvas-dot) 1px, transparent 1px);
+      background-size: 20px 20px;
+      padding: 14px 18px 20px;
+    }
+
+    .offline-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 14px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: var(--badge-warning-bg);
+      border: 1px solid color-mix(in srgb, var(--status-warning) 28%, transparent);
+      color: var(--text-main);
+      font-size: 12.5px;
+    }
+
+    .idle-notice-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 12px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--surface-squad-border);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    /* 图谱主舞台（支持缩放与双层 SVG 精确坐标对齐） */
+    .graph-stage-wrap {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+    }
+
+    .graph-stage {
+      position: relative;
+      width: 100%;
+      max-width: 1320px;
+      transform-origin: top center;
+      transition: transform 160ms ease;
+    }
+
+    .graph-svg-under {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 1;
+    }
+
+    .graph-content-layer {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .graph-svg-over {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 4;
+    }
+
+    /* L0 顶层：总指挥 + 右侧紧贴决策闸门 */
+    .l0-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      position: relative;
+      padding-top: 2px;
+      margin-bottom: 34px;
+      flex-wrap: wrap;
+    }
+
+    .chief-node {
+      background: var(--surface-node);
+      border: 1px solid color-mix(in srgb, var(--accent-main) 32%, var(--surface-card-border));
+      border-radius: 12px;
+      padding: 10px 16px;
+      box-shadow: var(--surface-shadow-node);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 312px;
+      cursor: pointer;
+      position: relative;
+      transition: box-shadow 150ms ease, border-color 150ms ease;
+    }
+
+    .chief-node:hover {
+      box-shadow: var(--surface-shadow-node-hover);
+      border-color: var(--accent-main);
+    }
+
+    .chief-node.is-selected {
+      border-color: var(--accent-main);
+      box-shadow: 0 0 0 2px var(--accent-bg), var(--surface-shadow-node-hover);
+    }
+
+    .chief-emblem {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--accent-bg);
+      color: var(--accent-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .decision-gate {
+      background: var(--surface-node);
+      border: 1px solid color-mix(in srgb, var(--status-warning) 36%, var(--surface-card-border));
+      border-radius: 12px;
+      padding: 8px 12px;
+      box-shadow: var(--surface-shadow-node);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+      flex-wrap: wrap;
+    }
+
+    .decision-chip {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid color-mix(in srgb, var(--status-warning) 26%, transparent);
+      background: var(--badge-warning-bg);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease;
+      white-space: nowrap;
+    }
+
+    .decision-chip:hover {
+      border-color: var(--status-warning);
+      background: color-mix(in srgb, var(--status-warning) 18%, transparent);
+    }
+
+    .decision-chip.is-selected {
+      border-color: var(--status-warning);
+      box-shadow: 0 0 0 2px var(--badge-warning-bg);
+    }
+
+    /* L1 中层：横向并列专家团指挥岛 */
+    .l1-squads-grid {
+      display: grid;
+      column-gap: 18px;
+      row-gap: 34px;
+      align-items: start;
+      width: 100%;
+    }
+
+    .l1-squads-grid.cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    /* w00076 全景：3×2 沙盘（上排 3 主力专家团 + 下排 2 推进团 + 独立审计团） */
+    .l1-squads-grid.cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .inspector-open .l1-squads-grid.cols-4 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 14px;
+      row-gap: 24px;
+    }
+
+    .inspector-open .l1-squads-grid.cols-3 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 14px;
+      row-gap: 24px;
+    }
+
+    @media (max-width: 1180px) {
+      .l1-squads-grid.cols-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .l1-squads-grid.cols-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .squad-column {
+      background: var(--surface-squad);
+      border: 1px solid var(--surface-squad-border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+      transition: border-color 150ms ease, opacity 160ms ease;
+    }
+
+    .squad-column.is-audit-squad {
+      background: color-mix(in srgb, var(--accent-main) 5%, var(--surface-squad));
+      border-color: color-mix(in srgb, var(--accent-main) 24%, var(--surface-squad-border));
+    }
+
+    .squad-head-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 6px 7px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .squad-head-btn:hover {
+      background: var(--bg-hover);
+    }
+
+    .squad-head-btn.is-selected {
+      background: var(--surface-node);
+      border-color: var(--accent-main);
+      box-shadow: var(--surface-shadow-node);
+    }
+
+    /* 团内裂变节点列表（左侧留 14px 空间画树形分支线） */
+    .squad-children {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-left: 14px;
+      position: relative;
+    }
+
+    /* L2 裂变子代理与交付物节点 */
+    .node-card {
+      width: 100%;
+      text-align: left;
+      background: var(--surface-node);
+      border: 1px solid var(--surface-card-border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      box-shadow: var(--surface-shadow-node);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      position: relative;
+      transition: box-shadow 140ms ease, border-color 140ms ease, opacity 160ms ease;
+    }
+
+    .node-card:hover {
+      box-shadow: var(--surface-shadow-node-hover);
+      border-color: color-mix(in srgb, var(--accent-main) 45%, var(--surface-card-border));
+    }
+
+    .node-card.is-selected {
+      border-color: var(--accent-main);
+      box-shadow: 0 0 0 2px var(--accent-bg), var(--surface-shadow-node-hover);
+    }
+
+    .node-card.is-planned {
+      background: color-mix(in srgb, var(--surface-node) 68%, transparent);
+      border-style: dashed;
+      border-color: var(--surface-card-border);
+      box-shadow: none;
+    }
+
+    .node-card.is-planned:hover {
+      background: var(--surface-node);
+      border-style: solid;
+    }
+
+    .node-card.is-decision {
+      border-color: color-mix(in srgb, var(--status-warning) 42%, var(--surface-card-border));
+    }
+
+    .node-card.is-stale {
+      border-color: color-mix(in srgb, var(--status-warning) 36%, var(--surface-card-border));
+    }
+
+    /* 状态呼吸圆点 */
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      display: inline-block;
+      position: relative;
+    }
+
+    .status-dot.working {
+      background: var(--status-success);
+    }
+    .status-dot.working::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 9999px;
+      background: var(--status-success);
+      opacity: 0.35;
+      animation: dotPulse 2.2s ease-out infinite;
+    }
+
+    .status-dot.stale { background: var(--status-warning); }
+    .status-dot.review { background: var(--accent-main); }
+    .status-dot.decision { background: var(--status-warning); }
+    .status-dot.merged { background: var(--status-success); }
+    .status-dot.planned { background: var(--text-muted); opacity: 0.55; }
+    .status-dot.offline { background: var(--text-muted); }
+
+    @keyframes dotPulse {
+      0% { transform: scale(0.85); opacity: 0.45; }
+      70% { transform: scale(1.85); opacity: 0; }
+      100% { transform: scale(1.85); opacity: 0; }
+    }
+
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+    .status-tag.working { background: var(--badge-success-bg); color: var(--status-success); }
+    .status-tag.stale { background: var(--badge-warning-bg); color: var(--status-warning); }
+    .status-tag.review { background: var(--badge-info-bg); color: var(--status-info); }
+    .status-tag.decision { background: var(--badge-warning-bg); color: var(--status-warning); }
+    .status-tag.merged { background: var(--badge-success-bg); color: var(--status-success); }
+    .status-tag.planned { background: var(--badge-muted-bg); color: var(--text-muted); }
+    .status-tag.external { background: var(--accent-bg); color: var(--accent-main); }
+
+    /* 已交稿节点的 2× 实拍缩略图 */
+    .node-thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 7px;
+      overflow: hidden;
+      border: 1px solid var(--divider);
+      background: var(--bg-subtle);
+      margin-top: 2px;
+    }
+
+    .node-thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top left;
+      display: block;
+    }
+
+    .thumb-pill {
+      position: absolute;
+      right: 5px;
+      bottom: 5px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-weight: 500;
+      background: rgba(24, 22, 20, 0.74);
+      color: #fdfbf7;
+      backdrop-filter: blur(4px);
+    }
+
+    /* L3 底部轻量收口带 */
+    .l3-footer-band {
+      margin-top: 28px;
+      background: var(--surface-squad);
+      border: 1px solid var(--surface-squad-border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      position: relative;
+    }
+
+    .audit-hub-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      background: var(--surface-node);
+      border: 1px solid var(--surface-card-border);
+      cursor: pointer;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .audit-hub-chip:hover {
+      border-color: var(--accent-main);
+      box-shadow: var(--surface-shadow-node);
+    }
+
+    .audit-hub-chip.is-selected {
+      border-color: var(--accent-main);
+      box-shadow: 0 0 0 2px var(--accent-bg);
+    }
+
+    /* SVG 活态连线 */
+    .edge-path {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: opacity 160ms ease, stroke-width 160ms ease;
+    }
+
+    .edge-flow {
+      fill: none;
+      stroke-linecap: round;
+      stroke-dasharray: 4 14;
+      animation: edgeFlow 1.8s linear infinite;
+    }
+
+    @keyframes edgeFlow {
+      from { stroke-dashoffset: 36; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    .edge-label-pill {
+      font-size: 10.5px;
+      font-weight: 500;
+      font-family: var(--font-sans);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .status-dot.working::after,
+      .edge-flow {
+        animation: none !important;
+      }
+      * {
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* 右侧无遮罩 L2 实况监视窗（用 inset 阴影做分栏细线，零遮罩不锁左侧图谱） */
+    .inspector-pane {
+      width: 0;
+      flex: 0 0 0;
+      background: var(--bg-panel);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+                  flex-basis 200ms cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 150ms ease;
+    }
+
+    .inspector-pane.is-open {
+      width: 416px;
+      flex: 0 0 416px;
+      box-shadow: inset 1px 0 0 var(--divider);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    @media (max-width: 1320px) {
+      .inspector-pane.is-open {
+        width: 376px;
+        flex: 0 0 376px;
+      }
+    }
+
+    .inspector-inner {
+      width: 416px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    @media (max-width: 1320px) {
+      .inspector-inner {
+        width: 376px;
+      }
+    }
+
+    .inspector-head {
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .inspector-tabs {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .inspector-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 14px 16px;
+    }
+
+    .inspector-foot {
+      padding: 8px 14px;
+      border-top: 1px solid var(--divider);
+      background: var(--bg-subtle);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .tail-item {
+      display: grid;
+      grid-template-columns: 54px 18px 1fr;
+      gap: 6px;
+      align-items: start;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--divider);
+      font-size: 12.5px;
+    }
+    .tail-item:last-child {
+      border-bottom: none;
+    }
+
+    .diff-file-card {
+      border: 1px solid var(--surface-card-border);
+      border-radius: 9px;
+      background: var(--surface-node);
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .diff-file-head {
+      width: 100%;
+      background: transparent;
+      border: none;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--text-main);
+      font-size: 12px;
+      text-align: left;
+    }
+    .diff-file-head:hover {
+      background: var(--bg-hover);
+    }
+    .diff-code {
+      border-top: 1px solid var(--divider);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.55;
+      overflow-x: auto;
+      padding: 6px 0;
+      background: var(--bg-subtle);
+    }
+    .diff-line {
+      padding: 0 10px;
+      white-space: pre;
+    }
+    .diff-line.add {
+      background: var(--diff-add-bg);
+      color: var(--status-success);
+    }
+    .diff-line.del {
+      background: var(--diff-del-bg);
+      color: var(--status-danger);
+    }
+    .diff-line.ctx {
+      color: var(--text-secondary);
+    }
+    .diff-line.hunk {
+      color: var(--accent-main);
+      opacity: 0.85;
+    }
+
+    /* 2× 0ms 瞬切对比画框（预加载双层 visibility 切换，零闪烁、零弹窗） */
+    .compare-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--surface-card-border);
+      background: var(--bg-subtle);
+    }
+    .compare-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .compare-layer img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top left;
+      display: block;
+    }
+    .compare-layer.is-hidden-instant {
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .compare-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(24, 22, 20, 0.78);
+      color: #fdfbf7;
+      backdrop-filter: blur(4px);
+    }
+
+    .kbd-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 4px;
+      border: 1px solid var(--surface-card-border);
+      background: var(--surface-node);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    .graph-viewport::-webkit-scrollbar,
+    .inspector-scroll::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    .graph-viewport::-webkit-scrollbar-thumb,
+    .inspector-scroll::-webkit-scrollbar-thumb {
+      background: var(--divider);
+      border-radius: 999px;
+    }
+    .graph-viewport::-webkit-scrollbar-thumb:hover,
+    .inspector-scroll::-webkit-scrollbar-thumb:hover {
+      background: var(--text-muted);
+    }
+
+    .popover-panel {
+      position: fixed;
+      left: 60px;
+      bottom: 16px;
+      width: 280px;
+      background: var(--surface-node);
+      border: 1px solid var(--surface-card-border);
+      border-radius: 12px;
+      box-shadow: var(--surface-shadow-island);
+      padding: 12px;
+      z-index: 40;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 52px 轻透左轨（底段仅留系统状态铃与明暗切换） -->
+    <aside class="left-rail" aria-label="主导航">
+      <div class="flex flex-col items-center gap-2">
+        <div
+          class="w-8 h-8 rounded-[9px] flex items-center justify-center font-serif-title font-bold text-[15px]"
+          style="background: var(--accent-main); color: #fdfbf7;"
+          title="NeuroBook 编排沙盘"
+        >
+          书
+        </div>
+        <button
+          id="rail-btn-now"
+          class="rail-btn is-active"
+          type="button"
+          title="此刻 · 全仓蜂群图谱"
+          aria-label="此刻全仓蜂群图谱"
+        >
+          <span data-nb-icon="network" data-nb-icon-size="18"></span>
+        </button>
+        <button
+          id="rail-btn-w76"
+          class="rail-btn"
+          type="button"
+          title="w00076 编排全景"
+          aria-label="w00076 编排全景"
+        >
+          <span data-nb-icon="git-fork" data-nb-icon-size="18"></span>
+        </button>
+      </div>
+
+      <div class="flex flex-col items-center gap-2">
+        <button
+          id="btn-bell"
+          class="rail-btn"
+          type="button"
+          title="连接与同步状态"
+          aria-label="连接与同步状态"
+        >
+          <span data-nb-icon="bell" data-nb-icon-size="17"></span>
+          <span
+            id="bell-dot"
+            class="w-2 h-2 rounded-full absolute top-1.5 right-1.5"
+            style="background: var(--status-warning);"
+          ></span>
+        </button>
+        <button
+          id="btn-theme-toggle"
+          class="rail-btn"
+          type="button"
+          title="切换亮色宣纸 / 暗色纸墨"
+          aria-label="切换明暗主题"
+        >
+          <span id="theme-icon-wrap" data-nb-icon="moon" data-nb-icon-size="17"></span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 12px 圆角主宣纸浮岛 -->
+    <main class="paper-island">
+      <!-- 唯一 44px 单层岛头 -->
+      <header class="island-header">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-serif-title font-semibold text-[15px]" style="color: var(--text-main);">此刻</span>
+            <span id="header-live-badge" class="status-tag working tabular-nums">
+              <span class="status-dot working"></span>
+              <span>5 代理在动</span>
+            </span>
+          </div>
+
+          <span class="header-divider"></span>
+
+          <!-- 双画布作用域切换（无灰底槽浮动胶囊 ViewSwitch） -->
+          <div class="view-switch" role="tablist" aria-label="画布作用域">
+            <button
+              class="switch-pill is-active"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              data-scope="repo"
+            >
+              <span class="pill-icon" data-nb-icon="radar" data-nb-icon-size="14"></span>
+              <span class="pill-label" data-text="全仓此刻蜂群">全仓此刻蜂群</span>
+            </button>
+            <button
+              class="switch-pill"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-scope="w00076"
+            >
+              <span class="pill-icon" data-nb-icon="layers" data-nb-icon-size="14"></span>
+              <span class="pill-label" data-text="w00076 编排全景">w00076 编排全景</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- 三态模拟切换（无灰底槽浮动胶囊） -->
+          <div class="view-switch" role="group" aria-label="实时状态模拟">
+            <button
+              class="switch-pill is-active"
+              type="button"
+              data-sim="busy"
+            >
+              <span class="pill-icon" data-nb-icon="activity" data-nb-icon-size="13"></span>
+              <span class="pill-label" data-text="忙碌态">忙碌态</span>
+            </button>
+            <button
+              class="switch-pill"
+              type="button"
+              data-sim="idle"
+            >
+              <span class="pill-icon" data-nb-icon="coffee" data-nb-icon-size="13"></span>
+              <span class="pill-label" data-text="全员空闲">全员空闲</span>
+            </button>
+            <button
+              class="switch-pill"
+              type="button"
+              data-sim="offline"
+            >
+              <span class="pill-icon" data-nb-icon="wifi-off" data-nb-icon-size="13"></span>
+              <span class="pill-label" data-text="Orca 断开">Orca 断开</span>
+            </button>
+          </div>
+
+          <span class="header-divider"></span>
+
+          <!-- 轻量画布缩放适配 -->
+          <div class="flex items-center gap-0.5">
+            <button id="btn-zoom-out" class="icon-btn" type="button" title="缩小图谱" aria-label="缩小图谱">
+              <span data-nb-icon="zoom-out" data-nb-icon-size="14"></span>
+            </button>
+            <button id="btn-zoom-reset" class="icon-btn tabular-nums" type="button" title="恢复 100% 适配" style="min-width: 44px;">
+              100%
+            </button>
+            <button id="btn-zoom-in" class="icon-btn" type="button" title="放大图谱" aria-label="放大图谱">
+              <span data-nb-icon="zoom-in" data-nb-icon-size="14"></span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 主工作区：左侧自上而下活态蜂巢图谱 + 右侧无遮罩 L2 监视窗 -->
+      <div id="workspace-body" class="workspace-body">
+        <section id="graph-viewport" class="graph-viewport" aria-label="活态蜂群编排图谱">
+          <div id="state-banner-slot"></div>
+
+          <div class="graph-stage-wrap">
+            <div id="graph-stage" class="graph-stage">
+              <svg id="graph-svg-under" class="graph-svg-under" aria-hidden="true"></svg>
+              <div id="graph-content" class="graph-content-layer"></div>
+              <svg id="graph-svg-over" class="graph-svg-over" aria-hidden="true"></svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- 右侧无遮罩 L2 实况监视窗 -->
+        <aside id="inspector-pane" class="inspector-pane" aria-label="节点实况监视窗">
+          <div id="inspector-inner" class="inspector-inner"></div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- 左下铃铛连接状态轻浮层 -->
+  <div id="bell-popover" class="popover-panel hidden" role="status" aria-live="polite">
+    <div class="flex items-center justify-between mb-2">
+      <span class="font-semibold text-[13px]" style="color: var(--text-main);">连接与采集状态</span>
+      <button id="btn-close-bell" class="icon-btn" type="button" aria-label="关闭">
+        <span data-nb-icon="x" data-nb-icon-size="14"></span>
+      </button>
+    </div>
+    <div id="bell-popover-body" class="flex flex-col gap-2 text-[12px]" style="color: var(--text-secondary);"></div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. 真实采样数据模型（100% 人话、零假进度百分比、双作用域）
+      // ============================================================
+
+      const NODES = {
+        chief: {
+          id: "chief",
+          kind: "chief",
+          title: "NeuroBook Chief",
+          code: "neuro-book · master",
+          status: "working",
+          action: "统领 4 个专家团并行推进，盯紧 2 项待拍板评审",
+          duration: "本轮编排已运行 2h 14m",
+          freshness: "Orca 3 秒前 · git 5 秒前",
+          diffSummary: "跨团累计 44 文件",
+          branch: "master",
+          worktree: "/home/notnotype/CodeRepository/neuro-book",
+          tail: [
+            { time: "15:25:58", icon: "radio", text: "收到 Orca 心跳：5 个子代理在动，1 个静默提醒" },
+            { time: "15:25:55", icon: "git-branch", text: "扫查本地 git 工作树：t15 分支新增 24 文件改动" },
+            { time: "15:24:12", icon: "eye", text: "将工作流运行视图 R2（10 张 2× 实拍）路由至独立审计团" },
+            { time: "15:21:40", icon: "alert-triangle", text: "标记设定页 RPG 档案卡回归已 52 分钟无新动作" },
+            { time: "15:18:05", icon: "users", text: "为 w00076 / t05 派发席位 C，检查 WorkflowNodeInspector" },
+            { time: "15:11:22", icon: "check-circle-2", text: "确认扫榜与扮演页清零分段条已合入 master（+186 -142）" },
+            { time: "14:48:10", icon: "scale", text: "挂起工作流三形态 R1 选型，等待开发者在评审板答复" },
+            { time: "13:26:00", icon: "compass", text: "挂起设定景目录树拆分确认，等待开发者拍板范围" },
+          ],
+          files: [
+            {
+              path: ".agents/works/w00076-ui-overhaul/work.md",
+              adds: 18,
+              dels: 6,
+              hunk: [
+                { t: "hunk", s: "@@ -34,6 +34,12 @@ 专家团编排进度" },
+                { t: "ctx", s: "  - 团 A 写作与工作流还原：t05 席位 C 在动，S4-Workflow 已交稿" },
+                { t: "del", s: "- - 团 B 全站控件：t15 扫榜与扮演页待合入" },
+                { t: "add", s: "+ - 团 B 全站控件：扫榜与扮演页已合入 master；设置外观在改" },
+                { t: "add", s: "+ - 独立审计团：承接 S4-Workflow 与 S1-Writing 2× 视觉验收" },
+              ],
+            },
+          ],
+        },
+
+        "t05-seat-c": {
+          id: "t05-seat-c",
+          kind: "worker",
+          work: "w00076 / t05",
+          title: "工作流三形态 · 席位 C",
+          status: "working",
+          action: "在读 WorkflowNodeInspector.vue",
+          duration: "已跑 7m",
+          freshness: "20s 前",
+          diffSummary: "6 文件 +142 -38",
+          branch: "w76-t05-workflow-seat-c",
+          worktree: ".worktree/w76-t05-seat-c",
+          tail: [
+            { time: "15:25:41", icon: "file-text", text: "读取 WorkflowNodeInspector.vue，核对节点检视栏折叠逻辑" },
+            { time: "15:24:56", icon: "pen-line", text: "调整 WorkflowCanvasToolbar.vue，移除多余顶栏分隔线" },
+            { time: "15:23:18", icon: "pen-line", text: "补齐节点状态芯片的等宽数字对齐样式" },
+            { time: "15:21:44", icon: "terminal", text: "运行受影响单测：packages/nb-workflow-ui 通过 19/19" },
+            { time: "15:20:09", icon: "file-text", text: "对照 S4-Workflow R2 还原稿检查侧栏宽度 380px 断点" },
+            { time: "15:19:12", icon: "git-branch", text: "从 master 检出隔离工作树 w76-t05-seat-c" },
+            { time: "15:18:30", icon: "book-open", text: "加载 house-style.md 与工作流三形态选型边界" },
+            { time: "15:18:05", icon: "radio", text: "接受 Chief 派单：聚焦工作流三形态席位 C 细节收口" },
+          ],
+          files: [
+            {
+              path: "packages/nb-workflow-ui/src/WorkflowNodeInspector.vue",
+              adds: 68,
+              dels: 19,
+              hunk: [
+                { t: "hunk", s: "@@ -82,9 +82,14 @@ const activeTab = ref<'tail' | 'diff'>('tail')" },
+                { t: "ctx", s: "  <header class=\"inspector-header\">" },
+                { t: "del", s: "-   <OldBarSwitch v-model=\"activeTab\" :items=\"tabs\" />" },
+                { t: "add", s: "+   <ViewSwitch v-model=\"activeTab\" :items=\"tabs\" variant=\"floating\" />" },
+                { t: "add", s: "+   <span class=\"meta-duration tabular-nums\">{{ node.elapsedLabel }}</span>" },
+                { t: "ctx", s: "  </header>" },
+              ],
+            },
+            {
+              path: "packages/nb-workflow-ui/src/WorkflowCanvasToolbar.vue",
+              adds: 44,
+              dels: 11,
+              hunk: [
+                { t: "hunk", s: "@@ -14,7 +14,8 @@" },
+                { t: "del", s: "- .toolbar { height: 52px; padding: 0 18px; }" },
+                { t: "add", s: "+ .toolbar { height: 44px; border-bottom: 1px solid var(--divider); }" },
+              ],
+            },
+            {
+              path: "packages/nb-workflow-ui/src/graph/layout.ts",
+              adds: 30,
+              dels: 8,
+              hunk: [
+                { t: "hunk", s: "@@ -112,4 +112,9 @@ export function computeBranchPath(a: Point, b: Point)" },
+                { t: "ctx", s: "  const midY = Math.round(a.y + (b.y - a.y) * 0.48);" },
+                { t: "add", s: "+ const radius = Math.min(12, Math.abs(b.x - a.x) / 2);" },
+                { t: "add", s: "+ return buildRoundedOrthogonalPath(a, b, midY, radius);" },
+              ],
+            },
+          ],
+        },
+
+        "t08-rpg-card": {
+          id: "t08-rpg-card",
+          kind: "worker",
+          work: "w00076 / t08",
+          title: "设定页 RPG 档案卡回归",
+          status: "stale",
+          action: "等待命令输出",
+          duration: "已跑 58m",
+          freshness: "52 分钟无新动作",
+          diffSummary: "4 文件 +64 -29",
+          branch: "w76-t08-rpg-profile-regression",
+          worktree: ".worktree/w76-t08-rpg-card",
+          tail: [
+            { time: "14:33:50", icon: "clock", text: "命令 bun run test:e2e canon-rpg-card.spec.ts 无新输出已持续 52 分钟" },
+            { time: "14:33:12", icon: "terminal", text: "启动 Playwright 回归测试：设定页 RPG 档案卡亮暗态截图" },
+            { time: "14:31:45", icon: "pen-line", text: "修复 CanonProfileCard.vue 在窄屏下的属性标签换行错位" },
+            { time: "14:30:02", icon: "pen-line", text: "将档案卡主标题统一为衬线字体 --font-display" },
+            { time: "14:28:40", icon: "file-text", text: "检查设定条目属性渲染边界：缺失头像时的兜底占位" },
+            { time: "14:27:19", icon: "terminal", text: "运行单测 packages/nb-canon 通过 42/42" },
+            { time: "14:26:05", icon: "git-branch", text: "同步 master 最新提交并重新安装依赖" },
+            { time: "14:25:10", icon: "radio", text: "接受 Chief 派单：验证设定页 RPG 档案卡视觉回归" },
+          ],
+          files: [
+            {
+              path: "packages/neuro-book/src/views/canon/CanonProfileCard.vue",
+              adds: 41,
+              dels: 19,
+              hunk: [
+                { t: "hunk", s: "@@ -45,7 +45,9 @@" },
+                { t: "del", s: "- .card-title { font-size: 14px; font-weight: 400; }" },
+                { t: "add", s: "+ .card-title { font-family: var(--font-display); font-size: 16px; font-weight: 600; }" },
+                { t: "add", s: "+ .card-note { font-family: var(--font-emphasis); font-style: normal; }" },
+              ],
+            },
+            {
+              path: "packages/neuro-book/e2e/canon-rpg-card.spec.ts",
+              adds: 23,
+              dels: 10,
+              hunk: [
+                { t: "hunk", s: "@@ -18,4 +18,7 @@ test('设定页 RPG 档案卡在 1280 宽下不溢出', async ({ page }) => {" },
+                { t: "ctx", s: "  await page.setViewportSize({ width: 1280, height: 800 });" },
+                { t: "add", s: "+ await expect(page.getByTestId('rpg-card-grid')).toBeVisible();" },
+              ],
+            },
+          ],
+        },
+
+        "s4-workflow": {
+          id: "s4-workflow",
+          kind: "deliverable",
+          work: "w00076 / S4-Workflow",
+          title: "工作流运行视图 R2",
+          status: "review",
+          action: "已交稿待审 · 10 张 2× 实拍",
+          duration: "已交付 14m 前",
+          freshness: "送交独立审计团",
+          diffSummary: "10 张 2× 实拍 · 18 文件 +412 -198",
+          branch: "w76-s4-workflow-r2",
+          worktree: ".worktree/w76-s4-workflow",
+          thumb: "../assets/s4-real-agents-light.webp",
+          compareShots: [
+            {
+              id: "agents-light",
+              label: "代理运行 · 亮色",
+              real: "../assets/s4-real-agents-light.webp",
+              design: "../assets/s4-design-agents-light.webp",
+              note: "2× 实拍 vs 批准原稿：按 Space 0ms 瞬切核对节点层级、顶部无底槽切换与卡片阴影层次",
+            },
+            {
+              id: "agents-dark",
+              label: "代理运行 · 暗色",
+              real: "../assets/s4-real-agents-dark.webp",
+              design: "../assets/s4-design-agents-light.webp",
+              note: "暗色纸墨主题 2× 实拍（按 Space 与亮色原稿结构瞬切对齐）",
+            },
+            {
+              id: "world-light",
+              label: "世界工作流 · 亮色",
+              real: "../assets/s4-real-world-light.webp",
+              design: "../assets/s4-design-agents-light.webp",
+              note: "复杂多分支世界工作流 2× 实拍，核对连线密度与文字清晰度",
+            },
+          ],
+          tail: [
+            { time: "15:11:48", icon: "shield-check", text: "提交至独立审计团：等待 Gate 3 视觉还原与 10 项工程复核" },
+            { time: "15:10:22", icon: "image", text: "完成 10 张 2× 高清实拍采样（亮/暗双色板 + 1440/1280 视口）" },
+            { time: "15:08:05", icon: "check-circle-2", text: "12 锚点计算样式比对通过，最大偏差 <= 1px" },
+            { time: "15:04:19", icon: "terminal", text: "执行 check-ui-layout.mjs：零横向溢出、零意外位移" },
+            { time: "14:58:33", icon: "pen-line", text: "统一运行时间线节点的圆角与悬停微抬升阴影" },
+            { time: "14:51:12", icon: "pen-line", text: "替换旧版顶栏切换为 ViewSwitch 浮动胶囊" },
+            { time: "14:44:08", icon: "file-text", text: "导入 R2 融合清单中的状态动效矩阵（From -> To）" },
+            { time: "14:38:00", icon: "radio", text: "启动 S4-Workflow R2 实机还原构建" },
+          ],
+          files: [
+            {
+              path: "packages/nb-workflow-ui/src/WorkflowRunStage.vue",
+              adds: 214,
+              dels: 102,
+              hunk: [
+                { t: "hunk", s: "@@ -1,9 +1,11 @@ <template>" },
+                { t: "ctx", s: "  <div class=\"workflow-stage paper-surface\">" },
+                { t: "del", s: "-   <div class=\"legacy-toolbar bg-gray-100\">" },
+                { t: "add", s: "+   <header class=\"single-island-header\">" },
+                { t: "add", s: "+     <ViewSwitch v-model=\"lens\" :options=\"lensOptions\" />" },
+              ],
+            },
+            {
+              path: "packages/nb-workflow-ui/src/WorkflowEdgeLayer.vue",
+              adds: 118,
+              dels: 54,
+              hunk: [
+                { t: "hunk", s: "@@ -48,4 +48,8 @@" },
+                { t: "ctx", s: "  <path :d=\"edge.d\" class=\"edge-base\" />" },
+                { t: "add", s: "+ <path v-if=\"edge.active\" :d=\"edge.d\" class=\"edge-flow-pulse\" />" },
+              ],
+            },
+          ],
+        },
+
+        "s1-writing": {
+          id: "s1-writing",
+          kind: "deliverable",
+          work: "w00076 / S1-Writing",
+          title: "写作景：本章剧情与目录",
+          status: "review",
+          action: "已交稿待拆分 · 20 张 2× 实拍",
+          duration: "已交付 26m 前",
+          freshness: "待拆分后送审",
+          diffSummary: "20 张 2× 实拍 · 22 文件 +530 -241",
+          branch: "w76-s1-writing-scene",
+          worktree: ".worktree/w76-s1-writing",
+          thumb: "../assets/s1-real-scene-light.webp",
+          compareShots: [
+            {
+              id: "scene-light",
+              label: "写作景主界面 · 亮色",
+              real: "../assets/s1-real-scene-light.webp",
+              design: "../assets/s1-design-scene-light.webp",
+              note: "2× 实拍 vs 原稿：按 Space 0ms 瞬切核对章节目录留白、正文衬线行距与右栏剧情卡",
+            },
+          ],
+          tail: [
+            { time: "14:59:30", icon: "git-merge", text: "标记为待拆分合入：建议拆成目录树底座与剧情卡片两笔 PR" },
+            { time: "14:57:14", icon: "image", text: "采集 20 张 2× 实拍覆盖目录展开、空章、长标题与双栏态" },
+            { time: "14:53:40", icon: "check-circle-2", text: "正文与目录切换零跳动复测通过（0px 偏移）" },
+            { time: "14:49:18", icon: "pen-line", text: "优化本章剧情卡的卷章编号等宽对齐与楷体引文" },
+            { time: "14:42:50", icon: "pen-line", text: "去除左栏目录冗余分隔线，改用组间 2× 留白区分卷与章" },
+            { time: "14:35:04", icon: "terminal", text: "运行 packages/neuro-book 写作域单测通过 64/64" },
+            { time: "14:28:11", icon: "file-text", text: "核对 s1-design-scene-light 原稿的 52px 左轨与宣纸主岛" },
+            { time: "14:15:00", icon: "radio", text: "开工 S1-Writing 写作景实机还原" },
+          ],
+          files: [
+            {
+              path: "packages/neuro-book/src/views/writing/WritingSceneLayout.vue",
+              adds: 290,
+              dels: 138,
+              hunk: [
+                { t: "hunk", s: "@@ -22,6 +22,10 @@" },
+                { t: "del", s: "- <aside class=\"chapter-list legacy-sidebar\">" },
+                { t: "add", s: "+ <aside class=\"chapter-list tonal-sidebar\">" },
+                { t: "add", s: "+   <ChapterOutlineTree :items=\"chapters\" :gap-ratio=\"2\" />" },
+              ],
+            },
+            {
+              path: "packages/neuro-book/src/views/writing/ChapterPlotCard.vue",
+              adds: 148,
+              dels: 62,
+              hunk: [
+                { t: "hunk", s: "@@ -12,4 +12,7 @@" },
+                { t: "ctx", s: "  <h3 class=\"plot-heading font-display\">{{ chapter.title }}</h3>" },
+                { t: "add", s: "+ <p class=\"plot-quote font-emphasis\">{{ chapter.hook }}</p>" },
+              ],
+            },
+          ],
+        },
+
+        "t05-decision": {
+          id: "t05-decision",
+          kind: "decision",
+          work: "w00076 / t05",
+          title: "工作流三形态 R1 选型",
+          status: "decision",
+          action: "评审板待答 · 等了 38m",
+          duration: "已等 38m",
+          freshness: "需你拍板方向",
+          diffSummary: "3 席自由设计已上板",
+          branch: "nbdev 评审板",
+          worktree: "w00076 / t05 / workflow-r1",
+          tail: [
+            { time: "14:48:10", icon: "gavel", text: "评审板已就绪，等待开发者确认三形态融合主骨架" },
+            { time: "14:47:42", icon: "check-circle-2", text: "Gate 1 轻自检通过：三席均满足亮暗双色板与零溢出" },
+            { time: "14:45:19", icon: "layers", text: "席位 A/B/C 完成 0ms 同内容横屏对比装配" },
+            { time: "14:40:05", icon: "image", text: "上传 3 席实拍缩略图至 nbdev 产物库" },
+            { time: "14:32:18", icon: "sparkles", text: "席位 C 提交收口版本：强调树形分派与实时尾流" },
+            { time: "14:26:40", icon: "sparkles", text: "席位 B 提交收敛版本：强调时间线与审查聚焦" },
+            { time: "14:21:15", icon: "sparkles", text: "席位 A 提交方案：强调画布节点关系网" },
+            { time: "14:05:00", icon: "radio", text: "并行派发工作流三形态 R1 盲评 3 席" },
+          ],
+          files: [
+            {
+              path: ".agents/works/w00076-ui-overhaul/tasks/t05/decision-summary.md",
+              adds: 34,
+              dels: 0,
+              hunk: [
+                { t: "hunk", s: "@@ -1,0 +1,6 @@ 待拍板决策项" },
+                { t: "add", s: "+ 1. 主画布采用哪种空间范式作为 R2 融合主骨架" },
+                { t: "add", s: "+ 2. 侧栏检视窗是否默认保持无遮罩联动图谱" },
+                { t: "add", s: "+ 3. 已合入成果收口带的默认折叠高度" },
+              ],
+            },
+          ],
+        },
+
+        "t15-settings": {
+          id: "t15-settings",
+          kind: "worker",
+          work: "w00076 / t15",
+          title: "设置与外观停用分段条",
+          status: "working",
+          externalSwarm: true,
+          action: "在改 SettingsAppearanceView.vue",
+          duration: "已跑 11m",
+          freshness: "5s 前",
+          diffSummary: "24 文件 +103 -85",
+          branch: "w76-t15-remove-segmented",
+          worktree: ".worktree/w76-t15-settings",
+          tail: [
+            { time: "15:25:56", icon: "pen-line", text: "修改 SettingsAppearanceView.vue：主题选择改为独立 ChoiceGroup 选块" },
+            { time: "15:25:21", icon: "pen-line", text: "修改 SettingsFontPanel.vue：字号档位切换为无灰底槽 ViewSwitch" },
+            { time: "15:24:10", icon: "terminal", text: "扫查全仓剩余旧版分段条引用（剩余 2 处待清理）" },
+            { time: "15:22:48", icon: "pen-line", text: "修改 SettingsSyncView.vue：清理顶栏灰底槽并固定选项宽度" },
+            { time: "15:20:33", icon: "terminal", text: "运行 packages/nb-ui 组件单测：通过 88/88" },
+            { time: "15:18:19", icon: "file-text", text: "读取 house-style.md 确认 ViewSwitch 与 ChoiceGroup 选用边界" },
+            { time: "15:16:04", icon: "git-branch", text: "基于已合入的扫榜清零提交拉出新分支" },
+            { time: "15:15:00", icon: "radio", text: "编排外自由单兵启动：清零设置与外观页旧版分段条" },
+          ],
+          files: [
+            {
+              path: "packages/neuro-book/src/views/settings/SettingsAppearanceView.vue",
+              adds: 38,
+              dels: 31,
+              hunk: [
+                { t: "hunk", s: "@@ -41,8 +41,9 @@" },
+                { t: "del", s: "- <LegacyBarPicker v-model=\"appearance\" :options=\"themeOptions\" />" },
+                { t: "add", s: "+ <NbChoiceGroup v-model=\"appearance\" :options=\"themeOptions\" layout=\"row\" />" },
+                { t: "ctx", s: "  <p class=\"setting-hint\">跟随系统或手动锁定宣纸昼夜色板</p>" },
+              ],
+            },
+            {
+              path: "packages/neuro-book/src/views/settings/SettingsFontPanel.vue",
+              adds: 29,
+              dels: 24,
+              hunk: [
+                { t: "hunk", s: "@@ -19,6 +19,7 @@" },
+                { t: "del", s: "- <LegacyBarPicker v-model=\"scale\" :options=\"scales\" />" },
+                { t: "add", s: "+ <NbViewSwitch v-model=\"scale\" :options=\"scales\" />" },
+              ],
+            },
+          ],
+        },
+
+        "s2-canon-decision": {
+          id: "s2-canon-decision",
+          kind: "decision",
+          work: "w00076 / S2-Canon",
+          title: "设定景目录树拆分确认",
+          status: "decision",
+          action: "需确认拆分范围 · 等了 2h",
+          duration: "已等 2h",
+          freshness: "需你拍板拆分",
+          diffSummary: "2 套拆分方案待选",
+          branch: "nbdev 评审板",
+          worktree: "w00076 / S2-Canon",
+          tail: [
+            { time: "13:26:00", icon: "gavel", text: "提交设定景目录树拆分范围说明，等待开发者确认" },
+            { time: "13:24:12", icon: "file-text", text: "梳理设定分类：人物、势力、地点、器物与自定义词条" },
+            { time: "13:20:30", icon: "git-fork", text: "对比方案 A（按世界域拆分）与方案 B（按主线关联度分组）" },
+            { time: "13:15:18", icon: "check-circle-2", text: "确认拆分不会破坏 nb-canon 已有 SQLite 索引结构" },
+            { time: "13:09:44", icon: "file-text", text: "读取 S1-Writing 目录树组件接口以复用折叠逻辑" },
+            { time: "13:02:05", icon: "book-open", text: "复核设定景 Spec 中的目录排序与搜索过滤要求" },
+            { time: "12:55:22", icon: "compass", text: "识别单树 200+ 条目在 1280 高度下的滚动拥挤问题" },
+            { time: "12:48:00", icon: "radio", text: "进入 S2-Canon 目录树架构评审阶段" },
+          ],
+          files: [
+            {
+              path: ".agents/works/w00076-ui-overhaul/tasks/s2-canon/split-proposal.md",
+              adds: 46,
+              dels: 4,
+              hunk: [
+                { t: "hunk", s: "@@ -1,4 +1,9 @@ 设定景目录树拆分建议" },
+                { t: "add", s: "+ 建议拆为：基础实体树（人物/地点/器物）+ 剧情关系视图" },
+                { t: "add", s: "+ 避免在单侧栏里把 6 类条目和关系网塞成一层长列表" },
+              ],
+            },
+          ],
+        },
+
+        "t15-merged": {
+          id: "t15-merged",
+          kind: "merged",
+          work: "w00076 / t15",
+          title: "扫榜与扮演页清零分段条",
+          status: "merged",
+          action: "已合入 master · +186 -142",
+          duration: "1 小时前合入",
+          freshness: "master 已收录",
+          diffSummary: "14 文件 +186 -142",
+          branch: "master (d48c19a)",
+          worktree: "已清理工作树",
+          tail: [
+            { time: "14:22:18", icon: "git-merge", text: "快速合入 master（commit d48c19a），工作树已回收" },
+            { time: "14:20:04", icon: "check-circle-2", text: "受影响单测与 e2e 回归全部通过（0 失败）" },
+            { time: "14:16:33", icon: "shield-check", text: "Gate 3 视觉复核通过：零灰底槽残留、切换 0px 挪位" },
+            { time: "14:11:09", icon: "pen-line", text: "更新扫榜筛选条为带图标单行 FilterBar" },
+            { time: "14:04:51", icon: "pen-line", text: "替换角色扮演页视角切换为无底槽 ViewSwitch" },
+            { time: "13:58:20", icon: "terminal", text: "运行 governance:check 通过" },
+            { time: "13:50:12", icon: "file-text", text: "盘点扫榜与扮演页全部 7 处旧分段条控件" },
+            { time: "13:42:00", icon: "radio", text: "开始清零扫榜与扮演页旧版分段条" },
+          ],
+          files: [
+            {
+              path: "packages/neuro-book/src/views/discover/ChartFilterHeader.vue",
+              adds: 92,
+              dels: 74,
+              hunk: [
+                { t: "hunk", s: "@@ -8,7 +8,8 @@" },
+                { t: "del", s: "- <LegacyBarFilter v-model=\"rankType\" :items=\"rankTabs\" />" },
+                { t: "add", s: "+ <NbFilterBar v-model=\"rankType\" :items=\"rankTabs\" show-icons />" },
+              ],
+            },
+          ],
+        },
+
+        "w74-t03": {
+          id: "w74-t03",
+          kind: "worker",
+          work: "w00074 / t03",
+          title: "外部 Agent 并入统一选模型",
+          status: "working",
+          action: "正在跑单元测试",
+          duration: "已跑 9m",
+          freshness: "1m 前",
+          diffSummary: "11 文件 +218 -64",
+          branch: "w74-t03-external-agent-model",
+          worktree: ".worktree/w74-t03",
+          tail: [
+            { time: "15:24:58", icon: "terminal", text: "运行 bun run test:affected（packages/nb-models + nb-harness）" },
+            { time: "15:23:40", icon: "pen-line", text: "在 ModelPickerMenu.vue 中把外部 Agent 纳入统一模型选择列表" },
+            { time: "15:22:15", icon: "pen-line", text: "保持弹出菜单外框固定高度 444px，切换分组零跳动" },
+            { time: "15:20:42", icon: "pen-line", text: "补写外部 Agent 凭据缺失时的内联说明文案（不弹多余弹窗）" },
+            { time: "15:19:10", icon: "file-text", text: "复用 packages/nb-models 的角色默认选型顺序" },
+            { time: "15:18:02", icon: "terminal", text: "类型检查 bun run typecheck 通过" },
+            { time: "15:17:19", icon: "file-text", text: "复查 bot-delegates 通过稿菜单视觉与 30px 行高" },
+            { time: "15:16:30", icon: "radio", text: "接受 w00074 专项派单：统一外部 Agent 选模型入口" },
+          ],
+          files: [
+            {
+              path: "packages/nb-models/src/selector/resolveExternalAgent.ts",
+              adds: 112,
+              dels: 22,
+              hunk: [
+                { t: "hunk", s: "@@ -28,6 +28,11 @@ export function listSelectableModels(registry: ModelRegistry)" },
+                { t: "ctx", s: "  const builtIn = registry.listConfiguredProviders();" },
+                { t: "add", s: "+ const externalAgents = registry.listExternalAgents().map(toUnifiedEntry);" },
+                { t: "add", s: "+ return [...builtIn, ...externalAgents];" },
+              ],
+            },
+            {
+              path: "packages/nb-models/src/selector/resolveExternalAgent.test.ts",
+              adds: 68,
+              dels: 12,
+              hunk: [
+                { t: "hunk", s: "@@ -1,0 +1,6 @@" },
+                { t: "add", s: "+ test('外部 Agent 未配置密钥时保留可见并标明原因', () => {" },
+                { t: "add", s: "+   expect(item.disabledReason).toBe('未配置访问凭据');" },
+              ],
+            },
+          ],
+        },
+
+        "w22-t32": {
+          id: "w22-t32",
+          kind: "worker",
+          work: "w00022 / t32",
+          title: "评审板引用芯片悬浮高亮",
+          status: "working",
+          action: "在改 ArtifactFrame.vue",
+          duration: "已跑 7m",
+          freshness: "40s 前",
+          diffSummary: "3 文件 +21 -4",
+          branch: "w22-t32-chip-hover-highlight",
+          worktree: ".worktree/w22-t32",
+          tail: [
+            { time: "15:25:20", icon: "pen-line", text: "修改 ArtifactFrame.vue：悬浮引用芯片时经 postMessage 高亮画布目标" },
+            { time: "15:24:05", icon: "pen-line", text: "补齐暗色模式下的芯片高亮描边对比度（>= 3:1）" },
+            { time: "15:22:51", icon: "file-text", text: "检查 iframe 沙盒消息白名单，屏蔽未知 origin 事件" },
+            { time: "15:21:30", icon: "terminal", text: "运行 packages/dev-panel 单测通过 31/31" },
+            { time: "15:20:14", icon: "pen-line", text: "移除离开悬浮时的残留高亮定时锁" },
+            { time: "15:19:40", icon: "file-text", text: "阅读 ReviewBoardChip.vue 的芯片定位计算逻辑" },
+            { time: "15:19:02", icon: "git-branch", text: "检出工作树 w22-t32" },
+            { time: "15:18:45", icon: "radio", text: "接受 nbdev 面板工具团任务：补齐评审板引用芯片联动" },
+          ],
+          files: [
+            {
+              path: "packages/dev-panel/src/client/ArtifactFrame.vue",
+              adds: 16,
+              dels: 3,
+              hunk: [
+                { t: "hunk", s: "@@ -94,5 +94,9 @@ function onChipHover(refId: string | null) {" },
+                { t: "del", s: "- iframeRef.value?.contentWindow?.postMessage({ type: 'focus', refId }, '*');" },
+                { t: "add", s: "+ iframeRef.value?.contentWindow?.postMessage(" },
+                { t: "add", s: "+   { type: 'nbdev-highlight', refId }," },
+                { t: "add", s: "+   window.location.origin," },
+                { t: "add", s: "+ );" },
+              ],
+            },
+          ],
+        },
+
+        "gate3-audit": {
+          id: "gate3-audit",
+          kind: "audit",
+          work: "Gate 3 · 独立审查",
+          title: "视觉还原与 10 项工程复核",
+          status: "review",
+          action: "正在核对 S4-Workflow（10 张 2×）并等待 S1-Writing 拆分复审",
+          duration: "在审 2 份 · 已放行 1 份",
+          freshness: "独立非实现模型值守",
+          diffSummary: "承接 S4-Workflow · S1-Writing",
+          branch: "master 准入闸",
+          worktree: "只读独立审计",
+          compareShots: [
+            {
+              id: "audit-s4-light",
+              label: "S4 代理运行 · 亮色",
+              real: "../assets/s4-real-agents-light.webp",
+              design: "../assets/s4-design-agents-light.webp",
+              note: "独立审计重点样本 1：按 Space 0ms 瞬切对比 S4 实拍与批准原稿",
+            },
+            {
+              id: "audit-s1-light",
+              label: "S1 写作景 · 亮色",
+              real: "../assets/s1-real-scene-light.webp",
+              design: "../assets/s1-design-scene-light.webp",
+              note: "独立审计重点样本 2：按 Space 0ms 瞬切对比 S1 写作景实拍与批准原稿",
+            },
+          ],
+          tail: [
+            { time: "15:24:12", icon: "shield-check", text: "接收工作流运行视图 R2（10 张 2× 实拍），进入 12 锚点比对" },
+            { time: "15:11:22", icon: "git-merge", text: "放行扫榜与扮演页清零分段条合入 master" },
+            { time: "14:59:30", icon: "git-fork", text: "对写作景 S1-Writing 给出拆分合入建议，待拆分后复审" },
+            { time: "14:48:10", icon: "eye", text: "核验 0ms 横屏对比画布与亮暗两套宣纸令牌" },
+            { time: "14:20:00", icon: "check-circle-2", text: "确认所有受审提交均通过 10 项工程 UI 清单" },
+            { time: "13:55:00", icon: "scale", text: "检查反偷懒项：无扁平降级、无暗中删功能、无意外位移" },
+            { time: "13:30:00", icon: "file-text", text: "记录差异清单与待验证项，写入审计摘要" },
+            { time: "13:00:00", icon: "radio", text: "独立审计团上线就绪，监听各专家团交稿事件" },
+          ],
+          files: [
+            {
+              path: ".agents/works/w00076-ui-overhaul/audit-queue.md",
+              adds: 14,
+              dels: 2,
+              hunk: [
+                { t: "hunk", s: "@@ -1,4 +1,8 @@ Gate 3 待审队列" },
+                { t: "add", s: "+ [在审] S4-Workflow R2（10 张 2× 实拍）" },
+                { t: "add", s: "+ [待拆] S1-Writing（20 张 2× 实拍，待拆为两笔 PR）" },
+                { t: "ctx", s: "  [已过] t15 扫榜与扮演页清零分段条 -> master" },
+              ],
+            },
+          ],
+        },
+
+        "plan-primitives": {
+          id: "plan-primitives",
+          kind: "planned",
+          work: "w00076 · 待命计划",
+          title: "公共基础组件（前置）",
+          status: "planned",
+          action: "待命 · 统一 ViewSwitch / FilterBar 令牌收敛",
+          duration: "尚未派单",
+          freshness: "等 t15 清零收尾后启动",
+          diffSummary: "前置依赖节点",
+          branch: "待创建",
+          worktree: "尚未分配",
+          tail: [
+            { time: "计划中", icon: "clock", text: "等待 t15 设置与外观停用分段条合入后，收敛公共原语 API" },
+            { time: "前置项", icon: "layers", text: "为下游写作景、工作流景与查找景提供统一组件基座" },
+          ],
+          files: [],
+        },
+        "plan-causal": {
+          id: "plan-causal",
+          kind: "planned",
+          work: "w00076 · 待命计划",
+          title: "因果网与伏笔",
+          status: "planned",
+          action: "待命 · 依赖 S2-Canon 目录树拆分确认",
+          duration: "尚未派单",
+          freshness: "等待拍板解锁",
+          diffSummary: "计划节点",
+          branch: "待创建",
+          worktree: "尚未分配",
+          tail: [
+            { time: "计划中", icon: "clock", text: "等设定景目录树拆分拍板后，启动因果网与伏笔时间轴改造" },
+            { time: "关联项", icon: "git-branch", text: "复用 nb-canon 因果图与写作景右栏联动机制" },
+          ],
+          files: [],
+        },
+        "plan-sessions": {
+          id: "plan-sessions",
+          kind: "planned",
+          work: "w00076 · 待命计划",
+          title: "会话列表",
+          status: "planned",
+          action: "待命 · 依赖工作流三形态选型定稿",
+          duration: "尚未派单",
+          freshness: "等 t05 选型后开工",
+          diffSummary: "计划节点",
+          branch: "待创建",
+          worktree: "尚未分配",
+          tail: [
+            { time: "计划中", icon: "clock", text: "对齐 bot-delegates 通过稿的两层行信息结构与状态点" },
+            { time: "关联项", icon: "users", text: "承接 w00074 外部 Agent 选型入口" },
+          ],
+          files: [],
+        },
+        "plan-search": {
+          id: "plan-search",
+          kind: "planned",
+          work: "w00076 · 待命计划",
+          title: "查找与扫榜",
+          status: "planned",
+          action: "待命 · 接入新 FilterBar 与轻量检索浮层",
+          duration: "尚未派单",
+          freshness: "排队待开工",
+          diffSummary: "计划节点",
+          branch: "待创建",
+          worktree: "尚未分配",
+          tail: [
+            { time: "计划中", icon: "clock", text: "在 t15 扫榜页清零分段条基础上推进全站全局查找统一" },
+          ],
+          files: [],
+        },
+        "plan-rp": {
+          id: "plan-rp",
+          kind: "planned",
+          work: "w00076 · 待命计划",
+          title: "RP 与开书",
+          status: "planned",
+          action: "待命 · 角色扮演与新书引导页视觉对齐",
+          duration: "尚未派单",
+          freshness: "排队待开工",
+          diffSummary: "计划节点",
+          branch: "待创建",
+          worktree: "尚未分配",
+          tail: [
+            { time: "计划中", icon: "clock", text: "按 ide-nomodel 简洁节奏重整开书首屏与角色扮演页" },
+          ],
+          files: [],
+        },
+        "plan-shell": {
+          id: "plan-shell",
+          kind: "planned",
+          work: "w00076 · 待命计划",
+          title: "壳层合龙",
+          status: "planned",
+          action: "待命 · 汇合五大视图到唯一 52px 左轨宣纸壳",
+          duration: "尚未派单",
+          freshness: "等 S1 / S4 过审后合龙",
+          diffSummary: "汇合节点",
+          branch: "待创建",
+          worktree: "尚未分配",
+          tail: [
+            { time: "计划中", icon: "clock", text: "消除残余双顶栏，收口全站 52px 左轨与 44px 单层岛头" },
+          ],
+          files: [],
+        },
+        "plan-final": {
+          id: "plan-final",
+          kind: "planned",
+          work: "w00076 · 待命计划",
+          title: "全站终验",
+          status: "planned",
+          action: "待命 · 全站亮暗双色板与 2× 视觉总审计",
+          duration: "尚未派单",
+          freshness: "壳层合龙后触发",
+          diffSummary: "终点验收",
+          branch: "待创建",
+          worktree: "尚未分配",
+          tail: [
+            { time: "计划中", icon: "shield-check", text: "由独立审计团对全站所有主景执行最终 12 锚点与 10 项工程复核" },
+          ],
+          files: [],
+        },
+      };
+
+      const REPO_SQUADS = [
+        {
+          id: "squad-a",
+          name: "写作与工作流还原团",
+          workTag: "w00076",
+          role: "核心景还原 · 三形态探索 · 2× 交稿",
+          icon: "feather",
+          nodeIds: ["t05-seat-c", "t08-rpg-card", "s4-workflow", "s1-writing", "t05-decision"],
+        },
+        {
+          id: "squad-b",
+          name: "全站控件与设定整修团",
+          workTag: "w00076",
+          role: "清零旧分段条 · 设定拆分 · 已合入推进",
+          icon: "sliders-horizontal",
+          nodeIds: ["t15-settings", "s2-canon-decision", "t15-merged"],
+        },
+        {
+          id: "squad-c",
+          name: "外部 Agent 融合团",
+          workTag: "w00074",
+          role: "外部 Agent 纳入统一选模型",
+          icon: "cpu",
+          nodeIds: ["w74-t03"],
+        },
+        {
+          id: "squad-d",
+          name: "nbdev 面板工具团",
+          workTag: "w00022",
+          role: "评审板引用高亮与验收工具升级",
+          icon: "layout-grid",
+          nodeIds: ["w22-t32"],
+        },
+      ];
+
+      // w00076 编排全景：5 个专家团 + 独立审计团（3×2 指挥沙盘格局）
+      const W76_SQUADS = [
+        {
+          id: "w76-base",
+          name: "底座与公共原语团",
+          workTag: "前置底座",
+          role: "停用旧分段条 · 公共控件与令牌",
+          icon: "box",
+          nodeIds: ["t15-settings", "t15-merged", "plan-primitives"],
+        },
+        {
+          id: "w76-writing",
+          name: "写作与设定团",
+          workTag: "S1 / S2",
+          role: "写作景目录 · RPG 档案卡 · 设定拆分",
+          icon: "book-open",
+          nodeIds: ["s1-writing", "t08-rpg-card", "s2-canon-decision", "plan-causal"],
+        },
+        {
+          id: "w76-workflow",
+          name: "工作流与会话团",
+          workTag: "S4 / t05",
+          role: "工作流三形态 · 运行视图 R2 · 会话",
+          icon: "git-fork",
+          nodeIds: ["t05-seat-c", "s4-workflow", "t05-decision", "plan-sessions"],
+        },
+        {
+          id: "w76-discover",
+          name: "创新赛道与查找团",
+          workTag: "待命队列",
+          role: "全局查找 · 扫榜体验 · RP 与开书",
+          icon: "compass",
+          nodeIds: ["plan-search", "plan-rp"],
+        },
+        {
+          id: "w76-shell",
+          name: "壳层合龙团",
+          workTag: "终期汇合",
+          role: "主壳收口 · 全站 2× 终验放行",
+          icon: "layers",
+          nodeIds: ["plan-shell", "plan-final"],
+        },
+        {
+          id: "w76-audit",
+          name: "独立审计团 · Gate 3",
+          workTag: "质量准入",
+          role: "非实现模型独立视觉与 10 项工程复核",
+          icon: "shield-check",
+          isAudit: true,
+          nodeIds: ["gate3-audit"],
+        },
+      ];
+
+      const CROSS_EDGES = {
+        repo: [
+          {
+            id: "ce-s4-audit",
+            from: "s4-workflow",
+            to: "gate3-audit",
+            label: "送交独立审计",
+            tone: "review",
+            active: true,
+            route: "gutter-right-down",
+          },
+          {
+            id: "ce-s1-audit",
+            from: "s1-writing",
+            to: "gate3-audit",
+            label: "待拆分送审",
+            tone: "review",
+            active: false,
+            route: "outer-left-down",
+          },
+          {
+            id: "ce-t15-merge",
+            from: "t15-merged",
+            to: "gate3-audit",
+            label: "已过审合入",
+            tone: "merged",
+            active: false,
+            route: "direct-down",
+          },
+        ],
+        w00076: [
+          {
+            id: "w76-ce-s4-audit",
+            from: "s4-workflow",
+            to: "gate3-audit",
+            label: "送交独立审计",
+            tone: "review",
+            active: true,
+            route: "corridor",
+          },
+          {
+            id: "w76-ce-s1-audit",
+            from: "s1-writing",
+            to: "gate3-audit",
+            label: "待拆分送审",
+            tone: "review",
+            active: false,
+            route: "corridor",
+          },
+          {
+            id: "w76-ce-base-write",
+            from: "t15-merged",
+            to: "s1-writing",
+            label: "原语复用",
+            tone: "merged",
+            active: false,
+            route: "horizontal",
+          },
+          {
+            id: "w76-ce-s1-shell",
+            from: "s1-writing",
+            to: "plan-shell",
+            label: "汇入合龙",
+            tone: "soft",
+            active: false,
+            route: "corridor",
+          },
+        ],
+      };
+
+      // ============================================================
+      // 2. 应用状态
+      // ============================================================
+      const state = {
+        scope: "repo",
+        sim: "busy",
+        showPlanned: false,
+        selectedId: null,
+        hoveredId: null,
+        inspectorTab: "tail",
+        compareShotIdx: 0,
+        compareShowDesign: false,
+        spaceHolding: false,
+        expandedDiffs: {},
+        zoom: 1,
+        theme: "light",
+        bellOpen: false,
+      };
+
+      // ============================================================
+      // 3. DOM 引用
+      // ============================================================
+      const elWorkspace = document.getElementById("workspace-body");
+      const elViewport = document.getElementById("graph-viewport");
+      const elBannerSlot = document.getElementById("state-banner-slot");
+      const elGraphStage = document.getElementById("graph-stage");
+      const elGraphSvgUnder = document.getElementById("graph-svg-under");
+      const elGraphSvgOver = document.getElementById("graph-svg-over");
+      const elGraphContent = document.getElementById("graph-content");
+      const elInspectorPane = document.getElementById("inspector-pane");
+      const elInspectorInner = document.getElementById("inspector-inner");
+      const elHeaderBadge = document.getElementById("header-live-badge");
+      const elZoomReset = document.getElementById("btn-zoom-reset");
+      const elBellPopover = document.getElementById("bell-popover");
+      const elBellBody = document.getElementById("bell-popover-body");
+      const elBellDot = document.getElementById("bell-dot");
+      const elThemeIcon = document.getElementById("theme-icon-wrap");
+
+      // ============================================================
+      // 4. 三态派生函数
+      // ============================================================
+      function getEffectiveNode(node) {
+        if (!node) return null;
+        if (state.sim === "busy") return node;
+
+        if (state.sim === "idle") {
+          if (node.id === "chief") {
+            return {
+              ...node,
+              status: "planned",
+              action: "全员空闲待命 · 2 份已交稿待审 · 2 项等你拍板",
+              freshness: "Orca 2 秒前 · git 4 秒前",
+            };
+          }
+          if (node.status === "working" || node.status === "stale") {
+            return {
+              ...node,
+              status: "planned",
+              action: "空闲待命 · 上轮改动已暂存工作树",
+              freshness: "当前 0 在动",
+            };
+          }
+          return node;
+        }
+
+        if (state.sim === "offline") {
+          if (node.id === "chief") {
+            return {
+              ...node,
+              status: "offline",
+              action: "未连上 Orca · 保留 12 分钟前快照（本地 git 与评审板照常可用）",
+              freshness: "Orca 断开 · git 6 秒前",
+            };
+          }
+          if (node.status === "working" || node.status === "stale") {
+            return {
+              ...node,
+              status: "offline",
+              action: `12 分钟前快照：${node.action}`,
+              freshness: "Orca 断开",
+            };
+          }
+          return node;
+        }
+        return node;
+      }
+
+      function statusMeta(effStatus, originalNode) {
+        switch (effStatus) {
+          case "working":
+            return { label: "正在干活", dotClass: "working", tagClass: "working" };
+          case "stale":
+            return { label: "静默提醒", dotClass: "stale", tagClass: "stale" };
+          case "review":
+            return {
+              label: originalNode.id === "s1-writing" ? "已交稿待拆分" : originalNode.id === "gate3-audit" ? "独立在审" : "已交稿待审",
+              dotClass: "review",
+              tagClass: "review",
+            };
+          case "decision":
+            return { label: "等你拍板", dotClass: "decision", tagClass: "decision" };
+          case "merged":
+            return { label: "已合入 master", dotClass: "merged", tagClass: "merged" };
+          case "offline":
+            return { label: "离线快照", dotClass: "offline", tagClass: "planned" };
+          case "planned":
+          default:
+            return {
+              label: state.sim === "idle" && originalNode.kind === "worker" ? "空闲待命" : "待命计划",
+              dotClass: "planned",
+              tagClass: "planned",
+            };
+        }
+      }
+
+      function getCurrentSquads() {
+        return state.scope === "repo" ? REPO_SQUADS : W76_SQUADS;
+      }
+
+      function getVisibleNodeOrder() {
+        const order = ["chief"];
+        const squads = getCurrentSquads();
+        for (const sq of squads) {
+          for (const nid of sq.nodeIds) {
+            const n = NODES[nid];
+            if (!n) continue;
+            if (state.scope === "w00076" && n.kind === "planned" && !state.showPlanned && state.sim !== "idle") {
+              continue;
+            }
+            if (!order.includes(nid)) order.push(nid);
+          }
+        }
+        if (!order.includes("gate3-audit")) order.push("gate3-audit");
+        return order;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // ============================================================
+      // 5. 渲染岛头实时徽章与顶部状态提示条
+      // ============================================================
+      function renderHeaderAndBanner() {
+        if (state.sim === "busy") {
+          elHeaderBadge.className = "status-tag working tabular-nums";
+          elHeaderBadge.innerHTML = `<span class="status-dot working"></span><span>5 代理在动</span>`;
+          elBannerSlot.innerHTML = "";
+          elBellDot.style.background = "var(--status-warning)";
+        } else if (state.sim === "idle") {
+          elHeaderBadge.className = "status-tag planned tabular-nums";
+          elHeaderBadge.innerHTML = `<span class="status-dot planned"></span><span>全员空闲 · 0 在动</span>`;
+          elBannerSlot.innerHTML = `
+            <div class="idle-notice-bar">
+              <div class="flex items-center gap-2">
+                <span data-nb-icon="coffee" data-nb-icon-size="15" style="color: var(--accent-main);"></span>
+                <span>当前没有子代理在跑。画布聚焦展示 <strong>2 份刚交付 2× 实拍成果</strong>、<strong>2 项等你拍板</strong> 与各专家团待命蓝图。</span>
+              </div>
+              <button type="button" class="switch-pill" data-action="back-busy" style="background: var(--surface-node); box-shadow: var(--surface-shadow-pill);">
+                <span data-nb-icon="activity" data-nb-icon-size="13"></span>
+                <span>回到忙碌态</span>
+              </button>
+            </div>
+          `;
+          elBellDot.style.background = "var(--status-success)";
+        } else {
+          elHeaderBadge.className = "status-tag stale tabular-nums";
+          elHeaderBadge.innerHTML = `<span class="status-dot stale"></span><span>未连上 Orca</span>`;
+          elBannerSlot.innerHTML = `
+            <div class="offline-banner" role="alert">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span data-nb-icon="wifi-off" data-nb-icon-size="16" style="color: var(--status-warning); flex-shrink: 0;"></span>
+                <div class="min-w-0">
+                  <span class="font-semibold">未连上 Orca · 保留 12 分钟前快照</span>
+                  <span class="ml-2" style="color: var(--text-secondary);">实时代理动作暂停更新；本地 git 已交稿 2× 成果与 2 项待答评审板照常可查。</span>
+                </div>
+              </div>
+              <button type="button" class="switch-pill shrink-0" data-action="back-busy" style="background: var(--surface-node); box-shadow: var(--surface-shadow-pill);">
+                <span data-nb-icon="refresh-cw" data-nb-icon-size="13"></span>
+                <span>重连 Orca</span>
+              </button>
+            </div>
+          `;
+          elBellDot.style.background = "var(--status-danger)";
+        }
+
+        document.getElementById("rail-btn-now").classList.toggle("is-active", state.scope === "repo");
+        document.getElementById("rail-btn-w76").classList.toggle("is-active", state.scope === "w00076");
+
+        document.querySelectorAll("[data-scope]").forEach((btn) => {
+          const active = btn.getAttribute("data-scope") === state.scope;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", active ? "true" : "false");
+        });
+
+        document.querySelectorAll("[data-sim]").forEach((btn) => {
+          const active = btn.getAttribute("data-sim") === state.sim;
+          btn.classList.toggle("is-active", active);
+        });
+
+        elBellBody.innerHTML = `
+          <div class="flex items-center justify-between py-1 border-b" style="border-color: var(--divider);">
+            <span>Orca 编排通道</span>
+            <span class="tabular-nums font-medium" style="color: ${state.sim === "offline" ? "var(--status-warning)" : "var(--status-success)"};">
+              ${state.sim === "offline" ? "断开（12 分钟前快照）" : "在线 · 3 秒前同步"}
+            </span>
+          </div>
+          <div class="flex items-center justify-between py-1 border-b" style="border-color: var(--divider);">
+            <span>本地 git 工作树</span>
+            <span class="tabular-nums font-medium" style="color: var(--status-success);">正常 · 5 秒前扫描</span>
+          </div>
+          <div class="flex items-center justify-between py-1">
+            <span>待答评审板</span>
+            <span class="tabular-nums font-medium" style="color: var(--status-warning);">2 项等你拍板</span>
+          </div>
+        `;
+      }
+
+      // ============================================================
+      // 6. 渲染自上而下活态蜂巢图谱
+      // ============================================================
+      function renderNodeCardHtml(nodeId) {
+        const raw = NODES[nodeId];
+        const eff = getEffectiveNode(raw);
+        const meta = statusMeta(eff.status, raw);
+        const isSelected = state.selectedId === nodeId;
+
+        const extraClasses = [
+          isSelected ? "is-selected" : "",
+          raw.kind === "planned" ? "is-planned" : "",
+          raw.kind === "decision" ? "is-decision" : "",
+          eff.status === "stale" ? "is-stale" : "",
+        ].filter(Boolean).join(" ");
+
+        const thumbHtml = raw.thumb
+          ? `
+            <div class="node-thumb-wrap">
+              <img src="${raw.thumb}" alt="${escapeHtml(raw.title)} 2× 实拍预览" loading="eager" />
+              <span class="thumb-pill tabular-nums">2× 实拍 · Space 瞬切</span>
+            </div>
+          `
+          : "";
+
+        const externalBadge = raw.externalSwarm
+          ? `<span class="status-tag external">编排外活跃</span>`
+          : "";
+
+        const staleWarnText = eff.status === "stale"
+          ? `<span class="font-medium tabular-nums" style="color: var(--status-warning);">${escapeHtml(eff.freshness)}</span>`
+          : `<span class="tabular-nums" style="color: var(--text-muted);">${escapeHtml(eff.duration)} · ${escapeHtml(eff.freshness)}</span>`;
+
+        return `
+          <button
+            type="button"
+            class="node-card ${extraClasses}"
+            data-node-id="${nodeId}"
+            id="node-${nodeId}"
+            aria-pressed="${isSelected ? "true" : "false"}"
+          >
+            <div class="flex items-start justify-between gap-1.5 w-full">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="status-dot ${meta.dotClass}"></span>
+                <span class="font-semibold text-[12.5px] leading-snug truncate" style="color: var(--text-main);" title="${escapeHtml(raw.title)}">
+                  ${escapeHtml(raw.title)}
+                </span>
+              </div>
+              <span class="status-tag ${meta.tagClass} shrink-0">${meta.label}</span>
+            </div>
+
+            <div class="text-[12px] leading-snug" style="color: var(--text-secondary);">
+              ${escapeHtml(eff.action)}
+            </div>
+
+            ${thumbHtml}
+
+            <div class="flex items-center justify-between gap-1.5 w-full pt-0.5 text-[11px] flex-wrap">
+              ${staleWarnText}
+              <div class="flex items-center gap-1">
+                ${externalBadge}
+                <span class="tabular-nums font-medium" style="color: var(--text-muted);">${escapeHtml(raw.work)}</span>
+              </div>
+            </div>
+            ${
+              raw.kind === "worker" || raw.kind === "merged" || raw.kind === "audit"
+                ? `<div class="text-[11px] tabular-nums" style="color: var(--text-muted);">${escapeHtml(raw.diffSummary)}</div>`
+                : ""
+            }
+          </button>
+        `;
+      }
+
+      function renderSquadHtml(squad) {
+        const effNodes = squad.nodeIds.map((id) => ({ raw: NODES[id], eff: getEffectiveNode(NODES[id]) }));
+        const activeCount = effNodes.filter((x) => x.eff.status === "working").length;
+        const staleCount = effNodes.filter((x) => x.eff.status === "stale").length;
+        const reviewCount = effNodes.filter((x) => x.raw.kind === "deliverable" || x.raw.kind === "audit").length;
+        const decisionCount = effNodes.filter((x) => x.raw.kind === "decision").length;
+
+        const visibleIds = [];
+        const hiddenPlannedIds = [];
+        for (const id of squad.nodeIds) {
+          const n = NODES[id];
+          if (state.scope === "w00076" && n.kind === "planned" && !state.showPlanned && state.sim !== "idle") {
+            hiddenPlannedIds.push(id);
+          } else {
+            visibleIds.push(id);
+          }
+        }
+
+        const summaryParts = [];
+        if (squad.isAudit) {
+          summaryParts.push(`<span style="color: var(--accent-main);">2 份在审 · 1 份已放行</span>`);
+        } else {
+          if (activeCount > 0) summaryParts.push(`<span style="color: var(--status-success);">${activeCount} 在动</span>`);
+          if (staleCount > 0) summaryParts.push(`<span style="color: var(--status-warning);">${staleCount} 静默</span>`);
+          if (reviewCount > 0) summaryParts.push(`<span style="color: var(--status-info);">${reviewCount} 已交稿</span>`);
+          if (decisionCount > 0) summaryParts.push(`<span style="color: var(--status-warning);">${decisionCount} 待拍板</span>`);
+          if (summaryParts.length === 0) summaryParts.push(`<span style="color: var(--text-muted);">待命蓝图</span>`);
+        }
+
+        const squadSelected = state.selectedId === squad.nodeIds[0];
+
+        const plannedCollapseChip = hiddenPlannedIds.length > 0
+          ? `
+            <button
+              type="button"
+              class="node-card is-planned"
+              data-action="toggle-planned"
+              style="padding: 7px 10px;"
+            >
+              <div class="flex items-center justify-between w-full text-[12px]" style="color: var(--text-secondary);">
+                <span class="flex items-center gap-1.5">
+                  <span data-nb-icon="plus-circle" data-nb-icon-size="13" style="color: var(--text-muted);"></span>
+                  <span>+${hiddenPlannedIds.length} 项待命计划</span>
+                </span>
+                <span class="text-[11px]" style="color: var(--accent-main);">展开</span>
+              </div>
+            </button>
+          `
+          : "";
+
+        return `
+          <div class="squad-column ${squad.isAudit ? "is-audit-squad" : ""}" id="squad-${squad.id}" data-squad-id="${squad.id}">
+            <button
+              type="button"
+              class="squad-head-btn ${squadSelected ? "is-selected" : ""}"
+              id="squad-head-${squad.id}"
+              data-squad-select="${squad.id}"
+            >
+              <div class="flex items-center justify-between gap-1.5 w-full">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span data-nb-icon="${squad.icon}" data-nb-icon-size="14" style="color: var(--accent-main); flex-shrink: 0;"></span>
+                  <span class="font-semibold text-[13px] truncate" style="color: var(--text-main);">${escapeHtml(squad.name)}</span>
+                </div>
+                <span class="text-[11px] tabular-nums shrink-0 px-1.5 py-0.5 rounded-md" style="background: var(--badge-muted-bg); color: var(--text-secondary);">
+                  ${escapeHtml(squad.workTag)}
+                </span>
+              </div>
+              <div class="text-[11.5px] truncate w-full" style="color: var(--text-muted);">${escapeHtml(squad.role)}</div>
+              <div class="flex items-center gap-2 text-[11px] font-medium tabular-nums pt-0.5">
+                ${summaryParts.join('<span style="color: var(--text-muted);">·</span>')}
+              </div>
+            </button>
+
+            <div class="squad-children" id="squad-children-${squad.id}">
+              ${visibleIds.map(renderNodeCardHtml).join("")}
+              ${plannedCollapseChip}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderGraph() {
+        const chiefEff = getEffectiveNode(NODES.chief);
+        const chiefMeta = statusMeta(chiefEff.status, NODES.chief);
+        const squads = getCurrentSquads();
+        const colsClass = state.scope === "repo" ? "cols-4" : "cols-3";
+
+        const chiefHeading = state.scope === "repo" ? "NeuroBook Chief" : "w00076 界面大修总编排";
+        const chiefSub = state.scope === "repo"
+          ? `${chiefEff.freshness}`
+          : `由 NeuroBook Chief 统领 · 5 专家团 + 独立审计团`;
+        const chiefTag = state.sim === "busy"
+          ? (state.scope === "repo" ? "4 团并行" : "5 团 + 审计")
+          : chiefMeta.label;
+
+        const plannedCount = Object.values(NODES).filter((n) => n.kind === "planned").length;
+        const plannedExpandedNow = state.showPlanned || state.sim === "idle";
+
+        // repo 作用域下底部收口带放独立审计合流枢纽；w00076 作用域下独立审计团已升格为中层指挥岛，底部聚焦已合入 master 与待命开关
+        const auditHubFooterHtml = state.scope === "repo"
+          ? `
+            <button
+              type="button"
+              id="node-gate3-audit"
+              class="audit-hub-chip ${state.selectedId === "gate3-audit" ? "is-selected" : ""}"
+              data-node-id="gate3-audit"
+            >
+              <span data-nb-icon="shield-check" data-nb-icon-size="16" style="color: var(--accent-main);"></span>
+              <div class="text-left">
+                <div class="text-[12.5px] font-semibold leading-tight" style="color: var(--text-main);">独立审计团 · Gate 3</div>
+                <div class="text-[11px] tabular-nums" style="color: var(--text-muted);">承接 S4-Workflow · S1-Writing（30 张 2× 实拍）</div>
+              </div>
+            </button>
+            <span class="header-divider"></span>
+          `
+          : "";
+
+        elGraphContent.innerHTML = `
+          <!-- L0 顶层：总指挥 + 右侧紧贴决策闸门 -->
+          <div class="l0-row">
+            <div
+              id="node-chief"
+              class="chief-node ${state.selectedId === "chief" ? "is-selected" : ""}"
+              role="button"
+              tabindex="0"
+              data-node-id="chief"
+            >
+              <div class="chief-emblem">
+                <span data-nb-icon="network" data-nb-icon-size="19"></span>
+              </div>
+              <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="font-serif-title font-bold text-[15px]" style="color: var(--text-main);">${chiefHeading}</span>
+                  <span class="status-tag ${chiefMeta.tagClass}">
+                    <span class="status-dot ${chiefMeta.dotClass}"></span>
+                    <span>${chiefTag}</span>
+                  </span>
+                </div>
+                <div class="text-[12px] truncate" style="color: var(--text-secondary);">${escapeHtml(chiefEff.action)}</div>
+                <div class="text-[11px] tabular-nums" style="color: var(--text-muted);">${escapeHtml(chiefSub)}</div>
+              </div>
+            </div>
+
+            <div id="decision-gate-box" class="decision-gate" aria-label="等你拍板决策闸门">
+              <div class="flex items-center gap-1.5 pr-1">
+                <span class="status-dot decision"></span>
+                <span class="font-semibold text-[12.5px] whitespace-nowrap" style="color: var(--status-warning);">等你拍板 (2)</span>
+              </div>
+              <button
+                type="button"
+                class="decision-chip ${state.selectedId === "t05-decision" ? "is-selected" : ""}"
+                data-node-id="t05-decision"
+              >
+                <span>工作流 R1 选型</span>
+                <span class="tabular-nums text-[11px]" style="color: var(--status-warning);">38m</span>
+              </button>
+              <button
+                type="button"
+                class="decision-chip ${state.selectedId === "s2-canon-decision" ? "is-selected" : ""}"
+                data-node-id="s2-canon-decision"
+              >
+                <span>设定目录树拆分</span>
+                <span class="tabular-nums text-[11px]" style="color: var(--status-warning);">2h</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- L1 中层：横向并列专家团指挥岛 + L2 裂变子代理 -->
+          <div class="l1-squads-grid ${colsClass}" id="squads-grid">
+            ${squads.map(renderSquadHtml).join("")}
+          </div>
+
+          <!-- L3 底部轻量收口带：成果汇总 + 展开/收起 7 项待命计划开关 -->
+          <div class="l3-footer-band" id="l3-footer-band">
+            <div class="flex items-center gap-3 flex-wrap">
+              ${auditHubFooterHtml}
+              <button
+                type="button"
+                class="flex items-center gap-2 text-left px-2 py-1 rounded-lg hover:bg-[var(--bg-hover)] transition-colors cursor-pointer border-0 bg-transparent"
+                data-node-id="t15-merged"
+              >
+                <span data-nb-icon="git-merge" data-nb-icon-size="15" style="color: var(--status-success);"></span>
+                <div>
+                  <div class="text-[12px] font-medium" style="color: var(--text-main);">
+                    已合入 master：<span class="font-semibold">扫榜与扮演页清零分段条</span>
+                  </div>
+                  <div class="text-[11px] tabular-nums" style="color: var(--text-muted);">1 小时前 · 14 文件 +186 -142</div>
+                </div>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              ${
+                state.scope === "w00076"
+                  ? `
+                    <button
+                      type="button"
+                      class="switch-pill"
+                      data-action="toggle-planned"
+                      style="background: var(--surface-node); box-shadow: var(--surface-shadow-pill);"
+                    >
+                      <span data-nb-icon="${plannedExpandedNow ? "chevron-up" : "chevron-down"}" data-nb-icon-size="14"></span>
+                      <span>${plannedExpandedNow ? `收起 ${plannedCount} 项待命计划` : `展开 ${plannedCount} 项待命计划`}</span>
+                    </button>
+                  `
+                  : `
+                    <button
+                      type="button"
+                      class="switch-pill"
+                      data-action="open-w76-planned"
+                      style="background: var(--surface-node); box-shadow: var(--surface-shadow-pill);"
+                    >
+                      <span data-nb-icon="layers" data-nb-icon-size="14" style="color: var(--accent-main);"></span>
+                      <span>展开 ${plannedCount} 项待命计划（切至 w00076 全景）</span>
+                    </button>
+                  `
+              }
+            </div>
+          </div>
+        `;
+
+        if (window.nbdevIcons) window.nbdevIcons.render(elGraphContent);
+        scheduleDrawEdges();
+      }
+
+      // ============================================================
+      // 7. 动态 DOM 坐标测量与双层 SVG 活态连线引擎（零错位、沿通道走线）
+      // ============================================================
+      let edgeRaf = 0;
+      function scheduleDrawEdges() {
+        if (edgeRaf) cancelAnimationFrame(edgeRaf);
+        edgeRaf = requestAnimationFrame(() => {
+          edgeRaf = 0;
+          drawEdges();
+        });
+      }
+
+      function getRelRect(el, stageRect, scale) {
+        const r = el.getBoundingClientRect();
+        return {
+          left: (r.left - stageRect.left) / scale,
+          right: (r.right - stageRect.left) / scale,
+          top: (r.top - stageRect.top) / scale,
+          bottom: (r.bottom - stageRect.top) / scale,
+          width: r.width / scale,
+          height: r.height / scale,
+          cx: (r.left - stageRect.left + r.width / 2) / scale,
+          cy: (r.top - stageRect.top + r.height / 2) / scale,
+        };
+      }
+
+      function roundedBusPath(x1, y1, x2, y2, busY) {
+        const dx = x2 - x1;
+        if (Math.abs(dx) < 2) {
+          return `M ${x1} ${y1} L ${x2} ${y2}`;
+        }
+        const dir = dx > 0 ? 1 : -1;
+        const r = Math.min(10, Math.abs(dx) / 2, Math.abs(busY - y1), Math.abs(y2 - busY));
+        return [
+          `M ${x1} ${y1}`,
+          `L ${x1} ${busY - r}`,
+          `Q ${x1} ${busY} ${x1 + dir * r} ${busY}`,
+          `L ${x2 - dir * r} ${busY}`,
+          `Q ${x2} ${busY} ${x2} ${busY + r}`,
+          `L ${x2} ${y2}`,
+        ].join(" ");
+      }
+
+      function drawEdges() {
+        const stageRect = elGraphStage.getBoundingClientRect();
+        const scale = state.zoom || 1;
+        const w = stageRect.width / scale;
+        const h = stageRect.height / scale;
+        const vb = `0 0 ${Math.max(1, w)} ${Math.max(1, h)}`;
+        elGraphSvgUnder.setAttribute("viewBox", vb);
+        elGraphSvgOver.setAttribute("viewBox", vb);
+
+        const chiefEl = document.getElementById("node-chief");
+        if (!chiefEl) return;
+        const chiefRect = getRelRect(chiefEl, stageRect, scale);
+
+        const isBusy = state.sim === "busy";
+        const isOffline = state.sim === "offline";
+        const focusId = state.hoveredId || state.selectedId;
+
+        const underParts = [];
+        const overParts = [
+          `
+          <defs>
+            <marker id="arrow-review" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-review)" />
+            </marker>
+            <marker id="arrow-active" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-active)" />
+            </marker>
+            <marker id="arrow-merged" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-merged)" />
+            </marker>
+            <marker id="arrow-soft" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 1 2 L 8 5 L 1 8 z" fill="var(--edge-base)" />
+            </marker>
+          </defs>
+          `,
+        ];
+
+        // 1) L0 Chief -> 右侧决策闸门水平引导线
+        const gateEl = document.getElementById("decision-gate-box");
+        if (gateEl) {
+          const gateRect = getRelRect(gateEl, stageRect, scale);
+          if (gateRect.left > chiefRect.right + 4 && Math.abs(gateRect.cy - chiefRect.cy) < 40) {
+            const dGate = `M ${chiefRect.right} ${chiefRect.cy} L ${gateRect.left} ${gateRect.cy}`;
+            underParts.push(
+              `<path d="${dGate}" class="edge-path" stroke="var(--edge-review)" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.86" />`
+            );
+          }
+        }
+
+        // 2) L0 Chief -> L1 各专家团顶中点（圆角分叉总线）
+        const squads = getCurrentSquads();
+        const squadRects = [];
+        for (const sq of squads) {
+          const sqEl = document.getElementById(`squad-${sq.id}`);
+          if (!sqEl) continue;
+          const r = getRelRect(sqEl, stageRect, scale);
+          const hasActive = sq.nodeIds.some((nid) => getEffectiveNode(NODES[nid])?.status === "working");
+          squadRects.push({ sq, rect: r, hasActive });
+        }
+
+        const topRowY = squadRects.length > 0 ? Math.min(...squadRects.map((x) => x.rect.top)) : chiefRect.bottom + 32;
+        const busY = Math.round(chiefRect.bottom + (topRowY - chiefRect.bottom) * 0.52);
+
+        // 找到第一排底边，用于第二排专家团的走廊分叉
+        const firstRowItems = squadRects.filter((x) => x.rect.top <= topRowY + 40);
+        const firstRowMaxBottom = firstRowItems.length > 0 ? Math.max(...firstRowItems.map((x) => x.rect.bottom)) : topRowY + 200;
+
+        for (const item of squadRects) {
+          const isSecondRow = item.rect.top > topRowY + 40;
+          if (!isSecondRow) {
+            const d = roundedBusPath(chiefRect.cx, chiefRect.bottom, item.rect.cx, item.rect.top, busY);
+            const stroke = item.hasActive && isBusy ? "var(--edge-active)" : "var(--edge-base)";
+            const width = item.hasActive && isBusy ? 1.8 : 1.3;
+            const dash = isOffline ? 'stroke-dasharray="4 4"' : "";
+
+            underParts.push(
+              `<path d="${d}" class="edge-path" stroke="${stroke}" stroke-width="${width}" ${dash} opacity="${focusId && focusId !== "chief" ? 0.42 : 0.88}" />`
+            );
+            if (item.hasActive && isBusy) {
+              underParts.push(`<path d="${d}" class="edge-flow" stroke="var(--status-success)" stroke-width="2.1" opacity="0.9" />`);
+            }
+          } else {
+            // 第二排指挥岛（如 w00076 的推进团与独立审计团）：在排间走廊里用轻柔连接线标明由上排承接
+            const corridorY = Math.round(firstRowMaxBottom + (item.rect.top - firstRowMaxBottom) * 0.46);
+            const dRow2 = `M ${item.rect.cx} ${corridorY} L ${item.rect.cx} ${item.rect.top}`;
+            underParts.push(
+              `<path d="${dRow2}" class="edge-path" stroke="${item.sq.isAudit ? "var(--edge-active)" : "var(--edge-soft)"}" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.7" />`
+            );
+          }
+
+          // 3) 团内树形裂变连线
+          const childrenContainer = document.getElementById(`squad-children-${item.sq.id}`);
+          const headEl = document.getElementById(`squad-head-${item.sq.id}`);
+          if (childrenContainer && headEl) {
+            const headRect = getRelRect(headEl, stageRect, scale);
+            const childCards = Array.from(childrenContainer.children);
+            if (childCards.length > 0) {
+              const trunkX = Math.round(item.rect.left + 15);
+              const startY = Math.round(headRect.bottom);
+              const cardRects = childCards.map((c) => ({
+                el: c,
+                id: c.getAttribute("data-node-id"),
+                rect: getRelRect(c, stageRect, scale),
+              }));
+              const lastCy = Math.round(cardRects[cardRects.length - 1].rect.cy);
+
+              underParts.push(
+                `<path d="M ${trunkX} ${startY} L ${trunkX} ${lastCy}" class="edge-path" stroke="var(--edge-soft)" stroke-width="1.35" />`
+              );
+
+              for (const cr of cardRects) {
+                const eff = cr.id ? getEffectiveNode(NODES[cr.id]) : null;
+                const branchY = Math.round(cr.rect.cy);
+                const endX = Math.round(cr.rect.left);
+                const branchD = `M ${trunkX} ${Math.max(startY, branchY - 7)} Q ${trunkX} ${branchY} ${trunkX + 6} ${branchY} L ${endX} ${branchY}`;
+                const bStroke = eff && eff.status === "working" && isBusy
+                  ? "var(--edge-active)"
+                  : eff && (eff.status === "decision" || eff.status === "stale")
+                    ? "var(--edge-review)"
+                    : "var(--edge-soft)";
+                underParts.push(`<path d="${branchD}" class="edge-path" stroke="${bStroke}" stroke-width="1.4" />`);
+              }
+            }
+          }
+        }
+
+        // 4) 跨团审查与依赖弧线（走列间通道与排间走廊，绘制在顶层 SVG 零遮挡）
+        const crossList = CROSS_EDGES[state.scope] || [];
+        const squadsGridEl = document.getElementById("squads-grid");
+        const gridRect = squadsGridEl ? getRelRect(squadsGridEl, stageRect, scale) : null;
+
+        crossList.forEach((edge, idx) => {
+          const fromEl = document.getElementById(`node-${edge.from}`);
+          const toEl = document.getElementById(`node-${edge.to}`);
+          if (!fromEl || !toEl) return;
+
+          const a = getRelRect(fromEl, stageRect, scale);
+          const b = getRelRect(toEl, stageRect, scale);
+
+          const isFocused = focusId === edge.from || focusId === edge.to;
+          const isHighlighted = !focusId || isFocused;
+          const opacity = isFocused ? 0.98 : isHighlighted ? 0.78 : 0.14;
+
+          let d = "";
+          let labelX = 0;
+          let labelY = 0;
+
+          if (edge.route === "gutter-right-down") {
+            // 从节点右缘进入列间通道，垂直下行至底部走廊，再弯入审计枢纽顶边
+            const gutterX = Math.round(a.right + 19);
+            const corridorY = gridRect ? Math.round(gridRect.bottom + 13) : Math.round(b.top - 14);
+            const sx = a.right;
+            const sy = a.cy;
+            const ex = b.cx + 12;
+            const ey = b.top - 2;
+            d = [
+              `M ${sx} ${sy}`,
+              `Q ${gutterX} ${sy} ${gutterX} ${sy + 12}`,
+              `L ${gutterX} ${corridorY - 10}`,
+              `Q ${gutterX} ${corridorY} ${gutterX - (gutterX > ex ? 10 : -10)} ${corridorY}`,
+              `L ${ex + (gutterX > ex ? 10 : -10)} ${corridorY}`,
+              `Q ${ex} ${corridorY} ${ex} ${corridorY + 8}`,
+              `L ${ex} ${ey}`,
+            ].join(" ");
+            labelX = (gutterX + ex) / 2;
+            labelY = corridorY;
+          } else if (edge.route === "outer-left-down") {
+            // 从左外缘顺下行入审计枢纽左顶边，绝不横穿下方卡片
+            const outerX = Math.max(4, Math.round(a.left - 24));
+            const corridorY = gridRect ? Math.round(gridRect.bottom + 20) : Math.round(b.top - 8);
+            const sx = a.left;
+            const sy = a.cy;
+            const ex = b.cx - 26;
+            const ey = b.top - 2;
+            d = [
+              `M ${sx} ${sy}`,
+              `Q ${outerX} ${sy} ${outerX} ${sy + 12}`,
+              `L ${outerX} ${corridorY - 10}`,
+              `Q ${outerX} ${corridorY} ${outerX + 10} ${corridorY}`,
+              `L ${ex - 10} ${corridorY}`,
+              `Q ${ex} ${corridorY} ${ex} ${corridorY + 8}`,
+              `L ${ex} ${ey}`,
+            ].join(" ");
+            labelX = Math.round((outerX + ex) / 2);
+            labelY = corridorY;
+          } else if (edge.route === "corridor") {
+            // w00076 双排格局：从上排节点右侧绕入排间走廊，平滑落入下排独立审计团/壳层合龙团
+            const corridorY = Math.round(firstRowMaxBottom + 16 + (idx % 2) * 8);
+            const sx = a.right;
+            const sy = a.cy;
+            const dropX = Math.round(a.right + 16);
+            const ex = b.cx + (idx === 0 ? 18 : -18);
+            const ey = b.top - 2;
+            const dirToTarget = ex >= dropX ? 1 : -1;
+            d = [
+              `M ${sx} ${sy}`,
+              `Q ${dropX} ${sy} ${dropX} ${sy + 10}`,
+              `L ${dropX} ${corridorY - 10}`,
+              `Q ${dropX} ${corridorY} ${dropX + dirToTarget * 10} ${corridorY}`,
+              `L ${ex - dirToTarget * 10} ${corridorY}`,
+              `Q ${ex} ${corridorY} ${ex} ${corridorY + 10}`,
+              `L ${ex} ${ey}`,
+            ].join(" ");
+            labelX = (dropX + ex) / 2;
+            labelY = corridorY;
+          } else if (edge.route === "horizontal") {
+            // 相邻列横向优雅微弧
+            const goRight = b.cx > a.cx;
+            const sx = goRight ? a.right : a.left;
+            const sy = a.cy;
+            const ex = goRight ? b.left - 2 : b.right + 2;
+            const ey = b.cy;
+            const midX = (sx + ex) / 2;
+            d = `M ${sx} ${sy} C ${midX} ${sy - 16}, ${midX} ${ey - 16}, ${ex} ${ey}`;
+            labelX = midX;
+            labelY = Math.min(sy, ey) - 12;
+          } else {
+            // 底部直接平滑汇聚
+            const sx = a.cx;
+            const sy = a.bottom;
+            const ex = b.right - 22;
+            const ey = b.top - 2;
+            const midY = (sy + ey) / 2;
+            d = `M ${sx} ${sy} C ${sx} ${midY}, ${ex} ${midY}, ${ex} ${ey}`;
+            labelX = (sx + ex) / 2;
+            labelY = midY;
+          }
+
+          const strokeMap = {
+            review: "var(--edge-review)",
+            active: "var(--edge-active)",
+            merged: "var(--edge-merged)",
+            soft: "var(--edge-base)",
+          };
+          const markerMap = {
+            review: "url(#arrow-review)",
+            active: "url(#arrow-active)",
+            merged: "url(#arrow-merged)",
+            soft: "url(#arrow-soft)",
+          };
+          const stroke = strokeMap[edge.tone] || "var(--edge-base)";
+          const marker = markerMap[edge.tone] || "url(#arrow-soft)";
+          const dashAttr = edge.tone === "soft" || isOffline ? 'stroke-dasharray="4 4"' : "";
+
+          overParts.push(
+            `<path d="${d}" class="edge-path" stroke="${stroke}" stroke-width="${isFocused ? 2 : 1.5}" ${dashAttr} marker-end="${marker}" opacity="${opacity}" />`
+          );
+
+          if (edge.active && isBusy && isHighlighted) {
+            overParts.push(
+              `<path d="${d}" class="edge-flow" stroke="${stroke}" stroke-width="2.4" opacity="0.95" />`
+            );
+          }
+
+          if (isHighlighted && (edge.tone === "review" || isFocused)) {
+            const textW = edge.label.length * 10.5 + 14;
+            overParts.push(`
+              <g opacity="${opacity}">
+                <rect x="${labelX - textW / 2}" y="${labelY - 10}" width="${textW}" height="19" rx="6" fill="var(--bg-panel)" stroke="${stroke}" stroke-width="0.9" />
+                <text x="${labelX}" y="${labelY + 3}" text-anchor="middle" fill="${stroke}" class="edge-label-pill">${escapeHtml(edge.label)}</text>
+              </g>
+            `);
+          }
+        });
+
+        elGraphSvgUnder.innerHTML = underParts.join("");
+        elGraphSvgOver.innerHTML = overParts.join("");
+      }
+
+      // ============================================================
+      // 8. 右侧无遮罩 L2 实况监视窗
+      // ============================================================
+      function openInspector(nodeId, preferredTab) {
+        const node = NODES[nodeId];
+        if (!node) return;
+        const isSwitchingNode = state.selectedId !== nodeId;
+        state.selectedId = nodeId;
+        state.compareShotIdx = 0;
+        state.compareShowDesign = false;
+
+        if (preferredTab) {
+          state.inspectorTab = preferredTab;
+        } else if (isSwitchingNode) {
+          state.inspectorTab = node.compareShots && node.compareShots.length > 0 ? "compare" : "tail";
+        }
+
+        elInspectorPane.classList.add("is-open");
+        elWorkspace.classList.add("inspector-open");
+
+        renderGraph();
+        renderInspector();
+        setTimeout(scheduleDrawEdges, 220);
+      }
+
+      function closeInspector() {
+        state.selectedId = null;
+        elInspectorPane.classList.remove("is-open");
+        elWorkspace.classList.remove("inspector-open");
+        renderGraph();
+        setTimeout(scheduleDrawEdges, 220);
+      }
+
+      function renderInspector() {
+        if (!state.selectedId) return;
+        const raw = NODES[state.selectedId];
+        const eff = getEffectiveNode(raw);
+        const meta = statusMeta(eff.status, raw);
+
+        const order = getVisibleNodeOrder();
+        const curIdx = order.indexOf(state.selectedId);
+        const hasCompare = Array.isArray(raw.compareShots) && raw.compareShots.length > 0;
+        const hasFiles = Array.isArray(raw.files) && raw.files.length > 0;
+
+        if (state.inspectorTab === "compare" && !hasCompare) {
+          state.inspectorTab = "tail";
+        }
+
+        let bodyHtml = "";
+
+        if (state.inspectorTab === "tail") {
+          bodyHtml = `
+            <div class="mb-3 p-2.5 rounded-[10px]" style="background: var(--bg-subtle); border: 1px solid var(--surface-squad-border);">
+              <div class="text-[11.5px] font-medium mb-1" style="color: var(--text-muted);">当前动作</div>
+              <div class="text-[13px] font-medium" style="color: var(--text-main);">${escapeHtml(eff.action)}</div>
+              <div class="flex items-center gap-3 mt-1.5 text-[11.5px] tabular-nums" style="color: var(--text-muted);">
+                <span>${escapeHtml(eff.duration)}</span>
+                <span>·</span>
+                <span>${escapeHtml(eff.freshness)}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[12px] font-semibold" style="color: var(--text-main);">实时动作尾巴（最近 ${raw.tail.length} 步）</span>
+              <span class="text-[11px] tabular-nums" style="color: var(--text-muted);">${escapeHtml(raw.branch)}</span>
+            </div>
+
+            <div class="flex flex-col">
+              ${raw.tail
+                .map(
+                  (step, idx) => `
+                <div class="tail-item">
+                  <span class="font-mono-code text-[11px] tabular-nums" style="color: var(--text-muted);">${escapeHtml(step.time)}</span>
+                  <span data-nb-icon="${step.icon}" data-nb-icon-size="13" style="color: ${idx === 0 ? "var(--accent-main)" : "var(--text-muted)"}; margin-top: 2px;"></span>
+                  <span style="color: ${idx === 0 ? "var(--text-main)" : "var(--text-secondary)"}; font-weight: ${idx === 0 ? 500 : 400};">${escapeHtml(step.text)}</span>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          `;
+        } else if (state.inspectorTab === "diff") {
+          if (!hasFiles) {
+            bodyHtml = `
+              <div class="p-6 text-center rounded-[10px]" style="background: var(--bg-subtle); color: var(--text-muted);">
+                <div class="mb-1.5"><span data-nb-icon="folder-git-2" data-nb-icon-size="22"></span></div>
+                <div class="text-[13px] font-medium" style="color: var(--text-secondary);">尚未产生相对 master 的文件改动</div>
+                <div class="text-[12px] mt-1">该节点目前处于待命计划阶段，派单后将实时列出变更清单与 Diff。</div>
+              </div>
+            `;
+          } else {
+            bodyHtml = `
+              <div class="flex items-center justify-between mb-2.5 text-[12px]">
+                <span class="font-semibold" style="color: var(--text-main);">相对 master 改动文件</span>
+                <span class="tabular-nums" style="color: var(--text-muted);">${escapeHtml(raw.diffSummary)}</span>
+              </div>
+              ${raw.files
+                .map((f, idx) => {
+                  const key = `${raw.id}:${f.path}`;
+                  const open = state.expandedDiffs[key] !== undefined ? state.expandedDiffs[key] : idx === 0;
+                  return `
+                    <div class="diff-file-card">
+                      <button type="button" class="diff-file-head" data-toggle-diff="${escapeHtml(key)}">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <span data-nb-icon="${open ? "chevron-down" : "chevron-right"}" data-nb-icon-size="14" style="color: var(--text-muted); flex-shrink: 0;"></span>
+                          <span class="font-mono-code text-[11.5px] truncate" title="${escapeHtml(f.path)}">${escapeHtml(f.path)}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0 font-mono-code text-[11px] tabular-nums">
+                          <span style="color: var(--status-success);">+${f.adds}</span>
+                          <span style="color: var(--status-danger);">-${f.dels}</span>
+                        </div>
+                      </button>
+                      ${
+                        open
+                          ? `
+                            <div class="diff-code">
+                              ${f.hunk.map((l) => `<div class="diff-line ${l.t}">${escapeHtml(l.s)}</div>`).join("")}
+                            </div>
+                          `
+                          : ""
+                      }
+                    </div>
+                  `;
+                })
+                .join("")}
+            `;
+          }
+        } else if (state.inspectorTab === "compare" && hasCompare) {
+          const shot = raw.compareShots[state.compareShotIdx] || raw.compareShots[0];
+          const showingDesign = state.compareShowDesign || state.spaceHolding;
+          bodyHtml = `
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="view-switch">
+                <button
+                  type="button"
+                  class="switch-pill ${!showingDesign ? "is-active" : ""}"
+                  data-compare-mode="real"
+                  style="height: 26px; font-size: 12px;"
+                >
+                  <span class="pill-icon" data-nb-icon="camera" data-nb-icon-size="13"></span>
+                  <span class="pill-label" data-text="2× 实拍">2× 实拍</span>
+                </button>
+                <button
+                  type="button"
+                  class="switch-pill ${showingDesign ? "is-active" : ""}"
+                  data-compare-mode="design"
+                  style="height: 26px; font-size: 12px;"
+                >
+                  <span class="pill-icon" data-nb-icon="sparkles" data-nb-icon-size="13"></span>
+                  <span class="pill-label" data-text="批准原稿">批准原稿</span>
+                </button>
+              </div>
+              <span class="text-[11px] flex items-center gap-1" style="color: var(--text-muted);">
+                <span class="kbd-key">Space</span>
+                <span>0ms 瞬切</span>
+              </span>
+            </div>
+
+            <div class="compare-stage" id="compare-stage" title="点击或按 Space 瞬切 2× 实拍与批准原稿" style="cursor: pointer;">
+              <div class="compare-layer ${showingDesign ? "is-hidden-instant" : ""}" id="compare-layer-real">
+                <img src="${shot.real}" alt="${escapeHtml(shot.label)} 实拍图" />
+                <span class="compare-badge">2× 实拍 · ${escapeHtml(shot.label)}</span>
+              </div>
+              <div class="compare-layer ${!showingDesign ? "is-hidden-instant" : ""}" id="compare-layer-design">
+                <img src="${shot.design}" alt="${escapeHtml(shot.label)} 原稿图" />
+                <span class="compare-badge" style="background: var(--accent-main);">批准原稿 · 结构参照</span>
+              </div>
+            </div>
+
+            <p class="mt-2.5 text-[12px] leading-relaxed font-kai" style="color: var(--text-secondary);">
+              ${escapeHtml(shot.note)}
+            </p>
+
+            ${
+              raw.compareShots.length > 1
+                ? `
+                  <div class="mt-3">
+                    <div class="text-[11.5px] font-medium mb-1.5" style="color: var(--text-muted);">切换实拍采样（${raw.compareShots.length} 组）</div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${raw.compareShots
+                        .map(
+                          (s, i) => `
+                        <button
+                          type="button"
+                          class="switch-pill ${i === state.compareShotIdx ? "is-active" : ""}"
+                          data-shot-idx="${i}"
+                          style="height: 26px; font-size: 11.5px; border: 1px solid var(--surface-card-border);"
+                        >
+                          <span>${escapeHtml(s.label)}</span>
+                        </button>
+                      `
+                        )
+                        .join("")}
+                    </div>
+                  </div>
+                `
+                : ""
+            }
+          `;
+        }
+
+        elInspectorInner.innerHTML = `
+          <div class="inspector-head">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-[11.5px] font-medium tabular-nums truncate" style="color: var(--text-muted);">${escapeHtml(raw.work || raw.code)}</span>
+                <span class="status-tag ${meta.tagClass}">
+                  <span class="status-dot ${meta.dotClass}"></span>
+                  <span>${meta.label}</span>
+                </span>
+              </div>
+              <div class="flex items-center gap-0.5 shrink-0">
+                <button type="button" class="icon-btn" data-nav-node="prev" title="上一个节点 (↑)" aria-label="上一个节点">
+                  <span data-nb-icon="chevron-up" data-nb-icon-size="15"></span>
+                </button>
+                <span class="text-[11px] tabular-nums px-1" style="color: var(--text-muted);">${curIdx + 1}/${order.length}</span>
+                <button type="button" class="icon-btn" data-nav-node="next" title="下一个节点 (↓)" aria-label="下一个节点">
+                  <span data-nb-icon="chevron-down" data-nb-icon-size="15"></span>
+                </button>
+                <button type="button" class="icon-btn" data-action="close-inspector" title="关闭监视窗 (Esc)" aria-label="关闭监视窗">
+                  <span data-nb-icon="x" data-nb-icon-size="15"></span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-baseline justify-between gap-2">
+              <h2 class="font-serif-title font-bold text-[16px] leading-snug m-0" style="color: var(--text-main);">
+                ${escapeHtml(raw.title)}
+              </h2>
+            </div>
+          </div>
+
+          <div class="inspector-tabs">
+            <div class="view-switch" role="tablist">
+              <button type="button" class="switch-pill ${state.inspectorTab === "tail" ? "is-active" : ""}" data-tab="tail">
+                <span class="pill-icon" data-nb-icon="terminal" data-nb-icon-size="13"></span>
+                <span class="pill-label" data-text="动作尾巴">动作尾巴</span>
+              </button>
+              <button type="button" class="switch-pill ${state.inspectorTab === "diff" ? "is-active" : ""}" data-tab="diff">
+                <span class="pill-icon" data-nb-icon="file-diff" data-nb-icon-size="13"></span>
+                <span class="pill-label" data-text="改动与 Diff">改动与 Diff</span>
+              </button>
+              ${
+                hasCompare
+                  ? `
+                    <button type="button" class="switch-pill ${state.inspectorTab === "compare" ? "is-active" : ""}" data-tab="compare">
+                      <span class="pill-icon" data-nb-icon="image" data-nb-icon-size="13"></span>
+                      <span class="pill-label" data-text="2× 对比">2× 对比</span>
+                    </button>
+                  `
+                  : ""
+              }
+            </div>
+          </div>
+
+          <div class="inspector-scroll">
+            ${bodyHtml}
+          </div>
+
+          <div class="inspector-foot">
+            <span class="truncate font-mono-code text-[11px]" title="${escapeHtml(raw.worktree)}">${escapeHtml(raw.worktree)}</span>
+            <span class="flex items-center gap-1.5 shrink-0">
+              <span class="kbd-key">↑</span><span class="kbd-key">↓</span><span>巡检</span>
+              ${hasCompare ? '<span class="kbd-key">Space</span><span>瞬切</span>' : ""}
+            </span>
+          </div>
+        `;
+
+        if (window.nbdevIcons) window.nbdevIcons.render(elInspectorInner);
+      }
+
+      function syncCompareVisibility() {
+        const layerReal = document.getElementById("compare-layer-real");
+        const layerDesign = document.getElementById("compare-layer-design");
+        if (!layerReal || !layerDesign) return;
+        const showingDesign = state.compareShowDesign || state.spaceHolding;
+        layerReal.classList.toggle("is-hidden-instant", showingDesign);
+        layerDesign.classList.toggle("is-hidden-instant", !showingDesign);
+
+        const btnReal = elInspectorInner.querySelector('[data-compare-mode="real"]');
+        const btnDesign = elInspectorInner.querySelector('[data-compare-mode="design"]');
+        if (btnReal) btnReal.classList.toggle("is-active", !showingDesign);
+        if (btnDesign) btnDesign.classList.toggle("is-active", showingDesign);
+      }
+
+      function stepInspectorNode(delta) {
+        const order = getVisibleNodeOrder();
+        if (order.length === 0) return;
+        let idx = order.indexOf(state.selectedId);
+        if (idx === -1) idx = 0;
+        else idx = (idx + delta + order.length) % order.length;
+        const nextId = order[idx];
+        openInspector(nextId);
+        const nodeEl = document.getElementById(`node-${nextId}`);
+        if (nodeEl) {
+          nodeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }
+
+      // ============================================================
+      // 9. 主题切换与 nbdev-theme 消息监听
+      // ============================================================
+      function applyTheme(nextTheme) {
+        state.theme = nextTheme === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-nb-appearance", state.theme);
+        elThemeIcon.setAttribute("data-nb-icon", state.theme === "dark" ? "sun" : "moon");
+        if (window.nbdevIcons) window.nbdevIcons.render(elThemeIcon);
+        scheduleDrawEdges();
+      }
+
+      window.addEventListener("message", (ev) => {
+        const data = ev.data;
+        if (!data || typeof data !== "object") return;
+        if (data.type === "nbdev-theme" && (data.theme === "light" || data.theme === "dark")) {
+          applyTheme(data.theme);
+        }
+      });
+
+      // ============================================================
+      // 10. 缩放控制
+      // ============================================================
+      function applyZoom(next) {
+        state.zoom = Math.max(0.75, Math.min(1.2, Math.round(next * 100) / 100));
+        elGraphStage.style.transform = `scale(${state.zoom})`;
+        elZoomReset.textContent = `${Math.round(state.zoom * 100)}%`;
+        scheduleDrawEdges();
+      }
+
+      // ============================================================
+      // 11. 事件绑定
+      // ============================================================
+      document.addEventListener("click", (ev) => {
+        const target = ev.target;
+        if (!(target instanceof Element)) return;
+
+        const scopeBtn = target.closest("[data-scope]");
+        if (scopeBtn) {
+          state.scope = scopeBtn.getAttribute("data-scope");
+          renderHeaderAndBanner();
+          renderGraph();
+          if (state.selectedId && !getVisibleNodeOrder().includes(state.selectedId)) {
+            closeInspector();
+          } else if (state.selectedId) {
+            renderInspector();
+          }
+          return;
+        }
+
+        const simBtn = target.closest("[data-sim]");
+        if (simBtn) {
+          state.sim = simBtn.getAttribute("data-sim");
+          renderHeaderAndBanner();
+          renderGraph();
+          if (state.selectedId) renderInspector();
+          return;
+        }
+
+        const actBtn = target.closest("[data-action]");
+        if (actBtn) {
+          const action = actBtn.getAttribute("data-action");
+          if (action === "toggle-planned") {
+            state.showPlanned = !state.showPlanned;
+            renderGraph();
+          } else if (action === "open-w76-planned") {
+            state.scope = "w00076";
+            state.showPlanned = true;
+            renderHeaderAndBanner();
+            renderGraph();
+          } else if (action === "close-inspector") {
+            closeInspector();
+          } else if (action === "back-busy") {
+            state.sim = "busy";
+            renderHeaderAndBanner();
+            renderGraph();
+            if (state.selectedId) renderInspector();
+          }
+          return;
+        }
+
+        const squadHead = target.closest("[data-squad-select]");
+        if (squadHead) {
+          const sqId = squadHead.getAttribute("data-squad-select");
+          const sq = getCurrentSquads().find((s) => s.id === sqId);
+          if (sq && sq.nodeIds.length > 0) {
+            const pick = sq.nodeIds.find((nid) => getVisibleNodeOrder().includes(nid)) || sq.nodeIds[0];
+            openInspector(pick);
+          }
+          return;
+        }
+
+        const nodeBtn = target.closest("[data-node-id]");
+        if (nodeBtn) {
+          const nid = nodeBtn.getAttribute("data-node-id");
+          openInspector(nid);
+          return;
+        }
+
+        const tabBtn = target.closest("[data-tab]");
+        if (tabBtn) {
+          state.inspectorTab = tabBtn.getAttribute("data-tab");
+          renderInspector();
+          return;
+        }
+
+        const navBtn = target.closest("[data-nav-node]");
+        if (navBtn) {
+          stepInspectorNode(navBtn.getAttribute("data-nav-node") === "next" ? 1 : -1);
+          return;
+        }
+
+        const diffBtn = target.closest("[data-toggle-diff]");
+        if (diffBtn) {
+          const key = diffBtn.getAttribute("data-toggle-diff");
+          const cur = state.expandedDiffs[key];
+          state.expandedDiffs[key] = cur === undefined ? false : !cur;
+          renderInspector();
+          return;
+        }
+
+        const cmpModeBtn = target.closest("[data-compare-mode]");
+        if (cmpModeBtn) {
+          state.compareShowDesign = cmpModeBtn.getAttribute("data-compare-mode") === "design";
+          syncCompareVisibility();
+          return;
+        }
+
+        if (target.closest("#compare-stage")) {
+          state.compareShowDesign = !state.compareShowDesign;
+          syncCompareVisibility();
+          return;
+        }
+
+        const shotBtn = target.closest("[data-shot-idx]");
+        if (shotBtn) {
+          state.compareShotIdx = Number(shotBtn.getAttribute("data-shot-idx")) || 0;
+          state.compareShowDesign = false;
+          renderInspector();
+          return;
+        }
+
+        if (state.bellOpen && !target.closest("#bell-popover") && !target.closest("#btn-bell")) {
+          state.bellOpen = false;
+          elBellPopover.classList.add("hidden");
+        }
+      });
+
+      elGraphContent.addEventListener("mouseover", (ev) => {
+        const nodeBtn = ev.target instanceof Element ? ev.target.closest("[data-node-id]") : null;
+        const nid = nodeBtn ? nodeBtn.getAttribute("data-node-id") : null;
+        if (nid !== state.hoveredId) {
+          state.hoveredId = nid;
+          scheduleDrawEdges();
+        }
+      });
+
+      elGraphContent.addEventListener("mouseleave", () => {
+        if (state.hoveredId !== null) {
+          state.hoveredId = null;
+          scheduleDrawEdges();
+        }
+      });
+
+      document.getElementById("rail-btn-now").addEventListener("click", () => {
+        state.scope = "repo";
+        renderHeaderAndBanner();
+        renderGraph();
+      });
+      document.getElementById("rail-btn-w76").addEventListener("click", () => {
+        state.scope = "w00076";
+        renderHeaderAndBanner();
+        renderGraph();
+      });
+
+      document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+        applyTheme(state.theme === "light" ? "dark" : "light");
+      });
+
+      document.getElementById("btn-bell").addEventListener("click", () => {
+        state.bellOpen = !state.bellOpen;
+        elBellPopover.classList.toggle("hidden", !state.bellOpen);
+      });
+      document.getElementById("btn-close-bell").addEventListener("click", () => {
+        state.bellOpen = false;
+        elBellPopover.classList.add("hidden");
+      });
+
+      document.getElementById("btn-zoom-in").addEventListener("click", () => applyZoom(state.zoom + 0.1));
+      document.getElementById("btn-zoom-out").addEventListener("click", () => applyZoom(state.zoom - 0.1));
+      document.getElementById("btn-zoom-reset").addEventListener("click", () => applyZoom(1));
+
+      window.addEventListener("keydown", (ev) => {
+        if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        const tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea") return;
+
+        if (ev.key === "Escape" && state.selectedId) {
+          ev.preventDefault();
+          closeInspector();
+          return;
+        }
+        if (ev.key === "ArrowDown") {
+          ev.preventDefault();
+          stepInspectorNode(1);
+          return;
+        }
+        if (ev.key === "ArrowUp") {
+          ev.preventDefault();
+          stepInspectorNode(-1);
+          return;
+        }
+        if (ev.code === "Space" && state.selectedId && state.inspectorTab === "compare") {
+          ev.preventDefault();
+          if (!state.spaceHolding) {
+            state.spaceHolding = true;
+            syncCompareVisibility();
+          }
+        }
+      });
+
+      window.addEventListener("keyup", (ev) => {
+        if (ev.code === "Space" && state.spaceHolding) {
+          state.spaceHolding = false;
+          syncCompareVisibility();
+        }
+      });
+
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(() => scheduleDrawEdges());
+        ro.observe(elGraphStage);
+        ro.observe(elViewport);
+      }
+      window.addEventListener("resize", scheduleDrawEdges);
+
+      renderHeaderAndBanner();
+      renderGraph();
+      window.addEventListener("load", () => {
+        if (window.nbdevIcons) window.nbdevIcons.render(document);
+        scheduleDrawEdges();
+      });
+    })();
+  </script>
+</body>
+</html>

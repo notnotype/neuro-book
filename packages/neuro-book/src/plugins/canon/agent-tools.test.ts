@@ -386,7 +386,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
 
         let version = versionIn(await run(AGENT_TOOL_IDS.read, {entry: xia}));
         const unknown = await run(AGENT_TOOL_IDS.write, {title: "写错代号", version, edits: [{op: "addBlock", entry: xia, text: '<Ref id="$nobody" />'}]});
-        expect([unknown.status, unknown.text]).toEqual(["error", expect.stringContaining("$nobody 不是这一批前面 create 的代号")]);
+        expect([unknown.status, unknown.text]).toEqual(["error", expect.stringContaining("$nobody 不是这一批 create 的代号")]);
         const both = await run(AGENT_TOOL_IDS.write, {title: "加一块", version, edits: [{op: "create", key: "jin", name: "星瑾", kind: "人物"}, {op: "addBlock", entry: xia, text: '妹妹 <Ref id="$jin" name="抄来的名字" />，性格 <V of="character.性格">"抄来的"</V>。'}]});
         expect(both.status).not.toBe("error");
         const jin = (both.details as {ids: Record<string, string>}).ids["tmp:jin"]!;

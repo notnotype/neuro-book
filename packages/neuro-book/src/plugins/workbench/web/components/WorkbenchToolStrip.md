@@ -5,7 +5,7 @@
 
 # WorkbenchToolStrip
 
-一棵树的布局里的侧轨（[`ui/workbench-layout.md`](../../../../../../../docs/specs/ui/workbench-layout.md) 输出 22、50）：左轨就是活动栏（`region` 是 `sidebar`），右轨是右栏外侧那一条（`auxiliarybar`），同一个组件。上段列区域的容器，一个容器一个入口（输出 41），是区域的切换器，也是工具视图的落点；左轨的底段是贡献的全局项，右轨没有。列哪些容器、点了做什么都由宿主定。
+一棵树的布局里的侧轨（[`ui/workbench-layout.md`](../../../../../../../docs/specs/ui/workbench-layout.md) 输出 22、50）：左轨就是活动栏（`region` 是 `sidebar`），右轨是右栏外侧那一条（`auxiliarybar`，只在 Agent 景这类停靠右栏的场景里有，IDE 布局用 [`WorkbenchAuxiliaryHeader`](WorkbenchAuxiliaryHeader.md)），同一个组件。上段列区域的容器，一个容器一个入口（输出 41），是区域的切换器，也是工具视图的落点；左轨的底段是贡献的全局项，右轨没有。列哪些容器、点了做什么都由宿主定。
 
 ## 布局
 

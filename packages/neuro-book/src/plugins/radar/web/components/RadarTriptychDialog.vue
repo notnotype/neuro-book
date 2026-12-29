@@ -4,10 +4,10 @@ import {computed, reactive, watch} from "vue";
 import type {StudyNoteTag} from "@notnotype/nb-radar/contracts";
 import {
     Button,
+    ChoiceGroup,
     FloatingWindow,
-    SegmentedControl,
     Textarea,
-    type SegmentedControlOption,
+    type ChoiceGroupOption,
 } from "@notnotype/nb-ui/components";
 
 import type {RadarDashboardController} from "../dashboard-controller";
@@ -65,7 +65,7 @@ const hasDirtyNotes = computed(() => {
     });
 });
 
-const noteTagOptions = computed<SegmentedControlOption[]>(() => [
+const noteTagOptions = computed<ChoiceGroupOption[]>(() => [
     {value: "my_judgment", label: t("triptych.noteTagJudgment")},
     {value: "counter_example", label: t("triptych.noteTagCounter")},
     {value: "to_verify", label: t("triptych.noteTagVerify")},
@@ -375,8 +375,8 @@ function handleTriptychGenesis(): void {
                         </div>
 
                         <template v-if="getColumnDraft(col.work.workUid)">
-                            <SegmentedControl
-                                size="xs"
+                            <ChoiceGroup
+                                size="sm"
                                 :model-value="getColumnDraft(col.work.workUid)!.tag"
                                 :options="noteTagOptions"
                                 :aria-label="t('triptych.noteTagJudgment')"

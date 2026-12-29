@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import {Badge, Button, Drawer, Popover, SegmentedControl, Separator, Tooltip} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {Badge, Button, ChoiceGroup, Drawer, Popover, Select, Separator, Tooltip} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, ChoiceGroupValue, SelectOption} from "@notnotype/nb-ui/components";
 import {AI_DISCLOSURES, SERIAL_STATUSES, type AiDisclosure, type SerialStatus} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, ref} from "vue";
 
@@ -30,31 +30,31 @@ const emit = defineEmits<{
 const t = useNovelsText();
 const open = ref(false);
 
-const sortOptions = computed<SegmentedControlOption[]>(() =>
-    DISCOVER_SORTS.map((sort) => ({value: sort, label: t(SORT_TEXT_KEY[sort]), testId: `discover-sort-${sort}`})),
+const sortOptions = computed<SelectOption[]>(() =>
+    DISCOVER_SORTS.map((sort) => ({value: sort, label: t(SORT_TEXT_KEY[sort])})),
 );
-/** 窄屏抽屉里五段并排，“暂停更新”放不下会被截成“暂停…”，段里用短名；摘要行的条件芯片仍写全名。 */
-const serialOptions = computed<SegmentedControlOption[]>(() => [
+/** 窄屏抽屉里五项等宽并排，“暂停更新”放不下会被截成“暂停…”，选块里用短名；摘要行的条件芯片仍写全名。 */
+const serialOptions = computed<ChoiceGroupOption[]>(() => [
     {value: ALL_FILTER_VALUE, label: t("library.filterAll"), testId: `discover-serial-${ALL_FILTER_VALUE}`},
     ...SERIAL_STATUSES.map((status) => ({value: status, label: status === "hiatus" ? t("library.filterHiatus") : t(`serialStatus.${status}` as const), testId: `discover-serial-${status}`})),
 ]);
-const aiOptions = computed<SegmentedControlOption[]>(() => [
+const aiOptions = computed<ChoiceGroupOption[]>(() => [
     {value: ALL_FILTER_VALUE, label: t("library.filterAll"), testId: `discover-ai-${ALL_FILTER_VALUE}`},
     ...AI_DISCLOSURES.map((ai) => ({value: ai, label: t(`aiDisclosure.${ai}` as const), testId: `discover-ai-${ai}`})),
 ]);
 
 const canReset = computed(() => props.activeCount > 0);
 
-function onSort(value: SegmentedControlValue): void {
+function onSort(value: string): void {
     if (isDiscoverSort(value)) emit("update:sort", value);
 }
 
-function onSerial(value: SegmentedControlValue): void {
+function onSerial(value: ChoiceGroupValue): void {
     if (value === ALL_FILTER_VALUE) emit("update:serialStatus", null);
     else if (isSerialStatus(value)) emit("update:serialStatus", value);
 }
 
-function onAi(value: SegmentedControlValue): void {
+function onAi(value: ChoiceGroupValue): void {
     if (value === ALL_FILTER_VALUE) emit("update:aiDisclosure", null);
     else if (isAiDisclosure(value)) emit("update:aiDisclosure", value);
 }
@@ -87,15 +87,15 @@ const shell = computed(() =>
             <div class="dc-filter__fields">
                 <div class="dc-filter__group">
                     <span class="dc-filter__label">{{ t("library.filterSort") }}</span>
-                    <SegmentedControl :model-value="sort" :options="sortOptions" variant="raised" size="sm" full-width :aria-label="t('library.filterSort')" @update:model-value="onSort" />
+                    <Select :model-value="sort" :options="sortOptions" size="sm" :aria-label="t('library.filterSort')" data-discover-sort @update:model-value="onSort" />
                 </div>
                 <div class="dc-filter__group">
                     <span class="dc-filter__label">{{ t("library.filterSerial") }}</span>
-                    <SegmentedControl :model-value="serialStatus ?? ALL_FILTER_VALUE" :options="serialOptions" variant="raised" size="sm" full-width :aria-label="t('library.filterSerial')" @update:model-value="onSerial" />
+                    <ChoiceGroup :model-value="serialStatus ?? ALL_FILTER_VALUE" :options="serialOptions" size="sm" full-width item-class="px-2" :aria-label="t('library.filterSerial')" @update:model-value="onSerial" />
                 </div>
                 <div class="dc-filter__group">
                     <span class="dc-filter__label">{{ t("library.filterAi") }}</span>
-                    <SegmentedControl :model-value="aiDisclosure ?? ALL_FILTER_VALUE" :options="aiOptions" variant="raised" size="sm" full-width :aria-label="t('library.filterAi')" @update:model-value="onAi" />
+                    <ChoiceGroup :model-value="aiDisclosure ?? ALL_FILTER_VALUE" :options="aiOptions" size="sm" full-width item-class="px-2" :aria-label="t('library.filterAi')" @update:model-value="onAi" />
                 </div>
             </div>
 
@@ -136,7 +136,7 @@ const shell = computed(() =>
     transform: rotate(180deg);
 }
 
-/* 浮层的宽度够五段“连载状态”各放下四个字：段是等宽的，放不下就会截断标签。 */
+/* 浮层的宽度够五项“连载状态”各放下三个字：选块等宽排开，桌面与 390 抽屉皆利落对齐。 */
 .dc-filter__panel {
     display: flex;
     flex-direction: column;

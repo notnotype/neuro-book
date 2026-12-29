@@ -2,7 +2,8 @@
 /**
  * 一起开书（同名 .md）：铺满窗口的四幕。星海垫在最下面，从头到尾是同一片，换幕只移动镜头；上面是顶栏、星璃和这一幕要写的东西。
  */
-import {AlertDialog, Button, IconButton, SegmentedControl, Tooltip} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, ChoiceGroup, IconButton, Tooltip} from "@notnotype/nb-ui/components";
+import type {ChoiceGroupOption, ChoiceGroupValue} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {OpeningProps} from "nbook/plugins/projects/shared/contracts";
@@ -57,10 +58,14 @@ const bonds = ref<readonly SceneBond[]>([]);
 const draft = computed(() => props.opening.draft);
 const manual = computed(() => draft.value.mode === "manual");
 const act = computed(() => draft.value.act);
-const mode = computed({
-    get: () => draft.value.mode,
-    set: (value: string) => props.opening.setMode(value as "cocreate" | "manual"),
-});
+const mode = computed(() => draft.value.mode);
+const modeOptions = computed<ChoiceGroupOption[]>(() => [
+    {value: "cocreate", label: text("shell.cocreate"), testId: "opening-cocreate"},
+    {value: "manual", label: text("shell.manual"), testId: "opening-manual"},
+]);
+function onMode(value: ChoiceGroupValue): void {
+    if (value === "cocreate" || value === "manual") props.opening.setMode(value);
+}
 const started = computed(() => isStarted(draft.value));
 const sky = computed(() => props.opening.stars(props.templates));
 /** 选了口吻：合拍的题材亮着，别的退下去。示例书、插件的模板没有口吻，跟着退半步。 */
@@ -171,7 +176,7 @@ const needsTitle = computed(() => props.opening.refusal.value?.field === "title"
             </nav>
             <div class="top-end">
                 <IconButton v-if="started" size="md" icon-class="i-lucide-rotate-ccw" :title="text('shell.startOver')" data-opening-start-over @click="askStartOver = true" />
-                <SegmentedControl v-model="mode" variant="pill" size="sm" :aria-label="text('shell.mode')" :options="[{value: 'cocreate', label: text('shell.cocreate'), testId: 'opening-cocreate'}, {value: 'manual', label: text('shell.manual'), testId: 'opening-manual'}]" data-opening-mode />
+                <ChoiceGroup :model-value="mode" size="sm" class="flex-nowrap" :aria-label="text('shell.mode')" :options="modeOptions" data-opening-mode @update:model-value="onMode" />
             </div>
         </header>
 

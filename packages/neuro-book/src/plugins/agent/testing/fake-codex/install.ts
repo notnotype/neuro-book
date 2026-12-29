@@ -39,6 +39,10 @@ export interface FakeCodexBehavior {
     readonly earlyDeltaBeforeTurnStartResponse?: boolean;
     /** 说半句后只关掉 stdout 而不退出进程（模拟孙进程继承管道句柄）。 */
     readonly stdoutCloseWithoutExit?: boolean;
+    /** `codex login` 子命令停留的毫秒数（用于验证并发去重与停机收口）。 */
+    readonly loginHoldMs?: number;
+    /** `codex login` 子命令的退出码（缺省 `0`）。 */
+    readonly loginExitCode?: number;
     /** 每段回复之间隔多久（毫秒），缺省 20。 */
     readonly delayMs?: number;
 }

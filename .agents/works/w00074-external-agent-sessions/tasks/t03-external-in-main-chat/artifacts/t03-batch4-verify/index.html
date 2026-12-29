@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>w00074/t03 第 4 批复验（v2）：管理菜单实底 + Max 档高可读星辉 + 大来路区块折叠</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f4ef;--fg:#1f1d1a;--muted:#686258;--line:rgba(31,29,26,.12);--card:#fffdf9;--accent:#23587a;--pill:#ede9df}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--fg:#ebe6dc;--muted:#a49c8f;--line:rgba(235,230,220,.14);--card:#221f1b;--accent:#74aed1;--pill:#2c2823}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif}
+main{max-width:1480px;margin:0 auto;padding:16px 20px 36px;display:grid;gap:12px}
+h2{margin:0 0 6px;font-size:18px;font-weight:650}
+h3{margin:0;font-size:14.5px;font-weight:600}
+p.desc{margin:0;color:var(--muted)}
+.kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:var(--pill);border:1px solid var(--line);font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.cmp3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:1024px){.cmp3{grid-template-columns:1fr}}
+.cmp-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.cmp-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
+.cmp-card header span.muted{font-weight:400;color:var(--muted)}
+.cmp-card img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);position:sticky;top:8px;z-index:20}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.btn:hover{background:var(--pill)}
+.btn.on{background:var(--card);border-color:var(--accent);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08);font-weight:600}
+.stage{position:relative;display:grid;min-height:780px}
+.pane{grid-area:1/1;width:100%;display:grid;gap:8px;min-width:0;align-content:start;transition:opacity .08s ease}
+.pane.is-back{opacity:0;pointer-events:none;z-index:1;visibility:hidden}
+.pane.is-front{opacity:1;pointer-events:auto;z-index:2;visibility:visible;position:relative}
+.pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.sub{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<section
+  data-nbdev-question="t03-b4-v2-merge"
+  data-nbdev-type="single"
+  data-nbdev-layout="ribbon"
+  data-nbdev-options="merge:通过，合入本地 master 并继续第 5 批（聊到一半跨边原地折页换模型）|revise:还有要调的，我来写"
+  data-nbdev-recommend="merge"
+  data-nbdev-label="第 4 批按你反馈修净全部 3 点（管理菜单实底去透字 + Max 档星辉收束提文字可读性 + 大来路区块可折叠），验收满意可以合入本地 master 并开第 5 批吗？">
+  <h2>w00074/t03 第 4 批复验（v2）：3 点视觉与交互微调闭环</h2>
+  <p class="desc" data-nbdev-desc>
+    分支 <code>notnotype/w74-t03-batch4</code>（<code>7e42f5ffef</code>，相对最新本地 <code>master</code> 零冲突，<code>nb-agent-ui</code> 418 DOM + 406 单测 + <code>typecheck</code> + 2 条 Lab e2e 全过）：
+    ① <strong>右上「管理」菜单改 <code>--bg-panel</code> 实底并抬高层级</strong>，彻底消灭透字与被列表盖住；
+    ② <strong>三套动效的高/极高/Max 星辉收束至滑杆底座与四缘窄边</strong>，列表文字区擦淡约九成，满档下底部模型名与价格锐利可读；
+    ③ <strong>「常用与最近」「自己接的服务商」「外部 Agent · 本机程序」三个大段头均可点击折叠/展开</strong>（带模型总数、搜索自动展开清空恢复、外框 0 跳动）。下方先看 3 项改后 2× 实拍，紧接着按 <span class="kbd">1</span>–<span class="kbd">5</span> 0ms 瞬切 1:1 可点实景。
+  </p>
+</section>
+
+<section class="cmp3" aria-label="3 项微调改后 2x 实拍">
+  <article class="cmp-card">
+    <header><span>① 管理菜单实底不透明</span><span class="muted">亮/暗双态 0 透字</span></header>
+    <img src="img/v2-manage-light.png" alt="改后：右上管理菜单实底不透明" />
+  </article>
+  <article class="cmp-card">
+    <header><span>② Max 满档文字高可读</span><span class="muted">星辉收束于底轨与四缘</span></header>
+    <img src="img/v2-max-light.png" alt="改后：Max 满档下底部模型文字清晰可读" />
+  </article>
+  <article class="cmp-card">
+    <header><span>③ 大来路区块可折叠收起</span><span class="muted">点段头整块收起不跳框</span></header>
+    <img src="img/v2-collapsed-light.png" alt="改后：大来路区块收起态" />
+  </article>
+</section>
+
+<div class="bar">
+  <div class="group" role="group" aria-label="切换真机可点场景">
+    <button type="button" class="btn on" data-tab="picker-ready">1 双来路选模型（点管理/拨 Max/折叠大区） <span class="kbd">1</span></button>
+    <button type="button" class="btn" data-tab="bot">2 Bot 聊天直用外部模型 <span class="kbd">2</span></button>
+    <button type="button" class="btn" data-tab="picker-setup">3 外部未装/未登原地占位 <span class="kbd">3</span></button>
+    <button type="button" class="btn" data-tab="picker-locked">4 已开聊标注「要新开一场」 <span class="kbd">4</span></button>
+    <button type="button" class="btn" data-tab="connect">5 接入面板「别的接法」 <span class="kbd">5</span></button>
+  </div>
+</div>
+
+<section class="stage">
+  <div class="pane is-front" data-pane="picker-ready">
+    <div class="pane-head">
+      <h3>完整对话 + 双来路选模型浮层（AgentRoleModelPicker · external-ready）</h3>
+      <span class="sub">可直接点击右上「管理」、把思考档拉到「Max」看底部列表可读性、点击「自己接的服务商 / 外部 Agent · 本机程序」折叠收起，右上可切暗色</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="external-ready" data-checkout="w74-t03-batch4" data-height="740" data-min-height="660"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="bot">
+    <div class="pane-head">
+      <h3>完整对话视图 · 星璃 Bot 空对话直选 Antigravity（AgentConversationView · external-bot）</h3>
+      <span class="sub">自动注入 Bot 人设与常驻记忆，强制关闭外部自有记忆，保留审批档</span>
+    </div>
+    <div data-nbdev-lab="AgentConversationView" data-scene="external-bot" data-checkout="w74-t03-batch4" data-height="740" data-min-height="660"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="picker-setup">
+    <div class="pane-head">
+      <h3>外部 Agent 异常原地占位（AgentRoleModelPicker · external-setup）</h3>
+      <span class="sub">未装/未登时组头留在原位并给出一步「去安装 / 去登录」</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="external-setup" data-checkout="w74-t03-batch4" data-height="740" data-min-height="660"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="picker-locked">
+    <div class="pane-head">
+      <h3>已开聊对话跨边锁定提示（AgentRoleModelPicker · external-locked）</h3>
+      <span class="sub">已有消息对话里另一边模型明标「要新开一场」（第 5 批打通原地跨边接力）</span>
+    </div>
+    <div data-nbdev-lab="AgentRoleModelPicker" data-scene="external-locked" data-checkout="w74-t03-batch4" data-height="740" data-min-height="660"></div>
+  </div>
+
+  <div class="pane is-back" data-pane="connect">
+    <div class="pane-head">
+      <h3>接入面板「别的接法」双分组（ConnectPanel · all-external）</h3>
+      <span class="sub">顶部清楚区分「外部 Agent（Codex / Antigravity）」与「接进 NeuroBook」</span>
+    </div>
+    <div data-nbdev-lab="ConnectPanel" data-scene="all-external" data-checkout="w74-t03-batch4" data-height="740" data-min-height="660"></div>
+  </div>
+</section>
+</main>
+
+<script>
+(() => {
+  const btns = [...document.querySelectorAll('.btn[data-tab]')];
+  const panes = [...document.querySelectorAll('.pane[data-pane]')];
+  const order = ['picker-ready', 'bot', 'picker-setup', 'picker-locked', 'connect'];
+  function activate(id) {
+    for (const b of btns) b.classList.toggle('on', b.dataset.tab === id);
+    for (const p of panes) {
+      const active = p.dataset.pane === id;
+      p.classList.toggle('is-front', active);
+      p.classList.toggle('is-back', !active);
+    }
+  }
+  for (const b of btns) b.addEventListener('click', () => activate(b.dataset.tab));
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    const idx = Number(e.key) - 1;
+    if (idx >= 0 && idx < order.length) activate(order[idx]);
+  });
+})();
+</script>
+</body>
+</html>
