@@ -49,7 +49,7 @@ import {
 import {beatSceneIdOf, sceneSpanBroken} from "./checks";
 import {beatCardColor, beatLabels, beatLook, chapterTellingsView, listPerspectives, resolvePerspective} from "./read";
 import {composeAddToScene, composeJoinScene, composeRemoveFromScene, composeUpdateScene, previewRemoveFromScene} from "./scenes";
-import {composeMoveTellings, composeSetTellingPerspective, composeTellInChapter, composeToggleSceneBreak, composeUntell} from "./tellings";
+import {composeCreateBeatInChapter, composeMoveTellings, composeSetTellingPerspective, composeTellInChapter, composeToggleSceneBreak, composeUntell} from "./tellings";
 import type {BeatComposeOk, BeatComposeResult, BeatPreviewer, BeatWriteContext} from "./types";
 
 let reqSeq = 0;
@@ -154,6 +154,25 @@ describe("plot.beats 验收场景 1–5、8、9 与完整写入组合", () => {
         apply(w, composeSetBeatBooked(ctxOf(w), beatId, false));
         apply(w, composeSetBeatCertainty(ctxOf(w), beatId, "idea"));
         expect(beatLook(w.view(), getBeat(w, beatId)).look).toBe("idea");
+    });
+
+    it("在一章里记一拍：新拍与它的细纲讲述是一次修订，排在这一章的末尾；撤销一步都没了；章不存在时拒绝", () => {
+        const w = new PlotWorld(["1", "2"]);
+        const first = apply(w, composeCreateBeatInChapter(ctxOf(w), {text: "推开钟楼的门", chapter: "2", perspective: null}));
+        const firstId = first.ids[first.ok.createdId!]!;
+        const next = apply(w, composeCreateBeatInChapter(ctxOf(w), {text: "翻出旧账本", chapter: "2"}));
+        const nextId = next.ids[next.ok.createdId!]!;
+
+        const [a, b] = [getBeat(w, firstId), getBeat(w, nextId)];
+        expect([a.told.length, b.told.length]).toEqual([1, 1]);
+        expect(b.told[0]).toMatchObject({source: "outline", chapter: "2", anchor: "翻出旧账本"});
+        expect(b.told[0]!.order!).toBeGreaterThan(a.told[0]!.order!);
+        expect(b.at! > a.at!).toBe(true);
+        expect(beatLook(w.view(), b)).toEqual({look: "unwritten", held: false, toldCount: 1});
+
+        revert(w, next.revision);
+        expect(w.world.data.changes.has(nextId)).toBe(false);
+        expect(composeCreateBeatInChapter(ctxOf(w), {text: "没有这一章", chapter: "9"})).toMatchObject({ok: false, code: "not-found"});
     });
 
     it("验收 2：接前因并调整与一场戏（多轮 preview、B2 离场 S 不散、B 与 B2 避开 T 挪到 T 后、一次修订、撤销复原）", async () => {

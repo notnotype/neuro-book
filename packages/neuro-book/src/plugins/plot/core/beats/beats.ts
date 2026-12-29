@@ -78,13 +78,16 @@ export interface CreateBeatCommand {
     readonly involves?: readonly string[];
 }
 
+/** 一拍的一句话最多多少 UTF-16 码元；输入框的上限也用它。 */
+export const BEAT_TEXT_MAX = 200;
+
 export function composeCreateBeat(ctx: BeatWriteContext, cmd: CreateBeatCommand): BeatComposeResult {
     const trimmed = cmd.text.trim();
     if (trimmed === "") {
         return {ok: true, puts: [], receipt: {noop: true}};
     }
-    if (trimmed.length > 200) {
-        return failCompose("invalid-input", {field: "text", max: 200});
+    if (trimmed.length > BEAT_TEXT_MAX) {
+        return failCompose("invalid-input", {field: "text", max: BEAT_TEXT_MAX});
     }
     if (cmd.description !== undefined && cmd.description.length > 20_000) {
         return failCompose("invalid-input", {field: "description", max: 20_000});
@@ -278,8 +281,8 @@ export function composeSetBeatLabels(ctx: BeatWriteContext, beatId: string, labe
 /** 改一拍的一句话（1 到 200 UTF-16 码元；空串拒收）。 */
 export function composeSetBeatText(ctx: BeatWriteContext, beatId: string, text: string): BeatComposeResult {
     const trimmed = text.trim();
-    if (trimmed === "" || trimmed.length > 200) {
-        return failCompose("invalid-input", {field: "text", max: 200});
+    if (trimmed === "" || trimmed.length > BEAT_TEXT_MAX) {
+        return failCompose("invalid-input", {field: "text", max: BEAT_TEXT_MAX});
     }
     const stage = new WriteStage(ctx.view);
     const draft = stage.change(beatId);

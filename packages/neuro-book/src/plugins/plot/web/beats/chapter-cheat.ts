@@ -107,6 +107,10 @@ export interface CheatForeshadow {
     readonly written: boolean;
     readonly note: string | null;
     readonly silentChapters: number | null;
+    /** 埋在哪一章；就在本章埋的、还没有埋下节点的为 null。 */
+    readonly plantedIn: string | null;
+    /** 上次在正文里提到它的那一章；就是本章、或正文里还没有的为 null。 */
+    readonly lastMentioned: string | null;
 }
 
 /** 久未提起的至多列这么多条：再多就该去账本看。 */
@@ -117,12 +121,14 @@ export function chapterForeshadows(chapterId: string, rows: readonly AuthorLedge
     const nameOf = (row: AuthorLedgerRow): string => names[row.id]?.name ?? row.name ?? row.id;
     const here: CheatForeshadow[] = [];
     const silent: CheatForeshadow[] = [];
+    const elsewhere = (chapter: string | null | undefined): string | null => (chapter == null || chapter === chapterId ? null : chapter);
+    const placesOf = (row: AuthorLedgerRow) => ({plantedIn: elsewhere(row.nodes.find((item) => item.role === "plant")?.chapter), lastMentioned: elsewhere(row.lastMentioned)});
     for (const row of rows) {
         const node = row.nodes.find((item) => item.chapter === chapterId);
         if (node !== undefined) {
-            here.push({id: row.id, name: nameOf(row), group: node.role === "plant" ? "planted" : "echoed", role: node.role, written: node.written, note: node.note ?? null, silentChapters: null});
+            here.push({id: row.id, name: nameOf(row), group: node.role === "plant" ? "planted" : "echoed", role: node.role, written: node.written, note: node.note ?? null, silentChapters: null, ...placesOf(row)});
         } else if (row.silence?.long === true && !row.dropped && row.stage !== "paidOff") {
-            silent.push({id: row.id, name: nameOf(row), group: "silent", role: null, written: false, note: null, silentChapters: row.silence.chapters});
+            silent.push({id: row.id, name: nameOf(row), group: "silent", role: null, written: false, note: null, silentChapters: row.silence.chapters, ...placesOf(row)});
         }
     }
     silent.sort((a, b) => (b.silentChapters ?? 0) - (a.silentChapters ?? 0));
